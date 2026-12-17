@@ -643,6 +643,7 @@ impl Cathedra {
             exposure: self.exposure,
             sky: lights,
             skyline: self.world.skyline(),
+            atmosphere: Default::default(),
         }
     }
 }

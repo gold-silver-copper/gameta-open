@@ -61,6 +61,7 @@ struct FrameU {
     /// then of where the snow begins on each (`Land::skyline`; `Ridges`
     /// in scene.wgsl). A range that is not there is `land::NO_RIDGE`.
     skyline: [[[f32; 4]; 2]; SKYLINE],
+    atmosphere: [[f32; 4]; 3],
 }
 
 /// Directions the far hills' skyline is given in.
@@ -78,6 +79,25 @@ pub struct View {
     pub sky: Lights,
     /// The far hills ([`SKYLINE`] directions; see `FrameU`).
     pub skyline: [[[f32; 4]; 2]; SKYLINE],
+    /// Optional atmospheric fire, smoke and flash overlay (default: none).
+    pub atmosphere: Atmosphere,
+}
+
+/// Optional atmospheric fire, smoke and flash overlay in the air.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Atmosphere {
+    /// 0 none, 1 a city burning at night, 2 a shelled height at dawn.
+    pub mode: f32,
+    /// How thick the smoke is (1: a fire's), and how bright the fires' glow.
+    pub smoke: f32,
+    pub glow: f32,
+    /// Where the fires burn, and how far their glow and smoke spread.
+    pub fire: Vec3,
+    pub spread: f32,
+    /// A flash: where, how bright (0: none), how far it lights.
+    pub flash: Vec3,
+    pub flash_power: f32,
+    pub flash_reach: f32,
 }
 
 /// One part of the world wholly on the GPU, and drawn.
@@ -273,8 +293,17 @@ impl Renderer {
                     entry_point: Some(k.stages.1),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: hdr,
+                        // (The beams carry optional smoke too: what it hides is taken away.)
                         blend: k.added.then_some(wgpu::BlendState {
-                            color: add,
+                            color: if k.label == "beams" {
+                                wgpu::BlendComponent {
+                                    src_factor: wgpu::BlendFactor::One,
+                                    dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                                    operation: wgpu::BlendOperation::Add,
+                                }
+                            } else {
+                                add
+                            },
                             alpha: add,
                         }),
                         write_mask: wgpu::ColorWrites::ALL,
@@ -503,6 +532,14 @@ impl Renderer {
             moon: view.sky.moon.extend(view.sky.phase).into(),
             size: [w, h, 1.0 / w, 1.0 / h],
             skyline: view.skyline,
+            atmosphere: {
+                let a = &view.atmosphere;
+                [
+                    [a.smoke, a.glow, a.flash_power, a.mode],
+                    [a.fire.x, a.fire.y, a.fire.z, a.spread.max(1.0)],
+                    [a.flash.x, a.flash.y, a.flash.z, a.flash_reach.max(1.0)],
+                ]
+            },
         };
         gpu.queue
             .write_buffer(&self.frame_buf, 0, bytemuck::bytes_of(&u));

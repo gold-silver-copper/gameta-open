@@ -1222,10 +1222,15 @@ dependencies = [
 name = "film"
 version = "0.1.0"
 dependencies = [
+ "architecture",
  "assert_no_alloc",
  "borrego-world",
  "bytemuck",
+ "cathedra",
  "dsp",
+ "eyrie",
+ "fjell",
+ "fractal-surf",
  "glam",
  "gothic",
  "gpu",
@@ -1235,6 +1240,7 @@ dependencies = [
  "play",
  "score",
  "seed",
+ "surf",
  "vehicles",
  "view",
  "walk",
@@ -2364,15 +2370,6 @@ dependencies = [
  "serde_json",
  "stage",
  "wgpu",
-]
-
-[[package]]
-name = "mass"
-version = "0.1.0"
-dependencies = [
- "glam",
- "mesh",
- "seed",
 ]
 
 [[package]]
@@ -3915,14 +3912,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "settle"
-version = "0.1.0"
-dependencies = [
- "glam",
- "seed",
-]
-
-[[package]]
 name = "sfx"
 version = "0.1.0"
 dependencies = [
@@ -4811,17 +4800,6 @@ dependencies = [
  "proptest",
  "rayon",
  "serde",
-]
-
-[[package]]
-name = "voxphys-systems"
-version = "0.1.0"
-dependencies = [
- "foldhash",
- "glam",
- "rayon",
- "voxphys",
- "voxphys-matter",
 ]
 
 [[package]]

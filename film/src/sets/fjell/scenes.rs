@@ -1,12 +1,13 @@
 //! The two shots: where in which world, the cameras, the light, and the
 //! people and fires in them.
 
-use crate::sets::fjell::chunks::Patch;
-use crate::sets::fjell::person::{self, Skeleton};
-use crate::sets::fjell::render::gear::{Builder, Mat, TrackPoint};
-use crate::sets::fjell::render::{GearInstance, Particle, Piece, Renderer, Scene};
-use crate::sets::fjell::sky::Sky;
-use crate::sets::fjell::world::Terrain;
+use fjell::Ground as _;
+use fjell::chunks::Patch;
+use fjell::person::{self, Skeleton};
+use fjell::render::gear::{Builder, Mat, TrackPoint};
+use fjell::render::{Extra, GearInstance, Particle, Piece, Renderer, Scene};
+use fjell::sky::Sky;
+use fjell::world::Terrain;
 use glam::{Mat4, Vec2, Vec3};
 use gpu::Gpu;
 use gpu::wgpu;
@@ -153,7 +154,7 @@ impl Shot {
                 // (seen over the rim: the plateau's edge does not hide it)
                 let to = q - eye;
                 let dist = to.length();
-                if t.raycast(eye + Vec3::Y * 30.0, (to - Vec3::Y * 30.0).normalize_or(to), dist - 60.0).is_none() {
+                if t.ray(eye + Vec3::Y * 30.0, (to - Vec3::Y * 30.0).normalize_or(to), dist - 60.0).is_none() {
                     best = Some(q);
                 }
             }
@@ -440,7 +441,7 @@ impl crate::stage::Scene for Shot {
             place.lamps = self.plant(&place);
         }
         self.place = Some(place);
-        self.renderer = Some(Renderer::new(gpu, self.terrain, format, size).map_err(String::from)?);
+        self.renderer = Some(Renderer::offscreen(gpu, self.terrain, format, size).map_err(String::from)?);
         Ok(())
     }
 
@@ -482,8 +483,9 @@ impl crate::stage::Scene for Shot {
             }
         }
         let Some(r) = self.renderer.as_mut() else { return Ok(()) };
-        r.resize(size);
         r.stream(eye.pos);
+        let unseen = Builder::default();
+        let hud = gpu::Paint::default();
         let scene = Scene {
             eye,
             fov: if self.kind == Kind::HeavyWater { 0.95 } else { 0.8 },
@@ -494,15 +496,23 @@ impl crate::stage::Scene for Shot {
             rope: &[],
             tracks: &tracks,
             body: &body,
-            wool: [0.78, 0.8, 0.82],
+            unseen: &unseen,
+            point_shade: false,
             particles: &particles,
-            flash,
-            water: if self.kind == Kind::Narvik { 1.0 } else { 0.0 },
-            sea: if self.kind == Kind::Narvik { NARVIK_SEA } else { 0.0 },
-            haze: [0.0, 0.0],
-            exposure: if self.kind == Kind::HeavyWater { 0.9 } else { 1.0 },
+            danger: 0.0,
+            hurt: 0.0,
+            cold: 0.0,
+            hud: &hud,
+            extra: Extra {
+                wool: [0.78, 0.8, 0.82],
+                flash,
+                water: if self.kind == Kind::Narvik { 1.0 } else { 0.0 },
+                sea: if self.kind == Kind::Narvik { NARVIK_SEA } else { 0.0 },
+                haze: [0.0, 0.0],
+                exposure: if self.kind == Kind::HeavyWater { 0.9 } else { 1.0 },
+            },
         };
-        r.render(target, &scene);
+        r.render_to(target, size, &scene);
         Ok(())
     }
 }

@@ -4,7 +4,6 @@ members = [
     "audio/*",
     "physics/voxphys/matter",
     "physics/voxphys/voxphys",
-    "physics/voxphys/systems",
     "physics/xpbd",
     "physics/vehicles",
     "physics/walk",
@@ -110,6 +109,10 @@ universe-biology = { path = "apps/universe/crates/universe-biology" }
 universe-psychology = { path = "apps/universe/crates/universe-psychology" }
 universe-sociology = { path = "apps/universe/crates/universe-sociology" }
 borrego-world = { path = "film/crates/borrego-world" }
+cathedra = { path = "games/cathedra" }
+eyrie = { path = "games/eyrie" }
+fjell = { path = "games/fjell" }
+fractal-surf = { path = "games/fractal-surf" }
 world_gen = { path = "games/fractal-surf/crates/world_gen" }
 world_art = { path = "games/fractal-surf/crates/world_art" }
 world_cpu = { path = "games/fractal-surf/crates/world_cpu" }
@@ -208,8 +211,6 @@ opt-level = 3
 [profile.dev.package.voxphys-matter]
 opt-level = 3
 
-[profile.dev.package.voxphys-systems]
-opt-level = 3
 
 # gunfight: its simulation (voxphys underneath), renderer and mixer run
 # at full speed in dev and test builds too.

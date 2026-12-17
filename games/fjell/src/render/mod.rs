@@ -54,6 +54,8 @@ struct Globals {
     wind: [f32; 4],
     cam_right: [f32; 4],
     cam_up: [f32; 4],
+    flash: [f32; 4],
+    extra: [f32; 4],
 }
 
 #[repr(C)]
@@ -118,6 +120,38 @@ pub struct Particle {
     pub color: [f32; 4],
 }
 
+/// Optional atmosphere and surface overrides for a frame (defaults match
+/// the game's normal frozen-fjord world).
+#[derive(Clone, Copy, Debug)]
+pub struct Extra {
+    /// The wool colour of the bodies drawn with the rope and tracks.
+    pub wool: [f32; 3],
+    /// A point light in the clouds/air: world position and brightness (0: none).
+    pub flash: [f32; 4],
+    /// Sea state: 0 frozen fjord ice, 1 open dark water, -1 snow-buried plain.
+    pub water: f32,
+    /// The sea's level in metres (above 0 it floods the valleys).
+    pub sea: f32,
+    /// Extra distance fog wall: [density per metre, start distance in metres].
+    pub haze: [f32; 2],
+    /// Multiplier on exposure.
+    pub exposure: f32,
+}
+
+impl Default for Extra {
+    fn default() -> Extra {
+        let [r, g, b, _] = crate::game::LODEN;
+        Extra {
+            wool: [r, g, b],
+            flash: [0.0; 4],
+            water: 0.0,
+            sea: 0.0,
+            haze: [0.0; 2],
+            exposure: 1.0,
+        }
+    }
+}
+
 /// Everything a frame shows.
 pub struct Scene<'a> {
     /// Where it is seen from, roll and all.
@@ -142,6 +176,7 @@ pub struct Scene<'a> {
     pub hurt: f32,
     pub cold: f32,
     pub hud: &'a Paint,
+    pub extra: Extra,
 }
 
 /// A chunk drawn: what the renderer keeps of it beside its slot.
@@ -179,7 +214,9 @@ struct Pipelines {
 
 pub struct Renderer {
     pub gpu: Gpu,
-    surface: Surface,
+    surface: Option<Surface>,
+    format: wgpu::TextureFormat,
+    size: [u32; 2],
     painter: Painter,
     pipes: Pipelines,
     globals: wgpu::Buffer,
@@ -229,8 +266,30 @@ impl Renderer {
                 ..gpu::Options::default()
             },
         )?;
+        let format = surface.format();
+        let size = surface.size();
+        Renderer::init(gpu, Some(surface), terrain, format, size)
+    }
+
+    /// An offscreen renderer drawing into caller-provided `format` targets.
+    pub fn offscreen(
+        gpu: &Gpu,
+        terrain: Terrain,
+        format: wgpu::TextureFormat,
+        size: [u32; 2],
+    ) -> Result<Renderer, GpuError> {
+        Renderer::init(gpu.clone(), None, terrain, format, size)
+    }
+
+    fn init(
+        gpu: Gpu,
+        surface: Option<Surface>,
+        terrain: Terrain,
+        format: wgpu::TextureFormat,
+        size: [u32; 2],
+    ) -> Result<Renderer, GpuError> {
         let device = &gpu.device;
-        let painter = Painter::new(device, surface.format());
+        let painter = Painter::new(device, format);
 
         let world = gpu::wgsl::module(device, "world", &WORLD);
         let shadow = gpu::wgsl::module(device, "shadow", &SHADOW);
@@ -413,7 +472,7 @@ impl Renderer {
                 &post_layout,
                 &post,
                 "fs",
-                surface.format().into(),
+                format.into(),
             ),
         };
 
@@ -441,7 +500,7 @@ impl Renderer {
             .each_ref()
             .map(|b| gpu::post::bind(device, "shadow", &shadow_layout, &[b.as_entire_binding()]));
         let post_buf = uniform_buf("post u", std::mem::size_of::<PostU>());
-        let targets = make_targets(device, &post_layout, &post_buf, &linear, surface.size());
+        let targets = make_targets(device, &post_layout, &post_buf, &linear, size);
         let slots = gpu::Slots::new(
             device,
             "chunks",
@@ -469,6 +528,8 @@ impl Renderer {
             particles: gpu::Dynamic::new("particles", v),
             gpu: gpu.clone(),
             surface,
+            format,
+            size,
             painter,
             pipes,
             globals,
@@ -500,19 +561,39 @@ impl Renderer {
     }
 
     pub fn resize(&mut self, size: [u32; 2]) -> Result<(), GpuError> {
-        self.surface.resize(&self.gpu, size)?;
+        let new_size = match &mut self.surface {
+            Some(surface) => {
+                surface.resize(&self.gpu, size)?;
+                surface.size()
+            }
+            None => {
+                if size == self.size {
+                    return Ok(());
+                }
+                size
+            }
+        };
+        self.size = new_size;
         self.targets = make_targets(
             &self.gpu.device,
             &self.post_layout,
             &self.post_buf,
             &self.linear,
-            self.surface.size(),
+            new_size,
         );
         Ok(())
     }
 
     pub fn size(&self) -> [u32; 2] {
-        self.surface.size()
+        self.size
+    }
+
+    /// Whether every chunk wanted around `cam` is already loaded.
+    pub fn loaded(&self, cam: Vec3) -> bool {
+        let eye = Vec2::new(cam.x, cam.z);
+        chunks::select(eye, |k| self.chunks.contains_key(&k))
+            .wanted
+            .is_empty()
     }
 
     /// Asks for the chunks around `cam`, takes in the finished ones and
@@ -570,11 +651,32 @@ impl Renderer {
     }
 
     pub fn render(&mut self, ctx: &mut window::Ctx, scene: &Scene) -> Result<(), GpuError> {
-        let Some(frame) = self.surface.frame(&self.gpu)? else {
+        let Some(surface) = &mut self.surface else {
+            return Ok(());
+        };
+        let Some(frame) = surface.frame(&self.gpu)? else {
             ctx.retry_later();
             return Ok(());
         };
-        let [w, h] = self.surface.size();
+        let size = surface.size();
+        self.render_to(&frame.view, size, scene);
+        frame.present(&self.gpu);
+        Ok(())
+    }
+
+    /// Renders `scene` into `target` of `size` pixels.
+    pub fn render_to(&mut self, target: &wgpu::TextureView, size: [u32; 2], scene: &Scene) {
+        if size != self.size {
+            self.size = size;
+            self.targets = make_targets(
+                &self.gpu.device,
+                &self.post_layout,
+                &self.post_buf,
+                &self.linear,
+                size,
+            );
+        }
+        let [w, h] = self.size;
         let aspect = w.max(1) as f32 / h.max(1) as f32;
         let fwd = scene.eye.forward();
         let up = scene.eye.up();
@@ -613,6 +715,13 @@ impl Renderer {
             wind: [sky.wind.x, sky.wind.y, sky.storm, 0.0],
             cam_right: [right.x, right.y, right.z, 0.0],
             cam_up: [up.x, up.y, up.z, 0.0],
+            flash: scene.extra.flash,
+            extra: [
+                scene.extra.water,
+                scene.extra.sea,
+                scene.extra.haze[0],
+                scene.extra.haze[1],
+            ],
         };
         let q = &self.gpu.queue;
         q.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
@@ -640,8 +749,8 @@ impl Renderer {
                 [0.5, 0.5, 0.0, 0.0]
             }
         };
-        let exposure = 0.65 + 1.2 * (1.0 - sky.daylight);
-        let encoded = if self.surface.format().is_srgb() {
+        let exposure = (0.65 + 1.2 * (1.0 - sky.daylight)) * scene.extra.exposure;
+        let encoded = if self.format.is_srgb() {
             0.0
         } else {
             1.0
@@ -684,7 +793,7 @@ impl Renderer {
         gear_inst.push(GearInstance {
             model: mat(Mat4::IDENTITY),
             tint: {
-                let [r, g, b, _] = crate::game::LODEN;
+                let [r, g, b] = scene.extra.wool;
                 [r, g, b, if scene.point_shade { 0.0 } else { 1.0 }]
             },
         });
@@ -821,7 +930,7 @@ impl Renderer {
         }
         {
             let black = Some(wgpu::Color::BLACK);
-            let mut pass = gpu::post::pass(&mut enc, "post", &frame.view, black);
+            let mut pass = gpu::post::pass(&mut enc, "post", target, black);
             pass.set_pipeline(&self.pipes.post);
             pass.set_bind_group(0, &self.targets.post_bg, &[]);
             pass.draw(0..3, 0..1);
@@ -829,13 +938,11 @@ impl Renderer {
         self.painter.draw(
             &self.gpu,
             &mut enc,
-            (&frame.view, [w, h]),
+            (target, [w, h]),
             None,
             &[scene.hud],
         );
         self.gpu.queue.submit([enc.finish()]);
-        frame.present(&self.gpu);
-        Ok(())
     }
 }
 

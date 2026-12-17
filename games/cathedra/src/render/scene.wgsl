@@ -33,6 +33,12 @@ struct Frame {
     size: vec4<f32>,
     // The far hills in each of 128 directions from +x towards +z.
     skyline: array<Ridges, 128>,
+    // Optional fire/smoke/flash overlay (all zero when inactive):
+    // smoke, fire glow, flash power, mode (0 none, 1 night fire, 2 shelled dawn);
+    // fire centre and spread; flash centre and reach.
+    war: vec4<f32>,
+    fire: vec4<f32>,
+    flash: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -96,7 +102,83 @@ fn air(dir: vec3<f32>) -> vec3<f32> {
     let glow = mix(mix(ROSE4, ROSE6, h), mix(ROSE5, GOLD6, h), toward);
     let dusk = mix(mix(mix(BLUE2, ROSE3, toward * 0.6), glow, h), low_air, smoothstep(0.8, 1.0, h));
     let dark = mix(STONE0 * 0.6, low_air, h);
-    return mix(mix(day, dusk, sun_low()), dark, night);
+    return war_air(dir, mix(mix(day, dusk, sun_low()), dark, night));
+}
+
+// How much a direction looks toward the fires, 0..1.
+fn toward_fire(dir: vec3<f32>) -> f32 {
+    let f = level(frame.fire.xyz - frame.eye.xyz);
+    let d = level(dir);
+    return dot(f, d) * 0.5 + 0.5;
+}
+
+// The sky over a fire or smoke overlay: a city burning lights its own sky red
+// from below; a shelled height at dawn is under a sky of smoke, rose low down.
+fn war_air(dir: vec3<f32>, c: vec3<f32>) -> vec3<f32> {
+    let mode = frame.war.w;
+    if mode < 0.5 {
+        return c;
+    }
+    let h = 1.0 - max(dir.y, 0.0);
+    if mode < 1.5 {
+        let low = pow(h, 5.0);
+        let glow = mix(vec3<f32>(0.012, 0.006, 0.012), vec3<f32>(0.3, 0.07, 0.015), low)
+            * (0.35 + 1.0 * pow(toward_fire(dir), 3.0));
+        return c * 0.25 + glow * frame.war.y;
+    }
+    let low = pow(h, 3.0);
+    let smoke = mix(vec3<f32>(0.22, 0.21, 0.24), vec3<f32>(0.6, 0.36, 0.28), low);
+    return mix(c, smoke, 0.55 * frame.war.x);
+}
+
+// A transient flash on a face at `p` looking along `n`.
+fn flash_light(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    if frame.war.z <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    let to = frame.flash.xyz - p;
+    let d = length(to);
+    let r = frame.flash.w;
+    let face = max(dot(n, to / max(d, 1e-3)), 0.0) * 0.7 + 0.3;
+    return vec3<f32>(1.0, 0.7, 0.4) * frame.war.z * face / (1.0 + d * d / (r * r));
+}
+
+fn hash3(p: vec3<f32>) -> f32 {
+    let q = fract(p * vec3<f32>(0.1031, 0.1030, 0.0973));
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+
+fn vnoise(p: vec3<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = mix(mix(hash3(i), hash3(i + vec3<f32>(1.0, 0.0, 0.0)), u.x),
+        mix(hash3(i + vec3<f32>(0.0, 1.0, 0.0)), hash3(i + vec3<f32>(1.0, 1.0, 0.0)), u.x), u.y);
+    let b = mix(mix(hash3(i + vec3<f32>(0.0, 0.0, 1.0)), hash3(i + vec3<f32>(1.0, 0.0, 1.0)), u.x),
+        mix(hash3(i + vec3<f32>(0.0, 1.0, 1.0)), hash3(i + vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y);
+    return mix(a, b, u.z);
+}
+
+// How thick the smoke is at `p`: billows rising off the fires and
+// drifting on the wind, thinning with height.
+fn smoke_at(p: vec3<f32>) -> f32 {
+    let t = frame.eye.w;
+    let rise = vec3<f32>(-t * 1.6, -t * 2.4, -t * 0.7);
+    let q = (p + rise) * 0.035;
+    var n = vnoise(q) * 0.55 + vnoise(q * 2.03 + 7.1) * 0.3 + vnoise(q * 4.1 + 3.3) * 0.15;
+    let off = length((p - frame.fire.xyz).xz) / frame.fire.w;
+    let near = exp(-off * off);
+    let above = p.y - frame.fire.y;
+    var body: f32;
+    if frame.war.w < 1.5 {
+        // Over the burning town: thick from the roofs up, thinning far overhead.
+        body = smoothstep(-6.0, 12.0, above) * exp(-max(above, 0.0) / 140.0) * (0.25 + 0.75 * near);
+    } else {
+        // Up a slope: lying low along the ground, under the height.
+        body = exp(-max(above, 0.0) / 60.0) * smoothstep(-80.0, -10.0, above) * (0.3 + 0.7 * near);
+    }
+    return max(n - 0.42, 0.0) * 2.4 * body * frame.war.x;
 }
 
 // The haze that takes what is far: the mist at the skyline looking
@@ -472,6 +554,7 @@ fn fs(in: Seen) -> @location(0) vec4<f32> {
     let facing = floor(max(dot(n, light.key.xyz), 0.0) * FACINGS + 0.5) / FACINGS;
     lit += light.key_colour.rgb * sunlight(p + n * 0.07) * facing;
     lit += lamp_light(p, n);
+    lit += flash_light(p, n);
     // Light is counted in steps: brighter by a step or not at all.
     let level = max(lit.r, max(lit.g, lit.b));
     lit *= floor(level * STEPS + 0.5) / STEPS / max(level, 1e-4);
@@ -545,7 +628,12 @@ fn flame_vs(@builtin(vertex_index) i: u32, @builtin(instance_index) id: u32) -> 
     let lamp = lamps.lamps[id];
     let q = vec2<f32>(f32(i & 1u), f32((i >> 1u) & 1u));
     let side = level(frame.right.xyz);
-    let world = lamp.at.xyz + side * (q.x * 2.0 - 1.0) + vec3<f32>(0.0, q.y * 2.0 - 1.0, 0.0);
+    var world = lamp.at.xyz + side * (q.x * 2.0 - 1.0) + vec3<f32>(0.0, q.y * 2.0 - 1.0, 0.0);
+    if frame.war.w > 0.5 {
+        // A fire: a tall tongue of flame standing on the floor.
+        let size = 1.0 + f32(id % 3u) * 0.4;
+        world = lamp.at.xyz + side * (q.x * 2.0 - 1.0) * 1.0 * size + vec3<f32>(0.0, q.y * 3.2 * size - 1.4, 0.0);
+    }
     out.clip = frame.view_proj * vec4<f32>(world, 1.0);
     if lamp.at.w <= 0.0 {
         out.clip = vec4<f32>(0.0, 0.0, 2.0, 1.0);
@@ -553,11 +641,31 @@ fn flame_vs(@builtin(vertex_index) i: u32, @builtin(instance_index) id: u32) -> 
     let shown = (u32(frame.eye.w * 8.0) + id * 3u) % 4u;
     let cell = vec2<f32>(f32(shown & 1u), f32(shown >> 1u));
     out.uv = (cell + q) * 0.5;
+    if frame.war.w > 0.5 {
+        out.uv = vec2<f32>(q.x + f32(id % 97u) * 3.0, q.y);
+    }
     return out;
 }
 
 @fragment
 fn flame_fs(in: Flame) -> @location(0) vec4<f32> {
+    if frame.war.w > 0.5 {
+        // A fire's flames in square pixels: licking up, ragged, yellow at the root.
+        let x = fract(in.uv.x) * 2.0 - 1.0;
+        let y = in.uv.y;
+        let seed = floor(in.uv.x);
+        let t = frame.eye.w;
+        let px = floor(vec2<f32>(x, y) * vec2<f32>(6.0, 12.0));
+        let n = vnoise(vec3<f32>(px.x * 0.7 + seed, px.y * 0.5 + t * 6.0, seed + t));
+        let width = (1.0 - y) * (0.7 + 0.5 * n);
+        let h = 1.0 - y;
+        if abs(x) > width || h < 0.0 || n < 0.25 + y * 0.6 {
+            return vec4<f32>(0.0);
+        }
+        let heat = clamp(h * 1.3 - abs(x) * 0.6 + (n - 0.5) * 0.4, 0.0, 1.0);
+        let c = mix(vec3<f32>(0.7, 0.08, 0.01), mix(vec3<f32>(1.0, 0.42, 0.05), vec3<f32>(1.0, 0.85, 0.4), smoothstep(0.6, 0.95, heat)), smoothstep(0.2, 0.6, heat));
+        return vec4<f32>(c * 0.55, 1.0);
+    }
     let texel = textureSampleLevel(art, nearest, in.uv, L_FLAMES, 0.0);
     let halo = f32(texel.g < 0.3);
     return vec4<f32>(texel.rgb * texel.a * mix(1.5, 0.45, halo), 1.0);
@@ -590,5 +698,40 @@ fn beams_fs(in: Whole) -> @location(0) vec4<f32> {
     let shaft = sum * light.key_colour.rgb * (thick * phase);
     let level = max(shaft.r, max(shaft.g, shaft.b));
     let strength = floor(min(level / 0.2, 1.0) * 3.0 + 0.5) / 3.0 * 0.06;
-    return vec4<f32>(shaft * (strength / max(level, 1e-4)), 1.0);
+    let beam = shaft * (strength / max(level, 1e-4));
+    if frame.war.x <= 0.0 {
+        return vec4<f32>(beam, 0.0);
+    }
+    // Smoke along the line of sight: lit by the moon or the low sun (with
+    // its shadows), by the fires' glow from under it, by a flash.
+    let reach = min(frame.fwd.w / max(depth, 1e-6), 700.0);
+    let n = 40.0;
+    let len = length(dir);
+    let unit = dir / len;
+    var through = 1.0;
+    var smoke = vec3<f32>(0.0);
+    let jitter = hash3(vec3<f32>(f32(at.x), f32(at.y), floor(frame.eye.w * 24.0)));
+    for (var i = 0.0; i < n; i += 1.0) {
+        // Denser steps near the eye.
+        let a = (i + jitter) / n;
+        let b = (i + 1.0 + jitter) / n;
+        let d0 = reach * a * a;
+        let d1 = reach * b * b;
+        let p = frame.eye.xyz + unit * d0;
+        let rho = smoke_at(p);
+        if rho > 0.0 {
+            let off = length((p - frame.fire.xyz).xz) / frame.fire.w;
+            let above = max(p.y - frame.fire.y, 0.0);
+            let glow = vec3<f32>(1.0, 0.34, 0.07) * frame.war.y * exp(-off * off * 0.7) * exp(-above / 70.0) * 1.4;
+            let key = light.key_colour.rgb * sunlight(p) * 0.9;
+            let c = glow + key + light.sky_colour.rgb * 0.8 + flash_light(p, -unit) * 1.5;
+            let k = 1.0 - exp(-rho * (d1 - d0) * 0.06);
+            smoke += through * k * c * mix(vec3<f32>(0.2, 0.18, 0.17), vec3<f32>(0.32, 0.3, 0.3), step(1.5, frame.war.w));
+            through *= 1.0 - k;
+            if through < 0.02 {
+                break;
+            }
+        }
+    }
+    return vec4<f32>(beam * through + smoke, 1.0 - through);
 }

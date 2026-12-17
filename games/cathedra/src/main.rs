@@ -1,34 +1,8 @@
 //! cathedra: a walk on foot through a generated gothic cathedral and its
 //! town, through the day and the night. `cathedra [--seed N] [--hour H] [--day MINUTES] [--start PLACE] [--at X,Y,Z,YAW,PITCH] [--show KIND] [--music-wav PATH [--music-seconds S]] [--script WxH]`.
 
-mod clock;
-mod compound;
-mod country;
-mod game;
-#[cfg(not(test))]
-use architecture::kinds;
-#[cfg(test)]
-#[path = "../../../engine/architecture/src/kinds/mod.rs"]
-mod kinds;
-mod land;
-mod music;
-mod render;
-mod sky;
-#[cfg(not(test))]
-use architecture::solid;
-#[cfg(test)]
-#[path = "../../../engine/architecture/src/solid.rs"]
-mod solid;
-mod town;
-#[cfg(not(test))]
-use architecture::walk;
-#[cfg(test)]
-#[path = "../../../engine/architecture/src/walk.rs"]
-mod walk;
-mod wilds;
-mod world;
-
-use country::Start;
+use cathedra::country::Start;
+use cathedra::{clock, game, kinds, music, sky, walk};
 use window::{Clock, Config, Pace};
 
 const HELP: &str = "cathedra [--seed N] [--hour H] [--day MINUTES] [--start PLACE] [--at X,Y,Z,YAW,PITCH] [--show KIND] [--music-wav PATH [--music-seconds S]] [--script WxH]
@@ -174,7 +148,7 @@ fn main() -> Result<(), String> {
     if let Some(name) = &show {
         kinds::show(name)?;
     }
-    let day = day.unwrap_or(crate::sky::DAY);
+    let day = day.unwrap_or(sky::DAY);
     let seed = launch.seed()?.unwrap_or_else(|| {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

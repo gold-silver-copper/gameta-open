@@ -34,6 +34,8 @@ struct U {
     // The season's rock (w: how much snow), and sand.
     rock: vec4<f32>,
     sand: vec4<f32>,
+    // A sea of cloud: top, relief, cover (0 none), drift.
+    deck: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: U;

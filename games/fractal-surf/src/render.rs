@@ -701,7 +701,7 @@ pub struct Renderer {
     room: f32,
 }
 
-pub(crate) fn fullscreen(
+pub fn fullscreen(
     device: &wgpu::Device,
     label: &str,
     module: &wgpu::ShaderModule,
@@ -752,7 +752,7 @@ fn fullscreen_into(
 /// A pass into `target`, timed under `label` by the GPU's clock: the
 /// picture cleared to `clear` or kept and drawn over, and with `depth` a
 /// depth buffer, cleared (nearer is greater: `chunkpass::depth`).
-pub(crate) fn pass<'a>(
+pub fn pass<'a>(
     encoder: &'a mut wgpu::CommandEncoder,
     clock: &mut gpu::FrameClock,
     label: &'static str,

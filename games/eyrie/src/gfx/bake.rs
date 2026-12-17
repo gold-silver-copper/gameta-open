@@ -238,11 +238,15 @@ impl Land {
 
     /// `None` if a baking thread died.
     pub fn bake(world: &World) -> Option<Land> {
+        Land::bake_with_sun(world, crate::sky::low_sun(world.sun))
+    }
+
+    /// Bakes the world's maps with shadows cast from `sun` directly.
+    pub fn bake_with_sun(world: &World, sun: Vec3) -> Option<Land> {
         let (inner, inner_albedo) = map(world, HALF)?;
         let (outer, outer_albedo) = map(world, OUTER)?;
         let (trees, tiles) = woods(world);
         let (rocks, rock_tiles) = boulders(world);
-        let sun = crate::sky::low_sun(world.sun);
         let heights = Heights {
             inner: &inner,
             outer: &outer,

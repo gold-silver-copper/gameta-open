@@ -4,14 +4,8 @@
 //! (spring 1940). And two of the East on a snow-buried plain: the retreat
 //! in a blizzard (winter 1942-43) and Stalingrad's smoke at dusk (January 1943).
 
-mod chunks;
-mod drainage;
 mod east;
-mod person;
-mod render;
 mod scenes;
-mod sky;
-mod world;
 
 pub use east::{ostfront, stalingrad_sky};
 pub use scenes::{heavy_water, narvik};

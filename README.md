@@ -45,8 +45,8 @@ cargo run --release -p desk
   - `dsp`, `play`, `song`, `mixer`, `fx`, `tape`, `instruments`, `pattern`, `door`, `sfx`
   - `score` — Composed multi-track score notation & sequencer running directly on `instruments::node`, `dsp`, and `play` (used by `demos` and `film`)
 - **`physics/`** — Opt-in physics engines: `voxphys` (voxel matter & contact solver), `xpbd`, `vehicles`, `walk`
-- **`shapes/`** — Procedural geometry & grammar libraries: `mesh`, `mass`, `gothic`, `folk`
-- **`world/`** — Procedural terrain, road, alpine, scatter, and settlement generators
+- **`shapes/`** — Procedural geometry & grammar libraries: `mesh`, `gothic`, `folk`
+- **`world/`** — Procedural terrain, road, alpine, and scatter generators
 - **`games/`** — `antarctica`, `cathedra`, `eyrie`, `fjell`, `fractal-surf`, `gunfight`, `hard-reset`, `wingwild`
 - **`apps/`** — `skywatch` (+ `skyfeeds`), `universe` (`universe-app` + scientific domain crates + `xtask`), `breakcore-a`, `night-radio`, `wardrobe`, `substrate-lab`, `desk`
 - **`demos/`** — Unified `demos` launcher and 11 real-data demoscene crates (`abyss`, `deeptime`, `ephemeris`, `inside`, `live`, `mapdemo`, `metropolis`, `signal`, `voyagers`, `watershed`, `weather`) plus `journey`

@@ -169,8 +169,6 @@ pub struct Drawn {
 #[derive(Clone, Copy, Debug)]
 pub struct Stood {
     pub stand: Stand,
-    /// (Read by the tests: the music's, the probes'.)
-    #[cfg_attr(not(test), allow(dead_code))]
     pub level: f32,
     pub floors: Option<(f32, f32)>,
 }
@@ -489,7 +487,7 @@ pub(crate) fn door_steps(
 
 /// Where the lot `s` puts its building, and what stands on its ground.
 fn stood(country: &Country, s: &Stand) -> (f32, kinds::Built) {
-    (level_of(&country.land, s), kinds::build(s.kind, &s.lot))
+    (level_of(&country.land, s), country.build(s.kind, &s.lot))
 }
 
 /// The sacred rooms' floors: the lowest and the highest.
@@ -763,7 +761,13 @@ impl World {
     /// Nothing is worked out on the calling thread (the frame's): where
     /// the walker starts comes later, from a thread of its own ([`World::start`]).
     pub fn new(seed: u32, from: Start) -> World {
-        let mut world = World::empty(seed);
+        World::with_country(Arc::new(Country::new(seed)), from)
+    }
+
+    /// As [`World::new`], for an existing [`Country`] (e.g. with a custom
+    /// building builder).
+    pub fn with_country(country: Arc<Country>, from: Start) -> World {
+        let mut world = World::of(country);
         world.crew = Some(Crew::new(&world.country));
         let country = world.country.clone();
         world.starting = Some(work::Later::new("cathedra start", move || {
@@ -788,6 +792,7 @@ impl World {
         world
     }
 
+    #[cfg(test)]
     fn empty(seed: u32) -> World {
         World::of(Arc::new(Country::new(seed)))
     }
@@ -1121,6 +1126,11 @@ impl World {
             .values()
             .flat_map(|t| &t.rooms)
             .find(|r| r.holds(at))
+    }
+
+    /// Every building currently raised in the world.
+    pub fn stoods(&self) -> impl Iterator<Item = &Stood> {
+        self.there.values().flat_map(|t| &t.stood)
     }
 
     /// The building whose lot the point `p` is on, if it is there.

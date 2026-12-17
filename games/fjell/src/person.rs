@@ -59,7 +59,7 @@ pub fn eye_above(drawn: &impl Fn(f32, f32) -> f32, eye: Vec3) -> Vec3 {
 }
 
 /// A round limb from `a` to `b`, `ra` and `rb` thick, its ends rounded off.
-fn limb(out: &mut Builder, a: Vec3, b: Vec3, ra: f32, rb: f32, mat: Mat) {
+pub fn limb(out: &mut Builder, a: Vec3, b: Vec3, ra: f32, rb: f32, mat: Mat) {
     let axis = (b - a).normalize_or(Vec3::Y);
     let guide = axis.any_orthonormal_vector();
     let len = a.distance(b);
@@ -327,7 +327,7 @@ pub fn head(out: &mut Builder, head: Vec3, up: Vec3, ahead: Vec3) {
 }
 
 /// The joints of the ragdoll's body. `head`: whether the head is to be drawn.
-pub fn fallen(ragdoll: &Ragdoll, head: bool) -> Skeleton {
+pub(crate) fn fallen(ragdoll: &Ragdoll, head: bool) -> Skeleton {
     let mut ends = [(Vec3::ZERO, Vec3::Y); body::BONES];
     for l in ragdoll.limbs() {
         if let Some(slot) = ends.get_mut(l.bone) {

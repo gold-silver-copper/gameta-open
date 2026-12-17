@@ -133,6 +133,9 @@ pub struct World {
     pub season: usize,
     /// Physics switches for the calibration tests.
     pub calm: bool,
+    /// Chalk downland: low rolling hills behind sheer cliffs all along
+    /// the shore (instead of a mountain ridge and a broken coast).
+    pub downs: bool,
 }
 
 /// One value per season.
@@ -166,6 +169,11 @@ pub const SEASONS: [&str; 4] = ["SPRING", "SUMMER", "AUTUMN", "WINTER"];
 
 impl World {
     pub fn new(seed: u64, season: usize) -> World {
+        World::shaped(seed, season, false)
+    }
+
+    /// A world, as chalk downland if `downs`.
+    pub fn shaped(seed: u64, season: usize, downs: bool) -> World {
         let mut rng = Rng::new(seed ^ 0xE1_E1);
         let season = season % 4;
         let coast_a = rng.range(0.0, std::f32::consts::TAU);
@@ -220,6 +228,7 @@ impl World {
             palette,
             season,
             calm: false,
+            downs,
         };
         w.bake();
         w.seed_thermals();
@@ -256,13 +265,18 @@ impl World {
         if inland < 0.0 {
             return (-3.0 + inland * 0.06).max(-45.0) + fbm(x / 300.0, z / 300.0, 2, s) * 2.0;
         }
-        let cliffness = smoothstep(
-            0.15,
-            0.5,
-            0.5 + 0.5 * Noise::value(self.cliff_seed, 0).at(x / 1400.0, 3.7),
-        );
+        let cliffness = if self.downs {
+            0.85 + 0.15 * Noise::value(self.cliff_seed, 0).at(x / 700.0, 3.7)
+        } else {
+            smoothstep(
+                0.15,
+                0.5,
+                0.5 + 0.5 * Noise::value(self.cliff_seed, 0).at(x / 1400.0, 3.7),
+            )
+        };
+        let tall = if self.downs { 150.0 } else { 95.0 };
         let cliff = cliffness
-            * (95.0 + 25.0 * Noise::value(s, 0).at(x / 300.0, 1.0))
+            * (tall + 25.0 * Noise::value(s, 0).at(x / 300.0, 1.0))
             * smoothstep(0.0, 45.0, inland);
         let shore = 6.0 * smoothstep(0.0, 120.0, inland) + 22.0 * smoothstep(80.0, 700.0, inland);
         let hills = (fbm(x / 900.0, z / 900.0, 5, s ^ 0x11) * 0.5 + 0.5)
@@ -275,7 +289,11 @@ impl World {
         let ridge = crest * (-(dz / width) * (dz / width)).exp();
         let peaks =
             ridged(x / 520.0, z / 520.0, 3, s ^ 0x33) * 90.0 * smoothstep(200.0, 1500.0, inland);
-        let mut h = shore + cliff + hills + ridge + peaks;
+        let mut h = if self.downs {
+            shore + cliff + hills * 0.8 + ridge * 0.3 + peaks * 0.15
+        } else {
+            shore + cliff + hills + ridge + peaks
+        };
         // The river valley cuts through the ridge and opens at the sea.
         let dv = (x - self.river(z)).abs();
         let valley = (-(dv / 330.0) * (dv / 330.0)).exp();

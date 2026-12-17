@@ -3,9 +3,10 @@
 //! drawn at any moment).
 
 use crate::sets::eyrie::air::{self, Kind, Pose, Sun, pose, spline};
-use crate::sets::eyrie::gfx::{COVER, Gfx, HEAP, Land, Lighting, Shot, Vert};
-use crate::sets::eyrie::world::{HALF, World};
-use crate::sets::eyrie::bare::{Cam, V3, v3};
+use eyrie::Cam;
+use eyrie::gfx::{COVER, Gfx, HEAP, Land, Lighting, Shot, Vert};
+use eyrie::world::{HALF, World};
+use glam::{Vec3 as V3, vec3 as v3};
 use gpu::Gpu;
 use seed::Rng;
 use std::sync::Arc;
@@ -37,7 +38,7 @@ impl<S: Script> Show<S> {
 
 impl<S: Script + Send> crate::stage::Scene for Show<S> {
     fn open(&mut self, gpu: &Gpu, format: gpu::wgpu::TextureFormat, _size: [u32; 2]) -> Result<(), String> {
-        self.gfx = Some(Gfx::new(gpu.clone(), format)?);
+        self.gfx = Some(Gfx::offscreen(gpu.clone(), format)?);
         let (seed, season, sun) = self.script.world();
         let downs = self.script.downs();
         self.job = Some(
@@ -46,7 +47,7 @@ impl<S: Script + Send> crate::stage::Scene for Show<S> {
                 .spawn(move || {
                     let mut w = World::shaped(seed, season, downs);
                     w.sun = sun;
-                    Land::bake(&w)
+                    Land::bake_with_sun(&w, sun)
                 })
                 .map_err(|e| e.to_string())?,
         );
@@ -69,10 +70,11 @@ impl<S: Script + Send> crate::stage::Scene for Show<S> {
         let Some(gfx) = &mut self.gfx else { return Ok(()) };
         let shot = &mut self.shot;
         shot.clear();
+        shot.unshadowed_tris = true;
         shot.t = t;
         shot.land = self.land.clone();
         self.script.frame(shot, t, length);
-        gfx.draw(target, size, shot, &[], [0, 0])
+        gfx.draw(target, size, shot, &gpu::Paint::default())
     }
 }
 
@@ -120,7 +122,7 @@ pub(crate) fn clouds(shot: &mut Shot, heaps: &[Vec<[f32; 4]>]) {
     for h in heaps {
         let n = h.len().max(1) as f32;
         let mid = h.iter().fold(v3(0.0, 0.0, 0.0), |a, p| a + v3(p[0], p[1], p[2])) * (1.0 / n);
-        let reach = h.iter().map(|p| (v3(p[0], p[1], p[2]) - mid).len() + p[3] * 1.2).fold(0.0, f32::max);
+        let reach = h.iter().map(|p| (v3(p[0], p[1], p[2]) - mid).length() + p[3] * 1.2).fold(0.0, f32::max);
         shot.puffs.push([mid.x, mid.y, mid.z, reach]);
         for k in 0..HEAP - 1 {
             shot.puffs.push(h.get(k).copied().unwrap_or([0.0; 4]));
@@ -183,13 +185,13 @@ pub(crate) fn tracer(shot: &mut Shot, path: &dyn Fn(f32) -> V3, guns: &[V3], fro
         let start = p.at(gun);
         let jit = v3(hash(seed ^ k as u32) - 0.5, hash(seed ^ (k as u32) << 3) - 0.5, hash(seed ^ (k as u32) << 7) - 0.5) * 0.02;
         let dir = match aim {
-            Some(f) => (f(tk) - start).norm(),
+            Some(f) => (f(tk) - start).normalize_or_zero(),
             None => p.fwd,
         };
-        let dir = (dir + jit).norm();
+        let dir = (dir + jit).normalize_or_zero();
         let v = p.vel + dir * speed;
         let at = start + v * age + v3(0.0, -4.9 * age * age, 0.0);
-        let tail = at - v.norm() * 16.0;
+        let tail = at - v.normalize_or_zero() * 16.0;
         let fade = (1.0 - age / 1.1).max(0.0);
         glow(shot, tail, at, [420.0 * fade, 150.0 * fade, 35.0 * fade]);
     }
@@ -210,7 +212,7 @@ pub struct Britain {
 const SUN_BOB: [f32; 3] = [-0.42, 0.6, 0.68];
 
 fn sun_bob() -> V3 {
-    v3(SUN_BOB[0], SUN_BOB[1], SUN_BOB[2]).norm()
+    v3(SUN_BOB[0], SUN_BOB[1], SUN_BOB[2]).normalize_or_zero()
 }
 
 /// The bombers' formation: vics of vics, 18 aircraft, flying north.
@@ -332,9 +334,9 @@ impl Script for Britain {
         // The camera: over the lead Spitfire's shoulder as it dives into
         // the bombers, then pulling back to the whole melee.
         let chase_pos = lp.pos - lp.fwd * 28.0 + v3(0.0, 7.0, 0.0) + lp.right * 9.0;
-        let toward = (bomber_bob(7, t) - lp.pos).norm();
-        let chase_at = lp.pos + (lp.fwd * 0.7 + toward * 0.3).norm() * 120.0;
-        let chase_up = lerp(v3(0.0, 1.0, 0.0), lp.up, 0.3).norm();
+        let toward = (bomber_bob(7, t) - lp.pos).normalize_or_zero();
+        let chase_at = lp.pos + (lp.fwd * 0.7 + toward * 0.3).normalize_or_zero() * 120.0;
+        let chase_up = lerp(v3(0.0, 1.0, 0.0), lp.up, 0.3).normalize_or_zero();
         let mid = bomber_bob(0, t) + v3(120.0, -70.0, 40.0);
         let a = 2.25 + t * 0.045;
         let r = 700.0;
@@ -342,7 +344,7 @@ impl Script for Britain {
         let k = ease(6.5, 11.5, t);
         let pos = lerp(chase_pos, wide_pos, k);
         let at = lerp(chase_at, mid, k);
-        let up = lerp(chase_up, v3(0.0, 1.0, 0.0), k).norm();
+        let up = lerp(chase_up, v3(0.0, 1.0, 0.0), k).normalize_or_zero();
         let cam = look(pos, at, up, 58.0 - 10.0 * k);
         let eye = cam.pos;
         shot.cam = Some(cam);
@@ -466,7 +468,7 @@ const SPEED: f32 = 92.0;
 const BOXES: usize = 4;
 
 fn sun_dawn() -> V3 {
-    v3(0.62, 0.07, -0.78).norm()
+    v3(0.62, 0.07, -0.78).normalize_or_zero()
 }
 
 /// Squadrons of a combat box (back, up, left), and the vics in each.
@@ -559,7 +561,7 @@ impl Script for Stream {
         for i in 0..BOXES * 18 {
             let f = |t: f32| ship(i, t);
             let p = pose(&f, t);
-            if (p.pos - eye).len() > 9000.0 {
+            if (p.pos - eye).length() > 9000.0 {
                 continue;
             }
             let kind = if hash(i as u32 * 3 + 1) < 0.25 { &self.silver } else { &self.olive };
@@ -594,7 +596,7 @@ impl Script for Stream {
                 let f = 1.0 - age / 0.22;
                 sprite(shot, p, 6.0 + 12.0 * age, [40.0 * f, 18.0 * f, 5.0 * f], 1.0);
                 for j in 0..8u32 {
-                    let d = v3(hash(n + j + 200) - 0.5, hash(n + j + 300) - 0.5, hash(n + j + 400) - 0.5).norm();
+                    let d = v3(hash(n + j + 200) - 0.5, hash(n + j + 300) - 0.5, hash(n + j + 400) - 0.5).normalize_or_zero();
                     glow(shot, p, p + d * (8.0 + 60.0 * age), [3000.0 * f, 1400.0 * f, 400.0 * f]);
                 }
             }

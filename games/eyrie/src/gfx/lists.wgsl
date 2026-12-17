@@ -23,8 +23,9 @@ fn vs_list_shadow(@location(0) pos: vec3<f32>, @location(1) color: vec4<f32>) ->
 
 @fragment
 fn fs_solid(i: LOut) -> @location(0) vec4<f32> {
-    // Lit on the CPU from the flight state; the land's shadow dims it.
-    let sun = sun_seen(i.world);
+    // Lit on the CPU from the flight state; the land's shadow dims it
+    // unless u.ambient.w disables terrain shadowing for solid lists.
+    let sun = select(sun_seen(i.world), 1.0, u.ambient.w > 0.5);
     let shade = mix(0.5, 1.0, sun);
     // A glint off the feathers: the face's own normal (from the screen
     // derivatives), turned toward the eye, catching the sun.

@@ -102,6 +102,11 @@ pub struct Shot {
     /// Where the shadow map is centred (the player).
     pub focus: [f32; 3],
     pub land: Option<Arc<Land>>,
+    /// A sea of cloud: its top (m), its relief (m), and its cover 0..1
+    /// (0: none); w: how far the lumps drift (m).
+    pub deck: [f32; 4],
+    /// If true, solid triangle lists are lit without terrain-shadow dimming.
+    pub unshadowed_tris: bool,
 }
 
 impl Shot {
@@ -118,6 +123,8 @@ impl Shot {
         self.vignette = 0.0;
         self.tint = [0.0; 4];
         self.exposure = 1.0;
+        self.deck = [0.0; 4];
+        self.unshadowed_tris = false;
     }
 
     pub fn tri(&mut self, p: [Vec3; 3], c: [(f32, f32, f32); 3]) {
@@ -174,6 +181,7 @@ struct Uniform {
     weather: [f32; 4],
     rock: [f32; 4],
     sand: [f32; 4],
+    deck: [f32; 4],
 }
 
 const NEAR: f32 = 0.15;
@@ -184,7 +192,7 @@ const SHADOW_REACH: f32 = 700.0;
 /// Metres the shadow map holds either side of the player along the sun's
 /// line.
 const SHADOW_DEPTH: f32 = 4000.0;
-const MAX_PUFFS: usize = 512;
+const MAX_PUFFS: usize = HEAP * 96;
 /// A cumulus heap in `Shot::puffs`: its bounding sphere and twelve puffs.
 pub const HEAP: usize = 13;
 /// Texels a side of the cloud cover map.
@@ -509,6 +517,11 @@ impl Gfx {
         )?;
         let format = surface.format();
         Gfx::new(gpu, format, Some(surface))
+    }
+
+    /// An offscreen renderer drawing frames in `format` on `gpu`.
+    pub fn offscreen(gpu: Gpu, format: wgpu::TextureFormat) -> Result<Gfx, String> {
+        Gfx::new(gpu, format, None)
     }
 
     /// The pipelines for frames in `format`.
@@ -1008,7 +1021,7 @@ impl Gfx {
     }
 
     /// Draws `shot` and `layer` over it into `target`, `size` pixels.
-    fn draw(
+    pub fn draw(
         &mut self,
         target: &wgpu::TextureView,
         size: [u32; 2],
@@ -1039,7 +1052,7 @@ impl Gfx {
             fwd: ext(cam.fwd, 0.0),
             sun: v4(l.sun, l.day),
             sun_col: v4(l.sun_col, shot.exposure),
-            ambient: v4(l.ambient, 0.0),
+            ambient: v4(l.ambient, if shot.unshadowed_tris { 1.0 } else { 0.0 }),
             haze: v4(l.haze, 0.0),
             zenith: v4(l.zenith, 0.0),
             horizon: v4(l.horizon, 0.0),
@@ -1068,6 +1081,7 @@ impl Gfx {
             weather: [shot.season as f32, 1.0, shot.grass, shot.mist],
             rock: v4(l.rock, l.snow),
             sand: v4(l.sand, 0.0),
+            deck: shot.deck,
             shadow_vp: shadow_proj(Vec3::from(l.sun), focus),
         };
         gpu.queue
@@ -1285,7 +1299,7 @@ impl Gfx {
             pass.set_bind_group(1, group, &[]);
             pass.draw(0..3, 0..1);
         };
-        if puff_count > 0 {
+        if puff_count > 0 || shot.deck[2] > 0.0 {
             let clear = Some(wgpu::Color::TRANSPARENT);
             full_pass(&mut enc, &t.clouds, clear, &pipes.clouds, &t.clouds_group);
             full_pass(&mut enc, &t.hdr, None, &pipes.cloud_mix, &t.cloud_mix_group);

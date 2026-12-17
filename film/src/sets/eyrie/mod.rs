@@ -3,11 +3,7 @@
 //! over the south coast, and a bomber stream over the clouds at dawn.
 
 mod air;
-mod bare;
-mod gfx;
 mod shots;
-#[allow(dead_code)]
-mod world;
 mod zero;
 
 /// September 1940: Spitfires and Hurricanes through a Heinkel formation

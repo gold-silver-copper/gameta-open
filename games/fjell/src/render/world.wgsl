@@ -14,7 +14,21 @@ struct Globals {
     wind: vec4<f32>,         // xz wind, snowfall 0..1, unused
     cam_right: vec4<f32>,
     cam_up: vec4<f32>,
+    flash: vec4<f32>,        // a point light in the clouds: xyz, brightness
+    extra: vec4<f32>,        // open water 0..1 (<0 buried plain), sea level, haze rate, haze start
 };
+
+// A point light's glow on a surface at `pos` facing `n`, falling off with distance.
+fn flash_light(n: vec3<f32>, pos: vec3<f32>) -> vec3<f32> {
+    if (g.flash.w <= 0.0) {
+        return vec3<f32>(0.0);
+    }
+    let d = g.flash.xyz - pos;
+    let dist = length(d);
+    let l = d / max(dist, 1.0);
+    let fall = 1.0 / (1.0 + dist * dist * 2e-5);
+    return vec3<f32>(1.0, 0.78, 0.55) * g.flash.w * fall * (0.25 + 0.75 * max(dot(n, l), 0.0));
+}
 
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(0) @binding(1) var shadow_map: texture_depth_2d_array;
@@ -73,24 +87,35 @@ fn sky_color(dir: vec3<f32>, with_sun: bool) -> vec3<f32> {
 
 fn aurora(dir: vec3<f32>) -> vec3<f32> {
     let a = g.zenith.w;
-    if (a <= 0.001 || dir.y <= 0.02) {
+    if (a <= 0.001 || dir.y <= 0.0) {
         return vec3<f32>(0.0);
     }
     let t = g.cam_pos.w;
     var col = vec3<f32>(0.0);
-    // curtains: a few layers of bands projected on a high plane
-    for (var i = 0; i < 4; i = i + 1) {
-        let h = 1.0 + f32(i) * 0.12;
-        let p = dir.xz / (dir.y + 0.15) * h;
-        let band = p.x * 0.6 + sin(p.y * 0.8 + t * 0.03 + f32(i)) * 0.9 + fbm(p * 0.7 + vec2<f32>(t * 0.01, 0.0), 3) * 1.5;
-        let curtain = exp(-pow(fract(band * 0.35) - 0.5, 2.0) * 60.0);
-        let rays = 0.6 + 0.4 * vnoise(vec2<f32>(band * 40.0, t * 0.2));
-        let fade = smoothstep(0.02, 0.25, dir.y) * (1.0 - smoothstep(0.5, 0.95, dir.y));
-        let green = vec3<f32>(0.1, 1.0, 0.45);
-        let violet = vec3<f32>(0.6, 0.2, 0.9);
-        col = col + mix(green, violet, f32(i) / 4.0 + 0.3 * dir.y) * curtain * rays * fade * 0.25;
+    // curtains hanging from a high sheet: the eye's ray is marched up
+    // through the curtain's height, each step a layer; where a layer's
+    // fold lies, its light is gathered: green low, red-violet high, in
+    // fine vertical rays that drift along the fold
+    let steps = 28;
+    for (var i = 0; i < steps; i = i + 1) {
+        let f = f32(i) / f32(steps);
+        let h = 0.6 + f * 0.9;
+        let p = dir.xz / (dir.y + 0.04) * h;
+        let q = p * 0.35 + vec2<f32>(t * 0.004, 0.0);
+        let fold = q.x * 0.6 + 1.8 * sin(q.y * 0.9 + t * 0.05) + 1.6 * fbm(q * 0.5 + vec2<f32>(0.0, t * 0.01), 3);
+        let d = abs(fract(fold * 0.25) - 0.5);
+        let curtain = exp(-d * d * 300.0);
+        let along = q.y * 1.3 - fold * 0.4;
+        let rays = pow(vnoise(vec2<f32>(along * 9.0 + t * 0.15, 0.5)) * 0.6 + vnoise(vec2<f32>(along * 31.0 - t * 0.3, 2.5)) * 0.4, 2.0) * 1.8 + 0.12;
+        let low = smoothstep(0.0, 0.12, f);
+        let high = 1.0 - smoothstep(0.35, 1.0, f);
+        let green = vec3<f32>(0.12, 1.0, 0.42);
+        let red = vec3<f32>(0.7, 0.15, 0.55);
+        let c = mix(green, red, smoothstep(0.35, 0.95, f));
+        col = col + c * curtain * rays * low * (0.25 + 0.75 * high);
     }
-    return col * a;
+    let horizon = smoothstep(0.0, 0.08, dir.y) * (1.0 - 0.6 * smoothstep(0.25, 0.7, dir.y));
+    return col * a * horizon * 0.13;
 }
 
 fn stars(dir: vec3<f32>) -> vec3<f32> {
@@ -118,7 +143,12 @@ fn clouds(dir: vec3<f32>, base: vec3<f32>) -> vec3<f32> {
     let cover = mix(0.58, 0.28, storm);
     let c = smoothstep(cover, cover + 0.25, n) * smoothstep(0.0, 0.12, dir.y);
     let lit = g.sun_color.rgb * 0.18 * (0.6 + 0.4 * max(dot(dir, g.sun_dir.xyz), 0.0)) + g.zenith.rgb * 0.8 + g.horizon.rgb * 0.4;
-    let shade = mix(lit, lit * 0.45, smoothstep(0.5, 0.95, n));
+    var shade = mix(lit, lit * 0.45, smoothstep(0.5, 0.95, n));
+    if (g.flash.w > 0.0) {
+        let fd = normalize(g.flash.xyz - g.cam_pos.xyz);
+        let near = pow(max(dot(dir, fd), 0.0), 6.0);
+        shade = shade + vec3<f32>(1.0, 0.7, 0.42) * g.flash.w * (0.006 + 0.5 * near) * (0.4 + n);
+    }
     return mix(base, shade, c * 0.9);
 }
 
@@ -142,8 +172,13 @@ fn fog(col: vec3<f32>, pos: vec3<f32>) -> vec3<f32> {
     if (abs(dir.y) > 0.0001) {
         amount = density * hfac * (1.0 - exp(-k * dir.y * dist)) / (k * dir.y);
     }
+    amount = amount + g.extra.z * max(dist - g.extra.w, 0.0);
     let f = 1.0 - exp(-max(amount, 0.0));
-    let air = sky_color(dir, false);
+    var air = sky_color(dir, false);
+    if (g.flash.w > 0.0) {
+        let fd = normalize(g.flash.xyz - cam);
+        air = air + vec3<f32>(1.0, 0.72, 0.45) * g.flash.w * 0.05 * (0.06 + pow(max(dot(dir, fd), 0.0), 6.0)) * g.sun_color.w;
+    }
     return mix(col, air, clamp(f, 0.0, 1.0));
 }
 
@@ -195,7 +230,7 @@ fn light_shaded(albedo: vec3<f32>, n: vec3<f32>, pos: vec3<f32>, spec: f32, roug
     let diffuse = mix(ndl, wrap, 0.35) * sh;
     let sky_amb = mix(g.horizon.rgb, g.zenith.rgb, n.y * 0.5 + 0.5) * 0.9;
     let bounce = vec3<f32>(0.9, 0.93, 1.0) * g.sun_dir.w * 0.12 * max(-n.y * 0.5 + 0.5, 0.0);
-    var col = albedo * (g.sun_color.rgb * diffuse + sky_amb + bounce);
+    var col = albedo * (g.sun_color.rgb * diffuse + sky_amb + bounce + flash_light(n, pos));
     if (spec > 0.0) {
         let v = normalize(g.cam_pos.xyz - pos);
         let h = normalize(v + sun);
@@ -303,7 +338,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32) -> SeaOut {
         vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(-1.0, 1.0),
         vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0));
     let c = corners[vi];
-    let pos = vec3<f32>(g.cam_pos.x + c.x * 60000.0, 0.0, g.cam_pos.z + c.y * 60000.0);
+    let pos = vec3<f32>(g.cam_pos.x + c.x * 60000.0, g.extra.y, g.cam_pos.z + c.y * 60000.0);
     var o: SeaOut;
     o.clip = g.view_proj * vec4<f32>(pos, 1.0);
     o.pos = pos;
@@ -315,14 +350,35 @@ fn fs_sea(i: SeaOut) -> @location(0) vec4<f32> {
     let p = i.pos;
     let dist = length(p - g.cam_pos.xyz);
     // black ice with drifts of snow and white cracks
-    let drift = smoothstep(0.45, 0.75, fbm(p.xz * 0.02 + vec2<f32>(fbm(p.xz * 0.005, 2) * 3.0), 4));
+    var drift = smoothstep(0.45, 0.75, fbm(p.xz * 0.02 + vec2<f32>(fbm(p.xz * 0.005, 2) * 3.0), 4));
+    // (open water below zero: the ice lies buried under snow, a plain of it)
+    let buried = clamp(-g.extra.x, 0.0, 1.0);
+    drift = mix(drift, 1.0, buried);
     let crack_n = abs(fbm(p.xz * 0.05, 3) - 0.5);
-    let crack = smoothstep(0.02, 0.0, crack_n) * (1.0 - smoothstep(100.0, 600.0, dist));
+    let crack = smoothstep(0.02, 0.0, crack_n) * (1.0 - smoothstep(100.0, 600.0, dist)) * (1.0 - buried);
     let ice = vec3<f32>(0.05, 0.09, 0.12);
-    var albedo = mix(ice, vec3<f32>(0.85, 0.9, 0.95), drift * 0.85);
+    var albedo = mix(ice, vec3<f32>(0.85, 0.9, 0.95), drift * mix(0.85, 1.0, buried));
     albedo = mix(albedo, vec3<f32>(0.6, 0.7, 0.8), crack * 0.6);
+    // wind-carved ridges in the buried plain, streaked along the wind
+    let wd = normalize(g.wind.xy + vec2<f32>(0.001, 0.0));
+    let streak = vec2<f32>(dot(p.xz, wd) * 0.12, dot(p.xz, vec2<f32>(-wd.y, wd.x)) * 0.9);
+    albedo = albedo * (1.0 - buried * (0.07 * fbm(streak, 3) + 0.05 * fbm(p.xz * 0.03, 2)));
     let n = vec3<f32>(0.0, 1.0, 0.0);
-    let col = light(albedo, n, p, mix(1.0, 0.2, drift), mix(0.05, 0.6, drift));
+    var col = light(albedo, n, p, mix(1.0, 0.2, drift), mix(0.05, 0.6, drift));
+    if (g.extra.x > 0.0) {
+        // open black water, wind-chopped, mirroring the sky and the flashes
+        let t = g.cam_pos.w;
+        let w1 = vnoise(p.xz * 0.15 + vec2<f32>(t * 0.4, t * 0.25)) - 0.5;
+        let w2 = vnoise(p.xz * 0.6 - vec2<f32>(t * 0.9, t * 0.5)) - 0.5;
+        let wn = normalize(vec3<f32>(w1 * 0.25 + w2 * 0.12, 1.0, w1 * 0.18 - w2 * 0.12));
+        let v = normalize(g.cam_pos.xyz - p);
+        let r = reflect(-v, wn);
+        let fres = 0.02 + 0.98 * pow(1.0 - max(dot(wn, v), 0.0), 5.0);
+        var refl = sky_color(vec3<f32>(r.x, abs(r.y), r.z), true);
+        refl = clouds(vec3<f32>(r.x, abs(r.y), r.z), refl);
+        let water = vec3<f32>(0.004, 0.008, 0.01) * (g.sun_color.rgb + g.zenith.rgb) + refl * fres + flash_light(wn, p) * 0.02;
+        col = mix(col, water, g.extra.x);
+    }
     return vec4<f32>(fog(col, p), 1.0);
 }
 
@@ -558,6 +614,11 @@ fn fs_gear(i: GearOut) -> @location(0) vec4<f32> {
         albedo = c;
         spec = 0.08;
         rough = 0.85;
+    } else if (m == 13) {
+        // snow lying on things and drifted against them
+        albedo = vec3<f32>(0.85, 0.9, 0.95) * (0.94 + 0.06 * vnoise(uv * 20.0));
+        spec = 0.2;
+        rough = 0.6;
     } else if (m == 11) {
         // a groove pressed into the snow: packed, a little blue in its shade
         let edge = abs(uv.y - 0.5) * 2.0;
@@ -611,7 +672,7 @@ fn fs_particle(i: PartOut) -> @location(0) vec4<f32> {
     if (a < 0.003) {
         discard;
     }
-    let amb = mix(g.horizon.rgb, g.zenith.rgb, 0.4) * 1.1 + g.sun_color.rgb * 0.55;
+    let amb = mix(g.horizon.rgb, g.zenith.rgb, 0.4) * 1.1 + g.sun_color.rgb * 0.55 + flash_light(normalize(g.cam_pos.xyz - i.pos), i.pos) * 0.8;
     var col = fog(i.color.rgb * amb, i.pos);
     if (max(max(i.color.r, i.color.g), i.color.b) > 1.0) {
         // a light of its own (beacon fires): burns through the haze

@@ -17,9 +17,10 @@ pub use church::nave_on_lot as church_nave;
 pub(crate) use church::raise as raise_church;
 pub mod castle;
 mod cloister;
-mod compose;
+pub mod compose;
 mod court;
 mod farm;
+pub use farm::burnt_row_heights;
 mod fittings;
 mod fort;
 #[cfg(test)]

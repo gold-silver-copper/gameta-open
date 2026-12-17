@@ -3246,6 +3246,7 @@ impl Game for Fjell {
             hurt: (1.0 - self.player.health).max(self.hurt_flash),
             cold: (1.0 - self.warmth * 1.4).clamp(0.0, 1.0),
             hud: &hud,
+            extra: crate::render::Extra::default(),
         };
         let Some(r) = self.renderer.as_mut() else {
             return Ok(());

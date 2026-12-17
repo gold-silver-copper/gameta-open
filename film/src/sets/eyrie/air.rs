@@ -3,8 +3,8 @@
 //! face carrying its paint. Built in the aircraft's own frame (x right,
 //! y up, z forward), lit on the CPU and pushed into a [`Shot`].
 
-use crate::sets::eyrie::gfx::{Shot, Vert};
-use crate::sets::eyrie::bare::{V3, v3};
+use eyrie::gfx::{Shot, Vert};
+use glam::{Vec3 as V3, vec3 as v3};
 
 /// One face and its paint (sRGB 0xRRGGBB).
 pub type Face = ([V3; 3], u32);
@@ -324,17 +324,17 @@ pub fn pose(path: &dyn Fn(f32) -> V3, t: f32) -> Pose {
     let (a, b, c) = (path(t - h), path(t), path(t + h));
     let vel = (c - a) * (0.5 / h);
     let acc = (c - b * 2.0 + a) * (1.0 / (h * h));
-    let fwd = vel.norm();
+    let fwd = vel.normalize_or_zero();
     let lift = acc + v3(0.0, 9.81, 0.0);
     // Banked so the lift carries the turn: the sideways pull over gravity
     // (never rolled over by a push into a dive).
     let flat = v3(0.0, 1.0, 0.0) - fwd * fwd.y;
-    let level = if flat.len() < 1e-3 { v3(1.0, 0.0, 0.0) } else { flat.norm() };
-    let side = level.cross(fwd).norm();
+    let level = if flat.length() < 1e-3 { v3(1.0, 0.0, 0.0) } else { flat.normalize_or_zero() };
+    let side = level.cross(fwd).normalize_or_zero();
     let pull = acc.dot(side);
-    let up = (level * (9.81 + acc.dot(level)).max(4.0) + side * pull).norm();
-    let right = up.cross(fwd).norm();
-    Pose { pos: b, right, up, fwd, vel, load: lift.len() / 9.81 }
+    let up = (level * (9.81 + acc.dot(level)).max(4.0) + side * pull).normalize_or_zero();
+    let right = up.cross(fwd).normalize_or_zero();
+    Pose { pos: b, right, up, fwd, vel, load: lift.length() / 9.81 }
 }
 
 /// Catmull-Rom through `pts`, one knot every `step` seconds from `t0`.
@@ -377,10 +377,10 @@ fn enc(c: [f32; 3]) -> (f32, f32, f32) {
 fn lit(shot: &mut Shot, p: [V3; 3], col: u32, sun: &Sun, eye: V3) {
     let [a, b, c] = p;
     let mut n = (b - a).cross(c - a);
-    if n.len() < 1e-9 {
+    if n.length() < 1e-9 {
         return;
     }
-    n = n.norm();
+    n = n.normalize_or_zero();
     if n.dot(eye - a) < 0.0 {
         n = -n;
     }
@@ -400,7 +400,7 @@ fn lit(shot: &mut Shot, p: [V3; 3], col: u32, sun: &Sun, eye: V3) {
 
 /// Pushes `kind` at `pose` into `shot`, propellers turned for `t`.
 pub fn draw(shot: &mut Shot, kind: &Kind, pose: &Pose, sun: &Sun, eye: V3, t: f32, spin: f32) {
-    let far = (pose.pos - eye).len();
+    let far = (pose.pos - eye).length();
     // Beyond a few kilometres an aircraft is a few pixels: skip the props.
     for (p, col) in &kind.faces {
         lit(shot, [pose.at(p[0]), pose.at(p[1]), pose.at(p[2])], *col, sun, eye);

@@ -3,9 +3,9 @@
 //! Heinkel formation, and Hamburg burning under the bombers in July 1943.
 
 use crate::sets::eyrie::air::{self, Kind, Sun, pose};
-use crate::sets::eyrie::gfx::{Lighting, Shot};
 use crate::sets::eyrie::shots::{Script, clouds, ease, glow, hash, heap, lerp, lin, look, sprite, tracer};
-use crate::sets::eyrie::bare::{V3, v3};
+use eyrie::gfx::{Lighting, Shot};
+use glam::{Vec3 as V3, vec3 as v3};
 use seed::Rng;
 
 /// Smooth hand-held wander, -1..1 roughly, a few incommensurate sines.
@@ -106,7 +106,7 @@ fn ch_spit(s: usize, t: f32) -> V3 {
 }
 
 fn ch_sun() -> V3 {
-    v3(-0.5, 0.52, 0.69).norm()
+    v3(-0.5, 0.52, 0.69).normalize_or_zero()
 }
 
 impl Channel {
@@ -178,11 +178,11 @@ impl Script for Channel {
         let drift = ease(0.0, 14.0, t);
         let pos = ch_base(t) + v3(5.0 - 2.0 * drift, 6.0, 33.0) + shake;
         let ahead = ch_base(t) + v3(-8.0 + 8.0 * drift + wander(t * 0.8, 9.0) * 3.0, -38.0 + wander(t * 0.7, 12.0) * 3.0, -600.0);
-        let up = v3(wander(t * 0.6, 15.0) * 0.025 + 0.02, 1.0, 0.0).norm();
+        let up = v3(wander(t * 0.6, 15.0) * 0.025 + 0.02, 1.0, 0.0).normalize_or_zero();
         // The eye is drawn to the stricken Heinkel and follows it down a
         // while, then back to the coast.
         let follow = ease(CH_HIT_T + 0.2, CH_HIT_T + 1.8, t) * (1.0 - ease(CH_HIT_T + 3.6, CH_HIT_T + 5.6, t)) * 0.4;
-        let dir = lerp((ahead - pos).norm(), (ch_ship(CH_HIT, t) - pos).norm(), follow).norm();
+        let dir = lerp((ahead - pos).normalize_or_zero(), (ch_ship(CH_HIT, t) - pos).normalize_or_zero(), follow).normalize_or_zero();
         let cam = look(pos, pos + dir * 100.0, up, 46.0);
         let eye = cam.pos;
         shot.cam = Some(cam);
@@ -195,7 +195,7 @@ impl Script for Channel {
         for s in 0..CH_SPITS.len() {
             let f = |t: f32| ch_spit(s, t);
             let p = pose(&f, t);
-            if (p.pos - eye).len() < 4000.0 {
+            if (p.pos - eye).length() < 4000.0 {
                 air::draw(shot, &self.spit, &p, &self.sun, eye, t, 1.1);
             }
             let tp = CH_SPITS.get(s).map(|c| c.2).unwrap_or(0.0);
@@ -270,7 +270,7 @@ fn go_ship(i: usize, t: f32) -> V3 {
 
 /// Where the fire's light comes from: below.
 fn go_fire() -> V3 {
-    v3(0.15, -0.95, -0.25).norm()
+    v3(0.15, -0.95, -0.25).normalize_or_zero()
 }
 
 /// Light that the sprite shader would otherwise tint: divides it out so
@@ -340,7 +340,7 @@ impl Gomorrah {
 
 impl Script for Gomorrah {
     fn world(&self) -> (u64, usize, V3) {
-        (19430727, 1, v3(0.3, 0.6, 0.3).norm())
+        (19430727, 1, v3(0.3, 0.6, 0.3).normalize_or_zero())
     }
 
     fn frame(&self, shot: &mut Shot, t: f32, _length: f32) {
@@ -372,14 +372,14 @@ impl Script for Gomorrah {
             let hold = n < 3;
             let dir = if hold {
                 let wander_at = coned + v3(wander(t, n as f32) * 20.0, 0.0, wander(t, n as f32 + 2.0) * 20.0);
-                let free = v3((bearing + t * sweep).cos() * tilt, 1.0, (bearing + t * sweep).sin() * tilt).norm();
+                let free = v3((bearing + t * sweep).cos() * tilt, 1.0, (bearing + t * sweep).sin() * tilt).normalize_or_zero();
                 let k = ease(1.0 + n as f32 * 0.8, 3.5 + n as f32 * 0.8, t);
-                lerp(free, (wander_at - base).norm(), k).norm()
+                lerp(free, (wander_at - base).normalize_or_zero(), k).normalize_or_zero()
             } else {
                 let a = bearing + (t * sweep * 3.0 + n as f32).sin() * 0.5;
-                v3(a.cos() * tilt * 1.8, 1.0, a.sin() * tilt * 1.8).norm()
+                v3(a.cos() * tilt * 1.8, 1.0, a.sin() * tilt * 1.8).normalize_or_zero()
             };
-            let reach = if hold { (coned - base).len() + 300.0 } else { 7000.0 };
+            let reach = if hold { (coned - base).length() + 300.0 } else { 7000.0 };
             let steps = 260;
             for j in 0..steps {
                 let f = j as f32 / steps as f32;
@@ -414,7 +414,7 @@ impl Script for Gomorrah {
                 let f = 1.0 - age / 0.25;
                 sprite(shot, p, 18.0 + 40.0 * age, emit(&self.light, [24.0 * f, 11.0 * f, 3.0 * f]), 1.0);
                 for j in 0..8u32 {
-                    let d = v3(hash(n + j + 200) - 0.5, hash(n + j + 300) - 0.5, hash(n + j + 400) - 0.5).norm();
+                    let d = v3(hash(n + j + 200) - 0.5, hash(n + j + 300) - 0.5, hash(n + j + 400) - 0.5).normalize_or_zero();
                     glow(shot, p, p + d * (8.0 + 80.0 * age), [3000.0 * f, 1300.0 * f, 350.0 * f]);
                 }
             }
@@ -422,12 +422,12 @@ impl Script for Gomorrah {
         // Light flak climbing in slow strings.
         for g in 0..6u32 {
             let gun = v3(-2500.0 + hash(g) * 5000.0, 0.0, -2500.0 + hash(g + 9) * 4500.0);
-            let aim = v3((hash(g + 3) - 0.5) * 0.5, 1.0, (hash(g + 5) - 0.5) * 0.5 + 0.35).norm();
+            let aim = v3((hash(g + 3) - 0.5) * 0.5, 1.0, (hash(g + 5) - 0.5) * 0.5 + 0.35).normalize_or_zero();
             for k in 0..40u32 {
                 let tk = (t / 0.18).floor() * 0.18 - k as f32 * 0.18;
                 let age = t - tk;
                 let sway = v3((tk * 0.7 + g as f32).sin() * 0.06, 0.0, (tk * 0.5 + g as f32).cos() * 0.06);
-                let d = (aim + sway).norm();
+                let d = (aim + sway).normalize_or_zero();
                 let at = gun + d * (age * 700.0);
                 let fade = (1.0 - age / 7.2).max(0.0);
                 glow(shot, at - d * 35.0, at, [900.0 * fade, 380.0 * fade, 90.0 * fade]);

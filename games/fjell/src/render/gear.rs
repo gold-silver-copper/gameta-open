@@ -32,6 +32,8 @@ pub enum Mat {
     Track = 11,
     /// Granite carved with a serpent band and runes, worn red paint.
     Rune = 12,
+    /// Snow lying on things.
+    Snow = 13,
 }
 
 #[repr(C)]

@@ -5,11 +5,11 @@
 //! truck trudging into a blizzard. Stalingrad's sky: the frozen steppe at
 //! dusk, a burning city's smoke on the horizon, transports crossing low.
 
-use crate::sets::fjell::person::{self, Skeleton};
-use crate::sets::fjell::render::gear::{Builder, Mat, TrackPoint};
-use crate::sets::fjell::render::{Particle, Renderer, Scene};
-use crate::sets::fjell::sky::Sky;
-use crate::sets::fjell::world::Terrain;
+use fjell::person::{self, Skeleton};
+use fjell::render::gear::{Builder, Mat, TrackPoint};
+use fjell::render::{Extra, Particle, Renderer, Scene};
+use fjell::sky::Sky;
+use fjell::world::Terrain;
 use glam::{Vec2, Vec3};
 use gpu::Gpu;
 use gpu::wgpu;
@@ -619,7 +619,7 @@ fn plane(body: &mut Builder, c: Vec3, f: &[Vec3; 3]) {
 impl crate::stage::Scene for Shot {
     fn open(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, size: [u32; 2]) -> Result<(), String> {
         self.plain = Some(self.find());
-        self.renderer = Some(Renderer::new(gpu, self.terrain, format, size).map_err(String::from)?);
+        self.renderer = Some(Renderer::offscreen(gpu, self.terrain, format, size).map_err(String::from)?);
         Ok(())
     }
 
@@ -657,8 +657,9 @@ impl crate::stage::Scene for Shot {
         }
         let level = p.level;
         let Some(r) = self.renderer.as_mut() else { return Ok(()) };
-        r.resize(size);
         r.stream(eye.pos);
+        let unseen = Builder::default();
+        let hud = gpu::Paint::default();
         let scene = Scene {
             eye,
             fov: if self.kind == Kind::Retreat { 0.66 } else { 0.75 },
@@ -669,15 +670,23 @@ impl crate::stage::Scene for Shot {
             rope: &[],
             tracks: &tracks,
             body: &body,
-            wool: if self.kind == Kind::Retreat { [0.13, 0.14, 0.12] } else { [0.2, 0.2, 0.18] },
+            unseen: &unseen,
+            point_shade: false,
             particles: &particles,
-            flash: [0.0; 4],
-            water: -1.0,
-            sea: level,
-            haze: if self.kind == Kind::Retreat { [0.01 + 0.014 * t / length.max(1.0), 55.0 - 15.0 * t / length.max(1.0)] } else { [0.0004, 4400.0] },
-            exposure: 1.0,
+            danger: 0.0,
+            hurt: 0.0,
+            cold: 0.0,
+            hud: &hud,
+            extra: Extra {
+                wool: if self.kind == Kind::Retreat { [0.13, 0.14, 0.12] } else { [0.2, 0.2, 0.18] },
+                flash: [0.0; 4],
+                water: -1.0,
+                sea: level,
+                haze: if self.kind == Kind::Retreat { [0.01 + 0.014 * t / length.max(1.0), 55.0 - 15.0 * t / length.max(1.0)] } else { [0.0004, 4400.0] },
+                exposure: 1.0,
+            },
         };
-        r.render(target, &scene);
+        r.render_to(target, size, &scene);
         Ok(())
     }
 }

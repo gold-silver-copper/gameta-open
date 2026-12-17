@@ -24,19 +24,13 @@ holds it to that).
 - **`voxphys`** (`physics/voxphys/voxphys`): the physics over that matter: bodies,
   contacts, the soft-step solver, joints and muscles, destruction inside the
   contacts, islands and sleep, and queries (rays, overlaps, sweeps).
-- **`voxphys-systems`** (`physics/voxphys/systems`): what the matter does
-  beyond moving, beside a voxphys physics and told of its changes
-  (`voxphys::Hooks`): heat, the air and its hot layer, liquids, fire, and
-  the load the still matter carries, with what gives (`give_way`). A
-  physics that needs none of it (gunfight) uses voxphys alone.
 
 How it works, and why: [`docs/engine.md`](docs/engine.md).
 
 ## Build and test
 
 ```sh
-cd ~/code/gameta/physics/voxphys && scripts/slow-tests.sh            # the slow tests
-cd ~/code/gameta && cargo test -p voxphys -p voxphys-matter -p voxphys-systems  # just the engine's tests
+cargo test -p voxphys -p voxphys-matter  # just the engine's tests
 ```
 
 The engine's crates build optimised in every profile (gameta's root

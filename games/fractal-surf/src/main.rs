@@ -8,33 +8,7 @@
 //! `fractal-surf --measure-worlds [--reach M] [--rides N] [--threads N] [--json] [--grow X] [--world NAME|all]... SEED...`
 //!                              how good each seed's world is for surfing round its spawn (no window, no GPU)
 
-mod app;
-mod binds;
-use surf::{body, hook};
-mod bot;
-mod chunkpass;
-mod collide;
-mod field;
-mod game;
-mod life;
-mod look;
-mod measure;
-mod menu;
-mod mesh;
-mod place;
-mod prof;
-mod render;
-mod skypass;
-mod sound;
-mod tether;
-mod ui;
-
-fn config() -> window::Config {
-    window::Config {
-        pace: window::Pace::Continuous,
-        ..window::Config::new("fractal surf")
-    }
-}
+use fractal_surf::{app, bot, config, field, look, measure, render};
 
 fn seconds(args: &[String], default: f32) -> Result<f32, String> {
     match args {

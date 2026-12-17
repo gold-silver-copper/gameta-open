@@ -282,6 +282,9 @@ impl Plan {
     }
 }
 
+/// Optional override for how each lot's building is constructed.
+type BuildFn = dyn Fn(Kind, &Lot) -> crate::kinds::Built + Send + Sync;
+
 /// The land and what stands on it, worked out as it is asked for and
 /// kept a tile at a time (forgotten when many are kept, and worked out
 /// the same again). Shared by the world's workers.
@@ -296,6 +299,7 @@ pub struct Country {
     /// The plans of the tiles about the walker (and those another tile's
     /// plan asked for), the oldest forgotten first.
     plans: Kept<Tile, Plan>,
+    build: Option<Arc<BuildFn>>,
 }
 
 /// Shared starting tile for the town and roof inspection tools.
@@ -320,6 +324,29 @@ impl Country {
             land: Land::new(seed),
             home: OnceLock::new(),
             plans: Kept::new(24),
+            build: None,
+        }
+    }
+
+    /// As [`Country::new`], with a custom building builder for each lot.
+    pub fn with_builder(
+        seed: u32,
+        build: impl Fn(Kind, &Lot) -> crate::kinds::Built + Send + Sync + 'static,
+    ) -> Country {
+        Country {
+            seed,
+            land: Land::new(seed),
+            home: OnceLock::new(),
+            plans: Kept::new(24),
+            build: Some(Arc::new(build)),
+        }
+    }
+
+    /// Builds `kind` on `lot`, using the custom builder when one was supplied.
+    pub fn build(&self, kind: Kind, lot: &Lot) -> crate::kinds::Built {
+        match &self.build {
+            Some(f) => f(kind, lot),
+            None => kinds::build(kind, lot),
         }
     }
 

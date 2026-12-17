@@ -2,7 +2,9 @@
 //! one wall over open water, a scripted camera, the light and grade set
 //! for the shot, and the finish's effects (`post.wgsl`'s `fx`).
 
-use crate::sets::fractal_surf::render::{FX, Renderer, Shape, View, WorldLight, build_chunks};
+use super::render::{FX, Renderer, Shape, View};
+use fractal_surf::look::{self, Look};
+use fractal_surf::render::{WorldLight, build_chunks};
 use glam::{DVec3, Vec3, vec3};
 use gpu::{Gpu, wgpu};
 use std::sync::Arc;
@@ -46,7 +48,7 @@ struct World {
     renderer: Renderer,
     /// The spawn, counted from the view's origin.
     home: Vec3,
-    look: crate::sets::fractal_surf::look::Look,
+    look: Look,
     size: [u32; 2],
 }
 
@@ -73,7 +75,6 @@ fn open(kind: &Kind, gpu: &Gpu, format: wgpu::TextureFormat, size: [u32; 2]) -> 
     let origin = (spawn.at / 256.0).round() * 256.0;
     let home = (spawn.at - origin).as_vec3();
     let mut renderer = Renderer::new(gpu, format, size);
-    renderer.scale = 1.0;
     renderer.shape = Shape {
         cut: [0.0, 0.0, 1.0, home.z + kind.wall],
         top: home.y + kind.water + kind.top,
@@ -116,7 +117,7 @@ fn open(kind: &Kind, gpu: &Gpu, format: wgpu::TextureFormat, size: [u32; 2]) -> 
     Ok(World {
         renderer,
         home,
-        look: crate::sets::fractal_surf::look::at(Vec3::ZERO).0,
+        look: look::at(Vec3::ZERO).0,
         size,
     })
 }
@@ -236,7 +237,6 @@ fn night(l: &mut WorldLight) {
     l.sky[4] = [0.03, 0.04, 0.065, 0.0];
     l.sky[5] = moon.extend(0.0).to_array();
     l.sky[6] = (MOON_COL * 0.12).extend(0.0).to_array();
-    l.sky_flow *= 0.3;
 }
 
 fn dam_fx(fx: &mut [[f32; 4]; FX], t: f32, length: f32) {
@@ -399,7 +399,6 @@ fn predawn(l: &mut WorldLight) {
     l.sky[4] = [0.2, 0.21, 0.23, 0.0];
     l.sky[5] = glow.extend(0.0).to_array();
     l.sky[6] = [0.12, 0.1, 0.08, 0.0];
-    l.sky_flow *= 0.3;
 }
 
 fn moehne_fx(fx: &mut [[f32; 4]; FX], _t: f32, _length: f32) {
@@ -437,4 +436,39 @@ pub fn moehne() -> Box<dyn crate::stage::Scene> {
         },
         world: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "slow GPU render of all 3 WW2 scenes (~90s)"]
+    fn ww2_scenes_render_cleanly() -> Result<(), String> {
+        let Ok(gpu) = Gpu::headless(&gpu::Options::default()) else {
+            return Ok(());
+        };
+        let size = [160, 90];
+        let pic = gpu::Picture::with_format(&gpu, size, crate::stage::FORMAT);
+        for (name, mut scene) in [
+            ("dambusters", dambusters()),
+            ("atlantic_wall", atlantic_wall()),
+            ("moehne", moehne()),
+        ] {
+            scene.open(&gpu, pic.format(), size)?;
+            while !scene.ready(&gpu, &pic.view, size)? {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            scene.draw(&gpu, &pic.view, size, 7.0, 14.0)?;
+            gpu.check().map_err(|e| format!("{name}: {e}"))?;
+            let px = pic.pixels(&gpu).map_err(|e| format!("{name}: {e}"))?;
+            let lit = px
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|&[r, g, b, _]| r > 4 || g > 4 || b > 4);
+            assert!(lit, "{name} rendered completely black");
+        }
+        Ok(())
+    }
 }

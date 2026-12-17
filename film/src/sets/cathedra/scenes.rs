@@ -2,14 +2,18 @@
 //! in `ready` until everything round its camera is there and drawn and
 //! its fires are lit, then draws its camera's move.
 
-use crate::sets::cathedra::geom::Light;
-use crate::sets::cathedra::kinds::War;
-use crate::sets::cathedra::render::{Renderer, View};
-use crate::sets::cathedra::sky::{Lights, Sky};
-use crate::sets::cathedra::world::{Stood, World};
-use glam::{Vec2, Vec3};
-use gpu::{Gpu, wgpu};
+use super::war::{War, build_in};
 use crate::stage::{Cam, Scene};
+use architecture::kinds::Kind;
+use cathedra::country::{Country, Start};
+use cathedra::land::NO_RIDGE;
+use cathedra::render::{Atmosphere, Renderer, SKYLINE, View};
+use cathedra::sky::{Lights, Sky};
+use cathedra::world::{Stood, World};
+use glam::{Vec2, Vec3};
+use gothic::stone::Light;
+use gpu::{Gpu, wgpu};
+use std::sync::Arc;
 
 /// The town of this seed: its cathedral is a tall one with west towers.
 const SEED: u32 = 1;
@@ -221,7 +225,11 @@ impl Shot {
 
 impl Scene for Shot {
     fn open(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, _size: [u32; 2]) -> Result<(), String> {
-        self.world = Some(World::at_war(SEED, self.war));
+        let war = self.war;
+        let country = Arc::new(Country::with_builder(SEED, move |kind, lot| {
+            build_in(war, kind, lot)
+        }));
+        self.world = Some(World::with_country(country, Start::Cathedral));
         self.renderer = Some(Renderer::new(gpu, format).map_err(|e| e.to_string())?);
         Ok(())
     }
@@ -233,7 +241,7 @@ impl Scene for Shot {
         // (The workers raise the town in wall-clock time; a script's frames
         // come faster than that, and the precalc counts frames.)
         std::thread::sleep(std::time::Duration::from_millis(12));
-        let Some((start, _)) = world.started() else {
+        let Some((start, _, _)) = world.started() else {
             return Ok(false);
         };
         if self.church.is_none() {
@@ -251,7 +259,7 @@ impl Scene for Shot {
                 let near = |s: &&Stood| s.stand.centre().distance(Vec2::new(start.x, start.z)) < 260.0;
                 self.church = w
                     .stoods()
-                    .filter(|s| matches!(s.stand.kind, crate::sets::cathedra::kinds::Kind::Cathedral | crate::sets::cathedra::kinds::Kind::Minster))
+                    .filter(|s| matches!(s.stand.kind, Kind::Cathedral | Kind::Minster))
                     .filter(near)
                     .min_by(|a, b| {
                         let far = |s: &Stood| s.stand.centre().distance(Vec2::new(start.x, start.z));
@@ -283,8 +291,8 @@ impl Scene for Shot {
             self.relight(gpu);
         }
         let flash = self.burst(t);
-        let war = match self.war {
-            War::Fallen => crate::sets::cathedra::render::War {
+        let atmosphere = match self.war {
+            War::Fallen => Atmosphere {
                 mode: 2.0,
                 smoke: 0.4,
                 glow: 0.0,
@@ -292,7 +300,7 @@ impl Scene for Shot {
                 spread: 200.0,
                 ..Default::default()
             },
-            War::Firestorm => crate::sets::cathedra::render::War {
+            War::Firestorm => Atmosphere {
                 mode: 1.0,
                 smoke: 0.45,
                 glow: 0.6,
@@ -300,7 +308,7 @@ impl Scene for Shot {
                 spread: 140.0,
                 ..Default::default()
             },
-            War::Blitz => crate::sets::cathedra::render::War {
+            War::Blitz => Atmosphere {
                 mode: 1.0,
                 smoke: 1.0,
                 glow: 1.0,
@@ -308,7 +316,7 @@ impl Scene for Shot {
                 spread: 110.0,
                 ..Default::default()
             },
-            _ => crate::sets::cathedra::render::War {
+            _ => Atmosphere {
                 mode: 2.0,
                 smoke: 0.9,
                 glow: 0.25,
@@ -319,7 +327,10 @@ impl Scene for Shot {
                 flash_reach: 40.0,
             },
         };
-        let skyline = self.world.as_ref().map_or([-1.0; crate::sets::cathedra::render::SKYLINE], World::skyline);
+        let skyline = self
+            .world
+            .as_ref()
+            .map_or([[[NO_RIDGE; 4], [0.0; 4]]; SKYLINE], World::skyline);
         let view = View {
             eye: view::Eye::looking(eye, Vec3::from(cam.at) - eye),
             fov: 62f32.to_radians(),
@@ -332,7 +343,7 @@ impl Scene for Shot {
             },
             sky: self.lights(),
             skyline,
-            war,
+            atmosphere,
         };
         let Some(r) = &mut self.renderer else {
             return Ok(());

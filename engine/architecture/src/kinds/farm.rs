@@ -248,6 +248,15 @@ pub(super) fn hermitage(lot: &Lot) -> (Built, String) {
 /// floors over the ground, no glass; their walls broken off, here at the
 /// first floor, there standing to the gable; the stone black with soot.
 pub(super) fn burnt_row(lot: &Lot) -> (Built, String) {
+    burnt_row_in(lot, (1.6, 3.4), (5.5, 9.0))
+}
+
+/// As `burnt_row`, with caller-chosen low and high wall-height ranges.
+pub fn burnt_row_heights(lot: &Lot, lows: (f32, f32), highs: (f32, f32)) -> Built {
+    burnt_row_in(lot, lows, highs).0
+}
+
+fn burnt_row_in(lot: &Lot, lows: (f32, f32), highs: (f32, f32)) -> (Built, String) {
     let rng = &mut Rng::stream(lot.seed, 0xb042, 1);
     let (w, d) = (lot.size.x, lot.size.y);
     let n = ((w / 7.5).round() as usize).clamp(2, 4);
@@ -278,8 +287,8 @@ pub(super) fn burnt_row(lot: &Lot) -> (Built, String) {
     }
     // How high the walls still stand along the row.
     let seed = seed::mix(lot.seed, 0xb11);
-    let low = rng.range(1.6, 3.4);
-    let high = rng.range(5.5, 9.0);
+    let low = rng.range(lows.0, lows.1);
+    let high = rng.range(highs.0, highs.1);
     let line = move |x: f32| low + (high - low) * compose::wave(seed, x, 4.5);
     let row = compose::strip(
         row,

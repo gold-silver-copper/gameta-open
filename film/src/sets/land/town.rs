@@ -3,8 +3,8 @@
 //! middle, blocks of houses round it, a tower, a chapel and a town hall among
 //! them. Windows and stained glass glow at night as if lit within.
 
-use crate::sets::cathedra::geom::{Mesh as CathedraMesh, Vertex, mat};
-use crate::sets::cathedra::kinds::{self, Built, District, Kind, Lot, Place};
+use architecture::kinds::{self, Built, District, Kind, Lot, Place};
+use gothic::stone::{Mesh as CathedraMesh, Vertex, mat};
 use crate::sets::land::props::{Mesh, lin};
 use glam::{Vec2, Vec3};
 use seed::Rng;
