@@ -1,6 +1,6 @@
 import package::shaders::bricks::arith::{noise, to_linear, to_srgb};
 import package::shaders::bricks::data::{Pass, SMOKE_TONE, air, view};
-import package::shaders::bricks::light::{flash_colour, lamp_colour, light_k, point_light, reaches, sky_colour, sun_colour};
+import package::shaders::bricks::light::{light_k, point_light, reaches, sky_colour, sun_colour};
 import package::shaders::bricks::look::{tone_map};
 import package::shaders::bricks::palette::{palette};
 import package::shaders::bricks::sight::{in_sight};
@@ -43,7 +43,10 @@ fn air_cell(g: u32) {
     if sigma * f32(view.air_n) * view.air_m < 0.01 {
         sigma = 0.0;
     }
-    if sigma <= 0.0 && view.haze <= 0.0 {
+    // When the air grid is scoped to active smoke clouds (`n_clouds > 0`),
+    // skip empty cells outside the smoke plume to avoid tracing shadow rays
+    // into clear air or creating a visible rectangular haze box.
+    if sigma <= 0.0 && (view.haze <= 0.0 || view.n_clouds > 0u) {
         air[o] = 0.0;
         air[o + 1u] = 0.0;
         air[o + 2u] = 0.0;
@@ -82,11 +85,7 @@ fn air_cell(g: u32) {
         if e < view.s_cull || !reaches(v, l.at * view.d, l.holder, false) {
             continue;
         }
-        var colour = flash_colour();
-        if k < view.n_lamps {
-            colour = lamp_colour();
-        }
-        light += colour * (e * transmit(p, l.at));
+        light += l.colour * (e * transmit(p, l.at));
     }
     air[o] = light.x;
     air[o + 1u] = light.y;
@@ -133,9 +132,10 @@ fn air_over(i: i32, j: i32, z: f32) -> vec4<f32> {
     if at <= z {
         return clear;
     }
-    // With no haze, only where the ray crosses the smoke's box.
+    // Always clip the ray tightly to the smoke/air bounding box so pixels
+    // outside active plumes skip volumetric marching entirely.
     var bottom = z;
-    if view.haze <= 0.0 {
+    if view.n_clouds > 0u || view.haze <= 0.0 {
         let span = smoke_span(camera_at(i, j, at) / view.d, camera_at(i, j, z) / view.d);
         if span.x >= span.y {
             return clear;
@@ -146,6 +146,7 @@ fn air_over(i: i32, j: i32, z: f32) -> vec4<f32> {
     }
     let smoke_own = to_linear(palette(SMOKE_TONE).rgb);
     let haze_own = vec3<f32>(view.haze_r, view.haze_g, view.haze_b);
+    let smoke_only = view.n_clouds > 0u;
     var through = 1.0;
     var lit = vec3<f32>(0.0);
     var prev = camera_at(i, j, at);
@@ -161,7 +162,8 @@ fn air_over(i: i32, j: i32, z: f32) -> vec4<f32> {
             let o = air_slot(c);
             let sigma_s = air[o + 3u];
             let column = vec2<i32>(floor(mid.xy * view.d));
-            if (sigma_s > 0.0 || view.haze > 0.0) && in_sight(column.x, column.y, mid.z * view.d) {
+            let has_air = select(sigma_s > 0.0 || view.haze > 0.0, sigma_s > 0.0, smoke_only);
+            if has_air && in_sight(column.x, column.y, mid.z * view.d) {
                 // (The grain is the smoke's: the haze alone has none.)
                 var s = 0.0;
                 if sigma_s > 0.0 {
@@ -171,7 +173,7 @@ fn air_over(i: i32, j: i32, z: f32) -> vec4<f32> {
                     let grain = clamp(big * 0.7 + fine * 0.3, 0.0, 1.0);
                     s = sigma_s * smoothstep(0.15, 0.75, grain) * 2.0;
                 }
-                let h = view.haze;
+                let h = select(view.haze, 0.0, smoke_only);
                 let a = 1.0 - exp(-(s + h) * ds);
                 let light = vec3<f32>(air[o], air[o + 1u], air[o + 2u]);
                 let own = (smoke_own * s + haze_own * h) / max(s + h, 1e-6);

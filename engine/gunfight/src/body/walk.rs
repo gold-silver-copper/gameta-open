@@ -41,7 +41,7 @@ const ESCAPE_M: [f32; 3] = [0.5, 2.0, 6.0];
 const ESCAPE_MPS: f32 = 2.0;
 /// How fast the hips drop and rise for a stance (m/s), and the share of
 /// its pace a body keeps crouched.
-const DROP_MPS: f32 = 2.2;
+const DROP_MPS: f32 = 2.6;
 const CROUCHED_PACE: f32 = 0.6;
 /// How far the chest turns behind a long gun (rad, the left shoulder
 /// forward).
@@ -338,6 +338,32 @@ fn sway(world: &World, id: PersonId, p: &super::Person) -> Vec2 {
 }
 
 /// How far `p`'s aim wanders at most now (rad).
+/// Normalized injury & bleeding severity (0.0 healthy, 1.0 gravely hurt).
+fn hurt_share(content: &crate::Content, p: &super::Person) -> f32 {
+    let max_hp = content.people.health.hp.max(1.0);
+    let hp_loss = (1.0 - p.health.hp / max_hp).clamp(0.0, 1.0);
+    let open = p.health.wounds.iter().filter(|w| !w.stopped).count() as f32;
+    (hp_loss * 1.15 + open * 0.16).clamp(0.0, 1.0)
+}
+
+/// Weight tier of the held weapon (0.0 unarmed/pistol, 0.5 carbine/rifle, 1.0 heavy).
+fn weapon_heft(world: &World, id: PersonId) -> f32 {
+    use crate::content::items::GunClass;
+    let Some(gun) = crate::items::in_hands(&world.items, id) else {
+        return 0.0;
+    };
+    let Some(w) = world.def(gun).and_then(|d| d.weapon()) else {
+        return 0.0;
+    };
+    match w.class {
+        GunClass::Pistol | GunClass::Revolver | GunClass::Smg => 0.15,
+        GunClass::Carbine | GunClass::Rifle => 0.55,
+        GunClass::Battle | GunClass::Dmr | GunClass::Bolt | GunClass::Shotgun | GunClass::Lmg => {
+            1.0
+        }
+    }
+}
+
 pub(crate) fn sway_amp(world: &World, id: PersonId, p: &super::Person) -> f32 {
     let s = &world.content.people.sway;
     let mut amp = s.rad * (1.0 + s.per_mps * p.velocity.length());
@@ -347,7 +373,17 @@ pub(crate) fn sway_amp(world: &World, id: PersonId, p: &super::Person) -> f32 {
     if crate::weapon::held_handgun(world, id) {
         amp *= s.handgun;
     }
-    amp
+    if let Some(gun) = crate::items::in_hands(&world.items, id)
+        && let Some(asm) = crate::weapon::assembly(world, gun)
+    {
+        amp *= asm.sway_factor;
+        if asm.has_bipod && p.drop > 0.15 && p.velocity.length() < 0.2 {
+            amp *= 0.68;
+        }
+    }
+    let hurt = hurt_share(&world.content, p);
+    let winded = (1.0 - p.wind).clamp(0.0, 1.0);
+    amp * (1.0 + 0.45 * hurt + 0.25 * winded)
 }
 
 /// The hands stage: every person on its feet walks.
@@ -422,7 +458,8 @@ pub fn walk(world: &mut World) {
             Pace::Run if p.wind <= 0.0 => Pace::Walk,
             pace => pace,
         };
-        let crouched = if p.drop > 0.1 { CROUCHED_PACE } else { 1.0 };
+        let crouch_share = (p.drop / rules.rig.crouch_m.max(0.01)).clamp(0.0, 1.0);
+        let crouched = 1.0 - (1.0 - CROUCHED_PACE) * crouch_share;
         let flinch = if p.health.flinch_s > 0.0 {
             rules.flinch.pace
         } else {
@@ -518,25 +555,68 @@ pub(crate) fn sample(world: &World, id: PersonId) -> Option<Pose> {
     let r = &content.people.rig;
     let (feet, lift) = rig::turn_feet(r, p.feet, p.facing, speed > 0.3, STEP_S);
     let [l, rt] = feet;
+    // Subtle kinetic weight shift on brisk lateral movement when not manually leaning,
+    // plus recoil shoulder follow-through and contact/hit bracing.
+    let right_dir = Vec2::from_angle(p.facing).perp() * -1.0;
+    let bank_lean = if p.lean.abs() < 0.02 && speed > 1.6 {
+        (right_dir.dot(p.velocity) * 0.015).clamp(-0.055, 0.055)
+    } else {
+        0.0
+    };
+    let shove_speed = p.shove.length();
+    let flinch_share = (p.health.flinch_s / content.people.flinch.s.max(0.01)).clamp(0.0, 1.0);
+    let brace_share = flinch_share.max((shove_speed / 2.5).clamp(0.0, 1.0));
+    let brace_lean = if brace_share > 0.01 {
+        let push_dir = if shove_speed > 0.1 {
+            p.shove / shove_speed
+        } else {
+            knocked.truncate().normalize_or_zero()
+        };
+        (right_dir.dot(push_dir) * 0.07 * brace_share).clamp(-0.07, 0.07)
+    } else {
+        0.0
+    };
+    let hurt = hurt_share(content, p);
+    let limp = ((hurt - 0.20) / 0.80).clamp(0.0, 1.0);
+    let moving = (speed / 1.2).clamp(0.0, 1.0);
+    let limp_dip = limp * (0.055 + 0.075 * moving * p.stride.sin().max(0.0));
+    let limp_lean = if p.lean.abs() < 0.02 {
+        limp * 0.055 * moving * p.stride.sin()
+    } else {
+        0.0
+    };
+    let heft = weapon_heft(world, id);
+    let t_s = world.steps as f32 * STEP_S;
+    let phase = (id.stirred() % 6283) as f32 / 1000.0;
+    let breath_hz = 0.28 + 0.35 * (1.0 - p.wind).max(hurt);
+    let idle_share = (1.0 - moving).clamp(0.0, 1.0);
+    let breath_drop = idle_share * (0.008 + 0.012 * heft + 0.014 * hurt)
+        * (0.5 + 0.5 * (t_s * TAU * breath_hz + phase).sin());
+    let recoil_twist = (p.recoil.side * 0.55 - p.recoil.back * 1.1).clamp(-0.22, 0.22);
     let mut stand = rig::Stand {
         at: p.at + knocked,
         facing: l + angle_delta(l, rt) * 0.5,
-        chest: p.facing,
+        chest: p.facing + recoil_twist + 0.09 * limp - 0.07 * heft,
         speed,
         way: p.velocity.normalize_or_zero().extend(0.0),
         stride: p.stride,
-        drop: p.drop,
-        lean: p.lean,
+        drop: p.drop + 0.07 * brace_share + limp_dip + breath_drop + 0.025 * heft,
+        lean: (p.lean + bank_lean + brace_lean + limp_lean).clamp(-moves::LEAN_M, moves::LEAN_M),
         feet,
         lift,
         left: None,
         right: None,
     };
     // Going over low matter: the hips rise less than the feet, the knees
-    // drawn up under them, the feet together.
+    // drawn up under them, then compress briefly to absorb the landing.
     let vault = p.vault;
     if let Some(v) = vault {
         stand.drop += (p.at.z - v.floor).max(0.0) * VAULT_TUCK;
+        let s = v.share();
+        if s > 0.80 {
+            let land = ((s - 0.80) / 0.20).clamp(0.0, 1.0);
+            stand.drop += 0.12 * (land * PI).sin();
+        }
         stand.speed = 0.0;
         stand.way = glam::Vec3::ZERO;
     }
@@ -623,4 +703,93 @@ pub(crate) fn sample(world: &World, id: PersonId) -> Option<Pose> {
         feet,
         held: posed.map(|pose| pose.held),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::content::Content;
+
+    #[test]
+    fn crouch_transition_is_smooth_and_poses_stay_finite_under_kinetic_loads() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).expect("content"));
+        let still = Object::new(crate::map::VOXEL_M);
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let id = crate::body::spawn(&mut world, glam::Vec3::ZERO, 0.0);
+        // Sprint then drop into crouch: velocity should decelerate smoothly without NaN or spikes.
+        if let Some(p) = world.people.get_mut(id) {
+            p.intent.walk = Vec2::X;
+            p.intent.pace = Pace::Run;
+            p.intent.aim = Vec2::new(5.0, 0.0);
+        }
+        for _ in 0..30 {
+            walk(&mut world);
+            place(&mut world);
+        }
+        let run_speed = world.people.get(id).expect("person").velocity.length();
+        assert!(run_speed > 2.5, "reached running speed: {run_speed}");
+        if let Some(p) = world.people.get_mut(id) {
+            p.intent.stance = Stance::Crouch;
+            p.shove = Vec2::new(0.0, 1.5);
+            p.recoil.back = 0.04;
+        }
+        let mut prev_speed = run_speed;
+        for _ in 0..20 {
+            walk(&mut world);
+            place(&mut world);
+            let p = world.people.get(id).expect("person");
+            assert!(!in_matter(&world, id));
+            assert!(p.rig.parts.iter().all(|f| f.translation.is_finite()));
+            let s = p.velocity.length();
+            assert!(s.is_finite());
+            prev_speed = s;
+        }
+        assert!(prev_speed < run_speed, "crouched pace settled below sprint");
+    }
+
+    #[test]
+    fn wounded_limp_and_sway_stay_finite_and_readable() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).expect("content"));
+        let still = Object::new(crate::map::VOXEL_M);
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let id = crate::body::spawn(&mut world, glam::Vec3::ZERO, 0.0);
+        let healthy_sway = sway_amp(&world, id, world.people.get(id).expect("person"));
+        if let Some(p) = world.people.get_mut(id) {
+            p.health.hp *= 0.35;
+            p.health.wounds.push(crate::body::health::Wound {
+                part: crate::body::Part::Torso,
+                bleed_hp_s: 0.2,
+                stopped: false,
+            });
+            p.intent.walk = Vec2::X;
+            p.intent.aim = Vec2::new(5.0, 0.0);
+        }
+        let hurt_sway = sway_amp(&world, id, world.people.get(id).expect("person"));
+        assert!(
+            hurt_sway > healthy_sway * 1.25,
+            "wounded survivor has noticeably heavier sway ({hurt_sway:.4} vs {healthy_sway:.4})"
+        );
+        for _ in 0..25 {
+            walk(&mut world);
+            place(&mut world);
+            let p = world.people.get(id).expect("person");
+            assert!(p.rig.parts.iter().all(|f| f.translation.is_finite()));
+        }
+    }
 }

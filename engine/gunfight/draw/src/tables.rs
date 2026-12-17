@@ -6,7 +6,8 @@
 //! recipe; the ground's matter's materials, `ground_map`), and the still
 //! voxels' owners' words.
 
-use glam::{Vec2, Vec3};
+use glam::{IVec3, Vec2, Vec3};
+use rayon::prelude::*;
 
 use crate::constants::{
     MATERIAL_WORDS, OWNER_WORDS, PALETTE_LEN, T_GROUND, T_GROUNDS, T_MATERIALS, T_PAL_LIN, T_SEEN,
@@ -353,35 +354,110 @@ pub fn ground_map(still: &voxphys_matter::Object) -> Vec<u32> {
         (hi / cell_m).ceil().as_ivec2(),
     );
     let (w, h) = ((c1.x - c0.x).max(0), (c1.y - c0.y).max(0));
-    let top = |x: i32, y: i32| {
-        let at = Vec3::new(
-            (x as f32 + 0.5) / GROUND_PER_M,
-            (y as f32 + 0.5) / GROUND_PER_M,
-            -0.5 * s,
-        );
-        still
-            .get(still.voxel_at(at))
-            .map_or(0, |v| u32::from(v.material.0))
-    };
+    let fast_ratio = (s * 32.0 - 1.0).abs() < 1e-6;
+    let rows: Vec<Vec<(Option<u32>, [u32; 16])>> = (0..h)
+        .into_par_iter()
+        .map(|ry| {
+            let cy = c0.y + ry;
+            let mut row = Vec::with_capacity(w as usize);
+            for rx in 0..w {
+                let cx = c0.x + rx;
+                if fast_ratio {
+                    // 1:1 brick-direct fast path at 32 vox/m: each 0.5 m cell
+                    // maps to exactly four ground bricks `(2*cx+ox, 2*cy+oy, -1)`.
+                    let b00 = still.brick_reader(IVec3::new(cx * 2, cy * 2, -1));
+                    let b10 = still.brick_reader(IVec3::new(cx * 2 + 1, cy * 2, -1));
+                    let b01 = still.brick_reader(IVec3::new(cx * 2, cy * 2 + 1, -1));
+                    let b11 = still.brick_reader(IVec3::new(cx * 2 + 1, cy * 2 + 1, -1));
+                    let uni = |r: Option<voxphys_matter::BrickRead<'_>>| -> Option<u32> {
+                        match r {
+                            None => Some(0),
+                            Some(r) => r.uniform().map(|v| u32::from(v.material.0)),
+                        }
+                    };
+                    if let (Some(u00), Some(u10), Some(u01), Some(u11)) =
+                        (uni(b00), uni(b10), uni(b01), uni(b11))
+                        && u00 == u10
+                        && u00 == u01
+                        && u00 == u11
+                    {
+                        row.push((Some(u00), [0; 16]));
+                        continue;
+                    }
+                    let bricks = [b00, b10, b01, b11];
+                    let mut cols = [0u32; 64];
+                    for iy in 0..8usize {
+                        let oy = iy >> 2;
+                        let ly = (iy & 3) * 2 + 1;
+                        for ix in 0..8usize {
+                            let ox = ix >> 2;
+                            let lx = (ix & 3) * 2 + 1;
+                            let br = bricks.get(oy * 2 + ox).copied().flatten();
+                            let m = br
+                                .and_then(|r| r.get(lx + ly * 8 + 7 * 64))
+                                .map_or(0, |v| u32::from(v.material.0));
+                            if let Some(slot) = cols.get_mut(iy * 8 + ix) {
+                                *slot = m;
+                            }
+                        }
+                    }
+                    let first = cols[0];
+                    if cols.iter().all(|m| *m == first) {
+                        row.push((Some(first), [0; 16]));
+                    } else {
+                        let mut rec = [0u32; 16];
+                        for (dst, four) in rec.iter_mut().zip(cols.as_chunks::<4>().0) {
+                            *dst = (four[0] & 255)
+                                | ((four[1] & 255) << 8)
+                                | ((four[2] & 255) << 16)
+                                | ((four[3] & 255) << 24);
+                        }
+                        row.push((None, rec));
+                    }
+                } else {
+                    let mut cols = [0u32; 64];
+                    for iy in 0..CELL {
+                        for ix in 0..CELL {
+                            let at = Vec3::new(
+                                ((cx * CELL + ix) as f32 + 0.5) / GROUND_PER_M,
+                                ((cy * CELL + iy) as f32 + 0.5) / GROUND_PER_M,
+                                -0.5 * s,
+                            );
+                            let m = still
+                                .get(still.voxel_at(at))
+                                .map_or(0, |v| u32::from(v.material.0));
+                            if let Some(slot) = cols.get_mut((iy * CELL + ix) as usize) {
+                                *slot = m;
+                            }
+                        }
+                    }
+                    let first = cols[0];
+                    if cols.iter().all(|m| *m == first) {
+                        row.push((Some(first), [0; 16]));
+                    } else {
+                        let mut rec = [0u32; 16];
+                        for (dst, four) in rec.iter_mut().zip(cols.as_chunks::<4>().0) {
+                            *dst = (four[0] & 255)
+                                | ((four[1] & 255) << 8)
+                                | ((four[2] & 255) << 16)
+                                | ((four[3] & 255) << 24);
+                        }
+                        row.push((None, rec));
+                    }
+                }
+            }
+            row
+        })
+        .collect();
     let mut cells = Vec::with_capacity((w * h).max(0) as usize);
     let mut records: Vec<u32> = Vec::new();
-    for cy in c0.y..c0.y + h {
-        for cx in c0.x..c0.x + w {
-            let columns: Vec<u32> = (0..CELL * CELL)
-                .map(|i| top(cx * CELL + i % CELL, cy * CELL + i / CELL))
-                .collect();
-            let first = columns.first().copied().unwrap_or(0);
-            if columns.iter().all(|m| *m == first) {
-                cells.push(first);
-                continue;
-            }
-            cells.push(0x8000_0000 | (records.len() / 16) as u32);
-            for four in columns.chunks(4) {
-                records.push(
-                    four.iter()
-                        .enumerate()
-                        .fold(0, |w, (k, m)| w | (m & 255) << (8 * k)),
-                );
+    for row in rows {
+        for (uniform, rec) in row {
+            if let Some(m) = uniform {
+                cells.push(m);
+            } else {
+                cells.push(0x8000_0000 | (records.len() / 16) as u32);
+                records.extend_from_slice(&rec);
             }
         }
     }
@@ -438,4 +514,76 @@ pub fn item_rgb(
     let base = Vec3::from(material.tones.first()?.map(|x| f32::from(x) / 255.0));
     let paint = gunfight_sim::items::model::colour(&world.content, &world.items, item, t)?;
     Some(base.lerp(paint, material.dyed.clamp(0.0, 1.0)).to_array())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use voxphys_matter::{MaterialId, Object, Voxel};
+
+    #[test]
+    fn ground_map_fast_path_matches_naive_on_mixed_and_negative_coords() {
+        let s = 1.0 / 32.0;
+        let mut obj = Object::new(s);
+        // Uniform negative region + mixed boundary region + empty corner.
+        for y in -32..32 {
+            for x in -32..32 {
+                let mat = if x < -8 {
+                    MaterialId(1)
+                } else if (x + y) % 5 == 0 {
+                    MaterialId(3)
+                } else {
+                    MaterialId(2)
+                };
+                obj.set(IVec3::new(x, y, -1), Some(Voxel::new(mat, 0)));
+            }
+        }
+        let fast = ground_map(&obj);
+        // Naive single-voxel reference.
+        let cell_m = CELL as f32 / GROUND_PER_M;
+        let (lo, hi) = obj
+            .brick_bounds()
+            .map_or((Vec2::ZERO, Vec2::ZERO), |(lo, hi)| {
+                (lo.truncate().as_vec2() * s, hi.truncate().as_vec2() * s)
+            });
+        let (c0, c1) = ((lo / cell_m).floor().as_ivec2(), (hi / cell_m).ceil().as_ivec2());
+        let (w, h) = ((c1.x - c0.x).max(0), (c1.y - c0.y).max(0));
+        let mut cells = Vec::new();
+        let mut records = Vec::new();
+        for cy in c0.y..c0.y + h {
+            for cx in c0.x..c0.x + w {
+                let cols: Vec<u32> = (0..CELL * CELL)
+                    .map(|i| {
+                        let x = cx * CELL + i % CELL;
+                        let y = cy * CELL + i / CELL;
+                        let at = Vec3::new(
+                            (x as f32 + 0.5) / GROUND_PER_M,
+                            (y as f32 + 0.5) / GROUND_PER_M,
+                            -0.5 * s,
+                        );
+                        obj.get(obj.voxel_at(at))
+                            .map_or(0, |v| u32::from(v.material.0))
+                    })
+                    .collect();
+                let first = cols[0];
+                if cols.iter().all(|m| *m == first) {
+                    cells.push(first);
+                } else {
+                    cells.push(0x8000_0000 | (records.len() / 16) as u32);
+                    for four in cols.chunks(4) {
+                        records.push(
+                            four.iter()
+                                .enumerate()
+                                .fold(0, |w, (k, m)| w | (m & 255) << (8 * k)),
+                        );
+                    }
+                }
+            }
+        }
+        let field = cells.first().copied().filter(|c| c & 0x8000_0000 == 0).unwrap_or(0);
+        let mut naive = vec![c0.x as u32, c0.y as u32, w as u32, h as u32, field];
+        naive.extend(cells);
+        naive.extend(records);
+        assert_eq!(fast, naive, "brick-direct ground_map must match naive output bit-for-bit");
+    }
 }

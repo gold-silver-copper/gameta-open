@@ -78,11 +78,22 @@ pub(super) fn work(world: &mut World, person: PersonId, use_held: bool, d: &mut 
     let Some(part) = needs(world, person, medical.treatment) else {
         return true;
     };
+    let sound = if medical.treatment == Treatment::Tourniquet {
+        crate::event::Handling::Tourniquet
+    } else {
+        crate::event::Handling::Bandage
+    };
+    if d.done == 0 {
+        d.done = 1;
+        super::handled(world, person, sound);
+    }
     if d.elapsed_s < medical.use_time_s {
         return false;
     }
     d.elapsed_s = 0.0;
+    d.done = 0;
     stop(world, person, part, medical.treatment);
+    super::handled(world, person, sound);
     match (medical.treatment, medical.pool) {
         (Treatment::Tourniquet, _) => {
             items::put(

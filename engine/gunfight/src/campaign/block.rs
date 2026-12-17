@@ -181,6 +181,70 @@ impl Draft {
         }
     }
 
+    /// An interior partition wall with a solid waist-high sill (`0..1.05 m`),
+    /// a destructible transparent glass observation pane (`1.05..2.05 m`), and
+    /// a solid lintel above, preserving doorway gaps identically to `wall`.
+    fn glazed_wall(&mut self, (a, b): (Vec2, Vec2), (thick, material): (f32, &str), gaps: &[(f32, f32)]) {
+        let along_x = (a.y - b.y).abs() < 1e-3;
+        let (from, to) = if along_x { (a.x.min(b.x), a.x.max(b.x)) } else { (a.y.min(b.y), a.y.max(b.y)) };
+        let mut gaps: Vec<(f32, f32)> = gaps.to_vec();
+        gaps.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let mut cuts = vec![from];
+        for (middle, wide) in gaps {
+            cuts.extend([middle - wide * 0.5, middle + wide * 0.5]);
+            let at = if along_x { Vec2::new(middle, a.y) } else { Vec2::new(a.x, middle) };
+            self.gaps.push((at, along_x, wide));
+        }
+        cuts.push(to);
+        let sill = 1.05f32.min(self.high);
+        let head = 2.05f32.min(self.high);
+        for pair in cuts.chunks(2) {
+            let [lo, hi] = pair else { continue };
+            if hi - lo < 0.02 {
+                continue;
+            }
+            let make_bounds = |t: f32| {
+                let half = t * 0.5;
+                if along_x {
+                    Bounds { min: Vec2::new(*lo, a.y - half), max: Vec2::new(*hi, a.y + half) }
+                } else {
+                    Bounds { min: Vec2::new(a.x - half, *lo), max: Vec2::new(a.x + half, *hi) }
+                }
+            };
+            let solid_b = make_bounds(thick);
+            if hi - lo < 0.9 || head <= sill + 0.2 {
+                self.laid.pieces.push(Piece {
+                    bounds: solid_b,
+                    z: (0.0, self.high),
+                    material: material.to_owned(),
+                    form: Form::Solid,
+                });
+                continue;
+            }
+            // Waist-high solid sill, transparent glass pane, and top lintel.
+            self.laid.pieces.push(Piece {
+                bounds: solid_b,
+                z: (0.0, sill),
+                material: material.to_owned(),
+                form: Form::Solid,
+            });
+            self.laid.pieces.push(Piece {
+                bounds: make_bounds(0.06),
+                z: (sill, head),
+                material: "glass".to_owned(),
+                form: Form::Solid,
+            });
+            if self.high > head + 0.05 {
+                self.laid.pieces.push(Piece {
+                    bounds: solid_b,
+                    z: (head, self.high),
+                    material: material.to_owned(),
+                    form: Form::Solid,
+                });
+            }
+        }
+    }
+
     /// A door of `style` in a gap at `at`, in a wall running `along`.
     fn door(&mut self, at: Vec2, along: Vec2, style: Option<DoorStyle>) {
         if let Some(style) = style {
@@ -385,19 +449,37 @@ pub fn storey(building: &Building, fixtures: &Fixtures, dice: &mut Rng, floor: u
                 let bay = band(n * CORRIDOR, n * hy, (x0, x1));
                 let (floor_name, props): (&str, &[&str]) = match fit {
                     Fit::Flats => ("carpet", &["single_bed", "stove", "armchair", "wardrobe"]),
-                    Fit::Offices => ("linoleum", &["desk", "filing", "lockers"]),
+                    Fit::Offices => ("linoleum", &["desk", "filing", "lockers", "plant"]),
                     Fit::Wards => ("tile", &["single_bed", "single_bed", "sink", "filing"]),
-                    Fit::Stores => ("concrete", &["crate", "pallet", "drum"]),
+                    Fit::Stores => (
+                        "concrete",
+                        if i % 2 == 0 {
+                            &["crate", "pallet", "barrel"]
+                        } else {
+                            &["crate", "pallet", "drum"]
+                        },
+                    ),
                 };
                 d.room(fixtures, bay, floor_name, door, props);
                 continue;
             }
             if fit.long() {
-                // A ward: one long room, a nurses' counter across part of it.
+                // A ward: one long room, a glazed partition or stores divider across part of it.
                 let ward = band(n * CORRIDOR, n * hy, (x0, x1));
-                d.wall((Vec2::new(x0, split), Vec2::new(x1, split)), drywall, &[((x0 + x1) * 0.5, x1 - x0 - 3.0)]);
+                if fit == Fit::Wards {
+                    d.glazed_wall((Vec2::new(x0, split), Vec2::new(x1, split)), drywall, &[((x0 + x1) * 0.5, x1 - x0 - 3.0)]);
+                } else {
+                    d.wall((Vec2::new(x0, split), Vec2::new(x1, split)), drywall, &[((x0 + x1) * 0.5, x1 - x0 - 3.0)]);
+                }
                 let (floors, props): ([&str; 2], &[&str]) = if fit == Fit::Stores {
-                    (["concrete", "concrete"], &["rack", "crate", "pallet", "drum"])
+                    (
+                        ["concrete", "concrete"],
+                        if i % 2 == 0 {
+                            &["rack", "crate", "pallet", "barrel"]
+                        } else {
+                            &["rack", "crate", "pallet", "drum"]
+                        },
+                    )
                 } else {
                     (["tile", "linoleum"], &["bed", "bed", "filing", "sink"])
                 };
@@ -408,11 +490,19 @@ pub fn storey(building: &Building, fixtures: &Fixtures, dice: &mut Rng, floor: u
             }
             let middle = dice.between(x0 + 3.0, x1 - 3.0);
             let (left, right) = ((x0 + middle) * 0.5, (middle + x1) * 0.5);
-            d.wall(
-                (Vec2::new(x0, split), Vec2::new(x1, split)),
-                drywall,
-                &[(left, DOOR_M), (right, DOOR_M)],
-            );
+            if fit == Fit::Offices {
+                d.glazed_wall(
+                    (Vec2::new(x0, split), Vec2::new(x1, split)),
+                    drywall,
+                    &[(left, DOOR_M), (right, DOOR_M)],
+                );
+            } else {
+                d.wall(
+                    (Vec2::new(x0, split), Vec2::new(x1, split)),
+                    drywall,
+                    &[(left, DOOR_M), (right, DOOR_M)],
+                );
+            }
             d.wall((Vec2::new(middle, split), Vec2::new(middle, n * hy)), drywall, &[]);
             for x in [left, right] {
                 let style = inner_door(dice, floor);
@@ -605,9 +695,18 @@ mod tests {
                 assert_eq!(*ends.get_or_insert((s.west, s.east)), (s.west, s.east), "the stairs do not meet");
                 assert!(s.west.x < 0.0 && s.east.x > 0.0);
                 assert_eq!(s.laid.start, s.west);
+                let wall_h = content.fixtures.heights.wall_m;
                 for p in &s.laid.pieces {
                     assert!(shell.contains(p.bounds.min) && shell.contains(p.bounds.max));
-                    assert_eq!(p.z, (0.0, content.fixtures.heights.wall_m), "full height");
+                    if p.material == "brick" {
+                        assert_eq!(p.z, (0.0, wall_h), "outer shell must be full height");
+                    } else {
+                        assert!(
+                            p.z.0 >= 0.0 && p.z.1 <= wall_h && p.z.1 > p.z.0,
+                            "interior partition within storey height: {:?}",
+                            p.z
+                        );
+                    }
                 }
                 let site = &s.laid.sites[0];
                 for (b, floor_name) in s.laid.zones.iter().skip(1) {

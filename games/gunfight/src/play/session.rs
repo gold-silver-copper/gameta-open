@@ -167,6 +167,7 @@ impl Play {
         self.let_go = Some(Reads::Nothing);
         self.shown = None;
         self.ending = None;
+        self.again_armed = false;
         self.best = false;
         self.blast = None;
         self.session.changed = true;

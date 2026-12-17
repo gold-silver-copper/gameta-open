@@ -387,6 +387,9 @@ pub fn successor(world: &mut World) -> Result<(), String> {
 }
 
 pub(crate) fn finish(world: &mut World) {
+    if world.lamps.is_empty() {
+        world.populate_lamps(crate::world::LampKind::Warm);
+    }
     // The bodies placed where they stand, before the first step.
     crate::body::walk::place(world);
     // Every body's fields asked for (people's parts, doors, guns parked)

@@ -79,6 +79,11 @@ pub fn run(
     }
 }
 
+fn timings_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("GUNFIGHT_TIMINGS").is_some())
+}
+
 /// How high (m) the level fly camera sets off over the map: it draws at the
 /// game's own zoom there, closer as it sinks and wider as it rises.
 const FLY_HEIGHT: f32 = 40.0;
@@ -151,6 +156,7 @@ impl window::Game for Game {
         // The profile's level, as the settings screen last left it.
         self.sound.volume(self.play.prefs().volume);
         if self.play.at_title() {
+            self.sound.silence();
             let size = self.size(ctx);
             if let Err(reason) = self.play.frame(input, size) {
                 self.failed = Some(reason);
@@ -191,23 +197,32 @@ impl window::Game for Game {
     }
 
     fn step(&mut self, ctx: &mut Ctx, input: &mut Input, _: f32) {
-        if self.fly.eye().is_some() || self.play.at_title() {
+        if self.fly.eye().is_some() {
+            self.sound.pause_ambience();
+            return;
+        }
+        if self.play.at_title() {
             return;
         }
         let size = self.size(ctx);
         let began = std::time::Instant::now();
         // Only spend spare frame time on sleep. Every extra tick passes through
         // the same interruptions, inputs, needs and completed-step hooks.
-        for _ in 0..120 {
+        for iter in 0..120 {
             if !self.play.step(input, size) {
+                if iter == 0 {
+                    self.sound.pause_ambience();
+                }
                 break;
             }
-            self.sound.hear(&self.play.world);
+            let sleeping = gunfight_sim::needs::sleeping(&self.play.world);
+            if !sleeping || iter == 0 {
+                self.sound.hear(&self.play.world);
+            }
             if let Some((_, _, renderer)) = &mut self.gfx {
                 renderer.saw(&self.play.world);
             }
-            if !gunfight_sim::needs::sleeping(&self.play.world) || began.elapsed().as_millis() >= 6
-            {
+            if !sleeping || began.elapsed().as_millis() >= 6 {
                 break;
             }
         }
@@ -248,6 +263,7 @@ impl window::Game for Game {
             // of the wheel's part-notch, as when drawn.
             if self.play.changed() {
                 self.wheel = 0.0;
+                self.sound.silence();
             }
             let size = ctx.size();
             self.play.quads(size);
@@ -256,11 +272,14 @@ impl window::Game for Game {
         let Some((gpu, surface, renderer)) = &mut self.gfx else {
             return Ok(());
         };
-        if self.play.changed() {
+        let swapped = self.play.changed();
+        let swap_start = swapped.then(std::time::Instant::now);
+        if swapped {
             self.wheel = 0.0;
-            *renderer =
-                Renderer::new(gpu, surface.format(), surface.size()).map_err(|e| e.to_string())?;
+            self.sound.silence();
+            renderer.reset_world();
         }
+        let reset_done = swap_start.map(|_| std::time::Instant::now());
         let Some(image) = surface.frame(gpu)? else {
             ctx.retry_later();
             return Ok(());
@@ -285,6 +304,16 @@ impl window::Game for Game {
             .draw(&frame, &image.view)
             .map_err(|e| e.to_string())?;
         image.present(gpu);
+        if let (Some(start), Some(reset_at)) = (swap_start, reset_done)
+            && timings_enabled()
+        {
+            let now = std::time::Instant::now();
+            eprintln!(
+                "gunfight timing: renderer_reset={:.2}ms first_frame={:.2}ms",
+                reset_at.saturating_duration_since(start).as_secs_f64() * 1e3,
+                now.saturating_duration_since(start).as_secs_f64() * 1e3,
+            );
+        }
         Ok(())
     }
 }

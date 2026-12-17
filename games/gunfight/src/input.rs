@@ -114,6 +114,7 @@ impl Input<'_> {
             (Action::Reload, Act::Reload { emergency: false }),
             (Action::Rack, Act::Rack),
             (Action::FireMode, Act::FireMode),
+            (Action::Torch, Act::Torch),
             (Action::PutAway, Act::PutAway),
             (Action::Interact, Act::Interact),
         ];

@@ -15,11 +15,13 @@ use gunfight_sim::World;
 use voxphys::Owner;
 use voxphys_matter::{MaterialId, Object};
 
+use crate::look::{Ramp, Tone};
 use crate::streetscape::{GroundChunk, Paint as StreetPaint};
 
 /// What lies on a voxel, as the table's word: the coat's material + 1 (0
-/// none) in its low byte, and whether cracked over it.
+/// none) in its low byte, hairline crack in bit 8, deep fracture in bit 9.
 const CRACK: u32 = 1 << 8;
+const DEEP_CRACK: u32 = 1 << 9;
 /// The ground's paint: a chunk's side (its pixels), its record's words,
 /// none.
 const SIDE: i32 = 16;
@@ -31,8 +33,11 @@ const BLOOD: u8 = 128;
 /// The marks as the GPU reads them.
 #[derive(Default)]
 pub struct Marks {
-    /// The strain version, coat stamp, and picture stride they were read at.
-    seen: Option<(u64, u64, i32)>,
+    /// Cached versions for 3D voxel marks `(strain_version, coat_stamp)` and 2D ground
+    /// paint `(coat_stamp, stride, glass, scorch, rubble)` so wall cracks do not trigger
+    /// full ground-paint re-rasterization.
+    seen_marks: Option<(u64, u64)>,
+    seen_ground: Option<(u64, i32, usize, usize, usize)>,
     /// The still matter's grid the table is keyed by: its first voxel
     /// column and its columns across.
     pub lo: IVec2,
@@ -61,48 +66,67 @@ impl Marks {
     ) -> bool {
         let stride = stride.max(1);
         let street_changed = self.street.update_ground(world, stride);
-        let now = (world.strain.version(), still.coat_stamp(), stride);
-        if !street_changed && self.seen == Some(now) && !self.words.is_empty() {
+        let now_marks = (world.strain.version(), still.coat_stamp());
+        let now_ground = (
+            still.coat_stamp(),
+            stride,
+            world.glass_patches.len(),
+            world.scorch_marks.len(),
+            world.rubble_marks.len(),
+        );
+        let marks_dirty = self.seen_marks != Some(now_marks) || self.words.is_empty();
+        let ground_dirty = street_changed || self.seen_ground != Some(now_ground) || self.paint.is_empty();
+        if !marks_dirty && !ground_dirty {
             return false;
         }
-        self.seen = Some(now);
-        let (lo, hi) = still.brick_bounds().unwrap_or((IVec3::ZERO, IVec3::ZERO));
-        self.lo = lo.truncate();
-        self.across = (hi.x - lo.x).max(1) as u32;
-        let key = |v: IVec3| {
-            let (x, y) = ((v.x - lo.x).max(0) as u32, (v.y - lo.y).max(0) as u32);
-            (y * self.across + x, v.z.clamp(0, 255) as u32)
-        };
-        let mut marked: BTreeMap<(u32, u32), u32> = BTreeMap::new();
-        for (owner, v) in world.strain.cracked() {
-            if owner == Owner::Still && v.z >= 0 && still.get(v).is_some() {
-                *marked.entry(key(v)).or_insert(0) |= CRACK;
-            }
-        }
-        let mut ground: BTreeMap<(i32, i32), u8> = BTreeMap::new();
-        for (v, coat) in still.coats() {
-            let Some((material, _)) = coat.laid else {
-                continue;
+        if marks_dirty {
+            self.seen_marks = Some(now_marks);
+            let (lo, hi) = still.brick_bounds().unwrap_or((IVec3::ZERO, IVec3::ZERO));
+            self.lo = lo.truncate();
+            self.across = (hi.x - lo.x).max(1) as u32;
+            let key = |v: IVec3| {
+                let (x, y) = ((v.x - lo.x).max(0) as u32, (v.y - lo.y).max(0) as u32);
+                (y * self.across + x, v.z.clamp(0, 255) as u32)
             };
-            if v.z >= 0 {
-                let word = marked.entry(key(v)).or_insert(0);
-                *word = (*word & !255) | (u32::from(material.0) + 1);
-            } else if v.z == -1
-                && let Some(c) = code(material)
-            {
-                ground.insert(
-                    (v.x.div_euclid(stride), v.y.div_euclid(stride)),
-                    (c + 1) | BLOOD,
-                );
+            let mut marked: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+            for (owner, v, level) in world.strain.cracked_levels() {
+                if owner == Owner::Still && v.z >= 0 && still.get(v).is_some() {
+                    let bits = if level >= 2 { CRACK | DEEP_CRACK } else { CRACK };
+                    *marked.entry(key(v)).or_insert(0) |= bits;
+                }
             }
+            for (v, coat) in still.coats() {
+                if v.z >= 0
+                    && let Some((material, _)) = coat.laid
+                {
+                    let word = marked.entry(key(v)).or_insert(0);
+                    *word = (*word & !255) | (u32::from(material.0) + 1);
+                }
+            }
+            self.table(&marked);
         }
-        self.table(&marked);
-        pack_ground(
-            self.street.chunks(),
-            &ground,
-            &mut self.paint_grid,
-            &mut self.paint,
-        );
+        if ground_dirty {
+            self.seen_ground = Some(now_ground);
+            let mut ground: BTreeMap<(i32, i32), u8> = BTreeMap::new();
+            paint_surface_marks(world, stride, &mut ground);
+            for (v, coat) in still.coats() {
+                if v.z == -1
+                    && let Some((material, _)) = coat.laid
+                    && let Some(c) = code(material)
+                {
+                    ground.insert(
+                        (v.x.div_euclid(stride), v.y.div_euclid(stride)),
+                        (c + 1) | BLOOD,
+                    );
+                }
+            }
+            pack_ground(
+                self.street.chunks(),
+                &ground,
+                &mut self.paint_grid,
+                &mut self.paint,
+            );
+        }
         true
     }
 
@@ -120,6 +144,88 @@ impl Marks {
             if let Some(entry) = self.words.get_mut(i as usize * 3..i as usize * 3 + 3) {
                 entry.copy_from_slice(&[key[0], key[1], what]);
             }
+        }
+    }
+}
+
+/// Paints bounded blast scorch soot rings and broken-glass floor shard glints
+/// into the non-blood ground overlay before blood coats are applied.
+fn paint_surface_marks(world: &World, stride: i32, ground: &mut BTreeMap<(i32, i32), u8>) {
+    let d = crate::still::DENSITY;
+    let soot = Tone(Ramp::Stone, 0).code() + 1;
+    let soot_edge = Tone(Ramp::Stone, 1).code() + 1;
+    for &(centre, radius_m) in &world.scorch_marks {
+        let r_vox = (radius_m * d).ceil() as i32;
+        let c_vox = (centre * d).round().as_ivec2();
+        let step = stride.max(1);
+        let r2 = (radius_m * d) * (radius_m * d);
+        for dy in (-r_vox..=r_vox).step_by(step as usize) {
+            for dx in (-r_vox..=r_vox).step_by(step as usize) {
+                let dist2 = (dx * dx + dy * dy) as f32;
+                if dist2 > r2 {
+                    continue;
+                }
+                let vx = c_vox.x + dx;
+                let vy = c_vox.y + dy;
+                let h = seed::mix(vx as u64, vy as u64);
+                let norm = dist2 / r2.max(1.0);
+                if norm > 0.65 && (h & 3) != 0 {
+                    continue;
+                }
+                let px = (vx.div_euclid(step), vy.div_euclid(step));
+                ground.insert(px, if norm < 0.42 { soot } else { soot_edge });
+            }
+        }
+    }
+    let glint = Tone(Ramp::Steel, 5).code() + 1;
+    let shard = Tone(Ramp::Stone, 4).code() + 1;
+    for (idx, &centre) in world.glass_patches.iter().enumerate() {
+        let c_vox = (centre * d).round().as_ivec2();
+        let step = stride.max(1);
+        for k in 0..22u64 {
+            let h1 = seed::mix(idx as u64 ^ 0x61a5_5000, k * 7919 + 1);
+            let h2 = seed::mix(idx as u64 ^ 0x61a5_5001, k * 104_729 + 3);
+            let angle = seed::unit(h1) * std::f32::consts::TAU;
+            let r = seed::unit(h2).sqrt() * (0.85 * d);
+            let vx = c_vox.x + (angle.cos() * r).round() as i32;
+            let vy = c_vox.y + (angle.sin() * r).round() as i32;
+            let px = (vx.div_euclid(step), vy.div_euclid(step));
+            ground.insert(px, if (k & 1) == 0 { glint } else { shard });
+        }
+    }
+    // Masonry chips, drywall plaster dust, and timber splinters scattered beneath shot walls.
+    let masonry_dark = Tone(Ramp::Stone, 1).code() + 1;
+    let masonry_mid = Tone(Ramp::Stone, 2).code() + 1;
+    let plaster_light = Tone(Ramp::Stone, 5).code() + 1;
+    let plaster_mid = Tone(Ramp::Stone, 4).code() + 1;
+    let timber_dark = Tone(Ramp::Earth, 2).code() + 1;
+    let timber_mid = Tone(Ramp::Earth, 3).code() + 1;
+    let brick_dark = Tone(Ramp::Brick, 1).code() + 1;
+    let brick_mid = Tone(Ramp::Brick, 2).code() + 1;
+    let mortar_dust = Tone(Ramp::Stone, 3).code() + 1;
+    for (idx, &(centre, kind)) in world.rubble_marks.iter().enumerate() {
+        let c_vox = (centre * d).round().as_ivec2();
+        let step = stride.max(1);
+        let (a, b, c) = match kind {
+            1 => (plaster_light, plaster_mid, plaster_light),
+            2 => (timber_dark, timber_mid, timber_dark),
+            3 => (brick_dark, brick_mid, mortar_dust),
+            _ => (masonry_dark, masonry_mid, mortar_dust),
+        };
+        for k in 0..18u64 {
+            let h1 = seed::mix(idx as u64 ^ 0x4b55_bb1e, k * 7919 + 5);
+            let h2 = seed::mix(idx as u64 ^ 0x4b55_bb1f, k * 104_729 + 7);
+            let angle = seed::unit(h1) * std::f32::consts::TAU;
+            let r = seed::unit(h2).sqrt() * (0.65 * d);
+            let vx = c_vox.x + (angle.cos() * r).round() as i32;
+            let vy = c_vox.y + (angle.sin() * r).round() as i32;
+            let px = (vx.div_euclid(step), vy.div_euclid(step));
+            let tone = match k % 3 {
+                0 => a,
+                1 => b,
+                _ => c,
+            };
+            ground.insert(px, tone);
         }
     }
 }

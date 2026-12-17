@@ -285,6 +285,8 @@
                 Cylinder(at: (1.4, -0.83, 0.32), axis: Y, radius: 0.32, half: 0.1, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
                 Cylinder(at: (-1.35, 0.83, 0.32), axis: Y, radius: 0.32, half: 0.1, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
                 Cylinder(at: (-1.35, -0.83, 0.32), axis: Y, radius: 0.32, half: 0.1, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Box(at: (1.42, 0.0, 0.56), half: (0.42, 0.36, 0.24), tone: Some("#515c65"), of: (material: Some("cast iron"))),
+                Box(at: (-1.45, 0.0, 0.42), half: (0.28, 0.48, 0.14), of: (material: Some("petrol"))),
             ],
         ),
         "lorry": (
@@ -296,6 +298,8 @@
                 Cylinder(at: (2.0, -1.0, 0.45), axis: Y, radius: 0.45, half: 0.15, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
                 Cylinder(at: (-2.0, 1.0, 0.45), axis: Y, radius: 0.45, half: 0.15, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
                 Cylinder(at: (-2.0, -1.0, 0.45), axis: Y, radius: 0.45, half: 0.15, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Box(at: (2.15, 0.0, 0.62), half: (0.48, 0.42, 0.28), tone: Some("#515c65"), of: (material: Some("cast iron"))),
+                Box(at: (0.75, 0.85, 0.46), half: (0.42, 0.22, 0.18), of: (material: Some("diesel"))),
             ],
         ),
         "forklift": (

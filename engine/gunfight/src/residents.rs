@@ -475,7 +475,10 @@ impl Former {
         index: u64,
     ) -> Intent {
         let now = world.steps;
-        let seen = living
+        let living_ids: Vec<PersonId> = living.collect();
+        let seen = living_ids
+            .iter()
+            .copied()
             .filter_map(|id| visible(world, self.who, id, SIGHT_M).map(|pos| (id, pos)))
             .min_by(|(_, a), (_, b)| at.distance_squared(*a).total_cmp(&at.distance_squared(*b)));
         if let Some((target, pos)) = seen {
@@ -484,17 +487,29 @@ impl Former {
                 until: now.saturating_add(SIGHT_MEMORY),
             });
             if unobstructed(world, self.who, target, CONTACT_M) {
-                if now >= self.next_contact
-                    && let Some(p) = world.people.get_mut(target)
-                {
-                    // Shared condition, interruption and end-of-step down rules.
-                    p.health.hp = (p.health.hp - 12.0).max(0.0);
-                    p.health.hit_at = Some(now);
-                    world.events.push(Event::Wounded {
-                        person: target,
-                        by: Some(self.who),
-                        at: p.at,
-                    });
+                if now >= self.next_contact {
+                    let away = (pos - at).normalize_or(Vec2::X);
+                    if let Some(p) = world.people.get_mut(target) {
+                        // Shared condition, interruption and end-of-step down rules.
+                        p.health.hp = (p.health.hp - 12.0).max(0.0);
+                        p.health.hit_at = Some(now);
+                        p.health.flinch_s = p.health.flinch_s.max(0.14);
+                        p.shove += away * 1.4;
+                        let hit_at = p.at;
+                        let point = p.at + Vec3::Z * (1.0 - p.drop);
+                        world.events.push(Event::Wounded {
+                            person: target,
+                            by: Some(self.who),
+                            at: hit_at,
+                        });
+                        world.events.push(Event::Kicked {
+                            by: self.who,
+                            at: point,
+                            on: Some(target),
+                            material: None,
+                        });
+                        crate::body::health::splatter_wound(world, point, away.extend(0.0), 14.0);
+                    }
                     self.next_contact = now.saturating_add(84);
                 }
                 self.route = Route::default();
@@ -502,6 +517,31 @@ impl Former {
                     aim: pos,
                     ..Intent::default()
                 };
+            }
+        } else if crate::calendar::weather(world).daylight < 0.55
+            && let Some(eye) = world.people.get(self.who).map(|p| p.head())
+        {
+            // In dim light, a sweeping flashlight splash landing in optical
+            // view draws infected toward the illuminated patch.
+            for id in living_ids {
+                let Some(other) = world.people.get(id) else {
+                    continue;
+                };
+                if !other.torch || !world.up(id) {
+                    continue;
+                }
+                let dir = Vec2::from_angle(other.facing);
+                let splash = other.at.truncate() + dir * 5.5;
+                if splash.distance_squared(at) > 16.0 * 16.0 {
+                    continue;
+                }
+                if sight::clear(world, (eye, splash.extend(0.45)), &sight::matter(world, id)) {
+                    let until = now.saturating_add(MEMORY);
+                    if self.trail.is_none_or(|t| t.until < until) {
+                        self.trail = Some(Trace { at: splash, until });
+                    }
+                    break;
+                }
             }
         }
         if let Some(trace) = self.trail.filter(|t| now < t.until) {
@@ -1368,6 +1408,8 @@ mod tests {
             db: 70.0,
             maker: None,
             callout: None,
+            breach: false,
+            near_miss: false,
         };
         let far = hearing::Sound {
             at: Vec3::NEG_X * 30.0,
@@ -1405,6 +1447,8 @@ mod tests {
             db: 80.,
             maker: None,
             callout: None,
+            breach: false,
+            near_miss: false,
         };
         // Each phase is a first cue, not a listener held in place for
         // sixteen seconds (which would trigger stall recovery).
@@ -1432,6 +1476,8 @@ mod tests {
             db: 70.,
             maker: None,
             callout: None,
+            breach: false,
+            near_miss: false,
         };
         let distant = hearing::Sound {
             at: Vec3::NEG_X * 500.,
@@ -1458,6 +1504,8 @@ mod tests {
             db: 80.,
             maker: None,
             callout: None,
+            breach: false,
+            near_miss: false,
         };
         hear(&mut world, &[cue]);
         step(&mut world);
@@ -1505,6 +1553,8 @@ mod tests {
             db: 110.0,
             maker: None,
             callout: None,
+            breach: false,
+            near_miss: false,
         };
         hear(&mut world, &[sound]);
         world.steps += 300;
@@ -1542,6 +1592,10 @@ mod tests {
         assert!(world.events.iter().any(|event| matches!(event,
             Event::Wounded {person,by:Some(by),..} if *person == who && *by == z
         )));
+        assert!(world.events.iter().any(|event| matches!(event,
+            Event::Kicked {by, on: Some(person), ..} if *by == z && *person == who
+        )));
+        assert!(world.people.get(who).unwrap().shove.length() > 0.1);
         world.events.clear();
         world.steps += THINK;
         step(&mut world);

@@ -245,9 +245,31 @@ fn make(
         let s = block::storey(b, &content.fixtures, dice, terms.floor, top);
         (s.laid, s.east)
     } else {
-        let laid = layout::lay_named(&plan, &content.fixtures, dice, (&day.sites, day.shape))
-            .filter(|l| l.sites.len() == day.sites.len())
-            .ok_or("no layout")?;
+        // Sample a small bounded pool of cheap 2D candidate plans before
+        // voxelization and keep the highest-scoring layout deterministically.
+        const CANDIDATES: usize = 4;
+        let base_seed = seed::mix(u64::from(day.seed), u64::from(dice.below(u32::MAX as usize) as u32));
+        let mut best: Option<(f32, Laid)> = None;
+        for k in 0..CANDIDATES {
+            let mut cand_dice = Rng::new(seed::mix(base_seed, 0x51A0 + k as u64));
+            let Some(cand) =
+                layout::lay_named(&plan, &content.fixtures, &mut cand_dice, (&day.sites, day.shape))
+                    .filter(|l| l.sites.len() == day.sites.len())
+            else {
+                continue;
+            };
+            if day.scenario.wake == Wake::Room {
+                let turned = day.frame.put_ground(cand.clone());
+                if home_spot(&plan, &turned).is_none() {
+                    continue;
+                }
+            }
+            let s = layout::score_layout(&cand);
+            if best.as_ref().is_none_or(|(bs, _)| s > *bs) {
+                best = Some((s, cand));
+            }
+        }
+        let laid = best.map(|(_, l)| l).ok_or("no layout")?;
         (laid, Vec2::ZERO)
     };
     let mut laid = day.frame.put_ground(laid);
@@ -362,6 +384,141 @@ fn make(
         caches.push(at);
     }
     furnishings::stock(content, &mut world.items, &laid, &mut stock)?;
+    // Stage-aware lighting: red-amber beacons at exits/stairs, cool clinical
+    // tubes in wards/offices/labs, and warm tungsten bulbs everywhere else.
+    for d in &doors {
+        world.lamps.push(crate::world::Lamp {
+            at: d.at.extend(2.25),
+            kind: crate::world::LampKind::Beacon,
+            half_angle: 0.78,
+            intensity: 0.85,
+            alive: true,
+        });
+    }
+    let site_boxes: Vec<(layout::Bounds, crate::world::LampKind)> = laid
+        .sites
+        .iter()
+        .map(|s| {
+            let kind = if matches!(
+                s.theme.as_str(),
+                "office" | "clinic" | "hospital" | "ward" | "lab" | "cells" | "bunker"
+            ) {
+                crate::world::LampKind::Cool
+            } else {
+                crate::world::LampKind::Warm
+            };
+            (s.bounds, kind)
+        })
+        .collect();
+    let fallback_lamp = if building.is_some() {
+        crate::world::LampKind::Cool
+    } else {
+        crate::world::LampKind::Warm
+    };
+    world.populate_lamps_by(|p| {
+        site_boxes
+            .iter()
+            .find(|(b, _)| b.grown(1.5).contains(p))
+            .map_or(fallback_lamp, |(_, k)| *k)
+    });
+    // Multi-storey block corridors run 30–40 m between stairwells; place a
+    // rhythmic line of overhead fixtures down the corridor centerline.
+    if let Some(b) = building {
+        let corridor_kind = if b.fitted(top) == block::Fit::Flats {
+            crate::world::LampKind::Warm
+        } else {
+            crate::world::LampKind::Cool
+        };
+        if let Some(site) = laid.sites.first()
+            && let Some(&(from, to)) = site.beats.first()
+        {
+            let len = from.distance(to);
+            let count = ((len / 7.5).round() as usize).clamp(2, 6);
+            for idx in 0..count {
+                let t = (idx as f32 + 0.5) / count as f32;
+                let p = from.lerp(to, t);
+                if !p.is_finite()
+                    || world
+                        .lamps
+                        .iter()
+                        .any(|l| l.at.truncate().distance_squared(p) < 3.5 * 3.5)
+                {
+                    continue;
+                }
+                let intensity = if idx % 2 == 0 { 0.98 } else { 0.78 };
+                world.lamps.push(crate::world::Lamp {
+                    at: glam::Vec3::new(p.x, p.y, 2.30),
+                    kind: corridor_kind,
+                    half_angle: 0.92,
+                    intensity,
+                    alive: true,
+                });
+            }
+        }
+    }
+    // Open outdoor sites (causeways, yards, compounds, checkpoints) lack
+    // interior rooms/doors; add spaced overhead work/checkpoint lamps so
+    // dusk and night missions retain distinct pools of light and shadow.
+    if !storeys {
+        let clear_of_wall = |world: &World, p: Vec2| -> bool {
+            let Some(still) = world.physics.scene().object(voxphys::Owner::Still) else {
+                return false;
+            };
+            let v = still.voxel_at(glam::Vec3::new(p.x, p.y, 1.9));
+            still.get(v).is_none()
+        };
+        for site in &laid.sites {
+            let has_lamp = world
+                .lamps
+                .iter()
+                .any(|l| site.bounds.grown(1.5).contains(l.at.truncate()));
+            if has_lamp {
+                continue;
+            }
+            let mut placed = 0usize;
+            let kind = if matches!(site.theme.as_str(), "checkpoint" | "causeway" | "bridge") {
+                crate::world::LampKind::Beacon
+            } else {
+                crate::world::LampKind::Warm
+            };
+            for spot in site
+                .spots
+                .iter()
+                .map(|s| s.at)
+                .chain(std::iter::once(site.bounds.centre()))
+            {
+                if placed >= 3 {
+                    break;
+                }
+                if !spot.is_finite() || !clear_of_wall(&world, spot) {
+                    continue;
+                }
+                if world
+                    .lamps
+                    .iter()
+                    .any(|l| l.at.truncate().distance_squared(spot) < 8.0 * 8.0)
+                {
+                    continue;
+                }
+                world.lamps.push(crate::world::Lamp {
+                    at: glam::Vec3::new(spot.x, spot.y, 2.65),
+                    kind: if placed == 0 { kind } else { crate::world::LampKind::Warm },
+                    half_angle: 0.96,
+                    intensity: 0.92,
+                    alive: true,
+                });
+                placed += 1;
+            }
+        }
+    }
+    // Enable tactical torches automatically on dusk/night days or inside
+    // multi-storey blocks so beams sweep dark corners naturally.
+    let dim_stage = day.sky(terms.floor).daylight < 0.62;
+    if dim_stage {
+        for (_, p) in world.people.iter_mut() {
+            p.torch = true;
+        }
+    }
     map::finish(&mut world);
     let stage = Stage {
         goal: day.goal,
@@ -400,6 +557,19 @@ fn finds(number: u8, dice: &mut Rng) -> Vec<&'static str> {
     found.extend(pick(&MEDICAL, dice));
     if number.is_multiple_of(3) {
         found.push("med.medkit");
+    }
+    if number >= 3 && number % 2 == 1 {
+        const TACTICAL: [&str; 8] = [
+            "grenade.smoke",
+            "utility.ear_pro",
+            "attach.suppressor_9",
+            "attach.suppressor_45",
+            "attach.red_dot",
+            "attach.holo",
+            "attach.vertical_grip",
+            "attach.compensator_556",
+        ];
+        found.extend(pick(&TACTICAL, dice));
     }
     found
 }
@@ -1318,5 +1488,18 @@ mod tests {
                 assert_ne!(w[0].item_way, w[0].back);
             }
         }
+    }
+
+    #[test]
+    fn outdoor_sites_always_receive_tactical_lamps() {
+        let content = content();
+        let day = day(|d| d.sites.iter().any(|s| matches!(*s, "causeway" | "bridge" | "yard")));
+        let (world, stage) = build(&content, &day, Terms::default()).unwrap();
+        assert!(
+            world.lamps.len() > stage.doors.len(),
+            "outdoor day ({:?}) should have tactical site lamps beyond exits: {}",
+            day.sites,
+            world.lamps.len()
+        );
     }
 }

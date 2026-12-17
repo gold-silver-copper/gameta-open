@@ -6,7 +6,7 @@
 use glam::{Vec2, Vec3};
 use voxphys_matter::MaterialId;
 
-use crate::ids::{ItemId, PersonId};
+use crate::{ids::{ItemId, PersonId}, world::World};
 
 /// What a vocal callout communicates to nearby listeners (both allies and the
 /// player hear it as a real acoustic event attenuated through walls).
@@ -36,6 +36,16 @@ pub enum Event {
         item: ItemId,
         at: Vec3,
     },
+    /// Secondary fuel container deflagration (ruptured diesel/petrol drum).
+    FuelBlast {
+        at: Vec3,
+        radius_m: f32,
+    },
+    /// Smoke grenade canister popped and began billowing smoke.
+    SmokePop {
+        by: PersonId,
+        at: Vec3,
+    },
     /// A round or a fragment `by` someone's shot struck matter at `at`,
     /// with the energy it gave there (J): a person's (`on`: its body, or
     /// what it wears or holds) or not.
@@ -46,8 +56,14 @@ pub enum Event {
         material: MaterialId,
         energy_j: f32,
     },
-    /// Matter knocked out: how many voxels, around `at`.
-    Broke { at: Vec3, voxels: u32 },
+    /// Matter knocked out: local world centroid, dominant material broken,
+    /// broken voxel count, and net impact impulse (N·s).
+    Broke {
+        at: Vec3,
+        material: MaterialId,
+        voxels: u32,
+        impulse: Vec3,
+    },
     /// A foot came down.
     Footstep { by: PersonId, at: Vec3 },
     /// A person was hurt at `at`, by whose round or blow if anyone's.
@@ -80,15 +96,79 @@ pub enum Event {
         kind: CalloutKind,
         toward: Vec2,
     },
+    /// A door leaf worked by hand or kicked/slammed open.
+    Door {
+        by: Option<PersonId>,
+        at: Vec3,
+        slam: bool,
+    },
+    /// A bullet passed close past a living person without hitting them.
+    NearMiss {
+        by: PersonId,
+        near: PersonId,
+        at: Vec3,
+        speed_mps: f32,
+    },
+    /// A bullet ricocheted off hard matter at a grazing angle.
+    Ricochet {
+        by: PersonId,
+        at: Vec3,
+        out: Vec3,
+        speed_mps: f32,
+    },
 }
 
-/// What the hands did to a gun (the sound of it).
+/// What the hands did to a gun, grenade, or medical kit (the sound of it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Handling {
     MagOut,
     MagIn,
+    RoundIn,
     Bolt,
     Selector,
+    DryFire,
+    PinPull,
+    Bandage,
+    Tourniquet,
+}
+
+/// Coarse physical family of broken matter, derived from material properties
+/// rather than hardcoded names so hearing, audio and visual debris agree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BreakKind {
+    Glass,
+    Metal,
+    Plaster,
+    Masonry,
+    Wood,
+    Soft,
+}
+
+/// Classifies `material` from its physical properties (`clear`, `brittle`,
+/// density and stiffness).
+pub fn break_kind(world: &World, material: MaterialId) -> BreakKind {
+    let materials = world.physics.materials();
+    if world
+        .content
+        .material(materials, material)
+        .is_some_and(|m| m.look.clear)
+    {
+        return BreakKind::Glass;
+    }
+    let Some(m) = materials.get(material) else {
+        return BreakKind::Soft;
+    };
+    if m.modulus_mpa >= 100_000.0 {
+        BreakKind::Metal
+    } else if m.brittle && m.density_kg_m3 < 1200.0 {
+        BreakKind::Plaster
+    } else if m.brittle {
+        BreakKind::Masonry
+    } else if m.density_kg_m3 <= 900.0 && m.modulus_mpa >= 200.0 {
+        BreakKind::Wood
+    } else {
+        BreakKind::Soft
+    }
 }
 
 impl Event {
@@ -98,12 +178,17 @@ impl Event {
             Event::Shot { at, .. }
             | Event::Struck { at, .. }
             | Event::Blast { at, .. }
+            | Event::FuelBlast { at, .. }
+            | Event::SmokePop { at, .. }
             | Event::Broke { at, .. }
             | Event::Footstep { at, .. }
             | Event::Wounded { at, .. }
             | Event::Died { at, .. }
             | Event::Handled { at, .. }
             | Event::Callout { at, .. }
+            | Event::Door { at, .. }
+            | Event::NearMiss { at, .. }
+            | Event::Ricochet { at, .. }
             | Event::Kicked { at, .. } => at,
         }
     }

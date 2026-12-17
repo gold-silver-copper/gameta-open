@@ -1420,7 +1420,7 @@
         tags: ["mil"],
         model: Some("suppressor"),
         look: (color: (0.15, 0.15, 0.15), accent: (0.3, 0.3, 0.3), material: "parkerized steel", fill: Some(0.4)),
-        kind: Attachment((category: Muzzle, mount: "thread_45", provides: [], requires: [], excludes: [], cartridge: Some(".45"), effects: (recoil_factor: 0.85, tip_length_m: 0.16), profile: [(part: Muzzle, at_m: (0.0, 0.0), size_m: (0.18, 0.036), round: true)])),
+        kind: Attachment((category: Muzzle, mount: "thread_45", provides: [], requires: [], excludes: [], cartridge: Some(".45"), effects: (recoil_factor: 0.85, report_db: -20.0, suppressed: true, tip_length_m: 0.16), profile: [(part: Muzzle, at_m: (0.0, 0.0), size_m: (0.18, 0.036), round: true)])),
     ),
     (
         id: "attach.compensator_762",

@@ -11,29 +11,36 @@ import package::shaders::bricks::world::{pbyte, s_col};
 // streak's nearest point; and whose it is (its holder's owner, + 1; 0
 // none), whose voxels stand in no way of its light.
 fn light_k(k: u32, spot: vec3<f32>) -> PointLight {
-    let none = PointLight(false, vec3<f32>(0.0), 0.0, 0u);
-    let p = spot.xy;
+    let none = PointLight(false, vec3<f32>(0.0), 0.0, 0u, vec3<f32>(0.0));
     if k < view.n_lamps {
         let o = k * LAMP_WORDS;
         let held = vec3<f32>(lights[o], lights[o + 1u], lights[o + 2u]);
-        // Its beam a cone about the bore, tilted as the gun is.
+        // Its beam a cone about the axis.
         let axis = normalize(vec3<f32>(lights[o + 3u], lights[o + 4u], lights[o + 5u]));
         let to = spot - held;
-        if length(to) < 0.05 {
+        let dist2 = dot(to, to);
+        if dist2 < 0.0025 {
             return none;
         }
-        let off = acos(clamp(dot(axis, normalize(to)), -1.0, 1.0));
-        let share = beam(off, lights[o + 6u]);
+        let half = lights[o + 6u];
+        let cos_off = dot(axis, to * inverseSqrt(dist2));
+        if half * view.s_beam_edge <= 1.5707963 && cos_off <= 0.0 {
+            return none;
+        }
+        let off = acos(clamp(cos_off, -1.0, 1.0));
+        let share = beam(off, half);
         if share <= 0.0 {
             return none;
         }
-        return PointLight(true, held, view.s_lamp * share, bitcast<u32>(lights[o + 7u]));
+        let inten = lights[o + 8u];
+        let col = vec3<f32>(lights[o + 9u], lights[o + 10u], lights[o + 11u]);
+        return PointLight(true, held, inten * share, bitcast<u32>(lights[o + 7u]), col);
     }
     let f = k - view.n_lamps;
     if f < view.n_flashes {
         let o = view.n_lamps * LAMP_WORDS + f * FLASH_WORDS;
         let at = vec3<f32>(lights[o], lights[o + 1u], lights[o + 2u]);
-        return PointLight(true, at, view.s_flash * lights[o + 3u], bitcast<u32>(lights[o + 4u]));
+        return PointLight(true, at, view.s_flash * lights[o + 3u], bitcast<u32>(lights[o + 4u]), flash_colour());
     }
     let t = f - view.n_flashes;
     let o = view.n_lamps * LAMP_WORDS + view.n_flashes * FLASH_WORDS + t * STREAK_WORDS;
@@ -45,7 +52,7 @@ fn light_k(k: u32, spot: vec3<f32>) -> PointLight {
     if len2 >= 1e-9 {
         u = clamp(dot(spot - tail, d) / len2, 0.0, 1.0);
     }
-    return PointLight(true, tail + d * u, view.s_tracer, bitcast<u32>(lights[o + 6u]));
+    return PointLight(true, tail + d * u, view.s_tracer, bitcast<u32>(lights[o + 6u]), flash_colour());
 }
 
 // How far light `k` lights anything (m): where its brightest falls under
@@ -57,9 +64,32 @@ fn light_reach(k: u32) -> Reach {
     var hi = vec2<f32>(0.0);
     if k < view.n_lamps {
         let o = k * LAMP_WORDS;
-        i = view.s_lamp;
-        lo = vec2<f32>(lights[o], lights[o + 1u]);
-        hi = lo;
+        i = lights[o + 8u];
+        let r = sqrt(i * view.exposure / view.s_cull);
+        let origin = vec3<f32>(lights[o], lights[o + 1u], lights[o + 2u]);
+        let axis = normalize(vec3<f32>(lights[o + 3u], lights[o + 4u], lights[o + 5u]));
+        let alpha = min(lights[o + 6u] * view.s_beam_edge, 3.1415926);
+        var box_lo = origin.xy - r;
+        var box_hi = origin.xy + r;
+        if alpha < 1.50 {
+            if axis.z < -0.99 {
+                let hr = min(r, max(origin.z, 0.25) * tan(alpha));
+                box_lo = origin.xy - hr;
+                box_hi = origin.xy + hr;
+            } else {
+                let ca = cos(alpha);
+                let sa = sin(alpha);
+                let sx = sqrt(max(1.0 - axis.x * axis.x, 0.0));
+                let sy = sqrt(max(1.0 - axis.y * axis.y, 0.0));
+                let max_x = select(axis.x * ca + sx * sa, 1.0, axis.x >= ca);
+                let min_x = select(axis.x * ca - sx * sa, -1.0, axis.x <= -ca);
+                let max_y = select(axis.y * ca + sy * sa, 1.0, axis.y >= ca);
+                let min_y = select(axis.y * ca - sy * sa, -1.0, axis.y <= -ca);
+                box_lo = origin.xy + vec2<f32>(min(0.0, min_x), min(0.0, min_y)) * r;
+                box_hi = origin.xy + vec2<f32>(max(0.0, max_x), max(0.0, max_y)) * r;
+            }
+        }
+        return Reach(origin.xy, origin.xy, r, box_lo, box_hi);
     } else if k - view.n_lamps < view.n_flashes {
         let o = view.n_lamps * LAMP_WORDS + (k - view.n_lamps) * FLASH_WORDS;
         i = view.s_flash * lights[o + 3u];
@@ -73,7 +103,8 @@ fn light_reach(k: u32) -> Reach {
         lo = min(a, b);
         hi = max(a, b);
     }
-    return Reach(lo, hi, sqrt(i * view.exposure / view.s_cull));
+    let r = sqrt(i * view.exposure / view.s_cull);
+    return Reach(lo, hi, r, lo - r, hi + r);
 }
 
 fn lights_here(k: u32) -> bool {
@@ -178,7 +209,8 @@ fn sky_smoke(at: vec3<f32>) -> f32 {
 // lamps' and the others' apart (their colours differ), and the highlight
 // they put on it toward the camera if it is glossy.
 struct Lamps {
-    lit: vec2<f32>,
+    lit: vec3<f32>,
+    seen: f32,
     spec: vec3<f32>,
 }
 
@@ -203,10 +235,13 @@ fn shine(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, gloss: vec2<f32>) -> f32 {
 // the face cast once for both.
 fn lamps_shine(f: Face, gloss: vec2<f32>, v: vec3<f32>, n: u32) -> Lamps {
     let spot = f.lit / view.d;
-    var out = Lamps(vec2<f32>(0.0), vec3<f32>(0.0));
-    for (var k = 0u; k < n; k++) {
-        if !lights_here(k) {
-            continue;
+    var out = Lamps(vec3<f32>(0.0), 0.0, vec3<f32>(0.0));
+    var mask = tile_lights;
+    while mask != 0u {
+        let k = countTrailingZeros(mask);
+        mask &= mask - 1u;
+        if k >= n {
+            break;
         }
         let light = light_k(k, spot);
         if !light.ok {
@@ -217,25 +252,18 @@ fn lamps_shine(f: Face, gloss: vec2<f32>, v: vec3<f32>, n: u32) -> Lamps {
             continue;
         }
         let got = e * transmit(spot, light.at);
-        var colour = flash_colour();
-        if k < view.n_lamps {
-            out.lit.x += got;
-            colour = lamp_colour();
-        } else {
-            out.lit.y += got;
-        }
+        out.lit += light.colour * got;
+        out.seen += got;
         if gloss.y > 0.0 {
-            out.spec += colour * (got * shine(f.normal, v, normalize(light.at - spot), gloss));
+            out.spec += light.colour * (got * shine(f.normal, v, normalize(light.at - spot), gloss));
         }
     }
     return out;
 }
 
-// The first `n` of the lamps', flashes' and tracers' light on face `f`
-// (the lamps first): the lamps' and the flashes' and tracers' apart (their
-// colours differ).
-fn lamps_at(f: Face, n: u32) -> vec2<f32> {
-    return lamps_shine(f, vec2<f32>(0.0), vec3<f32>(0.0, 0.0, 1.0), n).lit;
+// The first `n` of the lamps', flashes' and tracers' light on face `f`.
+fn lamps_at(f: Face, n: u32) -> Lamps {
+    return lamps_shine(f, vec2<f32>(0.0), vec3<f32>(0.0, 0.0, 1.0), n);
 }
 
 // How many lamps, flashes and tracers there are.
@@ -267,7 +295,7 @@ fn sky_share(s: Seen, f: Face) -> f32 {
         let middle = vec3<f32>(f32(s.x) + 0.5, f32(s.y) + 0.5, f32(s.k) + 0.5);
         let u = max((middle + f.normal * 2.5 - 2.0) / f32(view.sky_cell), vec3<f32>(-1.0e9, -1.0e9, 0.0));
         let g = vec3<i32>(floor(u + 0.5));
-        share = sky_point(g.x, g.y, g.z, s.face);
+        share = sky_point(g.x, g.y, g.z, min(s.face, 4u));
     }
     if s.face != F_TOP {
         share *= 0.5;

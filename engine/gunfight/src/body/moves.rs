@@ -126,8 +126,12 @@ pub fn begin(p: &Person, still: &Object, nav: &crate::nav::Nav, dir: Vec2) -> Op
 /// end (a footstep as it lands).
 pub fn carry(id: PersonId, p: &mut Person, events: &mut Vec<Event>) {
     let Some(v) = &mut p.vault else { return };
+    let takeoff = v.elapsed_s == 0.0;
     let before = v.at(v.share());
     v.elapsed_s += STEP_S;
+    if takeoff {
+        events.push(Event::Footstep { by: id, at: p.at });
+    }
     let s = v.share();
     let now = v.at(s);
     p.velocity = (now - before).truncate() / STEP_S;

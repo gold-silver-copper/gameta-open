@@ -93,6 +93,7 @@ pub enum Action {
     Kick,
     Throw,
     Melee,
+    Torch,
     Slot1,
     Slot2,
     Slot3,
@@ -129,7 +130,7 @@ pub enum Action {
 }
 
 /// Every action: what it is bound to, what the card calls it, its section.
-pub const TABLE: [(Action, Binding, &str, Section); 51] = {
+pub const TABLE: [(Action, Binding, &str, Section); 52] = {
     use {Action as A, KeyCode as K, Section as S};
     [
         (A::Up, key(K::KeyW), "move up", S::Move),
@@ -155,6 +156,7 @@ pub const TABLE: [(Action, Binding, &str, Section); 51] = {
         (A::Throw, key(K::KeyT), "throw held item", S::Fight),
         (A::Melee, key(K::KeyG), "swing / shove", S::Fight),
         (A::Kick, key(K::KeyB), "kick", S::Fight),
+        (A::Torch, key(K::KeyZ), "torch", S::Fight),
         (A::Slot1, key(K::Digit1), "weapon slot 1", S::Hands),
         (A::Slot2, key(K::Digit2), "weapon slot 2", S::Hands),
         (A::Slot3, key(K::Digit3), "weapon slot 3", S::Hands),

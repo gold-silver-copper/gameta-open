@@ -1,5 +1,9 @@
 # Docs
 
+## Gunfight: the arcade game
+
+[Ten Days Out](ten-days-out.md) is the default game. The [arcade roadmap](arcade-roadmap.md) is a source audit and proposal for faster retries, physical movement, destructible venues, music and replay. It is separate from the Outbreak plans below.
+
 ## Living-world campaign
 
 Start with [campaign status](campaign-status.md) for the playable build and remaining gates. The [world design](world-design.md) describes the target, not the current feature list. See the [implementation plan](implementation-plan.md), [architecture contract](architecture-contract.md) and [execution brief](execution-prompt.md) for delivery and verification. Older documents below describe the original short game.

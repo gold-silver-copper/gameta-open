@@ -181,13 +181,34 @@ pub fn heard(world: &mut World, person: PersonId, ear: Vec3, sound: &Sound) {
         return;
     };
     let alert_hold = content.minds.tactics.alert_hold_s;
-    if sound.db >= 80.0 {
+    if sound.db >= 80.0 || sound.breach || sound.near_miss {
         mind.alert_s = mind.alert_s.max(alert_hold);
+    }
+    if sound.near_miss && maker_team != Some(my_team) {
+        mind.combat_quiet_s += 1.5;
+    }
+    let mut breach_callout: Option<Vec2> = None;
+    if sound.breach && sound.at.truncate().distance(at) <= 20.0 {
+        // Invalidate stale or previously blocked routes so bots exploit fresh breaches.
+        mind.route.age_s = content.minds.replan_s + 1.0;
+        mind.route.failed = false;
+        if !mind.sees && mind.callout_s <= 0.0 {
+            let toward = (sound.at.truncate() - at).normalize_or(forward);
+            mind.callout_s = content.minds.tactics.callout_cooldown_s;
+            breach_callout = Some(toward);
+        }
     }
     if let Some((kind, toward)) = sound.callout
         && maker_team == Some(my_team)
     {
         mind.alert_s = mind.alert_s.max(alert_hold);
+        if matches!(
+            kind,
+            crate::event::CalloutKind::ManDown | crate::event::CalloutKind::UnderFire
+        ) && sound.at.truncate().distance(at) <= 18.0
+        {
+            mind.holds = false;
+        }
         if !mind.sees
             && matches!(
                 kind,
@@ -213,7 +234,15 @@ pub fn heard(world: &mut World, person: PersonId, ear: Vec3, sound: &Sound) {
     let turn = (mind.roll() * 2.0 - 1.0) * 2.0 * content.minds.heard_error_rad.at(off);
     let place = ear.truncate() + Vec2::from_angle(turn).rotate(to);
     let spread = think::spread(&content, at, forward);
-    mind.news(place, &spread, sound.maker.is_some());
+    mind.news(place, &spread, sound.maker.is_some() || sound.breach);
+    if let Some(toward) = breach_callout {
+        world.events.push(crate::event::Event::Callout {
+            by: person,
+            at: ear,
+            kind: crate::event::CalloutKind::Spotted,
+            toward,
+        });
+    }
 }
 
 #[cfg(test)]
@@ -230,6 +259,125 @@ mod tests {
 
     /// `f` over every seed of `seeds`, on the process's share of the cores: (seed, what it
     /// gave), by seed.
+    #[test]
+    fn breach_sound_alerts_bot_invalidates_failed_route_and_calls_out() {
+        let (mut world, _me, hostile, _off) = duel(1, Vec2::new(6.0, 0.0));
+        {
+            let (_, mind) = world
+                .bots
+                .minds
+                .iter_mut()
+                .find(|(p, _)| *p == hostile)
+                .expect("hostile mind");
+            mind.sees = false;
+            mind.alert_s = 0.0;
+            mind.callout_s = 0.0;
+            mind.route.failed = true;
+            mind.route.age_s = 0.0;
+        }
+        let ear = world.people.get(hostile).expect("hostile").at + glam::Vec3::Z * 1.5;
+        let sound = crate::hearing::Sound {
+            at: ear + glam::Vec3::new(4.0, 0.0, 0.0),
+            db: 88.0,
+            maker: None,
+            callout: None,
+            breach: true,
+            near_miss: false,
+        };
+        super::heard(&mut world, hostile, ear, &sound);
+        let mind = world.bots.mind(hostile).expect("hostile mind");
+        assert!(mind.alert_s > 0.0, "breach alerts bot");
+        assert!(!mind.route.failed, "breach clears stale failed route for replanning");
+        assert!(
+            world.events.iter().any(|e| matches!(e, Event::Callout { by, .. } if *by == hostile)),
+            "unseen breach prompts vocal alert"
+        );
+    }
+
+    #[test]
+    fn sweeping_enemy_torch_beam_alerts_bot_around_corner() {
+        let content = load_content();
+        let concrete = content.materials.id("concrete").unwrap();
+        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        // Floor covering -10..10 m.
+        box_fill(&mut still, concrete, (-160, -160, -1), (160, 160, -1));
+        // Partition wall blocking direct LOS between player (-2, -1) and bot (2, 1.5),
+        // stopping at y = 0.5 so the player's north-east beam splashes openly at (0.5, 1.5).
+        box_fill(&mut still, concrete, (-4, -60, 0), (4, 16, 64));
+        let mut world = world_with(content, still);
+        crate::nav::build(&mut world, Vec2::splat(10.0));
+
+        let player = crate::body::spawn(&mut world, glam::Vec3::new(-2.0, -1.0, 0.0), 0.78);
+        world.player = Some(player);
+        world.people.get_mut(player).unwrap().torch = true;
+        world.people.get_mut(player).unwrap().intent.aim = Vec2::new(0.5, 1.5);
+
+        let bot = crate::body::spawn(
+            &mut world,
+            glam::Vec3::new(3.0, 1.5, 0.0),
+            std::f32::consts::PI,
+        );
+        let arch = world.content.archetype("enemy.rifleman").unwrap().clone();
+        crate::loadout::issue(&mut world, bot, &arch.kit, 19).unwrap();
+        let mut mind = super::mind::Mind::new(
+            &arch,
+            super::mind::Posture::Guard { face: Vec2::new(-4.0, 1.5) },
+            Vec2::new(3.0, 1.5),
+            -Vec2::X,
+            19,
+        );
+        mind.alert = false;
+        mind.alert_s = 0.0;
+        world.bots.minds.push((bot, mind));
+        crate::body::walk::place(&mut world);
+        // Ensure player is NOT directly visible to bot.
+        let looker = crate::sight::looker(&world, bot).unwrap();
+        assert!(
+            crate::sight::seen(&world, (&looker, bot), player).is_none(),
+            "wall must hide player from direct bot sight"
+        );
+        // Step enough ticks for bot to think.
+        for _ in 0..8 {
+            world.step();
+        }
+        let m = world.bots.mind(bot).unwrap();
+        assert!(m.alert_s > 0.0, "bot should alert when enemy torch beam splashes in view");
+        assert!(m.belief().is_some(), "bot should gain an uncertain contact from sweeping torch");
+    }
+
+    #[test]
+    fn friendly_man_down_callout_breaks_passive_hold() {
+        let (mut world, _me, hostile, _off) = duel(1, Vec2::new(6.0, 0.0));
+        let team = world.people.get(hostile).unwrap().team;
+        let hostile_at = world.people.get(hostile).unwrap().at;
+        let ally = crate::body::spawn(&mut world, hostile_at + glam::Vec3::X * 5.0, 0.0);
+        world.people.get_mut(ally).unwrap().team = team;
+        {
+            let (_, mind) = world
+                .bots
+                .minds
+                .iter_mut()
+                .find(|(p, _)| *p == hostile)
+                .unwrap();
+            mind.holds = true;
+            mind.sees = false;
+            mind.alert_s = 0.0;
+        }
+        let ear = world.people.get(hostile).unwrap().at + glam::Vec3::Z * 1.5;
+        let sound = crate::hearing::Sound {
+            at: ear + glam::Vec3::X * 5.0,
+            db: 88.0,
+            maker: Some(ally),
+            callout: Some((crate::event::CalloutKind::ManDown, Vec2::Y)),
+            breach: false,
+            near_miss: false,
+        };
+        super::heard(&mut world, hostile, ear, &sound);
+        let mind = world.bots.mind(hostile).unwrap();
+        assert!(!mind.holds, "nearby ManDown callout breaks passive hold");
+        assert!(mind.alert_s > 0.0, "nearby ManDown callout alerts squadmate");
+    }
+
     fn over_duels<T: Send>(
         seeds: std::ops::RangeInclusive<u32>,
         f: impl Fn(u32) -> T + Sync,
@@ -631,6 +779,128 @@ mod tests {
         assert!(
             lean > 0.0,
             "bot at corner open on its right must lean right (+1.0), got {lean}"
+        );
+    }
+
+    #[test]
+    fn shattered_lamp_prompts_alert_bot_to_activate_torch() {
+        let content = load_content();
+        let concrete = content.materials.id("concrete").unwrap();
+        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        box_fill(&mut still, concrete, (-120, -120, -1), (120, 120, -1));
+        let mut world = world_with(content.clone(), still);
+        crate::nav::build(&mut world, Vec2::splat(15.0));
+        let bot = crate::body::spawn(&mut world, glam::Vec3::new(0.0, 0.0, 0.0), 0.0);
+        let foe = crate::body::spawn(&mut world, glam::Vec3::new(10.0, 0.0, 0.0), std::f32::consts::PI);
+        world.player = Some(foe);
+        let arch = content.archetype("enemy.rifleman").unwrap().clone();
+        crate::loadout::issue(&mut world, bot, &arch.kit, 31).unwrap();
+        let mut mind = super::mind::Mind::new(
+            &arch,
+            super::mind::Posture::Guard { face: Vec2::new(10.0, 0.0) },
+            Vec2::ZERO,
+            Vec2::X,
+            31,
+        );
+        mind.alert = true;
+        mind.plan = super::Plan::Search;
+        mind.contacts.push(super::mind::Contact {
+            person: Some(foe),
+            friend: false,
+            at: Vec2::new(10.0, 0.0),
+            z: Some(1.1),
+            seen_s: 0.5,
+            heard_s: 0.1,
+            sees: false,
+            noticing: 1.0,
+        });
+        world.bots.minds.push((bot, mind));
+        world.lamps.push(crate::world::Lamp {
+            at: glam::Vec3::new(2.0, 0.0, 2.25),
+            kind: crate::world::LampKind::Warm,
+            half_angle: 0.9,
+            intensity: 1.0,
+            alive: false,
+        });
+        world.people.get_mut(bot).unwrap().torch = false;
+        crate::body::walk::place(&mut world);
+        for _ in 0..super::THINK_EVERY * 2 {
+            world.step();
+        }
+        assert!(
+            world.people.get(bot).unwrap().torch,
+            "alert bot near shattered overhead lamp should switch on its tactical torch"
+        );
+    }
+
+    #[test]
+    fn wall_breach_bumps_nav_topology_and_unblocks_bot_route() {
+        let content = load_content();
+        let floor = content.materials.id("concrete").unwrap();
+        let drywall = content.materials.id("drywall").unwrap();
+        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        box_fill(&mut still, floor, (-160, -160, -1), (160, 160, -1));
+        box_fill(&mut still, drywall, (0, -160, 0), (2, 160, 75));
+        let mut world = world_with(content.clone(), still);
+        crate::nav::build(&mut world, Vec2::splat(5.0));
+
+        let bot = crate::body::spawn(&mut world, glam::Vec3::new(-2.5, 0.0, 0.0), 0.0);
+        let foe = crate::body::spawn(&mut world, glam::Vec3::new(2.5, 0.0, 0.0), std::f32::consts::PI);
+        world.player = Some(foe);
+        let arch = content.archetype("enemy.rifleman").unwrap().clone();
+        crate::loadout::issue(&mut world, bot, &arch.kit, 41).unwrap();
+        let mut mind = super::mind::Mind::new(
+            &arch,
+            super::mind::Posture::Free,
+            Vec2::new(-2.5, 0.0),
+            Vec2::X,
+            41,
+        );
+        mind.alert = true;
+        mind.plan = super::Plan::Search;
+        mind.contacts.push(super::mind::Contact {
+            person: Some(foe),
+            friend: false,
+            at: Vec2::new(2.5, 0.0),
+            z: Some(1.1),
+            seen_s: 0.2,
+            heard_s: 0.2,
+            sees: false,
+            noticing: 1.0,
+        });
+        world.bots.minds.push((bot, mind));
+        crate::body::walk::place(&mut world);
+
+        for _ in 0..super::THINK_EVERY {
+            world.step();
+        }
+        let rev_before = world.nav.topology_rev();
+        assert!(
+            world.bots.minds[0].1.route.failed,
+            "sealed wall must initially produce a failed route"
+        );
+
+        let mut breach = Vec::new();
+        for x in 0..=2 {
+            for y in -20..=20 {
+                for z in 0..=75 {
+                    breach.push(glam::IVec3::new(x, y, z));
+                }
+            }
+        }
+        world.physics.knock(voxphys::Owner::Still, &breach, voxphys::Owner::Body);
+        world.changes.log(Vec2::new(-0.1, -0.7), Vec2::new(0.2, 0.7));
+
+        for _ in 0..super::THINK_EVERY {
+            world.step();
+        }
+        assert!(
+            world.nav.topology_rev() > rev_before,
+            "opening a passable wall breach must bump Nav::topology_rev"
+        );
+        assert!(
+            !world.bots.minds[0].1.route.failed,
+            "bot must immediately clear stale failed route and exploit fresh wall breach"
         );
     }
 }

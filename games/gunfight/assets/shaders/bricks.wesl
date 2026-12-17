@@ -13,7 +13,7 @@ import package::shaders::bricks::data::{NONE, Pass, Pixel, R_BTOP, args, ground_
 import package::shaders::bricks::fog::{tile_index};
 import package::shaders::bricks::ground::{f_top};
 import package::shaders::bricks::light::{light_reach, sky_smoke, sun_smoke};
-import package::shaders::bricks::pixel::{draw_ground, draw_pixel, shrink};
+import package::shaders::bricks::pixel::{daylight, draw_ground, draw_pixel, shrink};
 import package::shaders::bricks::sight::{eye_v, sight_col, sight_ray, view_share};
 import package::shaders::bricks::smoke::{transmit};
 import package::shaders::bricks::world::{c_top, d_col, pbyte, s_col};
@@ -166,7 +166,7 @@ fn tile_sun_bound_ground(fa: vec2<f32>, fb: vec2<f32>, li: u32) -> u32 {
 }
 
 // The most lights a tile is lit by (the strongest there).
-const TILE_LIGHTS: u32 = 8u;
+const TILE_LIGHTS: u32 = 6u;
 
 // 1. Where each tile's rays start (render.rs `tile_start`): the highest
 // brick voxel over its rays' footprint, twice at the chunk
@@ -228,7 +228,7 @@ fn tiles_pass(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) w
         for (var k = 0u; k < n; k++) {
             let reach = light_reach(k);
             let r = reach.r;
-            if !(all(reach.lo - r <= gb) && all(reach.hi + r >= ga)) {
+            if !(all(reach.box_lo <= gb) && all(reach.box_hi >= ga)) {
                 continue;
             }
             // Its intensity (as its reach squared) over the square of how
@@ -336,6 +336,7 @@ fn ground_pass(@builtin(global_invocation_id) gid: vec3<u32>) {
     if view.air_n > 0u {
         rgb = seen_through(rgb, near_air(k, w, f, 0u));
     }
+    rgb = daylight(rgb);
     textureStore(out_image, vec2<i32>(x, y), vec4<f32>(rgb, 1.0));
 }
 

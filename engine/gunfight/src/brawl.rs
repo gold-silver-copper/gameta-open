@@ -66,27 +66,98 @@ fn first(
 }
 
 fn shove(world: &mut World, by: PersonId, on: PersonId, way: Vec2, strength: f32) {
+    let rule = world.content.people.kick.clone();
     let Some(p) = world.people.get_mut(on) else {
         return;
     };
-    let rule = &world.content.people.kick;
     p.shove = way * (rule.shove_mps * strength);
     // One arcade hit per action. The ordinary end-of-step health rules
     // own knockdowns and remove incapacitated zombies from the tally.
     p.health.hp = (p.health.hp - 20.0 * strength).max(0.0);
     p.health.hit_at = Some(world.steps);
+    p.health.push = Some((
+        crate::body::Part::Torso,
+        (way * (rule.shove_mps * strength * 4.0)).extend(0.0),
+    ));
+    let hit_at = p.at;
+    let point = p.at + Vec3::Z * (1.0 - p.drop);
+    p.health.flinch_s = rule.stagger_s * strength.min(1.0);
+    p.health.flinch = Vec2::new(1.0, 0.5) * rule.stagger_rad;
     world.events.push(Event::Wounded {
         person: on,
         by: Some(by),
-        at: p.at,
+        at: hit_at,
     });
-    p.health.flinch_s = rule.stagger_s * strength.min(1.0);
-    p.health.flinch = Vec2::new(1.0, 0.5) * rule.stagger_rad;
     world.events.push(Event::Kicked {
         by,
-        at: p.at + Vec3::Z * (1.0 - p.drop),
+        at: point,
         on: Some(on),
         material: None,
+    });
+    if strength >= 1.1 {
+        crate::body::health::splatter_wound(
+            world,
+            point,
+            way.extend(0.0),
+            (14.0 * strength).min(24.0),
+        );
+    }
+}
+
+fn strike_matter(world: &mut World, by: PersonId, from: Vec3, way: Vec2, reach: f32, heft: f32) {
+    let hit = world
+        .physics
+        .scene()
+        .walk_lazy((from, way.extend(0.0), reach), |_| true)
+        .next();
+    let Some(hit) = hit else {
+        return;
+    };
+    let t = hit.t_in.max(0.0);
+    let point = from + way.extend(0.0) * t;
+    let owner = hit.owner;
+    let material = hit.matter.material;
+    let rule = world.content.people.kick.clone();
+    let scale = (0.55 + 0.45 * heft).clamp(0.55, 1.25);
+    let momentum = rule.mass_kg * rule.speed_mps * scale * 0.7;
+    let energy = 0.5 * rule.mass_kg * rule.speed_mps * rule.speed_mps * scale;
+    let push = way.extend(0.0) * momentum;
+    let radius = (rule.sole_m * 0.85).clamp(0.08, 0.25);
+    let voxels = crate::matter::within(&world.physics, owner, point, radius);
+    let voxel_m = world
+        .physics
+        .object(owner)
+        .map_or(crate::map::VOXEL_M, |o| o.voxel_m());
+    let need = world.physics.knocks_at(material, voxel_m);
+    let each = energy / voxels.len().max(1) as f32;
+    let left = if each >= need * rule.springs {
+        energy
+    } else {
+        0.0
+    };
+    let crater_m = world
+        .content
+        .material(world.physics.materials(), material)
+        .map_or(0.0, |m| m.crater_m);
+    let share = 1.0 / voxels.len().max(1) as f32;
+    world.strain.pending.push(crate::matter::Deposit {
+        owner,
+        voxels: voxels.into_iter().map(|v| (v, share)).collect(),
+        energy_j: left,
+        entry: point,
+        exit: None,
+        crater_m: if left > 0.0 { crater_m } else { 0.0 },
+        spall_m: 0.0,
+        momentum: push,
+    });
+    if let Owner::Body(body) = owner {
+        crate::doors::kick_door(world, by, body, push.truncate());
+    }
+    world.events.push(Event::Kicked {
+        by,
+        at: point,
+        on: None,
+        material: Some(material),
     });
 }
 
@@ -99,6 +170,8 @@ pub(crate) fn swing(world: &mut World, by: PersonId) {
     let (reach, heft) = bonus(world, items::in_hands(&world.items, by));
     if let Some(on) = first(world, by, from, way, 1.05 + reach, None) {
         shove(world, by, on, way, 0.9 + 0.55 * heft);
+    } else {
+        strike_matter(world, by, from, way, 1.05 + reach, heft);
     }
 }
 
@@ -285,5 +358,50 @@ mod tests {
         perform(&mut world, by, Act::Melee);
         assert!(world.people.get(on).unwrap().shove.x > bare);
         assert_eq!(items::in_hands(&world.items, by), Some(item));
+    }
+
+    #[test]
+    fn swing_into_glass_pane_shatters_matter_and_emits_material_contact() {
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let glass = content.materials.id("glass").unwrap();
+        for y in -4..=4 {
+            for z in 16..48 {
+                still.set(
+                    glam::IVec3::new(20, y, z),
+                    Some(voxphys_matter::Voxel::new(glass, 0)),
+                );
+            }
+        }
+        let before_voxels = still.len();
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let by = world.people.insert(Person::default());
+        world.people.get_mut(by).unwrap().intent.aim = Vec2::X * 5.0;
+        let bat = world.content.item_id("salvage.bat").unwrap();
+        world.items.insert(Item::new(bat, Place::Hands(by)));
+        perform(&mut world, by, Act::Melee);
+        crate::matter::damage(&mut world);
+        let after_voxels = world.physics.object(Owner::Still).unwrap().len();
+        assert!(
+            after_voxels < before_voxels,
+            "swinging a bat into a glass pane should shatter voxels ({after_voxels} vs {before_voxels})"
+        );
+        assert!(
+            world.events.iter().any(|e| matches!(
+                e,
+                Event::Kicked {
+                    on: None,
+                    material: Some(m),
+                    ..
+                } if *m == glass
+            )),
+            "melee impact on glass should emit material-specific Event::Kicked"
+        );
     }
 }

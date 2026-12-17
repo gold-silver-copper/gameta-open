@@ -13,7 +13,7 @@ use serde::Deserialize;
 use voxphys::Owner;
 
 use crate::{
-    event::{CalloutKind, Event},
+    event::{BreakKind, CalloutKind, Event, Handling, break_kind},
     ids::PersonId,
     world::World,
 };
@@ -61,21 +61,42 @@ pub struct Sound {
     pub db: f32,
     pub maker: Option<PersonId>,
     pub callout: Option<(CalloutKind, Vec2)>,
+    /// True for loud structural breaches (kicked doors, shattered glass/partitions).
+    pub breach: bool,
+    /// True for a round snapping right past a listener.
+    pub near_miss: bool,
 }
 
 /// The sound an event makes, if it makes one.
 pub fn sound(world: &World, event: &Event) -> Option<Sound> {
     let hearing = &world.content.senses.hearing;
+    let mut breach = false;
+    let mut near_miss = false;
     let (db, maker, callout) = match *event {
         Event::Shot { by, gun, .. } => (hearing.released_db(report_j(world, gun)?), Some(by), None),
         Event::Struck { energy_j, .. } => (hearing.released_db(energy_j), None, None),
-        Event::Footstep { by, .. } => {
+        Event::Footstep { by, at } => {
             let speed = world.people.get(by).map_or(0.0, |p| p.velocity.length());
-            (hearing.footfall_db(speed), Some(by), None)
+            let delta = if world.on_broken_glass(at.truncate()) {
+                14.0
+            } else if world.on_rubble(at.truncate()) {
+                6.0
+            } else if crate::calendar::weather(world).snow > 0.25 && open_sky(world, at) {
+                -4.0
+            } else {
+                0.0
+            };
+            (hearing.footfall_db(speed) + delta, Some(by), None)
         }
         Event::Blast { by, item, .. } => {
+            breach = true;
             (hearing.released_db(blast_j(world, item)?), Some(by), None)
         }
+        Event::FuelBlast { .. } => {
+            breach = true;
+            (118.0, None, None)
+        }
+        Event::SmokePop { by, .. } => (76.0, Some(by), None),
         Event::Kicked { by, on, .. } => {
             let k = &world.content.people.kick;
             (
@@ -87,10 +108,40 @@ pub fn sound(world: &World, event: &Event) -> Option<Sound> {
         Event::Callout {
             by, kind, toward, ..
         } => (hearing.callout_db, Some(by), Some((kind, toward))),
-        Event::Broke { .. }
-        | Event::Wounded { .. }
-        | Event::Died { .. }
-        | Event::Handled { .. } => return None,
+        Event::Door { by, slam, .. } => {
+            breach = slam;
+            (if slam { 84.0 } else { 64.0 }, by, None)
+        }
+        Event::Broke { material, voxels, .. } => {
+            if voxels == 0 {
+                return None;
+            }
+            let kind = break_kind(world, material);
+            breach = voxels >= 4 && !matches!(kind, BreakKind::Soft);
+            (break_db(world, material, voxels), None, None)
+        }
+        Event::NearMiss { by, speed_mps, .. } => {
+            near_miss = true;
+            let db = if speed_mps >= 343.0 { 98.0 } else { 76.0 };
+            (db, Some(by), None)
+        }
+        Event::Ricochet { speed_mps, .. } => {
+            let db = (80.0 + (speed_mps / 120.0).min(12.0)).clamp(78.0, 94.0);
+            (db, None, None)
+        }
+        Event::Handled { by, what, .. } => {
+            let db = match what {
+                Handling::Bolt => 56.0,
+                Handling::PinPull => 52.0,
+                Handling::MagOut | Handling::MagIn => 50.0,
+                Handling::DryFire => 48.0,
+                Handling::RoundIn | Handling::Bandage | Handling::Tourniquet => 44.0,
+                Handling::Selector => 38.0,
+            };
+            (db, Some(by), None)
+        }
+        Event::Died { person, .. } => (48.0, Some(person), None),
+        Event::Wounded { .. } => return None,
     };
     let at = event.at();
     Some(Sound {
@@ -98,7 +149,283 @@ pub fn sound(world: &World, event: &Event) -> Option<Sound> {
         db,
         maker,
         callout,
+        breach,
+        near_miss,
     })
+}
+
+/// Sound level at 1 m (dB) of `voxels` breaking out of `material`.
+fn break_db(world: &World, material: voxphys_matter::MaterialId, voxels: u32) -> f32 {
+    let base = match break_kind(world, material) {
+        BreakKind::Glass => 84.0,
+        BreakKind::Metal => 78.0,
+        BreakKind::Masonry => 76.0,
+        BreakKind::Wood => 74.0,
+        BreakKind::Plaster => 70.0,
+        BreakKind::Soft => 62.0,
+    };
+    (base + 10.0 * (voxels.max(1) as f32).log10()).clamp(60.0, 108.0)
+}
+
+/// Whether `at` has unobstructed open sky overhead (no ceiling within 4 m).
+pub fn open_sky(world: &World, at: Vec3) -> bool {
+    let Some(still) = world.physics.object(Owner::Still) else {
+        return true;
+    };
+    let mut hit = false;
+    still.walk_with(at + Vec3::Z * 0.5, Vec3::Z, 4.0, |c| {
+        if c.t_in > 0.05 {
+            hit = true;
+            return false;
+        }
+        true
+    });
+    !hit
+}
+
+/// One horizontal acoustic ray probe result for stereo early reflections.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct AcousticRay {
+    /// Distance to the reflecting surface in metres (0.0 if open / no hit).
+    pub dist_m: f32,
+    /// Stereo pan of the reflecting wall (-1.0 left .. +1.0 right).
+    pub pan: f32,
+    /// Surface acoustic reflectivity (0.0 absorptive .. 1.0 hard masonry/tile/steel).
+    pub reflect: f32,
+}
+
+/// 8-ray horizontal + overhead acoustic geometry snapshot around the listener.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AcousticRoom {
+    pub enclosed: f32,
+    pub mean_dist_m: f32,
+    pub reflectivity: f32,
+    pub open_sky: bool,
+    pub rays: [AcousticRay; 8],
+}
+
+impl Default for AcousticRoom {
+    fn default() -> Self {
+        Self {
+            enclosed: 0.0,
+            mean_dist_m: 14.0,
+            reflectivity: 0.35,
+            open_sky: true,
+            rays: [AcousticRay::default(); 8],
+        }
+    }
+}
+
+/// 8-ray horizontal + overhead acoustic room probe around `at` (up to 14 m
+/// through still matter), returning per-ray wall distances, stereo pans, and
+/// material-derived acoustic reflectivity for early reflections and FDN reverb.
+pub fn acoustic_room(world: &World, at: Vec3) -> AcousticRoom {
+    const REACH_M: f32 = 14.0;
+    const DIRS: [Vec2; 8] = [
+        Vec2::new(1.0, 0.0),
+        Vec2::new(0.707_106_77, 0.707_106_77),
+        Vec2::new(0.0, 1.0),
+        Vec2::new(-0.707_106_77, 0.707_106_77),
+        Vec2::new(-1.0, 0.0),
+        Vec2::new(-0.707_106_77, -0.707_106_77),
+        Vec2::new(0.0, -1.0),
+        Vec2::new(0.707_106_77, -0.707_106_77),
+    ];
+    let open = open_sky(world, at);
+    let Some(still) = world.physics.object(Owner::Still) else {
+        return AcousticRoom {
+            open_sky: open,
+            ..AcousticRoom::default()
+        };
+    };
+    let materials = world.physics.materials();
+    let mut rays = [AcousticRay::default(); 8];
+    let mut score = 0.0f32;
+    let mut dist_sum = 0.0f32;
+    let mut refl_sum = 0.0f32;
+    let mut hits = 0u32;
+    for (idx, dir) in DIRS.into_iter().enumerate() {
+        let mut hit: Option<(f32, voxphys_matter::MaterialId)> = None;
+        still.walk_with(at, dir.extend(0.0), REACH_M, |c| {
+            if c.t_in > 0.15 {
+                hit = Some((c.t_in, c.matter.material));
+                return false;
+            }
+            true
+        });
+        if let Some((d, mat)) = hit {
+            let reflect = materials.get(mat).map_or(0.55, |m| {
+                if m.modulus_mpa >= 8_000.0 || m.density_kg_m3 >= 1_800.0 {
+                    0.88 // concrete, brick, tile, stone, steel, glass
+                } else if m.density_kg_m3 >= 450.0 {
+                    0.62 // wood, drywall, plaster
+                } else {
+                    0.24 // hedges, soft earth, fabric
+                }
+            });
+            if let Some(slot) = rays.get_mut(idx) {
+                *slot = AcousticRay {
+                    dist_m: d,
+                    pan: dir.x.clamp(-1.0, 1.0),
+                    reflect,
+                };
+            }
+            score += (1.0 - (d / REACH_M) * 0.45).clamp(0.35, 1.0);
+            dist_sum += d;
+            refl_sum += reflect;
+            hits += 1;
+        }
+    }
+    let mut enclosed = (score / 8.0).clamp(0.0, 1.0);
+    if !open {
+        enclosed = (enclosed + 0.18).min(1.0);
+    }
+    let mean_dist_m = if hits > 0 {
+        (dist_sum / hits as f32).clamp(1.2, REACH_M)
+    } else {
+        REACH_M
+    };
+    // Sample floor material directly beneath the listener so tiled wards / concrete
+    // warehouses ring brighter than carpeted offices or grassy yards (Sabine absorption).
+    let weather = crate::calendar::weather(world);
+    let floor_v = still.voxel_at(Vec3::new(at.x, at.y, -0.02));
+    let floor_reflect = if open && weather.snow > 0.25 {
+        // Fresh snow cover strongly absorbs ground reflections (Sabine α ≈ 0.85).
+        Some(0.14)
+    } else {
+        still.get(floor_v).and_then(|vox| materials.get(vox.material)).map(|m| {
+            let base: f32 = if m.name.contains("carpet") || m.name.contains("turf") || m.name.contains("mud") || m.name.contains("earth") {
+                0.22
+            } else if m.modulus_mpa >= 8_000.0 || m.density_kg_m3 >= 1_800.0 {
+                0.88
+            } else if m.density_kg_m3 >= 450.0 {
+                0.58
+            } else {
+                0.24
+            };
+            if open && weather.rain > 0.25 {
+                (base + 0.06).min(0.92)
+            } else {
+                base
+            }
+        })
+    };
+    let wall_reflect = if hits > 0 {
+        (refl_sum / hits as f32).clamp(0.15, 0.95)
+    } else {
+        0.22
+    };
+    let reflectivity = match floor_reflect {
+        Some(fr) => (0.70 * wall_reflect + 0.30 * fr).clamp(0.15, 0.95),
+        None => wall_reflect,
+    };
+    AcousticRoom {
+        enclosed,
+        mean_dist_m,
+        reflectivity,
+        open_sky: open,
+        rays,
+    }
+}
+
+/// Cheap 8-ray horizontal enclosure probe around `at`, returning
+/// `(enclosed 0..1, mean_wall_dist_m)`.
+pub fn enclosure(world: &World, at: Vec3) -> (f32, f32) {
+    let r = acoustic_room(world, at);
+    (r.enclosed, r.mean_dist_m)
+}
+
+/// Mass-law attenuation (dB) of still matter along the straight line from
+/// `from` to `ear`, shared between bot hearing and the player's audio mix.
+pub fn wall_db(world: &World, from: Vec3, ear: Vec3) -> f32 {
+    wall_db_capped(world, from, ear, f32::INFINITY)
+}
+
+/// Mass-law wall attenuation (dB) with single-bend acoustic edge diffraction
+/// around nearby open doorways, windows, and freshly blown wall breaches.
+///
+/// Returns `(loss_db, apparent_origin)`: when a nearby aperture (`±1.0 m` off
+/// the midpoint) offers a clearer 2-segment path (`seg1 + seg2 + 7.5 dB` edge
+/// diffraction loss) than straight-through transmission, `apparent_origin` is
+/// shifted toward the aperture so stereo panning and ITD pull naturally toward
+/// the doorway or breach while preserving true propagation distance.
+pub fn diffracted_wall_path(world: &World, from: Vec3, ear: Vec3) -> (f32, Vec3) {
+    const EDGE_DIFFRACTION_DB: f32 = 7.5;
+    let direct = wall_db(world, from, ear);
+    if direct <= 6.0 {
+        return (direct, from);
+    }
+    let delta = ear - from;
+    let horiz = delta.truncate();
+    let dist = horiz.length();
+    if !(0.6..=22.0).contains(&dist) {
+        return (direct, from);
+    }
+    let Some(still) = world.physics.object(Owner::Still) else {
+        return (direct, from);
+    };
+    let perp = (horiz / dist).perp();
+    let mid = from.lerp(ear, 0.5);
+    let mut best_db = direct;
+    let mut best_bend: Option<Vec3> = None;
+    for sign in [-1.0f32, 1.0] {
+        let bend = mid + (perp * (sign * 1.0)).extend(0.0);
+        if still.get(still.voxel_at(bend)).is_some() {
+            continue;
+        }
+        let d1 = wall_db_capped(world, from, bend, best_db);
+        if d1 + EDGE_DIFFRACTION_DB >= best_db {
+            continue;
+        }
+        let d2 = wall_db_capped(world, bend, ear, best_db - d1);
+        let total = d1 + d2 + EDGE_DIFFRACTION_DB;
+        if total < best_db {
+            best_db = total;
+            best_bend = Some(bend);
+        }
+    }
+    let apparent = match best_bend {
+        Some(bend) => {
+            // Preserve acoustic distance from `ear` while steering apparent bearing toward `bend`.
+            let blended_dir = (from.lerp(bend, 0.65) - ear).normalize_or_zero();
+            if blended_dir != Vec3::ZERO {
+                ear + blended_dir * delta.length()
+            } else {
+                from
+            }
+        }
+        None => from,
+    };
+    (best_db, apparent)
+}
+
+fn wall_db_capped(world: &World, from: Vec3, ear: Vec3, cap_db: f32) -> f32 {
+    let hearing = &world.content.senses.hearing;
+    let d = ear - from;
+    let distance = d.length();
+    if distance <= 1e-3 || cap_db <= 0.0 {
+        return 0.0;
+    }
+    let Some(still) = world.physics.object(Owner::Still) else {
+        return 0.0;
+    };
+    let wall = |kg_m2: f32| {
+        if kg_m2 > 0.0 {
+            (20.0 * (kg_m2 * hearing.mass_law_hz).log10() - 47.0).max(0.0)
+        } else {
+            0.0
+        }
+    };
+    let materials = world.physics.materials();
+    let mut kg_m2 = 0.0;
+    still.walk_with(from, d / distance, distance, |c| {
+        let density = materials
+            .get(c.matter.material)
+            .map_or(0.0, |m| m.density_kg_m3);
+        kg_m2 += density * c.length();
+        wall(kg_m2) < cap_db
+    });
+    wall(kg_m2)
 }
 
 /// What a shot of `gun` gives the air (J): its round's propellant less
@@ -106,15 +433,40 @@ pub fn sound(world: &World, event: &Event) -> Option<Sound> {
 /// the data (the one fired has left the gun).
 fn report_j(world: &World, gun: crate::ids::ItemId) -> Option<f32> {
     let content = &world.content;
-    let def = content.item(world.items.get(gun)?.def)?.weapon()?;
-    let ammo = content
-        .items()
-        .filter_map(|(_, d)| d.ammo())
-        .find(|a| a.cartridge == def.cartridge)?;
-    let barrel = crate::weapon::assembly(world, gun)?.barrel_length_m;
-    let speed = crate::weapon::muzzle_velocity(content, ammo, barrel);
+    let item = world.items.get(gun)?;
+    let def = content.item(item.def)?.weapon()?;
+    let loaded_ammo = item
+        .rounds
+        .last()
+        .copied()
+        .or_else(|| {
+            crate::items::fed(&world.items, gun)
+                .and_then(|m| world.items.get(m))
+                .and_then(|m| m.rounds.last().copied())
+        })
+        .and_then(|id| content.item(id)?.ammo());
+    let ammo = loaded_ammo.or_else(|| {
+        content
+            .items()
+            .filter_map(|(_, d)| d.ammo())
+            .find(|a| a.cartridge == def.cartridge)
+    })?;
+    let asm = crate::weapon::assembly(world, gun)?;
+    let speed = crate::weapon::muzzle_velocity(content, ammo, asm.barrel_length_m);
     let pellets = ammo.pellets.max(1) as f32;
-    Some((ammo.propellant_j - 0.5 * ammo.mass_kg * pellets * speed * speed).max(0.0))
+    let raw = (ammo.propellant_j - 0.5 * ammo.mass_kg * pellets * speed * speed).max(0.0);
+    // A suppressor baffles muzzle blast by at least 26 dB; compensators add report_db,
+    // and subsonic loads further avoid supersonic crack / cut muzzle energy.
+    let db_delta = if asm.suppressed {
+        asm.report_db.min(-26.0)
+    } else {
+        asm.report_db
+    };
+    let mut scale = 10.0_f32.powf(db_delta / 10.0);
+    if ammo.load == crate::content::items::Load::Subsonic {
+        scale *= 0.55;
+    }
+    Some(raw * scale)
 }
 
 /// The level (dB) `sound` reaches the ears at `ear` with: 6 dB less a
@@ -133,30 +485,8 @@ pub(crate) fn level_over(world: &World, sound: &Sound, ear: Vec3, floor: f32) ->
     let distance = d.length();
     let spread = 20.0 * distance.max(1.0).log10();
     let air = hearing.absorption_db_m * distance;
-    // The mass law: 20 log10(m f) - 47 dB, nothing below 0.
-    let wall = |kg_m2: f32| {
-        if kg_m2 > 0.0 {
-            (20.0 * (kg_m2 * hearing.mass_law_hz).log10() - 47.0).max(0.0)
-        } else {
-            0.0
-        }
-    };
     let open = sound.db - spread - air;
-    let mut kg_m2 = 0.0;
-    if distance > 1e-3
-        && open > floor
-        && let Some(still) = world.physics.object(Owner::Still)
-    {
-        let materials = world.physics.materials();
-        still.walk_with(sound.at, d / distance, distance, |c| {
-            let density = materials
-                .get(c.matter.material)
-                .map_or(0.0, |m| m.density_kg_m3);
-            kg_m2 += density * c.length();
-            open - wall(kg_m2) > floor
-        });
-    }
-    open - wall(kg_m2)
+    open - wall_db_capped(world, sound.at, ear, open - floor)
 }
 
 /// Whether `sound` is heard at `ear`: over the day's noise. (A frag
@@ -266,6 +596,225 @@ mod tests {
         assert!(
             walled_db + 10.0 < open_db,
             "concrete wall must strongly attenuate callout ({walled_db:.1} dB vs open {open_db:.1} dB)"
+        );
+    }
+
+    #[test]
+    fn breakage_events_produce_heard_sounds_and_wall_db_matches_barrier() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let concrete = content.materials.id("concrete").unwrap();
+        let glass = content.materials.id("glass").unwrap();
+        let earth = content.materials.id("earth").unwrap();
+        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        for y in -40..=40 {
+            for z in 0..50 {
+                for x in -2..=2 {
+                    still.set(
+                        glam::IVec3::new(x, y, z),
+                        Some(voxphys_matter::Voxel::new(concrete, 0)),
+                    );
+                }
+            }
+        }
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (voxphys::Owner::Still, still),
+        );
+        let world = World::new(content, physics);
+        let glass_ev = Event::Broke {
+            at: Vec3::new(-3.0, 0.0, 1.4),
+            material: glass,
+            voxels: 8,
+            impulse: Vec3::X,
+        };
+        let earth_ev = Event::Broke {
+            at: Vec3::new(-3.0, 0.0, 1.4),
+            material: earth,
+            voxels: 8,
+            impulse: Vec3::X,
+        };
+        let glass_snd = sound(&world, &glass_ev).expect("glass break maps to sound");
+        let earth_snd = sound(&world, &earth_ev).expect("earth break maps to sound");
+        assert!(glass_snd.db > earth_snd.db + 15.0, "glass shatter louder than earth");
+        assert!(hears(&world, &glass_snd, Vec3::new(-3.0, 8.0, 1.4)));
+        let open_loss = wall_db(&world, Vec3::new(-3.0, 0.0, 1.4), Vec3::new(-3.0, 6.0, 1.4));
+        let wall_loss = wall_db(&world, Vec3::new(-3.0, 0.0, 1.4), Vec3::new(3.0, 0.0, 1.4));
+        assert_eq!(open_loss, 0.0);
+        assert!(wall_loss > 15.0, "concrete barrier yields strong mass-law loss: {wall_loss}");
+        let (enc_open, _) = enclosure(&world, Vec3::new(-3.0, 0.0, 1.4));
+        assert!(enc_open < 0.6, "single wall is mostly open: {enc_open}");
+    }
+
+    #[test]
+    fn handling_sounds_carry_at_close_range_and_respect_relative_loudness() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (voxphys::Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let p = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+        let bolt = sound(
+            &world,
+            &Event::Handled {
+                by: p,
+                at: Vec3::Z,
+                what: Handling::Bolt,
+            },
+        )
+        .expect("bolt rack is audible");
+        let pin = sound(
+            &world,
+            &Event::Handled {
+                by: p,
+                at: Vec3::Z,
+                what: Handling::PinPull,
+            },
+        )
+        .expect("pin pull is audible");
+        let selector = sound(
+            &world,
+            &Event::Handled {
+                by: p,
+                at: Vec3::Z,
+                what: Handling::Selector,
+            },
+        )
+        .expect("selector click is audible");
+        assert!(bolt.db > pin.db && pin.db > selector.db);
+        // Audible in the same room (6 m) for bolt/pin, quiet for selector.
+        assert!(hears(&world, &bolt, Vec3::new(6.0, 0.0, 1.4)));
+        assert!(hears(&world, &pin, Vec3::new(6.0, 0.0, 1.4)));
+        assert!(!hears(&world, &selector, Vec3::new(6.0, 0.0, 1.4)));
+    }
+
+    #[test]
+    fn tiled_room_is_more_reflective_than_carpeted_room() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let build_floor_room = |floor_name: &str| -> AcousticRoom {
+            let floor_mat = content.materials.id(floor_name).expect("floor material");
+            let drywall = content.materials.id("drywall").expect("drywall");
+            let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+            // Floor at z = -1 under (0, 0) plus a small drywall room wall at x = +3 m.
+            for y in -16..=16 {
+                for x in -16..=16 {
+                    still.set(glam::IVec3::new(x, y, -1), Some(voxphys_matter::Voxel::new(floor_mat, 0)));
+                }
+            }
+            for z in 0..80 {
+                for y in -32..=32 {
+                    still.set(glam::IVec3::new(96, y, z), Some(voxphys_matter::Voxel::new(drywall, 0)));
+                }
+            }
+            let physics = voxphys::Physics::new(
+                content.materials.clone(),
+                content.surfaces.clone(),
+                (voxphys::Owner::Still, still),
+            );
+            let world = World::new(content.clone(), physics);
+            acoustic_room(&world, Vec3::new(0.0, 0.0, 1.5))
+        };
+        let tile_room = build_floor_room("tile");
+        let carpet_room = build_floor_room("carpet");
+        assert!(
+            tile_room.reflectivity > carpet_room.reflectivity + 0.12,
+            "tiled room ({:.2}) must be measurably more reflective than carpeted room ({:.2})",
+            tile_room.reflectivity,
+            carpet_room.reflectivity
+        );
+    }
+
+    #[test]
+    fn diffracted_wall_path_bends_through_nearby_doorway_but_keeps_sealed_wall_occluded() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let concrete = content.materials.id("concrete").expect("concrete");
+        let build = |with_doorway: bool| -> World {
+            let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+            // 25 cm concrete wall along Y at x = 0 (voxels -4..=3), y = -96..=96 (-3..+3 m).
+            for z in 0..80 {
+                for y in -96..=96 {
+                    // Optional open doorway/breach at y = +0.75..+1.55 m (voxels 24..=50).
+                    if with_doorway && (24..=50).contains(&y) {
+                        continue;
+                    }
+                    for x in -4..=3 {
+                        still.set(
+                            glam::IVec3::new(x, y, z),
+                            Some(voxphys_matter::Voxel::new(concrete, 0)),
+                        );
+                    }
+                }
+            }
+            let physics = voxphys::Physics::new(
+                content.materials.clone(),
+                content.surfaces.clone(),
+                (voxphys::Owner::Still, still),
+            );
+            World::new(content.clone(), physics)
+        };
+        let from = Vec3::new(-2.0, 0.0, 1.4);
+        let ear = Vec3::new(2.0, 0.0, 1.4);
+
+        let sealed = build(false);
+        let (sealed_db, sealed_origin) = diffracted_wall_path(&sealed, from, ear);
+        assert!(
+            sealed_db > 30.0,
+            "sealed concrete wall must retain heavy mass-law occlusion ({sealed_db:.1} dB)"
+        );
+        assert!(
+            sealed_origin.distance(from) < 0.01,
+            "sealed wall should keep direct apparent origin"
+        );
+
+        let doorway = build(true);
+        let (diff_db, diff_origin) = diffracted_wall_path(&doorway, from, ear);
+        assert!(
+            diff_db < 10.0 && diff_db < sealed_db - 20.0,
+            "nearby doorway/breach must let sound diffract around edge (diff={diff_db:.1} dB, sealed={sealed_db:.1} dB)"
+        );
+        assert!(
+            diff_origin.y > 0.35,
+            "diffracted apparent origin must steer toward the +Y doorway/breach (y={:.2})",
+            diff_origin.y
+        );
+    }
+
+    #[test]
+    fn rubble_footsteps_carry_louder_than_clean_floor() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (voxphys::Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let p = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+        if let Some(person) = world.people.get_mut(p) {
+            person.velocity = Vec2::new(2.0, 0.0);
+        }
+        let ev = Event::Footstep { by: p, at: Vec3::ZERO };
+        let clean = sound(&world, &ev).expect("clean step").db;
+        world.add_rubble_mark(Vec2::ZERO, 3);
+        let rubble = sound(&world, &ev).expect("rubble step").db;
+        world.add_glass_patch(Vec2::ZERO);
+        let glass = sound(&world, &ev).expect("glass step").db;
+        assert!(
+            rubble >= clean + 5.5 && glass >= rubble + 7.5,
+            "expected glass ({glass:.1}) > rubble ({rubble:.1}) > clean ({clean:.1}) dB"
         );
     }
 }

@@ -291,12 +291,14 @@ pub fn hands(world: &mut World) {
                 k.doing = None;
             }
         }
-        // A grenade in the hands, its trigger pulled: the arm draws back.
+        // A grenade in the hands, its trigger pulled: the pin comes out and
+        // the arm draws back.
         if trigger
             && !busy(world, person)
             && let Some(g) = items::in_hands(&world.items, person)
                 .filter(|&g| crate::weapon::throw::is_grenade(world, g))
         {
+            handled(world, person, Handling::PinPull);
             world.hands.get_mut(person).next = vec![Task::Throw(g)];
         }
         go_on(world, person, use_held);
@@ -333,6 +335,13 @@ fn begin(world: &mut World, person: PersonId, act: Act) {
         Act::Kick => vec![Task::Kick],
         Act::Melee => vec![Task::Melee],
         Act::Throw => Vec::from_iter(held.map(Task::Toss)),
+        Act::Torch => {
+            if let Some(p) = world.people.get_mut(person) {
+                p.torch = !p.torch;
+            }
+            handled(world, person, Handling::Selector);
+            Vec::new()
+        }
         // Work what is in front: pick up what lies nearest the aim (a door
         // is the doors' own).
         Act::Interact => items::under_hand(world, person)
@@ -604,9 +613,21 @@ fn reload(world: &mut World, person: PersonId, d: &mut Doing, emergency: bool) -
             }
             2 => {
                 if let Some(fresh) = palm {
+                    let chamber_empty = world
+                        .items
+                        .get(gun)
+                        .is_some_and(|g| g.rounds.is_empty());
                     handled(world, person, Handling::MagIn);
                     seat(world, fresh, gun);
                     crate::weapon::bolt_home(world, gun);
+                    if chamber_empty
+                        && world
+                            .items
+                            .get(gun)
+                            .is_some_and(|g| !g.rounds.is_empty())
+                    {
+                        handled(world, person, Handling::Bolt);
+                    }
                 }
             }
             _ => return true,
@@ -690,6 +711,7 @@ fn load_round(world: &mut World, person: PersonId, gun: ItemId) -> bool {
         // Under those already in: the one on top is fired first.
         g.rounds.insert(0, round);
     }
+    handled(world, person, Handling::RoundIn);
     true
 }
 
@@ -790,8 +812,8 @@ pub fn rearm(world: &mut World, person: PersonId) {
     k.next.extend(gun.map(Task::Take));
 }
 
-/// The hands at `person`'s gun are heard.
-fn handled(world: &mut World, person: PersonId, what: Handling) {
+/// The hands at `person`'s gear are heard.
+pub(super) fn handled(world: &mut World, person: PersonId, what: Handling) {
     let at = world
         .people
         .get(person)

@@ -22,12 +22,13 @@ pub(super) fn place(content: &Content, laid: &mut Laid, dice: &mut Rng) {
             continue;
         };
         let setting = theme.layout.name();
-        let pieces = match setting {
-            "home" => ["wardrobe", "nightstand", "armchair"],
-            "office" => ["filing", "lockers", "chair"],
-            "market" => ["crate", "shop_shelf", "shop_counter"],
-            "warehouse" | "compound" | "cqb" => ["lockers", "crate", "pallet"],
-            _ => ["crate", "pallet", "drum"],
+        let pieces: &[&str] = match setting {
+            "home" => &["wardrobe", "nightstand", "armchair", "bookshelf", "plant"],
+            "office" => &["filing", "lockers", "chair", "copier", "plant"],
+            "market" => &["crate", "shop_shelf", "shop_counter", "barrel"],
+            "warehouse" | "compound" | "cqb" => &["lockers", "crate", "pallet", "barrel", "drum"],
+            "field" | "farm" | "village" => &["crate", "hay_bale", "barrel"],
+            _ => &["crate", "pallet", "drum", "barrier"],
         };
         // Prefer indoor floors for domestic and office furniture.
         let rooms: Vec<_> = laid
@@ -39,7 +40,7 @@ pub(super) fn place(content: &Content, laid: &mut Laid, dice: &mut Rng) {
                     && theme.floors.iter().any(|(f, _)| f == name)
             })
             .collect();
-        for kind in pieces {
+        for &kind in pieces {
             for _ in 0..64 {
                 let indoor = matches!(setting, "home" | "office");
                 let room = rooms
@@ -108,6 +109,12 @@ fn goods(kind: &str) -> Option<(&'static str, &'static [&'static str])> {
                 "utility.ear_pro",
                 "rig.light",
                 "helmet.light",
+                "grenade.smoke",
+                "attach.suppressor_9",
+                "attach.suppressor_45",
+                "attach.red_dot",
+                "attach.laser",
+                "attach.angled_grip",
             ],
         ),
         "crate" => (
@@ -118,6 +125,13 @@ fn goods(kind: &str) -> Option<(&'static str, &'static [&'static str])> {
                 "med.bandage",
                 "utility.ear_pro",
                 "pack.duffel",
+                "grenade.smoke",
+                "attach.suppressor_556",
+                "attach.compensator_556",
+                "attach.flash_hider_ak",
+                "attach.holo",
+                "attach.vertical_grip",
+                "attach.bipod",
             ],
         ),
         _ => return None,

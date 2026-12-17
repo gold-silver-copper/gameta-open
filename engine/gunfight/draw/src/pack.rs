@@ -6,7 +6,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::constants::R_VTOP;
+use crate::constants::{R_SKY, R_VTOP};
 use crate::map::{COLUMNS, Column};
 
 /// A record's fixed words before its variable part.
@@ -36,6 +36,8 @@ pub fn record(map: &Column, out: &mut Vec<u32>) {
     let bricks = chunks + 3 * map.chunks.len();
     let pal = bricks + 4 * map.bricks.len();
     let idx = pal + map.pal.len();
+    let sky = idx + 2 * map.idx.len();
+    let sky_layers = if map.sky.is_empty() { 0 } else { u32::from(map.sky_layers) };
     out.clear();
     out.extend([
         u32::from(map.top) | (map.chunks.len() as u32) << 16,
@@ -44,6 +46,14 @@ pub fn record(map: &Column, out: &mut Vec<u32>) {
     out.resize(10, 0);
     out.extend([chunks, bricks, pal, idx].map(|at| at as u32));
     out.resize(FIXED, 0);
+    if sky_layers > 0 {
+        if let Some(slot) = out.get_mut(R_SKY as usize) {
+            *slot = sky as u32;
+        }
+        if let Some(slot) = out.get_mut(R_SKY as usize + 1) {
+            *slot = sky_layers;
+        }
+    }
     put_bytes(out, 2, &map.btop);
     if let Some(vtop) = map.vtop.get(..COLUMNS) {
         put_bytes(out, R_VTOP as usize, vtop);
@@ -58,6 +68,12 @@ pub fn record(map: &Column, out: &mut Vec<u32>) {
     out.extend_from_slice(&map.pal);
     for w in &map.idx {
         out.extend_from_slice(&[lo(*w), hi(*w)]);
+    }
+    if sky_layers > 0 {
+        let words = map.sky.len().div_ceil(4);
+        let start = out.len();
+        out.resize(start + words, 0);
+        put_bytes(out, start, &map.sky);
     }
 }
 

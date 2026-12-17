@@ -1,17 +1,17 @@
 import package::shaders::bricks::air::{through_air};
-import package::shaders::bricks::arith::{hash_3d, to_linear};
+import package::shaders::bricks::arith::{hash_3d, noise, to_linear};
 import package::shaders::bricks::camera::{camera_ray};
 import package::shaders::bricks::data::{F_TOP, Face, Light, PICK_FLOOR, PICK_STANDING, Pass, Pixel, Ray, Seen, W_DYNAMIC, W_NONE, W_STATIC, Who, ground_smoke, lit_kept, pick, tile_lights, view};
 import package::shaders::bricks::fog::{bare_code, top_edge};
 import package::shaders::bricks::ground::{ground_kind, ground_tone, held_by, owner_moves};
-import package::shaders::bricks::light::{all_lights, face_of, flash_colour, lamp_colour, lamps_at, luminance, sky_colour, sky_share, sky_smoke, sun_at_ground, sun_colour, sun_smoke};
+import package::shaders::bricks::light::{all_lights, face_of, lamps_at, lamps_shine, luminance, sky_colour, sky_share, sky_smoke, sun_at_ground, sun_colour, sun_smoke};
 import package::shaders::bricks::look::{dimmed, final_look, in_light, tone_map};
 import package::shaders::bricks::paint::{paint_at};
 import package::shaders::bricks::palette::{palette, palette_lin, seen_lut, unseen_lut};
 import package::shaders::bricks::shade::{light_of, static_light};
 import package::shaders::bricks::sight::{eye_v, sight_air, sight_ground_bits, view_share};
 import package::shaders::bricks::smoke::{transmit};
-import package::shaders::bricks::reflect::{fresnel_rough, to_camera};
+import package::shaders::bricks::reflect::{fresnel_rough, reflected, to_camera};
 import package::shaders::bricks::tones::{flat_lit, gloss_of, glows, ground_as_is, tone_of};
 import package::shaders::bricks::walk::{sun_occluded};
 import package::shaders::bricks::world::{eye};
@@ -148,15 +148,41 @@ fn daylight(rgb: vec3<f32>) -> vec3<f32> {
     return rgb * vec3<f32>(view.daylight_r, view.daylight_g, view.daylight_b);
 }
 
+// Low-frequency world-space puddle mask for wet hard outdoor surfaces.
+fn puddle_at(i: i32, j: i32) -> f32 {
+    let m = (vec2<f32>(f32(i), f32(j)) + 0.5) / view.d;
+    return smoothstep(0.56, 0.74, noise(m * 0.42, 13));
+}
+
+// Ground liquid gloss: fresh crimson blood puddles gleam everywhere, and
+// exposed outdoor hard surfaces form reflective rain puddles and damp sheen.
+fn ground_gloss(i: i32, j: i32, sky_s: f32) -> vec2<f32> {
+    if paint_at(i, j).y != 0u {
+        return vec2<f32>(0.08, 0.045);
+    }
+    if view.rain > 0.05 {
+        let kind = ground_kind(i, j);
+        if kind > 1u && kind != 5u {
+            let exposed = smoothstep(0.45, 0.80, sky_s);
+            let puddle = puddle_at(i, j);
+            return vec2<f32>(
+                mix(0.24, 0.07, puddle),
+                mix(0.026, 0.058, puddle) * view.rain * exposed,
+            );
+        }
+    }
+    return vec2<f32>(0.0);
+}
+
 // Lean ground-only pixel path for `ground_pass` (tiles with `top == 0`):
-// never compiles in `camera_ray`, dynamic/static material lookup, gloss,
-// marks, or `top_edge`, keeping the ground kernel register-light.
+// skips camera_ray and static/dynamic lookups, computing specular only on
+// blood puddles or rain-slicked outdoor pavement.
 fn ground_light_at(i: i32, j: i32) -> Light {
     let at = vec3<f32>(f32(i) + 0.5, f32(j) + 0.5, 0.001);
+    let f = Face(at, vec3<f32>(f32(i) + 0.5, f32(j) + 0.5, 0.25), vec3<f32>(0.0, 0.0, 1.0), false);
     var sky_s = 1.0;
     if view.sky_cell > 0u {
         let s = Seen(i, j, -1, F_TOP, Who(W_NONE, 0u), 0.0);
-        let f = Face(at, vec3<f32>(f32(i) + 0.5, f32(j) + 0.5, 0.25), vec3<f32>(0.0, 0.0, 1.0), false);
         sky_s = sky_share(s, f);
     }
     let sky = view.sky * sky_s;
@@ -164,15 +190,26 @@ fn ground_light_at(i: i32, j: i32) -> Light {
     let sun = sun_at_ground(i, j);
     var rgb = sky * sky_colour() * smoke + sun * sun_colour();
     var seen = sky * smoke + sun;
+    let gloss = ground_gloss(i, j, sky_s);
+    var spec = vec3<f32>(0.0);
     let n = all_lights();
     if n > 0u && tile_lights != 0u {
-        let f = Face(at, vec3<f32>(f32(i) + 0.5, f32(j) + 0.5, 0.25), vec3<f32>(0.0, 0.0, 1.0), false);
-        let lamps = lamps_at(f, n);
-        rgb += lamps.x * lamp_colour() + lamps.y * flash_colour();
-        seen += lamps.x + lamps.y;
+        if gloss.y > 0.0 {
+            let lamps = lamps_shine(f, gloss, to_camera(f.at), n);
+            rgb += lamps.lit;
+            seen += lamps.seen;
+            spec += lamps.spec;
+        } else {
+            let lamps = lamps_at(f, n);
+            rgb += lamps.lit;
+            seen += lamps.seen;
+        }
+    }
+    if gloss.y > 0.0 {
+        spec += reflected(f, sun, gloss);
     }
     let l = luminance(rgb);
-    return Light(l, rgb / max(l, 1e-9), vec3<f32>(0.0), seen);
+    return Light(l, rgb / max(l, 1e-9), spec, seen);
 }
 
 fn ground_seen_share_fast(i: i32, j: i32, in_sun: ptr<function, bool>, has_sun: ptr<function, bool>) -> f32 {
@@ -268,24 +305,32 @@ fn weathered(i: i32, j: i32, rgb: vec3<f32>) -> vec3<f32> {
         colour *= vec3<f32>(view.turf_r, view.turf_g, view.turf_b);
     }
     if view.rain > 0.0 {
-        colour *= 1.0 - 0.17 * view.rain;
+        let puddle = select(0.0, puddle_at(i, j), kind > 1u);
+        colour *= 1.0 - (0.14 + 0.12 * puddle) * view.rain;
         colour = mix(colour, vec3<f32>(0.75, 0.85, 0.95), falling(i, j, false));
     }
     if view.snow > 0.0 {
+        if view.snow > 0.05 && paint_at(i, j).y == 0u {
+            let m = (vec2<f32>(f32(i), f32(j)) + 0.5) / view.d;
+            let drift = noise(m * 0.45, 11) * 0.75 + noise(m * 1.85, 12) * 0.25;
+            let cover = smoothstep(0.76 - 0.54 * view.snow, 0.92 - 0.36 * view.snow, drift) * view.snow * 0.62;
+            let lit_scale = clamp(max(colour.r, max(colour.g, colour.b)) * 1.65 + 0.08, 0.06, 0.96);
+            colour = mix(colour, vec3<f32>(0.88, 0.92, 0.98) * lit_scale, cover);
+        }
         colour = mix(colour, vec3<f32>(0.97, 0.98, 1.0), falling(i, j, true));
     }
     return colour;
 }
 
 fn draw_ground(i: i32, j: i32) -> vec3<f32> {
-    return daylight(ground_picture(i, j));
+    return ground_picture(i, j);
 }
 
 fn ground_picture(i: i32, j: i32) -> vec3<f32> {
     let bits = sight_ground_bits(i, j);
     let can_see = (bits & 1u) != 0u;
     let can_behind = (bits & 2u) != 0u;
-    let fast_day = view.sky_cell == 0u && view.n_clouds == 0u && (all_lights() == 0u || tile_lights == 0u);
+    let fast_day = view.sky_cell == 0u && view.n_clouds == 0u && view.rain <= 0.05 && (all_lights() == 0u || tile_lights == 0u);
     var rgb: vec3<f32>;
     if fast_day {
         var in_sun = false;
@@ -319,7 +364,11 @@ fn ground_picture(i: i32, j: i32) -> vec3<f32> {
             }
             let p = paint_at(i, j).x;
             let code = select(ground_as_is(ground_tone(i, j), i, j), ground_as_is(p - 1u, i, j), p > 0u);
-            rgb = final_look(tone_map(in_light(palette_lin(code), lit)));
+            var c = in_light(palette_lin(code), lit);
+            if any(lit.spec > vec3<f32>(0.0)) {
+                c = c * 0.96 + lit.spec / view.white;
+            }
+            rgb = final_look(tone_map(c));
         } else {
             let base_code = ground_as_is(ground_tone(i, j), i, j);
             let own = palette_lin(base_code);

@@ -17,11 +17,11 @@
 
 use std::collections::HashMap;
 
-use glam::{IVec2, UVec2, Vec2, Vec3};
-use gunfight_sim::World;
+use glam::{IVec2, IVec3, Quat, UVec2, Vec2, Vec3};
+use gunfight_sim::{Lamp, LampKind, World};
 use seed::num::srgb_to_linear;
 use voxphys::Owner;
-use voxphys_matter::Pose;
+use voxphys_matter::{MaterialId, Object, Pose, Voxel};
 
 use crate::constants::{MOST_MATERIALS, R_SKY};
 use crate::figures::{Figure, Prop, placed};
@@ -105,8 +105,34 @@ fn atmosphere(view: &mut ViewGpu, world: &World, sky: Option<gunfight_sim::calen
     view.turf = turf.to_array();
     view.rain = w.rain;
     view.snow = w.snow;
+    if w.rain > 0.25 {
+        view.flags |= 1;
+    }
     view.fall_tick = world.steps as u32;
     view.fall_seed = world.seed;
+    view.time = world.steps as f32 * gunfight_sim::STEP_S;
+    let low = (1.0 - w.daylight).clamp(0.0, 1.0);
+    view.s_lamp = 1.1 + 3.1 * low;
+    view.s_beam_edge = 1.65;
+    view.s_sky_up = 3.0;
+    // Modulate local fixture colour by scene warmth: warm amber tungsten in
+    // dim/dawn/dusk/lower-storey interiors, crisp clinical white on cold floors.
+    let warm = Vec3::new(1.0, 0.78, 0.48);
+    let cold = Vec3::new(0.86, 0.94, 1.0);
+    let t = ((w.warmth + 0.6) / 1.4).clamp(0.0, 1.0);
+    let lamp_srgb = cold.lerp(warm, t);
+    view.lamp_c = [lamp_srgb.x, lamp_srgb.y, lamp_srgb.z].map(srgb_to_linear);
+    // Subtle atmospheric haze during heavy rain or overcast twilight.
+    let rain_mist = ((w.rain - 0.35) / 0.65).clamp(0.0, 1.0);
+    let dusk_mist = ((w.cloud - 0.60) / 0.40).clamp(0.0, 1.0) * low;
+    let haze = (rain_mist * 0.012 + dusk_mist * 0.008).min(0.015);
+    view.haze = haze;
+    if haze > 0.0 {
+        let hz = Vec3::new(0.62, 0.70, 0.80).lerp(Vec3::new(0.45, 0.52, 0.64), low);
+        view.haze_r = srgb_to_linear(hz.x);
+        view.haze_g = srgb_to_linear(hz.y);
+        view.haze_b = srgb_to_linear(hz.z);
+    }
 }
 
 /// Where each body stood at the last two steps the frames saw, by its
@@ -386,6 +412,10 @@ pub struct Bricks {
     material_tones: HashMap<(u8, u8), u8>,
     material_tones_key: Option<(u64, usize)>,
     item_nearest: HashMap<[u32; 3], u8>,
+    light_words: Vec<f32>,
+    smoke_words: Vec<u32>,
+    lamps: Option<(u64, Vec<Lamp>)>,
+    lamp_meshes: [Object; 3],
 }
 
 /// What the frame's passes dispatch.
@@ -393,6 +423,7 @@ pub struct Work {
     bind: wgpu::BindGroup,
     args: wgpu::BindGroup,
     image: UVec2,
+    air: Option<u32>,
     ground_air: Option<UVec2>,
     /// The sight passes' rays, and its region's columns (its rows a whole
     /// number of words long); none, no eyes.
@@ -423,6 +454,7 @@ fn compact_before_growth(top: u32, cap: u32, waste: u32, moving: usize, limit: u
 impl Bricks {
     pub fn new(device: &wgpu::Device) -> Result<Self, DrawError> {
         let look = Look::load()?;
+        let lamp_meshes = build_lamp_meshes(&look);
         let models = Models::load()?;
         let buf = Buffers::default();
         let mut entries: Vec<wgpu::BindGroupLayoutEntry> =
@@ -503,12 +535,43 @@ impl Bricks {
             material_tones: HashMap::new(),
             material_tones_key: None,
             item_nearest: HashMap::new(),
+            light_words: Vec::new(),
+            smoke_words: Vec::new(),
+            lamps: None,
+            lamp_meshes,
         })
     }
 
     /// The step just taken seen, for its effects.
     pub fn saw(&mut self, world: &World) {
         self.effects.saw(world, &self.look);
+    }
+
+    /// Drops world-lifetime voxel maps, GPU pool bookkeeping, pose history,
+    /// marks and effects while keeping compiled pipelines, layouts, buffers,
+    /// world image and immutable models.
+    pub fn reset_world(&mut self) {
+        self.lineup = (Vec::new(), Vec::new());
+        self.still = StillMap::default();
+        self.moving = MovingMap::default();
+        self.orchard = crate::orchard::Stand::default();
+        self.bundles = crate::bundles::Bundles::default();
+        self.pool = Pool::default();
+        self.tables = None;
+        self.ground = None;
+        self.blend = Blend::default();
+        self.lying = Marks::default();
+        self.effects = crate::effects::Effects::default();
+        self.dynamic.clear();
+        self.d_slots_words.clear();
+        self.uploaded_dynamic_gen = u64::MAX;
+        self.last_paints.clear();
+        self.material_tones.clear();
+        self.material_tones_key = None;
+        self.item_nearest.clear();
+        self.light_words.clear();
+        self.smoke_words.clear();
+        self.lamps = None;
     }
 
     pub fn models(&self) -> &Models {
@@ -535,7 +598,16 @@ impl Bricks {
         let still_object = scene
             .object(Owner::Still)
             .ok_or_else(|| DrawError("the world has no still matter".into()))?;
-        self.still.follow(still_object, &world.changes);
+        let mut clear_mat = [false; 256];
+        let mats = world.physics.materials();
+        for (i, slot) in clear_mat.iter_mut().enumerate() {
+            let id = MaterialId(i as u8);
+            if world.content.material(mats, id).is_some_and(|m| m.look.clear) {
+                *slot = true;
+            }
+        }
+        self.still
+            .follow_with_clear(still_object, &world.changes, &clear_mat);
         let d = DENSITY;
         // The camera over the view's middle, on a world voxel's centre.
         let centre = if view.centre.is_finite() {
@@ -673,6 +745,68 @@ impl Bricks {
         let mut v = self.view_gpu(canvas, (eye, hv, zcap), &light);
         atmosphere(&mut v, world, sky);
         self.sight_words(&mut v, canvas, world, player_owner);
+        let cell_m = crate::map::SIDE as f32 / DENSITY;
+        let reg_min = region.min.as_vec2() * cell_m;
+        let reg_max = (region.max + IVec2::ONE).as_vec2() * cell_m;
+        if world.lamps.is_empty() && self.lamps.as_ref().is_none_or(|(id, _)| *id != self.still.id) {
+            self.lamps = Some((self.still.id, derive_lamps(world, still_object)));
+        }
+        let w = sky.unwrap_or_else(|| gunfight_sim::calendar::weather(world));
+        self.light_words.clear();
+        let n_lamps = self.pack_visible_lamps(world, w.daylight, centre, (reg_min, reg_max));
+        let (n_flashes, n_streaks) = self.effects.append_lights(
+            world,
+            blend,
+            (reg_min, reg_max),
+            32usize.saturating_sub(n_lamps as usize),
+            &mut self.light_words,
+        );
+        v.n_lamps = n_lamps;
+        v.n_flashes = n_flashes;
+        v.n_streaks = n_streaks;
+        self.buf
+            .lights
+            .ensure(device, "bricks lights", 32 * 48, wgpu::BufferUsages::empty());
+        self.buf
+            .smoke
+            .ensure(device, "bricks smoke", 8192, wgpu::BufferUsages::empty());
+        self.buf
+            .air
+            .ensure(device, "bricks air", 16384, wgpu::BufferUsages::empty());
+        if !self.light_words.is_empty() {
+            self.buf
+                .lights
+                .put(gpu, "bricks lights", bytes(&self.light_words));
+        }
+        let mut air_cells = None;
+        if let Some(smoke_box) =
+            self.effects
+                .pack_smoke(world, blend, (reg_min, reg_max), &mut self.smoke_words)
+        {
+            self.buf
+                .smoke
+                .put(gpu, "bricks smoke", bytes(&self.smoke_words));
+            let air_m = 0.375f32;
+            let ax0 = (smoke_box.min_m.x / air_m).floor() as i32;
+            let ay0 = (smoke_box.min_m.y / air_m).floor() as i32;
+            let ax1 = (smoke_box.max_m.x / air_m).ceil() as i32;
+            let ay1 = (smoke_box.max_m.y / air_m).ceil() as i32;
+            let aw = (ax1 - ax0).clamp(1, 64) as u32;
+            let ah = (ay1 - ay0).clamp(1, 64) as u32;
+            let an = 8u32;
+            v.n_clouds = smoke_box.n_blocks;
+            v.air_x = ax0;
+            v.air_y = ay0;
+            v.air_w = aw;
+            v.air_h = ah;
+            v.air_n = an;
+            v.air_m = air_m;
+            let cells = aw * ah * an;
+            self.buf
+                .air
+                .ensure(device, "bricks air", u64::from(cells) * 16, wgpu::BufferUsages::empty());
+            air_cells = Some(cells);
+        }
         // Same owner numbering as people::groups, before any culling.
         v.outline_owner = outline
             .and_then(|who| world.people.iter().position(|(id, _)| id == who))
@@ -719,6 +853,7 @@ impl Bricks {
                 bind,
                 args,
                 image,
+                air: air_cells,
                 ground_air,
                 sight,
             },
@@ -879,9 +1014,9 @@ impl Bricks {
                 "ray_args" => Some((1, 1)),
                 "sight_cols_pass" => work.sight.map(|s| rows(groups(s.y, 64))),
                 "sight_pass" => work.sight.map(|s| (s.x.max(1), 1)),
+                "air_pass" => work.air.map(|n| rows(groups(n, 64))),
                 // Dispatched by what `ray_args` counted.
                 "ray_pass" => None,
-                // No air: nothing to do.
                 _ => continue,
             };
             // Nothing to run over: no air over the ground, no eyes.
@@ -992,6 +1127,32 @@ impl Bricks {
             key: s.key,
             group: Some(glow),
         }));
+        // Render live world light fixtures as glowing overhead bulbs/bars.
+        for (idx, lamp) in world.lamps.iter().enumerate() {
+            if !lamp.alive {
+                continue;
+            }
+            let p = lamp.at.truncate();
+            if !p.cmpge(reg_min).all() || !p.cmple(reg_max).all() {
+                continue;
+            }
+            let mesh_i = match lamp.kind {
+                LampKind::Warm => 0,
+                LampKind::Cool => 1,
+                LampKind::Beacon => 2,
+            };
+            if let Some(object) = self.lamp_meshes.get(mesh_i) {
+                things.push(Sampled {
+                    object,
+                    pose: Pose {
+                        at: lamp.at,
+                        rot: Quat::IDENTITY,
+                    },
+                    key: 0x4C41_4D50_0000_0000 | (idx as u64),
+                    group: Some(glow),
+                });
+            }
+        }
         self.moving.build(&things, (region, DENSITY, self.still.nz));
         (self.paints(world, &groups), groups.player_owner)
     }
@@ -1176,8 +1337,10 @@ impl Bricks {
             face_x: 1.0,
             v_fade: 1.0,
             v_join: 1.0,
+            s_flash: 3.5,
+            s_tracer: 0.8,
             s_near: 0.5,
-            s_cull: 0.01,
+            s_cull: 0.05,
             s_power: 1.0,
             exposure: 1.0,
             sun_x: sun.x,
@@ -1191,6 +1354,11 @@ impl Bricks {
                 * ((light.sun + light.sky) / look.light.white).powf(look.light.adapt),
             knee: look.light.knee,
             shoulder: look.light.shoulder,
+            sky_cell: if self.still.tallest > 0 {
+                crate::still::SKY_CELL
+            } else {
+                0
+            },
             stride: canvas.stride,
             n_owners: 1,
             pick_i: i32::MIN,
@@ -1209,6 +1377,244 @@ impl Bricks {
             ..Default::default()
         }
     }
+}
+
+fn lamp_linear_rgb(kind: LampKind) -> [f32; 3] {
+    let srgb = match kind {
+        LampKind::Warm => [1.0, 0.84, 0.56],
+        LampKind::Cool => [0.78, 0.92, 1.0],
+        LampKind::Beacon => [1.0, 0.24, 0.12],
+    };
+    srgb.map(srgb_to_linear)
+}
+
+fn build_lamp_meshes(look: &Look) -> [Object; 3] {
+    let make = |half_x: i32, half_y: i32, rgb: [f32; 3]| {
+        let mut obj = Object::new(1.0 / DENSITY);
+        let tone = look.nearest(rgb).code();
+        let v = Voxel::new(MaterialId(0), tone);
+        for z in 0..2 {
+            for y in -half_y..=half_y {
+                for x in -half_x..=half_x {
+                    obj.set(IVec3::new(x, y, z), Some(v));
+                }
+            }
+        }
+        obj
+    };
+    [
+        make(1, 1, [1.0, 0.90, 0.65]),
+        make(2, 1, [0.84, 0.95, 1.0]),
+        make(1, 1, [1.0, 0.30, 0.15]),
+    ]
+}
+
+impl Bricks {
+    /// Packs up to 16 visible directional character torches and live overhead
+    /// lamps (`LAMP_WORDS = 12`) into `self.light_words`.
+    fn pack_visible_lamps(
+        &mut self,
+        world: &World,
+        daylight: f32,
+        centre: Vec2,
+        (reg_min, reg_max): (Vec2, Vec2),
+    ) -> u32 {
+        const MOST_LAMPS: usize = 16;
+        const MOST_TORCHES: usize = 6;
+        let mut packed = 0u32;
+        let dim = (1.0 - daylight.clamp(0.0, 1.0)).clamp(0.0, 1.0);
+        let torch_pad = Vec2::splat(14.0);
+        let t_lo = reg_min - torch_pad;
+        let t_hi = reg_max + torch_pad;
+        // 1. Directional character flashlights (player first, then nearest standing hostiles).
+        let mut torches: Vec<(bool, f32, u32, Vec3, Vec3)> = Vec::new();
+        for (idx, (id, p)) in world.people.iter().enumerate() {
+            if !p.torch || p.condition() != gunfight_sim::body::Condition::Up {
+                continue;
+            }
+            let pos2 = p.at.truncate();
+            if !pos2.cmpge(t_lo).all() || !pos2.cmple(t_hi).all() {
+                continue;
+            }
+            let is_player = world.player == Some(id);
+            let (from, fwd) = if let Some(held) = p.held {
+                let dir = Vec3::from(held.at.matrix3 * glam::Vec3A::X)
+                    .truncate()
+                    .normalize_or(Vec2::from_angle(p.facing));
+                (held.muzzle.with_z(held.muzzle.z.max(0.85)), dir)
+            } else {
+                let dir = Vec2::from_angle(p.facing);
+                (p.at + Vec3::Z * 1.32 + dir.extend(0.0) * 0.25, dir)
+            };
+            let axis = Vec3::new(fwd.x, fwd.y, -0.34).normalize_or(Vec3::X);
+            torches.push((
+                is_player,
+                pos2.distance_squared(centre),
+                idx as u32 + 1,
+                from,
+                axis,
+            ));
+        }
+        torches.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.total_cmp(&b.1)));
+        torches.truncate(MOST_TORCHES);
+        let player_rgb = [1.0, 0.95, 0.84].map(srgb_to_linear);
+        let hostile_rgb = [0.80, 0.92, 1.0].map(srgb_to_linear);
+        for (is_player, _, owner, from, axis) in torches {
+            let half_angle = if is_player { 0.44 } else { 0.34 };
+            let inten = (if is_player { 9.5 } else { 6.5 }) * (1.0 + 0.85 * dim);
+            let rgb = if is_player { player_rgb } else { hostile_rgb };
+            self.light_words.extend_from_slice(&[
+                from.x,
+                from.y,
+                from.z,
+                axis.x,
+                axis.y,
+                axis.z,
+                half_angle,
+                f32::from_bits(owner),
+                inten,
+                rgb[0],
+                rgb[1],
+                rgb[2],
+            ]);
+            packed += 1;
+        }
+        // 2. Overhead & doorway world lamps fill the remaining slots.
+        let room_left = MOST_LAMPS.saturating_sub(packed as usize);
+        if room_left == 0 {
+            return packed;
+        }
+        let source: &[Lamp] = if !world.lamps.is_empty() {
+            &world.lamps
+        } else if let Some((_, derived)) = &self.lamps {
+            derived
+        } else {
+            return packed;
+        };
+        let pad = Vec2::splat(8.0);
+        let lo = reg_min - pad;
+        let hi = reg_max + pad;
+        let mut near: Vec<(f32, Lamp)> = source
+            .iter()
+            .copied()
+            .filter(|l| l.alive && l.at.truncate().cmpge(lo).all() && l.at.truncate().cmple(hi).all())
+            .map(|l| (l.at.truncate().distance_squared(centre), l))
+            .collect();
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        near.truncate(room_left);
+        let base_s = 1.05 + 1.55 * dim;
+        let t_s = world.steps as f32 / gunfight_sim::STEPS_PER_S as f32;
+        for &(_, lamp) in &near {
+            let rgb = lamp_linear_rgb(lamp.kind);
+            let phase = lamp.at.x * 0.73 + lamp.at.y * 1.19;
+            let mod_s = if world.steps == 0 {
+                1.0
+            } else {
+                match lamp.kind {
+                    LampKind::Beacon => 0.72 + 0.34 * (0.5 + 0.5 * (t_s * 2.4 + phase).sin()),
+                    LampKind::Cool => {
+                        let cell_hash = (lamp.at.x.round() as i32).wrapping_mul(374_761_393)
+                            ^ (lamp.at.y.round() as i32).wrapping_mul(668_265_263);
+                        if (cell_hash & 3) == 0 {
+                            let cyc = (t_s * 0.35 + phase.abs() * 0.17).fract();
+                            if cyc > 0.94 {
+                                0.86 + 0.08 * (t_s * 42.0 + phase).sin().abs()
+                            } else {
+                                1.0
+                            }
+                        } else {
+                            1.0
+                        }
+                    }
+                    LampKind::Warm => 1.0,
+                }
+            };
+            self.light_words.extend_from_slice(&[
+                lamp.at.x,
+                lamp.at.y,
+                lamp.at.z,
+                0.0,
+                0.0,
+                -1.0,
+                lamp.half_angle,
+                f32::from_bits(0),
+                base_s * lamp.intensity * mod_s,
+                rgb[0],
+                rgb[1],
+                rgb[2],
+            ]);
+            packed += 1;
+        }
+        packed
+    }
+}
+
+/// Fallback lamp derivation for bare worlds that did not call `populate_lamps`.
+fn derive_lamps(world: &World, still: &voxphys_matter::Object) -> Vec<Lamp> {
+    const LAMP_Z: f32 = 2.25;
+    const MIN_SEP_M2: f32 = 4.2 * 4.2;
+    let mut out: Vec<Lamp> = Vec::new();
+    let clear_of_wall = |p: Vec2| -> bool {
+        let v = still.voxel_at(Vec3::new(p.x, p.y, 1.9));
+        still.get(v).is_none()
+    };
+    let mut try_push = |p: Vec2| {
+        if !p.is_finite() || !clear_of_wall(p) {
+            return;
+        }
+        if out
+            .iter()
+            .any(|q| q.at.truncate().distance_squared(p) < MIN_SEP_M2)
+        {
+            return;
+        }
+        out.push(Lamp {
+            at: Vec3::new(p.x, p.y, LAMP_Z),
+            kind: LampKind::Warm,
+            half_angle: 0.88,
+            intensity: 1.0,
+            alive: true,
+        });
+    };
+    for room in &world.run.rooms {
+        let size = room.max - room.min;
+        if size.x < 2.2 || size.y < 2.2 {
+            continue;
+        }
+        let nx = ((size.x / 6.5).round() as i32).clamp(1, 3);
+        let ny = ((size.y / 6.5).round() as i32).clamp(1, 3);
+        for iy in 0..ny {
+            for ix in 0..nx {
+                let fx = (ix as f32 + 0.5) / nx as f32;
+                let fy = (iy as f32 + 0.5) / ny as f32;
+                let p = room.min + Vec2::new(size.x * fx, size.y * fy);
+                try_push(p);
+            }
+        }
+    }
+    for door in &world.doors {
+        let mid = door.hinge + door.shut * (door.length * 0.5);
+        let normal = door.shut.perp();
+        if clear_of_wall(mid + normal * 1.1) {
+            try_push(mid + normal * 1.1);
+        } else if clear_of_wall(mid - normal * 1.1) {
+            try_push(mid - normal * 1.1);
+        }
+    }
+    for (_, item) in world.items.iter() {
+        if let gunfight_sim::items::Place::Fixture { at, half } = item.place {
+            let base = at.truncate();
+            let off = half.max_element() + 0.9;
+            for dir in [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y] {
+                let p = base + dir * off;
+                if clear_of_wall(p) {
+                    try_push(p);
+                    break;
+                }
+            }
+        }
+    }
+    out
 }
 
 /// Conservative check whether any part of `f` lies within 3 m of `[reg_min, reg_max]`

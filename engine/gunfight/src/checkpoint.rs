@@ -60,7 +60,7 @@ impl<R: Read> Read for Member<R> {
 
 /// Bump with any incompatible record change. Browser verification stamps
 /// include this identifier as well as the enclosing file format.
-pub const FORMAT_ID: &[u8; 8] = b"GFWRLD04";
+pub const FORMAT_ID: &[u8; 8] = b"GFWRLD05";
 const MAX_EXPANDED: u64 = 512 * 1024 * 1024;
 
 /// A completed tick with no references to the live scene. Compression can
@@ -147,11 +147,11 @@ macro_rules! record {
     ($($field:ident),+ $(,)?) => {
         fn record(world: &World, writer: impl Write) -> Result<(),String> {
             validate(world)?;
-            let World { content:_, events:_, stopwatch:_, metabolism:_, seed, steps, $($field),+ } = world;
+            let World { content:_, events:_, stopwatch:_, metabolism:_, debris:_, seed, steps, $($field),+ } = world;
             let mut out = std::io::BufWriter::new(writer);
-            bincode::DefaultOptions::new()
-                .serialize_into(&mut out,&((seed,steps),$($field,)+))
-                .map_err(|e|e.to_string())?;
+            let opts = bincode::DefaultOptions::new();
+            opts.serialize_into(&mut out, &(seed, steps)).map_err(|e|e.to_string())?;
+            $(opts.serialize_into(&mut out, $field).map_err(|e|e.to_string())?;)+
             out.flush().map_err(|e|e.to_string())
         }
 
@@ -160,11 +160,13 @@ macro_rules! record {
             reader.read_exact(&mut magic).map_err(|e|e.to_string())?;
             if &magic != FORMAT_ID {return Err("unsupported checkpoint version".to_owned());}
             let mut data=BufReader::new(Member{input:BufReader::new(reader),codec:Decompress::new(true),ended:false});
-            let ((seed,steps),$($field,)+)=bincode::DefaultOptions::new().with_limit(MAX_EXPANDED).deserialize_from(&mut data).map_err(|e|e.to_string())?;
+            let opts = bincode::DefaultOptions::new().with_limit(MAX_EXPANDED);
+            let (seed, steps) = opts.deserialize_from(&mut data).map_err(|e|e.to_string())?;
+            $(let $field = opts.deserialize_from(&mut data).map_err(|e|e.to_string())?;)+
             if !data.fill_buf().map_err(|e|e.to_string())?.is_empty() || !data.get_ref().ended {
                 return Err("unexpected checkpoint data".to_owned());
             }
-            Ok(World { content, events:Vec::new(), stopwatch:Default::default(), metabolism:true, seed, steps, $($field),+ })
+            Ok(World { content, events:Vec::new(), stopwatch:Default::default(), metabolism:true, debris:Default::default(), seed, steps, $($field),+ })
         }
     };
 }
@@ -182,6 +184,11 @@ record!(
     bots,
     nav,
     doors,
+    lamps,
+    glass_patches,
+    scorch_marks,
+    rubble_marks,
+    smokes,
     run,
     hands,
     gear_tier
@@ -243,6 +250,29 @@ fn validate(world: &World) -> Result<(), String> {
         .any(|door| world.physics.body(door.body).is_none() || !door.hinge.is_finite())
     {
         return Err("invalid door".into());
+    }
+    if world
+        .lamps
+        .iter()
+        .any(|l| !l.at.is_finite() || !l.half_angle.is_finite() || !l.intensity.is_finite())
+    {
+        return Err("invalid lamp".into());
+    }
+    if world.glass_patches.iter().any(|p| !p.is_finite())
+        || world
+            .scorch_marks
+            .iter()
+            .any(|(p, r)| !p.is_finite() || !r.is_finite() || *r <= 0.0)
+        || world
+            .rubble_marks
+            .iter()
+            .any(|(p, k)| !p.is_finite() || *k > 3)
+        || world
+            .smokes
+            .iter()
+            .any(|s| !s.at.is_finite() || !s.radius_m.is_finite() || s.radius_m <= 0.0)
+    {
+        return Err("invalid surface mark".into());
     }
     for (id, item) in world.items.iter() {
         if world.content.item(item.def).is_none()

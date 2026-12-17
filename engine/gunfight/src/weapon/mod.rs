@@ -38,6 +38,20 @@ pub struct Assembly {
     /// Every socket it must have filled is (a gun with no barrel or bolt
     /// does not fire).
     pub complete: bool,
+    /// True if integrally suppressed or fitted with a mounted suppressor.
+    pub suppressed: bool,
+    /// Aim sway multiplier from mounted optics, foregrips, and lasers (<= 1.0).
+    pub sway_factor: f32,
+    /// Recoil climb multiplier from mounted foregrips (<= 1.0).
+    pub grip_recoil: f32,
+    /// True if a bipod is mounted (stabilizes crouched stationary fire).
+    pub has_bipod: bool,
+    /// True if a visible laser sight is mounted.
+    pub has_laser: bool,
+    /// Additive gunshot report change in dB from muzzle devices (e.g. +3 compensator, -20 suppressor).
+    pub report_db: f32,
+    /// Muzzle flash visual intensity multiplier (flash hiders dampen, compensators flare).
+    pub flash_factor: f32,
 }
 
 /// Gun `gun`'s assembly: kept since its parts last changed, or worked out
@@ -116,6 +130,13 @@ fn assemble(world: &World, gun: ItemId) -> Option<Assembly> {
             stock: None,
         },
         complete: true,
+        suppressed: def.suppressed,
+        sway_factor: 1.0,
+        grip_recoil: 1.0,
+        has_bipod: false,
+        has_laser: false,
+        report_db: 0.0,
+        flash_factor: 1.0,
     };
     let filled =
         |parent: ItemId, slot: u16| items::mounted(&world.items, parent).any(|(s, ..)| s == slot);
@@ -145,6 +166,32 @@ fn assemble(world: &World, gun: ItemId) -> Option<Assembly> {
         // barrel out past its front (`items::model`).
         a.hold.length_m += e.length_m;
         a.hold.tip_m += e.tip_length_m;
+        a.suppressed |= e.suppressed;
+        a.report_db += e.report_db;
+        if part_def.id.contains("compensator") {
+            if e.report_db == 0.0 {
+                a.report_db += 3.0;
+            }
+            a.flash_factor *= 1.25;
+        }
+        if part_def.id.contains("flash_hider") {
+            a.flash_factor *= 0.45;
+        }
+        if let Some(sight) = att.sight {
+            a.sway_factor *= if sight.magnification > 1.5 { 0.74 } else { 0.86 };
+        }
+        let is_bipod = part_def.id.contains("bipod");
+        if att.category == crate::content::items::AttachmentCategory::Grip && !is_bipod {
+            a.sway_factor *= 0.90;
+            a.grip_recoil *= 0.86;
+        }
+        if part_def.id.contains("laser") {
+            a.sway_factor *= 0.88;
+            a.has_laser = true;
+        }
+        if is_bipod {
+            a.has_bipod = true;
+        }
         a.complete &= (0u16..)
             .zip(&att.provides)
             .all(|(slot, s)| !s.required || filled(id, slot));
@@ -172,6 +219,9 @@ fn assemble(world: &World, gun: ItemId) -> Option<Assembly> {
     let stock = stock.or_else(|| long.then_some(0.0));
     h.stock = stock.map(|up| Vec3::new(-h.length_m * 0.5, 0.0, up));
     // The eye over its highest sight (none: along the bore).
+    a.sway_factor = a.sway_factor.clamp(0.55, 1.0);
+    a.grip_recoil = a.grip_recoil.clamp(0.65, 1.0);
+    a.flash_factor = a.flash_factor.clamp(0.25, 1.5);
     h.sight_m = def
         .profile
         .iter()
@@ -227,12 +277,22 @@ pub fn weapons(world: &mut World) {
             Some(FireMode::Auto) => true,
             None => false,
         };
-        if !goes
-            || !complete
-            || world.steps < item.ready_step
-            || item.rounds.is_empty()
-            || !item.cocked
-        {
+        if !goes || !complete || world.steps < item.ready_step {
+            continue;
+        }
+        if item.rounds.is_empty() || !item.cocked {
+            if pull {
+                item.reset = false;
+                let at = world
+                    .people
+                    .get(person)
+                    .map_or(Vec3::ZERO, |p| p.at + Vec3::Z * 1.3);
+                world.events.push(Event::Handled {
+                    by: person,
+                    at,
+                    what: crate::event::Handling::DryFire,
+                });
+            }
             continue;
         }
         if pull && mode == Some(FireMode::Burst) {
@@ -261,6 +321,11 @@ fn mode(world: &World, gun: ItemId) -> Option<FireMode> {
 /// Whether `item` is a gun.
 pub fn is_gun(world: &World, item: ItemId) -> bool {
     weapon_def(world, item).is_some()
+}
+
+/// Whether `gun` is integrally suppressed or has a mounted suppressor.
+pub fn is_suppressed(world: &World, gun: ItemId) -> bool {
+    assembly(world, gun).is_some_and(|a| a.suppressed)
 }
 
 fn weapon_def(world: &World, gun: ItemId) -> Option<&crate::content::items::WeaponDef> {
@@ -482,6 +547,7 @@ fn fire(world: &mut World, person: PersonId, gun: ItemId) {
                 .is_some_and(|every| every > 0 && nth.is_multiple_of(every)),
             hurt,
             passed: Vec::new(),
+            cracked: false,
         });
     }
     let momentum =
@@ -530,4 +596,218 @@ pub fn muzzle(world: &World, gun: ItemId) -> Option<(Vec3, Vec3)> {
     let held = world.people.get(person)?.held?;
     let way = held.at.matrix3 * glam::Vec3A::X;
     Some((held.muzzle, Vec3::from(way).normalize_or(Vec3::X)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use voxphys::{Owner, Physics};
+    use voxphys_matter::Object;
+
+    #[test]
+    fn dry_fire_emits_once_per_trigger_pull_until_released() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).expect("load content"));
+        let still = Object::new(crate::map::VOXEL_M);
+        let physics = Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content.clone(), physics);
+        let who = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+        let gun_def = content
+            .items()
+            .find(|(_, d)| d.weapon().is_some_and(|w| w.sockets.iter().all(|s| !s.required)))
+            .or_else(|| content.items().find(|(_, d)| d.weapon().is_some()))
+            .expect("weapon def")
+            .0;
+        let mut gun_item = Item::new(gun_def, items::Place::Hands(who));
+        gun_item.rounds.clear();
+        gun_item.cocked = true;
+        gun_item.reset = true;
+        let gun = world.items.insert(gun_item);
+        assert!(assembly(&world, gun).is_some_and(|a| a.complete), "test weapon must be complete");
+        world.people.get_mut(who).unwrap().intent.trigger = true;
+
+        weapons(&mut world);
+        let clicks = world
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::Handled { what: crate::event::Handling::DryFire, .. }))
+            .count();
+        assert_eq!(clicks, 1, "first empty trigger pull emits one dry-fire click");
+
+        // Holding trigger does not repeat dry-fire.
+        world.events.clear();
+        weapons(&mut world);
+        assert!(world.events.is_empty(), "held trigger must not buzz dry-fire");
+
+        // Releasing and pulling again emits one fresh click.
+        world.people.get_mut(who).unwrap().intent.trigger = false;
+        weapons(&mut world);
+        world.people.get_mut(who).unwrap().intent.trigger = true;
+        world.events.clear();
+        weapons(&mut world);
+        let clicks_again = world
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::Handled { what: crate::event::Handling::DryFire, .. }))
+            .count();
+        assert_eq!(clicks_again, 1, "fresh trigger pull emits another dry-fire click");
+    }
+
+    #[test]
+    fn mounted_suppressor_reduces_acoustic_report_over_20_db() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).expect("load content"));
+        let still = Object::new(crate::map::VOXEL_M);
+        let physics = Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content.clone(), physics);
+        let who = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+        let supp_def = content
+            .item_id("attach.suppressor_9")
+            .expect("9mm suppressor");
+        let supp_iface = content
+            .item(supp_def)
+            .and_then(|d| d.attachment())
+            .expect("suppressor attachment")
+            .mount
+            .as_str();
+        let (gun_def, slot) = content
+            .items()
+            .find_map(|(id, d)| {
+                let w = d.weapon()?;
+                let s = w.sockets.iter().position(|s| s.interface == supp_iface)?;
+                w.sockets.iter().all(|sk| !sk.required).then_some((id, s as u16))
+            })
+            .expect("9mm suppressor-ready gun");
+        let gun = world.items.insert(Item::new(gun_def, items::Place::Hands(who)));
+        let ev = Event::Shot {
+            by: who,
+            gun,
+            at: Vec3::Z * 1.4,
+            toward: Vec3::X,
+        };
+        assert!(!is_suppressed(&world, gun));
+        let loud_db = crate::hearing::sound(&world, &ev).expect("loud sound").db;
+        world.items.insert(Item::new(
+            supp_def,
+            items::Place::Mounted { parent: gun, slot },
+        ));
+        reassemble(&mut world, gun);
+        assert!(is_suppressed(&world, gun), "mounted suppressor must flag assembly");
+        let quiet_db = crate::hearing::sound(&world, &ev).expect("quiet sound").db;
+        assert!(
+            loud_db - quiet_db >= 20.0,
+            "suppressor must reduce report by >= 20 dB (loud={loud_db:.1}, quiet={quiet_db:.1})"
+        );
+    }
+
+    #[test]
+    fn mounted_attachments_affect_sway_recoil_and_muzzle_report() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).expect("load content"));
+        let still = Object::new(crate::map::VOXEL_M);
+        let physics = Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content.clone(), physics);
+        let who = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+
+        // Verify .45 suppressor flags suppressed and cuts report.
+        let supp45 = content.item_id("attach.suppressor_45").expect(".45 suppressor");
+        let supp45_iface = content.item(supp45).and_then(|d| d.attachment()).unwrap().mount.as_str();
+        let (gun45_def, slot45) = content
+            .items()
+            .find_map(|(id, d)| {
+                let w = d.weapon()?;
+                let s = w.sockets.iter().position(|sk| sk.interface == supp45_iface)?;
+                Some((id, s as u16))
+            })
+            .expect(".45 threaded weapon");
+        let gun45 = world.items.insert(Item::new(gun45_def, items::Place::Hands(who)));
+        let ev45 = Event::Shot { by: who, gun: gun45, at: Vec3::Z * 1.4, toward: Vec3::X };
+        let loud45 = crate::hearing::sound(&world, &ev45).expect("loud .45").db;
+        world.items.insert(Item::new(supp45, items::Place::Mounted { parent: gun45, slot: slot45 }));
+        reassemble(&mut world, gun45);
+        assert!(is_suppressed(&world, gun45), ".45 suppressor must flag suppressed");
+        let quiet45 = crate::hearing::sound(&world, &ev45).expect("quiet .45").db;
+        assert!(loud45 - quiet45 >= 20.0, ".45 suppressor must cut >= 20 dB");
+        world.items.remove(gun45);
+
+        // Verify optic, foregrip, bipod, and compensator on a railed 5.56 rifle.
+        let comp556 = content.item_id("attach.compensator_556").expect("5.56 compensator");
+        let grip = content.item_id("attach.vertical_grip").expect("vertical grip");
+        let bipod = content.item_id("attach.bipod").expect("bipod");
+        let optic = content
+            .items()
+            .find_map(|(id, d)| d.attachment().is_some_and(|a| a.sight.is_some()).then_some(id))
+            .expect("optic attachment");
+        let (rifle_def, rail_top, rail_bot, muzzle_slot) = content
+            .items()
+            .find_map(|(id, d)| {
+                let w = d.weapon()?;
+                let rt = w.sockets.iter().position(|s| s.interface == "rail_top")?;
+                let rb = w.sockets.iter().position(|s| s.interface == "rail_bottom")?;
+                let mz = w.sockets.iter().position(|s| s.interface == "thread_556")?;
+                Some((id, rt as u16, rb as u16, mz as u16))
+            })
+            .expect("railed 5.56 weapon");
+        let rifle = world.items.insert(Item::new(rifle_def, items::Place::Hands(who)));
+        let base_sway = crate::body::walk::sway_amp(&world, who, world.people.get(who).unwrap());
+        let ev_rifle = Event::Shot { by: who, gun: rifle, at: Vec3::Z * 1.4, toward: Vec3::X };
+        let base_db = crate::hearing::sound(&world, &ev_rifle).expect("base rifle").db;
+
+        // Mount compensator -> louder report, flared flash.
+        world.items.insert(Item::new(comp556, items::Place::Mounted { parent: rifle, slot: muzzle_slot }));
+        reassemble(&mut world, rifle);
+        let comp_db = crate::hearing::sound(&world, &ev_rifle).expect("comp rifle").db;
+        assert!(comp_db > base_db + 2.5, "compensator should raise report by ~3 dB ({base_db:.1} -> {comp_db:.1})");
+        assert!(assembly(&world, rifle).unwrap().flash_factor > 1.1);
+
+        // Mount optic -> lower sway.
+        world.items.insert(Item::new(optic, items::Place::Mounted { parent: rifle, slot: rail_top }));
+        reassemble(&mut world, rifle);
+        let optic_sway = crate::body::walk::sway_amp(&world, who, world.people.get(who).unwrap());
+        assert!(optic_sway < base_sway * 0.9, "optic must reduce sway ({base_sway:.4} -> {optic_sway:.4})");
+
+        // Mount foregrip -> lower sway and lower kick.
+        world.people.get_mut(who).unwrap().recoil = Default::default();
+        hold::kick(&mut world, who, 4.0, false, 0.0);
+        let kick_no_grip = world.people.get(who).unwrap().recoil.climb_v;
+        let grip_id = world.items.insert(Item::new(grip, items::Place::Mounted { parent: rifle, slot: rail_bot }));
+        reassemble(&mut world, rifle);
+        let grip_sway = crate::body::walk::sway_amp(&world, who, world.people.get(who).unwrap());
+        assert!(grip_sway < optic_sway, "foregrip must further reduce sway");
+        world.people.get_mut(who).unwrap().recoil = Default::default();
+        hold::kick(&mut world, who, 4.0, false, 0.0);
+        let kick_with_grip = world.people.get(who).unwrap().recoil.climb_v;
+        assert!(kick_with_grip < kick_no_grip * 0.9, "foregrip must reduce climb");
+
+        // Swap foregrip for bipod: standing does not get bipod bonus, crouched stationary does.
+        world.items.remove(grip_id);
+        world.items.insert(Item::new(bipod, items::Place::Mounted { parent: rifle, slot: rail_bot }));
+        reassemble(&mut world, rifle);
+        let standing_bipod_sway = crate::body::walk::sway_amp(&world, who, world.people.get(who).unwrap());
+        assert!((standing_bipod_sway - optic_sway).abs() < 1e-4, "standing bipod should not act as foregrip");
+        world.people.get_mut(who).unwrap().drop = 0.45;
+        world.people.get_mut(who).unwrap().intent.stance = crate::Stance::Crouch;
+        let crouched_bipod_sway = crate::body::walk::sway_amp(&world, who, world.people.get(who).unwrap());
+        assert!(crouched_bipod_sway < standing_bipod_sway * 0.65, "crouched bipod must strongly steady aim ({standing_bipod_sway:.4} -> {crouched_bipod_sway:.4})");
+        world.people.get_mut(who).unwrap().recoil = Default::default();
+        hold::kick(&mut world, who, 4.0, false, 0.0);
+        let kick_crouched_bipod = world.people.get(who).unwrap().recoil.climb_v;
+        assert!(kick_crouched_bipod < kick_no_grip * 0.50, "crouched bipod must halve recoil climb");
+    }
 }

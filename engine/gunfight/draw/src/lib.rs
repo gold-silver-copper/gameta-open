@@ -161,6 +161,13 @@ impl Renderer {
         self.bricks.saw(world);
     }
 
+    /// Clears world-lifetime caches and state while retaining GPU pipelines,
+    /// layouts, painter and immutable models across retries, stairs and day swaps.
+    pub fn reset_world(&mut self) {
+        self.hud_cache = None;
+        self.bricks.reset_world();
+    }
+
     /// The authored models and looks.
     pub fn models(&self) -> &Models {
         self.bricks.models()
@@ -450,6 +457,490 @@ mod tests {
         assert_eq!(
             super::encoded([0.0, 1.0, 0.5, 0.25]),
             gpu::rgb(0x00FFBC).with_alpha(0.25)
+        );
+    }
+
+    /// Resetting a renderer across A -> B -> A worlds preserves pipelines and
+    /// renders A identically after B with no leaked still/effect/mark state.
+    #[test]
+    fn reset_world_switches_between_distinct_worlds_cleanly() {
+        let Ok(mut renderer) = super::Renderer::headless([128, 128]) else {
+            return;
+        };
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../games/gunfight/assets/data");
+        let content = std::sync::Arc::new(gunfight_sim::Content::load(&data).expect("content"));
+        let make_world = |mat_name: &str| {
+            let mat = content.materials.id(mat_name).expect("material");
+            let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+            for x in -32..32 {
+                for y in -32..32 {
+                    still.set(
+                        glam::IVec3::new(x, y, -1),
+                        Some(voxphys_matter::Voxel::new(mat, 0)),
+                    );
+                }
+            }
+            for z in 0..32 {
+                for x in -8..8 {
+                    still.set(
+                        glam::IVec3::new(x, 0, z),
+                        Some(voxphys_matter::Voxel::new(mat, 0)),
+                    );
+                }
+            }
+            let physics = voxphys::Physics::new(
+                content.materials.clone(),
+                content.surfaces.clone(),
+                (voxphys::Owner::Still, still),
+            );
+            gunfight_sim::World::new(content.clone(), physics)
+        };
+        let world_a = make_world("brick");
+        let world_b = make_world("concrete");
+        let draw_pixels = |r: &mut super::Renderer, w: &gunfight_sim::World| {
+            let frame = super::Frame {
+                world: w,
+                blend: 0.0,
+                view: super::View {
+                    centre: glam::Vec2::ZERO,
+                    pixels_per_m: 16.0,
+                },
+                quads: &[],
+                sky: None,
+                outline: None,
+            };
+            r.offscreen(&frame).expect("offscreen draw");
+            r.finish().expect("gpu finish");
+            r.picture
+                .as_ref()
+                .expect("headless picture")
+                .pixels(&r.gpu)
+                .expect("readback")
+        };
+        let a1 = draw_pixels(&mut renderer, &world_a);
+        renderer.reset_world();
+        let b = draw_pixels(&mut renderer, &world_b);
+        renderer.reset_world();
+        let a2 = draw_pixels(&mut renderer, &world_a);
+        assert_ne!(a1, b, "distinct worlds must render differently");
+        assert_eq!(a1, a2, "A -> B -> A reset_world must reproduce A cleanly");
+    }
+
+    /// Local lamps and volumetric smoke/dust clouds execute cleanly on the GPU,
+    /// modulate visible pixels without clipping to pure white, and keep unseen
+    /// areas unchanged.
+    #[test]
+    fn lamps_and_volumetric_smoke_render_cleanly_on_gpu() {
+        let Ok(mut renderer) = super::Renderer::headless([128, 128]) else {
+            return;
+        };
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../games/gunfight/assets/data");
+        let content = std::sync::Arc::new(gunfight_sim::Content::load(&data).expect("content"));
+        let concrete = content.materials.id("concrete").expect("concrete");
+        let drywall = content.materials.id("drywall").expect("drywall");
+        let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+        for x in -96..96 {
+            for y in -96..96 {
+                still.set(
+                    glam::IVec3::new(x, y, -1),
+                    Some(voxphys_matter::Voxel::new(concrete, 0)),
+                );
+            }
+        }
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (voxphys::Owner::Still, still),
+        );
+        let mut world = gunfight_sim::World::new(content, physics);
+        let player = gunfight_sim::body::spawn(&mut world, glam::Vec3::new(0.0, -2.0, 0.0), std::f32::consts::FRAC_PI_2);
+        world.player = Some(player);
+        let dim_sky = Some(gunfight_sim::calendar::Weather {
+            daylight: 0.35,
+            cloud: 0.5,
+            rain: 0.6,
+            snow: 0.0,
+            outside_c: 10.0,
+            warmth: 0.0,
+            green: 0.0,
+        });
+        let render_rgba = |r: &mut super::Renderer, w: &gunfight_sim::World| {
+            let frame = super::Frame {
+                world: w,
+                blend: 0.0,
+                view: super::View {
+                    centre: glam::Vec2::ZERO,
+                    pixels_per_m: 16.0,
+                },
+                quads: &[],
+                sky: dim_sky,
+                outline: None,
+            };
+            r.offscreen(&frame).expect("offscreen draw");
+            r.finish().expect("gpu finish");
+            r.picture
+                .as_ref()
+                .expect("headless picture")
+                .pixels(&r.gpu)
+                .expect("readback")
+        };
+        let base = render_rgba(&mut renderer, &world);
+        // Add an interior room (derives overhead lamp) and reset world cache.
+        world.run.rooms.push(gunfight_sim::run::Room {
+            min: glam::Vec2::new(-3.0, -3.0),
+            max: glam::Vec2::new(3.0, 3.0),
+            door: None,
+            hostiles: Vec::new(),
+            cleared: None,
+        });
+        renderer.reset_world();
+        let lit = render_rgba(&mut renderer, &world);
+        assert_ne!(base, lit, "overhead room lamp must visibly illuminate seen ground");
+        let mean_luma = |px: &[u8]| -> f64 {
+            let sum: u64 = px
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&[r, g, b, _]| u64::from(r) + u64::from(g) + u64::from(b))
+                .sum();
+            sum as f64 / (px.len() as f64 / 4.0 * 3.0)
+        };
+        let base_l = mean_luma(&base);
+        let lit_l = mean_luma(&lit);
+        assert!(lit_l > base_l, "lamp increases scene luminance ({lit_l:.1} vs {base_l:.1})");
+        assert!(lit_l < 220.0, "lamp does not blow out scene ({lit_l:.1})");
+
+        // Trigger a plaster break to spawn a volumetric dust cloud and verify air_pass.
+        world.steps = 2;
+        world.events.push(gunfight_sim::Event::Broke {
+            at: glam::Vec3::new(0.0, 0.5, 1.0),
+            material: drywall,
+            voxels: 16,
+            impulse: glam::Vec3::Y,
+        });
+        renderer.saw(&world);
+        let smoky = render_rgba(&mut renderer, &world);
+        assert_ne!(lit, smoky, "volumetric dust cloud and debris must visibly render via air_pass");
+    }
+
+    #[test]
+    fn baked_sky_occlusion_and_per_lamp_rgb_render_cleanly_on_gpu() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../games/gunfight/assets/data");
+        let content = std::sync::Arc::new(
+            gunfight_sim::Content::load(&data).expect("load content"),
+        );
+        let concrete = content.materials.id("concrete").expect("concrete");
+        let brick = content.materials.id("brick").expect("brick");
+        let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+        for y in -160..160 {
+            for x in -160..160 {
+                still.set(glam::IVec3::new(x, y, -1), Some(voxphys_matter::Voxel::new(concrete, 0)));
+            }
+        }
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (gunfight_sim::Owner::Still, still),
+        );
+        let mut world = gunfight_sim::World::new(content, physics);
+        let me = gunfight_sim::body::spawn(&mut world, glam::Vec3::new(0.0, -0.5, 0.0), 0.0);
+        world.player = Some(me);
+        gunfight_sim::body::walk::place(&mut world);
+        let mut renderer = super::Renderer::headless([160, 160]).expect("headless renderer");
+        let dim_sky = Some(gunfight_sim::calendar::Weather {
+            daylight: 0.30,
+            cloud: 0.6,
+            rain: 0.0,
+            snow: 0.0,
+            outside_c: 12.0,
+            warmth: 0.0,
+            green: 0.0,
+        });
+        let render_rgba = |r: &mut super::Renderer, w: &gunfight_sim::World| {
+            let frame = super::Frame {
+                world: w,
+                blend: 0.0,
+                view: super::View {
+                    centre: glam::Vec2::ZERO,
+                    pixels_per_m: 32.0,
+                },
+                quads: &[],
+                sky: dim_sky,
+                outline: None,
+            };
+            r.offscreen(&frame).expect("offscreen draw");
+            r.finish().expect("gpu finish");
+            r.picture
+                .as_ref()
+                .expect("headless picture")
+                .pixels(&r.gpu)
+                .expect("readback")
+        };
+        let channel_means = |px: &[u8]| -> [f64; 3] {
+            let mut sums = [0u64; 3];
+            let mut n = 0u64;
+            for &[r, g, b, _] in px.as_chunks::<4>().0 {
+                sums[0] += u64::from(r);
+                sums[1] += u64::from(g);
+                sums[2] += u64::from(b);
+                n += 1;
+            }
+            let denom = n.max(1) as f64;
+            [sums[0] as f64 / denom, sums[1] as f64 / denom, sums[2] as f64 / denom]
+        };
+        // 1. Compare Warm vs Cool vs Beacon RGB tinting on the same floor.
+        world.lamps = vec![gunfight_sim::Lamp {
+            at: glam::Vec3::new(0.0, 0.5, 2.25),
+            kind: gunfight_sim::LampKind::Warm,
+            half_angle: 1.0,
+            intensity: 1.2,
+            alive: true,
+        }];
+        let warm = channel_means(&render_rgba(&mut renderer, &world));
+        world.lamps[0].kind = gunfight_sim::LampKind::Cool;
+        let cool = channel_means(&render_rgba(&mut renderer, &world));
+        world.lamps[0].kind = gunfight_sim::LampKind::Beacon;
+        let beacon = channel_means(&render_rgba(&mut renderer, &world));
+        assert!(
+            warm[0] / warm[2].max(1.0) > cool[0] / cool[2].max(1.0),
+            "warm lamp R/B ({:.3}) must exceed cool lamp R/B ({:.3})",
+            warm[0] / warm[2].max(1.0),
+            cool[0] / cool[2].max(1.0)
+        );
+        assert!(
+            beacon[0] / beacon[2].max(1.0) > warm[0] / warm[2].max(1.0),
+            "beacon lamp R/B ({:.3}) must exceed warm lamp R/B ({:.3})",
+            beacon[0] / beacon[2].max(1.0),
+            warm[0] / warm[2].max(1.0)
+        );
+        // Shooting out the lamp drops scene luminance.
+        world.lamps[0].alive = false;
+        let off = channel_means(&render_rgba(&mut renderer, &world));
+        let luma = |c: [f64; 3]| (c[0] + c[1] + c[2]) / 3.0;
+        assert!(
+            luma(off) < luma(warm),
+            "extinguished lamp must lower luminance ({:.2} vs {:.2})",
+            luma(off),
+            luma(warm)
+        );
+
+        // 2. Baked sky occlusion: enclosing walls darken floor ambient light.
+        let open_luma = luma(off);
+        if let Some(obj) = world.physics.object_mut(gunfight_sim::Owner::Still) {
+            let v = voxphys_matter::Voxel::new(brick, 0);
+            for z in 0..76 {
+                for x in -56..=56 {
+                    for dy in 0..4 {
+                        obj.set(glam::IVec3::new(x, 52 + dy, z), Some(v));
+                        obj.set(glam::IVec3::new(x, -56 + dy, z), Some(v));
+                    }
+                }
+                for y in -56..=56 {
+                    for dx in 0..4 {
+                        obj.set(glam::IVec3::new(52 + dx, y, z), Some(v));
+                        obj.set(glam::IVec3::new(-56 + dx, y, z), Some(v));
+                    }
+                }
+            }
+        }
+        renderer.reset_world();
+        let boxed_luma = luma(channel_means(&render_rgba(&mut renderer, &world)));
+        assert!(
+            boxed_luma < open_luma,
+            "enclosed brick walls must reduce ambient sky luminance ({boxed_luma:.2} vs {open_luma:.2})"
+        );
+    }
+
+    #[test]
+    fn directional_torch_illuminates_forward_cone_without_lighting_rear() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../games/gunfight/assets/data");
+        let content = std::sync::Arc::new(
+            gunfight_sim::Content::load(&data).expect("load content"),
+        );
+        let concrete = content.materials.id("concrete").expect("concrete");
+        let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+        for y in -192..192 {
+            for x in -192..192 {
+                still.set(glam::IVec3::new(x, y, -1), Some(voxphys_matter::Voxel::new(concrete, 0)));
+            }
+        }
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (gunfight_sim::Owner::Still, still),
+        );
+        let mut world = gunfight_sim::World::new(content, physics);
+        // Player at origin facing +X (east, right side of frame).
+        let me = gunfight_sim::body::spawn(&mut world, glam::Vec3::ZERO, 0.0);
+        world.player = Some(me);
+        gunfight_sim::body::walk::place(&mut world);
+        let mut renderer = super::Renderer::headless([160, 120]).expect("headless renderer");
+        let night = Some(gunfight_sim::calendar::Weather {
+            daylight: 0.15,
+            cloud: 0.5,
+            rain: 0.0,
+            snow: 0.0,
+            outside_c: 8.0,
+            warmth: 0.0,
+            green: 0.0,
+        });
+        let render = |r: &mut super::Renderer, w: &gunfight_sim::World| {
+            let frame = super::Frame {
+                world: w,
+                blend: 0.0,
+                view: super::View {
+                    centre: glam::Vec2::ZERO,
+                    pixels_per_m: 16.0,
+                },
+                quads: &[],
+                sky: night,
+                outline: None,
+            };
+            r.offscreen(&frame).expect("offscreen draw");
+            r.finish().expect("gpu finish");
+            r.picture.as_ref().expect("pic").pixels(&r.gpu).expect("readback")
+        };
+        let half_luma = |px: &[u8], right: bool| -> f64 {
+            let mut sum = 0u64;
+            let mut n = 0u64;
+            for (i, &[r, g, b, _]) in px.as_chunks::<4>().0.iter().enumerate() {
+                let x = i % 160;
+                if (x >= 90) == right && !(70..90).contains(&x) {
+                    sum += u64::from(r) + u64::from(g) + u64::from(b);
+                    n += 1;
+                }
+            }
+            sum as f64 / (n.max(1) as f64 * 3.0)
+        };
+        let dark = render(&mut renderer, &world);
+        let dark_front = half_luma(&dark, true);
+        let dark_back = half_luma(&dark, false);
+        world.people.get_mut(me).expect("player").torch = true;
+        let lit = render(&mut renderer, &world);
+        let lit_front = half_luma(&lit, true);
+        let lit_back = half_luma(&lit, false);
+        assert!(
+            lit_front > dark_front + 5.0,
+            "torch must brighten forward cone ({lit_front:.2} vs {dark_front:.2})"
+        );
+        assert!(
+            (lit_back - dark_back).abs() < 2.0,
+            "directional torch must not brighten rear hemisphere ({lit_back:.2} vs {dark_back:.2})"
+        );
+    }
+
+    #[test]
+    fn blood_coats_rain_gloss_and_smoke_grenade_render_cleanly_on_gpu() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../games/gunfight/assets/data");
+        let content = std::sync::Arc::new(
+            gunfight_sim::Content::load(&data).expect("load content"),
+        );
+        let asphalt = content.materials.id("asphalt").expect("asphalt");
+        let blood = content.materials.id("blood").expect("blood");
+        let concrete = content.materials.id("concrete").expect("concrete");
+        let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+        for y in -96..96 {
+            for x in -96..96 {
+                let p = glam::IVec3::new(x, y, -1);
+                still.set(p, Some(voxphys_matter::Voxel::new(asphalt, 0)));
+                if x * x + y * y <= 256 {
+                    still.lay_coat(p, blood, 0.03);
+                }
+            }
+        }
+        for z in 0..48 {
+            for y in -16..16 {
+                let p = glam::IVec3::new(40, y, z);
+                still.set(p, Some(voxphys_matter::Voxel::new(concrete, 0)));
+                if (12..28).contains(&z) && (-4..4).contains(&y) {
+                    still.lay_coat(p, blood, 0.03);
+                }
+            }
+        }
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (gunfight_sim::Owner::Still, still),
+        );
+        let mut world = gunfight_sim::World::new(content, physics);
+        world.lamps.push(gunfight_sim::Lamp {
+            at: glam::Vec3::new(0.0, 0.0, 2.25),
+            kind: gunfight_sim::LampKind::Warm,
+            half_angle: 0.95,
+            intensity: 1.5,
+            alive: true,
+        });
+        world.add_smoke(glam::Vec3::new(-1.5, 0.0, 0.2), 2.8, 600);
+        world.steps = 90;
+        let mut renderer = super::Renderer::headless([128, 96]).expect("headless renderer");
+        let rainy_dusk = Some(gunfight_sim::calendar::Weather {
+            daylight: 0.4,
+            cloud: 0.9,
+            rain: 0.85,
+            snow: 0.0,
+            outside_c: 9.0,
+            warmth: 0.0,
+            green: 0.0,
+        });
+        let frame = super::Frame {
+            world: &world,
+            blend: 0.0,
+            view: super::View {
+                centre: glam::Vec2::ZERO,
+                pixels_per_m: 16.0,
+            },
+            quads: &[],
+            sky: rainy_dusk,
+            outline: None,
+        };
+        renderer.offscreen(&frame).expect("rainy blood+smoke frame");
+        renderer.finish().expect("gpu finish");
+        let px = renderer
+            .picture
+            .as_ref()
+            .expect("picture")
+            .pixels(&renderer.gpu)
+            .expect("readback");
+        assert!(
+            px.as_chunks::<4>().0.iter().any(|&[r, g, b, _]| r > 30 || g > 30 || b > 30),
+            "rendered rainy blood+smoke frame must produce lit non-black pixels"
+        );
+        let snowy = Some(gunfight_sim::calendar::Weather {
+            daylight: 0.85,
+            cloud: 0.75,
+            rain: 0.0,
+            snow: 0.9,
+            outside_c: -4.0,
+            warmth: -0.8,
+            green: -0.5,
+        });
+        let snow_frame = super::Frame {
+            world: &world,
+            blend: 0.0,
+            view: super::View {
+                centre: glam::Vec2::ZERO,
+                pixels_per_m: 16.0,
+            },
+            quads: &[],
+            sky: snowy,
+            outline: None,
+        };
+        renderer.offscreen(&snow_frame).expect("snowy dusting frame");
+        renderer.finish().expect("gpu finish snow");
+        let snow_px = renderer
+            .picture
+            .as_ref()
+            .expect("picture")
+            .pixels(&renderer.gpu)
+            .expect("readback snow");
+        assert!(
+            snow_px.as_chunks::<4>().0.iter().any(|&[r, g, b, _]| r > 80 && g > 80 && b > 80),
+            "rendered snowy outdoor frame must show snow-dusted ground"
         );
     }
 }

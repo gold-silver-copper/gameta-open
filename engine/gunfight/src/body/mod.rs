@@ -122,6 +122,9 @@ pub struct Person {
     pub pool: Option<[BodyId; PARTS]>,
     /// Its ragdoll, once fallen.
     pub ragdoll: Option<Ragdoll>,
+    /// Directional flashlight/weapon-light toggle.
+    #[serde(default)]
+    pub torch: bool,
 }
 
 /// How a person is: on its feet, down (out of the fight, still bleeding),

@@ -64,6 +64,10 @@ pub struct Column {
     pub btop: [u8; 16],
     /// Of each voxel column (`x + 16·y`).
     pub vtop: Vec<u8>,
+    /// Baked directional sky occlusion layers (`0` = open sky).
+    pub sky_layers: u8,
+    /// 5 bytes per lattice point `(F_TOP, F_XPOS, F_XNEG, F_YPOS, F_YNEG)`.
+    pub sky: Vec<u8>,
 }
 
 impl Column {
@@ -77,6 +81,8 @@ impl Column {
         self.btop = [0; 16];
         self.vtop.clear();
         self.vtop.resize(COLUMNS, 0);
+        self.sky_layers = 0;
+        self.sky.clear();
     }
 }
 

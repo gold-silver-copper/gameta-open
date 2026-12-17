@@ -96,6 +96,10 @@ pub struct Play {
     let_go: Option<Reads>,
     /// The run's end, once the screen has taken it in (the best time kept).
     ending: Option<Ending>,
+    /// Whether `Action::Again` has been seen released since a loss began:
+    /// a key held or already pressed at death must be released before a fresh
+    /// press restarts during `END_BEAT_STEPS`.
+    again_armed: bool,
     /// The last grenade gone off (`killed::Blast`), for the death page.
     blast: Option<killed::Blast>,
     /// A mind plays the player (headless `BOT=1`).
@@ -187,6 +191,7 @@ impl Play {
             journal: Default::default(),
             let_go: None,
             ending: None,
+            again_armed: false,
             blast: None,
             bot,
             choices: Vec::new(),
@@ -437,6 +442,9 @@ impl Play {
         self.blast = killed::blast(&self.world).or(self.blast);
         if self.ending.is_none() {
             self.ending = self.world.run.ended;
+            if matches!(self.ending, Some(Ending::Lost { .. })) && self.session.id.is_none() {
+                self.again_armed = !input.down(Action::Again) && !input.pressed(Action::Again);
+            }
             if let (Some(Ending::Won { .. }), Some(kept)) = (self.ending, &mut self.kept)
                 && self.session.id.is_none()
             {
@@ -458,9 +466,21 @@ impl Play {
     /// The screen's keys, and the choice pressed or clicked on a page.
     fn keys(&mut self, input: &mut Input) -> Result<(), String> {
         // The beat after the run's end: no page opens (it would hold the
-        // world and the end page behind it), nothing is chosen.
+        // world and the end page behind it), and only a fresh `Again` press
+        // after a loss (not held across death, not on victory or a retained
+        // world) may skip the wait.
         if self.ending.is_some() && self.end_page().is_none() {
             self.inventory.open = false;
+            if matches!(self.ending, Some(Ending::Lost { .. })) && self.session.id.is_none() {
+                if !self.again_armed {
+                    let _ = input.take(Action::Again);
+                    if !input.down(Action::Again) {
+                        self.again_armed = true;
+                    }
+                } else if input.take(Action::Again) {
+                    self.restart(self.start.seed)?;
+                }
+            }
             return Ok(());
         }
         let on_page = self.on_page();
@@ -1231,40 +1251,45 @@ mod tests {
 
     /// No page opens in the beat after the run's end (F1's controls card
     /// would hold the world and the end page behind it): the beat runs
-    /// on and the end page shows. And the keys a player is pressing in the
-    /// fight as they die (R reloads, Q leans) are not the end page's choices
-    /// (again, quit): only a press on the page, a beat later, chooses.
+    /// on and the end page shows if the player does nothing. Keys held across
+    /// death (R reloading) and non-retry keys (Q leaning) never choose during
+    /// the beat.
     #[test]
     fn in_the_beat_after_the_end_no_page_opens_and_the_fights_keys_choose_nothing() {
         let size = [1280, 720];
         let mut play = play();
         let player = play.world.player.unwrap();
         play.world.people.get_mut(player).unwrap().health.hp = -1.0;
-        assert!(play.step(&mut window::Input::default(), size));
+        // R held across death (reloading): must not trigger Again.
+        let mut death_input = window::Input::default();
+        death_input.press(Button::Key(KeyCode::KeyR));
+        assert!(play.step(&mut death_input, size));
         assert!(
             play.world.run.ended.is_some(),
             "the run ends with the player dead"
         );
+        // Keep R held across subsequent frames during the beat.
+        for _ in 0..3 {
+            let mut held_r = window::Input::default();
+            held_r.press(Button::Key(KeyCode::KeyR));
+            play.frame(&mut held_r, size).unwrap();
+            let mut q = window::Input::default();
+            q.press(Button::Key(KeyCode::KeyQ));
+            // Q frame has R up; test Q alone without releasing R first by keeping R down.
+            q.press(Button::Key(KeyCode::KeyR));
+            play.frame(&mut q, size).unwrap();
+            play.step(&mut window::Input::default(), size);
+        }
         for key in [KeyCode::F1, KeyCode::Escape] {
             let mut input = window::Input::default();
             input.press(Button::Key(key));
+            input.press(Button::Key(KeyCode::KeyR));
             play.frame(&mut input, size).unwrap();
             assert_eq!(play.shown, None, "{key:?} opened a page in the beat");
         }
-        let press = |play: &mut Play, key| {
-            let mut input = window::Input::default();
-            input.press(Button::Key(key));
-            play.frame(&mut input, size).unwrap();
-        };
-        // Pressed in the frames after the death: neither restarts nor quits.
-        for _ in 0..3 {
-            press(&mut play, KeyCode::KeyR);
-            press(&mut play, KeyCode::KeyQ);
-            play.step(&mut window::Input::default(), size);
-        }
         assert!(
             play.world.run.ended.is_some() && !play.quit,
-            "a fight's key chose on the page"
+            "a held reload or fight key chose during the beat"
         );
         while play.world.steps < END_BEAT_STEPS {
             assert!(
@@ -1279,11 +1304,59 @@ mod tests {
             play.end_page().is_some(),
             "the end page shows after the beat"
         );
-        press(&mut play, KeyCode::KeyR);
+        let mut input = window::Input::default();
+        input.press(Button::Key(KeyCode::KeyR));
+        play.frame(&mut input, size).unwrap();
         assert!(
             play.world.run.ended.is_none(),
             "R on the page begins the run again"
         );
+    }
+
+    /// A fresh Again press after loss restarts immediately during the beat,
+    /// while an Again key held across death waits until released and pressed
+    /// anew; victory still runs the full beat.
+    #[test]
+    fn fresh_again_restarts_during_loss_beat_but_held_waits_for_release() {
+        let size = [1280, 720];
+        // 1. Clean fresh press on the very first frame after loss.
+        let mut play = play();
+        let player = play.world.player.unwrap();
+        play.world.people.get_mut(player).unwrap().health.hp = -1.0;
+        assert!(play.step(&mut window::Input::default(), size));
+        assert!(play.ending.is_some() && play.end_page().is_none());
+        let mut fresh = window::Input::default();
+        fresh.press(Button::Key(KeyCode::KeyR));
+        play.frame(&mut fresh, size).unwrap();
+        assert!(play.ending.is_none(), "fresh Again restarted immediately");
+        assert!(play.world.run.ended.is_none());
+        assert!(play.changed(), "restart flagged world swap");
+
+        // 2. Held across death: ignored while held, arms on release, then restarts.
+        let mut play = super::tests::play();
+        let player = play.world.player.unwrap();
+        play.world.people.get_mut(player).unwrap().health.hp = -1.0;
+        let mut held = window::Input::default();
+        held.press(Button::Key(KeyCode::KeyR));
+        assert!(play.step(&mut held, size));
+        held.seen();
+        play.frame(&mut held, size).unwrap();
+        assert!(play.ending.is_some(), "still held R does not restart");
+        held.release(Button::Key(KeyCode::KeyR));
+        play.frame(&mut held, size).unwrap();
+        assert!(play.ending.is_some(), "releasing R only arms retry");
+        held.press(Button::Key(KeyCode::KeyR));
+        play.frame(&mut held, size).unwrap();
+        assert!(play.ending.is_none(), "fresh press after release restarts");
+
+        // 3. Victory does not skip the beat on Again.
+        let mut play = super::tests::play();
+        play.ending = Some(Ending::Won { step: play.world.steps });
+        play.again_armed = true;
+        let mut press = window::Input::default();
+        press.press(Button::Key(KeyCode::KeyR));
+        play.frame(&mut press, size).unwrap();
+        assert!(play.ending.is_some(), "victory keeps its beat");
     }
 
     /// Quick play as picked on the title keeps its place and seed through

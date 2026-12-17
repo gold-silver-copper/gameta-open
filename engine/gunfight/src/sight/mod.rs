@@ -268,6 +268,34 @@ pub struct Glimpse {
     pub at: Vec3,
 }
 
+/// Whether any dense active tactical smoke cloud blocks sight along `(from, to)`.
+/// Point-blank contact (`< 1.1 m`) still allows dim spotting inside smoke.
+pub fn smoke_blocks(world: &World, from: Vec3, to: Vec3) -> bool {
+    if world.smokes.is_empty() {
+        return false;
+    }
+    let a = from.truncate();
+    let b = to.truncate();
+    if a.distance_squared(b) < 1.1 * 1.1 {
+        return false;
+    }
+    let ab = b - a;
+    let ab_len2 = ab.length_squared().max(1e-6);
+    for s in &world.smokes {
+        if s.density(world.steps, 0.0) < 0.22 {
+            continue;
+        }
+        let r = s.active_radius(world.steps, 0.0) * 0.85;
+        let c = s.at.truncate();
+        let t = ((c - a).dot(ab) / ab_len2).clamp(0.0, 1.0);
+        let closest = a + ab * t;
+        if closest.distance_squared(c) <= r * r {
+            return true;
+        }
+    }
+    false
+}
+
 /// What `looker` (`own`'s eyes) sees of `target`: each of its points seen
 /// as much as it lies within the view, if the line to it is clear; none
 /// if nothing of it shows.
@@ -285,7 +313,10 @@ pub fn seen(
         let within = looker
             .view
             .share(looker.facing, point.truncate() - looker.eye.truncate());
-        if within <= 0.0 || !clear(world, (looker.eye, point), &skip) {
+        if within <= 0.0
+            || smoke_blocks(world, looker.eye, point)
+            || !clear(world, (looker.eye, point), &skip)
+        {
             continue;
         }
         share += within;

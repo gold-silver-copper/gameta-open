@@ -512,6 +512,68 @@ fn free_approach_point(
     None
 }
 
+/// Scores a cheap 2D candidate layout before voxelization on tactical
+/// richness: multi-entry flanking loops, destructible barriers, cover-height
+/// contrast, and interior zone variety.
+pub fn score_layout(laid: &Laid) -> f32 {
+    if laid.sites.is_empty() {
+        return -1000.0;
+    }
+    let mut score = 0.0f32;
+    for site in &laid.sites {
+        // Reward multiple outer entry/breach points (tactical loops).
+        score += (site.entries.len().min(5) as f32) * 3.5;
+        // Reward spatial spread of defender spots across the site.
+        if site.spots.len() >= 2 {
+            let mut lo = Vec2::splat(f32::INFINITY);
+            let mut hi = Vec2::splat(f32::NEG_INFINITY);
+            for s in &site.spots {
+                lo = lo.min(s.at);
+                hi = hi.max(s.at);
+            }
+            let span = (hi - lo).length();
+            let diag = site.bounds.size().length().max(1.0);
+            score += (span / diag).clamp(0.0, 1.0) * 6.0;
+        }
+        score += (site.beats.len().min(6) as f32) * 0.8;
+    }
+    let mut low_cover = 0u32;
+    let mut tall_walls = 0u32;
+    let mut destructible = 0u32;
+    for p in &laid.pieces {
+        if p.form == Form::Mound {
+            continue;
+        }
+        let h = p.z.1 - p.z.0;
+        if (0.35..=1.35).contains(&p.z.1) && h >= 0.3 {
+            low_cover += 1;
+        } else if p.z.1 >= 2.0 {
+            tall_walls += 1;
+        }
+        if matches!(
+            p.material.as_str(),
+            "glass" | "drywall" | "wood" | "plaster" | "plywood" | "cardboard"
+        ) {
+            destructible += 1;
+        }
+    }
+    // Reward a healthy balance of low cover and tall walls (cover rhythm).
+    let rhythm = (low_cover.min(18) as f32) * 0.65 + (tall_walls.min(28) as f32) * 0.25;
+    let low_ratio = if tall_walls > 0 {
+        (low_cover as f32 / tall_walls as f32).clamp(0.0, 1.5)
+    } else {
+        0.0
+    };
+    score += rhythm + low_ratio * 4.0;
+    // Reward destructible glazing/partitions and interactive doorways.
+    score += (destructible.min(20) as f32) * 0.9;
+    score += (laid.doorways.len().min(12) as f32) * 1.4;
+    // Reward distinct interior zones and prop density up to a clean ceiling.
+    score += (laid.zones.len().min(16) as f32) * 0.8;
+    score += (laid.props.len().min(36) as f32) * 0.2;
+    score
+}
+
 /// The earth bank round the field, `thick` across and `bank_m` tall.
 pub(super) fn berm(laid: &mut Laid, fixtures: &Fixtures, half: Vec2) {
     let (t, h) = (fixtures.berm.thick_m, fixtures.heights.bank_m);
@@ -575,5 +637,55 @@ mod tests {
                 assert_eq!(a.sites.len(), b.sites.len());
             }
         }
+    }
+
+    #[test]
+    fn score_layout_prefers_flanking_destructible_cover_over_bare_box() {
+        let bare = Laid {
+            sites: vec![Site {
+                bounds: Bounds::around(Vec2::ZERO, Vec2::splat(12.0)),
+                entry: Vec2::new(-6.0, 0.0),
+                entries: vec![Vec2::new(-6.0, 0.0)],
+                theme: "open".into(),
+                spots: vec![Spot { at: Vec2::ZERO, looks: Vec2::NEG_X }],
+                beats: Vec::new(),
+            }],
+            ..Laid::default()
+        };
+        let rich = Laid {
+            pieces: vec![
+                Piece {
+                    bounds: Bounds::around(Vec2::new(0.0, 2.0), Vec2::new(4.0, 0.2)),
+                    z: (0.0, 2.4),
+                    material: "drywall".into(),
+                    form: Form::Solid,
+                },
+                Piece {
+                    bounds: Bounds::around(Vec2::new(1.0, -1.0), Vec2::new(2.0, 0.2)),
+                    z: (1.0, 2.0),
+                    material: "glass".into(),
+                    form: Form::Solid,
+                },
+                Piece {
+                    bounds: Bounds::around(Vec2::new(-2.0, 0.0), Vec2::new(1.2, 0.6)),
+                    z: (0.0, 1.0),
+                    material: "wood".into(),
+                    form: Form::Solid,
+                },
+            ],
+            sites: vec![Site {
+                bounds: Bounds::around(Vec2::ZERO, Vec2::splat(12.0)),
+                entry: Vec2::new(-6.0, 0.0),
+                entries: vec![Vec2::new(-6.0, 0.0), Vec2::new(0.0, 6.0), Vec2::new(6.0, 0.0)],
+                theme: "office".into(),
+                spots: vec![
+                    Spot { at: Vec2::new(-3.0, -3.0), looks: Vec2::X },
+                    Spot { at: Vec2::new(3.0, 3.0), looks: Vec2::NEG_X },
+                ],
+                beats: vec![(Vec2::new(-2.0, 0.0), Vec2::new(2.0, 0.0))],
+            }],
+            ..Laid::default()
+        };
+        assert!(score_layout(&rich) > score_layout(&bare));
     }
 }

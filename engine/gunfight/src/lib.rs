@@ -39,8 +39,8 @@ pub mod weapon;
 pub mod world;
 
 pub use content::{Content, ContentError, ItemDef};
-pub use event::{CalloutKind, Event, Handling};
+pub use event::{BreakKind, CalloutKind, Event, Handling};
 pub use ids::{Arena, BodyKey, DefId, Id, ItemId, PersonId};
 pub use intent::{Act, Intent, Pace, Stance};
 pub use voxphys::Owner;
-pub use world::{STEP_S, STEPS_PER_S, Stage, World};
+pub use world::{Lamp, LampKind, STEP_S, STEPS_PER_S, Stage, World};

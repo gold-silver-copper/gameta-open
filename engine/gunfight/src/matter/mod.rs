@@ -54,13 +54,19 @@ pub struct Strain {
     /// The voxels that have taken `CRACKED` of what knocks them out: what
     /// the screen draws cracked, without reading every voxel ever struck.
     cracked: HashSet<(Owner, [i32; 3]), foldhash::fast::FixedState>,
+    /// Subset of `cracked` that have taken `DEEP_CRACKED` strain or border a
+    /// wall breach: drawn two palette steps darker for clear overhead readability.
+    #[serde(default)]
+    deep_cracked: HashSet<(Owner, [i32; 3]), foldhash::fast::FixedState>,
     version: u64,
     pub pending: Vec<Deposit>,
 }
 
 /// The share of what knocks a voxel out it has taken past which it is
 /// cracked.
-const CRACKED: f32 = 0.25;
+const CRACKED: f32 = 0.20;
+/// The share past which a voxel is deeply fractured (drawn two steps darker).
+const DEEP_CRACKED: f32 = 0.60;
 
 /// One share of the voxels' takes (`Strain::taken`).
 type Taken = HashMap<(Owner, [i32; 3]), f32, foldhash::fast::FixedState>;
@@ -90,6 +96,26 @@ impl Strain {
         self.cracked.iter().map(|&(o, v)| (o, IVec3::from_array(v)))
     }
 
+    /// Each cracked voxel with its severity level (`1` = hairline crack,
+    /// `2` = deep fracture / breach lip).
+    pub fn cracked_levels(&self) -> impl Iterator<Item = (Owner, IVec3, u8)> + '_ {
+        self.cracked.iter().map(|&(o, v)| {
+            let level = if self.deep_cracked.contains(&(o, v)) { 2 } else { 1 };
+            (o, IVec3::from_array(v), level)
+        })
+    }
+
+    fn mark_crack(&mut self, owner: Owner, v: IVec3, deep: bool) {
+        let key = (owner, v.to_array());
+        let mut changed = self.cracked.insert(key);
+        if deep && self.deep_cracked.insert(key) {
+            changed = true;
+        }
+        if changed {
+            self.version = self.version.wrapping_add(1);
+        }
+    }
+
     /// Every share, made the first time.
     fn shares_mut(&mut self) -> &mut [Taken] {
         if self.taken.len() < SHARES {
@@ -107,7 +133,9 @@ impl Strain {
     /// What voxel `v` of `owner`'s matter has taken (J), let go of: its
     /// matter leaves (armour taken off) and takes it along.
     pub fn lift(&mut self, owner: Owner, v: IVec3) -> f32 {
-        if self.cracked.remove(&(owner, v.to_array())) {
+        let removed_light = self.cracked.remove(&(owner, v.to_array()));
+        let removed_deep = self.deep_cracked.remove(&(owner, v.to_array()));
+        if removed_light || removed_deep {
             self.version = self.version.wrapping_add(1);
         }
         let share = self.shares_mut().get_mut(share_of(v));
@@ -245,7 +273,7 @@ pub fn damage(world: &mut World) {
             world.physics.impulse(body, d.momentum, d.entry);
         }
     }
-    let mut gone: BTreeMap<Owner, (Vec<IVec3>, Vec3)> = BTreeMap::new();
+    let mut gone: BTreeMap<Owner, Vec<IVec3>> = BTreeMap::new();
     // What each deposit adds to each voxel's take, worked out for all at
     // once: each reads only the matter, as it is before any of them takes.
     // (A frag grenade's 400 fragments into the ground each spread over
@@ -261,7 +289,7 @@ pub fn damage(world: &mut World) {
         .par_iter_mut()
         .enumerate()
         .map(|(s, taken)| {
-            let (mut found, mut cracks) = (Vec::new(), Vec::new());
+            let (mut found, mut cracks, mut deep) = (Vec::new(), Vec::new(), Vec::new());
             for (i, (sh, owner)) in shared.iter().zip(&owners).enumerate() {
                 let Some(sh) = sh else { continue };
                 let from = sh.from.get(s).copied().unwrap_or(0);
@@ -271,20 +299,48 @@ pub fn damage(world: &mut World) {
                     *t += adds;
                     if *t >= need {
                         found.push((i, v));
-                    } else if *t >= need * CRACKED {
-                        cracks.push((*owner, v.to_array()));
+                    } else if !(*owner == Owner::Still && v.z < 0) {
+                        // Sub-ground still voxels (z < 0) are never drawn by Marks; skipping them
+                        // prevents grenades/floor hits from bloating the crack set.
+                        if *t >= need * DEEP_CRACKED {
+                            cracks.push((*owner, v.to_array()));
+                            deep.push((*owner, v.to_array()));
+                        } else if *t >= need * CRACKED {
+                            cracks.push((*owner, v.to_array()));
+                        }
                     }
                 }
             }
-            (found, cracks)
+            (found, cracks, deep)
         })
         .collect::<Vec<_>>();
     let mut knocked: Vec<Vec<IVec3>> = vec![Vec::new(); loads.len()];
-    for (share, cracks) in found {
+    let mut still_cracked_seeds: Vec<IVec3> = Vec::new();
+    for (share, cracks, deep) in found {
         if !cracks.is_empty() {
-            let before = world.strain.cracked.len();
+            let before_c = world.strain.cracked.len();
+            let before_d = world.strain.deep_cracked.len();
+            for &(o, raw) in &cracks {
+                if o == Owner::Still && raw[2] >= 10 && still_cracked_seeds.len() < 96 {
+                    let v = IVec3::from_array(raw);
+                    let non_structural = world
+                        .physics
+                        .object(Owner::Still)
+                        .and_then(|obj| obj.get(v))
+                        .is_some_and(|vox| {
+                            matches!(
+                                crate::event::break_kind(world, vox.material),
+                                crate::event::BreakKind::Glass | crate::event::BreakKind::Soft
+                            )
+                        });
+                    if !non_structural {
+                        still_cracked_seeds.push(v);
+                    }
+                }
+            }
             world.strain.cracked.extend(cracks);
-            if world.strain.cracked.len() != before {
+            world.strain.deep_cracked.extend(deep);
+            if world.strain.cracked.len() != before_c || world.strain.deep_cracked.len() != before_d {
                 world.strain.version = world.strain.version.wrapping_add(1);
             }
         }
@@ -294,21 +350,105 @@ pub fn damage(world: &mut World) {
             }
         }
     }
-    for (d, knocked) in loads.into_iter().zip(knocked) {
-        if !knocked.is_empty() {
-            let entry = gone.entry(d.owner).or_insert((Vec::new(), d.entry));
-            entry.0.extend(knocked);
+    // Summarize per-deposit breaks while the voxels still exist in `physics`,
+    // so material and local centroids stay accurate even when two distant
+    // windows on `Owner::Still` shatter in the same tick.
+    const COALESCE_M2: f32 = 0.5 * 0.5;
+    const MOST_BREAK_EVENTS: usize = 16;
+    struct BreakSummary {
+        owner: Owner,
+        at: Vec3,
+        material: voxphys_matter::MaterialId,
+        voxels: u32,
+        impulse: Vec3,
+    }
+    let mut claimed: HashSet<(Owner, [i32; 3]), foldhash::fast::FixedState> = HashSet::default();
+    let mut breaks: Vec<BreakSummary> = Vec::new();
+    {
+        let scene = world.physics.scene();
+        for (d, mut knocked) in loads.into_iter().zip(knocked) {
+            if knocked.is_empty() {
+                continue;
+            }
+            knocked.sort_unstable_by_key(|v| v.to_array());
+            knocked.dedup();
+            knocked.retain(|v| claimed.insert((d.owner, v.to_array())));
+            if knocked.is_empty() {
+                continue;
+            }
+            let count = u32::try_from(knocked.len()).unwrap_or(u32::MAX);
+            let (at, material) = if let (Some(object), Some(pose)) =
+                (scene.object(d.owner), scene.pose(d.owner))
+            {
+                let mut sum = Vec3::ZERO;
+                let mut mats: Vec<(voxphys_matter::MaterialId, u32)> = Vec::new();
+                for &v in &knocked {
+                    sum += pose.at + pose.rot * object.centre_of(v);
+                    if let Some(vox) = object.get(v) {
+                        if let Some((_, n)) = mats.iter_mut().find(|(m, _)| *m == vox.material) {
+                            *n += 1;
+                        } else {
+                            mats.push((vox.material, 1));
+                        }
+                    }
+                }
+                let mat = mats
+                    .into_iter()
+                    .max_by_key(|&(_, n)| n)
+                    .map_or(voxphys_matter::MaterialId(0), |(m, _)| m);
+                let center = sum / knocked.len() as f32;
+                // Bias penetrating break bursts toward the exit face so exit spall flies out the back.
+                let pos = d.exit.map_or(center, |e| center.lerp(e, 0.65));
+                (pos, mat)
+            } else {
+                (d.exit.unwrap_or(d.entry), voxphys_matter::MaterialId(0))
+            };
+            if let Some(existing) = breaks.iter_mut().find(|b| {
+                b.owner == d.owner
+                    && b.material == material
+                    && b.at.distance_squared(at) <= COALESCE_M2
+            }) {
+                let total = existing.voxels.saturating_add(count);
+                let w = count as f32 / total.max(1) as f32;
+                existing.at = existing.at.lerp(at, w);
+                existing.voxels = total;
+                existing.impulse += d.momentum;
+            } else {
+                breaks.push(BreakSummary {
+                    owner: d.owner,
+                    at,
+                    material,
+                    voxels: count,
+                    impulse: d.momentum,
+                });
+            }
+            gone.entry(d.owner).or_default().extend(knocked);
         }
     }
-    for (owner, (mut voxels, at)) in gone {
-        voxels.sort_unstable_by_key(|v| v.to_array());
-        voxels.dedup();
+    let mut still_bounds: Option<(Vec2, Vec2)> = None;
+    let mut still_knocked_seeds: Vec<IVec3> = Vec::new();
+    for (owner, voxels) in gone {
         for v in &voxels {
             world.strain.lift(owner, *v);
         }
         if owner == Owner::Still
             && let Some(object) = world.physics.object(owner)
         {
+            for &v in &voxels {
+                if v.z >= 8 && still_knocked_seeds.len() < 256 {
+                    // Non-load-bearing glass panes and soft cover (hedges, upholstery) must never
+                    // trigger structural overhang collapse on framed lintels above them.
+                    let non_structural = object.get(v).is_some_and(|vox| {
+                        matches!(
+                            crate::event::break_kind(world, vox.material),
+                            crate::event::BreakKind::Glass | crate::event::BreakKind::Soft
+                        )
+                    });
+                    if !non_structural {
+                        still_knocked_seeds.push(v);
+                    }
+                }
+            }
             let (lo, hi) =
                 voxels
                     .iter()
@@ -317,11 +457,594 @@ pub fn damage(world: &mut World) {
                         (lo.min(c), hi.max(c))
                     });
             let half = object.voxel_m() * 0.5;
-            world.changes.log(lo - half, hi + half);
+            let (a, b) = (lo - half, hi + half);
+            world.changes.log(a, b);
+            still_bounds = Some(match still_bounds {
+                Some((p0, p1)) => (p0.min(a), p1.max(b)),
+                None => (a, b),
+            });
         }
-        let count = u32::try_from(voxels.len()).unwrap_or(u32::MAX);
-        world.physics.knock(owner, &voxels, Owner::Body);
-        world.events.push(Event::Broke { at, voxels: count });
+        let spawned = world.physics.knock(owner, &voxels, Owner::Body);
+        world.track_debris(spawned);
+    }
+    if (!still_cracked_seeds.is_empty() || !still_knocked_seeds.is_empty())
+        && let Some(collapse) =
+            propagate_wall_damage(world, &still_cracked_seeds, &still_knocked_seeds)
+    {
+        let (lo, hi) = collapse.bounds;
+        still_bounds = Some(match still_bounds {
+            Some((p0, p1)) => (p0.min(lo), p1.max(hi)),
+            None => (lo, hi),
+        });
+        if collapse.voxels >= 12 {
+            breaks.push(BreakSummary {
+                owner: Owner::Still,
+                at: collapse.at,
+                material: collapse.material,
+                voxels: collapse.voxels,
+                impulse: Vec3::new(0.0, 0.0, -3.5),
+            });
+        }
+    }
+    if let Some((lo, hi)) = still_bounds {
+        release_broken_fixtures(world, lo, hi);
+    }
+    crate::doors::check_damaged(world);
+    if breaks.len() > MOST_BREAK_EVENTS {
+        breaks.sort_by_key(|a| std::cmp::Reverse(a.voxels));
+        let overflow = breaks.split_off(MOST_BREAK_EVENTS);
+        for extra in overflow {
+            let idx = breaks
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b.material == extra.material)
+                .min_by(|(_, a), (_, b)| {
+                    a.at.distance_squared(extra.at)
+                        .total_cmp(&b.at.distance_squared(extra.at))
+                })
+                .map(|(i, _)| i)
+                .unwrap_or(breaks.len() - 1);
+            if let Some(dst) = breaks.get_mut(idx) {
+                dst.voxels = dst.voxels.saturating_add(extra.voxels);
+            }
+        }
+    }
+    let diesel = world.content.materials.id("diesel");
+    let petrol = world.content.materials.id("petrol");
+    let is_fuel = |m: voxphys_matter::MaterialId| Some(m) == diesel || Some(m) == petrol;
+    let mut fuel_ignitions: Vec<Vec3> = Vec::new();
+    for b in breaks {
+        let kind = crate::event::break_kind(world, b.material);
+        if kind == crate::event::BreakKind::Glass {
+            world.add_glass_patch(b.at.truncate());
+        } else if b.voxels >= 3 {
+            let is_brick = world
+                .physics
+                .materials()
+                .get(b.material)
+                .is_some_and(|m| m.name == "brick");
+            let rubble_kind = match kind {
+                crate::event::BreakKind::Masonry if is_brick => Some(3u8),
+                crate::event::BreakKind::Masonry => Some(0u8),
+                crate::event::BreakKind::Plaster => Some(1u8),
+                crate::event::BreakKind::Wood => Some(2u8),
+                _ => None,
+            };
+            if let Some(rk) = rubble_kind {
+                let push = b.impulse.truncate().normalize_or_zero() * 0.24;
+                world.add_rubble_mark(b.at.truncate() + push, rk);
+            }
+        }
+        if is_fuel(b.material)
+            && b.voxels >= 6
+            && fuel_ignitions
+                .iter()
+                .all(|prev| prev.distance_squared(b.at) > 1.0)
+        {
+            fuel_ignitions.push(b.at);
+        }
+        world.events.push(Event::Broke {
+            at: b.at,
+            material: b.material,
+            voxels: b.voxels,
+            impulse: b.impulse,
+        });
+    }
+    for at in fuel_ignitions {
+        consume_fuel_cluster(world, at, 0.68, diesel, petrol);
+        crate::weapon::throw::fuel_blast(world, at, 3.6);
+    }
+}
+
+/// Propagates overhead-visible rim stress cracks above damaged wall columns
+/// and performs bounded structural overhang fracture when gunfire or blasts
+/// open a full-thickness through-breach wider than the wall's bending span.
+///
+/// Authoritative: knocked overhang voxels are removed from `Owner::Still` via
+/// `physics.knock` and logged to `world.changes`, keeping `StillMap`,
+/// `sight::looker`, `pixel.wesl`, and `world.nav` strictly identical.
+struct OverhangCollapse {
+    bounds: (Vec2, Vec2),
+    at: Vec3,
+    material: voxphys_matter::MaterialId,
+    voxels: u32,
+}
+
+fn propagate_wall_damage(
+    world: &mut World,
+    cracked_seeds: &[IVec3],
+    knocked_seeds: &[IVec3],
+) -> Option<OverhangCollapse> {
+    const MAX_WALL_Z: i32 = 96;
+    const MAX_THICK: i32 = 10;
+    const MAX_OVERHANG_VOXELS: usize = 960;
+
+    // 1. Collect unique (x, y) columns that cracked or lost voxels.
+    let mut rim_marks: Vec<(IVec3, bool)> = Vec::new();
+    let mut overhang: Vec<IVec3> = Vec::new();
+    let mut breach_lips: Vec<IVec3> = Vec::new();
+    {
+        let still = world.physics.object(Owner::Still)?;
+        let materials = world.physics.materials();
+
+        // Helper: find top intact voxel z_top (with open air above) in column (x, y) starting at z0.
+        let find_wall_top = |x: i32, y: i32, z0: i32| -> Option<i32> {
+            let mut top = None;
+            for z in z0.max(0)..=MAX_WALL_Z {
+                if still.get(IVec3::new(x, y, z)).is_some() {
+                    top = Some(z);
+                } else if top.is_some() {
+                    break;
+                }
+            }
+            top.filter(|&zt| zt >= 20 && still.get(IVec3::new(x, y, zt + 1)).is_none())
+        };
+
+        // Propagate visual rim stress cracks up to the overhead-visible wall cap.
+        let mut seen_rim: HashSet<(i32, i32), foldhash::fast::FixedState> = HashSet::default();
+        for &v in knocked_seeds {
+            if seen_rim.len() >= 96 {
+                break;
+            }
+            if !seen_rim.insert((v.x, v.y)) {
+                continue;
+            }
+            if let Some(zt) = find_wall_top(v.x, v.y, v.z) {
+                rim_marks.push((IVec3::new(v.x, v.y, zt), true));
+                rim_marks.push((IVec3::new(v.x, v.y, zt - 1), true));
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    let n = IVec3::new(v.x + dx, v.y + dy, zt);
+                    // Only propagate rim cracks into adjacent solid wall shoulders (not across open doorways/windows).
+                    if still.get(n).is_some()
+                        && still.get(IVec3::new(v.x + dx, v.y + dy, v.z)).is_some()
+                    {
+                        rim_marks.push((n, false));
+                    }
+                }
+            }
+        }
+        for &v in cracked_seeds {
+            if seen_rim.len() >= 140 {
+                break;
+            }
+            if !seen_rim.insert((v.x, v.y)) {
+                continue;
+            }
+            if let Some(zt) = find_wall_top(v.x, v.y, v.z) {
+                rim_marks.push((IVec3::new(v.x, v.y, zt), false));
+            }
+        }
+
+        // 2. Group knocked wall voxels by (x, y) column -> (z_lo, z_hi).
+        let mut cols: BTreeMap<(i32, i32), (i32, i32)> = BTreeMap::new();
+        for &v in knocked_seeds {
+            if cols.len() >= 96 && !cols.contains_key(&(v.x, v.y)) {
+                continue;
+            }
+            cols.entry((v.x, v.y))
+                .and_modify(|(lo, hi)| {
+                    *lo = (*lo).min(v.z);
+                    *hi = (*hi).max(v.z);
+                })
+                .or_insert((v.z, v.z));
+        }
+
+        let mut queued: HashSet<[i32; 3], foldhash::fast::FixedState> = HashSet::default();
+
+        for (&(cx, cy), &(z_lo, z_hi)) in &cols {
+            if overhang.len() >= MAX_OVERHANG_VOXELS {
+                break;
+            }
+            // Find first solid overhang voxel above the knocked hole.
+            let Some(z_above) = ((z_hi + 1)..=(z_hi + 6).min(MAX_WALL_Z))
+                .find(|&z| still.get(IVec3::new(cx, cy, z)).is_some())
+            else {
+                continue;
+            };
+            // Find the top of this contiguous overhang.
+            let mut z_top = z_above;
+            while z_top < MAX_WALL_Z && still.get(IVec3::new(cx, cy, z_top + 1)).is_some() {
+                z_top += 1;
+            }
+            if z_top < z_above + 2 {
+                continue;
+            }
+            let Some(over_vox) = still.get(IVec3::new(cx, cy, z_above)) else {
+                continue;
+            };
+            let Some(mat) = materials.get(over_vox.material) else {
+                continue;
+            };
+            // Glass panes, soft cover, and heavy ductile steel/armour hold without brittle overhang collapse.
+            if matches!(
+                crate::event::break_kind(world, over_vox.material),
+                crate::event::BreakKind::Glass | crate::event::BreakKind::Soft
+            ) || (mat.crush_mpa >= 200.0 && mat.bend_mpa <= 0.0)
+            {
+                continue;
+            }
+
+            // Determine wall cross-section axis (thin axis) at z_above.
+            // Try Y-thin (wall runs along X) and X-thin (wall runs along Y), picking thinner.
+            let measure_span = |dx: i32, dy: i32| -> Option<(i32, i32)> {
+                let mut lo = 0i32;
+                while lo > -MAX_THICK
+                    && still
+                        .get(IVec3::new(cx + (lo - 1) * dx, cy + (lo - 1) * dy, z_above))
+                        .is_some()
+                {
+                    lo -= 1;
+                }
+                let mut hi = 0i32;
+                while hi < MAX_THICK
+                    && still
+                        .get(IVec3::new(cx + (hi + 1) * dx, cy + (hi + 1) * dy, z_above))
+                        .is_some()
+                {
+                    hi += 1;
+                }
+                let thick = hi - lo + 1;
+                (thick <= MAX_THICK).then_some((lo, hi))
+            };
+            let y_thin = measure_span(0, 1);
+            let x_thin = measure_span(1, 0);
+            let Some((thin_dir, tan_dir, t_lo, t_hi)) = (match (y_thin, x_thin) {
+                (Some((ylo, yhi)), Some((xlo, xhi))) => {
+                    if (yhi - ylo) <= (xhi - xlo) {
+                        Some(((0i32, 1i32), (1i32, 0i32), ylo, yhi))
+                    } else {
+                        Some(((1i32, 0i32), (0i32, 1i32), xlo, xhi))
+                    }
+                }
+                (Some((ylo, yhi)), None) => Some(((0, 1), (1, 0), ylo, yhi)),
+                (None, Some((xlo, xhi))) => Some(((1, 0), (0, 1), xlo, xhi)),
+                (None, None) => None,
+            }) else {
+                continue;
+            };
+            let thick = t_hi - t_lo + 1;
+            let z_mid = (z_lo + z_hi) / 2;
+            let gap_h = (z_hi - z_lo + 1).max(1);
+
+            // True when column shifted `s` along wall tangent has a full-thickness
+            // through-hole across [t_lo..=t_hi] near z_mid AND was actually breached
+            // (present in `cols` or carrying prior rim/wall strain) rather than being
+            // a pre-existing doorway or framed window opening.
+            let is_through = |s: i32| -> bool {
+                let bx = cx + s * tan_dir.0;
+                let by = cy + s * tan_dir.1;
+                let damaged_col = s == 0
+                    || (t_lo..=t_hi).any(|t| {
+                        let vx = bx + t * thin_dir.0;
+                        let vy = by + t * thin_dir.1;
+                        cols.contains_key(&(vx, vy))
+                            || world.strain.cracked.contains(&(Owner::Still, [vx, vy, z_top]))
+                            || world
+                                .strain
+                                .cracked
+                                .contains(&(Owner::Still, [vx, vy, z_top - 1]))
+                    });
+                damaged_col
+                    && (t_lo..=t_hi).all(|t| {
+                        let vx = bx + t * thin_dir.0;
+                        let vy = by + t * thin_dir.1;
+                        still.get(IVec3::new(vx, vy, z_mid)).is_none()
+                            || (z_mid > 0 && still.get(IVec3::new(vx, vy, z_mid - 1)).is_none())
+                            || still.get(IVec3::new(vx, vy, z_mid + 1)).is_none()
+                    })
+            };
+            if !is_through(0) {
+                continue;
+            }
+
+            // Measure contiguous through-breach width along the wall's tangent.
+            let mut s_lo = 0i32;
+            while s_lo > -7 && is_through(s_lo - 1) {
+                s_lo -= 1;
+            }
+            let mut s_hi = 0i32;
+            while s_hi < 7 && is_through(s_hi + 1) {
+                s_hi += 1;
+            }
+            let breach_span = s_hi - s_lo + 1;
+
+            // Required span before overhanging courses shear/fracture, driven by `bend_mpa`.
+            let min_span = if thick <= 2 {
+                if gap_h >= 3 { 1 } else { 2 }
+            } else if mat.bend_mpa > 0.0 && mat.bend_mpa <= 0.6 {
+                // Brittle brick / cinderblock masonry.
+                3
+            } else if mat.bend_mpa > 0.0 && mat.bend_mpa <= 1.2 {
+                // Dry stone / heavier masonry.
+                4
+            } else {
+                // Reinforced concrete holds wider arches before slumping.
+                5
+            };
+            if breach_span < min_span {
+                continue;
+            }
+
+            // Drop unsupported overhanging wall voxels directly above the contiguous
+            // through-breach `[s_lo..=s_hi]` column-by-column across full thickness
+            // so capping never leaves a thin sheet behind on the back face.
+            for s in s_lo..=s_hi {
+                for t in t_lo..=t_hi {
+                    let vx = cx + s * tan_dir.0 + t * thin_dir.0;
+                    let vy = cy + s * tan_dir.1 + t * thin_dir.1;
+                    for z in z_above..=z_top {
+                        let p = IVec3::new(vx, vy, z);
+                        if still.get(p).is_some()
+                            && overhang.len() < MAX_OVERHANG_VOXELS
+                            && queued.insert(p.to_array())
+                        {
+                            overhang.push(p);
+                        }
+                    }
+                }
+            }
+            // Natural jagged V-flare stepping on the immediate upper breach lips
+            // plus dark deep-cracked fracture teeth along the surviving edges.
+            let span_h = (z_top - z_above).max(1);
+            for (side_idx, side) in [s_lo - 1, s_hi + 1].into_iter().enumerate() {
+                let h = ((cx.wrapping_mul(73_856_093) ^ cy.wrapping_mul(19_349_663)) as u32)
+                    .wrapping_add(side_idx as u32 * 0x9e37_79b9);
+                let notch_depth = (3 + (h % 7) as i32).min(span_h / 2).max(2);
+                let z_lip = (z_top - notch_depth).max(z_above);
+                for t in t_lo..=t_hi {
+                    let lx = cx + side * tan_dir.0 + t * thin_dir.0;
+                    let ly = cy + side * tan_dir.1 + t * thin_dir.1;
+                    for z in (z_lip + 1)..=z_top {
+                        let p = IVec3::new(lx, ly, z);
+                        if still.get(p).is_some()
+                            && overhang.len() < MAX_OVERHANG_VOXELS
+                            && queued.insert(p.to_array())
+                        {
+                            overhang.push(p);
+                        }
+                    }
+                    for dz in 0..=2 {
+                        let tooth = IVec3::new(lx, ly, z_lip - dz);
+                        if tooth.z >= 0 && still.get(tooth).is_some() {
+                            breach_lips.push(tooth);
+                        }
+                    }
+                    // Also mark the outer shoulder top voxel one step past the notch.
+                    let outer = side + if side < 0 { -1 } else { 1 };
+                    let ox = cx + outer * tan_dir.0 + t * thin_dir.0;
+                    let oy = cy + outer * tan_dir.1 + t * thin_dir.1;
+                    let shoulder = IVec3::new(ox, oy, z_top);
+                    if still.get(shoulder).is_some() {
+                        breach_lips.push(shoulder);
+                    }
+                }
+            }
+        }
+    }
+
+    for (v, deep) in rim_marks {
+        world.strain.mark_crack(Owner::Still, v, deep);
+    }
+    for v in breach_lips {
+        world.strain.mark_crack(Owner::Still, v, true);
+    }
+    if overhang.is_empty() {
+        return None;
+    }
+    for &v in &overhang {
+        world.strain.lift(Owner::Still, v);
+    }
+    let summary = world.physics.object(Owner::Still).map(|object| {
+        let mut lo = Vec2::INFINITY;
+        let mut hi = Vec2::NEG_INFINITY;
+        let mut sum = Vec3::ZERO;
+        let mut mat = voxphys_matter::MaterialId(0);
+        for &v in &overhang {
+            let c3 = object.centre_of(v);
+            sum += c3;
+            let c = c3.truncate();
+            lo = lo.min(c);
+            hi = hi.max(c);
+            if mat.0 == 0
+                && let Some(vox) = object.get(v)
+            {
+                mat = vox.material;
+            }
+        }
+        let half = object.voxel_m() * 0.5;
+        let (a, b) = (lo - half, hi + half);
+        world.changes.log(a, b);
+        OverhangCollapse {
+            bounds: (a, b),
+            at: sum / overhang.len().max(1) as f32,
+            material: mat,
+            voxels: u32::try_from(overhang.len()).unwrap_or(u32::MAX),
+        }
+    });
+    let spawned = world.physics.knock(Owner::Still, &overhang, Owner::Body);
+    world.track_debris(spawned);
+    summary
+}
+
+/// Removes remaining diesel/petrol voxels in a ruptured drum so the same
+/// container cannot double-detonate on subsequent impacts.
+fn consume_fuel_cluster(
+    world: &mut World,
+    at: Vec3,
+    radius_m: f32,
+    diesel: Option<voxphys_matter::MaterialId>,
+    petrol: Option<voxphys_matter::MaterialId>,
+) {
+    let mut removed = Vec::new();
+    let Some(still) = world.physics.object_mut(Owner::Still) else {
+        return;
+    };
+    let voxel_m = still.voxel_m();
+    let r = (radius_m / voxel_m).ceil() as i32;
+    let c = still.voxel_at(at);
+    let r2 = (radius_m / voxel_m) * (radius_m / voxel_m);
+    for dz in -r..=r {
+        for dy in -r..=r {
+            for dx in -r..=r {
+                if (dx * dx + dy * dy + dz * dz) as f32 > r2 {
+                    continue;
+                }
+                let v = c + IVec3::new(dx, dy, dz);
+                if v.z < 0 {
+                    continue;
+                }
+                if still
+                    .get(v)
+                    .is_some_and(|vox| Some(vox.material) == diesel || Some(vox.material) == petrol)
+                {
+                    still.set(v, None);
+                    removed.push(v);
+                }
+            }
+        }
+    }
+    if !removed.is_empty() {
+        let pad = Vec2::splat(radius_m + voxel_m);
+        world.changes.log(at.truncate() - pad, at.truncate() + pad);
+    }
+}
+
+/// Scans still matter within `radius_m` of `origin` for distinct intact diesel
+/// or petrol clusters (up to 3), consumes each so it cannot re-ignite, and
+/// returns their world centers for secondary chain blasts.
+pub(crate) fn ignite_fuel_in_radius(world: &mut World, origin: Vec3, radius_m: f32) -> Vec<Vec3> {
+    let diesel = world.content.materials.id("diesel");
+    let petrol = world.content.materials.id("petrol");
+    if diesel.is_none() && petrol.is_none() {
+        return Vec::new();
+    }
+    let clamped = radius_m.clamp(0.5, 3.4);
+    let seeds: Vec<Vec3> = {
+        let Some(still) = world.physics.object(Owner::Still) else {
+            return Vec::new();
+        };
+        let voxel_m = still.voxel_m();
+        let r = (clamped / voxel_m).ceil() as i32;
+        let c = still.voxel_at(origin);
+        let r2 = (clamped / voxel_m) * (clamped / voxel_m);
+        let mut found: Vec<Vec3> = Vec::new();
+        'scan: for dz in (-r..=r).step_by(2) {
+            let vz = c.z + dz;
+            if !(0..=36).contains(&vz) {
+                continue;
+            }
+            for dy in (-r..=r).step_by(2) {
+                for dx in (-r..=r).step_by(2) {
+                    if (dx * dx + dy * dy + dz * dz) as f32 > r2 {
+                        continue;
+                    }
+                    let v = IVec3::new(c.x + dx, c.y + dy, vz);
+                    if still
+                        .get(v)
+                        .is_some_and(|vox| Some(vox.material) == diesel || Some(vox.material) == petrol)
+                    {
+                        let pos = still.centre_of(v);
+                        if found.iter().all(|p| p.distance_squared(pos) > 1.0) {
+                            found.push(pos);
+                            if found.len() >= 3 {
+                                break 'scan;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        found
+    };
+    for &pos in &seeds {
+        consume_fuel_cluster(world, pos, 0.68, diesel, petrol);
+    }
+    seeds
+}
+
+/// Explicit loot policy for destroyed searchable cabinets/crates: when still
+/// destruction removes the solid matter backing a `Place::Fixture`, spill its
+/// stored items once onto the floor and remove the destroyed container so loot
+/// is never duplicated or silently erased.
+fn release_broken_fixtures(world: &mut World, lo: Vec2, hi: Vec2) {
+    const REMAINING_FLOOR: usize = 6;
+    let pad = Vec2::splat(0.25);
+    let broken: Vec<(crate::ids::ItemId, Vec3)> = {
+        let Some(still) = world.physics.object(Owner::Still) else {
+            return;
+        };
+        world
+            .items
+            .iter()
+            .filter_map(|(id, item)| {
+                let crate::items::Place::Fixture { at, half } = item.place else {
+                    return None;
+                };
+                let f_lo = at.truncate() - half;
+                let f_hi = at.truncate() + half;
+                if f_hi.x < lo.x - pad.x
+                    || f_lo.x > hi.x + pad.x
+                    || f_hi.y < lo.y - pad.y
+                    || f_lo.y > hi.y + pad.y
+                {
+                    return None;
+                }
+                let v0 = still.voxel_at(Vec3::new(f_lo.x, f_lo.y, 0.05));
+                let v1 = still.voxel_at(Vec3::new(f_hi.x, f_hi.y, 1.55));
+                let mut solid = 0usize;
+                'count: for z in v0.z..=v1.z {
+                    for y in v0.y..=v1.y {
+                        for x in v0.x..=v1.x {
+                            if still.get(IVec3::new(x, y, z)).is_some() {
+                                solid += 1;
+                                if solid >= REMAINING_FLOOR {
+                                    break 'count;
+                                }
+                            }
+                        }
+                    }
+                }
+                (solid < REMAINING_FLOOR).then_some((id, at))
+            })
+            .collect()
+    };
+    for (fixture_id, at) in broken {
+        let children: Vec<crate::ids::ItemId> = world
+            .items
+            .iter()
+            .filter(|(_, item)| item.place.within() == Some(fixture_id))
+            .map(|(id, _)| id)
+            .collect();
+        for (i, child) in children.into_iter().enumerate() {
+            let angle = i as f32 * 2.1;
+            let spread = Vec2::from_angle(angle) * (0.14 * (i > 0) as u8 as f32);
+            let drop_at = (at.truncate() + spread).extend(0.0);
+            if let Some(item) = world.items.get_mut(child) {
+                item.place = crate::items::Place::Ground(drop_at);
+            }
+            let _ = crate::items::ops::on_ground(world, child);
+        }
+        world.items.remove(fixture_id);
     }
 }
 
@@ -335,8 +1058,12 @@ fn spread(
 ) -> Vec<(IVec3, f32, Option<voxphys_matter::MaterialId>)> {
     let voxel_m = object.voxel_m();
     let n = reach_voxels(d.spall_m, voxel_m, false);
-    // The offsets within reach and their weights, once for every voxel.
-    let weight = |o: IVec3| 1.0 - o.as_vec3().length() * voxel_m / d.spall_m.max(voxel_m);
+    // 3D spherical stress-wave falloff: concentrates kinetic work on the bullet
+    // channel while still radiating crack-inducing stress out to `spall_m`.
+    let weight = |o: IVec3| {
+        let t = (1.0 - o.as_vec3().length() * voxel_m / d.spall_m.max(voxel_m)).max(0.0);
+        t * t * t
+    };
     let reach: Vec<(IVec3, f32)> = cube(n)
         .map(|o| (o, weight(o)))
         .filter(|(_, w)| *w > 0.0)
@@ -523,10 +1250,16 @@ fn shares(physics: &Physics<BodyKey>, d: &Deposit) -> Option<Shares> {
         .collect();
     if d.crater_m > 0.0 {
         let size = (d.energy_j / 100.0).max(0.0).cbrt();
-        let craters = [
-            Some((d.entry, d.crater_m / 3.0 * size)),
-            d.exit.map(|e| (e, d.crater_m * size)),
-        ];
+        let craters = match d.exit {
+            Some(e) => [
+                Some((d.entry, d.crater_m * 0.38 * size)),
+                Some((e, d.crater_m * 1.15 * size)),
+            ],
+            None => [
+                Some((d.entry, d.crater_m * 0.58 * size)),
+                None,
+            ],
+        };
         for (at, across) in craters.into_iter().flatten() {
             let made = crater(physics, d.owner, at, across);
             adds.extend(made);
@@ -576,16 +1309,31 @@ fn crater(
     };
     let voxel_m = object.voxel_m();
     // (Measured to the voxels' middles, half a voxel in from the face.)
-    let near = within(physics, owner, at, across * 0.5 + voxel_m * 0.5);
+    let radius = (across * 0.5 + voxel_m * 0.5).max(voxel_m);
+    let near = within(physics, owner, at, radius);
     if near.is_empty() {
         return Vec::new();
     }
+    let local = physics.scene().pose(owner).map_or(at, |p| p.to_local(at));
+    let weights: Vec<(IVec3, f32)> = near
+        .into_iter()
+        .map(|v| {
+            let dist = object.centre_of(v).distance(local);
+            let w = (1.2 - dist / radius).clamp(0.15, 1.2);
+            (v, w)
+        })
+        .collect();
+    let w_sum: f32 = weights.iter().map(|&(_, w)| w).sum();
+    if w_sum <= 0.0 {
+        return Vec::new();
+    }
     let volume = std::f32::consts::PI * across.powi(3) / 24.0;
-    let share = volume / voxel_m.powi(3) / near.len() as f32;
-    near.into_iter()
-        .filter_map(|v| {
+    let total_voxels = volume / voxel_m.powi(3);
+    weights
+        .into_iter()
+        .filter_map(|(v, w)| {
             let need = physics.knocks_at(object.get(v)?.material, voxel_m);
-            Some((v, need * share, need))
+            Some((v, need * total_voxels * (w / w_sum), need))
         })
         .collect()
 }
@@ -623,5 +1371,269 @@ mod tests {
         assert_eq!(reach_voxels(f32::INFINITY, 0.03125, true), 0);
         assert_eq!(reach_voxels(f32::NAN, 0.03125, true), 0);
         assert_eq!(reach_voxels(-1.0, 0.03125, true), 0);
+    }
+
+    #[test]
+    fn distant_still_breaks_emit_separate_events_with_materials_and_impulses() {
+        use std::sync::Arc;
+        use voxphys_matter::{Object, Voxel};
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
+        let glass = content.materials.id("glass").expect("glass");
+        let wood = content.materials.id("wood").expect("wood");
+        let mut still = Object::new(crate::map::VOXEL_M);
+        let g0 = IVec3::new(10, 10, 16);
+        let w0 = IVec3::new(160, 10, 16);
+        still.set(g0, Some(Voxel::new(glass, 0)));
+        still.set(w0, Some(Voxel::new(wood, 0)));
+        let g_at = still.centre_of(g0);
+        let w_at = still.centre_of(w0);
+        let physics = Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        world.strain.pending.push(Deposit {
+            owner: Owner::Still,
+            voxels: vec![(g0, 1.0)],
+            energy_j: 500.0,
+            entry: g_at,
+            exit: None,
+            crater_m: 0.0,
+            spall_m: 0.0,
+            momentum: Vec3::new(2.0, 0.0, 0.0),
+        });
+        world.strain.pending.push(Deposit {
+            owner: Owner::Still,
+            voxels: vec![(w0, 1.0)],
+            energy_j: 500.0,
+            entry: w_at,
+            exit: None,
+            crater_m: 0.0,
+            spall_m: 0.0,
+            momentum: Vec3::new(0.0, -3.0, 0.0),
+        });
+        damage(&mut world);
+        let broke: Vec<_> = world
+            .events
+            .iter()
+            .filter_map(|e| match *e {
+                Event::Broke { at, material, voxels, impulse } => Some((at, material, voxels, impulse)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(broke.len(), 2, "distant breaks stay separate");
+        assert!(broke.iter().any(|&(at, m, n, imp)| {
+            m == glass && n == 1 && at.distance(g_at) < 0.05 && imp.x > 1.0
+        }));
+        assert!(broke.iter().any(|&(at, m, n, imp)| {
+            m == wood && n == 1 && at.distance(w_at) < 0.05 && imp.y < -1.0
+        }));
+    }
+
+    #[test]
+    fn destroying_searchable_fixture_releases_contents_once_onto_floor() {
+        use std::sync::Arc;
+        use voxphys_matter::{Object, Voxel};
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
+        let wood = content.materials.id("wood").expect("wood");
+        let mut still = Object::new(crate::map::VOXEL_M);
+        let c0 = IVec3::new(32, 32, 10);
+        still.set(c0, Some(Voxel::new(wood, 0)));
+        let at = still.centre_of(c0);
+        let physics = Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content.clone(), physics);
+        let crate_def = content.item_id("container.crate").expect("crate");
+        let bandage_def = content.item_id("med.bandage").expect("bandage");
+        let fixture = world.items.insert(crate::items::Item::new(
+            crate_def,
+            crate::items::Place::Fixture {
+                at,
+                half: Vec2::splat(0.35),
+            },
+        ));
+        let slot = crate::items::room(&content, &world.items, bandage_def, None, &[fixture])
+            .expect("fits in crate");
+        let loot = world
+            .items
+            .insert(crate::items::Item::new(bandage_def, slot));
+        world.strain.pending.push(Deposit {
+            owner: Owner::Still,
+            voxels: vec![(c0, 1.0)],
+            energy_j: 500.0,
+            entry: at,
+            exit: None,
+            crater_m: 0.0,
+            spall_m: 0.0,
+            momentum: Vec3::X,
+        });
+        damage(&mut world);
+        assert!(world.items.get(fixture).is_none(), "destroyed fixture removed");
+        let item = world.items.get(loot).expect("loot preserved");
+        assert!(
+            matches!(item.place, crate::items::Place::Ground(_)),
+            "loot spilled onto floor"
+        );
+        assert!(item.body.is_some(), "spilled loot realized as physical pickup");
+        assert_eq!(world.items.iter().count(), 1, "no duplication or silent erasure");
+    }
+
+    #[test]
+    fn ruptured_diesel_cluster_ignites_once_and_consumes_fuel() {
+        use std::sync::Arc;
+        use voxphys_matter::{Object, Voxel};
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
+        let diesel = content.materials.id("diesel").expect("diesel");
+        let mut still = Object::new(crate::map::VOXEL_M);
+        let mut fuel_voxels = Vec::new();
+        for dx in 0..3 {
+            for dy in 0..3 {
+                for dz in 1..4 {
+                    let v = IVec3::new(10 + dx, 10 + dy, dz);
+                    still.set(v, Some(Voxel::new(diesel, 0)));
+                    fuel_voxels.push(v);
+                }
+            }
+        }
+        let at = still.centre_of(IVec3::new(11, 11, 2));
+        let physics = Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let struck: Vec<(IVec3, f32)> = fuel_voxels.iter().take(8).map(|&v| (v, 1.0 / 8.0)).collect();
+        world.strain.pending.push(Deposit {
+            owner: Owner::Still,
+            voxels: struck,
+            energy_j: 4000.0,
+            entry: at,
+            exit: None,
+            crater_m: 0.0,
+            spall_m: 0.0,
+            momentum: Vec3::X,
+        });
+        damage(&mut world);
+        let blasts = world
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::FuelBlast { .. }))
+            .count();
+        assert_eq!(blasts, 1, "rupturing diesel cluster triggers one fuel blast");
+        assert!(!world.scorch_marks.is_empty(), "fuel blast leaves a ground scorch mark");
+        let remaining = fuel_voxels
+            .iter()
+            .filter(|&&v| world.physics.object(Owner::Still).unwrap().get(v).is_some())
+            .count();
+        assert_eq!(remaining, 0, "remaining drum fuel is consumed so it cannot double-ignite");
+    }
+
+    #[test]
+    fn fuel_blast_chain_detonates_adjacent_drum_and_spawns_smoke() {
+        use std::sync::Arc;
+        use voxphys_matter::{Object, Voxel};
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
+        let petrol = content.materials.id("petrol").expect("petrol");
+        let mut still = Object::new(crate::map::VOXEL_M);
+        let mut drum1 = Vec::new();
+        let mut drum3 = Vec::new();
+        // Drum 1 at x=0.5m, Drum 2 at x=2.6m (2.1 m away -> chains), Drum 3 at x=8.5m (spared).
+        for (base_x, mut out) in [(10, Some(&mut drum1)), (52, None), (170, Some(&mut drum3))] {
+            for dx in 0..4 {
+                for dy in 0..4 {
+                    for dz in 1..6 {
+                        let v = IVec3::new(base_x + dx, 10 + dy, dz);
+                        still.set(v, Some(Voxel::new(petrol, 0)));
+                        if let Some(ref mut list) = out {
+                            list.push(v);
+                        }
+                    }
+                }
+            }
+        }
+        let at = still.centre_of(IVec3::new(11, 11, 3));
+        let physics = Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let struck: Vec<(IVec3, f32)> = drum1.iter().take(8).map(|&v| (v, 1.0 / 8.0)).collect();
+        world.strain.pending.push(Deposit {
+            owner: Owner::Still,
+            voxels: struck,
+            energy_j: 4000.0,
+            entry: at,
+            exit: None,
+            crater_m: 0.0,
+            spall_m: 0.0,
+            momentum: Vec3::X,
+        });
+        damage(&mut world);
+        let blasts = world
+            .events
+            .iter()
+            .filter(|e| matches!(e, Event::FuelBlast { .. }))
+            .count();
+        assert_eq!(blasts, 2, "adjacent drum within blast radius should chain-detonate (got {blasts})");
+        assert!(!world.smokes.is_empty(), "fuel blast should spawn lingering volumetric smoke");
+        let distant_left = drum3
+            .iter()
+            .filter(|&&v| world.physics.object(Owner::Still).unwrap().get(v).is_some())
+            .count();
+        assert_eq!(distant_left, drum3.len(), "distant drum 8 m away must remain intact");
+    }
+
+    #[test]
+    fn detached_debris_bodies_are_culled_capped_and_retired() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = std::sync::Arc::new(crate::content::Content::load(&data).unwrap());
+        let brick = content.materials.id("brick").expect("brick");
+        let still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let physics = Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let make_chunk = |w: &mut World, n: i32| -> voxphys::BodyId {
+            let mut obj = voxphys_matter::Object::new(crate::map::VOXEL_M);
+            for x in 0..n {
+                obj.set(IVec3::new(x, 0, 0), Some(voxphys_matter::Voxel::new(brick, 0)));
+            }
+            w.physics.add(
+                obj,
+                voxphys_matter::Pose::new(Vec3::new(0.0, 0.0, 1.0), glam::Quat::IDENTITY),
+                voxphys::Kind::Dynamic,
+            )
+        };
+        let sliver = make_chunk(&mut world, 3);
+        world.track_debris(vec![sliver]);
+        assert!(world.physics.body(sliver).is_none(), "micro-sliver <=4 voxels must be culled immediately");
+        assert!(world.debris.is_empty());
+
+        let mut chunks = Vec::new();
+        for _ in 0..32 {
+            chunks.push(make_chunk(&mut world, 8));
+        }
+        world.track_debris(chunks);
+        assert_eq!(world.debris.len(), 24, "active debris bodies must stay strictly capped at 24");
+
+        world.steps += 400;
+        world.prune_debris();
+        assert!(world.debris.is_empty(), "expired debris bodies must retire cleanly");
     }
 }

@@ -27,7 +27,7 @@ const ALL: [(&str, u32); 18] = [
     ("R_VTOP", R_VTOP),
     ("THING", THING),
     // The lights' words each: a lamp's, a flash's, a tracer's streak's.
-    ("LAMP_WORDS", 8),
+    ("LAMP_WORDS", 12),
     ("FLASH_WORDS", 5),
     ("STREAK_WORDS", 7),
     // The air's header's words, its cell (mm), its blocks' side (cells)

@@ -72,4 +72,6 @@ pub enum Act {
     Throw,
     /// Swing the held item or shove with empty hands.
     Melee,
+    /// Toggle directional flashlight / weapon light.
+    Torch,
 }

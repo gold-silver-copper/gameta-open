@@ -69,6 +69,7 @@ pub fn lay(plot: &mut Plot, n: &Warehouse) -> Option<()> {
     plot.scatter(recv_area, count);
     let yard_berm = Vec2::new(outer.max.x + YARD_M * 0.5, outer.min.y + 2.4);
     let _ = plot.mound(yard_berm, Vec2::new(3.4, 1.1), 0.8);
+    let _ = plot.prop_in("barrel", recv_area, 0.7, 0);
     Some(())
 }
 

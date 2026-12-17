@@ -82,6 +82,7 @@ pub fn lay(plot: &mut Plot, n: &Causeway) -> Option<()> {
             let _ = plot.mound(at, size, 0.85);
         }
     }
+    let _ = plot.prop_in("barrel", deck.grown(-0.6), 0.7, 0);
     let count = plot.dice.count(plot.theme.cover_count);
     plot.scatter(b, count);
     Some(())

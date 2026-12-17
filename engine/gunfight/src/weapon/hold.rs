@@ -77,17 +77,34 @@ pub fn settle(world: &mut World) {
 
 /// The kick `person` takes from a shot whose gun recoils at `speed` (m/s),
 /// the side it goes to by `roll` (-1 to 1); a handgun held out kicks by
-/// the handgun's share.
+/// the handgun's share, braced crouching tightens recoil, and moving or
+/// bleeding destabilizes the shot.
 pub fn kick(world: &mut World, person: PersonId, speed: f32, handgun: bool, roll: f32) {
     let content = world.content.clone();
     let r = &content.people.recoil;
+    let max_hp = content.people.health.hp.max(1.0);
+    let asm = items::in_hands(&world.items, person).and_then(|g| crate::weapon::assembly(world, g));
     let Some(p) = world.people.get_mut(person) else {
         return;
     };
-    let scale = speed * if handgun { r.handgun } else { 1.0 };
+    let crouched = p.drop > 0.15;
+    let crouch = if crouched { 0.76 } else { 1.0 };
+    let vel = p.velocity.length();
+    let move_factor = 1.0 + 0.12 * vel.min(3.5);
+    let hp_loss = ((0.65 - p.health.hp / max_hp) / 0.65).clamp(0.0, 1.0);
+    let open_wounds = p.health.wounds.iter().filter(|w| !w.stopped).count() as f32;
+    let hurt = 1.0 + 0.16 * (hp_loss + open_wounds * 0.25).clamp(0.0, 1.0);
+    let grip = asm.map_or(1.0, |a| a.grip_recoil);
+    let bipod = if asm.is_some_and(|a| a.has_bipod) && crouched && vel < 0.2 {
+        0.60
+    } else {
+        1.0
+    };
+    let control = crouch * move_factor * hurt * grip * bipod;
+    let scale = speed * control * if handgun { r.handgun } else { 1.0 };
     p.recoil.climb_v += r.climb_per_mps * scale;
     p.recoil.side_v += r.climb_per_mps * r.side_share * roll * scale;
-    p.recoil.back_v += r.back_per_mps * speed;
+    p.recoil.back_v += r.back_per_mps * speed * crouch * bipod;
 }
 
 /// The aim's direction from `from` at a person's intent: its yaw (rad) and
@@ -370,3 +387,46 @@ fn in_hand(world: &World, person: PersonId, item: ItemId, stand: &rig::Stand) ->
 /// How fast a hand wraps a dressing round (rad/s) and how wide (m).
 const WRAP_RAD_S: f32 = 7.0;
 const WRAP_M: f32 = 0.05;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn stance_and_movement_modulate_recoil_kick() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(crate::Content::load(&data).unwrap());
+        let still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let p = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+
+        // Crouched stationary
+        world.people.get_mut(p).unwrap().drop = 0.35;
+        kick(&mut world, p, 2.0, false, 0.5);
+        let crouch_climb = world.people.get(p).unwrap().recoil.climb_v;
+
+        // Standing stationary
+        let person = world.people.get_mut(p).unwrap();
+        person.drop = 0.0;
+        person.recoil = Recoil::default();
+        kick(&mut world, p, 2.0, false, 0.5);
+        let stand_climb = world.people.get(p).unwrap().recoil.climb_v;
+
+        // Moving briskly
+        let person = world.people.get_mut(p).unwrap();
+        person.velocity = Vec2::new(3.0, 0.0);
+        person.recoil = Recoil::default();
+        kick(&mut world, p, 2.0, false, 0.5);
+        let move_climb = world.people.get(p).unwrap().recoil.climb_v;
+
+        assert!(crouch_climb < stand_climb, "{crouch_climb} vs {stand_climb}");
+        assert!(stand_climb < move_climb, "{stand_climb} vs {move_climb}");
+    }
+}

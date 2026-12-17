@@ -465,6 +465,7 @@ struct PointLight {
     at: vec3<f32>,
     intensity: f32,
     holder: u32,
+    colour: vec3<f32>,
 }
 
 // How far light `k` lights anything (m): where its brightest falls under
@@ -475,6 +476,8 @@ struct Reach {
     lo: vec2<f32>,
     hi: vec2<f32>,
     r: f32,
+    box_lo: vec2<f32>,
+    box_hi: vec2<f32>,
 }
 
 // The lights that reach the pixel's tile (`tiles_pass`: bit `k`, the 32nd

@@ -1,7 +1,7 @@
 import package::shaders::bricks::data::{F_TOP, Light, Seen, lit_at, lit_kept, lit_was, tile_lights, view};
 import package::shaders::bricks::reflect::{reflected, to_camera};
 import package::shaders::bricks::tones::{flat_lit, gloss_of};
-import package::shaders::bricks::light::{Lamps, all_lights, face_of, flash_colour, lamp_colour, lamps_shine, luminance, sky_colour, sky_share, sky_smoke, sun_at, sun_colour, sun_smoke};
+import package::shaders::bricks::light::{Lamps, all_lights, face_of, lamps_shine, luminance, sky_colour, sky_share, sky_smoke, sun_at, sun_colour, sun_smoke};
 // ---- the light at a face ----
 
 // The light at `s`, worked out once a pixel and kept (a pixel's trace
@@ -39,11 +39,11 @@ fn light_at(met: Seen) -> Light {
     var rgb = about * smoke + sun * sun_colour();
     var seen = sky * smoke + sun;
     let gloss = gloss_of(s);
-    var lamps = Lamps(vec2<f32>(0.0), vec3<f32>(0.0));
+    var lamps = Lamps(vec3<f32>(0.0), 0.0, vec3<f32>(0.0));
     if all_lights() > 0u && tile_lights != 0u {
         lamps = lamps_shine(f, gloss, to_camera(f.at), all_lights());
-        rgb += lamps.lit.x * lamp_colour() + lamps.lit.y * flash_colour();
-        seen += lamps.lit.x + lamps.lit.y;
+        rgb += lamps.lit;
+        seen += lamps.seen;
     }
     let l = luminance(rgb);
     var spec = vec3<f32>(0.0);

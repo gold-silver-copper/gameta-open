@@ -83,6 +83,9 @@ fn static_tone(i: i32, j: i32, k: i32, e: u32) -> u32 {
     if (m & 255u) > 0u {
         return material_tone((m & 255u) - 1u, 0u);
     }
+    if (m & 512u) != 0u {
+        return shift(t, -2);
+    }
     if (m & 256u) != 0u {
         return shift(t, -1);
     }
@@ -153,7 +156,14 @@ fn wet() -> bool {
 // (its material's look; 0 matte): a voxel of the world's by its material.
 fn gloss_of(s: Seen) -> vec2<f32> {
     if s.who.kind == W_STATIC {
-        let m = (s.who.e >> 8u) & 255u;
+        var m = (s.who.e >> 8u) & 255u;
+        let slot = ((s.who.e >> 16u) & 0x7fffu) - 1u;
+        if slot < view.n_owners {
+            let mk = marked(slot, s.x, s.y, s.k);
+            if (mk & 255u) > 0u {
+                m = (mk & 255u) - 1u;
+            }
+        }
         return gloss_word(tables[T_MATERIALS + m * MATERIAL_WORDS + 15u]);
     }
     return vec2<f32>(0.0);

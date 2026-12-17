@@ -168,6 +168,9 @@ pub fn land(world: &mut World, person: PersonId) {
                 spall_m: 0.0,
                 momentum: push,
             });
+            if let Owner::Body(body) = owner {
+                crate::doors::kick_door(world, person, body, push.truncate());
+            }
             world.events.push(Event::Kicked {
                 by: person,
                 at: point,

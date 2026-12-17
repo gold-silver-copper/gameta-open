@@ -274,6 +274,15 @@ fn aimed(quads: &mut Vec<Quad>, world: &World, cursor: Vec2, project: &impl Fn(V
     let pixels_per_m = (project(r.point + Vec2::X) - projected).length();
     let open = (r.spread_m * pixels_per_m / GRID).clamp(LEAST_OPEN, MOST_OPEN);
     crosshair(quads, snap(middle), open);
+    let has_laser = world
+        .player
+        .and_then(|p| items::in_hands(&world.items, p))
+        .and_then(|g| gunfight_sim::weapon::assembly(world, g))
+        .is_some_and(|a| a.has_laser);
+    if has_laser {
+        let dot = snap(middle);
+        quads.push(Quad::rect(dot, Vec2::splat(GRID), [0.95, 0.14, 0.12, 0.94]));
+    }
     if cursor.distance(middle) > 4.0 * GRID {
         let at = snap(cursor);
         for (colour, shift) in [(SHADE, Vec2::splat(GRID)), (INK, Vec2::ZERO)] {
@@ -443,12 +452,37 @@ fn readout(
         if let Some(mode) = l.mode {
             hands.push_str(&format!("  {}", format!("{mode:?}").to_uppercase()));
         }
+        if gunfight_sim::weapon::is_suppressed(world, l.gun) {
+            hands.push_str("  SUPP");
+        }
+        let asm = gunfight_sim::weapon::assembly(world, l.gun);
+        if asm.is_some_and(|a| a.has_bipod)
+            && person.drop > 0.15
+            && person.velocity.length() < 0.2
+        {
+            hands.push_str("  BIPOD");
+        }
+        if asm.is_some_and(|a| a.has_laser) {
+            hands.push_str("  LASER");
+        }
         let spare = if l.spare_magazines > 0 {
             format!("  {} MAGS", l.spare_magazines)
         } else {
             format!("  {} LOOSE", l.spare_rounds)
         };
         hands.push_str(&spare);
+    }
+    if person.torch {
+        hands.push_str("  TORCH");
+    }
+    if world.items.iter().any(|(_, item)| {
+        matches!(item.place, items::Place::Worn { person: p, .. } if p == player)
+            && world
+                .content
+                .item(item.def)
+                .is_some_and(|d| matches!(d.kind, gunfight_sim::content::items::ItemKind::HearingProtection))
+    }) {
+        hands.push_str("  EAR PRO");
     }
     lines.push((hands, DIM));
     if let Some(doing) = gunfight_sim::tasks::doing(world, player) {
@@ -764,5 +798,56 @@ mod tests {
             assert_eq!(bearing(-Vec2::X * distance), "W");
             assert_eq!(bearing(vec2(-distance, distance)), "NW");
         }
+    }
+
+    #[test]
+    fn weapon_status_tags_reflect_bipod_laser_and_ear_pro() {
+        let data = std::path::Path::new(crate::ASSETS).join("data");
+        let content = std::sync::Arc::new(gunfight_sim::Content::load(&data).unwrap());
+        let mut world = gunfight_sim::map::world(content.clone(), 6, Some("open")).unwrap();
+        let player = world.player.unwrap();
+        if let Some(old) = items::in_hands(&world.items, player) {
+            world.items.remove(old);
+        }
+        let bipod = content.item_id("attach.bipod").expect("bipod");
+        let laser = content.item_id("attach.laser").expect("laser");
+        let ear = content.item_id("utility.ear_pro").expect("ear_pro");
+        let (rifle_def, rail_bot, rail_side) = content
+            .items()
+            .find_map(|(id, d)| {
+                let w = d.weapon()?;
+                let rb = w.sockets.iter().position(|s| s.interface == "rail_bottom")?;
+                let rs = w.sockets.iter().position(|s| s.interface == "rail_top")?;
+                Some((id, rb as u16, rs as u16))
+            })
+            .expect("railed rifle");
+        let rifle = world
+            .items
+            .insert(items::Item::new(rifle_def, items::Place::Hands(player)));
+        world.items.insert(items::Item::new(
+            bipod,
+            items::Place::Mounted { parent: rifle, slot: rail_bot },
+        ));
+        world.items.insert(items::Item::new(
+            laser,
+            items::Place::Mounted { parent: rifle, slot: rail_side },
+        ));
+        gunfight_sim::weapon::reassemble(&mut world, rifle);
+        world.items.insert(items::Item::new(
+            ear,
+            items::Place::Worn {
+                person: player,
+                on: items::Wear::Dressed,
+            },
+        ));
+        let standing = readout(&world, player, world.people.get(player).unwrap());
+        let line_stand = standing.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join(" ");
+        assert!(line_stand.contains("LASER"), "expected LASER tag: {line_stand}");
+        assert!(line_stand.contains("EAR PRO"), "expected EAR PRO tag: {line_stand}");
+        assert!(!line_stand.contains("BIPOD"), "standing bipod should not show braced: {line_stand}");
+        world.people.get_mut(player).unwrap().drop = 0.45;
+        let crouched = readout(&world, player, world.people.get(player).unwrap());
+        let line_crouch = crouched.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>().join(" ");
+        assert!(line_crouch.contains("BIPOD"), "crouched stationary bipod should show BIPOD: {line_crouch}");
     }
 }

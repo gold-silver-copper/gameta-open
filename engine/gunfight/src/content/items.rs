@@ -339,6 +339,8 @@ pub struct WeaponDef {
     /// How far out to the side of the body's middle (m).
     pub hold_side_m: f32,
     #[serde(default)]
+    pub suppressed: bool,
+    #[serde(default)]
     pub profile: Vec<ProfilePart>,
 }
 
@@ -415,9 +417,20 @@ pub struct Effects {
     #[serde(default = "one")]
     pub recoil_factor: f32,
     #[serde(default)]
+    pub report_db: f32,
+    #[serde(default)]
     pub length_m: f32,
     #[serde(default)]
     pub tip_length_m: f32,
+    #[serde(default)]
+    pub suppressed: bool,
+}
+
+/// Optical sight parameters from `attachments.ron`.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct SightDef {
+    pub magnification: f32,
+    pub field_rad: f32,
 }
 
 /// What a magazine is: a box (or drum) in a well, or a belt.
@@ -458,6 +471,9 @@ pub struct AttachmentDef {
     /// The sockets it gives the gun in turn (a rail on a handguard).
     #[serde(default)]
     pub provides: Vec<SocketDef>,
+    /// Optical sight magnification and field of view, if this is an optic.
+    #[serde(default)]
+    pub sight: Option<SightDef>,
 }
 
 impl ItemDef {
@@ -800,12 +816,20 @@ pub struct BlastDef {
     pub casing_m: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct SmokeDef {
+    pub kg: f32,
+    pub burn_s: f32,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct GrenadeDef {
     pub kind: GrenadeKind,
     /// From the throw to its going off (s).
     pub fuse_s: f32,
     pub blast: BlastDef,
+    #[serde(default)]
+    pub smoke: Option<SmokeDef>,
 }
 
 impl ItemDef {

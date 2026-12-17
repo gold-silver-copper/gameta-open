@@ -62,7 +62,9 @@ fn toward(mind: &mut Mind, (nav, minds): (&mut Nav, &Minds), at: Vec2, goal: Vec
         return (goal - at).normalize_or_zero();
     }
     mind.route.age_s += DT;
-    let stale = mind.route.waypoints.is_empty() && !mind.route.failed
+    let topo = nav.topology_rev();
+    let stale = mind.route.nav_rev != topo
+        || (mind.route.waypoints.is_empty() && !mind.route.failed)
         || mind.route.age_s > minds.replan_s
         || mind.route.goal.distance(goal) > minds.tactics.replan_far_m;
     if stale {
@@ -77,6 +79,7 @@ fn toward(mind: &mut Mind, (nav, minds): (&mut Nav, &Minds), at: Vec2, goal: Vec
         mind.route.waypoints = found.unwrap_or_default().into();
         mind.route.goal = goal;
         mind.route.age_s = 0.0;
+        mind.route.nav_rev = topo;
     }
     next(mind, (minds, at))
 }
@@ -114,7 +117,9 @@ fn toward_flank(
         return (goal - at).normalize_or_zero();
     }
     mind.route.age_s += DT;
-    let stale = mind.route.waypoints.is_empty() && !mind.route.failed
+    let topo = nav.topology_rev();
+    let stale = mind.route.nav_rev != topo
+        || (mind.route.waypoints.is_empty() && !mind.route.failed)
         || mind.route.age_s > minds.replan_s
         || mind.route.goal.distance(goal) > minds.tactics.replan_far_m;
     if stale {
@@ -127,6 +132,7 @@ fn toward_flank(
         mind.route.waypoints = found.unwrap_or_default().into();
         mind.route.goal = goal;
         mind.route.age_s = 0.0;
+        mind.route.nav_rev = topo;
     }
     next(mind, (minds, at))
 }
@@ -298,23 +304,25 @@ fn closing(mind: &Mind, distance: f32) -> Pace {
 /// The way to a shut leaf of a door within a hand's reach of `at` along
 /// `walk` (walked into while the body gets nowhere: its push has no speed
 /// to carry it, so the hand swings it, `Act::Interact`), if there is one.
-fn shut_door_ahead(world: &World, at: Vec2, walk: Vec2) -> Option<Vec2> {
-    /// How far ahead the hand finds a leaf (m), and how far open a leaf
-    /// still counts as shut (rad): the doors' reach, and short of their
-    /// 0.3 rad past which the hand shuts it again (a thought's swing at
-    /// 2.5 rad/s is 0.17 rad).
+fn shut_door_ahead(world: &World, at: Vec2, walk: Vec2, shut_rad: f32) -> Option<Vec2> {
     const REACH_M: f32 = 1.1;
-    const SHUT_RAD: f32 = 0.12;
     let way = walk.normalize_or_zero();
+    if way == Vec2::ZERO {
+        return None;
+    }
     let ahead = at + way * 0.6;
-    let shut = world.doors.iter().any(|d| {
-        world.physics.body(d.body).is_some_and(|b| {
+    world
+        .doors
+        .iter()
+        .filter_map(|d| {
+            let b = world.physics.body(d.body)?;
             let leaf = (b.pose().rot * Vec3::X).truncate().normalize_or(d.shut);
-            b.middle().truncate().distance(ahead) < REACH_M
-                && d.shut.angle_to(leaf).abs() < SHUT_RAD
+            let mid = b.middle().truncate();
+            let dist = mid.distance(ahead);
+            (dist < REACH_M && d.shut.angle_to(leaf).abs() < shut_rad).then_some((dist, mid))
         })
-    });
-    (shut && way != Vec2::ZERO).then_some(way)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, mid)| (mid - at).normalize_or(way))
 }
 
 /// The shut door bot `mind` at `at` works, if any: one it presses on
@@ -323,8 +331,11 @@ fn shut_door_ahead(world: &World, at: Vec2, walk: Vec2) -> Option<Vec2> {
 fn door_to_work(world: &World, mind: &Mind, (at, walk, speed): (Vec2, Vec2, f32)) -> Option<Vec2> {
     let clearing = matches!(mind.plan, Plan::Fight | Plan::Search);
     let stuck = speed < world.content.minds.tactics.stuck_mps;
+    // Strictly below `doors::OPEN_RAD` (0.30) when stuck on a slightly-ajar leaf;
+    // tight (0.12) while actively moving/clearing so open firefights aren't interrupted.
+    let shut_rad = if stuck { 0.27 } else { 0.12 };
     (walk != Vec2::ZERO && (clearing || stuck))
-        .then(|| shut_door_ahead(world, at, walk))
+        .then(|| shut_door_ahead(world, at, walk, shut_rad))
         .flatten()
 }
 
@@ -699,14 +710,60 @@ fn perceive(
         }
         let to = p.at.truncate() - looker.eye.truncate();
         let soft = view.fade_m.max(to.length() * view.edge_rad);
+        let check_torch_beam = |mind: &mut Mind| {
+            if !mind.hostile || friend || dead || !p.torch || to.length_squared() > 14.0 * 14.0 {
+                return;
+            }
+            let beam_dir = Vec2::from_angle(p.facing);
+            for &reach in &[3.5f32, 1.8] {
+                let splash = p.at.truncate() + beam_dir * reach;
+                let to_splash = splash - looker.eye.truncate();
+                let splash_dist = to_splash.length();
+                let splash_soft = view.fade_m.max(splash_dist * view.edge_rad);
+                if splash_dist <= 11.0
+                    && view.outside(looker.facing, to_splash) <= splash_soft
+                    && !sight::smoke_blocks(world, looker.eye, splash.extend(0.45))
+                    && sight::clear(
+                        world,
+                        (p.at + Vec3::Z * 1.2, splash.extend(0.45)),
+                        &sight::matter(world, other),
+                    )
+                    && sight::clear(
+                        world,
+                        (looker.eye, splash.extend(0.45)),
+                        &sight::matter(world, me),
+                    )
+                {
+                    mind.alert_s = mind.alert_s.max(minds.tactics.alert_hold_s);
+                    let cue = splash.lerp(p.at.truncate(), 0.45);
+                    mind.news(cue, &spread, true);
+                    break;
+                }
+            }
+        };
         // (The mind playing the player has the screen: all round it.)
         if mind.hostile && view.outside(looker.facing, to) > soft + half {
             mind.unseen(minds, other, DT);
+            check_torch_beam(mind);
             continue;
         }
         let glimpse = sight::seen(world, (&looker, me), other).map(|g| {
             let stands = tall / g.at.distance(looker.eye).max(0.1);
-            (g.share * (stands / minds.notice_angle_rad).min(1.0), g.at)
+            let torch_boost = if !dead && p.torch {
+                let beam_dir = Vec2::from_angle(p.facing);
+                let toward_me = (looker.eye.truncate() - p.at.truncate()).normalize_or_zero();
+                if beam_dir.dot(toward_me) > -0.35 {
+                    1.45
+                } else {
+                    1.15
+                }
+            } else {
+                1.0
+            };
+            (
+                (g.share * (stands / minds.notice_angle_rad).min(1.0) * torch_boost).min(1.0),
+                g.at,
+            )
         });
         if dead {
             if glimpse.is_some() {
@@ -718,6 +775,9 @@ fn perceive(
             continue;
         }
         mind.sighted((minds, &spread), (other, friend), glimpse, DT);
+        if glimpse.is_none() {
+            check_torch_beam(mind);
+        }
     }
     let hostile = mind.hostile;
     mind.choose(at, |c| hostile || super::on_camera(world, c.at));
@@ -792,6 +852,53 @@ fn grenade(
         return None;
     }
     lands_near(world, me, foe.at).then_some((key, foe.at))
+}
+
+/// Tactical screening smoke: a bot carrying a smoke grenade deploys it between
+/// itself and a threat when retreating under fire or advancing across an open
+/// sightline without an existing smoke cloud nearby.
+fn smoke_grenade(
+    world: &World,
+    (me, mind): (PersonId, &mut Mind),
+    at: Vec2,
+) -> Option<(u8, Vec2)> {
+    let content = &world.content;
+    let w = &content.minds.throws;
+    let foe = mind.belief().copied()?;
+    let distance = foe.at.distance(at);
+    let retreating = mind.plan == Plan::FallBack && foe.age_s() <= 4.0;
+    let open_advance = mind.plan == Plan::Search
+        && (7.0..=20.0).contains(&distance)
+        && foe.age_s() <= 3.5
+        && world.nav.grid_los(at, foe.at);
+    if !(retreating || open_advance) || crate::tasks::busy(world, me) {
+        return None;
+    }
+    let target = if retreating {
+        at.lerp(foe.at, 0.30)
+    } else {
+        at.lerp(foe.at, 0.45)
+    };
+    if world
+        .smokes
+        .iter()
+        .any(|s| s.at.truncate().distance_squared(target) < 4.5 * 4.5)
+    {
+        return None;
+    }
+    let kept = world.hands.get(me)?;
+    let smoke = |d| {
+        content.item(d).and_then(|d| d.grenade()).is_some_and(|g| {
+            g.kind == crate::content::items::GrenadeKind::Smoke
+                && items::first_stowed(&world.items, me, d).is_some()
+        })
+    };
+    let slot = kept.quick.iter().position(|q| q.is_some_and(smoke))?;
+    let key = u8::try_from(slot + crate::tasks::WEAPON_SLOTS + 1).ok()?;
+    if mind.roll() >= 1.0 - (-w.rate_per_s * 1.4 * DT).exp() {
+        return None;
+    }
+    lands_near(world, me, target).then_some((key, target))
 }
 
 /// Whether a grenade `me` threw now toward `to` would first touch matter
@@ -1096,6 +1203,17 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
     mind.shaken_s = (mind.shaken_s - DT).max(0.0);
     let shaken = mind.shaken_s > 0.0;
     let helpless = !gun.armed || gun.fed == 0;
+    let wounded_treat = world.people.get(me).is_some_and(|p| {
+        let max_hp = content.people.health.hp.max(1.0);
+        let bleeding = p.health.bleed_hp_s() > 0.0;
+        let has_med = items::stowed(&world.items, me)
+            .any(|(_, i)| content.item(i.def).and_then(|d| d.medical()).is_some())
+            || items::in_hands(&world.items, me)
+                .and_then(|i| world.def(i))
+                .and_then(|d| d.medical())
+                .is_some();
+        bleeding && has_med && (p.health.hp < max_hp * 0.72 || seen.is_none())
+    });
     if let Some(c) = seen {
         mind.alert_s = minds.tactics.alert_hold_s;
         mind.combat_quiet_s = 0.0;
@@ -1119,7 +1237,7 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
     } else {
         mind.combat_quiet_s = 0.0;
     }
-    mind.replan(helpless || shaken, DT);
+    mind.replan(helpless || shaken || wounded_treat, DT);
     // News from far off and never seen (a fight heard in another building)
     // puts it on its guard where it is, not on its way there.
     let far = mind
@@ -1263,35 +1381,56 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
         (at, seen.map(|c| c.at)),
         (&mut act, &mut aim, &mut trigger),
     );
-    if let Some(way) = door.filter(|_| matches!(act, Some(Act::Interact | Act::Kick))) {
-        // Its hand on the leaf it walked into.
+    if let Some(way) = door.filter(|_| matches!(act, Some(Act::Interact | Act::Kick)) && !trigger) {
+        // Its hand on the leaf it walked into (never overrides an active shot).
         (aim, trigger) = (at + way * 2.0, false);
     }
     mind.throw_s = (mind.throw_s - DT).max(0.0);
-    let grenade_held = items::in_hands(&world.items, me)
-        .is_some_and(|i| crate::weapon::throw::is_grenade(world, i));
-    if grenade_held {
+    let held_grenade = items::in_hands(&world.items, me)
+        .and_then(|i| world.def(i)?.grenade().map(|g| g.kind));
+    if let Some(kind) = held_grenade {
         // The grenade drawn is thrown where it was meant to land once the
         // hands are free; put away for the gun if that is now too near.
+        // Smoke grenades can safely be popped much closer than frag blasts.
         let to = mind
             .throw_at
             .or_else(|| mind.belief().map(|c| c.at))
             .unwrap_or(steer.aim);
-        if to.distance(at) >= minds.throws.near_m {
+        let min_dist = if kind == crate::content::items::GrenadeKind::Smoke {
+            2.0
+        } else {
+            minds.throws.near_m
+        };
+        if to.distance(at) >= min_dist {
             (aim, act) = (to, None);
             trigger = !crate::tasks::busy(world, me);
-            if trigger {
+            if trigger && kind == crate::content::items::GrenadeKind::Frag {
                 emit_callout(world, (me, &mut *mind), CalloutKind::FragOut, to - at, true);
             }
         }
     } else if mind.throw_s <= 0.0
         && let Some((key, to)) = grenade(world, (me, &mut *mind), at, ctx.hostiles)
+            .or_else(|| smoke_grenade(world, (me, &mut *mind), at))
     {
         act = Some(Act::Slot(key));
         mind.throw_at = Some(to);
         mind.throw_s = minds.throws.every_s;
     }
+    let local_lamps_out = world
+        .lamps
+        .iter()
+        .any(|l| !l.alive && l.at.truncate().distance_squared(at) <= 10.0 * 10.0);
+    let dim_light = crate::calendar::weather(world).daylight < 0.62 || local_lamps_out;
     if let Some(p) = world.people.get_mut(me) {
+        if mind.hostile && dim_light {
+            let stealth = (matches!(mind.posture, Posture::Ambush) && mind.plan == Plan::Idle)
+                || (mind.role_flank && seen.is_none());
+            if stealth {
+                p.torch = false;
+            } else if matches!(mind.plan, Plan::Fight | Plan::Search | Plan::LookAround { .. }) {
+                p.torch = true;
+            }
+        }
         p.intent = Intent {
             walk: steer.walk,
             aim,
@@ -1319,7 +1458,13 @@ pub fn think(world: &mut World) {
     let grenades: Vec<(Vec3, f32)> = world
         .items
         .iter()
-        .filter(|(_, item)| item.lit.is_some())
+        .filter(|(id, item)| {
+            item.lit.is_some()
+                && world
+                    .def(*id)
+                    .and_then(|d| d.grenade())
+                    .is_some_and(|g| g.kind == crate::content::items::GrenadeKind::Frag)
+        })
         .filter_map(|(_, item)| world.physics.body(item.body?))
         .map(|b| (b.middle(), b.linear().length()))
         .collect();

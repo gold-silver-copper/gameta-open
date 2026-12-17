@@ -78,8 +78,11 @@ pub struct Route {
     pub goal: Vec2,
     pub age_s: f32,
     /// The last search found no way to `goal`: not searched again until
-    /// the route is old or the goal moves.
+    /// the route is old, the goal moves, or navigation topology changes.
     pub failed: bool,
+    /// `Nav::topology_rev` when this route was last computed.
+    #[serde(default)]
+    pub nav_rev: u32,
 }
 
 /// A bot.

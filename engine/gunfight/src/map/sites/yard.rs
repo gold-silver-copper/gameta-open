@@ -48,6 +48,9 @@ pub fn lay(plot: &mut Plot, n: &Yard) -> Option<()> {
             plot.spots.push(Spot { at: to, looks: looks(lane) });
         }
     }
+    for _ in 0..2 {
+        let _ = plot.prop_in("barrel", b.grown(-1.5), 0.7, 0);
+    }
     let count = plot.dice.count(plot.theme.cover_count);
     plot.scatter(b, count);
     Some(())

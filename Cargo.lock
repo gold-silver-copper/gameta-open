@@ -1666,7 +1666,7 @@ dependencies = [
  "glam",
  "gunfight-sim",
  "play",
- "sfx",
+ "rtrb",
 ]
 
 [[package]]

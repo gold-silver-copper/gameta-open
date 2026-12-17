@@ -8,7 +8,11 @@
 //! through a wall is a way the next step). Paths are the cheapest over the
 //! grid (A*), pulled straight where the grid says the way is open.
 
-use std::{cmp::Reverse, collections::BinaryHeap};
+use std::{
+    cmp::Reverse,
+    collections::BinaryHeap,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use glam::{IVec3, Vec2};
 use rayon::prelude::*;
@@ -184,6 +188,9 @@ pub struct Nav {
     built: bool,
     /// The cells route searches may still open this step.
     budget: usize,
+    /// Monotonic counter bumped whenever destructive geometry changes flip any `Cell`.
+    #[serde(default)]
+    topology_rev: u32,
 }
 
 impl Nav {
@@ -212,6 +219,7 @@ impl Nav {
             search: Search::default(),
             built: true,
             budget: STEP_BUDGET,
+            topology_rev: 0,
         };
         let head = nav.head_voxels();
         let keys: Vec<IVec3> = still
@@ -281,9 +289,14 @@ impl Nav {
             .unwrap_or(0)
     }
 
+    /// Monotonic counter bumped whenever any `Cell` changes after map build (e.g. a wall breach).
+    pub fn topology_rev(&self) -> u32 {
+        self.topology_rev
+    }
+
     /// The cells whose middles lie between `lo` and `hi` read again from
-    /// the columns' tops.
-    fn read(&mut self, (lo, hi): (Vec2, Vec2)) {
+    /// the columns' tops. Returns `true` if any cell transitioned state.
+    fn read(&mut self, (lo, hi): (Vec2, Vec2)) -> bool {
         let ((c0, r0), (c1, r1)) = (self.cell_of(lo), self.cell_of(hi));
         let cols = self.cols;
         let reach = self.reach;
@@ -317,7 +330,9 @@ impl Nav {
             f32::from(best) * VOXEL_M
         };
         let row_count = r1.saturating_sub(r0) + 1;
+        let mut changed = false;
         if row_count >= 16 && (c1 - c0 + 1) >= 16 {
+            let any = AtomicBool::new(false);
             let start = r0 * cols;
             let end = ((r1 + 1) * cols).min(self.cells.len());
             if let Some(slice) = self.cells.get_mut(start..end) {
@@ -326,6 +341,7 @@ impl Nav {
                     .enumerate()
                     .for_each(|(dr, row)| {
                         let r = r0 + dr;
+                        let mut row_changed = false;
                         for c in c0..=c1 {
                             let centre = Vec2::new(c as f32 + 0.5, r as f32 + 0.5) * CELL_M - half;
                             let top_m = top_m_at(centre);
@@ -336,12 +352,19 @@ impl Nav {
                             } else {
                                 Cell::Blocked
                             };
-                            if let Some(at) = row.get_mut(c) {
+                            if let Some(at) = row.get_mut(c)
+                                && *at != cell
+                            {
                                 *at = cell;
+                                row_changed = true;
                             }
+                        }
+                        if row_changed {
+                            any.store(true, Ordering::Relaxed);
                         }
                     });
             }
+            changed = any.load(Ordering::Relaxed);
         } else {
             for r in r0..=r1 {
                 for c in c0..=c1 {
@@ -354,12 +377,16 @@ impl Nav {
                     } else {
                         Cell::Blocked
                     };
-                    if let Some(at) = self.cells.get_mut(r * cols + c) {
+                    if let Some(at) = self.cells.get_mut(r * cols + c)
+                        && *at != cell
+                    {
                         *at = cell;
+                        changed = true;
                     }
                 }
             }
         }
+        changed
     }
 
     /// The grid brought up to the still matter's changes since it was last
@@ -388,7 +415,9 @@ impl Nav {
                 }
             }
             let pad = Vec2::splat(self.reach.pad_m + CELL_M);
-            self.read((lo - pad, hi + pad));
+            if self.read((lo - pad, hi + pad)) {
+                self.topology_rev = self.topology_rev.wrapping_add(1);
+            }
         }
     }
 
@@ -951,6 +980,7 @@ mod tests {
             },
             seen: 0,
             budget: STEP_BUDGET,
+            topology_rev: 0,
             search: Search::default(),
         }
     }

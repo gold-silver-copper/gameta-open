@@ -145,6 +145,7 @@ pub fn lay(plot: &mut Plot, n: Compound) -> Option<()> {
         hut(plot, yard, hut_m);
     }
     let _ = plot.cluster_storage(yard.grown(-1.0));
+    let _ = plot.prop_in("barrel", yard.grown(-1.2), 0.7, 0);
     let count = plot.dice.count(plot.theme.cover_count);
     plot.scatter(yard.grown(-1.0), count);
     let pad = 1.6;

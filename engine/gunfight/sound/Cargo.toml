@@ -10,7 +10,7 @@ gunfight-sim = { workspace = true }
 glam = { workspace = true }
 dsp = { workspace = true }
 play = { workspace = true }
-sfx = { workspace = true }
+rtrb = { workspace = true }
 
 [lints]
 workspace = true
