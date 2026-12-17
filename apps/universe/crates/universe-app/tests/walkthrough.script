@@ -1,0 +1,124 @@
+# By the pointer. The first time there is no home: the way in, the search focused, and beside
+# it the order of everything from mathematics up.
+frames 2
+wait screen=way
+shot p01-way.png
+# Biology in the order, then a drug taken again and again.
+aim topic:biology
+wait hover=topic:biology
+mouse tap left
+wait shelf=biology
+frames 2
+shot p02-order-biology.png
+aim open:drug-clearance
+wait hover=open:drug-clearance
+mouse tap left
+wait lens=drug-clearance
+frames 160
+shot p03-clearance.png
+# The wheel over the newest dose zooms into it: a first-order reaction running inside it,
+# then on into its decaying nuclei.
+cursor 638 209
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wait view=first-order
+wait settled=1
+frames 20
+shot p04-first-order.png
+cursor 335 228
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wait view=radioactive-decay
+wait settled=1
+frames 20
+shot p05-decay.png
+# Back out to the lens itself by its name in the path at the top.
+aim depth:0
+wait hover=depth:0
+mouse tap left
+wait depth=0
+wait settled=1
+# Take clearance away: the doses never level off.
+aim switch:0
+wait hover=switch:0
+mouse tap left
+wait switches=0
+frames 120
+shot p06-no-clearance.png
+mouse tap left
+wait switches=1
+# Drag the dose's slider.
+cursor 900 551
+wait hover=slider:0
+mouse down left
+cursor 1180 551
+frames 2
+mouse up left
+frames 60
+shot p07-dose-dragged.png
+# Changes when: a guess first (the way it goes, then roughly how much), then the law at both
+# settings and the two runs, computed.
+wait change=ready 3000
+aim guess:0:0:0
+wait hover=guess:0:0:0
+mouse tap left
+frames 4
+shot p08-guess-the-way.png
+aim guess:1:0:0
+wait hover=guess:1:0:0
+mouse tap left
+frames 10
+shot p09-changes-when.png
+# Breaks without: a guess, then the gate's own run with it and without it.
+aim guess:2:0:1
+wait hover=guess:2:0:1
+mouse tap left
+frames 600
+shot p10-breaks-without.png
+# The chain along the foot: down to the first-order reaction it is made of.
+aim open:first-order
+wait hover=open:first-order
+mouse tap left
+wait lens=first-order
+frames 60
+shot p11-first-order-lens.png
+# Its law opens its form: every pinned law of the same form, from mathematics up.
+aim form
+wait hover=form
+mouse tap left
+wait page=form:first-order-rate
+frames 4
+shot p12-form-page.png
+# Back returns to the drug as it was left.
+aim back
+wait hover=back
+mouse tap left
+wait lens=first-order
+wait page=none
+mouse tap left
+wait lens=drug-clearance
+frames 30
+shot p13-back.png
+# Pause: the world stands still.
+aim pause
+wait hover=pause
+mouse tap left
+wait running=0
+frames 2
+shot p14-paused.png

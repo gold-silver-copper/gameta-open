@@ -1,0 +1,7516 @@
+frames 30
+key tap Escape
+frames 5
+cursor 161 541
+mouse tap left
+frames 10
+cursor 144 258
+mouse tap left
+frames 10
+shot /out/shots/fz_floor_7_menu0.png
+cursor 259 186
+mouse tap left
+frames 30
+key down Space
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+key down KeyA
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+key up Space
+key down KeyD
+key up KeyA
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+key down Space
+key up KeyD
+key down KeyW
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+key down KeyA
+key up KeyW
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+key up KeyA
+key down KeyW
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+key down KeyD
+key up KeyW
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key up KeyD
+key down KeyA
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+key up Space
+key up KeyA
+key down KeyW
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+key down Space
+key down KeyA
+key up KeyW
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+key up Space
+key up KeyA
+key down KeyW
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+key down KeyD
+key up KeyW
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+key down Space
+key up KeyD
+key down KeyA
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R648.png
+key up KeyA
+key down KeyW
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 5
+frames 3
+key down KeyA
+key up KeyW
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+key down KeyD
+key up KeyA
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+key up KeyD
+key down KeyA
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+key down KeyD
+key up KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+shot /out/shots/fz_floor_7_01.png
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+key up KeyD
+key down KeyW
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key down KeyA
+key up KeyW
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+key down KeyD
+key up KeyA
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R1152.png
+key up KeyD
+key down KeyW
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+key down KeyD
+key up KeyW
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+key up KeyD
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+key down KeyA
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+key down KeyD
+key up KeyA
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key up Space
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+key down Space
+key up KeyD
+key down KeyA
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up Space
+key down KeyD
+key up KeyA
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+key down Space
+key up KeyD
+key down KeyA
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+key down KeyD
+key up KeyA
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R1707.png
+key up Space
+key up KeyD
+key down KeyW
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key up KeyW
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+key down Space
+key down KeyD
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+shot /out/shots/fz_floor_7_02.png
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+key up KeyD
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down KeyW
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key down KeyA
+key up KeyW
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+key down KeyD
+key up KeyA
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+key up KeyD
+key down KeyA
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+key up KeyA
+key down KeyW
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+key down KeyD
+key up KeyW
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+key up KeyD
+key down KeyA
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key up KeyA
+key down KeyW
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+key down KeyA
+key up KeyW
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+key up Space
+key down KeyD
+key up KeyA
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+key down Space
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+key down Space
+key up KeyA
+key down KeyW
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key down KeyA
+key up KeyW
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key up KeyA
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+key down KeyA
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+key up KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+key up Space
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key down KeyA
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+key down Space
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+shot /out/shots/fz_floor_7_03.png
+key up Space
+key down KeyD
+key up KeyA
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+key down Space
+key up KeyD
+key down KeyW
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+key up KeyW
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+key down KeyA
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key down KeyD
+key up KeyA
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+key up KeyD
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key down KeyA
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+key up KeyA
+key down KeyW
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key down KeyA
+key up KeyW
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key down KeyD
+key up KeyA
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+key up KeyD
+key down KeyA
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R3228.png
+key down KeyD
+key up KeyA
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+key up KeyD
+key down KeyA
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key up Space
+key up KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+key down Space
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key up Space
+key down KeyD
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key down Space
+key up KeyD
+key down KeyW
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+key up Space
+key up KeyW
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R3558.png
+key down Space
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key down KeyA
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+shot /out/shots/fz_floor_7_04.png
+key up KeyA
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key down KeyD
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+key up KeyD
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+key down KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down KeyA
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key down KeyD
+key up KeyA
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+key up Space
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+key down Space
+key up KeyD
+key down KeyA
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+key up KeyA
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+key down KeyA
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R4212.png
+key down KeyD
+key up KeyA
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+key up Space
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+key down Space
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+key up KeyD
+key down KeyW
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+key down KeyD
+key up KeyW
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+key up KeyD
+key down KeyA
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+key up Space
+key down KeyD
+key up KeyA
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+shot /out/shots/fz_floor_7_05.png
+key up KeyD
+key down KeyA
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+key up KeyD
+key down KeyW
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key down KeyD
+key up KeyW
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key up Space
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+key down Space
+key up KeyD
+key down KeyA
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+key up KeyA
+key down KeyW
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+key up KeyW
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+key down KeyA
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+key down KeyD
+key up KeyA
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+key down Space
+key up KeyA
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+key down KeyD
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+key up KeyD
+key down KeyW
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+key down KeyD
+key up KeyW
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+key up KeyD
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+key down KeyW
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key up Space
+key down KeyA
+key up KeyW
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+shot /out/shots/fz_floor_7_06.png
+key down Space
+key up KeyA
+key down KeyW
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+key down KeyD
+key up KeyW
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+key down Space
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+key up KeyA
+key down KeyW
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+key down KeyD
+key up KeyW
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+key up KeyD
+key down KeyW
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+key up Space
+key down KeyA
+key up KeyW
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+key down Space
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+key up KeyA
+key down KeyW
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+key down KeyA
+key up KeyW
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+key down KeyD
+key up KeyA
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+key down Space
+key up KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+key down KeyD
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+key up Space
+key up KeyD
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+key down Space
+key down KeyD
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+key up KeyD
+key down KeyW
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+key up Space
+key down KeyA
+key up KeyW
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+key up KeyD
+key down KeyA
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+shot /out/shots/fz_floor_7_07.png
+key up Space
+key up KeyA
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key down Space
+key down KeyD
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+key up Space
+key up KeyD
+key down KeyW
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+key down Space
+key down KeyD
+key up KeyW
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+key up KeyD
+key down KeyW
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+key down KeyD
+key up KeyW
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+key up KeyD
+key down KeyA
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+key up KeyA
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+key down KeyW
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+key up Space
+key down KeyA
+key up KeyW
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+key up KeyD
+key down KeyA
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up KeyA
+key down KeyW
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+key down KeyA
+key up KeyW
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key up Space
+key up KeyA
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+key down Space
+key down KeyA
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+key up Space
+key up KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+key down Space
+key down KeyW
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+key down KeyA
+key up KeyW
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+key down KeyD
+key up KeyA
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+shot /out/shots/fz_floor_7_08.png
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+key down Space
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+key up KeyA
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+key down KeyD
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up KeyD
+key down KeyW
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down KeyD
+key up KeyW
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+key up KeyD
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+key up Space
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down KeyD
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+key down Space
+key up KeyD
+key down KeyW
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+key up Space
+key down KeyA
+key up KeyW
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+key down Space
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+key down KeyD
+key up KeyA
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+key up KeyD
+key down KeyW
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+key down KeyD
+key up KeyW
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+key up Space
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+key down Space
+key up KeyD
+key down KeyA
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+key down KeyD
+key up KeyA
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+key up KeyD
+key down KeyA
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+shot /out/shots/fz_floor_7_09.png
+key up Space
+key up KeyA
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+key down KeyW
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+key down Space
+key down KeyA
+key up KeyW
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+key down KeyD
+key up KeyA
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+key up KeyD
+key down KeyW
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+key down KeyD
+key up KeyW
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+key up KeyD
+key down KeyA
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up Space
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+key up KeyD
+key down KeyW
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down KeyA
+key up KeyW
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R8541.png
+key up KeyA
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+key down KeyD
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up KeyD
+key down KeyA
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up Space
+key up KeyA
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+key down Space
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+key up Space
+key down KeyD
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+key up KeyD
+key down KeyA
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R8814.png
+key down Space
+key down KeyD
+key up KeyA
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+key down Space
+key down KeyD
+key up KeyA
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+key up KeyD
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+shot /out/shots/fz_floor_7_10.png
+key down KeyA
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+key up KeyA
+key down KeyW
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key up Space
+key down KeyD
+key up KeyW
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+key down Space
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+key up Space
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+key up KeyD
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key down Space
+key down KeyD
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 5
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+key up KeyD
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+key down KeyD
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+key up KeyD
+key down KeyW
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R9489.png
+key down KeyD
+key up KeyW
+move -20 0
+frames 3
+move -20 -5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 -5
+frames 3
+move -20 -5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 -5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+key up KeyD
+key down KeyA
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+key down KeyD
+key up KeyA
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+key up Space
+key up KeyD
+key down KeyA
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up KeyA
+move 8 5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+key down KeyW
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down Space
+key down KeyA
+key up KeyW
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up Space
+key down KeyD
+key up KeyA
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key down Space
+move -8 5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 0
+frames 3
+move -8 -5
+frames 3
+move -8 -5
+frames 3
+move -8 0
+frames 3
+move -8 5
+frames 3
+move -8 5
+frames 3
+move -8 0
+frames 3
+shot /out/shots/fz_floor_7_11.png
+key up KeyD
+key down KeyW
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key down KeyD
+key up KeyW
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 -5
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+key up KeyD
+key down KeyW
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+key down KeyD
+key up KeyW
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R10119.png
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 -5
+frames 3
+key up KeyD
+key down KeyA
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key down KeyD
+key up KeyA
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+key up KeyD
+key down KeyW
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+move -20 5
+frames 3
+move -20 0
+frames 3
+move -20 5
+frames 3
+key up Space
+key down KeyA
+key up KeyW
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R10326.png
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 -5
+frames 3
+move -40 -5
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+move -40 0
+frames 3
+key tap KeyR
+frames 30
+shot /out/shots/fz_floor_7_R10410.png
+key down Space
+key down KeyD
+key up KeyA
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+key up KeyD
+key down KeyA
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+key down KeyD
+key up KeyA
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 -5
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+key up KeyD
+key down KeyA
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 5
+frames 3
+key up KeyA
+key down KeyW
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 -5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 5
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 0
+frames 3
+move 40 -5
+frames 3
+key down KeyD
+key up KeyW
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 -5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 0
+frames 3
+move 8 5
+frames 3
+key up KeyD
+move 0 0
+frames 3
+move 0 -5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 0
+frames 3
+move 0 5
+frames 3
+move 0 0
+frames 3
+move 0 -5
+frames 3
+key up Space
+key down KeyD
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 5
+frames 3
+move 20 -5
+frames 3
+move 20 -5
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 -5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+move 20 5
+frames 3
+move 20 0
+frames 3
+move 20 0
+frames 3
+shot /out/shots/fz_floor_7_12.png
+key up KeyD
+frames 60
+shot /out/shots/fz_floor_7_pre_R.png
+key tap KeyR
+frames 60
+shot /out/shots/fz_floor_7_post_R.png
+key tap Escape
+frames 10
+shot /out/shots/fz_floor_7_menuend.png
+quit

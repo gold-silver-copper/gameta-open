@@ -1,0 +1,15 @@
+[package]
+name = "seed"
+description = "Seeded randomness and the small numbers beside it: one random generator, cell hashes, value and gradient noise in layers, smoothstep, angles, sRGB. No dependencies by default (`serde`: the generator's state saved)."
+version.workspace = true
+edition.workspace = true
+
+[features]
+# The generator's state saved and restored (a checkpoint).
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+
+[lints]
+workspace = true

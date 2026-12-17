@@ -1,0 +1,225 @@
+frames 1
+cursor 160 540
+mouse tap left
+frames 1
+cursor 375 257
+mouse tap left
+frames 1
+cursor 260 185
+mouse tap left
+frames 1
+shot out/wedge-start.png
+key down Space
+key down KeyW
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+shot out/wedge-015.png
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+shot out/wedge-030.png
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyD
+key down KeyA
+move -12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+key up KeyA
+key down KeyD
+move 12 0
+frames 60
+shot out/wedge-045.png
+key up KeyW
+key up Space
+key up KeyD
+key up KeyA
+shot out/wedge-stop-begin.png
+frames 600
+shot out/wedge-stop-end.png
+key down KeyS
+key down Space
+frames 600
+shot out/wedge-back.png
+key up KeyS
+key up Space
+key down KeyD
+frames 600
+shot out/wedge-left.png
+key up KeyD
+move -1800 0
+frames 1
+key down KeyW
+key down Space
+frames 600
+shot out/wedge-escape.png
+key up KeyW
+key up Space
+key tap KeyR
+frames 60
+shot out/wedge-reset.png
+quit

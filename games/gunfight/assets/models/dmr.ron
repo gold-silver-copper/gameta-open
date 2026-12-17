@@ -1,0 +1,14 @@
+// A marksman rifle: long and thin, a long barrel, a heavy scope on top.
+(steps: [
+    (Box((-12, -1, 0), (-4, 0, 3)), Add(Furniture, 0)),
+    (Box((-12, -2, -1), (-11, 1, 4)), Add(Furniture, -1)),
+    (Box((-4, -2, 0), (8, 1, 4)), Add(Metal, 0)),
+    (Box((-2, -1, -3), (0, 0, -1)), Add(Furniture, 0)),
+    (Box((1, -1, -5), (3, 0, -1)), Add(Dark, 0)),
+    (Box((9, -2, 1), (14, 1, 3)), Add(Furniture, 0)),
+    (Bar((15.0, 0.0, 2.5), (26.0, 0.0, 2.5), 0.8), Add(Metal, 0)),
+    (Box((26, -1, 2), (27, 0, 3)), Add(Dark, 0)),
+    (Bar((-3.0, 0.0, 6.5), (8.0, 0.0, 6.5), 1.5), Add(Dark, 0)),
+    (Box((-3, -1, 5), (-3, 0, 5)), Add(Metal, 0)),
+    (Box((6, -1, 5), (6, 0, 5)), Add(Metal, 0)),
+], points: { "muzzle": (28.0, 0.0, 2.5), "support": (13.0, 0.0, 1.0), "rail": (4.0, 0.0, 5.0), "under": (13.0, 0.0, 0.0) })

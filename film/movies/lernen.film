@@ -1,0 +1,18 @@
+# LERNEN: machine learning, shown running. Every scene runs the real
+# algorithm live; the picture is its state, the score its metrics.
+title LERNEN
+bpm 120
+music lernen
+# set | bars | mood | tint | sepia | cut | year | title | line
+ki.titel | 8 | dawn | steel | 0.0 | fade |  | L E R N E N | machines that learn
+ki.perzeptron | 10 | elegy | steel | 0.0 | fade | I | Perzeptron | one neuron draws a line
+ki.gradient | 10 | march | steel | 0.0 | dissolve | II | Gradientenabstieg | downhill, step by step
+ki.backprop | 12 | march | steel | 0.0 | dissolve | III | Backpropagation | the error flows back through the network
+ki.kmeans | 10 | elegy | steel | 0.0 | dissolve | IV | k-Means | the points find their centres
+ki.faltung | 10 | march | steel | 0.0 | dissolve | V | Faltung | a filter slides over the image
+ki.kohonen | 12 | elegy | steel | 0.0 | dissolve | VI | Kohonen-Karte | a net unfolds to fit the world
+ki.evolution | 12 | battle | steel | 0.0 | dissolve | VII | Evolution | the fittest leave more children
+ki.bestaerkung | 12 | battle | steel | 0.0 | dissolve | VIII | Bestärkendes Lernen | reward, and a policy grows
+ki.aufmerksamkeit | 10 | march | steel | 0.0 | dissolve | IX | Aufmerksamkeit | each word looks at the others
+ki.diffusion | 12 | requiem | steel | 0.0 | dissolve | X | Diffusion | from noise, a shape
+ki.finale | 12 | triumph | steel | 0.0 | dissolve |  | Ende | 

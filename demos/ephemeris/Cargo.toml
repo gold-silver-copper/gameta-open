@@ -1,0 +1,23 @@
+[package]
+name = "ephemeris"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "EPHEMERIS: the night sky, computed. A demoscene demo (wgpu + winit + gameta audio)"
+
+[dependencies]
+bytemuck.workspace = true
+engine = { package = "stage", path = "../../engine/stage" }
+glam.workspace = true
+play.workspace = true
+score.workspace = true
+wgpu.workspace = true
+exr.workspace = true
+serde_json.workspace = true
+tiff.workspace = true
+ureq.workspace = true
+zune-jpeg.workspace = true
+
+[lints]
+workspace = true

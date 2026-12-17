@@ -1,0 +1,90 @@
+# DAS WERK: one film of machines, from a watch's escapement through steam,
+# flight and the war to zero hour, computing, and back to the watch. Raymarched
+# shots morph one machine into the next; the landscapes and the war's cities
+# fade and dissolve. One long score, a different world per act.
+title DAS WERK
+bpm 125
+music werk
+# set | bars | mood | tint | sepia | cut | year | title | line | style
+uhr.titel | 8 | dawn | steel | 0.0 | fade |  | D A S   W E R K | a film of machines | uhrwerk
+uhr.zugfeder | 8 | dawn | steel | 0.0 | morph4 | I | Uhrwerk | a spring wound tight is where it begins | uhrwerk
+uhr.raederwerk | 8 | elegy | steel | 0.0 | morph4 |  |  |  | uhrwerk
+uhr.hemmung | 8 | elegy | steel | 0.0 | morph |  | Hemmung | the escapement lets the force out one tick at a time | uhrwerk
+uhr.unruh | 8 | elegy | steel | 0.0 | morph |  |  |  | uhrwerk
+uhr.tourbillon | 8 | march | steel | 0.0 | morph |  | Tourbillon | the cage turns, and time with it | uhrwerk
+maschine.uhrwerk | 8 | march | steel | 0.0 | morph4 |  |  |  | uhrwerk
+uhr.repetition | 8 | elegy | steel | 0.0 | morph |  | Repetition | the hours, struck on steel | uhrwerk
+uhr.mondphase | 6 | dawn | steel | 0.0 | morph |  |  |  | uhrwerk
+maschine.zahnraeder | 8 | march | steel | 0.0 | morph4 | II | Dampf und Eisen | the gears grow large | dampf
+maschine.planeten | 6 | march | steel | 0.0 | morph |  |  |  | dampf
+zug.titel | 8 | march | steel | 0.0 | morph4 |  | Lokomotive |  | dampf
+zug.steuerung | 8 | battle | steel | 0.0 | morph |  | Steuerung | steam, measured out | dampf
+maschine.lokomotive | 8 | battle | steel | 0.0 | morph |  |  |  | dampf
+zug.bremse | 6 | march | steel | 0.0 | morph |  |  |  | dampf
+zug.drehgestell | 6 | march | steel | 0.0 | morph |  |  |  | dampf
+zug.weiche | 6 | march | steel | 0.0 | morph |  | Weiche |  | dampf
+maschine.viertakt | 8 | battle | steel | 0.0 | morph4 |  | Viertakt | the fire moves inside | dampf
+maschine.differential | 6 | march | steel | 0.0 | morph |  |  |  | dampf
+maschine.drehbank | 6 | battle | steel | 0.0 | morph |  | Drehbank |  | dampf
+maschine.wankel | 6 | battle | steel | 0.0 | morph |  |  |  | dampf
+zug.diesel | 6 | march | steel | 0.0 | morph |  |  |  | dampf
+zug.finale | 8 | triumph | steel | 0.0 | morph4 |  |  |  | dampf
+maschine.zeppelin | 8 | dawn | steel | 0.0 | fade | III | Himmel | and then the machines left the ground | himmel
+luft.titel | 8 | elegy | steel | 0.0 | morph4 |  |  |  | himmel
+luft.sternmotor | 8 | march | steel | 0.0 | morph |  | Sternmotor |  | himmel
+luft.propeller | 6 | march | steel | 0.0 | morph |  |  |  | himmel
+luft.lader | 6 | march | steel | 0.0 | morph |  |  |  | himmel
+luft.vergaser | 6 | elegy | steel | 0.0 | morph |  |  |  | himmel
+luft.fahrwerk | 6 | elegy | steel | 0.0 | morph |  |  |  | himmel
+luft.klappen | 6 | elegy | steel | 0.0 | morph |  | Klappen | to fly slowly is the hardest | himmel
+luft.kreisel | 6 | dawn | steel | 0.0 | morph |  | Kreisel | the horizon held still | himmel
+maschine.turbine | 8 | march | steel | 0.0 | morph4 |  | Turbine |  | himmel
+luft.triebwerk | 6 | battle | steel | 0.0 | morph |  |  |  | himmel
+luft.nachbrenner | 8 | triumph | steel | 0.0 | morph |  |  |  | himmel
+land.fjord_dawn | 8 | dawn | sepia | 0.15 | fade |  |  |  | himmel
+land.valley_1939 | 8 | elegy | sepia | 0.2 | dissolve | 1939 | Das Tal | one valley, one town, the last evening of peace | himmel
+wehr.titel | 8 | elegy | steel | 0.0 | fade | IV | Krieg | the same hands, the same steel | krieg
+wehr.verschluss | 8 | march | steel | 0.0 | morph |  |  |  | krieg
+wehr.gasdruck | 6 | march | steel | 0.0 | morph |  |  |  | krieg
+wehr.mg | 6 | battle | steel | 0.0 | morph |  |  |  | krieg
+wehr.laufwerk | 8 | battle | steel | 0.0 | morph4 |  |  |  | krieg
+wehr.turm | 6 | march | steel | 0.0 | morph |  |  |  | krieg
+wehr.keilverschluss | 6 | battle | steel | 0.0 | morph |  |  |  | krieg
+wehr.ruecklauf | 6 | battle | steel | 0.0 | morph |  |  |  | krieg
+wehr.lenkgetriebe | 6 | march | steel | 0.0 | morph |  |  |  | krieg
+wehr.motor | 6 | battle | steel | 0.0 | morph |  |  |  | krieg
+wehr.finale | 8 | requiem | steel | 0.0 | morph4 |  |  |  | krieg
+land.steppe_armour | 8 | battle | sepia | 0.3 | fade | 1941 | Osten |  | krieg
+tauch.titel | 8 | elegy | steel | 0.0 | fade |  | Unter Wasser |  | krieg
+tauch.tauchzellen | 6 | elegy | steel | 0.0 | morph |  |  |  | krieg
+tauch.torpedo | 6 | battle | steel | 0.0 | morph |  |  |  | krieg
+tauch.sehrohr | 6 | elegy | steel | 0.0 | morph |  |  |  | krieg
+tauch.finale | 8 | requiem | steel | 0.0 | morph4 |  |  |  | krieg
+eyrie.bomber_stream | 8 | battle | ember | 0.3 | fade | 1943 |  | the bombers over the cities | krieg
+nightline.hamburg | 8 | battle | ember | 0.25 | dissolve | 1943 | Hamburg | the firestorm | krieg
+cathedra.dresden | 8 | requiem | ember | 0.3 | dissolve | 1945 | Dresden |  | krieg
+land.town_burning | 8 | requiem | ember | 0.2 | dissolve |  |  |  | krieg
+zero.rails | 8 | lament | ash | 0.85 | fade | 1942 - 1945 | Auschwitz-Birkenau | six million Jews murdered. Nie wieder. | null
+nightline.berlin_1945 | 6 | lament | ash | 0.45 | fade | 1945 | Berlin |  | null
+land.ruins | 8 | lament | ash | 0.35 | dissolve | Mai 1945 |  | the war is over | null
+zero.zero | 8 | clock | sepia | 0.2 | dissolve | 8. Mai 1945 | Stunde Null | zero hour | null
+zero.dawn | 6 | morning | sepia | 0.3 | fade | V | Trümmerfrauen | brick by brick | rechnen
+rechen.titel | 8 | dawn | steel | 0.0 | fade | VI | Rechnen | the machines learn to count | rechnen
+rechen.staffelwalze | 8 | elegy | steel | 0.0 | morph |  | Staffelwalze |  | rechnen
+rechen.sprossenrad | 6 | march | steel | 0.0 | morph |  |  |  | rechnen
+rechen.zehnerubertrag | 6 | march | steel | 0.0 | morph |  |  | 999 + 1 | rechnen
+rechen.rechenschieber | 6 | march | steel | 0.0 | morph |  |  |  | rechnen
+rechen.walzen | 6 | march | steel | 0.0 | morph |  |  |  | rechnen
+rechen.lochkarte | 6 | battle | steel | 0.0 | morph |  | Lochkarte |  | rechnen
+rechen.relais | 6 | battle | steel | 0.0 | morph |  | Relais | a click is a one | rechnen
+rechen.addierwerk | 6 | battle | steel | 0.0 | morph |  |  |  | rechnen
+rechen.trommel | 6 | battle | steel | 0.0 | morph |  |  |  | rechnen
+rechen.roehre | 6 | triumph | steel | 0.0 | morph |  |  |  | rechnen
+rechen.finale | 8 | triumph | steel | 0.0 | morph4 |  |  |  | rechnen
+maschine.finale | 8 | triumph | steel | 0.0 | morph4 | VII | Rückkehr | all of it, at once | rueckkehr
+luft.finale | 6 | triumph | steel | 0.0 | morph |  |  |  | rueckkehr
+uhr.kalender | 6 | march | steel | 0.0 | morph |  |  |  | rueckkehr
+uhr.chronograph | 6 | elegy | steel | 0.0 | morph |  |  |  | rueckkehr
+uhr.aufzug | 6 | elegy | steel | 0.0 | morph |  |  |  | rueckkehr
+uhr.tourbillon | 8 | dawn | steel | 0.0 | morph |  |  |  | rueckkehr
+uhr.finale | 12 | clock | steel | 0.0 | morph4 |  | Ende |  | rueckkehr

@@ -1,0 +1,162 @@
+// The game's content, in metres, kilograms, seconds and joules. Validated
+// at load (last-bevy:crates/core/src/content/validate.rs).
+[
+    (
+        id: "grenade.frag",
+        tier: 1.2,
+        tags: ["mil"],
+        name: "Fragmentation grenade",
+        short: Some("Frag grenade"),
+        description: "3.5-second fuse. Fragments ricochet like bullets; walls stop the blast.",
+        mass_kg: 0.4,
+        size_m: (0.064, 0.064),
+        footprint: (1, 1),
+        stack: None,
+        look: (
+            color: (0.3, 0.33, 0.28),
+            accent: (0.15, 0.15, 0.15),
+            material: "mild steel",
+            fill: Some(0.597),
+            profile: [
+                (
+                    part: Body,
+                    at_m: (-0.004, 0.0),
+                    size_m: (0.054, 0.054),
+                    round: true,
+                ),
+                (
+                    part: Body,
+                    at_m: (0.024, 0.0),
+                    size_m: (0.016, 0.022),
+                    material: Some("parkerized steel"),
+                ),
+                (
+                    part: Spoon,
+                    at_m: (0.004, 0.02),
+                    size_m: (0.05, 0.01),
+                    material: Some("parkerized steel"),
+                ),
+                (
+                    part: Pin,
+                    at_m: (0.022, -0.02),
+                    size_m: (0.018, 0.018),
+                    material: Some("parkerized steel"),
+                    round: true,
+                ),
+            ],
+        ),
+        kind: Grenade((
+            kind: Frag,
+            fuse_s: 3.5,
+            // An M67's charge: 185 g of Composition B, some 1.35 times
+            // TNT's blast (0.25 kg of TNT), in a smooth steel sphere of
+            // 0.18 kg, 64 mm across (TM 43-0001-29 / TM 9-1330-200-12).
+            // Composition B's Gurney velocity is 2.70 km/s (Cooper 1996,
+            // via references/gurney-equations.html), and its Mott constant
+            // on mild steel 0.0554 lb^1/2 in^-7/6, 2.71 in kg and metres
+            // (JMEM's, as Mazonka 2012 uses it). So its fragments fly at
+            // some 2.15 km/s, some 2,600 of them averaging 70 mg: 0.42 MJ
+            // in all.
+            blast: (charge_kg: 0.25, fill_kg: 0.185, gurney_mps: 2700.0, mott_b: 2.71, casing_material: "mild steel", casing_kg: 0.18, casing_m: 0.064),
+            smoke: None,
+        )),
+    ),
+    (
+        id: "grenade.smoke",
+        tier: 1.5,
+        tags: ["mil"],
+        name: "Smoke grenade",
+        description: "2-second fuse. A bounded smoke volume blocks sight and AI line of sight for a while; bullets pass.",
+        mass_kg: 0.45,
+        size_m: (0.145, 0.064),
+        footprint: (1, 1),
+        stack: None,
+        look: (
+            color: (0.55, 0.55, 0.5),
+            accent: (0.78, 0.7, 0.22),
+            material: "mild steel",
+            fill: Some(0.216),
+            profile: [
+                (
+                    part: Body,
+                    at_m: (-0.01, 0.0),
+                    size_m: (0.12, 0.06),
+                ),
+                (
+                    part: Body,
+                    at_m: (-0.03, 0.0),
+                    size_m: (0.02, 0.06),
+                    accent: true,
+                ),
+                (
+                    part: Body,
+                    at_m: (0.06, 0.0),
+                    size_m: (0.02, 0.032),
+                    material: Some("parkerized steel"),
+                ),
+                (
+                    part: Spoon,
+                    at_m: (0.03, 0.024),
+                    size_m: (0.07, 0.009),
+                    material: Some("parkerized steel"),
+                ),
+                (
+                    part: Pin,
+                    at_m: (0.062, -0.022),
+                    size_m: (0.018, 0.018),
+                    material: Some("parkerized steel"),
+                    round: true,
+                ),
+            ],
+        ),
+        kind: Grenade((
+            kind: Smoke,
+            fuse_s: 2.0,
+            blast: (charge_kg: 0.0, fill_kg: 0.0, gurney_mps: 0.0, mott_b: 0.0, casing_material: "mild steel", casing_kg: 0.0, casing_m: 0.0),
+            // The smoke it lets out into the air (air.ron: its particles), as
+            // an M18's: 11.5 oz (0.326 kg) of mixture burning 50 to 90 s
+            // (taken as 70), some 45 % of it the dye that goes up as smoke
+            // (the coloured mixtures' 40 to 50 %).
+            smoke: Some((kg: 0.15, burn_s: 70.0)),
+        )),
+    ),
+    (
+        id: "grenade.mini",
+        name: "Mini grenade",
+        description: "A small fragmentation grenade: less blast, thrown further.",
+        mass_kg: 0.25,
+        size_m: (0.05, 0.05),
+        footprint: (1, 1),
+        stack: None,
+        tier: 2.0,
+        tags: ["mil"],
+        look: (color: (0.3, 0.33, 0.28), accent: (0.15, 0.15, 0.15), material: "mild steel", fill: Some(0.6)),
+        kind: Grenade((kind: Frag, fuse_s: 3.0, blast: (charge_kg: 0.12, fill_kg: 0.09, gurney_mps: 2700.0, mott_b: 2.71, casing_material: "mild steel", casing_kg: 0.1, casing_m: 0.05))),
+    ),
+    (
+        id: "grenade.egg",
+        name: "Egg grenade",
+        description: "A stubby old egg grenade.",
+        mass_kg: 0.4,
+        size_m: (0.06, 0.06),
+        footprint: (1, 1),
+        stack: None,
+        tier: 0.3,
+        tags: ["old"],
+        look: (color: (0.3, 0.36, 0.3), accent: (0.15, 0.15, 0.15), material: "cast iron", fill: Some(0.6)),
+        kind: Grenade((kind: Frag, fuse_s: 4.0, blast: (charge_kg: 0.2, fill_kg: 0.14, gurney_mps: 2200.0, mott_b: 3.2, casing_material: "cast iron", casing_kg: 0.22, casing_m: 0.062))),
+    ),
+    (
+        id: "grenade.stick",
+        name: "Stick grenade",
+        description: "A long-handled stick grenade.",
+        mass_kg: 0.6,
+        size_m: (0.09, 0.06),
+        footprint: (1, 1),
+        stack: None,
+        tier: 0.1,
+        tags: ["old"],
+        look: (color: (0.3, 0.26, 0.18), accent: (0.15, 0.12, 0.08), material: "mild steel", fill: Some(0.6)),
+        kind: Grenade((kind: Frag, fuse_s: 5.0, blast: (charge_kg: 0.18, fill_kg: 0.15, gurney_mps: 2000.0, mott_b: 3.0, casing_material: "mild steel", casing_kg: 0.12, casing_m: 0.06))),
+    ),
+]

@@ -1,0 +1,609 @@
+//! Playing a demo's score on gameta's audio stack (`score`, `play`): the
+//! [`Pump`] that rides the mix (kick ducking, swells,
+//! the master's gain), measures twelve frequency bands for the pictures and
+//! loops the explore mode's groove; the [`Player`] on the sound card; WAV
+//! export; and the small helpers every score is written with.
+//!
+//! The mixer has no sidechain, so a score ducks its pads and basses on the
+//! kick by riding their strip levels in [`Score::ride`].
+
+use score as song;
+use score::inst as instruments;
+use score::seq as mixer;
+use score::{Note, Song, Sound};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+pub const BANDS: usize = 12;
+/// Band levels, roughly 0..1, from 40 Hz to 12 kHz.
+pub type Levels = [f32; BANDS];
+pub const SR: f32 = 44_100.0;
+/// Ticks per beat, a bar of four beats, a sixteenth.
+pub const T: u32 = 960;
+pub const BAR: u32 = 4 * T;
+pub const S16: u32 = T / 4;
+
+/// A demo's soundtrack.
+pub trait Score: Sync {
+    /// The song (its tempo is the song's `bpm`).
+    fn song(&self) -> Song;
+    /// Its length in bars of four beats.
+    fn bars(&self) -> f64;
+    /// The bars the explore mode loops between.
+    fn groove(&self) -> (f64, f64);
+    /// Sets the strips' levels for the moment at `beat` (kick ducking,
+    /// swells); called every 128 frames.
+    fn ride(&self, beat: f64, seq: &mut mixer::Seq);
+    /// The master's gain at `beat` (breaths, fades).
+    fn gain(&self, _beat: f64) -> f32 {
+        1.0
+    }
+    /// Its tempo map: the clock the pictures read.
+    fn tempo(&self) -> crate::clock::TempoMap {
+        crate::clock::TempoMap::steady(f64::from(self.song().bpm))
+    }
+}
+
+/// Seconds of a bar at `bpm`.
+pub fn bar_seconds(bpm: f32) -> f64 {
+    240.0 / f64::from(bpm)
+}
+
+/// The length of `score` in seconds.
+pub fn length(score: &dyn Score) -> f64 {
+    score.bars() * bar_seconds(score.song().bpm)
+}
+
+// ---------------------------------------------------------------- sections
+
+/// Bars `from..to` of `score`, played from bar `at` of a [`Sections`]
+/// score, at its level `gain`.
+#[derive(Clone, Copy)]
+pub struct Section {
+    pub score: &'static dyn Score,
+    pub from: f64,
+    pub to: f64,
+    pub at: f64,
+    pub gain: f32,
+}
+
+impl Section {
+    fn end(&self) -> f64 {
+        self.at + (self.to - self.from)
+    }
+}
+
+/// A score built from sections of others, laid end to end on one tempo
+/// map: a mixed timeline (JOURNEY) follows its layers musically, each
+/// layer's own music under it, every section at the common tempo (`bpm`)
+/// and riding its strips as its own score does. Sections fade over
+/// `blend` bars at the joins, and the whole fades out over its last bar.
+pub struct Sections {
+    pub bpm: f32,
+    pub parts: &'static [Section],
+    pub blend: f64,
+    pub groove: (f64, f64),
+}
+
+impl Sections {
+    /// The section playing at `beat`, and the beat in its own score.
+    fn at(&self, beat: f64) -> Option<(&Section, f64)> {
+        let bar = beat / 4.0;
+        self.parts
+            .iter()
+            .rev()
+            .find(|p| bar >= p.at)
+            .map(|p| (p, (bar - p.at + p.from) * 4.0))
+    }
+}
+
+impl Score for Sections {
+    fn song(&self) -> Song {
+        let bar_ticks = song::BAR * song::TICKS;
+        let mut out = self
+            .parts
+            .first()
+            .map(|p| p.score.song())
+            .unwrap_or_default();
+        out.bpm = self.bpm;
+        out.tracks.clear();
+        for p in self.parts {
+            let src = p.score.song();
+            let (from, to) = (
+                (p.from * f64::from(bar_ticks)) as u32,
+                (p.to * f64::from(bar_ticks)) as u32,
+            );
+            let shift = (p.at * f64::from(bar_ticks)) as i64 - i64::from(from);
+            for t in src.tracks {
+                let mut notes: Vec<Note> = Vec::new();
+                for c in &t.clips {
+                    let start = c.at * bar_ticks;
+                    for n in c.notes.iter() {
+                        let at = start + n.at;
+                        if at >= from && at < to {
+                            let moved = i64::from(at) + shift;
+                            notes.push(Note {
+                                at: u32::try_from(moved).unwrap_or(0),
+                                len: n.len.min(to - at),
+                                loud: n.loud * p.gain,
+                                ..*n
+                            });
+                        }
+                    }
+                }
+                if notes.is_empty() {
+                    continue;
+                }
+                notes.sort_by_key(|n| n.at);
+                let first_bar = notes.first().map(|n| n.at / bar_ticks).unwrap_or(0);
+                let last_bar = notes
+                    .last()
+                    .map(|n| (n.at + n.len) / bar_ticks + 1)
+                    .unwrap_or(first_bar + 1);
+                for n in &mut notes {
+                    n.at -= first_bar * bar_ticks;
+                }
+                let mut track = t.clone();
+                track.clips = vec![song::Clip {
+                    at: first_bar,
+                    bars: last_bar - first_bar,
+                    notes: notes.into(),
+                    frozen: true,
+                }];
+                out.tracks.push(track);
+            }
+        }
+        out.chords = vec![0; self.bars().ceil() as usize];
+        out
+    }
+
+    fn bars(&self) -> f64 {
+        self.parts.iter().map(Section::end).fold(0.0, f64::max)
+    }
+
+    fn groove(&self) -> (f64, f64) {
+        self.groove
+    }
+
+    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
+        if let Some((p, own)) = self.at(beat) {
+            p.score.ride(own, seq);
+        }
+    }
+
+    fn gain(&self, beat: f64) -> f32 {
+        let bar = beat / 4.0;
+        let Some((p, own)) = self.at(beat) else {
+            return 0.0;
+        };
+        let blend = self.blend.max(1e-3);
+        let edge = ((bar - p.at) / blend)
+            .min((p.end() - bar) / blend)
+            .clamp(0.0, 1.0);
+        let next = self
+            .parts
+            .iter()
+            .any(|q| q.at >= p.end() - 1e-6 && q.at < p.end() + 1e-6);
+        let fade_out = if next {
+            edge.max(0.5)
+        } else {
+            ((self.bars() - bar) / 1.0).clamp(0.0, 1.0)
+        };
+        let fade_in = if p.at <= 1e-6 { 1.0 } else { edge.max(0.5) };
+        p.score.gain(own) * (fade_in.min(fade_out)) as f32
+    }
+
+    fn tempo(&self) -> crate::clock::TempoMap {
+        crate::clock::TempoMap::steady(f64::from(self.bpm))
+    }
+}
+
+// ---------------------------------------------------------------- notes
+
+/// A loudness wobble of 0.9..1 that is the same every run for (a, b).
+pub fn humanize(a: u32, b: u32) -> f32 {
+    let mut x = a.wrapping_mul(0x9E37_79B9) ^ b.wrapping_mul(0x85EB_CA6B);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12;
+    0.9 + 0.1 * (x as f32 / u32::MAX as f32)
+}
+
+/// A pitched note at tick `at` lasting `len` ticks.
+pub fn pitch(at: u32, len: u32, midi: i32, loud: f32) -> Note {
+    Note {
+        at,
+        len,
+        sound: Sound::Pitch(midi as f32),
+        loud: loud.clamp(0.0, 1.0),
+    }
+}
+
+/// A drum hit of gameta's drum `word` ("k", "s", "h", ...) at tick `at`,
+/// humanized; `None` for a word the kits don't have.
+pub fn hit(at: u32, word: &str, loud: f32) -> Option<Note> {
+    instruments::drum(word).map(|sound| Note {
+        at,
+        len: S16,
+        sound,
+        loud: (loud * humanize(at, word.len() as u32)).clamp(0.0, 1.0),
+    })
+}
+
+/// Seconds at tick `ticks` of a song at `bpm`.
+pub fn seconds(ticks: u32, bpm: f32) -> f64 {
+    f64::from(ticks) / f64::from(T) * 60.0 / f64::from(bpm)
+}
+
+/// When `notes` start, in seconds, sorted, each moment once.
+pub fn onsets(notes: &[Note], bpm: f32) -> Vec<f64> {
+    let mut v: Vec<f64> = notes.iter().map(|n| seconds(n.at, bpm)).collect();
+    v.sort_by(f64::total_cmp);
+    v.dedup();
+    v
+}
+
+/// Seconds since the last moment of `list` (sorted) at or before `t`.
+pub fn since(list: &[f64], t: f64) -> Option<f64> {
+    let i = list.partition_point(|&x| x <= t);
+    i.checked_sub(1).and_then(|j| list.get(j)).map(|&x| t - x)
+}
+
+/// An envelope that is 1 at each moment of `list` and decays at `rate`.
+pub fn envelope(list: &[f64], t: f64, rate: f64) -> f32 {
+    since(list, t)
+        .map(|a| (-a * rate).exp() as f32)
+        .unwrap_or(0.0)
+}
+
+// ---------------------------------------------------------------- analysis
+
+/// Twelve band-pass filters (40 Hz .. 12 kHz) and their levels.
+struct Bands {
+    state: [(f32, f32); BANDS],
+    coef: [(f32, f32); BANDS],
+    energy: [f32; BANDS],
+    frames: u32,
+}
+
+impl Bands {
+    fn new() -> Bands {
+        let mut coef = [(0.0, 0.0); BANDS];
+        for (i, c) in coef.iter_mut().enumerate() {
+            let f = 40.0 * (12000.0f32 / 40.0).powf(i as f32 / (BANDS - 1) as f32);
+            let g = (std::f32::consts::PI * f / SR).tan();
+            *c = (g, 1.4);
+        }
+        Bands {
+            state: [(0.0, 0.0); BANDS],
+            coef,
+            energy: [0.0; BANDS],
+            frames: 0,
+        }
+    }
+
+    fn feed(&mut self, x: f32) {
+        for ((s, &(g, k)), e) in self
+            .state
+            .iter_mut()
+            .zip(&self.coef)
+            .zip(self.energy.iter_mut())
+        {
+            let a1 = 1.0 / (1.0 + g * (g + k));
+            let v3 = x - s.1;
+            let v1 = a1 * s.0 + g * a1 * v3;
+            let v2 = s.1 + g * v1;
+            s.0 = 2.0 * v1 - s.0;
+            s.1 = 2.0 * v2 - s.1;
+            *e += v1 * v1;
+        }
+        self.frames += 1;
+    }
+
+    /// The levels since the last take, roughly 0..1, and a fresh start.
+    fn take(&mut self) -> Levels {
+        let n = self.frames.max(1) as f32;
+        let mut out = [0.0; BANDS];
+        for (o, e) in out.iter_mut().zip(self.energy.iter_mut()) {
+            *o = ((*e / n).sqrt() * 6.0).min(1.5);
+            *e = 0.0;
+        }
+        self.frames = 0;
+        out
+    }
+}
+
+const SLOT_FRAMES: u64 = 512;
+const SLOTS: usize = 1024;
+
+/// Band levels by song position, written by the render thread a little
+/// ahead of the speakers, read by the pictures at the time they show.
+pub struct Spectrum {
+    ring: Vec<AtomicU32>,
+}
+
+impl Default for Spectrum {
+    fn default() -> Spectrum {
+        Spectrum {
+            ring: (0..SLOTS * BANDS).map(|_| AtomicU32::new(0)).collect(),
+        }
+    }
+}
+
+impl Spectrum {
+    fn put(&self, frame: u64, levels: &Levels) {
+        let slot = (frame / SLOT_FRAMES) as usize % SLOTS;
+        for (i, l) in levels.iter().enumerate() {
+            if let Some(a) = self.ring.get(slot * BANDS + i) {
+                a.store(l.to_bits(), Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub fn at(&self, seconds: f64) -> Levels {
+        let slot = ((seconds.max(0.0) * f64::from(SR)) as u64 / SLOT_FRAMES) as usize % SLOTS;
+        let mut out = [0.0; BANDS];
+        for (i, o) in out.iter_mut().enumerate() {
+            *o = self
+                .ring
+                .get(slot * BANDS + i)
+                .map(|a| f32::from_bits(a.load(Ordering::Relaxed)))
+                .unwrap_or(0.0);
+        }
+        out
+    }
+}
+
+// ---------------------------------------------------------------- the mix
+
+/// The sequencer, ridden by its score, plus the band meter.
+pub struct Pump {
+    score: &'static dyn Score,
+    seq: mixer::Seq,
+    bpm: f32,
+    /// Beats to loop between, in the explore mode.
+    looped: Option<(f64, f64)>,
+    bands: Bands,
+    spectrum: Arc<Spectrum>,
+}
+
+impl Pump {
+    pub fn new(score: &'static dyn Score, spectrum: Arc<Spectrum>) -> Pump {
+        let song = score.song();
+        let mut seq = mixer::Seq::of(&song);
+        seq.looping = false;
+        seq.warm();
+        Pump {
+            score,
+            seq,
+            bpm: song.bpm,
+            looped: None,
+            bands: Bands::new(),
+            spectrum,
+        }
+    }
+
+    fn frame(&self) -> u64 {
+        (self.seq.beat * 60.0 / f64::from(self.bpm) * f64::from(SR)).max(0.0) as u64
+    }
+
+    /// Moves the song to `seconds`.
+    pub fn seek_seconds(&mut self, seconds: f64) {
+        self.seq.seek(seconds.max(0.0) * f64::from(self.bpm) / 60.0);
+    }
+}
+
+impl play::Render for Pump {
+    fn render(&mut self, out: &mut [f32]) {
+        for chunk in out.chunks_mut(128) {
+            if let Some((a, b)) = self.looped
+                && self.seq.beat >= b
+            {
+                self.seq.seek(a);
+            }
+            self.score.ride(self.seq.beat, &mut self.seq);
+            let g0 = self.score.gain(self.seq.beat);
+            let before = self.frame();
+            play::Render::render(&mut self.seq, chunk);
+            let g1 = self.score.gain(self.seq.beat);
+            let frames = (chunk.len() / 2).max(1) as f32;
+            for (j, fr) in chunk.chunks_mut(2).enumerate() {
+                let g = g0 + (g1 - g0) * j as f32 / frames;
+                for x in fr.iter_mut() {
+                    *x *= g;
+                }
+                if let [l, r] = fr {
+                    self.bands.feed(0.5 * (*l + *r));
+                }
+            }
+            if self.frame() / SLOT_FRAMES != before / SLOT_FRAMES {
+                let levels = self.bands.take();
+                self.spectrum.put(before, &levels);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- playback
+
+/// The one music output of the program: a score plays on it, and a
+/// screen that plays another swaps it in.
+pub struct Player {
+    out: play::Out,
+    music: Option<(play::Music<Pump>, f32)>,
+    spectrum: Arc<Spectrum>,
+}
+
+impl Player {
+    /// The sound card (silent at real time with `mute`, with `GAMETA_MUTE`
+    /// set, or when no device opens).
+    pub fn new(mute: bool) -> Player {
+        Player {
+            out: if mute {
+                play::Out::silent()
+            } else {
+                play::Out::start()
+            },
+            music: None,
+            spectrum: Arc::new(Spectrum::default()),
+        }
+    }
+
+    /// What the playing score's band levels are written into.
+    pub fn spectrum(&self) -> Arc<Spectrum> {
+        self.spectrum.clone()
+    }
+
+    /// Plays `pump` (made for [`Player::spectrum`]) instead of whatever
+    /// played.
+    pub fn play(&mut self, pump: Pump) {
+        let bpm = pump.bpm;
+        self.music = None;
+        self.music = Some((self.out.music(pump), bpm));
+    }
+
+    /// Plays `score` from `start_at` seconds.
+    pub fn start(&mut self, score: &'static dyn Score, start_at: f64) {
+        let mut pump = Pump::new(score, self.spectrum());
+        pump.seek_seconds(start_at);
+        self.play(pump);
+    }
+
+    /// Silence.
+    pub fn stop(&mut self) {
+        self.music = None;
+    }
+
+    /// Seconds of song now coming out of the speakers, if known.
+    pub fn seconds(&self) -> Option<f64> {
+        let (music, bpm) = self.music.as_ref()?;
+        let beat = music.try_with(|p| p.seq.beat)?;
+        let behind = music.lag().unwrap_or(0.0) + self.out.latency().unwrap_or(0.0);
+        Some(beat * 60.0 / f64::from(*bpm) - f64::from(behind))
+    }
+
+    fn with(&self, f: impl FnOnce(&mut Pump)) {
+        if let Some((music, _)) = &self.music {
+            music.with(f);
+        }
+    }
+
+    pub fn seek(&self, seconds: f64) {
+        self.with(move |p| p.seek_seconds(seconds));
+    }
+
+    /// Loop bars `from..to` from now on (the explore mode's groove).
+    pub fn loop_bars(&self, from: f64, to: f64) {
+        self.with(move |p| {
+            p.looped = Some((from * 4.0, to * 4.0));
+            p.seq.seek(from * 4.0);
+            p.seq.playing = true;
+        });
+    }
+
+    pub fn unloop(&self) {
+        self.with(|p| p.looped = None);
+    }
+
+    pub fn pause(&self, paused: bool) {
+        self.with(move |p| p.seq.playing = !paused);
+    }
+}
+
+/// Band levels at `seconds`, rendered offline (for screenshots, which have
+/// no audio device).
+pub fn offline_levels(score: &'static dyn Score, seconds: f64) -> Levels {
+    let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
+    pump.seek_seconds(seconds - 0.3);
+    let mut buf = vec![0.0f32; (0.3 * SR) as usize * 2];
+    play::Render::render(&mut pump, &mut buf);
+    pump.bands = Bands::new();
+    let mut tail = vec![0.0f32; (0.05 * SR) as usize * 2];
+    play::Render::render(&mut pump, &mut tail);
+    pump.bands.take()
+}
+
+/// Seconds the WAV runs on past the song, so its last notes ring out.
+const WAV_TAIL: f64 = 4.0;
+
+/// The whole soundtrack as the speakers hear it (the ride, the master's
+/// gain and the output's curve), to a 44.1 kHz stereo WAV file.
+pub fn write_wav(score: &'static dyn Score, path: &str) -> Result<(), String> {
+    let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
+    let frames = ((length(score) + WAV_TAIL) * f64::from(SR)) as usize;
+    let mut samples = vec![0.0f32; frames * 2];
+    for chunk in samples.chunks_mut(4096) {
+        play::Render::render(&mut pump, chunk);
+        for x in chunk.iter_mut() {
+            *x = play::soft(*x);
+        }
+    }
+    play::wav::write(std::path::Path::new(path), &samples).map_err(|e| format!("{path}: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use score::Track;
+
+    /// One bar of kicks on gameta's kit, ducking nothing.
+    struct Kicks;
+
+    impl Score for Kicks {
+        fn song(&self) -> Song {
+            let notes: Vec<Note> = (0..16).filter_map(|i| hit(i * T, "k", 1.0)).collect();
+            let mut tracks = Vec::new();
+            if let Some(kit) = instruments::Instrument::named("tight kit") {
+                let mut t = Track::new(1, "kick", kit);
+                t.set_notes(notes);
+                tracks.push(t);
+            }
+            Song {
+                bpm: 120.0,
+                chords: vec![0; 4],
+                tracks,
+                ..Song::default()
+            }
+        }
+        fn bars(&self) -> f64 {
+            4.0
+        }
+        fn groove(&self) -> (f64, f64) {
+            (0.0, 4.0)
+        }
+        fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
+    }
+
+    /// What the render thread renders reaches the pictures' analyser at
+    /// the song time it belongs to.
+    #[test]
+    fn spectrum_follows_the_render() {
+        let spectrum = Arc::new(Spectrum::default());
+        let mut pump = Pump::new(&Kicks, spectrum.clone());
+        pump.seek_seconds(2.0);
+        let mut buf = vec![0.0f32; SR as usize * 2];
+        play::Render::render(&mut pump, &mut buf);
+        let levels = spectrum.at(2.5);
+        assert!(levels.iter().any(|l| *l > 0.05), "levels {levels:?}");
+        assert!(spectrum.at(7.0).iter().all(|l| *l == 0.0));
+        assert!(offline_levels(&Kicks, 2.5).iter().any(|l| *l > 0.05));
+    }
+
+    #[test]
+    fn envelopes_decay_from_each_hit() {
+        let list = onsets(
+            &[
+                pitch(T, 1, 60, 1.0),
+                pitch(0, 1, 60, 1.0),
+                pitch(T, 1, 62, 1.0),
+            ],
+            120.0,
+        );
+        assert_eq!(list, vec![0.0, 0.5]);
+        assert_eq!(since(&list, 0.75), Some(0.25));
+        assert_eq!(since(&[], 1.0), None);
+        assert!((envelope(&list, 0.5, 7.0) - 1.0).abs() < 1e-6);
+        assert!(envelope(&list, 0.9, 7.0) < 0.1);
+        assert_eq!(length(&Kicks), 8.0);
+    }
+}

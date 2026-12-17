@@ -1,0 +1,5 @@
+// Shoulder (+z) to elbow.
+(steps: [
+    (Bar((0.0, 0.0, 4.8), (0.0, 0.0, -4.8), 2.1), Add(Sleeve, 0)),
+    (Round((1.0, 0.0, 0.0), (1.8, 2.0, 2.5)), Paint(SleeveB, 0)),
+])

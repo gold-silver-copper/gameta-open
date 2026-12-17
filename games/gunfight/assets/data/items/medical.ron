@@ -1,0 +1,247 @@
+// The game's content, in metres, kilograms, seconds and joules. Validated
+// at load (last-bevy:crates/core/src/content/validate.rs).
+[
+    (
+        id: "med.bandage",
+        tier: 1.0,
+        tags: ["mil", "civ"],
+        name: "Pressure dressing",
+        short: Some("Press. dress"),
+        description: "Gauze packed into a wound while it is pressed on: it stops what bleeds there, a wound at a time, until it is used up.",
+        mass_kg: 0.06,
+        size_m: (0.12, 0.08),
+        footprint: (1, 1),
+        stack: None,
+        look: (
+            color: (0.92, 0.91, 0.86),
+            accent: (0.8, 0.16, 0.18),
+            material: "gauze",
+            fill: Some(0.679),
+            profile: [
+                (
+                    part: Body,
+                    at_m: (-0.012, 0.0),
+                    size_m: (0.075, 0.07),
+                ),
+                (
+                    part: Spiral,
+                    at_m: (0.03, 0.0),
+                    size_m: (0.022, 0.07),
+                    round: true,
+                ),
+                (
+                    part: Body,
+                    at_m: (0.048, -0.014),
+                    size_m: (0.022, 0.04),
+                ),
+            ],
+        ),
+        kind: Medical((
+            treatment: Dressing,
+            // The hands to the region and back.
+            use_time_s: 1.0,
+            // Its gauze, 0.06 kg at 300 kg/m³ (materials.ron's), packed a
+            // voxel at a time, a third of it a second.
+            pool: Some((percent_per_s: 11.111, gauze_ml: 200.0)),
+        )),
+    ),
+    (
+        id: "med.medkit",
+        tier: 1.0,
+        tags: ["mil", "civ"],
+        name: "Medkit",
+        description: "A trauma kit's dressings, packed into wounds while it is held: it stops what bleeds there, a wound at a time.",
+        mass_kg: 0.4,
+        size_m: (0.25, 0.18),
+        footprint: (2, 2),
+        stack: None,
+        look: (
+            color: (0.62, 0.14, 0.14),
+            accent: (0.93, 0.93, 0.9),
+            material: "nylon webbing",
+            fill: Some(0.0929),
+            profile: [
+                (
+                    part: Body,
+                    at_m: (0.0, 0.0),
+                    size_m: (0.24, 0.17),
+                ),
+                (
+                    part: Zip,
+                    at_m: (0.0, 0.072),
+                    size_m: (0.22, 0.012),
+                    material: Some("glass-filled nylon"),
+                ),
+                (
+                    part: Cross,
+                    at_m: (0.0, -0.005),
+                    size_m: (0.06, 0.06),
+                    material: Some("nylon fabric"),
+                    accent: true,
+                ),
+                (
+                    part: Strap,
+                    at_m: (0.0, -0.08),
+                    size_m: (0.1, 0.016),
+                ),
+            ],
+        ),
+        kind: Medical((
+            treatment: Medkit,
+            // The hands to the region and back.
+            use_time_s: 1.0,
+            // Its dressings' gauze, half its weight (0.2 kg at 300 kg/m³)
+            // [U], packed at a tenth of it a second.
+            pool: Some((percent_per_s: 10.0, gauze_ml: 667.0)),
+        )),
+    ),
+    (
+        id: "med.tourniquet",
+        tier: 1.0,
+        tags: ["mil", "civ"],
+        name: "Tourniquet",
+        description: "A band round an arm or a leg: nothing below it bleeds while it is on.",
+        mass_kg: 0.09,
+        size_m: (0.15, 0.05),
+        footprint: (1, 1),
+        stack: None,
+        look: (
+            color: (0.12, 0.12, 0.11),
+            accent: (0.75, 0.12, 0.12),
+            material: "nylon webbing",
+            fill: Some(0.502),
+            profile: [
+                (
+                    part: Strap,
+                    at_m: (0.0, 0.0),
+                    size_m: (0.15, 0.03),
+                ),
+                (
+                    part: Buckle,
+                    at_m: (-0.064, 0.0),
+                    size_m: (0.018, 0.036),
+                    material: Some("parkerized steel"),
+                ),
+                (
+                    part: Handle,
+                    at_m: (0.012, 0.0),
+                    size_m: (0.012, 0.05),
+                    material: Some("glass-filled nylon"),
+                ),
+                (
+                    part: Body,
+                    at_m: (0.052, 0.0),
+                    size_m: (0.03, 0.022),
+                    material: Some("glass-filled nylon"),
+                    accent: true,
+                ),
+            ],
+        ),
+        kind: Medical((
+            treatment: Tourniquet,
+            use_time_s: 4.0,
+        )),
+    ),
+    (
+        id: "med.hemostatic",
+        tier: 1.0,
+        tags: ["mil", "civ"],
+        name: "Hemostatic dressing",
+        short: Some("Hemo dress"),
+        description: "Gauze with a clotting agent, packed into a wound while it is pressed on: it stops what bleeds there, a wound at a time.",
+        mass_kg: 0.04,
+        size_m: (0.13, 0.08),
+        footprint: (1, 1),
+        stack: None,
+        look: (
+            color: (0.9, 0.72, 0.22),
+            accent: (0.8, 0.15, 0.15),
+            material: "gauze",
+            fill: Some(0.364),
+            profile: [
+                (
+                    part: Body,
+                    at_m: (0.0, 0.0),
+                    size_m: (0.12, 0.07),
+                ),
+                (
+                    part: Seam,
+                    at_m: (-0.056, 0.0),
+                    size_m: (0.008, 0.07),
+                ),
+                (
+                    part: Seam,
+                    at_m: (0.056, 0.0),
+                    size_m: (0.008, 0.07),
+                ),
+                (
+                    part: Cross,
+                    at_m: (0.0, 0.0),
+                    size_m: (0.03, 0.03),
+                    accent: true,
+                ),
+            ],
+        ),
+        kind: Medical((
+            treatment: Hemostatic,
+            // The hands to the region and back.
+            use_time_s: 1.0,
+            // Its gauze, 0.04 kg at 300 kg/m³, packed at an eighth of it
+            // a second.
+            pool: Some((percent_per_s: 12.5, gauze_ml: 133.0)),
+        )),
+    ),
+    (
+        id: "med.gauze_roll",
+        name: "Gauze roll",
+        description: "A roll of plain gauze.",
+        mass_kg: 0.05,
+        size_m: (0.08, 0.05),
+        footprint: (1, 1),
+        stack: None,
+        tier: 0.0,
+        tags: ["mil", "civ"],
+        look: (color: (0.3, 0.32, 0.25), accent: (0.8, 0.2, 0.2), material: "gauze", fill: Some(0.5)),
+        kind: Medical((treatment: Dressing, use_time_s: 1.2, pool: Some((percent_per_s: 9.0, gauze_ml: 120.0)))),
+    ),
+    (
+        id: "med.field_dressing",
+        name: "Field dressing",
+        description: "A large field dressing.",
+        mass_kg: 0.15,
+        size_m: (0.15, 0.1),
+        footprint: (1, 1),
+        stack: None,
+        tier: 1.2,
+        tags: ["mil", "civ"],
+        look: (color: (0.3, 0.32, 0.25), accent: (0.8, 0.2, 0.2), material: "gauze", fill: Some(0.5)),
+        kind: Medical((treatment: Dressing, use_time_s: 1.0, pool: Some((percent_per_s: 12.0, gauze_ml: 300.0)))),
+    ),
+    (
+        id: "med.hemostat_gauze",
+        name: "Haemostatic gauze",
+        short: Some("Hemo gauze"),
+        description: "Gauze with a clotting agent: stops the worst bleeding fast.",
+        mass_kg: 0.1,
+        size_m: (0.12, 0.08),
+        footprint: (1, 1),
+        stack: None,
+        tier: 2.8,
+        tags: ["mil", "civ"],
+        look: (color: (0.3, 0.32, 0.25), accent: (0.8, 0.2, 0.2), material: "gauze", fill: Some(0.5)),
+        kind: Medical((treatment: Hemostatic, use_time_s: 1.5, pool: Some((percent_per_s: 25.0, gauze_ml: 250.0)))),
+    ),
+    (
+        id: "med.medkit_large",
+        name: "Trauma kit",
+        description: "A large trauma kit: many wounds.",
+        mass_kg: 0.9,
+        size_m: (0.25, 0.18),
+        footprint: (2, 2),
+        stack: None,
+        tier: 2.4,
+        tags: ["mil"],
+        look: (color: (0.3, 0.32, 0.25), accent: (0.8, 0.2, 0.2), material: "gauze", fill: Some(0.5)),
+        kind: Medical((treatment: Medkit, use_time_s: 1.2, pool: Some((percent_per_s: 8.0, gauze_ml: 900.0)))),
+    ),
+]

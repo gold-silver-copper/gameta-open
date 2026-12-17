@@ -1,0 +1,6 @@
+// A ball cap: a crown and a peak.
+(steps: [
+    (Round((0.0, 0.0, 2.0), (3.5, 3.5, 2.0)), Add(Helmet, 0)),
+    (Box((-9, -9, -9), (9, 9, 1)), Cut),
+    (Box((3, -2, 2), (6, 1, 2)), Add(Helmet, -1)),
+])

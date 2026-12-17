@@ -1,0 +1,16 @@
+[package]
+name = "gunfight-sound"
+version.workspace = true
+edition.workspace = true
+
+# The step's events heard through gameta's one sound output (play).
+# Reads `sim`; never `draw`.
+[dependencies]
+gunfight-sim = { workspace = true }
+glam = { workspace = true }
+dsp = { workspace = true }
+play = { workspace = true }
+sfx = { workspace = true }
+
+[lints]
+workspace = true

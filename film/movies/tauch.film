@@ -1,0 +1,17 @@
+# UNTERWASSER: the engineering of the deep.
+title UNTERWASSER
+bpm 125
+music electro
+# set | bars | mood | tint | sepia | cut | year | title | line
+tauch.titel            | 8    | dawn    | steel | 0.0   | fade     |      | U N T E R W A S S E R | the engineering of the deep
+tauch.druckkoerper     | 8    | elegy   | steel | 0.0   | fade     | I    | Druckkörper | the pressure hull and its frames
+tauch.tauchzellen      | 6    | march   | steel | 0.0   | dissolve | II   | Tauchzellen | vents open, the sea comes in; air blows it out
+tauch.tiefenruder      | 8    | march   | steel | 0.0   | fade     | III  | Tiefenruder | handwheels, rods, hydroplanes: down by the head
+tauch.antrieb          | 8    | battle  | steel | 0.0   | fade     | IV   | Diesel-elektrisch | diesel on the surface, batteries below
+tauch.schnorchel       | 6    | elegy   | steel | 0.0   | dissolve | V    | Schnorchel | air from above the waves
+tauch.sehrohr          | 8    | march   | steel | 0.0   | fade     | VI   | Sehrohr | prisms and lenses up the mast
+tauch.kreisel          | 8    | battle  | steel | 0.0   | fade     | VII  | Kreiselkompass | north without a magnet
+tauch.torpedo          | 6    | elegy   | steel | 0.0   | dissolve | VIII | Torpedo | contra-rotating screws and a gyro
+tauch.sonar            | 8    | battle  | steel | 0.0   | fade     | IX   | Horchgerät | listening to the sea
+tauch.luke             | 8    | requiem | steel | 0.0   | fade     | X    | Druckluke | dogs out, and the sea presses it shut
+tauch.finale           | 12   | triumph | steel | 0.0   | fade     |      | Ende | a whole boat, cut open

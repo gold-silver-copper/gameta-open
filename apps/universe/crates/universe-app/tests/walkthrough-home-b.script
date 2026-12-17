@@ -1,0 +1,46 @@
+# b: the order of everything, from mathematics up: each level and its branches a short list,
+# each opening its lenses in order. One key (O) from any lens; Escape back to it.
+frames 2
+wait screen=way
+key tap PageDown
+wait shelf=algebra
+frames 2
+shot b01-algebra.png
+key tap PageDown
+key tap PageDown
+key tap PageDown
+key tap PageDown
+wait shelf=series
+key tap ArrowDown
+key tap ArrowDown
+frames 2
+shot b02-series.png
+key tap Enter
+wait screen=lens
+frames 120
+shot b03-a-series-lens.png
+# O: the order again, open on this lens's shelf.
+type O
+wait screen=way
+wait shelf=series
+frames 2
+shot b04-order-from-the-lens.png
+# By pointer: biology, then its first lens.
+aim topic:biology
+wait hover=topic:biology
+mouse tap left
+wait shelf=biology
+frames 2
+shot b05-biology.png
+aim open:enzyme
+wait hover=open:enzyme
+mouse tap left
+wait lens=enzyme
+frames 120
+shot b06-enzyme.png
+type O
+wait screen=way
+key tap Escape
+wait screen=lens
+frames 2
+shot b07-escape-back.png

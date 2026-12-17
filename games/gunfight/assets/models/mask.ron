@@ -1,0 +1,6 @@
+// A full ballistic mask over the face.
+(steps: [
+    (Box((3, -3, -3), (4, 2, 2)), Add(Helmet, 0)),
+    (Box((4, -2, 0), (4, -1, 1)), Paint(Dark, 0)),
+    (Box((4, 0, 0), (4, 1, 1)), Paint(Dark, 0)),
+])

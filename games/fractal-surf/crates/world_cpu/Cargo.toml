@@ -1,0 +1,24 @@
+[package]
+name = "world_cpu"
+description = "The world's field on the CPU: world_gen's WGSL library compiled to native Rust, asked for probes and chunks."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+world_gen = { path = "../world_gen" }
+world_art = { path = "../world_art" }
+glam.workspace = true
+
+[build-dependencies]
+world_gen = { path = "../world_gen" }
+wgsl2rs = { path = "../wgsl2rs" }
+
+[dev-dependencies]
+# The tests' random points.
+seed.workspace = true
+# The tests' many worlds, mapped on their share of the cores.
+work.workspace = true
+
+[lints]
+workspace = true

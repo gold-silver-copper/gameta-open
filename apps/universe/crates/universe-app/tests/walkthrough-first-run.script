@@ -1,0 +1,27 @@
+# The first time: nothing kept. The way in, the search focused; the film does not play.
+frames 2
+wait screen=way
+wait tour=0
+frames 30
+shot r01-way-in.png
+type nernst
+wait sel=nernst
+key tap Enter
+wait lens=nernst
+frames 60
+# Left as it is: the outside potassium raised, the field taken away.
+key tap ArrowDown
+wait focus=1
+key tap ArrowRight
+key tap ArrowRight
+key tap Digit1
+wait switches=0
+type y
+wait guessed=1
+frames 120
+shot r02-left-like-this.png
+# Still when idle: paused, nothing moves.
+key tap Space
+wait running=0
+wait still=1
+shot r03-paused-and-still.png

@@ -1,0 +1,39 @@
+//! Work done off the game's drawing thread, std only.
+//!
+//! - [`Pool`]: builds the keys a game asks for (terrain chunks, buildings
+//!   near the walker), the nearest first. Asking again replaces what was
+//!   still waiting, a key is never built twice at once, and a build that
+//!   panics comes back as [`Done::Lost`] while the pool goes on.
+//! - [`Later`]: one slow thing made on a thread of its own (a pass's
+//!   pipelines), asked for each frame without waiting.
+//! - [`par_map`]: a slice mapped on several threads, each item's panic its
+//!   own.
+//! - [`Budget`]: how many builds may run at once, for the whole process:
+//!   every pool takes its turns from it, so two pools never use more cores
+//!   than the machine has.
+//!
+//! Nothing here panics: a thread that cannot be started means fewer
+//! workers (none: what was asked comes back lost, or is done on the
+//! caller's thread), never a panic.
+
+mod budget;
+mod later;
+mod par;
+mod pool;
+
+pub use budget::Budget;
+pub use later::Later;
+pub use par::{Panicked, par_map};
+pub use pool::{Done, Pool};
+
+/// A lock that a panic elsewhere left poisoned is still the lock: what it
+/// guards here is only ever changed in steps that cannot panic halfway.
+fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// `name` as a thread may be called: the system takes no NUL in a thread's
+/// name (and std panics on one), so each becomes a space.
+fn thread_name(name: &str) -> String {
+    name.replace('\0', " ")
+}

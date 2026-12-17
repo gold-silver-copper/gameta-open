@@ -1,0 +1,43 @@
+// How people look: the skin tones, the hair colours and the hair styles a
+// body is given at spawn, each with how likely it is (each list's
+// likelihoods add up to 1). A skin tone is the skin row's tone of its place
+// (materials.ron), a hair colour the hair's ("scalp under hair"): their
+// colours are there.
+(
+    // Human skin, from very light to very dark.
+    skin: [
+        (name: "porcelain", likelihood: 0.08),
+        (name: "fair", likelihood: 0.14),
+        (name: "light", likelihood: 0.15),
+        (name: "light olive", likelihood: 0.13),
+        (name: "olive", likelihood: 0.12),
+        (name: "tan", likelihood: 0.11),
+        (name: "brown", likelihood: 0.10),
+        (name: "dark brown", likelihood: 0.09),
+        (name: "very dark", likelihood: 0.08),
+    ],
+    hair_colour: [
+        (name: "black", likelihood: 0.24),
+        (name: "dark brown", likelihood: 0.22),
+        (name: "brown", likelihood: 0.15),
+        (name: "light brown", likelihood: 0.10),
+        (name: "dark blond", likelihood: 0.08),
+        (name: "blond", likelihood: 0.06),
+        (name: "red", likelihood: 0.05),
+        (name: "grey", likelihood: 0.06),
+        (name: "white", likelihood: 0.04),
+    ],
+    // A style's shape seen from above: how far over the crown it reaches
+    // from the back (a share of the head's length: 0 bald, 1 to the brow),
+    // how far it stands off the scalp (m), a tail tied at the back (m long;
+    // 0 none).
+    hair_style: [
+        (name: "bald", likelihood: 0.08, shape: (crown: 0.0, volume_m: 0.0, tail_m: 0.0)),
+        (name: "buzzed", likelihood: 0.24, shape: (crown: 0.9, volume_m: 0.0, tail_m: 0.0)),
+        (name: "short", likelihood: 0.26, shape: (crown: 0.85, volume_m: 0.008, tail_m: 0.0)),
+        (name: "receding", likelihood: 0.08, shape: (crown: 0.55, volume_m: 0.005, tail_m: 0.0)),
+        (name: "curly", likelihood: 0.1, shape: (crown: 0.92, volume_m: 0.022, tail_m: 0.0)),
+        (name: "long, tied back", likelihood: 0.12, shape: (crown: 0.95, volume_m: 0.01, tail_m: 0.14)),
+        (name: "shaggy", likelihood: 0.12, shape: (crown: 1.0, volume_m: 0.018, tail_m: 0.0)),
+    ],
+)

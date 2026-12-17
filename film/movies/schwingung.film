@@ -1,0 +1,18 @@
+# SCHWINGUNG: oscillation, from the pendulum to the atom. What you hear is
+# what you see: the score and the shader take the same voices.
+title SCHWINGUNG
+bpm 120
+music schwingung
+# set | bars | mood | tint | sepia | cut | year | title | line
+schwing.titel | 8 | dawn | steel | 0.0 | fade |  | S C H W I N G U N G | oscillation, from the pendulum to the atom
+schwing.pendel | 10 | elegy | steel | 0.0 | fade | I | Pendel | the swing that keeps time, and the Earth turning under it
+schwing.stimmgabel | 8 | elegy | steel | 0.0 | dissolve | II | Stimmgabel | one pure note
+schwing.chladni | 12 | march | steel | 0.0 | dissolve | III | Chladni | the sand finds where the plate stands still
+schwing.orgelpfeife | 10 | elegy | steel | 0.0 | dissolve | IV | Orgelpfeife | a standing wave of air
+schwing.fourier | 10 | march | steel | 0.0 | dissolve | V | Fourier | every sound is a sum of sines
+schwing.resonanz | 10 | battle | steel | 0.0 | dissolve | VI | Resonanz | push in time, and it grows
+schwing.schwingkreis | 10 | march | steel | 0.0 | dissolve | VII | Schwingkreis | energy between a coil and a capacitor
+schwing.antenne | 10 | march | steel | 0.0 | dissolve | VIII | Antenne | Hertz: the wave leaves the wire
+schwing.laser | 10 | battle | steel | 0.0 | dissolve | IX | Laser | light standing between two mirrors
+schwing.atom | 12 | requiem | steel | 0.0 | dissolve | X | Atom | the electron's orbitals, and the light of its jump
+schwing.gravitation | 14 | triumph | steel | 0.0 | dissolve | XI | Gravitation | two black holes, and the ripple in space

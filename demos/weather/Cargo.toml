@@ -1,0 +1,20 @@
+[package]
+name = "weather"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "WEATHER: a demoscene demo of the atmosphere at work on one real day, Hurricane Ian and a night thunderstorm (wgpu + winit + gameta audio)"
+
+[dependencies]
+bytemuck.workspace = true
+engine = { package = "stage", path = "../../engine/stage" }
+glam.workspace = true
+play.workspace = true
+score.workspace = true
+wgpu.workspace = true
+metropolis = { path = "../metropolis" }
+ureq.workspace = true
+
+[lints]
+workspace = true

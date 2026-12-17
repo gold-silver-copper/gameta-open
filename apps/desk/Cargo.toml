@@ -1,0 +1,15 @@
+[package]
+name = "desk"
+description = "ratatui in a gameta window, shown: a table, a list, a meter, a fader, a text field and a timeline drawn in pixels inside a ratatui block, a text panel over a 3D view, and what a frame of it costs (--cost)."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+window = { workspace = true, default-features = false }
+gpu.workspace = true
+tui.workspace = true
+# The 3D view's numbers as the bytes the GPU takes.
+bytemuck.workspace = true
+
+[lints]
+workspace = true

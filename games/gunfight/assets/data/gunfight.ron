@@ -1,0 +1,703 @@
+// The gunfight's generator (crates/sim/src/map, crates/sim/src/loadout): how
+// each map is laid and who stands in it, and how its people's loadouts are
+// drawn. It names materials (materials.ron), archetypes (archetypes.ron),
+// props (fixtures.ron), item categories and fixtures' kinds, never an item.
+// Likelihoods are relative weights; (least, most) ranges hold both ends.
+// What is made is checked as it is made (its places reached from the start,
+// or it is laid again).
+(
+    map: (
+        // A run is a row of sites east of the start, each a theme drawn by
+        // the seed (no two the same in a row) or forced (`--theme NAME`):
+        // each site is a room of the run. At most `most_hostiles` in the
+        // whole map; the row no longer than `most_length_m`.
+        sites: (2, 3),
+        most_hostiles: 16,
+        most_length_m: 134.0,
+        gap_m: 8.0,
+        ground: "turf",
+        // The full-height wall the player starts behind, 1.5 m east of
+        // them: no one sees them before they step out.
+        blind: (build: Wall("concrete"), size: (0.3, 4.0)),
+        themes: {
+            // Fields and scrub: long sightlines, broken by hedgerows with
+            // gaps, ditches and banks, dry-stone walls, trees, hay, wrecks,
+            // a barn. Flanking along them is the fight.
+            "open": (
+                weight: 1.2,
+                size_m: ((40.0, 28.0), (50.0, 36.0)),
+                layout: Open(
+                    hedges: (2, 4), hedge: Panel("hedge", 1.8), hedge_thick_m: 0.9,
+                    ditches: (1, 2),
+                    walls: (2, 4), wall: Low("dry stone"),
+                    trees: (3, 7), hay: (2, 5), wrecks: (1, 3),
+                    barns: (1, 1),
+                ),
+                ground: "turf",
+                floors: [("concrete", 1.0), ("gravel", 1.0)],
+                outer: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0), (build: Wall("brick"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0)],
+                doors: [(Double, 1.0), (Broken, 1.0)],
+                windows: [(Sill, 1.0), (Broken, 1.0)],
+                windows_per_wall: (0, 2),
+                cover: [
+                    (Piece(build: Low("concrete"), size: (2.0, 0.3)), 1.0),
+                    (Piece(build: Low("sand"), size: (1.8, 0.6)), 1.5),
+                    (Prop("crate"), 1.0),
+                    (Prop("barrel"), 1.0),
+                    (Prop("wreck"), 1.0),
+                    (Prop("tractor"), 0.6),
+                ],
+                cover_count: (4, 7),
+                furniture: {
+                    "barn": [(prop: "hay_bale", count: (1, 2)), (prop: "crate", count: (0, 2), wall: true)],
+                },
+                hostiles: (3, 5),
+                gear_tier: 0.2,
+                archetypes: [("enemy.militia", 3.0), ("enemy.rifleman", 2.0), ("enemy.marksman", 1.2), ("enemy.heavy", 0.5), ("enemy.worker", 0.5)],
+                postures: [(Ambush, 2.0), (Guard, 1.0), (Free, 1.0)],
+                patrols: 0.4,
+            ),
+            // A kill house: one block of small plywood and concrete-block
+            // rooms, packed tight, doors everywhere, no furniture.
+            "cqb": (
+                weight: 1.0,
+                size_m: ((22.0, 15.0), (30.0, 20.0)),
+                layout: KillHouse(room_m: (3.4, 7.0), extra_doors: 0.25),
+                ground: "concrete",
+                floors: [("concrete", 3.0), ("gravel", 1.0)],
+                outer: [(build: Wall("block"), thick_m: 0.2, weight: 2.0), (build: Wall("concrete"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("plywood"), thick_m: 0.018, weight: 2.0), (build: Wall("block"), thick_m: 0.1, weight: 1.0)],
+                doors: [(Hinged, 4.0), (Heavy, 1.0), (Broken, 2.0)],
+                hostiles: (3, 4),
+                gear_tier: 0.1,
+                archetypes: [("enemy.pistol_rusher", 2.0), ("enemy.smg_rusher", 1.5), ("enemy.breacher", 1.0), ("enemy.rifleman", 1.0), ("enemy.heavy", 0.3)],
+                postures: [(Ambush, 3.0), (Guard, 0.5), (Free, 1.0)],
+                patrols: 0.0,
+            ),
+            // An office floor: a lobby, a corridor, rooms off it behind
+            // drywall and glass, an open-plan floor of cubicles.
+            "office": (
+                weight: 1.0,
+                size_m: ((30.0, 20.0), (40.0, 26.0)),
+                layout: Office(
+                    corridor_m: 2.2, lobby_m: (6.0, 8.0), room_m: (3.5, 6.5),
+                    glass: Thin("glass"), glass_share: 0.5,
+                    cubicle_m: (2.2, 1.7), panel: Panel("drywall", 1.5),
+                ),
+                ground: "gravel",
+                floors: [("carpet", 3.0), ("linoleum", 1.0), ("tile", 1.0)],
+                outer: [(build: Wall("brick"), thick_m: 0.2, weight: 2.0), (build: Wall("concrete"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("drywall"), thick_m: 0.015, weight: 1.0)],
+                doors: [(Hinged, 4.0), (Broken, 1.0)],
+                windows: [(Broken, 1.0), (Sill, 2.0)],
+                windows_per_wall: (1, 3),
+                window_m: 1.6,
+                furniture: {
+                    "lobby": [
+                        (prop: "reception", count: (1, 1)),
+                        (prop: "plant", count: (1, 3), wall: true),
+                        (prop: "chair", count: (2, 4), wall: true),
+                    ],
+                    "office": [
+                        (prop: "desk", count: (1, 2), wall: true),
+                        (prop: "chair", count: (1, 2)),
+                        (prop: "filing", count: (1, 2), wall: true),
+                        (prop: "plant", count: (0, 1), wall: true),
+                    ],
+                    "meeting": [
+                        (prop: "meeting_table", count: (1, 1)),
+                        (prop: "chair", count: (2, 5)),
+                        (prop: "copier", count: (0, 1), wall: true),
+                    ],
+                },
+                hostiles: (3, 4),
+                gear_tier: -0.2,
+                archetypes: [("enemy.guard", 3.0), ("enemy.pistol_rusher", 1.5), ("enemy.smg_rusher", 1.0), ("enemy.rifleman", 0.8), ("enemy.heavy", 0.3)],
+                postures: [(Ambush, 2.0), (Free, 1.0), (Guard, 1.0)],
+                patrols: 0.2,
+            ),
+            // A suburban plot or two: a fenced garden, a house of sensible
+            // rooms with furniture against the walls.
+            "home": (
+                weight: 1.0,
+                size_m: ((36.0, 20.0), (44.0, 26.0)),
+                layout: Home(houses: (2, 2), house_m: ((13.0, 10.0), (18.0, 13.0)), fence: Panel("wood", 1.4)),
+                ground: "turf",
+                floors: [("parquet", 3.0), ("tile", 1.0), ("carpet", 1.5)],
+                outer: [(build: Wall("brick"), thick_m: 0.15, weight: 3.0), (build: Thin("wood"), thick_m: 0.04, weight: 1.0)],
+                inner: [(build: Thin("drywall"), thick_m: 0.015, weight: 1.0)],
+                doors: [(Hinged, 5.0), (Broken, 1.0)],
+                windows: [(Sill, 2.0), (Broken, 2.0), (Boarded, 1.0)],
+                windows_per_wall: (1, 2),
+                window_m: 1.2,
+                cover: [
+                    (Prop("crate"), 1.0),
+                    (Prop("car"), 0.7),
+                    (Piece(build: Low("brick"), size: (2.4, 0.2)), 1.0),
+                ],
+                cover_count: (2, 4),
+                furniture: {
+                    "living": [
+                        (prop: "sofa", count: (1, 1), wall: true),
+                        (prop: "armchair", count: (0, 2), wall: true),
+                        (prop: "coffee_table", count: (1, 1)),
+                        (prop: "tv_unit", count: (0, 1), wall: true),
+                        (prop: "bookshelf", count: (0, 2), wall: true),
+                    ],
+                    "kitchen": [
+                        (prop: "counter", count: (1, 2), wall: true),
+                        (prop: "fridge", count: (1, 1), wall: true),
+                        (prop: "stove", count: (1, 1), wall: true),
+                        (prop: "dining_table", count: (0, 1)),
+                    ],
+                    "hall": [(prop: "plant", count: (0, 1), wall: true)],
+                    "bath": [
+                        (prop: "bathtub", count: (1, 1), wall: true),
+                        (prop: "toilet", count: (1, 1), wall: true),
+                        (prop: "sink", count: (1, 1), wall: true),
+                    ],
+                    "bedroom": [
+                        (prop: "bed", count: (1, 1), wall: true),
+                        (prop: "wardrobe", count: (1, 1), wall: true),
+                        (prop: "nightstand", count: (1, 2), wall: true),
+                    ],
+                    "garage": [
+                        (prop: "car", count: (1, 1)),
+                        (prop: "crate", count: (0, 2), wall: true),
+                    ],
+                },
+                hostiles: (3, 5),
+                gear_tier: -0.3,
+                archetypes: [("enemy.militia", 2.0), ("enemy.pistol_rusher", 2.0), ("enemy.worker", 1.0), ("enemy.smg_rusher", 0.7)],
+                postures: [(Ambush, 2.0), (Free, 2.0), (Guard, 0.5)],
+                patrols: 0.15,
+            ),
+            // A warehouse: a big hall of rack aisles, loading bays open to
+            // a yard with lorries, containers, forklifts, the site office.
+            "warehouse": (
+                weight: 1.0,
+                size_m: ((38.0, 24.0), (48.0, 32.0)),
+                layout: Warehouse(
+                    aisle_m: 2.4, racks: (6, 9), containers: (1, 3), forklifts: (1, 3),
+                    bay_m: 3.2, bays: (2, 4), office_m: (7.0, 5.0),
+                    glass: Thin("glass"),
+                ),
+                ground: "asphalt",
+                floors: [("concrete", 1.0)],
+                outer: [(build: Wall("mild steel"), thick_m: 0.003, weight: 2.0), (build: Wall("block"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("drywall"), thick_m: 0.015, weight: 1.0)],
+                doors: [(Hinged, 2.0), (Heavy, 1.0)],
+                cover: [(Prop("crate"), 2.0), (Prop("pallet"), 3.0), (Prop("drum"), 1.0)],
+                cover_count: (3, 6),
+                furniture: {
+                    "office": [
+                        (prop: "desk", count: (1, 2), wall: true),
+                        (prop: "chair", count: (1, 2)),
+                        (prop: "filing", count: (1, 2), wall: true),
+                    ],
+                },
+                hostiles: (4, 6),
+                gear_tier: 0.5,
+                archetypes: [("enemy.rifleman", 2.0), ("enemy.worker", 1.5), ("enemy.guard", 1.5), ("enemy.smg_rusher", 1.0), ("enemy.heavy", 0.7), ("enemy.marksman", 0.5)],
+                postures: [(Ambush, 2.0), (Free, 1.0), (Guard, 1.0)],
+                patrols: 0.3,
+            ),
+            // A walled compound: a thick wall with one gate, sandbags at
+            // its corners and inside the gate, huts about a yard.
+            "compound": (
+                weight: 0.8,
+                size_m: ((30.0, 26.0), (38.0, 32.0)),
+                layout: Compound(
+                    huts: (3, 5), hut_m: ((5.0, 4.5), (9.0, 7.0)),
+                    gate_m: 3.2, sandbag: Low("sand"),
+                ),
+                ground: "gravel",
+                floors: [("concrete", 2.0), ("gravel", 1.0)],
+                outer: [(build: Wall("concrete"), thick_m: 0.3, weight: 1.0)],
+                inner: [(build: Wall("brick"), thick_m: 0.15, weight: 1.0), (build: Thin("wood"), thick_m: 0.04, weight: 1.0)],
+                doors: [(Hinged, 3.0), (Heavy, 1.0), (Broken, 1.0)],
+                windows: [(Sill, 2.0), (Boarded, 1.0)],
+                windows_per_wall: (0, 1),
+                window_m: 1.2,
+                cover: [
+                    (Piece(build: Low("sand"), size: (1.8, 0.6)), 2.0),
+                    (Prop("barrier"), 1.5),
+                    (Prop("drum"), 1.0),
+                    (Prop("wreck"), 1.0),
+                    (Prop("crate"), 1.0),
+                ],
+                cover_count: (4, 7),
+                furniture: {
+                    "hut": [
+                        (prop: "bunk", count: (1, 2), wall: true),
+                        (prop: "lockers", count: (0, 2), wall: true),
+                        (prop: "crate", count: (0, 2), wall: true),
+                    ],
+                },
+                hostiles: (3, 4),
+                gear_tier: 0.3,
+                archetypes: [("enemy.militia", 3.0), ("enemy.rifleman", 1.5), ("enemy.breacher", 0.5), ("enemy.heavy", 0.4), ("enemy.marksman", 0.3)],
+                postures: [(Ambush, 2.0), (Free, 1.0), (Guard, 0.7)],
+                patrols: 0.3,
+            ),
+            // A market street: a road of stalls and parked cars between two
+            // rows of shops (glass on the street, a back door on an alley).
+            "market": (
+                weight: 0.8,
+                size_m: ((40.0, 22.0), (50.0, 26.0)),
+                layout: Market(
+                    street_m: 7.0, shop_m: ((3.5, 6.5), (4.0, 5.5)),
+                    stalls: (4, 8), alley_m: 2.2, fence: Panel("wood", 1.8),
+                ),
+                ground: "gravel",
+                floors: [("tile", 2.0), ("linoleum", 1.0)],
+                outer: [(build: Wall("brick"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("drywall"), thick_m: 0.015, weight: 1.0), (build: Wall("brick"), thick_m: 0.1, weight: 1.0)],
+                doors: [(Hinged, 2.0), (Broken, 2.0)],
+                windows: [(Broken, 1.0), (Sill, 2.0), (Boarded, 1.0)],
+                window_m: 1.6,
+                cover: [(Prop("crate"), 1.0), (Prop("barrel"), 1.0), (Prop("car"), 0.5)],
+                cover_count: (2, 4),
+                furniture: {
+                    "shop": [
+                        (prop: "shop_shelf", count: (1, 3), wall: true),
+                        (prop: "shop_counter", count: (1, 1)),
+                    ],
+                },
+                hostiles: (3, 5),
+                gear_tier: 0.0,
+                archetypes: [("enemy.militia", 2.5), ("enemy.pistol_rusher", 2.0), ("enemy.smg_rusher", 1.0), ("enemy.worker", 1.0), ("enemy.rifleman", 0.8), ("enemy.marksman", 0.3)],
+                postures: [(Ambush, 2.0), (Free, 1.5), (Guard, 0.5)],
+                patrols: 0.25,
+            ),
+            // What only Ten days out asks for by name (campaign/scenarios.rs):
+            // weight 0, so a run of quick play draws none unless it is picked.
+            // Close woodland: no long view, a trunk for every few steps, a track's
+            // worth of hedge left.
+            "woods": (
+                weight: 0.0,
+                size_m: ((36.0, 28.0), (46.0, 36.0)),
+                layout: Open(
+                    hedge: Panel("hedge", 1.8), hedge_thick_m: 0.9,
+                    hedges: (0, 1), ditches: (1, 2), walls: (0, 2), wall: Low("dry stone"),
+                    trees: (15, 20), hay: (0, 0), wrecks: (0, 1), barns: (0, 0),
+                ),
+                ground: "turf",
+                floors: [("gravel", 1.0)],
+                outer: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0), (build: Wall("block"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0)],
+                doors: [(Hinged, 1.0), (Broken, 1.0)],
+                windows: [(Sill, 1.0), (Broken, 1.0)],
+                windows_per_wall: (0, 2),
+                cover: [(Prop("tree"), 3.0), (Piece(build: Low("wood"), size: (2.4, 0.4)), 1.5), (Piece(build: Low("dry stone"), size: (2.0, 0.4)), 0.6)],
+                cover_count: (6, 10),
+                furniture: {
+                    "barn": [(prop: "crate", count: (1, 2), wall: true), (prop: "barrel", count: (0, 1))],
+                },
+                hostiles: (3, 5),
+                gear_tier: 0.1,
+                archetypes: [("enemy.militia", 3.0), ("enemy.worker", 1.0), ("enemy.rifleman", 1.2), ("enemy.pistol_rusher", 1.0), ("enemy.marksman", 0.5)],
+                postures: [(Ambush, 2.0), (Guard, 1.0), (Free, 1.0)],
+                patrols: 0.45,
+            ),
+            // Wet ground cut by drains: banks to crawl behind and little that stands
+            // up.
+            "marsh": (
+                weight: 0.0,
+                size_m: ((38.0, 28.0), (48.0, 34.0)),
+                layout: Open(
+                    hedge: Panel("hedge", 1.8), hedge_thick_m: 0.9,
+                    hedges: (0, 1), ditches: (5, 7), walls: (0, 1), wall: Low("dry stone"),
+                    trees: (2, 4), hay: (0, 0), wrecks: (0, 2), barns: (0, 1),
+                ),
+                ground: "mud",
+                floors: [("gravel", 1.0)],
+                outer: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0), (build: Wall("block"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0)],
+                doors: [(Hinged, 1.0), (Broken, 1.0)],
+                windows: [(Sill, 1.0), (Broken, 1.0)],
+                windows_per_wall: (0, 2),
+                cover: [(Piece(build: Low("wood"), size: (2.6, 0.4)), 2.0), (Prop("barrel"), 1.0), (Prop("tree"), 1.0)],
+                cover_count: (4, 6),
+                furniture: {
+                    "barn": [(prop: "crate", count: (1, 2), wall: true), (prop: "barrel", count: (0, 1))],
+                },
+                hostiles: (3, 4),
+                gear_tier: 0.1,
+                archetypes: [("enemy.militia", 3.0), ("enemy.worker", 1.5), ("enemy.rifleman", 1.5), ("enemy.marksman", 0.8)],
+                postures: [(Ambush, 2.0), (Guard, 1.0), (Free, 1.0)],
+                patrols: 0.35,
+            ),
+            // A worked-out pit: stone in low walls and heaps, a hut or two, nothing
+            // growing.
+            "quarry": (
+                weight: 0.0,
+                size_m: ((34.0, 28.0), (44.0, 34.0)),
+                layout: Open(
+                    hedge: Panel("hedge", 1.8), hedge_thick_m: 0.9,
+                    hedges: (0, 0), ditches: (0, 1), walls: (6, 9), wall: Low("dry stone"),
+                    trees: (0, 0), hay: (0, 0), wrecks: (1, 2), barns: (1, 2),
+                ),
+                ground: "gravel",
+                floors: [("concrete", 1.0)],
+                outer: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0), (build: Wall("block"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0)],
+                doors: [(Hinged, 1.0), (Broken, 1.0)],
+                windows: [(Sill, 1.0), (Broken, 1.0)],
+                windows_per_wall: (0, 2),
+                cover: [(Piece(build: Low("dry stone"), size: (2.2, 0.9)), 3.0), (Piece(build: Wall("concrete"), size: (1.4, 1.2)), 1.0), (Prop("drum"), 1.0), (Prop("container"), 0.5)],
+                cover_count: (6, 9),
+                furniture: {
+                    "barn": [(prop: "crate", count: (1, 2), wall: true), (prop: "barrel", count: (0, 1))],
+                },
+                hostiles: (3, 5),
+                gear_tier: 0.2,
+                archetypes: [("enemy.militia", 2.0), ("enemy.worker", 2.0), ("enemy.rifleman", 1.5), ("enemy.heavy", 0.4), ("enemy.marksman", 0.5)],
+                postures: [(Ambush, 2.0), (Guard, 1.0), (Free, 1.0)],
+                patrols: 0.3,
+            ),
+            // A closed road: cars left where they stopped, barriers and sandbags
+            // across them.
+            "roadblock": (
+                weight: 0.0,
+                size_m: ((30.0, 24.0), (40.0, 30.0)),
+                layout: Open(
+                    hedge: Panel("hedge", 1.8), hedge_thick_m: 0.9,
+                    hedges: (0, 1), ditches: (0, 1), walls: (2, 4), wall: Low("concrete"),
+                    trees: (0, 2), hay: (0, 0), wrecks: (4, 6), barns: (0, 1),
+                ),
+                ground: "asphalt",
+                floors: [("concrete", 1.0)],
+                outer: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0), (build: Wall("block"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("wood"), thick_m: 0.04, weight: 1.0)],
+                doors: [(Hinged, 1.0), (Broken, 1.0)],
+                windows: [(Sill, 1.0), (Broken, 1.0)],
+                windows_per_wall: (0, 2),
+                cover: [(Prop("barrier"), 3.0), (Piece(build: Low("sand"), size: (1.8, 0.6)), 2.0), (Prop("car"), 2.0), (Prop("lorry"), 0.5)],
+                cover_count: (6, 9),
+                furniture: {
+                    "barn": [(prop: "crate", count: (1, 2), wall: true), (prop: "barrel", count: (0, 1))],
+                },
+                hostiles: (3, 4),
+                gear_tier: -0.1,
+                archetypes: [("enemy.militia", 3.0), ("enemy.guard", 1.5), ("enemy.pistol_rusher", 1.5), ("enemy.rifleman", 0.5)],
+                postures: [(Ambush, 2.0), (Guard, 1.0), (Free, 1.0)],
+                patrols: 0.3,
+            ),
+            // A row of narrow houses with their yards run together.
+            "terrace": (
+                weight: 0.0,
+                size_m: ((46.0, 16.0), (52.0, 20.0)),
+                layout: Home(houses: (3, 3), house_m: ((10.0, 9.5), (11.8, 12.0)), fence: Panel("brick", 1.4)),
+                ground: "gravel",
+                floors: [("parquet", 2.0), ("tile", 1.0), ("linoleum", 1.0)],
+                outer: [(build: Wall("brick"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("drywall"), thick_m: 0.015, weight: 1.0), (build: Thin("plywood"), thick_m: 0.018, weight: 1.0)],
+                doors: [(Hinged, 3.0), (Broken, 2.0)],
+                windows: [(Sill, 2.0), (Broken, 1.0), (Boarded, 2.0)],
+                windows_per_wall: (1, 2),
+                window_m: 1.2,
+                cover: [(Prop("car"), 1.0), (Prop("drum"), 1.0), (Piece(build: Low("brick"), size: (2.4, 0.2)), 2.0)],
+                cover_count: (3, 5),
+                furniture: {
+                    "living": [
+                        (prop: "sofa", count: (0, 1), wall: true),
+                        (prop: "armchair", count: (0, 1), wall: true),
+                        (prop: "bookshelf", count: (0, 1), wall: true),
+                    ],
+                    "kitchen": [
+                        (prop: "counter", count: (1, 2), wall: true),
+                        (prop: "stove", count: (1, 1), wall: true),
+                    ],
+                    "bath": [
+                        (prop: "bathtub", count: (1, 1), wall: true),
+                        (prop: "toilet", count: (1, 1), wall: true),
+                    ],
+                    "bedroom": [
+                        (prop: "bed", count: (1, 1), wall: true),
+                        (prop: "wardrobe", count: (1, 1), wall: true),
+                    ],
+                    "garage": [(prop: "crate", count: (1, 1))],
+                },
+                hostiles: (3, 5),
+                gear_tier: -0.3,
+                archetypes: [("enemy.militia", 2.5), ("enemy.pistol_rusher", 1.5), ("enemy.worker", 1.5), ("enemy.smg_rusher", 0.5)],
+                postures: [(Ambush, 2.0), (Free, 1.5), (Guard, 0.7)],
+                patrols: 0.2,
+            ),
+            // One big house alone in its yard.
+            "farmhouse": (
+                weight: 0.0,
+                size_m: ((26.0, 22.0), (32.0, 28.0)),
+                layout: Home(houses: (1, 1), house_m: ((16.0, 12.0), (20.0, 15.0)), fence: Low("dry stone")),
+                ground: "turf",
+                floors: [("parquet", 2.0), ("tile", 1.0), ("linoleum", 1.0)],
+                outer: [(build: Wall("brick"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("drywall"), thick_m: 0.015, weight: 1.0), (build: Thin("plywood"), thick_m: 0.018, weight: 1.0)],
+                doors: [(Hinged, 3.0), (Broken, 2.0)],
+                windows: [(Sill, 2.0), (Broken, 1.0), (Boarded, 2.0)],
+                windows_per_wall: (1, 2),
+                window_m: 1.2,
+                cover: [(Prop("hay_bale"), 1.0), (Prop("tractor"), 0.8), (Prop("crate"), 1.0), (Piece(build: Low("dry stone"), size: (2.4, 0.4)), 1.0)],
+                cover_count: (3, 5),
+                furniture: {
+                    "living": [
+                        (prop: "sofa", count: (0, 1), wall: true),
+                        (prop: "armchair", count: (0, 1), wall: true),
+                        (prop: "bookshelf", count: (0, 1), wall: true),
+                    ],
+                    "kitchen": [
+                        (prop: "counter", count: (1, 2), wall: true),
+                        (prop: "stove", count: (1, 1), wall: true),
+                    ],
+                    "bath": [
+                        (prop: "bathtub", count: (1, 1), wall: true),
+                        (prop: "toilet", count: (1, 1), wall: true),
+                    ],
+                    "bedroom": [
+                        (prop: "bed", count: (1, 1), wall: true),
+                        (prop: "wardrobe", count: (1, 1), wall: true),
+                    ],
+                    "garage": [(prop: "tractor", count: (1, 1))],
+                },
+                hostiles: (3, 4),
+                gear_tier: -0.2,
+                archetypes: [("enemy.militia", 2.5), ("enemy.pistol_rusher", 1.5), ("enemy.worker", 1.5), ("enemy.smg_rusher", 0.5)],
+                postures: [(Ambush, 2.0), (Free, 1.5), (Guard, 0.7)],
+                patrols: 0.2,
+            ),
+            // A lock-up: small rooms of block behind heavy doors, few ways round.
+            "cells": (
+                weight: 0.0,
+                size_m: ((24.0, 16.0), (30.0, 20.0)),
+                layout: KillHouse(room_m: (2.8, 4.8), extra_doors: 0.1),
+                ground: "gravel",
+                floors: [("concrete", 2.0), ("tile", 1.0)],
+                outer: [(build: Wall("concrete"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Wall("block"), thick_m: 0.1, weight: 1.0)],
+                doors: [(Heavy, 3.0), (Hinged, 1.0), (Broken, 1.0)],
+                hostiles: (3, 4),
+                gear_tier: -0.2,
+                archetypes: [("enemy.guard", 3.0), ("enemy.pistol_rusher", 1.5), ("enemy.breacher", 0.3)],
+                postures: [(Ambush, 2.0), (Guard, 1.0), (Free, 1.0)],
+                patrols: 0.1,
+            ),
+            // What shelling left of a building: big rooms, few doors still hung,
+            // a way through every wall.
+            "ruin": (
+                weight: 0.0,
+                size_m: ((28.0, 18.0), (36.0, 24.0)),
+                layout: KillHouse(room_m: (4.8, 10.0), extra_doors: 0.8),
+                ground: "gravel",
+                floors: [("concrete", 2.0), ("tile", 1.0), ("mud", 1.0)],
+                outer: [(build: Wall("brick"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Low("brick"), thick_m: 0.2, weight: 1.0), (build: Wall("brick"), thick_m: 0.1, weight: 1.5)],
+                doors: [(Broken, 1.0)],
+                hostiles: (3, 5),
+                gear_tier: 0.0,
+                archetypes: [("enemy.militia", 2.5), ("enemy.pistol_rusher", 1.0), ("enemy.smg_rusher", 1.0), ("enemy.rifleman", 1.0)],
+                postures: [(Ambush, 2.0), (Free, 1.5), (Guard, 0.5)],
+                patrols: 0.3,
+            ),
+            // A hospital floor: a wide corridor, wards off it, screens where an
+            // office has its cubicles.
+            "ward": (
+                weight: 0.0,
+                size_m: ((32.0, 21.0), (40.0, 26.0)),
+                layout: Office(
+                    corridor_m: 3.0, lobby_m: (6.0, 9.0), room_m: (4.5, 7.5),
+                    glass: Thin("glass"), glass_share: 0.2,
+                    cubicle_m: (3.2, 2.6), panel: Panel("plywood", 1.5),
+                ),
+                ground: "asphalt",
+                floors: [("tile", 3.0), ("linoleum", 2.0)],
+                outer: [(build: Wall("brick"), thick_m: 0.2, weight: 1.0), (build: Wall("block"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Wall("block"), thick_m: 0.1, weight: 1.0), (build: Thin("drywall"), thick_m: 0.015, weight: 1.0)],
+                doors: [(Hinged, 2.0), (Double, 1.0), (Broken, 1.0)],
+                windows: [(Broken, 1.0), (Sill, 2.0), (Boarded, 1.0)],
+                windows_per_wall: (1, 2),
+                furniture: {
+                    "lobby": [(prop: "reception", count: (1, 1)), (prop: "chair", count: (3, 5), wall: true)],
+                    "office": [(prop: "single_bed", count: (2, 3), wall: true), (prop: "sink", count: (1, 1), wall: true)],
+                    "meeting": [(prop: "single_bed", count: (2, 4), wall: true), (prop: "lockers", count: (0, 2), wall: true)],
+                },
+                hostiles: (3, 4),
+                gear_tier: -0.2,
+                archetypes: [("enemy.guard", 2.0), ("enemy.pistol_rusher", 2.0), ("enemy.militia", 1.5), ("enemy.smg_rusher", 0.5)],
+                postures: [(Ambush, 2.0), (Free, 1.0), (Guard, 1.0)],
+                patrols: 0.2,
+            ),
+            // A hall people were sleeping in: stores stacked along it, cots gone.
+            "shelter": (
+                weight: 0.0,
+                size_m: ((30.0, 22.0), (36.0, 26.0)),
+                layout: Warehouse(
+                    aisle_m: 3.6, racks: (2, 4), containers: (0, 1), forklifts: (0, 0),
+                    bay_m: 2.0, bays: (1, 2), office_m: (6.0, 4.5),
+                    glass: Thin("glass"),
+                ),
+                ground: "asphalt",
+                floors: [("concrete", 1.0), ("linoleum", 1.0)],
+                outer: [(build: Wall("brick"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("drywall"), thick_m: 0.015, weight: 1.0), (build: Wall("block"), thick_m: 0.1, weight: 1.0)],
+                doors: [(Hinged, 2.0), (Double, 1.0)],
+                cover: [(Prop("single_bed"), 3.0), (Prop("crate"), 1.0), (Prop("pallet"), 1.0)],
+                cover_count: (5, 8),
+                furniture: {
+                    "office": [(prop: "filing", count: (1, 2), wall: true), (prop: "lockers", count: (1, 2), wall: true)],
+                },
+                hostiles: (3, 4),
+                gear_tier: -0.3,
+                archetypes: [("enemy.militia", 2.0), ("enemy.pistol_rusher", 2.0), ("enemy.worker", 1.5)],
+                postures: [(Ambush, 2.0), (Free, 1.0), (Guard, 1.0)],
+                patrols: 0.3,
+            ),
+            // A works' hall: plant and drums where a warehouse has its racks, two
+            // bays, thick walls.
+            "works": (
+                weight: 0.0,
+                size_m: ((36.0, 24.0), (46.0, 30.0)),
+                layout: Warehouse(
+                    aisle_m: 4.2, racks: (2, 4), containers: (3, 5), forklifts: (2, 3),
+                    bay_m: 3.6, bays: (1, 2), office_m: (8.0, 5.0),
+                    glass: Thin("glass"),
+                ),
+                ground: "gravel",
+                floors: [("concrete", 1.0), ("linoleum", 1.0)],
+                outer: [(build: Wall("concrete"), thick_m: 0.25, weight: 1.0), (build: Wall("block"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("drywall"), thick_m: 0.015, weight: 1.0), (build: Wall("block"), thick_m: 0.1, weight: 1.0)],
+                doors: [(Hinged, 2.0), (Double, 1.0)],
+                cover: [(Prop("barrel"), 2.0), (Prop("drum"), 2.0), (Prop("barrier"), 1.0), (Piece(build: Wall("concrete"), size: (1.6, 1.2)), 1.5)],
+                cover_count: (5, 8),
+                furniture: {
+                    "office": [(prop: "filing", count: (1, 2), wall: true), (prop: "lockers", count: (1, 2), wall: true)],
+                },
+                hostiles: (4, 5),
+                gear_tier: 0.4,
+                archetypes: [("enemy.worker", 2.0), ("enemy.rifleman", 1.5), ("enemy.guard", 1.5), ("enemy.breacher", 0.8), ("enemy.heavy", 0.6)],
+                postures: [(Ambush, 2.0), (Free, 1.0), (Guard, 1.0)],
+                patrols: 0.3,
+            ),
+            // A camp inside a palisade: many small huts, one wide gate.
+            "camp": (
+                weight: 0.0,
+                size_m: ((34.0, 28.0), (42.0, 34.0)),
+                layout: Compound(
+                    huts: (5, 7), hut_m: ((4.5, 4.0), (6.5, 5.5)),
+                    gate_m: 4.2, sandbag: Low("sand"),
+                ),
+                ground: "mud",
+                floors: [("concrete", 1.0), ("gravel", 2.0)],
+                outer: [(build: Thin("wood"), thick_m: 0.06, weight: 1.0)],
+                inner: [(build: Thin("plywood"), thick_m: 0.018, weight: 1.0)],
+                doors: [(Hinged, 2.0), (Broken, 1.0)],
+                windows: [(Sill, 1.0)],
+                windows_per_wall: (0, 1),
+                window_m: 1.2,
+                cover: [
+                    (Piece(build: Low("sand"), size: (1.8, 0.6)), 1.5),
+                    (Piece(build: Low("wood"), size: (2.0, 0.5)), 1.5),
+                    (Prop("barrel"), 1.0),
+                    (Prop("lorry"), 0.4),
+                ],
+                cover_count: (4, 7),
+                furniture: {
+                    "hut": [
+                        (prop: "bunk", count: (1, 2), wall: true),
+                        (prop: "barrel", count: (0, 1), wall: true),
+                    ],
+                },
+                hostiles: (3, 5),
+                gear_tier: 0.1,
+                archetypes: [("enemy.militia", 3.0), ("enemy.rifleman", 1.2), ("enemy.worker", 1.0), ("enemy.smg_rusher", 0.6), ("enemy.heavy", 0.3)],
+                postures: [(Ambush, 1.5), (Free, 1.5), (Guard, 0.7)],
+                patrols: 0.4,
+            ),
+            // A goods yard: roads of wagons and containers, long lanes between,
+            // a cabin at the far end.
+            "railyard": (
+                weight: 0.0,
+                size_m: ((40.0, 25.0), (50.0, 32.0)),
+                layout: Yard(
+                    stock: [("container", 3.0), ("lorry", 1.0)],
+                    road_m: 5.6, gap_m: (1.6, 4.0), cabin_m: (6.5, 4.5),
+                ),
+                ground: "gravel",
+                floors: [("concrete", 1.0), ("linoleum", 1.0)],
+                outer: [(build: Wall("brick"), thick_m: 0.2, weight: 1.0)],
+                inner: [(build: Thin("drywall"), thick_m: 0.015, weight: 1.0)],
+                doors: [(Hinged, 2.0), (Broken, 1.0)],
+                windows: [(Sill, 1.0), (Broken, 1.0)],
+                windows_per_wall: (0, 1),
+                cover: [(Prop("crate"), 1.5), (Prop("pallet"), 1.5), (Prop("drum"), 1.0), (Prop("barrier"), 1.0)],
+                cover_count: (6, 9),
+                furniture: {
+                    "office": [(prop: "lockers", count: (1, 1), wall: true), (prop: "filing", count: (0, 1), wall: true)],
+                },
+                hostiles: (4, 5),
+                gear_tier: 0.1,
+                archetypes: [("enemy.worker", 2.0), ("enemy.militia", 2.0), ("enemy.rifleman", 1.2), ("enemy.smg_rusher", 0.8), ("enemy.marksman", 0.4)],
+                postures: [(Ambush, 2.0), (Free, 1.0), (Guard, 1.0)],
+                patrols: 0.4,
+            ),
+            // A bridge or a causeway: a deck between low parapets, posts across
+            // it, flats either side.
+            "bridge": (
+                weight: 0.0,
+                size_m: ((44.0, 22.0), (54.0, 27.0)),
+                layout: Causeway(
+                    deck_m: (8.0, 10.5), deck: "asphalt",
+                    parapet: Low("concrete"), post: Low("sand"), posts: (2, 4),
+                    hulks: [("wreck", 2.0), ("car", 1.0), ("lorry", 0.6)],
+                ),
+                ground: "mud",
+                cover: [(Prop("barrier"), 2.0), (Prop("barrel"), 1.0), (Piece(build: Low("dry stone"), size: (2.0, 0.5)), 1.5)],
+                cover_count: (4, 7),
+                hostiles: (3, 5),
+                gear_tier: 0.0,
+                archetypes: [("enemy.militia", 3.0), ("enemy.guard", 1.5), ("enemy.rifleman", 1.2), ("enemy.marksman", 0.4)],
+                postures: [(Guard, 1.5), (Ambush, 1.5), (Free, 1.0)],
+                patrols: 0.3,
+            ),
+        },
+    ),
+    // How each person's loadout is drawn (crates/sim/src/loadout): its kit's
+    // (kits.ron), and what is added to it here.
+    loadout: (
+        // The player's kit (kits.ron); a hostile's is its archetype's.
+        player_kit: "kit.operator",
+        // Full magazines beside the seated one; a gun loaded by hand, as
+        // many loads of loose rounds.
+        spare_feeds: (1, 3),
+        // How a bot fights with each class of gun: the range it closes to
+        // and keeps (m), how long it holds an automatic's trigger (s), and
+        // its time between shots times what.
+        fight: {
+            Pistol: (engage_m: 12.0, ideal_m: 6.0, burst_s: 0.0, refire: 1.0),
+            Revolver: (engage_m: 12.0, ideal_m: 6.0, burst_s: 0.0, refire: 1.2),
+            Smg: (engage_m: 16.0, ideal_m: 8.0, burst_s: 0.25, refire: 1.1),
+            Carbine: (engage_m: 26.0, ideal_m: 13.0, burst_s: 0.0, refire: 1.0),
+            Rifle: (engage_m: 30.0, ideal_m: 16.0, burst_s: 0.0, refire: 1.0),
+            Battle: (engage_m: 32.0, ideal_m: 18.0, burst_s: 0.0, refire: 1.2),
+            Dmr: (engage_m: 38.0, ideal_m: 24.0, burst_s: 0.0, refire: 1.4),
+            Bolt: (engage_m: 40.0, ideal_m: 28.0, burst_s: 0.0, refire: 1.0),
+            Shotgun: (engage_m: 11.0, ideal_m: 5.0, burst_s: 0.0, refire: 1.3),
+            Lmg: (engage_m: 28.0, ideal_m: 15.0, burst_s: 0.5, refire: 1.6),
+        },
+        // What each side wears to tell its own (items/armbands.ron): one
+        // colour of its items and one choice of arms, both by the seed, the
+        // same for the whole side (a kit's armour.armband: whether one of
+        // its people wears them at all).
+        armbands: (
+            player: (
+                items: ["armband.blue", "armband.white"],
+                limbs: [([LeftArm], 2.0), ([RightArm], 1.0), ([LeftArm, RightArm], 2.0)],
+            ),
+            hostile: (
+                items: ["armband.red", "armband.yellow"],
+                limbs: [([LeftArm], 2.0), ([RightArm], 1.0), ([LeftArm, RightArm], 1.0)],
+            ),
+        ),
+    ),
+)

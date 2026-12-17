@@ -1,0 +1,16 @@
+[package]
+name = "vehicles"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+name = "vehicles"
+
+[dependencies]
+glam = { workspace = true }
+xpbd = { workspace = true }
+mesh = { workspace = true }
+
+[lints]
+workspace = true

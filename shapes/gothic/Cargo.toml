@@ -1,0 +1,14 @@
+[package]
+name = "gothic"
+description = "Gothic and Romanesque buildings derived by a grammar: churches, chapels, towers, cloisters, palaces, castles, houses, as meshes with lights, solids and zones."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+glam = { workspace = true, features = ["bytemuck"] }
+seed.workspace = true
+mesh.workspace = true
+
+[lints]
+workspace = true

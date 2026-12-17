@@ -1,0 +1,38 @@
+// Full mass includes the package. Hours are calendar hours per serving;
+// use_ticks are ordinary physical steps (60 per real second at 1x).
+[
+    (
+        id: "provision.water",
+        name: "Water bottle",
+        mass_kg: 1.06,
+        size_m: (0.26, 0.09),
+        footprint: (2, 1),
+        look: (
+            material: "plastic",
+            color: (0.12, 0.58, 0.9),
+            accent: (0.86, 0.94, 1.0),
+            profile: [
+                (at_m: (-0.02, 0.0), size_m: (0.22, 0.09)),
+                (at_m: (0.11, 0.0), size_m: (0.04, 0.05), accent: true),
+            ],
+        ),
+        kind: Provision((kind: Water, portions: 4, empty_kg: 0.06, hours: 4, use_ticks: 90)),
+    ),
+    (
+        id: "provision.trail_mix",
+        name: "Trail mix bag",
+        mass_kg: 0.42,
+        size_m: (0.17, 0.12),
+        footprint: (1, 1),
+        look: (
+            material: "plastic",
+            color: (0.92, 0.46, 0.09),
+            accent: (0.38, 0.16, 0.08),
+            profile: [
+                (at_m: (-0.015, 0.0), size_m: (0.14, 0.12)),
+                (at_m: (0.07, 0.0), size_m: (0.03, 0.12), accent: true),
+            ],
+        ),
+        kind: Provision((kind: Food, portions: 4, empty_kg: 0.02, hours: 6, use_ticks: 180)),
+    ),
+]

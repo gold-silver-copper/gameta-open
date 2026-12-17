@@ -1,0 +1,24 @@
+[package]
+name = "tui"
+description = "ratatui in a gameta window: a ratatui backend on engine/gpu (a grid of cells drawn in one call from a glyph atlas, only changed cells uploaded), keys and mouse as crossterm events in cells, and the pixel rect of any ratatui Rect for raw drawing under or over the text."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+window = { workspace = true, default-features = false }
+gpu.workspace = true
+ratatui.workspace = true
+# For its event types alone (KeyEvent, MouseEvent): ratatui code and widgets
+# written for a terminal take them as they are. No terminal is opened.
+crossterm.workspace = true
+# How many cells a character takes, as ratatui counts them (ratatui's own dependency).
+unicode-width.workspace = true
+# The cells as the bytes the GPU takes.
+bytemuck.workspace = true
+
+[dev-dependencies]
+# A steady frame allocates nothing (tests/steady.rs).
+assert_no_alloc.workspace = true
+
+[lints]
+workspace = true

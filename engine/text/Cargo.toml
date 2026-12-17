@@ -1,0 +1,21 @@
+[package]
+name = "atlas-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+atlas-format.workspace = true
+ttf-parser.workspace = true
+parley.workspace = true
+swash.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+gpu.workspace = true
+window.workspace = true
+
+[lints]
+workspace = true

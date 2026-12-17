@@ -1,0 +1,17 @@
+# LUFTFAHRT: the engineering of flight.
+title LUFTFAHRT
+bpm 125
+music electro
+# set | bars | mood | tint | sepia | cut | year | title | line
+luft.titel            | 8    | dawn    | steel | 0.0   | fade     |      | L U F T F A H R T | the engineering of flight
+luft.sternmotor       | 8    | elegy   | steel | 0.0   | fade     | I    | Sternmotor | the radial: master rod and link rods
+luft.propeller        | 6    | march   | steel | 0.0   | dissolve | II   | Verstellpropeller | the hub turns the blades' pitch
+luft.fahrwerk         | 8    | march   | steel | 0.0   | fade     | III  | Einziehfahrwerk | the gear folds into the wing
+luft.vergaser         | 8    | battle  | steel | 0.0   | fade     | IV   | Vergaser | float, jet and throttle
+luft.lader            | 6    | elegy   | steel | 0.0   | dissolve | V    | Lader | the supercharger: thin air made thick
+luft.triebwerk        | 8    | march   | steel | 0.0   | fade     | VI   | Strahltriebwerk | compressor, burner, turbine
+luft.nachbrenner      | 8    | battle  | steel | 0.0   | fade     | VII  | Nachbrenner | fuel into the exhaust
+luft.steuerung        | 6    | elegy   | steel | 0.0   | dissolve | VIII | Steuerung | stick, cables and control surfaces
+luft.kreisel          | 8    | battle  | steel | 0.0   | fade     | IX   | Kreiselgeräte | the gyro holds the horizon
+luft.klappen          | 8    | requiem | steel | 0.0   | fade     | X    | Landeklappen | slats and flaps for the slow flight
+luft.finale           | 12   | triumph | steel | 0.0   | fade     |      | Ende | a whole aircraft, every system

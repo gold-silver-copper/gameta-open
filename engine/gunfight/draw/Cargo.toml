@@ -1,0 +1,29 @@
+[package]
+name = "gunfight-draw"
+version.workspace = true
+edition.workspace = true
+
+# The renderer: what the world looks like, the interface's quads, and
+# pictures taken off screen. Reads `sim`; never `sound`.
+[dependencies]
+gunfight-sim = { workspace = true }
+glam = { workspace = true }
+seed = { workspace = true }
+wgpu = { workspace = true }
+gpu = { workspace = true }
+window = { workspace = true, default-features = false }
+bytemuck = { workspace = true }
+rayon = { workspace = true }
+serde = { workspace = true }
+ron = { workspace = true }
+voxphys = { workspace = true }
+voxphys-matter = { workspace = true }
+
+# The shaders compiled from `assets/shaders` (WESL) to one WGSL module, and
+# checked, as the crate builds.
+[build-dependencies]
+wesl = { workspace = true }
+naga = { workspace = true, features = ["wgsl-in"] }
+
+[lints]
+workspace = true

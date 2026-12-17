@@ -1,0 +1,18 @@
+# KERN: nuclear physics, shown running. Every scene runs a real simulation;
+# the picture is its state, the score hears its numbers.
+title KERN
+bpm 120
+music lernen
+# set | bars | mood | tint | sepia | cut | year | title | line
+kern.titel | 8 | dawn | steel | 0.0 | fade |  | K E R N | the heart of the atom
+kern.atomkern | 10 | elegy | steel | 0.0 | fade | I | Atomkern | protons and neutrons, held by the strong force
+kern.zerfall | 10 | march | steel | 0.0 | dissolve | II | Radioaktiver Zerfall | half of them, every half-life
+kern.nebelkammer | 10 | march | steel | 0.0 | dissolve | III | Nebelkammer | tracks of alpha, beta and cosmic rays
+kern.spaltung | 10 | elegy | steel | 0.0 | dissolve | IV | Kernspaltung | a neutron splits uranium
+kern.kettenreaktion | 10 | march | steel | 0.0 | dissolve | V | Kettenreaktion | one becomes two becomes four
+kern.reaktor | 10 | elegy | steel | 0.0 | dissolve | VI | Reaktor | control rods hold it at one
+kern.zyklotron | 10 | battle | steel | 0.0 | dissolve | VII | Zyklotron | a particle spiralling faster
+kern.fusion | 10 | battle | steel | 0.0 | dissolve | VIII | Kernfusion | hydrogen into helium
+kern.stern | 10 | march | steel | 0.0 | dissolve | IX | Sterne | the furnace that makes the elements
+kern.beschleuniger | 10 | requiem | steel | 0.0 | dissolve | X | Teilchenbeschleuniger | collisions, and what comes out
+kern.finale | 12 | triumph | steel | 0.0 | dissolve |  | Ende | 

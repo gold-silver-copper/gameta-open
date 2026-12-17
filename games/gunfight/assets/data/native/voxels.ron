@@ -1,0 +1,88 @@
+// Architecture 01, voxels (last-bevy:docs/history/native/01-voxels.md): the palette's ramps
+// (every voxel is drawn in its material's tone, materials.ron's look, as
+// near as the palette comes), every ground's recipe (metres: the voxels
+// are the world's density's, a voxel a world pixel), what a round or a
+// blast marks, and how light moves a voxel's step. Validated at load
+// (last-bevy:crates/client/src/native/voxels/look.rs).
+(
+    // Eight ramps of six, dark to light (Oklab, the shade end toward blue,
+    // the light toward yellow), each from OKLab lightness 0.25 evenly to its
+    // lightest: the seen are drawn in 0.25 and over (the value structure,
+    // stage 16; the remembered band and black below); the accents six
+    // colours of their own: blood, the sides' red and blue, white tape,
+    // fire, flash.
+    ramps: {
+        Stone: ["#1d2227", "#394244", "#596462", "#7e8880", "#a9aca0", "#d6d0c4"],
+        Steel: ["#19232a", "#343f47", "#515c65", "#6f7c84", "#909da6", "#b1c0c8"],
+        Earth: ["#301c15", "#52392d", "#755a48", "#997d64", "#bfa383", "#e4caa2"],
+        Brick: ["#3a1410", "#572c24", "#774539", "#975f4e", "#b97c65", "#db997b"],
+        Olive: ["#1b2510", "#384327", "#59623f", "#7c8258", "#a2a472", "#cbc78f"],
+        Green: ["#17261a", "#2c3d2b", "#42563e", "#5c7051", "#778b63", "#94a676"],
+        Skin: ["#35190c", "#593827", "#7e5b43", "#a58062", "#cda783", "#f6d0a6"],
+        Accent: ["#7a1812", "#c7392a", "#4a80c8", "#e9e4cf", "#f2b94a", "#fff1b4"],
+    },
+    // How each material of the ground looks as its top, drawn flat on the
+    // ground's matter: its steps, what it shows below a voxel (blades,
+    // stones, slabs' joints), and a second colour patched through it.
+    grounds: {
+        "turf": (ramp: Olive, steps: [3], detail: Tufts(share: 0.12, tone: (Olive, 4)),
+                patch: Some(((Olive, 2), 0.22, 2.5))),
+        "earth": (ramp: Earth, steps: [2], detail: Stones(share: 0.06, steps: [3, 1]),
+                patch: Some(((Earth, 3), 0.22, 2.2))),
+        "gravel": (ramp: Stone, steps: [2], detail: Stones(share: 0.3, steps: [3, 4, 1]),
+                patch: None),
+        "mud": (ramp: Earth, steps: [1], detail: None,
+                patch: Some(((Steel, 1), 0.2, 1.6))),
+        "concrete": (ramp: Stone, steps: [3], detail: Slabs(slab_m: 1.5, joint: (Stone, 2)),
+                patch: Some(((Stone, 4), 0.18, 3.0))),
+        "asphalt": (ramp: Stone, steps: [1], detail: Stones(share: 0.07, steps: [2]),
+                patch: Some(((Stone, 2), 0.12, 3.0))),
+    },
+    // How the picture shows light (look.wesl, docs/ray-tracing-revival-
+    // prompt.md stage 3): a surface's colour is its own palette colour
+    // (made linear) times the light on it (sight's model, senses.ron's
+    // `sight.light`: the sky's baked share, the sun's, every lamp's, flash's
+    // and tracer's, summed) over the eyes' white, in the light's colour; a
+    // face square to a clear day's sun (1) shows its own colour. The eyes
+    // adapt to the weather's light, half way: the white is 1 times (its sun
+    // and sky over 1) to the power `adapt`. Light over the white shows a
+    // face brighter less and less, toward `1 + shoulder` times its own colour
+    // (about the two steps up the old ramps gave: a lamp's spot at night is
+    // the face's colour brighter, not white). The tone curve keeps a colour
+    // as it is up to `knee` (linear) and rolls it off smoothly above toward
+    // white, so light summed from several sources does not clip.
+    light: (white: 1.0, adapt: 0.5, shoulder: 1.5, knee: 0.8),
+    // The colour each light carries (sRGB): the sun a warm white; the sky
+    // and the moon (the night's sun) cool; a lamp warm (a white LED through a lens, some
+    // 4000 K); a muzzle's flash, a tracer and fire orange. A face takes its
+    // light's colour (its own times the light's); what hangs in the air
+    // scatters a lamp's, a flash's and a tracer's light toward the eyes in
+    // its colour.
+    colours: (sun: (1.0, 0.96, 0.88), moon: (0.78, 0.86, 1.0), sky: (0.80, 0.88, 1.0), lamp: (1.0, 0.88, 0.70), flash: (1.0, 0.62, 0.30)),
+    // The fog of war: the player's eyes see by the bots' rule (senses.ron's
+    // `sight`: the near circle and the cone toward the aim, what is lit
+    // enough for how far off it is, through the smoke and the haze, nothing
+    // under the least contrast), a face where nothing stands in the way of
+    // the air before it (sight.wesl); that is drawn as it is. The rest of
+    // the standing world (all of it, seen before or not: no remembered map)
+    // is drawn dimmed: its own tone without paint or marks, in the sky's and
+    // the sun's light alone (no lamp, flash or tracer gives anyone away),
+    // its lightness laid between OKLab `dark` and `light`, its colour no
+    // more than `chroma`, `cool` of it toward blue; a wall's top edge `edge`
+    // lighter than its top, so rooms read; what only a person's body hides
+    // keeps `behind` of its seen look (who stands there still hidden), so a
+    // body's shadow of sight reads lighter than a wall's. Nothing that moves, no door and
+    // nothing laid down is drawn there.
+    fog: (dark: 0.20, light: 0.36, chroma: 0.03, cool: 0.02, edge: 0.02, behind: 0.5),
+    // The air: the smoke and the weather's haze, lit (the sun's rays walked
+    // through the world and the smoke, the sky's, every lamp's, flash's and
+    // tracer's), in a grid fixed in the world, a cell every quarter metre,
+    // twelve up (3 m), each pixel's camera ray coming down through it.
+    air: (cell_m: 0.25, layers: 12),
+    // The camera stands 60 m over the ground at every zoom (the walls lean
+    // out a little, and a ray down the lean walks little); a tile's rays
+    // are reckoned from 2.6 m up at least (the walls' 2.4 and a thrown
+    // thing's arc over them) before the moving things are built.
+    camera_m: 60.0,
+    tallest_m: 2.6,
+)

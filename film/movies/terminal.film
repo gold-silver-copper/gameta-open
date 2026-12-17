@@ -1,0 +1,22 @@
+# TERMINAL COLLECTIVE: the terminals, oldest first, in a computer science
+# lab at night, each lit by its own screen, to a dark synth score with a
+# chip heart. The Teletype prints the title; the tubes follow in their
+# order; all of them together; the last one switched off. Cuts fall on
+# four-bar phrases; the few transitions are the shots' own (a glitch, ASCII
+# cells, the tube's power).
+title TERMINAL COLLECTIVE
+bpm 140
+music chip
+grade clean
+# set                  | bars | mood    | tint  | sepia | cut  | year | title               | line
+terminal.teletype      | 8    | dawn    | steel | 0.0   | fade |      |                     |
+terminal.teletype_wide | 4    | march   | steel | 0.0   | cut  | 1963 | TELETYPE ASR-33     |
+terminal.tek           | 8    | march   | steel | 0.0   | cut  | 1974 | TEKTRONIX 4014      |
+terminal.adm3a         | 8    | march   | steel | 0.0   | cut  | 1976 | LEAR SIEGLER ADM-3A |
+terminal.ibm           | 8    | elegy   | steel | 0.0   | cut  | 1977 | IBM 3278            |
+terminal.vt100         | 8    | battle  | steel | 0.0   | cut  | 1978 | DEC VT100           |
+terminal.pet           | 8    | march   | steel | 0.0   | cut  | 1979 | COMMODORE PET 2001-N|
+terminal.vt220         | 8    | march   | steel | 0.0   | cut  | 1983 | DEC VT220           |
+terminal.keys          | 4    | battle  | steel | 0.0   | cut  | 1985 | IBM MODEL M         |
+terminal.wall          | 12   | triumph | steel | 0.0   | cut  |      |                     |
+terminal.end           | 4    | requiem | steel | 0.0   | cut  |      |                     |

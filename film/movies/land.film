@@ -1,0 +1,26 @@
+# DAS TAL: one valley, one country, 1939 to May 1945, in the land
+# renderer's look. Act I peace and the going out (sepia), act II the east
+# and the bombers (steel), act III the war comes home (ember), act IV the
+# end and after (ash). Acts fade from black; shots within an act dissolve.
+title DAS TAL
+tick on
+# set                 | bars | mood    | tint  | sepia | cut      | year     | title             | line
+land.valley_1939      | 6    | morning | sepia | 0.15  | fade     | 1939     | Das Tal           | The valley, the last summer evening of peace
+land.fjord_dawn       | 4    | dawn    | sepia | 0.2   | dissolve | 1940     | Der Fjord         | April: ships in the north, bombers low over the water
+land.uboat_dawn       | 4    | dawn    | sepia | 0.2   | dissolve | 1941     | Auslaufen         | Putting out at dawn, in the sleet
+land.crete            | 4    | morning | sepia | 0.15  | dissolve | 1941     | Kreta             | May: parachutes over the island
+land.steppe_armour    | 5    | march   | sepia | 0.15  | dissolve | 1941     | Die Steppe        | June: the armour goes east, toward hills it will not reach
+land.ostfront         | 5    | elegy   | steel | 0.15  | fade     | 1942     | Der Winter        | The column walks back into the snow
+land.reservoir        | 4    | battle  | steel | 0.1   | dissolve | 1943     | Die Talsperre     | May: moonlight on the water, the bombers skimming low
+land.kursk            | 5    | battle  | steel | 0.15  | dissolve | 1943     | Kursk             | July: the plain burns, the largest tank battle
+land.town_burning     | 5    | requiem | ember | 0.1   | fade     | 1943     | Die Stadt brennt  | The town in the valley burns through the night
+land.tirpitz          | 3    | lament  | ember | 0.1   | dissolve | 1944     | Im Fjord          | The battleship waits under the northern lights
+land.atlantic_wall    | 4    | battle  | ember | 0.15  | dissolve | 1944     | 6. Juni           | From the bunker: the sea full of ships
+land.v2               | 4    | requiem | ember | 0.15  | dissolve | 1944     | Vergeltung        | A rocket climbs out of the forest toward a city
+land.ardennes         | 4    | elegy   | ember | 0.2   | dissolve | 1944     | Ardennen          | December fog, the last offensive
+land.trek             | 5    | lament  | ash   | 0.2   | fade     | 1945     | Der Treck         | January: people on the roads, everything they own on a cart
+land.haff             | 4    | elegy   | ash   | 0.3   | dissolve | 1945     | Über das Haff     | The trek across the ice
+land.remagen          | 3    | march   | ash   | 0.2   | dissolve | 1945     | Remagen           | March: the last bridge over the Rhine
+land.elbe             | 4    | lament  | ash   | 0.3   | dissolve | 1945     | An der Elbe       | April: the war ends on a quiet river
+land.ruins            | 5    | lament  | ash   | 0.3   | dissolve | Mai 1945 | Stunde Null       | Morning after the war; they clear the streets by hand
+land.valley_1945      | 6    | clock   | ash   | 0.5   | dissolve | Mai 1945 | Das Tal           | The same valley, quiet and grey; the smoke still rising

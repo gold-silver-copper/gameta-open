@@ -1,0 +1,19 @@
+[package]
+name = "wardrobe"
+description = "The wardrobe: build a medieval character, craft what it wears and holds from materials, turn it round as a lit eight-sided pixel sprite, then walk a stone yard in first person and try every weapon and tool on a log, an ore rock, a soil patch, a locked chest, a training dummy and a dark alcove."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+folk.workspace = true
+window = { workspace = true, default-features = false }
+gpu.workspace = true
+ui.workspace = true
+view.workspace = true
+glam.workspace = true
+# The scene's vertices and uniforms as the bytes the GPU takes.
+bytemuck.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+# SCHWARZES LOCH: black holes, every frame computed: real physics, at scale on the GPU.
+title SCHWARZES LOCH
+bpm 120
+music lernen
+# set | bars | mood | tint | sepia | cut | year | title | line
+loch.titel | 8 | dawn | steel | 0.0 | fade |  | S C H W A R Z E S   L O C H | where light cannot leave
+loch.linse | 10 | elegy | steel | 0.0 | fade | I | Gravitationslinse | the stars behind, bent into a ring
+loch.photonensphaere | 10 | elegy | steel | 0.0 | dissolve | II | Photonensphäre | light in orbit
+loch.schatten | 10 | march | steel | 0.0 | dissolve | III | Schatten | the shape no light comes from
+loch.scheibe | 12 | march | steel | 0.0 | dissolve | IV | Akkretionsscheibe | a disc of fire, bent over the top
+loch.kerr | 10 | battle | steel | 0.0 | dissolve | V | Kerr | a spinning hole drags space round
+loch.ergosphaere | 10 | elegy | steel | 0.0 | dissolve | VI | Ergosphäre | where nothing can stand still
+loch.zerreissung | 10 | battle | steel | 0.0 | dissolve | VII | Gezeitenzerreißung | a star pulled into a stream
+loch.jets | 10 | battle | steel | 0.0 | dissolve | VIII | Jets | matter flung out at nearly light speed
+loch.sturz | 12 | march | steel | 0.0 | dissolve | IX | Sturz | falling through the horizon
+loch.verschmelzung | 12 | requiem | steel | 0.0 | dissolve | X | Verschmelzung | two holes become one
+loch.finale | 14 | triumph | steel | 0.0 | dissolve |  | Ende | 

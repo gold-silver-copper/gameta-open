@@ -1,0 +1,15 @@
+[package]
+name = "ui"
+description = "Widgets that are clickable by construction (text that fits, button, slider, stepper, list, a list and a help sheet over the screen) and undo history."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+window = { workspace = true, default-features = false }
+gpu.workspace = true
+
+[dev-dependencies]
+seed.workspace = true
+
+[lints]
+workspace = true

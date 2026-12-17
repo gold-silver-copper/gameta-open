@@ -1,0 +1,9 @@
+[profile.default]
+fail-fast = false
+# A test that fails has failed: none is run again to see whether it passes
+# the second time (a test that passes one time in two is a fault to mend,
+# and run twice it cost its time twice).
+retries = 0
+slow-timeout = "30s"
+# The end of the log names the failed and slow tests.
+final-status-level = "slow"

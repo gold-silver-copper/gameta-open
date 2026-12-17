@@ -1,0 +1,13 @@
+[package]
+name = "world_art"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+seed.workspace = true
+world_num = { path = "../world_num" }
+glam.workspace = true
+
+[lints]
+workspace = true

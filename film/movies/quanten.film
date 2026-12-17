@@ -1,0 +1,18 @@
+# QUANTEN: quantum mechanics, shown running. Every scene runs a real simulation;
+# the picture is its state, the score hears its numbers.
+title QUANTEN
+bpm 120
+music lernen
+# set | bars | mood | tint | sepia | cut | year | title | line
+quanten.titel | 8 | dawn | steel | 0.0 | fade |  | Q U A N T E N | the rules of the very small
+quanten.doppelspalt | 10 | elegy | steel | 0.0 | fade | I | Doppelspalt | one particle, two slits
+quanten.wellenpaket | 10 | march | steel | 0.0 | dissolve | II | Wellenpaket | a particle is a spreading wave
+quanten.kasten | 10 | march | steel | 0.0 | dissolve | III | Teilchen im Kasten | only some energies are allowed
+quanten.oszillator | 10 | elegy | steel | 0.0 | dissolve | IV | Oszillator | the quantum spring
+quanten.tunnel | 10 | march | steel | 0.0 | dissolve | V | Tunneleffekt | through a wall it cannot climb
+quanten.spin | 10 | elegy | steel | 0.0 | dissolve | VI | Spin | Stern and Gerlach split the beam
+quanten.unschaerfe | 10 | battle | steel | 0.0 | dissolve | VII | Unschärfe | position or momentum, not both
+quanten.verschraenkung | 10 | battle | steel | 0.0 | dissolve | VIII | Verschränkung | two particles, one state
+quanten.qubit | 10 | march | steel | 0.0 | dissolve | IX | Qubit | the Bloch sphere
+quanten.quantencomputer | 10 | requiem | steel | 0.0 | dissolve | X | Quantenrechner | Grover finds one in a million
+quanten.finale | 12 | triumph | steel | 0.0 | dissolve |  | Ende | every cloud settles into one

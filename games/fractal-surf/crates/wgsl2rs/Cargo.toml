@@ -1,0 +1,21 @@
+[package]
+name = "wgsl2rs"
+description = "WGSL in, Rust source out: a shader's functions compiled to native code, so the CPU runs the very fields the GPU draws."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+naga = { workspace = true, features = ["wgsl-in"] }
+
+[build-dependencies]
+# The build script transpiles the tests' fixtures with this crate's own
+# source (it cannot depend on the crate it builds).
+naga = { workspace = true, features = ["wgsl-in"] }
+
+[dev-dependencies]
+# What the generated code is written against.
+glam.workspace = true
+
+[lints]
+workspace = true

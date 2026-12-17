@@ -1,0 +1,2650 @@
+slider-no-letter	arrhenius	Celsius temperature
+slider-no-letter	beta-decay	the parent's nucleons
+slider-no-letter	beta-decay	the parent's protons
+slider-no-letter	blackbody	temperature
+slider-no-letter	boiling-elevation	bath temperature
+slider-no-letter	bond-enthalpy	first atom
+slider-no-letter	bond-enthalpy	second atom
+slider-no-letter	bond-enthalpy	stiffness at the bottom
+slider-no-letter	bond-enthalpy	the well's depth
+slider-no-letter	bond-vibration	first atom
+slider-no-letter	bond-vibration	second atom
+slider-no-letter	buffer	base added, of the acid
+slider-no-letter	buffer	pKa
+slider-no-letter	calorimetry	bath heat capacity
+slider-no-letter	calorimetry	sample energy change
+slider-no-letter	catalyst	barrier lowered by
+slider-no-letter	chance-area	darts a round
+slider-no-letter	chi-square	balls a round
+slider-no-letter	chirality	analyser turned by
+slider-no-letter	chirality	share of (S)-lactic acid
+slider-no-letter	chromatography	first kind leaves the plate
+slider-no-letter	chromatography	second kind leaves the plate
+slider-no-letter	closed-pipe	air's warmth
+slider-no-letter	closed-pipe	which note
+slider-no-letter	concentration-cell	Zn²⁺, right
+slider-no-letter	concentration-cell	Zn²⁺, left
+slider-no-letter	conditional	people a round
+slider-no-letter	confounding	days a round
+slider-no-letter	decay-chain	minutes run each second
+slider-no-letter	decay-kinds	the beta emitter's nucleons
+slider-no-letter	diagnostic-tests	people tested a round
+slider-no-letter	diffusion-equation	walkers
+slider-no-letter	distillation	pure A's vapour pressure
+slider-no-letter	distillation	pure B's vapour pressure
+slider-no-letter	double-slit	probe on the screen
+slider-no-letter	draining-tank	hole's share of the tank's width
+slider-no-letter	electron-geometry	equivalent domains
+slider-no-letter	electron-geometry	view rotation
+slider-no-letter	entropy-of-mixing	molecules of A
+slider-no-letter	equilibrium	backward k
+slider-no-letter	equilibrium	forward barrier
+slider-no-letter	equilibrium	temperature
+slider-no-letter	errors-power	studies at once
+slider-no-letter	exponential	units
+slider-no-letter	fibre	ray's angle from the wall's normal
+slider-no-letter	fission-fusion	reaction
+slider-no-letter	free-energy	backward k
+slider-no-letter	free-energy	forward barrier
+slider-no-letter	free-energy	temperature
+slider-no-letter	freezing-depression	bath temperature
+slider-no-letter	galvanic-cell	opposing voltage
+slider-no-letter	gaussian	steps a second
+slider-no-letter	gaussian	walkers
+slider-no-letter	gel	large molecule's radius
+slider-no-letter	gel	voltage along the gel
+slider-no-letter	henry	carbon dioxide
+slider-no-letter	hess-cycle	B formation enthalpy
+slider-no-letter	hess-cycle	C formation enthalpy
+slider-no-letter	hund	electrons in it
+slider-no-letter	hund	subshell l (p 1, d 2)
+slider-no-letter	hybridisation	hybrids made
+slider-no-letter	hydrogen-atom	quantum number l
+slider-no-letter	intermolecular-forces	charge at each end
+slider-no-letter	intermolecular-forces	each molecule's polarisability
+slider-no-letter	ir-band	second atom mass
+slider-no-letter	large-numbers	throwers
+slider-no-letter	limiting-reagent	N₂ weighed
+slider-no-letter	limiting-reagent	Si weighed
+slider-no-letter	markov-chain	walkers
+slider-no-letter	mass-spec	chlorine
+slider-no-letter	mass-spectrometer	heavier ion
+slider-no-letter	mass-spectrometer	lighter ion
+slider-no-letter	molecular-orbitals	electrons shared
+slider-no-letter	molecular-orbitals	nuclei apart
+slider-no-letter	molecular-polarity	view rotation
+slider-no-letter	moles	element
+slider-no-letter	moles	sample weighed
+slider-no-letter	nernst	K⁺ inside
+slider-no-letter	nernst	K⁺ outside
+slider-no-letter	nmr-multiplet	equivalent neighbours
+slider-no-letter	odds-risk	people a round
+slider-no-letter	ohm	electrons
+slider-no-letter	orbital	level
+slider-no-letter	orbitals	level n
+slider-no-letter	orbitals	turns about z, m
+slider-no-letter	orbitals	turns l
+slider-no-letter	osmosis	solute particles
+slider-no-letter	p-value	studies at once
+slider-no-letter	parallel-wires	first wire's length
+slider-no-letter	parallel-wires	second wire's length
+slider-no-letter	parallel-wires	voltage
+slider-no-letter	pendulum	let go at
+slider-no-letter	photoelectric	brightness
+slider-no-letter	plates	plates apart
+slider-no-letter	plates	speed coming in
+slider-no-letter	plating	voltage
+slider-no-letter	radioactive-decay	days run each second
+slider-no-letter	ramp	mass
+slider-no-letter	ramp	slope
+slider-no-letter	random-walk	walkers
+slider-no-letter	redox	Ag⁺ in the solution
+slider-no-letter	refraction	target across
+slider-no-letter	regression-line	pairs a round
+slider-no-letter	roots	steps
+slider-no-letter	rutherford	aimed off the middle by
+slider-no-letter	rutherford	alpha's energy
+slider-no-letter	rutherford	charges in the nucleus
+slider-no-letter	second-order	[A] at the start
+slider-no-letter	selection-bias	samples
+slider-no-letter	series-wires	first wire's length
+slider-no-letter	series-wires	second wire's length
+slider-no-letter	shared-electron	pulled from its rest
+slider-no-letter	shared-electron	waves out of phase
+slider-no-letter	sn1	[Nu⁻] reservoir
+slider-no-letter	sn2	[OH⁻] at start
+slider-no-letter	sn2	[R–X] at start
+slider-no-letter	sn2	reactive encounter fraction
+slider-no-letter	solubility	B⁻ already in the water
+slider-no-letter	sound	nearest ear
+slider-no-letter	sound	the source's power
+slider-no-letter	standard-error	samples
+slider-no-letter	stationary	walkers
+slider-no-letter	sums	terms
+slider-no-letter	t-test	studies at once
+slider-no-letter	thin-lens	faces' radius
+slider-no-letter	thin-lens	glass's index
+slider-no-letter	titration	acid at the start
+slider-no-letter	two-state	pieces
+slider-no-letter	uv-vis	conjugated double bonds
+slider-no-letter	vapour	dissolved thing's share of the molecules
+slider-no-letter	vapour	pure liquid's vapour pressure
+slider-no-letter	venturi	narrow place's share of the area
+slider-no-letter	warmth-shift	heat taken in, forward
+slider-no-letter	water-ionization	strong acid added
+slider-no-letter	weak-acid	pKa
+slider-no-letter	weak-acid	total acid
+slider-no-letter	weak-titration	NaOH delivered
+slider-no-letter	weak-titration	acid pKa
+slider-letter-not-in-law	ac-circuits	V₀ (source's peak) not in impedance [Z R X_L X_C]
+slider-letter-not-in-law	ac-circuits	f (source's frequency) not in impedance [Z R X_L X_C]
+slider-letter-not-in-law	accumulation	h (step) not in riemann-sum [A f x_i x]
+slider-letter-not-in-law	accumulation	w (wobble of the rate) not in riemann-sum [A f x_i x]
+slider-letter-not-in-law	alpha-decay	A (the parent's nucleons, A) not in half-life [k]
+slider-letter-not-in-law	alpha-decay	Z (the parent's protons, Z) not in half-life [k]
+slider-letter-not-in-law	angular-momentum	k (cord's stiffness) not in angular-momentum [l r p]
+slider-letter-not-in-law	angular-momentum	m (puck's mass) not in angular-momentum [l r p]
+slider-letter-not-in-law	angular-momentum	v₀ (speed at the start) not in angular-momentum [l r p]
+slider-letter-not-in-law	angular-momentum	ψ (pull's tilt) not in angular-momentum [l r p]
+slider-letter-not-in-law	antiderivatives	b (upper end) not in antiderivative [f x F C]
+slider-letter-not-in-law	antiderivatives	c (rate of the exponential) not in antiderivative [f x F C]
+slider-letter-not-in-law	antiderivatives	n (power) not in antiderivative [f x F C]
+slider-letter-not-in-law	antiderivatives	s (weight of the sine) not in antiderivative [f x F C]
+slider-letter-not-in-law	area-volume	n (discs) not in disk-method [V b f x]
+slider-letter-not-in-law	area-volume	p (power) not in disk-method [V b f x]
+slider-letter-not-in-law	arithmetic-sequence	d (difference) not in arithmetic-sequence [a_n a_1 n]
+slider-letter-not-in-law	bernoulli	p₁ (pressure in) not in bernoulli [p ρ v g h]
+slider-letter-not-in-law	bernoulli	s (outlet's diameter, of the inlet's) not in bernoulli [p ρ v g h]
+slider-letter-not-in-law	bernoulli	v₁ (speed in) not in bernoulli [p ρ v g h]
+slider-letter-not-in-law	binding-energy	A (nucleons, A) not in binding-energy [E_b m c]
+slider-letter-not-in-law	biot-savart	L (wire's length) not in wire-field [B μ_o I R]
+slider-letter-not-in-law	bohr	Z (charges in the nucleus) not in bohr-energy [E_n E_0 n]
+slider-letter-not-in-law	boltzmann-factor	N (oscillators in the rest) not in boltzmann [p_i ε_i k_B T]
+slider-letter-not-in-law	boltzmann-factor	Q (quanta in all) not in boltzmann [p_i ε_i k_B T]
+slider-letter-not-in-law	boltzmann-factor	n (quanta the small one holds) not in boltzmann [p_i ε_i k_B T]
+slider-letter-not-in-law	boltzmann-factor	ε (a quantum) not in boltzmann [p_i ε_i k_B T]
+slider-letter-not-in-law	by-parts	k (frequency) not in integration-by-parts [b u v]
+slider-letter-not-in-law	by-parts	s (upper end, share of the half turn) not in integration-by-parts [b u v]
+slider-letter-not-in-law	capacitance	d (gap) not in capacitance [C Q V]
+slider-letter-not-in-law	capacitance	s (plate's side) not in capacitance [C Q V]
+slider-letter-not-in-law	capacitor-energy	R (resistance) not in capacitor-energy [U_C V C Q]
+slider-letter-not-in-law	capacitor-energy	ε (battery) not in capacitor-energy [U_C V C Q]
+slider-letter-not-in-law	centre-of-mass	T (rope's pull) not in centre-of-mass [r M m_j]
+slider-letter-not-in-law	centre-of-mass	m₁ (left skater's mass) not in centre-of-mass [r M m_j]
+slider-letter-not-in-law	centre-of-mass	m₂ (right skater's mass) not in centre-of-mass [r M m_j]
+slider-letter-not-in-law	centripetal-force	L (cord's length) not in centripetal-force [F_c m v r ω]
+slider-letter-not-in-law	chain-rule	a (the point) not in chain-rule [h x f g]
+slider-letter-not-in-law	chain-rule	c (added inside) not in chain-rule [h x f g]
+slider-letter-not-in-law	chain-rule	m (power outside) not in chain-rule [h x f g]
+slider-letter-not-in-law	change-coordinates	R (radius of the disk) not in change-of-variables [f x y A g u v h]
+slider-letter-not-in-law	change-coordinates	k (how fast it falls away) not in change-of-variables [f x y A g u v h]
+slider-letter-not-in-law	characteristic	ζ (damping) not in characteristic-equation [a λ b c]
+slider-letter-not-in-law	characteristic	ω (pull) not in characteristic-equation [a λ b c]
+slider-letter-not-in-law	charges	L (thread) not in coulomb [ε_0 q_1 q_2 r_12]
+slider-letter-not-in-law	charges	m (mass of each) not in coulomb [ε_0 q_1 q_2 r_12]
+slider-letter-not-in-law	chi-square	p (chance right) not in chi-square-statistic [O E]
+slider-letter-not-in-law	chi-square	α (α, the share let through) not in chi-square-statistic [O E]
+slider-letter-not-in-law	circular-motion	ω (turning rate) not in centripetal-acceleration [a_c v r]
+slider-letter-not-in-law	conditional	a (share with it) not in conditional-probability [P A B]
+slider-letter-not-in-law	conditional	f (chance of a positive, without it) not in conditional-probability [P A B]
+slider-letter-not-in-law	conditional	s (chance of a positive, with it) not in conditional-probability [P A B]
+slider-letter-not-in-law	constant-acceleration	d (line at) not in constant-acceleration [x x_0 v_0 t a]
+slider-letter-not-in-law	continuity	j (jump) not in continuity [f x a]
+slider-letter-not-in-law	continuity	ε (tolerance) not in continuity [f x a]
+slider-letter-not-in-law	cross-product	f (turns a second of b) not in cross-product-magnitude [θ]
+slider-letter-not-in-law	cross-product	|a| (length of a) not in cross-product-magnitude [θ]
+slider-letter-not-in-law	cross-product	|b| (length of b) not in cross-product-magnitude [θ]
+slider-letter-not-in-law	damped-driven	F (drive) not in damped-driven [m x b k f t]
+slider-letter-not-in-law	damped-driven	ζ (damping) not in damped-driven [m x b k f t]
+slider-letter-not-in-law	damped-driven	ω (beat of the drive) not in damped-driven [m x b k f t]
+slider-letter-not-in-law	de-broglie	V (gun's voltage) not in de-broglie [λ h p]
+slider-letter-not-in-law	de-broglie	d (rows of atoms apart) not in de-broglie [λ h p]
+slider-letter-not-in-law	density-pressure	a (width) not in pressure-definition [p F A]
+slider-letter-not-in-law	density-pressure	b (length) not in pressure-definition [p F A]
+slider-letter-not-in-law	density-pressure	h (height) not in pressure-definition [p F A]
+slider-letter-not-in-law	density-pressure	m (block's mass) not in pressure-definition [p F A]
+slider-letter-not-in-law	derivative-rules	a (the point) not in product-rule [x f g]
+slider-letter-not-in-law	derivative-rules	c (added in v) not in product-rule [x f g]
+slider-letter-not-in-law	derivative-rules	m (power in u) not in product-rule [x f g]
+slider-letter-not-in-law	determinant	h (shear) not in determinant-2x2 [a_1 a_2 b_1 b_2]
+slider-letter-not-in-law	determinant	s₁ (stretch across) not in determinant-2x2 [a_1 a_2 b_1 b_2]
+slider-letter-not-in-law	determinant	s₂ (stretch up) not in determinant-2x2 [a_1 a_2 b_1 b_2]
+slider-letter-not-in-law	determinant	φ (turn of the map) not in determinant-2x2 [a_1 a_2 b_1 b_2]
+slider-letter-not-in-law	diagnostic-tests	c (chance of a negative, well) not in positive-predictive-value []
+slider-letter-not-in-law	diagnostic-tests	p (share with the disease) not in positive-predictive-value []
+slider-letter-not-in-law	diagnostic-tests	s (chance of a positive, ill) not in positive-predictive-value []
+slider-letter-not-in-law	dielectrics	d (gap) not in dielectric-constant [C Q_0 V V_0 κ C_0]
+slider-letter-not-in-law	divergence-theorem	L (half the square's side) not in greens-theorem-flux [s P_x Q_y A]
+slider-letter-not-in-law	divergence-theorem	a (waves across the plane) not in greens-theorem-flux [s P_x Q_y A]
+slider-letter-not-in-law	divergence-theorem	c (turning part) not in greens-theorem-flux [s P_x Q_y A]
+slider-letter-not-in-law	dot-product	f (turns a second of b) not in dot-product [u_1 v_1 u_2 v_2]
+slider-letter-not-in-law	dot-product	|a| (length of a) not in dot-product [u_1 v_1 u_2 v_2]
+slider-letter-not-in-law	dot-product	|b| (length of b) not in dot-product [u_1 v_1 u_2 v_2]
+slider-letter-not-in-law	double-slit	d (slits apart) not in double-slit [θ m λ]
+slider-letter-not-in-law	drag	CA (drag area (C A)) not in drag-force [F_D C ρ A v]
+slider-letter-not-in-law	drag	m (rider and bicycle) not in drag-force [F_D C ρ A v]
+slider-letter-not-in-law	drag	v₀ (speed at the start) not in drag-force [F_D C ρ A v]
+slider-letter-not-in-law	electric-current	d (wire's diameter) not in current [I Q t]
+slider-letter-not-in-law	electric-current	n (free electrons a cubic metre) not in current [I Q t]
+slider-letter-not-in-law	electric-current	v (drift speed) not in current [I Q t]
+slider-letter-not-in-law	electric-dipole	E (electric field) not in dipole-torque [τ]
+slider-letter-not-in-law	electric-dipole	q (charge at each end) not in dipole-torque [τ]
+slider-letter-not-in-law	electric-dipole	θ₀ (let go at) not in dipole-torque [τ]
+slider-letter-not-in-law	electric-power	C (heater's heat capacity) not in electric-power [P I V]
+slider-letter-not-in-law	electric-power	R (heater's resistance) not in electric-power [P I V]
+slider-letter-not-in-law	electrolysis	ε (battery's EMF) not in electrolysis-charge [Q n F]
+slider-letter-not-in-law	elimination	b₁ (right side, row 1) not in row-echelon [A a_11 a_12 a_13 a_21 a_22 a_23 a_31 a_32 a_33 b_12 b_13 b_23]
+slider-letter-not-in-law	elimination	b₂ (right side, row 2) not in row-echelon [A a_11 a_12 a_13 a_21 a_22 a_23 a_31 a_32 a_33 b_12 b_13 b_23]
+slider-letter-not-in-law	elimination	b₃ (right side, row 3) not in row-echelon [A a_11 a_12 a_13 a_21 a_22 a_23 a_31 a_32 a_33 b_12 b_13 b_23]
+slider-letter-not-in-law	em-wave	E₀ (source's field) not in em-wave [E_y x ε_0 μ_0 t]
+slider-letter-not-in-law	em-wave	λ (wavelength) not in em-wave [E_y x ε_0 μ_0 t]
+slider-letter-not-in-law	emf	R (load) not in terminal-voltage [V_terminal ε I r]
+slider-letter-not-in-law	energy-conservation	m (ball) not in mechanical-energy [K_i U_i K_f U_f]
+slider-letter-not-in-law	energy-conservation	v₀ (thrown up at) not in mechanical-energy [K_i U_i K_f U_f]
+slider-letter-not-in-law	euler-method	k (pull back) not in eulers-method [x_n x_0 n h y_n y_n−1 f x_n−1]
+slider-letter-not-in-law	euler-method	y₀ (start) not in eulers-method [x_n x_0 n h y_n y_n−1 f x_n−1]
+slider-letter-not-in-law	expectation	b (added to each face) not in expected-value [μ x P]
+slider-letter-not-in-law	expectation	c (times each face) not in expected-value [μ x P]
+slider-letter-not-in-law	expectation	n (faces) not in expected-value [μ x P]
+slider-letter-not-in-law	exponential-function	Δ (step) not in exponential-function [f x a b]
+slider-letter-not-in-law	extraction	V_org (organic layer) not in partition-coefficient [P_oct/wat]
+slider-letter-not-in-law	extraction	ΔG (solute's energy lower in the organic layer) not in partition-coefficient [P_oct/wat]
+slider-letter-not-in-law	factoring	r₁ (first zero) not in difference-of-squares [a b]
+slider-letter-not-in-law	factoring	r₂ (second zero) not in difference-of-squares [a b]
+slider-letter-not-in-law	factoring	x (x) not in difference-of-squares [a b]
+slider-letter-not-in-law	first-law	P (heater) not in first-law [E_int Q W]
+slider-letter-not-in-law	first-law	n (gas's amount) not in first-law [E_int Q W]
+slider-letter-not-in-law	first-law	p (lid's pressure) not in first-law [E_int Q W]
+slider-letter-not-in-law	first-order-linear	ω (beat of the push) not in first-order-linear [y p x q]
+slider-letter-not-in-law	flow-continuity	d₁ (diameter in) not in flow-continuity [A_1 v_1 A_2 v_2]
+slider-letter-not-in-law	flow-continuity	d₂ (diameter out) not in flow-continuity [A_1 v_1 A_2 v_2]
+slider-letter-not-in-law	friction	m (mass) not in static-friction [f_s μ_s N]
+slider-letter-not-in-law	friction	μ_k (rubbing sliding (μk)) not in static-friction [f_s μ_s N]
+slider-letter-not-in-law	function	b (shift) not in function-notation [h f a]
+slider-letter-not-in-law	function	c (added) not in function-notation [h f a]
+slider-letter-not-in-law	function	x (input) not in function-notation [h f a]
+slider-letter-not-in-law	fundamental-theorem	c (shift) not in fundamental-theorem [b f x F a]
+slider-letter-not-in-law	generator	f (turns a second) not in generator-emf [ε N B A ω t]
+slider-letter-not-in-law	graph	a (stretch) not in average-rate-of-change [y x f x_2 x_1]
+slider-letter-not-in-law	graph	b (shift) not in average-rate-of-change [y x f x_2 x_1]
+slider-letter-not-in-law	graph	c (added) not in average-rate-of-change [y x f x_2 x_1]
+slider-letter-not-in-law	graph	Δx (run) not in average-rate-of-change [y x f x_2 x_1]
+slider-letter-not-in-law	grating	N (slits) not in grating [θ m λ]
+slider-letter-not-in-law	grating	d (slits apart) not in grating [θ m λ]
+slider-letter-not-in-law	gravitational-potential	q (launch speed, of the escape speed) not in escape-velocity [v_esc G M R]
+slider-letter-not-in-law	gravitational-potential	r₀ (launched from) not in escape-velocity [v_esc G M R]
+slider-letter-not-in-law	growth	h (step) not in exponential-growth [y y_0 k t]
+slider-letter-not-in-law	heat-capacity	P (heater) not in specific-heat [Q m c T]
+slider-letter-not-in-law	heat-engine	V₂/V₁ (swells by) not in carnot-efficiency [T_c T_h]
+slider-letter-not-in-law	helmholtz	ε (the step up) not in helmholtz-energy [A U T S]
+slider-letter-not-in-law	henry	T (temperature) not in henry [C_g k P_g]
+slider-letter-not-in-law	hooke	P (hand's pull) not in hookes-law [F k x]
+slider-letter-not-in-law	hydraulic-press	d₁ (small piston's diameter) not in pascal-principle [F_1 A_1 F_2 A_2]
+slider-letter-not-in-law	hydraulic-press	d₂ (large piston's diameter) not in pascal-principle [F_1 A_1 F_2 A_2]
+slider-letter-not-in-law	hydraulic-press	h (large piston higher by) not in pascal-principle [F_1 A_1 F_2 A_2]
+slider-letter-not-in-law	implicit	c (size of the loop) not in implicit-differentiation [x y]
+slider-letter-not-in-law	implicit	s (along the loop) not in implicit-differentiation [x y]
+slider-letter-not-in-law	improper	p (power) not in improper-integral [f x t]
+slider-letter-not-in-law	impulse	Fmax (strongest push) not in impulse [J t_f F t]
+slider-letter-not-in-law	inductance	V (battery) not in rl-current [I t R L τ_L]
+slider-letter-not-in-law	inverse-function	a (first times) not in inverse-function [f x y]
+slider-letter-not-in-law	inverse-function	b (first added) not in inverse-function [f x y]
+slider-letter-not-in-law	inverse-function	c (second times) not in inverse-function [f x y]
+slider-letter-not-in-law	inverse-function	d (second added) not in inverse-function [f x y]
+slider-letter-not-in-law	inverse-matrix	a (row 1, column 1) not in matrix-inverse [A I]
+slider-letter-not-in-law	inverse-matrix	b (row 1, column 2) not in matrix-inverse [A I]
+slider-letter-not-in-law	inverse-matrix	c (row 2, column 1) not in matrix-inverse [A I]
+slider-letter-not-in-law	inverse-matrix	d (row 2, column 2) not in matrix-inverse [A I]
+slider-letter-not-in-law	kinetic-energy	F₀ (band's first pull) not in kinetic-energy [K m v]
+slider-letter-not-in-law	large-numbers	p (chance of heads) not in law-of-large-numbers [X n X_1 X_n]
+slider-letter-not-in-law	lc-circuit	V₀ (charged to) not in lc-frequency [ω L C]
+slider-letter-not-in-law	length-contraction	β (ship's speed, share of light's) not in length-contraction [L L_0 v c]
+slider-letter-not-in-law	lhopital	a (the point) not in lhopital [f x g]
+slider-letter-not-in-law	lhopital	m (power on top) not in lhopital [f x g]
+slider-letter-not-in-law	lhopital	n (power below) not in lhopital [f x g]
+slider-letter-not-in-law	limit	a (the point x comes to) not in limit-definition [f x L]
+slider-letter-not-in-law	limit	n (power) not in limit-definition [f x L]
+slider-letter-not-in-law	limit	ε (tolerance) not in limit-definition [f x L]
+slider-letter-not-in-law	line	k (intercept) not in slope [m y x y_2 y_1 x_2 x_1]
+slider-letter-not-in-law	line	Δx (run) not in slope [m y x y_2 y_1 x_2 x_1]
+slider-letter-not-in-law	line-integral	R (radius) not in vector-line-integral [s b t r]
+slider-letter-not-in-law	line-integral	g (outward push) not in vector-line-integral [s b t r]
+slider-letter-not-in-law	line-integral	Θ (how far round) not in vector-line-integral [s b t r]
+slider-letter-not-in-law	linearization	h₀ (first distance) not in linear-approximation [L x f a]
+slider-letter-not-in-law	linearization	p (power) not in linear-approximation [L x f a]
+slider-letter-not-in-law	lines-planes	d (plane's level) not in plane-equation [a x x_0 b y y_0 c z z_0]
+slider-letter-not-in-law	lines-planes	λ (line's lean) not in plane-equation [a x x_0 b y y_0 c z z_0]
+slider-letter-not-in-law	lines-planes	τ (plane's tilt) not in plane-equation [a x x_0 b y y_0 c z z_0]
+slider-letter-not-in-law	log-function	x₁ (first number) not in logarithm-definition [x y b]
+slider-letter-not-in-law	log-function	x₂ (second number) not in logarithm-definition [x y b]
+slider-letter-not-in-law	logistic	N₀ (at the start) not in logistic [P t r K]
+slider-letter-not-in-law	lorentz	β (ship's speed, share of light's) not in lorentz-transformation [t v x c y z]
+slider-letter-not-in-law	markov-chain	a (chance to stay) not in markov-step [X_n j p_rj X_n−1 r n X_0]
+slider-letter-not-in-law	markov-chain	f (chance a move goes forward) not in markov-step [X_n j p_rj X_n−1 r n X_0]
+slider-letter-not-in-law	mass-action	N₀ (of each at the start) not in second-order-rate [A k t]
+slider-letter-not-in-law	mass-action	p (chance a meeting joins) not in second-order-rate [A k t]
+slider-letter-not-in-law	mass-energy	β (each one's speed, share of light's) not in mass-energy [E_0 m c]
+slider-letter-not-in-law	mass-spec	V (accelerating voltage) not in cyclotron-radius [r m v q B]
+slider-letter-not-in-law	matrix	a (row 1, column 1) not in matrix-product [A B a_11 b_11 a_12 b_21 a_13 b_31 a_21 a_22 a_23 b_12 b_22 b_32 b_13 b_23 b_33]
+slider-letter-not-in-law	matrix	b (row 1, column 2) not in matrix-product [A B a_11 b_11 a_12 b_21 a_13 b_31 a_21 a_22 a_23 b_12 b_22 b_32 b_13 b_23 b_33]
+slider-letter-not-in-law	matrix	c (row 2, column 1) not in matrix-product [A B a_11 b_11 a_12 b_21 a_13 b_31 a_21 a_22 a_23 b_12 b_22 b_32 b_13 b_23 b_33]
+slider-letter-not-in-law	matrix	d (row 2, column 2) not in matrix-product [A B a_11 b_11 a_12 b_21 a_13 b_31 a_21 a_22 a_23 b_12 b_22 b_32 b_13 b_23 b_33]
+slider-letter-not-in-law	matrix-product	h (shear of B) not in matrix-product [A B a_11 b_11 a_12 b_21 a_13 b_31 a_21 a_22 a_23 b_12 b_22 b_32 b_13 b_23 b_33]
+slider-letter-not-in-law	matrix-product	s (stretch of B) not in matrix-product [A B a_11 b_11 a_12 b_21 a_13 b_31 a_21 a_22 a_23 b_12 b_22 b_32 b_13 b_23 b_33]
+slider-letter-not-in-law	matrix-product	φ (turn of A) not in matrix-product [A B a_11 b_11 a_12 b_21 a_13 b_31 a_21 a_22 a_23 b_12 b_22 b_32 b_13 b_23 b_33]
+slider-letter-not-in-law	mean-value	p (spread of the turns) not in mean-value-theorem [f c b a]
+slider-letter-not-in-law	mechanical-power	m (crate) not in power [P W t]
+slider-letter-not-in-law	mechanical-power	v (lifting speed) not in power [P W t]
+slider-letter-not-in-law	molecular-polarity	Q (tagged bond charge) not in bond-dipole [μ]
+slider-letter-not-in-law	moment-of-inertia	L (rod's length) not in moment-of-inertia [I m_j r_j]
+slider-letter-not-in-law	moment-of-inertia	M (rod's mass) not in moment-of-inertia [I m_j r_j]
+slider-letter-not-in-law	moment-of-inertia	n (beads) not in moment-of-inertia [I m_j r_j]
+slider-letter-not-in-law	moment-of-inertia	ω (spin) not in moment-of-inertia [I m_j r_j]
+slider-letter-not-in-law	momentum	F (fan's push) not in momentum [p m v]
+slider-letter-not-in-law	momentum-conservation	m₁ (left cart's mass) not in momentum-conservation [p]
+slider-letter-not-in-law	momentum-conservation	m₂ (right cart's mass) not in momentum-conservation [p]
+slider-letter-not-in-law	momentum-conservation	u₁ (left cart's speed) not in momentum-conservation [p]
+slider-letter-not-in-law	motor	I (current) not in magnetic-torque [τ μ B]
+slider-letter-not-in-law	motor	N (turns of the coil) not in magnetic-torque [τ μ B]
+slider-letter-not-in-law	newton-second	P (pull) not in newtons-second-law [F m a]
+slider-letter-not-in-law	newton-second	f (rubbing) not in newtons-second-law [F m a]
+slider-letter-not-in-law	number-e	ε (tolerance) not in number-e-limit [r n t m]
+slider-letter-not-in-law	numerical-integration	b (upper bound) not in simpsons-rule [S_n x f x_0 x_1 x_2 x_3 x_4 x_n−2 x_n−1 x_n]
+slider-letter-not-in-law	numerical-integration	m (pairs of pieces) not in simpsons-rule [S_n x f x_0 x_1 x_2 x_3 x_4 x_n−2 x_n−1 x_n]
+slider-letter-not-in-law	operators	L (width of the box) not in expectation-value [x P t]
+slider-letter-not-in-law	operators	|c₂|² (chance of the second level) not in expectation-value [x P t]
+slider-letter-not-in-law	orbit	r₀ (starts at) not in kepler-third [T G M a]
+slider-letter-not-in-law	orbit	s (speed, share of a circle's) not in kepler-third [T G M a]
+slider-letter-not-in-law	oscillator	f (turns a second) not in spring-period [T m k]
+slider-letter-not-in-law	oscillator	h (step) not in spring-period [T m k]
+slider-letter-not-in-law	partial-fractions	b (upper end) not in partial-fractions [x]
+slider-letter-not-in-law	partial-fractions	p (first root) not in partial-fractions [x]
+slider-letter-not-in-law	partial-fractions	q (second root) not in partial-fractions [x]
+slider-letter-not-in-law	partial-pressures	T (temperature) not in dalton-partial-pressure [P_A X_A P_Total n_A n_Total X]
+slider-letter-not-in-law	partial-pressures	n_B (argon) not in dalton-partial-pressure [P_A X_A P_Total n_A n_Total X]
+slider-letter-not-in-law	phase-change	P (heater) not in latent-heat [Q m L_f]
+slider-letter-not-in-law	physical-pendulum	L_rod (rod's length) not in physical-pendulum [T I m g L]
+slider-letter-not-in-law	physical-pendulum	p (pin from the middle) not in physical-pendulum [T I m g L]
+slider-letter-not-in-law	physical-pendulum	θ₀ (let go at) not in physical-pendulum [T I m g L]
+slider-letter-not-in-law	pipe-flow	ΔP (pressure drop a metre) not in poiseuille [Q p_2 p_1 r η l]
+slider-letter-not-in-law	polar	a (distance at the side) not in polar-form [x r θ y]
+slider-letter-not-in-law	polar	b (swing with the angle) not in polar-form [x r θ y]
+slider-letter-not-in-law	polynomial-function	r₁ (first zero) not in polynomial-function [f x a_n n a_n-1 a_2 a_1 a_0]
+slider-letter-not-in-law	polynomial-function	r₂ (second zero) not in polynomial-function [f x a_n n a_n-1 a_2 a_1 a_0]
+slider-letter-not-in-law	polynomial-function	r₃ (third zero) not in polynomial-function [f x a_n n a_n-1 a_2 a_1 a_0]
+slider-letter-not-in-law	potential	m (turning part) not in line-integral-fundamental [f b a]
+slider-letter-not-in-law	potential-energy	θ (ramp's slope) not in gravitational-potential-energy [U y m g]
+slider-letter-not-in-law	poynting	E₀ (light's peak field) not in poynting [S μ_0 E B]
+slider-letter-not-in-law	poynting	λ (wavelength) not in poynting [S μ_0 E B]
+slider-letter-not-in-law	projectile	k (air drag) not in projectile-range [R v_0 θ_0 g]
+slider-letter-not-in-law	rational-expressions	r (shared zero) not in rational-function [f x P Q a_p p a_p−1 a_1 a_0 b_q q b_q−1 b_1 b_0]
+slider-letter-not-in-law	rational-expressions	s (top's other zero) not in rational-function [f x P Q a_p p a_p−1 a_1 a_0 b_q q b_q−1 b_1 b_0]
+slider-letter-not-in-law	rational-expressions	t (bottom's other zero) not in rational-function [f x P Q a_p p a_p−1 a_1 a_0 b_q q b_q−1 b_1 b_0]
+slider-letter-not-in-law	rational-function	t (bottom's zero) not in rational-function [f x P Q a_p p a_p−1 a_1 a_0 b_q q b_q−1 b_1 b_0]
+slider-letter-not-in-law	reflection	tilt (mirror tilted) not in law-of-reflection [θ_r θ_i]
+slider-letter-not-in-law	regression-line	s (scatter about it) not in regression-line [y a b x]
+slider-letter-not-in-law	relativistic-doppler	β (lamp's speed away, share of light's) not in relativistic-doppler [λ_obs λ_s v c]
+slider-letter-not-in-law	relativistic-momentum	E (electric field) not in relativistic-momentum [p γ m u]
+slider-letter-not-in-law	resolution	s (lights apart) not in rayleigh-criterion [θ D]
+slider-letter-not-in-law	resolution	λ (wavelength) not in rayleigh-criterion [θ D]
+slider-letter-not-in-law	rocket	T (burn time) not in rocket-equation [v u m_0 m]
+slider-letter-not-in-law	rocket	fuel share (fuel, a share of the mass) not in rocket-equation [v u m_0 m]
+slider-letter-not-in-law	rolling	R (radius) not in rotational-kinetic-energy [K I ω]
+slider-letter-not-in-law	rolling	c (I over m·R²) not in rotational-kinetic-energy [K I ω]
+slider-letter-not-in-law	rolling	θ (slope) not in rotational-kinetic-energy [K I ω]
+slider-letter-not-in-law	rotational-second-law	F (pull on the string) not in rotational-second-law [τ_net τ_i I α]
+slider-letter-not-in-law	rotational-second-law	M (disc's mass) not in rotational-second-law [τ_net τ_i I α]
+slider-letter-not-in-law	rotational-second-law	R (disc's radius) not in rotational-second-law [τ_net τ_i I α]
+slider-letter-not-in-law	schrodinger	E (electron's energy) not in schrodinger [ℏ m x t U i]
+slider-letter-not-in-law	separable	k (strength) not in separable-equation [y f x g]
+slider-letter-not-in-law	separable	y₀ (start) not in separable-equation [y f x g]
+slider-letter-not-in-law	settling	ρ (grain's density) not in boltzmann [p_i ε_i k_B T]
+slider-letter-not-in-law	simple-harmonic	x₀ (pulled out) not in spring-period [T m k]
+slider-letter-not-in-law	sine	A (length) not in sine-function [t y]
+slider-letter-not-in-law	sine	f (turns a second) not in sine-function [t y]
+slider-letter-not-in-law	sine	φ (angle at the start) not in sine-function [t y]
+slider-letter-not-in-law	slope-field	k (pull back) not in direction-field [y f x]
+slider-letter-not-in-law	slope-field	y₀ (start) not in direction-field [y f x]
+slider-letter-not-in-law	small-step	k (rate) not in derivative [f a h]
+slider-letter-not-in-law	solenoid	L (coil's length) not in solenoid-field [B μ_0 n I]
+slider-letter-not-in-law	spin	B (magnetic field) not in spin [S s ℏ]
+slider-letter-not-in-law	spin	α (second magnet's tilt) not in spin [S s ℏ]
+slider-letter-not-in-law	spring-energy	m (block) not in spring-potential-energy [U x k]
+slider-letter-not-in-law	spring-energy	x₀ (pulled out) not in spring-potential-energy [U x k]
+slider-letter-not-in-law	standing-wave	T (tension) not in standing-wave [f_n n v L f_1]
+slider-letter-not-in-law	standing-wave	f (shaking) not in standing-wave [f_n n v L f_1]
+slider-letter-not-in-law	standing-wave	μ (mass a metre) not in standing-wave [f_n n v L f_1]
+slider-letter-not-in-law	stationary	a (chance to stay) not in stationary-distribution [P]
+slider-letter-not-in-law	stationary	f (chance a move goes forward) not in stationary-distribution [P]
+slider-letter-not-in-law	stokes	L (half the square's side) not in greens-theorem-circulation [P x Q y Q_x P_y A]
+slider-letter-not-in-law	stokes	a (waves across the plane) not in greens-theorem-circulation [P x Q y Q_x P_y A]
+slider-letter-not-in-law	stokes	c (turning part) not in greens-theorem-circulation [P x Q y Q_x P_y A]
+slider-letter-not-in-law	stokes	s (spreading part) not in greens-theorem-circulation [P x Q y Q_x P_y A]
+slider-letter-not-in-law	substitution	b (upper end) not in substitution [f g x u F C]
+slider-letter-not-in-law	substitution	c (added inside) not in substitution [f g x u F C]
+slider-letter-not-in-law	sums	p (power of each term) not in summation [a_k]
+slider-letter-not-in-law	t-test	α (α, the share let through) not in t-statistic [t x μ s n]
+slider-letter-not-in-law	terminal-speed	CA (drag area (C A)) not in terminal-velocity [v_T m g ρ C A]
+slider-letter-not-in-law	thermal-expansion	L₀ (rod's length) not in thermal-expansion [L α T]
+slider-letter-not-in-law	thermal-expansion	ΔT (warmed by) not in thermal-expansion [L α T]
+slider-letter-not-in-law	thermal-radiation	T₀ (plate starts at) not in stefan-boltzmann [P σ A T]
+slider-letter-not-in-law	thermal-radiation	θs (walls) not in stefan-boltzmann [P σ A T]
+slider-letter-not-in-law	time-dilation	β (ship's speed, share of light's) not in time-dilation [t γ τ v c]
+slider-letter-not-in-law	torque	φ (push's angle to the door) not in torque [τ r F]
+slider-letter-not-in-law	transformer	V₀ (primary's peak) not in transformer [V_S V_P N_S N_P]
+slider-letter-not-in-law	uncertainty	Δx₀ (packet's width at the start) not in uncertainty [x p ℏ]
+slider-letter-not-in-law	universal-gravitation	φ (large ball's bearing) not in newton-gravitation [F G m_1 m_2 r]
+slider-letter-not-in-law	vector	f (turns a second) not in vector-magnitude [x y]
+slider-letter-not-in-law	vector	r (length) not in vector-magnitude [x y]
+slider-letter-not-in-law	vector	θ₀ (start angle) not in vector-magnitude [x y]
+slider-letter-not-in-law	velocity	θ (heading) not in average-velocity [v x t x_2 x_1 t_2 t_1]
+slider-letter-not-in-law	velocity-addition	β (ship's speed, share of light's) not in relativistic-velocity-addition [u_x v c u_y γ u_z]
+slider-letter-not-in-law	velocity-addition	β′ (probe's speed from the ship, share of light's) not in relativistic-velocity-addition [u_x v c u_y γ u_z]
+slider-letter-not-in-law	wave-energy	f (frequency) not in intensity [I P A]
+slider-letter-not-in-law	wave-energy	y_max (height) not in intensity [I P A]
+slider-letter-not-in-law	wave-energy	μ (mass a metre) not in intensity [I P A]
+slider-letter-not-in-law	wave-motion	A (height) not in wave-speed [v λ T f]
+slider-letter-not-in-law	wavefunction	L (width of the box) not in born-rule [P x t]
+slider-letter-not-in-law	work	θ (rope's angle) not in work [W_AB F r]
+no-equation	acceleration	
+no-equation	addition	
+no-equation	adiabatic	
+no-equation	ampere-law	
+no-equation	angular-motion	
+no-equation	basis	
+no-equation	beats	
+no-equation	binomial	
+no-equation	binomial-series	
+no-equation	boltzmann-entropy	
+no-equation	chance-area	
+no-equation	chromatography	
+no-equation	circle	
+no-equation	coin	
+no-equation	collisions	
+no-equation	common-divisor	
+no-equation	complex	
+no-equation	complex-eigen	
+no-equation	conduction	
+no-equation	conductors	
+no-equation	confidence	
+no-equation	confounding	
+no-equation	conics	
+no-equation	convergence	
+no-equation	cooling	
+no-equation	copying	
+no-equation	cosine-tangent	
+no-equation	counting	
+no-equation	coupled	
+no-equation	covariance	
+no-equation	curl	
+no-equation	damped	
+no-equation	decay-chain	
+no-equation	decimals	
+no-equation	density	
+no-equation	depth	
+no-equation	diagonalize	
+no-equation	diffusion	
+no-equation	diffusion-equation	
+no-equation	dimensions	
+no-equation	discrete-fourier	
+no-equation	dispersion	
+no-equation	displacement-current	
+no-equation	dissipation	
+no-equation	divergence	
+no-equation	division	
+no-equation	echo	
+no-equation	eigen	
+no-equation	electric-charge	
+no-equation	electric-field	
+no-equation	electric-potential	
+no-equation	electron-geometry	
+no-equation	entropy	
+no-equation	equipartition	
+no-equation	errors-power	
+no-equation	euler-formula	
+no-equation	exclusion	
+no-equation	extrema	
+no-equation	faraday	
+no-equation	fick	
+no-equation	finite-well	
+no-equation	fission-fusion	
+no-equation	flux	
+no-equation	force	
+no-equation	fourier	
+no-equation	fourier-transform	
+no-equation	fractions	
+no-equation	free-body	
+no-equation	gauss-law	
+no-equation	gradient	
+no-equation	gravitational-field	
+no-equation	heat-equation	
+no-equation	hilly-track	
+no-equation	hund	
+no-equation	huygens	
+no-equation	hybridisation	
+no-equation	hypothesis-test	
+no-equation	identities	
+no-equation	induction	
+no-equation	inequalities	
+no-equation	inertia-tensor	
+no-equation	interference	
+no-equation	inverse-trig	
+no-equation	kirchhoff	
+no-equation	laguerre	
+no-equation	laplace-equation	
+no-equation	laplace-potential	
+no-equation	laplacian	
+no-equation	laser	
+no-equation	least-squares	
+no-equation	legendre	
+no-equation	light-postulate	
+no-equation	linear-equation	
+no-equation	linear-map	
+no-equation	linear-ode-systems	
+no-equation	linear-system	
+no-equation	log-scale	
+no-equation	magnetic-materials	
+no-equation	maxwell	
+no-equation	measurement	
+no-equation	meetings	
+no-equation	mirror	
+no-equation	multiple-integral	
+no-equation	multiplication	
+no-equation	navier-stokes	
+no-equation	negatives	
+no-equation	network-paths	
+no-equation	network-walk	
+no-equation	newton-first	
+no-equation	newton-method	
+no-equation	newton-third	
+no-equation	nmr-multiplet	
+no-equation	normal-tension	
+no-equation	optical-instruments	
+no-equation	orbital	
+no-equation	orbitals	
+no-equation	order	
+no-equation	orthogonal-functions	
+no-equation	oscillation-energy	
+no-equation	p-value	
+no-equation	parallel-currents	
+no-equation	partial-derivative	
+no-equation	partition-function	
+no-equation	periodic-trends	
+no-equation	phase-plane	
+no-equation	plating	
+no-equation	poisson	
+no-equation	polariser	
+no-equation	position	
+no-equation	potential-well	
+no-equation	power	
+no-equation	power-series	
+no-equation	precession	
+no-equation	primes	
+no-equation	prism	
+no-equation	projection	
+no-equation	pulley	
+no-equation	pythagoras	
+no-equation	quadratic	
+no-equation	quantities	
+no-equation	quantum-oscillator	
+no-equation	random-walk	
+no-equation	ratio	
+no-equation	real-numbers	
+no-equation	redox	
+no-equation	regression	
+no-equation	relative-motion	
+no-equation	remainder	
+no-equation	resonance	
+no-equation	runge-kutta	
+no-equation	sample-means	
+no-equation	second-law	
+no-equation	seesaw	
+no-equation	selection-bias	
+no-equation	separation	
+no-equation	sequence-limit	
+no-equation	shared-electron	
+no-equation	shell-theorem	
+no-equation	shortest-path	
+no-equation	simultaneity	
+no-equation	single-slit	
+no-equation	sound-waves	
+no-equation	spacetime-interval	
+no-equation	spectral	
+no-equation	spherical-harmonics	
+no-equation	spread	
+no-equation	spreading-gas	
+no-equation	string-wave	
+no-equation	superposition	
+no-equation	surface-tension	
+no-equation	taylor	
+no-equation	temperature	
+no-equation	thermal-contact	
+no-equation	thin-film	
+no-equation	transformations	
+no-equation	trig-derivatives	
+no-equation	two-state	
+no-equation	vector-sum	
+no-equation	wave-equation	
+no-equation	wave-spectrum	
+letter-no-quantity	ac-circuits	impedance: R
+letter-no-quantity	ac-circuits	impedance: X_C
+letter-no-quantity	ac-circuits	impedance: X_L
+letter-no-quantity	accumulation	riemann-sum: A
+letter-no-quantity	accumulation	riemann-sum: f
+letter-no-quantity	accumulation	riemann-sum: x
+letter-no-quantity	accumulation	riemann-sum: x_i
+letter-no-quantity	alpha-decay	half-life: k
+letter-no-quantity	angular-momentum	angular-momentum: l
+letter-no-quantity	antiderivatives	antiderivative: C
+letter-no-quantity	antiderivatives	antiderivative: F
+letter-no-quantity	antiderivatives	antiderivative: f
+letter-no-quantity	antiderivatives	antiderivative: x
+letter-no-quantity	area-volume	disk-method: V
+letter-no-quantity	area-volume	disk-method: b
+letter-no-quantity	area-volume	disk-method: f
+letter-no-quantity	area-volume	disk-method: x
+letter-no-quantity	arithmetic-sequence	arithmetic-sequence: a_1
+letter-no-quantity	arithmetic-sequence	arithmetic-sequence: a_n
+letter-no-quantity	arithmetic-sequence	arithmetic-sequence: n
+letter-no-quantity	arrhenius	arrhenius: E_a
+letter-no-quantity	arrhenius	arrhenius: k
+letter-no-quantity	beer-lambert	beer-lambert-law: A
+letter-no-quantity	beer-lambert	beer-lambert-law: c
+letter-no-quantity	beer-lambert	beer-lambert-law: l
+letter-no-quantity	beer-lambert	beer-lambert-law: ε
+letter-no-quantity	bernoulli	bernoulli: g
+letter-no-quantity	bernoulli	bernoulli: ρ
+letter-no-quantity	beta-decay	beta-spectrum: C_L
+letter-no-quantity	beta-decay	beta-spectrum: E
+letter-no-quantity	beta-decay	beta-spectrum: F
+letter-no-quantity	beta-decay	beta-spectrum: N
+letter-no-quantity	beta-decay	beta-spectrum: Q
+letter-no-quantity	beta-decay	beta-spectrum: T
+letter-no-quantity	beta-decay	beta-spectrum: Z
+letter-no-quantity	beta-decay	beta-spectrum: p
+letter-no-quantity	binding-energy	binding-energy: c
+letter-no-quantity	binding-energy	binding-energy: m
+letter-no-quantity	binomial-theorem	binomial-theorem: k
+letter-no-quantity	binomial-theorem	binomial-theorem: n
+letter-no-quantity	binomial-theorem	binomial-theorem: x
+letter-no-quantity	binomial-theorem	binomial-theorem: y
+letter-no-quantity	biot-savart	wire-field: I
+letter-no-quantity	biot-savart	wire-field: R
+letter-no-quantity	biot-savart	wire-field: μ_o
+letter-no-quantity	blackbody	planck: E
+letter-no-quantity	blackbody	planck: h
+letter-no-quantity	bohr	bohr-energy: E_0
+letter-no-quantity	bohr	bohr-energy: E_n
+letter-no-quantity	boiling-elevation	boiling-point-elevation: T_b
+letter-no-quantity	boltzmann-factor	boltzmann: T
+letter-no-quantity	boltzmann-factor	boltzmann: k_B
+letter-no-quantity	boltzmann-factor	boltzmann: p_i
+letter-no-quantity	boltzmann-factor	boltzmann: ε_i
+letter-no-quantity	bond-enthalpy	bond-energy: H
+letter-no-quantity	bond-enthalpy	bond-energy: g
+letter-no-quantity	buffer	henderson-hasselbalch: K_a
+letter-no-quantity	by-parts	integration-by-parts: b
+letter-no-quantity	by-parts	integration-by-parts: u
+letter-no-quantity	by-parts	integration-by-parts: v
+letter-no-quantity	calorimetry	calorimeter-energy: q_substance M
+letter-no-quantity	calorimetry	calorimeter-energy: q_substance W
+letter-no-quantity	capacitor-energy	capacitor-energy: U_C
+letter-no-quantity	carts	elastic-collision: m_1
+letter-no-quantity	carts	elastic-collision: m_2
+letter-no-quantity	carts	elastic-collision: v_1,f
+letter-no-quantity	carts	elastic-collision: v_1,i
+letter-no-quantity	carts	elastic-collision: v_2,i
+letter-no-quantity	carts	elastic-collision: v_2f
+letter-no-quantity	catalyst	arrhenius: E_a
+letter-no-quantity	catalyst	arrhenius: k
+letter-no-quantity	centre-of-mass	centre-of-mass: M
+letter-no-quantity	centre-of-mass	centre-of-mass: m_j
+letter-no-quantity	centre-of-mass	centre-of-mass: r
+letter-no-quantity	chain-rule	chain-rule: f
+letter-no-quantity	chain-rule	chain-rule: g
+letter-no-quantity	chain-rule	chain-rule: h
+letter-no-quantity	chain-rule	chain-rule: x
+letter-no-quantity	change-coordinates	change-of-variables: A
+letter-no-quantity	change-coordinates	change-of-variables: f
+letter-no-quantity	change-coordinates	change-of-variables: g
+letter-no-quantity	change-coordinates	change-of-variables: h
+letter-no-quantity	change-coordinates	change-of-variables: u
+letter-no-quantity	change-coordinates	change-of-variables: v
+letter-no-quantity	change-coordinates	change-of-variables: x
+letter-no-quantity	change-coordinates	change-of-variables: y
+letter-no-quantity	characteristic	characteristic-equation: a
+letter-no-quantity	characteristic	characteristic-equation: b
+letter-no-quantity	characteristic	characteristic-equation: c
+letter-no-quantity	characteristic	characteristic-equation: λ
+letter-no-quantity	charges	coulomb: r_12
+letter-no-quantity	charges	coulomb: ε_0
+letter-no-quantity	chi-square	chi-square-statistic: E
+letter-no-quantity	chi-square	chi-square-statistic: O
+letter-no-quantity	chirality	specific-rotation: c
+letter-no-quantity	chirality	specific-rotation: l
+letter-no-quantity	chirality	specific-rotation: α
+letter-no-quantity	choosing	combination: n
+letter-no-quantity	choosing	combination: r
+letter-no-quantity	circular-motion	centripetal-acceleration: a_c
+letter-no-quantity	circular-motion	centripetal-acceleration: r
+letter-no-quantity	circular-motion	centripetal-acceleration: v
+letter-no-quantity	closed-pipe	closed-pipe: L
+letter-no-quantity	closed-pipe	closed-pipe: f_n
+letter-no-quantity	closed-pipe	closed-pipe: n
+letter-no-quantity	complex-polar	de-moivre: i
+letter-no-quantity	complex-polar	de-moivre: n
+letter-no-quantity	complex-polar	de-moivre: r
+letter-no-quantity	complex-polar	de-moivre: z
+letter-no-quantity	complex-polar	de-moivre: θ
+letter-no-quantity	complex-product	complex-product: i
+letter-no-quantity	complex-product	complex-product: r_1
+letter-no-quantity	complex-product	complex-product: r_2
+letter-no-quantity	complex-product	complex-product: z_1
+letter-no-quantity	complex-product	complex-product: z_2
+letter-no-quantity	complex-product	complex-product: θ_1
+letter-no-quantity	complex-product	complex-product: θ_2
+letter-no-quantity	compton	compton: c
+letter-no-quantity	compton	compton: h
+letter-no-quantity	compton	compton: m_0
+letter-no-quantity	compton	compton: θ
+letter-no-quantity	concentration-cell	nernst-cell: E_cell
+letter-no-quantity	concentration-cell	nernst-cell: Q
+letter-no-quantity	concentration-cell	nernst-cell: n
+letter-no-quantity	conditional	conditional-probability: A
+letter-no-quantity	conditional	conditional-probability: B
+letter-no-quantity	conditional	conditional-probability: P
+letter-no-quantity	constant-acceleration	constant-acceleration: a
+letter-no-quantity	constant-acceleration	constant-acceleration: t
+letter-no-quantity	constant-acceleration	constant-acceleration: v_0
+letter-no-quantity	constant-acceleration	constant-acceleration: x
+letter-no-quantity	constant-acceleration	constant-acceleration: x_0
+letter-no-quantity	continuity	continuity: a
+letter-no-quantity	continuity	continuity: f
+letter-no-quantity	continuity	continuity: x
+letter-no-quantity	cross-product	cross-product-magnitude: θ
+letter-no-quantity	damped-driven	damped-driven: b
+letter-no-quantity	damped-driven	damped-driven: f
+letter-no-quantity	damped-driven	damped-driven: k
+letter-no-quantity	damped-driven	damped-driven: m
+letter-no-quantity	damped-driven	damped-driven: t
+letter-no-quantity	damped-driven	damped-driven: x
+letter-no-quantity	dating	radioactive-decay: N_0
+letter-no-quantity	dating	radioactive-decay: N_t
+letter-no-quantity	dating	radioactive-decay: t
+letter-no-quantity	dating	radioactive-decay: λ
+letter-no-quantity	de-broglie	de-broglie: h
+letter-no-quantity	decay-kinds	alpha-decay: A
+letter-no-quantity	derivative-rules	product-rule: f
+letter-no-quantity	derivative-rules	product-rule: g
+letter-no-quantity	derivative-rules	product-rule: x
+letter-no-quantity	descriptive-statistics	sample-standard-deviation: n
+letter-no-quantity	descriptive-statistics	sample-standard-deviation: s
+letter-no-quantity	descriptive-statistics	sample-standard-deviation: x
+letter-no-quantity	determinant	determinant-2x2: a_1
+letter-no-quantity	determinant	determinant-2x2: a_2
+letter-no-quantity	determinant	determinant-2x2: b_1
+letter-no-quantity	determinant	determinant-2x2: b_2
+letter-no-quantity	dielectrics	dielectric-constant: C
+letter-no-quantity	dielectrics	dielectric-constant: Q_0
+letter-no-quantity	dielectrics	dielectric-constant: V
+letter-no-quantity	dielectrics	dielectric-constant: V_0
+letter-no-quantity	distillation	raoult: P_A
+letter-no-quantity	divergence-theorem	greens-theorem-flux: A
+letter-no-quantity	divergence-theorem	greens-theorem-flux: P_x
+letter-no-quantity	divergence-theorem	greens-theorem-flux: Q_y
+letter-no-quantity	divergence-theorem	greens-theorem-flux: s
+letter-no-quantity	doppler	doppler: f_o
+letter-no-quantity	doppler	doppler: f_s
+letter-no-quantity	dot-product	dot-product: u_1
+letter-no-quantity	dot-product	dot-product: u_2
+letter-no-quantity	dot-product	dot-product: v_1
+letter-no-quantity	dot-product	dot-product: v_2
+letter-no-quantity	double-slit	double-slit: m
+letter-no-quantity	drag	drag-force: F_D
+letter-no-quantity	drag	drag-force: v
+letter-no-quantity	draining-tank	bernoulli: g
+letter-no-quantity	draining-tank	bernoulli: ρ
+letter-no-quantity	effusion	graham: M_A
+letter-no-quantity	effusion	graham: M_B
+letter-no-quantity	effusion	graham: R
+letter-no-quantity	effusion	graham: T
+letter-no-quantity	effusion	graham: u_rmsA
+letter-no-quantity	effusion	graham: u_rmsB
+letter-no-quantity	electrolysis	electrolysis-charge: Q
+letter-no-quantity	electrolysis	electrolysis-charge: n
+letter-no-quantity	elimination	row-echelon: A
+letter-no-quantity	elimination	row-echelon: a_11
+letter-no-quantity	elimination	row-echelon: a_12
+letter-no-quantity	elimination	row-echelon: a_13
+letter-no-quantity	elimination	row-echelon: a_21
+letter-no-quantity	elimination	row-echelon: a_22
+letter-no-quantity	elimination	row-echelon: a_23
+letter-no-quantity	elimination	row-echelon: a_31
+letter-no-quantity	elimination	row-echelon: a_32
+letter-no-quantity	elimination	row-echelon: a_33
+letter-no-quantity	elimination	row-echelon: b_12
+letter-no-quantity	elimination	row-echelon: b_13
+letter-no-quantity	elimination	row-echelon: b_23
+letter-no-quantity	em-wave	em-wave: E_y
+letter-no-quantity	em-wave	em-wave: t
+letter-no-quantity	em-wave	em-wave: x
+letter-no-quantity	em-wave	em-wave: ε_0
+letter-no-quantity	em-wave	em-wave: μ_0
+letter-no-quantity	energy-conservation	mechanical-energy: K_f
+letter-no-quantity	energy-conservation	mechanical-energy: K_i
+letter-no-quantity	energy-conservation	mechanical-energy: U_f
+letter-no-quantity	energy-conservation	mechanical-energy: U_i
+letter-no-quantity	entropy-of-mixing	entropy-microstates: S_f
+letter-no-quantity	entropy-of-mixing	entropy-microstates: S_i
+letter-no-quantity	entropy-of-mixing	entropy-microstates: W_f
+letter-no-quantity	entropy-of-mixing	entropy-microstates: W_i
+letter-no-quantity	entropy-of-mixing	entropy-microstates: k
+letter-no-quantity	equilibrium	reaction-quotient: Q_c
+letter-no-quantity	equilibrium	reaction-quotient: m
+letter-no-quantity	equilibrium	reaction-quotient: n
+letter-no-quantity	equilibrium	reaction-quotient: x
+letter-no-quantity	equilibrium	reaction-quotient: y
+letter-no-quantity	euler-method	eulers-method: f
+letter-no-quantity	euler-method	eulers-method: h
+letter-no-quantity	euler-method	eulers-method: n
+letter-no-quantity	euler-method	eulers-method: x_0
+letter-no-quantity	euler-method	eulers-method: x_n
+letter-no-quantity	euler-method	eulers-method: x_n−1
+letter-no-quantity	euler-method	eulers-method: y_n
+letter-no-quantity	euler-method	eulers-method: y_n−1
+letter-no-quantity	expectation	expected-value: P
+letter-no-quantity	expectation	expected-value: x
+letter-no-quantity	expectation	expected-value: μ
+letter-no-quantity	exponent-laws	rational-exponent: a
+letter-no-quantity	exponent-laws	rational-exponent: m
+letter-no-quantity	exponent-laws	rational-exponent: n
+letter-no-quantity	exponential	half-life: k
+letter-no-quantity	exponential-function	exponential-function: a
+letter-no-quantity	exponential-function	exponential-function: b
+letter-no-quantity	exponential-function	exponential-function: f
+letter-no-quantity	exponential-function	exponential-function: x
+letter-no-quantity	expressions	distributive-property: a
+letter-no-quantity	expressions	distributive-property: b
+letter-no-quantity	expressions	distributive-property: c
+letter-no-quantity	extraction	partition-coefficient: P_oct/wat
+letter-no-quantity	factoring	difference-of-squares: a
+letter-no-quantity	factoring	difference-of-squares: b
+letter-no-quantity	fibre	critical-angle: n_1
+letter-no-quantity	fibre	critical-angle: n_2
+letter-no-quantity	first-order	first-order-rate: A
+letter-no-quantity	first-order	first-order-rate: k
+letter-no-quantity	first-order	first-order-rate: t
+letter-no-quantity	first-order-linear	first-order-linear: p
+letter-no-quantity	first-order-linear	first-order-linear: q
+letter-no-quantity	first-order-linear	first-order-linear: x
+letter-no-quantity	first-order-linear	first-order-linear: y
+letter-no-quantity	flow-continuity	flow-continuity: v_1
+letter-no-quantity	force-on-wire	force-on-wire: I
+letter-no-quantity	force-on-wire	force-on-wire: l
+letter-no-quantity	free-energy	free-energy-quotient: T
+letter-no-quantity	free-fall	free-fall: t
+letter-no-quantity	free-fall	free-fall: v_0
+letter-no-quantity	free-fall	free-fall: y
+letter-no-quantity	free-fall	free-fall: y_0
+letter-no-quantity	freezing-depression	freezing-point-depression: K_f
+letter-no-quantity	freezing-depression	freezing-point-depression: T_f
+letter-no-quantity	friction	static-friction: N
+letter-no-quantity	friction	static-friction: f_s
+letter-no-quantity	friction	static-friction: μ_s
+letter-no-quantity	function	function-notation: a
+letter-no-quantity	function	function-notation: f
+letter-no-quantity	function	function-notation: h
+letter-no-quantity	fundamental-theorem	fundamental-theorem: F
+letter-no-quantity	fundamental-theorem	fundamental-theorem: a
+letter-no-quantity	fundamental-theorem	fundamental-theorem: b
+letter-no-quantity	fundamental-theorem	fundamental-theorem: f
+letter-no-quantity	fundamental-theorem	fundamental-theorem: x
+letter-no-quantity	galvanic-cell	nernst-cell: E_cell
+letter-no-quantity	galvanic-cell	nernst-cell: Q
+letter-no-quantity	galvanic-cell	nernst-cell: n
+letter-no-quantity	gas-speeds	maxwell-boltzmann: f
+letter-no-quantity	gas-speeds	maxwell-boltzmann: k_B
+letter-no-quantity	gas-speeds	maxwell-boltzmann: m
+letter-no-quantity	gas-speeds	maxwell-boltzmann: v
+letter-no-quantity	gaussian	normal-distribution: f
+letter-no-quantity	gaussian	normal-distribution: x
+letter-no-quantity	gaussian	normal-distribution: μ
+letter-no-quantity	gaussian	normal-distribution: σ
+letter-no-quantity	gel	stokes-drag: F_s
+letter-no-quantity	gel	stokes-drag: v
+letter-no-quantity	gel	stokes-drag: η
+letter-no-quantity	generator	generator-emf: N
+letter-no-quantity	generator	generator-emf: t
+letter-no-quantity	geometric	geometric-sequence: a_1
+letter-no-quantity	geometric	geometric-sequence: a_n
+letter-no-quantity	geometric	geometric-sequence: n
+letter-no-quantity	geometric	geometric-sequence: r
+letter-no-quantity	geometric-series	geometric-series-sum: S_n
+letter-no-quantity	geometric-series	geometric-series-sum: a_1
+letter-no-quantity	geometric-series	geometric-series-sum: n
+letter-no-quantity	geometric-series	geometric-series-sum: r
+letter-no-quantity	graph	average-rate-of-change: f
+letter-no-quantity	graph	average-rate-of-change: x
+letter-no-quantity	graph	average-rate-of-change: x_1
+letter-no-quantity	graph	average-rate-of-change: x_2
+letter-no-quantity	graph	average-rate-of-change: y
+letter-no-quantity	grating	grating: m
+letter-no-quantity	grating	grating: θ
+letter-no-quantity	grating	grating: λ
+letter-no-quantity	gravitational-potential	escape-velocity: G
+letter-no-quantity	gravitational-potential	escape-velocity: M
+letter-no-quantity	gravitational-potential	escape-velocity: R
+letter-no-quantity	gravitational-potential	escape-velocity: v_esc
+letter-no-quantity	growth	exponential-growth: k
+letter-no-quantity	growth	exponential-growth: t
+letter-no-quantity	growth	exponential-growth: y
+letter-no-quantity	growth	exponential-growth: y_0
+letter-no-quantity	heat-engine	carnot-efficiency: T_c
+letter-no-quantity	heat-engine	carnot-efficiency: T_h
+letter-no-quantity	henry	henry: C_g
+letter-no-quantity	henry	henry: P_g
+letter-no-quantity	henry	henry: k
+letter-no-quantity	hess-cycle	hess-formation: H_f
+letter-no-quantity	hess-cycle	hess-formation: H_reaction
+letter-no-quantity	hess-cycle	hess-formation: n
+letter-no-quantity	hooke	hookes-law: k
+letter-no-quantity	hydrogen	rydberg: c
+letter-no-quantity	hydrogen	rydberg: h
+letter-no-quantity	hydrogen	rydberg: k
+letter-no-quantity	hydrogen	rydberg: n_1
+letter-no-quantity	hydrogen	rydberg: n_2
+letter-no-quantity	hydrogen	rydberg: λ
+letter-no-quantity	hydrogen-atom	hydrogen-energy: E_0
+letter-no-quantity	hydrogen-atom	hydrogen-energy: E_n
+letter-no-quantity	hydrogen-atom	hydrogen-energy: k
+letter-no-quantity	hydrogen-atom	hydrogen-energy: m_e
+letter-no-quantity	implicit	implicit-differentiation: x
+letter-no-quantity	implicit	implicit-differentiation: y
+letter-no-quantity	improper	improper-integral: f
+letter-no-quantity	improper	improper-integral: t
+letter-no-quantity	improper	improper-integral: x
+letter-no-quantity	impulse	impulse: t
+letter-no-quantity	impulse	impulse: t_f
+letter-no-quantity	inductance	rl-current: L
+letter-no-quantity	inductance	rl-current: R
+letter-no-quantity	inductance	rl-current: t
+letter-no-quantity	inductance	rl-current: τ_L
+letter-no-quantity	intermolecular-forces	keesom-energy: T
+letter-no-quantity	intermolecular-forces	keesom-energy: U
+letter-no-quantity	intermolecular-forces	keesom-energy: k_B
+letter-no-quantity	intermolecular-forces	keesom-energy: r
+letter-no-quantity	intermolecular-forces	keesom-energy: ε_0
+letter-no-quantity	intermolecular-forces	keesom-energy: ε_r
+letter-no-quantity	intermolecular-forces	keesom-energy: μ_1
+letter-no-quantity	intermolecular-forces	keesom-energy: μ_2
+letter-no-quantity	inverse-function	inverse-function: f
+letter-no-quantity	inverse-function	inverse-function: x
+letter-no-quantity	inverse-function	inverse-function: y
+letter-no-quantity	inverse-matrix	matrix-inverse: A
+letter-no-quantity	inverse-matrix	matrix-inverse: I
+letter-no-quantity	ir-band	ir-wavenumber: v
+letter-no-quantity	large-numbers	law-of-large-numbers: X
+letter-no-quantity	large-numbers	law-of-large-numbers: X_1
+letter-no-quantity	large-numbers	law-of-large-numbers: X_n
+letter-no-quantity	large-numbers	law-of-large-numbers: n
+letter-no-quantity	lc-circuit	lc-frequency: C
+letter-no-quantity	lc-circuit	lc-frequency: L
+letter-no-quantity	le-chatelier	gas-molarity: M
+letter-no-quantity	le-chatelier	gas-molarity: P
+letter-no-quantity	le-chatelier	gas-molarity: R
+letter-no-quantity	le-chatelier	gas-molarity: T
+letter-no-quantity	le-chatelier	gas-molarity: V
+letter-no-quantity	le-chatelier	gas-molarity: n
+letter-no-quantity	length-contraction	length-contraction: c
+letter-no-quantity	lhopital	lhopital: f
+letter-no-quantity	lhopital	lhopital: g
+letter-no-quantity	lhopital	lhopital: x
+letter-no-quantity	limit	limit-definition: L
+letter-no-quantity	limit	limit-definition: f
+letter-no-quantity	limit	limit-definition: x
+letter-no-quantity	limiting-reagent	silicon-nitride-stoichiometry: g
+letter-no-quantity	limiting-reagent	silicon-nitride-stoichiometry: s
+letter-no-quantity	line	slope: m
+letter-no-quantity	line	slope: x
+letter-no-quantity	line	slope: x_1
+letter-no-quantity	line	slope: x_2
+letter-no-quantity	line	slope: y
+letter-no-quantity	line	slope: y_1
+letter-no-quantity	line	slope: y_2
+letter-no-quantity	line-integral	vector-line-integral: b
+letter-no-quantity	line-integral	vector-line-integral: r
+letter-no-quantity	line-integral	vector-line-integral: s
+letter-no-quantity	line-integral	vector-line-integral: t
+letter-no-quantity	linearization	linear-approximation: L
+letter-no-quantity	linearization	linear-approximation: a
+letter-no-quantity	linearization	linear-approximation: f
+letter-no-quantity	linearization	linear-approximation: x
+letter-no-quantity	lines-planes	plane-equation: a
+letter-no-quantity	lines-planes	plane-equation: b
+letter-no-quantity	lines-planes	plane-equation: c
+letter-no-quantity	lines-planes	plane-equation: x
+letter-no-quantity	lines-planes	plane-equation: x_0
+letter-no-quantity	lines-planes	plane-equation: y
+letter-no-quantity	lines-planes	plane-equation: y_0
+letter-no-quantity	lines-planes	plane-equation: z
+letter-no-quantity	lines-planes	plane-equation: z_0
+letter-no-quantity	log-function	logarithm-definition: b
+letter-no-quantity	log-function	logarithm-definition: x
+letter-no-quantity	log-function	logarithm-definition: y
+letter-no-quantity	logarithm	logarithm: b
+letter-no-quantity	logarithm	logarithm: x
+letter-no-quantity	logarithm	logarithm: y
+letter-no-quantity	logistic	logistic: K
+letter-no-quantity	logistic	logistic: P
+letter-no-quantity	logistic	logistic: r
+letter-no-quantity	logistic	logistic: t
+letter-no-quantity	lorentz	lorentz-transformation: c
+letter-no-quantity	lorentz	lorentz-transformation: t
+letter-no-quantity	lorentz	lorentz-transformation: v
+letter-no-quantity	lorentz	lorentz-transformation: x
+letter-no-quantity	lorentz	lorentz-transformation: y
+letter-no-quantity	lorentz	lorentz-transformation: z
+letter-no-quantity	markov-chain	markov-step: X_0
+letter-no-quantity	markov-chain	markov-step: X_n
+letter-no-quantity	markov-chain	markov-step: X_n−1
+letter-no-quantity	markov-chain	markov-step: j
+letter-no-quantity	markov-chain	markov-step: n
+letter-no-quantity	markov-chain	markov-step: p_rj
+letter-no-quantity	markov-chain	markov-step: r
+letter-no-quantity	mass-action	second-order-rate: A
+letter-no-quantity	mass-action	second-order-rate: k
+letter-no-quantity	mass-action	second-order-rate: t
+letter-no-quantity	matrix	matrix-product: A
+letter-no-quantity	matrix	matrix-product: B
+letter-no-quantity	matrix	matrix-product: a_11
+letter-no-quantity	matrix	matrix-product: a_12
+letter-no-quantity	matrix	matrix-product: a_13
+letter-no-quantity	matrix	matrix-product: a_21
+letter-no-quantity	matrix	matrix-product: a_22
+letter-no-quantity	matrix	matrix-product: a_23
+letter-no-quantity	matrix	matrix-product: b_11
+letter-no-quantity	matrix	matrix-product: b_12
+letter-no-quantity	matrix	matrix-product: b_13
+letter-no-quantity	matrix	matrix-product: b_21
+letter-no-quantity	matrix	matrix-product: b_22
+letter-no-quantity	matrix	matrix-product: b_23
+letter-no-quantity	matrix	matrix-product: b_31
+letter-no-quantity	matrix	matrix-product: b_32
+letter-no-quantity	matrix	matrix-product: b_33
+letter-no-quantity	matrix-product	matrix-product: A
+letter-no-quantity	matrix-product	matrix-product: B
+letter-no-quantity	matrix-product	matrix-product: a_11
+letter-no-quantity	matrix-product	matrix-product: a_12
+letter-no-quantity	matrix-product	matrix-product: a_13
+letter-no-quantity	matrix-product	matrix-product: a_21
+letter-no-quantity	matrix-product	matrix-product: a_22
+letter-no-quantity	matrix-product	matrix-product: a_23
+letter-no-quantity	matrix-product	matrix-product: b_11
+letter-no-quantity	matrix-product	matrix-product: b_12
+letter-no-quantity	matrix-product	matrix-product: b_13
+letter-no-quantity	matrix-product	matrix-product: b_21
+letter-no-quantity	matrix-product	matrix-product: b_22
+letter-no-quantity	matrix-product	matrix-product: b_23
+letter-no-quantity	matrix-product	matrix-product: b_31
+letter-no-quantity	matrix-product	matrix-product: b_32
+letter-no-quantity	matrix-product	matrix-product: b_33
+letter-no-quantity	matter-wave	particle-in-box: E_n
+letter-no-quantity	matter-wave	particle-in-box: L
+letter-no-quantity	matter-wave	particle-in-box: m
+letter-no-quantity	matter-wave	particle-in-box: n
+letter-no-quantity	matter-wave	particle-in-box: ℏ
+letter-no-quantity	mean-value	mean-value-theorem: a
+letter-no-quantity	mean-value	mean-value-theorem: b
+letter-no-quantity	mean-value	mean-value-theorem: c
+letter-no-quantity	mean-value	mean-value-theorem: f
+letter-no-quantity	mechanical-power	power: t
+letter-no-quantity	molecular-polarity	bond-dipole: μ
+letter-no-quantity	moment-of-inertia	moment-of-inertia: m_j
+letter-no-quantity	moment-of-inertia	moment-of-inertia: r_j
+letter-no-quantity	motor	magnetic-torque: B
+letter-no-quantity	nernst	nernst-membrane: E
+letter-no-quantity	nernst	nernst-membrane: z
+letter-no-quantity	network	handshaking: E
+letter-no-quantity	network	handshaking: deg
+letter-no-quantity	network	handshaking: v
+letter-no-quantity	number-e	number-e-limit: m
+letter-no-quantity	number-e	number-e-limit: n
+letter-no-quantity	number-e	number-e-limit: r
+letter-no-quantity	number-e	number-e-limit: t
+letter-no-quantity	numerical-integration	simpsons-rule: S_n
+letter-no-quantity	numerical-integration	simpsons-rule: f
+letter-no-quantity	numerical-integration	simpsons-rule: x
+letter-no-quantity	numerical-integration	simpsons-rule: x_0
+letter-no-quantity	numerical-integration	simpsons-rule: x_1
+letter-no-quantity	numerical-integration	simpsons-rule: x_2
+letter-no-quantity	numerical-integration	simpsons-rule: x_3
+letter-no-quantity	numerical-integration	simpsons-rule: x_4
+letter-no-quantity	numerical-integration	simpsons-rule: x_n
+letter-no-quantity	numerical-integration	simpsons-rule: x_n−1
+letter-no-quantity	numerical-integration	simpsons-rule: x_n−2
+letter-no-quantity	odds-risk	odds-ratio: O
+letter-no-quantity	odds-risk	odds-ratio: R
+letter-no-quantity	odds-risk	odds-ratio: p_1
+letter-no-quantity	odds-risk	odds-ratio: p_2
+letter-no-quantity	odds-risk	odds-ratio: q_1
+letter-no-quantity	odds-risk	odds-ratio: q_2
+letter-no-quantity	operators	expectation-value: P
+letter-no-quantity	operators	expectation-value: t
+letter-no-quantity	operators	expectation-value: x
+letter-no-quantity	orbit	kepler-third: G
+letter-no-quantity	orbit	kepler-third: T
+letter-no-quantity	osmosis	osmotic-pressure: M
+letter-no-quantity	osmosis	osmotic-pressure: T
+letter-no-quantity	parallel-wires	parallel-resistors: R_1
+letter-no-quantity	parallel-wires	parallel-resistors: R_2
+letter-no-quantity	parallel-wires	parallel-resistors: R_3
+letter-no-quantity	parallel-wires	parallel-resistors: R_N
+letter-no-quantity	parallel-wires	parallel-resistors: R_N−1
+letter-no-quantity	parallel-wires	parallel-resistors: R_P
+letter-no-quantity	parallel-wires	parallel-resistors: R_i
+letter-no-quantity	partial-fractions	partial-fractions: x
+letter-no-quantity	partial-pressures	dalton-partial-pressure: P_A
+letter-no-quantity	partial-pressures	dalton-partial-pressure: P_Total
+letter-no-quantity	partial-pressures	dalton-partial-pressure: X_A
+letter-no-quantity	partial-pressures	dalton-partial-pressure: n_A
+letter-no-quantity	partial-pressures	dalton-partial-pressure: n_Total
+letter-no-quantity	phase-change	latent-heat: L_f
+letter-no-quantity	photoelectric	photoelectric: h
+letter-no-quantity	physical-pendulum	physical-pendulum: L
+letter-no-quantity	physical-pendulum	physical-pendulum: g
+letter-no-quantity	physical-pendulum	physical-pendulum: m
+letter-no-quantity	plates	potential-energy: U
+letter-no-quantity	polar	polar-form: r
+letter-no-quantity	polar	polar-form: x
+letter-no-quantity	polar	polar-form: y
+letter-no-quantity	polar	polar-form: θ
+letter-no-quantity	polynomial-function	polynomial-function: a_0
+letter-no-quantity	polynomial-function	polynomial-function: a_1
+letter-no-quantity	polynomial-function	polynomial-function: a_2
+letter-no-quantity	polynomial-function	polynomial-function: a_n
+letter-no-quantity	polynomial-function	polynomial-function: a_n-1
+letter-no-quantity	polynomial-function	polynomial-function: f
+letter-no-quantity	polynomial-function	polynomial-function: n
+letter-no-quantity	polynomial-function	polynomial-function: x
+letter-no-quantity	polynomials	polynomial: a_0
+letter-no-quantity	polynomials	polynomial: a_1
+letter-no-quantity	polynomials	polynomial: a_2
+letter-no-quantity	polynomials	polynomial: a_n
+letter-no-quantity	polynomials	polynomial: n
+letter-no-quantity	polynomials	polynomial: x
+letter-no-quantity	potential	line-integral-fundamental: a
+letter-no-quantity	potential	line-integral-fundamental: b
+letter-no-quantity	potential	line-integral-fundamental: f
+letter-no-quantity	potential-energy	gravitational-potential-energy: U
+letter-no-quantity	potential-energy	gravitational-potential-energy: g
+letter-no-quantity	potential-energy	gravitational-potential-energy: m
+letter-no-quantity	potential-energy	gravitational-potential-energy: y
+letter-no-quantity	poynting	poynting: B
+letter-no-quantity	poynting	poynting: E
+letter-no-quantity	poynting	poynting: μ_0
+letter-no-quantity	pressure	ideal-gas: V
+letter-no-quantity	pressure	ideal-gas: n
+letter-no-quantity	projectile	projectile-range: R
+letter-no-quantity	projectile	projectile-range: θ_0
+letter-no-quantity	quantum-angular-momentum	angular-momentum-quantization: L
+letter-no-quantity	quantum-angular-momentum	angular-momentum-quantization: L_z
+letter-no-quantity	quantum-angular-momentum	angular-momentum-quantization: ℏ
+letter-no-quantity	radians	arc-length: r
+letter-no-quantity	radians	arc-length: s
+letter-no-quantity	radians	arc-length: θ
+letter-no-quantity	radioactive-decay	radioactive-decay: N_0
+letter-no-quantity	radioactive-decay	radioactive-decay: N_t
+letter-no-quantity	radioactive-decay	radioactive-decay: t
+letter-no-quantity	radioactive-decay	radioactive-decay: λ
+letter-no-quantity	ramp	kinetic-friction: N
+letter-no-quantity	ramp	kinetic-friction: f_k
+letter-no-quantity	rational-expressions	rational-function: P
+letter-no-quantity	rational-expressions	rational-function: Q
+letter-no-quantity	rational-expressions	rational-function: a_0
+letter-no-quantity	rational-expressions	rational-function: a_1
+letter-no-quantity	rational-expressions	rational-function: a_p
+letter-no-quantity	rational-expressions	rational-function: a_p−1
+letter-no-quantity	rational-expressions	rational-function: b_0
+letter-no-quantity	rational-expressions	rational-function: b_1
+letter-no-quantity	rational-expressions	rational-function: b_q
+letter-no-quantity	rational-expressions	rational-function: b_q−1
+letter-no-quantity	rational-expressions	rational-function: f
+letter-no-quantity	rational-expressions	rational-function: p
+letter-no-quantity	rational-expressions	rational-function: q
+letter-no-quantity	rational-expressions	rational-function: x
+letter-no-quantity	rational-function	rational-function: P
+letter-no-quantity	rational-function	rational-function: Q
+letter-no-quantity	rational-function	rational-function: a_0
+letter-no-quantity	rational-function	rational-function: a_1
+letter-no-quantity	rational-function	rational-function: a_p
+letter-no-quantity	rational-function	rational-function: a_p−1
+letter-no-quantity	rational-function	rational-function: b_0
+letter-no-quantity	rational-function	rational-function: b_1
+letter-no-quantity	rational-function	rational-function: b_q
+letter-no-quantity	rational-function	rational-function: b_q−1
+letter-no-quantity	rational-function	rational-function: f
+letter-no-quantity	rational-function	rational-function: p
+letter-no-quantity	rational-function	rational-function: q
+letter-no-quantity	rational-function	rational-function: x
+letter-no-quantity	rc-circuit	rc-charging: C
+letter-no-quantity	rc-circuit	rc-charging: R
+letter-no-quantity	rc-circuit	rc-charging: q
+letter-no-quantity	rc-circuit	rc-charging: ε
+letter-no-quantity	real-gas	van-der-waals: P
+letter-no-quantity	real-gas	van-der-waals: R
+letter-no-quantity	real-gas	van-der-waals: T
+letter-no-quantity	real-gas	van-der-waals: V
+letter-no-quantity	real-gas	van-der-waals: a
+letter-no-quantity	real-gas	van-der-waals: b
+letter-no-quantity	real-gas	van-der-waals: n
+letter-no-quantity	refraction	snell: θ_1
+letter-no-quantity	refraction	snell: θ_2
+letter-no-quantity	regression-line	regression-line: a
+letter-no-quantity	regression-line	regression-line: b
+letter-no-quantity	regression-line	regression-line: x
+letter-no-quantity	regression-line	regression-line: y
+letter-no-quantity	relativistic-doppler	relativistic-doppler: c
+letter-no-quantity	relativistic-doppler	relativistic-doppler: λ_obs
+letter-no-quantity	relativistic-momentum	relativistic-momentum: γ
+letter-no-quantity	rocket	rocket-equation: m_0
+letter-no-quantity	rocket	rocket-equation: u
+letter-no-quantity	roots	nth-root: a
+letter-no-quantity	roots	nth-root: n
+letter-no-quantity	roots-of-unity	complex-roots: i
+letter-no-quantity	roots-of-unity	complex-roots: k
+letter-no-quantity	roots-of-unity	complex-roots: n
+letter-no-quantity	roots-of-unity	complex-roots: r
+letter-no-quantity	roots-of-unity	complex-roots: z
+letter-no-quantity	roots-of-unity	complex-roots: θ
+letter-no-quantity	rotational-second-law	rotational-second-law: τ_i
+letter-no-quantity	rotational-second-law	rotational-second-law: τ_net
+letter-no-quantity	rutherford	coulomb: r_12
+letter-no-quantity	rutherford	coulomb: ε_0
+letter-no-quantity	schrodinger	schrodinger: i
+letter-no-quantity	schrodinger	schrodinger: m
+letter-no-quantity	schrodinger	schrodinger: t
+letter-no-quantity	schrodinger	schrodinger: x
+letter-no-quantity	schrodinger	schrodinger: ℏ
+letter-no-quantity	second-order	arrhenius: E_a
+letter-no-quantity	second-order	arrhenius: k
+letter-no-quantity	separable	separable-equation: f
+letter-no-quantity	separable	separable-equation: g
+letter-no-quantity	separable	separable-equation: x
+letter-no-quantity	separable	separable-equation: y
+letter-no-quantity	settling	boltzmann: T
+letter-no-quantity	settling	boltzmann: k_B
+letter-no-quantity	settling	boltzmann: p_i
+letter-no-quantity	settling	boltzmann: ε_i
+letter-no-quantity	sine	sine-function: t
+letter-no-quantity	sine	sine-function: y
+letter-no-quantity	slope-field	direction-field: f
+letter-no-quantity	slope-field	direction-field: x
+letter-no-quantity	slope-field	direction-field: y
+letter-no-quantity	small-step	derivative: a
+letter-no-quantity	small-step	derivative: f
+letter-no-quantity	small-step	derivative: h
+letter-no-quantity	sn1	sn1-rate: k
+letter-no-quantity	sn2	sn2-rate: k
+letter-no-quantity	solenoid	solenoid-field: n
+letter-no-quantity	solenoid	solenoid-field: μ_0
+letter-no-quantity	solubility	solubility-product: K_sp
+letter-no-quantity	solubility	solubility-product: p
+letter-no-quantity	solubility	solubility-product: q
+letter-no-quantity	sound	decibel: I
+letter-no-quantity	sound	decibel: I_0
+letter-no-quantity	spectra	rydberg: c
+letter-no-quantity	spectra	rydberg: h
+letter-no-quantity	spectra	rydberg: k
+letter-no-quantity	spectra	rydberg: n_1
+letter-no-quantity	spectra	rydberg: n_2
+letter-no-quantity	spectra	rydberg: λ
+letter-no-quantity	spin	spin: S
+letter-no-quantity	spin	spin: ℏ
+letter-no-quantity	spring-energy	spring-potential-energy: x
+letter-no-quantity	standard-error	standard-error: n
+letter-no-quantity	standard-error	standard-error: σ_X
+letter-no-quantity	standard-error	standard-error: σ_x
+letter-no-quantity	standing-wave	standing-wave: L
+letter-no-quantity	standing-wave	standing-wave: f_1
+letter-no-quantity	standing-wave	standing-wave: f_n
+letter-no-quantity	standing-wave	standing-wave: n
+letter-no-quantity	standing-wave	standing-wave: v
+letter-no-quantity	stationary	stationary-distribution: P
+letter-no-quantity	stokes	greens-theorem-circulation: A
+letter-no-quantity	stokes	greens-theorem-circulation: P
+letter-no-quantity	stokes	greens-theorem-circulation: P_y
+letter-no-quantity	stokes	greens-theorem-circulation: Q
+letter-no-quantity	stokes	greens-theorem-circulation: Q_x
+letter-no-quantity	stokes	greens-theorem-circulation: x
+letter-no-quantity	stokes	greens-theorem-circulation: y
+letter-no-quantity	substitution	substitution: C
+letter-no-quantity	substitution	substitution: F
+letter-no-quantity	substitution	substitution: f
+letter-no-quantity	substitution	substitution: g
+letter-no-quantity	substitution	substitution: u
+letter-no-quantity	substitution	substitution: x
+letter-no-quantity	sums	summation: a_k
+letter-no-quantity	t-test	t-statistic: n
+letter-no-quantity	t-test	t-statistic: s
+letter-no-quantity	t-test	t-statistic: t
+letter-no-quantity	t-test	t-statistic: x
+letter-no-quantity	t-test	t-statistic: μ
+letter-no-quantity	terminal-speed	terminal-velocity: g
+letter-no-quantity	terminal-speed	terminal-velocity: v_T
+letter-no-quantity	thermal-radiation	stefan-boltzmann: A
+letter-no-quantity	thermal-radiation	stefan-boltzmann: P
+letter-no-quantity	thermal-radiation	stefan-boltzmann: T
+letter-no-quantity	thermal-radiation	stefan-boltzmann: σ
+letter-no-quantity	thin-lens	thin-lens: d_i
+letter-no-quantity	thin-lens	thin-lens: d_o
+letter-no-quantity	time-dilation	time-dilation: c
+letter-no-quantity	time-dilation	time-dilation: t
+letter-no-quantity	time-dilation	time-dilation: v
+letter-no-quantity	time-dilation	time-dilation: γ
+letter-no-quantity	time-dilation	time-dilation: τ
+letter-no-quantity	torque	torque: r
+letter-no-quantity	transformer	transformer: N_P
+letter-no-quantity	transformer	transformer: N_S
+letter-no-quantity	triangles	law-of-cosines: a
+letter-no-quantity	triangles	law-of-cosines: b
+letter-no-quantity	triangles	law-of-cosines: c
+letter-no-quantity	triangles	law-of-cosines: α
+letter-no-quantity	triangles	law-of-cosines: β
+letter-no-quantity	triangles	law-of-cosines: γ
+letter-no-quantity	tunnelling	tunnelling: E
+letter-no-quantity	tunnelling	tunnelling: L
+letter-no-quantity	tunnelling	tunnelling: T
+letter-no-quantity	tunnelling	tunnelling: β
+letter-no-quantity	tunnelling	tunnelling: γ
+letter-no-quantity	uncertainty	uncertainty: x
+letter-no-quantity	universal-gravitation	newton-gravitation: G
+letter-no-quantity	universal-gravitation	newton-gravitation: m_1
+letter-no-quantity	universal-gravitation	newton-gravitation: m_2
+letter-no-quantity	universal-gravitation	newton-gravitation: r
+letter-no-quantity	uv-vis	molar-absorptivity: A
+letter-no-quantity	uv-vis	molar-absorptivity: c
+letter-no-quantity	uv-vis	molar-absorptivity: l
+letter-no-quantity	vapour	raoult: P_A
+letter-no-quantity	vector	vector-magnitude: x
+letter-no-quantity	vector	vector-magnitude: y
+letter-no-quantity	velocity	average-velocity: t
+letter-no-quantity	velocity	average-velocity: t_1
+letter-no-quantity	velocity	average-velocity: t_2
+letter-no-quantity	velocity	average-velocity: v
+letter-no-quantity	velocity	average-velocity: x
+letter-no-quantity	velocity	average-velocity: x_1
+letter-no-quantity	velocity	average-velocity: x_2
+letter-no-quantity	velocity-addition	relativistic-velocity-addition: c
+letter-no-quantity	velocity-addition	relativistic-velocity-addition: u_x
+letter-no-quantity	velocity-addition	relativistic-velocity-addition: u_y
+letter-no-quantity	velocity-addition	relativistic-velocity-addition: u_z
+letter-no-quantity	velocity-addition	relativistic-velocity-addition: v
+letter-no-quantity	velocity-addition	relativistic-velocity-addition: γ
+letter-no-quantity	venturi	bernoulli: g
+letter-no-quantity	venturi	bernoulli: ρ
+letter-no-quantity	viscosity	viscosity: A
+letter-no-quantity	viscosity	viscosity: L
+letter-no-quantity	viscosity	viscosity: v
+letter-no-quantity	warmth-shift	arrhenius: E_a
+letter-no-quantity	warmth-shift	arrhenius: k
+letter-no-quantity	water-ionization	water-ion-product: K_w
+letter-no-quantity	wave-motion	wave-speed: f
+letter-no-quantity	wavefunction	born-rule: x
+letter-no-quantity	weak-acid	acid-ionization: K_a
+letter-no-quantity	weak-titration	conjugate-hydrolysis: K_a
+letter-no-quantity	weak-titration	conjugate-hydrolysis: K_b
+letter-no-quantity	weak-titration	conjugate-hydrolysis: K_w
+letter-no-quantity	weight	weight: g
+letter-no-quantity	work	work: r
+planned-law-not-pinned	boltzmann-entropy	boltzmann-entropy
+planned-law-not-pinned	dispersion	group-velocity
+planned-law-not-pinned	electric-charge	charge-quantization
+planned-law-not-pinned	exclusion	pauli-exclusion
+planned-law-not-pinned	induction	lenz
+planned-law-not-pinned	laser	stimulated-emission
+planned-law-not-pinned	light-postulate	relativity-postulates
+planned-law-not-pinned	maxwell	maxwell-equations
+planned-law-not-pinned	temperature	celsius-kelvin
+helpers-only	solubility	mass-action
+near-duplicate	orbital	keys alike: orbital / orbitals
+near-duplicate	orbitals	keys alike: orbital / orbitals
+name-two-quantities	beer-lambert	concentration: mM here; g/mL, mM across
+name-two-quantities	chirality	concentration: g/mL here; g/mL, mM across
+name-two-quantities	division	q: groups here; 1/µM, groups across
+name-two-quantities	equilibrium	q: 1/µM here; 1/µM, groups across
+name-two-quantities	free-energy	q: 1/µM here; 1/µM, groups across
+name-two-quantities	galvanic-cell	k: 1/µM here; 1/(µM s), 1/µM, turns across
+name-two-quantities	galvanic-cell	q: 1/µM here; 1/µM, groups across
+name-two-quantities	roots-of-unity	k: turns here; 1/(µM s), 1/µM, turns across
+name-two-quantities	sn2	k: 1/(µM s) here; 1/(µM s), 1/µM, turns across
+name-two-quantities	uv-vis	concentration: mM here; g/mL, mM across
+name-two-quantities	weak-titration	naoh delivered: mL, mmol here; mL, mmol across
+name-in-two-units	ac-circuits	current: A here; A, mA across
+name-in-two-units	acceleration	speed: m/s here; km/s, m/s across
+name-in-two-units	ampere-law	current: A here; A, mA across
+name-in-two-units	angular-momentum	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	angular-motion	radius: m here; cm, fm, m, mm across
+name-in-two-units	angular-motion	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	bernoulli	speed out: m/s here; AU/yr, m/s across
+name-in-two-units	binding-energy	radius: fm here; cm, fm, m, mm across
+name-in-two-units	biot-savart	current: A here; A, mA across
+name-in-two-units	bond-vibration	rings at: 10¹³ Hz here; 10¹³ Hz, Hz across
+name-in-two-units	bond-vibration	stretch: pm here; cm, m, pm across
+name-in-two-units	bond-vibration	time: fs here; fs, ms, ps, s, yr, µs across
+name-in-two-units	centripetal-force	speed: m/s here; km/s, m/s across
+name-in-two-units	circular-motion	radius: m here; cm, fm, m, mm across
+name-in-two-units	closed-pipe	rings at: Hz here; 10¹³ Hz, Hz across
+name-in-two-units	closed-pipe	time: ms here; fs, ms, ps, s, yr, µs across
+name-in-two-units	constant-acceleration	place: m here; cm, m across
+name-in-two-units	constant-acceleration	speed: m/s here; km/s, m/s across
+name-in-two-units	cooling	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	coupled	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	damped	place: cm here; cm, m across
+name-in-two-units	damped	pulled out: cm here; cm, m across
+name-in-two-units	damped	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	de-broglie	wavelength: pm here; m, nm, pm across
+name-in-two-units	density-pressure	height: m here; cm, m, mm across
+name-in-two-units	diffusion	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	dimensions	height: m here; cm, m, mm across
+name-in-two-units	dispersion	wavelength: m here; m, nm, pm across
+name-in-two-units	displacement-current	time: µs here; fs, ms, ps, s, yr, µs across
+name-in-two-units	dissipation	speed: m/s here; km/s, m/s across
+name-in-two-units	double-slit	wavelength: nm here; m, nm, pm across
+name-in-two-units	drag	speed: m/s here; km/s, m/s across
+name-in-two-units	draining-tank	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	echo	time: µs here; fs, ms, ps, s, yr, µs across
+name-in-two-units	electric-current	current: A here; A, mA across
+name-in-two-units	electric-dipole	charge at each end: nC here; e, nC across
+name-in-two-units	electric-dipole	period: s here; s, yr across
+name-in-two-units	electric-field	probe across: cm here; AU, cm across
+name-in-two-units	electric-field	probe up: cm here; AU, cm across
+name-in-two-units	electric-power	current: A here; A, mA across
+name-in-two-units	electrolysis	current: mA here; A, mA across
+name-in-two-units	em-wave	time: fs here; fs, ms, ps, s, yr, µs across
+name-in-two-units	em-wave	wavelength: nm here; m, nm, pm across
+name-in-two-units	emf	current: A here; A, mA across
+name-in-two-units	energy-conservation	height: m here; cm, m, mm across
+name-in-two-units	finite-well	well's depth: eV here; J, eV across
+name-in-two-units	first-order	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	flow-continuity	speed out: m/s here; AU/yr, m/s across
+name-in-two-units	flow-continuity	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	force-on-wire	current: A here; A, mA across
+name-in-two-units	force-on-wire	speed: m/s here; km/s, m/s across
+name-in-two-units	free-fall	height: m here; cm, m, mm across
+name-in-two-units	friction	speed: m/s here; km/s, m/s across
+name-in-two-units	gel	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	grating	wavelength: nm here; m, nm, pm across
+name-in-two-units	gravitational-field	probe across: AU here; AU, cm across
+name-in-two-units	gravitational-field	probe up: AU here; AU, cm across
+name-in-two-units	gravitational-potential	speed out: AU/yr here; AU/yr, m/s across
+name-in-two-units	gravitational-potential	time: yr here; fs, ms, ps, s, yr, µs across
+name-in-two-units	hanging-spring	period: s here; s, yr across
+name-in-two-units	hilly-track	height: m here; cm, m, mm across
+name-in-two-units	hilly-track	speed: m/s here; km/s, m/s across
+name-in-two-units	hooke	speed: m/s here; km/s, m/s across
+name-in-two-units	hooke	stretch: m here; cm, m, pm across
+name-in-two-units	hydraulic-press	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	inductance	current: A here; A, mA across
+name-in-two-units	interference	wavelength: m here; m, nm, pm across
+name-in-two-units	intermolecular-forces	charge at each end: e here; e, nC across
+name-in-two-units	kinetic-energy	speed: m/s here; km/s, m/s across
+name-in-two-units	laplace-potential	probe across: cm here; AU, cm across
+name-in-two-units	laplace-potential	probe up: cm here; AU, cm across
+name-in-two-units	lc-circuit	period: s here; s, yr across
+name-in-two-units	magnetic-circle	speed: km/s here; km/s, m/s across
+name-in-two-units	magnetic-circle	time: µs here; fs, ms, ps, s, yr, µs across
+name-in-two-units	magnetic-force	speed: km/s here; km/s, m/s across
+name-in-two-units	maxwell	time: ps here; fs, ms, ps, s, yr, µs across
+name-in-two-units	momentum	speed: m/s here; km/s, m/s across
+name-in-two-units	motor	current: A here; A, mA across
+name-in-two-units	navier-stokes	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	newton-first	speed: m/s here; km/s, m/s across
+name-in-two-units	newton-second	speed: m/s here; km/s, m/s across
+name-in-two-units	ohm	current: mA here; A, mA across
+name-in-two-units	ohm	time: ps here; fs, ms, ps, s, yr, µs across
+name-in-two-units	orbit	period: yr here; s, yr across
+name-in-two-units	oscillation-energy	pulled out: cm here; cm, m across
+name-in-two-units	oscillation-energy	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	pendulum	period: s here; s, yr across
+name-in-two-units	physical-pendulum	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	pipe-flow	radius: mm here; cm, fm, m, mm across
+name-in-two-units	pipe-flow	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	plates	across: cm here; cm, m across
+name-in-two-units	position	across: m here; cm, m across
+name-in-two-units	potential-well	place: m here; cm, m across
+name-in-two-units	potential-well	well's depth: J here; J, eV across
+name-in-two-units	poynting	time: fs here; fs, ms, ps, s, yr, µs across
+name-in-two-units	poynting	wavelength: nm here; m, nm, pm across
+name-in-two-units	precession	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	prism	wavelength: nm here; m, nm, pm across
+name-in-two-units	projectile	speed: m/s here; km/s, m/s across
+name-in-two-units	pulley	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	ramp	speed: m/s here; km/s, m/s across
+name-in-two-units	rc-circuit	current: mA here; A, mA across
+name-in-two-units	rc-circuit	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	relative-motion	across: m here; cm, m across
+name-in-two-units	relativistic-momentum	speed: m/s here; km/s, m/s across
+name-in-two-units	resolution	wavelength: nm here; m, nm, pm across
+name-in-two-units	resonance	place: m here; cm, m across
+name-in-two-units	resonance	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	rocket	speed: m/s here; km/s, m/s across
+name-in-two-units	rolling	radius: cm here; cm, fm, m, mm across
+name-in-two-units	rolling	speed: m/s here; km/s, m/s across
+name-in-two-units	rolling	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	rotational-second-law	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	second-order	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	shell-theorem	probe from the middle: m here; cm, m across
+name-in-two-units	simple-harmonic	period: s here; s, yr across
+name-in-two-units	simple-harmonic	place: cm here; cm, m across
+name-in-two-units	simple-harmonic	pulled out: cm here; cm, m across
+name-in-two-units	simple-harmonic	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	single-slit	wavelength: nm here; m, nm, pm across
+name-in-two-units	solenoid	current: A here; A, mA across
+name-in-two-units	solenoid	probe from the middle: cm here; cm, m across
+name-in-two-units	sound-waves	time: ms here; fs, ms, ps, s, yr, µs across
+name-in-two-units	spreading-gas	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	spring-energy	pulled out: m here; cm, m across
+name-in-two-units	spring-energy	stretch: cm here; cm, m, pm across
+name-in-two-units	string-wave	time: ms here; fs, ms, ps, s, yr, µs across
+name-in-two-units	surface-tension	radius: mm here; cm, fm, m, mm across
+name-in-two-units	terminal-speed	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	velocity	across: m here; cm, m across
+name-in-two-units	velocity	speed: m/s here; km/s, m/s across
+name-in-two-units	viscosity	time: s here; fs, ms, ps, s, yr, µs across
+name-in-two-units	wave-energy	height: mm here; cm, m, mm across
+name-in-two-units	wave-motion	height: cm here; cm, m, mm across
+name-in-two-units	wave-motion	wavelength: m here; m, nm, pm across
+name-in-two-units	wave-spectrum	height: cm here; cm, m, mm across
+name-in-two-units	wave-spectrum	wavelength: m here; m, nm, pm across
+quantity-in-two-units	bernoulli	speed (v): m/s here; km/s, m/s across
+quantity-in-two-units	blackbody	frequency (f): Hz here; 10¹⁴ Hz, Hz across
+quantity-in-two-units	capacitance	capacitance (C): F here; F, µF across
+quantity-in-two-units	capacitance	electric charge (Q): nC here; C, nC across
+quantity-in-two-units	capacitor-energy	capacitance (C): µF here; F, µF across
+quantity-in-two-units	centripetal-force	velocity (v): m/s here; km/s, m/s across
+quantity-in-two-units	charges	electric charge (q_1): nC here; C, nC across
+quantity-in-two-units	charges	electric charge (q_2): C here; C, nC across
+quantity-in-two-units	compton	wavelength (λ): pm here; cm, m, nm, pm across
+quantity-in-two-units	de-broglie	wavelength (λ): m here; cm, m, nm, pm across
+quantity-in-two-units	dielectrics	capacitance (C_0): F here; F, µF across
+quantity-in-two-units	doppler	speed (v_o): m/s here; km/s, m/s across
+quantity-in-two-units	doppler	speed (v_s): m/s here; km/s, m/s across
+quantity-in-two-units	double-slit	angle (θ): ° here; rad, ° across
+quantity-in-two-units	double-slit	wavelength (λ): nm here; cm, m, nm, pm across
+quantity-in-two-units	draining-tank	speed (v): m/s here; km/s, m/s across
+quantity-in-two-units	electric-current	electric charge (Q): C here; C, nC across
+quantity-in-two-units	electric-power	power (P): W here; W, mW across
+quantity-in-two-units	first-law	internal energy (E_int): J here; J, kJ/mol across
+quantity-in-two-units	flow-continuity	speed (v_2): m/s here; km/s, m/s across
+quantity-in-two-units	force-on-wire	Lorentz force (F): N here; N, mN across
+quantity-in-two-units	gel	radius (r): nm here; mm, nm across
+quantity-in-two-units	helmholtz	internal energy (U): kJ/mol here; J, kJ/mol across
+quantity-in-two-units	ir-band	wavelength (λ): cm here; cm, m, nm, pm across
+quantity-in-two-units	kinetic-energy	speed (v): m/s here; km/s, m/s across
+quantity-in-two-units	length-contraction	length (L): m here; m, sites across
+quantity-in-two-units	length-contraction	length (L_0): m here; m, sites across
+quantity-in-two-units	length-contraction	velocity (v): m/s here; km/s, m/s across
+quantity-in-two-units	magnetic-circle	electric charge (q): C here; C, nC across
+quantity-in-two-units	magnetic-circle	speed (v): km/s here; km/s, m/s across
+quantity-in-two-units	magnetic-force	Lorentz force (F): mN here; N, mN across
+quantity-in-two-units	magnetic-force	electric charge (q): nC here; C, nC across
+quantity-in-two-units	magnetic-force	velocity (v): km/s here; km/s, m/s across
+quantity-in-two-units	mass-spec	electric charge (q): C here; C, nC across
+quantity-in-two-units	mass-spec	speed (v): m/s here; km/s, m/s across
+quantity-in-two-units	mass-spectrometer	electric charge (q): C here; C, nC across
+quantity-in-two-units	mass-spectrometer	speed (v): m/s here; km/s, m/s across
+quantity-in-two-units	mechanical-power	power (P): W here; W, mW across
+quantity-in-two-units	momentum	velocity (v): m/s here; km/s, m/s across
+quantity-in-two-units	ohm	length (L): sites here; m, sites across
+quantity-in-two-units	pendulum	length (L): m here; m, sites across
+quantity-in-two-units	photoelectric	frequency (f): 10¹⁴ Hz here; 10¹⁴ Hz, Hz across
+quantity-in-two-units	pipe-flow	length (l): m here; m, sites across
+quantity-in-two-units	pipe-flow	radius (r): mm here; mm, nm across
+quantity-in-two-units	plates	electric charge (q): C here; C, nC across
+quantity-in-two-units	projectile	speed (v_0): m/s here; km/s, m/s across
+quantity-in-two-units	rc-circuit	electric charge (Q): C here; C, nC across
+quantity-in-two-units	relativistic-doppler	velocity (v): m/s here; km/s, m/s across
+quantity-in-two-units	relativistic-doppler	wavelength (λ_s): nm here; cm, m, nm, pm across
+quantity-in-two-units	relativistic-momentum	velocity (u): m/s here; km/s, m/s across
+quantity-in-two-units	resolution	angle (θ): rad here; rad, ° across
+quantity-in-two-units	rocket	velocity (v): m/s here; km/s, m/s across
+quantity-in-two-units	rutherford	electric charge (q_1): C here; C, nC across
+quantity-in-two-units	rutherford	electric charge (q_2): C here; C, nC across
+quantity-in-two-units	thermal-expansion	length (L): m here; m, sites across
+quantity-in-two-units	venturi	speed (v): m/s here; km/s, m/s across
+quantity-in-two-units	wave-energy	power (P): mW here; W, mW across
+quantity-in-two-units	wave-motion	wavelength (λ): m here; cm, m, nm, pm across
+f64-state	coin	Coin.p
+f64-state	copying	Copying.clock
+f64-state	exponential	Decays.halved
+f64-state	exponential	Decays.time
+f64-state	first-order	FirstOrder.k
+f64-state	first-order	FirstOrder.per
+f64-state	gaussian	Gaussian.sigma
+f64-state	gaussian	Gaussian.values
+f64-state	nernst	Ion.z
+f64-state	orbitals	Built.size
+f64-state	orbitals	Built.top
+f64-state	oscillator	Oscillator.amplitude
+f64-state	oscillator	Oscillator.omega
+f64-state	random-walk	Walk.last
+f64-state	random-walk	Walkers.pos
+f64-state	random-walk	Walkers.right
+f64-state	random-walk	Walkers.step
+f64-state	sine	Rotor.amplitude
+f64-state	sine	Rotor.frequency
+f64-state	sine	Rotor.phase
+f64-state	sine	Rotor.time
+f64-state	two-state	Events.time
+f64-state	wave-equation	Field.c
+f64-state	wave-equation	Field.damping
+f64-state	wave-equation	Field.time
+tautological-row	ac-circuits	R and C alone settle in
+tautological-row	ac-circuits	answers most at, resonance's
+tautological-row	ac-circuits	impedance |Z|
+tautological-row	ac-circuits	its own ringing, the LC's
+tautological-row	ac-circuits	steady peak, from V₀e^(iωt)/Z
+tautological-row	acceleration	road over time
+tautological-row	acceleration	speed
+tautological-row	acceleration	speed gained in a second
+tautological-row	acceleration	speed, the place's slope by the product rule
+tautological-row	accumulation	area so far
+tautological-row	accumulation	the wobble now
+tautological-row	ampere-law	field on the circle, the wire at its middle
+tautological-row	ampere-law	round the circle, over μ₀
+tautological-row	ampere-law	∇×B at the wire, of μ₀J
+tautological-row	angular-momentum	L built by the turning, L₀ + ∫τ dt
+tautological-row	angular-momentum	angular momentum, r × p
+tautological-row	angular-momentum	as a turning body, I·ω
+tautological-row	angular-momentum	turning
+tautological-row	angular-motion	angle turned
+tautological-row	angular-motion	arc gone on the rim
+tautological-row	angular-motion	rim's acceleration toward the axle
+tautological-row	angular-motion	rim's speed
+tautological-row	angular-motion	spin
+tautological-row	angular-motion	the arc over the radius
+tautological-row	angular-motion	the circle through three places on the rim
+tautological-row	antiderivatives	F(b) − F(0) by the table
+tautological-row	antiderivatives	area from 0 to b
+tautological-row	antiderivatives	area from 0 to b, by the fundamental theorem
+tautological-row	antiderivatives	slope of −s·cos at x
+tautological-row	area-volume	area under r, by the fundamental theorem
+tautological-row	arithmetic-sequence	the last term
+tautological-row	arithmetic-sequence	their sum
+tautological-row	basis	b₁ up
+tautological-row	basis	c₁
+tautological-row	basis	c₁b₁ + c₂b₂, across
+tautological-row	basis	c₁b₁ + c₂b₂, up
+tautological-row	basis	c₂
+tautological-row	bernoulli	height's energy a cubic metre
+tautological-row	bernoulli	motion's energy a cubic metre, in
+tautological-row	bernoulli	motion's energy a cubic metre, out
+tautological-row	bernoulli	pressure out
+tautological-row	bernoulli	speed out
+tautological-row	bernoulli	the weight's work up the pipe, a cubic metre
+tautological-row	binding-energy	binding energy
+tautological-row	binding-energy	binding energy per nucleon
+tautological-row	binding-energy	nucleons a cubic metre
+tautological-row	binding-energy	radius
+tautological-row	binomial-series	S(n)(x₀)
+tautological-row	binomial-series	S(n)(x₀), the Taylor polynomial
+tautological-row	binomial-theorem	(x + y)^n
+tautological-row	binomial-theorem	the largest term
+tautological-row	binomial-theorem	the terms added
+tautological-row	binomial-theorem	the terms added at y = −x, n = 8
+tautological-row	biot-savart	endless, its bits added to infinity
+tautological-row	biot-savart	field at the point
+tautological-row	biot-savart	push on 1 m of 1 A there
+tautological-row	biot-savart	the current as a ring round it
+tautological-row	biot-savart	were the wire endless
+tautological-row	blackbody	quanta a wave holds at the peak, term by term
+tautological-row	boltzmann-entropy	ln W the second law gives the doubling
+tautological-row	boltzmann-entropy	ln(W/2^N), this split's share of the arrangements
+tautological-row	boltzmann-factor	the small one's mean quanta, by expectation
+tautological-row	bond-enthalpy	energy kept at the bottom, ½hν
+tautological-row	by-parts	uv − ∫v du
+tautological-row	by-parts	∫u dv
+tautological-row	capacitance	charge for each volt
+tautological-row	capacitance	charge, σ over the plate
+tautological-row	capacitance	voltage across
+tautological-row	capacitor-energy	heat in the resistor
+tautological-row	carts	left cart after, both equations solved
+tautological-row	carts	momentum of both
+tautological-row	carts	right cart after, both equations solved
+tautological-row	carts	right cart after, the energy's other root
+tautological-row	carts	right cart's momentum after, what the left's leaves
+tautological-row	centre-of-mass	centre of mass
+tautological-row	centre-of-mass	the right skater's momentum, what the left's leaves
+tautological-row	centre-of-mass	the rope's middle, ∬x dA / A
+tautological-row	centre-of-mass	Σm·x / Σm, by sums
+tautological-row	centripetal-force	the pull going round needs
+tautological-row	chain-rule	a, back from g(a) by the inside undone
+tautological-row	change-coordinates	J at r = 1
+tautological-row	change-coordinates	by rings, ∬ f r dr dθ
+tautological-row	characteristic	λ₁'s real part, the quadratic's root
+tautological-row	characteristic	λ₁·λ₂
+tautological-row	choosing	choices
+tautological-row	choosing	n choose k
+tautological-row	choosing	ordered ways
+tautological-row	choosing	the two above, added
+tautological-row	circle	area ÷ r²
+tautological-row	circle	perimeter ÷ diameter
+tautological-row	circle	the number the brackets close on
+tautological-row	circle	π from inside, the last bracket
+tautological-row	circle	π from outside, the last bracket
+tautological-row	circular-motion	height, r·sin θ
+tautological-row	circular-motion	speed up, r·d(sin ωt)/dt
+tautological-row	circular-motion	the arc over the radius
+tautological-row	circular-motion	toward the middle, v²/r
+tautological-row	collisions	energy of motion, ½·m·v² added
+tautological-row	collisions	kinetic energy
+tautological-row	collisions	the first sphere across, its steps walked
+tautological-row	collisions	the last sphere's momentum across, what the rest leave
+tautological-row	collisions	total momentum, across
+tautological-row	collisions	total momentum, up
+tautological-row	common-divisor	a mod b
+tautological-row	common-divisor	greatest common divisor
+tautological-row	common-divisor	least common multiple
+tautological-row	complex	a·z₁² + b·z₁
+tautological-row	complex	z₁ + z₂
+tautological-row	complex	z₁·z₂
+tautological-row	complex	|z₁|
+tautological-row	complex-eigen	Im λ, by the eigenvalues' law
+tautological-row	complex-eigen	Re λ
+tautological-row	complex-eigen	arg λ
+tautological-row	complex-eigen	|λ|
+tautological-row	complex-eigen	|λ| by its polar form
+tautological-row	complex-polar	im zⁿ
+tautological-row	complex-polar	re zⁿ
+tautological-row	complex-polar	re zⁿ, z times itself n times
+tautological-row	complex-polar	|zⁿ|
+tautological-row	complex-product	angle of z·w
+tautological-row	complex-product	angle of z·w in degrees
+tautological-row	complex-product	|z·w|
+tautological-row	compton	electron's momentum
+tautological-row	compton	longer by
+tautological-row	conductors	charge within 0.9 R
+tautological-row	conductors	potential, the middle to 0.9 R
+tautological-row	conductors	∇²V at 0.45 R, of −ρ/ε₀
+tautological-row	confidence	an interval reaches, each way
+tautological-row	conics	distance to the focus PF
+tautological-row	conics	height above the focus
+tautological-row	constant-acceleration	place
+tautological-row	constant-acceleration	the area under the speed
+tautological-row	constant-acceleration	the quadratic's root, ½at² + v₀t = d
+tautological-row	constant-acceleration	v₀·t + a·t²/2, by antiderivatives
+tautological-row	continuity	f just right of a
+tautological-row	continuity	f(a)
+tautological-row	continuity	from the left
+tautological-row	continuity	from the right
+tautological-row	continuity	δ for this ε
+tautological-row	convergence	S(n)
+tautological-row	convergence	a geometric series of that ratio sums to
+tautological-row	convergence	each term over the last
+tautological-row	cosine-tangent	cos θ
+tautological-row	cosine-tangent	tan θ
+tautological-row	coupled	beat
+tautological-row	coupled	the blocks' middle, by the linear system
+tautological-row	cross-product	|a×b|
+tautological-row	cross-product	|a×b|² + (a·b)²
+tautological-row	curl	curl F at the point
+tautological-row	curl	curl F, each axis crossed with F's change along it
+tautological-row	curl	flow up the left side
+tautological-row	curl	speed of the flow at the point
+tautological-row	curl	∂P/∂x at the point
+tautological-row	curl	∂Q/∂y at the point
+tautological-row	damped	dying rate
+tautological-row	damped	envelope
+tautological-row	damped-driven	Y·Z, back to the drive
+tautological-row	damped-driven	how fast the start's swing dies
+tautological-row	damped-driven	lag
+tautological-row	damped-driven	|Y|
+tautological-row	de-broglie	a photon of that wavelength carries
+tautological-row	de-broglie	brightest off the crystal at
+tautological-row	de-broglie	neighbouring rows' waves, apart in their turns
+tautological-row	de-broglie	wavelength
+tautological-row	decay-chain	daughters, by the rate equations
+tautological-row	decay-kinds	the alpha's energy released, Q
+tautological-row	decay-kinds	the alpha's kinetic energy
+tautological-row	decay-kinds	the beta's energy released, Q
+tautological-row	decay-kinds	the daughter's recoil
+tautological-row	decimals	d(1)/10¹
+tautological-row	decimals	d(2)/10²
+tautological-row	decimals	d(3)/10³
+tautological-row	density	area from a to b
+tautological-row	density	area under all of f
+tautological-row	density-pressure	density
+tautological-row	density-pressure	pressure on the floor
+tautological-row	density-pressure	times as dense as water
+tautological-row	depth	a metre deeper, along the line
+tautological-row	depth	pressure on the gauge
+tautological-row	derivative-rules	slope of u/v
+tautological-row	derivative-rules	slope of u·v
+tautological-row	derivative-rules	slope of u·v as h → 0
+tautological-row	determinant	det M
+tautological-row	diagonalize	(Aⁿv)₁
+tautological-row	diagonalize	(Aⁿv)₂
+tautological-row	diagonalize	A's larger eigenvalue, by its law
+tautological-row	diagonalize	a₁₁
+tautological-row	diagonalize	a₁₂
+tautological-row	diagonalize	a₂₁
+tautological-row	diagonalize	a₂₂
+tautological-row	diagonalize	c₁
+tautological-row	diagonalize	c₂
+tautological-row	diagonalize	λ₁ⁿ
+tautological-row	diagonalize	λ₂ⁿ
+tautological-row	dielectrics	charge for each volt
+tautological-row	dielectrics	voltage across
+tautological-row	diffusion	D, from a step's length and time
+tautological-row	discrete-fourier	Im X(m₁)
+tautological-row	discrete-fourier	Im X(m₁), by the roots of unity
+tautological-row	discrete-fourier	Im X(m₁), the matrix acting
+tautological-row	discrete-fourier	Im X(m₁), the transform over the span
+tautological-row	discrete-fourier	Re X at the first wave's turns
+tautological-row	discrete-fourier	Σ|X(m)|²/N
+tautological-row	dispersion	the first wave's height, by the Fourier transform
+tautological-row	dispersion	the water at the crest, by the sum formula
+tautological-row	displacement-current	current in the wire
+tautological-row	divergence	div F at the point
+tautological-row	divergence	speed of the flow at the point
+tautological-row	divergence	the flow across, from its speed and angle
+tautological-row	divergence-theorem	P at the square's corner
+tautological-row	divergence-theorem	Q at the square's corner
+tautological-row	divergence-theorem	along the bottom
+tautological-row	divergence-theorem	back along the top
+tautological-row	divergence-theorem	divergence over the inside, ∬ div F dA
+tautological-row	divergence-theorem	down the left
+tautological-row	divergence-theorem	flow out through the edge, ∮ F·n ds
+tautological-row	divergence-theorem	flow round the edge, ∮ F·dr
+tautological-row	divergence-theorem	out the bottom
+tautological-row	divergence-theorem	out the left
+tautological-row	divergence-theorem	out the right
+tautological-row	divergence-theorem	out the top
+tautological-row	divergence-theorem	up the right
+tautological-row	division	q·b + r
+tautological-row	dot-product	a·b
+tautological-row	dot-product	a·b by the identity
+tautological-row	dot-product	b again, across
+tautological-row	dot-product	b again, up
+tautological-row	dot-product	shadow of b on a
+tautological-row	double-slit	brightness at that fringe
+tautological-row	double-slit	brightness at the probe
+tautological-row	double-slit	brightness there, by the identity
+tautological-row	drag	coasted
+tautological-row	drag	speed
+tautological-row	drag	v₀/v, a line in time
+tautological-row	eigen	(Ae₁)₂
+tautological-row	eigen	(Ae₂)₁
+tautological-row	eigen	(Ae₂)₂
+tautological-row	eigen	(Av)₁
+tautological-row	eigen	(Av)₂
+tautological-row	eigen	A e₁ along e₁
+tautological-row	eigen	c₁
+tautological-row	eigen	c₂
+tautological-row	eigen	λ₁, the quadratic's root
+tautological-row	eigen	λ₁c₁e₁ + λ₂c₂e₂, across
+tautological-row	eigen	λ₁·λ₂
+tautological-row	electric-charge	both together
+tautological-row	electric-charge	charge on the cloth
+tautological-row	electric-charge	charge on the rod
+tautological-row	electric-current	charge through the section
+tautological-row	electric-current	current
+tautological-row	electric-dipole	p × E
+tautological-row	electric-dipole	rod, from its two parts
+tautological-row	electric-dipole	turning now
+tautological-row	electric-dipole	turning, its Taylor sum
+tautological-row	electric-field	field at the probe
+tautological-row	electric-field	its direction, from across
+tautological-row	electric-potential	energy a 1 nC probe keeps
+tautological-row	electric-potential	potential climbed
+tautological-row	electric-power	heat made a second
+tautological-row	electric-power	heat taken
+tautological-row	electric-power	power
+tautological-row	electric-power	warmed by
+tautological-row	elimination	(Ax)₁, A acting on x
+tautological-row	elimination	(Ax)₂
+tautological-row	elimination	(Ax)₃
+tautological-row	elimination	x₁
+tautological-row	elimination	x₂
+tautological-row	elimination	x₂, from the two equations left
+tautological-row	elimination	x₃
+tautological-row	emf	current
+tautological-row	emf	terminal voltage
+tautological-row	emf	to the load
+tautological-row	energy-conservation	energy of motion
+tautological-row	energy-conservation	motion and height together
+tautological-row	energy-conservation	the weight's work, ∫ −m·g dy
+tautological-row	energy-conservation	what the throw leaves the motion
+tautological-row	equipartition	temperature
+tautological-row	euler-formula	im z(n)
+tautological-row	euler-formula	re z(n)
+tautological-row	euler-formula	re z(n), at the end
+tautological-row	euler-formula	re z(n), the Taylor polynomial of cos θ
+tautological-row	euler-formula	|z(n)|
+tautological-row	euler-method	the field's slope on the path
+tautological-row	exclusion	electrons placed one at a time, shell n
+tautological-row	exclusion	states in shell n
+tautological-row	exclusion	states in shells 1 to n
+tautological-row	exponent-laws	(a^(1/n))^m
+tautological-row	exponent-laws	a^(m/n)
+tautological-row	exponent-laws	the root to the n
+tautological-row	exponential-function	a·b^4 by steps
+tautological-row	exponential-function	e^x·e^Δ
+tautological-row	exponential-function	y(x + Δ) over y(x)
+tautological-row	exponential-function	y(x)
+tautological-row	expressions	a·(b + c)
+tautological-row	expressions	a·(b + c) / a
+tautological-row	expressions	a·(b + c) − a·b
+tautological-row	expressions	a·b + a·c
+tautological-row	extrema	f as it nears the scan
+tautological-row	extrema	f″ at the minimum, by the rules
+tautological-row	extrema	x of the maximum
+tautological-row	extrema	x of the minimum
+tautological-row	factoring	(x − r₁)·(x − r₂)
+tautological-row	factoring	at the first zero
+tautological-row	factoring	at the second zero
+tautological-row	factoring	multiplied out
+tautological-row	faraday	∬(∇×E)·dA, Stokes's
+tautological-row	finite-well	chance a nanometre into the wall, of at its face
+tautological-row	finite-well	leaks into the wall by 1/κ
+tautological-row	finite-well	lowest level
+tautological-row	finite-well	the infinite box's lowest
+tautological-row	finite-well	the wave's length inside
+tautological-row	first-order-linear	y
+tautological-row	first-order-linear	μ
+tautological-row	first-order-linear	μ·y
+tautological-row	fission-fusion	energy released per nucleon in
+tautological-row	fission-fusion	energy released, Q
+tautological-row	fission-fusion	mass lost
+tautological-row	fission-fusion	the heavier product's kinetic energy
+tautological-row	fission-fusion	the lighter product's kinetic energy
+tautological-row	flow-continuity	flow in
+tautological-row	flow-continuity	flow out, A₂·v₂
+tautological-row	flow-continuity	mass in each second
+tautological-row	flow-continuity	speed out
+tautological-row	flow-continuity	water through
+tautological-row	flux	flux out through the cap
+tautological-row	flux	the cap's area, ∬ |r_θ × r_φ|
+tautological-row	force	moved
+tautological-row	force	the way it moves
+tautological-row	force-on-wire	force on the rod
+tautological-row	force-on-wire	speed
+tautological-row	force-on-wire	speeding up by
+tautological-row	force-on-wire	work done on the rod
+tautological-row	fourier	reach of the last tip
+tautological-row	fourier	the last vector's length, by an antiderivative
+tautological-row	fourier-transform	F(0), the pulse's area
+tautological-row	fourier-transform	Im F(ω₁)
+tautological-row	fourier-transform	Re F(ω₁)
+tautological-row	free-body	speed along the floor
+tautological-row	free-body	the rope's pull along, T cos θ
+tautological-row	free-fall	the quadratic's root, y₀ + v₀t − ½gt² = 0
+tautological-row	free-fall	y₀ + v₀t − ½gt²
+tautological-row	friction	the floor's rubbing
+tautological-row	function	f(x)
+tautological-row	function	the one output at x
+tautological-row	fundamental-theorem	area from 0 to b
+tautological-row	fundamental-theorem	f(c), A's slope at c
+tautological-row	fundamental-theorem	f(x), the height at x
+tautological-row	gauss-law	flux through the sphere
+tautological-row	gauss-law	∇·E at the charge, of ρ/ε₀
+tautological-row	generator	turned back, 1 A drawn, side on
+tautological-row	geometric	a₁ times r to the n
+tautological-row	geometric	the last term
+tautological-row	geometric	their sum
+tautological-row	geometric-series	S(n)
+tautological-row	gradient	slope along u, u·∇f
+tautological-row	gradient	|∇f|, the steepest slope
+tautological-row	graph	rise/run
+tautological-row	graph	the one output at x
+tautological-row	grating	halfway to dark, the geometric sum's
+tautological-row	gravitational-field	field along x
+tautological-row	gravitational-field	field along y
+tautological-row	gravitational-field	field's size
+tautological-row	gravitational-potential	energy a kilogram
+tautological-row	gravitational-potential	speed out
+tautological-row	gravitational-potential	Φ, −GM/r
+tautological-row	growth	y by its steps, rᵐ
+tautological-row	heat-engine	gas's volume
+tautological-row	helmholtz	F at its least
+tautological-row	helmholtz	share raised, where F is least
+tautological-row	helmholtz	−RT ln Z, from the cards
+tautological-row	hilly-track	height, the track's point under it
+tautological-row	hilly-track	motion at the valley, a kilogram
+tautological-row	hilly-track	speed at the valley, √(2g·drop)
+tautological-row	hooke	the pull, a line in the stretch
+tautological-row	hund	arrangements Pauli allows
+tautological-row	hund	its spin states, 2S + 1
+tautological-row	hund	the most pairs of parallel spins
+tautological-row	hund	unpaired electrons, the lowest
+tautological-row	hydraulic-press	large piston's rise
+tautological-row	hydraulic-press	push on the large piston
+tautological-row	hydraulic-press	work out and lifting the liquid
+tautological-row	hydrogen-atom	its orbital's chance straight up, a steradian
+tautological-row	identities	cos α cos β − sin α sin β
+tautological-row	identities	sin α cos β + cos α sin β
+tautological-row	identities	sin²α + cos²α
+tautological-row	implicit	slope along the curve
+tautological-row	implicit	x of the point
+tautological-row	improper	area from 1 to R = 2⁴⁰
+tautological-row	improper	t^(−p) as t nears 1
+tautological-row	improper	what it comes to as R grows
+tautological-row	improper	∫₁² t^(−p) dt, by the fundamental theorem
+tautological-row	impulse	ball's momentum
+tautological-row	impulse	impulse
+tautological-row	impulse	impulse, F(t) − F(0) by the fundamental theorem
+tautological-row	inductance	current
+tautological-row	inductance	current, the linear equation's
+tautological-row	inductance	left to climb, by growth
+tautological-row	induction	current round the coil
+tautological-row	inequalities	holds just above the edge
+tautological-row	inequalities	holds just below the edge
+tautological-row	inertia-tensor	L's tilt from the axle
+tautological-row	inertia-tensor	L_z, the balls' r × p and spin added
+tautological-row	inertia-tensor	bearings' turning
+tautological-row	inertia-tensor	free axis's tilt
+tautological-row	inertia-tensor	its least moment's axis, from the axle
+tautological-row	inertia-tensor	largest principal moment
+tautological-row	inertia-tensor	least principal moment
+tautological-row	inertia-tensor	the largest moment, the spectral theorem's
+tautological-row	inverse-function	f⁻¹(f(x))
+tautological-row	inverse-function	g(f(x))
+tautological-row	inverse-function	the one output at x
+tautological-row	inverse-matrix	(AA⁻¹)₁₁
+tautological-row	inverse-matrix	(AA⁻¹)₂₂
+tautological-row	inverse-matrix	(Ax)₁
+tautological-row	inverse-matrix	(Ax)₂
+tautological-row	inverse-matrix	x₁
+tautological-row	inverse-matrix	x₁ by elimination
+tautological-row	inverse-trig	arccos v
+tautological-row	inverse-trig	arcsin v
+tautological-row	inverse-trig	arcsin v, the sine undone
+tautological-row	inverse-trig	cos(arccos v)
+tautological-row	inverse-trig	sin(arcsin v)
+tautological-row	kinetic-energy	K's rate, by the chain rule
+tautological-row	kinetic-energy	½·m·v², as other lenses call it
+tautological-row	kinetic-energy	½·m·v², the area under m·v
+tautological-row	kirchhoff	left battery's terminals
+tautological-row	laguerre	L(0)
+tautological-row	laguerre	L(x₁)·e^(−x₁/2)
+tautological-row	laguerre	zeros
+tautological-row	laplace-equation	the top edge above the reading point
+tautological-row	laplacian	f at the point
+tautological-row	laplacian	Δf at the point
+tautological-row	laplacian	∂f/∂x at the point
+tautological-row	laplacian	∂f/∂y at the point
+tautological-row	laser	twins made a second, by mass action
+tautological-row	laser	upper over lower in a 5800 K glow, unpumped
+tautological-row	lc-circuit	charge on the capacitor
+tautological-row	lc-circuit	charge, the oscillator's swing
+tautological-row	lc-circuit	energy, both together
+tautological-row	lc-circuit	ringing rate
+tautological-row	lc-circuit	ringing rate, the characteristic roots'
+tautological-row	least-squares	c₀
+tautological-row	least-squares	c₁
+tautological-row	least-squares	the line at the last point, by projection
+tautological-row	least-squares	the points' scatter, squared and added
+tautological-row	legendre	P(1)
+tautological-row	legendre	P(x₁)
+tautological-row	legendre	zeros between −1 and 1
+tautological-row	length-contraction	way gone, measured aboard
+tautological-row	length-contraction	whole way, measured aboard
+tautological-row	lhopital	f′(a)/g′(a)
+tautological-row	lhopital	f′(c)/g′(c), c between a and x
+tautological-row	lhopital	the path's slope df/dg, by the chain rule
+tautological-row	light-postulate	flash ahead of the ship
+tautological-row	light-postulate	flash's lead, a share of its way
+tautological-row	light-postulate	flash's speed, timed from the Earth
+tautological-row	limit	f(x), its one output
+tautological-row	limit	the number the brackets close on
+tautological-row	limit	what f(x) comes to
+tautological-row	limit	δ for this ε
+tautological-row	line	rise/run off the graph
+tautological-row	line	where it crosses zero
+tautological-row	line-integral	work along the arc, ∫ F·dr
+tautological-row	line-integral	work half way round
+tautological-row	linear-equation	a·x + b at the answer
+tautological-row	linear-map	(Mu)₁
+tautological-row	linear-map	(Mu)₂
+tautological-row	linear-map	(Mw)₁
+tautological-row	linear-map	(Mw)₂
+tautological-row	linear-map	M e₁, across
+tautological-row	linear-map	M e₁, up
+tautological-row	linear-map	M e₂, across
+tautological-row	linear-map	M e₂, up
+tautological-row	linear-map	M(u + w), across
+tautological-row	linear-map	M(u + w), up
+tautological-row	linear-ode-systems	x₁
+tautological-row	linear-ode-systems	x₁ along the eigenvectors
+tautological-row	linear-ode-systems	λ₁
+tautological-row	linear-ode-systems	λ₂
+tautological-row	linear-system	m₁·x − m₂·x there
+tautological-row	linear-system	second line there
+tautological-row	linear-system	x where they meet
+tautological-row	linear-system	y where they meet
+tautological-row	linearization	slope of the line
+tautological-row	lines-planes	height of the moving point
+tautological-row	lines-planes	n·x at the meeting point
+tautological-row	lines-planes	s where they meet
+tautological-row	lines-planes	x*₂
+tautological-row	lines-planes	x*₃
+tautological-row	log-function	b^(log_b x₁)
+tautological-row	log-function	log_b x₁ + log_b x₂
+tautological-row	log-function	log_b(x₁·x₂)
+tautological-row	log-scale	a place moved, a step down
+tautological-row	log-scale	a place moved, a step up
+tautological-row	log-scale	a second place moved, a step up
+tautological-row	log-scale	steps per place, off the graph
+tautological-row	log-scale	the step from x to r·x
+tautological-row	logarithm	grown to
+tautological-row	logarithm	log_b x, ln x over ln b
+tautological-row	logistic	number
+tautological-row	logistic	number, its gap shrinking by growth
+tautological-row	lorentz	determinant of the map
+tautological-row	lorentz	flash's place, ship's frame
+tautological-row	lorentz	flash's speed, ship's frame
+tautological-row	lorentz	ship's clock, in its frame
+tautological-row	lorentz	the map's top right, a shear, stretches and a turn
+tautological-row	magnetic-circle	radius through three places
+tautological-row	magnetic-circle	time for a turn
+tautological-row	magnetic-circle	turned through
+tautological-row	magnetic-force	force out of the page
+tautological-row	magnetic-force	speed, from its two parts
+tautological-row	magnetic-materials	turning on an atom across the field, of μB₀
+tautological-row	markov-chain	π₀, carried by the matrix
+tautological-row	mass-action	1/A, a straight line in time
+tautological-row	mass-action	A by the rate equations
+tautological-row	mass-energy	each photon's energy
+tautological-row	mass-energy	rest energy, mc²
+tautological-row	matrix	(Av)₁
+tautological-row	matrix	(Av)₂
+tautological-row	matrix	x back from Av, two equations
+tautological-row	matrix-product	(AB)v₁
+tautological-row	matrix-product	(AB)v₁, A after B
+tautological-row	matrix-product	(AB)v₂
+tautological-row	matrix-product	A(Bv)₁
+tautological-row	matrix-product	A(Bv)₂
+tautological-row	maxwell	∬∇×E·dA over it, Stokes's
+tautological-row	mean-value	a³, in f(a)
+tautological-row	mean-value	c, the turn of f less the chord
+tautological-row	mean-value	c, where the slope is the chord's
+tautological-row	mean-value	chord's slope
+tautological-row	mean-value	slope at c
+tautological-row	measurement	both shadows, along E₁
+tautological-row	measurement	both shadows, along E₂
+tautological-row	measurement	chance of E₁ each look
+tautological-row	mechanical-power	work done in the last second
+tautological-row	mirror	length out, of in
+tautological-row	moment-of-inertia	I as one rod, by the parallel axes
+tautological-row	momentum-conservation	both momenta added
+tautological-row	momentum-conservation	together at
+tautological-row	momentum-conservation	what the left cart leaves the right
+tautological-row	motor	magnetic moment
+tautological-row	motor	turning now
+tautological-row	motor	μ × B
+tautological-row	multiple-integral	the slice at y = B/2
+tautological-row	multiple-integral	the slice at y = B/2, by its antiderivative's ends
+tautological-row	multiple-integral	∬ f dA, its slices added up
+tautological-row	multiple-integral	∬ f dA, slices across x
+tautological-row	multiple-integral	∬ f dA, slices across y
+tautological-row	network	degree of vertex 1
+tautological-row	network	degree of vertex 2
+tautological-row	network	degree of vertex 3
+tautological-row	network	degree of vertex 4
+tautological-row	network	degree of vertex 5
+tautological-row	network	degrees added
+tautological-row	network	edges, counted one at a time
+tautological-row	network-paths	(A²)₁₁, two steps out and home
+tautological-row	network-paths	(A²)₁₂, two steps from 1 to 2
+tautological-row	network-paths	(A²)₁₃, two steps from 1 to 3
+tautological-row	network-paths	(A²)₁₄, two steps from 1 to 4
+tautological-row	network-paths	(A²)₁₅, two steps from 1 to 5
+tautological-row	network-paths	(A³)₁₁, three steps out and home
+tautological-row	network-paths	(A³)₁₂, three steps from 1 to 2
+tautological-row	network-paths	(A³)₁₃, three steps from 1 to 3
+tautological-row	network-paths	(A³)₁₄, three steps from 1 to 4
+tautological-row	network-paths	(A³)₁₅, three steps from 1 to 5
+tautological-row	network-walk	edges at 1, by the matrix
+tautological-row	network-walk	edges at 2, by the matrix
+tautological-row	network-walk	edges at 3, by the matrix
+tautological-row	network-walk	edges at 4, by the matrix
+tautological-row	network-walk	edges at 5, by the matrix
+tautological-row	newton-first	force left over
+tautological-row	newton-first	gone in the last second
+tautological-row	newton-first	speed
+tautological-row	newton-first	speed, place over time
+tautological-row	newton-method	root
+tautological-row	newton-method	the guess after k tangents
+tautological-row	newton-method	the guess after one tangent
+tautological-row	newton-second	along the track
+tautological-row	newton-second	force left over
+tautological-row	newton-second	speed
+tautological-row	newton-second	speed a step on, by Euler's step
+tautological-row	newton-second	speed gained a second
+tautological-row	newton-third	right skater's momentum
+tautological-row	nmr-multiplet	lines in the spectrum
+tautological-row	number-e	(1 + r/n)ⁿ, step by step
+tautological-row	number-e	from which n it stays within ε
+tautological-row	number-e	what (1 + r/n)ⁿ comes to
+tautological-row	numerical-integration	Simpson's rule
+tautological-row	numerical-integration	trapezoids
+tautological-row	numerical-integration	trapezoids' error
+tautological-row	operators	expected energy ⟨E⟩
+tautological-row	operators	expected place ⟨x⟩
+tautological-row	operators	the slosh's period, by the levels' phases
+tautological-row	operators	⟨x⟩ from the box's middle
+tautological-row	operators	⟨x⟩ of the mix it finds
+tautological-row	optical-instruments	angle out, of angle in
+tautological-row	optical-instruments	angle out, the maps' own law
+tautological-row	optical-instruments	angle past the gap, of angle in, on the axis
+tautological-row	optical-instruments	height out, for each radian in
+tautological-row	optical-instruments	height out, of height in
+tautological-row	orbit	E a kilogram, ½v² + Φ
+tautological-row	orbit	E at the start
+tautological-row	orbit	L a kilogram, r × v
+tautological-row	orbit	r, polar
+tautological-row	orbit	vx a step on, Euler's
+tautological-row	orbital	shells where it is never found
+tautological-row	orbitals	shells where ψ is 0
+tautological-row	order	distance from a to b
+tautological-row	orthogonal-functions	b(k), f's part along sin kx
+tautological-row	orthogonal-functions	the square wave's part along sin((2k − 1)x)
+tautological-row	orthogonal-functions	⟨f, f⟩
+tautological-row	orthogonal-functions	⟨sin jx, sin jx⟩
+tautological-row	orthogonal-functions	⟨sin kx, sin kx⟩
+tautological-row	oscillation-energy	energy, K + U
+tautological-row	oscillation-energy	spring's energy
+tautological-row	oscillation-energy	the closed form's whole
+tautological-row	oscillator	place
+tautological-row	oscillator	the next place, by Euler's law
+tautological-row	parallel-currents	I₂ẑ × B, toward
+tautological-row	parallel-currents	pull a metre, toward
+tautological-row	partial-derivative	∂f/∂x at the point
+tautological-row	partial-derivative	∂f/∂y at the point
+tautological-row	partial-fractions	A, (x − p)·f at p
+tautological-row	partial-fractions	B, (x − q)·f at q
+tautological-row	partial-fractions	area from 1 to b
+tautological-row	partial-fractions	pieces' area
+tautological-row	partial-fractions	the pieces added, at b
+tautological-row	partition-function	Z, the factors summed
+tautological-row	partition-function	every level summed, the geometric series
+tautological-row	partition-function	ln Z
+tautological-row	partition-function	mean energy
+tautological-row	phase-plane	Im λ at the bottom
+tautological-row	phase-plane	Re λ at the bottom
+tautological-row	phase-plane	det J at the bottom
+tautological-row	phase-plane	the pull, −sin θ
+tautological-row	phase-plane	λ₁ at the top
+tautological-row	phase-plane	λ₂ at the top
+tautological-row	phase-plane	∫γω² dt
+tautological-row	photoelectric	photon energy hf
+tautological-row	physical-pendulum	angle
+tautological-row	plates	field between the plates
+tautological-row	polar	angle read back
+tautological-row	polar	distance read back
+tautological-row	polar	the plotted point's height
+tautological-row	polynomial-function	p at r₁
+tautological-row	polynomial-function	p at r₂
+tautological-row	polynomial-function	p at r₃
+tautological-row	polynomial-function	p at x = 50
+tautological-row	polynomial-function	p at x = 50 over a·x³ there
+tautological-row	polynomials	a₀ term
+tautological-row	polynomials	a₁·x
+tautological-row	polynomials	a₂·x²
+tautological-row	polynomials	a₃·x³
+tautological-row	polynomials	p(x)
+tautological-row	position	displacement
+tautological-row	potential	F across at (0.3, 0.2)
+tautological-row	potential	F up at (0.3, 0.2)
+tautological-row	potential	curl F
+tautological-row	potential	work along the bowed path
+tautological-row	potential	work along the straight path
+tautological-row	potential-energy	U, the potential of the weight's pull
+tautological-row	potential-energy	energy of height, m·g·y
+tautological-row	potential-energy	height gained
+tautological-row	potential-energy	kept against gravity's pull, −∫F_g·v dt
+tautological-row	potential-energy	kept against the pull along the ramp, −∫F dx
+tautological-row	potential-energy	the push's work along the ramp, ∫F·dr
+tautological-row	potential-energy	work done pushing
+tautological-row	potential-well	energy of place, by Taylor at the bottom
+tautological-row	potential-well	kept against the push since let go
+tautological-row	potential-well	the push near the bottom, a line
+tautological-row	potential-well	the well's bottom, where U is least
+tautological-row	power-series	S(n)(x₀)
+tautological-row	power-series	S(n)(x₀), the polynomial
+tautological-row	power-series	what the sums settle to
+tautological-row	poynting	what such a wave carries
+tautological-row	precession	angular momentum's size
+tautological-row	precession	axle's bearing
+tautological-row	primes	prime (1 yes, 0 no)
+tautological-row	primes	primes up to 60, by the form
+tautological-row	primes	smallest factor
+tautological-row	primes	the factors multiplied
+tautological-row	prism	light's speed in the glass
+tautological-row	prism	more than red, by
+tautological-row	prism	turned through
+tautological-row	projectile	height as free fall's
+tautological-row	projectile	launched across, v₀·cos θ
+tautological-row	projectile	launched up, v₀·sin θ
+tautological-row	projectile	speed now
+tautological-row	projectile	speed up, launch's plus a falling frame's
+tautological-row	projectile	the quadratic's root, vy₀t − ½gt² = 0
+tautological-row	projection	(PPp)₁
+tautological-row	projection	(PPp)₂
+tautological-row	projection	p along the line, in the basis
+tautological-row	projection	shadow, across
+tautological-row	projection	shadow, up
+tautological-row	projection	|shadow|² + |left|²
+tautological-row	pulley	both equations solved: the acceleration
+tautological-row	pulley	both equations solved: the string's pull
+tautological-row	pulley	first weight's speed, downward
+tautological-row	pulley	the string's damping
+tautological-row	pulley	the string's stretch holding the second weight
+tautological-row	pythagoras	a²
+tautological-row	pythagoras	b²
+tautological-row	pythagoras	c²
+tautological-row	pythagoras	hypotenuse c
+tautological-row	quadratic	a·x² + b·x at x₁
+tautological-row	quadratic	a·x² + b·x at x₂
+tautological-row	quadratic	b²
+tautological-row	quantities	count times unit
+tautological-row	quantities	the rod in centimetres
+tautological-row	quantities	units along the rod
+tautological-row	quantum-angular-momentum	L_z, in ħ
+tautological-row	quantum-angular-momentum	an orbit's r × p along z, in ħ
+tautological-row	quantum-angular-momentum	angle to the z axis
+tautological-row	quantum-angular-momentum	at l = 1, L along the cone's tilt at most, in ħ
+tautological-row	quantum-angular-momentum	|L|, in ħ
+tautological-row	quantum-angular-momentum	⟨L_x²⟩ over the turning, in ħ²
+tautological-row	quantum-oscillator	the spring's swing, a turn
+tautological-row	radioactive-decay	nuclei expected left, by y′ = −λy
+tautological-row	ramp	speed
+tautological-row	ramp	the ramp's push
+tautological-row	ramp	the weight into the ramp, W cos θ
+tautological-row	ramp	the weight's pull down the ramp, W sin θ
+tautological-row	ratio	first's share of the whole
+tautological-row	ratio	second over first
+tautological-row	rational-expressions	(x − s)/(x − t)
+tautological-row	rational-expressions	bottom at r
+tautological-row	rational-expressions	top at r
+tautological-row	rational-expressions	top/bottom
+tautological-row	rational-function	divided out, at x = 1000
+tautological-row	rational-function	divided out, at x = t + 2
+tautological-row	rational-function	y at x = 1000
+tautological-row	rational-function	y at x = −1000
+tautological-row	rc-circuit	charge, the linear equation's
+tautological-row	rc-circuit	left to fill, by growth
+tautological-row	rc-circuit	voltage across the capacitor
+tautological-row	real-numbers	interval's width
+tautological-row	real-numbers	where it closes in
+tautological-row	real-numbers	x after the steps
+tautological-row	reflection	leaves the normal at
+tautological-row	reflection	length out, of in
+tautological-row	reflection	light's speed out
+tautological-row	relative-motion	down the bank at landing
+tautological-row	relative-motion	speed over the ground
+tautological-row	relativistic-doppler	frequency seen
+tautological-row	relativistic-doppler	stretched by
+tautological-row	relativistic-doppler	wavelength seen
+tautological-row	relativistic-momentum	Newton's m·u, a share of p
+tautological-row	relativistic-momentum	Newton's ½mu², a share of (γ − 1)mc²
+tautological-row	relativistic-momentum	its energy in its own frame
+tautological-row	relativistic-momentum	kinetic energy, (γ − 1)mc²
+tautological-row	relativistic-momentum	speed
+tautological-row	remainder	the bound at x₀
+tautological-row	rocket	momentum gained a second
+tautological-row	rolling	going and turning
+tautological-row	rolling	speed
+tautological-row	rolling	speeding up
+tautological-row	rolling	what the height leaves the turning
+tautological-row	roots	r
+tautological-row	roots	r to the n
+tautological-row	roots-of-unity	re z(k)ⁿ
+tautological-row	roots-of-unity	re z(k)ⁿ, by de Moivre
+tautological-row	roots-of-unity	|z(k)|, 1's n-th root
+tautological-row	roots-of-unity	Σ (1 + re z(k))
+tautological-row	roots-of-unity	Σ (re z(k))²
+tautological-row	rotational-second-law	angular momentum, ∫τ dt
+tautological-row	rotational-second-law	spin
+tautological-row	rotational-second-law	string pulled off
+tautological-row	rotational-second-law	the pull over half the disc's mass
+tautological-row	runge-kutta	the field's slope on the path
+tautological-row	rutherford	its turning about the nucleus, in ħ
+tautological-row	schrodinger	chance of finding it anywhere
+tautological-row	schrodinger	its share in the box's level nearest
+tautological-row	second-law	work an engine could take, a second
+tautological-row	seesaw	both equations solved: the pivot's push
+tautological-row	seesaw	both equations solved: where the right mass balances
+tautological-row	seesaw	the pivot holds up
+tautological-row	separation	the string's first rate, by its characteristic roots
+tautological-row	sequence-limit	inside ε now (1 yes, 0 no)
+tautological-row	sequence-limit	xₙ
+tautological-row	shortest-path	d₂
+tautological-row	shortest-path	d₃
+tautological-row	shortest-path	d₄
+tautological-row	shortest-path	vertices no path reaches
+tautological-row	simple-harmonic	circle's shadow
+tautological-row	simple-harmonic	place
+tautological-row	simultaneity	the Moon's flash first, by
+tautological-row	simultaneity	the Moon's flash, the ship's time of it
+tautological-row	sine	height of the tip
+tautological-row	sine	the height at θ, its one output
+tautological-row	slope-field	the field's slope on the path
+tautological-row	small-step	y after n steps
+tautological-row	solenoid	were it endless, by Ampère
+tautological-row	spacetime-interval	frame's speed, share of light's
+tautological-row	spacetime-interval	interval², the swinging frame
+tautological-row	spacetime-interval	the boost on that path, how long
+tautological-row	spacetime-interval	the event from the hyperbola's focus, the conic's
+tautological-row	spectral	(Sv)₁
+tautological-row	spectral	(Sv)₁ by diagonalizing
+tautological-row	spectral	(Sv)₂
+tautological-row	spectral	(Sv)₂ by diagonalizing
+tautological-row	spectral	v's shadow on q₁, across
+tautological-row	spectral	v's shadow on q₁, up
+tautological-row	spectral	v's shadow on q₂, across
+tautological-row	spectral	v's shadow on q₂, up
+tautological-row	spectral	λ₁·λ₂
+tautological-row	spherical-harmonics	Y at θ₁, φ = 0
+tautological-row	spherical-harmonics	m-th slope of P at θ₁, by Legendre's law
+tautological-row	spherical-harmonics	r^l·Y's bend across, against along
+tautological-row	spherical-harmonics	sign changes along a meridian
+tautological-row	spherical-harmonics	sign changes round the equator
+tautological-row	spin	its state turned by
+tautological-row	spin	spin's size, in ħ
+tautological-row	spin	the tilted spin on its up state, in ħ/2
+tautological-row	spreading-gas	chance exactly half are on the right
+tautological-row	spring-energy	spring's and motion's together
+tautological-row	spring-energy	what the spring began with
+tautological-row	spring-energy	½·k·x², the area under the pull
+tautological-row	standing-wave	half waves along the string
+tautological-row	standing-wave	its mode an eighth of a turn on, by separation
+tautological-row	stokes	P at the square's corner
+tautological-row	stokes	Q at the square's corner
+tautological-row	stokes	along the bottom
+tautological-row	stokes	back along the top
+tautological-row	stokes	curl over the inside, ∬ curl F dA
+tautological-row	stokes	down the left
+tautological-row	stokes	flow out through the edge, ∮ F·n ds
+tautological-row	stokes	flow round the edge, ∮ F·dr
+tautological-row	stokes	out the bottom
+tautological-row	stokes	out the left
+tautological-row	stokes	out the right
+tautological-row	stokes	out the top
+tautological-row	stokes	up the right
+tautological-row	substitution	area in u
+tautological-row	substitution	area in x
+tautological-row	substitution	sin g(b) − sin g(0), the antiderivative
+tautological-row	sums	S(n)
+tautological-row	sums	newest term
+tautological-row	superposition	cos θ₁ cos θ₂ + sin θ₁ sin θ₂
+tautological-row	superposition	length of the sum
+tautological-row	superposition	the length squared, A₁² + A₂² + 2A₁A₂·cos
+tautological-row	surface-tension	pressure inside, above outside
+tautological-row	surface-tension	surface's energy
+tautological-row	taylor	T(n)(x₀)
+tautological-row	taylor	T(n)(x₀), as a power series in x − a
+tautological-row	taylor	T(n)′(x₀), by the power rule
+tautological-row	taylor	eˣ⁰ by its Taylor polynomial
+tautological-row	terminal-speed	speed down
+tautological-row	terminal-speed	the speed's limit, far on
+tautological-row	terminal-speed	where drag balances weight
+tautological-row	thermal-radiation	from the walls, a square metre
+tautological-row	thermal-radiation	lost, a square metre
+tautological-row	thermal-radiation	radiated, a square metre
+tautological-row	thin-film	comes back, by the identity
+tautological-row	thin-film	comes back, of the most
+tautological-row	time-dilation	ship's clock
+tautological-row	time-dilation	ship's clock at the Moon
+tautological-row	titration	pH
+tautological-row	titration	pOH
+tautological-row	torque	push across the door, F sin φ
+tautological-row	torque	push along the door
+tautological-row	torque	turning about the hinge
+tautological-row	transformations	y where the shape's (0, 0) lands
+tautological-row	transformations	y where the shape's (1, f(1)) lands
+tautological-row	transformations	y where x³'s (1, 1) lands
+tautological-row	transformations	y where |x|'s (1, 1) lands
+tautological-row	transformer	secondary's peak, N_s/N_p·V₀
+tautological-row	transformer	secondary's voltage
+tautological-row	triangles	a/sin α
+tautological-row	triangles	b/sin β
+tautological-row	triangles	c/sin γ
+tautological-row	triangles	third side c
+tautological-row	triangles	α
+tautological-row	triangles	α + β + γ
+tautological-row	triangles	β
+tautological-row	trig-derivatives	rise over h, by the addition rule
+tautological-row	trig-derivatives	sin h / h as h → 0
+tautological-row	tunnelling	one plane wave's chance through
+tautological-row	two-state	share by the hop matrix
+tautological-row	two-state	share off by the hop matrix
+tautological-row	uncertainty	momentum's spread
+tautological-row	uncertainty	packet's width now
+tautological-row	uncertainty	packet's width, its spreads' covariance
+tautological-row	uncertainty	Δx·Δp, in ħ/2
+tautological-row	universal-gravitation	G·M·m/r², a rational function of r
+tautological-row	universal-gravitation	large ball along x
+tautological-row	universal-gravitation	large ball along y
+tautological-row	universal-gravitation	pull
+tautological-row	universal-gravitation	pull along x
+tautological-row	universal-gravitation	pull along y
+tautological-row	universal-gravitation	size of the pull's arrow
+tautological-row	universal-gravitation	small ball's acceleration
+tautological-row	universal-gravitation	the pull a circle at r needs
+tautological-row	vector	angle from the components
+tautological-row	vector	length from the components
+tautological-row	vector-sum	sum, across
+tautological-row	vector-sum	sum, up
+tautological-row	velocity	across, a line in time
+tautological-row	velocity	displacement in a second
+tautological-row	velocity	displacement over speed
+tautological-row	velocity	its heading
+tautological-row	velocity	speed, displacement over time
+tautological-row	velocity-addition	probe ahead, the ship's frame
+tautological-row	velocity-addition	probe's speed as u′ nears c
+tautological-row	velocity-addition	probe's speed, timed from the Earth
+tautological-row	velocity-addition	probe's speed, timed from the ship
+tautological-row	velocity-addition	γ
+tautological-row	viscosity	pull on the plate
+tautological-row	viscosity	slope of the speed
+tautological-row	viscosity	speed halfway across
+tautological-row	viscosity	stress between layers
+tautological-row	wave-energy	energy on a wavelength, from the cards
+tautological-row	wave-energy	energy on a wavelength, its pieces' swing
+tautological-row	wave-energy	power carried, from the cards
+tautological-row	wave-equation	a, its own pull back and its neighbours' push
+tautological-row	wave-motion	at the crest, the start shifted by v·t
+tautological-row	wave-spectrum	first sine, found in the sum
+tautological-row	wave-spectrum	the sum in a flat's middle
+tautological-row	wave-spectrum	third sine, found in the sum
+tautological-row	wavefunction	chance in the left half, over a whole slosh
+tautological-row	wavefunction	slosh's period
+tautological-row	weight	½·g, the fall in a second
+tautological-row	work	area under the pull along the way
+tautological-row	work	work along the path, Σ F·Δr
+tautological-row	work	work done
+count-as-pure	arithmetic-sequence	the last term
+count-as-pure	arithmetic-sequence	their sum
+count-as-pure	binomial-theorem	(x + y)^n
+count-as-pure	binomial-theorem	the largest term
+count-as-pure	binomial-theorem	the terms added
+count-as-pure	common-divisor	a mod b
+count-as-pure	common-divisor	greatest common divisor
+count-as-pure	common-divisor	least common multiple
+count-as-pure	concentration-cell	electrons a zinc ion, n
+count-as-pure	cross-product	|a×b|² + (a·b)²
+count-as-pure	derivative-rules	slope of u·v
+count-as-pure	derivative-rules	slope of u·v as h → 0
+count-as-pure	discrete-fourier	Re X at the first wave's turns
+count-as-pure	eigen	λ₁ + λ₂
+count-as-pure	elimination	(Ax)₁, A acting on x
+count-as-pure	elimination	m₃₂
+count-as-pure	elimination	x₁
+count-as-pure	elimination	x₂
+count-as-pure	elimination	x₂, from the two equations left
+count-as-pure	exponential-function	a·b^4 by steps
+count-as-pure	expressions	a·(b + c)
+count-as-pure	expressions	a·(b + c) / a
+count-as-pure	expressions	a·(b + c) − a·b
+count-as-pure	expressions	a·b
+count-as-pure	expressions	a·b + a·c
+count-as-pure	expressions	a·c
+count-as-pure	extrema	f″ at the minimum, by the rules
+count-as-pure	hund	its spin states, 2S + 1
+count-as-pure	inequalities	edge
+count-as-pure	inverse-function	f(x)
+count-as-pure	inverse-function	the one output at x
+count-as-pure	limit	the number the brackets close on
+count-as-pure	limit	what f(x) comes to
+count-as-pure	linear-equation	answer x
+count-as-pure	linear-equation	a·x + b at the answer
+count-as-pure	linear-system	m₁·x − m₂·x there
+count-as-pure	linear-system	second line there
+count-as-pure	linear-system	x where they meet
+count-as-pure	linear-system	y where they meet
+count-as-pure	log-function	b^(log_b x₁)
+count-as-pure	log-function	log_b x₁ + log_b x₂
+count-as-pure	log-function	log_b(x₁·x₂)
+count-as-pure	logarithm	log_b x, ln x over ln b
+count-as-pure	optical-instruments	f₁/f₂
+count-as-pure	order	distance from a to b
+count-as-pure	order	|a|
+count-as-pure	order	|b|
+count-as-pure	orthogonal-functions	⟨f, f⟩
+count-as-pure	polynomials	degree
+count-as-pure	primes	primes up to 60, by the form
+count-as-pure	primes	smallest factor
+count-as-pure	primes	the factors multiplied
+count-as-pure	projection	|shadow|² + |left|²
+count-as-pure	pythagoras	a²
+count-as-pure	pythagoras	b²
+count-as-pure	pythagoras	c²
+count-as-pure	pythagoras	hypotenuse c
+count-as-pure	quadratic	a·x² + b·x at x₁
+count-as-pure	quadratic	a·x² + b·x at x₂
+count-as-pure	quadratic	b² − 4ac
+count-as-pure	quantities	units along the rod
+count-as-pure	rational-function	y just right of t
+count-as-pure	roots-of-unity	Σ (1 + re z(k))
+count-as-pure	roots-of-unity	Σ (re z(k))²
+count-as-pure	shortest-path	d₄
+count-as-pure	sums	S(n)
+count-as-pure	sums	newest term
+count-as-pure	vector	length from the components
+inline-call	bond-vibration	.sqrt() (roots) ×1
+inline-call	galvanic-cell	.exp() (exponential-function) ×1
+inline-call	gel	.powi( (power) ×1
+inline-call	gel	.sqrt() (roots) ×1
+inline-call	intermolecular-forces	.cos() (cosine-tangent) ×1
+inline-call	intermolecular-forces	.exp() (exponential-function) ×1
+inline-call	intermolecular-forces	.powi( (power) ×1
+inline-call	intermolecular-forces	.sin() (sine) ×1
+inline-call	intermolecular-forces	.sqrt() (roots) ×3
+inline-call	ir-band	.powi( (power) ×1
+inline-call	matter-wave	.powf( (power) ×2
+inline-call	matter-wave	.powi( (power) ×1
+inline-call	matter-wave	.sqrt() (roots) ×1
+inline-call	solubility	.exp() (exponential-function) ×1
+inline-call	weak-acid	.sqrt() (roots) ×1
+letter-no-quantity	moles	molar-mass: n

@@ -1,0 +1,46 @@
+[
+ {
+  "cwsu": "ZFW",
+  "name": "Fort Worth",
+  "receiptTime": "2026-11-15T01:44:21.701Z",
+  "validTimeFrom": 1794707040,
+  "validTimeTo": 1794711600,
+  "seriesId": "105",
+  "hazard": "IFR",
+  "qualifier": "LIFR",
+  "base": null,
+  "top": null,
+  "geom": null,
+  "coords": [
+   {
+    "lat": "34.694",
+    "lon": "-102.281"
+   },
+   {
+    "lat": "34.494",
+    "lon": "-100.654"
+   },
+   {
+    "lat": "33.705",
+    "lon": "-100.280"
+   },
+   {
+    "lat": "33.240",
+    "lon": "-101.687"
+   },
+   {
+    "lat": "33.305",
+    "lon": "-103.019"
+   },
+   {
+    "lat": "33.883",
+    "lon": "-103.140"
+   },
+   {
+    "lat": "34.694",
+    "lon": "-102.281"
+   }
+  ],
+  "rawText": "FAUS21 KZFW 150144\nZFW1 CWA 150144 \nZFW CWA 105 VALID UNTIL 150300 \nFROM 30ENE TXO-20WNW CDS-40S CDS-30SSE LBB-60WSW LBB-40SSW TXO-30ENE TXO\nAREA LIFR CONDS. CIGS AOB 004. VIS AOB 2 1/2SM BR/DZ/RA. CONDS CONTG BYD 150300Z. NO UPDT AFT 150300Z. NM TX\n\n="
+ }
+]

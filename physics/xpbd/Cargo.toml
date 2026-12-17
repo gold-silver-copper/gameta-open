@@ -1,0 +1,11 @@
+[package]
+name = "xpbd"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[dependencies]
+glam = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "plane"
+description = "Shapes on the ground plane for world generators: boxes, turned boxes, stretches, polygons, and bins for asking what is near. On glam alone."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+
+
+[dev-dependencies]
+seed.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,6 @@
+// A hard hat: a dome and a brim all round.
+(steps: [
+    (Round((0.0, 0.0, 2.5), (3.8, 3.5, 3.0)), Add(Helmet, 1)),
+    (Box((-9, -9, -9), (9, 9, 1)), Cut),
+    (Round((0.0, 0.0, 1.5), (5.0, 4.5, 0.6)), Add(Helmet, 0)),
+])

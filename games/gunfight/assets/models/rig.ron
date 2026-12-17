@@ -1,0 +1,6 @@
+// A chest rig on the torso: a row of pouches across the chest that shows
+// from above, clear of the head.
+(steps: [
+    (Box((3, -5, -2), (4, 4, 2)), Add(Webbing, 0)),
+    (Box((3, -1, -2), (4, 0, 2)), Paint(Webbing, -1)),
+])

@@ -1,0 +1,19 @@
+# MATHEMATIK: mathematics computed live, from Leibniz's binary to Noether's
+# symmetry. Nothing is drawn by hand: every curve and number is computed.
+title MATHEMATIK
+bpm 120
+music lernen
+readout on
+# set | bars | mood | tint | sepia | cut | year | title | line
+mathe.titel | 8 | dawn | steel | 0.0 | fade |  | M A T H E M A T I K | Leibniz: every number in ones and zeros
+mathe.gauss | 10 | elegy | steel | 0.0 | fade | I | Gauß | 4096 balls, left or right: the bell curve
+mathe.fourier | 10 | march | steel | 0.0 | dissolve | II | Fourier | every drawing is a sum of circles
+mathe.euler | 8 | elegy | steel | 0.0 | dissolve | III | Euler | e to the i pi, plus one, is zero
+mathe.riemann | 12 | requiem | steel | 0.0 | dissolve | IV | Riemann | the zeros of zeta, summed, count the primes
+mathe.primzahlen | 10 | march | steel | 0.0 | dissolve | V | Primzahlen | the sieve runs; the primes fall on lines
+mathe.topologie | 10 | elegy | steel | 0.0 | dissolve | VI | Möbius und Klein | one side, no inside, a sphere turned out
+mathe.knoten | 10 | march | steel | 0.0 | dissolve | VII | Knoten | crossings no move can undo
+mathe.hilbert | 10 | march | steel | 0.0 | dissolve | VIII | Hilbert | one line fills the square, then the cube
+mathe.mandelbrot | 14 | battle | steel | 0.0 | dissolve | IX | Mandelbrot | z² + c, two hundred billion times closer
+mathe.chaos | 12 | battle | steel | 0.0 | dissolve | X | Chaos | Lorenz: two points a billionth apart, flung to different wings
+mathe.symmetrie | 12 | triumph | steel | 0.0 | dissolve |  | Noether | every symmetry keeps something

@@ -1,0 +1,10 @@
+[package]
+name = "work"
+description = "Work off the drawing thread: a pool that builds the keys a game asks for, nearest first, one thread budget for the whole process, a thing made later on a thread of its own, and a parallel map. No dependencies."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

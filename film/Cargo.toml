@@ -1,0 +1,37 @@
+[package]
+name = "film"
+description = "Scripted procedural film engine built on gameta's renderers, physics, shapes and audio stack."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+borrego-world.workspace = true
+bytemuck.workspace = true
+dsp.workspace = true
+glam = { workspace = true, features = ["bytemuck"] }
+gothic.workspace = true
+gpu.workspace = true
+instruments.workspace = true
+mesh.workspace = true
+play.workspace = true
+score.workspace = true
+seed.workspace = true
+vehicles.workspace = true
+view.workspace = true
+walk.workspace = true
+wgpu.workspace = true
+window = { workspace = true, default-features = false, features = ["pads"] }
+work.workspace = true
+world_art.workspace = true
+world_cpu.workspace = true
+world_gen.workspace = true
+xpbd.workspace = true
+
+[dev-dependencies]
+assert_no_alloc.workspace = true
+naga = { workspace = true, features = ["wgsl-in", "glsl-out"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,12 @@
+[package]
+name = "view"
+description = "Where a game looks from: one eye (position, yaw, pitch; one convention), turning it by the mouse with one sensitivity and invert, a free-fly camera on one key in every game, and a chase camera."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+window = { workspace = true, default-features = false }
+glam.workspace = true
+
+[lints]
+workspace = true

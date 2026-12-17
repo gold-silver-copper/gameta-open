@@ -1,0 +1,1616 @@
+//! The metal guitar: waveguide strings, played one way, as a song's node
+//! plays them ([`Guitar::start`] a note for its occurrence,
+//! [`Guitar::release`] it, [`Guitar::express_string`] its own values, and
+//! [`Guitar::run_takes`] each take dry), with palm muting, strummed chords,
+//! slides and vibrato, the strokes of both hands ([`Touch`]: down and up
+//! strokes, tremolo picking, fingerstyle, dead strokes, harmonics and
+//! bends), and double-tracking: two takes of the part, the second a little
+//! late and a few cents off. The rig ([`Rig`]: an [`Amp`] into a [`Cab`],
+//! set by a [`Voicing`]) is after it, not in it: a take a side. Two takes
+//! that differ are what make a pair of guitars wide; the same take twice
+//! sums to the middle.
+//!
+//! The strings are steel: stiff, their upper partials sharp. Into an amp
+//! (or with [`Patch::pickup`]) a magnetic pickup hears them, from its
+//! place along them and through its coil's resonance; a harder stroke is
+//! a sharper, brighter one, never just a louder one.
+
+use crate::amp::{Amp, Cab};
+use crate::combine::Series;
+use crate::filter::{Biquad, OnePole};
+use crate::noise::White;
+use crate::part::Part as _;
+use crate::string::KsString;
+
+/// How a rig's amp and cab are set: [`Amp`]'s knobs and [`Cab`]'s mic.
+/// The tone stack's `bass`, `mid` and `treble` and the power amp's
+/// `presence` are knobs 0..1, noon at 0.5 (past the ends is the end);
+/// `tight` sets the amp's low cut and the cab's box with it (a tight amp
+/// is played into a closed back): the box resonates at 45 Hz plus 90
+/// times `tight`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Voicing {
+    pub gain: f32,
+    pub tight: f32,
+    /// An overdrive pedal in front of the amp: the dB it lifts what is
+    /// over 720 Hz above the string's low end ([`Amp`]), 0 for no pedal.
+    pub boost: f32,
+    pub bass: f32,
+    pub mid: f32,
+    pub treble: f32,
+    pub presence: f32,
+    pub mic: f32,
+    /// How much of the cone's upper-mid peak the cab has, 1 all of it.
+    pub cone: f32,
+    pub level: f32,
+}
+
+impl Voicing {
+    /// High-gain rhythm: tight below, the mids a little under noon, the
+    /// cab miked toward the cone's centre so the pick's bite comes
+    /// through.
+    /// The rig's parameter values for this voicing: the amp's, then the
+    /// cab's (its box resonance follows how tight the amp is).
+    pub fn values(&self) -> [f32; 11] {
+        let unit = crate::unit;
+        [
+            unit(self.gain),
+            unit(self.tight),
+            self.boost.clamp(0.0, 24.0),
+            unit(self.bass),
+            unit(self.mid),
+            unit(self.treble),
+            unit(self.presence),
+            self.level.clamp(0.0, 2.0),
+            unit(self.mic),
+            self.cone.clamp(-1.0, 1.0),
+            45.0 + 90.0 * unit(self.tight),
+        ]
+    }
+
+    pub const RHYTHM: Voicing = Voicing {
+        gain: 0.2,
+        tight: 0.55,
+        boost: 0.0,
+        bass: 0.5,
+        mid: 0.65,
+        treble: 0.7,
+        presence: 0.6,
+        mic: 0.6,
+        cone: 1.0,
+        level: 0.51,
+    };
+    /// Downtuned thall: saturated, with an overdrive pedal in front
+    /// (`boost`) and everything under 83 Hz cut before the drive: the
+    /// bass and the kick own the bottom octave. The string's low end
+    /// reaches the drive well under its pick and its upper harmonics (or
+    /// it clips first and smears every chug); the stack leaves the low
+    /// mids where the pick's 1.5 to 4 kHz are, and the cab's box is tight.
+    /// A muted low string is a thump with a hard, bright edge on it.
+    pub const HEAVY: Voicing = Voicing {
+        gain: 0.75,
+        tight: 0.48,
+        boost: 12.0,
+        bass: 0.2,
+        mid: 0.55,
+        treble: 0.85,
+        presence: 0.6,
+        mic: 0.85,
+        cone: 1.0,
+        level: 0.28,
+    };
+    /// A very low string, huge and tight: the lowest octave cut before the
+    /// drive, or it clips first and smears every chug; the low end is the
+    /// bass's and the kick's. Mids scooped after, the mic off the cone.
+    pub const LOW: Voicing = Voicing {
+        gain: 0.3,
+        tight: 0.5,
+        boost: 0.0,
+        bass: 0.6,
+        mid: 0.25,
+        treble: 0.4,
+        presence: 0.3,
+        mic: 0.3,
+        cone: -0.6,
+        level: 0.64,
+    };
+    /// A baritone or an 8-string doubled, huge and tight: the lowest
+    /// octave cut before the drive, mids scooped after, the mic off the
+    /// cone's centre; the low end under it is the bass's and the kick's.
+    pub const WIDE: Voicing = Voicing {
+        gain: 0.6,
+        tight: 0.55,
+        boost: 0.0,
+        bass: 0.6,
+        mid: 0.3,
+        treble: 0.5,
+        presence: 0.3,
+        mic: 0.25,
+        cone: -0.4,
+        level: 0.58,
+    };
+    /// Djent: everything under the low mids cut before the drive, mids
+    /// forward after it. Dry, hard, all pick and no boom.
+    pub const TIGHT: Voicing = Voicing {
+        gain: 0.5,
+        tight: 0.72,
+        boost: 0.0,
+        bass: 0.4,
+        mid: 0.85,
+        treble: 0.6,
+        presence: 0.5,
+        mic: 0.5,
+        cone: 1.0,
+        level: 0.48,
+    };
+    /// Sludge and doom: all the gain there is into a loose low end, the
+    /// mic at the cone's edge. Woolly, slow to stop.
+    pub const LOOSE: Voicing = Voicing {
+        gain: 0.9,
+        tight: 0.12,
+        boost: 0.0,
+        bass: 0.75,
+        mid: 0.6,
+        treble: 0.3,
+        presence: 0.1,
+        mic: 0.2,
+        cone: 1.0,
+        level: 0.55,
+    };
+    /// The scooped sound of death metal's old records: bass and treble
+    /// up, the mid knob all the way down after the drive.
+    pub const SCOOPED: Voicing = Voicing {
+        gain: 0.65,
+        tight: 0.45,
+        boost: 0.0,
+        bass: 0.8,
+        mid: 0.0,
+        treble: 0.8,
+        presence: 0.7,
+        mic: 0.55,
+        cone: 1.0,
+        level: 0.51,
+    };
+    /// A singing lead: mids forward, less tight.
+    pub const LEAD: Voicing = Voicing {
+        gain: 0.35,
+        tight: 0.3,
+        boost: 0.0,
+        bass: 0.4,
+        mid: 0.85,
+        treble: 0.6,
+        presence: 0.5,
+        mic: 0.55,
+        cone: 1.0,
+        level: 0.44,
+    };
+    /// An electric bass into a bass amp: nothing cut under it (the low
+    /// string's fundamental is the band's floor), a little drive that
+    /// only a hard note reaches into, the stack's bass and mids up, and a
+    /// big closed box resonating at 45 Hz, miked off the cone. Played
+    /// softly it is round; played hard it growls at 1.5 to 4 kHz over a
+    /// low end that stays where it was.
+    pub const BASS: Voicing = Voicing {
+        gain: 0.03,
+        tight: 0.0,
+        boost: 0.0,
+        bass: 0.7,
+        mid: 0.65,
+        treble: 0.5,
+        presence: 0.3,
+        mic: 0.35,
+        cone: 0.6,
+        level: 0.64,
+    };
+}
+
+/// An amp into a cab ([`Amp`], [`Cab`]): the metal guitar's chain. Set it
+/// with [`Voicing::values`]; [`rig`] makes one so set.
+pub type Rig = Series<Amp, Cab>;
+
+/// A rig at `rate` set to `voicing`.
+pub fn rig(rate: f32, voicing: Voicing) -> Rig {
+    let mut r = Series(Amp::new(rate), Cab::new(rate));
+    r.set(&voicing.values());
+    r
+}
+
+/// How a [`Guitar`] plays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Patch {
+    /// 0 dull .. 1 bright: the string, how hard it is picked, and what
+    /// hears it: off a body, a low-pass from 400 Hz at 0 to 13 kHz at 1
+    /// (so a low note is as dark as a high one: a string's own loop
+    /// filter darkens per pass, which leaves a low note's top ringing); a
+    /// magnetic pickup's coil, its resonance from 2.2 kHz and a Q of 1.2
+    /// at 0 to 4.5 kHz and 2.8 at 1.
+    pub bright: f32,
+    /// Steel's stiffness: the inharmonicity B ([`KsString::stiffen`]) of
+    /// a string sounding 110 Hz. A note's string has it times the square
+    /// root of its pitch over 110 Hz (a fretted string is shorter and
+    /// stiffer; a bass's long, slack string less), at most 4e-4. 0: none.
+    pub stiff: f32,
+    /// Where the magnetic pickup sits, as a part of the string from the
+    /// bridge: 0.08 a bridge pickup (thin, bright) .. 0.28 a neck one
+    /// (round). A guitar into an amp, or one with `pickup`, hears each
+    /// string's speed there ([`KsString::pickup`]).
+    pub place: f32,
+    /// Seconds an open note rings.
+    pub ring: f32,
+    /// Notes held shorter than this many seconds are palm-muted: picked as
+    /// hard, with the hand on the strings by the bridge, so the top of the
+    /// note dies in a few periods and what is left is short and low.
+    pub palm: f32,
+    /// Under a pickup, how hard the palm presses on a muted note: what it leaves of each
+    /// pass along the string is below about this many Hz. 250 is a heavy
+    /// hand (a thud), 800 a chug, 2500 a light one (the note short but
+    /// open: fast picking).
+    pub mute: f32,
+    /// What hears the strings. A magnetic pickup: a pick is a pulse
+    /// ([`KsString::pulse`]), a palm mute is a hand on the string
+    /// (`mute`), a chug stopped into an amp is stopped at once, and this
+    /// player's own timing and tuning are in it. Or the air off a body
+    /// ([`KsString::pick`]: level all the way up, a muted note a darker
+    /// and shorter one, played as written): a harpsichord, an acoustic,
+    /// and the guitars voiced before there was a pickup, which keep
+    /// their sound.
+    pub pickup: bool,
+    /// The amp and cab, or `None` for a clean (dry) guitar.
+    pub voicing: Option<Voicing>,
+    /// A second string an octave up at this level (0 for none).
+    pub octave: f32,
+    /// Double-tracking: the second take is this many cents off (0: one
+    /// take, in the middle).
+    pub double: f32,
+    /// Seconds the second take lags the first (it varies a little per
+    /// note, as a player's does).
+    pub late: f32,
+    /// Seconds between the strings of a chord struck at once: a
+    /// downstroke goes from the lowest string to the highest, an
+    /// upstroke ([`Touch::Up`]) from the highest to the lowest.
+    pub strum: f32,
+    /// Vibrato rate (Hz) and depth (semitones), coming in as a note is
+    /// held: from `vibrato_in.0` seconds after its strike, reached over
+    /// `vibrato_in.1` more.
+    pub vibrato: (f32, f32),
+    pub vibrato_in: (f32, f32),
+    /// Seconds a legato note slides from the last (0: no slides).
+    pub glide: f32,
+    /// A new strike stops what the last left ringing (one fretting hand on
+    /// a riff), instead of letting each note ring out its hold.
+    pub choke: bool,
+    /// A lead's hand: a picked note struck hard is bent up into from under
+    /// it, from a semitone under over 0.55 of full velocity and from two
+    /// over 0.75, rising into the note as a legato note slides (`glide`'s
+    /// time; none without a glide).
+    pub scoop: bool,
+    /// One course: a single string, every strike stopping what it rang, the
+    /// latest note of a sample the one that sounds (a lead's line).
+    pub single: bool,
+    /// Under a pickup, the dB between the softest stroke and the hardest,
+    /// evenly in decibels: how far a hand easing off rolls back what
+    /// reaches the amp, as a volume knob does. An amp with more gain needs
+    /// more of it before it cleans up; a clean guitar needs less; 0 is none
+    /// (no dynamics: every velocity struck full). Velocity 0 strikes
+    /// nothing, whatever it is.
+    pub touch: f32,
+    pub gain: f32,
+}
+
+impl Patch {
+    /// A doubled high-gain rhythm guitar.
+    pub const RHYTHM: Patch = Patch {
+        bright: 0.8,
+        stiff: 1e-4,
+        // (A bridge humbucker: its two coils and their field are wider
+        // than a point, and hear the string as one a little further
+        // along would.)
+        place: 0.14,
+        ring: 3.0,
+        palm: 0.2,
+        mute: 400.0,
+        pickup: false,
+        voicing: Some(Voicing::RHYTHM),
+        octave: 0.0,
+        double: 4.0,
+        scoop: false,
+        single: false,
+        touch: 30.0,
+        late: 0.007,
+        strum: 0.004,
+        vibrato: (0.0, 0.0),
+        vibrato_in: (0.35, 0.5),
+        glide: 0.0,
+        choke: true,
+        gain: 1.0,
+    };
+}
+
+/// What the hands do with a note: how the picking hand strikes it and
+/// what the fretting hand does with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Touch {
+    /// Picked and held: a note as [`Guitar::start`] plays it. The stroke
+    /// is a downstroke: the pick is driven through the string toward the
+    /// floor and the body with the weight of the arm, and a chord's
+    /// strings are struck from the lowest to the highest.
+    Picked,
+    /// A dead stroke: the fretting hand lies across the string without
+    /// pressing it to a fret, and the pick strikes it. The fingers take
+    /// every partial at once, so there is the pick and a thud and no note
+    /// to speak of: what a riff's picking hand plays between its notes.
+    Dead,
+    /// A harmonic: the string two octaves under the note is picked with a
+    /// finger on it a quarter of the way along (where the string cannot
+    /// hold that low, the string an octave under, touched at its middle),
+    /// and rings what stands still there.
+    Harmonic,
+    /// Not picked: the string that sounds the note is pushed across the
+    /// fret (or let back, or its pitch taken down by a bar or a pedal, as
+    /// far under the open string as that goes) until it sounds this many
+    /// semitones higher (lower, below zero; [`Touch::FAR`] at most), in
+    /// the time the stroke lasts, evenly. With no string sounding the
+    /// note, it is picked first.
+    Bend(i8),
+    /// As [`Touch::Bend`], with the finger moving along the neck: the
+    /// pitch goes fret by fret, a semitone at a time.
+    Slide(i8),
+    /// An upstroke: the pick comes back up through the string. The
+    /// string is pulled the other way, so the wave it is let go with is
+    /// the downstroke's turned over (a pickup's pulse of the other sign:
+    /// an amp's stages are not the same both ways); the hand lifts without the
+    /// arm's weight, so it lands softer ([`UP_FORCE`]); only the pick's
+    /// tip catches the string on its way out, so it is let go sharper
+    /// ([`UP_TIP`]); and a chord's strings are struck from the highest to
+    /// the lowest.
+    Up,
+    /// A stroke of tremolo picking: the picking hand going down and up
+    /// through a string the fretting hand holds. The note is one stroke,
+    /// and when the strokes fall is the player's: a tremolo is a row of
+    /// such notes, each lasting to the next, as fast as the song has
+    /// them. The hand goes the other way at each (down at the first
+    /// after any other stroke; a chord's strings by one stroke, strummed
+    /// down and up); it is off the strings, so the stroke is open
+    /// however short it is (never palm-muted, [`Patch::palm`]) and the
+    /// string is held until the next has landed, never stopped between
+    /// two; and no two strokes are quite alike: each lands a little
+    /// after its place, never the same little (so the strokes stay with
+    /// the song: what is uneven does not add up), and a little harder
+    /// or softer ([`UNEVEN`]). A note left longer than two strokes of a
+    /// hand at its own speed ([`TREMOLO`] a second) is one nobody writes
+    /// the strokes of: the hand goes on by itself for as long as it is
+    /// held, and every string is let go when its note ends, wherever a
+    /// stroke is.
+    Tremolo,
+    /// Fingerstyle: plucked with a fingertip, which is wide and soft
+    /// where a pick is narrow and hard (the wave is let go rounder:
+    /// [`FINGER_SOFT`]) and plucks further from the bridge
+    /// ([`FINGER_AT`]), the string pulled as far aside as a pick takes
+    /// it: there it takes less to pull it so far, so the note has less
+    /// in it than a picked one.
+    Finger,
+    /// Palm-muted: the side of the picking hand rests on the string by
+    /// the bridge as the pick strikes, regardless of note length: the
+    /// bridge end of the string is damped, so each pass loses its top
+    /// first and more of everything (a shorter sustain), and the pick
+    /// pushes the string a little sharp, falling back as it settles.
+    Muted,
+}
+
+/// How the picking hand sets a string going.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    Down,
+    Up,
+    Finger,
+}
+
+impl Way {
+    fn of(touch: Touch) -> Way {
+        match touch {
+            Touch::Up => Way::Up,
+            Touch::Finger => Way::Finger,
+            _ => Way::Down,
+        }
+    }
+}
+
+impl Touch {
+    /// The furthest a bend or a slide takes a string, in semitones: an
+    /// octave. A guitar's strings hold that far under its lowest note.
+    pub const FAR: i8 = crate::FAR;
+}
+
+/// A string on its way from one pitch to another ([`Touch::Bend`]).
+#[derive(Clone, Copy)]
+struct Glide {
+    from: f32,
+    /// Samples it takes, and those left.
+    over: u32,
+    left: u32,
+    frets: bool,
+}
+
+impl Glide {
+    /// Where a string gliding to `target` is: so much of the way (in pitch)
+    /// as of its time is gone; a slide, the frets passed.
+    fn at(&self, target: f32) -> f32 {
+        let gone = 1.0 - self.left as f32 / self.over.max(1) as f32;
+        let way = 12.0 * (target / self.from).log2();
+        let at = if self.frets {
+            (gone * way).trunc()
+        } else {
+            gone * way
+        };
+        self.from * 2f32.powf(at / 12.0)
+    }
+}
+
+impl Patch {
+    /// Its timing held to what a guitar can play (a strum's step, a second
+    /// take's lag, a glide and a palm's time each under their longest, none
+    /// below 0 or not finite), and one course one string (no octave string
+    /// or second take to it): what a guitar is made with, whatever its
+    /// fields say. (A node refuses a recipe these would change.)
+    fn bounded(self) -> Patch {
+        let held = |x: f32, most: f32| {
+            if x.is_finite() {
+                x.clamp(0.0, most)
+            } else {
+                0.0
+            }
+        };
+        Patch {
+            strum: held(self.strum, LONGEST_STRUM),
+            late: held(self.late, LONGEST_LATE),
+            glide: held(self.glide, LONGEST_GLIDE),
+            palm: held(self.palm, LONGEST_PALM),
+            vibrato_in: (held(self.vibrato_in.0, 4.0), held(self.vibrato_in.1, 4.0)),
+            touch: held(self.touch, LOUDEST_TOUCH),
+            octave: if self.single { 0.0 } else { self.octave },
+            double: if self.single { 0.0 } else { self.double },
+            ..self
+        }
+    }
+}
+
+/// One string of one take.
+#[derive(Clone)]
+struct Slot {
+    ks: KsString,
+    take: usize,
+    /// The note it was struck for, its owner (a node's occurrence, or an
+    /// old caller's [`Tag`]; none: none said), and the pitch it was struck
+    /// at: what a bend of that note moves it from. A string's owner is the
+    /// one authority on whose it is: a note's `Off` and its own values reach
+    /// the strings it owns and no other.
+    owner: Option<u64>,
+    /// Let go (its note's `Off`, a choke): held by no one from that moment,
+    /// though its hand is still damping it.
+    released: bool,
+    base: f32,
+    hz: f32,
+    /// Where a slide is heading.
+    target: f32,
+    ring: f32,
+    vel: f32,
+    palm: bool,
+    /// A dead stroke, and the node a harmonic is touched at (0: none).
+    dead: bool,
+    node: u32,
+    /// How it is struck next, and how hard against `vel` (a tremolo's
+    /// strokes are not all as hard).
+    way: Way,
+    force: f32,
+    /// The hand goes on picking it by itself for as long as it is held.
+    tremolo: bool,
+    /// Which of the notes struck in this sample it is, until they are
+    /// put in the order a strum strikes them.
+    nth: Option<usize>,
+    /// The pitch of the note it was struck for (its own, or the note an
+    /// octave under it on a guitar strung in octaves, for which it is
+    /// `over`): a stroke meets the notes' strings in the order of these.
+    root: f32,
+    over: bool,
+    /// Samples until the hand's next stroke of a tremolo reaches it, if
+    /// one is on its way: the string rings and is held meanwhile.
+    again: Option<u32>,
+    glide: Option<Glide>,
+    /// Samples until it is picked (a strum or the late take), if waiting.
+    wait: Option<u32>,
+    /// Samples until the fretting hand lets go.
+    hold: u64,
+    /// How much of the string is heard: 1 until the hands stop it.
+    open: f32,
+    age: u64,
+    /// Samples since it was struck, and the vibrato's phase.
+    t: u32,
+    vib: f32,
+    /// Entered late (after a seek): the samples of its onset it rings
+    /// through unheard as it is struck, so none of the pick is heard again.
+    aging: u32,
+    /// Its note's own expression ([`Guitar::express_string`]): a pitch ratio, the
+    /// ratio last tuned to, and a level.
+    push: f32,
+    pushed: f32,
+    level: f32,
+}
+
+impl Slot {
+    /// Whether its note holds it: struck (or about to be) and not let go.
+    fn held(&self) -> bool {
+        !self.released && (self.hold > 0 || self.wait.is_some())
+    }
+
+    /// Put back as `made` is, silent, allocating nothing.
+    fn restore(&mut self, made: &Slot) {
+        let Slot {
+            ks,
+            take,
+            owner,
+            released,
+            base,
+            hz,
+            target,
+            ring,
+            vel,
+            palm,
+            dead,
+            node,
+            way,
+            force,
+            tremolo,
+            nth,
+            root,
+            over,
+            again,
+            glide,
+            wait,
+            hold,
+            open,
+            age,
+            t,
+            vib,
+            aging,
+            push,
+            pushed,
+            level,
+        } = made;
+        self.ks.restore(ks);
+        self.take = *take;
+        self.owner = *owner;
+        self.released = *released;
+        self.base = *base;
+        self.hz = *hz;
+        self.target = *target;
+        self.ring = *ring;
+        self.vel = *vel;
+        self.palm = *palm;
+        self.dead = *dead;
+        self.node = *node;
+        self.way = *way;
+        self.force = *force;
+        self.tremolo = *tremolo;
+        self.nth = *nth;
+        self.root = *root;
+        self.over = *over;
+        self.again = *again;
+        self.glide = *glide;
+        self.wait = *wait;
+        self.hold = *hold;
+        self.open = *open;
+        self.age = *age;
+        self.t = *t;
+        self.vib = *vib;
+        self.aging = *aging;
+        self.push = *push;
+        self.pushed = *pushed;
+        self.level = *level;
+    }
+}
+
+/// Samples between retunings for slides and vibrato.
+const RETUNE: u32 = 32;
+/// Seconds of a note entered late that its string rings through unheard
+/// as it is struck: long enough for a pick's onset to have rung away
+/// (a string's highs are gone in a few dozen periods).
+const LATE_AGING: f32 = 0.05;
+/// Once the hands let a string go: the seconds what is left in it rings
+/// (to -60 dB). And, where a hand stops a chug into an amp, the seconds
+/// its sound takes to fall as far: a stopped string's last wave is still
+/// on its way to the bridge, a period long, and an amp with 60 dB of gain
+/// would play all of it and what follows; the hand (and the gate every
+/// such rig has before the amp) takes it out at once, so a chug is over
+/// before the next sixteenth at any tempo riffs are played at.
+const STOP_RING: f32 = 0.06;
+const STOP: f32 = 0.02;
+/// The widest [`Patch::touch`] (dB).
+const LOUDEST_TOUCH: f32 = 120.0;
+
+/// A pickup's stroke from its velocity: `touch` dB from the softest to the
+/// hardest, evenly in decibels (at 30, 0.9 is 3 dB under full, 0.6 12, 0.3
+/// 21), so a hand that eases off cleans the amp up as a volume knob rolled
+/// back does; a `touch` of 0 has no dynamics, every stroke full. Velocity 0
+/// (or none that is a number) strikes nothing, whatever the `touch`.
+fn stroke(vel: f32, touch: f32) -> f32 {
+    if vel > 0.0 {
+        10f32.powf(touch / 20.0 * (vel.min(1.0) - 1.0))
+    } else {
+        0.0
+    }
+}
+
+/// How much harder a string heard off a body is picked at `hz` than at
+/// 110 Hz, to sound as loud: about 1.8 dB an octave (what its loop and its
+/// tone filter take from a higher note), from a quarter-octave under the
+/// lowest guitar note up.
+pub(crate) fn register(hz: f32) -> f32 {
+    (hz.max(20.0) / 110.0).powf(0.3)
+}
+
+/// Seconds a stroke can land after its place in the bar, and the cents a
+/// guitar can be off the next one.
+const HUMAN: f32 = 0.004;
+const TUNING: f32 = 4.0;
+/// Seconds a palm-muted note's low partials ring under the hand.
+const PALM_RING: f32 = 0.25;
+/// Fractional sharpness on a palm-muted attack (~+20 cents) and its
+/// settling time in seconds.
+const PALM_SHARP: f32 = 0.012;
+const PALM_SHARP_T: f32 = 0.025;
+/// Seconds a string rings under the fretting hand's fingers (a dead
+/// stroke): the fingers lie on the middle of it, where every partial
+/// moves, and it is still within a few periods.
+const DEAD_RING: f32 = 0.05;
+/// Where the pick lands, as a part of the string from the bridge, and how
+/// far that moves from one stroke to the next.
+const PICK_AT: f32 = 0.12;
+const PICK_MOVES: f32 = 0.02;
+/// How hard an upstroke lands against a downstroke of the same note.
+pub const UP_FORCE: f32 = 0.8;
+/// How much harder (sharper) the pick's tip lets a string go on an
+/// upstroke, as a part of the whole range from soft to hard.
+pub const UP_TIP: f32 = 0.1;
+/// Where a fingertip plucks, as a part of the string from the bridge, and
+/// how soft it is against the pick (the pick's hardness times this).
+pub const FINGER_AT: f32 = 0.25;
+pub const FINGER_SOFT: f32 = 0.2;
+/// Strokes a second of tremolo picking, and how uneven a hand going that
+/// fast is: each stroke comes this part of the time between two early or
+/// late at most, and lands this part harder or softer.
+pub const TREMOLO: f32 = 12.0;
+pub const UNEVEN: f32 = 0.06;
+/// The longest a strum's step, a second take's lag, a glide and a palm's
+/// time may be (s): a patch's timing is held under these when it is made,
+/// so no wait a string is given can overflow.
+const LONGEST_STRUM: f32 = 0.25;
+const LONGEST_LATE: f32 = 0.25;
+const LONGEST_GLIDE: f32 = 2.0;
+const LONGEST_PALM: f32 = 2.0;
+/// Strings per take.
+pub const STRINGS: usize = 8;
+
+/// A guitar: a pool of strings a take, each note its occurrence's.
+/// Allocates only in [`Guitar::for_node`].
+#[derive(Clone)]
+pub struct Guitar {
+    rate: f32,
+    patch: Patch,
+    /// The patch it was made with: what [`Guitar::voice`] moves from.
+    made: Patch,
+    /// Its lowest note, in Hz (its strings hold an octave under it, for
+    /// a bend).
+    lowest: f32,
+    slots: Vec<Slot>,
+    /// Each take's tone: off a body, a low-pass; heard by a magnetic
+    /// pickup (`magnetic`), the coil's resonance.
+    tone: [OnePole; 2],
+    coil: [Biquad; 2],
+    magnetic: bool,
+    clock: u64,
+    /// Notes struck since the last sample (they strum), and each one's
+    /// pitch and whether it is struck on the way up.
+    chord: u32,
+    struck: Vec<(f32, bool)>,
+    /// The picking hand going on by itself in a tremolo: samples until
+    /// its next stroke (0: it is not picking one).
+    next_stroke: u32,
+    /// Which way the last stroke of a tremolo went (up, or down); none
+    /// when the last stroke was no tremolo's.
+    last_up: Option<bool>,
+    /// This guitar's tuning against the pitch asked for (a ratio).
+    tuning: f32,
+    /// How late the second take is varies per note.
+    jitter: White,
+    /// Strings taken from another note while it sounded, since last asked.
+    stolen: u32,
+    /// Nothing sounds and nothing will until it is played: every filter
+    /// is at exact zero and a sample changes nothing.
+    settled: bool,
+}
+
+/// What a string held until its note is let go holds: longer than any song.
+const HELD: u64 = u64::MAX / 4;
+
+impl Guitar {
+    /// A guitar for a node: `strings` strings a take (at least one; twice as
+    /// many where it is strung in octaves), each held until its note is let
+    /// go ([`Guitar::release`]), the hold a note is played with only a hint
+    /// for how (a short one palm-muted, a tremolo's strokes); played as into
+    /// an amp where the patch has one (a magnetic pickup, a chug stopped by
+    /// the hand), with no rig of its own: each take comes out dry
+    /// ([`Guitar::run_takes`]), for a rig after it.
+    pub fn for_node(rate: f32, patch: Patch, lowest: f32, seed: u32, strings: usize) -> Guitar {
+        // (One course is one string: no second take, no octave over it.)
+        let strings = if patch.single { 1 } else { strings.max(1) };
+        let patch = patch.bounded();
+        let takes = if patch.double != 0.0 { 2 } else { 1 };
+        let per = if patch.octave > 0.0 {
+            strings * 2
+        } else {
+            strings
+        };
+        let strings_total = takes * per;
+        let slots = (0..strings_total)
+            .map(|i| Slot {
+                owner: None,
+                released: false,
+                base: 0.0,
+                ks: KsString::new(
+                    rate,
+                    lowest * 2f32.powf(-f32::from(Touch::FAR) / 12.0),
+                    110.0,
+                    patch.ring,
+                    patch.bright,
+                    seed.wrapping_add(i as u32 * 7919),
+                ),
+                take: i / per,
+                hz: 110.0,
+                // No note yet: an unplayed string is at no pitch.
+                target: 0.0,
+                ring: patch.ring,
+                vel: 0.0,
+                palm: false,
+                dead: false,
+                node: 0,
+                way: Way::Down,
+                force: 1.0,
+                tremolo: false,
+                nth: None,
+                root: 0.0,
+                over: false,
+                again: None,
+                glide: None,
+                wait: None,
+                hold: 0,
+                open: 1.0,
+                age: 0,
+                t: 0,
+                vib: 0.0,
+                aging: 0,
+                push: 1.0,
+                pushed: 1.0,
+                level: 1.0,
+            })
+            .collect();
+        Guitar {
+            rate,
+            patch,
+            made: patch,
+            lowest,
+            slots,
+            tone: [OnePole::new(rate, 400.0 * 2f32.powf(5.0 * patch.bright.clamp(0.0, 1.0))); 2],
+            coil: [{
+                let bright = patch.bright.clamp(0.0, 1.0);
+                Biquad::lowpass(rate, 2200.0 + 2300.0 * bright, 1.2 + 1.6 * bright)
+            }; 2],
+            magnetic: patch.pickup || patch.voicing.is_some(),
+            clock: 0,
+            chord: 0,
+            // (As many as it has strings: every note of a sample is in order.)
+            struck: vec![(0.0, false); strings_total],
+            next_stroke: 0,
+            last_up: None,
+            tuning: 2f32.powf(TUNING * White::new(seed ^ 0x7E57).sample() / 1200.0),
+            jitter: White::new(seed ^ 0x6A17),
+            stolen: 0,
+            settled: false,
+        }
+    }
+
+    /// How many strings it has (every take's, octave strings too).
+    pub fn strings_total(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// The owner of string `i` while its note holds it (struck and not let
+    /// go): the note its `Off` and its own values are for. None for a string
+    /// let go, ringing out, or never played.
+    pub fn held_by(&self, i: usize) -> Option<u64> {
+        self.slots.get(i).filter(|s| s.held()).and_then(|s| s.owner)
+    }
+
+    /// String `i` sounds `pitch` semitones from where its note was struck or
+    /// bent to, at `gain` (a level): its note's own expression ([`held_by`](
+    /// Guitar::held_by) says whose). Its pitch follows within [`RETUNE`]
+    /// samples, its level at once.
+    pub fn express_string(&mut self, i: usize, pitch: f32, gain: f32) {
+        let push = if pitch.is_finite() {
+            2f32.powf(pitch.clamp(-24.0, 24.0) / 12.0)
+        } else {
+            1.0
+        };
+        let gain = if gain.is_finite() {
+            gain.clamp(0.0, 16.0)
+        } else {
+            1.0
+        };
+        if let Some(s) = self.slots.get_mut(i) {
+            s.push = push;
+            s.level = gain;
+        }
+    }
+
+    /// Its patch moved from the one it was made with, from the next pick:
+    /// `bright` added to its brightness (and its pickup's or body's tone
+    /// with it), its ring and its palm's pressure (the frequency a muted
+    /// note keeps) times `ring` and `mute`.
+    pub fn voice(&mut self, bright: f32, ring: f32, mute: f32) {
+        let m = self.made;
+        let finite = |x: f32, or: f32| if x.is_finite() { x } else { or };
+        let bright = (m.bright + finite(bright, 0.0)).clamp(0.0, 1.0);
+        self.patch.bright = bright;
+        self.patch.ring = m.ring * finite(ring, 1.0).clamp(0.1, 4.0);
+        self.patch.mute = m.mute * finite(mute, 1.0).clamp(0.25, 4.0);
+        for t in &mut self.tone {
+            t.set(&[400.0 * 2f32.powf(5.0 * bright)]);
+        }
+        for c in &mut self.coil {
+            c.set(&[2200.0 + 2300.0 * bright, 1.2 + 1.6 * bright, 0.0]);
+        }
+    }
+
+    /// How many strings were taken from another note while it sounded,
+    /// since last asked (a pool too small for what is played).
+    pub fn steals(&mut self) -> u32 {
+        std::mem::take(&mut self.stolen)
+    }
+
+    /// Whether nothing sounds and nothing will until it is played again:
+    /// once true, a sample is exact silence and changes nothing, so not
+    /// running it is the same as running it.
+    pub fn quiet(&self) -> bool {
+        self.settled
+    }
+
+    /// Lets every string go and clears every bit of state in place: a
+    /// fresh guitar (its tuning and its player's hand as they were made).
+    /// Put back as `made` is (a copy of this guitar as it was made, kept
+    /// for this): every string silent and as made, every filter at rest,
+    /// the clock and the timing noise from the start. Allocates nothing.
+    pub fn restore(&mut self, made: &Guitar) {
+        let Guitar {
+            rate,
+            patch,
+            made: first,
+            lowest,
+            slots,
+            tone,
+            coil,
+            magnetic,
+            clock,
+            chord,
+            struck,
+            next_stroke,
+            last_up,
+            tuning,
+            jitter,
+            stolen,
+            settled,
+        } = made;
+        for (s, m) in self.slots.iter_mut().zip(slots) {
+            s.restore(m);
+        }
+        (self.rate, self.patch, self.made, self.lowest) = (*rate, *patch, *first, *lowest);
+        (self.tone, self.coil, self.magnetic) = (*tone, *coil, *magnetic);
+        (self.clock, self.chord) = (*clock, *chord);
+        for (s, m) in self.struck.iter_mut().zip(struck) {
+            *s = *m;
+        }
+        (self.next_stroke, self.last_up) = (*next_stroke, *last_up);
+        (self.tuning, self.jitter) = (*tuning, *jitter);
+        (self.stolen, self.settled) = (*stolen, *settled);
+    }
+
+    pub fn patch(&self) -> &Patch {
+        &self.patch
+    }
+
+    fn takes(&self) -> usize {
+        if self.patch.double != 0.0 { 2 } else { 1 }
+    }
+
+    /// The string of `take` for a note at `hz`: the one already at that
+    /// pitch (a string is re-picked, not doubled: a repeated chug stops
+    /// the last), else a free one, else the oldest let go, else the oldest.
+    fn strike(
+        &mut self,
+        take: usize,
+        (hz, vel): (f32, f32),
+        hold: u64,
+        (wait, nth, root): (u32, Option<usize>, f32),
+        (touch, way, own): (Touch, Way, bool),
+        owner: Option<u64>,
+    ) {
+        self.clock += 1;
+        // (The string an octave over its note's own.)
+        let over = hz > 1.5 * root;
+        // A harmonic rings like an open note however short it is written
+        // (a palm on the string would take it out), on the string under it.
+        let node = self.node(hz, touch);
+        let hz = hz / node.max(1) as f32;
+        let Some(i) = self
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.take == take)
+            .min_by_key(|(_, s)| {
+                let other = (s.target - hz).abs() > 0.01 * hz;
+                (other, s.held(), s.age)
+            })
+            .map(|(i, _)| i)
+        else {
+            return;
+        };
+        // (A string still sounding another pitch, taken: a steal. One at
+        // this pitch is picked again, as a hand does.)
+        if let Some(s) = self.slots.get(i)
+            && s.held()
+            && (s.target - hz).abs() > 0.01 * hz
+            && s.owner != owner
+        {
+            self.stolen = self.stolen.saturating_add(1);
+        }
+        self.settled = false;
+        let p = self.patch;
+        let dead = touch == Touch::Dead;
+        let short = (hold as f32) < p.palm * self.rate;
+        let palm =
+            !dead && node == 0 && touch != Touch::Tremolo && (touch == Touch::Muted || short);
+        let clock = self.clock;
+        if let Some(s) = self.slots.get_mut(i) {
+            (s.owner, s.base, s.released) = (owner, hz, false);
+            s.hz = hz;
+            s.target = hz;
+            s.ring = match (palm, p.pickup) {
+                _ if dead => DEAD_RING,
+                (true, true) => PALM_RING,
+                (true, false) => 0.22,
+                (false, _) => p.ring,
+            };
+            s.vel = vel;
+            s.palm = palm;
+            s.dead = dead;
+            s.node = node;
+            s.way = way;
+            s.force = 1.0;
+            s.tremolo = own;
+            s.nth = nth;
+            s.root = root;
+            s.over = over;
+            s.again = None;
+            s.glide = None;
+            s.wait = Some(wait);
+            s.hold = HELD;
+            s.age = clock;
+            (s.t, s.vib, s.aging) = (0, 0.0, 0);
+            (s.push, s.pushed, s.level) = (1.0, 1.0, 1.0);
+        }
+    }
+
+    /// The node a harmonic sounding `hz` is touched at: a quarter of the
+    /// string two octaves under it, the middle of the one an octave under
+    /// where the guitar has no string that low, and none (0) for a note
+    /// that is not a harmonic or too low to be one.
+    fn node(&self, hz: f32, touch: Touch) -> u32 {
+        let fits = |node: f32| hz / node >= self.lowest;
+        match touch {
+            Touch::Harmonic if fits(4.0) => 4,
+            Touch::Harmonic if fits(2.0) => 2,
+            _ => 0,
+        }
+    }
+
+    /// A node's note, `owner` its occurrence: at `hz`, `vel` 0..1, held until
+    /// [`Guitar::release`] (`hold` is how it is played: a short one
+    /// palm-muted, a tremolo's strokes, a bend's time), with `touch`. Which
+    /// string it takes is the hand's choice: the one at its pitch is picked
+    /// again (it is the new note's now), else a free one, else the oldest
+    /// let go, else the oldest held (a steal). Pitch decides which string a
+    /// note takes, never which note a command reaches. With `legato`, on a
+    /// patch that glides, the latest held string is the new note's and
+    /// slides there (its old note no longer has it); without a glide, legato
+    /// is a new pick. A bend or a slide is a new pick of its own string,
+    /// then that string moved: the note is its own from the start.
+    pub fn start(
+        &mut self,
+        owner: u64,
+        touch: Touch,
+        (hz, vel): (f32, f32),
+        hold: u64,
+        legato: bool,
+        elapsed: u64,
+    ) {
+        let fresh = match touch {
+            Touch::Bend(by) | Touch::Slide(by) => {
+                self.pick(hz, vel, hold, false, Touch::Picked, Some(owner));
+                self.bend_owned(owner, by, hold, matches!(touch, Touch::Slide(_)));
+                false
+            }
+            // (Legato where there is a string to slide; where there is none,
+            // a pick of its own.)
+            Touch::Picked => !self.pick(hz, vel, hold, legato, touch, Some(owner)),
+            _ => {
+                self.pick(hz, vel, hold, false, touch, Some(owner));
+                false
+            }
+        };
+        if fresh {
+            self.scoop_owned(owner, vel);
+        }
+        if elapsed > 0 {
+            self.enter_late(owner, elapsed);
+        }
+    }
+
+    /// The strings `owner` holds, entered `elapsed` samples into their note
+    /// (a seek into it): struck as they were (the same velocity, so the
+    /// same pick and the same drive into an amp), now, with the energy the
+    /// string's ring has left them by then, their onset rung through unheard
+    /// ([`LATE_AGING`] of it), and at the pitch their gesture has reached (a
+    /// scoop or a bend that far along, a vibrato that far in).
+    fn enter_late(&mut self, owner: u64, elapsed: u64) {
+        let rate = self.rate;
+        let (glide, vibrato) = (self.patch.glide, self.patch.vibrato.0);
+        let by = u32::try_from(elapsed).unwrap_or(u32::MAX);
+        let aging = by.min((LATE_AGING * rate) as u32);
+        let its = |s: &&mut Slot| s.owner == Some(owner) && s.held();
+        for s in self.slots.iter_mut().filter(its) {
+            // (Rung down by the rest: the string rings `aging` of it itself.)
+            let rung = (by - aging) as f32 / rate / s.ring.max(1e-3);
+            s.force *= 10f32.powf(-3.0 * rung);
+            (s.wait, s.nth, s.aging) = (Some(0), None, aging);
+            s.t = by;
+            s.vib = (vibrato * by as f32 / rate).fract();
+            match s.glide.as_mut() {
+                Some(g) => {
+                    g.left = g.left.saturating_sub(by);
+                    if g.left == 0 {
+                        s.hz = s.target;
+                        s.glide = None;
+                    } else {
+                        s.hz = g.at(s.target);
+                    }
+                }
+                // (A scoop rising into its note, as far as it has.)
+                None if glide > 0.0 => {
+                    let left = (-(by as f32) / (glide * rate)).exp();
+                    s.hz = s.target + (s.hz - s.target) * left;
+                }
+                None => s.hz = s.target,
+            }
+        }
+    }
+
+    /// A lead's hard stroke ([`Patch::scoop`]): the strings `owner` holds
+    /// start a semitone or two under their note, and rise into it.
+    fn scoop_owned(&mut self, owner: u64, vel: f32) {
+        let under: f32 = match vel {
+            _ if !self.patch.scoop || self.patch.glide <= 0.0 => return,
+            v if v > 0.75 => 2.0,
+            v if v > 0.55 => 1.0,
+            _ => return,
+        };
+        let low = 2f32.powf(-under / 12.0);
+        let its = |s: &&mut Slot| s.owner == Some(owner) && s.held();
+        for s in self.slots.iter_mut().filter(its) {
+            s.hz = s.target * low;
+        }
+    }
+
+    /// The strings `owner` holds start for `by` semitones from where they
+    /// were struck, to be there in `over` samples.
+    fn bend_owned(&mut self, owner: u64, by: i8, over: u64, frets: bool) {
+        let by = by.clamp(-Touch::FAR, Touch::FAR);
+        let ratio = 2f32.powf(f32::from(by) / 12.0);
+        let over = u32::try_from(over).unwrap_or(u32::MAX).max(1);
+        let its = |s: &&mut Slot| s.owner == Some(owner) && s.held();
+        for s in self.slots.iter_mut().filter(its) {
+            s.glide = Some(Glide {
+                from: s.hz,
+                over,
+                left: over,
+                frets,
+            });
+            s.target *= ratio;
+        }
+    }
+
+    /// The fretting hand lets go of the strings `owner` holds, and of no
+    /// other's. Whether it held any.
+    pub fn release(&mut self, owner: u64) -> bool {
+        let its = |s: &&mut Slot| s.owner == Some(owner) && s.held();
+        let mut any = false;
+        for s in self.slots.iter_mut().filter(its) {
+            // (Its note's no more: no command reaches it, no note slides it,
+            // taking it is no steal. The hand damps it on the next sample.)
+            (s.hold, s.wait, s.again) = (1, None, None);
+            (s.owner, s.released) = (None, true);
+            any = true;
+        }
+        any
+    }
+
+    /// This guitar's string for a note asked at `hz`, as `take` tunes it.
+    fn tuned(&self, take: usize, hz: f32) -> f32 {
+        let p = self.patch;
+        let hz = if p.pickup { hz * self.tuning } else { hz };
+        if take == 0 {
+            hz
+        } else {
+            hz * 2f32.powf(p.double / 1200.0)
+        }
+    }
+
+    fn pick(
+        &mut self,
+        hz: f32,
+        vel: f32,
+        hold: u64,
+        legato: bool,
+        touch: Touch,
+        owner: Option<u64>,
+    ) -> bool {
+        let p = self.patch;
+        if legato && p.glide > 0.0 {
+            // The latest held note's strings, every one of them (each take's,
+            // the octave strings too), slide to the new pitch keeping their
+            // intervals, from where they are: they are the new note's now,
+            // and the last note no longer reaches any of them. A note that
+            // nothing names has the latest string of each take slid.
+            let latest = self
+                .slots
+                .iter()
+                .filter(|s| s.held())
+                .max_by_key(|s| s.age)
+                .map(|s| s.owner);
+            let to = [self.tuned(0, hz), self.tuned(1, hz)];
+            let mut slid = false;
+            match latest {
+                Some(Some(last)) => {
+                    for s in self
+                        .slots
+                        .iter_mut()
+                        .filter(|s| s.held() && s.owner == Some(last))
+                    {
+                        let root = to.get(s.take).copied().unwrap_or(hz);
+                        let above = if s.root > 0.0 { s.base / s.root } else { 1.0 };
+                        s.glide = None;
+                        (s.target, s.base, s.root) = (root * above, root * above, root);
+                        s.hold = HELD;
+                        s.owner = owner;
+                        slid = true;
+                    }
+                }
+                Some(None) => {
+                    for take in 0..self.takes() {
+                        let root = to.get(take).copied().unwrap_or(hz);
+                        if let Some(s) = self
+                            .slots
+                            .iter_mut()
+                            .filter(|s| s.take == take && s.held())
+                            .max_by_key(|s| s.age)
+                        {
+                            s.glide = None;
+                            (s.target, s.base, s.root) = (root, root, root);
+                            s.hold = HELD;
+                            s.owner = owner;
+                            slid = true;
+                        }
+                    }
+                }
+                None => {}
+            }
+            if slid {
+                return true;
+            }
+        }
+        if p.choke && (self.chord == 0 || p.single) {
+            for s in self.slots.iter_mut().filter(|s| s.held()) {
+                s.hold = 1;
+                s.wait = None;
+                s.again = None;
+                (s.owner, s.released) = (None, true);
+            }
+        }
+        // Which of this sample's notes it is: a strum strikes them in
+        // the strings' order, known when the sample is played
+        // ([`Guitar::strum`]). (Past what a strum orders, as they come.)
+        let nth = self.chord as usize;
+        // A stroke of a tremolo goes the other way to the last (a
+        // chord's strings by one stroke); any other stroke ends it.
+        let tremolo = touch == Touch::Tremolo;
+        if self.chord == 0 {
+            self.last_up = tremolo.then(|| self.last_up.is_some_and(|up| !up));
+        }
+        let way = match self.last_up {
+            Some(true) => Way::Up,
+            Some(false) => Way::Down,
+            None => Way::of(touch),
+        };
+        let up = way == Way::Up;
+        let ordered = self.struck.get_mut(nth).map(|at| *at = (hz, up));
+        let strum = match ordered {
+            Some(()) => 0,
+            None => (nth as f32 * p.strum * self.rate) as u32,
+        };
+        let nth = ordered.map(|()| nth);
+        self.chord += 1;
+        // A tremolo's stroke: how long the hand takes at its own speed
+        // and what a stroke of this note lasts, the shorter; whether the
+        // note is left to the hand (longer than two of its strokes); and
+        // how far after its place and how hard this stroke lands.
+        let own = self.rate / TREMOLO;
+        let (hold, vel, uneven, alone) = if tremolo {
+            let between = own.min(hold as f32);
+            let after = UNEVEN * between * (0.5 + 0.5 * self.jitter.sample());
+            let force = 1.0 + UNEVEN * self.jitter.sample();
+            // (Held until the next stroke can have landed.)
+            let held = hold + (UNEVEN * between) as u64 + 1;
+            (held, vel * force, after as u32, hold as f32 >= 2.0 * own)
+        } else {
+            (hold, vel, 0, false)
+        };
+        if alone {
+            self.next_stroke = self.stroke_after();
+        }
+        let late = (p.late * self.rate * (1.0 + 0.3 * self.jitter.sample())) as u32;
+        // An electric's player: this guitar's own tuning, and a stroke a
+        // few ms off the grid, never the same few. That is what keeps two
+        // guitars playing one riff two guitars (the same pick on the
+        // same sample is one guitar, twice as loud, in the middle).
+        let (hz, strum) = if p.pickup {
+            let off = HUMAN * self.rate * (0.5 + 0.5 * self.jitter.sample());
+            (hz * self.tuning, strum.saturating_add(off as u32))
+        } else {
+            (hz, strum)
+        };
+        for take in 0..self.takes() {
+            let (hz, wait) = if take == 0 {
+                (hz, strum)
+            } else {
+                (
+                    hz * 2f32.powf(p.double / 1200.0),
+                    strum.saturating_add(late),
+                )
+            };
+            let (wait, how) = (wait.saturating_add(uneven), (touch, way, alone));
+            self.strike(take, (hz, vel), hold, (wait, nth, hz), how, owner);
+            if p.octave > 0.0 {
+                let vel = vel * p.octave;
+                self.strike(take, (hz * 2.0, vel), hold, (wait, nth, hz), how, owner);
+            }
+        }
+        false
+    }
+
+    /// Samples until the hand's next stroke of a tremolo: never quite
+    /// the same.
+    fn stroke_after(&mut self) -> u32 {
+        let between = self.rate / TREMOLO * (1.0 + UNEVEN * self.jitter.sample());
+        (between as u32).max(1)
+    }
+
+    /// The notes struck in this sample are a chord, strummed: each
+    /// string waits its turn, the lowest first on the way down and the
+    /// highest first on the way up, `strum` apart.
+    fn strum(&mut self) {
+        let n = (self.chord as usize).min(self.struck.len());
+        let step = self.patch.strum * self.rate;
+        let Guitar { struck, slots, .. } = self;
+        let notes = struck.get(..n).unwrap_or_default();
+        for s in slots.iter_mut() {
+            let Some(i) = s.nth.take() else { continue };
+            let Some((hz, up)) = notes.get(i).copied() else {
+                continue;
+            };
+            let before = |(j, other): (usize, &(f32, bool))| other.0 < hz || other.0 == hz && j < i;
+            let lower = notes.iter().enumerate().filter(|at| before(*at)).count();
+            let turn = if up { n - 1 - lower } else { lower };
+            s.wait = s
+                .wait
+                .map(|wait| wait.saturating_add((turn as f32 * step) as u32));
+        }
+    }
+
+    /// The hand's next stroke of a tremolo: every string held and
+    /// tremolo picked is struck again, down and up in turn, a chord's
+    /// strings in a strum's order. With none left, the hand stops.
+    fn shake(&mut self) {
+        let up = self.last_up.is_some_and(|up| !up);
+        let p = self.patch;
+        let late = (p.late * self.rate * (1.0 + 0.3 * self.jitter.sample())) as u32;
+        let force = 1.0 + UNEVEN * self.jitter.sample();
+        let step = p.strum * self.rate;
+        let picked = |s: &Slot| s.tremolo && s.hold > 1 && s.wait.is_none();
+        let mut any = false;
+        for i in 0..self.slots.len() {
+            let Some(s) = self.slots.get(i).filter(|s| picked(s)) else {
+                continue;
+            };
+            let (take, hz) = (s.take, s.root);
+            // Its turn: the strings of its take the stroke meets first,
+            // in a strum's order (a string and the one an octave over
+            // it, on a guitar strung so, are one turn).
+            let first = |o: &&Slot| {
+                let sooner = if up { o.root > hz } else { o.root < hz };
+                picked(o) && o.take == take && !o.over && sooner
+            };
+            let turn = self.slots.iter().filter(first).count();
+            if let Some(s) = self.slots.get_mut(i) {
+                s.way = if up { Way::Up } else { Way::Down };
+                s.force = force;
+                // (It rings and is held until the stroke gets to it.)
+                s.again = Some(
+                    ((turn as f32 * step) as u32).saturating_add(late.saturating_mul(take as u32)),
+                );
+                any = true;
+            }
+        }
+        self.last_up = Some(up);
+        self.next_stroke = if any { self.stroke_after() } else { 0 };
+    }
+
+    /// Every string stops at once: the hand lifting, a stop in a riff.
+    pub fn choke(&mut self) {
+        for s in &mut self.slots {
+            s.hold = s.hold.min(1);
+            s.wait = None;
+            s.again = None;
+            (s.owner, s.released) = (None, true);
+        }
+    }
+
+    /// How loud the strings ring now.
+    pub fn level(&self) -> f32 {
+        self.slots.iter().map(|s| s.ks.level()).sum()
+    }
+
+    /// The next sample of each take, dry, at the patch's gain (a guitar
+    /// with one take gives it twice), for a rig after it: a node's guitar
+    /// ([`Guitar::for_node`]). Once every string has rung out and the pickup's
+    /// filters with them, they are let go to exact zero and it is quiet
+    /// ([`Guitar::quiet`]): from there a sample is silence and changes
+    /// nothing, until it is played.
+    pub fn run_takes(&mut self) -> [f32; 2] {
+        if self.settled {
+            return [0.0; 2];
+        }
+        let (a, b) = self.strings();
+        let g = self.patch.gain;
+        let b = if self.takes() == 2 { b } else { a };
+        let rung_out = self
+            .slots
+            .iter()
+            .all(|s| s.wait.is_none() && s.hold == 0 && s.again.is_none() && s.ks.level() < 1e-6);
+        if rung_out && self.next_stroke == 0 && self.chord == 0 && a.abs() < 1e-7 && b.abs() < 1e-7
+        {
+            self.tone.iter_mut().for_each(OnePole::reset);
+            self.coil.iter_mut().for_each(Biquad::reset);
+            self.settled = true;
+            return [0.0; 2];
+        }
+        [a * g, b * g]
+    }
+
+    /// The strings' next sample, each take's through its pickup.
+    fn strings(&mut self) -> (f32, f32) {
+        if self.chord > 0 {
+            self.strum();
+            self.chord = 0;
+        }
+        if self.next_stroke > 0 {
+            self.next_stroke -= 1;
+            if self.next_stroke == 0 {
+                self.shake();
+            }
+        }
+        let p = self.patch;
+        let slide = if p.glide > 0.0 {
+            1.0 - (-(RETUNE as f32) / (p.glide * self.rate)).exp()
+        } else {
+            1.0
+        };
+        let mut sum = [0.0f32; 2];
+        let stop = (-6.9 / (STOP * self.rate).max(1.0)).exp();
+        let sharp_samples = (0.12 * self.rate) as u32;
+        let mute_hz = if p.mute > 0.0 { p.mute } else { 650.0 };
+        let mut jitter = self.jitter;
+        // A bright string is picked hard, a dull one round; no two strokes
+        // of a pick land in the same place.
+        let pickup = p.pickup;
+        let hand = pickup && p.voicing.is_some();
+        // (A note's string is stiffer the higher it is fretted.)
+        let stiff = |hz: f32| (p.stiff * (hz.max(1.0) / 110.0).sqrt()).min(4e-4);
+        // What strikes the string: a pick on its way down or up, or a
+        // fingertip. As hard as the string's own brightness `bright`
+        // says and as the stroke is (a soft one lets the string go
+        // round, a hard one with the pick's edge, scraping), at its place
+        // on the string, the way it is going.
+        let mut pick = |s: &mut Slot, vel: f32, bright: f32| {
+            let hardness = (0.3 + 0.65 * bright) * (0.15 + 0.85 * vel.clamp(0.0, 1.0));
+            let (force, at, hardness) = match s.way {
+                Way::Down => (s.force, PICK_AT, hardness),
+                Way::Up => (-UP_FORCE * s.force, PICK_AT, hardness + UP_TIP),
+                // (As far aside as a pick: the wave is as much lower
+                // as it is wider.)
+                Way::Finger => {
+                    let force = s.force * PICK_AT / FINGER_AT;
+                    (force, FINGER_AT, hardness * FINGER_SOFT)
+                }
+            };
+            let (at, hardness) = (
+                at + PICK_MOVES * jitter.sample(),
+                hardness * (1.0 + 0.08 * jitter.sample()),
+            );
+            if pickup {
+                // (How hard the string is driven into the coil and the amp
+                // after it: as a player's hand eases off, and the amp with
+                // it, as a volume knob rolled back does.)
+                s.ks.pulse(stroke(vel, p.touch) * force, at, hardness);
+            } else {
+                // (Off a body the burst has no way round: an upstroke is
+                // the softer one. A higher note gives up more of itself to
+                // the string's loop and the tone after it: it is picked as
+                // much harder as keeps the register level.)
+                let level = register(s.base);
+                s.ks.pick(vel * level * force.abs(), at, hardness);
+            }
+        };
+        for s in &mut self.slots {
+            match s.wait {
+                Some(0) => {
+                    s.wait = None;
+                    s.open = 1.0;
+                    // (At the pitch its note's expression puts it, from the
+                    // first sample.)
+                    s.pushed = s.push;
+                    let start_hz = s.push
+                        * if s.palm {
+                            s.hz * (1.0 + PALM_SHARP)
+                        } else {
+                            s.hz
+                        };
+                    // (A harmonic's finger is laid on the loop as it is
+                    // a period long: its string is left slack.)
+                    s.ks.stiffen(if s.node > 0 { 0.0 } else { stiff(s.hz) });
+                    if pickup {
+                        // A palm mute is picked as hard as an open note:
+                        // the hand on the strings is what darkens and
+                        // shortens it.
+                        s.ks.palm(s.palm.then_some(mute_hz));
+                        s.ks.tune(start_hz, s.ring);
+                        pick(s, s.vel, p.bright);
+                    } else {
+                        // Off a body, a palm mute damps the string at the
+                        // bridge so highs die fast and the attack is
+                        // softer and warmer than an open note.
+                        let bright = if s.palm { 0.6 * p.bright } else { p.bright };
+                        let vel = s.vel * if s.palm { 0.75 } else { 1.0 };
+                        s.ks.palm(s.palm.then_some(mute_hz));
+                        s.ks.set_bright(bright);
+                        s.ks.tune(start_hz, s.ring);
+                        pick(s, vel, bright);
+                    }
+                    if s.node > 0 {
+                        s.ks.touch(s.node);
+                    }
+                    // (Entered late: the onset rung through unheard.)
+                    for _ in 0..std::mem::take(&mut s.aging) {
+                        s.ks.run(0.0);
+                    }
+                }
+                Some(n) => s.wait = Some(n - 1),
+                None => {}
+            }
+            // The hand's next stroke of a tremolo reaches a string still
+            // held: struck again as it is fretted.
+            match s.again {
+                Some(0) if s.hold > 1 && s.wait.is_none() => {
+                    s.again = None;
+                    pick(s, s.vel, p.bright);
+                    if s.node > 0 {
+                        s.ks.touch(s.node);
+                    }
+                }
+                Some(n) if n > 0 && s.hold > 1 => s.again = Some(n - 1),
+                _ => s.again = None,
+            }
+            if s.wait.is_none() && s.hold == 1 {
+                // The hands stop the string: it is damped (and stays
+                // damped: no retune after this restores the ring).
+                s.hold = 0;
+                s.ring = STOP_RING;
+                s.ks.damp(s.ring);
+            } else if s.wait.is_none() && s.hold > 0 {
+                s.hold -= 1;
+                s.t = s.t.saturating_add(1);
+                // A bend is there on the sample its time is over,
+                // wherever that falls between two retunings.
+                let lands = s.glide.as_mut().is_some_and(|g| {
+                    g.left = g.left.saturating_sub(1);
+                    g.left == 0
+                });
+                let settling = s.palm && s.t <= sharp_samples;
+                if (s.t.is_multiple_of(RETUNE) || lands || s.t == sharp_samples)
+                    && (p.vibrato.1 > 0.0 || s.target != s.hz || settling || s.push != s.pushed)
+                {
+                    match s.glide {
+                        // A bend: so much of the way (in pitch) as of
+                        // its time is gone; a slide, the frets passed.
+                        Some(g) if !lands => s.hz = g.at(s.target),
+                        Some(_) => s.hz = s.target,
+                        None => s.hz += (s.target - s.hz) * slide,
+                    }
+                    s.vib = (s.vib + p.vibrato.0 * RETUNE as f32 / self.rate).fract();
+                    let (after, rise) = p.vibrato_in;
+                    let ramp = ((s.t as f32 / self.rate - after) / rise.max(1e-3)).clamp(0.0, 1.0);
+                    let wobble = p.vibrato.1 * ramp * (std::f32::consts::TAU * s.vib).sin();
+                    let sharp = if s.palm && s.t < sharp_samples {
+                        1.0 + PALM_SHARP * (-(s.t as f32) / (PALM_SHARP_T * self.rate)).exp()
+                    } else {
+                        1.0
+                    };
+                    s.pushed = s.push;
+                    s.ks.tune(s.hz * sharp * s.push * 2f32.powf(wobble / 12.0), s.ring);
+                }
+                if lands {
+                    s.glide = None;
+                }
+            }
+            // A string let go and rung out is skipped: no cost, and no
+            // denormals ringing on in its loop.
+            if s.wait.is_none() && s.hold == 0 && s.ks.level() < 1e-6 {
+                continue;
+            }
+            // A hand stops a chug, or the last stroke of a riff that
+            // chokes: only there, and only into an amp, is the string's
+            // sound taken out at once. A note let go rings down as a
+            // string does.
+            if hand && (s.palm || s.dead || p.choke) && s.wait.is_none() && s.hold == 0 {
+                s.open = if s.open > 1e-6 { s.open * stop } else { 0.0 };
+            }
+            let y = s.ks.run(0.0);
+            let y = if self.magnetic {
+                s.ks.pickup(p.place)
+            } else {
+                y
+            };
+            if let Some(x) = sum.get_mut(s.take) {
+                *x += y * s.open * s.level;
+            }
+        }
+        self.jitter = jitter;
+        let [a, b] = sum;
+        let (a, b) = if self.magnetic {
+            // The coil, and its core near saturation on a loud stroke.
+            let [ca, cb] = &mut self.coil;
+            let core = |x: f32| x / (1.0 + 0.05 * x * x).sqrt();
+            (core(ca.run(a)), core(cb.run(b)))
+        } else {
+            let [ta, tb] = &mut self.tone;
+            (ta.run(a), tb.run(b))
+        };
+        (a, b)
+    }
+}

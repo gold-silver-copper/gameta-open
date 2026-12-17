@@ -1,0 +1,19 @@
+[package]
+name = "substrate-lab"
+description = "The audio substrate's lab, with no window: etudes written as data and played through the new engine (instruments as nodes, a strip each, a master), rendered to WAV (--render) or laid out as a contact sheet of each etude dry against wet, matched in loudness, with a table of what was done (--contact-sheet)."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+song.workspace = true
+mixer.workspace = true
+dsp.workspace = true
+fx.workspace = true
+instruments.workspace = true
+tape.workspace = true
+# Only to write WAV files.
+play.workspace = true
+
+[lints]
+workspace = true

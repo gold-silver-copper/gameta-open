@@ -1,0 +1,18 @@
+# WEHRTECHNIK: the workings of military machines, cut away and running on
+# the beat. Same raymarcher and studio as MASCHINE; heavier score.
+title WEHRTECHNIK
+bpm 125
+music electro
+# set                    | bars | mood    | tint  | sepia | cut      | year | title           | line
+wehr.titel               | 8    | dawn    | steel | 0.0   | fade     |      | W E H R T E C H N I K | how the machines of war work
+wehr.verschluss          | 8    | elegy   | steel | 0.0   | fade     | I    | Zylinderverschluss | the turn-bolt action: lift, pull, push, turn
+wehr.gasdruck            | 6    | march   | steel | 0.0   | dissolve | II   | Gasdrucklader   | the powder gas works the action
+wehr.mg                  | 8    | battle  | steel | 0.0   | fade     | III  | Maschinengewehr | belt feed, rollers, recoil: twenty rounds a second
+wehr.laufwerk            | 8    | march   | steel | 0.0   | fade     | IV   | Laufwerk        | sprocket, track and interleaved road wheels on torsion bars
+wehr.turm                | 6    | march   | steel | 0.0   | dissolve | V    | Turmschwenkwerk | traverse ring and elevation arc
+wehr.keilverschluss      | 8    | battle  | steel | 0.0   | fade     | VI   | Keilverschluss  | the sliding wedge breech: load, close, fire, eject
+wehr.ruecklauf           | 6    | battle  | steel | 0.0   | dissolve | VII  | Rohrrücklauf    | recoil buffer and recuperator
+wehr.lenkgetriebe        | 8    | elegy   | steel | 0.0   | fade     | VIII | Lenkgetriebe    | the steering gear: one track slows, the tank turns
+wehr.motor               | 8    | battle  | steel | 0.0   | fade     | IX   | V12-Motor       | twelve cylinders, sixty degrees
+wehr.geschuetzturm       | 8    | requiem | steel | 0.0   | fade     | X    | Geschützturm    | hoist, rammer and twin guns
+wehr.finale              | 12   | triumph | steel | 0.0   | fade     |      | Ende            | every part in its place

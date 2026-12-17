@@ -1,0 +1,17 @@
+[package]
+name = "universe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+universe-core.workspace = true
+universe-sociology.workspace = true
+atlas-format.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

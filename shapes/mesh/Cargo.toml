@@ -1,0 +1,14 @@
+[package]
+name = "mesh"
+description = "Geometry every generator shares: boxes, cylinders, discs and rings as wound faces with normals, a builder for lofted, lathed and tubular solids, the lift that keeps a decal off its surface, a view's frustum, and checks a test runs on a mesh (overlapping coplanar faces, faces wound against their normals, holes, degenerate triangles)."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+
+[dev-dependencies]
+seed.workspace = true
+
+[lints]
+workspace = true

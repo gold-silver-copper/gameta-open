@@ -1,0 +1,4 @@
+"id","filename","ident","name","type","frequency_khz","latitude_deg","longitude_deg","elevation_ft","iso_country","dme_frequency_khz","dme_channel","dme_latitude_deg","dme_longitude_deg","dme_elevation_ft","slaved_variation_deg","magnetic_variation_deg","usageType","power","associated_airport"
+91417,"Mission_Bay_VORTAC_US","MZB","Mission Bay","VORTAC",117800,32.78219985961914,-117.2249984741211,12,"US",117800,"125X",,,,15.001,12.383,"BOTH","HIGH",
+91879,"Oceanside_VORTAC_US","OCN","Oceanside","VORTAC",115300,33.2406005859375,-117.41799926757812,53,"US",115300,"100X",,,,15.001,12.466,"BOTH","HIGH","KNFG"
+92404,"Poggi_VORTAC_US","PGY","Poggi","VORTAC",109800,32.61029815673828,-116.97899627685547,580,"US",109800,"035X",,,,14.001,12.331,"LO","MEDIUM","KSDM"

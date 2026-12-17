@@ -1,0 +1,24 @@
+// The game's content, in metres, kilograms, seconds and joules. Validated
+// at load (last-bevy:crates/core/src/content/validate.rs).
+[
+    (
+        id: "utility.ear_pro",
+        name: "Ear protection",
+        description: "Worn on the ears: your own unsuppressed fire never rings your ears, so hearing cues keep working through a firefight.",
+        mass_kg: 0.25,
+        size_m: (0.18, 0.12),
+        footprint: (1, 1),
+        stack: None,
+        look: (
+            color: (0.2, 0.22, 0.25),
+            accent: (0.7, 0.7, 0.72),
+            material: "nylon fabric",
+            fill: Some(0.2793),
+        ),
+        kind: HearingProtection,
+        worn: Some((
+            layer: Belt,
+            covers: [Head],
+        )),
+    ),
+]

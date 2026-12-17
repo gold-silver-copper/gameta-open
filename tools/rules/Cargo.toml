@@ -1,0 +1,8 @@
+[package]
+name = "rules"
+description = "Workspace safety and test conventions."
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true

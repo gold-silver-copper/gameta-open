@@ -1,0 +1,17 @@
+# KOSMOS: the universe, every frame computed: real physics, at scale on the GPU.
+title KOSMOS
+bpm 120
+music lernen
+# set | bars | mood | tint | sepia | cut | year | title | line
+kosmos.titel | 8 | dawn | steel | 0.0 | fade |  | K O S M O S | from the first instant to us
+kosmos.inflation | 10 | elegy | steel | 0.0 | fade | I | Inflation | space grows faster than light
+kosmos.hintergrund | 10 | elegy | steel | 0.0 | dissolve | II | Hintergrundstrahlung | the first light, still arriving
+kosmos.netz | 10 | march | steel | 0.0 | dissolve | III | Kosmisches Netz | dark matter draws the web
+kosmos.erste_sterne | 12 | march | steel | 0.0 | dissolve | IV | Erste Sterne | the dark ages end
+kosmos.kollision | 10 | battle | steel | 0.0 | dissolve | V | Galaxienkollision | two galaxies pass through each other
+kosmos.sternentstehung | 10 | elegy | steel | 0.0 | dissolve | VI | Sternentstehung | a cloud collapses into a star
+kosmos.planeten | 10 | battle | steel | 0.0 | dissolve | VII | Planetenentstehung | dust becomes worlds
+kosmos.ringe | 10 | battle | steel | 0.0 | dissolve | VIII | Ringe | moons carve the rings
+kosmos.supernova | 12 | march | steel | 0.0 | dissolve | IX | Supernova | a star tears itself apart
+kosmos.pulsar | 12 | requiem | steel | 0.0 | dissolve | X | Pulsar | a lighthouse spinning a thousand times a second
+kosmos.finale | 14 | triumph | steel | 0.0 | dissolve |  | Ende | 

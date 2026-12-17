@@ -1,0 +1,25 @@
+[package]
+name = "pattern"
+description = "The first procedural music generator: patterns over exact musical time as a library, genres as typed Rust functions from seeded lock-group takes and typed settings to a written score, and the one lowering of that score to a mixed song of the new engine."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dsp.workspace = true
+fx.workspace = true
+instruments.workspace = true
+mixer.workspace = true
+seed.workspace = true
+song.workspace = true
+tape.workspace = true
+
+[dev-dependencies]
+assert_no_alloc.workspace = true
+play.workspace = true
+
+[[example]]
+name = "pattern-sheet"
+path = "examples/sheet.rs"
+
+[lints]
+workspace = true

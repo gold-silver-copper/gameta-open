@@ -1,0 +1,18 @@
+# BIOCHEMIE: the chemistry of life, shown running. Every scene runs a real simulation;
+# the picture is its state, the score hears its numbers.
+title BIOCHEMIE
+bpm 120
+music lernen
+# set | bars | mood | tint | sepia | cut | year | title | line
+biochem.titel | 8 | dawn | steel | 0.0 | fade |  | B I O C H E M I E | nucleotides find the strand by diffusion
+biochem.dna | 10 | elegy | steel | 0.0 | fade | I | DNA | the insulin gene, breathing at 37 °C
+biochem.replikation | 10 | march | steel | 0.0 | dissolve | II | Replikation | the helix unzips and copies itself
+biochem.transkription | 10 | march | steel | 0.0 | dissolve | III | Transkription | DNA read into RNA
+biochem.ribosom | 10 | elegy | steel | 0.0 | dissolve | IV | Ribosom | RNA read into protein
+biochem.faltung | 10 | march | steel | 0.0 | dissolve | V | Proteinfaltung | 48 beads anneal toward their hydrophobic core
+biochem.enzym | 10 | elegy | steel | 0.0 | dissolve | VI | Enzym | Michaelis and Menten, counted molecule by molecule
+biochem.atpsynthase | 10 | battle | steel | 0.0 | dissolve | VII | ATP-Synthase | ten protons a turn, three ATP
+biochem.photosynthese | 10 | battle | steel | 0.0 | dissolve | VIII | Photosynthese | four photons, one oxygen
+biochem.membran | 10 | march | steel | 0.0 | dissolve | IX | Membran | lipids gather, potassium passes
+biochem.motor | 10 | requiem | steel | 0.0 | dissolve | X | Kinesin | eight nanometres per ATP
+biochem.finale | 12 | triumph | steel | 0.0 | dissolve |  | Ende | 

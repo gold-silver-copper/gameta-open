@@ -1,0 +1,402 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.24e2f12ccb9c1557ca8878ec3ec597e4f85920c4.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -99.62,
+       31.93
+      ],
+      [
+       -100.27,
+       31.87
+      ],
+      [
+       -100.27,
+       32.08
+      ],
+      [
+       -100.15,
+       32.08
+      ],
+      [
+       -100.15,
+       32.1
+      ],
+      [
+       -99.63,
+       32.16
+      ],
+      [
+       -99.63,
+       32.08
+      ],
+      [
+       -99.6,
+       32.08
+      ],
+      [
+       -99.62,
+       31.93
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.24e2f12ccb9c1557ca8878ec3ec597e4f85920c4.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.24e2f12ccb9c1557ca8878ec3ec597e4f85920c4.001.1",
+    "areaDesc": "Coke, TX; Coleman, TX; Runnels, TX; Taylor, TX",
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/TXC081",
+     "https://api.weather.gov/zones/county/TXC083",
+     "https://api.weather.gov/zones/county/TXC399",
+     "https://api.weather.gov/zones/county/TXC441"
+    ],
+    "sent": "2026-11-15T00:48:00-06:00",
+    "effective": "2026-11-15T00:48:00-06:00",
+    "onset": "2026-11-15T00:48:00-06:00",
+    "expires": "2026-11-15T03:45:00-06:00",
+    "ends": "2026-11-15T03:45:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Minor",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Flood Advisory",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS San Angelo TX",
+    "headline": "Flood Advisory issued November 15 at 12:48AM CST until November 15 at 3:45AM CST by NWS San Angelo TX",
+    "description": "* WHAT...Arroyo and small stream flooding caused by excessive\nrainfall is expected.\n\n* WHERE...Northeastern Coke County in west central Texas...\nNorthwestern Coleman County in west central Texas...\nNorthern Runnels County in west central Texas...\nSouthern Taylor County in west central Texas...\n\n* WHEN...Until 345 AM CST.\n\n* IMPACTS...Minor flooding in low-lying and poor drainage areas.\nDangerous flows over low-water crossings.\n\n* ADDITIONAL DETAILS...\n- At 1247 AM CST, Doppler radar and automated rain gauges indicated\nheavy rain due to thunderstorms. This will cause arroyo and small\nstream flo",
+    "instruction": "Turn around, don't drown when encountering flooded roads. Most flood\ndeaths occur in vehicles.\n\nBe especially cautious at night when it is harder to recognize the\ndangers of flooding.",
+    "response": "Avoid",
+    "note": null,
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "FAY"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.520b55f79ac34b0b6c4d4eab77ff59c7f41be8a6.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -98.94,
+       34.21
+      ],
+      [
+       -98.41,
+       34.72
+      ],
+      [
+       -98.14,
+       34.54
+      ],
+      [
+       -98.28,
+       34.3
+      ],
+      [
+       -98.55,
+       34.11
+      ],
+      [
+       -98.56,
+       34.12
+      ],
+      [
+       -98.55,
+       34.13
+      ],
+      [
+       -98.6,
+       34.16
+      ],
+      [
+       -98.65,
+       34.16
+      ],
+      [
+       -98.69,
+       34.13
+      ],
+      [
+       -98.73,
+       34.14
+      ],
+      [
+       -98.75,
+       34.12
+      ],
+      [
+       -98.81,
+       34.16
+      ],
+      [
+       -98.85,
+       34.16
+      ],
+      [
+       -98.87,
+       34.15
+      ],
+      [
+       -98.87,
+       34.17
+      ],
+      [
+       -98.92,
+       34.18
+      ],
+      [
+       -98.94,
+       34.21
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.520b55f79ac34b0b6c4d4eab77ff59c7f41be8a6.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.520b55f79ac34b0b6c4d4eab77ff59c7f41be8a6.001.1",
+    "areaDesc": "Comanche, OK; Cotton, OK; Tillman, OK",
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/OKC031",
+     "https://api.weather.gov/zones/county/OKC033",
+     "https://api.weather.gov/zones/county/OKC141"
+    ],
+    "sent": "2026-11-14T23:58:00-06:00",
+    "effective": "2026-11-14T23:58:00-06:00",
+    "onset": "2026-11-14T23:58:00-06:00",
+    "expires": "2026-11-15T03:00:00-06:00",
+    "ends": "2026-11-15T03:00:00-06:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Minor",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Flood Advisory",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Norman OK",
+    "headline": "Flood Advisory issued November 14 at 11:58PM CST until November 15 at 3:00AM CST by NWS Norman OK",
+    "description": "* WHAT...Flooding caused by excessive rainfall is expected.\n\n* WHERE...Southeastern Comanche County in southwestern Oklahoma...\nCentral Cotton County in southwestern Oklahoma...\nSoutheastern Tillman County in southwestern Oklahoma...\n\n* WHEN...Until 300 AM CST.\n\n* IMPACTS...Minor flooding in low-lying and poor drainage areas.\n\n* ADDITIONAL DETAILS...\n- At 1158 PM CST, Doppler radar indicated heavy rain due to\nthunderstorms. Minor flooding is ongoing or expected to begin\nshortly in the advisory area. Between 1 and 1.5 inches of rain\nhave fallen.\n- Additional rainfall amounts of 0.5 to 1 inch ar",
+    "instruction": "Turn around, don't drown when encountering flooded roads. Most flood\ndeaths occur in vehicles.",
+    "response": "Avoid",
+    "note": null,
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "FAY"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.971abe2d4f6b65b3206fb0fc70bb9b44cd92e13f.001.1",
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -123.1,
+       47.33
+      ],
+      [
+       -123.16,
+       47.28
+      ],
+      [
+       -123.33,
+       47.33
+      ],
+      [
+       -123.25,
+       47.34
+      ],
+      [
+       -123.19,
+       47.32
+      ],
+      [
+       -123.15,
+       47.35
+      ],
+      [
+       -123.1,
+       47.33
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.971abe2d4f6b65b3206fb0fc70bb9b44cd92e13f.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.971abe2d4f6b65b3206fb0fc70bb9b44cd92e13f.001.1",
+    "areaDesc": "Mason, WA",
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/WAC045"
+    ],
+    "sent": "2026-11-14T21:58:00-08:00",
+    "effective": "2026-11-14T21:58:00-08:00",
+    "onset": "2026-11-15T04:00:00-08:00",
+    "expires": "2026-11-15T06:30:00-08:00",
+    "ends": "2026-11-16T13:00:00-08:00",
+    "status": "Actual",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Flood Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Seattle WA",
+    "headline": "Flood Warning issued November 14 at 9:58PM PST until November 16 at 1:00PM PST by NWS Seattle WA",
+    "description": "...The National Weather Service in Seattle has issued a Flood Warning\nfor the following rivers in Washington...\n\nSkokomish River At Potlatch affecting Mason County.\n\n.Heavy rain along the south slopes of the Olympics overnight will\npush the Skokomish River above flood stage Sunday morning.\n\n* WHAT...Minor flooding is forecast.\n\n* WHERE...Skokomish River at Potlatch.\n\n* WHEN...From late tonight to Monday afternoon.\n\n* IMPACTS...At 16.5 feet, the Skokomish River will cause widespread\nflooding of pasture lands, with water flowing quickly over West\nBourgault Road and Skokomish Valley Road.\n\n* ADDI",
+    "instruction": "Turn around, don't drown when encountering flooded roads. Most flood\ndeaths occur in vehicles.\n\nMotorists should not attempt to drive around barricades or drive cars\nthrough flooded areas.\n\nAdditional information is available at www.weather.gov.\n\nThe next statement will be issued Sunday morning at 630 AM PST.",
+    "response": "Avoid",
+    "note": null,
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "FLW"
+     ],
+     "NationalWeatherService": [
+      "FLW"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0-KEEPALIVE-42174",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0-KEEPALIVE-42174",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0-KEEPALIVE-42174",
+    "areaDesc": "Montgomery",
+    "affectedZones": [
+     "https://api.weather.gov/zones/county/MDC031"
+    ],
+    "sent": "2026-11-15T06:44:55+00:00",
+    "effective": "2026-11-15T06:44:55+00:00",
+    "onset": null,
+    "expires": "2026-11-15T06:54:55+00:00",
+    "ends": null,
+    "status": "Test",
+    "messageType": "Alert",
+    "category": "Met",
+    "severity": "Unknown",
+    "certainty": "Unknown",
+    "urgency": "Unknown",
+    "event": "Test Message",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS",
+    "headline": null,
+    "description": "Monitoring message only. Please disregard.",
+    "instruction": "Monitoring message only. Please disregard.",
+    "response": "None",
+    "note": "This is only a test for monitoring of vital dissemination systems.",
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "TST"
+     ]
+    }
+   }
+  },
+  {
+   "id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.fa57f21f0aaccd3a1e8beadaf87cb9038b67de53.001.1",
+   "type": "Feature",
+   "geometry": null,
+   "properties": {
+    "@id": "https://api.weather.gov/alerts/urn:oid:2.49.0.1.840.0.fa57f21f0aaccd3a1e8beadaf87cb9038b67de53.001.1",
+    "@type": "wx:Alert",
+    "id": "urn:oid:2.49.0.1.840.0.fa57f21f0aaccd3a1e8beadaf87cb9038b67de53.001.1",
+    "areaDesc": "Coffee; Dale; Henry; Quitman; Clay; Randolph; Calhoun; Terrell; Dougherty; Lee; Early; Miller; Baker; Mitchell",
+    "affectedZones": [
+     "https://api.weather.gov/zones/forecast/ALZ065",
+     "https://api.weather.gov/zones/forecast/ALZ066",
+     "https://api.weather.gov/zones/forecast/ALZ067",
+     "https://api.weather.gov/zones/forecast/GAZ120",
+     "https://api.weather.gov/zones/forecast/GAZ121",
+     "https://api.weather.gov/zones/forecast/GAZ122",
+     "https://api.weather.gov/zones/forecast/GAZ123",
+     "https://api.weather.gov/zones/forecast/GAZ124",
+     "https://api.weather.gov/zones/forecast/GAZ125",
+     "https://api.weather.gov/zones/forecast/GAZ126",
+     "https://api.weather.gov/zones/forecast/GAZ142",
+     "https://api.weather.gov/zones/forecast/GAZ143",
+     "https://api.weather.gov/zones/forecast/GAZ144",
+     "https://api.weather.gov/zones/forecast/GAZ145"
+    ],
+    "sent": "2026-11-15T01:39:00-05:00",
+    "effective": "2026-11-15T01:39:00-05:00",
+    "onset": "2026-11-15T01:39:00-05:00",
+    "expires": "2026-11-15T09:00:00-05:00",
+    "ends": "2026-11-15T09:00:00-05:00",
+    "status": "Actual",
+    "messageType": "Update",
+    "category": "Met",
+    "severity": "Severe",
+    "certainty": "Likely",
+    "urgency": "Expected",
+    "event": "Freeze Warning",
+    "sender": "w-nws.webmaster@noaa.gov",
+    "senderName": "NWS Tallahassee FL",
+    "headline": "Freeze Warning issued November 15 at 1:39AM EST until November 15 at 9:00AM EST by NWS Tallahassee FL",
+    "description": "* WHAT...Sub-freezing temperatures as low as 30.\n\n* WHERE...Portions of southeast Alabama and southwest Georgia.\n\n* WHEN...Until 9 AM EST /8 AM CST/ this morning.\n\n* IMPACTS...Frost and freeze conditions could kill crops and other\nsensitive vegetation.",
+    "instruction": "Take steps now to protect tender plants from the cold.",
+    "response": "Execute",
+    "note": null,
+    "scope": "Public",
+    "code": "IPAWSv1.0",
+    "language": "en-US",
+    "web": "http://www.weather.gov",
+    "eventCode": {
+     "SAME": [
+      "NWS"
+     ],
+     "NationalWeatherService": [
+      "FZW"
+     ]
+    }
+   }
+  }
+ ]
+}

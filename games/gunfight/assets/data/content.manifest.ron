@@ -1,0 +1,34 @@
+// The game's content, in metres, kilograms, seconds and joules: the files
+// `sim` reads, each validated as it loads (crates/sim/src/content/mod.rs).
+// A file comes back from tag `last-bevy` in the PR that plays it.
+(
+    schema_version: 2,
+    items: [
+        "items/weapons.ron",
+        "items/ammunition.ron",
+        "items/magazines.ron",
+        "items/attachments.ron",
+        "items/armor.ron",
+        "items/containers.ron",
+        "items/medical.ron",
+        "items/grenades.ron",
+        "items/utility.ron",
+        "items/clothing.ron",
+        "items/armbands.ron",
+        "items/provisions.ron",
+        "items/atlas.ron",
+        "items/domestic.ron",
+        "items/salvage.ron",
+    ],
+    ballistics: "ballistics.ron",
+    materials: "materials.ron",
+    fixtures: "fixtures.ron",
+    people: "people.ron",
+    gunfight: "gunfight.ron",
+    senses: "senses.ron",
+    minds: "minds.ron",
+    archetypes: "archetypes.ron",
+    kits: "kits.ron",
+    appearance: "appearance.ron",
+    tasks: "tasks.ron",
+)

@@ -1,0 +1,7 @@
+// The hips, and a belt round the top.
+(steps: [
+    (Round((0.0, 0.0, -0.5), (3.8, 5.5, 3.4)), Add(Legs, 0)),
+    (Round((1.0, -2.0, 0.0), (2.8, 2.5, 2.4)), Paint(LegsB, 0)),
+    (Round((-1.0, 2.5, -1.0), (2.8, 2.5, 2.4)), Paint(LegsC, 0)),
+    (Box((-5, -7, 1), (4, 6, 3)), Paint(Dark, 0)),
+])

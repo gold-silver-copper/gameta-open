@@ -1,0 +1,6 @@
+// A scope on the rail: a long tube with a wider front.
+(steps: [
+    (Bar((-4.0, 0.0, 3.0), (6.0, 0.0, 3.0), 1.4), Add(Dark, 0)),
+    (Round((6.5, 0.0, 3.0), (1.8, 1.8, 1.8)), Add(Dark, 0)),
+    (Box((-1, -1, 0), (0, 0, 1)), Add(Metal, 0)),
+])

@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""A stand-in for cargo in the tests of scripts/clips.py: "builds" the
+commit it is run in by copying its stand-in app (layers.py, songs.json) to
+where the real one would be. A commit without one does not build, and one
+that holds a file git was told to ignore says so (no such file may come)."""
+import os, shutil, sys
+
+if os.path.exists("private.secret"):
+    sys.exit("error: private.secret came with the commit")
+if not os.path.exists("layers.py"):
+    sys.exit("error: package ID specification `layers` did not match any packages")
+to = os.path.join(os.environ["CARGO_TARGET_DIR"], "release")
+os.makedirs(to)
+shutil.copy("layers.py", os.path.join(to, "layers"))
+shutil.copy("songs.json", os.path.join(to, "songs.json"))
+os.chmod(os.path.join(to, "layers"), 0o755)

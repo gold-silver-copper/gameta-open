@@ -1,0 +1,5 @@
+// Goggles across the eyes.
+(steps: [
+    (Box((3, -3, 0), (4, 2, 1)), Add(Dark, 0)),
+    (Box((4, -2, 0), (4, 1, 1)), Paint(Glass, 0)),
+])

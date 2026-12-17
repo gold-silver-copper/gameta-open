@@ -1,0 +1,4 @@
+// A clear face shield hanging from the brow.
+(steps: [
+    (Box((3, -3, -3), (4, 2, 3)), Add(Glass, 0)),
+])

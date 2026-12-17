@@ -1,0 +1,33 @@
+// Furniture: matter standing on the floor, moved by hand and rested on,
+// never carried (`sim/src/home.rs`). size_m is its plan (long, wide);
+// height_m the top of its seat or mattress above the floor. Mass is the
+// whole piece's. The accent colour is the bedding's.
+[
+    (
+        id: "furniture.stool",
+        name: "Wooden stool",
+        short: Some("Stool"),
+        mass_kg: 4.0,
+        size_m: (0.38, 0.38),
+        footprint: (12, 12),
+        look: (
+            material: "wood",
+            color: (0.52, 0.36, 0.22),
+        ),
+        kind: Furniture((rest: Seat, height_m: 0.45)),
+    ),
+    (
+        id: "furniture.bed",
+        name: "Single bed",
+        short: Some("Bed"),
+        mass_kg: 32.0,
+        size_m: (1.9, 0.9),
+        footprint: (60, 29),
+        look: (
+            material: "wood",
+            color: (0.42, 0.29, 0.18),
+            accent: (0.78, 0.76, 0.68),
+        ),
+        kind: Furniture((rest: Bed, height_m: 0.5)),
+    ),
+]

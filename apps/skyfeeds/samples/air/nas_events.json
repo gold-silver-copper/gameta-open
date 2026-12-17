@@ -1,0 +1,190 @@
+[
+{
+"airportId": "DAL",
+"groundStop": null,
+"groundDelay": null,
+"airportClosure": {
+"id": "66d526f4-2b15-4e62-b3b0-22ae654af860",
+"airportId": "DAL",
+"createdAt": "2026-11-15T02:32:54Z",
+"updatedAt": "2026-11-15T02:32:54Z",
+"startTime": "2026-11-15T02:29:00Z",
+"endTime": "2026-11-15T12:00:00Z",
+"simpleText": "!DAL 11/044 DAL AD AP CLSD 2611150229-2611151200",
+"text": "",
+"notamNumber": 44,
+"issuedDate": "2026-11-15T02:29:00Z"
+},
+"freeForm": null,
+"arrivalDelay": null,
+"departureDelay": null,
+"airportConfig": null,
+"deicing": null,
+"airportLongName": "Dallas Love Field",
+"latitude": "32.8480",
+"longitude": "-96.8512"
+},
+{
+"airportId": "LAS",
+"groundStop": null,
+"groundDelay": null,
+"airportClosure": null,
+"freeForm": {
+"id": "f985d4e9-cd3e-45a8-abf5-7868392de5a4",
+"airportId": "LAS",
+"createdAt": null,
+"updatedAt": "2026-10-28T19:30:18Z",
+"startTime": "2026-10-28T19:26:00Z",
+"endTime": "2027-01-27T23:00:00Z",
+"simpleText": "!LAS 10/160 LAS AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR 702-261-7775 2610281926-2701272300",
+"text": "TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR 702-261-7775",
+"notamNumber": 160,
+"issuedDate": "2026-10-28T19:26:00Z"
+},
+"arrivalDelay": null,
+"departureDelay": null,
+"airportConfig": {
+"id": "622b03ca-1370-4641-90a3-079906287b9d",
+"createdAt": "2026-11-15T00:07:55Z",
+"airportId": "LAS",
+"arrivalRunwayConfig": "19R/26L",
+"departureRunwayConfig": "19L/26R",
+"arrivalRate": 48,
+"sourceTimeStamp": "2026-11-15T00:07:54Z"
+},
+"deicing": null,
+"airportLongName": "Harry Reid International",
+"latitude": "36.0840",
+"longitude": "-115.1537"
+},
+{
+"airportId": "LAX",
+"groundStop": null,
+"groundDelay": null,
+"airportClosure": null,
+"freeForm": {
+"id": "2fb55924-9199-4e6e-81d8-0561fef680a4",
+"airportId": "LAX",
+"createdAt": null,
+"updatedAt": "2026-05-27T18:31:49Z",
+"startTime": "2026-05-27T18:26:00Z",
+"endTime": "2027-05-28T16:00:00Z",
+"simpleText": "!LAX 05/277 LAX AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR CTC ATLANTIC AVIATION 310-258-9884 OR SIGNATURE AVIATION 310-410-9605 2605271826-2705281600",
+"text": "TO NON SKED TRANSIENT GA ACFT EXC 24HR PPR CTC ATLANTIC AVIATION 310-258-9884 OR SIGNATURE AVIATION 310-410-9605",
+"notamNumber": 277,
+"issuedDate": "2026-05-27T18:26:00Z"
+},
+"arrivalDelay": null,
+"departureDelay": null,
+"airportConfig": null,
+"deicing": null,
+"airportLongName": "Los Angeles International",
+"latitude": "33.9416",
+"longitude": "-118.4085"
+},
+{
+"airportId": "PNS",
+"groundStop": null,
+"groundDelay": null,
+"airportClosure": {
+"id": "4bcefb82-3ee7-4744-a2ba-a7fdc02e13fb",
+"airportId": "PNS",
+"createdAt": "2026-11-09T13:14:35Z",
+"updatedAt": "2026-11-09T13:14:35Z",
+"startTime": "2026-11-15T06:00:00Z",
+"endTime": "2026-11-15T11:00:00Z",
+"simpleText": "!PNS 11/029 PNS AD AP CLSD EXC HEL OPS 2611150600-2611151100",
+"text": "except HEL OPS",
+"notamNumber": 29,
+"issuedDate": "2026-11-09T13:11:00Z"
+},
+"freeForm": null,
+"arrivalDelay": null,
+"departureDelay": null,
+"airportConfig": null,
+"deicing": null,
+"airportLongName": "Pensacola Regional",
+"latitude": "30.4738",
+"longitude": "-87.1866"
+},
+{
+"airportId": "SAN",
+"groundStop": null,
+"groundDelay": null,
+"airportClosure": null,
+"freeForm": {
+"id": "81a3aec5-2dd4-4a67-9678-fd14bcdabd2b",
+"airportId": "SAN",
+"createdAt": null,
+"updatedAt": "2026-10-01T16:35:24Z",
+"startTime": "2026-10-01T16:33:00Z",
+"endTime": "2027-01-01T08:00:00Z",
+"simpleText": "!SAN 10/004 SAN AD AP CLSD TO NON SKED TRANSIENT GA ACFT EXC PPR 619-298-7704 2610011633-2701010800",
+"text": "TO NON SKED TRANSIENT GA ACFT EXC PPR 619-298-7704",
+"notamNumber": 4,
+"issuedDate": "2026-10-01T16:33:00Z"
+},
+"arrivalDelay": null,
+"departureDelay": null,
+"airportConfig": null,
+"deicing": null,
+"airportLongName": "San Diego-Lindbergh Field",
+"latitude": "32.7338",
+"longitude": "-117.1933"
+},
+{
+"airportId": "SFO",
+"groundStop": {
+"airportId": "SFO",
+"startTime": "2026-11-15T17:00:00Z",
+"endTime": "2026-11-15T18:30:00Z",
+"impactingCondition": "WEATHER / LOW CEILINGS",
+"probabilityOfExtension": "HIGH",
+"includedFacilities": [
+"ZOA",
+"ZLA"
+],
+"advisoryUrl": null,
+"updatedAt": "2026-11-15T17:01:00Z"
+},
+"groundDelay": {
+"airportId": "SFO",
+"startTime": "2026-11-15T15:00:00Z",
+"endTime": "2026-11-16T03:59:00Z",
+"avgDelay": 87,
+"impactingCondition": "WEATHER / LOW CEILINGS",
+"departureScope": 2600,
+"includedFacilities": null,
+"advisoryUrl": null,
+"updatedAt": "2026-11-15T15:00:00Z",
+"fuelFlowAdvisoryDelayTime": null
+},
+"airportClosure": null,
+"freeForm": null,
+"arrivalDelay": {
+"airportId": "SFO",
+"averageDelay": 45,
+"trend": "increasing",
+"reason": "WX:LOW CEILINGS",
+"updateTime": "2026-11-15T17:05:00Z"
+},
+"departureDelay": {
+"airportId": "SFO",
+"averageDelay": 20,
+"trend": "decreasing",
+"reason": "VOL:Volume",
+"updateTime": "2026-11-15T17:05:00Z"
+},
+"airportConfig": {
+"airportId": "SFO",
+"arrivalRunwayConfig": "28L, 28R",
+"departureRunwayConfig": "1L, 1R",
+"arrivalRate": 36,
+"sourceTimeStamp": "2026-11-15T17:00:00Z"
+},
+"deicing": null,
+"airportLongName": "San Francisco International",
+"latitude": "37.6190",
+"longitude": "-122.3750"
+}
+]

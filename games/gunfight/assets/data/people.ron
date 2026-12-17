@@ -1,0 +1,165 @@
+// The game's rules for people (crates/sim/src/content/people.rs), in
+// metres, seconds, radians and hit points. Designed and tuned by playing,
+// not measured: a person is a rig of fifteen capsules (its hit zones),
+// moved by animation while it stands and by the engine as a ragdoll once
+// it falls. Validated at load.
+(
+    // What a ragdoll's matter is, and what a round meets in a person.
+    flesh: "muscle",
+    rig: (
+        // Standing: the hip joints 0.92 m up and 0.1 m out, the waist 0.12
+        // over them, the shoulder joints 1.44 m up and 0.19 out, the head's
+        // middle 0.19 over the shoulders and the eyes 0.02 over that.
+        hip_m: 0.92,
+        hip_lateral_m: 0.1,
+        waist_m: 0.12,
+        shoulder_m: 1.44,
+        shoulder_lateral_m: 0.19,
+        head_m: 0.19,
+        eyes_m: 0.02,
+        // Crouched the hips drop 0.38 m, prone 0.62 (a low crouch: the
+        // slice has no crawl).
+        crouch_m: 0.38,
+        prone_m: 0.62,
+        // A foot lifts 0.09 m as it swings forward.
+        lift_m: 0.09,
+        // Each part's capsule: its radius, and its middle's length (a
+        // limb's whole length, joint to joint, is the middle and both
+        // caps). Readable over real: the torso a little broad.
+        head: (radius_m: 0.11, length_m: 0.04),
+        torso: (radius_m: 0.16, length_m: 0.08),
+        pelvis: (radius_m: 0.14, length_m: 0.0),
+        upper_arm: (radius_m: 0.05, length_m: 0.2),
+        forearm: (radius_m: 0.045, length_m: 0.18),
+        hand: (radius_m: 0.045, length_m: 0.0),
+        thigh: (radius_m: 0.08, length_m: 0.28),
+        shin: (radius_m: 0.06, length_m: 0.31),
+        foot: (radius_m: 0.05, length_m: 0.15),
+    ),
+    // A hit's damage times the zone's, and the bleeding it opens: hp/s for
+    // each hp of damage (a 34 hp hit to the torso bleeds 0.5 hp/s).
+    zones: {
+        Head: (damage: 2.5, bleed: 0.02),
+        Torso: (damage: 1.0, bleed: 0.015),
+        Pelvis: (damage: 0.9, bleed: 0.015),
+        Arm: (damage: 0.5, bleed: 0.01),
+        Hand: (damage: 0.35, bleed: 0.008),
+        Leg: (damage: 0.6, bleed: 0.012),
+        Foot: (damage: 0.35, bleed: 0.008),
+    },
+    // Each cartridge's round at the muzzle (a shot shell's, each pellet's):
+    // its damage, what stops it, and the share of its energy it keeps
+    // through a body. With 100 hp and down at 20: a 5.56 round downs in 3
+    // to the torso, 1 to the head, 4 to a leg; a 9 mm in 4, 2 and 6.
+    rounds: {
+        ".22": (damage: 11.0, threat: Pistol, through_body: 0.0),
+        ".380": (damage: 17.0, threat: Pistol, through_body: 0.0),
+        ".38": (damage: 19.0, threat: Pistol, through_body: 0.0),
+        "9x19": (damage: 22.0, threat: Pistol, through_body: 0.0),
+        ".40": (damage: 25.0, threat: Pistol, through_body: 0.05),
+        ".45": (damage: 28.0, threat: Pistol, through_body: 0.05),
+        "10mm": (damage: 30.0, threat: Magnum, through_body: 0.1),
+        ".357": (damage: 30.0, threat: Magnum, through_body: 0.1),
+        ".44": (damage: 42.0, threat: Magnum, through_body: 0.25),
+        // Small and fast: they go through soft armour.
+        "5.7x28": (damage: 18.0, threat: Rifle, through_body: 0.2),
+        "4.6x30": (damage: 17.0, threat: Rifle, through_body: 0.2),
+        "5.45x39": (damage: 31.0, threat: Rifle, through_body: 0.35),
+        "5.56x45": (damage: 34.0, threat: Rifle, through_body: 0.4),
+        "7.62x35": (damage: 37.0, threat: Rifle, through_body: 0.4),
+        "7.62x39": (damage: 38.0, threat: Rifle, through_body: 0.45),
+        "7.62x51": (damage: 48.0, threat: Heavy, through_body: 0.5),
+        "7.62x54": (damage: 49.0, threat: Heavy, through_body: 0.5),
+        ".338": (damage: 66.0, threat: Heavy, through_body: 0.65),
+        "12ga": (damage: 9.0, threat: Pistol, through_body: 0.0),
+        "20ga": (damage: 7.0, threat: Pistol, through_body: 0.0),
+    },
+    // What a kind of round does beyond its cartridge's: damage times this,
+    // its threat this many steps harder, its through-body share times this.
+    // A slug is one heavy ball (a shell's pellets' damage is each pellet's).
+    loads: {
+        Ball: (damage: 1.0, threat: 0, through: 1.0),
+        Ap: (damage: 0.9, threat: 1, through: 1.3),
+        Hollow: (damage: 1.25, threat: -1, through: 0.5),
+        Subsonic: (damage: 0.85, threat: 0, through: 0.8),
+        Slug: (damage: 7.0, threat: 1, through: 1.0),
+        Buck: (damage: 1.0, threat: 0, through: 1.0),
+    },
+    // Armour by class: the worst threat it stops, for how many hits before
+    // it is worn through, the share of the damage that still comes through
+    // as a blow when it holds, and the share a round it does not stop keeps.
+    armour: {
+        // Soft armour, under or over the clothes.
+        "soft_flak": (stops: Pistol, hits: 3, blunt: 0.3, through: 0.9),
+        "soft_iia": (stops: Pistol, hits: 6, blunt: 0.12, through: 0.85),
+        "soft_iiia": (stops: Magnum, hits: 8, blunt: 0.1, through: 0.8),
+        // Plates, in a carrier. The light polyethylene holds rifle rounds
+        // (not a 7.62x51, not armour-piercing) a few times; steel holds
+        // long but hits hard and is heavy; ceramic C3 holds heavy rifle
+        // rounds; C4 armour-piercing too, for few hits.
+        "plate_c2": (stops: Rifle, hits: 3, blunt: 0.2, through: 0.75),
+        "plate_steel": (stops: Heavy, hits: 9, blunt: 0.3, through: 0.7),
+        "plate_c3": (stops: Heavy, hits: 4, blunt: 0.15, through: 0.7),
+        "plate_c4": (stops: Piercing, hits: 3, blunt: 0.1, through: 0.6),
+        // Helmets and masks.
+        "helmet_bump": (stops: Pistol, hits: 1, blunt: 0.5, through: 0.95),
+        "helmet_old": (stops: Pistol, hits: 2, blunt: 0.4, through: 0.9),
+        "helmet_iiia": (stops: Magnum, hits: 3, blunt: 0.25, through: 0.85),
+        "helmet_rifle": (stops: Rifle, hits: 2, blunt: 0.4, through: 0.8),
+        "mask_light": (stops: Pistol, hits: 1, blunt: 0.5, through: 0.95),
+        "mask_iiia": (stops: Magnum, hits: 2, blunt: 0.4, through: 0.9),
+    },
+    // 100 hp; down (on the floor, out of the fight) at 20, bleeding at
+    // least 0.6 hp/s from then; no one wound bleeds more than 2.5 hp/s.
+    health: (hp: 100.0, down_hp: 20.0, down_bleed_hp_s: 0.6, wound_most_hp_s: 2.5, player_takes: 0.7),
+    // A sprint lasts 12 s of wind, which comes back in 20.
+    moves: (
+        sprint_s: 12.0, wind_s: 20.0,
+        // Quick start and stop: full pace in 0.1 s. A creep, a walk, a run (m/s).
+        accel_s: 0.1, creep_mps: 1.3, walk_mps: 3.0, run_mps: 6.0,
+    ),
+    // A hit throws the aim up to 0.05 rad for 0.3 s, halves the pace, and
+    // knocks the body 16 cm along the hit (it shows: a flinch you can see).
+    flinch: (s: 0.3, aim_rad: 0.05, pace: 0.5, show_m: 0.16),
+    // The aim wanders 4 mrad standing still, 0.6 of that crouched, more
+    // walking (times 1 + 0.9 per m/s), 1.6 times with a handgun.
+    sway: (rad: 0.004, crouched: 0.6, per_mps: 0.9, handgun: 1.6, rate: 1.3),
+    // The kick: a carbine with its parts (4.3 kg) recoils at about 1.5 m/s of
+    // recoil, climbing the aim about 2.9 rad/s at once (some 3 degrees at
+    // the top, back in about 0.15 s); a 9 mm pistol's 0.7 kg at about 5 m/s,
+    // its hold half as stiff. The spring's natural rate sqrt(720) = 26.8/s, a little under critical so it snaps back in about 0.15 s (watched: single shots and bursts).
+    recoil: (
+        climb_per_mps: 1.9,
+        back_per_mps: 2.0,
+        side_share: 0.5,
+        handgun: 0.55,
+        stiffness: 720.0,
+        damping: 0.8,
+    ),
+    // A fallen body: 78 kg over its capsules, joints swinging a radian,
+    // the killing round's momentum times 6 (a round alone barely moves a
+    // body; this reads), at most 12 ragdolls live at once.
+    fragment_hp_per_j: 0.06,
+    ragdoll: (body_kg: 78.0, swing_rad: 1.0, twist_rad: 0.4, damping_per_s: 6.0, push: 6.0, live: 12),
+    // A front push kick (B), as a door is kicked: the knee drawn up, the
+    // foot driven out and brought back in 0.8 s, furthest out at 0.45 of
+    // it, 85 cm ahead of the body's middle and 55 cm up, or up to 1 m where
+    // what stands there gives more easily (boards over a sill), the sole
+    // 14 cm across. A breaching push kick lands at some 6 to 10 m/s with the
+    // leg and a share of the body's weight behind it: 12 kg at 7 m/s, 84 N s
+    // and 294 J (a 45 kg leaf struck mid-way swings open at some 3 rad/s,
+    // its hinge's drag stopping it 1.4 rad round). A man
+    // kicked staggers for 0.6 s, his aim thrown up to 0.25 rad, shoved
+    // back at 2 m/s fading (some 60 cm). Matter given under a fifth of
+    // what knocks a voxel out springs back. A kicker keeps a fifth of his
+    // pace. A kick on a door is a bang of some 105 dB at 1 m; on a body
+    // a thud of 85.
+    kick: (
+        time_s: 0.8, contact: 0.45,
+        reach_m: 0.85, height_m: 0.55, high_m: 1.0, sole_m: 0.07,
+        mass_kg: 12.0, speed_mps: 7.0,
+        stagger_s: 0.6, stagger_rad: 0.25, shove_mps: 2.0,
+        springs: 0.2, pace: 0.2,
+        bang_db: 105.0, thud_db: 85.0,
+    ),
+)

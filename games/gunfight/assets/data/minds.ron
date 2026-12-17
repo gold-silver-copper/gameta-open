@@ -1,0 +1,123 @@
+// The bots' minds: the timings every archetype shares, in seconds, metres
+// and radians (crates/sim/src/bots). Validated as it loads.
+(
+    // How long the whole of the player in view takes to register (s). Not
+    // a simple reaction time (0.25 s, to a light one is waiting for): a
+    // guard not expecting anyone takes the time to see someone is there and
+    // that they are a threat, half a second to a second for a person. A
+    // part of them takes as much longer as less of them shows (a shoulder
+    // past a corner).
+    notice_s: 0.75,
+    // Expecting a foe (it knows of one, or is out hunting), the same
+    // takes much less: a choice reaction to a figure where one was looked
+    // for, some 0.35 s.
+    alert_notice_s: 0.35,
+    // The gun swung onto a newly seen foe and steadied for an aimed first
+    // shot (s), and the sight picture found again after the recoil between
+    // aimed shots (s): drills put a first aimed shot at 15 m near a second
+    // from the ready, and controlled pairs about 0.25 s apart (archetypes.ron: refire_s), slower for
+    // an aimed string.
+    acquire_s: 0.5,
+    // Caught idle, its gun down and its mind elsewhere: the startle, the
+    // turn and the gun raised, about a second more.
+    surprised_acquire_s: 1.5,
+    // A standing body (1.64 m) seen at 20 m stands up 0.082 rad: from
+    // there in, noticed at the full rate; at 100 m, a fifth as fast.
+    notice_angle_rad: 0.082,
+    // A belief goes after this long without news (s).
+    forget_s: 25.0,
+    // How long a bot looks around where it expected the player (s).
+    look_around_s: 5.0,
+    // A route is planned again after this long (s), or when its goal moves.
+    replan_s: 0.75,
+    // How far from home an idle bot wanders (m).
+    wander_m: 10.0,
+    // How far off an idle bot looks (m), by its posture: a guard out
+    // modestly, an ambush a little nearer, a patrol and a wanderer the
+    // way ahead.
+    idle_look_m: (guard: 15.0, ambush: 12.0, patrol: 8.0, free: 6.0),
+    // Where a heard sound comes from is placed off by about 2 degrees
+    // straight ahead, rising to about 20 at the back (Middlebrooks and
+    // Green 1991, reviewing Makous and Middlebrooks 1990's broadband
+    // sounds: 2 degrees in front, up to 20 to the periphery).
+    heard_error_rad: (ahead: 0.035, behind: 0.35),
+    // How a bot moves about a fight and a search (its choices).
+    tactics: (
+        // Plan a route again once its goal moves 2 m; a waypoint is
+        // reached 40 cm off, a patrol's turn or a wander's end 1 m off.
+        replan_far_m: 2.0, waypoint_m: 0.4, arrive_m: 1.0,
+        // Nearer than 3/4 of its ideal range a bot backs off, side-stepping
+        // by half; past it, it closes in by 0.4 of its side-step.
+        retreat_share: 0.75, retreat_side: 0.5, close_in: 0.4,
+        // A search stops 1.5 m from what it believes; from 12 m off it comes
+        // at it from the side by 0.3 of the way, at most 6 m.
+        search_near_m: 1.5, flank_from_m: 12.0, flank_share: 0.3, flank_most_m: 6.0,
+        // Looking round: its phase 1.3 a second, swinging 2.2 rad either
+        // way, looking 6 m.
+        sweep_rate: 1.3, sweep_rad: 2.2, sweep_look_m: 6.0,
+        // Falling back 12 m; a wanderer pauses 2 s and up to 3 s more.
+        fall_back_m: 12.0, pause_s: 2.0, pause_more_s: 3.0,
+        // Slower than 0.3 m/s while meaning to walk, for 0.8 s: stuck.
+        stuck_mps: 0.3, stuck_s: 0.8,
+        // Fire held while anyone but the foe stands within 40 cm of the
+        // line to it: a body's half breadth (24.5 cm) and the round's
+        // spread past it.
+        hold_fire_m: 0.4,
+        // Low cover starting within 60 cm of its walk is vaulted.
+        vault_ahead_m: 0.6,
+        // A fight heard farther than 25 m off, never seen, puts a bot on its
+        // guard where it is (its posture: a guard keeps its post), not on its
+        // way there: the rooms are taken in turn.
+        respond_m: 25.0,
+        // A foe seen within 90 cm (a leg's reach) is kicked away when the
+        // gun cannot fire at once.
+        shove_m: 0.9,
+        // Tactical cover search radius (m), threat-LOS penalty for flanking
+        // paths, post-combat alert retention (s), max contact age for
+        // wall-bang suppression (s), live-grenade flee radius (m), and
+        // minimum interval between vocal callouts (s).
+        cover_radius_m: 8.5,
+        flank_penalty: 45,
+        alert_hold_s: 35.0,
+        suppress_fresh_s: 2.5,
+        grenade_flee_m: 7.5,
+        callout_cooldown_s: 4.5,
+    ),
+    // A frag grenade thrown at a foe known of but out of sight (behind
+    // cover, in a room), news of it no older than 6 s. The M67's figures
+    // (US Army TC 3-23.30): fragments kill within 5 m and wound within
+    // 15 m. So no nearer than 10 m (the thrower down behind its own
+    // cover, or out of the worst), no friend within 15 m of the point, and
+    // no farther than 25 m (an arm throws it some 30 at best). The arc it
+    // will fly must first touch matter within 3 m of the foe: not the wall
+    // in front. A bot that may throw does about once in 3 s, and no
+    // sooner than 15 s after its last throw.
+    throws: (
+        near_m: 10.0, far_m: 25.0, clear_m: 15.0, land_m: 3.0, fresh_s: 6.0,
+        rate_per_s: 0.33, every_s: 15.0,
+    ),
+    // The walking grid (crates/sim/src/nav), read from the matter's
+    // heights: what is no higher than 30 cm is stepped over (the walk's
+    // lowest look for a wall is at 35 cm); up to 1.05 m vaulted (a 90 cm
+    // low wall, with its margin), at the cost of five open cells; over
+    // 2 m no matter to a body. A path keeps a body's middle 25 cm from
+    // walls: its half breadth (24.5 cm, body.ron).
+    nav: (step_m: 0.3, vault_m: 1.05, head_m: 2.0, pad_m: 0.25, vault_cost: 5),
+    // Fair: nobody is shot by someone the player cannot see. A hostile
+    // fires only from inside what the camera shows now (its window, its
+    // zoom), less 1.5 m at each edge, and while the player's eyes see it
+    // (not from the fog, where the picture shows no one: behind them past
+    // the near circle, past a wall's edge); else it walks in and holds its
+    // fire. Without a screen, the view is the 1280 x 800 window at 40
+    // pixels a metre: 16 x 10 m each way.
+    fair: (view_half_m: (16.0, 10.0), margin_m: 1.5),
+    // A first shot at range is poor, wide by 0.09 rad (at 15 m, 1.3 m off),
+    // near as poor inside 5 m; each shot keeps 0.6 of what is left of that
+    // (so four shots in, it is near its best: 0.03 rad, some 45 cm at
+    // 15 m); it goes all the way back in 2 s without its foe, or on a
+    // wound. A target going at a run is 1.5 times harder.
+    aim: (
+        first_rad: 0.09, near_rad: 0.035, near_m: 5.0, far_m: 20.0,
+        best_rad: 0.03, tighten: 0.6, lost_s: 2.0, per_mps: 0.1,
+    ),
+)

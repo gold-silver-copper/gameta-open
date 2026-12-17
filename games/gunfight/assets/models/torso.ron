@@ -1,0 +1,13 @@
+// The torso (origin: its middle, waist below, shoulders above): narrow
+// front to back, widest at the shoulders, as it reads from above.
+(steps: [
+    (Round((0.0, 0.0, -2.5), (3.3, 5.2, 4.5)), Add(Top, 0)),
+    (Round((0.0, 0.0, 1.0), (3.6, 6.4, 5.0)), Add(Top, 0)),
+    (Round((0.0, 0.0, 4.2), (3.0, 8.2, 2.4)), Add(Top, 0)),
+    // A cloth's blotches (the look gives TopB, TopC the cloth's second and
+    // third tone; plain cloth has none, and these read as the top).
+    (Round((1.0, -3.0, 4.0), (2.5, 3.2, 2.6)), Paint(TopB, 0)),
+    (Round((-1.0, 3.5, 3.5), (2.8, 3.5, 2.2)), Paint(TopC, 0)),
+    (Round((-2.0, -2.0, 0.0), (2.5, 2.5, 3.0)), Paint(TopC, 0)),
+    (Round((2.0, 2.0, -2.0), (2.5, 2.8, 2.5)), Paint(TopB, 0)),
+])

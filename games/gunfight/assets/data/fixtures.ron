@@ -1,0 +1,434 @@
+// The fixtures' measures, in metres, kilograms, seconds, joules and
+// radians: real sizes and masses. Validated at load
+// (last-bevy:crates/core/src/content/validate_tuning.rs).
+(
+    // Every kind of prop: its shape (m), the material it is made of where
+    // its model does not say (materials.ron), and its model: its voxels'
+    // shape, primitives (m in its frame, z up) laid in order, a Carve
+    // taking out of what came before, each in a tone of its material's
+    // (materials.ron's look; none, as its material lays its tones), and of
+    // what (`of`: a material, solid, or a shell of sheet wall_m thick,
+    // hollow inside as the thing is). What it weighs is its matter's
+    // (tests/masses.rs holds each to its real figure); how it slides, its
+    // materials' friction (materials.ron).
+    props: {
+        // A 1.0 m shipping crate of 20 mm boards: 6 m² of them, some 60 kg
+        // of wood at its 500 kg/m³.
+        "crate": (
+            shape: Rect(size_m: (1.0, 1.0)),
+            height_m: 1.0,
+            material: "wood",
+            // Its model (m in its frame, z up): the box of boards, its
+            // lid's battens across, darker.
+            model: [
+                Box(at: (0.0, 0.0, 0.5), half: (0.5, 0.5, 0.5), tone: Some("#997d64"), of: (wall_m: Some(0.02))),
+                Box(at: (0.0, 0.3, 1.0), half: (0.5, 0.05, 0.02), tone: Some("#755a48")),
+                Box(at: (0.0, -0.3, 1.0), half: (0.5, 0.05, 0.02), tone: Some("#755a48")),
+            ],
+        ),
+        // A 208 l drum 0.585 m across of 1.2 mm steel (some 20 kg empty:
+        // a real one 18 to 22), a quarter of it diesel (52 l, some 44 kg)
+        // lying in its bottom.
+        "barrel": (
+            shape: Round(radius_m: 0.2925),
+            height_m: 0.9,
+            material: "mild steel",
+            // The red drum, the fuel in it, its lid's rim and bung.
+            model: [
+                Cylinder(at: (0.0, 0.0, 0.45), axis: Z, radius: 0.29, half: 0.45, tone: Some("#774539"), of: (wall_m: Some(0.0012))),
+                Cylinder(at: (0.0, 0.0, 0.14), axis: Z, radius: 0.288, half: 0.11, of: (material: Some("diesel"))),
+                Cylinder(at: (0.0, 0.0, 0.9), axis: Z, radius: 0.25, half: 0.01, tone: Some("#572c24"), of: (wall_m: Some(0.0012))),
+                Cylinder(at: (0.12, 0.0, 0.92), axis: Z, radius: 0.03, half: 0.01, tone: Some("#6f7c84"), of: (wall_m: Some(0.0012))),
+            ],
+        ),
+        // The same drum, empty.
+        "drum": (
+            shape: Round(radius_m: 0.2925),
+            height_m: 0.9,
+            material: "mild steel",
+            model: [
+                Cylinder(at: (0.0, 0.0, 0.45), axis: Z, radius: 0.29, half: 0.45, tone: Some("#59623f"), of: (wall_m: Some(0.0012))),
+                Cylinder(at: (0.0, 0.0, 0.9), axis: Z, radius: 0.25, half: 0.01, tone: Some("#384327"), of: (wall_m: Some(0.0012))),
+                Cylinder(at: (0.12, 0.0, 0.92), axis: Z, radius: 0.03, half: 0.01, tone: Some("#6f7c84"), of: (wall_m: Some(0.0012))),
+            ],
+        ),
+        // A 4.5 x 1.8 m car hulk of 4 mm steel (what is left of a body's
+        // panels and its frame, burnt).
+        "wreck": (
+            shape: Rect(size_m: (4.5, 1.8)),
+            height_m: 1.5,
+            material: "mild steel",
+            // The burnt-out car: its body and panels burnt to rust, the
+            // cabin, its glass and seats gone to an ash floor, what is left
+            // in it, the tyres burnt to their steel on their rims: each a
+            // shell of its steel, its rust's or its soot's tone.
+            model: [
+                Box(at: (0.0, 0.0, 0.52), half: (2.2, 0.88, 0.3), tone: Some("#572c24"), of: (wall_m: Some(0.004))),
+                Box(at: (1.62, 0.0, 0.84), half: (0.58, 0.84, 0.04), tone: Some("#774539"), of: (wall_m: Some(0.004))),
+                Box(at: (1.62, 0.0, 0.86), half: (0.5, 0.05, 0.03), tone: Some("#572c24"), of: (wall_m: Some(0.004))),
+                Box(at: (-1.85, 0.0, 0.84), half: (0.35, 0.84, 0.04), tone: Some("#774539"), of: (wall_m: Some(0.004))),
+                Box(at: (-0.25, 0.0, 1.06), half: (1.02, 0.78, 0.26), tone: Some("#394244"), of: (wall_m: Some(0.004))),
+                Carve(Box(at: (-0.25, 0.0, 1.1), half: (0.95, 0.7, 0.32))),
+                Box(at: (-0.25, 0.0, 0.66), half: (0.95, 0.7, 0.02), tone: Some("#1d2227"), of: (wall_m: Some(0.004))),
+                Box(at: (-0.25, 0.0, 1.3), half: (0.62, 0.72, 0.02), tone: Some("#774539"), of: (wall_m: Some(0.004))),
+                Carve(Box(at: (-0.25, 0.0, 1.3), half: (0.5, 0.6, 0.05))),
+                Box(at: (0.1, 0.35, 0.7), half: (0.22, 0.2, 0.05), tone: Some("#343f47"), of: (wall_m: Some(0.004))),
+                Box(at: (-0.7, -0.3, 0.7), half: (0.25, 0.25, 0.05), tone: Some("#343f47"), of: (wall_m: Some(0.004))),
+                Cylinder(at: (1.45, 0.8, 0.33), axis: Y, radius: 0.33, half: 0.11, tone: Some("#19232a"), of: (wall_m: Some(0.004))),
+                Cylinder(at: (1.45, -0.8, 0.33), axis: Y, radius: 0.33, half: 0.11, tone: Some("#19232a"), of: (wall_m: Some(0.004))),
+                Cylinder(at: (-1.35, 0.8, 0.33), axis: Y, radius: 0.33, half: 0.11, tone: Some("#19232a"), of: (wall_m: Some(0.004))),
+                Cylinder(at: (-1.35, -0.8, 0.33), axis: Y, radius: 0.33, half: 0.11, tone: Some("#19232a"), of: (wall_m: Some(0.004))),
+                Cylinder(at: (1.45, 0.86, 0.33), axis: Y, radius: 0.18, half: 0.06, tone: Some("#6f7c84"), of: (wall_m: Some(0.004))),
+                Cylinder(at: (1.45, -0.86, 0.33), axis: Y, radius: 0.18, half: 0.06, tone: Some("#6f7c84"), of: (wall_m: Some(0.004))),
+                Cylinder(at: (-1.35, 0.86, 0.33), axis: Y, radius: 0.18, half: 0.06, tone: Some("#6f7c84"), of: (wall_m: Some(0.004))),
+                Cylinder(at: (-1.35, -0.86, 0.33), axis: Y, radius: 0.18, half: 0.06, tone: Some("#6f7c84"), of: (wall_m: Some(0.004))),
+            ],
+        ),
+        // A 2.0 m concrete barrier of the New Jersey shape, solid: 0.8 m
+        // tall, 0.6 m across its foot and narrowing in steps up its sloped
+        // faces to 0.18 m across its top (a real one 32 in tall, 24 in
+        // across its foot and 6 in across its top).
+        "barrier": (
+            shape: Rect(size_m: (2.0, 0.6)),
+            height_m: 0.8,
+            material: "concrete",
+            // Its foot, its sloped faces' steps and its top, lighter.
+            model: [
+                Box(at: (0.0, 0.0, 0.05), half: (1.0, 0.3, 0.05), tone: Some("#7e8880")),
+                Box(at: (0.0, 0.0, 0.25), half: (1.0, 0.18, 0.15), tone: Some("#7e8880")),
+                Box(at: (0.0, 0.0, 0.6), half: (1.0, 0.09, 0.2), tone: Some("#a9aca0")),
+            ],
+        ),
+        // The field: a tree (the crown over a person's head, nothing there
+        // to bump into), a round hay bale, an old tractor.
+        "tree": (
+            shape: Round(radius_m: 1.2), solid_m: Some((0.45, 0.45)), height_m: 3.7,
+            material: "wood",
+            model: [
+                Cylinder(at: (0.0, 0.0, 1.15), axis: Z, radius: 0.18, half: 1.15, tone: Some("#52392d")),
+                Cylinder(at: (0.0, 0.0, 2.95), axis: Z, radius: 1.15, half: 0.55, tone: Some("#3f5a2e"), of: (material: Some("hedge"))),
+                Cylinder(at: (0.0, 0.0, 3.4), axis: Z, radius: 0.7, half: 0.3, tone: Some("#4f6c3a"), of: (material: Some("hedge"))),
+            ],
+        ),
+        "hay_bale": (
+            shape: Round(radius_m: 0.75), height_m: 1.5,
+            material: "hay",
+            model: [Cylinder(at: (0.0, 0.0, 0.75), axis: Z, radius: 0.74, half: 0.75)],
+        ),
+        "tractor": (
+            shape: Rect(size_m: (3.2, 1.8)), height_m: 2.3,
+            material: "mild steel",
+            model: [
+                Box(at: (0.2, 0.0, 0.75), half: (1.3, 0.55, 0.45), tone: Some("#774539"), of: (wall_m: Some(0.004))),
+                Box(at: (-0.9, 0.0, 1.6), half: (0.55, 0.65, 0.6), tone: Some("#394244"), of: (wall_m: Some(0.004))),
+                Cylinder(at: (-1.0, 0.75, 0.6), axis: Y, radius: 0.6, half: 0.14, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Cylinder(at: (-1.0, -0.75, 0.6), axis: Y, radius: 0.6, half: 0.14, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Cylinder(at: (1.1, 0.7, 0.35), axis: Y, radius: 0.35, half: 0.12, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Cylinder(at: (1.1, -0.7, 0.35), axis: Y, radius: 0.35, half: 0.12, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+            ],
+        ),
+        // An office. A prop's back is its -y side, against the wall.
+        "desk": (
+            shape: Rect(size_m: (1.4, 0.7)), height_m: 0.76,
+            material: "wood",
+            model: [
+                Box(at: (0.0, 0.0, 0.72), half: (0.7, 0.35, 0.03), tone: Some("#bfa383")),
+                Box(at: (-0.62, 0.0, 0.35), half: (0.03, 0.3, 0.35), tone: Some("#755a48")),
+                Box(at: (0.62, 0.0, 0.35), half: (0.03, 0.3, 0.35), tone: Some("#755a48")),
+                Box(at: (0.0, -0.2, 0.74), half: (0.25, 0.15, 0.02), tone: Some("#2f3338"), of: (material: Some("plastic"))),
+            ],
+        ),
+        "chair": (
+            shape: Rect(size_m: (0.5, 0.5)), height_m: 0.95,
+            material: "plastic",
+            model: [
+                Box(at: (0.0, 0.0, 0.5), half: (0.24, 0.24, 0.04), tone: Some("#3a3f45")),
+                Box(at: (0.0, -0.22, 0.78), half: (0.23, 0.03, 0.2), tone: Some("#3a3f45")),
+                Cylinder(at: (0.0, 0.0, 0.25), axis: Z, radius: 0.05, half: 0.25, tone: Some("#8a8f96")),
+            ],
+        ),
+        "copier": (
+            shape: Rect(size_m: (0.8, 0.6)), height_m: 1.15, material: "plastic",
+            model: [Box(at: (0.0, 0.0, 0.55), half: (0.4, 0.3, 0.55), tone: Some("#d2d5d8"))],
+        ),
+        "plant": (
+            shape: Round(radius_m: 0.3), height_m: 1.3, material: "hedge",
+            model: [
+                Cylinder(at: (0.0, 0.0, 0.2), axis: Z, radius: 0.18, half: 0.2, tone: Some("#3a3f45"), of: (material: Some("plastic"))),
+                Cylinder(at: (0.0, 0.0, 0.85), axis: Z, radius: 0.28, half: 0.42, tone: Some("#4f6c3a")),
+            ],
+        ),
+        "reception": (
+            shape: Rect(size_m: (2.4, 0.8)), height_m: 1.1, material: "wood",
+            model: [Box(at: (0.0, 0.0, 0.55), half: (1.2, 0.4, 0.55), tone: Some("#755a48"))],
+        ),
+        "meeting_table": (
+            shape: Rect(size_m: (2.6, 1.2)), height_m: 0.76, material: "wood",
+            model: [
+                Box(at: (0.0, 0.0, 0.72), half: (1.3, 0.6, 0.03), tone: Some("#bfa383")),
+                Box(at: (0.0, 0.0, 0.35), half: (0.9, 0.05, 0.35), tone: Some("#755a48")),
+            ],
+        ),
+        "filing": (
+            shape: Rect(size_m: (0.5, 0.6)), height_m: 1.3, material: "mild steel",
+            model: [Box(at: (0.0, 0.0, 0.65), half: (0.25, 0.3, 0.65), tone: Some("#909da6"), of: (wall_m: Some(0.002)))],
+        ),
+        // A home.
+        "sofa": (
+            shape: Rect(size_m: (2.0, 0.9)), height_m: 0.85, material: "upholstery",
+            model: [
+                Box(at: (0.0, 0.1, 0.25), half: (1.0, 0.35, 0.25), tone: Some("#6b5a4a")),
+                Box(at: (0.0, -0.32, 0.5), half: (1.0, 0.13, 0.35), tone: Some("#6b5a4a")),
+                Box(at: (-0.9, 0.0, 0.45), half: (0.1, 0.45, 0.2), tone: Some("#5a4a3a")),
+                Box(at: (0.9, 0.0, 0.45), half: (0.1, 0.45, 0.2), tone: Some("#5a4a3a")),
+            ],
+        ),
+        "armchair": (
+            shape: Rect(size_m: (0.85, 0.85)), height_m: 0.85, material: "upholstery",
+            model: [
+                Box(at: (0.0, 0.05, 0.25), half: (0.42, 0.37, 0.25), tone: Some("#5a6b7a")),
+                Box(at: (0.0, -0.32, 0.55), half: (0.42, 0.1, 0.3), tone: Some("#5a6b7a")),
+            ],
+        ),
+        "coffee_table": (
+            shape: Rect(size_m: (1.1, 0.6)), height_m: 0.42, material: "wood",
+            model: [Box(at: (0.0, 0.0, 0.38), half: (0.55, 0.3, 0.03), tone: Some("#755a48")), Box(at: (0.0, 0.0, 0.18), half: (0.4, 0.05, 0.18), tone: Some("#52392d"))],
+        ),
+        "tv_unit": (
+            shape: Rect(size_m: (1.6, 0.45)), height_m: 1.1, material: "wood",
+            model: [
+                Box(at: (0.0, 0.0, 0.25), half: (0.8, 0.22, 0.25), tone: Some("#52392d")),
+                Box(at: (0.0, -0.05, 0.75), half: (0.6, 0.03, 0.34), tone: Some("#2f3338"), of: (material: Some("plastic"))),
+            ],
+        ),
+        "bookshelf": (
+            shape: Rect(size_m: (1.0, 0.35)), height_m: 1.9, material: "wood",
+            model: [
+                Box(at: (0.0, 0.0, 0.95), half: (0.5, 0.17, 0.95), tone: Some("#755a48")),
+                Carve(Box(at: (0.0, 0.08, 1.45), half: (0.45, 0.14, 0.38))),
+                Carve(Box(at: (0.0, 0.08, 0.5), half: (0.45, 0.14, 0.38))),
+                Box(at: (-0.15, 0.0, 1.35), half: (0.25, 0.1, 0.17), tone: Some("#c7ab82"), of: (material: Some("cardboard"))),
+                Box(at: (0.2, 0.0, 0.4), half: (0.2, 0.1, 0.15), tone: Some("#a58c60"), of: (material: Some("cardboard"))),
+            ],
+        ),
+        "dining_table": (
+            shape: Rect(size_m: (1.6, 0.9)), height_m: 0.76, material: "wood",
+            model: [
+                Box(at: (0.0, 0.0, 0.72), half: (0.8, 0.45, 0.03), tone: Some("#997d64")),
+                Box(at: (0.0, 0.0, 0.35), half: (0.6, 0.05, 0.35), tone: Some("#52392d")),
+            ],
+        ),
+        "counter": (
+            shape: Rect(size_m: (2.2, 0.6)), height_m: 0.92, material: "wood",
+            model: [
+                Box(at: (0.0, 0.0, 0.43), half: (1.1, 0.3, 0.43), tone: Some("#755a48")),
+                Box(at: (0.0, 0.0, 0.89), half: (1.1, 0.3, 0.03), tone: Some("#a3a79c"), of: (material: Some("block"))),
+            ],
+        ),
+        "fridge": (
+            shape: Rect(size_m: (0.7, 0.7)), height_m: 1.8, material: "plastic",
+            model: [Box(at: (0.0, 0.0, 0.9), half: (0.35, 0.35, 0.9), tone: Some("#e8e8e4"), of: (wall_m: Some(0.01)))],
+        ),
+        "stove": (
+            shape: Rect(size_m: (0.6, 0.6)), height_m: 0.92, material: "mild steel",
+            model: [Box(at: (0.0, 0.0, 0.46), half: (0.3, 0.3, 0.46), tone: Some("#394244"), of: (wall_m: Some(0.002)))],
+        ),
+        "bed": (
+            shape: Rect(size_m: (2.0, 1.5)), height_m: 0.6, material: "upholstery",
+            model: [
+                Box(at: (0.0, 0.0, 0.25), half: (1.0, 0.75, 0.25), tone: Some("#d9d3c7")),
+                Box(at: (0.0, -0.55, 0.55), half: (0.7, 0.2, 0.08), tone: Some("#8a4f4f")),
+            ],
+        ),
+        "single_bed": (
+            shape: Rect(size_m: (2.0, 0.9)), height_m: 0.6, material: "upholstery",
+            model: [
+                Box(at: (0.0, 0.0, 0.25), half: (1.0, 0.45, 0.25), tone: Some("#7a8a6a")),
+                Box(at: (0.0, -0.3, 0.55), half: (0.35, 0.15, 0.08), tone: Some("#d9d3c7")),
+            ],
+        ),
+        "wardrobe": (
+            shape: Rect(size_m: (1.4, 0.6)), height_m: 2.0, material: "wood",
+            model: [Box(at: (0.0, 0.0, 1.0), half: (0.7, 0.3, 1.0), tone: Some("#755a48"), of: (wall_m: Some(0.02)))],
+        ),
+        "nightstand": (
+            shape: Rect(size_m: (0.5, 0.45)), height_m: 0.6, material: "wood",
+            model: [Box(at: (0.0, 0.0, 0.3), half: (0.25, 0.22, 0.3), tone: Some("#755a48"), of: (wall_m: Some(0.02)))],
+        ),
+        "bathtub": (
+            shape: Rect(size_m: (1.7, 0.75)), height_m: 0.58, material: "plastic",
+            model: [
+                Box(at: (0.0, 0.0, 0.29), half: (0.85, 0.375, 0.29), tone: Some("#e8e8e4")),
+                Carve(Box(at: (0.0, 0.0, 0.36), half: (0.75, 0.28, 0.25))),
+            ],
+        ),
+        "toilet": (
+            shape: Rect(size_m: (0.42, 0.65)), height_m: 0.8, material: "plastic",
+            model: [
+                Box(at: (0.0, -0.22, 0.55), half: (0.2, 0.08, 0.28), tone: Some("#e8e8e4")),
+                Cylinder(at: (0.0, 0.05, 0.22), axis: Z, radius: 0.19, half: 0.22, tone: Some("#e8e8e4")),
+            ],
+        ),
+        "sink": (
+            shape: Rect(size_m: (0.55, 0.45)), height_m: 0.88, material: "plastic",
+            model: [Box(at: (0.0, 0.0, 0.8), half: (0.27, 0.22, 0.08), tone: Some("#e8e8e4")), Box(at: (0.0, 0.0, 0.4), half: (0.1, 0.1, 0.4), tone: Some("#8a8f96"))],
+        ),
+        // Vehicles for the road, the garage and the bays: a car, a van of a
+        // lorry, a forklift.
+        "car": (
+            shape: Rect(size_m: (4.3, 1.8)), height_m: 1.5, material: "mild steel",
+            model: [
+                Box(at: (0.0, 0.0, 0.55), half: (2.15, 0.88, 0.32), tone: Some("#343f47"), of: (wall_m: Some(0.002))),
+                Box(at: (-0.1, 0.0, 1.1), half: (1.15, 0.8, 0.32), tone: Some("#909da6"), of: (wall_m: Some(0.002))),
+                Box(at: (-0.1, 0.0, 1.1), half: (1.0, 0.82, 0.26), tone: Some("#1d2227"), of: (material: Some("glass"), wall_m: Some(0.004))),
+                Cylinder(at: (1.4, 0.83, 0.32), axis: Y, radius: 0.32, half: 0.1, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Cylinder(at: (1.4, -0.83, 0.32), axis: Y, radius: 0.32, half: 0.1, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Cylinder(at: (-1.35, 0.83, 0.32), axis: Y, radius: 0.32, half: 0.1, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Cylinder(at: (-1.35, -0.83, 0.32), axis: Y, radius: 0.32, half: 0.1, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+            ],
+        ),
+        "lorry": (
+            shape: Rect(size_m: (6.4, 2.3)), height_m: 2.6, material: "mild steel",
+            model: [
+                Box(at: (-1.4, 0.0, 1.45), half: (1.8, 1.15, 1.1), tone: Some("#59623f"), of: (wall_m: Some(0.002))),
+                Box(at: (2.1, 0.0, 1.1), half: (1.1, 1.05, 0.9), tone: Some("#774539"), of: (wall_m: Some(0.002))),
+                Cylinder(at: (2.0, 1.0, 0.45), axis: Y, radius: 0.45, half: 0.15, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Cylinder(at: (2.0, -1.0, 0.45), axis: Y, radius: 0.45, half: 0.15, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Cylinder(at: (-2.0, 1.0, 0.45), axis: Y, radius: 0.45, half: 0.15, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+                Cylinder(at: (-2.0, -1.0, 0.45), axis: Y, radius: 0.45, half: 0.15, tone: Some("#1d2227"), of: (material: Some("tyre rubber"))),
+            ],
+        ),
+        "forklift": (
+            shape: Rect(size_m: (2.3, 1.2)), height_m: 2.1, material: "plastic",
+            model: [
+                Box(at: (-0.3, 0.0, 0.55), half: (0.8, 0.55, 0.45), tone: Some("#c9a227")),
+                Box(at: (-0.3, 0.0, 1.4), half: (0.55, 0.55, 0.65), tone: Some("#3a3f45"), of: (wall_m: Some(0.01))),
+                Box(at: (0.95, 0.0, 0.25), half: (0.2, 0.5, 0.25), tone: Some("#909da6"), of: (material: Some("mild steel"), wall_m: Some(0.005))),
+                Box(at: (0.7, 0.0, 1.1), half: (0.06, 0.55, 1.0), tone: Some("#394244"), of: (material: Some("mild steel"))),
+            ],
+        ),
+        // A warehouse. A rack bay 2.4 m long, its shelves carrying boxes.
+        "rack": (
+            shape: Rect(size_m: (2.4, 0.9)), height_m: 2.5, material: "mild steel",
+            model: [
+                Box(at: (-1.15, 0.0, 1.1), half: (0.04, 0.42, 1.1), tone: Some("#394244")),
+                Box(at: (1.15, 0.0, 1.1), half: (0.04, 0.42, 1.1), tone: Some("#394244")),
+                Box(at: (0.0, 0.0, 0.1), half: (1.15, 0.42, 0.03), tone: Some("#343f47")),
+                Box(at: (0.0, 0.0, 1.1), half: (1.15, 0.42, 0.03), tone: Some("#343f47")),
+                Box(at: (0.0, 0.0, 2.05), half: (1.15, 0.42, 0.03), tone: Some("#343f47")),
+                Box(at: (-0.55, 0.0, 0.5), half: (0.45, 0.4, 0.35), of: (material: Some("cardboard"))),
+                Box(at: (0.5, 0.0, 0.5), half: (0.4, 0.4, 0.35), of: (material: Some("cardboard"))),
+                Box(at: (-0.3, 0.0, 1.5), half: (0.45, 0.4, 0.35), of: (material: Some("cardboard"))),
+                Box(at: (0.65, 0.0, 1.45), half: (0.3, 0.4, 0.3), of: (material: Some("cardboard"))),
+                Box(at: (-0.6, 0.0, 2.3), half: (0.4, 0.38, 0.22), tone: Some("#a58c60"), of: (material: Some("cardboard"))),
+                Box(at: (0.5, 0.0, 2.25), half: (0.5, 0.38, 0.18), of: (material: Some("cardboard"))),
+            ],
+        ),
+        "pallet": (
+            shape: Rect(size_m: (1.2, 1.0)), height_m: 1.1, material: "wood",
+            model: [
+                Box(at: (0.0, 0.0, 0.05), half: (0.6, 0.5, 0.05), tone: Some("#997d64")),
+                Box(at: (0.0, 0.0, 0.55), half: (0.55, 0.45, 0.45), of: (material: Some("cardboard"))),
+            ],
+        ),
+        "container": (
+            shape: Rect(size_m: (6.1, 2.44)), height_m: 2.5, material: "mild steel",
+            model: [Box(at: (0.0, 0.0, 1.25), half: (3.05, 1.22, 1.25), tone: Some("#774539"), of: (wall_m: Some(0.002)))],
+        ),
+        // A market stall: a counter, goods, and over it an awning a body
+        // walks under; a shop's shelves and its counter.
+        "stall": (
+            shape: Rect(size_m: (2.8, 2.2)), solid_m: Some((2.4, 0.9)), height_m: 2.5, material: "wood",
+            model: [
+                Box(at: (0.0, 0.0, 0.45), half: (1.2, 0.45, 0.45), tone: Some("#755a48")),
+                Box(at: (0.0, 0.0, 0.95), half: (1.0, 0.35, 0.08), tone: Some("#c7ab82"), of: (material: Some("cardboard"))),
+                Box(at: (-1.15, 0.0, 1.2), half: (0.04, 0.04, 1.2), tone: Some("#52392d")),
+                Box(at: (1.15, 0.0, 1.2), half: (0.04, 0.04, 1.2), tone: Some("#52392d")),
+                Box(at: (0.0, 0.0, 2.3), half: (1.4, 1.1, 0.03), tone: Some("#a33b3b"), of: (material: Some("cloth"))),
+                Box(at: (0.0, 0.0, 2.3), half: (1.4, 0.35, 0.05), tone: Some("#d9d9cf"), of: (material: Some("cloth"))),
+            ],
+        ),
+        "shop_shelf": (
+            shape: Rect(size_m: (1.6, 0.45)), height_m: 1.7, material: "wood",
+            model: [
+                Box(at: (0.0, 0.0, 0.85), half: (0.8, 0.22, 0.85), tone: Some("#997d64")),
+                Carve(Box(at: (0.0, 0.05, 1.3), half: (0.74, 0.2, 0.32))),
+                Carve(Box(at: (0.0, 0.05, 0.5), half: (0.74, 0.2, 0.32))),
+                Box(at: (-0.3, 0.0, 1.2), half: (0.3, 0.15, 0.2), of: (material: Some("cardboard"))),
+                Box(at: (0.4, 0.0, 0.4), half: (0.3, 0.15, 0.15), of: (material: Some("cardboard"))),
+            ],
+        ),
+        "shop_counter": (
+            shape: Rect(size_m: (1.6, 0.6)), height_m: 0.95, material: "wood",
+            model: [Box(at: (0.0, 0.0, 0.47), half: (0.8, 0.3, 0.47), tone: Some("#755a48"))],
+        ),
+        "lockers": (
+            shape: Rect(size_m: (1.2, 0.5)), height_m: 1.9, material: "mild steel",
+            model: [Box(at: (0.0, 0.0, 0.95), half: (0.6, 0.25, 0.95), tone: Some("#59623f"), of: (wall_m: Some(0.0015)))],
+        ),
+        "bunk": (
+            shape: Rect(size_m: (2.0, 0.9)), height_m: 1.5, material: "upholstery",
+            model: [
+                Box(at: (0.0, 0.0, 0.32), half: (1.0, 0.45, 0.14), tone: Some("#7a8a6a")),
+                Box(at: (0.0, 0.0, 1.3), half: (1.0, 0.45, 0.14), tone: Some("#3a3f45")),
+                Box(at: (-0.95, -0.4, 0.75), half: (0.03, 0.03, 0.75), tone: Some("#909da6"), of: (material: Some("mild steel"))),
+                Box(at: (0.95, -0.4, 0.75), half: (0.03, 0.03, 0.75), tone: Some("#909da6"), of: (material: Some("mild steel"))),
+            ],
+        ),
+    },
+    // What the built pieces are made of (materials.ron) and how thick
+    // (m): the earth bank, 3 m of earth, sod over its upper slopes; a
+    // window's boards, 20 mm planks; a chain-link fence's steel wire, as
+    // much a square metre as chain link has (ASTM A392's 9 gauge, 3.76 mm,
+    // in a 2 in mesh: 2/50.8 mm, 39.4 m of wire, 437 cm³ of steel a square
+    // metre), laid in rows of a voxel one in three up it (voxels::piece's
+    // fence): each row a strip 3 × 437 cm³ a square metre, 1.31 mm, deep
+    // (the gate's lattice, a frame and mesh, its layouts' 3 mm); a
+    // control's panel, a box of 3 mm sheet; the moving cover, a
+    // 10 mm armour plate; a window's sill, brick; a doorway's threshold, a
+    // stand's base, concrete; water; a broken window's
+    // shards, a pane's 4 mm of glass on the floor.
+    berm: (material: "earth", thick_m: 3.0),
+    sod: "turf",
+    boards: (material: "wood", thick_m: 0.02),
+    fence: (material: "mild steel", thick_m: 0.00131),
+    controls: (material: "mild steel", thick_m: 0.003),
+    cover: (material: "armour steel", thick_m: 0.01),
+    sill: "brick",
+    floor: "concrete",
+    water: "water",
+    shards: (material: "glass", thick_m: 0.004),
+    // How tall each kind stands (m): walls 2.4, low walls and sills 0.9,
+    // boards and barricades 2.2, doors and the gate 2.1, moving cover and
+    // fences 2.0, furniture 1.5, the earth bank 1.8; a workbench 1 m, any other control 1.3 m.
+    heights: (
+        wall_m: 2.4, low_m: 0.9, boards_m: 2.2, door_m: 2.1, cover_m: 2.0,
+        furniture_m: 1.5, bank_m: 1.8,
+        workbench_m: 1.0, control_m: 1.3,
+    ),
+    doors: (
+        // A leaf's clearance each side of its frame (m): a 1.0 m opening
+        // takes a 0.9 m leaf.
+        inset_m: 0.05,
+        // How far a door swings either way from closed (rad).
+        swing_rad: 1.95,
+        // A solid wooden leaf (m).
+        wood: "wood",
+        wood_leaf_m: 0.04,
+        // A steel security leaf (m), and each of its two skins of armour
+        // steel either side of its core (m).
+        steel: "armour steel",
+        steel_leaf_m: 0.045,
+        steel_skin_m: 0.004,
+    ),
+    // The gate: a steel frame with mesh (as the fence's chain link) on a
+    // steel post, how far it opens (rad), and its closing spring's
+    // frequency (Hz) and most torque (N·m).
+    gate: (
+        material: "mild steel",
+        post: "armour steel",
+        swing_rad: 1.9,
+        spring_hz: 0.5,
+        spring_max_nm: 400.0,
+    ),
+)

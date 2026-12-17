@@ -1,0 +1,16 @@
+[package]
+name = "tape"
+description = "Tape in the song engine: a deck node that plays a reel (given, or recorded inside the song) at any speed and direction, sliced, struck again, braked or in grains, each play a note; a typed library of breakcore cuts that returns plays as values; and a capture of a song into a reel off the audio thread."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+dsp.workspace = true
+mixer.workspace = true
+song.workspace = true
+
+[dev-dependencies]
+assert_no_alloc.workspace = true
+
+[lints]
+workspace = true

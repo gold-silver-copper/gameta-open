@@ -1,0 +1,62 @@
+// The senses, one rule for every pair of eyes and ears, in metres,
+// seconds, radians and decibels (crates/sim/src/sight, crates/sim/src/hearing).
+(
+    // A near circle all around and a cone ahead toward the point looked at
+    // (where the body aims: the player's cursor), the same however far off
+    // the point is, the player's and the bots' alike; nothing caps the
+    // reach but the light (and `reach_cap_m`).
+    sight: (
+        // The near all-around radius (m), and the cone's half-angle: 60
+        // degrees either side.
+        near_m: 12.0,
+        half_angle_rad: 1.05,
+        // The farthest the eyes are reckoned to see (m): the GPU's eye ray
+        // in 32-bit whole numbers holds 200 m from anywhere in the world
+        // twice over.
+        reach_cap_m: 200.0,
+        // The view is one shape: the near circle and the cone, the cone's
+        // sides curving into the circle's rim over `join_m`. Its edge is
+        // soft past it over a margin `edge_rad` of a point's distance wide
+        // (no more than half the cone's half-angle: a narrow cone stays
+        // narrow), and `fade_m` at the least.
+        edge_rad: 0.12,
+        fade_m: 1.2,
+        join_m: 2.0,
+        // The least contrast the eyes tell from their background: 2%, the
+        // threshold a meteorological visibility is reckoned to.
+        least_contrast: 0.02,
+        // How far the head turns from the shoulders (rad).
+        head_turn_rad: 1.2,
+        // How much light the eyes need: a thing lit `l` is seen out to
+        // reach_m * l^power, `reach_m` how far a face square to a clear
+        // day's sun is seen. Until lights come back every thing is lit as
+        // a clear day lights it (`day`: the sun's 1, square on), so the
+        // light reaches 170 m.
+        light: (reach_m: 170.0, power: 0.75, day: 1.0),
+    ),
+    hearing: (
+        // A walking footfall is 45 dB at 1 m at the walking speed (m/s),
+        // 20 dB louder for each tenfold of speed.
+        footfall_walk_db: 45.0,
+        walk_mps: 1.4,
+        // A shot's report: its muzzle's blast, the propellant's energy the
+        // bullet did not take, some 170 dB at 1 m off the muzzle
+        // (Lobarinas et al. 2016, Int. J. Audiol. 55: AR-15s 160 to 185 dB
+        // peak): 1 kJ so released, 164.4 dB at 1 m. A round's strike is
+        // heard as what it handed over released so.
+        report_db_kj: 164.4,
+        // The air takes 2.8 dB a kilometre at 500 Hz (ISO 9613-1, 20 C,
+        // 70 % humidity).
+        absorption_db_m: 0.0028,
+        // What stands between loses a sound by the mass law, read at
+        // 500 Hz: where a wall's single-number rating sits (Long,
+        // Architectural Acoustics, 2006, ch. 9).
+        mass_law_hz: 500.0,
+        // A clear day's own noise (dB: a quiet field): a sound is heard
+        // only over it.
+        noise_db: 30.0,
+        // A loud vocal shout (callout) at 1 m (dB): carries 25-40 m in the
+        // open and attenuates through walls by the mass law.
+        callout_db: 88.0,
+    ),
+)

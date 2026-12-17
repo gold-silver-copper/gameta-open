@@ -1,0 +1,212 @@
+<col:collection xmlns="http://cnx.rice.edu/collxml" xmlns:md="http://cnx.rice.edu/mdml" xmlns:col="http://cnx.rice.edu/collxml" xml:lang="en">
+  <metadata xmlns:md="http://cnx.rice.edu/mdml" mdml-version="0.5">
+    <md:title>Introduction to Sociology 3e</md:title>
+    <md:language>en</md:language>
+    <md:license url="http://creativecommons.org/licenses/by-nc-sa/4.0/">Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International</md:license>
+    <md:uuid>746f171e-0d6a-4ef2-b69d-367880872f4a</md:uuid>
+<md:slug>introduction-sociology-3e</md:slug>
+</metadata>
+  <col:content>
+    <col:module document="m90369"/>
+    <col:subcollection>
+      <md:title>An Introduction to Sociology</md:title>
+      <col:content>
+        <col:module document="m90141"/>
+        <col:module document="m90142"/>
+        <col:module document="m90143"/>
+        <col:module document="m90144"/>
+        <col:module document="m90145"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Sociological Research</md:title>
+      <col:content>
+        <col:module document="m90146"/>
+        <col:module document="m90147"/>
+        <col:module document="m90148"/>
+        <col:module document="m90149"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Culture</md:title>
+      <col:content>
+        <col:module document="m90150"/>
+        <col:module document="m90151"/>
+        <col:module document="m90152"/>
+        <col:module document="m90153"/>
+        <col:module document="m90154"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Society and Social Interaction</md:title>
+      <col:content>
+        <col:module document="m90155"/>
+        <col:module document="m90156"/>
+        <col:module document="m90157"/>
+        <col:module document="m90158"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Socialization</md:title>
+      <col:content>
+        <col:module document="m90159"/>
+        <col:module document="m90160"/>
+        <col:module document="m90161"/>
+        <col:module document="m90162"/>
+        <col:module document="m90163"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Groups and Organization</md:title>
+      <col:content>
+        <col:module document="m90164"/>
+        <col:module document="m90165"/>
+        <col:module document="m90166"/>
+        <col:module document="m90180"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Deviance, Crime, and Social Control</md:title>
+      <col:content>
+        <col:module document="m90167"/>
+        <col:module document="m90168"/>
+        <col:module document="m90169"/>
+        <col:module document="m90170"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Media and Technology</md:title>
+      <col:content>
+        <col:module document="m90171"/>
+        <col:module document="m90172"/>
+        <col:module document="m90173"/>
+        <col:module document="m90181"/>
+        <col:module document="m90179"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Social Stratification in the United States</md:title>
+      <col:content>
+        <col:module document="m90182"/>
+        <col:module document="m90183"/>
+        <col:module document="m90184"/>
+        <col:module document="m90185"/>
+        <col:module document="m90186"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Global Inequality</md:title>
+      <col:content>
+        <col:module document="m90187"/>
+        <col:module document="m90188"/>
+        <col:module document="m90189"/>
+        <col:module document="m90190"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Race and Ethnicity</md:title>
+      <col:content>
+        <col:module document="m90191"/>
+        <col:module document="m90192"/>
+        <col:module document="m90193"/>
+        <col:module document="m90194"/>
+        <col:module document="m90195"/>
+        <col:module document="m90196"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Gender, Sex, and Sexuality</md:title>
+      <col:content>
+        <col:module document="m90197"/>
+        <col:module document="m90198"/>
+        <col:module document="m90199"/>
+        <col:module document="m90200"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Aging and the Elderly</md:title>
+      <col:content>
+        <col:module document="m90201"/>
+        <col:module document="m90202"/>
+        <col:module document="m90203"/>
+        <col:module document="m90204"/>
+        <col:module document="m90205"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Relationships, Marriage, and Family</md:title>
+      <col:content>
+        <col:module document="m90206"/>
+        <col:module document="m90207"/>
+        <col:module document="m90208"/>
+        <col:module document="m90209"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Religion</md:title>
+      <col:content>
+        <col:module document="m90210"/>
+        <col:module document="m90211"/>
+        <col:module document="m90212"/>
+        <col:module document="m90213"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Education</md:title>
+      <col:content>
+        <col:module document="m90214"/>
+        <col:module document="m90215"/>
+        <col:module document="m90216"/>
+        <col:module document="m90217"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Government and Politics</md:title>
+      <col:content>
+        <col:module document="m90218"/>
+        <col:module document="m90219"/>
+        <col:module document="m90220"/>
+        <col:module document="m90221"/>
+        <col:module document="m90222"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Work and the Economy</md:title>
+      <col:content>
+        <col:module document="m90223"/>
+        <col:module document="m90224"/>
+        <col:module document="m90225"/>
+        <col:module document="m90226"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Health and Medicine</md:title>
+      <col:content>
+        <col:module document="m90227"/>
+        <col:module document="m90228"/>
+        <col:module document="m90229"/>
+        <col:module document="m90230"/>
+        <col:module document="m90231"/>
+        <col:module document="m90232"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Population, Urbanization, and the Environment</md:title>
+      <col:content>
+        <col:module document="m90233"/>
+        <col:module document="m90234"/>
+        <col:module document="m90235"/>
+        <col:module document="m90236"/>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Social Movements and Social Change</md:title>
+      <col:content>
+        <col:module document="m90237"/>
+        <col:module document="m90238"/>
+        <col:module document="m90239"/>
+        <col:module document="m90240"/>
+      </col:content>
+    </col:subcollection>
+  </col:content>
+</col:collection>

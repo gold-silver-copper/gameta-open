@@ -1,0 +1,14 @@
+[package]
+name = "folk"
+description = "Medieval folk made by code alone: a 64-colour palette, materials with traits (linen, bear fur, iron mail, ash, flint), garments, weapons and tools crafted from them where the traits allow, a character who wears and holds them, and that character drawn as a lit 2.5D sprite from eight sides and as a first-person hand."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+seed.workspace = true
+# A sprite's texels as the bytes a texture takes.
+bytemuck.workspace = true
+
+[lints]
+workspace = true

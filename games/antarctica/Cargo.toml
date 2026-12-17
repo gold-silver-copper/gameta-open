@@ -1,0 +1,35 @@
+[package]
+name = "antarctica"
+description = "Walk on Antarctica at its real size: the land from REMA's measured heights, the rock from SCAR's maps, the sun where it truly is."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+alpine.workspace = true
+view.workspace = true
+window = { workspace = true, default-features = false }
+gpu.workspace = true
+work.workspace = true
+ui.workspace = true
+play.workspace = true
+sfx.workspace = true
+dsp.workspace = true
+door.workspace = true
+seed.workspace = true
+terrain.workspace = true
+glam = { workspace = true, features = ["bytemuck"] }
+walk = { workspace = true }
+bytemuck.workspace = true
+antarctica-tiles = { path = "crates/tiles" }
+antarctica-bake = { path = "crates/bake" }
+flate2.workspace = true
+sha2.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+tiff.workspace = true
+png.workspace = true
+
+[lints]
+workspace = true

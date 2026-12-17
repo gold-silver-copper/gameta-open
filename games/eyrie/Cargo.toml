@@ -1,0 +1,33 @@
+[package]
+name = "eyrie"
+description = "a realistic bird flight sim with aerial bird combat, on engine/window and engine/gpu."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+territory.workspace = true
+aviary.workspace = true
+seed.workspace = true
+scatter.workspace = true
+terrain.workspace = true
+plane.workspace = true
+view.workspace = true
+glam.workspace = true
+gpu.workspace = true
+bytemuck.workspace = true
+# No gamepads in eyrie yet.
+window = { workspace = true, default-features = false }
+dsp.workspace = true
+play.workspace = true
+
+# A feather laid on another is cut where it is covered (mesh::cut); the
+# mesh checks, on the birds drawn.
+mesh.workspace = true
+
+[dev-dependencies]
+assert_no_alloc.workspace = true
+# Promises across many seeds, mapped on several threads.
+work.workspace = true
+
+[lints]
+workspace = true

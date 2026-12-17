@@ -1,0 +1,26 @@
+[package]
+name = "fractal-surf"
+description = "Surf, hook and bunnyhop through an endless fractal world."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+surf.workspace = true
+view.workspace = true
+window = { workspace = true, default-features = false, features = ["pads"] }
+gpu.workspace = true
+play.workspace = true
+work.workspace = true
+# Its chunks built on the pool, a build that fails built again.
+terrain.workspace = true
+glam = { workspace = true, features = ["bytemuck"] }
+walk = { workspace = true }
+bytemuck.workspace = true
+seed.workspace = true
+world_gen = { path = "crates/world_gen" }
+world_art = { path = "crates/world_art" }
+world_cpu = { path = "crates/world_cpu" }
+
+[lints]
+workspace = true

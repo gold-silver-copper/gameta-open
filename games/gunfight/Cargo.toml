@@ -1,0 +1,21 @@
+[package]
+name = "gunfight"
+version.workspace = true
+edition.workspace = true
+
+# The game: the window, the fixed-step loop, headless pictures and the
+# simulation alone (`--sim`).
+[dependencies]
+view.workspace = true
+gunfight-sim = { workspace = true }
+gunfight-draw = { workspace = true }
+gunfight-sound = { workspace = true }
+window = { workspace = true, default-features = false }
+gpu = { workspace = true }
+glam = { workspace = true }
+seed = { workspace = true }
+serde = { workspace = true }
+ron = { workspace = true }
+
+[lints]
+workspace = true

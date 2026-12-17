@@ -1,0 +1,6 @@
+// Knee (+z) to ankle, the boot's top over its lower end.
+(steps: [
+    (Bar((0.0, 0.0, 6.5), (0.0, 0.0, -6.5), 2.1), Add(Legs, 0)),
+    (Round((-1.0, 0.0, 3.0), (2.0, 2.0, 3.0)), Paint(LegsB, 0)),
+    (Box((-4, -4, -9), (3, 3, -3)), Paint(Boots, 0)),
+])

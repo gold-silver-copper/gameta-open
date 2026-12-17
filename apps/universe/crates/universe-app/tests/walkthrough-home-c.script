@@ -1,0 +1,58 @@
+# c: the doors and the way back. A letter of the law opens its quantity across the sciences;
+# the law opens its form's family; a row opens its lens; Back returns to the place left,
+# whole; Forward goes on again.
+frames 2
+wait screen=way
+type radioactive-decay
+wait sel=radioactive-decay
+key tap Enter
+wait lens=radioactive-decay
+frames 60
+key tap ArrowDown
+wait focus=1
+key tap ArrowLeft
+key tap ArrowLeft
+frames 30
+shot c01-decay.png
+aim form
+wait hover=form
+mouse tap left
+wait page=form:radioactive-decay
+frames 4
+shot c02-its-form.png
+# A first-order reaction from the family; then back.
+aim open:first-order
+wait hover=open:first-order
+mouse tap left
+wait lens=first-order
+frames 60
+shot c03-first-order.png
+key tap Backspace
+wait lens=radioactive-decay
+wait page=form:radioactive-decay
+frames 4
+shot c04-back-on-the-form.png
+key tap Escape
+wait page=none
+frames 30
+shot c05-decay-as-left.png
+# The Nernst law's letters: T across the sciences.
+type /
+wait screen=way
+type nernst
+wait sel=nernst
+key tap Enter
+wait lens=nernst
+frames 60
+aim quantity:Q264647
+wait hover=quantity:Q264647
+mouse tap left
+wait page=quantity:Q264647
+frames 4
+shot c06-temperature.png
+key tap Backspace
+wait page=none
+key tap Backspace
+wait lens=radioactive-decay
+frames 30
+shot c07-back-twice.png

@@ -1,0 +1,36 @@
+# The one clippy configuration of the workspace.
+
+# Tests may panic: a failed test is the panic's job.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+
+# Names the docs use as words, not code.
+doc-valid-idents = ["SplitMix64", ".."]
+
+# The platform maths library's transcendental functions differ in the last
+# bit between platforms; generation uses `world_num::Portable` instead. The
+# generator crates deny this lint (`#![deny(clippy::disallowed_methods)]`);
+# elsewhere it is allowed (the workspace lint table).
+disallowed-methods = [
+    { path = "f32::sin", reason = "use world_num::Portable::psin" },
+    { path = "f32::cos", reason = "use world_num::Portable::pcos" },
+    { path = "f32::sin_cos", reason = "use world_num::Portable::psin_cos" },
+    { path = "f32::tan", reason = "use world_num::Portable::ptan" },
+    { path = "f32::asin", reason = "use world_num::Portable::pasin" },
+    { path = "f32::acos", reason = "use world_num::Portable::pacos" },
+    { path = "f32::atan", reason = "use world_num::Portable::patan" },
+    { path = "f32::atan2", reason = "use world_num::Portable::patan2" },
+    { path = "f32::tanh", reason = "use world_num::Portable::ptanh" },
+    { path = "f32::exp", reason = "use world_num::Portable::pexp" },
+    { path = "f32::ln", reason = "use world_num::Portable::pln" },
+    { path = "f32::powf", reason = "use world_num::Portable::ppowf" },
+    { path = "f32::powi", reason = "use world_num::Portable::ppowi" },
+    { path = "f32::hypot", reason = "use world_num::Portable::phypot" },
+    { path = "f64::sin", reason = "use world_num::Portable::psin" },
+    { path = "f64::cos", reason = "use world_num::Portable::pcos" },
+    { path = "f64::atan2", reason = "use world_num::Portable::patan2" },
+    { path = "f64::powf", reason = "use world_num::Portable::ppowf" },
+    { path = "f64::powi", reason = "use world_num::Portable::ppowi" },
+]

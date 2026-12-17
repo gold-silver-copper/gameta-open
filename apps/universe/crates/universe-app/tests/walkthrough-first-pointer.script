@@ -1,0 +1,105 @@
+# The five "Try this first" steps of WORLD.md by pointer, a shot after every action.
+# 1. Find a concept in the order: chemistry, then one ion and its channel.
+frames 2
+wait screen=way
+aim topic:chemistry
+wait hover=topic:chemistry
+mouse tap left
+wait shelf=chemistry
+frames 2
+shot g01-order-chemistry.png
+aim open:nernst
+wait hover=open:nernst
+mouse tap left
+wait lens=nernst
+frames 120
+shot g02-nernst.png
+# 2. Changes when, guessed first by its buttons: it rises, then roughly how much.
+wait change=ready 3000
+aim guess:0:0:0
+wait hover=guess:0:0:0
+mouse tap left
+frames 4
+shot g03-guessed-the-way.png
+aim guess:1:0:1
+wait hover=guess:1:0:1
+mouse tap left
+frames 4
+shot g04-changes-when.png
+# 3. Breaks without: it leaves its law; then take it away here, and put it back.
+aim guess:2:0:1
+wait hover=guess:2:0:1
+mouse tap left
+frames 900
+shot g05-breaks-without.png
+aim switch:0
+wait hover=switch:0
+mouse tap left
+wait switches=0
+frames 120
+shot g06-taken-away.png
+mouse tap left
+wait switches=1
+# 4. A letter of the law is a door: T, the temperature, where else it appears.
+aim quantity:Q264647
+wait hover=quantity:Q264647
+mouse tap left
+wait page=quantity:Q264647
+frames 4
+shot g07-temperature-page.png
+# A row opens its lens; Back returns to the page as it was left. The galvanic cell is
+# among the chemistry rows, below the first eight: Page Down shows the rest.
+key tap PageDown
+frames 10
+aim open:galvanic-cell
+wait hover=open:galvanic-cell
+mouse tap left
+wait lens=galvanic-cell
+frames 60
+shot g08-galvanic-cell.png
+aim back
+wait hover=back
+mouse tap left
+wait lens=nernst
+wait page=quantity:Q264647
+frames 4
+shot g09-back-on-the-page.png
+aim close
+wait hover=close
+mouse tap left
+wait page=none
+# 5. The wheel zooms into what it runs on, and out.
+cursor 440 213
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wheel 0 1
+frames 2
+wait depth=1
+wait settled=1
+frames 30
+shot g10-inside.png
+wheel 0 -1
+frames 2
+wheel 0 -1
+frames 2
+wheel 0 -1
+frames 2
+wheel 0 -1
+frames 2
+wait depth=0
+wait settled=1
+frames 30
+shot g11-out-again.png
+# The chain at the foot: up to the concentration cell that uses it.
+aim open:concentration-cell
+wait hover=open:concentration-cell
+mouse tap left
+wait lens=concentration-cell
+frames 120
+shot g12-concentration-cell.png

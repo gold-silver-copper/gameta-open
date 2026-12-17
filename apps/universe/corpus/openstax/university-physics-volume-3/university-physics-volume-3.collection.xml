@@ -1,0 +1,171 @@
+<col:collection xmlns="http://cnx.rice.edu/collxml" xmlns:md="http://cnx.rice.edu/mdml" xmlns:col="http://cnx.rice.edu/collxml" xml:lang="en">
+  <metadata xmlns:md="http://cnx.rice.edu/mdml" mdml-version="0.5">
+    <md:title>University Physics Volume 3</md:title>
+    <md:language>en</md:language>
+    <md:license url="http://creativecommons.org/licenses/by-nc-sa/4.0/">Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International</md:license>
+    <md:uuid>af275420-6050-4707-995c-57b9cc13c358</md:uuid>
+<md:slug>university-physics-volume-3</md:slug>
+</metadata>
+  <col:content>
+    <col:module document="m62204"/>
+    <col:subcollection>
+      <md:title>Optics</md:title>
+      <col:content>
+        <col:subcollection>
+          <md:title>The Nature of Light</md:title>
+          <col:content>
+            <col:module document="m58504"/>
+            <col:module document="m58505"/>
+            <col:module document="m58509"/>
+            <col:module document="m58510"/>
+            <col:module document="m58511"/>
+            <col:module document="m58512"/>
+            <col:module document="m58523"/>
+            <col:module document="m58525"/>
+          </col:content>
+        </col:subcollection>
+        <col:subcollection>
+          <md:title>Geometric Optics and Image Formation</md:title>
+          <col:content>
+            <col:module document="m58526"/>
+            <col:module document="m58527"/>
+            <col:module document="m58528"/>
+            <col:module document="m58529"/>
+            <col:module document="m58530"/>
+            <col:module document="m58531"/>
+            <col:module document="m58532"/>
+            <col:module document="m58533"/>
+            <col:module document="m58534"/>
+          </col:content>
+        </col:subcollection>
+        <col:subcollection>
+          <md:title>Interference</md:title>
+          <col:content>
+            <col:module document="m58536"/>
+            <col:module document="m58537"/>
+            <col:module document="m58538"/>
+            <col:module document="m58539"/>
+            <col:module document="m58540"/>
+            <col:module document="m58541"/>
+          </col:content>
+        </col:subcollection>
+        <col:subcollection>
+          <md:title>Diffraction</md:title>
+          <col:content>
+            <col:module document="m58542"/>
+            <col:module document="m58543"/>
+            <col:module document="m58544"/>
+            <col:module document="m58623"/>
+            <col:module document="m62592"/>
+            <col:module document="m58548"/>
+            <col:module document="m58664"/>
+            <col:module document="m58552"/>
+          </col:content>
+        </col:subcollection>
+      </col:content>
+    </col:subcollection>
+    <col:subcollection>
+      <md:title>Modern Physics</md:title>
+      <col:content>
+        <col:subcollection>
+          <md:title>Relativity</md:title>
+          <col:content>
+            <col:module document="m58555"/>
+            <col:module document="m58556"/>
+            <col:module document="m58656"/>
+            <col:module document="m58563"/>
+            <col:module document="m58565"/>
+            <col:module document="m58568"/>
+            <col:module document="m58569"/>
+            <col:module document="m58570"/>
+            <col:module document="m58571"/>
+            <col:module document="m58572"/>
+          </col:content>
+        </col:subcollection>
+        <col:subcollection>
+          <md:title>Photons and Matter Waves</md:title>
+          <col:content>
+            <col:module document="m58757"/>
+            <col:module document="m58761"/>
+            <col:module document="m58762"/>
+            <col:module document="m58763"/>
+            <col:module document="m58764"/>
+            <col:module document="m58765"/>
+            <col:module document="m58766"/>
+          </col:content>
+        </col:subcollection>
+        <col:subcollection>
+          <md:title>Quantum Mechanics</md:title>
+          <col:content>
+            <col:module document="m58573"/>
+            <col:module document="m58576"/>
+            <col:module document="m58578"/>
+            <col:module document="m58579"/>
+            <col:module document="m58580"/>
+            <col:module document="m58581"/>
+            <col:module document="m58582"/>
+          </col:content>
+        </col:subcollection>
+        <col:subcollection>
+          <md:title>Atomic Structure</md:title>
+          <col:content>
+            <col:module document="m58583"/>
+            <col:module document="m58584"/>
+            <col:module document="m58585"/>
+            <col:module document="m58586"/>
+            <col:module document="m58587"/>
+            <col:module document="m58590"/>
+            <col:module document="m62593"/>
+          </col:content>
+        </col:subcollection>
+        <col:subcollection>
+          <md:title>Condensed Matter Physics</md:title>
+          <col:content>
+            <col:module document="m58591"/>
+            <col:module document="m58592"/>
+            <col:module document="m58593"/>
+            <col:module document="m58594"/>
+            <col:module document="m58596"/>
+            <col:module document="m58599"/>
+            <col:module document="m58600"/>
+            <col:module document="m58601"/>
+            <col:module document="m58602"/>
+          </col:content>
+        </col:subcollection>
+        <col:subcollection>
+          <md:title>Nuclear Physics</md:title>
+          <col:content>
+            <col:module document="m58606"/>
+            <col:module document="m58607"/>
+            <col:module document="m58608"/>
+            <col:module document="m58609"/>
+            <col:module document="m58610"/>
+            <col:module document="m58611"/>
+            <col:module document="m58613"/>
+            <col:module document="m58614"/>
+          </col:content>
+        </col:subcollection>
+        <col:subcollection>
+          <md:title>Particle Physics and Cosmology</md:title>
+          <col:content>
+            <col:module document="m58767"/>
+            <col:module document="m58768"/>
+            <col:module document="m58770"/>
+            <col:module document="m58771"/>
+            <col:module document="m58772"/>
+            <col:module document="m58774"/>
+            <col:module document="m58775"/>
+            <col:module document="m58776"/>
+          </col:content>
+        </col:subcollection>
+      </col:content>
+    </col:subcollection>
+    <col:module document="m58777"/>
+    <col:module document="m58615"/>
+    <col:module document="m58616"/>
+    <col:module document="m58617"/>
+    <col:module document="m58618"/>
+    <col:module document="m58619"/>
+    <col:module document="m58620"/>
+  </col:content>
+</col:collection>

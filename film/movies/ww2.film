@@ -1,0 +1,18 @@
+# WORLD WAR II: the first film, the whole war in fourteen shots.
+title WORLD WAR II
+tick off
+# set                      | bars | mood    | tint  | sepia | cut  | year | title                   | line
+newsreel.title             | 4    | dawn    | sepia | 0.5   | fade |      | W O R L D   W A R   I I | a film, made of seven games
+fjell.narvik               | 4    | battle  | sepia | 0.45  | fade | 1940 | Narvik                  | destroyers in the fjord, the snow coming in
+eyrie.battle_of_britain    | 4    | march   | sepia | 0.3   | fade | 1940 | Battle of Britain       | never was so much owed by so many to so few
+nightline.blitz            | 4    | battle  | sepia | 0.35  | fade | 1940 | The Blitz               | London can take it
+cathedra.coventry          | 4    | requiem | sepia | 0.25  | fade | 1940 | Coventry                | 14 November: the cathedral burns
+newsreel.atlantic          | 3    | elegy   | sepia | 0.4   | fade | 1941 | The Atlantic            | wolf packs beneath the convoys
+borrego.alamein            | 4    | battle  | sepia | 0.35  | fade | 1942 | El Alamein              | the Eighth Army moves at dusk
+newsreel.enigma            | 3    | march   | sepia | 0.3   | fade | 1942 | Bletchley Park          | breaking the machine
+fjell.heavy_water          | 4    | elegy   | sepia | 0.2   | fade | 1943 | Gunnerside              | nine men in white ski for the heavy water plant
+fractal_surf.dambusters    | 3    | march   | sepia | 0.15  | fade | 1943 | Operation Chastise      | the dams of the Ruhr, by the light of the moon
+eyrie.bomber_stream        | 5    | battle  | sepia | 0.25  | fade | 1944 | The Bomber Stream       | a thousand aircraft over a sea of cloud
+cathedra.cassino           | 3    | requiem | sepia | 0.4   | fade | 1944 | Monte Cassino           | the abbey under the guns
+nightline.ve_night         | 5    | triumph | sepia | 0.0   | fade | 1945 | VE Night                | the lights come back on
+newsreel.poppies           | 6    | requiem | sepia | 0.0   | fade |      | Lest we forget          | seventy million lives, 1939 - 1945

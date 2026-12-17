@@ -1,0 +1,250 @@
+[workspace]
+resolver = "3"
+members = [
+    "audio/*",
+    "physics/voxphys/matter",
+    "physics/voxphys/voxphys",
+    "physics/voxphys/systems",
+    "physics/xpbd",
+    "physics/vehicles",
+    "physics/walk",
+    "engine/*",
+    "engine/gunfight/draw",
+    "engine/gunfight/sound",
+    "apps/breakcore-a",
+    "apps/desk",
+    "apps/night-radio",
+    "apps/skyfeeds",
+    "apps/skywatch",
+    "apps/substrate-lab",
+    "apps/wardrobe",
+    "apps/universe/crates/*",
+    "apps/universe/xtask",
+    "games/*",
+    "games/*/crates/*",
+    "demos",
+    "demos/abyss",
+    "demos/deeptime",
+    "demos/ephemeris",
+    "demos/inside",
+    "demos/live",
+    "demos/mapdemo",
+    "demos/metropolis",
+    "demos/signal",
+    "demos/voyagers",
+    "demos/watershed",
+    "demos/weather",
+    "film",
+    "film/crates/*",
+    "shapes/*",
+    "tools/*",
+    "world/*",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# Core engine
+seed = { path = "engine/seed" }
+work = { path = "engine/work" }
+window = { path = "engine/window" }
+gpu = { path = "engine/gpu" }
+ui = { path = "engine/ui" }
+tui = { path = "engine/tui" }
+view = { path = "engine/view" }
+stage = { path = "engine/stage" }
+atlas-text = { path = "engine/text" }
+arena = { path = "engine/arena" }
+architecture = { path = "engine/architecture" }
+surf = { path = "engine/surf" }
+aviary = { path = "engine/aviary" }
+gunfight-sim = { path = "engine/gunfight" }
+gunfight-draw = { path = "engine/gunfight/draw" }
+gunfight-sound = { path = "engine/gunfight/sound" }
+
+# Audio stack
+dsp = { path = "audio/dsp" }
+play = { path = "audio/play" }
+song = { path = "audio/song" }
+mixer = { path = "audio/mixer" }
+fx = { path = "audio/fx" }
+tape = { path = "audio/tape" }
+instruments = { path = "audio/instruments" }
+pattern = { path = "audio/pattern" }
+door = { path = "audio/door" }
+sfx = { path = "audio/sfx" }
+score = { path = "audio/score" }
+
+# Physics, shapes, and procedural worlds
+voxphys = { path = "physics/voxphys/voxphys" }
+voxphys-matter = { path = "physics/voxphys/matter" }
+xpbd = { path = "physics/xpbd" }
+vehicles = { path = "physics/vehicles" }
+walk = { path = "physics/walk" }
+folk = { path = "shapes/folk" }
+gothic = { path = "shapes/gothic" }
+mesh = { path = "shapes/mesh" }
+alpine = { path = "world/alpine" }
+territory = { path = "world/territory" }
+plane = { path = "world/plane" }
+scatter = { path = "world/scatter" }
+terrain = { path = "world/terrain" }
+roads = { path = "world/roads" }
+
+# Apps, demos, universe, and film internal crates
+skyfeeds = { path = "apps/skyfeeds" }
+skywatch = { path = "apps/skywatch" }
+atlas-format = { path = "apps/universe/crates/atlas-format" }
+atlas-model = { path = "apps/universe/crates/atlas-model" }
+atlas-solid = { path = "apps/universe/crates/atlas-solid" }
+universe = { path = "apps/universe/crates/universe" }
+universe-core = { path = "apps/universe/crates/universe-core" }
+universe-math = { path = "apps/universe/crates/universe-math" }
+universe-physics = { path = "apps/universe/crates/universe-physics" }
+universe-chemistry = { path = "apps/universe/crates/universe-chemistry" }
+universe-biology = { path = "apps/universe/crates/universe-biology" }
+universe-psychology = { path = "apps/universe/crates/universe-psychology" }
+universe-sociology = { path = "apps/universe/crates/universe-sociology" }
+borrego-world = { path = "film/crates/borrego-world" }
+world_gen = { path = "games/fractal-surf/crates/world_gen" }
+world_art = { path = "games/fractal-surf/crates/world_art" }
+world_cpu = { path = "games/fractal-surf/crates/world_cpu" }
+world_num = { path = "games/fractal-surf/crates/world_num" }
+wgsl2rs = { path = "games/fractal-surf/crates/wgsl2rs" }
+
+# Outside crates: one version for the whole workspace. Members write
+# `name = { workspace = true }`.
+ab_glyph = "0.2"
+allocation-counter = "0.8"
+assert_no_alloc = { version = "1.1", default-features = false, features = ["warn_debug", "warn_release"] }
+bincode = "1.3.3"
+bytemuck = { version = "1", features = ["derive"] }
+cpal = "0.18"
+# Its event types alone, for engine/tui (no terminal is opened): the names ratatui code takes.
+crossterm = { version = "0.29", default-features = false, features = ["events"] }
+dirs = "6"
+exr = { version = "1.74", default-features = false }
+flate2 = "1"
+foldhash = "0.2"
+gilrs = "0.11.2"
+glam = "0.33"
+# Pure-Rust maths, the same bits on every platform (fractal-surf's `Portable`).
+libm = "0.2"
+miniz_oxide = "0.9"
+# The shaders' compiler (gunfight-draw's build.rs); naga matches wgpu's.
+naga = "30.0.1"
+parley = { version = "0.11.1", default-features = false, features = ["std"] }
+png = "0.18"
+pollster = "0.4"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+proptest = { version = "1", default-features = false, features = ["std"] }
+quick-xml = "0.37"
+# Widgets and layout for engine/tui, which draws them in a window: no terminal backend.
+ratatui = { version = "0.30.2", default-features = false, features = ["std", "layout-cache"] }
+rayon = "1.12"
+ron = "0.12"
+rtrb = "0.3"
+rustix = { version = "1.1", default-features = false, features = ["std", "process", "thread", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_path_to_error = "0.1"
+sgp4 = { version = "2.4", default-features = false, features = ["std"] }
+sha2 = "0.10"
+signal-hook = "0.3.18"
+swash = "0.2.10"
+tiff = "0.11"
+toml = "0.8"
+ttf-parser = "0.25.1"
+# How many cells a character takes (engine/tui; ratatui's own dependency).
+unicode-width = "0.2"
+# TLS in Rust (rustls) by default; skyfeeds also enables native-tls-no-default for FAA servers.
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+wesl = "0.6"
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl", "vulkan", "gles", "metal", "dx12"] }
+# No adwaita title-bar drawing (Hyprland and sway draw their own).
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+zune-jpeg = "0.5"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# The one lint table: every member has `[lints] workspace = true` (a layout
+# rule refuses one that does not). Code outside tests must not panic.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+# clippy.toml's list is for the crates that ask for it (fractal-surf's world
+# generators, which must give the same bits on every platform).
+disallowed_methods = "allow"
+
+# No debug info in dev and test builds: they build and link faster, and a
+# panic's backtrace still names the functions.
+[profile.dev]
+opt-level = 2
+debug = false
+
+[profile.test]
+debug = false
+
+# Per-package speed overrides go here (nested workspaces' profiles are
+# ignored).
+
+# voxphys: the physics is too slow to run unoptimised, and its tests run
+# it for seconds of simulated time. Its checks (overflow, debug
+# assertions) stay on, as everywhere else in dev.
+[profile.dev.package.voxphys]
+opt-level = 3
+
+[profile.dev.package.voxphys-matter]
+opt-level = 3
+
+[profile.dev.package.voxphys-systems]
+opt-level = 3
+
+# gunfight: its simulation (voxphys underneath), renderer and mixer run
+# at full speed in dev and test builds too.
+[profile.dev.package.gunfight]
+opt-level = 3
+
+[profile.dev.package.gunfight-sim]
+opt-level = 3
+
+[profile.dev.package.gunfight-draw]
+opt-level = 3
+
+[profile.dev.package.gunfight-sound]
+opt-level = 3
+
+# xpbd and vehicles step at 300 Hz with 8 substeps; unoptimised, a dev run
+# can't keep up.
+[profile.dev.package.xpbd]
+opt-level = 3
+
+[profile.dev.package.vehicles]
+opt-level = 3
+
+[profile.dev.package.borrego-world]
+opt-level = 3
+
+[profile.dev.package.glam]
+opt-level = 3
+
+# cathedra: its tests build its cathedrals and render its music for
+# seconds; they ran optimised in its own workspace and still do.
+[profile.test.package.cathedra]
+opt-level = 3
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

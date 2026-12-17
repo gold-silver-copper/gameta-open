@@ -1,0 +1,7 @@
+// A pistol: its slide 9 cm wide (over twice real), a grip the hand covers.
+(steps: [
+    (Box((-2, -1, 1), (6, 1, 3)), Add(Metal, 0)),
+    (Box((-1, -1, -1), (3, 1, 0)), Add(Furniture, 0)),
+    (Box((-2, -1, -4), (0, 1, -2)), Add(Furniture, 0)),
+    (Box((6, -1, 2), (6, 1, 3)), Add(Dark, 0)),
+], points: { "muzzle": (7.0, 0.0, 2.5), "support": (-0.5, 1.5, -1.0), "rail": (1.0, 0.0, 4.0), "under": (3.0, 0.0, 0.0) })

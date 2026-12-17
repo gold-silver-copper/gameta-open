@@ -1,0 +1,1 @@
+Unmodified static OpenType faces from the STIX Fonts Project's [v2.13b171 release](https://github.com/stipub/stixfonts/tree/v2.13b171/fonts/static_otf). The publisher's [OFL.txt](https://github.com/stipub/stixfonts/blob/v2.13b171/OFL.txt) covers all five faces. Ship it with them.

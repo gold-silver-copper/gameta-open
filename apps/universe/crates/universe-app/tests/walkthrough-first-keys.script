@@ -1,0 +1,68 @@
+# The five "Try this first" steps of WORLD.md by keys, a shot after every action.
+# 1. Find a concept by a name from a question: the law's eponym finds its lens and says so.
+frames 2
+wait screen=way
+type michaelis
+wait sel=enzyme
+frames 2
+shot f01-find-michaelis.png
+key tap Enter
+wait lens=enzyme
+frames 120
+shot f02-enzyme.png
+# Nernst by name: the lens and its pinned law.
+type /
+wait screen=way
+type nernst
+wait sel=nernst
+key tap Enter
+wait lens=nernst
+frames 120
+shot f03-nernst.png
+# 2. Changes when, guessed first: U (it rises), then K (roughly how much); the law at both
+# settings and the two runs show.
+wait change=ready 3000
+type u
+frames 2
+shot f04-guessed-the-way.png
+type k
+frames 4
+shot f05-changes-when.png
+# 3. Breaks without: Y (it leaves its law), then the gate's own run; 1 takes it away here.
+type y
+frames 900
+shot f06-breaks-without.png
+key tap Digit1
+wait switches=0
+frames 120
+shot f07-taken-away-here.png
+key tap Digit1
+wait switches=1
+# 4. Push on it: the outside potassium by its slider.
+key tap ArrowDown
+wait focus=1
+key tap ArrowRight
+key tap ArrowRight
+key tap ArrowRight
+frames 120
+shot f08-outside-raised.png
+# 5. Zoom into what it runs on, and out; the chain from mathematics up stays at the foot.
+key tap KeyZ
+wait depth=1
+wait settled=1
+frames 30
+shot f09-inside.png
+key tap KeyX
+wait depth=0
+wait settled=1
+frames 30
+shot f10-out-again.png
+# The order of everything: O, the lens's own shelf open; Escape back to it.
+type O
+wait screen=way
+frames 2
+shot f11-order.png
+key tap Escape
+wait screen=lens
+frames 2
+shot f12-back-on-the-lens.png

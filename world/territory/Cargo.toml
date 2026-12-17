@@ -1,0 +1,10 @@
+[package]
+name = "territory"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+seed.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+"""A stand-in for flac in the tests of scripts/clips.py: the file kept as
+it is (`flac --silent --best -o OUT IN`)."""
+import shutil, sys
+
+shutil.copy(sys.argv[5], sys.argv[4])

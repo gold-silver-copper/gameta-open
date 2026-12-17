@@ -1,0 +1,18 @@
+# CHEMIE: chemistry, shown running. Every scene runs a real simulation;
+# the picture is its state, the score hears its numbers.
+title CHEMIE
+bpm 120
+music lernen
+# set | bars | mood | tint | sepia | cut | year | title | line
+chemie.titel | 8 | dawn | steel | 0.0 | fade |  | C H E M I E | thirteen atoms cool and condense
+chemie.orbitale | 10 | elegy | steel | 0.0 | fade | I | Orbitale | hydrogen to zinc, electron by electron
+chemie.bindung | 10 | march | steel | 0.0 | dissolve | II | Bindung | H2 falls into the Morse well
+chemie.gas | 10 | march | steel | 0.0 | dissolve | III | Gas | 500 disks find Maxwell-Boltzmann
+chemie.kristall | 10 | elegy | steel | 0.0 | dissolve | IV | Kristall | a cooling melt orders from a seed
+chemie.loesung | 10 | march | steel | 0.0 | dissolve | V | Lösung | water dipoles pull the ions out
+chemie.reaktion | 10 | elegy | steel | 0.0 | dissolve | VI | Reaktion | only collisions over the barrier react
+chemie.katalyse | 10 | battle | steel | 0.0 | dissolve | VII | Katalyse | a heated surface lowers the hill
+chemie.bz | 10 | battle | steel | 0.0 | dissolve | VIII | Belousov-Zhabotinsky | the Oregonator: rings from pacemakers
+chemie.elektrolyse | 10 | march | steel | 0.0 | dissolve | IX | Elektrolyse | the same current: twice the hydrogen
+chemie.polymer | 10 | requiem | steel | 0.0 | dissolve | X | Polymer | radicals grow chains into coils
+chemie.finale | 12 | triumph | steel | 0.0 | dissolve |  | Ende | walkers settle on the Müller-Brown landscape 

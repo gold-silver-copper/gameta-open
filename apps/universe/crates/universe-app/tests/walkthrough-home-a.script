@@ -1,0 +1,69 @@
+# a: the way in by what a question names. A name, a law's eponym, an AAMC code, a book
+# section: each finds its lenses and says which it matched.
+frames 2
+wait screen=way
+shot a01-way.png
+type nernst
+wait sel=nernst
+frames 2
+shot a02-nernst.png
+key tap Enter
+wait lens=nernst
+frames 60
+shot a03-nernst-lens.png
+type /
+wait screen=way
+type michaelis
+wait sel=enzyme
+frames 2
+shot a04-michaelis.png
+key tap Enter
+wait lens=enzyme
+frames 60
+shot a05-enzyme-lens.png
+type /
+wait screen=way
+type bernoulli
+wait sel=bernoulli
+frames 2
+shot a06-bernoulli.png
+key tap Enter
+wait lens=bernoulli
+# A code lists its lenses from mathematics up, every one reached: its 47, physics first,
+# chemistry's redox the last.
+type /
+wait screen=way
+type 4C
+wait found=47
+wait sel=electric-charge
+frames 2
+shot a07-code-4c.png
+key tap PageDown
+key tap PageDown
+key tap PageDown
+key tap PageDown
+key tap PageDown
+key tap ArrowDown
+key tap ArrowDown
+key tap ArrowDown
+key tap ArrowDown
+key tap ArrowDown
+key tap ArrowDown
+wait sel=redox
+frames 2
+shot a08-code-4c-last.png
+key tap Enter
+wait lens=redox
+frames 60
+shot a09-from-4c.png
+# A book section's title.
+type /
+wait screen=way
+type Integrated Rate Laws
+wait sel=mass-action
+frames 2
+shot a10-section.png
+key tap Enter
+wait lens=mass-action
+frames 60
+shot a11-from-the-section.png

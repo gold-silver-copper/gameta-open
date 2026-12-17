@@ -1,0 +1,9 @@
+# Every later time: the lens as it was left, its sliders and switches, its guesses; no film.
+frames 2
+wait lens=nernst
+wait switches=0
+wait guessed=1
+wait running=0
+wait tour=0
+frames 30
+shot r04-second-run-as-left.png

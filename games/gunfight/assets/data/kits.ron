@@ -1,0 +1,151 @@
+// How each person's loadout is drawn (crates/sim/src/loadout, bots/data.rs):
+// its side, its look, the range its tier is drawn from (nothing above it is
+// drawn; the theme's budget raises it: World::gear_tier), its guns (one of
+// the classes by weight, with one of the tags; the first in the hands, the
+// rest slung by chance), the tags its clothes are drawn from, the chance of
+// each piece of what it wears (armband: its side's armbands, gunfight.ron's
+// loadout.armbands; a guard's uniform needs none), what it carries stowed, and its spare feeds
+// where not the plan's (gunfight.ron: loadout.spare_feeds).
+// Names no item: the items are drawn from assets/data/items.
+[
+    // The player: a decent kit, its guns and gear drawn per seed.
+    (
+        id: "kit.operator",
+        team: Player,
+        look: "look.operator",
+        tier: (2.0, 3.2),
+        guns: [
+            (classes: [(Carbine, 4.0), (Rifle, 2.0), (Battle, 0.7), (Smg, 1.0), (Shotgun, 0.6), (Dmr, 0.4)], tags: ["mil"]),
+            (classes: [(Pistol, 3.0), (Revolver, 0.5)], tags: ["mil", "police"], chance: 0.9),
+        ],
+        clothes: ["mil"],
+        armour: (rig: 1.0, pack: 0.8, soft: 0.5, carrier: 0.8, helmet: 0.9, mask: 0.1, hat: 0.3, armband: 1.0),
+        carried: [(Medical, (2, 3)), (Grenade, (1, 2))],
+        // Enough to clear a run: three or four spare magazines a gun.
+        spare_feeds: Some((3, 4)),
+    ),
+    // A rifleman of a militia or an army.
+    (
+        id: "kit.rifleman",
+        team: Hostile,
+        look: "look.rifleman",
+        tier: (1.0, 2.8),
+        guns: [
+            (classes: [(Rifle, 3.0), (Carbine, 3.0), (Battle, 1.0), (Dmr, 0.3)], tags: ["mil"]),
+            (classes: [(Pistol, 3.0)], chance: 0.25),
+        ],
+        clothes: ["mil"],
+        armour: (rig: 0.9, pack: 0.2, carrier: 0.3, soft: 0.2, helmet: 0.4, hat: 0.4, armband: 0.9),
+        carried: [(Medical, (0, 1)), (Grenade, (0, 1))],
+    ),
+    // A man off the street with an old rifle or a shotgun: civilian clothes.
+    (
+        id: "kit.militia",
+        team: Hostile,
+        look: "look.militia",
+        tier: (0.0, 1.5),
+        guns: [
+            (classes: [(Rifle, 3.0), (Bolt, 2.0), (Shotgun, 2.0), (Carbine, 1.0), (Revolver, 1.0)], tags: ["old", "civ"]),
+            (classes: [(Pistol, 2.0), (Revolver, 1.0)], tags: ["old", "civ"], chance: 0.2),
+        ],
+        clothes: ["civ", "old"],
+        armour: (rig: 0.85, pack: 0.2, soft: 0.1, hat: 0.3, armband: 0.7),
+        carried: [(Medical, (0, 1)), (Grenade, (0, 1))],
+    ),
+    // A pistol or a shotgun rushing in.
+    (
+        id: "kit.pistol_rusher",
+        team: Hostile,
+        look: "look.pistol_rusher",
+        tier: (0.5, 2.0),
+        guns: [(classes: [(Pistol, 3.0), (Smg, 1.5), (Revolver, 1.0)], tags: ["civ", "police", "old"])],
+        clothes: ["civ", "old"],
+        armour: (rig: 0.85, soft: 0.2, hat: 0.3, armband: 0.5),
+        carried: [(Medical, (0, 1))],
+    ),
+    // A security guard in an office: a pistol, a soft vest, a uniform.
+    (
+        id: "kit.guard",
+        team: Hostile,
+        look: "look.guard",
+        tier: (0.8, 1.8),
+        guns: [(classes: [(Pistol, 4.0), (Shotgun, 0.7), (Revolver, 0.5)], tags: ["police"])],
+        clothes: ["police", "office"],
+        armour: (rig: 0.7, soft: 0.8, hat: 0.2),
+        carried: [(Medical, (0, 1))],
+    ),
+    // A worker with what he had to hand.
+    (
+        id: "kit.worker",
+        team: Hostile,
+        look: "look.worker",
+        tier: (0.0, 1.2),
+        guns: [(classes: [(Shotgun, 3.0), (Pistol, 1.0), (Revolver, 1.0)], tags: ["civ", "old"])],
+        clothes: ["work"],
+        armour: (rig: 0.85, hat: 0.5, armband: 0.3),
+        carried: [(Medical, (0, 1))],
+    ),
+    // A shotgun at the door of a room.
+    (
+        id: "kit.breacher",
+        team: Hostile,
+        look: "look.breacher",
+        tier: (1.5, 3.0),
+        guns: [(classes: [(Shotgun, 4.0), (Smg, 1.0)], tags: ["mil", "police"])],
+        clothes: ["mil", "police"],
+        armour: (rig: 0.9, carrier: 0.5, soft: 0.3, helmet: 0.6, mask: 0.25, armband: 0.9),
+        carried: [(Medical, (0, 1)), (Grenade, (0, 2))],
+    ),
+    // An SMG closing in fast.
+    (
+        id: "kit.smg_rusher",
+        team: Hostile,
+        look: "look.smg_rusher",
+        tier: (1.0, 2.8),
+        guns: [(classes: [(Smg, 5.0), (Carbine, 1.0)], tags: ["mil", "police"])],
+        clothes: ["mil", "police"],
+        armour: (rig: 0.9, soft: 0.3, helmet: 0.3, hat: 0.4, armband: 0.6),
+        carried: [(Medical, (0, 1)), (Grenade, (0, 1))],
+    ),
+    // A heavy with a plate and a machine gun.
+    (
+        id: "kit.heavy",
+        team: Hostile,
+        look: "look.heavy",
+        tier: (2.2, 3.6),
+        guns: [
+            (classes: [(Lmg, 3.0), (Battle, 1.5), (Rifle, 1.0)], tags: ["mil"]),
+            (classes: [(Pistol, 1.0)], chance: 0.3),
+        ],
+        clothes: ["mil"],
+        armour: (rig: 1.0, pack: 0.7, carrier: 1.0, helmet: 0.9, mask: 0.2, armband: 0.9),
+        carried: [(Medical, (1, 2)), (Grenade, (0, 1))],
+    ),
+    // A marksman: a scoped rifle, kept back.
+    (
+        id: "kit.marksman",
+        team: Hostile,
+        look: "look.marksman",
+        tier: (1.8, 3.6),
+        guns: [
+            (classes: [(Dmr, 3.0), (Bolt, 3.0)], tags: ["mil", "civ", "old"]),
+            (classes: [(Pistol, 2.0), (Smg, 1.0)], chance: 0.4),
+        ],
+        clothes: ["mil", "camo"],
+        armour: (rig: 0.8, soft: 0.2, carrier: 0.2, helmet: 0.2, hat: 0.6, armband: 0.5),
+        carried: [(Medical, (0, 1))],
+    ),
+    // Ten days out: whoever was at home that morning. A sidearm or a
+    // shotgun, ordinary clothes, a dressing. Everything better is found.
+    (
+        id: "kit.survivor",
+        team: Player,
+        look: "look.operator",
+        tier: (1.0, 2.0),
+        guns: [(classes: [(Pistol, 3.0), (Shotgun, 1.2), (Revolver, 0.8), (Smg, 0.6)], tags: ["mil", "police", "civ", "old"])],
+        clothes: ["civ", "mil"],
+        armour: (rig: 1.0, pack: 1.0, hat: 0.3, armband: 1.0),
+        carried: [(Medical, (2, 3))],
+        spare_feeds: Some((3, 4)),
+    ),
+]

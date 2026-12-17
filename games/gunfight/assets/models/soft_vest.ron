@@ -1,0 +1,6 @@
+// A soft vest on the torso: over the chest and the shoulders' middle, the
+// shoulders' ends left showing the shirt.
+(steps: [
+    (Round((0.0, 0.0, 2.2), (4.2, 5.8, 5.2)), Add(Vest, 0)),
+    (Box((-9, -12, -9), (9, 12, -3)), Cut),
+])

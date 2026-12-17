@@ -1,0 +1,17 @@
+# ZUG: the railway, one train in motion.
+title ZUG
+bpm 125
+music electro
+# set | bars | mood | tint | sepia | cut | year | title | line
+zug.titel            | 8    | dawn    | steel | 0.0   | fade     |      | Z U G | the railway, one train in motion
+zug.steuerung        | 8    | elegy   | steel | 0.0   | fade     | I    | Heusinger-Steuerung | the valve gear sets the steam
+zug.bremse           | 6    | march   | steel | 0.0   | dissolve | II   | Druckluftbremse | air pressure holds the brakes off
+zug.stromabnehmer    | 8    | march   | steel | 0.0   | fade     | III  | Stromabnehmer | the pantograph on the wire
+zug.drehgestell      | 8    | battle  | steel | 0.0   | fade     | IV   | Drehgestell | the bogie on a curve
+zug.kupplung         | 6    | elegy   | steel | 0.0   | dissolve | V    | Mittelpufferkupplung | two couplers find each other
+zug.stellwerk        | 8    | march   | steel | 0.0   | fade     | VI   | Stellwerk | levers, rods and interlocking
+zug.weiche           | 8    | battle  | steel | 0.0   | fade     | VII  | Weiche | the switch points move over
+zug.diesel           | 6    | elegy   | steel | 0.0   | dissolve | VIII | Dieselhydraulik | the torque converter
+zug.signal           | 8    | battle  | steel | 0.0   | fade     | IX   | Formsignal | the semaphore arm rises to proceed
+zug.radsatz          | 8    | requiem | steel | 0.0   | fade     | X    | Radsatz | coned wheels steer themselves
+zug.finale           | 12   | triumph | steel | 0.0   | fade     |      | Ende | the whole train runs past

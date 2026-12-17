@@ -1,0 +1,15 @@
+[package]
+name = "mass"
+description = "A building as a few solids standing on the ground (box, gable, drum, each narrowing upward or not, turned any way on the map) that are both what is collided with and what is drawn."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+mesh.workspace = true
+
+[dev-dependencies]
+seed.workspace = true
+
+[lints]
+workspace = true

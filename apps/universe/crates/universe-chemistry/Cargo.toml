@@ -1,0 +1,12 @@
+[package]
+name = "universe-chemistry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+universe-physics = { workspace = true }
+
+[lints]
+workspace = true

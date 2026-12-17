@@ -1,0 +1,20 @@
+[package]
+name = "metropolis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "METROPOLIS: four of the world's great cities from OpenStreetMap, alive for a day (wgpu + winit + gameta audio)"
+
+[dependencies]
+bytemuck.workspace = true
+engine = { package = "stage", path = "../../engine/stage" }
+glam.workspace = true
+play.workspace = true
+score.workspace = true
+wgpu.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

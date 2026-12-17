@@ -1,0 +1,19 @@
+[package]
+name = "wingwild"
+version.workspace = true
+edition.workspace = true
+
+[features]
+pads = ["window/pads"]
+
+[dependencies]
+glam.workspace = true
+gpu.workspace = true
+bytemuck.workspace = true
+play.workspace = true
+seed.workspace = true
+work.workspace = true
+window = { workspace = true, default-features = false }
+
+[lints]
+workspace = true

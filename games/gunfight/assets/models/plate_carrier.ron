@@ -1,0 +1,9 @@
+// A plate carrier on the torso: a boxy front and back plate, straps over
+// the shoulders, pouches on the front that show from above.
+(steps: [
+    (Box((-5, -6, -3), (4, 5, 7)), Add(Plate, 0)),
+    (Box((-5, -6, 7), (4, -5, 7)), Paint(Webbing, 0)),
+    (Box((-5, 4, 7), (4, 5, 7)), Paint(Webbing, 0)),
+    (Box((5, -5, -2), (6, 4, 3)), Add(Webbing, 0)),
+    (Box((5, -1, -2), (6, 0, 3)), Paint(Webbing, -1)),
+])

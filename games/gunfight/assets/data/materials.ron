@@ -1,0 +1,569 @@
+// The materials: one row a material, read by every asker (matter::
+// Material): what it weighs, how it holds a round back, what its voxels
+// take, how a tyre grips it, and how it is drawn. In metres, kilograms,
+// seconds, joules and MPa. Validated at load (last-bevy:crates/core/src/model/
+// materials.rs). A sheet thinner than its voxel is its solid's row with a
+// share of its voxel filled, made where a thing is built of it (a crate's
+// 20 mm boards, a drum's 1.2 mm steel): it is named for its solid here.
+//
+// The ballistic relation (last-bevy:crates/core/src/model/ballistics.rs): a round
+// going through anything loses energy to its drag (density) and its
+// strength (a constant force over the round's face): dE/dx = -(strength *
+// A + density * C * A * E / m). strength_j_m3 is the work to displace one
+// cubic metre; hardness 0..=1 sets the critical ricochet angle; a brittle
+// material loses strength per stop, a ductile one spalls. Calibrated to
+// published figures (last-bevy:crates/core/src/model/consistency.rs checks them):
+// - tissue: the FBI's 10 % gelatin at 4 C, which Carr et al. (Int. J.
+//   Legal Med., 2018) find within 3 % of living tissue's depths for the
+//   bullets compared (12 to 18 in wanted of a service round;
+//   9 mm ball about 24 to 28 in, 00 buckshot 14 to 18 in, 5.56 M855 38 to
+//   51 cm (Wikipedia, 5.56x45mm NATO), 7.62x39 yawing only after 26 cm
+//   (Wikipedia, 7.62x39mm));
+// - walls: US Army FM 3-06.11, chapter 7: a 7.62 mm ball round at 25 m
+//   goes 13 in into pine, 5 in into dry sand, 2 in into concrete; a 5.56
+//   round under 50 m is stopped by one sandbag, 2 in of concrete and a
+//   brick veneer, and passes a 3/8 in mild steel door; the Swedish m/39B
+//   9 mm (600 J) goes through 7 cm of brick and 25 cm of wood (Wikipedia,
+//   9x19mm Parabellum);
+// - steel: M855 through 3 mm of steel at 600 m, M995 AP through 12 mm of
+//   armour steel at 100 m (Wikipedia, 5.56x45mm NATO);
+// - armour: NIJ levels as sold: soft aramid (IIIA) stops pistol rounds and
+//   buckshot, not rifle rounds; polyethylene and 1/4 in armour steel
+//   (III) stop rifle ball, not armour-piercing rounds; ceramic (IV) stops
+//   armour-piercing rounds.
+//
+// Concrete's and brick's knock_j are fitted to US Army FM 3-06.11
+// (2002), Table 7-2: 5.56 mm ball fired in bursts at 25 to 100 m first
+// holes 8 in of reinforced concrete after 35 rounds and 9 in of double
+// brick after 70 (7.62 mm, Table 7-5: 45 rounds through the brick). Rounds
+// into a 9 cm disc of the game's walls (crates/sim matter, 2026-11-07):
+// 31 cm concrete, 49 of 5.56 and 22 of 7.62x51; 19 cm brick, 55 and 24.
+//
+// What its voxels take (last-bevy:crates/core/src/world/damage): each voxel keeps the
+// energy it has taken over every hit, counted per voxel at 32 a metre
+// (3.125 cm a side), and is knocked out once that passes knock_j (at 64 a
+// voxel is an eighth of the volume and goes at an eighth of the energy). A
+// round leaves what it lost spread about its path, nothing spall_m from it;
+// a brittle material (crater_m) breaks out about a round's channel, a cone
+// a third of crater_m wide (for 100 J, as the cube root of the energy lost)
+// where it came in and crater_m where it left (its volume, a cone half as
+// deep as it is wide, taken from the voxels about it as that share of
+// their knock_j), and chips crater_m / 3
+// where a round stopped. A crash (vehicle::crash) pushes no harder than
+// crush_mpa (the stress it gives way at as a solid: concrete's and brick's
+// compressive strength, wood's across its grain, steel's yield, cast
+// iron's, glass's breaking in bending) times how much of its voxel it
+// fills, over the area met. (Textbook figures, rounded.) A plate or a
+// sheet met square on (crates/physics/src/sheet.rs) breaks in bending at
+// bend_mpa, its modulus of rupture (the face stress at the breaking load
+// by the elastic formula 6M/t²), sourced in references/README.md, "Walls
+// in bending": concrete's by ACI 318-19, brick masonry's by EN 1996-1-1,
+// gypsum board's by EN 520's least breaking load,
+// wood's along its grain (a board is sawn along it) by the Wood Handbook,
+// glass's by EN 572-1, grey cast iron's its tensile strength; none, a
+// ductile metal bends flat at its yield (its crush_mpa), and a ground,
+// sand, tissue or liquid spans nothing. (Wood is crushed across its grain,
+// 5 MPa, and bends along it, 85.) bend_mpa is along a plate's longer span,
+// bend_across_mpa across it where the two differ: wood's along its grain
+// (a board is sawn along its length) and across it its tension across the
+// grain (the Wood Handbook's, Douglas-fir); brick masonry's along its
+// courses (EN 1996-1-1's fxk2, 0.4) and across its bed joints (fxk1, 0.1).
+// As measured on the small facility's
+// lane walls at 32 a metre (rounds from 5 m: 9x19, 5.56, 7.62x39, 7.62x51):
+// - drywall (15 mm, a voxel half filled): holes of 3, 7, 6 and 12 voxels;
+//   wood (40 mm, two voxels each 0.64 filled): 9, 22, 18 and 36;
+// - sheet metal: a voxel a round (ductile: holed its size); steel: none;
+// - concrete and brick: a pistol round chips 0 to 2, a rifle round 2 to 4,
+//   never through;
+// - sand (600 mm): a burst craters it, not through.
+// A row with no damage is never built into the world (worn and carried
+// things: an item's holes are its own).
+//
+// How stiff it is pressed (crates/physics: a contact is a spring of the
+// two voxels that meet, end to end): modulus_mpa its elastic modulus
+// (Young's E, MPa), poisson its Poisson's ratio. A fluid has none: its
+// bulk modulus stands (what it resists confined), its ratio nought. Each
+// sourced in references/README.md, "The materials' stiffness" (those
+// marked [U] there uncertain): concrete by ACI 318-19 (4700√f'c), brick
+// masonry by TMS 402 (700 f'm), steel EN 1993-1-1, glass EN 572-1, wood
+// across its grain (what a board meets face on) by the Wood Handbook, the
+// grounds by Bowles's soil table, rubber by Gent's hardness relation; the
+// body's tissues pressed in (indentation and elastography, not stretched:
+// a stretched tissue's is 10 to 1,000 times stiffer), tissue as the in-vivo
+// limb under a load (skin, fat and muscle together).
+//
+// What it loses pressed (hysteresis, a share 0 to 1; none written,
+// elastic): the share of the work pressing it in that it does not give
+// back springing out, what a soft thing rolled on it loses (crates/physics:
+// rolling resistance from it). Sourced in references/README.md, "The
+// flesh's hysteresis": the body's outer tissues only.
+//
+// A ground's grip: a tyre's peak friction coefficient on it and what is
+// left sliding, dry and wet (Wong, Theory of Ground Vehicles, table 1.4:
+// asphalt 0.8 to 0.9 dry, 0.5 to 0.7 wet, sliding 0.75 and 0.45 to 0.6;
+// concrete 0.8 to 0.9 dry, 0.8 wet, sliding 0.75 and 0.7; gravel 0.6,
+// sliding 0.55; an earth road 0.68 dry, 0.55 wet, sliding 0.65 and 0.4 to
+// 0.5). Turf and mud are not measured there: set below the earth road's,
+// mud the least, falling wet as the earth road does.
+//
+// Its look: its tones (sRGB, its main one first; a voxel's tone picks one:
+// a paint, a rust, a print), how they are laid in a thing built of it
+// (`lay`, each tone by its place in `tones`, sizes in metres, written into
+// the voxels when the thing is built: a brick bond, concrete's aggregate,
+// planks, a sandbag wall's bags, corrugated sheet, plate, board, a mottle
+// or a fleck; none, its first throughout), and how its face reflects
+// (rough: the GGX lobe's, 0 a mirror, 1 matte; reflect: Fresnel's F0
+// square on: glass 4 %, weathered sheet metal 12 %, steel half), and how
+// much an item made of it shows its own colour over the first tone (dyed:
+// 0 none, 1 all; a moulding's, a dye's or a paint's colour, the item's
+// look.color in items/*.ron; its finish, as drawn). The picture draws each
+// voxel in its tone, as near as its palette comes (native/voxels.ron's
+// ramps).
+//
+// Its friction: a friction coefficient is measured of a pair of materials
+// that meet, not of one. Two meet by their pair's below where it is
+// listed (by their solids), elsewhere by the geometric mean of the two
+// rows' own (friction: the row against itself where that is measured).
+// The engine has one coefficient a contact, sticking and sliding alike:
+// each is the source's static one, clean and dry, a range's middle (The
+// Engineering ToolBox, "Friction and Friction Coefficients"; concrete's
+// ACI 318-19's; sourced in references/README.md, "The materials'
+// friction"): wood on wood 0.25 to 0.5, steel on steel 0.5 to 0.8, glass
+// on glass 0.9 to 1.0, cast iron on cast iron 1.1, aluminium on
+// aluminium 1.05 to 1.35, rubber on rubber 1.16, nylon on nylon 0.15 to
+// 0.25, polyethylene 0.2, cotton 0.3, masonry on brick 0.6 to 0.7,
+// concrete cast against hardened concrete 0.6. None measured (the
+// grounds, drywall, sand, the body's tissues, ceramic, aramid, brass and
+// gilding metal against themselves): 0.6, as the dry pairs measured mostly
+// are (brass and gilding metal a fired case's on the floor, 0.25,
+// ballistics.ron). A liquid holds nothing sideways (0); tyre rubber none:
+// a tyre meets the ground by the tyre model, its grip below.
+(
+    materials: [
+        // The structural materials.
+        (name: "concrete", density_kg_m3: 2400.0, strength_j_m3: 300.0e6, hardness: 0.55, brittle: true,
+            modulus_mpa: 26000.0, poisson: 0.2, friction: 0.6,
+            damage: Some((knock_j: 550.0, spall_m: 0.10, crater_m: 0.045, crush_mpa: 30.0, bend_mpa: 3.4)),
+            grip: Some((dry: (peak: 0.85, sliding: 0.75), wet: (peak: 0.8, sliding: 0.7))),
+            look: (tones: ["#7e8880", "#596462", "#a9aca0"],
+                lay: Aggregate(base: 0, dark: 1, light: 2, stones: 0.22, lift_m: 0.6))),
+        (name: "brick", density_kg_m3: 1900.0, strength_j_m3: 55.0e6, hardness: 0.45, brittle: true,
+            modulus_mpa: 10000.0, poisson: 0.2, friction: 0.65,
+            damage: Some((knock_j: 1400.0, spall_m: 0.11, crater_m: 0.05, crush_mpa: 15.0, bend_mpa: 0.4, bend_across_mpa: Some(0.1))),
+            look: (tones: ["#975f4e", "#774539", "#b97c65", "#7e8880"],
+                lay: Bond(brick_m: (0.215, 0.102, 0.065), mortar_m: 0.012, bricks: [1, 0, 0, 2, 1], mortar: 3))),
+        (name: "drywall", density_kg_m3: 700.0, strength_j_m3: 28.0e6, hardness: 0.05, brittle: true,
+            modulus_mpa: 300.0, poisson: 0.2, friction: 0.6,
+            damage: Some((knock_j: 9.0, spall_m: 0.015, crater_m: 0.05, crush_mpa: 3.0, bend_mpa: 2.4)),
+            look: (tones: ["#d6d0c4", "#a9aca0"], lay: Board(paper: 0, core: 1))),
+        (name: "wood", density_kg_m3: 500.0, strength_j_m3: 19.0e6, hardness: 0.15, brittle: false,
+            modulus_mpa: 700.0, poisson: 0.3, friction: 0.38,
+            damage: Some((knock_j: 18.0, spall_m: 0.015, crater_m: 0.05, crush_mpa: 5.0, bend_mpa: 85.0, bend_across_mpa: Some(2.3))),
+            look: (tones: ["#997d64", "#bfa383", "#52392d", "#755a48"],
+                lay: Planks(boards: [0, 1], gap: 2, width_m: 0.12, gap_m: 0.008, grain_m: 0.09), dyed: 0.15)),
+        // Mild steel: a sheet, a door, a car's body, a painted item's.
+        (name: "mild steel", density_kg_m3: 7800.0, strength_j_m3: 1.4e9, hardness: 0.6, brittle: false,
+            modulus_mpa: 210000.0, poisson: 0.3, friction: 0.65,
+            damage: Some((knock_j: 120.0, spall_m: 0.015, crush_mpa: 250.0)),
+            // Bare and weathered, its ridges, its rust; the paints and the
+            // soot things built of it are in (fixtures.ron's props,
+            // vehicles.ron's parts).
+            look: (
+                tones: [
+                    "#6f7c84", "#909da6", "#572c24", "#774539", "#394244", "#1d2227",
+                    "#343f47", "#19232a", "#59623f", "#384327", "#bfa383", "#997d64",
+                ],
+                lay: Corrugated(base: 0, ridge: 1, rust: 2, pitch_m: 0.076, rusted: 0.28),
+                rough: 0.5, reflect: 0.12,
+                dyed: 0.9,
+            )),
+        // Hardened armour steel (knock_j by the worn layers' rule, below).
+        (name: "armour steel", density_kg_m3: 7800.0, strength_j_m3: 5.0e9, hardness: 0.9, brittle: false,
+            modulus_mpa: 210000.0, poisson: 0.3, friction: 0.65,
+            damage: Some((knock_j: 43750.0, spall_m: 0.02, crush_mpa: 1000.0)),
+            look: (tones: ["#343f47", "#6f7c84"], lay: Plate(base: 0, bolt: 1, bolt_m: 0.3), rough: 0.35, reflect: 0.5, dyed: 0.9)),
+        (name: "sand", density_kg_m3: 1600.0, strength_j_m3: 60.0e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 18.0, poisson: 0.3, friction: 0.6,
+            damage: Some((knock_j: 60.0, spall_m: 0.11, crater_m: 0.02, crush_mpa: 0.3)),
+            look: (tones: ["#997d64", "#bfa383", "#755a48"],
+                lay: Lumps(bag_m: (0.55, 0.3, 0.13), bags: [0, 1, 0], seam: 2))),
+        // Tissue: water's density, and almost no strength (gelatin stops a
+        // round by drag). The gelatin block on the materials rack.
+        (name: "tissue", density_kg_m3: 1000.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 0.04, poisson: 0.45, friction: 0.6, hysteresis: 0.28,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#a58062", "#7e5b43", "#cda783"], lay: Mottle(tones: [1, 0, 0, 2]))),
+        // The body's tissues (body.ron's matter): each its density from the
+        // IT'IS Foundation's tissue database (Hasgall et al., v4.1, 2022:
+        // skin 1,109, subcutaneous fat 911, muscle 1,090, cortical bone
+        // 1,908, brain 1,045 (its grey and white matter's mean), spinal cord
+        // 1,075, heart muscle 1,081, inflated lung 394, liver 1,079, small
+        // intestine 1,030 kg/m³). A round is held back by each as by the
+        // gelatin above, its drag by its own density, until the wounds are
+        // matter (M4 fits each tissue's strength: bone's to Kneubuehl's).
+        // Each tissue's blood perfusion (ml a minute through a kilogram) is
+        // the same database's heat transfer rate, its mean (v4.1's table,
+        // Database-V4-1.zip: skin 106.4, fat 32.7, muscle 36.7, cortical
+        // bone 10, brain 558.6, spinal cord 160.3, heart muscle 1,026.1,
+        // lung 400.9, liver 860.5, small intestine 1,026.25): what a torn voxel of it bleeds
+        // (last-bevy:crates/core/src/model/physiology.rs). A round tears each voxel
+        // of them it crosses (its channel crushes its matter) and knocks
+        // out those it lost knock_j in, 140 J a voxel, fitted to Fackler's
+        // wound profiles in gelatin (Fackler and Malinowski 1985; Hollerman
+        // et al. 1990): a 9 mm FMJ's permanent cavity is its own width all
+        // the way (a voxel of it torn, not gone), and it loses at most 125 J
+        // in a voxel (its first, at 355 m/s); a 5.56 M193's cavity is whole
+        // voxels wide (up to 7 cm), and it loses 716, 431, 259 and 156 J in
+        // its first four: knock_j between, their middle. (Fackler's rifle
+        // cavities open past 11 to 16 cm, where the round yaws; the
+        // tissue's drag here has no yaw, so they open at the entry.) A
+        // press is slower: a contact knocks a tissue's voxel out once it is
+        // crushed through its strain at its crush_mpa (crush_mpa over
+        // modulus_mpa; crates/physics, crush.rs), not by knock_j.
+        // Skin's tones are people's (appearance.ron's skin, in its order),
+        // then a mannequin's moulded plastic.
+        (name: "skin", density_kg_m3: 1109.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 106.4,
+            modulus_mpa: 0.085, poisson: 0.45, friction: 0.6, hysteresis: 0.28,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#f5d6c2", "#ebc2a3", "#dbad8a", "#cca175", "#b58a61", "#9e734f", "#80573b", "#5e402b", "#402b1f", "#bda380"])),
+        // The scalp under its hair: the skin's matter (a hair is a coat of
+        // keratin a few millimetres deep), drawn as the hair, its tones
+        // appearance.ron's hair colours in their order.
+        (name: "scalp under hair", density_kg_m3: 1109.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 106.4,
+            modulus_mpa: 0.085, poisson: 0.45, friction: 0.6, hysteresis: 0.28,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#121010", "#332114", "#5c3d24", "#85613d", "#a3804f", "#d6b875", "#8f3d1a", "#8f8c87", "#dbd9d1"])),
+        (name: "fat", density_kg_m3: 911.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 32.7,
+            modulus_mpa: 0.026, poisson: 0.45, friction: 0.6, hysteresis: 0.28,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#e0c98f"])),
+        (name: "muscle", density_kg_m3: 1090.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 36.7,
+            modulus_mpa: 0.062, poisson: 0.45, friction: 0.6, hysteresis: 0.28,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#7a2a22"])),
+        // Bone crushes at cortical bone's compressive strength across its
+        // length (Reilly and Burstein 1975: 133 MPa; along it 193): what a
+        // kick's foot or a fall's elbow bears on. The soft tissues' 0.5 MPa
+        // stands for being pressed out of the way (they flow; they fail
+        // torn, M4's wounds). Pressed, bone breaks at 133 MPa over its
+        // 10.1 GPa, 1.3 % (53 J a voxel 1/32 m a side).
+        (name: "bone", density_kg_m3: 1908.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 10.0,
+            modulus_mpa: 10100.0, poisson: 0.3, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 133.0)),
+            look: (tones: ["#e8dcc0"])),
+        (name: "brain", density_kg_m3: 1045.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 558.6,
+            modulus_mpa: 0.0016, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#d4a5a0"])),
+        (name: "spinal cord", density_kg_m3: 1075.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 160.3,
+            modulus_mpa: 0.003, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#e3d3b8"])),
+        (name: "heart", density_kg_m3: 1081.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 1026.1,
+            modulus_mpa: 0.026, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#6b1d1d"])),
+        (name: "lung", density_kg_m3: 394.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 400.9,
+            modulus_mpa: 0.0014, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#c98a85"])),
+        (name: "liver", density_kg_m3: 1079.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 860.5,
+            modulus_mpa: 0.0048, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#5c1f19"])),
+        (name: "intestine", density_kg_m3: 1030.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 1026.25,
+            modulus_mpa: 0.02, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#c08878"])),
+        // The great vessels (body.ron's organs), each its own tissue so a cut
+        // one bleeds what it carries (physiology.ron's vessels): the wall's
+        // and the blood in it as one, the IT'IS database's blood (1,050
+        // kg/m³); their own perfusion its blood vessel wall's (v4.1: 150).
+        (name: "aorta", density_kg_m3: 1050.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 150.0, modulus_mpa: 0.5, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#7a1a17"])),
+        (name: "vena cava", density_kg_m3: 1050.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 150.0, modulus_mpa: 0.2, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#4a1420"])),
+        (name: "carotid artery", density_kg_m3: 1050.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 150.0, modulus_mpa: 0.5, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#7a1a17"])),
+        (name: "subclavian artery", density_kg_m3: 1050.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 150.0, modulus_mpa: 0.5, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#7a1a17"])),
+        (name: "iliac artery", density_kg_m3: 1050.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 150.0, modulus_mpa: 0.5, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#7a1a17"])),
+        (name: "femoral artery", density_kg_m3: 1050.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 150.0, modulus_mpa: 0.5, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#7a1a17"])),
+        (name: "brachial artery", density_kg_m3: 1050.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            perfusion_ml_min_kg: 150.0, modulus_mpa: 0.5, poisson: 0.45, friction: 0.6,
+            damage: Some((knock_j: 140.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#7a1a17"])),
+        // Water: a pond's; held back as tissue is (10 % gelatin is mostly
+        // water). It stands in the way whole (it does not break).
+        (name: "water", density_kg_m3: 1000.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 2200.0, poisson: 0.0, friction: 0.0,
+            look: (tones: ["#343f47", "#515c65"], lay: Fleck(base: 0, fleck: 1, share: 0.1), rough: 0.03, reflect: 0.02)),
+        // Blood (IT'IS tissue database v4.1: 1,050 kg/m³), a liquid as water
+        // is: what a wound lets out, a coat where it lands.
+        (name: "blood", density_kg_m3: 1050.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 2200.0, poisson: 0.0, friction: 0.0,
+            look: (tones: ["#4e0c0b", "#6b1210"], rough: 0.05, reflect: 0.03)),
+        // Soot: the solid carbon a charge short of oxygen leaves (carbon
+        // black's particles, ASTM D1765: 1,800 kg/m³), a coat where its gas
+        // reaches.
+        (name: "soot", density_kg_m3: 1800.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 10.0, poisson: 0.3, friction: 0.3,
+            look: (tones: ["#171513", "#22201d"])),
+        // Air at sea level (ballistics.ron's air): what fills a closed box
+        // with nothing else in it (a vehicle's rail, a bonnet's bay).
+        (name: "air", density_kg_m3: 1.225, strength_j_m3: 1.0, hardness: 0.0, brittle: false,
+            modulus_mpa: 0.142, poisson: 0.0, friction: 0.0,
+            look: (tones: ["#394244"])),
+        // Diesel (EN 590: 820 to 845 kg/m³ at 15 C), held back as water is.
+        (name: "diesel", density_kg_m3: 840.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 1500.0, poisson: 0.0, friction: 0.0,
+            damage: Some((knock_j: 60.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#394244"])),
+        // Petrol (EN 228: 720 to 775 kg/m³ at 15 C), held back as water is.
+        (name: "petrol", density_kg_m3: 745.0, strength_j_m3: 0.1e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 1300.0, poisson: 0.0, friction: 0.0,
+            damage: Some((knock_j: 60.0, spall_m: 0.08, crush_mpa: 0.5)),
+            look: (tones: ["#394244"])),
+        // A vehicle's: tempered window glass (2500 kg/m³, some 45 MPa in
+        // tension), a tyre's rubber with its belts (1150 kg/m³, some
+        // 20 MPa), grey cast iron, an engine's block (7150 kg/m³, some
+        // 250 MPa): each strength the mild steel row's scaled by the
+        // tensile strength against its 250 MPa, as the items' are. Glass
+        // breaks out wide about a hit; a tyre's rubber tears; an engine's
+        // cast iron is struck hard and chips.
+        (name: "glass", density_kg_m3: 2500.0, strength_j_m3: 0.25e9, hardness: 0.7, brittle: true, clear: true,
+            modulus_mpa: 70000.0, poisson: 0.22, friction: 0.95,
+            damage: Some((knock_j: 12.0, spall_m: 0.02, crater_m: 0.08, crush_mpa: 30.0, bend_mpa: 45.0)),
+            look: (tones: ["#a9aca0", "#d6d0c4"], lay: Mottle(tones: [0, 1, 0, 0]), rough: 0.05, reflect: 0.04)),
+        (name: "tyre rubber", density_kg_m3: 1150.0, strength_j_m3: 0.11e9, hardness: 0.05, brittle: false,
+            modulus_mpa: 4.5, poisson: 0.49, friction: 0.0,
+            damage: Some((knock_j: 30.0, spall_m: 0.02, crush_mpa: 2.0)),
+            look: (tones: ["#1d2227", "#394244", "#774539"], lay: Mottle(tones: [0, 0, 1, 0]))),
+        (name: "cast iron", density_kg_m3: 7150.0, strength_j_m3: 1.4e9, hardness: 0.65, brittle: true,
+            modulus_mpa: 115000.0, poisson: 0.26, friction: 1.1,
+            damage: Some((knock_j: 2000.0, spall_m: 0.02, crater_m: 0.03, crush_mpa: 600.0, bend_mpa: 250.0)),
+            look: (tones: ["#515c65", "#909da6"], lay: Plate(base: 0, bolt: 1, bolt_m: 0.25))),
+        // The grounds. Their rounds as before they were matter: a hard
+        // ground's concrete's, an earth's sand's (FM 3-06.11's dry sand is
+        // the only earth it gives).
+        (name: "asphalt", density_kg_m3: 2400.0, strength_j_m3: 300.0e6, hardness: 0.55, brittle: true,
+            modulus_mpa: 3000.0, poisson: 0.35, friction: 0.6,
+            damage: Some((knock_j: 54.0, spall_m: 0.10, crater_m: 0.045, crush_mpa: 30.0)),
+            grip: Some((dry: (peak: 0.85, sliding: 0.75), wet: (peak: 0.6, sliding: 0.5))),
+            look: (tones: ["#394244"])),
+        (name: "gravel", density_kg_m3: 1600.0, strength_j_m3: 60.0e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 150.0, poisson: 0.3, friction: 0.6,
+            damage: Some((knock_j: 60.0, spall_m: 0.11, crater_m: 0.02, crush_mpa: 0.3)),
+            grip: Some((dry: (peak: 0.6, sliding: 0.55), wet: (peak: 0.55, sliding: 0.45))),
+            look: (tones: ["#596462"])),
+        (name: "earth", density_kg_m3: 1600.0, strength_j_m3: 60.0e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 50.0, poisson: 0.3, friction: 0.6,
+            damage: Some((knock_j: 60.0, spall_m: 0.11, crater_m: 0.02, crush_mpa: 0.3)),
+            grip: Some((dry: (peak: 0.68, sliding: 0.65), wet: (peak: 0.55, sliding: 0.45))),
+            look: (tones: ["#755a48"])),
+        (name: "turf", density_kg_m3: 1600.0, strength_j_m3: 60.0e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 18.0, poisson: 0.3, friction: 0.6,
+            damage: Some((knock_j: 60.0, spall_m: 0.11, crater_m: 0.02, crush_mpa: 0.3)),
+            grip: Some((dry: (peak: 0.45, sliding: 0.43), wet: (peak: 0.3, sliding: 0.25))),
+            look: (tones: ["#59623f", "#42563e", "#5c7051"], lay: Mottle(tones: [1, 2]))),
+        (name: "mud", density_kg_m3: 1600.0, strength_j_m3: 60.0e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 5.0, poisson: 0.35, friction: 0.6,
+            damage: Some((knock_j: 60.0, spall_m: 0.11, crater_m: 0.02, crush_mpa: 0.3)),
+            grip: Some((dry: (peak: 0.35, sliding: 0.33), wet: (peak: 0.25, sliding: 0.2))),
+            look: (tones: ["#52392d"])),
+        // Worn layers: ceramic (alumina or silicon carbide), ultra-high-
+        // molecular-weight polyethylene and aramid at their own densities,
+        // their strengths set to their ratings; steel armour is the armour
+        // steel row.
+        // What a worn layer's voxel takes before it is holed (knock_j, at its
+        // fill): a round through it holes it (crates/sim matter); one it
+        // stops strains it. By NIJ 0101.06's multi-hit (six rounds of the
+        // rated threat to a panel, about 5 cm apart, none through), a
+        // voxel of a plate or a vest takes two stops of its rated round (a
+        // vest's 9 mm, 517 J; a plate's 7.62x51 ball, 3.3 kJ) and is holed
+        // by the third; a ceramic's conoid is crushed by one rifle round
+        // (1.5 kJ at its 8 mm). spall_m nought: a stop's energy stays in
+        // the voxel struck (what passes behind is the blow: crates/sim
+        // matter, blunt). crush_mpa their compressive strengths (alumina
+        // 2 GPa, UHMWPE 20 MPa, aramid fabric across its weave 5 MPa).
+        // A ceramic cracked about a crater keeps a third of its strength:
+        // the fractured strength of the Johnson-Holmquist model for
+        // AD-995 alumina against its intact strength (B 0.31, A 0.93:
+        // Johnson and Holmquist 1994).
+        (name: "ceramic", density_kg_m3: 3200.0, strength_j_m3: 8.0e9, hardness: 0.85, brittle: true,
+            broken: 0.333,
+            modulus_mpa: 400000.0, poisson: 0.2, friction: 0.6,
+            damage: Some((knock_j: 5900.0, spall_m: 0.0, crush_mpa: 2000.0)),
+            look: (tones: ["#b3b3a8"], dyed: 0.6)),
+        (name: "polyethylene", density_kg_m3: 970.0, strength_j_m3: 4.0e9, hardness: 0.35, brittle: false,
+            modulus_mpa: 3000.0, poisson: 0.3, friction: 0.2,
+            damage: Some((knock_j: 21900.0, spall_m: 0.0, crush_mpa: 20.0)),
+            look: (tones: ["#d6d0c4"], dyed: 0.85)),
+        (name: "aramid", density_kg_m3: 1440.0, strength_j_m3: 1.5e9, hardness: 0.2, brittle: false,
+            modulus_mpa: 5.0, poisson: 0.3, friction: 0.6,
+            damage: Some((knock_j: 4850.0, spall_m: 0.0, crush_mpa: 5.0)),
+            look: (tones: ["#cbc78f"], dyed: 0.85)),
+        // An item's parts. Densities as the makers' and handbooks' (MatWeb:
+        // AISI 4140 quenched and tempered, parkerized or blued; aluminium
+        // 7075-T6, anodized; nylon 6/6 with 30 % glass; nylon 6/6 fibre,
+        // woven and as webbing; natural rubber; cotton gauze as packed;
+        // cartridge brass C26000, a case's; gilding metal C22000, a
+        // bullet's jacket); each strength the mild steel row's scaled by the
+        // yield strength (4140 at 655 MPa, 7075-T6 at 503, PA66-GF30 at 180,
+        // nylon fibre at 90 as woven, rubber at 20, gauze a few MPa, brass
+        // half hard at 360, gilding metal half hard at 345, against mild
+        // steel's 250). A painted part is mild steel; a wooden one wood; a
+        // ceramic one the armour's ceramic.
+        (name: "glass-filled nylon", density_kg_m3: 1370.0, strength_j_m3: 1.0e9, hardness: 0.3, brittle: false,
+            modulus_mpa: 9000.0, poisson: 0.35, friction: 0.2,
+            look: (tones: ["#333330"], dyed: 0.85)),
+        (name: "parkerized steel", density_kg_m3: 7850.0, strength_j_m3: 3.7e9, hardness: 0.8, brittle: false,
+            modulus_mpa: 205000.0, poisson: 0.29, friction: 0.65,
+            look: (tones: ["#454742"], dyed: 0.3)),
+        (name: "blued steel", density_kg_m3: 7850.0, strength_j_m3: 3.7e9, hardness: 0.8, brittle: false,
+            modulus_mpa: 205000.0, poisson: 0.29, friction: 0.65,
+            look: (tones: ["#242630"], dyed: 0.1)),
+        (name: "anodized aluminium", density_kg_m3: 2810.0, strength_j_m3: 2.8e9, hardness: 0.5, brittle: false,
+            modulus_mpa: 71700.0, poisson: 0.33, friction: 1.2,
+            look: (tones: ["#2e2e30"], dyed: 0.4)),
+        (name: "nylon fabric", density_kg_m3: 1140.0, strength_j_m3: 0.5e9, hardness: 0.1, brittle: false,
+            modulus_mpa: 5.0, poisson: 0.3, friction: 0.2,
+            look: (tones: ["#808080"], dyed: 1.0)),
+        (name: "nylon webbing", density_kg_m3: 1140.0, strength_j_m3: 0.5e9, hardness: 0.1, brittle: false,
+            modulus_mpa: 5.0, poisson: 0.3, friction: 0.2,
+            look: (tones: ["#4d4d42"], dyed: 0.9)),
+        (name: "rubber", density_kg_m3: 1100.0, strength_j_m3: 0.11e9, hardness: 0.05, brittle: false,
+            modulus_mpa: 3.0, poisson: 0.49, friction: 1.16,
+            look: (tones: ["#1a1a1a"], dyed: 0.85)),
+        (name: "gauze", density_kg_m3: 300.0, strength_j_m3: 0.02e9, hardness: 0.0, brittle: false,
+            modulus_mpa: 0.5, poisson: 0.3, friction: 0.3,
+            look: (tones: ["#ebe8de"], dyed: 0.9)),
+        (name: "brass", density_kg_m3: 8530.0, strength_j_m3: 2.0e9, hardness: 0.5, brittle: false,
+            modulus_mpa: 110000.0, poisson: 0.375, friction: 0.25,
+            look: (tones: ["#b88f47"], rough: 0.4, reflect: 0.5)),
+        (name: "gilding metal", density_kg_m3: 8800.0, strength_j_m3: 1.9e9, hardness: 0.45, brittle: false,
+            modulus_mpa: 115000.0, poisson: 0.307, friction: 0.25,
+            look: (tones: ["#bd7542"], rough: 0.4, reflect: 0.5)),
+        // The places' own materials (assets/data/gunfight.ron's themes,
+        // fixtures.ron's props). Concrete block: a hollow unit's masonry,
+        // between brick and drywall for what it stops, and it breaks by
+        // the fistful. A hedge's leaves and twigs stop nothing but sight
+        // and are chewed away; hay stops a pistol's round in a metre and
+        // little of a rifle's. Dry stone: a field wall's rubble. The
+        // floors' materials are what a floor is under a thing that hits
+        // it (carpet on board, tile on screed).
+        (name: "block", density_kg_m3: 1400.0, strength_j_m3: 55.0e6, hardness: 0.4, brittle: true,
+            modulus_mpa: 6000.0, poisson: 0.2, friction: 0.62,
+            damage: Some((knock_j: 420.0, spall_m: 0.11, crater_m: 0.07, crush_mpa: 8.0, bend_mpa: 0.5)),
+            look: (tones: ["#8f9389", "#7b7f76", "#a3a79c", "#6a6e66"],
+                lay: Bond(brick_m: (0.39, 0.19, 0.19), mortar_m: 0.012, bricks: [0, 1, 0, 2], mortar: 3))),
+        (name: "plywood", density_kg_m3: 600.0, strength_j_m3: 19.0e6, hardness: 0.2, brittle: false,
+            modulus_mpa: 9000.0, poisson: 0.3, friction: 0.4,
+            damage: Some((knock_j: 24.0, spall_m: 0.015, crater_m: 0.035, crush_mpa: 5.0, bend_mpa: 45.0, bend_across_mpa: Some(5.0))),
+            look: (tones: ["#c9ac82", "#b89a70", "#d8bd96", "#8e7350"],
+                lay: Planks(boards: [0, 1, 2], gap: 3, width_m: 0.6, gap_m: 0.006, grain_m: 0.3))),
+        (name: "hedge", density_kg_m3: 160.0, strength_j_m3: 2.5e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 20.0, poisson: 0.3, friction: 0.6,
+            damage: Some((knock_j: 70.0, spall_m: 0.04, crush_mpa: 0.5)),
+            look: (tones: ["#3f5a2e", "#2f4a28", "#4f6c3a", "#587a3f"], lay: Mottle(tones: [0, 1, 2, 1, 3]))),
+        (name: "hay", density_kg_m3: 140.0, strength_j_m3: 2.0e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 2.0, poisson: 0.3, friction: 0.5,
+            damage: Some((knock_j: 90.0, spall_m: 0.04, crush_mpa: 0.2)),
+            look: (tones: ["#b8a05a", "#9e8a4d", "#cdb672", "#866f3e"], lay: Mottle(tones: [0, 1, 2, 0, 3]))),
+        (name: "dry stone", density_kg_m3: 2200.0, strength_j_m3: 90.0e6, hardness: 0.6, brittle: true,
+            modulus_mpa: 20000.0, poisson: 0.2, friction: 0.65,
+            damage: Some((knock_j: 900.0, spall_m: 0.1, crater_m: 0.06, crush_mpa: 25.0, bend_mpa: 0.8)),
+            look: (tones: ["#83786a", "#6f6559", "#998d7c", "#5a5148"], lay: Mottle(tones: [0, 1, 2, 3, 0]))),
+        (name: "upholstery", density_kg_m3: 80.0, strength_j_m3: 1.0e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 0.5, poisson: 0.3, friction: 0.6,
+            damage: Some((knock_j: 60.0, spall_m: 0.02, crush_mpa: 0.2)),
+            look: (tones: ["#6b5a4a", "#5a6b7a", "#8a4f4f", "#3a3f45", "#d9d3c7", "#7a8a6a"], lay: Mottle(tones: [0, 1]))),
+        (name: "cardboard", density_kg_m3: 180.0, strength_j_m3: 4.0e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 80.0, poisson: 0.3, friction: 0.5,
+            damage: Some((knock_j: 40.0, spall_m: 0.02, crush_mpa: 0.3)),
+            look: (tones: ["#b79a6d", "#a58c60", "#c7ab82"], lay: Mottle(tones: [0, 1, 2, 0]))),
+        (name: "plastic", density_kg_m3: 950.0, strength_j_m3: 40.0e6, hardness: 0.2, brittle: false,
+            modulus_mpa: 1500.0, poisson: 0.35, friction: 0.4,
+            damage: Some((knock_j: 30.0, spall_m: 0.02, crush_mpa: 40.0)),
+            look: (tones: ["#3a3f45", "#d2d5d8", "#8a8f96", "#e8e8e4", "#c9a227", "#2f3338"], rough: 0.6)),
+        (name: "cloth", density_kg_m3: 500.0, strength_j_m3: 5.0e6, hardness: 0.0, brittle: false,
+            modulus_mpa: 200.0, poisson: 0.3, friction: 0.5,
+            damage: Some((knock_j: 15.0, spall_m: 0.02, crush_mpa: 1.0)),
+            look: (tones: ["#a33b3b", "#3b5aa3", "#3fa36a", "#d9c36c", "#d9d9cf"])),
+        (name: "carpet", density_kg_m3: 400.0, strength_j_m3: 8.0e6, hardness: 0.05, brittle: false,
+            modulus_mpa: 300.0, poisson: 0.3, friction: 0.6,
+            damage: Some((knock_j: 40.0, spall_m: 0.04, crush_mpa: 3.0)),
+            grip: Some((dry: (peak: 0.6, sliding: 0.55), wet: (peak: 0.5, sliding: 0.45))),
+            look: (tones: ["#4a5560", "#525d68", "#434e59", "#5a6470"], lay: Mottle(tones: [0, 1, 2, 3]))),
+        (name: "parquet", density_kg_m3: 650.0, strength_j_m3: 19.0e6, hardness: 0.2, brittle: false,
+            modulus_mpa: 9000.0, poisson: 0.3, friction: 0.4,
+            damage: Some((knock_j: 40.0, spall_m: 0.04, crush_mpa: 8.0)),
+            grip: Some((dry: (peak: 0.6, sliding: 0.55), wet: (peak: 0.4, sliding: 0.35))),
+            look: (tones: ["#8d6b48", "#7a5a3a", "#9d7a55", "#5a4128"],
+                lay: Planks(boards: [0, 1, 2], gap: 3, width_m: 0.08, gap_m: 0.004, grain_m: 0.25))),
+        (name: "tile", density_kg_m3: 2100.0, strength_j_m3: 150.0e6, hardness: 0.65, brittle: true,
+            modulus_mpa: 30000.0, poisson: 0.2, friction: 0.5,
+            damage: Some((knock_j: 200.0, spall_m: 0.04, crater_m: 0.04, crush_mpa: 60.0)),
+            grip: Some((dry: (peak: 0.55, sliding: 0.5), wet: (peak: 0.3, sliding: 0.25))),
+            look: (tones: ["#c9c4b8", "#b8b3a6", "#d8d4c9", "#8e8a80"],
+                lay: Bond(brick_m: (0.3, 0.3, 1.0), mortar_m: 0.008, bricks: [0, 1, 2], mortar: 3))),
+        (name: "linoleum", density_kg_m3: 1200.0, strength_j_m3: 20.0e6, hardness: 0.1, brittle: false,
+            modulus_mpa: 2000.0, poisson: 0.35, friction: 0.5,
+            damage: Some((knock_j: 40.0, spall_m: 0.04, crush_mpa: 10.0)),
+            grip: Some((dry: (peak: 0.6, sliding: 0.55), wet: (peak: 0.35, sliding: 0.3))),
+            look: (tones: ["#a7b0a0", "#98a191"], lay: Mottle(tones: [0, 1, 0, 0]))),
+    ],
+    // The pairs measured (static, clean and dry; ToolBox's unless said).
+    pairs: [
+        (between: ("wood", "concrete"), friction: 0.62),
+        (between: ("wood", "brick"), friction: 0.6),
+        // Wood on clean metal, 0.2 to 0.6.
+        (between: ("wood", "mild steel"), friction: 0.4),
+        // Concrete cast against as-rolled steel (ACI 318-19).
+        (between: ("mild steel", "concrete"), friction: 0.7),
+        // Rubber on dry concrete 0.6 to 0.85; on dry asphalt 0.9.
+        (between: ("rubber", "concrete"), friction: 0.72),
+        (between: ("rubber", "asphalt"), friction: 0.9),
+        (between: ("brass", "mild steel"), friction: 0.51),
+        (between: ("brass", "cast iron"), friction: 0.3),
+        // Copper on steel (gilding metal is 95 % copper).
+        (between: ("gilding metal", "mild steel"), friction: 0.53),
+        // Glass on metal, 0.5 to 0.7.
+        (between: ("glass", "mild steel"), friction: 0.6),
+        (between: ("anodized aluminium", "mild steel"), friction: 0.61),
+        (between: ("glass-filled nylon", "mild steel"), friction: 0.4),
+        (between: ("polyethylene", "mild steel"), friction: 0.2),
+        // Skin on metals, 0.8 to 1.0.
+        (between: ("skin", "mild steel"), friction: 0.9),
+        // Clothes on a seat's cover (the body's skin wears its clothes; a
+        // seat's tyre rubber stands for its foam and its cover): denim on
+        // vinyl 0.61, on a nylon cover 0.55 (Scott and Bush 2023, J.
+        // Biomech. 147, 111450, static).
+        (between: ("skin", "tyre rubber"), friction: 0.6),
+    ],
+)

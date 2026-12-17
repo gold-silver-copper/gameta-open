@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8">
+        <title>ENSDF | Evaluated Nuclear Structure Data File</title>
+        <meta name="description" content="ENSDF contains recommended nuclear structure and decay data for all the known nuclides, which are obtained following a critical review of all available experimental data, supplemented with systematic trend studies and theoretical models.">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="icon" type="image/svg+xml" href="/common/images/NNDC_Barn_Logomark_RGB.svg">
+        <link rel="alternate icon" href="/common/images/favicon.ico">
+        <link rel="stylesheet" href="/common/styles/style.css">
+        <link rel="stylesheet" href="./styles/style.css">
+        <link rel="stylesheet" href="/common/styles/lib/all.min.css">
+        <script async src="https://www.googletagmanager.com/gtag/js?id=G-YHJEESZ0JV"></script>
+        <script>
+            window.dataLayer = window.dataLayer || [];
+            function gtag(){dataLayer.push(arguments);}
+            gtag('js', new Date());
+
+            gtag('config', 'G-YHJEESZ0JV');
+        </script>
+    </head>
+    <body>
+        <header id="header">
+        </header>
+        <main>
+            <div class="top">
+                <div class="description content">
+                    <h1>Evaluated Nuclear Structure Data File (ENSDF)</h1>
+                    <p>
+                        Contains recommended nuclear structure and decay data for all the known nuclides, 
+                        which are obtained following a critical review of all available experimental data, 
+                        supplemented with systematic trend studies and theoretical models.    
+                        ENSDF data include (i) nuclear level properties, such as observation source, 
+                        energy, half-life, decay modes, spin and parity; (ii) gamma ray energies, 
+                        intensities, multipolarities, mixing ratios and conversion coefficients; (iii) 
+                        nuclear radiation energy and intensity as well as radiation-specific data for 
+                        different radiation types, such as such as gammas, alphas, betas and neutrons.  
+                        Data for about 220 nuclides are fully evaluated each year; additionally, many 
+                        datasets are partially updated each year.  Nearly all the evaluation work is 
+                        supported by the US Nuclear Data Program.  The National Nuclear Data Center at
+                        Brookhaven National Laboratory is responsible for coordinating the evaluation
+                        effort as well as its web and journal dissemination.
+                    </p>
+                    <div class="cta-buttons">
+                        <a class="cta-button" href="/ensdf/">
+                            Search ENSDF Data<i class="fas fa-arrow-right"></i>
+                        </a>
+                        <a class="cta-button cta-button-secondary" href="/ensdf/schema/">
+                            View ENSDF Schema <i class="fas fa-arrow-right"></i>
+                        </a>
+                    </div>
+                </div>
+                <div class="sidebar imageholder">
+                    <img id="prism" src="images/ensdfprism1080.png" alt="ensdf prism"> 
+                </div>
+            </div>
+            <div class="banner">
+                <div class="card">
+                    <p>20,118</p>
+                    <div class="icon">
+                        <i class="fas fa-database"></i>
+                    </div>
+                    <p>Datasets</p>
+                </div>
+                <div class="card">
+                    <p>3,445</p>
+                    <div class="icon">
+                        <i class="fas fa-cubes"></i>            
+                    </div>
+                    <p>Nuclides</p>
+                </div>
+                <div class="card">
+                    <p>4,516</p>
+                    <div class="icon">
+                        <i class="fas fa-radiation"></i>
+                    </div>
+                    <p>Decays</p>
+                </div>
+                <div class="card">
+                    <p>11,377</p>
+                    <div class="icon">
+                        <i class="fas fa-atom"></i>
+                    </div>
+                    <p>Reactions</p>
+                </div>
+                <div class="card">
+                    <p>300</p>
+                    <div class="icon">
+                        <i class="fas fa-link"></i>          
+                    </div>
+                    <p>Mass Chains</p>
+                </div>
+            </div>
+            <div class="content">
+                <div>
+                    <div class="table_header">
+                        <p>Deposition Summary</p>
+                    </div>
+                    <table>
+                        <tr>
+                        <td>Depositor:</td>
+                        <td>Elizabeth Ricard-McCutchan</td>
+                        </tr>
+                        <tr>
+                        <td>Contact:</td>
+                        <td>mccutchan@bnl.gov</td>
+                        </tr>
+                        <tr>
+                        <td>Deposition date:</td>
+                        <td>2022/02/14</td>
+                        </tr>
+                        <tr>
+                        <td>Last modified:</td>
+                        <td>2026/12/07</td>
+                        </tr>
+                        <tr>
+                        <td>DOI:</td>
+                        <td>10.18139/nndc.ensdf/1845010</td>
+                        </tr>
+                    </table>   
+                </div>
+                <div>
+                    <div class="table_header">
+                        <p>Latest Dataset <i class="far fa-file-archive"></i></p>
+                    </div>
+                    <table id="latestDataset" class="dataset-table">
+                        <tr>
+                            <th>File</th>
+                            <th>Date</th>
+                            <th></th>
+                        </tr>
+                    </table>   
+                </div>
+                <div id="archivedDatasets">
+                    <div class="table_header">
+                        <p>Archived Datasets <i class="far fa-file-archive"></i></p>
+                    </div>
+                    <button onclick="toggleCollapsible(event)" class="collapsible">2021<i class="fas fa-plus-square"></i></button>
+                    <div class="collapsible-content">
+                        <table class="dataset-table">
+                            <tr>
+                                <th>File</th>
+                                <th>Date</th>                        
+                                <th></th>
+                            </tr>
+                            <tr>
+                                <td>ensdf_21101_300.zip</td>
+                                <td>yyyy/mm/dd</td>
+                                <td class=download-button><i class="fas fa-download"></i><p>Download</p></td>
+                            </tr>
+                            <tr>
+                                <td>ensdf_21101_300.zip</td>
+                                <td>yyyy/mm/dd</td>
+                                <td class=download-button><i class="fas fa-download"></i><p>Download</p></td>
+                            </tr>
+                            <tr>
+                                <td>ensdf_21101_300.zip</td>
+                                <td>yyyy/mm/dd</td>
+                                <td class=download-button><i class="fas fa-download"></i><p>Download</p></td>
+                            </tr>
+                            <tr>
+                                <td>ensdf_21101_300.zip</td>
+                                <td>yyyy/mm/dd</td>
+                                <td class=download-button><i class="fas fa-download"></i><p>Download</p></td>
+                            </tr>
+                            <tr>
+                                <td>ensdf_21101_300.zip</td>
+                                <td>yyyy/mm/dd</td>
+                                <td class=download-button><i class="fas fa-download"></i><p>Download</p></td>
+                            </tr>
+                        </table>
+                    </div>
+                    <button onclick="toggleCollapsible(event)" class="collapsible">2020<i class="fas fa-plus-square"></i></button>
+                    <div class="collapsible-content">
+                        <table class="dataset-table">
+                            <tr>
+                                <th>File</th>
+                                <th>Date</th>
+                                <th></th>
+                            </tr>
+                            <tr>
+                                <td>ensdf_21101_300.zip</td>
+                                <td>yyyy/mm/dd</td>
+                                <td class=download-button><i class="fas fa-download"></i><p>Download</p></td>
+                            </tr>
+                            <tr>
+                                <td>ensdf_21101_300.zip</td>
+                                <td>yyyy/mm/dd</td>
+                                <td class=download-button><i class="fas fa-download"></i><p>Download</p></td>
+                            </tr>
+                            <tr>
+                                <td>ensdf_21101_300.zip</td>
+                                <td>yyyy/mm/dd</td>
+                                <td class=download-button><i class="fas fa-download"></i><p>Download</p></td>
+                            </tr>
+                            <tr>
+                                <td>ensdf_21101_300.zip</td>
+                                <td>yyyy/mm/dd</td>
+                                <td class=download-button><i class="fas fa-download"></i><p>Download</p></td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="sidebar">
+                <div>
+                    <div class="table_header">
+                        <p>Dataset Details</p>
+                    </div>
+                    <table>
+                        <tr>
+                            <td>Total Datasets:</td>
+                            <td>20,118</td>
+                        </tr>
+                        <tr>
+                            <td>Nuclides:</td>
+                            <td>3,445</td>
+                        </tr>
+                        <tr>
+                            <td>Decays:</td>
+                            <td>4,516</td>
+                        </tr>
+                        <tr>
+                            <td>Reactions:</td>
+                            <td>11,377</td>
+                        </tr>
+                        <tr>
+                            <td>Mass Chains:</td>
+                            <td>300</td>
+                        </tr>
+                    </table>   
+                </div>
+                <div>
+                    <div class="table_header">
+                        <p>Publication Details</p>
+                    </div>
+                    <table>
+                        <tr>
+                        <td>Journal:</td>
+                        <td>Nuclear Data Sheets</td>
+                        </tr>
+                        <tr>
+                        <td>Editor:</td>
+                        <td>E.A. McCutchan</td>
+                        </tr>
+                        <tr>
+                        <td>URL:</td>
+                        <td><a href="https://www.nndc.bnl.gov/nds/">www.nndc.bnl.gov/nds/</a></td>
+                        </tr>
+                    </table>   
+                </div>  
+            </div>
+        </main>
+        <footer id="footer"> 
+        </footer> 
+    </body>
+    <script src="/common/js/nndcMenu.js"></script>
+    <script src="./js/ui.js" async defer></script>
+</html>

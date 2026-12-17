@@ -1,0 +1,18 @@
+# LEBEN: biology, shown running. Every scene runs a real simulation;
+# the picture is its state, the score hears its numbers.
+title LEBEN
+bpm 120
+music lernen
+# set | bars | mood | tint | sepia | cut | year | title | line
+bio.titel | 8 | dawn | steel | 0.0 | fade |  | L E B E N | life, from the cell up
+bio.zelle | 10 | elegy | steel | 0.0 | fade | I | Zelle | the cell and its parts
+bio.mitose | 10 | march | steel | 0.0 | dissolve | II | Mitose | one cell becomes two
+bio.neuron | 10 | march | steel | 0.0 | dissolve | III | Aktionspotential | the nerve fires
+bio.herz | 10 | elegy | steel | 0.0 | dissolve | IV | Herz | four chambers, one rhythm
+bio.muskel | 10 | march | steel | 0.0 | dissolve | V | Muskel | filaments sliding
+bio.schwarm | 10 | elegy | steel | 0.0 | dissolve | VI | Schwarm | birds and fish move as one
+bio.wachstum | 10 | battle | steel | 0.0 | dissolve | VII | Morphogenese | patterns grow from chemistry
+bio.oekosystem | 10 | battle | steel | 0.0 | dissolve | VIII | Räuber und Beute | populations rise and fall
+bio.evolution | 10 | march | steel | 0.0 | dissolve | IX | Evolution | variation and selection
+bio.immunsystem | 10 | requiem | steel | 0.0 | dissolve | X | Immunsystem | the body finds the stranger
+bio.finale | 12 | triumph | steel | 0.0 | dissolve |  | Ende | 

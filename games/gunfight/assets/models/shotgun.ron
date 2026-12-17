@@ -1,0 +1,11 @@
+// A pump shotgun: a long receiver and barrel over the tube, the pump
+// (wood) on the tube, a wooden stock.
+(steps: [
+    (Box((-11, -1, 0), (-4, 0, 3)), Add(Wood, 0)),
+    (Box((-11, -2, -1), (-10, 1, 4)), Add(Wood, -1)),
+    (Box((-4, -2, 0), (7, 1, 4)), Add(Metal, 0)),
+    (Box((-2, -1, -3), (0, 0, -1)), Add(Wood, 0)),
+    (Bar((8.0, 0.0, 3.5), (19.0, 0.0, 3.5), 1.2), Add(Metal, 0)),
+    (Bar((8.0, 0.0, 1.5), (16.0, 0.0, 1.5), 1.2), Add(Metal, -1)),
+    (Box((9, -2, 0), (13, 1, 2)), Add(Wood, 0)),
+], points: { "muzzle": (20.0, 0.0, 3.5), "support": (11.0, 0.0, 1.5), "rail": (2.0, 0.0, 5.0), "under": (11.0, 0.0, -1.0) })

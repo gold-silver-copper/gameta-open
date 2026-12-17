@@ -1,0 +1,19 @@
+[package]
+name = "mixer"
+description = "The machine that plays a song: a pure compile to a plan in frames, an engine whose step renders one quantum without allocating, freeing or locking, and the host side of its thread boundary."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+rtrb.workspace = true
+song.workspace = true
+
+[dev-dependencies]
+assert_no_alloc.workspace = true
+
+[[example]]
+name = "mixer-cost"
+path = "examples/cost.rs"
+
+[lints]
+workspace = true

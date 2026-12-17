@@ -1,0 +1,32 @@
+// How long the hands' tasks take whose time is neither a movement's nor
+// an item's (a treatment: medical.ron),
+// in seconds (crates/sim/src/tasks/mod.rs). No published measures for
+// most: a reach to the hip and back is under a second.
+(
+    // A gun drawn from its sling into the hands, and slung again.
+    draw_s: 0.5,
+    sling_s: 0.4,
+    // An item taken from its pouch into the hands, and put back.
+    ready_s: 0.9,
+    put_away_s: 0.8,
+    // A magazine changed, the old one kept or let drop free, and the
+    // action worked by hand.
+    reload_s: 2.2,
+    emergency_reload_s: 1.6,
+    rack_s: 0.55,
+    // A belt changed: the cover up, the box off, a new one on, the belt
+    // laid in, the cover down, charged; a drum wound home a little longer.
+    belt_reload_s: 6.5,
+    drum_more_s: 1.2,
+    // A grenade's arm drawn back before it is let go: 0.3 s for a lob
+    // across a room, 0.5 s for the hardest an arm throws (some 30 m).
+    throw_least_s: 0.3,
+    throw_most_s: 0.5,
+    // The trigger hand's thumb to the selector and round.
+    fire_mode_s: 0.35,
+    // An item carried by the hand from one place to another (pouch to
+    // pouch, a body's rig to one's own, a part onto the gun), and one
+    // picked up off the floor: a stoop and back.
+    move_s: 0.7,
+    pick_up_s: 1.0,
+)

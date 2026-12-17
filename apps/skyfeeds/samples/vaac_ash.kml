@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+<Document>
+ <name>SANGAY Eruption</name>
+        <open>1</open>
+        <description>Observed and Forecast Ash for SANGAY</description>
+<Style id="transRedPoly">
+                <LineStyle>
+                        <width>1.5</width>
+                </LineStyle>
+                <PolyStyle>
+                        <color>7d0000ff</color>
+                </PolyStyle>
+        </Style>
+        <Style id="transYellowPoly">
+                <LineStyle>
+                        <width>1.5</width>
+                </LineStyle>
+                <PolyStyle>
+                        <color>7d00ffff</color>
+                </PolyStyle>
+        </Style>
+        <Style id="transGreenPoly">
+                <LineStyle>
+                        <width>1.5</width>
+                </LineStyle>
+                <PolyStyle>
+                        <color>7f00ff00</color>
+                </PolyStyle>
+        </Style>
+	<Style id="transBluePoly">
+                <LineStyle>
+                        <width>1.5</width>
+                </LineStyle>
+                <PolyStyle>
+                        <color>7dff0000</color>
+                </PolyStyle>
+        </Style>
+	 <Style id="downArrowIcon">
+                <IconStyle>
+                        <Icon>
+                                <href>http://maps.google.com/mapfiles/kml/pal4/icon28.png</href>
+                        </Icon>
+                </IconStyle>
+        </Style>
+
+
+<Folder>
+   <name>Observed Ash</name>
+<description>Valid at: 15/0300Z</description><Placemark>
+   <name>VA to FL200</name>
+<visibility>0</visibility>
+                <styleUrl>#transRedPoly</styleUrl>
+                <Polygon>
+				<extrude>1</extrude>
+                                <tessellate>1</tessellate>
+                                <altitudeMode>absolute</altitudeMode>
+                                <outerBoundaryIs>
+                                        <LinearRing>
+                                        <coordinates>
+ -78.42,-1.93,6097.56097560976 -78.33,-2.00,6097.56097560976 -78.33,-2.02,6097.56097560976 -78.43,-1.98,6097.56097560976 -78.42,-1.93,6097.56097560976
+                 </coordinates>
+                </LinearRing>
+               </outerBoundaryIs>
+              </Polygon>
+	   </Placemark>
+	</Folder><Folder>
+   <name>6hr Forecast Ash</name>
+<description>Valid until: 15/0900Z</description><Placemark>
+   <name>VA to FL200</name>
+<visibility>0</visibility>
+                <styleUrl>#transYellowPoly</styleUrl>
+                <Polygon>
+				<extrude>1</extrude>
+                                <tessellate>1</tessellate>
+                                <altitudeMode>absolute</altitudeMode>
+                                <outerBoundaryIs>
+                                        <LinearRing>
+                                        <coordinates>
+ -78.33,-2.00,6097.56097560976 -78.33,-2.02,6097.56097560976 -78.47,-2.08,6097.56097560976 -78.50,-2.03,6097.56097560976 -78.33,-2.00,6097.56097560976
+                 </coordinates>
+                </LinearRing>
+               </outerBoundaryIs>
+              </Polygon>
+	   </Placemark>
+	</Folder><Folder>
+   <name>12hr fcst Ash</name>
+<description>Valid until: 15/1500Z</description><Placemark>
+   <name>VA to FL200</name>
+<visibility>0</visibility>
+                <styleUrl>#transBluePoly</styleUrl>
+                <Polygon>
+				<extrude>1</extrude>
+                                <tessellate>1</tessellate>
+                                <altitudeMode>absolute</altitudeMode>
+                                <outerBoundaryIs>
+                                        <LinearRing>
+                                        <coordinates>
+ -78.33,-2.00,6097.56097560976 -78.33,-2.02,6097.56097560976 -78.47,-2.10,6097.56097560976 -78.50,-2.03,6097.56097560976 -78.33,-2.00,6097.56097560976
+                 </coordinates>
+                </LinearRing>
+               </outerBoundaryIs>
+              </Polygon>
+	   </Placemark>
+	</Folder>
+</Document>
+</kml>

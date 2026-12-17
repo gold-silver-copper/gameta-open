@@ -1,0 +1,19 @@
+# MASCHINE: German mechanical engineering, a demo. One raymarching shader,
+# twelve machines, minimal techno at 125 bpm; everything turns on the beat.
+# Clean studio colour (no sepia), cuts within a movement dissolve.
+title MASCHINE
+bpm 125
+music electro
+# set                    | bars | mood    | tint  | sepia | cut      | year | title              | line
+maschine.titel           | 8    | dawn    | steel | 0.0   | fade     |      | M A S C H I N E    | a demo of German engineering
+maschine.zahnraeder      | 8    | elegy   | steel | 0.0   | fade     | I    | Zahnräder          | gears: the first machine
+maschine.uhrwerk         | 8    | elegy   | steel | 0.0   | dissolve | II   | Uhrwerk            | a watch movement, a tourbillon turning once a bar
+maschine.viertakt        | 8    | march   | steel | 0.0   | fade     | III  | Viertaktmotor      | suck, squeeze, bang, blow: firing order 1-3-4-2
+maschine.differential    | 6    | march   | steel | 0.0   | dissolve | IV   | Differentialgetriebe | two wheels, two speeds, one shaft
+maschine.lokomotive      | 8    | battle  | steel | 0.0   | fade     | V    | Dampflokomotive    | rods, wheels and steam
+maschine.turbine         | 8    | battle  | steel | 0.0   | dissolve | VI   | Strahltriebwerk    | the jet engine, intake to exhaust
+maschine.planeten        | 6    | requiem | steel | 0.0   | fade     | VII  | Planetengetriebe   | sun, planets and ring
+maschine.drehbank        | 6    | march   | steel | 0.0   | dissolve | VIII | Drehbank           | a hundredth of a millimetre
+maschine.zeppelin        | 8    | elegy   | steel | 0.0   | fade     | IX   | Luftschiff         | rings of girders, a keel, the gas cells
+maschine.wankel          | 8    | battle  | steel | 0.0   | fade     | X    | Kreiskolbenmotor   | Felix Wankel's rotary engine
+maschine.finale          | 12   | triumph | steel | 0.0   | fade     |      | Ende               | made of light, run on the beat

@@ -1,0 +1,17 @@
+# RECHENMASCHINE: from the stepped drum to the relay computer.
+title RECHENMASCHINE
+bpm 125
+music electro
+# set | bars | mood | tint | sepia | cut | year | title | line
+rechen.titel            | 8    | dawn    | steel | 0.0   | fade     |      | R E C H E N M A S C H I N E | the machines that count
+rechen.staffelwalze     | 8    | elegy   | steel | 0.0   | fade     | I    | Staffelwalze | Leibniz's stepped drum
+rechen.sprossenrad      | 6    | march   | steel | 0.0   | dissolve | II   | Sprossenrad | the pinwheel: teeth that come and go
+rechen.zehnerubertrag   | 8    | march   | steel | 0.0   | fade     | III  | Zehnerübertrag | the carry: nine becomes zero, one moves on
+rechen.rechenschieber   | 8    | battle  | steel | 0.0   | fade     | IV   | Rechenschieber | logarithms on a slide
+rechen.walzen           | 6    | elegy   | steel | 0.0   | dissolve | V    | Walzenschaltung | rotors stepping like an odometer
+rechen.lochkarte        | 8    | march   | steel | 0.0   | fade     | VI   | Lochkarte | the punched card and its pins
+rechen.relais           | 8    | battle  | steel | 0.0   | fade     | VII  | Relais | a coil, an armature, a click
+rechen.addierwerk       | 6    | elegy   | steel | 0.0   | dissolve | VIII | Addierwerk | binary addition in relays
+rechen.trommel          | 8    | battle  | steel | 0.0   | fade     | IX   | Magnettrommel | memory on a spinning drum
+rechen.roehre           | 8    | requiem | steel | 0.0   | fade     | X    | Elektronenröhre | the valve and the flip-flop
+rechen.finale           | 12   | triumph | steel | 0.0   | fade     |      | Ende | the machine that thinks in ones and zeros

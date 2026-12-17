@@ -1,0 +1,6 @@
+// A boonie hat: a soft crown and a wide brim.
+(steps: [
+    (Round((0.0, 0.0, 2.0), (3.6, 3.6, 2.2)), Add(Helmet, 0)),
+    (Box((-9, -9, -9), (9, 9, 1)), Cut),
+    (Round((0.0, 0.0, 1.5), (5.5, 5.5, 0.8)), Add(Helmet, -1)),
+])

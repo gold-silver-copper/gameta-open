@@ -1,0 +1,23 @@
+# Identity decisions the rules could not make: a source's term that means a
+# pinned Wikidata item but is neither its sitelink nor its exact, unique label
+# or alias. One `[[line]]` each:
+#
+#   [[line]]
+#   term = "the term as the source prints it"
+#   source = "openstax:biology-2e:m66621"   # the source key in sources.lock
+#   concept = "Q383566"                      # a pinned item
+#   evidence = "why: the source's sentence or the item's statement"
+#   proposed_by = "the proposing model's family"
+#   approved_by = ""                         # another family's; empty until approved
+#
+# The build uses every line; `cargo xtask check --strict` fails while any line
+# has no `approved_by`. An alias is never matched by the rules: a term that
+# is only an item's alias needs a line here.
+
+[[line]]
+term = "Faraday’s constant"
+source = "openstax:chemistry-2e:m68824"
+concept = "Q192819"
+evidence = "Q192819 (label \"Faraday constant\") has the English alias \"Faraday’s constant\"; the glossary entry fs-idp41925664 reads \"charge on 1 mol of electrons; F = 96,485 C/mol e−\", the item's quantity"
+proposed_by = "claude-opus"
+approved_by = "gpt-astra"

@@ -1,0 +1,228 @@
+# Why each loose end the census still finds stays: kind, lens (a key, @mathematics, @physics or *),
+# what (as the census writes it, or *), the reason. The first rule that matches an entry is its reason.
+# A rule no entry matches is taken off; an entry no rule matches fails the census's test.
+slider-no-letter	arrhenius	Celsius temperature	Sets the Celsius temperature θ; the law's T is the kelvin temperature, which temperature's own law makes of θ, so θ is not T.
+slider-no-letter	boiling-elevation	bath temperature	Sets the bath's temperature; the law's T_b is the rise of the boiling point, not the bath's.
+slider-no-letter	bond-enthalpy	first atom	Sets first atom; the letters of its pinned law bond-energy are g, H, ΔH°, and none of them is the quantity this slider sets.
+slider-no-letter	bond-enthalpy	second atom	Sets second atom; the letters of its pinned law bond-energy are g, H, ΔH°, and none of them is the quantity this slider sets.
+slider-no-letter	bond-enthalpy	stiffness at the bottom	Sets stiffness at the bottom; the letters of its pinned law bond-energy are g, H, ΔH°, and none of them is the quantity this slider sets.
+slider-no-letter	bond-enthalpy	the well's depth	Sets the well's depth; the letters of its pinned law bond-energy are g, H, ΔH°, and none of them is the quantity this slider sets.
+slider-no-letter	bond-vibration	first atom	Sets one atom's mass; the law's m is the pair's reduced mass, which the lens works out of both.
+slider-no-letter	bond-vibration	second atom	Sets one atom's mass; the law's m is the pair's reduced mass, which the lens works out of both.
+slider-no-letter	buffer	base added, of the acid	Sets base added, of the acid; the letters of its pinned law henderson-hasselbalch are K_a, and none of them is the quantity this slider sets.
+slider-no-letter	buffer	pKa	Sets pKa, −log₁₀ of the law's K_a: the law card reads K_a, not pKa.
+slider-no-letter	calorimetry	bath heat capacity	Sets bath heat capacity; the letters of its pinned law calorimeter-energy are q_substance M, q_substance W, and none of them is the quantity this slider sets.
+slider-no-letter	calorimetry	sample energy change	Sets sample energy change; the letters of its pinned law calorimeter-energy are q_substance M, q_substance W, and none of them is the quantity this slider sets.
+slider-no-letter	catalyst	barrier lowered by	Sets how far the barrier is lowered, a difference of E_a, not the law's E_a itself.
+slider-no-letter	chirality	analyser turned by	Sets analyser turned by; the letters of its pinned law specific-rotation are α, l, c, and none of them is the quantity this slider sets.
+slider-no-letter	chirality	share of (S)-lactic acid	Sets share of (S)-lactic acid; the letters of its pinned law specific-rotation are α, l, c, and none of them is the quantity this slider sets.
+slider-no-letter	chromatography	first kind leaves the plate	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "first kind leaves the plate".
+slider-no-letter	chromatography	second kind leaves the plate	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "second kind leaves the plate".
+slider-no-letter	concentration-cell	Zn²⁺, right	Sets one beaker's Zn²⁺; the law's Q is the ratio of the two, not either one.
+slider-no-letter	concentration-cell	Zn²⁺, left	Sets one beaker's Zn²⁺; the law's Q is the ratio of the two, not either one.
+slider-no-letter	distillation	pure A's vapour pressure	Sets the pure liquid's vapour pressure, P°_A; the law card reads the law's letters as P_A (the pressure over the solution) and X_A, so P°_A has no letter of its own there.
+slider-no-letter	distillation	pure B's vapour pressure	Sets B's pure vapour pressure; the pinned law (Raoult's, written for A) has no letter for B.
+slider-no-letter	electron-geometry	equivalent domains	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "equivalent domains".
+slider-no-letter	electron-geometry	view rotation	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "view rotation".
+slider-no-letter	entropy-of-mixing	molecules of A	Sets molecules of A; the letters of its pinned law entropy-microstates are S, S_f, S_i, k, W_f, W_i, and none of them is the quantity this slider sets.
+slider-no-letter	equilibrium	backward k	Sets backward k; the letters of its pinned law reaction-quotient are Q_c, x, y, m, n, Q, and none of them is the quantity this slider sets.
+slider-no-letter	equilibrium	forward barrier	Sets forward barrier; the letters of its pinned law reaction-quotient are Q_c, x, y, m, n, Q, and none of them is the quantity this slider sets.
+slider-no-letter	equilibrium	temperature	Sets temperature; the letters of its pinned law reaction-quotient are Q_c, x, y, m, n, Q, and none of them is the quantity this slider sets.
+slider-no-letter	free-energy	backward k	Sets backward k; the letters of its pinned law free-energy-quotient are G, R, T, Q, and none of them is the quantity this slider sets.
+slider-no-letter	free-energy	forward barrier	Sets forward barrier; the letters of its pinned law free-energy-quotient are G, R, T, Q, and none of them is the quantity this slider sets.
+slider-no-letter	free-energy	temperature	Sets T, a letter of free-energy's law, but the slider is equilibrium's own (the two share their sliders) and equilibrium's law, the reaction quotient, has no T: given T it would be a letter not in that law.
+slider-no-letter	freezing-depression	bath temperature	Sets the bath's temperature; the law's T_f is the lowering of the freezing point, not the bath's.
+slider-no-letter	galvanic-cell	opposing voltage	Sets opposing voltage; the letters of its pinned law nernst-cell are E_cell, R, T, n, F, Q, and none of them is the quantity this slider sets.
+slider-no-letter	gel	large molecule's radius	Sets the large molecule's radius, the r of Stokes's drag, which the small molecule's slider already carries: one letter for two sliders is refused (a letter twice).
+slider-no-letter	gel	voltage along the gel	Sets voltage along the gel; the letters of its pinned law stokes-drag are F_s, r, η, v, and none of them is the quantity this slider sets.
+slider-no-letter	henry	carbon dioxide	Sets carbon dioxide; the letters of its pinned law henry are C_g, k, P_g, and none of them is the quantity this slider sets.
+slider-no-letter	hess-cycle	B formation enthalpy	Sets B's enthalpy of formation, an H_f of the law, as the next slider sets C's: one letter for two sliders is refused (a letter twice).
+slider-no-letter	hess-cycle	C formation enthalpy	Sets C's enthalpy of formation, an H_f of the law, as the slider before sets B's: one letter for two sliders is refused (a letter twice).
+slider-no-letter	hund	electrons in it	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "electrons in it".
+slider-no-letter	hund	subshell l (p 1, d 2)	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "subshell l (p 1, d 2)".
+slider-no-letter	hybridisation	hybrids made	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "hybrids made".
+slider-no-letter	intermolecular-forces	charge at each end	Sets charge at each end; the letters of its pinned law keesom-energy are U, μ_1, μ_2, ε_0, ε_r, k_B, T, r, and none of them is the quantity this slider sets.
+slider-no-letter	intermolecular-forces	each molecule's polarisability	Sets each molecule's polarisability; the letters of its pinned law keesom-energy are U, μ_1, μ_2, ε_0, ε_r, k_B, T, r, and none of them is the quantity this slider sets.
+slider-no-letter	ir-band	second atom mass	Sets second atom mass; the letters of its pinned law ir-wavenumber are v, λ, and none of them is the quantity this slider sets.
+slider-no-letter	limiting-reagent	N₂ weighed	Sets N₂ weighed; the letters of its pinned law silicon-nitride-stoichiometry are s, g, and none of them is the quantity this slider sets.
+slider-no-letter	limiting-reagent	Si weighed	Sets Si weighed; the letters of its pinned law silicon-nitride-stoichiometry are s, g, and none of them is the quantity this slider sets.
+slider-no-letter	mass-spec	chlorine	Sets chlorine; the letters of its pinned law cyclotron-radius are r, m, v, q, B, and none of them is the quantity this slider sets.
+slider-no-letter	molecular-orbitals	electrons shared	Its pinned law, the bond order, writes its terms in words: the law card reads no letters.
+slider-no-letter	molecular-orbitals	nuclei apart	Its pinned law, the bond order, writes its terms in words: the law card reads no letters.
+slider-no-letter	molecular-polarity	view rotation	Sets view rotation; the letters of its pinned law bond-dipole are μ, and none of them is the quantity this slider sets.
+slider-no-letter	moles	element	Sets element; the letters of its pinned law molar-mass are ℳ, m, n, and none of them is the quantity this slider sets.
+slider-no-letter	moles	sample weighed	Sets the sample's mass, the law's m; given the letter, the pinned quantity mass would be shown here in grams beside every other lens's kilograms (a quantity in two units), so it waits for one unit of mass a lens can show in grams.
+slider-no-letter	nernst	K⁺ inside	Sets the concentration inside; the law writes the concentrations in brackets, [K⁺], which the law card does not read as letters (its letters are E, R, T, z, F).
+slider-no-letter	nernst	K⁺ outside	Sets the concentration outside; the law writes the concentrations in brackets, [K⁺], which the law card does not read as letters (its letters are E, R, T, z, F).
+slider-no-letter	nmr-multiplet	equivalent neighbours	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "equivalent neighbours".
+slider-no-letter	orbital	level	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "level".
+slider-no-letter	orbitals	level n	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "level n".
+slider-no-letter	orbitals	turns about z, m	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "turns about z, m".
+slider-no-letter	orbitals	turns l	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "turns l".
+slider-no-letter	osmosis	solute particles	Sets a count of particles in the cell; the law's M is a molar concentration, which the lens works out of that count.
+slider-no-letter	plating	voltage	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "voltage".
+slider-no-letter	redox	Ag⁺ in the solution	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "Ag⁺ in the solution".
+slider-no-letter	second-order	[A] at the start	Sets [A] at the start; the lens's pinned law is Arrhenius's, whose A is the frequency factor, not a concentration.
+slider-no-letter	shared-electron	pulled from its rest	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "pulled from its rest".
+slider-no-letter	shared-electron	waves out of phase	The lens pins no equation (its writer's report says where the corpus was searched), so there is no letter to give "waves out of phase".
+slider-no-letter	sn1	[Nu⁻] reservoir	Sets [Nu⁻] reservoir; the letters of its pinned law sn1-rate are k, and none of them is the quantity this slider sets.
+slider-no-letter	sn2	[OH⁻] at start	Sets [OH⁻] at start; the letters of its pinned law sn2-rate are k, and none of them is the quantity this slider sets.
+slider-no-letter	sn2	[R–X] at start	Sets [R–X] at start; the letters of its pinned law sn2-rate are k, and none of them is the quantity this slider sets.
+slider-no-letter	sn2	reactive encounter fraction	Sets reactive encounter fraction; the letters of its pinned law sn2-rate are k, and none of them is the quantity this slider sets.
+slider-no-letter	solubility	B⁻ already in the water	Sets B⁻ already in the water; the letters of its pinned law solubility-product are K_sp, p, q, and none of them is the quantity this slider sets.
+slider-no-letter	titration	acid at the start	Its pinned law, pH = −log[H⁺], writes the concentration in brackets: the law card reads no letter for the acid put in.
+slider-no-letter	uv-vis	conjugated double bonds	Sets conjugated double bonds; the letters of its pinned law molar-absorptivity are ε, A, c, l, and none of them is the quantity this slider sets.
+slider-no-letter	vapour	dissolved thing's share of the molecules	Sets the dissolved thing's share, 1 − X_A, not the law's X_A itself.
+slider-no-letter	vapour	pure liquid's vapour pressure	Sets the pure liquid's vapour pressure, P°_A; the law card reads the law's letters as P_A (the pressure over the solution) and X_A, so P°_A has no letter of its own there.
+slider-no-letter	warmth-shift	heat taken in, forward	Sets the forward reaction's ΔH; the pinned Arrhenius law's E_a is a barrier, not the heat taken in.
+slider-no-letter	water-ionization	strong acid added	Sets strong acid added; the letters of its pinned law water-ion-product are K_w, and none of them is the quantity this slider sets.
+slider-no-letter	weak-acid	pKa	Sets pKa, −log₁₀ of the law's K_a: the law card reads K_a, not pKa.
+slider-no-letter	weak-acid	total acid	Sets total acid; the letters of its pinned law acid-ionization are K_a, and none of them is the quantity this slider sets.
+slider-no-letter	weak-titration	NaOH delivered	Sets NaOH delivered; the letters of its pinned law conjugate-hydrolysis are K_a, K_b, K_w, and none of them is the quantity this slider sets.
+slider-no-letter	weak-titration	acid pKa	Sets pKa, −log₁₀ of the law's K_a: the law card reads K_a, not pKa.
+letter-no-quantity	@chemistry	*	Not pinned: the build pins a letter's quantity only where the law's Wikidata item, or the book's own sentence after the equation, names it, and neither does here as the build reads them.
+name-two-quantities	*	*	Short names name different quantities in different lenses (q a quotient or a count of groups, k a rate constant or a turn, a concentration by mass or by amount); each lens shows its own with its unit, and the census pairs them only by the word.
+count-as-pure	concentration-cell	electrons a zinc ion, n	The n of the pinned Nernst law, E = E° − (RT/nF) ln Q, a whole number the equation writes bare.
+count-as-pure	hund	its spin states, 2S + 1	The multiplicity 2S + 1, a whole number the rule writes bare.
+helpers-only	solubility	mass-action	The salt dissolving and coming back are counted events (mass action, the machinery of counted molecules); its law, the solubility product, is worked apart, so it rests on no lower concept but that machinery.
+near-duplicate	orbital	keys alike: orbital / orbitals	Two lenses: where hydrogen's electron is found (one orbital, searched), and the orbitals from their formulas (the family): alike in key, not in what they show.
+near-duplicate	orbitals	keys alike: orbital / orbitals	Two lenses: where hydrogen's electron is found (one orbital, searched), and the orbitals from their formulas (the family): alike in key, not in what they show.
+inline-call	bond-vibration	*	Its law worked apart, f = (1/2π)√(k/μ): the prediction, kept apart from the model, which runs simple harmonic motion's own rate.
+inline-call	galvanic-cell	*	The reading's smoothing over the last moments (a weight e^(−Δt/τ) of the shown average), not a law of the cell.
+inline-call	gel	*	The spread of the molecules' places and its counting chance (a variance's root), and the walk's own step of a diffusion √(2DΔt) as the walk is drawn: statistics of the run, not a lower law typed again.
+inline-call	intermolecular-forces	*	Keesom's and London's energies worked apart (the predictions) and the exact tumbling average they are checked by (orientations by sines and cosines, each weighted by e^(−U/kT)); and, inside the model, the stretches its pair's energy is summed over from far in, each twice as far out as the last (2^k, a grid of the sum, not a law of the pair).
+inline-call	ir-band	*	The band's shape worked apart (the prediction, (γω)²/((ω₀² − ω²)² + (γω)²)) and the power the drag takes, (γωA)², of the swing resonance's own law gives.
+inline-call	solubility	*	The reading's smoothing over the last moments (a weight e^(−h/τ)), not a law of the salt.
+inline-call	weak-acid	*	Pure water's own ion, √Kw, the quadratic's root when no acid or base is left (its own law's limit), in the one branch where the roots' law gives none.
+slider-no-letter	beta-decay	the parent's nucleons	Z and A pick the nuclide whose decay is shown; the pinned spectrum's Z is the daughter's, and A is a letter of none of its equations.
+slider-no-letter	beta-decay	the parent's protons	Z and A pick the nuclide whose decay is shown; the pinned spectrum's Z is the daughter's, and A is a letter of none of its equations.
+slider-no-letter	decay-chain	minutes run each second	The run's pace (minutes of the sample a second of the picture), not a quantity of the decay law.
+slider-no-letter	radioactive-decay	days run each second	The run's pace (days of the sample a second of the picture), not a quantity of the decay law.
+slider-no-letter	decay-kinds	the beta emitter's nucleons	Picks the β emitter on the bench, a nuclide in no equation the lens pins (its formula is alpha decay's).
+tautological-row	decay-kinds	the alpha's energy released, Q	Q from the nuclides' bindings set against their masses' difference worked apart: the same pinned masses on both sides, an identity the bench shows (held before as "energy released, Q", one row a bench now).
+tautological-row	decay-kinds	the beta's energy released, Q	Q from the nuclides' bindings set against their masses' difference worked apart: the same pinned masses on both sides, an identity the bench shows (held before as "energy released, Q", one row a bench now).
+letter-no-quantity	@mathematics	*	A letter of a mathematics equation names a number of that equation (a coefficient, an entry, a bound, a variable), not a quantity of the sciences: there is no quantity to pin it to.
+letter-no-quantity	@physics	*	Not pinned: the build pins a letter's quantity only where the law's Wikidata item, or the book's own sentence after the equation, names it, and neither does here as the build reads them.
+tautological-row	acceleration	speed	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	acceleration	speed gained in a second	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	angular-motion	angle turned	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	angular-motion	arc gone on the rim	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	angular-motion	rim's speed	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	angular-motion	spin	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	choosing	n choose k	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	choosing	the two above, added	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	biot-savart	were the wire endless	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	complex	z₁ + z₂	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	density-pressure	density	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	exponential-function	e^x·e^Δ	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	factoring	(x − r₁)·(x − r₂)	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	fission-fusion	mass lost	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	force	the way it moves	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	geometric	the last term	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	gravitational-potential	Φ, −GM/r	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	inverse-function	g(f(x))	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	kinetic-energy	K's rate, by the chain rule	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	kinetic-energy	½·m·v², as other lenses call it	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	log-function	log_b x₁ + log_b x₂	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	log-function	log_b(x₁·x₂)	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	lorentz	flash's speed, ship's frame	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	laser	twins made a second, by mass action	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	motor	magnetic moment	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	polynomial-function	p at r₁	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	polynomial-function	p at r₂	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	polynomial-function	p at r₃	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	potential-energy	energy of height, m·g·y	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	primes	prime (1 yes, 0 no)	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	primes	smallest factor	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	quantum-angular-momentum	L_z, in ħ	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	rational-expressions	(x − s)/(x − t)	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	rational-expressions	bottom at r	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	rational-expressions	top at r	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	rational-function	divided out, at x = 1000	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	rotational-second-law	angular momentum, ∫τ dt	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	sequence-limit	xₙ	Checked both ways through the same code (an identity the lens shows, or a value its own law fixes): no part taken away and no lower law asked wrong moves it off its law (measured over every switch and law at step 8b's close), so it shows the identity and proves no part.
+tautological-row	uncertainty	momentum's spread	Its value in SI units (about 10⁻²⁵) is below the 10⁻¹² floor of the judge's relative miss, so no part taken away is seen to move it (measured at step 8b's close); shown in a unit of its size it could be judged.
+tautological-row	*	*	Its form's node against the closed form the form is built from: exact by construction (or by a method exact here); kept because it is what taking a part away breaks, the gate's proof of that part (each writer's report says which, per lens).
+slider-letter-not-in-law	*	*	The slider sets something of the scene the pinned law has no letter for (a mass, a tilt, a wavelength, a setting); its letter is the lens's own.
+no-equation	*	*	No equation pinned for this lens: its writer's report names the book and section that has one, or says why it honestly has none.
+name-in-two-units	*	*	One quantity, one dimension, shown in two sizes of unit (s and ms, m and cm) where each lens's scale needs its own.
+quantity-in-two-units	*	length (L): sites here; m, sites across	The wire's length counted in its model's own pieces (sites, one a lattice spacing): a length in the model's unit.
+quantity-in-two-units	pipe-flow	length (l): m here; m, sites across	The pipe's length in metres beside the wire's length counted in its model's pieces (sites): one quantity, the model's own unit there.
+quantity-in-two-units	*	internal energy (U): kJ/mol here; J, kJ/mol across	The Helmholtz lens gives the internal energy per mole of substance, beside the first law's in joules.
+quantity-in-two-units	*	internal energy (E_int): J here; J, kJ/mol across	The first law's internal energy in joules, beside the Helmholtz lens's per mole of substance.
+quantity-in-two-units	*	*	One quantity, one dimension, shown in two sizes of unit (m/s and km/s, F and µF, rad and °) where each lens's scale needs its own.
+count-as-pure	@mathematics	*	A real number of the lens's arithmetic that is whole at the defaults (a sum, a product, a power, a coefficient), not a count of things.
+count-as-pure	@physics	*	A ratio of two quantities of one kind (two lengths) that is whole at the defaults, not a count of things.
+f64-state	@mathematics	*	A pure number: mathematics names no unit (its crate cannot name one), so a mathematics kernel's state is a count, a chance, a time or a place as a plain number, given its unit by the lens of a higher level that holds it.
+f64-state	copying	Copying.clock	A pure number: the share of the next copy owed to the viewer's time, run down one copy at a time.
+f64-state	nernst	Ion.z	A pure number: the ion's charge in elementary charges, the z of the pinned Nernst law.
+f64-state	first-order	FirstOrder.k	A pure number in the holder's own unit: a rate a unit of the sample's time, the unit its holder names at run time (units: (Given, Clock): a second, a minute or an hour), so no type can carry it.
+f64-state	first-order	FirstOrder.per	A pure number in the holder's own unit: molecules a unit of concentration, the unit its holder names at run time (units: (Given, Clock)), so no type can carry it.
+f64-state	orbitals	Built.top	A pure number: the largest value of the orbital's formula as mathematics' program evaluates it (its points in Bohr radii as plain numbers); it divides that same plain value.
+f64-state	orbitals	Built.size	A pure number: √(∫ψ² dV) of the formula as mathematics' program evaluates it (its points in Bohr radii as plain numbers); it divides that same plain value so ∫ψ² dV = 1.
+planned-law-not-pinned	boltzmann-entropy	boltzmann-entropy	S = k ln W is printed in a numbered block of the pinned Wikipedia article, which the passage reader drops, and as no display equation of a pinned book.
+planned-law-not-pinned	dispersion	group-velocity	The pinned Wikipedia article's equation for it writes ∂w for ∂ω, and no pinned book prints it as a display equation.
+planned-law-not-pinned	electric-charge	charge-quantization	A principle stated in words (charge comes in whole numbers of e): no pinned source prints it as an equation.
+planned-law-not-pinned	exclusion	pauli-exclusion	A principle stated in words (no two electrons in one state): no pinned source prints it as an equation.
+planned-law-not-pinned	induction	lenz	Stated in words (the induced current opposes the change of flux); its sign is Faraday's law's minus, pinned as faraday.
+planned-law-not-pinned	laser	stimulated-emission	No display equation for it found in the pinned sources.
+planned-law-not-pinned	light-postulate	relativity-postulates	Postulates stated in words (University Physics 3, §5.1): no equation.
+planned-law-not-pinned	maxwell	maxwell-equations	The book prints the set as four equations, each pinned under its own law (gauss-law, faraday, ampere-law, displacement-current); no one equation is the set.
+planned-law-not-pinned	temperature	celsius-kelvin	The book gives T_K = T_C + 273.15 in a table of conversions, which the passage reader drops, not as a display equation.
+slider-no-letter	blackbody	temperature	The lens's pinned law is Planck's E = hf, which has no letter for the cavity's temperature (the brightest wavelength is checked against Wien's law, not the lens's pinned equation).
+slider-no-letter	chance-area	darts a round	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	closed-pipe	which note	Picks the note's number m = 1, 2, 3; the pinned law f_n = nv/(4L) counts by the odd n = 2m − 1, so the slider is not its n.
+slider-no-letter	closed-pipe	air's warmth	Sets the speed of sound v in the pinned law f_n = nv/(4L) through the air's warmth; the warmth itself is not a letter of the law.
+slider-no-letter	conditional	people a round	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	diffusion-equation	walkers	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	double-slit	probe on the screen	Where the probe stands on the screen; the pinned law's θ is the angle the run reads from it, not the slider itself.
+slider-no-letter	draining-tank	hole's share of the tank's width	The hole's size, which sets how fast the tank empties (the area ratio a/A), never the jet's speed (√(2gh) at either hole); it is not a letter of Bernoulli's pinned equation (p, ρ, v, g, h).
+slider-no-letter	exponential	units	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	fibre	ray's angle from the wall's normal	The angle the ray meets the wall at, set against the pinned law's critical angle θ_c; it is not θ_c, nor n_1 or n_2.
+slider-no-letter	fission-fusion	reaction	Picks which reaction is shown; the lens pins no law.
+slider-no-letter	gaussian	steps a second	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	gaussian	walkers	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	hydrogen-atom	quantum number l	The pinned law for E_n depends on the quantum number n only: l is not one of its letters.
+slider-no-letter	large-numbers	throwers	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	mass-spectrometer	heavier ion	One of two ions' masses: the pinned law r = mv/(qB) has one m, which each slider is in turn, so neither alone takes the letter.
+slider-no-letter	mass-spectrometer	lighter ion	One of two ions' masses: the pinned law r = mv/(qB) has one m, which each slider is in turn, so neither alone takes the letter.
+slider-no-letter	ohm	electrons	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	parallel-wires	first wire's length	Sets the wire's resistance R_1 through its length; the length is not a letter of the pinned law 1/R_P = Σ 1/R_i.
+slider-no-letter	parallel-wires	second wire's length	Sets the wire's resistance R_2 through its length; the length is not a letter of the pinned law 1/R_P = Σ 1/R_i.
+slider-no-letter	parallel-wires	voltage	The pinned law 1/R_P = Σ 1/R_i has no letter for the voltage across the wires.
+slider-no-letter	pendulum	let go at	The pinned law is the small swing's period T = 2π√(L/g), which has no letter for the angle it is let go at.
+slider-no-letter	photoelectric	brightness	Photons a second: the pinned law K_max = hf − ϕ has no letter for brightness (that it does not depend on it is the point).
+slider-no-letter	plates	plates apart	The gap between the plates; it is not a letter of the pinned law U = qV.
+slider-no-letter	plates	speed coming in	The charge's speed coming in; it is not a letter of the pinned law U = qV.
+slider-no-letter	ramp	mass	Sets N = m g cos θ in the pinned law f_k = μ_k N; the mass itself is not a letter of it.
+slider-no-letter	ramp	slope	Sets N = m g cos θ in the pinned law f_k = μ_k N; the slope itself is not a letter of it.
+slider-no-letter	random-walk	walkers	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	refraction	target across	Where the beam is aimed; the pinned law's θ_1 and θ_2 are the angles the run reads from it, not the slider itself.
+slider-no-letter	roots	steps	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	rutherford	aimed off the middle by	The aim (impact parameter); it is not a letter of the pinned Coulomb's law |F_12| = (1/4πε_0)|q_1 q_2|/r_12².
+slider-no-letter	rutherford	alpha's energy	The alpha's energy; it is not a letter of the pinned Coulomb's law |F_12| = (1/4πε_0)|q_1 q_2|/r_12².
+slider-no-letter	rutherford	charges in the nucleus	A count Z that sets the nucleus's charge Ze (one of the law's q_1, q_2); the count is not the charge itself.
+slider-no-letter	series-wires	first wire's length	Sets the wire's resistance R through its length; the length is not a letter of the pinned law V = IR.
+slider-no-letter	series-wires	second wire's length	Sets the wire's resistance R through its length; the length is not a letter of the pinned law V = IR.
+slider-no-letter	sound	nearest ear	Where the nearest ear stands; it sets the intensity I the run measures, not a letter of the pinned law β = 10 log(I/I_0).
+slider-no-letter	sound	the source's power	The source's power, which sets the intensity I = P/(4πr²); it is not a letter of the pinned law β = 10 log(I/I_0).
+slider-no-letter	sums	terms	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	thin-lens	faces' radius	Sets the focal length f through the lensmaker's rule (not pinned); the radius is not a letter of the pinned law 1/d_o + 1/d_i = 1/f.
+slider-no-letter	thin-lens	glass's index	Sets the focal length f through the lensmaker's rule (not pinned); the index is not a letter of the pinned law 1/d_o + 1/d_i = 1/f.
+slider-no-letter	two-state	pieces	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	venturi	narrow place's share of the area	The narrow place's size, which sets the speed there but is not a letter of Bernoulli's pinned equation (p, ρ, v, g, h).
+slider-no-letter	chi-square	balls a round	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	confounding	days a round	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	diagnostic-tests	people tested a round	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	errors-power	studies at once	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	markov-chain	walkers	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	odds-risk	people a round	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	p-value	studies at once	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	regression-line	pairs a round	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	selection-bias	samples	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	standard-error	samples	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	stationary	walkers	How many run, or how fast the run is shown: a setting of the run, which no law names.
+slider-no-letter	t-test	studies at once	How many run, or how fast the run is shown: a setting of the run, which no law names.
+inline-call	matter-wave	.powf( (power) ×2	The hydrogen wave's start r^(l+1) and its slope: a start scale the halving search and the node count do not see (any answer ×1.3 finds the same levels), so a law called there could not be proven (its writer, P4): honest.
+inline-call	matter-wave	.powi( (power) ×1	The search's bracket top ħ²(12π/L)²/2m: a bracket the halving search does not see (any answer ×1.3 finds the same levels), so a law called there could not be proven (its writer, P4): honest.
+inline-call	matter-wave	.sqrt() (roots) ×1	The harmonic well's reach √(2ħ²/2m/ħω)·12: a domain the search does not see (any answer ×1.3 finds the same levels), so a law called there could not be proven (its writer, P4): honest.

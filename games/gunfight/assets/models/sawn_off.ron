@@ -1,0 +1,10 @@
+// A sawn-off double shotgun: two short fat barrels side by side, a cut
+// wooden grip.
+(steps: [
+    (Box((-5, -2, -1), (0, 1, 3)), Add(Wood, 0)),
+    (Box((-3, -1, -3), (-1, 0, -1)), Add(Wood, -1)),
+    (Box((0, -2, 1), (3, 1, 4)), Add(Metal, 0)),
+    (Bar((4.0, 1.0, 3.0), (11.0, 1.0, 3.0), 1.1), Add(Metal, 0)),
+    (Bar((4.0, -2.0, 3.0), (11.0, -2.0, 3.0), 1.1), Add(Metal, 0)),
+    (Box((11, -3, 2), (11, 2, 4)), Add(Dark, 0)),
+], points: { "muzzle": (12.0, 0.0, 3.0), "support": (6.0, 0.0, 1.5), "rail": (1.0, 0.0, 5.0), "under": (6.0, 0.0, 1.0) })

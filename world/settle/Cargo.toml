@@ -1,0 +1,12 @@
+[package]
+name = "settle"
+description = "Lots for world generators: a line cut into lots of seeded widths, a block cut into a grid of lots or a ring of lots round its rim facing its streets, a lot halved until it is clear, and a check that no two lots overlap. Shapes only: what stands on a lot is each game's. On glam and seed."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+seed.workspace = true
+
+[lints]
+workspace = true

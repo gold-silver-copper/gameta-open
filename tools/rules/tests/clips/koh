@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""A stand-in for koh in the tests of scripts/clips.py: the "server" is the
+folder $KOH_HOME on this machine, and a job runs to its end when it is
+begun. The commands the script uses, as it uses them:
+  exec SERVER -- CMD...            (with $KOH_KEEPS set, an `rm` fails as
+                                    koh does when the server is not reached)
+  rsh SERVER WORD...               (rsync's -e: the words run by sh in
+                                    $KOH_HOME)
+  run SERVER -C DIR --name JOB -- CMD...
+  wait SERVER JOB ..., logs SERVER JOB --all, jobs SERVER,
+  kill SERVER JOB                  (nothing to do: no job is ever running;
+                                    it signals no process)"""
+import os, subprocess, sys
+
+home = os.environ["KOH_HOME"]
+jobs = os.path.join(home, ".jobs")
+os.makedirs(jobs, exist_ok=True)
+cmd, args = sys.argv[1], sys.argv[2:]
+
+
+if cmd == "exec":
+    rest = args[args.index("--") + 1 :]
+    if rest[:1] == ["rm"] and os.environ.get("KOH_KEEPS"):
+        sys.exit("koh: the server did not answer")
+    sys.exit(subprocess.run(rest, cwd=home).returncode)
+elif cmd == "rsh":
+    sys.exit(subprocess.run(["sh", "-c", " ".join(args[1:])], cwd=home).returncode)
+elif cmd == "run":
+    folder, job = args[args.index("-C") + 1], args[args.index("--name") + 1]
+    with open(os.path.join(jobs, f"{job}.log"), "w") as log:
+        rest = args[args.index("--") + 1 :]
+        status = subprocess.run(rest, cwd=os.path.join(home, folder), stdout=log, stderr=log).returncode
+    with open(os.path.join(jobs, f"{job}.status"), "w") as f:
+        f.write(str(status))
+elif cmd in ("wait", "logs"):
+    with open(os.path.join(jobs, f"{args[1]}.log")) as log:
+        print(log.read(), end="")
+    if cmd == "wait":
+        with open(os.path.join(jobs, f"{args[1]}.status")) as f:
+            sys.exit(int(f.read()))
+elif cmd == "jobs":
+    for name in os.listdir(jobs):
+        if name.endswith(".log"):
+            print(f"{name[:-4]}\texited 0\t0s\tsh -c clips")
+elif cmd != "kill":
+    sys.exit(f"koh: no such command here: {cmd}")

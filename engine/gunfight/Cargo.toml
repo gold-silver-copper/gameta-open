@@ -1,0 +1,29 @@
+[package]
+name = "gunfight-sim"
+version.workspace = true
+edition.workspace = true
+
+# The game's state and its step: no GPU, audio or window code.
+[dependencies]
+arena = { workspace = true, features = ["serde"] }
+voxphys = { workspace = true }
+voxphys-matter = { workspace = true }
+glam = { workspace = true, features = ["serde"] }
+bincode = { workspace = true }
+flate2 = { workspace = true }
+# Its rolls, noise and small numbers.
+seed = { workspace = true, features = ["serde"] }
+# A grenade's fragments' deposits spread over the matter at once (`matter::damage`).
+rayon = { workspace = true }
+# The voxels' takes' tables' hasher (`matter::Strain`): fast, the same in every run.
+foldhash = { workspace = true }
+serde = { workspace = true, features = ["rc"] }
+ron = { workspace = true }
+serde_path_to_error = { workspace = true }
+
+[dev-dependencies]
+# Promises across many seeds, mapped on several threads.
+work.workspace = true
+
+[lints]
+workspace = true

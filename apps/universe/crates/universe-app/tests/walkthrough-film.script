@@ -1,0 +1,55 @@
+# The film (T): from mathematics up, each lens runs, loses an ingredient, gets it back, and the
+# next comes out of the one it is built from; a click takes the controls.
+frames 2
+wait screen=way
+type counting
+wait sel=counting
+key tap Enter
+wait lens=counting
+key tap KeyT
+wait tour=1
+wait lens=counting
+frames 200
+shot t01-first-lens.png
+# Counting is made of formulas: the film walks its cards one by one before it takes its part
+# away and puts it back.
+wait switches=0 2400
+frames 30
+shot t02-taken-away.png
+wait switches=1 600
+frames 100
+shot t03-put-back.png
+wait film=2 600
+wait lens=addition
+frames 300
+shot t04-addition.png
+# Addition, counting on, is made of formulas too: its cards, its part away and back, then it
+# goes on to multiplication.
+wait switches=0 2400
+wait switches=1 600
+wait film=3 600
+wait lens=multiplication
+frames 300
+wait switches=0 2400
+wait switches=1 600
+wait film=4 600
+frames 10
+shot t05-out-of-multiplication.png
+wait lens=power
+wait settled=1
+frames 200
+shot t06-powers.png
+cursor 640 300
+mouse tap left
+wait tour=0
+frames 2
+shot t07-controls-taken.png
+key tap Digit1
+wait switches=0
+key tap KeyT
+wait tour=1
+wait film=4
+frames 30
+shot t08-film-from-here.png
+key tap Escape
+wait tour=0

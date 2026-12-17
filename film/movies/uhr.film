@@ -1,0 +1,17 @@
+# UHRMACHER: one fine watch, from the mainspring to the dial.
+title UHRMACHER
+bpm 125
+music electro
+# set | bars | mood | tint | sepia | cut | year | title | line
+uhr.titel            | 8    | dawn    | steel | 0.0   | fade     |      | U H R M A C H E R | one fine watch, every part
+uhr.zugfeder         | 8    | elegy   | steel | 0.0   | fade     | I    | Zugfeder | the mainspring winds and lets go
+uhr.raederwerk       | 6    | march   | steel | 0.0   | dissolve | II   | Räderwerk | the going train, fast to slow
+uhr.hemmung          | 8    | march   | steel | 0.0   | fade     | III  | Ankerhemmung | the lever escapement: lock, impulse, drop
+uhr.unruh            | 8    | battle  | steel | 0.0   | fade     | IV   | Unruh | the balance and its hairspring breathing
+uhr.tourbillon       | 6    | elegy   | steel | 0.0   | dissolve | V    | Tourbillon | the cage that turns once a bar
+uhr.mondphase        | 8    | march   | steel | 0.0   | fade     | VI   | Mondphase | the moon's disc, one tooth a day
+uhr.chronograph      | 8    | battle  | steel | 0.0   | fade     | VII  | Chronograph | column wheel, clutch and heart cam
+uhr.repetition       | 6    | elegy   | steel | 0.0   | dissolve | VIII | Minutenrepetition | hammers and gongs strike the time
+uhr.aufzug           | 8    | battle  | steel | 0.0   | fade     | IX   | Automatik | the rotor winds as the wrist moves
+uhr.kalender         | 8    | requiem | steel | 0.0   | fade     | X    | Ewiger Kalender | the program wheel knows every month
+uhr.finale           | 12   | triumph | steel | 0.0   | fade     |      | Zifferblatt | the face, and the time

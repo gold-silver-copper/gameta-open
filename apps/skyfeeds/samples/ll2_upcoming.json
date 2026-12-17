@@ -1,0 +1,225 @@
+{
+ "count": 473,
+ "next": "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=10&mode=detailed&offset=10",
+ "results": [
+  {
+   "id": "ef9850ad-1096-425b-9d27-f7bbd186e61a",
+   "name": "Vulcan VC6L | Amazon Leo (LV-01)",
+   "status": {
+    "id": 1,
+    "name": "Go for Launch",
+    "abbrev": "Go",
+    "description": "Current T-0 confirmed by official or reliable sources."
+   },
+   "net": "2026-11-15T17:11:30Z",
+   "window_start": "2026-11-15T17:11:30Z",
+   "window_end": "2026-11-15T17:31:00Z",
+   "probability": null,
+   "launch_service_provider": {
+    "name": "United Launch Alliance",
+    "abbrev": "ULA"
+   },
+   "rocket": {
+    "configuration": {
+     "name": "Vulcan VC6L",
+     "full_name": "Vulcan VC6L"
+    }
+   },
+   "mission": {
+    "name": "Amazon Leo (LV-01)",
+    "type": "Communications",
+    "description": "Amazon Leo, formerly known as Project Kuiper, is a mega constellation of satellites in Low Earth Orbit that will offer broadband internet access, this constellation will be managed by Kuiper Systems LLC, a subsidiary of Amazon. This constellation is planned to be composed of 3,276 satellites. The satellites are projected to be placed in 98 orbital planes in three orbital layers, one at 590 km, 610 km and 630 km altitude.\r\n\r\n45 satellites will be carried on each Vulcan launch.",
+    "orbit": {
+     "name": "Low Earth Orbit",
+     "abbrev": "LEO"
+    }
+   },
+   "pad": {
+    "name": "Space Launch Complex 41",
+    "latitude": 28.58341025,
+    "longitude": -80.58303644,
+    "location": {
+     "name": "Cape Canaveral SFS, FL, USA"
+    }
+   },
+   "webcast_live": false,
+   "vid_urls": [
+    {
+     "priority": 10,
+     "publisher": "United Launch Alliance",
+     "title": "Rocket Launch: Vulcan Leo 1",
+     "url": "https://www.youtube.com/watch?v=qM5A1ZO9oh8",
+     "live": false,
+     "type": {
+      "id": 1,
+      "name": "Official Webcast"
+     }
+    },
+    {
+     "priority": 11,
+     "publisher": "Spaceflight Now",
+     "title": "Watch live: ULA Vulcan rocket launches from Cape Canaveral with 40 satellites for Amazon Leo",
+     "url": "https://www.youtube.com/watch?v=qcA9uMBhTmo",
+     "live": false,
+     "type": {
+      "id": 3,
+      "name": "Unofficial Webcast"
+     }
+    }
+   ]
+  },
+  {
+   "id": "76617033-4dc0-4448-b50c-e5b0d5a18539",
+   "name": "Falcon 9 Block 5 | USSF-317",
+   "status": {
+    "id": 1,
+    "name": "Go for Launch",
+    "abbrev": "Go",
+    "description": "Current T-0 confirmed by official or reliable sources."
+   },
+   "net": "2026-11-18T03:14:00Z",
+   "window_start": "2026-11-18T03:14:00Z",
+   "window_end": "2026-11-18T07:14:00Z",
+   "probability": null,
+   "launch_service_provider": {
+    "name": "SpaceX",
+    "abbrev": "SpX"
+   },
+   "rocket": {
+    "configuration": {
+     "name": "Falcon 9",
+     "full_name": "Falcon 9 Block 5"
+    }
+   },
+   "mission": {
+    "name": "USSF-317",
+    "type": "Government/Top Secret",
+    "description": "A classified mission for the United States Space Force. It is possibly a batch of classified LEO satellites based on SpaceX\u2019s Starshield satellite bus, based on locations of rocket stage drop zones being exact fits with previous Starlink Group 15 launches.",
+    "orbit": {
+     "name": "Low Earth Orbit",
+     "abbrev": "LEO"
+    }
+   },
+   "pad": {
+    "name": "Space Launch Complex 4E",
+    "latitude": 34.632,
+    "longitude": -120.611,
+    "location": {
+     "name": "Vandenberg SFB, CA, USA"
+    }
+   },
+   "webcast_live": false,
+   "vid_urls": [
+    {
+     "priority": 10,
+     "publisher": "X",
+     "title": "USSF-317 Mission",
+     "url": "https://x.com/i/broadcasts/2lgkMvaRVPMdYR",
+     "live": false,
+     "type": {
+      "id": 1,
+      "name": "Official Webcast"
+     }
+    }
+   ]
+  },
+  {
+   "id": "e0a11eb1-0bda-4872-b36b-140247fd5c60",
+   "name": "Long March 2D | Unknown Payload",
+   "status": {
+    "id": 1,
+    "name": "Go for Launch",
+    "abbrev": "Go",
+    "description": "Current T-0 confirmed by official or reliable sources."
+   },
+   "net": "2026-11-18T22:50:00Z",
+   "window_start": "2026-11-18T22:43:00Z",
+   "window_end": "2026-11-18T23:05:00Z",
+   "probability": null,
+   "launch_service_provider": {
+    "name": "China Aerospace Science and Technology Corporation",
+    "abbrev": "CASC"
+   },
+   "rocket": {
+    "configuration": {
+     "name": "Long March 2D",
+     "full_name": "Long March 2D"
+    }
+   },
+   "mission": {
+    "name": "Unknown Payload",
+    "type": "Unknown",
+    "description": "Details TBD.",
+    "orbit": {
+     "name": "Unknown",
+     "abbrev": "N/A"
+    }
+   },
+   "pad": {
+    "name": "Launch Complex 9",
+    "latitude": 38.863128,
+    "longitude": 111.589567,
+    "location": {
+     "name": "Taiyuan Satellite Launch Center, People's Republic of China"
+    }
+   },
+   "webcast_live": false,
+   "vid_urls": []
+  },
+  {
+   "id": "460d9db7-eaf6-4cd9-b095-cff433534c09",
+   "name": "Falcon 9 Block 5 | USSF-266",
+   "status": {
+    "id": 1,
+    "name": "Go for Launch",
+    "abbrev": "Go",
+    "description": "Current T-0 confirmed by official or reliable sources."
+   },
+   "net": "2026-11-23T16:04:00Z",
+   "window_start": "2026-11-23T16:04:00Z",
+   "window_end": "2026-11-23T20:04:00Z",
+   "probability": null,
+   "launch_service_provider": {
+    "name": "SpaceX",
+    "abbrev": "SpX"
+   },
+   "rocket": {
+    "configuration": {
+     "name": "Falcon 9",
+     "full_name": "Falcon 9 Block 5"
+    }
+   },
+   "mission": {
+    "name": "USSF-266",
+    "type": "Government/Top Secret",
+    "description": "A classified mission for the United States Space Force. It is possibly a batch of classified LEO satellites based on SpaceX\u2019s Starshield satellite bus, based on locations of ascent rocket stage drop zones being fits with previous SDA Transport Layer launches.",
+    "orbit": {
+     "name": "Polar Orbit",
+     "abbrev": "PO"
+    }
+   },
+   "pad": {
+    "name": "Space Launch Complex 4E",
+    "latitude": 34.632,
+    "longitude": -120.611,
+    "location": {
+     "name": "Vandenberg SFB, CA, USA"
+    }
+   },
+   "webcast_live": false,
+   "vid_urls": [
+    {
+     "priority": 10,
+     "publisher": "X",
+     "title": "USSF-266 Mission",
+     "url": "https://x.com/i/broadcasts/2JQXBjLyYOQrpX",
+     "live": false,
+     "type": {
+      "id": 1,
+      "name": "Official Webcast"
+     }
+    }
+   ]
+  }
+ ]
+}

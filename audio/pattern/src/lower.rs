@@ -1,0 +1,850 @@
+//! The one lowering: a written score made into a mixed `song::Song`. It
+//! wires and validates what the score declares (instruments, notes, strips,
+//! buses, pumps, rides, the desk) and decides nothing musical; it takes no
+//! genre and cannot tell which wrote the score.
+
+use crate::draw::Group;
+use crate::form::{Line, Placed, Points};
+use crate::score::{
+    Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Out, Part, Play, Score, Strip,
+    Take, Voiced,
+};
+use crate::time::{Q, Refused, refuse};
+use fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
+use fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
+use instruments::node::Gabber;
+use instruments::node::guitar::{self, Guitar, Pick};
+use instruments::node::kit::{self, Kit, Stroke};
+use instruments::node::pad::{self, Pad, Swell};
+use instruments::node::wobble::{Wobble, Wub};
+use song::{
+    Beat, Curve, Edge, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder,
+    SongFrame, Source, Tempo, TempoMap, Unit, Wave,
+};
+use std::sync::Arc;
+use tape::{
+    Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Reel, Strokes, Tap, TapeBeat,
+    TapeError,
+};
+
+/// The rate songs are made at.
+pub const RATE: u32 = dsp::SR as u32;
+
+/// A 512th of a beat: the least step a curve takes.
+const TICK: Beat = Beat::parts::<512>(1);
+
+/// Bars to beats (four a bar), exactly.
+pub fn beat(t: Q) -> Result<Beat, Refused> {
+    let b = t.times(4)?;
+    let den = u32::try_from(b.den()).map_err(|_| Refused(format!("a time too fine: {b:?}")))?;
+    Beat::ratio(b.num(), den).map_err(|e| Refused(format!("{e:?}")))
+}
+
+fn map(bpm: Bpm) -> Result<TempoMap, Refused> {
+    let tempo = Tempo::hold(bpm.milli()).map_err(|e| Refused(format!("{e:?}")))?;
+    TempoMap::anchored(RATE, (Beat::ZERO, SongFrame(0)), &[(Beat::ZERO, tempo)])
+        .map_err(|e| Refused(format!("{e:?}")))
+}
+
+/// A line as a curve (none for no points). A line is built forward, so
+/// its points are in order; one that is not is refused, never moved.
+fn curve<U: Unit>(line: &Line) -> Result<Option<Curve<U>>, Refused> {
+    let mut out: Vec<(Beat, f32)> = Vec::new();
+    for (t, v) in line.points() {
+        let b = beat(*t)?;
+        if out.last().is_some_and(|(last, _)| b <= *last) {
+            return refuse(format!("a line's point at {t:?} not after the one before"));
+        }
+        out.push((b, *v));
+    }
+    Ok((!out.is_empty()).then(|| Curve::new(out)))
+}
+
+/// A gate's thresholds held from each time, a tick's edge between (a later
+/// value at the same time replaces the earlier; a step to the value held is
+/// none).
+fn steps<U: Unit>(p: &Points) -> Result<Option<Curve<U>>, Refused> {
+    let mut out: Vec<(Beat, f32)> = Vec::new();
+    for (t, v) in p {
+        let b = beat(*t)?;
+        if out.last().is_some_and(|(at, _)| *at > b) {
+            return refuse(format!("a step at {t:?} before the one before"));
+        }
+        if out.last().is_some_and(|(at, _)| *at == b) {
+            out.pop();
+        }
+        if out
+            .last()
+            .is_some_and(|(_, last)| last.to_bits() == v.to_bits())
+        {
+            continue;
+        }
+        out.push((b, *v));
+    }
+    Ok((!out.is_empty()).then(|| Curve::steps(Edge::After(TICK), out)))
+}
+
+/// A note's glide as a curve over its length `len`, at the glide's exact
+/// fractions of it.
+fn glide(g: Glide, len: Beat) -> Result<Curve<song::Semitones>, Refused> {
+    let at = |x: Q| -> Result<Beat, Refused> {
+        let den =
+            u32::try_from(x.den()).map_err(|_| Refused(format!("a glide too fine: {x:?}")))?;
+        let b = Beat::ratio(x.num(), den).map_err(|e| Refused(format!("{e:?}")))?;
+        b.checked_mul(len).map_err(|e| Refused(format!("{e:?}")))
+    };
+    Ok(Curve::new([
+        (at(g.start())?, g.from()),
+        (at(g.end())?, g.to()),
+    ]))
+}
+
+/// Built buses: where driven and clean inputs go in.
+struct Built {
+    driven: NodeRef<fx::Fx<Utility>>,
+    clean: NodeRef<fx::Fx<Utility>>,
+}
+
+fn strip<G: Group>(
+    s: &mut SongBuilder,
+    desk: &Desk,
+    sound: Pair,
+    st: &Strip,
+    score: &Score<G>,
+    kits: &[Option<NodeRef<Kit>>],
+) -> Result<(), Refused> {
+    let sound = match curve(&st.highpass)? {
+        Some(c) => {
+            let f = s.add(HighPass::new());
+            s.bind(f, HighPass::CUTOFF, c);
+            s.chain(sound, f)
+        }
+        None => sound,
+    };
+    let sound = match curve(&st.lowpass)? {
+        Some(c) => {
+            let f = s.add(LowPass::new());
+            s.bind(f, LowPass::CUTOFF, c);
+            s.chain(sound, f)
+        }
+        None => sound,
+    };
+    let sound = match st.crush.as_deref() {
+        Some((bits, rate)) => {
+            let c = s.add(Both::<Crush>::new());
+            if let Some(b) = curve(bits)? {
+                s.bind(c, Both::port(Crush::BITS), b);
+            }
+            if let Some(r) = curve(rate)? {
+                s.bind(c, Both::port(Crush::RATE), r);
+            }
+            s.chain(sound, c)
+        }
+        None => sound,
+    };
+    let mut made: DeskStrip = match st.pump {
+        Some(p) => {
+            let Some(Some(k)) = kits.get(score.kit_index(p.by)?).copied() else {
+                return refuse("a pump by a part that is not a kit");
+            };
+            let pump = DeskPump {
+                depth: p.depth,
+                release: p.release,
+                ..kit::kick_pump(k)
+            };
+            desk.pumped(s, sound, st.track, pump)
+        }
+        None => desk.track(s, sound, st.track),
+    };
+    silence(s, &made, st)?;
+    ride(s, desk, &mut made, &st.rides)
+}
+
+/// How long a strip's fader takes to close before a silent span, and to
+/// open after it: a click-safe edge (a 512th of a bar).
+const CLOSE: Q = Q::ratio::<1, 512>();
+
+/// A strip's fader closed over its silent spans: at its level, ramped to
+/// -96 dB ending on each span's start, open again ramping from its end.
+fn silence(s: &mut SongBuilder, made: &DeskStrip, st: &Strip) -> Result<(), Refused> {
+    if st.silent.is_empty() {
+        return Ok(());
+    }
+    let level = st.track.level;
+    let mut p = Line::new();
+    for span in &st.silent {
+        let from = span.from().minus(CLOSE)?.max(Q::ZERO);
+        // (Spans that overlap, touch or come out of order are refused by
+        // the line. One from the song's first instant starts closed.)
+        if span.from() > Q::ZERO {
+            p.to(from, level)?;
+        }
+        p.to(span.from(), -96.0)?;
+        p.to(span.to(), -96.0)?;
+        p.to(span.to().plus(CLOSE)?, level)?;
+    }
+    let Some(c) = curve(&p)? else {
+        return Ok(());
+    };
+    s.unbind(made.fader(), Utility::GAIN);
+    s.bind(made.fader(), Utility::GAIN, c);
+    Ok(())
+}
+
+fn ride(
+    s: &mut SongBuilder,
+    desk: &Desk,
+    made: &mut DeskStrip,
+    rides: &[(Send, Line)],
+) -> Result<(), Refused> {
+    for (bus, p) in rides {
+        if let Some(c) = curve(p)? {
+            desk.ride_send(s, made, *bus, c)
+                .map_err(|e| Refused(e.to_string()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Where a part's sound goes.
+fn out<G: Group>(
+    s: &mut SongBuilder,
+    desk: &Desk,
+    sound: Pair,
+    o: &Out,
+    built: &[Built],
+    score: &Score<G>,
+    kits: &[Option<NodeRef<Kit>>],
+) -> Result<(), Refused> {
+    match o {
+        Out::Strip(st) => strip(s, desk, sound, st, score, kits),
+        Out::Bus { bus, gain, driven } => {
+            let Some(b) = built.get(score.bus_index(*bus)?) else {
+                return refuse("a part into a bus that is not there");
+            };
+            let level = s.add(Utility::new());
+            s.bind(level, Utility::GAIN, Curve::constant(*gain));
+            let into = s.chain(sound, level);
+            let to = if *driven { b.driven } else { b.clean };
+            s.wire(into, to.pair());
+            Ok(())
+        }
+    }
+}
+
+/// The scopes a lowering names its nodes by: the desk's, the buses' from
+/// [`BUSES`], the kits' own nodes from [`KITS`], the parts' from [`PARTS`]
+/// (each by its place among them).
+const DESK: u32 = 1;
+const BUSES: u32 = 16;
+const KITS: u32 = 256;
+const PARTS: u32 = 512;
+
+/// The scope of the `k`th of a kind from `base`, or refused past the
+/// scopes a builder has.
+fn scope(base: u32, k: usize) -> Result<u32, Refused> {
+    u32::try_from(k)
+        .ok()
+        .and_then(|k| base.checked_add(k))
+        .filter(|n| *n < song::SCOPES && (base == PARTS || *n < base * 2))
+        .ok_or_else(|| Refused(format!("more parts or buses than a song names ({k})")))
+}
+
+/// The voices every voiced part and pad keeps, whatever its notes need (but
+/// more where they need more): a redraw that changes how many of them
+/// overlap (a sub answering other edits) leaves its pool as it was, and a
+/// host keeps the part, and a note it holds, through the swap.
+const VOICES: u32 = 64;
+
+/// A score as a mixed song.
+pub fn lower<G: Group>(score: &Score<G>) -> Result<Song, Refused> {
+    lower_seen(score, &[], false, None, &mut Tapes::default()).map(|(song, _)| song)
+}
+
+/// What a lowering shows of a tape part: its place among the score's parts,
+/// its captured reel, and the slices of its grid (reel frames from, to, and
+/// what was struck there).
+pub struct Seen {
+    pub part: usize,
+    pub reel: Arc<Reel>,
+    pub slices: Vec<(u64, u64, Option<Mark>)>,
+}
+
+/// Takes captured by earlier lowerings, kept to be used again for the same
+/// take (a song lowered again with a part muted records nothing new).
+#[derive(Default)]
+pub struct Tapes {
+    kept: Vec<(Take, Captured)>,
+}
+
+/// The most takes [`Tapes`] keeps.
+const KEPT: usize = 6;
+
+/// Live words a lowering gives parts their levels by: part `k` (of the
+/// first [`LEVELS`]) is heard at live word `k`'s level, 0 silent (-90 dB) to
+/// 1 as written. A song played with them sets each word (a host's words
+/// start at 0: silent).
+pub const LEVELS: usize = 16;
+
+/// A score as a mixed song, with the parts at `muted` left out (their nodes
+/// silent), each other part's level on its live word if `live` (see
+/// [`LEVELS`]), and what it shows of its tapes; takes captured before are
+/// taken from `tapes`, and those captured now kept there.
+pub fn lower_seen<G: Group>(
+    score: &Score<G>,
+    muted: &[usize],
+    live: bool,
+    tap: Option<PartTap<'_>>,
+    tapes: &mut Tapes,
+) -> Result<(Song, Vec<Seen>), Refused> {
+    let mut seen = Vec::new();
+    let chart: &Chart = &score.chart;
+    let mut s = SongBuilder::new(map(chart.bpm)?);
+    // (Every node and note is named by what it is: the desk's, a bus's, a
+    // part's, by its place in the score, not by the order of the build.
+    // Two songs whose scores differ in one lock group name everything else
+    // alike, and a host keeps it, its state and its sounding notes.)
+    s.scope(DESK);
+    let d = &chart.desk;
+    let mut desk = Desk::with_master(&mut s, d.space, d.master);
+    if let Some(hz) = d.room_low_cut {
+        s.bind(desk.room(), Room::LOW_CUT, Curve::constant(hz));
+    }
+    if let Some(c) = curve(&d.echo_return)? {
+        desk.ride_return(&mut s, Send::Echo, c)
+            .map_err(|e| Refused(e.to_string()))?;
+    }
+    if let Some(c) = curve(&d.room_return)? {
+        desk.ride_return(&mut s, Send::Room, c)
+            .map_err(|e| Refused(e.to_string()))?;
+    }
+    if let Some(c) = curve(&d.room_decay)? {
+        desk.ride_decay(&mut s, c)
+            .map_err(|e| Refused(e.to_string()))?;
+    }
+    if let Some(c) = curve(&d.level)? {
+        s.bind(desk.bus(), Utility::GAIN, c);
+    }
+
+    // The kits first: what a strip may be pumped by.
+    let mut kits: Vec<Option<NodeRef<Kit>>> = Vec::new();
+    for (i, (_, _, p)) in score.parts().iter().enumerate() {
+        s.scope(scope(KITS, i)?);
+        kits.push(match p {
+            Part::Kit(k) => Some(s.add(Kit::new(k.preset))),
+            _ => None,
+        });
+    }
+    // The buses: a driven and a clean input, a drive on the driven, a gate.
+    let mut built = Vec::new();
+    for (k, (_, _, b)) in score.buses().iter().enumerate() {
+        s.scope(scope(BUSES, k)?);
+        let BusDecl {
+            drive,
+            gate,
+            strip: st,
+        } = b;
+        let driven = s.add(Utility::new());
+        let clean = s.add(Utility::new());
+        let sum = s.add(Utility::new());
+        let through = match drive {
+            Some(dr) => desk.drive_bus(&mut s, driven.pair(), *dr),
+            None => driven.pair(),
+        };
+        s.wire(through, sum.pair());
+        s.wire(clean.pair(), sum.pair());
+        let sound = match steps(gate)? {
+            Some(c) => {
+                let g = s.add(Gate::new());
+                s.bind(g, Gate::THRESHOLD, c);
+                s.bind(g, Gate::HOLD, Curve::constant(0.0));
+                s.chain(sum.pair(), g)
+            }
+            None => sum.pair(),
+        };
+        strip(&mut s, &desk, sound, st, score, &kits)?;
+        built.push(Built { driven, clean });
+    }
+
+    for (i, (_, _, p)) in score.parts().iter().enumerate() {
+        s.scope(scope(PARTS, i)?);
+        if muted.contains(&i) {
+            continue;
+        }
+        match p {
+            Part::Kit(k) => {
+                let Some(Some(node)) = kits.get(i).copied() else {
+                    return refuse("a kit with no node");
+                };
+                let g = &k.groups;
+                let track = |x: instruments::storm::Group| {
+                    use instruments::storm::Group as KG;
+                    match x {
+                        KG::Kick => g.kick.track,
+                        KG::Snare => g.snare.track,
+                        KG::Hats => g.hats.track,
+                        KG::Toms => g.toms.track,
+                        KG::Cymbals => g.cymbals.track,
+                        KG::Hands => g.hands.track,
+                    }
+                };
+                // (A kit's level on its live word: each group's, together.)
+                if let Some(word) = word(live, i) {
+                    for port in Kit::LEVELS {
+                        s.bind(node, port, Source::live(word, Map::onto(-60.0, 0.0)));
+                    }
+                }
+                let mut strips = kit::mixed(&desk, &mut s, node, track);
+                for (made, st) in [
+                    (&mut strips.kick, &g.kick),
+                    (&mut strips.snare, &g.snare),
+                    (&mut strips.hats, &g.hats),
+                    (&mut strips.toms, &g.toms),
+                    (&mut strips.cymbals, &g.cymbals),
+                    (&mut strips.hands, &g.hands),
+                ] {
+                    ride(&mut s, &desk, made, &st.rides)?;
+                }
+                for n in &k.notes {
+                    let mut stroke = Stroke::of(n.v.drum).tuned(n.v.tune);
+                    if let Some(r) = n.v.roll {
+                        stroke = stroke.roll(r);
+                    }
+                    let note = Note::new(beat(n.at)?, beat(n.len)?, stroke);
+                    s.note(node, note.velocity(n.v.vel.get()));
+                }
+            }
+            Part::Guitars(g) => {
+                let sound = guitars(&mut s, (g.guitar, g.takes, 1.0), &g.notes)?;
+                let sound = level(&mut s, sound, live, tap, i);
+                out(&mut s, &desk, sound, &g.out, &built, score, &kits)?;
+            }
+            Part::Wobble(w) => {
+                let node = s.add(Wobble::new(w.preset));
+                for n in &w.notes {
+                    let len = beat(n.len)?;
+                    let mut note = Note::new(beat(n.at)?, len, Wub::at(n.v.pitch.get() as f32))
+                        .velocity(n.v.vel.get());
+                    if let Some(gl) = n.v.glide {
+                        note = note.curve(Wobble::PITCH, glide(gl, len)?);
+                    }
+                    if n.v.gain != 0.0 {
+                        note = note.curve(Wobble::GAIN, Curve::constant(n.v.gain));
+                    }
+                    s.note(node, note);
+                }
+                if let Some(m) = &w.mouth {
+                    let periods: Result<Vec<(Beat, Beat)>, Refused> = m
+                        .periods
+                        .iter()
+                        .map(|(t, p)| Ok((beat(*t)?, beat(*p)?)))
+                        .collect();
+                    let lfo = Lfo::new(Wave::Sine, periods?).phase(0.75).restart();
+                    let wub = Source::lfo(lfo, Map::onto(0.0, 1.0));
+                    let depth = curve::<Ratio>(&m.depth)?
+                        .map_or(Source::from(Curve::constant(1.0)), Source::from);
+                    s.bind(node, Wobble::MOUTH, wub * depth);
+                }
+                if let Some(c) = curve(&w.fold)? {
+                    s.bind(node, Wobble::FOLD, c);
+                }
+                if let Some(c) = curve(&w.throat)? {
+                    s.bind(node, Wobble::THROAT, c);
+                }
+                if let Some(c) = curve(&w.drive)? {
+                    s.bind(node, Wobble::DRIVE, c);
+                }
+                let sound = level(&mut s, node.pair(), live, tap, i);
+                out(&mut s, &desk, sound, &w.out, &built, score, &kits)?;
+            }
+            Part::Voiced { voice, out: o } => {
+                let sound = voice.sound(&mut s)?;
+                let sound = level(&mut s, sound, live, tap, i);
+                out(&mut s, &desk, sound, o, &built, score, &kits)?;
+            }
+            Part::Tape { tape: tp, out: o } => {
+                let at = match tapes.kept.iter().position(|(t, _)| *t == tp.take) {
+                    Some(k) => k,
+                    None => {
+                        let taken = record(&tp.take)?;
+                        if tapes.kept.len() >= KEPT {
+                            tapes.kept.remove(0);
+                        }
+                        tapes.kept.push((tp.take.clone(), taken));
+                        tapes.kept.len() - 1
+                    }
+                };
+                let Some((_, taken)) = tapes.kept.get(at) else {
+                    return refuse("a take kept and gone");
+                };
+                let marks = (tp.take.marks.iter())
+                    .map(|(q, m)| Ok((TapeBeat::new(beat(*q)?), *m)))
+                    .collect::<Result<Vec<_>, Refused>>()?;
+                let mut m = Material::captured(&mut s, taken, marks).map_err(taped)?;
+                let grid = m.grid(TapeBeat::new(beat(tp.grid)?)).map_err(taped)?;
+                seen.push(Seen {
+                    part: i,
+                    reel: taken.reel().clone(),
+                    slices: (grid.iter())
+                        .map(|g| (g.span.from().0, g.span.to().0, g.label))
+                        .collect(),
+                });
+                // (Each phrase's notes named from its bar: a phrase two songs
+                // write alike keeps its names whatever comes before it, 256
+                // a bar from the second (the recording's are first); where
+                // a phrase is off the bar, two share one, or the tape runs
+                // past 4094 bars, all are numbered in order.)
+                let bars: Option<Vec<u32>> = (tp.phrases.iter())
+                    .map(|c| {
+                        let b = c.at.floor();
+                        (Q::bars(b) == c.at && (0..4094).contains(&b)).then_some(b as u32)
+                    })
+                    .collect();
+                // (Two phrases on one bar would share their names.)
+                let bars = bars.filter(|b| {
+                    let mut each = b.clone();
+                    each.sort_unstable();
+                    each.dedup();
+                    each.len() == b.len()
+                });
+                for (k, c) in tp.phrases.iter().enumerate() {
+                    if let Some(b) = bars.as_ref().and_then(|b| b.get(k)) {
+                        s.notes_from((1 + b) << 8);
+                    }
+                    let ground = (c.ground.iter())
+                        .map(|i| {
+                            grid.get(*i)
+                                .cloned()
+                                .ok_or_else(|| Refused(format!("no slice {i} on the take's grid")))
+                        })
+                        .collect::<Result<Vec<_>, Refused>>()?;
+                    let mut p = m.straight(&ground, Reach::Span).map_err(taped)?;
+                    for play in &c.plays {
+                        p = cut(p, play).map_err(taped)?;
+                    }
+                    // (Fitted in grains: every play but a stop, whose pitch
+                    // falls with the tape, sounds the fit's semitones over
+                    // the take at the song's tempo.)
+                    if let Fit::Hybrid { semis } = tp.fit {
+                        // (Short aligned grains, 35 ms, four over each
+                        // other and sprayed by 4 ms: two of 30 ms buzzed at
+                        // their 67 Hz rate. Short, so a cut after a play in
+                        // grains is not filled by its last ones.)
+                        let cloud =
+                            Cloud::new(0.035, 4.0 / 0.035, 0.004, semis, true).map_err(taped)?;
+                        let braked = |step: u32| {
+                            (c.plays.iter()).any(|pl| {
+                                pl.step == step
+                                    && pl
+                                        .edits
+                                        .iter()
+                                        .any(|e| matches!(e, Edit::Brake(_) | Edit::Smear))
+                            })
+                        };
+                        let steps: Vec<u32> = p.plays().iter().map(|x| x.0).collect();
+                        for step in steps.into_iter().filter(|x| !braked(*x)) {
+                            p = p.grains(step, cloud).map_err(taped)?;
+                        }
+                    }
+                    m.write(&mut s, beat(c.at)?, beat(c.step)?, &p)
+                        .map_err(taped)?;
+                }
+                let sound = level(&mut s, m.deck().pair(), live, tap, i);
+                out(&mut s, &desk, sound, o, &built, score, &kits)?;
+            }
+            Part::Pads(p) => {
+                let (node, chorus) = pad::ensembled(&mut s, Pad::with(p.setting));
+                s.voices(node, VOICES);
+                let keys: Vec<(Q, u32)> = (p.notes.iter())
+                    .map(|n| (n.at, n.v.pitch.get() as u32))
+                    .collect();
+                let ids = names(s.scoped(), &keys);
+                for (k, n) in p.notes.iter().enumerate() {
+                    let hit = Swell {
+                        pitch: n.v.pitch.get() as f32,
+                    };
+                    let mut note =
+                        Note::new(beat(n.at)?, beat(n.len)?, hit).velocity(n.v.vel.get());
+                    if let Some(id) = ids.as_ref().and_then(|ids| ids.get(k)) {
+                        note = note.id(*id);
+                    }
+                    s.note(node, note);
+                }
+                let sound = level(&mut s, chorus, live, tap, i);
+                out(&mut s, &desk, sound, &p.out, &built, score, &kits)?;
+            }
+        }
+    }
+    let song = s.build().map_err(|e| Refused(format!("{e:?}")))?;
+    Ok((song, seen))
+}
+
+/// Part `k`'s live word, if `live` and it has one.
+fn word(live: bool, k: usize) -> Option<u16> {
+    u16::try_from(k)
+        .ok()
+        .filter(|w| live && usize::from(*w) < LEVELS)
+}
+
+/// What a caller may put on each part's sound, after its level (a meter,
+/// a scope): given the builder, the sound and the part's place in the
+/// score, the sound to go on with. Genre-blind: it sees no part's kind.
+pub type PartTap<'a> = &'a dyn Fn(&mut SongBuilder, Pair, usize) -> Pair;
+
+/// Part `k`'s sound at its live word's level, if `live` and it has one,
+/// then through `tap` if one is given.
+fn level(s: &mut SongBuilder, sound: Pair, live: bool, tap: Option<PartTap<'_>>, k: usize) -> Pair {
+    let levelled = levelled(s, sound, live, k);
+    match tap {
+        Some(t) => t(s, levelled, k),
+        None => levelled,
+    }
+}
+
+fn levelled(s: &mut SongBuilder, sound: Pair, live: bool, k: usize) -> Pair {
+    let Some(word) = word(live, k) else {
+        return sound;
+    };
+    let gain = s.add(Utility::new());
+    s.bind(
+        gain,
+        Utility::GAIN,
+        Source::live(word, Map::onto(-90.0, 0.0)),
+    );
+    s.chain(sound, gain)
+}
+
+/// Each note's name, where the builder is in a scope (its continuation
+/// identity across songs: a note two songs write alike keeps its name
+/// whatever either writes before it): its place on a grid of 512ths of a
+/// bar and its rank among the notes that start there (by `keys`, then as
+/// written). None, and the part numbered in order as before, where a note
+/// is off that grid, more than eight start together, or the part runs past
+/// 256 bars.
+fn names(scope: Option<u32>, keys: &[(Q, u32)]) -> Option<Vec<NoteId>> {
+    let scope = scope?;
+    let mut places = Vec::with_capacity(keys.len());
+    for (at, _) in keys {
+        let x = at.times(512).ok()?;
+        let n = x.floor();
+        if x != Q::bars(n) || !(0..1 << 17).contains(&n) {
+            return None;
+        }
+        places.push(n as u32);
+    }
+    let mut order: Vec<usize> = (0..keys.len()).collect();
+    order.sort_by_key(|k| (places.get(*k).copied(), keys.get(*k).map(|x| x.1), *k));
+    let mut out = vec![NoteId(0); keys.len()];
+    let mut rank = (u32::MAX, 0u32);
+    for k in order {
+        let place = places.get(k).copied()?;
+        rank = if rank.0 == place {
+            (place, rank.1 + 1)
+        } else {
+            (place, 0)
+        };
+        if rank.1 >= 8 {
+            return None;
+        }
+        *out.get_mut(k)? = NoteId((scope << 20) | (place << 3) | rank.1);
+    }
+    Some(out)
+}
+
+/// A voiced part's node and notes in a song; its sound, every output pair
+/// of the node summed (a mono node's one output on both sides).
+pub(crate) fn voiced<K: Kind + Clone>(s: &mut SongBuilder, v: &Voiced<K>) -> Result<Pair, Refused>
+where
+    K::Hit: Clone,
+{
+    voiced_node(s, v).map(|(_, pair)| pair)
+}
+
+/// A gabber cut within a few milliseconds of each note's end (its `CUT` at
+/// 1): a barrage a row of kicks, not a buzz (s5/instruments.md 0b2fdd1e0).
+pub(crate) fn cut_kick(s: &mut SongBuilder, v: &Voiced<Gabber>) -> Result<Pair, Refused> {
+    let (node, pair) = voiced_node(s, v)?;
+    s.bind(node, Gabber::CUT, Curve::constant(1.0));
+    Ok(pair)
+}
+
+/// A voiced part's node and its sound.
+fn voiced_node<K: Kind + Clone>(
+    s: &mut SongBuilder,
+    v: &Voiced<K>,
+) -> Result<(NodeRef<K>, Pair), Refused>
+where
+    K::Hit: Clone,
+{
+    let outs = v.recipe.shape().audio_out;
+    let node = s.add(v.recipe.clone());
+    s.voices(node, VOICES);
+    for (port, level) in &v.levels {
+        s.bind(node, *port, Curve::constant(*level));
+    }
+    let keys: Vec<(Q, u32)> = v.notes.iter().map(|n| (n.at, 0)).collect();
+    let ids = names(s.scoped(), &keys);
+    for (k, n) in v.notes.iter().enumerate() {
+        let len = beat(n.len)?;
+        let mut note = Note::new(beat(n.at)?, len, n.v.hit.clone()).velocity(n.v.vel.get());
+        if let Some(g) = n.v.glide {
+            let Some(port) = v.pitch else {
+                return refuse("a glide on a voice with no pitch port");
+            };
+            note = note.curve(port, glide(g, len)?);
+        }
+        if let Some(id) = ids.as_ref().and_then(|ids| ids.get(k)) {
+            note = note.id(*id);
+        }
+        s.note(node, note);
+    }
+    match outs {
+        0 => refuse("a voice with no sound"),
+        1 => Ok((node, node.channels(0, 0))),
+        2 => Ok((node, node.pair())),
+        _ => {
+            let sum = s.add(Utility::new());
+            for o in (0..outs - 1).step_by(2) {
+                s.wire(node.channels(o, o + 1), sum.pair());
+            }
+            Ok((node, sum.pair()))
+        }
+    }
+}
+
+fn taped(e: TapeError) -> Refused {
+    Refused(format!("tape: {e:?}"))
+}
+
+/// A take recorded: its players at its own tempo through its chain, the
+/// whole captured off the audio thread with its tail.
+fn record(t: &Take) -> Result<Captured, Refused> {
+    let mut s = SongBuilder::new(map(t.bpm)?);
+    let sum = s.add(Utility::new());
+    for p in &t.players {
+        let sound = p.sound(&mut s)?;
+        s.wire(sound, sum.pair());
+    }
+    let out = chain(&mut s, sum.pair(), &t.chain);
+    let song = s.build().map_err(|e| Refused(format!("{e:?}")))?;
+    let what = Capture {
+        from: Beat::ZERO,
+        to: beat(t.length)?,
+        tail: beat(t.tail)?,
+        tap: Tap::Node(out),
+    };
+    tape::capture(&song, what).map_err(taped)
+}
+
+/// The way to tape as a chain declares it: the take and a send of it into
+/// a short room, both into the compressor; then the drive, then the
+/// cassette on each side.
+fn chain(s: &mut SongBuilder, take: Pair, c: &Chain) -> Pair {
+    let press = s.add(Compressor::new());
+    for (port, v) in [
+        (Compressor::THRESHOLD, c.threshold),
+        (Compressor::MAKEUP, c.makeup),
+    ] {
+        s.bind(press, port, Curve::constant(v));
+    }
+    s.bind(press, Compressor::RATIO, Curve::constant(c.ratio));
+    s.bind(press, Compressor::ATTACK, Curve::constant(0.003));
+    s.bind(press, Compressor::RELEASE, Curve::constant(0.08));
+    let send = s.add(fx::Send::new());
+    s.bind(send, fx::Send::GAIN, Curve::constant(c.room));
+    let room = s.add(Room::new());
+    s.bind(room, Room::DECAY, Curve::constant(c.decay));
+    s.bind(room, Room::SIZE, Curve::constant(c.size));
+    s.bind(room, Room::DAMP, Curve::constant(0.4));
+    s.bind(room, Room::LOW_CUT, Curve::constant(250.0));
+    s.wire(take, press.pair());
+    let sent = s.chain(take, send);
+    let wet = s.chain(sent, room);
+    s.wire(wet, press.pair());
+    let drive = s.add(StereoDrive::new());
+    s.bind(drive, StereoDrive::DRIVE, Curve::constant(c.drive));
+    let driven = s.chain(press.pair(), drive);
+    let tone = s.add(LowPass::new());
+    s.bind(tone, LowPass::CUTOFF, Curve::constant(c.tone));
+    let toned = s.chain(driven, tone);
+    let worn = s.add(Both::<fx::Tape>::new());
+    s.bind(worn, Both::port(fx::Tape::AMOUNT), Curve::constant(c.wear));
+    s.chain(toned, worn)
+}
+
+/// A play of a phrase as it is written: held, then each edit in turn.
+fn cut(p: Phrase<Mark>, play: &Play) -> Result<Phrase<Mark>, TapeError> {
+    let at = play.step;
+    let mut p = if play.steps > 1 {
+        p.hold(at, play.steps)?
+    } else {
+        p
+    };
+    for e in &play.edits {
+        p = match *e {
+            Edit::Reverse => p.reverse(at)?,
+            Edit::Pitch(x) => p.pitch(at, x)?,
+            Edit::Strike { n, ratio, fall } => {
+                let strokes = match ratio {
+                    Some(r) => Strokes::drill(n, r)?,
+                    None => Strokes::even(n)?,
+                };
+                p.strike(at, strokes, fall)?
+            }
+            Edit::Brake(power) => p.brake(at, Brake::new(power)?)?,
+            Edit::Gate { cells, mask } => p.gate(at, tape::Gate::cells(cells, mask)?)?,
+            Edit::Rest => p.rest(at)?,
+            Edit::Velocity(v) => p.velocity(at, v)?,
+            Edit::Smear => p.grains(at, Cloud::SMEAR)?,
+        };
+    }
+    Ok(p)
+}
+
+/// A guitar's part in a song: each take its own rigged guitar (its seed the
+/// part's, stepped by 18 a take, wrapping past the last), every note on
+/// each; takes spread hard apart, each up by the power its silent side
+/// lost.
+pub(crate) fn guitars(
+    s: &mut SongBuilder,
+    (guitar, takes, spread): (Guitar, u8, f32),
+    notes: &[Placed<Fretted>],
+) -> Result<Pair, Refused> {
+    if takes == 0 {
+        return refuse("a guitar part with no take");
+    }
+    let rigs: Vec<(NodeRef<Guitar>, Pair)> = (0..takes)
+        .map(|t| {
+            let seed = guitar.seed.wrapping_add(18 * u32::from(t));
+            guitar::rigged(s, guitar.seed(seed))
+        })
+        .collect();
+    for n in notes {
+        let len = beat(n.len)?;
+        for (node, _) in &rigs {
+            let pick = Pick::at(n.v.pitch.get() as f32).touch(n.v.touch);
+            let mut note = Note::new(beat(n.at)?, len, pick).velocity(n.v.vel.get());
+            if let Some(gl) = n.v.glide {
+                note = note.curve(Guitar::PITCH, glide(gl, len)?);
+            }
+            s.note(*node, note);
+        }
+    }
+    if rigs.len() == 1 {
+        return rigs
+            .first()
+            .map(|t| t.1)
+            .ok_or_else(|| Refused("a guitar part with no take".into()));
+    }
+    let sum = s.add(Utility::new());
+    let of = rigs.len();
+    for (k, (_, take)) in rigs.iter().enumerate() {
+        let place = s.add(Utility::new());
+        let side = spread * (-1.0 + 2.0 * k as f32 / (of - 1) as f32);
+        s.bind(place, Utility::BALANCE, Curve::constant(side));
+        s.bind(place, Utility::GAIN, Curve::constant(10.0 * 2f32.log10()));
+        let placed = s.chain(*take, place);
+        s.wire(placed, sum.pair());
+    }
+    Ok(sum.pair())
+}

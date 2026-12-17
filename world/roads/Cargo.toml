@@ -1,0 +1,12 @@
+[package]
+name = "roads"
+description = "Roads for world generators: the cheapest way across a lattice by a cost the game gives each step, a way's corners cut and its points spaced evenly, and a level along it that never climbs or falls faster than its grade. On glam and seed."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+seed.workspace = true
+
+[lints]
+workspace = true

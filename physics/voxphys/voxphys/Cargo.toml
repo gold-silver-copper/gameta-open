@@ -1,0 +1,31 @@
+[package]
+name = "voxphys"
+version.workspace = true
+edition.workspace = true
+
+# A physics over the voxel matter (docs/engine.md): bodies that are
+# voxel objects, contacts where their voxels meet, Box2D v3's soft step,
+# islands and sleep, queries over the one scene. Plain Rust (no Bevy).
+[dependencies]
+glam = { workspace = true, features = ["serde"] }
+serde = { workspace = true }
+# Its caches' hasher, looked up and never walked for an order: fast, and
+# the same in every run.
+foldhash = { workspace = true }
+voxphys-matter = { workspace = true }
+# The islands solved at once (`solver::step`).
+rayon = { workspace = true }
+
+# The threads fields are made on off the step run at the lowest priority
+# (`field::background`): a safe `setpriority` for a thread.
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true }
+
+# The contact bench's own tests (its poses and its heap) run with the
+# crate's.
+[[example]]
+name = "contact_bench"
+test = true
+
+[lints]
+workspace = true

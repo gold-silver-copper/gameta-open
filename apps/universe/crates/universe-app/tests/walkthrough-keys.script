@@ -1,0 +1,128 @@
+# Keys only. The way in: type a lens's name, Enter opens the first found; Z and X zoom; digits
+# take ingredients away; arrows set sliders; Backspace goes back; O is the order of everything.
+frames 2
+wait screen=way
+type gas-speeds
+wait sel=gas-speeds
+shot k01-find-gas.png
+key tap Enter
+wait lens=gas-speeds
+frames 240
+shot k02-gas.png
+# Z: inside the gas, the very molecules as collisions, momentum handed on.
+key tap KeyZ
+wait view=collisions
+wait settled=1
+frames 30
+shot k03-collisions.png
+# X twice: back to the gas, then out to a lens made of it, the pressure on a lid.
+key tap KeyX
+wait view=gas-speeds
+wait settled=1
+key tap KeyX
+wait lens=pressure
+wait depth=0
+wait settled=1
+frames 120
+shot k04-pressure.png
+# 1: switch off thermal motion; the lid feels nothing.
+key tap Digit1
+wait switches=0
+frames 120
+shot k05-no-motion.png
+key tap Digit1
+wait switches=1
+# The second slider (the box's length) by arrows; Enter pushes.
+key tap ArrowDown
+wait focus=1
+key tap ArrowLeft
+key tap ArrowLeft
+key tap ArrowLeft
+key tap Enter
+frames 120
+shot k06-smaller-box.png
+# Z twice: the collisions inside the gas inside the pressure; 1 takes their elastic bounce
+# away there, inside the running lens; X twice: out at the lid, the gas cools and the
+# pressure falls away from NkT/V.
+key tap KeyZ
+wait depth=1
+key tap KeyZ
+wait view=collisions
+wait settled=1
+key tap Digit1
+wait switches=0
+frames 60
+shot k07-inside.png
+key tap KeyX
+wait depth=1
+key tap KeyX
+wait depth=0
+wait settled=1
+frames 300
+shot k08-cooling.png
+key tap Space
+wait running=0
+frames 2
+# Backspace: back to the gas as it was left.
+key tap Backspace
+wait lens=gas-speeds
+frames 30
+shot k09-back-to-gas.png
+# O: the order of everything, from mathematics up, open on the shelf of the lens left;
+# PageDown walks its shelves, arrows its lenses, Enter opens one.
+type O
+wait screen=way
+frames 2
+shot k10-order.png
+key tap PageDown
+key tap PageDown
+wait shelf=electrostatics-and-circuits
+key tap ArrowDown
+key tap ArrowDown
+frames 2
+shot k11-order-electrostatics.png
+key tap Enter
+wait screen=lens
+frames 120
+shot k12-from-the-order.png
+# T: the film plays from here on up; it takes an ingredient away and puts it back; any key
+# takes the controls.
+key tap KeyT
+wait tour=1
+frames 400
+shot k13-film.png
+key tap Escape
+wait tour=0
+# / and a name: what holds every word, saying where; Enter opens the first.
+type /
+wait screen=way
+type kidney
+wait sel=kidney
+frames 2
+shot k14-find.png
+key tap Enter
+wait lens=kidney
+wait settled=1
+frames 60
+shot k15-found.png
+# A part changed from inside: in Pressure, Z into its gas, warm it with its own temperature
+# slider; X out and the pressure lens runs at that temperature, its rows with it.
+type O
+wait screen=way
+type pressure
+wait sel=pressure
+key tap Enter
+wait lens=pressure
+key tap KeyZ
+wait set_on=gas-speeds
+wait settled=1
+key tap ArrowRight
+key tap ArrowRight
+key tap ArrowRight
+frames 120
+shot k16-gas-warmed-inside.png
+key tap KeyX
+wait set_on=pressure
+wait settled=1
+frames 120
+shot k17-pressure-warmer.png

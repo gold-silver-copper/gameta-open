@@ -1,0 +1,61 @@
+// Armbands: a strip of cloth round an upper arm, worn to tell one's own side
+// from the other's (gunfight.ron's loadout.armbands: each side's colour and
+// arms by the seed; a kit's armour.armband the chance it wears them). Put
+// on round the first arm it covers that has none (layer Band); drawn only
+// worn, as the `armband` model round its arm in its colour (sRGB, as near as
+// the palette comes). What tells sides apart in the sim stays the team: a
+// band taken off a body fools nobody.
+[
+    (
+        id: "armband.blue",
+        name: "Armband, blue",
+        short: Some("Band, blue"),
+        tier: 0.0,
+        mass_kg: 0.02,
+        size_m: (0.3, 0.06),
+        footprint: (1, 1),
+        look: (color: (0.29, 0.5, 0.78), material: "nylon fabric", fill: Some(0.05)),
+        kind: Clothing,
+        worn: Some((layer: Band, covers: [LeftArm, RightArm])),
+        model: Some("armband"),
+    ),
+    (
+        id: "armband.white",
+        name: "Armband, white",
+        short: Some("Band, white"),
+        tier: 0.0,
+        mass_kg: 0.02,
+        size_m: (0.3, 0.06),
+        footprint: (1, 1),
+        look: (color: (0.91, 0.89, 0.81), material: "nylon fabric", fill: Some(0.05)),
+        kind: Clothing,
+        worn: Some((layer: Band, covers: [LeftArm, RightArm])),
+        model: Some("armband"),
+    ),
+    (
+        id: "armband.red",
+        name: "Armband, red",
+        short: Some("Band, red"),
+        tier: 0.0,
+        mass_kg: 0.02,
+        size_m: (0.3, 0.06),
+        footprint: (1, 1),
+        look: (color: (0.78, 0.22, 0.16), material: "nylon fabric", fill: Some(0.05)),
+        kind: Clothing,
+        worn: Some((layer: Band, covers: [LeftArm, RightArm])),
+        model: Some("armband"),
+    ),
+    (
+        id: "armband.yellow",
+        name: "Armband, yellow",
+        short: Some("Band, yellow"),
+        tier: 0.0,
+        mass_kg: 0.02,
+        size_m: (0.3, 0.06),
+        footprint: (1, 1),
+        look: (color: (0.95, 0.73, 0.29), material: "nylon fabric", fill: Some(0.05)),
+        kind: Clothing,
+        worn: Some((layer: Band, covers: [LeftArm, RightArm])),
+        model: Some("armband"),
+    ),
+]

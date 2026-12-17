@@ -1,0 +1,15 @@
+[package]
+name = "architecture"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+view.workspace = true
+walk.workspace = true
+seed.workspace = true
+glam.workspace = true
+gothic.workspace = true
+
+[lints]
+workspace = true

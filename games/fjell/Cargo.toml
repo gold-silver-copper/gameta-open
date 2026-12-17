@@ -1,0 +1,33 @@
+[package]
+name = "fjell"
+description = "First-person mountaineering and skiing in endless Norwegian mountains, to black metal that follows the climb."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+alpine.workspace = true
+view.workspace = true
+window = { workspace = true, default-features = false, features = ["pads"] }
+gpu.workspace = true
+play.workspace = true
+sfx.workspace = true
+dsp.workspace = true
+door.workspace = true
+xpbd.workspace = true
+seed.workspace = true
+terrain.workspace = true
+roads.workspace = true
+scatter.workspace = true
+plane.workspace = true
+mesh.workspace = true
+vehicles.workspace = true
+# The start's summits searched on the process's share of the cores.
+work.workspace = true
+bytemuck.workspace = true
+glam = { workspace = true, features = ["bytemuck"] }
+
+[dev-dependencies]
+assert_no_alloc.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,87 @@
+// The ballistic model's declared numbers, in metres, kilograms, seconds and
+// joules. Validated at load (last-bevy:crates/core/src/content/validate_tuning.rs).
+//
+// What a material is to a round (its density, strength, hardness, whether
+// brittle) is its row in materials.ron, with the published figures it is
+// calibrated to; the relation that reads them is
+// last-bevy:crates/core/src/model/ballistics.rs.
+(
+    // Each projectile shape's drag coefficient in the air (dimensionless).
+    drag_coefficients: {
+        Spitzer: 0.25,
+        RoundNose: 0.40,
+        Ball: 0.47,
+        Slug: 0.55,
+        Fragment: 0.9,
+    },
+    // And going through a layer: a pointed rifle bullet yaws and tumbles in
+    // it (its face is its side), a round-nosed or a ball pushes it aside.
+    // Fitted to the gelatin figures above.
+    matter_drag_coefficients: {
+        Spitzer: 1.3,
+        RoundNose: 0.75,
+        Ball: 0.5,
+        Slug: 0.75,
+        Fragment: 1.0,
+    },
+    model: (
+        // Sea-level air (kg/m³).
+        air_density_kg_m3: 1.225,
+        // The largest share of propellant energy a barrel gives, and the
+        // length (m) at which the curve has climbed to 1 - 1/e of it.
+        barrel_efficiency_max: 0.35,
+        // Set so a 9 mm gives about 1.4 times the energy from a
+        // submachine gun's 8.9 in barrel as from a pistol's 4 in, and a 5.56
+        // round 922 m/s from a 14.5 in carbine and 948 from a 20 in rifle.
+        barrel_efficiency_scale_m: 0.15,
+        // How much wider a deforming or yawing round's face grows, per unit
+        // of deformability, against a wall or a plate and in tissue.
+        layer_spread_per_deformability: 2.5,
+        // The critical ricochet incidence is pi/2 * (1 - hardness * this):
+        // hardness 0 never ricochets, 1 from about 50 degrees off the normal.
+        ricochet_hardness_reach: 0.45,
+        // A ricochet's restitution at full hardness, its friction on a
+        // surface of no hardness.
+        ricochet_restitution_max: 0.85,
+        ricochet_friction_soft: 0.6,
+        // The largest exit deviation (rad), scaled by the share of energy lost.
+        exit_deviation_max_rad: 0.35,
+        // How far (m) about where a round went into an item its matter is
+        // holed.
+        impact_site_radius_m: 0.05,
+        tissue_spread_per_deformability: 2.0,
+    ),
+    // A blast, by Hopkinson-Cranz scaled distance (m/kg^1/3 of TNT): its
+    // impulse Kinney and Graham's free-air fit (Explosive Shocks in Air,
+    // 1985), out to a scaled 10 m/kg^1/3, where the side-on overpressure
+    // is some 10 kPa (it breaks a window) and its push a body's few cm/s.
+    // What it does to a body: how fast it drives the chest wall, its
+    // impulse over the area the chest presents to it (the torso's matter
+    // over the lungs' height, as it is turned: rounds::blast::chest; a
+    // standing man's front some 0.08 m^2, the paper's 0.082) on the
+    // wall's 2.03 kg and any plate over it (Axelsson and Yelverton, J.
+    // Trauma 40, 1996: no injury under 3.6 m/s; trace to slight to 7.5,
+    // past 12.8 half die, as Teland and van Doormaal 2012, table 2,
+    // restate their table). A fragment's jacket (its size and speed are
+    // its casing's: rounds::blast::fragments).
+    blast: (
+        reach_m_kg3: 10.0,
+        chest_wall_kg: 2.03,
+        chest_wall_safe_mps: 3.6,
+        fragment_jacket: (hardness: 0.6, deformability: 0.3),
+    ),
+    // A round below spent_j (J) is spent; every round is gone after
+    // lifetime_s (s); a case leaves the port at case_eject_mps (m/s); on
+    // the floor it slides by brass's friction (materials.ron) and keeps
+    // 0.4 of its speed off a bounce. A fired case is no cylinder: it rolls on its rim and
+    // its shoulder, a bump at every turn, and stops within a metre or two
+    // of where it lands (rolling resistance 0.05; a tyre's on concrete is
+    // 0.01 to 0.02).
+    rounds: (
+        spent_j: 2.0,
+        lifetime_s: 3.0,
+        case_eject_mps: 3.5,
+        case_rolling: 0.05,
+        case_bounce: 0.4,
+    ),
+)

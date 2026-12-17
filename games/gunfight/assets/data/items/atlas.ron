@@ -1,0 +1,21 @@
+// Paper maps. The sheet is an ordinary item, folded to pocket size; what
+// is pencilled on it belongs to that one sheet (sim `atlas`).
+[
+    (
+        id: "atlas.street_map",
+        name: "Paper map",
+        mass_kg: 0.06,
+        size_m: (0.17, 0.12),
+        footprint: (1, 1),
+        look: (
+            material: "cardboard",
+            color: (0.86, 0.8, 0.64),
+            accent: (0.62, 0.2, 0.14),
+            profile: [
+                (at_m: (-0.015, 0.0), size_m: (0.14, 0.12)),
+                (at_m: (0.07, 0.0), size_m: (0.03, 0.12), accent: true),
+            ],
+        ),
+        kind: Map,
+    ),
+]

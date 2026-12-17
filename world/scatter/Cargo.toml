@@ -1,0 +1,13 @@
+[package]
+name = "scatter"
+description = "Things scattered over the ground, one spot to a cell: each spot's jittered point and its own random draws, independent of its place and of every other spot. On seed and plane."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+plane.workspace = true
+seed.workspace = true
+
+[lints]
+workspace = true

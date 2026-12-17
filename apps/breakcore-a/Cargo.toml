@@ -1,0 +1,23 @@
+[package]
+name = "breakcore-a"
+description = "A sampler's face on the pattern genres: breaks performed once, taped and sliced, every song an edit script over them, played live by the mixer."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pattern.workspace = true
+song.workspace = true
+mixer.workspace = true
+instruments.workspace = true
+play.workspace = true
+window = { workspace = true, default-features = false }
+gpu.workspace = true
+tui.workspace = true
+rtrb.workspace = true
+rustix.workspace = true
+
+[dev-dependencies]
+assert_no_alloc.workspace = true
+
+[lints]
+workspace = true

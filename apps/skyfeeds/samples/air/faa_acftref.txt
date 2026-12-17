@@ -1,0 +1,5 @@
+﻿CODE,MFR,MODEL,TYPE-ACFT,TYPE-ENG,AC-CAT,BUILD-CERT-IND,NO-ENG,NO-SEATS,AC-WEIGHT,SPEED,TC-DATA-SHEET,TC-DATA-HOLDER,
+1151208,BEECH                         ,A23A                ,4,1 ,1,0,01,004,CLASS 1,0116,               ,                                                  ,
+1152020,BEECH                         ,D-45 (T-34B)        ,4,1 ,1,0,01,004,CLASS 1,0000,               ,                                                  ,
+2072738,CESSNA                        ,T182T               ,4,2 ,1,0,01,004,CLASS 1,0000,3A13           ,TEXTRON AVIATION INC                              ,
+9601202,WACO                          ,ASO                 ,4,1 ,1,0,01,003,CLASS 1,0079,               ,                                                  ,

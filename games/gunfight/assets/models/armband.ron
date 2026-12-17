@@ -1,0 +1,8 @@
+// An armband round the upper arm, high under the shoulder: a ring of cloth
+// a little wider than the arm (upper_arm.ron's frame: +z to the shoulder),
+// in its item's colour (the Band slot).
+(steps: [
+    (Bar((0.0, 0.0, 1.5), (0.0, 0.0, 4.5), 2.7), Add(Band, 0)),
+    (Box((-4, -4, 6), (3, 3, 9)), Cut),
+    (Box((-4, -4, -3), (3, 3, 0)), Cut),
+])
