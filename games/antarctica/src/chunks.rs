@@ -8,7 +8,7 @@ use bytemuck::{Pod, Zeroable};
 use seed::num::lerp;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use terrain::chunks::Builds;
+use ::world::terrain::chunks::Builds;
 
 /// The quadtree's root: a square from (`ROOT_CORNER`, `ROOT_CORNER`), `ROOT` metres a side.
 pub const ROOT_CORNER: f64 = -3_276_800.0;

@@ -5,8 +5,7 @@
 
 use super::{BAR, FORK, JUMP_AT, JUMP_TAKES, RYDBERG, VOICES, Voice, atom_jump, chladni, chladni_note, scene_of, voices};
 use dsp::osc::{saw, sin_turns};
-use crate::dsp_ext::{Brown, ReverbExt, SvfExt};
-use dsp::{Biquad, Modal, Part, Reverb, Smoother, Svf, White, equal_power};
+use dsp::{Biquad, Brown, Modal, Part, Reverb, Smoother, Svf, White, equal_power};
 
 const SR: f32 = play::SR;
 /// How long a cut's cross-fade takes (s).
@@ -278,7 +277,7 @@ impl Synth {
                 let release = if last { 1.0 } else { 1.0 - ((tau - (BAR as f32 - 0.2)) / 0.2).clamp(0.0, 1.0) };
                 let bow = (tau / 0.15).clamp(0.0, 1.0) * release;
                 let f = v0.freq;
-                let rasp = self.band.tick(SR, f, 6.0, noise).band;
+                let rasp = self.band.tick(f, 6.0, noise).band;
                 let x = bow * (0.55 * self.osc[0].sine(f) + 0.3 * self.osc[1].saw(f) + 0.25 * rasp);
                 let ring = self.body.run(x * 0.0004);
                 let s = 0.28 * (x + ring);
@@ -294,8 +293,8 @@ impl Synth {
                 self.burst *= 0.9997;
                 let p = self.osc[0].step(f);
                 let tone: f32 = [1.0, 0.45, 0.25, 0.14, 0.08].iter().enumerate().map(|(k, g)| g * sin_turns(p * (k + 1) as f32)).sum();
-                let wind = self.band.tick(SR, f, 8.0, noise).band;
-                let chiff = self.band2.tick(SR, 3.0 * f, 2.0, noise).band * self.burst;
+                let wind = self.band.tick(f, 8.0, noise).band;
+                let chiff = self.band2.tick(3.0 * f, 2.0, noise).band * self.burst;
                 let tremble = 1.0 + 0.015 * self.osc[1].sine(4.8);
                 let s = 0.2 * a1 * (tone * tremble + 0.35 * wind + 0.5 * chiff) / (1.0 + 0.1 * v1.param);
                 (s, s, 0.4 * s)
@@ -313,9 +312,9 @@ impl Synth {
             // at its own frequency and swings as the curve says.
             6 => {
                 let drive = self.osc[1].saw(v0.freq);
-                let structure = self.band.tick(SR, super::RESONANCE as f32, super::QUALITY as f32, drive).band / super::QUALITY as f32;
+                let structure = self.band.tick(super::RESONANCE as f32, super::QUALITY as f32, drive).band / super::QUALITY as f32;
                 let strain = (a0 - 0.6).max(0.0);
-                let rattle = self.band2.tick(SR, 3.0 * super::RESONANCE as f32, 3.0, noise).band * strain;
+                let rattle = self.band2.tick(3.0 * super::RESONANCE as f32, 3.0, noise).band * strain;
                 let swing = self.osc[0].sine(v0.freq) * a0;
                 let s = 0.5 * swing + 0.03 * drive + 0.25 * structure + 0.4 * rattle;
                 let (l, r) = (s * (1.0 - 0.3 * a0), s * (1.0 + 0.3 * a0) * 0.85);

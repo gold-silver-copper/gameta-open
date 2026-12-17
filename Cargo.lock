@@ -71,18 +71,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
 
 [[package]]
-name = "alpine"
-version = "0.1.0"
-dependencies = [
- "glam",
- "plane",
- "scatter",
- "seed",
- "terrain",
- "work",
-]
-
-[[package]]
 name = "alsa"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -203,7 +191,6 @@ dependencies = [
 name = "antarctica"
 version = "0.1.0"
 dependencies = [
- "alpine",
  "antarctica-bake",
  "antarctica-tiles",
  "bytemuck",
@@ -215,9 +202,7 @@ dependencies = [
  "play",
  "png",
  "seed",
- "sfx",
  "sha2",
- "terrain",
  "tiff",
  "ui",
  "ureq",
@@ -225,6 +210,7 @@ dependencies = [
  "walk",
  "window",
  "work",
+ "world",
 ]
 
 [[package]]
@@ -553,16 +539,13 @@ dependencies = [
  "gothic",
  "gpu",
  "mesh",
- "plane",
  "play",
- "roads",
- "scatter",
  "seed",
- "terrain",
  "view",
  "walk",
  "window",
  "work",
+ "world",
 ]
 
 [[package]]
@@ -1139,7 +1122,6 @@ dependencies = [
  "serde_json",
  "stage",
  "tiff",
- "ureq",
  "wgpu",
  "zune-jpeg",
 ]
@@ -1186,15 +1168,12 @@ dependencies = [
  "glam",
  "gpu",
  "mesh",
- "plane",
  "play",
- "scatter",
  "seed",
- "terrain",
- "territory",
  "view",
  "window",
  "work",
+ "world",
 ]
 
 [[package]]
@@ -1263,7 +1242,6 @@ checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 name = "fjell"
 version = "0.1.0"
 dependencies = [
- "alpine",
  "assert_no_alloc",
  "bytemuck",
  "door",
@@ -1271,17 +1249,13 @@ dependencies = [
  "glam",
  "gpu",
  "mesh",
- "plane",
  "play",
- "roads",
- "scatter",
  "seed",
- "sfx",
- "terrain",
  "vehicles",
  "view",
  "window",
  "work",
+ "world",
  "xpbd",
 ]
 
@@ -1391,11 +1365,11 @@ dependencies = [
  "play",
  "seed",
  "surf",
- "terrain",
  "view",
  "walk",
  "window",
  "work",
+ "world",
  "world_art",
  "world_cpu",
  "world_gen",
@@ -1951,7 +1925,6 @@ dependencies = [
  "score",
  "serde_json",
  "stage",
- "ureq",
  "wgpu",
 ]
 
@@ -2405,7 +2378,6 @@ dependencies = [
  "score",
  "serde_json",
  "stage",
- "ureq",
  "wgpu",
 ]
 
@@ -3230,14 +3202,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
-name = "plane"
-version = "0.1.0"
-dependencies = [
- "glam",
- "seed",
-]
-
-[[package]]
 name = "play"
 version = "0.1.0"
 dependencies = [
@@ -3638,14 +3602,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "roads"
-version = "0.1.0"
-dependencies = [
- "glam",
- "seed",
-]
-
-[[package]]
 name = "ron"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3763,15 +3719,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "scatter"
-version = "0.1.0"
-dependencies = [
- "glam",
- "plane",
- "seed",
 ]
 
 [[package]]
@@ -3909,16 +3856,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
 dependencies = [
  "serde_core",
-]
-
-[[package]]
-name = "sfx"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "dsp",
- "play",
- "seed",
 ]
 
 [[package]]
@@ -4158,6 +4095,7 @@ dependencies = [
  "ureq",
  "wesl",
  "wgpu",
+ "window",
  "winit",
  "zune-jpeg",
 ]
@@ -4293,24 +4231,6 @@ dependencies = [
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "terrain"
-version = "0.1.0"
-dependencies = [
- "foldhash",
- "glam",
- "plane",
- "seed",
- "work",
-]
-
-[[package]]
-name = "territory"
-version = "0.1.0"
-dependencies = [
- "seed",
 ]
 
 [[package]]
@@ -5642,6 +5562,16 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "work"
 version = "0.1.0"
+
+[[package]]
+name = "world"
+version = "0.1.0"
+dependencies = [
+ "foldhash",
+ "glam",
+ "seed",
+ "work",
+]
 
 [[package]]
 name = "world_art"

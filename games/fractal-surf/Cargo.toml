@@ -13,7 +13,7 @@ gpu.workspace = true
 play.workspace = true
 work.workspace = true
 # Its chunks built on the pool, a build that fails built again.
-terrain.workspace = true
+world.workspace = true
 glam = { workspace = true, features = ["bytemuck"] }
 walk = { workspace = true }
 bytemuck.workspace = true

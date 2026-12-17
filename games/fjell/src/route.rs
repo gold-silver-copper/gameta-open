@@ -5,7 +5,7 @@ use crate::world::{CAIRN_CELL, Terrain};
 use glam::{Vec2, Vec3};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use terrain::Ground as _;
+use ::world::terrain::Ground as _;
 
 /// The steepest ground a line runs down between two grid points: 45
 /// degrees: a steep face, skied.
@@ -395,8 +395,8 @@ fn descent_until(
             let across = (steepness(a, b).powi(2) - slope * slope).max(0.0).sqrt();
             Some(((run * (1.0 + 8.0 * gentle + across / 0.08) + 20.0 * dh.max(0.0)) * 100.0) as u32)
         };
-        let area = roads::Area::round((0, 0), half);
-        let found = roads::search(
+        let area = ::world::roads::Area::round((0, 0), half);
+        let found = ::world::roads::search(
             area,
             (0, 0),
             step,
@@ -735,7 +735,7 @@ impl Slope {
 }
 
 #[cfg(test)]
-#[path = "../../../world/alpine/src/worlds.rs"]
+#[path = "../../../world/src/alpine/worlds.rs"]
 mod worlds;
 #[cfg(test)]
 pub use worlds::{against_list, holds_on, on_worlds};

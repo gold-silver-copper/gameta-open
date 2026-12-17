@@ -8,8 +8,6 @@ members = [
     "physics/vehicles",
     "physics/walk",
     "engine/*",
-    "engine/gunfight/draw",
-    "engine/gunfight/sound",
     "apps/breakcore-a",
     "apps/desk",
     "apps/night-radio",
@@ -37,7 +35,7 @@ members = [
     "film/crates/*",
     "shapes/*",
     "tools/*",
-    "world/*",
+    "world",
 ]
 
 [workspace.package]
@@ -57,13 +55,13 @@ tui = { path = "engine/tui" }
 view = { path = "engine/view" }
 stage = { path = "engine/stage" }
 atlas-text = { path = "engine/text" }
-arena = { path = "engine/arena" }
-architecture = { path = "engine/architecture" }
+arena = { path = "games/gunfight/crates/arena" }
+architecture = { path = "shapes/architecture" }
 surf = { path = "engine/surf" }
-aviary = { path = "engine/aviary" }
-gunfight-sim = { path = "engine/gunfight" }
-gunfight-draw = { path = "engine/gunfight/draw" }
-gunfight-sound = { path = "engine/gunfight/sound" }
+aviary = { path = "games/eyrie/crates/aviary" }
+gunfight-sim = { path = "games/gunfight/crates/sim" }
+gunfight-draw = { path = "games/gunfight/crates/draw" }
+gunfight-sound = { path = "games/gunfight/crates/sound" }
 
 # Audio stack
 dsp = { path = "audio/dsp" }
@@ -75,7 +73,6 @@ tape = { path = "audio/tape" }
 instruments = { path = "audio/instruments" }
 pattern = { path = "audio/pattern" }
 door = { path = "audio/door" }
-sfx = { path = "audio/sfx" }
 score = { path = "audio/score" }
 
 # Physics, shapes, and procedural worlds
@@ -87,12 +84,7 @@ walk = { path = "physics/walk" }
 folk = { path = "shapes/folk" }
 gothic = { path = "shapes/gothic" }
 mesh = { path = "shapes/mesh" }
-alpine = { path = "world/alpine" }
-territory = { path = "world/territory" }
-plane = { path = "world/plane" }
-scatter = { path = "world/scatter" }
-terrain = { path = "world/terrain" }
-roads = { path = "world/roads" }
+world = { path = "world" }
 
 # Apps, demos, universe, and film internal crates
 skyfeeds = { path = "apps/skyfeeds" }

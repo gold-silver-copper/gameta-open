@@ -365,7 +365,7 @@ pub(crate) fn fallen(ragdoll: &Ragdoll, head: bool) -> Skeleton {
 mod tests {
     use super::*;
     use crate::world::Terrain;
-    use terrain::Ground as _;
+    use ::world::terrain::Ground as _;
 
     /// Over five worlds, at a thousand places and headings each round a
     /// face, on ground a ski can stand on, no point of a seated ski's running length is more

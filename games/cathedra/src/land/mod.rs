@@ -35,7 +35,7 @@ use glam::Vec2;
 use seed::mix;
 use std::hash::Hash;
 use std::sync::Arc;
-use terrain::Kept;
+use ::world::terrain::Kept;
 
 /// A tile's side: one town at most, and the unit everything is kept by.
 pub const TILE: f32 = 3072.0;

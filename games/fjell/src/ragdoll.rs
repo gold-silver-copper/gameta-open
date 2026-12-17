@@ -7,7 +7,7 @@ use crate::body::{self, Body, Limb, Stance};
 use crate::chunks::Patch;
 use crate::world::Terrain;
 use glam::{Quat, Vec3};
-use terrain::Ground as _;
+use ::world::terrain::Ground as _;
 use xpbd::{Collider, DQuat, DVec3, Filter, Material, Settings, Shape, Sim, Statics};
 
 /// The solver's substeps for each of the game's steps (120 a second): contacts are found

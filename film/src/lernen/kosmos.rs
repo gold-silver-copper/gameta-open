@@ -9,8 +9,7 @@ use super::ensemble::{Hear, Line, fall};
 use super::quanten::Bells;
 use super::{OPEN, Osc, SR, hash};
 use dsp::osc::sin_turns;
-use crate::dsp_ext::{Brown, SvfExt};
-use dsp::{Smoother, Svf, hz};
+use dsp::{Brown, Smoother, Svf, hz};
 
 const SUPERNOVA: usize = 9;
 const PULSAR: usize = 10;
@@ -97,7 +96,7 @@ impl Kit {
         }
         let cutoff = 250.0 + 3200.0 * acc * acc + 600.0 * (1.0 - tension);
         let mid = 0.5 * (l + r);
-        let bloom = self.bloom.tick(SR, cutoff, 0.8, mid).low;
+        let bloom = self.bloom.tick(cutoff, 0.8, mid).low;
         let side = 0.5 * (l - r);
         let (pl, pr) = (0.035 * (bloom + side), 0.035 * (bloom - side));
 
@@ -118,13 +117,13 @@ impl Kit {
         let target = if self.index == SUPERNOVA { acc * acc * (0.6 + 0.4 * event) } else { 0.15 * event.powi(4) };
         let roar = self.roar.next(target);
         let rumble = self.brown.sample() + 0.3 * noise;
-        let roar = 0.14 * roar * self.hiss.tick(SR, 120.0 + 3500.0 * roar, 0.7, rumble).low;
+        let roar = 0.14 * roar * self.hiss.tick(120.0 + 3500.0 * roar, 0.7, rumble).low;
 
         // The leitmotif: a soft horn, two saws and a sine through a filter.
         let (f, e) = self.line.tick(t);
         let [a, b, s] = &mut self.line.osc;
         let horn = 0.5 * (a.saw(f) + b.saw(f * 1.003)) + s.sine(f);
-        let lead = 0.05 * e * self.horn.tick(SR, 400.0 + 1800.0 * e + 1000.0 * acc, 0.8, horn).low;
+        let lead = 0.05 * e * self.horn.tick(400.0 + 1800.0 * e + 1000.0 * acc, 0.8, horn).low;
         let (bl, br) = self.bell.run();
         (pl + tick + roar + lead + bl, pr + tick + roar + lead * 0.9 + br)
     }

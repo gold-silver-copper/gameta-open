@@ -2,8 +2,7 @@
 //! instruments: a chip pulse lead, a dubstep wub, and a noise sweep for
 //! risers and impacts. Each is an [`instruments::Voice`].
 
-use crate::dsp_ext::{Crusher, FmPair, Formant, Plate, SvfExt};
-use dsp::{Osc, Part, SR, Svf, Wave, White};
+use dsp::{Crush, FmPair, Formant, Osc, Part, Plate, SR, Svf, Wave, White};
 use score::{Sound, Voice};
 
 /// A chip voice: a pulse wave with its width swept, a glide between
@@ -164,7 +163,7 @@ impl Voice for Wub {
             let cutoff = t.low + t.open * lfo * lfo * self.loud;
             let f = dsp::hz(self.pitch);
             let raw = self.saws[0].next(f * t.octave * (1.0 + t.detune)) + self.saws[1].next(f * t.octave * (1.0 - t.detune));
-            let low = self.filter.tick(SR, cutoff, t.resonance, raw).low;
+            let low = self.filter.tick(cutoff, t.resonance, raw).low;
             let wub = (low * t.drive).tanh() * 0.42;
             let floor = self.sub.next(f) * t.sub;
             let x = (wub + floor) * self.env;
@@ -217,7 +216,7 @@ impl Voice for Sweep {
             self.left -= 1;
             let k = 1.0 - self.left as f32 / self.len as f32;
             let (freq, gain) = if self.up { (300.0 + 9000.0 * k * k, k * k) } else { (6000.0 * (1.0 - k) + 200.0, (1.0 - k).powi(2)) };
-            let n = self.filter.tick(SR, freq, 2.0, self.noise.sample()).band;
+            let n = self.filter.tick(freq, 2.0, self.noise.sample()).band;
             let mut x = n * gain * self.loud * 0.35;
             if !self.up {
                 let s = k * self.len as f32 / SR;
@@ -357,7 +356,7 @@ pub struct Bass {
     filter: Svf,
     notch: Svf,
     formant: Formant,
-    crusher: Crusher,
+    crusher: Crush,
     floor: [dsp::Biquad; 2],
     pitch: f32,
     left: u64,
@@ -371,6 +370,8 @@ impl Bass {
     pub fn new(tone: BassTone, bpm: f32) -> Bass {
         let mut fm = FmPair::new(SR, tone.ratio);
         fm.feedback = 0.3;
+        let mut crusher = Crush::new(SR);
+        crusher.set(&[tone.hold, tone.bits]);
         Bass {
             tone,
             bpm,
@@ -382,7 +383,7 @@ impl Bass {
             filter: Svf::new(SR, 200.0, 1.0),
             notch: Svf::new(SR, 600.0, 1.0),
             formant: Formant::new(SR, tone.vowels.0),
-            crusher: Crusher::new(SR, tone.bits, tone.hold),
+            crusher,
             floor: [dsp::Biquad::highpass(SR, 30.0, 0.7); 2],
             pitch: 33.0,
             left: 0,
@@ -402,7 +403,7 @@ impl Bass {
             BassKind::Wub => {
                 let raw = self.saws[0].next(ft * (1.0 + t.detune)) + self.saws[1].next(ft * (1.0 - t.detune));
                 let cutoff = t.low + t.open * lfo * lfo * self.loud;
-                let low = self.filter.tick(SR, cutoff, t.resonance, raw).low;
+                let low = self.filter.tick(cutoff, t.resonance, raw).low;
                 (low * t.drive).tanh() * 0.42
             }
             BassKind::Growl => {
@@ -410,7 +411,7 @@ impl Bass {
                 let index = t.index.0 + (t.index.1 - t.index.0) * lfo * self.loud;
                 let x = self.fm.next(ft, index);
                 let cutoff = t.low + t.open * (0.25 + 0.75 * lfo);
-                let low = self.filter.tick(SR, cutoff, t.resonance, (x * t.drive).tanh()).low;
+                let low = self.filter.tick(cutoff, t.resonance, (x * t.drive).tanh()).low;
                 (low * 1.6).tanh() * 0.4
             }
             BassKind::Talk => {
@@ -421,16 +422,16 @@ impl Bass {
                     self.formant.set(v, t.shift);
                 }
                 let voice = self.formant.run(buzz);
-                let body = self.filter.tick(SR, t.low * 2.0, 0.8, buzz).low;
+                let body = self.filter.tick(t.low * 2.0, 0.8, buzz).low;
                 ((voice * 1.4 + body * 0.35) * 1.5).tanh() * 0.42
             }
             BassKind::Reese => {
                 let d = t.detune * (1.0 + 0.4 * (sec * 0.35 * std::f32::consts::TAU).sin());
                 let raw = self.saws[0].next(ft * (1.0 + d)) + self.saws[1].next(ft * (1.0 - d)) + 0.7 * self.saws[2].next(ft * (1.0 + 0.37 * d));
                 let at = 350.0 * (1.0 + 2.5 * (0.5 - 0.5 * (sec * 0.21 * std::f32::consts::TAU).cos()));
-                let phased = self.notch.tick(SR, at, 0.9, raw).notch;
+                let phased = self.notch.tick(at, 0.9, raw).notch;
                 let cutoff = t.low + t.open * (0.35 + 0.65 * lfo) * self.loud;
-                let low = self.filter.tick(SR, cutoff, t.resonance, phased).low;
+                let low = self.filter.tick(cutoff, t.resonance, phased).low;
                 (low * t.drive).tanh() * 0.36
             }
             BassKind::Dive => {
@@ -439,15 +440,15 @@ impl Bass {
                 let raw = self.saws[0].next(fd * (1.0 + t.detune)) + self.saws[1].next(fd * (1.0 - t.detune));
                 let open = if t.dive >= 0.0 { 1.0 - k } else { k };
                 let cutoff = t.low + t.open * (0.3 + 0.7 * open) * (0.6 + 0.4 * lfo);
-                let low = self.filter.tick(SR, cutoff, t.resonance, raw).low;
+                let low = self.filter.tick(cutoff, t.resonance, raw).low;
                 (low * t.drive).tanh() * 0.42
             }
             BassKind::Crush => {
                 let raw = self.square.next(ft) * 0.7 + self.saws[0].next(ft * 1.5 * (1.0 + t.detune)) * 0.5;
-                self.crusher.bits = t.bits + 3.0 * (1.0 - lfo);
+                self.crusher.set(&[t.hold, t.bits + 3.0 * (1.0 - lfo)]);
                 let crushed = self.crusher.run((raw * t.drive).tanh() * 0.9);
                 let stab = 0.3 + 0.7 * (-sec / t.decay.max(0.02)).exp();
-                let smooth = self.filter.tick(SR, 6500.0, 0.7, crushed).low;
+                let smooth = self.filter.tick(6500.0, 0.7, crushed).low;
                 smooth * stab * 0.4
             }
             BassKind::Sub => 0.0,
@@ -666,8 +667,8 @@ impl Voice for Supersaw {
                 }
                 let cutoff = 600.0 + self.bright * (0.45 + 0.55 * (-s / 0.35).exp());
                 let [fl, fr] = &mut n.filter;
-                let a = fl.tick(SR, cutoff, 0.8, side[0]).low;
-                let b = fr.tick(SR, cutoff, 0.8, side[1]).low;
+                let a = fl.tick(cutoff, 0.8, side[0]).low;
+                let b = fr.tick(cutoff, 0.8, side[1]).low;
                 *l += a * n.env * 0.11;
                 *r += b * n.env * 0.11;
             }
@@ -727,8 +728,8 @@ impl Riser {
         let n = self.noise.sample() * 0.5 * k;
         let cutoff = 400.0 + 7000.0 * k * k;
         let [fl, fr] = &mut self.filter;
-        let l = fl.tick(SR, cutoff, 1.5, a + n).low;
-        let r = fr.tick(SR, cutoff, 1.5, b + n).low;
+        let l = fl.tick(cutoff, 1.5, a + n).low;
+        let r = fr.tick(cutoff, 1.5, b + n).low;
         let g = k * k * 0.09;
         (l * g, r * g)
     }

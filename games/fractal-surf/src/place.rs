@@ -14,7 +14,7 @@ use glam::{DVec3, Vec3};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use terrain::chunks::Builds;
+use ::world::terrain::chunks::Builds;
 use world_art::ColoredMesh;
 use world_cpu::Cpu;
 use world_gen::explore::chunks::COARSEST;

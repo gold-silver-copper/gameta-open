@@ -1,5 +1,5 @@
-//! Noise: white and pink (-3 dB per octave), each repeating exactly for a
-//! seed.
+//! Noise: white, pink (-3 dB per octave), and brown (-6 dB per octave), each
+//! repeating exactly for a seed.
 
 /// White noise in -1..1 from a 32-bit xorshift: cheap enough for the audio
 /// path, and the same seed gives the same noise.
@@ -65,4 +65,32 @@ impl Pink {
         y * 0.11
     }
 }
+/// Brown (red) noise: -6 dB per octave, white noise through a 10 Hz leaky
+/// integrator.
+#[derive(Clone, Copy, Debug)]
+pub struct Brown {
+    white: White,
+    leak: f32,
+    gain: f32,
+    y: f32,
+}
+
+impl Brown {
+    pub fn new(rate: f32, seed: u32) -> Brown {
+        let rate = crate::rate(rate);
+        let leak = (-std::f32::consts::TAU * 10.0 / rate).exp();
+        Brown {
+            white: White::new(seed),
+            leak,
+            gain: (1.0 - leak * leak).sqrt(),
+            y: 0.0,
+        }
+    }
+
+    pub fn sample(&mut self) -> f32 {
+        self.y = self.leak * self.y + self.gain * self.white.sample();
+        self.y
+    }
+}
 crate::restore_copy!(White);
+crate::restore_copy!(Brown);

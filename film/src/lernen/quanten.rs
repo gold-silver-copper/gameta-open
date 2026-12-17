@@ -16,8 +16,7 @@ use super::ensemble::{Hear, Line};
 use super::{OPEN, Osc, SR, hash, theme};
 use dsp::osc::sin_turns;
 use crate::sets::quanten::sim::s10;
-use crate::dsp_ext::FmPair;
-use dsp::{Smoother, hz};
+use dsp::{FmPair, Smoother, hz};
 
 /// A bank of struck tones: FM bells (or, at index 0, pure sines).
 pub(super) struct Bells {

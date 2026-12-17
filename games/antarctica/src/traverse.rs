@@ -295,10 +295,10 @@ impl Traverse {
 
     /// The cab hears the two belts working, including a pivot at rest.
     /// Parked, the motor idles until its sound falls away behind the skier.
-    pub fn motor(&self, w: Walker) -> (sfx::EngineNote, f32) {
+    pub fn motor(&self, w: Walker) -> (door::sfx::EngineNote, f32) {
         let c = self.cat;
         let throttle = if self.aboard { c.throttle } else { 0.0 };
-        let note = sfx::EngineNote {
+        let note = door::sfx::EngineNote {
             revs: c.rpm(),
             limit: 3200.,
             cylinders: 6.,

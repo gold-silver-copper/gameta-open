@@ -32,8 +32,7 @@ mod theme;
 use crate::score::Mood;
 use crate::sets::ki::sim::Metrics;
 use dsp::osc::{saw, sin_turns, triangle};
-use crate::dsp_ext::{FmPair, ReverbExt, SvfExt};
-use dsp::{Reverb, Smoother, Svf, White, hz};
+use dsp::{FmPair, Reverb, Smoother, Svf, White, hz};
 use ensemble::{Hear, Kit};
 use theme::{Idea, Player};
 
@@ -499,9 +498,9 @@ impl Voice {
         let tension = self.tension;
         for (s, p) in self.breath.iter_mut().zip(chord(tension)) {
             let q = 2.0 + 30.0 * (1.0 - tension);
-            s.tune_fq(hz(self.root + p), q);
+            s.tune(hz(self.root + p), q);
         }
-        self.tone.tune_fq(500.0 + 2500.0 * (1.0 - tension) + 1500.0 * self.accuracy, 0.7);
+        self.tone.tune(500.0 + 2500.0 * (1.0 - tension) + 1500.0 * self.accuracy, 0.7);
     }
 
     /// An update's note: a step up the arpeggio, higher as the loss falls,
@@ -659,9 +658,9 @@ impl Voice {
             KERN => {
                 let sub = 0.13 * o0.sine(hz(root - 12.0)) * (1.0 + 0.3 * tension * o1.sine(5.5));
                 self.crack *= 0.993;
-                let click = self.sweep.tick(SR, 3200.0, 1.2, noise).band * self.crack;
+                let click = self.sweep.tick(3200.0, 1.2, noise).band * self.crack;
                 let q = 4.0 + 30.0 * (1.0 - tension);
-                let metal: f32 = self.rings.iter_mut().zip([2.76, 5.40, 8.93, 13.34]).map(|(r, k)| r.tick(SR, hz(root + 12.0) * k, q, click).band).sum();
+                let metal: f32 = self.rings.iter_mut().zip([2.76, 5.40, 8.93, 13.34]).map(|(r, k)| r.tick(hz(root + 12.0) * k, q, click).band).sum();
                 let pan = 0.3 + 0.4 * hash(self.step as u32, 3);
                 let s = 0.35 * click + 0.04 * metal;
                 (sub + s * (1.0 - pan), sub + s * pan)
@@ -674,7 +673,7 @@ impl Voice {
                 let lub = (-tau / 0.06).exp() + 0.7 * (-(tau - 0.28).max(0.0) / 0.05).exp() * f32::from(u8::from(tau >= 0.28));
                 let heart = 0.16 * lub * o0.sine(hz(root - 24.0) + 30.0 * lub);
                 let breathe = 0.5 + 0.5 * o1.sine(0.2);
-                let air = self.low.tick(SR, 300.0 + 1500.0 * (1.0 - tension) * breathe, 0.8 + 2.0 * acc, noise).band;
+                let air = self.low.tick(300.0 + 1500.0 * (1.0 - tension) * breathe, 0.8 + 2.0 * acc, noise).band;
                 let s = heart + 0.05 * breathe * air;
                 (s, s * 0.95 + 0.02 * air)
             }
@@ -693,7 +692,7 @@ impl Voice {
                 let f = self.glide.first().map_or(440.0, Smoother::value) * (1.0 + 2.0 * (1.0 - self.crack));
                 let bubble = 0.06 * self.crack * o0.sine(f);
                 let q = 40.0 + 200.0 * (1.0 - tension);
-                let glass: f32 = self.rings.iter_mut().zip([24.0, 31.0, 36.0, 43.0]).map(|(r, k)| r.tick(SR, hz(root + k), q, 0.02 * noise).band).sum();
+                let glass: f32 = self.rings.iter_mut().zip([24.0, 31.0, 36.0, 43.0]).map(|(r, k)| r.tick(hz(root + k), q, 0.02 * noise).band).sum();
                 (bubble + 0.4 * glass, 0.8 * bubble + 0.4 * glass)
             }
             // BIOCHEMIE: a busy, precise sixteenth-note texture of plucks

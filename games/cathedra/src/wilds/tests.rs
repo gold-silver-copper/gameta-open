@@ -111,9 +111,9 @@ fn in_the_way(country: &Country, p: Vec2, r: f32) -> Option<String> {
         return Some(format!("on the {} lot at {}", s.kind.name(), s.centre()));
     }
     let on_steps = steps_about(country, i, j, MARGIN).iter().any(|st| {
-        plane::inside(p, st)
+        ::world::plane::inside(p, st)
             || (0..4).any(|k| match (st.get(k), st.get((k + 1) % 4)) {
-                (Some(&a), Some(&b)) => plane::near(p, a, b).0 < r,
+                (Some(&a), Some(&b)) => ::world::plane::near(p, a, b).0 < r,
                 _ => false,
             })
     });

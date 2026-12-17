@@ -458,3 +458,63 @@ fn a_reverb_at_any_rate_or_size_at_all_rings_with_numbers() {
         assert_finite(&wet(&mut reverb, &x).1);
     }
 }
+
+#[test]
+fn reverb_with_room_and_run_mono_match_part_api() {
+    let x = burst(2_400, 11);
+    let mut a = Reverb::with_room(RATE, 2.4, 1.3);
+    let mut b = Reverb::new(RATE);
+    b.set(&[2.4, 0.3, 0.8, 0.0, 0.5, 200.0, 0.0, 1.3]);
+    for &s in &x {
+        let (al, ar) = a.run_mono(s);
+        let [bl, br] = b.run([s, s]);
+        assert_eq!(al.to_bits(), bl.to_bits());
+        assert_eq!(ar.to_bits(), br.to_bits());
+    }
+}
+
+#[test]
+fn plate_reverb_rings_stereo_and_handles_bad_rates() {
+    for rate in RATES {
+        let x = burst((rate as usize) / 2, 13);
+        let mut plate = Plate::new(rate);
+        plate.decay = 0.8;
+        plate.damp = 0.3;
+        plate.predelay = 0.01 * rate;
+        let (mut l, mut r) = (Vec::with_capacity(x.len()), Vec::with_capacity(x.len()));
+        for &s in &x {
+            let (a, b) = plate.run(s);
+            l.push(a);
+            r.push(b);
+        }
+        assert_finite(&l);
+        assert_finite(&r);
+        assert!(rms(&l) > 0.01 && rms(&r) > 0.01);
+        assert!(alike(&l, &r).abs() < 0.7, "plate stereo should decorrelate");
+    }
+    for rate in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        let mut plate = Plate::new(rate);
+        for _ in 0..200 {
+            let (l, r) = plate.run(0.5);
+            assert!(l.is_finite() && r.is_finite());
+        }
+    }
+}
+
+#[test]
+fn rotary_spins_stereo_without_allocating() {
+    for rate in RATES {
+        let x = sine(rate, 440.0, (rate as usize) / 4);
+        let mut rotary = Rotary::new(rate);
+        rotary.fast = true;
+        let (mut l, mut r) = (Vec::with_capacity(x.len()), Vec::with_capacity(x.len()));
+        for &s in &x {
+            let (a, b) = rotary.run(s);
+            l.push(a);
+            r.push(b);
+        }
+        assert_finite(&l);
+        assert_finite(&r);
+        assert!(rms(&l) > 0.1 && rms(&r) > 0.1);
+    }
+}

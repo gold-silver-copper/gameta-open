@@ -13,8 +13,8 @@ mod running;
 
 use crate::cockpit::Cab;
 use play::{Out, Sound};
-pub use sfx::steps::Ground;
-use sfx::{Wind, WindKnobs, steps::Steps};
+pub use door::sfx::steps::Ground;
+use door::sfx::{Wind, WindKnobs, steps::Steps};
 
 /// Who writes and plays the music of calm weather: dungeon synth's band
 /// at its slowest (60 to 72 beats a minute), with no drums and no
@@ -233,8 +233,8 @@ pub struct Sounds {
     steps: Steps,
     /// The wind's dials.
     pub wind: WindKnobs,
-    pub snow: sfx::snow::FoleyKnobs,
-    engine: sfx::EngineKnobs,
+    pub snow: door::sfx::snow::FoleyKnobs,
+    engine: door::sfx::EngineKnobs,
     motion: running::Motion,
     _running: Sound,
     _snow: Sound,
@@ -246,9 +246,9 @@ impl Sounds {
     pub fn start(out: Out) -> Sounds {
         let wind = WindKnobs::default();
         let sound = out.add(Wind::new(wind.clone()));
-        let snow = sfx::snow::FoleyKnobs::default();
+        let snow = door::sfx::snow::FoleyKnobs::default();
         snow.volume.set(0.75);
-        let engine = sfx::EngineKnobs::default();
+        let engine = door::sfx::EngineKnobs::default();
         let motion = running::Motion::default();
         // A storm's roar and a step stand out of the music a little.
         out.duck(0.3);
@@ -256,8 +256,8 @@ impl Sounds {
             steps: Steps::new(&out),
             wind,
             _wind: sound,
-            _snow: out.add(sfx::snow::Foley::new(snow.clone())),
-            _engine: out.add(sfx::Engine::new(engine.clone(), 1.7, 29)),
+            _snow: out.add(door::sfx::snow::Foley::new(snow.clone())),
+            _engine: out.add(door::sfx::Engine::new(engine.clone(), 1.7, 29)),
             _running: out.add(running::Running::new(motion.clone())),
             motion,
             snow,
@@ -267,7 +267,7 @@ impl Sounds {
 
     /// Update the exhaust and the motion heard through the cab together.
     /// Speed in m/s along the tread, or through the air for aircraft.
-    pub fn running(&self, cab: Cab, note: sfx::EngineNote, speed: f32, level: f32) {
+    pub fn running(&self, cab: Cab, note: door::sfx::EngineNote, speed: f32, level: f32) {
         self.engine.set(Some(note), level);
         self.motion.set(cab, note, speed, level);
     }

@@ -5,9 +5,9 @@
 use super::roads::Road;
 use super::{Land, Place, Site, TILE, Tile, tile_min, tile_of};
 use glam::{Vec2, Vec3};
-use plane::Rect;
+use ::world::plane::Rect;
 use std::sync::Arc;
-use terrain::works::{self, Grading, On, Pad, Ribbon};
+use ::world::terrain::works::{self, Grading, On, Pad, Ribbon};
 
 const BIN: f32 = 64.0;
 /// How the land is graded: no pad shapes ground further than 100 m from its

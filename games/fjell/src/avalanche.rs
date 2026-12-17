@@ -8,7 +8,7 @@ use crate::player::{GRAVITY, Mode, Player};
 use crate::world::Terrain;
 use glam::{Vec2, Vec3};
 use seed::Rng;
-use terrain::Ground as _;
+use ::world::terrain::Ground as _;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Packet {

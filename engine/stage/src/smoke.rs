@@ -12,14 +12,7 @@ use crate::music;
 /// What went wrong rendering demo `D` headless, one line a problem (empty
 /// when every scene rendered something without a GPU error).
 pub fn smoke<D: Demo>(size: [u32; 2]) -> Result<Vec<String>, String> {
-    let instance =
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        ..Default::default()
-    }))
-    .map_err(|e| format!("no GPU adapter: {e}"))?;
-    let gpu = gfx::Gpu::open(&adapter, D::NAME)?;
+    let gpu = gfx::Gpu::open_headless(D::NAME)?;
     let held = || {
         gpu.device
             .generate_allocator_report()
@@ -61,25 +54,7 @@ pub fn smoke<D: Demo>(size: [u32; 2]) -> Result<Vec<String>, String> {
         }
         let mut frame = demo.frame(tempo.clock(t), size, &music::offline_levels(D::SCORE, t));
         D::render(&mut r, &mut scene, &mut frame, size, &view);
-        let mut enc = gpu.device.create_command_encoder(&Default::default());
-        enc.copy_texture_to_buffer(
-            tex.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buf,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: Some(size[1]),
-                },
-            },
-            wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-        );
-        gpu.queue.submit([enc.finish()]);
-        let bytes = gfx::read_buffer(&gpu.device, &buf)?;
+        let bytes = gfx::read_texture(&gpu, &tex, &buf, size, row)?;
         if let Some(e) = pollster::block_on(scope.pop()) {
             problems.push(format!("{} at {t:.1}s: {e}", D::NAME));
         }

@@ -120,7 +120,7 @@ impl Clips {
 #[cfg(test)]
 mod tests {
     use play::Source;
-    use sfx::snow::{Foley, FoleyKnobs};
+    use door::sfx::snow::{Foley, FoleyKnobs};
 
     /// The foley synth runs on the audio callback: it must not allocate.
     #[test]

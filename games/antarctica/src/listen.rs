@@ -12,7 +12,7 @@ use crate::walker::{Intent, Walker};
 use antarctica_tiles::proj;
 use play::{Out, SR};
 use seed::num::smoothstep;
-use sfx::Wind;
+use door::sfx::Wind;
 use std::path::Path;
 
 /// Renders `secs` seconds of a walk from `x`, `y` starting at `t` into `path`,

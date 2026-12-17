@@ -7,7 +7,7 @@ pub mod game;
 #[cfg(not(test))]
 pub use architecture::kinds;
 #[cfg(test)]
-#[path = "../../../engine/architecture/src/kinds/mod.rs"]
+#[path = "../../../shapes/architecture/src/kinds/mod.rs"]
 pub mod kinds;
 pub mod land;
 pub mod music;
@@ -16,13 +16,13 @@ pub mod sky;
 #[cfg(not(test))]
 pub use architecture::solid;
 #[cfg(test)]
-#[path = "../../../engine/architecture/src/solid.rs"]
+#[path = "../../../shapes/architecture/src/solid.rs"]
 pub mod solid;
 pub mod town;
 #[cfg(not(test))]
 pub use architecture::walk;
 #[cfg(test)]
-#[path = "../../../engine/architecture/src/walk.rs"]
+#[path = "../../../shapes/architecture/src/walk.rs"]
 pub mod walk;
 pub mod wilds;
 pub mod world;

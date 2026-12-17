@@ -927,7 +927,7 @@ pub mod tests {
         stub.serve(key, 64, 1500.0)?;
         let (x0, y0) = Level::Fine.corner(key.0, key.1);
         // Before: 500 m. (The point is past the seam where 32 m data blends
-        // into 500 m by a tile with none: terrain::SEAM.)
+        // into 500 m by a tile with none: ::world::terrain::SEAM.)
         let (px, py) = (x0 + 1800.0, y0 + 1800.0);
         let mut s = crate::terrain::Sampler::new(&store);
         let before = s.data(px, py, Level::Fine);

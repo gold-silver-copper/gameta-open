@@ -17,7 +17,7 @@ use super::{Ground, Props};
 use crate::land::{self, Cover, Strip};
 use glam::Vec2;
 use gothic::stone::mat;
-use scatter::{Scatter, Spot};
+use ::world::scatter::{Scatter, Spot};
 use seed::Rng;
 use std::f32::consts::TAU;
 

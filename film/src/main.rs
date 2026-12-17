@@ -18,7 +18,6 @@
 //! ```
 
 mod chip;
-mod dsp_ext;
 mod dub;
 mod voices;
 mod fly;

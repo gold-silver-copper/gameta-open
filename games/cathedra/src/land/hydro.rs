@@ -14,7 +14,7 @@ use super::{TILE, Tile, WADE, tile_min};
 use glam::Vec2;
 use seed::Noise;
 use seed::num::smoothstep;
-use terrain::drain::{Basin, Drain, Lattice, Node};
+use ::world::terrain::drain::{Basin, Drain, Lattice, Node};
 
 /// Metres between the lattice's points.
 pub const NODE: f32 = 256.0;

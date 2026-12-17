@@ -476,6 +476,20 @@ impl Svf {
         self
     }
 
+    /// Sets cutoff frequency (Hz) and resonance `q` directly.
+    #[inline]
+    pub fn tune(&mut self, freq: f32, q: f32) {
+        self.set(&[freq, q]);
+    }
+
+    /// Tunes cutoff frequency (Hz) and resonance `q`, then runs one sample
+    /// and returns every mode.
+    #[inline]
+    pub fn tick(&mut self, freq: f32, q: f32, x: f32) -> SvfOut {
+        self.set(&[freq, q]);
+        self.outputs(x)
+    }
+
     /// One sample in, every mode out.
     #[inline]
     pub fn outputs(&mut self, x: f32) -> SvfOut {
@@ -908,7 +922,86 @@ impl Acid {
         }
     }
 }
+const VOWELS: [[(f32, f32, f32); 3]; 5] = [
+    [
+        (730.0, 90.0, 1.0),
+        (1090.0, 110.0, 0.5),
+        (2440.0, 160.0, 0.25),
+    ],
+    [
+        (530.0, 60.0, 1.0),
+        (1840.0, 100.0, 0.5),
+        (2480.0, 120.0, 0.35),
+    ],
+    [
+        (270.0, 60.0, 1.0),
+        (2290.0, 100.0, 0.3),
+        (3010.0, 120.0, 0.3),
+    ],
+    [(570.0, 70.0, 1.0), (840.0, 80.0, 0.6), (2410.0, 150.0, 0.2)],
+    [
+        (300.0, 50.0, 1.0),
+        (870.0, 80.0, 0.4),
+        (2240.0, 150.0, 0.15),
+    ],
+];
+
+/// Three parallel band-pass resonances morphed across a, e, i, o, u (0..4).
+#[derive(Clone, Copy, Debug)]
+pub struct Formant {
+    bands: [Svf; 3],
+    gains: [f32; 3],
+    ks: [f32; 3],
+}
+
+impl Formant {
+    pub fn new(rate: f32, vowel: f32) -> Formant {
+        let rate = crate::rate(rate);
+        let mut f = Formant {
+            bands: [Svf::new(rate, 1000.0, 1.0); 3],
+            gains: [0.0; 3],
+            ks: [1.0; 3],
+        };
+        f.set(vowel, 1.0);
+        f
+    }
+
+    /// Morphs across the five vowels (`0..4`) with formant frequencies scaled
+    /// by `shift`.
+    pub fn set(&mut self, vowel: f32, shift: f32) {
+        let v = if vowel.is_finite() {
+            vowel.clamp(0.0, 4.0)
+        } else {
+            0.0
+        };
+        let shift = if shift.is_finite() { shift } else { 1.0 };
+        let i = (v as usize).min(3);
+        let t = v - i as f32;
+        let (Some(a), Some(b)) = (VOWELS.get(i), VOWELS.get(i + 1)) else {
+            return;
+        };
+        for (k, ((fa, fb), band)) in a.iter().zip(b).zip(&mut self.bands).enumerate() {
+            let freq = crate::smooth::lerp(fa.0, fb.0, t) * shift;
+            let q = freq / crate::smooth::lerp(fa.1, fb.1, t).max(1.0);
+            band.set(&[freq, q]);
+            if let (Some(g), Some(kk)) = (self.gains.get_mut(k), self.ks.get_mut(k)) {
+                *g = crate::smooth::lerp(fa.2, fb.2, t);
+                *kk = 1.0 / q.max(0.05);
+            }
+        }
+    }
+
+    /// One sample through the three parallel formant bands.
+    pub fn run(&mut self, x: f32) -> f32 {
+        let mut out = 0.0;
+        for ((band, g), k) in self.bands.iter_mut().zip(self.gains).zip(self.ks) {
+            out += band.outputs(x).band * k * g;
+        }
+        out
+    }
+}
 crate::restore_copy!(Svf);
+crate::restore_copy!(Formant);
 crate::restore_copy!(Ladder);
 crate::restore_copy!(Biquad);
 crate::restore_copy!(OnePole);

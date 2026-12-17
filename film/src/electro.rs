@@ -5,8 +5,7 @@
 //! shot of the film sets how hard it drives (its mood), and the last bar
 //! before every cut rises into it.
 
-use crate::dsp_ext::{ReverbExt, Snare, SvfExt};
-use dsp::{Biquad, Cymbal, Kick, Osc, Part, Reverb, SR, Svf, Wave, White};
+use dsp::{Biquad, Cymbal, Drum, DrumTone, Kick, Osc, Part, Reverb, SR, Svf, Wave, White};
 
 use crate::score::Mood;
 
@@ -42,7 +41,7 @@ pub struct Electro {
     sample: u64,
     last_step: i64,
     kick: Kick,
-    clap: Snare,
+    clap: Drum,
     hat: Cymbal,
     open: Cymbal,
     bass: Osc,
@@ -74,7 +73,7 @@ impl Electro {
             sample: 0,
             last_step: -1,
             kick: Kick::new(SR, 7),
-            clap: Snare::new(SR, 8),
+            clap: Drum::new(SR, 8, DrumTone::SNARE),
             hat: Cymbal::hat(SR, 9),
             open: Cymbal::ride(SR, 10),
             bass: Osc::new(SR, Wave::Saw),
@@ -178,17 +177,17 @@ impl Electro {
         self.steam_env *= 1.0 - k * 6.0;
 
         let bass_cut = 120.0 + 1800.0 * self.bass_env * self.bass_env * (0.4 + 0.6 * e);
-        let bass = self.bass_f.tick(SR, bass_cut, 2.2, self.bass.next(hz(chord - 12.0))).low * self.bass_env * 0.35;
+        let bass = self.bass_f.tick(bass_cut, 2.2, self.bass.next(hz(chord - 12.0))).low * self.bass_env * 0.35;
 
         let note = chord + 12.0 + at(&ARP, s16);
         let arp_cut = 600.0 + 3000.0 * self.arp_env * e + 600.0 * (t * 0.3).sin();
-        let arp = self.arp_f.tick(SR, arp_cut, 2.5, self.arp.next(hz(note))).low * self.arp_env * 0.09 * (e - 0.3).max(0.0) * 1.4;
+        let arp = self.arp_f.tick(arp_cut, 2.5, self.arp.next(hz(note))).low * self.arp_env * 0.09 * (e - 0.3).max(0.0) * 1.4;
 
         let mut pad = 0.0;
         for (i, (o, iv)) in self.pad.iter_mut().zip([0.0, 3.0, 7.0, 10.0]).enumerate() {
             pad += o.next(hz(chord + 12.0 + iv) * (1.0 + 0.002 * i as f32));
         }
-        let pad = self.pad_f.tick(SR, 500.0 + 1200.0 * e, 0.7, pad).low * 0.04;
+        let pad = self.pad_f.tick(500.0 + 1200.0 * e, 0.7, pad).low * 0.04;
 
         // FM bell: a carrier with an inharmonic modulator, like struck steel.
         let m = self.bell_m.next(hz(self.bell_note) * 3.53) * 4.0 * self.bell_env;
@@ -198,7 +197,7 @@ impl Electro {
 
         // A filtered noise rising through the last bar before every cut.
         let rise = if last_bar { ((beats / 4.0).fract()).powi(2) } else { 0.0 };
-        let riser = self.riser_f.tick(SR, 300.0 + 6000.0 * rise, 3.0, self.riser.sample()).band * rise * 0.12 * e;
+        let riser = self.riser_f.tick(300.0 + 6000.0 * rise, 3.0, self.riser.sample()).band * rise * 0.12 * e;
 
         let drums = self.kick.run() * 0.55 + self.clap.run() * 0.25 + self.hat.run() * 0.18 + self.open.run() * 0.1;
         let (rl, rr) = self.reverb.run_mono(bell + pad * 0.5 + arp * 0.4 + riser * 0.3);

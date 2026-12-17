@@ -391,7 +391,55 @@ impl Unison {
         (m + s, m - s)
     }
 }
+/// Two-operator FM synthesis: a modulator at `ratio` times the carrier's
+/// frequency bends the carrier's phase by `index` (turns).
+#[derive(Clone, Copy, Debug)]
+pub struct FmPair {
+    rate: f32,
+    carrier: f32,
+    modulator: f32,
+    last: f32,
+    pub ratio: f32,
+    pub feedback: f32,
+}
+
+impl FmPair {
+    pub fn new(rate: f32, ratio: f32) -> FmPair {
+        FmPair {
+            rate: crate::rate(rate),
+            carrier: 0.0,
+            modulator: 0.0,
+            last: 0.0,
+            ratio,
+            feedback: 0.0,
+        }
+    }
+
+    /// The next sample at carrier frequency `freq` Hz and modulation `index`
+    /// (turns).
+    pub fn next(&mut self, freq: f32, index: f32) -> f32 {
+        let m = sin_turns(self.modulator + self.feedback * self.last);
+        self.last = 0.5 * (self.last + m);
+        let y = sin_turns(self.carrier + index * m);
+        let dt = freq / self.rate;
+        let dt = if dt.is_finite() { dt } else { 0.0 };
+        let wrap = |p: f32| {
+            if p.is_finite() {
+                p.rem_euclid(1.0)
+            } else {
+                0.0
+            }
+        };
+        self.carrier = wrap(self.carrier + dt);
+        self.modulator = wrap(self.modulator + dt * self.ratio);
+        if !self.last.is_finite() {
+            self.last = 0.0;
+        }
+        y
+    }
+}
 crate::restore_copy!(Osc);
+crate::restore_copy!(FmPair);
 crate::restore_copy!(Unison);
 crate::restore_copy!(Wave);
 crate::restore_copy!(Phase);

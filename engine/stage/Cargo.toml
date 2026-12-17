@@ -19,6 +19,7 @@ serde_json.workspace = true
 ureq.workspace = true
 wesl.workspace = true
 wgpu.workspace = true
+window = { workspace = true, default-features = false }
 winit.workspace = true
 zune-jpeg.workspace = true
 

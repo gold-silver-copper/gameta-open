@@ -14,7 +14,7 @@ use super::{Ground, Props, Root, WIND, deepest};
 use crate::land::{self, Cover, Land, Place};
 use glam::{Vec2, Vec3};
 use gothic::stone::{Builder, mat};
-use scatter::{Scatter, Spot};
+use ::world::scatter::{Scatter, Spot};
 use std::f32::consts::TAU;
 
 /// Metres between trees in a wood (and an orchard's rows), and the
@@ -567,7 +567,7 @@ mod tests {
                 "world {seed}: only {} trees",
                 turn.len()
             );
-            let d = scatter::dependence(&turn, &place);
+            let d = ::world::scatter::dependence(&turn, &place);
             assert!(d < 120.0, "world {seed}: chi-square {d}");
         }
     }

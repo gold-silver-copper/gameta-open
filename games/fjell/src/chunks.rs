@@ -1,4 +1,4 @@
-//! Terrain as squares of a quadtree (`terrain::chunks`): fine near the
+//! Terrain as squares of a quadtree (`::world::terrain::chunks`): fine near the
 //! camera, coarser out to the horizon, 32 x 32 quads each. A square is drawn
 //! until all four of its finer ones are built, so the ground never has a
 //! hole. Chunks are built on the process's pool from the one height
@@ -7,8 +7,8 @@
 use crate::world::{Terrain, Tree};
 use glam::{DVec2, Vec2, Vec3};
 use std::sync::Arc;
-use terrain::chunks::{Builds, Tiling};
-pub use terrain::chunks::{Key, Selection};
+use ::world::terrain::chunks::Tiling;
+pub use ::world::terrain::chunks::{Builds, Key, Selection};
 
 /// Quads along a chunk's side.
 pub const N: usize = 32;
@@ -173,7 +173,7 @@ pub fn drawn_height(t: &Terrain, x: f32, z: f32) -> f32 {
 /// square moves on, the vertices it still covers are kept. Outside the
 /// square the ground is taken to be as at its nearest edge.
 pub struct Patch {
-    vertices: terrain::Patch<f32>,
+    vertices: ::world::terrain::Patch<f32>,
 }
 
 impl Patch {
@@ -181,7 +181,7 @@ impl Patch {
     pub fn round(x: f32, z: f32, reach: f32) -> Patch {
         let (first, side) = Patch::square(x, z, reach);
         Patch {
-            vertices: terrain::Patch::new(first, side),
+            vertices: ::world::terrain::Patch::new(first, side),
         }
     }
 
@@ -337,7 +337,7 @@ pub fn select(cam: Vec2, built: impl Fn(Key) -> bool) -> Selection {
     let (ci, cj) = (2 * ((c.i + 1).div_euclid(2)), 2 * ((c.j + 1).div_euclid(2)));
     let roots =
         (cj - 4..cj + 4).flat_map(|j| (ci - 4..ci + 4).map(move |i| Key { level: top, i, j }));
-    let mut s = terrain::chunks::select(roots, |k| k.distance(cam) < SPLIT * k.size(), built);
+    let mut s = ::world::terrain::chunks::select(roots, |k| k.distance(cam) < SPLIT * k.size(), built);
     s.wanted
         .sort_by(|a, b| a.distance(cam).total_cmp(&b.distance(cam)));
     s

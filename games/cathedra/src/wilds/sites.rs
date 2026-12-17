@@ -14,7 +14,7 @@ use crate::land::{self, Cover, Land, Sample};
 use glam::Vec2;
 use gothic::church::FLAME;
 use gothic::stone::mat;
-use scatter::Scatter;
+use ::world::scatter::Scatter;
 use seed::Rng;
 use std::f32::consts::{SQRT_2, TAU};
 

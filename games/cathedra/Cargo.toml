@@ -12,12 +12,9 @@ walk.workspace = true
 window = { workspace = true, default-features = false, features = ["pads"] }
 gpu.workspace = true
 seed.workspace = true
-scatter.workspace = true
-terrain.workspace = true
-roads.workspace = true
+world.workspace = true
 # Parts raised off the frame, the start found on a thread of its own.
 work.workspace = true
-plane.workspace = true
 play.workspace = true
 door.workspace = true
 gothic.workspace = true

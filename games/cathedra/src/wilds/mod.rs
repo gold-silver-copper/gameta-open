@@ -37,7 +37,7 @@ use crate::country::Stand;
 use crate::land::{self, Land, Site};
 use glam::{Vec2, Vec3};
 use gothic::stone::{Builder, Light, Mesh};
-use plane::Rect;
+use ::world::plane::Rect;
 use shapes::Turn;
 use std::f32::consts::TAU;
 
@@ -175,9 +175,9 @@ impl<'a> Ground<'a> {
     /// strip, half its width each side of its line) and no pad of the land.
     pub fn open(&self, p: Vec2, r: f32) -> bool {
         let off = |st: &[Vec2; 4]| {
-            !plane::inside(p, st)
+            !::world::plane::inside(p, st)
                 && (0..4).all(|k| match (st.get(k), st.get((k + 1) % 4)) {
-                    (Some(&a), Some(&b)) => plane::near(p, a, b).0 >= r,
+                    (Some(&a), Some(&b)) => ::world::plane::near(p, a, b).0 >= r,
                     _ => true,
                 })
         };
@@ -219,7 +219,7 @@ impl<'a> Ground<'a> {
     pub fn gap(&self, p: Vec2) -> f32 {
         self.ways
             .iter()
-            .map(|w| plane::near(p, w.a, w.b).0 - w.half)
+            .map(|w| ::world::plane::near(p, w.a, w.b).0 - w.half)
             .fold(f32::INFINITY, f32::min)
     }
 

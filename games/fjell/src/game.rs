@@ -20,11 +20,11 @@ use gpu::{Color, Paint, Rect, rgb};
 use play::{Hear, Out, Sound};
 use seed::num::{angle_delta, smoothstep};
 use seed::{Rng, cell, cell3};
-use sfx::snow::{Foley, FoleyKnobs};
+use door::sfx::snow::{Foley, FoleyKnobs};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use terrain::Ground as _;
+use ::world::terrain::Ground as _;
 use window::gilrs::Button as Pad;
 use window::{Button, Capture, Ctx, Game, Input, KeyCode, MouseButton};
 
@@ -255,9 +255,9 @@ struct Audio {
     foley: FoleyKnobs,
     _foley: Sound,
     /// The wind past the ears, and the steps (`audio/sfx`'s).
-    wind: sfx::WindKnobs,
+    wind: door::sfx::WindKnobs,
     _wind: Sound,
-    steps: sfx::steps::Steps,
+    steps: door::sfx::steps::Steps,
     clips: Clips,
 }
 
@@ -443,9 +443,9 @@ impl Fjell {
         let sound = out.add(Foley::new(foley.clone()));
         // An avalanche's roar, a hard landing: the music gives way a little.
         out.duck(0.4);
-        let wind = sfx::WindKnobs::default();
-        let blowing = out.add(sfx::Wind::new(wind.clone()));
-        let steps = sfx::steps::Steps::new(&out);
+        let wind = door::sfx::WindKnobs::default();
+        let blowing = out.add(door::sfx::Wind::new(wind.clone()));
+        let steps = door::sfx::steps::Steps::new(&out);
         let audio = Audio {
             out,
             music,
@@ -1245,9 +1245,9 @@ impl Fjell {
             Event::Step { snow } => {
                 let side = if self.rng.unit() < 0.5 { -1.0 } else { 1.0 };
                 let ground = if snow > 0.3 {
-                    sfx::steps::Ground::Snow
+                    door::sfx::steps::Ground::Snow
                 } else {
-                    sfx::steps::Ground::Rock
+                    door::sfx::steps::Ground::Rock
                 };
                 let effects = self.save.settings.effects;
                 self.audio
@@ -1309,7 +1309,7 @@ impl Fjell {
                 let effects = self.save.settings.effects;
                 self.audio
                     .steps
-                    .step(sfx::steps::Ground::Snow, 0.25 * effects, 0.0);
+                    .step(door::sfx::steps::Ground::Snow, 0.25 * effects, 0.0);
                 self.play(
                     &self.audio.clips.click,
                     if good { 0.35 } else { 0.15 },

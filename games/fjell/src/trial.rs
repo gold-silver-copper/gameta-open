@@ -8,7 +8,7 @@ use crate::world::Terrain;
 use glam::Vec3;
 use std::fmt::Write;
 use std::time::Instant;
-use terrain::Ground as _;
+use ::world::terrain::Ground as _;
 
 /// The value `q` of the way (0..1) through `sorted`; 0 of none.
 pub(crate) fn at(sorted: &[f32], q: f32) -> f32 {

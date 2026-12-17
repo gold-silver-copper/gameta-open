@@ -10,7 +10,7 @@ use seed::num::smoothstep;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock};
-use terrain::Memo;
+use ::world::terrain::Memo;
 
 type Key = (Level, i32, i32);
 

@@ -1,0 +1,14 @@
+[package]
+name = "world"
+description = "Procedural world-generation primitives: ground shapes (plane), heightfields & hydrology (terrain), seeded placement (scatter), graded roads (roads), and alpine presets (alpine)."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+foldhash.workspace = true
+glam.workspace = true
+seed.workspace = true
+work.workspace = true
+
+[lints]
+workspace = true

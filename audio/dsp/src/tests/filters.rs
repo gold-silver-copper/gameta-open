@@ -699,3 +699,47 @@ fn a_low_pass_far_under_the_rate_passes_its_lows() {
     }
     assert!((y - 1.0).abs() < 0.01, "DC came out {y}");
 }
+
+#[test]
+fn svf_tune_and_tick_match_set_and_outputs() {
+    let x = sine(RATE, 440.0, 256);
+    let mut a = Svf::new(RATE, 500.0, 0.7);
+    let mut b = Svf::new(RATE, 500.0, 0.7);
+    a.tune(1200.0, 2.0);
+    b.set(&[1200.0, 2.0]);
+    for &s in &x {
+        let oa = a.outputs(s);
+        let ob = b.outputs(s);
+        assert_eq!(oa.low.to_bits(), ob.low.to_bits());
+        assert_eq!(oa.band.to_bits(), ob.band.to_bits());
+        assert_eq!(oa.high.to_bits(), ob.high.to_bits());
+    }
+    for (i, &s) in x.iter().enumerate() {
+        let freq = 400.0 + i as f32 * 4.0;
+        let oa = a.tick(freq, 1.5, s);
+        b.set(&[freq, 1.5]);
+        let ob = b.outputs(s);
+        assert_eq!(oa.low.to_bits(), ob.low.to_bits());
+        assert_eq!(oa.band.to_bits(), ob.band.to_bits());
+    }
+}
+
+#[test]
+fn formant_shapes_vowels_and_stays_finite() {
+    for rate in RATES {
+        let mut a = Formant::new(rate, 0.0);
+        let mut u = Formant::new(rate, 4.0);
+        let mut w1 = White::new(7);
+        let mut w2 = White::new(7);
+        let ya = take(rate as usize / 2, || a.run(w1.sample()));
+        let yu = take(rate as usize / 2, || u.run(w2.sample()));
+        assert_finite(&ya);
+        assert_finite(&yu);
+        // 'a' (730/1090 Hz) is brighter than 'u' (300/870 Hz).
+        let (ca, _) = spectrum(&ya, rate, 1_000.0);
+        let (cu, _) = spectrum(&yu, rate, 1_000.0);
+        assert!(ca > cu + 100.0, "rate {rate}: 'a' {ca} Hz vs 'u' {cu} Hz");
+        a.set(f32::NAN, f32::NAN);
+        assert!(a.run(0.5).is_finite());
+    }
+}

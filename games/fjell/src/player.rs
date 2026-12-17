@@ -8,7 +8,7 @@ use crate::world::{Terrain, WALKABLE};
 use glam::{Vec2, Vec3};
 use seed::Rng;
 use seed::num::wrap_angle;
-use terrain::Ground as _;
+use ::world::terrain::Ground as _;
 
 pub const GRAVITY: f32 = 9.81;
 pub const EYE: f32 = 1.65;

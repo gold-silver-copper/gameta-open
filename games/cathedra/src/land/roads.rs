@@ -9,8 +9,8 @@
 use super::hydro::BRIDGE;
 use super::{Land, Site, Tile, relief, settle, tile_of};
 use glam::Vec2;
-use roads::grade::{self, End};
-use roads::{Area, At};
+use ::world::roads::grade::{self, End};
+use ::world::roads::{Area, At};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -177,7 +177,7 @@ fn way(
         Some(cost)
     };
     let guess = |at: At| aim.map_or(0.0, |a| place(a).distance(place(at)));
-    let found = roads::search(area, from, step, |at| goals.contains(&at), guess, || true)?;
+    let found = ::world::roads::search(area, from, step, |at| goals.contains(&at), guess, || true)?;
     found.way(found.reached?)
 }
 
@@ -234,7 +234,7 @@ pub(crate) fn segment_barred(land: &Land, a: Vec2, b: Vec2) -> bool {
 /// lattice is refused of the way that is laid, whose ends are not the
 /// lattice's and whose corners are cut across it.
 fn laid(land: &Land, pts: &[Vec2]) -> Option<Vec<Vec2>> {
-    let line = roads::smooth(pts, SPAN);
+    let line = ::world::roads::smooth(pts, SPAN);
     let clear = match line.as_slice() {
         [] => true,
         [only] => !barred(land, *only),

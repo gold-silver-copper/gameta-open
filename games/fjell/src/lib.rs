@@ -17,8 +17,8 @@ mod save;
 mod sfx;
 mod trial;
 
-pub use alpine::{sky, world};
-pub use terrain::Ground;
+pub use ::world::alpine::{sky, world};
+pub use ::world::terrain::Ground;
 
 #[cfg(all(test, debug_assertions))]
 #[global_allocator]

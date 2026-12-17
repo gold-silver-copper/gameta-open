@@ -27,11 +27,11 @@ use crate::kinds::{self, District, Kind, Lot};
 use crate::land::{self, Land, Place, STEP, Site, Surface, Tile};
 use crate::town::{Role, Town, role};
 use glam::{Vec2, Vec3};
-use plane::{Rect, Turned};
+use ::world::plane::{Rect, Turned};
 use seed::{Rng, mix};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
-use terrain::Kept;
+use ::world::terrain::Kept;
 
 /// Where a walk begins.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

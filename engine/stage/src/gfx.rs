@@ -390,6 +390,18 @@ pub struct Gpu {
 }
 
 impl Gpu {
+    /// Opens a headless device on a high-performance adapter.
+    pub fn open_headless(label: &str) -> Result<Gpu, String> {
+        let instance =
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            ..Default::default()
+        }))
+        .map_err(|e| format!("no GPU adapter: {e}"))?;
+        Gpu::open(&adapter, label)
+    }
+
     /// Opens the device, with timestamps if the adapter has them.
     pub fn open(adapter: &wgpu::Adapter, label: &str) -> Result<Gpu, String> {
         let features = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
@@ -830,6 +842,35 @@ pub fn f16(x: f32) -> u16 {
 /// Floats as the bytes of a half-float texture.
 pub fn halves(data: &[f32]) -> Vec<u8> {
     data.iter().flat_map(|v| f16(*v).to_le_bytes()).collect()
+}
+
+/// Copies `tex` into `buf` (stride `row`) and returns its mapped bytes.
+pub fn read_texture(
+    gpu: &Gpu,
+    tex: &wgpu::Texture,
+    buf: &wgpu::Buffer,
+    size: [u32; 2],
+    row: u32,
+) -> Result<Vec<u8>, String> {
+    let mut enc = gpu.device.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(
+        tex.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: buf,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(row),
+                rows_per_image: Some(size[1]),
+            },
+        },
+        wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        },
+    );
+    gpu.queue.submit([enc.finish()]);
+    read_buffer(&gpu.device, buf)
 }
 
 /// Maps `buf` and copies its bytes out.

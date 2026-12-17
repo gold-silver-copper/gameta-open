@@ -217,16 +217,9 @@ fn shots<D: Demo>(opts: &Options) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
     // Each shot shows the tiles its view wants.
     crate::assets::set_blocking(true);
-    let instance =
-        wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        ..Default::default()
-    }))
-    .map_err(|e| format!("no GPU adapter: {e}"))?;
+    let gpu = gfx::Gpu::open_headless(D::NAME)?;
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let mut demo = D::load()?;
-    let gpu = gfx::Gpu::open(&adapter, D::NAME)?;
     let mut r = Renderer::new(&gpu, format, D::LOOK);
     let mut scene = demo.scene(&gpu)?;
     let size = opts.size;
@@ -239,12 +232,7 @@ fn shots<D: Demo>(opts: &Options) -> Result<(), String> {
     );
     let view = tex.create_view(&Default::default());
     let row = (size[0] * 4).div_ceil(256) * 256;
-    let buf = r.gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("shot"),
-        size: u64::from(row * size[1]),
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
+    let buf = r.gpu.empty("shot", wgpu::BufferUsages::MAP_READ, u64::from(row * size[1]));
     let tempo = D::SCORE.tempo();
     for t in times {
         // Warm a stateful scene up to the moment.
@@ -278,25 +266,7 @@ fn shots<D: Demo>(opts: &Options) -> Result<(), String> {
                 (gpu_ms, split) = (ms, s);
             }
         }
-        let mut enc = r.gpu.device.create_command_encoder(&Default::default());
-        enc.copy_texture_to_buffer(
-            tex.as_image_copy(),
-            wgpu::TexelCopyBufferInfo {
-                buffer: &buf,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(row),
-                    rows_per_image: Some(size[1]),
-                },
-            },
-            wgpu::Extent3d {
-                width: size[0],
-                height: size[1],
-                depth_or_array_layers: 1,
-            },
-        );
-        r.gpu.queue.submit([enc.finish()]);
-        let bytes = gfx::read_buffer(&r.gpu.device, &buf)?;
+        let bytes = gfx::read_texture(&r.gpu, &tex, &buf, size, row)?;
         let mut pixels = Vec::with_capacity((size[0] * size[1] * 4) as usize);
         for y in 0..size[1] as usize {
             let a = y * row as usize;

@@ -641,7 +641,7 @@ pub fn support(owners: &[u8; 12], faction: usize, spec: &Spec) -> Support {
     }
 }
 
-pub use territory::{Change, war_turn};
+pub use crate::territory::{Change, war_turn};
 
 /// Builds a sortie of the campaign in this world.
 pub fn build(spec: &Spec, world: World, sp: Species, seed: u64, help: Support) -> Sortie {

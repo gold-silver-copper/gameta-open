@@ -7,8 +7,7 @@
 
 use super::{OPEN, Osc, SR, hash};
 use dsp::osc::sin_turns;
-use crate::dsp_ext::{Brown, Formant, Rotary, SvfExt};
-use dsp::{Adsr, Kick, KsString, Organ, Press, Registration, Smoother, Svf, hz};
+use dsp::{Adsr, Brown, Formant, Kick, KsString, Organ, Press, Registration, Rotary, Smoother, Svf, hz};
 
 /// What the learning measures, as one sample hears it.
 pub(super) struct Hear {
@@ -293,7 +292,7 @@ impl Kit {
                 let (f, e) = line.tick(t);
                 let [a, _, _] = &mut line.osc;
                 let p = a.saw(f);
-                let lead = 0.05 * e * buzz.tick(SR, 600.0 + 1800.0 * acc, 0.8, p).low;
+                let lead = 0.05 * e * buzz.tick(600.0 + 1800.0 * acc, 0.8, p).low;
                 (0.7 * click + motor + lead, 0.5 * click + motor + lead)
             }
             Kit::Landscape { drone, low, brown, rivers, river, river_note, last, line, horn } => {
@@ -306,7 +305,7 @@ impl Kit {
                     d += o.saw(hz(root + tone) * (cents / 1200.0).exp2());
                 }
                 let rumble = 0.4 * brown.sample() * (0.3 + tension);
-                let d = 0.035 * low.tick(SR, 90.0 + 900.0 * (1.0 - tension) + 400.0 * acc, 0.9, d + rumble).low;
+                let d = 0.035 * low.tick(90.0 + 900.0 * (1.0 - tension) + 400.0 * acc, 0.9, d + rumble).low;
                 // The rivers: sixteenths running down the chord, two streams,
                 // faster and fuller as the descent goes on.
                 let n = (t / (h.beat * 0.25)).floor() as i64;
@@ -331,7 +330,7 @@ impl Kit {
                 // The horn: the question, slow.
                 let (f, e) = line.tick(t);
                 let [a, b, _] = &mut line.osc;
-                let h = 0.06 * e * horn.tick(SR, 300.0 + 900.0 * e, 0.8, a.saw(f) + b.saw(f * 1.003)).low;
+                let h = 0.06 * e * horn.tick(300.0 + 900.0 * e, 0.8, a.saw(f) + b.saw(f * 1.003)).low;
                 let [r0, r1] = r;
                 (d + h + r0 + 0.3 * r1, d + h + 0.3 * r0 + r1)
             }
@@ -460,7 +459,7 @@ impl Kit {
                     let x = a.saw(f) + 0.6 * b.saw(0.5 * f);
                     // The rhythm: the exhaust's throb, on the sixteenths once locked.
                     let throb = 1.0 - 0.6 * acc * (0.5 + 0.5 * sin_turns(t / (0.25 * h.beat)));
-                    let y = 0.035 * throb * filter.tick(SR, f * (2.0 + 4.0 * phase), 1.5, x).low;
+                    let y = 0.035 * throb * filter.tick(f * (2.0 + 4.0 * phase), 1.5, x).low;
                     let pan = 0.2 + 0.3 * k as f32;
                     l += y * (1.0 - pan);
                     r += y * pan;
@@ -491,7 +490,7 @@ impl Kit {
                 let mut s = 0.0;
                 for (k, (ring, o)) in rings.iter_mut().zip(tones.iter_mut()).enumerate() {
                     let f = hz(root + 12.0 + OPEN.get(k).copied().unwrap_or(0.0));
-                    s += 0.1 * ring.tick(SR, f, q, noise).band * (0.4 + tension) + 0.025 * (1.0 - tension) * o.sine(f);
+                    s += 0.1 * ring.tick(f, q, noise).band * (0.4 + tension) + 0.025 * (1.0 - tension) * o.sine(f);
                 }
                 s += 0.04 * tension * noise;
                 let (f, e) = line.tick(t);
@@ -516,11 +515,11 @@ impl Kit {
                     s += swell * o.saw(hz(root + tone_k) * (1.0 + 0.0015 * (k as f32 - 4.5)));
                 }
                 let bright = if hold { 1.0 } else { acc };
-                let s = 0.022 * tone.tick(SR, 300.0 + 2500.0 * bright, 0.8, s).low;
+                let s = 0.022 * tone.tick(300.0 + 2500.0 * bright, 0.8, s).low;
                 let (f, e) = line.tick(t);
                 let [a, b, c] = &mut line.osc;
                 let horn = a.saw(f) + b.saw(f * 1.004) + 0.5 * c.saw(f * 0.5);
-                let lead = 0.045 * e * brass.tick(SR, 500.0 + 3000.0 * e, 1.0, horn).low;
+                let lead = 0.045 * e * brass.tick(500.0 + 3000.0 * e, 1.0, horn).low;
                 let boom = 0.35 * boom.run();
                 (s + lead + boom, s + lead * 0.9 + boom)
             }

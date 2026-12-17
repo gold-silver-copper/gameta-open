@@ -7,10 +7,10 @@
 //! sweep is as a fresh part's at that rate, so a part woken from sleep sweeps
 //! as one made new.
 
-use crate::filter::TINY;
+use crate::filter::{OnePole, TINY};
 use crate::osc::sin_turns;
 use crate::part::{Part, Table};
-use crate::ring::QuietRing;
+use crate::ring::{QuietRing, Ring};
 
 /// A sweep at `rate` Hz whose phase at frame `t` is `offset + t rate / sr`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -445,6 +445,70 @@ impl Part for Phaser {
 
     fn quiet(&self) -> bool {
         self.states == [[0.0; STAGES]; 2] && self.last == [0.0; 2]
+    }
+}
+/// Rotary speaker (Leslie): split horn and drum spinning past stereo mics.
+#[derive(Clone, Debug)]
+pub struct Rotary {
+    rate: f32,
+    split: OnePole,
+    horn: Ring<f32>,
+    drum: Ring<f32>,
+    angles: [f32; 2],
+    speeds: [f32; 2],
+    pub fast: bool,
+}
+
+impl Rotary {
+    pub fn new(rate: f32) -> Rotary {
+        let rate = crate::rate(rate);
+        Rotary {
+            rate,
+            split: OnePole::new(rate, 800.0),
+            horn: Ring::new((rate * 0.004) as usize + 4),
+            drum: Ring::new((rate * 0.006) as usize + 4),
+            angles: [0.0, 0.3],
+            speeds: [0.8, 0.7],
+            fast: false,
+        }
+    }
+
+    /// One mono sample in, stereo mics out.
+    pub fn run(&mut self, x: f32) -> (f32, f32) {
+        let low = self.split.run(x);
+        let high = x - low;
+        self.horn.push(high);
+        self.drum.push(low);
+        let targets = if self.fast { [6.8, 5.9] } else { [0.8, 0.7] };
+        let glide = [1.0 / self.rate, 0.25 / self.rate];
+        let (mut l, mut r) = (0.0, 0.0);
+        for k in 0..2 {
+            let (Some(a), Some(s), Some(t), Some(g)) = (
+                self.angles.get_mut(k),
+                self.speeds.get_mut(k),
+                targets.get(k),
+                glide.get(k),
+            ) else {
+                continue;
+            };
+            *s += (t - *s) * g * 3.0;
+            *a = (*a + *s / self.rate).fract();
+            let (line, depth, swing) = if k == 0 {
+                (&self.horn, self.rate * 0.0012, 0.4)
+            } else {
+                (&self.drum, self.rate * 0.0018, 0.2)
+            };
+            for (side, offset) in [(0, 0.0f32), (1, 0.25)] {
+                let turn = sin_turns(*a + offset);
+                let y = line.read(depth * (1.2 + turn)) * (1.0 - swing * 0.5 * (1.0 + turn));
+                if side == 0 {
+                    l += y;
+                } else {
+                    r += y;
+                }
+            }
+        }
+        (l, r)
     }
 }
 crate::restore_fields!(Ensemble {

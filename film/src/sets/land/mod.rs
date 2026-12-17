@@ -25,7 +25,6 @@
 //! ```
 
 mod chunks;
-mod drainage;
 mod extras;
 mod palette;
 pub mod props;

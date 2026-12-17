@@ -11,8 +11,7 @@
 use super::ensemble::{Hear, fall};
 use super::{OPEN, Osc, SR, hash};
 use dsp::osc::sin_turns;
-use crate::dsp_ext::{Brown, SvfExt};
-use dsp::{Smoother, Svf, hz};
+use dsp::{Brown, Smoother, Svf, hz};
 
 /// The scenes: the disc's (scheibe, kerr, ergosphaere, zerreissung), the
 /// plunge (sturz), the merger (verschmelzung).
@@ -112,7 +111,7 @@ impl Kit {
         let f = hz(root - 12.0);
         let sub = 0.11 * (s0.sine(f) + s1.sine(f + 0.31)) + 0.05 * s2.sine(hz(root - 17.0));
         let rumble = 0.5 * self.brown.sample() * (0.4 + tension);
-        let dark = 0.06 * self.dark.tick(SR, 70.0 + 160.0 * (1.0 - tension) + 120.0 * acc, 0.9, s0.0 * 2.0 - 1.0 + rumble).low;
+        let dark = 0.06 * self.dark.tick(70.0 + 160.0 * (1.0 - tension) + 120.0 * acc, 0.9, s0.0 * 2.0 - 1.0 + rumble).low;
         // Past the horizon only the deepest sine holds.
         let drone = sub * (0.35 + 0.65 * open) + dark * open;
 

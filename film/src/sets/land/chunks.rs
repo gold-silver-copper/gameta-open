@@ -1,123 +1,16 @@
-//! Terrain in nested rings of chunks: fine near the camera, coarser with
-//! each ring out to the horizon, 32 x 32 quads each. Chunks are built on
-//! worker threads from the one height function; the renderer uploads what
-//! comes back.
+//! Terrain as squares of `fjell`'s quadtree: fine near the camera, coarser
+//! out to the horizon, 32 x 32 quads each, built from `land`'s reshaped
+//! heightfield on `work::Pool`.
 
-use crate::sets::land::world::{Terrain, Tree};
+use crate::sets::land::world::Terrain;
+use fjell::chunks::Builds;
 use glam::{Vec2, Vec3};
-use std::collections::HashSet;
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-/// Quads along a chunk's side.
-pub const N: usize = 32;
-/// Rings of detail.
-pub const LEVELS: u8 = 9;
-/// The finest chunk's side, metres (2 m between vertices).
-pub const BASE: f32 = 64.0;
-/// Chunks at these levels and finer carry their forests.
-pub const TREE_LEVELS: u8 = 2;
+pub use fjell::chunks::{Built, Key, N, Square, TREE_LEVELS, VERTS, Vertex, indices, select};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Key {
-    pub level: u8,
-    pub i: i32,
-    pub j: i32,
-}
-
-impl Key {
-    pub fn size(&self) -> f32 {
-        BASE * (1u32 << self.level) as f32
-    }
-
-    pub fn origin(&self) -> Vec2 {
-        Vec2::new(self.i as f32, self.j as f32) * self.size()
-    }
-
-    /// How far `cam` is from the chunk's square of ground (0 over it):
-    /// the nearest are sent to the GPU first.
-    pub fn distance(&self, cam: Vec2) -> f32 {
-        let o = self.origin();
-        (cam - cam.clamp(o, o + Vec2::splat(self.size()))).length()
-    }
-
-    fn overlaps(&self, o: &Key) -> bool {
-        let (a0, a1) = (self.origin(), self.origin() + Vec2::splat(self.size()));
-        let (b0, b1) = (o.origin(), o.origin() + Vec2::splat(o.size()));
-        a0.x < b1.x && b0.x < a1.x && a0.y < b1.y && b0.y < a1.y
-    }
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Vertex {
-    pub pos: [f32; 3],
-    pub normal: [f32; 3],
-    pub snow: f32,
-    pub ice: f32,
-    pub scree: f32,
-    /// How thick the forest stands (drawn as a tint where trees are not).
-    pub forest: f32,
-    pub powder: f32,
-}
-
-pub struct Built {
-    pub key: Key,
-    pub vertices: Vec<Vertex>,
-    pub trees: Vec<Tree>,
-    pub min: Vec3,
-    pub max: Vec3,
-}
-
-/// A built chunk fills a slot of the renderer's with its vertices.
-impl gpu::Slotted for Built {
-    type Key = Key;
-    type Vertex = Vertex;
-    fn key(&self) -> Key {
-        self.key
-    }
-    fn vertices(&self) -> &[Vertex] {
-        &self.vertices
-    }
-}
-
-/// Vertices in the grid plus one skirt row per edge.
-pub const GRID: usize = (N + 1) * (N + 1);
-pub const VERTS: usize = GRID + 4 * (N + 1);
-
-/// The index list every chunk shares.
-pub fn indices() -> Vec<u32> {
-    let mut idx = Vec::with_capacity(N * N * 6 + 4 * N * 6);
-    let v = |x: usize, z: usize| (z * (N + 1) + x) as u32;
-    for z in 0..N {
-        for x in 0..N {
-            let (a, b, c, d) = (v(x, z), v(x + 1, z), v(x, z + 1), v(x + 1, z + 1));
-            // alternate the diagonal for a less regular look
-            if (x + z) % 2 == 0 {
-                idx.extend_from_slice(&[a, c, b, b, c, d]);
-            } else {
-                idx.extend_from_slice(&[a, c, d, a, d, b]);
-            }
-        }
-    }
-    // skirts: edge vertex k of side s is at GRID + s*(N+1) + k
-    let edges: [Box<dyn Fn(usize) -> u32>; 4] = [
-        Box::new(move |k| v(k, 0)),
-        Box::new(move |k| v(N, k)),
-        Box::new(move |k| v(N - k, N)),
-        Box::new(move |k| v(0, N - k)),
-    ];
-    for (s, edge) in edges.iter().enumerate() {
-        for k in 0..N {
-            let top0 = edge(k);
-            let top1 = edge(k + 1);
-            let low0 = (GRID + s * (N + 1) + k) as u32;
-            let low1 = low0 + 1;
-            idx.extend_from_slice(&[top0, low0, top1, top1, low0, low1]);
-        }
-    }
-    idx
-}
+/// Builds of one chunk that may fail before its coarser square stands in.
+const TRIES: u32 = 3;
 
 pub fn build(t: &Terrain, key: Key) -> Built {
     let size = key.size();
@@ -190,106 +83,51 @@ pub fn build(t: &Terrain, key: Key) -> Built {
     }
 }
 
-/// The chunks to draw around `cam`: each ring an 8 x 8 grid of its level
-/// minus the 4 x 4 hole the finer ring fills.
-pub fn wanted(cam: Vec2) -> Vec<Key> {
-    let mut out = Vec::with_capacity(64 + 48 * LEVELS as usize);
-    for level in 0..LEVELS {
-        let size = BASE * (1u32 << level) as f32;
-        let g = |s: f32| 2 * (cam / (2.0 * s)).round().as_ivec2();
-        let c = g(size);
-        let hole = if level == 0 {
-            None
-        } else {
-            let fine = g(size * 0.5);
-            Some(fine / 2)
-        };
-        for j in c.y - 4..c.y + 4 {
-            for i in c.x - 4..c.x + 4 {
-                if let Some(hc) = hole
-                    && i >= hc.x - 2
-                    && i < hc.x + 2
-                    && j >= hc.y - 2
-                    && j < hc.y + 2
-                {
-                    continue;
-                }
-                out.push(Key { level, i, j });
-            }
-        }
-    }
-    out
-}
-
-/// Builds chunks on worker threads.
+/// Builds chunks on the process's pool, nearest first.
 pub struct Builder {
-    jobs: Sender<Key>,
-    done: Receiver<Built>,
-    pending: HashSet<Key>,
-    _workers: Vec<std::thread::JoinHandle<()>>,
+    builds: Builds<Key, Built>,
 }
 
 impl Builder {
     pub fn new(terrain: Terrain, threads: usize) -> Builder {
-        let (jobs, rx) = channel::<Key>();
-        let rx = Arc::new(Mutex::new(rx));
-        let (tx, done) = channel::<Built>();
-        let workers = (0..threads.max(1))
-            .map(|_| {
-                let rx = rx.clone();
-                let tx = tx.clone();
-                std::thread::spawn(move || {
-                    loop {
-                        let key = match rx.lock() {
-                            Ok(r) => r.recv(),
-                            Err(_) => return,
-                        };
-                        let Ok(key) = key else { return };
-                        if tx.send(build(&terrain, key)).is_err() {
-                            return;
-                        }
-                    }
-                })
-            })
-            .collect();
+        let terrain = Arc::new(terrain);
         Builder {
-            jobs,
-            done,
-            pending: HashSet::new(),
-            _workers: workers,
+            builds: Builds::new(
+                work::Pool::new(
+                    "land chunks",
+                    threads.max(1),
+                    work::Budget::process(),
+                    move |k: &Key| build(&terrain, *k),
+                ),
+                TRIES,
+            ),
         }
     }
 
-    /// Asks for every chunk in `want` that is not `had` (drawn or on its
-    /// way to the GPU) or on the way here.
+    /// Asks for the chunks in `want` (nearest first) that are not `had`
+    /// (drawn or on their way to the GPU), in place of what was still waiting.
     pub fn request(&mut self, want: &[Key], had: impl Fn(Key) -> bool) {
-        for k in want {
-            if !had(*k) && !self.pending.contains(k) && self.jobs.send(*k).is_ok() {
-                self.pending.insert(*k);
-            }
+        self.builds.ask(want.iter().copied().filter(|k| !had(*k)));
+    }
+
+    /// A chunk built that could not be drawn counts as a failed build: asked
+    /// for again until it has failed `TRIES` times, then said once.
+    pub fn failed(&mut self, key: Key) {
+        if self.builds.failed(key) {
+            eprintln!(
+                "land: chunk {key:?} failed to build {TRIES} times; coarser ground stands in"
+            );
         }
     }
 
     /// Chunks finished since the last call.
     pub fn finished(&mut self) -> Vec<Built> {
-        let mut out = Vec::new();
-        while let Ok(b) = self.done.try_recv() {
-            self.pending.remove(&b.key);
-            out.push(b);
+        let taken = self.builds.take();
+        for key in taken.given_up {
+            eprintln!(
+                "land: chunk {key:?} failed to build {TRIES} times; coarser ground stands in"
+            );
         }
-        out
+        taken.built.into_iter().map(|(_, b)| b).collect()
     }
-}
-
-/// Which chunks to keep, drawn or on their way to the GPU: the wanted
-/// ones, and old ones still covering ground whose wanted chunks are not
-/// drawn yet, so that no ground is left undrawn while it fills.
-pub fn keep(want: &[Key], drawn: &HashSet<Key>) -> impl Fn(Key) -> bool + use<> {
-    let wanted: HashSet<Key> = want.iter().copied().collect();
-    let missing: Vec<Key> = want
-        .iter()
-        .filter(|k| !drawn.contains(k))
-        .copied()
-        .collect();
-    move |k| wanted.contains(&k) || missing.iter().any(|m| m.overlaps(&k))
 }

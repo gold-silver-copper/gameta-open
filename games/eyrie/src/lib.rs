@@ -9,6 +9,7 @@ mod birdmesh;
 mod brain;
 mod camera;
 mod campaign;
+mod territory;
 mod chip;
 mod colour;
 mod encounters;

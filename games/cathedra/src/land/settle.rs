@@ -8,7 +8,7 @@ use super::roads::{self, Road, SPAN};
 use super::{Land, TILE, Tile, tile_min, tile_of};
 use crate::kinds::Kind;
 use glam::Vec2;
-use plane::Turned;
+use ::world::plane::Turned;
 use seed::{Rng, mix};
 use std::sync::Arc;
 

@@ -225,7 +225,7 @@ impl Flight {
         self.airspeed * self.density.sqrt()
     }
 
-    pub fn motor(&self) -> sfx::EngineNote {
+    pub fn motor(&self) -> door::sfx::EngineNote {
         // A radial driving a propeller vs a governed flat six: the rotor
         // holds nearly constant rpm as the governor opens the throttle.
         let (revs, cylinders) = match self.kind {
@@ -235,7 +235,7 @@ impl Flight {
             ),
             Kind::Heli => (2680.0 * self.rotor.speed, 6.0),
         };
-        sfx::EngineNote {
+        door::sfx::EngineNote {
             revs: if self.impact.is_some() { 0. } else { revs },
             limit: 2900.0,
             cylinders,

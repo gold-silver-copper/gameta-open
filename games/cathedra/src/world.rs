@@ -38,10 +38,10 @@ use crate::solid::{Part, Solid};
 use glam::{Vec2, Vec3};
 use gothic::room::{Door, Room, RoomKind};
 use gothic::stone::{Builder, Light, Mesh, Vertex, mat};
-use plane::Rect;
+use ::world::plane::Rect;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use terrain::chunks::{Builds, Taken};
+use ::world::terrain::chunks::{Builds, Taken};
 
 /// A cell's side, metres (the land's).
 pub const CELL: f32 = land::CELL;
@@ -2076,10 +2076,10 @@ pub(crate) mod tests {
                         ));
                     }
                     let on = steps.iter().any(|st| {
-                        plane::inside(p, st)
+                        ::world::plane::inside(p, st)
                             || (0..4).any(|k| {
                                 let (a, b) = (st.get(k).copied(), st.get((k + 1) % 4).copied());
-                                matches!((a, b), (Some(a), Some(b)) if plane::near(p, a, b).0 < r)
+                                matches!((a, b), (Some(a), Some(b)) if ::world::plane::near(p, a, b).0 < r)
                             })
                     });
                     if on {

@@ -1,6 +1,7 @@
 //! A feedback-delay-network reverb with early reflections, stereo in and out.
 
 use crate::filter::{OnePole, TINY};
+use crate::osc::sin_turns;
 use crate::part::{Part, Table};
 use crate::ring::Ring;
 use crate::smooth::{coef, glide};
@@ -271,6 +272,28 @@ impl Reverb {
         let d = Reverb::TABLE.defaults();
         r.set(&d);
         r
+    }
+
+    /// A room at `rate` Hz with the given `decay` (seconds) and `size`
+    /// (0.1..2.0), leaving every other parameter at its default.
+    pub fn with_room(rate: f32, decay: f32, size: f32) -> Reverb {
+        let mut r = Reverb::new(rate);
+        let mut d = Reverb::TABLE.defaults();
+        if let Some(slot) = d.get_mut(usize::from(Reverb::DECAY.index())) {
+            *slot = decay;
+        }
+        if let Some(slot) = d.get_mut(usize::from(Reverb::SIZE.index())) {
+            *slot = size;
+        }
+        r.set(&d);
+        r
+    }
+
+    /// One mono sample fed to both sides, stereo out.
+    #[inline]
+    pub fn run_mono(&mut self, x: f32) -> (f32, f32) {
+        let [l, r] = Part::run(self, [x, x]);
+        (l, r)
     }
 
     /// Every length for the size now: the lines', the diffusers', the
@@ -565,4 +588,161 @@ crate::restore_fields!(Line {
     lows,
     highs
 });
+const DATTORRO: f32 = 29_761.0;
+
+/// A fractional-delay Schroeder allpass for [`Plate`]'s reverberation tank.
+#[derive(Clone, Debug)]
+struct PlateAllpass {
+    ring: Ring<f32>,
+    delay: f32,
+    gain: f32,
+}
+
+impl PlateAllpass {
+    fn new(max: usize, delay: f32, gain: f32) -> PlateAllpass {
+        PlateAllpass {
+            ring: Ring::new(max + 4),
+            delay,
+            gain,
+        }
+    }
+
+    fn tap(&self, ago: f32) -> f32 {
+        self.ring.read(ago)
+    }
+
+    fn run(&mut self, x: f32) -> f32 {
+        let held = self.ring.read(self.delay);
+        let w = x + self.gain * held;
+        self.ring.push(if w.abs() < TINY { 0.0 } else { w });
+        held - self.gain * w
+    }
+}
+
+/// Dattorro figure-of-eight plate reverb tank (mono in, stereo out).
+#[derive(Clone, Debug)]
+pub struct Plate {
+    scale: f32,
+    pre: Ring<f32>,
+    band: f32,
+    diffusers: [PlateAllpass; 4],
+    ap1: [PlateAllpass; 2],
+    d1: [Ring<f32>; 2],
+    lp: [f32; 2],
+    ap2: [PlateAllpass; 2],
+    d2: [Ring<f32>; 2],
+    lfo: f32,
+    lfo_step: f32,
+    pub decay: f32,
+    pub damp: f32,
+    pub predelay: f32,
+}
+
+impl Plate {
+    pub fn new(rate: f32) -> Plate {
+        let rate = crate::rate(rate);
+        let k = rate / DATTORRO;
+        let ap = |len: f32, g: f32| {
+            PlateAllpass::new((len * k) as usize + (16.0 * k) as usize + 8, len * k, g)
+        };
+        let line = |len: f32| Ring::new((len * k) as usize + 8);
+        Plate {
+            scale: k,
+            pre: Ring::new((rate * 0.2) as usize + 4),
+            band: 0.0,
+            diffusers: [
+                ap(142.0, 0.75),
+                ap(107.0, 0.75),
+                ap(379.0, 0.625),
+                ap(277.0, 0.625),
+            ],
+            ap1: [ap(672.0, -0.7), ap(908.0, -0.7)],
+            d1: [line(4453.0), line(4217.0)],
+            lp: [0.0; 2],
+            ap2: [ap(1800.0, 0.5), ap(2656.0, 0.5)],
+            d2: [line(3720.0), line(3163.0)],
+            lfo: 0.0,
+            lfo_step: 1.0 / rate,
+            decay: 0.7,
+            damp: 0.3,
+            predelay: 0.0,
+        }
+    }
+
+    /// One mono sample in, stereo plate taps out.
+    pub fn run(&mut self, x: f32) -> (f32, f32) {
+        let k = self.scale;
+        let x = if x.is_finite() { x } else { 0.0 };
+        let predelay = if self.predelay.is_finite() {
+            self.predelay.max(0.0)
+        } else {
+            0.0
+        };
+        self.pre.push(if x.abs() < TINY { 0.0 } else { x });
+        let x = self.pre.read(1.0 + predelay);
+        self.band += 0.9995 * (x - self.band);
+        if self.band.abs() < TINY {
+            self.band = 0.0;
+        }
+        let mut d = self.band * 0.5;
+        for ap in &mut self.diffusers {
+            d = ap.run(d);
+        }
+        let decay = if self.decay.is_finite() {
+            self.decay.clamp(0.0, 0.99)
+        } else {
+            0.0
+        };
+        let damp = if self.damp.is_finite() {
+            self.damp.clamp(0.0, 0.99)
+        } else {
+            0.0
+        };
+        let [d2l, d2r] = &self.d2;
+        let fed = [
+            d + decay * d2r.read(3163.0 * k),
+            d + decay * d2l.read(3720.0 * k),
+        ];
+        self.lfo = (self.lfo + self.lfo_step).fract();
+        let wobble = [sin_turns(self.lfo), sin_turns(self.lfo + 0.25)];
+        let base = [672.0 * k, 908.0 * k];
+        for side in 0..2 {
+            let (Some(ap1), Some(d1), Some(lp), Some(ap2), Some(d2)) = (
+                self.ap1.get_mut(side),
+                self.d1.get_mut(side),
+                self.lp.get_mut(side),
+                self.ap2.get_mut(side),
+                self.d2.get_mut(side),
+            ) else {
+                continue;
+            };
+            ap1.delay = base.get(side).copied().unwrap_or(672.0)
+                + 16.0 * k * wobble.get(side).copied().unwrap_or(0.0);
+            let w1 = ap1.run(fed.get(side).copied().unwrap_or(0.0));
+            d1.push(if w1.abs() < TINY { 0.0 } else { w1 });
+            let len = if side == 0 { 4453.0 } else { 4217.0 };
+            let held = d1.read(len * k);
+            *lp = held + (*lp - held) * damp;
+            if lp.abs() < TINY {
+                *lp = 0.0;
+            }
+            let w2 = ap2.run(*lp * decay);
+            d2.push(if w2.abs() < TINY { 0.0 } else { w2 });
+        }
+        let [d1l, d1r] = &self.d1;
+        let [ap2l, ap2r] = &self.ap2;
+        let [d2l, d2r] = &self.d2;
+        let t = |line: &Ring<f32>, n: f32| line.read(n * k);
+        let a = |ap: &PlateAllpass, n: f32| ap.tap(n * k);
+        let l = t(d1r, 266.0) + t(d1r, 2974.0) - a(ap2r, 1913.0) + t(d2r, 1996.0)
+            - t(d1l, 1990.0)
+            - a(ap2l, 187.0)
+            - t(d2l, 1066.0);
+        let r = t(d1l, 353.0) + t(d1l, 3627.0) - a(ap2l, 1228.0) + t(d2l, 2673.0)
+            - t(d1r, 2111.0)
+            - a(ap2r, 335.0)
+            - t(d2r, 121.0);
+        (0.6 * l, 0.6 * r)
+    }
+}
 crate::restore_copy!(Shelf);

@@ -3,7 +3,7 @@
 //! particles, falling snow, the sky), then a filmic tonemap and the HUD.
 
 pub mod gear;
-mod meshes;
+pub mod meshes;
 
 use crate::chunks::{self, Builder, Key, Square as _};
 use crate::sky::Sky;
@@ -25,6 +25,7 @@ const CASCADES: [f32; 2] = [220.0, 4200.0];
 const SHADOW_DEPTH: f32 = 3000.0;
 
 /// The shaders, as parts joined after the prelude.
+pub const HASH_WGSL: &str = include_str!("hash.wgsl");
 const WORLD: [&str; 2] = [include_str!("hash.wgsl"), include_str!("world.wgsl")];
 const SHADOW: [&str; 1] = [include_str!("shadow.wgsl")];
 const POST: [&str; 2] = [include_str!("hash.wgsl"), include_str!("post.wgsl")];

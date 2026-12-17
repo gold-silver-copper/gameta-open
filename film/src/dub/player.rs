@@ -10,7 +10,6 @@
 //! answers what is playing ([`Jukebox::snapshot`]).
 
 use super::compose::{self, BANK, BELL, BIG_SNARE, CHORDS, KICK, LEAD, Made, PAD, PLUCK, Plan, Reroll, SNARE, SUB, Seeds};
-use crate::dsp_ext::SvfExt;
 use crate::voices::{Riser, Sweep};
 use dsp::{Biquad, Part as DspPart, SR, Svf};
 use score::{Sound, Voice};
@@ -442,8 +441,8 @@ impl Player {
             let [tl, tr] = &mut self.thin;
             for ([l, r], [x, y]) in out.as_chunks_mut::<2>().0.iter_mut().zip(st.as_chunks::<2>().0) {
                 let (u, v) = self.riser.run(rise);
-                *l += tl.tick(SR, cutoff, 0.8, *x).high + u;
-                *r += tr.tick(SR, cutoff, 0.8, *y).high + v;
+                *l += tl.tick(cutoff, 0.8, *x).high + u;
+                *r += tr.tick(cutoff, 0.8, *y).high + v;
             }
             self.hold = match self.hold {
                 Hold::On(f) => Hold::On(f + frames as u64),

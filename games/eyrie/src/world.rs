@@ -14,7 +14,7 @@ use crate::flock::random_unit;
 use glam::{Vec2, Vec3, vec3};
 use seed::num::smoothstep;
 use seed::{Fractal, Noise, Rng};
-use terrain::Grid;
+use ::world::terrain::Grid;
 
 /// Half the side of the baked height grid, metres.
 pub const HALF: f32 = 4096.0;
@@ -427,7 +427,7 @@ impl World {
             if h < 6.0 {
                 continue;
             }
-            let n = terrain::Ground::normal(&*self, x, z);
+            let n = ::world::terrain::Ground::normal(&*self, x, z);
             let heat = (n.dot(self.sun) * 1.2 - 0.2) * (1.0 - 0.6 * self.woodland(x, z));
             if heat > 0.55 {
                 sites.push((x, z, heat));
@@ -671,7 +671,7 @@ fn palette_for(season: usize, rng: &mut Rng) -> Palette {
 }
 
 /// The valley as a bird feels it: its normal over 6 m either side.
-impl terrain::Ground for World {
+impl ::world::terrain::Ground for World {
     fn height(&self, x: f32, z: f32) -> f32 {
         World::height(self, x, z)
     }

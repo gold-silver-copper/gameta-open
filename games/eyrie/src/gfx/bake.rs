@@ -4,11 +4,11 @@
 
 use crate::world::{Ground, HALF, World};
 use glam::{Vec2, Vec3, vec3};
-use plane::Rect;
-use scatter::{Scatter, Spot};
+use ::world::plane::Rect;
+use ::world::scatter::{Scatter, Spot};
 use seed::Rng;
 use seed::num::smoothstep;
-use terrain::Grid;
+use ::world::terrain::Grid;
 
 /// Texels a side of each map.
 pub const SIDE: usize = 513;

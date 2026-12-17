@@ -2,9 +2,9 @@
 //! note, played from a list of timed events. The orchestra is not here (it
 //! plays through gameta's instruments, see `orchestra`).
 
-use crate::dsp_ext::{FmPair, Formant, ReverbExt, Snare, SvfExt};
 use dsp::{
-    Cymbal, Harpsichord, Kick, KsString, Modal, Osc, Reverb, SR, Svf, Wave, White, hz,
+    Cymbal, Drum, DrumTone, FmPair, Formant, Harpsichord, Kick, KsString, Modal, Osc, Reverb, SR,
+    Svf, Wave, White, hz,
 };
 
 /// The most voices sounding at once; past it the oldest is let go.
@@ -83,7 +83,7 @@ enum Gen {
     Ks(Box<KsString>),
     Modal(Box<Modal<6>>),
     Kick(Box<Kick>),
-    Snare(Box<Snare>),
+    Snare(Box<Drum>),
     Hat(Box<Cymbal>),
     Noise {
         n: White,
@@ -271,7 +271,7 @@ impl Voice {
                 Gen::Kick(k)
             }
             Kind::Snare => {
-                let mut s = Box::new(Snare::new(SR, seed));
+                let mut s = Box::new(Drum::new(SR, seed, DrumTone::SNARE));
                 s.hit(e.vel);
                 Gen::Snare(s)
             }
@@ -409,7 +409,7 @@ impl Voice {
             } => {
                 let p = (t / self.span).min(1.0);
                 let fc = *f0 * (*f1 / *f0).powf(p);
-                let y = filt.tick(SR, fc, *q, n.sample()).band;
+                let y = filt.tick(fc, *q, n.sample()).band;
                 if self.kind == Kind::Riser {
                     y * (0.2 + 0.8 * p)
                 } else {
@@ -436,7 +436,7 @@ impl Voice {
                     + mix[2] * c.next(fr * if self.kind == Kind::Pad { 0.996 } else { 0.5 });
                 let k = (secs / *open).min(1.0);
                 let fc = *cut0 + (*cut1 - *cut0) * k;
-                filt.tick(SR, fc.min(16_000.0), *q, s).low * 0.6
+                filt.tick(fc.min(16_000.0), *q, s).low * 0.6
             }
             Gen::Vox {
                 o,

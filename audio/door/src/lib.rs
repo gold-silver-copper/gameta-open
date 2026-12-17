@@ -1002,3 +1002,5 @@ impl Music {
         self.out.advance(frames)
     }
 }
+
+pub mod sfx;

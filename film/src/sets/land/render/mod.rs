@@ -4,20 +4,18 @@
 //! searchlight beams, particles, falling snow, the sky), then cathedra's
 //! look: pressed to the palette and shown in big hard pixels.
 
-mod meshes;
-
-use crate::sets::land::chunks::{self, Builder, Key};
+use crate::sets::land::chunks::{self, Builder, Key, Square as _};
 use crate::sets::land::palette;
 use crate::sets::land::props::{self, PropVertex};
 use crate::sets::land::sky::Sky;
 use crate::sets::land::world::{Terrain, Tree};
-use glam::{Mat4, Vec2, Vec3, Vec4};
+use glam::{Mat4, Vec2, Vec3};
 use gpu::wgpu;
 use gpu::{Gpu, GpuError};
 use std::collections::{HashMap, HashSet};
 use wgpu::util::DeviceExt;
 
-pub use meshes::MeshVertex;
+pub use fjell::render::{Instance, MeshVertex, Particle};
 
 const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const SHADOW_SIZE: u32 = 2048;
@@ -28,7 +26,7 @@ const CASCADES: [f32; 2] = [220.0, 4200.0];
 const SHADOW_DEPTH: f32 = 3000.0;
 
 /// The shaders, as parts joined after the prelude.
-const WORLD: [&str; 2] = [include_str!("hash.wgsl"), include_str!("world.wgsl")];
+const WORLD: [&str; 2] = [fjell::render::HASH_WGSL, include_str!("world.wgsl")];
 const SHADOW: [&str; 1] = [include_str!("shadow.wgsl")];
 const POST: [&str; 1] = [include_str!("pixel.wgsl")];
 /// Rows the small picture aims for.
@@ -143,17 +141,6 @@ impl Default for Fx {
     }
 }
 
-/// One instance of a mesh: where, how big, turned how, its tint and snow.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Instance {
-    pub pos: [f32; 3],
-    pub scale: f32,
-    pub yaw: f32,
-    pub tint: f32,
-    pub snow: f32,
-}
-
 /// One prop drawn: which mesh of the library, model to world, its tint
 /// (rgb times the paint, w times its own light).
 #[derive(Clone, Copy, Debug)]
@@ -185,14 +172,6 @@ pub struct Light {
     pub pos: Vec3,
     pub reach: f32,
     pub color: Vec3,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Particle {
-    pub pos: [f32; 3],
-    pub size: f32,
-    pub color: [f32; 4],
 }
 
 /// Everything a frame shows.
@@ -278,6 +257,7 @@ pub struct Renderer {
     /// The ground's meshes, each chunk's in a slot of one buffer.
     slots: gpu::Slots<chunks::Built>,
     chunks: HashMap<Key, Chunk>,
+    drawn: Vec<Key>,
     builder: Builder,
     trees_dirty: bool,
     tree_mesh: Mesh,
@@ -701,18 +681,18 @@ impl Renderer {
             &chunks::indices(),
             CHUNK_SLOTS,
         )?;
-        let upload = |m: (Vec<MeshVertex>, Vec<u32>), label: &str| Mesh {
+        let upload = |m: ::mesh::Mesh<MeshVertex>, label: &str| Mesh {
             vb: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some(label),
-                contents: bytemuck::cast_slice(&m.0),
+                contents: bytemuck::cast_slice(&m.vertices),
                 usage: wgpu::BufferUsages::VERTEX,
             }),
             ib: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some(label),
-                contents: bytemuck::cast_slice(&m.1),
+                contents: bytemuck::cast_slice(&m.indices),
                 usage: wgpu::BufferUsages::INDEX,
             }),
-            count: m.1.len() as u32,
+            count: m.indices.len() as u32,
         };
         let library = library
             .iter()
@@ -731,8 +711,8 @@ impl Renderer {
                 count: m.i.len() as u32,
             })
             .collect();
-        let tree_mesh = upload(meshes::spruce(), "spruce");
-        let rock_mesh = upload(meshes::rock(), "rock");
+        let tree_mesh = upload(fjell::render::meshes::spruce(), "spruce");
+        let rock_mesh = upload(fjell::render::meshes::rock(), "rock");
         let threads = std::thread::available_parallelism()
             .map_or(2, |n| n.get().saturating_sub(2).clamp(1, 4));
         let v = wgpu::BufferUsages::VERTEX;
@@ -761,6 +741,7 @@ impl Renderer {
             targets,
             slots,
             chunks: HashMap::new(),
+            drawn: Vec::new(),
             builder: Builder::new(terrain, threads),
             trees_dirty: true,
             tree_mesh,
@@ -781,31 +762,25 @@ impl Renderer {
 
     /// Whether every chunk wanted around `cam` is drawn.
     pub fn loaded(&self, cam: Vec3) -> bool {
-        chunks::wanted(Vec2::new(cam.x, cam.z))
-            .iter()
-            .all(|k| self.chunks.contains_key(k))
+        let eye = Vec2::new(cam.x, cam.z);
+        chunks::select(eye, |k| self.chunks.contains_key(&k))
+            .wanted
+            .is_empty()
     }
 
     /// Asks for the chunks around `cam`, takes in the finished ones and
     /// lets go of the ones no longer needed.
     pub fn stream(&mut self, cam: Vec3) {
         let eye = Vec2::new(cam.x, cam.z);
-        let want = chunks::wanted(eye);
-        let queued: HashSet<Key> = self.slots.queue().map(|b| b.key).collect();
-        let slots = &self.slots;
-        self.builder
-            .request(&want, |k| slots.has(k) || queued.contains(&k));
         for b in self.builder.finished() {
             let key = b.key;
             if let Err(e) = self.slots.push(&self.gpu, key.distance(eye), b) {
                 eprintln!("land: chunk {key:?} not drawn: {e}");
+                self.builder.failed(key);
             }
         }
         self.slots.rank(|b| b.key.distance(eye));
         for b in self.slots.send(&self.gpu, CHUNK_BUDGET) {
-            if !b.trees.is_empty() {
-                self.trees_dirty = true;
-            }
             self.chunks.insert(
                 b.key,
                 Chunk {
@@ -815,29 +790,33 @@ impl Renderer {
                 },
             );
         }
-        let drawn: HashSet<Key> = self.chunks.keys().copied().collect();
-        let keep = chunks::keep(&want, &drawn);
-        self.slots.retain(&keep);
-        let before = self.chunks.len();
-        // trees go with their chunk
-        self.chunks.retain(|k, _| keep(*k));
-        if self.chunks.len() != before {
+        let sent = &self.chunks;
+        let chosen = chunks::select(eye, |k| sent.contains_key(&k));
+        let slots = &self.slots;
+        self.builder.request(&chosen.wanted, |k| slots.is_queued(k));
+        let siblings = chosen.drawn.iter().filter_map(|k| k.children()).flatten();
+        let keep: HashSet<Key> = chosen.visited.iter().copied().chain(siblings).collect();
+        self.slots.retain(|k| keep.contains(&k));
+        self.chunks.retain(|k, _| keep.contains(k));
+        if chosen.drawn != self.drawn {
             self.trees_dirty = true;
+            self.drawn = chosen.drawn;
         }
         if self.trees_dirty {
             self.trees_dirty = false;
-            let mut inst: Vec<Instance> = Vec::new();
-            for c in self.chunks.values() {
-                for t in &c.trees {
-                    inst.push(Instance {
-                        pos: t.pos.to_array(),
-                        scale: t.height,
-                        yaw: t.yaw,
-                        tint: t.tint,
-                        snow: t.snow,
-                    });
-                }
-            }
+            let inst: Vec<Instance> = self
+                .drawn
+                .iter()
+                .filter_map(|k| self.chunks.get(k))
+                .flat_map(|c| &c.trees)
+                .map(|t| Instance {
+                    pos: t.pos.to_array(),
+                    scale: t.height,
+                    yaw: t.yaw,
+                    tint: t.tint,
+                    snow: t.snow,
+                })
+                .collect();
             self.tree_count = inst.len() as u32;
             self.tree_instances
                 .write(&self.gpu, bytemuck::cast_slice(&inst));
@@ -971,21 +950,25 @@ impl Renderer {
         // the ground each pass draws: each cascade what lies within its
         // reach, the view what the frustum holds, finest first (the depth
         // test then skips most hidden fragments)
-        let planes = frustum(view_proj);
+        let view = ::mesh::Frustum::new(view_proj);
         let eye = Vec2::new(scene.eye.pos.x, scene.eye.pos.z);
         self.slots.begin_draws();
+        let drawn: Vec<(Key, &Chunk)> = self
+            .drawn
+            .iter()
+            .filter_map(|k| Some((*k, self.chunks.get(k)?)))
+            .collect();
         let cascades = CASCADES.map(|reach| {
-            let near = self.chunks.iter().filter(|(_, ch)| {
+            let near = drawn.iter().filter(|(_, ch)| {
                 let centre = (ch.min + ch.max) * 0.5;
                 let half = (ch.max - ch.min).length() * 0.5;
                 Vec2::new(centre.x, centre.z).distance(eye) - half <= reach * 1.5
             });
             self.slots.pass(near.map(|(k, _)| *k))
         });
-        let mut order: Vec<Key> = self
-            .chunks
+        let mut order: Vec<Key> = drawn
             .iter()
-            .filter(|(_, ch)| visible(&planes, ch.min, ch.max))
+            .filter(|(_, ch)| view.sees_box(ch.min, ch.max))
             .map(|(k, _)| *k)
             .collect();
         order.sort_by_key(|k| k.level);
@@ -1167,22 +1150,14 @@ fn make_targets(
     Targets { hdr, depth, post_bg }
 }
 
-fn frustum(m: Mat4) -> [Vec4; 5] {
-    let r0 = m.row(0);
-    let r1 = m.row(1);
-    let r2 = m.row(2);
-    let r3 = m.row(3);
-    // reversed infinite depth: near is z <= w; no far plane
-    [r3 + r0, r3 - r0, r3 + r1, r3 - r1, r3 - r2]
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn shaders_compile() -> Result<(), String> {
+        for parts in [&super::WORLD[..], &super::SHADOW[..], &super::POST[..]] {
+            gpu::wgsl::check(&gpu::wgsl::join(parts))?;
+        }
+        Ok(())
+    }
 }
 
-fn visible(planes: &[Vec4; 5], min: Vec3, max: Vec3) -> bool {
-    planes.iter().all(|p| {
-        let v = Vec3::new(
-            if p.x >= 0.0 { max.x } else { min.x },
-            if p.y >= 0.0 { max.y } else { min.y },
-            if p.z >= 0.0 { max.z } else { min.z },
-        );
-        p.truncate().dot(v) + p.w >= 0.0
-    })
-}

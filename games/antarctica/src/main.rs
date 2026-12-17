@@ -26,7 +26,7 @@ mod names;
 mod port;
 mod render;
 mod rover;
-use alpine::solar as sky;
+use ::world::alpine::solar as sky;
 mod sound;
 mod spindrift;
 mod spires;

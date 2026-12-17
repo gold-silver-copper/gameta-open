@@ -25,7 +25,7 @@ use crate::world::TREAD;
 use glam::{Vec2, Vec3};
 
 use gothic::room::Door;
-use plane::{Bins, Rect, crossing, inside, near, polygons_meet, stretch_to_polygon};
+use ::world::plane::{Bins, Rect, crossing, inside, near, polygons_meet, stretch_to_polygon};
 use seed::{Rng, mix};
 use std::cell::RefCell;
 use std::collections::HashMap;

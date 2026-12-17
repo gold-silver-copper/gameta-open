@@ -360,3 +360,37 @@ fn white_from_state_preserves_even_seeds_and_avoids_zero() {
     assert_eq!(got, [0x3d73_0b60, 0xbf55_49b7, 0xbedf_7c2c, 0x3c59_d680]);
     assert_ne!(got[0], odd.sample().to_bits());
 }
+
+#[test]
+fn brown_noise_is_deterministic_finite_and_bass_heavy() {
+    for rate in RATES {
+        let mut a = Brown::new(rate, 42);
+        let mut b = Brown::new(rate, 42);
+        let xa = take(rate as usize / 2, || a.sample());
+        let xb = take(rate as usize / 2, || b.sample());
+        assert_finite(&xa);
+        assert_eq!(xa, xb);
+        assert!(rms(&xa) > 0.1);
+        // Brown noise rolls off faster than white: centroid stays well below 1 kHz.
+        let (cent, _) = spectrum(&xa, rate, 2_000.0);
+        assert!(cent < 1_000.0, "rate {rate}: centroid {cent} Hz");
+    }
+}
+
+#[test]
+fn fm_pair_produces_carrier_and_sidebands_at_every_rate() {
+    for rate in RATES {
+        let mut pure = FmPair::new(rate, 2.0);
+        let x = take(rate as usize / 10, || pure.next(440.0, 0.0));
+        assert_finite(&x);
+        assert!((loudest(&x, rate, 400.0, 480.0) - 440.0).abs() < 1.0);
+        assert!(tone(&x, rate, 1320.0) < 0.02);
+
+        let mut fm = FmPair::new(rate, 2.0);
+        fm.feedback = 0.2;
+        let y = take(rate as usize / 10, || fm.next(440.0, 0.5));
+        assert_finite(&y);
+        // Carrier 440 Hz modulated by 880 Hz creates sideband at 1320 Hz.
+        assert!(tone(&y, rate, 1320.0) > 0.05);
+    }
+}

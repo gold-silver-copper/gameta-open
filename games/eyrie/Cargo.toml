@@ -5,12 +5,9 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-territory.workspace = true
+world.workspace = true
 aviary.workspace = true
 seed.workspace = true
-scatter.workspace = true
-terrain.workspace = true
-plane.workspace = true
 view.workspace = true
 glam.workspace = true
 gpu.workspace = true

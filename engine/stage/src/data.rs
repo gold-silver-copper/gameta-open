@@ -202,12 +202,7 @@ pub fn received() -> u64 {
 
 /// Writes `bytes` to `path` whole or not at all.
 fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    }
-    let tmp = path.with_extension("part");
-    std::fs::write(&tmp, bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+    window::data::write_whole(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 pub fn read(path: &Path) -> Result<Vec<u8>, String> {
