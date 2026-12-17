@@ -1985,6 +1985,7 @@ fn start_world(w: &Weak<Hub>) {
         let n = all.len();
         if n > 0 {
             hub.satellites.set(all);
+            hub.kick(Source::Passes, 0.0);
         }
         match fail {
             Some(f) => {

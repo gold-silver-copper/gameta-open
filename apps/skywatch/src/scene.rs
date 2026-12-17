@@ -246,7 +246,7 @@ pub fn build(gpu: &Gpu, format: wgpu::TextureFormat, epoch: f64) -> Result<SkySc
         "airport3d",
         Box::new(engine::geo::airport::Airport::new(gpu, g)),
     ));
-    add.push(("clouds_tc", Box::new(Surface::clouds(gpu, g, 8000.0))));
+    add.push(("clouds_tc", Box::new(Surface::clouds(gpu, g, 8000.0).far_only())));
     add.push(("radar", Box::new(Surface::scalar(gpu, g, &Ramp::radar()))));
     add.push((
         "pressure",

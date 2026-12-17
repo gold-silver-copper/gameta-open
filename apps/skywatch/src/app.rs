@@ -392,6 +392,7 @@ pub struct App {
     path: Arc<Vec<Line>>,
     built: f64,
     slow_built: f64,
+    sats_built: f64,
     view_sent: f64,
     clouds_ir: Derived<imagery::Clouds, Grid>,
     clouds_tc: Derived<imagery::Clouds, Grid>,
@@ -549,6 +550,7 @@ impl App {
             path: Arc::new(Vec::new()),
             built: f64::MIN,
             slow_built: f64::MIN,
+            sats_built: f64::MIN,
             view_sent: f64::MIN,
             clouds_ir: Derived::default(),
             clouds_tc: Derived::default(),
@@ -1606,6 +1608,28 @@ impl App {
         let tr = self.track(self.sel?)?;
         let (p, alt, heading) = self.fix_of(tr)?;
         let a = &tr.now;
+        // Coordinated bank angle from recent track turn rate: tan(phi) = v * omega / g.
+        let bank = if a.on_ground {
+            0.0
+        } else {
+            let mut turn_rate = 0.0;
+            let n = tr.trail.len();
+            if n >= 2
+                && let (Some(p0), Some(p1)) = (tr.trail.get(n - 2), tr.trail.get(n - 1))
+            {
+                let dt = p1.t - p0.t;
+                if dt > 0.5 && dt < 30.0 {
+                    let h0 = geo::bearing(p0.pos, p1.pos);
+                    let mut dh = (heading - h0 + 540.0).rem_euclid(360.0) - 180.0;
+                    if dh.abs() > 90.0 {
+                        dh = 0.0;
+                    }
+                    turn_rate = dh.to_radians() / dt;
+                }
+            }
+            let v = a.speed.unwrap_or(0.0).max(20.0);
+            (v * turn_rate / 9.81).atan().to_degrees().clamp(-28.0, 28.0)
+        };
         Some(engine::geo::model::Pose::from_track(
             p.lat,
             p.lon,
@@ -1617,7 +1641,7 @@ impl App {
             } else {
                 a.vertical_rate.unwrap_or(0.0)
             },
-            0.0,
+            bank,
         ))
     }
 
@@ -1642,6 +1666,20 @@ impl App {
         }
         if self.panel == Panel::Board {
             return ap.get(self.board.as_deref()?).map(|a| a.pos);
+        }
+        if self.layers.is_on("airports") && self.reach_km() < 25.0 {
+            let (a, d) = ap
+                .nearest(self.centre(), 1, |a| {
+                    !a.runways.is_empty()
+                        && matches!(
+                            a.kind,
+                            skyfeeds::reference::AirportKind::Large
+                                | skyfeeds::reference::AirportKind::Medium
+                        )
+                })
+                .into_iter()
+                .next()?;
+            return (d < 12_000.0).then_some(a.pos);
         }
         None
     }
@@ -2150,14 +2188,21 @@ impl App {
                 .map_or(0.0, |(v, s)| v.atan2(s.max(30.0)).to_degrees());
             match self.cam {
                 Cam::Chase => {
-                    let back = 120.0 + alt.min(10_000.0) * 0.005;
+                    use engine::geo::aircraft::Category;
+                    let base = match self.chased_kind() {
+                        Some(Category::WideBody) => 105.0,
+                        Some(Category::Light | Category::Helicopter) => 48.0,
+                        Some(Category::BusinessJet | Category::RegionalJet | Category::Turboprop) => 68.0,
+                        Some(Category::NarrowBody) | None => 80.0,
+                    };
+                    let back = base + alt.min(10_000.0) * 0.003;
                     self.view.set_local(Some(LocalCam::chase(
                         p.lat,
                         p.lon,
                         alt.max(2.0),
                         heading + self.chase_orbit,
                         back,
-                        back * 0.28,
+                        back * 0.24,
                     )));
                 }
                 Cam::Cockpit => {
@@ -2215,6 +2260,13 @@ impl App {
         let _s = crate::profile::scope("step: aircraft");
         self.fleet_step(dt);
         drop(_s);
+        if self.layers.is_on("satellites")
+            && (self.t - self.sats_built > 0.15 || self.sats_built > self.t)
+        {
+            let _s = crate::profile::scope("step: satellites");
+            self.build_satellites();
+            self.sats_built = self.t;
+        }
         if self.t - self.slow_built > 2.0 || self.slow_built > self.t {
             let _s = crate::profile::scope("step: slow layers");
             self.build_slow();
@@ -2609,47 +2661,9 @@ impl App {
                 .collect();
             self.lightning = Arc::new(pts);
         }
-        if self.layers.is_on("satellites")
-            && let Some(s) = self.feeds.satellites()
-        {
-            let mut pts = Vec::new();
-            let mut path = Vec::new();
-            for sat in s.iter() {
-                let iss = sat.norad == skyfeeds::orbit::ISS;
-                if !iss && sat.group != "starlink" {
-                    continue;
-                }
-                let Some(f) = sat.at(self.now) else { continue };
-                let alt = (f.alt_km * 1000.0) as f32;
-                if iss {
-                    pts.push(convert::marker(
-                        f.at,
-                        alt,
-                        Shape::Diamond,
-                        9.0,
-                        lin(0xffffff, 1.0),
-                        t,
-                    ));
-                    let line: Vec<[f32; 3]> = (0..=90)
-                        .filter_map(|m| sat.at(self.now + f64::from(m) * 60.0))
-                        .map(|f| [f.at.lat as f32, f.at.lon as f32, (f.alt_km * 1000.0) as f32])
-                        .collect();
-                    let mut l = Line::new(line, lin(0xffffff, 0.6), 1.6);
-                    l.dash_km = 200.0;
-                    path.push(l);
-                } else {
-                    pts.push(convert::marker(
-                        f.at,
-                        alt,
-                        Shape::Dot,
-                        2.0,
-                        lin(0x9fc8ff, 0.7),
-                        t,
-                    ));
-                }
-            }
-            self.sats = Arc::new(pts);
-            self.sat_path = Arc::new(path);
+        if self.layers.is_on("satellites") {
+            self.build_satellites();
+            self.sats_built = self.t;
         }
         // Runways of the airports near the middle, when close.
         if self.layers.is_on("airports")
@@ -2681,6 +2695,62 @@ impl App {
             self.build_radar();
         }
         self.airport3d = self.airport_close_up();
+    }
+
+    /// Propagates space stations (ISS, Tiangong, etc.) and Starlink smoothly.
+    fn build_satellites(&mut self) {
+        let Some(s) = self.feeds.satellites() else {
+            return;
+        };
+        let t = self.app_t(self.now);
+        let mut pts = Vec::new();
+        let mut path = Vec::new();
+        for sat in s.iter() {
+            let iss = sat.norad == skyfeeds::orbit::ISS;
+            let station = sat.group == "stations";
+            if !iss && !station && sat.group != "starlink" {
+                continue;
+            }
+            let Some(f) = sat.at(self.now) else { continue };
+            let alt = (f.alt_km * 1000.0) as f32;
+            if iss {
+                pts.push(convert::marker(
+                    f.at,
+                    alt,
+                    Shape::Diamond,
+                    11.0,
+                    lin(0xffffff, 1.0),
+                    t,
+                ));
+                let line: Vec<[f32; 3]> = (-15..=90)
+                    .filter_map(|m| sat.at(self.now + f64::from(m) * 60.0))
+                    .map(|f| [f.at.lat as f32, f.at.lon as f32, (f.alt_km * 1000.0) as f32])
+                    .collect();
+                let mut l = Line::new(line, lin(0xe0f2fe, 0.75), 2.0);
+                l.dash_km = 180.0;
+                path.push(l);
+            } else if station {
+                pts.push(convert::marker(
+                    f.at,
+                    alt,
+                    Shape::Diamond,
+                    6.5,
+                    lin(0xffd27a, 0.9),
+                    t,
+                ));
+            } else {
+                pts.push(convert::marker(
+                    f.at,
+                    alt,
+                    Shape::Dot,
+                    2.2,
+                    lin(0x88d4ff, 0.8),
+                    t,
+                ));
+            }
+        }
+        self.sats = Arc::new(pts);
+        self.sat_path = Arc::new(path);
     }
 
     /// Every radar tile of the window is in (building it if not).
@@ -2819,13 +2889,17 @@ impl App {
         ];
         let l = self.layers.clone();
         let w = 2048;
-        if on(&l, "clouds_ir")
+        if (on(&l, "clouds_ir") || on(&l, "clouds3d"))
             && let Some(g) = self.clouds_ir.get(self.feeds.clouds_infrared(), |c| {
                 Some(convert::cloud_cover(&c.image, w, true))
             })
         {
-            feeds.push(("clouds_ir", Feed::Grid(g.clone())));
-            feeds.push(("clouds3d", Feed::Grid(g)));
+            if on(&l, "clouds_ir") {
+                feeds.push(("clouds_ir", Feed::Grid(g.clone())));
+            }
+            if on(&l, "clouds3d") {
+                feeds.push(("clouds3d", Feed::Grid(g)));
+            }
         }
         if on(&l, "clouds_tc")
             && let Some(g) = self.clouds_tc.get(self.feeds.clouds_true_colour(), |c| {

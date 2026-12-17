@@ -485,8 +485,8 @@ impl App {
                                 a.at?,
                                 0.0,
                                 Shape::Diamond,
-                                6.0,
-                                lin(0xff7030, 0.95),
+                                8.0,
+                                lin(0xff5520, 1.0),
                                 t,
                             ))
                         })
@@ -511,37 +511,39 @@ impl App {
         drop(_s);
         let _s = crate::profile::scope("extra: launches");
         if on("launches") {
-            let home = self.settings.home;
             let now = self.now;
             if let Some(l) = x.launches.get(f.launches(), |v| {
                 let mut pts = Vec::new();
                 let mut ls = Vec::new();
-                for l in skyfeeds::launches::near(v, home, 1500.0) {
-                    if l.net < now - 3600.0 || l.net > now + 7.0 * 86_400.0 {
+                let mut paths = 0usize;
+                for l in v.iter() {
+                    if l.net < now - 3600.0 || l.net > now + 14.0 * 86_400.0 {
                         continue;
                     }
                     pts.push(convert::marker(
                         l.pad.at,
                         0.0,
                         Shape::Diamond,
-                        8.0,
+                        8.5,
                         lin(0xd08cff, 1.0),
                         0.0,
                     ));
-                    // The way it will fly, from six hours before.
+                    // Show animated ascent arcs for imminent launches (72 h) or the next few worldwide.
+                    let soon = l.net - now < 72.0 * 3600.0 || paths < 8;
                     let a = l.ascent(20.0, 900.0);
-                    if a.points.len() >= 2 && l.net - now < 6.0 * 3600.0 {
+                    if soon && a.points.len() >= 2 {
                         let mut line = Line::new(
                             a.points
                                 .iter()
                                 .map(|(p, km)| [p.lat as f32, p.lon as f32, (km * 1000.0) as f32])
                                 .collect(),
-                            lin(0xd08cff, 0.8),
-                            2.0,
+                            lin(0xd08cff, 0.85),
+                            2.2,
                         );
                         line.dash_km = 30.0;
                         line.flow_kmps = 8.0;
                         ls.push(line);
+                        paths += 1;
                     }
                 }
                 Some((Arc::new(pts), Arc::new(ls)))

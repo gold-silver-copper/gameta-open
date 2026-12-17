@@ -92,7 +92,21 @@ fn frame(
         },
         post: PostU {
             a: [1.0, 0.0, 0.0, 0.0],
-            b: [t, 0.0, if app.quality.bloom() { 0.1 } else { 0.0 }, 0.0],
+            b: [
+                t,
+                0.0,
+                if app.quality.bloom() {
+                    let c = app.centre();
+                    let g = engine::geo::proj::geo_dir(c.lat, c.lon);
+                    let lit = (g[0] * geo.sun[0] + g[1] * geo.sun[1] + g[2] * geo.sun[2])
+                        .clamp(-1.0, 1.0) as f32;
+                    let dark = ((-lit + 0.15) / 0.65).clamp(0.0, 1.0);
+                    0.12 + 0.14 * dark
+                } else {
+                    0.0
+                },
+                0.0,
+            ],
             c: [
                 1.0 / size[0].max(1) as f32,
                 1.0 / size[1].max(1) as f32,
