@@ -20,7 +20,7 @@
 
 use seed::Rng;
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 
 /// Each layer: channels in, channels out, kernel size (all stride 2).
 const LAYERS: [(usize, usize, usize); 4] = [(3, 12, 5), (12, 24, 3), (24, 48, 3), (48, 64, 3)];
@@ -523,7 +523,7 @@ struct Res {
     cfg: wgpu::Buffer,
     cfgs: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    passes: Vec<Pass>,
 }
 
 #[derive(Default)]
@@ -555,38 +555,24 @@ fn plan(k: u32, total: f32) -> [f32; 8] {
 impl Compute for Dream {
     fn open(&mut self, gpu: &gpu::Gpu) -> Result<(), String> {
         let state = compute::storage(gpu, "faltung state", END);
-        let wts = compute::storage(gpu, "faltung weights", offsets(4).1);
-        gpu.queue.write_buffer(&wts, 0, bytemuck::cast_slice(&weights()));
+        let wts = compute::buffer(gpu, "faltung weights", offsets(4).1, &weights());
         let grad = compute::storage(gpu, "faltung grad", GEND);
         let acc = compute::storage(gpu, "faltung acc", 160);
         let metrics = compute::storage(gpu, "faltung metrics", 8);
         let cfg = compute::storage(gpu, "faltung cfg", 8);
         let cfgs = compute::storage(gpu, "faltung cfgs", 8 * SLOTS);
         let src = source();
-        let mut pipes = Vec::new();
-        for e in ENTRIES {
-            let p = compute::pipeline(gpu, "ki faltung", &src, e);
-            let entries: Vec<wgpu::BindGroupEntry> = [&state, &wts, &grad, &acc, &metrics, &cfg]
-                .iter()
-                .enumerate()
-                .map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() })
-                .collect();
-            let g = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("ki faltung"), layout: &p.get_bind_group_layout(0), entries: &entries });
-            pipes.push((p, g));
-        }
-        self.res = Some(Res { state, grad, cfg, cfgs, metrics, pipes });
+        let passes = compute::passes_auto(gpu, "ki faltung", &src, &ENTRIES, &[&state, &wts, &grad, &acc, &metrics, &cfg]);
+        self.res = Some(Res { state, grad, cfg, cfgs, metrics, passes });
         self.fresh = true;
         Ok(())
     }
 
     fn step(&mut self, gpu: &gpu::Gpu, encoder: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         let Some(r) = &self.res else { return };
-        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: [u32; 3]| {
-            if let Some((p, g)) = r.pipes.get(i) {
-                let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("ki faltung"), timestamp_writes: None });
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(n[0], n[1], n[2]);
+        let run = |enc: &mut wgpu::CommandEncoder, i: usize, [x, y, z]: [u32; 3]| {
+            if let Some(p) = r.passes.get(i) {
+                compute::run(enc, p, x, y, z);
             }
         };
         let groups = |n: usize| (n as u32).div_ceil(8).max(1);
@@ -643,24 +629,13 @@ impl Compute for Dream {
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&[dream, 0.0, self.steps as f32, octave]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-fn unreachable_state() -> ! {
-    std::process::abort()
 }
 
 /// The network looks and dreams on the GPU; the CPU Sim above is the

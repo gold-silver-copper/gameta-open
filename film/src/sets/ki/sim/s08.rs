@@ -508,14 +508,8 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Race::fresh())
 }
 
-/// The race runs on the CPU (256 small networks are cheap); no GPU Compute.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn the_fleet_masters_every_level_and_races_on_deterministically() {

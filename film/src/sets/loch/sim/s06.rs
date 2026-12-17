@@ -173,51 +173,33 @@ pub fn new() -> Box<dyn super::Sim> {
 /// a WGSL entry point, all bound to every buffer.
 pub struct Kit {
     pub bufs: Vec<wgpu::Buffer>,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 impl Kit {
     pub fn open(gpu: &gpu::Gpu, label: &str, src: &str, entries: &[&str], floats: &[usize]) -> Kit {
         let bufs: Vec<wgpu::Buffer> = floats.iter().map(|n| compute::storage(gpu, label, *n)).collect();
-        let pipes = entries
-            .iter()
-            .map(|e| {
-                let p = compute::pipeline(gpu, label, src, e);
-                let entries: Vec<wgpu::BindGroupEntry> =
-                    bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-                let g = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(label), layout: &p.get_bind_group_layout(0), entries: &entries });
-                (p, g)
-            })
-            .collect();
+        let refs: Vec<&wgpu::Buffer> = bufs.iter().collect();
+        let pipes = compute::passes_auto(gpu, label, src, entries, &refs);
         Kit { bufs, pipes }
     }
 
     /// Records pass `i` over `n` workgroups.
     pub fn run(&self, enc: &mut wgpu::CommandEncoder, i: usize, n: u32) {
-        if let Some((p, g)) = self.pipes.get(i) {
-            let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("loch"), timestamp_writes: None });
-            pass.set_pipeline(p);
-            pass.set_bind_group(0, g, &[]);
-            pass.dispatch_workgroups(n, 1, 1);
-        }
+        compute::run_opt(enc, self.pipes.get(i), n, 1);
     }
 
-    pub fn state(&self) -> &wgpu::Buffer {
-        self.bufs.get(2).unwrap_or_else(|| unreachable_state())
+    pub fn state(&self) -> Option<&wgpu::Buffer> {
+        self.bufs.get(2)
     }
-    pub fn metrics(&self) -> &wgpu::Buffer {
-        self.bufs.get(3).unwrap_or_else(|| unreachable_state())
+    pub fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.bufs.get(3)
     }
     pub fn params(&self, gpu: &gpu::Gpu, p: &[f32]) {
         if let Some(b) = self.bufs.get(4) {
             gpu.queue.write_buffer(b, 0, bytemuck::cast_slice(p));
         }
     }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-pub fn unreachable_state() -> ! {
-    std::process::abort()
 }
 
 const GN: u32 = 65536;
@@ -247,15 +229,17 @@ impl Compute for Gpu06 {
         let tm = t * SPAN / len.max(1.0);
         k.params(gpu, &[tm, 0.0, 0.0, 0.0]);
         let beat = t * 2.0;
-        gpu.queue.write_buffer(k.metrics(), 8, bytemuck::cast_slice(&[tm, 1.0 - beat.fract()]));
+        if let Some(m) = k.metrics() {
+            gpu.queue.write_buffer(m, 8, bytemuck::cast_slice(&[tm, 1.0 - beat.fract()]));
+        }
         k.run(enc, 1, GN / 256);
         k.run(enc, 2, (2 * CELLS as u32).div_ceil(256));
     }
-    fn state(&self) -> &wgpu::Buffer {
-        self.kit.as_ref().map_or_else(|| unreachable_state(), Kit::state)
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.kit.as_ref().and_then(Kit::state)
     }
-    fn metrics(&self) -> &wgpu::Buffer {
-        self.kit.as_ref().map_or_else(|| unreachable_state(), Kit::metrics)
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.kit.as_ref().and_then(Kit::metrics)
     }
 }
 
@@ -265,7 +249,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn frame_dragging_turns_the_counter_rotating_round() {

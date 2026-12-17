@@ -305,7 +305,7 @@ fn splat(@builtin(global_invocation_id) id: vec3<u32>) {
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 pub struct Primes {
@@ -320,12 +320,7 @@ impl Compute for Primes {
         let state = compute::storage(gpu, "primes state", STATE);
         let spf = compute::storage(gpu, "primes factors", N as usize + 1);
         let metrics = compute::storage(gpu, "primes metrics", 8);
-        let mut pipes = Vec::new();
-        for e in ["factor", "clear", "splat"] {
-            let p = compute::pipeline(gpu, "mathe primes", WGSL, e);
-            let g = super::s06::bind(gpu, &p, &[&state, &spf]);
-            pipes.push((p, g));
-        }
+        let pipes = compute::passes_auto(gpu, "mathe primes", WGSL, &["factor", "clear", "splat"], &[&state, &spf]);
         self.res = Some(Res { state, metrics, pipes });
         self.fresh = true;
         Ok(())
@@ -335,10 +330,10 @@ impl Compute for Primes {
         let Some(r) = &self.res else { return };
         use super::Sim;
         self.sim.step_to(t, len);
-        super::s06::put_metrics(gpu, &r.metrics, self.sim.metrics());
-        let Some([factor, clear, splat]) = r.pipes.get(0..3).and_then(|s| <&[_; 3]>::try_from(s).ok()) else { return };
+        compute::write_metrics(gpu, &r.metrics, self.sim.metrics());
+        let [factor, clear, splat] = r.pipes.as_slice() else { return };
         if self.fresh || t < self.last {
-            super::s06::run(encoder, factor, N);
+            compute::run(encoder, factor, N.div_ceil(256), 1, 1);
             self.fresh = false;
         }
         self.last = t;
@@ -359,22 +354,16 @@ impl Compute for Primes {
             }
         }
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&head));
-        super::s06::run(encoder, clear, PW * PH * 3);
-        super::s06::run(encoder, splat, N);
+        compute::run(encoder, clear, (PW * PH * 3).div_ceil(256), 1, 1);
+        compute::run(encoder, splat, N.div_ceil(256), 1, 1);
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 

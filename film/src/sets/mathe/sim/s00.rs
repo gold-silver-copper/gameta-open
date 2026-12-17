@@ -236,11 +236,6 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Binary::fresh())
 }
 
-/// This scene runs on the CPU only (no GPU Compute).
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::Sim;

@@ -18,7 +18,7 @@
 //! [P(marked), phase (0 gates, 1 search, 2 measured), iterations / 804, the
 //! outcome's index / 2^20 (-1 before)].
 
-use super::s11::{bind, pipes, run, smooth, unreachable_state};
+use super::s11::smooth;
 use crate::sets::ki::compute::{self, Compute};
 use seed::Rng;
 use std::f32::consts::PI;
@@ -180,7 +180,7 @@ struct Res {
     state: wgpu::Buffer,
     par: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 #[derive(Default)]
@@ -212,13 +212,13 @@ impl Compute for Search {
         let par = compute::storage(gpu, "grover par", 8);
         let part = compute::storage(gpu, "grover sums", 2 * 260);
         let metrics = compute::storage(gpu, "grover metrics", 8);
-        let pipes = pipes(
+        let pipes = compute::passes_auto(
             gpu,
+            "quanten grover",
             SRC,
             &["init", "gate", "show", "oracle_sum", "mean", "invert", "mip1", "mip2", "mip3", "stat", "mip4", "mip5", "mip6"],
             &[&base, &state, &par, &part, &metrics],
         );
-        let _ = bind;
         self.res = Some(Res { base, state, par, metrics, pipes });
         self.fresh = true;
         Ok(())
@@ -226,6 +226,7 @@ impl Compute for Search {
 
     fn step(&mut self, gpu: &gpu::Gpu, enc: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         let Some(r) = &self.res else { return };
+        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| compute::run_opt(enc, r.pipes.get(i), n, 1);
         let s = stage(t, len);
         // every pass this frame reads one parameter block, so a frame does
         // one kind of work: catch the gates up, or search, or show
@@ -233,7 +234,7 @@ impl Compute for Search {
         let mut p = par(-1.0, 0.0, -1.0);
         if self.fresh || t < self.last {
             gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&par(-1.0, 0.0, -1.0)));
-            run(enc, &r.pipes, INIT, N / 256);
+            run(enc, INIT, N / 256);
             self.gates = 0;
             self.iters = 0;
             self.measured = false;
@@ -241,7 +242,7 @@ impl Compute for Search {
             self.last = t;
             // the next frame goes on from the fresh register
             gpu.queue.write_buffer(&r.metrics, 8, bytemuck::cast_slice(&[0.0f32, 0.0]));
-            run(enc, &r.pipes, SHOW, N / 256);
+            run(enc, SHOW, N / 256);
             return;
         }
         self.last = t;
@@ -256,23 +257,23 @@ impl Compute for Search {
             let mut g = par(-1.0, 0.0, -1.0);
             g[4] = q as f32;
             gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&g));
-            run(enc, &r.pipes, GATE, N / 512);
+            run(enc, GATE, N / 512);
             self.gates += 1;
             // shown as it now is (a frame late on the next gate's start)
         } else if self.iters < want_iters {
             gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&p));
             let mut budget = 24;
             while self.iters < want_iters && budget > 0 {
-                run(enc, &r.pipes, ORACLE, N / 4096);
-                run(enc, &r.pipes, MEAN, 1);
-                run(enc, &r.pipes, INVERT, N / 256);
+                run(enc, ORACLE, N / 4096);
+                run(enc, MEAN, 1);
+                run(enc, INVERT, N / 256);
                 self.iters += 1;
                 budget -= 1;
             }
         } else if matches!(s, Stage::Measured(_)) && !self.measured {
             p = par(-1.0, 0.0, outcome() as f32);
             gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&p));
-            run(enc, &r.pipes, INIT, N / 256);
+            run(enc, INIT, N / 256);
             self.measured = true;
         } else if let Stage::Gates(d, _) = s {
             if d < QUBITS && f > 0.0 {
@@ -282,14 +283,14 @@ impl Compute for Search {
         } else {
             gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&p));
         }
-        run(enc, &r.pipes, SHOW, if p[0] >= 0.0 { N / 512 } else { N / 256 });
-        run(enc, &r.pipes, MIP1, 262144 / 256);
-        run(enc, &r.pipes, MIP2, 65536 / 256);
-        run(enc, &r.pipes, MIP3, 16384 / 256);
+        run(enc, SHOW, if p[0] >= 0.0 { N / 512 } else { N / 256 });
+        run(enc, MIP1, 262144 / 256);
+        run(enc, MIP2, 65536 / 256);
+        run(enc, MIP3, 16384 / 256);
         for k in 0..3u32 {
-            run(enc, &r.pipes, MIP4 + k as usize, 16 >> (2 * k).min(4));
+            run(enc, MIP4 + k as usize, 16 >> (2 * k).min(4));
         }
-        run(enc, &r.pipes, STAT, 1);
+        run(enc, STAT, 1);
         let m = metrics_at(t, len);
         let done = (self.gates + self.iters + u32::from(self.measured)) as f32;
         gpu.queue.write_buffer(&r.metrics, 8, bytemuck::cast_slice(&[done, m.event]));
@@ -297,18 +298,12 @@ impl Compute for Search {
         let _ = &r.base;
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -319,7 +314,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
     use super::*;
 
     #[test]

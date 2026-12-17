@@ -17,7 +17,7 @@
 //! negative volume (GPU; the CPU stand-in leaves 0)].
 
 use super::s00::{fft, kbin, pulse, set, C};
-use super::s04::{bind, orbit, smooth, unopened};
+use super::s04::{orbit, smooth};
 use crate::sets::ki::compute::{self, Compute};
 use std::f32::consts::{PI, TAU};
 
@@ -187,7 +187,7 @@ const QB: usize = PB + 2 * N;
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 pub struct Wigner {
@@ -209,13 +209,7 @@ impl Compute for Wigner {
         let state = compute::storage(gpu, "quanten wigner", QB + 2 * NW);
         let acc = compute::storage(gpu, "quanten wigner acc", 8);
         let metrics = compute::storage(gpu, "quanten wigner metrics", 8);
-        let src = include_str!("s07_wigner.wgsl");
-        let mut pipes = Vec::new();
-        for e in ["wigner", "mip", "finish"] {
-            let p = compute::pipeline(gpu, "quanten wigner", src, e);
-            let g = bind(gpu, &p, &[&state, &acc, &metrics]);
-            pipes.push((p, g));
-        }
+        let pipes = compute::passes_auto(gpu, "quanten wigner", include_str!("s07_wigner.wgsl"), &["wigner", "mip", "finish"], &[&state, &acc, &metrics]);
         self.res = Some(Res { state, metrics, pipes });
         Ok(())
     }
@@ -253,30 +247,18 @@ impl Compute for Wigner {
             set(&mut marg, NW + i, s.phi2(p));
         }
         gpu.queue.write_buffer(&r.state, (QB * 4) as u64, bytemuck::cast_slice(&marg));
-        let m = s.metrics();
-        gpu.queue.write_buffer(&r.metrics, 0, bytemuck::cast_slice(&[m.loss, m.accuracy, m.step, m.event, m.extra[0], m.extra[1], m.extra[2]]));
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("quanten wigner"), timestamp_writes: None });
-        for (i, n) in [(0usize, (NW as u32, 1)), (1, (M.div_ceil(8) as u32, M.div_ceil(8) as u32)), (2, (1, 1))] {
-            if let Some((p, g)) = r.pipes.get(i) {
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(n.0, n.1, 1);
-            }
+        compute::write_metrics(gpu, &r.metrics, s.metrics());
+        for (p, (x, y)) in r.pipes.iter().zip([(NW as u32, 1), (M.div_ceil(8) as u32, M.div_ceil(8) as u32), (1, 1)]) {
+            compute::run(encoder, p, x, y, 1);
         }
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unopened(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unopened(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 

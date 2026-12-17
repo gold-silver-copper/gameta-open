@@ -205,11 +205,12 @@ impl Views {
             wgpu::BufferUsages::UNIFORM,
             VIEW_STRIDE * (MAX_VIEWS as u64 + 1),
         );
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("views"),
-            layout: &gpu.view_layout,
-            entries: &entries(&[dynamic_binding(&buf, std::mem::size_of::<ViewU>() as u64)]),
-        });
+        let group = gpu::post::bind(
+            &gpu.device,
+            "views",
+            &gpu.view_layout,
+            &[dynamic_binding(&buf, std::mem::size_of::<ViewU>() as u64)],
+        );
         Views {
             buf,
             group,
@@ -389,23 +390,75 @@ pub struct Gpu {
     pub view_layout: wgpu::BindGroupLayout,
 }
 
+/// The `engine/gpu` options every stage device uses: high performance,
+/// adapter limits and GPU timestamps where available.
+pub(crate) fn gpu_options(label: &'static str) -> gpu::Options {
+    gpu::Options {
+        label,
+        power: wgpu::PowerPreference::HighPerformance,
+        limits: gpu::Limits::Adapter,
+        optional_features: wgpu::Features::TIMESTAMP_QUERY,
+    }
+}
+
+/// Whether `device` accepts 4x MSAA on [`HDR`] colour targets.
+fn max_hdr_samples(device: &wgpu::Device) -> u32 {
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let _ = texture(
+        device,
+        "msaa probe",
+        [1, 1],
+        HDR,
+        4,
+        wgpu::TextureUsages::RENDER_ATTACHMENT,
+    );
+    if gpu::block_on(scope.pop()).is_none() {
+        4
+    } else {
+        1
+    }
+}
+
 impl Gpu {
+    /// Wraps an already-opened [`gpu::Gpu`] for stage scenes and renderers.
+    pub(crate) fn from_gpu(raw: &gpu::Gpu) -> Gpu {
+        let max_samples = max_hdr_samples(&raw.device);
+        Gpu::from_parts(raw.device.clone(), raw.queue.clone(), max_samples)
+    }
+
+    fn from_parts(device: wgpu::Device, queue: wgpu::Queue, max_samples: u32) -> Gpu {
+        let samples = match std::env::var("DEMOS_MSAA").ok().as_deref() {
+            Some("1") => 1,
+            _ => max_samples,
+        };
+        let view_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("view"),
+            entries: &[uniform_entry(
+                0,
+                wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
+                true,
+                std::mem::size_of::<ViewU>() as u64,
+            )],
+        });
+        Gpu {
+            device,
+            queue,
+            samples,
+            max_samples,
+            view_layout,
+        }
+    }
+
     /// Opens a headless device on a high-performance adapter.
-    pub fn open_headless(label: &str) -> Result<Gpu, String> {
-        let instance =
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            ..Default::default()
-        }))
-        .map_err(|e| format!("no GPU adapter: {e}"))?;
-        Gpu::open(&adapter, label)
+    pub fn open_headless(_label: &str) -> Result<Gpu, String> {
+        let raw = gpu::Gpu::headless(&gpu_options("stage")).map_err(|e| e.0)?;
+        Ok(Gpu::from_gpu(&raw))
     }
 
     /// Opens the device, with timestamps if the adapter has them.
     pub fn open(adapter: &wgpu::Adapter, label: &str) -> Result<Gpu, String> {
         let features = adapter.features() & wgpu::Features::TIMESTAMP_QUERY;
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        let (device, queue) = gpu::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some(label),
             required_features: features,
             required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
@@ -424,26 +477,7 @@ impl Gpu {
         } else {
             1
         };
-        let samples = match std::env::var("DEMOS_MSAA").ok().as_deref() {
-            Some("1") => 1,
-            _ => max_samples,
-        };
-        let view_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("view"),
-            entries: &[uniform_entry(
-                0,
-                wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
-                true,
-                std::mem::size_of::<ViewU>() as u64,
-            )],
-        });
-        Ok(Gpu {
-            device,
-            queue,
-            samples,
-            max_samples,
-            view_layout,
-        })
+        Ok(Gpu::from_parts(device, queue, max_samples))
     }
 
     /// The same device with `samples` MSAA samples (4 where it can, else 1)
@@ -1049,10 +1083,10 @@ impl Renderer {
             label: Some("post"),
             entries: &[
                 uniform_entry(0, fs, false, std::mem::size_of::<PostU>() as u64),
-                texture_entry(1, fs, d2),
-                texture_entry(2, fs, d2),
-                sampler_entry(3, fs, wgpu::SamplerBindingType::Filtering),
-                texture_entry(4, fs, d2),
+                gpu::post::picture(1, true),
+                gpu::post::picture(2, true),
+                gpu::post::sampler(3),
+                gpu::post::picture(4, true),
             ],
         });
         let post_pl = gpu.layout("post", &[&post_layout]);
@@ -1086,22 +1120,12 @@ impl Renderer {
             },
             count: None,
         };
-        let unfiltered = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: fs,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                view_dimension: d2,
-                multisampled: false,
-            },
-            count: None,
-        };
         let mix_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("mix"),
             entries: &[
                 uniform_entry(0, fs, false, std::mem::size_of::<MixU>() as u64),
-                unfiltered(1),
-                unfiltered(2),
+                gpu::post::picture(1, false),
+                gpu::post::picture(2, false),
                 depth_entry(3),
                 depth_entry(4),
             ],
@@ -1117,12 +1141,7 @@ impl Renderer {
             std::mem::size_of::<MixU>() as u64,
         );
 
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("post"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let sampler = gpu::post::sampler_linear(device, "post");
         let timer = device
             .features()
             .contains(wgpu::Features::TIMESTAMP_QUERY)
@@ -1191,27 +1210,24 @@ impl Renderer {
         let hdr = hdr_tex.create_view(&Default::default());
         let prev_tex = texture(d, "previous scene", size, HDR, 1, tex | copy);
         let prev = prev_tex.create_view(&Default::default());
-        let hdr_msaa = (samples > 1).then(|| {
-            texture(d, "hdr msaa", size, HDR, samples, att).create_view(&Default::default())
-        });
-        let depth = texture(d, "depth", size, DEPTH, samples, att).create_view(&Default::default());
+        let hdr_msaa = (samples > 1).then(|| gpu::texture(d, "hdr msaa", size, samples, HDR, att));
+        let depth = gpu::texture(d, "depth", size, samples, DEPTH, att);
         let bsize = [(size[0] / 4).max(1), (size[1] / 4).max(1)];
-        let bloom_a =
-            texture(d, "bloom a", bsize, HDR, 1, att | tex).create_view(&Default::default());
-        let bloom_b =
-            texture(d, "bloom b", bsize, HDR, 1, att | tex).create_view(&Default::default());
+        let bloom_a = gpu::texture(d, "bloom a", bsize, 1, HDR, att | tex);
+        let bloom_b = gpu::texture(d, "bloom b", bsize, 1, HDR, att | tex);
         let group = |label, a: &wgpu::TextureView, b: &wgpu::TextureView| {
-            d.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(label),
-                layout: &self.post_layout,
-                entries: &entries(&[
+            gpu::post::bind(
+                d,
+                label,
+                &self.post_layout,
+                &[
                     self.post_buf.as_entire_binding(),
                     wgpu::BindingResource::TextureView(a),
                     wgpu::BindingResource::TextureView(b),
                     wgpu::BindingResource::Sampler(&self.sampler),
                     wgpu::BindingResource::TextureView(&prev),
-                ]),
-            })
+                ],
+            )
         };
         Targets {
             size,
@@ -1236,25 +1252,23 @@ impl Renderer {
         let att = wgpu::TextureUsages::RENDER_ATTACHMENT;
         let tex = wgpu::TextureUsages::TEXTURE_BINDING;
         let layer = |label| LayerTargets {
-            msaa: (samples > 1).then(|| {
-                texture(d, label, size, HDR, samples, att).create_view(&Default::default())
-            }),
-            colour: texture(d, label, size, HDR, 1, att | tex).create_view(&Default::default()),
-            depth: texture(d, label, size, DEPTH, samples, att | tex)
-                .create_view(&Default::default()),
+            msaa: (samples > 1).then(|| gpu::texture(d, label, size, samples, HDR, att)),
+            colour: gpu::texture(d, label, size, 1, HDR, att | tex),
+            depth: gpu::texture(d, label, size, samples, DEPTH, att | tex),
         };
         let [a, b] = [layer("layer a"), layer("layer b")];
-        let group = d.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("mix"),
-            layout: &self.mix_layout,
-            entries: &entries(&[
+        let group = gpu::post::bind(
+            d,
+            "mix",
+            &self.mix_layout,
+            &[
                 self.mix_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&a.colour),
                 wgpu::BindingResource::TextureView(&b.colour),
                 wgpu::BindingResource::TextureView(&a.depth),
                 wgpu::BindingResource::TextureView(&b.depth),
-            ]),
-        });
+            ],
+        );
         ([a, b], group)
     }
 
@@ -1477,15 +1491,7 @@ impl Renderer {
                           last: bool| {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("post"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
+                color_attachments: &[Some(gpu::post::color(target, Some(wgpu::Color::BLACK)))],
                 timestamp_writes: self.timer.as_ref().filter(|_| last).map(|tm| {
                     wgpu::RenderPassTimestampWrites {
                         query_set: &tm.set,
@@ -1522,19 +1528,12 @@ impl Renderer {
             fullscreen(&mut enc, &t.bloom_a, &self.blur_v_pipe, &t.blur_v_bg, false);
         } else {
             // No bloom: the composite adds a black one.
-            drop(enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("no bloom"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &t.bloom_a,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            }));
+            drop(gpu::post::pass(
+                &mut enc,
+                "no bloom",
+                &t.bloom_a,
+                Some(wgpu::Color::BLACK),
+            ));
         }
         fullscreen(&mut enc, out, &self.composite_pipe, &t.composite_bg, true);
         use std::sync::atomic::Ordering;

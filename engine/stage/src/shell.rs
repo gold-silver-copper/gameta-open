@@ -4,15 +4,12 @@
 //! and is told when that one ends; a screen that ends is dropped, and its
 //! GPU memory and data with it.
 
-use crate::gfx::Gpu;
+use crate::gfx::{self, Gpu};
 use crate::music::Player;
-use std::sync::Arc;
 use std::time::Instant;
-use winit::application::ApplicationHandler;
-use winit::event::{ElementState, KeyEvent, MouseButton, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHandle};
+use winit::event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::keyboard::Key;
-use winit::window::{Fullscreen, Window, WindowId};
+use winit::window::{Fullscreen, Window};
 
 /// What the shell lends a screen for a call.
 pub struct Ctx<'a> {
@@ -100,47 +97,44 @@ pub struct Window0 {
 pub type First = Box<dyn FnOnce(&mut Ctx) -> Result<Box<dyn Screen>, String>>;
 
 struct Open {
-    window: Arc<Window>,
-    surface: wgpu::Surface<'static>,
-    config: wgpu::SurfaceConfiguration,
+    raw: gpu::Gpu,
+    surface: gpu::Surface,
     gpu: Gpu,
 }
 
 struct Shell {
-    look: Window0,
-    display: OwnedDisplayHandle,
+    fullscreen: bool,
     first: Option<First>,
-    open: Option<Open>,
     player: Player,
+    // Screens (and their GPU resources) drop before the surface and device.
     stack: Vec<Box<dyn Screen>>,
+    open: Option<Open>,
     error: Option<String>,
     cursor: Option<(f64, f64)>,
     dragging: bool,
-    title: String,
 }
 
 /// Opens the window and runs screens in it until the last one ends.
 /// The error is the one a failed last screen ended with.
 pub fn run(look: Window0, first: First) -> Result<(), String> {
-    let event_loop = EventLoop::new().map_err(|e| format!("no event loop: {e}"))?;
-    // Frames are asked for (about_to_wait) and paced by the display's
-    // refresh; the loop sleeps in between rather than spinning.
-    event_loop.set_control_flow(ControlFlow::Wait);
-    let mut shell = Shell {
-        player: Player::new(look.mute),
+    let config = window::Config {
         title: look.title.clone(),
-        look,
-        display: event_loop.owned_display_handle(),
+        app_id: "demos".into(),
+        size: look.size,
+        pace: window::Pace::OnDemand,
+        ..window::Config::new(&look.title)
+    };
+    let shell = Shell {
+        fullscreen: look.fullscreen,
         first: Some(first),
-        open: None,
+        player: Player::new(look.mute),
         stack: Vec::new(),
+        open: None,
         error: None,
         cursor: None,
         dragging: false,
     };
-    event_loop
-        .run_app(&mut shell)
-        .map_err(|e| format!("event loop: {e}"))?;
+    let mut shell = window::run(config, shell)?;
     // Screens (and their GPU resources) go before the device.
     shell.stack.clear();
     match shell.error {
@@ -150,98 +144,42 @@ pub fn run(look: Window0, first: First) -> Result<(), String> {
 }
 
 impl Shell {
-    fn open(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
-        let [ww, wh] = self.look.size;
-        let mut attrs = Window::default_attributes()
-            .with_title(self.look.title.clone())
-            .with_inner_size(winit::dpi::LogicalSize::new(ww, wh));
-        if self.look.fullscreen {
-            attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(None)));
-        }
-        let window = Arc::new(
-            el.create_window(attrs)
-                .map_err(|e| format!("no window: {e}"))?,
-        );
-        let instance =
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle_from_env(
-                Box::new(self.display.clone()),
-            ));
-        let surface = instance
-            .create_surface(window.clone())
-            .map_err(|e| format!("no surface: {e}"))?;
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))
-        .map_err(|e| format!("no GPU adapter: {e}"))?;
-        let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&adapter, size.width.max(1), size.height.max(1))
-            .ok_or("the surface suits no adapter")?;
-        let caps = surface.get_capabilities(&adapter);
-        if let Some(f) = caps
-            .formats
-            .iter()
-            .copied()
-            .find(wgpu::TextureFormat::is_srgb)
-        {
-            config.format = f;
-        }
-        config.present_mode = wgpu::PresentMode::AutoVsync;
-        config.desired_maximum_frame_latency = 2;
-        let gpu = Gpu::open(&adapter, "demos")?;
-        eprintln!(
-            "{} ({:?})",
-            adapter.get_info().name,
-            adapter.get_info().backend
-        );
-        surface.configure(&gpu.device, &config);
-        self.open = Some(Open {
-            window,
-            surface,
-            config,
-            gpu,
-        });
-        let first = self.first.take().ok_or("opened twice")?;
-        let screen = self.with_ctx(|cx| first(cx)).ok_or("no window")??;
-        self.stack.push(screen);
-        self.retitle();
-        Ok(())
-    }
-
     /// Runs `f` with a context, if the window is open.
-    fn with_ctx<R>(&mut self, f: impl FnOnce(&mut Ctx) -> R) -> Option<R> {
+    fn with_ctx<R>(&mut self, wctx: &window::Ctx, f: impl FnOnce(&mut Ctx) -> R) -> Option<R> {
         let o = self.open.as_ref()?;
+        let window = wctx.window()?;
         let mut cx = Ctx {
             gpu: &o.gpu,
-            format: o.config.format,
+            format: o.surface.format(),
             player: &mut self.player,
-            window: &o.window,
+            window,
         };
         Some(f(&mut cx))
     }
 
     /// Runs `f` on the top screen and carries out its step.
-    fn on_top(&mut self, el: &ActiveEventLoop, f: impl FnOnce(&mut dyn Screen, &mut Ctx) -> Step) {
+    fn on_top(
+        &mut self,
+        wctx: &mut window::Ctx,
+        f: impl FnOnce(&mut dyn Screen, &mut Ctx) -> Step,
+    ) {
         let Some(mut top) = self.stack.pop() else {
-            el.exit();
+            wctx.exit();
             return;
         };
         let step = self
-            .with_ctx(|cx| f(top.as_mut(), cx))
+            .with_ctx(wctx, |cx| f(top.as_mut(), cx))
             .unwrap_or(Step::Stay);
         self.stack.push(top);
-        self.apply(el, step);
+        self.apply(wctx, step);
     }
 
-    fn apply(&mut self, el: &ActiveEventLoop, step: Step) {
-        let mut step = step;
+    fn apply(&mut self, wctx: &mut window::Ctx, mut step: Step) {
         loop {
             match step {
                 Step::Stay => break,
                 Step::Quit => {
-                    el.exit();
+                    wctx.exit();
                     break;
                 }
                 Step::Open(s) => {
@@ -261,52 +199,36 @@ impl Shell {
                         if let Ended::Failed(e) = how {
                             self.error = Some(e);
                         }
-                        el.exit();
+                        wctx.exit();
                         break;
                     };
                     self.player.stop();
                     step = self
-                        .with_ctx(|cx| under.resume(cx, how))
+                        .with_ctx(wctx, |cx| under.resume(cx, how))
                         .unwrap_or(Step::Stay);
                     self.stack.push(under);
                 }
             }
         }
-        self.retitle();
+        self.retitle(wctx);
     }
 
-    fn retitle(&mut self) {
-        let Some(title) = self.stack.last().map(|s| s.title()) else {
-            return;
-        };
-        if title != self.title
-            && let Some(o) = &self.open
-        {
-            o.window.set_title(&title);
-            self.title = title;
+    fn retitle(&self, wctx: &mut window::Ctx) {
+        if let Some(title) = self.stack.last().map(|s| s.title()) {
+            wctx.set_title(&title);
         }
     }
 
-    fn draw(&mut self, el: &ActiveEventLoop) {
-        let Some(o) = &mut self.open else {
+    /// Schedules the next frame according to the top screen's `next_frame`.
+    fn schedule(&self, wctx: &mut window::Ctx) {
+        wctx.cancel_wake();
+        let Some(top) = self.stack.last() else {
             return;
         };
-        let texture = match o.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                o.surface.configure(&o.gpu.device, &o.config);
-                return;
-            }
-            _ => return,
-        };
-        let view = texture.texture.create_view(&Default::default());
-        let size = [o.config.width, o.config.height];
-        let window = o.window.clone();
-        let queue = o.gpu.queue.clone();
-        self.on_top(el, |s, cx| s.draw(cx, &view, size));
-        window.pre_present_notify();
-        queue.present(texture);
+        match top.next_frame() {
+            Some(at) if at > Instant::now() => wctx.wake_at(at),
+            _ => wctx.redraw(),
+        }
     }
 }
 
@@ -323,30 +245,36 @@ fn pinch_notches(m: f64) -> f32 {
     ((1.0 + m).max(0.01).log2() / 0.25) as f32
 }
 
-impl ApplicationHandler for Shell {
-    fn resumed(&mut self, el: &ActiveEventLoop) {
-        if self.open.is_some() {
-            return;
+impl window::Game for Shell {
+    fn open(&mut self, wctx: &mut window::Ctx) -> Result<(), String> {
+        if self.fullscreen
+            && let Some(w) = wctx.window()
+        {
+            w.set_fullscreen(Some(Fullscreen::Borderless(None)));
         }
-        if let Err(e) = self.open(el) {
-            self.error = Some(e);
-            el.exit();
-        }
+        let (raw, surface) =
+            gpu::Surface::open(wctx, &gfx::gpu_options("demos")).map_err(|e| e.0)?;
+        eprintln!("{} ({:?})", raw.adapter.name, raw.adapter.backend);
+        let gpu = Gpu::from_gpu(&raw);
+        self.open = Some(Open { raw, surface, gpu });
+        let first = self.first.take().ok_or("opened twice")?;
+        let screen = self.with_ctx(wctx, first).ok_or("no window")??;
+        self.stack.push(screen);
+        self.retitle(wctx);
+        Ok(())
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn resized(&mut self, wctx: &mut window::Ctx, size: [u32; 2]) {
+        if let Some(o) = &mut self.open
+            && let Err(e) = o.surface.resize(&o.raw, size)
+        {
+            eprintln!("demos: {e}");
+        }
+        wctx.redraw();
+    }
+
+    fn event(&mut self, wctx: &mut window::Ctx, event: &WindowEvent) -> bool {
         match event {
-            WindowEvent::CloseRequested => el.exit(),
-            WindowEvent::Resized(size) => {
-                if let Some(o) = &mut self.open
-                    && size.width > 0
-                    && size.height > 0
-                {
-                    o.config.width = size.width;
-                    o.config.height = size.height;
-                    o.surface.configure(&o.gpu.device, &o.config);
-                }
-            }
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
@@ -356,76 +284,85 @@ impl ApplicationHandler for Shell {
                     },
                 ..
             } => {
-                if let Key::Character(c) = &logical_key
+                if let Key::Character(c) = logical_key
                     && c.eq_ignore_ascii_case("f")
                 {
-                    if let Some(o) = &self.open {
-                        let full = o.window.fullscreen().is_some();
-                        o.window.set_fullscreen(if full {
+                    if let Some(w) = wctx.window() {
+                        let full = w.fullscreen().is_some();
+                        w.set_fullscreen(if full {
                             None
                         } else {
                             Some(Fullscreen::Borderless(None))
                         });
                     }
-                    return;
+                    wctx.redraw();
+                    return false;
                 }
-                self.on_top(el, |s, cx| s.input(cx, Input::Key(&logical_key)));
+                self.on_top(wctx, |s, cx| s.input(cx, Input::Key(logical_key)));
+                self.schedule(wctx);
             }
-            WindowEvent::RedrawRequested => self.draw(el),
             WindowEvent::MouseInput {
                 state,
                 button: MouseButton::Left,
                 ..
             } => {
-                self.dragging = state == ElementState::Pressed;
+                self.dragging = *state == ElementState::Pressed;
                 if let (true, Some((x, y))) = (self.dragging, self.cursor) {
-                    self.on_top(el, |s, cx| s.input(cx, Input::Click(x as f32, y as f32)));
+                    self.on_top(wctx, |s, cx| s.input(cx, Input::Click(x as f32, y as f32)));
+                    self.schedule(wctx);
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                let h = self
-                    .open
-                    .as_ref()
-                    .map(|o| o.config.height as f32)
-                    .unwrap_or(1000.0);
+                let h = self.open.as_ref().map_or(1000.0, |o| {
+                    let [_, h] = o.surface.size();
+                    h as f32
+                });
                 let last = self.cursor.replace((position.x, position.y));
-                self.on_top(el, |s, cx| {
+                self.on_top(wctx, |s, cx| {
                     s.input(cx, Input::Cursor(position.x as f32, position.y as f32))
                 });
                 if let (Some((x, y)), true) = (last, self.dragging) {
                     let (dx, dy) = ((position.x - x) as f32, (position.y - y) as f32);
-                    self.on_top(el, |s, cx| s.input(cx, Input::Drag(dx, dy, h)));
+                    self.on_top(wctx, |s, cx| s.input(cx, Input::Drag(dx, dy, h)));
                 }
+                self.schedule(wctx);
             }
             WindowEvent::MouseWheel { delta, .. } => {
                 let steps = match delta {
-                    winit::event::MouseScrollDelta::LineDelta(_, y) => y,
-                    winit::event::MouseScrollDelta::PixelDelta(p) => {
-                        let scale = self.open.as_ref().map_or(1.0, |o| o.window.scale_factor());
-                        wheel_notches(p.y, scale)
-                    }
+                    MouseScrollDelta::LineDelta(_, y) => *y,
+                    MouseScrollDelta::PixelDelta(p) => wheel_notches(p.y, wctx.scale()),
                 };
-                self.on_top(el, |s, cx| s.input(cx, Input::Wheel(steps)));
+                self.on_top(wctx, |s, cx| s.input(cx, Input::Wheel(steps)));
+                self.schedule(wctx);
             }
             WindowEvent::PinchGesture { delta, .. } if delta.is_finite() => {
-                let steps = pinch_notches(delta);
-                self.on_top(el, |s, cx| s.input(cx, Input::Pinch(steps)));
+                let steps = pinch_notches(*delta);
+                self.on_top(wctx, |s, cx| s.input(cx, Input::Pinch(steps)));
+                self.schedule(wctx);
             }
             _ => {}
         }
+        false
     }
 
-    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        let Some(o) = &self.open else {
-            return;
-        };
-        match self.stack.last().and_then(|s| s.next_frame()) {
-            Some(at) if at > Instant::now() => el.set_control_flow(ControlFlow::WaitUntil(at)),
-            _ => {
-                el.set_control_flow(ControlFlow::Wait);
-                o.window.request_redraw();
+    fn render(&mut self, wctx: &mut window::Ctx, _blend: f32) -> Result<(), String> {
+        let (frame, size, raw) = {
+            let Some(o) = &mut self.open else {
+                return Ok(());
+            };
+            match o.surface.frame(&o.raw) {
+                Ok(Some(frame)) => (frame, o.surface.size(), o.raw.clone()),
+                Ok(None) => {
+                    wctx.retry_later();
+                    return Ok(());
+                }
+                Err(e) => return Err(e.0),
             }
-        }
+        };
+        self.on_top(wctx, |s, cx| s.draw(cx, &frame.view, size));
+        frame.present(&raw);
+        self.schedule(wctx);
+        Ok(())
     }
 }
 

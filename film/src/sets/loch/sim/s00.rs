@@ -98,14 +98,8 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Fall::fresh())
 }
 
-/// The shader traces every pixel itself; no Compute.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn light_bends_as_einstein_said_and_the_fall_is_deterministic() {

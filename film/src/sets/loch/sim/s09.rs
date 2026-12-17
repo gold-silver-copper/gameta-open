@@ -52,14 +52,8 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Fall { t: 0.0, len: 24.0 })
 }
 
-/// The fall is one ray tracer in the shader; the CPU keeps the clock.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn the_fall_crosses_the_horizon() {

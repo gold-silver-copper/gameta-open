@@ -28,6 +28,7 @@ const DRAWN: usize = 64;
 
 type C = (f64, f64);
 
+#[cfg(test)]
 fn cmul(a: C, b: C) -> C {
     (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0)
 }
@@ -158,11 +159,6 @@ impl super::Sim for Euler {
 
 pub fn new() -> Box<dyn super::Sim> {
     Box::new(Euler { u: 0.0 })
-}
-
-/// This scene runs on the CPU only (no GPU Compute).
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
 }
 
 #[cfg(test)]

@@ -31,7 +31,7 @@
 //! same functions, so what is driven on is what is seen.
 
 use crate::sets::nightline::buildings::{self, Building, Kind, Mass};
-use crate::sets::nightline::expressway::{self, Course, Way};
+use crate::sets::nightline::expressway::{self, Course};
 use crate::sets::nightline::map::{self, Key};
 use glam::{DVec2, Vec3};
 use seed::Rng;
@@ -652,15 +652,6 @@ pub struct Kicker {
     pub height: f64,
 }
 
-/// A stretch of one deck piece, driven from `from` to `to` along its line
-/// (backwards along the line when `from` is the greater).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Leg {
-    pub deck: usize,
-    pub from: f64,
-    pub to: f64,
-}
-
 pub struct City {
     pub seed: u32,
     pub roads: Vec<Road>,
@@ -707,9 +698,6 @@ pub struct City {
     pub kicker: Option<Kicker>,
     /// The land beyond the edge the road out leads to (`mountain.rs`).
     pub mountain: Option<crate::sets::nightline::mountain::Mountain>,
-    /// Each road of the expressway as the stretches of deck driven in turn
-    /// along it (`expressway.rs`): the ring first.
-    pub ways: Vec<Way>,
     /// The ring's covered stretch (a deck, and from where to where along it),
     /// and which deck is the route across the city.
     pub covered: Option<(usize, [f64; 2])>,
@@ -1744,7 +1732,6 @@ impl City {
             })
             .collect();
         city.decks = decks;
-        city.ways = laid.ways;
         city.covered = laid.covered;
         city.across = Some(laid.across);
         city.index_spans();
@@ -1819,7 +1806,6 @@ impl City {
             buildings: Vec::new(),
             kicker,
             mountain: None,
-            ways: Vec::new(),
             covered: None,
             across: None,
             start: (DVec2::ZERO, 0.0),
@@ -2563,37 +2549,6 @@ impl City {
         self.rails.extend(rails);
     }
 
-    /// A rail all round a test's pan (a city no longer has an edge: the
-    /// next tile runs on from it).
-    #[cfg(test)]
-    fn wall(&mut self) {
-        let edge = EXTENT - 1.5;
-        let n = (2.0 * edge / 6.0).ceil() as usize;
-        let step = 2.0 * edge / n as f64;
-        let foot = |p: DVec2| DVec3::new(p.x, self.height(p.x, p.y), p.y);
-        let corners = [
-            DVec2::new(-edge, -edge),
-            DVec2::new(edge, -edge),
-            DVec2::new(edge, edge),
-            DVec2::new(-edge, edge),
-        ];
-        let mut rails = Vec::new();
-        for (a, b) in corners.iter().zip(corners.iter().cycle().skip(1)) {
-            let way = (*b - *a) / (2.0 * edge);
-            for i in 0..n {
-                rails.push(Rail {
-                    top: RAIL,
-                    a: foot(*a + way * (i as f64 * step)),
-                    b: foot(*a + way * ((i + 1) as f64 * step)),
-                    drop: 0.4,
-                    glow: CYAN * 1.6,
-                    open: false,
-                });
-            }
-        }
-        self.rails.extend(rails);
-    }
-
     /// What was laid along the roads that run on past the tile's edge is
     /// let go beyond it: the next tile has its own there.
     fn trim(&mut self) {
@@ -2637,15 +2592,6 @@ impl City {
             .map(|m| m.lamps(&city))
             .unwrap_or_default();
         city.lamps = lamps;
-        city.index();
-        city
-    }
-
-    /// A flat city with nothing in it but its wall.
-    #[cfg(test)]
-    pub fn walled_pan() -> City {
-        let mut city = City::with(Vec::new(), None, 0.0);
-        city.wall();
         city.index();
         city
     }

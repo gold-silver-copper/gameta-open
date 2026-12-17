@@ -365,9 +365,7 @@ impl Mass {
 #[derive(Clone, Copy, Debug)]
 pub struct Building {
     pub centre: DVec2,
-    pub half: DVec2,
     pub kind: Kind,
-    pub variant: u8,
     pub first: u32,
     pub count: u32,
 }
@@ -2972,7 +2970,7 @@ pub fn raise(city: &City) -> Raised {
                 lamps: &mut out.lamps,
                 draw: Rng::new(seed.into()),
             };
-            let variant = derive(kind, &mut raise);
+            let _ = derive(kind, &mut raise);
             if cut > 0.0 {
                 raise.lot.r = lot;
                 frontage(&mut raise, first as usize, cut, busy, blades);
@@ -2982,9 +2980,7 @@ pub fn raise(city: &City) -> Raised {
             }
             out.buildings.push(Building {
                 centre: lot.c,
-                half: lot.h,
                 kind,
-                variant,
                 first,
                 count: out.masses.len() as u32 - first,
             });

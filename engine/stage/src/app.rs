@@ -217,28 +217,19 @@ fn shots<D: Demo>(opts: &Options) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{dir}: {e}"))?;
     // Each shot shows the tiles its view wants.
     crate::assets::set_blocking(true);
-    let gpu = gfx::Gpu::open_headless(D::NAME)?;
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let raw = gpu::Gpu::headless(&gfx::gpu_options(D::NAME)).map_err(|e| e.0)?;
+    let gpu = gfx::Gpu::from_gpu(&raw);
+    let pic = gpu::Picture::new(&raw, opts.size);
+    let size = pic.size();
     let mut demo = D::load()?;
-    let mut r = Renderer::new(&gpu, format, D::LOOK);
+    let mut r = Renderer::new(&gpu, pic.format(), D::LOOK);
     let mut scene = demo.scene(&gpu)?;
-    let size = opts.size;
-    let tex = r.gpu.texture(
-        "offscreen",
-        size,
-        format,
-        1,
-        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-    );
-    let view = tex.create_view(&Default::default());
-    let row = (size[0] * 4).div_ceil(256) * 256;
-    let buf = r.gpu.empty("shot", wgpu::BufferUsages::MAP_READ, u64::from(row * size[1]));
     let tempo = D::SCORE.tempo();
     for t in times {
         // Warm a stateful scene up to the moment.
         for wt in warmup_times(scene.warmup(), *t) {
             let mut warm = demo.frame(tempo.clock(wt), size, &[0.0; music::BANDS]);
-            D::render(&mut r, &mut scene, &mut warm, size, &view);
+            D::render(&mut r, &mut scene, &mut warm, size, &pic.view);
         }
         r.gpu
             .device
@@ -254,7 +245,7 @@ fn shots<D: Demo>(opts: &Options) -> Result<(), String> {
         let (mut gpu_ms, mut split) = (f32::MAX, None);
         for _ in 0..12 {
             let t0 = Instant::now();
-            D::render(&mut r, &mut scene, &mut frame, size, &view);
+            D::render(&mut r, &mut scene, &mut frame, size, &pic.view);
             r.gpu
                 .device
                 .poll(wgpu::PollType::wait_indefinitely())
@@ -266,23 +257,9 @@ fn shots<D: Demo>(opts: &Options) -> Result<(), String> {
                 (gpu_ms, split) = (ms, s);
             }
         }
-        let bytes = gfx::read_texture(&r.gpu, &tex, &buf, size, row)?;
-        let mut pixels = Vec::with_capacity((size[0] * size[1] * 4) as usize);
-        for y in 0..size[1] as usize {
-            let a = y * row as usize;
-            let line = bytes
-                .get(a..a + size[0] as usize * 4)
-                .ok_or("short readback")?;
-            pixels.extend_from_slice(line);
-        }
         let path = format!("{dir}/t{t:07.2}.png");
-        let file = std::fs::File::create(&path).map_err(|e| format!("{path}: {e}"))?;
-        let mut enc = png::Encoder::new(std::io::BufWriter::new(file), size[0], size[1]);
-        enc.set_color(png::ColorType::Rgba);
-        enc.set_depth(png::BitDepth::Eight);
-        let mut w = enc.write_header().map_err(|e| format!("{path}: {e}"))?;
-        w.write_image_data(&pixels)
-            .map_err(|e| format!("{path}: {e}"))?;
+        let png = pic.png(&raw).map_err(|e| e.0)?;
+        std::fs::write(&path, png).map_err(|e| format!("{path}: {e}"))?;
         let split = split.map_or(String::new(), |[a, b]| {
             format!(": scene {a:.1}, post {b:.1}")
         });

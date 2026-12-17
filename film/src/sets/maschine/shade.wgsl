@@ -131,6 +131,8 @@ fn render(fc: vec2<f32>) -> vec3<f32> {
         let grid = smoothstep(0.47, 0.5, max(g.x, g.y));
         c = mix(c, vec3<f32>(0.08, 0.2, 0.45) + grid * 0.12, l.blueprint);
     }
+    let v = vol(l.eye, rd, min(h.x, 60.0));
+    c = c * (1.0 - clamp(v.a, 0.0, 1.0)) + v.rgb;
     return c;
 }
 

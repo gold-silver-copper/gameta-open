@@ -17,6 +17,7 @@ struct U {
     bpm: f32,
     pad0: f32,
     pad1: f32,
+    v: array<vec4<f32>, 4>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 

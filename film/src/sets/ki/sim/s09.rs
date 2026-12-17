@@ -13,7 +13,7 @@
 //! corpus as it reads it (its loss: its cross-entropy on the corpus), so
 //! the score hears a loss that falls as the transformer's does.
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 
 /// Simple German in short sentences, about the machine itself: few words,
 /// many times over, so 4 million letters of training make it fluent.
@@ -270,24 +270,12 @@ const WORDS: usize = 3 * NP + BATCH * NP + (BATCH + 1) * SCR;
 /// written (8), its letters (64), and each letter's attention (56 × 256).
 pub const VIS: usize = 8872 + 56 * 256;
 
-fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[(u32, &wgpu::Buffer)]) -> wgpu::BindGroup {
-    let entries: Vec<wgpu::BindGroupEntry> = bufs.iter().map(|(b, buf)| wgpu::BindGroupEntry { binding: *b, resource: buf.as_entire_binding() }).collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &p.get_bind_group_layout(0), entries: &entries })
-}
-
-fn pass(enc: &mut wgpu::CommandEncoder, p: &wgpu::ComputePipeline, bg: &wgpu::BindGroup, n: u32) {
-    let mut c = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: None, timestamp_writes: None });
-    c.set_pipeline(p);
-    c.set_bind_group(0, bg, &[]);
-    c.dispatch_workgroups(n, 1, 1);
-}
-
 struct Gpu09 {
     prm: wgpu::Buffer,
     plan: wgpu::Buffer,
     vis: wgpu::Buffer,
     met: wgpu::Buffer,
-    run: [(wgpu::ComputePipeline, wgpu::BindGroup); 6],
+    run: [Pass; 6],
 }
 
 /// The passes, in Gpu09::run.
@@ -318,16 +306,15 @@ impl Compute for TransformerGpu {
         let w = compute::storage(gpu, "tf weights", WORDS);
         let toks: Vec<f32> = tokens().iter().map(|t| *t as f32).collect();
         self.n = toks.len();
-        let corpus = compute::storage(gpu, "tf corpus", toks.len());
-        gpu.queue.write_buffer(&corpus, 0, bytemuck::cast_slice(&toks));
+        let corpus = compute::buffer(gpu, "tf corpus", toks.len(), &toks);
         let vis = compute::storage(gpu, "tf vis", VIS);
         let prm = compute::storage(gpu, "tf prm", 8);
         let plan = compute::storage(gpu, "tf plan", 8 * PLAN);
         let met = compute::storage(gpu, "tf met", 8);
         let mk = |entry: &str, bufs: &[(u32, &wgpu::Buffer)]| {
-            let p = compute::pipeline(gpu, entry, SRC, entry);
-            let b = bind(gpu, &p, bufs);
-            (p, b)
+            let pipe = compute::pipeline(gpu, entry, SRC, entry);
+            let bind = super::s11::bind(gpu, &pipe, bufs);
+            Pass { pipe, bind }
         };
         let run = [
             mk("train", &[(0, &w), (1, &corpus), (3, &prm)]),
@@ -342,11 +329,7 @@ impl Compute for TransformerGpu {
     }
     fn step(&mut self, gpu: &gpu::Gpu, enc: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         let Some(g) = &self.g else { return };
-        let go = |enc: &mut wgpu::CommandEncoder, k: usize, n: usize| {
-            if let Some((p, b)) = g.run.get(k) {
-                pass(enc, p, b, n as u32);
-            }
-        };
+        let go = |enc: &mut wgpu::CommandEncoder, k: usize, n: usize| compute::run_opt(enc, g.run.get(k), n as u32, 1);
         if t < self.t || self.fresh {
             self.fresh = false;
             self.steps = 0;
@@ -403,17 +386,11 @@ impl Compute for TransformerGpu {
         // the metrics (no update: this step's flag is off)
         go(enc, ADAM, 1);
     }
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.g {
-            Some(g) => &g.vis,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.vis)
     }
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.g {
-            Some(g) => &g.met,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.met)
     }
 }
 
@@ -423,7 +400,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
     #[test]
     fn the_stand_in_learns_german_letters_deterministically() {
         let mut a = super::new();

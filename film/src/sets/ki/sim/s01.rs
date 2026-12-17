@@ -414,12 +414,6 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(MarkI::fresh())
 }
 
-/// This scene runs on the CPU (no GPU Compute): its scale is the
-/// machine's, 10,400 knobs.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::Sim;

@@ -390,7 +390,7 @@ struct WaveRes {
     metrics: wgpu::Buffer,
     prm: wgpu::Buffer,
     aux: wgpu::Buffer,
-    pipes: std::collections::HashMap<&'static str, (wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: std::collections::HashMap<&'static str, compute::Pass>,
 }
 
 pub struct Wave {
@@ -429,15 +429,13 @@ impl Compute for Wave {
             c.wgsl
         );
         let bufs = [&psi, &vm, &rf, &state, &metrics, &prm, &aux, &rows];
-        let mut pipes = std::collections::HashMap::new();
-        let names = ["init", "rowfwd", "keep", "row", "rowshow", "col", "colref", "measure"];
-        for e in names.iter().copied().chain(c.per_step.iter().map(|p| p.0)).chain(c.post.iter().map(|p| p.0)) {
-            let p = compute::pipeline(gpu, c.label, &src, e);
-            let entries: Vec<wgpu::BindGroupEntry> =
-                bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-            let g = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(c.label), layout: &p.get_bind_group_layout(0), entries: &entries });
-            pipes.insert(e, (p, g));
-        }
+        let names: Vec<&'static str> = ["init", "rowfwd", "keep", "row", "rowshow", "col", "colref", "measure"]
+            .into_iter()
+            .chain(c.per_step.iter().map(|p| p.0))
+            .chain(c.post.iter().map(|p| p.0))
+            .collect();
+        let list = compute::passes_auto(gpu, c.label, &src, &names, &bufs);
+        let pipes = names.into_iter().zip(list).collect();
         self.res = Some(WaveRes { state, metrics, prm, aux, pipes });
         self.fresh = true;
         Ok(())
@@ -447,14 +445,7 @@ impl Compute for Wave {
         let Some(r) = &self.res else { return };
         let c = &self.cfg;
         let (nx, ny) = (1u32 << c.lx, 1u32 << c.ly);
-        let run = |enc: &mut wgpu::CommandEncoder, e: &str, n: u32| {
-            if let Some((p, g)) = r.pipes.get(e) {
-                let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(c.label), timestamp_writes: None });
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(n.max(1), 1, 1);
-            }
-        };
+        let run = |enc: &mut wgpu::CommandEncoder, e: &str, n: u32| compute::run_opt(enc, r.pipes.get(e), n, 1);
         let restart = self.fresh || t < self.last;
         let plan = (c.plan)(t, len);
         let mut prm = [0.0f32; 16];
@@ -497,18 +488,12 @@ impl Compute for Wave {
         run(encoder, "measure", 1);
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 

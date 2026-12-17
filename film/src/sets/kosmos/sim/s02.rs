@@ -14,8 +14,8 @@
 //! metrics: loss x_e, accuracy 1 - x_e, step rows done, event the moment
 //! of last scattering, extra [z, temperature K, beam (deg), rows].
 
-use super::s00::{self, Pass, buffer, passes, run, ss};
-use crate::sets::ki::compute::Compute;
+use super::s00::{self, ss};
+use crate::sets::ki::compute::{Compute, Pass, buffer, passes_rw, run_opt};
 
 pub const LMAX: u32 = 700;
 pub const MW: u32 = 1024;
@@ -186,7 +186,7 @@ impl Compute for Hintergrund {
         let job = buffer(gpu, "kosmos cmb job", 4, &[]);
         let metrics = buffer(gpu, "kosmos cmb metrics", 8, &[]);
         let src = format!("{}{SYNTH}", s00::COMMON);
-        let passes = passes(gpu, "kosmos cmb", &src, &["legendre", "sum_row"], &[&fm, &state, &cl, &job]);
+        let passes = passes_rw(gpu, "kosmos cmb", &src, &["legendre", "sum_row"], &[&fm, &state, &cl, &job]);
         self.r = Some(Res { state, job, passes, metrics });
         Ok(())
     }
@@ -196,8 +196,8 @@ impl Compute for Hintergrund {
         // the map is the same every time: built once, a band of rows a frame
         if self.rows < MH {
             gpu.queue.write_buffer(&r.job, 0, bytemuck::cast_slice(&[self.rows]));
-            run(enc, r.passes.first(), 701 / 64 + 1, ROWS);
-            run(enc, r.passes.get(1), MW / 256, ROWS);
+            run_opt(enc, r.passes.first(), 701 / 64 + 1, ROWS);
+            run_opt(enc, r.passes.get(1), MW / 256, ROWS);
             self.rows += ROWS;
         }
         let z = redshift(t, len);
@@ -217,18 +217,12 @@ impl Compute for Hintergrund {
         gpu.queue.write_buffer(&r.metrics, 0, bytemuck::cast_slice(&m));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.state,
-            None => s00::unopened(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.metrics,
-            None => s00::unopened(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -261,8 +255,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
-
     #[test]
     fn the_plasma_recombines_and_the_spectrum_has_its_peaks() {
         // Saha: ionised at z = 1700, mostly neutral by z = 1100

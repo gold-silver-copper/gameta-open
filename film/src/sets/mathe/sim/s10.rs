@@ -28,6 +28,7 @@ const PH: u32 = 540;
 /// The phases' starts as shares of the shot.
 const TWINS: f32 = 0.36;
 const ROSS: f32 = 0.72;
+#[cfg(test)]
 const LAMBDA: f64 = 0.9056;
 const D0: f64 = 1e-9;
 const DT: f64 = 0.002;
@@ -38,6 +39,7 @@ fn lorenz(p: V) -> V {
     [10.0 * (p[1] - p[0]), p[0] * (28.0 - p[2]) - p[1], p[0] * p[1] - 8.0 / 3.0 * p[2]]
 }
 
+#[cfg(test)]
 fn rossler(p: V) -> V {
     [-p[1] - p[2], p[0] + 0.2 * p[1], 0.2 + p[2] * (p[0] - 5.7)]
 }
@@ -350,7 +352,7 @@ struct Res {
     state: wgpu::Buffer,
     par: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 pub struct Cloud {
@@ -379,13 +381,7 @@ impl Compute for Cloud {
         let par = compute::storage(gpu, "chaos par", 8);
         let metrics = compute::storage(gpu, "chaos metrics", 8);
         let state = compute::storage(gpu, "chaos state", (IMG + PW * PH * 3) as usize);
-        let mut pipes = Vec::new();
-        for e in ["init", "advance", "fade", "splat"] {
-            let p = compute::pipeline(gpu, "mathe chaos", CLOUD, e);
-            let entries = [&pts, &state, &par].iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect::<Vec<_>>();
-            let g = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("mathe chaos"), layout: &p.get_bind_group_layout(0), entries: &entries });
-            pipes.push((p, g));
-        }
+        let pipes = compute::passes_auto(gpu, "mathe chaos", CLOUD, &["init", "advance", "fade", "splat"], &[&pts, &state, &par]);
         self.res = Some(Res { state, par, metrics, pipes });
         self.fresh = true;
         Ok(())
@@ -394,14 +390,7 @@ impl Compute for Cloud {
     fn step(&mut self, gpu: &gpu::Gpu, encoder: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         use super::Sim;
         let Some(r) = &self.res else { return };
-        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| {
-            if let Some((p, g)) = r.pipes.get(i) {
-                let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("mathe chaos"), timestamp_writes: None });
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(n, 1, 1);
-            }
-        };
+        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| compute::run_opt(enc, r.pipes.get(i), n, 1);
         let len = len.max(6.0);
         let mode = u32::from(t >= len * ROSS);
         let want_time = if mode == 0 { cloud_time(t, len) } else { ross_time(t, len) };
@@ -430,32 +419,20 @@ impl Compute for Cloud {
         run(encoder, 3, N / 256);
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&camera(t, len)));
         self.sim.step_to(t, len);
-        let m = self.sim.metrics();
-        let mut out = [m.loss, m.accuracy, m.step, m.event, m.extra[0], m.extra[1], m.extra[2], m.extra[3]];
+        let mut m = self.sim.metrics();
         if mode == 1 {
-            out[2] = self.done as f32;
+            m.step = self.done as f32;
         }
-        gpu.queue.write_buffer(&r.metrics, 0, bytemuck::cast_slice(&out));
+        compute::write_metrics(gpu, &r.metrics, m);
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-fn unreachable_state() -> ! {
-    std::process::abort()
 }
 
 /// The cloud runs on the GPU; the twins and the exponent on the CPU.

@@ -15,9 +15,9 @@
 //! stars lit, event a pulse at each ignition, extra [a, stars found,
 //! largest bubble radius, ionised fraction].
 
-use super::s00::{self, Pass, buffer, passes, run, ss};
+use super::s00::{self, ss};
 use super::s03;
-use crate::sets::ki::compute::Compute;
+use crate::sets::ki::compute::{Compute, Pass, buffer, passes_rw, run_opt};
 
 pub const STARS: u32 = s00::HEAD + s00::AW * s00::AH * 3;
 pub const MAXS: u32 = 96;
@@ -189,7 +189,7 @@ impl Compute for Erste {
         let mut entries = s03::ENTRIES.to_vec();
         entries.extend(["clear", "find", "count", "uncount", "draw", "tally"]);
         let src = s03::pm_src(&FIRST.replace("RS *", &format!("{RS:.3} *")));
-        let passes = passes(gpu, "kosmos sterne", &src, &entries, &[&pos, &vel, &rho, &cx, &state, &sim, &metrics]);
+        let passes = passes_rw(gpu, "kosmos sterne", &src, &entries, &[&pos, &vel, &rho, &cx, &state, &sim, &metrics]);
         self.r = Some(Res { state, sim, metrics, passes });
         self.fresh = true;
         Ok(())
@@ -201,7 +201,7 @@ impl Compute for Erste {
         if self.fresh || t < self.last {
             gpu.queue.write_buffer(&r.sim, 0, bytemuck::cast_slice(&[s03::A0, dlna(), 0.0, self.amp, s03::A0, 1.0]));
             s03::pm_start(enc, p);
-            run(enc, p.get(19), 1, 1);
+            run_opt(enc, p.get(19), 1, 1);
             self.done = 0;
             self.found = false;
             self.fresh = false;
@@ -220,31 +220,25 @@ impl Compute for Erste {
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&head));
         // the stars are found once, when the halos have formed
         if !self.found && self.done >= 44 {
-            run(enc, p.get(17), s03::G * s03::G * s03::G / 256, 1);
-            run(enc, p.get(18), 1, 1);
+            run_opt(enc, p.get(17), s03::G * s03::G * s03::G / 256, 1);
+            run_opt(enc, p.get(18), 1, 1);
             self.found = true;
         }
-        run(enc, p.get(16), s00::CLEAR_GROUPS, 1);
-        run(enc, p.get(20), s03::NP / 256, 1);
-        run(enc, p.get(21), 1, 1);
+        run_opt(enc, p.get(16), s00::CLEAR_GROUPS, 1);
+        run_opt(enc, p.get(20), s03::NP / 256, 1);
+        run_opt(enc, p.get(21), 1, 1);
         let lit = ((s - LIGHT.0) / (LIGHT.1 - LIGHT.0)).clamp(0.0, 1.0);
         let ev = if lit > 0.0 && lit < 1.0 { 1.0 - (t * 2.0).fract() } else { 0.0 };
         gpu.queue.write_buffer(&r.metrics, 8, bytemuck::cast_slice(&[lit * MAXS as f32, ev]));
         gpu.queue.write_buffer(&r.metrics, 24, bytemuck::cast_slice(&[bubble((s - LIGHT.0) * len)]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.state,
-            None => s00::unopened(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.metrics,
-            None => s00::unopened(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -293,8 +287,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
-
     #[test]
     fn the_gas_ionises_and_it_is_deterministic() {
         let mut s = super::new();

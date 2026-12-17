@@ -44,14 +44,12 @@ pub mod s11;
 pub fn compute(i: usize) -> Option<Box<dyn super::compute::Compute>> {
     match i {
         0 => s00::compute(),
-        1 => s01::compute(),
         2 => s02::compute(),
         3 => s03::compute(),
         4 => s04::compute(),
         5 => s05::compute(),
         6 => s06::compute(),
         7 => s07::compute(),
-        8 => s08::compute(),
         9 => s09::compute(),
         10 => s10::compute(),
         11 => s11::compute(),

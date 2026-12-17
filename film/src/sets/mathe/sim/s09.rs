@@ -59,7 +59,7 @@ fn orbit_end(c: Cx, p: usize) -> (Cx, Cx) {
 }
 
 /// The period-p nucleus near c: Newton's method on z_p(c) = 0.
-pub fn nucleus(mut c: Cx, p: usize) -> Cx {
+fn nucleus(mut c: Cx, p: usize) -> Cx {
     for _ in 0..40 {
         let (z, dz) = orbit_end(c, p);
         let step = z.div(dz);
@@ -194,11 +194,6 @@ impl super::Sim for Mandel {
 
 pub fn new() -> Box<dyn super::Sim> {
     Box::new(Mandel::fresh())
-}
-
-/// Drawn per pixel in the fragment shader (no GPU Compute).
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
 }
 
 #[cfg(test)]

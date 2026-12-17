@@ -111,8 +111,6 @@ pub fn new() -> Box<dyn super::Sim> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
-
     #[test]
     fn the_pulsar_turns() {
         super::super::s06::tests::sane(super::new, 24.0);

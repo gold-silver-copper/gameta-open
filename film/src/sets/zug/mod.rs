@@ -3,8 +3,7 @@
 crate::sets::maschine::define_shader_film!(
     "zug",
     125.0,
-    crate::sets::maschine::CORE,
-    crate::sets::maschine::SHADE,
+    crate::sets::maschine::DISPATCH_NO_VOL,
     None,
     ["titel", "steuerung", "bremse", "stromabnehmer", "drehgestell", "kupplung", "stellwerk", "weiche", "diesel", "signal", "radsatz", "finale"]
 );

@@ -109,14 +109,8 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Merger::fresh())
 }
 
-/// The orbit is a few numbers a frame; the shader traces the light.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn they_spiral_in_and_merge() {

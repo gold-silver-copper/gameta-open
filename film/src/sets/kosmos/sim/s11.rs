@@ -102,8 +102,6 @@ pub fn new() -> Box<dyn super::Sim> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
-
     #[test]
     fn the_view_pulls_back() {
         super::super::s06::tests::sane(super::new, 28.0);

@@ -30,7 +30,7 @@
 //! rails, piers, lamps and the rest under and along it.
 
 use crate::sets::nightline::city::{
-    Between, DECK, DECK_HALF, EXTENT, LANE, Leg, Line, RING, Road, SODIUM, Span, VERGE,
+    Between, DECK, DECK_HALF, EXTENT, LANE, Line, RING, Road, SODIUM, Span, VERGE,
 };
 use glam::DVec2;
 use seed::Rng;
@@ -40,8 +40,6 @@ pub const RING_HALF: f64 = 2.0 * LANE + 0.6;
 /// The ring's corners, and the arcs a radial leaves it by.
 const CORNER: f64 = 170.0;
 const FORK: f64 = 160.0;
-/// How much of the ring a road out is driven along before its way out leaves it.
-const LEAD: f64 = 200.0;
 /// How high the route across climbs to pass over the ring, and over what
 /// length it climbs to there (each way), and how long it stays up.
 pub const STACK: f64 = DECK + 7.0;
@@ -77,21 +75,6 @@ pub struct Plan {
     pub open: [bool; 4],
 }
 
-/// One road of the expressway driven end to end (or round, if `closed`):
-/// the stretches of deck in turn. A road with ends begins and ends where
-/// its deck has come down to the street.
-#[derive(Clone, Debug)]
-pub struct Way {
-    pub legs: Vec<Leg>,
-    /// Driven the other way, if that is not `legs` backwards: a radial is
-    /// driven in along its own arc onto the ring.
-    pub back: Option<Vec<Leg>>,
-    pub closed: bool,
-}
-
-impl Way {
-}
-
 /// A freeway's straight line on the map, for the streets to keep from
 /// running beside: along z (`along_x` false) at x = `at`, or along x at z
 /// = `at`, from `from` to `to` along its own axis.
@@ -108,7 +91,6 @@ pub struct Laid {
     /// Where each road with ends comes down and runs on at the street to
     /// the ring road at the edge: strips no street may cross.
     pub down: Vec<Span>,
-    pub ways: Vec<Way>,
     /// The boulevards under the decks (their roads), and the straight
     /// courses the streets keep clear of.
     pub boulevards: Vec<Road>,
@@ -284,17 +266,6 @@ pub fn lay(draw: &mut Rng, plan: &Plan) -> Laid {
             ..Road::new(*line, 2, RING_HALF + 1.5, SODIUM)
         })
         .collect();
-    let mut ways = vec![Way {
-        legs: (0..ring.len())
-            .map(|i| Leg {
-                deck: i,
-                from: 0.0,
-                to: ring.get(i).map_or(0.0, Line::length),
-            })
-            .collect(),
-        back: None,
-        closed: true,
-    }];
     let mut courses = vec![
         Course {
             along_x: false,
@@ -356,10 +327,9 @@ pub fn lay(draw: &mut Rng, plan: &Plan) -> Laid {
             b: end + out * reach,
         };
         let deck_end = reach - LANDING;
-        let Some((off, leaves, way_out)) = exit(&ring, piece, end, out) else {
+        let Some((_, _, way_out)) = exit(&ring, piece, end, out) else {
             continue;
         };
-        let arc_index = decks.len();
         // The way in along the arc, the way out along its own: one way
         // each, the deck to the right of the line. (Two lanes where they
         // meet the ring, three where they meet the radial: the third
@@ -414,58 +384,6 @@ pub fn lay(draw: &mut Rng, plan: &Plan) -> Laid {
             from,
             to,
         });
-        // Driven out: round the ring against its pieces (a few hundred
-        // metres of it) to where the way out leaves, along it, out along
-        // the radial to its end. In: along the radial, onto the ring by the
-        // arc, and on round it.
-        let lead = side(off) - leaves;
-        let before = (off + 1) % ring.len();
-        let mut legs: Vec<Leg> = (lead < LEAD)
-            .then(|| Leg {
-                deck: before,
-                from: (LEAD - lead).min(side(before)),
-                to: 0.0,
-            })
-            .into_iter()
-            .collect();
-        legs.extend([
-            Leg {
-                deck: off,
-                from: side(off),
-                to: leaves,
-            },
-            Leg {
-                deck: arc_index + 2,
-                from: 0.0,
-                to: out_len,
-            },
-            Leg {
-                deck: arc_index + 1,
-                from: 0.0,
-                to: deck_end,
-            },
-        ]);
-        ways.push(Way {
-            legs,
-            back: Some(vec![
-                Leg {
-                    deck: arc_index + 1,
-                    from: deck_end,
-                    to: 0.0,
-                },
-                Leg {
-                    deck: arc_index,
-                    from: 0.0,
-                    to: arc.length(),
-                },
-                Leg {
-                    deck: piece,
-                    from: t,
-                    to: 0.0,
-                },
-            ]),
-            closed: false,
-        });
     }
     // The route across, along z between the north and south radials'
     // forks: over the ring's north and south sides at the stack's height.
@@ -515,15 +433,6 @@ pub fn lay(draw: &mut Rng, plan: &Plan) -> Laid {
         from: -RING,
         to: RING,
     });
-    ways.push(Way {
-        legs: vec![Leg {
-            deck: across,
-            from: d0,
-            to: d1,
-        }],
-        back: None,
-        closed: false,
-    });
     // The covered stretch: on the east side, short of where the way in
     // from the east radial joins it.
     let from = 20.0;
@@ -534,7 +443,6 @@ pub fn lay(draw: &mut Rng, plan: &Plan) -> Laid {
     Laid {
         decks,
         down,
-        ways,
         boulevards,
         courses,
         covered,

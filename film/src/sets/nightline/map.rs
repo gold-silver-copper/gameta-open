@@ -27,9 +27,8 @@
 use crate::sets::nightline::city::{Between, City, EXTENT, River};
 use glam::DVec2;
 use seed::{Noise, Rng};
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// A tile's side, m.
 pub const SIDE: f64 = 2.0 * EXTENT;
@@ -364,38 +363,10 @@ impl Tile {
     }
 }
 
-/// The tiles being made: each on a thread of its own (so the one the car
-/// is coming to is never queued behind others), sent back as finished.
-struct Worker {
-    send: Sender<Tile>,
-    made: Receiver<Tile>,
-}
-
-impl Worker {
-    fn new() -> Worker {
-        let (send, made) = channel::<Tile>();
-        Worker { send, made }
-    }
-
-    /// Begins making the tile at `key` of `seed`; false if no thread could be had.
-    fn ask(&self, seed: u32, key: Key) -> bool {
-        let send = self.send.clone();
-        std::thread::Builder::new()
-            .name("nightline tile".into())
-            .spawn(move || {
-                let _ = send.send(Tile::generate(seed, key));
-            })
-            .is_ok()
-    }
-}
-
 /// The tiles near the car, and the world's answers made from them.
 pub struct Map {
     pub seed: u32,
     tiles: BTreeMap<Key, Arc<Tile>>,
-    /// Keys asked of the worker and not yet back.
-    asked: BTreeSet<Key>,
-    worker: Option<Mutex<Worker>>,
     /// A map of one tile made by hand (a test's proving ground): nothing
     /// more is ever made.
     fixed: bool,
@@ -424,8 +395,6 @@ impl Map {
         let mut map = Map {
             seed,
             tiles: BTreeMap::new(),
-            asked: BTreeSet::new(),
-            worker: None,
             fixed: false,
             version: 0,
         };
@@ -448,28 +417,6 @@ impl Map {
         Map {
             seed,
             tiles,
-            asked: BTreeSet::new(),
-            worker: None,
-            fixed: true,
-            version: 1,
-        }
-    }
-
-    /// The world of `seed` with these tiles made, and no others ever (for
-    /// a test to look at a few tiles side by side).
-    pub fn only(seed: u32, keys: &[Key]) -> Map {
-        let made: Vec<Tile> = std::thread::scope(|s| {
-            let handles: Vec<_> = keys
-                .iter()
-                .map(|&k| s.spawn(move || Tile::generate(seed, k)))
-                .collect();
-            handles.into_iter().filter_map(|h| h.join().ok()).collect()
-        });
-        Map {
-            seed,
-            tiles: made.into_iter().map(|t| (t.key, Arc::new(t))).collect(),
-            asked: BTreeSet::new(),
-            worker: None,
             fixed: true,
             version: 1,
         }
@@ -513,14 +460,6 @@ impl Map {
         }
     }
 
-    /// Where a drive begins: a place in the world, and the heading (0 is
-    /// -z, growing to the right).
-    pub fn start(&self) -> (DVec2, f64) {
-        self.tile(Key::START).map_or((DVec2::ZERO, 0.0), |t| {
-            (t.origin() + t.city.start.0, t.city.start.1)
-        })
-    }
-
     /// Counts up each time a tile comes or goes.
     pub fn version(&self) -> u64 {
         self.version
@@ -542,12 +481,6 @@ impl Map {
             .filter(move |t| t.key.distance(p) < reach)
     }
 
-    /// Whether the tile under `p` is made (the car never goes where it is not).
-    #[cfg(test)]
-    pub fn ready(&self, p: DVec2) -> bool {
-        self.tiles.contains_key(&Key::of(p))
-    }
-
     /// The tile under `p` and `p` in its terms.
     pub fn under(&self, p: DVec2) -> Option<(&Tile, DVec2)> {
         let key = Key::of(p);
@@ -555,47 +488,10 @@ impl Map {
         Some((t, p - key.origin()))
     }
 
-    /// The land under the roads (`City::land`).
-    pub fn land(&self, x: f64, z: f64) -> f64 {
-        self.under(DVec2::new(x, z))
-            .map_or(0.0, |(t, l)| t.city.land(l.x, l.y))
-    }
-
     /// The ground's height under any deck (`City::height`).
     pub fn height(&self, x: f64, z: f64) -> f64 {
         self.under(DVec2::new(x, z))
             .map_or(0.0, |(t, l)| t.city.height(l.x, l.y))
-    }
-
-    /// The highest surface no higher than `ceiling` (`City::surface`).
-    pub fn surface(&self, x: f64, z: f64, ceiling: f64) -> f64 {
-        self.under(DVec2::new(x, z))
-            .map_or(0.0, |(t, l)| t.city.surface(l.x, l.y, ceiling))
-    }
-
-    /// Every surface at (x, z), the ground first (`City::layers`); off the
-    /// map, level ground at 0 (as `surface`).
-    pub fn layers(&self, x: f64, z: f64) -> (f64, Vec<f64>) {
-        self.under(DVec2::new(x, z))
-            .map_or((0.0, Vec::new()), |(t, l)| {
-                let (ground, others) = t.city.layers(l.x, l.y);
-                (ground, others.collect())
-            })
-    }
-
-    /// How far onto raised ground (`City::kerb_at`).
-    pub fn kerb_at(&self, p: DVec2) -> f64 {
-        self.under(p).map_or(1.0, |(t, l)| t.city.kerb_at(l))
-    }
-
-    /// How far from the water (`City::water`).
-    pub fn water(&self, p: DVec2) -> f64 {
-        self.under(p).map_or(1.0e3, |(t, l)| t.city.water(l))
-    }
-
-    /// The quarter's inks at `p` (`City::inks`).
-    pub fn inks(&self, p: DVec2) -> [u8; 2] {
-        self.under(p).map_or([0, 1], |(t, l)| t.city.inks(l))
     }
 
 }

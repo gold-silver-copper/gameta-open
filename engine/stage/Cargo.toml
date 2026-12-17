@@ -10,10 +10,10 @@ description = "Shared stage engine for real-time demoscene and geographic applic
 bytemuck.workspace = true
 dirs.workspace = true
 glam.workspace = true
+gpu.workspace = true
 naga = { workspace = true, features = ["wgsl-in"] }
 play.workspace = true
 png.workspace = true
-pollster.workspace = true
 score.workspace = true
 serde_json.workspace = true
 ureq.workspace = true

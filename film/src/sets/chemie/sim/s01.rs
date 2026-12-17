@@ -179,8 +179,3 @@ mod tests {
         assert!((super::zeff(6, &c, 2) - 3.25).abs() < 1e-4);
     }
 }
-
-/// No GPU Compute: this scene runs on the CPU.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}

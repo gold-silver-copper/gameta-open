@@ -11,7 +11,7 @@
 //! The CPU Sim is a stand-in for the score when no GPU runs: a loss curve
 //! of the same shape, on the same clock.
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 use gpu::Gpu;
 
 /// Steps a second, and when the learning starts and stops (s from the
@@ -25,71 +25,6 @@ const BURST: u32 = 6;
 /// The steps due `t` s into a shot `len` long.
 pub fn due(t: f32, len: f32) -> u32 {
     ((t - START).clamp(0.0, (len - START - STOP).max(1.0)) * RATE) as u32
-}
-
-/// A set of compute kernels from one WGSL module sharing one bind group of
-/// read-write storage buffers (binding i is buffers[i]).
-pub struct Kernels {
-    bind: wgpu::BindGroup,
-    pipes: Vec<wgpu::ComputePipeline>,
-}
-
-impl Kernels {
-    pub fn new(gpu: &Gpu, label: &str, src: &str, entries: &[&str], buffers: &[&wgpu::Buffer]) -> Kernels {
-        let layout_entries: Vec<wgpu::BindGroupLayoutEntry> = (0..buffers.len() as u32)
-            .map(|binding| wgpu::BindGroupLayoutEntry {
-                binding,
-                visibility: wgpu::ShaderStages::COMPUTE,
-                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: false }, has_dynamic_offset: false, min_binding_size: None },
-                count: None,
-            })
-            .collect();
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries: &layout_entries });
-        let pl = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some(label), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
-        let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(src.into()) });
-        let pipes = entries
-            .iter()
-            .map(|e| {
-                gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                    label: Some(e),
-                    layout: Some(&pl),
-                    module: &module,
-                    entry_point: Some(e),
-                    compilation_options: Default::default(),
-                    cache: None,
-                })
-            })
-            .collect();
-        let bind_entries: Vec<wgpu::BindGroupEntry> =
-            buffers.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(label), layout: &layout, entries: &bind_entries });
-        Kernels { bind, pipes }
-    }
-
-    /// Records one compute pass: kernel `k` over `threads` threads (in
-    /// workgroups of `wg`), each in turn.
-    pub fn run(&self, encoder: &mut wgpu::CommandEncoder, list: &[(usize, u32)], wg: u32) {
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: None, timestamp_writes: None });
-        pass.set_bind_group(0, &self.bind, &[]);
-        for &(k, threads) in list {
-            if let Some(p) = self.pipes.get(k) {
-                pass.set_pipeline(p);
-                pass.dispatch_workgroups(threads.div_ceil(wg).max(1), 1, 1);
-            }
-        }
-    }
-
-    /// Records one compute pass: kernel `k` over a grid of workgroups, each in turn.
-    pub fn grid(&self, encoder: &mut wgpu::CommandEncoder, list: &[(usize, [u32; 3])]) {
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: None, timestamp_writes: None });
-        pass.set_bind_group(0, &self.bind, &[]);
-        for &(k, [x, y, z]) in list {
-            if let Some(p) = self.pipes.get(k) {
-                pass.set_pipeline(p);
-                pass.dispatch_workgroups(x.max(1), y.max(1), z.max(1));
-            }
-        }
-    }
 }
 
 const SRC: &str = include_str!("s03_field.wgsl");
@@ -209,7 +144,7 @@ fn products() -> Vec<Product> {
 }
 
 struct Gpus {
-    k: Kernels,
+    passes: Vec<Pass>,
     cfg: wgpu::Buffer,
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
@@ -241,8 +176,8 @@ impl Compute for Field {
         }
         let mut entries: Vec<&str> = ENTRIES.to_vec();
         entries.extend(prods.iter().map(|p| p.name.as_str()));
-        let k = Kernels::new(gpu, "k03 field", &src, &entries, &[&cfg, &ctl, &net, &act, &del, &part, &state, &metrics]);
-        self.g = Some(Gpus { k, cfg, state, metrics });
+        let passes = compute::passes_rw(gpu, "k03 field", &src, &entries, &[&cfg, &ctl, &net, &act, &del, &part, &state, &metrics]);
+        self.g = Some(Gpus { passes, cfg, state, metrics });
         self.fresh = true;
         Ok(())
     }
@@ -275,29 +210,21 @@ impl Compute for Field {
         list.push((5, lin(SHOW * H)));
         list.extend((9..12).map(|k| (k, [2, SHOW / 64, 1])));
         list.extend([(6, lin(SHOW)), (7, [1, 1, 1])]);
-        g.k.grid(encoder, &list);
+        for (k, [x, y, z]) in list {
+            if let Some(p) = g.passes.get(k) {
+                compute::run(encoder, p, x, y, z);
+            }
+        }
         self.done += n;
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.g {
-            Some(g) => &g.state,
-            None => missing(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.g {
-            Some(g) => &g.metrics,
-            None => missing(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.metrics)
     }
-}
-
-/// The scene asks for the buffers only after `open` made them; there is
-/// no device here to make one with, so asking earlier is a bug that stops.
-pub fn missing() -> &'static wgpu::Buffer {
-    std::process::abort()
 }
 
 pub fn compute() -> Option<Box<dyn Compute>> {

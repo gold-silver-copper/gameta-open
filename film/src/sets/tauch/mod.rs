@@ -3,8 +3,7 @@
 crate::sets::maschine::define_shader_film!(
     "tauch",
     125.0,
-    crate::sets::maschine::CORE,
-    crate::sets::maschine::SHADE,
+    crate::sets::maschine::DISPATCH_NO_VOL,
     None,
     ["titel", "druckkoerper", "tauchzellen", "tiefenruder", "antrieb", "schnorchel", "sehrohr", "kreisel", "torpedo", "sonar", "luke", "finale"]
 );

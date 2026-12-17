@@ -80,14 +80,8 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Jets::fresh())
 }
 
-/// The jets are drawn from the knots the CPU launches.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn the_jet_swings_into_line_and_is_beamed() {

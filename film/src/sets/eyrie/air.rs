@@ -250,16 +250,6 @@ pub fn heinkel() -> Kind {
     Kind { faces: f, props, prop_r: 1.65, blades: 3, paint: p, guns: vec![v3(0.0, 0.9, -1.0), v3(0.0, -0.1, 7.9)], span: 22.6 }
 }
 
-/// A night bomber's paint: dark upper surfaces, black undersides.
-pub const NIGHT: Paint = Paint {
-    top: 0x2E3226,
-    top2: 0x3A3226,
-    under: 0x4A4A4A,
-    glass: 0x506070,
-    prop: 0x101010,
-    spinner: 0x181818,
-};
-
 pub fn fortress(silver: bool) -> Kind {
     heavy(if silver { SILVER } else { USAAF })
 }

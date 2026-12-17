@@ -57,40 +57,6 @@ pub fn smooth(t: f32, a: f32, b: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
-/// Binds buffers 0.. in order to a pipeline's group 0.
-pub fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[&wgpu::Buffer]) -> wgpu::BindGroup {
-    let entries: Vec<wgpu::BindGroupEntry> =
-        bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("quanten"), layout: &p.get_bind_group_layout(0), entries: &entries })
-}
-
-/// The pipelines of `src`'s entry points, each bound to `bufs`.
-pub fn pipes(gpu: &gpu::Gpu, src: &str, entries: &[&str], bufs: &[&wgpu::Buffer]) -> Vec<(wgpu::ComputePipeline, wgpu::BindGroup)> {
-    entries
-        .iter()
-        .map(|e| {
-            let p = compute::pipeline(gpu, "quanten", src, e);
-            let g = bind(gpu, &p, bufs);
-            (p, g)
-        })
-        .collect()
-}
-
-/// One compute pass of pipeline `i` over `n` workgroups.
-pub fn run(enc: &mut wgpu::CommandEncoder, pipes: &[(wgpu::ComputePipeline, wgpu::BindGroup)], i: usize, n: u32) {
-    if let Some((p, g)) = pipes.get(i) {
-        let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("quanten"), timestamp_writes: None });
-        pass.set_pipeline(p);
-        pass.set_bind_group(0, g, &[]);
-        pass.dispatch_workgroups(n, 1, 1);
-    }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-pub fn unreachable_state() -> ! {
-    std::process::abort()
-}
-
 pub struct Finale {
     t: f32,
     len: f32,
@@ -129,7 +95,7 @@ struct Res {
     state: wgpu::Buffer,
     par: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 #[derive(Default)]
@@ -147,7 +113,7 @@ impl Compute for Gpe {
         let par = compute::storage(gpu, "gpe par", 16);
         let red = compute::storage(gpu, "gpe sums", 16);
         let metrics = compute::storage(gpu, "gpe metrics", 8);
-        let pipes = pipes(gpu, SRC, &["init", "kinx", "kiny", "pot", "count", "finish"], &[&state, &par, &red, &metrics]);
+        let pipes = compute::passes_auto(gpu, "quanten gpe", SRC, &["init", "kinx", "kiny", "pot", "count", "finish"], &[&state, &par, &red, &metrics]);
         self.res = Some(Res { state, par, metrics, pipes });
         self.fresh = true;
         Ok(())
@@ -160,8 +126,9 @@ impl Compute for Gpe {
         let om = OMEGA * smooth(tau, spin, spin + 6.0);
         let par = [DT, om, GAMMA, MU, EPS, 1.0, L, self.steps as f32, target(), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
         gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&par));
+        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| compute::run_opt(enc, r.pipes.get(i), n, 1);
         if self.fresh || t < self.last {
-            run(encoder, &r.pipes, 0, N * N / 256);
+            run(encoder, 0, N * N / 256);
             self.steps = 0;
             self.fresh = false;
         }
@@ -169,29 +136,23 @@ impl Compute for Gpe {
         let want = (tau / DT) as u32;
         let mut budget = 48;
         while self.steps < want && budget > 0 {
-            run(encoder, &r.pipes, 1, N);
-            run(encoder, &r.pipes, 2, N);
-            run(encoder, &r.pipes, 3, N * N / 256);
+            run(encoder, 1, N);
+            run(encoder, 2, N);
+            run(encoder, 3, N * N / 256);
             self.steps += 1;
             budget -= 1;
         }
-        run(encoder, &r.pipes, 4, N * N / 256);
-        run(encoder, &r.pipes, 5, 1);
+        run(encoder, 4, N * N / 256);
+        run(encoder, 5, 1);
         gpu.queue.write_buffer(&r.metrics, 8, bytemuck::cast_slice(&[self.steps as f32]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -202,7 +163,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn the_lattice_fills_and_the_clock_stops() {

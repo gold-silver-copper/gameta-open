@@ -28,12 +28,14 @@ fn ss(a: f32, b: f32, x: f32) -> f32 {
 }
 
 /// The strip: centre radius 1, half width 0.42, u the angle round.
+#[cfg(test)]
 pub fn mobius(u: f32, v: f32) -> [f32; 3] {
     let r = 1.0 + v * (u * 0.5).cos();
     [r * u.cos(), v * (u * 0.5).sin(), r * u.sin()]
 }
 
 /// The strip's normal at (u, v), from its partial derivatives.
+#[cfg(test)]
 pub fn mobius_normal(u: f32, v: f32) -> [f32; 3] {
     let e = 1e-3;
     let a = mobius(u + e, v);
@@ -163,7 +165,7 @@ const STATE: usize = 64 + 3 * (PW * PH) as usize;
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 /// Parametric surfaces splatted each frame from a header; metrics from a Sim.
@@ -185,38 +187,12 @@ pub fn splat_src(surf: &str) -> String {
     format!("{}\n{}", include_str!("s06_splat.wgsl"), surf)
 }
 
-/// The bind group of `bufs` at bindings 0.. for pipeline `p`.
-pub fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[&wgpu::Buffer]) -> wgpu::BindGroup {
-    let entries: Vec<wgpu::BindGroupEntry> =
-        bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("mathe"), layout: &p.get_bind_group_layout(0), entries: &entries })
-}
-
-/// Records one compute pass of `p` over `n` invocations of 256.
-pub fn run(enc: &mut wgpu::CommandEncoder, p: &(wgpu::ComputePipeline, wgpu::BindGroup), n: u32) {
-    let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("mathe"), timestamp_writes: None });
-    pass.set_pipeline(&p.0);
-    pass.set_bind_group(0, &p.1, &[]);
-    pass.dispatch_workgroups(n.div_ceil(256).max(1), 1, 1);
-}
-
-/// Writes a Sim's metrics into a Compute's metrics buffer.
-pub fn put_metrics(gpu: &gpu::Gpu, buf: &wgpu::Buffer, m: super::Metrics) {
-    let f = [m.loss, m.accuracy, m.step, m.event, m.extra[0], m.extra[1], m.extra[2], m.extra[3]];
-    gpu.queue.write_buffer(buf, 0, bytemuck::cast_slice(&f));
-}
-
 impl Compute for Splat {
     fn open(&mut self, gpu: &gpu::Gpu) -> Result<(), String> {
         let state = compute::storage(gpu, "mathe splat", STATE);
         let metrics = compute::storage(gpu, "mathe splat metrics", 8);
         let src = splat_src(self.surf);
-        let mut pipes = Vec::new();
-        for e in ["clear", "depth", "paint"] {
-            let p = compute::pipeline(gpu, "mathe splat", &src, e);
-            let g = bind(gpu, &p, &[&state]);
-            pipes.push((p, g));
-        }
+        let pipes = compute::passes_auto(gpu, "mathe splat", &src, &["clear", "depth", "paint"], &[&state]);
         self.res = Some(Res { state, metrics, pipes });
         Ok(())
     }
@@ -224,31 +200,25 @@ impl Compute for Splat {
     fn step(&mut self, gpu: &gpu::Gpu, encoder: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         let Some(r) = &self.res else { return };
         self.sim.step_to(t, len);
-        put_metrics(gpu, &r.metrics, self.sim.metrics());
+        compute::write_metrics(gpu, &r.metrics, self.sim.metrics());
         let h = (self.head)(t, len);
         let n: u32 = (0..4)
             .map(|j| h.get(49 + j * 4).copied().unwrap_or(0.0) as u32 * h.get(50 + j * 4).copied().unwrap_or(0.0) as u32)
             .sum();
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&h));
         if let [c, d, p] = r.pipes.as_slice() {
-            run(encoder, c, PW * PH);
-            run(encoder, d, n);
-            run(encoder, p, n);
+            compute::run(encoder, c, (PW * PH).div_ceil(256), 1, 1);
+            compute::run(encoder, d, n.div_ceil(256), 1, 1);
+            compute::run(encoder, p, n.div_ceil(256), 1, 1);
         }
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 

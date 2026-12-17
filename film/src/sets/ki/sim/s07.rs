@@ -33,7 +33,7 @@
 //! distance, best distance, generation, act (0 evolving, 1 the parade, 2
 //! the champion)].
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 
 pub const NM: usize = 16;
 pub const NS: usize = 39;
@@ -451,7 +451,7 @@ const DEG: usize = 8;
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    passes: Vec<Pass>,
 }
 
 #[derive(Default)]
@@ -485,34 +485,15 @@ impl Compute for Walkers {
         let state = compute::storage(gpu, "evolution state", END as usize);
         let metrics = compute::storage(gpu, "evolution metrics", 8);
         let src = format!("{}{}", common(), include_str!("s07_walk.wgsl"));
-        let mut pipes = Vec::new();
-        for e in ENTRIES {
-            let p = compute::pipeline(gpu, "ki evolution", &src, e);
-            let g = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("ki evolution"),
-                layout: &p.get_bind_group_layout(0),
-                entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: state.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: metrics.as_entire_binding() },
-                ],
-            });
-            pipes.push((p, g));
-        }
-        self.res = Some(Res { state, metrics, pipes });
+        let passes = compute::passes_auto(gpu, "ki evolution", &src, &ENTRIES, &[&state, &metrics]);
+        self.res = Some(Res { state, metrics, passes });
         self.fresh = true;
         Ok(())
     }
 
     fn step(&mut self, gpu: &gpu::Gpu, encoder: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         let Some(r) = &self.res else { return };
-        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| {
-            if let Some((p, g)) = r.pipes.get(i) {
-                let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("ki evolution"), timestamp_writes: None });
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(n, 1, 1);
-            }
-        };
+        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| compute::run_opt(enc, r.passes.get(i), n, 1);
         let pl = plan(len);
         if self.fresh || t < self.last {
             gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&[0.0f32; 64]));
@@ -563,24 +544,13 @@ impl Compute for Walkers {
         gpu.queue.write_buffer(&r.metrics, 24, bytemuck::cast_slice(&[g as f32, pl.act(t)]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-fn unreachable_state() -> ! {
-    std::process::abort()
 }
 
 /// The walkers evolve on the GPU; the CPU Evolution above is the score's stand-in.

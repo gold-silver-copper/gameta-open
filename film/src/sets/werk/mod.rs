@@ -199,6 +199,7 @@ pub fn shader(a: Option<(usize, usize)>, b: (usize, usize)) -> String {
     out.push_str(&format!(
         "fn map_A(p: vec3<f32>) -> vec2<f32> {{ return map_{an}(p); }}\nfn look_A() -> Look {{ return look_{an}(); }}\nfn map_B(p: vec3<f32>) -> vec2<f32> {{ return map_{bn}(p); }}\nfn look_B() -> Look {{ return look_{bn}(); }}\n"
     ));
+    out.push_str(crate::sets::maschine::DISPATCH_NO_VOL);
     out.push_str(GLUE);
     out.push('\n');
     out.push_str(&shade);

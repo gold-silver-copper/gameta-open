@@ -8,7 +8,7 @@
 //! layout of buffers, a camera the CPU flies and the splat that projects
 //! particles into a picture the fragment shader reads (s06_kit.wgsl).
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 
 /// The picture the GPU splats into: 960 x 540, four channels, from IMG.
 pub const PW: u32 = 960;
@@ -28,7 +28,7 @@ pub struct Kit {
     pub v: wgpu::Buffer,
     pub w: wgpu::Buffer,
     pub x: wgpu::Buffer,
-    pipes: Vec<(&'static str, wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<(&'static str, Pass)>,
 }
 
 /// What a scene needs: its WGSL (after the kit), entry points and buffer
@@ -56,29 +56,19 @@ impl Kit {
         let w = compute::storage(gpu, s.label, s.w);
         let x = compute::storage(gpu, s.label, s.x);
         let src = format!("{KIT}\n{}", s.src);
-        let mut pipes = Vec::new();
-        for e in s.entries {
-            let p = compute::pipeline(gpu, s.label, &src, e);
-            let bufs = [&params, &state, &metrics, &a, &v, &w, &x];
-            let entries: Vec<wgpu::BindGroupEntry> =
-                bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-            let g = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(s.label), layout: &p.get_bind_group_layout(0), entries: &entries });
-            pipes.push((*e, p, g));
-        }
+        let passes = compute::passes_auto(gpu, s.label, &src, s.entries, &[&params, &state, &metrics, &a, &v, &w, &x]);
+        let pipes = s.entries.iter().copied().zip(passes).collect();
         Kit { params, state, metrics, a, v, w, x, pipes }
     }
 
     /// Dispatches entry `name` over `n` invocations (workgroups of 256, or
     /// one workgroup when n is 1).
     pub fn run(&self, enc: &mut wgpu::CommandEncoder, name: &str, n: u32) {
-        let Some((_, p, g)) = self.pipes.iter().find(|(e, _, _)| *e == name) else { return };
-        let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(name), timestamp_writes: None });
-        pass.set_pipeline(p);
-        pass.set_bind_group(0, g, &[]);
+        let Some((_, pass)) = self.pipes.iter().find(|(e, _)| *e == name) else { return };
         let groups = if n <= 1 { 1 } else { n.div_ceil(256) };
         // a dimension holds at most 65535 workgroups: fold the rest into y
         let (x, y) = if groups > 65535 { (65535, groups.div_ceil(65535)) } else { (groups, 1) };
-        pass.dispatch_workgroups(x, y, 1);
+        compute::run(enc, pass, x, y, 1);
     }
 
     /// The frame's numbers: params (the camera first) and the same copied
@@ -140,18 +130,12 @@ impl Compute for Run {
         self.last = t;
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.kit {
-            Some(k) => &k.state,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.kit.as_ref().map(|k| &k.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.kit {
-            Some(k) => &k.metrics,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.kit.as_ref().map(|k| &k.metrics)
     }
 }
 

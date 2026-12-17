@@ -1,6 +1,6 @@
 //! MASCHINE: German mechanical engineering as a demo. One raymarching
 //! shader: core.wgsl (shapes, gears, materials), one file a scene
-//! (scene_NN.wgsl: its machine and its camera), dispatch.wgsl, shade.wgsl
+//! (scene_NN.wgsl: its machine and its camera), shared dispatch, shade.wgsl
 //! (the march and the studio light). Everything moves on the beat.
 //!
 //! Also provides the shared half-resolution raymarch runner (`Film`) used
@@ -18,14 +18,79 @@ pub const BPM: f32 = 125.0;
 
 pub const CORE: &str = include_str!("core.wgsl");
 pub const SHADE: &str = include_str!("shade.wgsl");
+pub const VOICES: &str = "fn V0() -> vec4<f32> { return u.v[0]; }\nfn V1() -> vec4<f32> { return u.v[1]; }\nfn V2() -> vec4<f32> { return u.v[2]; }\nfn V3() -> vec4<f32> { return u.v[3]; }\n";
+
+/// Scene dispatch (`map` + `look`) shared by every 12-scene raymarched film.
+pub const DISPATCH_BASE: &str = r#"
+fn map(p: vec3<f32>) -> vec2<f32> {
+    switch i32(u.scene) {
+        case 1: { return map_01(p); }
+        case 2: { return map_02(p); }
+        case 3: { return map_03(p); }
+        case 4: { return map_04(p); }
+        case 5: { return map_05(p); }
+        case 6: { return map_06(p); }
+        case 7: { return map_07(p); }
+        case 8: { return map_08(p); }
+        case 9: { return map_09(p); }
+        case 10: { return map_10(p); }
+        case 11: { return map_11(p); }
+        default: { return map_00(p); }
+    }
+}
+
+fn look() -> Look {
+    switch i32(u.scene) {
+        case 1: { return look_01(); }
+        case 2: { return look_02(); }
+        case 3: { return look_03(); }
+        case 4: { return look_04(); }
+        case 5: { return look_05(); }
+        case 6: { return look_06(); }
+        case 7: { return look_07(); }
+        case 8: { return look_08(); }
+        case 9: { return look_09(); }
+        case 10: { return look_10(); }
+        case 11: { return look_11(); }
+        default: { return look_00(); }
+    }
+}
+"#;
+
+/// Volume stub for films without per-scene `vol_NN`.
+pub const DISPATCH_NO_VOL: &str =
+    "fn vol(_ro: vec3<f32>, _rd: vec3<f32>, _tmax: f32) -> vec4<f32> { return vec4<f32>(0.0); }
+";
+
+/// Volume dispatch for films that define per-scene `vol_00`..`vol_11` (`schwing` + science sets).
+pub const DISPATCH_VOL: &str = r#"
+fn vol(ro: vec3<f32>, rd: vec3<f32>, tmax: f32) -> vec4<f32> {
+    switch i32(u.scene) {
+        case 1: { return vol_01(ro, rd, tmax); }
+        case 2: { return vol_02(ro, rd, tmax); }
+        case 3: { return vol_03(ro, rd, tmax); }
+        case 4: { return vol_04(ro, rd, tmax); }
+        case 5: { return vol_05(ro, rd, tmax); }
+        case 6: { return vol_06(ro, rd, tmax); }
+        case 7: { return vol_07(ro, rd, tmax); }
+        case 8: { return vol_08(ro, rd, tmax); }
+        case 9: { return vol_09(ro, rd, tmax); }
+        case 10: { return vol_10(ro, rd, tmax); }
+        case 11: { return vol_11(ro, rd, tmax); }
+        default: { return vol_00(ro, rd, tmax); }
+    }
+}
+"#;
 
 /// Static descriptor for a pure-WGSL raymarched 12-scene film.
+pub type VoicesFn = fn(usize, f32, f32) -> [[f32; 4]; 4];
+
 pub struct Film {
     pub name: &'static str,
     pub bpm: f32,
     pub parts: &'static [&'static str],
     /// Optional 4-voice shader uniform feed (used by `schwing`).
-    pub voices: Option<fn(usize, f32, f32) -> [[f32; 4]; 4]>,
+    pub voices: Option<VoicesFn>,
 }
 
 impl Film {
@@ -38,17 +103,6 @@ impl Film {
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Uniform {
-    res: [f32; 2],
-    t: f32,
-    len: f32,
-    scene: f32,
-    bpm: f32,
-    pad: [f32; 2],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct VoiceUniform {
     res: [f32; 2],
     t: f32,
     len: f32,
@@ -107,14 +161,9 @@ impl crate::stage::Scene for Shader {
             entries: &[gpu::post::uniform(0)],
         });
         let pipeline = gpu::post::pipeline(&gpu.device, name, &layout, &module, "fs", format.into());
-        let uniform_size = if self.film.voices.is_some() {
-            std::mem::size_of::<VoiceUniform>()
-        } else {
-            std::mem::size_of::<Uniform>()
-        };
         let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(name),
-            size: uniform_size as u64,
+            size: std::mem::size_of::<Uniform>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -164,28 +213,17 @@ impl crate::stage::Scene for Shader {
             g.small = Some((view, want, bind));
         }
         let Some((small, _, blit_bind)) = &g.small else { return Ok(()) };
-        if let Some(voices) = self.film.voices {
-            let u = VoiceUniform {
-                res: want.map(|v| v as f32),
-                t,
-                len: length,
-                scene: self.which as f32,
-                bpm: self.film.bpm,
-                pad: [0.0; 2],
-                v: voices(self.which as usize, t, length),
-            };
-            gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&u));
-        } else {
-            let u = Uniform {
-                res: want.map(|v| v as f32),
-                t,
-                len: length,
-                scene: self.which as f32,
-                bpm: self.film.bpm,
-                pad: [0.0; 2],
-            };
-            gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&u));
-        }
+        let v = self.film.voices.map_or([[0.0; 4]; 4], |f| f(self.which as usize, t, length));
+        let u = Uniform {
+            res: want.map(|x| x as f32),
+            t,
+            len: length,
+            scene: self.which as f32,
+            bpm: self.film.bpm,
+            pad: [0.0; 2],
+            v,
+        };
+        gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&u));
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -230,7 +268,7 @@ impl crate::stage::Scene for Shader {
 }
 
 macro_rules! define_shader_film {
-    ($name:literal, $bpm:expr, $core:expr, $shade:expr, $voices:expr, $names:expr) => {
+    ($name:literal, $bpm:expr, $vol:expr, $voices:expr, $names:expr) => {
         /// The scenes, by number and name.
         pub const NAMES: [&str; 12] = $names;
         /// The beat everything turns to.
@@ -240,7 +278,8 @@ macro_rules! define_shader_film {
             name: $name,
             bpm: BPM,
             parts: &[
-                $core,
+                crate::sets::maschine::CORE,
+                crate::sets::maschine::VOICES,
                 include_str!("scene_00.wgsl"),
                 include_str!("scene_01.wgsl"),
                 include_str!("scene_02.wgsl"),
@@ -253,9 +292,9 @@ macro_rules! define_shader_film {
                 include_str!("scene_09.wgsl"),
                 include_str!("scene_10.wgsl"),
                 include_str!("scene_11.wgsl"),
-                include_str!("dispatch.wgsl"),
-                $shade,
-                "",
+                crate::sets::maschine::DISPATCH_BASE,
+                $vol,
+                crate::sets::maschine::SHADE,
             ],
             voices: $voices,
         };
@@ -294,9 +333,9 @@ static FILM: Film = Film {
         include_str!("scene_09.wgsl"),
         include_str!("scene_10.wgsl"),
         include_str!("scene_11.wgsl"),
-        include_str!("dispatch.wgsl"),
+        DISPATCH_BASE,
+        DISPATCH_NO_VOL,
         SHADE,
-        "",
     ],
     voices: None,
 };

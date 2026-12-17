@@ -177,7 +177,7 @@ const PH: usize = 540;
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
     lines: u32,
 }
 
@@ -195,21 +195,10 @@ impl Compute for Gpu {
         pts.extend_from_slice(&sim.a);
         pts.extend_from_slice(&sim.b);
         pts.extend_from_slice(&g);
-        let hero = compute::storage(gpu, "loch photons heroes", pts.len() * 4);
-        gpu.queue.write_buffer(&hero, 0, bytemuck::cast_slice(&pts));
+        let hero = compute::buffer(gpu, "loch photons heroes", pts.len() * 4, bytemuck::cast_slice(&pts));
         let state = compute::storage(gpu, "loch photons state", IMG + PW * PH * 3);
         let metrics = compute::storage(gpu, "loch photons metrics", 8);
-        let src = include_str!("s02_photons.wgsl");
-        let mut pipes = Vec::new();
-        for e in ["clear", "fans", "lines"] {
-            let p = compute::pipeline(gpu, "loch photons", src, e);
-            let entries = [
-                wgpu::BindGroupEntry { binding: 0, resource: state.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: hero.as_entire_binding() },
-            ];
-            let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("loch photons"), layout: &p.get_bind_group_layout(0), entries: &entries });
-            pipes.push((p, bg));
-        }
+        let pipes = compute::passes_auto(gpu, "loch photons", include_str!("s02_photons.wgsl"), &["clear", "fans", "lines"], &[&state, &hero]);
         let header = [sim.a.len() as f32, sim.b.len() as f32, g.len() as f32];
         gpu.queue.write_buffer(&state, 44, bytemuck::cast_slice(&header));
         self.res = Some(Res { state, metrics, pipes, lines: pts.len() as u32 });
@@ -231,32 +220,19 @@ impl Compute for Gpu {
         head[10] = 45.0;
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&head));
         gpu.queue.write_buffer(&r.state, 56, bytemuck::cast_slice(&[t0]));
-        let m = sim.metrics();
-        let mf = [m.loss, m.accuracy, m.step, m.event, m.extra[0], m.extra[1], m.extra[2], m.extra[3]];
-        gpu.queue.write_buffer(&r.metrics, 0, bytemuck::cast_slice(&mf));
+        compute::write_metrics(gpu, &r.metrics, sim.metrics());
         let groups = [((PW * PH * 3) as u32).div_ceil(256), NPH / 64, r.lines.div_ceil(64)];
-        for (i, n) in groups.iter().enumerate() {
-            if let Some((p, g)) = r.pipes.get(i) {
-                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("loch photons"), timestamp_writes: None });
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(*n, 1, 1);
-            }
+        for (p, n) in r.pipes.iter().zip(groups) {
+            compute::run(encoder, p, n, 1, 1);
         }
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -266,7 +242,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn the_heroes_orbit_together_then_part() {

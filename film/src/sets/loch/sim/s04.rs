@@ -61,14 +61,8 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Disc { t: 0.0, el: 68.0 })
 }
 
-/// The shader traces every pixel itself; no Compute.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn edge_on_the_approaching_side_outshines_the_receding_one() {

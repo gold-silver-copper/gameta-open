@@ -358,19 +358,13 @@ fn finish(@builtin(local_invocation_id) id: vec3<u32>) {
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 #[derive(Default)]
 pub struct Galton {
     res: Option<Res>,
     last: f32,
-}
-
-fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[&wgpu::Buffer]) -> wgpu::BindGroup {
-    let entries: Vec<wgpu::BindGroupEntry> =
-        bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("mathe galton"), layout: &p.get_bind_group_layout(0), entries: &entries })
 }
 
 fn ease(a: f32, b: f32, x: f32) -> f32 {
@@ -393,12 +387,7 @@ impl Compute for Galton {
         let state = compute::storage(gpu, "galton state", (IMG + PW * PH) as usize);
         let cur = compute::storage(gpu, "galton bins", 32);
         let metrics = compute::storage(gpu, "galton metrics", 8);
-        let mut pipes = Vec::new();
-        for e in ["clear", "balls", "finish"] {
-            let p = compute::pipeline(gpu, "mathe galton", GALTON, e);
-            let g = bind(gpu, &p, &[&state, &cur, &metrics]);
-            pipes.push((p, g));
-        }
+        let pipes = compute::passes_auto(gpu, "mathe galton", GALTON, &["clear", "balls", "finish"], &[&state, &cur, &metrics]);
         self.res = Some(Res { state, metrics, pipes });
         self.last = f32::MAX;
         Ok(())
@@ -419,32 +408,18 @@ impl Compute for Galton {
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&head[..8]));
         gpu.queue.write_buffer(&r.state, 128, bytemuck::cast_slice(&head[32..36]));
         let groups = [PW * PH / 256 + 1, N / 256, 1];
-        for ((p, g), n) in r.pipes.iter().zip(groups) {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("mathe galton"), timestamp_writes: None });
-            pass.set_pipeline(p);
-            pass.set_bind_group(0, g, &[]);
-            pass.dispatch_workgroups(n, 1, 1);
+        for (p, n) in r.pipes.iter().zip(groups) {
+            compute::run(encoder, p, n, 1, 1);
         }
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-fn unreachable_state() -> ! {
-    std::process::abort()
 }
 
 /// The balls fall on the GPU; the CPU Sim above is the score's stand-in.

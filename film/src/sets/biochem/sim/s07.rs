@@ -154,8 +154,3 @@ mod tests {
         assert!((b.step - 3.0 * turns).abs() <= 1.5);
     }
 }
-
-/// No GPU Compute: this scene runs on the CPU.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}

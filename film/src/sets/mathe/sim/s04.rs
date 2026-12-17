@@ -191,6 +191,7 @@ pub fn smooth(x: f64) -> f64 {
 }
 
 /// The explicit formula with the first k zeros at x (and a share f of the next).
+#[cfg(test)]
 pub fn explicit(x: f64, k: usize, f: f64) -> f64 {
     if x < 1.5 {
         return 0.0;
@@ -399,7 +400,7 @@ fn grid(@builtin(global_invocation_id) id: vec3<u32>) {
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    grid: (wgpu::ComputePipeline, wgpu::BindGroup),
+    grid: compute::Pass,
 }
 
 pub struct Strip {
@@ -412,9 +413,9 @@ impl Compute for Strip {
     fn open(&mut self, gpu: &gpu::Gpu) -> Result<(), String> {
         let state = compute::storage(gpu, "zeta strip", 16 + (GW * GH * 2) as usize);
         let metrics = compute::storage(gpu, "zeta metrics", 8);
-        let p = compute::pipeline(gpu, "mathe zeta", WGSL, "grid");
-        let g = super::s06::bind(gpu, &p, &[&state]);
-        self.res = Some(Res { state, metrics, grid: (p, g) });
+        let pipe = compute::pipeline(gpu, "mathe zeta", WGSL, "grid");
+        let bind = compute::bind_group(gpu, "mathe zeta", &pipe, &[&state]);
+        self.res = Some(Res { state, metrics, grid: compute::Pass { pipe, bind } });
         self.done = false;
         Ok(())
     }
@@ -423,25 +424,19 @@ impl Compute for Strip {
         let Some(r) = &self.res else { return };
         use super::Sim;
         self.sim.step_to(t, len);
-        super::s06::put_metrics(gpu, &r.metrics, self.sim.metrics());
+        compute::write_metrics(gpu, &r.metrics, self.sim.metrics());
         if !self.done {
-            super::s06::run(encoder, &r.grid, GW * GH);
+            compute::run(encoder, &r.grid, (GW * GH).div_ceil(256), 1, 1);
             self.done = true;
         }
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 

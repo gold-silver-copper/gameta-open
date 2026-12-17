@@ -14,7 +14,7 @@
 
 use seed::Rng;
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 
 // ---------- shared GPU helpers (scenes 08-11) ----------
 
@@ -22,14 +22,6 @@ use crate::sets::ki::compute::{self, Compute};
 pub fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[(u32, &wgpu::Buffer)]) -> wgpu::BindGroup {
     let entries: Vec<wgpu::BindGroupEntry> = bufs.iter().map(|(b, buf)| wgpu::BindGroupEntry { binding: *b, resource: buf.as_entire_binding() }).collect();
     gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &p.get_bind_group_layout(0), entries: &entries })
-}
-
-/// One compute pass: `p` with `bg`, `n` workgroups.
-pub fn pass(enc: &mut wgpu::CommandEncoder, p: &wgpu::ComputePipeline, bg: &wgpu::BindGroup, n: [u32; 3]) {
-    let mut c = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: None, timestamp_writes: None });
-    c.set_pipeline(p);
-    c.set_bind_group(0, bg, &[]);
-    c.dispatch_workgroups(n[0], n[1], n[2]);
 }
 
 pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
@@ -292,13 +284,10 @@ struct Gpu11 {
     st: wgpu::Buffer,
     prm: [wgpu::Buffer; 2],
     met: wgpu::Buffer,
-    p_step: wgpu::ComputePipeline,
-    p_sum: wgpu::ComputePipeline,
-    p_fin: wgpu::ComputePipeline,
-    ab: wgpu::BindGroup,
-    ba: wgpu::BindGroup,
-    sum: wgpu::BindGroup,
-    fin: wgpu::BindGroup,
+    ab: Pass,
+    ba: Pass,
+    sum: Pass,
+    fin: Pass,
     ntaps: f32,
 }
 
@@ -315,20 +304,19 @@ impl Compute for LeniaGpu {
         let st = compute::storage(gpu, "lenia st", n * 3 + 4);
         let k = taps();
         let packed: Vec<f32> = k.iter().flat_map(|t| [t[0], t[1], t[2], 0.0]).collect();
-        let kern = compute::storage(gpu, "lenia taps", packed.len());
-        gpu.queue.write_buffer(&kern, 0, bytemuck::cast_slice(&packed));
+        let kern = compute::buffer(gpu, "lenia taps", packed.len(), &packed);
         let prm = [compute::storage(gpu, "lenia prm a", 8), compute::storage(gpu, "lenia prm b", 8)];
         let part = compute::storage(gpu, "lenia part", 512);
         let met = compute::storage(gpu, "lenia met", 8);
         let src = include_str!("s11_lenia.wgsl");
         let p_step = compute::pipeline(gpu, "lenia step", src, "step");
+        let ab = Pass { bind: bind(gpu, &p_step, &[(0, &st), (1, &kern), (2, &prm[0])]), pipe: p_step.clone() };
+        let ba = Pass { bind: bind(gpu, &p_step, &[(0, &st), (1, &kern), (2, &prm[1])]), pipe: p_step };
         let p_sum = compute::pipeline(gpu, "lenia sum", src, "sum");
+        let sum = Pass { bind: bind(gpu, &p_sum, &[(3, &st), (4, &part)]), pipe: p_sum };
         let p_fin = compute::pipeline(gpu, "lenia fin", src, "fin");
-        let ab = bind(gpu, &p_step, &[(0, &st), (1, &kern), (2, &prm[0])]);
-        let ba = bind(gpu, &p_step, &[(0, &st), (1, &kern), (2, &prm[1])]);
-        let sum = bind(gpu, &p_sum, &[(3, &st), (4, &part)]);
-        let fin = bind(gpu, &p_fin, &[(5, &part), (2, &prm[1]), (6, &met)]);
-        self.g = Some(Gpu11 { st, prm, met, p_step, p_sum, p_fin, ab, ba, sum, fin, ntaps: k.len() as f32 });
+        let fin = Pass { bind: bind(gpu, &p_fin, &[(5, &part), (2, &prm[1]), (6, &met)]), pipe: p_fin };
+        self.g = Some(Gpu11 { st, prm, met, ab, ba, sum, fin, ntaps: k.len() as f32 });
         Ok(())
     }
     fn step(&mut self, gpu: &gpu::Gpu, enc: &mut wgpu::CommandEncoder, t: f32, len: f32) {
@@ -354,33 +342,18 @@ impl Compute for LeniaGpu {
         gpu.queue.write_buffer(&g.prm[1], 0, bytemuck::cast_slice(&[dt, g.ntaps, nn, 0.0, total, event, 0.0, 0.0]));
         let wg = GN / 16;
         for _ in 0..run {
-            let bg = if self.steps % 2 == 0 { &g.ab } else { &g.ba };
-            pass(enc, &g.p_step, bg, [wg, wg, 1]);
+            compute::run(enc, if self.steps % 2 == 0 { &g.ab } else { &g.ba }, wg, wg, 1);
             self.steps += 1;
         }
-        pass(enc, &g.p_sum, &g.sum, [256, 1, 1]);
-        pass(enc, &g.p_fin, &g.fin, [1, 1, 1]);
+        compute::run(enc, &g.sum, 256, 1, 1);
+        compute::run(enc, &g.fin, 1, 1, 1);
     }
-    fn state(&self) -> &wgpu::Buffer {
-        // open() always runs before state() is asked for
-        match &self.g {
-            Some(g) => &g.st,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.st)
     }
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.g {
-            Some(g) => &g.met,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.met)
     }
-}
-
-/// state() or metrics() asked before open(): the scene opens its Compute
-/// before it binds anything, so this cannot happen; if it did, there is no
-/// buffer to lend, and the process stops.
-fn unreachable_state() -> ! {
-    std::process::abort()
 }
 
 pub fn compute() -> Option<Box<dyn Compute>> {
@@ -389,7 +362,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
     use super::*;
 
     /// One published Orbium on the CPU torus: it keeps its mass and glides.

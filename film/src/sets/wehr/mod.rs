@@ -3,8 +3,7 @@
 crate::sets::maschine::define_shader_film!(
     "wehr",
     125.0,
-    crate::sets::maschine::CORE,
-    crate::sets::maschine::SHADE,
+    crate::sets::maschine::DISPATCH_NO_VOL,
     None,
     ["titel", "verschluss", "gasdruck", "mg", "laufwerk", "turm", "keilverschluss", "ruecklauf", "lenkgetriebe", "motor", "geschuetzturm", "finale"]
 );

@@ -203,7 +203,7 @@ mod tests {
 
 // ---------- the GPU: a million atoms ----------
 
-use super::s04::{bind, smooth, unopened};
+use super::s04::smooth;
 use crate::sets::ki::compute::{self, Compute};
 
 const NA: u32 = 1 << 20;
@@ -214,7 +214,7 @@ const HN: usize = 256;
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 #[derive(Default)]
@@ -245,13 +245,7 @@ impl Compute for Beam {
     fn open(&mut self, gpu: &gpu::Gpu) -> Result<(), String> {
         let state = compute::storage(gpu, "quanten atoms", 64 + PW * PH * 4 + 2 * HN * HN);
         let metrics = compute::storage(gpu, "quanten atoms metrics", 8);
-        let src = include_str!("s06_atoms.wgsl");
-        let mut pipes = Vec::new();
-        for e in ["clear", "fly", "finish"] {
-            let p = compute::pipeline(gpu, "quanten atoms", src, e);
-            let g = bind(gpu, &p, &[&state, &metrics]);
-            pipes.push((p, g));
-        }
+        let pipes = compute::passes_auto(gpu, "quanten atoms", include_str!("s06_atoms.wgsl"), &["clear", "fly", "finish"], &[&state, &metrics]);
         self.res = Some(Res { state, metrics, pipes });
         Ok(())
     }
@@ -266,28 +260,17 @@ impl Compute for Beam {
         let prev = if restart { -1.0 } else { self.last.unwrap_or(-1.0) };
         self.last = Some(t);
         gpu.queue.write_buffer(&r.state, 64, bytemuck::cast_slice(&[t, (len - 5.4).max(1.0), prev, if restart { 1.0 } else { 0.0 }]));
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("quanten atoms"), timestamp_writes: None });
-        for (i, n) in [(0usize, (PW * PH * 3) as u32 / 256 + 1), (1, NA / 256), (2, 1)] {
-            if let Some((p, g)) = r.pipes.get(i) {
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(n, 1, 1);
-            }
+        for (p, n) in r.pipes.iter().zip([(PW * PH * 3) as u32 / 256 + 1, NA / 256, 1]) {
+            compute::run(encoder, p, n, 1, 1);
         }
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unopened(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unopened(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 

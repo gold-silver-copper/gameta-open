@@ -503,18 +503,12 @@ fn circles(@builtin(global_invocation_id) id: vec3<u32>) {
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 #[derive(Default)]
 pub struct Epicycles {
     res: Option<Res>,
-}
-
-fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[&wgpu::Buffer]) -> wgpu::BindGroup {
-    let entries: Vec<wgpu::BindGroupEntry> =
-        bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("mathe fourier"), layout: &p.get_bind_group_layout(0), entries: &entries })
 }
 
 fn ease(a: f32, b: f32, x: f32) -> f32 {
@@ -540,7 +534,6 @@ impl Compute for Epicycles {
     fn open(&mut self, gpu: &gpu::Gpu) -> Result<(), String> {
         let s = spectrum();
         let state = compute::storage(gpu, "fourier state", (IMG + PW * PH * 3) as usize);
-        let co = compute::storage(gpu, "fourier terms", (512 + M) * 4);
         let mut buf = vec![0.0f32; (512 + M) * 4];
         for (i, t) in s.terms.iter().enumerate() {
             if let Some(o) = buf.get_mut(i * 4..i * 4 + 3) {
@@ -552,14 +545,9 @@ impl Compute for Epicycles {
                 o.copy_from_slice(&[p.0 as f32, p.1 as f32]);
             }
         }
-        gpu.queue.write_buffer(&co, 0, bytemuck::cast_slice(&buf));
+        let co = compute::buffer(gpu, "fourier terms", (512 + M) * 4, &buf);
         let metrics = compute::storage(gpu, "fourier metrics", 8);
-        let mut pipes = Vec::new();
-        for e in ["clear", "trace", "circles"] {
-            let p = compute::pipeline(gpu, "mathe fourier", SPLAT, e);
-            let g = bind(gpu, &p, &[&state, &co]);
-            pipes.push((p, g));
-        }
+        let pipes = compute::passes_auto(gpu, "mathe fourier", SPLAT, &["clear", "trace", "circles"], &[&state, &co]);
         self.res = Some(Res { state, metrics, pipes });
         Ok(())
     }
@@ -584,35 +572,23 @@ impl Compute for Epicycles {
             }
         }
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&head));
-        let m = metrics(t, len);
-        gpu.queue.write_buffer(&r.metrics, 0, bytemuck::cast_slice(&[m.loss, m.accuracy, m.step, m.event, m.extra[0], m.extra[1], pen.0 as f32, pen.1 as f32]));
+        let mut m = metrics(t, len);
+        m.extra[2] = pen.0 as f32;
+        m.extra[3] = pen.1 as f32;
+        compute::write_metrics(gpu, &r.metrics, m);
         let groups = [PW * PH * 3 / 256 + 1, TRACE / 256, (n as u32 * 512).div_ceil(256).max(1)];
-        for ((p, g), k) in r.pipes.iter().zip(groups) {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("mathe fourier"), timestamp_writes: None });
-            pass.set_pipeline(p);
-            pass.set_bind_group(0, g, &[]);
-            pass.dispatch_workgroups(k, 1, 1);
+        for (p, k) in r.pipes.iter().zip(groups) {
+            compute::run(encoder, p, k, 1, 1);
         }
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-fn unreachable_state() -> ! {
-    std::process::abort()
 }
 
 /// The circles turn on the GPU; the Sim above is the score's stand-in.

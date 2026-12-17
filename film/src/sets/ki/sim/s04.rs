@@ -22,7 +22,7 @@ use std::sync::OnceLock;
 
 use seed::Rng;
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 
 pub const K: usize = 24;
 pub const GALAXIES: usize = 24;
@@ -515,7 +515,7 @@ fn pal(k: u32) -> vec3<f32> {
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    passes: Vec<Pass>,
 }
 
 #[derive(Default)]
@@ -525,12 +525,6 @@ pub struct Galaxies {
     last: f32,
     fresh: bool,
     frame: u32,
-}
-
-fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[&wgpu::Buffer]) -> wgpu::BindGroup {
-    let entries: Vec<wgpu::BindGroupEntry> =
-        bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("ki kmeans"), layout: &p.get_bind_group_layout(0), entries: &entries })
 }
 
 // The pipelines, in order.
@@ -557,42 +551,31 @@ impl Compute for Galaxies {
         let wsum = compute::storage(gpu, "kmeans partial", (GPU_N / 256 * 8) as usize);
         let state = compute::storage(gpu, "kmeans state", (IMG + (PW * PH + GW * GH) * 3) as usize);
         let metrics = compute::storage(gpu, "kmeans metrics", 8);
-        let gal = compute::storage(gpu, "kmeans galaxies", GALAXIES * 16);
         let mut table = Vec::with_capacity(GALAXIES * 16);
         let mut start = 0.0;
         for g in galaxies() {
             table.extend_from_slice(&g.pack((start * GPU_N as f32).round()));
             start += g.weight;
         }
-        gpu.queue.write_buffer(&gal, 0, bytemuck::cast_slice(&table));
+        let gal = compute::buffer(gpu, "kmeans galaxies", GALAXIES * 16, &table);
         let a = format!("{}{}", common(), include_str!("s04_kmeans.wgsl"));
         let b = format!("{}{}", common(), include_str!("s04_splat.wgsl"));
-        let mut pipes = Vec::new();
-        for e in ["init", "seed", "pp_dist", "pp_pick", "pp_eval", "pp_next", "assign", "update", "meter"] {
-            let p = compute::pipeline(gpu, "ki kmeans", &a, e);
-            let g = bind(gpu, &p, &[&pts, &lab, &aux, &sums, &wsum, &state, &metrics, &gal]);
-            pipes.push((p, g));
-        }
-        for e in ["clear", "splat", "trails", "shrink"] {
-            let p = compute::pipeline(gpu, "ki kmeans splat", &b, e);
-            let g = bind(gpu, &p, &[&pts, &lab, &state]);
-            pipes.push((p, g));
-        }
-        self.res = Some(Res { state, metrics, pipes });
+        let mut passes = compute::passes_auto(
+            gpu,
+            "ki kmeans",
+            &a,
+            &["init", "seed", "pp_dist", "pp_pick", "pp_eval", "pp_next", "assign", "update", "meter"],
+            &[&pts, &lab, &aux, &sums, &wsum, &state, &metrics, &gal],
+        );
+        passes.extend(compute::passes_auto(gpu, "ki kmeans splat", &b, &["clear", "splat", "trails", "shrink"], &[&pts, &lab, &state]));
+        self.res = Some(Res { state, metrics, passes });
         self.fresh = true;
         Ok(())
     }
 
     fn step(&mut self, gpu: &gpu::Gpu, encoder: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         let Some(r) = &self.res else { return };
-        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| {
-            if let Some((p, g)) = r.pipes.get(i) {
-                let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("ki kmeans"), timestamp_writes: None });
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(n, 1, 1);
-            }
-        };
+        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| compute::run_opt(enc, r.passes.get(i), n, 1);
         let groups = GPU_N / 256;
         if self.fresh || t < self.last {
             run(encoder, INIT, groups);
@@ -635,25 +618,13 @@ impl Compute for Galaxies {
         run(encoder, SHRINK, (GW * GH).div_ceil(64));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        // open() always runs before the frame binds this
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-fn unreachable_state() -> ! {
-    std::process::abort()
 }
 
 /// The stars cluster on the GPU; the CPU KMeans above is the score's stand-in.

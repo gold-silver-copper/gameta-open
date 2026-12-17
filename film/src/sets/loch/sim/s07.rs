@@ -32,7 +32,7 @@
 //! the time in M, event the flare, extra [fallback rate, accreted fraction,
 //! unbound fraction, 0].
 
-use super::s06::{unreachable_state, Kit};
+use super::s06::Kit;
 use crate::sets::ki::compute::Compute;
 use seed::Rng;
 
@@ -40,7 +40,6 @@ use seed::Rng;
 pub const SPAN: f32 = 1300.0;
 const RP: f32 = 11.0;
 const D0: f32 = -0.75;
-const MS: f32 = 0.01;
 const B: f32 = 1.8;
 
 /// Coordinate time (M) at `t` seconds of a shot `len` long: slow through
@@ -217,7 +216,9 @@ impl Compute for Gpu07 {
             for (h, x) in head.iter_mut().zip(c.iter().chain(v.iter())) {
                 *h = *x;
             }
-            gpu.queue.write_buffer(k.state(), 0, bytemuck::cast_slice(&head));
+            if let Some(s) = k.state() {
+                gpu.queue.write_buffer(s, 0, bytemuck::cast_slice(&head));
+            }
             self.tm = 0.0;
             self.last = 0.0;
             self.fresh = false;
@@ -229,7 +230,9 @@ impl Compute for Gpu07 {
         self.tm += dt * n as f32;
         self.last = t;
         k.params(gpu, &[dt, dt * n as f32, 0.0, 0.0]);
-        gpu.queue.write_buffer(k.metrics(), 8, bytemuck::cast_slice(&[self.tm]));
+        if let Some(m) = k.metrics() {
+            gpu.queue.write_buffer(m, 8, bytemuck::cast_slice(&[self.tm]));
+        }
         let groups = (GN as u32).div_ceil(256);
         if dt > 0.0 {
             for _ in 0..n {
@@ -241,11 +244,11 @@ impl Compute for Gpu07 {
         k.run(enc, 3, groups);
         k.run(enc, 4, ((2 * CELLS + CC) as u32).div_ceil(256));
     }
-    fn state(&self) -> &wgpu::Buffer {
-        self.kit.as_ref().map_or_else(|| unreachable_state(), Kit::state)
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.kit.as_ref().and_then(Kit::state)
     }
-    fn metrics(&self) -> &wgpu::Buffer {
-        self.kit.as_ref().map_or_else(|| unreachable_state(), Kit::metrics)
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.kit.as_ref().and_then(Kit::metrics)
     }
 }
 
@@ -255,7 +258,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn the_star_passes_pericentre_and_the_debris_falls_back() {

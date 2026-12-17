@@ -18,8 +18,8 @@
 //! the frozen fraction, step e-folds x 10, event reheating, extra
 //! [e-folds, k_exit, frozen variance, oscillating variance].
 
-use super::s00::{self, Pass, buffer, passes, run, ss};
-use crate::sets::ki::compute::Compute;
+use super::s00::{self, ss};
+use crate::sets::ki::compute::{Compute, Pass, buffer, passes_rw, run_opt};
 
 pub const N: u32 = 512;
 pub const K0: f32 = 5.0;
@@ -115,7 +115,7 @@ impl Compute for Inflation {
             s00::fft("fx", "cx", N, "j + N * a", true),
             s00::fft("fy", "cx", N, "a + N * j", true)
         );
-        let passes = passes(gpu, "kosmos inflation", &src, &["build", "fx", "fy", "keep"], &[&cx, &state]);
+        let passes = passes_rw(gpu, "kosmos inflation", &src, &["build", "fx", "fy", "keep"], &[&cx, &state]);
         self.r = Some(Res { state, metrics, passes });
         Ok(())
     }
@@ -128,26 +128,20 @@ impl Compute for Inflation {
         let rh = reheat(t, len);
         let head = [cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], 0.0, 1.0, kexit, e, rh];
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&head));
-        run(enc, r.passes.first(), N * N / 256, 1);
-        run(enc, r.passes.get(1), N, 1);
-        run(enc, r.passes.get(2), N, 1);
-        run(enc, r.passes.get(3), N * N / 256, 1);
+        run_opt(enc, r.passes.first(), N * N / 256, 1);
+        run_opt(enc, r.passes.get(1), N, 1);
+        run_opt(enc, r.passes.get(2), N, 1);
+        run_opt(enc, r.passes.get(3), N * N / 256, 1);
         let (f, o) = variances(kexit);
         gpu.queue.write_buffer(&r.metrics, 0, bytemuck::cast_slice(&[o / (f + o), f / (f + o), (e * 10.0).floor(), rh, e, kexit, f, o]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.state,
-            None => s00::unopened(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.metrics,
-            None => s00::unopened(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -181,8 +175,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
-
     #[test]
     fn modes_freeze_as_space_expands() {
         let mut s = super::new();

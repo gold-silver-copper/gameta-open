@@ -125,8 +125,3 @@ mod tests {
         assert!(b.loss < a.loss * 0.5, "{} {}", a.loss, b.loss);
     }
 }
-
-/// No GPU Compute: this scene runs on the CPU.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}

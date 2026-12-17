@@ -163,7 +163,7 @@ struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
     par: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 pub struct Wave {
@@ -172,12 +172,6 @@ pub struct Wave {
     done: u64,
     last: f32,
     fresh: bool,
-}
-
-pub fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[&wgpu::Buffer]) -> wgpu::BindGroup {
-    let entries: Vec<wgpu::BindGroupEntry> =
-        bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("quanten wave"), layout: &p.get_bind_group_layout(0), entries: &entries })
 }
 
 /// The camera: eye at `a` radians round the centre, `r` out and `y` up,
@@ -205,12 +199,7 @@ impl Compute for Wave {
         let metrics = compute::storage(gpu, "quanten wave metrics", 8);
         let par = compute::storage(gpu, "quanten wave par", 8);
         let src = format!("{}\n{}", self.spec.src, include_str!("s04_wave.wgsl"));
-        let mut pipes = Vec::new();
-        for e in ["init", "half", "stepr", "stepi", "measure", "mip", "finish"] {
-            let p = compute::pipeline(gpu, self.spec.label, &src, e);
-            let g = bind(gpu, &p, &[&state, &acc, &metrics, &par]);
-            pipes.push((p, g));
-        }
+        let pipes = compute::passes_auto(gpu, self.spec.label, &src, &["init", "half", "stepr", "stepi", "measure", "mip", "finish"], &[&state, &acc, &metrics, &par]);
         self.res = Some(Res { state, metrics, par, pipes });
         self.fresh = true;
         Ok(())
@@ -220,17 +209,10 @@ impl Compute for Wave {
         let Some(r) = &self.res else { return };
         let n = self.spec.n.div_ceil(16);
         let m = (self.spec.n / 8).div_ceil(8);
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(self.spec.label), timestamp_writes: None });
-        let run = |pass: &mut wgpu::ComputePass, i: usize, x: u32| {
-            if let Some((p, g)) = r.pipes.get(i) {
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(x, x, 1);
-            }
-        };
+        let run = |enc: &mut wgpu::CommandEncoder, i: usize, x: u32| compute::run_opt(enc, r.pipes.get(i), x, x);
         if self.fresh || t < self.last {
-            run(&mut pass, 0, n);
-            run(&mut pass, 1, n);
+            run(encoder, 0, n);
+            run(encoder, 1, n);
             self.done = 0;
             self.fresh = false;
         }
@@ -238,14 +220,13 @@ impl Compute for Wave {
         let want = ((self.spec.tau)(t, len) / self.spec.dt) as u64;
         let todo = want.saturating_sub(self.done).min(self.spec.cap);
         for _ in 0..todo {
-            run(&mut pass, 2, n);
-            run(&mut pass, 3, n);
+            run(encoder, 2, n);
+            run(encoder, 3, n);
         }
         self.done += todo;
-        run(&mut pass, 4, n);
-        run(&mut pass, 5, m);
-        run(&mut pass, 6, 1);
-        drop(pass);
+        run(encoder, 4, n);
+        run(encoder, 5, m);
+        run(encoder, 6, 1);
         let cam = (self.spec.camera)(t, len);
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&cam));
         gpu.queue.write_buffer(&r.state, 40, bytemuck::cast_slice(&[self.spec.size, self.spec.n as f32]));
@@ -254,24 +235,13 @@ impl Compute for Wave {
         gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&[t, len, self.done as f32, tau, e0, e1, e2, e3]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unopened(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unopened(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-pub fn unopened() -> ! {
-    std::process::abort()
 }
 
 const SRC: &str = r#"

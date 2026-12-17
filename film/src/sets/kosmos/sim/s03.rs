@@ -14,8 +14,8 @@
 //! (particles in cells 20x denser than the mean), step PM steps, event a
 //! pulse each step, extra [a, linear sigma, redshift, densest cell / mean].
 
-use super::s00::{self, Pass, buffer, passes, run, ss};
-use crate::sets::ki::compute::Compute;
+use super::s00::{self, ss};
+use crate::sets::ki::compute::{Compute, Pass, buffer, passes_rw, run_opt};
 
 pub const G: u32 = 128;
 pub const NP: u32 = 64 * 64 * 64;
@@ -283,34 +283,34 @@ pub fn pm_buffers(gpu: &gpu::Gpu) -> [wgpu::Buffer; 4] {
 /// Records the start: the Gaussian field, its potential, the particles placed.
 pub fn pm_start(enc: &mut wgpu::CommandEncoder, p: &[Pass]) {
     let gg = G * G * G / 256;
-    run(enc, p.get(0), gg, 1);
+    run_opt(enc, p.first(), gg, 1);
     for f in 10..13 {
-        run(enc, p.get(f), G, G);
+        run_opt(enc, p.get(f), G, G);
     }
-    run(enc, p.get(1), gg, 1);
+    run_opt(enc, p.get(1), gg, 1);
     for f in 13..16 {
-        run(enc, p.get(f), G, G);
+        run_opt(enc, p.get(f), G, G);
     }
-    run(enc, p.get(2), NP / 256, 1);
-    run(enc, p.get(3), gg + 1, 1);
-    run(enc, p.get(4), NP / 256, 1);
+    run_opt(enc, p.get(2), NP / 256, 1);
+    run_opt(enc, p.get(3), gg + 1, 1);
+    run_opt(enc, p.get(4), NP / 256, 1);
 }
 
 /// Records one PM step (the deposit at its end colours the particles).
 pub fn pm_step(enc: &mut wgpu::CommandEncoder, p: &[Pass]) {
     let gg = G * G * G / 256;
-    run(enc, p.get(5), gg, 1);
+    run_opt(enc, p.get(5), gg, 1);
     for f in 10..13 {
-        run(enc, p.get(f), G, G);
+        run_opt(enc, p.get(f), G, G);
     }
-    run(enc, p.get(6), gg, 1);
+    run_opt(enc, p.get(6), gg, 1);
     for f in 13..16 {
-        run(enc, p.get(f), G, G);
+        run_opt(enc, p.get(f), G, G);
     }
-    run(enc, p.get(7), NP / 256, 1);
-    run(enc, p.get(8), 1, 1);
-    run(enc, p.get(3), gg + 1, 1);
-    run(enc, p.get(4), NP / 256, 1);
+    run_opt(enc, p.get(7), NP / 256, 1);
+    run_opt(enc, p.get(8), 1, 1);
+    run_opt(enc, p.get(3), gg + 1, 1);
+    run_opt(enc, p.get(4), NP / 256, 1);
 }
 
 impl Compute for Netz {
@@ -323,7 +323,7 @@ impl Compute for Netz {
         let metrics = buffer(gpu, "kosmos netz metrics", 8, &[]);
         let mut entries = ENTRIES.to_vec();
         entries.extend(["clear", "draw"]);
-        let passes = passes(gpu, "kosmos netz", &pm_src(SPLAT03), &entries, &[&pos, &vel, &rho, &cx, &state, &sim, &metrics]);
+        let passes = passes_rw(gpu, "kosmos netz", &pm_src(SPLAT03), &entries, &[&pos, &vel, &rho, &cx, &state, &sim, &metrics]);
         self.r = Some(Res { state, sim, metrics, passes });
         self.fresh = true;
         Ok(())
@@ -352,26 +352,20 @@ impl Compute for Netz {
         cam[7] = 0.0;
         let head = [cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], cam[7], 1.0 / (1.0 + 2.0 * a), 0.0];
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&head));
-        run(enc, r.passes.get(16), s00::CLEAR_GROUPS, 1);
-        run(enc, r.passes.get(17), NP / 256, 1);
-        run(enc, r.passes.get(9), 1, 1);
+        run_opt(enc, r.passes.get(16), s00::CLEAR_GROUPS, 1);
+        run_opt(enc, r.passes.get(17), NP / 256, 1);
+        run_opt(enc, r.passes.get(9), 1, 1);
         let ev = if want > self.done || self.done == 0 { 0.0 } else { 1.0 - (t * 4.0).fract() };
         gpu.queue.write_buffer(&r.metrics, 8, bytemuck::cast_slice(&[self.done as f32, ev]));
         gpu.queue.write_buffer(&r.metrics, 20, bytemuck::cast_slice(&[SIGMA * a, 1.0 / a - 1.0]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.state,
-            None => s00::unopened(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.metrics,
-            None => s00::unopened(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -413,8 +407,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
-
     #[test]
     fn structure_grows_and_is_deterministic() {
         let mut s = super::new();

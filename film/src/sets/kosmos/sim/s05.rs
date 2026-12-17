@@ -15,8 +15,8 @@
 //! still bound near a halo, step, event the star formation rate (scaled to
 //! 0..1), extra [stars born, separation, sim time, peak SFR so far].
 
-use super::s00::{self, Pass, buffer, passes, run, ss};
-use crate::sets::ki::compute::Compute;
+use super::s00::{self, ss};
+use crate::sets::ki::compute::{Compute, Pass, buffer, passes_rw, run_opt};
 use seed::Rng;
 
 pub const PER: u32 = 98_304;
@@ -301,7 +301,7 @@ impl Compute for Kollision {
         let state = buffer(gpu, "kosmos kollision state", (s00::HEAD + s00::AW * s00::AH * 3) as usize, &[]);
         let metrics = buffer(gpu, "kosmos kollision metrics", 8, &[]);
         let src = format!("{}{}{SIM}", s00::COMMON, s00::SPLAT);
-        let passes = passes(
+        let passes = passes_rw(
             gpu,
             "kosmos kollision",
             &src,
@@ -322,7 +322,7 @@ impl Compute for Kollision {
                 gpu.queue.write_buffer(&r.vel, 0, bytemuck::cast_slice(&self.init.1));
                 gpu.queue.write_buffer(&r.core, 0, bytemuck::cast_slice(&core_init()));
             }
-            run(enc, p.get(6), 1, 1);
+            run_opt(enc, p.get(6), 1, 1);
             self.done = 0;
             self.fresh = false;
         }
@@ -330,23 +330,23 @@ impl Compute for Kollision {
         let want = steps_at(t, len);
         let mut budget = 32;
         while self.done < want && budget > 0 {
-            run(enc, p.get(0), N / 256, 1);
-            run(enc, p.get(1), 1, 1);
+            run_opt(enc, p.first(), N / 256, 1);
+            run_opt(enc, p.get(1), 1, 1);
             self.done += 1;
             budget -= 1;
             if self.done % SF_EVERY == 0 {
-                run(enc, p.get(2), 128 * 128 * 128 / 256 + 1, 1);
-                run(enc, p.get(3), N / 256, 1);
-                run(enc, p.get(4), N / 256, 1);
-                run(enc, p.get(5), 1, 1);
+                run_opt(enc, p.get(2), 128 * 128 * 128 / 256 + 1, 1);
+                run_opt(enc, p.get(3), N / 256, 1);
+                run_opt(enc, p.get(4), N / 256, 1);
+                run_opt(enc, p.get(5), 1, 1);
             }
         }
         let cam = camera(t, len);
         let s = (t / len.max(1.0)).clamp(0.0, 1.0);
         let head = [cam[0], cam[1], cam[2], cam[3], cam[4], cam[5], cam[6], cam[7], ss(0.0, 0.08, s)];
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&head));
-        run(enc, p.get(7), s00::CLEAR_GROUPS, 1);
-        run(enc, p.get(8), N / 256, 1);
+        run_opt(enc, p.get(7), s00::CLEAR_GROUPS, 1);
+        run_opt(enc, p.get(8), N / 256, 1);
         let mut cs = cores0();
         // the separation, from the CPU's copy of the halo orbit (the same
         // equations); cheap enough to redo for the score each frame
@@ -358,18 +358,12 @@ impl Compute for Kollision {
         gpu.queue.write_buffer(&r.metrics, 20, bytemuck::cast_slice(&[d, self.done as f32 * DT]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.state,
-            None => s00::unopened(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.metrics,
-            None => s00::unopened(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -409,8 +403,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
-
     #[test]
     fn the_halos_meet_and_it_is_deterministic() {
         let mut s = super::new();

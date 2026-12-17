@@ -35,13 +35,6 @@ fn oklab(c: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-/// The palette colour nearest `c` (sRGB 0..1), measured in OKLab with hue
-/// weighed above lightness: a warm colour stays warm and a cold one cold
-/// rather than both sinking to a grey of the right brightness.
-pub fn nearest(c: [f32; 3]) -> u32 {
-    PALETTE.get(nearest_index(c)).copied().unwrap_or(0)
-}
-
 /// The index of the palette colour nearest `c`.
 pub fn nearest_index(c: [f32; 3]) -> usize {
     let q = oklab(c);

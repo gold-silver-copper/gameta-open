@@ -23,6 +23,7 @@ pub const CUR: usize = 16;
 pub const PREV: usize = 8208;
 
 /// Cell `d` of the order-`n` Hilbert curve on the 2^n square.
+#[cfg(test)]
 pub fn d2xy(n: u32, d: u32) -> (u32, u32) {
     let (mut x, mut y, mut t) = (0u32, 0u32, d);
     let mut s = 1u32;
@@ -213,11 +214,6 @@ impl super::Sim for Hilbert {
 
 pub fn new() -> Box<dyn super::Sim> {
     Box::new(Hilbert::fresh())
-}
-
-/// This scene runs on the CPU only (no GPU Compute).
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
 }
 
 #[cfg(test)]

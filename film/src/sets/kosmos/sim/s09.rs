@@ -17,6 +17,7 @@ const BOUNCE: f32 = 6.0;
 pub const COLLAPSE: f32 = 0.05;
 pub const SPAN: f32 = 0.024;
 /// The star's radius on the grid.
+#[cfg(test)]
 pub const RSTAR: f32 = 0.3;
 /// The grid's cells (256 x 256, s09_sim.wgsl's NG), and the hydro steps a
 /// frame: each is a few hundred microseconds of GPU, and eight keep up with
@@ -235,7 +236,7 @@ mod tests {
             c.step(&gpu, &mut enc, t, until);
             let want = at.iter().any(|a| (a - t).abs() < 0.5 / 60.0);
             if want {
-                enc.copy_buffer_to_buffer(c.metrics(), 0, &back, 0, 32);
+                enc.copy_buffer_to_buffer(c.metrics()?, 0, &back, 0, 32);
             }
             let clock = std::time::Instant::now();
             gpu.queue.submit([enc.finish()]);
@@ -343,7 +344,7 @@ mod tests {
             *l = rho * layer0(r * rip) / 5.0;
         }
         // clock: now, dt, falling, bounced, (bounce t), point mass, injected
-        let (mut now, mut fall, mut bounced, mut pm, mut injected) = (0.0f32, 0.0f32, false, 0.0f32, false);
+        let (mut now, mut bounced, mut pm, mut injected) = (0.0f32, false, 0.0f32, false);
         let mut wmax = 0.0f32;
         let mut out = Vec::new();
         let frames = (len * 60.0) as usize;
@@ -356,7 +357,7 @@ mod tests {
                 let dt = (0.3 * dx / smax).min(tgt - now).clamp(0.0, 4e-4);
                 let was = now;
                 now += dt;
-                fall = if was > 0.0 && !bounced { 1.0 } else { 0.0 };
+                let fall = if was > 0.0 && !bounced { 1.0 } else { 0.0 };
                 let mut inject = false;
                 if was >= COLLAPSE && !bounced && dt > 0.0 {
                     bounced = true;

@@ -59,6 +59,7 @@ impl Film {
     }
 
     /// Whether the film's shader and the post shader are valid WGSL.
+    #[cfg(test)]
     pub fn check(&self) -> Result<(), String> {
         gpu::wgsl::check(&self.shader())?;
         gpu::wgsl::check(&gpu::wgsl::join(&[POST]))
@@ -259,11 +260,12 @@ impl Shader {
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         c.step(gpu, &mut encoder, t, length);
         let idle = g.mapped.load(Ordering::Acquire) == 0;
-        if idle {
-            encoder.copy_buffer_to_buffer(c.metrics(), 0, &g.readback, 0, 32);
+        let mb = if idle { c.metrics() } else { None };
+        if let Some(mb) = mb {
+            encoder.copy_buffer_to_buffer(mb, 0, &g.readback, 0, 32);
         }
         gpu.queue.submit([encoder.finish()]);
-        if idle {
+        if mb.is_some() {
             g.mapped.store(1, Ordering::Release);
             let flag = g.mapped.clone();
             g.readback.slice(..).map_async(wgpu::MapMode::Read, move |r| {
@@ -392,7 +394,7 @@ impl crate::stage::Scene for Shader {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: data.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: self.compute.as_ref().map_or(&empty, |c| c.state()).as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: self.compute.as_ref().and_then(|c| c.state()).unwrap_or(&empty).as_entire_binding() },
             ],
         });
         let pmod = gpu::wgsl::module(&gpu.device, &self.label("post"), &[POST]);
@@ -575,7 +577,8 @@ macro_rules! define_science_film {
                 include_str!("scene_09.wgsl"),
                 include_str!("scene_10.wgsl"),
                 include_str!("scene_11.wgsl"),
-                include_str!("dispatch.wgsl"),
+                crate::sets::maschine::DISPATCH_BASE,
+                crate::sets::maschine::DISPATCH_VOL,
             ],
             sim: sim::make,
             compute: sim::compute,
@@ -601,6 +604,18 @@ pub(crate) use define_science_film;
 
 macro_rules! define_science_sim {
     () => {
+        crate::sets::ki::film::define_science_sim!(@body |_| None);
+    };
+    (all) => {
+        crate::sets::ki::film::define_science_sim!(0 => s00, 1 => s01, 2 => s02, 3 => s03, 4 => s04, 5 => s05, 6 => s06, 7 => s07, 8 => s08, 9 => s09, 10 => s10, 11 => s11);
+    };
+    ($($idx:literal => $m:ident),+ $(,)?) => {
+        crate::sets::ki::film::define_science_sim!(@body |i| match i {
+            $($idx => $m::compute(),)+
+            _ => None,
+        });
+    };
+    (@body $compute_fn:expr) => {
         pub use crate::sets::ki::sim::{Metrics, Sim};
 
         pub mod s00;
@@ -617,21 +632,8 @@ macro_rules! define_science_sim {
         pub mod s11;
 
         pub fn compute(i: usize) -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-            match i {
-                0 => s00::compute(),
-                1 => s01::compute(),
-                2 => s02::compute(),
-                3 => s03::compute(),
-                4 => s04::compute(),
-                5 => s05::compute(),
-                6 => s06::compute(),
-                7 => s07::compute(),
-                8 => s08::compute(),
-                9 => s09::compute(),
-                10 => s10::compute(),
-                11 => s11::compute(),
-                _ => None,
-            }
+            let f: fn(usize) -> Option<Box<dyn crate::sets::ki::compute::Compute>> = $compute_fn;
+            f(i)
         }
 
         pub fn make(i: usize) -> Box<dyn Sim> {

@@ -47,14 +47,8 @@ pub fn new() -> Box<dyn super::Sim> {
     Box::new(Finale { t: 0.0, len: 28.0 })
 }
 
-/// One ray tracer in the shader; the CPU keeps the clock.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn the_camera_pulls_back_and_settles() {

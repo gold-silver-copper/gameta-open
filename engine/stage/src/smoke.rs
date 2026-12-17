@@ -12,7 +12,8 @@ use crate::music;
 /// What went wrong rendering demo `D` headless, one line a problem (empty
 /// when every scene rendered something without a GPU error).
 pub fn smoke<D: Demo>(size: [u32; 2]) -> Result<Vec<String>, String> {
-    let gpu = gfx::Gpu::open_headless(D::NAME)?;
+    let raw = gpu::Gpu::headless(&gfx::gpu_options(D::NAME)).map_err(|e| e.0)?;
+    let gpu = gfx::Gpu::from_gpu(&raw);
     let held = || {
         gpu.device
             .generate_allocator_report()
@@ -20,29 +21,16 @@ pub fn smoke<D: Demo>(size: [u32; 2]) -> Result<Vec<String>, String> {
     };
     let base = held();
     let mut peak = base;
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let mut problems = Vec::new();
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     let mut demo = D::load()?;
     let mut scene = demo.scene(&gpu)?;
-    let mut r = Renderer::new(&gpu, format, D::LOOK);
-    if let Some(e) = pollster::block_on(scope.pop()) {
+    let pic = gpu::Picture::new(&raw, size);
+    let size = pic.size();
+    let mut r = Renderer::new(&gpu, pic.format(), D::LOOK);
+    if let Some(e) = gpu::block_on(scope.pop()) {
         problems.push(format!("{}: building: {e}", D::NAME));
     }
-    let tex = gpu.texture(
-        "smoke",
-        size,
-        format,
-        1,
-        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-    );
-    let view = tex.create_view(&Default::default());
-    let row = (size[0] * 4).div_ceil(256) * 256;
-    let buf = gpu.empty(
-        "smoke",
-        wgpu::BufferUsages::MAP_READ,
-        u64::from(row * size[1]),
-    );
     let tempo = D::SCORE.tempo();
     let length = music::length(D::SCORE);
     for start in D::scene_starts() {
@@ -50,12 +38,12 @@ pub fn smoke<D: Demo>(size: [u32; 2]) -> Result<Vec<String>, String> {
         let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
         for wt in warmup_times(scene.warmup(), t) {
             let mut warm = demo.frame(tempo.clock(wt), size, &[0.0; music::BANDS]);
-            D::render(&mut r, &mut scene, &mut warm, size, &view);
+            D::render(&mut r, &mut scene, &mut warm, size, &pic.view);
         }
         let mut frame = demo.frame(tempo.clock(t), size, &music::offline_levels(D::SCORE, t));
-        D::render(&mut r, &mut scene, &mut frame, size, &view);
-        let bytes = gfx::read_texture(&gpu, &tex, &buf, size, row)?;
-        if let Some(e) = pollster::block_on(scope.pop()) {
+        D::render(&mut r, &mut scene, &mut frame, size, &pic.view);
+        let bytes = pic.pixels(&raw).map_err(|e| e.0)?;
+        if let Some(e) = gpu::block_on(scope.pop()) {
             problems.push(format!("{} at {t:.1}s: {e}", D::NAME));
         }
         peak = peak.max(held());
@@ -67,7 +55,7 @@ pub fn smoke<D: Demo>(size: [u32; 2]) -> Result<Vec<String>, String> {
             problems.push(format!("{} at {t:.1}s: black ({lit} lit pixels)", D::NAME));
         }
     }
-    drop((scene, r, demo, view, tex, buf));
+    drop((scene, r, demo, pic));
     // Resources are freed once the GPU is done with them.
     let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
     let left = held().saturating_sub(base);

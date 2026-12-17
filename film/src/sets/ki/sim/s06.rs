@@ -24,7 +24,7 @@
 
 use seed::Rng;
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 
 /// The GPU net's side.
 pub const N: u32 = 128;
@@ -310,7 +310,7 @@ struct Res {
     state: wgpu::Buffer,
     par: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    passes: Vec<Pass>,
 }
 
 #[derive(Default)]
@@ -339,21 +339,9 @@ impl Compute for Veil {
         let metrics = compute::storage(gpu, "kohonen metrics", 8);
         let state = compute::storage(gpu, "kohonen state", STATE as usize);
         let (som, draw) = (som_src(), draw_src());
-        let mk = |src: &str, e: &str, bufs: &[&wgpu::Buffer]| {
-            let p = compute::pipeline(gpu, "ki kohonen", src, e);
-            let entries: Vec<wgpu::BindGroupEntry> =
-                bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-            let g = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("ki kohonen"), layout: &p.get_bind_group_layout(0), entries: &entries });
-            (p, g)
-        };
-        let mut pipes = Vec::new();
-        for e in ["init", "sample", "bmu", "update", "tick"] {
-            pipes.push(mk(&som, e, &[&pos, &col, &smp, &par, &metrics]));
-        }
-        for e in ["publish", "clear", "raster_eye", "raster_light", "bake"] {
-            pipes.push(mk(&draw, e, &[&pos, &col, &state]));
-        }
-        self.res = Some(Res { state, par, metrics, pipes });
+        let mut passes = compute::passes_auto(gpu, "ki kohonen", &som, &["init", "sample", "bmu", "update", "tick"], &[&pos, &col, &smp, &par, &metrics]);
+        passes.extend(compute::passes_auto(gpu, "ki kohonen", &draw, &["publish", "clear", "raster_eye", "raster_light", "bake"], &[&pos, &col, &state]));
+        self.res = Some(Res { state, par, metrics, passes });
         self.fresh = true;
         self.baked = 0;
         Ok(())
@@ -361,14 +349,7 @@ impl Compute for Veil {
 
     fn step(&mut self, gpu: &gpu::Gpu, encoder: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         let Some(r) = &self.res else { return };
-        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| {
-            if let Some((p, g)) = r.pipes.get(i) {
-                let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("ki kohonen"), timestamp_writes: None });
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(n, 1, 1);
-            }
-        };
+        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| compute::run_opt(enc, r.passes.get(i), n, 1);
         let cam = camera(t, len);
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&cam));
         let plan = [decay(len), SIGMA_POS[0], SIGMA_POS[1], SIGMA_COL[0], SIGMA_COL[1], RATES[0], RATES[1], WARM, WAIT];
@@ -403,25 +384,13 @@ impl Compute for Veil {
         run(encoder, RASTER_LIGHT, QUADS.div_ceil(64));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        // open() always runs before the frame binds this
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
-}
-
-/// state() and metrics() are only asked for after open() made them.
-fn unreachable_state() -> ! {
-    std::process::abort()
 }
 
 /// The veil learns on the GPU; the CPU Kohonen above is the score's stand-in.

@@ -186,8 +186,6 @@ struct Drawn {
     count: u32,
     /// A far version's cells' parts.
     cells: Vec<FarCell>,
-    /// Bytes it takes on the GPU.
-    bytes: u64,
 }
 
 /// A tile's water, decks and railway (and its mountain's road, rails,
@@ -419,7 +417,6 @@ impl Stream {
                 continue;
             };
             let drawn = Drawn {
-                bytes: vertices.size() + indices.size(),
                 vertices,
                 indices,
                 centre: built.ball.0,

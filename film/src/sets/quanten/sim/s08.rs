@@ -20,7 +20,6 @@
 //! extra [S, pairs / 1000, (S - 2) / sigma, the time it passed 5 sigma (-1
 //! not yet)].
 
-use super::s11::{pipes, run, unreachable_state};
 use crate::sets::ki::compute::{self, Compute};
 use seed::Rng;
 use std::f32::consts::{SQRT_2, TAU};
@@ -33,6 +32,7 @@ const T0: f32 = 0.6;
 pub fn rate(len: f32) -> f32 {
     N as f32 / (0.78 * len - T0).max(1.0).powi(4)
 }
+#[cfg(test)]
 pub fn born(i: u32, len: f32) -> f32 {
     T0 + (i as f32 / rate(len)).powf(0.25)
 }
@@ -159,7 +159,7 @@ struct Res {
     state: wgpu::Buffer,
     par: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 #[derive(Default)]
@@ -174,7 +174,7 @@ impl Compute for Pairs {
         let par = compute::storage(gpu, "bell par", 16);
         let state = compute::storage(gpu, "bell state", IMG + (PW * PH * 3) as usize);
         let metrics = compute::storage(gpu, "bell metrics", 8);
-        let pipes = pipes(gpu, SRC, &["init", "detect", "chsh", "clear", "splat"], &[&par, &state, &metrics]);
+        let pipes = compute::passes_auto(gpu, "quanten bell", SRC, &["init", "detect", "chsh", "clear", "splat"], &[&par, &state, &metrics]);
         self.res = Some(Res { state, par, metrics, pipes });
         self.fresh = true;
         Ok(())
@@ -183,7 +183,7 @@ impl Compute for Pairs {
     fn step(&mut self, gpu: &gpu::Gpu, enc: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         let Some(r) = &self.res else { return };
         if self.fresh || t < self.t {
-            run(enc, &r.pipes, 0, 1);
+            compute::run_opt(enc, r.pipes.first(), 1, 1);
             self.t = -1.0;
             self.fresh = false;
         }
@@ -194,27 +194,20 @@ impl Compute for Pairs {
         par[3] = T0;
         par[4..12].copy_from_slice(&camera(t, len));
         gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&par));
-        run(enc, &r.pipes, 1, N / 256);
-        run(enc, &r.pipes, 2, 1);
-        run(enc, &r.pipes, 3, PW * PH * 3 / 256 + 1);
-        run(enc, &r.pipes, 4, N / 256);
+        for (i, n) in [(1, N / 256), (2, 1), (3, PW * PH * 3 / 256 + 1), (4, N / 256)] {
+            compute::run_opt(enc, r.pipes.get(i), n, 1);
+        }
         self.t = t;
         let m = metrics_at(t, len, (0.0, 0.0), -1.0);
         gpu.queue.write_buffer(&r.metrics, 8, bytemuck::cast_slice(&[m.step, m.event]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 

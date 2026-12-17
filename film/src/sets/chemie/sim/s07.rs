@@ -275,8 +275,3 @@ impl super::Sim for Cat {
 pub fn new() -> Box<dyn super::Sim> {
     Box::new(Cat::fresh())
 }
-
-/// No GPU Compute: this scene runs on the CPU.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}

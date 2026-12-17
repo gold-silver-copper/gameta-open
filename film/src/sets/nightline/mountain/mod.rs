@@ -142,8 +142,6 @@ pub struct Station {
 /// A hairpin: the circle the road goes round, and where along the road.
 #[derive(Clone, Copy, Debug)]
 pub struct Pin {
-    pub centre: DVec2,
-    pub radius: f64,
     pub s: [f64; 2],
 }
 
@@ -155,13 +153,6 @@ pub enum Look {
 
     /// Drawn as part of something else (a tunnel's wall, a headwall).
     Hidden,
-}
-
-/// A patch of fog lying on the hill: where its middle is, and how far it reaches.
-#[derive(Clone, Copy, Debug)]
-pub struct Fog {
-    pub centre: DVec3,
-    pub radius: f64,
 }
 
 /// Lists of what is in each cell of the land.
@@ -432,7 +423,6 @@ pub struct Mountain {
     pub looks: Vec<Look>,
     /// Trees: each a trunk from its foot as solid as a lamp post.
     pub trees: Vec<Lamp>,
-    pub fogs: Vec<Fog>,
     base: Base,
     /// A proving ground's: the land is its hillside alone (on a mountain
     /// tile it eases into the range's heights towards the tile's other edges).
@@ -630,52 +620,7 @@ impl Mountain {
         };
         m.bore(city);
         m.sow(city);
-        m.finish(city, draw, true);
-        Some(m)
-    }
-
-    /// A proving ground for the car: on a plain hillside (in the city
-    /// `city`, the land everywhere), a road of five hairpins in series with
-    /// short legs between them, up from a straight to a turning place at the
-    /// top, rails at its drops and nothing else.
-    #[cfg(test)]
-    pub fn proving(city: &City) -> Option<Mountain> {
-        let grade = 0.07;
-        let slope = 0.3;
-        let wv = 40.0;
-        let mut turns = vec![Turn {
-            c: DVec2::new(30.0, wv),
-            r: 30.0,
-            sense: -1.0,
-            grade: 0.03,
-            after: grade,
-            pin: false,
-        }];
-        let (mut w, mut last, mut side) = (wv, 0.0, 1.0);
-        for reach in [80.0, 90.0, 75.0, 95.0, 80.0] {
-            let u = side * reach;
-            w += (grade * f64::abs(u - last) / slope).max(30.0);
-            turns.push(Turn {
-                c: DVec2::new(u, w),
-                r: PIN + 1.0,
-                sense: side,
-                grade: 0.06,
-                after: grade,
-                pin: true,
-            });
-            last = u;
-            side = -side;
-        }
-        let end = DVec2::new(side * 140.0, w + 50.0);
-        let pieces = lay(DVec2::new(0.0, -4.0), 0.0, &turns, end)?;
-        let frame = Frame {
-            origin: DVec2::ZERO,
-            along: DVec2::X,
-            out: DVec2::Y,
-        };
-        let mut m = Mountain::from_pieces(&pieces, 0.0, frame, true)?;
-        m.sow(city);
-        m.finish(city, &mut Rng::new(7), false);
+        m.finish(city, true);
         Some(m)
     }
 
@@ -694,10 +639,8 @@ impl Mountain {
         let mut pins = Vec::new();
         let (mut k, mut begun) = (0usize, 0.0);
         for (piece, _, pin) in pieces {
-            if *pin && let Piece::Arc { c, r, .. } = *piece {
+            if *pin && matches!(*piece, Piece::Arc { .. }) {
                 pins.push(Pin {
-                    centre: frame.world(c),
-                    radius: r,
                     s: [begun, begun + piece.length()],
                 });
             }
@@ -775,7 +718,6 @@ impl Mountain {
             rails: Vec::new(),
             looks: Vec::new(),
             trees: Vec::new(),
-            fogs: Vec::new(),
             base: Base::default(),
             everywhere,
             lo,
@@ -926,13 +868,12 @@ impl Mountain {
         }
     }
 
-    /// Rails, the land's edge, trees and fog, and the lists they are found by.
-    fn finish(&mut self, city: &City, draw: &mut Rng, wild: bool) {
+    /// Rails, the land's edge and trees, and the lists they are found by.
+    fn finish(&mut self, city: &City, wild: bool) {
         self.guard(city);
         if wild {
             self.structures();
             self.plant(city);
-            self.mist(draw);
         }
         let mut cells = std::mem::take(&mut self.rail_cells);
         for (i, r) in self.rails.iter().enumerate() {
@@ -1203,20 +1144,6 @@ impl Mountain {
             }
         }
         trees
-    }
-
-    /// Fog lying in a few places on the hill, low over the road.
-    fn mist(&mut self, draw: &mut Rng) {
-        let n = self.stations.len();
-        for k in 0..3 {
-            let i = (n as f64 * (0.3 + 0.2 * k as f64 + draw.between(-0.05, 0.05))) as usize;
-            if let Some(st) = self.stations.get(i) {
-                self.fogs.push(Fog {
-                    centre: self.up(st.at, st.y + 4.0),
-                    radius: draw.between(70.0, 120.0),
-                });
-            }
-        }
     }
 
     // --- what the land is ---
@@ -1521,21 +1448,6 @@ impl Mountain {
             y: a.y + (b.y - a.y) * t,
             ..a
         })
-    }
-
-    /// The road's surface `s` along it and `across` to the right of its centre line.
-    #[cfg(test)]
-    pub fn lane(&self, city: &City, s: f64, across: f64) -> Option<DVec3> {
-        let st = self.station(s)?;
-        let l = st.at + perp(st.dir) * across;
-        let c = Seen {
-            d: across.abs(),
-            s,
-            line: s,
-            y: st.y,
-            half: HALF,
-        };
-        Some(self.up(l, self.road_y(city, l, &c)))
     }
 
     /// The road's bends other than hairpins, in order: where each begins and

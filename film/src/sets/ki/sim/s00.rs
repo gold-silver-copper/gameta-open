@@ -221,7 +221,7 @@ fn colonise() -> Tree {
     let soma = nodes.len();
     let total = soma + 1 + AXON;
     let mut adj: Vec<Vec<(usize, f32)>> = vec![Vec::new(); total];
-    let mut link = |a: usize, b: usize, g: f32, adj: &mut Vec<Vec<(usize, f32)>>| {
+    let link = |a: usize, b: usize, g: f32, adj: &mut Vec<Vec<(usize, f32)>>| {
         if let Some(l) = adj.get_mut(a) {
             l.push((b, g));
         }
@@ -503,7 +503,7 @@ pub fn camera(t: f32, len: f32) -> [f32; 8] {
 
 // ---------- the GPU: the tree splatted into the picture ----------
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 
 /// gstate: the camera (8 floats), then the picture, 3 u32 a pixel.
 pub const IMG: u32 = 64;
@@ -518,7 +518,7 @@ struct Res {
     metrics: wgpu::Buffer,
     volt: wgpu::Buffer,
     par: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    passes: Vec<Pass>,
 }
 
 #[derive(Default)]
@@ -537,25 +537,15 @@ impl Compute for Arbor {
             segs.extend_from_slice(&[n.p[0], n.p[1], n.p[2], n.r, pp[0], pp[1], pp[2], n.birth as f32, n.k as f32, n.s, ps, if n.tip { 1.0 } else { 0.0 }]);
         }
         let att: Vec<f32> = tr.att.iter().flat_map(|(p, k)| [p[0], p[1], p[2], *k]).collect();
-        let sb = compute::storage(gpu, "titel segments", segs.len());
-        gpu.queue.write_buffer(&sb, 0, bytemuck::cast_slice(&segs));
-        let ab = compute::storage(gpu, "titel attraction", att.len());
-        gpu.queue.write_buffer(&ab, 0, bytemuck::cast_slice(&att));
+        let sb = compute::buffer(gpu, "titel segments", segs.len(), &segs);
+        let ab = compute::buffer(gpu, "titel attraction", att.len(), &att);
         let volt = compute::storage(gpu, "titel voltage", tr.nodes.len());
         let par = compute::storage(gpu, "titel params", 32);
         let state = compute::storage(gpu, "titel state", (IMG + PW * PH * 3) as usize);
         let metrics = compute::storage(gpu, "titel metrics", 8);
         let src = format!("const NODES: u32 = {}u;\nconst ATTS: u32 = {}u;\nconst PARTS: u32 = {PARTS}u;\n{SPLAT}", tr.nodes.len(), tr.att.len());
-        let mut pipes = Vec::new();
-        for e in ["clear", "splat_seg", "splat_att"] {
-            let p = compute::pipeline(gpu, "ki titel", &src, e);
-            let bufs = [&sb, &volt, &state, &par, &ab];
-            let entries: Vec<wgpu::BindGroupEntry> =
-                bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-            let g = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("ki titel"), layout: &p.get_bind_group_layout(0), entries: &entries });
-            pipes.push((p, g));
-        }
-        self.res = Some(Res { state, metrics, volt, par, pipes });
+        let passes = compute::passes_auto(gpu, "ki titel", &src, &["clear", "splat_seg", "splat_att"], &[&sb, &volt, &state, &par, &ab]);
+        self.res = Some(Res { state, metrics, volt, par, passes });
         Ok(())
     }
 
@@ -582,34 +572,18 @@ impl Compute for Arbor {
         par[17] = 1.0 - smooth(GROW_END - 0.02, GROW_END + 0.04, u);
         gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&par));
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&cam));
-        let m = super::Sim::metrics(sim);
-        gpu.queue.write_buffer(&r.metrics, 0, bytemuck::cast_slice(&[m.loss, m.accuracy, m.step, m.event, m.extra[0], m.extra[1], m.extra[2], m.extra[3]]));
-        let run = |enc: &mut wgpu::CommandEncoder, i: usize, n: u32| {
-            if let Some((p, g)) = r.pipes.get(i) {
-                let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("ki titel"), timestamp_writes: None });
-                pass.set_pipeline(p);
-                pass.set_bind_group(0, g, &[]);
-                pass.dispatch_workgroups(n, 1, 1);
-            }
-        };
-        run(encoder, 0, (PW * PH * 3).div_ceil(256));
-        run(encoder, 1, (tr.nodes.len() as u32 * PARTS).div_ceil(64));
-        run(encoder, 2, (tr.att.len() as u32).div_ceil(64));
+        compute::write_metrics(gpu, &r.metrics, super::Sim::metrics(sim));
+        compute::run_opt(encoder, r.passes.first(), (PW * PH * 3).div_ceil(256), 1);
+        compute::run_opt(encoder, r.passes.get(1), (tr.nodes.len() as u32 * PARTS).div_ceil(64), 1);
+        compute::run_opt(encoder, r.passes.get(2), (tr.att.len() as u32).div_ceil(64), 1);
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        // open() always runs before the frame binds this
-        match &self.res {
-            Some(r) => &r.state,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 

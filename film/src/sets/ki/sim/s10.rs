@@ -753,17 +753,11 @@ impl Compute for DiffusionGpu {
             }
         }
     }
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.g {
-            Some(g) => &g.st,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.st)
     }
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.g {
-            Some(g) => &g.met,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.met)
     }
 }
 

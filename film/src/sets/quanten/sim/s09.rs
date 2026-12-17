@@ -18,7 +18,6 @@
 //! measurement; extra [|M_xy| (the signal), M_z, stage (0 still, 1 fanning,
 //! 2 refocusing, 3 measured), fraction found in |1>].
 
-use super::s11::{pipes, run, unreachable_state};
 use crate::sets::ki::compute::{self, Compute};
 use seed::Rng;
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -207,7 +206,7 @@ struct Res {
     state: wgpu::Buffer,
     par: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 #[derive(Default)]
@@ -226,7 +225,7 @@ impl Compute for Spins {
         let part = compute::storage(gpu, "echo sums", 4 * 256);
         let metrics = compute::storage(gpu, "echo metrics", 8);
         let state = compute::storage(gpu, "echo state", IMG + (PW * PH * 3) as usize);
-        let pipes = pipes(gpu, SRC, &["init", "evolve", "sum", "total", "clear", "splat"], &[&sp, &par, &part, &metrics, &state]);
+        let pipes = compute::passes_auto(gpu, "quanten echo", SRC, &["init", "evolve", "sum", "total", "clear", "splat"], &[&sp, &par, &part, &metrics, &state]);
         self.res = Some(Res { state, par, metrics, pipes });
         self.fresh = true;
         Ok(())
@@ -235,7 +234,7 @@ impl Compute for Spins {
     fn step(&mut self, gpu: &gpu::Gpu, enc: &mut wgpu::CommandEncoder, t: f32, len: f32) {
         let Some(r) = &self.res else { return };
         if self.fresh || t < self.t {
-            run(enc, &r.pipes, 0, N / 256);
+            compute::run_opt(enc, r.pipes.first(), N / 256, 1);
             self.t = 0.0;
             self.step = 0;
             self.measured = false;
@@ -262,11 +261,9 @@ impl Compute for Spins {
             }
         }
         gpu.queue.write_buffer(&r.par, 0, bytemuck::cast_slice(&par));
-        run(enc, &r.pipes, 1, N / 256);
-        run(enc, &r.pipes, 2, N / 1024);
-        run(enc, &r.pipes, 3, 1);
-        run(enc, &r.pipes, 4, PW * PH * 3 / 256 + 1);
-        run(enc, &r.pipes, 5, N / 256);
+        for (i, n) in [(1, N / 256), (2, N / 1024), (3, 1), (4, PW * PH * 3 / 256 + 1), (5, N / 256)] {
+            compute::run_opt(enc, r.pipes.get(i), n, 1);
+        }
         self.t = t.max(from);
         self.step += 1;
         self.measured |= measure;
@@ -275,18 +272,12 @@ impl Compute for Spins {
         gpu.queue.write_buffer(&r.metrics, 24, bytemuck::cast_slice(&[m.extra[2]]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => unreachable_state(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => unreachable_state(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 

@@ -4,7 +4,6 @@
 
 mod air;
 mod shots;
-mod zero;
 
 /// September 1940: Spitfires and Hurricanes through a Heinkel formation
 /// among towering cumulus over the coast. About 14 s.
@@ -16,17 +15,4 @@ pub fn battle_of_britain() -> Box<dyn crate::stage::Scene> {
 /// dawn, flak blooming among them. About 16 s.
 pub fn bomber_stream() -> Box<dyn crate::stage::Scene> {
     Box::new(shots::Show::new(shots::Stream::new()))
-}
-
-/// STUNDE NULL, August 1940: a Heinkel crew's view over the Channel, the
-/// white cliffs ahead; Spitfires flash through and the Heinkel beside us
-/// falls away burning. About 14 s.
-pub fn channel() -> Box<dyn crate::stage::Scene> {
-    Box::new(shots::Show::new(zero::Channel::new()))
-}
-
-/// STUNDE NULL, July 1943: Hamburg burning, the bomber stream seen from far
-/// below, lit orange from beneath, searchlights and flak among them. About 14 s.
-pub fn gomorrah() -> Box<dyn crate::stage::Scene> {
-    Box::new(shots::Show::new(zero::Gomorrah::new()))
 }

@@ -18,8 +18,7 @@
 //! step frames computed, event a pulse when the phases lock, extra
 //! [tilt spread, piston spread, peak, phase].
 
-use crate::sets::ki::compute::Compute;
-use wgpu::util::DeviceExt;
+use crate::sets::ki::compute::{Compute, Pass, buffer, passes_rw, run_opt};
 
 // ---------------- the kit ----------------
 
@@ -29,66 +28,6 @@ pub const HEAD: u32 = 16;
 /// three a pixel), after HEAD in gstate.
 pub const AW: u32 = 960;
 pub const AH: u32 = 540;
-
-pub struct Pass {
-    pipe: wgpu::ComputePipeline,
-    bind: wgpu::BindGroup,
-}
-
-/// Makes one pass per entry of `src`, all bound to `bufs` (binding i is
-/// bufs[i], storage read-write).
-pub fn passes(gpu: &gpu::Gpu, label: &str, src: &str, entries: &[&str], bufs: &[&wgpu::Buffer]) -> Vec<Pass> {
-    let le: Vec<wgpu::BindGroupLayoutEntry> = (0..bufs.len() as u32)
-        .map(|i| wgpu::BindGroupLayoutEntry {
-            binding: i,
-            visibility: wgpu::ShaderStages::COMPUTE,
-            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: false }, has_dynamic_offset: false, min_binding_size: None },
-            count: None,
-        })
-        .collect();
-    let bgl = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries: &le });
-    let pl = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some(label), bind_group_layouts: &[Some(&bgl)], immediate_size: 0 });
-    let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some(label), source: wgpu::ShaderSource::Wgsl(src.into()) });
-    let ge: Vec<wgpu::BindGroupEntry> = bufs.iter().enumerate().map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() }).collect();
-    entries
-        .iter()
-        .map(|e| {
-            let pipe = gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(label),
-                layout: Some(&pl),
-                module: &module,
-                entry_point: Some(e),
-                compilation_options: Default::default(),
-                cache: None,
-            });
-            let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(label), layout: &bgl, entries: &ge });
-            Pass { pipe, bind }
-        })
-        .collect()
-}
-
-/// Records `p` over x by y workgroups.
-pub fn run(enc: &mut wgpu::CommandEncoder, p: Option<&Pass>, x: u32, y: u32) {
-    if let Some(p) = p {
-        let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: None, timestamp_writes: None });
-        pass.set_pipeline(&p.pipe);
-        pass.set_bind_group(0, &p.bind, &[]);
-        pass.dispatch_workgroups(x.max(1), y.max(1), 1);
-    }
-}
-
-/// A buffer of `floats` floats starting as `init` (zero past it).
-pub fn buffer(gpu: &gpu::Gpu, label: &str, floats: usize, init: &[f32]) -> wgpu::Buffer {
-    let mut v = vec![0.0f32; floats.max(4)];
-    for (a, b) in v.iter_mut().zip(init) {
-        *a = *b;
-    }
-    gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some(label),
-        contents: bytemuck::cast_slice(&v),
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
-    })
-}
 
 /// WGSL every compute shader here starts with: hashes, Gaussians, smoothstep.
 pub const COMMON: &str = r#"
@@ -222,11 +161,6 @@ fn {name}(@builtin(workgroup_id) w: vec3<u32>, @builtin(local_invocation_index) 
     )
 }
 
-/// state() and metrics() are only asked for after open() made them.
-pub fn unopened() -> ! {
-    std::process::abort()
-}
-
 pub fn ss(a: f32, b: f32, x: f32) -> f32 {
     let k = ((x - a) / (b - a)).clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
@@ -343,7 +277,6 @@ fn measure() {
 "#;
 
 struct Tel {
-    pupil: wgpu::Buffer,
     state: wgpu::Buffer,
     seg: wgpu::Buffer,
     metrics: wgpu::Buffer,
@@ -381,14 +314,14 @@ impl Compute for Titel {
             fft("fx", "pupil", PW, "j + N * a", false),
             fft("fy", "pupil", PW, "a + N * j", false)
         );
-        let passes = passes(
+        let passes = passes_rw(
             gpu,
             "kosmos psf",
             &src,
             &["fill_r", "fill_g", "fill_b", "fx", "fy", "keep_r", "keep_g", "keep_b", "measure"],
             &[&pupil, &state, &seg, &metrics],
         );
-        self.r = Some(Tel { pupil, state, seg, metrics, passes, perfect: false });
+        self.r = Some(Tel { state, seg, metrics, passes, perfect: false });
         Ok(())
     }
 
@@ -404,12 +337,12 @@ impl Compute for Titel {
         gpu.queue.write_buffer(&r.seg, 0, bytemuck::cast_slice(&Self::seg_data(piston)));
         let g = PW * PW / 256;
         for c in 0..3 {
-            run(enc, r.passes.get(c), g, 1);
-            run(enc, r.passes.get(3), PW, 1);
-            run(enc, r.passes.get(4), PW, 1);
-            run(enc, r.passes.get(5 + c), g, 1);
+            run_opt(enc, r.passes.get(c), g, 1);
+            run_opt(enc, r.passes.get(3), PW, 1);
+            run_opt(enc, r.passes.get(4), PW, 1);
+            run_opt(enc, r.passes.get(5 + c), g, 1);
         }
-        run(enc, r.passes.get(8), 1, 1);
+        run_opt(enc, r.passes.get(8), 1, 1);
         r.perfect = true;
         self.frames += 1.0;
         let lock = (1.0 - (t / len.max(1.0) - 0.62).abs() * 12.0).max(0.0);
@@ -419,18 +352,12 @@ impl Compute for Titel {
         gpu.queue.write_buffer(&r.metrics, 28, bytemuck::cast_slice(&[phased]));
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.state,
-            None => unopened(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.r {
-            Some(r) => &r.metrics,
-            None => unopened(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.r.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -466,8 +393,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
-
     #[test]
     fn the_mirror_aligns_and_is_deterministic() {
         let mut a = super::new();

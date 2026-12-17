@@ -21,7 +21,7 @@
 //! The CPU Sim runs the same algorithm with 24 optimisers, for tests and as
 //! the score's stand-in.
 
-use crate::sets::ki::compute::{self, Compute};
+use crate::sets::ki::compute::{self, Compute, Pass};
 use gpu::Gpu;
 use seed::Rng;
 
@@ -365,7 +365,7 @@ const BURST: u32 = 6;
 const ROWS: u32 = 48;
 
 struct Gpus {
-    k: super::s03::Kernels,
+    passes: Vec<Pass>,
     cfg: wgpu::Buffer,
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
@@ -391,14 +391,13 @@ impl Compute for Land {
         net.extend(p.data.iter().flatten());
         net.extend(p.gram());
         let cfg = compute::storage(gpu, "k02 cfg", 8);
-        let plane = compute::storage(gpu, "k02 plane", net.len());
-        gpu.queue.write_buffer(&plane, 0, bytemuck::cast_slice(&net));
+        let plane = compute::buffer(gpu, "k02 plane", net.len(), &net);
         let parts = compute::storage(gpu, "k02 particles", PF * PARTICLES as usize);
         let acc = compute::storage(gpu, "k02 acc", ACC);
         let state = compute::storage(gpu, "k02 state", STATE);
         let metrics = compute::storage(gpu, "k02 metrics", 8);
-        let k = super::s03::Kernels::new(gpu, "k02 land", SRC, &ENTRIES, &[&cfg, &plane, &parts, &acc, &state, &metrics]);
-        self.g = Some(Gpus { k, cfg, state, metrics });
+        let passes = compute::passes_rw(gpu, "k02 land", SRC, &ENTRIES, &[&cfg, &plane, &parts, &acc, &state, &metrics]);
+        self.g = Some(Gpus { passes, cfg, state, metrics });
         self.fresh = true;
         Ok(())
     }
@@ -441,21 +440,17 @@ impl Compute for Land {
         }
         self.done += n;
         list.extend([(5, CELLS as u32), (6, 16384), (7, 1), (8, PARTICLES), (9, SCREEN as u32), (10, 256)]);
-        g.k.run(encoder, &list, 64);
-    }
-
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.g {
-            Some(g) => &g.state,
-            None => super::s03::missing(),
+        for (k, threads) in list {
+            compute::run_opt(encoder, g.passes.get(k), threads.div_ceil(64), 1);
         }
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.g {
-            Some(g) => &g.metrics,
-            None => super::s03::missing(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.state)
+    }
+
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.g.as_ref().map(|g| &g.metrics)
     }
 }
 
@@ -465,7 +460,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn the_landscape_has_two_valleys_and_a_plateau() {

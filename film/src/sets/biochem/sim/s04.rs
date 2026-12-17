@@ -156,8 +156,3 @@ mod tests {
         assert!(b"MALWMRLLPLLALLALWGPDPAAAFVNQ".starts_with(&r.s.chain[..r.s.chain.len().min(28)]));
     }
 }
-
-/// No GPU Compute: this scene runs on the CPU.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}

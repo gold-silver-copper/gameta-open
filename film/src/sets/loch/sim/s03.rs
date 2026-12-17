@@ -67,7 +67,7 @@ pub fn new() -> Box<dyn super::Sim> {
 struct Res {
     state: wgpu::Buffer,
     metrics: wgpu::Buffer,
-    pipes: Vec<(wgpu::ComputePipeline, wgpu::BindGroup)>,
+    pipes: Vec<compute::Pass>,
 }
 
 #[derive(Default)]
@@ -80,14 +80,7 @@ impl Compute for Eht {
     fn open(&mut self, gpu: &gpu::Gpu) -> Result<(), String> {
         let state = compute::storage(gpu, "loch eht state", 16 + N * N * 3);
         let metrics = compute::storage(gpu, "loch eht metrics", 8);
-        let src = include_str!("s03_eht.wgsl");
-        let mut pipes = Vec::new();
-        for e in ["render", "blur_h", "blur_v"] {
-            let p = compute::pipeline(gpu, "loch eht", src, e);
-            let entries = [wgpu::BindGroupEntry { binding: 0, resource: state.as_entire_binding() }];
-            let bg = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("loch eht"), layout: &p.get_bind_group_layout(0), entries: &entries });
-            pipes.push((p, bg));
-        }
+        let pipes = compute::passes_auto(gpu, "loch eht", include_str!("s03_eht.wgsl"), &["render", "blur_h", "blur_v"], &[&state]);
         self.res = Some(Res { state, metrics, pipes });
         self.sim = Some(new_beam());
         Ok(())
@@ -102,29 +95,18 @@ impl Compute for Eht {
         let sigma = fwhm / 2.355 * px_per_m;
         let head = [t, sigma, fov, 17.0f32.to_radians()];
         gpu.queue.write_buffer(&r.state, 0, bytemuck::cast_slice(&head));
-        let m = sim.metrics();
-        let mf = [m.loss, m.accuracy, m.step, m.event, m.extra[0], m.extra[1], m.extra[2], m.extra[3]];
-        gpu.queue.write_buffer(&r.metrics, 0, bytemuck::cast_slice(&mf));
-        for (p, g) in &r.pipes {
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("loch eht"), timestamp_writes: None });
-            pass.set_pipeline(p);
-            pass.set_bind_group(0, g, &[]);
-            pass.dispatch_workgroups(N as u32 / 8, N as u32 / 8, 1);
+        compute::write_metrics(gpu, &r.metrics, sim.metrics());
+        for p in &r.pipes {
+            compute::run(encoder, p, N as u32 / 8, N as u32 / 8, 1);
         }
     }
 
-    fn state(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.state,
-            None => std::process::abort(),
-        }
+    fn state(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.state)
     }
 
-    fn metrics(&self) -> &wgpu::Buffer {
-        match &self.res {
-            Some(r) => &r.metrics,
-            None => std::process::abort(),
-        }
+    fn metrics(&self) -> Option<&wgpu::Buffer> {
+        self.res.as_ref().map(|r| &r.metrics)
     }
 }
 
@@ -138,7 +120,6 @@ pub fn compute() -> Option<Box<dyn Compute>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Sim;
 
     #[test]
     fn the_beam_shrinks_until_the_ring_is_resolved() {

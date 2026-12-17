@@ -150,9 +150,3 @@ impl super::Sim for Bz {
 pub fn new() -> Box<dyn super::Sim> {
     Box::new(Bz::fresh())
 }
-
-
-/// No GPU Compute: this scene runs on the CPU.
-pub fn compute() -> Option<Box<dyn crate::sets::ki::compute::Compute>> {
-    None
-}
