@@ -3,7 +3,7 @@
 use glam::{DQuat, DVec3};
 
 use crate::body::Filter;
-use crate::collide::{Touch, clip_segment, shapes};
+use crate::collide::{Scratch, Touch, clip_segment, shapes};
 use crate::shape::Shape;
 use crate::sim::Sim;
 use crate::slots::BodyId;
@@ -34,24 +34,30 @@ impl Sim {
     /// every body in the solver for each of `bodies`: for when something is set down, not for
     /// every step.
     pub fn overlapping(&self, bodies: &[BodyId]) -> bool {
-        let mut touches = Vec::new();
+        let (mut touches, mut scratch) = (Vec::new(), Scratch::default());
         bodies.iter().any(|&a| {
             let others = self.bodies().map(|(id, _)| id);
             let mut others = others.filter(|id| !bodies.contains(id));
-            others.any(|b| self.lies_in(a, b, &mut touches))
+            others.any(|b| self.lies_in(a, b, &mut touches, &mut scratch))
         })
     }
 
     /// Whether any of `these` lies in any of `those` (as `overlapping`, between two lists).
     pub fn overlap(&self, these: &[BodyId], those: &[BodyId]) -> bool {
-        let mut touches = Vec::new();
+        let (mut touches, mut scratch) = (Vec::new(), Scratch::default());
         let mut pairs = these
             .iter()
             .flat_map(|a| those.iter().map(move |b| (*a, *b)));
-        pairs.any(|(a, b)| a != b && self.lies_in(a, b, &mut touches))
+        pairs.any(|(a, b)| a != b && self.lies_in(a, b, &mut touches, &mut scratch))
     }
 
-    fn lies_in(&self, a: BodyId, b: BodyId, touches: &mut Vec<Touch>) -> bool {
+    fn lies_in(
+        &self,
+        a: BodyId,
+        b: BodyId,
+        touches: &mut Vec<Touch>,
+        scratch: &mut Scratch,
+    ) -> bool {
         let pose = |id: BodyId| self.body(id).and_then(|b| b.collider_pose());
         let (Some((ca, pa, qa)), Some((cb, pb, qb))) = (pose(a), pose(b)) else {
             return false;
@@ -61,7 +67,7 @@ impl Sim {
             return false;
         }
         touches.clear();
-        shapes((&ca.shape, pa, qa), (&cb.shape, pb, qb), 0.0, touches);
+        shapes((&ca.shape, pa, qa), (&cb.shape, pb, qb), 0.0, touches, scratch);
         let deep = |t: &Touch| (t.pa - t.pb).dot(t.n) - t.ra - t.rb < -TOUCHING;
         touches.iter().any(deep)
     }

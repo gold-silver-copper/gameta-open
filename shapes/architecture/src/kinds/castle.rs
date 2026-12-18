@@ -35,19 +35,13 @@ const STONES: [(&str, [u8; 3]); 4] = [
 ];
 
 fn stone(rng: &mut Rng) -> (&'static str, [u8; 3]) {
-    STONES
-        .get(rng.below(STONES.len()))
-        .copied()
-        .unwrap_or(("grey", [176; 3]))
+    rng.pick(&STONES).copied().unwrap_or(("grey", [176; 3]))
 }
 
 /// The colour of a castle's banners.
 fn livery(rng: &mut Rng) -> [u8; 3] {
     let liveries = [[150, 40, 36], [44, 62, 132], [40, 100, 62], [118, 44, 108]];
-    liveries
-        .get(rng.below(liveries.len()))
-        .copied()
-        .unwrap_or([150, 40, 36])
+    rng.pick(&liveries).copied().unwrap_or([150, 40, 36])
 }
 
 /// A barbican: the castle's outer gate. Its lane comes in at the lot's

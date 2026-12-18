@@ -15,7 +15,6 @@ engine = { package = "stage", path = "../../engine/stage" }
 glam.workspace = true
 mapdemo = { path = "../../demos/mapdemo" }
 play.workspace = true
-pollster.workspace = true
 skyfeeds.workspace = true
 wgpu.workspace = true
 winit.workspace = true

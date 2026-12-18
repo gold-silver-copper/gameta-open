@@ -90,21 +90,25 @@ impl<V: Vertex> Mesh<V> {
             corners.rotate_right(1);
         }
         let place = |v: &V| v.corner().p;
-        let mut kept: Vec<V> = Vec::with_capacity(N);
+        let mut kept = corners;
+        let mut len = 0;
         for v in corners {
-            if kept.last().is_none_or(|last| place(last) != place(&v)) {
-                kept.push(v);
+            if len == 0 || kept.get(len - 1).is_none_or(|last| place(last) != place(&v)) {
+                if let Some(slot) = kept.get_mut(len) {
+                    *slot = v;
+                }
+                len += 1;
             }
         }
-        if let (Some(first), Some(last)) = (kept.first(), kept.last())
-            && kept.len() > 1
+        if len > 1
+            && let (Some(first), Some(last)) = (kept.first(), kept.get(len - 1))
             && place(first) == place(last)
         {
-            kept.pop();
+            len -= 1;
         }
-        match *kept.as_slice() {
-            [a, b, c] => self.tri([a, b, c]),
-            [a, b, c, d] => self.quad([a, b, c, d]),
+        match kept.get(..len) {
+            Some(&[a, b, c]) => self.tri([a, b, c]),
+            Some(&[a, b, c, d]) => self.quad([a, b, c, d]),
             _ => {}
         }
     }

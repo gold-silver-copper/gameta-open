@@ -113,19 +113,30 @@ const MOST: (f32, f32) = (46.0, 16.0);
 /// longer word cut), the lines after the first indented.
 fn wrap(text: &str, cols: usize) -> Vec<String> {
     let mut lines = vec![String::new()];
-    for word in text.split_whitespace() {
-        let mut word: Vec<char> = word.chars().collect();
-        while !word.is_empty() {
+    let mut used = 0usize;
+    for mut word in text.split_whitespace() {
+        let mut wlen = word.chars().count();
+        while wlen > 0 {
             let Some(line) = lines.last_mut() else { break };
-            let used = line.chars().count();
-            let gap = usize::from(used > 0 && !line.trim().is_empty());
-            if used + gap + word.len() <= cols {
-                line.extend(std::iter::repeat_n(' ', gap).chain(word.drain(..)));
-            } else if line.trim().is_empty() {
-                let cut = cols.saturating_sub(used).clamp(1, word.len());
-                line.extend(word.drain(..cut));
+            let blank = line.trim().is_empty();
+            let gap = usize::from(used > 0 && !blank);
+            if used + gap + wlen <= cols {
+                if gap > 0 {
+                    line.push(' ');
+                }
+                line.push_str(word);
+                used += gap + wlen;
+                break;
+            } else if blank {
+                let take = cols.saturating_sub(used).clamp(1, wlen);
+                let cut = word.char_indices().nth(take).map_or(word.len(), |(i, _)| i);
+                line.push_str(word.get(..cut).unwrap_or_default());
+                word = word.get(cut..).unwrap_or_default();
+                used += take;
+                wlen -= take;
             } else {
                 lines.push("  ".to_owned());
+                used = 2;
             }
         }
     }

@@ -122,6 +122,13 @@ impl<K: Key> Physics<K> {
     /// Each awake body's still time advanced, and each island all still
     /// long enough put to sleep.
     pub(crate) fn sleep(&mut self, found: &[Found], dt: f32) {
+        if !self
+            .bodies
+            .iter()
+            .any(|b| b.alive && b.kind == Kind::Dynamic && b.asleep.is_none())
+        {
+            return;
+        }
         let n = self.bodies.len();
         let mut parent: Vec<usize> = (0..n).collect();
         let mut stirred = vec![false; n];

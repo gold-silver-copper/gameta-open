@@ -30,7 +30,7 @@
 //! it the street. The wheels, the solver and the drawn meshes all ask the
 //! same functions, so what is driven on is what is seen.
 
-use crate::sets::nightline::buildings::{self, Building, Kind, Mass};
+use crate::sets::nightline::buildings::{self, Building, Mass};
 use crate::sets::nightline::expressway::{self, Course};
 use crate::sets::nightline::map::{self, Key};
 use glam::{DVec2, Vec3};
@@ -85,12 +85,6 @@ pub const VERGE: f64 = 5.5;
 const FLUSH: f64 = 0.25;
 /// A rail's height above the surface it guards.
 pub const RAIL: f64 = 0.9;
-/// Where the drive begins, the range stands clear above everything the
-/// city has standing ahead (by a degree and more, and below the top of the
-/// windscreen, `START_TOP` up) over at least `START_OPEN` degrees of the
-/// windscreen's 70.
-pub const START_OPEN: i32 = 40;
-pub const START_TOP: f64 = 26.0 * std::f64::consts::PI / 180.0;
 /// A sound wall's height above the deck it stands along, and the covered
 /// stretch's walls' (its roof stands on them).
 pub const SOUND_WALL: f64 = 3.2;
@@ -664,9 +658,8 @@ pub struct City {
     /// what is solid (`buildings.rs`).
     pub buildings: Vec<Building>,
     pub masses: Vec<Mass>,
-    /// The blocks between the streets, and what kind of building leads on each.
+    /// The blocks between the streets.
     pub blocks: Vec<Block>,
-    pub leads: Vec<Option<Kind>>,
     /// The quarters' places, and the avenue the strip lies along (a road,
     /// and the stretch of it).
     pub sites: Vec<Site>,
@@ -702,16 +695,11 @@ pub struct City {
     /// and which deck is the route across the city.
     pub covered: Option<(usize, [f64; 2])>,
     pub across: Option<usize>,
-    /// Where a drive begins: a place on a street, and the heading (0 is -z,
-    /// growing to the right).
-    pub start: (DVec2, f64),
     /// The first this many roads are the row's and the column's avenues,
     /// which run on into the next tiles (no kicker is put on them).
     trunk: usize,
     /// The middle of downtown.
     centre: DVec2,
-    /// How much of the land's relief there is (none in a test's flat city).
-    relief: f64,
     hills: Hills,
     /// The tile's middle in the world (the land's swells are laid in the
     /// world's terms), and, on a mountain tile, its heights.
@@ -720,8 +708,6 @@ pub struct City {
     road_cells: Vec<Vec<u16>>,
     deck_cells: Vec<Vec<u16>>,
     lamp_cells: Vec<Vec<u32>>,
-    mass_cells: Vec<Vec<u32>>,
-    rail_cells: Vec<Vec<u32>>,
 }
 
 fn cell_of(p: DVec2) -> Option<usize> {
@@ -1699,7 +1685,7 @@ impl City {
             });
         }
 
-        let mut city = City::with(roads, None, 1.0);
+        let mut city = City::new(roads);
         city.seed = seed;
         city.centre = centre;
         city.hills = hills;
@@ -1748,15 +1734,10 @@ impl City {
         city.build();
         city.trim();
         city.index();
-        if key == Key::START {
-            city.start = city.begin(world);
-        }
         city
     }
 
-    /// These roads on the land scaled by `relief` (0: flat), with no lamps,
-    /// buildings or freeways: a proving ground.
-    pub fn with(roads: Vec<Road>, kicker: Option<Kicker>, relief: f64) -> City {
+    fn new(roads: Vec<Road>) -> City {
         let mut road_cells = vec![Vec::new(); CELLS * CELLS];
         for (i, r) in roads.iter().enumerate() {
             // Every cell the road, its sidewalk and a margin can reach.
@@ -1773,11 +1754,9 @@ impl City {
                 }
             }
         }
-        let cells = || vec![Vec::new(); CELLS * CELLS];
         City {
             masses: Vec::new(),
             blocks: Vec::new(),
-            leads: Vec::new(),
             sites: Vec::new(),
             strip: None,
             river: None,
@@ -1804,21 +1783,17 @@ impl City {
             piers: Vec::new(),
             lamps: Vec::new(),
             buildings: Vec::new(),
-            kicker,
+            kicker: None,
             mountain: None,
             covered: None,
             across: None,
-            start: (DVec2::ZERO, 0.0),
             centre: DVec2::ZERO,
-            relief,
             trunk: 0,
             origin: DVec2::ZERO,
             wild: None,
             road_cells,
-            deck_cells: cells(),
+            deck_cells: vec![Vec::new(); CELLS * CELLS],
             lamp_cells: vec![Vec::new(); CELLS * CELLS],
-            mass_cells: vec![Vec::new(); CELLS * CELLS],
-            rail_cells: vec![Vec::new(); CELLS * CELLS],
         }
     }
 
@@ -2562,7 +2537,7 @@ impl City {
 
     /// A mountain tile's land alone: no pass, no lamps.
     fn land_of(world: u32, key: Key) -> City {
-        let mut city = City::with(Vec::new(), None, 1.0);
+        let mut city = City::new(Vec::new());
         city.seed = map::tile_seed(world, key);
         city.origin = key.origin();
         city.hills = Hills {
@@ -2753,33 +2728,11 @@ impl City {
         self.wires = wires;
     }
 
-    /// The lists by which lamps, rails and masses are found near a point.
+    /// The list by which lamps are found near a point.
     fn index(&mut self) {
         for (i, l) in self.lamps.iter().enumerate() {
             for c in cells_near(DVec2::new(l.head.x, l.head.z), LAMP_REACH) {
                 if let Some(list) = self.lamp_cells.get_mut(c) {
-                    list.push(i as u32);
-                }
-            }
-        }
-        for (i, r) in self.rails.iter().enumerate() {
-            let (lo, hi) = (r.a.min(r.b), r.a.max(r.b));
-            for c in cells_in(
-                DVec2::new(lo.x, lo.z) - DVec2::splat(1.0),
-                DVec2::new(hi.x, hi.z) + DVec2::splat(1.0),
-            ) {
-                if let Some(list) = self.rail_cells.get_mut(c) {
-                    list.push(i as u32);
-                }
-            }
-        }
-        for (i, m) in self.masses.iter().enumerate() {
-            if !m.solid() {
-                continue;
-            }
-            let reach = m.reach();
-            for c in cells_in(m.centre - reach, m.centre + reach) {
-                if let Some(list) = self.mass_cells.get_mut(c) {
                     list.push(i as u32);
                 }
             }
@@ -2888,7 +2841,6 @@ impl City {
         let raised = buildings::raise(self);
         self.buildings = raised.buildings;
         self.masses = raised.masses;
-        self.leads = raised.leads;
         self.lamps.extend(raised.lamps);
     }
 
@@ -3012,7 +2964,7 @@ impl City {
         let rise = self
             .wild
             .map_or(0.0, |w| w.rise(self.origin, DVec2::new(x, z)));
-        self.relief * flat * land(&self.hills, self.origin, x, z) + rise
+        flat * land(&self.hills, self.origin, x, z) + rise
     }
 
     /// The ground's height (under any deck): the water's where
@@ -3078,23 +3030,6 @@ impl City {
         })
     }
 
-    /// The decks' heights at `p`, one for each level a deck is at there
-    /// (with a lip along its open edges).
-    fn deck_heights(&self, p: DVec2) -> impl Iterator<Item = f64> + '_ {
-        self.decks_by(p)
-            .filter(|c| c.0 <= FACE)
-            .filter_map(move |c| {
-                let d = self.on_level(p, Some(c.3))?;
-                // (None where it has come down to the street.)
-                let lip = if d.lift < FLUSH {
-                    0.0
-                } else {
-                    KERB * smoothstep(0.0, 1.0, d.edge / FACE)
-                };
-                Some(self.land(p.x, p.y) + d.lift + lip)
-            })
-    }
-
     /// How far `p` is from the nearest deck on the map (0 or less under one).
     pub fn clear_of_structures(&self, p: DVec2) -> f64 {
         let mut clear = 1.0e3_f64;
@@ -3108,253 +3043,27 @@ impl City {
         clear
     }
 
-    /// Every surface at (x, z): the ground, and the decks there (or on the
-    /// mountain, its road, over the ground or in a tunnel under it).
-    pub fn layers(&self, x: f64, z: f64) -> (f64, impl Iterator<Item = f64> + '_) {
-        let p = DVec2::new(x, z);
-        let (ground, road) = match &self.mountain {
-            Some(m) => m.layers(self, p),
-            None => (self.height(x, z), None),
-        };
-        let decks = (self.mountain.is_none() && !self.decks.is_empty())
-            .then(|| self.deck_heights(p))
-            .into_iter()
-            .flatten();
-        (ground, road.into_iter().chain(decks))
-    }
-
-    /// The highest surface at (x, z) that is no higher than `ceiling`: the
-    /// road under something that high. (Below everything: the lowest.)
+    /// The highest city surface (ground or deck with lip) at `p` no higher than `ceiling`.
     pub fn surface(&self, x: f64, z: f64, ceiling: f64) -> f64 {
-        let (ground, others) = self.layers(x, z);
-        under(ground, others, ceiling)
-    }
-
-    /// Where the drive begins on the start's tile, and the heading: on a
-    /// straight street that runs towards the mountains
-    /// (`map::mountain_row`) on to the ring road at that edge, in its lane
-    /// that way. Of the places along such streets every 20 m (inside the
-    /// ring road, out of junctions, from under nothing), the one furthest
-    /// from the mountains (the most city ahead to drive across) from which
-    /// the range stands clear over `START_OPEN` degrees of the windscreen,
-    /// or else the one it stands clear over most of. (A canyon of towers,
-    /// or a deck beside the street, leaves only a sliver.)
-    fn begin(&self, world: u32) -> (DVec2, f64) {
-        let row = map::mountain_row(world);
-        let ahead = f64::from(row);
-        let hills: Vec<(DVec2, City)> = (-1..=1)
-            .map(|i| {
-                let key = Key::new(i, row);
-                (key.origin(), City::land_of(world, key))
-            })
-            .collect();
-        let mut places: Vec<(DVec2, f64)> = Vec::new();
-        for r in self.roads.iter().filter(|r| !r.alley) {
-            let Line::Straight { a, b } = r.line else {
+        let p = DVec2::new(x, z);
+        let ground = self.height(x, z);
+        let (mut best, mut lowest) = ((ground <= ceiling).then_some(ground), ground);
+        for c in self.decks_by(p).filter(|c| c.0 <= FACE) {
+            let Some(d) = self.on_level(p, Some(c.3)) else {
                 continue;
             };
-            let t = (b - a).normalize_or(DVec2::X);
-            let (end, way) = if t.y * ahead > 0.0 { (b, t) } else { (a, -t) };
-            if t.x.abs() > 0.01 || end.y * ahead < RING - 1.0 || a.x.abs() > RING - 30.0 {
-                continue;
-            }
-            let len = r.line.length();
-            let lane = r.median + LANE * 0.5;
-            let heading = way.x.atan2(-way.y);
-            let n = (len / 20.0) as i32;
-            for k in 0..=n {
-                let along = f64::from(k) * 20.0;
-                let p = if way == t {
-                    r.line.point(along, lane)
-                } else {
-                    r.line.point(len - along, -lane)
-                };
-                let overhead = self
-                    .decks
-                    .iter()
-                    .chain(&self.footbridges)
-                    .chain(&self.tracks)
-                    .chain(&self.stations)
-                    .map(|s| s.outside(p).0)
-                    .fold(1.0e3, f64::min);
-                if p.y.abs() < RING - 60.0 && overhead > 2.0 && self.spot(p).other > 2.0 {
-                    places.push((p, heading));
-                }
-            }
-        }
-        places.sort_by(|a, b| (a.0.y * ahead).total_cmp(&(b.0.y * ahead)));
-        // The mountains' highest point along a level line of sight, as an
-        // angle above `eye`, and how far off.
-        let ridge = |eye: DVec3, way: DVec2| {
-            let (mut best, mut at) = (-std::f64::consts::FRAC_PI_2, 0.0);
-            let mut r = 16.0;
-            while r < 8000.0 {
-                let q = self.origin + DVec2::new(eye.x, eye.z) + way * r;
-                let key = Key::of(q);
-                if let Some((o, land)) = hills.iter().find(|(o, _)| Key::of(*o) == key) {
-                    let l = q - *o;
-                    let up = (land.land(l.x, l.y) - eye.y).atan2(r);
-                    if up > best {
-                        (best, at) = (up, r);
-                    }
-                }
-                r += 16.0;
-            }
-            (best, at)
-        };
-        // Over how many degrees of the windscreen (every second degree, 35
-        // either side of straight on) the range stands clear; it stops
-        // counting once `START_OPEN` is out of reach.
-        let open = |(p, heading): (DVec2, f64)| {
-            let eye = DVec3::new(p.x, self.height(p.x, p.y) + 1.2, p.y);
-            let (mut clear, mut shut) = (0, 0);
-            for k in (-35..=35).step_by(2) {
-                if 72 - shut < START_OPEN {
-                    break;
-                }
-                let b = heading + f64::from(k).to_radians();
-                let way = DVec2::new(b.sin(), -b.cos());
-                let (top, at) = ridge(eye, way);
-                if top <= START_TOP && self.skyline(eye, way, at) + 1.0_f64.to_radians() <= top {
-                    clear += 2;
-                } else {
-                    shut += 2;
-                }
-            }
-            clear
-        };
-        let mut best: Option<((DVec2, f64), i32)> = None;
-        for p in places {
-            let w = open(p);
-            if best.is_none_or(|b| w > b.1) {
-                best = Some((p, w));
-            }
-            if w >= START_OPEN {
-                break;
-            }
-        }
-        best.map_or((DVec2::ZERO, 0.0), |b| b.0)
-    }
-
-    /// How high in the sky what stands in this tile rises, seen from
-    /// `eye` (in the tile's terms) along the level line of sight `way` (a
-    /// unit vector), as far as `reach` off: the highest angle above level,
-    /// in radians, of anything the line of sight passes over or through —
-    /// a building, a post, a lamp, the ground and the decks, the rails and
-    /// sound walls along them, a footbridge, the railway's viaduct and its
-    /// station, a toll gate's canopy, a portal's beam (-90 degrees when
-    /// nothing does). Overhead wires and a bridge's cables, lines in the
-    /// air, are not counted.
-    pub fn skyline(&self, eye: DVec3, way: DVec2, reach: f64) -> f64 {
-        let from = DVec2::new(eye.x, eye.z);
-        let mut best = -std::f64::consts::FRAC_PI_2;
-        let mut see = |h: f64, r: f64| {
-            if r >= 0.0 && r < reach {
-                best = best.max((h - eye.y).atan2(r.max(0.5)));
-            }
-        };
-        // Where the line of sight first meets a box round `c`, `half` to
-        // either side of it along `u` (a unit vector) and of its right angle.
-        let enter = |c: DVec2, u: DVec2, half: DVec2| -> Option<f64> {
-            let v = u.perp();
-            let d = c - from;
-            let (mut near, mut far) = (0.0_f64, f64::MAX);
-            for (c, w, h) in [
-                (d.dot(u), way.dot(u), half.x),
-                (d.dot(v), way.dot(v), half.y),
-            ] {
-                if w.abs() < 1.0e-9 {
-                    if c.abs() > h {
-                        return None;
-                    }
-                } else {
-                    let (a, b) = ((c - h) / w, (c + h) / w);
-                    near = near.max(a.min(b));
-                    far = far.min(a.max(b));
-                }
-            }
-            (near <= far).then_some(near)
-        };
-        // Where the line of sight crosses the line from `a` to `b`, and how
-        // far from `a` to `b` (0 to 1).
-        let cross = |a: DVec2, b: DVec2| -> Option<(f64, f64)> {
-            let (a, ab) = (a - from, b - a);
-            let den = way.perp_dot(ab);
-            if den.abs() < 1.0e-9 {
-                return None;
-            }
-            let (r, f) = (a.perp_dot(ab) / den, a.perp_dot(way) / den);
-            (r > 0.0 && (0.0..=1.0).contains(&f)).then_some((r, f))
-        };
-        let flat = |p: DVec3| DVec2::new(p.x, p.z);
-        for m in &self.masses {
-            if let Some(r) = enter(m.centre, DVec2::X, m.reach()) {
-                see(m.top, r);
-            }
-        }
-        for p in &self.piers {
-            if let Some(r) = enter(p.at, DVec2::X, DVec2::splat(p.half)) {
-                see(p.top, r);
-            }
-        }
-        for l in &self.lamps {
-            if let Some(r) = enter(flat(l.foot), DVec2::X, DVec2::splat(0.15)) {
-                see(l.head.y, r);
-            }
-            if let Some(r) = enter(flat(l.head), DVec2::X, DVec2::splat(0.4)) {
-                see(l.head.y + 0.2, r);
-            }
-        }
-        for rail in &self.rails {
-            if let Some((r, f)) = cross(flat(rail.a), flat(rail.b)) {
-                see(rail.a.y + (rail.b.y - rail.a.y) * f + rail.top, r);
-            }
-        }
-        for [a, b] in &self.portals {
-            if let Some((r, _)) = cross(flat(*a), flat(*b)) {
-                see(a.y.max(b.y), r);
-            }
-        }
-        for t in &self.tolls {
-            let u = t.way.normalize_or(DVec2::X);
-            let half = DVec2::new(t.half, (t.outer - t.inner).length() * 0.5);
-            if let Some(r) = enter((t.inner + t.outer) * 0.5, u, half) {
-                see(t.under + TOLL_THICK, r);
-            }
-        }
-        // The ground, the decks, the footbridges, the viaduct and the
-        // station, where the line of sight passes over them in the tile.
-        let mut r = 1.0;
-        while r < reach {
-            let p = from + way * r;
-            if p.x.abs().max(p.y.abs()) <= EXTENT {
-                see(self.surface(p.x, p.y, 1.0e4), r);
-                let land = self.land(p.x, p.y);
-                for b in &self.footbridges {
-                    if b.outside(p).0 <= 0.0 {
-                        see(self.height(p.x, p.y) + FOOTBRIDGE + 1.35, r);
-                    }
-                }
-                for t in &self.tracks {
-                    if t.outside(p).0 <= 0.0 {
-                        see(land + EL + 0.16, r);
-                    }
-                }
-                for st in &self.stations {
-                    if st.outside(p).0 <= 0.0 {
-                        see(land + EL + 5.2, r);
-                    }
-                }
-            }
-            r += if r < 200.0 {
-                1.0
-            } else if r < 600.0 {
-                4.0
+            let lip = if d.lift < FLUSH {
+                0.0
             } else {
-                8.0
+                KERB * smoothstep(0.0, 1.0, d.edge / FACE)
             };
+            let h = self.land(x, z) + d.lift + lip;
+            lowest = lowest.min(h);
+            if h <= ceiling {
+                best = Some(best.map_or(h, |b| b.max(h)));
+            }
         }
-        best
+        best.unwrap_or(lowest)
     }
 
     /// The light the lamps throw on a surface at `p` facing `normal`.
@@ -3403,17 +3112,4 @@ fn crowds(a: &Street, b: &Street, within: f64) -> bool {
     a.along_x == b.along_x && (a.at - b.at).abs() < within && a.from < b.to && b.from < a.to
 }
 
-/// Of the surfaces at a point (`ground` and `others`), the one under
-/// something `ceiling` high: the highest no higher than it, or under them
-/// all the lowest.
-pub fn under(ground: f64, others: impl IntoIterator<Item = f64>, ceiling: f64) -> f64 {
-    let (mut best, mut lowest) = ((ground <= ceiling).then_some(ground), ground);
-    for h in others {
-        lowest = lowest.min(h);
-        if h <= ceiling {
-            best = Some(best.map_or(h, |b| b.max(h)));
-        }
-    }
-    best.unwrap_or(lowest)
-}
 

@@ -8,20 +8,30 @@ use glam::{Vec2, Vec3};
 
 /// The broadest low dry ground near `near`: where the heights around a point spread least.
 pub fn broadest(t: &Terrain, near: Vec2) -> Vec2 {
+    // Candidate centres sit every 2 grid steps (1400 m) with a ±3 step (700 m) window.
+    const HALF: i32 = 23;
+    const SIDE: usize = (2 * HALF + 1) as usize;
+    let mut grid = Vec::with_capacity(SIDE * SIDE);
+    for gy in -HALF..=HALF {
+        for gx in -HALF..=HALF {
+            grid.push(t.raw(near.x + gx as f32 * 700.0, near.y + gy as f32 * 700.0));
+        }
+    }
     let mut best = (f32::MAX, near);
     for i in -10..=10 {
         for j in -10..=10 {
-            let c = near + Vec2::new(i as f32, j as f32) * 1400.0;
             let (mut lo, mut hi) = (f32::MAX, f32::MIN);
             for a in -3..=3 {
+                let gx = (i * 2 + a + HALF) as usize;
                 for b in -3..=3 {
-                    let h = t.raw(c.x + a as f32 * 700.0, c.y + b as f32 * 700.0);
+                    let gy = (j * 2 + b + HALF) as usize;
+                    let h = grid.get(gy * SIDE + gx).copied().unwrap_or(0.0);
                     lo = lo.min(h);
                     hi = hi.max(h);
                 }
             }
             if lo > 15.0 && hi - lo < best.0 {
-                best = (hi - lo, c);
+                best = (hi - lo, near + Vec2::new(i as f32, j as f32) * 1400.0);
             }
         }
     }

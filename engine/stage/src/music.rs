@@ -11,6 +11,7 @@ use score as song;
 use score::inst as instruments;
 use score::seq as mixer;
 use score::{Note, Song, Sound};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -100,23 +101,22 @@ impl Sections {
 impl Score for Sections {
     fn song(&self) -> Song {
         let bar_ticks = song::BAR * song::TICKS;
-        let mut out = self
-            .parts
-            .first()
-            .map(|p| p.score.song())
-            .unwrap_or_default();
-        out.bpm = self.bpm;
-        out.tracks.clear();
+        let mut out: Option<Song> = None;
+        let mut tracks = Vec::new();
         for p in self.parts {
-            let src = p.score.song();
+            let mut src = p.score.song();
+            let src_tracks = std::mem::take(&mut src.tracks);
+            if out.is_none() {
+                out = Some(src);
+            }
             let (from, to) = (
                 (p.from * f64::from(bar_ticks)) as u32,
                 (p.to * f64::from(bar_ticks)) as u32,
             );
             let shift = (p.at * f64::from(bar_ticks)) as i64 - i64::from(from);
-            for t in src.tracks {
+            for mut track in src_tracks {
                 let mut notes: Vec<Note> = Vec::new();
-                for c in &t.clips {
+                for c in &track.clips {
                     let start = c.at * bar_ticks;
                     for n in c.notes.iter() {
                         let at = start + n.at;
@@ -137,22 +137,25 @@ impl Score for Sections {
                 notes.sort_by_key(|n| n.at);
                 let first_bar = notes.first().map(|n| n.at / bar_ticks).unwrap_or(0);
                 let last_bar = notes
-                    .last()
+                    .iter()
                     .map(|n| (n.at + n.len) / bar_ticks + 1)
+                    .max()
                     .unwrap_or(first_bar + 1);
                 for n in &mut notes {
                     n.at -= first_bar * bar_ticks;
                 }
-                let mut track = t.clone();
                 track.clips = vec![song::Clip {
                     at: first_bar,
                     bars: last_bar - first_bar,
                     notes: notes.into(),
                     frozen: true,
                 }];
-                out.tracks.push(track);
+                tracks.push(track);
             }
         }
+        let mut out = out.unwrap_or_default();
+        out.bpm = self.bpm;
+        out.tracks = tracks;
         out.chords = vec![0; self.bars().ceil() as usize];
         out
     }
@@ -256,23 +259,285 @@ pub fn envelope(list: &[f64], t: f64, rate: f64) -> f32 {
         .unwrap_or(0.0)
 }
 
+/// Ticks at `beats` beats (or seconds at 60 BPM).
+pub fn tick(beats: f64) -> u32 {
+    (beats.max(0.0) * f64::from(T)).round() as u32
+}
+
+/// A named drum stroke from an instrument's kit.
+pub fn stroke(inst: &str, word: &str) -> Option<Sound> {
+    instruments::Instrument::named(inst)?
+        .drum(word)
+        .map(Sound::Drum)
+}
+
+/// Element `k` of `table`, wrapping modulo its length.
+pub fn pick<X: Copy>(table: &[X], k: usize) -> Option<X> {
+    table.get(k % table.len().max(1)).copied()
+}
+
+/// Mix specification for one track: `(id, name, instrument, pan, room, level, mono)`.
+pub type TrackSpec = (u64, &'static str, &'static str, f32, f32, f32, bool);
+
+/// Builds a configured [`song::Track`] from its mix specification and notes.
+pub fn make_track(
+    (id, name, inst, pan, room, level, mono): TrackSpec,
+    notes: Vec<Note>,
+) -> Option<song::Track> {
+    let Some(instrument) = instruments::Instrument::named(inst) else {
+        eprintln!("music: no instrument {inst}");
+        return None;
+    };
+    let mut t = song::Track::new(id, name, instrument);
+    t.pan = pan;
+    t.room = room;
+    t.mono = mono;
+    t.strip.level = level;
+    t.set_notes(notes);
+    Some(t)
+}
+
+/// Builds a [`Song`] from track specs, per-id note lookup, tempo, bus and bar count.
+pub fn build_song(
+    bpm: f32,
+    bus: song::Bus,
+    bars: usize,
+    specs: &[TrackSpec],
+    mut notes_for: impl FnMut(u64) -> Vec<Note>,
+) -> Song {
+    let tracks = specs
+        .iter()
+        .filter_map(|&spec| make_track(spec, notes_for(spec.0)))
+        .collect();
+    Song {
+        bpm,
+        bus,
+        chords: vec![0; bars],
+        tracks,
+        ..Song::default()
+    }
+}
+
+/// Applies kick `duck` and build `swell` multipliers to a table of ridden strips.
+pub fn ride_strips(
+    seq: &mut mixer::Seq,
+    ridden: &[(u64, f32, bool, bool)],
+    duck: f32,
+    swell: f32,
+) {
+    for &(id, level, ducks, swells) in ridden {
+        if let Some(st) = seq.strip(id) {
+            st.level = level * if ducks { duck } else { 1.0 } * if swells { swell } else { 1.0 };
+        }
+    }
+}
+
+/// Notes keyed by track id, for building a score across parts.
+#[derive(Clone, Default)]
+pub struct Parts {
+    notes: BTreeMap<u64, Vec<Note>>,
+}
+
+impl Parts {
+    pub fn push(&mut self, id: u64, note: Note) {
+        self.notes.entry(id).or_default().push(note);
+    }
+
+    /// A pitched note at `at` beats lasting `len` beats.
+    pub fn tone(&mut self, id: u64, at: f64, len: f64, midi: f32, loud: f32) {
+        self.push(
+            id,
+            Note {
+                at: tick(at),
+                len: tick(len).max(1),
+                sound: Sound::Pitch(midi),
+                loud: loud.clamp(0.0, 1.0),
+            },
+        );
+    }
+
+    /// A pitched note at `at` beats lasting `len` beats, humanized by `(tick(at), id)`.
+    pub fn tone_human(&mut self, id: u64, at: f64, len: f64, midi: f32, loud: f32) {
+        let t = tick(at);
+        self.push(
+            id,
+            Note {
+                at: t,
+                len: tick(len).max(1),
+                sound: Sound::Pitch(midi),
+                loud: (loud * humanize(t, id as u32)).clamp(0.0, 1.0),
+            },
+        );
+    }
+
+    /// A drum stroke at `at` beats lasting `len` beats, humanized by `(tick(at), id)`.
+    pub fn hit(&mut self, id: u64, at: f64, len: f64, sound: Option<Sound>, loud: f32) {
+        if let Some(sound) = sound {
+            let t = tick(at);
+            self.push(
+                id,
+                Note {
+                    at: t,
+                    len: tick(len),
+                    sound,
+                    loud: (loud * humanize(t, id as u32)).clamp(0.0, 1.0),
+                },
+            );
+        }
+    }
+
+    pub fn of(&self, id: u64) -> &[Note] {
+        self.notes.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn values_mut(&mut self) -> std::collections::btree_map::ValuesMut<'_, u64, Vec<Note>> {
+        self.notes.values_mut()
+    }
+
+    pub fn iter_mut(&mut self) -> std::collections::btree_map::IterMut<'_, u64, Vec<Note>> {
+        self.notes.iter_mut()
+    }
+
+    /// Sorts every track's notes by onset tick.
+    pub fn sort(&mut self) {
+        for part in self.notes.values_mut() {
+            part.sort_by_key(|n| n.at);
+        }
+    }
+
+    /// Sorted, deduplicated onset times in seconds across `ids` at `bpm`.
+    pub fn onsets_of(&self, ids: &[u64], bpm: f32) -> Vec<f64> {
+        let mut v: Vec<f64> = ids
+            .iter()
+            .flat_map(|&id| self.of(id).iter().map(|n| seconds(n.at, bpm)))
+            .collect();
+        v.sort_by(f64::total_cmp);
+        v.dedup();
+        v
+    }
+
+    /// Pitch classes (`0..12`) of notes on `ids` starting in `[a_tick, b_tick)`.
+    pub fn classes(&self, ids: &[u64], a_tick: u32, b_tick: u32) -> Vec<i32> {
+        ids.iter()
+            .flat_map(|&id| self.of(id).iter())
+            .filter(|n| n.at >= a_tick && n.at < b_tick)
+            .filter_map(|n| match n.sound {
+                Sound::Pitch(m) => Some((m.round() as i32).rem_euclid(12)),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+/// Older demos' template synth/kit instrument names.
+pub const TEMPLATE_INSTRUMENTS: [&str; 7] = [
+    "saw pluck",
+    "saw lead",
+    "tight kit",
+    "storm kit",
+    "dark pads",
+    "air pads",
+    "808 bass",
+];
+
+/// Renders `score` (with ride and gain) from `from_seconds` for `duration_seconds`.
+pub fn render_slice(score: &'static dyn Score, from_seconds: f64, duration_seconds: f64) -> Vec<f32> {
+    let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
+    pump.seek_seconds(from_seconds);
+    let mut buf = vec![0.0f32; (duration_seconds * f64::from(SR)) as usize * 2];
+    play::Render::render(&mut pump, &mut buf);
+    buf
+}
+
+/// Renders track `id` of `song` soloed from `seek_beats` for `duration_seconds`.
+pub fn solo_render(song: &Song, id: u64, seek_beats: f64, duration_seconds: f64) -> Vec<f32> {
+    let mut seq = mixer::Seq::of(song);
+    seq.warm();
+    for tr in &mut seq.tracks {
+        tr.strip.mute = tr.id != id;
+    }
+    seq.seek(seek_beats);
+    let mut buf = vec![0.0f32; (duration_seconds * f64::from(SR)) as usize * 2];
+    play::Render::render(&mut seq, &mut buf);
+    buf
+}
+
+/// Root-mean-square amplitude of a sample slice.
+pub fn rms(buf: &[f32]) -> f32 {
+    (buf.iter().map(|x| x * x).sum::<f32>() / buf.len().max(1) as f32).sqrt()
+}
+
+/// Peak absolute amplitude of a sample slice.
+pub fn peak(buf: &[f32]) -> f32 {
+    buf.iter().fold(0.0f32, |m, v| m.max(v.abs()))
+}
+
+/// Solos each `(id, seek_beats)` for `duration_seconds` and returns any part
+/// missing a seek beat or measuring below `min_level`.
+pub fn silent_parts(
+    song: &Song,
+    parts: impl IntoIterator<Item = (u64, Option<f64>)>,
+    duration_seconds: f64,
+    min_level: f32,
+    mut measure: impl FnMut(&[f32]) -> f32,
+) -> Vec<(u64, f32)> {
+    let mut quiet = Vec::new();
+    for (id, seek) in parts {
+        let Some(beat) = seek else {
+            quiet.push((id, 0.0));
+            continue;
+        };
+        let buf = solo_render(song, id, beat, duration_seconds);
+        let level = measure(&buf);
+        if level < min_level {
+            quiet.push((id, level));
+        }
+    }
+    quiet
+}
+
+/// Renders `duration_seconds` of `score` from `seek_seconds` and returns its [`Spectrum`].
+pub fn render_spectrum(
+    score: &'static dyn Score,
+    seek_seconds: f64,
+    duration_seconds: f64,
+) -> Spectrum {
+    let spectrum = Arc::new(Spectrum::default());
+    let mut pump = Pump::new(score, spectrum.clone());
+    pump.seek_seconds(seek_seconds);
+    let mut buf = [0.0f32; 512];
+    let mut rem = (duration_seconds * f64::from(SR)) as usize * 2;
+    while rem > 0 {
+        let k = rem.min(buf.len());
+        if let Some(slice) = buf.get_mut(..k) {
+            slice.fill(0.0);
+            play::Render::render(&mut pump, slice);
+        }
+        rem -= k;
+    }
+    drop(pump);
+    Arc::into_inner(spectrum).unwrap_or_default()
+}
+
 // ---------------------------------------------------------------- analysis
 
 /// Twelve band-pass filters (40 Hz .. 12 kHz) and their levels.
 struct Bands {
     state: [(f32, f32); BANDS],
-    coef: [(f32, f32); BANDS],
+    /// Precomputed `(g, a1, a2)` per band where `a1 = 1 / (1 + g * (g + 1.4))`, `a2 = g * a1`.
+    coef: [(f32, f32, f32); BANDS],
     energy: [f32; BANDS],
     frames: u32,
 }
 
 impl Bands {
     fn new() -> Bands {
-        let mut coef = [(0.0, 0.0); BANDS];
+        let mut coef = [(0.0, 0.0, 0.0); BANDS];
         for (i, c) in coef.iter_mut().enumerate() {
             let f = 40.0 * (12000.0f32 / 40.0).powf(i as f32 / (BANDS - 1) as f32);
             let g = (std::f32::consts::PI * f / SR).tan();
-            *c = (g, 1.4);
+            let a1 = 1.0 / (1.0 + g * (g + 1.4));
+            *c = (g, a1, g * a1);
         }
         Bands {
             state: [(0.0, 0.0); BANDS],
@@ -282,16 +547,21 @@ impl Bands {
         }
     }
 
+    fn reset(&mut self) {
+        self.state = [(0.0, 0.0); BANDS];
+        self.energy = [0.0; BANDS];
+        self.frames = 0;
+    }
+
     fn feed(&mut self, x: f32) {
-        for ((s, &(g, k)), e) in self
+        for ((s, &(g, a1, a2)), e) in self
             .state
             .iter_mut()
             .zip(&self.coef)
             .zip(self.energy.iter_mut())
         {
-            let a1 = 1.0 / (1.0 + g * (g + k));
             let v3 = x - s.1;
-            let v1 = a1 * s.0 + g * a1 * v3;
+            let v1 = a1 * s.0 + a2 * v3;
             let v2 = s.1 + g * v1;
             s.0 = 2.0 * v1 - s.0;
             s.1 = 2.0 * v2 - s.1;
@@ -319,13 +589,15 @@ const SLOTS: usize = 1024;
 /// Band levels by song position, written by the render thread a little
 /// ahead of the speakers, read by the pictures at the time they show.
 pub struct Spectrum {
-    ring: Vec<AtomicU32>,
+    ring: Box<[[AtomicU32; BANDS]]>,
 }
 
 impl Default for Spectrum {
     fn default() -> Spectrum {
         Spectrum {
-            ring: (0..SLOTS * BANDS).map(|_| AtomicU32::new(0)).collect(),
+            ring: (0..SLOTS)
+                .map(|_| std::array::from_fn(|_| AtomicU32::new(0)))
+                .collect(),
         }
     }
 }
@@ -333,8 +605,8 @@ impl Default for Spectrum {
 impl Spectrum {
     fn put(&self, frame: u64, levels: &Levels) {
         let slot = (frame / SLOT_FRAMES) as usize % SLOTS;
-        for (i, l) in levels.iter().enumerate() {
-            if let Some(a) = self.ring.get(slot * BANDS + i) {
+        if let Some(row) = self.ring.get(slot) {
+            for (a, l) in row.iter().zip(levels) {
                 a.store(l.to_bits(), Ordering::Relaxed);
             }
         }
@@ -343,12 +615,10 @@ impl Spectrum {
     pub fn at(&self, seconds: f64) -> Levels {
         let slot = ((seconds.max(0.0) * f64::from(SR)) as u64 / SLOT_FRAMES) as usize % SLOTS;
         let mut out = [0.0; BANDS];
-        for (i, o) in out.iter_mut().enumerate() {
-            *o = self
-                .ring
-                .get(slot * BANDS + i)
-                .map(|a| f32::from_bits(a.load(Ordering::Relaxed)))
-                .unwrap_or(0.0);
+        if let Some(row) = self.ring.get(slot) {
+            for (o, a) in out.iter_mut().zip(row) {
+                *o = f32::from_bits(a.load(Ordering::Relaxed));
+            }
         }
         out
     }
@@ -361,6 +631,8 @@ pub struct Pump {
     score: &'static dyn Score,
     seq: mixer::Seq,
     bpm: f32,
+    frames_per_beat: f64,
+    beats_per_sec: f64,
     /// Beats to loop between, in the explore mode.
     looped: Option<(f64, f64)>,
     bands: Bands,
@@ -373,10 +645,13 @@ impl Pump {
         let mut seq = mixer::Seq::of(&song);
         seq.looping = false;
         seq.warm();
+        let bpm = f64::from(song.bpm);
         Pump {
             score,
             seq,
             bpm: song.bpm,
+            frames_per_beat: 60.0 / bpm * f64::from(SR),
+            beats_per_sec: bpm / 60.0,
             looped: None,
             bands: Bands::new(),
             spectrum,
@@ -384,12 +659,12 @@ impl Pump {
     }
 
     fn frame(&self) -> u64 {
-        (self.seq.beat * 60.0 / f64::from(self.bpm) * f64::from(SR)).max(0.0) as u64
+        (self.seq.beat * self.frames_per_beat).max(0.0) as u64
     }
 
     /// Moves the song to `seconds`.
     pub fn seek_seconds(&mut self, seconds: f64) {
-        self.seq.seek(seconds.max(0.0) * f64::from(self.bpm) / 60.0);
+        self.seq.seek(seconds.max(0.0) * self.beats_per_sec);
     }
 }
 
@@ -406,9 +681,9 @@ impl play::Render for Pump {
             let before = self.frame();
             play::Render::render(&mut self.seq, chunk);
             let g1 = self.score.gain(self.seq.beat);
-            let frames = (chunk.len() / 2).max(1) as f32;
+            let step = (g1 - g0) / (chunk.len() / 2).max(1) as f32;
             for (j, fr) in chunk.chunks_mut(2).enumerate() {
-                let g = g0 + (g1 - g0) * j as f32 / frames;
+                let g = g0 + step * j as f32;
                 for x in fr.iter_mut() {
                     *x *= g;
                 }
@@ -515,11 +790,18 @@ impl Player {
 pub fn offline_levels(score: &'static dyn Score, seconds: f64) -> Levels {
     let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
     pump.seek_seconds(seconds - 0.3);
-    let mut buf = vec![0.0f32; (0.3 * SR) as usize * 2];
-    play::Render::render(&mut pump, &mut buf);
-    pump.bands = Bands::new();
-    let mut tail = vec![0.0f32; (0.05 * SR) as usize * 2];
-    play::Render::render(&mut pump, &mut tail);
+    let mut buf = [0.0f32; 512];
+    for mut rem in [(0.3 * SR) as usize * 2, (0.05 * SR) as usize * 2] {
+        pump.bands.reset();
+        while rem > 0 {
+            let k = rem.min(buf.len());
+            if let Some(slice) = buf.get_mut(..k) {
+                slice.fill(0.0);
+                play::Render::render(&mut pump, slice);
+            }
+            rem -= k;
+        }
+    }
     pump.bands.take()
 }
 
@@ -578,11 +860,7 @@ mod tests {
     /// the song time it belongs to.
     #[test]
     fn spectrum_follows_the_render() {
-        let spectrum = Arc::new(Spectrum::default());
-        let mut pump = Pump::new(&Kicks, spectrum.clone());
-        pump.seek_seconds(2.0);
-        let mut buf = vec![0.0f32; SR as usize * 2];
-        play::Render::render(&mut pump, &mut buf);
+        let spectrum = render_spectrum(&Kicks, 2.0, 1.0);
         let levels = spectrum.at(2.5);
         assert!(levels.iter().any(|l| *l > 0.05), "levels {levels:?}");
         assert!(spectrum.at(7.0).iter().all(|l| *l == 0.0));

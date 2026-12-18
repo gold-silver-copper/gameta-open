@@ -601,11 +601,16 @@ pub fn cut(p: &Paint, text: &str, w: f32) -> String {
     if p.text_width(text) - p.dot <= w {
         return text.to_string();
     }
-    let mut cut = text.to_string();
-    while !cut.is_empty() && p.text_width(&cut) + p.text_width("..") - p.dot > w {
-        cut.pop();
+    let adv = p.text_width(" ");
+    let dots = p.text_width("..");
+    let mut end = 0;
+    for (k, (i, ch)) in text.char_indices().enumerate() {
+        if (k + 1) as f32 * adv + dots - p.dot > w {
+            break;
+        }
+        end = i + ch.len_utf8();
     }
-    format!("{}..", cut.trim_end())
+    format!("{}..", text.get(..end).unwrap_or_default().trim_end())
 }
 
 /// Whether `text` fits `r` at some dot (one pixel or more) with no word
@@ -614,15 +619,14 @@ pub fn fits(p: &Paint, r: Rect, text: &str) -> bool {
     fit_at(p, r, text, true, 1.0).is_some()
 }
 
-/// The largest whole dot (at most `p.dot`) at which `text` fits `r`, on
-/// one line if it can, else wrapped between words; else, as a last resort,
-/// with a word broken. With its lines; `None`: not even at 1.
-fn fit(p: &Paint, r: Rect, text: &str, floor: f32) -> Option<(f32, Vec<String>)> {
+/// The largest whole dot (at most `p.dot`) and column count at which `text`
+/// fits `r`, keeping words whole if possible; `None`: not even at `floor`.
+fn fit(p: &Paint, r: Rect, text: &str, floor: f32) -> Option<(f32, usize)> {
     fit_at(p, r, text, true, floor).or_else(|| fit_at(p, r, text, false, floor))
 }
 
 /// [`fit`], with every word kept `whole` or not.
-fn fit_at(p: &Paint, r: Rect, text: &str, whole: bool, floor: f32) -> Option<(f32, Vec<String>)> {
+fn fit_at(p: &Paint, r: Rect, text: &str, whole: bool, floor: f32) -> Option<(f32, usize)> {
     let (advance, line) = (font::ADVANCE as f32, font::LINE as f32);
     let top = p.dot.floor().max(1.0) as u32;
     let longest = text.split_whitespace().map(|w| w.chars().count()).max();
@@ -635,8 +639,7 @@ fn fit_at(p: &Paint, r: Rect, text: &str, whole: bool, floor: f32) -> Option<(f3
         if cols == 0 || (whole && longest.is_some_and(|n| n > cols)) {
             return None;
         }
-        let lines = wrap(text, cols);
-        (lines.len() <= rows).then_some((d, lines))
+        (wrap_rows(text, cols) <= rows).then_some((d, cols))
     })
 }
 
@@ -651,14 +654,15 @@ fn draw_text(
     top: bool,
     floor: f32,
 ) -> bool {
-    let (d, lines, fits) = match fit(p, r, text, floor) {
-        Some((d, lines)) => (d, lines, true),
+    let (d, cols, fits) = match fit(p, r, text, floor) {
+        Some((d, cols)) => (d, cols, true),
         None => {
             let d = lowest(p, floor);
             let cols = ((r.w / d + 1.0) / font::ADVANCE as f32).floor().max(1.0) as usize;
-            (d, wrap(text, cols), false)
+            (d, cols, false)
         }
     };
+    let lines = wrap(text, cols);
     let line = font::LINE as f32 * d;
     let block = lines.len() as f32 * line - 2.0 * d;
     let y0 = if top || !fits {
@@ -681,6 +685,29 @@ fn draw_text(
     fits
 }
 
+fn wrap_rows(text: &str, cols: usize) -> usize {
+    let cols = cols.max(1);
+    let mut rows = 0;
+    for para in text.split('\n') {
+        let mut len = 0;
+        for word in para.split(' ').filter(|w| !w.is_empty()) {
+            let wlen = word.chars().count();
+            if len > 0 && len + 1 + wlen <= cols {
+                len += 1 + wlen;
+            } else {
+                if len > 0 {
+                    rows += 1;
+                }
+                let full = wlen.saturating_sub(1) / cols;
+                rows += full;
+                len = wlen - full * cols;
+            }
+        }
+        rows += 1;
+    }
+    rows
+}
+
 /// `text` broken into lines of at most `cols` characters, at spaces where it
 /// can and inside a word only when the word alone is longer; `\n` breaks.
 pub fn wrap(text: &str, cols: usize) -> Vec<String> {
@@ -689,24 +716,26 @@ pub fn wrap(text: &str, cols: usize) -> Vec<String> {
     for para in text.split('\n') {
         let mut line = String::new();
         let mut len = 0;
-        for word in para.split(' ').filter(|w| !w.is_empty()) {
-            let mut chars: Vec<char> = word.chars().collect();
-            if len > 0 && len + 1 + chars.len() <= cols {
+        for mut word in para.split(' ').filter(|w| !w.is_empty()) {
+            let wlen = word.chars().count();
+            if len > 0 && len + 1 + wlen <= cols {
                 line.push(' ');
-                line.extend(&chars);
-                len += 1 + chars.len();
+                line.push_str(word);
+                len += 1 + wlen;
                 continue;
             }
             if len > 0 {
                 lines.push(std::mem::take(&mut line));
             }
-            while chars.len() > cols {
-                let rest = chars.split_off(cols);
-                lines.push(chars.into_iter().collect());
-                chars = rest;
+            let mut rem = wlen;
+            while rem > cols {
+                let cut = word.char_indices().nth(cols).map_or(word.len(), |(i, _)| i);
+                lines.push(word.get(..cut).unwrap_or_default().to_owned());
+                word = word.get(cut..).unwrap_or_default();
+                rem -= cols;
             }
-            len = chars.len();
-            line = chars.into_iter().collect();
+            len = rem;
+            line.push_str(word);
         }
         lines.push(line);
     }

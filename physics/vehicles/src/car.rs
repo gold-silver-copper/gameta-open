@@ -880,11 +880,10 @@ impl Car {
         } else {
             // An anti-roll bar pushes the wheel that is further up its travel back down, and
             // the other up, by how far they differ.
-            let at: Vec<Option<(f64, f64)>> = self
-                .struts
-                .iter()
-                .map(|&(joint, _)| sim.joint_coordinate(joint))
-                .collect();
+            let mut at = [None; 4];
+            for (slot, &(joint, _)) in at.iter_mut().zip(&self.struts) {
+                *slot = sim.joint_coordinate(joint);
+            }
             for (i, &(joint, strut)) in self.struts.iter().enumerate() {
                 let bar = if i < 2 { plan.bars.0 } else { plan.bars.1 };
                 let other = self

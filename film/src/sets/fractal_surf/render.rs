@@ -155,10 +155,7 @@ pub struct View {
     pub eye: view::Eye,
     /// Horizontal field of view, degrees.
     pub fov: f32,
-    pub pulse: f32,
     pub time: f32,
-    /// 0 at a walk to 1 flat out.
-    pub rush: f32,
     pub look: Look,
 }
 
@@ -688,7 +685,7 @@ impl Renderer {
             fwd: fwd.extend(0.0).to_array(),
             right: right.extend(0.0).to_array(),
             up: up.extend(0.0).to_array(),
-            screen: [w, h, v.time, v.pulse],
+            screen: [w, h, v.time, 0.0],
             air: [
                 3.0f32.sqrt() / l.fog_end,
                 l.fog_end * FAR,
@@ -761,7 +758,7 @@ impl Renderer {
         let b = l.balance.to_cols_array_2d();
         let post = PostU {
             head: [
-                [full[0], full[1], v.rush, v.time],
+                [full[0], full[1], 0.0, v.time],
                 [1.0, l.saturation, l.contrast, 0.0],
                 [b[0][0], b[0][1], b[0][2], 1.0],
                 [b[1][0], b[1][1], b[1][2], 0.0],

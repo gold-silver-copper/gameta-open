@@ -152,58 +152,11 @@ fn aircraft(q: vec2<f32>) -> f32 {
     return d;
 }
 
-// How hard the finish sharpens (0 none).
-const SHARPEN: f32 = 0.6;
-
 @fragment
 fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let uv = frag.xy / post.size.xy;
     let c = uv - vec2<f32>(0.5);
-    let rush = post.size.z;
-    // Fringes: red and blue pulled apart along the radius, with rush squared.
-    let k = c * rush * rush * 0.0025;
-    var hdr = vec3<f32>(
-        textureSample(low, low_s, uv + k).r,
-        textureSample(low, low_s, uv).g,
-        textureSample(low, low_s, uv - k).b,
-    );
-    if post.balance0.w < 0.5 {
-        // Sharpen the reconstructed picture: the centre pushed away from its
-        // four neighbours' mean, held inside their range (no halos).
-        let px = 1.0 / post.size.xy;
-        let m = textureSample(low, low_s, uv).rgb;
-        let n0 = textureSample(low, low_s, uv + vec2<f32>(px.x, 0.0)).rgb;
-        let n1s = textureSample(low, low_s, uv - vec2<f32>(px.x, 0.0)).rgb;
-        let n2s = textureSample(low, low_s, uv + vec2<f32>(0.0, px.y)).rgb;
-        let n3 = textureSample(low, low_s, uv - vec2<f32>(0.0, px.y)).rgb;
-        let lo = min(min(min(n0, n1s), min(n2s, n3)), m);
-        let hi = max(max(max(n0, n1s), max(n2s, n3)), m);
-        // Hard on soft detail, backing off where the neighbourhood is already
-        // high contrast (there it would only lift speckle).
-        let spread = (hi - lo) / (hi + vec3<f32>(0.05));
-        let amount = SHARPEN * (1.0 - smoothstep(0.25, 0.7, max(spread.r, max(spread.g, spread.b))));
-        let sharp = clamp(m + amount * (m - (n0 + n1s + n2s + n3) * 0.25), lo, hi);
-        hdr += sharp - m;
-    }
-    // Speed: the edges of the view streak toward the centre, and thin wind
-    // lines run outward, both with the square of the rush.
-    let r = length(c);
-    let streak = rush * rush * smoothstep(0.18, 0.62, r);
-    if (streak > 0.01) {
-        var acc = vec3<f32>(0.0);
-        for (var j = 1; j <= 6; j++) {
-            acc += textureSample(low, low_s, uv - c * f32(j) * 0.014 * streak).rgb;
-        }
-        hdr = mix(hdr, acc / 6.0, streak * 0.85);
-        let a = atan2(c.y, c.x);
-        let lane = floor(a * 90.0);
-        let seed = fract(sin(lane * 12.9898) * 43758.5453);
-        let dash = fract(r * 2.5 - post.size.w * (1.6 + seed * 1.4) + seed * 7.0);
-        let thin = 1.0 - smoothstep(0.05, 0.15, abs(fract(a * 90.0) - 0.5) * 2.0);
-        let wind = step(0.86, seed) * smoothstep(0.0, 0.1, dash) * (1.0 - smoothstep(0.25, 0.4, dash)) * thin;
-        hdr += vec3<f32>(wind * streak * 0.5);
-    }
-    hdr = scene_fx(frag.xy, hdr);
+    var hdr = scene_fx(frag.xy, textureSample(low, low_s, uv).rgb);
     hdr *= post.grade.x;
     let warm = post.grade.w;
     hdr *= vec3<f32>(1.0 + warm, 1.0, 1.0 - warm);
@@ -213,7 +166,7 @@ fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     col = mix(vec3<f32>(l), col, post.grade.y);
     col = clamp((col - vec3<f32>(0.5)) * post.grade.z + vec3<f32>(0.5), vec3<f32>(0.0), vec3<f32>(1.0));
     let r2 = dot(c, c) * 2.0;
-    col *= 1.0 - (0.22 + 0.25 * rush) * r2 * r2;
+    col *= 1.0 - 0.22 * r2 * r2;
     // A little dither so the sky's long gradients don't band at 8 bits.
     // (in the display's own steps: sRGB, a triangle-shaped noise of one step)
     let n1 = fract(sin(dot(frag.xy, vec2<f32>(12.9898, 78.233))) * 43758.5453);
@@ -254,12 +207,10 @@ fn scene_fx(frag: vec2<f32>, base: vec3<f32>) -> vec3<f32> {
         }
         let toward = max(dot(dir, post.fx[1].xyz), 0.0);
         if mode < 1.5 {
-            let g = floor(dir.xy / max(dir.z * dir.z, 0.2) * 300.0 + vec2<f32>(dir.z * 977.0));
             let star = step(0.997, fxhash(floor(vec2<f32>(atan2(dir.x, -dir.z), dir.y) * 420.0)));
             col += vec3<f32>(0.5, 0.55, 0.7) * star * smoothstep(0.02, 0.2, e) * 0.08;
             let c = smoothstep(0.45, 0.85, cloud) * smoothstep(0.0, 0.1, e);
             col = mix(col, post.fx[2].rgb * (0.05 + 0.6 * pow(toward, 8.0)), c * 0.8);
-            let _g = g;
         } else if mode < 2.5 {
             let c = smoothstep(0.25, 0.75, cloud);
             col = mix(col * 1.2, post.fx[3].rgb * 0.6, c);

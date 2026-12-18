@@ -21,12 +21,10 @@
 //! at its real second; [`Music::tempo`] gives the pictures the acts' bars.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Score, T, envelope, humanize, onsets};
+use engine::music::{Parts as NoteMap, Score, build_song, envelope, pick, stroke, tick};
 use score as song;
-use score::inst as instruments;
 use score::seq as mixer;
-use score::{Note, Song, Sound, Track};
-use std::collections::BTreeMap;
+use score::{Note, Song, Sound};
 
 pub const SONG_SECONDS: f64 = 232.0;
 const SONG_BPM: f32 = 60.0;
@@ -82,10 +80,6 @@ fn bars() -> &'static [Bar] {
         }
         out
     })
-}
-
-fn tick(s: f64) -> u32 {
-    (s.max(0.0) * f64::from(T)).round() as u32
 }
 
 // ---------------------------------------------------------------- tracks
@@ -144,11 +138,6 @@ struct Strokes {
     rim: Option<Sound>,
 }
 
-fn stroke(inst: &str, word: &str) -> Option<Sound> {
-    let k = instruments::Instrument::named(inst)?.drum(word)?;
-    Some(Sound::Drum(k))
-}
-
 impl Strokes {
     fn new() -> Strokes {
         Strokes {
@@ -165,39 +154,20 @@ impl Strokes {
 }
 
 #[derive(Default)]
-struct Parts {
-    notes: BTreeMap<u64, Vec<Note>>,
-}
+struct Parts(NoteMap);
 
 impl Parts {
     fn tone(&mut self, id: u64, at: f64, len: f64, midi: f32, loud: f32) {
-        self.notes.entry(id).or_default().push(Note {
-            at: tick(at),
-            len: tick(len).max(1),
-            sound: Sound::Pitch(midi),
-            loud: loud.clamp(0.0, 1.0),
-        });
+        self.0.tone(id, at, len, midi, loud);
     }
 
     fn hit(&mut self, id: u64, at: f64, sound: Option<Sound>, loud: f32) {
-        if let Some(sound) = sound {
-            let wobble = humanize(tick(at), id as u32);
-            self.notes.entry(id).or_default().push(Note {
-                at: tick(at),
-                len: tick(0.2),
-                sound,
-                loud: (loud * wobble).clamp(0.0, 1.0),
-            });
-        }
+        self.0.hit(id, at, 0.2, sound, loud);
     }
 
     fn of(&self, id: u64) -> &[Note] {
-        self.notes.get(&id).map_or(&[], Vec::as_slice)
+        self.0.of(id)
     }
-}
-
-fn pick<const N: usize, X: Copy>(table: &[X; N], k: u32) -> Option<X> {
-    table.get(k as usize % N.max(1)).copied()
 }
 
 // ---------------------------------------------------------------- the call
@@ -275,7 +245,7 @@ fn canoes(p: &mut Parts, b: &Bar, s: &Strokes) {
     }
     // The chant, from East Polynesia.
     if n >= 6 {
-        if let Some(line) = pick(&CHANT_LINE, n) {
+        if let Some(line) = pick(&CHANT_LINE, n as usize) {
             for &(k, len, m) in line {
                 p.tone(CHANT, at(k), f64::from(len) * pulse * 0.95, m, 0.55);
                 p.tone(CHANT, at(k), f64::from(len) * pulse * 0.95, m - 12.0, 0.35);
@@ -346,7 +316,7 @@ fn sail(p: &mut Parts, b: &Bar, s: &Strokes) {
     if n == 18 {
         call(p, BELL, at(2), e * 1.5, 71.0, 0.5);
     }
-    if let Some((root, triad)) = pick(&SAIL_CHORDS, k8) {
+    if let Some((root, triad)) = pick(&SAIL_CHORDS, k8 as usize) {
         p.tone(BASS, at(0), e * 2.5, root, 0.7);
         p.tone(BASS, at(3), e * 2.5, root + 7.0, 0.55);
         if !logbooks || n >= 22 {
@@ -377,7 +347,7 @@ fn sail(p: &mut Parts, b: &Bar, s: &Strokes) {
         }
     };
     if !logbooks {
-        if let Some(line) = pick(&SHANTY, k8) {
+        if let Some(line) = pick(&SHANTY, k8 as usize) {
             lead(p, FIDDLE, line, 0.0, 0.6);
             if n >= 27 {
                 lead(p, REED, line, 12.0, 0.35);
@@ -389,7 +359,7 @@ fn sail(p: &mut Parts, b: &Bar, s: &Strokes) {
         {
             lead(p, REED, line, 0.0, 0.42);
         }
-    } else if let Some(line) = pick(&SHANTY, k8) {
+    } else if let Some(line) = pick(&SHANTY, k8 as usize) {
         // Under the logbooks the tune passes to the concertina, quieter.
         lead(p, REED, line, 0.0, 0.4);
     }
@@ -434,7 +404,7 @@ fn up(p: &mut Parts, b: &Bar) {
     } else if n == 11 {
         (40.0, [64.0, 68.0, 71.0, 76.0])
     } else {
-        pick(&UP_CHORDS, n).unwrap_or((40.0, [64.0, 68.0, 71.0, 76.0]))
+        pick(&UP_CHORDS, n as usize).unwrap_or((40.0, [64.0, 68.0, 71.0, 76.0]))
     };
     let loud = if moon {
         0.35
@@ -537,7 +507,7 @@ fn compose() -> Parts {
     // The breath: nothing starts in it, and what sounds into it is cut
     // (the timpani's roll, placed in it on purpose, is kept).
     let (lo, hi) = (tick(BREATH.0), tick(BREATH.1));
-    for (id, part) in &mut p.notes {
+    for (id, part) in p.0.iter_mut() {
         if *id != TIMPANI {
             part.retain(|n| !(n.at >= lo && n.at < hi));
             for n in part.iter_mut() {
@@ -558,32 +528,17 @@ fn parts() -> &'static Parts {
 
 pub fn song() -> Song {
     let p = parts();
-    let bars = SONG_BARS.ceil() as u32;
-    let mut tracks = Vec::new();
-    for (id, name, inst, pan, room, level, mono) in TRACKS {
-        let Some(instrument) = instruments::Instrument::named(inst) else {
-            eprintln!("music: no instrument {inst}");
-            continue;
-        };
-        let mut t = Track::new(id, name, instrument);
-        t.pan = pan;
-        t.room = room;
-        t.mono = mono;
-        t.strip.level = level;
-        t.set_notes(p.of(id).to_vec());
-        tracks.push(t);
-    }
-    Song {
-        bpm: SONG_BPM,
-        bus: song::Bus {
+    build_song(
+        SONG_BPM,
+        song::Bus {
             lofi: 0.0,
             echo: 0.18,
             level: 0.8,
         },
-        chords: vec![0; bars as usize],
-        tracks,
-        ..Song::default()
-    }
+        SONG_BARS.ceil() as usize,
+        &TRACKS,
+        |id| p.of(id).to_vec(),
+    )
 }
 
 // ---------------------------------------------------------------- pulse
@@ -610,13 +565,7 @@ fn events() -> &'static Events {
     static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
     EVENTS.get_or_init(|| {
         let p = parts();
-        let of = |ids: &[u64]| {
-            let all: Vec<Note> = ids
-                .iter()
-                .flat_map(|&id| p.of(id).iter().cloned())
-                .collect();
-            onsets(&all, SONG_BPM)
-        };
+        let of = |ids: &[u64]| p.0.onsets_of(ids, SONG_BPM);
         Events {
             kick: of(&[PAHU, BODHRAN, TIMPANI]),
             lead: of(&[NOSE, FIDDLE, BRASS, SYNTH, CONCH]),
@@ -685,28 +634,12 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::SR;
-
-    fn rms(buf: &[f32]) -> f32 {
-        (buf.iter().map(|x| x * x).sum::<f32>() / buf.len().max(1) as f32).sqrt()
-    }
+    use engine::music::{T, TEMPLATE_INSTRUMENTS, rms, silent_parts};
 
     #[test]
     fn no_template_instruments() {
         for (_, _, inst, ..) in TRACKS {
-            assert!(
-                ![
-                    "saw pluck",
-                    "saw lead",
-                    "tight kit",
-                    "storm kit",
-                    "dark pads",
-                    "air pads",
-                    "808 bass"
-                ]
-                .contains(&inst),
-                "{inst}"
-            );
+            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
         }
     }
 
@@ -735,29 +668,15 @@ mod tests {
     fn every_part_sounds() {
         let s = song();
         assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
-        let mut quiet = Vec::new();
-        for (id, ..) in TRACKS {
-            let Some(first) = parts()
-                .of(id)
-                .first()
-                .map(|n| f64::from(n.at) / f64::from(T))
-            else {
-                quiet.push((id, 0.0));
-                continue;
-            };
-            let mut seq = mixer::Seq::of(&s);
-            seq.warm();
-            for tr in &mut seq.tracks {
-                tr.strip.mute = tr.id != id;
-            }
-            seq.seek((first - 0.02).max(0.0));
-            let mut buf = vec![0.0f32; (SR * 3.0) as usize * 2];
-            play::Render::render(&mut seq, &mut buf);
-            let level = rms(&buf);
-            if level < 0.003 {
-                quiet.push((id, level));
-            }
-        }
+        let quiet = silent_parts(
+            &s,
+            TRACKS.iter().map(|&(id, ..)| {
+                (id, parts().of(id).first().map(|n| f64::from(n.at) / f64::from(T) - 0.02))
+            }),
+            3.0,
+            0.003,
+            rms,
+        );
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 
@@ -766,18 +685,7 @@ mod tests {
     #[test]
     fn the_key_changes_at_the_launch() {
         let classes = |ids: &[u64], a: f64, b: f64| {
-            let mut v: Vec<i32> = ids
-                .iter()
-                .flat_map(|&id| parts().of(id).iter())
-                .filter(|n| {
-                    let s = f64::from(n.at) / f64::from(T);
-                    s >= a && s < b
-                })
-                .filter_map(|n| match n.sound {
-                    Sound::Pitch(m) => Some((m.round() as i32).rem_euclid(12)),
-                    _ => None,
-                })
-                .collect();
+            let mut v = parts().0.classes(ids, tick(a), tick(b));
             v.sort();
             v.dedup();
             v

@@ -355,6 +355,14 @@ fn dice(a: u32, b: u32) -> f32 {
     (h & 0xFF_FFFF) as f32 / 16_777_216.0
 }
 
+#[derive(Default)]
+struct FrameScratch {
+    placed: Vec<Placed>,
+    particles: Vec<Particle>,
+    lights: Vec<Light>,
+    beams: Vec<Beam>,
+}
+
 /// A shot being played: its data, its world, its GPU side.
 pub struct Land {
     shot: Shot,
@@ -369,12 +377,23 @@ pub struct Land {
     /// The demoscene effects (clouds, rays, flare, dither, palette
     /// cycling, beat and flash); a game may set them each frame.
     pub fx: Fx,
+    scratch: FrameScratch,
 }
 
 impl Land {
     pub fn new(shot: Shot) -> Land {
         let terrain = Terrain::new(shot.place.seed);
-        Land { shot, terrain, frame: None, renderer: None, library: None, heights: RefCell::new(HashMap::new()), sea: world::SEA, fx: Fx::default() }
+        Land {
+            shot,
+            terrain,
+            frame: None,
+            renderer: None,
+            library: None,
+            heights: RefCell::new(HashMap::new()),
+            sea: world::SEA,
+            fx: Fx::default(),
+            scratch: FrameScratch::default(),
+        }
     }
 
     /// The ground's height at world (x, z), from the grid.
@@ -491,7 +510,7 @@ impl Land {
                 up = (Vec3::Y - right * turn * 8.0 * prop.bank.max(0.4)).normalize_or(Vec3::Y);
             }
             Kind::Destroyer | Kind::Freighter => {
-                pos.y = self.sea_level(f) + ((t * 0.5 + prop.id as f32).sin() * 0.25);
+                pos.y = self.sea + ((t * 0.5 + prop.id as f32).sin() * 0.25);
                 let roll = (t * 0.37 + prop.id as f32 * 1.7).sin() * 0.015;
                 up = (Vec3::Y + props::level(ahead).cross(Vec3::Y) * roll).normalize_or(Vec3::Y);
                 ahead = props::level(ahead);
@@ -501,13 +520,8 @@ impl Land {
         (pos, props::frame(ahead, up))
     }
 
-    fn sea_level(&self, _f: &Frame) -> f32 {
-        self.sea
-    }
-
     /// The props as drawn at `t`.
-    fn placed(&self, f: &Frame, lib: &Library, t: f32, dust: &mut Vec<Particle>) -> Vec<Placed> {
-        let mut out = Vec::new();
+    fn placed(&self, f: &Frame, lib: &Library, t: f32, wind: Vec2, out: &mut Vec<Placed>, dust: &mut Vec<Particle>) {
         if let (Some(m), Some((c, _, _))) = (lib.town, self.shot.place.town) {
             let w = f.world(Vec3::new(c.x, 0.0, c.y));
             let h = self.terrain.shape.pad[3];
@@ -537,7 +551,6 @@ impl Land {
                 tint: [prop.tint.x, prop.tint.y, prop.tint.z, 1.0],
             });
             if prop.dust > 0.0 && prop.speed > 0.0 {
-                let wind = self.sky(f).wind;
                 for k in 1..18u32 {
                     let back = k as f32 * 3.0;
                     let age = back / prop.speed;
@@ -551,7 +564,6 @@ impl Land {
                 }
             }
         }
-        out
     }
 
     /// The effects at `t`: their particles, lights and beams.
@@ -706,49 +718,23 @@ impl Land {
         self.sea - self.frame.as_ref().map_or(0.0, |f| f.origin.y)
     }
 
-    /// Draws a game's frame into `target`.
-    pub fn live(&mut self, target: &wgpu::TextureView, size: [u32; 2], live: &Live) {
-        let (Some(f), Some(lib)) = (&self.frame, &self.library) else { return };
-        let mut particles: Vec<Particle> = live
-            .particles
-            .iter()
-            .map(|p| Particle { pos: f.world(Vec3::from_array(p.pos)).to_array(), ..*p })
-            .collect();
-        let mut placed = self.placed(f, lib, live.t, &mut particles);
-        for b in live.bodies {
-            let mesh = match b.kind {
-                Kind::Extra(n) => lib.extras + n as usize,
-                k => kind_mesh(k),
-            };
-            let axes = props::frame(f.dir(b.ahead), f.dir(b.up));
-            placed.push(Placed { mesh, model: Mat4::from_translation(f.world(b.pos)) * Mat4::from_mat3(axes), tint: b.tint });
-        }
-        let mut lights = Vec::new();
-        let mut beams = Vec::new();
-        let mut flash = [0.0f32; 4];
-        if live.flash[3] > 0.0 {
-            let p = f.world(Vec3::new(live.flash[0], live.flash[1], live.flash[2]));
-            flash = [p.x, p.y, p.z, live.flash[3]];
-        }
-        self.effects(f, live.t, &mut particles, &mut lights, &mut beams, &mut flash);
-        let eye = f.world(live.eye);
-        let eye_pos = Vec3::new(eye.x, eye.y.max(self.ground(eye.x, eye.z) + 1.2), eye.z);
-        let eye = view::Eye::facing(eye_pos, f.dir(live.look), f.dir(live.up));
-        let sky = live.sky.unwrap_or_else(|| self.sky(f));
+    fn render_frame(&mut self, target: &wgpu::TextureView, size: [u32; 2], view: (view::Eye, f32, Sky, f32, [f32; 4], f32), scratch: &FrameScratch) {
+        let Some(f) = &self.frame else { return };
+        let (eye, fov, sky, t, flash, water) = view;
         let w = self.shot.weather;
         let pl = self.shot.place;
         let scene = render::Scene {
             eye,
-            fov: live.fov,
+            fov,
             sky,
-            time: 300.0 + live.t,
+            time: 300.0 + t,
             rocks: &[],
-            props: &placed,
-            beams: &beams,
-            lights: &lights,
-            particles: &particles,
+            props: &scratch.placed,
+            beams: &scratch.beams,
+            lights: &scratch.lights,
+            particles: &scratch.particles,
             flash,
-            water: live.water.unwrap_or(if pl.open_water { 1.0 } else if pl.snow[0] > 0.5 { -1.0 } else { 0.0 }),
+            water,
             sea: self.sea,
             haze: w.haze,
             snow: [pl.snow[0], f.origin.y + pl.snow[1], pl.snow[2]],
@@ -760,6 +746,53 @@ impl Land {
         r.resize(size);
         r.stream(eye.pos);
         r.render(target, &scene);
+    }
+
+    fn default_water(&self) -> f32 {
+        let pl = self.shot.place;
+        if pl.open_water { 1.0 } else if pl.snow[0] > 0.5 { -1.0 } else { 0.0 }
+    }
+
+    /// Draws a game's frame into `target`.
+    pub fn live(&mut self, target: &wgpu::TextureView, size: [u32; 2], live: &Live) {
+        let mut scratch = std::mem::take(&mut self.scratch);
+        scratch.placed.clear();
+        scratch.particles.clear();
+        scratch.lights.clear();
+        scratch.beams.clear();
+        if let (Some(f), Some(lib)) = (&self.frame, &self.library) {
+            scratch.particles.extend(
+                live.particles
+                    .iter()
+                    .map(|p| Particle { pos: f.world(Vec3::from_array(p.pos)).to_array(), ..*p }),
+            );
+            let sky = live.sky.unwrap_or_else(|| self.sky(f));
+            self.placed(f, lib, live.t, sky.wind, &mut scratch.placed, &mut scratch.particles);
+            for b in live.bodies {
+                let mesh = match b.kind {
+                    Kind::Extra(n) => lib.extras + n as usize,
+                    k => kind_mesh(k),
+                };
+                let axes = props::frame(f.dir(b.ahead), f.dir(b.up));
+                scratch.placed.push(Placed {
+                    mesh,
+                    model: Mat4::from_translation(f.world(b.pos)) * Mat4::from_mat3(axes),
+                    tint: b.tint,
+                });
+            }
+            let mut flash = [0.0f32; 4];
+            if live.flash[3] > 0.0 {
+                let p = f.world(Vec3::new(live.flash[0], live.flash[1], live.flash[2]));
+                flash = [p.x, p.y, p.z, live.flash[3]];
+            }
+            self.effects(f, live.t, &mut scratch.particles, &mut scratch.lights, &mut scratch.beams, &mut flash);
+            let eye = f.world(live.eye);
+            let eye_pos = Vec3::new(eye.x, eye.y.max(self.ground(eye.x, eye.z) + 1.2), eye.z);
+            let eye = view::Eye::facing(eye_pos, f.dir(live.look), f.dir(live.up));
+            let water = live.water.unwrap_or_else(|| self.default_water());
+            self.render_frame(target, size, (eye, live.fov, sky, live.t, flash, water), &scratch);
+        }
+        self.scratch = scratch;
     }
 }
 
@@ -782,53 +815,33 @@ impl crate::stage::Scene for Land {
     }
 
     fn draw(&mut self, _gpu: &Gpu, target: &wgpu::TextureView, size: [u32; 2], t: f32, length: f32) -> Result<(), String> {
-        let (Some(f), Some(lib)) = (&self.frame, &self.library) else { return Ok(()) };
-        let k = (t / length.max(0.1)).clamp(0.0, 1.0);
-        let (eye, at) = self.cam(f, k);
-        let eye_pos = Vec3::new(eye.x, eye.y.max(self.ground(eye.x, eye.z) + 1.2), eye.z);
-        let look = (at - eye_pos).normalize_or(Vec3::Z);
-        let eye = view::Eye { pos: eye_pos, yaw: look.x.atan2(-look.z), pitch: look.y.asin(), roll: 0.0 };
-        let sky = self.sky(f);
-        let mut particles = Vec::new();
-        let mut lights = Vec::new();
-        let mut beams = Vec::new();
-        let mut flash = [0.0f32; 4];
-        let placed = self.placed(f, lib, t, &mut particles);
-        self.effects(f, t, &mut particles, &mut lights, &mut beams, &mut flash);
-        if let Some(g) = self.shot.gunfire {
-            let p = f.world(g);
-            let beat = (t * 1.3).floor() as u32;
-            let age = (t * 1.3).fract();
-            if dice(beat, 7) > 0.45 && age < 0.25 {
-                flash = [p.x, p.y, p.z, 3.0 * (1.0 - age / 0.25)];
+        let mut scratch = std::mem::take(&mut self.scratch);
+        scratch.placed.clear();
+        scratch.particles.clear();
+        scratch.lights.clear();
+        scratch.beams.clear();
+        if let (Some(f), Some(lib)) = (&self.frame, &self.library) {
+            let k = (t / length.max(0.1)).clamp(0.0, 1.0);
+            let (eye, at) = self.cam(f, k);
+            let eye_pos = Vec3::new(eye.x, eye.y.max(self.ground(eye.x, eye.z) + 1.2), eye.z);
+            let look = (at - eye_pos).normalize_or(Vec3::Z);
+            let eye = view::Eye { pos: eye_pos, yaw: look.x.atan2(-look.z), pitch: look.y.asin(), roll: 0.0 };
+            let sky = self.sky(f);
+            let mut flash = [0.0f32; 4];
+            self.placed(f, lib, t, sky.wind, &mut scratch.placed, &mut scratch.particles);
+            self.effects(f, t, &mut scratch.particles, &mut scratch.lights, &mut scratch.beams, &mut flash);
+            if let Some(g) = self.shot.gunfire {
+                let p = f.world(g);
+                let beat = (t * 1.3).floor() as u32;
+                let age = (t * 1.3).fract();
+                if dice(beat, 7) > 0.45 && age < 0.25 {
+                    flash = [p.x, p.y, p.z, 3.0 * (1.0 - age / 0.25)];
+                }
             }
+            let water = self.default_water();
+            self.render_frame(target, size, (eye, self.shot.camera.fov, sky, t, flash, water), &scratch);
         }
-        let sea = self.sea_level(f);
-        let w = self.shot.weather;
-        let pl = self.shot.place;
-        let scene = render::Scene {
-            eye,
-            fov: self.shot.camera.fov,
-            sky,
-            time: 300.0 + t,
-            rocks: &[],
-            props: &placed,
-            beams: &beams,
-            lights: &lights,
-            particles: &particles,
-            flash,
-            water: if pl.open_water { 1.0 } else if pl.snow[0] > 0.5 { -1.0 } else { 0.0 },
-            sea,
-            haze: w.haze,
-            snow: [pl.snow[0], f.origin.y + pl.snow[1], pl.snow[2]],
-            exposure: self.shot.exposure,
-            grade: self.shot.grade,
-        };
-        let Some(r) = self.renderer.as_mut() else { return Ok(()) };
-        r.fx = self.fx;
-        r.resize(size);
-        r.stream(eye.pos);
-        r.render(target, &scene);
+        self.scratch = scratch;
         Ok(())
     }
 }

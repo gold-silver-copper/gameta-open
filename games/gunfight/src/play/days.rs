@@ -935,11 +935,12 @@ impl Play {
                     // ends in three dots, inside the width.
                     rows.truncate(most);
                     if let Some(last) = rows.last_mut() {
+                        let dot = GRID * scale;
+                        let extra = 4.0 * window::font::ADVANCE as f32 * dot;
                         while !last.is_empty()
-                            && gunfight_draw::text_width(&format!("{last} ..."), GRID * scale) > wide
+                            && gunfight_draw::text_width(last, dot) + extra > wide
                         {
-                            let cut = last.rfind(' ').unwrap_or(0);
-                            last.truncate(cut);
+                            last.truncate(last.rfind(' ').unwrap_or(0));
                         }
                         last.push_str(" ...");
                     }
@@ -1189,20 +1190,21 @@ impl Play {
 
 /// `text` broken at spaces into lines no wider than `wide` at `scale`.
 fn wrap(text: &str, scale: f32, wide: f32) -> Vec<String> {
+    let dot = GRID * scale;
     let mut lines: Vec<String> = Vec::new();
     for word in text.split_whitespace() {
-        let longer = match lines.last() {
-            Some(last) if !last.is_empty() => format!("{last} {word}"),
-            _ => word.to_owned(),
-        };
-        if gunfight_draw::text_width(&longer, GRID * scale) <= wide || lines.is_empty() {
-            match lines.last_mut() {
-                Some(last) => *last = longer,
-                None => lines.push(longer),
+        if let Some(last) = lines.last_mut() {
+            let prev = last.len();
+            if !last.is_empty() {
+                last.push(' ');
             }
-        } else {
-            lines.push(word.to_owned());
+            last.push_str(word);
+            if gunfight_draw::text_width(last, dot) <= wide {
+                continue;
+            }
+            last.truncate(prev);
         }
+        lines.push(word.to_owned());
     }
     lines
 }

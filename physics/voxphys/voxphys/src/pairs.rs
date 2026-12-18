@@ -104,7 +104,7 @@ impl<K: Key> Physics<K> {
                 boxes.push((id, lo, hi, fixed(id)));
             }
         }
-        boxes.sort_by(|a, b| a.1.x.total_cmp(&b.1.x).then(a.0.cmp(&b.0)));
+        boxes.sort_unstable_by(|a, b| a.1.x.total_cmp(&b.1.x).then(a.0.cmp(&b.0)));
         // The pushed ones' places among them.
         let pushed: Vec<usize> = (0..boxes.len())
             .filter(|i| boxes.get(*i).is_some_and(|b| !b.3))
@@ -147,7 +147,7 @@ impl<K: Key> Physics<K> {
                 pairs.extend(meet((a, alo, ahi), (*b, *blo, *bhi)));
             }
         }
-        pairs.sort();
+        pairs.sort_unstable();
         pairs
     }
 
@@ -261,7 +261,7 @@ impl<K: Key> Physics<K> {
                 found.push(Found { a, b, patches });
             }
         }
-        found.sort_by_key(|x| (x.a, x.b));
+        found.sort_unstable_by_key(|x| (x.a, x.b));
         self.joined = Some(joined);
         (found, tally)
     }
@@ -499,7 +499,7 @@ impl<K: Key> Physics<K> {
             .flat_map(|o| near.0.get(o).into_iter().flatten().copied())
             .filter(|o| *o != a && *o != b)
             .collect();
-        others.sort();
+        others.sort_unstable();
         others.dedup();
         others
             .into_iter()
@@ -844,12 +844,7 @@ fn meet<K>(
         let mut patches = contact::patches((&mut side_b, &mut side_a), around, turned, voxel);
         for p in &mut patches {
             p.normal = -p.normal;
-            for t in &mut p.points {
-                t.normal = -t.normal;
-                t.materials = (t.materials.1, t.materials.0);
-                t.voxels = (t.voxels.1, t.voxels.0);
-            }
-            for t in &mut p.bearing {
+            for t in p.points.iter_mut().chain(&mut p.bearing) {
                 t.normal = -t.normal;
                 t.materials = (t.materials.1, t.materials.0);
                 t.voxels = (t.voxels.1, t.voxels.0);

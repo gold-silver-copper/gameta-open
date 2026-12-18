@@ -348,16 +348,6 @@ impl Mass {
         }
     }
 
-    /// Whether the car can reach it: it comes within six metres of the street.
-    pub fn solid(&self) -> bool {
-        self.bottom < self.street + 6.0
-    }
-
-    /// From its middle to the furthest it reaches each way on the map.
-    pub fn reach(&self) -> DVec2 {
-        self.half * self.taper.max(1.0)
-    }
-
 }
 
 /// One building: its lot on the map (everything of it stands inside), what
@@ -375,8 +365,6 @@ pub struct Raised {
     pub buildings: Vec<Building>,
     pub masses: Vec<Mass>,
     pub lamps: Vec<Lamp>,
-    /// The kind that leads each block (none where nothing can stand).
-    pub leads: Vec<Option<Kind>>,
 }
 
 /// A piece of ground on the map: its middle, and half its size.
@@ -2681,8 +2669,8 @@ pub fn raise(city: &City) -> Raised {
         buildings: Vec::new(),
         masses: Vec::new(),
         lamps: Vec::new(),
-        leads: vec![None; blocks.len()],
     };
+    let mut leads: Vec<Option<Kind>> = vec![None; blocks.len()];
     // Each block's ground, and whether all of it is clear.
     let ground: Vec<Option<Rect>> = blocks
         .iter()
@@ -2716,24 +2704,24 @@ pub fn raise(city: &City) -> Raised {
             }
         };
     use District::*;
-    land(&mut out.leads, Kind::Spire, &|b, r| {
+    land(&mut leads, Kind::Spire, &|b, r| {
         (b.district == Downtown && r.h.min_element() >= 17.0).then(|| -r.c.distance(centre))
     });
-    land(&mut out.leads, Kind::Square, &|b, r| {
+    land(&mut leads, Kind::Square, &|b, r| {
         (b.district == OldTown && r.h.min_element() >= 14.0 && r.h.max_element() < 70.0)
             .then(|| -r.c.distance(old))
     });
-    land(&mut out.leads, Kind::Stadium, &|b, r| {
+    land(&mut leads, Kind::Stadium, &|b, r| {
         (!matches!(b.district, Downtown | OldTown | Park) && r.h.min_element() >= 44.0)
             .then(|| r.h.min_element() - (r.h.max_element() - 85.0).max(0.0))
     });
-    land(&mut out.leads, Kind::PowerPlant, &|b, r| {
+    land(&mut leads, Kind::PowerPlant, &|b, r| {
         (matches!(b.district, Industrial | Docks)
             && r.h.min_element() >= 28.0
             && r.h.max_element() >= 42.0)
             .then_some(r.h.x * r.h.y)
     });
-    land(&mut out.leads, Kind::Station, &|b, r| {
+    land(&mut leads, Kind::Station, &|b, r| {
         (matches!(
             b.district,
             Midtown | Residential | OldTown | Downtown | Waterfront
@@ -2753,7 +2741,7 @@ pub fn raise(city: &City) -> Raised {
                 .collect()
         })
         .collect();
-    let mut campanile = out.leads.contains(&Some(Kind::Square));
+    let mut campanile = leads.contains(&Some(Kind::Square));
     for (i, block) in blocks.iter().enumerate() {
         let Some(rect) = ground.get(i).copied().flatten() else {
             continue;
@@ -2761,14 +2749,14 @@ pub fn raise(city: &City) -> Raised {
         let clear = whole.get(i) == Some(&true);
         let mut draw = Rng::stream(city.seed.into(), 0xb10c, i as u64);
         let options = palette(block.district);
-        let lead = match out.leads.get(i).copied().flatten() {
+        let lead = match leads.get(i).copied().flatten() {
             Some(kind) => kind,
             None => {
                 let near: Vec<Kind> = beside
                     .get(i)
                     .into_iter()
                     .flatten()
-                    .filter_map(|&j| out.leads.get(j).copied().flatten())
+                    .filter_map(|&j| leads.get(j).copied().flatten())
                     .collect();
                 let fits = |k: Kind| {
                     !k.whole()
@@ -2795,7 +2783,7 @@ pub fn raise(city: &City) -> Raised {
                 kind
             }
         };
-        if let Some(slot) = out.leads.get_mut(i) {
+        if let Some(slot) = leads.get_mut(i) {
             *slot = Some(lead);
         }
         // The block's lots, each with the way it faces and what stands on it.

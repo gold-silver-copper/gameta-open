@@ -71,11 +71,28 @@ impl Ui<'_> {
             return t.to_owned();
         }
         self.app.cuts.push(t.to_owned());
-        let mut s: String = t.to_owned();
-        while !s.is_empty() && self.width(&format!("{s}…"), size) > w {
-            s.pop();
-        }
-        format!("{}…", s.trim_end())
+        let mut s = String::with_capacity(t.len() + '…'.len_utf8());
+        let mut fits = |this: &mut Self, end: usize| {
+            s.clear();
+            s.push_str(t.get(..end).unwrap_or_default());
+            s.push('…');
+            this.width(&s, size) <= w
+        };
+        let byte_at = |n| t.char_indices().nth(n).map_or(t.len(), |(i, _)| i);
+        let end = if !t.contains('_') && !t.contains("×10^") {
+            let (mut lo, mut hi) = (0, t.chars().count());
+            while lo < hi {
+                let mid = lo + (hi - lo).div_ceil(2);
+                if fits(self, byte_at(mid)) { lo = mid; } else { hi = mid - 1; }
+            }
+            byte_at(lo)
+        } else {
+            t.char_indices().rev().map(|(i, _)| i).find(|&i| i == 0 || fits(self, i)).unwrap_or(0)
+        };
+        s.clear();
+        s.push_str(t.get(..end).unwrap_or_default().trim_end());
+        s.push('…');
+        s
     }
     pub(crate) fn panel(&mut self, r: Rect, c: Rgb, alpha: f32) {
         fill(&mut self.under, r, 10., c, alpha, 0.);
@@ -1634,14 +1651,16 @@ pub(crate) fn wrap(ui: &mut Ui, text: &str, size: f32, w: f32, most: usize) -> V
     let mut line = String::new();
     let mut words = text.split_whitespace().peekable();
     for word in words.by_ref() {
-        let tried = if line.is_empty() {
-            word.to_owned()
+        if line.is_empty() {
+            line.push_str(word);
         } else {
-            format!("{line} {word}")
-        };
-        if ui.width(&tried, size) <= w || line.is_empty() {
-            line = tried;
-        } else {
+            let prev = line.len();
+            line.push(' ');
+            line.push_str(word);
+            if ui.width(&line, size) <= w {
+                continue;
+            }
+            line.truncate(prev);
             lines.push(std::mem::replace(&mut line, word.to_owned()));
         }
         if lines.len() == most {
@@ -1653,7 +1672,8 @@ pub(crate) fn wrap(ui: &mut Ui, text: &str, size: f32, w: f32, most: usize) -> V
     } else if (words.peek().is_some() || !line.is_empty())
         && let Some(last) = lines.last_mut()
     {
-        let cut = ui.fit(&format!("{last} …"), size, w);
+        last.push_str(" …");
+        let cut = ui.fit(last, size, w);
         *last = cut;
     }
     lines

@@ -27,11 +27,10 @@
 //! basses on every kick by riding their strip levels; [`Music::gain`]
 //! gates the master on a breath and fades the end.
 
-use engine::music::{BAR, S16, Score, T, humanize, pitch, since};
+use engine::music::{BAR, S16, Score, T, envelope, humanize, make_track, pitch};
 use score as song;
-use score::inst as instruments;
 use score::seq as mixer;
-use score::{Note, Song, Track};
+use score::{Note, Song};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 118.0;
@@ -1169,20 +1168,16 @@ fn parts() -> &'static Parts {
 pub fn song() -> Song {
     let p = parts();
     let bars = SONG_BARS as u32;
-    let mut tracks = Vec::new();
-    for (i, t) in TRACKS.iter().enumerate() {
-        let Some(instrument) = instruments::Instrument::named(t.inst) else {
-            eprintln!("music: no instrument {}", t.inst);
-            continue;
-        };
-        let mut track = Track::new(i as u64 + 1, t.name, instrument);
-        track.pan = t.pan;
-        track.room = t.room;
-        track.mono = t.mono;
-        track.strip.level = t.level;
-        track.set_notes(p.of(i).to_vec());
-        tracks.push(track);
-    }
+    let tracks = TRACKS
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| {
+            make_track(
+                (i as u64 + 1, t.name, t.inst, t.pan, t.room, t.level, t.mono),
+                p.of(i).to_vec(),
+            )
+        })
+        .collect();
     Song {
         bpm: BPM,
         bus: song::Bus {
@@ -1257,11 +1252,7 @@ fn events() -> &'static Events {
 
 pub fn pulse(t: f64) -> Pulse {
     let e = events();
-    let env = |list: &[f64], rate: f64| {
-        since(list, t)
-            .map(|a| (-a * rate).exp() as f32)
-            .unwrap_or(0.0)
-    };
+    let env = |list: &[f64], rate: f64| envelope(list, t, rate);
     let bar = (t / BAR_SECONDS).floor().max(0.0) as u32;
     let in_bar = (t / BAR_SECONDS).fract();
     let mut orbit = [0.0; 8];
@@ -1349,47 +1340,31 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{Pump, SR, Spectrum};
+    use engine::music::{SR, render_slice, render_spectrum, rms, silent_parts};
     use score::Sound;
-    use std::sync::Arc;
-
-    fn rms(buf: &[f32]) -> f32 {
-        (buf.iter().map(|x| x * x).sum::<f32>() / buf.len().max(1) as f32).sqrt()
-    }
 
     /// Each part, soloed in a bar where the score has it play, is heard.
     #[test]
     fn every_part_sounds() {
         let s = song();
         assert_eq!(s.tracks.len(), PARTS, "every instrument exists");
-        let mut quiet = Vec::new();
-        for part in 0..PARTS {
-            let Some(first) = parts().of(part).iter().map(|n| n.at / BAR).min() else {
-                quiet.push((TRACKS.get(part).map(|t| t.name), 0.0));
-                continue;
-            };
-            let mut seq = mixer::Seq::of(&s);
-            seq.warm();
-            for t in &mut seq.tracks {
-                t.strip.mute = t.id != part as u64 + 1;
-            }
-            seq.seek(f64::from(first) * 4.0 - 0.25);
-            // Four bars (Neptune is slow); heard = its loudest tenth of a
-            // second, so a sparse part counts as much as a busy one.
-            let mut buf = vec![0.0f32; (SR * 8.0) as usize * 2];
-            play::Render::render(&mut seq, &mut buf);
-            let level = buf
-                .chunks((SR * 0.1) as usize * 2)
-                .map(rms)
-                .fold(0.0, f32::max);
-            println!(
-                "{:>8} from bar {first:>3}: rms {level:.4}",
-                TRACKS.get(part).map_or("?", |t| t.name)
-            );
-            if level < 0.003 {
-                quiet.push((TRACKS.get(part).map(|t| t.name), level));
-            }
-        }
+        // Four bars (Neptune is slow); heard = its loudest tenth of a
+        // second, so a sparse part counts as much as a busy one.
+        let quiet = silent_parts(
+            &s,
+            (0..PARTS).map(|part| {
+                let seek = parts()
+                    .of(part)
+                    .iter()
+                    .map(|n| n.at / BAR)
+                    .min()
+                    .map(|first| f64::from(first) * 4.0 - 0.25);
+                (part as u64 + 1, seek)
+            }),
+            8.0,
+            0.003,
+            |buf| buf.chunks((SR * 0.1) as usize * 2).map(rms).fold(0.0, f32::max),
+        );
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 
@@ -1397,11 +1372,7 @@ mod tests {
     /// the song time it belongs to.
     #[test]
     fn spectrum_follows_the_render() {
-        let spectrum = Arc::new(Spectrum::default());
-        let mut pump = Pump::new(&Music, spectrum.clone());
-        pump.seek_seconds(30.0);
-        let mut buf = vec![0.0f32; SR as usize * 2];
-        play::Render::render(&mut pump, &mut buf);
+        let spectrum = render_spectrum(&Music, 30.0, 1.0);
         let levels = spectrum.at(30.5);
         assert!(levels.iter().any(|l| *l > 0.05), "levels {levels:?}");
         assert!(spectrum.at(60.0).iter().all(|l| *l == 0.0));
@@ -1414,11 +1385,8 @@ mod tests {
         let breaths: Vec<u32> = (0..SONG_BARS as u32).filter(|&b| sec(b).breath).collect();
         assert_eq!(breaths, [27, 47, 85]);
         for bar in breaths {
-            let mut pump = Pump::new(&Music, Arc::new(Spectrum::default()));
-            pump.seek_seconds(f64::from(bar) * BAR_SECONDS);
             let beat = (SR * 0.5) as usize * 2;
-            let mut buf = vec![0.0f32; beat * 5];
-            play::Render::render(&mut pump, &mut buf);
+            let buf = render_slice(&Music, f64::from(bar) * BAR_SECONDS, 2.5);
             let played = rms(buf.get(..beat * 3).unwrap_or(&[]));
             let breath = rms(buf.get(beat * 3 + beat / 4..beat * 4).unwrap_or(&[]));
             let drop = rms(buf.get(beat * 4..).unwrap_or(&[]));

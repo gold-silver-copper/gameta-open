@@ -72,10 +72,12 @@ impl Bins {
 
     /// Files thing `id` under every bin its box `area` touches.
     pub fn add(&mut self, area: Rect, id: u32) {
-        let cells: Vec<usize> = self.cells(area).collect();
-        for c in cells {
-            if let Some(bin) = self.bins.get_mut(c) {
-                bin.push(id);
+        let ((i0, j0), (i1, j1)) = (self.bin(area.lo), self.bin(area.hi));
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                if let Some(bin) = self.bins.get_mut(j * self.columns + i) {
+                    bin.push(id);
+                }
             }
         }
     }

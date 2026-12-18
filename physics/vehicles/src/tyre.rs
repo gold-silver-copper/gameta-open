@@ -199,11 +199,6 @@ impl Tyre {
             impulse / dt
         }
         .clamp(0.0, MOST_LOAD);
-        // The body the tyre stands on, if not the terrain: its surface's motion and material.
-        let other = (on != BodyId::WORLD)
-            .then(|| sim.body(on))
-            .flatten()
-            .map(|b| (b.clone(), b.collider.as_ref().map(|c| c.material)));
         let Some(rim) = sim.body(self.rim) else {
             return Ok(());
         };
@@ -223,11 +218,22 @@ impl Tyre {
         let crown_at = centre + down * (s.radius - s.crown) - up * s.crown;
         let sphere = centre - up * s.radius;
         let at = sphere.lerp(crown_at, tread);
-        let (grip, under) = match &other {
+        // The body the tyre stands on, if not the terrain: its surface's motion and material.
+        let other = (on != BodyId::WORLD)
+            .then(|| sim.body(on))
+            .flatten()
+            .map(|b| {
+                (
+                    b.is_dynamic(),
+                    b.point_velocity(at),
+                    b.collider.as_ref().map(|c| c.material),
+                )
+            });
+        let (grip, under) = match other {
             None => (ground.grip(at.x, at.z), DVec3::ZERO),
             // On a body: its own material's friction, firm, and slip measured against its
             // surface, so a tyre on a moving platform reads the platform's motion, not its own.
-            Some((b, material)) => (
+            Some((_, vel, material)) => (
                 Grip {
                     // A tyre's own collider is frictionless (its grip is this model), so tyre
                     // on tyre grips as rubber on rubber.
@@ -241,7 +247,7 @@ impl Tyre {
                     firmness: 1.0,
                     rolling: 0.015,
                 },
-                b.point_velocity(at),
+                vel,
             ),
         };
         let patch = hub + spin.cross(at - centre) - under;
@@ -335,7 +341,7 @@ impl Tyre {
         sim.apply_force(self.rim, drag, centre)?;
         // A body under the tyre takes the same pull the other way: driving onto a loose box
         // pushes the box back.
-        if other.as_ref().is_some_and(|(b, _)| b.is_dynamic()) {
+        if other.is_some_and(|(dynamic, ..)| dynamic) {
             // Each force's reaction acts where the force does, so no moment is left over.
             sim.apply_torque(on, -moment)?;
             sim.apply_force(on, -pull, at)?;

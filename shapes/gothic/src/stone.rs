@@ -361,15 +361,20 @@ impl Builder {
 
     /// A flat face: its corners counter-clockwise seen from its front.
     pub fn face(&mut self, pts: &[Vec3]) {
+        self.emit_face(pts, false);
+    }
+
+    fn emit_face(&mut self, pts: &[Vec3], rev: bool) {
         let n = normal_of(pts).normalize_or_zero();
         if n == Vec3::ZERO || pts.len() < 3 {
             return;
         }
+        let n = if rev { -n } else { n };
         let normal = [snorm8(n.x), snorm8(n.y), snorm8(n.z), 0];
         let (mat, tint, uv, origin) = (self.mat, self.tint, self.uv, self.origin);
         let mesh = self.mesh();
         let first = mesh.vertices.len() as u32;
-        mesh.vertices.extend(pts.iter().map(|&p| Vertex {
+        let vertex = |p: Vec3| Vertex {
             pos: (p + origin).into(),
             normal,
             uv: uv.map_or([0.0; 2], |f| {
@@ -378,7 +383,12 @@ impl Builder {
             }),
             mat,
             tint,
-        }));
+        };
+        if rev {
+            mesh.vertices.extend(pts.iter().rev().copied().map(vertex));
+        } else {
+            mesh.vertices.extend(pts.iter().copied().map(vertex));
+        }
         for i in 1..pts.len() as u32 - 1 {
             mesh.indices.extend([first, first + i, first + i + 1]);
         }
@@ -408,19 +418,15 @@ impl Builder {
         }
         self.piece();
         let up = top.iter().sum::<Vec3>() - base.iter().sum::<Vec3>();
-        let (base, top): (Vec<Vec3>, Vec<Vec3>) = if normal_of(base).dot(up) < 0.0 {
-            (
-                base.iter().rev().copied().collect(),
-                top.iter().rev().copied().collect(),
-            )
-        } else {
-            (base.to_vec(), top.to_vec())
-        };
-        self.face(&top);
-        let under: Vec<Vec3> = base.iter().rev().copied().collect();
-        self.face(&under);
-        for ((a, b), (ta, tb)) in edges(&base).zip(edges(&top)) {
-            self.quad(a, b, tb, ta);
+        let flip = normal_of(base).dot(up) < 0.0;
+        self.emit_face(top, flip);
+        self.emit_face(base, !flip);
+        for ((a, b), (ta, tb)) in edges(base).zip(edges(top)) {
+            if flip {
+                self.quad(b, a, ta, tb);
+            } else {
+                self.quad(a, b, tb, ta);
+            }
         }
     }
 
@@ -431,43 +437,40 @@ impl Builder {
         }
         self.piece();
         let centre = base.iter().sum::<Vec3>() / base.len() as f32;
-        let base: Vec<Vec3> = if normal_of(base).dot(apex - centre) < 0.0 {
-            base.iter().rev().copied().collect()
-        } else {
-            base.to_vec()
-        };
-        let under: Vec<Vec3> = base.iter().rev().copied().collect();
-        self.face(&under);
-        for (a, b) in edges(&base) {
-            self.face(&[a, b, apex]);
+        let flip = normal_of(base).dot(apex - centre) < 0.0;
+        self.emit_face(base, !flip);
+        for (a, b) in edges(base) {
+            if flip {
+                self.face(&[b, a, apex]);
+            } else {
+                self.face(&[a, b, apex]);
+            }
         }
     }
 
     /// A box between two corners.
     pub fn block(&mut self, lo: Vec3, hi: Vec3) {
         let (lo, hi) = (lo.min(hi), lo.max(hi));
-        self.prism(
-            &[
-                Vec3::new(lo.x, lo.y, lo.z),
-                Vec3::new(lo.x, lo.y, hi.z),
-                Vec3::new(hi.x, lo.y, hi.z),
-                Vec3::new(hi.x, lo.y, lo.z),
-            ],
-            Vec3::Y * (hi.y - lo.y),
-        );
+        let base = [
+            Vec3::new(lo.x, lo.y, lo.z),
+            Vec3::new(lo.x, lo.y, hi.z),
+            Vec3::new(hi.x, lo.y, hi.z),
+            Vec3::new(hi.x, lo.y, lo.z),
+        ];
+        let off = Vec3::Y * (hi.y - lo.y);
+        self.taper(&base, &base.map(|p| p + off));
     }
 
     /// A box in a frame: between `(x0, y0, z0)` and `(x1, y1, z1)` in its axes.
     pub fn block_in(&mut self, f: &Frame, lo: Vec3, hi: Vec3) {
-        self.prism(
-            &[
-                f.at(Vec2::new(lo.x, lo.y), lo.z),
-                f.at(Vec2::new(hi.x, lo.y), lo.z),
-                f.at(Vec2::new(hi.x, hi.y), lo.z),
-                f.at(Vec2::new(lo.x, hi.y), lo.z),
-            ],
-            f.z * (hi.z - lo.z),
-        );
+        let base = [
+            f.at(Vec2::new(lo.x, lo.y), lo.z),
+            f.at(Vec2::new(hi.x, lo.y), lo.z),
+            f.at(Vec2::new(hi.x, hi.y), lo.z),
+            f.at(Vec2::new(lo.x, hi.y), lo.z),
+        ];
+        let off = f.z * (hi.z - lo.z);
+        self.taper(&base, &base.map(|p| p + off));
     }
 
     /// An upright prism on a regular polygon: `n` sides, a corner `r`
@@ -499,7 +502,12 @@ impl Builder {
                 .map_or(0, |(i, _)| i)
         };
         let turns = [far(|p| p.x), far(|p| p.y), far(|p| -p.x), far(|p| -p.y)];
-        let mut tris: Vec<[Vec2; 3]> = Vec::new();
+        let mut emit_tri = |a: Vec2, b: Vec2, c: Vec2| {
+            if (b - a).perp_dot(c - a) >= 1e-6 {
+                self.face(&[f.at(a, z1), f.at(b, z1), f.at(c, z1)]);
+                self.face(&[f.at(c, z0), f.at(b, z0), f.at(a, z0)]);
+            }
+        };
         let n = hole.len();
         for (k, corner) in corners.into_iter().enumerate() {
             let (Some(&from), Some(&to)) = (turns.get(k), turns.get((k + 1) % 4)) else {
@@ -509,22 +517,15 @@ impl Builder {
             while i != to {
                 let next = (i + 1) % n;
                 if let (Some(&a), Some(&b)) = (hole.get(i), hole.get(next)) {
-                    tris.push([b, a, corner]);
+                    emit_tri(b, a, corner);
                 }
                 i = next;
             }
             // Between this corner's fan and the last one's.
             let before = corners.get((k + 3) % 4).copied().unwrap_or(corner);
             if let Some(&h) = hole.get(from) {
-                tris.push([before, corner, h]);
+                emit_tri(before, corner, h);
             }
-        }
-        for [a, b, c] in tris {
-            if (b - a).perp_dot(c - a) < 1e-6 {
-                continue;
-            }
-            self.face(&[f.at(a, z1), f.at(b, z1), f.at(c, z1)]);
-            self.face(&[f.at(c, z0), f.at(b, z0), f.at(a, z0)]);
         }
         for (a, b) in edges(hole) {
             self.quad(f.at(a, z1), f.at(b, z1), f.at(b, z0), f.at(a, z0));
@@ -623,14 +624,12 @@ impl Builder {
     /// keystone over `key`, `w` wide and `d` deep (a diagonal; an arch
     /// across a bay is two ribs, from its ends to its middle).
     pub fn rib(&mut self, from: Vec2, key: Vec2, spring: f32, rise: f32, w: f32, d: f32) {
-        let n = 10;
-        let path: Vec<Vec3> = (0..=n)
-            .map(|i| {
-                let t = i as f32 / n as f32;
-                let p = from.lerp(key, t);
-                Vec3::new(p.x, spring + rise * vault_height(1.0 - t) - d * 0.4, p.y)
-            })
-            .collect();
+        const N: usize = 10;
+        let path: [Vec3; N + 1] = std::array::from_fn(|i| {
+            let t = i as f32 / N as f32;
+            let p = from.lerp(key, t);
+            Vec3::new(p.x, spring + rise * vault_height(1.0 - t) - d * 0.4, p.y)
+        });
         let across = (key - from).perp().normalize_or(Vec2::X);
         self.bar(&path, Vec3::new(across.x, 0.0, across.y), w, d, false);
     }

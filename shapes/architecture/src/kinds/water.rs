@@ -43,19 +43,13 @@ const STONES: [[u8; 3]; 5] = [
 ];
 
 fn stone(rng: &mut Rng) -> [u8; 3] {
-    STONES
-        .get(rng.below(STONES.len()))
-        .copied()
-        .unwrap_or([190; 3])
+    rng.pick(&STONES).copied().unwrap_or([190; 3])
 }
 
 const WOODS: [[u8; 3]; 3] = [[74, 50, 32], [58, 40, 26], [92, 64, 40]];
 
 fn wood(rng: &mut Rng) -> [u8; 3] {
-    WOODS
-        .get(rng.below(WOODS.len()))
-        .copied()
-        .unwrap_or([70, 50, 30])
+    rng.pick(&WOODS).copied().unwrap_or([70, 50, 30])
 }
 
 /// The curve of a bridge's arches.

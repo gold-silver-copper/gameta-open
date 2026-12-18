@@ -121,7 +121,8 @@ struct Layout {
     capacity: usize,
     details: usize,
     paired: bool,
-    buttons: Vec<(Hit, Vec2, Vec2)>,
+    buttons: [(Hit, Vec2, Vec2); 6],
+    button_count: usize,
 }
 
 impl Layout {
@@ -172,17 +173,21 @@ impl Layout {
                 vec2(width, line),
             )
         };
-        let mut buttons = Vec::new();
+        let mut buttons = [(Hit::Close, Vec2::ZERO, Vec2::ZERO); 6];
+        let mut button_count = 0;
+        let mut push_btn = |hit, (at, size)| {
+            if let Some(slot) = buttons.get_mut(button_count) {
+                *slot = (hit, at, size);
+                button_count += 1;
+            }
+        };
         for (n, sign) in (0u8..).zip(Sign::PENCIL) {
-            let (at, size) = row(n);
-            buttons.push((Hit::Sign(sign), at, size));
+            push_btn(Hit::Sign(sign), row(n));
         }
         if several {
-            let (at, size) = row(if paired { 6 } else { 8 });
-            buttons.push((Hit::Next, at, size));
+            push_btn(Hit::Next, row(if paired { 6 } else { 8 }));
         }
-        let (close, size) = row(if paired { 7 } else { 10 });
-        buttons.push((Hit::Close, close, size));
+        push_btn(Hit::Close, row(if paired { 7 } else { 10 }));
         Self {
             board: (at, outer),
             paper: (paper + snap(vec2(0.0, (tall - sheet.y) / 2.0)), sheet),
@@ -198,6 +203,7 @@ impl Layout {
             details,
             paired,
             buttons,
+            button_count,
         }
     }
 
@@ -213,8 +219,12 @@ impl Layout {
             .then(|| vec2(self.lo.x + off.x, self.hi.y - off.y))
     }
 
+    fn buttons(&self) -> &[(Hit, Vec2, Vec2)] {
+        self.buttons.get(..self.button_count).unwrap_or_default()
+    }
+
     fn hit(&self, pixel: Vec2) -> Option<Hit> {
-        self.buttons
+        self.buttons()
             .iter()
             .find(|(_, at, size)| inside(pixel, *at, *size))
             .map(|(hit, ..)| *hit)
@@ -556,7 +566,7 @@ impl Atlas {
             words(quads, at + vec2(0., l.line), l.font, INK, report.message());
             at.y += 3. * l.line;
         }
-        for (hit, at, size) in &l.buttons {
+        for (hit, at, size) in l.buttons() {
             let label = match hit {
                 Hit::Sign(_) => continue,
                 Hit::Next => "next map",
@@ -683,19 +693,27 @@ impl Atlas {
             at.y += step;
         }
 
-        for (hit, at, size) in &l.buttons {
+        for (hit, at, size) in l.buttons() {
             let chosen = *hit == Hit::Sign(self.sign);
             if chosen || cursor.is_some_and(|c| inside(c, *at, *size)) {
                 quads.push(Quad::rect(*at, *size, LIT));
             }
-            let line = match hit {
-                Hit::Sign(s) => format!("{}  {}", s.glyph(), s.name()),
-                Hit::Next if l.paired => "next map".to_owned(),
-                Hit::Next => "next map / phone".to_owned(),
-                Hit::Close => "fold away".to_owned(),
-            };
             let ink = if chosen { INK } else { DIM };
-            words(quads, *at + Vec2::splat(inset), l.font, ink, &line);
+            let pos = *at + Vec2::splat(inset);
+            match hit {
+                Hit::Sign(s) => {
+                    let line = format!("{}  {}", s.glyph(), s.name());
+                    words(quads, pos, l.font, ink, &line);
+                }
+                Hit::Next => words(
+                    quads,
+                    pos,
+                    l.font,
+                    ink,
+                    if l.paired { "next map" } else { "next map / phone" },
+                ),
+                Hit::Close => words(quads, pos, l.font, ink, "fold away"),
+            }
         }
         let (first, hints): (u8, &[&str]) = if l.paired {
             (2, &["left: mark   right: erase"])
@@ -704,8 +722,8 @@ impl Atlas {
         };
         for (n, hint) in (first..).zip(hints) {
             let at = vec2(l.side.x + inset, l.rows_y + f32::from(n) * l.line);
-            let line: String = hint.chars().take(letters).collect();
-            words(quads, at + vec2(0.0, inset), l.font, DIM, &line);
+            let cut = hint.char_indices().nth(letters).map_or(hint.len(), |(i, _)| i);
+            words(quads, at + vec2(0.0, inset), l.font, DIM, hint.get(..cut).unwrap_or(hint));
         }
     }
 
@@ -794,7 +812,7 @@ mod tests {
 
         // A sign chosen in the sidebar marks nothing.
         let (_, at, size) = *l
-            .buttons
+            .buttons()
             .iter()
             .find(|(h, ..)| *h == Hit::Sign(Sign::Warning))
             .unwrap();
@@ -940,7 +958,7 @@ mod tests {
             // The first clipped row and the controls are not addresses.
             let below = last + vec2(0.5 * cell.x, 1.5 * cell.y);
             assert_eq!(atlas.place_under(&world, &l, Some(below)), None);
-            for (hit, at, size) in &l.buttons {
+            for (hit, at, size) in l.buttons() {
                 let centre = *at + *size / 2.0;
                 assert_eq!(l.hit(centre), Some(*hit));
                 assert_eq!(atlas.place_under(&world, &l, Some(centre)), None);

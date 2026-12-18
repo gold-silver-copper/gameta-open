@@ -137,12 +137,12 @@ pub fn select(
             out.visited.push(key);
             match key.children() {
                 Some(children) if split(key) => {
-                    let missing: Vec<Key> =
-                        children.iter().copied().filter(|&c| !built(c)).collect();
-                    if missing.is_empty() {
+                    let before = out.wanted.len();
+                    out.wanted
+                        .extend(children.iter().copied().filter(|&c| !built(c)));
+                    if out.wanted.len() == before {
                         stack.extend(children.iter().rev());
                     } else {
-                        out.wanted.extend(missing);
                         out.drawn.push(key);
                     }
                 }

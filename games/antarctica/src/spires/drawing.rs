@@ -15,6 +15,7 @@ pub use book::Book;
 pub use camera::{Cell, Lens, Photo, Print};
 pub use film::SIZE;
 use glam::{DVec2, Vec3, vec3};
+use std::fmt::Write as _;
 use gpu::{Color, Paint, Rect, rgb};
 
 const CASE: Color = rgb(0x15242c);
@@ -197,21 +198,26 @@ pub(super) fn finder(
     }
     p.pop_clip();
     let (_, _, _, hour, minute) = crate::sky::calendar(time);
-    let reading = match fix.study {
-        Study::Spires => format!("{:.1} / {opening} deg     SIGHT {sight:.0} m", fix.span),
-        Study::Organ => format!("OFFSET {:+.1} deg    RISE {:.1} deg", fix.span, fix.rise),
-        Study::Transit => format!(
-            "{hour:02}:{minute:02} UTC   ACROSS {:+.1}   ABOVE {:+.1} deg",
-            fix.span, fix.rise
-        ),
-    };
-    label(
-        p,
-        cx,
-        r.y * 0.46,
-        &format!("{}    {reading}", fix.study.brief().title.to_uppercase()),
-        ink,
-    );
+    let mut buf = String::with_capacity(64);
+    buf.push_str(fix.study.brief().title);
+    buf.make_ascii_uppercase();
+    buf.push_str("    ");
+    match fix.study {
+        Study::Spires => {
+            let _ = write!(buf, "{:.1} / {opening} deg     SIGHT {sight:.0} m", fix.span);
+        }
+        Study::Organ => {
+            let _ = write!(buf, "OFFSET {:+.1} deg    RISE {:.1} deg", fix.span, fix.rise);
+        }
+        Study::Transit => {
+            let _ = write!(
+                buf,
+                "{hour:02}:{minute:02} UTC   ACROSS {:+.1}   ABOVE {:+.1} deg",
+                fix.span, fix.rise
+            );
+        }
+    }
+    label(p, cx, r.y * 0.46, &buf, ink);
     let prompt = condition
         .as_ref()
         .err()
@@ -224,11 +230,15 @@ pub(super) fn finder(
         if condition.is_ok() { LOCK } else { PAPER },
     );
     let help = match fix.study {
-        Study::Spires => format!("Mouse aim   Q lower   M map   Warmth {warmth:.0}%"),
-        Study::Organ => "Mouse aim   Q move tripod   M map".into(),
-        Study::Transit => "J/K -/+ 5 min   Mouse aim   Q move   M map".into(),
+        Study::Spires => {
+            buf.clear();
+            let _ = write!(buf, "Mouse aim   Q lower   M map   Warmth {warmth:.0}%");
+            buf.as_str()
+        }
+        Study::Organ => "Mouse aim   Q move tripod   M map",
+        Study::Transit => "J/K -/+ 5 min   Mouse aim   Q move   M map",
     };
-    label(p, cx, r.bottom() + r.y * 0.77, &help, BRASS);
+    label(p, cx, r.bottom() + r.y * 0.77, help, BRASS);
 }
 
 const WIDTH: usize = 240;
@@ -411,17 +421,12 @@ impl Plate {
         let cx = screen.w * 0.5;
         let (lat, lon) = antarctica_tiles::proj::to_geo(self.eye.at.x, self.eye.at.y);
         let (yy, mo, day, hh, mm) = crate::sky::calendar(self.time);
-        label(
-            p,
-            cx,
-            r.y * 0.52,
-            &format!(
-                "{}  /  {}    {yy}-{mo:02}-{day:02}  {hh:02}:{mm:02} UTC",
-                self.fix.study.brief().region.to_uppercase(),
-                self.fix.study.brief().title.to_uppercase()
-            ),
-            INK,
-        );
+        let brief = self.fix.study.brief();
+        let mut buf = String::with_capacity(96);
+        let _ = write!(buf, "{}  /  {}", brief.region, brief.title);
+        buf.make_ascii_uppercase();
+        let _ = write!(buf, "    {yy}-{mo:02}-{day:02}  {hh:02}:{mm:02} UTC");
+        label(p, cx, r.y * 0.52, &buf, INK);
         self.landscape(p, r);
         p.outline(r, d, INK);
         for (i, mark) in self.fix.marks.iter().flatten().enumerate() {
@@ -434,21 +439,27 @@ impl Plate {
                 p.line((x + side * 6. * d, y), (x + side * 24. * d, y), d, ORANGE);
             }
         }
-        let reading = match self.fix.study {
-            Study::Spires => format!("{:.1} deg", self.fix.span),
-            Study::Organ => format!("Rise {:.1} deg", self.fix.rise),
-            Study::Transit => format!("Sun +{:.1} deg", self.fix.rise),
-        };
-        let text = format!(
-            "{:.4}S  {:.4}{}   {:.0}m   {reading}   Grid {:.1}   Tilt {:+.1}",
+        buf.clear();
+        let _ = write!(
+            buf,
+            "{:.4}S  {:.4}{}   {:.0}m   ",
             -lat,
             lon.abs(),
             if lon < 0. { "W" } else { "E" },
             self.eye.height,
+        );
+        match self.fix.study {
+            Study::Spires => { let _ = write!(buf, "{:.1} deg", self.fix.span); }
+            Study::Organ => { let _ = write!(buf, "Rise {:.1} deg", self.fix.rise); }
+            Study::Transit => { let _ = write!(buf, "Sun +{:.1} deg", self.fix.rise); }
+        }
+        let _ = write!(
+            buf,
+            "   Grid {:.1}   Tilt {:+.1}",
             self.yaw.to_degrees(),
             self.pitch.to_degrees()
         );
-        label(p, cx, r.bottom() + r.y * 0.30, &text, INK);
+        label(p, cx, r.bottom() + r.y * 0.30, &buf, INK);
         label(
             p,
             cx,

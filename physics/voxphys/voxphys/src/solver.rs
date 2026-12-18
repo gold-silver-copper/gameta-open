@@ -645,8 +645,8 @@ impl Constraint {
     /// rolls most easily), each sample a face a voxel wide.
     fn hysteresis(&self) -> f32 {
         let (t1, t2) = self.tangents;
-        let (mut weight, mut loss, mut at) = (0.0, 0.0, glam::Vec2::ZERO);
-        let mut springs = Vec::new();
+        let (mut weight, mut loss, mut at) = (0.0f32, 0.0f32, glam::Vec2::ZERO);
+        let (mut m_xx, mut m_xy, mut m_yy) = (0.0f32, 0.0f32, 0.0f32);
         for p in self.points.iter().filter(|p| p.slop == 0.0 && p.loss > 0.0) {
             let own = self.samples.get(p.samples.0 as usize..p.samples.1 as usize);
             for x in own.unwrap_or(&[]) {
@@ -654,23 +654,22 @@ impl Constraint {
                 if force > 0.0 {
                     let place = p.ra + x.off;
                     let place = glam::Vec2::new(place.dot(t1), place.dot(t2));
-                    (weight, loss, at) =
-                        (weight + force, loss + force * p.loss, at + place * force);
-                    springs.push((place, force));
+                    weight += force;
+                    loss += force * p.loss;
+                    let d1 = place - at;
+                    at += d1 * (force / weight);
+                    let d2 = place - at;
+                    m_xx += force * d1.x * d2.x;
+                    m_xy += force * d1.x * d2.y;
+                    m_yy += force * d1.y * d2.y;
                 }
             }
         }
         if weight <= 0.0 {
             return 0.0;
         }
-        let at = at / weight;
         let face = self.face / 12.0;
-        let (mut xx, mut xy, mut yy) = (face, 0.0, face);
-        for (place, force) in springs {
-            let d = place - at;
-            let w = force / weight;
-            (xx, xy, yy) = (xx + w * d.x * d.x, xy + w * d.x * d.y, yy + w * d.y * d.y);
-        }
+        let (xx, xy, yy) = (face + m_xx / weight, m_xy / weight, face + m_yy / weight);
         // The spread the narrower way: the least eigenvalue.
         let narrow = 0.5 * (xx + yy) - (0.25 * (xx - yy) * (xx - yy) + xy * xy).sqrt();
         let half_width = (5.0 * narrow.max(0.0)).sqrt();

@@ -7,7 +7,6 @@ publish = false
 
 [dependencies]
 world_gen = { path = "../world_gen" }
-world_art = { path = "../world_art" }
 glam.workspace = true
 
 [build-dependencies]

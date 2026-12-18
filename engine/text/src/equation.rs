@@ -1,5 +1,6 @@
 //! Presentation math in pixel coordinates, positive y down, origin at the left baseline.
 use atlas_format::Math;
+use std::sync::OnceLock;
 use ttf_parser::{
     Face, GlyphId,
     math::{Constants, MathValue},
@@ -61,7 +62,7 @@ impl Layout {
     }
 }
 struct Font<'a> {
-    face: Face<'a>,
+    face: &'a Face<'a>,
     c: Constants<'a>,
     em: f32,
 }
@@ -70,7 +71,11 @@ pub fn layout(tree: &Math, size: f32, display: bool) -> Result<Layout, String> {
     if !size.is_finite() || size <= 0. {
         return Err("invalid equation size".into());
     }
-    let face = Face::parse(super::MATH_FACE, 0).map_err(|e| e.to_string())?;
+    static MATH: OnceLock<Result<Face<'static>, String>> = OnceLock::new();
+    let face = MATH
+        .get_or_init(|| Face::parse(super::MATH_FACE, 0).map_err(|e| e.to_string()))
+        .as_ref()
+        .map_err(Clone::clone)?;
     let c = face
         .tables()
         .math

@@ -315,6 +315,7 @@ pub struct MovingMap {
     col_cache: HashMap<IVec2, CachedCol>,
     active_ccs: Vec<IVec2>,
     prev_active_ccs: Vec<IVec2>,
+    dirty: Vec<(IVec2, usize)>,
     /// The highest voxel + 1 of any.
     pub tallest: u8,
     /// The frame's paints, in their order: each a paint group and a
@@ -447,7 +448,8 @@ impl MovingMap {
         std::mem::swap(&mut self.prev_active_ccs, &mut self.active_ccs);
         self.active_ccs.clear();
         self.active_ccs.reserve(jobs.len());
-        let mut dirty: Vec<(IVec2, usize)> = Vec::new();
+        let mut dirty = std::mem::take(&mut self.dirty);
+        dirty.clear();
         for &slot in &jobs {
             let cc = origin + IVec2::new(slot as i32 % width, slot as i32 / width);
             self.active_ccs.push(cc);
@@ -542,6 +544,7 @@ impl MovingMap {
                 self.col_cache.insert(cc, cached);
             }
         }
+        self.dirty = dirty;
         self.tallest = 0;
         for (k, (&slot, &cc)) in jobs.iter().zip(&self.active_ccs).enumerate() {
             if let Some(c) = self.col_cache.get(&cc) {

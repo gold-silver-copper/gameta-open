@@ -12,7 +12,6 @@ pub enum Align {
 }
 
 /// A laid-out piece: its runs and rules at the origin, its width and height.
-#[derive(Clone)]
 struct Piece {
     runs: Vec<Run>,
     rules: Vec<atlas_text::equation::Rect>,
@@ -118,48 +117,24 @@ fn typeset(text: &str) -> Vec<Inline> {
     out
 }
 
-pub struct Words {
-    setter: Typesetter,
-    kept: HashMap<(String, u32, Kind), Piece>,
-    pub page: Page,
-    /// Where each label and equation was put this frame (left, top, width, height), with its
-    /// text: what the layout's tests read.
-    pub boxes: Vec<([f32; 4], String)>,
-}
+type Cache = HashMap<(u32, Kind), HashMap<String, Piece>>;
 
-impl Words {
-    pub fn new() -> Self {
-        Self {
-            setter: Typesetter::default(),
-            kept: HashMap::new(),
-            page: Page::default(),
-            boxes: Vec::new(),
-        }
-    }
-    pub fn clear(&mut self) {
-        self.page = Page::default();
-        self.boxes.clear();
-        if self.kept.len() > 4000 {
-            self.kept.clear();
-        }
-    }
-    fn piece(
-        &mut self,
-        text: &str,
-        size: f32,
-        kind: Kind,
-        math: Option<&Equation>,
-    ) -> Option<Piece> {
-        let key = (text.to_owned(), size.to_bits(), kind);
-        if let Some(p) = self.kept.get(&key) {
-            return Some(p.clone());
-        }
+fn piece_ref<'a>(
+    setter: &mut Typesetter,
+    kept: &'a mut Cache,
+    text: &str,
+    size: f32,
+    kind: Kind,
+    math: Option<&Equation>,
+) -> Option<&'a Piece> {
+    let bucket = kept.entry((size.to_bits(), kind)).or_default();
+    if !bucket.contains_key(text) {
         let block = match (kind, math) {
             (Kind::Math(_), Some(e)) => Block::Equation(e.clone()),
             (Kind::Bold, _) => Block::Paragraph(vec![Inline::Strong(typeset(text))]),
             _ => Block::Paragraph(typeset(text)),
         };
-        let page = self.setter.page(&[block], 4000., size / 22.).ok()?;
+        let page = setter.page(&[block], 4000., size / 22.).ok()?;
         // An equation is centred in its column: take it back to the left edge.
         let left = page
             .runs
@@ -190,35 +165,70 @@ impl Words {
         } else {
             page.width
         };
-        let p = Piece {
-            runs,
-            rules,
-            width,
-            height: page.height,
-        };
-        self.kept.insert(key, p.clone());
-        Some(p)
+        bucket.insert(
+            text.to_owned(),
+            Piece {
+                runs,
+                rules,
+                width,
+                height: page.height,
+            },
+        );
+    }
+    bucket.get(text)
+}
+
+fn place(page: &mut Page, p: &Piece, x: f32, top: f32, color: [f32; 3]) {
+    for r in &p.runs {
+        let mut r = r.clone();
+        r.color = color;
+        r.vertical = (r.vertical.start + top)..(r.vertical.end + top);
+        for g in &mut r.glyphs {
+            g.x += x;
+            g.baseline += top;
+        }
+        page.runs.push(r);
+    }
+    for &(mut b) in &p.rules {
+        b.x += x;
+        b.y += top;
+        page.rules.push(b);
+    }
+}
+
+pub struct Words {
+    setter: Typesetter,
+    kept: Cache,
+    pub page: Page,
+    /// Where each label and equation was put this frame (left, top, width, height), with its
+    /// text: what the layout's tests read.
+    pub boxes: Vec<([f32; 4], String)>,
+}
+
+impl Words {
+    pub fn new() -> Self {
+        Self {
+            setter: Typesetter::default(),
+            kept: HashMap::new(),
+            page: Page::default(),
+            boxes: Vec::new(),
+        }
+    }
+    pub fn clear(&mut self) {
+        self.page.width = 0.;
+        self.page.height = 0.;
+        self.page.runs.clear();
+        self.page.regions.clear();
+        self.page.rules.clear();
+        self.boxes.clear();
+        if self.kept.values().map(HashMap::len).sum::<usize>() > 4000 {
+            self.kept.clear();
+        }
     }
     /// How wide a label would be.
     pub fn width(&mut self, text: &str, size: f32, bold: bool) -> f32 {
         let kind = if bold { Kind::Bold } else { Kind::Plain };
-        self.piece(text, size, kind, None).map_or(0., |p| p.width)
-    }
-    fn place(&mut self, p: Piece, x: f32, top: f32, color: [f32; 3]) {
-        for mut r in p.runs {
-            r.color = color;
-            r.vertical = (r.vertical.start + top)..(r.vertical.end + top);
-            for g in &mut r.glyphs {
-                g.x += x;
-                g.baseline += top;
-            }
-            self.page.runs.push(r);
-        }
-        for mut b in p.rules {
-            b.x += x;
-            b.y += top;
-            self.page.rules.push(b);
-        }
+        piece_ref(&mut self.setter, &mut self.kept, text, size, kind, None).map_or(0., |p| p.width)
     }
     /// A label with its top at `y`, aligned to `x`; how wide it is.
     pub fn put(
@@ -231,7 +241,7 @@ impl Words {
         bold: bool,
     ) -> f32 {
         let kind = if bold { Kind::Bold } else { Kind::Plain };
-        let Some(p) = self.piece(text, size, kind, None) else {
+        let Some(p) = piece_ref(&mut self.setter, &mut self.kept, text, size, kind, None) else {
             return 0.;
         };
         let w = p.width;
@@ -243,7 +253,7 @@ impl Words {
         if !text.trim().is_empty() {
             self.boxes.push(([x, y, w, size * 1.2], text.to_owned()));
         }
-        self.place(p, x, y, color);
+        place(&mut self.page, p, x, y, color);
         w
     }
     /// An equation of the pack with its top at `y`, at most `width` wide (made smaller to fit);
@@ -257,16 +267,23 @@ impl Words {
         width: f32,
         color: [f32; 3],
     ) -> [f32; 2] {
-        let Some(mut p) = self.piece("", size, Kind::Math(key), Some(e)) else {
+        let kind = Kind::Math(key);
+        let Some(first_w) = piece_ref(&mut self.setter, &mut self.kept, "", size, kind, Some(e))
+            .map(|p| p.width)
+        else {
             return [0.; 2];
         };
-        if p.width > width && p.width > 0. {
-            let fit = (size * width / p.width * 0.98).floor().max(8.);
-            if let Some(q) = self.piece("", fit, Kind::Math(key), Some(e)) {
-                p = q;
+        let mut chosen = size;
+        if first_w > width && first_w > 0. {
+            let fit = (size * width / first_w * 0.98).floor().max(8.);
+            if piece_ref(&mut self.setter, &mut self.kept, "", fit, kind, Some(e)).is_some() {
+                chosen = fit;
             }
         }
-        let size = [p.width, p.height];
+        let Some(p) = piece_ref(&mut self.setter, &mut self.kept, "", chosen, kind, Some(e)) else {
+            return [0.; 2];
+        };
+        let out = [p.width, p.height];
         // Its ink: from the highest glyph's top to the lowest glyph's foot, rules among them.
         let (mut top, mut foot) = (f32::INFINITY, f32::NEG_INFINITY);
         for r in &p.runs {
@@ -283,8 +300,8 @@ impl Words {
             self.boxes
                 .push(([x, y + top, p.width, foot - top], e.plain.clone()));
         }
-        self.place(p, x, y, color);
-        size
+        place(&mut self.page, p, x, y, color);
+        out
     }
 }
 

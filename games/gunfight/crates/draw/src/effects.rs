@@ -577,7 +577,7 @@ impl Effects {
         let pad = Vec2::splat(4.0);
         let view_lo = reg_min - pad;
         let view_hi = reg_max + pad;
-        let mut active: Vec<(Vec3, f32, f32, f32)> = Vec::new();
+        let mut active: Vec<(Vec3, f32, f32, f32, f32, f32)> = Vec::new();
         let mut min_m = Vec2::splat(f32::INFINITY);
         let mut max_m = Vec2::splat(f32::NEG_INFINITY);
         let mut max_z = 0.0f32;
@@ -600,7 +600,7 @@ impl Effects {
             min_m = min_m.min(p - Vec2::splat(r));
             max_m = max_m.max(p + Vec2::splat(r));
             max_z = max_z.max(2.6);
-            active.push((Vec3::new(s.at.x, s.at.y, 0.85), r, h, sigma));
+            active.push((Vec3::new(s.at.x, s.at.y, 0.85), r, h, 1.0 / r, 1.0 / (h * 0.75), sigma));
         }
         let has_tactical = !active.is_empty();
         let max_span = block_m * 7.5;
@@ -635,7 +635,14 @@ impl Effects {
             min_m = cand_min;
             max_m = cand_max;
             max_z = max_z.max((c.at.z + h * 0.65).min(2.8));
-            active.push((Vec3::new(c.at.x, c.at.y, (c.at.z * 0.5).max(0.45)), r, h, sigma));
+            active.push((
+                Vec3::new(c.at.x, c.at.y, (c.at.z * 0.5).max(0.45)),
+                r,
+                h,
+                1.0 / r,
+                1.0 / (h * 0.75),
+                sigma,
+            ));
         }
         if active.is_empty() {
             return None;
@@ -657,10 +664,15 @@ impl Effects {
         let nx = n.x as usize;
         let ny = n.y as usize;
         let nz = n.z as usize;
-        let mut slots = vec![0u32; nx * ny * nz];
-        let mut col_lo = vec![u16::MAX; nx * ny];
-        let mut col_hi = vec![0u16; nx * ny];
+        let n_slots = nx * ny * nz;
+        let n_cols = nx * ny;
+        let mut slots = [0u32; 8 * 8 * 2];
+        let mut col_lo = [u16::MAX; 8 * 8];
+        let mut col_hi = [0u16; 8 * 8];
         let mut blocks_bytes: Vec<[u8; 512]> = Vec::new();
+        let drift = (world.steps as f32 + blend) * 0.018;
+        let drift_y = drift * 0.75;
+        let drift_z = drift * 0.5;
         for bz in 0..nz {
             for by in 0..ny {
                 for bx in 0..nx {
@@ -670,7 +682,7 @@ impl Effects {
                     let b = lo_b + IVec3::new(bx as i32, by as i32, bz as i32);
                     let b_min = b.as_vec3() * block_m;
                     let b_max = b_min + Vec3::splat(block_m);
-                    let touches = active.iter().any(|&(center, r, h, _)| {
+                    let touches = active.iter().any(|&(center, r, h, ..)| {
                         let near = center.clamp(b_min, b_max);
                         let d = near - center;
                         (d.x * d.x + d.y * d.y) <= r * r && d.z.abs() <= h
@@ -685,28 +697,32 @@ impl Effects {
                     for lz in 0..SMOKE_SIDE {
                         let gz = (bz as i32 * SMOKE_SIDE + lz) as u16;
                         let pz = (b.z * SMOKE_SIDE + lz) as f32 * SMOKE_CELL_M + SMOKE_CELL_M * 0.5;
+                        let pz_term = pz * 2.9 - drift_z;
                         for ly in 0..SMOKE_SIDE {
                             let py = (b.y * SMOKE_SIDE + ly) as f32 * SMOKE_CELL_M + SMOKE_CELL_M * 0.5;
+                            let cos_y = (py * 2.3 - drift_y).cos();
                             for lx in 0..SMOKE_SIDE {
                                 let px = (b.x * SMOKE_SIDE + lx) as f32 * SMOKE_CELL_M + SMOKE_CELL_M * 0.5;
-                                let mut sigma = 0.0f32;
-                                for &(center, r, h, density) in &active {
-                                    let dx = (px - center.x) / r;
-                                    let dy = (py - center.y) / r;
-                                    let dz = (pz - center.z) / (h * 0.75);
+                                let mut raw = 0.0f32;
+                                for &(center, _, _, inv_r, inv_h, density) in &active {
+                                    let dx = (px - center.x) * inv_r;
+                                    let dy = (py - center.y) * inv_r;
+                                    let dz = (pz - center.z) * inv_h;
                                     let d2 = dx * dx + dy * dy + dz * dz;
                                     if d2 < 1.0 {
                                         let w = 1.0 - d2;
-                                        let drift = (world.steps as f32 + blend) * 0.018;
-                                        let billow = 0.76
-                                            + 0.28
-                                                * ((px * 2.1 + drift).sin()
-                                                    * (py * 2.3 - drift * 0.75).cos()
-                                                    + (pz * 2.9 + px * 1.4 - drift * 0.5).sin()
-                                                        * 0.45);
-                                        sigma += density * w * w * billow.clamp(0.35, 1.25);
+                                        raw += density * w * w;
                                     }
                                 }
+                                if raw <= 0.0 {
+                                    continue;
+                                }
+                                let billow = (0.76
+                                    + 0.28
+                                        * ((px * 2.1 + drift).sin() * cos_y
+                                            + (pz_term + px * 1.4).sin() * 0.45))
+                                    .clamp(0.35, 1.25);
+                                let sigma = raw * billow;
                                 if sigma > SMOKE_FAINTEST {
                                     let octaves = (sigma / SMOKE_FAINTEST).log2().max(0.0);
                                     let code = (1.0 + (octaves * SMOKE_STEPS).round()).clamp(1.0, 255.0) as u8;
@@ -741,7 +757,7 @@ impl Effects {
         if blocks_bytes.is_empty() {
             return None;
         }
-        let codes_at = SMOKE_HEAD + slots.len() + nx * ny;
+        let codes_at = SMOKE_HEAD + n_slots + n_cols;
         out.clear();
         out.reserve(codes_at + blocks_bytes.len() * 128);
         out.extend_from_slice(&[
@@ -754,8 +770,12 @@ impl Effects {
             SMOKE_FAINTEST.to_bits(),
             codes_at as u32,
         ]);
-        out.extend_from_slice(&slots);
-        for (&lo, &hi) in col_lo.iter().zip(&col_hi) {
+        out.extend_from_slice(slots.get(..n_slots).unwrap_or_default());
+        for (&lo, &hi) in col_lo
+            .iter()
+            .take(n_cols)
+            .zip(col_hi.iter().take(n_cols))
+        {
             let word = if lo < hi {
                 u32::from(lo) | (u32::from(hi) << 16)
             } else {

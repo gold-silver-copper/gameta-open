@@ -117,15 +117,7 @@ impl<T: Copy + Default + PartialEq> Grid<T> {
         let mut src = self.v.clone();
         let mut dst = self.v.clone();
         for axis in 0..3 {
-            let span = |a: usize| {
-                let (l, h) = if a <= axis {
-                    (lo[a], hi[a])
-                } else {
-                    (lo[a] - r, hi[a] + r)
-                };
-                (l.max(0), h.min(dims[a]))
-            };
-            let ((x0, x1), (y0, y1), (z0, z1)) = (span(0), span(1), span(2));
+            let ((x0, x1), (y0, y1), (z0, z1)) = axis_span(lo, hi, dims, r, axis);
             let width = (x1 - x0).max(0) as usize;
             if width == 0 || y0 >= y1 || z0 >= z1 {
                 continue;
@@ -168,38 +160,14 @@ impl<T: Copy + Default + PartialEq> Grid<T> {
                                 *o = acc;
                             }
                         }
-                        1 => {
-                            let mut first = true;
-                            for k in -r..=r {
-                                let yy = y + k;
-                                if yy >= 0 && yy < dims.y {
-                                    let at = (x0 + dims.x * (yy + dims.y * z)) as usize;
-                                    if let Some(s) = read.get(at..at + width) {
-                                        if first {
-                                            out_row.copy_from_slice(s);
-                                        } else {
-                                            for (o, &v) in out_row.iter_mut().zip(s) {
-                                                *o = fold(*o, v);
-                                            }
-                                        }
-                                        first = false;
-                                    }
-                                } else if first {
-                                    out_row.fill(T::default());
-                                    first = false;
-                                } else {
-                                    for o in out_row.iter_mut() {
-                                        *o = fold(*o, T::default());
-                                    }
-                                }
-                            }
-                        }
                         _ => {
+                            let (base, limit) = if axis == 1 { (y, dims.y) } else { (z, dims.z) };
                             let mut first = true;
                             for k in -r..=r {
-                                let zz = z + k;
-                                if zz >= 0 && zz < dims.z {
-                                    let at = (x0 + dims.x * (y + dims.y * zz)) as usize;
+                                let c = base + k;
+                                if c >= 0 && c < limit {
+                                    let (yy, zz) = if axis == 1 { (c, z) } else { (y, c) };
+                                    let at = (x0 + dims.x * (yy + dims.y * zz)) as usize;
                                     if let Some(s) = read.get(at..at + width) {
                                         if first {
                                             out_row.copy_from_slice(s);
@@ -252,15 +220,7 @@ impl Grid<f32> {
         let mut buf_a = vec![0.0f32; self.v.len()];
         let mut buf_b = Vec::new();
         for axis in 0..3 {
-            let span = |a: usize| {
-                let (l, h) = if a <= axis {
-                    (lo[a], hi[a])
-                } else {
-                    (lo[a] - r, hi[a] + r)
-                };
-                (l.max(0), h.min(dims[a]))
-            };
-            let ((x0, x1), (y0, y1), (z0, z1)) = (span(0), span(1), span(2));
+            let ((x0, x1), (y0, y1), (z0, z1)) = axis_span(lo, hi, dims, r, axis);
             if x0 >= x1 || y0 >= y1 || z0 >= z1 {
                 return Self {
                     dims,
@@ -357,6 +317,25 @@ impl Grid<f32> {
         }
         Self { dims, v: buf_a }
     }
+}
+
+/// Inclusive-exclusive `(lo, hi)` bounds per axis for a 3-pass separable filter of radius `r`.
+fn axis_span(
+    lo: IVec3,
+    hi: IVec3,
+    dims: IVec3,
+    r: i32,
+    axis: usize,
+) -> ((i32, i32), (i32, i32), (i32, i32)) {
+    let span = |a: usize| {
+        let (l, h) = if a <= axis {
+            (lo[a], hi[a])
+        } else {
+            (lo[a] - r, hi[a] + r)
+        };
+        (l.max(0), h.min(dims[a]))
+    };
+    (span(0), span(1), span(2))
 }
 
 /// `row` weighted by `w` added to `sum` (none: past the grid, noughts).
@@ -550,7 +529,7 @@ pub(super) fn build(
         })
         .collect();
     out.extend(made.into_iter().flatten());
-    out.sort_by_key(|(k, _)| (k.z, k.y, k.x));
+    out.sort_unstable_by_key(|(k, _)| (k.z, k.y, k.x));
     out
 }
 
@@ -591,7 +570,7 @@ pub(super) fn clusters(keys: &[IVec3], pad: i32) -> Vec<(IVec3, IVec3, Vec<IVec3
             IVec3::Z
         };
         let mut keys = keys.to_vec();
-        keys.sort_by_key(|k| (k.dot(axis), k.z, k.y, k.x));
+        keys.sort_unstable_by_key(|k| (k.dot(axis), k.z, k.y, k.x));
         let (low, high) = keys.split_at(keys.len() / 2);
         let halves: Vec<_> = [low, high]
             .into_iter()
@@ -1280,15 +1259,7 @@ fn exact_nearness(occ: &Grid<u8>, kind: u8, (lo, hi): (IVec3, IVec3)) -> Vec<u8>
         .collect();
     let mut dst = vec![0u8; len];
     for axis in 0..3 {
-        let span = |a: usize| {
-            let (l, h) = if a <= axis {
-                (lo[a], hi[a])
-            } else {
-                (lo[a] - r, hi[a] + r)
-            };
-            (l.max(0), h.min(dims[a]))
-        };
-        let ((x0, x1), (y0, y1), (z0, z1)) = (span(0), span(1), span(2));
+        let ((x0, x1), (y0, y1), (z0, z1)) = axis_span(lo, hi, dims, r, axis);
         let width = (x1 - x0).max(0) as usize;
         if width == 0 || y0 >= y1 || z0 >= z1 {
             continue;
@@ -1334,29 +1305,16 @@ fn exact_nearness(occ: &Grid<u8>, kind: u8, (lo, hi): (IVec3, IVec3)) -> Vec<u8>
                             }
                         }
                     }
-                    1 => {
-                        for k in -r..=r {
-                            let yy = y + k;
-                            if yy < 0 || yy >= dims.y {
-                                continue;
-                            }
-                            let gap = GAPS.get(k.unsigned_abs() as usize).copied().unwrap_or(0);
-                            let at = (x0 + dims.x * (yy + dims.y * zi)) as usize;
-                            if let Some(s) = read.get(at..at + width) {
-                                for (o, &v) in out_row.iter_mut().zip(s) {
-                                    *o = (*o).max(v.saturating_sub(gap));
-                                }
-                            }
-                        }
-                    }
                     _ => {
+                        let (base, limit) = if axis == 1 { (y, dims.y) } else { (zi, dims.z) };
                         for k in -r..=r {
-                            let zz = zi + k;
-                            if zz < 0 || zz >= dims.z {
+                            let c = base + k;
+                            if c < 0 || c >= limit {
                                 continue;
                             }
                             let gap = GAPS.get(k.unsigned_abs() as usize).copied().unwrap_or(0);
-                            let at = (x0 + dims.x * (y + dims.y * zz)) as usize;
+                            let (yy, zz) = if axis == 1 { (c, zi) } else { (y, c) };
+                            let at = (x0 + dims.x * (yy + dims.y * zz)) as usize;
                             if let Some(s) = read.get(at..at + width) {
                                 for (o, &v) in out_row.iter_mut().zip(s) {
                                     *o = (*o).max(v.saturating_sub(gap));

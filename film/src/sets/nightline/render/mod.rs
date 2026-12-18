@@ -70,7 +70,7 @@ pub enum Mode {
 }
 
 /// The eye and the night round it.
-pub struct View {
+pub struct View<'a> {
     pub eye: view::Eye,
     pub fov: f32,
     pub time: f32,
@@ -82,7 +82,7 @@ pub struct View {
     /// Where the searchlights stand round (the skyline's middle).
     pub anchor: Vec3,
     /// The fires burning (or lights shining) near the eye.
-    pub fires: Vec<Light>,
+    pub fires: &'a [Light],
     /// Exposure.
     pub exposure: f32,
     /// Under `Mode::Blackout`, how far from the eye the lights are still on (metres).
@@ -269,7 +269,7 @@ impl Renderer {
         let tan = (view.fov * 0.5).tan();
         let proj = gpu::depth::projection(view.fov, aspect, 0.06);
         let mut lamps = [[[0.0; 4]; 2]; LAMPS];
-        for (slot, l) in lamps.iter_mut().zip(&view.fires) {
+        for (slot, l) in lamps.iter_mut().zip(view.fires) {
             *slot = l.packed();
         }
         let u = FrameU {
@@ -291,33 +291,33 @@ impl Renderer {
         gpu.queue.write_buffer(&self.buf, 0, bytemuck::bytes_of(&u));
         let wide = (tan * tan * (1.0 + aspect * aspect)).sqrt().atan();
         let cone = (fwd, wide.sin(), wide.cos());
-        let Some(picture) = self.post.scene(gpu, size).cloned() else { return };
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         self.clock.begin(&gpu.device, &mut encoder);
-        let desc = wgpu::RenderPassDescriptor {
-            label: None,
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &t.colour,
-                depth_slice: None,
-                resolve_target: Some(&picture),
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Discard,
-                },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &t.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Discard,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        };
         {
+            let Some(picture) = self.post.scene(gpu, size) else { return };
+            let desc = wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &t.colour,
+                    depth_slice: None,
+                    resolve_target: Some(picture),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Discard,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &t.depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            };
             let mut pass = self.clock.render_pass(&mut encoder, "scene", &desc);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_vertex_buffer(1, self.instances.slice(..));
@@ -327,12 +327,18 @@ impl Renderer {
             let cut = (FAR + (pos.y - 40.0).clamp(0.0, 160.0) * 4.0).min(stream::LOAD as f32 - 120.0);
             self.stream.draw(&mut pass, pos, cone, cut, Some(&self.far));
         }
-        self.post.run(
-            gpu,
-            (&mut encoder, &mut self.clock),
-            target,
-            &post::Drive { speed: 0.0, beat: 0.0, time: view.time, aim: [0.5, 0.5], exposure: view.exposure },
-        );
+        self.post.run(gpu, (&mut encoder, &mut self.clock), target, view.exposure);
         self.clock.submit(gpu, encoder);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn shaders_compile() -> Result<(), String> {
+        for src in [super::SHADER, super::post::SHADER] {
+            gpu::wgsl::check(&gpu::wgsl::join(&[src]))?;
+        }
+        Ok(())
     }
 }

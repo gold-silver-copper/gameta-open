@@ -14,7 +14,7 @@ use crate::constants::{
     T_UNSEEN,
 };
 use gunfight_sim::content::materials::MaterialLook;
-use seed::num::srgb_to_linear;
+use seed::num::{linear_to_srgb, srgb_to_linear};
 
 use crate::look::{Detail, GroundRecipe, Look, Tone};
 
@@ -137,15 +137,6 @@ pub struct ShadeLut {
     pub shoulder: f32,
 }
 
-fn linear_to_srgb_f(c: f32) -> f32 {
-    let k = c.max(0.0);
-    if k <= 0.003_130_8 {
-        k * 12.92
-    } else {
-        1.055 * k.powf(1.0 / 2.4) - 0.055
-    }
-}
-
 fn pack_srgb(rgb: Vec3) -> u32 {
     let b = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u32;
     b(rgb.x) | (b(rgb.y) << 8) | (b(rgb.z) << 16)
@@ -265,9 +256,9 @@ pub fn look_tables(
                 ab.y -= fog.cool;
                 let lin = from_oklab_v(Vec3::new(nl, ab.x, ab.y));
                 let srgb = Vec3::new(
-                    linear_to_srgb_f(lin.x),
-                    linear_to_srgb_f(lin.y),
-                    linear_to_srgb_f(lin.z),
+                    linear_to_srgb(lin.x.max(0.0)),
+                    linear_to_srgb(lin.y.max(0.0)),
+                    linear_to_srgb(lin.z.max(0.0)),
                 );
                 out.push(pack_srgb(srgb));
             }
@@ -294,9 +285,9 @@ pub fn look_tables(
             for &own in &pal_lin {
                 let tm = tone_map_v(own * tint * gain, shade.knee);
                 let srgb = Vec3::new(
-                    linear_to_srgb_f(tm.x),
-                    linear_to_srgb_f(tm.y),
-                    linear_to_srgb_f(tm.z),
+                    linear_to_srgb(tm.x.max(0.0)),
+                    linear_to_srgb(tm.y.max(0.0)),
+                    linear_to_srgb(tm.z.max(0.0)),
                 );
                 out.push(pack_srgb(srgb));
             }

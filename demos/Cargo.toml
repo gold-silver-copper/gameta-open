@@ -18,7 +18,6 @@ live = { path = "live" }
 mapdemo = { path = "mapdemo" }
 metropolis = { path = "metropolis" }
 png.workspace = true
-pollster.workspace = true
 signal = { path = "signal" }
 skywatch.workspace = true
 voyagers = { path = "voyagers" }

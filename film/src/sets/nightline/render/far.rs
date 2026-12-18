@@ -44,7 +44,7 @@ pub fn build(tile: Option<Arc<Tile>>, level: Level) -> Option<Built> {
                 let tall = m.top - m.street;
                 let into = if tall >= LIGHTS_LOW {
                     &mut cells
-                } else if tall >= BLOCKS_LOW {
+                } else if level == Level::Blocks && tall >= BLOCKS_LOW {
                     &mut detail
                 } else {
                     continue;

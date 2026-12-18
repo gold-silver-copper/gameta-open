@@ -189,10 +189,7 @@ pub(super) fn raise(
         [150, 140, 128],
         [184, 150, 120],
     ];
-    let tint = stone
-        .get(rng.below(stone.len()))
-        .copied()
-        .unwrap_or([176; 3]);
+    let tint = rng.pick(&stone).copied().unwrap_or([176; 3]);
     let mut b = Builder::default();
     b.of(mat::STONE).tinted(tint);
     let h = p.high;
@@ -565,10 +562,7 @@ fn keep(
     let glass = rng.below(256) as u8;
     // The colour of its banners and its beds' covers.
     let liveries = [[150, 40, 36], [44, 62, 132], [40, 100, 62], [118, 44, 108]];
-    let cloth = liveries
-        .get(rng.below(liveries.len()))
-        .copied()
-        .unwrap_or([150, 40, 36]);
+    let cloth = rng.pick(&liveries).copied().unwrap_or([150, 40, 36]);
     let mid = (x0 + x1) * 0.5;
     // Each storey's flight: along the other side from the one below, climbing to the back.
     let flights: Vec<Flight> = (0..p.storeys)

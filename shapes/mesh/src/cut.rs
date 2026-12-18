@@ -72,38 +72,34 @@ pub fn in_one_plane(a: [Vec3; 3], b: [Vec3; 3]) -> bool {
 
 /// The planes of triangle `over`'s edges, square to its plane, each
 /// facing out of it: its prism.
-fn prism(over: [Vec3; 3]) -> Vec<(Vec3, f32)> {
+fn prism(over: [Vec3; 3]) -> Option<[(Vec3, f32); 3]> {
     let [a, b, c] = over;
     let n = (b - a).cross(c - a);
     let middle = (a + b + c) / 3.0;
-    [(a, b), (b, c), (c, a)]
-        .into_iter()
-        .filter_map(|(p, q)| {
-            let out = (q - p).cross(n).try_normalize()?;
-            let out = if out.dot(middle - p) > 0.0 { -out } else { out };
-            Some((out, out.dot(p)))
-        })
-        .collect()
+    let side = |p: Vec3, q: Vec3| {
+        let out = (q - p).cross(n).try_normalize()?;
+        let out = if out.dot(middle - p) > 0.0 { -out } else { out };
+        Some((out, out.dot(p)))
+    };
+    Some([side(a, b)?, side(b, c)?, side(c, a)?])
 }
 
 /// The parts of convex polygon `poly`, lying in triangle `over`'s plane,
 /// that `over` does not cover, as convex polygons: cut along `over`'s
 /// edges, square to its plane.
 pub fn uncovered(poly: Vec<Vec3>, over: [Vec3; 3]) -> Vec<Vec<Vec3>> {
-    let planes = prism(over);
-    if planes.len() < 3 {
+    let Some(planes) = prism(over) else {
         return vec![poly];
-    }
+    };
     outside_by(poly, &planes, 0.0)
 }
 
 /// The part of convex polygon `poly`, lying in triangle `over`'s plane,
 /// that `over` covers (empty where it covers none).
 pub fn covered(poly: &[Vec3], over: [Vec3; 3]) -> Vec<Vec3> {
-    let planes = prism(over);
-    if planes.len() < 3 {
+    let Some(planes) = prism(over) else {
         return Vec::new();
-    }
+    };
     planes
         .iter()
         .fold(poly.to_vec(), |rest, &(n, d)| clip(&rest, |p| d - n.dot(p)))

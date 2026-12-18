@@ -35,27 +35,31 @@ fn oklab(c: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-/// The index of the palette colour nearest `c`.
-pub fn nearest_index(c: [f32; 3]) -> usize {
-    let q = oklab(c);
-    let far = |p: u32| {
-        let e = oklab(encoded(p));
-        let d = [e[0] - q[0], e[1] - q[1], e[2] - q[2]];
-        d[0] * d[0] + 1.6 * (d[1] * d[1] + d[2] * d[2])
-    };
-    PALETTE.iter().enumerate().min_by(|a, b| far(*a.1).total_cmp(&far(*b.1))).map_or(0, |(k, _)| k)
-}
-
 /// For each of `PRESS`³ colours (red along a row, blue picking one of
 /// `PRESS` blocks, green down), the nearest palette colour's bytes, its
 /// index in the palette times four in alpha (for palette cycling).
 pub fn press() -> Vec<u8> {
+    let pal = PALETTE.map(|p| oklab(encoded(p)));
     let n = PRESS as usize;
+    let inv = 1.0 / (n - 1) as f32;
     let mut out = Vec::with_capacity(n * n * n * 4);
     for g in 0..n {
+        let gf = g as f32 * inv;
         for b in 0..n {
+            let bf = b as f32 * inv;
             for r in 0..n {
-                let k = nearest_index([r, g, b].map(|v| v as f32 / (n - 1) as f32));
+                let q = oklab([r as f32 * inv, gf, bf]);
+                let k = pal
+                    .iter()
+                    .enumerate()
+                    .min_by(|(_, a), (_, b)| {
+                        let dist = |e: &[f32; 3]| {
+                            let d = [e[0] - q[0], e[1] - q[1], e[2] - q[2]];
+                            d[0] * d[0] + 1.6 * (d[1] * d[1] + d[2] * d[2])
+                        };
+                        dist(a).total_cmp(&dist(b))
+                    })
+                    .map_or(0, |(k, _)| k);
                 let p = PALETTE.get(k).copied().unwrap_or(0);
                 out.extend([(p >> 16) as u8, (p >> 8) as u8, p as u8, (k * 4) as u8]);
             }

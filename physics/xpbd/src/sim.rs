@@ -256,6 +256,16 @@ const STRUCK_SLACK: f64 = 0.05;
 /// Farther than this from the origin is lost (m).
 const WORLD_LIMIT: f64 = 1.0e6;
 
+/// Reusable buffers for `Sim::islands`, avoiding per-step heap allocations.
+#[derive(Default)]
+struct IslandScratch {
+    parent: Vec<u32>,
+    island_of: Vec<u32>,
+    local: Vec<u32>,
+    of_root: Vec<u32>,
+    islands: Vec<Island>,
+}
+
 pub struct Sim {
     pub settings: Settings,
     bodies: Slots<Body>,
@@ -285,7 +295,9 @@ pub struct Sim {
     pub(crate) compared: usize,
     pairs: Vec<(u32, u32)>,
     touches: Vec<Touch>,
+    collide_scratch: collide::Scratch,
     points: Vec<(DVec3, f64)>,
+    pushes: Vec<(u32, DVec3)>,
     /// By slot: how much faster than when the step began each body may be struck to within it
     /// (m/s), by what it touches.
     struck: Vec<f64>,
@@ -298,6 +310,7 @@ pub struct Sim {
     pub(crate) threads: usize,
     /// Last step's islands, emptied, so the next step's reuse their room.
     spare: Vec<Island>,
+    island_scratch: IslandScratch,
     /// Sleeping groups handed out so far, and the contacts each was resting on when it fell
     /// asleep, reported each step while it sleeps.
     groups: u32,
@@ -339,7 +352,9 @@ impl Sim {
             compared: 0,
             pairs: Vec::new(),
             touches: Vec::new(),
+            collide_scratch: collide::Scratch::default(),
             points: Vec::new(),
+            pushes: Vec::new(),
             struck: Vec::new(),
             face: Vec::new(),
             depths: Vec::new(),
@@ -347,6 +362,7 @@ impl Sim {
             recovered: Vec::new(),
             threads: island::threads(),
             spare: Vec::new(),
+            island_scratch: IslandScratch::default(),
             groups: 0,
             kept: Vec::new(),
             rests: Vec::new(),
@@ -757,27 +773,41 @@ impl Sim {
             self.moved.clear();
             return;
         }
-        let mut boxes = std::mem::take(&mut self.stirred);
-        boxes.extend(
-            std::mem::take(&mut self.moved)
-                .into_iter()
-                .filter_map(|i| self.bodies.at(i).map(reach_box)),
-        );
-        let woken: Vec<u32> = self
-            .bodies
-            .iter()
-            .filter(|(_, b)| b.is_asleep())
-            .filter(|(_, b)| {
-                let (l, h) = reach_box(b);
-                let touched = boxes
-                    .iter()
-                    .any(|(lo, hi)| l.cmple(*hi).all() && lo.cmple(h).all());
-                touched || !self.settings.sleep
-            })
-            .map(|(i, _)| i)
-            .collect();
-        for i in woken {
-            self.wake(i);
+        if !self.settings.sleep {
+            self.stirred.clear();
+            self.moved.clear();
+            for (_, b) in self.bodies.iter_mut() {
+                if b.asleep.is_some() {
+                    b.asleep = None;
+                    b.still = 0.0;
+                }
+            }
+            self.rests.clear();
+            return;
+        }
+        for i in self.moved.drain(..) {
+            if let Some(b) = self.bodies.at(i) {
+                self.stirred.push(reach_box(b));
+            }
+        }
+        if !self.stirred.is_empty() {
+            let boxes = &self.stirred;
+            let woken: Vec<u32> = self
+                .bodies
+                .iter()
+                .filter(|(_, b)| b.is_asleep())
+                .filter(|(_, b)| {
+                    let (l, h) = reach_box(b);
+                    boxes
+                        .iter()
+                        .any(|(lo, hi)| l.cmple(*hi).all() && lo.cmple(h).all())
+                })
+                .map(|(i, _)| i)
+                .collect();
+            self.stirred.clear();
+            for i in woken {
+                self.wake(i);
+            }
         }
         // A group whose ground has moved under any point it rests on.
         let moved: Vec<u32> = self
@@ -918,13 +948,15 @@ impl Sim {
         self.build_links(h);
         self.find_contacts(dt, ground);
         let mut spare = std::mem::take(&mut self.spare);
-        let mut islands = self.islands(&mut spare);
-        island::run_all(&mut islands, self.settings, h, n, ground, self.threads);
-        self.write_back(&mut islands);
+        let mut scratch = std::mem::take(&mut self.island_scratch);
+        self.islands(&mut spare, &mut scratch);
+        island::run_all(&mut scratch.islands, self.settings, h, n, ground, self.threads);
+        self.write_back(&mut scratch.islands);
         self.finish(n);
-        self.fall_asleep(&islands, dt, ground);
-        spare.append(&mut islands);
+        self.fall_asleep(&scratch.islands, dt, ground);
+        spare.append(&mut scratch.islands);
         self.spare = spare;
+        self.island_scratch = scratch;
         Ok(())
     }
 
@@ -933,13 +965,17 @@ impl Sim {
         self.nodes.clear();
         self.links.clear();
         self.colds.clear();
+        if self.beam_order.is_empty() {
+            return;
+        }
         self.node_of.clear();
         self.node_of.resize(self.bodies.len_slots(), u32::MAX);
         let (bodies, nodes, node_of) = (&self.bodies, &mut self.nodes, &mut self.node_of);
-        let mut node = |i: u32| -> Option<u32> {
-            let k = node_of.get_mut(i as usize)?;
-            if *k == u32::MAX {
-                let b = bodies.at(i)?;
+        let mut node = |i: u32| {
+            if let Some(k) = node_of.get_mut(i as usize)
+                && *k == u32::MAX
+                && let Some(b) = bodies.at(i)
+            {
                 *k = nodes.len() as u32;
                 nodes.push(Node {
                     pos: b.position,
@@ -951,23 +987,24 @@ impl Sim {
                     body: i,
                 });
             }
-            Some(*k)
         };
-        let mut ends = Vec::with_capacity(self.beam_order.len());
+        for &slot in &self.beam_order {
+            if let Some(beam) = self.beams.at(slot) {
+                node(beam.a.index);
+                node(beam.b.index);
+            }
+        }
         for &slot in &self.beam_order {
             let Some(beam) = self.beams.at(slot) else {
                 continue;
             };
-            if let (Some(ka), Some(kb)) = (node(beam.a.index), node(beam.b.index)) {
-                ends.push((slot, ka, kb));
-            }
-        }
-        for (slot, ka, kb) in ends {
-            if let (Some(beam), Some(a), Some(b)) = (
-                self.beams.at(slot),
-                self.nodes.get(ka as usize),
-                self.nodes.get(kb as usize),
-            ) {
+            let (Some(&ka), Some(&kb)) = (
+                self.node_of.get(beam.a.index as usize),
+                self.node_of.get(beam.b.index as usize),
+            ) else {
+                continue;
+            };
+            if let (Some(a), Some(b)) = (self.nodes.get(ka as usize), self.nodes.get(kb as usize)) {
                 let (link, cold) = Link::new(beam, ka, kb, slot, a, b, h);
                 self.links.push(link);
                 self.colds.push(cold);
@@ -1001,6 +1038,8 @@ impl Sim {
         self.struck.clear();
         self.struck.resize(self.bodies.len_slots(), 0.0);
         self.compared = 0;
+        // What moves is swept; what is still waits in the grid.
+        self.grid.update(&self.bodies);
         for _ in 0..STRUCK_ROUNDS {
             // A sleeper met by something awake wakes, and is found against everything again.
             self.body_contacts(dt);
@@ -1071,8 +1110,6 @@ impl Sim {
         let reach = |i: u32, b: &Body, r: f64| {
             reach(b, r, dt, struck.get(i as usize).copied().unwrap_or(0.0))
         };
-        // What moves is swept; what is still waits in the grid.
-        self.grid.update(&self.bodies);
         for (i, b) in self.bodies.iter() {
             if grid::still(b) {
                 continue;
@@ -1134,7 +1171,11 @@ impl Sim {
                 (&cb.shape, pb, qb),
                 margin,
                 &mut self.touches,
+                &mut self.collide_scratch,
             );
+            if self.touches.is_empty() {
+                continue;
+            }
             let material = ca.material.combine(cb.material);
             let placed = |c: &Collider, hull: &Arc<Hull>, round_is_a| Across::Hull {
                 hull: hull.clone(),
@@ -1182,6 +1223,9 @@ impl Sim {
     /// seam) share it, each taking its stiffness and damping over their number. Each a whole
     /// spring, a tyre straddling a seam was twice as stiff as on either piece.
     fn share_give(&mut self) {
+        if !self.contacts.iter().any(|c| c.give.is_some()) {
+            return;
+        }
         let bodies = &self.bodies;
         let give = |i: u32| {
             bodies
@@ -1191,13 +1235,15 @@ impl Sim {
         };
         // Each contact's push on each of its bodies that gives: along the normal on a, against
         // it on b.
-        let pushes: Vec<(u32, DVec3)> = self
-            .contacts
-            .iter()
-            .filter(|c| c.give.is_some())
-            .flat_map(|c| [(c.a, c.n), (c.b, -c.n)])
-            .filter(|&(i, _)| give(i).is_some())
-            .collect();
+        self.pushes.clear();
+        self.pushes.extend(
+            self.contacts
+                .iter()
+                .filter(|c| c.give.is_some())
+                .flat_map(|c| [(c.a, c.n), (c.b, -c.n)])
+                .filter(|&(i, _)| give(i).is_some()),
+        );
+        let pushes = &self.pushes;
         let share = |i: u32, n: DVec3| {
             let count = pushes
                 .iter()
@@ -1321,12 +1367,25 @@ impl Sim {
 
     /// Splits the step's bodies and constraints into islands (island.rs): each moving body in the
     /// island of everything it is joined to or touches, every body nothing moves in the last.
-    fn islands(&self, spare: &mut Vec<Island>) -> Vec<Island> {
+    fn islands(&self, spare: &mut Vec<Island>, scratch: &mut IslandScratch) {
         let slots = self.bodies.len_slots();
+        let (parent, island_of, local, of_root, islands) = (
+            &mut scratch.parent,
+            &mut scratch.island_of,
+            &mut scratch.local,
+            &mut scratch.of_root,
+            &mut scratch.islands,
+        );
+        islands.clear();
+        parent.clear();
+        parent.extend(0..slots as u32);
+        for buf in [&mut *island_of, &mut *local, &mut *of_root] {
+            buf.clear();
+            buf.resize(slots, u32::MAX);
+        }
         let dynamic = |i: u32| self.bodies.at(i).is_some_and(Body::moves);
         let asleep = |i: u32| self.bodies.at(i).is_some_and(Body::is_asleep);
-        let mut parent: Vec<u32> = (0..slots as u32).collect();
-        let root = |parent: &mut Vec<u32>, mut i: u32| {
+        let root = |parent: &mut [u32], mut i: u32| {
             while let Some(&p) = parent.get(i as usize) {
                 if p == i {
                     break;
@@ -1353,19 +1412,15 @@ impl Sim {
             );
         for (a, b) in pairs {
             if dynamic(a) && dynamic(b) {
-                let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+                let (ra, rb) = (root(parent, a), root(parent, b));
                 if let Some(p) = parent.get_mut(ra.max(rb) as usize) {
                     *p = ra.min(rb);
                 }
             }
         }
         // Each body's island and place in it; the last island holds every body nothing moves.
-        let mut island_of = vec![u32::MAX; slots];
-        let mut local = vec![u32::MAX; slots];
-        let mut islands: Vec<Island> = Vec::new();
-        let mut of_root = vec![u32::MAX; slots];
         for (i, _) in self.bodies.iter().filter(|(_, b)| b.moves()) {
-            let r = root(&mut parent, i);
+            let r = root(parent, i);
             if let Some(k) = of_root.get_mut(r as usize) {
                 if *k == u32::MAX {
                     *k = islands.len() as u32;
@@ -1391,7 +1446,7 @@ impl Sim {
                 *l = island.own(i, b);
             }
         }
-        for island in &mut islands {
+        for island in islands.iter_mut() {
             island.owned = island.bodies.len();
         }
         // A constraint goes to the island of its moving body (the last if neither moves), with
@@ -1419,14 +1474,14 @@ impl Sim {
             Some((k as usize, la, lb))
         };
         for (slot, j) in self.joints.iter() {
-            if let Some((k, la, lb)) = take(&mut islands, j.a.index, j.b.index)
+            if let Some((k, la, lb)) = take(islands, j.a.index, j.b.index)
                 && let Some(island) = islands.get_mut(k)
             {
                 island.joints.push((slot, la, lb, j.clone()));
             }
         }
         for (i, c) in self.contacts.iter().enumerate() {
-            if let Some((k, la, lb)) = take(&mut islands, c.a, c.b)
+            if let Some((k, la, lb)) = take(islands, c.a, c.b)
                 && let Some(island) = islands.get_mut(k)
             {
                 let mut c = c.clone();
@@ -1442,7 +1497,7 @@ impl Sim {
             let (Some(na), Some(nb)) = ends else {
                 continue;
             };
-            if let Some((k, la, lb)) = take(&mut islands, na.body, nb.body)
+            if let Some((k, la, lb)) = take(islands, na.body, nb.body)
                 && let Some(island) = islands.get_mut(k)
             {
                 let mut link = *link;
@@ -1450,7 +1505,6 @@ impl Sim {
                 island.links.push((i, link, *cold));
             }
         }
-        islands
     }
 
     /// Takes back what the islands' substeps did.
@@ -1620,7 +1674,6 @@ fn ground_in_face(
     found.clear();
     let deeper = |a: (DVec3, f64), b: (DVec3, f64)| if b.1 > a.1 { b } else { a };
     let n = f.verts.len();
-    let mut along = Vec::new();
     for (k, &i) in f.verts.iter().enumerate() {
         let j = f.verts.get((k + 1) % n.max(1)).copied().unwrap_or(i);
         let (a, b) = (h.vert(i), h.vert(j));
@@ -1631,15 +1684,16 @@ fn ground_in_face(
             let p = a + (b - a) * t.clamp(0.0, 1.0);
             (p, depth(p))
         };
-        along.clear();
-        along.extend((0..=count).map(|s| at(f64::from(s) / f64::from(count))));
-        let peak = along
-            .windows(3)
-            .filter_map(|w| match w {
-                [l, m, r] if m.1 > l.1 + TINY && m.1 >= r.1 => Some(*m),
-                _ => None,
-            })
-            .reduce(deeper);
+        let mut prev2 = at(0.0);
+        let mut prev1 = at(1.0 / f64::from(count));
+        let mut peak: Option<(DVec3, f64)> = None;
+        for s in 2..=count {
+            let curr = at(f64::from(s) / f64::from(count));
+            if prev1.1 > prev2.1 + TINY && prev1.1 >= curr.1 {
+                peak = Some(peak.map_or(prev1, |b| deeper(b, prev1)));
+            }
+            (prev2, prev1) = (prev1, curr);
+        }
         let Some(mut best) = peak else {
             continue;
         };

@@ -614,14 +614,14 @@ impl<K: Key> Physics<K> {
         // several).
         let mut lead: Vec<Touch> = patch.bearing.clone();
         lead.sort_by(|x, y| x.sep.total_cmp(&y.sep));
+        let basis_a = (sa.2.inverse() * patch.normal).any_orthonormal_pair();
+        let basis_b = (sb.2.inverse() * -patch.normal).any_orthonormal_pair();
         let mut met: BTreeSet<[i32; 2]> = BTreeSet::new();
         lead.retain(|t| {
-            let ((_, object, rot), v, way) = match t.from {
-                Some(false) => (sb, t.voxels.1, -patch.normal),
-                _ => (sa, t.voxels.0, patch.normal),
+            let (object, v, (e1, e2)) = match t.from {
+                Some(false) => (sb.1, t.voxels.1, basis_b),
+                _ => (sa.1, t.voxels.0, basis_a),
             };
-            let u = rot.inverse() * way;
-            let (e1, e2) = u.any_orthonormal_pair();
             let c = object.centre_of(v);
             let line = [
                 (c.dot(e1) / finer).floor() as i32,

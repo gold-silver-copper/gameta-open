@@ -6,28 +6,15 @@
 use bytemuck::{Pod, Zeroable};
 use gpu::{Gpu, texture, wgpu};
 
-const SHADER: &str = include_str!("post.wgsl");
+pub const SHADER: &str = include_str!("post.wgsl");
 /// The bloom's images: a quarter of the frame each way, then halves.
 const LEVELS: usize = 5;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct PostU {
-    drive: [f32; 4],
-    aim: [f32; 4],
-    texel: [f32; 4],
-}
-
-/// What changes frame to frame.
-pub struct Drive {
-    /// 0 standing .. 1 at 250 km/h.
-    pub speed: f32,
-    /// The beat's weight, 0..1.
-    pub beat: f32,
-    pub time: f32,
-    /// Where on the frame the car is heading (0..1 each way, y down).
-    pub aim: [f32; 2],
-    pub exposure: f32,
+    /// One texel (uv), exposure, 1 when target wants encoded colours.
+    params: [f32; 4],
 }
 
 /// One pass: what it reads (through its bind group) and writes.
@@ -127,9 +114,7 @@ impl Post {
             .collect();
         let uniform = |read: [u32; 2]| {
             let u = PostU {
-                drive: [0.0; 4],
-                aim: [0.0; 4],
-                texel: [
+                params: [
                     1.0 / read[0].max(1) as f32,
                     1.0 / read[1].max(1) as f32,
                     0.0,
@@ -170,7 +155,7 @@ impl Post {
             })
         };
         // Down the chain (the first step takes the scene's lights), then back up.
-        let mut steps = Vec::new();
+        let mut steps = Vec::with_capacity(LEVELS * 2 - 1);
         let mut read = (&scene, size);
         for (i, (view, &s)) in levels.iter().zip(&sizes).enumerate() {
             steps.push(Step {
@@ -209,22 +194,15 @@ impl Post {
         gpu: &Gpu,
         (encoder, clock): (&mut wgpu::CommandEncoder, &mut gpu::FrameClock),
         target: &wgpu::TextureView,
-        drive: &Drive,
+        exposure: f32,
     ) {
         let Some(s) = &self.sized else { return };
         let u = PostU {
-            drive: [
-                drive.speed,
-                drive.beat,
-                drive.time,
-                if self.encoded { 1.0 } else { 0.0 },
-            ],
-            aim: [drive.aim[0], drive.aim[1], drive.exposure, 0.32],
-            texel: [
+            params: [
                 1.0 / s.size[0].max(1) as f32,
                 1.0 / s.size[1].max(1) as f32,
-                0.0,
-                0.0,
+                exposure,
+                if self.encoded { 1.0 } else { 0.0 },
             ],
         };
         gpu.queue

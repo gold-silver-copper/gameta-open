@@ -82,6 +82,7 @@ fn open(kind: &Kind, gpu: &Gpu, format: wgpu::TextureFormat, size: [u32; 2]) -> 
     };
     renderer.seen = Some(Arc::new(WorldView::new(&map, origin, Table::NEAR)?));
     // The chunks of the wall's face the camera sees.
+    let mut seen_keys = std::collections::HashSet::new();
     let mut keys = Vec::new();
     let [along, toward] = kind.reach;
     let mut x = -along;
@@ -94,7 +95,7 @@ fn open(kind: &Kind, gpu: &Gpu, format: wgpu::TextureFormat, size: [u32; 2]) -> 
                     let c = k.corner() - origin;
                     let under = c.y < f64::from(home.y + kind.water + kind.top) + 8.0;
                     let behind = c.z < f64::from(home.z + kind.wall) + 8.0;
-                    if under && behind && !keys.contains(&k) {
+                    if under && behind && seen_keys.insert(k) {
                         keys.push(k);
                     }
                 }
@@ -174,9 +175,7 @@ impl crate::stage::Scene for Scene {
                 roll: s.roll,
             },
             fov: s.fov,
-            pulse: 0.0,
             time: t,
-            rush: 0.0,
             look: w.look,
         };
         let mut enc = gpu.device.create_command_encoder(&Default::default());

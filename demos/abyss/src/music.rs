@@ -14,11 +14,10 @@
 //! The mixer has no sidechain, so [`Music::ride`] ducks the pads and
 //! basses on every kick by riding their strip levels.
 
-use engine::music::{BAR, S16, Score, T, hit, humanize, pitch, seconds, since};
+use engine::music::{BAR, S16, Score, T, hit, humanize, make_track, pitch, ride_strips, seconds, since};
 use score as song;
-use score::inst as instruments;
 use score::seq as mixer;
-use score::{Note, Song, Sound, Track};
+use score::{Note, Song, Sound};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 104.0;
@@ -816,7 +815,6 @@ pub const TRACKS: [(u64, &str, &str); 22] = [
 pub fn song() -> Song {
     let mut p = parts().clone();
     let bars = SONG_BARS as u32;
-    let mut tracks = Vec::new();
     // (pan, room, level, mono) per track id.
     let mix: [(f32, f32, f32, bool); 22] = [
         (0.0, 0.05, 0.95, false),
@@ -842,20 +840,14 @@ pub fn song() -> Song {
         (-0.2, 0.45, 0.55, false),
         (0.15, 0.5, 0.55, false),
     ];
-    let notes = p.all();
-    for (((id, name, inst), notes), (pan, room, level, mono)) in TRACKS.iter().zip(notes).zip(mix) {
-        let Some(instrument) = instruments::Instrument::named(inst) else {
-            eprintln!("music: no instrument {inst}");
-            continue;
-        };
-        let mut t = Track::new(*id, *name, instrument);
-        t.pan = pan;
-        t.room = room;
-        t.mono = mono;
-        t.strip.level = level;
-        t.set_notes(std::mem::take(notes));
-        tracks.push(t);
-    }
+    let tracks = TRACKS
+        .iter()
+        .zip(p.all())
+        .zip(mix)
+        .filter_map(|((&(id, name, inst), notes), (pan, room, level, mono))| {
+            make_track((id, name, inst, pan, room, level, mono), std::mem::take(notes))
+        })
+        .collect();
     Song {
         bpm: BPM,
         bus: song::Bus {
@@ -899,32 +891,15 @@ impl Score for Music {
         // Through a build the pads and hats rise from half to full.
         let in_bar = ((beat / 4.0).fract()) as f32;
         let swell = if s.roll { 0.45 + 0.65 * in_bar } else { 1.0 };
-        for (id, level, ducks, swells) in RIDDEN {
-            if let Some(st) = seq.strip(id) {
-                st.level = level * if ducks { duck } else { 1.0 } * if swells { swell } else { 1.0 };
-            }
-        }
+        ride_strips(seq, &RIDDEN, duck, swell);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{Pump, SR, Spectrum};
-    use std::sync::Arc;
-
-    fn rms_solo(id: u64, bar: u32) -> f32 {
-        let s = song();
-        let mut seq = mixer::Seq::of(&s);
-        seq.warm();
-        for t in &mut seq.tracks {
-            t.strip.mute = t.id != id;
-        }
-        seq.seek(f64::from(bar) * 4.0 - 0.25);
-        let mut buf = vec![0.0f32; (SR * 2.0) as usize * 2];
-        play::Render::render(&mut seq, &mut buf);
-        (buf.iter().map(|x| x * x).sum::<f32>() / buf.len() as f32).sqrt()
-    }
+    use engine::music::{render_slice, render_spectrum, rms, silent_parts};
+    use score::inst as instruments;
 
     /// Every instrument the score names exists.
     #[test]
@@ -938,37 +913,19 @@ mod tests {
     #[test]
     fn every_part_sounds() {
         let parts: [(u64, u32); 22] = [
-            (1, 10),
-            (2, 10),
-            (3, 10),
-            (4, 36),
-            (5, 10),
-            (6, 32),
-            (7, 50),
-            (8, 0),
-            (9, 32),
-            (10, 62),
-            (11, 20),
-            (12, 4),
-            (13, 18),
-            (14, 42),
-            (15, 9),
-            (16, 25),
-            (17, 73),
-            (18, 89),
-            (19, 49),
-            (20, 24),
-            (21, 53),
-            (22, 61),
+            (1, 10), (2, 10), (3, 10), (4, 36), (5, 10), (6, 32),
+            (7, 50), (8, 0), (9, 32), (10, 62), (11, 20), (12, 4),
+            (13, 18), (14, 42), (15, 9), (16, 25), (17, 73), (18, 89),
+            (19, 49), (20, 24), (21, 53), (22, 61),
         ];
-        let mut quiet = Vec::new();
-        for (id, bar) in parts {
-            let rms = rms_solo(id, bar);
-            println!("track {id} bar {bar}: rms {rms:.4}");
-            if rms < 0.002 {
-                quiet.push((id, rms));
-            }
-        }
+        let s = song();
+        let quiet = silent_parts(
+            &s,
+            parts.map(|(id, bar)| (id, Some(f64::from(bar) * 4.0 - 0.25))),
+            2.0,
+            0.002,
+            rms,
+        );
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 
@@ -1014,15 +971,8 @@ mod tests {
     /// louder than the vents' groove, and the bottom a real hush.
     #[test]
     fn the_climax_peaks_and_the_bottom_is_a_hush() {
-        let rms = |bar: u32| {
-            let mut pump = Pump::new(&Music, Arc::new(Spectrum::default()));
-            pump.seek_seconds(f64::from(bar) * BAR_SECONDS);
-            let mut buf = vec![0.0f32; (SR * 8.0) as usize * 2];
-            play::Render::render(&mut pump, &mut buf);
-            (buf.iter().map(|x| x * x).sum::<f32>() / buf.len() as f32).sqrt()
-        };
-        let (vents, climax, bottom) = (rms(64), rms(80), rms(88));
-        println!("vents {vents:.3} climax {climax:.3} bottom {bottom:.3}");
+        let level = |bar: u32| rms(&render_slice(&Music, f64::from(bar) * BAR_SECONDS, 8.0));
+        let (vents, climax, bottom) = (level(64), level(80), level(88));
         assert!(climax > vents * 1.05, "climax {climax} vents {vents}");
         assert!(bottom < climax * 0.2, "bottom {bottom} climax {climax}");
     }
@@ -1031,11 +981,7 @@ mod tests {
     /// the song time it belongs to.
     #[test]
     fn spectrum_follows_the_render() {
-        let spectrum = Arc::new(Spectrum::default());
-        let mut pump = Pump::new(&Music, spectrum.clone());
-        pump.seek_seconds(20.0);
-        let mut buf = vec![0.0f32; SR as usize * 2];
-        play::Render::render(&mut pump, &mut buf);
+        let spectrum = render_spectrum(&Music, 20.0, 1.0);
         let levels = spectrum.at(20.5);
         assert!(levels.iter().any(|l| *l > 0.05), "levels {levels:?}");
         assert!(spectrum.at(40.0).iter().all(|l| *l == 0.0));

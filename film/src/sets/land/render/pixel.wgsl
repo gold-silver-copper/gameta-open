@@ -32,9 +32,29 @@ fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     return fullscreen(i);
 }
 
+var<private> BAYER4: array<f32, 16> = array<f32, 16>(
+    0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0,
+);
+
+// (where along the line, size in rows, 0 hex 1 ring, tint)
+var<private> GHOSTS: array<vec4<f32>, 6> = array<vec4<f32>, 6>(
+    vec4<f32>(0.35, 0.020, 0.0, 0.0),
+    vec4<f32>(0.62, 0.045, 0.0, 1.0),
+    vec4<f32>(0.88, 0.012, 1.0, 2.0),
+    vec4<f32>(1.25, 0.070, 1.0, 0.0),
+    vec4<f32>(1.55, 0.032, 0.0, 3.0),
+    vec4<f32>(1.95, 0.110, 1.0, 1.0),
+);
+
+var<private> TINTS: array<vec3<f32>, 4> = array<vec3<f32>, 4>(
+    vec3<f32>(1.0, 0.62, 0.22),
+    vec3<f32>(0.35, 0.65, 1.0),
+    vec3<f32>(1.0, 0.95, 0.7),
+    vec3<f32>(0.9, 0.35, 0.6),
+);
+
 fn bayer4(p: vec2<i32>) -> f32 {
-    var m = array<f32, 16>(0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-    return (m[(p.y & 3) * 4 + (p.x & 3)] + 0.5) / 16.0;
+    return (BAYER4[(p.y & 3) * 4 + (p.x & 3)] + 0.5) / 16.0;
 }
 
 // How open to the sky a small pixel is (0 ground or thick cloud .. 1 clear sky).
@@ -106,23 +126,8 @@ fn fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
             let at_px = vec2<f32>(p) + 0.5;
             let rows = fsize.y;
             var add = vec3<f32>(0.0);
-            // (where along the line, size in rows, 0 hex 1 ring, tint)
-            var ghosts = array<vec4<f32>, 6>(
-                vec4<f32>(0.35, 0.020, 0.0, 0.0),
-                vec4<f32>(0.62, 0.045, 0.0, 1.0),
-                vec4<f32>(0.88, 0.012, 1.0, 2.0),
-                vec4<f32>(1.25, 0.070, 1.0, 0.0),
-                vec4<f32>(1.55, 0.032, 0.0, 3.0),
-                vec4<f32>(1.95, 0.110, 1.0, 1.0),
-            );
-            var tints = array<vec3<f32>, 4>(
-                vec3<f32>(1.0, 0.62, 0.22),
-                vec3<f32>(0.35, 0.65, 1.0),
-                vec3<f32>(1.0, 0.95, 0.7),
-                vec3<f32>(0.9, 0.35, 0.6),
-            );
             for (var i = 0; i < 6; i = i + 1) {
-                let gh = ghosts[i];
+                let gh = GHOSTS[i];
                 let c = sp + (mid - sp) * gh.x;
                 let r = gh.y * rows;
                 let d = hex((at_px - c) / r);
@@ -133,7 +138,7 @@ fn fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
                     let e = length(at_px - c) / r;
                     shape = step(0.86, e) * step(e, 1.0);
                 }
-                add = add + tints[i32(gh.w)] * shape * 0.11;
+                add = add + TINTS[i32(gh.w)] * shape * 0.11;
             }
             // a thin anamorphic streak through the sun
             let dy = abs(at_px.y - sp.y);

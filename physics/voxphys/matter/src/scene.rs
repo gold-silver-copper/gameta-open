@@ -428,7 +428,7 @@ impl<K: Copy + Eq + Hash + Ord> Scene<K> {
             .flatten()
             .copied()
             .collect();
-        owners.sort();
+        owners.sort_unstable();
         owners.dedup();
         owners
     }

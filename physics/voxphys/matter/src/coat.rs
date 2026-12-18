@@ -118,7 +118,7 @@ impl Object {
     /// Every coat, by voxel, in the voxels' order.
     pub fn coats(&self) -> Vec<(IVec3, Coat)> {
         let mut out: Vec<(IVec3, Coat)> = self.coats.iter().collect();
-        out.sort_by_key(|(p, _)| (p.z, p.y, p.x));
+        out.sort_unstable_by_key(|(p, _)| (p.z, p.y, p.x));
         out
     }
 

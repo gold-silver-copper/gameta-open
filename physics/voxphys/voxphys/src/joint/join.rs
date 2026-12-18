@@ -275,7 +275,7 @@ impl<K: Key> Physics<K> {
                 Owner::Still => None,
             })
             .collect();
-        pairs.sort();
+        pairs.sort_unstable();
         pairs.dedup();
         pairs
     }

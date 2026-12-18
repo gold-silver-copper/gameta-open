@@ -211,9 +211,15 @@ pub(crate) fn run_all(
     ground: Option<&dyn Terrain>,
     threads: usize,
 ) {
-    let total: usize = islands.iter().map(Island::work).sum();
     let threads = threads.min(islands.len());
-    let biggest = islands.iter().map(Island::work).max().unwrap_or(0);
+    let (total, biggest) = if threads < 2 {
+        (0, 0)
+    } else {
+        islands.iter().fold((0usize, 0usize), |(t, b), i| {
+            let w = i.work();
+            (t + w, b.max(w))
+        })
+    };
     if threads < 2 || total - biggest < WORTH_THREADS {
         for island in islands.iter_mut() {
             island.run(settings, h, n, ground);
@@ -221,12 +227,12 @@ pub(crate) fn run_all(
         return;
     }
     // The biggest first, each to the thread with least to do so far.
-    let mut order: Vec<&mut Island> = islands.iter_mut().collect();
-    order.sort_by_key(|i| std::cmp::Reverse(i.work()));
+    let mut order: Vec<(usize, &mut Island)> = islands.iter_mut().map(|i| (i.work(), i)).collect();
+    order.sort_unstable_by_key(|(w, _)| std::cmp::Reverse(*w));
     let mut bins: Vec<(usize, Vec<&mut Island>)> = (0..threads).map(|_| (0, Vec::new())).collect();
-    for island in order {
+    for (work, island) in order {
         if let Some(bin) = bins.iter_mut().min_by_key(|(w, _)| *w) {
-            bin.0 += island.work();
+            bin.0 += work;
             bin.1.push(island);
         }
     }

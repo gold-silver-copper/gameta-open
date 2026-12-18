@@ -16,21 +16,57 @@ use engine::hud::{self, Hud};
 use engine::music::Levels;
 use engine::world::{Camera, Geodetic, Space};
 use glam::{DVec3, Vec2, Vec3};
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 // ---------------------------------------------------------------- the world
 
+/// Pre-formatted static labels for one city (invariant across frames).
+struct CityLabels {
+    stats: [String; 5],
+    order: String,
+    quad_order: String,
+    rail_order: String,
+}
+
 pub struct World {
     pub cities: Arc<[City]>,
-    /// Each city's cars and people, for the text.
-    census: Vec<(usize, usize)>,
+    /// Pre-formatted static HUD strings per city.
+    labels: Vec<CityLabels>,
     /// Sunset on 12 July in New York, local hours (for Manhattanhenge).
     ny_sunset: f64,
 }
 
 impl World {
     pub fn new(cities: Arc<[City]>) -> World {
-        let census = cities.iter().map(crate::sim::census).collect();
+        let labels = cities
+            .iter()
+            .map(|c| {
+                let (cars, walkers) = crate::sim::census(c);
+                CityLabels {
+                    stats: [
+                        format!("{} BUILDINGS", thousands(c.stats.buildings)),
+                        format!(
+                            "{:.0}% WITH A MAPPED HEIGHT",
+                            100.0 * c.stats.tagged as f32 / c.stats.buildings.max(1) as f32
+                        ),
+                        format!(
+                            "{:.0} KM OF STREETS  {} LIGHTS",
+                            c.stats.street_km, c.stats.signals
+                        ),
+                        format!(
+                            "{:.0} KM OF TRACK  {} TREES",
+                            c.stats.rail_km,
+                            thousands(c.stats.trees)
+                        ),
+                        format!("{} CARS  {} WALKING", thousands(cars), thousands(walkers)),
+                    ],
+                    order: format!("ORDER {:.2}", c.phi),
+                    quad_order: format!("ORDER  {:.2}", c.phi),
+                    rail_order: format!("STREETS: ORDER {:.2}", c.phi),
+                }
+            })
+            .collect();
         let ny = SPECS
             .get(NEW_YORK)
             .map(|s| (s.origin, s.utc))
@@ -47,7 +83,7 @@ impl World {
         }
         World {
             cities,
-            census,
+            labels,
             ny_sunset,
         }
     }
@@ -56,8 +92,8 @@ impl World {
         self.cities.get(i)
     }
 
-    fn moving(&self, i: usize) -> (usize, usize) {
-        self.census.get(i).copied().unwrap_or((0, 0))
+    fn labels(&self, i: usize) -> Option<&CityLabels> {
+        self.labels.get(i)
     }
 }
 
@@ -365,7 +401,7 @@ fn place(
             lift,
         } => {
             let station = spot_of(world, city, near)?;
-            let route = world
+            let (route, _) = world
                 .city(city)?
                 .routes
                 .iter()
@@ -373,24 +409,23 @@ fn place(
                 // come longest first).
                 .take(24)
                 .filter(|r| !r.tunnel && r.len > 700.0)
-                .min_by(|a, b| {
-                    let da = a
+                .map(|r| {
+                    let d2 = r
                         .pts
                         .iter()
-                        .map(|p| p.distance(station))
+                        .map(|p| p.distance_squared(station))
                         .fold(f32::MAX, f32::min);
-                    let db = b
-                        .pts
-                        .iter()
-                        .map(|p| p.distance(station))
-                        .fold(f32::MAX, f32::min);
-                    da.total_cmp(&db)
-                })?;
+                    (r, d2)
+                })
+                .min_by(|a, b| a.1.total_cmp(&b.1))?;
             let s0 = route
                 .cum
                 .iter()
                 .zip(&route.pts)
-                .min_by(|a, b| a.1.distance(station).total_cmp(&b.1.distance(station)))
+                .min_by(|a, b| {
+                    a.1.distance_squared(station)
+                        .total_cmp(&b.1.distance_squared(station))
+                })
                 .map(|(s, _)| *s)
                 .unwrap_or(0.0);
             let s = s0 + start + local * speed;
@@ -1199,9 +1234,49 @@ fn origin(i: usize) -> (f32, f32) {
 
 // ---------------------------------------------------------------- text
 
-fn hhmm(hours: f64) -> String {
-    let m = (hours.rem_euclid(24.0) * 60.0).round() as u32 % 1440;
-    format!("{:02}:{:02}", m / 60, m % 60)
+/// Stack-allocated text buffer for zero-allocation per-frame HUD formatting.
+struct Line {
+    buf: [u8; 128],
+    len: usize,
+}
+
+impl Line {
+    fn new() -> Self {
+        Self {
+            buf: [0; 128],
+            len: 0,
+        }
+    }
+
+    fn fmt(&mut self, args: std::fmt::Arguments<'_>) -> &str {
+        self.len = 0;
+        let _ = self.write_fmt(args);
+        self.buf
+            .get(..self.len)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or("")
+    }
+}
+
+impl std::fmt::Write for Line {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        let bytes = s.as_bytes();
+        let n = bytes.len().min(self.buf.len().saturating_sub(self.len));
+        if let (Some(dst), Some(src)) = (self.buf.get_mut(self.len..self.len + n), bytes.get(..n)) {
+            dst.copy_from_slice(src);
+            self.len += n;
+        }
+        Ok(())
+    }
+}
+
+struct Hhmm(f64);
+
+impl std::fmt::Display for Hhmm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let m = (self.0.rem_euclid(24.0) * 60.0).round() as u32 % 1440;
+        write!(f, "{:02}:{:02}", m / 60, m % 60)
+    }
 }
 
 fn thousands(n: usize) -> String {
@@ -1254,8 +1329,9 @@ fn city_text(
     let Some(c) = world.city(city) else { return };
     let spec = c.spec();
     let zone = ZONES.get(city).copied().unwrap_or("");
+    let mut line = Line::new();
     hud.text_at(
-        &format!("{}  {}  {}", spec.name, hhmm(hours), zone),
+        line.fmt(format_args!("{}  {}  {}", spec.name, Hhmm(hours), zone)),
         x,
         50.0 * u,
         3.0,
@@ -1264,7 +1340,10 @@ fn city_text(
         1.0,
     );
     hud.text_at(
-        &format!("12 JULY 2026   SUN AZ {:05.1}  EL {:+05.1}", sn.az, sn.el),
+        line.fmt(format_args!(
+            "12 JULY 2026   SUN AZ {:05.1}  EL {:+05.1}",
+            sn.az, sn.el
+        )),
         x,
         84.0 * u,
         2.0,
@@ -1272,26 +1351,11 @@ fn city_text(
         start + 0.5,
         0.5,
     );
-    let (cars, walkers) = world.moving(city);
-    let lines = [
-        format!("{} BUILDINGS", thousands(c.stats.buildings)),
-        format!(
-            "{:.0}% WITH A MAPPED HEIGHT",
-            100.0 * c.stats.tagged as f32 / c.stats.buildings.max(1) as f32
-        ),
-        format!(
-            "{:.0} KM OF STREETS  {} LIGHTS",
-            c.stats.street_km, c.stats.signals
-        ),
-        format!(
-            "{:.0} KM OF TRACK  {} TREES",
-            c.stats.rail_km,
-            thousands(c.stats.trees)
-        ),
-        format!("{} CARS  {} WALKING", thousands(cars), thousands(walkers)),
-    ];
+    let Some(labels) = world.labels(city) else {
+        return;
+    };
     let mut y = 50.0 * u;
-    for (i, l) in lines.iter().enumerate() {
+    for (i, l) in labels.stats.iter().enumerate() {
         hud.right(
             l,
             y,
@@ -1321,7 +1385,17 @@ fn legend(hud: &mut Hud, mode: f32, amount: f32, iso_max: f32) {
             -10.0,
             0.6,
         );
-        for (i, m) in [0.0f32, 25.0, 60.0, 120.0, 250.0, 480.0].iter().enumerate() {
+        for (i, &(m, label)) in [
+            (0.0f32, "0 M"),
+            (25.0, "25 M"),
+            (60.0, "60 M"),
+            (120.0, "120 M"),
+            (250.0, "250 M"),
+            (480.0, "480 M"),
+        ]
+        .iter()
+        .enumerate()
+        {
             let k = ((1.0 + m / 8.0).log2() / (1.0 + 480.0f32 / 8.0).log2()).clamp(0.0, 1.0);
             let c = turbo(k);
             let yy = y + (34.0 + i as f32 * 26.0) * u;
@@ -1335,7 +1409,7 @@ fn legend(hud: &mut Hud, mode: f32, amount: f32, iso_max: f32) {
                 0.8,
             );
             hud.text_at(
-                &format!("{m:.0} M"),
+                label,
                 x + 40.0 * u,
                 yy,
                 2.0,
@@ -1507,8 +1581,9 @@ pub fn frame(world: &World, clock: Clock, size: [u32; 2], levels: &Levels) -> Fr
         crash: pulse.crash,
     };
     let aspect = w / h;
-    let mut views = Vec::new();
-    let mut glyphs = Vec::new();
+    let mut views = Vec::with_capacity(4);
+    let mut glyphs = Vec::with_capacity(512);
+    let mut line = Line::new();
     let mut hud = Hud {
         glyphs: &mut glyphs,
         unit: h / 1080.0,
@@ -1571,12 +1646,12 @@ pub fn frame(world: &World, clock: Clock, size: [u32; 2], levels: &Levels) -> Fr
                 0.8,
             );
             hud.text_at(
-                &format!(
+                line.fmt(format_args!(
                     "{} {} {}",
                     dest.name,
-                    hhmm(hours),
+                    Hhmm(hours),
                     ZONES.get(to).copied().unwrap_or("")
-                ),
+                )),
                 60.0 * hud.unit,
                 50.0 * hud.unit,
                 3.0,
@@ -1617,12 +1692,12 @@ pub fn frame(world: &World, clock: Clock, size: [u32; 2], levels: &Levels) -> Fr
                         1.2,
                     );
                     hud.text_at(
-                        &format!(
+                        line.fmt(format_args!(
                             "{} {}  SUN {:+.0}",
-                            hhmm(l.hours),
+                            Hhmm(l.hours),
                             ZONES.get(i).copied().unwrap_or(""),
                             sn.el
-                        ),
+                        )),
                         x,
                         y + 40.0 * u,
                         2.0,
@@ -1643,15 +1718,17 @@ pub fn frame(world: &World, clock: Clock, size: [u32; 2], levels: &Levels) -> Fr
                             ROSE_COLOURS.get(i).copied().unwrap_or([1.0; 3]),
                         );
                     }
-                    hud.text_at(
-                        &format!("ORDER  {:.2}", cty.phi),
-                        x,
-                        r[1] * h + r[3] * h - 50.0 * u,
-                        3.0,
-                        [1.5, 1.5, 1.5, roses_on * text_alpha],
-                        start + dur * 0.5 + i as f32 * 0.2,
-                        1.0,
-                    );
+                    if let Some(labels) = world.labels(i) {
+                        hud.text_at(
+                            &labels.quad_order,
+                            x,
+                            r[1] * h + r[3] * h - 50.0 * u,
+                            3.0,
+                            [1.5, 1.5, 1.5, roses_on * text_alpha],
+                            start + dur * 0.5 + i as f32 * 0.2,
+                            1.0,
+                        );
+                    }
                 }
             }
             overlay.res[2] = 4.0;
@@ -1689,7 +1766,7 @@ pub fn frame(world: &World, clock: Clock, size: [u32; 2], levels: &Levels) -> Fr
                     Extra::None => {}
                     Extra::Minutes => {
                         hud.text_at(
-                            &format!("{:04.1} MIN FROM THE TOWER", look.data[2]),
+                            line.fmt(format_args!("{:04.1} MIN FROM THE TOWER", look.data[2])),
                             60.0 * hud.unit,
                             hud.h * 0.42 - 40.0 * hud.unit,
                             3.0,
@@ -1720,16 +1797,17 @@ pub fn frame(world: &World, clock: Clock, size: [u32; 2], levels: &Levels) -> Fr
                                 start + 1.0,
                                 0.8,
                             );
-                            let o = format!("ORDER {:.2}", cty.phi);
-                            hud.text_at(
-                                &o,
-                                w * 0.75 - hud.width(&o, 2.4) * 0.5,
-                                h * 0.8,
-                                2.4,
-                                [1.2, 1.3, 1.4, ra],
-                                start + 1.5,
-                                0.8,
-                            );
+                            if let Some(labels) = world.labels(1) {
+                                hud.text_at(
+                                    &labels.order,
+                                    w * 0.75 - hud.width(&labels.order, 2.4) * 0.5,
+                                    h * 0.8,
+                                    2.4,
+                                    [1.2, 1.3, 1.4, ra],
+                                    start + 1.5,
+                                    0.8,
+                                );
+                            }
                         }
                     }
                     Extra::RailRose => {
@@ -1745,16 +1823,17 @@ pub fn frame(world: &World, clock: Clock, size: [u32; 2], levels: &Levels) -> Fr
                                 [1.6, 0.4, 0.6],
                             );
                             overlay.res[2] = 1.0;
-                            let o = format!("STREETS: ORDER {:.2}", cty.phi);
-                            hud.text_at(
-                                &o,
-                                w * 0.82 - hud.width(&o, 2.0) * 0.5,
-                                h * 0.71,
-                                2.0,
-                                [1.2, 1.3, 1.4, ra],
-                                start + dur * 0.62,
-                                0.8,
-                            );
+                            if let Some(labels) = world.labels(0) {
+                                hud.text_at(
+                                    &labels.rail_order,
+                                    w * 0.82 - hud.width(&labels.rail_order, 2.0) * 0.5,
+                                    h * 0.71,
+                                    2.0,
+                                    [1.2, 1.3, 1.4, ra],
+                                    start + dur * 0.62,
+                                    0.8,
+                                );
+                            }
                         }
                     }
                 }
@@ -2044,16 +2123,17 @@ pub fn explore(
         e.changed,
         1.4,
     );
-    let sub = format!(
+    let mut line = Line::new();
+    let sub = line.fmt(format_args!(
         "{}  {} {}   SUN EL {:+.1}  {}",
         spec.district,
-        hhmm(e.hours),
+        Hhmm(e.hours),
         ZONES.get(e.city).copied().unwrap_or(""),
         sn.el,
         MODES.get(e.mode).copied().unwrap_or("")
-    );
+    ));
     hud.text_at(
-        &sub,
+        sub,
         60.0 * un,
         h - 80.0 * un,
         2.4,
@@ -2155,8 +2235,8 @@ mod tests {
 
     #[test]
     fn clock_reads_hours() {
-        assert_eq!(hhmm(20.5), "20:30");
-        assert_eq!(hhmm(-0.25), "23:45");
+        assert_eq!(Hhmm(20.5).to_string(), "20:30");
+        assert_eq!(Hhmm(-0.25).to_string(), "23:45");
         assert_eq!(thousands(16137), "16,137");
     }
 }

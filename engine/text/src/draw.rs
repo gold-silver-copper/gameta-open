@@ -9,7 +9,7 @@ use swash::{
     scale::{Render, ScaleContext, Source},
     zeno::{Format, Vector},
 };
-use wgpu::{self as w, util::DeviceExt};
+use wgpu as w;
 const SIDE: u32 = 2048;
 const CAPACITY: &str = "visible glyphs exceed atlas capacity";
 #[derive(Clone, Copy)]
@@ -38,6 +38,7 @@ pub struct Renderer {
     row: u32,
     scale: ScaleContext,
     fonts: Vec<FontRef<'static>>,
+    quads: Vec<[f32; 12]>,
     buffer: Option<w::Buffer>,
     count: u32,
     clip: [u32; 4],
@@ -120,6 +121,7 @@ impl Renderer {
             row: 1,
             scale: ScaleContext::new(),
             fonts,
+            quads: Vec::new(),
             buffer: None,
             count: 0,
             clip: [0; 4],
@@ -213,7 +215,7 @@ impl Renderer {
         size: [u32; 2],
         zoom: f32,
     ) -> Result<(), String> {
-        self.buffer = None;
+        self.count = 0;
         let [sw, sh] = size.map(|v| v.max(1) as f32);
         let scale = |r: Rect| Rect {
             x: r.x * zoom,
@@ -236,7 +238,8 @@ impl Renderer {
             ((r.x + r.width).floor().clamp(cx, sw) - cx) as u32,
             ((r.y + r.height).floor().clamp(cy, sh) - cy) as u32,
         ];
-        let mut quads = vec![];
+        let mut quads = std::mem::take(&mut self.quads);
+        quads.clear();
         let alpha = self.alpha.clamp(0., 1.);
         let mut quad = |rect: Rect, uv: [f32; 4], color: [f32; 3]| {
             if rect.x >= r.x + r.width
@@ -315,18 +318,27 @@ impl Renderer {
             )
         }
         self.count = u32::try_from(quads.len()).map_err(|_| "too many glyphs")?;
-        self.buffer = (!quads.is_empty()).then(|| {
-            device.create_buffer_init(&w::util::BufferInitDescriptor {
-                label: Some("page quads"),
-                contents: bytemuck::cast_slice(&quads),
-                usage: w::BufferUsages::VERTEX,
-            })
-        });
+        if !quads.is_empty() {
+            let bytes = bytemuck::cast_slice(&quads);
+            let need = bytes.len() as u64;
+            if self.buffer.as_ref().is_none_or(|b| b.size() < need) {
+                self.buffer = Some(device.create_buffer(&w::BufferDescriptor {
+                    label: Some("page quads"),
+                    size: need.next_power_of_two().max(4096),
+                    usage: w::BufferUsages::VERTEX | w::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                }));
+            }
+            if let Some(buf) = &self.buffer {
+                queue.write_buffer(buf, 0, bytes);
+            }
+        }
+        self.quads = quads;
         Ok(())
     }
     pub fn draw(&self, pass: &mut w::RenderPass<'_>) {
         let [x, y, w, h] = self.clip;
-        if w == 0 || h == 0 || self.alpha <= 0. {
+        if w == 0 || h == 0 || self.alpha <= 0. || self.count == 0 {
             return;
         }
         if let Some(b) = &self.buffer {

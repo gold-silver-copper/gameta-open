@@ -133,51 +133,9 @@ pub fn town(seed: u64, rings: i32) -> Mesh {
     let plan = gothic::church::Plan::cathedral(seed::mix(seed, 0x601c) as u32);
     gothic::church::build(&mut gb, &plan);
     let church = Built {
-        stone: CathedraMesh {
-            vertices: gb
-                .stone
-                .vertices
-                .into_iter()
-                .map(|v| Vertex {
-                    pos: v.pos,
-                    normal: v.normal,
-                    uv: v.uv,
-                    mat: v.mat,
-                    tint: v.tint,
-                })
-                .collect(),
-            indices: gb.stone.indices,
-        },
-        trim: CathedraMesh {
-            vertices: gb
-                .trim
-                .vertices
-                .into_iter()
-                .map(|v| Vertex {
-                    pos: v.pos,
-                    normal: v.normal,
-                    uv: v.uv,
-                    mat: v.mat,
-                    tint: v.tint,
-                })
-                .collect(),
-            indices: gb.trim.indices,
-        },
-        glass: CathedraMesh {
-            vertices: gb
-                .glass
-                .vertices
-                .into_iter()
-                .map(|v| Vertex {
-                    pos: v.pos,
-                    normal: v.normal,
-                    uv: v.uv,
-                    mat: v.mat,
-                    tint: v.tint,
-                })
-                .collect(),
-            indices: gb.glass.indices,
-        },
+        stone: gb.stone,
+        trim: gb.trim,
+        glass: gb.glass,
         ..Built::default()
     };
     let church = church.placed(Place::new(FRAC_PI_2, lot(0, -1)));

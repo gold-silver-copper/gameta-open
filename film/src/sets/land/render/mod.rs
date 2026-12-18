@@ -269,6 +269,13 @@ pub struct Renderer {
     prop_instances: gpu::Dynamic,
     beams: gpu::Dynamic,
     particles: gpu::Dynamic,
+    palette: [[f32; 4]; 64],
+    keep_scratch: HashSet<Key>,
+    tree_scratch: Vec<Instance>,
+    prop_scratch: Vec<PropInstance>,
+    prop_ranges: Vec<(u32, u32)>,
+    prop_counts: Vec<u32>,
+    order_scratch: Vec<Key>,
 }
 
 /// The small picture for a screen of `size`, and the side of the square
@@ -747,6 +754,13 @@ impl Renderer {
             tree_mesh,
             rock_mesh,
             tree_count: 0,
+            palette: palette::colours(),
+            keep_scratch: HashSet::new(),
+            tree_scratch: Vec::new(),
+            prop_scratch: Vec::new(),
+            prop_ranges: Vec::new(),
+            prop_counts: Vec::new(),
+            order_scratch: Vec::new(),
         })
     }
 
@@ -794,8 +808,10 @@ impl Renderer {
         let chosen = chunks::select(eye, |k| sent.contains_key(&k));
         let slots = &self.slots;
         self.builder.request(&chosen.wanted, |k| slots.is_queued(k));
-        let siblings = chosen.drawn.iter().filter_map(|k| k.children()).flatten();
-        let keep: HashSet<Key> = chosen.visited.iter().copied().chain(siblings).collect();
+        self.keep_scratch.clear();
+        self.keep_scratch.extend(chosen.visited.iter().copied());
+        self.keep_scratch.extend(chosen.drawn.iter().filter_map(|k| k.children()).flatten());
+        let keep = &self.keep_scratch;
         self.slots.retain(|k| keep.contains(&k));
         self.chunks.retain(|k, _| keep.contains(k));
         if chosen.drawn != self.drawn {
@@ -804,22 +820,23 @@ impl Renderer {
         }
         if self.trees_dirty {
             self.trees_dirty = false;
-            let inst: Vec<Instance> = self
-                .drawn
-                .iter()
-                .filter_map(|k| self.chunks.get(k))
-                .flat_map(|c| &c.trees)
-                .map(|t| Instance {
-                    pos: t.pos.to_array(),
-                    scale: t.height,
-                    yaw: t.yaw,
-                    tint: t.tint,
-                    snow: t.snow,
-                })
-                .collect();
-            self.tree_count = inst.len() as u32;
+            self.tree_scratch.clear();
+            self.tree_scratch.extend(
+                self.drawn
+                    .iter()
+                    .filter_map(|k| self.chunks.get(k))
+                    .flat_map(|c| &c.trees)
+                    .map(|t| Instance {
+                        pos: t.pos.to_array(),
+                        scale: t.height,
+                        yaw: t.yaw,
+                        tint: t.tint,
+                        snow: t.snow,
+                    }),
+            );
+            self.tree_count = self.tree_scratch.len() as u32;
             self.tree_instances
-                .write(&self.gpu, bytemuck::cast_slice(&inst));
+                .write(&self.gpu, bytemuck::cast_slice(&self.tree_scratch));
         }
     }
 
@@ -929,20 +946,37 @@ impl Renderer {
                 sun_color: [sky.sun_color.x, sky.sun_color.y, sky.sun_color.z, aspect],
                 fx: [fx.pulse, fx.flash, fx.dither, fx.cycle],
                 more: [scene.time, fx.dof, if self.srgb { 1.0 } else { 0.0 }, 0.0],
-                palette: palette::colours(),
+                palette: self.palette,
             }),
         );
         self.rock_instances
             .write(&self.gpu, bytemuck::cast_slice(scene.rocks));
-        // props: instances grouped by mesh
-        let mut inst: Vec<PropInstance> = Vec::with_capacity(scene.props.len());
-        let mut ranges = vec![(0u32, 0u32); self.library.len()];
-        for (k, range) in ranges.iter_mut().enumerate() {
-            let start = inst.len() as u32;
-            inst.extend(scene.props.iter().filter(|p| p.mesh == k).map(|p| PropInstance { model: mat(p.model), tint: p.tint }));
-            *range = (start, inst.len() as u32);
+        // props: instances grouped by mesh in O(M + N) with reusable scratch
+        self.prop_counts.clear();
+        self.prop_counts.resize(self.library.len(), 0);
+        for p in scene.props {
+            if let Some(c) = self.prop_counts.get_mut(p.mesh) {
+                *c += 1;
+            }
         }
-        self.prop_instances.write(&self.gpu, bytemuck::cast_slice(&inst));
+        self.prop_ranges.clear();
+        let mut total = 0u32;
+        for c in &mut self.prop_counts {
+            let start = total;
+            total += *c;
+            self.prop_ranges.push((start, total));
+            *c = start;
+        }
+        self.prop_scratch.resize(total as usize, bytemuck::Zeroable::zeroed());
+        for p in scene.props {
+            if let Some(cursor) = self.prop_counts.get_mut(p.mesh) {
+                if let Some(slot) = self.prop_scratch.get_mut(*cursor as usize) {
+                    *slot = PropInstance { model: mat(p.model), tint: p.tint };
+                }
+                *cursor += 1;
+            }
+        }
+        self.prop_instances.write(&self.gpu, bytemuck::cast_slice(&self.prop_scratch));
         self.beams.write(&self.gpu, bytemuck::cast_slice(scene.beams));
         self.particles
             .write(&self.gpu, bytemuck::cast_slice(scene.particles));
@@ -953,26 +987,26 @@ impl Renderer {
         let view = ::mesh::Frustum::new(view_proj);
         let eye = Vec2::new(scene.eye.pos.x, scene.eye.pos.z);
         self.slots.begin_draws();
-        let drawn: Vec<(Key, &Chunk)> = self
-            .drawn
-            .iter()
-            .filter_map(|k| Some((*k, self.chunks.get(k)?)))
-            .collect();
+        let chunks = &self.chunks;
         let cascades = CASCADES.map(|reach| {
-            let near = drawn.iter().filter(|(_, ch)| {
-                let centre = (ch.min + ch.max) * 0.5;
-                let half = (ch.max - ch.min).length() * 0.5;
-                Vec2::new(centre.x, centre.z).distance(eye) - half <= reach * 1.5
+            let near = self.drawn.iter().copied().filter(|k| {
+                chunks.get(k).is_some_and(|ch| {
+                    let centre = (ch.min + ch.max) * 0.5;
+                    let half = (ch.max - ch.min).length() * 0.5;
+                    Vec2::new(centre.x, centre.z).distance(eye) - half <= reach * 1.5
+                })
             });
-            self.slots.pass(near.map(|(k, _)| *k))
+            self.slots.pass(near)
         });
-        let mut order: Vec<Key> = drawn
-            .iter()
-            .filter(|(_, ch)| view.sees_box(ch.min, ch.max))
-            .map(|(k, _)| *k)
-            .collect();
-        order.sort_by_key(|k| k.level);
-        let ground = self.slots.pass(order);
+        self.order_scratch.clear();
+        self.order_scratch.extend(
+            self.drawn
+                .iter()
+                .copied()
+                .filter(|k| chunks.get(k).is_some_and(|ch| view.sees_box(ch.min, ch.max))),
+        );
+        self.order_scratch.sort_by_key(|k| k.level);
+        let ground = self.slots.pass(self.order_scratch.iter().copied());
         self.slots.finish_draws(&self.gpu);
         let mut enc = self
             .gpu
@@ -1005,7 +1039,7 @@ impl Renderer {
                 self.slots.draw(&mut pass, near);
             }
             pass.set_pipeline(&self.pipes.shadow_prop);
-            draw_props(&mut pass, &self.library, &self.prop_instances, &ranges);
+            draw_props(&mut pass, &self.library, &self.prop_instances, &self.prop_ranges);
             if c == 0 {
                 pass.set_pipeline(&self.pipes.shadow_mesh);
                 draw_mesh(&mut pass, &self.tree_mesh, &self.tree_instances, self.tree_count);
@@ -1054,7 +1088,7 @@ impl Renderer {
             pass.set_pipeline(&self.pipes.sea);
             pass.draw(0..6, 0..1);
             pass.set_pipeline(&self.pipes.prop);
-            draw_props(&mut pass, &self.library, &self.prop_instances, &ranges);
+            draw_props(&mut pass, &self.library, &self.prop_instances, &self.prop_ranges);
             pass.set_pipeline(&self.pipes.sky);
             pass.draw(0..3, 0..1);
             if !scene.beams.is_empty()
@@ -1072,8 +1106,10 @@ impl Renderer {
                 pass.draw(0..6, 0..scene.particles.len() as u32);
             }
             let flakes = (SNOWFLAKES as f32 * sky.storm) as u32;
-            pass.set_pipeline(&self.pipes.snow);
-            pass.draw(0..6, 0..flakes);
+            if flakes > 0 {
+                pass.set_pipeline(&self.pipes.snow);
+                pass.draw(0..6, 0..flakes);
+            }
         }
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

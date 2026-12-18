@@ -1311,14 +1311,13 @@ impl App {
                 // Names of the places (a name that would cover one already
                 // written is left out; its dot stays), and where the walker is.
                 let mut written: Vec<Rect> = Vec::new();
-                let spots: Vec<(&str, f64, f64)> = PLACES
+                let spots = PLACES
                     .iter()
                     .filter_map(|(label, name)| self.names.named(name).map(|n| (*label, n.x, n.y)))
                     .chain(VIEWS.iter().map(|v| {
                         let (x, y) = proj::to_map(v.at.0, v.at.1);
                         (v.label, x, y)
-                    }))
-                    .collect();
+                    }));
                 for (label, x, y) in spots {
                     let (u, v) = crate::mapview::place(x, y);
                     let (px, py) = (pad + u as f32 * side, pad + v as f32 * side);

@@ -1149,7 +1149,9 @@ impl<K: Key> Physics<K> {
     /// Each report's place by each of its owners (`reports_of`).
     fn index_reports(&mut self) {
         let by = |(i, r): (usize, &Report)| [(r.a, i as u32), (r.b, i as u32)];
-        self.reported = self.reports.iter().enumerate().flat_map(by).collect();
+        self.reported.clear();
+        self.reported
+            .extend(self.reports.iter().enumerate().flat_map(by));
         self.reported.sort_unstable();
     }
 
@@ -1423,7 +1425,8 @@ impl<K: Key> Physics<K> {
         &self,
         found: &[Found],
     ) -> (Vec<State>, Vec<Constraint>, Vec<Whose>, sheet::Reads) {
-        let mut states = vec![State::STILL];
+        let mut states = Vec::with_capacity(self.bodies.len() + 1);
+        states.push(State::STILL);
         for b in &self.bodies {
             let moves = b.alive
                 && ((b.kind == Kind::Kinematic

@@ -4,12 +4,8 @@
 // into what a screen can show.
 
 struct Post {
-    // speed 0..1, the beat's weight 0..1, time, 1 when the target wants encoded colours
-    drive: vec4<f32>,
-    // the point the car heads for (uv), exposure, bloom
-    aim: vec4<f32>,
-    // one texel of the picture being read (uv), unused
-    texel: vec4<f32>,
+    // one texel of the picture being read (uv), exposure, 1 when the target wants encoded colours
+    params: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> post: Post;
 @group(0) @binding(1) var samp: sampler;
@@ -32,7 +28,7 @@ fn vs(@builtin(vertex_index) i: u32) -> Out {
 // Four taps a texel and a half out: with the sampler's own blending, a
 // smooth average of the sixteen texels round the point.
 fn box(uv: vec2<f32>, reach: f32) -> vec3<f32> {
-    let d = post.texel.xy * reach;
+    let d = post.params.xy * reach;
     return (textureSampleLevel(first, samp, uv + vec2<f32>(-d.x, -d.y), 0.0).rgb
         + textureSampleLevel(first, samp, uv + vec2<f32>(d.x, -d.y), 0.0).rgb
         + textureSampleLevel(first, samp, uv + vec2<f32>(-d.x, d.y), 0.0).rgb
@@ -63,18 +59,8 @@ fn up(in: Out) -> @location(0) vec4<f32> {
 @fragment
 fn compose(in: Out) -> @location(0) vec4<f32> {
     let scene = textureSampleLevel(first, samp, in.uv, 0.0).rgb;
-    var bloom = textureSampleLevel(second, samp, in.uv, 0.0).rgb;
-    // Speed pulls the lights (only the lights) away from where the car heads.
-    let speed = post.drive.x;
-    let away = in.uv - post.aim.xy;
-    var streak = vec3<f32>(0.0);
-    for (var i = 1.0; i <= 6.0; i += 1.0) {
-        let back = in.uv - away * (i / 6.0) * 0.16 * speed;
-        streak += textureSampleLevel(second, samp, back, 0.0).rgb * (1.0 - i / 7.0);
-    }
-    let pull = min(length(away) * 2.2, 1.0) * speed;
-    bloom = mix(bloom, bloom * 0.5 + streak * 0.42, pull);
-    var c = (scene + bloom * post.aim.w * (1.0 + 0.25 * post.drive.y)) * post.aim.z;
+    let bloom = textureSampleLevel(second, samp, in.uv, 0.0).rgb;
+    var c = (scene + bloom * 0.32) * post.params.z;
     // Pressed into range: highlights roll off, colours stay their own.
     c = aces(c);
     // Dark is indigo, never grey or pure black.
@@ -83,7 +69,7 @@ fn compose(in: Out) -> @location(0) vec4<f32> {
     let corner = in.uv - vec2<f32>(0.5);
     c *= 1.0 - 0.35 * dot(corner, corner);
     c = clamp(c, vec3<f32>(0.0), vec3<f32>(1.0));
-    if post.drive.w > 0.5 {
+    if post.params.w > 0.5 {
         c = srgb_encode(c);
     }
     // A grain too fine to see, so the sky's slow fade does not step.

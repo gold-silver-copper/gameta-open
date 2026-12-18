@@ -1025,7 +1025,7 @@ impl Shape {
                 .par_iter()
                 .flat_map_iter(|(copy, keys)| build(copy, keys, &kernel))
                 .collect();
-            built.sort_by_key(|(k, _)| (k.z, k.y, k.x));
+            built.sort_unstable_by_key(|(k, _)| (k.z, k.y, k.x));
             let _ = send.send(built);
         });
         Some(std::sync::Mutex::new(made))

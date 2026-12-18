@@ -63,41 +63,45 @@ impl Night {
 }
 
 /// The spire, and the street that runs at it from 450..900 m off.
-fn frame(map: &Map, mode: Mode) -> Option<Shot> {
-    let tile = map.tile(Key::START)?;
-    let origin = tile.origin();
-    let city = &tile.city;
-    let spire = city.buildings.iter().find(|b| b.kind == Kind::Spire)?;
-    let top = city
-        .masses
-        .get(spire.first as usize..(spire.first + spire.count) as usize)?
-        .iter()
-        .map(|m| m.top)
-        .fold(0.0, f64::max);
-    let base = spire.centre + origin;
-    let mut best: Option<(f64, DVec2, DVec2)> = None;
-    for road in &city.roads {
-        if road.alley || road.lanes < 2 {
-            continue;
-        }
-        let len = road.length();
-        let mut along = 20.0;
-        while along < len - 20.0 {
-            let p = road.line.point(along, 0.0) + origin;
-            let t = road.line.tangent(along).normalize_or_zero();
-            let to = base - p;
-            let dist = to.length();
-            let k = t.dot(to / dist.max(1.0));
-            if (450.0..900.0).contains(&dist) && k.abs() > 0.99 {
-                let score = (dist - 650.0).abs() - k.abs() * 400.0 - f64::from(road.lanes) * 10.0;
-                if best.is_none_or(|b| score < b.0) {
-                    best = Some((score, p, t * k.signum()));
-                }
+fn frame(map: &mut Map, mode: Mode) -> Option<Shot> {
+    let (base, top, p, dir) = {
+        let tile = map.tile(Key::START)?;
+        let origin = tile.origin();
+        let city = &tile.city;
+        let spire = city.buildings.iter().find(|b| b.kind == Kind::Spire)?;
+        let top = city
+            .masses
+            .get(spire.first as usize..(spire.first + spire.count) as usize)?
+            .iter()
+            .map(|m| m.top)
+            .fold(0.0, f64::max);
+        let base = spire.centre + origin;
+        let mut best: Option<(f64, DVec2, DVec2)> = None;
+        for road in &city.roads {
+            if road.alley || road.lanes < 2 {
+                continue;
             }
-            along += 8.0;
+            let len = road.length();
+            let mut along = 20.0;
+            while along < len - 20.0 {
+                let p = road.line.point(along, 0.0) + origin;
+                let t = road.line.tangent(along).normalize_or_zero();
+                let to = base - p;
+                let dist = to.length();
+                let k = t.dot(to / dist.max(1.0));
+                if (450.0..900.0).contains(&dist) && k.abs() > 0.99 {
+                    let score = (dist - 650.0).abs() - k.abs() * 400.0 - f64::from(road.lanes) * 10.0;
+                    if best.is_none_or(|b| score < b.0) {
+                        best = Some((score, p, t * k.signum()));
+                    }
+                }
+                along += 8.0;
+            }
         }
-    }
-    let (_, p, dir) = best?;
+        let (_, p, dir) = best?;
+        (base, top, p, dir)
+    };
+    map.load_now(p);
     let ground = |q: DVec2| map.height(q.x, q.y) as f32;
     let v3 = |q: DVec2, y: f32| [q.x as f32, y, q.y as f32];
     let side = DVec2::new(-dir.y, dir.x);
@@ -266,7 +270,7 @@ impl Scene for Night {
             fog,
             lamps,
             anchor: shot.anchor,
-            fires: shot.fires.clone(),
+            fires: &shot.fires,
             exposure,
             // The blackout's edge: far beyond the city at first, past the eye by the end.
             sweep: if self.mode == Mode::Blackout { 6000.0 - 6300.0 * ease(0.12, 0.82, span) } else { 0.0 },

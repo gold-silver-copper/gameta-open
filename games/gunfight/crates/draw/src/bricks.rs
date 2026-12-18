@@ -413,6 +413,10 @@ pub struct Bricks {
     material_tones_key: Option<(u64, usize)>,
     item_nearest: HashMap<[u32; 3], u8>,
     light_words: Vec<f32>,
+    torches: Vec<(bool, f32, u32, Vec3, Vec3)>,
+    near_lamps: Vec<(f32, Lamp)>,
+    clear_mat: [bool; 256],
+    clear_mat_len: usize,
     smoke_words: Vec<u32>,
     lamps: Option<(u64, Vec<Lamp>)>,
     lamp_meshes: [Object; 3],
@@ -536,6 +540,10 @@ impl Bricks {
             material_tones_key: None,
             item_nearest: HashMap::new(),
             light_words: Vec::new(),
+            torches: Vec::new(),
+            near_lamps: Vec::new(),
+            clear_mat: [false; 256],
+            clear_mat_len: usize::MAX,
             smoke_words: Vec::new(),
             lamps: None,
             lamp_meshes,
@@ -570,6 +578,7 @@ impl Bricks {
         self.material_tones_key = None;
         self.item_nearest.clear();
         self.light_words.clear();
+        self.clear_mat_len = usize::MAX;
         self.smoke_words.clear();
         self.lamps = None;
     }
@@ -598,16 +607,18 @@ impl Bricks {
         let still_object = scene
             .object(Owner::Still)
             .ok_or_else(|| DrawError("the world has no still matter".into()))?;
-        let mut clear_mat = [false; 256];
         let mats = world.physics.materials();
-        for (i, slot) in clear_mat.iter_mut().enumerate() {
-            let id = MaterialId(i as u8);
-            if world.content.material(mats, id).is_some_and(|m| m.look.clear) {
-                *slot = true;
+        if self.clear_mat_len != mats.len() {
+            for (i, slot) in self.clear_mat.iter_mut().enumerate() {
+                *slot = world
+                    .content
+                    .material(mats, MaterialId(i as u8))
+                    .is_some_and(|m| m.look.clear);
             }
+            self.clear_mat_len = mats.len();
         }
         self.still
-            .follow_with_clear(still_object, &world.changes, &clear_mat);
+            .follow_with_clear(still_object, &world.changes, &self.clear_mat);
         let d = DENSITY;
         // The camera over the view's middle, on a world voxel's centre.
         let centre = if view.centre.is_finite() {
@@ -1427,7 +1438,7 @@ impl Bricks {
         let t_lo = reg_min - torch_pad;
         let t_hi = reg_max + torch_pad;
         // 1. Directional character flashlights (player first, then nearest standing hostiles).
-        let mut torches: Vec<(bool, f32, u32, Vec3, Vec3)> = Vec::new();
+        self.torches.clear();
         for (idx, (id, p)) in world.people.iter().enumerate() {
             if !p.torch || p.condition() != gunfight_sim::body::Condition::Up {
                 continue;
@@ -1447,7 +1458,7 @@ impl Bricks {
                 (p.at + Vec3::Z * 1.32 + dir.extend(0.0) * 0.25, dir)
             };
             let axis = Vec3::new(fwd.x, fwd.y, -0.34).normalize_or(Vec3::X);
-            torches.push((
+            self.torches.push((
                 is_player,
                 pos2.distance_squared(centre),
                 idx as u32 + 1,
@@ -1455,11 +1466,12 @@ impl Bricks {
                 axis,
             ));
         }
-        torches.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.total_cmp(&b.1)));
-        torches.truncate(MOST_TORCHES);
+        self.torches
+            .sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.total_cmp(&b.1)));
+        self.torches.truncate(MOST_TORCHES);
         let player_rgb = [1.0, 0.95, 0.84].map(srgb_to_linear);
         let hostile_rgb = [0.80, 0.92, 1.0].map(srgb_to_linear);
-        for (is_player, _, owner, from, axis) in torches {
+        for &(is_player, _, owner, from, axis) in &self.torches {
             let half_angle = if is_player { 0.44 } else { 0.34 };
             let inten = (if is_player { 9.5 } else { 6.5 }) * (1.0 + 0.85 * dim);
             let rgb = if is_player { player_rgb } else { hostile_rgb };
@@ -1494,17 +1506,21 @@ impl Bricks {
         let pad = Vec2::splat(8.0);
         let lo = reg_min - pad;
         let hi = reg_max + pad;
-        let mut near: Vec<(f32, Lamp)> = source
-            .iter()
-            .copied()
-            .filter(|l| l.alive && l.at.truncate().cmpge(lo).all() && l.at.truncate().cmple(hi).all())
-            .map(|l| (l.at.truncate().distance_squared(centre), l))
-            .collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        near.truncate(room_left);
+        self.near_lamps.clear();
+        self.near_lamps.extend(
+            source
+                .iter()
+                .copied()
+                .filter(|l| {
+                    l.alive && l.at.truncate().cmpge(lo).all() && l.at.truncate().cmple(hi).all()
+                })
+                .map(|l| (l.at.truncate().distance_squared(centre), l)),
+        );
+        self.near_lamps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.near_lamps.truncate(room_left);
         let base_s = 1.05 + 1.55 * dim;
         let t_s = world.steps as f32 / gunfight_sim::STEPS_PER_S as f32;
-        for &(_, lamp) in &near {
+        for &(_, lamp) in &self.near_lamps {
             let rgb = lamp_linear_rgb(lamp.kind);
             let phase = lamp.at.x * 0.73 + lamp.at.y * 1.19;
             let mod_s = if world.steps == 0 {

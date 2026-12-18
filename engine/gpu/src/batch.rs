@@ -322,11 +322,14 @@ impl Paint {
         }
         let n = ((std::f32::consts::TAU * radius / 5.0) as usize).clamp(12, 240);
         let at = |i: usize| {
-            let a = std::f32::consts::TAU * (i % n) as f32 / n as f32;
-            (center.0 + radius * a.cos(), center.1 + radius * a.sin())
+            let (s, c) = (std::f32::consts::TAU * (i % n) as f32 / n as f32).sin_cos();
+            (center.0 + radius * c, center.1 + radius * s)
         };
-        for i in 0..n {
-            self.tri_grad([center, at(i), at(i + 1)], [inner, outer, outer]);
+        let mut prev = at(0);
+        for i in 1..=n {
+            let next = at(i);
+            self.tri_grad([center, prev, next], [inner, outer, outer]);
+            prev = next;
         }
     }
 
@@ -335,11 +338,12 @@ impl Paint {
     /// is drawn of a rectangle with no area or at no number, a radius
     /// that is none (NaN or infinite) too.
     pub fn round_rect(&mut self, r: Rect, radius: f32, color: Color) {
-        let Some((rim, _)) = rounded(r, radius, 0.0) else {
+        let Some((radius, _, steps)) = rounded(r, radius, 0.0) else {
             return;
         };
+        let (pts, len) = rim(r, radius, steps);
         let middle = (r.x + r.w / 2.0, r.y + r.h / 2.0);
-        for (a, b) in around(&rim) {
+        for (a, b) in around(pts.get(..len).unwrap_or_default()) {
             self.tri([[middle.0, middle.1], [a.0, a.1], [b.0, b.1]], color);
         }
     }
@@ -352,10 +356,14 @@ impl Paint {
         if !width.is_finite() || width <= 0.0 {
             return;
         }
-        let Some((rim, inner)) = rounded(r, radius, width) else {
+        let Some((radius, inset, steps)) = rounded(r, radius, width) else {
             return;
         };
-        for ((a, b), (c, d)) in around(&rim).zip(around(&inner)) {
+        let (op, ol) = rim(r, radius, steps);
+        let (ip, il) = rim(r.shrink(inset), (radius - inset).max(0.0), steps);
+        for ((a, b), (c, d)) in around(op.get(..ol).unwrap_or_default())
+            .zip(around(ip.get(..il).unwrap_or_default()))
+        {
             self.quad([[a.0, a.1], [b.0, b.1], [d.0, d.1], [c.0, c.1]], color);
         }
     }
@@ -398,15 +406,18 @@ impl Paint {
             return;
         }
         let n = (((a1 - a0).abs() * r1 / 5.0) as usize).clamp(3, 240);
-        let at = |r: f32, a: f32| [c.0 + r * a.cos(), c.1 + r * a.sin()];
-        for i in 0..n {
-            let t0 = a0 + (a1 - a0) * i as f32 / n as f32;
-            let t1 = a0 + (a1 - a0) * (i + 1) as f32 / n as f32;
+        let step = (a1 - a0) / n as f32;
+        let dir = |i: usize| (a0 + step * i as f32).sin_cos();
+        let pt = |r: f32, (s, cs): (f32, f32)| [c.0 + r * cs, c.1 + r * s];
+        let mut d0 = dir(0);
+        for i in 1..=n {
+            let d1 = dir(i);
             if r0 <= 0.0 {
-                self.tri([[c.0, c.1], at(r1, t0), at(r1, t1)], color);
+                self.tri([[c.0, c.1], pt(r1, d0), pt(r1, d1)], color);
             } else {
-                self.quad([at(r0, t0), at(r1, t0), at(r1, t1), at(r0, t1)], color);
+                self.quad([pt(r0, d0), pt(r1, d0), pt(r1, d1), pt(r0, d1)], color);
             }
+            d0 = d1;
         }
     }
 
@@ -454,7 +465,7 @@ impl Paint {
 
     /// The width of `text` in pixels.
     pub fn text_width(&self, text: &str) -> f32 {
-        text.chars().map(|_| self.advance()).sum()
+        text.chars().count() as f32 * self.advance()
     }
 
     /// The height of a line of text in pixels.
@@ -641,34 +652,31 @@ fn cols_of(ink: usize) -> usize {
 }
 
 /// The rim of `r` with its corners rounded by `radius`, clockwise from
-/// the top-left corner's arc: `steps` + 1 points a corner.
-fn rim(r: Rect, radius: f32, steps: usize) -> Vec<(f32, f32)> {
+/// the top-left corner's arc: `steps` + 1 points a corner (at most 100).
+fn rim(r: Rect, radius: f32, steps: usize) -> ([(f32, f32); 100], usize) {
     let quarter = std::f32::consts::FRAC_PI_2;
-    // Each corner's centre, and the angle its arc starts from.
     let corners = [
         (r.x + radius, r.y + radius, 2.0 * quarter),
         (r.right() - radius, r.y + radius, 3.0 * quarter),
         (r.right() - radius, r.bottom() - radius, 0.0),
         (r.x + radius, r.bottom() - radius, quarter),
     ];
-    let mut pts = Vec::with_capacity(4 * (steps + 1));
+    let (mut pts, mut len) = ([(0.0, 0.0); 100], 0);
     for (cx, cy, from) in corners {
         for k in 0..=steps {
-            let a = from + quarter * k as f32 / steps as f32;
-            pts.push((cx + radius * a.cos(), cy + radius * a.sin()));
+            let (s, c) = (from + quarter * k as f32 / steps as f32).sin_cos();
+            if let Some(slot) = pts.get_mut(len) {
+                *slot = (cx + radius * c, cy + radius * s);
+                len += 1;
+            }
         }
     }
-    pts
+    (pts, len)
 }
 
-/// A rounded rectangle's rim and the rim `inset` pixels inside it.
-type Rims = (Vec<(f32, f32)>, Vec<(f32, f32)>);
-
-/// The rim of `r` with its corners rounded by `radius` (held to half its
-/// shorter side), and the rim `inset` pixels inside it (held so too; its
-/// corners rounded by what the inset leaves of the radius), point for
-/// point. None of a rectangle with no area, or where a number is none.
-fn rounded(r: Rect, radius: f32, inset: f32) -> Option<Rims> {
+/// Clamped `(radius, inset, steps)` for a rounded rectangle, or `None` when
+/// degenerate or non-finite.
+fn rounded(r: Rect, radius: f32, inset: f32) -> Option<(f32, f32, usize)> {
     if !real(&[r.x, r.y, r.w, r.h, inset]) || !radius.is_finite() || r.w <= 0.0 || r.h <= 0.0 {
         return None;
     }
@@ -676,8 +684,7 @@ fn rounded(r: Rect, radius: f32, inset: f32) -> Option<Rims> {
     let (radius, inset) = (radius.clamp(0.0, half), inset.clamp(0.0, half));
     // (A point for about every four pixels of a corner's arc.)
     let steps = ((radius * std::f32::consts::FRAC_PI_2 / 4.0) as usize).clamp(1, 24);
-    let inner = rim(r.shrink(inset), (radius - inset).max(0.0), steps);
-    Some((rim(r, radius, steps), inner))
+    Some((radius, inset, steps))
 }
 
 /// Each point of a closed rim with the one after it.

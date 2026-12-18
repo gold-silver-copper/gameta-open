@@ -424,10 +424,7 @@ pub struct Mountain {
     /// Trees: each a trunk from its foot as solid as a lamp post.
     pub trees: Vec<Lamp>,
     base: Base,
-    /// A proving ground's: the land is its hillside alone (on a mountain
-    /// tile it eases into the range's heights towards the tile's other edges).
-    everywhere: bool,
-    /// The land's bounds (u, w), the road's segments by cell, and the rails and trees.
+    /// The land's bounds (u, w), the road's segments by cell, and the rails.
     pub lo: DVec2,
     pub hi: DVec2,
     segments: Grid,
@@ -438,7 +435,6 @@ pub struct Mountain {
     field: Vec<f32>,
     field_n: [usize; 2],
     rail_cells: Grid,
-    tree_cells: Grid,
 }
 
 impl Mountain {
@@ -593,7 +589,7 @@ impl Mountain {
         {
             return None;
         }
-        let mut m = Mountain::from_pieces(&pieces, y0, frame, false)?;
+        let mut m = Mountain::from_pieces(&pieces, y0, frame)?;
         let inside = m
             .stations
             .iter()
@@ -620,7 +616,7 @@ impl Mountain {
         };
         m.bore(city);
         m.sow(city);
-        m.finish(city, true);
+        m.finish(city);
         Some(m)
     }
 
@@ -630,7 +626,6 @@ impl Mountain {
         pieces: &[(Piece, f64, bool)],
         y0: f64,
         frame: Frame,
-        everywhere: bool,
     ) -> Option<Mountain> {
         let total: f64 = pieces.iter().map(|p| p.0.length()).sum();
         let n = (total / STEP).floor() as usize;
@@ -699,16 +694,7 @@ impl Mountain {
             }
         }
         let park = total - PARK_LONG;
-        let (mut lo, mut hi) = (DVec2::splat(f64::MAX), DVec2::splat(f64::MIN));
-        for st in &stations {
-            lo = lo.min(st.at);
-            hi = hi.max(st.at);
-        }
-        let (lo, hi) = if everywhere {
-            (lo - DVec2::splat(120.0), hi + DVec2::splat(120.0))
-        } else {
-            (DVec2::new(-EXTENT, -ROW), DVec2::new(EXTENT, DEPTH))
-        };
+        let (lo, hi) = (DVec2::new(-EXTENT, -ROW), DVec2::new(EXTENT, DEPTH));
         let mut m = Mountain {
             frame,
             stations,
@@ -719,7 +705,6 @@ impl Mountain {
             looks: Vec::new(),
             trees: Vec::new(),
             base: Base::default(),
-            everywhere,
             lo,
             hi,
             segments: Grid::new(lo - DVec2::splat(CELL), hi + DVec2::splat(CELL)),
@@ -727,7 +712,6 @@ impl Mountain {
             field: Vec::new(),
             field_n: [0; 2],
             rail_cells: Grid::new(lo - DVec2::splat(CELL), hi + DVec2::splat(CELL)),
-            tree_cells: Grid::new(lo - DVec2::splat(CELL), hi + DVec2::splat(CELL)),
         };
         m.base.rise = m.rise();
         m.index_road();
@@ -868,25 +852,17 @@ impl Mountain {
         }
     }
 
-    /// Rails, the land's edge and trees, and the lists they are found by.
-    fn finish(&mut self, city: &City, wild: bool) {
+    /// Rails, the land's edge and trees, and the rail index.
+    fn finish(&mut self, city: &City) {
         self.guard(city);
-        if wild {
-            self.structures();
-            self.plant(city);
-        }
+        self.structures();
+        self.plant(city);
         let mut cells = std::mem::take(&mut self.rail_cells);
         for (i, r) in self.rails.iter().enumerate() {
             let (a, b) = (self.local(r.a), self.local(r.b));
             cells.add(a.min(b) - DVec2::ONE, a.max(b) + DVec2::ONE, i as u32);
         }
         self.rail_cells = cells;
-        let mut cells = std::mem::take(&mut self.tree_cells);
-        for (i, t) in self.trees.iter().enumerate() {
-            let l = self.local(t.foot);
-            cells.add(l, l, i as u32);
-        }
-        self.tree_cells = cells;
     }
 
     fn local(&self, p: DVec3) -> DVec2 {
@@ -1169,9 +1145,6 @@ impl Mountain {
     /// other three, and past the road's reach (the range's peaks rise
     /// behind the car park at the top).
     fn base_at(&self, city: &City, l: DVec2) -> f64 {
-        if self.everywhere {
-            return self.base.at(l, 0.0);
-        }
         let ground = |l: DVec2| {
             let p = self.frame.world(l);
             city.land(p.x, p.y) + KERB
@@ -1227,7 +1200,7 @@ impl Mountain {
     /// there): near the city it eases from the city's own ground to the
     /// road's line over its first twenty metres past the bridge.
     fn road_y(&self, city: &City, l: DVec2, c: &Seen) -> f64 {
-        if self.everywhere || c.s > BRIDGE + 24.0 {
+        if c.s > BRIDGE + 24.0 {
             return c.y;
         }
         let p = self.frame.world(l);
@@ -1247,27 +1220,23 @@ impl Mountain {
     /// of heights made of [`Mountain::exact`], eased into from the road's
     /// shoulder over the foot of the banks. The road: in the tunnel its
     /// floor, over the channel the bridge, elsewhere out to its shoulders.
-    fn look(&self, city: &City, l: DVec2) -> (f64, Option<f64>) {
+    fn terrain(&self, city: &City, l: DVec2) -> f64 {
         // The nearest part of the road whose land it is, and how far off
-        // its carriageway `l` is; the nearest part that is a surface here.
+        // its carriageway `l` is.
         let mut land: Option<(f64, Seen)> = None;
         let mut on_land: Option<Seen> = None;
-        let mut road: Option<Seen> = None;
         for c in self.seen_close(l) {
-            let tunnel = self.in_tunnel(c.line);
+            if self.in_tunnel(c.line) {
+                continue;
+            }
             let out = c.d - c.half;
-            if !tunnel && land.as_ref().is_none_or(|(o, _)| out < *o) {
+            if land.as_ref().is_none_or(|(o, _)| out < *o) {
                 land = Some((out, c));
             }
-            if !tunnel && out <= SHOULDER && on_land.as_ref().is_none_or(|r| c.d < r.d) {
+            if out <= SHOULDER && on_land.as_ref().is_none_or(|r| c.d < r.d) {
                 on_land = Some(c);
             }
-            let on = if tunnel { c.d <= TUBE } else { out <= SHOULDER };
-            if on && road.as_ref().is_none_or(|r| c.d < r.d) {
-                road = Some(c);
-            }
         }
-        let road = road.map(|c| self.profile(city, l, &c));
         let mut ground = match (on_land, land) {
             (Some(c), _) => self.profile(city, l, &c),
             (None, near) => match self.field_at(l) {
@@ -1285,7 +1254,6 @@ impl Mountain {
         // the road has the street's kerbs and the ground beside it is the
         // pavement's (as the city's is, across the edge).
         if let Some((out, c)) = land
-            && !self.everywhere
             && out > 0.0
             && c.s < BRIDGE + KERBED
         {
@@ -1293,11 +1261,7 @@ impl Mountain {
             let street = self.road_y(city, l, &c) + KERB * smoothstep(0.0, 1.0, out / FACE);
             ground += (street - ground) * k;
         }
-        (ground, road)
-    }
-
-    fn terrain(&self, city: &City, l: DVec2) -> f64 {
-        self.look(city, l).0
+        ground
     }
 
     /// The field's height at `l`, between its four nearest heights.
@@ -1395,13 +1359,7 @@ impl Mountain {
     /// The ground at `p` (x, z): what stands highest there (over the
     /// tunnel, the hill).
     pub fn ground(&self, city: &City, p: DVec2) -> f64 {
-        self.look(city, self.frame.local(p)).0
-    }
-
-    /// The ground at `p`, and the road there if one is (over it, or in a
-    /// tunnel under it).
-    pub fn layers(&self, city: &City, p: DVec2) -> (f64, Option<f64>) {
-        self.look(city, self.frame.local(p))
+        self.terrain(city, self.frame.local(p))
     }
 
     /// The carriageway's half width `s` along the road on side `k` (0 left).

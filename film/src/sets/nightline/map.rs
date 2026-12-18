@@ -363,61 +363,22 @@ impl Tile {
     }
 }
 
-/// The tiles near the car, and the world's answers made from them.
+/// The tiles near the camera, and the world's answers made from them.
 pub struct Map {
     pub seed: u32,
     tiles: BTreeMap<Key, Arc<Tile>>,
-    /// A map of one tile made by hand (a test's proving ground): nothing
-    /// more is ever made.
-    fixed: bool,
     /// Counts up each time a tile comes or goes (the drawing watches it).
     version: u64,
 }
 
-impl From<Arc<City>> for Map {
-    fn from(city: Arc<City>) -> Map {
-        Map::single(city)
-    }
-}
-
 impl Map {
-    /// The world of `seed` with the tiles round its start already made.
+    /// The world of `seed` with its start tile already made.
     pub fn new(seed: u32) -> Map {
-        let start = {
-            let city = City::tile(seed, Key::START);
-            city.start.0
-        };
-        Map::around(seed, start)
-    }
-
-    /// The world of `seed` with the tiles round `at` already made.
-    pub fn around(seed: u32, at: DVec2) -> Map {
-        let mut map = Map {
-            seed,
-            tiles: BTreeMap::new(),
-            fixed: false,
-            version: 0,
-        };
-        map.load_now(at);
-        map
-    }
-
-    /// One city made by hand at the origin, and nothing beyond it.
-    pub fn single(city: Arc<City>) -> Map {
         let mut tiles = BTreeMap::new();
-        let seed = city.seed;
-        tiles.insert(
-            Key::START,
-            Arc::new(Tile {
-                key: Key::START,
-                kind: Kind::City,
-                city,
-            }),
-        );
+        tiles.insert(Key::START, Arc::new(Tile::generate(seed, Key::START)));
         Map {
             seed,
             tiles,
-            fixed: true,
             version: 1,
         }
     }
@@ -443,7 +404,7 @@ impl Map {
 
     /// Makes these tiles here and now (on a thread each), waiting for them.
     fn make(&mut self, keys: &[Key]) {
-        if self.fixed || keys.is_empty() {
+        if keys.is_empty() {
             return;
         }
         let seed = self.seed;

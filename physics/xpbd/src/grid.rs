@@ -117,8 +117,7 @@ impl Grid {
             });
             let pose = want.map(|(b, c)| (b.position, b.rotation, c.offset, c.rotation));
             let generation = bodies.generation(i);
-            let have = self.entries.get(i as usize).cloned().flatten();
-            let same = match (&have, want) {
+            let same = match (self.entries.get(i as usize).and_then(Option::as_ref), want) {
                 (Some(e), Some((_, c))) => {
                     e.generation == generation && Some(e.pose) == pose && e.form.is(&c.shape)
                 }
@@ -128,7 +127,7 @@ impl Grid {
             if same {
                 continue;
             }
-            if let Some(old) = have {
+            if let Some(old) = self.entries.get_mut(i as usize).and_then(Option::take) {
                 self.take_out(i, old);
             }
             let Some((b, c)) = want else { continue };
@@ -172,15 +171,16 @@ impl Grid {
             }
             None => self.long.retain(|&j| j != i),
         }
-        if let Some(slot) = self.entries.get_mut(i as usize) {
-            *slot = None;
-        }
     }
 
     /// Calls `found` with each still body whose box overlaps the box from `min` to `max`, each
     /// once; returns how many boxes it compared.
     pub(crate) fn near(&mut self, min: DVec3, max: DVec3, mut found: impl FnMut(u32)) -> usize {
         self.query = self.query.wrapping_add(1);
+        if self.query == 0 {
+            self.seen.fill(0);
+            self.query = 1;
+        }
         let query = self.query;
         let mut compared = 0;
         let mut look = |i: u32, entries: &[Option<Entry>], seen: &mut [u32]| {

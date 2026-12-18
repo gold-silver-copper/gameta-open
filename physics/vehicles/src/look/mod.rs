@@ -475,6 +475,7 @@ pub fn blend(mesh: &Mesh, weights: &[Weight], moves: &[Dual]) -> Vec<(Vec3, Vec3
         .map(|(v, w)| {
             let [a, b] = w.bones;
             match (get(a), get(b)) {
+                (Some(da), Some(_)) if a == b => da.apply(v.p, v.n),
                 (Some(da), Some(db)) => Dual::blend(da, db, w.share).apply(v.p, v.n),
                 (Some(d), None) | (None, Some(d)) => d.apply(v.p, v.n),
                 (None, None) => (v.p, v.n),

@@ -114,10 +114,7 @@ pub(super) fn shrine(lot: &Lot) -> (Built, String) {
             format!("a niche on a shaft of {steps} steps")
         }
         1 => {
-            let wood = WOODS
-                .get(rng.below(WOODS.len()))
-                .copied()
-                .unwrap_or([70, 50, 30]);
+            let wood = rng.pick(&WOODS).copied().unwrap_or([70, 50, 30]);
             let tall = rng.range(1.6, 2.0);
             b.of(mat::WOOD).tinted(wood);
             b.block(
@@ -240,10 +237,7 @@ pub(super) fn gallows(lot: &Lot) -> (Built, String) {
         &ring(c - Vec3::Y * 0.3, r, sides, 0.0),
         &ring(c + Vec3::Y * high, top_r, sides, 0.0),
     );
-    let wood = WOODS
-        .get(rng.below(WOODS.len()))
-        .copied()
-        .unwrap_or([70, 50, 30]);
+    let wood = rng.pick(&WOODS).copied().unwrap_or([70, 50, 30]);
     let tall = high + rng.range(3.4, 3.9);
     let post = |b: &mut Builder, p: Vec3| {
         b.block(
@@ -459,10 +453,7 @@ pub(super) fn quarry(lot: &Lot) -> (Built, String) {
         }
     }
     // A derrick: a mast, a jib leaning to the face, a windlass at its foot.
-    let wood = WOODS
-        .get(rng.below(WOODS.len()))
-        .copied()
-        .unwrap_or([70, 50, 30]);
+    let wood = rng.pick(&WOODS).copied().unwrap_or([70, 50, 30]);
     let mast = Vec3::new(w * rng.range(0.55, 0.7), 0.03, foot - rng.range(3.0, 4.0));
     let tall = rng.range(6.0, 8.0).min(high + 3.0);
     b.of(mat::WOOD).tinted(wood);

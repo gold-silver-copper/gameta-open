@@ -374,15 +374,7 @@ pub fn interface(quads: &[Quad], [width, height]: [u32; 2]) -> gpu::Paint {
 
 /// A linear colour and opacity as the sRGB colour the painter takes.
 fn encoded([r, g, b, a]: [f32; 4]) -> gpu::Color {
-    let byte = |c: f32| {
-        let c = c.clamp(0.0, 1.0);
-        let s = if c <= 0.003_130_8 {
-            c * 12.92
-        } else {
-            1.055 * c.powf(1.0 / 2.4) - 0.055
-        };
-        (s * 255.0).round() as u32
-    };
+    let byte = |c: f32| (seed::num::linear_to_srgb(c.clamp(0.0, 1.0)) * 255.0).round() as u32;
     gpu::rgb((byte(r) << 16) | (byte(g) << 8) | byte(b)).with_alpha(a)
 }
 

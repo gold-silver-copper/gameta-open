@@ -21,10 +21,7 @@ const STONES: [(&str, [u8; 3]); 4] = [
 ];
 
 fn stone(rng: &mut Rng) -> (&'static str, [u8; 3]) {
-    STONES
-        .get(rng.below(STONES.len()))
-        .copied()
-        .unwrap_or(("grey", [172; 3]))
+    rng.pick(&STONES).copied().unwrap_or(("grey", [172; 3]))
 }
 
 /// A paved floor's colour, and how far a floor indoors stands over the ground.

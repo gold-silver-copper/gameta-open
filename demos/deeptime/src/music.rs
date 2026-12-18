@@ -25,12 +25,10 @@
 //!   I squeezed from a 5/4 bar into a 2/4 one, and dead silence.
 
 use engine::clock::{Tempo, TempoMap};
-use engine::music::{Score, T, envelope, humanize, onsets, since};
+use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, pick, ride_strips, since, stroke, tick};
 use score as song;
-use score::inst as instruments;
 use score::seq as mixer;
-use score::{Note, Song, Sound, Track};
-use std::collections::BTreeMap;
+use score::{Note, Song, Sound};
 
 /// The length of the soundtrack in seconds.
 pub const SONG_SECONDS: f64 = 220.0;
@@ -202,11 +200,6 @@ fn layout() -> &'static [Bar] {
     BARS.get_or_init(lay_out)
 }
 
-/// The tick of second `s` at the song's 60 BPM.
-fn tick(s: f64) -> u32 {
-    (s.max(0.0) * f64::from(T)).round() as u32
-}
-
 // ---------------------------------------------------------------- the tracks
 
 const TANPURA: u64 = 1;
@@ -294,11 +287,6 @@ struct Strokes {
     kethuk: Option<Sound>,
 }
 
-fn stroke(inst: &str, word: &str) -> Option<Sound> {
-    let k = instruments::Instrument::named(inst)?.drum(word)?;
-    Some(Sound::Drum(k))
-}
-
 impl Strokes {
     fn new() -> Strokes {
         Strokes {
@@ -324,35 +312,22 @@ impl Strokes {
 
 #[derive(Clone, Default)]
 struct Parts {
-    notes: BTreeMap<u64, Vec<Note>>,
+    notes: NoteMap,
     /// The big hits, in seconds.
     hits: Vec<f64>,
 }
 
 impl Parts {
     fn tone(&mut self, id: u64, at: f64, len: f64, midi: f32, loud: f32) {
-        self.notes.entry(id).or_default().push(Note {
-            at: tick(at),
-            len: tick(len).max(1),
-            sound: Sound::Pitch(midi),
-            loud: loud.clamp(0.0, 1.0),
-        });
+        self.notes.tone(id, at, len, midi, loud);
     }
 
     fn hit(&mut self, id: u64, at: f64, sound: Option<Sound>, loud: f32) {
-        if let Some(sound) = sound {
-            let wobble = humanize(tick(at), id as u32);
-            self.notes.entry(id).or_default().push(Note {
-                at: tick(at),
-                len: tick(0.25),
-                sound,
-                loud: (loud * wobble).clamp(0.0, 1.0),
-            });
-        }
+        self.notes.hit(id, at, 0.25, sound, loud);
     }
 
     fn of(&self, id: u64) -> &[Note] {
-        self.notes.get(&id).map_or(&[], Vec::as_slice)
+        self.notes.of(id)
     }
 }
 
@@ -427,10 +402,6 @@ const MOTIF_IV_LYDIAN: [[f32; 8]; 2] = [
     [71.0, 73.0, 75.0, 78.0, 80.0, 78.0, 75.0, 73.0],
 ];
 
-fn pick<const N: usize, X: Copy>(table: &[X; N], k: u32) -> Option<X> {
-    table.get(k as usize % N.max(1)).copied()
-}
-
 // ---------------------------------------------------------------- the acts
 
 /// I. The drift: geological drones and a gamelan whose cycles speed up.
@@ -472,7 +443,7 @@ fn drift(p: &mut Parts, b: &Bar, s: &Strokes) {
         }
     }
     // Motif I on saron: one note a beat, then two.
-    let line = pick(&MOTIF_I, i).unwrap_or([64.0; 5]);
+    let line = pick(&MOTIF_I, i as usize).unwrap_or([64.0; 5]);
     if i >= 2 {
         let per = if i >= 8 { 2 } else { 1 };
         for (j, &m) in (0u32..).zip(line.iter()) {
@@ -559,7 +530,7 @@ fn ice(p: &mut Parts, b: &Bar) {
         p.tone(BELL, b.at(3.0), 4.0, 56.0, 0.5);
     }
     if n >= 2
-        && let Some(line) = pick(&MOTIF_II, n)
+        && let Some(line) = pick(&MOTIF_II, n as usize)
     {
         for &(beat, len, m) in line {
             p.tone(GLASS, b.at(beat), len * b.beat(), m, 0.6 + 0.25 * up);
@@ -579,7 +550,7 @@ fn ice(p: &mut Parts, b: &Bar) {
         }
     }
     if n % 2 == 1 {
-        let m = pick(&[86.0, 84.0, 82.0, 80.0, 78.0], n / 2).unwrap_or(86.0);
+        let m = pick(&[86.0, 84.0, 82.0, 80.0, 78.0], (n / 2) as usize).unwrap_or(86.0);
         p.tone(SPARKLE, b.at(4.5), 1.0, m, 0.6);
     }
     if n >= 4 && n.is_multiple_of(2) {
@@ -605,9 +576,9 @@ fn thaw(p: &mut Parts, b: &Bar, s: &Strokes) {
     let pulses = (b.beats * 3.0) as u32;
     let pt = |q: u32| b.at(f64::from(q) / 3.0);
     let pulse = b.beat() / 3.0;
-    let (root, triad) = pick(&THAW_CHORDS, a).unwrap_or((43.0, [55.0, 59.0, 62.0]));
+    let (root, triad) = pick(&THAW_CHORDS, a as usize).unwrap_or((43.0, [55.0, 59.0, 62.0]));
     let swell = b.scene == Scene::Swell;
-    let call = pick(&MOTIF_III, a).unwrap_or(&[]);
+    let call = pick(&MOTIF_III, a as usize).unwrap_or(&[]);
     for q in 0..pulses {
         let r = q % 12;
         let w = humanize(b.i, q);
@@ -756,9 +727,9 @@ fn tomorrow(p: &mut Parts, b: &Bar, s: &Strokes) {
     // Motif IV, the escapement.
     if !(b.scene == Scene::Tomorrow && n < 4) {
         let line = if lydian {
-            pick(&MOTIF_IV_LYDIAN, n)
+            pick(&MOTIF_IV_LYDIAN, n as usize)
         } else {
-            pick(&MOTIF_IV, n)
+            pick(&MOTIF_IV, n as usize)
         }
         .unwrap_or([71.0; 8]);
         let (from, count) = if collapse { ((n % 2) * 4, 4) } else { (0, 8) };
@@ -827,7 +798,7 @@ fn tomorrow(p: &mut Parts, b: &Bar, s: &Strokes) {
     }
     if collapse {
         // Motif I, all of its 5/4 bar squeezed into a 2/4 one.
-        let line = pick(&MOTIF_I_LYDIAN, n).unwrap_or([71.0; 5]);
+        let line = pick(&MOTIF_I_LYDIAN, n as usize).unwrap_or([71.0; 5]);
         for (j, &m) in (0u32..).zip(line.iter()) {
             let beat = f64::from(j) * b.beats / 5.0;
             p.tone(SARON, b.at(beat), b.len() / 5.0, m, 0.8);
@@ -897,32 +868,17 @@ fn parts() -> &'static Parts {
 
 pub fn song() -> Song {
     let p = parts();
-    let bars = SONG_BARS as u32;
-    let mut tracks = Vec::new();
-    for (id, name, inst, pan, room, level, mono) in TRACKS {
-        let Some(instrument) = instruments::Instrument::named(inst) else {
-            eprintln!("music: no instrument {inst}");
-            continue;
-        };
-        let mut t = Track::new(id, name, instrument);
-        t.pan = pan;
-        t.room = room;
-        t.mono = mono;
-        t.strip.level = level;
-        t.set_notes(p.of(id).to_vec());
-        tracks.push(t);
-    }
-    Song {
-        bpm: SONG_BPM,
-        bus: song::Bus {
+    build_song(
+        SONG_BPM,
+        song::Bus {
             lofi: 0.0,
             echo: 0.15,
             level: 0.8,
         },
-        chords: vec![0; bars as usize],
-        tracks,
-        ..Song::default()
-    }
+        SONG_BARS as usize,
+        &TRACKS,
+        |id| p.of(id).to_vec(),
+    )
 }
 
 // ---------------------------------------------------------------- pulse
@@ -951,13 +907,7 @@ fn events() -> &'static Events {
     static EVENTS: std::sync::OnceLock<Events> = std::sync::OnceLock::new();
     EVENTS.get_or_init(|| {
         let p = parts();
-        let of = |ids: &[u64]| {
-            let all: Vec<Note> = ids
-                .iter()
-                .flat_map(|&id| p.of(id).iter().cloned())
-                .collect();
-            onsets(&all, SONG_BPM)
-        };
+        let of = |ids: &[u64]| p.notes.onsets_of(ids, SONG_BPM);
         let mut kick = of(&[HEART, TIMPANI, KIDI, SOGO, ATSIMEVU]);
         kick.extend(&p.hits);
         kick.sort_by(f64::total_cmp);
@@ -1035,11 +985,7 @@ impl Score for Music {
             _ => 1.0,
         };
         let up = swell(t);
-        for (id, level, ducks, swells) in RIDDEN {
-            if let Some(st) = seq.strip(id) {
-                st.level = level * if ducks { duck } else { 1.0 } * if swells { up } else { 1.0 };
-            }
-        }
+        ride_strips(seq, &RIDDEN, duck, up);
     }
 
     fn gain(&self, beat: f64) -> f32 {
@@ -1071,38 +1017,15 @@ impl Score for Music {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{Pump, SR, Spectrum};
-    use std::sync::Arc;
+    use engine::music::{SR, T, TEMPLATE_INSTRUMENTS, peak, render_slice, rms, silent_parts};
 
-    /// The song as the speakers hear it (ride and gain), from `from` for
-    /// `secs` seconds.
     fn render(from: f64, secs: f64) -> Vec<f32> {
-        let mut pump = Pump::new(&Music, Arc::new(Spectrum::default()));
-        pump.seek_seconds(from);
-        let mut buf = vec![0.0f32; (secs * f64::from(SR)) as usize * 2];
-        play::Render::render(&mut pump, &mut buf);
-        buf
-    }
-
-    fn rms(buf: &[f32]) -> f32 {
-        (buf.iter().map(|x| x * x).sum::<f32>() / buf.len().max(1) as f32).sqrt()
-    }
-
-    fn peak(buf: &[f32]) -> f32 {
-        buf.iter().fold(0.0f32, |m, v| m.max(v.abs()))
+        render_slice(&Music, from, secs)
     }
 
     /// Pitch classes of the notes of `ids` sounding from `a` to `b` seconds.
     fn classes(ids: &[u64], a: f64, b: f64) -> Vec<i32> {
-        let p = parts();
-        ids.iter()
-            .flat_map(|&id| p.of(id).iter())
-            .filter(|n| n.at >= tick(a) && n.at < tick(b))
-            .filter_map(|n| match n.sound {
-                Sound::Pitch(m) => Some((m.round() as i32).rem_euclid(12)),
-                _ => None,
-            })
-            .collect()
+        parts().notes.classes(ids, tick(a), tick(b))
     }
 
     #[test]
@@ -1179,19 +1102,7 @@ mod tests {
     #[test]
     fn no_template_instruments() {
         for (_, _, inst, ..) in TRACKS {
-            assert!(
-                ![
-                    "saw pluck",
-                    "saw lead",
-                    "tight kit",
-                    "storm kit",
-                    "dark pads",
-                    "air pads",
-                    "808 bass"
-                ]
-                .contains(&inst),
-                "{inst}"
-            );
+            assert!(!TEMPLATE_INSTRUMENTS.contains(&inst), "{inst}");
         }
     }
 
@@ -1199,63 +1110,31 @@ mod tests {
     #[test]
     fn every_part_sounds() {
         let at: [(u64, f64); 30] = [
-            (TANPURA, 1.0),
-            (PEDAL, 1.0),
-            (GONG, 0.2),
-            (KEMPUL, 7.1),
-            (KENONG, 28.0),
-            (KETHUK, 28.0),
-            (SARON, 13.0),
-            (BONANG, 40.0),
-            (TIMPANI, 59.9),
-            (CHOIR, 60.0),
-            (BOWL, 0.0),
-            (GLASS, 80.0),
-            (SPARKLE, 77.0),
-            (BELL, 70.0),
-            (NEY, 96.0),
-            (GANKOGUI, 120.0),
-            (AXATSE, 123.0),
-            (KAGAN, 128.0),
-            (KIDI, 131.0),
-            (SOGO, 138.0),
-            (ATSIMEVU, 140.0),
-            (BALAFON, 125.0),
-            (MARIMBA, 123.0),
-            (BASS, 128.0),
-            (BANSURI, 146.0),
-            (HEART, 160.0),
-            (SUB, 160.0),
-            (TICK, 160.0),
-            (KANUN, 170.0),
-            (RISER, 190.0),
+            (TANPURA, 1.0), (PEDAL, 1.0), (GONG, 0.2), (KEMPUL, 7.1), (KENONG, 28.0),
+            (KETHUK, 28.0), (SARON, 13.0), (BONANG, 40.0), (TIMPANI, 59.9), (CHOIR, 60.0),
+            (BOWL, 0.0), (GLASS, 80.0), (SPARKLE, 77.0), (BELL, 70.0), (NEY, 96.0),
+            (GANKOGUI, 120.0), (AXATSE, 123.0), (KAGAN, 128.0), (KIDI, 131.0), (SOGO, 138.0),
+            (ATSIMEVU, 140.0), (BALAFON, 125.0), (MARIMBA, 123.0), (BASS, 128.0), (BANSURI, 146.0),
+            (HEART, 160.0), (SUB, 160.0), (TICK, 160.0), (KANUN, 170.0), (RISER, 190.0),
         ];
         let s = song();
         assert_eq!(s.tracks.len(), TRACKS.len(), "every instrument exists");
-        let mut quiet = Vec::new();
-        for (id, t) in at {
-            assert!(!parts().of(id).is_empty(), "track {id} has notes");
-            let mut seq = mixer::Seq::of(&s);
-            seq.warm();
-            for tr in &mut seq.tracks {
-                tr.strip.mute = tr.id != id;
-            }
-            // From just before its first note at or after `t`.
-            let onset = parts()
-                .of(id)
-                .iter()
-                .map(|n| f64::from(n.at) / f64::from(T))
-                .find(|&s| s >= t)
-                .unwrap_or(t);
-            seq.seek((onset - 0.02).max(0.0));
-            let mut buf = vec![0.0f32; (SR * 3.0) as usize * 2];
-            play::Render::render(&mut seq, &mut buf);
-            let level = rms(&buf);
-            println!("track {id} at {t:.1} s: rms {level:.4}");
-            if level < 0.003 {
-                quiet.push((id, level));
-            }
-        }
+        let quiet = silent_parts(
+            &s,
+            at.map(|(id, t)| {
+                assert!(!parts().of(id).is_empty(), "track {id} has notes");
+                let onset = parts()
+                    .of(id)
+                    .iter()
+                    .map(|n| f64::from(n.at) / f64::from(T))
+                    .find(|&s| s >= t)
+                    .unwrap_or(t);
+                (id, Some(onset - 0.02))
+            }),
+            3.0,
+            0.003,
+            rms,
+        );
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 

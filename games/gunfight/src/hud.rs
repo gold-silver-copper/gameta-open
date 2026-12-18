@@ -20,6 +20,8 @@
 //!
 //! Narrow places say an item's short name (`ItemDef::short`).
 
+use std::fmt::Write as _;
+
 use glam::{Vec2, vec2};
 
 use gunfight_draw::Quad;
@@ -85,22 +87,22 @@ pub fn quads_with(
     }
     if let Some(player) = player.filter(|_| kit) {
         let street = gunfight_sim::residents::outbreak(world);
-        let mut drawn = Vec::new();
-        for draw in [panel, slots] {
-            let start = quads.len();
-            draw(&mut quads, world, player, size);
-            drawn.push(start..quads.len());
-        }
+        let s0 = quads.len();
+        panel(&mut quads, world, player, size);
+        let readout = s0..quads.len();
+        let s1 = quads.len();
+        slots(&mut quads, world, player, size);
+        let mut column = Some(s1..quads.len());
         // On a narrow picture the readout's lines reach the slots' column:
         // the slots are lifted to sit above whatever of it they would lie
         // over, never drawn across it. (A wide picture: nothing moves.)
         // Lifted, they must still leave the top of the picture to its lines;
         // with no such room (a very small picture, many slots) the column
         // is not drawn: the kit screen lists the same.
-        if let [readout, column] = drawn.as_slice() {
-            let parts = (readout.clone(), column.clone());
+        if let Some(col) = column.clone() {
+            let parts = (readout.clone(), col.clone());
             let top = |quads: &[Quad]| {
-                quads.get(column.clone()).into_iter().flatten().map(|q| q.at.y).fold(f32::MAX, f32::min)
+                quads.get(col.clone()).into_iter().flatten().map(|q| q.at.y).fold(f32::MAX, f32::min)
             };
             let high = size[1] as f32 * 0.4;
             // Only a column that had to be lifted is ever touched: where it
@@ -109,19 +111,20 @@ pub fn quads_with(
                 // Lifted into the top of the picture: its rows at half size
                 // first, and only if it still cannot clear the readout
                 // below that is it left out.
-                halve(&mut quads, column.clone());
+                halve(&mut quads, col.clone());
                 lift_clear(&mut quads, parts);
                 if top(&quads) < high {
-                    quads.truncate(column.start);
-                    drawn.pop();
+                    quads.truncate(col.start);
+                    column = None;
                 }
             }
         }
         if street {
             // (Later parts first: a backing is inserted at its part's start.)
-            for part in drawn.iter().rev() {
-                back_part(&mut quads, part.clone());
+            if let Some(col) = column {
+                back_part(&mut quads, col);
             }
+            back_part(&mut quads, readout);
         }
         let road = gunfight_sim::map::travel::road(world);
         // (`offer` off: the caller says what the pick-up key does here.)
@@ -425,10 +428,11 @@ fn readout(
     ));
     let bleeding = health.bleed_hp_s();
     if bleeding > 0.0 {
-        let at = health
-            .worst()
-            .map_or_else(String::new, |w| format!(" {}", w.part.name()));
-        lines.push((format!("BLEEDING {bleeding:.1} HP/S{at}"), RED));
+        let mut s = format!("BLEEDING {bleeding:.1} HP/S");
+        if let Some(w) = health.worst() {
+            let _ = write!(s, " {}", w.part.name());
+        }
+        lines.push((s, RED));
     }
     if health.down {
         lines.push(("DOWN".to_owned(), RED));
@@ -450,7 +454,11 @@ fn readout(
     let mut hands = held.map_or_else(|| "EMPTY HANDS".to_owned(), |d| d.short().to_uppercase());
     if let Some(l) = loaded {
         if let Some(mode) = l.mode {
-            hands.push_str(&format!("  {}", format!("{mode:?}").to_uppercase()));
+            let start = hands.len();
+            let _ = write!(hands, "  {mode:?}");
+            if let Some(tail) = hands.get_mut(start..) {
+                tail.make_ascii_uppercase();
+            }
         }
         if gunfight_sim::weapon::is_suppressed(world, l.gun) {
             hands.push_str("  SUPP");
@@ -465,12 +473,11 @@ fn readout(
         if asm.is_some_and(|a| a.has_laser) {
             hands.push_str("  LASER");
         }
-        let spare = if l.spare_magazines > 0 {
-            format!("  {} MAGS", l.spare_magazines)
+        if l.spare_magazines > 0 {
+            let _ = write!(hands, "  {} MAGS", l.spare_magazines);
         } else {
-            format!("  {} LOOSE", l.spare_rounds)
-        };
-        hands.push_str(&spare);
+            let _ = write!(hands, "  {} LOOSE", l.spare_rounds);
+        }
     }
     if person.torch {
         hands.push_str("  TORCH");
@@ -486,8 +493,8 @@ fn readout(
     }
     lines.push((hands, DIM));
     if let Some(doing) = gunfight_sim::tasks::doing(world, player) {
-        let filled = (doing.progress().clamp(0.0, 1.0) * 10.0).round() as usize;
-        let bar = format!("{}{}", "#".repeat(filled), ".".repeat(10 - filled));
+        let filled = ((doing.progress().clamp(0.0, 1.0) * 10.0).round() as usize).min(10);
+        let bar = "##########..........".get(10 - filled..20 - filled).unwrap_or_default();
         lines.push((format!("{} {bar}", doing.task.name().to_uppercase()), INK));
     }
     lines

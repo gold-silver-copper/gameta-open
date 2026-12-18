@@ -264,298 +264,112 @@ fn push_clip(clips: &mut Vec<Box<[f32]>>, data: Vec<f32>) -> ClipId {
     id
 }
 
-fn shot_pool(clips: &mut Vec<Box<[f32]>>, rate: f32, p: &ShotProfile, base_seed: u32) -> [ClipId; SHOT_VARIANTS] {
+fn push_many<const N: usize, T>(
+    clips: &mut Vec<Box<[f32]>>,
+    items: [T; N],
+    mut f: impl FnMut(T) -> Vec<f32>,
+) -> [ClipId; N] {
+    items.map(|item| push_clip(clips, f(item)))
+}
+
+fn pool_seeded(
+    clips: &mut Vec<Box<[f32]>>,
+    base_seed: u32,
+    mut f: impl FnMut(u32, u32) -> Vec<f32>,
+) -> [ClipId; SHOT_VARIANTS] {
     std::array::from_fn(|i| {
         let seed = base_seed.wrapping_add((i as u32).wrapping_mul(0x9e37_79b9));
-        push_clip(clips, friedlander_shot(rate, p, seed, i as u32))
+        push_clip(clips, f(seed, i as u32))
     })
 }
 
-fn suppressed_pool(clips: &mut Vec<Box<[f32]>>, rate: f32, rifle: bool, base_seed: u32) -> [ClipId; SHOT_VARIANTS] {
-    std::array::from_fn(|i| {
-        let seed = base_seed.wrapping_add((i as u32).wrapping_mul(0x9e37_79b9));
-        push_clip(clips, suppressed_shot(rate, rifle, seed, i as u32))
-    })
+fn pick(pool: &[ClipId], seq: u32) -> ClipId {
+    pool.get((seq as usize) % pool.len().max(1))
+        .or_else(|| pool.first())
+        .copied()
+        .unwrap_or(ClipId(0))
 }
 
 impl Bank {
     pub fn new(rate: f32) -> Self {
         let mut clips = Vec::with_capacity(128);
-        let pistol = shot_pool(&mut clips, rate, &PISTOL, 0x1234_5678);
-        let revolver = shot_pool(&mut clips, rate, &REVOLVER, 0x1734_5678);
-        let smg = shot_pool(&mut clips, rate, &SMG, 0x2234_5678);
-        let carbine = shot_pool(&mut clips, rate, &CARBINE, 0x3234_5678);
-        let rifle = shot_pool(&mut clips, rate, &RIFLE, 0x4234_5678);
-        let battle = shot_pool(&mut clips, rate, &BATTLE, 0x4734_5678);
-        let bolt_rifle = shot_pool(&mut clips, rate, &BOLT_RIFLE, 0x4b34_5678);
-        let shotgun = shot_pool(&mut clips, rate, &SHOTGUN, 0x5234_5678);
-        let lmg = shot_pool(&mut clips, rate, &LMG, 0x6234_5678);
-        let suppressed_pistol = suppressed_pool(&mut clips, rate, false, 0x7234_5678);
-        let suppressed_rifle = suppressed_pool(&mut clips, rate, true, 0x7234_5679);
-        let roar = push_clip(&mut clips, blast_friedlander(rate, false, 0x0b1a_57ed));
-        let roar_far = push_clip(&mut clips, blast_friedlander(rate, true, 0x0b1a_57ee));
-        let smoke_pop = push_clip(&mut clips, smoke_canister(rate, 0x05a0_0001));
-        let ping = [
-            push_clip(&mut clips, metal_strike_modal(rate, 0xfeed_beef, 1.00)),
-            push_clip(&mut clips, metal_strike_modal(rate, 0xfeed_bef1, 1.07)),
-            push_clip(&mut clips, metal_strike_modal(rate, 0xfeed_bef2, 0.93)),
-        ];
-        let strike_glass = [
-            push_clip(&mut clips, strike_glass_clip(rate, 0x7a00_0001, 1.00)),
-            push_clip(&mut clips, strike_glass_clip(rate, 0x7a00_0011, 1.08)),
-            push_clip(&mut clips, strike_glass_clip(rate, 0x7a00_0021, 0.93)),
-        ];
-        let strike_wood = [
-            push_clip(&mut clips, strike_wood_clip(rate, 0x7a00_0002, 1.00)),
-            push_clip(&mut clips, strike_wood_clip(rate, 0x7a00_0012, 1.08)),
-            push_clip(&mut clips, strike_wood_clip(rate, 0x7a00_0022, 0.92)),
-        ];
-        let strike_stone = [
-            push_clip(&mut clips, strike_stone_clip(rate, 0x7a00_0003, 1.00)),
-            push_clip(&mut clips, strike_stone_clip(rate, 0x7a00_0013, 1.06)),
-            push_clip(&mut clips, strike_stone_clip(rate, 0x7a00_0023, 0.94)),
-        ];
-        let thud = push_clip(&mut clips, soft_strike_clip(rate, 0xdead_2bad));
-        let tick = push_clip(&mut clips, flesh_hit_clip(rate, 0x71c4_0001));
-        let hurt = push_clip(&mut clips, player_hurt_clip(rate, 0x4a5b_0c3d));
-        let armor_plate = push_clip(&mut clips, armor_plate_clip(rate, 0x7b00_0001));
-        let armor_vest = push_clip(&mut clips, armor_vest_clip(rate, 0x7b00_0002));
-        let body_fall = push_clip(&mut clips, body_fall_clip(rate, 0x7b00_0003));
-        let step_hard = [
-            push_clip(&mut clips, hard_step(rate, 0x5eed)),
-            push_clip(&mut clips, hard_step(rate, 0x5eee)),
-            push_clip(&mut clips, hard_step(rate, 0x5eef)),
-        ];
-        let step_wood = [
-            push_clip(&mut clips, wood_step(rate, 0x6a01)),
-            push_clip(&mut clips, wood_step(rate, 0x6a02)),
-            push_clip(&mut clips, wood_step(rate, 0x6a03)),
-        ];
-        let step_soft = [
-            push_clip(&mut clips, soft_step(rate, 0x6b01)),
-            push_clip(&mut clips, soft_step(rate, 0x6b02)),
-            push_clip(&mut clips, soft_step(rate, 0x6b03)),
-        ];
-        let step_gravel = [
-            push_clip(&mut clips, gravel_step(rate, 0x6c01)),
-            push_clip(&mut clips, gravel_step(rate, 0x6c02)),
-            push_clip(&mut clips, gravel_step(rate, 0x6c03)),
-        ];
-        let step_metal = [
-            push_clip(&mut clips, metal_step(rate, 0x6d01)),
-            push_clip(&mut clips, metal_step(rate, 0x6d02)),
-            push_clip(&mut clips, metal_step(rate, 0x6d03)),
-        ];
-        let step_glass = [
-            push_clip(&mut clips, glass_step(rate, 0x6e01)),
-            push_clip(&mut clips, glass_step(rate, 0x6e02)),
-            push_clip(&mut clips, glass_step(rate, 0x6e03)),
-        ];
-        let step_snow = [
-            push_clip(&mut clips, snow_step(rate, 0x6f01)),
-            push_clip(&mut clips, snow_step(rate, 0x6f02)),
-            push_clip(&mut clips, snow_step(rate, 0x6f03)),
-        ];
-        let mag_out = push_clip(&mut clips, modal_handling(
-            rate,
-            &[(0.0, 1480.0, 0.72, 0.022), (0.036, 860.0, 0.62, 0.030)],
-            0x1a2b_3c4d,
-        ));
-        let mag_in = push_clip(&mut clips, modal_handling(
-            rate,
-            &[(0.0, 980.0, 0.85, 0.028), (0.048, 2240.0, 0.90, 0.020)],
-            0x2b3c_4d5e,
-        ));
-        let round_in = push_clip(&mut clips, modal_handling(
-            rate,
-            &[(0.0, 2380.0, 0.65, 0.016), (0.024, 1520.0, 0.78, 0.022)],
-            0x2f3c_4d5e,
-        ));
-        let shell_in = push_clip(&mut clips, modal_handling(
-            rate,
-            &[(0.0, 640.0, 0.88, 0.026), (0.028, 2180.0, 0.72, 0.016)],
-            0x2f3c_4d6e,
-        ));
-        let bolt = push_clip(&mut clips, modal_handling(
-            rate,
-            &[
-                (0.0, 1960.0, 0.88, 0.024),
-                (0.088, 1280.0, 1.0, 0.032),
-                (0.104, 2850.0, 0.62, 0.018),
-            ],
-            0x3c4d_5e6f,
-        ));
-        let pump_rack = push_clip(&mut clips, shotgun_pump_rack(rate, 0x3c4d_5e7f));
-        let bolt_turn = push_clip(&mut clips, modal_handling(
-            rate,
-            &[
-                (0.0, 2480.0, 0.76, 0.018),
-                (0.068, 1620.0, 0.86, 0.026),
-                (0.155, 1240.0, 0.98, 0.028),
-                (0.185, 2920.0, 0.68, 0.016),
-            ],
-            0x3c4d_5e8f,
-        ));
-        let slide_rack = push_clip(&mut clips, modal_handling(
-            rate,
-            &[
-                (0.0, 2860.0, 0.82, 0.018),
-                (0.062, 2140.0, 0.96, 0.022),
-                (0.074, 3680.0, 0.58, 0.014),
-            ],
-            0x3c4d_5e9f,
-        ));
-        let cylinder_click = push_clip(&mut clips, modal_handling(
-            rate,
-            &[
-                (0.0, 3420.0, 0.72, 0.014),
-                (0.026, 2680.0, 0.68, 0.015),
-                (0.054, 1840.0, 0.92, 0.022),
-            ],
-            0x3c4d_5eaf,
-        ));
-        let selector = push_clip(&mut clips, modal_handling(
-            rate,
-            &[(0.0, 3240.0, 0.58, 0.012)],
-            0x4d5e_6f70,
-        ));
-        let dry_fire = push_clip(&mut clips, modal_handling(
-            rate,
-            &[(0.0, 4150.0, 0.95, 0.014), (0.007, 1780.0, 0.72, 0.022)],
-            0x4d5e_6f71,
-        ));
-        let pin_pull = push_clip(&mut clips, modal_handling(
-            rate,
-            &[
-                (0.0, 3680.0, 0.85, 0.018),
-                (0.034, 2720.0, 0.75, 0.020),
-                (0.070, 4520.0, 0.68, 0.016),
-            ],
-            0x4d5e_6f72,
-        ));
-        let bandage = push_clip(&mut clips, bandage_wrap(rate, 0x4d5e_6f73));
-        let tourniquet = push_clip(&mut clips, tourniquet_cinch(rate, 0x4d5e_6f74));
-        let door_open = push_clip(&mut clips, door_creak(rate, 0x5e6f_7081));
-        let door_slam = push_clip(&mut clips, door_bang(rate, 0x5e6f_7082));
-        let shout_alert = [
-            push_clip(&mut clips, bark(rate, (148.0, 204.0), 0.17, 0x61c8_8647)),
-            push_clip(&mut clips, bark(rate, (166.0, 224.0), 0.15, 0x61c8_8657)),
-        ];
-        let shout_urgent = [
-            push_clip(&mut clips, bark(rate, (178.0, 252.0), 0.22, 0x71c8_8647)),
-            push_clip(&mut clips, bark(rate, (196.0, 272.0), 0.20, 0x71c8_8657)),
-        ];
-        let shout_low = [
-            push_clip(&mut clips, bark(rate, (124.0, 108.0), 0.19, 0x81c8_8647)),
-            push_clip(&mut clips, bark(rate, (138.0, 118.0), 0.18, 0x81c8_8657)),
-        ];
-        let break_glass = [
-            push_clip(&mut clips, glass_shatter(rate, 0x9100_0001, 1.00)),
-            push_clip(&mut clips, glass_shatter(rate, 0x9100_0011, 1.07)),
-            push_clip(&mut clips, glass_shatter(rate, 0x9100_0021, 0.94)),
-        ];
-        let break_wood = [
-            push_clip(&mut clips, wood_snap(rate, 0x9100_0002, 1.00)),
-            push_clip(&mut clips, wood_snap(rate, 0x9100_0012, 1.09)),
-            push_clip(&mut clips, wood_snap(rate, 0x9100_0022, 0.91)),
-        ];
-        let break_plaster = [
-            push_clip(&mut clips, plaster_break(rate, 0x9100_0003, 1.00)),
-            push_clip(&mut clips, plaster_break(rate, 0x9100_0013, 1.08)),
-            push_clip(&mut clips, plaster_break(rate, 0x9100_0023, 0.93)),
-        ];
-        let break_masonry = [
-            push_clip(&mut clips, masonry_break(rate, 0x9100_0004, 1.00)),
-            push_clip(&mut clips, masonry_break(rate, 0x9100_0014, 1.06)),
-            push_clip(&mut clips, masonry_break(rate, 0x9100_0024, 0.93)),
-        ];
-        let break_metal = push_clip(&mut clips, metal_break(rate, 0x9100_0005));
-        let break_soft = push_clip(&mut clips, soft_break(rate, 0x9100_0006));
-        let crack_super = [
-            push_clip(&mut clips, supersonic_nwave(rate, 0.34, 0xa200_0001)),
-            push_clip(&mut clips, supersonic_nwave(rate, 0.39, 0xa200_0011)),
-            push_clip(&mut clips, supersonic_nwave(rate, 0.44, 0xa200_0021)),
-        ];
-        let whiz_sub = push_clip(&mut clips, subsonic_whiz(rate, 0xa200_0002));
-        let ricochet = [
-            push_clip(&mut clips, ricochet_zing(rate, 2850.0, 1120.0, 0xa200_0003)),
-            push_clip(&mut clips, ricochet_zing(rate, 3420.0, 1460.0, 0xa200_0004)),
-            push_clip(&mut clips, ricochet_zing(rate, 3980.0, 1780.0, 0xa200_0009)),
-        ];
-        let casing_hard = [
-            push_clip(&mut clips, casing_clink_modal(rate, 0xa200_0005, 1.00)),
-            push_clip(&mut clips, casing_clink_modal(rate, 0xa200_0015, 1.04)),
-            push_clip(&mut clips, casing_clink_modal(rate, 0xa200_0025, 0.96)),
-        ];
-        let casing_soft = push_clip(&mut clips, casing_soft_clip(rate, 0xa200_0006));
-        let shell_hull = [
-            push_clip(&mut clips, shotshell_clatter(rate, 0xa200_0007)),
-            push_clip(&mut clips, shotshell_clatter(rate, 0xa200_0017)),
-        ];
+        let c = &mut clips;
+        let shot = |c: &mut _, p: &ShotProfile, s| pool_seeded(c, s, |sd, i| friedlander_shot(rate, p, sd, i));
+        let supp = |c: &mut _, rifle, s| pool_seeded(c, s, |sd, i| suppressed_shot(rate, rifle, sd, i));
+        let pitched = |c: &mut _, f: fn(f32, u32, f32) -> Vec<f32>, xs: [(u32, f32); 3]| {
+            push_many(c, xs, |(s, p)| f(rate, s, p))
+        };
+        let step3 = |c: &mut _, f: fn(f32, u32) -> Vec<f32>, s: u32| {
+            push_many(c, [s, s + 1, s + 2], |sd| f(rate, sd))
+        };
+        let handle = |c: &mut _, hits: &[(f32, f32, f32, f32)], s| push_clip(c, modal_handling(rate, hits, s));
+        let shout = |c: &mut _, xs: [((f32, f32), f32, u32); 2]| {
+            push_many(c, xs, |(f, d, s)| bark(rate, f, d, s))
+        };
         Self {
+            pistol: shot(c, &PISTOL, 0x1234_5678),
+            revolver: shot(c, &REVOLVER, 0x1734_5678),
+            smg: shot(c, &SMG, 0x2234_5678),
+            carbine: shot(c, &CARBINE, 0x3234_5678),
+            rifle: shot(c, &RIFLE, 0x4234_5678),
+            battle: shot(c, &BATTLE, 0x4734_5678),
+            bolt_rifle: shot(c, &BOLT_RIFLE, 0x4b34_5678),
+            shotgun: shot(c, &SHOTGUN, 0x5234_5678),
+            lmg: shot(c, &LMG, 0x6234_5678),
+            suppressed_pistol: supp(c, false, 0x7234_5678),
+            suppressed_rifle: supp(c, true, 0x7234_5679),
+            roar: push_clip(c, blast_friedlander(rate, false, 0x0b1a_57ed)),
+            roar_far: push_clip(c, blast_friedlander(rate, true, 0x0b1a_57ee)),
+            smoke_pop: push_clip(c, smoke_canister(rate, 0x05a0_0001)),
+            ping: pitched(c, metal_strike_modal, [(0xfeed_beef, 1.00), (0xfeed_bef1, 1.07), (0xfeed_bef2, 0.93)]),
+            strike_glass: pitched(c, strike_glass_clip, [(0x7a00_0001, 1.00), (0x7a00_0011, 1.08), (0x7a00_0021, 0.93)]),
+            strike_wood: pitched(c, strike_wood_clip, [(0x7a00_0002, 1.00), (0x7a00_0012, 1.08), (0x7a00_0022, 0.92)]),
+            strike_stone: pitched(c, strike_stone_clip, [(0x7a00_0003, 1.00), (0x7a00_0013, 1.06), (0x7a00_0023, 0.94)]),
+            thud: push_clip(c, soft_strike_clip(rate, 0xdead_2bad)),
+            tick: push_clip(c, flesh_hit_clip(rate, 0x71c4_0001)),
+            hurt: push_clip(c, player_hurt_clip(rate, 0x4a5b_0c3d)),
+            armor_plate: push_clip(c, armor_plate_clip(rate, 0x7b00_0001)),
+            armor_vest: push_clip(c, armor_vest_clip(rate, 0x7b00_0002)),
+            body_fall: push_clip(c, body_fall_clip(rate, 0x7b00_0003)),
+            step_hard: step3(c, hard_step, 0x5eed),
+            step_wood: step3(c, wood_step, 0x6a01),
+            step_soft: step3(c, soft_step, 0x6b01),
+            step_gravel: step3(c, gravel_step, 0x6c01),
+            step_metal: step3(c, metal_step, 0x6d01),
+            step_glass: step3(c, glass_step, 0x6e01),
+            step_snow: step3(c, snow_step, 0x6f01),
+            mag_out: handle(c, &[(0.0, 1480.0, 0.72, 0.022), (0.036, 860.0, 0.62, 0.030)], 0x1a2b_3c4d),
+            mag_in: handle(c, &[(0.0, 980.0, 0.85, 0.028), (0.048, 2240.0, 0.90, 0.020)], 0x2b3c_4d5e),
+            round_in: handle(c, &[(0.0, 2380.0, 0.65, 0.016), (0.024, 1520.0, 0.78, 0.022)], 0x2f3c_4d5e),
+            shell_in: handle(c, &[(0.0, 640.0, 0.88, 0.026), (0.028, 2180.0, 0.72, 0.016)], 0x2f3c_4d6e),
+            bolt: handle(c, &[(0.0, 1960.0, 0.88, 0.024), (0.088, 1280.0, 1.0, 0.032), (0.104, 2850.0, 0.62, 0.018)], 0x3c4d_5e6f),
+            pump_rack: push_clip(c, shotgun_pump_rack(rate, 0x3c4d_5e7f)),
+            bolt_turn: handle(c, &[(0.0, 2480.0, 0.76, 0.018), (0.068, 1620.0, 0.86, 0.026), (0.155, 1240.0, 0.98, 0.028), (0.185, 2920.0, 0.68, 0.016)], 0x3c4d_5e8f),
+            slide_rack: handle(c, &[(0.0, 2860.0, 0.82, 0.018), (0.062, 2140.0, 0.96, 0.022), (0.074, 3680.0, 0.58, 0.014)], 0x3c4d_5e9f),
+            cylinder_click: handle(c, &[(0.0, 3420.0, 0.72, 0.014), (0.026, 2680.0, 0.68, 0.015), (0.054, 1840.0, 0.92, 0.022)], 0x3c4d_5eaf),
+            selector: handle(c, &[(0.0, 3240.0, 0.58, 0.012)], 0x4d5e_6f70),
+            dry_fire: handle(c, &[(0.0, 4150.0, 0.95, 0.014), (0.007, 1780.0, 0.72, 0.022)], 0x4d5e_6f71),
+            pin_pull: handle(c, &[(0.0, 3680.0, 0.85, 0.018), (0.034, 2720.0, 0.75, 0.020), (0.070, 4520.0, 0.68, 0.016)], 0x4d5e_6f72),
+            bandage: push_clip(c, bandage_wrap(rate, 0x4d5e_6f73)),
+            tourniquet: push_clip(c, tourniquet_cinch(rate, 0x4d5e_6f74)),
+            door_open: push_clip(c, door_creak(rate, 0x5e6f_7081)),
+            door_slam: push_clip(c, door_bang(rate, 0x5e6f_7082)),
+            shout_alert: shout(c, [((148.0, 204.0), 0.17, 0x61c8_8647), ((166.0, 224.0), 0.15, 0x61c8_8657)]),
+            shout_urgent: shout(c, [((178.0, 252.0), 0.22, 0x71c8_8647), ((196.0, 272.0), 0.20, 0x71c8_8657)]),
+            shout_low: shout(c, [((124.0, 108.0), 0.19, 0x81c8_8647), ((138.0, 118.0), 0.18, 0x81c8_8657)]),
+            break_glass: pitched(c, glass_shatter, [(0x9100_0001, 1.00), (0x9100_0011, 1.07), (0x9100_0021, 0.94)]),
+            break_wood: pitched(c, wood_snap, [(0x9100_0002, 1.00), (0x9100_0012, 1.09), (0x9100_0022, 0.91)]),
+            break_plaster: pitched(c, plaster_break, [(0x9100_0003, 1.00), (0x9100_0013, 1.08), (0x9100_0023, 0.93)]),
+            break_masonry: pitched(c, masonry_break, [(0x9100_0004, 1.00), (0x9100_0014, 1.06), (0x9100_0024, 0.93)]),
+            break_metal: push_clip(c, metal_break(rate, 0x9100_0005)),
+            break_soft: push_clip(c, soft_break(rate, 0x9100_0006)),
+            crack_super: push_many(c, [(0.34, 0xa200_0001), (0.39, 0xa200_0011), (0.44, 0xa200_0021)], |(d, s)| supersonic_nwave(rate, d, s)),
+            whiz_sub: push_clip(c, subsonic_whiz(rate, 0xa200_0002)),
+            ricochet: push_many(c, [(2850.0, 1120.0, 0xa200_0003), (3420.0, 1460.0, 0xa200_0004), (3980.0, 1780.0, 0xa200_0009)], |(f0, f1, s)| ricochet_zing(rate, f0, f1, s)),
+            casing_hard: pitched(c, casing_clink_modal, [(0xa200_0005, 1.00), (0xa200_0015, 1.04), (0xa200_0025, 0.96)]),
+            casing_soft: push_clip(c, casing_soft_clip(rate, 0xa200_0006)),
+            shell_hull: push_many(c, [0xa200_0007, 0xa200_0017], |s| shotshell_clatter(rate, s)),
             clips,
-            pistol,
-            revolver,
-            smg,
-            carbine,
-            rifle,
-            battle,
-            bolt_rifle,
-            shotgun,
-            lmg,
-            suppressed_pistol,
-            suppressed_rifle,
-            roar,
-            roar_far,
-            smoke_pop,
-            ping,
-            strike_glass,
-            strike_wood,
-            strike_stone,
-            thud,
-            tick,
-            hurt,
-            armor_plate,
-            armor_vest,
-            body_fall,
-            step_hard,
-            step_wood,
-            step_soft,
-            step_gravel,
-            step_metal,
-            step_glass,
-            step_snow,
-            mag_out,
-            mag_in,
-            round_in,
-            shell_in,
-            bolt,
-            pump_rack,
-            bolt_turn,
-            slide_rack,
-            cylinder_click,
-            selector,
-            dry_fire,
-            pin_pull,
-            bandage,
-            tourniquet,
-            door_open,
-            door_slam,
-            shout_alert,
-            shout_urgent,
-            shout_low,
-            break_glass,
-            break_wood,
-            break_plaster,
-            break_masonry,
-            break_metal,
-            break_soft,
-            crack_super,
-            whiz_sub,
-            ricochet,
-            casing_hard,
-            casing_soft,
-            shell_hull,
         }
     }
 
@@ -567,35 +381,33 @@ impl Bank {
 
     /// Baffled suppressed report variant for `class`, cycling by `seq`.
     pub fn suppressed_report(&self, class: GunClass, seq: u32) -> ClipId {
-        let pool = match class {
-            GunClass::Pistol | GunClass::Revolver | GunClass::Smg => &self.suppressed_pistol,
-            _ => &self.suppressed_rifle,
-        };
-        pool.get((seq as usize) % pool.len()).copied().unwrap_or(self.suppressed_pistol[0])
+        match class {
+            GunClass::Pistol | GunClass::Revolver | GunClass::Smg => pick(&self.suppressed_pistol, seq),
+            _ => pick(&self.suppressed_rifle, seq),
+        }
     }
 
     /// Physically synthesized report variant for `class`, cycling by `seq`.
     pub fn report(&self, class: GunClass, seq: u32) -> ClipId {
-        let pool = match class {
-            GunClass::Pistol => &self.pistol,
-            GunClass::Revolver => &self.revolver,
-            GunClass::Smg => &self.smg,
-            GunClass::Carbine => &self.carbine,
-            GunClass::Rifle => &self.rifle,
-            GunClass::Battle | GunClass::Dmr => &self.battle,
-            GunClass::Bolt => &self.bolt_rifle,
-            GunClass::Shotgun => &self.shotgun,
-            GunClass::Lmg => &self.lmg,
-        };
-        pool.get((seq as usize) % pool.len()).copied().unwrap_or(self.rifle[0])
+        pick(
+            match class {
+                GunClass::Pistol => &self.pistol,
+                GunClass::Revolver => &self.revolver,
+                GunClass::Smg => &self.smg,
+                GunClass::Carbine => &self.carbine,
+                GunClass::Rifle => &self.rifle,
+                GunClass::Battle | GunClass::Dmr => &self.battle,
+                GunClass::Bolt => &self.bolt_rifle,
+                GunClass::Shotgun => &self.shotgun,
+                GunClass::Lmg => &self.lmg,
+            },
+            seq,
+        )
     }
 
     /// Supersonic ballistic N-wave crack variant.
     pub fn crack_super(&self, seq: u32) -> ClipId {
-        self.crack_super
-            .get((seq as usize) % self.crack_super.len())
-            .copied()
-            .unwrap_or(self.crack_super[0])
+        pick(&self.crack_super, seq)
     }
 
     /// What the hands at a gun sound like (weapon-class aware for cycling & loading).
@@ -623,69 +435,61 @@ impl Bank {
     }
 
     /// Default weapon-agnostic handling sound.
-    #[allow(dead_code)]
     pub fn handled(&self, what: Handling) -> ClipId {
         self.handled_for(what, None)
     }
 
     /// Short formant-shaped vocal bark for a tactical callout, cycling across 2 voice variants.
     pub fn callout(&self, kind: CalloutKind, seq: u32) -> ClipId {
-        let pool = match kind {
-            CalloutKind::Spotted | CalloutKind::Flanking => &self.shout_alert,
-            CalloutKind::UnderFire | CalloutKind::FragOut => &self.shout_urgent,
-            CalloutKind::Reloading | CalloutKind::ManDown => &self.shout_low,
-        };
-        pool.get((seq as usize) % pool.len()).copied().unwrap_or(self.shout_alert[0])
+        pick(
+            match kind {
+                CalloutKind::Spotted | CalloutKind::Flanking => &self.shout_alert,
+                CalloutKind::UnderFire | CalloutKind::FragOut => &self.shout_urgent,
+                CalloutKind::Reloading | CalloutKind::ManDown => &self.shout_low,
+            },
+            seq,
+        )
     }
 
     /// Material-aware footstep clip cycling across pre-synthesized variants.
     pub fn footstep(&self, surface: StepSurface, seq: u32) -> ClipId {
-        let set = match surface {
-            StepSurface::Hard => &self.step_hard,
-            StepSurface::Wood => &self.step_wood,
-            StepSurface::Soft => &self.step_soft,
-            StepSurface::Gravel => &self.step_gravel,
-            StepSurface::Metal => &self.step_metal,
-            StepSurface::Glass => &self.step_glass,
-            StepSurface::Snow => &self.step_snow,
-        };
-        set.get((seq as usize) % set.len()).copied().unwrap_or(self.step_hard[0])
+        pick(
+            match surface {
+                StepSurface::Hard => &self.step_hard,
+                StepSurface::Wood => &self.step_wood,
+                StepSurface::Soft => &self.step_soft,
+                StepSurface::Gravel => &self.step_gravel,
+                StepSurface::Metal => &self.step_metal,
+                StepSurface::Glass => &self.step_glass,
+                StepSurface::Snow => &self.step_snow,
+            },
+            seq,
+        )
     }
 
     /// Metallic strike ping cycling across modal variants.
     pub fn ping(&self, seq: u32) -> ClipId {
-        self.ping
-            .get((seq as usize) % self.ping.len())
-            .copied()
-            .unwrap_or(self.ping[0])
+        pick(&self.ping, seq)
     }
 
     /// Material-aware bullet strike clip cycling across multi-variant pools.
     pub fn struck(&self, kind: BreakKind, seq: u32) -> ClipId {
-        let idx = (seq as usize) % 3;
         match kind {
-            BreakKind::Metal => self.ping.get(idx).copied().unwrap_or(self.ping[0]),
-            BreakKind::Glass => self.strike_glass.get(idx).copied().unwrap_or(self.strike_glass[0]),
-            BreakKind::Wood => self.strike_wood.get(idx).copied().unwrap_or(self.strike_wood[0]),
-            BreakKind::Masonry | BreakKind::Plaster => {
-                self.strike_stone.get(idx).copied().unwrap_or(self.strike_stone[0])
-            }
+            BreakKind::Metal => pick(&self.ping, seq),
+            BreakKind::Glass => pick(&self.strike_glass, seq),
+            BreakKind::Wood => pick(&self.strike_wood, seq),
+            BreakKind::Masonry | BreakKind::Plaster => pick(&self.strike_stone, seq),
             BreakKind::Soft => self.thud,
         }
     }
 
     /// Pre-synthesized breakage sound for a material family, cycling across variants.
     pub fn broke(&self, kind: BreakKind, seq: u32) -> ClipId {
-        let idx = (seq as usize) % 3;
         match kind {
-            BreakKind::Glass => self.break_glass.get(idx).copied().unwrap_or(self.break_glass[0]),
-            BreakKind::Wood => self.break_wood.get(idx).copied().unwrap_or(self.break_wood[0]),
-            BreakKind::Plaster => {
-                self.break_plaster.get(idx).copied().unwrap_or(self.break_plaster[0])
-            }
-            BreakKind::Masonry => {
-                self.break_masonry.get(idx).copied().unwrap_or(self.break_masonry[0])
-            }
+            BreakKind::Glass => pick(&self.break_glass, seq),
+            BreakKind::Wood => pick(&self.break_wood, seq),
+            BreakKind::Plaster => pick(&self.break_plaster, seq),
+            BreakKind::Masonry => pick(&self.break_masonry, seq),
             BreakKind::Metal => self.break_metal,
             BreakKind::Soft => self.break_soft,
         }
@@ -693,26 +497,17 @@ impl Bank {
 
     /// Grazing metallic ricochet whine variant.
     pub fn ricochet(&self, seq: u32) -> ClipId {
-        self.ricochet
-            .get((seq as usize) % self.ricochet.len())
-            .copied()
-            .unwrap_or(self.ricochet[0])
+        pick(&self.ricochet, seq)
     }
 
     /// Ejected brass casing or shotgun hull landing on `surface`.
     pub fn casing(&self, surface: StepSurface, shotgun: bool, seq: u32) -> ClipId {
         if shotgun {
-            self.shell_hull
-                .get((seq as usize) % self.shell_hull.len())
-                .copied()
-                .unwrap_or(self.shell_hull[0])
+            pick(&self.shell_hull, seq)
         } else if matches!(surface, StepSurface::Soft | StepSurface::Snow) {
             self.casing_soft
         } else {
-            self.casing_hard
-                .get((seq as usize) % self.casing_hard.len())
-                .copied()
-                .unwrap_or(self.casing_hard[0])
+            pick(&self.casing_hard, seq)
         }
     }
 }

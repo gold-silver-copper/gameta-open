@@ -67,6 +67,9 @@ impl Mesh<Corner> {
             return;
         }
         let base = self.next();
+        let spans = if closed { cols } else { cols.saturating_sub(1) };
+        self.vertices.reserve(rows * cols);
+        self.indices.reserve(rows.saturating_sub(1) * spans * 6);
         for i in 0..rows {
             for j in 0..cols {
                 let n = surface_normal((rows, cols, closed), &at, i, j);
@@ -75,7 +78,7 @@ impl Mesh<Corner> {
         }
         let vertex = |i: usize, j: usize| base + (i * cols + j % cols) as u32;
         for i in 0..rows.saturating_sub(1) {
-            for j in 0..(if closed { cols } else { cols.saturating_sub(1) }) {
+            for j in 0..spans {
                 let (a, b, c, d) = (
                     vertex(i, j),
                     vertex(i + 1, j),
@@ -99,6 +102,8 @@ impl Mesh<Corner> {
             .sum();
         let normal = newell.normalize_or(Vec3::Y) * if start { 1.0 } else { -1.0 };
         let base = self.next();
+        self.vertices.reserve(cols + 1);
+        self.indices.reserve(cols * 3);
         let corner = |p: Vec3| Corner { p, n: normal };
         self.vertices.push(corner(centre));
         self.vertices.extend((0..cols).map(|j| corner(ring(j))));

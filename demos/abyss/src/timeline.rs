@@ -875,21 +875,115 @@ fn intro_text(hud: &mut Hud, c: &Ctx) {
     }
 }
 
+/// Stack-allocated text buffer for zero-allocation per-frame HUD formatting.
+struct Line {
+    buf: [u8; 128],
+    len: usize,
+}
+
+impl Line {
+    fn new() -> Self {
+        Self { buf: [0; 128], len: 0 }
+    }
+
+    fn fmt(&mut self, args: std::fmt::Arguments<'_>) -> &str {
+        use std::fmt::Write as _;
+        self.len = 0;
+        let _ = self.write_fmt(args);
+        self.buf.get(..self.len).and_then(|b| std::str::from_utf8(b).ok()).unwrap_or("")
+    }
+}
+
+impl std::fmt::Write for Line {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        let bytes = s.as_bytes();
+        let n = bytes.len().min(self.buf.len().saturating_sub(self.len));
+        if let (Some(dst), Some(src)) = (self.buf.get_mut(self.len..self.len + n), bytes.get(..n)) {
+            dst.copy_from_slice(src);
+            self.len += n;
+        }
+        Ok(())
+    }
+}
+
+/// Formats `12345.0` as `"12,345"` without allocating.
+struct Grouped(f32);
+
+impl std::fmt::Display for Grouped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut n = self.0.round().max(0.0) as u64;
+        let mut digits = [b'0'; 20];
+        let mut len = 0usize;
+        if n == 0 {
+            return f.write_str("0");
+        }
+        while n > 0 {
+            if let Some(slot) = digits.get_mut(len) {
+                *slot = b'0' + (n % 10) as u8;
+                len += 1;
+            }
+            n /= 10;
+        }
+        for i in (0..len).rev() {
+            if i + 1 < len && (i + 1).is_multiple_of(3) {
+                f.write_str(",")?;
+            }
+            if let Some(&b) = digits.get(i) {
+                write!(f, "{}", b as char)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+struct Lat(f32);
+impl std::fmt::Display for Lat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:05.2}{}", self.0.abs(), if self.0 >= 0.0 { 'N' } else { 'S' })
+    }
+}
+
+struct Lon(f32);
+impl std::fmt::Display for Lon {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:06.2}{}", self.0.abs(), if self.0 >= 0.0 { 'E' } else { 'W' })
+    }
+}
+
+/// Light as a power of ten.
+struct Light(f32);
+impl std::fmt::Display for Light {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.0 >= 0.01 {
+            write!(f, "{:.1}%", self.0 * 100.0)
+        } else if self.0 <= 1e-30 {
+            f.write_str("NONE")
+        } else {
+            write!(f, "1E{}", self.0.log10().floor() as i32)
+        }
+    }
+}
+
 fn outro_text(hud: &mut Hud, c: &Ctx, ocean: &Ocean) {
     let a = ((c.local - 0.5) / 0.6).clamp(0.0, 1.0);
     let deepest = ocean.sites.get(ocean::TRENCH).map(|s| s.deepest_m).unwrap_or(0.0);
-    let lines: [(String, f32, [f32; 4]); 6] = [
-        ("ABYSS".to_string(), 9.0, [1.2, 1.7, 2.0, a]),
-        ("CODE  SHADERS  SYNTH  IN RUST  /  WGPU  WINIT  GAMETA AUDIO".to_string(), 2.2, [1.1, 1.2, 1.3, a]),
-        ("BATHYMETRY  AWS TERRAIN TILES (GEBCO  ETOPO  SRTM15+)".to_string(), 1.8, [0.8, 0.95, 1.1, a]),
-        ("SST  NOAA OISST V2.1   FLOATS AND PROFILES  ARGO GDAC (CC BY 4.0)".to_string(), 1.8, [0.8, 0.95, 1.1, a]),
-        (format!("DEEPEST SAMPLE IN THE DATA {} M. MEASURED BY SONAR AND SUB: ABOUT 10,935 M", group(deepest)), 1.8, [0.8, 0.95, 1.1, a]),
-        ("NOBODY HAS SEEN MOST OF IT.".to_string(), 2.6, [1.5, 1.2, 0.6, a]),
+    let mut deep_line = Line::new();
+    let deep_str = deep_line.fmt(format_args!(
+        "DEEPEST SAMPLE IN THE DATA {} M. MEASURED BY SONAR AND SUB: ABOUT 10,935 M",
+        Grouped(deepest)
+    ));
+    let lines: [(&str, f32, [f32; 4]); 6] = [
+        ("ABYSS", 9.0, [1.2, 1.7, 2.0, a]),
+        ("CODE  SHADERS  SYNTH  IN RUST  /  WGPU  WINIT  GAMETA AUDIO", 2.2, [1.1, 1.2, 1.3, a]),
+        ("BATHYMETRY  AWS TERRAIN TILES (GEBCO  ETOPO  SRTM15+)", 1.8, [0.8, 0.95, 1.1, a]),
+        ("SST  NOAA OISST V2.1   FLOATS AND PROFILES  ARGO GDAC (CC BY 4.0)", 1.8, [0.8, 0.95, 1.1, a]),
+        (deep_str, 1.8, [0.8, 0.95, 1.1, a]),
+        ("NOBODY HAS SEEN MOST OF IT.", 2.6, [1.5, 1.2, 0.6, a]),
     ];
     let mut y = hud.h * 0.3;
-    for (i, (l, size, col)) in lines.iter().enumerate() {
-        let lw = hud.width(l, *size);
-        hud.text_at(l, (hud.w - lw) * 0.5, y, *size, *col, hud.t - c.local + 0.6 + i as f32 * 0.8, 1.2);
+    for (i, &(l, size, col)) in lines.iter().enumerate() {
+        let lw = hud.width(l, size);
+        hud.text_at(l, (hud.w - lw) * 0.5, y, size, col, hud.t - c.local + 0.6 + i as f32 * 0.8, 1.2);
         y += (size * 7.0 + 26.0) * hud.unit;
     }
 }
@@ -901,42 +995,10 @@ fn scene_text(hud: &mut Hud, scene: &Scene, start: f32, alpha: f32, index: usize
     hud.text_at(scene.title, x, base, 7.0, [1.4, 1.6, 1.75, alpha], start + 0.15, 1.4);
     hud.text_at(scene.sub, x, base + 70.0 * u, 2.4, [0.85, 1.1, 1.3, alpha * 0.9], start + 0.5, 0.8);
     hud.text_at(scene.code, x, 50.0 * u, 3.0, [0.5, 1.3, 1.5, alpha], start + 0.3, 1.0);
-    let n = format!("{:02}/{:02}", index, SCENES.len() - 2);
-    let nw = hud.width(&n, 2.4);
-    hud.text_at(&n, hud.w - nw - 60.0 * u, hud.h - 80.0 * u, 2.4, [0.8, 0.85, 0.9, alpha], start, 0.6);
-}
-
-/// 12345 as "12,345".
-fn group(v: f32) -> String {
-    let n = v.round().max(0.0) as u64;
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
-}
-
-fn fmt_lat(v: f32) -> String {
-    format!("{:05.2}{}", v.abs(), if v >= 0.0 { 'N' } else { 'S' })
-}
-
-fn fmt_lon(v: f32) -> String {
-    format!("{:06.2}{}", v.abs(), if v >= 0.0 { 'E' } else { 'W' })
-}
-
-/// Light as a power of ten.
-fn fmt_light(f: f32) -> String {
-    if f >= 0.01 {
-        format!("{:.1}%", f * 100.0)
-    } else if f <= 1e-30 {
-        "NONE".to_string()
-    } else {
-        format!("1E{}", f.log10().floor() as i32)
-    }
+    let mut line = Line::new();
+    let n = line.fmt(format_args!("{:02}/{:02}", index, SCENES.len() - 2));
+    let nw = hud.width(n, 2.4);
+    hud.text_at(n, hud.w - nw - 60.0 * u, hud.h - 80.0 * u, 2.4, [0.8, 0.85, 0.9, alpha], start, 0.6);
 }
 
 fn readout(hud: &mut Hud, shot: &Shot, c: &Ctx, ocean: &Ocean, alpha: f32) {
@@ -944,20 +1006,19 @@ fn readout(hud: &mut Hud, shot: &Shot, c: &Ctx, ocean: &Ocean, alpha: f32) {
     let def = ocean::SITES.get(shot.site);
     let (lat, lon) = def.map(|d| (d.lat, d.lon)).unwrap_or((0.0, 0.0));
     let (temp, measured) = ocean.sites.get(shot.site).map(|s| s.temperature(shot.depth)).unwrap_or((0.0, false));
-    let lines = [
-        format!("DEPTH {} M", group(shot.depth)),
-        format!("PRESSURE {:.1} BAR", ocean::pressure_bar(shot.depth, lat)),
-        format!("TEMP {:.1} C {}", temp, if measured { "ARGO" } else { "EST" }),
-        format!("SUNLIGHT {}", fmt_light(ocean::light(shot.depth))),
-        format!("{} {}", fmt_lat(lat), fmt_lon(lon)),
-        format!("T+{:06.2}", c.t),
-    ];
+    let mut line = Line::new();
     let mut y = 50.0 * u;
-    for l in &lines {
-        let lw = hud.width(l, 2.0);
-        hud.text_at(l, hud.w - lw - 110.0 * u, y, 2.0, [0.6, 1.1, 1.3, alpha * 0.9], 0.0, 0.6);
+    let mut draw = |s: &str| {
+        let lw = hud.width(s, 2.0);
+        hud.text_at(s, hud.w - lw - 110.0 * u, y, 2.0, [0.6, 1.1, 1.3, alpha * 0.9], 0.0, 0.6);
         y += 22.0 * u;
-    }
+    };
+    draw(line.fmt(format_args!("DEPTH {} M", Grouped(shot.depth))));
+    draw(line.fmt(format_args!("PRESSURE {:.1} BAR", ocean::pressure_bar(shot.depth, lat))));
+    draw(line.fmt(format_args!("TEMP {:.1} C {}", temp, if measured { "ARGO" } else { "EST" })));
+    draw(line.fmt(format_args!("SUNLIGHT {}", Light(ocean::light(shot.depth)))));
+    draw(line.fmt(format_args!("{} {}", Lat(lat), Lon(lon))));
+    draw(line.fmt(format_args!("T+{:06.2}", c.t)));
 }
 
 /// The ocean's zones beside the depth gauge (drawn by hud.wgsl, its scale
@@ -1007,14 +1068,16 @@ fn ruler_labels(hud: &mut Hud, s: &Shot, c: &Ctx, cam: &Camera, aspect: f32) {
     let ev_floor = floor_at(c, s, [ev.x, ev.z]);
     let deep_m = -deep_floor / exag * 1000.0;
     let (w, h, u) = (hud.w, hud.h, hud.unit);
+    let mut deep_line = Line::new();
+    let deep_str = deep_line.fmt(format_args!("{} M", Grouped(deep_m)));
     let labels = [
-        (origin, "SEA LEVEL".to_string(), s.f[2], [0.6, 1.3, 1.6]),
-        (origin + Vec3::Y * deep_floor, format!("{} M", group(deep_m)), s.f[2], [0.6, 1.3, 1.6]),
-        (ev + Vec3::Y * (ev_floor + 8.849 * exag), "EVEREST 8,849 M".to_string(), s.f[1], [1.7, 1.2, 0.5]),
+        (origin, "SEA LEVEL", s.f[2], [0.6, 1.3, 1.6]),
+        (origin + Vec3::Y * deep_floor, deep_str, s.f[2], [0.6, 1.3, 1.6]),
+        (ev + Vec3::Y * (ev_floor + 8.849 * exag), "EVEREST 8,849 M", s.f[1], [1.7, 1.2, 0.5]),
     ];
     for (p, text, a, col) in labels {
         if let Some([x, y]) = project(cam, aspect, p, w, h) {
-            hud.text_at(&text, x + 14.0 * u, y - 8.0 * u, 2.0, [col[0], col[1], col[2], a], 0.0, 0.8);
+            hud.text_at(text, x + 14.0 * u, y - 8.0 * u, 2.0, [col[0], col[1], col[2], a], 0.0, 0.8);
         }
     }
 }
@@ -1025,20 +1088,22 @@ fn trieste_text(hud: &mut Hud, s: &Shot, alpha: f32) {
     let depth = s.depth.min(TRIESTE_DEPTH_M);
     let clock = trieste_clock(depth);
     let landed = depth >= TRIESTE_DEPTH_M * 0.985 || s.f[1] <= 0.0 && s.f[0] >= 1.0 && s.layers[0] > 0.3;
-    let hhmm = |m: f32| format!("{:02}:{:02}", (m / 60.0).floor() as u32, (m % 60.0).floor() as u32);
-    let lines = [
-        "TRIESTE  23 JAN 1960".to_string(),
-        "JACQUES PICCARD AND DON WALSH".to_string(),
-        if landed {
-            format!("ON THE BOTTOM {}", hhmm(trieste_clock(TRIESTE_DEPTH_M)))
-        } else {
-            format!("CLOCK {}  (LEFT THE SURFACE {})", hhmm(clock), hhmm(trieste_clock(0.0)))
-        },
-        format!("AVERAGE DESCENT {:.2} M/S", trieste_rate()),
-    ];
-    for (i, l) in lines.iter().enumerate() {
-        hud.text_at(l, 60.0 * u, 120.0 * u + i as f32 * 26.0 * u, 2.2, [1.6, 1.3, 0.7, alpha], 0.0, 0.8);
+    let hm = |m: f32| ((m / 60.0).floor() as u32, (m % 60.0).floor() as u32);
+    let mut line = Line::new();
+    let mut put = |i: usize, s: &str| {
+        hud.text_at(s, 60.0 * u, 120.0 * u + i as f32 * 26.0 * u, 2.2, [1.6, 1.3, 0.7, alpha], 0.0, 0.8);
+    };
+    put(0, "TRIESTE  23 JAN 1960");
+    put(1, "JACQUES PICCARD AND DON WALSH");
+    if landed {
+        let (h, m) = hm(trieste_clock(TRIESTE_DEPTH_M));
+        put(2, line.fmt(format_args!("ON THE BOTTOM {h:02}:{m:02}")));
+    } else {
+        let (h, m) = hm(clock);
+        let (h0, m0) = hm(trieste_clock(0.0));
+        put(2, line.fmt(format_args!("CLOCK {h:02}:{m:02}  (LEFT THE SURFACE {h0:02}:{m0:02})")));
     }
+    put(3, line.fmt(format_args!("AVERAGE DESCENT {:.2} M/S", trieste_rate())));
 }
 
 /// What is left of red, green and blue sunlight (base.wgsl's ATTEN).
@@ -1047,23 +1112,23 @@ fn colour_left(hud: &mut Hud, depth: f32, alpha: f32) {
     let atten: [f32; 3] = [0.36, 0.07, 0.022];
     let names = ["RED", "GREEN", "BLUE"];
     let cols = [[1.6, 0.3, 0.2], [0.3, 1.5, 0.4], [0.3, 0.6, 1.8]];
+    let mut line = Line::new();
     for (i, ((a, n), c)) in atten.iter().zip(names).zip(cols).enumerate() {
         let left = (-a * depth).exp();
-        let l = format!("{n:<6}{}", fmt_light(left));
-        hud.text_at(&l, 60.0 * u, 120.0 * u + i as f32 * 26.0 * u, 2.2, [c[0], c[1], c[2], alpha], 0.0, 0.8);
+        let l = line.fmt(format_args!("{n:<6}{}", Light(left)));
+        hud.text_at(l, 60.0 * u, 120.0 * u + i as f32 * 26.0 * u, 2.2, [c[0], c[1], c[2], alpha], 0.0, 0.8);
     }
 }
 
 fn globe_text(hud: &mut Hud, c: &Ctx, ocean: &Ocean, alpha: f32) {
     let u = hud.unit;
-    let lines = [
-        format!("SEA SURFACE TEMPERATURE  NOAA OISST  {}", ocean.sst_date),
-        format!("{} ARGO FLOAT PROFILES THIS WEEK", group(ocean.floats.len() as f32)),
-        "EACH ONE DRIFTS AT 1000 M, DIVES TO 2000 M, RISES MEASURING".to_string(),
-    ];
-    for (i, l) in lines.iter().enumerate() {
-        hud.text_at(l, 60.0 * u, 120.0 * u + i as f32 * 28.0 * u, 2.2, [0.9, 1.2, 1.4, alpha], hud.t - c.local + 1.0 + i as f32 * 1.5, 0.8);
-    }
+    let mut line = Line::new();
+    let mut put = |i: usize, s: &str| {
+        hud.text_at(s, 60.0 * u, 120.0 * u + i as f32 * 28.0 * u, 2.2, [0.9, 1.2, 1.4, alpha], hud.t - c.local + 1.0 + i as f32 * 1.5, 0.8);
+    };
+    put(0, line.fmt(format_args!("SEA SURFACE TEMPERATURE  NOAA OISST  {}", ocean.sst_date)));
+    put(1, line.fmt(format_args!("{} ARGO FLOAT PROFILES THIS WEEK", Grouped(ocean.floats.len() as f32))));
+    put(2, "EACH ONE DRIFTS AT 1000 M, DIVES TO 2000 M, RISES MEASURING");
     // The colour key.
     let key = ["-2 C", "10 C", "20 C", "30 C"];
     for (i, k) in key.iter().enumerate() {
@@ -1081,8 +1146,8 @@ fn globe_text(hud: &mut Hud, c: &Ctx, ocean: &Ocean, alpha: f32) {
     // The two dive sites.
     for (k, d) in ocean::SITES.iter().enumerate() {
         let show = if k == ocean::RIDGE { smooth(4.0, 6.0, c.local) } else { smooth(10.0, 12.0, c.local) };
-        let l = format!("{}  {} {}", d.name, fmt_lat(d.lat), fmt_lon(d.lon));
-        hud.text_at(&l, 60.0 * u, 300.0 * u + k as f32 * 26.0 * u, 2.0, [1.6, 1.2, 0.5, alpha * show], 0.0, 0.8);
+        let l = line.fmt(format_args!("{}  {} {}", d.name, Lat(d.lat), Lon(d.lon)));
+        hud.text_at(l, 60.0 * u, 300.0 * u + k as f32 * 26.0 * u, 2.0, [1.6, 1.2, 0.5, alpha * show], 0.0, 0.8);
     }
 }
 
@@ -1230,7 +1295,8 @@ pub fn explore(e: &mut Explore, clock: Clock, song: Clock, size: [u32; 2], ocean
     let u = hud.unit;
     let name = PLACES.get(e.site).copied().unwrap_or("");
     hud.text_at(name, 60.0 * u, h - 150.0 * u, 7.0, [1.4, 1.6, 1.75, 1.0], e.since, 1.4);
-    hud.text_at(&format!("SPEED {:+.2}", e.speed), 60.0 * u, h - 80.0 * u, 2.4, [0.85, 1.1, 1.3, 0.9], e.since, 0.8);
+    let mut line = Line::new();
+    hud.text_at(line.fmt(format_args!("SPEED {:+.2}", e.speed)), 60.0 * u, h - 80.0 * u, 2.4, [0.85, 1.1, 1.3, 0.9], e.since, 0.8);
     hud.text_at(
         "EXPLORE   DRAG LOOK   W/S OR WHEEL SPEED   1 TRENCH  2 RIDGE  3 VENTS  4 SURFACE   SPACE PING   R REPLAY   ESC QUIT",
         60.0 * u,
@@ -1388,9 +1454,9 @@ mod tests {
 
     #[test]
     fn numbers_read_like_numbers() {
-        assert_eq!(group(10935.4), "10,935");
-        assert_eq!(group(200.0), "200");
-        assert_eq!(fmt_light(0.5), "50.0%");
-        assert_eq!(fmt_light(2e-7), "1E-7");
+        assert_eq!(Grouped(10935.4).to_string(), "10,935");
+        assert_eq!(Grouped(200.0).to_string(), "200");
+        assert_eq!(Light(0.5).to_string(), "50.0%");
+        assert_eq!(Light(2e-7).to_string(), "1E-7");
     }
 }

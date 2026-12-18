@@ -52,25 +52,22 @@ fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     var sum = vec3<f32>(0.0);
     var wsum = 0.0;
     var m1 = vec3<f32>(0.0);
-    var m2 = vec3<f32>(0.0);
     var near_t = 3.4e38;
     // The samples marched this frame: the far world's march takes each
     // pixel in turn (alpha -1 where it did not this frame), and marches
     // nothing the chunks hide (alpha 0).
     var n = 0.0;
     var hidden = 0.0;
+    let turn = i32(r.misc.x);
+    let slot = vec2<i32>(turn % FAR_BLOCK, turn / FAR_BLOCK);
+    let inv_two_sigma2 = 0.5 * (ratio.x * ratio.x) / (1.1 * 1.1);
     for (var dy = -1; dy <= 1; dy++) {
         for (var dx = -1; dx <= 1; dx++) {
             let q = clamp(base + vec2<i32>(dx, dy), vec2<i32>(0), lsize - vec2<i32>(1));
-            // The far world's target holds one pixel of each block
-            // a frame (`r.misc.x`: which; under 0 it holds them all).
-            let turn = i32(r.misc.x);
-            var c = vec4<f32>(0.0, 0.0, 0.0, -1.0);
-            if (turn < 0) {
-                c = textureLoad(low, q, 0);
-            } else if (all((q % FAR_BLOCK) == vec2<i32>(turn % FAR_BLOCK, turn / FAR_BLOCK))) {
-                c = textureLoad(low, q / FAR_BLOCK, 0);
+            if (!all((q % FAR_BLOCK) == slot)) {
+                continue;
             }
+            let c = textureLoad(low, q / FAR_BLOCK, 0);
             if (c.a <= 0.0) {
                 hidden += f32(c.a == 0.0);
                 continue;
@@ -79,15 +76,10 @@ fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
             // Where this sample fell, in window pixels from this centre.
             let at = (vec2<f32>(q) + vec2<f32>(0.5) + jit) / ratio;
             let d = at - frag.xy;
-            // The far world's samples are sparse (one a block a frame):
-            // each spreads over its own march pixel's footprint.
-            var sigma = 0.55;
-            if (turn >= 0) { sigma = 1.1 / ratio.x; }
-            let wk = exp(-dot(d, d) / (2.0 * sigma * sigma));
+            let wk = exp(-dot(d, d) * inv_two_sigma2);
             sum += c.rgb * wk;
             wsum += wk;
             m1 += c.rgb;
-            m2 += c.rgb * c.rgb;
             near_t = min(near_t, c.a / DEPTH);
         }
     }
@@ -120,9 +112,7 @@ fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         return haze;
     }
     let mean = m1 / n;
-    let sd = sqrt(max(m2 / n - mean * mean, vec3<f32>(0.0)));
-    var soft = vec4<f32>(mean, near_t * DEPTH);
-    if (n == 9.0 && r.misc.x < 0.0) { soft = textureSampleLevel(low, lin, uv, 0.0); }
+    let soft = vec4<f32>(mean, near_t * DEPTH);
     var cur = soft.rgb;
     if (wsum > 0.02) { cur = sum / wsum; }
     var out = soft.rgb;
@@ -148,22 +138,9 @@ fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
                 // clamped, is the answer, not one raw sample.
                 let moved = length((puv - uv) * vec2<f32>(w, h));
                 if (abs(old.a / DEPTH - dist) < 0.05 * dist + 1.0 || moved < 1.0) {
-                    // Clamped to this frame's neighbourhood, so a moving
-                    // view doesn't ghost; a point that stayed put can't
-                    // ghost, and clamping it to one jittered frame's few
-                    // samples is what made fine detail flicker to salt.
-                    var held = clamp(old.rgb, mean - sd * 2.0, mean + sd * 2.0);
-                    if (moved < 0.5) { held = old.rgb; }
-                    // A sample right on this pixel counts as much as a
-                    // tenth of the history; one far off, hardly at all.
-                    var a = clamp(0.14 * wsum, 0.004, 0.5);
-                    if (r.misc.x >= 0.0) {
-                        // A far sample replaces what it lands on and fades
-                        // into what is round it; nothing else is new here.
-                        held = old.rgb;
-                        a = clamp(wsum, 0.0, 1.0);
-                    }
-                    out = mix(held, cur, a);
+                    // A far sample replaces what it lands on and fades
+                    // into what is round it; nothing else is new here.
+                    out = mix(old.rgb, cur, clamp(wsum, 0.0, 1.0));
                 }
             }
         }

@@ -292,23 +292,24 @@ impl Vehicle {
     }
 
     fn observe(&mut self, sim: &Sim) {
+        let mut t = std::mem::take(&mut self.telemetry);
+        t.wheels.clear();
+        t.hubs.clear();
+        t.impacts.clear();
         let (speed, engine, rider) = match &self.body {
             Body::Bike(b) => (b.speed(sim), &b.engine, b.rider.as_ref()),
             Body::Car(b) => (b.speed(sim), &b.engine, b.driver.as_ref()),
         };
-        let mut t = Telemetry {
-            speed,
-            rpm: engine.revs,
-            gear: engine.gear,
-            running: engine.running,
-            opening: engine.opening(),
-            load: engine.load(),
-            cut: engine.cut(),
-            limit: engine.spec.limit,
-            cylinders: engine.spec.cylinders,
-            ridden: rider.is_some_and(|r| !r.thrown) || self.unmanned(),
-            ..Telemetry::default()
-        };
+        t.speed = speed;
+        t.rpm = engine.revs;
+        t.gear = engine.gear;
+        t.running = engine.running;
+        t.opening = engine.opening();
+        t.load = engine.load();
+        t.cut = engine.cut();
+        t.limit = engine.spec.limit;
+        t.cylinders = engine.spec.cylinders;
+        t.ridden = rider.is_some_and(|r| !r.thrown) || self.unmanned();
         for w in self.wheels() {
             t.wheels.push(w.tyre.contact.filter(|_| w.attached(sim)));
             let centre = sim.body(w.rim).map_or(DVec3::ZERO, |b| b.position);

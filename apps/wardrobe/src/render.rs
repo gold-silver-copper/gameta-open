@@ -435,7 +435,10 @@ impl Renderer {
         let Some(small) = &self.small else {
             return Err("the small picture could not be made".into());
         };
-        let [r, g, b] = lights.sky.map(|v| f64::from(linear(v)));
+        let [sr, sg, sb] = lights.sky;
+        let [r, g, b, _] = gpu::rgb((u32::from(sr) << 16) | (u32::from(sg) << 8) | u32::from(sb))
+            .linear()
+            .map(f64::from);
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("small"),
@@ -468,16 +471,6 @@ impl Renderer {
         pass.set_bind_group(0, &small.shown, &[]);
         pass.draw(0..3, 0..1);
         Ok(())
-    }
-}
-
-/// An sRGB byte as linear light.
-fn linear(byte: u8) -> f32 {
-    let v = f32::from(byte) / 255.0;
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
     }
 }
 

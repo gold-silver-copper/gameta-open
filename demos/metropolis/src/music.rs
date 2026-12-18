@@ -9,11 +9,10 @@
 //! The mixer has no sidechain, so [`Music::ride`] ducks the pads and
 //! basses on every kick by riding their strip levels.
 
-use engine::music::{BAR, S16, Score, T, envelope, hit, humanize, onsets, pitch, seconds};
+use engine::music::{BAR, S16, Score, T, envelope, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
 use score as song;
-use score::inst as instruments;
 use score::seq as mixer;
-use score::{Note, Song, Track};
+use score::{Note, Song};
 
 pub const BPM: f32 = 124.0;
 pub const BAR_SECONDS: f64 = 240.0 / 124.0;
@@ -825,20 +824,11 @@ pub fn song() -> Song {
         p.arp, p.lead, p.vibes, p.marimba, p.epiano, p.organ, p.brass, p.oud, p.acid, p.gong,
         p.glass,
     ];
-    let mut tracks = Vec::new();
-    for ((id, name, inst, pan, room, level, mono), notes) in TRACKS.iter().zip(notes) {
-        let Some(instrument) = instruments::Instrument::named(inst) else {
-            eprintln!("music: no instrument {inst}");
-            continue;
-        };
-        let mut t = Track::new(*id, *name, instrument);
-        t.pan = *pan;
-        t.room = *room;
-        t.mono = *mono;
-        t.strip.level = *level;
-        t.set_notes(notes);
-        tracks.push(t);
-    }
+    let tracks = TRACKS
+        .iter()
+        .zip(notes)
+        .filter_map(|(&spec, notes)| make_track(spec, notes))
+        .collect();
     Song {
         bpm: BPM,
         bus: song::Bus {
@@ -882,67 +872,34 @@ impl Score for Music {
         // Through a build the pads and hats rise from half to full.
         let in_bar = ((beat / 4.0).fract()) as f32;
         let swell = if s.roll { 0.45 + 0.65 * in_bar } else { 1.0 };
-        for (id, level, ducks, swells) in RIDDEN {
-            if let Some(st) = seq.strip(id) {
-                st.level =
-                    level * if ducks { duck } else { 1.0 } * if swells { swell } else { 1.0 };
-            }
-        }
+        ride_strips(seq, &RIDDEN, duck, swell);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine::music::{Pump, SR, Spectrum};
+    use engine::music::{SR, render_spectrum, rms, silent_parts};
     use score::Sound;
-    use std::sync::Arc;
 
     /// Each part, soloed in a bar where the score has it play, is heard.
     #[test]
     fn every_part_sounds() {
         let parts: [(u64, u32); 22] = [
-            (1, 20),
-            (2, 20),
-            (3, 20),
-            (4, 12),
-            (5, 20),
-            (6, 32),
-            (7, 70),
-            (8, 20),
-            (9, 2),
-            (10, 85),
-            (11, 30),
-            (12, 22),
-            (13, 22),
-            (14, 2),
-            (15, 14),
-            (16, 33),
-            (17, 61),
-            (18, 41),
-            (19, 85),
-            (20, 77),
-            (21, 84),
-            (22, 14),
+            (1, 20), (2, 20), (3, 20), (4, 12), (5, 20), (6, 32),
+            (7, 70), (8, 20), (9, 2), (10, 85), (11, 30), (12, 22),
+            (13, 22), (14, 2), (15, 14), (16, 33), (17, 61), (18, 41),
+            (19, 85), (20, 77), (21, 84), (22, 14),
         ];
         let s = song();
         assert_eq!(s.tracks.len(), 22, "every instrument exists");
-        let mut quiet = Vec::new();
-        for (id, bar) in parts {
-            let mut seq = mixer::Seq::of(&s);
-            seq.warm();
-            for t in &mut seq.tracks {
-                t.strip.mute = t.id != id;
-            }
-            seq.seek(f64::from(bar) * 4.0 - 0.25);
-            let mut buf = vec![0.0f32; (SR * 2.0) as usize * 2];
-            play::Render::render(&mut seq, &mut buf);
-            let rms = (buf.iter().map(|x| x * x).sum::<f32>() / buf.len() as f32).sqrt();
-            println!("track {id} bar {bar}: rms {rms:.4}");
-            if rms < 0.004 {
-                quiet.push((id, rms));
-            }
-        }
+        let quiet = silent_parts(
+            &s,
+            parts.map(|(id, bar)| (id, Some(f64::from(bar) * 4.0 - 0.25))),
+            2.0,
+            0.004,
+            rms,
+        );
         assert!(quiet.is_empty(), "silent parts: {quiet:?}");
     }
 
@@ -958,11 +915,11 @@ mod tests {
             seq.seek(f64::from(bar) * 4.0 + 3.3);
             let mut buf = vec![0.0f32; (SR * 0.25) as usize * 2];
             play::Render::render(&mut seq, &mut buf);
-            let quiet = (buf.iter().map(|x| x * x).sum::<f32>() / buf.len() as f32).sqrt();
+            let quiet = rms(&buf);
             let mut loud = vec![0.0f32; (SR * 0.5) as usize * 2];
             seq.seek(f64::from(bar + 1) * 4.0);
             play::Render::render(&mut seq, &mut loud);
-            let back = (loud.iter().map(|x| x * x).sum::<f32>() / loud.len() as f32).sqrt();
+            let back = rms(&loud);
             assert!(
                 quiet < back * 0.5,
                 "bar {bar}: breath {quiet:.4} vs after {back:.4}"
@@ -1002,11 +959,7 @@ mod tests {
     /// the song time it belongs to.
     #[test]
     fn spectrum_follows_the_render() {
-        let spectrum = Arc::new(Spectrum::default());
-        let mut pump = Pump::new(&Music, spectrum.clone());
-        pump.seek_seconds(40.0);
-        let mut buf = vec![0.0f32; SR as usize * 2];
-        play::Render::render(&mut pump, &mut buf);
+        let spectrum = render_spectrum(&Music, 40.0, 1.0);
         let levels = spectrum.at(40.5);
         assert!(levels.iter().any(|l| *l > 0.05), "levels {levels:?}");
         assert!(spectrum.at(80.0).iter().all(|l| *l == 0.0));

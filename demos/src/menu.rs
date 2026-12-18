@@ -71,6 +71,8 @@ pub struct Menu {
     selected: usize,
     cursor: (f32, f32),
     hits: Vec<Hit>,
+    /// Scratch quad buffer reused every frame.
+    quads_buf: Vec<Quad>,
     /// The demos still to play of a "play all".
     queue: VecDeque<usize>,
     /// Playing all: each demo ends at its end instead of exploring.
@@ -260,6 +262,7 @@ impl Menu {
             selected: 0,
             cursor: (-1.0, -1.0),
             hits: Vec::new(),
+            quads_buf: Vec::with_capacity(MAX_QUADS),
             queue: VecDeque::new(),
             all: false,
             started: Instant::now(),
@@ -268,16 +271,18 @@ impl Menu {
     }
 
     /// Lays the menu out for a `w` x `h` window.
-    fn layout(&mut self, w: f32, h: f32) -> Vec<Quad> {
+    fn layout(&mut self, w: f32, h: f32) {
         let t = self.started.elapsed().as_secs_f32();
         let unit = (w / 1440.0).min(h / 860.0);
-        let mut q = vec![Quad {
+        let mut q = std::mem::take(&mut self.quads_buf);
+        q.clear();
+        q.push(Quad {
             rect: [0.0, 0.0, w, h],
             colour: [1.0; 4],
             params: [3.0, 0.0, 0.0, 0.0],
             bits: [0; 2],
             pad: [0; 2],
-        }];
+        });
         text(
             &mut q,
             "CHOOSE A WORLD",
@@ -372,14 +377,27 @@ impl Menu {
                 [0.5, 0.75, 0.85, 1.0],
                 true,
             );
-            let foot = if i < 9 {
-                format!("{}   KEY {}", d.length, i + 1)
+            let mut foot_buf = [0u8; 48];
+            let foot: &str = if i < 9 {
+                let mut len = 0usize;
+                let key_digit = [b'1' + i as u8];
+                for part in [d.length.as_bytes(), b"   KEY ", &key_digit] {
+                    let n = part.len().min(foot_buf.len().saturating_sub(len));
+                    if let (Some(dst), Some(src)) = (foot_buf.get_mut(len..len + n), part.get(..n)) {
+                        dst.copy_from_slice(src);
+                        len += n;
+                    }
+                }
+                foot_buf
+                    .get(..len)
+                    .and_then(|b| std::str::from_utf8(b).ok())
+                    .unwrap_or(d.length)
             } else {
-                d.length.to_string()
+                d.length
             };
             text(
                 &mut q,
-                &foot,
+                foot,
                 x + cw * 0.5,
                 ty + 7.0 * title_px + 52.0 * unit,
                 1.6 * unit,
@@ -442,17 +460,18 @@ impl Menu {
             );
         }
         q.truncate(MAX_QUADS);
-        q
+        self.quads_buf = q;
     }
 
     fn render(&mut self, cx: &Ctx, view: &wgpu::TextureView, [w, h]: [u32; 2]) {
         let (w, h) = (w as f32, h as f32);
-        let quads = self.layout(w, h);
+        self.layout(w, h);
+        let quads = &self.quads_buf;
         let t = self.started.elapsed().as_secs_f32();
         let g = &self.gfx;
         let q = &cx.gpu.queue;
         q.write_buffer(&g.uniform, 0, bytemuck::bytes_of(&[w, h, t, 0.0]));
-        q.write_buffer(&g.quads, 0, bytemuck::cast_slice(&quads));
+        q.write_buffer(&g.quads, 0, bytemuck::cast_slice(quads));
         let mut enc = cx.gpu.device.create_command_encoder(&Default::default());
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

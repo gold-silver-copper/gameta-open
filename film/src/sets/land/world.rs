@@ -128,19 +128,25 @@ impl Terrain {
     /// The tree in forest cell (i, j), if one grows there: scaled by `shape.trees`
     /// and kept off the town's pad, placed on the reshaped ground.
     pub fn tree(&self, i: i32, j: i32) -> Option<Tree> {
+        if self.shape.trees <= 0.0 {
+            return None;
+        }
+        let roll = self.draw(0x9077, i, j) / self.shape.trees;
+        if roll > 0.95 {
+            return None;
+        }
         let jx = self.draw(0x9001, i, j) - 0.5;
         let jz = self.draw(0x9002, i, j) - 0.5;
         let x = (i as f32 + 0.5 + jx * 0.9) * TREE_CELL;
         let z = (j as f32 + 0.5 + jz * 0.9) * TREE_CELL;
+        if self.on_pad(x, z) {
+            return None;
+        }
         let group = Fractal::new(3).fbm(&self.field(0x9031), x / 90.0, z / 90.0);
         let grouped = |forest: f32| {
             let edge = 0.52 - 0.4 * forest;
             0.95 * smoothstep(edge, edge + 0.04, group)
         };
-        let roll = self.draw(0x9077, i, j) / self.shape.trees.max(1e-3);
-        if self.on_pad(x, z) {
-            return None;
-        }
         let lone = 0.005;
         if roll > grouped(self.stands(x, z)).max(lone) {
             return None;
@@ -165,6 +171,9 @@ impl Terrain {
 
     /// Trees whose cells fall inside the square [min, max).
     pub fn trees_in(&self, min: Vec2, max: Vec2, out: &mut Vec<Tree>) {
+        if self.shape.trees <= 0.0 {
+            return;
+        }
         let (i0, j0) = (
             (min.x / TREE_CELL).floor() as i32,
             (min.y / TREE_CELL).floor() as i32,

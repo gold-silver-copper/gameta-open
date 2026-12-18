@@ -134,7 +134,6 @@ fn anchor() -> vec3<f32> {
 const SODIUM: vec3<f32> = vec3<f32>(1.0, 0.54, 0.16);
 const CYAN: vec3<f32> = vec3<f32>(0.21, 0.88, 1.0);
 const MAGENTA: vec3<f32> = vec3<f32>(1.0, 0.16, 0.55);
-const HEADLIGHT: vec3<f32> = vec3<f32>(1.0, 0.96, 0.88);
 // How wide a lamp seen from afar is at the least: radians across (about
 // a pixel and a half at 1080 lines).
 const FAR_PIXEL: f32 = 0.0014;
@@ -197,6 +196,10 @@ struct Surface {
 // eye: each lamp's mirror image in a rough wet surface, long towards the
 // eye and narrow across.
 fn streaks(in: Out, half: f32) -> vec3<f32> {
+    let lk = lampk();
+    if lk <= 0.0 {
+        return vec3<f32>(0.0);
+    }
     let p = in.world;
     let t = vec3<f32>(in.c.x, 0.0, in.c.y);
     let s = vec3<f32>(-in.c.y, 0.0, in.c.x);
@@ -223,7 +226,7 @@ fn streaks(in: Out, half: f32) -> vec3<f32> {
     // Wet more here, less there; nearly a mirror at a glancing angle.
     let glance = 0.06 + 0.94 * pow(1.0 - max(v.y, 0.0), 5.0);
     let puddle = 0.45 + 0.55 * value_noise(p.xz * 0.21);
-    return ink(in.c.z) * sum * glance * puddle * 3.2 * lampk();
+    return ink(in.c.z) * sum * glance * puddle * 3.2 * lk;
 }
 
 fn ground(in: Out) -> Surface {
@@ -522,6 +525,9 @@ fn building(in: Out) -> Surface {
         s.glow = mix(first, vec3<f32>(0.9, 1.0, 1.0), 0.4) * column
             * (tube * (0.9 + 0.6 * r) + gap * 0.035);
     } else if skin < 7.5 {
+        if burns() > 0.5 {
+            return s;
+        }
         // A sign: type lit on a dark board, in the district's second ink
         // (or magenta on some).
         let colour = mix(second, MAGENTA, step(0.75, hash1(seed + 8.3)));
@@ -531,6 +537,9 @@ fn building(in: Out) -> Surface {
         s.glow = colour * (0.12 + 2.4 * on) * beat;
         return s;
     } else if skin < 8.5 {
+        if burns() > 0.5 {
+            return s;
+        }
         // A hoarding: one of three pictures made of big shapes of light,
         // inside a dark frame.
         let size = vec2<f32>(max(wall, 0.1), tall - base);
@@ -574,6 +583,9 @@ fn building(in: Out) -> Surface {
         s.glow = vec3<f32>(1.0, 0.97, 0.9) * mix(1.6, 7.0, all_lit);
         return s;
     } else if skin < 13.5 {
+        if burns() > 0.5 {
+            return s;
+        }
         // A blade: its broad faces carry the panels; its narrow edges are
         // a lit tube.
         if wall < 0.6 {
@@ -603,6 +615,9 @@ fn building(in: Out) -> Surface {
             + paint * 0.35 * front * (1.0 - window) * (1.0 - slot)) * 1.1;
         return s;
     } else if skin < 15.5 {
+        if burns() > 0.5 {
+            return s;
+        }
         // A convenience store's band: stripes of its two inks across a pale
         // lit board, the chain's glyphs at one end.
         let v = (up - base) / max(tall - base, 0.1);
@@ -958,10 +973,11 @@ fn ellipsoid(o: vec3<f32>, d: vec3<f32>, r: vec3<f32>) -> vec4<f32> {
 fn balloons(ro: vec3<f32>, d: vec3<f32>) -> vec4<f32> {
     var best = vec4<f32>(1e9, 0.0, 0.0, 0.0);
     let t = frame.eye.w;
+    let to_anchor = anchor().xz - frame.eye.xz;
+    let away = normalize(to_anchor + vec2<f32>(1e-3, 0.0));
+    let gap = length(to_anchor);
     for (var k = 0; k < 9; k++) {
         let kf = f32(k);
-        let away = normalize(anchor().xz - frame.eye.xz + vec2<f32>(1e-3, 0.0));
-        let gap = length(anchor().xz - frame.eye.xz);
         let q = frame.eye.xz + away * gap * (0.35 + hash1(kf * 8.1) * 0.9) + vec2<f32>(-away.y, away.x) * (hash1(kf * 5.3) - 0.5) * gap * 1.3;
         let c = vec3<f32>(q.x, anchor().y + 150.0 + hash1(kf * 2.9) * 170.0 + sin(t * 0.3 + kf) * 2.0, q.y);
         let yaw = atan2(away.x, away.y) + 1.25 + hash1(kf * 4.4) * 0.6 + sin(t * 0.05 + kf) * 0.1;
@@ -1130,15 +1146,14 @@ fn fireworks(ro: vec3<f32>, d: vec3<f32>) -> vec3<f32> {
 fn sky(d: vec3<f32>) -> vec3<f32> {
     let high = smoothstep(0.0, 0.8, d.y);
     let band = exp(-max(d.y, 0.0) * 4.0);
-    let neon = mix(frame.fog.rgb, vec3<f32>(0.004, 0.004, 0.012), high) + MAGENTA * 0.035 * band;
     let to = normalize(anchor().xz - frame.eye.xz + vec2<f32>(1e-3, 0.0));
     let toward = 0.4 + 0.6 * max(dot(normalize(d.xz + vec2<f32>(1e-5, 0.0)), to), 0.0);
-    let burning = vec3<f32>(0.002, 0.002, 0.005) * (1.0 - band) + FIRE * 0.09 * band * band * toward;
-    let free = vec3<f32>(0.004, 0.004, 0.010) + (vec3<f32>(0.30, 0.12, 0.10) * 0.12 * band) * toward;
     if frame.tone.w > 2.5 {
         return late_sky(d, band, high, toward);
     }
-    return mix(mix(neon, burning, blitz()), free, victory());
+    let burning = vec3<f32>(0.002, 0.002, 0.005) * (1.0 - band) + FIRE * 0.09 * band * band * toward;
+    let free = vec3<f32>(0.004, 0.004, 0.010) + (vec3<f32>(0.30, 0.12, 0.10) * 0.12 * band) * toward;
+    return mix(burning, free, victory());
 }
 
 // The war's lights over what is `most` along d (`base` the colour there).
@@ -1222,8 +1237,10 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
         let jitter = select(0.0, hash1(in.a.z * 3.3) * 160.0, kind > 0.5 && kind < 1.5);
         let on = on39(in.world, jitter);
         if kind > 0.5 && kind < 1.5 {
-            let dark = blackout(in, s);
-            s.glow = mix(dark.glow, s.glow, on);
+            if on < 1.0 {
+                let dark = blackout(in, s);
+                s.glow = mix(dark.glow, s.glow, on);
+            }
         } else {
             s.glow *= on;
         }
@@ -1300,12 +1317,14 @@ fn sky_fs(in: SkyOut) -> @location(0) vec4<f32> {
         } else if victory() > 0.5 {
             colour += fireworks(ro, d);
         }
-        let b = balloons(ro, d);
-        if b.x < 1e8 && blitz() > 0.5 {
-            let n = b.yzw;
-            let fire_under = FIRE * 0.05 * max(-n.y, 0.0) * blitz();
-            let rim = vec3<f32>(0.6, 0.7, 0.9) * pow(1.0 - abs(dot(n, d)), 3.0) * 0.012 * step(0.5, length(n));
-            colour = vec3<f32>(0.012, 0.011, 0.012) + fire_under + rim + vec3<f32>(0.03, 0.025, 0.03) * max(n.y, 0.0) * victory();
+        if blitz() > 0.5 {
+            let b = balloons(ro, d);
+            if b.x < 1e8 {
+                let n = b.yzw;
+                let fire_under = FIRE * 0.05 * max(-n.y, 0.0);
+                let rim = vec3<f32>(0.6, 0.7, 0.9) * pow(1.0 - abs(dot(n, d)), 3.0) * 0.012 * step(0.5, length(n));
+                colour = vec3<f32>(0.012, 0.011, 0.012) + fire_under + rim;
+            }
         }
         colour = war(ro, d, 3000.0, colour);
     }

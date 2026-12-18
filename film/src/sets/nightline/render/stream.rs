@@ -194,13 +194,21 @@ struct Drawn {
 /// taken out as the cell is built.
 type Scenery = Arc<Mutex<Sorted>>;
 
-#[derive(Default)]
 struct Sorted {
     cells: Vec<Option<Mesh>>,
     /// The squares (64 m) whose ground the mountain draws itself (along
     /// its road); the rest of a mountain tile's ground is drawn as the
     /// city's is, from the same land.
-    mountain: Vec<bool>,
+    mountain: Arc<[bool]>,
+}
+
+impl Default for Sorted {
+    fn default() -> Sorted {
+        Sorted {
+            cells: Vec::new(),
+            mountain: Arc::from([]),
+        }
+    }
 }
 
 struct Queue {
@@ -237,7 +245,8 @@ pub struct Stream {
     from: Option<DVec2>,
     /// The map's version its tiles were last taken at.
     version: Option<u64>,
-    worst: [f32; 4],
+    near_order: Vec<(f32, What)>,
+    far_order: Vec<(f32, Key, What)>,
 }
 
 impl Stream {
@@ -279,7 +288,8 @@ impl Stream {
             kinds: HashMap::new(),
             from: None,
             version: None,
-            worst: [0.0; 4],
+            near_order: Vec::new(),
+            far_order: Vec::new(),
         }
     }
 
@@ -298,21 +308,30 @@ impl Stream {
         if self.version == Some(map.version()) {
             return;
         }
-        let clock = std::time::Instant::now();
         self.take(map);
-        self.worst[3] = self.worst[3].max(clock.elapsed().as_secs_f32() * 1000.0);
     }
 
     fn take(&mut self, map: &Map) {
         self.version = Some(map.version());
-        let old = match self.shared.tiles.made.lock() {
-            Ok(mut made) => std::mem::replace(
-                &mut *made,
-                map.tiles().map(|t| (t.key, t.clone())).collect(),
-            ),
-            Err(_) => BTreeMap::new(),
-        };
-        self.throw(old.into_values().map(|t| Box::new(t) as Box<dyn Send>));
+        let mut dropped: Vec<Arc<Tile>> = Vec::new();
+        if let Ok(mut made) = self.shared.tiles.made.lock() {
+            let stale: Vec<Key> = made
+                .keys()
+                .copied()
+                .filter(|k| map.tile(*k).is_none())
+                .collect();
+            for k in stale {
+                if let Some(t) = made.remove(&k) {
+                    dropped.push(t);
+                }
+            }
+            for t in map.tiles() {
+                made.entry(t.key).or_insert_with(|| t.clone());
+            }
+        }
+        if !dropped.is_empty() {
+            self.throw(dropped.into_iter().map(|t| Box::new(t) as Box<dyn Send>));
+        }
         // What is wanted is worked out anew.
         self.from = None;
     }
@@ -381,30 +400,24 @@ impl Stream {
     /// Takes what the workers have built and sends a slice of it to the
     /// GPU; works out anew what is wanted once the car has gone a way.
     pub fn update(&mut self, gpu: &gpu::Gpu, car: DVec2) {
-        let clock = std::time::Instant::now();
-        let lap = |slot: usize, worst: &mut [f32; 4]| {
-            let ms = clock.elapsed().as_secs_f32() * 1000.0;
-            if let Some(w) = worst.get_mut(slot) {
-                *w = w.max(ms);
-            }
-        };
         if self.from.is_none_or(|f| f.distance(car) > 16.0) {
             self.want(car);
             self.from = Some(car);
         }
-        lap(0, &mut self.worst);
         self.receive(gpu, car);
-        lap(1, &mut self.worst);
         self.send(gpu, BUDGET);
-        lap(2, &mut self.worst);
+    }
+
+    fn queue_built(&mut self, gpu: &gpu::Gpu, car: DVec2, built: Built) {
+        if self.wanted.contains(&built.what) || self.asked.contains(&built.what) {
+            let rank = built.what.at().distance(car) as f32;
+            self.uploads.push(&gpu.device, rank, built);
+        }
     }
 
     fn receive(&mut self, gpu: &gpu::Gpu, car: DVec2) {
         while let Ok(built) = self.done.try_recv() {
-            if self.wanted.contains(&built.what) || self.asked.contains(&built.what) {
-                let rank = built.what.at().distance(car) as f32;
-                self.uploads.push(&gpu.device, rank, built);
-            }
+            self.queue_built(gpu, car, built);
         }
     }
 
@@ -447,8 +460,7 @@ impl Stream {
         };
         while waiting(self) && began.elapsed() < most {
             if let Ok(built) = self.done.recv_timeout(std::time::Duration::from_millis(50)) {
-                let rank = built.what.at().distance(car) as f32;
-                self.uploads.push(&gpu.device, rank, built);
+                self.queue_built(gpu, car, built);
             }
             self.receive(gpu, car);
             self.send(gpu, usize::MAX);
@@ -458,16 +470,15 @@ impl Stream {
     /// Draws the cells in full whose middles are within `cut` of the eye
     /// (and whose ball is in its view's cone), nearest first; then, with
     /// `far`, the far versions' parts beyond `cut`. The pass has the scene's
-    /// pipeline, its frame and the world's place (instance 0) set. Returns
-    /// the triangles drawn.
+    /// pipeline, its frame and the world's place (instance 0) set.
     pub fn draw(
-        &self,
+        &mut self,
         pass: &mut wgpu::RenderPass,
         at: Vec3,
         (fwd, sin, cos): (Vec3, f32, f32),
         cut: f32,
         far: Option<&wgpu::RenderPipeline>,
-    ) -> u32 {
+    ) {
         let eye = Vec2::new(at.x, at.z);
         let in_view = |(centre, radius): (Vec3, f32)| {
             let to = centre - at;
@@ -475,66 +486,73 @@ impl Stream {
             let off = (to - fwd * ahead).length();
             off * cos - ahead * sin <= radius
         };
-        let mut near: Vec<(f32, &Drawn)> = self
-            .near
-            .iter()
-            .filter_map(|(w, d)| {
-                let What::Cell(key, c) = *w else { return None };
-                let middle = cell_middle(key, c).as_vec2();
-                (middle.distance(eye) < cut && in_view((d.centre, d.radius)))
-                    .then_some((d.centre.distance(at) - d.radius, d))
-            })
-            .collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut triangles = 0;
-        for (_, d) in near {
-            pass.set_vertex_buffer(0, d.vertices.slice(..));
-            pass.set_index_buffer(d.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.draw_indexed(0..d.count, 0, 0..1);
-            triangles += d.count / 3;
+        self.near_order.clear();
+        self.near_order.extend(self.near.iter().filter_map(|(&w, d)| {
+            let What::Cell(key, c) = w else { return None };
+            let middle = cell_middle(key, c).as_vec2();
+            (middle.distance(eye) < cut && in_view((d.centre, d.radius)))
+                .then_some((d.centre.distance(at) - d.radius, w))
+        }));
+        self.near_order.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for &(_, w) in &self.near_order {
+            if let Some(d) = self.near.get(&w) {
+                pass.set_vertex_buffer(0, d.vertices.slice(..));
+                pass.set_index_buffer(d.indices.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..d.count, 0, 0..1);
+            }
         }
         let Some(pipeline) = far else {
-            return triangles;
+            return;
         };
         pass.set_pipeline(pipeline);
-        let mut far: Vec<(f32, Key, &Drawn)> = self
-            .far
-            .iter()
-            .filter(|(w, d)| self.shown(**w) && in_view((d.centre, d.radius)))
-            .filter_map(|(w, d)| match *w {
-                What::Far(key, _) => Some((d.centre.distance(at) - d.radius, key, d)),
-                What::Cell(..) => None,
-            })
-            .collect();
-        far.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, key, d) in far {
+        let far = &self.far;
+        self.far_order.clear();
+        self.far_order.extend(
+            far.iter()
+                .filter(|(w, d)| {
+                    let shown = !matches!(**w, What::Far(key, Level::Lights) if far.contains_key(&What::Far(key, Level::Blocks)));
+                    shown && in_view((d.centre, d.radius))
+                })
+                .filter_map(|(&w, d)| match w {
+                    What::Far(key, _) => Some((d.centre.distance(at) - d.radius, key, w)),
+                    What::Cell(..) => None,
+                }),
+        );
+        self.far_order.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for &(_, key, w) in &self.far_order {
+            let Some(d) = self.far.get(&w) else { continue };
             pass.set_vertex_buffer(0, d.vertices.slice(..));
             pass.set_index_buffer(d.indices.slice(..), wgpu::IndexFormat::Uint32);
             // (A far light is drawn as a square round its vertex, a metre or,
             // further off, a pixel or so wide: its ball is that much larger.)
-            let shown = |part: &FarCell| {
+            let mut run: Option<std::ops::Range<u32>> = None;
+            for part in &d.cells {
+                if part.indices.is_empty() {
+                    continue;
+                }
                 let (centre, radius) = part.ball;
                 let dist = cell_middle(key, part.cell).as_vec2().distance(eye);
-                (dist >= cut || !self.near.contains_key(&What::Cell(key, part.cell)))
+                let visible = (dist >= cut || !self.near.contains_key(&What::Cell(key, part.cell)))
                     && (!part.detail || dist < DETAIL as f32)
-                    && in_view((centre, radius + 1.0 + centre.distance(at) * far::PIXEL))
-            };
-            for r in runs(&d.cells, shown) {
-                triangles += r.len() as u32 / 3;
+                    && in_view((centre, radius + 1.0 + centre.distance(at) * far::PIXEL));
+                if !visible {
+                    continue;
+                }
+                match &mut run {
+                    Some(r) if r.end == part.indices.start => r.end = part.indices.end,
+                    Some(r) => {
+                        pass.draw_indexed(r.clone(), 0, 0..1);
+                        *r = part.indices.clone();
+                    }
+                    None => run = Some(part.indices.clone()),
+                }
+            }
+            if let Some(r) = run {
                 pass.draw_indexed(r, 0, 0..1);
             }
         }
-        triangles
     }
 
-    /// Whether a far version is the one drawn of its tile (a tile's
-    /// version with its blocks, once there, in place of the one without).
-    fn shown(&self, w: What) -> bool {
-        match w {
-            What::Far(key, Level::Lights) => !self.far.contains_key(&What::Far(key, Level::Blocks)),
-            _ => true,
-        }
-    }
 }
 
 impl Drop for Stream {
@@ -650,23 +668,6 @@ fn wanted(
     wanted
 }
 
-/// The runs of a far version's cells' `parts` to draw, each one draw:
-/// those `shown` says (beyond the cut or not built in full, near enough
-/// for their detail, and in view).
-fn runs(parts: &[FarCell], mut shown: impl FnMut(&FarCell) -> bool) -> Vec<std::ops::Range<u32>> {
-    let mut runs: Vec<std::ops::Range<u32>> = Vec::new();
-    for part in parts {
-        if part.indices.is_empty() || !shown(part) {
-            continue;
-        }
-        match runs.last_mut() {
-            Some(r) if r.end == part.indices.start => r.end = part.indices.end,
-            _ => runs.push(part.indices.clone()),
-        }
-    }
-    runs
-}
-
 /// Whether what was built is kept with the car at `car`: a cell until it
 /// is `DROP` away, a far version until two rings beyond where it is wanted.
 fn kept(w: What, car: DVec2) -> bool {
@@ -747,7 +748,7 @@ fn cell(shared: &Shared, key: Key, c: [usize; 2]) -> Option<Built> {
                 *slot = None;
             }
         }
-        (works, sorted.mountain.clone())
+        (works, Arc::clone(&sorted.mountain))
     };
     let to = moved_to(key);
     let mut m = Mesh::default();
@@ -837,7 +838,7 @@ fn sort(city: &City) -> Sorted {
     }
     Sorted {
         cells: cells.into_iter().map(Some).collect(),
-        mountain,
+        mountain: Arc::from(mountain),
     }
 }
 

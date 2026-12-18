@@ -207,8 +207,12 @@ impl Gfx {
         let clamp = linear_sampler(gpu, false);
         let make = |label: &str, r: &Region| -> LandGpu {
             let heights = gpu.upload(label, r.size, r16, &engine::gfx::halves(&r.heights));
-            let (bytes, dsize) = r.drape.clone().unwrap_or((vec![255; 4], [1, 1]));
-            let drape = gpu.upload(label, dsize, srgb, &bytes);
+            let white = [255u8; 4];
+            let (bytes, dsize) = r
+                .drape
+                .as_ref()
+                .map_or((white.as_slice(), [1, 1]), |(b, s)| (b.as_slice(), *s));
+            let drape = gpu.upload(label, dsize, srgb, bytes);
             let buf = gpu.empty(label, wgpu::BufferUsages::UNIFORM, std::mem::size_of::<LandU>() as u64);
             let (hv, dv) = (view_of(&heights, d2), view_of(&drape, d2));
             let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {

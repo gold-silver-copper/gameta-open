@@ -62,12 +62,54 @@ pub(crate) fn core_segment(shape: &Shape, pos: DVec3, rot: DQuat) -> (DVec3, DVe
     }
 }
 
+/// Reusable buffers for narrow-phase hull-hull tests, avoiding per-pair heap allocations.
+#[derive(Default)]
+pub(crate) struct Scratch {
+    a: PlacedBuf,
+    b: PlacedBuf,
+    poly_a: Vec<DVec3>,
+    poly_b: Vec<DVec3>,
+    ref_loop: Vec<DVec3>,
+    pts: Vec<(DVec3, f64)>,
+}
+
+#[derive(Default)]
+struct PlacedBuf {
+    verts: Vec<DVec3>,
+    normals: Vec<DVec3>,
+    offsets: Vec<f64>,
+}
+
+impl PlacedBuf {
+    fn fill<'a>(&'a mut self, hull: &'a Hull, pos: DVec3, rot: DQuat) -> Placed<'a> {
+        self.verts.clear();
+        self.verts.extend(hull.verts.iter().map(|v| pos + rot * *v));
+        self.normals.clear();
+        self.normals.extend(hull.faces.iter().map(|f| rot * f.normal));
+        self.offsets.clear();
+        self.offsets.extend(
+            hull.faces
+                .iter()
+                .zip(&self.normals)
+                .map(|(f, n)| f.offset + n.dot(pos)),
+        );
+        Placed {
+            hull,
+            verts: &self.verts,
+            normals: &self.normals,
+            offsets: &self.offsets,
+            centre: pos,
+        }
+    }
+}
+
 /// Touches between two placed shapes closer than `margin`.
 pub(crate) fn shapes(
     a: (&Shape, DVec3, DQuat),
     b: (&Shape, DVec3, DQuat),
     margin: f64,
     out: &mut Vec<Touch>,
+    scratch: &mut Scratch,
 ) {
     match (core(a.0, a.1, a.2), core(b.0, b.1, b.2)) {
         (Core::Round(a0, a1, ra), Core::Round(b0, b1, rb)) => {
@@ -83,12 +125,17 @@ pub(crate) fn shapes(
                 *t = t.flipped();
             }
         }
-        (Core::Hull(ha, pa, qa), Core::Hull(hb, pb, qb)) => hull_hull(
-            &Placed::new(ha, pa, qa),
-            &Placed::new(hb, pb, qb),
-            margin,
-            out,
-        ),
+        (Core::Hull(ha, pa, qa), Core::Hull(hb, pb, qb)) => {
+            let pa = scratch.a.fill(ha, pa, qa);
+            let pb = scratch.b.fill(hb, pb, qb);
+            hull_hull(
+                &pa,
+                &pb,
+                margin,
+                out,
+                (&mut scratch.poly_a, &mut scratch.poly_b, &mut scratch.ref_loop, &mut scratch.pts),
+            );
+        }
     }
 }
 
@@ -365,30 +412,13 @@ fn round_hull(
 /// A hull placed in the world, its corners and planes transformed once per test.
 struct Placed<'a> {
     hull: &'a Hull,
-    verts: Vec<DVec3>,
-    normals: Vec<DVec3>,
-    offsets: Vec<f64>,
+    verts: &'a [DVec3],
+    normals: &'a [DVec3],
+    offsets: &'a [f64],
     centre: DVec3,
 }
 
 impl<'a> Placed<'a> {
-    fn new(hull: &'a Hull, pos: DVec3, rot: DQuat) -> Placed<'a> {
-        let verts: Vec<DVec3> = hull.verts.iter().map(|v| pos + rot * *v).collect();
-        let normals: Vec<DVec3> = hull.faces.iter().map(|f| rot * f.normal).collect();
-        let offsets = hull
-            .faces
-            .iter()
-            .zip(&normals)
-            .map(|(f, n)| f.offset + n.dot(pos))
-            .collect();
-        Placed {
-            hull,
-            verts,
-            normals,
-            offsets,
-            centre: pos,
-        }
-    }
 
     fn vert(&self, i: u16) -> DVec3 {
         self.verts.get(i as usize).copied().unwrap_or(self.centre)
@@ -404,7 +434,7 @@ impl<'a> Placed<'a> {
     fn planes(&self) -> impl Iterator<Item = (usize, DVec3, f64)> + '_ {
         self.normals
             .iter()
-            .zip(&self.offsets)
+            .zip(self.offsets)
             .enumerate()
             .map(|(i, (n, o))| (i, *n, *o))
     }
@@ -416,16 +446,17 @@ impl<'a> Placed<'a> {
             .max_by(|x, y| x.0.total_cmp(&y.0))
     }
 
-    fn face_loop(&self, i: usize) -> Vec<DVec3> {
-        self.hull
-            .faces
-            .get(i)
-            .map(|f| f.verts.iter().map(|&v| self.vert(v)).collect())
-            .unwrap_or_default()
+    fn fill_face_loop(&self, i: usize, out: &mut Vec<DVec3>) {
+        out.clear();
+        if let Some(f) = self.hull.faces.get(i) {
+            out.extend(f.verts.iter().map(|&v| self.vert(v)));
+        }
     }
 }
 
-fn hull_hull(a: &Placed, b: &Placed, margin: f64, out: &mut Vec<Touch>) {
+type ClipBufs<'a> = (&'a mut Vec<DVec3>, &'a mut Vec<DVec3>, &'a mut Vec<DVec3>, &'a mut Vec<(DVec3, f64)>);
+
+fn hull_hull(a: &Placed, b: &Placed, margin: f64, out: &mut Vec<Touch>, bufs: ClipBufs<'_>) {
     let (Some((sa, fa)), Some((sb, fb))) = (a.face_query(b), b.face_query(a)) else {
         return;
     };
@@ -457,9 +488,9 @@ fn hull_hull(a: &Placed, b: &Placed, margin: f64, out: &mut Vec<Touch>) {
         return;
     }
     if sb > sa + FACE_BIAS {
-        face_contact(b, fb, a, margin, out, false);
+        face_contact(b, fb, a, margin, out, false, bufs);
     } else {
-        face_contact(a, fa, b, margin, out, true);
+        face_contact(a, fa, b, margin, out, true, bufs);
     }
 }
 
@@ -539,6 +570,7 @@ fn face_contact(
     margin: f64,
     out: &mut Vec<Touch>,
     ref_is_a: bool,
+    (poly, next, ref_loop, pts): ClipBufs<'_>,
 ) {
     let (Some(&nr), Some(&or)) = (rf.normals.get(f), rf.offsets.get(f)) else {
         return;
@@ -550,8 +582,8 @@ fn face_contact(
     else {
         return;
     };
-    let mut poly = inc.face_loop(incident);
-    let ref_loop = rf.face_loop(f);
+    inc.fill_face_loop(incident, poly);
+    rf.fill_face_loop(f, ref_loop);
     for (k, &v) in ref_loop.iter().enumerate() {
         let w = ref_loop
             .get(k + 1)
@@ -559,15 +591,17 @@ fn face_contact(
             .copied()
             .unwrap_or(v);
         let side = (w - v).cross(nr).normalize_or_zero();
-        poly = clip(&poly, side, side.dot(v));
+        clip_into(poly, side, side.dot(v), next);
+        std::mem::swap(poly, next);
     }
-    let mut pts: Vec<(DVec3, f64)> = poly
-        .into_iter()
-        .map(|p| (p, nr.dot(p) - or))
-        .filter(|(_, s)| *s <= margin)
-        .collect();
-    reduce(&mut pts, nr);
-    for (p, s) in pts {
+    pts.clear();
+    pts.extend(
+        poly.iter()
+            .map(|&p| (p, nr.dot(p) - or))
+            .filter(|(_, s)| *s <= margin),
+    );
+    reduce(pts, nr);
+    for &(p, s) in pts.iter() {
         let on_ref = p - nr * s;
         out.push(if ref_is_a {
             Touch {
@@ -590,8 +624,8 @@ fn face_contact(
 }
 
 /// Keeps the part of a polygon where `n·p <= o`.
-fn clip(poly: &[DVec3], n: DVec3, o: f64) -> Vec<DVec3> {
-    let mut out = Vec::with_capacity(poly.len() + 2);
+fn clip_into(poly: &[DVec3], n: DVec3, o: f64, out: &mut Vec<DVec3>) {
+    out.clear();
     for (k, &p) in poly.iter().enumerate() {
         let q = poly.get(k + 1).or(poly.first()).copied().unwrap_or(p);
         let (dp, dq) = (n.dot(p) - o, n.dot(q) - o);
@@ -602,7 +636,6 @@ fn clip(poly: &[DVec3], n: DVec3, o: f64) -> Vec<DVec3> {
             out.push(p + (q - p) * (dp / (dp - dq)));
         }
     }
-    out
 }
 
 /// Cuts a clipped manifold to four points: the deepest, the farthest from it, and the two that
@@ -667,7 +700,7 @@ mod tests {
 
     fn touches(a: (&Shape, DVec3, DQuat), b: (&Shape, DVec3, DQuat), margin: f64) -> Vec<Touch> {
         let mut out = Vec::new();
-        shapes(a, b, margin, &mut out);
+        shapes(a, b, margin, &mut out, &mut Scratch::default());
         out
     }
 
@@ -1039,10 +1072,11 @@ mod tests {
     #[test]
     fn only_edges_that_meet_across_an_axis_are_looked_at_and_none_is_missed() -> Result<(), Error> {
         let mut seq = Seq(37);
+        let (mut ba, mut bb) = (PlacedBuf::default(), PlacedBuf::default());
         for case in 0..300 {
             let (ha, hb) = (hull(&mut seq)?, hull(&mut seq)?);
-            let a = Placed::new(&ha, seq.point(0.3), seq.turn());
-            let b = Placed::new(&hb, seq.dir() * seq.range(0.5, 2.5), seq.turn());
+            let a = ba.fill(&ha, seq.point(0.3), seq.turn());
+            let b = bb.fill(&hb, seq.dir() * seq.range(0.5, 2.5), seq.turn());
             let mut every: Option<f64> = None;
             for &(i, j) in &ha.edges {
                 let (a0, a1) = (a.vert(i), a.vert(j));
