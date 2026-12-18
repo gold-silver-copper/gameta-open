@@ -19,8 +19,8 @@
        `gh workflow run remote.yml --ref <branch> -f mode=clippy -f packages=gunfight-sim,gunfight`
   5. **Reading failures immediately (even while other shards are still running):** All CI jobs disable ANSI colors (`CARGO_TERM_COLOR=never`, `RUSTC_COLOR=never`, `NEXTEST_COLOR=never`), so `gh api` works cleanly on the first try:
      - Check status: `gh pr checks <pr>`
-     - Read a failed job's exact log immediately:
-       `gh api repos/gold-silver-copper/gameta-open/actions/jobs/<job_id>/logs | tail -n 80`
+     - Read a failed job's exact log immediately (even while other shards run):
+       `gh api --allow-escape-sequences repos/gold-silver-copper/gameta-open/actions/jobs/<job_id>/logs | tail -n 80`
      - Read all failed logs after run completion:
        `gh run view <run_id> --log-failed | tail -n 100`
   6. **Keep working locally while CI runs** — do not block waiting on compilation. Push fixes to the PR and merge into `main` once green.
