@@ -59,7 +59,7 @@ pub fn run() -> Result<(), String> {
     let mut terminal = tui::terminal(&gpu, picture.format(), Theme::default());
     let screen = Rect::new(0.0, 0.0, size[0] as f32, size[1] as f32);
     tui::fit(&mut terminal, screen, 1);
-    let cells = terminal.size().map_err(|e| e.to_string())?;
+    let Ok(cells) = terminal.size();
     println!(
         "{} ({:?}), {} x {} cells in {} x {} pixels",
         gpu.adapter.name, gpu.adapter.backend, cells.width, cells.height, size[0], size[1]
@@ -78,12 +78,10 @@ pub fn run() -> Result<(), String> {
             let before = terminal.backend().uploaded();
             let t0 = Instant::now();
             let mut filled = 0.0;
-            terminal
-                .draw(|f| {
-                    fill(f.buffer_mut(), n, moves);
-                    filled = t0.elapsed().as_secs_f64();
-                })
-                .map_err(|e| e.to_string())?;
+            let Ok(_) = terminal.draw(|f| {
+                fill(f.buffer_mut(), n, moves);
+                filled = t0.elapsed().as_secs_f64();
+            });
             let drawn = t0.elapsed().as_secs_f64();
             let t1 = Instant::now();
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
@@ -126,10 +124,10 @@ pub fn run() -> Result<(), String> {
                 .collect();
             let t = Instant::now();
             let tui = terminal.backend_mut();
-            tui.draw(changed.into_iter()).map_err(|e| e.to_string())?;
+            let Ok(()) = tui.draw(changed.into_iter());
             ours.push(t.elapsed().as_secs_f64());
             let t = Instant::now();
-            tui.flush().map_err(|e| e.to_string())?;
+            let Ok(()) = tui.flush();
             sends.push(t.elapsed().as_secs_f64());
         }
         println!(

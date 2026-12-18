@@ -4,22 +4,164 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: "Comma-separated test shards to run, or 'all' / 'none'"
+        required: false
+        default: "all"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
   GAMETA_MUTE: "1"
+  LP_NUM_THREADS: "1"
 
 jobs:
-  check:
-    name: Rules, Workspace Check, Clippy & Core Tests
+  plan:
+    name: Plan CI Scope
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_clippy: ${{ steps.scope.outputs.run_clippy }}
+      run_tests: ${{ steps.scope.outputs.run_tests }}
+      shards: ${{ steps.scope.outputs.shards }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Detect affected shards
+        id: scope
+        shell: python3 {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SHARDS: ${{ inputs.shards }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          import json, os, subprocess
+
+          ALL_SHARDS = [
+              "engine",
+              "audio",
+              "audio-pattern",
+              "physics-shapes-world",
+              "gunfight",
+              "games-a",
+              "games-b",
+              "demos-skywatch",
+              "apps",
+              "universe",
+              "film",
+          ]
+
+          event = os.environ["EVENT_NAME"]
+          shards = []
+          run_clippy = True
+
+          if event == "workflow_dispatch":
+              raw = os.environ.get("INPUT_SHARDS", "all").strip()
+              if raw == "all":
+                  shards = list(ALL_SHARDS)
+              elif raw == "none" or not raw:
+                  shards = []
+              else:
+                  shards = [s.strip() for s in raw.split(",") if s.strip() in ALL_SHARDS]
+          elif event == "pull_request":
+              repo = os.environ["REPO"]
+              pr = os.environ["PR_NUMBER"]
+              out = subprocess.check_output(
+                  ["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/files", "--jq", ".[].filename"],
+                  text=True,
+              )
+              files = [f.strip() for f in out.splitlines() if f.strip()]
+              print("Changed files:", files)
+
+              code_exts = (".rs", ".wgsl", ".wesl", ".ron", ".toml", ".lock", ".yml", ".yaml")
+              run_clippy = any(f.endswith(code_exts) for f in files)
+
+              picked = set()
+              for f in files:
+                  if f in ("Cargo.toml", "Cargo.lock"):
+                      picked.update(["engine", "physics-shapes-world", "gunfight"])
+                  elif f.startswith(".github/workflows/"):
+                      picked.update(["engine", "physics-shapes-world"])
+                  elif f.startswith("engine/"):
+                      picked.add("engine")
+                  elif f.startswith("audio/pattern/"):
+                      picked.add("audio-pattern")
+                  elif f.startswith("audio/"):
+                      picked.add("audio")
+                  elif f.startswith(("physics/", "shapes/", "world/")):
+                      picked.add("physics-shapes-world")
+                  elif f.startswith("games/gunfight/"):
+                      picked.add("gunfight")
+                  elif f.startswith(("games/antarctica/", "games/cathedra/", "games/eyrie/", "games/fjell/")):
+                      picked.add("games-a")
+                  elif f.startswith("games/"):
+                      picked.add("games-b")
+                  elif f.startswith(("demos/", "apps/skywatch/", "apps/skyfeeds/")):
+                      picked.add("demos-skywatch")
+                  elif f.startswith("apps/universe/"):
+                      picked.add("universe")
+                  elif f.startswith("apps/"):
+                      picked.add("apps")
+                  elif f.startswith("film/"):
+                      picked.add("film")
+
+              shards = [s for s in ALL_SHARDS if s in picked]
+          else:
+              # push to main: run full workspace verification
+              shards = list(ALL_SHARDS)
+
+          print("run_clippy:", run_clippy)
+          print("shards:", shards)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"run_clippy={'true' if run_clippy else 'false'}\n")
+              out.write(f"run_tests={'true' if shards else 'false'}\n")
+              out.write(f"shards={json.dumps(shards)}\n")
+
+  rules:
+    name: Workspace Rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v2-rules
+          cache-on-failure: true
+
+      - name: Fetch locked workspace dependencies for offline metadata checks
+        run: cargo fetch --locked
+
+      - name: Run workspace rules (lints, no unsafe/panics, no snapshots)
+        run: cargo test -p rules
+
+  clippy:
+    name: Workspace Clippy (-D warnings)
+    needs: plan
+    if: needs.plan.outputs.run_clippy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
 
       - name: Install Linux audio/input/TLS dev libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends             pkg-config libasound2-dev libudev-dev libssl-dev
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libudev-dev libssl-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -27,20 +169,103 @@ jobs:
           components: clippy
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v2-clippy
+          cache-on-failure: true
 
-      - name: Workspace rules (no unsafe, panics, or snapshot tests)
-        run: cargo test -p rules
+      - name: Clippy across all 85 workspace crates
+        run: cargo clippy --workspace --no-deps --all-targets -- -D warnings
 
-      - name: Check entire workspace (all 85 crates)
-        run: cargo check --workspace
+  test:
+    name: Tests (${{ matrix.shard }})
+    needs: plan
+    if: needs.plan.outputs.run_tests == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJson(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v7
 
-      - name: Clippy (-D warnings on core engine, audio, world, skywatch, demos, film)
+      - name: Install Linux audio/input/TLS/headless-Vulkan libraries
         run: |
-          cargo clippy --no-deps --all-targets             -p window -p gpu -p seed -p work -p view -p stage             -p world -p dsp -p door             -p skyfeeds -p skywatch             -p demos -p abyss -p deeptime -p ephemeris -p inside -p live             -p mapdemo -p metropolis -p signal -p voyagers -p watershed -p weather             -p film             -- -D warnings
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libasound2-dev libudev-dev libssl-dev \
+            libvulkan1 mesa-vulkan-drivers
 
-      - name: Core headless unit tests
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v2-test-${{ matrix.shard }}
+          cache-on-failure: true
+
+      - name: Run ${{ matrix.shard }} tests
+        shell: bash
         run: |
-          cargo test -p window -p gpu -p seed -p work -p view -p world -p dsp -p door
-          cargo test --lib -p stage -p skyfeeds -p skywatch             -p abyss -p deeptime -p ephemeris -p inside -p live             -p mapdemo -p metropolis -p signal -p voyagers -p watershed -p weather
-          cargo test --bin demos -p demos
-          cargo test -p film -- --skip gpu_tests
+          set -euo pipefail
+          case "${{ matrix.shard }}" in
+            engine)
+              cargo test \
+                -p seed -p stage -p surf -p atlas-text -p ui -p view -p window -p work
+              cargo test -p gpu -p tui -- --test-threads=1
+              ;;
+            audio)
+              cargo test \
+                -p door -p dsp -p fx -p instruments -p mixer -p play -p score -p song -p tape
+              ;;
+            audio-pattern)
+              cargo test -p pattern
+              ;;
+            physics-shapes-world)
+              cargo test \
+                -p vehicles -p voxphys-matter -p voxphys -p walk -p xpbd \
+                -p architecture -p folk -p gothic -p mesh -p world
+              ;;
+            gunfight)
+              cargo test -p arena -p gunfight-sim -p gunfight-sound -p gunfight
+              cargo test -p gunfight-draw -- --test-threads=1
+              ;;
+            games-a)
+              cargo test \
+                -p antarctica -p antarctica-bake -p antarctica-tiles \
+                -p cathedra -p eyrie -p aviary -p fjell
+              ;;
+            games-b)
+              cargo test \
+                -p wgsl2rs -p world_art -p world_cpu -p world_gen -p world_num \
+                -p hard-reset -p wingwild
+              cargo test -p fractal-surf -- --test-threads=1
+              ;;
+            demos-skywatch)
+              cargo test --lib \
+                -p skyfeeds -p skywatch \
+                -p abyss -p deeptime -p ephemeris -p inside -p live \
+                -p mapdemo -p metropolis -p signal -p voyagers -p watershed -p weather
+              cargo test --bin demos -p demos
+              ;;
+            apps)
+              cargo test -p breakcore-a -p desk -p night-radio -p substrate-lab
+              cargo test -p wardrobe -- --test-threads=1
+              ;;
+            universe)
+              cargo test \
+                -p atlas-format -p atlas-model -p atlas-solid \
+                -p universe -p universe-biology -p universe-chemistry \
+                -p universe-core -p universe-math -p universe-physics -p universe-psychology \
+                -p universe-sociology -p xtask
+              cargo test -p universe-app -- --test-threads=1
+              ;;
+            film)
+              cargo test -p borrego-world
+              cargo test -p film -- --skip gpu_tests
+              ;;
+            *)
+              echo "Unknown shard: ${{ matrix.shard }}" >&2
+              exit 1
+              ;;
+          esac
