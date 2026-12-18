@@ -1252,7 +1252,7 @@ fn d1_authored_furniture_vs_bare_wood_and_residual_damage() {
 #[test]
 fn c2_live_fouling_degrades_handling_and_rack_services_and_ejects_chambered_round() {
     let data = load_content().unwrap();
-    let measure_rack = |shots_before: usize| -> (u32, u16, f32, f32, usize, usize) {
+    let measure_rack = |shots_before: usize| -> (u32, u32, f32, f32, u32, u32) {
         let (mut w, me) = fresh_site(&data, 112, "warehouse", "kit.operator", 0, Opening::Defend).unwrap();
         for _ in 0..10 {
             w.step();
@@ -1279,7 +1279,7 @@ fn c2_live_fouling_degrades_handling_and_rack_services_and_ejects_chambered_roun
         let wear_before = w.items.get(gun).unwrap().wear;
         let cond_before = weapon::condition(&w, gun);
         let rounds_before = weapon::loaded(&w, me).map_or(0, |l| {
-            usize::from(l.chambered) + l.magazine.map_or(0, |(n, _)| n)
+            u32::from(l.chambered) + l.magazine.map_or(0, |(n, _)| n)
         });
         let ground_ammo_before = w
             .items
@@ -1306,7 +1306,7 @@ fn c2_live_fouling_degrades_handling_and_rack_services_and_ejects_chambered_roun
         assert!(started && rack_ticks > 0, "C2: Act::Rack must run");
         let cond_after = weapon::condition(&w, gun);
         let rounds_after = weapon::loaded(&w, me).map_or(0, |l| {
-            usize::from(l.chambered) + l.magazine.map_or(0, |(n, _)| n)
+            u32::from(l.chambered) + l.magazine.map_or(0, |(n, _)| n)
         });
         let ground_ammo_after = w
             .items
