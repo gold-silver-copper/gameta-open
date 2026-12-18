@@ -1185,6 +1185,9 @@ fn png_size(path: &std::path::Path) -> [u32; 2] {
     [number(16), number(20)]
 }
 
+/// `window::scripted()` is process-global; serialize tests that open a `window::Script`.
+static SCRIPTED_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// In a scripted run with no window the game's surface is an offscreen
 /// picture of the run's size, drawn into the same way, every frame; a
 /// `shot` saves the frame as a PNG of the surface's size, and a resize
@@ -1194,6 +1197,7 @@ fn a_scripted_run_draws_into_an_offscreen_surface_and_saves_the_frames_asked_for
     if device(&Options::default()).is_none() {
         return;
     }
+    let _scripted = SCRIPTED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let config = window::Config::new("card");
     let mut run = window::Script::new(
         &config,
@@ -1383,6 +1387,7 @@ fn one_device_keeps_its_errors_reads_back_pictures_and_paints_them() {
 /// clock that reads the GPU's time, it does exactly what it does with no
 /// clock at all, so two runs of one script draw the same frames.
 fn in_a_scripted_run_the_budget_does_not_read_the_gpus_clock(gpu: &Gpu) {
+    let _scripted = SCRIPTED_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     struct Idle;
     impl window::Game for Idle {
         fn render(&mut self, _: &mut window::Ctx, _: f32) -> Result<(), String> {

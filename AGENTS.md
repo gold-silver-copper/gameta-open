@@ -8,7 +8,7 @@
 - **Work through Pull Requests:**
   1. Create a topic branch off `main` and open a PR early (`gh pr create`).
   2. Make changes locally, commit with the configured author (`gold_silver_copper <157451540+gold-silver-copper@users.noreply.github.com>`, zero AI co-author trailers), and push to the PR branch.
-  3. Let `.github/workflows/ci.yml` run `rules`, workspace-wide `clippy --all-targets -- -D warnings`, and all 6 parallel test shards on GitHub runners (concurrency auto-cancels superseded runs when you push again).
+  3. Let `.github/workflows/ci.yml` run `rules`, workspace-wide `clippy --all-targets -- -D warnings`, and all 9 parallel test shards on GitHub runners (concurrency auto-cancels superseded runs when you push again).
   4. **Keep working locally while CI runs** — do not block waiting on compilation. Check results asynchronously with `gh pr checks` and `gh run view <id> --log-failed`, push fixes to the PR, and merge into `main` once green.
 - Only use local/LAN hardware when an explicit task genuinely requires a local GPU display, audio listening, or quiet `desk` hardware micro-benchmarking that GitHub runners cannot provide.
 

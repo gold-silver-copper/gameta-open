@@ -22,6 +22,7 @@ jobs:
   rules:
     name: Workspace Rules
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -41,6 +42,7 @@ jobs:
   clippy:
     name: Workspace Clippy (-D warnings)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -65,14 +67,18 @@ jobs:
   test:
     name: Tests (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
-          - shard: engine-audio
+          - shard: engine
             cmd: |
               cargo test \
-                -p gpu -p seed -p stage -p surf -p atlas-text -p tui -p ui -p view -p window -p work \
+                -p gpu -p seed -p stage -p surf -p atlas-text -p tui -p ui -p view -p window -p work
+          - shard: audio
+            cmd: |
+              cargo test \
                 -p door -p dsp -p fx -p instruments -p mixer -p pattern -p play -p score -p song -p tape
           - shard: physics-shapes-world
             cmd: |
@@ -82,20 +88,25 @@ jobs:
           - shard: games-gunfight
             cmd: |
               cargo test -p gunfight -p arena -p gunfight-draw -p gunfight-sim -p gunfight-sound
-          - shard: games-worlds
+          - shard: games-worlds-a
             cmd: |
               cargo test \
                 -p antarctica -p antarctica-bake -p antarctica-tiles \
-                -p cathedra -p eyrie -p aviary -p fjell \
+                -p cathedra -p eyrie -p aviary -p fjell
+          - shard: games-worlds-b
+            cmd: |
+              cargo test \
                 -p fractal-surf -p wgsl2rs -p world_art -p world_cpu -p world_gen -p world_num \
                 -p hard-reset -p wingwild
-          - shard: apps-demos
+          - shard: demos-skywatch
             cmd: |
               cargo test --lib \
                 -p skyfeeds -p skywatch \
                 -p abyss -p deeptime -p ephemeris -p inside -p live \
                 -p mapdemo -p metropolis -p signal -p voyagers -p watershed -p weather
               cargo test --bin demos -p demos
+          - shard: apps-universe
+            cmd: |
               cargo test \
                 -p breakcore-a -p desk -p night-radio -p substrate-lab -p wardrobe \
                 -p atlas-format -p atlas-model -p atlas-solid \
