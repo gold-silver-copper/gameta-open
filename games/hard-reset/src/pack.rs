@@ -519,13 +519,8 @@ impl PackUi {
                 ink,
             );
         } else {
-            c.text(
-                x + 12.0,
-                y + 5.0,
-                &title.chars().take(1).collect::<String>(),
-                2.1,
-                ink,
-            );
+            let end = title.char_indices().nth(1).map_or(title.len(), |(i, _)| i);
+            c.text(x + 12.0, y + 5.0, title.get(..end).unwrap_or_default(), 2.1, ink);
             if it.count > 1 {
                 c.text(x + 20.0, y + 25.0, &format!("x{}", it.count), 1.48, ink);
             }

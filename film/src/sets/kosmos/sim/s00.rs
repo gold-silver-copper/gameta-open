@@ -374,7 +374,6 @@ impl super::Sim for Align {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let [tilt, piston, phased] = align(self.t, self.len);
         let err = (piston * piston + (tilt / 150.0 * 2.0).powi(2)).sqrt();

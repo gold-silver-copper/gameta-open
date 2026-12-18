@@ -231,22 +231,7 @@ impl HalfBlit {
         let Some((small, _, blit_bind)) = &self.small else { return };
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         for (view, pipe, bg) in [(small, pipeline, bind), (target, &self.blit, blit_bind)] {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(self.label),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(pipe);
-            pass.set_bind_group(0, bg, &[]);
-            pass.draw(0..3, 0..1);
+            crate::sets::terminal::pass(&mut encoder, self.label, &[view], pipe, bg);
         }
         gpu.queue.submit([encoder.finish()]);
     }
@@ -317,6 +302,20 @@ macro_rules! define_shader_film {
         pub const NAMES: [&str; 12] = $names;
         /// The beat everything turns to.
         pub const BPM: f32 = $bpm;
+        pub(crate) const SCENES: [&str; 12] = [
+            include_str!("scene_00.wgsl"),
+            include_str!("scene_01.wgsl"),
+            include_str!("scene_02.wgsl"),
+            include_str!("scene_03.wgsl"),
+            include_str!("scene_04.wgsl"),
+            include_str!("scene_05.wgsl"),
+            include_str!("scene_06.wgsl"),
+            include_str!("scene_07.wgsl"),
+            include_str!("scene_08.wgsl"),
+            include_str!("scene_09.wgsl"),
+            include_str!("scene_10.wgsl"),
+            include_str!("scene_11.wgsl"),
+        ];
 
         static FILM: crate::sets::maschine::Film = crate::sets::maschine::Film {
             name: $name,
@@ -325,18 +324,9 @@ macro_rules! define_shader_film {
                 crate::sets::maschine::CORE_HEAD,
                 crate::sets::maschine::CORE_COMMON,
                 crate::sets::maschine::VOICES,
-                include_str!("scene_00.wgsl"),
-                include_str!("scene_01.wgsl"),
-                include_str!("scene_02.wgsl"),
-                include_str!("scene_03.wgsl"),
-                include_str!("scene_04.wgsl"),
-                include_str!("scene_05.wgsl"),
-                include_str!("scene_06.wgsl"),
-                include_str!("scene_07.wgsl"),
-                include_str!("scene_08.wgsl"),
-                include_str!("scene_09.wgsl"),
-                include_str!("scene_10.wgsl"),
-                include_str!("scene_11.wgsl"),
+                SCENES[0], SCENES[1], SCENES[2], SCENES[3],
+                SCENES[4], SCENES[5], SCENES[6], SCENES[7],
+                SCENES[8], SCENES[9], SCENES[10], SCENES[11],
                 crate::sets::maschine::DISPATCH_BASE,
                 $vol,
                 crate::sets::maschine::SHADE_COMMON,
@@ -362,24 +352,30 @@ macro_rules! define_shader_film {
 }
 pub(crate) use define_shader_film;
 
+pub(crate) const SCENES: [&str; 12] = [
+    include_str!("scene_00.wgsl"),
+    include_str!("scene_01.wgsl"),
+    include_str!("scene_02.wgsl"),
+    include_str!("scene_03.wgsl"),
+    include_str!("scene_04.wgsl"),
+    include_str!("scene_05.wgsl"),
+    include_str!("scene_06.wgsl"),
+    include_str!("scene_07.wgsl"),
+    include_str!("scene_08.wgsl"),
+    include_str!("scene_09.wgsl"),
+    include_str!("scene_10.wgsl"),
+    include_str!("scene_11.wgsl"),
+];
+
 static FILM: Film = Film {
     name: "maschine",
     bpm: BPM,
     parts: &[
         CORE_HEAD,
         CORE_COMMON,
-        include_str!("scene_00.wgsl"),
-        include_str!("scene_01.wgsl"),
-        include_str!("scene_02.wgsl"),
-        include_str!("scene_03.wgsl"),
-        include_str!("scene_04.wgsl"),
-        include_str!("scene_05.wgsl"),
-        include_str!("scene_06.wgsl"),
-        include_str!("scene_07.wgsl"),
-        include_str!("scene_08.wgsl"),
-        include_str!("scene_09.wgsl"),
-        include_str!("scene_10.wgsl"),
-        include_str!("scene_11.wgsl"),
+        SCENES[0], SCENES[1], SCENES[2], SCENES[3],
+        SCENES[4], SCENES[5], SCENES[6], SCENES[7],
+        SCENES[8], SCENES[9], SCENES[10], SCENES[11],
         DISPATCH_BASE,
         DISPATCH_NO_VOL,
         SHADE_COMMON,

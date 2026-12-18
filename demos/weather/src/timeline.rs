@@ -16,10 +16,10 @@ use crate::music::{self, Pulse};
 use crate::story::{self, ASHORE, CITY, END, EYE, FLASHES, IAN, JET, LANDFALL, OUTRO, RAIN, SILENCE, TRADES, WHOLE};
 use engine::clock::Clock;
 use engine::gfx::{Glyph, PostU, Stage, View};
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line};
 use engine::layers::SkyU;
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space};
+use engine::world::{Camera, Geodetic, Space, globe_dir as dir, lerp, smooth};
 use glam::DVec3;
 
 /// What the timeline knows of the data.
@@ -95,38 +95,14 @@ fn scene_at(t: f64) -> (usize, &'static SceneDef, f64) {
 
 // ---------------------------------------------------------------- helpers
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
-    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    u * u * (3.0 - 2.0 * u)
-}
-
-fn lerp(a: f64, b: f64, u: f64) -> f64 {
-    a + (b - a) * u
-}
-
-fn dir(lat: f64, lon: f64) -> DVec3 {
-    DVec3::from_array(Geodetic::new(lat, lon, 0.0).to_globe())
-}
-
-/// A camera at `dist` Earth radii from the centre over (lat, lon),
-/// looking at the point `look` (on the globe), north up.
-fn orbit_at(lat: f64, lon: f64, dist: f64, look: DVec3, fov: f64) -> Camera {
-    let eye = dir(lat, lon) * dist;
-    Camera::look(Space::Globe, eye, look, DVec3::Y, fov, (dist - 1.0).max(0.002) * 0.2, None)
-}
-
-fn orbit(lat: f64, lon: f64, dist: f64, fov: f64) -> Camera {
-    orbit_at(lat, lon, dist, DVec3::ZERO, fov)
-}
-
 /// The date: hours since 23 September 2022 00 UTC as the HUD says it.
-pub fn date_text(hours: f64) -> String {
+fn date_text(hours: f64) -> Line {
     let h = hours.max(0.0);
     let day = 23 + (h / 24.0).floor() as i64;
     let (month, day) = if day > 30 { ("OCT", day - 30) } else { ("SEP", day) };
     let mins = ((h % 24.0) * 60.0).round() as i64;
     let (hh, mm) = ((mins / 60) % 24, mins % 60);
-    format!("{day} {month} 2022  {hh:02}:{mm:02} UTC")
+    Line::of(format_args!("{day} {month} 2022  {hh:02}:{mm:02} UTC"))
 }
 
 /// The Sun's direction on the globe at `hours` since 23 Sep 2022 00 UTC:
@@ -187,15 +163,15 @@ pub fn fix_at(track: &[Fix], hours: f64) -> Fix {
     prev
 }
 
-fn category(f: &Fix) -> String {
+fn category(f: &Fix) -> &'static str {
     match f.wind {
-        w if w >= 137.0 => "CATEGORY 5 HURRICANE".into(),
-        w if w >= 113.0 => "CATEGORY 4 HURRICANE".into(),
-        w if w >= 96.0 => "CATEGORY 3 HURRICANE".into(),
-        w if w >= 83.0 => "CATEGORY 2 HURRICANE".into(),
-        w if w >= 64.0 => "CATEGORY 1 HURRICANE".into(),
-        w if w >= 34.0 => "TROPICAL STORM".into(),
-        _ => "TROPICAL DEPRESSION".into(),
+        w if w >= 137.0 => "CATEGORY 5 HURRICANE",
+        w if w >= 113.0 => "CATEGORY 4 HURRICANE",
+        w if w >= 96.0 => "CATEGORY 3 HURRICANE",
+        w if w >= 83.0 => "CATEGORY 2 HURRICANE",
+        w if w >= 64.0 => "CATEGORY 1 HURRICANE",
+        w if w >= 34.0 => "TROPICAL STORM",
+        _ => "TROPICAL DEPRESSION",
     }
 }
 
@@ -224,9 +200,9 @@ struct Shot {
     show: Shown,
     wx: WxU,
     stars: bool,
-    date: String,
-    numbers: Vec<String>,
-    labels: Vec<(String, DVec3)>,
+    date: Line,
+    numbers: Vec<Line>,
+    labels: Vec<(Line, DVec3)>,
     credit: &'static str,
 }
 
@@ -251,7 +227,7 @@ fn globe_wx(hours: f64) -> WxU {
 }
 
 fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Shot {
-    let globe = |camera: Camera, hours: f64, wx: WxU, date: String| Shot {
+    let globe = |camera: Camera, hours: f64, wx: WxU, date: Line| Shot {
         camera,
         sun: sun_at(hours),
         show: Shown::Globe(false),
@@ -267,7 +243,7 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             let hours = 132.0;
             let lon = -50.0 + local * 1.5;
             // The planet low in the frame, the title in space above it.
-            let mut s = globe(orbit_at(8.0, lon, 3.3, DVec3::Y * 0.72, 34.0), hours, globe_wx(hours), date_text(hours));
+            let mut s = globe(Camera::orbit_at(8.0, lon, 3.3, DVec3::Y * 0.72, 34.0), hours, globe_wx(hours), date_text(hours));
             s.wx.look[1] = 0.8;
             s
         }
@@ -279,12 +255,12 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             wx.look[2] = 0.45;
             wx.show[3] = 0.65;
             wx.part = [0.0, 4000.0, 1.0, smooth(0.0, 0.06, u) as f32];
-            let mut s = globe(orbit(lat, lon, lerp(3.0, 2.7, u), 34.0), hours, wx, date_text(hours));
+            let mut s = globe(Camera::orbit(lat, lon, lerp(3.0, 2.7, u), 34.0), hours, wx, date_text(hours));
             s.show = Shown::Globe(true);
             let i = (((hours - 120.0) / 6.0).round() as usize).min(world.jets.len().saturating_sub(1));
             if let Some(&(v, la, lo)) = world.jets.get(i) {
-                s.numbers = vec![format!("FASTEST {:.0} KM/H", v * 3.6), "250 HPA, ABOUT 10 KM UP".into(), "WINDS SPED UP 4000 TIMES".into()];
-                s.labels.push((format!("{:.0} M/S", v), dir(la, lo) * 1.01));
+                s.numbers = vec![Line::of(format_args!("FASTEST {:.0} KM/H", v * 3.6)), "250 HPA, ABOUT 10 KM UP".into(), "WINDS SPED UP 4000 TIMES".into()];
+                s.labels.push((Line::of(format_args!("{:.0} M/S", v)), dir(la, lo) * 1.01));
             }
             s
         }
@@ -296,7 +272,7 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             wx.look[2] = 0.5;
             wx.show[3] = 0.55;
             wx.part = [0.0, 9000.0, 1.3, smooth(0.0, 0.08, u) as f32];
-            let mut s = globe(orbit(lat, lon, lerp(2.6, 2.3, u), 34.0), hours, wx, date_text(hours));
+            let mut s = globe(Camera::orbit(lat, lon, lerp(2.6, 2.3, u), 34.0), hours, wx, date_text(hours));
             s.show = Shown::Globe(true);
             s.numbers = vec!["SURFACE WINDS, 10 M ABOVE THE SEA".into(), "SPED UP 9000 TIMES".into()];
             s.labels = vec![("NORTH-EAST TRADES".into(), dir(18.0, -40.0) * 1.01), ("SOUTH-EAST TRADES".into(), dir(-12.0, -25.0) * 1.01), ("IAN".into(), dir(25.5, -83.0) * 1.01)];
@@ -307,19 +283,19 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             let (lat, lon) = (lerp(5.0, 15.0, u), lerp(-20.0, -75.0, smooth(0.0, 1.0, u)));
             let mut wx = globe_wx(hours);
             wx.show = [smooth(0.0, 0.15, u) as f32, smooth(0.35, 0.55, u) as f32, 0.0, 0.0];
-            let mut s = globe(orbit(lat, lon, lerp(2.5, 2.7, u), 36.0), hours, wx, date_text(hours));
+            let mut s = globe(Camera::orbit(lat, lon, lerp(2.5, 2.7, u), 36.0), hours, wx, date_text(hours));
             let i = ((hours / 6.0).round() as usize).min(world.rain.len().saturating_sub(1));
             let rain = world.rain.get(i).copied().unwrap_or(0.0);
-            s.numbers = vec![format!("HEAVIEST RAIN {rain:.0} MM AN HOUR"), "ISOBARS EVERY 4 HPA".into()];
+            s.numbers = vec![Line::of(format_args!("HEAVIEST RAIN {rain:.0} MM AN HOUR")), "ISOBARS EVERY 4 HPA".into()];
             if let Some(&(low, la, lo)) = world.lows.get(i) {
-                s.numbers.push(format!("LOWEST {low:.0} HPA: IAN, AS THE GFS SAW IT"));
+                s.numbers.push(Line::of(format_args!("LOWEST {low:.0} HPA: IAN, AS THE GFS SAW IT")));
                 if u > 0.35 {
                     s.labels.push(("IAN".into(), dir(la, lo) * 1.004));
                 }
             }
             if u > 0.35 {
                 for &(high, hpa, la, lo) in &world.centres {
-                    s.labels.push((format!("{} {hpa:.0}", if high { "H" } else { "L" }), dir(la, lo) * 1.004));
+                    s.labels.push((Line::of(format_args!("{} {hpa:.0}", if high { "H" } else { "L" })), dir(la, lo) * 1.004));
                 }
             }
             s
@@ -331,12 +307,12 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             with_ian(&mut wx, world, hours, t);
             let dist = lerp(2.3, 1.42, smooth(0.0, 1.0, u));
             let look = dir(f.lat, f.lon);
-            let camera = orbit_at(f.lat - lerp(14.0, 7.0, u), f.lon + lerp(10.0, 3.0, u), dist, look * 0.98, 34.0);
+            let camera = Camera::orbit_at(f.lat - lerp(14.0, 7.0, u), f.lon + lerp(10.0, 3.0, u), dist, look * 0.98, 34.0);
             let mut s = globe(camera, hours, wx, date_text(hours));
             s.numbers = vec![
-                category(&f),
-                format!("WIND {:.0} KT / {:.0} KM/H", f.wind, f.wind * 1.852),
-                format!("PRESSURE {:.0} HPA", f.pres),
+                category(&f).into(),
+                Line::of(format_args!("WIND {:.0} KT / {:.0} KM/H", f.wind, f.wind * 1.852)),
+                Line::of(format_args!("PRESSURE {:.0} HPA", f.pres)),
             ];
             s.labels = vec![("CUBA".into(), dir(21.8, -79.5)), ("FLORIDA".into(), dir(28.0, -81.6)), ("JAMAICA".into(), dir(18.1, -77.3))];
             s.credit = IBT;
@@ -367,7 +343,7 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
                 wx: WxU::default(),
                 stars: false,
                 date: date_text(hours),
-                numbers: vec![format!("EYE ABOUT {:.0} KM ACROSS AT THE SEA (MODELLED)", eye_r * 2.0 / 1000.0), format!("PRESSURE {:.0} HPA, THE STORM AT ITS LOWEST", f.pres), "INSIDE: CALM AIR, SUNLIGHT".into()],
+                numbers: vec![Line::of(format_args!("EYE ABOUT {:.0} KM ACROSS AT THE SEA (MODELLED)", eye_r * 2.0 / 1000.0)), Line::of(format_args!("PRESSURE {:.0} HPA, THE STORM AT ITS LOWEST", f.pres)), "INSIDE: CALM AIR, SUNLIGHT".into()],
                 labels: Vec::new(),
                 credit: "EYEWALL MODELLED FROM IBTRACS: RADIUS OF MAXIMUM WIND, MAXIMUM WIND",
             }
@@ -382,9 +358,9 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             // the whole peninsula comes into view.
             let k = smooth(0.0, 1.0, u);
             let (clat, clon) = (lerp(f.lat, 27.5, 0.5), lerp(f.lon, -81.5, 0.5));
-            let camera = orbit_at(clat - lerp(7.0, 9.0, k), clon - lerp(4.0, 2.0, k), lerp(1.3, 1.42, k), dir(clat, clon), 36.0);
+            let camera = Camera::orbit_at(clat - lerp(7.0, 9.0, k), clon - lerp(4.0, 2.0, k), lerp(1.3, 1.42, k), dir(clat, clon), 36.0);
             let mut s = globe(camera, hours, wx, date_text(hours));
-            s.numbers = vec![category(&f), format!("WIND {:.0} KT / {:.0} KM/H", f.wind, f.wind * 1.852), format!("PRESSURE {:.0} HPA", f.pres)];
+            s.numbers = vec![category(&f).into(), Line::of(format_args!("WIND {:.0} KT / {:.0} KM/H", f.wind, f.wind * 1.852)), Line::of(format_args!("PRESSURE {:.0} HPA", f.pres))];
             if t >= ASHORE {
                 s.numbers.insert(0, "ASHORE 19:05 UTC, 130 KT".into());
             }
@@ -409,9 +385,9 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
                 c: [1400.0, 1.0, sheet, (fx + 3000.0 * (t * 0.3).sin() as f32)],
             };
             let bolt = strike.map(|s| bolt_for(s, flash)).unwrap_or_default();
-            let mut numbers = vec![format!("{:.1} FLASHES PER KM2 A YEAR HERE (LIS/OTD)", world.nyc_rate), "THE STORM IS MODELLED".into()];
+            let mut numbers = vec![Line::of(format_args!("{:.1} FLASHES PER KM2 A YEAR HERE (LIS/OTD)", world.nyc_rate)), "THE STORM IS MODELLED".into()];
             if let Some(s) = strike.filter(|s| t < s.thunder + 1.5) {
-                numbers.push(format!("FLASH TO THUNDER {:.1} S: {:.1} KM", s.dist / story::SOUND, s.dist / 1000.0));
+                numbers.push(Line::of(format_args!("FLASH TO THUNDER {:.1} S: {:.1} KM", s.dist / story::SOUND, s.dist / 1000.0)));
             }
             Shot {
                 camera,
@@ -433,9 +409,9 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             wx.look[2] = 0.6;
             wx.show[2] = 1.0;
             wx.flash = [120.0, 1.0 + 0.6 * p.thunder, t as f32, 0.0];
-            let mut s = globe(orbit(lat, lon, lerp(2.4, 2.2, u), 38.0), hours, wx, date_text(hours));
-            s.numbers = vec![format!("{:.0} FLASHES EVERY SECOND ON EARTH", world.flashes), "SHOWN 120 TIMES FASTER, WHERE THEY FALL".into()];
-            s.labels = vec![(format!("LAKE MARACAIBO {:.0} A KM2 A YEAR", world.maracaibo), dir(9.75, -71.6)), ("CONGO BASIN".into(), dir(-1.0, 25.0)), ("SAHARA: ALMOST NONE".into(), dir(23.0, 8.0))];
+            let mut s = globe(Camera::orbit(lat, lon, lerp(2.4, 2.2, u), 38.0), hours, wx, date_text(hours));
+            s.numbers = vec![Line::of(format_args!("{:.0} FLASHES EVERY SECOND ON EARTH", world.flashes)), "SHOWN 120 TIMES FASTER, WHERE THEY FALL".into()];
+            s.labels = vec![(Line::of(format_args!("LAKE MARACAIBO {:.0} A KM2 A YEAR", world.maracaibo)), dir(9.75, -71.6)), ("CONGO BASIN".into(), dir(-1.0, 25.0)), ("SAHARA: ALMOST NONE".into(), dir(23.0, 8.0))];
             s.credit = LIS;
             s
         }
@@ -448,10 +424,10 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             wx.flash = [40.0, 1.0, t as f32, 140.0];
             wx.part = [0.0, 4000.0, 0.55, 1.0];
             let lon = lerp(-40.0, -120.0, u);
-            let mut s = globe(orbit(lerp(25.0, 30.0, u), lon, lerp(2.4, 4.0, smooth(0.0, 1.0, u)), 32.0), hours, wx, date_text(hours));
+            let mut s = globe(Camera::orbit(lerp(25.0, 30.0, u), lon, lerp(2.4, 4.0, smooth(0.0, 1.0, u)), 32.0), hours, wx, date_text(hours));
             s.show = Shown::Globe(true);
             let jet = world.jets.get(2).map_or(0.0, |j| j.0);
-            s.numbers = vec![format!("JET {:.0} KM/H", jet * 3.6), "IAN 140 KT, 937 HPA".into(), format!("{:.0} FLASHES A SECOND", world.flashes)];
+            s.numbers = vec![Line::of(format_args!("JET {:.0} KM/H", jet * 3.6)), "IAN 140 KT, 937 HPA".into(), Line::of(format_args!("{:.0} FLASHES A SECOND", world.flashes))];
             s
         }
         Kind::Outro => {
@@ -459,7 +435,7 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             let lon = -20.0 + local * 3.0;
             let mut wx = globe_wx(hours.min(160.0));
             wx.look[1] = 1.0;
-            globe(orbit(15.0, lon, 3.6, 30.0), hours, wx, String::new())
+            globe(Camera::orbit(15.0, lon, 3.6, 30.0), hours, wx, Line::new())
         }
     }
 }
@@ -551,20 +527,6 @@ fn bolt_for(s: story::Strike, flash: f32) -> BoltU {
 }
 
 // ---------------------------------------------------------------- frames
-
-fn project(camera: &Camera, p: DVec3, size: [u32; 2]) -> Option<(f32, f32)> {
-    let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
-    let c = camera.view_proj(aspect) * p.as_vec3().extend(1.0);
-    if c.w <= 0.0 {
-        return None;
-    }
-    let (x, y) = (c.x / c.w, c.y / c.w);
-    ((-0.95..0.95).contains(&x) && (-0.95..0.95).contains(&y)).then(|| ((x * 0.5 + 0.5) * size[0] as f32, (0.5 - y * 0.5) * size[1] as f32))
-}
-
-fn facing(camera: &Camera, p: DVec3) -> bool {
-    !matches!(camera.space, Space::Globe) || p.normalize_or(DVec3::Y).dot(camera.eye - p) > 0.0
-}
 
 const CREDITS: [&str; 9] = [
     "CODE, SHADERS, SCORE: RUST / WGPU / GAMETA AUDIO",
@@ -679,15 +641,14 @@ fn titles(glyphs: &mut Vec<Glyph>, sc: &SceneDef, index: usize, s: &Shot, t: f32
                 hud.right(n, (100.0 + 30.0 * i as f32) * u, 2.0, pale, st + 1.0 + i as f32 * 0.3);
             }
             hud.text_at(s.credit, 62.0 * u, hud.h - 60.0 * u, 1.3, [0.5, 0.58, 0.65, 0.7 * out], st + 1.5, 0.2);
-            let count = format!("{:02}/{:02}", index, SCENES.len() - 2);
-            hud.text_at(&count, 60.0 * u, 80.0 * u, 1.6, [0.5, 0.58, 0.65, 0.7 * out], -100.0, 0.3);
+            let mut line = Line::new();
+            hud.text_at(line.fmt(format_args!("{:02}/{:02}", index, SCENES.len() - 2)), 60.0 * u, 80.0 * u, 1.6, [0.5, 0.58, 0.65, 0.7 * out], -100.0, 0.3);
+            let proj = s.camera.projector(size);
             for (text, p) in &s.labels {
-                if !facing(&s.camera, *p) {
-                    continue;
-                }
-                if let Some((x, y)) = project(&s.camera, *p, size) {
-                    hud.text_at("+", x - 5.0 * u, y - 7.0 * u, 1.6, [1.0, 0.9, 0.6, out], st + 1.0, 0.8);
-                    hud.text_at(text, x + 10.0 * u, y - 6.0 * u, 1.6, [1.0, 0.95, 0.85, out], st + 1.2, 0.6);
+                if s.camera.facing(*p)
+                    && let Some((x, y)) = proj.project(*p, 0.95)
+                {
+                    hud.marker(text, x, y, [1.0, 0.9, 0.6, out], [1.0, 0.95, 0.85, out], st + 1.0);
                 }
             }
         }
@@ -786,7 +747,7 @@ pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: 
         }
     }
     wx.flash[2] = clock.t as f32;
-    let camera = orbit(e.lat, e.lon, e.dist, 34.0);
+    let camera = Camera::orbit(e.lat, e.lon, e.dist, 34.0);
     let (w, h) = (size[0].max(1) as f32, size[1].max(1) as f32);
     let p = music::pulse(song.t);
     let mut glyphs = Vec::new();

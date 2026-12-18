@@ -35,7 +35,7 @@ fn main() -> Result<(), String> {
     let launch = window::Launch::from_env(window::Seeded::No)?;
     let args = &launch.args;
     if args.iter().any(|a| a == "--sets") {
-        for (name, _) in sets::all() {
+        for name in sets::all() {
             println!("{name}");
         }
         return Ok(());
@@ -52,9 +52,9 @@ fn main() -> Result<(), String> {
     }
     if let Some(i) = args.iter().position(|a| a == "--set") {
         let name = args.get(i + 1).ok_or("--set NAME")?;
-        let make = sets::find(name).ok_or_else(|| format!("no set {name} (film --sets lists them)"))?;
+        let shot = sets::find(name).ok_or_else(|| format!("no set {name} (film --sets lists them)"))?;
         let entry = stage::Entry {
-            scene: make(),
+            scene: shot.make(),
             seconds: 15.0,
             year: String::new(),
             title: name.clone(),
@@ -113,7 +113,7 @@ fn main() -> Result<(), String> {
             .flatten();
         let scene = match morph {
             Some(scene) => scene,
-            None => sets::find(&s.set).ok_or_else(|| format!("{path}: no set {}", s.set))?(),
+            None => sets::find(&s.set).ok_or_else(|| format!("{path}: no set {}", s.set))?.make(),
         };
         prev = Some((s.set.clone(), seconds));
         entries.push(stage::Entry {

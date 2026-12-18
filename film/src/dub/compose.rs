@@ -79,12 +79,12 @@ pub struct Cues {
     /// second drop section of its own.
     pub sections: Vec<(f32, Kind)>,
     /// The bank's sounds by name ("growl", "talker", "reese"...), inspected in tests.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub sounds: Vec<&'static str>,
     /// The beats each drop switches up on.
     pub switches: Vec<f32>,
     /// The style's name, inspected in tests.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub style: &'static str,
 }
 
@@ -340,7 +340,13 @@ pub fn make_with(plan: Plan) -> Result<Made, String> {
     let tunes = Tunes::new(style, seeds.melody);
 
     let mut p = Parts { bank: (0..BANK_SIZE).map(|_| Vec::new()).collect(), ..Parts::default() };
-    let mut cues = Cues { sounds: bass.names(), style: style.name(), ..Cues::default() };
+    let mut cues = Cues {
+        #[cfg(test)]
+        sounds: bass.names(),
+        #[cfg(test)]
+        style: style.name(),
+        ..Cues::default()
+    };
     let mut bar0 = 0u32;
     let mut drop_no = 0usize;
     for &(kind, bars) in &form {
@@ -626,7 +632,12 @@ fn band(p: &Parts, groove: &drums::Groove, bank: &[BassTone], tunes: &Tunes, pad
 /// The held build: eight bars of the song's kit and its first chord.
 fn tension(groove: &drums::Groove, pad: &str, bpm: f32, bass_root: i32, first: Chord, seed: u64) -> Result<(Seq, Cues), String> {
     let bars = 8u32;
-    let mut cues = Cues { sections: vec![(0.0, Kind::Build)], style: "build", ..Cues::default() };
+    let mut cues = Cues {
+        sections: vec![(0.0, Kind::Build)],
+        #[cfg(test)]
+        style: "build",
+        ..Cues::default()
+    };
     let (mut kick, mut snare, mut big, mut pads) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let (Some(k), Some(s)) = (score::drum("k"), score::drum("s")) else {
         return Err("no kick or snare".into());

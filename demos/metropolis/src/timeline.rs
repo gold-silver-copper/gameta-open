@@ -12,11 +12,10 @@ use crate::osm::{City, ROSE_BINS, SPECS};
 use crate::sun::{self, Utc};
 use engine::clock::Clock;
 use engine::gfx::PostU;
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line, Thousands};
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space};
+use engine::world::{Camera, Geodetic, Space, lerp32 as lerp, smooth32 as smooth};
 use glam::{DVec3, Vec2, Vec3};
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 // ---------------------------------------------------------------- the world
@@ -45,7 +44,7 @@ impl World {
                 let (cars, walkers) = crate::sim::census(c);
                 CityLabels {
                     stats: [
-                        format!("{} BUILDINGS", thousands(c.stats.buildings)),
+                        format!("{} BUILDINGS", Thousands(c.stats.buildings as i64)),
                         format!(
                             "{:.0}% WITH A MAPPED HEIGHT",
                             100.0 * c.stats.tagged as f32 / c.stats.buildings.max(1) as f32
@@ -57,9 +56,9 @@ impl World {
                         format!(
                             "{:.0} KM OF TRACK  {} TREES",
                             c.stats.rail_km,
-                            thousands(c.stats.trees)
+                            Thousands(c.stats.trees as i64)
                         ),
-                        format!("{} CARS  {} WALKING", thousands(cars), thousands(walkers)),
+                        format!("{} CARS  {} WALKING", Thousands(cars as i64), Thousands(walkers as i64)),
                     ],
                     order: format!("ORDER {:.2}", c.phi),
                     quad_order: format!("ORDER  {:.2}", c.phi),
@@ -109,15 +108,6 @@ fn utc_of(local: f64, offset: f64) -> Utc {
         day: 12,
         hour: local - offset,
     }
-}
-
-fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
-    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
 }
 
 /// Where city `city`'s views stand: metres round its origin (the title
@@ -1234,42 +1224,6 @@ fn origin(i: usize) -> (f32, f32) {
 
 // ---------------------------------------------------------------- text
 
-/// Stack-allocated text buffer for zero-allocation per-frame HUD formatting.
-struct Line {
-    buf: [u8; 128],
-    len: usize,
-}
-
-impl Line {
-    fn new() -> Self {
-        Self {
-            buf: [0; 128],
-            len: 0,
-        }
-    }
-
-    fn fmt(&mut self, args: std::fmt::Arguments<'_>) -> &str {
-        self.len = 0;
-        let _ = self.write_fmt(args);
-        self.buf
-            .get(..self.len)
-            .and_then(|b| std::str::from_utf8(b).ok())
-            .unwrap_or("")
-    }
-}
-
-impl std::fmt::Write for Line {
-    fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        let bytes = s.as_bytes();
-        let n = bytes.len().min(self.buf.len().saturating_sub(self.len));
-        if let (Some(dst), Some(src)) = (self.buf.get_mut(self.len..self.len + n), bytes.get(..n)) {
-            dst.copy_from_slice(src);
-            self.len += n;
-        }
-        Ok(())
-    }
-}
-
 struct Hhmm(f64);
 
 impl std::fmt::Display for Hhmm {
@@ -1277,18 +1231,6 @@ impl std::fmt::Display for Hhmm {
         let m = (self.0.rem_euclid(24.0) * 60.0).round() as u32 % 1440;
         write!(f, "{:02}:{:02}", m / 60, m % 60)
     }
-}
-
-fn thousands(n: usize) -> String {
-    let s = n.to_string();
-    let mut out = String::new();
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    out
 }
 
 const ZONES: [&str; 4] = ["JST", "CEST", "EDT", "GST"];
@@ -2237,6 +2179,6 @@ mod tests {
     fn clock_reads_hours() {
         assert_eq!(Hhmm(20.5).to_string(), "20:30");
         assert_eq!(Hhmm(-0.25).to_string(), "23:45");
-        assert_eq!(thousands(16137), "16,137");
+        assert_eq!(engine::hud::thousands(16137), "16,137");
     }
 }

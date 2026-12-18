@@ -209,18 +209,23 @@ pub fn play(tty: &mut Tty, script: &[Ev], beat: f32, spb: f32) {
     }
 }
 
-/// The buffer for a frame: `base` (the font and the keyboards, the same
-/// every frame), then each screen's grid in its slot.
-pub fn buffer(base: &[u32], grids: &[(usize, Tty)]) -> Vec<u32> {
-    let mut out = base.to_vec();
+/// Writes a frame's buffer into `out`: `base` (the font and keyboards,
+/// unchanged across frames), then each screen's grid in its slot.
+pub fn write_into(base: &[u32], grids: &[(usize, Tty)], out: &mut Vec<u32>) {
     out.resize(WORDS, 0);
+    let n = base.len().min(WORDS);
+    if let (Some(dst), Some(src)) = (out.get_mut(..n), base.get(..n)) {
+        dst.copy_from_slice(src);
+    }
+    if let Some(rest) = out.get_mut(n..) {
+        rest.fill(0);
+    }
     for (slot, tty) in grids {
         let start = FONT_WORDS + slot * GRID_WORDS;
         if let Some(dst) = out.get_mut(start..start + GRID_WORDS) {
             tty.write(dst);
         }
     }
-    out
 }
 
 #[cfg(test)]

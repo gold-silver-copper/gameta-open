@@ -585,14 +585,16 @@ pub(crate) fn looked_in(land: &Land, s: &Stand, margin: f32) -> (bool, bool, f32
 /// how far it falls there, and its floor (the highest ground under it and
 /// 3 m round, as [`ground_under`] has it).
 pub(crate) fn lot_ground(land: &Land, s: &Stand) -> (bool, bool, f32, f32) {
-    let (mut dry, mut clear) = (true, true);
+    let mut clear = true;
     let (mut hi, mut lo, mut floor) = (f32::MIN, f32::MAX, f32::MIN);
     for p in under(s) {
         let h = land.height(p.x, p.y);
         floor = floor.max(h);
         if s.holds(p, 0.0) {
             let g = land.sample(p, None);
-            dry &= g.dry();
+            if !g.dry() {
+                return (false, clear, 0.0, floor);
+            }
             clear &= !matches!(g.surface, Surface::Road | Surface::Lane);
             (hi, lo) = (hi.max(h), lo.min(h));
         }
@@ -601,7 +603,7 @@ pub(crate) fn lot_ground(land: &Land, s: &Stand) -> (bool, bool, f32, f32) {
         let c = s.centre();
         floor = land.height(c.x, c.y);
     }
-    (dry, clear, (hi - lo).max(0.0), floor)
+    (true, clear, (hi - lo).max(0.0), floor)
 }
 
 /// What a site wants that is built here, in order (the first nearest

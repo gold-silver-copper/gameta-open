@@ -28,16 +28,7 @@ fn c(rgb: u32) -> [f32; 4] {
 pub use crate::units::thousands;
 
 pub fn ago(s: f64) -> String {
-    let s = s.max(0.0);
-    if s < 90.0 {
-        format!("{s:.0} s ago")
-    } else if s < 5400.0 {
-        format!("{:.0} min ago", s / 60.0)
-    } else if s < 2.0 * 86_400.0 {
-        format!("{:.0} h ago", s / 3600.0)
-    } else {
-        format!("{:.0} days ago", s / 86_400.0)
-    }
+    format!("{} ago", crate::units::span(s.max(0.0)))
 }
 
 fn state_rgb(s: State) -> u32 {
@@ -110,6 +101,9 @@ pub fn paint(app: &mut App, p: &mut Paint, window: [u32; 2]) {
     let (vp, eye) = app
         .view
         .matrices(f64::from(app.scene[0]) / f64::from(app.scene[1].max(1)));
+    let mut painted = std::mem::take(&mut app.painted);
+    painted.boxes.clear();
+    painted.hits.clear();
     let l = L {
         u: app.layout_unit(),
         w: window[0] as f32,
@@ -117,13 +111,12 @@ pub fn paint(app: &mut App, p: &mut Paint, window: [u32; 2]) {
         vp,
         eye,
         pointer: app.pointer,
-        painted: RefCell::default(),
+        painted: RefCell::new(painted),
     };
     // Where the panels go: no map label under them.
-    let mut taken = vec![
-        [0.0, 0.0, l.w, l.px(70.0)],
-        [0.0, l.h - l.px(80.0), l.w, l.px(80.0)],
-    ];
+    let mut taken = Vec::with_capacity(64);
+    taken.push([0.0, 0.0, l.w, l.px(70.0)]);
+    taken.push([0.0, l.h - l.px(80.0), l.w, l.px(80.0)]);
     if app.panel != Panel::None {
         taken.push([0.0, 0.0, l.px(680.0), l.h * 0.85]);
     } else {
@@ -147,8 +140,9 @@ pub fn paint(app: &mut App, p: &mut Paint, window: [u32; 2]) {
     if app.tv.is_some() {
         tv_caption(app, p, &l);
     } else {
-        top_bar(app, p, &l);
-        let bottom = status_bar(app, p, &l);
+        let st = app.feeds.status();
+        top_bar(app, p, &l, &st);
+        let bottom = status_bar(app, p, &l, &st);
         let bottom = key_strip(app, p, &l, bottom);
         drop(_s);
         let _s = crate::profile::scope("paint: panels");
@@ -201,8 +195,8 @@ pub fn paint(app: &mut App, p: &mut Paint, window: [u32; 2]) {
             Overlay::Welcome => welcome(app, p, &l),
         }
     });
-    if let Some((s, _)) = app.hint.clone() {
-        let s = app.settings.units.in_dist(&s);
+    if let Some((s, _)) = &app.hint {
+        let s = app.settings.units.in_dist(s);
         let px = l.px(22.0);
         let w = p.fonts.width(&s, px, Weight::Bold) + l.px(36.0);
         let y = l.h * 0.5 + l.px(140.0);
@@ -372,18 +366,25 @@ fn map_labels(app: &mut App, p: &mut Paint, l: &L, mut taken: Vec<[f32; 4]>) {
                 Some((d2, t, s, alt))
             })
             .collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        near.truncate(45);
+        if near.len() > 45 {
+            near.select_nth_unstable_by(45, |a, b| a.0.total_cmp(&b.0));
+            near.truncate(45);
+        }
+        near.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let mut text = String::with_capacity(32);
         for (_, t, at, alt) in near {
-            let fl = if t.now.on_ground {
-                String::from("ground")
+            use std::fmt::Write as _;
+            text.clear();
+            let _ = write!(text, "{} ", t.now.label());
+            if t.now.on_ground {
+                text.push_str("ground");
             } else {
-                app.settings.units.alt_short(app.reported_alt(t))
-            };
+                text.push_str(&app.settings.units.alt_short(app.reported_alt(t)));
+            }
             place(
                 p,
                 at,
-                &format!("{} {fl}", t.now.label()),
+                &text,
                 l.px(15.0),
                 Weight::Regular,
                 if t.stale(app.now) && app.replay.is_none() {
@@ -397,7 +398,7 @@ fn map_labels(app: &mut App, p: &mut Paint, l: &L, mut taken: Vec<[f32; 4]>) {
     }
 }
 
-fn top_bar(app: &App, p: &mut Paint, l: &L) {
+fn top_bar(app: &App, p: &mut Paint, l: &L, st: &[skyfeeds::Status]) {
     let pad = l.px(16.0);
     let px = l.px(24.0);
     let stale_sel = app
@@ -446,25 +447,25 @@ fn top_bar(app: &App, p: &mut Paint, l: &L) {
         c(mode_rgb),
     );
     // No aircraft feed answering: say so, calmly, and how old the data is.
-    let st = app.feeds.status();
-    let air: Vec<&skyfeeds::Status> = st
-        .iter()
-        .filter(|s| {
-            matches!(
-                s.source,
-                Source::AdsbFi | Source::AdsbLol | Source::OpenSkyGlobal
-            )
-        })
-        .collect();
-    let down = !air.is_empty()
-        && air
-            .iter()
-            .all(|s| matches!(s.state, State::Offline | State::RateLimited | State::Stale));
-    if down {
-        let last = air
-            .iter()
-            .filter_map(|s| s.updated)
-            .fold(f64::MIN, f64::max);
+    let is_air = |s: &&skyfeeds::Status| {
+        matches!(
+            s.source,
+            Source::AdsbFi | Source::AdsbLol | Source::OpenSkyGlobal
+        )
+    };
+    let mut any_air = false;
+    let mut all_down = true;
+    let mut last = f64::MIN;
+    for s in st.iter().filter(is_air) {
+        any_air = true;
+        if !matches!(s.state, State::Offline | State::RateLimited | State::Stale) {
+            all_down = false;
+        }
+        if let Some(u) = s.updated {
+            last = last.max(u);
+        }
+    }
+    if any_air && all_down {
         let age = if last > 0.0 {
             format!(", last news {}", ago(app.now - last))
         } else {
@@ -535,13 +536,12 @@ fn clock_local(app: &App, t: f64) -> String {
 }
 
 /// The feeds' state, one line: returns the y above it.
-fn status_bar(app: &App, p: &mut Paint, l: &L) -> f32 {
+fn status_bar(app: &App, p: &mut Paint, l: &L, st: &[skyfeeds::Status]) -> f32 {
     let px = l.px(16.0);
     let h = px * 1.8;
     let y = l.h - h;
     p.rect(0.0, y, l.w, h, 0.0, hex(0x060b14, 0.9));
     l.cover([0.0, y, l.w, h]);
-    let st = app.feeds.status();
     let mut x = l.px(14.0);
     let n = app.traffic.tracks.len();
     x += p.text(
@@ -624,82 +624,87 @@ fn status_bar(app: &App, p: &mut Paint, l: &L) -> f32 {
 /// a chip that does what its key does when clicked: returns the y above it.
 fn key_strip(app: &App, p: &mut Paint, l: &L, bottom: f32) -> f32 {
     use crate::app::Act;
-    let none = |k: &'static str, d: &'static str| (k, d, None);
-    let key = |k: &'static str, d: &'static str, a: Act| (k, d, Some(a));
-    let keys: Vec<(&str, &str, Option<Act>)> = match app.panel {
-        Panel::Search => vec![
+    type Chip = (&'static str, &'static str, Option<Act>);
+    const fn none(k: &'static str, d: &'static str) -> Chip {
+        (k, d, None)
+    }
+    const fn key(k: &'static str, d: &'static str, a: Act) -> Chip {
+        (k, d, Some(a))
+    }
+    let keys: &[Chip] = match app.panel {
+        Panel::Search => &[
             none("type", "callsign, flight, reg, type or airport"),
             none("Up/Down", "choose"),
             key("Enter", "go", Act::Enter),
             key("Esc", "close", Act::Back),
         ],
-        Panel::Layers => vec![
+        Panel::Layers => &[
             none("Click or Space", "on or off"),
             key("Enter", "its list", Act::Enter),
             none("Left/Right", "group"),
             key("Esc", "close", Act::Back),
         ],
-        Panel::Things => vec![
+        Panel::Things => &[
             none("Click", "a row"),
             key("Enter", "open", Act::Enter),
             key("Esc", "back", Act::Back),
         ],
-        Panel::Board => vec![
+        Panel::Board => &[
             none("Click", "a plane"),
             key("Enter", "select", Act::Enter),
             key("Esc", "close", Act::Back),
         ],
-        Panel::Sky => vec![
+        Panel::Sky => &[
             none("Click", "a plane"),
             none("Left/Right", "tab"),
             key("Enter", "select", Act::Enter),
             key("Esc", "close", Act::Back),
         ],
-        Panel::Settings if app.editing.is_some() => vec![
+        Panel::Settings if app.editing.is_some() => &[
             none("type", "the new value"),
             key("Enter", "save", Act::Enter),
             key("Esc", "cancel", Act::Back),
         ],
-        Panel::Settings => vec![
+        Panel::Settings => &[
             none("Click or Left/Right", "change"),
             key("Enter", "change or type", Act::Enter),
             key("Esc", "close", Act::Back),
         ],
-        Panel::None if app.placing_home => vec![
+        Panel::None if app.placing_home => &[
             none("Click", "the map where home is"),
             key("Esc", "keep it where it is", Act::Back),
         ],
-        Panel::None if app.replay.is_some() => vec![
+        Panel::None if app.replay.is_some() => &[
             key("Space", "pause", Act::Space),
             none("Left/Right", "5 min"),
             none("Up/Down", "speed"),
             key("R", "back to live", Act::Replay),
             key("Tab", "next plane", Act::NextPlane),
         ],
-        Panel::None if app.picked.is_some() => vec![
+        Panel::None if app.picked.is_some() => &[
             key("Enter", "fly there / its page", Act::Enter),
             key("V", "card", Act::Card),
             key("N", "next thing", Act::NextThing),
             key("Esc", "close", Act::Back),
             key("?", "all keys", Act::Help),
         ],
-        Panel::None if app.sel.is_some() => vec![
+        Panel::None if app.sel.is_some() && app.follow => &[
             key("Tab", "next", Act::NextPlane),
-            key(
-                "Enter",
-                if app.follow {
-                    "stop following"
-                } else {
-                    "follow"
-                },
-                Act::Enter,
-            ),
+            key("Enter", "stop following", Act::Enter),
             key("C", "chase", Act::Chase),
             key("V", "card", Act::Card),
             key("Esc", "back", Act::Back),
             key("?", "all keys", Act::Help),
         ],
-        Panel::None => vec![
+        Panel::None if app.sel.is_some() => &[
+            key("Tab", "next", Act::NextPlane),
+            key("Enter", "follow", Act::Enter),
+            key("C", "chase", Act::Chase),
+            key("V", "card", Act::Card),
+            key("Esc", "back", Act::Back),
+            key("?", "all keys", Act::Help),
+        ],
+        Panel::None => &[
             key("Space", "what's over me", Act::OverMe),
             key("Tab", "next plane", Act::NextPlane),
             key("/", "search", Act::Toggle(Panel::Search)),
@@ -711,12 +716,14 @@ fn key_strip(app: &App, p: &mut Paint, l: &L, bottom: f32) -> f32 {
     let px = l.px(17.0);
     let h = px * 2.0;
     let y = bottom - h;
-    let total: f32 = keys
-        .iter()
-        .map(|(k, d, _)| {
-            p.fonts.width(k, px, Weight::Bold) + p.fonts.width(d, px, Weight::Regular) + px * 2.2
-        })
-        .sum();
+    let mut widths = [(0.0f32, 0.0f32); 8];
+    let mut total = 0.0f32;
+    for ((k, d, _), slot) in keys.iter().zip(widths.iter_mut()) {
+        let kw = p.fonts.width(k, px, Weight::Bold);
+        let dw = p.fonts.width(d, px, Weight::Regular);
+        *slot = (kw, dw);
+        total += kw + dw + px * 2.2;
+    }
     let mut x = ((l.w - total) * 0.5).max(l.px(10.0));
     p.rect(
         x - px * 0.6,
@@ -727,11 +734,10 @@ fn key_strip(app: &App, p: &mut Paint, l: &L, bottom: f32) -> f32 {
         hex(0x060b14, 0.75),
     );
     l.cover([x - px * 0.6, y, total + px * 1.2, h]);
-    for (k, d, act) in keys {
-        let kw = p.fonts.width(k, px, Weight::Bold);
+    for ((k, d, act), &(kw, dw)) in keys.iter().zip(widths.iter()) {
         if let Some(a) = act {
-            let cw = kw + p.fonts.width(d, px, Weight::Regular) + px * 1.9;
-            l.hit(p, [x - px * 0.3, y + px * 0.15, cw, px * 1.7], Hit::Key(a));
+            let cw = kw + dw + px * 1.9;
+            l.hit(p, [x - px * 0.3, y + px * 0.15, cw, px * 1.7], Hit::Key(a.clone()));
         }
         p.rect(
             x,
@@ -810,117 +816,28 @@ fn replay_bar(app: &App, p: &mut Paint, l: &L, bottom: f32) -> f32 {
 
 /// What the colours of the layers that are on mean, bottom left (M).
 fn legend(app: &App, p: &mut Paint, l: &L, bottom: f32) {
+    type StaticPart = (&'static [&'static str], &'static str, &'static [(&'static str, u32)]);
+    const STATIC_PARTS: &[StaticPart] = &[
+        (&["nws_alerts"], "Weather warnings", &[("warning", 0xff3a3a), ("watch", 0xff9a30), ("advisory", 0xffe050)]),
+        (&["airspace"], "Airspace", &[("Class B", 0x3c78ff), ("Class C", 0xd040d0), ("Class D", 0x60a8ff), ("restricted", 0xff4040), ("military", 0xffa040)]),
+        (&["tfrs"], "Flight restrictions", &[("TFR", 0xff3060)]),
+        (&["hazards"], "SIGMET / AIRMET", &[("turbulence", 0xffb040), ("icing", 0x60c0ff), ("storms", 0xff4060), ("low cloud, mountains", 0xc080ff), ("ash", 0xc0a080)]),
+        (&["pireps"], "Pilot reports (square turbulence, diamond ice)", &[("light", 0xffe060), ("moderate", 0xffa030), ("severe", 0xff3030)]),
+        (&["metars"], "Airport weather", &[("VFR good", 0x3cd070), ("MVFR marginal", 0x3c8cff), ("IFR poor", 0xff4040), ("LIFR very poor", 0xe040e0)]),
+        (&["quakes"], "Earthquakes", &[("a ring: bigger is stronger", 0xff7040)]),
+        (&["smoke"], "Smoke", &[("light to thick: fainter to darker", 0x9a8a78)]),
+        (&["fires", "wildfires"], "Fires", &[("hot spot, perimeter", 0xff6a1a)]),
+    ];
     let on = |id: &str| app.layers.is_on(id);
-    let mut parts: Vec<(&str, Vec<(String, u32)>)> = Vec::new();
-    if on("aircraft") {
-        let mut v: Vec<(String, u32)> = convert::ALT_STOPS
-            .iter()
-            .rev()
-            .map(|(m, rgb)| {
-                let label = if *m == 0.0 {
-                    "near the ground".to_string()
-                } else {
-                    app.settings.units.alt(*m)
-                };
-                (label, *rgb)
-            })
-            .collect();
-        v.push(("on the ground".into(), convert::GROUND));
-        v.push(("not heard for a minute".into(), 0x5a6068));
-        parts.push(("Planes by altitude", v));
-    }
-    let named = |v: &[(&str, u32)]| {
-        v.iter()
-            .map(|(s, c)| (s.to_string(), *c))
-            .collect::<Vec<_>>()
-    };
-    if on("nws_alerts") {
-        parts.push((
-            "Weather warnings",
-            named(&[
-                ("warning", 0xff3a3a),
-                ("watch", 0xff9a30),
-                ("advisory", 0xffe050),
-            ]),
-        ));
-    }
-    if on("airspace") {
-        parts.push((
-            "Airspace",
-            named(&[
-                ("Class B", 0x3c78ff),
-                ("Class C", 0xd040d0),
-                ("Class D", 0x60a8ff),
-                ("restricted", 0xff4040),
-                ("military", 0xffa040),
-            ]),
-        ));
-    }
-    if on("tfrs") {
-        parts.push(("Flight restrictions", named(&[("TFR", 0xff3060)])));
-    }
-    if on("hazards") {
-        parts.push((
-            "SIGMET / AIRMET",
-            named(&[
-                ("turbulence", 0xffb040),
-                ("icing", 0x60c0ff),
-                ("storms", 0xff4060),
-                ("low cloud, mountains", 0xc080ff),
-                ("ash", 0xc0a080),
-            ]),
-        ));
-    }
-    if on("pireps") {
-        parts.push((
-            "Pilot reports (square turbulence, diamond ice)",
-            named(&[
-                ("light", 0xffe060),
-                ("moderate", 0xffa030),
-                ("severe", 0xff3030),
-            ]),
-        ));
-    }
-    if on("metars") {
-        parts.push((
-            "Airport weather",
-            named(&[
-                ("VFR good", 0x3cd070),
-                ("MVFR marginal", 0x3c8cff),
-                ("IFR poor", 0xff4040),
-                ("LIFR very poor", 0xe040e0),
-            ]),
-        ));
-    }
-    if on("quakes") {
-        parts.push((
-            "Earthquakes",
-            named(&[("a ring: bigger is stronger", 0xff7040)]),
-        ));
-    }
-    if on("smoke") {
-        parts.push((
-            "Smoke",
-            named(&[("light to thick: fainter to darker", 0x9a8a78)]),
-        ));
-    }
-    if on("fires") || on("wildfires") {
-        parts.push(("Fires", named(&[("hot spot, perimeter", 0xff6a1a)])));
-    }
-    if parts.is_empty() {
+    let any_on = on("aircraft") || STATIC_PARTS.iter().any(|(ids, _, _)| ids.iter().any(|id| on(id)));
+    if !any_on {
         return;
     }
-    // One panel: a title that folds or opens it (M), then each layer's
-    // colours, in columns when they do not fit one.
     let px = l.px(15.0);
     let row = px * 1.45;
     let gap = px * 0.8;
     let x = l.px(16.0);
-    let title = if app.legend {
-        "Legend  (M or click: fold)"
-    } else {
-        "Legend  (M or click: open)"
-    };
+    let title = if app.legend { "Legend  (M or click: fold)" } else { "Legend  (M or click: open)" };
     let title_w = p.fonts.width(title, px, Weight::Bold) + px * 1.6;
     if !app.legend {
         let h = px * 2.0;
@@ -930,10 +847,40 @@ fn legend(app: &App, p: &mut Paint, l: &L, bottom: f32) {
         p.text(title, x + px * 0.8, y + px * 0.5, px, Weight::Bold, c(TEXT));
         return;
     }
+    enum Rows {
+        Owned(Vec<(String, u32)>),
+        Static(&'static [(&'static str, u32)]),
+    }
+    impl Rows {
+        fn len(&self) -> usize {
+            match self {
+                Rows::Owned(v) => v.len(),
+                Rows::Static(s) => s.len(),
+            }
+        }
+    }
+    let mut parts: Vec<(&'static str, Rows)> = Vec::new();
+    if on("aircraft") {
+        let mut v: Vec<(String, u32)> = convert::ALT_STOPS
+            .iter()
+            .rev()
+            .map(|(m, rgb)| {
+                let label = if *m == 0.0 { "near the ground".to_string() } else { app.settings.units.alt(*m) };
+                (label, *rgb)
+            })
+            .collect();
+        v.push(("on the ground".into(), convert::GROUND));
+        v.push(("not heard for a minute".into(), 0x5a6068));
+        parts.push(("Planes by altitude", Rows::Owned(v)));
+    }
+    for &(ids, name, rows) in STATIC_PARTS {
+        if ids.iter().any(|id| on(id)) {
+            parts.push((name, Rows::Static(rows)));
+        }
+    }
     let col_w = l.px(230.0);
     let room = (bottom - l.px(12.0) - l.px(260.0) - px * 2.2).max(row * 6.0);
-    type Part<'a> = (&'a str, Vec<(String, u32)>);
-    let mut cols: Vec<Vec<Part>> = vec![Vec::new()];
+    let mut cols: Vec<Vec<(&'static str, Rows)>> = vec![Vec::new()];
     let mut used = 0.0;
     for part in parts {
         let h = px * 1.6 + row * part.1.len() as f32 + gap;
@@ -946,12 +893,10 @@ fn legend(app: &App, p: &mut Paint, l: &L, bottom: f32) {
             c.push(part);
         }
     }
-    let col_h = |c: &[Part]| {
-        c.iter()
-            .map(|p| px * 1.6 + row * p.1.len() as f32 + gap)
-            .sum::<f32>()
-    };
-    let body = cols.iter().map(|c| col_h(c)).fold(0.0, f32::max);
+    let body = cols
+        .iter()
+        .map(|c| c.iter().map(|p| px * 1.6 + row * p.1.len() as f32 + gap).sum::<f32>())
+        .fold(0.0, f32::max);
     let w = (col_w * cols.len() as f32).max(title_w);
     let h = px * 2.2 + body;
     let y = bottom - l.px(12.0) - h;
@@ -965,18 +910,15 @@ fn legend(app: &App, p: &mut Paint, l: &L, bottom: f32) {
             let t = p.fonts.fit(name, px, Weight::Bold, col_w - px * 1.6);
             p.text(&t, cx + px * 0.8, yy, px, Weight::Bold, c(ACCENT));
             yy += px * 1.6;
-            for (label, rgb) in rows {
-                p.rect(
-                    cx + px * 0.8,
-                    yy + px * 0.2,
-                    px * 1.6,
-                    px * 0.9,
-                    px * 0.3,
-                    c(*rgb),
-                );
+            let mut draw_row = |label: &str, rgb: u32| {
+                p.rect(cx + px * 0.8, yy + px * 0.2, px * 1.6, px * 0.9, px * 0.3, c(rgb));
                 let s = p.fonts.fit(label, px, Weight::Regular, col_w - px * 4.0);
                 p.text(&s, cx + px * 3.0, yy, px, Weight::Regular, c(TEXT));
                 yy += row;
+            };
+            match rows {
+                Rows::Owned(v) => for (label, rgb) in v { draw_row(label, *rgb); },
+                Rows::Static(s) => for &(label, rgb) in *s { draw_row(label, rgb); },
             }
             yy += gap;
         }
@@ -1730,7 +1672,7 @@ fn card(app: &mut App, p: &mut Paint, l: &L) {
             format!(
                 "{} {}",
                 convert::code(pl),
-                pl.city.clone().unwrap_or(pl.name.clone())
+                pl.city.as_deref().unwrap_or(&pl.name)
             )
         };
         sub.push((
@@ -1784,21 +1726,7 @@ fn card(app: &mut App, p: &mut Paint, l: &L) {
             "not known (adsbdb has no route for this callsign)".into(),
         ));
     }
-    let ty = info
-        .known()
-        .and_then(|i| match (&i.manufacturer, &i.type_name) {
-            (Some(m), Some(t)) if !t.starts_with(m.as_str()) => Some(format!("{m} {t}")),
-            (_, Some(t)) => Some(t.clone()),
-            _ => None,
-        })
-        .or_else(|| {
-            a.type_code
-                .as_deref()
-                .and_then(skyfeeds::words::type_name)
-                .map(String::from)
-        })
-        .or_else(|| a.type_name.clone())
-        .or(a.type_code.clone());
+    let ty = crate::story::type_words_with(a, &info);
     let kind = if convert::is_helicopter(&tr) {
         " (helicopter)"
     } else {
@@ -1817,15 +1745,12 @@ fn card(app: &mut App, p: &mut Paint, l: &L) {
     ));
     let reg = a
         .registration
-        .clone()
-        .or(info.known().and_then(|i| i.registration.clone()));
+        .as_deref()
+        .or_else(|| info.known().and_then(|i| i.registration.as_deref()))
+        .unwrap_or("not known");
     rows.push((
         "Registration".into(),
-        format!(
-            "{}   (hex {})",
-            reg.unwrap_or("not known".into()),
-            a.hex_str().to_uppercase()
-        ),
+        format!("{reg}   (hex {:06X})", a.hex),
     ));
     let more = app.aircraft_words(a.hex);
     if !more.iter().any(|r| r.0 == "Registered to")
@@ -2012,13 +1937,12 @@ fn outline(
     } else {
         (l.px(6.0), l.px(1.6))
     };
-    let poly = |p: &mut Paint, pts: &[LatLon], closed: bool| {
+    let mut scratch: Vec<Option<[f32; 2]>> = Vec::new();
+    let mut poly = |p: &mut Paint, pts: &[LatLon], closed: bool| {
         let step = pts.len().div_ceil(700).max(1);
-        let mut s: Vec<Option<[f32; 2]>> = pts
-            .iter()
-            .step_by(step)
-            .map(|q| l.screen(app, *q, 0.0))
-            .collect();
+        scratch.clear();
+        scratch.extend(pts.iter().step_by(step).map(|q| l.screen(app, *q, 0.0)));
+        let s = &mut scratch;
         if closed {
             s.push(s.first().copied().flatten());
         }
@@ -2179,7 +2103,7 @@ fn things_panel(app: &mut App, p: &mut Paint, l: &L) {
                 c(ACCENT),
             );
             let mut yy = y + px * 2.4;
-            for (i, (it, r)) in app.things.iter().enumerate().take(shown) {
+            for (i, ((it, _), (r, _))) in app.things.iter().zip(&rows).enumerate().take(shown) {
                 if i == app.list_at {
                     p.rect(
                         x + px * 0.4,
@@ -2249,7 +2173,7 @@ fn things_panel(app: &mut App, p: &mut Paint, l: &L) {
 /// The card hidden (V): one line, top right, saying what is selected.
 fn slim(app: &App, p: &mut Paint, l: &L) {
     let u = app.settings.units;
-    let (text, rgb) = if let Some(tr) = app.sel.and_then(|h| app.track(h).cloned()) {
+    let (text, rgb) = if let Some(tr) = app.sel.and_then(|h| app.track(h)) {
         let a = &tr.now;
         let mut v = vec![a.label()];
         if let Some(t) = a
@@ -2264,12 +2188,12 @@ fn slim(app: &App, p: &mut Paint, l: &L) {
         v.push(if a.on_ground {
             "on the ground".into()
         } else {
-            u.alt(app.reported_alt(&tr))
+            u.alt(app.reported_alt(tr))
         });
         if let Some(s) = a.speed {
             v.push(u.speed(s));
         }
-        if let Some(r) = app.route_of(&tr) {
+        if let Some(r) = app.route_of(tr) {
             v.push(format!(
                 "{} to {}",
                 convert::code(&r.origin),
@@ -2319,9 +2243,9 @@ fn slim(app: &App, p: &mut Paint, l: &L) {
 }
 
 /// The card of the picked thing.
-fn thing_card(app: &mut App, p: &mut Paint, l: &L) {
-    let Some(it) = app.picked.clone() else { return };
-    let Some(card) = app.card_of(&it) else { return };
+fn thing_card(app: &App, p: &mut Paint, l: &L) {
+    let Some(it) = app.picked.as_ref() else { return };
+    let Some(card) = app.card_of(it) else { return };
     let mut rows = card.rows;
     if !card.source.is_empty() {
         rows.push(("Source".into(), card.source));
@@ -2338,7 +2262,7 @@ fn thing_card(app: &mut App, p: &mut Paint, l: &L) {
 
 /// The alert on screen: it drops in from the top, in its kind's colour.
 fn banner(app: &App, p: &mut Paint, l: &L) {
-    let Some((b, since)) = app.watch.shown.clone() else {
+    let Some((b, since)) = &app.watch.shown else {
         return;
     };
     let px = l.px(24.0);

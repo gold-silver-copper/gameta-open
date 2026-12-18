@@ -194,7 +194,9 @@ pub struct Ground {
 impl Ground {
     pub fn new(lat: f64, lon: f64, radius_m: f64) -> Result<Ground, String> {
         let zoom = 14;
-        let tile_m = std::f64::consts::TAU * super::proj::EARTH_M * lat.to_radians().cos()
+        let tile_m = std::f64::consts::TAU
+            * super::proj::EARTH_M
+            * lat.to_radians().cos().max(1e-6)
             / f64::from(1u32 << zoom);
         let span = ((2.0 * radius_m / tile_m).ceil() as u32 + 1).clamp(2, 8);
         let (mx, my) = super::tiles::merc(lat, lon, zoom);
@@ -219,7 +221,7 @@ impl Ground {
         let k = 180.0 / std::f64::consts::PI / super::proj::EARTH_M;
         let (lat, lon) = (
             self.lat + north * k,
-            self.lon + east * k / self.lat.to_radians().cos(),
+            self.lon + east * k / self.lat.to_radians().cos().max(1e-6),
         );
         let (mx, my) = super::tiles::merc(lat, lon, self.zoom);
         let (px, py) = ((mx - self.x0) * 256.0 - 0.5, (my - self.y0) * 256.0 - 0.5);

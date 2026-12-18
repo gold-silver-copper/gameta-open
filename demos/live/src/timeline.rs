@@ -15,10 +15,10 @@ use crate::places::{self, CITIES, REGIONS};
 use crate::sky;
 use engine::clock::Clock;
 use engine::gfx::{Glyph, PostU, Stage, View};
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line, Thousands};
 use engine::layers::SkyU;
 use engine::music::Levels;
-use engine::world::{Camera, Space};
+use engine::world::{Camera, Space, lerp, smooth};
 use glam::DVec3;
 
 /// The demo's length, seconds.
@@ -171,40 +171,15 @@ pub struct World {
 
 // ---------------------------------------------------------------- helpers
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
-    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    u * u * (3.0 - 2.0 * u)
-}
-
-fn lerp(a: f64, b: f64, u: f64) -> f64 {
-    a + (b - a) * u
-}
-
-/// Thousands separators: 21000 -> "21,000".
-pub fn thousands(n: i64) -> String {
-    let s = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
+struct LatLon(f64, f64);
+impl std::fmt::Display for LatLon {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:.1} {} {:.1} {}", self.0.abs(), if self.0 >= 0.0 { "N" } else { "S" }, self.1.abs(), if self.1 >= 0.0 { "E" } else { "W" })
     }
-    if n < 0 { format!("-{out}") } else { out }
-}
-
-fn latlon_text(lat: f64, lon: f64) -> String {
-    format!("{:.1} {} {:.1} {}", lat.abs(), if lat >= 0.0 { "N" } else { "S" }, lon.abs(), if lon >= 0.0 { "E" } else { "W" })
 }
 
 fn wrap(lon: f64) -> f64 {
     (lon + 540.0).rem_euclid(360.0) - 180.0
-}
-
-/// A camera at `dist` Earth radii over (lat, lon), looking at the centre.
-fn orbit_cam(lat: f64, lon: f64, dist: f64, fov: f64) -> Camera {
-    let eye = sky::dir(lat, lon) * dist;
-    Camera::look(Space::Globe, eye, DVec3::ZERO, DVec3::Y, fov, ((dist - 1.0) * 0.2).max(0.002), None)
 }
 
 /// A camera `alt` radii up over a point `back` degrees south of (lat,
@@ -222,10 +197,10 @@ struct Shot {
     camera: Camera,
     globe: GlobeU,
     points: PointsU,
-    title: String,
-    sub: String,
-    numbers: Vec<String>,
-    labels: Vec<(String, DVec3)>,
+    title: Line,
+    sub: Line,
+    numbers: Vec<Line>,
+    labels: Vec<(Line, DVec3)>,
     credit: &'static str,
 }
 
@@ -240,8 +215,8 @@ impl Shot {
                 extra: [1.0, 1.0, 0.0, 0.0],
             },
             points: PointsU::default(),
-            title: String::new(),
-            sub: String::new(),
+            title: Line::new(),
+            sub: Line::new(),
             numbers: Vec::new(),
             labels: Vec::new(),
             credit: "",
@@ -316,11 +291,10 @@ fn focus(r: &(&str, f64, f64, f64)) -> [f32; 4] {
 fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Shot {
     let unix = world.epoch + s;
     let (slat, slon) = sky::subsolar(unix);
-    let flights_text = format!("{} AIRCRAFT IN THE AIR", thousands(world.flights as i64));
     match kind {
         Kind::Title => {
             let r = region(world.regions[0].region);
-            let mut sh = Shot::new(orbit_cam(r.1 * 0.6, r.2, 3.4, 30.0));
+            let mut sh = Shot::new(Camera::orbit(r.1 * 0.6, r.2, 3.4, 30.0));
             sh.globe.extra[0] = smooth(7.0, 13.0, local) as f32;
             sh.globe.moon_look[3] = 0.0;
             let form = (smooth(1.0, 5.5, local) * (1.0 - smooth(9.5, 13.5, local))) as f32;
@@ -334,14 +308,14 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
             // Over the day side, the terminator coming round at the edge.
             let lon = wrap(slon - 55.0 + 10.0 * u);
             let lat = (slat * 0.6 + 12.0).clamp(-50.0, 50.0);
-            let mut sh = Shot::new(orbit_cam(lat, lon, lerp(3.3, 2.9, u), 32.0));
+            let mut sh = Shot::new(Camera::orbit(lat, lon, lerp(3.3, 2.9, u), 32.0));
             let (city, km) = places::nearest(slat, slon);
             sh.title = "THIS SECOND".into();
             sh.sub = "THE PLANET AS IT IS, NOW".into();
             sh.numbers = vec![
-                format!("SUN OVERHEAD AT {}", latlon_text(slat, slon)),
-                format!("NEAREST CITY: {city}, {} KM", thousands(km.round() as i64)),
-                format!("SUN TIME AT GREENWICH {}", sky::hhmm(sky::solar_hours(unix, 0.0))),
+                Line::of(format_args!("SUN OVERHEAD AT {}", LatLon(slat, slon))),
+                Line::of(format_args!("NEAREST CITY: {city}, {} KM", Thousands(km.round() as i64))),
+                Line::of(format_args!("SUN TIME AT GREENWICH {}", sky::hhmm(sky::solar_hours(unix, 0.0)))),
             ];
             sh.labels = vec![("SUN OVERHEAD".into(), sky::dir(slat, slon) * 1.01)];
             sh.credit = SKY_CREDIT;
@@ -352,20 +326,20 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
             // the south up to the north.
             let lon = wrap(slon + 90.0);
             let lat = lerp(-35.0, 40.0, smooth(0.0, 1.0, u));
-            let mut sh = Shot::new(orbit_cam(lat, lon - 12.0, 2.5, 36.0));
+            let mut sh = Shot::new(Camera::orbit(lat, lon - 12.0, 2.5, 36.0));
             sh.globe.look[3] = 0.35 + 0.3 * p.chord;
             let sets = places::on_the_line(unix, false);
             let rises = places::on_the_line(unix, true);
             sh.title = "DAY AND NIGHT".into();
             sh.sub = "THE LINE THE SUN IS SETTING ON".into();
             sh.numbers = vec![
-                format!("SUNSET NOW: {}", sets.first().copied().unwrap_or("OPEN SEA")),
-                format!("SUNRISE NOW: {}", rises.first().copied().unwrap_or("OPEN SEA")),
+                Line::of(format_args!("SUNSET NOW: {}", sets.first().copied().unwrap_or("OPEN SEA"))),
+                Line::of(format_args!("SUNRISE NOW: {}", rises.first().copied().unwrap_or("OPEN SEA"))),
                 "THE TERMINATOR MOVES 1,670 KM AN HOUR AT THE EQUATOR".into(),
             ];
             for c in sets.iter().take(3) {
                 if let Some(&(_, la, lo)) = CITIES.iter().find(|x| x.0 == *c) {
-                    sh.labels.push((c.to_string(), sky::dir(la, lo) * 1.01));
+                    sh.labels.push((Line::from(*c), sky::dir(la, lo) * 1.01));
                 }
             }
             sh.credit = SKY_CREDIT;
@@ -387,10 +361,10 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
             let (lit, waxing) = sky::moon_phase(unix);
             let (mlat, mlon, dist) = sky::sublunar(unix);
             sh.title = "THE MOON".into();
-            sh.sub = format!("{}, {:.0}% LIT", sky::phase_name(lit, waxing), lit * 100.0);
+            sh.sub = Line::of(format_args!("{}, {:.0}% LIT", sky::phase_name(lit, waxing), lit * 100.0));
             sh.numbers = vec![
-                format!("{} KM AWAY", thousands((dist * 6371.0 / 100.0).round() as i64 * 100)),
-                format!("OVERHEAD AT {}", latlon_text(mlat, mlon)),
+                Line::of(format_args!("{} KM AWAY", Thousands((dist * 6371.0 / 100.0).round() as i64 * 100))),
+                Line::of(format_args!("OVERHEAD AT {}", LatLon(mlat, mlon))),
                 "LIT BY THE SAME SUN AS THE EARTH".into(),
             ];
             sh.credit = "MOON: POSITION AND PHASE COMPUTED FOR THIS MOMENT (THE FACE IS NOT MAPPED)";
@@ -399,7 +373,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
         Kind::Flights => {
             let r = region(world.regions[0].region);
             let lon = wrap(r.2 + lerp(-25.0, 25.0, u));
-            let mut sh = Shot::new(orbit_cam((r.1 * 0.7).clamp(-40.0, 40.0), lon, lerp(2.9, 2.4, u), 34.0));
+            let mut sh = Shot::new(Camera::orbit((r.1 * 0.7).clamp(-40.0, 40.0), lon, lerp(2.9, 2.4, u), 34.0));
             let reveal = smooth(0.05, 0.6, u);
             sh.points.show[0] = reveal as f32;
             sh.points.time = [s as f32, 0.0, 1.5, 6.0];
@@ -407,7 +381,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
             sh.title = "EVERY AIRLINER".into();
             sh.sub = "EVERY AIRCRAFT REPORTING ITS POSITION, NOW".into();
             sh.numbers = vec![
-                format!("{} AIRCRAFT", thousands((world.flights as f64 * reveal).round() as i64)),
+                Line::of(format_args!("{} AIRCRAFT", Thousands((world.flights as f64 * reveal).round() as i64))),
                 "COLOUR BY HEIGHT: LOW AMBER, CRUISING BLUE".into(),
             ];
             sh.credit = FLIGHT_CREDIT;
@@ -422,11 +396,11 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
             sh.points.focus = focus(&r);
             sh.points.quake[3] = 1.0 + p.tick * 0.3;
             sh.title = r.0.into();
-            sh.sub = format!("{} AIRCRAFT OVER IT, THIS HOUR", thousands(st.count as i64));
+            sh.sub = Line::of(format_args!("{} AIRCRAFT OVER IT, THIS HOUR", Thousands(st.count as i64)));
             sh.numbers = vec![
-                format!("SUN TIME {} AT {:.0} {}", sky::hhmm(sky::solar_hours(unix, r.2)), r.2.abs(), if r.2 >= 0.0 { "E" } else { "W" }),
-                format!("HIGHEST: {} AT {} M", st.highest.0, thousands(st.highest.1.round() as i64)),
-                format!("FASTEST: {} AT {} KM/H", st.fastest.0, thousands((st.fastest.1 * 3.6).round() as i64)),
+                Line::of(format_args!("SUN TIME {} AT {:.0} {}", sky::hhmm(sky::solar_hours(unix, r.2)), r.2.abs(), if r.2 >= 0.0 { "E" } else { "W" })),
+                Line::of(format_args!("HIGHEST: {} AT {} M", st.highest.0, Thousands(st.highest.1.round() as i64))),
+                Line::of(format_args!("FASTEST: {} AT {} KM/H", st.fastest.0, Thousands((st.fastest.1 * 3.6).round() as i64))),
                 "TIME 120 TIMES FASTER".into(),
             ];
             sh.credit = FLIGHT_CREDIT;
@@ -435,20 +409,27 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
         Kind::Quakes => {
             // A turn round the planet while the day replays.
             let lon = wrap(-160.0 - 360.0 * smooth(0.0, 1.0, u) * 0.9);
-            let mut sh = Shot::new(orbit_cam(lerp(15.0, -5.0, u), lon, lerp(2.6, 2.3, u), 34.0));
+            let mut sh = Shot::new(Camera::orbit(lerp(15.0, -5.0, u), lon, lerp(2.6, 2.3, u), 34.0));
             sh.points.show[2] = 1.0;
             sh.points.quake = [(DAY / (QUAKE_LEN - 2.0)) as f32, 1.0, 1.0 + 0.3 * p.hit, 1.0];
             sh.points.time = [s as f32, 0.0, 1.5, 6.0];
-            let shown: Vec<&QuakeInfo> = world.quakes.iter().filter(|q| q.dt <= unix - world.origin).collect();
+            let mut count = 0usize;
+            let mut biggest: Option<&QuakeInfo> = None;
+            for q in world.quakes.iter().filter(|q| q.dt <= unix - world.origin) {
+                count += 1;
+                if biggest.is_none_or(|b| q.mag > b.mag) {
+                    biggest = Some(q);
+                }
+            }
             let since = (sim(QUAKE_START + QUAKE_LEN) - s) / 3600.0;
             sh.title = "THE RESTLESS EARTH".into();
             sh.sub = "EVERY EARTHQUAKE OF THE PAST DAY, REPLAYED".into();
-            let when = if since < 0.05 { "NOW".to_string() } else { format!("{since:.0} HOURS AGO") };
-            sh.numbers = vec![when, format!("{} EARTHQUAKES", shown.len())];
-            if let Some(big) = shown.iter().max_by(|a, b| a.mag.total_cmp(&b.mag)) {
-                sh.numbers.push(format!("LARGEST: M {:.1}", big.mag));
-                sh.numbers.push(big.place.clone());
-                sh.labels.push((format!("M {:.1}", big.mag), sky::dir(big.lat, big.lon) * 1.01));
+            let when = if since < 0.05 { Line::from("NOW") } else { Line::of(format_args!("{since:.0} HOURS AGO")) };
+            sh.numbers = vec![when, Line::of(format_args!("{count} EARTHQUAKES"))];
+            if let Some(big) = biggest {
+                sh.numbers.push(Line::of(format_args!("LARGEST: M {:.1}", big.mag)));
+                sh.numbers.push(Line::from(big.place.as_str()));
+                sh.labels.push((Line::of(format_args!("M {:.1}", big.mag)), sky::dir(big.lat, big.lon) * 1.01));
             }
             sh.numbers.push("COLOUR BY DEPTH: SHALLOW RED, DEEP BLUE".into());
             sh.credit = QUAKE_CREDIT;
@@ -461,10 +442,10 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
             sh.points.time = [s as f32, 0.0, 1.3, 6.0];
             sh.globe.look[0] = 0.75;
             sh.title = "FIRES".into();
-            sh.sub = format!("{} SEEN FROM ORBIT IN A DAY", thousands(world.fires as i64));
+            sh.sub = Line::of(format_args!("{} SEEN FROM ORBIT IN A DAY", Thousands(world.fires as i64)));
             sh.numbers = vec![
-                format!("{} OF THEM IN {}", thousands(world.fire_region.1 as i64), r.0),
-                format!("BURNING AT {:.0} GW, SUMMED", world.fire_power_gw),
+                Line::of(format_args!("{} OF THEM IN {}", Thousands(world.fire_region.1 as i64), r.0)),
+                Line::of(format_args!("BURNING AT {:.0} GW, SUMMED", world.fire_power_gw)),
                 "SAVANNA, FARMS, FORESTS, FLARES".into(),
             ];
             sh.credit = FIRE_CREDIT;
@@ -472,7 +453,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
         }
         Kind::Iss => {
             let Some(now) = iss(world, s) else {
-                return Shot::new(orbit_cam(slat, slon, 3.0, 34.0));
+                return Shot::new(Camera::orbit(slat, slon, 3.0, 34.0));
             };
             let ahead = iss(world, s + 60.0).map(|f| f.pos).unwrap_or(now.pos + DVec3::X * 0.01);
             let up = now.pos.normalize_or(DVec3::Y);
@@ -491,10 +472,10 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
             sh.title = "THE ISS".into();
             sh.sub = "THE ONE PLACE PEOPLE LIVE OFF THE PLANET".into();
             sh.numbers = vec![
-                format!("{:.0} KM UP, {} KM/H", now.alt_km, thousands(now.speed_kmh.round() as i64)),
-                format!("OVER {}", latlon_text(now.lat, now.lon)),
-                format!("NEAREST CITY: {city}, {} KM", thousands(km.round() as i64)),
-                format!("ROUND THE EARTH IN {:.0} MINUTES / TIME 40 TIMES FASTER", world.period_min),
+                Line::of(format_args!("{:.0} KM UP, {} KM/H", now.alt_km, Thousands(now.speed_kmh.round() as i64))),
+                Line::of(format_args!("OVER {}", LatLon(now.lat, now.lon))),
+                Line::of(format_args!("NEAREST CITY: {city}, {} KM", Thousands(km.round() as i64))),
+                Line::of(format_args!("ROUND THE EARTH IN {:.0} MINUTES / TIME 40 TIMES FASTER", world.period_min)),
             ];
             sh.credit = ISS_CREDIT;
             sh
@@ -502,25 +483,25 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
         Kind::Night => {
             let r = region(world.night_region);
             let lon = wrap(r.2 + lerp(-12.0, 12.0, u));
-            let mut sh = Shot::new(orbit_cam(r.1 * 0.8, lon, lerp(2.2, 1.8, u), 36.0));
+            let mut sh = Shot::new(Camera::orbit(r.1 * 0.8, lon, lerp(2.2, 1.8, u), 36.0));
             sh.globe.look[2] = 1.0 + 0.25 * p.bell;
             sh.points.show[0] = 0.85;
             sh.points.time = [s as f32, 0.0, 1.1, 6.0];
             sh.points.quake[3] = 0.55;
             moon_into(&mut sh.globe, unix);
             sh.title = "THE NIGHT SIDE".into();
-            sh.sub = format!("NIGHT OVER {}", r.0);
+            sh.sub = Line::of(format_args!("NIGHT OVER {}", r.0));
             sh.numbers = vec![
-                format!("{:.0}% OF CITY LIGHTS IN THE DARK", world.dark_share * 100.0),
-                flights_text,
-                format!("SUN TIME {} AT {:.0} {}", sky::hhmm(sky::solar_hours(unix, r.2)), r.2.abs(), if r.2 >= 0.0 { "E" } else { "W" }),
+                Line::of(format_args!("{:.0}% OF CITY LIGHTS IN THE DARK", world.dark_share * 100.0)),
+                Line::of(format_args!("{} AIRCRAFT IN THE AIR", Thousands(world.flights as i64))),
+                Line::of(format_args!("SUN TIME {} AT {:.0} {}", sky::hhmm(sky::solar_hours(unix, r.2)), r.2.abs(), if r.2 >= 0.0 { "E" } else { "W" })),
             ];
             sh.credit = NIGHT_CREDIT;
             sh
         }
         Kind::Outro => {
             let lon = wrap(slon + 150.0 + 10.0 * u);
-            let mut sh = Shot::new(orbit_cam(15.0, lon, lerp(2.6, 4.2, u), 30.0));
+            let mut sh = Shot::new(Camera::orbit(15.0, lon, lerp(2.6, 4.2, u), 30.0));
             sh.points.show = [1.0, 0.6, 0.5, 0.0];
             sh.points.time = [s as f32, 0.0, 1.1, 6.0];
             sh.points.quake[3] = 0.6;
@@ -528,22 +509,6 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, s: f64, p: &Pulse) -> Sho
             sh
         }
     }
-}
-
-/// Where `p` (globe space) falls on a `size` frame, if in front.
-fn project(camera: &Camera, p: DVec3, size: [u32; 2]) -> Option<(f32, f32)> {
-    let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
-    let c = camera.view_proj(aspect) * p.as_vec3().extend(1.0);
-    if c.w <= 0.0 {
-        return None;
-    }
-    let (x, y) = (c.x / c.w, c.y / c.w);
-    ((-1.0..1.0).contains(&x) && (-1.0..1.0).contains(&y)).then(|| ((x * 0.5 + 0.5) * size[0] as f32, (0.5 - y * 0.5) * size[1] as f32))
-}
-
-/// Is `p` on the globe's near side from `camera`?
-fn facing(camera: &Camera, p: DVec3) -> bool {
-    p.normalize_or(DVec3::Y).dot(camera.eye - p) > 0.0
 }
 
 /// The Sun on screen for the lens flare (uv), if it shows past the Earth.
@@ -555,7 +520,7 @@ fn flare(camera: &Camera, sun: DVec3, size: [u32; 2]) -> Option<(f32, f32)> {
     if b < 0.0 && b * b - c > 0.0 {
         return None;
     }
-    let (x, y) = project(camera, ro + sun * 1000.0, size)?;
+    let (x, y) = camera.project(ro + sun * 1000.0, size)?;
     Some((x / size[0] as f32, y / size[1] as f32))
 }
 
@@ -574,21 +539,22 @@ pub const CREDITS: [&str; 9] = [
 const GREETINGS: &str = "GREETINGS TO THE OPENSKY RECEIVER HOSTS ON EVERY ROOF, THE SEISMOLOGISTS ON CALL TONIGHT, THE FIRE WATCHERS AT FIRMS, THE CREW OVERHEAD, AND YOU, ON THE PLANET, NOW ...      ";
 
 /// The source line: LIVE, or when the snapshot was recorded.
-fn source_text(world: &World) -> String {
+fn source_text(world: &World) -> Line {
     if world.live.flights {
-        let mut missing = Vec::new();
-        if !world.live.quakes {
-            missing.push("QUAKES");
+        let mut missing = Line::new();
+        for (live, name) in [(world.live.quakes, "QUAKES"), (world.live.fires, "FIRES"), (world.live.iss, "ISS")] {
+            if !live {
+                use std::fmt::Write as _;
+                if !missing.is_empty() {
+                    let _ = missing.write_str(", ");
+                }
+                let _ = missing.write_str(name);
+            }
         }
-        if !world.live.fires {
-            missing.push("FIRES");
-        }
-        if !world.live.iss {
-            missing.push("ISS");
-        }
-        if missing.is_empty() { "* LIVE".into() } else { format!("* LIVE / {} RECORDED {}", missing.join(", "), sky::date(world.recorded)) }
+        if missing.is_empty() { "* LIVE".into() } else { Line::of(format_args!("* LIVE / {missing} RECORDED {}", sky::date(world.recorded))) }
     } else {
-        format!("RECORDED {} {} UTC", sky::date(world.recorded), sky::clock(world.recorded).get(..5).unwrap_or(""))
+        let clk = sky::clock(world.recorded);
+        Line::of(format_args!("RECORDED {} {} UTC", sky::date(world.recorded), clk.get(..5).unwrap_or("")))
     }
 }
 
@@ -650,10 +616,11 @@ fn titles(glyphs: &mut Vec<Glyph>, world: &World, sc: &SceneDef, index: usize, s
     let live = world.live.flights;
     let blink = if live { 0.55 + 0.45 * (t * 3.0).sin().abs() } else { 1.0 };
     let badge = if live { [1.0, 0.25, 0.2, blink] } else { [0.8, 0.82, 0.85, 0.9] };
+    let mut line = Line::new();
     match sc.kind {
         Kind::Title => {
-            let date = format!("{} / {} UTC", sky::date(unix), sky::clock(unix));
-            hud.centred(&date, hud.h * 0.74, 2.6, [1.0, 0.85, 0.6, out], st + 4.5, 0.8);
+            let date = line.fmt(format_args!("{} / {} UTC", sky::date(unix), sky::clock(unix)));
+            hud.centred(date, hud.h * 0.74, 2.6, [1.0, 0.85, 0.6, out], st + 4.5, 0.8);
             hud.centred(&source_text(world), hud.h * 0.74 + 44.0 * u, 2.0, badge, st + 6.0, 0.6);
             hud.centred("THE PLANET AT THE MOMENT THIS RUNS", hud.h * 0.74 + 84.0 * u, 1.7, pale, st + 7.0, 0.5);
         }
@@ -675,24 +642,22 @@ fn titles(glyphs: &mut Vec<Glyph>, world: &World, sc: &SceneDef, index: usize, s
             hud.text_at(&s.sub, 62.0 * u, hud.h - 140.0 * u, 2.0, pale, st + 0.8, 0.5);
             hud.text_at(&source_text(world), 60.0 * u, 50.0 * u, 2.0, badge, -100.0, 0.6);
             hud.text_at(sc.act, 60.0 * u, 84.0 * u, 1.6, [0.6, 0.7, 0.8, 0.8 * out], st + 0.2, 0.4);
-            let count = format!("{:02}/{:02}", index, SCENES.len() - 2);
-            hud.text_at(&count, 60.0 * u, 110.0 * u, 1.4, [0.5, 0.55, 0.6, 0.7 * out], -100.0, 0.3);
+            hud.text_at(line.fmt(format_args!("{:02}/{:02}", index, SCENES.len() - 2)), 60.0 * u, 110.0 * u, 1.4, [0.5, 0.55, 0.6, 0.7 * out], -100.0, 0.3);
             // The planet's clock, big, top right, and the numbers under it.
-            let clock = format!("{} UTC", sky::clock(unix));
-            let cw = hud.width(&clock, 4.0);
-            hud.text_at(&clock, hud.w - cw - 60.0 * u, 50.0 * u, 4.0, amber, -100.0, 0.9);
+            let clock = line.fmt(format_args!("{} UTC", sky::clock(unix)));
+            let cw = hud.width(clock, 4.0);
+            hud.text_at(clock, hud.w - cw - 60.0 * u, 50.0 * u, 4.0, amber, -100.0, 0.9);
             hud.right(&sky::date(unix), 100.0 * u, 1.8, [1.0, 0.8, 0.5, 0.8], -100.0);
             for (i, n) in s.numbers.iter().enumerate() {
                 hud.right(n, (140.0 + 30.0 * i as f32) * u, 2.0, pale, st + 1.0 + i as f32 * 0.3);
             }
             hud.text_at(s.credit, 62.0 * u, hud.h - 60.0 * u, 1.3, [0.5, 0.55, 0.6, 0.7 * out], st + 1.5, 0.2);
+            let proj = s.camera.projector(size);
             for (text, p) in &s.labels {
-                if !facing(&s.camera, *p) {
-                    continue;
-                }
-                if let Some((x, y)) = project(&s.camera, *p, size) {
-                    hud.text_at("+", x - 5.0 * u, y - 7.0 * u, 1.6, [1.0, 0.85, 0.5, out], st + 1.0, 0.8);
-                    hud.text_at(text, x + 10.0 * u, y - 6.0 * u, 1.6, [1.0, 0.92, 0.8, out], st + 1.2, 0.6);
+                if s.camera.facing(*p)
+                    && let Some((x, y)) = proj.project(*p, 1.0)
+                {
+                    hud.marker(text, x, y, [1.0, 0.85, 0.5, out], [1.0, 0.92, 0.8, out], st + 1.0);
                 }
             }
         }
@@ -761,14 +726,18 @@ impl engine::Explore for Explore {
 }
 
 /// A feed's line on the live view's HUD.
-fn feed_line<T>(name: &str, f: &crate::feeds::Feed<T>, what: String) -> (String, bool) {
+fn feed_line<T>(name: &str, f: &crate::feeds::Feed<T>, what: std::fmt::Arguments<'_>) -> (Line, bool) {
     let when = if f.live {
-        format!("LIVE {}", sky::clock(f.updated))
+        Line::of(format_args!("LIVE {}", sky::clock(f.updated)))
     } else {
-        format!("RECORDED {} {}", sky::date(f.updated), sky::clock(f.updated).get(..5).unwrap_or(""))
+        let clk = sky::clock(f.updated);
+        Line::of(format_args!("RECORDED {} {}", sky::date(f.updated), clk.get(..5).unwrap_or("")))
     };
-    let trouble = f.trouble.as_deref().map(|t| format!(" / {t}")).unwrap_or_default();
-    (format!("{name:<9}{when}  {what}{trouble}"), f.live)
+    let line = match f.trouble.as_deref() {
+        Some(t) => Line::of(format_args!("{name:<9}{when}  {what} / {t}")),
+        None => Line::of(format_args!("{name:<9}{when}  {what}")),
+    };
+    (line, f.live)
 }
 
 pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: [u32; 2], levels: &Levels) -> FrameDesc {
@@ -804,14 +773,14 @@ pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: 
                 e.built = Some((s.version, g));
             }
         }
-        lines.push(feed_line("AIRCRAFT", &s.flights, thousands(s.flights.data.len() as i64)));
-        lines.push(feed_line("QUAKES", &s.quakes, format!("{} IN 24 H", s.quakes.data.len())));
-        lines.push(feed_line("FIRES", &s.fires, thousands(s.fires.data.len() as i64)));
-        let iss_text = iss_fix.map(|f| format!("{:.0} KM UP", f.alt_km)).unwrap_or_default();
+        lines.push(feed_line("AIRCRAFT", &s.flights, format_args!("{}", Thousands(s.flights.data.len() as i64))));
+        lines.push(feed_line("QUAKES", &s.quakes, format_args!("{} IN 24 H", s.quakes.data.len())));
+        lines.push(feed_line("FIRES", &s.fires, format_args!("{}", Thousands(s.fires.data.len() as i64))));
+        let iss_text = iss_fix.map(|f| Line::of(format_args!("{:.0} KM UP", f.alt_km))).unwrap_or_default();
         let iss_line = if s.iss.is_some() && unix - s.iss_updated < 60.0 {
-            (format!("{:<9}LIVE {}  {iss_text}", "ISS", sky::clock(s.iss_updated)), true)
+            (Line::of(format_args!("{:<9}LIVE {}  {iss_text}", "ISS", sky::clock(s.iss_updated))), true)
         } else {
-            feed_line("ISS", &s.tle, format!("{iss_text} (ELEMENTS)"))
+            feed_line("ISS", &s.tle, format_args!("{iss_text} (ELEMENTS)"))
         };
         lines.push(iss_line);
         // The score follows the sky and strikes each new quake.
@@ -837,7 +806,7 @@ pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: 
             let fwd = (ahead - f.pos).normalize_or(DVec3::X);
             Camera::look(Space::Globe, f.pos - fwd * 0.09 + up * 0.035, f.pos + fwd * 0.25 - up * 0.09, up, 52.0, 0.002, None)
         }
-        _ => orbit_cam(e.lat, e.lon, e.dist, 34.0),
+        _ => Camera::orbit(e.lat, e.lon, e.dist, 34.0),
     };
     let (w, h) = (size[0].max(1) as f32, size[1].max(1) as f32);
     let p = music::pulse(song.t);
@@ -856,12 +825,13 @@ pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: 
     {
         let mut hud = Hud::new(&mut glyphs, t, size);
         let u = hud.unit;
-        let clock = format!("{} UTC", sky::clock(unix));
-        let cw = hud.width(&clock, 4.0);
-        hud.text_at(&clock, hud.w - cw - 60.0 * u, 50.0 * u, 4.0, [1.0, 0.78, 0.42, 1.0], -100.0, 0.9);
+        let mut line = Line::new();
+        let clock = line.fmt(format_args!("{} UTC", sky::clock(unix)));
+        let cw = hud.width(clock, 4.0);
+        hud.text_at(clock, hud.w - cw - 60.0 * u, 50.0 * u, 4.0, [1.0, 0.78, 0.42, 1.0], -100.0, 0.9);
         hud.right(&sky::date(unix), 100.0 * u, 1.8, [1.0, 0.8, 0.5, 0.8], -100.0);
         let (lit, waxing) = sky::moon_phase(unix);
-        hud.right(&format!("MOON {}, {:.0}% LIT", sky::phase_name(lit, waxing), lit * 100.0), 140.0 * u, 1.6, [0.72, 0.84, 0.95, 0.85], -100.0);
+        hud.right(line.fmt(format_args!("MOON {}, {:.0}% LIT", sky::phase_name(lit, waxing), lit * 100.0)), 140.0 * u, 1.6, [0.72, 0.84, 0.95, 0.85], -100.0);
         let all_live = lines.iter().all(|l| l.1);
         let any_live = lines.iter().any(|l| l.1);
         let badge = match (all_live, any_live) {
@@ -959,7 +929,7 @@ mod tests {
 
     #[test]
     fn numbers_read() {
-        assert_eq!(thousands(6629), "6,629");
-        assert_eq!(latlon_text(-18.42, 0.4), "18.4 S 0.4 E");
+        assert_eq!(engine::hud::thousands(6629), "6,629");
+        assert_eq!(LatLon(-18.42, 0.4).to_string(), "18.4 S 0.4 E");
     }
 }

@@ -364,7 +364,6 @@ impl super::Sim for Faltung {
         }
     }
 
-    fn data(&self, _out: &mut [f32]) {}
 
     fn metrics(&self) -> super::Metrics {
         let dream = dream_at(self.t, self.len);

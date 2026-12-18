@@ -7,10 +7,7 @@ pub use skyfeeds::astro::{
     clock, date, gmst, hhmm, moon_phase, phase_name, solar_hours, sublunar, subsolar,
 };
 
-/// The globe's direction of (lat, lon) (the engine's globe space).
-pub fn dir(lat: f64, lon: f64) -> DVec3 {
-    DVec3::from_array(engine::world::Geodetic::new(lat, lon, 0.0).to_globe())
-}
+pub use engine::world::globe_dir as dir;
 
 /// The Sun's direction in the globe space at `unix`.
 pub fn sun_dir(unix: f64) -> DVec3 {

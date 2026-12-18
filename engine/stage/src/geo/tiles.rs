@@ -131,6 +131,8 @@ pub struct Cascade {
     mips: u32,
     srgb: bool,
     windows: Vec<Option<Window>>,
+    /// Tile indices sorted nearest the window centre first (computed once).
+    order: Vec<u32>,
 }
 
 impl Cascade {
@@ -165,6 +167,15 @@ impl Cascade {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
+        let mut order: Vec<u32> = (0..span * span).collect();
+        let mid = (span as f32 - 1.0) * 0.5;
+        order.sort_by(|a, b| {
+            let d = |i: &u32| {
+                let (x, y) = ((i % span) as f32 - mid, (i / span) as f32 - mid);
+                x * x + y * y
+            };
+            d(a).total_cmp(&d(b))
+        });
         Cascade {
             tex,
             view,
@@ -173,6 +184,7 @@ impl Cascade {
             mips,
             srgb: format.is_srgb(),
             windows: vec![None; levels],
+            order,
         }
     }
 
@@ -190,41 +202,37 @@ impl Cascade {
         budget: &mut usize,
         until: std::time::Instant,
     ) -> Vec<LevelU> {
+        let mut out = vec![LevelU::NONE; self.windows.len()];
+        self.update_into(gpu, want, budget, until, &mut out);
+        out
+    }
+
+    /// Like [`Cascade::update`], writing level uniforms into `out` with no per-frame allocation.
+    pub fn update_into<T: TileBytes>(
+        &mut self,
+        gpu: &Gpu,
+        want: &[Option<Want<T>>],
+        budget: &mut usize,
+        until: std::time::Instant,
+        out: &mut [LevelU],
+    ) {
         let span = self.span;
-        let want: Vec<Option<Want<T>>> = want
-            .iter()
-            .map(|w| {
-                w.map(|w| Want {
-                    zoom: w.zoom.min(w.pyramid.max_zoom),
-                    ..w
-                })
-            })
-            .collect();
         let blocking = crate::assets::blocking();
         if blocking {
-            fetch_all(&want, span);
+            fetch_all(want, span);
         }
-        // Tiles nearest the window's middle first.
-        let mut order: Vec<u32> = (0..span * span).collect();
-        let mid = (span as f32 - 1.0) * 0.5;
-        order.sort_by(|a, b| {
-            let d = |i: &u32| {
-                let (x, y) = ((i % span) as f32 - mid, (i / span) as f32 - mid);
-                x * x + y * y
-            };
-            d(a).total_cmp(&d(b))
-        });
-        let mut out = Vec::with_capacity(self.windows.len());
         let mut uploaded = 0;
         for i in 0..self.windows.len() {
             let Some(w) = want.get(i).copied().flatten() else {
                 if let Some(slot) = self.windows.get_mut(i) {
                     *slot = None;
                 }
-                out.push(LevelU::NONE);
+                if let Some(slot) = out.get_mut(i) {
+                    *slot = LevelU::NONE;
+                }
                 continue;
             };
-            let z = w.zoom;
+            let z = w.zoom.min(w.pyramid.max_zoom);
             let source = std::ptr::from_ref(w.pyramid) as usize;
             let (x0, y0) = window_at(w.lat, w.lon, z, span);
             let mut win = match self.windows.get(i).copied().flatten() {
@@ -238,7 +246,7 @@ impl Cascade {
                 },
             };
             let n = 1u32 << z;
-            for &bit in &order {
+            for &bit in &self.order {
                 // At least one tile a call, then until the frame's upload
                 // time is spent (each upload builds the tile's mips).
                 let late = uploaded > 0 && std::time::Instant::now() > until;
@@ -260,21 +268,26 @@ impl Cascade {
             if let Some(slot) = self.windows.get_mut(i) {
                 *slot = Some(win);
             }
-            out.push(LevelU {
-                a: [z as f32, x0 as f32, y0 as f32, span as f32],
-                bits: [win.have as u32, (win.have >> 32) as u32, 0, 0],
-            });
+            if let Some(slot) = out.get_mut(i) {
+                *slot = LevelU {
+                    a: [z as f32, x0 as f32, y0 as f32, span as f32],
+                    bits: [win.have as u32, (win.have >> 32) as u32, 0, 0],
+                };
+            }
         }
-        out
     }
 
     fn upload(&self, gpu: &Gpu, level: usize, dx: u32, dy: u32, px: &[u8]) {
-        let mut mip = px.to_vec();
+        let mut mip = Vec::new();
         for m in 0..self.mips {
             let size = TILE >> m;
-            if m > 0 {
-                mip = halve(&mip, size * 2, self.srgb);
-            }
+            let data: &[u8] = if m == 0 {
+                px
+            } else {
+                let src = if m == 1 { px } else { &mip };
+                mip = halve(src, size * 2, self.srgb);
+                &mip
+            };
             gpu.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture: &self.tex,
@@ -286,7 +299,7 @@ impl Cascade {
                     },
                     aspect: wgpu::TextureAspect::All,
                 },
-                &mip,
+                data,
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(size * self.texel),
@@ -302,54 +315,49 @@ impl Cascade {
     }
 }
 
+fn srgb_tables() -> &'static ([f32; 256], [f32; 256]) {
+    static TABLES: std::sync::OnceLock<([f32; 256], [f32; 256])> = std::sync::OnceLock::new();
+    TABLES.get_or_init(|| {
+        let lin = std::array::from_fn(|v| (v as f32 / 255.0).powf(2.2));
+        let edges = std::array::from_fn(|k| {
+            if k == 0 {
+                f32::MIN
+            } else {
+                (((k as f32 - 0.5) / 255.0).max(0.0)).powf(2.2)
+            }
+        });
+        (lin, edges)
+    })
+}
+
 /// An RGBA8 square `size` texels across, halved by averaging each 2 x 2
 /// (in linear light when `srgb`).
 fn halve(px: &[u8], size: u32, srgb: bool) -> Vec<u8> {
-    let lin: Vec<f32> = (0..=255u8)
-        .map(|v| {
-            let c = f32::from(v) / 255.0;
-            if srgb { c.powf(2.2) } else { c }
-        })
-        .collect();
-    // Back to 8 bits: the largest value whose lower rounding edge is at
-    // or below `v` (as rounding v^(1/2.2) * 255, without a power a texel).
-    let edges: Vec<f32> = (0..=255u8)
-        .map(|k| {
-            let e = ((f32::from(k) - 0.5) / 255.0).max(0.0);
-            if k == 0 {
-                f32::MIN
-            } else if srgb {
-                e.powf(2.2)
-            } else {
-                e
-            }
-        })
-        .collect();
+    let (lin, edges) = srgb_tables();
     let enc = |v: f32| (edges.partition_point(|e| *e <= v).saturating_sub(1)).min(255) as u8;
     let (s, h) = (size as usize, (size / 2) as usize);
     let mut out = vec![0u8; h * h * 4];
     for y in 0..h {
+        let r0 = (2 * y) * s * 4;
+        let r1 = (2 * y + 1) * s * 4;
         for x in 0..h {
+            let x0 = 2 * x * 4;
+            let x1 = (2 * x + 1) * 4;
+            let dst = (y * h + x) * 4;
             for c in 0..4 {
-                let at = |xx: usize, yy: usize| {
-                    let v = px.get((yy * s + xx) * 4 + c).copied().unwrap_or(0);
-                    if c == 3 {
-                        f32::from(v) / 255.0
-                    } else {
-                        lin.get(usize::from(v)).copied().unwrap_or(0.0)
-                    }
+                let v00 = px.get(r0 + x0 + c).copied().unwrap_or(0);
+                let v10 = px.get(r0 + x1 + c).copied().unwrap_or(0);
+                let v01 = px.get(r1 + x0 + c).copied().unwrap_or(0);
+                let v11 = px.get(r1 + x1 + c).copied().unwrap_or(0);
+                let val = if !srgb || c == 3 {
+                    ((u16::from(v00) + u16::from(v10) + u16::from(v01) + u16::from(v11) + 2) >> 2)
+                        as u8
+                } else {
+                    let get = |v: u8| lin.get(usize::from(v)).copied().unwrap_or(0.0);
+                    enc((get(v00) + get(v10) + get(v01) + get(v11)) * 0.25)
                 };
-                let m = (at(2 * x, 2 * y)
-                    + at(2 * x + 1, 2 * y)
-                    + at(2 * x, 2 * y + 1)
-                    + at(2 * x + 1, 2 * y + 1))
-                    * 0.25;
-                if let Some(o) = out.get_mut((y * h + x) * 4 + c) {
-                    *o = if c == 3 {
-                        (m * 255.0 + 0.5) as u8
-                    } else {
-                        enc(m)
-                    };
+                if let Some(o) = out.get_mut(dst + c) {
+                    *o = val;
                 }
             }
         }
@@ -362,12 +370,13 @@ fn halve(px: &[u8], size: u32, srgb: bool) -> Vec<u8> {
 fn fetch_all<T: TileBytes>(want: &[Option<Want<T>>], span: u32) {
     let mut jobs = Vec::new();
     for w in want.iter().flatten() {
-        let (x0, y0) = window_at(w.lat, w.lon, w.zoom, span);
-        let n = 1u32 << w.zoom;
+        let z = w.zoom.min(w.pyramid.max_zoom);
+        let (x0, y0) = window_at(w.lat, w.lon, z, span);
+        let n = 1u32 << z;
         for bit in 0..(span * span) {
             jobs.push((
                 w.pyramid,
-                w.zoom,
+                z,
                 (x0 + bit % span) % n,
                 (y0 + bit / span).min(n - 1),
             ));

@@ -6,9 +6,9 @@ use crate::music as audio;
 use crate::ocean::{self, Ocean};
 use engine::clock::Clock;
 use engine::gfx::{PostU, Stage, View};
-use engine::hud::Hud;
+use engine::hud::{Hud, Line, Thousands};
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space};
+use engine::world::{Camera, Geodetic, Space, lerp32 as lerp, smooth32 as smooth};
 use glam::{DVec3, Vec3};
 
 /// What a scene builds each frame: its camera (in the scene's units, see
@@ -64,15 +64,6 @@ struct Scene {
     code: &'static str,
     wipe: bool,
     shot: fn(&Ctx, f32) -> Shot,
-}
-
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
-}
-
-fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
-    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 fn dir(lat: f32, lon: f32) -> Vec3 {
@@ -875,65 +866,8 @@ fn intro_text(hud: &mut Hud, c: &Ctx) {
     }
 }
 
-/// Stack-allocated text buffer for zero-allocation per-frame HUD formatting.
-struct Line {
-    buf: [u8; 128],
-    len: usize,
-}
-
-impl Line {
-    fn new() -> Self {
-        Self { buf: [0; 128], len: 0 }
-    }
-
-    fn fmt(&mut self, args: std::fmt::Arguments<'_>) -> &str {
-        use std::fmt::Write as _;
-        self.len = 0;
-        let _ = self.write_fmt(args);
-        self.buf.get(..self.len).and_then(|b| std::str::from_utf8(b).ok()).unwrap_or("")
-    }
-}
-
-impl std::fmt::Write for Line {
-    fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        let bytes = s.as_bytes();
-        let n = bytes.len().min(self.buf.len().saturating_sub(self.len));
-        if let (Some(dst), Some(src)) = (self.buf.get_mut(self.len..self.len + n), bytes.get(..n)) {
-            dst.copy_from_slice(src);
-            self.len += n;
-        }
-        Ok(())
-    }
-}
-
-/// Formats `12345.0` as `"12,345"` without allocating.
-struct Grouped(f32);
-
-impl std::fmt::Display for Grouped {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut n = self.0.round().max(0.0) as u64;
-        let mut digits = [b'0'; 20];
-        let mut len = 0usize;
-        if n == 0 {
-            return f.write_str("0");
-        }
-        while n > 0 {
-            if let Some(slot) = digits.get_mut(len) {
-                *slot = b'0' + (n % 10) as u8;
-                len += 1;
-            }
-            n /= 10;
-        }
-        for i in (0..len).rev() {
-            if i + 1 < len && (i + 1).is_multiple_of(3) {
-                f.write_str(",")?;
-            }
-            if let Some(&b) = digits.get(i) {
-                write!(f, "{}", b as char)?;
-            }
-        }
-        Ok(())
-    }
+fn grouped(x: f32) -> Thousands {
+    Thousands(x.round().max(0.0) as i64)
 }
 
 struct Lat(f32);
@@ -970,7 +904,7 @@ fn outro_text(hud: &mut Hud, c: &Ctx, ocean: &Ocean) {
     let mut deep_line = Line::new();
     let deep_str = deep_line.fmt(format_args!(
         "DEEPEST SAMPLE IN THE DATA {} M. MEASURED BY SONAR AND SUB: ABOUT 10,935 M",
-        Grouped(deepest)
+        grouped(deepest)
     ));
     let lines: [(&str, f32, [f32; 4]); 6] = [
         ("ABYSS", 9.0, [1.2, 1.7, 2.0, a]),
@@ -1013,7 +947,7 @@ fn readout(hud: &mut Hud, shot: &Shot, c: &Ctx, ocean: &Ocean, alpha: f32) {
         hud.text_at(s, hud.w - lw - 110.0 * u, y, 2.0, [0.6, 1.1, 1.3, alpha * 0.9], 0.0, 0.6);
         y += 22.0 * u;
     };
-    draw(line.fmt(format_args!("DEPTH {} M", Grouped(shot.depth))));
+    draw(line.fmt(format_args!("DEPTH {} M", grouped(shot.depth))));
     draw(line.fmt(format_args!("PRESSURE {:.1} BAR", ocean::pressure_bar(shot.depth, lat))));
     draw(line.fmt(format_args!("TEMP {:.1} C {}", temp, if measured { "ARGO" } else { "EST" })));
     draw(line.fmt(format_args!("SUNLIGHT {}", Light(ocean::light(shot.depth)))));
@@ -1069,7 +1003,7 @@ fn ruler_labels(hud: &mut Hud, s: &Shot, c: &Ctx, cam: &Camera, aspect: f32) {
     let deep_m = -deep_floor / exag * 1000.0;
     let (w, h, u) = (hud.w, hud.h, hud.unit);
     let mut deep_line = Line::new();
-    let deep_str = deep_line.fmt(format_args!("{} M", Grouped(deep_m)));
+    let deep_str = deep_line.fmt(format_args!("{} M", grouped(deep_m)));
     let labels = [
         (origin, "SEA LEVEL", s.f[2], [0.6, 1.3, 1.6]),
         (origin + Vec3::Y * deep_floor, deep_str, s.f[2], [0.6, 1.3, 1.6]),
@@ -1127,7 +1061,7 @@ fn globe_text(hud: &mut Hud, c: &Ctx, ocean: &Ocean, alpha: f32) {
         hud.text_at(s, 60.0 * u, 120.0 * u + i as f32 * 28.0 * u, 2.2, [0.9, 1.2, 1.4, alpha], hud.t - c.local + 1.0 + i as f32 * 1.5, 0.8);
     };
     put(0, line.fmt(format_args!("SEA SURFACE TEMPERATURE  NOAA OISST  {}", ocean.sst_date)));
-    put(1, line.fmt(format_args!("{} ARGO FLOAT PROFILES THIS WEEK", Grouped(ocean.floats.len() as f32))));
+    put(1, line.fmt(format_args!("{} ARGO FLOAT PROFILES THIS WEEK", grouped(ocean.floats.len() as f32))));
     put(2, "EACH ONE DRIFTS AT 1000 M, DIVES TO 2000 M, RISES MEASURING");
     // The colour key.
     let key = ["-2 C", "10 C", "20 C", "30 C"];
@@ -1454,8 +1388,8 @@ mod tests {
 
     #[test]
     fn numbers_read_like_numbers() {
-        assert_eq!(Grouped(10935.4).to_string(), "10,935");
-        assert_eq!(Grouped(200.0).to_string(), "200");
+        assert_eq!(grouped(10935.4).to_string(), "10,935");
+        assert_eq!(grouped(200.0).to_string(), "200");
         assert_eq!(Light(0.5).to_string(), "50.0%");
         assert_eq!(Light(2e-7).to_string(), "1E-7");
     }

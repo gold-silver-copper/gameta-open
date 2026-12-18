@@ -40,6 +40,9 @@ pub(super) struct Kit {
     merged: bool,
     disc: [Osc; 6],
     orbit: [f32; 6],
+    orbit_step: [f32; 6],
+    inv_sqrt_r: [f32; 6],
+    disc_ratio: [f32; 6],
     horizon: Smoother,
     crossed: bool,
     hush: f32,
@@ -63,6 +66,12 @@ impl Kit {
             merged: false,
             disc: std::array::from_fn(|k| osc(20 + k as u32)),
             orbit: std::array::from_fn(|k| hash(seed, 530 + k as u32)),
+            orbit_step: std::array::from_fn(|k| 0.35 * (1.0 + 0.6 * k as f32).powf(-1.5) / SR),
+            inv_sqrt_r: std::array::from_fn(|k| 1.0 / (1.0 + 0.6 * k as f32).sqrt()),
+            disc_ratio: std::array::from_fn(|k| {
+                let tone = OPEN.get(k % 5).copied().unwrap_or(0.0) + if k >= 5 { 12.0 } else { 0.0 };
+                (tone / 12.0).exp2()
+            }),
             horizon: Smoother::new(SR, 0.25, 1.0),
             crossed: false,
             hush: 1.0,
@@ -116,11 +125,17 @@ impl Kit {
         let drone = sub * (0.35 + 0.65 * open) + dark * open;
 
         // The chirp: while the metrics rise, strongest at the merger.
-        let weight = if self.index == MERGER { 1.0 } else { 0.35 };
-        let fc = chirp(acc);
-        let amp = (fc / 35.0).powf(2.0 / 3.0) / 3.8;
-        let [c0, c1] = &mut self.chirp;
-        let gw = if self.merged { 0.0 } else { 0.07 * weight * rising * amp * acc.max(0.15) * (c0.sine(2.0 * fc) + 0.5 * c1.sine(4.0 * fc)) };
+        let gw = if self.merged {
+            0.0
+        } else {
+            let weight = if self.index == MERGER { 1.0 } else { 0.35 };
+            let rem = 1.0 - 0.995 * acc.clamp(0.0, 1.0);
+            let fc = 35.0 * rem.powf(-0.375);
+            // (fc / 35)^(2/3) = rem^(-1/4)
+            let amp = 1.0 / (3.8 * rem.sqrt().sqrt());
+            let [c0, c1] = &mut self.chirp;
+            0.07 * weight * rising * amp * acc.max(0.15) * (c0.sine(2.0 * fc) + 0.5 * c1.sine(4.0 * fc))
+        };
         // The ringdown: the new hole's note, dying in a fraction of a second.
         let ring = fall(&mut self.ring, 0.12);
         let rd = 0.12 * ring * self.ring_osc.sine(2.0 * self.ring_freq * (1.0 + 0.2 * ring));
@@ -128,20 +143,24 @@ impl Kit {
         // The disc: tones on the chord, each on its orbit, inner faster
         // (Kepler), shifted up as it comes toward us and down as it goes,
         // louder approaching (beaming, D^3), panned round.
-        let bright = if DISC.contains(&self.index) { 1.0 } else { 0.35 };
-        let beta0 = if DISC.contains(&self.index) { 0.08 + 0.3 * acc } else { 0.03 + 0.1 * acc };
+        let in_disc = DISC.contains(&self.index);
+        let bright = if in_disc { 1.0 } else { 0.35 };
+        let beta0 = if in_disc { 0.08 + 0.3 * acc } else { 0.03 + 0.1 * acc };
+        let disc_base = hz(root + 24.0);
         let (mut l, mut r) = (0.0, 0.0);
         for (k, (o, phase)) in self.disc.iter_mut().zip(self.orbit.iter_mut()).enumerate() {
-            let radius = 1.0 + 0.6 * k as f32;
-            let speed = 0.35 * radius.powf(-1.5);
-            *phase = (*phase + speed / SR).rem_euclid(1.0);
-            let beta = (beta0 / radius.sqrt()).min(0.6);
+            let step = self.orbit_step.get(k).copied().unwrap_or(0.0);
+            let inv_sr = self.inv_sqrt_r.get(k).copied().unwrap_or(1.0);
+            let ratio = self.disc_ratio.get(k).copied().unwrap_or(1.0);
+            *phase = (*phase + step).rem_euclid(1.0);
+            let beta = (beta0 * inv_sr).min(0.6);
             let toward = sin_turns(*phase);
-            let doppler = (1.0 - beta * beta).sqrt() / (1.0 - beta * toward);
-            let beam = doppler.powi(3) / ((1.0 + beta) / (1.0 - beta)).sqrt().powi(3);
-            let tone = OPEN.get(k % 5).copied().unwrap_or(0.0) + 24.0 + if k >= 5 { 12.0 } else { 0.0 };
+            let inv_denom = 1.0 / (1.0 - beta * toward);
+            let doppler = (1.0 - beta * beta).sqrt() * inv_denom;
+            // doppler / sqrt((1 + beta) / (1 - beta)) == (1 - beta) / (1 - beta * toward)
+            let beam = ((1.0 - beta) * inv_denom).powi(3);
             let shimmer = 0.75 + 0.25 * sin_turns(t * (5.0 + 1.3 * k as f32));
-            let x = 0.022 * bright * beam * shimmer * o.sine(hz(root + tone) * doppler);
+            let x = 0.022 * bright * beam * shimmer * o.sine(disc_base * ratio * doppler);
             let pan = 0.5 + 0.4 * sin_turns(*phase + 0.25);
             l += x * (1.0 - pan);
             r += x * pan;

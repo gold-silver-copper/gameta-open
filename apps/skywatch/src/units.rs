@@ -4,6 +4,7 @@
 //! on screen goes through these.
 
 use skyfeeds::geo;
+use std::fmt::Write as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Alt {
@@ -56,16 +57,38 @@ impl Default for Units {
 
 /// 12345 as "12,345".
 pub fn thousands(n: f64) -> String {
-    let neg = n < 0.0;
-    let s = format!("{:.0}", n.abs());
-    let mut out = String::new();
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(ch);
+    skyfeeds::words::thousands(n)
+}
+
+/// A span of seconds: "40 s", "12 min", "3 h", "2 days".
+pub fn span(s: f64) -> String {
+    let s = s.abs();
+    if s < 90.0 {
+        format!("{s:.0} s")
+    } else if s < 5400.0 {
+        format!("{:.0} min", s / 60.0)
+    } else if s < 2.0 * 86_400.0 {
+        format!("{:.0} h", s / 3600.0)
+    } else {
+        format!("{:.0} days", s / 86_400.0)
     }
-    if neg { format!("-{out}") } else { out }
+}
+
+fn parse_commas(s: &str) -> Option<f64> {
+    if !s.contains(',') {
+        return s.parse().ok();
+    }
+    let mut buf = [0u8; 32];
+    let mut n = 0;
+    for &b in s.as_bytes() {
+        if b == b',' {
+            continue;
+        }
+        let slot = buf.get_mut(n)?;
+        *slot = b;
+        n += 1;
+    }
+    std::str::from_utf8(buf.get(..n)?).ok()?.parse().ok()
 }
 
 /// What follows "km" in a word that is the unit ("km," "km)"), none for
@@ -133,38 +156,48 @@ impl Units {
         if self.dist == Dist::Km || !text.contains("km") {
             return text.to_string();
         }
-        let words: Vec<&str> = text.split(' ').collect();
-        let mut out: Vec<String> = Vec::with_capacity(words.len());
-        let mut i = 0;
-        while let Some(w) = words.get(i) {
+        let mut out = String::with_capacity(text.len() + 8);
+        let mut it = text.split(' ').peekable();
+        let mut first = true;
+        while let Some(w) = it.next() {
+            if !first {
+                out.push(' ');
+            }
+            first = false;
             // A number, perhaps after an opening bracket: "(5".
             let open = w.len() - w.trim_start_matches(['(', '[']).len();
             let (lead, num) = w.split_at(open);
-            let n = num.replace(',', "").parse::<f64>().ok();
-            let next = words.get(i + 1).copied().unwrap_or("");
-            let after = words.get(i + 2).copied().unwrap_or("");
-            // The unit, and what follows it in the same word ("km," "km)").
-            let unit = unit_tail;
-            match (n, unit(next), next, unit(after)) {
-                (Some(v), Some(tail), _, _) => {
-                    out.push(format!("{lead}{}{tail}", self.dist(v * 1000.0)));
-                    i += 2;
+            let n = parse_commas(num);
+            if let Some(v) = n
+                && let Some(&next) = it.peek()
+            {
+                if let Some(tail) = unit_tail(next) {
+                    let _ = it.next();
+                    let _ = write!(out, "{lead}{}{tail}", self.dist(v * 1000.0));
+                    continue;
                 }
-                (Some(v), None, "square", Some(tail)) => {
-                    let (k, name) = match self.dist {
-                        Dist::Mi => (0.386_102, "square mi"),
-                        _ => (0.291_553, "square nm"),
-                    };
-                    out.push(format!("{lead}{} {name}{tail}", thousands(v * k)));
-                    i += 3;
-                }
-                _ => {
-                    out.push((*w).to_string());
-                    i += 1;
+                if next == "square" {
+                    let mut probe = it.clone();
+                    let _ = probe.next();
+                    if let Some(after) = probe.next()
+                        && let Some(tail) = unit_tail(after)
+                    {
+                        let _ = it.next();
+                        let _ = it.next();
+                        let (k, name) = match self.dist {
+                            Dist::Mi => (0.386_102, "square mi"),
+                            _ => (0.291_553, "square nm"),
+                        };
+                        out.push_str(lead);
+                        skyfeeds::words::write_thousands(&mut out, v * k);
+                        let _ = write!(out, " {name}{tail}");
+                        continue;
+                    }
                 }
             }
+            out.push_str(w);
         }
-        out.join(" ")
+        out
     }
 
     /// A temperature (Celsius in).
@@ -180,16 +213,18 @@ impl Units {
     pub fn clock(&self, t: f64, off_h: f64, seconds: bool) -> String {
         let s = (t + off_h * 3600.0).rem_euclid(86_400.0) as u32;
         let (h, m, sec) = (s / 3600, s / 60 % 60, s % 60);
-        let tail = if seconds {
-            format!(":{sec:02}")
-        } else {
-            String::new()
-        };
-        if self.clock24 {
-            format!("{h:02}:{m:02}{tail}")
-        } else {
-            let h12 = if h % 12 == 0 { 12 } else { h % 12 };
-            format!("{h12}:{m:02}{tail} {}", if h < 12 { "am" } else { "pm" })
+        match (self.clock24, seconds) {
+            (true, true) => format!("{h:02}:{m:02}:{sec:02}"),
+            (true, false) => format!("{h:02}:{m:02}"),
+            (false, sec_on) => {
+                let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+                let ap = if h < 12 { "am" } else { "pm" };
+                if sec_on {
+                    format!("{h12}:{m:02}:{sec:02} {ap}")
+                } else {
+                    format!("{h12}:{m:02} {ap}")
+                }
+            }
         }
     }
 
@@ -334,6 +369,7 @@ mod tests {
         assert_eq!(u.speed(100.0), "360 km/h");
         assert_eq!(u.clock(13.0 * 3600.0 + 5.0 * 60.0, -1.0, false), "12:05");
         assert_eq!(thousands(1_234_567.0), "1,234,567");
+        assert_eq!(thousands(-0.4), "0");
     }
 
     /// A feed's kilometres follow the chosen unit; speeds and other words

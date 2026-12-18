@@ -18,7 +18,7 @@
 //! Everything here is pure: the same town for the same site and seed in
 //! any order, on any thread.
 
-use crate::country::{ROW_FALL, Stand, looked_in, lot_ground};
+use crate::country::{ROW_FALL, Stand, ground_under, looked_in, lot_ground};
 use crate::kinds::{self, District, Kind, Lot};
 use crate::land::{Land, Place, Site};
 use crate::world::TREAD;
@@ -743,19 +743,17 @@ impl Grow<'_> {
     }
 
     /// The points of a lot every `step` metres and on its edges.
-    fn lot_points(s: &Stand, step: f32) -> Vec<Vec2> {
+    fn lot_points(s: &Stand, step: f32) -> impl Iterator<Item = Vec2> + '_ {
         let size = s.lot.size;
         let n = (size / step).ceil().max(Vec2::ONE);
         let (nu, nv) = (n.x as usize, n.y as usize);
-        let mut out = Vec::with_capacity((nu + 1) * (nv + 1));
-        for b in 0..=nv {
-            for a in 0..=nu {
+        (0..=nv).flat_map(move |b| {
+            let v = 0.05 + (size.y - 0.1) * b as f32 / nv as f32;
+            (0..=nu).map(move |a| {
                 let u = 0.05 + (size.x - 0.1) * a as f32 / nu as f32;
-                let v = 0.05 + (size.y - 0.1) * b as f32 / nv as f32;
-                out.push(s.at(u, v));
-            }
-        }
-        out
+                s.at(u, v)
+            })
+        })
     }
 
     /// Whether a lot can stand: in its region, off every street and
@@ -830,10 +828,8 @@ impl Grow<'_> {
         {
             return Err(3);
         }
-        let pts = Grow::lot_points(s, 2.5);
-        if pts
-            .iter()
-            .any(|p| self.others.iter().any(|o| o.outside(*p) < 1.0))
+        if !self.others.is_empty()
+            && Grow::lot_points(s, 2.5).any(|p| self.others.iter().any(|o| o.outside(p) < 1.0))
         {
             return Err(4);
         }
@@ -3226,7 +3222,7 @@ impl Grow<'_> {
                     };
                     let fits = |g: &Self, q: &Stand| {
                         (q.lot.size.y >= need.min.y && g.quay_fits(q))
-                            .then(|| lot_ground(g.land, q).3)
+                            .then(|| ground_under(g.land, q).0)
                     };
                     if let Some(q) = self.stepped(&at, fits) {
                         self.add_stepped(q);
@@ -3255,11 +3251,10 @@ impl Grow<'_> {
         }) {
             return false;
         }
-        let pts = Grow::lot_points(q, 2.0);
-        if pts.iter().any(|p| {
-            self.on_street(*p, 0.2)
-                || self.square_at(*p).is_some()
-                || self.others.iter().any(|o| o.outside(*p) < 1.0)
+        if Grow::lot_points(q, 2.0).any(|p| {
+            self.on_street(p, 0.2)
+                || self.square_at(p).is_some()
+                || self.others.iter().any(|o| o.outside(p) < 1.0)
         }) {
             return false;
         }

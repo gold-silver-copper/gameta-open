@@ -53,10 +53,7 @@ fn decay(len: f32) -> f32 {
     iterations(len * 0.8).max(1) as f32
 }
 
-fn smooth(a: f32, b: f32, x: f32) -> f32 {
-    let k = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    k * k * (3.0 - 2.0 * k)
-}
+use super::smooth;
 
 /// Sigma for positions, sigma for colours (in nodes of the GPU net), the
 /// rate for positions and for colours at iteration `it` of a shot `len`
@@ -202,7 +199,6 @@ impl super::Sim for Kohonen {
         }
     }
 
-    fn data(&self, _out: &mut [f32]) {}
 
     fn metrics(&self) -> super::Metrics {
         let (qe, te) = self.errors();

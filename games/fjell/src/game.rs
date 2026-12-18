@@ -22,6 +22,7 @@ use seed::num::{angle_delta, smoothstep};
 use seed::{Rng, cell, cell3};
 use door::sfx::snow::{Foley, FoleyKnobs};
 use std::collections::{HashMap, HashSet};
+use std::fmt::{self, Write as _};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use ::world::terrain::Ground as _;
@@ -243,8 +244,16 @@ fn band(out: &Out, seed: u32) -> Band {
     }
 }
 
-fn clock(s: f32) -> String {
-    format!("{}:{:02}", (s / 60.0) as u32, (s % 60.0) as u32)
+struct Clock(f32);
+
+impl fmt::Display for Clock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{:02}", (self.0 / 60.0) as u32, (self.0 % 60.0) as u32)
+    }
+}
+
+fn clock(s: f32) -> Clock {
+    Clock(s)
 }
 
 struct Audio {
@@ -391,21 +400,30 @@ fn inscription(seed: u32, i: i32, j: i32) -> (String, String) {
     )
 }
 
-fn cairn_name(seed: u32, i: i32, j: i32) -> String {
+struct CairnName(&'static str, &'static str, &'static str);
+
+impl fmt::Display for CairnName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}{}{}", self.0, self.1, self.2)
+    }
+}
+
+fn cairn_name(seed: u32, i: i32, j: i32) -> CairnName {
+    // the font has no ø: write it the old way
     const A: [&str; 16] = [
         "Svart", "Kvit", "Store", "Vesle", "Ravn", "Ulv", "Jutul", "Troll", "Isa", "Skodde",
-        "Hrim", "Dverg", "Galdh", "Snø", "Storm", "Natt",
+        "Hrim", "Dverg", "Galdh", "Sno", "Storm", "Natt",
     ];
     const B: [&str; 12] = [
-        "skar", "egg", "hø", "fonn", "brekk", "nos", "kam", "styg", "berg", "kjerr", "dal", "gjel",
+        "skar", "egg", "ho", "fonn", "brekk", "nos", "kam", "styg", "berg", "kjerr", "dal", "gjel",
     ];
     const C: [&str; 6] = ["tind", "fjell", "horn", "nuten", "toppen", "pigg"];
     let mut words = Rng::new(cell(u64::from(seed), 0xca1e, i, j));
-    let a = words.pick(&A).copied().unwrap_or("Svart");
-    let b = words.pick(&B).copied().unwrap_or("skar");
-    let c = words.pick(&C).copied().unwrap_or("tind");
-    // the font has no ø: write it the old way
-    format!("{a}{b}{c}").replace('ø', "o")
+    CairnName(
+        words.pick(&A).copied().unwrap_or("Svart"),
+        words.pick(&B).copied().unwrap_or("skar"),
+        words.pick(&C).copied().unwrap_or("tind"),
+    )
 }
 
 fn pad_pressed(input: &Input, b: Pad) -> bool {
@@ -678,7 +696,6 @@ impl Fjell {
         }
         let p = self.player.pos;
         self.cairns_near()
-            .into_iter()
             .filter(|(k, _)| !self.visited.contains(k))
             .min_by(|a, b| a.1.distance(p).total_cmp(&b.1.distance(p)))
             .map(|(k, c)| Goal::Climb(k, c))
@@ -695,13 +712,14 @@ impl Fjell {
         }
     }
 
-    fn cairns_near(&mut self) -> Vec<((i32, i32), Vec3)> {
+    fn cairns_near(&mut self) -> impl Iterator<Item = ((i32, i32), Vec3)> + use<> {
         let p = self.player.pos;
         let (ci, cj) = (
             (p.x / CAIRN_CELL).floor() as i32,
             (p.z / CAIRN_CELL).floor() as i32,
         );
-        let mut out = Vec::with_capacity(25);
+        let mut out = [None; 25];
+        let mut n = 0usize;
         // finding a cairn samples the cell a hundred times: the ring around
         // you is found at once, the outer ring one cell a call, so crossing
         // into new ground never stalls a frame
@@ -723,24 +741,28 @@ impl Fjell {
                     }
                     None => continue,
                 };
-                out.push(((i, j), c));
+                if let Some(slot) = out.get_mut(n) {
+                    *slot = Some(((i, j), c));
+                    n += 1;
+                }
             }
         }
         if self.cairns.len() > 400 {
             self.cairns
                 .retain(|(i, j), _| (i - ci).abs() <= 3 && (j - cj).abs() <= 3);
         }
-        out
+        out.into_iter().take(n).flatten()
     }
 
     /// The rune stones of the cells around you (found one new cell a call).
-    fn stones_near(&mut self) -> Vec<((i32, i32), Vec3, f32)> {
+    fn stones_near(&mut self) -> impl Iterator<Item = ((i32, i32), Vec3, f32)> + use<> {
         let p = self.player.pos;
         let (ci, cj) = (
             (p.x / STONE_CELL).floor() as i32,
             (p.z / STONE_CELL).floor() as i32,
         );
-        let mut out = Vec::with_capacity(9);
+        let mut out = [None; 9];
+        let mut n = 0usize;
         let mut budget = 1;
         for j in cj - 1..=cj + 1 {
             for i in ci - 1..=ci + 1 {
@@ -754,8 +776,11 @@ impl Fjell {
                     }
                     None => continue,
                 };
-                if let Some((at, yaw)) = s {
-                    out.push(((i, j), at, yaw));
+                if let Some((at, yaw)) = s
+                    && let Some(slot) = out.get_mut(n)
+                {
+                    *slot = Some(((i, j), at, yaw));
+                    n += 1;
                 }
             }
         }
@@ -763,7 +788,7 @@ impl Fjell {
             self.stones
                 .retain(|(i, j), _| (i - ci).abs() <= 2 && (j - cj).abs() <= 2);
         }
-        out
+        out.into_iter().take(n).flatten()
     }
 
     fn controls(&self, input: &Input) -> Controls {
@@ -1044,7 +1069,7 @@ impl Fjell {
                     self.player.refill();
                     self.player.health = (self.player.health + 0.25).min(1.0);
                     self.warmth = 1.0;
-                    let name = cairn_name(self.save.seed, key.0, key.1);
+                    let name = cairn_name(self.save.seed, key.0, key.1).to_string();
                     self.message = Some((
                         name,
                         format!("{:.0} m  -  summit {}", cpos.y, self.stats.summits),
@@ -1084,9 +1109,10 @@ impl Fjell {
             self.still = 0.0;
         }
 
-        let events = self.player.events.clone();
-        for e in events {
-            self.on_event(e, was_mode);
+        for i in 0..self.player.events.len() {
+            if let Some(e) = self.player.events.get(i).copied() {
+                self.on_event(e, was_mode);
+            }
         }
 
         if self.player.health <= 0.0 || self.threat.buried {
@@ -2377,20 +2403,32 @@ impl Fjell {
     /// `text` cut at its double spaces into lines `room` wide, centred,
     /// the last line's top at `bottom`, stacked upward.
     fn lines_up(paint: &mut Paint, w: f32, bottom: f32, text: &str, room: f32, color: Color) {
-        let mut lines: Vec<String> = Vec::new();
+        let sep_w = paint.text_width("  ");
+        let mut buf = String::with_capacity(text.len());
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
+        let mut cur_w = 0.0f32;
         for part in text.split("  ").filter(|p| !p.is_empty()) {
-            match lines.last_mut() {
-                Some(l) if paint.text_width(&format!("{l}  {part}")) <= room => {
-                    l.push_str("  ");
-                    l.push_str(part);
-                }
-                _ => lines.push(part.to_string()),
+            let pw = paint.text_width(part);
+            if let Some(last) = ranges.last_mut()
+                && cur_w + sep_w + pw <= room
+            {
+                buf.push_str("  ");
+                buf.push_str(part);
+                last.1 = buf.len();
+                cur_w += sep_w + pw;
+            } else {
+                let start = buf.len();
+                buf.push_str(part);
+                ranges.push((start, buf.len()));
+                cur_w = pw;
             }
         }
         let lh = paint.line_height() * 1.2;
-        let n = lines.len() as f32;
-        for (i, l) in lines.iter().enumerate() {
-            Self::label_centered(paint, w, bottom - (n - 1.0 - i as f32) * lh, l, color);
+        let n = ranges.len() as f32;
+        for (i, &(a, b)) in ranges.iter().enumerate() {
+            if let Some(l) = buf.get(a..b) {
+                Self::label_centered(paint, w, bottom - (n - 1.0 - i as f32) * lh, l, color);
+            }
         }
     }
 
@@ -2552,18 +2590,18 @@ impl Fjell {
             paint,
             w,
             y,
-            &format!(
-                "{:>6}  {:>3}  {:>6}  {:>6}  {:>5}  {:>9}  {}",
-                "score", "top", "climb", "ski", "km/h", "world", "end"
-            ),
+            " score  top   climb     ski   km/h      world  end",
             rgb(0x988a76),
         );
         y += lh;
         if self.save.runs.is_empty() {
             Self::centered(paint, w, y, "no runs yet", rgb(0xaa9c88));
         }
+        let mut line = String::with_capacity(64);
         for r in &self.save.runs {
-            let line = format!(
+            line.clear();
+            let _ = write!(
+                line,
                 "{:>6}  {:>3}  {:>5.0}m  {:>5.0}m  {:>5.0}  {:>9}  {}",
                 r.score,
                 r.summits,
@@ -2584,35 +2622,55 @@ impl Fjell {
         Self::centered(paint, w, h * 0.16, "THE MOUNTAIN TOOK YOU", rgb(0xd8c8c8));
         paint.dot = dot;
         let s = &self.stats;
-        let lines = [
-            format!("You {}.", self.cause),
-            String::new(),
-            format!("Score {}", s.score()),
-            format!(
+        let mut buf = String::with_capacity(96);
+        let mut y = h * 0.28;
+        let step = 11.0 * dot * 1.3;
+        let col = rgb(0xd2c8b6);
+        let put = |paint: &mut Paint, buf: &mut String, y: &mut f32, args: fmt::Arguments<'_>| {
+            buf.clear();
+            let _ = buf.write_fmt(args);
+            Self::centered(paint, w, *y, buf, col);
+            *y += step;
+        };
+        put(paint, &mut buf, &mut y, format_args!("You {}.", self.cause));
+        y += step;
+        put(paint, &mut buf, &mut y, format_args!("Score {}", s.score()));
+        put(
+            paint,
+            &mut buf,
+            &mut y,
+            format_args!(
                 "Summits {}   Descents {}   Rune stones {}   Climbed {:.0} m   Skied {:.0} m",
                 s.summits, s.descents, s.runes, s.climbed, s.skied
             ),
-            format!(
-                "Top speed {:.0} km/h   Air {:.1} s   Time {}:{:02}",
+        );
+        put(
+            paint,
+            &mut buf,
+            &mut y,
+            format_args!(
+                "Top speed {:.0} km/h   Air {:.1} s   Time {}",
                 s.top_speed * 3.6,
                 s.airtime,
-                (s.seconds / 60.0) as u32,
-                (s.seconds % 60.0) as u32
+                clock(s.seconds)
             ),
-            if self.made_list {
-                "A best run.".into()
-            } else {
-                String::new()
-            },
-        ];
-        let mut y = h * 0.28;
-        for l in &lines {
-            Self::centered(paint, w, y, l, rgb(0xd2c8b6));
-            y += 11.0 * dot * 1.3;
+        );
+        if self.made_list {
+            Self::centered(paint, w, y, "A best run.", col);
         }
     }
     fn draw_play(&mut self, paint: &mut Paint, w: f32, h: f32, dot: f32) {
-        let p = self.player.clone();
+        let ppos = self.player.pos;
+        let way = self.heading_mark();
+        let goal = self.searching.is_none().then(|| self.goal()).flatten();
+        let stone = self
+            .stones_near()
+            .filter(|(k, _, _)| !self.found.contains(k))
+            .map(|(_, at, _)| at)
+            .filter(|at| at.distance_squared(ppos) < 600.0 * 600.0)
+            .min_by(|a, b| a.distance_squared(ppos).total_cmp(&b.distance_squared(ppos)));
+        let p = &self.player;
+        let mut buf = String::with_capacity(96);
         let white = rgb(0xefe9de);
         let dim = rgb(0xc8bca8);
         // crosshair: brackets when an axe would bite
@@ -2668,7 +2726,6 @@ impl Fjell {
             mark(paint, a, l, white);
         }
         // the goal, on the compass (the way to it) and in words
-        let way = self.heading_mark();
         if self.searching.is_some() {
             Self::label_centered(
                 paint,
@@ -2677,56 +2734,36 @@ impl Fjell {
                 "finding a line down from the summit",
                 dim,
             );
-        } else if let Some(goal) = self.goal() {
+        } else if let Some(goal) = goal {
             let d = goal.at() - p.pos;
             let (far, rise) = (Vec2::new(d.x, d.z).length(), d.y);
-            let (sign, txt, col) = match goal {
-                Goal::Climb(key, _) => (
-                    "^",
-                    format!(
+            buf.clear();
+            let (sign, col) = match goal {
+                Goal::Climb(key, _) => {
+                    let _ = write!(
+                        buf,
                         "climb to {}  {far:.0} m  {rise:+.0} m",
                         cairn_name(self.save.seed, key.0, key.1)
-                    ),
-                    dim,
-                ),
+                    );
+                    ("^", dim)
+                }
                 Goal::Ski(ds) => {
-                    let t = if ds.started.is_nan() {
-                        0.0
-                    } else {
-                        self.stats.seconds - ds.started
-                    };
-                    (
-                        "v",
-                        format!(
-                            "ski down to the flare  {far:.0} m  {rise:+.0} m   {}  par {}",
-                            clock(t),
-                            clock(ds.par)
-                        ),
-                        if t <= ds.par {
-                            rgb(0x8cc8ff)
-                        } else {
-                            rgb(0xd08070)
-                        },
-                    )
+                    let t = if ds.started.is_nan() { 0.0 } else { self.stats.seconds - ds.started };
+                    let _ = write!(
+                        buf,
+                        "ski down to the flare  {far:.0} m  {rise:+.0} m   {}  par {}",
+                        clock(t),
+                        clock(ds.par)
+                    );
+                    ("v", if t <= ds.par { rgb(0x8cc8ff) } else { rgb(0xd08070) })
                 }
             };
-            let sc = if sign == "v" {
-                rgb(0x4aa8ff)
-            } else {
-                rgb(0xd03020)
-            };
+            let sc = if sign == "v" { rgb(0x4aa8ff) } else { rgb(0xd03020) };
             let w2 = way.unwrap_or(goal.at()) - p.pos;
             mark(paint, w2.x.atan2(-w2.z), sign, sc);
-            Self::label_centered(paint, w, y0 + 14.0 * dot, &txt, col);
+            Self::label_centered(paint, w, y0 + 14.0 * dot, &buf, col);
         }
         // a rune stone close by shows on the compass
-        let stone = self
-            .stones_near()
-            .into_iter()
-            .filter(|(k, _, _)| !self.found.contains(k))
-            .map(|(_, at, _)| at)
-            .filter(|at| at.distance(p.pos) < 600.0)
-            .min_by(|a, b| a.distance(p.pos).total_cmp(&b.distance(p.pos)));
         if let Some(at) = stone {
             let d = at - p.pos;
             mark(paint, d.x.atan2(-d.z), "*", rgb(0xb070e0));
@@ -2759,25 +2796,20 @@ impl Fjell {
             by += 11.0 * dot;
         }
         // numbers: altitude, speed, pitons
-        let alt = format!("{:.0} m", p.pos.y);
         let rx = w - 14.0 * dot;
-        let tw = paint.text_width(&alt);
-        Self::label(paint, rx - tw, h - 40.0 * dot, &alt, white);
+        let mut right = |paint: &mut Paint, y: f32, col: Color, args: fmt::Arguments<'_>| {
+            buf.clear();
+            let _ = buf.write_fmt(args);
+            let tw = paint.text_width(&buf);
+            Self::label(paint, rx - tw, y, &buf, col);
+        };
+        right(paint, h - 40.0 * dot, white, format_args!("{:.0} m", p.pos.y));
         if p.skis || p.speed() > 8.0 {
-            let sp = format!("{:.0} km/h", p.speed() * 3.6);
-            let tw = paint.text_width(&sp);
-            Self::label(paint, rx - tw, h - 29.0 * dot, &sp, white);
+            right(paint, h - 29.0 * dot, white, format_args!("{:.0} km/h", p.speed() * 3.6));
         }
-        let pit = format!(
-            "pitons {}{}",
-            p.pitons,
-            if p.rope.is_some() { "  roped" } else { "" }
-        );
-        let tw = paint.text_width(&pit);
-        Self::label(paint, rx - tw, h - 18.0 * dot, &pit, dim);
-        let score = format!("{}", self.stats.score());
-        let tw = paint.text_width(&score);
-        Self::label(paint, rx - tw, 12.0 * dot, &score, white);
+        let roped = if p.rope.is_some() { "  roped" } else { "" };
+        right(paint, h - 18.0 * dot, dim, format_args!("pitons {}{roped}", p.pitons));
+        right(paint, 12.0 * dot, white, format_args!("{}", self.stats.score()));
         // what you can do now
         let hint = match p.mode {
             Mode::Climb => {

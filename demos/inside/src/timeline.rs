@@ -14,10 +14,11 @@ use crate::music::{
 use crate::prem;
 use engine::clock::Clock;
 use engine::gfx::{Glyph, PostU, Stage, View};
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line, Thousands};
 use engine::layers::SkyU;
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space};
+use engine::world::{Camera, Space, lerp, smooth};
+pub use engine::world::globe_dir as dir;
 use glam::DVec3;
 
 /// The Tohoku earthquake's depth (km), as the USGS gives it: the rays
@@ -237,40 +238,14 @@ fn scene_at(bar: f64) -> (usize, &'static SceneDef) {
 
 // ---------------------------------------------------------------- helpers
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
-    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    u * u * (3.0 - 2.0 * u)
-}
-
-fn lerp(a: f64, b: f64, u: f64) -> f64 {
-    a + (b - a) * u
-}
-
-/// Thousands separators: 21000 -> "21,000".
-pub fn thousands(n: i64) -> String {
-    let s = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if n < 0 { format!("-{out}") } else { out }
-}
-
-fn latlon(lat: f64, lon: f64) -> String {
-    format!(
+fn latlon(lat: f64, lon: f64) -> Line {
+    Line::of(format_args!(
         "{:.0}{} {:.0}{}",
         lat.abs(),
         if lat >= 0.0 { "N" } else { "S" },
         lon.abs(),
         if lon >= 0.0 { "E" } else { "W" }
-    )
-}
-
-pub fn dir(lat: f64, lon: f64) -> DVec3 {
-    DVec3::from_array(Geodetic::new(lat, lon, 0.0).to_globe())
+    ))
 }
 
 /// The normal of the meridian plane at `lon`, pointing east of it.
@@ -336,10 +311,10 @@ struct Shot {
     dots: Option<DotsU>,
     stars: bool,
     /// The big number top right, and the lines under it.
-    head: String,
-    numbers: Vec<String>,
+    head: Line,
+    numbers: Vec<Line>,
     /// Labels on the picture: text and where.
-    labels: Vec<(String, DVec3)>,
+    labels: Vec<(Line, DVec3)>,
     credit: &'static str,
     /// The camera's depth, for the gauge.
     depth: Option<f64>,
@@ -354,7 +329,7 @@ impl Shot {
             lines: None,
             dots: None,
             stars: true,
-            head: String::new(),
+            head: Line::new(),
             numbers: Vec::new(),
             labels: Vec::new(),
             credit: "",
@@ -371,7 +346,7 @@ const FIELD_CREDIT: &str = "FIELD: IGRF-14 (IAGA), NOAA NCEI";
 
 /// The layers' names on the cut face at `lon`, each at its own latitude
 /// so they don't stack.
-fn layer_labels(lon: f64) -> Vec<(String, DVec3)> {
+fn layer_labels(lon: f64) -> Vec<(Line, DVec3)> {
     let on = |lat: f64, r: f64| dir(lat, lon) * r;
     vec![
         ("CRUST".into(), on(62.0, 0.997)),
@@ -384,7 +359,7 @@ fn layer_labels(lon: f64) -> Vec<(String, DVec3)> {
 }
 
 /// The PREM numbers at `depth` km.
-fn prem_numbers(world: &World, depth: f64, column_vp: bool) -> Vec<String> {
+fn prem_numbers(world: &World, depth: f64, column_vp: bool) -> Vec<Line> {
     let r = prem::R_EARTH - depth;
     let (vp, vs, rho) = if column_vp {
         column(depth)
@@ -394,20 +369,17 @@ fn prem_numbers(world: &World, depth: f64, column_vp: bool) -> Vec<String> {
     };
     let (g, pressure) = world.profile.at(r);
     vec![
-        format!("P WAVES {vp:.2} KM/S   S WAVES {vs:.2} KM/S"),
-        format!("DENSITY {rho:.2} G/CM3   GRAVITY {g:.2} M/S2"),
-        format!(
-            "PRESSURE {} GPA",
-            if pressure < 10.0 {
-                format!("{pressure:.1}")
-            } else {
-                thousands(pressure.round() as i64)
-            }
-        ),
-        format!(
+        Line::of(format_args!("P WAVES {vp:.2} KM/S   S WAVES {vs:.2} KM/S")),
+        Line::of(format_args!("DENSITY {rho:.2} G/CM3   GRAVITY {g:.2} M/S2")),
+        if pressure < 10.0 {
+            Line::of(format_args!("PRESSURE {pressure:.1} GPA"))
+        } else {
+            Line::of(format_args!("PRESSURE {} GPA", Thousands(pressure.round() as i64)))
+        },
+        Line::of(format_args!(
             "ABOUT {} C (ESTIMATED, NOT PREM)",
-            thousands((prem::temperature(depth) / 50.0).round() as i64 * 50)
-        ),
+            Thousands((prem::temperature(depth) / 50.0).round() as i64 * 50)
+        )),
     ]
 }
 
@@ -454,15 +426,15 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
                 sun_for(lat, lon, 0.0),
                 planet,
             );
-            s.head = format!("{:.0} KM", world.crust_max.0);
+            s.head = Line::of(format_args!("{:.0} KM", world.crust_max.0));
             s.numbers = vec![
-                format!(
+                Line::of(format_args!(
                     "THICKEST: {:.0} KM, {}",
                     world.crust_max.0,
                     latlon(world.crust_max.1, world.crust_max.2)
-                ),
-                format!("UNDER THE OCEANS ON AVERAGE {:.1} KM", world.crust_ocean),
-                format!("UNDER THE CONTINENTS {:.1} KM", world.crust_land),
+                )),
+                Line::of(format_args!("UNDER THE OCEANS ON AVERAGE {:.1} KM", world.crust_ocean)),
+                Line::of(format_args!("UNDER THE CONTINENTS {:.1} KM", world.crust_land)),
                 "0.4 PERCENT OF THE WAY DOWN".into(),
             ];
             s.labels = vec![(
@@ -524,14 +496,14 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
             let camera = globe_cam(eye, at, up, 50.0);
             let mut s = Shot::new(camera, sun_for(lat, lon + 40.0, 0.0), planet);
             s.stars = kind == Kind::Moho;
-            s.head = format!("{} KM DOWN", thousands(depth.round() as i64));
+            s.head = Line::of(format_args!("{} KM DOWN", Thousands(depth.round() as i64)));
             s.numbers = prem_numbers(world, depth, kind == Kind::Moho || depth < 120.0);
             s.depth = Some(depth);
             let face = |d: f64, lat2: f64| dir(lat2, lon + 0.05) * (1.0 - d / prem::R_EARTH);
             if kind == Kind::Moho {
                 s.labels = vec![
                     (
-                        format!("MOHO {LOCAL_MOHO_KM:.0} KM: P JUMPS 6.8 TO 8.0 KM/S"),
+                        Line::of(format_args!("MOHO {LOCAL_MOHO_KM:.0} KM: P JUMPS 6.8 TO 8.0 KM/S")),
                         face(LOCAL_MOHO_KM - 8.0, lat - 0.9),
                     ),
                     (
@@ -574,17 +546,17 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
                 more: [0.0, -0.1, 0.0, 0.0],
             });
             let shown = reveal.min(world.deepest);
-            s.head = format!("{} KM", thousands(shown.round() as i64));
+            s.head = Line::of(format_args!("{} KM", Thousands(shown.round() as i64)));
             s.numbers = vec![
-                format!("{} EARTHQUAKES, RELOCATED", thousands(world.quakes as i64)),
-                format!(
+                Line::of(format_args!("{} EARTHQUAKES, RELOCATED", Thousands(world.quakes as i64))),
+                Line::of(format_args!(
                     "THE DEEPEST AT {} KM",
-                    thousands(world.deepest.round() as i64)
-                ),
-                format!(
+                    Thousands(world.deepest.round() as i64)
+                )),
+                Line::of(format_args!(
                     "FAST (COLD) ROCK: UP TO +{:.1}% S-WAVE SPEED",
                     world.fastest
-                ),
+                )),
                 "DOTS: HYPOCENTRES, COLOURED BY DEPTH".into(),
             ];
             s.labels = vec![
@@ -608,12 +580,12 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
                 sun_for(lat, lon, 0.0),
                 planet,
             );
-            s.head = format!("{:.1}%", world.slowest);
+            s.head = Line::of(format_args!("{:.1}%", world.slowest));
             s.numbers = vec![
                 "SLOW (HOT) ROCK, SHEAR WAVES UP TO THIS MUCH SLOWER".into(),
                 "TWO PILES ON THE CORE: UNDER AFRICA AND THE PACIFIC".into(),
                 "EACH WIDER THAN A CONTINENT".into(),
-                format!("SURFACES: {PLUME_Z} STANDARD DEVIATIONS SLOW FOR THEIR DEPTH"),
+                Line::of(format_args!("SURFACES: {PLUME_Z} STANDARD DEVIATIONS SLOW FOR THEIR DEPTH")),
             ];
             s.labels = vec![
                 ("ICELAND".into(), dir(64.9, -18.0) * 1.01),
@@ -655,19 +627,19 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
                     .filter(|a| a.0 == wave && a.2 <= real)
                     .count()
             };
-            s.head = format!(
+            s.head = Line::of(format_args!(
                 "T+{:02}:{:02}",
                 (real / 60.0).floor() as i64,
                 (real % 60.0).floor() as i64
-            );
+            ));
             s.numbers = vec![
-                format!("M{:.1} AT {} KM DEPTH", q.mag, q.depth.round() as i64),
-                format!("P RAYS BACK AT THE SURFACE: {}", back(prem::Wave::P)),
-                format!("S RAYS BACK AT THE SURFACE: {}", back(prem::Wave::S)),
-                format!(
+                Line::of(format_args!("M{:.1} AT {} KM DEPTH", q.mag, q.depth.round() as i64)),
+                Line::of(format_args!("P RAYS BACK AT THE SURFACE: {}", back(prem::Wave::P))),
+                Line::of(format_args!("S RAYS BACK AT THE SURFACE: {}", back(prem::Wave::S))),
+                Line::of(format_args!(
                     "NO DIRECT P FROM {:.0} TO {:.0} DEG, NO S PAST {:.0}",
                     world.p_shadow.0, world.p_shadow.1, world.s_reach
-                ),
+                )),
             ];
             let qd = dir(q.lat, q.lon);
             let north = (DVec3::Y - qd * qd.y).normalize_or(DVec3::Z);
@@ -715,14 +687,14 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
             let bottom = prem::at_side(prem::R_ICB, true);
             s.head = "S WAVES 0 KM/S".into();
             s.numbers = vec![
-                format!(
+                Line::of(format_args!(
                     "LIQUID IRON AND NICKEL, {:.1} TO {:.1} G/CM3",
                     top.rho, bottom.rho
-                ),
-                format!(
+                )),
+                Line::of(format_args!(
                     "FIELD AT THE TOP OF THE CORE UP TO {} NT",
-                    thousands((world.core_max / 1000.0).round() as i64 * 1000)
-                ),
+                    Thousands((world.core_max / 1000.0).round() as i64 * 1000)
+                )),
                 "IT CHURNS AT ABOUT 15 KM A YEAR (ESTIMATE)".into(),
                 "LINES: IGRF CONTINUED DOWN THROUGH THE MANTLE".into(),
             ];
@@ -747,19 +719,19 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
             } else if r > 1.0 {
                 "THE CENTRE".into()
             } else {
-                format!("{} KM DOWN", thousands(depth.round() as i64))
+                Line::of(format_args!("{} KM DOWN", Thousands(depth.round() as i64)))
             };
             s.numbers = vec![
-                format!("DENSITY AT THE CENTRE {:.2} G/CM3", centre.rho),
-                format!(
+                Line::of(format_args!("DENSITY AT THE CENTRE {:.2} G/CM3", centre.rho)),
+                Line::of(format_args!(
                     "PRESSURE {} GPA (FROM PREM'S DENSITY)",
-                    thousands(pc.round() as i64)
-                ),
+                    Thousands(pc.round() as i64)
+                )),
                 "ABOUT 5,500 C (ESTIMATE): HOTTER THAN THE SUN'S SURFACE".into(),
-                format!(
+                Line::of(format_args!(
                     "SOLID: S WAVES {:.2} KM/S. PRESSURE KEEPS IT FROZEN",
                     centre.vs
-                ),
+                )),
             ];
             s.depth = Some(depth);
             s.credit = PREM_CREDIT;
@@ -783,18 +755,18 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
             let mut s = Shot::new(orbit(lat, lon, r, 50.0), sun_for(lat, lon, 0.2), planet);
             s.stars = r > 1.0;
             s.lines = Some(field_lines(smooth(0.05, 0.4, u) as f32 * 0.7, 0.5));
-            s.head = format!("TILT {:.1} DEG", world.tilt);
+            s.head = Line::of(format_args!("TILT {:.1} DEG", world.tilt));
             s.numbers = vec![
-                format!(
+                Line::of(format_args!(
                     "NORTH GEOMAGNETIC POLE {}",
                     latlon(world.pole.0, world.pole.1)
-                ),
-                format!(
+                )),
+                Line::of(format_args!(
                     "{} TO {} NT AT THE SURFACE",
-                    thousands(world.weakest.0.round() as i64),
-                    thousands(world.strongest.0.round() as i64)
-                ),
-                format!("IGRF-14, EPOCH {:.0}, TO DEGREE 13", world.epoch),
+                    Thousands(world.weakest.0.round() as i64),
+                    Thousands(world.strongest.0.round() as i64)
+                )),
+                Line::of(format_args!("IGRF-14, EPOCH {:.0}, TO DEGREE 13", world.epoch)),
                 "THE LINES: TRACED THROUGH THE MODEL".into(),
             ];
             s.depth = (r < 1.0).then_some((1.0 - r) * prem::R_EARTH);
@@ -815,13 +787,13 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
                 planet,
             );
             s.lines = Some(field_lines(0.25, 0.4));
-            s.head = format!("{} NT", thousands(world.weakest.0.round() as i64));
+            s.head = Line::of(format_args!("{} NT", Thousands(world.weakest.0.round() as i64)));
             s.numbers = vec![
-                format!("THE WEAKEST FIELD ON EARTH, {}", latlon(wl, wo)),
-                format!(
+                Line::of(format_args!("THE WEAKEST FIELD ON EARTH, {}", latlon(wl, wo))),
+                Line::of(format_args!(
                     "A THIRD OF THE STRONGEST: {} NT",
-                    thousands(world.strongest.0.round() as i64)
-                ),
+                    Thousands(world.strongest.0.round() as i64)
+                )),
                 "RADIATION REACHES LOW ORBIT HERE: SATELLITES GLITCH".into(),
                 "CONTOURS EVERY 2,000 NT".into(),
             ];
@@ -853,10 +825,10 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
                 x.style[3] = 0.8;
             }
             s.lines = Some(l);
-            s.head = format!("{:.0}%", world.aurora_peak);
+            s.head = Line::of(format_args!("{:.0}%", world.aurora_peak));
             s.numbers = vec![
                 "THE HIGHEST CHANCE OF AURORA OVERHEAD".into(),
-                format!("NOAA OVATION FORECAST {}", world.aurora_time),
+                Line::of(format_args!("NOAA OVATION FORECAST {}", world.aurora_time)),
                 "GREEN: OXYGEN AT 100-200 KM / RED: ABOVE".into(),
                 "THE NIGHT SIDE AND THE CURTAINS: ILLUSTRATED".into(),
             ];
@@ -882,28 +854,6 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
 fn with_w(v: DVec3, w: f32) -> [f32; 4] {
     let v = v.as_vec3();
     [v.x, v.y, v.z, w]
-}
-
-/// Where `p` (globe units) falls on a `size` frame, if in front.
-fn project(camera: &Camera, p: DVec3, size: [u32; 2]) -> Option<(f32, f32)> {
-    let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
-    let c = camera.view_proj(aspect) * p.as_vec3().extend(1.0);
-    if c.w <= 0.0 {
-        return None;
-    }
-    let (x, y) = (c.x / c.w, c.y / c.w);
-    ((-1.0..1.0).contains(&x) && (-1.0..1.0).contains(&y)).then(|| {
-        (
-            (x * 0.5 + 0.5) * size[0] as f32,
-            (0.5 - y * 0.5) * size[1] as f32,
-        )
-    })
-}
-
-/// Is a point on the surface `p` on the near side from `camera` (points
-/// inside the planet are always shown)?
-fn facing(camera: &Camera, p: DVec3) -> bool {
-    p.length() < 0.999 || p.normalize_or(DVec3::Y).dot(camera.eye - p) > 0.0
 }
 
 const CREDITS: [&str; 10] = [
@@ -1165,9 +1115,9 @@ fn titles(
                 st + 0.2,
                 0.4,
             );
-            let count = format!("{:02}/{:02}", index, SCENES.len() - 2);
+            let mut line = Line::new();
             hud.text_at(
-                &count,
+                line.fmt(format_args!("{:02}/{:02}", index, SCENES.len() - 2)),
                 60.0 * u,
                 80.0 * u,
                 1.6,
@@ -1205,29 +1155,12 @@ fn titles(
                 st + 1.5,
                 0.2,
             );
+            let proj = s.camera.projector(size);
             for (text, p) in &s.labels {
-                if !facing(&s.camera, *p) {
-                    continue;
-                }
-                if let Some((x, y)) = project(&s.camera, *p, size) {
-                    hud.text_at(
-                        "+",
-                        x - 5.0 * u,
-                        y - 7.0 * u,
-                        1.6,
-                        [1.0, 0.85, 0.5, out],
-                        st + 1.0,
-                        0.8,
-                    );
-                    hud.text_at(
-                        text,
-                        x + 10.0 * u,
-                        y - 6.0 * u,
-                        1.6,
-                        [1.0, 0.92, 0.8, out],
-                        st + 1.2,
-                        0.6,
-                    );
+                if (p.length() < 0.999 || s.camera.facing(*p))
+                    && let Some((x, y)) = proj.project(*p, 1.0)
+                {
+                    hud.marker(text, x, y, [1.0, 0.85, 0.5, out], [1.0, 0.92, 0.8, out], st + 1.0);
                 }
             }
             if let Some(d) = s.depth {
@@ -1368,8 +1301,9 @@ pub fn explore(
         );
         if e.dist < 1.0 {
             let depth = (1.0 - e.dist) * prem::R_EARTH;
+            let mut line = Line::new();
             hud.right(
-                &format!("{} KM DOWN", thousands(depth.round() as i64)),
+                line.fmt(format_args!("{} KM DOWN", Thousands(depth.round() as i64))),
                 110.0 * u,
                 2.0,
                 [0.75, 0.82, 0.9, 0.85],
@@ -1460,7 +1394,7 @@ mod tests {
 
     #[test]
     fn numbers_read_right() {
-        assert_eq!(thousands(6371), "6,371");
+        assert_eq!(engine::hud::thousands(6371), "6,371");
         assert_eq!(latlon(-28.0, -58.0), "28S 58W");
     }
 }

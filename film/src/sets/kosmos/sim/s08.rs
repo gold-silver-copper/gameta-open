@@ -75,7 +75,6 @@ impl super::Sim for Rings {
     fn step_to(&mut self, t: f32, _len: f32) {
         self.t = t;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let orbits = self.t * RATE / 17.8;
         let open = 1.0 - (-orbits / 12.0).exp();

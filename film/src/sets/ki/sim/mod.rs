@@ -18,59 +18,30 @@ pub struct Metrics {
     pub extra: [f32; 4],
 }
 
+/// Smooth Hermite interpolation from `a` to `b`.
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
 pub trait Sim: Send {
     /// Runs the algorithm on to `t` seconds into a shot `len` long.
     fn step_to(&mut self, t: f32, len: f32);
     /// Writes the state the shader draws into `out` (up to film::DATA floats).
-    fn data(&self, out: &mut [f32]);
+    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> Metrics;
 }
 
-pub mod s00;
-pub mod s01;
-pub mod s02;
-pub mod s03;
-pub mod s04;
-pub mod s05;
-pub mod s06;
-pub mod s07;
-pub mod s08;
-pub mod s09;
-pub mod s10;
-pub mod s11;
-
-/// The GPU Compute of scene `i`, if its algorithm trains on the GPU
-/// (each sNN.rs may define `pub fn compute() -> Option<Box<dyn Compute>>`).
-pub fn compute(i: usize) -> Option<Box<dyn super::compute::Compute>> {
-    match i {
-        0 => s00::compute(),
-        2 => s02::compute(),
-        3 => s03::compute(),
-        4 => s04::compute(),
-        5 => s05::compute(),
-        6 => s06::compute(),
-        7 => s07::compute(),
-        9 => s09::compute(),
-        10 => s10::compute(),
-        11 => s11::compute(),
-        _ => None,
-    }
-}
-
-/// The Sim of scene `i`: each scene's algorithm is its own file, sNN.rs.
-pub fn make(i: usize) -> Box<dyn Sim> {
-    match i {
-        1 => s01::new(),
-        2 => s02::new(),
-        3 => s03::new(),
-        4 => s04::new(),
-        5 => s05::new(),
-        6 => s06::new(),
-        7 => s07::new(),
-        8 => s08::new(),
-        9 => s09::new(),
-        10 => s10::new(),
-        11 => s11::new(),
-        _ => s00::new(),
-    }
-}
+super::film::define_science_sim!(
+    @dispatch
+    0 => s00,
+    2 => s02,
+    3 => s03,
+    4 => s04,
+    5 => s05,
+    6 => s06,
+    7 => s07,
+    9 => s09,
+    10 => s10,
+    11 => s11,
+);

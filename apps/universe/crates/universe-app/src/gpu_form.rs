@@ -15,20 +15,23 @@ fn on_gpu(
     let mut data = Vec::new();
     form.pack(&slots, at, &mut data);
     data.resize(slots.end.max(1), 0.);
-    let src = format!(
+    let src = harness(&form.wgsl("phi", form.root, &slots), "phi(pts[i].xyz)");
+    dispatch(gpu, src, &data, points)
+}
+
+fn harness(body: &str, out_expr: &str) -> String {
+    format!(
         "@group(0) @binding(0) var<storage, read> data: array<f32>;\n\
          @group(0) @binding(1) var<storage, read> pts: array<vec4<f32>>;\n\
          @group(0) @binding(2) var<storage, read_write> out: array<vec4<f32>>;\n\
          fn D(i: i32) -> f32 {{ return data[clamp(i, 0, i32(arrayLength(&data)) - 1)]; }}\n\
-         {}\n\
+         {body}\n\
          @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3<u32>) {{\n\
              let i = id.x;\n\
              if (i >= arrayLength(&out)) {{ return; }}\n\
-             out[i] = phi(pts[i].xyz);\n\
-         }}\n",
-        form.wgsl("phi", form.root, &slots)
-    );
-    dispatch(gpu, src, &data, points)
+             out[i] = {out_expr};\n\
+         }}\n"
+    )
 }
 
 /// `src` (which defines `main` over the bindings: data, points, out) run at `points`.
@@ -291,18 +294,9 @@ fn the_gpu_runs_hydrogen_s_formulas_as_the_cpu_does() {
         let Some(b) = universe::chem::orbitals::built(n, l, m) else {
             panic!("{n}{l}{m} not built")
         };
-        let src = format!(
-            "@group(0) @binding(0) var<storage, read> data: array<f32>;\n\
-             @group(0) @binding(1) var<storage, read> pts: array<vec4<f32>>;\n\
-             @group(0) @binding(2) var<storage, read_write> out: array<vec4<f32>>;\n\
-             fn D(i: i32) -> f32 {{ return data[clamp(i, 0, i32(arrayLength(&data)) - 1)]; }}\n\
-             {}\n\
-             @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3<u32>) {{\n\
-                 let i = id.x;\n\
-                 if (i >= arrayLength(&out)) {{ return; }}\n\
-                 out[i] = vec4<f32>(phi(pts[i].xyz), 0.0, 0.0, 0.0);\n\
-             }}\n",
-            universe::sym::program::wgsl("phi", 0)
+        let src = harness(
+            &universe::sym::program::wgsl("phi", 0),
+            "vec4<f32>(phi(pts[i].xyz), 0.0, 0.0, 0.0)",
         );
         let mut data = vec![(b.program.len() / 2) as f32];
         data.extend(&b.program);

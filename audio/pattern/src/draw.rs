@@ -21,6 +21,37 @@ pub trait Decision: Copy + std::fmt::Debug {
     fn name(self) -> &'static str;
 }
 
+/// Declares a genre's `Decision` enum alongside its `group` and `name` mapping
+/// from one table.
+macro_rules! decisions {
+    (
+        $(#[$meta:meta])*
+        pub enum $name:ident ($group_ty:ty) {
+            $($group:ident => { $($var:ident => $label:literal),* $(,)? }),* $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug)]
+        pub enum $name {
+            $($($var,)*)*
+        }
+        impl crate::draw::Decision for $name {
+            type Group = $group_ty;
+            fn group(self) -> $group_ty {
+                match self {
+                    $($(Self::$var => <$group_ty>::$group,)*)*
+                }
+            }
+            fn name(self) -> &'static str {
+                match self {
+                    $($(Self::$var => $label,)*)*
+                }
+            }
+        }
+    };
+}
+pub(crate) use decisions;
+
 /// An option's stable key, written by the genre (never derived from a
 /// type's layout or a hasher): what a pick draws by, and what breaks a tie.
 /// Two options of one pick may not share a key.

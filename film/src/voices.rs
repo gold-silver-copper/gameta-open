@@ -146,9 +146,13 @@ impl Voice for Wub {
     }
 
     fn render(&mut self, out: &mut [f32]) {
+        if self.env < 1e-5 && self.left == 0 {
+            return;
+        }
         let attack = 1.0 - (-1.0 / (0.004 * SR)).exp();
         let release = 1.0 - (-1.0 / (0.03 * SR)).exp();
         let t = self.timbre;
+        let f = dsp::hz(self.pitch);
         for [l, r] in out.as_chunks_mut::<2>().0 {
             let on = self.left > 0;
             self.left = self.left.saturating_sub(1);
@@ -161,7 +165,6 @@ impl Voice for Wub {
             self.age += 1;
             let lfo = 0.5 - 0.5 * (beats * self.rate * std::f32::consts::TAU).cos();
             let cutoff = t.low + t.open * lfo * lfo * self.loud;
-            let f = dsp::hz(self.pitch);
             let raw = self.saws[0].next(f * t.octave * (1.0 + t.detune)) + self.saws[1].next(f * t.octave * (1.0 - t.detune));
             let low = self.filter.tick(cutoff, t.resonance, raw).low;
             let wub = (low * t.drive).tanh() * 0.42;
@@ -265,6 +268,7 @@ pub enum BassKind {
     Sub,
 }
 
+#[cfg(test)]
 impl BassKind {
     pub fn name(self) -> &'static str {
         match self {
@@ -436,7 +440,7 @@ impl Bass {
             }
             BassKind::Dive => {
                 let fall = if t.dive >= 0.0 { t.dive * (1.0 - k).powi(3) } else { -t.dive * k * k };
-                let fd = ft * dsp::hz(69.0 + fall) / 440.0;
+                let fd = ft * (fall / 12.0).exp2();
                 let raw = self.saws[0].next(fd * (1.0 + t.detune)) + self.saws[1].next(fd * (1.0 - t.detune));
                 let open = if t.dive >= 0.0 { 1.0 - k } else { k };
                 let cutoff = t.low + t.open * (0.3 + 0.7 * open) * (0.6 + 0.4 * lfo);
@@ -470,8 +474,13 @@ impl Voice for Bass {
     }
 
     fn render(&mut self, out: &mut [f32]) {
+        if self.env < 1e-5 && self.left == 0 {
+            return;
+        }
         let attack = 1.0 - (-1.0 / (0.003 * SR)).exp();
         let release = 1.0 - (-1.0 / (0.025 * SR)).exp();
+        let f = dsp::hz(self.pitch);
+        let floor = if f < 30.0 { f * 2.0 } else { f };
         for [l, r] in out.as_chunks_mut::<2>().0 {
             let on = self.left > 0;
             self.left = self.left.saturating_sub(1);
@@ -485,9 +494,7 @@ impl Voice for Bass {
             self.age += 1;
             let beats = sec * self.bpm / 60.0;
             let lfo = if self.rate > 0.0 { 0.5 - 0.5 * (beats * self.rate * std::f32::consts::TAU).cos() } else { 0.55 + 0.45 * self.loud };
-            let f = dsp::hz(self.pitch);
             let tone = self.tone(f, lfo, k, sec) * 1.4;
-            let floor = if f < 30.0 { f * 2.0 } else { f };
             let s = self.sub.next(floor);
             // (the sub alone gets a touch of its octave, heard on small speakers)
             let octave = if self.tone.kind == BassKind::Sub { 0.15 * s * s.abs() } else { 0.0 };
@@ -645,18 +652,19 @@ impl Voice for Supersaw {
     fn render(&mut self, out: &mut [f32]) {
         let attack = 1.0 - (-1.0 / (0.008 * SR)).exp();
         let release = 1.0 - (-1.0 / (0.18 * SR)).exp();
+        let cut_step = (-1.0 / (0.35 * SR)).exp();
         const SPREAD: [f32; 6] = [-1.0, -0.6, -0.2, 0.2, 0.6, 1.0];
         for n in &mut self.notes {
             if n.env < 1e-5 && n.left == 0 {
                 continue;
             }
             let f = dsp::hz(n.pitch);
+            let mut cut_env = (-(n.age as f32) / (0.35 * SR)).exp();
             for [l, r] in out.as_chunks_mut::<2>().0 {
                 let on = n.left > 0;
                 n.left = n.left.saturating_sub(1);
                 let target = if on { n.loud } else { 0.0 };
                 n.env += (target - n.env) * if on { attack } else { release };
-                let s = n.age as f32 / SR;
                 n.age += 1;
                 let mut side = [0.0f32; 2];
                 for (i, (o, w)) in n.saws.iter_mut().zip(SPREAD).enumerate() {
@@ -665,7 +673,8 @@ impl Voice for Supersaw {
                         *v += x;
                     }
                 }
-                let cutoff = 600.0 + self.bright * (0.45 + 0.55 * (-s / 0.35).exp());
+                let cutoff = 600.0 + self.bright * (0.45 + 0.55 * cut_env);
+                cut_env *= cut_step;
                 let [fl, fr] = &mut n.filter;
                 let a = fl.tick(cutoff, 0.8, side[0]).low;
                 let b = fr.tick(cutoff, 0.8, side[1]).low;

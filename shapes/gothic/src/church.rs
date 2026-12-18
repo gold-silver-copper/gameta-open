@@ -1432,25 +1432,49 @@ impl Glazier {
     }
 }
 
-/// Glass and bars of stone in a window. `inside` is any point indoors.
-fn glaze(b: &mut Builder, p: &Plan, f: &Frame, w: &Window, inside: Vec3, seed: u8) {
-    let out = if f.z.dot(f.o - inside) >= 0.0 {
-        1.0
-    } else {
-        -1.0
-    };
-    let mut pane: Vec<Vec3> = w.hole.iter().map(|&p| f.at(p, 0.0)).collect();
-    if out < 0.0 {
+fn circle_bar(b: &mut Builder, f: &Frame, centre: Vec2, r: f32, n: usize, w: f32, d: f32) {
+    let mut pts = Vec::with_capacity(n);
+    for i in 0..n {
+        let a = i as f32 / n as f32 * TAU;
+        pts.push(f.at(centre + Vec2::new(a.cos(), a.sin()) * r, 0.0));
+    }
+    b.bar(&pts, f.z, w, d, true);
+}
+
+fn glaze_pane(
+    b: &mut Builder,
+    f: &Frame,
+    hole: &[Vec2],
+    inside: Vec3,
+    at: Vec2,
+    attrs: [u8; 4],
+) -> Vec<Vec3> {
+    let mut pane: Vec<Vec3> = hole.iter().map(|&q| f.at(q, 0.0)).collect();
+    let flip = f.z.dot(f.o - inside) < 0.0;
+    if flip {
         pane.reverse();
     }
-    let local = f.moved(w.x, w.sill, 0.0);
-    b.of_all([mat::GLASS, seed, 0, (w.hw * 20.0).min(255.0) as u8])
-        .tinted(WHITE);
-    b.mapped(local, |b| b.face(&pane));
+    b.of_all(attrs).tinted(WHITE);
+    b.mapped(f.moved(at.x, at.y, 0.0), |b| b.face(&pane));
+    if flip {
+        pane.reverse();
+    }
+    pane
+}
+
+/// Glass and bars of stone in a window. `inside` is any point indoors.
+fn glaze(b: &mut Builder, p: &Plan, f: &Frame, w: &Window, inside: Vec3, seed: u8) {
+    let pane = glaze_pane(
+        b,
+        f,
+        &w.hole,
+        inside,
+        Vec2::new(w.x, w.sill),
+        [mat::GLASS, seed, 0, (w.hw * 20.0).min(255.0) as u8],
+    );
     p.dress(b);
     b.fine(|b| {
-        let path = |pts: &[Vec2]| -> Vec<Vec3> { pts.iter().map(|&p| f.at(p, 0.0)).collect() };
-        b.bar(&path(&w.hole), f.z, 0.5, 0.24, true);
+        b.bar(&pane, f.z, 0.5, 0.24, true);
         if w.hw < 1.0 || p.period == Period::Romanesque {
             return;
         }
@@ -1458,15 +1482,22 @@ fn glaze(b: &mut Builder, p: &Plan, f: &Frame, w: &Window, inside: Vec3, seed: u
         let half = w.hw * 0.5;
         let spring = w.spring - 0.15 * w.hw;
         let rise = half * 1.5;
+        let curve = arch(half, rise, 6);
+        let mut head = Vec::with_capacity(curve.len());
         for side in [-1.0, 1.0] {
-            let head: Vec<Vec2> = arch(half, rise, 6)
-                .into_iter()
-                .map(|p| Vec2::new(w.x + side * half + p.x, spring + p.y))
-                .collect();
-            b.bar(&path(&head), f.z, 0.34, 0.18, false);
+            head.clear();
+            head.extend(
+                curve
+                    .iter()
+                    .map(|q| f.at(Vec2::new(w.x + side * half + q.x, spring + q.y), 0.0)),
+            );
+            b.bar(&head, f.z, 0.34, 0.18, false);
         }
         b.bar(
-            &path(&[Vec2::new(w.x, w.sill), Vec2::new(w.x, spring + 0.1)]),
+            &[
+                f.at(Vec2::new(w.x, w.sill), 0.0),
+                f.at(Vec2::new(w.x, spring + 0.1), 0.0),
+            ],
             f.z,
             0.34,
             0.2,
@@ -1474,13 +1505,7 @@ fn glaze(b: &mut Builder, p: &Plan, f: &Frame, w: &Window, inside: Vec3, seed: u
         );
         let r = 0.36 * w.hw;
         let y = (spring + rise * 0.72 + r).min(w.apex - r - 0.3);
-        b.bar(
-            &path(&circle(Vec2::new(w.x, y), r, 14)),
-            f.z,
-            0.34,
-            0.16,
-            true,
-        );
+        circle_bar(b, f, Vec2::new(w.x, y), r, 14, 0.34, 0.16);
     });
 }
 
@@ -2362,15 +2387,12 @@ fn cap(b: &mut Builder, p: &Plan, mid: Vec2, t: f32, y0: f32, len: f32, kind: Ca
             p.roofing(b);
             let c1 = c + Vec3::Y * (stage + 0.4);
             let (c2, c3) = (c1 + Vec3::Y * t * 0.22, c1 + Vec3::Y * t * 0.55);
-            b.taper(
-                &ring(c1, r + 0.3, 8, FRAC_PI_8),
-                &ring(c2, (r + 0.3) * 1.22, 8, FRAC_PI_8),
-            );
-            b.taper(
-                &ring(c2, (r + 0.3) * 1.22, 8, FRAC_PI_8),
-                &ring(c3, r * 0.35, 8, FRAC_PI_8),
-            );
-            b.cone(&ring(c3, r * 0.35, 8, FRAC_PI_8), tip);
+            let r1 = ring(c1, r + 0.3, 8, FRAC_PI_8);
+            let r2 = ring(c2, (r + 0.3) * 1.22, 8, FRAC_PI_8);
+            let r3 = ring(c3, r * 0.35, 8, FRAC_PI_8);
+            b.taper(&r1, &r2);
+            b.taper(&r2, &r3);
+            b.cone(&r3, tip);
         }
         Cap::Saddle => {
             let g = t * 0.9 - 0.3;
@@ -2807,24 +2829,27 @@ fn west_front(b: &mut Builder, p: &Plan, glass: &mut Glazier) {
         let centre = Vec2::new(zt, place(r));
         let hole = circle(centre, r, 32);
         let f = wall(b, p, a, c, w, (split, p.eaves), &hole);
-        let mut pane: Vec<Vec3> = hole.iter().map(|&q| f.at(q, 0.0)).collect();
-        if f.z.dot(f.o - inside) < 0.0 {
-            pane.reverse();
-        }
-        b.of_all([mat::GLASS, glass.next(), 1, (r * 20.0).min(255.0) as u8])
-            .tinted(WHITE);
-        b.mapped(f.moved(centre.x, centre.y, 0.0), |b| b.face(&pane));
+        let pane = glaze_pane(
+            b,
+            &f,
+            &hole,
+            inside,
+            centre,
+            [mat::GLASS, glass.next(), 1, (r * 20.0).min(255.0) as u8],
+        );
         p.dress(b);
         b.fine(|b| {
-            let path = |pts: &[Vec2]| -> Vec<Vec3> { pts.iter().map(|&q| f.at(q, 0.0)).collect() };
-            b.bar(&path(&hole), f.z, 0.6, 0.3, true);
-            b.bar(&path(&circle(centre, r * 0.16, 12)), f.z, 0.4, 0.2, true);
-            b.bar(&path(&circle(centre, r * 0.56, 24)), f.z, 0.4, 0.18, true);
+            b.bar(&pane, f.z, 0.6, 0.3, true);
+            circle_bar(b, &f, centre, r * 0.16, 12, 0.4, 0.2);
+            circle_bar(b, &f, centre, r * 0.56, 24, 0.4, 0.18);
             for k in 0..12 {
                 let a = k as f32 / 12.0 * TAU;
                 let dir = Vec2::new(a.cos(), a.sin());
                 b.bar(
-                    &path(&[centre + dir * r * 0.16, centre + dir * r * 0.56]),
+                    &[
+                        f.at(centre + dir * r * 0.16, 0.0),
+                        f.at(centre + dir * r * 0.56, 0.0),
+                    ],
                     f.z,
                     0.36,
                     0.16,
@@ -2832,7 +2857,7 @@ fn west_front(b: &mut Builder, p: &Plan, glass: &mut Glazier) {
                 );
                 let a = (k as f32 + 0.5) / 12.0 * TAU;
                 let eye = centre + Vec2::new(a.cos(), a.sin()) * r * 0.78;
-                b.bar(&path(&circle(eye, r * 0.19, 10)), f.z, 0.36, 0.14, true);
+                circle_bar(b, &f, eye, r * 0.19, 10, 0.36, 0.14);
             }
         });
         f
@@ -3550,12 +3575,12 @@ fn roofs(b: &mut Builder, p: &Plan) {
             ridge_roof(b, p, (west, p.wb - p.ow), (-hw, hw), p.eaves, p.ridge_n);
         }
         let wide = p.side(true) + 0.35;
-        let spans: Vec<(f32, f32)> = if p.three_roofs {
-            vec![(-wide, -hw), (-hw, hw), (hw, wide)]
+        let spans: &[(f32, f32)] = if p.three_roofs {
+            &[(-wide, -hw), (-hw, hw), (hw, wide)]
         } else {
-            vec![(-wide, wide)]
+            &[(-wide, wide)]
         };
-        for z in spans {
+        for &z in spans {
             let ridge = if p.three_roofs {
                 p.eaves + (z.1 - z.0) * 0.5 * 1.35
             } else {

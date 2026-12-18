@@ -97,7 +97,6 @@ impl super::Sim for Growth {
             self.first = t;
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let big = self.biggest();
         let since = if self.first < 0.0 { 99.0 } else { self.t - self.first };

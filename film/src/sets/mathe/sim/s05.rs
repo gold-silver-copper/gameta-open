@@ -140,7 +140,6 @@ impl super::Sim for Sieve {
         }
         self.t = t;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let done = self.crossed() as f32 / self.composites.max(1) as f32;
         let started: Vec<&(u32, f32, f32)> = self.sched.iter().filter(|s| s.1 <= self.t).collect();

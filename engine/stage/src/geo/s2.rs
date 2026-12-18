@@ -237,28 +237,26 @@ impl GeoLayer for Streamed {
             lv: [LevelU::NONE; LEVELS],
         };
         let need = self.need(cx.frame);
-        let want: Vec<Option<Want<Image>>> = match need.filter(|n| n.0 >= self.from) {
-            Some((top, lat, lon)) => (0..LEVELS)
-                .map(|i| {
-                    (top + i as u32 + 1)
-                        .checked_sub(LEVELS as u32)
-                        .filter(|z| *z >= 3)
-                        .map(|zoom| Want {
-                            pyramid: (self.source)(lat, lon, zoom),
-                            lat,
-                            lon,
-                            zoom,
-                        })
-                })
-                .collect(),
-            None => vec![None; LEVELS],
+        let want: [Option<Want<Image>>; LEVELS] = match need.filter(|n| n.0 >= self.from) {
+            Some((top, lat, lon)) => std::array::from_fn(|i| {
+                (top + i as u32 + 1)
+                    .checked_sub(LEVELS as u32)
+                    .filter(|z| *z >= 3)
+                    .map(|zoom| Want {
+                        pyramid: (self.source)(lat, lon, zoom),
+                        lat,
+                        lon,
+                        zoom,
+                    })
+            }),
+            None => [None; LEVELS],
         };
         let mut budget = UPLOADS;
-        let lv = self
-            .tiles
-            .update(cx.gpu, &want, &mut budget, cx.upload_until);
+        self.tiles
+            .update_into(cx.gpu, &want, &mut budget, cx.upload_until, &mut u.lv);
         // The finest window's share of its tiles, past the zoom it starts at.
-        let finest = lv
+        let finest = u
+            .lv
             .iter()
             .rev()
             .find(|v| v.a[0] >= 0.0)
@@ -273,9 +271,6 @@ impl GeoLayer for Streamed {
             (cx.dt * 2.0).clamp(0.0, 1.0)
         };
         self.shown += (target - self.shown) * rate;
-        for (l, v) in u.lv.iter_mut().zip(lv) {
-            *l = v;
-        }
         cx.gpu
             .queue
             .write_buffer(&self.buf, 0, bytemuck::bytes_of(&u));

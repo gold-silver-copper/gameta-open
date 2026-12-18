@@ -108,7 +108,6 @@ macro_rules! effect {
             }
         }
 
-        #[allow(dead_code)]
         impl $name {
             /// The node, each part keyed off its own input.
             pub const fn new() -> $crate::Fx<$name> {
@@ -129,6 +128,13 @@ macro_rules! effect {
                     $crate::port::<$name, $crate::unit::$unit>($crate::__effect_key!($part, $key $(, $val)?));
             )*)?
         }
+
+        const _: () = {
+            let _ = ($name::new, $name::keyed, $name::SIGNAL);
+            $($(
+                let _ = $name::$key;
+            )*)?
+        };
     };
 }
 

@@ -106,24 +106,52 @@ pub fn look(home: LatLon, home_alt: f64, p: LatLon, alt: f64) -> Look {
 }
 
 /// Is `p` inside the polygon `ring` (lat/lon vertices; even-odd, with
-/// longitudes taken round `p` so rings over the antimeridian work)?
+/// longitudes unwrapped continuously so rings over the antimeridian work)?
 pub fn inside(p: LatLon, ring: &[LatLon]) -> bool {
+    let (Some(first), Some(last)) = (ring.first(), ring.last()) else {
+        return false;
+    };
+    if ring.len() < 3 || !p.lat.is_finite() || !p.lon.is_finite() {
+        return false;
+    }
+    // Pass 1: unwrap longitudes continuously to find bounds and the final
+    // vertex's unwrapped longitude without allocating.
+    let (mut prev, mut x) = (first.lon, first.lon);
+    let (mut lo_x, mut hi_x) = (x, x);
+    let (mut lo_lat, mut hi_lat) = (first.lat, first.lat);
+    for q in ring.iter().skip(1) {
+        x += wrap_lon(q.lon - prev);
+        prev = q.lon;
+        lo_x = lo_x.min(x);
+        hi_x = hi_x.max(x);
+        lo_lat = lo_lat.min(q.lat);
+        hi_lat = hi_lat.max(q.lat);
+    }
+    if !(lo_lat..=hi_lat).contains(&p.lat) {
+        return false;
+    }
+    let mid = (lo_x + hi_x) * 0.5;
+    let px = mid + wrap_lon(p.lon - mid);
+    if !(lo_x..=hi_x).contains(&px) {
+        return false;
+    }
+    // Pass 2: even-odd ray cast in the same unwrapped coordinates.
     let mut hit = false;
-    let n = ring.len();
-    for i in 0..n {
-        let (Some(a), Some(b)) = (ring.get(i), ring.get((i + 1) % n)) else {
-            continue;
-        };
-        let (ax, bx) = (
-            p.lon + wrap_lon(a.lon - p.lon),
-            p.lon + wrap_lon(b.lon - p.lon),
-        );
-        if (a.lat > p.lat) != (b.lat > p.lat) {
-            let x = ax + (p.lat - a.lat) / (b.lat - a.lat) * (bx - ax);
-            if p.lon < x {
+    let mut b = (x, last.lat);
+    let (mut prev, mut ax) = (first.lon, first.lon);
+    for (i, q) in ring.iter().enumerate() {
+        if i > 0 {
+            ax += wrap_lon(q.lon - prev);
+            prev = q.lon;
+        }
+        let a = (ax, q.lat);
+        if (a.1 > p.lat) != (b.1 > p.lat) {
+            let cx = a.0 + (p.lat - a.1) * (b.0 - a.0) / (b.1 - a.1);
+            if cx > px {
                 hit = !hit;
             }
         }
+        b = a;
     }
     hit
 }
@@ -242,6 +270,8 @@ mod tests {
         ];
         assert!(inside(LatLon::new(5.0, 179.0), &date));
         assert!(inside(LatLon::new(5.0, -179.0), &date));
+        assert!(!inside(LatLon::new(5.0, 0.0), &date), "opposite side of earth");
+        assert!(!inside(LatLon::new(f64::NAN, 0.0), &date));
     }
 
     /// No place within the distance is ever left out: around home, near

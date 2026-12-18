@@ -161,13 +161,14 @@ impl Rocks {
         }
         for ((planes, smallest), draws) in passes.iter().zip(&mut self.draws) {
             for (shape, instance, at, size) in &self.placed {
-                let reach = Vec3::splat(*size * 1.6);
-                if 2.0 * size >= *smallest
-                    && at.distance(eye) < SEEN_PER_METRE * size
-                    && planes.sees_box(*at - reach, *at + reach)
-                    && let Some(list) = self.by_shape.get_mut(*shape)
-                {
-                    list.push(*instance);
+                let max_d = SEEN_PER_METRE * size;
+                if 2.0 * size >= *smallest && at.distance_squared(eye) < max_d * max_d {
+                    let reach = Vec3::splat(*size * 1.6);
+                    if planes.sees_box(*at - reach, *at + reach)
+                        && let Some(list) = self.by_shape.get_mut(*shape)
+                    {
+                        list.push(*instance);
+                    }
                 }
             }
             for (shape, list) in self.by_shape.iter_mut().enumerate() {

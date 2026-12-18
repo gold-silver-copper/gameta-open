@@ -79,7 +79,7 @@ pub(super) enum Kit {
     /// time and higher as the field fills in, and its lead singing.
     /// Its singers are saws in pairs, apart by the loss and in unison
     /// once it is learned, each through a vowel filter.
-    Field { pad: [[Osc; 2]; 4], vowels: [Formant; 4], gain: [Smoother; 4], line: Line, mouth: Formant },
+    Field { pad: [[Osc; 2]; 4], vowels: [Formant; 4], gain: [Smoother; 4], line: Line, mouth: Formant, tick: u8 },
     /// The galaxies: shimmering space pads, high stars twinkling the theme.
     Galaxies { pads: [Osc; 8], shimmer: [Osc; 4], line: Line },
     /// The CNN cathedral and its deep dream: a pipe organ, pedal and
@@ -94,7 +94,7 @@ pub(super) enum Kit {
     Engines { cars: [[Osc; 2]; 3], rpm: [Smoother; 3], tone: [Svf; 3], line: Line },
     /// The transformer: a vocoder's voice, a whisper of noise at first,
     /// then syllables sung on the theme.
-    Voice { formant: Formant, whisper: Formant, line: Line, vowel: Smoother, syllable: f32 },
+    Voice { formant: Formant, whisper: Formant, line: Line, vowel: Smoother, syllable: f32, tick: u8 },
     /// Diffusion: noise through resonators that ring into a chord.
     Diffusion { rings: [Svf; 5], tones: [Osc; 5], line: Line },
     /// Lenia: an ensemble swelling and breathing like its creatures, the
@@ -143,6 +143,7 @@ impl Kit {
                 gain: std::array::from_fn(|_| Smoother::new(SR, 1.2, 0.0)),
                 line: Line::new(0.06, 0.25, 0.6),
                 mouth: Formant::new(SR, 0.0),
+                tick: 0,
             },
             4 => Kit::Galaxies { pads: std::array::from_fn(|k| osc(k as u32)), shimmer: std::array::from_fn(|k| osc(20 + k as u32)), line: Line::new(0.02, 0.01, 2.5) },
             5 => {
@@ -174,7 +175,7 @@ impl Kit {
                 tone: std::array::from_fn(|_| Svf::new(SR, 400.0, 2.0)),
                 line: Line::new(0.04, 0.01, 0.1),
             },
-            9 => Kit::Voice { formant: Formant::new(SR, 0.0), whisper: Formant::new(SR, 2.0), line: Line::new(0.03, 0.02, 0.12), vowel: Smoother::new(SR, 0.04, 0.0), syllable: 0.0 },
+            9 => Kit::Voice { formant: Formant::new(SR, 0.0), whisper: Formant::new(SR, 2.0), line: Line::new(0.03, 0.02, 0.12), vowel: Smoother::new(SR, 0.04, 0.0), syllable: 0.0, tick: 0 },
             10 => Kit::Diffusion { rings: std::array::from_fn(|_| Svf::new(SR, 200.0, 1.0)), tones: std::array::from_fn(|k| osc(k as u32)), line: Line::new(0.05, 0.4, 1.0) },
             11 => {
                 let mut boom = Kick::new(SR, seed + 110);
@@ -334,9 +335,11 @@ impl Kit {
                 let [r0, r1] = r;
                 (d + h + r0 + 0.3 * r1, d + h + 0.3 * r0 + r1)
             }
-            Kit::Field { pad, vowels, gain, line, mouth } => {
+            Kit::Field { pad, vowels, gain, line, mouth, tick } => {
                 // A voice enters for each quarter of the field painted, each
                 // higher than the last: the choir rises, from "oo" to "ah".
+                let retune = (*tick & 63) == 0;
+                *tick = tick.wrapping_add(1);
                 let mut s = 0.0;
                 for (k, ((pair, vowel), g)) in pad.iter_mut().zip(vowels.iter_mut()).zip(gain.iter_mut()).enumerate() {
                     let on = g.next(if acc * 4.0 > k as f32 - 0.2 { 1.0 } else { 0.0 });
@@ -345,12 +348,16 @@ impl Kit {
                     let apart = 1.0 + 0.012 * tension * (1.0 + k as f32 * 0.3);
                     let [a, b] = pair;
                     let x = a.saw(f) + b.saw(f * apart);
-                    vowel.set(4.0 - 4.0 * acc, (f / 220.0).powf(0.15));
+                    if retune {
+                        vowel.set(4.0 - 4.0 * acc, (f / 220.0).powf(0.15));
+                    }
                     s += on * vowel.run(x);
                 }
                 let (f, e) = line.tick(t);
                 let [a, _, _] = &mut line.osc;
-                mouth.set(1.0 - acc, (f / 220.0).powf(0.15));
+                if retune {
+                    mouth.set(1.0 - acc, (f / 220.0).powf(0.15));
+                }
                 let l = 0.05 * e * mouth.run(a.saw(f));
                 (0.02 * s + l, 0.02 * s + l * 0.9)
             }
@@ -362,7 +369,7 @@ impl Kit {
                     let tone = OPEN.get(k % 5).copied().unwrap_or(0.0) + 12.0 * (k / 5) as f32;
                     let cents = (hash(k as u32, 5) - 0.5) * 30.0 * tension;
                     let sway = 0.5 + 0.5 * sin_turns(t * (0.05 + 0.03 * k as f32) + 0.13 * k as f32);
-                    let x = 0.02 * sway * o.sine(hz(root + tone) * (cents / 1200.0).exp2());
+                    let x = 0.02 * sway * o.sine(hz(root + tone + cents * 0.01));
                     let pan = k as f32 / 7.0;
                     l += x * (1.0 - pan);
                     r += x * pan;
@@ -469,18 +476,22 @@ impl Kit {
                 let lead = 0.04 * e * (a.saw(f) + b.saw(f * 1.005));
                 (l + lead, r + lead)
             }
-            Kit::Voice { formant, whisper, line, vowel, syllable } => {
+            Kit::Voice { formant, whisper, line, vowel, syllable, tick } => {
                 // The carrier: a buzz on the theme's note; the vowel moves
                 // with each syllable once it speaks; while the head is wrong
                 // it is mostly a whisper, its vowels at random.
+                let retune = (*tick & 63) == 0;
+                *tick = tick.wrapping_add(1);
                 let (f, e) = line.tick(t);
                 let [a, b, _] = &mut line.osc;
                 let buzz = a.saw(f) + 0.5 * b.saw(2.0 * f);
                 let speech = hash(*syllable as u32, 9) * 4.0;
                 let drift = 2.0 + 2.0 * sin_turns(t * 0.9);
                 let v = vowel.next(acc * speech + (1.0 - acc) * drift);
-                formant.set(v, 1.0);
-                whisper.set(4.0 - v, 1.0 + 0.2 * tension);
+                if retune {
+                    formant.set(v, 1.0);
+                    whisper.set(4.0 - v, 1.0 + 0.2 * tension);
+                }
                 let sung = 0.09 * e * formant.run(buzz * (1.0 - 0.7 * tension) + noise * 0.3 * tension);
                 let hush = 0.03 * tension * whisper.run(noise);
                 (sung + hush, sung + 0.8 * hush)

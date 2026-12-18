@@ -921,7 +921,11 @@ pub fn f16(x: f32) -> u16 {
 
 /// Floats as the bytes of a half-float texture.
 pub fn halves(data: &[f32]) -> Vec<u8> {
-    data.iter().flat_map(|v| f16(*v).to_le_bytes()).collect()
+    let mut out = Vec::with_capacity(data.len() * 2);
+    for &v in data {
+        out.extend_from_slice(&f16(v).to_le_bytes());
+    }
+    out
 }
 
 /// Copies `tex` into `buf` (stride `row`) and returns its mapped bytes.

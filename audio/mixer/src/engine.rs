@@ -55,7 +55,6 @@ pub mod fault {
 }
 
 /// What goes back to the host to be freed there (held only to be dropped).
-#[allow(dead_code)]
 pub(crate) enum Garbage {
     Plan(Plan),
     Node(Slot),
@@ -65,6 +64,17 @@ pub(crate) enum Garbage {
     /// garbage credit, so if the ring is full it waits in the pending list,
     /// and past that it is leaked (counted) rather than freed here.
     Edge(EdgeState),
+}
+
+impl Garbage {
+    pub(crate) fn free(self) {
+        match self {
+            Garbage::Plan(x) => drop(x),
+            Garbage::Node(x) => drop(x),
+            Garbage::Hit(x) => drop(x),
+            Garbage::Edge(x) => drop(x),
+        }
+    }
 }
 
 /// One held occurrence (its `Off` not yet delivered).
@@ -1470,6 +1480,39 @@ fn gather(
         slot.fading.fill(false);
     }
     for (j, e) in edges.iter().enumerate() {
+        let src_k = e.from as usize;
+        if let Target::Input(i) = e.into
+            && src_k != k
+            && slots
+                .get(k)
+                .and_then(|s| s.ins.get(j))
+                .is_some_and(|st| st.ring.is_empty() && st.env == Env::FULL)
+        {
+            let (src_slot, dst_slot) = if src_k < k {
+                let Some((lo, hi)) = slots.split_at_mut_checked(k) else {
+                    return;
+                };
+                (lo.get(src_k), hi.first_mut())
+            } else {
+                let Some((lo, hi)) = slots.split_at_mut_checked(src_k) else {
+                    return;
+                };
+                (hi.first(), lo.get_mut(k))
+            };
+            if let (Some(src), Some(dst)) = (
+                src_slot
+                    .and_then(|s| s.bufs.get(usize::from(e.buf)))
+                    .and_then(|b| b.get(a..a + m)),
+                dst_slot
+                    .and_then(|s| s.bufs.get_mut(usize::from(i)))
+                    .and_then(|b| b.get_mut(a..a + m)),
+            ) {
+                for (d, &s) in dst.iter_mut().zip(src) {
+                    *d += s;
+                }
+            }
+            continue;
+        }
         let mut x = [0.0f32; Q];
         copy_from(slots, fading, Src::Slot(e.from), e.buf, a, m, &mut x);
         let Some(slot) = slots.get_mut(k) else {
@@ -1583,14 +1626,22 @@ fn delay_read(slot: &mut Slot, a: usize, m: usize) {
     let Body::Delay { ring, pos } = body else {
         return;
     };
-    let d = ring.len().max(1);
-    if let Some(out) = bufs.get_mut(1).and_then(|b| b.get_mut(a..a + m)) {
-        for (i, o) in out.iter_mut().enumerate() {
-            *o = match ring.get((*pos + i) % d) {
-                Some(&v) => v,
-                None => 0.0,
-            };
-        }
+    let d = ring.len();
+    let Some(out) = bufs.get_mut(1).and_then(|b| b.get_mut(a..a + m)) else {
+        return;
+    };
+    if d == 0 {
+        out.fill(0.0);
+        return;
+    }
+    let first = m.min(d - *pos);
+    if let (Some(src), Some(dst)) = (ring.get(*pos..*pos + first), out.get_mut(..first)) {
+        dst.copy_from_slice(src);
+    }
+    if first < m
+        && let (Some(src), Some(dst)) = (ring.get(..m - first), out.get_mut(first..))
+    {
+        dst.copy_from_slice(src);
     }
 }
 
@@ -1600,12 +1651,19 @@ fn delay_write(slot: &mut Slot, a: usize, m: usize) {
     let Body::Delay { ring, pos } = body else {
         return;
     };
-    let d = ring.len().max(1);
+    let d = ring.len();
+    if d == 0 {
+        return;
+    }
     if let Some(input) = bufs.first().and_then(|b| b.get(a..a + m)) {
-        for (i, &x) in input.iter().enumerate() {
-            if let Some(r) = ring.get_mut((*pos + i) % d) {
-                *r = x;
-            }
+        let first = m.min(d - *pos);
+        if let (Some(src), Some(dst)) = (input.get(..first), ring.get_mut(*pos..*pos + first)) {
+            dst.copy_from_slice(src);
+        }
+        if first < m
+            && let (Some(src), Some(dst)) = (input.get(first..), ring.get_mut(..m - first))
+        {
+            dst.copy_from_slice(src);
         }
     }
     *pos = (*pos + m) % d;
@@ -1705,12 +1763,6 @@ fn process(
         return;
     };
     let id = slot.id;
-    let silent = slot
-        .bufs
-        .iter()
-        .take(slot.audio_in)
-        .flat_map(|b| b.get(a..a + m).into_iter().flatten())
-        .all(|&x| x == 0.0);
     let all = span(events, |e| e.node, id);
     let evs: &[Event] = if a == 0 && m == cx.n {
         all
@@ -1757,7 +1809,15 @@ fn process(
             b.fill(0.0);
         }
     }
-    if cx.skip && *dormant && evs.is_empty() && silent {
+    if cx.skip
+        && *dormant
+        && evs.is_empty()
+        && bufs
+            .iter()
+            .take(*audio_in)
+            .flat_map(|b| b.get(a..a + m).into_iter().flatten())
+            .all(|&x| x == 0.0)
+    {
         return;
     }
     let Body::Node(node) = body else {
@@ -1941,14 +2001,15 @@ impl Context for Lookup<'_> {
     }
 
     fn note_overrides(&self, occ: Occurrence, port: u16) -> bool {
-        let set = self.sets.iter().any(|x| x.occ == occ && x.port == port);
-        let row = self
-            .rows
+        if self.sets.iter().any(|x| x.occ == occ && x.port == port) {
+            return true;
+        }
+        self.rows
             .binary_search_by_key(&occ, |s| s.occ)
             .ok()
-            .and_then(|i| self.rows.get(i));
-        let curve = row.and_then(|s| self.lane?.curve(s.note?, port)).is_some();
-        set || curve
+            .and_then(|i| self.rows.get(i))
+            .and_then(|s| self.lane?.curve(s.note?, port))
+            .is_some()
     }
 
     fn hit(&self, hit: HitRef) -> Option<&(dyn Any + Send + Sync)> {

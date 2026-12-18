@@ -860,62 +860,26 @@ impl Nav {
                 at = visit.came;
             }
             cells.reverse();
-            if flank.is_some() {
-                // Keep flanking waypoints closer to cover (do not pull straight across threat LOS).
-                self.pull_flank(from, &cells, to, flank)
-            } else {
-                self.pull(from, &cells, to)
-            }
+            self.pull(from, &cells, to, flank.map(|(threat, _)| threat))
         });
         self.search = search;
         (path, opened)
     }
 
-    /// Pulls a flanking path straight only where the shortcut stays covered.
-    fn pull_flank(
-        &self,
-        from: Vec2,
-        cells: &[Vec2],
-        to: Vec2,
-        flank: Option<(Vec2, u32)>,
-    ) -> Vec<Vec2> {
-        let Some((threat, _)) = flank else {
-            return self.pull(from, cells, to);
-        };
+    /// The cells of a way pulled straight: from each corner, on to the
+    /// farthest next cell the way to is open (for flanking, keeping shortcuts
+    /// covered from `threat`).
+    fn pull(&self, from: Vec2, cells: &[Vec2], to: Vec2, threat: Option<Vec2>) -> Vec<Vec2> {
         let mut out = Vec::new();
         let mut anchor = from;
         let mut i = 0;
         while let Some(mut corner) = cells.get(i).copied() {
             while let Some(next) = cells.get(i + 1).copied().filter(|n| {
                 self.line_clear(anchor, *n)
-                    && (!self.grid_los(anchor.lerp(*n, 0.5), threat)
-                        || self.grid_los(corner, threat))
+                    && threat.is_none_or(|t| {
+                        !self.grid_los(anchor.lerp(*n, 0.5), t) || self.grid_los(corner, t)
+                    })
             }) {
-                corner = next;
-                i += 1;
-            }
-            out.push(corner);
-            anchor = corner;
-            i += 1;
-        }
-        if self.open(to) {
-            out.push(to);
-        }
-        out
-    }
-
-    /// The cells of a way pulled straight: from each corner, on to the
-    /// farthest next cell the way to is open.
-    fn pull(&self, from: Vec2, cells: &[Vec2], to: Vec2) -> Vec<Vec2> {
-        let mut out = Vec::new();
-        let mut anchor = from;
-        let mut i = 0;
-        while let Some(mut corner) = cells.get(i).copied() {
-            while let Some(next) = cells
-                .get(i + 1)
-                .copied()
-                .filter(|n| self.line_clear(anchor, *n))
-            {
                 corner = next;
                 i += 1;
             }

@@ -1033,8 +1033,11 @@ impl Gfx {
         };
         // While a world's land bakes: open sea under the sky, with the 2D
         // layer over it as always.
-        let land = shot.land.clone().unwrap_or_else(|| self.empty.clone());
-        self.land_groups(&land)?;
+        let land_key = shot.land.as_ref().map_or(self.empty.key, |l| l.key);
+        if !self.land.as_ref().is_some_and(|l| l.key == land_key) {
+            let land = shot.land.clone().unwrap_or_else(|| self.empty.clone());
+            self.land_groups(&land)?;
+        }
         self.targets(size);
         let (Some(t), Some(lt)) = (&self.targets, &self.land) else {
             return Ok(());
@@ -1162,10 +1165,12 @@ impl Gfx {
             pass.set_pipeline(pipe);
             pass.set_vertex_buffer(1, buf.slice(..));
             let half = crate::world::HALF;
+            let reach2 = reach * reach;
             let flat_view = view.map(|fwd| {
                 let flat = vec3(fwd.x, 0.0, fwd.z);
                 (flat, -bake::TILE * 0.75 * flat.length())
             });
+            let mut bound_detail: Option<bool> = None;
             for (k, &(start, n)) in props.tiles.iter().enumerate() {
                 if n == 0 {
                     continue;
@@ -1175,21 +1180,26 @@ impl Gfx {
                 let cz = -half + (tj as f32 + 0.5) * bake::TILE;
                 let dx = ((cx - at.x).abs() - bake::TILE * 0.5).max(0.0);
                 let dz = ((cz - at.z).abs() - bake::TILE * 0.5).max(0.0);
-                let near = (dx * dx + dz * dz).sqrt();
-                if near >= reach {
+                let d2 = dx * dx + dz * dz;
+                if d2 >= reach2 {
                     continue;
                 }
                 if let Some((flat, limit)) = flat_view
-                    && near > 0.0
+                    && d2 > 0.0
                     && vec3(cx - at.x, 0.0, cz - at.z).dot(flat) < limit
                 {
                     continue;
                 }
+                let near = d2.sqrt();
                 let share = (900.0 / near.max(1.0)).clamp(0.3, 1.0);
                 let n = ((n as f32 * share).ceil() as u32).min(n);
-                let mesh = if near < DETAIL { &meshes.0 } else { &meshes.1 };
-                pass.set_vertex_buffer(0, mesh.0.slice(..));
-                pass.set_index_buffer(mesh.1.slice(..), wgpu::IndexFormat::Uint32);
+                let detail = near < DETAIL;
+                let mesh = if detail { &meshes.0 } else { &meshes.1 };
+                if bound_detail != Some(detail) {
+                    pass.set_vertex_buffer(0, mesh.0.slice(..));
+                    pass.set_index_buffer(mesh.1.slice(..), wgpu::IndexFormat::Uint32);
+                    bound_detail = Some(detail);
+                }
                 pass.draw_indexed(0..mesh.2, 0, start..start + n);
             }
         };

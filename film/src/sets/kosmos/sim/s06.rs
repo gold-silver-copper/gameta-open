@@ -241,7 +241,6 @@ impl super::Sim for Collapse {
             self.lit = t;
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let mean = self
             .shells

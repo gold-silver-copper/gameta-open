@@ -167,12 +167,29 @@ impl Fonts {
 
     /// `s` broken into lines of at most `max` pixels.
     pub fn wrap(&self, s: &str, px: f32, w: Weight, max: f32) -> Vec<String> {
-        let space_w = self.width(" ", px, w);
+        let Some(face) = self.face(w) else {
+            return Vec::new();
+        };
+        let f = face.as_scaled(PxScale::from(px.round().max(1.0)));
+        let measure = |text: &str| {
+            let mut x = 0.0;
+            let mut prev = None;
+            for c in text.chars() {
+                let id = f.glyph_id(c);
+                if let Some(p) = prev {
+                    x += f.kern(p, id);
+                }
+                x += f.h_advance(id);
+                prev = Some(id);
+            }
+            x
+        };
+        let space_w = f.h_advance(f.glyph_id(' '));
         let mut lines = Vec::new();
         let mut line = String::new();
         let mut line_w = 0.0;
         for word in s.split_whitespace() {
-            let ww = self.width(word, px, w);
+            let ww = measure(word);
             if !line.is_empty() && line_w + space_w + ww > max {
                 lines.push(std::mem::replace(&mut line, word.to_string()));
                 line_w = ww;
@@ -193,7 +210,8 @@ impl Fonts {
 }
 
 struct TextCmd {
-    s: String,
+    start: usize,
+    end: usize,
     x: f32,
     y: f32,
     px: f32,
@@ -207,6 +225,8 @@ struct TextCmd {
 pub struct Paint {
     verts: Vec<Vert>,
     texts: Vec<(usize, TextCmd)>,
+    /// Single backing buffer for all text commands of the frame (reused across frames).
+    text_buf: String,
     pub fonts: Fonts,
     /// The photo shown (its key and JPEG), if any; [`Paint::photo`]
     /// places it.
@@ -223,6 +243,7 @@ impl Paint {
             fonts,
             verts: Vec::new(),
             texts: Vec::new(),
+            text_buf: String::new(),
             photo: None,
             fade: 0.0,
             shift: [0.0, 0.0],
@@ -232,6 +253,7 @@ impl Paint {
     pub fn clear(&mut self) {
         self.verts.clear();
         self.texts.clear();
+        self.text_buf.clear();
         self.photo = None;
         self.fade = 0.0;
         self.shift = [0.0, 0.0];
@@ -337,21 +359,48 @@ impl Paint {
 
     /// A circle's outline.
     pub fn ring(&mut self, c: [f32; 2], r: f32, width: f32, colour: [f32; 4]) {
-        let n = 40;
-        let mut prev = [c[0] + r, c[1]];
-        for i in 1..=n {
-            let (sin, cos) = (i as f32 / n as f32 * std::f32::consts::TAU).sin_cos();
-            let next = [c[0] + r * cos, c[1] + r * sin];
-            self.line(prev, next, width, colour);
+        const N: usize = 40;
+        if r <= 0.0 || self.verts.len() + N * 6 > MAX_VERTS {
+            return;
+        }
+        let col = srgb(self.tone(colour));
+        let [cx, cy] = [c[0] + self.shift[0], c[1] + self.shift[1]];
+        let hw = width * 0.5;
+        let v = |x: f32, y: f32| Vert {
+            pos: [x, y],
+            uv: [5e5, 5e5],
+            colour: col,
+            extra: [0.0, 0.0, 1e6, 1e6],
+        };
+        let mut prev = [cx + r, cy];
+        for i in 1..=N {
+            let (sin, cos) = (i as f32 / N as f32 * std::f32::consts::TAU).sin_cos();
+            let next = [cx + r * cos, cy + r * sin];
+            let (dx, dy) = (next[0] - prev[0], next[1] - prev[1]);
+            let len = (dx * dx + dy * dy).sqrt();
+            if len >= 0.01 {
+                let (nx, ny) = (-dy / len * hw, dx / len * hw);
+                let (p0, p1, p2, p3) = (
+                    v(prev[0] + nx, prev[1] + ny),
+                    v(next[0] + nx, next[1] + ny),
+                    v(prev[0] - nx, prev[1] - ny),
+                    v(next[0] - nx, next[1] - ny),
+                );
+                self.verts.extend([p0, p1, p2, p1, p3, p2]);
+            }
             prev = next;
         }
     }
 
     fn push_text(&mut self, s: &str, x: f32, y: f32, px: f32, w: Weight, colour: [f32; 4]) {
+        let start = self.text_buf.len();
+        self.text_buf.push_str(s);
+        let end = self.text_buf.len();
         self.texts.push((
             self.verts.len(),
             TextCmd {
-                s: s.to_string(),
+                start,
+                end,
                 x: x + self.shift[0],
                 y: y + self.shift[1],
                 px,
@@ -416,7 +465,8 @@ pub struct Ui {
     /// The atlas's packing: the shelf's x, y and height.
     shelf: [u32; 3],
     pixels: Vec<u8>,
-    dirty: bool,
+    /// Dirty atlas row range `[y0, y1)` awaiting GPU upload.
+    dirty_rows: Option<(u32, u32)>,
     tex: wgpu::Texture,
     ubuf: wgpu::Buffer,
     vbuf: wgpu::Buffer,
@@ -577,7 +627,7 @@ impl Ui {
             cache: HashMap::new(),
             shelf: [1, 1, 0],
             pixels: vec![0; (ATLAS * ATLAS) as usize],
-            dirty: true,
+            dirty_rows: Some((0, ATLAS)),
             tex,
             ubuf,
             vbuf,
@@ -611,7 +661,7 @@ impl Ui {
                     self.cache.clear();
                     self.pixels.fill(0);
                     self.shelf = [1, 1, 0];
-                    self.dirty = true;
+                    self.dirty_rows = Some((0, ATLAS));
                     return None;
                 }
                 let [sx, sy, _] = self.shelf;
@@ -624,7 +674,11 @@ impl Ui {
                 });
                 self.shelf[0] += gw + 1;
                 self.shelf[2] = self.shelf[2].max(gh);
-                self.dirty = true;
+                let y1 = (sy + gh).min(ATLAS);
+                self.dirty_rows = Some(match self.dirty_rows {
+                    Some((a, b)) => (a.min(sy), b.max(y1)),
+                    None => (sy, y1),
+                });
                 Some(Cached {
                     rect: [sx, sy, gw, gh],
                     off: [b.min.x.floor(), b.min.y.floor()],
@@ -635,7 +689,7 @@ impl Ui {
         out
     }
 
-    fn run(&mut self, t: &TextCmd) {
+    fn run(&mut self, text: &str, t: &TextCmd) {
         let Some(face) = self.fonts.face(t.w).cloned() else {
             return;
         };
@@ -647,7 +701,10 @@ impl Ui {
         let inv = 1.0 / ATLAS as f32;
         let mut pen = 0.0;
         let mut prev = None;
-        for ch in t.s.chars() {
+        for ch in text.chars() {
+            if self.out.len() + 6 > MAX_VERTS {
+                break;
+            }
             let id = f.glyph_id(ch);
             if let Some(p) = prev {
                 pen += f.kern(p, id);
@@ -719,27 +776,34 @@ impl Ui {
                 self.out.extend_from_slice(v);
             }
             at = (*i).max(at);
-            self.run(t);
+            if let Some(text) = paint.text_buf.get(t.start..t.end) {
+                self.run(text, t);
+            }
         }
         if let Some(v) = paint.verts.get(at..) {
             self.out.extend_from_slice(v);
         }
-        if self.dirty {
+        if let Some((y0, y1)) = self.dirty_rows.take()
+            && y1 > y0
+            && let Some(rows) = self.pixels.get((y0 * ATLAS) as usize..(y1 * ATLAS) as usize)
+        {
             queue.write_texture(
-                self.tex.as_image_copy(),
-                &self.pixels,
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d { x: 0, y: y0, z: 0 },
+                    ..self.tex.as_image_copy()
+                },
+                rows,
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(ATLAS),
-                    rows_per_image: Some(ATLAS),
+                    rows_per_image: Some(y1 - y0),
                 },
                 wgpu::Extent3d {
                     width: ATLAS,
-                    height: ATLAS,
+                    height: y1 - y0,
                     depth_or_array_layers: 1,
                 },
             );
-            self.dirty = false;
         }
         let u = [size[0] as f32, size[1] as f32, 0.0, 0.0];
         queue.write_buffer(&self.ubuf, 0, bytemuck::cast_slice(&u));

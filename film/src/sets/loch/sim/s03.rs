@@ -46,7 +46,6 @@ impl super::Sim for Beam {
         self.t = t;
         (self.fwhm, self.fov) = schedule(t, len);
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let d = 2.0 * super::s00::B_CRIT as f32;
         let beat = self.t * 2.0;

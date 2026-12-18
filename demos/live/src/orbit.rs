@@ -46,7 +46,7 @@ impl Orbit {
         // TEME to Earth-fixed: turn back by the sidereal angle.
         let (ex, ey) = (x * c + y * s, -x * s + y * c);
         let r = (ex * ex + ey * ey + z * z).sqrt().max(1.0);
-        let lat = (z / r).asin().to_degrees();
+        let lat = (z / r).clamp(-1.0, 1.0).asin().to_degrees();
         let lon = ey.atan2(ex).to_degrees();
         let alt_km = r - EARTH_KM;
         Some(Fix {

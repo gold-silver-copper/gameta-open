@@ -88,8 +88,9 @@ enum Gen {
     Noise {
         n: White,
         f: Svf,
-        f0: f32,
+        fc: f32,
         f1: f32,
+        step: f32,
         q: f32,
     },
     Saws {
@@ -192,6 +193,15 @@ fn ring_of(kind: Kind) -> f32 {
 impl Voice {
     fn new(e: &Ev, beat_s: f32, seed: u32) -> Voice {
         let f = hz(e.pitch);
+        let span = (e.len * beat_s * SR).max(1.0);
+        let noise = |init: f32, f0: f32, f1: f32, q: f32| Gen::Noise {
+            n: White::new(seed),
+            f: Svf::new(SR, init, q),
+            fc: f0,
+            f1,
+            step: (f1 / f0).powf(1.0 / span),
+            q,
+        };
         let sound = match e.kind {
             Kind::MusicBox => Gen::Fm {
                 op: FmPair::new(SR, 5.04),
@@ -280,27 +290,9 @@ impl Voice {
                 c.hit(e.vel);
                 Gen::Hat(c)
             }
-            Kind::Hiss => Gen::Noise {
-                n: White::new(seed),
-                f: Svf::new(SR, 6000.0, 1.0),
-                f0: 7000.0,
-                f1: 2500.0,
-                q: 0.9,
-            },
-            Kind::Wind => Gen::Noise {
-                n: White::new(seed),
-                f: Svf::new(SR, f, 3.0),
-                f0: f,
-                f1: f * 2.5,
-                q: 3.0,
-            },
-            Kind::Riser => Gen::Noise {
-                n: White::new(seed),
-                f: Svf::new(SR, 300.0, 4.0),
-                f0: 300.0,
-                f1: 9000.0,
-                q: 4.0,
-            },
+            Kind::Hiss => noise(6000.0, 7000.0, 2500.0, 0.9),
+            Kind::Wind => noise(f, f, f * 2.5, 3.0),
+            Kind::Riser => noise(300.0, 300.0, 9000.0, 4.0),
             Kind::Bass => saws([1.0, 0.0, 0.5], f * 6.0, f * 1.5, 0.12, 2.0, 0.0),
             Kind::Brass => saws([1.0, 1.0, 0.0], f * 1.2, f * 6.0, 0.15, 1.2, 0.004),
             Kind::Lead => saws([1.0, 0.6, 0.3], f * 5.0, f * 4.0, 0.3, 1.5, 0.012),
@@ -350,7 +342,7 @@ impl Voice {
             gl: l,
             gr: r,
             verb: e.verb,
-            span: (e.len * beat_s * SR).max(1.0),
+            span,
         }
     }
 
@@ -403,13 +395,20 @@ impl Voice {
             Gen::Noise {
                 n,
                 f: filt,
-                f0,
+                fc,
                 f1,
+                step,
                 q,
             } => {
                 let p = (t / self.span).min(1.0);
-                let fc = *f0 * (*f1 / *f0).powf(p);
-                let y = filt.tick(fc, *q, n.sample()).band;
+                let cur = if t < self.span {
+                    let c = *fc;
+                    *fc *= *step;
+                    c
+                } else {
+                    *f1
+                };
+                let y = filt.tick(cur, *q, n.sample()).band;
                 if self.kind == Kind::Riser {
                     y * (0.2 + 0.8 * p)
                 } else {

@@ -6,19 +6,52 @@
 
 use crate::astro::clock;
 use crate::wx::{Hazard, HazardKind, Metar, TafPeriod};
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::sync::OnceLock;
+
+/// Appends `x` rounded to an integer with thousands commas ("2,500") to `out`.
+pub fn write_thousands(out: &mut String, x: f64) {
+    if !x.is_finite() {
+        out.push('0');
+        return;
+    }
+    let n = x.round() as i64;
+    if n < 0 {
+        out.push('-');
+    }
+    let mut v = n.unsigned_abs();
+    let mut buf = [0u8; 26];
+    let mut idx = buf.len();
+    let mut group = 0u8;
+    loop {
+        if group == 3 {
+            idx -= 1;
+            if let Some(slot) = buf.get_mut(idx) {
+                *slot = b',';
+            }
+            group = 0;
+        }
+        idx -= 1;
+        if let Some(slot) = buf.get_mut(idx) {
+            *slot = b'0' + (v % 10) as u8;
+        }
+        v /= 10;
+        group += 1;
+        if v == 0 {
+            break;
+        }
+    }
+    if let Some(s) = buf.get(idx..).and_then(|b| std::str::from_utf8(b).ok()) {
+        out.push_str(s);
+    }
+}
 
 /// "2,500".
 pub fn thousands(x: f64) -> String {
-    let n = x.round() as i64;
-    let digits = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if n < 0 { format!("-{out}") } else { out }
+    let mut out = String::with_capacity(16);
+    write_thousands(&mut out, x);
+    out
 }
 
 /// The sixteen-point compass in words: 270 -> "west", 300 -> "west-northwest".
@@ -52,35 +85,40 @@ pub fn wind(dir: Option<f64>, kt: Option<f64>, gust: Option<f64>) -> Option<Stri
     if kt < 0.5 {
         return Some("calm".into());
     }
-    let gust = gust
-        .map(|g| format!(", gusting {g:.0}"))
-        .unwrap_or_default();
-    Some(match dir {
-        Some(d) => format!("wind from the {} at {kt:.0} knots{gust}", direction(d)),
-        None => format!("wind variable at {kt:.0} knots{gust}"),
-    })
+    let mut out = String::with_capacity(48);
+    match dir {
+        Some(d) => {
+            let _ = write!(out, "wind from the {} at {kt:.0} knots", direction(d));
+        }
+        None => {
+            let _ = write!(out, "wind variable at {kt:.0} knots");
+        }
+    }
+    if let Some(g) = gust {
+        let _ = write!(out, ", gusting {g:.0}");
+    }
+    Some(out)
 }
 
 /// A cloud layer: ("FEW", 2500) -> "few clouds at 2,500 feet".
 pub fn cloud(cover: &str, base_ft: Option<f64>) -> String {
-    let at = base_ft
-        .map(|b| format!(" at {} feet", thousands(b)))
-        .unwrap_or_default();
-    match cover {
-        "SKC" | "CLR" | "NCD" | "NSC" => "clear sky".into(),
-        "CAVOK" => "clear, good visibility".into(),
-        "FEW" => format!("few clouds{at}"),
-        "SCT" => format!("scattered clouds{at}"),
-        "BKN" => format!("broken clouds{at}"),
-        "OVC" => format!("overcast{at}"),
-        "VV" | "OVX" => format!(
-            "sky hidden{}",
-            base_ft
-                .map(|b| format!(", can see up {} feet", thousands(b)))
-                .unwrap_or_default()
-        ),
-        other => format!("{other}{at}"),
+    let (head, prefix) = match cover {
+        "SKC" | "CLR" | "NCD" | "NSC" => return "clear sky".into(),
+        "CAVOK" => return "clear, good visibility".into(),
+        "FEW" => ("few clouds", " at "),
+        "SCT" => ("scattered clouds", " at "),
+        "BKN" => ("broken clouds", " at "),
+        "OVC" => ("overcast", " at "),
+        "VV" | "OVX" => ("sky hidden", ", can see up "),
+        other => (other, " at "),
+    };
+    let mut out = String::from(head);
+    if let Some(b) = base_ft {
+        out.push_str(prefix);
+        write_thousands(&mut out, b);
+        out.push_str(" feet");
     }
+    out
 }
 
 /// METAR present weather in words: "-RA BR" -> "light rain, mist";
@@ -172,6 +210,8 @@ pub fn flight_category(
     ceiling_ft: Option<f64>,
     visibility_mi: Option<f64>,
 ) -> Option<&'static str> {
+    let ceiling_ft = ceiling_ft.filter(|x| x.is_finite());
+    let visibility_mi = visibility_mi.filter(|x| x.is_finite());
     if ceiling_ft.is_none() && visibility_mi.is_none() {
         return None;
     }
@@ -204,7 +244,7 @@ pub fn ceiling(clouds: &[(String, Option<f64>)]) -> Option<f64> {
     clouds
         .iter()
         .filter(|(c, _)| matches!(c.as_str(), "BKN" | "OVC" | "VV" | "OVX"))
-        .filter_map(|(_, b)| *b)
+        .filter_map(|(_, b)| (*b).filter(|x| x.is_finite()))
         .min_by(f64::total_cmp)
 }
 
@@ -326,24 +366,40 @@ impl Hazard {
             _ => "",
         };
         let mut s = format!("{severity}{}", hazard_name(&self.hazard));
-        let ft = |x: f64| format!("{} feet", thousands(x));
         match (self.base_ft, self.top_ft) {
-            (Some(b), Some(t)) => s.push_str(&format!(" from {} to {}", thousands(b), ft(t))),
-            (None, Some(t)) => s.push_str(&format!(" from the ground to {}", ft(t))),
-            (Some(b), None) => s.push_str(&format!(" above {}", ft(b))),
+            (Some(b), Some(t)) => {
+                s.push_str(" from ");
+                write_thousands(&mut s, b);
+                s.push_str(" to ");
+                write_thousands(&mut s, t);
+                s.push_str(" feet");
+            }
+            (None, Some(t)) => {
+                s.push_str(" from the ground to ");
+                write_thousands(&mut s, t);
+                s.push_str(" feet");
+            }
+            (Some(b), None) => {
+                s.push_str(" above ");
+                write_thousands(&mut s, b);
+                s.push_str(" feet");
+            }
             (None, None) => {}
         }
         if let Some(to) = self.to {
-            s.push_str(&format!(", until {} UTC", hm(to)));
+            let _ = write!(s, ", until {} UTC", hm(to));
         }
         let kind = match self.kind {
             HazardKind::Sigmet => "SIGMET",
-            HazardKind::Airmet => "AIRMET",
-            HazardKind::GAirmet => "AIRMET",
+            HazardKind::Airmet | HazardKind::GAirmet => "AIRMET",
             HazardKind::IntlSigmet => "international SIGMET",
         };
-        s.push_str(&format!(" ({kind})"));
-        join(vec![s])
+        let _ = write!(s, " ({kind})");
+        let mut c = s.chars();
+        match c.next() {
+            Some(f) => f.to_uppercase().chain(c).collect(),
+            None => s,
+        }
     }
 }
 
@@ -413,17 +469,38 @@ const PLANES: &str = include_str!("planes.dat");
 /// interest rules know ("C17"). The feeds' own
 /// description (`Aircraft::type_name`) covers the rest.
 pub fn type_name(icao: &str) -> Option<&'static str> {
-    let code = icao.trim().to_ascii_uppercase();
-    PLANES
-        .lines()
-        .find_map(|l| {
+    static TABLE: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        let mut m = HashMap::with_capacity(300);
+        for l in PLANES.lines() {
             // Names may hold commas; the codes are the last two fields.
             let mut f = l.rsplitn(3, ',').map(|s| s.trim_matches('"'));
-            let icao = f.next()?;
-            let _iata = f.next()?;
-            (icao == code).then(|| f.next()).flatten()
-        })
-        .or_else(|| crate::traffic::unusual_type(&code))
+            if let (Some(code), Some(_iata), Some(name)) = (f.next(), f.next(), f.next())
+                && !code.is_empty()
+            {
+                m.entry(code).or_insert(name);
+            }
+        }
+        m
+    });
+    let trimmed = icao.trim();
+    let mut buf = [0u8; 16];
+    let lookup = if trimmed.is_ascii() && trimmed.len() <= buf.len() {
+        for (d, &b) in buf.iter_mut().zip(trimmed.as_bytes()) {
+            *d = b.to_ascii_uppercase();
+        }
+        let s = std::str::from_utf8(buf.get(..trimmed.len()).unwrap_or(&[])).unwrap_or("");
+        return table
+            .get(s)
+            .copied()
+            .or_else(|| crate::traffic::unusual_type(s));
+    } else {
+        trimmed.to_ascii_uppercase()
+    };
+    table
+        .get(lookup.as_str())
+        .copied()
+        .or_else(|| crate::traffic::unusual_type(&lookup))
 }
 
 #[cfg(test)]
@@ -466,7 +543,13 @@ mod tests {
         assert_eq!(flight_category(Some(800.0), Some(10.0)), Some("IFR"));
         assert_eq!(flight_category(Some(5000.0), Some(0.5)), Some("LIFR"));
         assert_eq!(flight_category(None, None), None);
-        let clouds = vec![("FEW".into(), Some(500.0)), ("BKN".into(), Some(1200.0))];
+        assert_eq!(flight_category(Some(f64::NAN), None), None);
+        assert_eq!(flight_category(Some(f64::NAN), Some(2.0)), Some("IFR"));
+        let clouds = vec![
+            ("FEW".into(), Some(500.0)),
+            ("BKN".into(), Some(f64::NAN)),
+            ("BKN".into(), Some(1200.0)),
+        ];
         assert_eq!(ceiling(&clouds), Some(1200.0), "few clouds are no ceiling");
     }
 

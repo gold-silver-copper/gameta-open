@@ -74,7 +74,6 @@ impl super::Sim for Topo {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let (stage, p, laps, ev) = story(self.t, self.len);
         let s = (self.t / self.len.max(1.0)).clamp(0.0, 1.0);

@@ -49,7 +49,7 @@ impl<V> Asks<V> {
         match self.have.get_mut(key) {
             Some((a, at, asked)) => {
                 *asked = t;
-                let a = copy(a);
+                let a = a.clone();
                 if t - *at > life
                     && !matches!(a, Answer::Pending)
                     && !self.queue.iter().any(|q| q == key)
@@ -60,8 +60,17 @@ impl<V> Asks<V> {
             }
             None => {
                 self.have.insert(key.to_string(), (Answer::Pending, t, t));
-                self.queue.push_back(key.to_string());
-                self.queue.truncate(32);
+                self.queue.push_front(key.to_string());
+                while self.queue.len() > 32 {
+                    if let Some(evicted) = self.queue.pop_back()
+                        && self
+                            .have
+                            .get(&evicted)
+                            .is_some_and(|(a, _, _)| matches!(a, Answer::Pending))
+                    {
+                        self.have.remove(&evicted);
+                    }
+                }
                 Answer::Pending
             }
         }
@@ -90,14 +99,6 @@ impl<V> Asks<V> {
 
     fn len(&self) -> usize {
         self.have.len()
-    }
-}
-
-fn copy<V>(a: &Answer<V>) -> Answer<V> {
-    match a {
-        Answer::Pending => Answer::Pending,
-        Answer::Unknown => Answer::Unknown,
-        Answer::Known(v) => Answer::Known(v.clone()),
     }
 }
 
@@ -1119,6 +1120,18 @@ mod tests {
         assert_eq!(k, "32.700,-117.200");
         assert_eq!(unkey(&k), Some(LatLon::new(32.7, -117.2)));
         assert_eq!(key(LatLon::new(0.0, 190.0), 0.5), "0.000,-170.000");
+    }
+
+    #[test]
+    fn asks_queue_overflow_does_not_strand_pending_keys() {
+        let mut a: Asks<u32> = Asks::new(100.0, 1000.0);
+        for i in 0..40 {
+            assert_eq!(a.get(&format!("k{i}"), 0.0), Answer::Pending);
+        }
+        assert_eq!(a.next().as_deref(), Some("k39"), "newest request served first");
+        // Evicted pending key k0 was removed so re-asking enqueues it again.
+        assert_eq!(a.get("k0", 1.0), Answer::Pending);
+        assert_eq!(a.next().as_deref(), Some("k0"));
     }
 
     #[test]

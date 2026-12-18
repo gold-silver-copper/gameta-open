@@ -83,13 +83,8 @@ pub fn place(
                 && r[1] + r[3] <= size[1] as f32
         };
         let spot = tries.iter().map(|t| [t[0], t[1], w, h]).find(|r| {
-            fits(r)
-                && !boxes.iter().any(|b| {
-                    overlaps(
-                        &[r[0] - pad, r[1] - pad, r[2] + pad * 2.0, r[3] + pad * 2.0],
-                        b,
-                    )
-                })
+            let padded = [r[0] - pad, r[1] - pad, r[2] + pad * 2.0, r[3] + pad * 2.0];
+            fits(r) && !boxes.iter().any(|b| overlaps(&padded, b))
         });
         if let Some(r) = spot {
             boxes.push(r);

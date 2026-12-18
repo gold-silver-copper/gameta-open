@@ -8,6 +8,39 @@
 //! can stand for the world, and a [`Journey`] picks, for a camera at an
 //! altitude, the layer that shows it and how far into a hand-off it is.
 
+/// Linear interpolation from `a` to `b` by `u`.
+pub fn lerp(a: f64, b: f64, u: f64) -> f64 {
+    a + (b - a) * u
+}
+
+/// Hermite smoothstep from `a` to `b` at `x` (0..1).
+pub fn smooth(a: f64, b: f64, x: f64) -> f64 {
+    if a == b {
+        return if x < a { 0.0 } else { 1.0 };
+    }
+    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// Single-precision linear interpolation from `a` to `b` by `u`.
+pub fn lerp32(a: f32, b: f32, u: f32) -> f32 {
+    a + (b - a) * u
+}
+
+/// Single-precision Hermite smoothstep from `a` to `b` at `x` (0..1).
+pub fn smooth32(a: f32, b: f32, x: f32) -> f32 {
+    if a == b {
+        return if x < a { 0.0 } else { 1.0 };
+    }
+    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// Unit vector on the globe for `(lat, lon)` degrees.
+pub fn globe_dir(lat: f64, lon: f64) -> glam::DVec3 {
+    V3::from_array(Geodetic::new(lat, lon, 0.0).to_globe())
+}
+
 /// The Earth's mean radius, metres.
 pub const EARTH_RADIUS_M: f64 = 6_371_000.0;
 /// The obliquity of the ecliptic (J2000), radians.
@@ -258,6 +291,69 @@ impl Camera {
     pub fn place(&self) -> Geodetic {
         Geodetic::from_globe(self.space.to_globe(self.eye).to_array())
     }
+
+    /// Globe orbit camera over `(lat, lon)` at `dist` Earth radii, looking at `target`.
+    pub fn orbit_at(lat: f64, lon: f64, dist: f64, target: V3, fov: f64) -> Camera {
+        Camera::look(
+            Space::Globe,
+            globe_dir(lat, lon) * dist,
+            target,
+            V3::Y,
+            fov,
+            (dist - 1.0).max(0.002) * 0.2,
+            None,
+        )
+    }
+
+    /// Globe orbit camera over `(lat, lon)` at `dist` Earth radii, looking at the centre.
+    pub fn orbit(lat: f64, lon: f64, dist: f64, fov: f64) -> Camera {
+        Camera::orbit_at(lat, lon, dist, V3::ZERO, fov)
+    }
+
+    /// Precomputed screen projector for `size` pixels (avoids recomputing `view_proj` per label).
+    pub fn projector(&self, size: [u32; 2]) -> Projector {
+        let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
+        Projector {
+            vp: self.view_proj(aspect),
+            w: size[0] as f32,
+            h: size[1] as f32,
+        }
+    }
+
+    /// Where `p` (in the camera's space) falls on a `size` frame, if in front and inside NDC `(-1..1)`.
+    pub fn project(&self, p: V3, size: [u32; 2]) -> Option<(f32, f32)> {
+        self.projector(size).project(p, 1.0)
+    }
+
+    /// Like [`Camera::project`], restricting NDC to `(-limit..limit)`.
+    pub fn project_inset(&self, p: V3, size: [u32; 2], limit: f32) -> Option<(f32, f32)> {
+        self.projector(size).project(p, limit)
+    }
+
+    /// Whether `p` is on the globe's near side from this camera (always true outside [`Space::Globe`]).
+    pub fn facing(&self, p: V3) -> bool {
+        !matches!(self.space, Space::Globe) || p.normalize_or(V3::Y).dot(self.eye - p) > 0.0
+    }
+}
+
+/// Precomputed view-projection helper for projecting many world points onto a frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Projector {
+    vp: glam::Mat4,
+    w: f32,
+    h: f32,
+}
+
+impl Projector {
+    pub fn project(&self, p: V3, limit: f32) -> Option<(f32, f32)> {
+        let c = self.vp * p.as_vec3().extend(1.0);
+        if c.w <= 0.0 {
+            return None;
+        }
+        let (x, y) = (c.x / c.w, c.y / c.w);
+        ((-limit..limit).contains(&x) && (-limit..limit).contains(&y))
+            .then_some(((x * 0.5 + 0.5) * self.w, (0.5 - y * 0.5) * self.h))
+    }
 }
 
 /// A scene that can stand for the world over a band of camera altitudes.
@@ -416,5 +512,20 @@ mod tests {
             path.windows(2).all(|w| matches!(w, [a, b] if b < a)),
             "{path:?}"
         );
+    }
+
+    #[test]
+    fn math_and_projection_helpers() {
+        assert_eq!(lerp(2.0, 6.0, 0.25), 3.0);
+        assert_eq!(smooth(0.0, 1.0, 0.5), 0.5);
+        assert_eq!(smooth(1.0, 1.0, 1.0), 1.0);
+        assert_eq!(smooth(1.0, 1.0, 0.5), 0.0);
+        assert_eq!(smooth32(0.0, 1.0, 0.5), 0.5);
+        let cam = Camera::orbit(0.0, 0.0, 3.0, 45.0);
+        let front = globe_dir(0.0, 0.0);
+        let back = globe_dir(0.0, 180.0);
+        assert!(cam.facing(front) && !cam.facing(back));
+        let (x, y) = cam.project(front, [1920, 1080]).unwrap();
+        assert!((x - 960.0).abs() < 1.0 && (y - 540.0).abs() < 1.0);
     }
 }

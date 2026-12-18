@@ -143,6 +143,10 @@ pub struct Terrain {
     pipeline: wgpu::RenderPipeline,
     water_pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
+    /// Scratch buffers reused across frames in `prepare`.
+    drawn_bounds: Vec<(Key, f32, f32)>,
+    coarse_bounds: Vec<(Key, f32, f32)>,
+    up_keys: Vec<Key>,
 }
 
 /// The chunks: being built, on their way to the GPU, and drawn.
@@ -186,6 +190,9 @@ impl Terrain {
             pipeline,
             water_pipeline,
             shadow_pipeline,
+            drawn_bounds: Vec::new(),
+            coarse_bounds: Vec::new(),
+            up_keys: Vec::new(),
         })
     }
 
@@ -251,43 +258,43 @@ impl Terrain {
         } = &mut self.stream;
         slots.begin_draws();
         // The chunks drawn, looked up once.
-        let drawn: Vec<(Key, &Chunk)> = drawn
-            .iter()
-            .filter_map(|k| Some((*k, chunks.get(k)?)))
-            .collect();
-        let mut coarse: Vec<(Key, &Chunk)> = Vec::new();
-        let mut up: Vec<Key> = Vec::new();
+        self.drawn_bounds.clear();
+        self.drawn_bounds.extend(
+            drawn
+                .iter()
+                .filter_map(|k| chunks.get(k).map(|c| (*k, c.lo, c.hi))),
+        );
         for (planes, texel) in passes {
             let quad = CHUNK / QUADS as f32;
             let level = (2.0 * texel / quad).max(1.0).log2().floor() as u8;
-            let these = if level == 0 {
-                &drawn
+            let these: &[(Key, f32, f32)] = if level == 0 {
+                &self.drawn_bounds
             } else {
                 // A coarser chunk not drawn (given up on) leaves its fine ones drawn.
-                up.clear();
-                up.extend(drawn.iter().map(|(k, _)| k.at_least(level)));
-                up.sort_unstable();
-                up.dedup();
-                coarse.clear();
-                for &a in &up {
+                self.up_keys.clear();
+                self.up_keys.extend(self.drawn_bounds.iter().map(|(k, _, _)| k.at_least(level)));
+                self.up_keys.sort_unstable();
+                self.up_keys.dedup();
+                self.coarse_bounds.clear();
+                for &a in &self.up_keys {
                     if let Some(c) = chunks.get(&a) {
-                        coarse.push((a, c));
+                        self.coarse_bounds.push((a, c.lo, c.hi));
                     } else {
-                        coarse.extend(
-                            drawn
+                        self.coarse_bounds.extend(
+                            self.drawn_bounds
                                 .iter()
-                                .filter(|(d, _)| d.at_least(level) == a)
+                                .filter(|(d, _, _)| d.at_least(level) == a)
                                 .copied(),
                         );
                     }
                 }
-                &coarse
+                &self.coarse_bounds
             };
             slots.pass(
                 these
                     .iter()
-                    .filter(|(key, chunk)| visible(planes, *key, chunk))
-                    .map(|(key, _)| *key),
+                    .filter(|&&(key, lo, hi)| visible_bounds(planes, key, lo, hi))
+                    .map(|&(key, _, _)| key),
             );
         }
         slots.finish_draws(gpu);
@@ -421,11 +428,15 @@ impl Stream {
 
 /// Whether any of chunk `key` lies inside `planes`.
 fn visible(planes: &Frustum, key: Key, chunk: &Chunk) -> bool {
+    visible_bounds(planes, key, chunk.lo, chunk.hi)
+}
+
+fn visible_bounds(planes: &Frustum, key: Key, lo_y: f32, hi_y: f32) -> bool {
     let (x, z) = key.origin();
     let s = key.size();
     // The skirt hangs below the lowest vertex.
-    let lo = Vec3::new(x, chunk.lo - skirt(s), z);
-    let hi = Vec3::new(x + s, chunk.hi, z + s);
+    let lo = Vec3::new(x, lo_y - skirt(s), z);
+    let hi = Vec3::new(x + s, hi_y, z + s);
     planes.sees_box(lo, hi)
 }
 
@@ -450,17 +461,17 @@ fn select(eye: Vec3, built: &dyn Fn(Key) -> Option<(f32, f32)>) -> Selection {
         let split = key.distance(eye, lo, hi) < key.size() * SPLIT;
         match key.children() {
             Some(children) if split => {
-                let missing: Vec<Key> = children
-                    .iter()
-                    .copied()
-                    .filter(|&c| built(c).is_none())
-                    .collect();
-                if missing.is_empty() {
+                let before = out.wanted.len();
+                for child in children {
+                    if built(child).is_none() {
+                        out.wanted.push(child);
+                    }
+                }
+                if out.wanted.len() == before {
                     for child in children {
                         walk(child, eye, built, out);
                     }
                 } else {
-                    out.wanted.extend(missing);
                     out.drawn.push(key);
                 }
             }

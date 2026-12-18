@@ -89,7 +89,7 @@ impl Kit {
             let tone = OPEN.get(k % 5).copied().unwrap_or(0.0) + if k >= 5 { 12.0 } else { 0.0 };
             let cents = (hash(k as u32, 6) - 0.5) * (6.0 + 20.0 * tension);
             let sway = 0.6 + 0.4 * sin_turns(t * (0.04 + 0.023 * k as f32) + 0.17 * k as f32);
-            let x = on * sway * (0.7 * o.sine(hz(root + tone) * (cents / 1200.0).exp2()) + 0.3 * o.tri(0.0));
+            let x = on * sway * (0.7 * o.sine(hz(root + tone + cents * 0.01)) + 0.3 * o.tri(0.0));
             let pan = 0.5 + (k as f32 / 7.0 - 0.5) * (0.3 + 0.7 * acc);
             l += x * (1.0 - pan);
             r += x * pan;
@@ -109,8 +109,8 @@ impl Kit {
             self.click = if self.index == PULSAR { 0.6 + 0.4 * acc } else { event * event };
         }
         let c = fall(&mut self.click, 0.004);
-        let tick = c * (self.tick.outputs(noise).band + 0.5 * sin_turns(t * hz(root + 48.0)));
-        let tick = 0.25 * tick;
+        let band = self.tick.outputs(noise).band;
+        let tick = if c > 1e-6 { 0.25 * c * (band + 0.5 * sin_turns(t * hz(root + 48.0))) } else { 0.0 };
 
         // The supernova's roar: swelling with the explosion (its scene's
         // accuracy and events), elsewhere only on the greatest events.

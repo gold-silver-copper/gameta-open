@@ -510,7 +510,7 @@ impl Scene for Gfx {
         if std::mem::take(&mut self.fresh) {
             enc.clear_buffer(&self.part_buf, 0, None);
         }
-        for (i, (u, _)) in frame.looks.iter().enumerate() {
+        for (i, (u, _)) in frame.looks.iter().take(MAX_VIEWS).enumerate() {
             gpu.queue.write_buffer(&self.view_buf, i as u64 * VIEW_STRIDE, bytemuck::bytes_of(u));
         }
         if let Some(p) = &frame.poly {

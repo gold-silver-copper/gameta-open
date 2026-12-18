@@ -144,7 +144,6 @@ impl super::Sim for Echo {
             }
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         metrics(self.t, self.len, self.mean(), self.spins.iter().filter(|(v, _)| v[2] < 0.0).count() as f32 / CPU_N as f32)
     }

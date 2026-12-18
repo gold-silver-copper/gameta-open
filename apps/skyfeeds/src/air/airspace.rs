@@ -151,21 +151,27 @@ impl Airspace {
 
 /// "SAN DIEGO CLASS B" as "San Diego Class B".
 pub fn title(s: &str) -> String {
-    s.split_whitespace()
-        .map(|w| {
-            if w.len() <= 1
-                || w.chars().any(|c| c.is_ascii_digit())
-                || w.contains('-') && w.len() <= 6
-            {
-                return w.to_string();
-            }
+    let mut out = String::with_capacity(s.len());
+    for (i, w) in s.split_whitespace().enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        if w.len() <= 1
+            || w.chars().any(|c| c.is_ascii_digit())
+            || w.contains('-') && w.len() <= 6
+        {
+            out.push_str(w);
+        } else {
             let mut c = w.chars();
-            c.next().map_or_else(String::new, |f| {
-                f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase()
-            })
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+            if let Some(f) = c.next() {
+                out.extend(f.to_uppercase());
+                for ch in c {
+                    out.extend(ch.to_lowercase());
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The tiles round `centre` within `radius_nm`, nearest first, at most
@@ -229,10 +235,14 @@ pub fn sua_url(tile: (i32, i32)) -> String {
     )
 }
 
-fn faa_limit(p: &Value, which: &str) -> Limit {
-    let val = num(p.get(format!("{which}_VAL").as_str())).unwrap_or(0.0);
-    let uom = string(p.get(format!("{which}_UOM").as_str()));
-    let code = string(p.get(format!("{which}_CODE").as_str()));
+fn str_prop<'a>(p: &'a Value, key: &str) -> Option<&'a str> {
+    p.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+}
+
+fn faa_limit(p: &Value, (k_val, k_uom, k_code): (&str, &str, &str)) -> Limit {
+    let val = num(p.get(k_val)).unwrap_or(0.0);
+    let uom = str_prop(p, k_uom);
+    let code = str_prop(p, k_code);
     // -9998: up to (not including) Class A, which starts at 18,000 feet.
     if val <= -9000.0 {
         return Limit {
@@ -240,7 +250,7 @@ fn faa_limit(p: &Value, which: &str) -> Limit {
             datum: Datum::Msl,
         };
     }
-    match (uom.as_deref(), code.as_deref()) {
+    match (uom, code) {
         (Some("FL"), _) => Limit {
             feet: val * 100.0,
             datum: Datum::Standard,
@@ -278,8 +288,8 @@ fn faa(
                 name: string(p.get("NAME")).unwrap_or_default(),
                 kind: kind(p)?,
                 shape,
-                floor: faa_limit(p, "LOWER"),
-                ceiling: faa_limit(p, "UPPER"),
+                floor: faa_limit(p, ("LOWER_VAL", "LOWER_UOM", "LOWER_CODE")),
+                ceiling: faa_limit(p, ("UPPER_VAL", "UPPER_UOM", "UPPER_CODE")),
                 hours: string(p.get("TIMESOFUSE")).or_else(|| string(p.get("WKHR_RMK"))),
                 controller: string(p.get("CONT_AGENT")),
                 source: "FAA",
@@ -291,14 +301,14 @@ fn faa(
 /// The FAA's class airspace answer.
 pub fn parse_class(bytes: &[u8]) -> Result<Vec<Airspace>, String> {
     faa(bytes, "faa class airspace", |p| {
-        string(p.get("CLASS"))?.chars().next().map(Kind::Class)
+        str_prop(p, "CLASS")?.chars().next().map(Kind::Class)
     })
 }
 
 /// The FAA's special-use airspace answer.
 pub fn parse_sua(bytes: &[u8]) -> Result<Vec<Airspace>, String> {
     faa(bytes, "faa special use airspace", |p| {
-        Some(match string(p.get("TYPE_CODE"))?.as_str() {
+        Some(match str_prop(p, "TYPE_CODE")? {
             "R" => Kind::Restricted,
             "P" => Kind::Prohibited,
             "W" => Kind::Warning,

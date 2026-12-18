@@ -145,7 +145,6 @@ impl super::Sim for Ergo {
             self.advance(next);
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let n = self.ps.len().max(1) as f32;
         let pro = self.ps.iter().filter(|p| p.dphidt > 0.0).count() as f32 / n;

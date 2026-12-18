@@ -1634,7 +1634,7 @@ impl GeoLayer for Airport {
         let eye_h = (cam.eye.length() - 1.0) * EARTH_M;
         let s = sun_g.dot(g);
         let [sw, sh] = cx.frame.size;
-        let focal = f64::from(sh) / 2.0 / (cam.fov.to_radians() / 2.0).tan();
+        let focal = f64::from(sh.max(1)) / 2.0 / (cam.fov.to_radians() / 2.0).tan().max(1e-6);
         let u = AirU {
             m: DMat4::from_mat3(m).as_mat4().to_cols_array_2d(),
             at: [at.x as f32, at.y as f32, at.z as f32, cx.fade * w as f32],

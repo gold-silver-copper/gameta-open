@@ -16,10 +16,10 @@ use crate::sky::{
 };
 use engine::clock::Clock;
 use engine::gfx::{Glyph, PostU, Stage, View};
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line};
 use engine::layers::GlobeU;
 use engine::music::Levels;
-use engine::world::{Camera, Space};
+use engine::world::{Camera, Space, lerp, smooth};
 use glam::{DMat3, DVec3};
 
 // ---------------------------------------------------------------- the world
@@ -128,15 +128,6 @@ fn double_shadow(jd: f64) -> (Vec<usize>, f64) {
 
 // ---------------------------------------------------------------- helpers
 
-fn smooth(e0: f64, e1: f64, x: f64) -> f64 {
-    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
-fn lerp(a: f64, b: f64, t: f64) -> f64 {
-    a + (b - a) * t
-}
-
 fn v3(v: DVec3) -> [f32; 4] {
     [v.x as f32, v.y as f32, v.z as f32, 0.0]
 }
@@ -158,19 +149,19 @@ fn tonight(hour: f64) -> f64 {
     astro::julian(2026, 11, 14, 0.0) + hour / 24.0
 }
 
-fn clock(jd: f64) -> String {
+fn clock(jd: f64) -> Line {
     let (y, m, d, h) = astro::calendar(jd);
     let mins = (h * 60.0).round() as i64;
-    format!(
+    Line::of(format_args!(
         "{y}-{m:02}-{d:02} {:02}:{:02} UT",
         (mins / 60).min(23),
         mins % 60
-    )
+    ))
 }
 
-fn date(jd: f64) -> String {
+fn date(jd: f64) -> Line {
     let (y, m, d, _) = astro::calendar(jd);
-    format!("{y}-{m:02}-{d:02}")
+    Line::of(format_args!("{y}-{m:02}-{d:02}"))
 }
 
 /// How the sky's brightness limits what can be seen: the faintest
@@ -754,7 +745,7 @@ pub fn frame(clock: Clock, size: [u32; 2], world: &World, levels: &Levels) -> Fr
             st + 0.5,
             0.8,
         );
-        let n = format!("{:02}/{:02}", index, SCENES.len() - 2);
+        let n = Line::of(format_args!("{:02}/{:02}", index, SCENES.len() - 2));
         let nw = hud.width(&n, 2.4);
         hud.text_at(
             &n,
@@ -976,8 +967,8 @@ fn s_first_light(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     let a = ((k.local / 0.5).min(1.0)) as f32;
     let lines = [
         clock(jd),
-        format!("SUN ALT {:+.1}", l.sun_alt),
-        format!("LIMIT MAG {:.1}", limiting_mag(l.sun_alt, 1.0)),
+        Line::of(format_args!("SUN ALT {:+.1}", l.sun_alt)),
+        Line::of(format_args!("LIMIT MAG {:.1}", limiting_mag(l.sun_alt, 1.0))),
     ];
     for (i, s) in lines.iter().enumerate() {
         let w = hud.width(s, 2.0);
@@ -994,7 +985,7 @@ fn s_first_light(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     if let Some(px) = cam.px_of(moon, k.w, k.h) {
         let phase = (1.0 - astro::separation(moon, l.sun).cos()) * 50.0;
         hud.label(
-            &format!("MOON {phase:.0}% LIT"),
+            &Line::of(format_args!("MOON {phase:.0}% LIT")),
             px,
             1.6,
             [1.0, 1.0, 0.9, a * 0.8],
@@ -1068,7 +1059,7 @@ fn planet_labels(k: &Ctx, cam: &Cam, hud: &mut Hud, jd: f64, alpha: f32, start: 
             && px[1] > 80.0
             && px[1] < k.h - 220.0
         {
-            let s = format!("{} {:.1}AU", p.name(), g.length());
+            let s = Line::of(format_args!("{} {:.1}AU", p.name(), g.length()));
             hud.label(&s, px, 1.8, [1.5, 1.2, 0.6, alpha], start);
         }
     }
@@ -1189,7 +1180,7 @@ fn s_planets(k: &Ctx, out: &mut Out, hud: &mut Hud) {
         planet_labels(k, &cam, hud, jd, 1.0, st + 0.8);
         star_labels(k, &cam, hud, 1.5, 0.8, st + 1.2);
         let sep = astro::separation(jup, astro::planet_geocentric(Planet::Mars, jd)) / DEG;
-        let s = format!("{}  MARS-JUPITER {:.2} DEG", clock(jd), sep);
+        let s = Line::of(format_args!("{}  MARS-JUPITER {:.2} DEG", clock(jd), sep));
         let w = hud.width(&s, 2.0);
         hud.text_at(
             &s,
@@ -1253,7 +1244,7 @@ fn s_planets(k: &Ctx, out: &mut Out, hud: &mut Hud) {
         let x = rect[0] * k.w;
         let y = (rect[1] + rect[3]) * k.h + 12.0 * hud.unit;
         hud.text_at(
-            &format!("{}  {:.0}% LIT", date(jd), lit),
+            &Line::of(format_args!("{}  {:.0}% LIT", date(jd), lit)),
             x,
             y,
             2.0,
@@ -1314,11 +1305,11 @@ fn s_retrograde(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     out.push_view(&cam, &l, k, full(), sky_draw(k.world.catalogue), 0..0);
     for (g, d, prograde) in turns.iter().skip(1) {
         if let Some(px) = cam.px_of(*g, k.w, k.h) {
-            let s = format!(
+            let s = Line::of(format_args!(
                 "{} {}",
                 if *prograde { "DIRECT" } else { "RETROGRADE" },
                 date(*d)
-            );
+            ));
             hud.label(
                 &s,
                 [px[0], px[1] + 26.0 * hud.unit],
@@ -1417,13 +1408,13 @@ fn s_eclipse(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     let st = (k.t - k.local) as f32;
     let lines = [
         clock(jd),
-        format!("SUN COVERED {:.1}%", (1.0 - light) * 100.0),
-        format!(
+        Line::of(format_args!("SUN COVERED {:.1}%", (1.0 - light) * 100.0)),
+        Line::of(format_args!(
             "MOON {:.2}' / SUN {:.2}'",
             moon_r(jd) / DEG * 60.0,
             sun_r(jd) / DEG * 60.0
-        ),
-        format!("SUN ALT {:+.1}", l.sun_alt),
+        )),
+        Line::of(format_args!("SUN ALT {:+.1}", l.sun_alt)),
     ];
     for (i, s) in lines.iter().enumerate() {
         let w = hud.width(s, 2.0);
@@ -1530,9 +1521,9 @@ fn s_precession(k: &Ctx, out: &mut Out, hud: &mut Hud) {
         }
     }
     let ys = if year < 0.0 {
-        format!("{} BC", (-year).round() as i64 + 1)
+        Line::of(format_args!("{} BC", (-year).round() as i64 + 1))
     } else {
-        format!("AD {}", year.round() as i64)
+        Line::of(format_args!("AD {}", year.round() as i64))
     };
     let w = hud.width(&ys, 5.0);
     hud.text_at(
@@ -1673,17 +1664,17 @@ fn s_earthrise(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     // ground below, in the Moon's own frame (libration included).
     let east = pole.cross(mer);
     let below = (cam_pos - moon).normalize();
-    let blat = below.dot(pole).asin() / DEG;
+    let blat = below.dot(pole).clamp(-1.0, 1.0).asin() / DEG;
     let blon = below.dot(east).atan2(below.dot(mer)) / DEG;
     let lines = [
-        format!("EARTH {:.0}% LIT / {:.0} KM AWAY", lit, cam_pos.length()),
-        format!(
+        Line::of(format_args!("EARTH {:.0}% LIT / {:.0} KM AWAY", lit, cam_pos.length())),
+        Line::of(format_args!(
             "OVER {:.1}{} {:.1}{} / LRO LROC + LOLA RELIEF",
             blat.abs(),
             if blat >= 0.0 { "N" } else { "S" },
             blon.abs(),
             if blon >= 0.0 { "E" } else { "W" }
-        ),
+        )),
     ];
     for (i, s) in lines.iter().enumerate() {
         let w = hud.width(s, 2.0);
@@ -1777,7 +1768,7 @@ fn s_orrery(k: &Ctx, out: &mut Out, hud: &mut Hud) {
         let m = astro::planet_magnitude(*p, jd).min(1.0) - 2.5 * f64::from(pulse);
         out.star(pos, m - 1.8, (pos - cam_pos).length().max(1e-3), rgb);
         if let Some(px) = cam.px_of(pos - cam_pos, k.w, k.h) {
-            let lab = format!(
+            let lab = Line::of(format_args!(
                 "{} {:.1}{}",
                 p.name(),
                 if period < 1000.0 {
@@ -1786,7 +1777,7 @@ fn s_orrery(k: &Ctx, out: &mut Out, hud: &mut Hud) {
                     period / 365.25
                 },
                 if period < 1000.0 { "D" } else { "Y" }
-            );
+            ));
             hud.label(
                 &lab,
                 px,
@@ -1884,7 +1875,7 @@ fn s_saturn(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     );
     let st = (k.t - k.local) as f32;
     let tilt = 90.0 - astro::separation(pole, -sun_dir) / DEG;
-    let s = format!("RINGS TILTED {:+.1} DEG TO THE SUN", tilt);
+    let s = Line::of(format_args!("RINGS TILTED {:+.1} DEG TO THE SUN", tilt));
     let w = hud.width(&s, 2.0);
     hud.text_at(
         &s,
@@ -1948,13 +1939,13 @@ fn s_leaving(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     if let Some(px) = cam.px_of(-cam_pos, k.w, k.h) {
         let au = dist_pc / AU_PC;
         let s = if au < 2000.0 {
-            format!("THE SUN FROM {au:.0} AU")
+            Line::of(format_args!("THE SUN FROM {au:.0} AU"))
         } else {
-            format!(
+            Line::of(format_args!(
                 "THE SUN FROM {:.2} PC / {:.1} LIGHT YEARS",
                 dist_pc,
                 dist_pc * 3.2616
-            )
+            ))
         };
         hud.label(&s, px, 2.0, [1.5, 1.3, 0.8, 1.0], st + 0.3);
     }
@@ -2026,9 +2017,9 @@ fn s_neighbourhood(k: &Ctx, out: &mut Out, hud: &mut Hud) {
         if let Some(px) = cam.px_of(*p - cam_pos, k.w, k.h) {
             let ly = p.length() * 3.2616;
             let s = if name.is_empty() {
-                format!("{ly:.0} LY")
+                Line::of(format_args!("{ly:.0} LY"))
             } else {
-                format!("{name} {ly:.0} LY")
+                Line::of(format_args!("{name} {ly:.0} LY"))
             };
             hud.label(
                 &s,
@@ -2048,8 +2039,9 @@ fn s_neighbourhood(k: &Ctx, out: &mut Out, hud: &mut Hud) {
         .filter(|s| s.2 <= 3.6)
         .map(|s| s.0.length() * 3.2616)
         .fold((f64::MAX, 0.0f64), |(a, b), d| (a.min(d), b.max(d)));
-    let note =
-        format!("ONE FIGURE ON THE SKY: ITS STARS LIE {near:.0} TO {far:.0} LIGHT YEARS AWAY");
+    let note = Line::of(format_args!(
+        "ONE FIGURE ON THE SKY: ITS STARS LIE {near:.0} TO {far:.0} LIGHT YEARS AWAY"
+    ));
     hud.text_at(
         &note,
         60.0 * hud.unit,
@@ -2131,7 +2123,7 @@ fn s_galaxy(k: &Ctx, out: &mut Out, hud: &mut Hud) {
             st + 7.0,
         );
     }
-    let s = format!("{:.1} KPC ABOVE THE DISC", height / 1000.0);
+    let s = Line::of(format_args!("{:.1} KPC ABOVE THE DISC", height / 1000.0));
     let w = hud.width(&s, 2.0);
     hud.text_at(
         &s,
@@ -2224,10 +2216,10 @@ fn s_hole(k: &Ctx, out: &mut Out, hud: &mut Hud) {
             );
         }
     }
-    let s = format!(
+    let s = Line::of(format_args!(
         "{:.0} SCHWARZSCHILD RADII / ISCO 3 RS / PHOTON RING 1.5 RS / THIN DISC MODEL",
         dist
-    );
+    ));
     let w = hud.width(&s, 1.8);
     hud.text_at(
         &s,
@@ -2351,7 +2343,7 @@ fn s_jupiter(k: &Ctx, out: &mut Out, hud: &mut Hud) {
             let name = astro::GALILEANS.get(i).copied().unwrap_or("");
             let period = periods.get(i).copied().unwrap_or(0.0);
             hud.label(
-                &format!("{name} {period:.2} D"),
+                &Line::of(format_args!("{name} {period:.2} D")),
                 px,
                 1.6,
                 [
@@ -2380,8 +2372,8 @@ fn s_jupiter(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     );
     let lines = [
         clock(jd),
-        format!("{:.0} JUPITER RADII OUT", dist / rj),
-        "CLOUDS: CASSINI MAP, DECEMBER 2000".to_string(),
+        Line::of(format_args!("{:.0} JUPITER RADII OUT", dist / rj)),
+        Line::from("CLOUDS: CASSINI MAP, DECEMBER 2000"),
     ];
     for (i, s) in lines.iter().enumerate() {
         let w = hud.width(s, 2.0);
@@ -2410,14 +2402,13 @@ fn s_jupiter(k: &Ctx, out: &mut Out, hud: &mut Hud) {
         0.6,
     );
     if u > 0.62 {
-        let names: Vec<&str> = who
+        let mut names = who
             .iter()
-            .filter_map(|&i| astro::GALILEANS.get(i).copied())
-            .collect();
-        let s = if names.len() > 1 {
-            format!("{}: TWO SHADOWS ON JUPITER", names.join(" AND "))
-        } else {
-            format!("{}'S SHADOW ON JUPITER", names.join(""))
+            .filter_map(|&i| astro::GALILEANS.get(i).copied());
+        let a = names.next().unwrap_or("");
+        let s = match names.next() {
+            Some(b) => Line::of(format_args!("{a} AND {b}: TWO SHADOWS ON JUPITER")),
+            None => Line::of(format_args!("{a}'S SHADOW ON JUPITER")),
         };
         hud.centred(&s, hud.h * 0.12, 3.0, [1.5, 1.3, 0.9, 1.0], st + 7.6, 1.0);
     }
@@ -2727,14 +2718,14 @@ pub fn explore(e: &mut Explore, now: Clock, song: Clock, size: [u32; 2], world: 
         -100.0,
         0.5,
     );
-    let s = format!(
+    let s = Line::of(format_args!(
         "{}  x{:.0}  AZ {:03.0} ALT {:+03.0} FOV {:.0}",
         clock(e.jd),
         e.warp,
         e.az,
         e.alt,
         e.fov
-    );
+    ));
     hud.text_at(
         &s,
         60.0 * u,

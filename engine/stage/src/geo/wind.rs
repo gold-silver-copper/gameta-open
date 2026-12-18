@@ -85,11 +85,10 @@ impl Wind {
             topology: wgpu::PrimitiveTopology::LineList,
             ..PipeDesc::scene(gpu, "wind", &pl, &module, "vs_wind", "fs_wind")
         });
-        let parts = gpu.buffer(
+        let parts = gpu.empty(
             "wind particles",
             wgpu::BufferUsages::STORAGE,
-            bytemuck::cast_slice(&vec![[0f32; 4]; MAX as usize]),
-            16,
+            u64::from(MAX) * 16,
         );
         let sampler = linear_sampler(gpu, true);
         Wind {
@@ -121,19 +120,25 @@ impl Wind {
         }
         let n = grid.size[0] as usize * grid.size[1] as usize;
         let ch = grid.channels as usize;
-        let uv: Vec<f32> = (0..n)
-            .flat_map(|i| {
-                [
-                    grid.values.get(i * ch).copied().unwrap_or(0.0),
-                    grid.values.get(i * ch + 1).copied().unwrap_or(0.0),
-                ]
-            })
-            .collect();
+        let packed: Vec<f32>;
+        let uv: &[f32] = if ch == 2 && grid.values.len() == n * 2 {
+            &grid.values
+        } else {
+            packed = (0..n)
+                .flat_map(|i| {
+                    [
+                        grid.values.get(i * ch).copied().unwrap_or(0.0),
+                        grid.values.get(i * ch + 1).copied().unwrap_or(0.0),
+                    ]
+                })
+                .collect();
+            &packed
+        };
         let tex = gpu.upload(
             "wind field",
             grid.size,
             wgpu::TextureFormat::Rg16Float,
-            &halves(&uv),
+            &halves(uv),
         );
         let view = tex.create_view(&Default::default());
         let group = |layout: &wgpu::BindGroupLayout| {
@@ -181,6 +186,9 @@ impl GeoLayer for Wind {
         let Some((cs, _)) = &self.groups else {
             return;
         };
+        if self.count == 0 {
+            return;
+        }
         let mut pass = cx.enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("wind step"),
             timestamp_writes: None,
@@ -197,6 +205,9 @@ impl GeoLayer for Wind {
         let Some((_, group)) = &self.groups else {
             return;
         };
+        if self.count == 0 {
+            return;
+        }
         pass.set_pipeline(&self.pipe);
         pass.set_bind_group(2, group, &[]);
         pass.draw(0..SEGS * 2, 0..self.count);

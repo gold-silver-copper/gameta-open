@@ -156,7 +156,6 @@ impl super::Sim for Modes {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let e = efolds(self.t, self.len);
         let kexit = K0 * e.exp();

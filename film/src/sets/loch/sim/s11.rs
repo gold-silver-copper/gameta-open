@@ -29,7 +29,6 @@ impl super::Sim for Finale {
         self.t = t;
         self.len = len.max(1.0);
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let d = distance(self.t, self.len);
         let bars = self.t / 2.0;

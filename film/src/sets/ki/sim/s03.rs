@@ -262,7 +262,6 @@ impl super::Sim for Stand {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let mse = self.mse();
         let psnr = -10.0 * mse.log10();

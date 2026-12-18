@@ -325,7 +325,6 @@ impl super::Sim for Descent {
         }
         self.t = t;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let losses = self.losses();
         let mean = losses.iter().sum::<f32>() / WALKERS as f32;

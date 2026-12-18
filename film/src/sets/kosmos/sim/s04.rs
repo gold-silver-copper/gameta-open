@@ -268,7 +268,6 @@ impl super::Sim for Bubbles {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let f = self.filled();
         let s = (self.t / self.len.max(1.0)).clamp(0.0, 1.0);

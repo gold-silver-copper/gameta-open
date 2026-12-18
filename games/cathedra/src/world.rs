@@ -225,7 +225,7 @@ fn pieces(meshes: &[&Mesh], cut: fn(Vec3) -> [i32; 3], drawn: &mut Drawn) -> Vec
     }
     // The same order every time, whatever the map's.
     let mut cut: Vec<([i32; 3], Mesh)> = open.into_iter().map(|(c, o)| (c, o.mesh)).collect();
-    cut.sort_by_key(|(cell, _)| *cell);
+    cut.sort_unstable_by_key(|(cell, _)| *cell);
     cut.into_iter()
         .map(|(_, mesh)| {
             let (lo, hi) = mesh.vertices.iter().fold(

@@ -353,21 +353,8 @@ impl Model {
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &LIGHT_ATTRS,
         })];
-        let add = wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::One,
-            dst_factor: wgpu::BlendFactor::One,
-            operation: wgpu::BlendOperation::Add,
-        };
-        let keep = wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::Zero,
-            dst_factor: wgpu::BlendFactor::One,
-            operation: wgpu::BlendOperation::Add,
-        };
         let light_pipe = gpu.pipeline(PipeDesc {
-            blend: Some(wgpu::BlendState {
-                color: add,
-                alpha: keep,
-            }),
+            blend: crate::gfx::additive(),
             depth: depth(false),
             buffers: &lb,
             ..PipeDesc::scene(gpu, "model lights", &pl, &module, "vs_light", "fs_light")

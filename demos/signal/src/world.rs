@@ -11,9 +11,7 @@ use glam::DVec3;
 /// How far above the surface the cables are drawn (Earth radii).
 pub const LIFT: f64 = 1.0008;
 
-pub fn dir(lat: f64, lon: f64) -> DVec3 {
-    DVec3::from_array(engine::world::Geodetic::new(lat, lon, 0.0).to_globe())
-}
+pub use engine::world::globe_dir as dir;
 
 /// A polyline with distances (km) along it, to find a point at any
 /// distance.

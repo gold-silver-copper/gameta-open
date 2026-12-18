@@ -115,24 +115,24 @@ fn recent(track: &Track, t0: f64) -> Vec<TrailPoint> {
 /// The signed turning (degrees, clockwise positive) along `pts`, over
 /// segments at least 300 m long.
 pub fn turning(pts: &[TrailPoint]) -> f64 {
-    let mut legs = Vec::new();
+    let mut total = 0.0;
+    let mut prev_bearing: Option<f64> = None;
     let mut from: Option<LatLon> = None;
     for p in pts {
         match from {
             None => from = Some(p.pos),
             Some(f) if geo::distance(f, p.pos) >= 300.0 => {
-                legs.push(geo::bearing(f, p.pos));
+                let b = geo::bearing(f, p.pos);
+                if let Some(a) = prev_bearing {
+                    total += (b - a + 540.0).rem_euclid(360.0) - 180.0;
+                }
+                prev_bearing = Some(b);
                 from = Some(p.pos);
             }
             _ => {}
         }
     }
-    legs.windows(2)
-        .map(|w| match w {
-            [a, b] => (b - a + 540.0).rem_euclid(360.0) - 180.0,
-            _ => 0.0,
-        })
-        .sum()
+    total
 }
 
 /// The airports `a` could be using, nearest six: big aircraft (ADS-B
@@ -191,8 +191,8 @@ pub fn analyse(
     let speed = a.speed.unwrap_or(0.0);
     // Vertical speed: reported, else from the last two minutes of trail.
     let vs = a.vertical_rate.unwrap_or_else(|| {
-        let back: Vec<&TrailPoint> = pts.iter().filter(|p| p.t >= a.seen - 120.0).collect();
-        match (back.first(), back.last()) {
+        let mut back = pts.iter().filter(|p| p.t >= a.seen - 120.0);
+        match (back.next(), back.next_back()) {
             (Some(f), Some(l)) if l.t - f.t > 20.0 => (l.alt - f.alt) / (l.t - f.t),
             _ => 0.0,
         }
@@ -239,7 +239,8 @@ pub fn analyse(
     // A go-around: down from 500 feet higher to under 1,000 feet near an
     // airport without touching down, then 500 feet up again (a take-off
     // first seen in the air climbs, but never came down).
-    let last10: Vec<&TrailPoint> = pts.iter().filter(|p| p.t >= t - 600.0).collect();
+    let start10 = pts.partition_point(|p| p.t < t - 600.0);
+    let last10 = pts.get(start10..).unwrap_or(&[]);
     let go_around = !last10.iter().any(|p| p.alt <= 0.0)
         && last10
             .iter()
@@ -251,8 +252,8 @@ pub fn analyse(
             })
             .min_by(|x, y| x.1.alt.total_cmp(&y.1.alt))
             .is_some_and(|(i, low)| {
-                let above = |p: &&&TrailPoint| p.alt > low.alt + 500.0 * FT;
-                last10.iter().take(i).any(|p| above(&p)) && last10.iter().skip(i).any(|p| above(&p))
+                let above = |p: &TrailPoint| p.alt > low.alt + 500.0 * FT;
+                last10.iter().take(i).any(above) && last10.iter().skip(i).any(above)
             });
     let turns = turning(&pts) / 360.0;
     let diverting = destination.and_then(|d| {
@@ -264,7 +265,7 @@ pub fn analyse(
         {
             return Some(format!("landing at {} instead of {}", code(ap), code(d)));
         }
-        let back = track.trail.iter().find(|p| p.t >= t - 600.0)?;
+        let back = track.trail.get(track.trail.partition_point(|p| p.t < t - 600.0))?;
         let then = geo::distance(back.pos, d.pos);
         (a.seen - back.t > 400.0
             && to_dest - then > 40_000.0
@@ -327,26 +328,42 @@ pub fn active_runways(
     wind: Option<(f64, f64)>,
 ) -> Vec<RunwayUse> {
     let elev = airport.elevation_ft.unwrap_or(0.0) * FT;
+    let reach = geo::Reach::new(airport.pos, 6_000.0);
     let all: Vec<(String, f64)> = airport.runways.iter().flat_map(ends).collect();
     let mut out: Vec<RunwayUse> = Vec::new();
+    let since = t - 1800.0;
     for track in traffic.tracks.values() {
-        let pts = recent(track, t - 1800.0);
-        // The trail's stretch low (under 1,500 feet) within 6 km.
-        let low: Vec<&TrailPoint> = pts
-            .iter()
-            .filter(|p| {
-                geo::distance(p.pos, airport.pos) < 6_000.0 && height(p, elev) < 1_500.0 * FT
-            })
-            .collect();
-        let airborne: Vec<&&TrailPoint> = low.iter().filter(|p| p.alt > 0.0).collect();
-        let (Some(first), Some(last)) = (airborne.first(), airborne.last()) else {
+        let start = track.trail.partition_point(|p| p.t < since);
+        let tail = track.trail.get(start..).unwrap_or(&[]);
+        let now_pt = TrailPoint {
+            t: track.now.seen,
+            pos: track.now.pos,
+            alt: track.now.alt(),
+        };
+        let extra = tail.last().is_none_or(|l| l.t < now_pt.t).then_some(now_pt);
+        // The trail's stretch low (under 1,500 feet) within 6 km and airborne.
+        let mut first: Option<TrailPoint> = None;
+        let mut last: Option<TrailPoint> = None;
+        for p in tail.iter().copied().chain(extra) {
+            if p.alt > 0.0
+                && height(&p, elev) < 1_500.0 * FT
+                && reach.may_hold(p.pos)
+                && geo::distance(p.pos, airport.pos) < 6_000.0
+            {
+                if first.is_none() {
+                    first = Some(p);
+                }
+                last = Some(p);
+            }
+        }
+        let (Some(first), Some(last)) = (first, last) else {
             continue;
         };
         if geo::distance(first.pos, last.pos) < 1_500.0 {
             continue;
         }
         let course = geo::bearing(first.pos, last.pos);
-        let landing = height(last, elev) < height(first, elev);
+        let landing = height(&last, elev) < height(&first, elev);
         let Some((rw, _)) = all
             .iter()
             .map(|(id, h)| (id, angle(*h, course)))

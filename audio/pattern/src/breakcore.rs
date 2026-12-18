@@ -31,7 +31,7 @@ mod world;
 
 pub use world::World;
 
-use crate::draw::{Decision, Group, Key, Takes};
+use crate::draw::{Group, Key, Takes};
 use crate::form::{Line, Placed, Section, sections};
 use crate::lane::{self, Cue, Gesture};
 use crate::lower;
@@ -84,228 +84,42 @@ impl Group for BcGroup {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum D {
-    // Breaks.
-    TakeTempo,
-    Swing,
-    Kit,
-    Tune,
-    Ghosts,
-    GhostKept,
-    GhostAdded,
-    ExtraKick,
-    ExtraKickAt,
-    ExtraKickBar,
-    Fill,
-    Crash,
-    Loud,
-    Room,
-    Press,
-    Drive,
-    Wear,
-    Lead,
-    Other,
-    Third,
-    Habit,
-    // Contrast.
-    World,
-    Key,
-    Scale,
-    Fours,
-    Twos,
-    Cell,
-    Melody,
-    Plan,
-    Home,
-    Swell,
-    Close,
-    LeadVoice,
-    Order,
-    Every,
-    Accents,
-    FigureVoice,
-    ChordVoice,
-    PadVoice,
-    Comp,
-    Counter,
-    Bell,
-    // Edits.
-    Origin,
-    Ops,
-    Motif,
-    Op,
-    Swap,
-    Put,
-    PutWhat,
-    Double,
-    Borrow,
-    BorrowFrom,
-    Source,
-    OwnFill,
-    Shape,
-    Hand,
-    Struck,
-    Count,
-    Move,
-    Len,
-    Place,
-    Div,
-    Contour,
-    Rate,
-    Bend,
-    Mask,
-    Power,
-    Answer,
-    Handover,
-    Way,
-    Stab,
-    // Form.
-    Tempo,
-    Opening,
-    Tease,
-    KickSound,
-    KickMode,
-    KickEnding,
-    KickClose,
-    Finale,
-    Form,
-    Ending,
-    Length,
-    More,
-    Odd,
-    FalseEnds,
-    Recast,
-    Fights,
-    Builds,
-    Hooks,
-    Treat,
-    Quiet,
-    BassLine,
-    BassCell,
-    BassAway,
-}
-
-impl Decision for D {
-    type Group = BcGroup;
-    fn group(self) -> BcGroup {
-        use D::*;
-        match self {
-            World => BcGroup::World,
-            TakeTempo | Swing | Kit | Tune | Ghosts | GhostKept | GhostAdded | ExtraKick
-            | ExtraKickAt | ExtraKickBar | Fill | Crash | Loud | Room | Press | Drive | Wear
-            | Lead | Other | Third | Habit => BcGroup::Breaks,
-            Key | Scale | Fours | Twos | Cell | Melody | Plan | Home | Swell | Close
-            | LeadVoice | Order | Every | Accents | FigureVoice | ChordVoice | PadVoice | Comp
-            | Counter | Bell | BassCell | BassAway => BcGroup::Contrast,
-            Origin | Ops | Motif | Op | Swap | Put | PutWhat | Double | Borrow | BorrowFrom
-            | Source | OwnFill | Shape | Hand | Struck | Count | Move | Len | Place | Div
-            | Contour | Rate | Bend | Mask | Power | Answer | Handover | Way | Stab | Quiet => {
-                BcGroup::Edits
-            }
-            Tempo | Opening | Tease | KickSound | KickMode | KickEnding | KickClose | Finale
-            | Form | Ending | Length | More | Odd | FalseEnds | Recast | Fights | Builds
-            | Hooks | Treat | BassLine => BcGroup::Form,
-        }
-    }
-    fn name(self) -> &'static str {
-        use D::*;
-        match self {
-            TakeTempo => "take tempo",
-            Swing => "swing",
-            Kit => "kit",
-            Tune => "tune",
-            Ghosts => "ghosts",
-            GhostKept => "ghost kept",
-            GhostAdded => "ghost added",
-            ExtraKick => "extra kick",
-            ExtraKickAt => "extra kick at",
-            ExtraKickBar => "extra kick bar",
-            Fill => "fill",
-            Crash => "crash",
-            Loud => "loud",
-            Room => "room",
-            Press => "press",
-            Drive => "drive",
-            Wear => "wear",
-            Lead => "lead",
-            Other => "other",
-            Third => "third",
+crate::draw::decisions! {
+    pub enum D (BcGroup) {
+        World => { World => "world" },
+        Breaks => {
+            TakeTempo => "take tempo", Swing => "swing", Kit => "kit", Tune => "tune",
+            Ghosts => "ghosts", GhostKept => "ghost kept", GhostAdded => "ghost added",
+            ExtraKick => "extra kick", ExtraKickAt => "extra kick at", ExtraKickBar => "extra kick bar",
+            Fill => "fill", Crash => "crash", Loud => "loud", Room => "room", Press => "press",
+            Drive => "drive", Wear => "wear", Lead => "lead", Other => "other", Third => "third",
             Habit => "habit",
-            World => "world",
-            Key => "key",
-            Scale => "scale",
-            Fours => "fours",
-            Twos => "twos",
-            Cell => "cell",
-            Melody => "melody",
-            Plan => "plan",
-            Home => "home",
-            Swell => "swell",
-            Close => "close",
-            LeadVoice => "lead voice",
-            Order => "order",
-            Every => "every",
-            Accents => "accents",
-            FigureVoice => "figure voice",
-            ChordVoice => "chord voice",
-            PadVoice => "pad voice",
-            Comp => "comp",
-            Counter => "counter",
-            Bell => "bell",
-            Origin => "origin",
-            Ops => "ops",
-            Motif => "motif",
-            Op => "op",
-            Swap => "swap",
-            Put => "put",
-            PutWhat => "put what",
-            Double => "double",
-            Borrow => "borrow",
-            BorrowFrom => "borrow from",
-            Source => "source",
-            OwnFill => "own fill",
-            Shape => "shape",
-            Hand => "hand",
-            Struck => "struck",
-            Count => "count",
-            Move => "move",
-            Len => "len",
-            Place => "place",
-            Div => "div",
-            Contour => "contour",
-            Rate => "rate",
-            Bend => "bend",
-            Mask => "mask",
-            Power => "power",
-            Answer => "answer",
-            Handover => "handover",
-            Way => "way",
-            Stab => "stab",
-            Tempo => "tempo",
-            Opening => "opening",
-            Tease => "tease",
-            KickSound => "kick sound",
-            KickMode => "kick mode",
-            KickEnding => "kick ending",
-            KickClose => "kick close",
-            Finale => "finale",
-            Form => "form",
-            Ending => "ending",
-            Length => "length",
-            More => "more",
-            Odd => "odd",
-            FalseEnds => "false ends",
-            Recast => "recast",
-            Fights => "fights",
-            Builds => "builds",
-            Hooks => "hooks",
-            Treat => "treat",
-            Quiet => "quiet",
-            BassLine => "bass line",
-            BassCell => "bass cell",
+        },
+        Contrast => {
+            Key => "key", Scale => "scale", Fours => "fours", Twos => "twos", Cell => "cell",
+            Melody => "melody", Plan => "plan", Home => "home", Swell => "swell", Close => "close",
+            LeadVoice => "lead voice", Order => "order", Every => "every", Accents => "accents",
+            FigureVoice => "figure voice", ChordVoice => "chord voice", PadVoice => "pad voice",
+            Comp => "comp", Counter => "counter", Bell => "bell", BassCell => "bass cell",
             BassAway => "bass away",
-        }
+        },
+        Edits => {
+            Origin => "origin", Ops => "ops", Motif => "motif", Op => "op", Swap => "swap",
+            Put => "put", PutWhat => "put what", Double => "double", Borrow => "borrow",
+            BorrowFrom => "borrow from", Source => "source", OwnFill => "own fill", Shape => "shape",
+            Hand => "hand", Struck => "struck", Count => "count", Move => "move", Len => "len",
+            Place => "place", Div => "div", Contour => "contour", Rate => "rate", Bend => "bend",
+            Mask => "mask", Power => "power", Answer => "answer", Handover => "handover",
+            Way => "way", Stab => "stab", Quiet => "quiet",
+        },
+        Form => {
+            Tempo => "tempo", Opening => "opening", Tease => "tease", KickSound => "kick sound",
+            KickMode => "kick mode", KickEnding => "kick ending", KickClose => "kick close",
+            Finale => "finale", Form => "form", Ending => "ending", Length => "length",
+            More => "more", Odd => "odd", FalseEnds => "false ends", Recast => "recast",
+            Fights => "fights", Builds => "builds", Hooks => "hooks", Treat => "treat",
+            BassLine => "bass line",
+        },
     }
 }
 
@@ -5901,11 +5715,14 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // (The 808 is one voice: each note ends where the next begins, so how
     // many voices it needs is one in every song, whatever its answers to
     // the moves; a host keeps it through a redraw of the edits.)
-    let starts: Vec<Q> = w.sub.iter().map(|n| n.at).collect();
-    for (n, next) in w.sub.iter_mut().zip(starts.iter().skip(1)) {
-        let room = next.minus(n.at)?;
-        if room < n.len && room > Q::ZERO {
-            n.len = room;
+    for i in 0..w.sub.len().saturating_sub(1) {
+        if let Some(next_at) = w.sub.get(i + 1).map(|n| n.at)
+            && let Some(n) = w.sub.get_mut(i)
+        {
+            let room = next_at.minus(n.at)?;
+            if room < n.len && room > Q::ZERO {
+                n.len = room;
+            }
         }
     }
     w.pad.sort_by_key(|k| k.at);
@@ -6056,36 +5873,17 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             })
         })
     };
-    score.tape(
-        "lead break",
-        &[whole, Breaks, Contrast, Edits, Form],
-        Tape {
-            take: lead.take,
-            grid: Q::sixteenths(1),
-            phrases: w.lead,
-            fit: lead.fit,
-        },
-        deck(
-            lead.family.level() + levels.decks,
-            w.lead_lp,
-            floor_of(lead.family),
-        ),
-    )?;
-    score.tape(
-        "other break",
-        &[whole, Breaks, Contrast, Edits, Form],
-        Tape {
-            take: other.take,
-            grid: Q::sixteenths(1),
-            phrases: w.other,
-            fit: other.fit,
-        },
-        deck(
-            other.family.level() + levels.decks,
-            other_lp,
-            floor_of(other.family),
-        ),
-    )?;
+    let mut publish_deck = |name, take, phrases, fit, level, lp, hp| -> Result<(), Refused> {
+        score.tape(
+            name,
+            &[whole, Breaks, Contrast, Edits, Form],
+            Tape { take, grid: Q::sixteenths(1), phrases, fit },
+            deck(level + levels.decks, lp, hp),
+        )?;
+        Ok(())
+    };
+    publish_deck("lead break", lead.take, w.lead, lead.fit, lead.family.level(), w.lead_lp, floor_of(lead.family))?;
+    publish_deck("other break", other.take, w.other, other.fit, other.family.level(), other_lp, floor_of(other.family))?;
     // (Every song has the part: where it has no third break, its take is
     // silent and it plays nothing.)
     let third_part = match third {
@@ -6109,17 +5907,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     };
     let mut third_lp = Line::new();
     third_lp.to(Q::ZERO, open)?;
-    score.tape(
-        "third break",
-        &[whole, Breaks, Contrast, Edits, Form],
-        Tape {
-            take: third_part.0,
-            grid: Q::sixteenths(1),
-            phrases: w.third,
-            fit: third_part.1,
-        },
-        deck(third_part.2 + levels.decks, third_lp, third_part.3),
-    )?;
+    publish_deck("third break", third_part.0, w.third, third_part.1, third_part.2, third_lp, third_part.3)?;
     let take = |players: Vec<Box<dyn Voice>>, marks: Vec<(Q, Mark)>| -> Result<Take, Refused> {
         Ok(Take {
             bpm: Bpm::whole(p.bpm)?,
@@ -6170,62 +5958,23 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             })
         })
     };
-    score.tape(
-        "theme lead",
-        &[whole, Contrast, Edits, Form],
-        Tape {
-            take: lead_take,
-            fit: Fit::Record,
-            grid: Q::sixteenths(1),
-            phrases: w.theme_lead,
-        },
-        played(levels.lead + theme.lift, Line::new()),
-    )?;
-    score.tape(
-        "theme band",
-        &[whole, Contrast, Edits, Form],
-        Tape {
-            take: band_take,
-            fit: Fit::Record,
-            grid: Q::sixteenths(1),
-            phrases: w.theme_band,
-        },
-        played(levels.band, Line::new()),
-    )?;
+    let theme_groups = &[whole, Contrast, Edits, Form];
+    let all_groups = &[whole, Breaks, Contrast, Edits, Form];
     // (The lead's octave 4 dB under it; the pad at the band's level.)
-    score.tape(
-        "theme octave",
-        &[whole, Contrast, Edits, Form],
-        Tape {
-            take: octave_take,
-            fit: Fit::Record,
-            grid: Q::sixteenths(1),
-            phrases: w.theme_octave,
-        },
-        played(levels.lead - 4.0 + theme.lift, Line::new()),
-    )?;
-    score.tape(
-        "theme pad",
-        &[whole, Contrast, Edits, Form],
-        Tape {
-            take: pad_take,
-            fit: Fit::Record,
-            grid: Q::sixteenths(1),
-            phrases: w.theme_pad,
-        },
-        played(levels.band, Line::new()),
-    )?;
-    score.tape(
-        "hook",
-        &[whole, Breaks, Contrast, Edits, Form],
-        Tape {
-            take: hook_take,
-            fit: Fit::Record,
-            grid: Q::sixteenths(1),
-            phrases: w.hook,
-        },
-        played(levels.hook, w.hook_lp),
-    )?;
+    for (name, groups, take, phrases, level, lp) in [
+        ("theme lead", &theme_groups[..], lead_take, w.theme_lead, levels.lead + theme.lift, Line::new()),
+        ("theme band", &theme_groups[..], band_take, w.theme_band, levels.band, Line::new()),
+        ("theme octave", &theme_groups[..], octave_take, w.theme_octave, levels.lead - 4.0 + theme.lift, Line::new()),
+        ("theme pad", &theme_groups[..], pad_take, w.theme_pad, levels.band, Line::new()),
+        ("hook", &all_groups[..], hook_take, w.hook, levels.hook, w.hook_lp),
+    ] {
+        score.tape(
+            name,
+            groups,
+            Tape { take, fit: Fit::Record, grid: Q::sixteenths(1), phrases },
+            played(level, lp),
+        )?;
+    }
     let silent = |level: f32, plain: Track, spans: &[Span]| {
         Out::Strip(Strip {
             silent: spans.to_vec(),

@@ -159,7 +159,6 @@ impl super::Sim for Unschaerfe {
         self.since = if stage == 0 { 0.4 } else { SPLIT * len.max(4.0) };
         self.measure();
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let pr = self.dx * self.dp;
         super::Metrics {

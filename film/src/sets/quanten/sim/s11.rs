@@ -67,7 +67,6 @@ impl super::Sim for Finale {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let tau = sim_time(self.t, self.len) - sim_time(SPIN, self.len);
         let want = target();

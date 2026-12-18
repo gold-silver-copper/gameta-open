@@ -15,10 +15,10 @@ use crate::route::FIBRE_KM_S;
 use crate::world::{self, ASHBURN, World, dir};
 use engine::clock::Clock;
 use engine::gfx::{Glyph, PostU, Stage, View};
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line, Thousands};
 use engine::layers::{GlobeU, SkyU};
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space};
+use engine::world::{Camera, Geodetic, Space, lerp, smooth};
 use glam::DVec3;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -68,51 +68,21 @@ pub fn scene_starts() -> Vec<f64> {
 
 /// The scene at `t`: its index, start and length (seconds).
 fn scene_at(t: f64) -> (usize, f64, f64) {
-    let starts = scene_starts();
-    let i = starts.iter().rposition(|s| *s <= t).unwrap_or(0);
-    let s = starts.get(i).copied().unwrap_or(0.0);
-    let e = starts.get(i + 1).copied().unwrap_or_else(music::length);
+    let i = SCENE_BARS.iter().rposition(|&b| music::bar_start(b) <= t).unwrap_or(0);
+    let s = SCENE_BARS.get(i).map_or(0.0, |&b| music::bar_start(b));
+    let e = SCENE_BARS.get(i + 1).map_or_else(music::length, |&b| music::bar_start(b));
     (i, s, (e - s).max(0.1))
 }
 
 // ---------------------------------------------------------------- helpers
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
-    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    u * u * (3.0 - 2.0 * u)
-}
-
-fn lerp(a: f64, b: f64, u: f64) -> f64 {
-    a + (b - a) * u
-}
-
 fn glide(a: f64, b: f64, u: f64) -> f64 {
     (a.ln() + (b.ln() - a.ln()) * u.clamp(0.0, 1.0)).exp()
-}
-
-/// Thousands separators: 21299 -> "21,299".
-pub fn thousands(n: i64) -> String {
-    let s = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if n < 0 { format!("-{out}") } else { out }
 }
 
 fn latlon(p: DVec3) -> (f64, f64) {
     let r = p.length().max(1e-9);
     ((p.y / r).clamp(-1.0, 1.0).asin().to_degrees(), p.x.atan2(p.z).to_degrees())
-}
-
-/// A camera at `dist` Earth radii over (lat, lon), looking at the centre
-/// (or `tilt` degrees past it towards the north), north up.
-fn orbit_cam(lat: f64, lon: f64, dist: f64, fov: f64) -> Camera {
-    let eye = dir(lat, lon) * dist;
-    Camera::look(Space::Globe, eye, DVec3::ZERO, DVec3::Y, fov, (dist - 1.0).max(0.002) * 0.2, None)
 }
 
 /// A camera over (lat, lon) at `dist` radii from the centre, looking at a
@@ -171,9 +141,9 @@ struct Shot {
     route: Option<LineU>,
     points: Vec<Point>,
     /// The big readout top right, and lines of numbers under it.
-    big: String,
-    numbers: Vec<String>,
-    labels: Vec<(String, DVec3)>,
+    big: Line,
+    numbers: Vec<Line>,
+    labels: Vec<(Line, DVec3)>,
     credit: &'static str,
     flash: f32,
     /// The day's load so far (share of the peak), for the sparkline.
@@ -193,7 +163,7 @@ impl Shot {
             floor_cable: None,
             route: None,
             points: Vec::new(),
-            big: String::new(),
+            big: Line::new(),
             numbers: Vec::new(),
             labels: Vec::new(),
             credit: "",
@@ -362,29 +332,33 @@ fn floor_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
         // Where the cable passes each depth, from the data.
         for want in [500.0, 1000.0, 2000.0, 3000.0] {
             if let Some(q) = fc.path.pts.iter().find(|q| q.1.y < -want) {
-                labels.push((format!("{} M", thousands(want as i64)), DVec3::new(q.1.x, q.1.y * SLOPE_EXAG + 60.0, q.1.z)));
+                labels.push((Line::of(format_args!("{} M", Thousands(want as i64))), DVec3::new(q.1.x, q.1.y * SLOPE_EXAG + 60.0, q.1.z)));
             }
         }
     }
     let blue = (-0.028 * depth).exp() * 100.0;
     let s = rig.s;
-    let mut numbers = vec![format!("{} KM FROM THE COAST", if s < 10.0 { format!("{s:.1}") } else { thousands(s.round() as i64) })];
+    let mut numbers = vec![if s < 10.0 {
+        Line::of(format_args!("{s:.1} KM FROM THE COAST"))
+    } else {
+        Line::of(format_args!("{} KM FROM THE COAST", Thousands(s.round() as i64)))
+    }];
     match kind {
         Kind::Title | Kind::Landfall => {
             if let Some(c) = world.marea.and_then(|i| world.cables.get(i)) {
-                numbers.push(format!("{} KM TO VIRGINIA BEACH", thousands(c.length_km.round() as i64)));
-                numbers.push(format!("IN SERVICE {} / {}", c.year as i32, c.owners.to_uppercase()));
+                numbers.push(Line::of(format_args!("{} KM TO VIRGINIA BEACH", Thousands(c.length_km.round() as i64))));
+                numbers.push(Line::of(format_args!("IN SERVICE {} / {}", c.year as i32, c.owners.to_uppercase())));
             }
-            numbers.push(format!("BLUE SUNLIGHT LEFT {blue:.0}%"));
+            numbers.push(Line::of(format_args!("BLUE SUNLIGHT LEFT {blue:.0}%")));
         }
         Kind::Slope => {
-            numbers.push(format!("BLUE SUNLIGHT LEFT {:.3}%", blue.max(0.0)));
-            numbers.push(format!("RELIEF DRAWN X{SLOPE_EXAG:.0}, LIT FOR SIGHT"));
+            numbers.push(Line::of(format_args!("BLUE SUNLIGHT LEFT {:.3}%", blue.max(0.0))));
+            numbers.push(Line::of(format_args!("RELIEF DRAWN X{SLOPE_EXAG:.0}, LIT FOR SIGHT")));
             numbers.push("CONTOURS EVERY 100 M".into());
         }
         _ => {
-            numbers.push(format!("NO SUNLIGHT. 2 C. {} ATMOSPHERES", (depth / 10.06 + 1.0).round()));
-            numbers.push(format!("LIGHT IN THE FIBRE: {} KM A SECOND", thousands(FIBRE_KM_S.round() as i64)));
+            numbers.push(Line::of(format_args!("NO SUNLIGHT. 2 C. {} ATMOSPHERES", (depth / 10.06 + 1.0).round())));
+            numbers.push(Line::of(format_args!("LIGHT IN THE FIBRE: {} KM A SECOND", Thousands(FIBRE_KM_S.round() as i64))));
             numbers.push("THE PULSES ARE DRAWN, NOT TO SPEED".into());
         }
     }
@@ -399,7 +373,7 @@ fn floor_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
         floor_cable: Some(cable),
         route: None,
         points,
-        big: format!("DEPTH {} M", thousands(depth.round() as i64)),
+        big: Line::of(format_args!("DEPTH {} M", Thousands(depth.round() as i64))),
         numbers,
         labels,
         credit: FLOOR_CREDIT,
@@ -460,13 +434,13 @@ fn gains(world: &World, utc: f64) -> Vec<f32> {
         .collect()
 }
 
-fn hhmm(h: f64) -> String {
+fn hhmm(h: f64) -> Line {
     let m = (h.rem_euclid(24.0) * 60.0).round() as i64;
-    format!("{:02}:{:02}", (m / 60) % 24, m % 60)
+    Line::of(format_args!("{:02}:{:02}", (m / 60) % 24, m % 60))
 }
 
 /// A date from a Julian date: "14 NOV 2026".
-pub fn date(jd: f64) -> String {
+fn date(jd: f64) -> Line {
     let z = (jd + 0.5).floor() as i64;
     let a = ((z as f64 - 1_867_216.25) / 36_524.25).floor() as i64;
     let a = z + 1 + a - a / 4;
@@ -478,14 +452,14 @@ pub fn date(jd: f64) -> String {
     let month = if e < 14 { e - 1 } else { e - 13 };
     let year = if month > 2 { c - 4716 } else { c - 4715 };
     let names = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-    format!("{day} {} {year}", names.get((month - 1).clamp(0, 11) as usize).unwrap_or(&"JAN"))
+    Line::of(format_args!("{day} {} {year}", names.get((month - 1).clamp(0, 11) as usize).unwrap_or(&"JAN")))
 }
 
 fn globe_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::Pulse) -> Shot {
     match kind {
         Kind::Marea => {
             let (lat, lon) = (lerp(30.0, 38.0, u), lerp(-55.0, -30.0, u));
-            let mut s = Shot::globe(orbit_cam(lat, lon, lerp(1.9, 2.5, smooth(0.0, 1.0, u)), 36.0), sun_for(lat, lon, 0.0), globe_look(0.55, 0.6));
+            let mut s = Shot::globe(Camera::orbit(lat, lon, lerp(1.9, 2.5, smooth(0.0, 1.0, u)), 36.0), sun_for(lat, lon, 0.0), globe_look(0.55, 0.6));
             let mut c = cables_u(t, f64::from(world::THIS_YEAR));
             c.head = [-1.0, 1.0, world.marea.map_or(-1.0, |i| i as f32), smooth(0.7, 1.0, u) as f32 * 0.6];
             c.flow = [t as f32, 1500.0, 900.0, 3.0 + 2.0 * p.lead];
@@ -493,11 +467,11 @@ fn globe_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
             s.cables = Some(c);
             if let Some(m) = world.marea.and_then(|i| world.cables.get(i)) {
                 let light = m.length_km / FIBRE_KM_S * 1000.0;
-                s.big = format!("{} KM", thousands(m.length_km.round() as i64));
+                s.big = Line::of(format_args!("{} KM", Thousands(m.length_km.round() as i64)));
                 s.numbers = vec![
-                    format!("LIGHT CROSSES IT IN {light:.1} MS"),
-                    format!("BUILT BY {}", m.owners.to_uppercase()),
-                    format!("IN SERVICE {}", m.year as i32),
+                    Line::of(format_args!("LIGHT CROSSES IT IN {light:.1} MS")),
+                    Line::of(format_args!("BUILT BY {}", m.owners.to_uppercase())),
+                    Line::of(format_args!("IN SERVICE {}", m.year as i32)),
                 ];
             }
             s.labels = vec![("VIRGINIA BEACH".into(), dir(36.85, -75.98) * 1.002), ("BILBAO".into(), dir(43.27, -2.95) * 1.002)];
@@ -508,12 +482,12 @@ fn globe_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
             let year = lerp(1988.0, f64::from(world::THIS_YEAR) + 0.99, smooth(0.0, 0.92, u));
             let lon = lerp(-40.0, 200.0, u) + 0.0 * local;
             let lat = 20.0 + 12.0 * (u * std::f64::consts::PI).sin();
-            let mut s = Shot::globe(orbit_cam(lat, lon, lerp(3.4, 2.9, u), 34.0), sun_for(lat, lon, 0.0), globe_look(0.45, 0.6));
+            let mut s = Shot::globe(Camera::orbit(lat, lon, lerp(3.4, 2.9, u), 34.0), sun_for(lat, lon, 0.0), globe_look(0.45, 0.6));
             s.cables = Some(cables_u(t, year));
             s.points = landing_points(world, year, 0.8);
             let (n, km) = world.in_service(year);
-            s.big = format!("{}", year.floor() as i64);
-            s.numbers = vec![format!("{} CABLES IN SERVICE", thousands(n as i64)), format!("{} KM OF CABLE", thousands((km / 1000.0).round() as i64 * 1000))];
+            s.big = Line::of(format_args!("{}", year.floor() as i64));
+            s.numbers = vec![Line::of(format_args!("{} CABLES IN SERVICE", Thousands(n as i64))), Line::of(format_args!("{} KM OF CABLE", Thousands((km / 1000.0).round() as i64 * 1000)))];
             if year >= f64::from(world::THIS_YEAR) {
                 s.numbers.push("LENGTHS AS TELEGEOGRAPHY GIVES THEM".into());
             }
@@ -530,7 +504,7 @@ fn globe_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
             c.p[2] = 1.6;
             s.cables = Some(c);
             s.points = landing_points(world, f64::from(world::THIS_YEAR), 1.0);
-            s.big = format!("{} CABLES", world.egypt);
+            s.big = Line::of(format_args!("{} CABLES", world.egypt));
             s.numbers = vec!["CROSS EGYPT BETWEEN THE MED AND THE RED SEA".into(), "COUNTED FROM THE MAP".into()];
             s.labels = vec![
                 ("SUEZ".into(), dir(29.97, 32.55) * 1.001),
@@ -548,7 +522,7 @@ fn globe_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
             // Over the evening: a quarter turn behind the noon.
             let lon = sun_lon - 100.0;
             let lat = 18.0 - 0.3 * sun_lat;
-            let mut s = Shot::globe(orbit_cam(lat, lon, 2.55, 36.0), sun, globe_look(0.55, 1.4));
+            let mut s = Shot::globe(Camera::orbit(lat, lon, 2.55, 36.0), sun, globe_look(0.55, 1.4));
             let mut c = cables_u(t, f64::from(world::THIS_YEAR));
             c.more[0] = 1.0;
             c.flow = [t as f32, 1200.0, 1800.0, 1.2];
@@ -568,15 +542,15 @@ fn globe_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
             }
             if let Some((b, _)) = busiest {
                 let h = world::local_hour(utc, b.lon);
-                s.labels.push((format!("{} {}", b.name.to_uppercase(), hhmm(h)), dir(b.lat, b.lon) * 1.002));
+                s.labels.push((Line::of(format_args!("{} {}", b.name.to_uppercase(), hhmm(h))), dir(b.lat, b.lon) * 1.002));
             }
             let g = world.global_at(utc);
             let top = world.global.iter().copied().fold(0.01, f64::max);
             s.curve = (0..=(u * 96.0) as usize).map(|k| world.global_at(k as f64 / 4.0) / top).collect();
-            s.big = format!("{} UTC", hhmm(utc));
+            s.big = Line::of(format_args!("{} UTC", hhmm(utc)));
             s.numbers = vec![
                 date(jd),
-                format!("WORLD LOAD {:.0}% OF ITS PEAK", g / world.global.iter().copied().fold(0.01, f64::max) * 100.0),
+                Line::of(format_args!("WORLD LOAD {:.0}% OF ITS PEAK", g / top * 100.0)),
                 "MODEL: PEOPLE X A TYPICAL DAY, BY LOCAL SOLAR TIME".into(),
             ];
             s.credit = "PEOPLE: NATURAL EARTH POPULATED PLACES / LIGHTS: NASA DMSP / LOAD: MODELLED";
@@ -586,13 +560,13 @@ fn globe_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
             let k = smooth(0.55, 1.0, u);
             let dist = glide(1.2, 2.8, k);
             let (lat, lon) = (lerp(ASHBURN.0 - 1.2, 30.0, k), lerp(ASHBURN.1, -40.0, k));
-            let cam = if k < 0.01 { low_cam(lat, lon, dist, 1.2, 40.0) } else { orbit_cam(lat, lon, dist, 40.0) };
+            let cam = if k < 0.01 { low_cam(lat, lon, dist, 1.2, 40.0) } else { Camera::orbit(lat, lon, dist, 40.0) };
             let mut s = Shot::globe(cam, sun_for(lat, lon, 0.85), globe_look(0.5, smooth(0.3, 1.0, k) as f32));
             let mut c = cables_u(t, f64::from(world::THIS_YEAR));
             c.more[2] = 0.35;
             s.cables = Some(c);
             s.points = dc_points(world, lerp(5.0, 2.2, k) as f32, 0.9 + 0.3 * p.kick);
-            s.big = if k < 0.5 { format!("{} DATA CENTRES", world.ashburn) } else { format!("{} DATA CENTRES", thousands(world.data_centres.len() as i64)) };
+            s.big = if k < 0.5 { Line::of(format_args!("{} DATA CENTRES", world.ashburn)) } else { Line::of(format_args!("{} DATA CENTRES", Thousands(world.data_centres.len() as i64))) };
             s.numbers = if k < 0.5 {
                 vec!["WITHIN 30 KM OF ASHBURN, VIRGINIA".into(), "AS MAPPED IN OPENSTREETMAP".into()]
             } else {
@@ -608,16 +582,16 @@ fn globe_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
             let jd = world.jd0 + local * 60.0 / 86_400.0;
             let lon = lerp(-10.0, 50.0, u);
             let lat = lerp(15.0, 35.0, u);
-            let mut s = Shot::globe(orbit_cam(lat, lon, glide(1.6, 3.6, smooth(0.0, 1.0, u)), 36.0), sun_for(lat, lon, 0.65), globe_look(0.3, 0.8));
+            let mut s = Shot::globe(Camera::orbit(lat, lon, glide(1.6, 3.6, smooth(0.0, 1.0, u)), 36.0), sun_for(lat, lon, 0.65), globe_look(0.3, 0.8));
             let mut c = cables_u(t, f64::from(world::THIS_YEAR));
             c.more[2] = 0.3;
             s.cables = Some(c);
             s.points = sat_points(world, jd, 3.5, 2.2 + 0.8 * p.hat);
-            s.big = format!("{} SATELLITES", thousands(world.sats.len() as i64));
+            s.big = Line::of(format_args!("{} SATELLITES", Thousands(world.sats.len() as i64)));
             s.numbers = vec![
-                format!("STARLINK ON {}, TIME X60", date(world.jd0)),
-                format!("550 KM UP: {:.1} MS UP AND DOWN", 2.0 * 550.0 / 299_792.458 * 1000.0),
-                format!("GEOSTATIONARY: {:.0} MS", 2.0 * 35_786.0 / 299_792.458 * 1000.0),
+                Line::of(format_args!("STARLINK ON {}, TIME X60", date(world.jd0))),
+                Line::of(format_args!("550 KM UP: {:.1} MS UP AND DOWN", 2.0 * 550.0 / 299_792.458 * 1000.0)),
+                Line::of(format_args!("GEOSTATIONARY: {:.0} MS", 2.0 * 35_786.0 / 299_792.458 * 1000.0)),
                 "POSITIONS: KEPLER WITH J2 FROM THE ELEMENTS (MODEL)".into(),
             ];
             s.credit = "SATELLITES: CELESTRAK GP ELEMENTS (18TH SPACE DEFENSE SQUADRON DATA)";
@@ -627,7 +601,7 @@ fn globe_shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::
         Kind::RoundTrip => round_trip_shot(world, local, t),
         Kind::Outro | Kind::Title | Kind::Landfall | Kind::Slope | Kind::Plain => {
             let lon = 10.0 + local * 3.0;
-            let mut s = Shot::globe(orbit_cam(18.0, lon, 5.5, 32.0), sun_for(18.0, lon, 0.8), globe_look(0.15, 0.5));
+            let mut s = Shot::globe(Camera::orbit(18.0, lon, 5.5, 32.0), sun_for(18.0, lon, 0.8), globe_look(0.15, 0.5));
             let mut c = cables_u(t, f64::from(world::THIS_YEAR));
             c.more[2] = 0.2;
             s.cables = Some(c);
@@ -661,7 +635,7 @@ fn packet_shot(world: &World, local: f64, t: f64, p: &music::Pulse) -> Shot {
         acc += world.route_path.at(s_at + f64::from(k) * 600.0).0.normalize_or(DVec3::Z);
     }
     let (lat, lon) = latlon(acc);
-    let mut s = Shot::globe(orbit_cam(lat - 8.0, lon, 1.85, 40.0), sun_for(lat, lon, 0.6), globe_look(0.45, 1.2));
+    let mut s = Shot::globe(Camera::orbit(lat - 8.0, lon, 1.85, 40.0), sun_for(lat, lon, 0.6), globe_look(0.45, 1.2));
     let mut c = cables_u(t, f64::from(world::THIS_YEAR));
     c.more[2] = 0.22;
     c.flow[3] = 0.4;
@@ -675,16 +649,16 @@ fn packet_shot(world: &World, local: f64, t: f64, p: &music::Pulse) -> Shot {
     }
     let rtt = world.route.one_way_s() * 2.0;
     let ms = tt / PACKET_SECONDS * rtt * 1000.0;
-    s.big = format!("{ms:.1} MS");
+    s.big = Line::of(format_args!("{ms:.1} MS"));
     let on = match world.route_cable(s_at) {
-        Some(c) => format!("ON {}", c.name.to_uppercase()),
+        Some(c) => Line::of(format_args!("ON {}", c.name.to_uppercase())),
         None => "OVER LAND (MODELLED: 1.25 X THE GREAT CIRCLE)".into(),
     };
     let done = if out { s_at } else { len + (len - s_at) };
     s.numbers = vec![
-        format!("{} OF {} KM", thousands(done.round() as i64), thousands((len * 2.0).round() as i64)),
+        Line::of(format_args!("{} OF {} KM", Thousands(done.round() as i64), Thousands((len * 2.0).round() as i64))),
         on,
-        format!("SLOWED {:.0} TIMES", PACKET_SECONDS / rtt),
+        Line::of(format_args!("SLOWED {:.0} TIMES", PACKET_SECONDS / rtt)),
     ];
     s.credit = "WAY: SHORTEST PATH ON TELEGEOGRAPHY'S CABLES IN SERVICE / LIGHT IN GLASS: C / 1.468";
     s
@@ -692,7 +666,7 @@ fn packet_shot(world: &World, local: f64, t: f64, p: &music::Pulse) -> Shot {
 
 fn round_trip_shot(world: &World, local: f64, t: f64) -> Shot {
     let len = world.route_path.len().max(1.0);
-    let mut s = Shot::globe(orbit_cam(-2.0, 85.0 + local * 0.5, 3.7, 34.0), sun_for(5.0, 80.0, 0.6), globe_look(0.4, 1.2));
+    let mut s = Shot::globe(Camera::orbit(-2.0, 85.0 + local * 0.5, 3.7, 34.0), sun_for(5.0, 80.0, 0.6), globe_look(0.4, 1.2));
     let mut c = cables_u(t, f64::from(world::THIS_YEAR));
     c.more[2] = 0.2;
     s.cables = Some(c);
@@ -714,9 +688,9 @@ fn round_trip_shot(world: &World, local: f64, t: f64) -> Shot {
     for (la, lo) in [crate::route::LONDON, crate::route::SYDNEY] {
         s.points.push(point(dir(la, lo) * 1.001, 8.0, AMBER, 1.0));
     }
-    s.big = format!("{:.0} MS", rtt * 1000.0);
+    s.big = Line::of(format_args!("{:.0} MS", rtt * 1000.0));
     s.numbers = vec![
-        format!("LONDON TO SYDNEY AND BACK: {} KM", thousands((len * 2.0).round() as i64)),
+        Line::of(format_args!("LONDON TO SYDNEY AND BACK: {} KM", Thousands((len * 2.0).round() as i64))),
         "AT THE SPEED OF LIGHT IN GLASS, ON THE SHORTEST WAY THE MAP ALLOWS".into(),
         "A REAL PING TAKES LONGER: ROUTERS, QUEUES, DETOURS".into(),
     ];
@@ -729,21 +703,6 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, t: f64, p: &music::Pulse)
         Kind::Title | Kind::Landfall | Kind::Slope | Kind::Plain => floor_shot(world, kind, u, local, t, p),
         _ => globe_shot(world, kind, u, local, t, p),
     }
-}
-
-/// Where `p` (in the camera's space) falls on a `size` frame, if in front.
-fn project(camera: &Camera, p: DVec3, size: [u32; 2]) -> Option<(f32, f32)> {
-    let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
-    let c = camera.view_proj(aspect) * p.as_vec3().extend(1.0);
-    if c.w <= 0.0 {
-        return None;
-    }
-    let (x, y) = (c.x / c.w, c.y / c.w);
-    ((-1.0..1.0).contains(&x) && (-1.0..1.0).contains(&y)).then(|| ((x * 0.5 + 0.5) * size[0] as f32, (0.5 - y * 0.5) * size[1] as f32))
-}
-
-fn facing(camera: &Camera, p: DVec3) -> bool {
-    !matches!(camera.space, Space::Globe) || p.normalize_or(DVec3::Y).dot(camera.eye - p) > 0.0
 }
 
 const CREDITS: [&str; 9] = [
@@ -844,8 +803,8 @@ fn titles(glyphs: &mut Vec<Glyph>, sc: &SceneDef, index: usize, s: &Shot, t: f32
             hud.text_at(sc.title, 60.0 * u, hud.h - 190.0 * u, 5.0, white, st + 0.3, 1.0);
             hud.text_at(sc.sub, 62.0 * u, hud.h - 140.0 * u, 2.0, pale, st + 0.8, 0.5);
             hud.text_at(sc.act, 60.0 * u, 50.0 * u, 2.0, [0.55, 0.7, 0.8, 0.8 * out], st + 0.2, 0.4);
-            let count = format!("{:02}/{:02}", index, SCENES.len() - 2);
-            hud.text_at(&count, 60.0 * u, 80.0 * u, 1.6, [0.5, 0.55, 0.6, 0.7 * out], -100.0, 0.3);
+            let mut line = Line::new();
+            hud.text_at(line.fmt(format_args!("{:02}/{:02}", index, SCENES.len() - 2)), 60.0 * u, 80.0 * u, 1.6, [0.5, 0.55, 0.6, 0.7 * out], -100.0, 0.3);
             hud.text_at(s.credit, 62.0 * u, hud.h - 60.0 * u, 1.3, [0.5, 0.55, 0.6, 0.7 * out], st + 1.5, 0.2);
         }
     }
@@ -856,13 +815,12 @@ fn titles(glyphs: &mut Vec<Glyph>, sc: &SceneDef, index: usize, s: &Shot, t: f32
             hud.right(n, (110.0 + 30.0 * i as f32) * u, 2.0, pale, st + 1.0 + i as f32 * 0.3);
         }
     }
+    let proj = s.camera.projector(size);
     for (text, p) in &s.labels {
-        if !facing(&s.camera, *p) {
-            continue;
-        }
-        if let Some((x, y)) = project(&s.camera, *p, size) {
-            hud.text_at("+", x - 5.0 * u, y - 7.0 * u, 1.6, [1.0, 0.8, 0.45, out], st + 1.0, 0.8);
-            hud.text_at(text, x + 10.0 * u, y - 6.0 * u, 1.6, [1.0, 0.92, 0.8, out], st + 1.2, 0.6);
+        if s.camera.facing(*p)
+            && let Some((x, y)) = proj.project(*p, 1.0)
+        {
+            hud.marker(text, x, y, [1.0, 0.8, 0.45, out], [1.0, 0.92, 0.8, out], st + 1.0);
         }
     }
     if sc.kind == Kind::Day {
@@ -944,7 +902,7 @@ pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: 
     e.utc = (e.utc + e.run * dt * 0.8).rem_euclid(24.0);
     let jd = (world.jd0 - 0.5).floor() + 0.5 + e.utc / 24.0;
     let sun = orbit::sun(jd);
-    let camera = orbit_cam(e.lat, e.lon, e.dist, 36.0);
+    let camera = Camera::orbit(e.lat, e.lon, e.dist, 36.0);
     let mut points = Vec::new();
     let [cables_on, dcs_on, sats_on, people_on] = e.layers;
     if people_on {
@@ -965,11 +923,12 @@ pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: 
     {
         let mut hud = Hud::new(&mut glyphs, t, size);
         let u = hud.unit;
-        let big = format!("{} UTC", hhmm(e.utc));
-        let bw = hud.width(&big, 4.0);
-        hud.text_at(&big, hud.w - bw - 60.0 * u, 50.0 * u, 4.0, [0.45, 0.9, 1.0, 1.0], -100.0, 0.9);
+        let mut line = Line::new();
+        let big = line.fmt(format_args!("{} UTC", hhmm(e.utc)));
+        let bw = hud.width(big, 4.0);
+        hud.text_at(big, hud.w - bw - 60.0 * u, 50.0 * u, 4.0, [0.45, 0.9, 1.0, 1.0], -100.0, 0.9);
         let on = |b: bool| if b { "ON" } else { "OFF" };
-        hud.right(&format!("1 CABLES {} / 2 DATA CENTRES {} / 3 SATELLITES {} / 4 PEOPLE {}", on(cables_on), on(dcs_on), on(sats_on), on(people_on)), 110.0 * u, 1.6, [0.65, 0.78, 0.88, 0.85], -100.0);
+        hud.right(line.fmt(format_args!("1 CABLES {} / 2 DATA CENTRES {} / 3 SATELLITES {} / 4 PEOPLE {}", on(cables_on), on(dcs_on), on(sats_on), on(people_on))), 110.0 * u, 1.6, [0.65, 0.78, 0.88, 0.85], -100.0);
         hud.text_at("EXPLORE", 60.0 * u, hud.h - 150.0 * u, 3.0, [0.92, 0.97, 1.0, 1.0], -100.0, 0.8);
         hud.text_at("DRAG TURN / WHEEL ZOOM / A D RUN THE CLOCK / 1-4 LAYERS / R REPLAY", 62.0 * u, hud.h - 110.0 * u, 1.6, [0.65, 0.78, 0.88, 0.8], -100.0, 0.4);
         hud.spectrum(levels, 0.8, 60.0, hud::heat);
@@ -1019,7 +978,7 @@ mod tests {
 
     #[test]
     fn numbers_read_right() {
-        assert_eq!(thousands(21299), "21,299");
+        assert_eq!(engine::hud::thousands(21299), "21,299");
         assert_eq!(hhmm(21.5), "21:30");
         assert_eq!(hhmm(23.999), "00:00");
         let jd = crate::data::julian("2026-11-14T06:00:00").unwrap_or(0.0);

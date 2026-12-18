@@ -121,7 +121,6 @@ impl super::Sim for Oszi {
         self.len = len;
         self.eval();
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let s = tau(self.t.max(0.0), self.len);
         super::Metrics {

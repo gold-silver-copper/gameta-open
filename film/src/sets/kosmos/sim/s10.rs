@@ -97,7 +97,6 @@ impl super::Sim for Pulsar {
     fn step_to(&mut self, t: f32, _len: f32) {
         self.t = t;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let p = pulse(self.t);
         let ph = phase(self.t);

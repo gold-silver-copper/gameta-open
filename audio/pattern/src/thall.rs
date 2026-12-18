@@ -14,7 +14,7 @@
 //! dry kit, the lead only in the holes and high). Accents fall on each
 //! group's first stroke.
 
-use crate::draw::{Decision, Group, Key, Takes};
+use crate::draw::{Group, Key, Takes};
 use crate::form::{Handoff, Line, Placed, Points, Section, sections};
 use crate::pat::{Pat, euclid, every, seq, shift};
 use crate::score::{
@@ -59,87 +59,23 @@ impl Group for ThallGroup {
     }
 }
 
-/// Every decision thall makes.
-#[derive(Clone, Copy, Debug)]
-pub enum D {
-    Tuning,
-    CellLength,
-    Hole,
-    Turn,
-    Fret,
-    OtherFret,
-    Late,
-    Shape,
-    Accent,
-    Scream,
-    ScreamNote,
-    Line,
-    Band,
-    Tempo,
-    Intro,
-    Order,
-    BreakBars,
-    Ending,
-    Cymbals,
-    Ghosts,
-    GhostRank,
-    Fill,
-    SnareTune,
-    Room,
-    Stutter,
-    StutterWhole,
-}
-
-impl Decision for D {
-    type Group = ThallGroup;
-    fn group(self) -> ThallGroup {
-        match self {
-            D::Tuning
-            | D::CellLength
-            | D::Hole
-            | D::Turn
-            | D::Fret
-            | D::OtherFret
-            | D::Late
-            | D::Shape
-            | D::Accent
-            | D::Scream
-            | D::ScreamNote
-            | D::Line => ThallGroup::Riff,
-            D::Band | D::Tempo | D::Intro | D::Order | D::BreakBars | D::Ending => ThallGroup::Form,
-            D::Cymbals | D::Ghosts | D::GhostRank | D::Fill | D::SnareTune => ThallGroup::Drums,
-            D::Room | D::Stutter | D::StutterWhole => ThallGroup::Mix,
-        }
-    }
-    fn name(self) -> &'static str {
-        match self {
-            D::Tuning => "tuning",
-            D::CellLength => "cell length",
-            D::Hole => "hole",
-            D::Turn => "turn",
-            D::Fret => "fret",
-            D::OtherFret => "other fret",
-            D::Late => "late",
-            D::Shape => "shape",
-            D::Accent => "accent",
-            D::Scream => "scream",
-            D::ScreamNote => "scream note",
-            D::Line => "line",
-            D::Band => "band",
-            D::Tempo => "tempo",
-            D::Intro => "intro",
-            D::Order => "order",
-            D::BreakBars => "break bars",
-            D::Ending => "ending",
-            D::Cymbals => "cymbals",
-            D::Ghosts => "ghosts",
-            D::GhostRank => "ghost rank",
-            D::Fill => "fill",
-            D::SnareTune => "snare tune",
-            D::Room => "room",
-            D::Stutter => "stutter",
-            D::StutterWhole => "stutter whole",
-        }
+crate::draw::decisions! {
+    /// Every decision thall makes.
+    pub enum D (ThallGroup) {
+        Riff => {
+            Tuning => "tuning", CellLength => "cell length", Hole => "hole", Turn => "turn",
+            Fret => "fret", OtherFret => "other fret", Late => "late", Shape => "shape",
+            Accent => "accent", Scream => "scream", ScreamNote => "scream note", Line => "line",
+        },
+        Form => {
+            Band => "band", Tempo => "tempo", Intro => "intro", Order => "order",
+            BreakBars => "break bars", Ending => "ending",
+        },
+        Drums => {
+            Cymbals => "cymbals", Ghosts => "ghosts", GhostRank => "ghost rank",
+            Fill => "fill", SnareTune => "snare tune",
+        },
+        Mix => { Room => "room", Stutter => "stutter", StutterWhole => "stutter whole" },
     }
 }
 

@@ -43,7 +43,6 @@ impl super::Sim for Disc {
         self.t = t;
         self.el = elevation(t, len);
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let phase = self.t * 12.0 * 6.0f32.powf(-1.5) / std::f32::consts::TAU;
         let (ga, gr) = (self.g(1.0), self.g(-1.0));

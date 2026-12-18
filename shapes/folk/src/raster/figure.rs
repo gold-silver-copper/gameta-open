@@ -421,23 +421,58 @@ enum Dab {
 /// The marks of a face, each a texel and what is put there. The first
 /// mark at a texel is the one seen: an eye before a nose.
 #[derive(Default)]
-struct Marks(Vec<((i32, i32), Dab)>);
+struct Marks {
+    raw: Vec<((i32, i32), Dab)>,
+    origin: (i32, i32),
+    size: (usize, usize),
+    grid: Vec<Option<Dab>>,
+}
 
 impl Marks {
     fn ink(&mut self, x: i32, y: i32, ink: Ink) {
-        self.0.push(((x, y), Dab::Ink(ink)));
+        self.raw.push(((x, y), Dab::Ink(ink)));
     }
 
     fn hair(&mut self, x: i32, y: i32, ink: Ink) {
-        self.0.push(((x, y), Dab::Hair(ink)));
+        self.raw.push(((x, y), Dab::Hair(ink)));
     }
 
     fn shade(&mut self, x: i32, y: i32, by: f32) {
-        self.0.push(((x, y), Dab::Shade(by)));
+        self.raw.push(((x, y), Dab::Shade(by)));
+    }
+
+    fn bake(mut self) -> Self {
+        let Some(&((mut x0, mut y0), _)) = self.raw.first() else {
+            return self;
+        };
+        let (mut x1, mut y1) = (x0, y0);
+        for &((x, y), _) in &self.raw {
+            x0 = x0.min(x);
+            x1 = x1.max(x);
+            y0 = y0.min(y);
+            y1 = y1.max(y);
+        }
+        let (w, h) = ((x1 - x0 + 1) as usize, (y1 - y0 + 1) as usize);
+        let mut grid = vec![None; w * h];
+        for ((x, y), dab) in self.raw.drain(..) {
+            if let Some(slot) = grid.get_mut((y - y0) as usize * w + (x - x0) as usize)
+                && slot.is_none()
+            {
+                *slot = Some(dab);
+            }
+        }
+        self.origin = (x0, y0);
+        self.size = (w, h);
+        self.grid = grid;
+        self
     }
 
     fn at(&self, x: i32, y: i32) -> Option<Dab> {
-        self.0.iter().find(|(at, _)| *at == (x, y)).map(|m| m.1)
+        let dx = usize::try_from(x - self.origin.0).ok()?;
+        let dy = usize::try_from(y - self.origin.1).ok()?;
+        (dx < self.size.0 && dy < self.size.1)
+            .then(|| *self.grid.get(dy * self.size.0 + dx)?)
+            .flatten()
     }
 }
 
@@ -1126,7 +1161,19 @@ impl<'a> Figure<'a> {
         let mut b = self.depth_half + 1.4 + (skirt.flare + swing) * t;
         // Each leg as points round it: its sides, its front and back, and
         // between them.
-        let mut points: Vec<(f32, f32)> = Vec::new();
+        const TURNS: [(f32, f32); 3] = [
+            (0.389_418_34, 0.921_061),
+            (0.717_356_1, 0.696_706_7),
+            (0.932_039_1, 0.362_357_74),
+        ];
+        let mut pts = [(0.0f32, 0.0f32); 18];
+        let mut n = 0usize;
+        let mut push = |p: (f32, f32)| {
+            if let Some(slot) = pts.get_mut(n) {
+                *slot = p;
+                n += 1;
+            }
+        };
         for leg in &self.legs {
             let Some((x, z, rx, rz)) = self.leg_at(leg, h) else {
                 continue;
@@ -1134,29 +1181,33 @@ impl<'a> Figure<'a> {
             let (rx, rz) = (rx + CLEAR, rz + CLEAR);
             a = a.max(x + rx + 1.07);
             for (cx, cz) in [(1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
-                points.push((x + rx * cx, z + rz * cz));
+                push((x + rx * cx, z + rz * cz));
             }
-            for turn in [0.4f32, 0.8, 1.2] {
-                let (s, c) = turn.sin_cos();
-                points.push((x + rx * c, z + rz * s));
-                points.push((x + rx * c, z - rz * s));
+            for (s, c) in TURNS {
+                push((x + rx * c, z + rz * s));
+                push((x + rx * c, z - rz * s));
             }
         }
         // An ellipse about (0, zc) holds the point (px, pz) when
         // |pz - zc| <= b * k, k being how far through it is at px.
         // Two points are both held by some middle when b is as deep as
         // their distance apart over the sum of their k.
-        let through = |px: f32| (1.0 - (px / a) * (px / a)).max(0.04).sqrt();
-        for (i, (px, pz)) in points.iter().enumerate() {
-            for (qx, qz) in points.iter().skip(i + 1) {
-                b = b.max((pz - qz).abs() / (through(*px) + through(*qx)));
+        let inv_a = 1.0 / a;
+        let mut kz = [(0.0f32, 0.0f32); 18];
+        for (&(px, pz), dst) in pts.iter().take(n).zip(&mut kz) {
+            let x = px * inv_a;
+            *dst = ((1.0 - x * x).max(0.04).sqrt(), pz);
+        }
+        let kz = kz.get(..n).unwrap_or_default();
+        for (i, &(pk, pz)) in kz.iter().enumerate() {
+            for &(qk, qz) in kz.iter().skip(i + 1) {
+                b = b.max((pz - qz).abs() / (pk + qk));
             }
         }
         // Each point allows a span of middles: the middle is as near the
         // body's own as they all allow.
         let (mut low, mut high) = (f32::NEG_INFINITY, f32::INFINITY);
-        for (px, pz) in &points {
-            let k = through(*px);
+        for &(k, pz) in kz {
             (low, high) = (low.max(pz - b * k), high.min(pz + b * k));
         }
         let z = if low <= high {
@@ -1895,40 +1946,21 @@ impl<'a> Figure<'a> {
     /// the head's space and a radius, a limb between each two. Its top is
     /// under the eyes' row, so no nose is ever before an eye; its tip is
     /// over the lips' row.
-    fn nose(&self) -> Vec<(V3, f32)> {
+    fn nose(&self) -> ([(V3, f32); 3], usize) {
         let e = self.eye_line;
         let b = self.front(e - 0.67);
-        let mut chain = match self.who.face.nose {
-            Nose::Straight => vec![
-                ([0.0, e - 0.67, b + 0.27], 1.07),
-                ([0.0, e - 3.07, b + 2.13], 1.47),
-            ],
+        let z = ([0.0; 3], 0.0);
+        let (mut chain, len) = match self.who.face.nose {
+            Nose::Straight => ([([0.0, e - 0.67, b + 0.27], 1.07), ([0.0, e - 3.07, b + 2.13], 1.47), z], 2),
             // Out at the bridge, and hooked down to the tip.
-            Nose::Aquiline => vec![
-                ([0.0, e - 0.6, b + 0.47], 1.13),
-                ([0.0, e - 2.13, b + 2.87], 1.4),
-                ([0.0, e - 4.27, b + 1.93], 1.27),
-            ],
+            Nose::Aquiline => ([([0.0, e - 0.6, b + 0.47], 1.13), ([0.0, e - 2.13, b + 2.87], 1.4), ([0.0, e - 4.27, b + 1.93], 1.27)], 3),
             // Low and flat, with a wide soft tip.
-            Nose::Broad => vec![
-                ([0.0, e - 0.8, b - 0.53], 1.33),
-                ([0.0, e - 2.8, b + 0.87], 1.8),
-            ],
+            Nose::Broad => ([([0.0, e - 0.8, b - 0.53], 1.33), ([0.0, e - 2.8, b + 0.87], 1.8), z], 2),
             // Scooped under the eyes to a small tip.
-            Nose::Button => vec![
-                ([0.0, e - 1.27, b - 0.93], 0.93),
-                ([0.0, e - 1.93, b + 1.2], 1.33),
-            ],
-            Nose::Long => vec![
-                ([0.0, e - 0.6, b + 0.33], 1.0),
-                ([0.0, e - 4.53, b + 3.2], 1.33),
-            ],
+            Nose::Button => ([([0.0, e - 1.27, b - 0.93], 0.93), ([0.0, e - 1.93, b + 1.2], 1.33), z], 2),
+            Nose::Long => ([([0.0, e - 0.6, b + 0.33], 1.0), ([0.0, e - 4.53, b + 3.2], 1.33), z], 2),
             // Knocked to one side, with the lump where it set.
-            Nose::Broken => vec![
-                ([0.0, e - 0.67, b + 0.27], 1.07),
-                ([-1.2, e - 2.0, b + 2.4], 1.47),
-                ([0.27, e - 3.13, b + 1.6], 1.47),
-            ],
+            Nose::Broken => ([([0.0, e - 0.67, b + 0.27], 1.07), ([-1.2, e - 2.0, b + 2.4], 1.47), ([0.27, e - 3.13, b + 1.6], 1.47)], 3),
         };
         if self.anime {
             let (reach, thickness) = if self.youthful() {
@@ -1936,12 +1968,12 @@ impl<'a> Figure<'a> {
             } else {
                 (0.87, 0.86)
             };
-            for ([_, _, z], radius) in &mut chain {
+            for ([_, _, z], radius) in chain.iter_mut().take(len) {
                 *z = b + (*z - b) * reach;
                 *radius *= thickness;
             }
         }
-        chain
+        (chain, len)
     }
 
     /// How many rows under the eyes' the nose's tip is.
@@ -2061,7 +2093,8 @@ impl<'a> Figure<'a> {
         let open = self.open_eyes();
         let (lo, hi) = self.span(eye);
         let between = column(0.0, line + 0.5, 0.93 * rz);
-        let mut eyes = Vec::new();
+        let mut eyes_buf = [Seen { pupil: 0, outer: 0, columns: (0, 0), right: false }; 2];
+        let mut eyes_len = 0usize;
         for side in [1.0, -1.0] {
             // In profile the eye on the head's far side is not seen.
             if profile && side * s < 0.0 {
@@ -2100,8 +2133,12 @@ impl<'a> Figure<'a> {
                     right: side > 0.0,
                 }
             };
-            eyes.push(seen);
+            if let Some(slot) = eyes_buf.get_mut(eyes_len) {
+                *slot = seen;
+                eyes_len += 1;
+            }
         }
+        let eyes = eyes_buf.get(..eyes_len).unwrap_or_default();
         // An eye before any other mark, whatever is drawn round it. One
         // under a patch is not drawn; a blind one is milky. Draw all eye
         // feature cells (pupil, iris, white, glint, lid, lash) first so
@@ -2118,7 +2155,7 @@ impl<'a> Figure<'a> {
         // The pupil is the iris's own colour at its darkest: a shade
         // softer in a pale eye.
         let pupil = Ink::flat((hue, depth / 5));
-        for seen in &eyes {
+        for seen in eyes {
             if seen.right && face.mark == Mark::Eyepatch {
                 continue;
             }
@@ -2145,8 +2182,8 @@ impl<'a> Figure<'a> {
             }
         }
         // Eyewear rims sit clear of the eye's own feature cells.
-        self.rims(&mut m, &eyes, profile);
-        for seen in &eyes {
+        self.rims(&mut m, eyes, profile);
+        for seen in eyes {
             if seen.right && face.mark == Mark::Eyepatch {
                 continue;
             }
@@ -2168,7 +2205,7 @@ impl<'a> Figure<'a> {
         // Streaked hair has streaked brows: a pale hair by a dark one.
         let pale = self.who.hair_color.streak();
         let pale = pale.map(|streak| self.against_skin(Ink::flat(streak)));
-        for seen in &eyes {
+        for seen in eyes {
             let hair = |m: &mut Marks, u: i32, up: i32, by: f32| {
                 let Some(x) = seen.column_of_brow(u) else {
                     return;
@@ -2256,7 +2293,8 @@ impl<'a> Figure<'a> {
             }
         };
         // The nose's ridge on a row: where its chain of balls is there.
-        let chain = self.nose();
+        let (chain_buf, chain_len) = self.nose();
+        let chain = chain_buf.get(..chain_len).unwrap_or_default();
         let ridge = |row: i32| {
             let h = line - (row - eye) as f32 + 0.5;
             let mut at = chain
@@ -2573,7 +2611,7 @@ impl<'a> Figure<'a> {
             }
             _ => {}
         }
-        m
+        m.bake()
     }
 
     /// The lines the years have drawn at a place on the face (how far
@@ -2811,7 +2849,8 @@ impl<'a> Figure<'a> {
             inked(x, y, [0.0, rows, 1.0], shade)
         };
         let ink = |x: i32, y: i32| proud(x, y, 0.5);
-        let chain = self.nose();
+        let (chain_buf, chain_len) = self.nose();
+        let chain = chain_buf.get(..chain_len).unwrap_or_default();
         for pair in chain.windows(2) {
             if let [(a, ra), (b, rb)] = pair {
                 c.capsule3_by(frame.point(*a), frame.point(*b), (*ra, *rb), &ink);

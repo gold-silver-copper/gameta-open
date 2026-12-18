@@ -30,7 +30,6 @@ impl super::Sim for Fall {
         self.t = t;
         self.len = len.max(1.0);
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let s = self.t / self.len;
         let r = radius(s);

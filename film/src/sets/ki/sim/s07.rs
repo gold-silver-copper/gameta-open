@@ -356,7 +356,6 @@ impl super::Sim for Evolution {
         }
     }
 
-    fn data(&self, _out: &mut [f32]) {}
 
     fn metrics(&self) -> super::Metrics {
         let p = plan(self.len);

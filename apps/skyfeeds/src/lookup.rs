@@ -30,10 +30,11 @@ pub(crate) fn keep_newest<K: Clone + Eq + std::hash::Hash, V>(
         return;
     }
     let mut times: Vec<f64> = map.values().map(|v| v.0).collect();
-    times.sort_by(|a, b| b.total_cmp(a));
-    let Some(&oldest_kept) = times.get(max.saturating_sub(1)) else {
+    let nth = max.saturating_sub(1);
+    if nth >= times.len() {
         return;
-    };
+    }
+    let (_, &mut oldest_kept, _) = times.select_nth_unstable_by(nth, |a, b| b.total_cmp(a));
     map.retain(|_, v| v.0 >= oldest_kept);
     // Ties at the boundary: drop any of them.
     let extra = map.len().saturating_sub(max);
@@ -147,13 +148,23 @@ pub fn parse_adsbdb_route(v: &Value) -> Option<Route> {
 }
 
 /// What a lookup has come to.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum Answer<T> {
     /// Asked for; not answered yet.
     Pending,
     /// The databases don't know it.
     Unknown,
     Known(Arc<T>),
+}
+
+impl<T> Clone for Answer<T> {
+    fn clone(&self) -> Self {
+        match self {
+            Answer::Pending => Answer::Pending,
+            Answer::Unknown => Answer::Unknown,
+            Answer::Known(v) => Answer::Known(Arc::clone(v)),
+        }
+    }
 }
 
 impl<T> Answer<T> {

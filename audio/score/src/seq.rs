@@ -50,6 +50,7 @@ struct InsertState {
     hold_phase: f32,
     held: [f32; 2],
     levels: f32,
+    inv_levels: f32,
     push: f32,
     norm: f32,
 }
@@ -64,6 +65,7 @@ impl InsertState {
             hold_phase: 0.0,
             held: [0.0; 2],
             levels: 0.0,
+            inv_levels: 0.0,
             push: 1.0,
             norm: 1.0,
         };
@@ -93,6 +95,7 @@ impl InsertState {
         }
         self.hold_step = if hold > 1.0 { hold / SR } else { 0.0 };
         self.levels = if bits > 0.0 { 2.0f32.powf(bits - 1.0) } else { 0.0 };
+        self.inv_levels = if self.levels > 0.0 { 1.0 / self.levels } else { 0.0 };
         self.push = 1.0 + 4.0 * drive;
         self.norm = if drive > 0.0 {
             1.0 / (0.5 * self.push).tanh().max(0.1) * 0.5
@@ -128,7 +131,7 @@ impl InsertState {
         if !low_on && !high_on && drive <= 0.0 && bits <= 0.0 && !hold_on {
             return;
         }
-        let (levels, push, norm) = (self.levels, self.push, self.norm);
+        let (levels, inv_levels, push, norm) = (self.levels, self.inv_levels, self.push, self.norm);
         for [fl, fr] in buf.as_chunks_mut::<2>().0 {
             let mut l = *fl;
             let mut r = *fr;
@@ -141,8 +144,8 @@ impl InsertState {
                 r = (r * push).tanh() * norm;
             }
             if bits > 0.0 && levels > 0.0 {
-                l = (l * levels).round() / levels;
-                r = (r * levels).round() / levels;
+                l = (l * levels).round() * inv_levels;
+                r = (r * levels).round() * inv_levels;
             }
             if hold_on {
                 self.hold_phase += self.hold_step;
@@ -333,6 +336,7 @@ pub struct Track {
     inserts: InsertState,
     duck: Option<DuckState>,
     group: Option<String>,
+    group_idx: Option<usize>,
     meter: f32,
 }
 
@@ -355,6 +359,7 @@ impl Track {
             inserts: InsertState::new(Inserts::default()),
             duck: None,
             group: None,
+            group_idx: None,
             meter: 0.0,
         }
     }
@@ -478,17 +483,28 @@ impl Seq {
 
     /// Defines or replaces a named bus group.
     pub fn group(&mut self, name: &str, group: Group) {
-        if let Some(g) = self.groups.iter_mut().find(|g| g.name == name) {
-            *g = GroupBus::new(name, group);
+        let idx = if let Some(i) = self.groups.iter().position(|g| g.name == name) {
+            if let Some(g) = self.groups.get_mut(i) {
+                *g = GroupBus::new(name, group);
+            }
+            i
         } else {
             self.groups.push(GroupBus::new(name, group));
+            self.groups.len() - 1
+        };
+        for t in &mut self.tracks {
+            if t.group.as_deref() == Some(name) {
+                t.group_idx = Some(idx);
+            }
         }
     }
 
     /// Routes track `id` to a named bus group (or directly to master when `None`).
     pub fn route(&mut self, id: u64, group: Option<&str>) {
+        let idx = group.and_then(|name| self.groups.iter().position(|g| g.name == name));
         if let Some(t) = self.tracks.iter_mut().find(|t| t.id == id) {
             t.group = group.map(str::to_string);
+            t.group_idx = idx;
         }
     }
 
@@ -543,8 +559,10 @@ impl Seq {
 
     /// Renders interleaved stereo samples into `out`.
     pub fn render(&mut self, out: &mut [f32]) {
-        out.fill(0.0);
         let total_frames = out.len() / 2;
+        if let Some(tail) = out.get_mut(total_frames * 2..) {
+            tail.fill(0.0);
+        }
         if total_frames == 0 {
             return;
         }
@@ -646,17 +664,22 @@ impl Seq {
             let room_amt = clamp_finite(t.room, 0.0, 1.0, 0.0);
             let mut peak = 0.0f32;
 
-            let group_idx = t
-                .group
-                .as_deref()
-                .and_then(|name| self.groups.iter().position(|g| g.name == name));
+            let group_idx = t.group_idx.filter(|&gi| gi < self.groups.len());
             let direct = group_idx.is_none();
             let dst = match group_idx.and_then(|gi| self.groups.get_mut(gi)) {
                 Some(g) => g.buf.get_mut(..samples),
                 None => self.mix_buf.get_mut(..samples),
             };
             let echo_amt = if direct { echo_send * 0.35 } else { 0.0 };
+            let room_buf = (room_amt > 0.0)
+                .then(|| self.room_buf.get_mut(..samples))
+                .flatten();
+            let echo_buf = (echo_amt > 0.0)
+                .then(|| self.echo_buf.get_mut(..samples))
+                .flatten();
             if let Some(dst) = dst {
+                let mut room_chunks = room_buf.map(|b| b.as_chunks_mut::<2>().0.iter_mut());
+                let mut echo_chunks = echo_buf.map(|b| b.as_chunks_mut::<2>().0.iter_mut());
                 for ([sl, sr], [dl, dr]) in
                     scratch.as_chunks::<2>().0.iter().zip(dst.as_chunks_mut::<2>().0)
                 {
@@ -665,26 +688,14 @@ impl Seq {
                     peak = peak.max(l.abs()).max(r.abs());
                     *dl += l;
                     *dr += r;
-                }
-            }
-            if room_amt > 0.0
-                && let Some(room) = self.room_buf.get_mut(..samples)
-            {
-                for ([sl, sr], [rl, rr]) in
-                    scratch.as_chunks::<2>().0.iter().zip(room.as_chunks_mut::<2>().0)
-                {
-                    *rl += *sl * lg * room_amt;
-                    *rr += *sr * rg * room_amt;
-                }
-            }
-            if echo_amt > 0.0
-                && let Some(echo) = self.echo_buf.get_mut(..samples)
-            {
-                for ([sl, sr], [el, er]) in
-                    scratch.as_chunks::<2>().0.iter().zip(echo.as_chunks_mut::<2>().0)
-                {
-                    *el += *sl * lg * echo_amt;
-                    *er += *sr * rg * echo_amt;
+                    if let Some([rl, rr]) = room_chunks.as_mut().and_then(Iterator::next) {
+                        *rl += l * room_amt;
+                        *rr += r * room_amt;
+                    }
+                    if let Some([el, er]) = echo_chunks.as_mut().and_then(Iterator::next) {
+                        *el += l * echo_amt;
+                        *er += r * echo_amt;
+                    }
                 }
             }
             t.meter = (t.meter * 0.82).max(peak);

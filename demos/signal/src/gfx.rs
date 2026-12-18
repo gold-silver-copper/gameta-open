@@ -326,9 +326,12 @@ impl Scene for Gfx {
             }
         }
         if let Some(g) = &frame.gains {
-            let n = (self.cables.gains.size() / 4) as usize;
-            let g: Vec<f32> = g.iter().copied().take(n).collect();
-            q.write_buffer(&self.cables.gains, 0, bytemuck::cast_slice(&g));
+            let n = ((self.cables.gains.size() / 4) as usize).min(g.len());
+            if let Some(slice) = g.get(..n)
+                && n > 0
+            {
+                q.write_buffer(&self.cables.gains, 0, bytemuck::cast_slice(slice));
+            }
         }
         let n = frame.points.len().min(MAX_POINTS);
         if let Some(pts) = frame.points.get(..n)

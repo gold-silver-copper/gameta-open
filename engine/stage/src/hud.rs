@@ -4,6 +4,154 @@
 use crate::font;
 use crate::gfx::{Glyph, MAX_GLYPHS};
 use crate::music::BANDS;
+use std::fmt::{self, Write as _};
+
+/// Stack-allocated text buffer for per-frame HUD formatting without heap allocations.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Line {
+    buf: [u8; 160],
+    len: usize,
+}
+
+impl Line {
+    pub const fn new() -> Line {
+        Line {
+            buf: [0; 160],
+            len: 0,
+        }
+    }
+
+    /// Formats `args` into a fresh stack-allocated [`Line`].
+    pub fn of(args: fmt::Arguments<'_>) -> Line {
+        let mut line = Line::new();
+        let _ = line.write_fmt(args);
+        line
+    }
+
+    /// Clears the buffer, formats `args` into it, and returns the resulting `&str`.
+    pub fn fmt(&mut self, args: fmt::Arguments<'_>) -> &str {
+        self.len = 0;
+        let _ = self.write_fmt(args);
+        self.as_str()
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.buf
+            .get(..self.len)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or("")
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+impl Default for Line {
+    fn default() -> Line {
+        Line::new()
+    }
+}
+
+impl std::ops::Deref for Line {
+    type Target = str;
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl AsRef<str> for Line {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl From<&str> for Line {
+    fn from(s: &str) -> Line {
+        let mut line = Line::new();
+        let _ = line.write_str(s);
+        line
+    }
+}
+
+impl PartialEq<&str> for Line {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+impl fmt::Display for Line {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl fmt::Debug for Line {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
+impl fmt::Write for Line {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let avail = self.buf.len().saturating_sub(self.len);
+        let mut n = s.len().min(avail);
+        while n > 0 && !s.is_char_boundary(n) {
+            n -= 1;
+        }
+        if let (Some(dst), Some(src)) = (
+            self.buf.get_mut(self.len..self.len + n),
+            s.as_bytes().get(..n),
+        ) {
+            dst.copy_from_slice(src);
+            self.len += n;
+        }
+        Ok(())
+    }
+}
+
+/// Formats an integer with commas every three digits without allocating.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Thousands(pub i64);
+
+impl fmt::Display for Thousands {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0 < 0 {
+            f.write_str("-")?;
+        }
+        let mut n = self.0.unsigned_abs();
+        let mut buf = [0u8; 26];
+        let mut i = buf.len();
+        let mut digits = 0u8;
+        loop {
+            if digits > 0 && digits.is_multiple_of(3) {
+                i -= 1;
+                if let Some(slot) = buf.get_mut(i) {
+                    *slot = b',';
+                }
+            }
+            i -= 1;
+            if let Some(slot) = buf.get_mut(i) {
+                *slot = b'0' + (n % 10) as u8;
+            }
+            n /= 10;
+            digits += 1;
+            if n == 0 {
+                break;
+            }
+        }
+        let s = buf
+            .get(i..)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or("");
+        f.write_str(s)
+    }
+}
+
+/// Formats `n` with commas every three digits.
+pub fn thousands(n: i64) -> String {
+    Thousands(n).to_string()
+}
 
 /// Glyphs being laid out for one frame.
 pub struct Hud<'a> {
@@ -122,6 +270,21 @@ impl Hud<'_> {
         );
     }
 
+    /// Draws a `+` marker and label beside `(x, y)` pixels.
+    pub fn marker(
+        &mut self,
+        text: &str,
+        x: f32,
+        y: f32,
+        plus: [f32; 4],
+        colour: [f32; 4],
+        start: f32,
+    ) {
+        let u = self.unit;
+        self.text_at("+", x - 5.0 * u, y - 7.0 * u, 1.6, plus, start, 0.8);
+        self.text_at(text, x + 10.0 * u, y - 6.0 * u, 1.6, colour, start + 0.2, 0.6);
+    }
+
     /// The classic sine scroller: `text` slides in from the right from
     /// `start`, riding a sine wave, coloured by `colour` of a hue that
     /// travels along it.
@@ -218,5 +381,18 @@ mod tests {
         levels[3] = 1.0;
         Hud::new(&mut glyphs, 0.0, [1920, 1080]).spectrum(&levels, 1.0, 60.0, heat);
         assert_eq!(glyphs.len(), 8);
+    }
+
+    #[test]
+    fn line_and_thousands_format_cleanly() {
+        let mut line = Line::new();
+        assert_eq!(line.fmt(format_args!("{} KM", Thousands(1234567))), "1,234,567 KM");
+        assert_eq!(thousands(0), "0");
+        assert_eq!(thousands(-1234567), "-1,234,567");
+        assert_eq!(thousands(i64::MIN), "-9,223,372,036,854,775,808");
+        // Truncating multi-byte UTF-8 preserves a valid prefix.
+        let long = "é".repeat(100);
+        let cut = Line::from(long.as_str());
+        assert!(!cut.is_empty() && cut.len() <= 160 && cut.chars().all(|c| c == 'é'));
     }
 }

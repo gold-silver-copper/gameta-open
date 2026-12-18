@@ -406,6 +406,7 @@ struct WorldPass {
     layout: wgpu::BindGroupLayout,
     held: Option<Held>,
     chunks: crate::chunkpass::Chunks,
+    lights_scratch: Vec<f32>,
 }
 
 /// A view's words on the GPU.
@@ -475,6 +476,7 @@ impl WorldPass {
             layout,
             held: None,
             chunks,
+            lights_scratch: Vec::new(),
         }
     }
 
@@ -1249,8 +1251,7 @@ impl Renderer {
             // simulation last had it.
             if let Some(shot) = &self.creatures {
                 let age = shot.when.elapsed().as_secs_f32().min(0.25);
-                let mut data: Vec<f32> =
-                    Vec::with_capacity(shot.lights.len() * crate::chunkpass::LIGHT);
+                world.lights_scratch.clear();
                 for g in shot.groups.iter().filter(|g| g.kind == 0) {
                     let home = (g.home - seen.origin).as_vec3();
                     let n = &g.nature;
@@ -1264,7 +1265,7 @@ impl Renderer {
                                     * (m.phase * 7.0 + v.time * (0.3 + m.phase)))
                                     .sin();
                         let c = a.lerp(b, m.phase) * (bright * twinkle);
-                        data.extend_from_slice(&[
+                        world.lights_scratch.extend_from_slice(&[
                             at.x,
                             at.y,
                             at.z,
@@ -1276,7 +1277,7 @@ impl Renderer {
                         ]);
                     }
                 }
-                world.chunks.lights(gpu, &data);
+                world.chunks.lights(gpu, &world.lights_scratch);
             }
             world.sky.paint(gpu, encoder, &l.sky, &mut self.clock);
             if world.sky_over.is_none() {

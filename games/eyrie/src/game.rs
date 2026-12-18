@@ -24,6 +24,7 @@ use crate::view::View;
 use crate::world::{SEASONS, World};
 use glam::{Vec3, vec3};
 use std::collections::VecDeque;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use window::{Button, Capture, Ctx, Input, KeyCode, MouseButton};
 
@@ -2054,6 +2055,7 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
     let b = &p.bird;
     let cam = play.chase.cam();
     let (w, h) = (out.w, out.h);
+    let mut buf = String::with_capacity(96);
 
     // Where you are actually going.
     if let Some((x, y, _)) = cam.project_point(b.pos + b.path() * 60.0, w, h) {
@@ -2106,42 +2108,25 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
                         HOT,
                     );
                     if closing > 2.0 {
-                        hud::text(
-                            out,
-                            x as i32 + r as i32 + 2 * u,
-                            y as i32 - 3 * u,
-                            u * 2,
-                            &format!("{:.1}S", d / closing),
-                            HOT,
-                        );
+                        buf.clear();
+                        let _ = write!(buf, "{:.1}S", d / closing);
+                        hud::text(out, x as i32 + r as i32 + 2 * u, y as i32 - 3 * u, u * 2, &buf, HOT);
                     }
                 }
                 if d < 400.0 || locked {
                     let dy = a.bird.pos.y - b.pos.y;
                     let ace = if a.ace.is_some() { "ACE " } else { "" };
-                    let label = format!("{ace}{} {:.0}M {:+.0}", a.name, d, dy);
-                    hud::text(
-                        out,
-                        x as i32 + r as i32 + 2,
-                        y as i32 - r as i32,
-                        u,
-                        &label,
-                        colour,
-                    );
+                    buf.clear();
+                    let _ = write!(buf, "{ace}{} {:.0}M {:+.0}", a.name, d, dy);
+                    hud::text(out, x as i32 + r as i32 + 2, y as i32 - r as i32, u, &buf, colour);
                     if a.team == ENEMY_TEAM || a.role == Role::Carrier || a.role == Role::Wingmate {
-                        let extra = if a.role == Role::Carrier {
-                            format!("PRESSED {:.0}%", (a.pressure * 100.0).min(100.0))
+                        buf.clear();
+                        if a.role == Role::Carrier {
+                            let _ = write!(buf, "PRESSED {:.0}%", (a.pressure * 100.0).min(100.0));
                         } else {
-                            format!("{} NERVE {:.0}", a.tactic.label(), a.resolve.max(0.0))
-                        };
-                        hud::text(
-                            out,
-                            x as i32 + r as i32 + 2,
-                            y as i32 - r as i32 + lh,
-                            u,
-                            &extra,
-                            colour,
-                        );
+                            let _ = write!(buf, "{} NERVE {:.0}", a.tactic.label(), a.resolve.max(0.0));
+                        }
+                        hud::text(out, x as i32 + r as i32 + 2, y as i32 - r as i32 + lh, u, &buf, colour);
                     }
                 }
             }
@@ -2165,12 +2150,13 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
                     colour,
                 );
                 if urgent {
-                    let label = if closing > 2.0 {
-                        format!("{:.1}S", d / closing)
+                    buf.clear();
+                    if closing > 2.0 {
+                        let _ = write!(buf, "{:.1}S", d / closing);
                     } else {
-                        format!("{d:.0}M")
-                    };
-                    hud::text(out, x as i32 - 8 * u, y as i32 + 5 * u, u, &label, colour);
+                        let _ = write!(buf, "{d:.0}M");
+                    }
+                    hud::text(out, x as i32 - 8 * u, y as i32 + 5 * u, u, &buf, colour);
                 }
             }
         }
@@ -2192,19 +2178,9 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
             let r = (2 * u) as f32;
             out.line((x - r, y - r), (x + r, y + r), c);
             out.line((x - r, y + r), (x + r, y - r), c);
-            hud::text(
-                out,
-                x as i32 + 3 * u,
-                y as i32 - 2 * u,
-                u,
-                &format!(
-                    "{:.1}S MISS {:.1}M{}",
-                    t,
-                    miss,
-                    if good { " F NOW" } else { "" }
-                ),
-                c,
-            );
+            buf.clear();
+            let _ = write!(buf, "{t:.1}S MISS {miss:.1}M{}", if good { " F NOW" } else { "" });
+            hud::text(out, x as i32 + 3 * u, y as i32 - 2 * u, u, &buf, c);
         }
         if let Some(lead) = intercept_time(rel, a.bird.vel, b.vel.length().max(8.0))
             && let Some((x, y, _)) = cam.project_point(a.bird.pos + a.bird.vel * lead, w, h)
@@ -2226,14 +2202,9 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
         for (&p0, &p1) in pts.iter().zip(pts.iter().cycle().skip(1)) {
             out.line(p0, p1, COOL);
         }
-        hud::text(
-            out,
-            x as i32 + 5 * u,
-            y as i32 - 2 * u,
-            u,
-            &format!("{:.0}M", (at - b.pos).length()),
-            COOL,
-        );
+        buf.clear();
+        let _ = write!(buf, "{:.0}M", (at - b.pos).length());
+        hud::text(out, x as i32 + 5 * u, y as i32 - 2 * u, u, &buf, COOL);
     }
     // Where the rivals expect you.
     if show_mind
@@ -2266,77 +2237,42 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
     } else {
         "SPREAD"
     };
-    let load = if manual {
-        format!(
-            "LOAD {:.1} G  AOA {:.0} DEG  ADVANCED FLIGHT",
-            b.tele.load,
-            b.alpha.to_degrees()
-        )
-    } else {
-        format!(
-            "LOAD {:.1} G  DRAG {:.1} N  WINGS {}{}",
-            b.tele.load,
-            b.tele.drag,
-            shape,
-            if b.tele.tail > 0.5 { " TAIL" } else { "" }
-        )
-    };
-    let lines = [
-        (format!("AIR {:.0} M/S  {:.0} KM/H", v, v * 3.6), INK),
-        (
-            format!("HEIGHT {:.0} M  ({:.0} ABOVE SEA)", agl, b.pos.y),
-            INK,
-        ),
-        (
-            format!("CLIMB {:+.1} M/S  AIR {:+.1}", b.vel.y, b.tele.air_up),
-            if b.tele.air_up > 0.4 { GOLD } else { INK },
-        ),
-        (
-            load,
-            if b.tele.load > b.sp.g_cap * 0.8 {
-                HOT
-            } else {
-                INK
-            },
-        ),
-    ];
     let bw = 40 * u;
-    let bars = [
-        (
-            "POWER",
-            b.tele.power / b.polar.p_burst.max(1.0),
-            if b.ctrl.burst && b.reserve > 0.0 {
-                HOT
-            } else {
-                GOLD
-            },
-        ),
-        ("BURST", b.reserve / b.reserve_max.max(1.0), COOL),
-        (
-            "NERVE",
-            p.resolve / 100.0,
-            if p.resolve < 30.0 { HOT } else { INK },
-        ),
-    ];
     let mut y = top;
-    for (text, colour) in &lines {
-        hud::text(out, x0, y, u, text, *colour);
+    let mut put_line = |out: &mut Layer, buf: &mut String, colour: u32, args: std::fmt::Arguments<'_>| {
+        buf.clear();
+        let _ = buf.write_fmt(args);
+        hud::text(out, x0, y, u, buf, colour);
         y += lh;
+    };
+    put_line(out, &mut buf, INK, format_args!("AIR {:.0} M/S  {:.0} KM/H", v, v * 3.6));
+    put_line(out, &mut buf, INK, format_args!("HEIGHT {:.0} M  ({:.0} ABOVE SEA)", agl, b.pos.y));
+    put_line(
+        out,
+        &mut buf,
+        if b.tele.air_up > 0.4 { GOLD } else { INK },
+        format_args!("CLIMB {:+.1} M/S  AIR {:+.1}", b.vel.y, b.tele.air_up),
+    );
+    let load_c = if b.tele.load > b.sp.g_cap * 0.8 { HOT } else { INK };
+    if manual {
+        put_line(out, &mut buf, load_c, format_args!("LOAD {:.1} G  AOA {:.0} DEG  ADVANCED FLIGHT", b.tele.load, b.alpha.to_degrees()));
+    } else {
+        let tail = if b.tele.tail > 0.5 { " TAIL" } else { "" };
+        put_line(out, &mut buf, load_c, format_args!("LOAD {:.1} G  DRAG {:.1} N  WINGS {shape}{tail}", b.tele.load, b.tele.drag));
     }
-    for (name, fill, colour) in bars {
+    for (name, fill, colour) in [
+        ("POWER", b.tele.power / b.polar.p_burst.max(1.0), if b.ctrl.burst && b.reserve > 0.0 { HOT } else { GOLD }),
+        ("BURST", b.reserve / b.reserve_max.max(1.0), COOL),
+        ("NERVE", p.resolve / 100.0, if p.resolve < 30.0 { HOT } else { INK }),
+    ] {
         hud::text(out, x0, y, u, name, DIM);
         hud::bar(out, x0 + 7 * 6 * u, y + u, bw, 5 * u, fill, colour);
         y += lh;
     }
     if b.injury > 0.05 {
-        hud::text(
-            out,
-            x0 + 7 * 6 * u + bw + 4 * u,
-            y - lh,
-            u,
-            &format!("HURT {:.0}%", b.injury * 100.0),
-            HOT,
-        );
+        buf.clear();
+        let _ = write!(buf, "HURT {:.0}%", b.injury * 100.0);
+        hud::text(out, x0 + 7 * 6 * u + bw + 4 * u, y - lh, u, &buf, HOT);
     }
 
     // Warnings: above the bird, never on it.
@@ -2354,8 +2290,9 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
         let n = (b.sp.g_cap - 0.5).max(1.5);
         let r = campaign::pullout_radius(b.vel.length(), n);
         let short = agl < r * 1.15;
-        let text = format!("PULL-OUT NEEDS {:.0} M AT {:.1} G", r, n);
-        hud::centered(out, warn, u, &text, if short { HOT } else { DIM });
+        buf.clear();
+        let _ = write!(buf, "PULL-OUT NEEDS {r:.0} M AT {n:.1} G");
+        hud::centered(out, warn, u, &buf, if short { HOT } else { DIM });
     }
     if b.perched {
         hud::centered(out, warn, u, "PERCHED - SPACE TO TAKE OFF", INK);
@@ -2367,17 +2304,18 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
         let need = 25.0 + fall * fall / crate::world::G;
         let c = if agl < need { HOT } else { GOLD };
         hud::centered(out, warn, u * 2, "TALONS LOCKED", c);
-        let line = if b.sp.grip > 0.0 {
-            format!(
-                "{:.1} TURNS  {:.0} M FALLEN  {:.0} M TO THE GROUND  LET GO OF F TO BREAK",
+        buf.clear();
+        if b.sp.grip > 0.0 {
+            let _ = write!(
+                buf,
+                "{:.1} TURNS  {:.0} M FALLEN  {agl:.0} M TO THE GROUND  LET GO OF F TO BREAK",
                 g.angle / std::f32::consts::TAU,
                 g.start_y - b.pos.y,
-                agl
-            )
+            );
         } else {
-            format!("HELD BY FEET YOU CANNOT BREAK  {agl:.0} M TO THE GROUND")
-        };
-        hud::centered(out, warn + lh * 2 + u, u, &line, c);
+            let _ = write!(buf, "HELD BY FEET YOU CANNOT BREAK  {agl:.0} M TO THE GROUND");
+        }
+        hud::centered(out, warn + lh * 2 + u, u, &buf, c);
     }
 
     // Holding Tab: which way the target is from your nose, in words.
@@ -2392,16 +2330,10 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
             let (f, fl) = (f.normalize_or_zero(), flat.normalize_or_zero());
             let angle = (f.x * fl.z - f.z * fl.x).atan2(f.dot(fl)).to_degrees();
             let side = if angle > 0.0 { "RIGHT" } else { "LEFT" };
-            let text = format!("TARGET {:.0} DEG {side}, {:+.0} M", angle.abs(), rel.y);
-            let tw = text_width(&text, u);
-            hud::text(
-                out,
-                w as i32 - tw - 4 * u,
-                h as i32 - lh * 2,
-                u,
-                &text,
-                team_colour(a.team, a.role),
-            );
+            buf.clear();
+            let _ = write!(buf, "TARGET {:.0} DEG {side}, {:+.0} M", angle.abs(), rel.y);
+            let tw = text_width(&buf, u);
+            hud::text(out, w as i32 - tw - 4 * u, h as i32 - lh * 2, u, &buf, team_colour(a.team, a.role));
         }
     }
 
@@ -2410,46 +2342,34 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
         let air = b.tele.air_up;
         // Circling in the weak edge of a column you have felt the core of.
         let off_core = play.coach.best.is_some_and(|(_, up)| air < up - 1.2);
-        let (text, c) = if agl < 45.0 {
-            ("TOO LOW: TURN AWAY FROM THE GROUND".to_string(), HOT)
+        buf.clear();
+        let c = if agl < 45.0 {
+            buf.push_str("TOO LOW: TURN AWAY FROM THE GROUND");
+            HOT
         } else if v < b.polar.v_stall * 1.2 {
-            ("TOO SLOW: EASE THE PULL (W)".to_string(), HOT)
+            buf.push_str("TOO SLOW: EASE THE PULL (W)");
+            HOT
         } else if v > b.sp.v_best * 1.5 {
-            (
-                "TOO FAST: LET GO, OR PULL (S) TO SLOW DOWN".to_string(),
-                HOT,
-            )
+            buf.push_str("TOO FAST: LET GO, OR PULL (S) TO SLOW DOWN");
+            HOT
         } else if air > 0.8 && !off_core && b.tele.bank.abs() > 0.8 {
-            (
-                "BANK IS TOO STEEP: EASE IT TO ABOUT 30 DEGREES".to_string(),
-                GOLD,
-            )
+            buf.push_str("BANK IS TOO STEEP: EASE IT TO ABOUT 30 DEGREES");
+            GOLD
         } else if air > 0.8 && !off_core {
-            (
-                format!("LIFT {air:+.1} M/S: HOLD A OR D TO 30 DEGREES, CIRCLE HERE"),
-                GOLD,
-            )
+            let _ = write!(buf, "LIFT {air:+.1} M/S: HOLD A OR D TO 30 DEGREES, CIRCLE HERE");
+            GOLD
         } else if let Some((at, up)) = play.coach.best {
             let rel = at - b.pos;
             let e = b.path();
-            let right = e.cross(Vec3::Y);
-            let dir = if rel.dot(right) > 0.0 {
-                "RIGHT"
-            } else {
-                "LEFT"
-            };
+            let dir = if rel.dot(e.cross(Vec3::Y)) > 0.0 { "RIGHT" } else { "LEFT" };
             let behind = if rel.dot(e) < 0.0 { "BEHIND AND " } else { "" };
-            (
-                format!("BEST LIFT WAS {up:+.1} M/S, {behind}TO YOUR {dir}"),
-                COOL,
-            )
+            let _ = write!(buf, "BEST LIFT WAS {up:+.1} M/S, {behind}TO YOUR {dir}");
+            COOL
         } else {
-            (
-                "FLY TOWARD A CUMULUS OR THE RIDGE'S SUNLIT FACE".to_string(),
-                DIM,
-            )
+            buf.push_str("FLY TOWARD A CUMULUS OR THE RIDGE'S SUNLIT FACE");
+            DIM
         };
-        hud::centered(out, warn + lh * 2, u, &text, c);
+        hud::centered(out, warn + lh * 2, u, &buf, c);
         if let Some((at, _)) = play.coach.best
             && let Some((x, y, _)) = cam.project_point(at, w, h)
         {
@@ -2460,41 +2380,31 @@ fn draw_hud(out: &mut Layer, play: &Play, mind: &Mind, show_mind: bool, manual: 
     }
 
     // The goal, top left; the rivals' mind, top right.
-    let goal = goal_text(s);
-    hud::text(out, x0, 4 * u, u, &goal, GOLD);
+    buf.clear();
+    write_goal(&mut buf, s);
+    hud::text(out, x0, 4 * u, u, &buf, GOLD);
     if let Some(limit) = s.limit {
-        hud::text(
-            out,
-            x0,
-            4 * u + lh,
-            u,
-            &format!("{:.0} S LEFT", (limit - s.time).max(0.0)),
-            DIM,
-        );
+        buf.clear();
+        let _ = write!(buf, "{:.0} S LEFT", (limit - s.time).max(0.0));
+        hud::text(out, x0, 4 * u + lh, u, &buf, DIM);
     }
-    let reading = mind.reading();
-    let ml = if !s.watched {
-        "UNSEEN".to_string()
+    buf.clear();
+    if !s.watched {
+        buf.push_str("UNSEEN");
     } else if mind.samples < 30 {
-        format!("WATCHED ({} SAMPLES)", mind.samples)
+        let _ = write!(buf, "WATCHED ({} SAMPLES)", mind.samples);
     } else if show_mind {
-        format!(
+        let _ = write!(
+            buf,
             "MISS {:.1} M VS LINE {:.1} M{}",
             mind.err_mind,
             mind.err_line,
             if aces { " + ACES" } else { "" }
-        )
+        );
     } else {
-        format!("WATCHED: THEY READ {:.0}%", reading * 100.0)
-    };
-    hud::text(
-        out,
-        w as i32 - text_width(&ml, u) - 4 * u,
-        4 * u,
-        u,
-        &ml,
-        0xC080FF,
-    );
+        let _ = write!(buf, "WATCHED: THEY READ {:.0}%", mind.reading() * 100.0);
+    }
+    hud::text(out, w as i32 - text_width(&buf, u) - 4 * u, 4 * u, u, &buf, 0xC080FF);
 
     // Popups and banner.
     for (k, (text, _, colour)) in play.popups.iter().enumerate() {
@@ -2535,27 +2445,18 @@ fn draw_pause(out: &mut Layer, pick: usize, items: &[&str], hits: &mut Vec<(Rect
     );
 }
 
-fn goal_text(s: &Sortie) -> String {
+fn write_goal(buf: &mut String, s: &Sortie) {
     match &s.goal {
-        Goal::Rings(r) => format!("RINGS {}/{}", s.ring.min(r.len()), r.len()),
+        Goal::Rings(r) => _ = write!(buf, "RINGS {}/{}", s.ring.min(r.len()), r.len()),
         Goal::Soar { gain } => {
-            let climbed = s.player().map(|p| p.bird.pos.y).unwrap_or(0.0) - s.centre.y;
+            let climbed = s.player().map_or(0.0, |p| p.bird.pos.y) - s.centre.y;
             let share = 100.0 * s.stats.flapping / s.stats.seconds.max(1.0);
-            format!(
-                "CLIMB {:.0}/{:.0} M, FLAPPING {:.0}% (UNDER 10%)",
-                climbed.max(0.0),
-                gain,
-                share
-            )
+            let _ = write!(buf, "CLIMB {:.0}/{gain:.0} M, FLAPPING {share:.0}% (UNDER 10%)", climbed.max(0.0));
         }
-        Goal::Stoop { speed } => format!(
-            "STOOP TO {:.0} M/S ({:.0} KM/H), THEN PULL OUT",
-            speed,
-            speed * 3.6
-        ),
-        Goal::Wingover => "FLY A WINGOVER".to_string(),
-        Goal::Hunt(n) => format!("PREY {}/{}", s.stats.caught, n),
-        Goal::DriveOff => format!("DRIVE THEM OFF: {} LEFT", s.foes_left()),
+        Goal::Stoop { speed } => _ = write!(buf, "STOOP TO {speed:.0} M/S ({:.0} KM/H), THEN PULL OUT", speed * 3.6),
+        Goal::Wingover => buf.push_str("FLY A WINGOVER"),
+        Goal::Hunt(n) => _ = write!(buf, "PREY {}/{n}", s.stats.caught),
+        Goal::DriveOff => _ = write!(buf, "DRIVE THEM OFF: {} LEFT", s.foes_left()),
         Goal::Pirate(n, _) => {
             let holding = s.player().is_some_and(|p| p.carrying.is_some());
             let next = if holding && s.stats.banked + 1 < *n {
@@ -2565,43 +2466,20 @@ fn goal_text(s: &Sortie) -> String {
             } else {
                 ""
             };
-            format!("STOLEN {}/{}{next}", s.stats.banked + u32::from(holding), n)
+            let _ = write!(buf, "STOLEN {}/{n}{next}", s.stats.banked + u32::from(holding));
         }
-        Goal::Evade(n) => format!(
-            "MAKE {} PASSES MISS: {} SO FAR, {} BREAKS",
-            n, s.stats.evaded, s.moves.breaks
-        ),
-        Goal::Grapple { fall, turns } => format!(
-            "LOCK TALONS. FALL {:.0} M, {:.0} TURN, LET GO, RECOVER",
-            fall, turns
-        ),
-        Goal::Deliver(home) => format!(
-            "CARRY IT HOME: {:.0} M",
-            s.player()
-                .map(|p| (p.bird.pos - *home).length())
-                .unwrap_or(0.0)
-        ),
-        Goal::Escape(to) => format!(
-            "REACH SAFETY: {:.0} M",
-            s.player()
-                .map(|p| (p.bird.pos - *to).length())
-                .unwrap_or(0.0)
-        ),
+        Goal::Evade(n) => _ = write!(buf, "MAKE {n} PASSES MISS: {} SO FAR, {} BREAKS", s.stats.evaded, s.moves.breaks),
+        Goal::Grapple { fall, turns } => _ = write!(buf, "LOCK TALONS. FALL {fall:.0} M, {turns:.0} TURN, LET GO, RECOVER"),
+        Goal::Deliver(home) => _ = write!(buf, "CARRY IT HOME: {:.0} M", s.player().map_or(0.0, |p| (p.bird.pos - *home).length())),
+        Goal::Escape(to) => _ = write!(buf, "REACH SAFETY: {:.0} M", s.player().map_or(0.0, |p| (p.bird.pos - *to).length())),
         Goal::Defend { nest, hold } => {
             let (d, side) = s.player().map_or((0.0, ""), |p| {
                 let rel = *nest - p.bird.pos;
-                (
-                    rel.length(),
-                    assist::side_of(&p.bird, rel.normalize_or_zero()),
-                )
+                (rel.length(), assist::side_of(&p.bird, rel.normalize_or_zero()))
             });
-            format!(
-                "GUARD THE NEST ({d:.0} M {side}): {:.0} S LEFT, RAIDED {:.0}%",
-                (hold - s.time).max(0.0),
-                s.raid
-            )
+            let _ = write!(buf, "GUARD THE NEST ({d:.0} M {side}): {:.0} S LEFT, RAIDED {:.0}%", (hold - s.time).max(0.0), s.raid);
         }
-        Goal::Free => "FREE FLIGHT".to_string(),
+        Goal::Free => buf.push_str("FREE FLIGHT"),
     }
 }
 

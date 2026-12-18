@@ -389,7 +389,6 @@ impl super::Sim for Linear {
         self.steps = steps_at(t, len);
         self.a = A0 * ((1.0 / A0).ln() * self.steps as f32 / STEPS as f32).exp();
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let sigma = SIGMA * self.a;
         let f = erfc(1.686 / (std::f32::consts::SQRT_2 * sigma));

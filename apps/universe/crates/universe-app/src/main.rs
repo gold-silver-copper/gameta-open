@@ -18,6 +18,7 @@ mod way;
 
 use atlas_format::Pack;
 use gpu::{Gpu, Options, Rect, Surface};
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 use text::Words;
 use universe::{Lens, Model};
@@ -2213,11 +2214,12 @@ impl App {
             Screen::Lens => "lens",
         };
         // On the way in: what is typed, how many it finds, the one picked, the shelf open.
+        let listed = self.listed();
         let way = format!(
             "query={} found={} sel={} shelf={}",
             self.way.query.replace(' ', "_"),
-            self.listed().len(),
-            self.listed()
+            listed.len(),
+            listed
                 .get(self.way.sel)
                 .and_then(|i| self.lenses.get(*i))
                 .map_or("none", |l| l.key),
@@ -2266,7 +2268,7 @@ impl App {
                     u8::from(self.still),
                     self.assembled.len(),
                     self.tour.as_ref().map_or(0, |t| t.at + 1),
-                    w.sliders().0.key,
+                    w.settable().unwrap_or(w.lens).key,
                     w.values
                         .iter()
                         .map(|v| universe::short(*v))
@@ -2332,35 +2334,33 @@ impl App {
             ctx.retry_later();
             return Ok(());
         };
+        let mut enc = g.gpu.device.create_command_encoder(&Default::default());
         // The picture in three dimensions: marched and gathered before the frame's passes.
         let solid_at = composed.solid.as_ref().map(|(solid, r, camera, tint)| {
             let r = px(r);
             let at = [r.x.round(), r.y.round()];
             let wh = [r.w.round().max(1.) as u32, r.h.round().max(1.) as u32];
-            let mut enc = g.gpu.device.create_command_encoder(&Default::default());
             let frame = atlas_solid::Frame {
                 scene: solid.scene,
                 data: &solid.data,
                 camera: *camera,
                 tint: *tint,
             };
-            g.solid.render(&g.gpu, &mut enc, wh, at, &frame);
-            let start = Instant::now();
-            g.gpu.queue.submit([enc.finish()]);
             if let Some((sum, n)) = &mut g.timing {
+                let mut solid_enc = g.gpu.device.create_command_encoder(&Default::default());
+                g.solid.render(&g.gpu, &mut solid_enc, wh, at, &frame);
+                let start = Instant::now();
+                g.gpu.queue.submit([solid_enc.finish()]);
                 let _ = g.gpu.device.poll(wgpu::PollType::wait_indefinitely());
                 *sum += start.elapsed().as_secs_f64() * 1000.;
                 *n += 1;
                 if *n == 60 {
-                    eprintln!(
-                        "solid {}x{}: {:.2} ms a frame (60 frames)",
-                        wh[0],
-                        wh[1],
-                        *sum / 60.
-                    );
+                    eprintln!("solid {}x{}: {:.2} ms a frame (60 frames)", wh[0], wh[1], *sum / 60.);
                     *sum = 0.;
                     *n = 0;
                 }
+            } else {
+                g.solid.render(&g.gpu, &mut enc, wh, at, &frame);
             }
             at
         });
@@ -2368,7 +2368,6 @@ impl App {
         if solid_at.is_none() {
             g.solid.reset();
         }
-        let mut enc = g.gpu.device.create_command_encoder(&Default::default());
         g.backdrop.draw(
             &g.gpu,
             &mut enc,
@@ -2616,14 +2615,19 @@ fn catalogue() {
             if l.built_from.is_empty() {
                 line.push_str(" — a kernel");
             } else {
-                line.push_str(&format!(" — built from: {}", l.built_from.join(", ")));
+                let _ = write!(line, " — built from: {}", l.built_from.join(", "));
             }
             if !l.switches.is_empty() {
-                let names: Vec<&str> = l.switches.iter().map(|s| s.name).collect();
-                line.push_str(&format!("; take away: {}", names.join(", ")));
+                line.push_str("; take away: ");
+                for (i, s) in l.switches.iter().enumerate() {
+                    if i > 0 {
+                        line.push_str(", ");
+                    }
+                    line.push_str(s.name);
+                }
             }
             if let Some(f) = l.formula {
-                line.push_str(&format!("; equation: {f}"));
+                let _ = write!(line, "; equation: {f}");
             }
             if universe::gate::UNPROVEN.iter().any(|(k, _)| *k == l.key) {
                 line.push_str("; link gate: exempt");

@@ -9,6 +9,7 @@ use crate::text::Align;
 use crate::view::{ACCENT, HOVER, INK_LINEAR, PANEL, Ui, short_title};
 use crate::{Action, App, World};
 use gpu::Rect;
+use std::fmt::Write as _;
 use universe::{Lens, Level, ink, short};
 
 /// A page open over the picture.
@@ -57,25 +58,36 @@ impl Place {
                 .map(|b| if *b { '1' } else { '0' })
                 .collect::<String>()
         };
-        let path = |p: &[usize]| {
+        let write_path = |s: &mut String, p: &[usize]| {
             if p.is_empty() {
-                "-".to_owned()
+                s.push('-');
             } else {
-                p.iter().map(usize::to_string).collect::<Vec<_>>().join(".")
+                for (i, n) in p.iter().enumerate() {
+                    if i > 0 {
+                        s.push('.');
+                    }
+                    let _ = write!(s, "{n}");
+                }
             }
         };
-        let mut s = String::new();
+        let mut s = String::with_capacity(256);
         let key = lenses.get(self.lens).map_or("", |l| l.key);
-        s.push_str(&format!("lens {key}\nvalues {}\n", nums(&self.values)));
+        let _ = writeln!(s, "lens {key}\nvalues {}", nums(&self.values));
         for (p, on) in &self.inner {
-            s.push_str(&format!("inner {} {}\n", path(p), bits(on)));
+            s.push_str("inner ");
+            write_path(&mut s, p);
+            let _ = writeln!(s, " {}", bits(on));
         }
         for (p, v) in &self.inner_values {
-            s.push_str(&format!("set {} {}\n", path(p), nums(v)));
+            s.push_str("set ");
+            write_path(&mut s, p);
+            let _ = writeln!(s, " {}", nums(v));
         }
-        s.push_str(&format!("path {}\n", path(&self.path)));
-        s.push_str(&format!(
-            "cam {} {} {}\nview3d {}\norbit {} {} {}\nfocus {}\nrunning {}\nunfold {}\n",
+        s.push_str("path ");
+        write_path(&mut s, &self.path);
+        let _ = writeln!(
+            s,
+            "\ncam {} {} {}\nview3d {}\norbit {} {} {}\nfocus {}\nrunning {}\nunfold {}",
             self.cam.k,
             self.cam.off[0],
             self.cam.off[1],
@@ -86,21 +98,16 @@ impl Place {
             self.focus,
             u8::from(self.running),
             self.unfold
-        ));
+        );
         if let Some(n) = self.node {
-            s.push_str(&format!("node {n}\n"));
+            let _ = writeln!(s, "node {n}");
         }
         match &self.page {
-            Some(Page::Quantity(c)) => {
-                s.push_str(&format!(
-                    "page quantity {}\n",
-                    crate::quantity_key(pack, *c)
-                ));
-            }
-            Some(Page::Form(f)) => s.push_str(&format!("page form {f}\n")),
+            Some(Page::Quantity(c)) => _ = writeln!(s, "page quantity {}", crate::quantity_key(pack, *c)),
+            Some(Page::Form(f)) => _ = writeln!(s, "page form {f}"),
             None => {}
         }
-        s.push_str(&format!("page_at {}\n", self.page_at));
+        let _ = writeln!(s, "page_at {}", self.page_at);
         for (q, choice) in &self.guesses {
             s.push_str(&crate::say::guess_line(q, *choice));
         }

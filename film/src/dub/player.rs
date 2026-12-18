@@ -800,9 +800,11 @@ impl Jukebox {
             self.owed += f64::from(dt.max(0.0)) * f64::from(SR);
             let frames = self.owed.floor() as usize;
             self.owed -= frames as f64;
-            let mut buf = vec![0.0f32; frames * 2];
-            play::Render::render(p.as_mut(), &mut buf);
-            self.heard.append(&mut buf);
+            let start = self.heard.len();
+            self.heard.resize(start + frames * 2, 0.0);
+            if let Some(slice) = self.heard.get_mut(start..) {
+                play::Render::render(p.as_mut(), slice);
+            }
             if self.heard.len() > SR as usize * 2 * 10 {
                 // (kept only for whoever reads it each frame)
                 let cut = self.heard.len() - SR as usize * 2 * 10;

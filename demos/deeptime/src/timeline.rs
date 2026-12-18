@@ -19,10 +19,10 @@ const BAR_SECONDS: f64 = 2.5;
 const LENGTH_BARS: f64 = 88.0;
 use engine::clock::Clock;
 use engine::gfx::{Glyph, PostU, Stage, View};
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line, Thousands};
 use engine::layers::SkyU;
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space};
+use engine::world::{Camera, Geodetic, Space, globe_dir as dir, lerp, smooth};
 use glam::DVec3;
 
 /// What the timeline needs to know of the data.
@@ -155,31 +155,9 @@ fn scene_at(bar: f64) -> (usize, &'static SceneDef) {
 
 // ---------------------------------------------------------------- helpers
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
-    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    u * u * (3.0 - 2.0 * u)
-}
-
-fn lerp(a: f64, b: f64, u: f64) -> f64 {
-    a + (b - a) * u
-}
-
 /// A geometric sweep from `a` to `b` (both > 0) over `u`.
 fn glide(a: f64, b: f64, u: f64) -> f64 {
     (a.ln() + (b.ln() - a.ln()) * u.clamp(0.0, 1.0)).exp()
-}
-
-/// Thousands separators: 21000 -> "21,000".
-pub fn thousands(n: i64) -> String {
-    let s = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if n < 0 { format!("-{out}") } else { out }
 }
 
 /// The date as the HUD says it.
@@ -194,18 +172,19 @@ pub enum Date {
 }
 
 impl Date {
-    pub fn text(self) -> String {
+    fn text(self) -> Line {
         match self {
-            Date::Ma(m) if m >= 0.5 => format!("{} MILLION YEARS AGO", thousands(m.round() as i64)),
+            Date::Ma(m) if m >= 0.5 => Line::of(format_args!("{} MILLION YEARS AGO", Thousands(m.round() as i64))),
             Date::Ma(_) => "TODAY".into(),
-            Date::Ka(k) if k >= 1.0 => format!("{} YEARS AGO", thousands((k * 10.0).round() as i64 * 100)),
+            Date::Ka(k) if k >= 1.0 => Line::of(format_args!("{} YEARS AGO", Thousands((k * 10.0).round() as i64 * 100))),
             Date::Ka(k) => {
                 let year = 2025.0 - k * 1000.0;
-                if year < 0.0 { format!("{} BC", thousands((-year).round() as i64)) } else { format!("AD {}", year.round() as i64) }
+                if year < 0.0 { Line::of(format_args!("{} BC", Thousands((-year).round() as i64))) } else { Line::of(format_args!("AD {}", year.round() as i64)) }
             }
-            Date::Year(y) => format!("AD {}", y.round() as i64),
+            Date::Year(y) => Line::of(format_args!("AD {}", y.round() as i64)),
         }
     }
+
 }
 
 /// Sea level (m) at `ka` thousand years ago.
@@ -272,17 +251,6 @@ fn marks() -> [[f32; 4]; MARKS] {
     m
 }
 
-fn dir(lat: f64, lon: f64) -> DVec3 {
-    DVec3::from_array(Geodetic::new(lat, lon, 0.0).to_globe())
-}
-
-/// A camera on the globe over (lat, lon) at `dist` Earth radii from the
-/// centre, looking at the centre, north up.
-fn orbit(lat: f64, lon: f64, dist: f64, fov: f64) -> Camera {
-    let eye = dir(lat, lon) * dist;
-    Camera::look(Space::Globe, eye, DVec3::ZERO, DVec3::Y, fov, (dist - 1.0).max(0.01) * 0.2, None)
-}
-
 /// The Sun for a globe camera over (lat, lon): from behind the viewer's
 /// shoulder, up and to the east (a lit face), or `night` turning it away.
 fn sun_for(lat: f64, lon: f64, night: f64) -> DVec3 {
@@ -323,7 +291,7 @@ struct Shot {
     stars: bool,
     date: Date,
     /// Lines of numbers under the date.
-    numbers: Vec<String>,
+    numbers: Vec<Line>,
     /// Labels on the picture: text and where (in the camera's space).
     labels: Vec<(&'static str, DVec3)>,
     /// The data's credit for the scene.
@@ -382,14 +350,14 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
     match kind {
         Kind::Title => {
             let lon = 20.0 + local * 2.0;
-            let mut s = Shot::globe(orbit(10.0, lon, 4.2, 30.0), sun_for(10.0, lon, 0.0), deep_globe(world, 250.0), Date::Ma(250.0));
+            let mut s = Shot::globe(Camera::orbit(10.0, lon, 4.2, 30.0), sun_for(10.0, lon, 0.0), deep_globe(world, 250.0), Date::Ma(250.0));
             s.credit = PALEO_CREDIT;
             s
         }
         Kind::Pangaea => {
             let ma = lerp(250.0, 200.0, u);
             let lon = 30.0 + local * 2.0;
-            let mut s = Shot::globe(orbit(5.0, lon, lerp(3.6, 3.0, u), 32.0), sun_for(5.0, lon, 0.0), deep_globe(world, ma), Date::Ma(ma));
+            let mut s = Shot::globe(Camera::orbit(5.0, lon, lerp(3.6, 3.0, u), 32.0), sun_for(5.0, lon, 0.0), deep_globe(world, ma), Date::Ma(ma));
             s.numbers = vec!["SUPERCONTINENT FROM POLE TO POLE".into(), "PANTHALASSA: ONE OCEAN".into()];
             s.credit = PALEO_CREDIT;
             s
@@ -397,7 +365,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
         Kind::Atlantic => {
             let ma = lerp(200.0, 66.0, u);
             let (lat, lon) = (lerp(10.0, 25.0, u), lerp(-5.0, -25.0, u));
-            let mut s = Shot::globe(orbit(lat, lon, 2.8, 34.0), sun_for(lat, lon, 0.0), deep_globe(world, ma), Date::Ma(ma));
+            let mut s = Shot::globe(Camera::orbit(lat, lon, 2.8, 34.0), sun_for(lat, lon, 0.0), deep_globe(world, ma), Date::Ma(ma));
             s.numbers = vec!["WIDENING ABOUT 2.5 CM A YEAR".into()];
             s.credit = PALEO_CREDIT;
             s
@@ -405,7 +373,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
         Kind::India => {
             let ma = lerp(70.0, 40.0, u);
             let (lat, lon) = (lerp(-5.0, 15.0, u), lerp(70.0, 80.0, u));
-            let mut s = Shot::globe(orbit(lat, lon, 2.6, 34.0), sun_for(lat, lon, 0.0), deep_globe(world, ma), Date::Ma(ma));
+            let mut s = Shot::globe(Camera::orbit(lat, lon, 2.6, 34.0), sun_for(lat, lon, 0.0), deep_globe(world, ma), Date::Ma(ma));
             s.numbers = vec!["UP TO 15 CM A YEAR".into(), "THE FASTEST PLATE ON RECORD".into()];
             s.credit = PALEO_CREDIT;
             s
@@ -435,7 +403,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                 stars: false,
                 date: Date::Ma(ma),
                 numbers: vec![
-                    format!("EVEREST {} M", thousands((8849.0 * f64::from(scale)).round() as i64)),
+                    Line::of(format_args!("EVEREST {} M", Thousands((8849.0 * f64::from(scale)).round() as i64))),
                     "TODAY'S RELIEF SCALED TO THE PALEODEM'S HEIGHT (MODEL)".into(),
                 ],
                 labels: vec![("EVEREST", DVec3::new(0.0, 8849.0 * f64::from(scale), 0.0))],
@@ -447,9 +415,9 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
             let ka = lerp(30.0, 21.0, smooth(0.0, 0.8, u));
             let (lat, lon) = (lerp(40.0, 58.0, u), lerp(-60.0, -20.0, u));
             let g = recent_globe(world, ka, 0.0);
-            let mut s = Shot::globe(orbit(lat, lon, lerp(3.4, 2.7, u), 34.0), sun_for(lat, lon, 0.0), g, Date::Ka(ka));
+            let mut s = Shot::globe(Camera::orbit(lat, lon, lerp(3.4, 2.7, u), 34.0), sun_for(lat, lon, 0.0), g, Date::Ka(ka));
             s.numbers = vec![
-                format!("SEA LEVEL {:.0} M", sea_at(world, ka)),
+                Line::of(format_args!("SEA LEVEL {:.0} M", sea_at(world, ka))),
                 "ICE UP TO 4 KM THICK (THICKNESS MODELLED FROM THE MARGINS)".into(),
             ];
             s.credit = ICE_CREDIT;
@@ -482,7 +450,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                 show: Show::Land(NORTH_SEA, land),
                 stars: false,
                 date: Date::Ka(ka),
-                numbers: vec![format!("SEA LEVEL {level:.0} M"), "HEIGHTS EXAGGERATED 12 TIMES".into()],
+                numbers: vec![Line::of(format_args!("SEA LEVEL {level:.0} M")), "HEIGHTS EXAGGERATED 12 TIMES".into()],
                 labels: vec![
                     ("LONDON", at(51.51, -0.13, 50.0)),
                     ("PARIS", at(48.86, 2.35, 50.0)),
@@ -496,8 +464,8 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
         Kind::Beringia => {
             let ka = lerp(20.0, 15.0, u);
             let (lat, lon) = (lerp(62.0, 64.0, u), lerp(-178.0, -168.0, u));
-            let mut s = Shot::globe(orbit(lat, lon, lerp(1.9, 1.6, u), 34.0), sun_for(lat, lon, 0.0), recent_globe(world, ka, 0.0), Date::Ka(ka));
-            s.numbers = vec![format!("SEA LEVEL {:.0} M", sea_at(world, ka)), "A LAND BRIDGE 1000 KM WIDE".into()];
+            let mut s = Shot::globe(Camera::orbit(lat, lon, lerp(1.9, 1.6, u), 34.0), sun_for(lat, lon, 0.0), recent_globe(world, ka, 0.0), Date::Ka(ka));
+            s.numbers = vec![Line::of(format_args!("SEA LEVEL {:.0} M", sea_at(world, ka))), "A LAND BRIDGE 1000 KM WIDE".into()];
             s.labels = vec![("SIBERIA", dir(66.0, 170.0)), ("ALASKA", dir(65.0, -155.0))];
             s.credit = ICE_CREDIT;
             s
@@ -505,8 +473,8 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
         Kind::Thaw => {
             let ka = lerp(15.0, 10.0, u);
             let (lat, lon) = (lerp(55.0, 58.0, u), lerp(-85.0, -45.0, u));
-            let mut s = Shot::globe(orbit(lat, lon, 2.6, 34.0), sun_for(lat, lon, 0.0), recent_globe(world, ka, 0.0), Date::Ka(ka));
-            s.numbers = vec![format!("SEA LEVEL {:.0} M", sea_at(world, ka)), "RISING UP TO 4 CM A YEAR IN MELTWATER PULSES".into()];
+            let mut s = Shot::globe(Camera::orbit(lat, lon, 2.6, 34.0), sun_for(lat, lon, 0.0), recent_globe(world, ka, 0.0), Date::Ka(ka));
+            s.numbers = vec![Line::of(format_args!("SEA LEVEL {:.0} M", sea_at(world, ka))), "RISING UP TO 4 CM A YEAR IN MELTWATER PULSES".into()];
             s.credit = ICE_CREDIT;
             s
         }
@@ -517,9 +485,9 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
             g.life = [0.0, smooth(0.8, 1.0, u) as f32, 1.0, ka as f32];
             g.marks = marks();
             g.look[0] = 1.0 + 0.3 * p.bell;
-            let mut s = Shot::globe(orbit(lat, lon, 2.5, 36.0), sun_for(lat, lon, 1.0), g, Date::Ka(ka));
+            let mut s = Shot::globe(Camera::orbit(lat, lon, 2.5, 36.0), sun_for(lat, lon, 1.0), g, Date::Ka(ka));
             let lit = CITIES.iter().filter(|c| f64::from(c.3) >= ka).count();
-            s.numbers = vec![format!("{lit} CITIES"), "APPROXIMATE FOUNDING DATES".into()];
+            s.numbers = vec![Line::of(format_args!("{lit} CITIES")), "APPROXIMATE FOUNDING DATES".into()];
             if let Some(newest) = CITIES.iter().filter(|c| f64::from(c.3) >= ka).min_by(|a, b| a.3.total_cmp(&b.3)) {
                 s.labels = vec![(newest.0, dir(f64::from(newest.1), f64::from(newest.2)) * 1.01)];
             }
@@ -550,7 +518,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                 show: Show::Flood(land),
                 stars: false,
                 date: Date::Year(year),
-                numbers: vec![format!("SEA +{rise:.1} M"), label.into()],
+                numbers: vec![Line::of(format_args!("SEA +{rise:.1} M")), label.into()],
                 labels: Vec::new(),
                 credit: AR6,
                 city: true,
@@ -574,7 +542,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                 show: Show::Land(i, land),
                 stars: false,
                 date: Date::Year(year),
-                numbers: vec![format!("SEA +{rise:.1} M"), label.into(), "HEIGHTS EXAGGERATED 8 TIMES".into()],
+                numbers: vec![Line::of(format_args!("SEA +{rise:.1} M")), label.into(), "HEIGHTS EXAGGERATED 8 TIMES".into()],
                 labels: Vec::new(),
                 credit: AR6,
                 city: false,
@@ -586,8 +554,8 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
             let (lat, lon) = (lerp(50.0, 47.0, u), lerp(2.0, 18.0, u));
             let mut g = recent_globe(world, 0.0, rise);
             g.look[3] = 1.0;
-            let mut s = Shot::globe(orbit(lat, lon, lerp(1.75, 1.95, u), 34.0), sun_for(lat, lon, 0.0), g, Date::Year(lerp(4000.0, 7000.0, u)));
-            s.numbers = vec![format!("SEA +{rise:.0} M"), "NOT A PROJECTION: ALL THE ICE THERE IS (BATHTUB MODEL)".into()];
+            let mut s = Shot::globe(Camera::orbit(lat, lon, lerp(1.75, 1.95, u), 34.0), sun_for(lat, lon, 0.0), g, Date::Year(lerp(4000.0, 7000.0, u)));
+            s.numbers = vec![Line::of(format_args!("SEA +{rise:.0} M")), "NOT A PROJECTION: ALL THE ICE THERE IS (BATHTUB MODEL)".into()];
             s.credit = TODAY_CREDIT;
             s
         }
@@ -595,25 +563,9 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
             let lon = -40.0 + local * 4.0;
             let mut g = recent_globe(world, 0.0, 0.0);
             g.life[1] = 1.0;
-            Shot::globe(orbit(20.0, lon, 3.4, 30.0), sun_for(20.0, lon, 0.35), g, Date::Year(2025.0))
+            Shot::globe(Camera::orbit(20.0, lon, 3.4, 30.0), sun_for(20.0, lon, 0.35), g, Date::Year(2025.0))
         }
     }
-}
-
-/// Where `p` (in the camera's space) falls on a `size` frame, if in front.
-fn project(camera: &Camera, p: DVec3, size: [u32; 2]) -> Option<(f32, f32)> {
-    let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
-    let c = camera.view_proj(aspect) * p.as_vec3().extend(1.0);
-    if c.w <= 0.0 {
-        return None;
-    }
-    let (x, y) = (c.x / c.w, c.y / c.w);
-    ((-1.0..1.0).contains(&x) && (-1.0..1.0).contains(&y)).then(|| ((x * 0.5 + 0.5) * size[0] as f32, (0.5 - y * 0.5) * size[1] as f32))
-}
-
-/// Is `p` on the globe's near side from `camera`?
-fn facing(camera: &Camera, p: DVec3) -> bool {
-    !matches!(camera.space, Space::Globe) || p.normalize_or(DVec3::Y).dot(camera.eye - p) > 0.0
 }
 
 const CREDITS: [&str; 12] = [
@@ -729,16 +681,15 @@ fn titles(glyphs: &mut Vec<Glyph>, _world: &World, sc: &SceneDef, index: usize, 
                 hud.right(n, (110.0 + 30.0 * i as f32) * u, 2.0, pale, st + 1.0 + i as f32 * 0.3);
             }
             hud.text_at(s.credit, 62.0 * u, hud.h - 60.0 * u, 1.3, [0.5, 0.55, 0.6, 0.7 * out], st + 1.5, 0.2);
-            let count = format!("{:02}/{:02}", index, SCENES.len() - 2);
-            hud.text_at(&count, 60.0 * u, 80.0 * u, 1.6, [0.5, 0.55, 0.6, 0.7 * out], -100.0, 0.3);
+            let mut line = Line::new();
+            hud.text_at(line.fmt(format_args!("{:02}/{:02}", index, SCENES.len() - 2)), 60.0 * u, 80.0 * u, 1.6, [0.5, 0.55, 0.6, 0.7 * out], -100.0, 0.3);
             // Labels on the picture.
+            let proj = s.camera.projector(size);
             for (text, p) in &s.labels {
-                if !facing(&s.camera, *p) {
-                    continue;
-                }
-                if let Some((x, y)) = project(&s.camera, *p, size) {
-                    hud.text_at("+", x - 5.0 * u, y - 7.0 * u, 1.6, [1.0, 0.85, 0.5, out], st + 1.0, 0.8);
-                    hud.text_at(text, x + 10.0 * u, y - 6.0 * u, 1.6, [1.0, 0.92, 0.8, out], st + 1.2, 0.6);
+                if s.camera.facing(*p)
+                    && let Some((x, y)) = proj.project(*p, 1.0)
+                {
+                    hud.marker(text, x, y, [1.0, 0.85, 0.5, out], [1.0, 0.92, 0.8, out], st + 1.0);
                 }
             }
         }
@@ -822,7 +773,7 @@ pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: 
     e.last = t;
     e.when = (e.when + e.scrub * dt * 0.04).clamp(0.0, 1.0);
     let (g, date) = explore_time(world, e.when);
-    let camera = orbit(e.lat, e.lon, e.dist, 34.0);
+    let camera = Camera::orbit(e.lat, e.lon, e.dist, 34.0);
     let (w, h) = (size[0].max(1) as f32, size[1].max(1) as f32);
     let p = music::pulse(song.t);
     let mut glyphs = Vec::new();
@@ -833,7 +784,8 @@ pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: 
         let dw = hud.width(&text, 4.0);
         hud.text_at(&text, hud.w - dw - 60.0 * u, 50.0 * u, 4.0, [1.0, 0.72, 0.38, 1.0], -100.0, 0.9);
         if e.when >= 0.75 {
-            hud.right(&format!("SEA +{:.0} M (BATHTUB MODEL)", 70.0 * (e.when - 0.75) / 0.25), 110.0 * u, 2.0, [0.7, 0.8, 0.9, 0.85], -100.0);
+            let mut line = Line::new();
+            hud.right(line.fmt(format_args!("SEA +{:.0} M (BATHTUB MODEL)", 70.0 * (e.when - 0.75) / 0.25)), 110.0 * u, 2.0, [0.7, 0.8, 0.9, 0.85], -100.0);
         }
         hud.text_at("EXPLORE", 60.0 * u, hud.h - 150.0 * u, 3.0, [0.95, 0.93, 0.88, 1.0], -100.0, 0.8);
         hud.text_at(
@@ -888,7 +840,7 @@ mod tests {
         assert_eq!(Date::Ka(0.5).text(), "AD 1525");
         assert_eq!(Date::Ka(0.9).text(), "AD 1125");
         assert_eq!(Date::Year(2100.0).text(), "AD 2100");
-        assert_eq!(thousands(-1234567), "-1,234,567");
+        assert_eq!(engine::hud::thousands(-1234567), "-1,234,567");
     }
 
     #[test]

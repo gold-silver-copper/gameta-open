@@ -384,7 +384,6 @@ impl super::Sim for Orbit {
             self.done += 1;
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let c = &self.c;
         let d = ((c[0][0] - c[1][0]).powi(2) + (c[0][1] - c[1][1]).powi(2) + (c[0][2] - c[1][2]).powi(2)).sqrt();

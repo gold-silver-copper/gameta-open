@@ -43,280 +43,121 @@ pub mod nightline;
 pub mod zero;
 
 use crate::stage::Scene;
+use gpu::Gpu;
 
 type Make = fn() -> Box<dyn Scene>;
+type MakeIndexed = fn(u32) -> Box<dyn Scene>;
 
-/// Every shot by name.
-pub fn all() -> Vec<(&'static str, Make)> {
-    vec![
-        ("eyrie.battle_of_britain", eyrie::battle_of_britain as Make),
-        ("eyrie.bomber_stream", eyrie::bomber_stream),
-        ("fjell.narvik", fjell::narvik),
-        ("fjell.heavy_water", fjell::heavy_water),
-        ("nightline.blitz", nightline::blitz),
-        ("nightline.ve_night", nightline::ve_night),
-        ("nightline.berlin_blackout", nightline::berlin_blackout),
-        ("nightline.hamburg", nightline::hamburg),
-        ("nightline.berlin_1945", nightline::berlin_1945),
-        ("cathedra.coventry", cathedra::coventry),
-        ("cathedra.cassino", cathedra::cassino),
-        ("cathedra.koeln", cathedra::koeln),
-        ("cathedra.dresden", cathedra::dresden),
-        ("borrego.alamein", borrego::alamein),
-        ("borrego.tobruk", borrego::tobruk),
-        ("borrego.afrika", borrego::afrika),
-        ("borrego.retreat", borrego::retreat),
-        ("land.ostfront", land::ostfront),
-        ("land.town_burning", land::town_burning),
-        ("land.fjord_dawn", land::fjord_dawn),
-        ("land.steppe_armour", land::steppe_armour),
-        ("land.valley_1939", land::valley_1939),
-        ("land.reservoir", land::reservoir),
-        ("land.trek", land::trek),
-        ("land.ruins", land::ruins),
-        ("land.valley_1945", land::valley_1945),
-        ("land.tirpitz", land::scenes::tirpitz),
-        ("land.uboat_dawn", land::scenes::uboat_dawn),
-        ("land.crete", land::scenes::crete),
-        ("land.kursk", land::scenes::kursk),
-        ("land.atlantic_wall", land::scenes::atlantic_wall),
-        ("land.ardennes", land::scenes::ardennes),
-        ("land.v2", land::scenes::v2),
-        ("land.haff", land::scenes::haff),
-        ("land.remagen", land::scenes::remagen),
-        ("land.elbe", land::scenes::elbe),
-        ("fractal_surf.dambusters", fractal_surf::dambusters),
-        ("fractal_surf.atlantic_wall", fractal_surf::atlantic_wall),
-        ("fractal_surf.moehne", fractal_surf::moehne),
-        ("newsreel.title", || newsreel::scene(newsreel::TITLE)),
-        ("newsreel.atlantic", || newsreel::scene(newsreel::ATLANTIC)),
-        ("newsreel.enigma", || newsreel::scene(newsreel::ENIGMA)),
-        ("newsreel.poppies", || newsreel::scene(newsreel::POPPIES)),
-        ("maschine.titel", || maschine::scene(0)),
-        ("maschine.zahnraeder", || maschine::scene(1)),
-        ("maschine.uhrwerk", || maschine::scene(2)),
-        ("maschine.viertakt", || maschine::scene(3)),
-        ("maschine.differential", || maschine::scene(4)),
-        ("maschine.lokomotive", || maschine::scene(5)),
-        ("maschine.turbine", || maschine::scene(6)),
-        ("maschine.planeten", || maschine::scene(7)),
-        ("maschine.drehbank", || maschine::scene(8)),
-        ("maschine.zeppelin", || maschine::scene(9)),
-        ("maschine.wankel", || maschine::scene(10)),
-        ("maschine.finale", || maschine::scene(11)),
-        ("wehr.titel", || wehr::scene(0)),
-        ("wehr.verschluss", || wehr::scene(1)),
-        ("wehr.gasdruck", || wehr::scene(2)),
-        ("wehr.mg", || wehr::scene(3)),
-        ("wehr.laufwerk", || wehr::scene(4)),
-        ("wehr.turm", || wehr::scene(5)),
-        ("wehr.keilverschluss", || wehr::scene(6)),
-        ("wehr.ruecklauf", || wehr::scene(7)),
-        ("wehr.lenkgetriebe", || wehr::scene(8)),
-        ("wehr.motor", || wehr::scene(9)),
-        ("wehr.geschuetzturm", || wehr::scene(10)),
-        ("wehr.finale", || wehr::scene(11)),
-        ("uhr.titel", || uhr::scene(0)),
-        ("uhr.zugfeder", || uhr::scene(1)),
-        ("uhr.raederwerk", || uhr::scene(2)),
-        ("uhr.hemmung", || uhr::scene(3)),
-        ("uhr.unruh", || uhr::scene(4)),
-        ("uhr.tourbillon", || uhr::scene(5)),
-        ("uhr.mondphase", || uhr::scene(6)),
-        ("uhr.chronograph", || uhr::scene(7)),
-        ("uhr.repetition", || uhr::scene(8)),
-        ("uhr.aufzug", || uhr::scene(9)),
-        ("uhr.kalender", || uhr::scene(10)),
-        ("uhr.finale", || uhr::scene(11)),
-        ("luft.titel", || luft::scene(0)),
-        ("luft.sternmotor", || luft::scene(1)),
-        ("luft.propeller", || luft::scene(2)),
-        ("luft.fahrwerk", || luft::scene(3)),
-        ("luft.vergaser", || luft::scene(4)),
-        ("luft.lader", || luft::scene(5)),
-        ("luft.triebwerk", || luft::scene(6)),
-        ("luft.nachbrenner", || luft::scene(7)),
-        ("luft.steuerung", || luft::scene(8)),
-        ("luft.kreisel", || luft::scene(9)),
-        ("luft.klappen", || luft::scene(10)),
-        ("luft.finale", || luft::scene(11)),
-        ("zug.titel", || zug::scene(0)),
-        ("zug.steuerung", || zug::scene(1)),
-        ("zug.bremse", || zug::scene(2)),
-        ("zug.stromabnehmer", || zug::scene(3)),
-        ("zug.drehgestell", || zug::scene(4)),
-        ("zug.kupplung", || zug::scene(5)),
-        ("zug.stellwerk", || zug::scene(6)),
-        ("zug.weiche", || zug::scene(7)),
-        ("zug.diesel", || zug::scene(8)),
-        ("zug.signal", || zug::scene(9)),
-        ("zug.radsatz", || zug::scene(10)),
-        ("zug.finale", || zug::scene(11)),
-        ("tauch.titel", || tauch::scene(0)),
-        ("tauch.druckkoerper", || tauch::scene(1)),
-        ("tauch.tauchzellen", || tauch::scene(2)),
-        ("tauch.tiefenruder", || tauch::scene(3)),
-        ("tauch.antrieb", || tauch::scene(4)),
-        ("tauch.schnorchel", || tauch::scene(5)),
-        ("tauch.sehrohr", || tauch::scene(6)),
-        ("tauch.kreisel", || tauch::scene(7)),
-        ("tauch.torpedo", || tauch::scene(8)),
-        ("tauch.sonar", || tauch::scene(9)),
-        ("tauch.luke", || tauch::scene(10)),
-        ("tauch.finale", || tauch::scene(11)),
-        ("rechen.titel", || rechen::scene(0)),
-        ("rechen.staffelwalze", || rechen::scene(1)),
-        ("rechen.sprossenrad", || rechen::scene(2)),
-        ("rechen.zehnerubertrag", || rechen::scene(3)),
-        ("rechen.rechenschieber", || rechen::scene(4)),
-        ("rechen.walzen", || rechen::scene(5)),
-        ("rechen.lochkarte", || rechen::scene(6)),
-        ("rechen.relais", || rechen::scene(7)),
-        ("rechen.addierwerk", || rechen::scene(8)),
-        ("rechen.trommel", || rechen::scene(9)),
-        ("rechen.roehre", || rechen::scene(10)),
-        ("rechen.finale", || rechen::scene(11)),
-        ("schwing.titel", || schwing::scene(0)),
-        ("schwing.pendel", || schwing::scene(1)),
-        ("schwing.stimmgabel", || schwing::scene(2)),
-        ("schwing.chladni", || schwing::scene(3)),
-        ("schwing.orgelpfeife", || schwing::scene(4)),
-        ("schwing.fourier", || schwing::scene(5)),
-        ("schwing.resonanz", || schwing::scene(6)),
-        ("schwing.schwingkreis", || schwing::scene(7)),
-        ("schwing.antenne", || schwing::scene(8)),
-        ("schwing.laser", || schwing::scene(9)),
-        ("schwing.atom", || schwing::scene(10)),
-        ("schwing.gravitation", || schwing::scene(11)),
-        ("ki.titel", || ki::scene(0)),
-        ("ki.perzeptron", || ki::scene(1)),
-        ("ki.gradient", || ki::scene(2)),
-        ("ki.backprop", || ki::scene(3)),
-        ("ki.kmeans", || ki::scene(4)),
-        ("ki.faltung", || ki::scene(5)),
-        ("ki.kohonen", || ki::scene(6)),
-        ("ki.evolution", || ki::scene(7)),
-        ("ki.bestaerkung", || ki::scene(8)),
-        ("ki.aufmerksamkeit", || ki::scene(9)),
-        ("ki.diffusion", || ki::scene(10)),
-        ("ki.finale", || ki::scene(11)),
-        ("kern.titel", || kern::scene(0)),
-        ("kern.atomkern", || kern::scene(1)),
-        ("kern.zerfall", || kern::scene(2)),
-        ("kern.nebelkammer", || kern::scene(3)),
-        ("kern.spaltung", || kern::scene(4)),
-        ("kern.kettenreaktion", || kern::scene(5)),
-        ("kern.reaktor", || kern::scene(6)),
-        ("kern.zyklotron", || kern::scene(7)),
-        ("kern.fusion", || kern::scene(8)),
-        ("kern.stern", || kern::scene(9)),
-        ("kern.beschleuniger", || kern::scene(10)),
-        ("kern.finale", || kern::scene(11)),
-        ("bio.titel", || bio::scene(0)),
-        ("bio.zelle", || bio::scene(1)),
-        ("bio.mitose", || bio::scene(2)),
-        ("bio.neuron", || bio::scene(3)),
-        ("bio.herz", || bio::scene(4)),
-        ("bio.muskel", || bio::scene(5)),
-        ("bio.schwarm", || bio::scene(6)),
-        ("bio.wachstum", || bio::scene(7)),
-        ("bio.oekosystem", || bio::scene(8)),
-        ("bio.evolution", || bio::scene(9)),
-        ("bio.immunsystem", || bio::scene(10)),
-        ("bio.finale", || bio::scene(11)),
-        ("chemie.titel", || chemie::scene(0)),
-        ("chemie.orbitale", || chemie::scene(1)),
-        ("chemie.bindung", || chemie::scene(2)),
-        ("chemie.gas", || chemie::scene(3)),
-        ("chemie.kristall", || chemie::scene(4)),
-        ("chemie.loesung", || chemie::scene(5)),
-        ("chemie.reaktion", || chemie::scene(6)),
-        ("chemie.katalyse", || chemie::scene(7)),
-        ("chemie.bz", || chemie::scene(8)),
-        ("chemie.elektrolyse", || chemie::scene(9)),
-        ("chemie.polymer", || chemie::scene(10)),
-        ("chemie.finale", || chemie::scene(11)),
-        ("biochem.titel", || biochem::scene(0)),
-        ("biochem.dna", || biochem::scene(1)),
-        ("biochem.replikation", || biochem::scene(2)),
-        ("biochem.transkription", || biochem::scene(3)),
-        ("biochem.ribosom", || biochem::scene(4)),
-        ("biochem.faltung", || biochem::scene(5)),
-        ("biochem.enzym", || biochem::scene(6)),
-        ("biochem.atpsynthase", || biochem::scene(7)),
-        ("biochem.photosynthese", || biochem::scene(8)),
-        ("biochem.membran", || biochem::scene(9)),
-        ("biochem.motor", || biochem::scene(10)),
-        ("biochem.finale", || biochem::scene(11)),
-        ("quanten.titel", || quanten::scene(0)),
-        ("quanten.doppelspalt", || quanten::scene(1)),
-        ("quanten.wellenpaket", || quanten::scene(2)),
-        ("quanten.kasten", || quanten::scene(3)),
-        ("quanten.oszillator", || quanten::scene(4)),
-        ("quanten.tunnel", || quanten::scene(5)),
-        ("quanten.spin", || quanten::scene(6)),
-        ("quanten.unschaerfe", || quanten::scene(7)),
-        ("quanten.verschraenkung", || quanten::scene(8)),
-        ("quanten.qubit", || quanten::scene(9)),
-        ("quanten.quantencomputer", || quanten::scene(10)),
-        ("quanten.finale", || quanten::scene(11)),
-        ("loch.titel", || loch::scene(0)),
-        ("loch.linse", || loch::scene(1)),
-        ("loch.photonensphaere", || loch::scene(2)),
-        ("loch.schatten", || loch::scene(3)),
-        ("loch.scheibe", || loch::scene(4)),
-        ("loch.kerr", || loch::scene(5)),
-        ("loch.ergosphaere", || loch::scene(6)),
-        ("loch.zerreissung", || loch::scene(7)),
-        ("loch.jets", || loch::scene(8)),
-        ("loch.sturz", || loch::scene(9)),
-        ("loch.verschmelzung", || loch::scene(10)),
-        ("loch.finale", || loch::scene(11)),
-        ("kosmos.titel", || kosmos::scene(0)),
-        ("kosmos.inflation", || kosmos::scene(1)),
-        ("kosmos.hintergrund", || kosmos::scene(2)),
-        ("kosmos.netz", || kosmos::scene(3)),
-        ("kosmos.erste_sterne", || kosmos::scene(4)),
-        ("kosmos.kollision", || kosmos::scene(5)),
-        ("kosmos.sternentstehung", || kosmos::scene(6)),
-        ("kosmos.planeten", || kosmos::scene(7)),
-        ("kosmos.ringe", || kosmos::scene(8)),
-        ("kosmos.supernova", || kosmos::scene(9)),
-        ("kosmos.pulsar", || kosmos::scene(10)),
-        ("kosmos.finale", || kosmos::scene(11)),
-        ("mathe.titel", || mathe::scene(0)),
-        ("mathe.gauss", || mathe::scene(1)),
-        ("mathe.fourier", || mathe::scene(2)),
-        ("mathe.euler", || mathe::scene(3)),
-        ("mathe.riemann", || mathe::scene(4)),
-        ("mathe.primzahlen", || mathe::scene(5)),
-        ("mathe.topologie", || mathe::scene(6)),
-        ("mathe.knoten", || mathe::scene(7)),
-        ("mathe.hilbert", || mathe::scene(8)),
-        ("mathe.mandelbrot", || mathe::scene(9)),
-        ("mathe.chaos", || mathe::scene(10)),
-        ("mathe.symmetrie", || mathe::scene(11)),
-        ("terminal.teletype", || terminal::scene(0)),
-        ("terminal.teletype_wide", || terminal::scene(1)),
-        ("terminal.tek", || terminal::scene(2)),
-        ("terminal.adm3a", || terminal::scene(3)),
-        ("terminal.pet", || terminal::scene(4)),
-        ("terminal.ibm", || terminal::scene(5)),
-        ("terminal.vt100", || terminal::scene(6)),
-        ("terminal.vt220", || terminal::scene(7)),
-        ("terminal.keys", || terminal::scene(8)),
-        ("terminal.wall", || terminal::scene(9)),
-        ("terminal.end", || terminal::scene(10)),
-        ("zero.clock", || zero::scene(zero::CLOCK)),
-        ("zero.rails", || zero::scene(zero::RAILS)),
-        ("zero.dawn", || zero::scene(zero::DAWN)),
-        ("zero.zero", || zero::scene(zero::ZERO)),
-    ]
+/// How to build a shot returned by [`find`].
+pub enum Shot {
+    Fn(Make),
+    Indexed(MakeIndexed, u32),
+}
+
+impl Shot {
+    pub fn make(self) -> Box<dyn Scene> {
+        match self {
+            Shot::Fn(f) => f(),
+            Shot::Indexed(f, i) => f(i),
+        }
+    }
+}
+
+const FIXED: &[(&str, Make)] = &[
+    ("eyrie.battle_of_britain", eyrie::battle_of_britain),
+    ("eyrie.bomber_stream", eyrie::bomber_stream),
+    ("fjell.narvik", fjell::narvik),
+    ("fjell.heavy_water", fjell::heavy_water),
+    ("nightline.blitz", nightline::blitz),
+    ("nightline.ve_night", nightline::ve_night),
+    ("nightline.berlin_blackout", nightline::berlin_blackout),
+    ("nightline.hamburg", nightline::hamburg),
+    ("nightline.berlin_1945", nightline::berlin_1945),
+    ("cathedra.coventry", cathedra::coventry),
+    ("cathedra.cassino", cathedra::cassino),
+    ("cathedra.koeln", cathedra::koeln),
+    ("cathedra.dresden", cathedra::dresden),
+    ("borrego.alamein", borrego::alamein),
+    ("borrego.tobruk", borrego::tobruk),
+    ("borrego.afrika", borrego::afrika),
+    ("borrego.retreat", borrego::retreat),
+    ("land.ostfront", land::ostfront),
+    ("land.town_burning", land::town_burning),
+    ("land.fjord_dawn", land::fjord_dawn),
+    ("land.steppe_armour", land::steppe_armour),
+    ("land.valley_1939", land::valley_1939),
+    ("land.reservoir", land::reservoir),
+    ("land.trek", land::trek),
+    ("land.ruins", land::ruins),
+    ("land.valley_1945", land::valley_1945),
+    ("land.tirpitz", land::scenes::tirpitz),
+    ("land.uboat_dawn", land::scenes::uboat_dawn),
+    ("land.crete", land::scenes::crete),
+    ("land.kursk", land::scenes::kursk),
+    ("land.atlantic_wall", land::scenes::atlantic_wall),
+    ("land.ardennes", land::scenes::ardennes),
+    ("land.v2", land::scenes::v2),
+    ("land.haff", land::scenes::haff),
+    ("land.remagen", land::scenes::remagen),
+    ("land.elbe", land::scenes::elbe),
+    ("fractal_surf.dambusters", fractal_surf::dambusters),
+    ("fractal_surf.atlantic_wall", fractal_surf::atlantic_wall),
+    ("fractal_surf.moehne", fractal_surf::moehne),
+    ("newsreel.title", || newsreel::scene(newsreel::TITLE)),
+    ("newsreel.atlantic", || newsreel::scene(newsreel::ATLANTIC)),
+    ("newsreel.enigma", || newsreel::scene(newsreel::ENIGMA)),
+    ("newsreel.poppies", || newsreel::scene(newsreel::POPPIES)),
+    ("zero.clock", || zero::scene(zero::CLOCK)),
+    ("zero.rails", || zero::scene(zero::RAILS)),
+    ("zero.dawn", || zero::scene(zero::DAWN)),
+    ("zero.zero", || zero::scene(zero::ZERO)),
+];
+
+const TERMINAL_NAMES: [&str; 11] = [
+    "teletype", "teletype_wide", "tek", "adm3a", "pet", "ibm", "vt100", "vt220", "keys", "wall", "end",
+];
+
+const INDEXED: &[(&str, &[&str], MakeIndexed)] = &[
+    ("maschine", &maschine::NAMES, maschine::scene),
+    ("wehr", &wehr::NAMES, wehr::scene),
+    ("uhr", &uhr::NAMES, uhr::scene),
+    ("luft", &luft::NAMES, luft::scene),
+    ("zug", &zug::NAMES, zug::scene),
+    ("tauch", &tauch::NAMES, tauch::scene),
+    ("rechen", &rechen::NAMES, rechen::scene),
+    ("schwing", &schwing::NAMES, schwing::scene),
+    ("ki", &ki::NAMES, ki::scene),
+    ("kern", &kern::NAMES, kern::scene),
+    ("bio", &bio::NAMES, bio::scene),
+    ("chemie", &chemie::NAMES, chemie::scene),
+    ("biochem", &biochem::NAMES, biochem::scene),
+    ("quanten", &quanten::NAMES, quanten::scene),
+    ("loch", &loch::NAMES, loch::scene),
+    ("kosmos", &kosmos::NAMES, kosmos::scene),
+    ("mathe", &mathe::NAMES, mathe::scene),
+    ("terminal", &TERMINAL_NAMES, terminal::scene),
+];
+
+/// Every shot name.
+pub fn all() -> Vec<String> {
+    let mut out: Vec<String> = FIXED.iter().map(|(n, _)| (*n).to_string()).collect();
+    for &(set, names, _) in INDEXED {
+        for &scene in names {
+            out.push(format!("{set}.{scene}"));
+        }
+    }
+    out
 }
 
 /// The shot called `name`.
-pub fn find(name: &str) -> Option<Make> {
-    all().into_iter().find(|(n, _)| *n == name).map(|(_, m)| m)
+pub fn find(name: &str) -> Option<Shot> {
+    if let Some(&(_, f)) = FIXED.iter().find(|&&(n, _)| n == name) {
+        return Some(Shot::Fn(f));
+    }
+    let (set, scene) = name.split_once('.')?;
+    let &(_, names, make) = INDEXED.iter().find(|&&(s, _, _)| s == set)?;
+    let idx = names.iter().position(|&n| n == scene)?;
+    Some(Shot::Indexed(make, idx as u32))
 }
 
 /// The live simulation behind a shot ("ki.backprop", "kern.spaltung", ...),
@@ -324,17 +165,88 @@ pub fn find(name: &str) -> Option<Make> {
 /// draws. None for shots that have none.
 pub fn sim_for(set: &str) -> Option<Box<dyn ki::sim::Sim>> {
     let (film, name) = set.split_once('.')?;
-    let find = |names: &[&str]| names.iter().position(|n| *n == name);
+    let pos = |names: &[&str]| names.iter().position(|n| *n == name);
     match film {
-        "ki" => find(&ki::NAMES).map(ki::sim::make),
-        "kern" => find(&kern::NAMES).map(kern::sim::make),
-        "bio" => find(&bio::NAMES).map(bio::sim::make),
-        "chemie" => find(&chemie::NAMES).map(chemie::sim::make),
-        "biochem" => find(&biochem::NAMES).map(biochem::sim::make),
-        "quanten" => find(&quanten::NAMES).map(quanten::sim::make),
-        "loch" => find(&loch::NAMES).map(loch::sim::make),
-        "kosmos" => find(&kosmos::NAMES).map(kosmos::sim::make),
-        "mathe" => find(&mathe::NAMES).map(mathe::sim::make),
+        "ki" => pos(&ki::NAMES).map(ki::sim::make),
+        "kern" => pos(&kern::NAMES).map(kern::sim::make),
+        "bio" => pos(&bio::NAMES).map(bio::sim::make),
+        "chemie" => pos(&chemie::NAMES).map(chemie::sim::make),
+        "biochem" => pos(&biochem::NAMES).map(biochem::sim::make),
+        "quanten" => pos(&quanten::NAMES).map(quanten::sim::make),
+        "loch" => pos(&loch::NAMES).map(loch::sim::make),
+        "kosmos" => pos(&kosmos::NAMES).map(kosmos::sim::make),
+        "mathe" => pos(&mathe::NAMES).map(mathe::sim::make),
         _ => None,
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct InterludeUniform {
+    res: [f32; 2],
+    time: f32,
+    scene: f32,
+    local: f32,
+    length: f32,
+    beat: f32,
+    pad: f32,
+}
+
+struct InterludeGfx {
+    pipeline: wgpu::RenderPipeline,
+    buffer: wgpu::Buffer,
+    bind: wgpu::BindGroup,
+}
+
+struct Interlude {
+    shader: &'static str,
+    which: u32,
+    gfx: Option<InterludeGfx>,
+}
+
+/// Shared fullscreen interlude scene runner (`zero`, `newsreel`).
+pub(crate) fn interlude(shader: &'static str, which: u32) -> Box<dyn Scene> {
+    Box::new(Interlude { shader, which, gfx: None })
+}
+
+impl Scene for Interlude {
+    fn open(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, _size: [u32; 2]) -> Result<(), String> {
+        let module = gpu::wgsl::module(&gpu.device, "interlude", &[self.shader]);
+        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("interlude"),
+            entries: &[gpu::post::uniform(0)],
+        });
+        let pipeline = gpu::post::pipeline(&gpu.device, "interlude", &layout, &module, "fs", format.into());
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("interlude"),
+            size: std::mem::size_of::<InterludeUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("interlude"),
+            layout: &layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+        });
+        self.gfx = Some(InterludeGfx { pipeline, buffer, bind });
+        Ok(())
+    }
+
+    fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: [u32; 2], t: f32, length: f32) -> Result<(), String> {
+        let Some(g) = &self.gfx else { return Ok(()) };
+        let u = InterludeUniform {
+            res: size.map(|v| v as f32),
+            time: t,
+            scene: self.which as f32,
+            local: t,
+            length,
+            beat: (t * crate::score::BPM / 60.0).fract(),
+            pad: 0.0,
+        };
+        gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&u));
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        terminal::pass(&mut encoder, "interlude", &[target], &g.pipeline, &g.bind);
+        gpu.queue.submit([encoder.finish()]);
+        Ok(())
     }
 }

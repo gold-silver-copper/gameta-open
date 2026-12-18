@@ -202,32 +202,51 @@ pub fn parse_airports(airports: &[u8], runways: &[u8]) -> Result<Airports, Strin
     let text = String::from_utf8_lossy(runways);
     let (c, rs) = rows(&text)?;
     let col = |n: &str| c.get(n).copied();
+    let (c_closed, c_ap, c_len, c_wid, c_surf, c_light) = (
+        col("closed"),
+        col("airport_ident"),
+        col("length_ft"),
+        col("width_ft"),
+        col("surface"),
+        col("lighted"),
+    );
+    let end_cols = |p: &str| {
+        (
+            col(&format!("{p}_ident")),
+            col(&format!("{p}_latitude_deg")),
+            col(&format!("{p}_longitude_deg")),
+            col(&format!("{p}_heading_degT")),
+            col(&format!("{p}_elevation_ft")),
+        )
+    };
+    let (le_c, he_c) = (end_cols("le"), end_cols("he"));
+    let mut upper = String::with_capacity(16);
     for r in &rs {
-        if col("closed")
-            .and_then(|i| r.get(i))
-            .is_some_and(|s| s == "1")
-        {
+        let get = |idx: Option<usize>| idx.and_then(|i| r.get(i));
+        if get(c_closed).is_some_and(|s| s == "1") {
             continue;
         }
-        let f = |n: &str| col(n).and_then(|i| r.get(i));
-        let Some(&i) = f("airport_ident").and_then(|id| by_code.get(&id.to_uppercase())) else {
+        let Some(id) = get(c_ap) else { continue };
+        upper.clear();
+        upper.extend(id.chars().flat_map(char::to_uppercase));
+        let Some(&i) = by_code.get(&upper) else {
             continue;
         };
-        let end = |p: &str| RunwayEnd {
-            ident: f(&format!("{p}_ident")).cloned().unwrap_or_default(),
-            pos: num(f(&format!("{p}_latitude_deg")))
-                .zip(num(f(&format!("{p}_longitude_deg"))))
+        let end = |(ci, cla, clo, ch, ce)| RunwayEnd {
+            ident: get(ci).cloned().unwrap_or_default(),
+            pos: num(get(cla))
+                .zip(num(get(clo)))
                 .map(|(a, b)| LatLon::new(a, b)),
-            heading: num(f(&format!("{p}_heading_degT"))),
-            elevation_ft: num(f(&format!("{p}_elevation_ft"))),
+            heading: num(get(ch)),
+            elevation_ft: num(get(ce)),
         };
         let rw = Runway {
-            length_ft: num(f("length_ft")),
-            width_ft: num(f("width_ft")),
-            surface: f("surface").cloned().unwrap_or_default(),
-            lighted: f("lighted").is_some_and(|s| s == "1"),
-            low: end("le"),
-            high: end("he"),
+            length_ft: num(get(c_len)),
+            width_ft: num(get(c_wid)),
+            surface: get(c_surf).cloned().unwrap_or_default(),
+            lighted: get(c_light).is_some_and(|s| s == "1"),
+            low: end(le_c),
+            high: end(he_c),
         };
         if let Some(a) = list.get_mut(i) {
             a.runways.push(rw);
@@ -249,9 +268,18 @@ pub fn parse_airports(airports: &[u8], runways: &[u8]) -> Result<Airports, Strin
 impl Airports {
     /// An airport by ICAO, IATA or ident code (any case).
     pub fn get(&self, code: &str) -> Option<&Airport> {
-        self.by_code
-            .get(&code.trim().to_uppercase())
-            .and_then(|&i| self.list.get(i))
+        let t = code.trim();
+        let mut buf = [0u8; 16];
+        let i = if t.is_ascii() && t.len() <= buf.len() {
+            for (d, &b) in buf.iter_mut().zip(t.as_bytes()) {
+                *d = b.to_ascii_uppercase();
+            }
+            let s = std::str::from_utf8(buf.get(..t.len()).unwrap_or(&[])).unwrap_or("");
+            self.by_code.get(s).copied()?
+        } else {
+            self.by_code.get(&t.to_uppercase()).copied()?
+        };
+        self.list.get(i)
     }
 
     /// The `n` nearest airports to `p` that `keep` keeps, nearest first,
@@ -264,6 +292,9 @@ impl Airports {
         n: usize,
         keep: impl Fn(&Airport) -> bool,
     ) -> Vec<(&Airport, f64)> {
+        if n == 0 || self.list.is_empty() {
+            return Vec::new();
+        }
         let mut r = 50_000.0;
         let mut v: Vec<(&Airport, f64)> = Vec::new();
         loop {
@@ -272,24 +303,25 @@ impl Airports {
             let (lat0, lat1) = reach.lats();
             let rows =
                 (lat0 + 90.0).floor().max(0.0) as u32..=(lat1 + 90.0).floor().min(179.0) as u32;
-            let cols: Vec<(u32, u32)> = match reach.lons() {
+            let (cols, ncols) = match reach.lons() {
                 Some((a, b)) if b - a < 359.0 => {
                     let (a, b) = ((a + 180.0).floor() as i64, (b + 180.0).floor() as i64);
                     let (a, b) = (a.rem_euclid(360) as u32, b.rem_euclid(360) as u32);
                     if a <= b {
-                        vec![(a, b)]
+                        ([(a, b), (0, 0)], 1)
                     } else {
-                        vec![(a, 359), (0, b)]
+                        ([(a, 359), (0, b)], 2)
                     }
                 }
-                _ => vec![(0, 359)],
+                _ => ([(0, 359), (0, 0)], 1),
             };
             for row in rows {
-                for (a, b) in &cols {
+                for &(a, b) in cols.get(..ncols).unwrap_or(&[]) {
                     let (lo, hi) = (row * 360 + a, row * 360 + b);
                     let start = self.cells.partition_point(|c| c.0 < lo);
-                    let end = self.cells.partition_point(|c| c.0 <= hi);
-                    for &(_, i) in self.cells.get(start..end).unwrap_or_default() {
+                    let rest = self.cells.get(start..).unwrap_or(&[]);
+                    let len = rest.partition_point(|c| c.0 <= hi);
+                    for &(_, i) in rest.get(..len).unwrap_or(&[]) {
                         let Some(a) = self.list.get(i as usize) else {
                             continue;
                         };

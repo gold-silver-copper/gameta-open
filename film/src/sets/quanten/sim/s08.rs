@@ -110,7 +110,6 @@ impl super::Sim for Bell {
             self.done += 1;
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         metrics_at(self.t, self.len, self.chsh(), -1.0)
     }

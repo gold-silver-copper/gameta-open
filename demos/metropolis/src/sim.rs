@@ -270,30 +270,32 @@ impl Sim {
         let e = city.drive.edges.get(edge)?;
         let node = city.drive.nodes.get(e.to)?;
         let d = e.end_dir();
-        let options: Vec<(usize, f32)> = node
-            .out
-            .iter()
-            .filter_map(|&o| {
-                let oe = city.drive.edges.get(o)?;
-                if oe.seg == e.seg && node.out.len() > 1 {
-                    return None;
-                }
-                let straight = oe.start_dir().dot(d);
-                Some((
-                    o,
-                    (1.0 + f32::from(oe.class) * 1.2) * (0.6 + straight.max(0.0) * 1.6),
-                ))
-            })
-            .collect();
-        let total: f32 = options.iter().map(|o| o.1).sum();
-        let mut x = self.rng.next() * total;
-        for (o, w) in &options {
-            x -= w;
-            if x <= 0.0 {
-                return Some(*o);
+        let weight = |o: usize| -> Option<f32> {
+            let oe = city.drive.edges.get(o)?;
+            if oe.seg == e.seg && node.out.len() > 1 {
+                return None;
+            }
+            let straight = oe.start_dir().dot(d);
+            Some((1.0 + f32::from(oe.class) * 1.2) * (0.6 + straight.max(0.0) * 1.6))
+        };
+        let mut total = 0.0f32;
+        let mut last = None;
+        for &o in &node.out {
+            if let Some(w) = weight(o) {
+                total += w;
+                last = Some(o);
             }
         }
-        options.last().map(|o| o.0)
+        let mut x = self.rng.next() * total;
+        for &o in &node.out {
+            if let Some(w) = weight(o) {
+                x -= w;
+                if x <= 0.0 {
+                    return Some(o);
+                }
+            }
+        }
+        last
     }
 
     /// Metres right of the centre line (left in left-hand countries).
@@ -338,11 +340,13 @@ impl Sim {
             }
         }
         for o in &mut self.occupancy {
-            o.sort_unstable_by(|&a, &b| {
-                let sa = self.cars.get(a).map(|c| c.s).unwrap_or(0.0);
-                let sb = self.cars.get(b).map(|c| c.s).unwrap_or(0.0);
-                sb.total_cmp(&sa)
-            });
+            if o.len() > 1 {
+                o.sort_unstable_by(|&a, &b| {
+                    let sa = self.cars.get(a).map(|c| c.s).unwrap_or(0.0);
+                    let sb = self.cars.get(b).map(|c| c.s).unwrap_or(0.0);
+                    sb.total_cmp(&sa)
+                });
+            }
         }
         let t = self.t;
         let two_sqrt_ab = 2.0 * (ACCEL * BRAKE).sqrt();
@@ -445,28 +449,24 @@ impl Sim {
                 let Some(e) = wedges.get(w.edge) else {
                     continue;
                 };
-                let outs: Vec<usize> = city
-                    .walk
-                    .nodes
-                    .get(e.to)
-                    .map(|n| {
-                        n.out
+                w.s -= len;
+                if let Some(node) = city.walk.nodes.get(e.to) {
+                    let count = node
+                        .out
+                        .iter()
+                        .filter(|&&o| wedges.get(o).is_some_and(|oe| oe.seg != e.seg))
+                        .count();
+                    w.edge = if count == 0 {
+                        node.out.first().copied().unwrap_or(w.edge)
+                    } else {
+                        node.out
                             .iter()
                             .copied()
                             .filter(|&o| wedges.get(o).is_some_and(|oe| oe.seg != e.seg))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                w.s -= len;
-                w.edge = match outs.len() {
-                    0 => city
-                        .walk
-                        .nodes
-                        .get(e.to)
-                        .and_then(|n| n.out.first().copied())
-                        .unwrap_or(w.edge),
-                    n => outs.get(self.rng.below(n)).copied().unwrap_or(w.edge),
-                };
+                            .nth(self.rng.below(count))
+                            .unwrap_or(w.edge)
+                    };
+                }
             }
             if let Some(slot) = self.walkers.get_mut(i) {
                 *slot = w;

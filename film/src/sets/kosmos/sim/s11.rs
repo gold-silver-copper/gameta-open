@@ -86,7 +86,6 @@ impl super::Sim for Finale {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let z = zoom(self.t, self.len);
         let d = growth(self.t, self.len);

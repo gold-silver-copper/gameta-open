@@ -8,7 +8,7 @@
 //! steps as each figure says (restarted shut at each change), under a
 //! half-time kit that pumps it.
 
-use crate::draw::{Decision, Group, Key, Takes};
+use crate::draw::{Group, Key, Takes};
 use crate::form::{Handoff, Line, Placed, Section, sections};
 use crate::pat::{Pat, every, seq, shift};
 use crate::score::{
@@ -52,51 +52,12 @@ impl Group for DubGroup {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum D {
-    Key,
-    Gesture,
-    Degree,
-    Rate,
-    Tempo,
-    Intro,
-    Build,
-    Drop,
-    Kick,
-    Skeleton,
-    SnareTune,
-    Hats,
-    Room,
-    Drive,
-}
-
-impl Decision for D {
-    type Group = DubGroup;
-    fn group(self) -> DubGroup {
-        match self {
-            D::Key | D::Gesture | D::Degree | D::Rate => DubGroup::Bass,
-            D::Tempo | D::Intro | D::Build | D::Drop => DubGroup::Form,
-            D::Kick | D::Skeleton | D::SnareTune | D::Hats => DubGroup::Drums,
-            D::Room | D::Drive => DubGroup::Mix,
-        }
-    }
-    fn name(self) -> &'static str {
-        match self {
-            D::Key => "key",
-            D::Gesture => "gesture",
-            D::Degree => "degree",
-            D::Rate => "rate",
-            D::Tempo => "tempo",
-            D::Intro => "intro",
-            D::Build => "build",
-            D::Drop => "drop",
-            D::Kick => "kick",
-            D::Skeleton => "skeleton",
-            D::SnareTune => "snare tune",
-            D::Hats => "hats",
-            D::Room => "room",
-            D::Drive => "drive",
-        }
+crate::draw::decisions! {
+    pub enum D (DubGroup) {
+        Bass => { Key => "key", Gesture => "gesture", Degree => "degree", Rate => "rate" },
+        Form => { Tempo => "tempo", Intro => "intro", Build => "build", Drop => "drop" },
+        Drums => { Kick => "kick", Skeleton => "skeleton", SnareTune => "snare tune", Hats => "hats" },
+        Mix => { Room => "room", Drive => "drive" },
     }
 }
 

@@ -40,10 +40,7 @@ use seed::Rng;
 
 use crate::sets::ki::compute::{self, Compute};
 
-pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
+use super::smooth;
 
 pub fn gauss(r: &mut Rng) -> f32 {
     let u = r.unit().max(1e-7);
@@ -297,7 +294,6 @@ impl super::Sim for Diffusion {
             self.event_t = t;
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let (phase, progress) = self.phase();
         super::Metrics {
@@ -515,12 +511,12 @@ const SLOTS: usize = 32;
 
 /// A bind group of whole buffers, and slot i of one more.
 fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[(u32, &wgpu::Buffer)], slot: Option<(u32, &wgpu::Buffer, usize)>) -> wgpu::BindGroup {
-    let mut entries: Vec<wgpu::BindGroupEntry> = bufs.iter().map(|(b, buf)| wgpu::BindGroupEntry { binding: *b, resource: buf.as_entire_binding() }).collect();
-    if let Some((at, buf, i)) = slot {
+    let mut entries: Vec<wgpu::BindGroupEntry> = bufs.iter().map(|&(binding, buf)| wgpu::BindGroupEntry { binding, resource: buf.as_entire_binding() }).collect();
+    if let Some((binding, buf, i)) = slot {
         let resource = wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: buf, offset: (i * SLOT * 4) as u64, size: wgpu::BufferSize::new((SLOT * 4) as u64) });
-        entries.push(wgpu::BindGroupEntry { binding: at, resource });
+        entries.push(wgpu::BindGroupEntry { binding, resource });
     }
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &p.get_bind_group_layout(0), entries: &entries })
+    compute::bind_entries(gpu, "diff", p, &entries)
 }
 
 fn run(c: &mut wgpu::ComputePass, p: &Kernel, slot: usize, n: [u32; 3]) {

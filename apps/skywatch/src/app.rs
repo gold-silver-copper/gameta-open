@@ -1727,8 +1727,13 @@ impl App {
             .values()
             .filter_map(|t| t.trail.first().map(|p| p.t))
             .collect();
-        firsts.sort_by(f64::total_cmp);
-        let mid = firsts.get(firsts.len() / 2).copied().unwrap_or(self.now);
+        let mid = if firsts.is_empty() {
+            self.now
+        } else {
+            let idx = firsts.len() / 2;
+            let (_, &mut m, _) = firsts.select_nth_unstable_by(idx, f64::total_cmp);
+            m
+        };
         mid.clamp(self.now - 3.0 * 3600.0, self.now)
     }
 
@@ -2298,6 +2303,32 @@ impl App {
     /// Wakes the on-demand sources a layer that is on shows, and puts the
     /// others to sleep.
     fn want_step(&mut self) {
+        // Fast path: check without allocating when the active on-demand set is unchanged.
+        let mut matched = 0usize;
+        let mut extra = false;
+        for (i, w) in self.wanted.iter().enumerate() {
+            let _ = i;
+            let active = layers::DEFS
+                .iter()
+                .any(|d| self.layers.is_on(d.id) && d.sources.contains(w));
+            if active {
+                matched += 1;
+            } else {
+                extra = true;
+                break;
+            }
+        }
+        if !extra && matched == self.wanted.len() {
+            let all_known = layers::DEFS
+                .iter()
+                .filter(|d| self.layers.is_on(d.id))
+                .flat_map(|d| d.sources.iter())
+                .filter(|s| s.on_demand())
+                .all(|s| self.wanted.contains(s));
+            if all_known {
+                return;
+            }
+        }
         let mut want = Vec::new();
         for d in layers::DEFS.iter().filter(|d| self.layers.is_on(d.id)) {
             for s in d.sources.iter().filter(|s| s.on_demand()) {
@@ -2306,14 +2337,12 @@ impl App {
                 }
             }
         }
-        if want != self.wanted {
-            for d in layers::DEFS {
-                for s in d.sources.iter().filter(|s| s.on_demand()) {
-                    self.feeds.want(*s, want.contains(s));
-                }
+        for d in layers::DEFS {
+            for s in d.sources.iter().filter(|s| s.on_demand()) {
+                self.feeds.want(*s, want.contains(s));
             }
-            self.wanted = want;
         }
+        self.wanted = want;
     }
 
     fn alerts_check(&mut self) {
@@ -2326,7 +2355,13 @@ impl App {
                     .nearest(p, 1, |a| !a.runways.is_empty())
                     .into_iter()
                     .next()?;
-                (d < 6000.0).then(|| a.iata.clone().or(a.icao.clone()).unwrap_or(a.ident.clone()))
+                (d < 6000.0).then(|| {
+                    a.iata
+                        .as_deref()
+                        .or(a.icao.as_deref())
+                        .unwrap_or(&a.ident)
+                        .to_string()
+                })
             };
             self.watch.check(
                 &self.settings.alerts,

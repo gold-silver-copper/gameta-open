@@ -2,7 +2,7 @@
 //! modulator, for membranes and metal, and a head's second mode) and a
 //! filtered noise burst.
 
-use super::{TAU, filter};
+use super::TAU;
 use dsp::{Svf, White};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -88,7 +88,11 @@ impl DrumVoice {
             mphase: 0.0,
             ophase: 0.0,
             noise: White::new(seed),
-            filter: Svf::new(rate, 1_000.0, 0.707),
+            filter: Svf::new(
+                rate,
+                hit.noise_hz.clamp(20.0, rate * 0.2),
+                1.0 / hit.noise_q.max(0.05),
+            ),
             fade: 1.0,
             fade_step: 0.0,
         }
@@ -117,32 +121,52 @@ impl DrumVoice {
         let h = &self.hit;
         let t = self.t;
         self.t += 1.0 / self.rate;
-        let sweep = 1.0 + (h.sweep - 1.0) * (-t / h.sweep_t.max(1e-3)).exp();
-        let bend = 2f32.powf(h.bend * (1.0 - (-t / (h.decay * 0.8).max(1e-3)).exp()) / 12.0);
+        let inv_rate = 1.0 / self.rate;
+        let sweep = if (h.sweep - 1.0) != 0.0 {
+            1.0 + (h.sweep - 1.0) * (-t / h.sweep_t.max(1e-3)).exp()
+        } else {
+            1.0
+        };
+        let bend = if h.bend != 0.0 {
+            (h.bend * (1.0 - (-t / (h.decay * 0.8).max(1e-3)).exp()) / 12.0).exp2()
+        } else {
+            1.0
+        };
         let hz = self.hz * self.push * sweep * bend;
-        self.mphase = (self.mphase + hz * h.fm_ratio / self.rate).fract();
-        let m = (TAU * self.mphase).sin() * h.fm_index * (-t / (h.decay * 0.5).max(1e-3)).exp();
-        self.phase = (self.phase + hz / self.rate).fract();
-        let attack = (t / 0.0015).min(1.0);
-        let body = (TAU * self.phase + m).sin() * (-t / h.decay.max(1e-3)).exp() * h.body;
+        let body_env = (-t / h.decay.max(1e-3)).exp();
+        let half_env = || {
+            if h.decay * 0.5 >= 1e-3 {
+                body_env * body_env
+            } else {
+                (-t / (h.decay * 0.5).max(1e-3)).exp()
+            }
+        };
+        let m = if h.fm_index != 0.0 {
+            self.mphase = (self.mphase + hz * h.fm_ratio * inv_rate).fract();
+            (TAU * self.mphase).sin() * h.fm_index * half_env()
+        } else {
+            0.0
+        };
+        self.phase = (self.phase + hz * inv_rate).fract();
+        let attack = (t * (1.0 / 0.0015)).min(1.0);
+        let body = (TAU * self.phase + m).sin() * body_env * h.body;
         let n = if h.noise > 0.0 {
-            let band = filter(
-                &mut self.filter,
-                self.rate,
-                self.noise.sample(),
-                h.noise_hz,
-                h.noise_q,
-            )
-            .band;
-            band * h.noise * (-t / h.noise_decay.max(1e-3)).exp()
+            let out = self.filter.outputs(self.noise.sample());
+            if !(out.low.is_finite() && out.band.is_finite()) {
+                self.filter = Svf::new(
+                    self.rate,
+                    h.noise_hz.clamp(20.0, self.rate * 0.2),
+                    1.0 / h.noise_q.max(0.05),
+                );
+            }
+            out.band * h.noise * (-t / h.noise_decay.max(1e-3)).exp()
         } else {
             0.0
         };
         // (A drum with no second mode is exactly the drum it was.)
         let body = if h.over > 0.0 {
-            self.ophase = (self.ophase + dsp::MEMBRANE[1] * hz / self.rate).fract();
-            let fall = (-t / (h.decay * 0.5).max(1e-3)).exp();
-            body + (TAU * self.ophase).sin() * fall * h.body * h.over
+            self.ophase = (self.ophase + dsp::MEMBRANE[1] * hz * inv_rate).fract();
+            body + (TAU * self.ophase).sin() * half_env() * h.body * h.over
         } else {
             body
         };

@@ -70,6 +70,15 @@ pub fn buffer(gpu: &Gpu, label: &str, floats: usize, init: &[f32]) -> wgpu::Buff
     b
 }
 
+/// Binds explicit entries on a pipeline's auto layout (group 0).
+pub fn bind_entries(gpu: &Gpu, label: &str, pipe: &wgpu::ComputePipeline, entries: &[wgpu::BindGroupEntry]) -> wgpu::BindGroup {
+    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(label),
+        layout: &pipe.get_bind_group_layout(0),
+        entries,
+    })
+}
+
 /// Binds `bufs` to bindings `0..bufs.len()` on a pipeline's auto layout.
 pub fn bind_group(gpu: &Gpu, label: &str, pipe: &wgpu::ComputePipeline, bufs: &[&wgpu::Buffer]) -> wgpu::BindGroup {
     let entries: Vec<wgpu::BindGroupEntry> = bufs
@@ -77,11 +86,16 @@ pub fn bind_group(gpu: &Gpu, label: &str, pipe: &wgpu::ComputePipeline, bufs: &[
         .enumerate()
         .map(|(i, b)| wgpu::BindGroupEntry { binding: i as u32, resource: b.as_entire_binding() })
         .collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(label),
-        layout: &pipe.get_bind_group_layout(0),
-        entries: &entries,
-    })
+    bind_entries(gpu, label, pipe, &entries)
+}
+
+/// Binds `(binding, buffer)` pairs on a pipeline's auto layout.
+pub fn bind_slots(gpu: &Gpu, label: &str, pipe: &wgpu::ComputePipeline, bufs: &[(u32, &wgpu::Buffer)]) -> wgpu::BindGroup {
+    let entries: Vec<wgpu::BindGroupEntry> = bufs
+        .iter()
+        .map(|&(binding, b)| wgpu::BindGroupEntry { binding, resource: b.as_entire_binding() })
+        .collect();
+    bind_entries(gpu, label, pipe, &entries)
 }
 
 /// Makes one `Pass` per entry of `src` using auto layout, binding `bufs` to `0..bufs.len()`.
@@ -187,7 +201,13 @@ static LIVE: Mutex<Option<HashMap<String, (Instant, Metrics)>>> = Mutex::new(Non
 /// Publishes the metrics a shot ("ki.backprop") measured just now.
 pub fn publish(shot: &str, m: Metrics) {
     if let Ok(mut live) = LIVE.lock() {
-        live.get_or_insert_with(HashMap::new).insert(shot.to_string(), (Instant::now(), m));
+        let map = live.get_or_insert_with(HashMap::new);
+        let now = Instant::now();
+        if let Some(entry) = map.get_mut(shot) {
+            *entry = (now, m);
+        } else {
+            map.insert(shot.to_string(), (now, m));
+        }
     }
 }
 

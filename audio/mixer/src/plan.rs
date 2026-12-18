@@ -149,13 +149,21 @@ impl EdgeState {
     /// Delay `x` in place by the ring.
     pub(crate) fn align(&mut self, x: &mut [f32]) {
         let d = self.ring.len();
-        if d > 0 {
-            for v in x.iter_mut() {
-                if let Some(r) = self.ring.get_mut(self.pos) {
-                    std::mem::swap(r, v);
-                }
-                self.pos = (self.pos + 1) % d;
+        if d == 0 {
+            return;
+        }
+        let mut rest = x;
+        while !rest.is_empty() {
+            let n = rest.len().min(d - self.pos);
+            let (head, tail) = rest.split_at_mut(n);
+            if let Some(r) = self.ring.get_mut(self.pos..self.pos + n) {
+                r.swap_with_slice(head);
             }
+            self.pos += n;
+            if self.pos == d {
+                self.pos = 0;
+            }
+            rest = tail;
         }
     }
 

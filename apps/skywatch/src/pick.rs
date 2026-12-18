@@ -257,40 +257,7 @@ impl Item {
 /// Whether `p` is inside `ring` (even-odd, in longitudes taken round `p`,
 /// so a ring across the antimeridian works).
 pub fn ring_has(ring: &[LatLon], p: LatLon) -> bool {
-    let Some(first) = ring.first() else {
-        return false;
-    };
-    if ring.len() < 3 {
-        return false;
-    }
-    // The ring's longitudes made continuous (round the antimeridian), and
-    // `p` taken to the same side as the ring's middle.
-    let (mut prev, mut x) = (first.lon, first.lon);
-    let pts: Vec<(f64, f64)> = ring
-        .iter()
-        .map(|q| {
-            x += geo::wrap_lon(q.lon - prev);
-            prev = q.lon;
-            (x, q.lat)
-        })
-        .collect();
-    let (lo, hi) = pts.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| {
-        (lo.min(q.0), hi.max(q.0))
-    });
-    let mid = (lo + hi) * 0.5;
-    let px = mid + geo::wrap_lon(p.lon - mid);
-    let mut inside = false;
-    let mut b = pts.last().copied().unwrap_or((0.0, 0.0));
-    for a in &pts {
-        if (a.1 > p.lat) != (b.1 > p.lat) {
-            let cx = a.0 + (p.lat - a.1) * (b.0 - a.0) / (b.1 - a.1);
-            if cx > px {
-                inside = !inside;
-            }
-        }
-        b = *a;
-    }
-    inside
+    geo::inside(p, ring)
 }
 
 /// Whether `p` is in the polygon: in its outer ring and none of its holes.
@@ -299,8 +266,7 @@ pub fn poly_has(poly: &[Vec<LatLon>], p: LatLon) -> bool {
     rings.next().is_some_and(|outer| ring_has(outer, p)) && !rings.any(|h| ring_has(h, p))
 }
 
-/// The distance from `p` to the segment `a`-`b`, pixels.
-pub fn seg_px(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+fn seg_px2(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let len2 = dx * dx + dy * dy;
     let k = if len2 > 0.0 {
@@ -309,7 +275,16 @@ pub fn seg_px(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
         0.0
     };
     let (x, y) = (a[0] + dx * k, a[1] + dy * k);
-    ((p[0] - x).powi(2) + (p[1] - y).powi(2)).sqrt()
+    (p[0] - x).powi(2) + (p[1] - y).powi(2)
+}
+
+/// The distance from `p` to the segment `a`-`b`, pixels.
+pub fn seg_px(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    seg_px2(p, a, b).sqrt()
+}
+
+fn aurora_pickable(a: &skyfeeds::space::Aurora, g: LatLon) -> bool {
+    a.chance(g.lat, g.lon) >= 0.10
 }
 
 /// The order things under the pointer are listed in: planes, then
@@ -1173,7 +1148,7 @@ impl App {
                     Shape::Field => {
                         let Some(g) = ground else { continue };
                         match &it.src {
-                            Src::Aurora(a) if a.chance(g.lat, g.lon) >= 10.0 => it.extent_km,
+                            Src::Aurora(a) if aurora_pickable(a, g) => it.extent_km,
                             _ => continue,
                         }
                     }
@@ -1193,7 +1168,7 @@ impl App {
 
     /// The pixels from `p` to the drawn `path` (its pieces on screen).
     fn line_px(&self, path: &[LatLon], p: [f32; 2], vp: &glam::DMat4, eye: glam::DVec3) -> f32 {
-        let mut best = f32::MAX;
+        let mut best2 = f32::MAX;
         let mut last: Option<[f32; 2]> = None;
         let wide = self.scene[0] as f32 * 0.5;
         for q in path {
@@ -1201,11 +1176,11 @@ impl App {
             if let (Some(a), Some(b)) = (last, s)
                 && (a[0] - b[0]).abs() < wide
             {
-                best = best.min(seg_px(p, a, b));
+                best2 = best2.min(seg_px2(p, a, b));
             }
             last = s;
         }
-        best
+        best2.sqrt()
     }
 
     /// The things near the middle of the screen (planes left out), in
@@ -1351,5 +1326,14 @@ mod tests {
                 (Class::Area, 900.0),
             ]
         );
+    }
+
+    #[test]
+    fn aurora_is_pickable_at_ten_percent_chance() {
+        let res = skyfeeds::space::parse_ovation(br#"{"coordinates":[[0,65,25]]}"#);
+        assert!(res.is_ok(), "{res:?}");
+        let Ok(a) = res else { return };
+        assert!(aurora_pickable(&a, ll(65.0, 0.0)));
+        assert!(!aurora_pickable(&a, ll(0.0, 0.0)));
     }
 }

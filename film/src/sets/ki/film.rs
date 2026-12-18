@@ -197,6 +197,7 @@ type Times = Arc<Mutex<[Option<Instant>; 2]>>;
 pub struct Shader {
     film: &'static Film,
     which: u32,
+    shot: Option<String>,
     gfx: Option<Gfx>,
     sim: Box<dyn Sim>,
     compute: Option<Box<dyn Compute>>,
@@ -215,9 +216,11 @@ pub struct Shader {
 
 /// Scene `which` of `film`.
 pub fn scene(film: &'static Film, which: u32) -> Box<dyn crate::stage::Scene> {
+    let shot = film.names.get(which as usize).map(|name| format!("{}.{name}", film.name));
     Box::new(Shader {
         film,
         which,
+        shot,
         gfx: None,
         sim: (film.sim)(which as usize),
         compute: (film.compute)(which as usize),
@@ -281,15 +284,20 @@ fn glyphs(m: &Metrics) -> [u32; 36] {
             *slot = segments(c) | 256;
         }
         // The value's glyphs (a point rides on the digit before it), right-aligned.
-        let mut cells: Vec<u32> = Vec::new();
+        let mut cells = [0u32; 12];
+        let mut n = 0usize;
         for c in value.chars() {
-            match (c, cells.last_mut()) {
-                ('.', Some(prev)) => *prev |= 128,
-                _ => cells.push(segments(c)),
+            if c == '.' && n > 0 {
+                if let Some(prev) = cells.get_mut(n - 1) {
+                    *prev |= 128;
+                }
+            } else if let Some(dst) = cells.get_mut(n) {
+                *dst = segments(c);
+                n += 1;
             }
         }
-        let start = 12usize.saturating_sub(cells.len()).max(label.len() + 1);
-        for (slot, g) in row.iter_mut().skip(start).zip(cells) {
+        let start = 12usize.saturating_sub(n).max(label.len() + 1);
+        for (slot, &g) in row.iter_mut().skip(start).zip(cells.iter().take(n)) {
             *slot = g;
         }
     }
@@ -330,8 +338,8 @@ impl Shader {
             g.readback.unmap();
             g.mapped.store(0, Ordering::Release);
         }
-        if let Some(name) = self.film.names.get(self.which as usize) {
-            compute::publish(&format!("{}.{name}", self.film.name), self.gpu_metrics);
+        if let Some(shot) = &self.shot {
+            compute::publish(shot, self.gpu_metrics);
         }
         Some(self.gpu_metrics)
     }
@@ -554,17 +562,17 @@ impl crate::stage::Scene for Shader {
             *o = if hi > lo { (v - lo) / (hi - lo) } else { 0.5 };
         }
         // The readout shows once the scene has measured something.
-        let measured = mx.step != 0.0 || mx.loss != 0.0 || mx.accuracy != 0.0;
+        let show_readout = readout && (mx.step != 0.0 || mx.loss != 0.0 || mx.accuracy != 0.0);
         let p = Post {
             out: size.map(|v| v as f32),
             src: src.map(|v| v as f32),
             jit,
             fresh: if fresh { 1.0 } else { 0.2 },
             dof: DOF * size[1] as f32,
-            readout: if readout && measured { 1.0 } else { 0.0 },
+            readout: if show_readout { 1.0 } else { 0.0 },
             spark_n: self.spark.len() as f32,
             pad: [0.0; 2],
-            glyph: glyphs(&mx),
+            glyph: if show_readout { glyphs(&mx) } else { [0; 36] },
             spark,
         };
         gpu.queue.write_buffer(&g.post, 0, bytemuck::bytes_of(&p));
@@ -659,9 +667,17 @@ macro_rules! define_science_sim {
             _ => None,
         });
     };
+    (@dispatch $($idx:literal => $m:ident),+ $(,)?) => {
+        crate::sets::ki::film::define_science_sim!(@dispatch_body |i| match i {
+            $($idx => $m::compute(),)+
+            _ => None,
+        });
+    };
     (@body $compute_fn:expr) => {
         pub use crate::sets::ki::sim::{Metrics, Sim};
-
+        crate::sets::ki::film::define_science_sim!(@dispatch_body $compute_fn);
+    };
+    (@dispatch_body $compute_fn:expr) => {
         pub mod s00;
         pub mod s01;
         pub mod s02;

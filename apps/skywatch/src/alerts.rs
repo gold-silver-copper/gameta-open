@@ -9,6 +9,7 @@
 use crate::settings::Alerts;
 use skyfeeds::geo::{self, LatLon};
 use skyfeeds::traffic::Traffic;
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -56,14 +57,13 @@ pub struct Watch {
 
 impl Watch {
     fn tell(&mut self, kind: Kind, key: String, now: f64, b: Banner) {
-        if self.told.contains_key(&(kind, key.clone())) {
-            return;
-        }
-        self.told.insert((kind, key), now);
-        self.queue.push_back(b);
-        // Never more than a handful waiting.
-        while self.queue.len() > 6 {
-            self.queue.pop_front();
+        if let Entry::Vacant(e) = self.told.entry((kind, key)) {
+            e.insert(now);
+            self.queue.push_back(b);
+            // Never more than a handful waiting.
+            while self.queue.len() > 6 {
+                self.queue.pop_front();
+            }
         }
     }
 
@@ -82,52 +82,59 @@ impl Watch {
         // Emergencies and watched types count only within their distances
         // of home: the rest of the world is passed over in a few
         // comparisons each, unless a watched flight is among them.
-        let tracks: Vec<&std::sync::Arc<skyfeeds::traffic::Track>> = if rules.flights.is_empty() {
-            let r = rules.emergency_km.max(rules.nearby_km) * 1000.0;
-            traffic.near(home, r, now).collect()
-        } else {
-            traffic.tracks.values().collect()
+        let eq_no_dash = |a: &str, b: &str| {
+            a.bytes()
+                .filter(|&c| c != b'-')
+                .map(|c| c.to_ascii_lowercase())
+                .eq(b.bytes().filter(|&c| c != b'-').map(|c| c.to_ascii_lowercase()))
         };
-        for tr in tracks {
+        let mut inspect = |tr: &skyfeeds::traffic::Track| {
             let a = &tr.now;
+            let has_em = rules.emergency_km > 0.0
+                && (matches!(a.squawk.as_deref(), Some("7500" | "7600" | "7700"))
+                    || a.emergency.is_some());
+            let watched_ty = a
+                .type_code
+                .as_deref()
+                .filter(|ty| rules.nearby_km > 0.0 && rules.types.iter().any(|t| t == ty));
+            let watched_flight = !rules.flights.is_empty()
+                && rules.flights.iter().any(|w| {
+                    let m = |s: &Option<String>| s.as_deref().is_some_and(|s| eq_no_dash(s, w));
+                    m(&a.callsign) || m(&a.registration)
+                });
+            if !has_em && watched_ty.is_none() && !watched_flight {
+                return;
+            }
             let f = tr.at(now);
-            let d = geo::distance(f.pos, home);
-            let label = a.label();
+            let d = (has_em || watched_ty.is_some()).then(|| geo::distance(f.pos, home));
             // Emergencies.
-            let em = match a.squawk.as_deref() {
-                Some("7500") => Some("squawking 7500: unlawful interference".to_string()),
-                Some("7600") => Some("squawking 7600: radio failure".to_string()),
-                Some("7700") => Some("squawking 7700: emergency".to_string()),
-                _ => a
-                    .emergency
-                    .as_ref()
-                    .map(|e| format!("declaring an emergency ({e})")),
-            };
-            if let Some(why) = em
-                && rules.emergency_km > 0.0
-                && d < rules.emergency_km * 1000.0
-            {
+            if has_em && let Some(d) = d && d < rules.emergency_km * 1000.0 {
+                let label = a.label();
+                let text = match a.squawk.as_deref() {
+                    Some("7500") => format!("{label} is squawking 7500: unlawful interference, {:.0} km from home", d / 1000.0),
+                    Some("7600") => format!("{label} is squawking 7600: radio failure, {:.0} km from home", d / 1000.0),
+                    Some("7700") => format!("{label} is squawking 7700: emergency, {:.0} km from home", d / 1000.0),
+                    _ => format!("{label} is declaring an emergency ({}), {:.0} km from home", a.emergency.as_deref().unwrap_or(""), d / 1000.0),
+                };
                 self.tell(
                     Kind::Emergency,
                     format!("{:06x}", a.hex),
                     now,
                     Banner {
                         kind: Kind::Emergency,
-                        text: format!("{label} is {why}, {:.0} km from home", d / 1000.0),
+                        text,
                         hex: Some(a.hex),
                     },
                 );
             }
             // A watched type nearby.
-            if let Some(ty) = a.type_code.as_deref()
-                && d < rules.nearby_km * 1000.0
-                && rules.types.iter().any(|t| t == ty)
-            {
+            if let Some(ty) = watched_ty && let Some(d) = d && d < rules.nearby_km * 1000.0 {
+                let label = a.label();
                 let name = skyfeeds::words::type_name(ty).unwrap_or(ty);
-                let what = if a.on_ground {
-                    "on the ground".to_string()
+                let text = if a.on_ground {
+                    format!("{name} near home: {label}, on the ground")
                 } else {
-                    format!("{:.0} km from home", d / 1000.0)
+                    format!("{name} near home: {label}, {:.0} km from home", d / 1000.0)
                 };
                 self.tell(
                     Kind::Type,
@@ -135,38 +142,44 @@ impl Watch {
                     now,
                     Banner {
                         kind: Kind::Type,
-                        text: format!("{name} near home: {label}, {what}"),
+                        text,
                         hex: Some(a.hex),
                     },
                 );
             }
             // A watched flight landing: seen in the air, then on the
             // ground (or rolling out low and slow at an airport).
-            let watched = rules.flights.iter().any(|w| {
-                let m = |s: &Option<String>| {
-                    s.as_deref().is_some_and(|s| {
-                        s.replace('-', "").eq_ignore_ascii_case(&w.replace('-', ""))
-                    })
-                };
-                m(&a.callsign) || m(&a.registration)
-            });
-            if watched {
+            if watched_flight {
                 let low_slow = f.alt < 60.0 && a.speed.is_some_and(|s| s < 45.0);
                 if !a.on_ground && !low_slow {
                     self.airborne.insert(a.hex, now);
                 } else if self.airborne.remove(&a.hex).is_some() {
-                    let at = airport_near(f.pos).map_or(String::new(), |n| format!(" at {n}"));
+                    let label = a.label();
+                    let text = match airport_near(f.pos) {
+                        Some(n) => format!("{label} has landed at {n}"),
+                        None => format!("{label} has landed"),
+                    };
                     self.tell(
                         Kind::Landed,
                         format!("{:06x}-{}", a.hex, (now / 3600.0) as i64),
                         now,
                         Banner {
                             kind: Kind::Landed,
-                            text: format!("{label} has landed{at}"),
+                            text,
                             hex: Some(a.hex),
                         },
                     );
                 }
+            }
+        };
+        if rules.flights.is_empty() {
+            let r = rules.emergency_km.max(rules.nearby_km) * 1000.0;
+            for tr in traffic.near(home, r, now) {
+                inspect(tr);
+            }
+        } else {
+            for tr in traffic.tracks.values() {
+                inspect(tr);
             }
         }
     }

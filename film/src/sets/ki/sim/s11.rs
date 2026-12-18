@@ -16,18 +16,7 @@ use seed::Rng;
 
 use crate::sets::ki::compute::{self, Compute, Pass};
 
-// ---------- shared GPU helpers (scenes 08-11) ----------
-
-/// A bind group of `bufs` (binding, buffer) for group 0 of `p`'s auto layout.
-pub fn bind(gpu: &gpu::Gpu, p: &wgpu::ComputePipeline, bufs: &[(u32, &wgpu::Buffer)]) -> wgpu::BindGroup {
-    let entries: Vec<wgpu::BindGroupEntry> = bufs.iter().map(|(b, buf)| wgpu::BindGroupEntry { binding: *b, resource: buf.as_entire_binding() }).collect();
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &p.get_bind_group_layout(0), entries: &entries })
-}
-
-pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
+use super::smooth;
 
 // ---------- Lenia: Orbium's rule ----------
 
@@ -256,7 +245,6 @@ impl super::Sim for Lenia {
         // a pulse on every beat while it lives
         self.event = (1.0 - (t * 2.0).fract()) * (self.dt / DT);
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         super::Metrics {
             loss: self.change * 100.0,
@@ -310,12 +298,12 @@ impl Compute for LeniaGpu {
         let met = compute::storage(gpu, "lenia met", 8);
         let src = include_str!("s11_lenia.wgsl");
         let p_step = compute::pipeline(gpu, "lenia step", src, "step");
-        let ab = Pass { bind: bind(gpu, &p_step, &[(0, &st), (1, &kern), (2, &prm[0])]), pipe: p_step.clone() };
-        let ba = Pass { bind: bind(gpu, &p_step, &[(0, &st), (1, &kern), (2, &prm[1])]), pipe: p_step };
+        let ab = Pass { bind: compute::bind_group(gpu, "lenia step", &p_step, &[&st, &kern, &prm[0]]), pipe: p_step.clone() };
+        let ba = Pass { bind: compute::bind_group(gpu, "lenia step", &p_step, &[&st, &kern, &prm[1]]), pipe: p_step };
         let p_sum = compute::pipeline(gpu, "lenia sum", src, "sum");
-        let sum = Pass { bind: bind(gpu, &p_sum, &[(3, &st), (4, &part)]), pipe: p_sum };
+        let sum = Pass { bind: compute::bind_slots(gpu, "lenia sum", &p_sum, &[(3, &st), (4, &part)]), pipe: p_sum };
         let p_fin = compute::pipeline(gpu, "lenia fin", src, "fin");
-        let fin = Pass { bind: bind(gpu, &p_fin, &[(5, &part), (2, &prm[1]), (6, &met)]), pipe: p_fin };
+        let fin = Pass { bind: compute::bind_slots(gpu, "lenia fin", &p_fin, &[(5, &part), (2, &prm[1]), (6, &met)]), pipe: p_fin };
         self.g = Some(Gpu11 { st, prm, met, ab, ba, sum, fin, ntaps: k.len() as f32 });
         Ok(())
     }

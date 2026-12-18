@@ -32,26 +32,28 @@ pub fn title_case(s: &str) -> String {
     if s.chars().any(char::is_lowercase) {
         return s.to_string();
     }
-    s.split(' ')
-        .map(|w| {
-            // Letters said one by one stay capitals.
-            const SAID: [&str; 12] = [
-                "VIP", "TFR", "FAA", "NWS", "UAS", "SAR", "VOR", "NDB", "DME", "USA", "US", "NAS",
-            ];
-            if SAID.contains(&w) || (w.len() == 1 && w != "A") {
-                return w.to_string();
-            }
+    // Letters said one by one stay capitals.
+    const SAID: [&str; 12] = [
+        "VIP", "TFR", "FAA", "NWS", "UAS", "SAR", "VOR", "NDB", "DME", "USA", "US", "NAS",
+    ];
+    let mut out = String::with_capacity(s.len());
+    for (i, w) in s.split(' ').enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        if SAID.contains(&w) || (w.len() == 1 && w != "A") {
+            out.push_str(w);
+        } else {
             let mut cs = w.chars();
-            match cs.next() {
-                Some(f) => f
-                    .to_uppercase()
-                    .chain(cs.flat_map(char::to_lowercase))
-                    .collect(),
-                None => String::new(),
+            if let Some(f) = cs.next() {
+                out.extend(f.to_uppercase());
+                for ch in cs {
+                    out.extend(ch.to_lowercase());
+                }
             }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+        }
+    }
+    out
 }
 
 /// An airspace's floor or ceiling in his units: "the surface", "10,000
@@ -68,20 +70,6 @@ pub fn limit(u: &Units, l: &Limit) -> String {
 /// Wave height in both units (sailors read either).
 pub fn waves(_: &Units, m: f64) -> String {
     format!("{m:.1} m ({:.0} ft)", m / FT)
-}
-
-/// A span of seconds: "40 min", "3 h", "2 days".
-fn span(s: f64) -> String {
-    let s = s.abs();
-    if s < 90.0 {
-        format!("{s:.0} s")
-    } else if s < 5400.0 {
-        format!("{:.0} min", s / 60.0)
-    } else if s < 2.0 * 86_400.0 {
-        format!("{:.0} h", s / 3600.0)
-    } else {
-        format!("{:.0} days", s / 86_400.0)
-    }
 }
 
 /// The clock at `t` (hours `off` from UTC), with the day when it is not
@@ -112,9 +100,9 @@ impl App {
         if d.abs() < 60.0 {
             format!("{c} (now)")
         } else if d > 0.0 {
-            format!("{c} (in {})", span(d))
+            format!("{c} (in {})", crate::units::span(d))
         } else {
-            format!("{c} ({} ago)", span(d))
+            format!("{c} ({} ago)", crate::units::span(d))
         }
     }
 
@@ -875,13 +863,13 @@ impl App {
             Src::Aurora(a) => {
                 let here = self.pick_ground.or(Some(self.centre()));
                 if let Some(g) = here {
-                    c.title = format!("Aurora chance here: {:.0}%", a.chance(g.lat, g.lon));
+                    c.title = format!("Aurora chance here: {:.0}%", a.chance(g.lat, g.lon) * 100.0);
                 }
                 c.sub.push((
                     "The chance of seeing an aurora overhead in the next hour, from the solar wind reaching Earth now".into(),
                     TEXT,
                 ));
-                row(&mut c, "Strongest", format!("{:.0}%", a.peak()));
+                row(&mut c, "Strongest", format!("{:.0}%", a.peak() * 100.0));
                 row(&mut c, "Observed", self.when(a.observed));
                 row(&mut c, "For", self.when(a.forecast));
                 if let Some(k) = self.feeds.space_weather().and_then(|s| s.kp_now) {
@@ -961,21 +949,25 @@ fn airspace_meaning(k: &Kind) -> &'static str {
 
 /// `s` cut to about `n` characters, at a word.
 fn short(s: &str, n: usize) -> String {
-    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if s.chars().count() <= n {
-        return s;
-    }
-    let mut out = String::new();
-    for w in s.split(' ') {
-        if out.chars().count() + w.chars().count() > n {
+    let mut out = String::with_capacity(s.len().min(n + 4));
+    let mut len = 0;
+    let mut cut = false;
+    for w in s.split_whitespace() {
+        let wl = w.chars().count();
+        if len + wl > n {
+            cut = true;
             break;
         }
-        if !out.is_empty() {
+        if len > 0 {
             out.push(' ');
+            len += 1;
         }
         out.push_str(w);
+        len += wl;
     }
-    out.push_str("...");
+    if cut {
+        out.push_str("...");
+    }
     out
 }
 
@@ -1002,5 +994,29 @@ mod tests {
             day_clock(&u, now - 13.0 * 3600.0, -8.0, now),
             "Sat 11:00 pm"
         );
+    }
+
+    #[test]
+    fn aurora_card_displays_percentages_not_fractions() {
+        let dir = std::env::temp_dir().join(format!("skywatch-aurora-{}", std::process::id()));
+        let feeds = skyfeeds::Feeds::start(skyfeeds::Config {
+            cache: skyfeeds::net::Cache { dir },
+            sources: Vec::new(),
+            ..skyfeeds::Config::default()
+        });
+        let mut app = App::new(feeds, crate::settings::Settings::default());
+        let json = br#"{"Observation Time":"2026-11-15T06:00:00Z","Forecast Time":"2026-11-15T06:30:00Z","coordinates":[[0,65,65],[10,70,82]]}"#;
+        let res = skyfeeds::space::parse_ovation(json);
+        assert!(res.is_ok(), "{res:?}");
+        let Ok(aurora) = res else { return };
+        let aurora = std::sync::Arc::new(aurora);
+        app.pick_ground = Some(skyfeeds::geo::LatLon::new(65.0, 0.0));
+        let item = Item::field("aurora", "Aurora chance".into(), 0x50ff90, Src::Aurora(aurora));
+        let card = app.card_of(&item);
+        assert!(card.is_some());
+        if let Some(card) = card {
+            assert_eq!(card.title, "Aurora chance here: 65%");
+            assert!(card.rows.iter().any(|(k, v)| k == "Strongest" && v == "82%"), "{:?}", card.rows);
+        }
     }
 }

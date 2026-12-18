@@ -582,16 +582,22 @@ impl Voice {
         };
         let mut chord = 0.0;
         let mut breath = 0.0;
+        let detune = if unison != 0.0 { (unison / 1200.0).exp2() } else { 1.0 };
+        let detunes = [1.0 / detune, 1.0, detune];
         for (k, ((((osc, p), g), b), target)) in self.osc.iter_mut().zip(&mut self.pitch).zip(&mut self.gain).zip(&mut self.breath).zip(pitches).enumerate() {
             // Fullness: voice k enters once the accuracy passes k/5.
             let enter = ((acc * 5.0 - k as f32 + 1.0).clamp(0.0, 1.0)).max(if k == 0 { 0.5 } else { 0.0 });
             let gain = g.next(enter);
             let f = hz(self.root + p.next(target));
             let mut v = 0.0;
-            for (j, o) in osc.iter_mut().enumerate() {
-                let fj = f * (unison * (j as f32 - 1.0) / 1200.0).exp2();
+            for (o, &d) in osc.iter_mut().zip(&detunes) {
+                let fj = f * d;
                 let phase = o.step(fj);
-                v += sawish * saw(phase, (fj / SR).clamp(0.0, 0.5)) + (1.0 - sawish) * sin_turns(phase);
+                v += if sawish > 0.0 {
+                    sawish * saw(phase, (fj / SR).clamp(0.0, 0.5)) + (1.0 - sawish) * sin_turns(phase)
+                } else {
+                    sin_turns(phase)
+                };
             }
             v /= 3.0;
             chord += gain * v;

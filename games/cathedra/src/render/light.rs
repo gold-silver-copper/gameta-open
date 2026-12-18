@@ -307,10 +307,12 @@ fn lamps(lo: Vec3, hi: Vec3, slots: &[Option<Flame>], ready: &[bool]) -> (Box<La
     let mut u: Box<LampsU> = bytemuck::zeroed_box();
     let wide = (hi.x - lo.x).max(hi.z - lo.z);
     let cell = (wide / GRID as f32).max(1.0);
-    let mut near: Vec<Vec<(f32, u32)>> = vec![Vec::new(); GRID * GRID];
+    let mut near: Vec<[(f32, u32); 8]> = vec![[(f32::INFINITY, 0); 8]; GRID * GRID];
     for (id, (slot, flame)) in u.lamps.iter_mut().zip(slots).enumerate() {
         let Some(l) = flame else { continue };
         *slot = lamp_u(l, ready.get(id).copied().unwrap_or(false));
+        let flat = l.pos.with_y(0.0);
+        let r2 = l.radius * l.radius;
         // Every cell its reach touches.
         let cells = |v: f32, o: f32| {
             let at = |d: f32| (((v + d - o) / cell).floor() as i64).clamp(0, GRID as i64 - 1);
@@ -319,18 +321,36 @@ fn lamps(lo: Vec3, hi: Vec3, slots: &[Option<Flame>], ready: &[bool]) -> (Box<La
         for z in cells(l.pos.z, lo.z) {
             for x in cells(l.pos.x, lo.x) {
                 let corner = Vec3::new(lo.x + x as f32 * cell, 0.0, lo.z + z as f32 * cell);
-                let flat = l.pos.with_y(0.0);
-                let gap = flat.distance(flat.clamp(corner, corner + Vec3::new(cell, 0.0, cell)));
-                if let (true, Some(list)) = (gap < l.radius, near.get_mut(z * GRID + x)) {
-                    list.push((gap - l.radius, id as u32 + 1));
+                let gap2 = flat.distance_squared(flat.clamp(corner, corner + Vec3::new(cell, 0.0, cell)));
+                if gap2 >= r2 {
+                    continue;
+                }
+                let score = gap2.sqrt() - l.radius;
+                if let Some(top) = near.get_mut(z * GRID + x)
+                    && top.last().is_some_and(|last| score < last.0)
+                {
+                    let mut pos = 7;
+                    while pos > 0 && top.get(pos - 1).is_some_and(|p| score < p.0) {
+                        if let Some(&prev) = top.get(pos - 1)
+                            && let Some(cur) = top.get_mut(pos)
+                        {
+                            *cur = prev;
+                        }
+                        pos -= 1;
+                    }
+                    if let Some(cur) = top.get_mut(pos) {
+                        *cur = (score, id as u32 + 1);
+                    }
                 }
             }
         }
     }
-    for (n, list) in near.iter_mut().enumerate() {
-        list.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (n, top) in near.iter().enumerate() {
         let mut packed = [0u32; 2];
-        for (k, (_, id)) in list.iter().take(8).enumerate() {
+        for (k, &(_, id)) in top.iter().enumerate() {
+            if id == 0 {
+                break;
+            }
             if let Some(p) = packed.get_mut(k / 4) {
                 *p |= id << (8 * (k % 4));
             }
@@ -354,13 +374,10 @@ fn depth_pass<'a>(
     depth: &wgpu::TextureView,
 ) -> wgpu::RenderPass<'a> {
     // (A pass with no colour has no colour attachments at all.)
-    let colours: Vec<_> = colour
-        .map(|view| Some(gpu::post::color(view, Some(wgpu::Color::WHITE))))
-        .into_iter()
-        .collect();
+    let colour_att = colour.map(|view| Some(gpu::post::color(view, Some(wgpu::Color::WHITE))));
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("map"),
-        color_attachments: &colours,
+        color_attachments: colour_att.as_slice(),
         depth_stencil_attachment: Some(gpu::depth::cleared_to(depth, 1.0)),
         ..Default::default()
     })
@@ -1009,7 +1026,7 @@ impl Lighting {
                 self.slots
                     .get(*id)
                     .and_then(Option::as_ref)
-                    .map_or(f32::MAX, |l| l.pos.distance(eye))
+                    .map_or(f32::MAX, |l| l.pos.distance_squared(eye))
             };
             let next = (0..self.pending.len()).min_by(|&a, &b| {
                 let of = |n: usize| self.pending.get(n).map_or(f32::MAX, far);
@@ -1032,7 +1049,10 @@ impl Lighting {
                 pass.set_bind_group(0, &self.map_bind, &[0]);
                 pass.draw(0..3, 0..1);
                 pass.set_pipeline(depth_only);
-                let near = |c: Vec3, r: f32| c.distance(l.pos) < r + l.radius;
+                let near = |c: Vec3, r: f32| {
+                    let reach = r + l.radius;
+                    c.distance_squared(l.pos) < reach * reach
+                };
                 let slot = 1 + (id as u64 * 6 + u64::from(face));
                 draw_into(&mut pass, &self.map_bind, slot, items, false, &near);
             }

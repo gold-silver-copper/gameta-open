@@ -1111,9 +1111,12 @@ impl Voice for NodeVoice {
             }
             self.pending_len = 0;
 
-            // Keep events sorted by sample offset within the slice.
-            if let Some(slice) = self.scratch_events.get_mut(..ev_count) {
-                slice.sort_by_key(|e| e.at);
+            // Keep events sorted by sample offset without allocating on the audio thread
+            // (Off before On at the same sample).
+            if ev_count > 1
+                && let Some(slice) = self.scratch_events.get_mut(..ev_count)
+            {
+                slice.sort_unstable_by_key(|e| (e.at, matches!(e.what, What::On { .. })));
             }
 
             // Zero output channels before running the node.

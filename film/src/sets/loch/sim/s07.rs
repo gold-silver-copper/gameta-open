@@ -172,7 +172,6 @@ impl super::Sim for Tde {
             self.tm += dt;
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let r = match self.peri {
             Some(tp) => self.debris(tp),

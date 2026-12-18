@@ -485,7 +485,7 @@ impl Host {
     pub fn drain(&mut self) -> usize {
         let mut n = 0;
         while let Ok(g) = self.garbage.pop() {
-            drop(g);
+            g.free();
             n += 1;
         }
         n

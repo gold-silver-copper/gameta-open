@@ -419,9 +419,9 @@ impl GeoLayer for Clouds {
         let (cover, base, top) = here.unwrap_or((0.0, self.base_m, self.base_m + 1000.0));
         let at = |i: u32| base + (top - base) * (i as f32 + 0.5) / slices as f32;
         let h = height as f32;
-        let above: Vec<u32> = (0..slices).rev().filter(|&i| at(i) > h).collect();
-        let below: Vec<u32> = (0..slices).filter(|&i| at(i) <= h).collect();
-        self.order = above.into_iter().chain(below).collect();
+        self.order.clear();
+        self.order.extend((0..slices).rev().filter(|&i| at(i) > h));
+        self.order.extend((0..slices).filter(|&i| at(i) <= h));
         let inside = h > base && h < top;
         // Inside a cloud: what about 150 m of it at the eye's density lets
         // through (the shader's density, from the nearest texel).

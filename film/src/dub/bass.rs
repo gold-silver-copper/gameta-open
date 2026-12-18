@@ -153,6 +153,7 @@ impl Part {
     }
 
     /// The names of the bank's sounds, in order.
+    #[cfg(test)]
     pub fn names(&self) -> Vec<&'static str> {
         self.bank.iter().map(|t| t.kind.name()).collect()
     }

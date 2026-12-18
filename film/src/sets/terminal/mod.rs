@@ -82,19 +82,19 @@ fn module(gpu: &Gpu, label: &str, parts: &[String]) -> wgpu::ShaderModule {
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Uniform {
-    res: [f32; 2],
-    out: [f32; 2],
-    t: f32,
-    len: f32,
-    scene: f32,
-    bpm: f32,
-    fx_in: f32,
-    fx_out: f32,
-    pad: [f32; 2],
+pub(crate) struct Uniform {
+    pub res: [f32; 2],
+    pub out: [f32; 2],
+    pub t: f32,
+    pub len: f32,
+    pub scene: f32,
+    pub bpm: f32,
+    pub fx_in: f32,
+    pub fx_out: f32,
+    pub pad: [f32; 2],
 }
 
-const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+pub(crate) const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 fn scale() -> f32 {
     std::env::var("FILM_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(0.5f32).clamp(0.25, 1.0)
@@ -129,11 +129,13 @@ pub struct Shader {
     which: u32,
     /// The font and the keyboards: the buffer's part that never changes.
     base: Vec<u32>,
+    /// Scratch staging buffer for each frame's uploaded text.
+    words: Vec<u32>,
     gfx: Option<Gfx>,
 }
 
 pub fn scene(which: u32) -> Box<dyn crate::stage::Scene> {
-    Box::new(Shader { which, base: base(), gfx: None })
+    Box::new(Shader { which, base: base(), words: Vec::new(), gfx: None })
 }
 
 /// The text buffer's part that never changes: the font and the keyboards.
@@ -151,7 +153,16 @@ pub(crate) fn base() -> Vec<u32> {
     base
 }
 
-fn storage(binding: u32) -> wgpu::BindGroupLayoutEntry {
+pub(crate) fn uniform_buffer(gpu: &Gpu, label: &str, size: usize) -> wgpu::Buffer {
+    gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size: size as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+pub(crate) fn storage(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
@@ -164,19 +175,25 @@ fn storage(binding: u32) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
-fn hdr_target() -> wgpu::ColorTargetState {
+pub(crate) fn hdr_target() -> wgpu::ColorTargetState {
     wgpu::ColorTargetState { format: HDR, blend: None, write_mask: wgpu::ColorWrites::ALL }
 }
 
-fn pass(encoder: &mut wgpu::CommandEncoder, label: &str, view: &wgpu::TextureView, pipeline: &wgpu::RenderPipeline, bind: &wgpu::BindGroup) {
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(label),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+pub(crate) fn pass(encoder: &mut wgpu::CommandEncoder, label: &str, views: &[&wgpu::TextureView], pipeline: &wgpu::RenderPipeline, bind: &wgpu::BindGroup) {
+    let mut attachments: [Option<wgpu::RenderPassColorAttachment>; 2] = [None, None];
+    let count = views.len().min(attachments.len());
+    for (slot, view) in attachments.iter_mut().zip(views.iter()) {
+        *slot = Some(wgpu::RenderPassColorAttachment {
             view,
             depth_slice: None,
             resolve_target: None,
             ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-        })],
+        });
+    }
+    let color_attachments = attachments.get(..count).unwrap_or(&[]);
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments,
         depth_stencil_attachment: None,
         timestamp_writes: None,
         occlusion_query_set: None,
@@ -188,14 +205,6 @@ fn pass(encoder: &mut wgpu::CommandEncoder, label: &str, view: &wgpu::TextureVie
 }
 
 impl Gfx {
-    fn uniform_buffer(gpu: &Gpu) -> wgpu::Buffer {
-        gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("terminal"),
-            size: std::mem::size_of::<Uniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
-    }
 
     fn post_bind(&self, gpu: &Gpu, uniform: &wgpu::Buffer, hdr: &wgpu::TextureView, glow: &wgpu::TextureView) -> wgpu::BindGroup {
         gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -244,7 +253,8 @@ impl crate::stage::Scene for Shader {
         let march = gpu::post::pipeline(&gpu.device, "terminal march", &march_layout, &march_mod, "fs", hdr_target());
         let glow = gpu::post::pipeline(&gpu.device, "terminal glow", &post_layout, &post_mod, "fs_glow", hdr_target());
         let finish = gpu::post::pipeline(&gpu.device, "terminal final", &post_layout, &post_mod, "fs_final", format.into());
-        let uniform = [Gfx::uniform_buffer(gpu), Gfx::uniform_buffer(gpu), Gfx::uniform_buffer(gpu)];
+        let usize_u = std::mem::size_of::<Uniform>();
+        let uniform = [uniform_buffer(gpu, "terminal", usize_u), uniform_buffer(gpu, "terminal", usize_u), uniform_buffer(gpu, "terminal", usize_u)];
         let text = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("terminal text"),
             size: (tty::WORDS * 4) as u64,
@@ -294,12 +304,12 @@ impl crate::stage::Scene for Shader {
             gpu.queue.write_buffer(buf, 0, bytemuck::bytes_of(&u));
         }
         let grids = text::grids(self.which, t, 60.0 / BPM);
-        let words = tty::buffer(&self.base, &grids);
-        gpu.queue.write_buffer(&g.text, 0, bytemuck::cast_slice(&words));
+        tty::write_into(&self.base, &grids, &mut self.words);
+        gpu.queue.write_buffer(&g.text, 0, bytemuck::cast_slice(&self.words));
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        pass(&mut encoder, "terminal march", &s.hdr, &g.march, &g.march_bind);
-        pass(&mut encoder, "terminal glow", &s.glow, &g.glow, &s.glow_bind);
-        pass(&mut encoder, "terminal final", target, &g.finish, &s.final_bind);
+        pass(&mut encoder, "terminal march", &[&s.hdr], &g.march, &g.march_bind);
+        pass(&mut encoder, "terminal glow", &[&s.glow], &g.glow, &s.glow_bind);
+        pass(&mut encoder, "terminal final", &[target], &g.finish, &s.final_bind);
         gpu.queue.submit([encoder.finish()]);
         Ok(())
     }

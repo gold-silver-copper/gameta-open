@@ -224,17 +224,38 @@ fn voice(freq: f64, amp: f64, phase: f64, param: f64) -> Voice {
     Voice { freq: freq as f32, amp: amp as f32, phase: phase as f32, param: param as f32 }
 }
 
-/// The black holes' chirp at `t`: frequency, phase, and when they merge.
-fn chirp(t: f64) -> (f64, f64, f64) {
-    // f = GW_LOW (tc / (tc - t))^(3/8): the Newtonian inspiral.
+struct ChirpConsts {
+    merge: f64,
+    a: f64,
+    tc_625: f64,
+    phase_merge: f64,
+    far: f64,
+}
+
+static CHIRP: std::sync::LazyLock<ChirpConsts> = std::sync::LazyLock::new(|| {
     let tc = GW_COALESCE;
-    let merge = tc - tc * (GW_LOW / GW_MERGE).powf(8.0 / 3.0);
+    let far = (GW_LOW / GW_MERGE).powf(2.0 / 3.0);
+    let merge = tc - tc * far.powi(4);
     let a = GW_LOW * tc.powf(0.375);
-    let phase_at = |t: f64| a * 1.6 * (tc.powf(0.625) - (tc - t).powf(0.625));
-    if t < merge {
-        (a * (tc - t).powf(-0.375), phase_at(t), merge)
+    let tc_625 = tc.powf(0.625);
+    let phase_merge = a * 1.6 * (tc_625 - (tc - merge).powf(0.625));
+    ChirpConsts { merge, a, tc_625, phase_merge, far }
+});
+
+/// The black holes' chirp at `t`: frequency, phase, `near`, and when they merge.
+fn chirp(t: f64) -> (f64, f64, f64, f64) {
+    // f = GW_LOW (tc / (tc - t))^(3/8): the Newtonian inspiral.
+    let c = &*CHIRP;
+    let tc = GW_COALESCE;
+    if t < c.merge {
+        let rem = tc - t;
+        let rem_m375 = rem.powf(-0.375);
+        let phase = c.a * 1.6 * (c.tc_625 - rem * rem_m375);
+        // (GW_LOW / f)^(2/3) = (rem / tc)^(1/4)
+        let near = (rem / tc).sqrt().sqrt();
+        (c.a * rem_m375, phase, near, c.merge)
     } else {
-        (GW_MERGE, phase_at(merge) + GW_MERGE * (t - merge), merge)
+        (GW_MERGE, c.phase_merge + GW_MERGE * (t - c.merge), c.far, c.merge)
     }
 }
 
@@ -289,8 +310,9 @@ pub fn voices(scene: usize, t: f32, len: f32) -> [Voice; VOICES] {
         6 => {
             // An exponential sweep from an octave below to an octave above.
             let x = t / len;
-            let drive = RESONANCE * (2.0 * x - 1.0).exp2();
-            let phase = RESONANCE * len / (2.0 * std::f64::consts::LN_2) * ((2.0 * x - 1.0).exp2() - 0.5);
+            let ratio = (2.0 * x - 1.0).exp2();
+            let drive = RESONANCE * ratio;
+            let phase = RESONANCE * len / (2.0 * std::f64::consts::LN_2) * (ratio - 0.5);
             let r = drive / RESONANCE;
             let swing = (1.0 / QUALITY) / ((1.0 - r * r).powi(2) + (r / QUALITY).powi(2)).sqrt();
             put(0, voice(drive, swing.min(1.0) * enter, phase, RESONANCE / drive));
@@ -331,10 +353,9 @@ pub fn voices(scene: usize, t: f32, len: f32) -> [Voice; VOICES] {
             put(1, voice(f, smooth((tau - JUMP_AT) / JUMP_TAKES), p, code(to)));
         }
         11 => {
-            let (f, p, merge) = chirp(t);
-            let near = (GW_LOW / f).powf(2.0 / 3.0);
-            let far = (GW_LOW / GW_MERGE).powf(2.0 / 3.0);
-            let amp = if t < merge { 0.9 * (f / GW_MERGE).powf(2.0 / 3.0) } else { 0.9 * (-(t - merge) / GW_RING).exp() };
+            let (f, p, near, merge) = chirp(t);
+            let far = CHIRP.far;
+            let amp = if t < merge { 0.9 * (far / near) } else { 0.9 * (-(t - merge) / GW_RING).exp() };
             put(0, voice(f, amp * enter.max(0.3), p, ((near - far) / (1.0 - far)).max(0.0)));
         }
         _ => {}

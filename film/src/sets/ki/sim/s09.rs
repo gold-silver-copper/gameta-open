@@ -313,7 +313,7 @@ impl Compute for TransformerGpu {
         let met = compute::storage(gpu, "tf met", 8);
         let mk = |entry: &str, bufs: &[(u32, &wgpu::Buffer)]| {
             let pipe = compute::pipeline(gpu, entry, SRC, entry);
-            let bind = super::s11::bind(gpu, &pipe, bufs);
+            let bind = compute::bind_slots(gpu, entry, &pipe, bufs);
             Pass { pipe, bind }
         };
         let run = [

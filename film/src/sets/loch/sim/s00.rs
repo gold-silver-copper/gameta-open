@@ -81,7 +81,6 @@ impl super::Sim for Fall {
             self.bend = deflection(3.0 * B_CRIT).map_or(0.0, |d| d.to_degrees() as f32);
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let beat = self.t * 2.0;
         super::Metrics {

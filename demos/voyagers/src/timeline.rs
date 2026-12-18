@@ -17,10 +17,10 @@ use crate::music::{self, Pulse};
 use crate::solar::{PLANETS, Solar};
 use engine::clock::Clock;
 use engine::gfx::{Glyph, PostU, Stage, View};
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line, Thousands};
 use engine::layers::{GlobeU, SkyU};
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space};
+use engine::world::{Camera, Geodetic, Space, globe_dir as dir, lerp, smooth};
 use glam::{DMat3, DVec3};
 
 /// The demo's length, seconds (the score's).
@@ -127,10 +127,6 @@ impl World {
 }
 
 // ---------------------------------------------------------------- geometry
-
-fn dir(lat: f64, lon: f64) -> DVec3 {
-    DVec3::from_array(Geodetic::new(lat, lon, 0.0).to_globe())
-}
 
 /// Points along the great circle from `a` to `b` (unit vectors), one
 /// every degree or so, `u` 0..1 with each.
@@ -565,30 +561,8 @@ fn scene_at(t: f64) -> (usize, &'static SceneDef, f64) {
 
 // ---------------------------------------------------------------- helpers
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
-    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    u * u * (3.0 - 2.0 * u)
-}
-
-fn lerp(a: f64, b: f64, u: f64) -> f64 {
-    a + (b - a) * u
-}
-
 fn glide(a: f64, b: f64, u: f64) -> f64 {
     (a.ln() + (b.ln() - a.ln()) * u.clamp(0.0, 1.0)).exp()
-}
-
-/// Thousands separators: 21000 -> "21,000".
-pub fn thousands(n: i64) -> String {
-    let s = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if n < 0 { format!("-{out}") } else { out }
 }
 
 const MONTHS: [&str; 12] = [
@@ -607,56 +581,42 @@ pub enum Date {
 }
 
 impl Date {
-    pub fn text(self) -> String {
+    fn text(self) -> Line {
         match self {
             Date::Year(y) => {
                 let y = y.round() as i64;
                 if y <= 0 {
-                    format!("{} BC", 1 - y)
+                    Line::of(format_args!("{} BC", 1 - y))
                 } else {
-                    format!("AD {y}")
+                    Line::of(format_args!("AD {y}"))
                 }
             }
             Date::Day(j) => {
                 let (y, m, d, _) = civil(j);
-                format!(
+                Line::of(format_args!(
                     "{d} {} {y}",
                     MONTHS.get((m - 1) as usize).copied().unwrap_or("")
-                )
+                ))
             }
             Date::Moment(j) => {
                 let (y, m, d, h) = civil(j);
                 let mins = (h * 60.0).floor() as i64;
-                format!(
+                Line::of(format_args!(
                     "{d} {} {y} {:02}:{:02} UTC",
                     MONTHS.get((m - 1) as usize).copied().unwrap_or(""),
                     mins / 60,
                     mins % 60
-                )
+                ))
             }
         }
     }
+
 }
 
 /// Mission elapsed time as "MET 102:45:40".
-fn met(hours: f64) -> String {
+fn met(hours: f64) -> Line {
     let s = (hours * 3600.0).max(0.0) as i64;
-    format!("MET {:03}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
-}
-
-/// A camera on the globe over (lat, lon) at `dist` Earth radii from the
-/// centre, looking at the centre, north up.
-fn orbit(lat: f64, lon: f64, dist: f64, fov: f64) -> Camera {
-    let eye = dir(lat, lon) * dist;
-    Camera::look(
-        Space::Globe,
-        eye,
-        DVec3::ZERO,
-        DVec3::Y,
-        fov,
-        (dist - 1.0).max(0.01) * 0.2,
-        None,
-    )
+    Line::of(format_args!("MET {:03}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60))
 }
 
 /// The Sun for a globe camera over (lat, lon): from over the viewer's
@@ -724,11 +684,11 @@ struct Shot {
     sprites: Vec<Sprite>,
     bodies: Vec<Body>,
     date: Option<Date>,
-    numbers: Vec<String>,
+    numbers: Vec<Line>,
     /// Labels on the picture: text and where (in the camera's space).
-    labels: Vec<(String, DVec3)>,
+    labels: Vec<(Line, DVec3)>,
     /// A line of what just happened, shown big under the date.
-    event: Option<String>,
+    event: Option<Line>,
     credit: &'static str,
     /// The sunbeam's screen direction (the Pale Blue Dot).
     flare: f32,
@@ -780,12 +740,12 @@ fn canoes(year: f64, s: &mut Shot, label_new: bool) -> usize {
                 [0.4, 1.0, 0.9, 1.0],
             ));
             if label_new || i == 0 {
-                let when = if st.year <= 0.0 {
-                    format!("{} BC", 1.0 - st.year)
+                let label = if st.year <= 0.0 {
+                    Line::of(format_args!("{} {} BC", st.name, 1.0 - st.year))
                 } else {
-                    format!("AD {}", st.year)
+                    Line::of(format_args!("{} AD {}", st.name, st.year))
                 };
-                s.labels.push((format!("{} {when}", st.name), p));
+                s.labels.push((label, p));
             }
         } else if let Some(from) = st.from.and_then(|f| SETTLEMENTS.get(f)) {
             // On the way: the canoe's place along its crossing.
@@ -875,7 +835,7 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                     lerp(2.9, 3.5, smooth(0.0, 1.0, u)),
                 ),
             };
-            let mut s = Shot::new(orbit(lat, lon, dist, 34.0), sun_for(lat, lon, 0.15));
+            let mut s = Shot::new(Camera::orbit(lat, lon, dist, 34.0), sun_for(lat, lon, 0.15));
             s.globe = Some(past_globe());
             s.trails.push((
                 Group::Polynesia,
@@ -887,7 +847,7 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
             let n = canoes(year, &mut s, true);
             s.date = Some(Date::Year(year));
             s.numbers = vec![
-                format!("{n} ISLAND GROUPS SETTLED"),
+                Line::of(format_args!("{n} ISLAND GROUPS SETTLED")),
                 "DATES ARE RADIOCARBON RECONSTRUCTIONS".into(),
             ];
             if kind == Kind::Triangle {
@@ -909,11 +869,11 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                 let excess = ang(h, r, a) + ang(r, a, h) + ang(a, h, r) - std::f64::consts::PI;
                 let area = excess * EARTH_KM * EARTH_KM / 1e6;
                 s.numbers = vec![
-                    format!(
+                    Line::of(format_args!(
                         "HAWAI'I TO AOTEAROA {} KM",
-                        thousands(great_km(h, a).round() as i64)
-                    ),
-                    format!("TRIANGLE: {area:.0} MILLION SQ KM OF OCEAN"),
+                        Thousands(great_km(h, a).round() as i64)
+                    )),
+                    Line::of(format_args!("TRIANGLE: {area:.0} MILLION SQ KM OF OCEAN")),
                     "BY STARS, SWELLS AND BIRDS".into(),
                 ];
                 for (x, y) in [(h, r), (r, a), (a, h)] {
@@ -939,7 +899,7 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
             let (lag, _) = sailed(&track, j - 40.0);
             let g = Geodetic::from_globe(lag.to_array());
             let mut s = Shot::new(
-                orbit(g.lat.clamp(-40.0, 40.0), g.lon, 2.7, 36.0),
+                Camera::orbit(g.lat.clamp(-40.0, 40.0), g.lon, 2.7, 36.0),
                 sun_for(g.lat, g.lon, 0.1),
             );
             s.globe = Some(past_globe());
@@ -964,12 +924,12 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                 .count();
             s.date = Some(Date::Day(j));
             s.numbers = vec![
-                format!("{ships} SHIP{}", if ships == 1 { "" } else { "S" }),
-                format!("{} KM SAILED", thousands(km.round() as i64)),
+                Line::of(format_args!("{ships} SHIP{}", if ships == 1 { "" } else { "S" })),
+                Line::of(format_args!("{} KM SAILED", Thousands(km.round() as i64))),
             ];
             if let Some((text, where_)) = event_of(&MAGELLAN, j, 80.0) {
                 s.event = Some(text.into());
-                s.labels.push((String::new(), where_));
+                s.labels.push((Line::new(), where_));
             }
             s.credit = SAIL_CREDIT;
             s
@@ -980,7 +940,7 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
             let j = lerp(j0, j1, smooth(0.02, 0.97, u));
             let lon = lerp(140.0, 250.0, u);
             let lat = lerp(-38.0, -20.0, smooth(0.5, 1.0, u));
-            let mut s = Shot::new(orbit(lat, lon, 3.1, 36.0), sun_for(lat, lon, 0.1));
+            let mut s = Shot::new(Camera::orbit(lat, lon, 3.1, 36.0), sun_for(lat, lon, 0.1));
             s.globe = Some(past_globe());
             s.trails.push((
                 Group::Cook,
@@ -1012,13 +972,13 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                 }
                 if let Some((text, where_)) = event_of(v, j, 150.0) {
                     s.event = Some(text.into());
-                    s.labels.push((String::new(), where_));
+                    s.labels.push((Line::new(), where_));
                 }
             }
             s.date = Some(Date::Day(j));
             s.numbers = vec![
-                format!("VOYAGE {voyage} OF 3"),
-                format!("{} KM SAILED", thousands(km.round() as i64)),
+                Line::of(format_args!("VOYAGE {voyage} OF 3")),
+                Line::of(format_args!("{} KM SAILED", Thousands(km.round() as i64))),
             ];
             s.credit = SAIL_CREDIT;
             s
@@ -1043,7 +1003,7 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                     2.9,
                 )
             };
-            let mut s = Shot::new(orbit(lat, lon, dist, 36.0), sun_for(lat, lon, 0.1));
+            let mut s = Shot::new(Camera::orbit(lat, lon, dist, 36.0), sun_for(lat, lon, 0.1));
             s.globe = Some(past_globe());
             let now = (j - epoch_logs()) as f32;
             let trail = if kind == Kind::Logbooks {
@@ -1074,18 +1034,18 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
             s.date = Some(Date::Year(civil(j).0 as f64));
             s.numbers = if kind == Kind::Logbooks {
                 vec![
-                    format!("{} SHIPS AT SEA", ships.len()),
-                    format!("{} POSITIONS LOGGED", thousands(logged as i64)),
+                    Line::of(format_args!("{} SHIPS AT SEA", ships.len())),
+                    Line::of(format_args!("{} POSITIONS LOGGED", Thousands(logged as i64))),
                 ]
             } else {
                 let [b, n, e, f] = w.nations;
                 vec![
-                    format!(
+                    Line::of(format_args!(
                         "{} LOGBOOKS, {} NOON POSITIONS",
-                        thousands(w.ships.len() as i64),
-                        thousands(w.positions as i64)
-                    ),
-                    format!("BRITISH {b} / DUTCH {n} / SPANISH {e} / FRENCH {f}"),
+                        Thousands(w.ships.len() as i64),
+                        Thousands(w.positions as i64)
+                    )),
+                    Line::of(format_args!("BRITISH {b} / DUTCH {n} / SPANISH {e} / FRENCH {f}")),
                 ]
             };
             s.labels = vec![
@@ -1197,23 +1157,23 @@ fn apollo_shot(w: &World, kind: Kind, u: f64, p: &Pulse) -> Shot {
     s.date = Some(Date::Moment(j));
     s.numbers = vec![
         met(hours),
-        format!("{} KM FROM EARTH", thousands(alt.max(0.0).round() as i64)),
-        format!("{:.2} KM/S", w.path.speed(j)),
+        Line::of(format_args!("{} KM FROM EARTH", Thousands(alt.max(0.0).round() as i64))),
+        Line::of(format_args!("{:.2} KM/S", w.path.speed(j))),
     ];
     if kind == Kind::Translunar {
-        s.numbers.push(format!(
+        s.numbers.push(Line::of(format_args!(
             "TLI {:.2} KM/S, PERISELENE {:.0} KM (COMPUTED)",
             w.path.tli_speed, w.path.periselene_km
-        ));
+        )));
     }
     s.event = match kind {
         Kind::Liftoff if j > t.launch => Some("LIFTOFF 13:32 UTC".into()),
         Kind::Translunar if j < t.tli + 0.3 => Some("TRANSLUNAR INJECTION".into()),
         Kind::Translunar if j > t.loi - 0.2 => Some("BEHIND THE MOON".into()),
-        Kind::Home if u > 0.9 => Some(format!(
+        Kind::Home if u > 0.9 => Some(Line::of(format_args!(
             "SPLASHDOWN: {} HOURS AFTER LIFTOFF",
             ((t.splash - t.launch) * 24.0).round()
-        )),
+        ))),
         _ => None,
     };
     s.credit = APOLLO_CREDIT;
@@ -1268,11 +1228,11 @@ fn moon_shot(w: &World, u: f64, p: &Pulse) -> Shot {
     s.date = Some(Date::Moment(j));
     s.numbers = vec![
         met(hours),
-        format!("LUNAR ORBIT {}", orbits.min(30)),
-        format!(
+        Line::of(format_args!("LUNAR ORBIT {}", orbits.min(30))),
+        Line::of(format_args!(
             "{:.0} KM ABOVE THE MOON (COMPUTED)",
             rel.length() * MOON_KM - MOON_KM
-        ),
+        )),
     ];
     if j > t.landing {
         s.sprites
@@ -1339,7 +1299,7 @@ fn probes(w: &World, j: f64, s: &mut Shot, p: &Pulse) {
                 30.0 + 10.0 * p.lead,
                 [c[0] * 2.0, c[1] * 2.0, c[2] * 2.0, 1.0],
             ));
-            s.labels.push((format!("VOYAGER {}", i + 1), q));
+            s.labels.push((Line::of(format_args!("VOYAGER {}", i + 1)), q));
         }
     }
 }
@@ -1424,13 +1384,13 @@ fn sun_shot(w: &World, kind: Kind, u: f64, p: &Pulse) -> Shot {
     s.date = Some(Date::Day(j));
     let dist = |i: usize| w.probe(i, j).length();
     s.numbers = vec![
-        format!("VOYAGER 1 {:.1} AU", dist(0)),
-        format!("VOYAGER 2 {:.1} AU", dist(1)),
+        Line::of(format_args!("VOYAGER 1 {:.1} AU", dist(0))),
+        Line::of(format_args!("VOYAGER 2 {:.1} AU", dist(1))),
     ];
     match kind {
         Kind::Launch => {
             if let Some(e) = v1 {
-                s.numbers.push(format!("VOYAGER 1 {:.1} KM/S", speed(e, j)));
+                s.numbers.push(Line::of(format_args!("VOYAGER 1 {:.1} KM/S", speed(e, j))));
             }
         }
         Kind::Tour => {
@@ -1445,7 +1405,7 @@ fn sun_shot(w: &World, kind: Kind, u: f64, p: &Pulse) -> Shot {
                 .rev()
                 .find(|((y, m, d), _)| jd(*y, *m, *d, 0.0) <= j)
             {
-                s.event = Some(format!("VOYAGER 2 AT {n}"));
+                s.event = Some(Line::of(format_args!("VOYAGER 2 AT {n}")));
             }
             s.numbers
                 .push("THE ONLY VISITOR URANUS AND NEPTUNE HAVE HAD".into());
@@ -1458,12 +1418,12 @@ fn sun_shot(w: &World, kind: Kind, u: f64, p: &Pulse) -> Shot {
                     let q = w.probe(i, jc);
                     s.sprites.push(Sprite::ring(q, 22.0, [1.0, 0.6, 0.9, 1.0]));
                     s.labels
-                        .push((format!("HELIOPAUSE {y} {:.0} AU", q.length()), q));
+                        .push((Line::of(format_args!("HELIOPAUSE {y} {:.0} AU", q.length())), q));
                 }
             }
             let lh = dist(0) * AU_KM / 299_792.458 / 3600.0;
             s.numbers
-                .push(format!("LIGHT FROM VOYAGER 1: {lh:.1} HOURS"));
+                .push(Line::of(format_args!("LIGHT FROM VOYAGER 1: {lh:.1} HOURS")));
         }
         _ => {}
     }
@@ -1586,16 +1546,16 @@ fn flyby_shot(w: &World, kind: Kind, u: f64, p: &Pulse) -> Shot {
     let v = (f.probe.at(j + 1.0 / 1440.0) - f.probe.at(j - 1.0 / 1440.0)).length() / 120.0;
     s.date = Some(Date::Moment(j));
     s.numbers = vec![
-        format!("{} KM FROM THE CENTRE", thousands(dist.round() as i64)),
-        format!("{v:.1} KM/S"),
+        Line::of(format_args!("{} KM FROM THE CENTRE", Thousands(dist.round() as i64))),
+        Line::of(format_args!("{v:.1} KM/S")),
     ];
-    s.numbers.push(format!(
+    s.numbers.push(Line::of(format_args!(
         "CLOSEST {} KM",
-        thousands(closest.1.round() as i64)
-    ));
+        Thousands(closest.1.round() as i64)
+    )));
     if let Some((n, d)) = nearest_moon {
         s.numbers
-            .push(format!("{n}: {} KM ABOVE IT", thousands(d.round() as i64)));
+            .push(Line::of(format_args!("{n}: {} KM ABOVE IT", Thousands(d.round() as i64))));
     }
     if (j - closest.0).abs() < 0.25 {
         s.event = Some("CLOSEST APPROACH".into());
@@ -1659,12 +1619,12 @@ fn dot_shot(w: &World, u: f64) -> Shot {
         .clamp(-1.0, 1.0)
         .acos()
         .to_degrees();
-    let up = (v1.y / v1.length()).asin().to_degrees();
+    let up = (v1.y / v1.length().max(1e-9)).clamp(-1.0, 1.0).asin().to_degrees();
     s.date = Some(Date::Moment(j));
     s.numbers = vec![
-        format!("{:.2} BILLION KM", km / 1e9),
-        format!("{up:.0} DEG ABOVE THE PLANE OF THE PLANETS"),
-        format!("EARTH {arcsec:.3} ARCSEC ACROSS, {sun_angle:.1} DEG FROM THE SUN"),
+        Line::of(format_args!("{:.2} BILLION KM", km / 1e9)),
+        Line::of(format_args!("{up:.0} DEG ABOVE THE PLANE OF THE PLANETS")),
+        Line::of(format_args!("EARTH {arcsec:.3} ARCSEC ACROSS, {sun_angle:.1} DEG FROM THE SUN")),
     ];
     s.event = if u > 0.8 {
         Some("THAT'S US".into())
@@ -1673,27 +1633,6 @@ fn dot_shot(w: &World, u: f64) -> Shot {
     };
     s.credit = "POSITIONS: JPL HORIZONS / VIEW COMPUTED FOR VOYAGER 1'S NARROW-ANGLE CAMERA";
     s
-}
-
-/// Where `p` (in the camera's space) falls on a `size` frame, if in front.
-fn project(camera: &Camera, p: DVec3, size: [u32; 2]) -> Option<(f32, f32)> {
-    let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
-    let c = camera.view_proj(aspect) * p.as_vec3().extend(1.0);
-    if c.w <= 0.0 {
-        return None;
-    }
-    let (x, y) = (c.x / c.w, c.y / c.w);
-    ((-1.0..1.0).contains(&x) && (-1.0..1.0).contains(&y)).then(|| {
-        (
-            (x * 0.5 + 0.5) * size[0] as f32,
-            (0.5 - y * 0.5) * size[1] as f32,
-        )
-    })
-}
-
-/// Is `p` on the globe's near side from `camera` (globe scenes only)?
-fn facing(camera: &Camera, p: DVec3) -> bool {
-    !matches!(camera.space, Space::Globe) || p.normalize_or(DVec3::Y).dot(camera.eye - p) > 0.0
 }
 
 const CREDITS: [&str; 10] = [
@@ -1892,9 +1831,9 @@ fn titles(
                 st + 0.2,
                 0.4,
             );
-            let count = format!("{:02}/{:02}", index, SCENES.len() - 2);
+            let mut line = Line::new();
             hud.text_at(
-                &count,
+                line.fmt(format_args!("{:02}/{:02}", index, SCENES.len() - 2)),
                 60.0 * u,
                 80.0 * u,
                 1.6,
@@ -1942,11 +1881,11 @@ fn titles(
                 st + 1.5,
                 0.2,
             );
+            let proj = s.camera.projector(size);
             for (text, p) in &s.labels {
-                if !facing(&s.camera, *p) {
-                    continue;
-                }
-                if let Some((x, y)) = project(&s.camera, *p, size) {
+                if s.camera.facing(*p)
+                    && let Some((x, y)) = proj.project(*p, 1.0)
+                {
                     if text.is_empty() {
                         continue;
                     }
@@ -2055,7 +1994,7 @@ pub fn explore(
         let year = lerp(-1500.0, 1856.0, e.when);
         let j = jd_of_year(year);
         let dist = 1.0 + 2.0 * e.dist;
-        let mut s = Shot::new(orbit(e.lat, e.lon, dist, 36.0), sun_for(e.lat, e.lon, 0.1));
+        let mut s = Shot::new(Camera::orbit(e.lat, e.lon, dist, 36.0), sun_for(e.lat, e.lon, 0.1));
         s.globe = Some(past_globe());
         s.trails.push((
             Group::Polynesia,
@@ -2117,9 +2056,10 @@ pub fn explore(
             -100.0,
             0.4,
         );
+        let proj = s.camera.projector(size);
         for (text, q) in &s.labels {
-            if facing(&s.camera, *q)
-                && let Some((x, y)) = project(&s.camera, *q, size)
+            if s.camera.facing(*q)
+                && let Some((x, y)) = proj.project(*q, 1.0)
             {
                 hud.text_at(
                     text,
@@ -2185,7 +2125,7 @@ mod tests {
             "20 JUL 1969 20:17 UTC"
         );
         assert_eq!(met(102.7611), "MET 102:45:39");
-        assert_eq!(thousands(-1234567), "-1,234,567");
+        assert_eq!(engine::hud::thousands(-1234567), "-1,234,567");
     }
 
     #[test]

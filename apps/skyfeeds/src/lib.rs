@@ -74,274 +74,127 @@ use wx::{Hazard, Metar, Taf};
 
 // ---------------------------------------------------------------- sources
 
-/// Every source.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Source {
-    /// OpenSky, the whole world.
-    OpenSkyGlobal,
-    /// OpenSky, a box round the view.
-    OpenSkyLocal,
-    /// OpenSky's track of one aircraft, on request.
-    OpenSkyTracks,
-    /// adsb.lol, a circle round the view.
-    AdsbLol,
-    /// adsb.lol's military aircraft, the whole world.
-    AdsbLolMilitary,
-    /// adsb.fi's open data, a circle round the view: the fast one (every
-    /// few seconds, no key).
-    AdsbFi,
-    /// adsbdb and hexdb.io: type, registration, owner, route.
-    Lookups,
-    /// Planespotters.net photos, on request (needs a contact, `Config::contact`).
-    Photos,
-    /// OurAirports.
-    Airports,
-    /// OpenFlights.
-    Airlines,
-    /// Every METAR (aviationweather.gov's cache file).
-    Metars,
-    /// TAFs round the view.
-    Tafs,
-    /// SIGMETs, G-AIRMETs, international SIGMETs.
-    Hazards,
-    /// RainViewer's radar frames (and the tiles asked for).
-    Radar,
-    /// GIBS geostationary infrared.
-    CloudsInfrared,
-    /// GIBS VIIRS true colour.
-    CloudsTrueColour,
-    /// NOAA GFS winds and pressure.
-    Winds,
-    /// GOES GLM lightning.
-    Lightning,
-    /// USGS.
-    Quakes,
-    /// NASA FIRMS.
-    Fires,
-    /// CelesTrak (SatNOGS when it refuses).
-    Satellites,
-    /// adsb.fi and adsb.lol, the whole world: emergencies, military,
-    /// LADD, PIA, rare types, and searches.
-    WorldWatch,
-    /// FAA NAS status: ground stops, delays, closures, runways in use.
-    NasStatus,
-    /// FAA temporary flight restrictions.
-    Tfrs,
-    /// FAA Class B/C/D and special-use airspace round the view.
-    FaaAirspace,
-    /// OpenAIP airspace outside the US (needs `OPENAIP_API_KEY`).
-    OpenAip,
-    /// FAA airways and waypoints; OurAirports beacons and frequencies.
-    Navigation,
-    /// AWC pilot and airliner reports, centre weather advisories.
-    PilotReports,
-    /// The FAA aircraft registry, on request.
-    Registry,
-    /// ICAO type designators and the FAA's aircraft characteristics.
-    AircraftTypes,
-    /// OpenFlights routes; hexdb.io routes on request.
-    StaticRoutes,
-    /// The aircraft passing over home, logged.
-    HouseLog,
-    // Weather, earth and space (`earth`).
-    NwsAlerts,
-    NwsForecasts,
-    Tropical,
-    Smoke,
-    Wildfires,
-    OpenMeteo,
-    Buoys,
-    Tides,
-    Volcanoes,
-    Places,
-    Wikipedia,
-    SatView,
-    SpaceWeather,
-    Aurora,
-    Launches,
-    Passes,
-    Hrrr,
-    Mrms,
+const OPENSKY_CREDIT: &str = "The OpenSky Network, opensky-network.org (non-commercial use)";
+const AWC_CREDIT: &str = "NOAA Aviation Weather Center";
+const GIBS_CREDIT: &str = "NASA GIBS / Worldview";
+const NWS_CREDIT: &str = "NOAA National Weather Service, api.weather.gov";
+
+macro_rules! define_sources {
+    ($($(#[$doc:meta])* $var:ident => ($name:literal, $credit:expr)),* $(,)?) => {
+        /// Every source.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub enum Source {
+            $($(#[$doc])* $var,)*
+        }
+
+        impl Source {
+            pub const ALL: [Source; 50] = [$(Source::$var,)*];
+
+            /// Polled only while something shows it ([`Feeds::want`]): the
+            /// heavy or busy sources nothing else reads.
+            pub fn on_demand(self) -> bool {
+                matches!(self, Source::Lightning | Source::Quakes)
+            }
+
+            pub fn name(self) -> &'static str {
+                match self {
+                    $(Source::$var => $name,)*
+                }
+            }
+
+            /// Whose data it is, under what terms.
+            pub fn credit(self) -> &'static str {
+                match self {
+                    $(Source::$var => $credit,)*
+                }
+            }
+        }
+    };
 }
 
-impl Source {
-    pub const ALL: [Source; 50] = [
-        Source::OpenSkyGlobal,
-        Source::OpenSkyLocal,
-        Source::OpenSkyTracks,
-        Source::AdsbLol,
-        Source::AdsbLolMilitary,
-        Source::AdsbFi,
-        Source::Lookups,
-        Source::Photos,
-        Source::Airports,
-        Source::Airlines,
-        Source::Metars,
-        Source::Tafs,
-        Source::Hazards,
-        Source::Radar,
-        Source::CloudsInfrared,
-        Source::CloudsTrueColour,
-        Source::Winds,
-        Source::Lightning,
-        Source::Quakes,
-        Source::Fires,
-        Source::Satellites,
-        Source::WorldWatch,
-        Source::NasStatus,
-        Source::Tfrs,
-        Source::FaaAirspace,
-        Source::OpenAip,
-        Source::Navigation,
-        Source::PilotReports,
-        Source::Registry,
-        Source::AircraftTypes,
-        Source::StaticRoutes,
-        Source::HouseLog,
-        Source::NwsAlerts,
-        Source::NwsForecasts,
-        Source::Tropical,
-        Source::Smoke,
-        Source::Wildfires,
-        Source::OpenMeteo,
-        Source::Buoys,
-        Source::Tides,
-        Source::Volcanoes,
-        Source::Places,
-        Source::Wikipedia,
-        Source::SatView,
-        Source::SpaceWeather,
-        Source::Aurora,
-        Source::Launches,
-        Source::Passes,
-        Source::Hrrr,
-        Source::Mrms,
-    ];
-
-    /// Polled only while something shows it ([`Feeds::want`]): the
-    /// heavy or busy sources nothing else reads.
-    pub fn on_demand(self) -> bool {
-        matches!(self, Source::Lightning | Source::Quakes)
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Source::OpenSkyGlobal => "OpenSky (world)",
-            Source::OpenSkyLocal => "OpenSky (view)",
-            Source::OpenSkyTracks => "OpenSky tracks",
-            Source::AdsbLol => "adsb.lol (view)",
-            Source::AdsbLolMilitary => "adsb.lol (military)",
-            Source::AdsbFi => "adsb.fi (view)",
-            Source::Lookups => "adsbdb / hexdb",
-            Source::Photos => "Planespotters photos",
-            Source::Airports => "OurAirports",
-            Source::Airlines => "OpenFlights airlines",
-            Source::Metars => "METARs",
-            Source::Tafs => "TAFs",
-            Source::Hazards => "SIGMETs / AIRMETs",
-            Source::Radar => "RainViewer radar",
-            Source::CloudsInfrared => "GIBS infrared",
-            Source::CloudsTrueColour => "GIBS true colour",
-            Source::Winds => "NOAA GFS",
-            Source::Lightning => "GOES lightning",
-            Source::Quakes => "USGS quakes",
-            Source::Fires => "NASA FIRMS",
-            Source::Satellites => "CelesTrak",
-            Source::WorldWatch => "adsb.fi / adsb.lol (world)",
-            Source::NasStatus => "FAA NAS status",
-            Source::Tfrs => "FAA TFRs",
-            Source::FaaAirspace => "FAA airspace",
-            Source::OpenAip => "OpenAIP airspace",
-            Source::Navigation => "Airways and beacons",
-            Source::PilotReports => "Pilot reports",
-            Source::Registry => "FAA registry",
-            Source::AircraftTypes => "Aircraft types",
-            Source::StaticRoutes => "OpenFlights / hexdb routes",
-            Source::HouseLog => "House log",
-            Source::NwsAlerts => "NWS alerts",
-            Source::NwsForecasts => "NWS forecasts",
-            Source::Tropical => "NHC / JTWC storms",
-            Source::Smoke => "NOAA HMS smoke",
-            Source::Wildfires => "NIFC fire perimeters",
-            Source::OpenMeteo => "Open-Meteo",
-            Source::Buoys => "NDBC buoys",
-            Source::Tides => "NOAA tides",
-            Source::Volcanoes => "VAAC / GVP volcanoes",
-            Source::Places => "GeoNames places",
-            Source::Wikipedia => "Wikipedia nearby",
-            Source::SatView => "GOES / Himawari view",
-            Source::SpaceWeather => "NOAA SWPC",
-            Source::Aurora => "OVATION aurora",
-            Source::Launches => "Launch Library 2",
-            Source::Passes => "Visible passes",
-            Source::Hrrr => "NOAA HRRR",
-            Source::Mrms => "NOAA MRMS radar",
-        }
-    }
-
-    /// Whose data it is, under what terms.
-    pub fn credit(self) -> &'static str {
-        match self {
-            Source::OpenSkyGlobal | Source::OpenSkyLocal | Source::OpenSkyTracks => {
-                "The OpenSky Network, opensky-network.org (non-commercial use)"
-            }
-            Source::AdsbLol | Source::AdsbLolMilitary => "adsb.lol, ODbL",
-            // Its terms: personal, non-commercial use; credit adsb.fi and
-            // link to its home page.
-            Source::AdsbFi => "adsb.fi open data, https://adsb.fi (personal, non-commercial use)",
-            Source::Lookups => "adsbdb.com (routes by David Taylor and Jim Mason), hexdb.io",
-            Source::Photos => "Planespotters.net; each photo credits its photographer",
-            Source::Airports => "OurAirports, public domain",
-            Source::Airlines => "OpenFlights, ODbL",
-            Source::Metars | Source::Tafs | Source::Hazards => "NOAA Aviation Weather Center",
-            Source::Radar => "RainViewer",
-            Source::CloudsInfrared | Source::CloudsTrueColour => "NASA GIBS / Worldview",
-            Source::Winds => "NOAA GFS (NOAA Open Data on AWS)",
-            Source::Lightning => "NOAA GOES GLM (NOAA Open Data on AWS)",
-            Source::Quakes => "USGS",
-            Source::Fires => "NASA FIRMS",
-            Source::Satellites => "CelesTrak; SatNOGS DB (CC BY-SA)",
-            Source::WorldWatch => {
-                "adsb.fi open data, https://adsb.fi (personal, non-commercial use); adsb.lol, ODbL"
-            }
-            Source::NasStatus => "FAA Air Traffic Control System Command Center, nasstatus.faa.gov",
-            Source::Tfrs => "FAA, tfr.faa.gov",
-            Source::FaaAirspace => "FAA Aeronautical Data Delivery Service (NASR), public domain",
-            Source::OpenAip => "OpenAIP, openaip.net (CC BY-NC 4.0)",
-            Source::Navigation => "FAA ADDS (NASR), public domain; OurAirports, public domain",
-            Source::PilotReports => "NOAA Aviation Weather Center",
-            Source::Registry => {
-                "FAA Aircraft Registry (public domain), via Simon Willison's daily mirror"
-            }
-            Source::AircraftTypes => {
-                "ICAO Doc 8643 aircraft type designators; FAA Aircraft Characteristics Database"
-            }
-            Source::StaticRoutes => "OpenFlights routes (ODbL); hexdb.io",
-            Source::HouseLog => "Your own log, kept on this computer",
-            Source::NwsAlerts | Source::NwsForecasts => {
-                "NOAA National Weather Service, api.weather.gov"
-            }
-            Source::Tropical => {
-                "NOAA National Hurricane Center; US Navy Joint Typhoon Warning Center"
-            }
-            Source::Smoke => "NOAA/NESDIS Hazard Mapping System",
-            Source::Wildfires => "National Interagency Fire Center, WFIGS open data",
-            Source::OpenMeteo => "Open-Meteo.com, CC BY 4.0 (non-commercial use)",
-            Source::Buoys => "NOAA National Data Buoy Center",
-            Source::Tides => "NOAA CO-OPS Tides and Currents",
-            Source::Volcanoes => {
-                "Washington VAAC (NOAA); Smithsonian Global Volcanism Program / USGS"
-            }
-            Source::Places => "GeoNames, CC BY 4.0",
-            Source::Wikipedia => "Wikipedia, CC BY-SA 4.0",
-            Source::SatView => "NASA GIBS; NOAA/NESDIS, CIRA GeoColor; JMA Himawari",
-            Source::SpaceWeather | Source::Aurora => space::CREDIT,
-            Source::Launches => launches::CREDIT,
-            Source::Passes => "Computed from CelesTrak's elements",
-            Source::Hrrr => hrrr::CREDIT,
-            Source::Mrms => mrms::CREDIT,
-        }
-    }
+define_sources! {
+    /// OpenSky, the whole world.
+    OpenSkyGlobal => ("OpenSky (world)", OPENSKY_CREDIT),
+    /// OpenSky, a box round the view.
+    OpenSkyLocal => ("OpenSky (view)", OPENSKY_CREDIT),
+    /// OpenSky's track of one aircraft, on request.
+    OpenSkyTracks => ("OpenSky tracks", OPENSKY_CREDIT),
+    /// adsb.lol, a circle round the view.
+    AdsbLol => ("adsb.lol (view)", "adsb.lol, ODbL"),
+    /// adsb.lol's military aircraft, the whole world.
+    AdsbLolMilitary => ("adsb.lol (military)", "adsb.lol, ODbL"),
+    /// adsb.fi's open data, a circle round the view: the fast one (every few seconds, no key).
+    AdsbFi => ("adsb.fi (view)", "adsb.fi open data, https://adsb.fi (personal, non-commercial use)"),
+    /// adsbdb and hexdb.io: type, registration, owner, route.
+    Lookups => ("adsbdb / hexdb", "adsbdb.com (routes by David Taylor and Jim Mason), hexdb.io"),
+    /// Planespotters.net photos, on request (needs a contact, `Config::contact`).
+    Photos => ("Planespotters photos", "Planespotters.net; each photo credits its photographer"),
+    /// OurAirports.
+    Airports => ("OurAirports", "OurAirports, public domain"),
+    /// OpenFlights.
+    Airlines => ("OpenFlights airlines", "OpenFlights, ODbL"),
+    /// Every METAR (aviationweather.gov's cache file).
+    Metars => ("METARs", AWC_CREDIT),
+    /// TAFs round the view.
+    Tafs => ("TAFs", AWC_CREDIT),
+    /// SIGMETs, G-AIRMETs, international SIGMETs.
+    Hazards => ("SIGMETs / AIRMETs", AWC_CREDIT),
+    /// RainViewer's radar frames (and the tiles asked for).
+    Radar => ("RainViewer radar", "RainViewer"),
+    /// GIBS geostationary infrared.
+    CloudsInfrared => ("GIBS infrared", GIBS_CREDIT),
+    /// GIBS VIIRS true colour.
+    CloudsTrueColour => ("GIBS true colour", GIBS_CREDIT),
+    /// NOAA GFS winds and pressure.
+    Winds => ("NOAA GFS", "NOAA GFS (NOAA Open Data on AWS)"),
+    /// GOES GLM lightning.
+    Lightning => ("GOES lightning", "NOAA GOES GLM (NOAA Open Data on AWS)"),
+    /// USGS.
+    Quakes => ("USGS quakes", "USGS"),
+    /// NASA FIRMS.
+    Fires => ("NASA FIRMS", "NASA FIRMS"),
+    /// CelesTrak (SatNOGS when it refuses).
+    Satellites => ("CelesTrak", "CelesTrak; SatNOGS DB (CC BY-SA)"),
+    /// adsb.fi and adsb.lol, the whole world: emergencies, military, LADD, PIA, rare types, and searches.
+    WorldWatch => ("adsb.fi / adsb.lol (world)", "adsb.fi open data, https://adsb.fi (personal, non-commercial use); adsb.lol, ODbL"),
+    /// FAA NAS status: ground stops, delays, closures, runways in use.
+    NasStatus => ("FAA NAS status", "FAA Air Traffic Control System Command Center, nasstatus.faa.gov"),
+    /// FAA temporary flight restrictions.
+    Tfrs => ("FAA TFRs", "FAA, tfr.faa.gov"),
+    /// FAA Class B/C/D and special-use airspace round the view.
+    FaaAirspace => ("FAA airspace", "FAA Aeronautical Data Delivery Service (NASR), public domain"),
+    /// OpenAIP airspace outside the US (needs `OPENAIP_API_KEY`).
+    OpenAip => ("OpenAIP airspace", "OpenAIP, openaip.net (CC BY-NC 4.0)"),
+    /// FAA airways and waypoints; OurAirports beacons and frequencies.
+    Navigation => ("Airways and beacons", "FAA ADDS (NASR), public domain; OurAirports, public domain"),
+    /// AWC pilot and airliner reports, centre weather advisories.
+    PilotReports => ("Pilot reports", AWC_CREDIT),
+    /// The FAA aircraft registry, on request.
+    Registry => ("FAA registry", "FAA Aircraft Registry (public domain), via Simon Willison's daily mirror"),
+    /// ICAO type designators and the FAA's aircraft characteristics.
+    AircraftTypes => ("Aircraft types", "ICAO Doc 8643 aircraft type designators; FAA Aircraft Characteristics Database"),
+    /// OpenFlights routes; hexdb.io routes on request.
+    StaticRoutes => ("OpenFlights / hexdb routes", "OpenFlights routes (ODbL); hexdb.io"),
+    /// The aircraft passing over home, logged.
+    HouseLog => ("House log", "Your own log, kept on this computer"),
+    NwsAlerts => ("NWS alerts", NWS_CREDIT),
+    NwsForecasts => ("NWS forecasts", NWS_CREDIT),
+    Tropical => ("NHC / JTWC storms", "NOAA National Hurricane Center; US Navy Joint Typhoon Warning Center"),
+    Smoke => ("NOAA HMS smoke", "NOAA/NESDIS Hazard Mapping System"),
+    Wildfires => ("NIFC fire perimeters", "National Interagency Fire Center, WFIGS open data"),
+    OpenMeteo => ("Open-Meteo", "Open-Meteo.com, CC BY 4.0 (non-commercial use)"),
+    Buoys => ("NDBC buoys", "NOAA National Data Buoy Center"),
+    Tides => ("NOAA tides", "NOAA CO-OPS Tides and Currents"),
+    Volcanoes => ("VAAC / GVP volcanoes", "Washington VAAC (NOAA); Smithsonian Global Volcanism Program / USGS"),
+    Places => ("GeoNames places", "GeoNames, CC BY 4.0"),
+    Wikipedia => ("Wikipedia nearby", "Wikipedia, CC BY-SA 4.0"),
+    SatView => ("GOES / Himawari view", "NASA GIBS; NOAA/NESDIS, CIRA GeoColor; JMA Himawari"),
+    SpaceWeather => ("NOAA SWPC", space::CREDIT),
+    Aurora => ("OVATION aurora", space::CREDIT),
+    Launches => ("Launch Library 2", launches::CREDIT),
+    Passes => ("Visible passes", "Computed from CelesTrak's elements"),
+    Hrrr => ("NOAA HRRR", hrrr::CREDIT),
+    Mrms => ("NOAA MRMS radar", mrms::CREDIT),
 }
 
 /// How a source is doing.

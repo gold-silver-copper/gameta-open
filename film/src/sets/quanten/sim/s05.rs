@@ -183,7 +183,6 @@ impl super::Sim for Tunnel {
             self.hit = t;
         }
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         super::Metrics {
             loss: self.near,

@@ -5,7 +5,7 @@
 //! shot of the film sets how hard it drives (its mood), and the last bar
 //! before every cut rises into it.
 
-use dsp::{Biquad, Cymbal, Drum, DrumTone, Kick, Osc, Part, Reverb, SR, Svf, Wave, White};
+use dsp::{Biquad, Cymbal, Drum, DrumTone, Kick, Osc, Part, Reverb, SR, Svf, Wave, White, hz};
 
 use crate::score::Mood;
 
@@ -25,10 +25,6 @@ fn energy(m: Mood) -> f32 {
 const ROOTS: [f32; 4] = [45.0, 41.0, 48.0, 43.0];
 /// The arpeggio's steps over the chord (semitones above its root).
 const ARP: [f32; 16] = [0.0, 12.0, 7.0, 15.0, 12.0, 19.0, 15.0, 24.0, 0.0, 7.0, 12.0, 15.0, 19.0, 24.0, 19.0, 15.0];
-
-fn hz(n: f32) -> f32 {
-    440.0 * 2f32.powf((n - 69.0) / 12.0)
-}
 
 fn at<const N: usize>(a: &[f32; N], i: usize) -> f32 {
     a.get(i % N).copied().unwrap_or(0.0)
@@ -55,7 +51,10 @@ pub struct Electro {
     bell_c: Osc,
     bell_m: Osc,
     bell_env: f32,
-    bell_note: f32,
+    bell_hz: f32,
+    bass_hz: f32,
+    arp_hz: f32,
+    pad_hz: [f32; 4],
     steam: White,
     steam_f: Biquad,
     steam_env: f32,
@@ -87,7 +86,10 @@ impl Electro {
             bell_c: Osc::new(SR, Wave::Sine),
             bell_m: Osc::new(SR, Wave::Sine),
             bell_env: 0.0,
-            bell_note: 81.0,
+            bell_hz: hz(81.0),
+            bass_hz: hz(ROOTS[0] - 12.0),
+            arp_hz: hz(ROOTS[0] + 12.0),
+            pad_hz: [0.0, 3.0, 7.0, 10.0].map(|iv| hz(ROOTS[0] + 12.0 + iv)),
             steam: White::new(12),
             steam_f: Biquad::highpass(SR, 3000.0, 0.7),
             steam_env: 0.0,
@@ -164,11 +166,14 @@ impl Electro {
             // The machine itself: struck metal on the off-beats, steam on the four.
             if (s16 == 6 || s16 == 14 || (s16 == 11 && e > 0.8)) && e > 0.1 {
                 self.bell_env = 0.7 + 0.3 * self.rand();
-                self.bell_note = chord + 36.0 + at(&[0.0, 7.0, 12.0, 3.0], (self.rand() * 4.0) as usize % 4);
+                self.bell_hz = hz(chord + 36.0 + at(&[0.0, 7.0, 12.0, 3.0], (self.rand() * 4.0) as usize % 4));
             }
             if s16 == 12 && e > 0.3 {
                 self.steam_env = 1.0;
             }
+            self.bass_hz = hz(chord - 12.0);
+            self.arp_hz = hz(chord + 12.0 + at(&ARP, s16));
+            self.pad_hz = [0.0, 3.0, 7.0, 10.0].map(|iv| hz(chord + 12.0 + iv));
         }
         let k = 1.0 / SR;
         self.bass_env *= 1.0 - k * 9.0;
@@ -177,21 +182,20 @@ impl Electro {
         self.steam_env *= 1.0 - k * 6.0;
 
         let bass_cut = 120.0 + 1800.0 * self.bass_env * self.bass_env * (0.4 + 0.6 * e);
-        let bass = self.bass_f.tick(bass_cut, 2.2, self.bass.next(hz(chord - 12.0))).low * self.bass_env * 0.35;
+        let bass = self.bass_f.tick(bass_cut, 2.2, self.bass.next(self.bass_hz)).low * self.bass_env * 0.35;
 
-        let note = chord + 12.0 + at(&ARP, s16);
         let arp_cut = 600.0 + 3000.0 * self.arp_env * e + 600.0 * (t * 0.3).sin();
-        let arp = self.arp_f.tick(arp_cut, 2.5, self.arp.next(hz(note))).low * self.arp_env * 0.09 * (e - 0.3).max(0.0) * 1.4;
+        let arp = self.arp_f.tick(arp_cut, 2.5, self.arp.next(self.arp_hz)).low * self.arp_env * 0.09 * (e - 0.3).max(0.0) * 1.4;
 
         let mut pad = 0.0;
-        for (i, (o, iv)) in self.pad.iter_mut().zip([0.0, 3.0, 7.0, 10.0]).enumerate() {
-            pad += o.next(hz(chord + 12.0 + iv) * (1.0 + 0.002 * i as f32));
+        for (i, (o, &f)) in self.pad.iter_mut().zip(&self.pad_hz).enumerate() {
+            pad += o.next(f * (1.0 + 0.002 * i as f32));
         }
         let pad = self.pad_f.tick(500.0 + 1200.0 * e, 0.7, pad).low * 0.04;
 
         // FM bell: a carrier with an inharmonic modulator, like struck steel.
-        let m = self.bell_m.next(hz(self.bell_note) * 3.53) * 4.0 * self.bell_env;
-        let bell = self.bell_c.next(hz(self.bell_note) * (1.0 + m * 0.02)) * self.bell_env * 0.08;
+        let m = self.bell_m.next(self.bell_hz * 3.53) * 4.0 * self.bell_env;
+        let bell = self.bell_c.next(self.bell_hz * (1.0 + m * 0.02)) * self.bell_env * 0.08;
 
         let steam = self.steam_f.run(self.steam.sample()) * self.steam_env * self.steam_env * 0.06;
 

@@ -106,8 +106,10 @@ pub struct Gathered {
 struct Placed {
     slot: usize,
     at: Vec3,
-    /// Nearer than this the detailed mesh is drawn.
-    near: f32,
+    /// Squared distance within which the detailed mesh is drawn.
+    near_sq: f32,
+    /// Largest bounding-box extent, precomputed for cascade culling.
+    size: f32,
     /// One of the low scrub, which the ground takes over with distance.
     scrub: bool,
     instance: Instance,
@@ -302,18 +304,22 @@ impl Plants {
                 };
                 let height = plant.height.max(0.1);
                 let reach = Vec3::new(plant.crown, 0.0, plant.crown);
+                let lo = plant.at - reach - Vec3::Y * 0.1 * height;
+                let hi = plant.at + reach + Vec3::Y * height;
+                let near = near_within(height);
                 Placed {
                     slot,
                     at: plant.at,
-                    near: near_within(height),
+                    near_sq: near * near,
+                    size: (hi - lo).max_element(),
                     scrub: i >= scrub,
                     instance: Instance {
                         a: [plant.at.x, plant.at.y - 0.03 * height, plant.at.z, 0.0],
                         b: [height, wide, tint(plant.variety), sway(plant.form)],
                         c: plant.turn().to_array(),
                     },
-                    lo: plant.at - reach - Vec3::Y * 0.1 * height,
-                    hi: plant.at + reach + Vec3::Y * height,
+                    lo,
+                    hi,
                 }
             })
             .collect();
@@ -333,14 +339,26 @@ impl Plants {
         }
         for ((planes, smallest), draws) in passes.iter().zip(&mut self.draws) {
             for p in &self.placed {
-                let size = (p.hi - p.lo).max_element();
+                if p.size < *smallest {
+                    continue;
+                }
                 let shown = if p.scrub {
-                    scrub_shown(Vec2::new(p.at.x - eye.x, p.at.z - eye.z).length())
+                    let dx = p.at.x - eye.x;
+                    let dz = p.at.z - eye.z;
+                    let flat_sq = dx * dx + dz * dz;
+                    if flat_sq >= SCRUB_REACH * SCRUB_REACH {
+                        continue;
+                    }
+                    if flat_sq <= SCRUB_FADE * SCRUB_FADE {
+                        1.0
+                    } else {
+                        scrub_shown(flat_sq.sqrt())
+                    }
                 } else {
                     1.0
                 };
-                if shown > 0.0 && size >= *smallest && planes.sees_box(p.lo, p.hi) {
-                    let part = 2 * p.slot + usize::from(p.at.distance(eye) >= p.near);
+                if shown > 0.0 && planes.sees_box(p.lo, p.hi) {
+                    let part = 2 * p.slot + usize::from(p.at.distance_squared(eye) >= p.near_sq);
                     if let Some(list) = self.by_part.get_mut(part) {
                         let [height, wide, tint, free] = p.instance.b;
                         // Crown area falls as the ground's share of it rises.

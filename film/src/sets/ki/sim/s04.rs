@@ -60,10 +60,7 @@ fn d2(a: V3, b: V3) -> f32 {
 fn mix(a: V3, b: V3, t: f32) -> V3 {
     add(a, mul(sub(b, a), t))
 }
-fn smooth(a: f32, b: f32, x: f32) -> f32 {
-    let k = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    k * k * (3.0 - 2.0 * k)
-}
+use super::smooth;
 
 fn gauss(r: &mut Rng) -> f32 {
     let u1 = r.unit().max(1e-6);
@@ -447,7 +444,6 @@ impl super::Sim for KMeans {
         }
     }
 
-    fn data(&self, _out: &mut [f32]) {}
 
     fn metrics(&self) -> super::Metrics {
         let p = plan(self.len);

@@ -339,7 +339,7 @@ pub fn select(cam: Vec2, built: impl Fn(Key) -> bool) -> Selection {
         (cj - 4..cj + 4).flat_map(|j| (ci - 4..ci + 4).map(move |i| Key { level: top, i, j }));
     let mut s = ::world::terrain::chunks::select(roots, |k| k.distance(cam) < SPLIT * k.size(), built);
     s.wanted
-        .sort_by(|a, b| a.distance(cam).total_cmp(&b.distance(cam)));
+        .sort_unstable_by(|a, b| a.distance(cam).total_cmp(&b.distance(cam)));
     s
 }
 

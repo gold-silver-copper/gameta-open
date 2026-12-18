@@ -237,6 +237,7 @@ impl Family for Gabber {
             now: None,
             old: None,
             pitch: 0.0,
+            pitch_ratio: 1.0,
             timbre: 0.0,
             drive: 1.0,
             sweep: 1.0,
@@ -280,6 +281,7 @@ pub struct Kick {
     now: Option<Hit>,
     old: Option<(Hit, f32)>,
     pitch: f32,
+    pitch_ratio: f64,
     timbre: f32,
     /// The node's values: the drive's gain, the sweep's and the decay's
     /// factors, and the sub's gain.
@@ -322,8 +324,7 @@ impl Kick {
         let rate = f64::from(self.rate);
         let t = h.age as f64 / rate;
         let (tau, fall) = self.times();
-        let ratio = (f64::from(self.pitch) / 12.0).exp2();
-        let land = h.land * ratio;
+        let land = h.land * self.pitch_ratio;
         let high = f64::from(self.preset.high).max(land);
         let hz = land + (high - land) * (-t / tau).exp();
         let end = h.off.map_or(h.hold, |o| o.min(h.hold)) as f64 / rate;
@@ -341,10 +342,14 @@ impl Kick {
         // zero crossings, so the two never beat through the sweep.)
         let sub = s * env * p.sub * self.sub;
         // (The click comes in over the body's attack: no step.)
-        let click = noise(h.seed, h.age) * ((-t / 0.000_7).exp() * attack) as f32 * p.click;
+        let click = if p.click != 0.0 && t < 0.02 {
+            noise(h.seed, h.age) * ((-t / 0.000_7).exp() * attack) as f32 * p.click
+        } else {
+            0.0
+        };
         // (Cut: past its note's end the whole kick, its drive's square
         // too, is let go over a few milliseconds.)
-        let gone = if t > end {
+        let gone = if t > end && self.cut != 0.0 {
             1.0 - f64::from(self.cut) * (1.0 - (-(t - end) / CUT_FALL).exp())
         } else {
             1.0
@@ -369,7 +374,6 @@ impl Player for Kick {
         let most = (f64::from(self.preset.hold * self.decay) * rate) as u64;
         let hold = if span > 0 { span.min(most) } else { most };
         let corner = self.preset.tone * 4f32.powf(self.timbre);
-        let ratio = (f64::from(self.pitch) / 12.0).exp2();
         let t = elapsed as f64 / rate;
         self.now = Some(Hit {
             age: elapsed,
@@ -381,7 +385,7 @@ impl Player for Kick {
             },
             hold: hold.max(1),
             off: None,
-            phase: self.phase_at(land * ratio, t),
+            phase: self.phase_at(land * self.pitch_ratio, t),
             shape: AdaaTanh::default(),
             tone: OnePole::new(self.rate, corner.clamp(200.0, 0.45 * self.rate)),
             seed: self.seed,
@@ -398,11 +402,15 @@ impl Player for Kick {
     }
 
     fn express(&mut self, pitch: f32, timbre: f32, _extras: &[f32]) {
-        self.pitch = if pitch.is_finite() {
+        let pitch = if pitch.is_finite() {
             pitch.clamp(-24.0, 24.0)
         } else {
             0.0
         };
+        if pitch.to_bits() != self.pitch.to_bits() {
+            self.pitch = pitch;
+            self.pitch_ratio = (f64::from(pitch) / 12.0).exp2();
+        }
         let timbre = if timbre.is_finite() {
             timbre.clamp(-1.0, 1.0)
         } else {

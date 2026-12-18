@@ -76,18 +76,20 @@ pub fn segments(lines: &[Line], max_deg: f64) -> Vec<Segment> {
             if !ang.is_finite() {
                 continue;
             }
-            let n = ((ang.to_degrees() / max_deg).ceil() as usize).max(1);
+            let step_deg = max_deg.max(1e-3);
+            let n = ((ang.to_degrees() / step_deg).ceil() as usize).max(1);
+            let sin_ang = ang.sin();
             let at = |k: f64| -> [f32; 3] {
-                let g = if ang < 1e-9 {
-                    a
+                let g = if sin_ang.abs() < 1e-9 {
+                    a.lerp(b, k).normalize_or(a)
                 } else {
-                    (a * ((1.0 - k) * ang).sin() + b * (k * ang).sin()) / ang.sin()
+                    (a * ((1.0 - k) * ang).sin() + b * (k * ang).sin()) / sin_ang
                 };
                 let (lat, lon) = super::proj::geo_latlon(g);
                 [lat as f32, lon as f32, p[2] + (q[2] - p[2]) * k as f32]
             };
             let step_km = ang * super::proj::EARTH_M / 1000.0 / n as f64;
-            let mut prev = at(0.0);
+            let mut prev = p;
             for i in 1..=n {
                 let next = at(i as f64 / n as f64);
                 out.push(Segment {

@@ -13,10 +13,10 @@ use crate::gfx::{FrameDesc, GlobeU, LinesU, LogoU, Set};
 use crate::music::{self, BAR, BARS, Pulse};
 use engine::clock::Clock;
 use engine::gfx::{Glyph, PostU, Stage, View};
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line, Thousands};
 use engine::layers::{SkyU, TerrainU};
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space};
+use engine::world::{Camera, Geodetic, Space, globe_dir as dir, lerp, smooth};
 use glam::DVec3;
 
 /// The drops, in [`crate::data::SOURCES`] order.
@@ -310,46 +310,6 @@ const TOUR: [&str; 16] = [
 
 // ---------------------------------------------------------------- helpers
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
-    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    u * u * (3.0 - 2.0 * u)
-}
-
-fn lerp(a: f64, b: f64, u: f64) -> f64 {
-    a + (b - a) * u
-}
-
-/// Thousands separators: 21000 -> "21,000".
-pub fn thousands(n: i64) -> String {
-    let s = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if n < 0 { format!("-{out}") } else { out }
-}
-
-fn dir(lat: f64, lon: f64) -> DVec3 {
-    DVec3::from_array(Geodetic::new(lat, lon, 0.0).to_globe())
-}
-
-/// A camera on the globe over (lat, lon) at `dist` radii from the centre.
-fn orbit(lat: f64, lon: f64, dist: f64, fov: f64) -> Camera {
-    let eye = dir(lat, lon) * dist;
-    Camera::look(
-        Space::Globe,
-        eye,
-        DVec3::ZERO,
-        DVec3::Y,
-        fov,
-        (dist - 1.0).max(0.002) * 0.2,
-        None,
-    )
-}
-
 /// The Sun for a globe camera over (lat, lon): over the viewer's shoulder.
 fn sun_for(lat: f64, lon: f64) -> DVec3 {
     dir((lat + 30.0).clamp(-60.0, 70.0), lon - 40.0)
@@ -489,9 +449,9 @@ struct Shot {
     lines: Vec<(Set, LinesU)>,
     stars: bool,
     /// The big number top right, and lines under it.
-    head: String,
-    numbers: Vec<String>,
-    labels: Vec<(String, DVec3)>,
+    head: Line,
+    numbers: Vec<Line>,
+    labels: Vec<(Line, DVec3)>,
     credit: &'static str,
 }
 
@@ -504,7 +464,7 @@ impl Shot {
             terrain: None,
             lines: Vec::new(),
             stars: true,
-            head: String::new(),
+            head: Line::new(),
             numbers: Vec::new(),
             labels: Vec::new(),
             credit: RIVERS_CREDIT,
@@ -516,8 +476,8 @@ const RIVERS_CREDIT: &str =
     "RIVERS: HYDRORIVERS V1.0, LEHNER AND GRILL 2013 / RELIEF: MAPZEN TERRARIUM";
 const MODELLED: &str = "DISCHARGE MODELLED (WATERGAP, VIA HYDRORIVERS)";
 
-fn cms(q: f64) -> String {
-    format!("{} M3/S", thousands(q.round() as i64))
+fn cms(q: f64) -> Line {
+    Line::of(format_args!("{} M3/S", Thousands(q.round() as i64)))
 }
 
 /// A great river's drop: the camera following it to the sea, its basin
@@ -547,18 +507,18 @@ fn great_river(w: &World, path: usize, basin_name: &str, u: f64, alt: (f64, f64,
     world.f[3] = 0.8;
     s.lines = vec![(Set::World, world), (Set::Path(path), trail(km, 0.0, 2.2))];
     let (_, _, q) = along(p, km);
-    s.head = format!("{} KM", thousands(km.round() as i64));
+    s.head = Line::of(format_args!("{} KM", Thousands(km.round() as i64)));
     s.numbers = vec![
-        format!(
+        Line::of(format_args!(
             "OF {} KM FROM SOURCE TO SEA",
-            thousands(total.round() as i64)
-        ),
-        format!("HERE THE RIVER CARRIES {}", cms(q)),
-        format!(
+            Thousands(total.round() as i64)
+        )),
+        Line::of(format_args!("HERE THE RIVER CARRIES {}", cms(q))),
+        Line::of(format_args!(
             "BASIN {} KM2, MOUTH {}",
-            thousands(area.round() as i64),
+            Thousands(area.round() as i64),
             cms(slot_q)
-        ),
+        )),
         MODELLED.into(),
     ];
     s
@@ -570,7 +530,7 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
         Kind::Title => {
             let lon = -62.0 + local_t * 0.8;
             let mut s = Shot::globe(
-                orbit(-8.0, lon, lerp(3.3, 2.7, u), 32.0),
+                Camera::orbit(-8.0, lon, lerp(3.3, 2.7, u), 32.0),
                 sun_for(-8.0, lon),
             );
             let mut world = backdrop(0.3);
@@ -654,31 +614,31 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
                 terrain: Some(terrain),
                 lines,
                 stars: false,
-                head: format!("{} M", thousands(summit_h.round() as i64)),
+                head: Line::of(format_args!("{} M", Thousands(summit_h.round() as i64))),
                 numbers: if rain {
                     vec![
                         "NEVADO MISMI, AREQUIPA".into(),
-                        format!(
+                        Line::of(format_args!(
                             "{} SIMULATED DROPS RUN DOWNHILL",
-                            thousands(i64::from(simulated))
-                        ),
+                            Thousands(i64::from(simulated))
+                        )),
                         "ON THE REAL TERRAIN (A MODEL)".into(),
-                        format!("HEIGHTS EXAGGERATED {:.1} TIMES", w.relief),
+                        Line::of(format_args!("HEIGHTS EXAGGERATED {:.1} TIMES", w.relief)),
                     ]
                 } else {
                     vec![
                         "WHERE THEY GATHER, HYDRORIVERS MAPS A STREAM".into(),
-                        format!(
+                        Line::of(format_args!(
                             "THE CARHUASANTA: {} KM TO THE ATLANTIC",
-                            thousands(
+                            Thousands(
                                 path_km(w.paths.first().map_or(&[][..], Vec::as_slice)).round()
                                     as i64
                             )
-                        ),
+                        )),
                     ]
                 },
                 labels: vec![(
-                    format!("MISMI {} M", thousands(summit_h.round() as i64)),
+                    Line::of(format_args!("MISMI {} M", Thousands(summit_h.round() as i64))),
                     peak + DVec3::Y * 200.0,
                 )],
                 credit: "TERRAIN: MAPZEN TERRARIUM / IMAGERY: EOX SENTINEL-2 CLOUDLESS / STREAMS: HYDRORIVERS",
@@ -690,7 +650,7 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
             if u > 0.75 {
                 s.numbers.insert(
                     0,
-                    format!("{share:.0} PERCENT OF ALL THE RIVER WATER REACHING THE SEA"),
+                    Line::of(format_args!("{share:.0} PERCENT OF ALL THE RIVER WATER REACHING THE SEA")),
                 );
             }
             s
@@ -728,7 +688,7 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
                 dlon += 360.0;
             }
             let (lat, lon) = (lerp(a.0, b.0, k), a.1 + dlon * k);
-            let mut s = Shot::globe(orbit(lat * 0.8, lon, 2.6, 34.0), sun_for(lat, lon));
+            let mut s = Shot::globe(Camera::orbit(lat * 0.8, lon, 2.6, 34.0), sun_for(lat, lon));
             let mut world = backdrop(0.18);
             world.e[2] = 0.0;
             let mut area = 0.0;
@@ -748,29 +708,29 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
                 && let Some((_, bs)) = basin(w, name)
             {
                 s.labels = vec![(
-                    name.to_string(),
+                    Line::from(*name),
                     dir(f64::from(bs.middle[1]), f64::from(bs.middle[0])) * 1.01,
                 )];
                 s.numbers = vec![
-                    format!(
+                    Line::of(format_args!(
                         "{name}: {} KM2",
-                        thousands(f64::from(bs.area).round() as i64)
-                    ),
-                    format!("{} REACHES", thousands(i64::from(bs.reaches))),
-                    format!(
+                        Thousands(f64::from(bs.area).round() as i64)
+                    )),
+                    Line::of(format_args!("{} REACHES", Thousands(i64::from(bs.reaches)))),
+                    Line::of(format_args!(
                         "{lit} BASINS: {:.0} PERCENT OF THE LAND",
                         area / (w.stats.sea_area + w.stats.sink_area).max(1.0) * 100.0
-                    ),
+                    )),
                 ];
             }
-            s.head = format!("{lit} / {}", TOUR.len());
+            s.head = Line::of(format_args!("{lit} / {}", TOUR.len()));
             s
         }
         Kind::Every => {
             let lon = 20.0 + local_t * 6.0;
             let lat = lerp(15.0, 25.0, u);
             let mut s = Shot::globe(
-                orbit(lat, lon, lerp(2.2, 3.2, smooth(0.0, 0.7, u)), 34.0),
+                Camera::orbit(lat, lon, lerp(2.2, 3.2, smooth(0.0, 0.7, u)), 34.0),
                 sun_for(lat, lon),
             );
             let mut world = backdrop(lerp(0.35, 0.6, u) as f32);
@@ -779,14 +739,14 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
             world.b = [(smooth(0.0, 0.6, u) * 7000.0) as f32, 300.0, 400.0, 900.0];
             world.f[3] = 0.6 + 0.6 * p.kick;
             s.lines = vec![(Set::World, world)];
-            s.head = format!("{} REACHES", thousands(i64::from(w.stats.reaches)));
+            s.head = Line::of(format_args!("{} REACHES", Thousands(i64::from(w.stats.reaches))));
             s.numbers = vec![
-                format!("{} KM OF RIVER", thousands(w.stats.km.round() as i64)),
-                format!("{} REACH THE SEA EVERY SECOND", cms(w.stats.to_sea)),
-                format!(
+                Line::of(format_args!("{} KM OF RIVER", Thousands(w.stats.km.round() as i64))),
+                Line::of(format_args!("{} REACH THE SEA EVERY SECOND", cms(w.stats.to_sea))),
+                Line::of(format_args!(
                     "THROUGH {} MOUTHS",
-                    thousands(i64::from(w.stats.outlets - w.stats.endorheic_outlets))
-                ),
+                    Thousands(i64::from(w.stats.outlets - w.stats.endorheic_outlets))
+                )),
                 MODELLED.into(),
             ];
             s
@@ -808,7 +768,7 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
                 ),
             };
             let lon = lon + lerp(-4.0, 4.0, u);
-            let mut s = Shot::globe(orbit(lat - 3.0, lon, dist, 34.0), sun_for(lat, lon));
+            let mut s = Shot::globe(Camera::orbit(lat - 3.0, lon, dist, 34.0), sun_for(lat, lon));
             let mut world = backdrop(0.16);
             world.e = [0.35, 0.16, 0.0, 1.0 + 0.5 * p.kick];
             world.bx = bx;
@@ -830,7 +790,7 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
                     s.head = "-28 M".into();
                     s.numbers = vec![
                         "THE CASPIAN'S SURFACE, BELOW THE OCEAN".into(),
-                        format!("THE VOLGA BRINGS IT {}", cms(q)),
+                        Line::of(format_args!("THE VOLGA BRINGS IT {}", cms(q))),
                         "IT LEAVES ONLY AS VAPOUR".into(),
                         "HYDRORIVERS ROUTES THE CASPIAN AS A SEA".into(),
                     ];
@@ -855,10 +815,10 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
                         basin(w, "KATI THANDA-LAKE EYRE").map_or(0.0, |(_, b)| f64::from(b.area));
                     s.head = "-15 M".into();
                     s.numbers = vec![
-                        format!(
+                        Line::of(format_args!(
                             "COOPER CREEK, DIAMANTINA: {} KM2",
-                            thousands(a.round() as i64)
-                        ),
+                            Thousands(a.round() as i64)
+                        )),
                         "THE LOWEST POINT OF AUSTRALIA".into(),
                     ];
                     s.labels = vec![("KATI THANDA".into(), dir(-28.4, 137.3) * 1.01)];
@@ -868,29 +828,29 @@ fn shot(w: &World, kind: Kind, u: f64, local_t: f64, p: &Pulse) -> Shot {
         }
         Kind::Inland => {
             let lon = 40.0 + local_t * 5.0;
-            let mut s = Shot::globe(orbit(25.0, lon, 2.9, 34.0), sun_for(25.0, lon));
+            let mut s = Shot::globe(Camera::orbit(25.0, lon, 2.9, 34.0), sun_for(25.0, lon));
             let mut world = backdrop(0.12);
             world.e = [0.6 + 0.3 * p.kick, 0.12, 0.0, 0.0];
             world.f[3] = 0.8;
             s.lines = vec![(Set::World, world)];
             let share = w.stats.sink_area / (w.stats.sea_area + w.stats.sink_area).max(1.0) * 100.0;
-            s.head = format!("{share:.0} PERCENT");
+            s.head = Line::of(format_args!("{share:.0} PERCENT"));
             s.numbers = vec![
                 "OF THE LAND DRAINS TO NO SEA".into(),
-                format!(
+                Line::of(format_args!(
                     "{} INLAND SINKS",
-                    thousands(i64::from(w.stats.endorheic_outlets))
-                ),
-                format!(
+                    Thousands(i64::from(w.stats.endorheic_outlets))
+                )),
+                Line::of(format_args!(
                     "{} REACHES",
-                    thousands(i64::from(w.stats.endorheic_reaches))
-                ),
+                    Thousands(i64::from(w.stats.endorheic_reaches))
+                )),
             ];
             s
         }
         Kind::Outro => {
             let lon = -50.0 + local_t * 3.0;
-            let mut s = Shot::globe(orbit(10.0, lon, 5.2, 30.0), sun_for(10.0, lon));
+            let mut s = Shot::globe(Camera::orbit(10.0, lon, 5.2, 30.0), sun_for(10.0, lon));
             s.globe = Some(GlobeU {
                 look: [0.18, 0.08, 1.0, 0.6],
                 ..GlobeU::default()
@@ -914,27 +874,6 @@ const DEFAULT_BASIN: Basin = Basin {
     q: 0.0,
     reaches: 0,
 };
-
-/// Where `p` (in the camera's space) falls on a `size` frame, if in front.
-fn project(camera: &Camera, p: DVec3, size: [u32; 2]) -> Option<(f32, f32)> {
-    let aspect = f64::from(size[0]) / f64::from(size[1].max(1));
-    let c = camera.view_proj(aspect) * p.as_vec3().extend(1.0);
-    if c.w <= 0.0 {
-        return None;
-    }
-    let (x, y) = (c.x / c.w, c.y / c.w);
-    ((-1.0..1.0).contains(&x) && (-1.0..1.0).contains(&y)).then(|| {
-        (
-            (x * 0.5 + 0.5) * size[0] as f32,
-            (0.5 - y * 0.5) * size[1] as f32,
-        )
-    })
-}
-
-/// Is `p` on the globe's near side from `camera`?
-fn facing(camera: &Camera, p: DVec3) -> bool {
-    !matches!(camera.space, Space::Globe) || p.normalize_or(DVec3::Y).dot(camera.eye - p) > 0.0
-}
 
 const CREDITS: [&str; 8] = [
     "CODE, SHADERS, SCORE: RUST / WGPU / GAMETA AUDIO",
@@ -1153,9 +1092,9 @@ fn titles(
                 st + 1.5,
                 0.2,
             );
-            let count = format!("{:02}/{:02}", index, SCENES.len() - 2);
+            let mut line = Line::new();
             hud.text_at(
-                &count,
+                line.fmt(format_args!("{:02}/{:02}", index, SCENES.len() - 2)),
                 60.0 * u,
                 80.0 * u,
                 1.6,
@@ -1163,29 +1102,12 @@ fn titles(
                 -100.0,
                 0.3,
             );
+            let proj = s.camera.projector(size);
             for (text, p) in &s.labels {
-                if !facing(&s.camera, *p) {
-                    continue;
-                }
-                if let Some((x, y)) = project(&s.camera, *p, size) {
-                    hud.text_at(
-                        "+",
-                        x - 5.0 * u,
-                        y - 7.0 * u,
-                        1.6,
-                        [0.7, 0.9, 1.0, out],
-                        st + 1.0,
-                        0.8,
-                    );
-                    hud.text_at(
-                        text,
-                        x + 10.0 * u,
-                        y - 6.0 * u,
-                        1.6,
-                        [0.85, 0.95, 1.0, out],
-                        st + 1.2,
-                        0.6,
-                    );
+                if s.camera.facing(*p)
+                    && let Some((x, y)) = proj.project(*p, 1.0)
+                {
+                    hud.marker(text, x, y, [0.7, 0.9, 1.0, out], [0.85, 0.95, 1.0, out], st + 1.0);
                 }
             }
         }
@@ -1269,16 +1191,16 @@ pub fn explore(
     world.e[0] = if e.inland { 0.7 } else { 0.0 };
     world.f[3] = 0.6;
     let mut lines = Vec::new();
-    let mut head = String::new();
-    let mut note = String::new();
+    let mut head = Line::new();
+    let mut note = Line::new();
     if let Some(b) = e.basin
         && let Some(name) = TOUR.get(b)
         && let Some((slot, bs)) = basin(w, name)
     {
         world.slot(slot, 1.5);
         world.e[1] = 0.15;
-        head = name.to_string();
-        note = format!("{} KM2", thousands(f64::from(bs.area).round() as i64));
+        head = Line::from(*name);
+        note = Line::of(format_args!("{} KM2", Thousands(f64::from(bs.area).round() as i64)));
     }
     lines.push((Set::World, world));
     if let Some((i, at)) = e.drop
@@ -1290,14 +1212,15 @@ pub fn explore(
         let (lat, lon, _) = along(path, km);
         e.lat += (lat - e.lat) * 0.04;
         e.lon += (lon - e.lon) * 0.04;
-        head = format!("{} KM", thousands(km.round() as i64));
-        note = ["THE AMAZON", "THE NILE", "THE MISSISSIPPI", "THE GANGES"]
-            .get(i)
-            .copied()
-            .unwrap_or("")
-            .to_string();
+        head = Line::of(format_args!("{} KM", Thousands(km.round() as i64)));
+        note = Line::from(
+            ["THE AMAZON", "THE NILE", "THE MISSISSIPPI", "THE GANGES"]
+                .get(i)
+                .copied()
+                .unwrap_or(""),
+        );
     }
-    let camera = orbit(e.lat, e.lon, e.dist, 34.0);
+    let camera = Camera::orbit(e.lat, e.lon, e.dist, 34.0);
     let (wd, ht) = (size[0].max(1) as f32, size[1].max(1) as f32);
     let mut glyphs = Vec::new();
     {
@@ -1387,7 +1310,7 @@ mod tests {
         assert!(lat.abs() < 1e-9 && (lon - 4.5).abs() < 1e-6 && (q - 5.0).abs() < 1e-6);
         assert_eq!(along(&p, -5.0).1, 0.0);
         assert_eq!(along(&p, 5000.0).1, 9.0);
-        assert_eq!(thousands(5899), "5,899");
+        assert_eq!(engine::hud::thousands(5899), "5,899");
     }
 
     #[test]

@@ -143,7 +143,6 @@ impl super::Sim for Photons {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let a = self.hero(&self.a);
         let b = self.hero(&self.b);

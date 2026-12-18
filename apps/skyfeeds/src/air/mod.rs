@@ -838,16 +838,11 @@ impl Feeds {
     /// The airspace `p` at `alt_m` (metres above sea level, over ground
     /// `ground_m`) is in: what is that plane in, what is over my house.
     pub fn airspace_at(&self, p: LatLon, alt_m: f64, ground_m: f64) -> Vec<airspace::Airspace> {
-        [self.faa_airspace(), self.openaip_airspace()]
-            .into_iter()
-            .flatten()
-            .flat_map(|v| {
-                v.iter()
-                    .filter(|a| a.contains(p, alt_m, ground_m))
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .collect()
+        let mut out = Vec::new();
+        for v in [self.faa_airspace(), self.openaip_airspace()].into_iter().flatten() {
+            out.extend(v.iter().filter(|a| a.contains(p, alt_m, ground_m)).cloned());
+        }
+        out
     }
 
     /// US airways round the view.

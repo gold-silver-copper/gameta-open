@@ -160,7 +160,6 @@ impl super::Sim for Grover {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         metrics_at(self.t, self.len)
     }

@@ -42,6 +42,7 @@ use glam::{Vec3, Vec3Swizzles};
 use gpu::{Paint, Rect, rgb};
 use range::Range;
 use render::{Canvas, View};
+use std::fmt::Write as _;
 use wild::Wild;
 use window::{Button, Capture, Ctx, Input, KeyCode::*, MouseButton};
 
@@ -483,114 +484,56 @@ impl Flight {
             p.text_styled((x, y), text, dot * scale, color, 0.);
         };
         let key = |k| self.settings.label(k);
+        let mut buf = String::with_capacity(96);
+        macro_rules! put {
+            ($x:expr, $y:expr, $scale:expr, $col:expr, $($arg:tt)+) => {{
+                buf.clear();
+                let _ = write!(buf, $($arg)+);
+                line($x, $y, &buf, $scale, $col);
+            }};
+        }
         if self.help {
-            let lines = [
-                format!(
-                    "{} / {}   BANK      {} / {}   YAW",
-                    key(KeyQ),
-                    key(KeyE),
-                    key(KeyA),
-                    key(KeyD)
-                ),
-                format!(
-                    "{}   DIP     {}   PULL UP     {}   TUCK",
-                    key(KeyW),
-                    key(KeyS),
-                    key(ShiftLeft)
-                ),
-                format!("{}   FLAP / LAUNCH     {}   FLARE", key(Space), key(KeyF)),
-                format!("{}   HOP     {}   CALL", key(Comma), key(Period)),
-                format!("MOUSE   LOOK     {}   CENTER     WHEEL   ZOOM", key(KeyX)),
-                format!("{}   EYE VIEW     {}   CAMERA", key(KeyV), key(KeyC)),
-                "G   HOLD BANK     [ ]   TRIM     BACKSPACE   LEVEL".into(),
-                "TAB   GAUGES     I   CLIMB TONE     H   CLOSE".into(),
-            ];
-            for (i, text) in lines.iter().enumerate() {
-                line(16. * u, (16. + 18. * i as f32) * u, text, 1., white);
-            }
+            put!(16. * u, 16. * u, 1., white, "{} / {}   BANK      {} / {}   YAW", key(KeyQ), key(KeyE), key(KeyA), key(KeyD));
+            put!(16. * u, 34. * u, 1., white, "{}   DIP     {}   PULL UP     {}   TUCK", key(KeyW), key(KeyS), key(ShiftLeft));
+            put!(16. * u, 52. * u, 1., white, "{}   FLAP / LAUNCH     {}   FLARE", key(Space), key(KeyF));
+            put!(16. * u, 70. * u, 1., white, "{}   HOP     {}   CALL", key(Comma), key(Period));
+            put!(16. * u, 88. * u, 1., white, "MOUSE   LOOK     {}   CENTER     WHEEL   ZOOM", key(KeyX));
+            put!(16. * u, 106. * u, 1., white, "{}   EYE VIEW     {}   CAMERA", key(KeyV), key(KeyC));
+            line(16. * u, 124. * u, "G   HOLD BANK     [ ]   TRIM     BACKSPACE   LEVEL", 1., white);
+            line(16. * u, 142. * u, "TAB   GAUGES     I   CLIMB TONE     H   CLOSE", 1., white);
         } else if self.paused {
-            let title = if self.time == 0. {
-                "W I N G W I L D"
-            } else {
-                "P A U S E D"
-            };
+            let title = if self.time == 0. { "W I N G W I L D" } else { "P A U S E D" };
             line(16. * u, 17. * u, title, 2., gold);
-            line(
-                16. * u,
-                44. * u,
-                &format!(
-                    "GOLDEN EAGLE    {}    SEED {}",
-                    self.day.clock(),
-                    self.land.seed
-                ),
-                1.,
-                white,
-            );
+            put!(16. * u, 44. * u, 1., white, "GOLDEN EAGLE    {}    SEED {}", self.day.clock(), self.land.seed);
         } else if self.hud {
             let b = self.b;
             let air = self.land.wind(b.pos, self.time);
-            let bar = format!(
+            put!(
+                0., h - 25. * u, 1., white,
                 "{}   {:.0} M/S    AGL {:.0} M    VZ {:+.1}    AIR {:+.1}    WING {:.0}%",
-                self.mode(),
-                b.speed,
-                b.clearance(self.land),
-                b.v.y,
-                air.y,
-                100. * (1. - b.fatigue)
+                self.mode(), b.speed, b.clearance(self.land), b.v.y, air.y, 100. * (1. - b.fatigue)
             );
-            line(0., h - 25. * u, &bar, 1., white);
             if self.bank_hold.is_some() || self.trim != 0. || self.vario {
-                line(
-                    0.,
-                    h - 44. * u,
-                    &format!(
-                        "{} TRIM {:+.2}  {}",
-                        if self.bank_hold.is_some() {
-                            "BANK HOLD"
-                        } else {
-                            ""
-                        },
-                        self.trim,
-                        if self.vario { "TONE" } else { "" }
-                    ),
-                    1.,
-                    gold,
+                put!(
+                    0., h - 44. * u, 1., gold,
+                    "{} TRIM {:+.2}  {}",
+                    if self.bank_hold.is_some() { "BANK HOLD" } else { "" },
+                    self.trim,
+                    if self.vario { "TONE" } else { "" }
                 );
             }
         }
         if self.paused {
             let first = self.time == 0.;
-            let prompt = if first {
-                "ENTER   GLIDE"
-            } else {
-                "ENTER   CONTINUE"
-            };
+            let prompt = if first { "ENTER   GLIDE" } else { "ENTER   CONTINUE" };
             let save = if first { "F9   LOAD" } else { "F5   SAVE" };
             let message = self.checkpoint.notice();
             if !message.is_empty() {
                 line(0., h - 52. * u, message, 1.15, gold);
             } else if !self.help {
-                line(
-                    0.,
-                    h - 52. * u,
-                    &format!(
-                        "{} / {}   BANK     {}   FLAP     {}   FLARE",
-                        key(KeyQ),
-                        key(KeyE),
-                        key(Space),
-                        key(KeyF)
-                    ),
-                    1.1,
-                    white,
-                );
+                put!(0., h - 52. * u, 1.1, white, "{} / {}   BANK     {}   FLAP     {}   FLARE", key(KeyQ), key(KeyE), key(Space), key(KeyF));
             }
-            line(
-                0.,
-                h - 28. * u,
-                &format!("{prompt}     H   HELP     F2   SETTINGS     {save}     ESC   QUIT"),
-                1.15,
-                gold,
-            );
+            put!(0., h - 28. * u, 1.15, gold, "{prompt}     H   HELP     F2   SETTINGS     {save}     ESC   QUIT");
         }
         p
     }

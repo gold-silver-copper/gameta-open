@@ -170,18 +170,19 @@ fn joined(rings: Vec<Vec<(f64, f64)>>) -> Vec<(f64, f64)> {
 pub fn fill(rings: &[Vec<[f64; 2]>], max_deg: f64) -> Vec<[(f64, f64); 3]> {
     let ring = joined(unwrapped(rings));
     let mut out = Vec::new();
+    let max_sq = max_deg * max_deg;
     for t in triangulate(&ring) {
         let p = t.map(|i| ring.get(i).copied().unwrap_or_default());
-        split(p, max_deg, 0, &mut out);
+        split(p, max_sq, 0, &mut out);
     }
     out
 }
 
-fn split(t: [(f64, f64); 3], max_deg: f64, depth: u32, out: &mut Vec<[(f64, f64); 3]>) {
-    let len = |a: (f64, f64), b: (f64, f64)| ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)).sqrt();
+fn split(t: [(f64, f64); 3], max_sq: f64, depth: u32, out: &mut Vec<[(f64, f64); 3]>) {
+    let len_sq = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).powi(2) + (a.1 - b.1).powi(2);
     let [a, b, c] = t;
-    let (ab, bc, ca) = (len(a, b), len(b, c), len(c, a));
-    if ab.max(bc).max(ca) <= max_deg || depth > 8 {
+    let (ab, bc, ca) = (len_sq(a, b), len_sq(b, c), len_sq(c, a));
+    if ab.max(bc).max(ca) <= max_sq || depth > 8 {
         out.push(t);
         return;
     }
@@ -195,8 +196,8 @@ fn split(t: [(f64, f64); 3], max_deg: f64, depth: u32, out: &mut Vec<[(f64, f64)
         (c, a, b)
     };
     let m = mid(p, q);
-    split([p, m, r], max_deg, depth + 1, out);
-    split([m, q, r], max_deg, depth + 1, out);
+    split([p, m, r], max_sq, depth + 1, out);
+    split([m, q, r], max_sq, depth + 1, out);
 }
 
 fn vertex(p: (f64, f64), alt: f32, shade: f32, anchor: (f64, f64), colour: [f32; 4]) -> Vertex {

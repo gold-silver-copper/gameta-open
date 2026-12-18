@@ -44,7 +44,7 @@ pub fn sun(jd: f64) -> DVec3 {
 
 /// The satellite's place at `jd` in the globe's axes, in Earth radii.
 pub fn position(e: &Elements, jd: f64) -> DVec3 {
-    let n = e.mean_motion * std::f64::consts::TAU / 86_400.0;
+    let n = (e.mean_motion * std::f64::consts::TAU / 86_400.0).max(1e-9);
     let a = (MU / (n * n)).cbrt();
     let ecc = e.ecc.clamp(0.0, 0.9);
     let inc = e.inc.to_radians();

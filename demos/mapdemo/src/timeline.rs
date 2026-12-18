@@ -9,9 +9,9 @@ use crate::gfx::{FrameDesc, Kind, ViewDesc, ViewU};
 use crate::music as audio;
 use engine::clock::Clock;
 use engine::gfx::PostU;
-use engine::hud::{self, Hud};
+use engine::hud::{self, Hud, Line};
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space};
+use engine::world::{Camera, Geodetic, Space, lerp32 as lerp, smooth32 as smooth};
 use bytemuck::Zeroable;
 use glam::{DVec3, Mat3, Mat4, Vec3};
 
@@ -142,10 +142,6 @@ const POSE: Pose = Pose {
     focus: (0.0, 0.0),
 };
 
-fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
-}
-
 fn lerp_angle(a: f32, b: f32, t: f32) -> f32 {
     let d = (b - a + 540.0).rem_euclid(360.0) - 180.0;
     a + d * t
@@ -217,11 +213,6 @@ fn no_anim(_: &mut Params, _: &Ctx) {}
 const GREETINGS: &str = "GREETINGS TO GERARDUS MERCATOR, KARL MOLLWEIDE, ERNST HAMMER, OSWALD WINKEL, \
 J. PAUL GOODE, ARTHUR ROBINSON, BUCKMINSTER FULLER, ARNO PETERS, BOJAN SAVRIC, TOM PATTERSON AND BERNHARD JENNY, \
 NATURAL EARTH, NASA, MAPZEN ... AND EVERYONE WHO EVER ARGUED ABOUT THE SIZE OF GREENLAND  ***  ";
-
-fn smooth(e0: f32, e1: f32, x: f32) -> f32 {
-    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
 
 const SCENES: &[Scene] = &[
     Scene {
@@ -1123,18 +1114,10 @@ fn scene_text(hud: &mut Hud, scene: &Scene, start: f32, alpha: f32, index: usize
     hud.text_at(scene.title, x, base, 7.0, [1.5, 1.55, 1.6, alpha], start + 0.15, 1.4);
     hud.text_at(scene.sub, x, base + 70.0 * u, 2.4, [0.9, 1.1, 1.25, alpha * 0.9], start + 0.5, 0.8);
     hud.text_at(scene.code, x, 50.0 * u, 3.0, [1.4, 1.0, 0.45, alpha], start + 0.3, 1.0);
-    let n = format!("{:02}/{:02}", index, SCENES.len() - 2);
-    let nw = hud.width(&n, 2.4);
-    hud.text_at(&n, hud.w - nw - 60.0 * u, hud.h - 80.0 * u, 2.4, [0.8, 0.85, 0.9, alpha], start, 0.6);
-}
-
-fn fmt_lat(v: f32) -> String {
-    format!("{:05.2}{}", v.abs(), if v >= 0.0 { 'N' } else { 'S' })
-}
-
-fn fmt_lon(v: f32) -> String {
-    let v = (v + 540.0).rem_euclid(360.0) - 180.0;
-    format!("{:06.2}{}", v.abs(), if v >= 0.0 { 'E' } else { 'W' })
+    let mut line = Line::new();
+    let n = line.fmt(format_args!("{:02}/{:02}", index, SCENES.len() - 2));
+    let nw = hud.width(n, 2.4);
+    hud.text_at(n, hud.w - nw - 60.0 * u, hud.h - 80.0 * u, 2.4, [0.8, 0.85, 0.9, alpha], start, 0.6);
 }
 
 fn readout(hud: &mut Hud, scene: &Scene, c: &Ctx, k: &Common, _index: usize, alpha: f32) {
@@ -1146,23 +1129,29 @@ fn readout(hud: &mut Hud, scene: &Scene, c: &Ctx, k: &Common, _index: usize, alp
             (p.lat, p.lon, p.zoom)
         }
     };
+    let lon = (lon + 540.0).rem_euclid(360.0) - 180.0;
     let style = STYLE_NAMES.get(scene.style as usize).copied().unwrap_or("");
-    let lines = [
-        format!("CTR {} {}", fmt_lat(lat), fmt_lon(lon)),
-        if zoom > 0.0 {
-            format!("SCALE 1:{:.0}M", 90.0 / zoom.max(0.01))
-        } else {
-            "SCALE 1:250K".to_string()
-        },
-        format!("STYLE {style}"),
-        format!("T+{:06.2} BAR {:03}", k.t, k.bar.floor() as i32),
-    ];
+    let mut line = Line::new();
     let mut y = 50.0 * u;
-    for l in &lines {
+    let mut draw = |l: &str| {
         let lw = hud.width(l, 2.0);
         hud.text_at(l, hud.w - lw - 60.0 * u, y, 2.0, [0.75, 0.85, 0.95, alpha * 0.85], 0.0, 0.5);
         y += 22.0 * u;
-    }
+    };
+    draw(line.fmt(format_args!(
+        "CTR {:05.2}{} {:06.2}{}",
+        lat.abs(),
+        if lat >= 0.0 { 'N' } else { 'S' },
+        lon.abs(),
+        if lon >= 0.0 { 'E' } else { 'W' }
+    )));
+    draw(if zoom > 0.0 {
+        line.fmt(format_args!("SCALE 1:{:.0}M", 90.0 / zoom.max(0.01)))
+    } else {
+        "SCALE 1:250K"
+    });
+    draw(line.fmt(format_args!("STYLE {style}")));
+    draw(line.fmt(format_args!("T+{:06.2} BAR {:03}", k.t, k.bar.floor() as i32)));
 }
 
 /// The Dymaxion scene: globe, to icosahedron, unfolded flat, folded back.
@@ -1697,13 +1686,14 @@ pub fn explore(e: &mut Explore, clock: Clock, song: Clock, size: [u32; 2], level
     let un = hud.unit;
     let name = PROJ_NAMES.get(pb as usize).copied().unwrap_or("");
     hud.text_at(name, 60.0 * un, h - 150.0 * un, 7.0, [1.5, 1.55, 1.6, 1.0], e.proj_at, 1.4);
-    let sub = format!(
+    let mut line = Line::new();
+    let sub = line.fmt(format_args!(
         "{}  /  {}{}",
         STYLE_NAMES.get(e.style).copied().unwrap_or(""),
         OVERLAYS.get(e.overlay).map(|o| o.0).unwrap_or(""),
         if e.swipe { "  /  SWIPE" } else { "" }
-    );
-    hud.text_at(&sub, 60.0 * un, h - 80.0 * un, 2.4, [0.9, 1.1, 1.25, 0.9], e.style_at, 0.8);
+    ));
+    hud.text_at(sub, 60.0 * un, h - 80.0 * un, 2.4, [0.9, 1.1, 1.25, 0.9], e.style_at, 0.8);
     hud.text_at(
         "EXPLORE   DRAG TURN   WHEEL ZOOM   P PROJECTION   S STYLE   O OVERLAY   W SWIPE   SPACE SPIN   R REPLAY   ESC QUIT",
         60.0 * un,

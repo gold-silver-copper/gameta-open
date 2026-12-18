@@ -237,7 +237,6 @@ impl super::Sim for Recombination {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let z = redshift(self.t, self.len);
         let xe = saha(z);

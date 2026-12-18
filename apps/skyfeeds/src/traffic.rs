@@ -203,9 +203,7 @@ impl Track {
         let from = self.now.seen - history;
         let drop = self
             .trail
-            .iter()
-            .take_while(|p| p.t < from)
-            .count()
+            .partition_point(|p| p.t < from)
             .max(self.trail.len().saturating_sub(MAX_TRAIL));
         self.trail.drain(..drop);
     }
@@ -213,7 +211,7 @@ impl Track {
     /// Where it was at `t` along its trail (for replay): between the two
     /// points round `t`, none outside the trail.
     pub fn was(&self, t: f64) -> Option<(LatLon, f64)> {
-        let i = self.trail.iter().position(|p| p.t >= t)?;
+        let i = self.trail.partition_point(|p| p.t < t);
         let b = self.trail.get(i)?;
         let Some(a) = i.checked_sub(1).and_then(|j| self.trail.get(j)) else {
             return (b.t == t).then_some((b.pos, b.alt));

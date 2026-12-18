@@ -17,7 +17,7 @@ use engine::clock::Clock;
 use engine::gfx::{Card, Frame, Glyph, Gpu, Mix, PostU, Renderer, Scene, Stage, View, Views};
 use engine::hud::{self, Hud};
 use engine::music::{Levels, Score, Section, Sections};
-use engine::world::{self, Camera, Geodetic, Space};
+use engine::world::{self, Camera, Geodetic, Space, lerp, smooth};
 use engine::{Demo, Layer as _};
 use ephemeris::Ephemeris;
 use glam::DVec3;
@@ -66,15 +66,6 @@ enum Act {
     City,
     CitySea(f32),
     Sea,
-}
-
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
-    let u = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    u * u * (3.0 - 2.0 * u)
-}
-
-fn lerp(a: f64, b: f64, u: f64) -> f64 {
-    a + (b - a) * u
 }
 
 /// The act at journey time `t`: the Moon's sky fades into MERIDIAN's globe,

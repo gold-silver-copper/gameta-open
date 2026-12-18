@@ -154,14 +154,17 @@ impl Frame {
 /// A pointed arch's curve: from its right springing `(hw, 0)` over the
 /// apex `(0, rise)` to the left one, `n` pieces a side. `rise >= hw`.
 pub fn arch(hw: f32, rise: f32, n: usize) -> Vec<Vec2> {
-    let right: Vec<Vec2> = (0..=n)
-        .map(|i| {
-            let x = hw * (1.0 - i as f32 / n as f32);
-            Vec2::new(x, arch_height(hw, rise, x))
-        })
-        .collect();
-    let left = right.iter().rev().skip(1).map(|p| Vec2::new(-p.x, p.y));
-    right.iter().copied().chain(left).collect()
+    let mut out = Vec::with_capacity(2 * n + 1);
+    for i in 0..=n {
+        let x = hw * (1.0 - i as f32 / n as f32);
+        out.push(Vec2::new(x, arch_height(hw, rise, x)));
+    }
+    for i in (0..n).rev() {
+        if let Some(&p) = out.get(i) {
+            out.push(Vec2::new(-p.x, p.y));
+        }
+    }
+    out
 }
 
 /// How high a pointed arch of half width `hw` and height `rise` stands
@@ -177,12 +180,17 @@ pub fn arch_height(hw: f32, rise: f32, x: f32) -> f32 {
 /// from its lower right corner. `x` is its middle, `sill` its foot,
 /// `spring` where the arch starts.
 pub fn lancet(x: f32, hw: f32, sill: f32, spring: f32, rise: f32, n: usize) -> Vec<Vec2> {
-    let mut pts = vec![Vec2::new(x + hw, sill)];
-    pts.extend(
-        arch(hw, rise, n)
-            .into_iter()
-            .map(|p| Vec2::new(x + p.x, spring + p.y)),
-    );
+    let mut pts = Vec::with_capacity(2 * n + 3);
+    pts.push(Vec2::new(x + hw, sill));
+    for i in 0..=n {
+        let dx = hw * (1.0 - i as f32 / n as f32);
+        pts.push(Vec2::new(x + dx, spring + arch_height(hw, rise, dx)));
+    }
+    for i in (1..=n).rev() {
+        if let Some(&p) = pts.get(i) {
+            pts.push(Vec2::new(2.0 * x - p.x, p.y));
+        }
+    }
     pts.push(Vec2::new(x - hw, sill));
     pts
 }
@@ -406,8 +414,18 @@ impl Builder {
 
     /// A flat polygon `base` pushed out by `offset` into a closed piece.
     pub fn prism(&mut self, base: &[Vec3], offset: Vec3) {
-        let top: Vec<Vec3> = base.iter().map(|&p| p + offset).collect();
-        self.taper(base, &top);
+        if base.len() <= 16 {
+            let mut top = [Vec3::ZERO; 16];
+            for (&p, dst) in base.iter().zip(&mut top) {
+                *dst = p + offset;
+            }
+            if let Some(top) = top.get(..base.len()) {
+                self.taper(base, top);
+            }
+        } else {
+            let top: Vec<Vec3> = base.iter().map(|&p| p + offset).collect();
+            self.taper(base, &top);
+        }
     }
 
     /// A closed piece between two flat polygons of as many corners (a
@@ -476,7 +494,24 @@ impl Builder {
     /// An upright prism on a regular polygon: `n` sides, a corner `r`
     /// from `centre` (at its foot), the first corner turned by `turn`.
     pub fn column(&mut self, centre: Vec3, r: f32, height: f32, n: usize, turn: f32) {
-        self.prism(&ring(centre, r, n, turn), Vec3::Y * height);
+        if n <= 16 {
+            let mut base = [Vec3::ZERO; 16];
+            let mut top = [Vec3::ZERO; 16];
+            let off = Vec3::Y * height;
+            for i in 0..n {
+                let a = turn + i as f32 / n as f32 * std::f32::consts::TAU;
+                let p = centre + Vec3::new(a.cos() * r, 0.0, a.sin() * r);
+                if let (Some(b), Some(t)) = (base.get_mut(i), top.get_mut(i)) {
+                    *b = p;
+                    *t = p + off;
+                }
+            }
+            if let (Some(base), Some(top)) = (base.get(..n), top.get(..n)) {
+                self.taper(base, top);
+            }
+        } else {
+            self.prism(&ring(centre, r, n, turn), Vec3::Y * height);
+        }
     }
 
     /// A slab of wall in `f`: the rectangle `lo..hi`, from depth `z0` to

@@ -745,8 +745,8 @@ impl Renderer {
         });
         self.glass_items.retain(visible);
         self.fx_items.retain(visible);
-        self.items.sort_by_key(|i| (i.vis, i.shape));
-        self.fx_items.sort_by_key(|i| i.shape);
+        self.items.sort_unstable_by_key(|i| (i.vis, i.shape));
+        self.fx_items.sort_unstable_by_key(|i| i.shape);
         let [solid, glass, effects] = &mut self.runs;
         runs_of(&self.items, solid);
         runs_of(&self.glass_items, glass);

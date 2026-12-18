@@ -1450,97 +1450,93 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
 /// The think stage: each bot whose turn it is thinks.
 pub fn think(world: &mut World) {
     let mut minds = std::mem::take(&mut world.bots.minds);
-    let hostiles: Vec<PersonId> = minds
-        .iter()
-        .filter(|(_, m)| m.hostile)
-        .map(|(p, _)| *p)
-        .collect();
-    let grenades: Vec<(Vec3, f32)> = world
-        .items
-        .iter()
-        .filter(|(id, item)| {
-            item.lit.is_some()
-                && world
-                    .def(*id)
-                    .and_then(|d| d.grenade())
-                    .is_some_and(|g| g.kind == crate::content::items::GrenadeKind::Frag)
-        })
-        .filter_map(|(_, item)| world.physics.body(item.body?))
-        .map(|b| (b.middle(), b.linear().length()))
-        .collect();
-    let mut claims: Vec<(PersonId, bool, Vec2)> = minds
-        .iter()
-        .filter_map(|(id, m)| {
-            let up = world
-                .people
-                .get(*id)
-                .is_some_and(|p| p.condition() == Condition::Up);
-            up.then(|| Some((*id, m.hostile, m.cover?.at))).flatten()
-        })
-        .collect();
-    let mut hostile_active = 0usize;
-    let mut hostile_flankers = 0usize;
-    for (id, m) in &minds {
-        if m.hostile
-            && world
-                .people
-                .get(*id)
-                .is_some_and(|p| p.condition() == Condition::Up)
-            && matches!(m.plan, Plan::Fight | Plan::Search)
-        {
-            hostile_active += 1;
-            if m.role_flank {
-                hostile_flankers += 1;
+    if minds.is_empty() {
+        return;
+    }
+    let any_due = (0u64..minds.len() as u64).any(|i| (world.steps + i).is_multiple_of(THINK_EVERY));
+    if any_due {
+        let mut hostiles = Vec::new();
+        let mut claims = Vec::new();
+        let mut hostile_active = 0usize;
+        let mut hostile_flankers = 0usize;
+        for (id, m) in &minds {
+            if m.hostile {
+                hostiles.push(*id);
+            }
+            if world.people.get(*id).is_some_and(|p| p.condition() == Condition::Up) {
+                if let Some(spot) = m.cover {
+                    claims.push((*id, m.hostile, spot.at));
+                }
+                if m.hostile && matches!(m.plan, Plan::Fight | Plan::Search) {
+                    hostile_active += 1;
+                    hostile_flankers += usize::from(m.role_flank);
+                }
             }
         }
-    }
-    let mut peer_claimed = Vec::new();
-    for (i, (me, mind)) in (0u64..).zip(minds.iter_mut()) {
-        if !(world.steps + i).is_multiple_of(THINK_EVERY) {
-            continue;
-        }
-        // Only those on their feet think; the fallen mean nothing.
-        match world.people.get_mut(*me) {
-            Some(p) if p.condition() == Condition::Up => {}
-            Some(p) => {
-                p.intent = Intent {
-                    aim: p.intent.aim,
-                    ..Intent::default()
-                };
+        let grenades: Vec<(Vec3, f32)> = world
+            .items
+            .iter()
+            .filter(|(id, item)| {
+                item.lit.is_some()
+                    && world
+                        .def(*id)
+                        .and_then(|d| d.grenade())
+                        .is_some_and(|g| g.kind == crate::content::items::GrenadeKind::Frag)
+            })
+            .filter_map(|(_, item)| world.physics.body(item.body?))
+            .map(|b| (b.middle(), b.linear().length()))
+            .collect();
+        let mut peer_claimed = Vec::new();
+        for (i, (me, mind)) in (0u64..).zip(minds.iter_mut()) {
+            if !(world.steps + i).is_multiple_of(THINK_EVERY) {
                 continue;
             }
-            None => continue,
-        }
-        peer_claimed.clear();
-        for &(other, h, pos) in &claims {
-            if other != *me && h == mind.hostile {
-                peer_claimed.push(pos);
+            // Only those on their feet think; the fallen mean nothing.
+            match world.people.get_mut(*me) {
+                Some(p) if p.condition() == Condition::Up => {}
+                Some(p) => {
+                    p.intent = Intent {
+                        aim: p.intent.aim,
+                        ..Intent::default()
+                    };
+                    continue;
+                }
+                None => continue,
             }
-        }
-        let was_flank = mind.role_flank;
-        let ctx = Context {
-            hostiles: &hostiles,
-            grenades: &grenades,
-            claimed: &peer_claimed,
-            squad_active: if mind.hostile { hostile_active } else { 0 },
-            squad_flankers: if mind.hostile { hostile_flankers } else { 0 },
-        };
-        thought(world, (*me, mind), &ctx);
-        if mind.hostile && mind.role_flank != was_flank {
-            if mind.role_flank {
-                hostile_flankers += 1;
-            } else {
-                hostile_flankers = hostile_flankers.saturating_sub(1);
+            peer_claimed.clear();
+            for &(other, h, pos) in &claims {
+                if other != *me && h == mind.hostile {
+                    peer_claimed.push(pos);
+                }
             }
-        }
-        claims.retain(|(id, _, _)| *id != *me);
-        if let Some(spot) = mind.cover {
-            claims.push((*me, mind.hostile, spot.at));
+            let was_flank = mind.role_flank;
+            let ctx = Context {
+                hostiles: &hostiles,
+                grenades: &grenades,
+                claimed: &peer_claimed,
+                squad_active: if mind.hostile { hostile_active } else { 0 },
+                squad_flankers: if mind.hostile { hostile_flankers } else { 0 },
+            };
+            thought(world, (*me, mind), &ctx);
+            if mind.hostile && mind.role_flank != was_flank {
+                if mind.role_flank {
+                    hostile_flankers += 1;
+                } else {
+                    hostile_flankers = hostile_flankers.saturating_sub(1);
+                }
+            }
+            claims.retain(|(id, _, _)| *id != *me);
+            if let Some(spot) = mind.cover {
+                claims.push((*me, mind.hostile, spot.at));
+            }
         }
     }
     // Between its thoughts a bot's trigger stays as it left it: a hostile
     // the picture has lost since lets go now (`may_fire`).
-    for &h in &hostiles {
+    for &(h, ref m) in &minds {
+        if !m.hostile {
+            continue;
+        }
         let held = world.people.get(h).is_some_and(|p| p.intent.trigger);
         if held
             && !super::may_fire(world, h)

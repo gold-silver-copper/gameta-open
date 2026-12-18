@@ -7,15 +7,8 @@ use serde_json::Value;
 
 // ---------------------------------------------------------------- XML
 
-/// The contents of every `<name>` element in `s` (attributes allowed),
-/// in order. Elements of the same name must not nest (true of the FAA's
-/// files); a self-closed `<name/>` is empty.
-pub fn elements<'a>(s: &'a str, name: &str) -> Vec<&'a str> {
-    let open = format!("<{name}");
-    let close = format!("</{name}>");
-    let mut out = Vec::new();
-    let mut rest = s;
-    while let Some(i) = rest.find(&open) {
+fn next_element<'a>(mut rest: &'a str, open: &str, close: &str) -> Option<(&'a str, &'a str)> {
+    while let Some(i) = rest.find(open) {
         let after = rest.get(i + open.len()..).unwrap_or("");
         // `<nameX` is another element.
         match after.chars().next() {
@@ -25,16 +18,31 @@ pub fn elements<'a>(s: &'a str, name: &str) -> Vec<&'a str> {
                 continue;
             }
         }
-        let Some(gt) = after.find('>') else { break };
+        let gt = after.find('>')?;
         if after.get(..gt).is_some_and(|h| h.ends_with('/')) {
-            out.push("");
-            rest = after.get(gt + 1..).unwrap_or("");
-            continue;
+            return Some(("", after.get(gt + 1..).unwrap_or("")));
         }
         let body = after.get(gt + 1..).unwrap_or("");
-        let Some(end) = body.find(&close) else { break };
-        out.push(body.get(..end).unwrap_or(""));
-        rest = body.get(end + close.len()..).unwrap_or("");
+        let end = body.find(close)?;
+        return Some((
+            body.get(..end).unwrap_or(""),
+            body.get(end + close.len()..).unwrap_or(""),
+        ));
+    }
+    None
+}
+
+/// The contents of every `<name>` element in `s` (attributes allowed),
+/// in order. Elements of the same name must not nest (true of the FAA's
+/// files); a self-closed `<name/>` is empty.
+pub fn elements<'a>(s: &'a str, name: &str) -> Vec<&'a str> {
+    let open = format!("<{name}");
+    let close = format!("</{name}>");
+    let mut out = Vec::new();
+    let mut rest = s;
+    while let Some((body, next)) = next_element(rest, &open, &close) {
+        out.push(body);
+        rest = next;
     }
     out
 }
@@ -42,7 +50,10 @@ pub fn elements<'a>(s: &'a str, name: &str) -> Vec<&'a str> {
 /// The text of the first `<name>` in `s`, unescaped and trimmed; none
 /// when missing or empty.
 pub fn text(s: &str, name: &str) -> Option<String> {
-    let t = unescape(elements(s, name).first()?.trim());
+    let open = format!("<{name}");
+    let close = format!("</{name}>");
+    let (body, _) = next_element(s, &open, &close)?;
+    let t = unescape(body.trim());
     (!t.is_empty()).then_some(t)
 }
 

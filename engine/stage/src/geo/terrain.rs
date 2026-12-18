@@ -238,57 +238,57 @@ impl GeoLayer for Terrain {
         let texel_m = tile_m(HTOP) / 256.0;
         let first = (height / (60.0 * texel_m)).log2().round().clamp(0.0, 10.0) as u32;
         let top = HTOP.saturating_sub(first).max(5);
-        let hwant: Vec<Option<Want<Vec<f32>>>> = (0..HLEVELS as u32)
-            .map(|i| {
-                let z = top.saturating_sub(2 * i);
-                (z >= 3).then(|| {
-                    let (la, lo) = ahead_of(g, heading, tile_m(z) * 0.9);
-                    Want {
-                        pyramid: &TERRARIUM,
-                        lat: la,
-                        lon: lo,
-                        zoom: z,
-                    }
-                })
+        let hwant: [Option<Want<Vec<f32>>>; HLEVELS] = std::array::from_fn(|i| {
+            let z = top.saturating_sub(2 * i as u32);
+            (z >= 3).then(|| {
+                let (la, lo) = ahead_of(g, heading, tile_m(z) * 0.9);
+                Want {
+                    pyramid: &TERRARIUM,
+                    lat: la,
+                    lon: lo,
+                    zoom: z,
+                }
             })
-            .collect();
+        });
         // Imagery: about a texel a pixel straight down at the finest.
         let itop = (16.0 - 0.5 * (height.max(400.0) / 400.0).log2())
             .round()
             .clamp(10.0, 16.0) as u32;
-        let iwant: Vec<Option<Want<_>>> = (0..ILEVELS as u32)
-            .map(|i| {
-                let z = itop.saturating_sub(i);
-                (z >= 3).then(|| {
-                    let (la, lo) = ahead_of(g, heading, tile_m(z) * 1.4);
-                    Want {
-                        pyramid: imagery_source(la, lo, z),
-                        lat: la,
-                        lon: lo,
-                        zoom: z,
-                    }
-                })
-            })
-            .collect();
-        // The lights at their finest (zoom 8, about 500 m) round the
-        // camera, and two coarser windows out to the horizon.
-        let lwant: Vec<Option<Want<_>>> = (0..LLEVELS as u32)
-            .map(|i| {
-                let z = BLACK_MARBLE.max_zoom - 2 * i;
-                let (la, lo) = ahead_of(g, heading, tile_m(z) * 0.9);
-                Some(Want {
-                    pyramid: &BLACK_MARBLE,
+        let iwant: [Option<Want<_>>; ILEVELS] = std::array::from_fn(|i| {
+            let z = itop.saturating_sub(i as u32);
+            (z >= 3).then(|| {
+                let (la, lo) = ahead_of(g, heading, tile_m(z) * 1.4);
+                Want {
+                    pyramid: imagery_source(la, lo, z),
                     lat: la,
                     lon: lo,
                     zoom: z,
-                })
+                }
             })
-            .collect();
+        });
+        // The lights at their finest (zoom 8, about 500 m) round the
+        // camera, and two coarser windows out to the horizon.
+        let lwant: [Option<Want<_>>; LLEVELS] = std::array::from_fn(|i| {
+            let z = BLACK_MARBLE.max_zoom - 2 * i as u32;
+            let (la, lo) = ahead_of(g, heading, tile_m(z) * 0.9);
+            Some(Want {
+                pyramid: &BLACK_MARBLE,
+                lat: la,
+                lon: lo,
+                zoom: z,
+            })
+        });
         let mut budget = UPLOADS;
         let until = cx.upload_until;
-        let hlv = self.heights.update(cx.gpu, &hwant, &mut budget, until);
-        let llv = self.night.update(cx.gpu, &lwant, &mut budget, until);
-        let ilv = self.imagery.update(cx.gpu, &iwant, &mut budget, until);
+        let mut hlv = [LevelU::NONE; HLEVELS];
+        let mut llv = [LevelU::NONE; LLEVELS];
+        let mut ilv = [LevelU::NONE; ILEVELS];
+        self.heights
+            .update_into(cx.gpu, &hwant, &mut budget, until, &mut hlv);
+        self.night
+            .update_into(cx.gpu, &lwant, &mut budget, until, &mut llv);
+        self.imagery
+            .update_into(cx.gpu, &iwant, &mut budget, until, &mut ilv);
         // The rings: to past the horizon over mountains.
         let horizon = (2.0 * EARTH_M * height).sqrt() + (2.0 * EARTH_M * 3000.0).sqrt();
         let reach = horizon * 1.1 / (EARTH_M * coslat);
@@ -333,15 +333,9 @@ impl GeoLayer for Terrain {
         for (slot, r) in u.rings.iter_mut().zip(&rings) {
             *slot = r.map(|v| v as f32);
         }
-        for (slot, v) in u.hlv.iter_mut().zip(hlv) {
-            *slot = v.centred(lat, lon);
-        }
-        for (slot, v) in u.ilv.iter_mut().zip(ilv) {
-            *slot = v.centred(lat, lon);
-        }
-        for (slot, v) in u.llv.iter_mut().zip(llv) {
-            *slot = v.centred(lat, lon);
-        }
+        u.hlv = hlv.map(|v| v.centred(lat, lon));
+        u.ilv = ilv.map(|v| v.centred(lat, lon));
+        u.llv = llv.map(|v| v.centred(lat, lon));
         cx.gpu
             .queue
             .write_buffer(&self.buf, 0, bytemuck::bytes_of(&u));

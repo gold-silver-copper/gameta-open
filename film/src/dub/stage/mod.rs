@@ -14,7 +14,7 @@ mod screens;
 use super::compose::{Cues, Kind};
 use super::hear::Hear;
 use super::player::{BANDS, WAVE};
-use crate::sets::terminal::{self as film, tty};
+use crate::sets::terminal::{self as film, HDR, Uniform, hdr_target, pass, storage, tty, uniform_buffer};
 use gpu::Gpu;
 
 const LAB: &str = include_str!("lab.wgsl");
@@ -31,22 +31,6 @@ fn parts(tail: &'static str) -> Vec<&'static str> {
     vec![film::CORE, film::MODELS, film::SCENES.first().copied().unwrap_or(""), LAB, GLUE, tail]
 }
 
-const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-
-/// The film's uniform (core.wgsl `U`).
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Uniform {
-    res: [f32; 2],
-    out: [f32; 2],
-    t: f32,
-    len: f32,
-    scene: f32,
-    bpm: f32,
-    fx_in: f32,
-    fx_out: f32,
-    pad: [f32; 2],
-}
 
 /// comp.wgsl's uniform.
 #[repr(C)]
@@ -117,6 +101,7 @@ pub struct Stage {
     /// Which trail texture this frame writes.
     flip: usize,
     base: Vec<u32>,
+    words: Vec<u32>,
     screens: screens::Screens,
     waves: [[f32; WAVE]; HISTORY],
     rows: [[f32; BANDS]; ROWS],
@@ -134,52 +119,6 @@ pub struct Stage {
     shot_start: f32,
 }
 
-fn uniform_buffer(gpu: &Gpu, label: &str, size: usize) -> wgpu::Buffer {
-    gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: size as u64,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
-}
-
-fn storage(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true }, has_dynamic_offset: false, min_binding_size: None },
-        count: None,
-    }
-}
-
-fn hdr_target() -> wgpu::ColorTargetState {
-    wgpu::ColorTargetState { format: HDR, blend: None, write_mask: wgpu::ColorWrites::ALL }
-}
-
-fn pass(encoder: &mut wgpu::CommandEncoder, label: &str, views: &[&wgpu::TextureView], pipeline: &wgpu::RenderPipeline, bind: &wgpu::BindGroup) {
-    let attachments: Vec<Option<wgpu::RenderPassColorAttachment>> = views
-        .iter()
-        .map(|view| {
-            Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-            })
-        })
-        .collect();
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(label),
-        color_attachments: &attachments,
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
-    pass.set_pipeline(pipeline);
-    pass.set_bind_group(0, bind, &[]);
-    pass.draw(0..3, 0..1);
-}
 
 /// A pass's pipeline over the whole picture: `module`'s `vs` and `fs`
 /// into `targets`, its override constants set.
@@ -288,6 +227,7 @@ impl Stage {
             sized: None,
             flip: 0,
             base: film::base(),
+            words: Vec::new(),
             screens: screens::Screens::new(),
             waves: [[0.0; WAVE]; HISTORY],
             rows: [[0.0; BANDS]; ROWS],
@@ -426,8 +366,8 @@ impl Stage {
         }
         gpu.queue.write_buffer(&self.au, 0, bytemuck::cast_slice(&au));
         let grids = self.screens.grids(h, &self.shown, f.cues, f.name, f.dt);
-        let words = tty::buffer(&self.base, &grids);
-        gpu.queue.write_buffer(&self.text, 0, bytemuck::cast_slice(&words));
+        tty::write_into(&self.base, &grids, &mut self.words);
+        gpu.queue.write_buffer(&self.text, 0, bytemuck::cast_slice(&self.words));
         let comp = Comp {
             res: size.map(|v| v as f32),
             trail: if cut_now { 0.0 } else { 0.5 + 0.3 * drop + 0.15 * h.build },

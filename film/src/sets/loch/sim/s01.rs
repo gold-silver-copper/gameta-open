@@ -34,7 +34,6 @@ impl super::Sim for Lens {
         let beta = (sweep(t, len).abs() / (D_L + D_LS)).atan();
         self.u = (beta / theta_e()).max(1e-4);
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let u = self.u;
         let q = (u * u + 4.0).sqrt();

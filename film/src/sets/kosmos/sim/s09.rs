@@ -105,7 +105,6 @@ impl super::Sim for Blast {
         self.t = t;
         self.len = len;
     }
-    fn data(&self, _out: &mut [f32]) {}
     fn metrics(&self) -> super::Metrics {
         let f = self.front();
         let since = if self.t > BOUNCE { self.t - BOUNCE } else { 99.0 };

@@ -1,7 +1,7 @@
 //! A two-bar drum pocket and a four-bar harmonic loop. The short hook
 //! leaves the downbeat to the kick and the moving low voice. On the return
 //! the kick pattern flips and the hat rolls turn around.
-use crate::draw::{Decision, Group, Takes};
+use crate::draw::{Group, Takes};
 use crate::form::{Line, Placed, sections};
 use crate::score::{
     Bpm, Chart, Desk, Glide, GroupStrip, Kit, KitStrips, Out, Pads, Pitch, Pump, Score, Section,
@@ -41,41 +41,13 @@ impl Group for TrapGroup {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum D {
-    Tempo,
-    Length,
-    Key,
-    Answer,
-    Hat,
-    Swing,
-    Pocket,
-    Slide,
-    Room,
-}
-impl Decision for D {
-    type Group = TrapGroup;
-    fn group(self) -> TrapGroup {
-        match self {
-            Self::Tempo | Self::Length => TrapGroup::Form,
-            Self::Key | Self::Answer => TrapGroup::Harmony,
-            Self::Hat | Self::Swing | Self::Pocket => TrapGroup::Drums,
-            Self::Slide => TrapGroup::Bass,
-            Self::Room => TrapGroup::Mix,
-        }
-    }
-    fn name(self) -> &'static str {
-        match self {
-            Self::Tempo => "tempo",
-            Self::Length => "length",
-            Self::Key => "key",
-            Self::Answer => "answer",
-            Self::Hat => "hat",
-            Self::Swing => "swing",
-            Self::Pocket => "pocket",
-            Self::Slide => "slide",
-            Self::Room => "room",
-        }
+crate::draw::decisions! {
+    pub enum D (TrapGroup) {
+        Form => { Tempo => "tempo", Length => "length" },
+        Harmony => { Key => "key", Answer => "answer" },
+        Drums => { Hat => "hat", Swing => "swing", Pocket => "pocket" },
+        Bass => { Slide => "slide" },
+        Mix => { Room => "room" },
     }
 }
 

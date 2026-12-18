@@ -3,26 +3,33 @@
 
 use crate::app::App;
 
+/// The aircraft's type in words from a pre-fetched info lookup, best source first.
+pub(crate) fn type_words_with(
+    a: &skyfeeds::aircraft::Aircraft,
+    info: &skyfeeds::lookup::Answer<skyfeeds::lookup::AircraftInfo>,
+) -> Option<String> {
+    info.known()
+        .and_then(|i| match (&i.manufacturer, &i.type_name) {
+            (Some(m), Some(t)) if !t.starts_with(m.as_str()) => Some(format!("{m} {t}")),
+            (_, Some(t)) => Some(t.clone()),
+            _ => None,
+        })
+        .or_else(|| {
+            a.type_code
+                .as_deref()
+                .and_then(skyfeeds::words::type_name)
+                .map(String::from)
+        })
+        .or_else(|| a.type_name.clone())
+        .or_else(|| a.type_code.clone())
+}
+
 impl App {
     /// The aircraft's type in words, best source first.
     pub fn type_words(&self, h: u32) -> Option<String> {
         let tr = self.track(h)?;
-        let a = &tr.now;
         let info = self.feeds.aircraft_info(h);
-        info.known()
-            .and_then(|i| match (&i.manufacturer, &i.type_name) {
-                (Some(m), Some(t)) if !t.starts_with(m.as_str()) => Some(format!("{m} {t}")),
-                (_, Some(t)) => Some(t.clone()),
-                _ => None,
-            })
-            .or_else(|| {
-                a.type_code
-                    .as_deref()
-                    .and_then(skyfeeds::words::type_name)
-                    .map(String::from)
-            })
-            .or_else(|| a.type_name.clone())
-            .or(a.type_code.clone())
+        type_words_with(&tr.now, &info)
     }
 
     /// One line on a flight: "Boeing 737-800, Oakland to San Diego,
@@ -39,7 +46,9 @@ impl App {
             parts.push(t);
         }
         if let Some(r) = self.route_of(tr) {
-            let name = |p: &skyfeeds::lookup::Place| p.city.clone().unwrap_or(p.name.clone());
+            fn name(p: &skyfeeds::lookup::Place) -> &str {
+                p.city.as_deref().unwrap_or(&p.name)
+            }
             parts.push(format!("{} to {}", name(&r.origin), name(&r.destination)));
         }
         let speed = a
@@ -75,19 +84,16 @@ impl App {
     /// diverting).
     pub fn phase_words(&self, h: u32) -> Option<String> {
         let mut r = self.reading(h)?;
+        let tr = self.track(h);
         // A diversion is judged against the route on file; when that route
         // does not fit this flight (a reused callsign), there is none.
-        if self.track(h).is_some_and(|t| self.route_of(t).is_none()) {
+        if tr.is_some_and(|t| self.route_of(t).is_none()) {
             r.diverting = None;
         }
-        let alt = self
-            .track(h)
-            .map(|t| self.settings.units.alt(t.at(self.now).alt));
+        let alt = tr.map(|t| self.settings.units.alt(t.at(self.now).alt));
         // A helicopter circling (police, news, medical) isn't holding for
         // a runway: say it circles.
-        let heli = self
-            .track(h)
-            .is_some_and(|t| crate::convert::is_helicopter(t));
+        let heli = tr.is_some_and(|t| crate::convert::is_helicopter(t));
         let mut s = if heli && r.turns.abs() >= 0.9 {
             format!(
                 "circling ({:.0} turns in 15 minutes)",
@@ -157,8 +163,8 @@ impl App {
             let city = r
                 .destination
                 .city
-                .clone()
-                .unwrap_or(r.destination.icao.clone());
+                .as_deref()
+                .unwrap_or(&r.destination.icao);
             why.push(format!(
                 "poor weather at {city} ({})",
                 skyfeeds::words::category_meaning(cat)
@@ -241,12 +247,8 @@ impl App {
         heading: f64,
     ) -> Option<(f64, f64, (skyfeeds::gfs::Level, skyfeeds::gfs::Level))> {
         let w = self.feeds.winds()?.wind_at(alt, pos.lat, pos.lon)?;
-        let to = w.from + 180.0;
-        Some((
-            w.speed * (to - heading).to_radians().cos(),
-            w.speed * (to - heading).to_radians().sin(),
-            w.between,
-        ))
+        let (sin, cos) = (w.from + 180.0 - heading).to_radians().sin_cos();
+        Some((w.speed * cos, w.speed * sin, w.between))
     }
 }
 

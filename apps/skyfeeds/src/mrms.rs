@@ -47,6 +47,7 @@ impl Product {
             // MRMS marks reflectivity -999 where no radar sees and -99 for
             // no echo; rain rate -3 where none sees.
             None => 0,
+            Some(x) if !x.is_finite() => 0,
             Some(x) if self.is_dbz() && x <= -900.0 => 0,
             Some(x) if self.is_dbz() && x <= -90.0 => 1,
             Some(x) if self.is_dbz() => ((x + 33.0) * 2.0).round().clamp(2.0, 255.0) as u8,
@@ -100,13 +101,11 @@ impl Mrms {
     /// the reflectivity that gives them, Marshall-Palmer); clear and
     /// unseen air transparent.
     pub fn render(&self, b: Bounds, w: usize, h: usize) -> Rgba {
-        let lut: Vec<[u8; 4]> = (0..=255u8)
-            .map(|c| match self.product.decode(c) {
-                None => [0; 4],
-                Some(v) if self.product.is_dbz() => radar_rgba(v),
-                Some(r) => radar_rgba(rain_dbz(r)),
-            })
-            .collect();
+        let lut: [[u8; 4]; 256] = std::array::from_fn(|c| match self.product.decode(c as u8) {
+            None => [0; 4],
+            Some(v) if self.product.is_dbz() => radar_rgba(v),
+            Some(r) => radar_rgba(rain_dbz(r)),
+        });
         let mut img = Rgba::new(w as u32, h as u32);
         for ((lat, lon), px) in b.pixels(w, h).zip(img.pixels.as_chunks_mut::<4>().0) {
             if let Some(c) = self
@@ -172,9 +171,17 @@ pub fn decode(product: Product, time: f64, grib2: &[u8]) -> Result<Mrms, String>
 /// When a map was made, from its key (`..._20261115-065042.grib2.gz`).
 pub fn key_time(key: &str) -> Option<f64> {
     let s = key.rsplit('_').next()?.get(0..15)?;
-    let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
-    let days = crate::astro::days_from_civil(n(0, 4)?, n(4, 6)? as u32, n(6, 8)? as u32);
-    Some(days as f64 * 86_400.0 + (n(9, 11)? * 3600 + n(11, 13)? * 60 + n(13, 15)?) as f64)
+    if s.as_bytes().get(8) != Some(&b'-') {
+        return None;
+    }
+    let n = |a: usize, b: usize| s.get(a..b)?.parse::<u32>().ok();
+    let (y, m, d) = (n(0, 4)? as i64, n(4, 6)?, n(6, 8)?);
+    let (hh, mm, ss) = (n(9, 11)?, n(11, 13)?, n(13, 15)?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || hh > 23 || mm > 59 || ss > 60 {
+        return None;
+    }
+    let days = crate::astro::days_from_civil(y, m, d);
+    Some(days as f64 * 86_400.0 + f64::from(hh * 3600 + mm * 60 + ss))
 }
 
 fn day_of(t: f64) -> String {
@@ -334,5 +341,8 @@ mod tests {
         assert_eq!(t, crate::astro::iso_unix("2026-11-15T06:48:00Z"));
         assert_eq!(hms(t.unwrap()), "064800");
         assert_eq!(day_of(t.unwrap()), "20261115");
+        assert_eq!(key_time("MRMS_bad_20261399-999999.grib2.gz"), None);
+        assert_eq!(Product::Composite.encode(Some(f32::NAN)), 0);
+        assert_eq!(Product::PrecipRate.encode(Some(f32::INFINITY)), 0);
     }
 }
