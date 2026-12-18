@@ -852,7 +852,7 @@ mod injury_tests {
 
     fn patient() -> (World, PersonId) {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../games/gunfight/assets/data");
+            .join("../../assets/data");
         let content = std::sync::Arc::new(crate::Content::load(&data).unwrap());
         let physics = Physics::new(
             content.materials.clone(), content.surfaces.clone(),

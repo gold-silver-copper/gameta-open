@@ -905,7 +905,7 @@ mod tests {
     #[test]
     fn swinging_a_leaf_opens_the_path_and_removes_its_reflection() {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../games/gunfight/assets/data");
+            .join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
         let physics = voxphys::Physics::new(
             content.materials.clone(), content.surfaces.clone(),
@@ -932,7 +932,7 @@ mod tests {
     #[test]
     fn rain_masks_a_walk_but_not_a_sprint_or_a_sheltered_listener() {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../games/gunfight/assets/data");
+            .join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
         let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
         let concrete = content.materials.id("concrete").unwrap();

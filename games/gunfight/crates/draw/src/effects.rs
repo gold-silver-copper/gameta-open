@@ -1363,7 +1363,7 @@ mod tests {
     #[test]
     fn tile_strikes_throw_bounded_chips_that_settle_on_the_floor() {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../games/gunfight/assets/data");
+            .join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
         let look = Look::load().unwrap();
         let physics = voxphys::Physics::new(

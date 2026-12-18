@@ -1119,7 +1119,7 @@ mod tests {
     #[test]
     fn routing_uses_the_same_step_threshold_as_npcs_and_separate_injury_signals() {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../games/gunfight/assets/data");
+            .join("../../assets/data");
         let content = Arc::new(gunfight_sim::Content::load(&data).unwrap());
         let mut world = gunfight_sim::map::world(content, 4, Some("cqb")).unwrap();
         let me = world.player.unwrap();
@@ -1174,7 +1174,7 @@ mod tests {
     fn sandbox_shot_reaches_the_mix_and_the_ears_recover() {
         use gunfight_sim::map::sandbox::{Opening, encounter};
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../games/gunfight/assets/data");
+            .join("../../assets/data");
         let content = Arc::new(gunfight_sim::Content::load(&data).unwrap());
         for (site, seed) in [("home", 21), ("warehouse", 56)] {
             let mut world = encounter(content.clone(), seed, site, "kit.defender",
@@ -1899,7 +1899,7 @@ mod tests {
         let content = std::sync::Arc::new(
             gunfight_sim::content::Content::load(
                 &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../../games/gunfight/assets/data"),
+                    .join("../../assets/data"),
             )
             .expect("load content"),
         );

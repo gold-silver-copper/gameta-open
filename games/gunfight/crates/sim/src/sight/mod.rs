@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn both_sides_lose_distant_targets_in_fog_and_need_a_light_at_night() {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../games/gunfight/assets/data");
+            .join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
         let physics = Physics::new(
             content.materials.clone(), content.surfaces.clone(),

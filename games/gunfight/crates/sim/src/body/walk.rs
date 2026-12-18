@@ -832,7 +832,7 @@ mod tests {
     fn trauma_changes_distinct_physical_limits_at_equal_hp() {
         use super::super::Part;
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../games/gunfight/assets/data");
+            .join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
         let physics = voxphys::Physics::new(
             content.materials.clone(), content.surfaces.clone(),
