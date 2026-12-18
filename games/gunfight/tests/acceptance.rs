@@ -1208,11 +1208,19 @@ fn d1_authored_furniture_vs_bare_wood_and_residual_damage() {
         "D1: shot penetrating bare wood door must deal strictly positive attenuated residual damage ({dmg_door:.2} vs open {dmg_open:.2})"
     );
 
-    // 2. Authored searchable furniture fixture (wardrobe/cabinet/crate) from a fresh generated site.
+    // 2. Authored searchable furniture fixture (wardrobe/cabinet/crate) from a fresh generated campaign stage.
     let mut found_fixture = false;
-    for (site, seed) in [("home", 142), ("office", 143), ("warehouse", 144)] {
-        let (mut wf, me_f) = fresh_site(&data, seed, site, "kit.operator", 0, Opening::Defend).unwrap();
-        for _ in 0..10 {
+    for seed in 1u32..=12 {
+        let day = &gunfight_sim::campaign::journey(seed).days[0];
+        let Ok((mut wf, _stage)) = gunfight_sim::campaign::stage::build(
+            &data,
+            day,
+            gunfight_sim::campaign::stage::Terms::default(),
+        ) else {
+            continue;
+        };
+        let Some(me_f) = wf.player else { continue };
+        for _ in 0..4 {
             wf.step();
         }
         let fixture_spot = wf.items.iter().find_map(|(_, it)| match it.place {
@@ -1223,12 +1231,17 @@ fn d1_authored_furniture_vs_bare_wood_and_residual_damage() {
                 (0..16).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0)).find_map(|d| {
                     let from = (c - d * dist).extend(z);
                     let to_back = (c + d * dist).extend(z);
+                    if wf.nav.cell(from.truncate()) != Cell::Open
+                        || wf.nav.cell(to_back.truncate()) != Cell::Open
+                    {
+                        return None;
+                    }
                     let dir = (to_back - from).normalize();
                     let span = (to_back - from).length();
                     let hits: Vec<_> = wf.physics.scene().walk_lazy((from, dir, span), |_| true).collect();
                     let first = hits.first()?;
                     let last = hits.last()?;
-                    (first.t_in > 0.15 && last.t_out < span - 0.35 && wf.nav.cell(to_back.truncate()) == Cell::Open)
+                    (first.t_in > 0.15 && last.t_out < span - 0.35)
                         .then_some((from, dir, last.t_out + 0.45))
                 })
             }
@@ -1238,13 +1251,13 @@ fn d1_authored_furniture_vs_bare_wood_and_residual_damage() {
             let dmg_furn = fire_at_target(&mut wf, me_f, from, dir, target_dist);
             assert!(
                 dmg_furn < dmg_open,
-                "D1 ({site}): authored furniture cover must attenuate or stop 5.56 round ({dmg_furn:.2} < open {dmg_open:.2})"
+                "D1 (seed {seed}): authored furniture cover must attenuate or stop 5.56 round ({dmg_furn:.2} < open {dmg_open:.2})"
             );
             found_fixture = true;
             break;
         }
     }
-    assert!(found_fixture, "D1: must find a real authored searchable furniture fixture on generated sites");
+    assert!(found_fixture, "D1: must find a real authored searchable furniture fixture on generated campaign stages");
 }
 
 /// C2 (live weapon fouling degrades handling; X servicing on a cocked fouled gun takes extra time,
@@ -1252,17 +1265,46 @@ fn d1_authored_furniture_vs_bare_wood_and_residual_damage() {
 #[test]
 fn c2_live_fouling_degrades_handling_and_rack_services_and_ejects_chambered_round() {
     let data = load_content().unwrap();
+    // Pick a fresh generated warehouse site where kit.operator spawns with a magazine-fed firearm.
+    let mag_seed = (41u32..100)
+        .find(|&s| {
+            fresh_site(&data, s, "warehouse", "kit.operator", 0, Opening::Defend)
+                .ok()
+                .and_then(|(w, me)| {
+                    let gun = items::in_hands(&w.items, me)?;
+                    let loaded = weapon::loaded(&w, me)?;
+                    (weapon::takes_magazine(&w, gun) && loaded.chambered && loaded.magazine.is_some_and(|(n, _)| n >= 10))
+                        .then_some(s)
+                })
+                .is_some()
+        })
+        .expect("must find a fresh warehouse seed with a magazine-fed operator firearm");
+
     let measure_rack = |shots_before: usize| -> (u32, u32, f32, f32, u32, u32) {
-        let (mut w, me) = fresh_site(&data, 112, "warehouse", "kit.operator", 0, Opening::Defend).unwrap();
+        let (mut w, me) = fresh_site(&data, mag_seed, "warehouse", "kit.operator", 0, Opening::Defend).unwrap();
         for _ in 0..10 {
             w.step();
         }
         let gun = items::in_hands(&w.items, me).expect("operator holds rifle");
-        // Fire live rounds to accumulate real weapon wear.
+        // Fire live rounds (reloading via real Act::Reload if magazine runs low) to accumulate real weapon wear.
         let mut fired = 0usize;
-        for step in 0..(shots_before * 10 + 30) {
+        for step in 0..(shots_before * 18 + 60) {
             if fired >= shots_before {
                 break;
+            }
+            let mag_left = weapon::loaded(&w, me).and_then(|l| l.magazine).map_or(0, |(n, _)| n);
+            if mag_left <= 2 && !tasks::busy(&w, me) {
+                w.people.get_mut(me).unwrap().intent.trigger = false;
+                w.people.get_mut(me).unwrap().intent.act = Some(Act::Reload { emergency: false });
+                w.step();
+                w.people.get_mut(me).unwrap().intent.act = None;
+                for _ in 0..300 {
+                    w.step();
+                    if !tasks::busy(&w, me) {
+                        break;
+                    }
+                }
+                continue;
             }
             w.people.get_mut(me).unwrap().intent.trigger = step % 6 < 2;
             w.step();
@@ -1276,11 +1318,12 @@ fn c2_live_fouling_degrades_handling_and_rack_services_and_ejects_chambered_roun
         for _ in 0..15 {
             w.step();
         }
+        // Ensure a live chambered round + at least one round in magazine before servicing.
+        let loaded_now = weapon::loaded(&w, me).expect("loaded state");
+        assert!(loaded_now.chambered, "C2: gun must be cocked with a chambered round before X servicing");
         let wear_before = w.items.get(gun).unwrap().wear;
         let cond_before = weapon::condition(&w, gun);
-        let rounds_before = weapon::loaded(&w, me).map_or(0, |l| {
-            u32::from(l.chambered) + l.magazine.map_or(0, |(n, _)| n)
-        });
+        let rounds_before = u32::from(loaded_now.chambered) + loaded_now.magazine.map_or(0, |(n, _)| n);
         let ground_ammo_before = w
             .items
             .iter()
