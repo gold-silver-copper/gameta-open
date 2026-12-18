@@ -1120,3 +1120,215 @@ fn a4_a5_x1_pcm_footstep_surfaces_and_combined_loss_stability() {
     assert!(fired, "X1: survivor must be able to re-arm and fire after interrupted treatment");
     assert!(sound.hearing_loss_s().is_finite() && sound.hearing_loss_s() >= 0.0);
 }
+
+/// D1 (authored furniture vs bare wood door penetration & residual damage on a target behind cover).
+#[test]
+fn d1_authored_furniture_vs_bare_wood_and_residual_damage() {
+    let data = load_content().unwrap();
+    let ammo = data
+        .items()
+        .filter_map(|(_, d)| d.ammo())
+        .find(|a| a.cartridge == "5.56x45")
+        .unwrap();
+
+    // Helper: spawn an unarmored target along `way` past an obstacle at `target_dist` and fire one 5.56 round.
+    let fire_at_target = |w: &mut World, shooter: PersonId, from: Vec3, way: Vec3, target_dist: f32| -> f32 {
+        let target_at = from.truncate() + way.truncate().normalize_or(Vec2::X) * target_dist;
+        let victim = gunfight_sim::body::spawn(w, target_at.extend(0.0), (-way.truncate()).to_angle());
+        walk::pose_one(w, victim);
+        let hp_before = w.people.get(victim).unwrap().health.hp;
+        w.rounds.push(Round {
+            at: from,
+            velocity: way * 820.0,
+            projectile: ammo.projectile(),
+            by: shooter,
+            age_s: 0.0,
+            seed: 141,
+            tracer: false,
+            hurt: Hurt::of(&data, ammo, 820.0),
+            passed: vec![],
+            cracked: false,
+        });
+        for _ in 0..8 {
+            w.step();
+        }
+        hp_before - w.people.get(victim).unwrap().health.hp
+    };
+
+    // 1. Unobstructed open-air baseline vs bare wood door on fresh generated office.
+    let (mut w_open, me_open) = fresh_site(&data, 141, "office", "kit.operator", 0, Opening::Defend).unwrap();
+    for _ in 0..10 {
+        w_open.step();
+    }
+    let start_open = w_open.people.get(me_open).unwrap().at.truncate();
+    let clear_dir = (0..24)
+        .map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 24.0))
+        .find(|&d| {
+            let from = (start_open + d * 0.45).extend(1.15);
+            w_open
+                .physics
+                .scene()
+                .walk_lazy((from, d.extend(0.0), 2.4), |_| true)
+                .next()
+                .is_none()
+        })
+        .expect("office must have a 2.4m clear line");
+    let dmg_open = fire_at_target(
+        &mut w_open,
+        me_open,
+        (start_open + clear_dir * 0.45).extend(1.15),
+        clear_dir.extend(0.0),
+        1.8,
+    );
+    assert!(dmg_open > 15.0, "D1: unobstructed 5.56 shot must inflict substantial damage ({dmg_open:.2})");
+
+    let (mut w_door, me_door) = fresh_site(&data, 141, "office", "kit.operator", 0, Opening::Defend).unwrap();
+    for _ in 0..10 {
+        w_door.step();
+    }
+    let p_door = w_door.people.get(me_door).unwrap();
+    let door_way = (p_door.intent.aim.extend(1.15) - p_door.at.truncate().extend(1.15)).normalize();
+    let door_from = p_door.at.truncate().extend(1.15) + door_way * 0.45;
+    let door_hit = w_door
+        .physics
+        .scene()
+        .walk_lazy((door_from, door_way, 6.0), |_| true)
+        .next()
+        .expect("defender aims at closed door");
+    let door_out = w_door
+        .physics
+        .scene()
+        .walk_lazy((door_from, door_way, 6.0), |o| o == door_hit.owner)
+        .last()
+        .unwrap()
+        .t_out;
+    let dmg_door = fire_at_target(&mut w_door, me_door, door_from, door_way, door_out + 0.65);
+    assert!(
+        dmg_door > 0.0 && dmg_door < dmg_open,
+        "D1: shot penetrating bare wood door must deal strictly positive attenuated residual damage ({dmg_door:.2} vs open {dmg_open:.2})"
+    );
+
+    // 2. Authored searchable furniture fixture (wardrobe/cabinet/crate) from a fresh generated site.
+    let mut found_fixture = false;
+    for (site, seed) in [("home", 142), ("office", 143), ("warehouse", 144)] {
+        let (mut wf, me_f) = fresh_site(&data, seed, site, "kit.operator", 0, Opening::Defend).unwrap();
+        for _ in 0..10 {
+            wf.step();
+        }
+        let fixture_spot = wf.items.iter().find_map(|(_, it)| match it.place {
+            Place::Fixture { at, half } => {
+                let c = at.truncate();
+                let z = (at.z.max(0.55)).min(1.15);
+                let dist = half.x.max(half.y) + 0.75;
+                (0..16).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0)).find_map(|d| {
+                    let from = (c - d * dist).extend(z);
+                    let to_back = (c + d * dist).extend(z);
+                    let dir = (to_back - from).normalize();
+                    let span = (to_back - from).length();
+                    let hits: Vec<_> = wf.physics.scene().walk_lazy((from, dir, span), |_| true).collect();
+                    let first = hits.first()?;
+                    let last = hits.last()?;
+                    (first.t_in > 0.15 && last.t_out < span - 0.35 && wf.nav.cell(to_back.truncate()) == Cell::Open)
+                        .then_some((from, dir, last.t_out + 0.45))
+                })
+            }
+            _ => None,
+        });
+        if let Some((from, dir, target_dist)) = fixture_spot {
+            let dmg_furn = fire_at_target(&mut wf, me_f, from, dir, target_dist);
+            assert!(
+                dmg_furn < dmg_open,
+                "D1 ({site}): authored furniture cover must attenuate or stop 5.56 round ({dmg_furn:.2} < open {dmg_open:.2})"
+            );
+            found_fixture = true;
+            break;
+        }
+    }
+    assert!(found_fixture, "D1: must find a real authored searchable furniture fixture on generated sites");
+}
+
+/// C2 (live weapon fouling degrades handling; X servicing on a cocked fouled gun takes extra time,
+/// ejects the chambered round onto the floor, and restores clean condition).
+#[test]
+fn c2_live_fouling_degrades_handling_and_rack_services_and_ejects_chambered_round() {
+    let data = load_content().unwrap();
+    let measure_rack = |shots_before: usize| -> (u32, u16, f32, f32, usize, usize) {
+        let (mut w, me) = fresh_site(&data, 112, "warehouse", "kit.operator", 0, Opening::Defend).unwrap();
+        for _ in 0..10 {
+            w.step();
+        }
+        let gun = items::in_hands(&w.items, me).expect("operator holds rifle");
+        // Fire live rounds to accumulate real weapon wear.
+        let mut fired = 0usize;
+        for step in 0..(shots_before * 10 + 30) {
+            if fired >= shots_before {
+                break;
+            }
+            w.people.get_mut(me).unwrap().intent.trigger = step % 6 < 2;
+            w.step();
+            fired += w
+                .events
+                .iter()
+                .filter(|e| matches!(e, Event::Shot { by, .. } if *by == me))
+                .count();
+        }
+        w.people.get_mut(me).unwrap().intent.trigger = false;
+        for _ in 0..15 {
+            w.step();
+        }
+        let wear_before = w.items.get(gun).unwrap().wear;
+        let cond_before = weapon::condition(&w, gun);
+        let rounds_before = weapon::loaded(&w, me).map_or(0, |l| {
+            usize::from(l.chambered) + l.magazine.map_or(0, |(n, _)| n)
+        });
+        let ground_ammo_before = w
+            .items
+            .iter()
+            .filter(|(_, it)| matches!(it.place, Place::Ground(_)) && data.item(it.def).is_some_and(|d| d.ammo().is_some()))
+            .count();
+
+        // Execute real Act::Rack (X key) on the already-cocked gun.
+        w.people.get_mut(me).unwrap().intent.act = Some(Act::Rack);
+        let mut rack_ticks = 0u32;
+        let mut started = false;
+        for step in 0..300 {
+            if step == 1 {
+                w.people.get_mut(me).unwrap().intent.act = None;
+            }
+            w.step();
+            if tasks::busy(&w, me) {
+                started = true;
+                rack_ticks += 1;
+            } else if started {
+                break;
+            }
+        }
+        assert!(started && rack_ticks > 0, "C2: Act::Rack must run");
+        let cond_after = weapon::condition(&w, gun);
+        let rounds_after = weapon::loaded(&w, me).map_or(0, |l| {
+            usize::from(l.chambered) + l.magazine.map_or(0, |(n, _)| n)
+        });
+        let ground_ammo_after = w
+            .items
+            .iter()
+            .filter(|(_, it)| matches!(it.place, Place::Ground(_)) && data.item(it.def).is_some_and(|d| d.ammo().is_some()))
+            .count();
+        assert_eq!(w.items.get(gun).unwrap().wear, 0, "C2: X servicing on cocked gun must clear wear");
+        assert!(
+            rounds_after + 1 == rounds_before && ground_ammo_after > ground_ammo_before,
+            "C2: servicing a cocked gun must eject the chambered round to the floor (loaded {rounds_before}->{rounds_after}, ground {ground_ammo_before}->{ground_ammo_after})"
+        );
+        (rack_ticks, wear_before, cond_before, cond_after, rounds_before, rounds_after)
+    };
+
+    let (clean_ticks, clean_wear, clean_cond, _, _, _) = measure_rack(0);
+    let (dirty_ticks, dirty_wear, dirty_cond, after_cond, _, _) = measure_rack(24);
+    assert_eq!(clean_wear, 0);
+    assert!((clean_cond - 1.0).abs() < 1e-4);
+    assert!(dirty_wear >= 20 && dirty_cond < 0.7, "C2: live firing must build real fouling (wear={dirty_wear}, cond={dirty_cond:.2})");
+    assert!(
+        dirty_ticks > clean_ticks + 10,
+        "C2: servicing a fouled gun must take measurably longer than cycling a clean gun ({dirty_ticks} vs {clean_ticks} ticks)"
+    );
+    assert!((after_cond - 1.0).abs() < 1e-4, "C2: servicing must restore full clean condition");
+}
