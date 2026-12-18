@@ -756,12 +756,12 @@ pub(crate) mod tests {
         let n = BAKE_SIZE;
         // A river along z = 0 whose half width grows from nothing to 2 m
         // over 2 km of x.
-        for i in 0..n * n {
+        for (i, texel) in world.rivers.texels.iter_mut().enumerate().take(n * n) {
             let at =
                 Vec2::new((i % n) as f32 + 0.5, (i / n) as f32 + 0.5) * CELL - WORLD_SIZE * 0.5;
             if at.y.abs() < 100.0 {
                 let half = (at.x / 1_000.0).clamp(0.0, 2.0);
-                world.rivers.texels[i] = [0.0, -at.y, half, at.y.abs()];
+                *texel = [0.0, -at.y, half, at.y.abs()];
             }
         }
         for k in 1..2_000 {

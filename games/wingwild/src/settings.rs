@@ -361,13 +361,12 @@ impl Settings {
             return pressed(Button::Key(key)) || self.pad_button(key).is_some_and(pressed);
         }
         let bound = self.profile.binding(key);
-        if pressed(Button::Key(key))
-            || (!directions.contains(&bound) && pressed(Button::Key(bound)))
-        {
-            return true;
-        }
+        let key_hit = pressed(Button::Key(key))
+            || (!directions.contains(&bound) && pressed(Button::Key(bound)));
         #[cfg(feature = "pads")]
-        if let Some(id) = self.pad {
+        if !key_hit
+            && let Some(id) = self.pad
+        {
             return PAD
                 .iter()
                 .zip(BUTTONS)
@@ -381,7 +380,7 @@ impl Settings {
                     direction == key && pressed(Button::Pad(id, b))
                 });
         }
-        false
+        key_hit
     }
     pub(crate) fn tap(&self, input: &Input, action: KeyCode) -> bool {
         let key = Button::Key(self.profile.binding(action));

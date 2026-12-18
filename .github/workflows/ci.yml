@@ -75,7 +75,8 @@ jobs:
           - shard: engine
             cmd: |
               cargo test \
-                -p gpu -p seed -p stage -p surf -p atlas-text -p tui -p ui -p view -p window -p work
+                -p seed -p stage -p surf -p atlas-text -p tui -p ui -p view -p window -p work
+              cargo test -p gpu -- --test-threads=1
           - shard: audio
             cmd: |
               cargo test \
