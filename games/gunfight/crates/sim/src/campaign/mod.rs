@@ -34,14 +34,14 @@ pub const DAYS: usize = 10;
 pub const KIT: &str = "kit.survivor";
 
 /// Which journey is made: the same days, places, objectives and order
-/// either way; how many people are still on the road differs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// either way; the garrison guards supply posts the column has stripped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Route {
     /// Ten days out as it is: the garrison holds every place.
     #[default]
     Garrison,
     /// After the column: most of the garrison has already gone through.
-    /// One rule and no other: every count of people the journey puts on
+    /// Every count of people the journey puts on
     /// a ground (a site's, a map's most, those who come after, the
     /// block's answer, what a pass takes off) is halved, rounded up.
     Column,
@@ -80,7 +80,7 @@ impl Route {
 }
 
 /// What a day asks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Goal {
     /// Everyone hostile out of the fight.
     Clear,
@@ -153,8 +153,8 @@ pub struct Journey {
     pub days: Vec<Day>,
 }
 
-/// The hour and sky a day is shown under: how the picture is graded and
-/// nothing else (nobody sees further or worse by it). `daylight` 0 night to
+/// The day's light and cloud supply both the picture's grade and the
+/// weather the combatants see through. `daylight` 0 night to
 /// 1 noon, `cloud` 0 clear to 1 overcast, `warmth` and `green` -1 to 1 as
 /// the calendar's weather has them; `indoors`: no rain or snow is drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -232,21 +232,35 @@ impl Day {
 }
 
 /// How many hold one map of day `number`, at most, and how far above their
-/// own tier they are armed: the one curve of a journey's difficulty,
-/// whatever its scenarios.
-fn strength(number: u8, goal: Goal, storeys: bool) -> (u8, f32) {
-    match number {
-        1 => (4, -0.4),
-        2 => (8, -0.3),
-        // A storey is a small map and there are more of them.
-        3 if storeys => (4, -0.2),
-        3 => (7, -0.2),
-        4..=9 => {
-            let most = if storeys { 4 } else { 6 + number / 2 + u8::from(goal == Goal::Clear) };
-            (most, -0.2 + 0.1 * f32::from(number - 4))
-        }
-        _ => (13, 0.5),
-    }
+/// own tier they are armed: day one is a packed military base (16 soldiers),
+/// every following day brings fewer enemies into tighter tactical fights,
+/// and day ten is always a pure 1v1 showdown.
+fn strength(number: u8, _goal: Goal, storeys: bool) -> (u8, f32) {
+    let most = match number {
+        1 => 16,
+        2 => 12,
+        // A storey is a small map and there are 2-3 storeys per block.
+        3 if storeys => 4,
+        3 => 10,
+        4 if storeys => 4,
+        4 => 8,
+        5 if storeys => 3,
+        5 => 7,
+        6 => 6,
+        7 => 5,
+        8 if storeys => 2,
+        8 => 4,
+        9 => 3,
+        _ => 1,
+    };
+    let gear = match number {
+        1 => 0.0,
+        2 => 0.05,
+        3 => 0.10,
+        4..=9 => 0.15 + 0.06 * f32::from(number - 4),
+        _ => 0.60,
+    };
+    (most, gear)
 }
 
 /// The days the road is under way: their jobs vary, and the pass is among
@@ -479,8 +493,18 @@ mod tests {
                 worst = day.gear;
             }
             assert_eq!(j.days[0].scenario.region, Region::Home);
+            assert!(j.days[0].sites.iter().all(|&s| s == "base"), "seed {seed}: day 1 must always be a military base");
+            assert_eq!(j.days[0].hostiles, 16, "seed {seed}: day 1 military base must be packed with soldiers");
             assert_eq!(j.days[2].goal, Goal::Recover);
+            let mut prev_open = u8::MAX;
+            for d in &j.days {
+                if d.floors == 1 {
+                    assert!(d.hostiles < prev_open, "seed {seed} day {}: enemy count must decrease ({} vs {prev_open})", d.number, d.hostiles);
+                    prev_open = d.hostiles;
+                }
+            }
             let last = &j.days[DAYS - 1];
+            assert_eq!(last.hostiles, 1, "seed {seed}: day 10 must always be 1v1");
             assert_eq!((last.goal, last.quarry), (Goal::Reach, j.way.name()), "seed {seed}");
             assert_eq!(last.scenario.toward, [j.way]);
         }

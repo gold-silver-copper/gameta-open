@@ -36,6 +36,10 @@
 //! shown until the next key or click. A deleted world leaves the list at
 //! once; if deleting failed, make the title again from what is kept.
 
+mod sandbox;
+pub use sandbox::{Ammo, Drill, Injury, Light, Setup, Sky};
+use sandbox::Field;
+
 use glam::{Vec2, vec2};
 use gunfight_draw::{Quad, text_width};
 use window::winit::keyboard::{Key, NamedKey};
@@ -96,6 +100,7 @@ pub enum Choice {
     /// Ten days out, a new journey.
     Days,
     Quick,
+    Sandbox(Setup),
     /// Quick play as picked: its seed (none: a fresh one) and its place (a
     /// theme, a street, block or town; none: drawn by the seed).
     Custom {
@@ -116,6 +121,8 @@ pub enum Choice {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Screen {
     Main,
+    Sandbox,
+    Equipment,
     Custom,
     Settings,
     New,
@@ -136,6 +143,10 @@ enum Act {
     Continue,
     Quick,
     Custom,
+    Sandbox,
+    Equipment,
+    Field(Field),
+    Launch,
     Place,
     Play,
     Settings,
@@ -205,6 +216,8 @@ pub struct Title {
     place: usize,
     /// Quick play's seed as typed; empty, a fresh one each time.
     quick_seed: String,
+    setup: Setup,
+    sandbox_seed: String,
     prefs: Prefs,
     most_scale: u32,
     error: Option<String>,
@@ -233,6 +246,8 @@ impl Title {
             places: DISTRICTS.map(str::to_owned).to_vec(),
             place: 0,
             quick_seed: String::new(),
+            setup: Setup::preset(Drill::Practice, seed),
+            sandbox_seed: seed.to_string(),
             prefs: Prefs::default(),
             most_scale: 1,
             error: None,
@@ -263,7 +278,9 @@ impl Title {
 
     /// The seed field of the screen shown.
     fn seed_mut(&mut self) -> &mut String {
-        if self.screen == Screen::Custom {
+        if self.screen == Screen::Sandbox {
+            &mut self.sandbox_seed
+        } else if self.screen == Screen::Custom {
             &mut self.quick_seed
         } else {
             &mut self.seed
@@ -294,6 +311,7 @@ impl Title {
             (false, false) => at.saturating_sub(1),
         };
         match act {
+            Act::Field(field) => self.setup.turn(field, up),
             Act::Place => self.place = step(self.place, self.places.len() + 1),
             Act::Volume => {
                 let at = ((self.prefs.volume * 10.0).round() as usize).min(10);
@@ -442,7 +460,7 @@ impl Title {
                 _ => {}
             },
             NamedKey::ArrowRight | NamedKey::ArrowLeft
-                if matches!(self.screen, Screen::Custom | Screen::Settings) =>
+                if matches!(self.screen, Screen::Custom | Screen::Settings | Screen::Sandbox | Screen::Equipment) =>
             {
                 let wrap = self.focus != Act::Volume;
                 self.turn(self.focus, *named == NamedKey::ArrowRight, wrap);
@@ -525,6 +543,8 @@ impl Title {
     fn back(&mut self) {
         match self.screen {
             Screen::Main => {}
+            Screen::Sandbox => self.show_main(Act::Sandbox),
+            Screen::Equipment => (self.screen, self.focus) = (Screen::Sandbox, Act::Equipment),
             Screen::Custom => self.show_main(Act::Custom),
             Screen::Settings => self.show_main(Act::Settings),
             Screen::New => self.show_main(Act::NewWorld),
@@ -579,6 +599,13 @@ impl Title {
             Act::Days => return Some(Choice::Days),
             Act::Quick => return Some(Choice::Quick),
             Act::Quit => return Some(Choice::Quit),
+            Act::Sandbox => (self.screen, self.focus) = (Screen::Sandbox, Act::Field(Field::Preset)),
+            Act::Equipment => (self.screen, self.focus) = (Screen::Equipment, Act::Field(Field::Kit)),
+            Act::Field(_) => self.turn(act, true, true),
+            Act::Launch => match self.sandbox_seed.parse() {
+                Ok(seed) => return Some(Choice::Sandbox(Setup { seed, ..self.setup })),
+                Err(_) => self.error = Some(SEED_RANGE.into()),
+            },
             Act::Custom => (self.screen, self.focus) = (Screen::Custom, Act::Place),
             Act::Settings => (self.screen, self.focus) = (Screen::Settings, Act::Volume),
             Act::Place | Act::Volume | Act::Motion | Act::Scale | Act::Contrast => {
@@ -671,6 +698,10 @@ impl Title {
                 "Ten maps, one life, one sitting, and a different road every time.".to_owned()
             }
             (Act::Quick, _) => "A random fight in a small world, thrown away after.".to_owned(),
+            (Act::Sandbox, _) => "Build and replay a fight. No saves or best times.".into(),
+            (Act::Field(field), _) => self.setup.hint(field).into(),
+            (Act::Equipment, _) => "Change your gear, wound and the opposition.".into(),
+            (Act::Launch, _) => "Esc pauses. Restart or change this setup.".into(),
             (Act::Custom, _) => "Quick play in a place and from a seed you pick.".to_owned(),
             (Act::Settings, _) => "Sound, camera, size and contrast: yours, in no world.".into(),
             (Act::Place, _) => match self.picked() {
@@ -690,7 +721,7 @@ impl Title {
             },
             (Act::Volume, _) => "How loud everything is. Left and Right change it.".to_owned(),
             (Act::Motion, _) => {
-                "Steady keeps the view on you; else it leans toward the cursor.".to_owned()
+                "Steady centres the camera and turns off tunnel vision.".to_owned()
             }
             (Act::Scale, _) => "How large menus and HUD are. Only sizes the window fits.".into(),
             (Act::Contrast, _) => "High: brighter text on solid backing.".to_owned(),
@@ -724,11 +755,14 @@ impl Title {
     /// Where everything is on a picture of this size.
     fn layout(&self, [w, h]: [u32; 2]) -> Layout {
         let (w, h) = (w as f32, h as f32);
-        let tight = h < 320.0;
+        let tight = h < 320.0 || h < 380.0 && matches!(self.screen, Screen::Main | Screen::Sandbox | Screen::Equipment);
         let pad = if tight || w < 400.0 { 12.0 } else { 24.0 };
-        let row = if tight { LINE } else { LINE + 2.0 * GRID };
+        let row = if tight && matches!(self.screen, Screen::Main | Screen::Sandbox) {
+            LINE - GRID
+        } else if tight { LINE } else { LINE + 2.0 * GRID };
         let band = match self.screen {
             Screen::Help(_) => w,
+            Screen::Sandbox | Screen::Equipment => w.min(544.0),
             Screen::Load | Screen::Confirm { .. } => w.min(744.0),
             Screen::Main | Screen::New | Screen::Custom | Screen::Settings => w.min(432.0),
         };
@@ -741,6 +775,9 @@ impl Title {
         } else {
             4.0
         };
+        if tight && matches!(self.screen, Screen::Main | Screen::Sandbox) {
+            scale = 1.0;
+        }
         while scale > 1.0 && text_width(NAME, GRID * scale) > inner {
             scale -= 1.0;
         }
@@ -801,6 +838,7 @@ impl Title {
                     none(),
                     true,
                 );
+                put(items, &mut y, Act::Sandbox, "Sandbox", none(), true);
                 put(
                     items,
                     &mut y,
@@ -813,6 +851,23 @@ impl Title {
                 put(items, &mut y, Act::Settings, "Settings", none(), true);
                 put(items, &mut y, Act::Help, "Controls", none(), true);
                 put(items, &mut y, Act::Quit, "Quit", none(), true);
+            }
+            Screen::Sandbox | Screen::Equipment => {
+                let main = self.screen == Screen::Sandbox;
+                out.heading.1 = if main { "SANDBOX" } else { "SANDBOX / KIT AND OPPOSITION" }.into();
+                hint = "Left/Right change   Esc back";
+                let items = &mut out.items;
+                for &field in Field::rows(main) {
+                    let (label, value) = self.setup.row(field);
+                    put(items, &mut y, Act::Field(field), label, value, true);
+                }
+                if main {
+                    put(items, &mut y, Act::Seed, "seed", self.sandbox_seed.clone(), true);
+                    put(items, &mut y, Act::Roll, "Roll a seed", String::new(), true);
+                    put(items, &mut y, Act::Equipment, "Kit and opposition", format!("{} {}", self.setup.enemies, if self.setup.enemies == 1 { "foe" } else { "foes" }), true);
+                }
+                put(items, &mut y, Act::Launch, "Launch", String::new(), true);
+                put(items, &mut y, Act::Back, "Back", String::new(), true);
             }
             Screen::Custom => {
                 out.heading.1 = "QUICK PLAY".to_owned();
@@ -1016,12 +1071,13 @@ impl Title {
         // Low down: what failed (over the keys' line), and between it and
         // the rows what the row in hand does, where there is room.
         let mut floor = h - pad;
-        if y <= foot - LINE / 2.0 {
+        if y <= foot - LINE / 2.0 && self.error.is_none() {
             out.lines.push((vec2(pad, foot), OFF, trunc(hint, cols)));
             floor = foot - LINE / 2.0;
         }
         if let Some(error) = &self.error {
-            let said: Vec<String> = wrap(error, cols).into_iter().take(3).collect();
+            let available = ((h - y + LINE - 7.0 * GRID) / LINE) as usize;
+            let said: Vec<String> = wrap(error, cols).into_iter().take(available.clamp(1, 3)).collect();
             floor = (floor - said.len() as f32 * LINE).max(y);
             for (i, line) in said.into_iter().enumerate() {
                 out.lines
@@ -1408,6 +1464,8 @@ mod tests {
             let screens = [
                 Screen::Main,
                 Screen::Custom,
+                Screen::Sandbox,
+                Screen::Equipment,
                 Screen::Settings,
                 Screen::New,
                 Screen::Load,
@@ -1563,6 +1621,30 @@ mod tests {
         assert_eq!(seen, [1, 2, 0, 1, 2, 0]);
         assert_eq!(key(&mut title, NamedKey::Escape), None);
         assert_eq!((title.screen, title.focus), (Screen::Main, Act::Settings));
+    }
+
+    #[test]
+    fn sandbox_edits_only_the_chosen_settings_and_rejects_invalid_seeds() {
+        let mut title = themed();
+        click(&mut title, Act::Sandbox);
+        click(&mut title, Act::Field(Field::Preset));
+        let setup = Setup::preset(Drill::Defender, 7);
+        assert_eq!(click(&mut title, Act::Launch), Some(Choice::Sandbox(setup)));
+        title.edit_sandbox(setup);
+        click(&mut title, Act::Field(Field::Weather));
+        click(&mut title, Act::Equipment);
+        click(&mut title, Act::Field(Field::Count));
+        assert_eq!(click(&mut title, Act::Launch), Some(Choice::Sandbox(Setup {
+            sky: Sky::Fog, enemies: 2, ..setup
+        })));
+        key(&mut title, NamedKey::Escape);
+        click(&mut title, Act::Seed);
+        key(&mut title, NamedKey::Backspace);
+        typed(&mut title, "4294967296");
+        assert_eq!(click(&mut title, Act::Launch), None);
+        assert_eq!(title.error.as_deref(), Some(SEED_RANGE));
+        key(&mut title, NamedKey::Escape);
+        assert_eq!((title.screen, title.focus), (Screen::Main, Act::Sandbox));
     }
 
     #[test]

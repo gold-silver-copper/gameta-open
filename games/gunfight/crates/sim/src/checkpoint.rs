@@ -60,7 +60,7 @@ impl<R: Read> Read for Member<R> {
 
 /// Bump with any incompatible record change. Browser verification stamps
 /// include this identifier as well as the enclosing file format.
-pub const FORMAT_ID: &[u8; 8] = b"GFWRLD05";
+pub const FORMAT_ID: &[u8; 8] = b"GFWRLD06";
 const MAX_EXPANDED: u64 = 512 * 1024 * 1024;
 
 /// A completed tick with no references to the live scene. Compression can
@@ -172,6 +172,7 @@ macro_rules! record {
 }
 
 record!(
+    sky,
     settlement,
     physics,
     people,
@@ -291,6 +292,11 @@ fn validate(world: &World) -> Result<(), String> {
             return Err("invalid item".into());
         }
         match item.place {
+            Place::Fixture { at, half }
+                if !at.is_finite() || !half.is_finite() || half.min_element() < 0.0 =>
+            {
+                return Err("invalid fixture".into());
+            }
             Place::Ground(at) if !at.is_finite() => return Err("invalid position".into()),
             Place::Hands(person) | Place::Worn { person, .. } if !world.people.contains(person) => {
                 return Err("missing carrier".into());

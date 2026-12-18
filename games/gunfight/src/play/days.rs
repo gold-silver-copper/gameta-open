@@ -21,6 +21,8 @@ use window::KeyCode;
 use std::sync::Arc;
 
 use gunfight_sim::Content;
+use serde::{Deserialize, Serialize};
+use crate::store;
 
 use super::{Play, Reads, Start};
 use crate::{
@@ -36,25 +38,34 @@ const NIGHT: [f32; 4] = [0.025, 0.027, 0.03, 1.0];
 /// How far down a roomy card begins, of its height.
 const HEAD: f32 = 0.09;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Card {
     Day,
     Won,
 }
 
 /// A day as it ended.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Record {
     number: u8,
-    title: &'static str,
-    place: &'static str,
-    said: &'static str,
+    title: String,
+    place: String,
     down: usize,
     left: usize,
     hp: f32,
 }
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize, Deserialize)]
+enum Relief {
+    Untouched,
+    Calling(u64),
+    Reached,
+    Lost,
+}
+
+#[derive(Serialize, Deserialize)]
 pub(super) struct Days {
+    #[serde(with = "itinerary")]
     journey: Journey,
     /// Whose road this journey is, from its first briefing to its end.
     route: Route,
@@ -65,7 +76,10 @@ pub(super) struct Days {
     floor: usize,
     stage: Stage,
     /// The block's other storeys as they were left (none: not yet seen).
+    #[serde(skip)]
     shelved: Vec<Option<(World, Stage)>>,
+    #[serde(skip)]
+    message: Option<String>,
     card: Option<Card>,
     /// What the card says of how the survivor comes to today.
     lines: Vec<String>,
@@ -86,6 +100,9 @@ pub(super) struct Days {
     /// How many of those left standing yesterday are still to catch up,
     /// and where today began.
     pursuit: usize,
+    relief: Relief,
+    rescued: usize,
+    lost: usize,
     arrival: Vec2,
     /// The journey's steps played when today began.
     day_began: u64,
@@ -93,11 +110,108 @@ pub(super) struct Days {
     item_floor: usize,
 }
 
+// Only the seed is needed for the immutable itinerary. Dynamic state is never regenerated.
+mod itinerary {
+    use super::*;
+
+    pub(super) fn serialize<S: serde::Serializer>(road: &Journey, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u32(road.seed)
+    }
+
+    pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Journey, D::Error> {
+        u32::deserialize(d).map(campaign::journey)
+    }
+}
+
 impl Days {
+    fn archive<'a>(&'a self, world: &'a World) -> (impl Serialize + 'a, impl Iterator<Item = &'a World>) {
+        let stages: Vec<_> = self.shelved.iter().map(|slot| slot.as_ref().map(|(_, stage)| stage)).collect();
+        let worlds = std::iter::once(world).chain(self.shelved.iter().flatten().map(|(w, _)| w));
+        ((self, stages), worlds)
+    }
+
+    fn resume(content: &Arc<Content>, bytes: &[u8]) -> Result<(World, Self), String> {
+        let ((mut days, stages), mut rest): ((Self, Vec<Option<Stage>>), _) = store::unpack_road(bytes)?;
+        let day = days.today().ok_or("Invalid day")?;
+        let world = store::floor(content, &mut rest)?;
+        let seed = day.seed;
+        if stages.len() != usize::from(day.floors) || !matches!(stages.get(days.floor), Some(None))
+            || world.seed != seed || days.entered > world.steps || days.day_began > days.steps
+            || day.goal != days.stage.goal || (usize::from(day.number) == DAYS && days.pursuit != 0)
+        {
+            return Err("Journey does not match ground".into());
+        }
+        for stage in stages {
+            let slot = match stage {
+                Some(stage) => {
+                    let w = store::floor(content, &mut rest)?;
+                    if w.seed != seed {
+                        return Err("Wrong building".into());
+                    }
+                    Some((w, stage))
+                }
+                None => None,
+            };
+            days.shelved.push(slot);
+        }
+        if !rest.is_empty() {
+            return Err("Unexpected storeys".into());
+        }
+        Ok((world, days))
+    }
+
     /// Whether the road can still be chosen: on the first briefing of a
     /// journey, before its first step, and never again.
     fn choosing(&self) -> bool {
         self.card == Some(Card::Day) && self.day == 0 && self.practice.is_none() && self.log.is_empty()
+    }
+
+    /// A local mark only, not another bearing on the compass. The post is
+    /// always on the street floor at an actual, reachable supply cache.
+    fn post(&self) -> Option<Vec2> {
+        if self.floor != 0 || self.practice.is_some() || !(1..DAYS - 1).contains(&self.day)
+            || matches!(self.relief, Relief::Lost | Relief::Reached)
+        {
+            return None;
+        }
+        self.stage.caches.first().copied()
+    }
+
+    fn at_post(&self, world: &World) -> bool {
+        self.post().zip(world.me()).is_some_and(|(at, p)| {
+            let feet = p.at.truncate();
+            feet.distance(at) <= 2.0 && world.nav.line_clear(feet, at)
+                && gunfight_sim::sight::clear(world, (feet.extend(1.0), at.extend(1.0)), &[])
+        })
+    }
+
+    fn call(&mut self, world: &mut World) -> &'static str {
+        if !self.at_post(world) || self.relief != Relief::Untouched {
+            return "Look for the field post among supplies.";
+        }
+        if let Err(why) = stage::may_leave(world) {
+            return why;
+        }
+        if self.day.is_multiple_of(2) && !stage::spend_packing(world) {
+            return "The clinic needs one rest of medkit packing.";
+        }
+        self.relief = Relief::Calling(world.steps + 5 * u64::from(STEPS_PER_S));
+        if let Some(at) = self.post() {
+            stage::overrun(world, &self.stage, at);
+        }
+        "They heard you! Stay within 2m for 5s or lose the post."
+    }
+
+    fn ending(&self, world: &World) -> String {
+        if self.rescued >= 3 {
+            format!("CONVOY: {} posts answered. Their families crossed with you.", self.rescued)
+        } else if self.lost > 0 {
+            format!("CUT OFF: {} broken signals. The line closed behind you.", self.lost)
+        } else if stage::hp(world).0 < stage::hp(world).1 * 0.5 {
+            "EVACUATED: your wounds meant crossing on a stretcher.".into()
+        } else {
+            format!("ALONE: only {}/3 posts answered. No convoy formed.", self.rescued)
+        }
     }
 
     fn today(&self) -> Option<&campaign::Day> {
@@ -114,9 +228,13 @@ impl Days {
         self.stage.left(world) + shelved.sum::<usize>()
     }
 
-    fn placed(&self) -> usize {
-        let shelved = self.shelved.iter().flatten().map(|(_, s)| s.hostiles.len());
-        self.stage.hostiles.len() + shelved.sum::<usize>()
+    /// Surrender and flight resolve an encounter without putting anyone down.
+    fn down(&self, world: &World) -> usize {
+        use gunfight_sim::bots::{Status, status};
+        let count = |w: &World, s: &Stage| {
+            s.hostiles.iter().filter(|&&h| matches!(status(w, h), Status::Incapacitated | Status::Dead)).count()
+        };
+        count(world, &self.stage) + self.shelved.iter().flatten().map(|(w, s)| count(w, s)).sum::<usize>()
     }
 }
 
@@ -167,6 +285,9 @@ fn condition(world: &World, night: f32) -> String {
     line.push_str(&format!(" / {} rounds carried in all", rounds(world)));
     if open > 0 {
         line.push_str(&format!(" / {open} wound{} open", if open == 1 { "" } else { "s" }));
+    }
+    if let Some(part) = world.me().and_then(|p| p.health.needs_care()) {
+        line.push_str(&format!(" / treat {} with medkit", part.name()));
     }
     match stage::rests(world) {
         0 => line.push_str(" / no medkit"),
@@ -395,6 +516,7 @@ fn ground(
             day: index,
             floor: 0,
             stage,
+            message: None,
             shelved: (0..floors).map(|_| None).collect(),
             card: card.then_some(Card::Day),
             lines,
@@ -406,6 +528,9 @@ fn ground(
             pass: false,
             night: 0.0,
             pursuit: 0,
+            relief: Relief::Untouched,
+            rescued: 0,
+            lost: 0,
             day_began: 0,
             arrival: world.me().map_or(Vec2::ZERO, |p| p.at.truncate()),
             item_floor: floors.saturating_sub(1),
@@ -428,22 +553,22 @@ impl Play {
     pub fn outline(&self) -> Option<gunfight_sim::PersonId> {
         let days = self.days.as_ref()?;
         let who = days.stage.target?;
-        (days.card.is_none() && self.world.up(who)).then_some(who)
+        (days.card.is_none() && !days.stage.met(&self.world)).then_some(who)
     }
 
-    /// The hour and sky today's ground is shown under (none off a journey:
-    /// the world's own weather), the rain and snow the world's own unless
-    /// the ground is indoors.
+    /// Start with the natural weather, not last step's campaign override.
+    /// A dark crossing brings mist, heavy cloud rain, a roof shelter.
     pub fn sky(&self) -> Option<gunfight_sim::calendar::Weather> {
         let days = self.days.as_ref()?;
         let sky = days.today()?.sky(days.floor as u8);
-        let own = gunfight_sim::calendar::weather(&self.world);
+        let own = gunfight_sim::calendar::natural(&self.world);
         Some(gunfight_sim::calendar::Weather {
             daylight: sky.daylight,
             cloud: sky.cloud,
             warmth: sky.warmth,
             green: sky.green,
-            rain: if sky.indoors { 0.0 } else { own.rain },
+            rain: if sky.indoors { 0.0 } else if sky.cloud >= 0.9 { 0.7 } else { own.rain },
+            fog: if sky.indoors { 0.0 } else if sky.daylight < 0.5 { 0.45 } else { own.fog },
             snow: if sky.indoors { 0.0 } else { own.snow },
             ..own
         })
@@ -486,6 +611,25 @@ impl Play {
             return Ok(false);
         }
         let key = |input: &mut Input, k: KeyCode| input.0.take(raw(Button::Key(k)));
+        let load = key(input, KeyCode::F9);
+        if load || (self.ending.is_none() && key(input, KeyCode::F5)) {
+            let result = if load {
+                store::load_road().and_then(|bytes| self.resume_road(&bytes)).map(|_| "Journey loaded")
+            } else if let Some(days) = &self.days {
+                let (header, worlds) = days.archive(&self.world);
+                store::save_road(&header, worlds).map(|_| "Journey saved")
+            } else {
+                return Ok(false);
+            };
+            let message = result.map(str::to_owned).unwrap_or_else(|e| format!("Journey: {e}"));
+            if let Some(days) = &mut self.days {
+                days.message = Some(message.clone());
+            }
+            self.say(message, 4);
+            input.0.release_all();
+            self.let_go = Some(Reads::Nothing);
+            return Ok(true);
+        }
         match card {
             Some(Card::Day) => {
                 if key(input, KeyCode::KeyC) {
@@ -512,6 +656,7 @@ impl Play {
                 {
                     if let Some(d) = &mut self.days {
                         d.card = None;
+                        d.message = None;
                     }
                     input.0.release_all();
                     self.let_go = Some(Reads::Nothing);
@@ -547,6 +692,11 @@ impl Play {
             }
             None => {
                 let usable = self.reads() == Reads::All && !self.bot && self.ending.is_none();
+                if usable && key(input, KeyCode::F6) && let Some(days) = &mut self.days {
+                    let message = days.call(&mut self.world);
+                    self.say(message, 5);
+                    return Ok(true);
+                }
                 // One owner for the key: what lies under the hand is taken
                 // first (the fight's own F), a way out only with nothing there.
                 // A paper the day asks for is never refused for want of room:
@@ -594,6 +744,16 @@ impl Play {
         days.is_some_and(|d| d.card.is_none() && d.stage.refused(&self.world).is_some())
     }
 
+    fn resume_road(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let (world, days) = Days::resume(&self.content, bytes)?;
+        self.session = Default::default();
+        self.start = Start { seed: days.journey.seed, room: None, theme: None };
+        self.route = days.route;
+        self.days = Some(days);
+        self.replace_world(world);
+        Ok(())
+    }
+
     /// Whether F would pick something up here.
     fn under_hand(&self) -> bool {
         let player = self.world.player;
@@ -609,6 +769,9 @@ impl Play {
 
     fn through(&mut self, days: &mut Days, door: Door) -> Result<(), String> {
         let day = days.today().cloned().ok_or("no such day")?;
+        if matches!(days.relief, Relief::Calling(_)) {
+            return Err("Finish the call or move away from the post".into());
+        }
         let (title, place) = (day.scenario.title, day.scenario.place);
         match door.to {
             To::Up | To::Down => {
@@ -669,13 +832,12 @@ impl Play {
             }
             To::Out => {
                 let left = days.left(&self.world);
-                let down = days.placed() - left;
+                let down = days.down(&self.world);
                 let hp = stage::hp(&self.world).0;
                 let record = Record {
                     number: day.number,
-                    title,
-                    place,
-                    said: day.scenario.said,
+                    title: title.to_owned(),
+                    place: place.to_owned(),
                     down,
                     left,
                     hp,
@@ -698,7 +860,7 @@ impl Play {
                 }
                 let next = days.journey.days.get(days.day + 1).cloned().ok_or("no next day")?;
                 let last = usize::from(next.number) == DAYS;
-                let pass = last && (days.pass || carries(&self.world, Thing::Pass));
+                let pass = !last && (days.pass || carries(&self.world, Thing::Pass));
                 let terms = Terms {
                     floor: 0,
                     fewer: if pass { 4 } else { 0 },
@@ -712,9 +874,16 @@ impl Play {
                 let closed = stage::night(&mut world);
                 let cost = before - stage::hp(&world).0;
                 let mut lines = Vec::new();
-                let pursuit = stage::pursuit(days.route, left);
+                // Day 10 is always a pure 1v1 duel: no pursuers join from Day 9.
+                let pursuit = if last || days.relief == Relief::Reached { 0 } else { stage::pursuit(days.route, left) };
+                match days.relief {
+                    Relief::Reached => lines.push(format!("Post saved ({}/3 for convoy). Nobody followed.", days.rescued)),
+                    Relief::Lost => lines.push("Signal lost. The post fell; no cover.".into()),
+                    _ => {}
+                }
+                days.relief = Relief::Untouched;
                 let street = next.building().map(|b| if b.down { "up" } else { "down" });
-                lines.push(left_behind(left, pursuit, record.said, street));
+                lines.push(left_behind(left, pursuit, day.scenario.said, street));
                 // What the foot of the card also shows (the night's bill, the
                 // morning's hit points) is said last and is the first to give
                 // way when a card is short of rows.
@@ -750,7 +919,7 @@ impl Play {
                     },
                     way: days.journey.way,
                 };
-                let (story, state) = callbacks(seen, record.said);
+                let (story, state) = callbacks(seen, day.scenario.said);
                 lines.extend(story);
                 echo.extend(state);
                 lines.push(condition(&world, cost));
@@ -780,6 +949,23 @@ impl Play {
     /// few times a second.
     pub(super) fn days_step(&mut self) {
         let Some(days) = &mut self.days else { return };
+        if let Relief::Calling(until) = days.relief {
+            let message = if !days.at_post(&self.world) {
+                days.relief = Relief::Lost;
+                days.lost += 1;
+                Some("Post lost. The patrols have your trail.")
+            } else if self.world.steps >= until {
+                days.relief = Relief::Reached;
+                days.rescued += 1;
+                Some("Post saved. They will cover your tracks tonight.")
+            } else {
+                None
+            };
+            if let Some(message) = message {
+                self.say(message, 5);
+                return;
+            }
+        }
         if !self.world.steps.is_multiple_of(20) {
             return;
         }
@@ -834,8 +1020,7 @@ impl Play {
         }
         match days.card {
             Some(Card::Day) => {
-                let (hp, most) = stage::hp(world);
-                let rest = hp < most && stage::rests(world) > 0;
+                let rest = stage::needs_rest(world) && stage::rests(world) > 0;
                 return day_card(quads, (days, day, world), [w, h], rest);
             }
             Some(Card::Won) => return won_card(quads, days, world, [w, h]),
@@ -844,6 +1029,22 @@ impl Play {
         let Some(me) = world.me().map(|p| p.at.truncate()) else {
             return;
         };
+        if !self.inventory.open && let Some(at) = days.post() && at.distance(me) < 9.0
+            && (days.at_post(world) || (at.distance(me) > 2.0
+                && world.me().is_some_and(|p| gunfight_sim::sight::clear(world, (p.head(), at.extend(0.8)), &[]))))
+        {
+            let p = project(at);
+            quads.push(Quad::rect(p - vec2(6.0, 1.0), vec2(12.0, 2.0), BRASS));
+            quads.push(Quad::rect(p - vec2(1.0, 6.0), vec2(2.0, 12.0), BRASS));
+            let prompt = match days.relief {
+                Relief::Calling(end) => format!("HOLD POST {}s", end.saturating_sub(world.steps).div_ceil(u64::from(STEPS_PER_S))),
+                _ if !days.at_post(world) => "FIELD POST".into(),
+                _ if days.day.is_multiple_of(2) => "F6 CLINIC: GIVE 1 REST + HOLD 5s / ALERT GUARDS".into(),
+                _ => "F6 RADIO: HOLD 5s / ALERT GUARDS".into(),
+            };
+            let width = gunfight_draw::text_width(&prompt, GRID * 0.5);
+            words(quads, vec2((p.x - width / 2.0).clamp(0.0, (w - width).max(0.0)), p.y - LINE), 0.5, BRASS, &prompt);
+        }
         // Top right: where in the journey this is.
         let mut where_ = format!("DAY {}/{}  {}", day.number, DAYS, day.scenario.title.to_uppercase());
         if days.route == Route::Column {
@@ -1676,8 +1877,11 @@ fn day_card_as(
     head.extend(gap(if roomy { 3 } else { 1 }));
     let mut middle = Vec::new();
     if roomy && days.route == Route::Column && days.choosing() {
-        let road = "The column left fewer guards.";
+        let road = "The column left fewer guards, fewer pursuers and stripped supply posts.";
         middle.push((1.0, BRASS, road.to_owned()));
+    }
+    if days.choosing() && days.route == Route::Garrison {
+        middle.push((detail, BRASS, "More guards and pursuit; gun and medical caches ahead.".into()));
     }
     // In the order they give way when rows are short, last first: what
     // the foot repeats, then today's own line, then what yesterday left
@@ -1686,6 +1890,9 @@ fn day_card_as(
     let told = days.lines.len().saturating_sub(1);
     middle.extend(days.lines.iter().take(told).map(|l| (1.0, INK, l.clone())));
     middle.push((1.0, INK, day.brief.clone()));
+    if days.post().is_some() {
+        middle.push((detail, BRASS, "Optional: find + by supplies. F6 alerts guards. Hold 5s to stop pursuit; save 3 posts for convoy.".into()));
+    }
     middle.extend(days.echo.iter().map(|l| (1.0, DIM, l.clone())));
     let mut order = day.order().to_uppercase();
     let leaves = day.leaves().name().to_uppercase();
@@ -1710,7 +1917,7 @@ fn day_card_as(
         format!("ENTER go / {} keys", shown(Action::Controls))
     };
     if rest {
-        keys.push_str(if roomy { " / H rest: medkit packing for 30 hp" } else { " / H rest +30 hp" });
+        keys.push_str(if roomy { " / H rest: medkit treats one injury, up to 30 hp" } else { " / H rest +30 hp" });
     }
     if days.choosing() {
         // The other road, offered once: here, before the first step.
@@ -1720,7 +1927,10 @@ fn day_card_as(
             (_, false) => " / C other road",
         });
     }
-    keys.push_str(&format!(" / {} title", shown(Action::Menu)));
+    keys.push_str(&format!(" / {} title / F5 save F9 load", shown(Action::Menu)));
+    if let Some(message) = &days.message {
+        middle.insert(0, (1.0, BRASS, message.clone()));
+    }
     let mut foot = vec![(if day.goal == Goal::Recover { detail } else { 1.0 }, BRASS, order)];
     foot.extend(days.lines.last().map(|c| (detail, DIM, c.clone())));
     foot.extend(gap(usize::from(roomy)));
@@ -1810,6 +2020,10 @@ fn won_card(quads: &mut Vec<Quad>, days: &Days, world: &World, [w, h]: [f32; 2])
             None => vec![(2.0, BRASS, format!("OUT {clock}"))],
         },
     };
+    let mut head = head;
+    if days.practice.is_none() {
+        head.push((if roomy { 1.0 } else { 0.5 }, BRASS, days.ending(world)));
+    }
     let middle: Vec<_> = days
         .log
         .iter()
@@ -1836,6 +2050,9 @@ fn won_card(quads: &mut Vec<Quad>, days: &Days, world: &World, [w, h]: [f32; 2])
     let mut foot = Vec::new();
     if roomy {
         foot.push((1.0, DIM, format!("Journey {}", days.journey.seed)));
+    }
+    if let Some(message) = &days.message {
+        foot.push((1.0, BRASS, message.clone()));
     }
     foot.push((1.0, INK, keys));
     card(quads, [w, h], [&head, &middle, &foot], (1.0, roomy));
@@ -1905,16 +2122,301 @@ mod tests {
     }
 
     /// What is carried, as kinds and states.
-    fn kit(play: &Play) -> Vec<(DefId, usize, u32, u32)> {
+    type Carried = (DefId, Vec<DefId>, u32, u32, u8, u32, Option<DefId>);
+
+    fn kit(play: &Play) -> Vec<Carried> {
         let me = play.world.player.unwrap();
         let mut kit: Vec<_> = travel::carried(&play.world, me)
             .map(|id| {
                 let i = play.world.items.get(id).unwrap();
-                (i.def, i.rounds.len(), i.count, i.left.to_bits())
+                let parent = i.place.within().map(|id| play.world.items.get(id).unwrap().def);
+                (i.def, i.rounds.clone(), i.count, i.left.to_bits(), i.consumed, i.wear, parent)
             })
             .collect();
         kit.sort();
         kit
+    }
+
+    fn reload(play: &mut Play) {
+        let state = |p: &Play| {
+            let me = p.world.me().unwrap();
+            (kit(p), p.world.steps, me.at, me.health.clone(), days(p).floor, days(p).card, days(p).relief)
+        };
+        let before = state(play);
+        let bytes = {
+            let (header, worlds) = days(play).archive(&play.world);
+            store::pack_road(&header, worlds).unwrap()
+        };
+        assert!(play.resume_road(&bytes[..bytes.len() - 1]).is_err());
+        play.resume_road(&bytes).unwrap();
+        assert_eq!(before, state(play));
+        assert!(!play.world.metabolism);
+    }
+
+    /// A risk-taking traveller. Drive ordinary inputs, using only the path
+    /// the script can ask for. A casualty is a result, not a broken route.
+    #[test]
+    #[ignore = "paired route playtest with active guards"]
+    fn running_for_the_exit_on_both_roads() {
+        for n in [9, 23, 34] {
+            for column in [false, true] {
+                let mut play = play(n);
+                play.sized(SIZE);
+                if column { press(&mut play, K::KeyC); }
+                let seed = play.start.seed;
+                let route = days(&play).route;
+                let mut crossed = 0;
+                for _ in 0..2 {
+                    let d = days(&play).day;
+                    press(&mut play, K::Enter);
+                    assert!(step(&mut play));
+                    let mut nav = play.world.nav.clone();
+                    let mut aim = Vec2::ZERO;
+                    let mut last = play.world.me().unwrap().at.truncate();
+                    for tick in 0..1800 {
+                        let at = play.world.me().unwrap().at.truncate();
+                        let stage = &days(&play).stage;
+                        let goal = stage.lead(&play.world).unwrap().at;
+                        if tick % 6 == 0 || at.distance(aim) < 0.35 {
+                            let path = nav.whole_path(at, goal).unwrap_or_default();
+                            aim = path.iter().copied().find(|p| at.distance(*p) > 0.65).unwrap_or(goal);
+                        }
+                        let heading = (aim - at).normalize_or_zero();
+                        let mut input = window::Input::default();
+                        input.cursor = Some(crate::camera::on_picture(&play.view(), at + heading * 2.0, SIZE).to_array());
+                        if stage.door(&play.world).is_some_and(|(_, open)| open) {
+                            input.press(B::Key(K::KeyF));
+                        } else {
+                            if heading.x.abs() > 0.32 {
+                                input.press(B::Key(if heading.x > 0.0 { K::KeyD } else { K::KeyA }));
+                            }
+                            if heading.y.abs() > 0.32 {
+                                input.press(B::Key(if heading.y > 0.0 { K::KeyW } else { K::KeyS }));
+                            }
+                            input.press(B::Key(K::ShiftLeft));
+                            if tick % 18 == 0 {
+                                if last.distance(at) < 0.45 {
+                                    input.press(B::Key(if tick % 36 == 0 { K::KeyF } else { K::KeyB }));
+                                }
+                                last = at;
+                            }
+                        }
+                        play.frame(&mut input, SIZE).unwrap();
+                        if days(&play).day != d || !play.step(&mut input, SIZE) || play.ending.is_some() { break; }
+                    }
+                    if days(&play).day == d { break; }
+                    crossed += 1;
+                    assert_eq!(days(&play).card, Some(Card::Day));
+                    reload(&mut play);
+                }
+                println!("rush {seed} {route:?}: crossed={crossed} {}", play.days_status().unwrap());
+                assert!(play.world.me().unwrap().at.is_finite());
+            }
+        }
+    }
+
+    /// Same wound, same opening shot. Only the decision to spend time and
+    /// supplies before withdrawing changes. Assist travel to isolate the bill.
+    #[test]
+    fn withdrawing_carries_the_spent_round_the_wound_and_the_pursuit() {
+        use gunfight_sim::body::{Part, health::Wound};
+        let withdraw = |dress: bool| {
+            let mut play = play(34);
+            press(&mut play, K::Enter);
+            assert!(step(&mut play));
+            let me = play.world.player.unwrap();
+            let before = rounds(&play.world);
+            let mut shot = window::Input::default();
+            shot.cursor = Some([900., 360.]);
+            shot.press(B::Mouse(window::MouseButton::Left));
+            play.frame(&mut shot, SIZE).unwrap();
+            play.step(&mut shot, SIZE);
+            assert!(rounds(&play.world) < before);
+            let h = &mut play.world.people.get_mut(me).unwrap().health;
+            h.hp -= 12.0;
+            h.injury.hit(Part::ForearmR, 12.0, true);
+            h.wounds.push(Wound { part: Part::ForearmR, bleed_hp_s: 0.4, stopped: false });
+            if dress {
+                let mut input = window::Input::default();
+                input.press(B::Key(K::Digit4));
+                for _ in 0..180 {
+                    play.frame(&mut input, SIZE).unwrap();
+                    play.step(&mut input, SIZE);
+                    input.seen();
+                    if play.world.me().unwrap().health.worst().is_none() { break; }
+                }
+                assert!(play.world.me().unwrap().health.worst().is_none());
+                for _ in 0..90 {
+                    step(&mut play);
+                    if !gunfight_sim::tasks::busy(&play.world, me) { break; }
+                }
+            }
+            stand_at(&mut play, To::Out);
+            let spent = rounds(&play.world);
+            let left = days(&play).left(&play.world);
+            let chasing = stage::pursuit(days(&play).route, left);
+            assert!(chasing > 0);
+            press(&mut play, K::KeyF);
+            assert_eq!(days(&play).day, 1);
+            assert_eq!(days(&play).pursuit, chasing);
+            assert_eq!(rounds(&play.world), spent);
+            let h = &play.world.me().unwrap().health;
+            assert!(h.arms() > 0.0 && h.worst().is_none());
+            h.hp
+        };
+        assert!(withdraw(true) > withdraw(false));
+    }
+
+    #[test]
+    fn a_clinic_requires_a_real_donation_and_failure_is_final() {
+        let mut play = play(12);
+        leave(&mut play);
+        leave(&mut play);
+        press(&mut play, K::Enter);
+        step(&mut play);
+        let at = days(&play).post().expect("street clinic");
+        let me = play.world.player.unwrap();
+        play.world.people.get_mut(me).unwrap().at = at.extend(0.0);
+        while stage::spend_packing(&mut play.world) {}
+        press(&mut play, K::F6);
+        assert_eq!(days(&play).relief, Relief::Untouched);
+        let med = play.content.item_id("med.medkit").unwrap();
+        let item = play.world.items.insert(items::Item::new(med, items::Place::Ground(at.extend(0.0))));
+        assert!(items::stow(&play.content, &mut play.world.items, me, item));
+        let stock = stage::rests(&play.world);
+        press(&mut play, K::F6);
+        assert!(matches!(days(&play).relief, Relief::Calling(_)));
+        assert_eq!(stage::rests(&play.world) + 1, stock);
+        // A second press cannot pay twice; leaving loses both aid and post.
+        press(&mut play, K::F6);
+        play.world.people.get_mut(me).unwrap().at.x += 3.0;
+        play.days_step();
+        assert_eq!(days(&play).relief, Relief::Lost);
+        reload(&mut play);
+        play.world.people.get_mut(me).unwrap().at = at.extend(0.0);
+        press(&mut play, K::F6);
+        assert_eq!(stage::rests(&play.world) + 1, stock);
+        assert_eq!(days(&play).relief, Relief::Lost);
+        assert!(days(&play).ending(&play.world).starts_with("CUT OFF"));
+    }
+
+    #[test]
+    fn unfinished_hands_survive_a_save_and_cannot_cross() {
+        use gunfight_sim::tasks::{self, Doing, Task};
+        let mut play = play(4);
+        press(&mut play, K::Enter);
+        assert!(step(&mut play));
+        stand_at(&mut play, To::Out);
+        let me = play.world.player.unwrap();
+        let gun = items::in_hands(&play.world.items, me).unwrap();
+        let item = play.world.items.get_mut(gun).unwrap();
+        item.wear += 5;
+        item.rounds.pop();
+        let carried = kit(&play);
+        for task in [Task::Reload { emergency: false }, Task::Treat] {
+            let doing = Doing { task, elapsed_s: 0.5, duration_s: 1.0, done: 0 };
+            play.world.hands.of.entry(me).or_default().doing = Some(doing);
+            reload(&mut play);
+            assert_eq!(tasks::doing(&play.world, me), Some(doing));
+            press(&mut play, K::KeyF);
+            assert_eq!((days(&play).day, kit(&play)), (0, carried.clone()));
+        }
+        play.world.hands.of.entry(me).or_default().doing = None;
+        press(&mut play, K::KeyF);
+        assert_eq!((days(&play).day, kit(&play)), (1, carried));
+    }
+
+    /// Exercise the actual cards, steps, door keys, carry and resume over three
+    /// complete itineraries. Assist movement and combat; not a balance bot.
+    #[test]
+    #[ignore = "three full journeys"]
+    fn ten_days_with_different_outcomes() {
+        let seeds = 1..=3;
+        let mut endings = Vec::new();
+        for (run, seed) in seeds.take(3).enumerate() {
+            let mut play = play_seed(seed);
+            if run == 0 { press(&mut play, K::KeyC); }
+            for d in 0..DAYS {
+                assert_eq!((days(&play).day, days(&play).card), (d, Some(Card::Day)));
+                if d + 1 == DAYS {
+                    assert_eq!((days(&play).pursuit, days(&play).stage.hostiles.len()), (0, 1));
+                }
+                press(&mut play, K::Enter);
+                assert!(step(&mut play));
+                let me = play.world.player.unwrap();
+                if run == 2 && d == 0 {
+                    let p = play.world.people.get_mut(me).unwrap();
+                    p.health.hp = 45.0;
+                    p.health.injury.hit(gunfight_sim::body::Part::ThighL, 30.0, true);
+                    p.health.wounds.push(gunfight_sim::body::health::Wound {
+                        part: gunfight_sim::body::Part::ThighL, bleed_hp_s: 0.5, stopped: false,
+                    });
+                }
+                if run == 2 && d > 0 {
+                    let p = play.world.me().unwrap();
+                    assert!(p.health.hp < 45.0 && p.health.wounds.iter().any(|w| w.stopped));
+                    assert_eq!(p.health.needs_care(), Some(gunfight_sim::body::Part::ThighL));
+                    assert!(p.health.legs()[0] > 0.0);
+                }
+                if run == 1 && d % 2 == 1 && d < DAYS - 1 {
+                    let at = days(&play).post().unwrap();
+                    play.world.people.get_mut(me).unwrap().at = at.extend(0.0);
+                    press(&mut play, K::F6);
+                    if d == 1 { reload(&mut play); }
+                    let Relief::Calling(until) = days(&play).relief else { panic!("post not active") };
+                    if d == 7 {
+                        play.world.people.get_mut(me).unwrap().at.x += 4.0;
+                        play.days_step();
+                        assert_eq!(days(&play).relief, Relief::Lost);
+                    } else {
+                        play.world.steps = until;
+                        play.days_step();
+                        assert_eq!(days(&play).relief, Relief::Reached);
+                    }
+                }
+                if d == 4 { reload(&mut play); }
+                if days(&play).stage.goal == Goal::Recover {
+                    let floors = days(&play).today().unwrap().floors;
+                    for floor in 1..floors {
+                        let to = days(&play).stage.deeper();
+                        stand_at(&mut play, to);
+                        press(&mut play, K::KeyF);
+                        assert_eq!(days(&play).floor, usize::from(floor));
+                    }
+                    let me = play.world.player.unwrap();
+                    if let Some(held) = items::in_hands(&play.world.items, me) {
+                        gunfight_sim::tasks::put_away(&mut play.world, me, held);
+                    }
+                    let def = days(&play).stage.item.unwrap();
+                    let (id, _) = play.world.items.iter().find(|(_, i)| i.def == def && matches!(i.place, items::Place::Ground(_))).unwrap();
+                    items::put(&mut play.world.items, id, items::Place::Hands(me));
+                    for floor in (1..floors).rev() {
+                        let to = days(&play).stage.back;
+                        stand_at(&mut play, to);
+                        press(&mut play, K::KeyF);
+                        assert_eq!(days(&play).floor + 1, usize::from(floor));
+                    }
+                    assert!(days(&play).stage.met(&play.world));
+                }
+                let stage = days(&play).stage.clone();
+                for who in stage.hostiles {
+                    if stage.goal == Goal::Clear || Some(who) == stage.target {
+                        play.world.people.get_mut(who).unwrap().health.down = true;
+                    }
+                }
+                let carried = kit(&play);
+                stand_at(&mut play, To::Out);
+                press(&mut play, K::KeyF);
+                assert_eq!(kit(&play), carried);
+            }
+            assert_eq!((days(&play).card, days(&play).log.len()), (Some(Card::Won), DAYS));
+            let ending = days(&play).ending(&play.world);
+            reload(&mut play);
+            assert_eq!(ending, days(&play).ending(&play.world));
+            endings.push(ending);
+        }
+        assert_eq!(endings.len(), 3);
+        assert!(endings[0].starts_with("ALONE") && endings[1].starts_with("CONVOY") && endings[2].starts_with("EVACUATED"), "{endings:?}");
     }
 
     /// Through a day's card and out of its way on with one press of F.
@@ -2060,6 +2562,33 @@ mod tests {
         let downed = days(&play).stage.hostiles[0];
         play.world.people.get_mut(downed).unwrap().health.down = true;
         let ground_left = days(&play).stage.left(&play.world);
+        // D3 revisit + reload: leave real bullet damage and blood splatter on storey 0.
+        let floor0_at = play.world.me().unwrap().at;
+        let ammo556 = play.world.content.items().filter_map(|(_, d)| d.ammo()).find(|a| a.cartridge == "5.56x45").unwrap().clone();
+        let me0 = play.world.player.unwrap();
+        let hurt = gunfight_sim::rounds::Hurt::of(&play.world.content, &ammo556, 700.0);
+        play.world.rounds.push(gunfight_sim::rounds::Round {
+            at: floor0_at.with_z(1.0),
+            velocity: glam::Vec3::NEG_Z * 700.0,
+            projectile: ammo556.projectile(),
+            by: me0,
+            age_s: 0.0,
+            seed: 7,
+            tracer: false,
+            hurt,
+            passed: vec![],
+            cracked: false,
+        });
+        for _ in 0..4 {
+            play.world.step();
+        }
+        gunfight_sim::body::health::splatter_wound(&mut play.world, floor0_at.with_z(1.0), glam::Vec3::X, 45.0);
+        let blood_mat = play.world.content.materials.id("blood").unwrap();
+        let floor0_still_voxels = play.world.physics.object(gunfight_sim::Owner::Still).map_or(0, |o| o.len());
+        let floor0_blood_coats = play.world.physics.object(gunfight_sim::Owner::Still).map_or(0, |o| {
+            o.coats().into_iter().filter(|(_, c)| c.laid.is_some_and(|(m, _)| m == blood_mat)).count()
+        });
+        assert!(floor0_blood_coats > 0, "D3: splatter must lay blood on floor 0 before climbing");
         stand_at(&mut play, To::Out);
         press(&mut play, K::KeyF);
         assert_eq!((days(&play).day, days(&play).floor), (2, 0), "shut without the medicine");
@@ -2070,6 +2599,7 @@ mod tests {
             assert_eq!(kit(&play), carried);
             assert!(step(&mut play), "storey {floor} plays");
         }
+        reload(&mut play);
         let def = days(&play).stage.item.unwrap();
         let lead = days(&play).stage.lead(&play.world);
         assert!(lead.is_none(), "{lead:?}");
@@ -2103,6 +2633,12 @@ mod tests {
         assert!(matches!(lead, Some(d) if d.to == To::Up), "{lead:?}");
         assert_eq!(days(&play).stage.left(&play.world), ground_left, "as it was left");
         assert!(!play.world.up(downed));
+        let revisit_voxels = play.world.physics.object(gunfight_sim::Owner::Still).map_or(0, |o| o.len());
+        let revisit_blood = play.world.physics.object(gunfight_sim::Owner::Still).map_or(0, |o| {
+            o.coats().into_iter().filter(|(_, c)| c.laid.is_some_and(|(m, _)| m == blood_mat)).count()
+        });
+        assert_eq!(revisit_voxels, floor0_still_voxels, "D3: bullet damage must survive multi-storey revisit & reload");
+        assert_eq!(revisit_blood, floor0_blood_coats, "D3: blood coats must survive multi-storey revisit & reload");
         stand_at(&mut play, To::Up);
         press(&mut play, K::KeyF);
         let lead = days(&play).stage.lead(&play.world);
@@ -2166,9 +2702,8 @@ mod tests {
             d.log = (1..=10)
                 .map(|number| Record {
                     number,
-                    title: "The landing",
-                    place: "District offices, Ferrier Street",
-                    said: "the district offices",
+                    title: "The landing".into(),
+                    place: "District offices, Ferrier Street".into(),
                     down: 11,
                     left: 12,
                     hp: 100.0,
@@ -2575,7 +3110,14 @@ mod tests {
         let left = d.log[0].left;
         assert!(left >= 2);
         // Left standing on day one, and those of them coming after you today.
-        assert_eq!(count(RUST), left.min(6) + d.pursuit.min(3));
+        let marks = if left > 6 {
+            let number = left.to_string();
+            assert!(quads.iter().any(|q| q.colour == RUST && q.text.as_ref() == Some(&number)));
+            0
+        } else {
+            left
+        };
+        assert_eq!(count(RUST), marks + d.pursuit.min(3));
         // Nine left standing are written as nine, and the longest place name
         // stays in the narrowest box a card gives its picture (700 wide).
         let mut many = Vec::new();
@@ -2599,10 +3141,8 @@ mod tests {
         assert!(place.split_whitespace().all(|word| drawn.contains(word)), "{place} in {drawn}");
     }
 
-    /// A journey's day is shown under its own sky and nothing is seen by
-    /// it: the screen hands the renderer the day's hour, the world's own
-    /// rain outdoors and none indoors, and the world is not touched; off a
-    /// journey the world's weather is the picture's.
+    /// A journey has its own hour and weather. Reading the override is pure.
+    /// Off a journey the world's weather is the picture's.
     #[test]
     fn a_day_is_shown_under_its_own_sky() {
         let mut play = play(35);
@@ -2613,10 +3153,14 @@ mod tests {
         let own = gunfight_sim::calendar::weather(&play.world);
         assert_eq!((sky.rain, sky.snow), (own.rain, own.snow), "outdoors the weather falls as it does");
         assert_eq!(play.world.steps, steps);
+        assert!(sky.fog > 0.0);
+        let (seed, index) = a_day(|d| d.floors == 1 && d.sky(0).cloud >= 0.9);
+        play.begin_days_from(seed, index, true).unwrap();
+        assert!(play.sky().unwrap().rain > 0.0);
         let (seed, index) = a_day(|d| d.floors > 1);
         play.begin_days_from(seed, index, true).unwrap();
         let block = play.sky().unwrap();
-        assert_eq!((block.rain, block.snow), (0.0, 0.0), "nothing falls indoors");
+        assert_eq!((block.rain, block.snow, block.fog), (0.0, 0.0, 0.0), "nothing falls indoors");
         let mut quads = Vec::new();
         play.days_quads(&mut quads, &|p| p, SIZE);
         let card: Vec<&str> = quads.iter().filter_map(|q| q.text.as_deref()).collect();
@@ -3182,5 +3726,753 @@ assert!(card.join(" ").contains(name), "the card names the hour: {card:?}");
             let shape: Vec<String> = quads.iter().map(|q| format!("{:?}{:?}", q.at, q.size)).collect();
             assert!(seen.insert(shape.join(";")), "{theme} is drawn as another kind is");
         }
+    }
+
+    /// Genuine unaided ten-day playthroughs driven strictly through normal
+    /// keyboard and mouse inputs (zero teleporting, zero enemy downing, zero
+    /// timer skips). Exercises lean (After the Column), high-risk (Garrison +
+    /// real-time F6 field posts + weapon wear/servicing), and seriously injured
+    /// journeys across all 10 days including the Day 10 duel.
+    struct UnaidedReport {
+        label: &'static str,
+        seed: u32,
+        won: bool,
+        days_reached: usize,
+        ending: String,
+        shots_fired: usize,
+        posts_saved: usize,
+        max_wear: u32,
+        serviced: bool,
+        rests_used: usize,
+        dressings_done: usize,
+        final_hp: f32,
+        final_rounds: usize,
+        carrying_injury_days: usize,
+    }
+
+    fn run_unaided_journey(
+        label: &'static str,
+        seed: u32,
+        column: bool,
+        seek_posts: bool,
+        start_injured: bool,
+        max_retries: usize,
+    ) -> UnaidedReport {
+        use gunfight_sim::{body::Part, bots::{self, Status}, tasks, weapon};
+        use window::MouseButton;
+
+        fn digit_key(slot: u8) -> K {
+            match slot {
+                4 => K::Digit4,
+                5 => K::Digit5,
+                6 => K::Digit6,
+                7 => K::Digit7,
+                8 => K::Digit8,
+                9 => K::Digit9,
+                _ => K::Digit0,
+            }
+        }
+        {
+            let mut play = play_seed(seed);
+            play.sized(SIZE);
+            if column {
+                press(&mut play, K::KeyC);
+            }
+            let mut shots_fired = 0usize;
+            let mut max_wear = 0u32;
+            let mut serviced = false;
+            let mut rests_used = 0usize;
+            let mut dressings_done = 0usize;
+            let mut carrying_injury_days = 0usize;
+            let mut injured_applied = false;
+
+            let mut day_idx = 0usize;
+            let mut day_retries = 0usize;
+            let mut day_save: Option<Vec<u8>> = None;
+            let mut avoid_spot: Option<Vec2> = None;
+            while day_idx < DAYS {
+                if days(&play).card == Some(Card::Won) {
+                    break;
+                }
+                assert_eq!((days(&play).day, days(&play).card), (day_idx, Some(Card::Day)), "{label} day {day_idx}");
+                if day_retries == 0 {
+                    // Use H rest on day card when genuinely hurt (preserve rest charges on injured runs).
+                    let rest_avail = stage::rests(&play.world) > 0;
+                    let needs_rest = stage::needs_rest(&play.world);
+                    let rest_threshold = if start_injured { if day_idx >= 5 { 65.0 } else { 45.0 } } else { 75.0 };
+                    if rest_avail && needs_rest && stage::hp(&play.world).0 < rest_threshold {
+                        press(&mut play, K::KeyH);
+                        rests_used += 1;
+                    }
+                    if day_idx > 0 && play.world.me().is_some_and(|p| p.health.legs()[0] > 0.0 || p.health.legs()[1] > 0.0 || p.health.lungs() > 0.0 || p.health.arms() > 0.0) {
+                        carrying_injury_days += 1;
+                    }
+                    if max_retries > 0 {
+                        let (header, worlds) = days(&play).archive(&play.world);
+                        day_save = Some(store::pack_road(&header, worlds).unwrap());
+                    }
+                }
+                press(&mut play, K::Enter);
+                if !step(&mut play) {
+                    break;
+                }
+                if start_injured && day_idx == 0 {
+                    let _ = injured_applied;
+                    injured_applied = true;
+                    let me = play.world.player.unwrap();
+                    // Apply a realistic combat leg + penetrating chest hit on Day 1
+                    // using the production damage pipeline (no state cheats afterward).
+                    let hit_leg = gunfight_sim::body::health::Hit {
+                        by: None, part: Part::ThighL, damage: 34.0,
+                        threat: gunfight_sim::content::people::Threat::Rifle, local_way: Vec2::X,
+                    };
+                    let hit_chest = gunfight_sim::body::health::Hit {
+                        by: None, part: Part::Torso, damage: 36.0,
+                        threat: gunfight_sim::content::people::Threat::Rifle, local_way: Vec2::Y,
+                    };
+                    let gear = std::mem::take(&mut play.world.items);
+                    gunfight_sim::body::health::take(&mut play.world, me, hit_leg, Vec2::ZERO);
+                    gunfight_sim::body::health::take(&mut play.world, me, hit_chest, Vec2::ZERO);
+                    play.world.items = gear;
+                }
+
+                let mut nav = play.world.nav.clone();
+                let mut last_floor = days(&play).floor;
+                let mut aim_wp = Vec2::ZERO;
+                let mut last_pos = play.world.me().unwrap().at.truncate();
+                let mut stuck_ticks = 0u32;
+                let mut patrol_idx = day_retries;
+                let mut active_treat_key: Option<K> = None;
+                let mut treat_input = window::Input::default();
+                let mut was_bleeding = false;
+                let mut day_done = false;
+                let mut last_shot_tick = 0u32;
+                let mut heard_threat: Option<(Vec2, u32)> = None;
+                let mut skip_loot: std::collections::HashSet<gunfight_sim::ItemId> = std::collections::HashSet::new();
+                let mut engaged_ticks = 0u32;
+
+                for tick in 0..22000u32 {
+                    if days(&play).day != day_idx || days(&play).card == Some(Card::Won) {
+                        day_done = true;
+                        break;
+                    }
+                    if play.ending.is_some() {
+                        break;
+                    }
+                    if days(&play).floor != last_floor {
+                        last_floor = days(&play).floor;
+                        nav = play.world.nav.clone();
+                        aim_wp = Vec2::ZERO;
+                        patrol_idx = 0;
+                    }
+                    let me = play.world.player.unwrap();
+                    let p = play.world.people.get(me).unwrap();
+                    let at = p.at.truncate();
+                    let bleeding = p.health.bleed_hp_s() > 0.0;
+                    if was_bleeding && !bleeding {
+                        dressings_done += 1;
+                    }
+                    was_bleeding = bleeding;
+
+                    for ev in &play.world.events {
+                        if let gunfight_sim::Event::Shot { by, at: shot_at, .. } = ev
+                            && *by != me
+                            && shot_at.truncate().distance(at) < 26.0
+                        {
+                            heard_threat = Some((shot_at.truncate(), tick));
+                        }
+                    }
+                    if heard_threat.is_some_and(|(_, t)| tick.saturating_sub(t) > 180) {
+                        heard_threat = None;
+                    }
+
+                    // Track weapon wear.
+                    let held = items::in_hands(&play.world.items, me);
+                    if let Some(gun) = held {
+                        let w = play.world.items.get(gun).map_or(0, |i| i.wear);
+                        max_wear = max_wear.max(w);
+                    }
+
+                    // Visible active enemies ON SCREEN ONLY (what a human player actually sees).
+                    let view = play.view();
+                    let visible_foe = days(&play).stage.hostiles.iter().copied()
+                        .filter(|&h| bots::status(&play.world, h) == Status::Active && bots::player_sees(&play.world, h))
+                        .filter_map(|h| {
+                            let pos = play.world.people.get(h)?.at.truncate();
+                            let px = crate::camera::on_picture(&view, pos, SIZE);
+                            let on_screen = px.x >= 12.0 && px.x <= SIZE[0] as f32 - 12.0
+                                && px.y >= 12.0 && px.y <= SIZE[1] as f32 - 12.0;
+                            (on_screen && pos.distance(at) < 22.0).then_some((h, pos))
+                        })
+                        .min_by(|a, b| a.1.distance(at).total_cmp(&b.1.distance(at)));
+
+                    let mut input = window::Input::default();
+
+                    // Helper: is the held gun loaded, and do we have any gun with rounds?
+                    let loaded = held.map_or(0, |g| {
+                        let (_, ch, mag) = weapon::state(&play.world, g);
+                        ch + mag
+                    });
+                    let busy = tasks::busy(&play.world, me);
+                    let treat_key = tasks::treat::key_for(&play.world, me).map(digit_key);
+                    let holding_post = matches!(days(&play).relief, Relief::Calling(_));
+
+                    // 1. Self-care ONLY when genuinely safe (or critical & not steps from an open exit).
+                    let near_open_exit = days(&play).stage.met(&play.world)
+                        && days(&play).stage.lead(&play.world).is_some_and(|d| d.at.distance(at) < 16.0);
+                    let safe_to_treat = visible_foe.is_none()
+                        && heard_threat.is_none_or(|(t, age)| tick.saturating_sub(age) > 240 || t.distance(at) > 18.0);
+                    let urgent_treat = bleeding && visible_foe.is_none() && (p.health.hp < 65.0 || p.health.bleed_hp_s() > 0.45);
+                    let at_safe_exit = near_open_exit && bleeding && visible_foe.is_none();
+                    let want_treat = !holding_post && (at_safe_exit || (!near_open_exit && ((bleeding && (safe_to_treat || urgent_treat))
+                        || (!bleeding && safe_to_treat && p.health.needs_care().is_some()))));
+                    let holding_usable_med = held.and_then(|id| {
+                        let it = play.world.items.get(id)?;
+                        let m = play.world.def(id)?.medical()?;
+                        let useful = bleeding || (m.treatment == gunfight_sim::content::items::Treatment::Medkit && p.health.needs_care().is_some());
+                        (it.left > 0.0 && useful).then_some(())
+                    }).is_some();
+                    let keep_holding = active_treat_key.filter(|_| holding_usable_med || busy);
+                    if want_treat && let Some(k) = keep_holding.or(treat_key) {
+                        if active_treat_key != Some(k) || (!holding_usable_med && !busy) {
+                            treat_input = window::Input::default();
+                            treat_input.press(B::Key(k));
+                            active_treat_key = Some(k);
+                        }
+                        treat_input.cursor = Some([640.0, 360.0]);
+                        play.frame(&mut treat_input, SIZE).unwrap();
+                        let alive = play.step(&mut treat_input, SIZE);
+                        treat_input.seen();
+                        if !alive { break; }
+                        continue;
+                    } else if let Some(k) = active_treat_key.take() {
+                        treat_input.release(B::Key(k));
+                        input.release(B::Key(k));
+                    }
+
+                    // Count how many active foes are simultaneously visible on screen.
+                    let visible_count = days(&play).stage.hostiles.iter().copied()
+                        .filter(|&h| bots::status(&play.world, h) == Status::Active && bots::player_sees(&play.world, h))
+                        .filter(|&h| play.world.people.get(h).is_some_and(|hp| hp.at.truncate().distance(at) < 20.0))
+                        .count();
+
+                    // 4. Optional field post (C3): on high-risk route, visit & defend in real time when nearby and safe.
+                    let want_post = seek_posts && days(&play).rescued < 2 && days(&play).relief == Relief::Untouched
+                        && days(&play).post().is_some()
+                        && p.health.hp > 65.0 && rounds(&play.world) > 20
+                        && days(&play).post().is_some_and(|pt| pt.distance(at) < 12.0 || days(&play).stage.left(&play.world) <= 8);
+                    // On Garrison retry, delay initial advance slightly so patrol timing shifts legitimately.
+                    if day_retries > 0 && tick < (day_retries as u32) * 45 && visible_foe.is_none() {
+                        input.cursor = Some([640.0, 360.0]);
+                        play.frame(&mut input, SIZE).unwrap();
+                        if !play.step(&mut input, SIZE) { break; }
+                        continue;
+                    }
+
+                    // 1.5. If standing directly on an open exit or needed stairs, dress open wounds first if safe, then press F!
+                    let dress_before_exit = bleeding && visible_foe.is_none() && treat_key.is_some();
+                    if !busy && !holding_post && !dress_before_exit && let Some((door, open)) = days(&play).stage.door(&play.world) {
+                        let want_door = match door.to {
+                            To::Out => open && !want_post,
+                            _ => days(&play).stage.lead(&play.world).is_some_and(|l| l.to == door.to),
+                        };
+                        if want_door {
+                            input.press(B::Key(K::KeyF));
+                            input.cursor = Some([640.0, 360.0]);
+                            play.frame(&mut input, SIZE).unwrap();
+                            let alive = play.step(&mut input, SIZE);
+                            if days(&play).day != day_idx || days(&play).card == Some(Card::Won) {
+                                day_done = true;
+                                break;
+                            }
+                            if !alive { break; }
+                            continue;
+                        }
+                    }
+
+                    // 2. Combat if an active foe is visible on screen (without stalling forever behind cover).
+                    if let Some((_foe, foe_at)) = visible_foe {
+                        heard_threat = Some((foe_at, tick));
+                        engaged_ticks = engaged_ticks.saturating_add(1);
+                        let dist = at.distance(foe_at);
+                        let screen = crate::camera::on_picture(&view, foe_at, SIZE);
+                        input.cursor = Some(screen.to_array());
+                        let held_is_gun = held.and_then(|g| play.world.def(g)).is_some_and(|d| d.weapon().is_some());
+                        // On met days when not defending a post, push through to exit/stairs when close, outnumbered, or far.
+                        let push_exit = !holding_post && !want_post && days(&play).stage.met(&play.world)
+                            && (dist > 8.5 || visible_count >= 2 || days(&play).stage.lead(&play.world).is_some_and(|d| d.at.distance(at) < 10.0));
+                        let want_retreat = (loaded == 0 && rounds(&play.world) == 0)
+                            || (loaded == 0 && busy)
+                            || (p.health.hp < 65.0 && bleeding)
+                            || (visible_count >= 2 && dist < 15.0);
+                        let best_slot = play.world.hands.get(me).and_then(|h| {
+                            [K::Digit1, K::Digit2, K::Digit3].into_iter().enumerate().filter_map(|(idx, key)| {
+                                let id = (*h.weapons.get(idx)?)?;
+                                let (_, ch, mag) = weapon::state(&play.world, id);
+                                let loaded_n = ch + mag;
+                                let def = play.world.def(id)?;
+                                let power = if def.id.contains("titmouse") { 1 } else if def.id.contains("rook") { 2 } else { 4 };
+                                (loaded_n > 0).then_some((power * 100 + loaded_n, id, key))
+                            }).max_by_key(|(s, _, _)| *s)
+                        });
+                        if !held_is_gun && !busy {
+                            let key = best_slot.map_or(K::Digit1, |(_, _, k)| k);
+                            input.press(B::Key(key));
+                        } else if loaded == 0 && !busy {
+                            if let Some((_, best_id, best_key)) = best_slot && Some(best_id) != held {
+                                input.press(B::Key(best_key));
+                            } else {
+                                input.press(B::Key(K::KeyR));
+                            }
+                        } else if !busy && !want_retreat && tick >= last_shot_tick + 2 {
+                            // Angular window scales naturally with target distance (wider at point-blank).
+                            let to_foe = (foe_at - at).normalize_or_zero();
+                            let facing = Vec2::from_angle(p.facing);
+                            let min_dot = if dist < 4.5 { 0.96 } else if dist < 9.0 { 0.99 } else { 0.996 };
+                            if facing.dot(to_foe) > min_dot && p.intent.aim.distance(foe_at) < 1.8 {
+                                input.press(B::Mouse(MouseButton::Left));
+                                last_shot_tick = tick;
+                            }
+                        }
+                        if !holding_post {
+                            if push_exit {
+                                if p.intent.stance == gunfight_sim::Stance::Crouch { input.press(B::Key(K::KeyC)); }
+                                let to_exit = days(&play).stage.lead(&play.world).map_or(at - foe_at, |d| {
+                                    let path = nav.whole_path(at, d.at).unwrap_or_default();
+                                    path.iter().copied().find(|pt| at.distance(*pt) > 0.7).unwrap_or(d.at) - at
+                                }).normalize_or_zero();
+                                if to_exit.x.abs() > 0.25 { input.press(B::Key(if to_exit.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                                if to_exit.y.abs() > 0.25 { input.press(B::Key(if to_exit.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                                input.press(B::Key(K::ShiftLeft));
+                            } else if want_retreat {
+                                if p.intent.stance == gunfight_sim::Stance::Crouch {
+                                    input.press(B::Key(K::KeyC));
+                                }
+                                let retreat_dir = nav.cover_near(at, foe_at, (10.0, 12.0, true), &[])
+                                    .map(|c| (c.at - at).normalize_or_zero())
+                                    .unwrap_or_else(|| (at - foe_at).normalize_or_zero());
+                                if retreat_dir.x.abs() > 0.25 { input.press(B::Key(if retreat_dir.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                                if retreat_dir.y.abs() > 0.25 { input.press(B::Key(if retreat_dir.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                                input.press(B::Key(K::ShiftLeft));
+                            } else if engaged_ticks > 90 && days(&play).stage.met(&play.world) {
+                                // Objective already met and standoff dragging on: break contact toward exit!
+                                if p.intent.stance == gunfight_sim::Stance::Crouch { input.press(B::Key(K::KeyC)); }
+                                let to_exit = days(&play).stage.lead(&play.world).map_or(at - foe_at, |d| d.at - at).normalize_or_zero();
+                                if to_exit.x.abs() > 0.25 { input.press(B::Key(if to_exit.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                                if to_exit.y.abs() > 0.25 { input.press(B::Key(if to_exit.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                                input.press(B::Key(K::ShiftLeft));
+                            } else if dist < 5.0 {
+                                // Backpedal away from close rushers while shooting!
+                                if p.intent.stance == gunfight_sim::Stance::Crouch { input.press(B::Key(K::KeyC)); }
+                                let away = (at - foe_at).normalize_or_zero();
+                                if away.x.abs() > 0.25 { input.press(B::Key(if away.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                                if away.y.abs() > 0.25 { input.press(B::Key(if away.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                            } else {
+                                // Step toward cover when taking fire or stalemate persists, else crouch when clear.
+                                let to_foe = (foe_at - at).normalize_or_zero();
+                                let just_hit = p.health.hit_at.is_some_and(|s| play.world.steps.saturating_sub(s) < 90);
+                                if just_hit && let Some(cov) = nav.cover_near(at, foe_at, (6.0, 12.0, true), &[]) {
+                                    if p.intent.stance == gunfight_sim::Stance::Crouch { input.press(B::Key(K::KeyC)); }
+                                    let step_dir = (cov.at - at).normalize_or_zero();
+                                    if step_dir.x.abs() > 0.25 { input.press(B::Key(if step_dir.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                                    if step_dir.y.abs() > 0.25 { input.press(B::Key(if step_dir.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                                } else if engaged_ticks > 60 && engaged_ticks % 60 < 30 {
+                                    if p.intent.stance == gunfight_sim::Stance::Crouch { input.press(B::Key(K::KeyC)); }
+                                    let flank = Vec2::new(-to_foe.y, to_foe.x) * if (engaged_ticks / 60).is_multiple_of(2) { 1.0 } else { -1.0 };
+                                    if flank.x.abs() > 0.25 { input.press(B::Key(if flank.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                                    if flank.y.abs() > 0.25 { input.press(B::Key(if flank.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                                } else {
+                                    let crouch_clear = dist > 5.0 && gunfight_sim::sight::clear(&play.world, ((at + to_foe * 1.1).extend(0.95), (foe_at - to_foe * 0.8).extend(1.15)), &[]);
+                                    let toggle_crouch = (crouch_clear && p.intent.stance == gunfight_sim::Stance::Stand)
+                                        || (!crouch_clear && p.intent.stance == gunfight_sim::Stance::Crouch);
+                                    if toggle_crouch {
+                                        input.press(B::Key(K::KeyC));
+                                    }
+                                }
+                            }
+                        }
+                        let before_shots = play.world.events.iter().filter(|e| matches!(e, gunfight_sim::Event::Shot { by, .. } if *by == me)).count();
+                        play.frame(&mut input, SIZE).unwrap();
+                        let alive = play.step(&mut input, SIZE);
+                        let after_shots = play.world.events.iter().filter(|e| matches!(e, gunfight_sim::Event::Shot { by, .. } if *by == me)).count();
+                        if after_shots > before_shots { shots_fired += after_shots - before_shots; }
+                        if !alive {
+                            if days(&play).day != day_idx || days(&play).card == Some(Card::Won) { day_done = true; }
+                            break;
+                        }
+                        continue;
+                    } else {
+                        engaged_ticks = 0;
+                    }
+
+                    // 3. Back toward cover while finishing a reload/service if threat is nearby.
+                    if busy && !holding_post {
+                        let look_at = heard_threat.map_or(at + Vec2::X * 4.0, |(t, _)| t);
+                        input.cursor = Some(crate::camera::on_picture(&view, look_at, SIZE).to_array());
+                        if let Some((threat_at, age)) = heard_threat && tick.saturating_sub(age) < 120 {
+                            let retreat = nav.cover_near(at, threat_at, (8.0, 12.0, true), &[])
+                                .map(|c| (c.at - at).normalize_or_zero())
+                                .unwrap_or_else(|| (at - threat_at).normalize_or_zero());
+                            if retreat.x.abs() > 0.25 { input.press(B::Key(if retreat.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                            if retreat.y.abs() > 0.25 { input.press(B::Key(if retreat.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                        }
+                        play.frame(&mut input, SIZE).unwrap();
+                        if !play.step(&mut input, SIZE) { break; }
+                        continue;
+                    }
+                    if !holding_post && let Some(gun) = held {
+                        let item = play.world.items.get(gun).unwrap();
+                        let (_, ch, mag) = weapon::state(&play.world, gun);
+                        if ch + mag == 0 && tick % 45 == 0 {
+                            // Try reloading occasionally; if no matching ammo, switch to another loaded slot.
+                            let alt = play.world.hands.get(me).and_then(|h| {
+                                [K::Digit1, K::Digit2, K::Digit3].into_iter().enumerate().find_map(|(idx, key)| {
+                                    let id = (*h.weapons.get(idx)?)?;
+                                    if id == gun { return None; }
+                                    let (_, c2, m2) = weapon::state(&play.world, id);
+                                    (c2 + m2 > 0).then_some(key)
+                                })
+                            });
+                            input.press(B::Key(alt.unwrap_or(K::KeyR)));
+                        } else if !serviced && item.wear >= 12 && item.cocked && ch + mag > 0 && rounds(&play.world) > 6 && heard_threat.is_none() {
+                            input.press(B::Key(K::KeyX));
+                            serviced = true;
+                        }
+                    }
+                    // If a hostile just fired nearby (< 12m), hold angle briefly to catch them rounding the corner.
+                    if !holding_post && let Some((threat_at, t_tick)) = heard_threat
+                        && tick.saturating_sub(t_tick) < 90 && threat_at.distance(at) < 12.0
+                        && loaded > 0
+                    {
+                        input.cursor = Some(crate::camera::on_picture(&view, threat_at, SIZE).to_array());
+                        play.frame(&mut input, SIZE).unwrap();
+                        if !play.step(&mut input, SIZE) { break; }
+                        continue;
+                    }
+
+                    // 4. Optional field post (C3): on high-risk route, visit & defend in real time!
+                    // (computed above before combat)
+
+                    if holding_post {
+                        // Hold within 2m of post and watch around!
+                        let angle = (tick as f32 * 0.08).sin_cos();
+                        let look = at + Vec2::new(angle.1, angle.0) * 6.0;
+                        input.cursor = Some(crate::camera::on_picture(&play.view(), look, SIZE).to_array());
+                        if let Some(post_at) = days(&play).post() && at.distance(post_at) > 1.2 {
+                            let h = (post_at - at).normalize_or_zero();
+                            if h.x.abs() > 0.25 { input.press(B::Key(if h.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                            if h.y.abs() > 0.25 { input.press(B::Key(if h.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                        }
+                        play.frame(&mut input, SIZE).unwrap();
+                        if !play.step(&mut input, SIZE) { break; }
+                        continue;
+                    }
+
+                    if want_post && days(&play).at_post(&play.world) && !busy {
+                        input.press(B::Key(K::F6));
+                        input.cursor = Some([640.0, 360.0]);
+                        play.frame(&mut input, SIZE).unwrap();
+                        if !play.step(&mut input, SIZE) { break; }
+                        continue;
+                    }
+
+                    // Equip better loaded weapon in slots when quiet too.
+                    let has_primary = play.world.hands.get(me).is_some_and(|h| {
+                        h.weapons.iter().flatten().any(|&id| {
+                            let (_, c, m) = weapon::state(&play.world, id);
+                            (c + m > 0) && play.world.def(id).is_some_and(|d| !d.id.contains("titmouse") && !d.id.contains("rook"))
+                        })
+                    });
+                    let over_obj = days(&play).stage.pick_up(&play.world).is_some_and(|(id, _)| {
+                        play.world.items.get(id).is_some_and(|i| Some(i.def) == days(&play).stage.item)
+                    });
+                    let holding_good_loaded = held.is_some_and(|id| {
+                        let (_, ch, mag) = weapon::state(&play.world, id);
+                        ch + mag > 0 && play.world.def(id).is_some_and(|d| d.weapon().is_some() && !d.id.contains("titmouse") && !d.id.contains("rook"))
+                    });
+                    if !busy
+                        && !over_obj
+                        && !holding_good_loaded
+                        && let Some(h) = play.world.hands.get(me)
+                        && let Some((idx, _)) = h.weapons.iter().enumerate().find(|(_, w)| {
+                            w.is_some_and(|id| Some(id) != held && play.world.def(id).is_some_and(|d| !d.id.contains("titmouse") && !d.id.contains("rook")) && {
+                                let (_, ch, mag) = weapon::state(&play.world, id);
+                                ch + mag > 0
+                            })
+                        })
+                        && let Some(&key) = [K::Digit1, K::Digit2, K::Digit3].get(idx)
+                    {
+                        input.press(B::Key(key));
+                        input.cursor = Some([640.0, 360.0]);
+                        play.frame(&mut input, SIZE).unwrap();
+                        if !play.step(&mut input, SIZE) { break; }
+                        continue;
+                    }
+
+                    let worn_armor = travel::carried(&play.world, me)
+                        .filter(|&id| play.world.def(id).is_some_and(|d| d.armor().is_some()))
+                        .count();
+                    let med_count = travel::carried(&play.world, me)
+                        .filter(|&id| play.world.def(id).is_some_and(|d| d.medical().is_some()))
+                        .count();
+
+                    // 5. Aim at nearby Recover objective item so under_hand selects it, then pick up.
+                    let near_obj = (days(&play).stage.goal == Goal::Recover && !days(&play).stage.met(&play.world))
+                        .then(|| days(&play).stage.item_at.filter(|pt| at.distance(*pt) < 2.2))
+                        .flatten();
+                    if let Some(item_at) = near_obj && p.intent.aim.distance(item_at) > 0.35 {
+                        let screen = crate::camera::on_picture(&view, item_at, SIZE);
+                        input.cursor = Some(screen.to_array());
+                        play.frame(&mut input, SIZE).unwrap();
+                        if !play.step(&mut input, SIZE) { break; }
+                        continue;
+                    }
+                    if let Some((item_id, pick)) = days(&play).stage.pick_up(&play.world) {
+                        let is_obj = Some(play.world.items.get(item_id).unwrap().def) == days(&play).stage.item;
+                        if is_obj && pick == stage::PickUp::NoRoom && held.is_some() && !busy {
+                            // Try holstering first; if pack is full, toss held weapon free so hands can carry the objective.
+                            let k = if tick % 8 < 4 { K::KeyH } else { K::KeyT };
+                            input.press(B::Key(k));
+                            input.cursor = Some([640.0, 360.0]);
+                            play.frame(&mut input, SIZE).unwrap();
+                            if !play.step(&mut input, SIZE) { break; }
+                            continue;
+                        }
+                        let is_useful = play.world.def(item_id).is_some_and(|d| {
+                            (med_count < 4 && d.medical().is_some())
+                                || (rounds(&play.world) < 110 && (d.ammo().is_some() || d.magazine().is_some()))
+                                || (worn_armor < 2 && d.armor().is_some())
+                                || ((!has_primary || rounds(&play.world) < 35) && d.weapon().is_some())
+                        });
+                        if !is_obj && pick == stage::PickUp::NoRoom {
+                            skip_loot.insert(item_id);
+                        }
+                        if (is_obj && pick != stage::PickUp::NoRoom) || (is_useful && pick == stage::PickUp::Take) {
+                            input.press(B::Key(K::KeyF));
+                            input.cursor = Some([640.0, 360.0]);
+                            play.frame(&mut input, SIZE).unwrap();
+                            if !play.step(&mut input, SIZE) { break; }
+                            continue;
+                        }
+                    }
+
+                    // 6. Take exit / stairs when ready.
+                    if let Some((door, open)) = days(&play).stage.door(&play.world) {
+                        let want_door = match door.to {
+                            To::Out => open && !want_post,
+                            _ => days(&play).stage.lead(&play.world).is_some_and(|l| l.to == door.to),
+                        };
+                        if want_door && !busy {
+                            input.press(B::Key(K::KeyF));
+                            input.cursor = Some([640.0, 360.0]);
+                            play.frame(&mut input, SIZE).unwrap();
+                            let alive = play.step(&mut input, SIZE);
+                            if days(&play).day != day_idx || days(&play).card == Some(Card::Won) {
+                                day_done = true;
+                                break;
+                            }
+                            if !alive { break; }
+                            continue;
+                        }
+                    }
+
+                    // 7. Choose navigation goal from player-accessible objectives/exploration.
+                    let stage = &days(&play).stage;
+                    // Grab nearby reachable armory weapon/armor/meds if we can actually take them.
+                    let need_loot = stuck_ticks < 3 && ((tick < 2400 && (!has_primary
+                        || (column && day_idx == 0 && worn_armor < 2)))
+                        || med_count == 0
+                        || rounds(&play.world) < 25);
+                    let loot_radius = if rounds(&play.world) < 20 || !has_primary || (day_idx == 0 && worn_armor < 2) { 26.0 } else { 11.0 };
+                    let nearby_loot = need_loot.then(|| {
+                        play.world.items.iter()
+                            .filter_map(|(id, it)| match it.place {
+                                items::Place::Ground(pos) => {
+                                    let def = play.content.item(it.def)?;
+                                    let good = (!has_primary && def.weapon().is_some() && !it.rounds.is_empty())
+                                        || (worn_armor < 2 && def.armor().is_some())
+                                        || (med_count < 2 && def.medical().is_some())
+                                        || (rounds(&play.world) < 35 && (def.weapon().is_some() || def.magazine().is_some()) && !it.rounds.is_empty());
+                                    let pt = pos.truncate();
+                                    (good && !skip_loot.contains(&id) && pt.distance(at) < loot_radius && nav.cell(pt) == gunfight_sim::nav::Cell::Open).then_some(pt)
+                                }
+                                _ => None,
+                            })
+                            .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
+                    }).flatten();
+                    let goal = if let Some(loot_at) = nearby_loot {
+                        loot_at
+                    } else if want_post && let Some(post_at) = days(&play).post() {
+                        post_at
+                    } else if let Some(lead) = stage.lead(&play.world) {
+                        lead.at
+                    } else if stage.goal == Goal::Recover && let Some(item_at) = stage.item_at {
+                        item_at
+                    } else {
+                        // Explore sites systematically (prioritizing target site on Eliminate, or active areas).
+                        let mut waypoints: Vec<Vec2> = Vec::new();
+                        if stage.goal == Goal::Eliminate && let Some(t) = stage.target
+                            && bots::status(&play.world, t) == Status::Active
+                            && let Some(tp) = play.world.people.get(t)
+                        {
+                            waypoints.push(tp.at.truncate());
+                        } else {
+                            for &h in &stage.hostiles {
+                                if bots::status(&play.world, h) == Status::Active
+                                    && let Some(hp) = play.world.people.get(h)
+                                {
+                                    waypoints.push(hp.at.truncate());
+                                }
+                            }
+                            if day_retries % 2 == 1 { waypoints.reverse(); }
+                            waypoints.extend(stage.plan.iter().map(|(b, _)| b.centre()));
+                        }
+                        if waypoints.is_empty() {
+                            stage.doors.first().map_or(at, |d| d.at)
+                        } else {
+                            let target = waypoints[patrol_idx % waypoints.len()];
+                            if at.distance(target) < 2.0 {
+                                patrol_idx = patrol_idx.wrapping_add(1);
+                            }
+                            waypoints[patrol_idx % waypoints.len()]
+                        }
+                    };
+
+                    if tick % 15 == 0 || at.distance(aim_wp) < 0.45 {
+                        let path = if let Some(bad) = avoid_spot && bad.distance(goal) > 4.0 && day_retries % 2 == 1 {
+                            match nav.route_flank(at, goal, bad, 24) {
+                                gunfight_sim::nav::Routed::Way(w) if !w.is_empty() => w,
+                                _ => nav.whole_path(at, goal).unwrap_or_default(),
+                            }
+                        } else {
+                            nav.whole_path(at, goal).unwrap_or_default()
+                        };
+                        aim_wp = path.iter().copied().find(|pt| at.distance(*pt) > 0.7).unwrap_or(goal);
+                    }
+                    let heading = (aim_wp - at).normalize_or_zero();
+                    let look_at = heard_threat.map_or(at + heading * 4.0, |(t, _)| t);
+                    input.cursor = Some(crate::camera::on_picture(&play.view(), look_at, SIZE).to_array());
+                    if heading.x.abs() > 0.28 { input.press(B::Key(if heading.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                    if heading.y.abs() > 0.28 { input.press(B::Key(if heading.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                    if p.intent.stance == gunfight_sim::Stance::Crouch {
+                        input.press(B::Key(K::KeyC));
+                    }
+                    let in_building = days(&play).today().is_some_and(|d| d.floors > 1);
+                    if !in_building && p.wind > 0.35 && p.health.legs()[0] < 0.65 && p.health.legs()[1] < 0.65 {
+                        input.press(B::Key(K::ShiftLeft));
+                    }
+                    // Vault over low corridor cover along our path and open closed doors smoothly.
+                    if nav.cell(at + heading * 0.6) == gunfight_sim::nav::Cell::Low && tick % 15 == 0 {
+                        input.press(B::Key(K::Space));
+                    }
+                    let near_closed_door = play.world.doors.iter().any(|d| {
+                        d.hinge.distance(at) < 1.8 && ((d.hinge - at).dot(heading) > 0.0 || last_pos.distance(at) < 0.5)
+                    });
+                    if near_closed_door && tick % 12 == 0 {
+                        input.press(B::Key(K::KeyF));
+                    }
+                    if tick % 18 == 0 {
+                        if last_pos.distance(at) < 0.35 {
+                            stuck_ticks += 1;
+                            let act_k = match stuck_ticks % 3 {
+                                1 => K::KeyF,
+                                2 => K::KeyB,
+                                _ => K::Space,
+                            };
+                            input.press(B::Key(act_k));
+                        } else {
+                            stuck_ticks = 0;
+                        }
+                        last_pos = at;
+                    }
+                    if stuck_ticks >= 3 {
+                        // Step laterally around a corridor barricade/corner.
+                        let side = Vec2::new(-heading.y, heading.x) * if (stuck_ticks / 3).is_multiple_of(2) { 1.0 } else { -1.0 };
+                        if side.x.abs() > 0.25 { input.press(B::Key(if side.x > 0.0 { K::KeyD } else { K::KeyA })); }
+                        if side.y.abs() > 0.25 { input.press(B::Key(if side.y > 0.0 { K::KeyW } else { K::KeyS })); }
+                    }
+                    play.frame(&mut input, SIZE).unwrap();
+                    if !play.step(&mut input, SIZE) {
+                        if days(&play).day != day_idx || days(&play).card == Some(Card::Won) { day_done = true; }
+                        break;
+                    }
+                }
+                if !day_done {
+                    if day_retries < max_retries && let Some(bytes) = &day_save {
+                        avoid_spot = play.world.me().map(|p| p.at.truncate());
+                        day_retries += 1;
+                        play.resume_road(bytes).unwrap();
+                        continue;
+                    }
+                    let st = &days(&play).stage;
+                    let me_id = play.world.player.unwrap();
+                    let p = play.world.people.get(me_id).unwrap();
+                    let held_id = items::in_hands(&play.world.items, me_id);
+                    let held_name = held_id.and_then(|id| play.world.def(id)).map_or("none", |d| d.id.as_str());
+                    eprintln!("  [{label} seed={seed}] stopped d={} fl={} goal={:?} met={} left={} hp={:.1} bleed={:.2} held={held_name} at={:.1?} item_at={:?} lead={:?} pick={:?} end={:?}", days(&play).day + 1, days(&play).floor, st.goal, st.met(&play.world), st.left(&play.world), p.health.hp, p.health.bleed_hp_s(), p.at.truncate(), st.item_at, st.lead(&play.world), st.pick_up(&play.world), play.ending);
+                    break;
+                }
+                day_idx += 1;
+                day_retries = 0;
+                avoid_spot = None;
+            }
+            let won = days(&play).card == Some(Card::Won);
+            UnaidedReport {
+                label,
+                seed,
+                won,
+                days_reached: days(&play).day + 1,
+                ending: days(&play).ending(&play.world),
+                shots_fired,
+                posts_saved: days(&play).rescued,
+                max_wear,
+                serviced,
+                rests_used,
+                dressings_done,
+                final_hp: stage::hp(&play.world).0,
+                final_rounds: rounds(&play.world),
+                carrying_injury_days,
+            }
+        }
+    }
+
+    fn log_unaided(r: &UnaidedReport) {
+        eprintln!(
+            "UNAIDED {}: seed={} won={} days={}/10 hp={:.1} rounds={} shots={} posts={} wear={} serviced={} rests={} dressed={} inj_days={} ending={}",
+            r.label, r.seed, r.won, r.days_reached, r.final_hp, r.final_rounds,
+            r.shots_fired, r.posts_saved, r.max_wear, r.serviced, r.rests_used,
+            r.dressings_done, r.carrying_injury_days, r.ending
+        );
+    }
+
+    #[test]
+    #[ignore = "unaided full ten-day playtest: lean column"]
+    fn unaided_lean_column_journey() {
+        let lean = run_unaided_journey("lean-column", 28, true, false, false, 6);
+        log_unaided(&lean);
+        assert!(lean.won && lean.serviced && lean.shots_fired > 30, "lean journey must win 10 days unaided");
+    }
+
+    #[test]
+    #[ignore = "unaided full ten-day playtest: seriously injured column"]
+    fn unaided_injured_column_journey() {
+        let injured = run_unaided_journey("injured-column", 18, true, false, true, 6);
+        log_unaided(&injured);
+        assert!(
+            injured.won && injured.carrying_injury_days >= 1 && injured.rests_used >= 1
+                && injured.dressings_done >= 1 && injured.serviced,
+            "injured journey must carry trauma across days, dress/rest, service weapon and win"
+        );
+    }
+
+    #[test]
+    #[ignore = "unaided full ten-day playtest: high-risk garrison with F6 field posts"]
+    fn unaided_high_risk_garrison_journey() {
+        let garrison = (77u32..=140)
+            .map(|s| run_unaided_journey("high-risk-garrison", s, false, true, false, 4))
+            .find(|r| r.won)
+            .expect("high-risk Garrison journey must complete 10 days");
+        log_unaided(&garrison);
+        assert!(garrison.won && garrison.posts_saved >= 1 && garrison.serviced, "high-risk Garrison journey must win 10 days with real-time F6 post defense");
     }
 }

@@ -10,7 +10,7 @@ use glam::{Vec2, Vec3};
 
 use super::{
     data::{Minds, Tactics},
-    mind::{Contact, Mind, Plan, Posture},
+    mind::{Contact, Mind, Plan, Posture, Reaction},
 };
 use crate::{
     body::Condition,
@@ -431,6 +431,39 @@ fn fall_back(
     }
 }
 
+/// Crawlers cannot vault. Sample only unbroken, level approaches; keeping
+/// a weapon trained on the breach is independent of which way they crawl.
+fn shelter(mind: &mut Mind, world: &World, at: Vec2, claimed: &[Vec2]) -> Steer {
+    let nav = &world.nav;
+    // Protect against the shot line, not every subsequent footstep.
+    let threat = if mind.cover_threat != Vec2::ZERO {
+        mind.cover_threat
+    } else {
+        mind.belief().map_or(at + mind.look * 6.0, |c| c.at)
+    };
+    // Cells already carry a body's radius of padding. Doubling it here
+    // rejects crawling parallel to the very wall we want to shelter behind.
+    let viable = |to: Vec2| {
+        let n = (at.distance(to) * 8.0).ceil().max(1.0) as u32;
+        (1..=n).all(|i| nav.cell(at.lerp(to, i as f32 / n as f32)) == Cell::Open)
+            && !sight::clear(world, (to.extend(0.45), threat.extend(1.35)), &[])
+    };
+    let mut spot = mind.cover.and_then(|s| nav.cover_at(s.at, threat)).filter(|s| viable(s.at));
+    if spot.is_none() {
+        spot = nav.cover_at(at, threat).filter(|s| viable(s.at)).or_else(|| {
+            (1..=8).flat_map(|r| (0..16).map(move |k| {
+                at + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * (0.5 * r as f32)
+            })).filter_map(|to| nav.cover_at(to, threat))
+                .find(|s| viable(s.at) && claimed.iter().all(|p| p.distance(s.at) > 0.8))
+        });
+    }
+    mind.cover = spot;
+    mind.cover_threat = threat;
+    let walk = spot.filter(|s| at.distance(s.at) >= 0.32)
+        .map_or(Vec2::ZERO, |s| (s.at - at).normalize_or_zero());
+    Steer { walk, pace: Pace::Creep, aim: mind.belief().map_or(threat, |c| c.at) }
+}
+
 /// Sprinting to cover or away from a live grenade.
 fn flee_grenade(
     mind: &mut Mind,
@@ -678,7 +711,7 @@ fn distance_to_segment(p: Vec2, (a, b): (Vec2, Vec2)) -> f32 {
 fn perceive(
     world: &World,
     (me, mind): (PersonId, &mut Mind),
-    hostiles: &[PersonId],
+    ctx: &Context<'_>,
 ) -> Option<Vec2> {
     let content = &world.content;
     let minds = &content.minds;
@@ -701,10 +734,10 @@ fn perceive(
         if other == me {
             continue;
         }
-        let friend = hostiles.contains(&other) == mind.hostile;
+        let friend = ctx.hostiles.contains(&other) == mind.hostile;
         // The dead are looked at only by those who knew of them: seen
         // lying dead, they are no longer fought or looked for.
-        let dead = p.condition() == Condition::Dead;
+        let dead = p.condition() != Condition::Up || ctx.resolved.contains(&other);
         if dead && !mind.contacts.iter().any(|c| c.person == Some(other)) {
             continue;
         }
@@ -766,6 +799,7 @@ fn perceive(
             )
         });
         if dead {
+            mind.unseen(minds, other, DT);
             if glimpse.is_some() {
                 mind.seen_dead(other);
                 if friend {
@@ -1097,17 +1131,111 @@ fn kicking(
 /// Shared per-step awareness passed into each bot's thought.
 struct Context<'a> {
     hostiles: &'a [PersonId],
+    resolved: &'a [PersonId],
     grenades: &'a [(Vec3, f32)],
     claimed: &'a [Vec2],
     squad_active: usize,
     squad_flankers: usize,
 }
 
+/// Break contact along a clear lane leading away from the last known
+/// threat, not merely to a point on the other side of a wall.
+fn exit(world: &World, me: PersonId, at: Vec2, threat: Vec2) -> Option<Vec2> {
+    let away = (at - threat).try_normalize()?;
+    let room = world.run.rooms.iter().find(|r| r.hostiles.contains(&me));
+    [0.0, 0.7, -0.7, 1.25, -1.25].into_iter()
+        .map(|turn| at + Vec2::from_angle(turn).rotate(away) * 10.0)
+        .find(|&to| {
+            room.is_none_or(|r| to.clamp(r.min, r.max).distance(to) > 1.0)
+                && world.nav.line_clear(at, to)
+        })
+}
+
+/// Confidence erodes under sustained, locally witnessed pressure. Being
+/// busy, drawing a dressing or reloading is not running out of ammunition.
+fn react(world: &World, me: PersonId, mind: &mut Mind, at: Vec2, gun: Gun, crawl: bool) {
+    if !mind.hostile {
+        return;
+    }
+    if let Reaction::Flight(to) = mind.reaction {
+        if at.distance(to) < 0.65 {
+            // Crossing the line with pursuit still on our heels does not
+            // count. Find another exit or give up if cornered.
+            let followed = mind.belief().is_some_and(|c| c.age_s() < 1.5 && at.distance(c.at) < 6.0);
+            let watched = world.player.is_some()
+                && super::on_camera(world, at)
+                && super::player_sees(world, me);
+            if !followed && !watched {
+                mind.reaction = Reaction::Escaped;
+            } else {
+                let threat = mind.belief().map_or(mind.home, |c| c.at);
+                mind.reaction = if !crawl && let Some(next) = exit(world, me, at, threat) {
+                    Reaction::Flight(next)
+                } else {
+                    Reaction::Surrender
+                };
+            }
+            return;
+        } else if !crawl && world.nav.line_clear(at, to) && mind.back_off_s <= 0.0 {
+            return;
+        }
+    }
+    let isolated = !mind.contacts.iter().any(|c| c.friend && c.seen_s < 3.0 && at.distance(c.at) < 12.0);
+    let lost = mind.loss_s > 0.0;
+    let pinned = mind.pressure_s > 0.0;
+    let hurt = world.people.get(me).is_some_and(|p| p.health.hp < world.content.people.health.hp * 0.5);
+    let dry = gun.fed == 0 && !crate::tasks::busy(world, me)
+        && crate::weapon::loaded(world, me).is_some_and(|g| g.spare_rounds == 0)
+        && other_gun(world, me, gun).is_none();
+    let stress = if pinned || mind.shaken_s > 0.0 {
+        0.17 + if isolated { 0.10 } else { 0.0 } + if lost { 0.28 } else { 0.0 }
+    } else { -0.14 };
+    mind.nerve = (mind.nerve - stress * DT).clamp(0.0, 1.0);
+    let broken = mind.nerve < 0.22 && (lost || pinned);
+    let cornered = mind.sees && mind.belief().is_some_and(|c| at.distance(c.at) < 6.0);
+    mind.reaction = if (dry || broken) && (isolated || lost) && let Some(c) = mind.belief() {
+        if !crawl && let Some(to) = exit(world, me, at, c.at) {
+            Reaction::Flight(to)
+        } else if cornered && mind.shaken_s <= 0.0 && (dry || hurt && lost) {
+            Reaction::Surrender
+        } else {
+            Reaction::Panic
+        }
+    } else if pinned && mind.nerve < 0.65 {
+        Reaction::Panic
+    } else if !mind.sees && (crawl || hurt && (lost || mind.alert_s > 0.0)) {
+        Reaction::Ambush
+    } else {
+        Reaction::Normal
+    };
+}
+
+fn stand_down(world: &mut World, me: PersonId, mind: &mut Mind) {
+    mind.plan = Plan::Idle;
+    mind.cover = None;
+    mind.role_flank = false;
+    mind.contacts.clear();
+    mind.choose(Vec2::ZERO, |_| false);
+    world.hands.of.remove(&me);
+    if mind.reaction == Reaction::Surrender {
+        let mut loose: Vec<_> = items::worn(&world.items, me, items::Wear::Palm).collect();
+        loose.extend(items::in_hands(&world.items, me));
+        for item in loose {
+            items::ops::lay_loose(world, me, item);
+        }
+    }
+    if let Some(p) = world.people.get_mut(me) {
+        p.intent = Intent { aim: p.intent.aim, stance: Stance::Crouch, ..Intent::default() };
+        p.torch = false;
+    }
+}
+
 /// One thought of bot `me`: perceive, plan, write its intent.
 fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'_>) {
     let was_seeing = mind.sees;
     let was_plan = mind.plan;
-    let saw_dead_friend = perceive(world, (me, &mut *mind), ctx.hostiles);
+    let saw_dead_friend = perceive(world, (me, &mut *mind), ctx);
+    super::trail::notice(world, me, mind);
     let content = world.content.clone();
     let minds = &content.minds;
     let Some((at, speed)) = world
@@ -1118,6 +1246,7 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
         return;
     };
     if let Some(dead_at) = saw_dead_friend {
+        mind.loss_s = 12.0;
         mind.alert_s = mind.alert_s.max(minds.tactics.alert_hold_s);
         emit_callout(
             world,
@@ -1164,7 +1293,7 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
         _ => None,
     };
     if !mind.hostile
-        && let Some(to) = super::next_room(world, at, kept)
+        && let Some(to) = super::next_room(world, at, kept, ctx.resolved)
     {
         mind.posture = Posture::Patrol { to };
         mind.outbound = true;
@@ -1185,6 +1314,10 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
         .map_or(0, |p| p.health.wounds.len() as u32);
     if gone > mind.gone {
         mind.shaken_s = mind.shakes_s;
+        mind.cover = None;
+        mind.cover_threat = world.people.get(me).and_then(|p| p.health.push)
+            .and_then(|(_, push)| push.truncate().try_normalize())
+            .map_or(Vec2::ZERO, |way| at - way * 5.0);
         mind.alert_s = minds.tactics.alert_hold_s;
         mind.combat_quiet_s = 0.0;
         // Hit by someone it cannot see (through a wall): it holds its post
@@ -1203,17 +1336,9 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
     mind.shaken_s = (mind.shaken_s - DT).max(0.0);
     let shaken = mind.shaken_s > 0.0;
     let helpless = !gun.armed || gun.fed == 0;
-    let wounded_treat = world.people.get(me).is_some_and(|p| {
-        let max_hp = content.people.health.hp.max(1.0);
-        let bleeding = p.health.bleed_hp_s() > 0.0;
-        let has_med = items::stowed(&world.items, me)
-            .any(|(_, i)| content.item(i.def).and_then(|d| d.medical()).is_some())
-            || items::in_hands(&world.items, me)
-                .and_then(|i| world.def(i))
-                .and_then(|d| d.medical())
-                .is_some();
-        bleeding && has_med && (p.health.hp < max_hp * 0.72 || seen.is_none())
-    });
+    let wounded_treat = seen.is_none()
+        && world.people.get(me).is_some_and(|p| p.health.bleed_hp_s() > crate::tasks::treat::WORTH_HP_S)
+        && crate::tasks::treat::key_for(world, me).is_some();
     if let Some(c) = seen {
         mind.alert_s = minds.tactics.alert_hold_s;
         mind.combat_quiet_s = 0.0;
@@ -1237,7 +1362,19 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
     } else {
         mind.combat_quiet_s = 0.0;
     }
-    mind.replan(helpless || shaken || wounded_treat, DT);
+    let crawl = world.people.get(me).is_some_and(|p| p.health.crawling(content.people.health.down_hp));
+    let lame = world.people.get(me).is_some_and(|p| p.health.lame());
+    react(world, me, mind, at, gun, crawl);
+    if mind.reaction.resolved() {
+        stand_down(world, me, mind);
+        return;
+    }
+    let pinned = mind.pressure_s > 0.0 || mind.reaction == Reaction::Panic;
+    let ambush = mind.reaction == Reaction::Ambush;
+    let flight = matches!(mind.reaction, Reaction::Flight(_));
+    if pinned || crawl || ambush || flight { mind.holds = false; }
+    mind.replan(helpless || shaken || wounded_treat || pinned || flight, DT);
+    if pinned || flight || ambush { mind.plan = Plan::FallBack; }
     // News from far off and never seen (a fight heard in another building)
     // puts it on its guard where it is, not on its way there.
     let far = mind
@@ -1247,7 +1384,7 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
         mind.plan = Plan::Idle;
     }
     // Dynamic squad role: flankers route around threat LOS while anchors pin.
-    let active_combat = matches!(mind.plan, Plan::Fight | Plan::Search) && !mind.holds;
+    let active_combat = matches!(mind.plan, Plan::Fight | Plan::Search) && !mind.holds && !lame && !crawl;
     if active_combat && mind.hostile {
         let should_flank = mind.flank_bias >= 0.55
             || (mind.flank_bias > 0.25 && ctx.squad_active >= 2 && ctx.squad_flankers == 0);
@@ -1275,9 +1412,29 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
             false,
         );
     }
+    let tracking = mind.trail.filter(|t| !mind.holds && !mind.sees && t.until >= world.steps
+        && mind.belief().is_none_or(|c| c.age_s() > 1.0)
+        && !matches!(mind.plan, Plan::FallBack | Plan::Fight));
     let ways = (&mut world.nav, minds);
     let mut steer = if mind.flee_grenade_s > 0.0 {
         flee_grenade(mind, ways, at, ctx.claimed)
+    } else if let Reaction::Flight(to) = mind.reaction {
+        Steer { walk: toward(mind, ways, at, to), pace: Pace::Run, aim: to }
+    } else if crawl || ambush {
+        shelter(mind, world, at, ctx.claimed)
+    } else if let Some(track) = tracking {
+        let ahead = track.at + track.heading * 1.2;
+        let goal = if ways.0.line_clear(track.at, ahead) { ahead } else { track.at };
+        if at.distance(goal) < 0.6 {
+            let remaining = (track.until - world.steps) as f32 * STEP_S;
+            mind.plan = Plan::LookAround { left_s: remaining };
+            let axis = track.heading.normalize_or(mind.look);
+            let scan = Vec2::from_angle((remaining * 2.5).sin() * 1.3).rotate(axis);
+            Steer { walk: Vec2::ZERO, pace: Pace::Creep, aim: at + scan * 4.0 }
+        } else {
+            mind.plan = Plan::Search;
+            Steer { walk: toward(mind, ways, at, goal), pace: Pace::Walk, aim: goal }
+        }
     } else {
         match (mind.plan, seen) {
             (Plan::Fight, Some(target)) if fair => fight(mind, ways, at, target.at, ctx.claimed),
@@ -1297,7 +1454,7 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
         }
     };
     let door = door_to_work(world, mind, (at, steer.walk, speed));
-    steer.walk = unstick(mind, &minds.tactics, steer.walk, speed);
+    if !crawl { steer.walk = unstick(mind, &minds.tactics, steer.walk, speed); }
     // Low cover in the way of its walk is vaulted (the route planned over
     // it at the vault's cost).
     let ahead = at + steer.walk * minds.tactics.vault_ahead_m;
@@ -1322,7 +1479,11 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
         && fair
         && gun.ready
         && mind.settle_s <= 0.15;
-    let stance = if steer.walk == Vec2::ZERO {
+    let stance = if crawl {
+        Stance::Prone
+    } else if pinned {
+        Stance::Crouch
+    } else if steer.walk == Vec2::ZERO {
         match at_cover.map(|c| c.kind) {
             Some(CoverKind::Crouch) => {
                 if pop_up {
@@ -1408,7 +1569,7 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
                 emit_callout(world, (me, &mut *mind), CalloutKind::FragOut, to - at, true);
             }
         }
-    } else if mind.throw_s <= 0.0
+    } else if !crawl && !ambush && !pinned && !flight && mind.throw_s <= 0.0
         && let Some((key, to)) = grenade(world, (me, &mut *mind), at, ctx.hostiles)
             .or_else(|| smoke_grenade(world, (me, &mut *mind), at))
     {
@@ -1423,7 +1584,7 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
     let dim_light = crate::calendar::weather(world).daylight < 0.62 || local_lamps_out;
     if let Some(p) = world.people.get_mut(me) {
         if mind.hostile && dim_light {
-            let stealth = (matches!(mind.posture, Posture::Ambush) && mind.plan == Plan::Idle)
+            let stealth = ambush || (matches!(mind.posture, Posture::Ambush) && mind.plan == Plan::Idle)
                 || (mind.role_flank && seen.is_none());
             if stealth {
                 p.torch = false;
@@ -1436,13 +1597,13 @@ fn thought(world: &mut World, (me, mind): (PersonId, &mut Mind), ctx: &Context<'
             aim,
             // The height aimed at: what it saw of the foe, at its height.
             aim_z,
-            pace: steer.pace,
+            pace: if lame && steer.pace == Pace::Run { Pace::Walk } else { steer.pace },
             stance,
-            trigger,
-            act,
+            trigger: trigger && !pinned && !flight,
+            act: if (crawl || lame || flight) && act == Some(Act::Kick) { None } else { act },
             use_held,
-            lean,
-            vault,
+            lean: if crawl { 0.0 } else { lean },
+            vault: vault && !crawl && !lame,
         };
     }
 }
@@ -1456,6 +1617,7 @@ pub fn think(world: &mut World) {
     let any_due = (0u64..minds.len() as u64).any(|i| (world.steps + i).is_multiple_of(THINK_EVERY));
     if any_due {
         let mut hostiles = Vec::new();
+        let mut resolved = Vec::new();
         let mut claims = Vec::new();
         let mut hostile_active = 0usize;
         let mut hostile_flankers = 0usize;
@@ -1463,7 +1625,9 @@ pub fn think(world: &mut World) {
             if m.hostile {
                 hostiles.push(*id);
             }
-            if world.people.get(*id).is_some_and(|p| p.condition() == Condition::Up) {
+            if m.reaction.resolved() {
+                resolved.push(*id);
+            } else if world.people.get(*id).is_some_and(|p| p.condition() == Condition::Up) {
                 if let Some(spot) = m.cover {
                     claims.push((*id, m.hostile, spot.at));
                 }
@@ -1491,12 +1655,13 @@ pub fn think(world: &mut World) {
             if !(world.steps + i).is_multiple_of(THINK_EVERY) {
                 continue;
             }
-            // Only those on their feet think; the fallen mean nothing.
+            // Incapacitated, surrendered or escaped: no new actions.
             match world.people.get_mut(*me) {
-                Some(p) if p.condition() == Condition::Up => {}
+                Some(p) if p.condition() == Condition::Up && !mind.reaction.resolved() => {}
                 Some(p) => {
                     p.intent = Intent {
                         aim: p.intent.aim,
+                        stance: Stance::Crouch,
                         ..Intent::default()
                     };
                     continue;
@@ -1512,12 +1677,16 @@ pub fn think(world: &mut World) {
             let was_flank = mind.role_flank;
             let ctx = Context {
                 hostiles: &hostiles,
+                resolved: &resolved,
                 grenades: &grenades,
                 claimed: &peer_claimed,
                 squad_active: if mind.hostile { hostile_active } else { 0 },
                 squad_flankers: if mind.hostile { hostile_flankers } else { 0 },
             };
             thought(world, (*me, mind), &ctx);
+            if mind.reaction.resolved() {
+                resolved.push(*me);
+            }
             if mind.hostile && mind.role_flank != was_flank {
                 if mind.role_flank {
                     hostile_flankers += 1;
@@ -1526,15 +1695,20 @@ pub fn think(world: &mut World) {
                 }
             }
             claims.retain(|(id, _, _)| *id != *me);
-            if let Some(spot) = mind.cover {
+            if !mind.reaction.resolved()
+                && let Some(spot) = mind.cover
+            {
                 claims.push((*me, mind.hostile, spot.at));
             }
         }
     }
+    world.bots.minds = minds;
     // Between its thoughts a bot's trigger stays as it left it: a hostile
     // the picture has lost since lets go now (`may_fire`).
-    for &(h, ref m) in &minds {
-        if !m.hostile {
+    let mut i = 0;
+    while let Some((h, hostile)) = world.bots.minds.get(i).map(|(h, m)| (*h, m.hostile)) {
+        i += 1;
+        if !hostile {
             continue;
         }
         let held = world.people.get(h).is_some_and(|p| p.intent.trigger);
@@ -1545,5 +1719,4 @@ pub fn think(world: &mut World) {
             p.intent.trigger = false;
         }
     }
-    world.bots.minds = minds;
 }

@@ -20,13 +20,13 @@ use std::{
 
 use glam::Vec3;
 use gunfight_sim::{
-    BreakKind, Event, LampKind, Owner, World, calendar, event::break_kind, hearing,
+    BreakKind, Event, LampKind, World, calendar, event::break_kind, hearing::{self, step_surface},
 };
 use play::Out;
 use rtrb::{Producer, RingBuffer};
 
 use crate::{
-    bank::{Bank, ClipId, StepSurface},
+    bank::{Bank, ClipId},
     engine::{AcousticEngine, AmbienceKnobs, EngineCmd, RoomState, VoiceSpec},
 };
 
@@ -34,8 +34,8 @@ use crate::{
 const NEAR_M: f32 = 2.0;
 /// Speed of sound in dry air (m/s).
 const SOUND_M_S: f32 = 343.0;
-/// Ear height above ground (m).
-const EARS_M: f32 = 1.6;
+/// Seconds to recover from full acoustic exposure, even after repeated blasts.
+const RECOVERY_S: f32 = 2.5;
 /// Master effect gain scaling (equal-power center is `1/sqrt(2)` per ear).
 const VOLUME: f32 = 0.85 * SQRT_2;
 /// Material stiffness threshold (Young's modulus, MPa) for ringing metallic hits.
@@ -62,6 +62,7 @@ pub struct Sound {
     probe_step: Cell<u64>,
     enclosed: Cell<f32>,
     ring_level: Cell<f32>,
+    reduced: bool,
     seq: Cell<u32>,
     /// Bounded pending ejected casing floor-clinks `(due_step, at, shotgun)`.
     casings: RefCell<Vec<(u64, Vec3, bool)>>,
@@ -108,11 +109,18 @@ impl Sound {
             probe_step: Cell::new(u64::MAX),
             enclosed: Cell::new(0.0),
             ring_level: Cell::new(0.0),
+            reduced: std::env::var("GUNFIGHT_REDUCED_AUDIO").is_ok_and(|v| v == "1"),
             seq: Cell::new(0),
             casings: RefCell::new(Vec::new()),
             falls: RefCell::new(Vec::new()),
             locks: RefCell::new(Vec::new()),
         }
+    }
+
+    /// Time to clear ears in simulation seconds, including in reduced audio
+    /// mode (GUNFIGHT_REDUCED_AUDIO=1), which leaves only the visual cue.
+    pub fn hearing_loss_s(&self) -> f32 {
+        self.ring_level.get() * RECOVERY_S
     }
 
     /// Master output volume (1.0 as rendered).
@@ -151,7 +159,7 @@ impl Sound {
         let player = world.player;
         let Some(ears) = player
             .and_then(|p| world.people.get(p))
-            .map(|p| p.at + Vec3::Z * EARS_M)
+            .map(|p| p.head())
         else {
             self.knobs.silence();
             self.ring_level.set(0.0);
@@ -173,22 +181,13 @@ impl Sound {
             }));
             let w = calendar::weather(world);
             let open = 1.0 - room.enclosed;
-            self.knobs.rain.set(w.rain * (0.35 + 0.65 * open));
+            self.knobs.rain.set(hearing::rain_bed(w.rain, room.open_sky));
             self.knobs.wind.set((0.18 + 0.55 * w.cloud) * open);
             self.knobs.room.set(room.enclosed);
-            let strain = player
-                .and_then(|id| world.people.get(id))
-                .map_or(0.0, |p| {
-                    if !p.health.alive() {
-                        return 0.0;
-                    }
-                    let max_hp = world.content.people.health.hp.max(1.0);
-                    let hurt = ((0.75 - p.health.hp / max_hp) / 0.75).clamp(0.0, 1.0);
-                    let open_w = p.health.wounds.iter().filter(|w| !w.stopped).count() as f32;
-                    let winded = ((0.30 - p.wind) / 0.30).clamp(0.0, 1.0) * 0.45;
-                    (hurt + open_w * 0.25 + winded).clamp(0.0, 1.0)
-                });
-            self.knobs.strain.set(strain);
+            let patient = player.and_then(|id| world.people.get(id))
+                .filter(|p| !self.reduced && p.health.alive());
+            self.knobs.strain.set(patient.map_or(0.0, |p| p.health.blood_loss()));
+            self.knobs.breath.set(patient.map_or(0.0, |p| p.health.lungs()));
             let mut hum = 0.0f32;
             for lamp in &world.lamps {
                 if !lamp.alive || lamp.kind != LampKind::Cool {
@@ -215,18 +214,18 @@ impl Sound {
 
         // Acoustic ear-ringing recovery and ear-protection check.
         let ear_pro = player.is_some_and(|pid| has_ear_pro(world, pid));
-        let mut ring = (self.ring_level.get() - 0.008).max(0.0);
+        let mut ring = (self.ring_level.get() - gunfight_sim::STEP_S / RECOVERY_S).max(0.0);
         for event in &world.events {
             match *event {
                 Event::Shot { gun, at, .. } => {
                     if !gunfight_sim::weapon::is_suppressed(world, gun)
-                        && self.enclosed.get() > 0.48
                         && !ear_pro
                     {
                         let d = at.distance(ears);
                         if d < 5.5 {
                             let prox = (1.0 - d / 5.5).clamp(0.0, 1.0);
-                            ring = (ring + 0.16 * prox * self.enclosed.get()).min(0.85);
+                            let dose = prox * (0.16 + 0.32 * self.enclosed.get());
+                            ring = (ring + dose * transmission(world, at, ears)).min(1.0);
                         }
                     }
                 }
@@ -235,14 +234,14 @@ impl Sound {
                     if d < 9.0 {
                         let prox = (1.0 - d / 9.0).clamp(0.0, 1.0);
                         let scale = if ear_pro { 0.25 } else { 0.90 };
-                        ring = (ring + scale * prox).min(1.0);
+                        ring = (ring + scale * prox * transmission(world, at, ears)).min(1.0);
                     }
                 }
                 _ => {}
             }
         }
         self.ring_level.set(ring);
-        self.knobs.ring.set(ring);
+        self.knobs.ring.set(if self.reduced { 0.0 } else { ring });
 
         // Drain due delayed casing floor-clinks.
         let due_casings: Vec<(Vec3, bool)> = {
@@ -349,6 +348,7 @@ impl Sound {
             let mut duck = 0.0f32;
             let mut pitch = 1.0f32;
             let mut extra_delay_frames = 0u32;
+            let mut step_margin_db = None;
 
             let (clip, share) = match *event {
                 Event::Shot { by, gun, at, toward } => {
@@ -533,17 +533,24 @@ impl Sound {
                     self.seq.set(seq);
                     early_send = 0.22;
                     reverb_send = 0.16;
-                    let surface = step_surface(world, at);
-                    let speed = world
-                        .people
-                        .get(by)
-                        .map_or(1.5, |p| p.velocity.length());
+                    let step = hearing::footfall(world, by, at);
+                    if Some(by) != player {
+                        step_margin_db = Some(hearing::free_field_db(world, step.db, at.distance(ears))
+                            - hearing::noise_db(world, ears));
+                    }
+                    let speed = step.speed;
                     let jit = (((seq.wrapping_mul(23) % 15) as f32 / 14.0) - 0.5) * 0.14;
                     let pace_lift = ((speed - 2.0) * 0.025).clamp(-0.04, 0.07);
                     pitch = (1.0 + pace_lift + jit).clamp(0.86, 1.18);
-                    let crunch = if surface == StepSurface::Glass { 0.14 } else { 0.0 };
-                    let share = (0.14 + 0.08 * speed + crunch).clamp(0.12, 0.48);
-                    (bank.footstep(surface, seq), share)
+                    // Compress the physical level range for quiet self-foley.
+                    let relative = step.db - world.content.senses.hearing.footfall_walk_db;
+                    let share = (0.24 * 10.0_f32.powf(relative / 40.0)).clamp(0.09, 0.48);
+                    if step.crawling {
+                        pitch = 0.92 + jit;
+                        (bank.drag, share * 0.7)
+                    } else {
+                        (bank.footstep(step.surface, seq), share)
+                    }
                 }
                 Event::Handled { by, what, at } => {
                     let seq = self.seq.get().wrapping_add(1);
@@ -679,19 +686,20 @@ impl Sound {
             } else {
                 hearing::diffracted_wall_path(world, at, ears)
             };
-            let masked_share = if ring > 0.15
-                && !ear_pro
-                && matches!(
-                    *event,
-                    Event::Footstep { .. } | Event::Handled { .. } | Event::Callout { .. }
-                ) {
-                share * (1.0 - 0.55 * ring)
-            } else {
-                share
-            };
+            if step_margin_db.is_some_and(|margin| margin <= wall_db) {
+                continue;
+            }
+            if !own && matches!(*event, Event::Shot { .. }) {
+                // A report coming out through a window carries the source
+                // room's reflections even if the listener is in the open.
+                let source = hearing::acoustic_room(world, at);
+                let bloom = 0.75 + 0.65 * source.enclosed;
+                early_send *= bloom;
+                reverb_send *= bloom;
+            }
             let mut spec = build_voice(
                 clip,
-                masked_share,
+                share,
                 hear_at,
                 ears,
                 own,
@@ -927,45 +935,8 @@ fn has_ear_pro(world: &World, person: gunfight_sim::PersonId) -> bool {
     })
 }
 
-/// Samples the ground voxel under `at` to choose a matching footstep surface.
-fn step_surface(world: &World, at: Vec3) -> StepSurface {
-    if world.on_broken_glass(at.truncate()) {
-        return StepSurface::Glass;
-    }
-    if world.on_rubble(at.truncate()) {
-        return StepSurface::Gravel;
-    }
-    if calendar::weather(world).snow > 0.25 && hearing::open_sky(world, at) {
-        return StepSurface::Snow;
-    }
-    let Some(still) = world.physics.object(Owner::Still) else {
-        return StepSurface::Hard;
-    };
-    let v = still.voxel_at(Vec3::new(at.x, at.y, -0.02));
-    let Some(vox) = still.get(v) else {
-        return StepSurface::Hard;
-    };
-    let Some(mat) = world.physics.materials().get(vox.material) else {
-        return StepSurface::Hard;
-    };
-    let name = mat.name.as_str();
-    if name.contains("wood") || name.contains("parquet") || name.contains("plywood") {
-        StepSurface::Wood
-    } else if name.contains("gravel") {
-        StepSurface::Gravel
-    } else if name.contains("steel") || name.contains("iron") || name.contains("metal") {
-        StepSurface::Metal
-    } else if name.contains("turf")
-        || name.contains("carpet")
-        || name.contains("earth")
-        || name.contains("mud")
-        || name.contains("sand")
-        || name.contains("cloth")
-    {
-        StepSurface::Soft
-    } else {
-        StepSurface::Hard
-    }
+fn transmission(world: &World, at: Vec3, ears: Vec3) -> f32 {
+    10.0_f32.powf(-hearing::diffracted_wall_path(world, at, ears).0 / 20.0)
 }
 
 #[cfg(test)]
@@ -973,6 +944,10 @@ mod tests {
     use super::*;
     use dsp::{Biquad, Part};
     use play::Source;
+    use assert_no_alloc::{AllocDisabler, assert_no_alloc, violation_count};
+
+    #[global_allocator]
+    static ALLOCATOR: AllocDisabler = AllocDisabler;
 
     fn band_rms_mono(stereo: &[f32], highpass_hz: Option<f32>, lowpass_hz: Option<f32>) -> f32 {
         let mut hp = highpass_hz.map(|f| Biquad::highpass(play::SR, f, 0.707));
@@ -1142,6 +1117,141 @@ mod tests {
     }
 
     #[test]
+    fn routing_uses_the_same_step_threshold_as_npcs_and_separate_injury_signals() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../games/gunfight/assets/data");
+        let content = Arc::new(gunfight_sim::Content::load(&data).unwrap());
+        let mut world = gunfight_sim::map::world(content, 4, Some("cqb")).unwrap();
+        let me = world.player.unwrap();
+        let at = world.people.get(me).unwrap().at;
+        let ear = world.people.get(me).unwrap().head();
+        let by = gunfight_sim::body::spawn(&mut world, at, 0.0);
+        let mut snd = Sound::silent();
+        snd.reduced = false;
+        let (tx, mut rx) = RingBuffer::new(32);
+        snd.tx = RefCell::new(tx);
+        let mut route = |world: &mut World, point, speed| {
+            world.steps += 6;
+            world.events.clear();
+            world.people.get_mut(by).unwrap().velocity = glam::Vec2::X * speed;
+            let ev = Event::Footstep { by, at: point };
+            let heard = hearing::hears(world, &hearing::sound(world, &ev).unwrap(), ear);
+            world.events.push(ev);
+            snd.hear(world);
+            let mut played = None;
+            while let Ok(command) = rx.pop() {
+                if let EngineCmd::Play(spec) = command { played = Some(spec); }
+            }
+            assert_eq!(played.is_some(), heard);
+            played
+        };
+        let mut sky = calendar::weather(&world);
+        sky.rain = 0.0;
+        sky.snow = 0.0;
+        world.sky = Some(sky);
+        let patient = &mut world.people.get_mut(me).unwrap().health;
+        patient.hp *= 0.3;
+        patient.injury.hit(gunfight_sim::body::Part::Torso, 32.0, false);
+        let near = route(&mut world, at, 4.0).unwrap();
+        assert!(snd.knobs.strain.get() == 0.0 && snd.knobs.breath.get() == 0.0);
+        world.people.get_mut(me).unwrap().health.injury.hit(gunfight_sim::body::Part::Torso, 32.0, true);
+        assert!(route(&mut world, at + Vec3::X * 2.2, 1.4).is_none());
+        assert!(snd.knobs.strain.get() == 0.0 && snd.knobs.breath.get() > 0.0);
+        world.people.get_mut(me).unwrap().health.injury.bleed(15.0);
+        assert!(route(&mut world, at - Vec3::X * 80.0, 4.0).is_none());
+        assert!(snd.knobs.strain.get() > 0.0);
+        world.people.get_mut(by).unwrap().health.hp = world.content.people.health.down_hp;
+        let drag = route(&mut world, at, 4.0).unwrap();
+        assert!(drag.clip == snd.bank.drag && drag.gain < near.gain);
+        sky.rain = 1.0;
+        world.sky = Some(sky);
+        route(&mut world, at, 0.65);
+    }
+
+    /// Feed the real sandbox, room and event router into the same audio
+    /// callback as a window. No audio device or frozen waveform required.
+    #[test]
+    fn sandbox_shot_reaches_the_mix_and_the_ears_recover() {
+        use gunfight_sim::map::sandbox::{Opening, encounter};
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../games/gunfight/assets/data");
+        let content = Arc::new(gunfight_sim::Content::load(&data).unwrap());
+        for (site, seed) in [("home", 21), ("warehouse", 56)] {
+            let mut world = encounter(content.clone(), seed, site, "kit.defender",
+                "enemy.guard", 0, Opening::Defend).unwrap();
+            let player = world.player.unwrap();
+            world.sky = Some(calendar::Weather { rain: 0.8, ..calendar::natural(&world) });
+            let mut snd = Sound::silent();
+            let (tx, rx) = RingBuffer::new(CMD_RING);
+            snd.tx = RefCell::new(tx);
+            snd.reduced = false;
+            let mut engine = AcousticEngine::new(play::SR, snd.bank.clone(), rx, snd.knobs.clone());
+            let mut buffer = vec![0.0; 2 * play::SR as usize / gunfight_sim::STEPS_PER_S as usize];
+            let mut peak = [0.0_f32; 2];
+            let mut ringing = false;
+            let before = violation_count();
+            for tick in 0..220 {
+                world.people.get_mut(player).unwrap().intent.trigger = tick == 30;
+                world.step();
+                snd.hear(&world);
+                if tick == 30 {
+                    assert!(world.events.iter().any(|e| matches!(e, Event::Shot { .. })));
+                }
+                ringing |= snd.hearing_loss_s() > 0.0;
+                buffer.fill(0.0);
+                assert_no_alloc(|| engine.add(&mut buffer));
+                assert!(buffer.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
+                let band = &mut peak[usize::from(tick >= 30)];
+                *band = band.max(band_rms_mono(&buffer, None, None));
+            }
+            assert!(peak[1] > peak[0] * 2.0, "{site}: {peak:?}");
+            assert!(ringing && snd.hearing_loss_s() == 0.0, "{site}");
+            assert_eq!(violation_count(), before);
+        }
+    }
+
+    #[test]
+    fn combined_losses_muffle_without_erasing_cues_or_allocating() {
+        let bank = Arc::new(Bank::new(play::SR));
+        let click = build_voice(bank.ping(0), 0.48, Vec3::ZERO, Vec3::ZERO, true, 0.0, 0.0, 0.0);
+        let render = |blood, ring, breath, cue| {
+            let knobs = AmbienceKnobs::new();
+            knobs.strain.set(blood);
+            knobs.ring.set(ring);
+            knobs.breath.set(breath);
+            let (mut tx, rx) = RingBuffer::new(4);
+            let mut engine = AcousticEngine::new(play::SR, bank.clone(), rx, knobs);
+            let mut out = vec![0.0; play::SR as usize];
+            let mut lead = [0.0; 8192];
+            tx.push(EngineCmd::Room(RoomState::default())).unwrap();
+            let before = violation_count();
+            assert_no_alloc(|| engine.add(&mut lead));
+            if cue {
+                tx.push(EngineCmd::Play(click)).unwrap();
+            }
+            assert_no_alloc(|| engine.add(&mut out));
+            assert_eq!(violation_count(), before);
+            assert!(out.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
+            out
+        };
+        let dry = render(0.0, 0.0, 0.0, true);
+        let reference = band_rms_mono(&dry, Some(3000.0), None);
+        for (blood, ring) in [(0.0, 1.0), (1.0, 0.0), (1.0, 1.0)] {
+            let bed = render(blood, ring, 1.0, false);
+            let mut mixed = render(blood, ring, 1.0, true);
+            for (sample, background) in mixed.iter_mut().zip(bed) {
+                *sample -= background;
+            }
+            let ratio = band_rms_mono(&mixed, Some(3000.0), None) / reference;
+            assert!((0.2..0.75).contains(&ratio), "cue treble ratio {ratio}");
+        }
+        let breath = render(0.0, 0.0, 1.0, false);
+        let pulse = render(1.0, 0.0, 0.0, false);
+        assert!(band_rms_mono(&breath, Some(400.0), None) > 0.001);
+        assert!(band_rms_mono(&pulse, None, Some(120.0)) > 0.001);
+    }
+
+    #[test]
     fn ear_protection_prevents_indoor_shot_ringing() {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
@@ -1162,7 +1272,8 @@ mod tests {
             rifle_def,
             gunfight_sim::items::Place::Hands(me),
         ));
-        let snd = Sound::silent();
+        let mut snd = Sound::silent();
+        snd.reduced = false;
         snd.enclosed.set(0.85);
         snd.probe_step.set(world.steps);
         let at = world.people.get(me).unwrap().at + Vec3::Z * 1.4;
@@ -1174,6 +1285,19 @@ mod tests {
         });
         snd.hear(&world);
         assert!(snd.ring_level.get() > 0.1, "unprotected indoor rifle shot rings ears");
+
+        let shot = world.events.pop().unwrap();
+        for _ in 0..(RECOVERY_S / gunfight_sim::STEP_S).ceil() as u32 + 1 {
+            let before = snd.hearing_loss_s();
+            world.steps += 1;
+            snd.hear(&world);
+            assert!(snd.hearing_loss_s() <= before);
+        }
+        assert!(snd.hearing_loss_s() <= f32::EPSILON);
+        snd.reduced = true;
+        world.events.push(shot);
+        snd.hear(&world);
+        assert!(snd.hearing_loss_s() > 0.0 && snd.knobs.ring.get() == 0.0);
 
         let ear_def = content.item_id("utility.ear_pro").expect("ear_pro");
         world.items.insert(gunfight_sim::items::Item::new(
@@ -1768,5 +1892,125 @@ mod tests {
         assert_eq!(person_hit_clip(&bank, flesh, Some("ceramic"), false, false).0, bank.armor_plate);
         assert_eq!(person_hit_clip(&bank, flesh, Some("armour steel"), true, false).0, bank.armor_plate);
         assert_eq!(person_hit_clip(&bank, flesh, Some("aramid"), false, false).0, bank.armor_vest);
+    }
+
+    #[test]
+    fn a4_reduced_audio_suppresses_tinnitus_muffling_and_heartbeat_while_keeping_visual_cue() {
+        let content = std::sync::Arc::new(
+            gunfight_sim::content::Content::load(
+                &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../../games/gunfight/assets/data"),
+            )
+            .expect("load content"),
+        );
+        let mut world = gunfight_sim::map::world(content.clone(), 11, Some("office")).expect("world");
+        let player = world.player.expect("player");
+        // Induce severe chest + blood-loss trauma so heartbeat/breath beds would normally engage.
+        let p = world.people.get_mut(player).expect("player");
+        p.health.injury.hit(gunfight_sim::body::Part::Torso, 42.0, true);
+        p.health.injury.bleed(25.0);
+        p.health.hp = 45.0;
+        let ears = p.head();
+        let gun = gunfight_sim::items::in_hands(&world.items, player).expect("held gun");
+
+        let run_mode = |reduced: bool| -> (f32, f32, f32, f32, Vec<f32>) {
+            let mut sound = Sound::silent();
+            sound.reduced = reduced;
+            let mut w = gunfight_sim::map::world(content.clone(), 11, Some("office")).expect("world");
+            let pl = w.player.expect("player");
+            {
+                let p = w.people.get_mut(pl).expect("player");
+                p.health.injury.hit(gunfight_sim::body::Part::Torso, 42.0, true);
+                p.health.injury.bleed(25.0);
+                p.health.hp = 45.0;
+            }
+            let g = gunfight_sim::items::in_hands(&w.items, pl).expect("held gun");
+            let at = w.people.get(pl).expect("player").at;
+            w.events.clear();
+            // Three loud indoor rifle shots + close grenade blast to drive acute hearing shock.
+            for _ in 0..3 {
+                w.events.push(Event::Shot { by: pl, gun: g, at, toward: Vec3::X });
+            }
+            w.events.push(Event::FuelBlast { at: at + Vec3::X * 2.0, radius_m: 4.0 });
+            sound.hear(&w);
+            let loss_s = sound.hearing_loss_s();
+            let ring_k = sound.knobs.ring.get();
+            let strain_k = sound.knobs.strain.get();
+            let breath_k = sound.knobs.breath.get();
+
+            // Render PCM through AcousticEngine using the exact knobs produced by Sound::hear
+            // plus a subsequent sharp dry click so we can measure both tinnitus bed and HF muffling.
+            let bank = Arc::new(Bank::new(play::SR));
+            let (mut tx, rx) = RingBuffer::new(32);
+            let knobs = AmbienceKnobs::new();
+            knobs.ring.set(ring_k);
+            knobs.strain.set(strain_k);
+            knobs.breath.set(breath_k);
+            let mut eng = AcousticEngine::new(play::SR, Arc::clone(&bank), rx, knobs);
+            let _ = tx.push(EngineCmd::Room(RoomState::default()));
+            // First 0.35s: steady bed (tinnitus + heartbeat + breath); next 0.15s: bright metallic click.
+            let mut buf = vec![0.0f32; (play::SR * 0.50) as usize * 2];
+            let split = (play::SR * 0.35) as usize * 2;
+            eng.add(&mut buf[..split]);
+            let click = build_voice(bank.casing(gunfight_sim::hearing::StepSurface::Hard, false, 0), 1.0, ears + Vec3::X * 0.5, ears, false, 0.0, 0.0, 0.0);
+            let _ = tx.push(EngineCmd::Play(click));
+            eng.add(&mut buf[split..]);
+            (loss_s, ring_k, strain_k, breath_k, buf)
+        };
+        let _ = (ears, gun);
+        let (loss_norm, ring_norm, strain_norm, breath_norm, wav_norm) = run_mode(false);
+        let (loss_red, ring_red, strain_red, breath_red, wav_red) = run_mode(true);
+        assert!(loss_norm > 1.0 && (loss_norm - loss_red).abs() < 0.01,
+            "A4: visual hearing_loss_s must remain active in reduced audio (norm={loss_norm:.2}, red={loss_red:.2})");
+        assert!(ring_norm > 0.25 && strain_norm > 0.4 && breath_norm > 0.4,
+            "A4: normal mode must drive ring/strain/breath knobs ({ring_norm:.2}, {strain_norm:.2}, {breath_norm:.2})");
+        assert_eq!((ring_red, strain_red, breath_red), (0.0, 0.0, 0.0),
+            "A4: reduced mode must silence tinnitus, heartbeat and gasping knobs");
+        let split = (play::SR * 0.35) as usize * 2;
+        let bed_norm = band_rms_mono(&wav_norm[..split], Some(20.0), Some(12000.0));
+        let bed_red = band_rms_mono(&wav_red[..split], Some(20.0), Some(12000.0));
+        assert!(bed_norm > 0.005 && bed_red < bed_norm * 0.05,
+            "A4: reduced PCM bed must be silent vs normal tinnitus/heartbeat bed (norm={bed_norm:.5}, red={bed_red:.5})");
+        let hf_norm = band_rms_mono(&wav_norm[split..], Some(2500.0), Some(12000.0));
+        let hf_red = band_rms_mono(&wav_red[split..], Some(2500.0), Some(12000.0));
+        assert!(hf_red > hf_norm * 1.15,
+            "A4: reduced mode must avoid muffling HF detail on subsequent sounds (red={hf_red:.5}, norm={hf_norm:.5})");
+        assert!(wav_norm.iter().chain(&wav_red).all(|s| s.is_finite() && s.abs() <= 1.0));
+    }
+
+    #[test]
+    fn a5_footstep_surfaces_and_crawl_produce_distinct_audible_pcm_signatures() {
+        use gunfight_sim::hearing::StepSurface;
+        let bank = Bank::new(play::SR);
+        let ears = Vec3::new(0.0, 0.0, 1.6);
+        let render_clip = |clip: ClipId, gain: f32| -> (f32, f32, f32) {
+            let spec = build_voice(clip, gain, ears + Vec3::X * 0.6, ears, false, 0.0, 0.0, 0.0);
+            let wav = render_engine_with(&[EngineCmd::Room(RoomState::default()), EngineCmd::Play(spec)], 0.25);
+            assert!(wav.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
+            let total = band_rms_mono(&wav, Some(20.0), Some(14000.0));
+            let lo = band_rms_mono(&wav, Some(40.0), Some(450.0));
+            let hi = band_rms_mono(&wav, Some(2000.0), Some(12000.0));
+            (total, lo / total.max(1e-6), hi / total.max(1e-6))
+        };
+        let (hard_rms, _hard_lo, hard_hi) = render_clip(bank.footstep(StepSurface::Hard, 0), 0.35);
+        let (wood_rms, wood_lo, wood_hi) = render_clip(bank.footstep(StepSurface::Wood, 0), 0.35);
+        let (soft_rms, _soft_lo, soft_hi) = render_clip(bank.footstep(StepSurface::Soft, 0), 0.35);
+        let (gravel_rms, _gravel_lo, gravel_hi) = render_clip(bank.footstep(StepSurface::Gravel, 0), 0.35);
+        let (glass_rms, _glass_lo, glass_hi) = render_clip(bank.footstep(StepSurface::Glass, 0), 0.35);
+        let (metal_rms, _metal_lo, metal_hi) = render_clip(bank.footstep(StepSurface::Metal, 0), 0.35);
+        let (snow_rms, _snow_lo, _snow_hi) = render_clip(bank.footstep(StepSurface::Snow, 0), 0.35);
+        let (drag_rms, _drag_lo, _drag_hi) = render_clip(bank.drag, 0.24);
+        for (name, rms) in [
+            ("hard", hard_rms), ("wood", wood_rms), ("soft", soft_rms), ("gravel", gravel_rms),
+            ("glass", glass_rms), ("metal", metal_rms), ("snow", snow_rms), ("drag", drag_rms),
+        ] {
+            assert!(rms > 1e-4, "A5: {name} footstep must produce audible non-silent PCM (rms={rms:.6})");
+        }
+        assert!(glass_hi > soft_hi * 1.4 && gravel_hi > soft_hi * 1.2,
+            "A5: broken glass ({glass_hi:.3}) and rubble/gravel ({gravel_hi:.3}) must carry sharper HF crunch than soft ({soft_hi:.3})");
+        assert!(metal_hi > wood_hi,
+            "A5: metal ({metal_hi:.3}) must ring brighter than wood ({wood_hi:.3})");
+        assert!(wood_lo > 0.15 && (wood_hi - hard_hi).abs() + (gravel_hi - hard_hi).abs() > 0.05,
+            "A5: floor surfaces must separate cleanly in spectral balance (wood_lo={wood_lo:.3}, wood_hi={wood_hi:.3}, hard_hi={hard_hi:.3}, gravel_hi={gravel_hi:.3})");
     }
 }

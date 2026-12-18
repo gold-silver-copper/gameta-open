@@ -67,6 +67,70 @@ pub struct Sound {
     pub near_miss: bool,
 }
 
+/// Contact under the foot or dragging body. Shared by the mix and NPCs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepSurface {
+    Hard, Wood, Soft, Gravel, Metal, Glass, Snow,
+}
+
+pub fn step_surface(world: &World, at: Vec3) -> StepSurface {
+    if world.on_broken_glass(at.truncate()) {
+        return StepSurface::Glass;
+    }
+    if world.on_rubble(at.truncate()) {
+        return StepSurface::Gravel;
+    }
+    if crate::calendar::weather(world).snow > 0.25 && open_sky(world, at) {
+        return StepSurface::Snow;
+    }
+    let material = world.physics.object(Owner::Still)
+        .and_then(|still| still.get(still.voxel_at(at.with_z(-0.02))))
+        .and_then(|vox| world.physics.materials().get(vox.material));
+    let Some(mat) = material else { return StepSurface::Hard };
+    let name = mat.name.as_str();
+    if name.contains("wood") || name.contains("parquet") || name.contains("plywood") {
+        StepSurface::Wood
+    } else if name.contains("gravel") {
+        StepSurface::Gravel
+    } else if name.contains("steel") || name.contains("iron") || name.contains("metal") {
+        StepSurface::Metal
+    } else if ["turf", "carpet", "earth", "mud", "sand", "cloth"].iter().any(|word| name.contains(word)) {
+        StepSurface::Soft
+    } else {
+        StepSurface::Hard
+    }
+}
+
+pub struct Footfall {
+    pub surface: StepSurface,
+    pub crawling: bool,
+    pub speed: f32,
+    pub db: f32,
+}
+
+pub fn footfall(world: &World, by: PersonId, at: Vec3) -> Footfall {
+    let person = world.people.get(by);
+    let rig = &world.content.people.rig;
+    let crawling = person.is_some_and(|p| {
+        p.health.crawling(world.content.people.health.down_hp)
+            || p.drop > (rig.crouch_m + rig.prone_m) * 0.5
+    });
+    let speed = person.map_or(0.0, |p| p.velocity.length());
+    let surface = step_surface(world, at);
+    let delta = match surface {
+        StepSurface::Glass => 14.0,
+        StepSurface::Gravel => 6.0,
+        StepSurface::Metal => 4.0,
+        StepSurface::Wood => 2.0,
+        StepSurface::Hard => 0.0,
+        StepSurface::Soft | StepSurface::Snow => -4.0,
+    };
+    // Even a fast collapse is cloth dragging along the floor, not a sprint.
+    let contact = if crawling { speed.min(0.8) } else { speed };
+    let db = world.content.senses.hearing.footfall_db(contact) + delta;
+    Footfall { surface, crawling, speed, db }
+}
+
 /// The sound an event makes, if it makes one.
 pub fn sound(world: &World, event: &Event) -> Option<Sound> {
     let hearing = &world.content.senses.hearing;
@@ -76,17 +140,7 @@ pub fn sound(world: &World, event: &Event) -> Option<Sound> {
         Event::Shot { by, gun, .. } => (hearing.released_db(report_j(world, gun)?), Some(by), None),
         Event::Struck { energy_j, .. } => (hearing.released_db(energy_j), None, None),
         Event::Footstep { by, at } => {
-            let speed = world.people.get(by).map_or(0.0, |p| p.velocity.length());
-            let delta = if world.on_broken_glass(at.truncate()) {
-                14.0
-            } else if world.on_rubble(at.truncate()) {
-                6.0
-            } else if crate::calendar::weather(world).snow > 0.25 && open_sky(world, at) {
-                -4.0
-            } else {
-                0.0
-            };
-            (hearing.footfall_db(speed) + delta, Some(by), None)
+            (footfall(world, by, at).db, Some(by), None)
         }
         Event::Blast { by, item, .. } => {
             breach = true;
@@ -173,7 +227,7 @@ pub fn open_sky(world: &World, at: Vec3) -> bool {
         return true;
     };
     let mut hit = false;
-    still.walk_with(at + Vec3::Z * 0.5, Vec3::Z, 4.0, |c| {
+    still.walk_with(at, Vec3::Z, 4.0, |c| {
         if c.t_in > 0.05 {
             hit = true;
             return false;
@@ -216,6 +270,33 @@ impl Default for AcousticRoom {
     }
 }
 
+/// The still volume excludes hinged leaves. Cull by distance from each
+/// hinge to the ray segment before tracing the surviving wood in its own
+/// frame, so swung and shot-through doors affect both light and sound.
+fn through_doors(
+    world: &World,
+    from: Vec3,
+    dir: Vec3,
+    reach: f32,
+    mut visit: impl FnMut(f32, f32, voxphys_matter::MaterialId) -> bool,
+) {
+    let delta = dir.truncate();
+    let inv_len_sq = delta.length_squared().max(1e-8).recip();
+    for door in &world.doors {
+        let offset = door.hinge - from.truncate();
+        let t = (offset.dot(delta) * inv_len_sq).clamp(0.0, reach);
+        if (offset - delta * t).length_squared() > (door.length + 0.1).powi(2) {
+            continue;
+        }
+        let Some(body) = world.physics.body(door.body) else { continue };
+        let Some(leaf) = world.physics.object(Owner::Body(door.body)) else { continue };
+        let pose = body.pose();
+        leaf.walk_with(pose.to_local(from), pose.rot.inverse() * dir, reach, |c| {
+            visit(c.t_in, c.length(), c.matter.material)
+        });
+    }
+}
+
 /// 8-ray horizontal + overhead acoustic room probe around `at` (up to 14 m
 /// through still matter), returning per-ray wall distances, stereo pans, and
 /// material-derived acoustic reflectivity for early reflections and FDN reverb.
@@ -252,6 +333,14 @@ pub fn acoustic_room(world: &World, at: Vec3) -> AcousticRoom {
                 return false;
             }
             true
+        });
+        let reach = hit.map_or(REACH_M, |(d, _)| d);
+        through_doors(world, at, dir.extend(0.0), reach, |d, _, mat| {
+            if d <= 0.15 { return true; }
+            if hit.is_none_or(|(previous, _)| d < previous) {
+                hit = Some((d, mat));
+            }
+            false
         });
         if let Some((d, mat)) = hit {
             let reflect = materials.get(mat).map_or(0.55, |m| {
@@ -335,7 +424,7 @@ pub fn enclosure(world: &World, at: Vec3) -> (f32, f32) {
     (r.enclosed, r.mean_dist_m)
 }
 
-/// Mass-law attenuation (dB) of still matter along the straight line from
+/// Mass-law attenuation (dB) of walls and leaves along the straight line from
 /// `from` to `ear`, shared between bot hearing and the player's audio mix.
 pub fn wall_db(world: &World, from: Vec3, ear: Vec3) -> f32 {
     wall_db_capped(world, from, ear, f32::INFINITY)
@@ -425,6 +514,12 @@ fn wall_db_capped(world: &World, from: Vec3, ear: Vec3, cap_db: f32) -> f32 {
         kg_m2 += density * c.length();
         wall(kg_m2) < cap_db
     });
+    if wall(kg_m2) < cap_db {
+        through_doors(world, from, d / distance, distance, |_, length, mat| {
+            kg_m2 += length * materials.get(mat).map_or(0.0, |m| m.density_kg_m3);
+            wall(kg_m2) < cap_db
+        });
+    }
     wall(kg_m2)
 }
 
@@ -471,29 +566,45 @@ fn report_j(world: &World, gun: crate::ids::ItemId) -> Option<f32> {
 
 /// The level (dB) `sound` reaches the ears at `ear` with: 6 dB less a
 /// doubling of distance past 1 m, the air's toll, and the mass law's for
-/// the still matter crossed (its mass per area, as one wall).
+/// the matter crossed (its mass per area, as one wall).
 pub fn level(world: &World, sound: &Sound, ear: Vec3) -> f32 {
     level_over(world, sound, ear, f32::NEG_INFINITY)
 }
 
-/// `level`, its walk through the still matter given up once what it has
-/// crossed takes the sound to `floor` or under (a wall's toll only grows
-/// with what is crossed): `floor` or less, then.
+/// `level`, allowing early termination for impacts once the level falls
+/// below the listener's threshold. A result at or below `floor` is an upper bound.
 pub(crate) fn level_over(world: &World, sound: &Sound, ear: Vec3, floor: f32) -> f32 {
-    let hearing = &world.content.senses.hearing;
-    let d = ear - sound.at;
-    let distance = d.length();
-    let spread = 20.0 * distance.max(1.0).log10();
-    let air = hearing.absorption_db_m * distance;
-    let open = sound.db - spread - air;
-    open - wall_db_capped(world, sound.at, ear, open - floor)
+    let open = free_field_db(world, sound.db, sound.at.distance(ear));
+    // Localized actions can bend through a nearby aperture, just as in
+    // the stereo mix. Keep the capped direct ray for mass impact events.
+    if sound.maker.is_some() && open > floor {
+        open - diffracted_wall_path(world, sound.at, ear).0
+    } else {
+        open - wall_db_capped(world, sound.at, ear, open - floor)
+    }
+}
+
+/// Broadband level before the wall path, for AI and the stereo mix.
+pub fn free_field_db(world: &World, db: f32, distance: f32) -> f32 {
+    db - 20.0 * distance.max(1.0).log10() - world.content.senses.hearing.absorption_db_m * distance
+}
+
+/// Rain on a roof is audible but masks far less than rain on the listener.
+pub fn rain_bed(rain: f32, open_sky: bool) -> f32 {
+    if open_sky { rain } else { rain * 0.22 }
+}
+
+/// Shared listening threshold; evaluate once per listener, not per fragment.
+pub fn noise_db(world: &World, ear: Vec3) -> f32 {
+    let rain = crate::calendar::weather(world).rain;
+    world.content.senses.hearing.noise_db + 10.0 * rain_bed(rain, rain > 0.0 && open_sky(world, ear))
 }
 
 /// Whether `sound` is heard at `ear`: over the day's noise. (A frag
 /// grenade's 400 fragments each strike the ground with a sound: walked
 /// whole through the ground to every ear, 18 ms.)
 pub fn hears(world: &World, sound: &Sound, ear: Vec3) -> bool {
-    let noise = world.content.senses.hearing.noise_db;
+    let noise = noise_db(world, ear);
     level_over(world, sound, ear, noise) > noise
 }
 
@@ -513,21 +624,16 @@ pub fn hearing(world: &mut World) {
     crate::residents::hear(world, &sounds);
     let mut ears = Vec::new();
     for (person, _) in &world.bots.minds {
-        let alive = world
-            .people
-            .get(*person)
-            .is_some_and(|p| p.condition() != crate::body::Condition::Dead);
-        if !alive {
-            continue;
-        }
-        let Some(ear) = crate::sight::looker(world, *person).map(|l| l.eye) else {
+        let Some(listener) = world.people.get(*person).filter(|p| p.health.alive()) else {
             continue;
         };
+        let ear = listener.head();
+        let noise = noise_db(world, ear);
         ears.extend(
             sounds
                 .iter()
                 .filter(|s| s.maker != Some(*person))
-                .map(|s| (*person, ear, *s)),
+                .map(|s| (*person, ear, *s, noise)),
         );
     }
     // Each walked to each ear at once, kept in their order (a frag
@@ -535,7 +641,8 @@ pub fn hearing(world: &mut World) {
     let world_ref = &*world;
     let heard: Vec<(PersonId, Vec3, Sound)> = ears
         .into_par_iter()
-        .filter(|(_, ear, s)| hears(world_ref, s, *ear))
+        .filter(|(_, ear, s, noise)| level_over(world_ref, s, *ear, *noise) > *noise)
+        .map(|(person, ear, s, _)| (person, ear, s))
         .collect();
     for (person, ear, s) in heard {
         crate::bots::heard(world, person, ear, &s);
@@ -661,6 +768,9 @@ mod tests {
         );
         let mut world = World::new(content, physics);
         let p = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+        let mut sky = crate::calendar::weather(&world);
+        sky.rain = 0.0;
+        world.sky = Some(sky);
         let bolt = sound(
             &world,
             &Event::Handled {
@@ -778,6 +888,8 @@ mod tests {
         );
 
         let doorway = build(true);
+        let near_door = ear.with_y(1.0);
+        assert!(acoustic_room(&doorway, near_door).enclosed < acoustic_room(&sealed, near_door).enclosed);
         let (diff_db, diff_origin) = diffracted_wall_path(&doorway, from, ear);
         assert!(
             diff_db < 10.0 && diff_db < sealed_db - 20.0,
@@ -788,6 +900,68 @@ mod tests {
             "diffracted apparent origin must steer toward the +Y doorway/breach (y={:.2})",
             diff_origin.y
         );
+    }
+
+    #[test]
+    fn swinging_a_leaf_opens_the_path_and_removes_its_reflection() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let physics = voxphys::Physics::new(
+            content.materials.clone(), content.surfaces.clone(),
+            (Owner::Still, voxphys_matter::Object::new(crate::map::VOXEL_M)),
+        );
+        let mut world = World::new(content, physics);
+        crate::doors::hang(&mut world, &[crate::doors::Doorway {
+            at: Vec2::ZERO, along: Vec2::X, width: 1.0,
+            style: crate::content::plan::DoorStyle::Hinged,
+        }]).unwrap();
+        let ear = Vec3::new(0.0, -1.0, 1.4);
+        let source = Vec3::new(0.0, 1.0, 1.4);
+        let shut = diffracted_wall_path(&world, source, ear).0;
+        assert!(shut > 6.0 && acoustic_room(&world, ear).rays[2].reflect > 0.0);
+        let door = world.doors[0];
+        world.physics.set_pose(door.body, voxphys_matter::Pose::new(
+            (door.hinge + Vec2::Y * door.length * 0.5).extend(1.02),
+            glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+        ));
+        assert!(diffracted_wall_path(&world, source, ear).0 < 1.0);
+        assert!(acoustic_room(&world, ear).rays[2].reflect < 0.01);
+    }
+
+    #[test]
+    fn rain_masks_a_walk_but_not_a_sprint_or_a_sheltered_listener() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let concrete = content.materials.id("concrete").unwrap();
+        let outside = Vec3::new(3.0, 0.0, 1.4);
+        let inside = Vec3::new(-3.0, 0.0, 1.4);
+        still.set(still.voxel_at(inside + Vec3::Z * 1.5), Some(voxphys_matter::Voxel::new(concrete, 0)));
+        let physics = voxphys::Physics::new(
+            content.materials.clone(), content.surfaces.clone(), (Owner::Still, still),
+        );
+        let mut world = World::new(content, physics);
+        let by = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+        let ev = Event::Footstep { by, at: Vec3::ZERO };
+        let mut sky = crate::calendar::weather(&world);
+        sky.rain = 0.0;
+        sky.snow = 0.0;
+        world.sky = Some(sky);
+        world.people.get_mut(by).unwrap().velocity = Vec2::X * 1.4;
+        let walk = sound(&world, &ev).unwrap();
+        assert!(hears(&world, &walk, outside));
+        assert!(!hears(&world, &walk, outside * 4.0));
+        sky.rain = 1.0;
+        world.sky = Some(sky);
+        assert!(!hears(&world, &walk, outside));
+        assert!(hears(&world, &walk, inside));
+        world.people.get_mut(by).unwrap().velocity = Vec2::X * 5.0;
+        assert!(hears(&world, &sound(&world, &ev).unwrap(), outside));
+        world.people.get_mut(by).unwrap().health.hp = world.content.people.health.down_hp;
+        let drag = footfall(&world, by, Vec3::ZERO);
+        assert!(drag.crawling && drag.db < walk.db);
     }
 
     #[test]

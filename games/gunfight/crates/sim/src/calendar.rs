@@ -18,6 +18,11 @@ pub fn day(steps: u64) -> u64 {
     1 + steps / DAY + (steps % DAY + START) / DAY
 }
 
+/// The first tick at this local hour (modulo 24) for a scenario start.
+pub fn at_hour(hour: u8) -> u64 {
+    (u64::from(hour) * HOUR + DAY - START) % DAY
+}
+
 fn time(steps: u64) -> u64 {
     (steps % DAY + START) % DAY
 }
@@ -34,8 +39,10 @@ fn season(steps: u64) -> &'static str {
 /// The same conditions for the whole map. Daylight, cloud cover and the
 /// two precipitation rates are fractions. The seasonal waves run from
 /// -1 to 1 and cross season boundaries continuously.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Weather {
+    /// Fraction of the dense fog bank, shared by simulation and sight pass.
+    pub fog: f32,
     pub daylight: f32,
     pub cloud: f32,
     pub rain: f32,
@@ -49,7 +56,9 @@ pub struct Weather {
 
 impl Weather {
     fn name(self) -> &'static str {
-        if self.snow > self.rain {
+        if self.fog > 0.5 {
+            "Fog"
+        } else if self.snow > self.rain {
             "Snow"
         } else if self.rain > 0.0 {
             "Rain"
@@ -95,6 +104,7 @@ fn sample(seed: u32, steps: u64) -> Weather {
     let outside_c = 11.0 + 15.0 * warmth + daily * (6.0 - 3.0 * cloud) - 2.0 * precipitation;
     let snow = precipitation * smooth((2.0 - outside_c) / 2.0);
     Weather {
+        fog: 0.0,
         daylight,
         cloud,
         rain: precipitation - snow,
@@ -107,6 +117,11 @@ fn sample(seed: u32, steps: u64) -> Weather {
 
 /// Current conditions, including the light and precipitation for drawing.
 pub fn weather(world: &World) -> Weather {
+    world.sky.unwrap_or_else(|| natural(world))
+}
+
+/// Conditions before a scenario sets its light and precipitation.
+pub fn natural(world: &World) -> Weather {
     sample(world.seed, world.steps)
 }
 
@@ -122,17 +137,17 @@ pub fn rain(world: &World) -> f32 {
 
 /// A compact ASCII date, local time and weather for the interface.
 pub fn describe(world: &World) -> String {
-    description(world.seed, world.steps)
+    description(weather(world), world.steps)
 }
 
-fn description(seed: u32, steps: u64) -> String {
+fn description(sky: Weather, steps: u64) -> String {
     let clock = time(steps);
     format!(
         "Day {} {:02}:{:02} {} {}",
         day(steps),
         clock / HOUR,
         clock % HOUR / MINUTE,
-        sample(seed, steps).name(),
+        sky.name(),
         season(steps),
     )
 }
@@ -140,6 +155,15 @@ fn description(seed: u32, steps: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starting_hours_round_trip_on_the_first_clock_cycle() {
+        for hour in 0..24 {
+            let tick = at_hour(hour);
+            assert!(tick < DAY);
+            assert_eq!(time(tick), u64::from(hour) * HOUR);
+        }
+    }
 
     #[test]
     fn clock_rolls_at_local_midnight() {
@@ -151,7 +175,7 @@ mod tests {
             (57_600, "Day 2 00:00 "),
             (86_400, "Day 2 08:00 "),
         ] {
-            let text = description(1, tick);
+            let text = description(sample(1, tick), tick);
             assert!(text.starts_with(prefix) && text.is_ascii());
         }
         assert!(day(u64::MAX) >= day(u64::MAX - 1));

@@ -17,8 +17,7 @@
         shoulder_lateral_m: 0.19,
         head_m: 0.19,
         eyes_m: 0.02,
-        // Crouched the hips drop 0.38 m, prone 0.62 (a low crouch: the
-        // slice has no crawl).
+        // Crouched the hips drop 0.38 m; at 0.62 the torso tips into a crawl.
         crouch_m: 0.38,
         prone_m: 0.62,
         // A foot lifts 0.09 m as it swings forward.
@@ -109,8 +108,8 @@
         "mask_light": (stops: Pistol, hits: 1, blunt: 0.5, through: 0.95),
         "mask_iiia": (stops: Magnum, hits: 2, blunt: 0.4, through: 0.9),
     },
-    // 100 hp; down (on the floor, out of the fight) at 20, bleeding at
-    // least 0.6 hp/s from then; no one wound bleeds more than 2.5 hp/s.
+    // At 20 hp the player crawls; others fall and bleed at least 0.6 hp/s.
+    // No one wound bleeds more than 2.5 hp/s.
     health: (hp: 100.0, down_hp: 20.0, down_bleed_hp_s: 0.6, wound_most_hp_s: 2.5, player_takes: 0.7),
     // A sprint lasts 12 s of wind, which comes back in 20.
     moves: (

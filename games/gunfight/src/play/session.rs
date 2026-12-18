@@ -34,7 +34,7 @@ impl Play {
             Err(e) => (Vec::new(), Some(e)),
         };
         let themes = self.content.plan.map.themes.keys().cloned().collect();
-        let mut title = Title::new(entries, crate::fresh_seed()).offering(themes, self.prefs);
+        let mut title = Title::new(entries, self.start.seed).offering(themes, self.prefs);
         if let Some(e) = issue {
             title.error(e);
         }
@@ -44,6 +44,7 @@ impl Play {
         };
         self.shown = None;
         self.days = None;
+        self.sandbox = None;
         self.menu = true;
         self.inventory = Default::default();
         self.choices.clear();
@@ -104,6 +105,7 @@ impl Play {
                 return result;
             }
             Choice::Days => return self.begin_days(crate::fresh_seed(), true),
+            Choice::Sandbox(setup) => return self.launch_sandbox(setup),
             Choice::Quick => return self.quick(crate::fresh_seed(), None),
             Choice::Custom { seed, place } => {
                 return self.quick(seed.unwrap_or_else(crate::fresh_seed), place);
@@ -166,6 +168,7 @@ impl Play {
         self.choices.clear();
         self.let_go = Some(Reads::Nothing);
         self.shown = None;
+        self.hearing_loss_s = 0.0;
         self.ending = None;
         self.again_armed = false;
         self.best = false;

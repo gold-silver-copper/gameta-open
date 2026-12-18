@@ -67,6 +67,30 @@ const MOST_ROUNDS: u32 = 40;
 const LEAST_OPEN: f32 = 2.0;
 const MOST_OPEN: f32 = 44.0;
 
+/// A still, soft peripheral shadow. Draw before text and never over treatment.
+pub fn senses(quads: &mut Vec<Quad>, world: &World, [w, h]: [u32; 2], reduced: bool, ears: f32) {
+    let extent = vec2(w as f32, h as f32);
+    let loss = world.me().map_or(0.0, |p| p.health.blood_loss());
+    if loss > 0.05 && !reduced {
+        let width = extent * (0.32 * loss / 16.0);
+        for n in 0..16 {
+            let inset = width * n as f32;
+            let tint = [0.045, 0.005, 0.008, 0.82 * loss * (1.0 - n as f32 / 16.0)];
+            for x in [inset.x, extent.x - inset.x - width.x] {
+                quads.push(Quad::rect(vec2(x, 0.0), vec2(width.x, extent.y), tint));
+            }
+            for y in [inset.y, extent.y - inset.y - width.y] {
+                quads.push(Quad::rect(vec2(0.0, y), vec2(extent.x, width.y), tint));
+            }
+        }
+    }
+    if ears > 0.0 {
+        let text = format!("MUFFLED {:.1}S", ears);
+        let x = (extent.x - gunfight_draw::text_width(&text, GRID)) * 0.5;
+        words(quads, snap(vec2(x, extent.y * 0.65)), 1.0, INK, &text);
+    }
+}
+
 /// The interface for a frame of `size`, `cursor` where the crosshair goes
 /// (none: no crosshair), the panel and the slots if `kit` (not while the
 /// inventory shows the kit).
@@ -84,6 +108,25 @@ pub fn quads_with(
     let mut y = 2.5 * LINE;
     if let Some(cursor) = cursor {
         aimed(&mut quads, world, cursor, project);
+        use gunfight_sim::bots::{self, Reaction};
+        for (id, p) in world.people.iter() {
+            let Some(mind) = world.bots.mind(id) else { continue };
+            let label = match mind.reaction {
+                Reaction::Surrender => "SURRENDERED",
+                Reaction::Flight(_) => "FLEEING",
+                Reaction::Panic => "PANIC",
+                Reaction::Normal if mind.pressure_s > 0.0 => "PINNED",
+                _ => continue,
+            };
+            let at = project(p.at.truncate());
+            if Some(id) != player && world.up(id) && at.distance(cursor) < 90.0
+                && bots::player_sees(world, id)
+            {
+                let width = gunfight_draw::text_width(label, GRID);
+                let x = (at.x - width * 0.5).clamp(0.0, (size[0] as f32 - width).max(0.0));
+                words(&mut quads, snap(vec2(x, (at.y - 2.0 * LINE).max(0.0))), 1.0, BRASS, label);
+            }
+        }
     }
     if let Some(player) = player.filter(|_| kit) {
         let street = gunfight_sim::residents::outbreak(world);
@@ -434,7 +477,20 @@ fn readout(
         }
         lines.push((s, RED));
     }
-    if health.down {
+    if health.blood_loss() > 0.15 {
+        lines.push((format!("SHOCK {:.0}%", 100.0 * health.blood_loss()), RED));
+    }
+    if bleeding == 0.0 && let Some(part) = health.needs_care() {
+        lines.push((format!("MEDKIT: {}", part.name()), BRASS));
+    }
+    if health.crawling(rules.down_hp) {
+        let state = if bleeding > 0.0 {
+            "CRAWLING - STOP BLEEDING"
+        } else {
+            "CRAWLING - RECOVERING"
+        };
+        lines.push((state.to_owned(), RED));
+    } else if health.down {
         lines.push(("DOWN".to_owned(), RED));
     }
     for (name, left) in gunfight_sim::body::health::armour_left(world, player) {
@@ -478,6 +534,11 @@ fn readout(
         } else {
             let _ = write!(hands, "  {} LOOSE", l.spare_rounds);
         }
+        let condition = gunfight_sim::weapon::condition(world, l.gun);
+        if condition < 0.7 {
+            let key = crate::bindings::shown(crate::bindings::Action::Rack);
+            lines.push((format!("FOULED - [{key}] RACK TO CLEAN"), BRASS));
+        }
     }
     if person.torch {
         hands.push_str("  TORCH");
@@ -490,6 +551,10 @@ fn readout(
                 .is_some_and(|d| matches!(d.kind, gunfight_sim::content::items::ItemKind::HearingProtection))
     }) {
         hands.push_str("  EAR PRO");
+    }
+    if held.is_some() {
+        let key = crate::bindings::shown(crate::bindings::Action::Throw).to_uppercase();
+        hands.push_str(&format!("  [{key}] THROW"));
     }
     lines.push((hands, DIM));
     if let Some(doing) = gunfight_sim::tasks::doing(world, player) {
@@ -544,7 +609,9 @@ fn magazine(quads: &mut Vec<Quad>, world: &World, player: PersonId, at: Vec2) {
 /// clock, the seed.
 fn run_line(quads: &mut Vec<Quad>, world: &World, [width, _]: [u32; 2]) {
     let l = gunfight_sim::run::line(world);
-    let line = if l.rooms == 0 {
+    let line = if l.rooms == 0 && !gunfight_sim::residents::outbreak(world) {
+        format!("PRACTICE  {}  SEED {}", killed::clock(l.clock_s), world.seed)
+    } else if l.rooms == 0 {
         let left = gunfight_sim::residents::remaining(world);
         let tally = match left {
             0 => "CITY CLEAR".to_owned(),

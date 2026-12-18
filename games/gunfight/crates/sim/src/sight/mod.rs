@@ -195,11 +195,24 @@ pub fn looker(world: &World, person: PersonId) -> Option<Looker> {
         }
         None => forward,
     };
-    Some(Looker {
-        eye,
-        facing,
-        view: View::new(sight),
-    })
+    // The renderer uploads this very view. In murk the near circle must
+    // shrink too, or turning away would reveal more than facing a target.
+    let sky = crate::calendar::weather(world);
+    let mut view = View::new(sight);
+    let outdoors = crate::hearing::open_sky(world, eye);
+    let ambient = if outdoors { sky.daylight } else { sky.daylight * 0.18 };
+    let lit = ambient < 0.4 && world.lamps.iter().any(|lamp| {
+        lamp.alive && lamp.at.distance_squared(eye) < 25.0 * lamp.intensity
+            && clear(world, (eye, lamp.at), &[])
+    });
+    let light = if lit { ambient.max(0.22) } else { ambient };
+    let reach = sight.light.reach(sight.light.day * light.clamp(0.0, 1.0));
+    let unaided = reach.max(5.0);
+    let mist = sky.fog.clamp(0.0, 1.0) * if outdoors { 1.0 } else { 0.35 };
+    let horizon = view.range_m / (1.0 + 14.0 * mist);
+    view.range_m = horizon.min(if p.torch { unaided.max(19.0) } else { unaided });
+    view.near_m = view.near_m.min(unaided * 0.48).min(horizon * 0.48);
+    Some(Looker { eye, facing, view })
 }
 
 /// The bodies of `person`'s matter in the engine: its ragdoll's, once
@@ -330,4 +343,46 @@ pub fn seen(
         share: shows,
         at: at / share,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Content, body, calendar, map};
+    use std::sync::Arc;
+    use voxphys::Physics;
+    use voxphys_matter::Object;
+
+    #[test]
+    fn both_sides_lose_distant_targets_in_fog_and_need_a_light_at_night() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let physics = Physics::new(
+            content.materials.clone(), content.surfaces.clone(),
+            (Owner::Still, Object::new(map::VOXEL_M)),
+        );
+        let mut world = World::new(content, physics);
+        let a = body::spawn(&mut world, Vec3::ZERO, 0.0);
+        let b = body::spawn(&mut world, Vec3::X * 17.0, std::f32::consts::PI);
+        world.player = Some(a);
+        for (observer, target) in [(a, b), (b, a)] {
+            let aim = world.people.get(target).unwrap().at.truncate();
+            world.people.get_mut(observer).unwrap().intent.aim = aim;
+            let can_see = |world: &World| {
+                let eyes = looker(world, observer).unwrap();
+                seen(world, (&eyes, observer), target).is_some()
+            };
+            let clear = calendar::Weather { daylight: 1.0, ..calendar::natural(&world) };
+            world.sky = Some(clear);
+            assert!(can_see(&world));
+            world.sky = Some(calendar::Weather { fog: 1.0, ..clear });
+            assert!(!can_see(&world));
+            world.sky = Some(calendar::Weather { daylight: 0.0, ..clear });
+            assert!(!can_see(&world));
+            world.people.get_mut(observer).unwrap().torch = true;
+            assert!(can_see(&world));
+            world.people.get_mut(observer).unwrap().torch = false;
+        }
+    }
 }

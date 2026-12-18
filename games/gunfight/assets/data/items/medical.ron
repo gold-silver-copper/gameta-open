@@ -50,7 +50,7 @@
         tier: 1.0,
         tags: ["mil", "civ"],
         name: "Medkit",
-        description: "A trauma kit's dressings, packed into wounds while it is held: it stops what bleeds there, a wound at a time.",
+        description: "Hold to stop bleeding, one wound at a time. Keep holding to treat damaged limbs and chest injuries.",
         mass_kg: 0.4,
         size_m: (0.25, 0.18),
         footprint: (2, 2),
@@ -234,7 +234,7 @@
     (
         id: "med.medkit_large",
         name: "Trauma kit",
-        description: "A large trauma kit: many wounds.",
+        description: "Hold to stop bleeding, then treat one injured body part per use. Carries extra dressings.",
         mass_kg: 0.9,
         size_m: (0.25, 0.18),
         footprint: (2, 2),

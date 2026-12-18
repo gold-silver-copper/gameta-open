@@ -32,7 +32,7 @@ pub const REST_COST: f32 = 40.0;
 pub const NIGHT_BLEED_HP: f32 = 4.0;
 
 /// Where a way out leads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum To {
     /// On, to the next day: open once the objective is met.
     Out,
@@ -40,7 +40,7 @@ pub enum To {
     Down,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Door {
     pub at: Vec2,
     pub to: To,
@@ -56,7 +56,7 @@ pub struct Terms {
     pub route: super::Route,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Stage {
     pub goal: Goal,
     /// Who is to be eliminated (this map's, if it is here).
@@ -108,7 +108,7 @@ impl Stage {
 
     /// Hostiles still in the fight here.
     pub fn left(&self, world: &World) -> usize {
-        self.hostiles.iter().filter(|&&h| world.up(h)).count()
+        self.hostiles.iter().filter(|&&h| crate::bots::status(world, h) == crate::bots::Status::Active).count()
     }
 
     /// Whether the survivor has what is to be recovered.
@@ -126,7 +126,7 @@ impl Stage {
     pub fn met(&self, world: &World) -> bool {
         match self.goal {
             Goal::Clear => self.left(world) == 0,
-            Goal::Eliminate => self.target.is_none_or(|t| !world.up(t)),
+            Goal::Eliminate => self.target.is_none_or(|t| crate::bots::status(world, t) != crate::bots::Status::Active),
             Goal::Recover => self.pocketed || self.carrying(world),
             Goal::Reach => true,
         }
@@ -292,13 +292,18 @@ fn make(
     let mut world = map::build_world_with(content.clone(), day.seed, &laid, (super::KIT, day.frame.heading.way()))?;
     // Hunger is the other game's: a long day here costs time and nothing else.
     world.metabolism = false;
-    // The route's one rule, on the map's most, on what a pass takes off it
-    // and (in `place_most`) on each site's own number. Never under two.
+    // Day 10 is always a pure 1v1 showdown; earlier days follow the route's
+    // thinning rule and pass reduction, never under two.
     let route = terms.route;
-    let most = route
-        .thin(usize::from(day.hostiles))
-        .saturating_sub(route.thin(usize::from(terms.fewer)))
-        .max(2);
+    let is_final = usize::from(day.number) == super::DAYS;
+    let most = if is_final {
+        1
+    } else {
+        route
+            .thin(usize::from(day.hostiles))
+            .saturating_sub(route.thin(usize::from(terms.fewer)))
+            .max(2)
+    };
     crate::bots::place::place_most(&mut world, &laid, dice, (most, day.gear), (1, &|drawn| route.thin(drawn)))?;
     let start = laid.start;
     let reach = world.nav.on_foot(start);
@@ -377,6 +382,37 @@ fn make(
     }
     let mut caches = Vec::new();
     dice.shuffle(&mut free);
+    if day.number == 1 {
+        // Day 1 military base armory: stock loaded military firearms with spare magazines
+        // both near the starting barracks and across the compound.
+        let mut armory: Vec<Vec2> = laid
+            .sites
+            .iter()
+            .flat_map(|s| s.spots.iter().map(|p| p.at))
+            .filter(|&p| walkable(&world, p) && p.distance(start) >= 1.6 && p.distance(start) <= 7.0)
+            .filter(|&p| world.people.iter().all(|(_, q)| q.at.truncate().distance(p) > 0.8))
+            .collect();
+        armory.dedup_by(|a, b| a.distance(*b) < 1.6);
+        dice.shuffle(&mut armory);
+        armory.truncate(4);
+        let extra = 14usize.saturating_sub(armory.len());
+        let take = extra.min(free.len());
+        armory.extend(free.drain(..take));
+        stock_military_base(&mut world, content, &armory, dice)?;
+        caches.extend(armory);
+    }
+    // The column stripped the supply posts but missed civilian supplies.
+    // Stock only on generation, never when a floor is revisited.
+    if route == super::Route::Garrison && day.number > 1 && !is_final {
+        if let Some(at) = free.pop() {
+            stock_military_base(&mut world, content, &[at], dice)?;
+            caches.push(at);
+        }
+        if let Some(at) = free.pop() {
+            lay(&mut world, content.item_id("med.medkit_large").ok_or("missing medical stock")?, at)?;
+            caches.push(at);
+        }
+    }
     let finds = finds(day.number, dice);
     for (name, at) in finds.into_iter().zip(free) {
         let def = content.item_id(name).ok_or_else(|| format!("no item {name}"))?;
@@ -541,12 +577,78 @@ fn make(
     Ok((world, stage))
 }
 
-/// What is left lying on day `number`'s ground: something to wear or carry
-/// and something to stop bleeding with, heavier and better as the days go.
+/// Stocks the Day 1 military base with diverse loaded military firearms and matching spare feeds.
+fn stock_military_base(
+    world: &mut World,
+    content: &Content,
+    spots: &[Vec2],
+    dice: &mut Rng,
+) -> Result<(), String> {
+    use crate::content::items::GunClass;
+    let mil_guns: Vec<(DefId, GunClass)> = content
+        .items()
+        .filter_map(|(id, d)| {
+            let w = d.weapon()?;
+            let mil = d.tags.iter().any(|t| t == "mil" || t == "police");
+            mil.then_some((id, w.class))
+        })
+        .collect();
+    if mil_guns.is_empty() {
+        return Ok(());
+    }
+    // Guarantee a diverse spread across primary military weapon classes first.
+    let classes = [
+        GunClass::Carbine,
+        GunClass::Rifle,
+        GunClass::Battle,
+        GunClass::Smg,
+        GunClass::Shotgun,
+        GunClass::Dmr,
+        GunClass::Lmg,
+        GunClass::Pistol,
+    ];
+    for (idx, &at) in spots.iter().enumerate() {
+        let want = classes.get(idx % classes.len()).copied();
+        let pool: Vec<DefId> = mil_guns
+            .iter()
+            .filter(|(_, c)| want.is_none_or(|w| *c == w))
+            .map(|(id, _)| *id)
+            .collect();
+        let chosen = if !pool.is_empty() {
+            pool.get(dice.below(pool.len())).copied()
+        } else {
+            mil_guns.get(dice.below(mil_guns.len())).map(|(id, _)| *id)
+        };
+        if let Some(def) = chosen {
+            let _ = crate::loadout::lay_ground_gun(world, def, at, 3.2, dice);
+        }
+    }
+    Ok(())
+}
+
+/// What is left lying on day `number`'s ground: day one's military base is
+/// stocked with armour, packs, grenades, optics, and medical gear; later days
+/// offer leaner scavenging.
 fn finds(number: u8, dice: &mut Rng) -> Vec<&'static str> {
     const EARLY: [&str; 5] = ["helmet.light", "soft.vest", "pack.small", "rig.light", "carrier.light"];
     const LATE: [&str; 5] = ["helmet.heavy", "carrier.heavy", "pack.large", "rig.heavy", "carrier.light"];
     const MEDICAL: [&str; 4] = ["med.medkit", "med.bandage", "med.tourniquet", "med.medkit_large"];
+    if number == 1 {
+        return vec![
+            "carrier.heavy",
+            "helmet.heavy",
+            "pack.large",
+            "rig.heavy",
+            "med.medkit_large",
+            "med.tourniquet",
+            "grenade.frag",
+            "grenade.smoke",
+            "utility.ear_pro",
+            "attach.red_dot",
+            "attach.suppressor_556",
+            "attach.vertical_grip",
+        ];
+    }
     let gear = if number <= 4 { EARLY } else { LATE };
     let pick = |from: &[&'static str], dice: &mut Rng| {
         let i = (dice.unit() * from.len() as f32) as usize;
@@ -773,20 +875,30 @@ pub fn hp(world: &World) -> (f32, f32) {
     (world.me().map_or(0.0, |p| p.health.hp), most)
 }
 
-/// A rest between days: part of a medkit's packing for hit points back, no
-/// more than a whole body's. Whether it was taken (not without a medkit,
-/// nor unhurt).
-pub fn rest(world: &mut World) -> bool {
+/// Hit points alone do not determine who still needs treatment.
+pub fn needs_rest(world: &World) -> bool {
     let (now, most) = hp(world);
-    let Some(kit) = kits(world).first().copied().filter(|_| now < most) else {
+    now < most || world.me().is_some_and(|p| p.health.needs_care().is_some() || p.health.blood_loss() > 0.0)
+}
+
+/// One dose treats one injury and replenishes some blood and hit points.
+pub fn rest(world: &mut World) -> bool {
+    let (_, most) = hp(world);
+    if !needs_rest(world) || !spend_packing(world) {
         return false;
-    };
-    if let Some(item) = world.items.get_mut(kit) {
-        item.left -= REST_COST;
     }
     if let Some(p) = world.player.and_then(|p| world.people.get_mut(p)) {
         p.health.hp = (p.health.hp + REST_HP).min(most);
+        p.health.injury.rest();
     }
+    true
+}
+
+/// A rest or a donation to a field post draws on the same real kit.
+pub fn spend_packing(world: &mut World) -> bool {
+    let Some(kit) = kits(world).first().copied() else { return false };
+    let Some(item) = world.items.get_mut(kit) else { return false };
+    item.left -= REST_COST;
     true
 }
 
@@ -801,6 +913,7 @@ pub fn night(world: &mut World) -> usize {
         wound.stopped = true;
     }
     p.health.hp -= loss;
+    p.health.injury.night(loss);
     open
 }
 
@@ -909,8 +1022,12 @@ mod tests {
                         assert!(stage.plan.iter().skip(i + 1).all(|(b, _)| !a.overlaps(*b)), "{tag}: one site on another");
                     }
                 }
-                assert!(stage.left(&world) >= 2, "{tag}: nobody home");
-                assert!(stage.left(&world) <= usize::from(day.hostiles), "{tag}: too many");
+                if usize::from(day.number) == DAYS {
+                    assert_eq!(stage.left(&world), 1, "{tag}: day 10 must always be 1v1");
+                } else {
+                    assert!(stage.left(&world) >= 2, "{tag}: nobody home");
+                    assert!(stage.left(&world) <= usize::from(day.hostiles), "{tag}: too many");
+                }
                 assert_eq!(stage.met(&world), day.goal == Goal::Reach, "{tag}: met at once");
                 match day.goal {
                     Goal::Recover if top => {
@@ -963,11 +1080,24 @@ mod tests {
                 assert_eq!((a.goal, a.met(&wa)), (b.goal, b.met(&wb)), "{tag}: another objective");
                 assert_eq!(a.target.is_some(), b.target.is_some(), "{tag}");
                 assert_eq!(a.item_at.is_some(), b.item_at.is_some(), "{tag}");
+                if d > 0 && d + 1 < DAYS {
+                    let guns = |world: &World| {
+                        world.items.iter().filter(|(id, item)| {
+                            matches!(item.place, crate::items::Place::Ground(_))
+                                && !item.rounds.is_empty() && world.def(*id).is_some_and(|d| d.weapon().is_some())
+                        }).count()
+                    };
+                    assert!(guns(&wa) > guns(&wb), "{tag}: no loaded gun in the supply post");
+                }
                 let (n, m) = (a.left(&wa), b.left(&wb));
-                let most = Route::Column.thin(usize::from(day.hostiles)).max(2);
-                assert!(m >= 2, "{tag}: an empty road");
-                assert!(m <= n && m <= most, "{tag}: {m} of the garrison's {n}, most {most}");
-                assert!(n < 4 || m < n, "{tag}: no fewer than the garrison ({n})");
+                if usize::from(day.number) == DAYS {
+                    assert_eq!((n, m), (1, 1), "{tag}: day 10 must remain 1v1 on both routes");
+                } else {
+                    let most = Route::Column.thin(usize::from(day.hostiles)).max(2);
+                    assert!(m >= 2, "{tag}: an empty road");
+                    assert!(m <= n && m <= most, "{tag}: {m} of the garrison's {n}, most {most}");
+                    assert!(n < 4 || m < n, "{tag}: no fewer than the garrison ({n})");
+                }
             }
         });
     }
@@ -1340,11 +1470,16 @@ mod tests {
         });
         assert_eq!(walking.count(), stage.hostiles.len());
         let fewer = Terms { fewer: 4, ..Terms::default() };
-        let (thin, thinned) = build(&content, &j.days[9], fewer).unwrap();
-        let (full, whole) = build(&content, &j.days[9], Terms::default()).unwrap();
-        let cap = usize::from(j.days[9].hostiles);
-        assert!(thinned.left(&thin) <= cap - 4, "the pass thins the picket");
+        let (thin, thinned) = build(&content, &j.days[1], fewer).unwrap();
+        let (full, whole) = build(&content, &j.days[1], Terms::default()).unwrap();
+        let cap = usize::from(j.days[1].hostiles);
+        assert!(thinned.left(&thin) <= cap - 4, "terms.fewer thins a multi-enemy picket");
         assert!(whole.left(&full) > thinned.left(&thin), "unthinned, more stand");
+        // Day 10 is always a pure 1v1 even with Terms::fewer.
+        let (d10_fewer, s10_fewer) = build(&content, &j.days[9], fewer).unwrap();
+        let (d10_full, s10_full) = build(&content, &j.days[9], Terms::default()).unwrap();
+        assert_eq!(s10_fewer.left(&d10_fewer), 1, "day 10 stays 1v1");
+        assert_eq!(s10_full.left(&d10_full), 1, "day 10 stays 1v1");
     }
 
     /// A journey's heading turns the ground itself and not a picture of it

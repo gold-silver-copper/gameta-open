@@ -322,7 +322,14 @@ fn go(p: &mut super::Person, still: &Object) {
     p.at = to.extend(floor);
 }
 
-/// The angle `a` turned toward `b` by at most `most` (rad).
+/// Alternate arms, with a long slump between pulls. The clock must keep
+/// running even as the body stalls, so distance walked can't drive this.
+fn crawl_pull(step: u64) -> f32 {
+    let t = step as f32 * STEP_S;
+    let arm = (4.1 * t + 0.35 * (2.7 * t).sin()).sin();
+    arm * arm.abs().powi(3)
+}
+
 /// How far `person`'s aim wanders now (rad: across, up), from who it is,
 /// how it stands and how fast it goes.
 fn sway(world: &World, id: PersonId, p: &super::Person) -> Vec2 {
@@ -383,7 +390,22 @@ pub(crate) fn sway_amp(world: &World, id: PersonId, p: &super::Person) -> f32 {
     }
     let hurt = hurt_share(&world.content, p);
     let winded = (1.0 - p.wind).clamp(0.0, 1.0);
-    amp * (1.0 + 0.45 * hurt + 0.25 * winded)
+    let tremor = if p.health.crawling(world.content.people.health.down_hp) {
+        0.035 + 0.06 * p.velocity.length().min(1.0)
+    } else {
+        0.0
+    };
+    amp * (1.0 + 0.45 * hurt + 0.25 * winded) + tremor
+        + p.health.arms() * (0.018 + 0.025 * weapon_heft(world, id))
+        + p.health.blood_loss() * 0.012
+}
+
+/// Weight falls on the left foot in the first half stride, the right in
+/// the second. A bad leg buckles at mid-stance; signed toward the good leg.
+fn buckle(legs: [f32; 2], stride: f32) -> f32 {
+    let [left, right] = legs;
+    let phase = stride.sin();
+    phase.max(0.0) * left + phase.min(0.0) * right
 }
 
 /// The hands stage: every person on its feet walks.
@@ -422,12 +444,23 @@ pub fn walk(world: &mut World) {
             continue;
         }
         p.sway = sway;
+        let crawling = p.health.crawling(rules.health.down_hp);
+        let legs = p.health.legs();
+        let lame = p.health.lame();
         let want = p.intent.aim - p.at.truncate();
         if want.length_squared() > 1e-4 {
-            p.facing = rig::toward(p.facing, want.to_angle(), TURN_RAD_S * STEP_S);
+            let turn = if crawling { 2.2 } else { TURN_RAD_S };
+            p.facing = rig::toward(p.facing, want.to_angle(), turn * STEP_S);
         }
-        moves::lean(p, still);
-        if p.vault.is_none()
+        if crawling {
+            p.lean = 0.0;
+            p.vault = None;
+        } else {
+            moves::lean(p, still);
+        }
+        if !crawling
+            && !lame
+            && p.vault.is_none()
             && p.intent.vault
             && let Some(dir) = p
                 .intent
@@ -441,20 +474,28 @@ pub fn walk(world: &mut World) {
             moves::carry(id, p, events);
             continue;
         }
-        let target = match p.intent.stance {
+        let (stance, pace) = if crawling {
+            (Stance::Prone, Pace::Creep)
+        } else if lame && p.intent.pace == Pace::Run {
+            (p.intent.stance, Pace::Walk)
+        } else {
+            (p.intent.stance, p.intent.pace)
+        };
+        let target = match stance {
             Stance::Stand => 0.0,
             Stance::Crouch => rules.rig.crouch_m,
             Stance::Prone => rules.rig.prone_m,
         };
         p.drop += (target - p.drop).clamp(-DROP_MPS * STEP_S, DROP_MPS * STEP_S);
         // A sprint spends its wind; out of wind, it walks.
-        let sprinting = p.intent.pace == Pace::Run && p.wind > 0.0 && p.velocity.length() > 0.5;
+        let sprinting = pace == Pace::Run && p.wind > 0.0 && p.velocity.length() > 0.5;
+        let exertion = 1.0 + 2.0 * p.health.lungs() + p.health.blood_loss();
         p.wind = if sprinting {
-            (p.wind - STEP_S / rules.moves.sprint_s).max(0.0)
+            (p.wind - STEP_S * exertion / rules.moves.sprint_s).max(0.0)
         } else {
-            (p.wind + STEP_S / rules.moves.wind_s).min(1.0)
+            (p.wind + STEP_S / (rules.moves.wind_s * exertion)).min(1.0)
         };
-        let pace = match p.intent.pace {
+        let pace = match pace {
             Pace::Run if p.wind <= 0.0 => Pace::Walk,
             pace => pace,
         };
@@ -472,7 +513,22 @@ pub fn walk(world: &mut World) {
             rules.kick.shove_mps / rules.kick.stagger_s * STEP_S,
         );
         if !world.external_motion || world.player != Some(id) {
-            let goal = p.intent.walk.clamp_length_max(1.0)
+            let mut drive = p.intent.walk.clamp_length_max(1.0);
+            if crawling {
+                let pull = crawl_pull(world.steps);
+                let strength = p.health.hp / rules.health.down_hp.max(0.01);
+                // Each elbow hauls the body slightly to its own side.
+                drive = (drive + drive.perp() * (0.48 * pull))
+                    * (0.025 + pull.abs() * (0.42 + 0.48 * strength));
+            } else {
+                let dip = buckle(legs, p.stride);
+                let load = (1.0 - loaded).clamp(0.0, 1.0)
+                    + if sprinting { 0.5 } else { 0.0 };
+                let stumble = dip.powi(4) * load;
+                drive = drive * (1.0 - 0.55 * dip.abs() - 0.35 * stumble).max(0.15)
+                    - drive.perp() * (0.2 * stumble * dip.signum());
+            }
+            let goal = drive
                 * speed(&rules.moves, pace)
                 * loaded
                 * crouched
@@ -484,8 +540,13 @@ pub fn walk(world: &mut World) {
                 .length()
                 .max(p.velocity.length())
                 .max(rules.moves.walk_mps);
-            p.velocity +=
-                (goal - p.velocity).clamp_length_max(reach / rules.moves.accel_s * STEP_S);
+            let accel = if crawling && p.velocity.length() < 0.9 {
+                // Struggle to change direction, but brake a pre-collapse sprint normally.
+                3.2
+            } else {
+                reach / rules.moves.accel_s
+            };
+            p.velocity += (goal - p.velocity).clamp_length_max(accel * STEP_S);
             go(p, still);
         }
         let moved = p.velocity.length() * STEP_S;
@@ -577,11 +638,12 @@ pub(crate) fn sample(world: &World, id: PersonId) -> Option<Pose> {
         0.0
     };
     let hurt = hurt_share(content, p);
+    let dip = buckle(p.health.legs(), p.stride);
     let limp = ((hurt - 0.20) / 0.80).clamp(0.0, 1.0);
     let moving = (speed / 1.2).clamp(0.0, 1.0);
-    let limp_dip = limp * (0.055 + 0.075 * moving * p.stride.sin().max(0.0));
+    let limp_dip = limp * 0.055 + 0.10 * moving * dip.abs();
     let limp_lean = if p.lean.abs() < 0.02 {
-        limp * 0.055 * moving * p.stride.sin()
+        0.09 * moving * dip
     } else {
         0.0
     };
@@ -593,14 +655,24 @@ pub(crate) fn sample(world: &World, id: PersonId) -> Option<Pose> {
     let breath_drop = idle_share * (0.008 + 0.012 * heft + 0.014 * hurt)
         * (0.5 + 0.5 * (t_s * TAU * breath_hz + phase).sin());
     let recoil_twist = (p.recoil.side * 0.55 - p.recoil.back * 1.1).clamp(-0.22, 0.22);
+    let dims = &content.people.rig;
+    let crawl = ((p.drop - dims.crouch_m) / (dims.prone_m - dims.crouch_m).max(0.01))
+        .clamp(0.0, 1.0);
+    let haul = if p.health.crawling(content.people.health.down_hp) {
+        crawl_pull(world.steps) * crawl * p.intent.walk.length().min(1.0)
+    } else {
+        0.0
+    };
     let mut stand = rig::Stand {
+        crawl,
         at: p.at + knocked,
         facing: l + angle_delta(l, rt) * 0.5,
-        chest: p.facing + recoil_twist + 0.09 * limp - 0.07 * heft,
+        chest: p.facing + recoil_twist + 0.09 * limp - 0.07 * heft + 0.24 * haul,
         speed,
         way: p.velocity.normalize_or_zero().extend(0.0),
         stride: p.stride,
-        drop: p.drop + 0.07 * brace_share + limp_dip + breath_drop + 0.025 * heft,
+        drop: p.drop + 0.07 * brace_share + limp_dip + breath_drop + 0.025 * heft
+            - 0.08 * haul.abs(),
         lean: (p.lean + bank_lean + brace_lean + limp_lean).clamp(-moves::LEAN_M, moves::LEAN_M),
         feet,
         lift,
@@ -754,6 +826,38 @@ mod tests {
             prev_speed = s;
         }
         assert!(prev_speed < run_speed, "crouched pace settled below sprint");
+    }
+
+    #[test]
+    fn trauma_changes_distinct_physical_limits_at_equal_hp() {
+        use super::super::Part;
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let physics = voxphys::Physics::new(
+            content.materials.clone(), content.surfaces.clone(),
+            (Owner::Still, Object::new(crate::map::VOXEL_M)),
+        );
+        let mut world = World::new(content, physics);
+        let mut runner = |part| {
+            let id = crate::body::spawn(&mut world, glam::Vec3::ZERO, 0.0);
+            let p = world.people.get_mut(id).unwrap();
+            if let Some(part) = part { p.health.injury.hit(part, 30.0, true); }
+            p.intent.pace = Pace::Run;
+            p.intent.walk = Vec2::X;
+            id
+        };
+        let healthy = runner(None);
+        let chest = runner(Some(Part::Torso));
+        let arm = runner(Some(Part::ForearmL));
+        let leg = runner(Some(Part::ShinL));
+        let legs = world.people.get(leg).unwrap().health.legs();
+        assert!(buckle(legs, PI * 0.5) > 0.7 && buckle(legs, PI * 1.5).abs() < 0.01);
+        for _ in 0..60 { walk(&mut world); }
+        let p = |id| world.people.get(id).unwrap();
+        assert!(p(leg).at.x < p(healthy).at.x * 0.65);
+        assert!(p(chest).wind < p(healthy).wind);
+        assert!(sway_amp(&world, arm, p(arm)) > sway_amp(&world, healthy, p(healthy)));
     }
 
     #[test]

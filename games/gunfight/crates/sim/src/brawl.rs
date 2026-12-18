@@ -12,8 +12,8 @@ use crate::{
 
 /// Share of a swing's clock at full extension.
 pub(crate) const CONTACT: f32 = 0.4;
-pub(crate) const RELEASE_S: f32 = 0.22;
-pub(crate) const TOSS_S: f32 = RELEASE_S + 0.65;
+pub(crate) const RELEASE_S: f32 = 0.12;
+pub(crate) const TOSS_S: f32 = RELEASE_S + 0.55;
 
 /// A full bottle has more heft than an empty one; big items get a little
 /// more reach. Cap both bonuses even for a whole stack.
@@ -200,6 +200,11 @@ fn launch(world: &mut World, by: PersonId, item: ItemId) -> Option<()> {
         (way * speed).extend(0.85),
         way.perp().extend(0.5) * 8.0,
     );
+    world.events.push(Event::Handled {
+        by,
+        at: from,
+        what: crate::event::Handling::Selector,
+    });
     Some(())
 }
 
@@ -231,7 +236,7 @@ pub(crate) fn toss(world: &mut World, by: PersonId, item: ItemId, d: &mut Doing)
             d.done = 2;
         }
     }
-    d.elapsed_s >= d.duration_s
+    (d.done >= 2 && d.elapsed_s >= RELEASE_S + 0.08) || d.elapsed_s >= d.duration_s
 }
 
 #[cfg(test)]
@@ -402,6 +407,39 @@ mod tests {
                 } if *m == glass
             )),
             "melee impact on glass should emit material-specific Event::Kicked"
+        );
+    }
+
+    #[test]
+    fn throwing_held_gun_clears_slot_preserves_mag_and_allows_immediate_swap() {
+        let (mut world, by, _on) = setup(false);
+        let gun = crate::loadout::issue(&mut world, by, "kit.operator", 11).unwrap();
+        let fed_before = items::fed(&world.items, gun);
+        assert_eq!(items::in_hands(&world.items, by), Some(gun));
+        let slung = world.hands.get(by).unwrap().weapons[1];
+        assert!(slung.is_some(), "operator carries a sidearm in slot 2");
+
+        world.people.get_mut(by).unwrap().intent.act = Some(Act::Throw);
+        // Step just past RELEASE_S (0.12s -> ~9 steps at 60 Hz).
+        for _ in 0..10 {
+            tasks::hands(&mut world);
+            world.physics.step(STEP_S);
+            world.steps += 1;
+            world.people.get_mut(by).unwrap().intent.act = None;
+        }
+        assert!(items::in_hands(&world.items, by).is_none(), "thrown gun must leave hands quickly");
+        assert_eq!(world.hands.get(by).unwrap().weapons[0], None, "thrown gun must vacate its weapon slot");
+        assert_eq!(items::fed(&world.items, gun), fed_before, "thrown gun keeps its seated magazine");
+        assert!(matches!(world.items.get(gun).unwrap().place, Place::Ground(_)));
+        assert!(world.items.get(gun).unwrap().body.is_some(), "thrown gun becomes a loose physics body");
+
+        // Immediately pressing slot 2 interrupts the post-release flight follow-through without lag.
+        world.people.get_mut(by).unwrap().intent.act = Some(Act::Slot(2));
+        tasks::hands(&mut world);
+        let doing = tasks::doing(&world, by).expect("drawing slot 2 immediately");
+        assert!(
+            matches!(doing.task, Task::Take(id) if Some(id) == slung),
+            "pressing slot 2 right after throw must draw sidearm immediately instead of waiting on toss flight: {doing:?}"
         );
     }
 }

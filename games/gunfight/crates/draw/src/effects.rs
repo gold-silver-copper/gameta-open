@@ -105,6 +105,8 @@ enum Kind {
     Puff {
         code: u8,
     },
+    /// Flat glazed chips springing off a struck floor.
+    Tile { code: u8 },
     /// Material-specific breakage burst driven by `Event::Broke`.
     Break {
         family: BreakKind,
@@ -135,15 +137,22 @@ struct Effect {
     priority: bool,
 }
 
-impl Effect {
-    fn pool(&self) -> PoolKind {
-        match self.kind {
+impl Kind {
+    fn pool(self) -> PoolKind {
+        match self {
             Kind::Flash { .. } | Kind::BlastFlash => PoolKind::Flash,
             Kind::Sparks | Kind::Puff { .. } | Kind::Ricochet { .. } => PoolKind::Strike,
+            Kind::Tile { .. } => PoolKind::Strike,
             Kind::Break { .. } => PoolKind::Break,
             Kind::Blood => PoolKind::Blood,
             Kind::Casing { .. } => PoolKind::Casing,
         }
+    }
+}
+
+impl Effect {
+    fn pool(&self) -> PoolKind {
+        self.kind.pool()
     }
 
     fn life(&self) -> u64 {
@@ -151,6 +160,7 @@ impl Effect {
             Kind::Flash { .. } => FLASH_STEPS,
             Kind::Sparks => SPARK_STEPS,
             Kind::Puff { .. } => PUFF_STEPS,
+            Kind::Tile { .. } => MASONRY_STEPS,
             Kind::Break { family, .. } => match family {
                 BreakKind::Glass => GLASS_STEPS,
                 BreakKind::Plaster => PLASTER_STEPS,
@@ -223,13 +233,7 @@ fn voxel(code: u8) -> Option<Voxel> {
 
 impl Effects {
     fn push_bounded(&mut self, kind: Kind, at: Vec3, born: u64, priority: bool) {
-        let pool = match kind {
-            Kind::Flash { .. } | Kind::BlastFlash => PoolKind::Flash,
-            Kind::Sparks | Kind::Puff { .. } | Kind::Ricochet { .. } => PoolKind::Strike,
-            Kind::Break { .. } => PoolKind::Break,
-            Kind::Blood => PoolKind::Blood,
-            Kind::Casing { .. } => PoolKind::Casing,
-        };
+        let pool = kind.pool();
         let cap = match pool {
             PoolKind::Flash => MOST_FLASHES,
             PoolKind::Strike => MOST_STRIKES,
@@ -363,6 +367,7 @@ impl Effects {
             }
         }
 
+        let tile = materials.id("tile");
         // 2. Strikes: reserve player strikes ahead of ambient shrapnel/bursts.
         let mut strikes = 0u32;
         for &priority_pass in &[true, false] {
@@ -389,6 +394,7 @@ impl Effects {
                         0,
                     );
                     let kind = match (hard, on, code) {
+                        (_, None, Some(code)) if Some(material) == tile => Kind::Tile { code },
                         (true, _, _) => Kind::Sparks,
                         (false, None, Some(code)) => Kind::Puff { code },
                         _ => continue,
@@ -933,6 +939,7 @@ impl Effects {
                 Kind::Flash { way, .. } => flash(way, age),
                 Kind::Sparks => still(sparks(e.seed, age)),
                 Kind::Puff { code } => still(puff(e.seed, age, code)),
+                Kind::Tile { code } => still(tile_chips(e.seed, age, code)),
                 Kind::Break {
                     family,
                     code,
@@ -1220,6 +1227,24 @@ fn blood(seed: u32, age: f32, high: f32) -> Object {
     object
 }
 
+/// A chipped glaze throws thin plates, pale on the face and darker on
+/// the underside. Stop horizontal motion on touchdown, too.
+fn tile_chips(seed: u32, age: f32, code: u8) -> Object {
+    let mut object = Object::new(VOXEL_M);
+    for k in 0..14 {
+        let velocity = way_out(seed, k, 0.24) * (1.25 + unit(seed ^ (k << 15)) * 1.6);
+        let t = (age * STEP_S).min(2.0 * velocity.z / G);
+        let p = velocity * t - Vec3::Z * (0.5 * G * t * t);
+        let at = cell(p.with_z(p.z.max(0.0)));
+        let glaze = ((age as u32 / 4 + k) & 1) == 0 && p.z > VOXEL_M;
+        let tone = if glaze { Tone(Ramp::Stone, 5).code() } else { code };
+        for offset in [IVec3::ZERO, IVec3::X, IVec3::Y] {
+            object.set(at + offset, voxel(tone));
+        }
+    }
+    object
+}
+
 /// Material-specific breakage burst for `Event::Broke`:
 /// glass scatters bright shards that settle; plaster hangs in a pale plume;
 /// timber throws chunky splinters; masonry drops heavy rubble; metal sparks.
@@ -1334,6 +1359,37 @@ mod tests {
 
     use super::*;
     use gunfight_sim::{content::Content, items::{Item, Place}};
+
+    #[test]
+    fn tile_strikes_throw_bounded_chips_that_settle_on_the_floor() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../games/gunfight/assets/data");
+        let content = Arc::new(Content::load(&data).unwrap());
+        let look = Look::load().unwrap();
+        let physics = voxphys::Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (voxphys::Owner::Still, Object::new(VOXEL_M)),
+        );
+        let mut world = World::new(content, physics);
+        let by = gunfight_sim::body::spawn(&mut world, Vec3::ZERO, 0.);
+        let material = world.physics.materials().id("tile").unwrap();
+        let mut fx = Effects::default();
+        for _ in 0..100 {
+            world.events.push(Event::Struck {
+                by, material, at: Vec3::ZERO, on: None, energy_j: 250.,
+            });
+        }
+        fx.saw(&world, &look);
+        assert!(!fx.list.is_empty() && fx.list.len() <= STRIKES_A_STEP as usize);
+        for e in &fx.list {
+            let Kind::Tile { code } = e.kind else { panic!("expected tile chips") };
+            let flying = tile_chips(e.seed, 5., code);
+            assert!(flying.len() <= 14 * 3 && flying.voxels().any(|(p, _)| p.z > 0));
+            let settled = tile_chips(e.seed, MASONRY_STEPS as f32, code);
+            assert!(settled.voxels().all(|(p, _)| p.z == 0));
+        }
+    }
 
     #[test]
     fn lingering_puffs_do_not_starve_player_flashes_or_strikes() {

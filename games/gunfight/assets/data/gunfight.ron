@@ -579,6 +579,45 @@
                 postures: [(Ambush, 2.0), (Free, 1.0), (Guard, 1.0)],
                 patrols: 0.3,
             ),
+            // A fortified military base: thick concrete perimeter, barracks and armoury huts,
+            // sandbag emplacements, motor-pool lorries, and a full garrison of soldiers.
+            "base": (
+                weight: 0.0,
+                size_m: ((38.0, 30.0), (46.0, 36.0)),
+                layout: Compound(
+                    huts: (5, 7), hut_m: ((5.5, 4.5), (9.0, 7.0)),
+                    gate_m: 3.8, sandbag: Low("sand"),
+                ),
+                ground: "gravel",
+                floors: [("concrete", 1.0)],
+                outer: [(build: Wall("concrete"), thick_m: 0.3, weight: 1.0)],
+                inner: [(build: Wall("brick"), thick_m: 0.15, weight: 2.0), (build: Wall("concrete"), thick_m: 0.15, weight: 1.0)],
+                doors: [(Hinged, 3.0), (Heavy, 2.0)],
+                windows: [(Sill, 2.0), (Boarded, 1.0)],
+                windows_per_wall: (0, 1),
+                window_m: 1.2,
+                cover: [
+                    (Piece(build: Low("sand"), size: (1.8, 0.6)), 2.5),
+                    (Prop("barrier"), 2.0),
+                    (Prop("crate"), 2.0),
+                    (Prop("lorry"), 1.0),
+                    (Prop("barrel"), 1.0),
+                    (Prop("drum"), 1.0),
+                ],
+                cover_count: (6, 10),
+                furniture: {
+                    "hut": [
+                        (prop: "bunk", count: (1, 2), wall: true),
+                        (prop: "lockers", count: (1, 2), wall: true),
+                        (prop: "crate", count: (1, 2), wall: true),
+                    ],
+                },
+                hostiles: (8, 12),
+                gear_tier: 0.6,
+                archetypes: [("enemy.rifleman", 4.0), ("enemy.breacher", 1.5), ("enemy.smg_rusher", 1.5), ("enemy.heavy", 1.2), ("enemy.marksman", 1.0)],
+                postures: [(Guard, 1.8), (Ambush, 1.5), (Free, 1.2)],
+                patrols: 0.4,
+            ),
             // A camp inside a palisade: many small huts, one wide gate.
             "camp": (
                 weight: 0.0,

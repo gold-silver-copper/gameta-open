@@ -125,7 +125,8 @@ fn atmosphere(view: &mut ViewGpu, world: &World, sky: Option<gunfight_sim::calen
     // Subtle atmospheric haze during heavy rain or overcast twilight.
     let rain_mist = ((w.rain - 0.35) / 0.65).clamp(0.0, 1.0);
     let dusk_mist = ((w.cloud - 0.60) / 0.40).clamp(0.0, 1.0) * low;
-    let haze = (rain_mist * 0.012 + dusk_mist * 0.008).min(0.015);
+    let haze = (rain_mist * 0.012 + dusk_mist * 0.008).min(0.015)
+        + 0.055 * w.fog.clamp(0.0, 1.0);
     view.haze = haze;
     if haze > 0.0 {
         let hz = Vec3::new(0.62, 0.70, 0.80).lerp(Vec3::new(0.45, 0.52, 0.64), low);
@@ -1282,8 +1283,11 @@ impl Bricks {
             canvas.origin * s,
             (canvas.origin + canvas.size.as_ivec2()) * s,
         );
+        // At 6x zoom the edge pan can put the eyes 2.7 picture widths
+        // from centre. Dropping them switches the shader to spectator sight.
+        let pad = size * 3;
         let near =
-            |p: Vec2| p.cmpge((lo - size).as_vec2()).all() && p.cmple((hi + size).as_vec2()).all();
+            |p: Vec2| p.cmpge((lo - pad).as_vec2()).all() && p.cmple((hi + pad).as_vec2()).all();
         let Some((e, at)) = eyes
             .map(|e| (e, (e.eye * DENSITY * 4.0).round() / 4.0))
             .filter(|(_, at)| at.is_finite() && near(at.truncate()))

@@ -121,10 +121,9 @@ pub fn plan(world: &mut World, laid: &Laid) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether hostile `person` is out of the fight: dead, or down and unable
-/// to stand.
+/// A crawler can still fire; a surrender or completed escape ends pursuit.
 fn out(world: &World, person: PersonId) -> bool {
-    !world.up(person)
+    crate::bots::status(world, person) != crate::bots::Status::Active
 }
 
 /// The run judged after a step: the player's last hit kept, the rooms

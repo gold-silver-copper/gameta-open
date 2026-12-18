@@ -218,6 +218,7 @@ impl window::Game for Game {
             let sleeping = gunfight_sim::needs::sleeping(&self.play.world);
             if !sleeping || iter == 0 {
                 self.sound.hear(&self.play.world);
+                self.play.hearing_loss_s = self.sound.hearing_loss_s();
             }
             if let Some((_, _, renderer)) = &mut self.gfx {
                 renderer.saw(&self.play.world);
@@ -229,7 +230,7 @@ impl window::Game for Game {
     }
 
     fn status(&self) -> String {
-        if let Some(line) = self.play.days_status() {
+        if let Some(line) = self.play.days_status().or_else(|| self.play.sandbox_status()) {
             return line;
         }
         let world = &self.play.world;

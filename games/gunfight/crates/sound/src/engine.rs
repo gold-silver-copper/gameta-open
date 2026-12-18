@@ -87,7 +87,9 @@ pub struct AmbienceKnobs {
     pub rain: Knob,
     pub wind: Knob,
     pub room: Knob,
+    /// Blood loss and lung trauma, respectively (zero when healthy).
     pub strain: Knob,
+    pub breath: Knob,
     pub hum: Knob,
     pub ring: Knob,
 }
@@ -99,6 +101,7 @@ impl AmbienceKnobs {
             wind: Knob::new(0.0),
             room: Knob::new(0.0),
             strain: Knob::new(0.0),
+            breath: Knob::new(0.0),
             hum: Knob::new(0.0),
             ring: Knob::new(0.0),
         }
@@ -109,6 +112,7 @@ impl AmbienceKnobs {
         self.wind.set(0.0);
         self.room.set(0.0);
         self.strain.set(0.0);
+        self.breath.set(0.0);
         self.hum.set(0.0);
         self.ring.set(0.0);
     }
@@ -380,6 +384,9 @@ struct AmbienceDsp {
     cur_wind: f32,
     cur_room: f32,
     cur_strain: f32,
+    cur_breath: f32,
+    breath_cycle: f32,
+    airway: f32,
     cur_hum: f32,
     cur_ring: f32,
     pulse_t: f32,
@@ -406,6 +413,9 @@ impl AmbienceDsp {
             cur_wind: 0.0,
             cur_room: 0.0,
             cur_strain: 0.0,
+            cur_breath: 0.0,
+            breath_cycle: 0.0,
+            airway: 0.0,
             cur_hum: 0.0,
             cur_ring: 0.0,
             pulse_t: 0.0,
@@ -421,12 +431,15 @@ impl AmbienceDsp {
         let tgt_wind = self.knobs.wind.get().clamp(0.0, 1.0);
         let tgt_room = self.knobs.room.get().clamp(0.0, 1.0);
         let tgt_strain = self.knobs.strain.get().clamp(0.0, 1.0);
+        let tgt_breath = self.knobs.breath.get().clamp(0.0, 1.0);
         let tgt_hum = self.knobs.hum.get().clamp(0.0, 1.0);
         let tgt_ring = self.knobs.ring.get().clamp(0.0, 1.0);
         if tgt_rain < 1e-4
             && tgt_wind < 1e-4
             && tgt_room < 1e-4
             && tgt_strain < 1e-4
+            && tgt_breath < 1e-4
+            && self.cur_breath < 1e-4
             && tgt_hum < 1e-4
             && tgt_ring < 1e-4
             && self.cur_rain < 1e-4
@@ -444,6 +457,7 @@ impl AmbienceDsp {
         self.cur_wind += (tgt_wind - self.cur_wind) * smooth;
         self.cur_room += (tgt_room - self.cur_room) * smooth;
         self.cur_strain += (tgt_strain - self.cur_strain) * smooth;
+        self.cur_breath += (tgt_breath - self.cur_breath) * smooth;
         self.cur_hum += (tgt_hum - self.cur_hum) * smooth;
         self.cur_ring += (tgt_ring - self.cur_ring) * smooth;
         self.env_t = (self.env_t + dt) % 1024.0;
@@ -505,6 +519,20 @@ impl AmbienceDsp {
             };
             body = (lub + dub) * self.cur_strain * 0.055;
         }
+        if self.cur_breath > 1e-4 {
+            // Short, bright gasp; longer, softer exhale; pause. Keep the
+            // cycle continuous as the patient's breathing accelerates.
+            self.breath_cycle = (self.breath_cycle + dt * (0.32 + 0.35 * self.cur_breath)).fract();
+            let t = self.breath_cycle;
+            let (phase, brightness, gain) = if t < 0.32 {
+                (t / 0.32, 0.24, 1.0)
+            } else {
+                (((t - 0.37) / 0.5).clamp(0.0, 1.0), 0.11, 0.72)
+            };
+            self.airway += brightness * (nl - self.airway);
+            let env = (std::f32::consts::PI * phase).sin().powi(2);
+            body += (self.airway - self.lp_wind_l) * gain * env * self.cur_breath * 0.075;
+        }
         let mut tinnitus = 0.0f32;
         if self.cur_ring > 1e-4 {
             let ring_step = std::f32::consts::TAU * 3880.0 * dt;
@@ -532,6 +560,7 @@ pub struct AcousticEngine {
     cur_open_sky: f32,
     ambience: AmbienceDsp,
     duck_env: f32,
+    muffled: [f32; 2],
     dc_x_l: f32,
     dc_y_l: f32,
     dc_x_r: f32,
@@ -564,6 +593,7 @@ impl AcousticEngine {
             cur_open_sky: 1.0,
             ambience: AmbienceDsp::new(knobs),
             duck_env: 0.0,
+            muffled: [0.0; 2],
             dc_x_l: 0.0,
             dc_y_l: 0.0,
             dc_x_r: 0.0,
@@ -676,6 +706,7 @@ impl AcousticEngine {
                     self.outdoor.clear();
                     self.reverb.reset();
                     self.duck_env = 0.0;
+                    self.muffled = [0.0; 2];
                     self.dc_x_l = 0.0;
                     self.dc_y_l = 0.0;
                     self.dc_x_r = 0.0;
@@ -776,8 +807,17 @@ impl Source for AcousticEngine {
             let duck_gain = 1.0 - 0.55 * self.duck_env;
             let [amb_l, amb_r] = self.ambience.sample(self.rate, duck_gain);
 
-            let raw_l = dir_l + er_l + slap_l + fdn_l * self.cur_rev_wet + amb_l;
-            let raw_r = dir_r + er_r + slap_r + fdn_r * self.cur_rev_wet + amb_r;
+            // One low shelf for both causes, never cascaded. Keep at least
+            // 28% of the dry path even at full loss so calls and mechanical
+            // cues stay intelligible; pulse and ringing bypass this filter.
+            let depth = 0.72 * self.ambience.cur_ring.max(self.ambience.cur_strain);
+            let [wet_l, wet_r] = &mut self.muffled;
+            let filter = |x: f32, wet: &mut f32| {
+                *wet += 0.10 * (x - *wet);
+                x + depth * (*wet - x)
+            };
+            let raw_l = filter(dir_l + er_l + slap_l + fdn_l * self.cur_rev_wet, wet_l) + amb_l;
+            let raw_r = filter(dir_r + er_r + slap_r + fdn_r * self.cur_rev_wet, wet_r) + amb_r;
             // Zero-alloc master DC blocker (~7 Hz) prevents asymmetric Friedlander impulses
             // from biasing the soft limiter during dense firefights.
             let mix_l = raw_l - self.dc_x_l + 0.999 * self.dc_y_l;

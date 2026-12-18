@@ -359,6 +359,14 @@ fn begin(world: &mut World, person: PersonId, act: Act) {
     {
         return;
     }
+    // Once a tossed item has left the hands (`done >= 1`), any new act (picking up
+    // another gun, drawing a weapon slot, reloading) interrupts the flight follow-through
+    // immediately so disposing of extra guns feels snappy.
+    if k.doing
+        .is_some_and(|d| matches!(d.task, Task::Toss(_)) && d.done >= 1)
+    {
+        k.doing = None;
+    }
     // A new act takes over from what waits; the task under way finishes.
     k.next = queue;
 }
@@ -415,7 +423,7 @@ fn duration(world: &World, person: PersonId, task: Task) -> f32 {
     let t = &world.content.tasks;
     let gun = items::in_hands(&world.items, person);
     let gun_def = gun.and_then(|g| world.def(g));
-    match task {
+    let seconds = match task {
         Task::Reload { emergency } => {
             // A box's time; a drum's or a belt's as the feed takes it.
             let feed = gun
@@ -435,7 +443,7 @@ fn duration(world: &World, person: PersonId, task: Task) -> f32 {
                 _ => box_s,
             }
         }
-        Task::Rack => t.rack_s,
+        Task::Rack => t.rack_s + gun.map_or(0.0, |g| crate::weapon::service_s(world, g)),
         Task::LoadRound => {
             let seated = gun
                 .and_then(|g| items::fed(&world.items, g))
@@ -477,6 +485,11 @@ fn duration(world: &World, person: PersonId, task: Task) -> f32 {
             let s = crate::weapon::throw::strength(world, person);
             t.throw_least_s + (t.throw_most_s - t.throw_least_s) * s
         }
+    };
+    if matches!(task, Task::Reload { .. } | Task::Rack | Task::LoadRound) {
+        seconds * (1.0 + 0.75 * world.people.get(person).map_or(0.0, |p| p.health.arms()))
+    } else {
+        seconds
     }
 }
 
@@ -780,7 +793,12 @@ pub fn bot_hands(world: &World, me: PersonId, threatened: bool) -> (Option<Act>,
         .and_then(|h| world.def(h))
         .is_some_and(|d| d.medical().is_some());
     if medical && bleeding > 0.0 {
-        return (None, true);
+        if treat::usable_in_hand(world, me) {
+            return (None, true);
+        }
+        // A remaining wound may be out of reach of this treatment.
+        let armed = world.hands.get(me).is_some_and(|k| k.weapons[0].is_some());
+        return (Some(if armed { Act::Slot(1) } else { Act::PutAway }), false);
     }
     if !threatened
         && bleeding > treat::WORTH_HP_S
@@ -823,4 +841,125 @@ pub(super) fn handled(world: &mut World, person: PersonId, what: Handling) {
         at,
         what,
     });
+}
+
+#[cfg(test)]
+mod injury_tests {
+    use super::*;
+    use crate::{body::{self, Part, Wound}, items::Item, weapon};
+    use voxphys::{Owner, Physics};
+    use voxphys_matter::Object;
+
+    fn patient() -> (World, PersonId) {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../games/gunfight/assets/data");
+        let content = std::sync::Arc::new(crate::Content::load(&data).unwrap());
+        let physics = Physics::new(
+            content.materials.clone(), content.surfaces.clone(),
+            (Owner::Still, Object::new(crate::map::VOXEL_M)),
+        );
+        let mut w = World::new(content, physics);
+        let who = body::spawn(&mut w, glam::Vec3::ZERO, 0.0);
+        (w, who)
+    }
+
+    #[test]
+    fn arm_trauma_spares_self_care_but_costs_reload_time_and_control() {
+        let (mut w, who) = patient();
+        let (def, gun) = w.content.items().find(|(_, d)| {
+            d.weapon().is_some_and(|g| g.sockets.iter().all(|s| !s.required))
+        }).unwrap();
+        let cartridge = &gun.weapon().unwrap().cartridge;
+        let ammo = w.content.items().find(|(_, d)| {
+            d.ammo().is_some_and(|a| &a.cartridge == cartridge)
+        }).unwrap().0;
+        let gun = w.items.insert(Item::new(def, Place::Hands(who)));
+        let reload = Task::Reload { emergency: false };
+        let before = duration(&w, who, reload);
+        let shoot = |w: &mut World| {
+            let i = w.items.get_mut(gun).unwrap();
+            i.rounds.push(ammo);
+            i.cocked = true;
+            i.reset = true;
+            w.steps = i.ready_step;
+            let p = w.people.get_mut(who).unwrap();
+            p.intent.trigger = true;
+            p.recoil = Default::default();
+            body::walk::pose_one(w, who);
+            weapon::weapons(w);
+            (w.people.get(who).unwrap().recoil.climb_v, w.items.get(gun).unwrap().ready_step - w.steps)
+        };
+        let (healthy, clean) = shoot(&mut w);
+        assert!(healthy > 0.0 && weapon::condition(&w, gun) < 1.0);
+        w.people.get_mut(who).unwrap().health.injury.hit(Part::HandL, 24.0, true);
+        assert!(duration(&w, who, reload) > before);
+        let (hurt, _) = shoot(&mut w);
+        assert!(hurt > healthy);
+        for _ in 0..60 {
+            shoot(&mut w);
+        }
+        assert!(shoot(&mut w).1 > clean);
+        w.items.get_mut(gun).unwrap().cocked = false;
+        finish(&mut w, who, Task::Rack);
+        assert!(weapon::service_s(&w, gun) > 0.0, "manual cycling must not clean");
+        let dirty = duration(&w, who, Task::Rack);
+        finish(&mut w, who, Task::Rack);
+        assert!(duration(&w, who, Task::Rack) < dirty);
+        assert_eq!(shoot(&mut w).1, clean);
+    }
+
+    #[test]
+    fn bot_avoids_wrong_or_empty_supplies_and_rearms() {
+        let (mut w, who) = patient();
+        let pack = w.content.item_id("pack.large").unwrap();
+        w.items.insert(Item::new(pack, Place::worn(who, Wear::Dressed)));
+        let gun = w.content.items().find(|(_, d)| d.weapon().is_some()).unwrap().0;
+        let gun = w.items.insert(Item::new(gun, Place::worn(who, Wear::Slung(0))));
+        let [tie, empty, fresh] = ["med.tourniquet", "med.bandage", "med.bandage"].map(|name| {
+            let def = w.content.item_id(name).unwrap();
+            let id = w.items.insert(Item::new(def, Place::Ground(glam::Vec3::ZERO)));
+            assert!(items::stow(&w.content, &mut w.items, who, id));
+            id
+        });
+        w.items.get_mut(empty).unwrap().left = 0.0;
+        bind(&mut w, who, gun, &[]);
+        w.people.get_mut(who).unwrap().health.wounds.push(Wound {
+            part: Part::Torso, bleed_hp_s: 1.0, stopped: false,
+        });
+        let (Some(Act::Slot(key)), true) = bot_hands(&w, who, false) else { panic!() };
+        assert_eq!(slot(&mut w, who, key, None), vec![Task::Take(fresh)]);
+        items::put(&mut w.items, fresh, Place::Hands(who));
+        assert_eq!(bot_hands(&w, who, false), (None, true));
+        assert_eq!(treat::key_for(&w, who), None);
+        w.items.get_mut(fresh).unwrap().left = 0.0;
+        assert_eq!(bot_hands(&w, who, false), (Some(Act::Slot(1)), false));
+        w.items.remove(fresh);
+        items::put(&mut w.items, tie, Place::Hands(who));
+        assert_eq!(bot_hands(&w, who, false), (Some(Act::Slot(1)), false));
+    }
+
+    #[test]
+    fn bleeding_stops_before_medkit_care_and_each_use_costs_supplies() {
+        let (mut w, who) = patient();
+        let h = &mut w.people.get_mut(who).unwrap().health;
+        h.hp = 50.0;
+        h.injury.hit(Part::ForearmR, 24.0, true);
+        h.wounds.push(Wound { part: Part::ForearmR, bleed_hp_s: 1.0, stopped: false });
+        for (name, treated) in [("med.bandage", false), ("med.medkit", true)] {
+            let def = w.content.item_id(name).unwrap();
+            let item = w.items.insert(Item::new(def, Place::Hands(who)));
+            treat::follow(&mut w, who, true);
+            for _ in 0..120 {
+                go_on(&mut w, who, true);
+                if !busy(&w, who) { break; }
+            }
+            assert!(w.items.remove(item).unwrap().left < 100.0);
+            let h = &w.people.get(who).unwrap().health;
+            assert_eq!(h.hp, 50.0);
+            assert_eq!(h.bleed_hp_s(), 0.0);
+            assert_eq!(h.needs_care().is_none(), treated);
+            assert_eq!(h.arms() < 1.0, treated);
+            assert!(h.arms() > 0.0);
+        }
+    }
 }

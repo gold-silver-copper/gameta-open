@@ -47,6 +47,7 @@ fn rig(
     let gun = Affine3A::from_rotation_translation(face, gun_at);
     let held = !matches!(hold, Hold::Empty);
     let stand = Stand {
+        crawl: 0.0,
         at,
         facing: yaw,
         chest: yaw

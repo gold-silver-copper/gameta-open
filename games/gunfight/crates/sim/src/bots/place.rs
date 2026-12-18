@@ -60,8 +60,20 @@ pub fn place_most(
             .themes
             .get(&site.theme)
             .ok_or("people: no such theme")?;
+        let rem = laid.sites.len() - n;
         let drawn = usize::from(dice.count(theme.hostiles));
-        let most = held(drawn).min(left.saturating_sub(each * (laid.sites.len() - n - 1)));
+        let most = if each > 0 {
+            if most_all == 1 {
+                // Final 1v1 showdown: place the lone adversary on the final site.
+                usize::from(rem == 1)
+            } else {
+                let share = left.div_ceil(rem);
+                let cap = left.saturating_sub(each * (rem - 1));
+                share.min(cap)
+            }
+        } else {
+            held(drawn).min(left)
+        };
         if most == 0 {
             continue;
         }
@@ -75,13 +87,33 @@ pub fn place_most(
         };
         // Score valid spots on the built Nav grid (cover quality & sightline depth)
         // so drawn archetypes spawn into tactically appropriate positions.
+        // On campaign arrivals (`each > 0`), avoid placing hostiles right outside
+        // the player's starting doorway when deeper spots are available.
         let mut candidates: Vec<ScoredSpot> = site
             .spots
             .iter()
             .copied()
             .filter(|s| fits(world, s.at, &placed))
+            .filter(|s| each == 0 || s.at.distance(laid.start) >= 8.0)
             .map(|spot| measure_spot(&world.nav, spot, dice.unit() * 0.6))
             .collect();
+        if each > 0 && candidates.len() < most {
+            let mut closer: Vec<ScoredSpot> = site
+                .spots
+                .iter()
+                .copied()
+                .filter(|s| fits(world, s.at, &placed))
+                .filter(|s| {
+                    let d = s.at.distance(laid.start);
+                    (6.5..8.0).contains(&d)
+                })
+                .map(|spot| measure_spot(&world.nav, spot, dice.unit() * 0.6))
+                .collect();
+            closer.sort_by(|a, b| {
+                b.spot.at.distance(laid.start).total_cmp(&a.spot.at.distance(laid.start))
+            });
+            candidates.extend(closer);
+        }
         let mut drawn_roles: Vec<String> = (0..most)
             .filter_map(|_| {
                 let archetypes = theme.archetypes.iter().map(|(n, w)| (n, *w));

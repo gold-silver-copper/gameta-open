@@ -15,6 +15,7 @@
 
 mod days;
 mod journal;
+mod sandbox;
 mod session;
 mod travel;
 
@@ -115,6 +116,8 @@ pub struct Play {
     best: bool,
     /// Ten days out, while that is what is played (`days`).
     days: Option<days::Days>,
+    sandbox: Option<crate::title::Setup>,
+    pub hearing_loss_s: f32,
     /// The picture's size as the last frame had it.
     size: [u32; 2],
     /// Which journey is played or will be at the next beginning (chosen
@@ -197,6 +200,8 @@ impl Play {
             choices: Vec::new(),
             quit: false,
             days: None,
+            sandbox: None,
+            hearing_loss_s: 0.0,
             size: [1280, 720],
             route: Default::default(),
             menu: false,
@@ -385,6 +390,9 @@ impl Play {
             }
         }
         let input = Input(input);
+        if self.in_days() {
+            self.world.sky = self.sky();
+        }
         let view = self.view();
         let lead = self
             .cursor
@@ -396,7 +404,12 @@ impl Play {
             // fire at what the opening view would show, however far in it is
             // turned (zoomed right in, nobody beyond arm's length could fire).
             let open = opening_view(&self.world, self.factor, self.prefs.steady);
-            shown.half = shown.half.max(open.shown(body, size).half);
+            // A long pan must not hide a hostile beside the player either.
+            let base = open.shown(body, size);
+            let min = (shown.centre - shown.half).min(body - base.half);
+            let max = (shown.centre + shown.half).max(body + base.half);
+            shown.centre = (min + max) * 0.5;
+            shown.half = (max - min) * 0.5;
         }
         self.world.bots.shown = Some(shown);
         let playing = self.ending.is_none() && !self.bot;
@@ -438,7 +451,7 @@ impl Play {
         let asleep = gunfight_sim::needs::sleeping(&self.world);
         self.world.step();
         self.days_step();
-        self.camera.step(player_at(&self.world), lead, size);
+        self.camera.step(lead, size);
         self.blast = killed::blast(&self.world).or(self.blast);
         if self.ending.is_none() {
             self.ending = self.world.run.ended;
@@ -446,7 +459,7 @@ impl Play {
                 self.again_armed = !input.down(Action::Again) && !input.pressed(Action::Again);
             }
             if let (Some(Ending::Won { .. }), Some(kept)) = (self.ending, &mut self.kept)
-                && self.session.id.is_none()
+                && self.session.id.is_none() && self.sandbox.is_none()
             {
                 let time = gunfight_sim::run::line(&self.world).clock_s;
                 self.best = kept.best_s.is_none_or(|b| time < b);
@@ -542,7 +555,11 @@ impl Play {
         } else if choosing && self.session.id.is_some() {
             // A retained world cannot be rerolled from the pause screen.
         } else if choosing && (self.kept.is_some() || self.menu) && chose(Action::Menu) {
+            let setup = self.sandbox.take();
             self.title();
+            if let (Some(title), Some(setup)) = (&mut self.session.title, setup) {
+                title.edit_sandbox(setup);
+            }
         } else if choosing && chose(Action::Again) {
             self.restart(self.start.seed)?;
         } else if choosing && chose(Action::NewSeed) {
@@ -554,6 +571,17 @@ impl Play {
     }
 
     fn restart(&mut self, seed: u32) -> Result<(), String> {
+        if let Some(mut setup) = self.sandbox {
+            setup.seed = seed;
+            if let Err(error) = self.launch_sandbox(setup) {
+                self.title();
+                if let Some(title) = &mut self.session.title {
+                    title.edit_sandbox(setup);
+                    title.error(error);
+                }
+            }
+            return Ok(());
+        }
         if self.in_days() {
             return self.begin_days_again(seed);
         }
@@ -617,8 +645,14 @@ impl Play {
         let kit = !self.inventory.open;
         let run = !self.in_days();
         let offer = !self.days_pockets();
-        let mut quads =
-            crate::hud::quads_with(&self.world, (crosshair, kit), &project, size, (run, offer));
+        let mut quads = Vec::new();
+        if kit && !on_page {
+            crate::hud::senses(
+                &mut quads, &self.world, size, self.prefs.steady || self.prefs.contrast,
+                self.hearing_loss_s,
+            );
+        }
+        quads.extend(crate::hud::quads_with(&self.world, (crosshair, kit), &project, size, (run, offer)));
         if self.saving() {
             let label = "Saving world...";
             let x = size[0] as f32 - gunfight_draw::text_width(label, crate::hud::GRID) - 16.0;
@@ -633,11 +667,11 @@ impl Play {
         // (A journey lays its notice out with its own lines: `days_quads`.)
         if let Some((text, until)) = &self.session.notice
             && *until > self.world.steps
-            && !self.in_days()
+            && !self.in_days() && kit && !on_page
         {
             crate::hud::words(
                 &mut quads,
-                glam::vec2(16.0, 16.0),
+                glam::vec2(16.0, 16.0 + crate::hud::LINE),
                 1.0,
                 crate::hud::INK,
                 text,
@@ -689,7 +723,7 @@ impl Play {
                     lines: &lines,
                     choices: &choices,
                 };
-                pages::page(&mut quads, &page, cursor, size)
+                pages::page(&mut quads, &page, cursor, size, self.sandbox.is_some())
             }
             None => match self.end_page() {
                 Some(ending) => self.ended(&mut quads, ending, cursor, size),
@@ -734,7 +768,7 @@ impl Play {
                     })
                     .count();
                 let all: usize = self.world.run.rooms.iter().map(|r| r.hostiles.len()).sum();
-                let best = match self.kept.and_then(|k| k.best_s) {
+                let best = match self.kept.filter(|_| self.sandbox.is_none()).and_then(|k| k.best_s) {
                     _ if self.best => "  a new best".to_owned(),
                     Some(b) => format!("  best {}", killed::clock(b)),
                     None => String::new(),
@@ -764,6 +798,7 @@ impl Play {
             },
             cursor,
             size,
+            self.sandbox.is_some(),
         )
     }
 }
@@ -858,8 +893,11 @@ fn cursor_pick(world: &World, view: View, pixel: Vec2, size: [u32; 2]) -> Option
     let (floor, rise) = view.pixel_line(pixel, size)?;
     let eye = sight::looker(world, by)?;
     world.people.iter().filter_map(|(id, p)| {
-        if id == by || p.condition() == Condition::Dead { return None; }
+        if id == by || gunfight_sim::bots::status(world, id) != gunfight_sim::bots::Status::Active {
+            return None;
+        }
         let point = p.rig.pick(&world.content.people.rig, floor, rise)?;
+        if sight::smoke_blocks(world, eye.eye, point) { return None; }
         if eye.view.share(eye.facing, point.truncate() - eye.eye.truncate()) <= 0.0 { return None; }
         sight::clear(world, (eye.eye, point), &sight::matter(world, id)).then_some(point)
     }).max_by(|a, b| a.z.total_cmp(&b.z))
@@ -914,6 +952,17 @@ mod tests {
             let point = cursor_pick(&p.world, view, pixel, [1280, 720]).expect("visible rig under cursor");
             assert!(rig.ray(&p.content.people.rig, (point, glam::Vec3::Z, 0.)).is_some(), "{dx}: {point} outside the rig");
         }
+        let view = View { centre: visible.truncate(), pixels_per_m: 32.0 };
+        let pick = |world: &World| cursor_pick(world, view, Vec2::new(640., 360.), [1280, 720]);
+        p.world.smokes.push(gunfight_sim::world::SmokeCloud {
+            born: 0, life: 900, at: from.lerp(visible, 0.5), radius_m: 2.0,
+        });
+        p.world.steps = 150;
+        assert!(pick(&p.world).is_none());
+        p.world.steps = 901;
+        assert!(pick(&p.world).is_some());
+        p.world.people.get_mut(other).unwrap().health.down = true;
+        assert!(pick(&p.world).is_none());
     }
 
     #[test]
@@ -947,6 +996,71 @@ mod tests {
             if checked == [true; 2] { return; }
         }
         panic!("missing pose coverage: {checked:?}");
+    }
+
+    #[test]
+    fn bleeding_player_can_crawl_shoot_and_dress_a_wound() {
+        use gunfight_sim::{Act, Intent, Pace, body::{Part, health::Wound}, items};
+        let mut play = play();
+        let me = play.world.player.unwrap();
+        let threshold = play.world.content.people.health.down_hp;
+        let p = play.world.people.get_mut(me).unwrap();
+        p.health.hp = threshold;
+        p.health.wounds.push(Wound { part: Part::Torso, bleed_hp_s: 1.0, stopped: false });
+        let start = p.at;
+        p.intent.walk = Vec2::X;
+        p.intent.pace = Pace::Run;
+        p.intent.vault = true;
+        for _ in 0..30 {
+            play.world.step();
+        }
+        let p = play.world.me().unwrap();
+        assert!(p.health.crawling(threshold) && p.ragdoll.is_none());
+        assert!(p.head().z - p.at.z < 0.75 && p.vault.is_none());
+        assert!(p.at.x > start.x && p.velocity.length() < 1.5);
+
+        let size = [1280, 720];
+        let mut input = window::Input::default();
+        input.cursor = Some([900., 360.]);
+        input.press(Button::Mouse(window::MouseButton::Left));
+        play.frame(&mut input, size).unwrap();
+        play.step(&mut input, size);
+        assert!(play.world.events.iter().any(|e| matches!(e, gunfight_sim::Event::Shot { by, .. } if *by == me)));
+        let mut input = window::Input::default();
+        input.press(Button::Key(KeyCode::Tab));
+        play.frame(&mut input, size).unwrap();
+        assert!(play.inventory.open);
+
+        let world = &mut play.world;
+        world.people.get_mut(me).unwrap().intent = Intent {
+            act: Some(Act::PutAway),
+            ..Intent::default()
+        };
+        for _ in 0..90 {
+            world.step();
+            if items::in_hands(&world.items, me).is_none() {
+                break;
+            }
+        }
+        let def = world.content.item_id("med.bandage").unwrap();
+        let at = world.me().unwrap().at;
+        let item = world.items.insert(items::Item::new(def, items::Place::Ground(at)));
+        let take = items::Move { item, to: items::To::Hands };
+        items::plan(world, me, take).unwrap();
+        world.people.get_mut(me).unwrap().intent = Intent {
+            act: Some(Act::Move(take)),
+            use_held: true,
+            ..Intent::default()
+        };
+        for _ in 0..300 {
+            world.step();
+            if world.me().unwrap().health.hp > threshold {
+                break;
+            }
+        }
+        let p = world.me().unwrap();
+        assert!(p.health.wounds.iter().all(|w| w.stopped));
+        assert!(p.health.hp > threshold && !p.health.crawling(threshold));
     }
 
     #[test]

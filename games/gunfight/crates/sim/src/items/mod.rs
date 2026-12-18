@@ -61,7 +61,7 @@ pub struct Item {
     #[serde(skip)]
     pub assembly: Option<crate::weapon::Assembly>,
     /// How many hits armour has taken (`people.ron`'s `armour`: stops
-    /// until worn through).
+    /// until worn through). On a gun, shots since servicing the action.
     pub wear: u32,
     /// Local map data: pencil marks on paper or saved locations on a phone.
     pub marks: Vec<crate::atlas::Mark>,
@@ -133,8 +133,6 @@ pub enum Place {
     /// Seated in a gun's feed (a magazine in its well).
     Fed(ItemId),
     /// Campaign-only cupboard: the map owns its matter, the grid its contents.
-    /// Keep skipped variants last: bincode encodes ordinal tags.
-    #[serde(skip)]
     Fixture { at: Vec3, half: glam::Vec2 },
 }
 
@@ -344,10 +342,10 @@ pub fn put(items: &mut Arena<Item>, item: ItemId, place: Place) {
     }
 }
 
-/// The first of `person`'s stowed items of kind `def` (the first found).
+/// The first of `person`'s stowed items of kind `def` that isn't spent.
 pub fn first_stowed(items: &Arena<Item>, person: PersonId, def: DefId) -> Option<ItemId> {
     stowed(items, person)
-        .find(|(_, i)| i.def == def)
+        .find(|(_, i)| i.def == def && i.left > 0.0)
         .map(|(id, _)| id)
 }
 

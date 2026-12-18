@@ -9,12 +9,13 @@ pub mod data;
 pub mod mind;
 pub(crate) mod place;
 mod think;
+mod trail;
 
 use glam::{Vec2, Vec3};
 
 pub(crate) use data::check;
 pub use data::{Archetype, ArmourDraw, GunDraw, Kit, Minds};
-pub use mind::{Mind, Plan, Posture};
+pub use mind::{Mind, Plan, Posture, Reaction};
 pub(crate) use place::hostile;
 pub use place::place;
 pub use think::{THINK_EVERY, think};
@@ -26,6 +27,8 @@ use crate::{hearing::Sound, ids::PersonId, world::World};
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Bots {
     pub minds: Vec<(PersonId, Mind)>,
+    /// Anonymous floor deposits; never the bleeder's identity.
+    drops: std::collections::VecDeque<(Vec2, u64)>,
     /// What the player's camera shows now, as the screen set it (none:
     /// `gunfight --sim`, the data's view round the player).
     pub shown: Option<Shown>,
@@ -49,6 +52,30 @@ impl Bots {
     }
 }
 
+/// Physical incapacity takes precedence over willingness to fight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Active,
+    Surrendered,
+    Incapacitated,
+    Escaped,
+    Dead,
+}
+
+pub fn status(world: &World, person: PersonId) -> Status {
+    use crate::body::Condition;
+    match world.people.get(person).map(|p| p.condition()) {
+        None => Status::Escaped,
+        Some(Condition::Dead) => Status::Dead,
+        Some(Condition::Down) => Status::Incapacitated,
+        Some(Condition::Up) => match world.bots.mind(person).map(|m| m.reaction) {
+            Some(Reaction::Escaped) => Status::Escaped,
+            Some(Reaction::Surrender) => Status::Surrendered,
+            _ => Status::Active,
+        },
+    }
+}
+
 /// Whether `at` is on the player's screen: the camera's view (or, with no
 /// screen, the data's view round the player), less the margin.
 pub fn on_camera(world: &World, at: Vec2) -> bool {
@@ -69,6 +96,9 @@ pub fn on_camera(world: &World, at: Vec2) -> bool {
 /// comes on) and at every step (a trigger held from its last thought lets
 /// go the step the picture loses it).
 pub fn may_fire(world: &World, person: PersonId) -> bool {
+    if status(world, person) != Status::Active {
+        return false;
+    }
     let at = world.people.get(person).map(|p| p.at.truncate());
     if !at.is_some_and(|at| on_camera(world, at)) {
         return false;
@@ -92,15 +122,16 @@ pub fn player_sees(world: &World, person: PersonId) -> bool {
         .is_some_and(|l| crate::sight::seen(world, (&l, player), person).is_some())
 }
 
-/// The nearest standing hostile of the first room not yet clear: where
+/// The nearest active hostile of the first room not yet clear: where
 /// the mind playing the player goes next; the one it was going to
 /// (`kept`) while that one still stands there, so that two about as far
 /// off do not turn it back and forth.
-pub(crate) fn next_room(world: &World, at: Vec2, kept: Option<Vec2>) -> Option<Vec2> {
+fn next_room(world: &World, at: Vec2, kept: Option<Vec2>, resolved: &[PersonId]) -> Option<Vec2> {
     let room = world.run.rooms.iter().find(|r| r.cleared.is_none())?;
     let standing = room
         .hostiles
         .iter()
+        .filter(|h| !resolved.contains(h))
         .filter_map(|h| world.people.get(*h))
         .filter(|p| p.condition() == crate::body::Condition::Up)
         .map(|p| p.at.truncate());
@@ -124,11 +155,13 @@ pub(crate) fn next_room(world: &World, at: Vec2, kept: Option<Vec2>) -> Option<V
     standing.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
 }
 
-/// The hostiles still on their feet, and how many there are in all: the
-/// room is clear when none stands (`docs/parity.md`: one room in this PR).
+/// Active threats (including armed crawlers), and all hostiles.
 pub fn hostiles_up(world: &World) -> (usize, usize) {
     let hostiles = world.bots.minds.iter().filter(|(_, m)| m.hostile);
-    let up = hostiles.clone().filter(|(p, _)| world.up(*p)).count();
+    let up = hostiles
+        .clone()
+        .filter(|(p, m)| world.up(*p) && !m.reaction.resolved())
+        .count();
     (up, hostiles.count())
 }
 
@@ -177,15 +210,30 @@ pub fn heard(world: &mut World, person: PersonId, ear: Vec3, sound: &Sound) {
         .maker
         .and_then(|m| world.people.get(m))
         .map(|p| p.team);
+    let close_pass = sound.near_miss
+        && maker_team != Some(my_team)
+        && sound.at.distance(ear) <= 2.7
+        && crate::sight::clear(world, (ear, sound.at), &[]);
     let Some((_, mind)) = world.bots.minds.iter_mut().find(|(p, _)| *p == person) else {
         return;
     };
+    if mind.reaction.resolved() {
+        return;
+    }
     let alert_hold = content.minds.tactics.alert_hold_s;
     if sound.db >= 80.0 || sound.breach || sound.near_miss {
         mind.alert_s = mind.alert_s.max(alert_hold);
     }
-    if sound.near_miss && maker_team != Some(my_team) {
-        mind.combat_quiet_s += 1.5;
+    if sound.near_miss {
+        // A crack locates the passing round, not the shooter. Keep the
+        // estimated muzzle report or last sighting as the threat instead.
+        if close_pass {
+            mind.pressure_s = (mind.pressure_s + 0.9).min(2.8);
+            mind.settle_s = mind.settle_s.max(0.4);
+            mind.route = Default::default();
+            mind.cover = None;
+        }
+        return;
     }
     let mut breach_callout: Option<Vec2> = None;
     if sound.breach && sound.at.truncate().distance(at) <= 20.0 {
@@ -244,6 +292,9 @@ pub fn heard(world: &mut World, person: PersonId, ear: Vec3, sound: &Sound) {
         });
     }
 }
+
+#[cfg(test)]
+mod encounters;
 
 #[cfg(test)]
 mod tests {
@@ -556,13 +607,13 @@ mod tests {
         a_hostile_fires_only_while_seen(DUELS);
     }
 
-    fn load_content() -> Arc<Content> {
+    pub(super) fn load_content() -> Arc<Content> {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         Arc::new(Content::load(&data).unwrap())
     }
 
-    fn box_fill(
+    pub(super) fn box_fill(
         still: &mut voxphys_matter::Object,
         mat: voxphys_matter::MaterialId,
         lo: (i32, i32, i32),
@@ -578,7 +629,7 @@ mod tests {
         }
     }
 
-    fn world_with(content: Arc<Content>, still: voxphys_matter::Object) -> World {
+    pub(super) fn world_with(content: Arc<Content>, still: voxphys_matter::Object) -> World {
         let physics = voxphys::Physics::new(
             content.materials.clone(),
             content.surfaces.clone(),

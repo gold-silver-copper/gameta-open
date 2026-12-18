@@ -426,7 +426,9 @@ pub fn damage(world: &mut World) {
         }
     }
     let mut still_bounds: Option<(Vec2, Vec2)> = None;
-    let mut still_knocked_seeds: Vec<IVec3> = Vec::new();
+    // Bound the number of columns, not the number of voxels. A blast can
+    // cut hundreds away at waist height before it reaches the upper lip.
+    let mut columns = BreachedColumns::new();
     for (owner, voxels) in gone {
         for v in &voxels {
             world.strain.lift(owner, *v);
@@ -435,7 +437,8 @@ pub fn damage(world: &mut World) {
             && let Some(object) = world.physics.object(owner)
         {
             for &v in &voxels {
-                if v.z >= 8 && still_knocked_seeds.len() < 256 {
+                let key = (v.x, v.y);
+                if v.z >= 8 && (columns.len() < 96 || columns.contains_key(&key)) {
                     // Non-load-bearing glass panes and soft cover (hedges, upholstery) must never
                     // trigger structural overhang collapse on framed lintels above them.
                     let non_structural = object.get(v).is_some_and(|vox| {
@@ -445,7 +448,9 @@ pub fn damage(world: &mut World) {
                         )
                     });
                     if !non_structural {
-                        still_knocked_seeds.push(v);
+                        let (lo, hi) = columns.entry(key).or_insert((v.z, v.z));
+                        *lo = (*lo).min(v.z);
+                        *hi = (*hi).max(v.z);
                     }
                 }
             }
@@ -467,9 +472,8 @@ pub fn damage(world: &mut World) {
         let spawned = world.physics.knock(owner, &voxels, Owner::Body);
         world.track_debris(spawned);
     }
-    if (!still_cracked_seeds.is_empty() || !still_knocked_seeds.is_empty())
-        && let Some(collapse) =
-            propagate_wall_damage(world, &still_cracked_seeds, &still_knocked_seeds)
+    if (!still_cracked_seeds.is_empty() || !columns.is_empty())
+        && let Some(collapse) = propagate_wall_damage(world, &still_cracked_seeds, &columns)
     {
         let (lo, hi) = collapse.bounds;
         still_bounds = Some(match still_bounds {
@@ -570,10 +574,13 @@ struct OverhangCollapse {
     voxels: u32,
 }
 
+/// Wall column (x, y) to lowest and highest voxel knocked out this step.
+type BreachedColumns = BTreeMap<(i32, i32), (i32, i32)>;
+
 fn propagate_wall_damage(
     world: &mut World,
     cracked_seeds: &[IVec3],
-    knocked_seeds: &[IVec3],
+    cols: &BreachedColumns,
 ) -> Option<OverhangCollapse> {
     const MAX_WALL_Z: i32 = 96;
     const MAX_THICK: i32 = 10;
@@ -602,13 +609,9 @@ fn propagate_wall_damage(
 
         // Propagate visual rim stress cracks up to the overhead-visible wall cap.
         let mut seen_rim: HashSet<(i32, i32), foldhash::fast::FixedState> = HashSet::default();
-        for &v in knocked_seeds {
-            if seen_rim.len() >= 96 {
-                break;
-            }
-            if !seen_rim.insert((v.x, v.y)) {
-                continue;
-            }
+        for (&(x, y), &(_, high)) in cols {
+            seen_rim.insert((x, y));
+            let v = IVec3::new(x, y, high);
             if let Some(zt) = find_wall_top(v.x, v.y, v.z) {
                 rim_marks.push((IVec3::new(v.x, v.y, zt), true));
                 rim_marks.push((IVec3::new(v.x, v.y, zt - 1), true));
@@ -635,23 +638,13 @@ fn propagate_wall_damage(
             }
         }
 
-        // 2. Group knocked wall voxels by (x, y) column -> (z_lo, z_hi).
-        let mut cols: BTreeMap<(i32, i32), (i32, i32)> = BTreeMap::new();
-        for &v in knocked_seeds {
-            if cols.len() >= 96 && !cols.contains_key(&(v.x, v.y)) {
-                continue;
-            }
-            cols.entry((v.x, v.y))
-                .and_modify(|(lo, hi)| {
-                    *lo = (*lo).min(v.z);
-                    *hi = (*hi).max(v.z);
-                })
-                .or_insert((v.z, v.z));
-        }
-
+        // Spend the bounded collapse budget at the largest ruptures first,
+        // not on the western or southern edge of a wide blast.
+        let mut ruptures: Vec<_> = cols.iter().collect();
+        ruptures.sort_by_key(|(_, (lo, hi))| lo - hi);
         let mut queued: HashSet<[i32; 3], foldhash::fast::FixedState> = HashSet::default();
 
-        for (&(cx, cy), &(z_lo, z_hi)) in &cols {
+        for (&(cx, cy), &(z_lo, z_hi)) in ruptures {
             if overhang.len() >= MAX_OVERHANG_VOXELS {
                 break;
             }
@@ -726,6 +719,12 @@ fn propagate_wall_damage(
             let z_mid = (z_lo + z_hi) / 2;
             let gap_h = (z_hi - z_lo + 1).max(1);
 
+            // The roof of a jagged hole is not level. Use each column's
+            // own gap for both the through-test and the collapse below.
+            let gap_at = |x, y| {
+                [z_mid, z_mid + 1, z_mid - 1].into_iter()
+                    .find(|&z| z >= 0 && still.get(IVec3::new(x, y, z)).is_none())
+            };
             // True when column shifted `s` along wall tangent has a full-thickness
             // through-hole across [t_lo..=t_hi] near z_mid AND was actually breached
             // (present in `cols` or carrying prior rim/wall strain) rather than being
@@ -748,9 +747,7 @@ fn propagate_wall_damage(
                     && (t_lo..=t_hi).all(|t| {
                         let vx = bx + t * thin_dir.0;
                         let vy = by + t * thin_dir.1;
-                        still.get(IVec3::new(vx, vy, z_mid)).is_none()
-                            || (z_mid > 0 && still.get(IVec3::new(vx, vy, z_mid - 1)).is_none())
-                            || still.get(IVec3::new(vx, vy, z_mid + 1)).is_none()
+                        gap_at(vx, vy).is_some()
                     })
             };
             if !is_through(0) {
@@ -792,7 +789,8 @@ fn propagate_wall_damage(
                 for t in t_lo..=t_hi {
                     let vx = cx + s * tan_dir.0 + t * thin_dir.0;
                     let vy = cy + s * tan_dir.1 + t * thin_dir.1;
-                    for z in z_above..=z_top {
+                    let Some(gap) = gap_at(vx, vy) else { continue };
+                    for z in gap + 1..=z_top {
                         let p = IVec3::new(vx, vy, z);
                         if still.get(p).is_some()
                             && overhang.len() < MAX_OVERHANG_VOXELS

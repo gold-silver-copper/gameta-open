@@ -37,6 +37,7 @@ pub struct World {
     /// Generator provenance is independent of the current life and its goals.
     pub seed: u32,
     pub settlement: crate::map::Settlement,
+    pub sky: Option<crate::calendar::Weather>,
     /// The engine: the still matter, every body, their contacts, the air.
     /// Owned here directly; nothing mirrors it.
     pub physics: Physics<BodyKey>,
@@ -103,6 +104,7 @@ impl World {
             content,
             seed: 0,
             settlement: Default::default(),
+            sky: None,
             physics,
             people: Arena::default(),
             items: Arena::default(),
