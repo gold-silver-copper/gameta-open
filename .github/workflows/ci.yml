@@ -20,8 +20,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CARGO_TERM_COLOR: always
+  # Plain-text logs: zero ANSI escape codes so `gh api .../jobs/<id>/logs`
+  # and `gh run view --log-failed` always work directly mid-run.
+  CARGO_TERM_COLOR: never
+  RUSTC_COLOR: never
+  NEXTEST_COLOR: never
   CARGO_INCREMENTAL: "0"
+  RUSTFLAGS: "-C link-arg=-fuse-ld=mold"
   GAMETA_MUTE: "1"
   LP_NUM_THREADS: "1"
 
@@ -52,12 +57,17 @@ jobs:
               "audio",
               "audio-pattern",
               "physics-shapes-world",
-              "gunfight",
+              "gunfight-sim",
+              "gunfight-app",
               "games-a",
+              "cathedra-1",
+              "cathedra-2",
               "games-b",
               "demos-skywatch",
               "apps",
-              "universe",
+              "universe-1",
+              "universe-2",
+              "universe-3",
               "film",
           ]
 
@@ -87,11 +97,14 @@ jobs:
               run_clippy = any(f.endswith(code_exts) for f in files)
 
               picked = set()
+              saw_lock = False
               for f in files:
-                  if f in ("Cargo.toml", "Cargo.lock"):
-                      picked.update(["engine", "physics-shapes-world", "gunfight"])
-                  elif f.startswith(".github/workflows/"):
-                      picked.update(["engine", "physics-shapes-world"])
+                  if f == "Cargo.toml":
+                      picked.update(["engine", "physics-shapes-world", "gunfight-sim", "gunfight-app"])
+                  elif f == "Cargo.lock":
+                      saw_lock = True
+                  elif f.startswith((".github/workflows/", ".config/")):
+                      picked.update(["engine", "gunfight-sim", "gunfight-app"])
                   elif f.startswith("engine/"):
                       picked.add("engine")
                   elif f.startswith("audio/pattern/"):
@@ -100,20 +113,28 @@ jobs:
                       picked.add("audio")
                   elif f.startswith(("physics/", "shapes/", "world/")):
                       picked.add("physics-shapes-world")
+                  elif f.startswith("games/gunfight/crates/sim/"):
+                      picked.update(["gunfight-sim", "gunfight-app"])
                   elif f.startswith("games/gunfight/"):
-                      picked.add("gunfight")
-                  elif f.startswith(("games/antarctica/", "games/cathedra/", "games/eyrie/", "games/fjell/")):
+                      picked.add("gunfight-app")
+                  elif f.startswith("games/cathedra/"):
+                      picked.update(["cathedra-1", "cathedra-2"])
+                  elif f.startswith(("games/antarctica/", "games/eyrie/", "games/fjell/")):
                       picked.add("games-a")
                   elif f.startswith("games/"):
                       picked.add("games-b")
                   elif f.startswith(("demos/", "apps/skywatch/", "apps/skyfeeds/")):
                       picked.add("demos-skywatch")
                   elif f.startswith("apps/universe/"):
-                      picked.add("universe")
+                      picked.update(["universe-1", "universe-2", "universe-3"])
                   elif f.startswith("apps/"):
                       picked.add("apps")
                   elif f.startswith("film/"):
                       picked.add("film")
+
+              # Only fan out core shards on Cargo.lock when no specific crate matched.
+              if saw_lock and not picked:
+                  picked.update(["engine", "physics-shapes-world", "gunfight-sim", "gunfight-app"])
 
               shards = [s for s in ALL_SHARDS if s in picked]
           else:
@@ -134,12 +155,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install mold linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mold
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: v2-rules
+          prefix-key: v3-rules
           cache-on-failure: true
 
       - name: Fetch locked workspace dependencies for offline metadata checks
@@ -157,11 +183,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Linux audio/input/TLS dev libraries
+      - name: Install Linux audio/input/TLS dev libraries & mold linker
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            pkg-config libasound2-dev libudev-dev libssl-dev
+            mold pkg-config libasound2-dev libudev-dev libssl-dev
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -170,7 +196,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: v2-clippy
+          prefix-key: v3-clippy
           cache-on-failure: true
 
       - name: Clippy across all 85 workspace crates
@@ -181,7 +207,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -189,19 +215,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Linux audio/input/TLS/headless-Vulkan libraries
+      - name: Install Linux audio/input/TLS/headless-Vulkan libraries & mold linker
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            pkg-config libasound2-dev libudev-dev libssl-dev \
+            mold pkg-config libasound2-dev libudev-dev libssl-dev \
             libvulkan1 mesa-vulkan-drivers
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@nextest
+
       - uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: v2-test-${{ matrix.shard }}
+          prefix-key: v3-test-${{ matrix.shard }}
           cache-on-failure: true
 
       - name: Run ${{ matrix.shard }} tests
@@ -210,59 +239,69 @@ jobs:
           set -euo pipefail
           case "${{ matrix.shard }}" in
             engine)
-              cargo test \
-                -p seed -p stage -p surf -p atlas-text -p ui -p view -p window -p work
-              cargo test -p gpu -p tui -- --test-threads=1
+              cargo nextest run --profile ci \
+                -p seed -p stage -p surf -p atlas-text -p ui -p view -p window -p work -p gpu -p tui
               ;;
             audio)
-              cargo test \
+              cargo nextest run --profile ci \
                 -p door -p dsp -p fx -p instruments -p mixer -p play -p score -p song -p tape
               ;;
             audio-pattern)
-              cargo test -p pattern
+              cargo nextest run --profile ci -p pattern
               ;;
             physics-shapes-world)
-              cargo test \
+              cargo nextest run --profile ci \
                 -p vehicles -p voxphys-matter -p voxphys -p walk -p xpbd \
                 -p architecture -p folk -p gothic -p mesh -p world
               ;;
-            gunfight)
-              cargo test -p arena -p gunfight-sim -p gunfight-sound -p gunfight
-              cargo test -p gunfight-draw -- --test-threads=1
+            gunfight-sim)
+              cargo nextest run --profile ci -p gunfight-sim
+              ;;
+            gunfight-app)
+              cargo nextest run --profile ci \
+                -p arena -p gunfight-sound -p gunfight -p gunfight-draw
               ;;
             games-a)
-              cargo test \
+              cargo nextest run --profile ci \
                 -p antarctica -p antarctica-bake -p antarctica-tiles \
-                -p cathedra -p eyrie -p aviary -p fjell
+                -p eyrie -p aviary -p fjell
+              ;;
+            cathedra-1)
+              cargo nextest run --profile ci -p cathedra --partition hash:1/2
+              ;;
+            cathedra-2)
+              cargo nextest run --profile ci -p cathedra --partition hash:2/2
               ;;
             games-b)
-              cargo test \
+              cargo nextest run --profile ci \
                 -p wgsl2rs -p world_art -p world_cpu -p world_gen -p world_num \
-                -p hard-reset -p wingwild
-              cargo test -p fractal-surf -- --test-threads=1
+                -p hard-reset -p wingwild -p fractal-surf
               ;;
             demos-skywatch)
-              cargo test --lib \
+              cargo nextest run --profile ci --lib \
                 -p skyfeeds -p skywatch \
                 -p abyss -p deeptime -p ephemeris -p inside -p live \
                 -p mapdemo -p metropolis -p signal -p voyagers -p watershed -p weather
-              cargo test --bin demos -p demos
+              cargo nextest run --profile ci --bin demos -p demos
               ;;
             apps)
-              cargo test -p breakcore-a -p desk -p night-radio -p substrate-lab
-              cargo test -p wardrobe -- --test-threads=1
+              cargo nextest run --profile ci \
+                -p breakcore-a -p desk -p night-radio -p substrate-lab -p wardrobe
               ;;
-            universe)
-              cargo test \
+            universe-1|universe-2|universe-3)
+              part="${{ matrix.shard }}"
+              idx="${part#universe-}"
+              cargo nextest run --profile ci \
                 -p atlas-format -p atlas-model -p atlas-solid \
                 -p universe -p universe-biology -p universe-chemistry \
                 -p universe-core -p universe-math -p universe-physics -p universe-psychology \
-                -p universe-sociology -p xtask
-              cargo test -p universe-app -- --test-threads=1
+                -p universe-sociology -p xtask -p universe-app \
+                --partition "hash:${idx}/3"
               ;;
             film)
-              cargo test -p borrego-world
-              cargo test -p film -- --skip gpu_tests
+              cargo nextest run --profile ci \
+                -p borrego-world -p film \
+                -E 'not (package(film) & test(gpu_tests))'
               ;;
             *)
               echo "Unknown shard: ${{ matrix.shard }}" >&2
