@@ -8,11 +8,22 @@
 - **Work through Pull Requests:**
   1. Create a topic branch off `main` and open a PR early (`gh pr create`).
   2. Make changes locally, commit with the configured author (`gold_silver_copper <157451540+gold-silver-copper@users.noreply.github.com>`, zero AI co-author trailers), and push to the PR branch.
-  3. Let `.github/workflows/ci.yml` compile, lint, and test on GitHub runners:
-     - **`Plan CI Scope`** detects changed paths on the PR so only affected test shards run (keeping PR loops to ~2–4 minutes warm), while **`Workspace Rules`** (~45s) and **`Workspace Clippy (-D warnings)`** (~2–3m warm) verify all 85 workspace crates.
-     - **`concurrency: cancel-in-progress: true`** automatically cancels superseded runs when you push again, and **`cache-on-failure: true`** preserves dependency caches across WIP fix pushes.
-     - Pushes to `main` (and manual `gh workflow run ci.yml -f shards=all`) run all 10 test shards across all 85 crates.
-  4. **Keep working locally while CI runs** — do not block waiting on compilation. Check status asynchronously with `gh pr checks`, read failures with `gh run view <id> --log-failed` (or the GitHub jobs API), push fixes to the PR, and merge into `main` once green.
+  3. Let `.github/workflows/ci.yml` compile, lint, and test on GitHub runners (powered by `mold` + `cargo-nextest` + zero-ANSI logs):
+     - **`Plan CI Scope`** detects changed paths on the PR so only affected shards run (e.g. `gunfight-sim` + `gunfight-app` in parallel, `cathedra-1/2`, `universe-1/2/3`), while **`Workspace Rules`** (~40s) and **`Workspace Clippy (-D warnings)`** (~1m15s warm) verify all 85 workspace crates.
+     - **`concurrency: cancel-in-progress: true`** cancels superseded runs on new pushes, and **`cache-on-failure: true`** preserves dependency caches across WIP fix pushes.
+     - Pushes to `main` (and `gh workflow run ci.yml -f shards=all`) run all 16 balanced shards across all 85 crates.
+  4. **Fast targeted remote iteration (`remote.yml`):** When iterating on a specific crate or test without waiting on full PR shards, dispatch `.github/workflows/remote.yml` on your branch:
+     - Single test / integration suite (~45–90s warm):
+       `gh workflow run remote.yml --ref <branch> -f mode=test -f packages=gunfight -f filter='binary(acceptance)'`
+     - Targeted clippy / check / release-build:
+       `gh workflow run remote.yml --ref <branch> -f mode=clippy -f packages=gunfight-sim,gunfight`
+  5. **Reading failures immediately (even while other shards are still running):** All CI jobs disable ANSI colors (`CARGO_TERM_COLOR=never`, `RUSTC_COLOR=never`, `NEXTEST_COLOR=never`), so `gh api` works cleanly on the first try:
+     - Check status: `gh pr checks <pr>`
+     - Read a failed job's exact log immediately (even while other shards run):
+       `gh api --allow-escape-sequences repos/gold-silver-copper/gameta-open/actions/jobs/<job_id>/logs | tail -n 80`
+     - Read all failed logs after run completion:
+       `gh run view <run_id> --log-failed | tail -n 100`
+  6. **Keep working locally while CI runs** — do not block waiting on compilation. Push fixes to the PR and merge into `main` once green.
 - Only use local/LAN hardware when an explicit task genuinely requires a local GPU display, audio listening, or quiet `desk` hardware micro-benchmarking that GitHub runners cannot provide.
 
 ## Testing Philosophy: Essence Over Accident
@@ -38,4 +49,4 @@ CI's `Workspace Rules` job (`cargo test -p rules`) enforces no snapshot crates/f
 
 - `unsafe_code = "forbid"`, `[lints] workspace = true`, and zero panics (`unwrap`, `expect`, unchecked indexing) outside tests.
 - Zero audio-thread allocations.
-- CI enforces `cargo test -p rules`, `cargo clippy --workspace --no-deps --all-targets -- -D warnings`, and headless tests across all 85 workspace crates (`GAMETA_MUTE=1`, `LP_NUM_THREADS=1`). Keep dependency design and duplication in code review, not automated gates.
+- CI enforces `cargo test -p rules`, `cargo clippy --workspace --no-deps --all-targets -- -D warnings`, and headless `cargo nextest run --profile ci` across all 85 workspace crates (`GAMETA_MUTE=1`, `LP_NUM_THREADS=1`). Keep dependency design and duplication in code review, not automated gates.
