@@ -1,6 +1,6 @@
 # Gameta Agent Instructions
 
-## Build & Test Workflow: GitHub Actions CI Only (Never Build Locally)
+## Build & Test Workflow: GitHub Actions PR CI Only (Never Build Locally)
 
 `gameta-open` is open source: **GitHub Actions CI on Pull Requests is our build and test server.**
 
@@ -8,8 +8,11 @@
 - **Work through Pull Requests:**
   1. Create a topic branch off `main` and open a PR early (`gh pr create`).
   2. Make changes locally, commit with the configured author (`gold_silver_copper <157451540+gold-silver-copper@users.noreply.github.com>`, zero AI co-author trailers), and push to the PR branch.
-  3. Let `.github/workflows/ci.yml` run `rules`, workspace-wide `clippy --all-targets -- -D warnings`, and all 9 parallel test shards on GitHub runners (concurrency auto-cancels superseded runs when you push again).
-  4. **Keep working locally while CI runs** — do not block waiting on compilation. Check results asynchronously with `gh pr checks` and `gh run view <id> --log-failed`, push fixes to the PR, and merge into `main` once green.
+  3. Let `.github/workflows/ci.yml` compile, lint, and test on GitHub runners:
+     - **`Plan CI Scope`** detects changed paths on the PR so only affected test shards run (keeping PR loops to ~2–4 minutes warm), while **`Workspace Rules`** (~45s) and **`Workspace Clippy (-D warnings)`** (~2–3m warm) verify all 85 workspace crates.
+     - **`concurrency: cancel-in-progress: true`** automatically cancels superseded runs when you push again, and **`cache-on-failure: true`** preserves dependency caches across WIP fix pushes.
+     - Pushes to `main` (and manual `gh workflow run ci.yml -f shards=all`) run all 10 test shards across all 85 crates.
+  4. **Keep working locally while CI runs** — do not block waiting on compilation. Check status asynchronously with `gh pr checks`, read failures with `gh run view <id> --log-failed` (or the GitHub jobs API), push fixes to the PR, and merge into `main` once green.
 - Only use local/LAN hardware when an explicit task genuinely requires a local GPU display, audio listening, or quiet `desk` hardware micro-benchmarking that GitHub runners cannot provide.
 
 ## Testing Philosophy: Essence Over Accident
@@ -35,4 +38,4 @@ CI's `Workspace Rules` job (`cargo test -p rules`) enforces no snapshot crates/f
 
 - `unsafe_code = "forbid"`, `[lints] workspace = true`, and zero panics (`unwrap`, `expect`, unchecked indexing) outside tests.
 - Zero audio-thread allocations.
-- CI enforces `cargo test -p rules`, `cargo clippy --workspace --no-deps --all-targets -- -D warnings`, and headless tests across all 85 workspace crates (`GAMETA_MUTE=1`). Keep dependency design and duplication in code review, not automated gates.
+- CI enforces `cargo test -p rules`, `cargo clippy --workspace --no-deps --all-targets -- -D warnings`, and headless tests across all 85 workspace crates (`GAMETA_MUTE=1`, `LP_NUM_THREADS=1`). Keep dependency design and duplication in code review, not automated gates.
