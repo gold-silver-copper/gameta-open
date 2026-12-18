@@ -13,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -34,18 +35,15 @@ jobs:
       run_tests: ${{ steps.scope.outputs.run_tests }}
       shards: ${{ steps.scope.outputs.shards }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
       - name: Detect affected shards
         id: scope
         shell: python3 {0}
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_SHARDS: ${{ inputs.shards }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           import json, os, subprocess
 
@@ -75,12 +73,13 @@ jobs:
               else:
                   shards = [s.strip() for s in raw.split(",") if s.strip() in ALL_SHARDS]
           elif event == "pull_request":
-              base = os.environ["BASE_SHA"]
-              head = os.environ["HEAD_SHA"]
-              diff = subprocess.check_output(
-                  ["git", "diff", "--name-only", f"{base}...{head}"], text=True
+              repo = os.environ["REPO"]
+              pr = os.environ["PR_NUMBER"]
+              out = subprocess.check_output(
+                  ["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/files", "--jq", ".[].filename"],
+                  text=True,
               )
-              files = [f.strip() for f in diff.splitlines() if f.strip()]
+              files = [f.strip() for f in out.splitlines() if f.strip()]
               print("Changed files:", files)
 
               code_exts = (".rs", ".wgsl", ".wesl", ".ron", ".toml", ".lock", ".yml", ".yaml")
