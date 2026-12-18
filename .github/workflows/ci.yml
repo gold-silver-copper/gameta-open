@@ -57,6 +57,7 @@ jobs:
               "games-b",
               "demos-skywatch",
               "apps",
+              "universe",
               "film",
           ]
 
@@ -107,6 +108,8 @@ jobs:
                       picked.add("games-b")
                   elif f.startswith(("demos/", "apps/skywatch/", "apps/skyfeeds/")):
                       picked.add("demos-skywatch")
+                  elif f.startswith("apps/universe/"):
+                      picked.add("universe")
                   elif f.startswith("apps/"):
                       picked.add("apps")
                   elif f.startswith("film/"):
@@ -234,8 +237,9 @@ jobs:
               ;;
             games-b)
               cargo test \
-                -p fractal-surf -p wgsl2rs -p world_art -p world_cpu -p world_gen -p world_num \
+                -p wgsl2rs -p world_art -p world_cpu -p world_gen -p world_num \
                 -p hard-reset -p wingwild
+              cargo test -p fractal-surf -- --test-threads=1
               ;;
             demos-skywatch)
               cargo test --lib \
@@ -245,13 +249,16 @@ jobs:
               cargo test --bin demos -p demos
               ;;
             apps)
+              cargo test -p breakcore-a -p desk -p night-radio -p substrate-lab
+              cargo test -p wardrobe -- --test-threads=1
+              ;;
+            universe)
               cargo test \
-                -p breakcore-a -p desk -p night-radio -p substrate-lab \
                 -p atlas-format -p atlas-model -p atlas-solid \
                 -p universe -p universe-biology -p universe-chemistry \
                 -p universe-core -p universe-math -p universe-physics -p universe-psychology \
                 -p universe-sociology -p xtask
-              cargo test -p wardrobe -p universe-app -- --test-threads=1
+              cargo test -p universe-app -- --test-threads=1
               ;;
             film)
               cargo test -p borrego-world
