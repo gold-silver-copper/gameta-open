@@ -31,13 +31,12 @@ struct Half {
     phrases: [Vec<Hit>; 2],
 }
 
-/// A note the bass plays in a bar: which sound of the bank, when (ticks
-/// from the bar's start, in sixteenths), and whether it is the call.
+/// A note the bass plays in a bar: which sound of the bank and when (ticks
+/// from the bar's start, in sixteenths).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Played {
     pub sound: usize,
     pub hit: Hit,
-    pub call: bool,
 }
 
 /// How a bar of a drop ends.
@@ -186,14 +185,14 @@ impl Part {
                 if !call && !(seg / 2).is_multiple_of(2) && w.at + w.len >= t {
                     hit.iv += 12;
                 }
-                out.push(Played { sound, hit, call });
+                out.push(Played { sound, hit });
             }
         }
         match ending {
-            Ending::Big if half.is_multiple_of(2) => out.push(Played { sound: self.dive, hit: Hit { at: 8, len: 8, rate: 0, iv: 12, loud: 1.0 }, call: false }),
+            Ending::Big if half.is_multiple_of(2) => out.push(Played { sound: self.dive, hit: Hit { at: 8, len: 8, rate: 0, iv: 12, loud: 1.0 } }),
             Ending::Big => {
                 for (i, at) in [8u32, 10, 11, 13, 14].into_iter().enumerate() {
-                    out.push(Played { sound: self.stab, hit: Hit { at, len: 1, rate: 8, iv: if i % 2 == 0 { 12 } else { 0 }, loud: 0.95 }, call: false });
+                    out.push(Played { sound: self.stab, hit: Hit { at, len: 1, rate: 8, iv: if i % 2 == 0 { 12 } else { 0 }, loud: 0.95 } });
                 }
             }
             _ => {}

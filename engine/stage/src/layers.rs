@@ -54,19 +54,6 @@ fn uniform_group(
         })
 }
 
-fn linear(gpu: &Gpu, repeat_u: bool) -> wgpu::Sampler {
-    gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-        address_mode_u: if repeat_u {
-            wgpu::AddressMode::Repeat
-        } else {
-            wgpu::AddressMode::ClampToEdge
-        },
-        mag_filter: wgpu::FilterMode::Linear,
-        min_filter: wgpu::FilterMode::Linear,
-        ..Default::default()
-    })
-}
-
 fn mat(m: glam::Mat4) -> [[f32; 4]; 4] {
     m.to_cols_array_2d()
 }
@@ -143,7 +130,7 @@ impl Globe {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<GlobeU>() as u64,
         );
-        let sampler = linear(gpu, true);
+        let sampler = gfx::linear_sampler(gpu, true);
         let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("globe"),
             layout: &layout,
@@ -342,7 +329,7 @@ impl Terrain {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<TerrainU>() as u64,
         );
-        let sampler = linear(gpu, false);
+        let sampler = gfx::linear_sampler(gpu, false);
         let hv = height.create_view(&Default::default());
         let dv = drape_tex.create_view(&Default::default());
         let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {

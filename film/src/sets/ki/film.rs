@@ -49,12 +49,59 @@ pub fn set_readout(on: bool) {
     READOUT.store(if on { 2 } else { 1 }, Ordering::Relaxed);
 }
 
+const CORE_EXT: &str = r#"
+struct U {
+    res: vec2<f32>,
+    t: f32,
+    len: f32,
+    scene: f32,
+    bpm: f32,
+    jit: vec2<f32>,
+    m: vec4<f32>,
+    m1: vec4<f32>,
+};
+@group(0) @binding(1) var<storage, read> data: array<f32>;
+fn D(i: i32) -> f32 { return data[clamp(i, 0, i32(arrayLength(&data)) - 1)]; }
+@group(0) @binding(0) var<uniform> u: U;
+
+@vertex
+fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+    return fullscreen(i);
+}
+
+var<private> DOF: vec2<f32>;
+fn focus(l: Look, dist: f32, blur: f32) -> Look {
+    DOF = vec2<f32>(select(dist, length(l.at - l.eye), dist <= 0.0), blur);
+    return l;
+}
+
+fn M() -> vec4<f32> { return u.m; }
+fn M1() -> vec4<f32> { return u.m1; }
+"#;
+
+const SHADE_EXT: &str = r#"
+fn bp_grid(fc: vec2<f32>) -> vec2<f32> { return fc * 15.0 / u.res.y; }
+
+@fragment
+fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
+    T = u.t;
+    LEN = u.len;
+    B = u.t * u.bpm / 60.0;
+    BAR = B / 4.0;
+    var c = render(frag.xy + u.jit);
+    c = aces(c * 1.1);
+    c += (hash(vec3<f32>(frag.xy, u.t)) - 0.5) * 0.015;
+    let coc = clamp(DOF.y * (HIT - DOF.x) / max(HIT, 1e-3), -1.0, 1.0);
+    return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 0.5 + 0.5 * coc);
+}
+"#;
+
 impl Film {
-    /// The scene shader: core, the film's scenes, shade and gstate.
+    /// The scene shader: shared core, the film's scenes, shared shade and gstate.
     fn shader(&self) -> String {
-        let mut parts = vec![include_str!("core.wgsl")];
+        let mut parts = vec![CORE_EXT, crate::sets::maschine::CORE_COMMON];
         parts.extend_from_slice(self.parts);
-        parts.extend([include_str!("shade.wgsl"), include_str!("gstate.wgsl")]);
+        parts.extend([crate::sets::maschine::SHADE_COMMON, SHADE_EXT, include_str!("gstate.wgsl")]);
         gpu::wgsl::join(&parts)
     }
 

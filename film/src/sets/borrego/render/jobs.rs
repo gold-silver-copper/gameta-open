@@ -25,8 +25,8 @@ impl<T: Send + 'static> Jobs<T> {
     /// Starts the workers: all cores but one for the frame, at most four.
     /// Fails only if the system starts none.
     pub fn new() -> std::io::Result<Self> {
-        let threads = std::thread::available_parallelism()
-            .map_or(1, |n| n.get().saturating_sub(1))
+        let threads = crate::sets::borrego::cores()
+            .saturating_sub(1)
             .clamp(1, 4);
         let (todo, queue) = channel::<Job<T>>();
         let (finished, done) = channel();

@@ -9,23 +9,6 @@
 //   10 blueprint white line   11 blued steel (screws, hands)
 //   12 dark yellow paint (armour)   13 field grey paint
 
-struct U {
-    res: vec2<f32>,
-    t: f32,
-    len: f32,
-    scene: f32,
-    bpm: f32,
-    pad0: f32,
-    pad1: f32,
-    v: array<vec4<f32>, 4>,
-};
-@group(0) @binding(0) var<uniform> u: U;
-
-@vertex
-fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
-    return fullscreen(i);
-}
-
 var<private> T: f32;
 var<private> B: f32;
 var<private> BAR: f32;

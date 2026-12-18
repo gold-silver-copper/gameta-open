@@ -2265,6 +2265,7 @@ dependencies = [
  "score",
  "serde_json",
  "sgp4",
+ "skyfeeds",
  "stage",
  "ureq",
  "wgpu",

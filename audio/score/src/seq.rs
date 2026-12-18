@@ -49,6 +49,9 @@ struct InsertState {
     hold_step: f32,
     hold_phase: f32,
     held: [f32; 2],
+    levels: f32,
+    push: f32,
+    norm: f32,
 }
 
 impl InsertState {
@@ -60,6 +63,9 @@ impl InsertState {
             hold_step: 0.0,
             hold_phase: 0.0,
             held: [0.0; 2],
+            levels: 0.0,
+            push: 1.0,
+            norm: 1.0,
         };
         s.apply(set);
         s
@@ -86,6 +92,13 @@ impl InsertState {
             };
         }
         self.hold_step = if hold > 1.0 { hold / SR } else { 0.0 };
+        self.levels = if bits > 0.0 { 2.0f32.powf(bits - 1.0) } else { 0.0 };
+        self.push = 1.0 + 4.0 * drive;
+        self.norm = if drive > 0.0 {
+            1.0 / (0.5 * self.push).tanh().max(0.1) * 0.5
+        } else {
+            1.0
+        };
         self.set = Inserts {
             low_cut,
             drive,
@@ -115,17 +128,7 @@ impl InsertState {
         if !low_on && !high_on && drive <= 0.0 && bits <= 0.0 && !hold_on {
             return;
         }
-        let levels = if bits > 0.0 {
-            2.0f32.powf(bits - 1.0)
-        } else {
-            0.0
-        };
-        let push = 1.0 + 4.0 * drive;
-        let norm = if drive > 0.0 {
-            1.0 / (0.5 * push).tanh().max(0.1) * 0.5
-        } else {
-            1.0
-        };
+        let (levels, push, norm) = (self.levels, self.push, self.norm);
         for [fl, fr] in buf.as_chunks_mut::<2>().0 {
             let mut l = *fl;
             let mut r = *fr;
@@ -634,7 +637,12 @@ impl Seq {
             } else {
                 0.0
             };
+            if level == 0.0 {
+                t.meter *= 0.82;
+                continue;
+            }
             let (pl, pr) = equal_power(clamp_finite(t.pan, -1.0, 1.0, 0.0));
+            let (lg, rg) = (level * pl, level * pr);
             let room_amt = clamp_finite(t.room, 0.0, 1.0, 0.0);
             let mut peak = 0.0f32;
 
@@ -642,34 +650,41 @@ impl Seq {
                 .group
                 .as_deref()
                 .and_then(|name| self.groups.iter().position(|g| g.name == name));
-
-            for i in 0..frames {
-                let l = scratch.get(i * 2).copied().unwrap_or(0.0) * level * pl;
-                let r = scratch.get(i * 2 + 1).copied().unwrap_or(0.0) * level * pr;
-                peak = peak.max(l.abs()).max(r.abs());
-                if let Some(gi) = group_idx {
-                    if let Some(g) = self.groups.get_mut(gi)
-                        && let Some([gl, gr]) = g.buf.get_mut(i * 2..i * 2 + 2)
-                    {
-                        *gl += l;
-                        *gr += r;
-                    }
-                } else if let Some([ml, mr]) = self.mix_buf.get_mut(i * 2..i * 2 + 2) {
-                    *ml += l;
-                    *mr += r;
-                }
-                if room_amt > 0.0
-                    && let Some([rl, rr]) = self.room_buf.get_mut(i * 2..i * 2 + 2)
+            let direct = group_idx.is_none();
+            let dst = match group_idx.and_then(|gi| self.groups.get_mut(gi)) {
+                Some(g) => g.buf.get_mut(..samples),
+                None => self.mix_buf.get_mut(..samples),
+            };
+            let echo_amt = if direct { echo_send * 0.35 } else { 0.0 };
+            if let Some(dst) = dst {
+                for ([sl, sr], [dl, dr]) in
+                    scratch.as_chunks::<2>().0.iter().zip(dst.as_chunks_mut::<2>().0)
                 {
-                    *rl += l * room_amt;
-                    *rr += r * room_amt;
+                    let l = *sl * lg;
+                    let r = *sr * rg;
+                    peak = peak.max(l.abs()).max(r.abs());
+                    *dl += l;
+                    *dr += r;
                 }
-                if echo_send > 0.0
-                    && group_idx.is_none()
-                    && let Some([el, er]) = self.echo_buf.get_mut(i * 2..i * 2 + 2)
+            }
+            if room_amt > 0.0
+                && let Some(room) = self.room_buf.get_mut(..samples)
+            {
+                for ([sl, sr], [rl, rr]) in
+                    scratch.as_chunks::<2>().0.iter().zip(room.as_chunks_mut::<2>().0)
                 {
-                    *el += l * echo_send * 0.35;
-                    *er += r * echo_send * 0.35;
+                    *rl += *sl * lg * room_amt;
+                    *rr += *sr * rg * room_amt;
+                }
+            }
+            if echo_amt > 0.0
+                && let Some(echo) = self.echo_buf.get_mut(..samples)
+            {
+                for ([sl, sr], [el, er]) in
+                    scratch.as_chunks::<2>().0.iter().zip(echo.as_chunks_mut::<2>().0)
+                {
+                    *el += *sl * lg * echo_amt;
+                    *er += *sr * rg * echo_amt;
                 }
             }
             t.meter = (t.meter * 0.82).max(peak);

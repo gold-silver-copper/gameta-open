@@ -245,6 +245,10 @@ pub struct Renderer {
     rope_vb: gpu::Dynamic,
     rope_ib: gpu::Dynamic,
     particles: gpu::Dynamic,
+    keep: HashSet<Key>,
+    gear_scratch: Vec<GearInstance>,
+    rope_v: Vec<gear::GearVertex>,
+    rope_i: Vec<u32>,
 }
 
 /// The chunks' builder for a world, on the threads the game can spare.
@@ -527,6 +531,10 @@ impl Renderer {
             rope_vb: gpu::Dynamic::new("rope", v),
             rope_ib: gpu::Dynamic::new("rope idx", wgpu::BufferUsages::INDEX),
             particles: gpu::Dynamic::new("particles", v),
+            keep: HashSet::new(),
+            gear_scratch: Vec::new(),
+            rope_v: Vec::new(),
+            rope_i: Vec::new(),
             gpu: gpu.clone(),
             surface,
             format,
@@ -626,9 +634,10 @@ impl Renderer {
         // Kept: what is drawn and walked through, and the finer chunks
         // built while their siblings are not (drawn once all four are).
         let siblings = chosen.drawn.iter().filter_map(|k| k.children()).flatten();
-        let keep: HashSet<Key> = chosen.visited.iter().copied().chain(siblings).collect();
-        self.slots.retain(|k| keep.contains(&k));
-        self.chunks.retain(|k, _| keep.contains(k));
+        self.keep.clear();
+        self.keep.extend(chosen.visited.iter().copied().chain(siblings));
+        self.slots.retain(|k| self.keep.contains(&k));
+        self.chunks.retain(|k, _| self.keep.contains(k));
         if chosen.drawn != self.drawn {
             self.trees_dirty = true;
             self.drawn = chosen.drawn;
@@ -769,51 +778,56 @@ impl Renderer {
         self.rock_instances
             .write(&self.gpu, bytemuck::cast_slice(scene.rocks));
         // gear: instances grouped by mesh, then the rope with no transform
-        let mut gear_inst: Vec<GearInstance> = Vec::with_capacity(scene.gear.len() + 1);
+        self.gear_scratch.clear();
         let mut ranges = [(0u32, 0u32); 5];
         for (range, piece) in ranges.iter_mut().zip(PIECES) {
-            let start = gear_inst.len() as u32;
-            gear_inst.extend(
+            let start = self.gear_scratch.len() as u32;
+            self.gear_scratch.extend(
                 scene
                     .gear
                     .iter()
                     .filter(|(p, _)| *p == piece)
                     .map(|(_, g)| *g),
             );
-            *range = (start, gear_inst.len() as u32);
+            *range = (start, self.gear_scratch.len() as u32);
         }
         if scene.point_shade {
-            for g in &mut gear_inst {
+            for g in &mut self.gear_scratch {
                 if let Some(a) = g.tint.get_mut(3) {
                     *a = 0.0;
                 }
             }
         }
-        let rope_at = gear_inst.len() as u32;
+        let rope_at = self.gear_scratch.len() as u32;
         // (The tint is the wool of the body drawn with the rope and tracks: undyed loden.)
-        gear_inst.push(GearInstance {
+        self.gear_scratch.push(GearInstance {
             model: mat(Mat4::IDENTITY),
             tint: {
                 let [r, g, b] = scene.extra.wool;
                 [r, g, b, if scene.point_shade { 0.0 } else { 1.0 }]
             },
         });
-        let (mut rope_v, mut rope_i) = (Vec::new(), Vec::new());
-        gear::rope(scene.rope, &mut rope_v, &mut rope_i);
-        gear::tracks(scene.tracks, &mut rope_v, &mut rope_i);
-        let first = rope_v.len() as u32;
+        self.rope_v.clear();
+        self.rope_i.clear();
+        gear::rope(scene.rope, &mut self.rope_v, &mut self.rope_i);
+        gear::tracks(scene.tracks, &mut self.rope_v, &mut self.rope_i);
+        let first = self.rope_v.len() as u32;
         // (from here the body, then the unseen head: what throws the skier's shadow)
-        let body_at = rope_i.len() as u32;
-        rope_v.extend_from_slice(&scene.body.mesh.vertices);
-        rope_i.extend(scene.body.mesh.indices.iter().map(|i| i + first));
-        let seen_end = rope_i.len() as u32;
-        let first = rope_v.len() as u32;
-        rope_v.extend_from_slice(&scene.unseen.mesh.vertices);
-        rope_i.extend(scene.unseen.mesh.indices.iter().map(|i| i + first));
+        let body_at = self.rope_i.len() as u32;
+        self.rope_v.extend_from_slice(&scene.body.mesh.vertices);
+        self.rope_i
+            .extend(scene.body.mesh.indices.iter().map(|i| i + first));
+        let seen_end = self.rope_i.len() as u32;
+        let first = self.rope_v.len() as u32;
+        self.rope_v.extend_from_slice(&scene.unseen.mesh.vertices);
+        self.rope_i
+            .extend(scene.unseen.mesh.indices.iter().map(|i| i + first));
         self.gear_instances
-            .write(&self.gpu, bytemuck::cast_slice(&gear_inst));
-        self.rope_vb.write(&self.gpu, bytemuck::cast_slice(&rope_v));
-        self.rope_ib.write(&self.gpu, bytemuck::cast_slice(&rope_i));
+            .write(&self.gpu, bytemuck::cast_slice(&self.gear_scratch));
+        self.rope_vb
+            .write(&self.gpu, bytemuck::cast_slice(&self.rope_v));
+        self.rope_ib
+            .write(&self.gpu, bytemuck::cast_slice(&self.rope_i));
         self.particles
             .write(&self.gpu, bytemuck::cast_slice(scene.particles));
 
@@ -876,12 +890,12 @@ impl Renderer {
                     &self.gear_instances,
                     &ranges,
                 );
-                if rope_i.len() as u32 > body_at
+                if self.rope_i.len() as u32 > body_at
                     && let (Some(vb), Some(ib)) = (self.rope_vb.buffer(), self.rope_ib.buffer())
                 {
                     pass.set_vertex_buffer(0, vb.slice(..));
                     pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(body_at..rope_i.len() as u32, 0, rope_at..rope_at + 1);
+                    pass.draw_indexed(body_at..self.rope_i.len() as u32, 0, rope_at..rope_at + 1);
                 }
                 pass.set_pipeline(&self.pipes.shadow_mesh);
                 draw_mesh(&mut pass, &self.tree_mesh, &self.tree_instances);

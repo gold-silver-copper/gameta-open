@@ -862,14 +862,19 @@ impl App {
     /// The tracks near the screen's middle, nearest first.
     fn near_centre(&self, max: usize) -> Vec<u32> {
         let mid = [self.scene[0] as f32 * 0.5, self.scene[1] as f32 * 0.5];
+        let (vp, eye) = self
+            .view
+            .matrices(f64::from(self.scene[0]) / f64::from(self.scene[1].max(1)));
         // Where each was last built (a quarter second ago close up).
         let mut v: Vec<(f32, u32)> = self
             .fixes
             .iter()
             .filter_map(|(hex, p, alt)| {
-                let s = self.view.screen(self.scene, p.lat, p.lon, *alt)?;
-                let d = ((s[0] - mid[0]).powi(2) + (s[1] - mid[1]).powi(2)).sqrt();
-                Some((d, *hex))
+                let s = self
+                    .view
+                    .screen_with(&vp, eye, self.scene, p.lat, p.lon, *alt)?;
+                let d2 = (s[0] - mid[0]).powi(2) + (s[1] - mid[1]).powi(2);
+                Some((d2, *hex))
             })
             .collect();
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -1330,7 +1335,7 @@ impl App {
             Act::Projection(p) => self.set_projection(p),
             Act::Globe => self.set_projection(Projection::Globe),
             Act::Home => {
-                self.cam = Cam::Map;
+                self.leave_cam();
                 self.follow = false;
                 let mut s = home_side(self.settings.home);
                 let cur = self.view.target().proj;
@@ -2099,9 +2104,7 @@ impl App {
         if self.sel.is_some_and(|h| self.traffic.get(h).is_none()) {
             self.sel = None;
             self.follow = false;
-            if self.cam != Cam::Map {
-                self.cam = Cam::Map;
-            }
+            self.leave_cam();
             self.say("That plane is out of range now");
         }
         // The view: a fly-to, the morph, following, the plane's cameras.
@@ -2211,8 +2214,13 @@ impl App {
                     c.fov_deg = 65.0;
                     self.view.set_local(Some(c));
                 }
-                Cam::Map => {}
+                Cam::Map => self.view.set_local(None),
             }
+        } else if self.cam != Cam::Map || self.view.local_on {
+            if self.sel.is_none() {
+                self.cam = Cam::Map;
+            }
+            self.view.set_local(None);
         }
         self.layers.step(dt as f32);
         let _s = crate::profile::scope("step: wants and view");
@@ -2660,10 +2668,6 @@ impl App {
                 })
                 .collect();
             self.lightning = Arc::new(pts);
-        }
-        if self.layers.is_on("satellites") {
-            self.build_satellites();
-            self.sats_built = self.t;
         }
         // Runways of the airports near the middle, when close.
         if self.layers.is_on("airports")
@@ -3329,5 +3333,46 @@ mod tests {
         assert!(!route_fits(&ord_bna, near_san));
         assert!(route_fits(&san_sea, near_san));
         assert!(route_fits(&san_sea, LatLon::new(40.0, -120.5)));
+    }
+
+    /// Returning to the map via Home, losing a chased plane out of ADS-B
+    /// range, or having no live fix clears `LocalCam` instead of trapping the
+    /// camera in the old chase/cockpit view.
+    #[test]
+    fn returning_to_map_or_losing_plane_clears_local_cam() {
+        let local = LocalCam::chase(32.7, -117.2, 3000.0, 90.0, 80.0, 20.0);
+
+        // 1. Pressing Home while in Chase clears LocalCam immediately.
+        let mut app = quiet_app("cam-home");
+        app.sel = Some(0xabc123);
+        app.cam = Cam::Chase;
+        app.view.set_local(Some(local));
+        app.view.local_mix = 1.0;
+        app.act(Act::Home);
+        assert_eq!(app.cam, Cam::Map);
+        assert!(!app.view.local_on, "Home must release LocalCam");
+        app.view.step(5.0);
+        assert_eq!(app.view.local_mix, 0.0);
+
+        // 2. Losing a chased plane out of ADS-B range clears LocalCam.
+        let mut app = quiet_app("cam-lost");
+        app.sel = Some(0xabc123);
+        app.cam = Cam::Cockpit;
+        app.view.set_local(Some(local));
+        app.view.local_mix = 1.0;
+        app.step(1_700_000_000.0, 0.5, None);
+        assert!(app.sel.is_none());
+        assert_eq!(app.cam, Cam::Map);
+        assert!(!app.view.local_on, "lost plane must release LocalCam");
+        assert!(app.view.local_mix < 1.0, "LocalCam must blend back out");
+
+        // 3. Even if cam was stuck without a selection, step clears LocalCam.
+        let mut app = quiet_app("cam-no-fix");
+        app.cam = Cam::Chase;
+        app.view.set_local(Some(local));
+        app.view.local_mix = 1.0;
+        app.step(1_700_000_000.0, 0.5, None);
+        assert_eq!(app.cam, Cam::Map);
+        assert!(!app.view.local_on);
     }
 }

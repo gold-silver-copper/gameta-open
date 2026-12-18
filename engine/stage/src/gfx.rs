@@ -610,6 +610,52 @@ impl Gpu {
     }
 }
 
+/// A growable GPU buffer that reuses its backing allocation via
+/// [`wgpu::Queue::write_buffer`] whenever new data fits, reallocating with
+/// geometric growth only when capacity is exceeded.
+pub struct DynBuf {
+    label: &'static str,
+    usage: wgpu::BufferUsages,
+    buf: wgpu::Buffer,
+    cap: u64,
+}
+
+impl DynBuf {
+    /// Allocates an empty buffer of at least `min` bytes (rounded up to 4).
+    pub fn new(gpu: &Gpu, label: &'static str, usage: wgpu::BufferUsages, min: u64) -> DynBuf {
+        let cap = min.max(4).next_multiple_of(4);
+        DynBuf {
+            label,
+            usage,
+            buf: gpu.empty(label, usage, cap),
+            cap,
+        }
+    }
+
+    /// Uploads `bytes`, reallocating with geometric growth only when
+    /// `bytes.len() as u64 > cap`.
+    pub fn write(&mut self, gpu: &Gpu, bytes: &[u8]) {
+        let need = bytes.len() as u64;
+        if need > self.cap {
+            self.cap = need.max(self.cap.saturating_mul(2)).next_multiple_of(4);
+            self.buf = gpu.empty(self.label, self.usage, self.cap);
+        }
+        if !bytes.is_empty() {
+            gpu.queue.write_buffer(&self.buf, 0, bytes);
+        }
+    }
+
+    /// Uploads a slice of `Pod` values, returning their count as `u32`.
+    pub fn write_slice<T: Pod>(&mut self, gpu: &Gpu, items: &[T]) -> u32 {
+        self.write(gpu, bytemuck::cast_slice(items));
+        items.len() as u32
+    }
+
+    pub fn slice(&self) -> wgpu::BufferSlice<'_> {
+        self.buf.slice(..)
+    }
+}
+
 // ---------------------------------------------------------------- helpers
 
 /// Draw calls issued since the last [`take_draws`] (every engine draw site

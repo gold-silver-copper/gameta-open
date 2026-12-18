@@ -80,6 +80,7 @@ struct Flight {
     duet: chorus::Duet,
     heard_until: f32,
     drift: drift::Drift,
+    mesh: plumage::Mesh,
     canvas: Option<Canvas>,
     mix: chorus::Mix,
     _sound: Option<(play::Sound, play::Out)>,
@@ -136,6 +137,7 @@ impl Flight {
             duet: chorus::Duet::default(),
             heard_until: 0.,
             drift: drift::Drift::new(land, b, 0.),
+            mesh: plumage::Mesh::default(),
             canvas: None,
             mix,
             _sound: None,
@@ -787,7 +789,8 @@ impl window::Game for Flight {
             view.travel =
                 (self.travel - f64::from(self.land.prevailing().length() * lag)).max(0.) as f32;
         }
-        let mut mesh = plumage::Mesh::default();
+        let mut mesh = std::mem::take(&mut self.mesh);
+        mesh.0.clear();
         // Put the cutaway and intact bird at opposite ends of the stream.
         // The two passes share everything between them.
         if let Some(head) = gaze {
@@ -836,17 +839,19 @@ impl window::Game for Flight {
             mesh.0.len() as u32
         };
         let hud = self.overlay(size);
-        self.canvas.as_mut().ok_or("window not open")?.draw(
+        let res = self.canvas.as_mut().ok_or("window not open")?.draw(
             ctx,
             self.land,
             view,
-            mesh,
+            &mesh,
             render::Layers {
                 shared: mirror_start..visible_end,
                 casters,
             },
             hud,
-        )
+        );
+        self.mesh = mesh;
+        res
     }
     fn status(&self) -> String {
         let b = self.b;

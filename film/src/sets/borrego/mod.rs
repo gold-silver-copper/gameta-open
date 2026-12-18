@@ -1,25 +1,12 @@
-//! Borrego's desert renderer as two demo scenes on `stage`: the column at El Alamein and the
-//! burning town of Tobruk. The game's sky, haze, shadows, dust and town draw them; the scenes
-//! only place things and move the camera.
+//! Borrego's desert renderer as demo scenes on `stage`: El Alamein, Tobruk, Afrika, and the
+//! retreat. The desert's sky, haze, shadows, dust and town draw them; the scenes only place things
+//! and move the camera.
 
-#![allow(dead_code)]
-
-mod brush;
 mod furniture;
-mod fx;
-mod heights;
 mod look;
 mod mesh;
-mod people;
-mod props;
 mod render;
-mod replay;
-mod ride;
-mod rocks;
 mod scenes;
-mod sim;
-mod sound;
-mod streets;
 mod war;
 
 pub use borrego_world::World;

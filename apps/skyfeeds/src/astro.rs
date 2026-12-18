@@ -2,7 +2,7 @@
 //! subsolar and sublunar points), the Moon's distance and phase, how high
 //! each stands at a place, the Earth's sidereal angle, and the calendar.
 //! Low-precision formulas of the Astronomical Almanac (the Sun to about
-//! 0.01 degrees, the Moon to about 0.3). Copied from `live`.
+//! 0.01 degrees, the Moon to about 0.3).
 
 use crate::geo::{self, LatLon};
 

@@ -140,30 +140,49 @@ impl Fonts {
 
     /// `s` cut to fit `max` pixels, with an ellipsis.
     pub fn fit(&self, s: &str, px: f32, w: Weight, max: f32) -> String {
-        if self.width(s, px, w) <= max {
+        let Some(face) = self.face(w) else {
+            return s.to_string();
+        };
+        let f = face.as_scaled(PxScale::from(px.round().max(1.0)));
+        let ell = f.glyph_id('…');
+        let ell_w = f.h_advance(ell);
+        let mut x = 0.0;
+        let mut prev = None;
+        let mut cut = 0;
+        for (i, c) in s.char_indices() {
+            let id = f.glyph_id(c);
+            let kern = prev.map_or(0.0, |p| f.kern(p, id));
+            let next_x = x + kern + f.h_advance(id);
+            if next_x + f.kern(id, ell) + ell_w <= max {
+                cut = i + c.len_utf8();
+            }
+            x = next_x;
+            prev = Some(id);
+        }
+        if x <= max {
             return s.to_string();
         }
-        let mut out: String = s.to_string();
-        while !out.is_empty() && self.width(&format!("{out}…"), px, w) > max {
-            out.pop();
-        }
-        format!("{}…", out.trim_end())
+        format!("{}…", s.get(..cut).unwrap_or("").trim_end())
     }
 
     /// `s` broken into lines of at most `max` pixels.
     pub fn wrap(&self, s: &str, px: f32, w: Weight, max: f32) -> Vec<String> {
+        let space_w = self.width(" ", px, w);
         let mut lines = Vec::new();
         let mut line = String::new();
+        let mut line_w = 0.0;
         for word in s.split_whitespace() {
-            let next = if line.is_empty() {
-                word.to_string()
-            } else {
-                format!("{line} {word}")
-            };
-            if self.width(&next, px, w) > max && !line.is_empty() {
+            let ww = self.width(word, px, w);
+            if !line.is_empty() && line_w + space_w + ww > max {
                 lines.push(std::mem::replace(&mut line, word.to_string()));
+                line_w = ww;
             } else {
-                line = next;
+                if !line.is_empty() {
+                    line.push(' ');
+                    line_w += space_w;
+                }
+                line.push_str(word);
+                line_w += ww;
             }
         }
         if !line.is_empty() {
@@ -199,6 +218,17 @@ pub struct Paint {
 }
 
 impl Paint {
+    pub fn with_fonts(fonts: Fonts) -> Paint {
+        Paint {
+            fonts,
+            verts: Vec::new(),
+            texts: Vec::new(),
+            photo: None,
+            fade: 0.0,
+            shift: [0.0, 0.0],
+        }
+    }
+
     pub fn clear(&mut self) {
         self.verts.clear();
         self.texts.clear();
@@ -308,20 +338,16 @@ impl Paint {
     /// A circle's outline.
     pub fn ring(&mut self, c: [f32; 2], r: f32, width: f32, colour: [f32; 4]) {
         let n = 40;
-        for i in 0..n {
-            let a = i as f32 / n as f32 * std::f32::consts::TAU;
-            let b = (i + 1) as f32 / n as f32 * std::f32::consts::TAU;
-            self.line(
-                [c[0] + r * a.cos(), c[1] + r * a.sin()],
-                [c[0] + r * b.cos(), c[1] + r * b.sin()],
-                width,
-                colour,
-            );
+        let mut prev = [c[0] + r, c[1]];
+        for i in 1..=n {
+            let (sin, cos) = (i as f32 / n as f32 * std::f32::consts::TAU).sin_cos();
+            let next = [c[0] + r * cos, c[1] + r * sin];
+            self.line(prev, next, width, colour);
+            prev = next;
         }
     }
 
-    /// `s` with its top-left at (x, y), `px` pixels the em; its width.
-    pub fn text(&mut self, s: &str, x: f32, y: f32, px: f32, w: Weight, colour: [f32; 4]) -> f32 {
+    fn push_text(&mut self, s: &str, x: f32, y: f32, px: f32, w: Weight, colour: [f32; 4]) {
         self.texts.push((
             self.verts.len(),
             TextCmd {
@@ -333,6 +359,11 @@ impl Paint {
                 colour: self.tone(colour),
             },
         ));
+    }
+
+    /// `s` with its top-left at (x, y), `px` pixels the em; its width.
+    pub fn text(&mut self, s: &str, x: f32, y: f32, px: f32, w: Weight, colour: [f32; 4]) -> f32 {
+        self.push_text(s, x, y, px, w, colour);
         self.fonts.width(s, px, w)
     }
 
@@ -346,12 +377,12 @@ impl Paint {
         colour: [f32; 4],
     ) {
         let width = self.fonts.width(s, px, w);
-        self.text(s, right - width, y, px, w, colour);
+        self.push_text(s, right - width, y, px, w, colour);
     }
 
     pub fn text_centred(&mut self, s: &str, cx: f32, y: f32, px: f32, w: Weight, colour: [f32; 4]) {
         let width = self.fonts.width(s, px, w);
-        self.text(s, cx - width * 0.5, y, px, w, colour);
+        self.push_text(s, cx - width * 0.5, y, px, w, colour);
     }
 
     /// Text on a dark backing, for labels straight on the map.
@@ -365,7 +396,8 @@ impl Paint {
             px * 0.3,
             [0.02, 0.04, 0.08, 0.6 * colour[3]],
         );
-        self.text(s, x, y, px, w, colour)
+        self.push_text(s, x, y, px, w, colour);
+        width
     }
 }
 
@@ -604,37 +636,30 @@ impl Ui {
     }
 
     fn run(&mut self, t: &TextCmd) {
-        let size = t.px.round().clamp(6.0, 160.0) as u32;
-        let scale = PxScale::from(size as f32);
-        let (ascent, ids) = {
-            let Some(face) = self.fonts.face(t.w) else {
-                return;
-            };
-            let f = face.as_scaled(scale);
-            let mut pen = 0.0;
-            let mut prev = None;
-            let mut ids = Vec::new();
-            for c in t.s.chars() {
-                let id = f.glyph_id(c);
-                if let Some(p) = prev {
-                    pen += f.kern(p, id);
-                }
-                ids.push((id, pen));
-                pen += f.h_advance(id);
-                prev = Some(id);
-            }
-            (f.ascent(), ids)
+        let Some(face) = self.fonts.face(t.w).cloned() else {
+            return;
         };
+        let size = t.px.round().clamp(6.0, 160.0) as u32;
+        let f = face.as_scaled(PxScale::from(size as f32));
         let c = srgb(t.colour);
-        let base = (t.y + ascent).round();
+        let base = (t.y + f.ascent()).round();
         let x0 = t.x.round();
         let inv = 1.0 / ATLAS as f32;
-        for (id, pen) in ids {
+        let mut pen = 0.0;
+        let mut prev = None;
+        for ch in t.s.chars() {
+            let id = f.glyph_id(ch);
+            if let Some(p) = prev {
+                pen += f.kern(p, id);
+            }
+            let at = pen;
+            pen += f.h_advance(id);
+            prev = Some(id);
             let Some(g) = self.glyph(t.w, id, size) else {
                 continue;
             };
             let [ax, ay, aw, ah] = g.rect;
-            let (gx, gy) = (x0 + pen.round() + g.off[0], base + g.off[1]);
+            let (gx, gy) = (x0 + at.round() + g.off[0], base + g.off[1]);
             let (u0, v0, u1, v1) = (
                 ax as f32 * inv,
                 ay as f32 * inv,

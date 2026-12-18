@@ -760,17 +760,22 @@ impl Lighting {
             flames.iter().take(LAMPS).map(|l| (name(l), l)).collect();
         self.dropped = flames.len().saturating_sub(LAMPS);
         let mut have: HashMap<[u32; 3], usize> = HashMap::new();
-        for (id, slot) in self.slots.iter_mut().enumerate() {
+        let mut used = [false; LAMPS];
+        for (id, (slot, occupied)) in self.slots.iter_mut().zip(&mut used).enumerate() {
             match slot {
                 Some(l) if wanted.contains_key(&name(l)) => {
                     have.insert(name(l), id);
+                    *occupied = true;
                 }
                 _ => *slot = None,
             }
         }
         self.pending
             .retain(|&id| self.slots.get(id).is_some_and(Option::is_some));
-        let mut free = (0..LAMPS).filter(|&id| !have.values().any(|&h| h == id));
+        let mut free = used
+            .iter()
+            .enumerate()
+            .filter_map(|(id, &occupied)| (!occupied).then_some(id));
         for l in flames.iter().take(LAMPS) {
             if have.contains_key(&name(l)) {
                 continue;

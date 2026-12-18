@@ -12,15 +12,13 @@ use super::jobs::Jobs;
 use super::terrain::TRIES;
 use super::{Done, Kit, Pass, VERTEX_LAYOUT, Vertex, shaders};
 use crate::sets::borrego::World;
-use crate::sets::borrego::brush::StemDraw;
 use ::mesh::Frustum;
-use borrego_world::{Form, Plant, PlantKey, leaning};
+use borrego_world::{Form, Plant, leaning};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
 use seed::Rng;
 use seed::num::smoothstep;
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::f32::consts::TAU;
 use std::ops::Range;
 use std::sync::Arc;
@@ -106,7 +104,6 @@ pub struct Gathered {
 /// A gathered plant ready to draw: its form's slot, its instance and the box
 /// it fills.
 struct Placed {
-    key: PlantKey,
     slot: usize,
     at: Vec3,
     /// Nearer than this the detailed mesh is drawn.
@@ -136,20 +133,16 @@ pub struct Plants {
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     instances: gpu::Dynamic,
-    /// Two per form, at `2 * slot`: detailed, then simple; then the same for each stem of
-    /// each form, at the indices in `stem_parts`.
+    /// Two per form, at `2 * slot`: detailed, then simple.
     parts: Vec<Part>,
-    stem_parts: Vec<Vec<usize>>,
-    /// Per form, the trunk a plant with stems stands on (detailed, then simple), if it has one.
-    base_parts: Vec<Option<usize>>,
     /// Per form: the detailed mesh's crown radius per metre of height.
     spreads: Vec<f32>,
     placed: Vec<Placed>,
-    /// Where each plant is in `placed`, and which of them are drawn stem by stem this frame.
-    index: HashMap<PlantKey, usize>,
-    trampled: Vec<bool>,
     /// Per pass: the view first, then each shadow cascade.
     draws: Vec<Vec<Draw>>,
+    /// Scratch buffers reused across frames to avoid per-frame allocations.
+    all: Vec<Instance>,
+    by_part: Vec<Vec<Instance>>,
     /// Where the eye was when the plants were last gathered.
     gathered_at: Option<Vec3>,
     gathering: bool,
@@ -195,31 +188,6 @@ impl Plants {
                 add(build(form, near), &mut parts);
             }
         }
-        let mut stem_parts = Vec::new();
-        for form in FORMS {
-            let mut list = Vec::new();
-            for i in 0..form.stems().len() {
-                list.push(parts.len());
-                for near in [true, false] {
-                    add(stem_mesh(form, i, near), &mut parts);
-                }
-            }
-            stem_parts.push(list);
-        }
-        let mut base_parts = Vec::new();
-        for form in FORMS {
-            let mut near = Mesh::default();
-            base(&mut near, form, true);
-            if near.indices.is_empty() || form.stems().is_empty() {
-                base_parts.push(None);
-                continue;
-            }
-            base_parts.push(Some(parts.len()));
-            add(near, &mut parts);
-            let mut far = Mesh::default();
-            base(&mut far, form, false);
-            add(far, &mut parts);
-        }
         let buffer = |label, contents: &[u8], usage| {
             kit.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -241,14 +209,12 @@ impl Plants {
                 wgpu::BufferUsages::INDEX,
             ),
             instances: gpu::Dynamic::new("plant instances", wgpu::BufferUsages::VERTEX),
+            by_part: (0..parts.len()).map(|_| Vec::new()).collect(),
             parts,
-            stem_parts,
-            base_parts,
             spreads,
             placed: Vec::new(),
-            index: HashMap::new(),
-            trampled: Vec::new(),
             draws: Vec::new(),
+            all: Vec::new(),
             gathered_at: None,
             gathering: false,
             failures: 0,
@@ -337,7 +303,6 @@ impl Plants {
                 let height = plant.height.max(0.1);
                 let reach = Vec3::new(plant.crown, 0.0, plant.crown);
                 Placed {
-                    key: plant.key(i >= scrub),
                     slot,
                     at: plant.at,
                     near: near_within(height),
@@ -352,76 +317,22 @@ impl Plants {
                 }
             })
             .collect();
-        self.index = self
-            .placed
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (p.key, i))
-            .collect();
     }
 
     /// Lays out this frame's instances. Each pass gives its clip planes (the
     /// view, then each cascade, whose sides reach towards the sun so casters
     /// beyond it are kept) and the smallest plant it can show: a shadow under
     /// four texels across would hardly be seen. Plants are detailed near `eye`.
-    /// `stems` are the trampled plants' stems, drawn instead of the plants in `trampled`.
-    pub fn prepare(
-        &mut self,
-        gpu: &gpu::Gpu,
-        eye: Vec3,
-        passes: &[(Frustum, f32)],
-        stems: &[StemDraw],
-        trampled: &HashSet<PlantKey>,
-    ) {
-        let mut all = Vec::new();
-        self.draws.clear();
-        self.trampled.clear();
-        self.trampled.resize(self.placed.len(), false);
-        for key in trampled {
-            if let Some(t) = self.index.get(key).and_then(|&i| self.trampled.get_mut(i)) {
-                *t = true;
-            }
+    pub fn prepare(&mut self, gpu: &gpu::Gpu, eye: Vec3, passes: &[(Frustum, f32)]) {
+        self.all.clear();
+        for list in &mut self.draws {
+            list.clear();
         }
-        let mut by_part: Vec<Vec<Instance>> = self.parts.iter().map(|_| Vec::new()).collect();
-        for (planes, smallest) in passes {
-            for s in stems {
-                let size = s.height;
-                let reach = Vec3::splat(s.height * 1.1);
-                let (lo, hi) = (s.root - reach, s.root + reach);
-                let shown = if s.scrub {
-                    scrub_shown(Vec2::new(s.root.x - eye.x, s.root.z - eye.z).length())
-                } else {
-                    1.0
-                };
-                if shown <= 0.0 || size < *smallest || !planes.sees_box(lo, hi) {
-                    continue;
-                }
-                let far = s.root.distance(eye) >= near_within(s.height);
-                let part = self
-                    .stem_parts
-                    .get(slot(s.form))
-                    .and_then(|list| list.get(usize::from(s.stem)))
-                    .map(|first| first + usize::from(far));
-                let shade = if s.loose { 0.8 } else { 1.0 };
-                if let Some(list) = part.and_then(|p| by_part.get_mut(p)) {
-                    list.push(Instance {
-                        a: [s.root.x, s.root.y, s.root.z, 0.0],
-                        b: [s.height * shown.sqrt(), 1.0, tint(s.variety) * shade, 0.0],
-                        c: s.turn.to_array(),
-                    });
-                }
-            }
-            // A trampled plant keeps only its trunk here, if it has one; its stems are drawn
-            // above.
-            for (p, trampled) in self.placed.iter().zip(&self.trampled) {
-                let first = if *trampled {
-                    match self.base_parts.get(p.slot).copied().flatten() {
-                        Some(first) => first,
-                        None => continue,
-                    }
-                } else {
-                    2 * p.slot
-                };
+        if self.draws.len() < passes.len() {
+            self.draws.resize_with(passes.len(), Vec::new);
+        }
+        for ((planes, smallest), draws) in passes.iter().zip(&mut self.draws) {
+            for p in &self.placed {
                 let size = (p.hi - p.lo).max_element();
                 let shown = if p.scrub {
                     scrub_shown(Vec2::new(p.at.x - eye.x, p.at.z - eye.z).length())
@@ -429,8 +340,8 @@ impl Plants {
                     1.0
                 };
                 if shown > 0.0 && size >= *smallest && planes.sees_box(p.lo, p.hi) {
-                    let part = first + usize::from(p.at.distance(eye) >= p.near);
-                    if let Some(list) = by_part.get_mut(part) {
+                    let part = 2 * p.slot + usize::from(p.at.distance(eye) >= p.near);
+                    if let Some(list) = self.by_part.get_mut(part) {
                         let [height, wide, tint, free] = p.instance.b;
                         // Crown area falls as the ground's share of it rises.
                         list.push(Instance {
@@ -441,20 +352,18 @@ impl Plants {
                     }
                 }
             }
-            let mut draws = Vec::new();
-            for (part, list) in by_part.iter_mut().enumerate() {
+            for (part, list) in self.by_part.iter_mut().enumerate() {
                 if !list.is_empty() {
-                    let start = all.len() as u32;
-                    all.append(list);
+                    let start = self.all.len() as u32;
+                    self.all.append(list);
                     draws.push(Draw {
                         part,
-                        instances: start..all.len() as u32,
+                        instances: start..self.all.len() as u32,
                     });
                 }
             }
-            self.draws.push(draws);
         }
-        self.instances.write(gpu, bytemuck::cast_slice(&all));
+        self.instances.write(gpu, bytemuck::cast_slice(&self.all));
     }
 
     /// Draws the plants laid out for pass `index` of the last `prepare`.
@@ -797,6 +706,7 @@ fn shaped(form: Form, near: bool, trunk: f32) -> Mesh {
 
 /// Stem `i` of `form` alone, in the stem's own frame: its root at the origin, its line up Y,
 /// at the scale of a plant one metre tall.
+#[cfg(test)]
 fn stem_mesh(form: Form, i: usize, near: bool) -> Mesh {
     let mut m = Mesh::default();
     let Some(stem) = form.stems().get(i).copied() else {

@@ -6,7 +6,7 @@
 
 use super::proj::{ProjView, geo_dir};
 use super::{Feed, GeoGpu, GeoLayer, Prepare, depth};
-use crate::gfx::{Gpu, PipeDesc, entries, uniform_entry};
+use crate::gfx::{DynBuf, Gpu, PipeDesc, entries, uniform_entry};
 use bytemuck::{Pod, Zeroable};
 use glam::DVec3;
 use std::any::Any;
@@ -138,8 +138,8 @@ pub struct Points {
     pipe: wgpu::RenderPipeline,
     ubuf: wgpu::Buffer,
     group: wgpu::BindGroup,
-    buf: wgpu::Buffer,
-    cap: usize,
+    buf: DynBuf,
+    count: u32,
     /// What it draws (kept for hit tests).
     points: Arc<Vec<Point>>,
     uploaded: Option<Arc<Vec<Point>>>,
@@ -169,8 +169,8 @@ impl Points {
             pipe,
             ubuf,
             group,
-            buf: gpu.empty("points", wgpu::BufferUsages::VERTEX, 48),
-            cap: 1,
+            buf: DynBuf::new(gpu, "points", wgpu::BufferUsages::VERTEX, 48),
+            count: 0,
             points: Arc::new(Vec::new()),
             uploaded: None,
             lift: 3e-4,
@@ -234,14 +234,7 @@ impl GeoLayer for Points {
             .as_ref()
             .is_none_or(|u| !Arc::ptr_eq(u, &self.points))
         {
-            let n = self.points.len();
-            if n > self.cap {
-                self.cap = n.next_power_of_two();
-                self.buf = gpu_points(cx.gpu, self.cap);
-            }
-            cx.gpu
-                .queue
-                .write_buffer(&self.buf, 0, bytemuck::cast_slice(&self.points));
+            self.count = self.buf.write_slice(cx.gpu, &self.points);
             self.uploaded = Some(self.points.clone());
         }
         let u = PointsU {
@@ -254,27 +247,19 @@ impl GeoLayer for Points {
     }
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
-        if self.points.is_empty() {
+        if self.count == 0 {
             return;
         }
         pass.set_pipeline(&self.pipe);
         pass.set_bind_group(2, &self.group, &[]);
-        pass.set_vertex_buffer(0, self.buf.slice(..));
-        pass.draw(0..6, 0..self.points.len().min(self.cap) as u32);
+        pass.set_vertex_buffer(0, self.buf.slice());
+        pass.draw(0..6, 0..self.count);
         crate::gfx::count_draws(1);
     }
 
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
-}
-
-fn gpu_points(gpu: &Gpu, n: usize) -> wgpu::Buffer {
-    gpu.empty(
-        "points",
-        wgpu::BufferUsages::VERTEX,
-        (n * std::mem::size_of::<Point>()) as u64,
-    )
 }
 
 // ---------------------------------------------------------------- pulses
@@ -313,7 +298,7 @@ pub struct Pulses {
     pipe: wgpu::RenderPipeline,
     ubuf: wgpu::Buffer,
     group: wgpu::BindGroup,
-    buf: wgpu::Buffer,
+    buf: DynBuf,
     count: u32,
     fed: Option<Arc<Vec<Pulse>>>,
     pub lift: f32,
@@ -334,7 +319,7 @@ impl Pulses {
             pipe,
             ubuf,
             group,
-            buf: gpu.empty("pulses", wgpu::BufferUsages::VERTEX, 48),
+            buf: DynBuf::new(gpu, "pulses", wgpu::BufferUsages::VERTEX, 48),
             count: 0,
             fed: None,
             lift: 2e-4,
@@ -342,13 +327,7 @@ impl Pulses {
     }
 
     pub fn set(&mut self, gpu: &Gpu, pulses: &[Pulse]) {
-        self.buf = gpu.buffer(
-            "pulses",
-            wgpu::BufferUsages::VERTEX,
-            bytemuck::cast_slice(pulses),
-            48,
-        );
-        self.count = pulses.len() as u32;
+        self.count = self.buf.write_slice(gpu, pulses);
     }
 }
 
@@ -375,7 +354,7 @@ impl GeoLayer for Pulses {
         }
         pass.set_pipeline(&self.pipe);
         pass.set_bind_group(2, &self.group, &[]);
-        pass.set_vertex_buffer(0, self.buf.slice(..));
+        pass.set_vertex_buffer(0, self.buf.slice());
         pass.draw(0..6, 0..self.count);
         crate::gfx::count_draws(1);
     }

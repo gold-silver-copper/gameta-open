@@ -256,6 +256,7 @@ impl Terrain {
             .filter_map(|k| Some((*k, chunks.get(k)?)))
             .collect();
         let mut coarse: Vec<(Key, &Chunk)> = Vec::new();
+        let mut up: Vec<Key> = Vec::new();
         for (planes, texel) in passes {
             let quad = CHUNK / QUADS as f32;
             let level = (2.0 * texel / quad).max(1.0).log2().floor() as u8;
@@ -263,11 +264,12 @@ impl Terrain {
                 &drawn
             } else {
                 // A coarser chunk not drawn (given up on) leaves its fine ones drawn.
-                let mut up: Vec<Key> = drawn.iter().map(|(k, _)| k.at_least(level)).collect();
+                up.clear();
+                up.extend(drawn.iter().map(|(k, _)| k.at_least(level)));
                 up.sort_unstable();
                 up.dedup();
                 coarse.clear();
-                for a in up {
+                for &a in &up {
                     if let Some(c) = chunks.get(&a) {
                         coarse.push((a, c));
                     } else {

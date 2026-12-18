@@ -67,6 +67,8 @@ struct L {
     u: f32,
     w: f32,
     h: f32,
+    vp: glam::DMat4,
+    eye: glam::DVec3,
     pointer: Option<[f32; 2]>,
     painted: RefCell<Painted>,
 }
@@ -74,6 +76,12 @@ struct L {
 impl L {
     fn px(&self, pt: f32) -> f32 {
         pt * self.u
+    }
+
+    fn screen(&self, app: &App, p: LatLon, alt: f64) -> Option<[f32; 2]> {
+        app.view
+            .screen_with(&self.vp, self.eye, app.scene, p.lat, p.lon, alt)
+            .map(|s| to_window(app, s))
     }
 
     /// Something drawn over the map at `r` (clicks stop there).
@@ -99,10 +107,15 @@ fn panel(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, l: &L) {
 /// Draws everything over the map.
 pub fn paint(app: &mut App, p: &mut Paint, window: [u32; 2]) {
     app.window = window;
+    let (vp, eye) = app
+        .view
+        .matrices(f64::from(app.scene[0]) / f64::from(app.scene[1].max(1)));
     let l = L {
         u: app.layout_unit(),
         w: window[0] as f32,
         h: window[1] as f32,
+        vp,
+        eye,
         pointer: app.pointer,
         painted: RefCell::default(),
     };
@@ -217,12 +230,6 @@ fn to_window(app: &App, s: [f32; 2]) -> [f32; 2] {
     [s[0] * k, s[1] * k]
 }
 
-fn screen(app: &App, p: LatLon, alt: f64) -> Option<[f32; 2]> {
-    app.view
-        .screen(app.scene, p.lat, p.lon, alt)
-        .map(|s| to_window(app, s))
-}
-
 /// Labels on the map: home, airports near the view, the planes near the
 /// middle when close, the selected one always.
 fn map_labels(app: &mut App, p: &mut Paint, l: &L, mut taken: Vec<[f32; 4]>) {
@@ -266,7 +273,7 @@ fn map_labels(app: &mut App, p: &mut Paint, l: &L, mut taken: Vec<[f32; 4]>) {
     // The selected plane first.
     if let Some(tr) = app.sel.and_then(|h| app.track(h).cloned())
         && let Some((pos, alt, _)) = app.fix_of(&tr)
-        && let Some(s) = screen(app, pos, alt)
+        && let Some(s) = l.screen(app, pos, alt)
     {
         let pulse = 0.5 + 0.5 * (app.t * 4.0).sin() as f32;
         p.ring(s, l.px(16.0 + 3.0 * pulse), l.px(2.0), hex(ACCENT, 0.9));
@@ -282,7 +289,7 @@ fn map_labels(app: &mut App, p: &mut Paint, l: &L, mut taken: Vec<[f32; 4]>) {
     }
     // Home.
     let home = app.settings.home;
-    if let Some(s) = screen(app, home, 0.0) {
+    if let Some(s) = l.screen(app, home, 0.0) {
         p.ring(s, l.px(7.0), l.px(2.5), c(0x7cf0ff));
         p.rect(
             s[0] - l.px(2.0),
@@ -292,11 +299,10 @@ fn map_labels(app: &mut App, p: &mut Paint, l: &L, mut taken: Vec<[f32; 4]>) {
             l.px(2.0),
             c(0x7cf0ff),
         );
-        let name = app.settings.home_name.clone();
         place(
             p,
             s,
-            &format!("Home: {name}"),
+            &format!("Home: {}", app.settings.home_name),
             l.px(18.0),
             Weight::Bold,
             c(0x7cf0ff),
@@ -321,17 +327,20 @@ fn map_labels(app: &mut App, p: &mut Paint, l: &L, mut taken: Vec<[f32; 4]>) {
                 }
         });
         for (a, _) in list {
-            if let Some(s) = screen(app, a.pos, 0.0) {
-                let code = a.iata.clone().or(a.icao.clone()).unwrap_or(a.ident.clone());
-                let text = if reach < 250.0 {
-                    format!("{code}  {}", a.city.clone().unwrap_or_default())
-                } else {
-                    code
+            if let Some(s) = l.screen(app, a.pos, 0.0) {
+                let code = a.iata.as_deref().or(a.icao.as_deref()).unwrap_or(&a.ident);
+                let owned;
+                let text = match a.city.as_deref().filter(|c| reach < 250.0 && !c.is_empty()) {
+                    Some(city) => {
+                        owned = format!("{code}  {city}");
+                        owned.as_str()
+                    }
+                    None => code,
                 };
                 place(
                     p,
                     s,
-                    text.trim(),
+                    text,
                     l.px(16.0),
                     Weight::Regular,
                     hex(0xe0e6f2, af),
@@ -358,9 +367,9 @@ fn map_labels(app: &mut App, p: &mut Paint, l: &L, mut taken: Vec<[f32; 4]>) {
             .filter(|t| Some(t.now.hex) != app.sel)
             .filter_map(|t| {
                 let (pos, alt, _) = app.fix_of(t)?;
-                let s = screen(app, pos, alt)?;
-                let d = ((s[0] - mid[0]).powi(2) + (s[1] - mid[1]).powi(2)).sqrt();
-                Some((d, t, s, alt))
+                let s = l.screen(app, pos, alt)?;
+                let d2 = (s[0] - mid[0]).powi(2) + (s[1] - mid[1]).powi(2);
+                Some((d2, t, s, alt))
             })
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -1061,12 +1070,13 @@ fn list_panel_tabs(
     let subs = p.fonts.wrap(sub, l.px(15.0), Weight::Regular, w - px * 2.0);
     // The tabs' height, measured by drawing them off screen first.
     let tabs_h = tab.map_or(0.0, |(names, _)| {
-        let mut probe = Paint::default();
-        probe.fonts = p.fonts.clone();
+        let mut probe = Paint::with_fonts(p.fonts.clone());
         let probe_l = L {
             u: l.u,
             w: l.w,
             h: l.h,
+            vp: l.vp,
+            eye: l.eye,
             pointer: None,
             painted: RefCell::default(),
         };
@@ -2007,10 +2017,10 @@ fn outline(
         let mut s: Vec<Option<[f32; 2]>> = pts
             .iter()
             .step_by(step)
-            .map(|q| screen(app, *q, 0.0))
+            .map(|q| l.screen(app, *q, 0.0))
             .collect();
         if closed {
-            s.push(pts.first().and_then(|q| screen(app, *q, 0.0)));
+            s.push(s.first().copied().flatten());
         }
         for (w, colour) in [(wide, glow), (thin, line)] {
             for pair in s.windows(2) {
@@ -2025,7 +2035,7 @@ fn outline(
     };
     match shape {
         Shape::Point { at, alt_m } => {
-            if let Some(s) = screen(app, *at, *alt_m) {
+            if let Some(s) = l.screen(app, *at, *alt_m) {
                 let pulse = if strong {
                     0.5 + 0.5 * (app.t * 4.0).sin() as f32
                 } else {

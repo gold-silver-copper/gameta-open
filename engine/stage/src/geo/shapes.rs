@@ -14,7 +14,7 @@
 use super::city::triangulate;
 use super::lines::{Line, Polylines};
 use super::{Feed, GeoGpu, GeoLayer, Prepare};
-use crate::gfx::{Gpu, PipeDesc, entries, uniform_entry};
+use crate::gfx::{DynBuf, Gpu, PipeDesc, entries, uniform_entry};
 use bytemuck::{Pod, Zeroable};
 use std::any::Any;
 use std::sync::Arc;
@@ -221,45 +221,53 @@ pub fn area_mesh(areas: &[Area]) -> Vec<Vertex> {
 /// The triangles of volumes: walls along every ring (split at most a
 /// degree long), and the caps.
 pub fn volume_mesh(volumes: &[Volume]) -> Vec<Vertex> {
-    shells(volumes, true)
-}
-
-fn shells(volumes: &[Volume], caps: bool) -> Vec<Vertex> {
     let mut out = Vec::new();
     for v in volumes {
-        let (lo, hi) = (v.floor_m.min(v.ceiling_m), v.floor_m.max(v.ceiling_m));
-        // A volume from the surface reaches into the ground, so its foot
-        // is cut by the terrain instead of flickering on it.
-        let lo = if lo <= 0.0 { -300.0 } else { lo };
-        for ring in unwrapped(&v.rings) {
-            for (i, &a) in ring.iter().enumerate() {
-                let b = ring.get((i + 1) % ring.len()).copied().unwrap_or(a);
-                let steps = (((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt())
-                    .ceil()
-                    .max(1.0);
-                for s in 0..steps as u32 {
-                    let at = |k: f64| (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k);
-                    let (p, q) = (at(f64::from(s) / steps), at(f64::from(s + 1) / steps));
-                    let c = v.colour;
-                    let quad = [
-                        vertex(p, lo, 0.0, p, c),
-                        vertex(q, lo, 0.0, p, c),
-                        vertex(q, hi, 1.0, p, c),
-                        vertex(p, lo, 0.0, p, c),
-                        vertex(q, hi, 1.0, p, c),
-                        vertex(p, hi, 1.0, p, c),
-                    ];
-                    out.extend(quad);
-                }
-            }
-        }
-        for t in fill(&v.rings, 1.0).into_iter().filter(|_| caps) {
-            for alt in [lo, hi] {
-                out.extend(t.map(|p| vertex(p, alt, 2.0, t[0], v.colour)));
+        push_shell(&mut out, &v.rings, v.floor_m, v.ceiling_m, v.colour, true);
+    }
+    out
+}
+
+fn push_shell(
+    out: &mut Vec<Vertex>,
+    rings: &[Vec<[f64; 2]>],
+    floor_m: f32,
+    ceiling_m: f32,
+    colour: [f32; 4],
+    caps: bool,
+) {
+    let (lo, hi) = (floor_m.min(ceiling_m), floor_m.max(ceiling_m));
+    // A volume from the surface reaches into the ground, so its foot
+    // is cut by the terrain instead of flickering on it.
+    let lo = if lo <= 0.0 { -300.0 } else { lo };
+    for ring in unwrapped(rings) {
+        for (i, &a) in ring.iter().enumerate() {
+            let b = ring.get((i + 1) % ring.len()).copied().unwrap_or(a);
+            let steps = (((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt())
+                .ceil()
+                .max(1.0);
+            for s in 0..steps as u32 {
+                let at = |k: f64| (a.0 + (b.0 - a.0) * k, a.1 + (b.1 - a.1) * k);
+                let (p, q) = (at(f64::from(s) / steps), at(f64::from(s + 1) / steps));
+                let quad = [
+                    vertex(p, lo, 0.0, p, colour),
+                    vertex(q, lo, 0.0, p, colour),
+                    vertex(q, hi, 1.0, p, colour),
+                    vertex(p, lo, 0.0, p, colour),
+                    vertex(q, hi, 1.0, p, colour),
+                    vertex(p, hi, 1.0, p, colour),
+                ];
+                out.extend(quad);
             }
         }
     }
-    out
+    if caps {
+        for t in fill(rings, 1.0) {
+            for alt in [lo, hi] {
+                out.extend(t.map(|p| vertex(p, alt, 2.0, t[0], colour)));
+            }
+        }
+    }
 }
 
 #[repr(C)]
@@ -278,12 +286,12 @@ struct Mesh {
     pipe: wgpu::RenderPipeline,
     ubuf: wgpu::Buffer,
     group: wgpu::BindGroup,
-    buf: wgpu::Buffer,
+    buf: DynBuf,
     count: u32,
 }
 
 impl Mesh {
-    fn new(gpu: &Gpu, geo: &GeoGpu, label: &str, fs: &str, depth_test: bool) -> Mesh {
+    fn new(gpu: &Gpu, geo: &GeoGpu, label: &'static str, fs: &str, depth_test: bool) -> Mesh {
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let size = std::mem::size_of::<ShapeU>() as u64;
         let layout = gpu
@@ -322,19 +330,13 @@ impl Mesh {
             pipe,
             ubuf,
             group,
-            buf: gpu.empty(label, wgpu::BufferUsages::VERTEX, 48),
+            buf: DynBuf::new(gpu, label, wgpu::BufferUsages::VERTEX, 48),
             count: 0,
         }
     }
 
     fn set(&mut self, gpu: &Gpu, verts: &[Vertex]) {
-        self.buf = gpu.buffer(
-            "shapes",
-            wgpu::BufferUsages::VERTEX,
-            bytemuck::cast_slice(verts),
-            48,
-        );
-        self.count = verts.len() as u32;
+        self.count = self.buf.write_slice(gpu, verts);
     }
 
     fn prepare(&self, cx: &Prepare<'_>, lift: f32, fade: f32) {
@@ -358,7 +360,7 @@ impl Mesh {
         }
         pass.set_pipeline(&self.pipe);
         pass.set_bind_group(2, &self.group, &[]);
-        pass.set_vertex_buffer(0, self.buf.slice(..));
+        pass.set_vertex_buffer(0, self.buf.slice());
         pass.draw(0..self.count, 0..1);
         crate::gfx::count_draws(1);
     }
@@ -394,16 +396,12 @@ impl Areas {
 
     pub fn set(&mut self, gpu: &Gpu, areas: &[Area]) {
         self.fill.set(gpu, &area_mesh(areas));
-        let walls: Vec<Volume> = areas
-            .iter()
-            .map(|a| Volume {
-                rings: a.rings.clone(),
-                floor_m: 0.0,
-                ceiling_m: self.curtain_m,
-                colour: [a.outline[0], a.outline[1], a.outline[2], a.outline[3] * 0.3],
-            })
-            .collect();
-        self.curtain.set(gpu, &shells(&walls, false));
+        let mut curtain = Vec::new();
+        for a in areas {
+            let colour = [a.outline[0], a.outline[1], a.outline[2], a.outline[3] * 0.3];
+            push_shell(&mut curtain, &a.rings, 0.0, self.curtain_m, colour, false);
+        }
+        self.curtain.set(gpu, &curtain);
         let lines: Vec<Line> = areas
             .iter()
             .filter(|a| a.width > 0.0 && a.outline[3] > 0.0)

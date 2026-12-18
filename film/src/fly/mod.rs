@@ -74,6 +74,7 @@ struct Gfx {
     gpu: gpu::Gpu,
     surface: Surface,
     picture: wgpu::TextureView,
+    grade_bind: wgpu::BindGroup,
     size: [u32; 2],
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
@@ -118,6 +119,8 @@ struct Fly {
     out: Option<play::Out>,
     score: Option<music::Score>,
     lights_on: bool,
+    bodies: Vec<Body>,
+    particles: Vec<Particle>,
 }
 
 /// The shot the flight is flown over: the valley, its town, a road with lorries, chimney smoke.
@@ -177,12 +180,32 @@ pub fn run(launch: &window::Launch) -> Result<(), String> {
             out: None,
             score: None,
             lights_on: false,
+            bodies: Vec::new(),
+            particles: Vec::new(),
         })
     })
 }
 
 fn picture(gpu: &gpu::Gpu, size: [u32; 2]) -> wgpu::TextureView {
     gpu::texture(&gpu.device, "fly picture", size, 1, FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING)
+}
+
+fn grade_bind(
+    gpu: &gpu::Gpu,
+    layout: &wgpu::BindGroupLayout,
+    buffer: &wgpu::Buffer,
+    picture: &wgpu::TextureView,
+    sampler: &wgpu::Sampler,
+) -> wgpu::BindGroup {
+    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("fly grade"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(picture) },
+            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(sampler) },
+        ],
+    })
 }
 
 /// Opens the world and streams it in, off the window's thread, and looks
@@ -431,6 +454,7 @@ impl Game for Fly {
         });
         let painter = Painter::new(&gpu.device, surface.format());
         let pic = picture(&gpu, size);
+        let grade_bind = grade_bind(&gpu, &layout, &buffer, &pic, &sampler);
         let (send, arrive) = channel();
         let g2 = gpu.clone();
         std::thread::Builder::new()
@@ -440,7 +464,7 @@ impl Game for Fly {
             })
             .map_err(|e| e.to_string())?;
         self.arrive = Some(arrive);
-        self.gfx = Some(Gfx { gpu, surface, picture: pic, size, pipeline, layout, sampler, buffer, painter });
+        self.gfx = Some(Gfx { gpu, surface, picture: pic, grade_bind, size, pipeline, layout, sampler, buffer, painter });
         Ok(())
     }
 
@@ -451,6 +475,7 @@ impl Game for Fly {
             }
             g.size = g.surface.size();
             g.picture = picture(&g.gpu, g.size);
+            g.grade_bind = grade_bind(&g.gpu, &g.layout, &g.buffer, &g.picture, &g.sampler);
         }
     }
 
@@ -593,9 +618,9 @@ impl Game for Fly {
             };
         }
         let flying = self.phase == Phase::Fly;
-        let mut bodies: Vec<Body> = Vec::new();
-        let mut particles: Vec<Particle> = Vec::new();
-        self.air.draw(&mut bodies, &mut particles, flying, flying);
+        self.bodies.clear();
+        self.particles.clear();
+        self.air.draw(&mut self.bodies, &mut self.particles, flying, flying);
         // the water: open by the ships, ice elsewhere
         let eye = self.view.eye;
         let water = self.air.harbour.map_or(0.0, |h| 1.0 - ease((Vec2::new(eye.x - h.x, eye.z - h.z).length() - 4000.0) / 3000.0));
@@ -624,7 +649,7 @@ impl Game for Fly {
         land.fx.pulse = pulse * 0.6;
         land.fx.flash = (self.weather.bolt / 3.0).clamp(0.0, 1.0);
         land.fx.cloud_cover = (0.45 + 0.5 * self.weather.storm()).min(1.0);
-        land.live(&g.picture, g.size, &Live { eye: c.eye, look: c.look, up: c.up, fov: c.fov, t: self.real, bodies: &bodies, particles: &particles, flash, sky, water: Some(water) });
+        land.live(&g.picture, g.size, &Live { eye: c.eye, look: c.look, up: c.up, fov: c.fov, t: self.real, bodies: &self.bodies, particles: &self.particles, flash, sky, water: Some(water) });
         let pt = self.pt;
         let (film, bars, sepia, fade) = match self.phase {
             Phase::Loading => (1.0, 0.0, 0.3, 1.0),
@@ -637,15 +662,6 @@ impl Game for Fly {
         let tint = crate::stage::SEPIA;
         let gr = grade::Grade { res: [w, hh], time: self.real, fade, sepia, flash: self.weather.bolt * 0.04, bars, film, tint: [tint[0], tint[1], tint[2], 0.0] };
         g.gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&gr));
-        let bind = g.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("fly grade"),
-            layout: &g.layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: g.buffer.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&g.picture) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&g.sampler) },
-            ],
-        });
         let Some(frame) = g.surface.frame(&g.gpu).map_err(|e| e.0)? else {
             ctx.retry_later();
             return Ok(());
@@ -694,7 +710,7 @@ impl Game for Fly {
                 multiview_mask: None,
             });
             pass.set_pipeline(&g.pipeline);
-            pass.set_bind_group(0, &bind, &[]);
+            pass.set_bind_group(0, &g.grade_bind, &[]);
             pass.draw(0..3, 0..1);
         }
         g.painter.draw(&g.gpu, &mut encoder, (&frame.view, size), None, &[&paint]);

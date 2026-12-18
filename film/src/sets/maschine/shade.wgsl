@@ -102,6 +102,9 @@ fn shade(p: vec3<f32>, rd: vec3<f32>, n: vec3<f32>, mt: Mat, l: Look) -> vec3<f3
     return diffuse + refl + rim * 0.12 * occ + kick * 0.5 + mt.glow;
 }
 
+// How far the ray went before it met the set (far: nothing), for focus.
+var<private> HIT: f32 = 1e4;
+
 fn render(fc: vec2<f32>) -> vec3<f32> {
     let l = look();
     let uv = (fc - 0.5 * u.res) / u.res.y * vec2<f32>(1.0, -1.0);
@@ -127,25 +130,13 @@ fn render(fc: vec2<f32>) -> vec3<f32> {
             c = mix(c, bp, l.blueprint);
         }
     } else if (l.blueprint > 0.0) {
-        let g = abs(fract(fc / 24.0) - 0.5);
+        let g = abs(fract(bp_grid(fc)) - 0.5);
         let grid = smoothstep(0.47, 0.5, max(g.x, g.y));
         c = mix(c, vec3<f32>(0.08, 0.2, 0.45) + grid * 0.12, l.blueprint);
     }
+    // Fields, waves, clouds: glow in front of whatever the ray met.
     let v = vol(l.eye, rd, min(h.x, 60.0));
     c = c * (1.0 - clamp(v.a, 0.0, 1.0)) + v.rgb;
+    HIT = select(1e4, h.x, h.y >= 0.0);
     return c;
-}
-
-@fragment
-fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-    T = u.t;
-    LEN = u.len;
-    B = u.t * u.bpm / 60.0;
-    BAR = B / 4.0;
-    // 2x2 supersampling on the edges is too dear; one ray, then a soft
-    // tone curve and a touch of grain.
-    var c = render(frag.xy);
-    c = aces(c * 1.1);
-    c += (hash(vec3<f32>(frag.xy, u.t)) - 0.5) * 0.015;
-    return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

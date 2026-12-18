@@ -932,24 +932,18 @@ impl Scene for Gfx {
         frame: &FrameDesc,
         dt: f32,
     ) {
-        let mut shown: Vec<usize> = frame
-            .looks
-            .iter()
-            .filter_map(|l| {
-                if let Kind::City(c) = l.0 {
-                    Some(c)
-                } else {
-                    None
-                }
-            })
-            .collect();
-        shown.sort_unstable();
-        shown.dedup();
-        for c in shown {
-            if let (Some(sim), Some(city)) =
-                (self.traffic.sims.get_mut(c), self.traffic.cities.get(c))
+        let mut seen = 0u64;
+        for &(kind, _) in &frame.looks {
+            if let Kind::City(c) = kind
+                && c < 64
+                && (seen & (1u64 << c)) == 0
             {
-                sim.advance(city, dt);
+                seen |= 1u64 << c;
+                if let (Some(sim), Some(city)) =
+                    (self.traffic.sims.get_mut(c), self.traffic.cities.get(c))
+                {
+                    sim.advance(city, dt);
+                }
             }
         }
     }

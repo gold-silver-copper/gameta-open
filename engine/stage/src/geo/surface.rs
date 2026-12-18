@@ -7,7 +7,9 @@
 
 use super::{Feed, GeoGpu, GeoLayer, Prepare, depth};
 use crate::assets::{self, Texture};
-use crate::gfx::{Gpu, PipeDesc, entries, halves, sampler_entry, texture_entry, uniform_entry};
+use crate::gfx::{
+    Gpu, PipeDesc, entries, halves, linear_sampler, sampler_entry, texture_entry, uniform_entry,
+};
 use bytemuck::{Pod, Zeroable};
 use std::any::Any;
 use std::sync::Arc;
@@ -285,12 +287,7 @@ impl Surface {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<SurfaceU>() as u64,
         );
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let sampler = linear_sampler(gpu, true);
         let pl = geo.pipeline_layout(gpu, "surface", &[&layout]);
         let module = super::shaders().module(gpu, "geo::surface");
         let pipe = gpu.pipeline(PipeDesc {

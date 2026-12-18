@@ -52,6 +52,7 @@ pub fn place(
     taken: &[Rect],
 ) -> Vec<(usize, Rect)> {
     let unit = size[1] as f32 / 1080.0;
+    let (vp, eye) = view.matrices(f64::from(size[0]) / f64::from(size[1].max(1)));
     let mut order: Vec<usize> = (0..labels.len()).collect();
     order.sort_by(|a, b| {
         let pa = labels.get(*a).map(|l| l.priority).unwrap_or(0.0);
@@ -62,7 +63,7 @@ pub fn place(
     let mut out = Vec::new();
     for i in order {
         let Some(l) = labels.get(i) else { continue };
-        let Some([x, y]) = view.screen(size, l.lat, l.lon, l.alt_m) else {
+        let Some([x, y]) = view.screen_with(&vp, eye, size, l.lat, l.lon, l.alt_m) else {
             continue;
         };
         let w = l.text.chars().count() as f32 * 6.0 * l.size * unit;

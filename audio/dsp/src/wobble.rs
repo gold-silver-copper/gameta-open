@@ -428,11 +428,19 @@ impl Chain {
     }
 
     /// One sample of this channel's voice, its oscillators at `hz`.
-    fn run(&mut self, p: &Patch, t: &Tuning, rate: f32, hz: f32) -> f32 {
+    /// When `peer` is given, copies filter coefficients already tuned for this sample.
+    fn run(
+        &mut self,
+        p: &Patch,
+        t: &Tuning,
+        rate: f32,
+        hz: f32,
+        apart: (f32, f32),
+        peer: Option<&Chain>,
+    ) -> f32 {
         // What speaks.
-        let apart = (p.detune / 1200.0).exp2();
         let mut saws = 0.0;
-        for (saw, tuning) in self.saws.iter_mut().zip([1.0, apart, 1.0 / apart]) {
+        for (saw, tuning) in self.saws.iter_mut().zip([1.0, apart.0, apart.1]) {
             saw.advance(rate, hz * tuning);
             saws += saw.saw();
         }
@@ -446,8 +454,14 @@ impl Chain {
 
         // The mouth's filter.
         let [flat, peaked] = &mut self.low;
-        flat.set(&[t.cutoff, FLAT_Q]);
-        peaked.set(&[t.cutoff, p.resonance]);
+        if let Some(other) = peer {
+            let [of, op] = &other.low;
+            flat.tuned_as(of);
+            peaked.tuned_as(op);
+        } else {
+            flat.set(&[t.cutoff, FLAT_Q]);
+            peaked.set(&[t.cutoff, p.resonance]);
+        }
         let low = peaked.outputs(flat.outputs(spoken + breath).low).low;
 
         // The drive, and the body under it, clean.
@@ -459,16 +473,29 @@ impl Chain {
         // loud as its Q at its centre: divided out, each is as loud as the
         // sound there.)
         let mut throat = 0.0;
-        for (formant, centre) in self.formants.iter_mut().zip(t.centres) {
-            formant.set(&[centre, FORMANT_Q]);
-            throat += formant.outputs(driven).band / FORMANT_Q;
+        if let Some(other) = peer {
+            for (formant, of) in self.formants.iter_mut().zip(&other.formants) {
+                formant.tuned_as(of);
+                throat += formant.outputs(driven).band / FORMANT_Q;
+            }
+        } else {
+            for (formant, centre) in self.formants.iter_mut().zip(t.centres) {
+                formant.set(&[centre, FORMANT_Q]);
+                throat += formant.outputs(driven).band / FORMANT_Q;
+            }
         }
         let voiced = driven + p.body.max(0.0) * chest + t.vowel * VOWEL * throat;
 
         // The filter after it, and its ceiling.
         let [first, second] = &mut self.after;
-        first.set(&[t.after, p.after_q]);
-        second.tuned_as(first);
+        if let Some(other) = peer {
+            let [oa, _] = &other.after;
+            first.tuned_as(oa);
+            second.tuned_as(oa);
+        } else {
+            first.set(&[t.after, p.after_q]);
+            second.tuned_as(first);
+        }
         let after = second.outputs(first.outputs(voiced).low).low;
         ceiling(self.floor.high(after))
     }
@@ -516,6 +543,14 @@ pub struct Wobble {
     handing: bool,
     /// How much louder the mouth makes the voice now ([`Patch::open`]).
     lift: Smoother,
+    /// Precomputed patch/rate ratios so `sample` avoids redundant transcendentals.
+    octave_scale: f32,
+    unison: [f32; 2],
+    apart: (f32, f32),
+    handoff_fall: f32,
+    cutoff_log: (f32, f32),
+    formants_log: [(f32, f32); 2],
+    after_log: (f32, f32),
 }
 
 /// Frames a note let go of before its attack has spoken still sound, so a
@@ -524,6 +559,13 @@ const ATTACK_HEARD: f32 = 3.0 * SPEAK;
 
 impl Wobble {
     pub fn new(rate: f32, patch: Patch) -> Wobble {
+        let half = 0.5 * patch.unison / 1200.0;
+        let apart = (patch.detune / 1200.0).exp2();
+        let log_pair = |shut: f32, open: f32| {
+            let s = shut.max(1.0);
+            (s, (open.max(1.0) / s).log2())
+        };
+        let ((shut_a, shut_b), (open_a, open_b)) = patch.formants;
         Wobble {
             rate,
             patch,
@@ -551,6 +593,13 @@ impl Wobble {
             handed: 0.0,
             handing: false,
             lift: Smoother::new(rate, FOLLOW, 1.0),
+            octave_scale: patch.octave.exp2(),
+            unison: [(-half).exp2(), half.exp2()],
+            apart: (apart, 1.0 / apart),
+            handoff_fall: (-1.0 / (HANDOFF * rate)).exp(),
+            cutoff_log: log_pair(patch.cutoff.0, patch.cutoff.1),
+            formants_log: [log_pair(shut_a, open_a), log_pair(shut_b, open_b)],
+            after_log: log_pair(patch.after.0, patch.after.1),
         }
     }
 
@@ -768,21 +817,17 @@ impl Wobble {
             self.hz.next(self.to)
         };
         let note = note * self.push;
-        let hz = note * p.octave.exp2();
+        let hz = note * self.octave_scale;
 
         // (A frequency between two is their geometric middle: half open is
         // half way in pitch.)
-        let between =
-            |shut: f32, open: f32| shut.max(1.0) * (open.max(1.0) / shut.max(1.0)).powf(mouth);
-        let ((shut_a, shut_b), (open_a, open_b)) = p.formants;
+        let between = |(base, log_ratio): (f32, f32)| base * (mouth * log_ratio).exp2();
+        let [fa, fb] = self.formants_log;
         let nyquist = 0.45 * self.rate;
         let tuning = Tuning {
-            cutoff: between(p.cutoff.0, p.cutoff.1).min(nyquist),
-            centres: [
-                between(shut_a, open_a).min(nyquist),
-                between(shut_b, open_b).min(nyquist),
-            ],
-            after: between(p.after.0, p.after.1).min(nyquist),
+            cutoff: between(self.cutoff_log).min(nyquist),
+            centres: [between(fa).min(nyquist), between(fb).min(nyquist)],
+            after: between(self.after_log).min(nyquist),
             index: lerp(p.index.0, p.index.1, mouth),
             vowel: lerp(
                 p.throat.clamp(0.0, 1.0),
@@ -790,10 +835,17 @@ impl Wobble {
                 p.talk.clamp(0.0, 1.0) * mouth,
             ),
         };
-        let half = 0.5 * p.unison / 1200.0;
+        let [unison_l, unison_r] = self.unison;
         let [left, right] = &mut self.chains;
-        let a = left.run(&p, &tuning, self.rate, hz * (-half).exp2());
-        let b = right.run(&p, &tuning, self.rate, hz * half.exp2());
+        let a = left.run(&p, &tuning, self.rate, hz * unison_l, self.apart, None);
+        let b = right.run(
+            &p,
+            &tuning,
+            self.rate,
+            hz * unison_r,
+            self.apart,
+            Some(&*left),
+        );
         let (middle, side) = (0.5 * (a + b), 0.5 * (a - b));
         let side = self.wide.iter_mut().fold(side, |x, w| w.outputs(x).high);
 
@@ -821,7 +873,7 @@ impl Wobble {
             self.handed = self.mouth - asked;
             self.handing = false;
         }
-        self.handed *= (-1.0 / (HANDOFF * self.rate)).exp();
+        self.handed *= self.handoff_fall;
         if self.handed.abs() < 1e-6 {
             self.handed = 0.0;
         }

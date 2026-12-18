@@ -6,8 +6,8 @@
 use super::surface::Grid;
 use super::{Feed, GeoGpu, GeoLayer, Prepare};
 use crate::gfx::{
-    Gpu, PipeDesc, additive, entries, halves, sampler_entry, storage_entry, texture_entry,
-    uniform_entry,
+    Gpu, PipeDesc, additive, entries, halves, linear_sampler, sampler_entry, storage_entry,
+    texture_entry, uniform_entry,
 };
 use bytemuck::{Pod, Zeroable};
 use std::any::Any;
@@ -91,12 +91,7 @@ impl Wind {
             bytemuck::cast_slice(&vec![[0f32; 4]; MAX as usize]),
             16,
         );
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let sampler = linear_sampler(gpu, true);
         Wind {
             step,
             pipe,

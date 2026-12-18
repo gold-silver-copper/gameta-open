@@ -24,12 +24,7 @@ use std::time::{Duration, Instant};
 use view::Eye;
 use wgpu::util::DeviceExt;
 
-pub use dynamic::{Bent, BentVertex, FxVertex};
-#[cfg(test)]
-pub use rocks::drawn_rock_point;
-pub use town::Hidden;
-/// Plants are drawn out to this distance (m).
-pub const PLANT_REACH: f32 = plants::REACH;
+pub use dynamic::FxVertex;
 
 const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// The scene's samples per pixel. wgpu's GL backend cannot read a multisampled texture in a
@@ -70,11 +65,6 @@ impl Vertex {
     #[cfg(test)]
     pub fn pos(&self) -> [f32; 3] {
         self.pos
-    }
-
-    #[cfg(test)]
-    pub fn alpha(&self) -> u8 {
-        self.colour[3]
     }
 }
 
@@ -178,23 +168,12 @@ pub enum Done {
     PlantsLost,
 }
 
-/// What one frame draws from: the eye, and this frame's simulated things (world-space
-/// triangles, three vertices each) and blended effects.
+/// What one frame draws from: the eye, carried meshes and blended effects.
 pub struct View<'a> {
     pub eye: Eye,
-    pub solids: &'a [Vertex],
     /// Meshes carried by bodies, kept on the GPU and placed there.
     pub carried: &'a [crate::sets::borrego::look::Placed],
-    /// Skins and figures, kept on the GPU at rest and bent there.
-    pub bent: &'a [Bent],
     pub effects: &'a [FxVertex],
-    /// Flat shapes and text over the finished frame.
-    pub overlay: &'a gpu::Paint,
-    /// The town's furniture the simulation draws instead of the standing drawing.
-    pub hidden: Hidden<'a>,
-    /// Trampled plants' stems, drawn instead of the plants they belong to.
-    pub stems: &'a [crate::sets::borrego::brush::StemDraw],
-    pub trampled: &'a std::collections::HashSet<borrego_world::PlantKey>,
 }
 
 pub struct Renderer {
@@ -215,7 +194,6 @@ pub struct Renderer {
     rocks: rocks::Rocks,
     dynamic: dynamic::Dynamic,
     town: town::TownDraw,
-    overlay: gpu::Painter,
     world: Arc<World>,
     jobs: jobs::Jobs<Done>,
     /// When the renderer started: plants sway and air shimmers by it.
@@ -348,6 +326,7 @@ impl Kit<'_> {
 }
 
 /// How the game's device is opened: wgpu's default limits and no optional features.
+#[cfg(test)]
 pub fn options() -> gpu::Options {
     gpu::Options {
         label: "borrego",
@@ -551,7 +530,6 @@ impl Renderer {
         let rocks = rocks::Rocks::new(&kit);
         let dynamic = dynamic::Dynamic::new(&kit);
         let town = town::TownDraw::new(&kit, &world);
-        let overlay = gpu::Painter::new(&device, out_format);
         let targets = Targets::new(&device, &tonemap_bgl, &frame_buf, size, samples);
         let jobs = jobs::Jobs::new().map_err(|e| format!("cannot start worker threads: {e}"))?;
         Ok(Self {
@@ -571,15 +549,10 @@ impl Renderer {
             rocks,
             dynamic,
             town,
-            overlay,
             world,
             jobs,
             born: Instant::now(),
         })
-    }
-
-    pub fn device(&self) -> &wgpu::Device {
-        &self.gpu.device
     }
 
     pub fn resize(&mut self, size: (u32, u32)) {
@@ -669,35 +642,35 @@ impl Renderer {
         let cascades = cascades(&view.eye, aspect, self.light.sun);
         let wind = self.world.wind();
         // Clip planes of each pass: the view, then each cascade.
-        let passes: Vec<Frustum> = std::iter::once(view_proj)
-            .chain(cascades.iter().map(|c| c.view_proj))
-            .map(Frustum::sides)
-            .collect();
+        let [c0, c1, c2, c3] = cascades;
+        let [p0, p1, p2, p3, p4] = [
+            Frustum::sides(view_proj),
+            Frustum::sides(c0.view_proj),
+            Frustum::sides(c1.view_proj),
+            Frustum::sides(c2.view_proj),
+            Frustum::sides(c3.view_proj),
+        ];
+        let passes = [p0, p1, p2, p3, p4];
         // A caster under four texels across leaves no shadow worth its cost.
-        let smallest = std::iter::once(0.0).chain(cascades.iter().map(|c| 4.0 * c.texel));
-        let plant_passes: Vec<(Frustum, f32)> = passes.iter().copied().zip(smallest).collect();
-        self.plants.prepare(
-            &self.gpu,
-            view.eye.pos,
-            &plant_passes,
-            view.stems,
-            view.trampled,
-        );
+        let plant_passes = [
+            (p0, 0.0),
+            (p1, 4.0 * c0.texel),
+            (p2, 4.0 * c1.texel),
+            (p3, 4.0 * c2.texel),
+            (p4, 4.0 * c3.texel),
+        ];
+        self.plants.prepare(&self.gpu, view.eye.pos, &plant_passes);
         self.rocks.prepare(&self.gpu, view.eye.pos, &plant_passes);
-        self.dynamic.prepare(
-            &self.gpu,
-            view.solids,
-            view.carried,
-            view.bent,
-            view.effects,
-        );
+        self.dynamic.prepare(&self.gpu, view.carried, view.effects);
         self.town
-            .prepare(&self.gpu.device, view.eye.pos, &passes, view.hidden);
-        let texels: Vec<(Frustum, f32)> = passes
-            .iter()
-            .copied()
-            .zip(std::iter::once(0.0).chain(cascades.iter().map(|c| c.texel)))
-            .collect();
+            .prepare(&self.gpu.device, view.eye.pos, &passes, (&[], &[], 0));
+        let texels = [
+            (p0, 0.0),
+            (p1, c0.texel),
+            (p2, c1.texel),
+            (p3, c2.texel),
+            (p4, c3.texel),
+        ];
         self.terrain.prepare(&self.gpu, &texels);
         let l = &self.light;
         let uniform = FrameUniform {
@@ -816,13 +789,6 @@ impl Renderer {
             pass.set_bind_group(0, &self.targets.tonemap_bg, &[]);
             pass.draw(0..3, 0..1);
         }
-        self.overlay.draw(
-            &self.gpu,
-            &mut enc,
-            (target, [self.size.0, self.size.1]),
-            None,
-            &[view.overlay],
-        );
         self.gpu.queue.submit([enc.finish()])
     }
 }

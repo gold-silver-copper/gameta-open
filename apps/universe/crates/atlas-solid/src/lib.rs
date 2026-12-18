@@ -120,12 +120,20 @@ pub struct Frame<'a> {
     pub tint: [f32; 3],
 }
 
+fn stage_into(data: &[f32], out: &mut [f32]) {
+    let n = data.len().min(out.len());
+    if let (Some(dst), Some(src)) = (out.get_mut(..n), data.get(..n)) {
+        dst.copy_from_slice(src);
+    }
+    if let Some(tail) = out.get_mut(n..) {
+        tail.fill(0.);
+    }
+}
+
 /// The state as the shader reads it: `data`, then zeros, [`DATA`] floats in all.
 pub fn staged(data: &[f32]) -> Vec<f32> {
     let mut out = vec![0.; DATA];
-    for (o, v) in out.iter_mut().zip(data) {
-        *o = *v;
-    }
+    stage_into(data, &mut out);
     out
 }
 
@@ -239,14 +247,17 @@ fn halton(mut i: u32, b: u32) -> f32 {
 }
 
 pub struct Renderer {
-    /// Each scene's source, and its pipeline once it has been drawn.
-    sources: Vec<String>,
+    /// Each scene's source until its pipeline is compiled.
+    sources: Vec<Option<String>>,
     pipelines: Vec<Option<wgpu::RenderPipeline>>,
     layout: wgpu::BindGroupLayout,
     resolve: wgpu::RenderPipeline,
     finish: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
     data: wgpu::Buffer,
+    stage: Vec<f32>,
+    last_data: Vec<f32>,
+    data_uploaded: bool,
     bind: wgpu::BindGroup,
     post: wgpu::Buffer,
     post_layout: wgpu::BindGroupLayout,
@@ -254,7 +265,7 @@ pub struct Renderer {
     sized: Option<Sized>,
     /// Which history the last frame left, and what it drew (None: start over).
     into: bool,
-    last: Option<(u32, Vec<f32>, Camera)>,
+    last: Option<(u32, Camera)>,
     /// Frames gathered since the picture last changed.
     gathered: u32,
     frame: u32,
@@ -301,8 +312,8 @@ impl Renderer {
         scenes: &[(&str, &str)],
     ) -> Self {
         use wgpu::BufferUsages as B;
-        let sources: Vec<String> = (0..scenes.len())
-            .filter_map(|i| shader(palette, scenes, i))
+        let sources: Vec<Option<String>> = (0..scenes.len())
+            .filter_map(|i| shader(palette, scenes, i).map(Some))
             .collect();
         let layout = gpu
             .device
@@ -378,6 +389,9 @@ impl Renderer {
             finish,
             uniform,
             data,
+            stage: vec![0.; DATA],
+            last_data: Vec::new(),
+            data_uploaded: false,
             bind,
             post,
             post_layout,
@@ -419,13 +433,14 @@ impl Renderer {
         // The scene's pipeline, made the first time it is drawn.
         let scene = frame.scene as usize;
         if let (Some(slot @ None), Some(source)) =
-            (self.pipelines.get_mut(scene), self.sources.get(scene))
+            (self.pipelines.get_mut(scene), self.sources.get_mut(scene))
+            && let Some(source) = source.take()
         {
             let module = gpu
                 .device
                 .create_shader_module(wgpu::ShaderModuleDescriptor {
                     label: Some("solid"),
-                    source: wgpu::ShaderSource::Wgsl(source.as_str().into()),
+                    source: wgpu::ShaderSource::Wgsl(source.into()),
                 });
             *slot = Some(gpu::post::pipeline(
                 &gpu.device,
@@ -436,27 +451,36 @@ impl Renderer {
                 HIST.into(),
             ));
         }
-        let Some(Some(pipeline)) = self.pipelines.get(scene) else {
+        if self.pipelines.get(scene).is_none_or(Option::is_none) {
             return;
-        };
-        let pipeline = pipeline.clone();
+        }
         let resized = self.sized.as_ref().is_none_or(|s| s.size != size);
         if resized {
             self.make(gpu, size);
             self.last = None;
         }
-        let Some(s) = &self.sized else { return };
-        let same = self.last.as_ref().is_some_and(|(scene, data, camera)| {
-            *scene == frame.scene && data.as_slice() == frame.data && *camera == frame.camera
-        });
-        let fresh_start = self
-            .last
-            .as_ref()
-            .is_none_or(|(scene, _, _)| *scene != frame.scene);
+        let data_same = self.data_uploaded && self.last_data.as_slice() == frame.data;
+        let same = data_same
+            && self
+                .last
+                .is_some_and(|(s, camera)| s == frame.scene && camera == frame.camera);
+        let fresh_start = self.last.is_none_or(|(s, _)| s != frame.scene);
         self.gathered = if same { self.gathered + 1 } else { 0 };
-        if !same {
-            self.last = Some((frame.scene, frame.data.to_vec(), frame.camera));
+        if !data_same {
+            self.last_data.clear();
+            self.last_data.extend_from_slice(frame.data);
+            stage_into(frame.data, &mut self.stage);
+            gpu.queue
+                .write_buffer(&self.data, 0, bytemuck::cast_slice(&self.stage));
+            self.data_uploaded = true;
         }
+        if !same {
+            self.last = Some((frame.scene, frame.camera));
+        }
+        let Some(Some(pipeline)) = self.pipelines.get(scene) else {
+            return;
+        };
+        let Some(s) = &self.sized else { return };
         self.frame = self.frame.wrapping_add(1);
         let k = self.frame % 16 + 1;
         let jit = [halton(k, 2) - 0.5, halton(k, 3) - 0.5];
@@ -474,8 +498,6 @@ impl Renderer {
         };
         gpu.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&u));
-        gpu.queue
-            .write_buffer(&self.data, 0, bytemuck::cast_slice(&staged(frame.data)));
         let fresh = if fresh_start {
             1.
         } else if same {
@@ -497,7 +519,7 @@ impl Renderer {
         {
             let mut pass = clear_pass(encoder, "solid march", &s.march);
             pass.set_viewport(0., 0., src[0] as f32, src[1] as f32, 0., 1.);
-            pass.set_pipeline(&pipeline);
+            pass.set_pipeline(pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.draw(0..3, 0..1);
         }

@@ -40,18 +40,6 @@ impl Instance {
     }
 }
 
-/// Where the shape point `local` of `rock` is drawn: `plant_place` in
-/// plant_place.wgsl for the rock's instance.
-#[cfg(test)]
-pub fn drawn_rock_point(rock: &Rock, local: Vec3) -> Vec3 {
-    let i = Instance::of(rock);
-    let [x, y, z, turn] = i.a;
-    let [scale, wide, ..] = i.b;
-    let v = local * Vec3::new(wide, 1.0, wide);
-    let (s, c) = turn.sin_cos();
-    Vec3::new(x, y, z) + Vec3::new(c * v.x - s * v.z, v.y, s * v.x + c * v.z) * scale
-}
-
 /// The rocks near where the eye was.
 pub fn gather(world: &World, at: Vec2) -> Vec<Rock> {
     world
@@ -69,6 +57,9 @@ pub struct Rocks {
     placed: Vec<(usize, Instance, Vec3, f32)>,
     /// Per pass, the view first: each shape's run of instances.
     draws: Vec<Vec<(usize, Range<u32>)>>,
+    /// Scratch buffers reused across frames to avoid per-frame allocations.
+    all: Vec<Instance>,
+    by_shape: Vec<Vec<Instance>>,
     pipeline: wgpu::RenderPipeline,
     shadow_pipeline: wgpu::RenderPipeline,
 }
@@ -136,10 +127,12 @@ impl Rocks {
                 bytemuck::cast_slice(&indices),
                 wgpu::BufferUsages::INDEX,
             ),
+            by_shape: (0..parts.len()).map(|_| Vec::new()).collect(),
             parts,
             instances: gpu::Dynamic::new("rock instances", wgpu::BufferUsages::VERTEX),
             placed: Vec::new(),
             draws: Vec::new(),
+            all: Vec::new(),
             pipeline,
             shadow_pipeline,
         }
@@ -159,31 +152,33 @@ impl Rocks {
 
     /// Lays out this frame's instances for each pass, as the plants do.
     pub fn prepare(&mut self, gpu: &gpu::Gpu, eye: Vec3, passes: &[(Frustum, f32)]) {
-        let mut all = Vec::new();
-        self.draws.clear();
-        let mut by_shape: Vec<Vec<Instance>> = self.parts.iter().map(|_| Vec::new()).collect();
-        for (planes, smallest) in passes {
+        self.all.clear();
+        for list in &mut self.draws {
+            list.clear();
+        }
+        if self.draws.len() < passes.len() {
+            self.draws.resize_with(passes.len(), Vec::new);
+        }
+        for ((planes, smallest), draws) in passes.iter().zip(&mut self.draws) {
             for (shape, instance, at, size) in &self.placed {
                 let reach = Vec3::splat(*size * 1.6);
                 if 2.0 * size >= *smallest
                     && at.distance(eye) < SEEN_PER_METRE * size
                     && planes.sees_box(*at - reach, *at + reach)
-                    && let Some(list) = by_shape.get_mut(*shape)
+                    && let Some(list) = self.by_shape.get_mut(*shape)
                 {
                     list.push(*instance);
                 }
             }
-            let mut draws = Vec::new();
-            for (shape, list) in by_shape.iter_mut().enumerate() {
+            for (shape, list) in self.by_shape.iter_mut().enumerate() {
                 if !list.is_empty() {
-                    let start = all.len() as u32;
-                    all.append(list);
-                    draws.push((shape, start..all.len() as u32));
+                    let start = self.all.len() as u32;
+                    self.all.append(list);
+                    draws.push((shape, start..self.all.len() as u32));
                 }
             }
-            self.draws.push(draws);
         }
-        self.instances.write(gpu, bytemuck::cast_slice(&all));
+        self.instances.write(gpu, bytemuck::cast_slice(&self.all));
     }
 
     /// Draws the rocks laid out for pass `index` of the last `prepare`.

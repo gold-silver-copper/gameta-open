@@ -103,6 +103,9 @@ impl Part for Echo {
 
     fn run(&mut self, [xl, xr]: [f32; 2]) -> [f32; 2] {
         glide(&mut self.time, self.target, self.glide);
+        if xl == 0.0 && xr == 0.0 && self.clean() {
+            return [0.0, 0.0];
+        }
         let [ll, lr] = &self.lines;
         // (Read before this frame is written: what was written `time` frames
         // ago is `time - 1` back.)

@@ -13,7 +13,6 @@ fn tree(f: Form) -> bool {
 }
 use glam::{Vec2, Vec3};
 use crate::stage::{Cam, Scene, dolly, ease};
-use std::collections::HashSet;
 use std::sync::{Arc, Once, OnceLock};
 use std::time::Duration;
 use view::Eye;
@@ -152,18 +151,10 @@ impl<P: Plan> Shot<P> {
         self.plan.fill(world, t, length, &mut self.things);
         self.effects.clear();
         war::draw_puffs(&mut self.things.puffs, e.pos, &mut self.effects);
-        let overlay = gpu::Paint::new(gpu::Rect::new(0.0, 0.0, size[0] as f32, size[1] as f32), 1.0);
-        let trampled = HashSet::new();
         let view = View {
             eye: e,
-            solids: &[],
             carried: &self.things.carried,
-            bent: &[],
             effects: &self.effects,
-            overlay: &overlay,
-            hidden: (&[], &[], 0),
-            stems: &[],
-            trampled: &trampled,
         };
         r.draw(&view, target);
         Ok(())
@@ -184,11 +175,6 @@ fn shot(plan: impl Plan + Send + 'static) -> Box<dyn Scene> {
 
 fn ground(world: &World, p: Vec2) -> Vec3 {
     Vec3::new(p.x, world.height(p.x, p.y), p.y)
-}
-
-fn wind(world: &World) -> Vec3 {
-    let w = world.wind();
-    Vec3::new(w.x, 0.0, w.y)
 }
 
 // ---------------------------------------------------------------------------------------------

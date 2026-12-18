@@ -4,7 +4,7 @@
 //! bend with every projection.
 
 use super::{Feed, GeoGpu, GeoLayer, Prepare, depth};
-use crate::gfx::{Gpu, PipeDesc, entries, uniform_entry};
+use crate::gfx::{DynBuf, Gpu, PipeDesc, entries, uniform_entry};
 use bytemuck::{Pod, Zeroable};
 use glam::DVec3;
 use std::any::Any;
@@ -109,7 +109,7 @@ pub struct Polylines {
     pipe: wgpu::RenderPipeline,
     ubuf: wgpu::Buffer,
     group: wgpu::BindGroup,
-    buf: wgpu::Buffer,
+    buf: DynBuf,
     count: u32,
     fed: Option<Arc<Vec<Line>>>,
     /// Lift (share of the camera's distance), width scale.
@@ -149,7 +149,7 @@ impl Polylines {
             pipe,
             ubuf,
             group,
-            buf: gpu.empty("segments", wgpu::BufferUsages::VERTEX, 64),
+            buf: DynBuf::new(gpu, "segments", wgpu::BufferUsages::VERTEX, 64),
             count: 0,
             fed: None,
             lift: 1.5e-4,
@@ -162,13 +162,7 @@ impl Polylines {
     /// Replaces the lines.
     pub fn set(&mut self, gpu: &Gpu, lines: &[Line]) {
         let segs = segments(lines, 1.0);
-        self.buf = gpu.buffer(
-            "segments",
-            wgpu::BufferUsages::VERTEX,
-            bytemuck::cast_slice(&segs),
-            64,
-        );
-        self.count = segs.len() as u32;
+        self.count = self.buf.write_slice(gpu, &segs);
     }
 }
 
@@ -192,7 +186,7 @@ impl GeoLayer for Polylines {
         }
         pass.set_pipeline(&self.pipe);
         pass.set_bind_group(2, &self.group, &[]);
-        pass.set_vertex_buffer(0, self.buf.slice(..));
+        pass.set_vertex_buffer(0, self.buf.slice());
         pass.draw(0..6, 0..self.count);
         crate::gfx::count_draws(1);
     }

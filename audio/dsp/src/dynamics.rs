@@ -27,6 +27,7 @@ pub struct Compressor {
     attack: f32,
     release: f32,
     threshold_db: f32,
+    below_knee: f32,
     slope: f32,
     knee: f32,
     /// The make-up gain now, where it glides to, and how fast.
@@ -57,6 +58,7 @@ impl Compressor {
             attack: 0.0,
             release: 0.0,
             threshold_db: 0.0,
+            below_knee: 0.0,
             slope: 0.0,
             knee: 0.0,
             makeup: 1.0,
@@ -84,9 +86,10 @@ impl Compressor {
     pub fn curve(&self, over: f32) -> f32 {
         let w = self.knee;
         let db = if w <= 0.0 {
-            if over <= 0.0 { 0.0 } else { self.slope * over }
+            if over <= 0.0 { return 1.0; }
+            self.slope * over
         } else if over <= -0.5 * w {
-            0.0
+            return 1.0;
         } else if over < 0.5 * w {
             let into = over + 0.5 * w;
             self.slope * into * into / (2.0 * w)
@@ -110,6 +113,7 @@ impl Part for Compressor {
     fn set(&mut self, p: &[f32]) {
         if let [threshold, ratio, attack, release, knee, makeup, ..] = *p {
             self.threshold_db = threshold;
+            self.below_knee = gain_of(threshold - 0.5 * knee.max(0.0));
             self.slope = 1.0 / ratio.max(1.0) - 1.0;
             self.attack = coef(self.rate, attack);
             self.release = coef(self.rate, release);
@@ -142,7 +146,7 @@ impl Part for Compressor {
             self.env = 0.0;
         }
         glide(&mut self.makeup, self.target, self.glide);
-        let g = if self.slope == 0.0 || self.env == 0.0 {
+        let g = if self.slope == 0.0 || self.env <= self.below_knee {
             self.makeup
         } else {
             let over = 20.0 * self.env.log10() - self.threshold_db;
@@ -339,6 +343,7 @@ crate::restore_fields!(Compressor {
     attack,
     release,
     threshold_db,
+    below_knee,
     slope,
     knee,
     makeup,

@@ -163,6 +163,8 @@ pub struct Renderer {
     frame_bind: wgpu::BindGroup,
     /// The parts drawn.
     items: Vec<Item>,
+    /// Loaded `Key::Cell` coordinates (kept in sync with `items` so `draw` never allocates).
+    cells: std::collections::HashSet<(i32, i32)>,
     /// The parts on their way.
     uploads: gpu::Uploads<Part>,
     /// The pieces in view this frame (kept so no frame allocates them).
@@ -377,6 +379,7 @@ impl Renderer {
             frame_buf,
             frame_bind,
             items: Vec::new(),
+            cells: std::collections::HashSet::new(),
             uploads: gpu::Uploads::new(),
             seen: [Vec::new(), Vec::new()],
             stale: false,
@@ -402,6 +405,9 @@ impl Renderer {
         self.uploads.retain(|p| p.key != key);
         if let Some(n) = self.items.iter().position(|i| i.key == key) {
             let item = self.items.swap_remove(n);
+            if let Key::Cell(a, b) = item.key {
+                self.cells.remove(&(a, b));
+            }
             self.stale = true;
             self.lighting.touched(item.centre, item.radius);
         }
@@ -410,6 +416,7 @@ impl Renderer {
     /// Every part has gone (another town).
     pub fn clear(&mut self, gpu: &Gpu) {
         self.items.clear();
+        self.cells.clear();
         self.uploads = gpu::Uploads::new();
         self.lighting.clear(gpu);
         self.stale = true;
@@ -444,6 +451,9 @@ impl Renderer {
             let (centre, radius) = ball(&drawn);
             self.stale = true;
             self.lighting.touched(centre, radius);
+            if let Key::Cell(a, b) = key {
+                self.cells.insert((a, b));
+            }
             self.items.push(Item {
                 key,
                 vertices,
@@ -570,15 +580,7 @@ impl Renderer {
         let [stone, panes] = &mut self.seen;
         stone.clear();
         panes.clear();
-        // The cells of the land drawn whole: the far land is not drawn under them.
-        let cells: std::collections::HashSet<(i32, i32)> = self
-            .items
-            .iter()
-            .filter_map(|i| match i.key {
-                Key::Cell(a, b) => Some((a, b)),
-                _ => None,
-            })
-            .collect();
+        let cells = &self.cells;
         for (n, item) in self.items.iter().enumerate() {
             if in_view(item.centre, item.radius).is_none() {
                 continue;
@@ -591,7 +593,7 @@ impl Renderer {
                     pieces
                         .iter()
                         .enumerate()
-                        .filter(|(_, p)| crate::world::shown(item.key, p, &cells))
+                        .filter(|(_, p)| crate::world::shown(item.key, p, cells))
                         .filter_map(|(k, p)| {
                             in_view(p.centre, p.radius).map(|near| (near, n as u32, k as u32))
                         }),

@@ -109,13 +109,9 @@ const SETS: [(&str, [&str; 12], [&str; 12]); 7] = [
     ]),
 ];
 
-const CORE: &str = include_str!("../maschine/core.wgsl");
-const SHADE: &str = include_str!("../maschine/shade.wgsl");
 const GLUE: &str = include_str!("glue.wgsl");
 /// The beat every machine turns to.
 const BPM: f32 = 125.0;
-/// The machines are marched at this fraction of the picture's size.
-const SCALE: f32 = 0.5;
 
 /// Where the shot called `name` ("zug.finale") is: its set's place in
 /// SETS and its scene number, if it is a raymarched shot.
@@ -159,26 +155,11 @@ fn rename(src: &str, x: &str) -> String {
     out
 }
 
-/// core.wgsl without its uniform and vertex entry, shade.wgsl without its
-/// fragment entry: the glue brings its own.
-fn base() -> (String, String) {
-    let core = match (CORE.find("struct U {"), CORE.find("var<private> T")) {
-        (Some(a), Some(b)) => format!("{}{}", CORE.get(..a).unwrap_or(""), CORE.get(b..).unwrap_or("")),
-        _ => CORE.to_string(),
-    };
-    let shade = match SHADE.find("@fragment") {
-        Some(a) => SHADE.get(..a).unwrap_or(SHADE).to_string(),
-        None => SHADE.to_string(),
-    };
-    (core, shade)
-}
-
 /// The whole shader for B alone, or A morphing into B: each set they
 /// come from, whole and renamed, and map_A/look_A, map_B/look_B pointing
 /// at the two scenes.
 pub fn shader(a: Option<(usize, usize)>, b: (usize, usize)) -> String {
-    let (core, shade) = base();
-    let mut out = format!("{core}\n");
+    let mut out = format!("{}\n", crate::sets::maschine::CORE_COMMON);
     let mut sets = vec![b.0];
     if let Some(a) = a
         && a.0 != b.0
@@ -202,7 +183,7 @@ pub fn shader(a: Option<(usize, usize)>, b: (usize, usize)) -> String {
     out.push_str(crate::sets::maschine::DISPATCH_NO_VOL);
     out.push_str(GLUE);
     out.push('\n');
-    out.push_str(&shade);
+    out.push_str(crate::sets::maschine::SHADE_COMMON);
     out
 }
 
@@ -221,27 +202,11 @@ struct Uniform {
     pad: [f32; 2],
 }
 
-const BLIT: &str = r#"
-@group(0) @binding(0) var pic: texture_2d<f32>;
-@group(0) @binding(1) var smp: sampler;
-@vertex
-fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { return fullscreen(i); }
-@fragment
-fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
-    let uv = frag.xy * 0.5 / vec2<f32>(textureDimensions(pic));
-    return textureSampleLevel(pic, smp, uv, 0.0);
-}
-"#;
-
 struct Gfx {
     pipeline: wgpu::RenderPipeline,
     buffer: wgpu::Buffer,
     bind: wgpu::BindGroup,
-    format: wgpu::TextureFormat,
-    blit: wgpu::RenderPipeline,
-    blit_layout: wgpu::BindGroupLayout,
-    sampler: wgpu::Sampler,
-    small: Option<(wgpu::TextureView, [u32; 2], wgpu::BindGroup)>,
+    half: crate::sets::maschine::HalfBlit,
 }
 
 /// A raymarched shot of DAS WERK.
@@ -297,47 +262,15 @@ impl crate::stage::Scene for Shot {
             layout: &layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
         });
-        let bmod = gpu::wgsl::module(&gpu.device, "werk blit", &[BLIT]);
-        let blit_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("werk blit"),
-            entries: &[gpu::post::picture(0, true), gpu::post::sampler(1)],
-        });
-        let blit = gpu::post::pipeline(&gpu.device, "werk blit", &blit_layout, &bmod, "fs", format.into());
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        self.gfx = Some(Gfx { pipeline, buffer, bind, format, blit, blit_layout, sampler, small: None });
+        self.gfx = Some(Gfx { pipeline, buffer, bind, half: crate::sets::maschine::HalfBlit::new(gpu, "werk", format) });
         Ok(())
     }
 
     fn draw(&mut self, gpu: &Gpu, target: &wgpu::TextureView, size: [u32; 2], t: f32, length: f32) -> Result<(), String> {
         let Some(g) = &mut self.gfx else { return Ok(()) };
-        let want = size.map(|v| ((v as f32 * SCALE) as u32).max(1));
-        if g.small.as_ref().is_none_or(|s| s.1 != want) {
-            let view = gpu::texture(
-                &gpu.device,
-                "werk small",
-                want,
-                1,
-                g.format,
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            );
-            let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("werk blit"),
-                layout: &g.blit_layout,
-                entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&g.sampler) },
-                ],
-            });
-            g.small = Some((view, want, bind));
-        }
-        let Some((small, _, blit_bind)) = &g.small else { return Ok(()) };
         let morphing = self.morph > 0.0 && t < self.morph;
         let u = Uniform {
-            res: want.map(|v| v as f32),
+            res: crate::sets::maschine::HalfBlit::want(size).map(|v| v as f32),
             t,
             len: length,
             scene: 0.0,
@@ -349,26 +282,7 @@ impl crate::stage::Scene for Shot {
             pad: [0.0; 2],
         };
         gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&u));
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        for (view, pipeline, bind) in [(small, &g.pipeline, &g.bind), (target, &g.blit, blit_bind)] {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("werk"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(pipeline);
-            pass.set_bind_group(0, bind, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        gpu.queue.submit([encoder.finish()]);
+        g.half.draw(gpu, &g.pipeline, &g.bind, target, size);
         Ok(())
     }
 }

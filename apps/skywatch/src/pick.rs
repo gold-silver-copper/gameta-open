@@ -1101,6 +1101,9 @@ impl App {
             .unwrap_or(f64::MAX);
         let mut out: Vec<(Item, (Class, f64))> = Vec::new();
         let scene = self.scene;
+        let (vp, eye) = self
+            .view
+            .matrices(f64::from(scene[0]) / f64::from(scene[1].max(1)));
         let dist = |a: [f32; 2]| ((a[0] - p[0]).powi(2) + (a[1] - p[1]).powi(2)).sqrt();
         for layer in self.pickable_on() {
             // The planes (thousands): only those near the pointer are
@@ -1122,7 +1125,7 @@ impl App {
                         })
                     })
                     .filter_map(|(hex, q, alt)| {
-                        let s = self.view.screen(scene, q.lat, q.lon, *alt)?;
+                        let s = self.view.screen_with(&vp, eye, scene, q.lat, q.lon, *alt)?;
                         (dist(s) <= r).then_some(*hex)
                     })
                     .collect();
@@ -1140,7 +1143,8 @@ impl App {
                         if *alt_m < 1000.0 && ground.is_some_and(|g| !it.near(g, pad)) {
                             continue;
                         }
-                        let Some(s) = self.view.screen(scene, at.lat, at.lon, *alt_m) else {
+                        let Some(s) = self.view.screen_with(&vp, eye, scene, at.lat, at.lon, *alt_m)
+                        else {
                             continue;
                         };
                         let d = dist(s);
@@ -1153,7 +1157,7 @@ impl App {
                         if ground.is_some_and(|g| !it.near(g, pad)) {
                             continue;
                         }
-                        let d = self.line_px(path, p);
+                        let d = self.line_px(path, p, &vp, eye);
                         if d > r * 0.6 {
                             continue;
                         }
@@ -1188,12 +1192,12 @@ impl App {
     }
 
     /// The pixels from `p` to the drawn `path` (its pieces on screen).
-    fn line_px(&self, path: &[LatLon], p: [f32; 2]) -> f32 {
+    fn line_px(&self, path: &[LatLon], p: [f32; 2], vp: &glam::DMat4, eye: glam::DVec3) -> f32 {
         let mut best = f32::MAX;
         let mut last: Option<[f32; 2]> = None;
         let wide = self.scene[0] as f32 * 0.5;
         for q in path {
-            let s = self.view.screen(self.scene, q.lat, q.lon, 0.0);
+            let s = self.view.screen_with(vp, eye, self.scene, q.lat, q.lon, 0.0);
             if let (Some(a), Some(b)) = (last, s)
                 && (a[0] - b[0]).abs() < wide
             {

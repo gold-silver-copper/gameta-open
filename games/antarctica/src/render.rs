@@ -318,6 +318,8 @@ pub struct Renderer {
     tracks: [f32; 4],
     /// Each drawn node's corner and fade, in the land pass's order.
     instances: gpu::Dynamic,
+    inst_scratch: Vec<Instance>,
+    drawn_scratch: Vec<Node>,
     /// What the land's pass draws into, [`SAMPLES`] a pixel: the colour
     /// (resolved into the frame's picture) and the depth.
     color: wgpu::TextureView,
@@ -511,6 +513,8 @@ impl Renderer {
             marked: Default::default(),
             tracks: [0.; 4],
             instances: gpu::Dynamic::new("land instances", wgpu::BufferUsages::VERTEX),
+            inst_scratch: Vec::new(),
+            drawn_scratch: Vec::new(),
             color: color_view(device, format, size),
             depth: gpu::depth::texture(device, size, SAMPLES, wgpu::TextureUsages::empty()),
             format,
@@ -751,8 +755,8 @@ impl Renderer {
         gpu.queue
             .write_buffer(&self.frame, 0, bytemuck::bytes_of(&u));
         // Each node's corner from the eye; nodes outside the view are left out.
-        let mut inst = Vec::with_capacity(nodes.len());
-        let mut drawn = Vec::with_capacity(nodes.len());
+        self.inst_scratch.clear();
+        self.drawn_scratch.clear();
         for &n in nodes {
             let Some(r) = self.resident.get(&n) else {
                 continue;
@@ -763,7 +767,7 @@ impl Renderer {
             if !visible(&vp, off, n.size() as f32, r.low, r.high, k) {
                 continue;
             }
-            inst.push(Instance {
+            self.inst_scratch.push(Instance {
                 offset: [off[0], off[1], off[2], fade(r.born, view.sampled)],
                 anchor: [
                     (cx - origin.0) as f32,
@@ -772,12 +776,13 @@ impl Renderer {
                     n.size() as f32 * chunks::MORPH.1,
                 ],
             });
-            drawn.push(n);
+            self.drawn_scratch.push(n);
         }
-        self.instances.write(gpu, bytemuck::cast_slice(&inst));
+        self.instances
+            .write(gpu, bytemuck::cast_slice(&self.inst_scratch));
         // One pass of numbered draws: draw i reads instance i.
         self.slots.begin_draws();
-        let land = self.slots.pass_numbered(drawn);
+        let land = self.slots.pass_numbered(self.drawn_scratch.iter().copied());
         self.slots.finish_draws(gpu);
         self.drawn = self.slots.drawn(land) as usize;
         let mut pass = self.clock.render_pass(

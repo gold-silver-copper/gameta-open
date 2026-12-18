@@ -171,6 +171,8 @@ pub struct WaveVoice {
     vel: f32,
     t: f32,
     vib: f32,
+    glide_k: f32,
+    detune_half: f32,
 }
 
 impl WaveVoice {
@@ -184,6 +186,16 @@ impl WaveVoice {
         let rate = dsp::rate(rate);
         let mut env = super::envelope(rate);
         patch.amp.start(&mut env);
+        let glide_k = if patch.glide > 0.0 {
+            1.0 - (-1.0 / (patch.glide * rate)).exp()
+        } else {
+            1.0
+        };
+        let detune_half = if patch.detune != 0.0 {
+            2f32.powf(patch.detune / 2400.0)
+        } else {
+            1.0
+        };
         WaveVoice {
             patch,
             rate,
@@ -196,6 +208,8 @@ impl WaveVoice {
             vel,
             t: 0.0,
             vib: 0.0,
+            glide_k,
+            detune_half,
         }
     }
 
@@ -227,12 +241,7 @@ impl WaveVoice {
 
     pub fn next(&mut self, sets: &[WaveSet], bright: f32) -> f32 {
         let p = self.patch;
-        let k = if p.glide > 0.0 {
-            1.0 - (-1.0 / (p.glide * self.rate)).exp()
-        } else {
-            1.0
-        };
-        self.hz += (self.target - self.hz) * k;
+        self.hz += (self.target - self.hz) * self.glide_k;
         self.t += 1.0 / self.rate;
         self.vib = (self.vib + p.vibrato.rate / self.rate).fract();
         let hz = self.hz * self.push * p.vibrato.ratio(self.t, self.vib);
@@ -246,11 +255,7 @@ impl WaveVoice {
         };
         // (The twins either side of the note, half the detune each: the
         // pair is in tune.)
-        let half = if p.detune != 0.0 {
-            2f32.powf(p.detune / 2400.0)
-        } else {
-            1.0
-        };
+        let half = self.detune_half;
         let hz1 = hz / half;
         let mut s = set.sample(self.phase[0], morph, hz1);
         self.phase[0] = (self.phase[0] + hz1 / self.rate).fract();

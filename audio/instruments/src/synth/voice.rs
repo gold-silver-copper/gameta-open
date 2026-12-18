@@ -605,6 +605,16 @@ impl Voice {
     ) {
         let sr = self.sr;
         let p = self.patch;
+        let cymbal_pan = if stereo && p.cymbal.is_some() {
+            dsp::equal_power(p.pan)
+        } else {
+            (1.0, 1.0)
+        };
+        let tone_half = if p.tone.amp > 0.0 && p.tone.detune != 0.0 {
+            (p.tone.detune / 2400.0).exp2()
+        } else {
+            1.0
+        };
         for k in 0..frames {
             if let Some(push) = pushes.get(k) {
                 self.push = if push.is_finite() {
@@ -705,7 +715,7 @@ impl Voice {
             if p.cymbal.is_some() {
                 let plate = self.cymbal.run();
                 if stereo {
-                    let (l, r) = dsp::equal_power(p.pan);
+                    let (l, r) = cymbal_pan;
                     placed = [placed[0] + plate * l, placed[1] + plate * r];
                 } else {
                     s += plate;
@@ -737,11 +747,7 @@ impl Voice {
                 let n = if tn.detune != 0.0 { 2 } else { 1 };
                 // (Two oscillators sit either side of the note, half the
                 // detune each: the pair is in tune.)
-                let half = if n == 2 {
-                    (tn.detune / 2400.0).exp2()
-                } else {
-                    1.0
-                };
+                let half = tone_half;
                 for (k, ph) in self.phase.iter_mut().enumerate().take(n) {
                     let det = if k == 1 { half } else { 1.0 / half };
                     let inc = p.freq * self.tuned * vib * det / sr;
@@ -753,8 +759,8 @@ impl Voice {
                     };
                 }
                 osc /= n as f32;
-                let fe = 1.0 + (tn.fenv - 1.0) * (-t / tn.fdecay.max(1e-4)).exp();
                 if self.t.is_multiple_of(8) {
+                    let fe = 1.0 + (tn.fenv - 1.0) * (-t / tn.fdecay.max(1e-4)).exp();
                     self.tf.set(&[(tn.cut * fe).min(sr * 0.45), tn.q]);
                 }
                 let f = self.tf.outputs(osc).low;

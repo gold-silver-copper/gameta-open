@@ -1086,11 +1086,11 @@ impl Gfx {
         };
         gpu.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
-        let blank = [0u8; COVER * COVER];
+        static BLANK_COVER: [u8; COVER * COVER] = [0u8; COVER * COVER];
         let cover: &[u8] = if shot.cover.len() == COVER * COVER {
             &shot.cover
         } else {
-            &blank
+            &BLANK_COVER
         };
         gpu.queue.write_texture(
             self.cover.texture().as_image_copy(),
@@ -1108,13 +1108,11 @@ impl Gfx {
             gpu.queue
                 .write_buffer(&self.puffs, 0, bytemuck::cast_slice(p));
         }
-        let rings: Vec<[f32; 4]> = (0..LEVELS)
-            .map(|lv| {
-                let cell = FINEST * (1u32 << lv) as f32;
-                let snap = |v: f32| (v / (2.0 * cell)).round() * 2.0 * cell;
-                [snap(cam.pos.x), snap(cam.pos.z), cell, lv as f32]
-            })
-            .collect();
+        let rings: [[f32; 4]; LEVELS as usize] = std::array::from_fn(|lv| {
+            let cell = FINEST * (1u32 << lv) as f32;
+            let snap = |v: f32| (v / (2.0 * cell)).round() * 2.0 * cell;
+            [snap(cam.pos.x), snap(cam.pos.z), cell, lv as f32]
+        });
         gpu.queue
             .write_buffer(&self.rings, 0, bytemuck::cast_slice(&rings));
         let tris = put(&mut self.tris, gpu, &shot.tris);
@@ -1164,6 +1162,10 @@ impl Gfx {
             pass.set_pipeline(pipe);
             pass.set_vertex_buffer(1, buf.slice(..));
             let half = crate::world::HALF;
+            let flat_view = view.map(|fwd| {
+                let flat = vec3(fwd.x, 0.0, fwd.z);
+                (flat, -bake::TILE * 0.75 * flat.length())
+            });
             for (k, &(start, n)) in props.tiles.iter().enumerate() {
                 if n == 0 {
                     continue;
@@ -1177,12 +1179,11 @@ impl Gfx {
                 if near >= reach {
                     continue;
                 }
-                if let Some(fwd) = view {
-                    let to = vec3(cx - at.x, 0.0, cz - at.z);
-                    let flat = vec3(fwd.x, 0.0, fwd.z);
-                    if near > 0.0 && to.dot(flat) < -bake::TILE * 0.75 * flat.length() {
-                        continue;
-                    }
+                if let Some((flat, limit)) = flat_view
+                    && near > 0.0
+                    && vec3(cx - at.x, 0.0, cz - at.z).dot(flat) < limit
+                {
+                    continue;
                 }
                 let share = (900.0 / near.max(1.0)).clamp(0.3, 1.0);
                 let n = ((n as f32 * share).ceil() as u32).min(n);

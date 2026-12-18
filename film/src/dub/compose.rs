@@ -68,20 +68,7 @@ impl Kind {
     }
 }
 
-/// A bass note, beside its wub in [`Cues::wubs`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BassCue {
-    pub start: f32,
-    pub end: f32,
-    /// Which sound of the bank plays it ([`Cues::sounds`]).
-    pub sound: usize,
-    /// The call (else the answer, or a fill).
-    pub call: bool,
-}
-
-/// When things happen, in beats from the song's start. (`sounds` and
-/// `style` are for the visuals to read.)
-#[allow(dead_code)]
+/// When things happen, in beats from the song's start.
 #[derive(Clone, Default, Debug)]
 pub struct Cues {
     pub kicks: Vec<f32>,
@@ -91,13 +78,13 @@ pub struct Cues {
     /// (start beat, kind) of every section; a drop's switch-up starts a
     /// second drop section of its own.
     pub sections: Vec<(f32, Kind)>,
-    /// Who plays each of `wubs`, in the same order.
-    pub bass: Vec<BassCue>,
-    /// The bank's sounds by name ("growl", "talker", "reese"...).
+    /// The bank's sounds by name ("growl", "talker", "reese"...), inspected in tests.
+    #[allow(dead_code)]
     pub sounds: Vec<&'static str>,
     /// The beats each drop switches up on.
     pub switches: Vec<f32>,
-    /// The style's name.
+    /// The style's name, inspected in tests.
+    #[allow(dead_code)]
     pub style: &'static str,
 }
 
@@ -475,7 +462,6 @@ pub fn make_with(plan: Plan) -> Result<Made, String> {
                         }
                         let rate = RATES.get(usize::from(hit.rate)).copied().unwrap_or(0.0);
                         cues.wubs.push((beat_of(start), beat_of(start + hit.len * S), rate));
-                        cues.bass.push(BassCue { start: beat_of(start), end: beat_of(start + hit.len * S), sound: played.sound, call: played.call });
                     }
                     // the tunes over it, by style
                     match style {
@@ -722,7 +708,6 @@ mod tests {
         assert_eq!(a.name, b.name);
         assert!(a.cues.kicks != c.cues.kicks || a.name != c.name);
         assert!(a.seconds > 120.0 && !a.cues.wubs.is_empty());
-        assert_eq!(a.cues.bass.len(), a.cues.wubs.len());
         assert_eq!(a.cues.switches.len(), 2);
     }
 

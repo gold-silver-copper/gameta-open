@@ -74,6 +74,7 @@ pub struct Sim {
     rng: Rng,
     /// Per (edge, lane): the cars on it, front first.
     occupancy: Vec<Vec<usize>>,
+    acc: Vec<f32>,
     left_hand: bool,
     city_key: usize,
 }
@@ -125,6 +126,7 @@ impl Sim {
             walkers: Vec::new(),
             rng: Rng(0x9E37_79B9_7F4A_7C15 ^ ((city.spec as u64 + 1) * 0x2545_F491)),
             occupancy: vec![Vec::new(); city.drive.edges.len() * 4],
+            acc: Vec::new(),
             left_hand: spec.left_hand,
             city_key: city.spec,
         };
@@ -336,14 +338,16 @@ impl Sim {
             }
         }
         for o in &mut self.occupancy {
-            o.sort_by(|&a, &b| {
+            o.sort_unstable_by(|&a, &b| {
                 let sa = self.cars.get(a).map(|c| c.s).unwrap_or(0.0);
                 let sb = self.cars.get(b).map(|c| c.s).unwrap_or(0.0);
                 sb.total_cmp(&sa)
             });
         }
         let t = self.t;
-        let mut acc = vec![0.0f32; self.cars.len()];
+        let two_sqrt_ab = 2.0 * (ACCEL * BRAKE).sqrt();
+        self.acc.clear();
+        self.acc.resize(self.cars.len(), 0.0);
         for (lane_list, slot) in self.occupancy.iter().zip(0..) {
             let edge = slot / 4;
             let Some(e) = edges.get(edge) else { continue };
@@ -377,21 +381,20 @@ impl Sim {
                     lead_v = 0.0;
                 }
                 let v = car.v;
-                let s_star = GAP0
-                    + (v * HEADWAY + v * (v - lead_v) / (2.0 * (ACCEL * BRAKE).sqrt())).max(0.0);
+                let s_star = GAP0 + (v * HEADWAY + v * (v - lead_v) / two_sqrt_ab).max(0.0);
                 let free = 1.0 - (v / car.v0.max(0.5)).powi(4);
                 let inter = if gap < f32::MAX {
                     (s_star / gap.max(0.1)).powi(2)
                 } else {
                     0.0
                 };
-                if let Some(a) = acc.get_mut(ci) {
+                if let Some(a) = self.acc.get_mut(ci) {
                     *a = (ACCEL * (free - inter)).clamp(-9.0, ACCEL);
                 }
             }
         }
         for i in 0..self.cars.len() {
-            let a = acc.get(i).copied().unwrap_or(0.0);
+            let a = self.acc.get(i).copied().unwrap_or(0.0);
             let Some(car) = self.cars.get(i).copied() else {
                 continue;
             };

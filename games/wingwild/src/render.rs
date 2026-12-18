@@ -703,7 +703,7 @@ impl Canvas {
         ctx: &mut window::Ctx,
         r: Range,
         view: View,
-        mesh: Mesh,
+        mesh: &Mesh,
         layers: Layers,
         paint: Paint,
     ) -> Result<(), String> {

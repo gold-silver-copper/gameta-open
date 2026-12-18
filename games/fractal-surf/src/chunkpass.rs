@@ -66,6 +66,8 @@ pub struct Chunks {
     /// shadow into the sun's map.
     order: Vec<u32>,
     casters: Vec<u32>,
+    seen: Vec<(f64, u32)>,
+    corner_data: Vec<f32>,
     /// The swarms' lights (`life.rs`): an instance a mote, drawn over the
     /// lit chunks.
     motes: wgpu::RenderPipeline,
@@ -237,6 +239,8 @@ impl Chunks {
             slots: Vec::new(),
             order: Vec::new(),
             casters: Vec::new(),
+            seen: Vec::new(),
+            corner_data: Vec::new(),
         }
     }
 
@@ -323,30 +327,39 @@ impl Chunks {
         self.slots.clear();
         self.order.clear();
         self.casters.clear();
+        self.seen.clear();
+        self.corner_data.clear();
         let eye = origin + view.eye.as_dvec3();
-        let mut seen: Vec<(f64, u32)> = Vec::new();
-        let mut data: Vec<f32> = Vec::with_capacity(self.held.len() * 4);
+        let (tx, ty) = (view.tan, view.tan / view.aspect);
+        let (sx, sy) = ((1.0 + tx * tx).sqrt(), (1.0 + ty * ty).sqrt());
+        let side = view.sun.cross(glam::Vec3::Y).normalize_or(glam::Vec3::X);
+        let upward = side.cross(view.sun);
         for (k, (key, h)) in self.held.iter().enumerate() {
             let c = (h.corner - origin).as_vec3();
-            data.extend_from_slice(&[c.x, c.y, c.z, h.family]);
+            self.corner_data.extend_from_slice(&[c.x, c.y, c.z, h.family]);
             self.slots.push(*key);
             // A ball holding the chunk's mesh (it reaches a cell before
             // the corner and two past the far face).
             let to = (key.centre() - eye).as_vec3();
             let r = key.side() as f32 * 1.1;
-            if view.sees(to, r) {
-                seen.push((key.distance(eye), k as u32));
+            let z = to.dot(view.fwd);
+            if z > -r
+                && to.dot(view.right).abs() <= z * tx + r * sx
+                && to.dot(view.up).abs() <= z * ty + r * sy
+            {
+                self.seen.push((key.distance(eye), k as u32));
             }
-            if view.shades(to, r) {
+            if to.dot(side).abs() <= SHADOW_REACH + r && to.dot(upward).abs() <= SHADOW_REACH + r {
                 self.casters.push(k as u32);
             }
         }
-        seen.sort_by(|a, b| a.0.total_cmp(&b.0));
-        self.order.extend(seen.into_iter().map(|(_, k)| k));
+        self.seen.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        self.order.extend(self.seen.iter().map(|&(_, k)| k));
         crate::prof::add("n:chunks held", self.held.len() as f64);
         crate::prof::add("n:chunks drawn", self.order.len() as f64);
         crate::prof::add("n:chunks shadowing", self.casters.len() as f64);
-        self.corners.write(gpu, bytemuck::cast_slice(&data));
+        self.corners
+            .write(gpu, bytemuck::cast_slice(&self.corner_data));
     }
 
     /// Draws the chunks (after `place`): as distance only, into the sun's

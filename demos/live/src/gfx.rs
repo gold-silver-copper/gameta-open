@@ -5,7 +5,7 @@
 
 use bytemuck::{Pod, Zeroable};
 use engine::assets;
-use engine::gfx::{Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, entries, linear_sampler, sampler_entry, texture_entry, uniform_entry};
+use engine::gfx::{DynBuf, Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, entries, linear_sampler, sampler_entry, texture_entry, uniform_entry};
 use engine::layers::{SkyU, Stars};
 use engine::shader::Shaders;
 use std::sync::Arc;
@@ -115,7 +115,7 @@ pub struct Gfx {
     points_pipe: wgpu::RenderPipeline,
     points_buf: wgpu::Buffer,
     points_group: wgpu::BindGroup,
-    instances: wgpu::Buffer,
+    instances: DynBuf,
     count: u32,
     stars: Stars,
     _day: Arc<assets::Texture>,
@@ -184,7 +184,8 @@ impl Gfx {
             buffers: &buffers,
             ..PipeDesc::scene(gpu, "points", &pl, &module, "vs_points", "fs_points")
         });
-        let instances = gpu.buffer("points", wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, bytemuck::cast_slice(points), 64);
+        let mut instances = DynBuf::new(gpu, "points", wgpu::BufferUsages::VERTEX, 64);
+        let count = instances.write_slice(gpu, points);
         Ok(Gfx {
             globe_pipe,
             globe_buf,
@@ -193,7 +194,7 @@ impl Gfx {
             points_buf,
             points_group,
             instances,
-            count: points.len() as u32,
+            count,
             stars: Stars::new(gpu),
             _day: day,
             _night: night,
@@ -211,13 +212,7 @@ impl Scene for Gfx {
             self.stars.set(gpu, s);
         }
         if let Some(points) = &frame.upload {
-            let bytes: &[u8] = bytemuck::cast_slice(points.as_slice());
-            if bytes.len() as u64 > self.instances.size() {
-                self.instances = gpu.buffer("points", wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, bytes, bytes.len() as u64 * 3 / 2);
-            } else {
-                gpu.queue.write_buffer(&self.instances, 0, bytes);
-            }
-            self.count = points.len() as u32;
+            self.count = self.instances.write_slice(gpu, points);
         }
     }
 
@@ -235,7 +230,7 @@ impl Scene for Gfx {
         if self.count > 0 {
             pass.set_pipeline(&self.points_pipe);
             pass.set_bind_group(1, &self.points_group, &[]);
-            pass.set_vertex_buffer(0, self.instances.slice(..));
+            pass.set_vertex_buffer(0, self.instances.slice());
             pass.draw(0..6, 0..self.count);
         }
     }

@@ -188,6 +188,8 @@ struct Gfx {
     picture: wgpu::TextureView,
     /// The last frame of the shot before, for a dissolve.
     held: wgpu::TextureView,
+    /// Cached grade bind groups: `.0` binds `(picture, held)`, `.1` binds `(held, picture)`.
+    grade_bind: (wgpu::BindGroup, wgpu::BindGroup),
     /// The entry drawn last.
     shown: Option<usize>,
     size: [u32; 2],
@@ -258,16 +260,8 @@ fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 "#;
 
 impl Show {
-    fn starts(&self) -> Vec<f32> {
-        let mut at = 0.0;
-        self.entries
-            .iter()
-            .map(|e| {
-                let s = at;
-                at += e.seconds;
-                s
-            })
-            .collect()
+    fn start(&self, i: usize) -> Option<f32> {
+        (i < self.entries.len()).then(|| self.entries.iter().take(i).map(|e| e.seconds).sum())
     }
 
     fn total(&self) -> f32 {
@@ -276,14 +270,15 @@ impl Show {
 
     /// The entry playing at `t` and the seconds into it.
     fn at(&self, t: f32) -> (usize, f32) {
-        let starts = self.starts();
-        for (i, (s, e)) in starts.iter().zip(&self.entries).enumerate() {
-            if t < s + e.seconds {
-                return (i, t - s);
+        let mut at = 0.0;
+        for (i, e) in self.entries.iter().enumerate() {
+            if t < at + e.seconds {
+                return (i, t - at);
             }
+            at += e.seconds;
         }
         let last = self.entries.len().saturating_sub(1);
-        (last, t - starts.get(last).copied().unwrap_or(0.0))
+        (last, t - self.start(last).unwrap_or(0.0))
     }
 }
 
@@ -296,6 +291,29 @@ fn picture(gpu: &Gpu, size: [u32; 2]) -> wgpu::TextureView {
         FORMAT,
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
     )
+}
+
+fn grade_binds(
+    gpu: &Gpu,
+    layout: &wgpu::BindGroupLayout,
+    buffer: &wgpu::Buffer,
+    sampler: &wgpu::Sampler,
+    picture: &wgpu::TextureView,
+    held: &wgpu::TextureView,
+) -> (wgpu::BindGroup, wgpu::BindGroup) {
+    let make = |a: &wgpu::TextureView, b: &wgpu::TextureView| {
+        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("grade"),
+            layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(a) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(sampler) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(b) },
+            ],
+        })
+    };
+    (make(picture, held), make(held, picture))
 }
 
 impl Game for Show {
@@ -322,6 +340,7 @@ impl Game for Show {
         let painter = Painter::new(&gpu.device, surface.format());
         let picture = picture(&gpu, size);
         let held = self::picture(&gpu, size);
+        let grade_bind = grade_binds(&gpu, &layout, &buffer, &sampler, &picture, &held);
         if let Some(scenes) = self.pending.take() {
             let (send, arrive) = std::sync::mpsc::channel();
             let (gpu, from) = (gpu.clone(), self.from);
@@ -337,6 +356,7 @@ impl Game for Show {
             surface,
             picture,
             held,
+            grade_bind,
             shown: None,
             size,
             pipeline,
@@ -356,6 +376,7 @@ impl Game for Show {
             g.size = g.surface.size();
             g.picture = picture(&g.gpu, g.size);
             g.held = picture(&g.gpu, g.size);
+            g.grade_bind = grade_binds(&g.gpu, &g.layout, &g.buffer, &g.sampler, &g.picture, &g.held);
         }
     }
 
@@ -372,19 +393,18 @@ impl Game for Show {
         }
         // Skipping is for looking at scenes: it leaves the score behind.
         let (i, _) = self.at(self.t);
-        let starts = self.starts();
         if input.key_pressed(KeyCode::ArrowRight) {
-            self.t = starts.get(i + 1).copied().unwrap_or(self.t);
+            self.t = self.start(i + 1).unwrap_or(self.t);
         }
         if input.key_pressed(KeyCode::ArrowLeft) {
-            self.t = starts.get(i.saturating_sub(1)).copied().unwrap_or(0.0);
+            self.t = self.start(i.saturating_sub(1)).unwrap_or(0.0);
         }
         // A scene still loading holds the show at its start.
         let (i, _) = self.at(self.t);
         if self.loaded.get(i).is_some_and(Option::is_some) {
             self.t += dt;
         } else {
-            self.t = self.starts().get(i).copied().unwrap_or(self.t);
+            self.t = self.start(i).unwrap_or(self.t);
         }
         if self.t > self.total() + 0.5 {
             ctx.exit();
@@ -392,7 +412,7 @@ impl Game for Show {
     }
 
     fn render(&mut self, ctx: &mut Ctx, _blend: f32) -> Result<(), String> {
-        let first = self.starts().get(self.from).copied().unwrap_or(0.0);
+        let first = self.start(self.from).unwrap_or(0.0);
         let (i, local) = self.at(self.t);
         let Some(g) = &mut self.gfx else { return Ok(()) };
         if let Some(arrive) = &self.arrivals {
@@ -428,6 +448,7 @@ impl Game for Show {
         // one before, kept for the dissolve.
         if g.shown != Some(i) {
             std::mem::swap(&mut g.picture, &mut g.held);
+            std::mem::swap(&mut g.grade_bind.0, &mut g.grade_bind.1);
             g.shown = Some(i);
         }
         scene.draw(&g.gpu, &g.picture, g.size, local, e.seconds)?;
@@ -447,16 +468,6 @@ impl Game for Show {
             tint: [e.tint[0], e.tint[1], e.tint[2], if e.clean { 1.0 } else { 0.0 }],
         };
         g.gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&grade));
-        let bind = g.gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("grade"),
-            layout: &g.layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: g.buffer.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&g.picture) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&g.sampler) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&g.held) },
-            ],
-        });
         let Some(frame) = g.surface.frame(&g.gpu).map_err(|e| e.0)? else {
             ctx.retry_later();
             return Ok(());
@@ -483,7 +494,7 @@ impl Game for Show {
                 multiview_mask: None,
             });
             pass.set_pipeline(&g.pipeline);
-            pass.set_bind_group(0, &bind, &[]);
+            pass.set_bind_group(0, &g.grade_bind.0, &[]);
             pass.draw(0..3, 0..1);
         }
         g.painter.draw(&g.gpu, &mut encoder, (&frame.view, size), None, &[&paint]);

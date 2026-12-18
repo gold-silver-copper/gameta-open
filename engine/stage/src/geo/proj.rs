@@ -848,12 +848,26 @@ impl ProjView {
         (c.proj(aspect_ratio) * c.view(), c.eye)
     }
 
+    /// (lat, lon) degrees at `alt_m` on screen using precomputed
+    /// [`ProjView::matrices`], avoiding redundant camera math in loops.
+    pub fn screen_with(
+        &self,
+        vp: &DMat4,
+        eye: DVec3,
+        size: [u32; 2],
+        lat: f64,
+        lon: f64,
+        alt_m: f64,
+    ) -> Option<[f32; 2]> {
+        let n = self.ndc(vp, eye, DVec3::from_array(geo_dir(lat, lon)), alt_m)?;
+        (n.x.abs() <= 1.2 && n.y.abs() <= 1.2).then(|| ndc_px(n, size))
+    }
+
     /// (lat, lon) degrees at `alt_m` on screen: pixels from the top-left of
     /// a `size` frame, if it shows.
     pub fn screen(&self, size: [u32; 2], lat: f64, lon: f64, alt_m: f64) -> Option<[f32; 2]> {
         let (vp, eye) = self.matrices(f64::from(size[0]) / f64::from(size[1].max(1)));
-        let n = self.ndc(&vp, eye, DVec3::from_array(geo_dir(lat, lon)), alt_m)?;
-        (n.x.abs() <= 1.2 && n.y.abs() <= 1.2).then(|| ndc_px(n, size))
+        self.screen_with(&vp, eye, size, lat, lon, alt_m)
     }
 
     /// The point of the Earth's surface under pixel `px` of a `size` frame

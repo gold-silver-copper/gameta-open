@@ -1147,6 +1147,11 @@ pub struct Metal {
     edge: Biquad,
     noise: White,
     vel: f32,
+    vel_loud: f32,
+    spread: f32,
+    lasting: f32,
+    drive: f32,
+    drive_inv: f32,
 }
 
 impl Metal {
@@ -1175,6 +1180,11 @@ impl Metal {
         } else {
             White::new(seed)
         };
+        let ring = tone.ring.max(1e-3);
+        let spread = (6.0 / (tone.bloom.max(1e-4) * rate)).sqrt();
+        let lasting = (83.0 / (ring * rate)).sqrt();
+        let drive = 1.0 + 5.0 * tone.trash.clamp(0.0, 1.0);
+        let drive_inv = 1.0 / drive.powf(0.75);
         Metal {
             rate,
             tone,
@@ -1197,6 +1207,11 @@ impl Metal {
             edge: Biquad::highpass(rate, (shimmer * 0.45).min(top), 0.6),
             noise,
             vel: 0.0,
+            vel_loud: 0.0,
+            spread,
+            lasting,
+            drive,
+            drive_inv,
         }
     }
 
@@ -1221,6 +1236,7 @@ impl Metal {
         };
         let ring = t.ring.max(1e-3);
         self.vel = vel;
+        self.vel_loud = vel * vel.sqrt();
         self.env = 1.0;
         self.choked = false;
         self.env_fall = fall(self.rate, ring / 6.9);
@@ -1313,12 +1329,9 @@ impl Metal {
         // for as long as the plate rings hard (by the square of how
         // hard: a soft ring is clean). (Noise rings a mode by the
         // root of how long it is at it: each is scaled to its time.)
-        let ring = t.ring.max(1e-3);
-        let spread = (6.0 / (t.bloom.max(1e-4) * self.rate)).sqrt();
-        let lasting = (83.0 / (ring * self.rate)).sqrt();
         let level = self.env * self.vel;
-        let moved = self.wave * self.wave * BLOOM * spread * (white + CUBIC * low)
-            + level * level * WASH * lasting * white;
+        let moved = self.wave * self.wave * BLOOM * self.spread * (white + CUBIC * low)
+            + level * level * WASH * self.lasting * white;
         let high = self.high.run(if self.choked { 0.0 } else { moved });
         self.wave = fallen(self.wave, self.wave_fall);
         // A pair of hats: the gap between them opens and shuts as the
@@ -1328,7 +1341,7 @@ impl Metal {
         let sizzle = t.sizzle.clamp(0.0, 1.0);
         let (held, buzz) = if sizzle > 0.0 {
             let shut = 0.5 + 0.5 * (low / self.swung.max(1e-9)).clamp(-1.0, 1.0);
-            let loud = self.env * self.vel * self.vel.sqrt();
+            let loud = self.env * self.vel_loud;
             (
                 1.0 - 0.5 * sizzle * shut,
                 edge * shut * shut * sizzle * loud * BUZZ,
@@ -1338,8 +1351,7 @@ impl Metal {
         };
         // A plate driven into itself: its swings bent flat, more bands
         // yet (and a soft ring left as it is).
-        let drive = 1.0 + 5.0 * t.trash.clamp(0.0, 1.0);
-        let plate = soft((high * held + low * t.clang) * drive) / drive.powf(0.75);
+        let plate = soft((high * held + low * t.clang) * self.drive) * self.drive_inv;
         let stick = edge * self.tick * t.stick * TICK;
         self.env *= if self.choked {
             self.choke_fall

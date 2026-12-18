@@ -80,6 +80,8 @@ fn look() -> Look {
     );
 }
 
+fn bp_grid(fc: vec2<f32>) -> vec2<f32> { return fc / 24.0; }
+
 @fragment
 fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     clock(u.t, u.len);

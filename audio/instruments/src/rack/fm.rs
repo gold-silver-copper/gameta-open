@@ -138,6 +138,7 @@ pub struct FmVoice {
     vel: f32,
     t: f32,
     vib: f32,
+    glide_k: f32,
 }
 
 impl FmVoice {
@@ -153,6 +154,15 @@ impl FmVoice {
         let rate = dsp::rate(rate);
         let hz = finite(hz, 440.0);
         let scoop = 2f32.powf(-finite(patch.scoop, 0.0) / 12.0);
+        let scoop_k = 1.0 - (-1.0 / (0.04 * rate)).exp();
+        let glide_k = match (patch.glide > 0.0, patch.scoop != 0.0) {
+            (true, scoops) => {
+                let glide = 1.0 - (-1.0 / (patch.glide * rate)).exp();
+                if scoops { glide.max(scoop_k) } else { glide }
+            }
+            (false, true) => scoop_k,
+            (false, false) => 1.0,
+        };
         let mut v = FmVoice {
             patch,
             rate,
@@ -168,6 +178,7 @@ impl FmVoice {
             vel: finite(vel, 0.0),
             t: 0.0,
             vib: 0.0,
+            glide_k,
         };
         v.start();
         v
@@ -229,18 +240,7 @@ impl FmVoice {
     /// One sample; `bright` scales every modulator's index.
     pub fn next(&mut self, bright: f32) -> f32 {
         let bright = finite(bright, 0.0).max(0.0);
-        // A scoop falls into place in its own time, also on a voice that
-        // does not glide between notes.
-        let scoop = 1.0 - (-1.0 / (0.04 * self.rate)).exp();
-        let k = match (self.patch.glide > 0.0, self.patch.scoop != 0.0) {
-            (true, scoops) => {
-                let glide = 1.0 - (-1.0 / (self.patch.glide * self.rate)).exp();
-                if scoops { glide.max(scoop) } else { glide }
-            }
-            (false, true) => scoop,
-            (false, false) => 1.0,
-        };
-        self.hz += (self.target - self.hz) * k;
+        self.hz += (self.target - self.hz) * self.glide_k;
         self.t += 1.0 / self.rate;
         self.vib = (self.vib + self.patch.vibrato.rate / self.rate).fract();
         let hz = self.hz * self.push * self.patch.vibrato.ratio(self.t, self.vib);

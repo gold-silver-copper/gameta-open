@@ -158,6 +158,7 @@ pub struct Renderer {
     fx_items: Vec<Item>,
     runs: [Vec<Run>; 3],
     scratch: Vec<Inst>,
+    lights_scratch: Vec<Light>,
     globals: wgpu::Buffer,
     scene_bind: wgpu::BindGroup,
     shadow_layers: Vec<wgpu::TextureView>,
@@ -439,6 +440,7 @@ impl Renderer {
             fx_items: Vec::new(),
             runs: [Vec::new(), Vec::new(), Vec::new()],
             scratch: Vec::new(),
+            lights_scratch: Vec::new(),
             globals,
             scene_bind,
             shadow_layers: map.layers,
@@ -494,8 +496,8 @@ impl Renderer {
 
         self.collect(view, &cam);
         self.upload(gpu);
-        let lights = self.lights(view, &cam);
-        self.uniforms(gpu, view, &cam, &sky, &lights);
+        self.gather_lights(view, &cam);
+        self.uniforms(gpu, view, &cam, &sky);
 
         let mut enc = gpu
             .device
@@ -766,19 +768,22 @@ impl Renderer {
     }
 
     /// The lit lamps nearest the eye, and the light of this frame's effects.
-    fn lights(&self, view: &View<'_>, cam: &Cam) -> Vec<Light> {
-        let mut lit: Vec<Light> = view
-            .lights
-            .iter()
-            .filter(|l| l.power > 0.0 && l.radius > 0.0)
-            .copied()
-            .collect();
+    fn gather_lights(&mut self, view: &View<'_>, cam: &Cam) {
+        self.lights_scratch.clear();
+        self.lights_scratch.extend(
+            view.lights
+                .iter()
+                .filter(|l| l.power > 0.0 && l.radius > 0.0)
+                .copied(),
+        );
         let near = |l: &Light| l.pos.distance(cam.eye) - l.radius;
-        lit.sort_by(|a, b| near(a).total_cmp(&near(b)));
-        lit.truncate(MAX_LIGHTS - 4);
+        self.lights_scratch
+            .sort_unstable_by(|a, b| near(a).total_cmp(&near(b)));
+        self.lights_scratch.truncate(MAX_LIGHTS - 4);
         if view.preview.is_none() {
-            lit.extend(view.effects.iter().filter_map(fx::light).take(4));
-            return lit;
+            self.lights_scratch
+                .extend(view.effects.iter().filter_map(fx::light).take(4));
+            return;
         }
         // A preview is lit as a portrait: a warm key and a cool fill from the
         // viewer's side, and a rim from behind to lift the figure off the room.
@@ -796,17 +801,18 @@ impl Renderer {
             Some(Preview::Gear { .. } | Preview::Item { .. })
         );
         let dim = if small { 0.3 } else { 1.0 };
-        lit.extend(studio.map(|(at, color, power)| Light {
-            pos: podium + at,
-            color,
-            radius: 9.0,
-            power: power * dim,
-            group: 0,
-        }));
-        lit
+        self.lights_scratch
+            .extend(studio.map(|(at, color, power)| Light {
+                pos: podium + at,
+                color,
+                radius: 9.0,
+                power: power * dim,
+                group: 0,
+            }));
     }
 
-    fn uniforms(&self, gpu: &gpu::Gpu, view: &View<'_>, cam: &Cam, sky: &Sky, lights: &[Light]) {
+    fn uniforms(&self, gpu: &gpu::Gpu, view: &View<'_>, cam: &Cam, sky: &Sky) {
+        let lights = &self.lights_scratch;
         let [w, h] = self.targets.as_ref().map_or([1, 1], |t| t.size);
         let seen = gpu::shadow::Seen {
             pos: cam.eye,

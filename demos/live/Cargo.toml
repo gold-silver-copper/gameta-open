@@ -16,6 +16,7 @@ wgpu.workspace = true
 miniz_oxide.workspace = true
 serde_json.workspace = true
 sgp4.workspace = true
+skyfeeds.workspace = true
 ureq.workspace = true
 
 [lints]

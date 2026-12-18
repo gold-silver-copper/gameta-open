@@ -139,11 +139,8 @@ impl TownDraw {
     }
 
     fn build(&mut self, device: &wgpu::Device, world: &World, town: &Town) {
-        self.props = crate::sets::borrego::streets::designs(town);
-        self.spans = crate::sets::borrego::streets::span_designs(town)
-            .into_iter()
-            .map(|(d, _)| d)
-            .collect();
+        self.props = crate::sets::borrego::furniture::designs(town);
+        self.spans = crate::sets::borrego::furniture::span_designs(town);
         let key = |p: Vec2| ((p.x / CHUNK).floor() as i32, (p.y / CHUNK).floor() as i32);
         let mut keys: Vec<(i32, i32)> = Vec::new();
         let slot =
@@ -300,10 +297,14 @@ impl TownDraw {
                 chunk.hidden = now;
             }
         }
-        self.draws.clear();
+        for list in &mut self.draws {
+            list.clear();
+        }
+        if self.draws.len() < passes.len() {
+            self.draws.resize_with(passes.len(), Vec::new);
+        }
         let mut builds = BUILDS_A_FRAME;
-        for (pass, planes) in passes.iter().enumerate() {
-            let mut list = Vec::new();
+        for (pass, (planes, list)) in passes.iter().zip(&mut self.draws).enumerate() {
             for (i, chunk) in self.chunks.iter_mut().enumerate() {
                 if !planes.sees_box(chunk.lo, chunk.hi) {
                     continue;
@@ -326,7 +327,6 @@ impl TownDraw {
                 }
                 list.push((i, near, shown.then_some(pass == 0 && d < FINE)));
             }
-            self.draws.push(list);
         }
     }
 
