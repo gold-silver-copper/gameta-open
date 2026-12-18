@@ -7,21 +7,12 @@ import package::engine::math::sat;
 import package::engine::noise::gnoise;
 import package::engine::view::eng;
 import package::engine::logo::{logo_dots, LOGO_COLS};
-import package::logo_u::O;
-
-struct VOut {
-    @builtin(position) pos: vec4<f32>,
-    @location(0) ndc: vec2<f32>,
-};
+import package::engine::logo_u::O;
+import package::engine::logo_ray::{VOut, logo_vertex};
 
 @vertex
 fn vs_logo(@builtin(vertex_index) vi: u32) -> VOut {
-    let x = f32((vi << 1u) & 2u) * 2.0 - 1.0;
-    let y = f32(vi & 2u) * 2.0 - 1.0;
-    var o: VOut;
-    o.pos = vec4<f32>(x, y, 0.0, 1.0);
-    o.ndc = vec2<f32>(x, y);
-    return o;
+    return logo_vertex(vi);
 }
 
 fn sdf(q: vec3<f32>) -> f32 {

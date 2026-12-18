@@ -8,9 +8,10 @@
 
 use bytemuck::{Pod, Zeroable};
 use engine::assets;
+pub use engine::gfx::LogoU;
 use engine::gfx::{
-    Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, entries, sampler_entry, storage_entry,
-    texture_entry, uniform_entry,
+    Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, linear_sampler,
+    sampler_entry, storage_entry, texture_entry, uniform_entry, view_of,
 };
 use engine::layers::{SkyU, Stars};
 use engine::shader::Shaders;
@@ -20,7 +21,6 @@ const PLANET: &str = include_str!("shaders/planet.wgsl");
 const LINES: &str = include_str!("shaders/lines.wgsl");
 const DOTS: &str = include_str!("shaders/dots.wgsl");
 const LOGO: &str = include_str!("shaders/logo.wgsl");
-const LOGO_U: &str = include_str!("shaders/logo_u.wgsl");
 const LOGO_Z: &str = include_str!("shaders/logo_z.wgsl");
 pub const TITLE: &str = "INSIDE";
 /// Line sets (`Lines.sets` in lines.wgsl).
@@ -33,7 +33,6 @@ pub fn shaders() -> Shaders {
         .with("planet", PLANET)
         .with("lines", LINES)
         .with("dots", DOTS)
-        .with("logo_u", LOGO_U)
         .with("logo_z", LOGO_Z)
         .with("logo", LOGO)
 }
@@ -94,16 +93,6 @@ pub struct DotsU {
     pub more: [f32; 4],
 }
 
-/// The title's settings (`O` in logo_u.wgsl).
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable, Default, Debug)]
-pub struct LogoU {
-    /// Shown, kick, spin, lens.
-    pub a: [f32; 4],
-    /// Height on screen (dots above the centre), heat.
-    pub b: [f32; 4],
-}
-
 pub struct FrameDesc {
     pub stage: Stage,
     pub planet: PlanetU,
@@ -155,9 +144,7 @@ pub struct Gfx {
     dots_buf: wgpu::Buffer,
     dots_group: wgpu::BindGroup,
     dot_count: u32,
-    logo_pipe: wgpu::RenderPipeline,
-    logo_buf: wgpu::Buffer,
-    logo_group: wgpu::BindGroup,
+    logo: LogoPass,
     stars: Stars,
     _day: Arc<assets::Texture>,
     _night: Arc<assets::Texture>,
@@ -191,13 +178,6 @@ fn volume(gpu: &Gpu, size: [u32; 3], cells: &[[f32; 2]]) -> wgpu::Texture {
         extent,
     );
     tex
-}
-
-fn view_of(t: &wgpu::Texture, dim: wgpu::TextureViewDimension) -> wgpu::TextureView {
-    t.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(dim),
-        ..Default::default()
-    })
 }
 
 impl Gfx {
@@ -250,14 +230,7 @@ impl Gfx {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<PlanetU>() as u64,
         );
-        let smp = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            address_mode_w: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let smp = linear_sampler(gpu, true);
         let (cv, fv, av, tv) = (
             view_of(&crust, d2),
             view_of(&field, d2),
@@ -340,32 +313,8 @@ impl Gfx {
         });
 
         // The title.
-        let logo_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("logo"),
-                entries: &[uniform_entry(
-                    0,
-                    vf,
-                    false,
-                    std::mem::size_of::<LogoU>() as u64,
-                )],
-            });
-        let logo_buf = gpu.empty(
-            "logo",
-            wgpu::BufferUsages::UNIFORM,
-            std::mem::size_of::<LogoU>() as u64,
-        );
-        let logo_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("logo"),
-            layout: &logo_layout,
-            entries: &entries(&[logo_buf.as_entire_binding()]),
-        });
-        let lo = gpu.layout("logo", &[&logo_layout]);
         let module = shaders.module(gpu, "logo");
-        let logo_pipe = gpu.pipeline(PipeDesc::scene(
-            gpu, "logo", &lo, &module, "vs_logo", "fs_logo",
-        ));
+        let logo = LogoPass::new(gpu, &module);
 
         Ok(Gfx {
             planet_pipe,
@@ -379,9 +328,7 @@ impl Gfx {
             dots_buf,
             dots_group,
             dot_count: data.dots.len() as u32,
-            logo_pipe,
-            logo_buf,
-            logo_group,
+            logo,
             stars: Stars::new(gpu),
             _day: day,
             _night: night,
@@ -413,10 +360,7 @@ impl Scene for Gfx {
         if let Some(s) = &frame.stars {
             self.stars.set(gpu, s);
         }
-        if let Some(l) = &frame.logo {
-            gpu.queue
-                .write_buffer(&self.logo_buf, 0, bytemuck::bytes_of(l));
-        }
+        self.logo.prepare(gpu, frame.logo.as_ref());
     }
 
     fn draw(
@@ -448,9 +392,7 @@ impl Scene for Gfx {
         }
         if frame.logo.is_some_and(|l| l.a[0] > 0.0) {
             views.bind_frame(pass);
-            pass.set_pipeline(&self.logo_pipe);
-            pass.set_bind_group(1, &self.logo_group, &[]);
-            pass.draw(0..3, 0..1);
+            self.logo.draw(pass, true);
         }
     }
 }

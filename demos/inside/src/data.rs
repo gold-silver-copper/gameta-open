@@ -40,15 +40,11 @@ pub const H: usize = 180;
 // ---------------------------------------------------------------- archives
 
 fn u16le(b: &[u8], at: usize) -> usize {
-    b.get(at..at + 2)
-        .and_then(|s| <[u8; 2]>::try_from(s).ok())
-        .map_or(0, |a| usize::from(u16::from_le_bytes(a)))
+    usize::from(engine::data::u16le(b, at).unwrap_or(0))
 }
 
 fn u32le(b: &[u8], at: usize) -> usize {
-    b.get(at..at + 4)
-        .and_then(|s| <[u8; 4]>::try_from(s).ok())
-        .map_or(0, |a| u32::from_le_bytes(a) as usize)
+    engine::data::u32le(b, at).unwrap_or(0) as usize
 }
 
 /// The files of a zip archive: (name, its bytes), inflated.

@@ -201,7 +201,8 @@ pub fn received() -> u64 {
 }
 
 /// Writes `bytes` to `path` whole or not at all.
-fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
+/// Writes `bytes` to `path` whole or not at all.
+pub fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
     window::data::write_whole(path, bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -369,6 +370,63 @@ pub fn bilinear(img: &[f32], w: usize, h: usize, x: f32, y: f32) -> f32 {
     let a = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
     let b = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
     a * (1.0 - fy) + b * fy
+}
+
+
+/// HTTP GET with optional byte range `(start, end)` and exponential retry on
+/// transient 429/5xx/I/O errors.
+pub fn get_range(url: &str, range: Option<(u64, u64)>) -> Result<Vec<u8>, String> {
+    let ua = agent();
+    let call = || {
+        let mut r = ureq::get(url).header("User-Agent", &ua);
+        if let Some((a, b)) = range {
+            r = r.header("Range", format!("bytes={a}-{b}"));
+        }
+        r.call()
+    };
+    let mut resp = call();
+    for wait in [1, 3, 8] {
+        match resp {
+            Err(ureq::Error::StatusCode(429 | 500 | 502 | 503 | 504)) | Err(ureq::Error::Io(_)) => {
+                std::thread::sleep(std::time::Duration::from_secs(wait));
+                resp = call();
+            }
+            _ => break,
+        }
+    }
+    let resp = resp.map_err(|e| format!("{url}: {e}"))?;
+    let bytes = resp
+        .into_body()
+        .with_config()
+        .limit(LIMIT)
+        .read_to_vec()
+        .map_err(|e| format!("{url}: {e}"))?;
+    Ok(bytes)
+}
+
+/// Reads a little-endian `u16` at byte offset `at`, or `None` if out of range.
+pub fn u16le(b: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(b.get(at..at.checked_add(2)?)?.try_into().ok()?))
+}
+
+/// Reads a little-endian `u32` at byte offset `at`, or `None` if out of range.
+pub fn u32le(b: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(b.get(at..at.checked_add(4)?)?.try_into().ok()?))
+}
+
+/// Reads a little-endian `i32` at byte offset `at`, or `None` if out of range.
+pub fn i32le(b: &[u8], at: usize) -> Option<i32> {
+    Some(i32::from_le_bytes(b.get(at..at.checked_add(4)?)?.try_into().ok()?))
+}
+
+/// Reads a big-endian `i32` at byte offset `at`, or `None` if out of range.
+pub fn i32be(b: &[u8], at: usize) -> Option<i32> {
+    Some(i32::from_be_bytes(b.get(at..at.checked_add(4)?)?.try_into().ok()?))
+}
+
+/// Reads a little-endian `f64` at byte offset `at`, or `None` if out of range.
+pub fn f64le(b: &[u8], at: usize) -> Option<f64> {
+    Some(f64::from_le_bytes(b.get(at..at.checked_add(8)?)?.try_into().ok()?))
 }
 
 #[cfg(test)]

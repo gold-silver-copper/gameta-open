@@ -4,7 +4,7 @@
 //! populated places, CelesTrak's Starlink elements and the seafloor off
 //! Bilbao from Mapzen's Terrarium tiles.
 
-use engine::data::Cache;
+use engine::data::{Cache, get_range, store};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -163,17 +163,8 @@ fn cable_info(ids: &[String]) -> Result<HashMap<String, Value>, String> {
     eprintln!("signal: fetching the facts of {} cables (once)", ids.len());
     let fetch = |id: &str| -> Result<Value, String> {
         let url = format!("{CABLE_INFO}{id}.json");
-        let mut last = String::new();
-        for _ in 0..3 {
-            match ureq::get(&url).header("User-Agent", "demoscene-demo/0.1").call() {
-                Ok(mut r) => match r.body_mut().read_to_vec() {
-                    Ok(b) => return json(&b, id),
-                    Err(e) => last = e.to_string(),
-                },
-                Err(e) => last = e.to_string(),
-            }
-        }
-        Err(format!("{url}: {last}"))
+        let b = get_range(&url, None)?;
+        json(&b, id)
     };
     let mut out = HashMap::new();
     for chunk in ids.chunks(8) {
@@ -189,8 +180,7 @@ fn cable_info(ids: &[String]) -> Result<HashMap<String, Value>, String> {
     }
     let all: serde_json::Map<String, Value> = out.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
     let bytes = serde_json::to_vec(&Value::Object(all)).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&c.dir).map_err(|e| e.to_string())?;
-    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    store(&path, &bytes)?;
     Ok(out)
 }
 

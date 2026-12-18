@@ -76,7 +76,7 @@ impl Turing {
         }
         self.change = change / (W * H) as f32;
         self.steps += 1;
-        if self.steps % 60 == 0 {
+        if self.steps.is_multiple_of(60) {
             let n = self.count();
             if n > self.patches && self.patches > 0 {
                 self.splits += n - self.patches;

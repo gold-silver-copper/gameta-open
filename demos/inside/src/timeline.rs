@@ -251,7 +251,7 @@ pub fn thousands(n: i64) -> String {
     let s = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -797,7 +797,7 @@ fn shot(world: &World, kind: Kind, u: f64, local: f64, bar: f64, p: &Pulse) -> S
                 format!("IGRF-14, EPOCH {:.0}, TO DEGREE 13", world.epoch),
                 "THE LINES: TRACED THROUGH THE MODEL".into(),
             ];
-            s.depth = (r < 1.0).then(|| (1.0 - r) * prem::R_EARTH);
+            s.depth = (r < 1.0).then_some((1.0 - r) * prem::R_EARTH);
             s.credit = FIELD_CREDIT;
             s
         }

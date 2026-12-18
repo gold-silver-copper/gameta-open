@@ -11,7 +11,7 @@ use bytemuck::{Pod, Zeroable};
 use engine::clock::Clock;
 use engine::gfx::{
     Frame, Glyph, Gpu, HDR, PipeDesc, PostU, Scene, Stage, View, Views, additive, dynamic_binding, entries, halves,
-    sampler_entry, storage_entry, texture_entry, uniform_entry,
+    linear_sampler, sampler_entry, storage_entry, texture_entry, uniform_entry,
 };
 use engine::layers::{SkyU, Stars};
 use engine::shader::Shaders;
@@ -302,14 +302,7 @@ impl Gfx {
             cache: None,
         });
         let view_buf = gpu.empty("views", wgpu::BufferUsages::UNIFORM, VIEW_STRIDE * MAX_VIEWS as u64);
-        let lin = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("linear"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let lin = linear_sampler(gpu, true);
         let near = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("nearest"),
             address_mode_u: wgpu::AddressMode::Repeat,

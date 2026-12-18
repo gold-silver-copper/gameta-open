@@ -19,7 +19,7 @@
 
 use bytemuck::{Pod, Zeroable};
 use engine::assets::{Pyramid, SENTINEL2, TERRARIUM};
-use engine::data::Cache;
+use engine::data::{Cache, f64le, i32be, i32le, store, u16le, u32le};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -35,37 +35,7 @@ fn cache() -> Cache {
     Cache::new(dir())
 }
 
-/// Writes `bytes` to `path` whole or not at all.
-fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-    }
-    let tmp = path.with_extension("part");
-    std::fs::write(&tmp, bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
-}
-
 // ---------------------------------------------------------------- zip
-
-fn u16le(b: &[u8], at: usize) -> Option<u16> {
-    b.get(at..at + 2)?.try_into().ok().map(u16::from_le_bytes)
-}
-
-fn u32le(b: &[u8], at: usize) -> Option<u32> {
-    b.get(at..at + 4)?.try_into().ok().map(u32::from_le_bytes)
-}
-
-fn i32le(b: &[u8], at: usize) -> Option<i32> {
-    b.get(at..at + 4)?.try_into().ok().map(i32::from_le_bytes)
-}
-
-fn i32be(b: &[u8], at: usize) -> Option<i32> {
-    b.get(at..at + 4)?.try_into().ok().map(i32::from_be_bytes)
-}
-
-fn f64le(b: &[u8], at: usize) -> Option<f64> {
-    b.get(at..at + 8)?.try_into().ok().map(f64::from_le_bytes)
-}
 
 /// A file in a zip archive, from its central directory.
 #[derive(Clone, Debug)]
@@ -986,8 +956,10 @@ pub fn region(
     for (j, line) in drape.chunks_mut(out * 4).enumerate() {
         for (i, p) in line.chunks_mut(4).enumerate() {
             let (x, y) = (i * step, j * step);
-            if let Some(src) = src.get((y * sw + x) * 4..(y * sw + x) * 4 + 3) {
-                p.get_mut(..3).map(|d| d.copy_from_slice(src));
+            if let Some(src) = src.get((y * sw + x) * 4..(y * sw + x) * 4 + 3)
+                && let Some(d) = p.get_mut(..3)
+            {
+                d.copy_from_slice(src);
             }
         }
     }

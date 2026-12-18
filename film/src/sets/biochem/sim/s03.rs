@@ -43,7 +43,7 @@ impl Tick for Polymerase {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
         let start = 16;
-        Polymerase { rng: Rng::new(0xB10_03), at: start, start, rna: Vec::new(), paused: 0.0, chain: Chain { p: Vec::new(), tag: Vec::new() }, last: -1.0, tries: 0 }
+        Polymerase { rng: Rng::new(0x000B_1003), at: start, start, rna: Vec::new(), paused: 0.0, chain: Chain { p: Vec::new(), tag: Vec::new() }, last: -1.0, tries: 0 }
     }
     fn tick(&mut self, now: f32, _len: f32) {
         let dt = Self::DT;

@@ -131,7 +131,7 @@ pub fn source(name: &str) -> Option<(usize, usize)> {
 fn rename(src: &str, x: &str) -> String {
     let mut out = String::with_capacity(src.len());
     let mut rest = src;
-    while let Some(at) = rest.find(|c| c == 'm' || c == 'l') {
+    while let Some(at) = rest.find(['m', 'l']) {
         let (head, tail) = rest.split_at(at);
         out.push_str(head);
         let hit = ["map_", "look_"].iter().find_map(|w| {

@@ -45,8 +45,9 @@ pub const HIMALAYA: usize = 0;
 pub const NORTH_SEA: usize = 1;
 pub const NETHERLANDS: usize = 2;
 pub const SHANGHAI: usize = 3;
-/// Where the close-ups are: centre, Terrarium zoom, tiles a side, drape zoom.
-pub const REGIONS: [((f64, f64), u32, u32, Option<u32>); 4] = [
+/// Where a close-up is: centre, Terrarium zoom, tiles a side, drape zoom.
+pub type RegionSpec = ((f64, f64), u32, u32, Option<u32>);
+pub const REGIONS: [RegionSpec; 4] = [
     ((27.99, 86.93), 9, 4, None),
     ((53.5, 2.5), 6, 4, Some(7)),
     ((52.2, 4.9), 9, 3, Some(11)),
@@ -173,7 +174,7 @@ pub fn thousands(n: i64) -> String {
     let s = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);
@@ -336,7 +337,7 @@ impl Shot {
         Shot {
             camera,
             sun,
-            show: Show::Globe(g),
+            show: Show::Globe(Box::new(g)),
             stars: true,
             date,
             numbers: Vec::new(),
@@ -852,7 +853,7 @@ pub fn explore(e: &mut Explore, world: &World, clock: Clock, song: Clock, size: 
             sun: (sun_for(e.lat, e.lon, 0.0), 1.0),
             views: vec![View::full(camera)],
         },
-        show: Show::Globe(g),
+        show: Show::Globe(Box::new(g)),
         stars: Some(SkyU::default()),
         logo: None,
         glyphs,

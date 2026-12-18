@@ -113,7 +113,7 @@ fn replay_u(t: f64) -> f64 {
 pub fn quake_at(dt: f64) -> Option<f64> {
     let end = sim(QUAKE_START + QUAKE_LEN);
     let u = (dt - (end - DAY)) / DAY;
-    (0.0..=1.0).contains(&u).then(|| QUAKE_START + 1.0 + u * (QUAKE_LEN - 2.0))
+    (0.0..=1.0).contains(&u).then_some(QUAKE_START + 1.0 + u * (QUAKE_LEN - 2.0))
 }
 
 // ---------------------------------------------------------------- what the timeline knows
@@ -185,7 +185,7 @@ pub fn thousands(n: i64) -> String {
     let s = n.unsigned_abs().to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);

@@ -50,7 +50,7 @@ impl Light {
 impl Tick for Light {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
-        Light { rng: Rng::new(0xB10_08), s_state: 1, qb: 0, pc: 0, fd: 0, photons: Vec::new(), tokens: Vec::new(), lumen: Vec::new(), o2: Vec::new(), nadph: 0, absorbed: 0, flash: [-1.0; 2], last: -1.0 }
+        Light { rng: Rng::new(0x000B_1008), s_state: 1, qb: 0, pc: 0, fd: 0, photons: Vec::new(), tokens: Vec::new(), lumen: Vec::new(), o2: Vec::new(), nadph: 0, absorbed: 0, flash: [-1.0; 2], last: -1.0 }
     }
     fn tick(&mut self, now: f32, _len: f32) {
         let dt = Self::DT;

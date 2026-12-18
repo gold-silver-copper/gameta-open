@@ -3,7 +3,7 @@
 First-person skiing and mountaineering in endless Norwegian mountains. A run starts high and skis down.
 
 ```sh
-cd ~/code/gameta && cargo run --release -p fjell
+cargo run --release -p fjell
 ```
 
 This is the game the owner preferred after skiing both it and a rewrite (2026-11-10): its skiing model, its
@@ -99,7 +99,7 @@ at the landing: a whole flip lands clean, part of one throws you off balance, a 
 ## Checks
 
 ```sh
-cd ~/code/gameta && cargo test -p fjell
+cargo test -p fjell
 ```
 
 Besides the game's own tests: `the_skiing_feels_as_it_did` holds the skiing to what was measured in the

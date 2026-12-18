@@ -48,7 +48,7 @@ times the heap and the slow suite on desk, and compares a run against a
 baseline's:
 
 ```sh
-cd ~/code/gameta && physics/voxphys/scripts/contact-bench.py run main origin/main --out main.jsonl
-cd ~/code/gameta && physics/voxphys/scripts/contact-bench.py compare main.jsonl candidate.jsonl
-cd ~/code/gameta && cargo run -p voxphys --example contact_bench -- 1 4   # bands 1 and 4, no remotes
+physics/voxphys/scripts/contact-bench.py run main origin/main --out main.jsonl
+physics/voxphys/scripts/contact-bench.py compare main.jsonl candidate.jsonl
+cargo run -p voxphys --example contact_bench -- 1 4   # bands 1 and 4, no remotes
 ```

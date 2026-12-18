@@ -307,10 +307,10 @@ impl Shader {
         if timed {
             let times = self.times.clone();
             gpu.queue.on_submitted_work_done(move || {
-                if let Ok(mut t) = times.lock() {
-                    if let Some(slot) = t.get_mut(0) {
-                        *slot = Some(Instant::now());
-                    }
+                if let Ok(mut t) = times.lock()
+                    && let Some(slot) = t.get_mut(0)
+                {
+                    *slot = Some(Instant::now());
                 }
             });
             self.timing = Some(Instant::now());
@@ -319,10 +319,10 @@ impl Shader {
         if timed {
             let times = self.times.clone();
             gpu.queue.on_submitted_work_done(move || {
-                if let Ok(mut t) = times.lock() {
-                    if let Some(slot) = t.get_mut(1) {
-                        *slot = Some(Instant::now());
-                    }
+                if let Ok(mut t) = times.lock()
+                    && let Some(slot) = t.get_mut(1)
+                {
+                    *slot = Some(Instant::now());
                 }
             });
         }
@@ -439,10 +439,7 @@ impl crate::stage::Scene for Shader {
         let mx = self.train(gpu, t, length).unwrap_or_else(|| self.sim.metrics());
         self.adapt();
         // A cut, a skip or a new size starts the history and the line over.
-        let fresh = match self.last {
-            Some((t0, _)) if t >= t0 && t - t0 < 0.5 => false,
-            _ => true,
-        };
+        let fresh = !matches!(self.last, Some((t0, _)) if t >= t0 && t - t0 < 0.5);
         if fresh {
             self.spark.clear();
             self.spark_t = t;

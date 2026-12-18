@@ -17,7 +17,7 @@
 //! centres at lon -180 + dx/2 ...
 
 use engine::assets::{Pyramid, SENTINEL2, TERRARIUM};
-use engine::data::Cache;
+use engine::data::{Cache, store, u16le, u32le};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -36,16 +36,6 @@ fn cache() -> Cache {
 }
 
 // ---------------------------------------------------------------- files
-
-/// Writes `bytes` to `path` whole or not at all.
-fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-    }
-    let tmp = path.with_extension("part");
-    std::fs::write(&tmp, bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
-}
 
 fn save_f32(path: &Path, v: &[f32]) -> Result<(), String> {
     let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
@@ -106,14 +96,6 @@ fn range(url: &str, start: u64, len: u64) -> Result<Vec<u8>, String> {
 }
 
 // ---------------------------------------------------------------- zip
-
-fn u16le(b: &[u8], at: usize) -> Option<u16> {
-    b.get(at..at + 2)?.try_into().ok().map(u16::from_le_bytes)
-}
-
-fn u32le(b: &[u8], at: usize) -> Option<u32> {
-    b.get(at..at + 4)?.try_into().ok().map(u32::from_le_bytes)
-}
 
 fn crc32(data: &[u8]) -> u32 {
     let mut c = !0u32;

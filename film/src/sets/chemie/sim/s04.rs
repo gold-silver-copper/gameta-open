@@ -168,7 +168,7 @@ impl super::Sim for Melt {
             self.tick(len);
             self.n += 1;
             let k = self.n;
-            if k % 10 == 0 {
+            if k.is_multiple_of(10) {
                 self.order();
                 let m = (self.cryst * 20.0).floor();
                 if m > self.marks {

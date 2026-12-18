@@ -47,7 +47,7 @@ impl Kinesin {
 impl Tick for Kinesin {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
-        Kinesin { rng: Rng::new(0xB10_10), head: [0.0, 8.0], lead: 1, state: 0, swing: 0.0, from: 0.0, moved: 0, cargo: [4.0, 0.0, 0.0], steps: 0, atp: 0, last: -1.0 }
+        Kinesin { rng: Rng::new(0x000B_1010), head: [0.0, 8.0], lead: 1, state: 0, swing: 0.0, from: 0.0, moved: 0, cargo: [4.0, 0.0, 0.0], steps: 0, atp: 0, last: -1.0 }
     }
     fn tick(&mut self, now: f32, _len: f32) {
         let dt = Self::DT;

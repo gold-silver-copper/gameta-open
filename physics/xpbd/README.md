@@ -42,6 +42,6 @@ Not promised:
 ## Checks
 
 ```sh
-cd ~/code/gameta && cargo test -p xpbd
-cd ~/code/gameta && cargo run --release -p xpbd --example cost
+cargo test -p xpbd
+cargo run --release -p xpbd --example cost
 ```

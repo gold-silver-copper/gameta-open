@@ -385,7 +385,7 @@ pub fn halftrack(burnt: bool) -> Mesh {
 /// sitting on the ground with his knees up (`sitting`).
 pub fn man(sitting: bool, k: u32) -> Mesh {
     let mut m = Mesh::default();
-    let cloth = if k % 2 == 0 { CLOTH } else { [112, 100, 74, 255] };
+    let cloth = if k.is_multiple_of(2) { CLOTH } else { [112, 100, 74, 255] };
     let (hip, lean) = if sitting { (0.2, 0.15) } else { (0.92, 0.0) };
     if sitting {
         for s in [-1.0f32, 1.0] {

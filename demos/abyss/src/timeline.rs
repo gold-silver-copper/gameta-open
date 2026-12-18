@@ -1330,6 +1330,31 @@ pub fn layer(camera: &Camera, clock: Clock, size: [u32; 2]) -> FrameDesc {
     }
 }
 
+impl Explore {
+    fn place(&mut self, site: usize, t: f32) {
+        self.site = site;
+        self.since = t;
+        // Over the trench as the demo first shows it, looking at the deep.
+        let over = Vec3::new(0.944, 0.0, -0.33) * -36.0 + Vec3::new(-0.33, 0.0, -0.944) * 28.0 + Vec3::Y * 9.0;
+        let to_deep = (Vec3::new(0.0, -14.0, 0.0) - over).normalize_or_zero();
+        let (yaw0, pitch0) = (to_deep.x.atan2(-to_deep.z), to_deep.y.asin());
+        let (pos, yaw, pitch, speed) = match site {
+            0 => (over, yaw0, pitch0, 1.0),
+            1 => (Vec3::new(-10.0, -5.0, 20.0), -0.3, -0.3, 0.6),
+            2 => (Vec3::new(0.0, 4.0, 16.0), 0.0, -0.05, 0.0),
+            _ => (Vec3::new(0.0, 3.0, 0.0), 0.3, -0.05, 2.0),
+        };
+        self.pos = pos;
+        self.yaw = yaw;
+        self.pitch = pitch;
+        self.speed = speed;
+    }
+
+    fn forward(&self) -> Vec3 {
+        Vec3::new(self.yaw.sin() * self.pitch.cos(), self.pitch.sin(), -self.yaw.cos() * self.pitch.cos())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1367,30 +1392,5 @@ mod tests {
         assert_eq!(group(200.0), "200");
         assert_eq!(fmt_light(0.5), "50.0%");
         assert_eq!(fmt_light(2e-7), "1E-7");
-    }
-}
-
-impl Explore {
-    fn place(&mut self, site: usize, t: f32) {
-        self.site = site;
-        self.since = t;
-        // Over the trench as the demo first shows it, looking at the deep.
-        let over = Vec3::new(0.944, 0.0, -0.33) * -36.0 + Vec3::new(-0.33, 0.0, -0.944) * 28.0 + Vec3::Y * 9.0;
-        let to_deep = (Vec3::new(0.0, -14.0, 0.0) - over).normalize_or_zero();
-        let (yaw0, pitch0) = (to_deep.x.atan2(-to_deep.z), to_deep.y.asin());
-        let (pos, yaw, pitch, speed) = match site {
-            0 => (over, yaw0, pitch0, 1.0),
-            1 => (Vec3::new(-10.0, -5.0, 20.0), -0.3, -0.3, 0.6),
-            2 => (Vec3::new(0.0, 4.0, 16.0), 0.0, -0.05, 0.0),
-            _ => (Vec3::new(0.0, 3.0, 0.0), 0.3, -0.05, 2.0),
-        };
-        self.pos = pos;
-        self.yaw = yaw;
-        self.pitch = pitch;
-        self.speed = speed;
-    }
-
-    fn forward(&self) -> Vec3 {
-        Vec3::new(self.yaw.sin() * self.pitch.cos(), self.pitch.sin(), -self.yaw.cos() * self.pitch.cos())
     }
 }

@@ -9,8 +9,8 @@ use crate::data::Data;
 use crate::sky;
 use bytemuck::{Pod, Zeroable};
 use engine::gfx::{
-    Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, dynamic_binding, entries, sampler_entry,
-    storage_entry, texture_entry, uniform_entry,
+    Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, dynamic_binding, entries, linear_sampler,
+    sampler_entry, storage_entry, texture_entry, uniform_entry,
 };
 use engine::layers::{Globe, GlobeU};
 use engine::shader::Shaders;
@@ -243,14 +243,7 @@ impl Gfx {
         queue.write_buffer(&seg_buf, 0, bytemuck::cast_slice(&st.segs));
         let sphere_buf = gpu.empty("spheres", storage, (MAX_SPHERES * 64) as u64);
         let look_buf = gpu.empty("looks", wgpu::BufferUsages::UNIFORM, LOOK_STRIDE * MAX_VIEWS as u64);
-        let lin = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("linear"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let lin = linear_sampler(gpu, true);
         let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ephemeris"),
             entries: &[

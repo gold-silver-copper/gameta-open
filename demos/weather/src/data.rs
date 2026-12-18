@@ -4,10 +4,8 @@
 //! lightning climatology, read out of its HDF5 file.
 
 use crate::grib;
-use engine::data::Cache;
+use engine::data::{Cache, get_range as get, store};
 use std::path::{Path, PathBuf};
-
-const AGENT: &str = "demoscene-demo/0.1";
 
 fn dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("data")
@@ -15,42 +13,6 @@ fn dir() -> PathBuf {
 
 fn cache() -> Cache {
     Cache::new(dir())
-}
-
-/// Writes `bytes` to `path` whole or not at all.
-fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
-    }
-    let tmp = path.with_extension("part");
-    std::fs::write(&tmp, bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-fn get(url: &str, range: Option<(u64, u64)>) -> Result<Vec<u8>, String> {
-    let call = || {
-        let mut r = ureq::get(url).header("User-Agent", AGENT);
-        if let Some((a, b)) = range {
-            r = r.header("Range", format!("bytes={a}-{b}"));
-        }
-        r.call()
-    };
-    let mut resp = call();
-    for wait in [1, 3, 8] {
-        match resp {
-            Err(ureq::Error::StatusCode(429 | 500 | 502 | 503 | 504)) | Err(ureq::Error::Io(_)) => {
-                std::thread::sleep(std::time::Duration::from_secs(wait));
-                resp = call();
-            }
-            _ => break,
-        }
-    }
-    let mut resp = resp.map_err(|e| format!("{url}: {e}"))?;
-    resp.body_mut()
-        .with_config()
-        .limit(256 << 20)
-        .read_to_vec()
-        .map_err(|e| format!("{url}: {e}"))
 }
 
 // ---------------------------------------------------------------- GFS

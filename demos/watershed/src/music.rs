@@ -432,14 +432,14 @@ fn compose() -> Parts {
                     // The Nile: fiddle and kanun.
                     0 => {
                         stream(&mut p, KANUN, bar, 0, 0.5);
-                        if local % 4 == 0 {
+                        if local.is_multiple_of(4) {
                             river(&mut p, FIDDLE, bar, 0, 0.6);
                         }
                     }
                     // The Mississippi: flute and harp.
                     1 => {
                         harp(&mut p, bar, 0.5);
-                        if local % 4 == 0 {
+                        if local.is_multiple_of(4) {
                             river(&mut p, FLUTE, bar, 0, 0.55);
                         }
                         if local >= 4 {
@@ -450,7 +450,7 @@ fn compose() -> Parts {
                     _ => {
                         stream(&mut p, KANUN, bar, 0, 0.45);
                         harp(&mut p, bar, 0.4);
-                        if local % 4 == 0 {
+                        if local.is_multiple_of(4) {
                             river(&mut p, BANSURI, bar, 0, 0.6);
                             river(&mut p, FIDDLE, bar, -1, 0.4);
                         }
@@ -507,7 +507,7 @@ fn compose() -> Parts {
                     pad(&mut p, CHOIR, bar, 0, 0.55);
                     timpani(&mut p, bar, 0.6, false);
                 }
-                if n % 4 == 0 && n + 4 <= (ACT_IV - EVERY) as u32 {
+                if n.is_multiple_of(4) && n + 4 <= (ACT_IV - EVERY) as u32 {
                     river(&mut p, FLUTE, bar, 0, 0.6);
                     river(&mut p, FIDDLE, bar, 0, 0.5);
                     river(&mut p, BANSURI, bar, -1, 0.45);
@@ -529,12 +529,12 @@ fn compose() -> Parts {
                     p.hit(DARBUKA, at(bar, 2.5), tek, 0.4);
                 }
                 // The oud sings the spring and the stream in Hijaz.
-                if n % 2 == 0 {
+                if n.is_multiple_of(2) {
                     spring(&mut p, OUD, bar, -1, 0.6);
                 } else {
                     stream(&mut p, OUD, bar, -1, 0.45);
                 }
-                if n >= 4 && n % 4 == 0 {
+                if n >= 4 && n.is_multiple_of(4) {
                     river(&mut p, NEY, bar, 0, 0.5);
                 }
                 if n >= 6 {

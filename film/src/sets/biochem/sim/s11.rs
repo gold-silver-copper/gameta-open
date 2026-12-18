@@ -56,7 +56,7 @@ impl Crowd {
 impl Tick for Crowd {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
-        let mut rng = Rng::new(0xB10_11);
+        let mut rng = Rng::new(0x000B_1011);
         let mut p = Vec::new();
         let mut r = Vec::new();
         let mut kind = Vec::new();

@@ -196,11 +196,12 @@ impl Demo for Weather {
         // The storm falls on METROPOLIS's city, drawn from the storm's
         // camera; its stage (the camera as the city has it) becomes ours.
         if let gfx::Show::Pending(storm, bolt) = f.show {
-            let camera = f.stage.views.first().map(|v| v.camera);
-            if let Some(camera) = camera {
+            if let Some(camera) = f.stage.views.first().map(|v| v.camera) {
                 let cf = self.city.layer(&camera, clock, size, levels);
                 f.stage = cf.stage().clone();
                 f.show = gfx::Show::City(Box::new(cf), storm, bolt);
+            } else {
+                f.show = gfx::Show::Pending(storm, bolt);
             }
         }
         f

@@ -421,7 +421,7 @@ mod tests {
 
     #[test]
     fn it_learns_the_alphabet_and_is_deterministic() {
-        assert!(END <= crate::sets::ki::film::DATA, "{END} floats");
+        const { assert!(END <= crate::sets::ki::film::DATA); }
         let len = 15.0;
         let mut a = MarkI::fresh();
         let start = a.score;

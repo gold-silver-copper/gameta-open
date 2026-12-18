@@ -529,7 +529,7 @@ fn caption(paint: &mut Paint, e: &Meta, local: f32, w: f32, h: f32) {
         if local <= 7.5 || e.seconds <= 9.0 {
             return;
         }
-        let out = ((8.5 - local)).clamp(0.0, 1.0);
+        let out = (8.5 - local).clamp(0.0, 1.0);
         if out <= 0.0 {
             return;
         }

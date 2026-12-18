@@ -9,7 +9,8 @@ use crate::data::{LI, LJ, NI, NJ, Sky, Winds};
 use bytemuck::{Pod, Zeroable};
 use engine::Demo;
 use engine::assets;
-use engine::gfx::{Frame, Glyph, Gpu, HDR, PipeDesc, PostU, Scene, Stage, Views, entries, sampler_entry, texture_entry, uniform_entry};
+pub use engine::gfx::LogoU;
+use engine::gfx::{Frame, Glyph, Gpu, HDR, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, sampler_entry, texture_entry, uniform_entry, view_of};
 use engine::layers::{SkyU, Stars};
 use engine::shader::Shaders;
 use metropolis::Metropolis;
@@ -24,7 +25,6 @@ const EYE: &str = include_str!("shaders/eye.wgsl");
 const STORM: &str = include_str!("shaders/storm.wgsl");
 const BOLT: &str = include_str!("shaders/bolt.wgsl");
 const LOGO: &str = include_str!("shaders/logo.wgsl");
-const LOGO_U: &str = include_str!("shaders/logo_u.wgsl");
 const LOGO_Z: &str = include_str!("shaders/logo_z.wgsl");
 pub const TITLE: &str = "WEATHER";
 /// Points of the best track the globe draws.
@@ -49,7 +49,6 @@ pub fn shaders(multisampled: bool) -> Shaders {
         .with("eye", EYE)
         .with("storm", STORM.replace("DEPTH_T", depth_t))
         .with("bolt", BOLT)
-        .with("logo_u", LOGO_U)
         .with("logo_z", LOGO_Z)
         .with("logo", LOGO)
 }
@@ -128,14 +127,6 @@ impl Default for BoltU {
     }
 }
 
-/// The title's settings (`O` in logo_u.wgsl).
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable, Default)]
-pub struct LogoU {
-    pub a: [f32; 4],
-    pub b: [f32; 4],
-}
-
 pub type CityFrame = <<Metropolis as Demo>::Scene as Scene>::Frame;
 
 /// What the frame shows.
@@ -145,9 +136,9 @@ pub enum Show {
     /// Inside the eye.
     Eye(EyeU),
     /// The storm over METROPOLIS's city.
-    City(Box<CityFrame>, StormU, BoltU),
+    City(Box<CityFrame>, StormU, Box<BoltU>),
     /// The storm before the city's frame is put under it (the demo does).
-    Pending(StormU, BoltU),
+    Pending(StormU, Box<BoltU>),
 }
 
 pub struct FrameDesc {
@@ -202,9 +193,7 @@ pub struct Gfx {
     bolt_pipe: wgpu::RenderPipeline,
     bolt_buf: wgpu::Buffer,
     bolt_group: wgpu::BindGroup,
-    logo_pipe: wgpu::RenderPipeline,
-    logo_buf: wgpu::Buffer,
-    logo_group: wgpu::BindGroup,
+    logo: LogoPass,
     noise: wgpu::TextureView,
     sampler: wgpu::Sampler,
     stars: Stars,
@@ -369,13 +358,6 @@ pub struct Inputs<'a> {
     pub sky: &'a Sky,
     pub winds: &'a Winds,
     pub lightning: &'a [f32],
-}
-
-fn view_of(t: &wgpu::Texture, dim: wgpu::TextureViewDimension) -> wgpu::TextureView {
-    t.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(dim),
-        ..Default::default()
-    })
 }
 
 impl Gfx {
@@ -569,19 +551,8 @@ impl Gfx {
         });
 
         // The title.
-        let logo_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("logo"),
-            entries: &[uniform_entry(0, vf, false, std::mem::size_of::<LogoU>() as u64)],
-        });
-        let logo_buf = gpu.empty("logo", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<LogoU>() as u64);
-        let logo_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("logo"),
-            layout: &logo_layout,
-            entries: &entries(&[logo_buf.as_entire_binding()]),
-        });
-        let lo = gpu.layout("logo", &[&logo_layout]);
         let module = shaders.module(gpu, "logo");
-        let logo_pipe = gpu.pipeline(PipeDesc::scene(gpu, "logo", &lo, &module, "vs_logo", "fs_logo"));
+        let logo = LogoPass::new(gpu, &module);
 
         Ok(Gfx {
             wx_buf,
@@ -603,9 +574,7 @@ impl Gfx {
             bolt_pipe,
             bolt_buf,
             bolt_group,
-            logo_pipe,
-            logo_buf,
-            logo_group,
+            logo,
             noise,
             sampler,
             stars: Stars::new(gpu),
@@ -704,14 +673,12 @@ impl Scene for Gfx {
         if let Some(s) = &frame.stars {
             self.stars.set(gpu, s);
         }
-        if let Some(l) = &frame.logo {
-            gpu.queue.write_buffer(&self.logo_buf, 0, bytemuck::bytes_of(l));
-        }
+        self.logo.prepare(gpu, frame.logo.as_ref());
         match &frame.show {
             Show::Eye(e) => gpu.queue.write_buffer(&self.eye_buf, 0, bytemuck::bytes_of(e)),
             Show::City(cf, storm, bolt) => {
                 gpu.queue.write_buffer(&self.storm_buf, 0, bytemuck::bytes_of(storm));
-                gpu.queue.write_buffer(&self.bolt_buf, 0, bytemuck::bytes_of(bolt));
+                gpu.queue.write_buffer(&self.bolt_buf, 0, bytemuck::bytes_of(bolt.as_ref()));
                 self.targets(gpu, size);
                 self.city.prepare(gpu, enc, views, cf, size);
                 let Some(t) = &self.targets else { return };
@@ -790,9 +757,7 @@ impl Scene for Gfx {
         }
         if frame.logo.is_some_and(|l| l.a[0] > 0.0) {
             views.bind_frame(pass);
-            pass.set_pipeline(&self.logo_pipe);
-            pass.set_bind_group(1, &self.logo_group, &[]);
-            pass.draw(0..3, 0..1);
+            self.logo.draw(pass, true);
         }
     }
 }

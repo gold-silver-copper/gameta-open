@@ -12,7 +12,7 @@ use bytemuck::{Pod, Zeroable};
 use engine::clock::Clock;
 use engine::gfx::{
     DEPTH, Frame, Glyph, Gpu, HDR, PostU, Scene, Stage, View, ViewU, Views, additive,
-    dynamic_binding, entries, sampler_entry, set_view, texture_entry, uniform_entry,
+    dynamic_binding, entries, linear_sampler, sampler_entry, set_view, texture_entry, uniform_entry,
 };
 use engine::layers::{Globe, GlobeU};
 use engine::shader::Shaders;
@@ -463,14 +463,7 @@ impl Gfx {
                 wgpu::TextureUsages::TEXTURE_BINDING,
             )
             .create_view(&Default::default());
-        let lin = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("linear"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let lin = linear_sampler(gpu, true);
         let cmp = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("shadow"),
             mag_filter: wgpu::FilterMode::Linear,

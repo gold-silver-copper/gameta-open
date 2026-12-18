@@ -154,7 +154,7 @@ mod tests {
         assert!(s.windows(2).all(|w| w[0] < w[1]));
         assert!((150.0..=240.0).contains(&END), "2.5 to 4 minutes");
         assert!(SILENCE.0 > EYE && SILENCE.1 < LANDFALL);
-        assert!(ASHORE > LANDFALL && ASHORE < CITY);
+        const { assert!(ASHORE > LANDFALL && ASHORE < CITY); }
     }
 
     #[test]

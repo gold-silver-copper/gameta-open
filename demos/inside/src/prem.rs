@@ -347,8 +347,7 @@ pub fn trace(wave: Wave, r0: f64, takeoff: f64) -> Ray {
         let boundary = SHELLS
             .iter()
             .map(|s| s.r0)
-            .filter(|&b| b > 0.0 && (b - r) * (b - next) < 0.0)
-            .next();
+            .find(|&b| b > 0.0 && (b - r) * (b - next) < 0.0);
         let (nr, frac) = match boundary {
             Some(b) => (b, ((b - r) / dr).clamp(0.0, 1.0)),
             None => (next, 1.0),

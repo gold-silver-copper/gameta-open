@@ -51,6 +51,6 @@ for look in car.looks() { /* what to draw, bound to the bodies it moves with */ 
 ## Checks
 
 ```sh
-cd ~/code/gameta && cargo test -p vehicles
-cd ~/code/gameta && cargo run --release -p vehicles --example cost
+cargo test -p vehicles
+cargo run --release -p vehicles --example cost
 ```

@@ -126,7 +126,9 @@ fn cable_segs(cables: &[Cable]) -> Vec<Seg> {
     out
 }
 
-fn route_geometry(route: &Route) -> (Path, Vec<Seg>, Vec<(f64, Option<usize>)>) {
+type RouteGeom = (Path, Vec<Seg>, Vec<(f64, Option<usize>)>);
+
+fn route_geometry(route: &Route) -> RouteGeom {
     let mut path = Path::default();
     let mut segs = Vec::new();
     let mut bands = Vec::new();

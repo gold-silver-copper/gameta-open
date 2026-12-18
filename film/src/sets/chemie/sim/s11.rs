@@ -94,7 +94,7 @@ impl super::Sim for Land {
             self.tick(len);
             self.n += 1;
             let k = self.n;
-            if k % 20 == 0 {
+            if k.is_multiple_of(20) {
                 let d = (self.deep() * 40.0).floor();
                 if d > self.settled {
                     self.settled = d;

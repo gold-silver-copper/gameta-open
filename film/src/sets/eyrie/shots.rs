@@ -229,7 +229,7 @@ fn bomber_bob(i: usize, t: f32) -> V3 {
     let mut p = v3(g.0 + v.0 + (t * 0.35 + f).sin() * 3.0, 3000.0 + g.1 + v.1 + (t * 0.5 + f * 2.0).sin() * 1.5, 2600.0 - 88.0 * t + g.2 + v.2);
     if i == HIT {
         let s = (t - HIT_T).max(0.0);
-        p = p + v3(s * s * 2.0, -s * s * 3.0, s * s * 1.2);
+        p += v3(s * s * 2.0, -s * s * 3.0, s * s * 1.2);
     }
     p
 }

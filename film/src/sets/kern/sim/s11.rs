@@ -24,7 +24,7 @@ pub fn binding(a: u32) -> f32 {
     let z = (af / (2.0 + 0.0153 * af.powf(2.0 / 3.0))).round().max(1.0);
     let n = af - z;
     let mut b = 15.75 * af - 17.8 * af.powf(2.0 / 3.0) - 0.711 * z * (z - 1.0) / af.cbrt() - 23.7 * (n - z) * (n - z) / af;
-    let even = |x: f32| (x as u32) % 2 == 0;
+    let even = |x: f32| (x as u32).is_multiple_of(2);
     let pair = 11.18 / af.sqrt();
     if even(z) && even(n) {
         b += pair;

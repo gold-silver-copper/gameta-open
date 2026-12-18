@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  GAMETA_MUTE: "1"
+
+jobs:
+  check:
+    name: Rules, Workspace Check, Clippy & Core Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux audio/input/TLS dev libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends             pkg-config libasound2-dev libudev-dev libssl-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Workspace rules (no unsafe, panics, or snapshot tests)
+        run: cargo test -p rules
+
+      - name: Check entire workspace (all 85 crates)
+        run: cargo check --workspace
+
+      - name: Clippy (-D warnings on core engine, audio, world, skywatch, demos, film)
+        run: |
+          cargo clippy --no-deps --all-targets             -p window -p gpu -p seed -p work -p view -p stage             -p world -p dsp -p door             -p skyfeeds -p skywatch             -p demos -p abyss -p deeptime -p ephemeris -p inside -p live             -p mapdemo -p metropolis -p signal -p voyagers -p watershed -p weather             -p film             -- -D warnings
+
+      - name: Core headless unit tests
+        run: |
+          cargo test -p window -p gpu -p seed -p work -p view -p world -p dsp -p door
+          cargo test --lib -p stage -p skyfeeds -p skywatch             -p abyss -p deeptime -p ephemeris -p inside -p live             -p mapdemo -p metropolis -p signal -p voyagers -p watershed -p weather
+          cargo test --bin demos -p demos
+          cargo test -p film -- --skip gpu_tests

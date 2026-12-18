@@ -257,7 +257,7 @@ fn pattern(p: &mut Parts, id: u64, a: f64, b: f64, e: f64, pat: &[f32; 12], note
         if order < notes(t)
             && let Some(m) = pat.get(slot)
         {
-            let accent = if slot % 3 == 0 { 1.0 } else { 0.82 };
+            let accent = if slot.is_multiple_of(3) { 1.0 } else { 0.82 };
             p.tone(id, t, e * 1.5, *m, loud * accent);
         }
         t += e;
@@ -344,7 +344,7 @@ fn compose(busy: &Busy) -> Parts {
     let mut k = 0usize;
     while t < act_iii {
         if clave_pat.get(k % 12).copied().unwrap_or(false) {
-            p.hit(CLAVE, t, clave, if k % 12 == 0 { 0.9 } else { 0.65 });
+            p.hit(CLAVE, t, clave, if k.is_multiple_of(12) { 0.9 } else { 0.65 });
         }
         t += e;
         k += 1;
@@ -388,8 +388,8 @@ fn compose(busy: &Busy) -> Parts {
     let mut k = 0u32;
     while t < act_iv {
         let r = humanize(k, 77) * 10.0 - 9.0;
-        if k % 2 == 0 || f64::from(r) < density {
-            p.hit(SHAKER, t, shake, if k % 4 == 0 { 0.7 } else { 0.4 });
+        if k.is_multiple_of(2) || f64::from(r) < density {
+            p.hit(SHAKER, t, shake, if k.is_multiple_of(4) { 0.7 } else { 0.4 });
         }
         t += e * 0.5;
         k += 1;

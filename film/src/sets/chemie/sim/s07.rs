@@ -72,10 +72,10 @@ impl Cat {
     }
     /// Takes molecule i off the surface into the gas.
     fn release(&mut self, i: usize, kt: f32) {
-        if let Some(Some(s)) = self.on.get(i).copied() {
-            if let Some(x) = self.site.get_mut(s) {
-                *x = None;
-            }
+        if let Some(Some(s)) = self.on.get(i).copied()
+            && let Some(x) = self.site.get_mut(s)
+        {
+            *x = None;
         }
         if let Some(o) = self.on.get_mut(i) {
             *o = None;
@@ -179,10 +179,10 @@ impl Cat {
             }
         }
         for s in 0..SITES {
-            if let Some(Some(a)) = self.site.get(s).copied() {
-                if self.rng.chance(p_de) {
-                    self.release(a, kt);
-                }
+            if let Some(Some(a)) = self.site.get(s).copied()
+                && self.rng.chance(p_de)
+            {
+                self.release(a, kt);
             }
         }
         // the gas: the same reaction, over its high barrier

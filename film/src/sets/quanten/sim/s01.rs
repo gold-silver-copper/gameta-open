@@ -127,7 +127,7 @@ impl super::Sim for Spalt {
         let want = count(t - 0.8);
         while self.hits < want {
             self.hit();
-            if self.hits < 40 || self.hits % 64 == 0 {
+            if self.hits < 40 || self.hits.is_multiple_of(64) {
                 self.last_t = t;
             }
         }

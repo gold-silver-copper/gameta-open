@@ -342,7 +342,7 @@ impl Compute for LeniaGpu {
         gpu.queue.write_buffer(&g.prm[1], 0, bytemuck::cast_slice(&[dt, g.ntaps, nn, 0.0, total, event, 0.0, 0.0]));
         let wg = GN / 16;
         for _ in 0..run {
-            compute::run(enc, if self.steps % 2 == 0 { &g.ab } else { &g.ba }, wg, wg, 1);
+            compute::run(enc, if self.steps.is_multiple_of(2) { &g.ab } else { &g.ba }, wg, wg, 1);
             self.steps += 1;
         }
         compute::run(enc, &g.sum, 256, 1, 1);

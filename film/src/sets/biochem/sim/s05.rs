@@ -137,7 +137,7 @@ impl Fold {
 impl Tick for Fold {
     const DT: f32 = 1.0 / 60.0;
     fn fresh() -> Self {
-        let mut rng = Rng::new(0xB10_05);
+        let mut rng = Rng::new(0x000B_1005);
         // a random self-avoiding walk, regrown until it fits
         let mut p = vec![[0; 3]];
         while p.len() < HP.len() {

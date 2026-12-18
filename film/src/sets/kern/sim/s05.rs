@@ -98,10 +98,10 @@ impl Kette {
         keep.truncate(4000);
         self.n = keep;
         self.done += 1;
-        if self.done % 8 == 0 && self.hist.len() < HIST {
+        if self.done.is_multiple_of(8) && self.hist.len() < HIST {
             self.hist.push(self.n.len() as f32);
         }
-        if self.done % 60 == 0 {
+        if self.done.is_multiple_of(60) {
             self.gen_size.push(self.fissions);
         }
     }

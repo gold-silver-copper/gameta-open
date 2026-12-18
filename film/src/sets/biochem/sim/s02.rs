@@ -38,7 +38,7 @@ pub struct Fork {
 impl Tick for Fork {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
-        Fork { rng: Rng::new(0xB10_02), fork: 6, lead: vec![-1; N], lag: vec![-1; N], frag: vec![-1; N], frags: Vec::new(), lead_at: 0, tries: 0, wrong: 0, joins: 0, last: -1.0 }
+        Fork { rng: Rng::new(0x000B_1002), fork: 6, lead: vec![-1; N], lag: vec![-1; N], frag: vec![-1; N], frags: Vec::new(), lead_at: 0, tries: 0, wrong: 0, joins: 0, last: -1.0 }
     }
     fn tick(&mut self, now: f32, _len: f32) {
         let dt = Self::DT;
@@ -72,23 +72,23 @@ impl Tick for Fork {
         });
         if let Some(k) = id {
             let floor = if k == 0 { 0 } else { self.frags.get(k - 1).map_or(0, |f| f.0 + 1) };
-            if self.rng.chance(POL * dt) {
-                if let Some(f) = self.frags.get_mut(k) {
-                    let i = f.1 - 1;
-                    let dntp = self.rng.below(4) as u8;
-                    self.tries += 1;
-                    if dntp == comp(seq(i)) {
-                        if let Some(x) = self.lag.get_mut(i) { *x = dntp as i8; }
-                        if let Some(x) = self.frag.get_mut(i) { *x = (k % 8) as i8; }
-                        f.1 = i;
-                        if i == floor {
-                            // ligase seals the nick
-                            self.joins += 1;
-                            self.last = now;
-                        }
-                    } else {
-                        self.wrong += 1;
+            if self.rng.chance(POL * dt)
+                && let Some(f) = self.frags.get_mut(k)
+            {
+                let i = f.1 - 1;
+                let dntp = self.rng.below(4) as u8;
+                self.tries += 1;
+                if dntp == comp(seq(i)) {
+                    if let Some(x) = self.lag.get_mut(i) { *x = dntp as i8; }
+                    if let Some(x) = self.frag.get_mut(i) { *x = (k % 8) as i8; }
+                    f.1 = i;
+                    if i == floor {
+                        // ligase seals the nick
+                        self.joins += 1;
+                        self.last = now;
                     }
+                } else {
+                    self.wrong += 1;
                 }
             }
         }

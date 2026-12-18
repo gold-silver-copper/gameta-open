@@ -52,8 +52,8 @@ impl super::Sim for Jets {
         self.len = len.max(1.0);
     }
     fn data(&self, out: &mut [f32]) {
-        for (k, o) in self.knots.iter().zip(out.chunks_exact_mut(4)) {
-            o.copy_from_slice(&[k[0], k[1], k[2], 0.0]);
+        for (k, o) in self.knots.iter().zip(out.as_chunks_mut::<4>().0) {
+            *o = [k[0], k[1], k[2], 0.0];
         }
     }
     fn metrics(&self) -> super::Metrics {

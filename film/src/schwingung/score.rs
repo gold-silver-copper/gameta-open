@@ -64,7 +64,7 @@ impl Score {
 
 impl play::Render for Score {
     fn render(&mut self, out: &mut [f32]) {
-        for frame in out.chunks_exact_mut(2) {
+        for frame in out.as_chunks_mut::<2>().0 {
             let t = self.sample as f64 / f64::from(SR);
             self.sample += 1;
             let (mut l, mut r, mut send) = (0.0, 0.0, 0.0);
@@ -83,10 +83,9 @@ impl play::Render for Score {
                 send += s * gain;
             }
             let (wl, wr) = self.room.run_mono(send);
-            if let [a, b] = frame {
-                *a = play::soft(MASTER * (l + wl));
-                *b = play::soft(MASTER * (r + wr));
-            }
+            let [a, b] = frame;
+            *a = play::soft(MASTER * (l + wl));
+            *b = play::soft(MASTER * (r + wr));
         }
     }
 }

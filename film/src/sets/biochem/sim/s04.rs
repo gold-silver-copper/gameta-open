@@ -54,7 +54,7 @@ impl Ribosome {
 impl Tick for Ribosome {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
-        let mut rng = Rng::new(0xB10_04);
+        let mut rng = Rng::new(0x000B_1004);
         let pos = (0..POOL).map(|_| [rng.bipolar() * BOX, rng.range(-2.0, 4.0), rng.bipolar() * BOX]).collect();
         let load = (0..POOL).map(|_| Ribosome::charge(&mut rng)).collect();
         // initiation done: Met in the P site

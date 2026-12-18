@@ -123,7 +123,7 @@ impl Chaos {
                 self.switches += 1;
                 self.switched_at = self.tau;
             }
-            if self.steps % 6 == 0 {
+            if self.steps.is_multiple_of(6) {
                 self.trail.insert(0, (self.a, self.b));
                 self.trail.truncate(TRAIL);
             }
@@ -186,36 +186,6 @@ impl super::Sim for Chaos {
 
 pub fn new() -> Box<dyn super::Sim> {
     Box::new(Chaos::fresh())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::Sim;
-
-    #[test]
-    fn the_twins_part_and_the_lyapunov_exponent_is_lorenzs() {
-        let mut a = super::Chaos::fresh();
-        a.step_to(9.0, 24.0);
-        assert!(super::dist(a.a, a.b) < 1e-6);
-        a.step_to(17.0, 24.0);
-        let m = a.metrics();
-        // 29 model time units: 1e-9 grows to the attractor's size.
-        assert!(m.extra[1] > 1.0, "separation {}", m.extra[1]);
-        let mut b = super::Chaos::fresh();
-        b.step_to(12.0, 24.0);
-        b.step_to(17.0, 24.0);
-        assert_eq!(b.metrics(), m);
-        // A long run measures the exponent: 0.906 for sigma 10, rho 28, beta 8/3.
-        let mut c = super::Chaos::fresh();
-        c.advance(300.0);
-        assert!((c.lyapunov() - super::LAMBDA).abs() < 0.05, "lambda {}", c.lyapunov());
-        // Rossler's flow stays on its band.
-        let mut p = [1.0, 1.0, 0.0];
-        for _ in 0..50000 {
-            p = super::rk4(super::rossler, p, 0.005);
-        }
-        assert!(p[0].abs() < 15.0 && p[1].abs() < 15.0 && p[2] < 30.0, "{p:?}");
-    }
 }
 
 // ---------- the GPU: the cloud ----------
@@ -438,4 +408,34 @@ impl Compute for Cloud {
 /// The cloud runs on the GPU; the twins and the exponent on the CPU.
 pub fn compute() -> Option<Box<dyn Compute>> {
     Some(Box::new(Cloud { res: None, sim: Chaos::fresh(), done: 0, mode: 0, last: 0.0, fresh: true }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Sim;
+
+    #[test]
+    fn the_twins_part_and_the_lyapunov_exponent_is_lorenzs() {
+        let mut a = super::Chaos::fresh();
+        a.step_to(9.0, 24.0);
+        assert!(super::dist(a.a, a.b) < 1e-6);
+        a.step_to(17.0, 24.0);
+        let m = a.metrics();
+        // 29 model time units: 1e-9 grows to the attractor's size.
+        assert!(m.extra[1] > 1.0, "separation {}", m.extra[1]);
+        let mut b = super::Chaos::fresh();
+        b.step_to(12.0, 24.0);
+        b.step_to(17.0, 24.0);
+        assert_eq!(b.metrics(), m);
+        // A long run measures the exponent: 0.906 for sigma 10, rho 28, beta 8/3.
+        let mut c = super::Chaos::fresh();
+        c.advance(300.0);
+        assert!((c.lyapunov() - super::LAMBDA).abs() < 0.05, "lambda {}", c.lyapunov());
+        // Rossler's flow stays on its band.
+        let mut p = [1.0, 1.0, 0.0];
+        for _ in 0..50000 {
+            p = super::rk4(super::rossler, p, 0.005);
+        }
+        assert!(p[0].abs() < 15.0 && p[1].abs() < 15.0 && p[2] < 30.0, "{p:?}");
+    }
 }

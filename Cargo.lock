@@ -3896,7 +3896,6 @@ dependencies = [
  "score",
  "serde_json",
  "stage",
- "ureq",
  "wgpu",
 ]
 
@@ -4966,7 +4965,6 @@ dependencies = [
  "play",
  "score",
  "stage",
- "ureq",
  "wgpu",
 ]
 

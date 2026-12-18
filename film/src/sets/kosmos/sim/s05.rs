@@ -334,7 +334,7 @@ impl Compute for Kollision {
             run_opt(enc, p.get(1), 1, 1);
             self.done += 1;
             budget -= 1;
-            if self.done % SF_EVERY == 0 {
+            if self.done.is_multiple_of(SF_EVERY) {
                 run_opt(enc, p.get(2), 128 * 128 * 128 / 256 + 1, 1);
                 run_opt(enc, p.get(3), N / 256, 1);
                 run_opt(enc, p.get(4), N / 256, 1);

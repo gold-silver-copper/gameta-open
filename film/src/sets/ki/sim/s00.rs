@@ -187,7 +187,7 @@ fn colonise() -> Tree {
     for i in (0..nodes.len()).rev() {
         let Some(n) = nodes.get(i).copied() else { continue };
         let a = acc.get(i).copied().unwrap_or(0.0);
-        let r = if a > 0.0 { a.powf(1.0 / PIPE).max(TWIG).min(0.075) } else { TWIG };
+        let r = if a > 0.0 { a.powf(1.0 / PIPE).clamp(TWIG, 0.075) } else { TWIG };
         if let Some(p) = n.parent {
             if let Some(s) = acc.get_mut(p) {
                 *s += r.powf(PIPE);
@@ -479,7 +479,7 @@ pub fn camera(t: f32, len: f32) -> [f32; 8] {
     let az = -0.25 - 1.15 * g;
     let rad = 1.9 + 4.0 * g.powf(0.8);
     let at0 = mix3([-0.05, 0.0, 0.0], [-1.25, 0.0, 0.0], g);
-    let mut eye = [at0[0] + rad * az.sin() * -1.0, 0.18 + 1.6 * g - 0.6 * g * g, at0[2] + rad * az.cos()];
+    let mut eye = [at0[0] - rad * az.sin(), 0.18 + 1.6 * g - 0.6 * g * g, at0[2] + rad * az.cos()];
     let mut at = at0;
     // the volleys: low and close, the arbor converging on the soma
     let v = smooth(0.3, 0.4, u);

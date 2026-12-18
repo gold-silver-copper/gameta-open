@@ -1653,6 +1653,90 @@ fn scene_pass<'e>(
     })
 }
 
+
+/// Linear sampler clamped on V, optionally repeating on U (equirectangular maps).
+pub fn linear_sampler(gpu: &Gpu, repeat_u: bool) -> wgpu::Sampler {
+    gpu.device.create_sampler(&wgpu::SamplerDescriptor {
+        address_mode_u: if repeat_u {
+            wgpu::AddressMode::Repeat
+        } else {
+            wgpu::AddressMode::ClampToEdge
+        },
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    })
+}
+
+/// A texture view with an explicit dimension (`D2`, `D2Array`, `D3`, `Cube`).
+pub fn view_of(t: &wgpu::Texture, dim: wgpu::TextureViewDimension) -> wgpu::TextureView {
+    t.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(dim),
+        ..Default::default()
+    })
+}
+
+/// Group-1 uniform for the shared 3D dot-matrix logo overlay (`package::engine::logo_u`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable, Default)]
+pub struct LogoU {
+    /// Shown (0..1), kick/hit, spin (radians), lens (screen size).
+    pub a: [f32; 4],
+    /// Height on screen (dots above centre) + material parameters.
+    pub b: [f32; 4],
+}
+
+/// Shared render pipeline and group-1 uniform buffer for a demo's 3D dot-matrix logo.
+pub struct LogoPass {
+    pipe: wgpu::RenderPipeline,
+    buf: wgpu::Buffer,
+    group: wgpu::BindGroup,
+}
+
+impl LogoPass {
+    pub fn new(gpu: &Gpu, module: &wgpu::ShaderModule) -> LogoPass {
+        LogoPass::with_blend(gpu, module, None)
+    }
+
+    pub fn additive(gpu: &Gpu, module: &wgpu::ShaderModule) -> LogoPass {
+        LogoPass::with_blend(gpu, module, additive())
+    }
+
+    pub fn with_blend(gpu: &Gpu, module: &wgpu::ShaderModule, blend: Option<wgpu::BlendState>) -> LogoPass {
+        let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
+        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("logo"),
+            entries: &[uniform_entry(0, vf, false, std::mem::size_of::<LogoU>() as u64)],
+        });
+        let buf = gpu.empty("logo", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<LogoU>() as u64);
+        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("logo"),
+            layout: &layout,
+            entries: &entries(&[buf.as_entire_binding()]),
+        });
+        let lo = gpu.layout("logo", &[&layout]);
+        let mut desc = PipeDesc::scene(gpu, "logo", &lo, module, "vs_logo", "fs_logo");
+        desc.blend = blend;
+        let pipe = gpu.pipeline(desc);
+        LogoPass { pipe, buf, group }
+    }
+
+    pub fn prepare(&self, gpu: &Gpu, logo: Option<&LogoU>) {
+        if let Some(l) = logo {
+            gpu.queue.write_buffer(&self.buf, 0, bytemuck::bytes_of(l));
+        }
+    }
+
+    pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, active: bool) {
+        if active {
+            pass.set_pipeline(&self.pipe);
+            pass.set_bind_group(1, &self.group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

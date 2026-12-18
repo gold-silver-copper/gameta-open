@@ -124,7 +124,7 @@ impl Heart {
                 dip -= du * y;
             }
         }
-        if self.steps % 10 == 0 {
+        if self.steps.is_multiple_of(10) {
             self.ecg.rotate_left(1);
             put(&mut self.ecg, TRACE - 1, dip * 0.02);
         }

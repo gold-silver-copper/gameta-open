@@ -232,7 +232,7 @@ impl play::Render for Score {
                     voice.block(local.min(part.len), part.len, live);
                 }
             }
-            for frame in block.chunks_exact_mut(2) {
+            for frame in block.as_chunks_mut::<2>().0 {
                 let t = self.sample as f32 / SR;
                 self.sample += 1;
                 let (mut l, mut r, mut send, mut drive) = (0.0, 0.0, 0.0, 0.0f32);
@@ -262,10 +262,9 @@ impl play::Render for Score {
                 let thump = 0.07 * drive * e * self.pulse.sine(48.0 + 60.0 * e.powi(12));
                 let air = 0.006 * drive * self.tick * self.air.outputs(self.hiss.sample()).high;
                 let (wl, wr) = self.room.run_mono(send);
-                if let [a, b] = frame {
-                    *a = play::soft(MASTER * (l + wl + thump + air));
-                    *b = play::soft(MASTER * (r + wr + thump + air));
-                }
+                let [a, b] = frame;
+                *a = play::soft(MASTER * (l + wl + thump + air));
+                *b = play::soft(MASTER * (r + wr + thump + air));
             }
         }
     }
@@ -791,7 +790,7 @@ mod tests {
     /// leitmotif's scale (its melody is in tune too; the cluster's minor
     /// seconds and tritone are not in it).
     fn in_tune(sound: &[f32], scene: usize) -> f32 {
-        let mono: Vec<f32> = sound.chunks_exact(2).map(|f| f.iter().sum::<f32>()).collect();
+        let mono: Vec<f32> = sound.as_chunks::<2>().0.iter().map(|[a, b]| a + b).collect();
         let n = mono.len();
         let mut tones = Vec::new();
         let scale = theme::THEME.iter().flat_map(|(p, _)| [p - 12.0, *p, p + 12.0, p + 24.0, p + 36.0]);
@@ -873,7 +872,7 @@ mod tests {
     /// A sound's share of energy below 150 Hz, above 2 kHz, and its
     /// steadiness (how little its level changes from 50 ms to 50 ms).
     fn palette(sound: &[f32]) -> [f32; 3] {
-        let mono: Vec<f32> = sound.chunks_exact(2).map(|f| 0.5 * f.iter().sum::<f32>()).collect();
+        let mono: Vec<f32> = sound.as_chunks::<2>().0.iter().map(|[a, b]| 0.5 * (a + b)).collect();
         let (mut low, mut high) = (dsp::OnePole::new(SR, 150.0), dsp::OnePole::new(SR, 2000.0));
         let (mut el, mut eh, mut all) = (0.0f64, 0.0f64, 0.0f64);
         for x in &mono {

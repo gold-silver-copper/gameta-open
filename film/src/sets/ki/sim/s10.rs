@@ -159,7 +159,7 @@ impl Toy {
         let w = (0..CP)
             .map(|i| match i {
                 _ if i < CH * CIN => r.bipolar() * (3.0 / CIN as f32).sqrt(),
-                _ if i >= CW2 && i < CW2 + CD * CH => r.bipolar() * (3.0 / CH as f32).sqrt() * 0.5,
+                _ if (CW2..CW2 + CD * CH).contains(&i) => r.bipolar() * (3.0 / CH as f32).sqrt() * 0.5,
                 _ => 0.0,
             })
             .collect();
@@ -191,7 +191,7 @@ impl Toy {
             let (gb1, rest) = rest.split_at_mut(CH);
             let (g2, gb2) = rest.split_at_mut(CD * CH);
             let w2 = self.w.get(CW2..CW2 + CD * CH).unwrap_or(&[]);
-            let mut dz = vec![0.0f32; CH];
+            let mut dz = [0.0f32; CH];
             for ((row, wrow), (d, gb)) in g2.chunks_mut(CH).zip(w2.chunks(CH)).zip(dy.iter().zip(gb2.iter_mut())) {
                 let d = d * 2.0 / (CD * CB) as f32;
                 *gb += d;
@@ -543,7 +543,7 @@ impl DiffusionGpu {
         acts.extend([Op::F1, Op::F2, Op::F3].map(Act::Op));
         acts.push(Act::Run(K::Dy, groups(D * B)));
         // the loss is summed (one slow workgroup) every LSTRIDE steps
-        if k % LSTRIDE == 0 {
+        if k.is_multiple_of(LSTRIDE) {
             acts.push(Act::Run(K::Lsum, [1, 1, 1]));
         }
         acts.extend([Op::G3w, Op::G3b, Op::G2a, Op::G2w, Op::G2b, Op::G1a, Op::G1w, Op::G1b].map(Act::Op));
@@ -652,12 +652,12 @@ impl Compute for DiffusionGpu {
             blocks.push([0.0, k as f32, lr_at(k, TRAIN, LR), bc1, bc2, 0.0, 0.0, 0.0, hist, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
             Self::train_step(&mut acts, blocks.len() - 1, k);
             self.trained += 1;
-            if self.trained % (TRAIN / 6) == 0 {
+            if self.trained.is_multiple_of(TRAIN / 6) {
                 self.event_t = t;
             }
         }
         self.frame += 1;
-        if self.run == 0 && self.frame % 3 == 0 {
+        if self.run == 0 && self.frame.is_multiple_of(3) {
             // the probes: its guesses at 64 pictures through the noise
             let mut b = [0.0; CLK];
             b[0] = 1.0;
@@ -801,9 +801,9 @@ mod tests {
     fn the_gpu_layout_fits() {
         // each buffer within wgpu's default binding size, and the clock's
         // plan holds a whole catch-up
-        assert!(NET * 4 <= 128 << 20 && POOL * D * 4 <= 128 << 20, "{NET}");
+        const { assert!(NET * 4 <= 128 << 20 && POOL * D * 4 <= 128 << 20); }
         // the plan holds the most one frame queues
-        assert!(SLOTS >= 1 + FRAME_TRAIN + 1 + 2 + FRAME_SAMPLE + 1 + 1);
+        const { assert!(SLOTS > 1 + FRAME_TRAIN + 1 + 2 + FRAME_SAMPLE + 1); }
         assert_eq!(sample_due(1.0, 1, NS), NS);
         assert_eq!(train_due(TRAIN_END, TRAIN), TRAIN);
     }

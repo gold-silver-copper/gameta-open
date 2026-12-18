@@ -7,7 +7,7 @@ outcrop map, the names are the SCAR gazetteer's, and the sun, moon and aurora ar
 place and moment, on a clock that runs at real time.
 
 ```sh
-cd ~/code/gameta && cargo run --release -p antarctica          # on foot at Hook Anchorage
+cargo run --release -p antarctica          # on foot at Hook Anchorage
 cargo run --release -p antarctica -- --place "Taylor Valley"   # start at a gazetteer name
 cargo run --release -p antarctica -- --spires --offline        # ski out with the survey camera
 cargo run --release -p antarctica -- --spot -71.86,8.33        # any point (latitude, longitude)

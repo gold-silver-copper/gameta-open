@@ -234,7 +234,7 @@ fn slot_pos(k: usize) -> V3 {
 impl Tick for Assembly {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
-        let mut rng = Rng::new(0xB10_00);
+        let mut rng = Rng::new(0x000B_1000);
         let mut pos = Vec::new();
         let mut base = Vec::new();
         while pos.len() < N {

@@ -233,7 +233,7 @@ struct Shot {
 enum Shown {
     Globe(bool),
     Eye(EyeU),
-    City(StormU, BoltU),
+    City(StormU, Box<BoltU>),
 }
 
 const GFS: &str = "NOAA GFS 0.5 DEGREE ANALYSES, 2022 (NOAA OPEN DATA ON AWS)";
@@ -416,7 +416,7 @@ fn shot(world: &World, kind: Kind, u: f64, t: f64, local: f64, p: &Pulse) -> Sho
             Shot {
                 camera,
                 sun: DVec3::new(0.0, -1.0, 0.0),
-                show: Shown::City(storm, bolt),
+                show: Shown::City(storm, Box::new(bolt)),
                 wx: WxU::default(),
                 stars: false,
                 date: "NEW YORK, A SUMMER NIGHT".into(),
@@ -540,8 +540,10 @@ fn bolt_for(s: story::Strike, flash: f32) -> BoltU {
             a = b;
         }
     }
-    let mut u = BoltU::default();
-    u.k = [flash, segs.len() as f32, 0.0, 0.0];
+    let mut u = BoltU {
+        k: [flash, segs.len() as f32, 0.0, 0.0],
+        ..BoltU::default()
+    };
     for (slot, s) in u.segs.iter_mut().zip(segs) {
         *slot = s;
     }

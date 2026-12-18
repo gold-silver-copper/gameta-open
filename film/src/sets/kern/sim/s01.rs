@@ -33,7 +33,7 @@ pub struct Kern {
 }
 
 fn proton(i: usize) -> bool {
-    i % 2 == 0
+    i.is_multiple_of(2)
 }
 
 impl Kern {
@@ -107,9 +107,9 @@ impl Kern {
     fn update(&mut self) {
         let t = self.time();
         // The giant quadrupole resonance, excited every four seconds.
-        if self.done > 0 && self.done % (4.0 / DT) as u32 == 0 {
+        if self.done > 0 && self.done.is_multiple_of((4.0 / DT) as u32) {
             let c = self.centre();
-            let s = if self.kicks % 2 == 0 { 1.0 } else { -1.0 };
+            let s = if self.kicks.is_multiple_of(2) { 1.0 } else { -1.0 };
             for (v, p) in self.v.iter_mut().zip(&self.p) {
                 let d = sub3(*p, c);
                 v[0] -= s * 0.5 * KICK * d[0] * 0.25;

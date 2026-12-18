@@ -101,11 +101,11 @@ impl super::Sim for Bell {
         self.t = t;
         let want = (detected(t, len) as usize).min(CPU_N);
         while self.done < want {
-            if let Some((k, ab)) = self.pairs.get(self.done).copied() {
-                if let (Some(n), Some(s)) = (self.n.get_mut(k), self.s.get_mut(k)) {
-                    *n += 1.0;
-                    *s += ab;
-                }
+            if let Some((k, ab)) = self.pairs.get(self.done).copied()
+                && let (Some(n), Some(s)) = (self.n.get_mut(k), self.s.get_mut(k))
+            {
+                *n += 1.0;
+                *s += ab;
             }
             self.done += 1;
         }

@@ -456,7 +456,7 @@ enum Show {
     Logo,
     /// The flight over the globe to city `n`.
     Flight(usize),
-    City(Shot),
+    City(&'static Shot),
     /// The four cities at once.
     Quad,
     /// The credits beside the globe.
@@ -829,7 +829,7 @@ const SCENES: &[Scene] = &[
     Scene {
         bar: 12.0,
         bars: 8.0,
-        show: Show::City(SHINJUKU),
+        show: Show::City(&SHINJUKU),
         title: "TOKYO",
         sub: "SHINJUKU AT SUNRISE",
         wipe: true,
@@ -837,7 +837,7 @@ const SCENES: &[Scene] = &[
     Scene {
         bar: 20.0,
         bars: 8.0,
-        show: Show::City(RAILS),
+        show: Show::City(&RAILS),
         title: "THE RAILWAYS",
         sub: "EVERY MAPPED TRACK, TRAINS ON THEM",
         wipe: true,
@@ -853,7 +853,7 @@ const SCENES: &[Scene] = &[
     Scene {
         bar: 32.0,
         bars: 8.0,
-        show: Show::City(EIFFEL),
+        show: Show::City(&EIFFEL),
         title: "PARIS",
         sub: "TOUR EIFFEL AT MIDDAY",
         wipe: true,
@@ -861,7 +861,7 @@ const SCENES: &[Scene] = &[
     Scene {
         bar: 40.0,
         bars: 8.0,
-        show: Show::City(ETOILE),
+        show: Show::City(&ETOILE),
         title: "L'ETOILE",
         sub: "TWELVE AVENUES, ONE ROUNDABOUT",
         wipe: true,
@@ -869,7 +869,7 @@ const SCENES: &[Scene] = &[
     Scene {
         bar: 48.0,
         bars: 8.0,
-        show: Show::City(WALK),
+        show: Show::City(&WALK),
         title: "FIFTEEN MINUTES",
         sub: "HOW FAR YOU WALK FROM THE TOWER",
         wipe: true,
@@ -885,7 +885,7 @@ const SCENES: &[Scene] = &[
     Scene {
         bar: 60.0,
         bars: 8.0,
-        show: Show::City(HENGE),
+        show: Show::City(&HENGE),
         title: "MANHATTANHENGE",
         sub: "THE SUN SETS DOWN 42ND STREET",
         wipe: true,
@@ -893,7 +893,7 @@ const SCENES: &[Scene] = &[
     Scene {
         bar: 68.0,
         bars: 8.0,
-        show: Show::City(NIGHTFALL),
+        show: Show::City(&NIGHTFALL),
         title: "NEW YORK",
         sub: "MIDTOWN AS THE LIGHTS COME ON",
         wipe: true,
@@ -901,7 +901,7 @@ const SCENES: &[Scene] = &[
     Scene {
         bar: 76.0,
         bars: 8.0,
-        show: Show::City(HEIGHTS),
+        show: Show::City(&HEIGHTS),
         title: "MAPPED HEIGHTS",
         sub: "AND THE SUBWAY BENEATH",
         wipe: true,
@@ -917,7 +917,7 @@ const SCENES: &[Scene] = &[
     Scene {
         bar: 88.0,
         bars: 8.0,
-        show: Show::City(BURJ),
+        show: Show::City(&BURJ),
         title: "DUBAI",
         sub: "BURJ KHALIFA  828 M",
         wipe: true,

@@ -198,7 +198,7 @@ impl super::Sim for Salt {
             self.tick();
             self.n += 1;
             let k = self.n;
-            if k % 8 == 0 {
+            if k.is_multiple_of(8) {
                 self.census();
             }
         }

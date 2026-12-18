@@ -52,17 +52,17 @@ impl Bz {
             for x in 0..NX {
                 let i = y * NX + x;
                 let (fx, fy) = (x as f32, y as f32);
-                if (fx - 60.0).abs() < 2.0 && fy > 96.0 {
-                    if let Some(s) = u.get_mut(i) { *s = 0.8; }
+                if (fx - 60.0).abs() < 2.0 && fy > 96.0 && let Some(s) = u.get_mut(i) {
+                    *s = 0.8;
                 }
-                if fx > 50.0 && fx < 60.0 && fy > 96.0 {
-                    if let Some(s) = v.get_mut(i) { *s = 0.4; }
+                if fx > 50.0 && fx < 60.0 && fy > 96.0 && let Some(s) = v.get_mut(i) {
+                    *s = 0.4;
                 }
-                if (fx - 136.0).abs() < 2.0 && fy < 100.0 {
-                    if let Some(s) = u.get_mut(i) { *s = 0.8; }
+                if (fx - 136.0).abs() < 2.0 && fy < 100.0 && let Some(s) = u.get_mut(i) {
+                    *s = 0.8;
                 }
-                if fx > 136.0 && fx < 146.0 && fy < 100.0 {
-                    if let Some(s) = v.get_mut(i) { *s = 0.4; }
+                if fx > 136.0 && fx < 146.0 && fy < 100.0 && let Some(s) = v.get_mut(i) {
+                    *s = 0.4;
                 }
             }
         }
@@ -77,10 +77,10 @@ impl Bz {
         for (k, p) in pace.iter().enumerate() {
             for y in 0..NX {
                 for x in 0..NX {
-                    if (x as f32 - p.0).hypot(y as f32 - p.1) < 4.0 {
-                        if let Some(s) = v.get_mut(y * NX + x) {
-                            *s = 0.02 + 0.2 * p.2 + 0.01 * k as f32;
-                        }
+                    if (x as f32 - p.0).hypot(y as f32 - p.1) < 4.0
+                        && let Some(s) = v.get_mut(y * NX + x)
+                    {
+                        *s = 0.02 + 0.2 * p.2 + 0.01 * k as f32;
                     }
                 }
             }

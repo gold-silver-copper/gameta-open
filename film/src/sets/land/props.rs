@@ -150,7 +150,7 @@ fn wheel(m: &mut Mesh, c: Vec3, r: f32, half: f32, tread: u32, hub: u32) {
     m.tube(c + Vec3::X * half, c + Vec3::X * (half + 0.01), r * 0.55, r * 0.55, 8, lin(hub));
 }
 
-fn prism(m: &mut Mesh, c: Vec3, y0: f32, y1: f32, r0: f32, r1: f32, sides: usize, col: u32) {
+fn prism(m: &mut Mesh, c: Vec3, [y0, y1]: [f32; 2], [r0, r1]: [f32; 2], sides: usize, col: u32) {
     m.tube(c + Vec3::Y * y0, c + Vec3::Y * y1, r0, r1, sides, lin(col));
 }
 
@@ -175,11 +175,11 @@ pub fn tank(paint: u32, shade: u32) -> Mesh {
         m.cube(Vec3::new(0.0, 1.62, 1.4 + k as f32 * 0.3), Vec3::new(0.8, 0.03, 0.08), s);
     }
     let t = Vec3::new(0.0, 1.6, -0.35);
-    prism(&mut m, t, 0.0, 0.75, 1.05, 0.85, 8, paint);
+    prism(&mut m, t, [0.0, 0.75], [1.05, 0.85], 8, paint);
     m.cube(t + Vec3::new(0.0, 0.38, -1.0), Vec3::new(0.45, 0.28, 0.2), s);
     m.tube(t + Vec3::new(0.0, 0.4, -1.1), t + Vec3::new(0.0, 0.45, -4.4), 0.08, 0.07, 8, s);
     m.tube(t + Vec3::new(0.0, 0.45, -4.3), t + Vec3::new(0.0, 0.46, -4.6), 0.11, 0.11, 8, s);
-    prism(&mut m, t + Vec3::new(0.35, 0.75, 0.2), 0.0, 0.3, 0.32, 0.3, 8, shade);
+    prism(&mut m, t + Vec3::new(0.35, 0.75, 0.2), [0.0, 0.3], [0.32, 0.3], 8, shade);
     m.cube(t + Vec3::new(0.0, 0.35, 1.05), Vec3::new(0.7, 0.28, 0.35), p);
     m.tube(t + Vec3::new(-0.5, 0.75, 0.9), t + Vec3::new(-0.5, 3.0, 1.1), 0.015, 0.01, 3, lin(RUBBER));
     m.about()
@@ -418,23 +418,69 @@ pub fn airscrew() -> Mesh {
 
 // ---------------------------------------------------------------- ships
 
-/// A hull along z from `aft` to `bow`, `beam` wide, `freeboard` over the water at y = 0, `draft` under.
-fn hull(m: &mut Mesh, aft: f32, bow: f32, beam: f32, freeboard: f32, draft: f32, col: Vec3, deck: Vec3) {
-    let n = 14;
+/// Longitudinal fairing profile for [`hull`].
+#[derive(Clone, Copy)]
+pub(crate) struct HullShape {
+    pub sections: usize,
+    pub bow_at: f32,
+    pub bow_pow: f32,
+    pub stern_at: f32,
+    pub stern_min: f32,
+    pub sheer_at: f32,
+    pub sheer_rise: f32,
+}
+
+pub(crate) const ESCORT_HULL: HullShape = HullShape {
+    sections: 14,
+    bow_at: 0.6,
+    bow_pow: 1.6,
+    stern_at: 0.08,
+    stern_min: 0.8,
+    sheer_at: 0.55,
+    sheer_rise: 1.2,
+};
+
+pub(crate) const CAPITAL_HULL: HullShape = HullShape {
+    sections: 16,
+    bow_at: 0.62,
+    bow_pow: 1.7,
+    stern_at: 0.1,
+    stern_min: 0.7,
+    sheer_at: 0.6,
+    sheer_rise: 2.0,
+};
+
+/// A hull along z from `z[0]` (aft) to `z[1]` (bow), `beam` wide, `freeboard` over y = 0, `draft` under.
+pub(crate) struct Hull {
+    pub z: [f32; 2],
+    pub beam: f32,
+    pub freeboard: f32,
+    pub draft: f32,
+    pub col: Vec3,
+    pub deck: Vec3,
+    pub shape: HullShape,
+}
+
+pub(crate) fn hull(m: &mut Mesh, spec: Hull) {
+    let Hull { z: [aft, bow], beam, freeboard, draft, col, deck, shape: s } = spec;
+    let n = s.sections;
     let half = |f: f32| {
         // a fine bow, a rounded stern
-        let b = if f > 0.6 { 1.0 - ((f - 0.6) / 0.4).powf(1.6) } else if f < 0.08 { 0.8 + 0.2 * (f / 0.08) } else { 1.0 };
+        let b = if f > s.bow_at {
+            1.0 - ((f - s.bow_at) / (1.0 - s.bow_at)).powf(s.bow_pow)
+        } else if f < s.stern_at {
+            s.stern_min + (1.0 - s.stern_min) * (f / s.stern_at)
+        } else {
+            1.0
+        };
         beam * 0.5 * b.max(0.0)
     };
-    let sheer = |f: f32| freeboard + 1.2 * ((f - 0.55).max(0.0) / 0.45).powi(2);
-    let pt = |f: f32, s: f32, top: bool| {
-        let z = aft + (bow - aft) * f;
-        Vec3::new(s * half(f), if top { sheer(f) } else { -draft }, z)
-    };
+    let sheer = |f: f32| freeboard + s.sheer_rise * ((f - s.sheer_at).max(0.0) / (1.0 - s.sheer_at)).powi(2);
+    let pt = |f: f32, side: f32, top: bool| Vec3::new(side * half(f), if top { sheer(f) } else { -draft }, aft + (bow - aft) * f);
     for k in 0..n {
         let (f0, f1) = (k as f32 / n as f32, (k + 1) as f32 / n as f32);
-        for s in [-1.0f32, 1.0] {
-            m.face(&[pt(f0, s, false), pt(f1, s, false), pt(f1, s, true), pt(f0, s, true)], col);
+        for side in [-1.0f32, 1.0] {
+            m.face(&[pt(f0, side, false), pt(f1, side, false), pt(f1, side, true), pt(f0, side, true)], col);
         }
         m.face(&[pt(f0, -1.0, true), pt(f0, 1.0, true), pt(f1, 1.0, true), pt(f1, -1.0, true)], deck);
     }
@@ -445,7 +491,7 @@ fn hull(m: &mut Mesh, aft: f32, bow: f32, beam: f32, freeboard: f32, draft: f32,
 pub fn destroyer() -> Mesh {
     let (grey, dark, deck) = (lin(0x6a7276), lin(0x3c4246), lin(0x50504a));
     let mut m = Mesh::default();
-    hull(&mut m, -55.0, 55.0, 11.0, 4.5, 3.5, grey, deck);
+    hull(&mut m, Hull { z: [-55.0, 55.0], beam: 11.0, freeboard: 4.5, draft: 3.5, col: grey, deck, shape: ESCORT_HULL });
     m.cube(Vec3::new(0.0, 7.5, 18.0), Vec3::new(3.5, 3.0, 6.0), grey);
     m.cube(Vec3::new(0.0, 11.5, 20.0), Vec3::new(2.5, 1.2, 3.0), grey);
     m.cube(Vec3::new(0.0, 12.0, 22.6), Vec3::new(2.3, 0.6, 0.2), lin(0x283038));
@@ -468,7 +514,7 @@ pub fn destroyer() -> Mesh {
 pub fn freighter() -> Mesh {
     let (hullc, house, deck) = (lin(0x24262a), lin(0xb0a890), lin(0x5a4a3a));
     let mut m = Mesh::default();
-    hull(&mut m, -62.0, 62.0, 17.0, 7.0, 6.0, hullc, deck);
+    hull(&mut m, Hull { z: [-62.0, 62.0], beam: 17.0, freeboard: 7.0, draft: 6.0, col: hullc, deck, shape: ESCORT_HULL });
     m.cube(Vec3::new(0.0, 11.0, -4.0), Vec3::new(7.0, 4.0, 9.0), house);
     m.cube(Vec3::new(0.0, 16.5, 0.0), Vec3::new(6.0, 1.5, 3.5), house);
     m.cube(Vec3::new(0.0, 16.8, 3.55), Vec3::new(5.5, 0.5, 0.1), lin(0x283038));
@@ -477,7 +523,7 @@ pub fn freighter() -> Mesh {
         m.tube(Vec3::new(0.0, 7.0, z), Vec3::new(0.0, 7.0 + h, z), 0.45, 0.25, 6, lin(0x3a3430));
         m.cube(Vec3::new(0.0, 7.0 + h * 0.55, z), Vec3::new(4.0, 0.2, 0.2), lin(0x3a3430));
         for s in [-1.0f32, 1.0] {
-            m.tube(Vec3::new(s * 0.6, 8.0, z), Vec3::new(s * 3.5, 14.0, z + 9.0 * z.signum() * -1.0), 0.15, 0.1, 4, lin(0x3a3430));
+            m.tube(Vec3::new(s * 0.6, 8.0, z), Vec3::new(s * 3.5, 14.0, z - 9.0 * z.signum()), 0.15, 0.1, 4, lin(0x3a3430));
         }
         m.cube(Vec3::new(0.0, 7.8, z + if z > 0.0 { 9.0 } else { -9.0 }), Vec3::new(5.0, 0.8, 5.0), lin(0x3a3026));
     }

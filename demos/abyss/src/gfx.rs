@@ -6,7 +6,7 @@
 
 use crate::ocean::{self, Ocean};
 use bytemuck::{Pod, Zeroable};
-use engine::gfx::{Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, entries, f16, halves, sampler_entry, storage_entry, texture_entry, uniform_entry};
+use engine::gfx::{Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, entries, f16, halves, linear_sampler, sampler_entry, storage_entry, texture_entry, uniform_entry, view_of};
 use engine::shader::Shaders;
 
 // Kept in step with base.wgsl.
@@ -143,16 +143,6 @@ pub struct Gfx {
     scatter: bool,
 }
 
-fn sampler(gpu: &Gpu, label: &str, wrap_u: bool) -> wgpu::Sampler {
-    gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-        label: Some(label),
-        address_mode_u: if wrap_u { wgpu::AddressMode::Repeat } else { wgpu::AddressMode::ClampToEdge },
-        mag_filter: wgpu::FilterMode::Linear,
-        min_filter: wgpu::FilterMode::Linear,
-        ..Default::default()
-    })
-}
-
 impl Gfx {
     pub fn new(gpu: &Gpu, ocean: &Ocean) -> Gfx {
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
@@ -164,10 +154,7 @@ impl Gfx {
         // ---- the ocean
         let sites: Vec<f32> = ocean.sites.iter().flat_map(|s| s.km.iter().copied()).collect();
         let site_tex = gpu.upload_layers("sites", size(ocean::SITE_W, ocean::SITE_H), ocean.sites.len() as u32, half, &halves(&sites));
-        let site_view = site_tex.create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::D2Array),
-            ..Default::default()
-        });
+        let site_view = view_of(&site_tex, wgpu::TextureViewDimension::D2Array);
         let world_view = gpu
             .upload("world", size(ocean::WORLD_N, ocean::WORLD_N), half, &halves(&ocean.world))
             .create_view(&Default::default());
@@ -180,8 +167,8 @@ impl Gfx {
         let swarm_buf = gpu.empty("swarm", storage, u64::from(N_SWARM) * 32);
         let params_buf = gpu.empty("params", wgpu::BufferUsages::UNIFORM, params_size);
         let sim_buf = gpu.empty("sim", wgpu::BufferUsages::UNIFORM, sim_size);
-        let clamp = sampler(gpu, "linear clamp", false);
-        let wrap = sampler(gpu, "linear wrap", true);
+        let clamp = linear_sampler(gpu, false);
+        let wrap = linear_sampler(gpu, true);
 
         // ---- the scene: group 1 of every scene pipeline
         let d2 = wgpu::TextureViewDimension::D2;

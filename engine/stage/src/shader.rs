@@ -64,6 +64,8 @@ impl Shaders {
             crate::wgsl::logo(text)
         );
         self.with("engine::logo", src)
+            .with("engine::logo_u", crate::wgsl::LOGO_U)
+            .with("engine::logo_ray", crate::wgsl::LOGO_RAY)
     }
 
     /// The paths of every module.

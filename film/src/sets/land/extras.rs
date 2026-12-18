@@ -4,7 +4,7 @@
 //! aurora's curtain, a tank's dimmed lamps. Each is a [`Kind::Extra`]
 //! numbered by its place in [`all`]. Plain paint only: no markings.
 
-use crate::sets::land::props::{Mesh, lin};
+use crate::sets::land::props::{CAPITAL_HULL, Hull, Mesh, hull, lin};
 use glam::{Mat3, Vec3};
 use std::f32::consts::TAU;
 
@@ -24,31 +24,12 @@ pub fn all() -> Vec<Mesh> {
     vec![battleship(), uboat(), chute(), rocket(), bridge(false), bridge(true), bunker(), aurora(), lamps(), dam()]
 }
 
-/// A hull along z from `aft` to `bow`, `beam` wide, `freeboard` over the water, `draft` under.
-fn hull(m: &mut Mesh, aft: f32, bow: f32, beam: f32, freeboard: f32, draft: f32, col: Vec3, deck: Vec3) {
-    let n = 16;
-    let half = |f: f32| {
-        let b = if f > 0.62 { 1.0 - ((f - 0.62) / 0.38).powf(1.7) } else if f < 0.1 { 0.7 + 0.3 * (f / 0.1) } else { 1.0 };
-        beam * 0.5 * b.max(0.0)
-    };
-    let sheer = |f: f32| freeboard + 2.0 * ((f - 0.6).max(0.0) / 0.4).powi(2);
-    let pt = |f: f32, s: f32, top: bool| Vec3::new(s * half(f), if top { sheer(f) } else { -draft }, aft + (bow - aft) * f);
-    for k in 0..n {
-        let (f0, f1) = (k as f32 / n as f32, (k + 1) as f32 / n as f32);
-        for s in [-1.0f32, 1.0] {
-            m.face(&[pt(f0, s, false), pt(f1, s, false), pt(f1, s, true), pt(f0, s, true)], col);
-        }
-        m.face(&[pt(f0, -1.0, true), pt(f0, 1.0, true), pt(f1, 1.0, true), pt(f1, -1.0, true)], deck);
-    }
-    m.face(&[pt(0.0, 1.0, false), pt(0.0, -1.0, false), pt(0.0, -1.0, true), pt(0.0, 1.0, true)], col);
-}
-
 /// A battleship, 250 m: a broad grey hull, four twin turrets, a tall
 /// tower bridge, one great funnel; dim lights on her decks at anchor.
 pub fn battleship() -> Mesh {
     let (grey, dark, deck) = (lin(0x5c6266), lin(0x34393c), lin(0x4a4a44));
     let mut m = Mesh::default();
-    hull(&mut m, -125.0, 125.0, 36.0, 9.0, 9.0, grey, deck);
+    hull(&mut m, Hull { z: [-125.0, 125.0], beam: 36.0, freeboard: 9.0, draft: 9.0, col: grey, deck, shape: CAPITAL_HULL });
     // the superstructure: a stepped block, the tower, the funnel
     m.cube(Vec3::new(0.0, 13.0, 10.0), Vec3::new(10.0, 4.0, 34.0), grey);
     m.cube(Vec3::new(0.0, 20.0, 22.0), Vec3::new(7.0, 3.0, 12.0), grey);

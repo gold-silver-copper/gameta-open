@@ -214,6 +214,9 @@ pub fn lines_from(model: &Model, r0: f64, lats: &[f64], lons: usize, ceiling: f6
     out
 }
 
+/// Value (nT), latitude and longitude of an extremum on the surface.
+pub type Extremum = (f64, f64, f64);
+
 /// The field's strength (nT) on the surface, `w` x `h` cells (rows north
 /// first, columns west first, cell centres), with its weakest and
 /// strongest cells: (value, lat, lon).
@@ -221,7 +224,7 @@ pub fn surface_strength(
     model: &Model,
     w: usize,
     h: usize,
-) -> (Vec<f32>, (f64, f64, f64), (f64, f64, f64)) {
+) -> (Vec<f32>, Extremum, Extremum) {
     let mut out = Vec::with_capacity(w * h);
     let (mut lo, mut hi) = ((f64::MAX, 0.0, 0.0), (0.0f64, 0.0, 0.0));
     for y in 0..h {

@@ -8,9 +8,10 @@
 use crate::data::{Region, Seg};
 use bytemuck::{Pod, Zeroable};
 use engine::assets;
+pub use engine::gfx::LogoU;
 use engine::gfx::{
-    Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, entries, sampler_entry, texture_entry,
-    uniform_entry,
+    Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, linear_sampler,
+    sampler_entry, texture_entry, uniform_entry, view_of,
 };
 use engine::layers::{SkyU, Stars, Terrain, TerrainU};
 use engine::shader::Shaders;
@@ -101,16 +102,6 @@ impl LinesU {
     }
 }
 
-/// The title's settings (`O` in logo.wgsl).
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable, Default)]
-pub struct LogoU {
-    /// Shown, seconds since the drops began, kick, height (dots).
-    pub a: [f32; 4],
-    /// Width (fraction of the frame), fall time, spread of the landings.
-    pub b: [f32; 4],
-}
-
 /// Which rivers a draw shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Set {
@@ -163,9 +154,7 @@ pub struct Gfx {
     terrain: Terrain,
     /// The close-up's place for the line shader (`c`, `d` of [`LinesU`]).
     local: ([f32; 4], [f32; 4]),
-    logo_pipe: wgpu::RenderPipeline,
-    logo_buf: wgpu::Buffer,
-    logo_group: wgpu::BindGroup,
+    logo: LogoPass,
     stars: Stars,
     _day: Arc<assets::Texture>,
 }
@@ -182,10 +171,6 @@ pub struct Inputs<'a> {
     pub relief: f32,
 }
 
-fn view_of(t: &wgpu::Texture) -> wgpu::TextureView {
-    t.create_view(&Default::default())
-}
-
 impl Gfx {
     pub fn new(gpu: &Gpu, d: &Inputs) -> Result<Gfx, String> {
         let shaders = shaders();
@@ -195,19 +180,7 @@ impl Gfx {
         let filt = wgpu::SamplerBindingType::Filtering;
         let r16 = wgpu::TextureFormat::R16Float;
         let reversed = wgpu::CompareFunction::GreaterEqual;
-        let linear = |repeat: bool| {
-            gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-                address_mode_u: if repeat {
-                    wgpu::AddressMode::Repeat
-                } else {
-                    wgpu::AddressMode::ClampToEdge
-                },
-                address_mode_v: wgpu::AddressMode::ClampToEdge,
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            })
-        };
+
 
         // The globe.
         let globe_layout = gpu
@@ -229,8 +202,8 @@ impl Gfx {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<GlobeU>() as u64,
         );
-        let ev = view_of(&elev);
-        let wrap = linear(true);
+        let ev = view_of(&elev, d2);
+        let wrap = linear_sampler(gpu, true);
         let globe_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("globe"),
             layout: &globe_layout,
@@ -267,8 +240,8 @@ impl Gfx {
             r16,
             &engine::gfx::halves(&r.heights),
         );
-        let hv = view_of(&heights);
-        let clamp = linear(false);
+        let hv = view_of(&heights, d2);
+        let clamp = linear_sampler(gpu, false);
         let make = |label: &str, segs: &[Seg]| -> LinesGpu {
             let bytes: &[u8] = bytemuck::cast_slice(segs);
             let seg_buf = gpu.buffer(label, wgpu::BufferUsages::VERTEX, bytes, 64);
@@ -333,33 +306,8 @@ impl Gfx {
         );
 
         // The title.
-        let logo_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("logo"),
-                entries: &[uniform_entry(
-                    0,
-                    vf,
-                    false,
-                    std::mem::size_of::<LogoU>() as u64,
-                )],
-            });
-        let logo_buf = gpu.empty(
-            "logo",
-            wgpu::BufferUsages::UNIFORM,
-            std::mem::size_of::<LogoU>() as u64,
-        );
-        let logo_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("logo"),
-            layout: &logo_layout,
-            entries: &entries(&[logo_buf.as_entire_binding()]),
-        });
-        let lo = gpu.layout("logo", &[&logo_layout]);
         let module = shaders.module(gpu, "logo");
-        let logo_pipe = gpu.pipeline(PipeDesc {
-            blend: engine::gfx::additive(),
-            ..PipeDesc::scene(gpu, "logo", &lo, &module, "vs_logo", "fs_logo")
-        });
+        let logo = LogoPass::additive(gpu, &module);
 
         Ok(Gfx {
             globe_pipe,
@@ -372,9 +320,7 @@ impl Gfx {
             paths,
             terrain,
             local,
-            logo_pipe,
-            logo_buf,
-            logo_group,
+            logo,
             stars: Stars::new(gpu),
             _day: day,
         })
@@ -419,10 +365,7 @@ impl Scene for Gfx {
         if let Some(s) = &frame.stars {
             self.stars.set(gpu, s);
         }
-        if let Some(l) = &frame.logo {
-            gpu.queue
-                .write_buffer(&self.logo_buf, 0, bytemuck::bytes_of(l));
-        }
+        self.logo.prepare(gpu, frame.logo.as_ref());
     }
 
     fn draw(
@@ -460,9 +403,7 @@ impl Scene for Gfx {
         }
         if frame.logo.is_some_and(|l| l.a[0] > 0.0) {
             views.bind_frame(pass);
-            pass.set_pipeline(&self.logo_pipe);
-            pass.set_bind_group(1, &self.logo_group, &[]);
-            pass.draw(0..3, 0..1);
+            self.logo.draw(pass, true);
         }
     }
 }

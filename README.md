@@ -37,17 +37,16 @@ cargo run --release -p desk
 ## Workspace layout
 
 - **`engine/`** — Shared core engine:
-  - `window`, `gpu`, `view`, `ui`, `tui`, `work`, `seed`
-  - `stage` — HDR compositor, WESL shader pipeline, globe-to-projection `geo` renderer, HUD, asset tile pyramids, and score playback (used by `demos` and `skywatch`)
+  - `window`, `gpu`, `view`, `ui`, `tui`, `work`, `seed`, `surf`
+  - `stage` — HDR compositor, WESL shader pipeline, globe-to-projection `geo` renderer, HUD, asset tile pyramids, and score playback layered on `engine/window` and `engine/gpu` (used by `demos` and `skywatch`)
   - `text` (`atlas-text`) — Rich text and mathematical typesetting on `engine/gpu` (used by `universe-app`)
-  - Domain engines: `architecture`, `arena`, `aviary`, `gunfight`, `surf`
 - **`audio/`** — Modular procedural & composed audio stack (see [audio guide](audio/README.md)):
-  - `dsp`, `play`, `song`, `mixer`, `fx`, `tape`, `instruments`, `pattern`, `door`, `sfx`
+  - `dsp`, `play`, `song`, `mixer`, `fx`, `tape`, `instruments`, `pattern`, `door` (incl. `door::sfx`)
   - `score` — Composed multi-track score notation & sequencer running directly on `instruments::node`, `dsp`, and `play` (used by `demos` and `film`)
 - **`physics/`** — Opt-in physics engines: `voxphys` (voxel matter & contact solver), `xpbd`, `vehicles`, `walk`
 - **`shapes/`** — Procedural geometry & grammar libraries: `mesh`, `gothic`, `architecture`, `folk`
 - **`world/`** — Unified procedural world crate (`plane`, `terrain`, `scatter`, `roads`, `alpine`)
-- **`games/`** — `antarctica`, `cathedra`, `eyrie`, `fjell`, `fractal-surf`, `gunfight`, `hard-reset`, `wingwild`
+- **`games/`** — `antarctica`, `cathedra`, `eyrie` (+ `crates/aviary`), `fjell`, `fractal-surf` (+ `crates/world_*`), `gunfight` (+ `crates/{sim,draw,sound,arena}`), `hard-reset`, `wingwild`
 - **`apps/`** — `skywatch` (+ `skyfeeds`), `universe` (`universe-app` + scientific domain crates + `xtask`), `breakcore-a`, `night-radio`, `wardrobe`, `substrate-lab`, `desk`
 - **`demos/`** — Unified `demos` launcher and 11 real-data demoscene crates (`abyss`, `deeptime`, `ephemeris`, `inside`, `live`, `mapdemo`, `metropolis`, `signal`, `voyagers`, `watershed`, `weather`) plus `journey`
 - **`film/`** — Scripted real-time procedural film engine (`film` + `borrego-world` + `film/movies/*.film`)

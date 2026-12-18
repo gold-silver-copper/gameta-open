@@ -338,7 +338,7 @@ fn sail(p: &mut Parts, b: &Bar, s: &Strokes) {
     // 27-32 (bars of 1.82 s).
     let logbooks = (18..27).contains(&n);
     // The ship's bell in pairs at each scene and every four bars.
-    if n % 4 == 0 || [9, 18, 27].contains(&n) {
+    if n.is_multiple_of(4) || [9, 18, 27].contains(&n) {
         p.tone(BELL, at(0), 2.0, 79.0, 0.85);
         p.tone(BELL, at(1), 2.0, 79.0, 0.7);
     }

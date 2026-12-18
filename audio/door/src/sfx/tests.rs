@@ -3,11 +3,6 @@ use crate::sfx::*;
 use assert_no_alloc::{assert_no_alloc, violation_count};
 use dsp::measure::{level, peak};
 use play::{SR, Source};
-
-/// Allocations inside `assert_no_alloc` scopes (the callback's path) are
-/// counted; everywhere else they pass straight to the system.
-
-/// `seconds` of `source`, rendered in callbacks of 256 frames, none of
 /// which may allocate or free.
 fn render(source: &mut dyn Source, seconds: f32) -> Vec<f32> {
     let frames = (seconds * SR) as usize;

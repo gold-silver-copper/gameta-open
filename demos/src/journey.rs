@@ -270,13 +270,13 @@ type F<D> = <<D as Demo>::Scene as Scene>::Frame;
 /// What the frame draws: one layer, or two in a hand-off with how far
 /// into it.
 pub enum Shot {
-    Sky(F<Ephemeris>),
-    Globe(F<Meridian>),
-    City(F<Metropolis>),
-    Sea(F<Abyss>),
-    SkyGlobe(F<Ephemeris>, F<Meridian>, f32),
-    GlobeCity(F<Meridian>, F<Metropolis>, f32),
-    CitySea(F<Metropolis>, F<Abyss>, f32),
+    Sky(Box<F<Ephemeris>>),
+    Globe(Box<F<Meridian>>),
+    City(Box<F<Metropolis>>),
+    Sea(Box<F<Abyss>>),
+    SkyGlobe(Box<F<Ephemeris>>, Box<F<Meridian>>, f32),
+    GlobeCity(Box<F<Meridian>>, Box<F<Metropolis>>, f32),
+    CitySea(Box<F<Metropolis>>, Box<F<Abyss>>, f32),
 }
 
 /// A journey frame: its layers, and the journey's own titles and settings.
@@ -511,25 +511,25 @@ impl Demo for Journey {
         let t = clock.t;
         let cam = camera(t);
         let shot = match act(t) {
-            Act::Sky => Shot::Sky(self.sky.layer(&cam, clock, size, levels)),
+            Act::Sky => Shot::Sky(Box::new(self.sky.layer(&cam, clock, size, levels))),
             Act::SkyGlobe(k) => Shot::SkyGlobe(
-                self.sky.layer(&cam, clock, size, levels),
-                self.globe.layer(&cam, clock, size, levels),
+                Box::new(self.sky.layer(&cam, clock, size, levels)),
+                Box::new(self.globe.layer(&cam, clock, size, levels)),
                 k,
             ),
-            Act::Globe => Shot::Globe(self.globe.layer(&cam, clock, size, levels)),
+            Act::Globe => Shot::Globe(Box::new(self.globe.layer(&cam, clock, size, levels))),
             Act::GlobeCity(k) => Shot::GlobeCity(
-                self.globe.layer(&cam, clock, size, levels),
-                self.city.layer(&cam, clock, size, levels),
+                Box::new(self.globe.layer(&cam, clock, size, levels)),
+                Box::new(self.city.layer(&cam, clock, size, levels)),
                 k,
             ),
-            Act::City => Shot::City(self.city.layer(&cam, clock, size, levels)),
+            Act::City => Shot::City(Box::new(self.city.layer(&cam, clock, size, levels))),
             Act::CitySea(k) => Shot::CitySea(
-                self.city.layer(&cam, clock, size, levels),
-                self.sea.layer(&cam, clock, size, levels),
+                Box::new(self.city.layer(&cam, clock, size, levels)),
+                Box::new(self.sea.layer(&cam, clock, size, levels)),
                 k,
             ),
-            Act::Sea => Shot::Sea(self.sea.layer(&cam, clock, size, levels)),
+            Act::Sea => Shot::Sea(Box::new(self.sea.layer(&cam, clock, size, levels))),
         };
         JFrame {
             shot,
@@ -552,7 +552,7 @@ impl Demo for Journey {
             stage: globe.stage().clone(),
         };
         JFrame {
-            shot: Shot::Globe(globe),
+            shot: Shot::Globe(Box::new(globe)),
             hud,
         }
     }
@@ -566,29 +566,29 @@ impl Demo for Journey {
     ) {
         let hud = &mut frame.hud;
         match &frame.shot {
-            Shot::Sky(f) => render_one(r, &mut scene.sky, f, hud, size, out),
-            Shot::Globe(f) => render_one(r, &mut scene.globe, f, hud, size, out),
-            Shot::City(f) => render_one(r, &mut scene.city, f, hud, size, out),
-            Shot::Sea(f) => render_one(r, &mut scene.sea, f, hud, size, out),
+            Shot::Sky(f) => render_one(r, &mut scene.sky, f.as_ref(), hud, size, out),
+            Shot::Globe(f) => render_one(r, &mut scene.globe, f.as_ref(), hud, size, out),
+            Shot::City(f) => render_one(r, &mut scene.city, f.as_ref(), hud, size, out),
+            Shot::Sea(f) => render_one(r, &mut scene.sea, f.as_ref(), hud, size, out),
             Shot::SkyGlobe(a, b, k) => r.render_mix(
-                (&mut scene.sky, a),
-                (&mut scene.globe, b),
+                (&mut scene.sky, a.as_ref()),
+                (&mut scene.globe, b.as_ref()),
                 Mix::Fade(*k),
                 hud,
                 size,
                 out,
             ),
             Shot::GlobeCity(a, b, k) => r.render_mix(
-                (&mut scene.globe, a),
-                (&mut scene.city, b),
+                (&mut scene.globe, a.as_ref()),
+                (&mut scene.city, b.as_ref()),
                 Mix::Depth(*k),
                 hud,
                 size,
                 out,
             ),
             Shot::CitySea(a, b, k) => r.render_mix(
-                (&mut scene.city, a),
-                (&mut scene.sea, b),
+                (&mut scene.city, a.as_ref()),
+                (&mut scene.sea, b.as_ref()),
                 Mix::Depth(*k),
                 hud,
                 size,

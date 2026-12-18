@@ -5,7 +5,7 @@
 
 use bytemuck::{Pod, Zeroable};
 use engine::assets;
-use engine::gfx::{Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, entries, sampler_entry, texture_entry, uniform_entry};
+use engine::gfx::{Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, entries, linear_sampler, sampler_entry, texture_entry, uniform_entry};
 use engine::layers::{SkyU, Stars};
 use engine::shader::Shaders;
 use std::sync::Arc;
@@ -141,12 +141,7 @@ impl Gfx {
         let day = assets::blue_marble_texture(gpu, 3840)?;
         let night = assets::night_lights_texture(gpu)?;
         let globe_buf = gpu.empty("globe", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<GlobeU>() as u64);
-        let wrap = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let wrap = linear_sampler(gpu, true);
         let globe_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("globe"),
             layout: &globe_layout,

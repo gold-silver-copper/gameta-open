@@ -97,12 +97,12 @@ impl Cell {
             self.respawn(c);
             self.respawn(a);
             self.h_atoms += 1;
-            if self.h_atoms % 2 == 0 {
+            if self.h_atoms.is_multiple_of(2) {
                 self.h2 += 1.0;
                 self.gas(XC - 0.2, yc, 1);
             }
             self.o_count += 1;
-            if self.o_count % 4 == 0 {
+            if self.o_count.is_multiple_of(4) {
                 self.o2 += 1.0;
                 self.gas(XA + 0.2, ya, 2);
             }

@@ -91,7 +91,7 @@ impl Axon {
         }
         self.was_up = up;
         // The oscilloscope at the middle: a sample each 0.1 ms.
-        if self.steps % 10 == 0 {
+        if self.steps.is_multiple_of(10) {
             self.trace.rotate_left(1);
             put(&mut self.trace, TRACE - 1, at(&self.v, N / 2));
         }

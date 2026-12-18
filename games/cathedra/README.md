@@ -7,7 +7,7 @@ and the moon cross the sky, a day in a real day, beginning at the hour on your o
 pause sheet sets it; `--day M`, for development, makes a day M minutes long, 0 stops the hour).
 
 ```sh
-cd ~/code/gameta && cargo run --release -p cathedra
+cargo run --release -p cathedra
 ```
 
 W A S D or the arrows walk, the mouse looks, Shift runs, Space jumps, Esc opens the pause sheet (its buttons

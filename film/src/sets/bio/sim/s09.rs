@@ -92,7 +92,7 @@ impl Moths {
         }
         let before = (self.mean() * 10.0).floor();
         self.catches += 1;
-        if self.catches % 18 == 0 {
+        if self.catches.is_multiple_of(18) {
             self.hist.push(self.mean());
             if self.hist.len() > HIST {
                 self.hist.remove(0);

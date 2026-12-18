@@ -45,7 +45,7 @@ impl Zerfall {
             }
         }
         self.done += 1;
-        if self.done % EVERY == 0 && self.hist.len() < HIST {
+        if self.done.is_multiple_of(EVERY) && self.hist.len() < HIST {
             self.hist.push(self.left as f32 / N as f32);
         }
     }

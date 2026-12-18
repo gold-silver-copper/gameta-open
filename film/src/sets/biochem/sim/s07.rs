@@ -59,7 +59,7 @@ impl Synthase {
 impl Tick for Synthase {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
-        let mut rng = Rng::new(0xB10_07);
+        let mut rng = Rng::new(0x000B_1007);
         let mut h = Vec::new();
         for _ in 0..H0 { h.push((Synthase::spot(&mut rng, 0), 0)); }
         for _ in 0..HN0 { h.push((Synthase::spot(&mut rng, 1), 1)); }

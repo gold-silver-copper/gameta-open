@@ -68,11 +68,9 @@ impl Bilayer {
                 let bsz = if ti && tj { 1.0 } else { 0.95 };
                 let rc = 1.1225 * bsz;
                 let mut g = 0.0; // -dV/dr
-                if !same || (i % 3 == 0 && j % 3 == 2) {
-                    if r < rc {
-                        let s6 = (bsz / r).powi(6);
-                        g += 24.0 * (2.0 * s6 * s6 - s6) / r;
-                    }
+                if (!same || (i % 3 == 0 && j % 3 == 2)) && r < rc {
+                    let s6 = (bsz / r).powi(6);
+                    g += 24.0 * (2.0 * s6 * s6 - s6) / r;
                 }
                 if same {
                     // bonds 0-1, 1-2 and the bending 0-2
@@ -95,7 +93,7 @@ impl Bilayer {
 impl Tick for Bilayer {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
-        let mut rng = Rng::new(0xB10_09);
+        let mut rng = Rng::new(0x000B_1009);
         // scattered on a jittered grid, every lipid turned at random
         let mut b = Vec::new();
         let mut k = 0;

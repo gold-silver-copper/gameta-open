@@ -142,7 +142,7 @@ impl Electro {
         let chord = at(&ROOTS, (bar / 2) as usize);
         if step != self.last_step {
             self.last_step = step;
-            if s16 % 4 == 0 && e > 0.2 && !(last_bar && s16 >= 12 && e < 0.9) {
+            if s16.is_multiple_of(4) && e > 0.2 && !(last_bar && s16 >= 12 && e < 0.9) {
                 self.kick.hit(0.9);
             }
             if (s16 == 4 || s16 == 12) && e > 0.5 {
@@ -209,12 +209,10 @@ impl Electro {
 
 impl play::Render for Electro {
     fn render(&mut self, out: &mut [f32]) {
-        for f in out.chunks_exact_mut(2) {
+        for [a, b] in out.as_chunks_mut::<2>().0 {
             let (l, r) = self.next();
-            if let [a, b] = f {
-                *a = l;
-                *b = r;
-            }
+            *a = l;
+            *b = r;
         }
     }
 }

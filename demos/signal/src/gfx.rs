@@ -6,7 +6,8 @@
 //! the engine's view at group 0; each pipeline's settings are group 1.
 
 use bytemuck::{Pod, Zeroable};
-use engine::gfx::{Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, entries, storage_entry, uniform_entry};
+pub use engine::gfx::LogoU;
+use engine::gfx::{Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, storage_entry, uniform_entry};
 use engine::layers::{Globe, GlobeU, SkyU, Stars};
 use engine::shader::Shaders;
 
@@ -14,7 +15,6 @@ const LINES: &str = include_str!("shaders/lines.wgsl");
 const POINTS: &str = include_str!("shaders/points.wgsl");
 const FLOOR: &str = include_str!("shaders/floor.wgsl");
 const LOGO: &str = include_str!("shaders/logo.wgsl");
-const LOGO_U: &str = include_str!("shaders/logo_u.wgsl");
 const LOGO_Z: &str = include_str!("shaders/logo_z.wgsl");
 pub const TITLE: &str = "SIGNAL";
 /// The most points a frame draws.
@@ -26,7 +26,6 @@ pub fn shaders() -> Shaders {
         .with("lines", LINES)
         .with("points", POINTS)
         .with("floor", FLOOR)
-        .with("logo_u", LOGO_U)
         .with("logo_z", LOGO_Z)
         .with("logo", LOGO)
 }
@@ -103,14 +102,6 @@ pub struct FloorU {
     pub near: [f32; 4],
 }
 
-/// The title's settings (`O` in logo_u.wgsl).
-#[repr(C)]
-#[derive(Clone, Copy, Pod, Zeroable, Default, Debug)]
-pub struct LogoU {
-    pub a: [f32; 4],
-    pub b: [f32; 4],
-}
-
 /// What the frame's one view shows.
 pub struct FrameDesc {
     pub stage: Stage,
@@ -178,9 +169,7 @@ pub struct Gfx {
     floor_group: wgpu::BindGroup,
     floor_cells: u32,
     floor_size: [u32; 2],
-    logo_pipe: wgpu::RenderPipeline,
-    logo_buf: wgpu::Buffer,
-    logo_group: wgpu::BindGroup,
+    logo: LogoPass,
 }
 
 const REVERSED: Option<(bool, wgpu::CompareFunction)> = Some((false, wgpu::CompareFunction::GreaterEqual));
@@ -279,22 +268,8 @@ impl Gfx {
         let water_pipe = gpu.pipeline(PipeDesc::scene(gpu, "water", &fl, &module, "vs_water", "fs_water"));
 
         // The title.
-        let logo_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("logo"),
-            entries: &[uniform_entry(0, vf, false, std::mem::size_of::<LogoU>() as u64)],
-        });
-        let logo_buf = gpu.empty("logo", uniform, std::mem::size_of::<LogoU>() as u64);
-        let logo_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("logo"),
-            layout: &logo_layout,
-            entries: &entries(&[logo_buf.as_entire_binding()]),
-        });
-        let lo = gpu.layout("logo", &[&logo_layout]);
         let module = shaders.module(gpu, "logo");
-        let logo_pipe = gpu.pipeline(PipeDesc {
-            blend: engine::gfx::additive(),
-            ..PipeDesc::scene(gpu, "logo", &lo, &module, "vs_logo", "fs_logo")
-        });
+        let logo = LogoPass::additive(gpu, &module);
 
         Ok(Gfx {
             stars: Stars::new(gpu),
@@ -313,9 +288,7 @@ impl Gfx {
             floor_group,
             floor_cells: fsize[0].clamp(64, 1024),
             floor_size: fsize,
-            logo_pipe,
-            logo_buf,
-            logo_group,
+            logo,
         })
     }
 
@@ -364,9 +337,7 @@ impl Scene for Gfx {
             q.write_buffer(&self.point_buf, 0, bytemuck::cast_slice(pts));
         }
         self.points = n as u32;
-        if let Some(l) = &frame.logo {
-            q.write_buffer(&self.logo_buf, 0, bytemuck::bytes_of(l));
-        }
+        self.logo.prepare(gpu, frame.logo.as_ref());
     }
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'_>, views: &Views, frame: &FrameDesc, _size: [u32; 2]) {
@@ -405,9 +376,7 @@ impl Scene for Gfx {
         }
         if frame.logo.is_some_and(|l| l.a[0] > 0.0) {
             views.bind_frame(pass);
-            pass.set_pipeline(&self.logo_pipe);
-            pass.set_bind_group(1, &self.logo_group, &[]);
-            pass.draw(0..3, 0..1);
+            self.logo.draw(pass, true);
         }
     }
 }

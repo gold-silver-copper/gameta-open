@@ -451,13 +451,13 @@ impl super::Sim for Race {
             }
             if c.state != State::Crashed {
                 let b = (((th + PI) / TAU * NL as f32).floor() as i32).rem_euclid(NL as i32) as usize;
-                if let Some(n) = lc.get_mut(b) {
-                    if *n < 8 {
-                        if let Some(o) = out.get_mut(LIGHT + b * 9 + 1 + *n) {
-                            *o = i as f32;
-                        }
-                        *n += 1;
+                if let Some(n) = lc.get_mut(b)
+                    && *n < 8
+                {
+                    if let Some(o) = out.get_mut(LIGHT + b * 9 + 1 + *n) {
+                        *o = i as f32;
                     }
+                    *n += 1;
                 }
             }
         }

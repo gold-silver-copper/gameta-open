@@ -5,31 +5,12 @@ import package::engine::math::sat;
 import package::engine::hash::hash21;
 import package::engine::view::eng;
 import package::engine::logo::{LOGO_COLS, logo_bit};
-
-struct Logo {
-    // Shown (0..1), seconds since the drops began, kick, height (dots above
-    // the centre).
-    a: vec4<f32>,
-    // Width of the lettering (fraction of the frame), fall time (s), spread
-    // of the landings (s).
-    b: vec4<f32>,
-};
-
-@group(1) @binding(0) var<uniform> O: Logo;
-
-struct VOut {
-    @builtin(position) pos: vec4<f32>,
-    @location(0) ndc: vec2<f32>,
-};
+import package::engine::logo_u::O;
+import package::engine::logo_ray::{VOut, logo_vertex};
 
 @vertex
 fn vs_logo(@builtin(vertex_index) vi: u32) -> VOut {
-    let x = f32((vi << 1u) & 2u) * 2.0 - 1.0;
-    let y = f32(vi & 2u) * 2.0 - 1.0;
-    var o: VOut;
-    o.pos = vec4<f32>(x, y, 0.0, 1.0);
-    o.ndc = vec2<f32>(x, y);
-    return o;
+    return logo_vertex(vi);
 }
 
 fn landing(col: i32, row: i32) -> f32 {

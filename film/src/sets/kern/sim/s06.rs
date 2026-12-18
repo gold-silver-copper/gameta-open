@@ -85,7 +85,7 @@ impl Reaktor {
             self.next_move = t + 0.05;
         }
         self.done += 1;
-        if self.done % 65 == 0 && self.hist.len() < HIST {
+        if self.done.is_multiple_of(65) && self.hist.len() < HIST {
             self.hist.push([self.n, self.k()]);
         }
     }

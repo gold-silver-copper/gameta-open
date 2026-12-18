@@ -156,7 +156,7 @@ fn layout(g: &Genome) -> [V2; NM] {
         }
     }
     let top4 = p.get(4).copied().unwrap_or_default();
-    let top0 = p.get(0).copied().unwrap_or_default();
+    let top0 = p.first().copied().unwrap_or_default();
     if let Some(m) = p.get_mut(14) {
         *m = [top4[0] + 0.14 + 0.1 * gene(g, 13), top4[1] + 0.06];
     }
@@ -350,7 +350,7 @@ impl super::Sim for Evolution {
                 b.step(g);
             }
             self.work += 1;
-            if self.work % STEPS == 0 {
+            if self.work.is_multiple_of(STEPS) {
                 self.generation();
             }
         }
@@ -522,7 +522,7 @@ impl Compute for Walkers {
             run(encoder, SIM_TRIAL, P / 4);
             self.work += CHUNK;
             budget -= 1;
-            if self.work % STEPS == 0 {
+            if self.work.is_multiple_of(STEPS) {
                 run(encoder, RANK, 1);
                 run(encoder, BREED, P / 64);
                 run(encoder, COPY, P * GENES as u32 / 64);

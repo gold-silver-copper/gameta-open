@@ -2,8 +2,9 @@
 //! field through it. A source on a needle emits alpha particles (5 MeV)
 //! and beta electrons (a spectrum up to 0.3 MeV); cosmic muons (300 MeV
 //! to 2 GeV) cross from above. Each is integrated in steps of 0.01 units:
-//! it loses energy by the Bethe formula, dE/dx = K z²/β² (ln(2 mₑc²β²γ²/I)
-//! - β²), with I = 86 eV (air), so alphas stop after about 4 cm in a Bragg
+//! it loses energy by the Bethe formula,
+//! dE/dx = K z²/β² (ln(2 mₑc²β²γ²/I) - β²), with I = 86 eV (air), so alphas
+//! stop after about 4 cm in a Bragg
 //! peak, slow electrons curl into spirals (r = p / zB: one field bends all
 //! three, the alpha's momentum is ~140 times the electron's), and muons
 //! barely ionise. Electrons also scatter. The ionisation each deposits

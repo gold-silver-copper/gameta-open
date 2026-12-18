@@ -47,7 +47,7 @@ impl Enzymes {
 impl Tick for Enzymes {
     const DT: f32 = 1.0 / 120.0;
     fn fresh() -> Self {
-        let mut rng = Rng::new(0xB10_06);
+        let mut rng = Rng::new(0x000B_1006);
         let e = [([0.0, 0.0, 0.0], [0.0, 0.6, 0.8]), ([-4.0, 3.0, -2.5], [1.0, 0.0, 0.0]), ([4.0, -3.0, -3.0], [0.0, 1.0, 0.0]), ([-3.0, -3.5, 3.5], [0.0, 0.0, 1.0])];
         let e = e.map(|(c, d): (V3, V3)| (c, mul(d, 1.0 / len(d))));
         let mut p = Vec::new();

@@ -65,7 +65,7 @@ impl Breathing {
 impl Tick for Breathing {
     const DT: f32 = 1.0 / 60.0;
     fn fresh() -> Self {
-        let mut rng = Rng::new(0xB10_01);
+        let mut rng = Rng::new(0x000B_1001);
         let b: Vec<u8> = (0..N).map(seq).collect();
         let v = (0..N).map(|_| gauss(&mut rng) * (KT / MASS).sqrt()).collect();
         Breathing { rng, y: vec![0.0; N], v, b, open: vec![false; N], opened: 0, last: -1.0, energy: 0.0 }
