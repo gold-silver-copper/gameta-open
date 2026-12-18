@@ -1218,7 +1218,7 @@ fn d1_authored_furniture_vs_bare_wood_and_residual_damage() {
         let fixture_spot = wf.items.iter().find_map(|(_, it)| match it.place {
             Place::Fixture { at, half } => {
                 let c = at.truncate();
-                let z = (at.z.max(0.55)).min(1.15);
+                let z = at.z.clamp(0.55, 1.15);
                 let dist = half.x.max(half.y) + 0.75;
                 (0..16).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0)).find_map(|d| {
                     let from = (c - d * dist).extend(z);
