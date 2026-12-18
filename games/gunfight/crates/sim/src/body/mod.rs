@@ -7,6 +7,7 @@
 //! standing or fallen), `team`, `look` and `held`.
 
 pub mod health;
+pub mod injury;
 pub mod kick;
 pub mod look;
 pub mod model;

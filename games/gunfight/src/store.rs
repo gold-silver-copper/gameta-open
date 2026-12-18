@@ -270,6 +270,77 @@ fn encode(header: &Header, body: Body<'_>) -> Result<(Vec<u8>, usize), String> {
     Ok((bytes.0, payload))
 }
 
+/// One atomic journey slot, separate from the persistent worlds browser.
+/// The itinerary and every visited floor belong to the same instant.
+pub(super) fn save_road<'a>(header: &impl Serialize, worlds: impl Iterator<Item = &'a World>) -> Result<(), String> {
+    let bytes = pack_road(header, worlds)?;
+    publish_road(&Store::open()?, &bytes)
+}
+
+fn publish_road(store: &Store, bytes: &[u8]) -> Result<(), String> {
+    let temp = store.root.join("road.pending");
+    // The store lock excludes a live writer. An interrupted save must
+    // never prevent replacing the last complete slot.
+    remove(&temp)?;
+    let mut file = File::create_new(&temp).map_err(disk)?;
+    let pending = Pending(temp);
+    file.write_all(bytes).and_then(|_| file.sync_all()).map_err(disk)?;
+    drop(file);
+    fs::rename(&pending.0, store.root.join("road.save")).map_err(disk)?;
+    store.directory.sync_all().map_err(disk)
+}
+
+pub(super) fn load_road() -> Result<Vec<u8>, String> {
+    read_road(&Store::open()?)
+}
+
+fn read_road(store: &Store) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    File::open(store.root.join("road.save")).map_err(disk)?
+        .take(MAX_FILE as u64 + 1).read_to_end(&mut bytes).map_err(disk)?;
+    Ok(bytes)
+}
+
+pub(super) fn pack_road<'a>(header: &impl Serialize, worlds: impl Iterator<Item = &'a World>) -> Result<Vec<u8>, String> {
+    let line = ron::to_string(&(FORMAT, crate::data_revision(), header)).map_err(|e| e.to_string())?;
+    let mut bytes = Buffer(line.into_bytes());
+    bytes.write_all(b"\n").map_err(disk)?;
+    for world in worlds {
+        let offset = bytes.0.len();
+        bytes.write_all(&[0; 8]).map_err(disk)?;
+        checkpoint::write(world, &mut bytes)?;
+        let len = (bytes.0.len() - offset - 8) as u64;
+        bytes.0.get_mut(offset..offset + 8).ok_or("Missing length")?.copy_from_slice(&len.to_le_bytes());
+    }
+    let sum = checksum(&bytes.0);
+    bytes.write_all(&sum.to_le_bytes()).map_err(disk)?;
+    Ok(bytes.0)
+}
+
+pub(super) fn unpack_road<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<(T, &[u8]), String> {
+    let (body, sum) = bytes.split_last_chunk::<8>().ok_or("Truncated journey")?;
+    if bytes.len() > MAX_FILE || checksum(body) != u64::from_le_bytes(*sum) {
+        return Err("Damaged journey".into());
+    }
+    let end = body.iter().position(|b| *b == b'\n').ok_or("Missing journey header")?;
+    let (line, rest) = body.split_at(end);
+    let (format, revision, header): (u32, u64, T) = ron::de::from_bytes(line).map_err(|e| e.to_string())?;
+    if format != FORMAT || revision != crate::data_revision() {
+        return Err("Journey requires another version".into());
+    }
+    Ok((header, rest.get(1..).ok_or("Missing journey")?))
+}
+
+pub(super) fn floor(content: &Arc<Content>, bytes: &mut &[u8]) -> Result<World, String> {
+    let (size, tail) = bytes.split_first_chunk::<8>().ok_or("Missing storey")?;
+    let size = usize::try_from(u64::from_le_bytes(*size)).map_err(|e| e.to_string())?;
+    let (body, rest) = tail.split_at_checked(size).ok_or("Truncated storey")?;
+    *bytes = rest;
+    let mut world = checkpoint::read(content.clone(), body)?;
+    world.metabolism = false;
+    Ok(world)
+}
+
 struct Generation {
     header: Header,
     bytes: Vec<u8>,
@@ -715,6 +786,23 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/data");
         let content = Content::load(&path).map_err(|e| e.to_string())?;
         gunfight_sim::map::explore(Arc::new(content), 1)
+    }
+
+    #[test]
+    fn a_torn_road_does_not_replace_or_block_the_slot() -> Result<(), String> {
+        let scratch = Scratch::new()?;
+        let store = Store::at(&scratch.0)?;
+        let mut world = world()?;
+        publish_road(&store, &pack_road(&1u8, std::iter::once(&world))?)?;
+        fs::write(store.root.join("road.pending"), b"torn").map_err(disk)?;
+        assert_eq!(unpack_road::<u8>(&read_road(&store)?)?.0, 1);
+        world.step();
+        publish_road(&store, &pack_road(&2u8, std::iter::once(&world))?)?;
+        let bytes = read_road(&store)?;
+        let (day, mut rest) = unpack_road::<u8>(&bytes)?;
+        assert_eq!((day, floor(&world.content, &mut rest)?.steps), (2, world.steps));
+        assert!(rest.is_empty() && store.list(&world.content)?.is_empty());
+        Ok(())
     }
 
     #[test]

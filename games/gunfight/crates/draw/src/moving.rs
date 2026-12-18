@@ -38,8 +38,13 @@ const UNUSED_PAINT: (u32, u16) = (u32::MAX, 0);
 
 /// Cache key for a `Dense` voxel copy: shared across every instance pointing to
 /// the same `Object` revision and voxel size (e.g. authored body-part models).
-fn dense_key(o: &Object) -> (u64, u32) {
-    (o.stamp(), o.voxel_m().to_bits())
+type DenseKey = (u64, u64, u64, u32);
+
+fn dense_key(t: &Sampled) -> DenseKey {
+    let o = t.object;
+    // Two clones can have the same local coat count and different stains.
+    let owner = if o.has_coats() { t.key } else { 0 };
+    (o.stamp(), owner, o.coat_stamp(), o.voxel_m().to_bits())
 }
 
 /// Conservative O(1) test whether `object` placed at `pose` can overlap
@@ -166,6 +171,16 @@ impl Dense {
                 *slot = e;
             }
         }
+        // Moving matter has no still-mark lookup. Paint blood and impact
+        // scars in object space, before sampling into the frame's columns.
+        for (p, coat) in o.coats() {
+            if let Some((material, _)) = coat.laid
+                && o.get(p).is_some()
+                && let Some(slot) = entries.get_mut(index(p))
+            {
+                *slot = entry(voxphys_matter::Voxel::new(material, 0));
+            }
+        }
         let mut codes: Vec<u16> = entries
             .iter()
             .filter(|e| **e != 0)
@@ -276,7 +291,7 @@ impl Dense {
 /// was sampled at, its world box, revision, and its runs by chunk column.
 struct Runs {
     key: u64,
-    stamp: u64,
+    stamp: DenseKey,
     pose: Pose,
     world_box: (Vec3, Vec3),
     rev: u64,
@@ -311,7 +326,7 @@ pub struct MovingMap {
     visible: Vec<usize>,
     sampled: Vec<Runs>,
     sampled_map: HashMap<u64, Runs>,
-    dense: HashMap<(u64, u32), Dense>,
+    dense: HashMap<DenseKey, Dense>,
     col_cache: HashMap<IVec2, CachedCol>,
     active_ccs: Vec<IVec2>,
     prev_active_ccs: Vec<IVec2>,
@@ -407,7 +422,7 @@ impl MovingMap {
             let Some(t) = things.get(ti) else {
                 continue;
             };
-            let key = dense_key(t.object);
+            let key = dense_key(t);
             match self.dense.get_mut(&key) {
                 Some(a) => {
                     a.last_frame = frame;
@@ -579,7 +594,7 @@ impl MovingMap {
             let Some(t) = things.get(ti) else {
                 continue;
             };
-            let (Some(g), Some(dense)) = (t.group, self.dense.get(&dense_key(t.object))) else {
+            let (Some(g), Some(dense)) = (t.group, self.dense.get(&dense_key(t))) else {
                 continue;
             };
             for &c in &dense.codes {
@@ -662,14 +677,14 @@ impl MovingMap {
         let dense = &self.dense;
         let box_of = |t: &Sampled| {
             dense
-                .get(&dense_key(t.object))
+                .get(&dense_key(t))
                 .map_or((Vec3::ZERO, Vec3::ZERO), Dense::box_m)
         };
         for &ti in &self.visible {
             let Some(t) = things.get(ti) else {
                 continue;
             };
-            let (key, stamp, bx) = (t.key, t.object.stamp(), box_of(t));
+            let (key, stamp, bx) = (t.key, dense_key(t), box_of(t));
             let kept = self
                 .sampled_map
                 .remove(&key)
@@ -714,7 +729,7 @@ impl MovingMap {
             let ti = *visible.get(i)?;
             let t = things.get(ti)?;
             let runs = sampled.get(i)?;
-            let array = dense.get(&dense_key(t.object))?;
+            let array = dense.get(&dense_key(t))?;
             Some((
                 i,
                 cc,
@@ -878,6 +893,27 @@ mod tests {
             }
         }
         o
+    }
+
+    #[test]
+    fn stationary_body_repaints_when_only_its_coat_changes() {
+        let mut body = cube(0);
+        let mut map = MovingMap::default();
+        let mut draw = |body: &Object| {
+            let item = Sampled {
+                object: body,
+                key: 1,
+                pose: Pose::new(Vec3::ZERO, Quat::IDENTITY),
+                group: None,
+            };
+            let region = Region { min: IVec2::ZERO, max: IVec2::ONE };
+            map.build(&[item], (region, 32., 4));
+            map.col_cache[&IVec2::ZERO].rec.clone()
+        };
+        let before = draw(&body);
+        body.lay_coat(IVec3::ONE, MaterialId(2), 0.025);
+        assert_ne!(draw(&body), before);
+        assert_eq!(body.get(IVec3::ONE).unwrap().material, MaterialId(1));
     }
 
     #[test]

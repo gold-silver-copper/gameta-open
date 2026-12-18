@@ -15,7 +15,7 @@ use super::{
 use crate::content::Fixtures;
 
 /// A box on the ground (m).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Bounds {
     pub min: Vec2,
     pub max: Vec2,

@@ -14,7 +14,8 @@ use voxphys::{BodyId, Filter, Kind};
 
 use super::{Place, Wear, carrier, grid, holds, lies, room, taken};
 use crate::{
-    body::{Condition, LOOSE, Part, STILL},
+    body::{LOOSE, Part, STILL},
+    bots::{self, Status},
     content::{
         ItemDef,
         items::{Category, Layer, Region},
@@ -301,7 +302,9 @@ fn reaches_body(world: &World, from: Vec3, person: PersonId) -> bool {
     let Some(body) = world.people.get(person) else {
         return false;
     };
-    if body.condition() == Condition::Up || body.at.truncate().distance(from.truncate()) > REACH_M {
+    if body.at.truncate().distance(from.truncate()) > REACH_M
+        || matches!(bots::status(world, person), Status::Active | Status::Escaped)
+    {
         return false;
     }
     let to = if body.ragdoll.is_some() {
@@ -796,6 +799,37 @@ pub fn apply(world: &mut World, person: PersonId, m: Move) -> Result<Plan, Refus
         let kept = world.hands.of.entry(person).or_default();
         if let Some(s) = kept.weapons.get_mut(usize::from(n)) {
             *s = Some(item);
+        }
+    }
+    // Bind newly picked-up medical supplies and grenades to a free quick slot
+    // (or one whose previous item kind is exhausted) so 4..0 works without Tab.
+    if super::carrier(&world.items, plan.to) == Some(person)
+        && let Some(def) = world.items.get(plan.onto.unwrap_or(item)).map(|i| i.def)
+        && matches!(
+            world.content.item(def).map(|d| d.category()),
+            Some(Category::Medical | Category::Grenade)
+        )
+    {
+        let already = world
+            .hands
+            .get(person)
+            .is_some_and(|k| k.quick.contains(&Some(def)));
+        if !already {
+            let existing = world
+                .hands
+                .get(person)
+                .map(|k| k.quick)
+                .unwrap_or_default();
+            let free = existing.iter().position(Option::is_none).or_else(|| {
+                existing.iter().position(|q| {
+                    q.is_some_and(|d| super::first_stowed(&world.items, person, d).is_none())
+                })
+            });
+            if let Some(idx) = free
+                && let Some(slot) = world.hands.of.entry(person).or_default().quick.get_mut(idx)
+            {
+                *slot = Some(def);
+            }
         }
     }
     if matches!(plan.to, Place::Ground(_)) && plan.onto.is_none() {

@@ -369,6 +369,17 @@ fn leg(
         }
         _ => way * (arriving - (2.0 * kept / p.mass_kg.max(1e-9)).sqrt()) * p.mass_kg,
     };
+    // A narrow shot need not remove a whole voxel. Stain its entry face
+    // even below the fracture threshold; a knockout leaves a real hole.
+    let density = engine.density_kg_m3;
+    if lost > 0.0
+        && p.shape != crate::content::ballistics::ShapeFamily::Fragment
+        && let Some(&(v, _)) = voxels.first()
+        && let Some(soot) = content.materials.id("soot")
+        && let Some(object) = world.physics.object_mut(run.owner)
+    {
+        object.lay_coat(v, soot, 0.01);
+    }
     world.strain.pending.push(Deposit {
         owner: run.owner,
         voxels,
@@ -398,8 +409,7 @@ fn leg(
             // a high-energy round punches through dense brittle masonry or steel.
             let dense_spall = p.shape != crate::content::ballistics::ShapeFamily::Fragment
                 && energy >= 800.0
-                && ((crater_m >= 0.05 && engine.density_kg_m3 >= 1200.0)
-                    || engine.density_kg_m3 >= 7000.0);
+                && ((crater_m >= 0.05 && density >= 1200.0) || density >= 7000.0);
             if dense_spall {
                 world.events.push(Event::Struck {
                     by: round.by,
@@ -828,6 +838,109 @@ mod tests {
             }
         }
         n
+    }
+
+    fn hang_door(world: &mut World) {
+        crate::doors::hang(world, &[crate::doors::Doorway {
+            at: Vec2::new(2.0, 0.0),
+            along: Vec2::Y,
+            width: 1.0,
+            style: crate::content::plan::DoorStyle::Hinged,
+        }]).unwrap();
+    }
+
+    #[test]
+    fn wound_spray_sticks_to_a_leaf_not_the_wall_or_floor_behind_it() {
+        let content = test_content();
+        let (mut world, _) = build_wall_world(&content, "brick", 1, 80);
+        hang_door(&mut world);
+        let door = world.doors[0].body;
+        let ground = world.physics.object_mut(Owner::Still).unwrap();
+        let tile = content.materials.id("tile").unwrap();
+        for x in 48..96 {
+            for y in -12..12 {
+                ground.set(IVec3::new(x, y, -1), Some(voxphys_matter::Voxel::new(tile, 0)));
+            }
+        }
+        world.physics.edited(Owner::Still);
+        health::splatter_wound(&mut world, Vec3::new(1.7, 0., 1.1), Vec3::X, 60.);
+        let body = world.physics.object(Owner::Body(door)).unwrap();
+        assert!(body.coats().iter().any(|(v, c)| body.get(*v).is_some()
+            && c.laid.is_some_and(|(m, _)| Some(m) == content.materials.id("blood"))));
+        let coats = world.physics.object(Owner::Still).unwrap().coats();
+        assert!(!coats.is_empty());
+        assert!(coats.iter().all(|(v, _)| v.x < 64 && v.z == -1));
+    }
+
+    #[test]
+    fn thicker_panels_sap_more_energy_and_a_dent_leaves_a_dark_entry() {
+        let content = test_content();
+        let ammo = ammo_for(&content, "9x19");
+        let through = |thick| {
+            let (mut world, shooter) = build_wall_world(&content, "wood", thick, 48);
+            fire_round(&mut world, shooter, ammo, 360., Vec3::new(1., 0., 1.), Vec3::X, 1);
+            world.rounds.first().unwrap().velocity.length_squared()
+        };
+        assert!(through(1) > through(2));
+        let (mut world, shooter) = build_wall_world(&content, "mild steel", 3, 48);
+        fire_round(&mut world, shooter, ammo, 100., Vec3::new(2.5, 0., 1.), Vec3::X, 1);
+        world.events.clear();
+        let still = world.physics.object(Owner::Still).unwrap();
+        let soot = content.materials.id("soot").unwrap();
+        assert!(still.coats().iter().any(|(v, coat)| v.x == 96
+            && still.get(*v).is_some() && coat.laid.is_some_and(|(m, _)| m == soot)));
+    }
+
+    #[test]
+    fn shot_crosses_a_hung_leaf_and_cabinet_panel_but_stops_in_concrete() {
+        let content = test_content();
+        let ammo = ammo_for(&content, "9x19");
+        let (mut world, shooter) = build_wall_world(&content, "concrete", 7, 80);
+        hang_door(&mut world);
+        let wood = content.materials.id("wood").unwrap();
+        let cabinet = world.physics.object_mut(Owner::Still).unwrap();
+        for y in -12..12 {
+            for z in 0..32 {
+                cabinet.set(IVec3::new(80, y, z), Some(voxphys_matter::Voxel::new(wood, 0)));
+            }
+        }
+        world.physics.edited(Owner::Still);
+        fire_round(&mut world, shooter, ammo, 360., Vec3::new(1., 0., 0.8), Vec3::X, 11);
+        let impacts: Vec<_> = world.events.iter().filter_map(|e| match e {
+            Event::Struck { material, energy_j, .. } => Some((*material, *energy_j)),
+            _ => None,
+        }).collect();
+        let [(leaf, a), (panel, b), (wall, c)] = impacts.as_slice() else { panic!("{impacts:?}") };
+        assert_eq!((*leaf, *panel), (wood, wood));
+        assert_eq!(Some(*wall), content.materials.id("concrete"));
+        assert!(*a > 0. && *b > 0. && *c > 0.);
+        assert!(a + b + c <= 0.5 * ammo.projectile().mass_kg * 360. * 360.);
+        assert!(world.rounds.is_empty());
+    }
+
+    #[test]
+    fn blast_updates_sight_ballistics_acoustics_traversal_and_cover_together() {
+        use crate::nav::{Cell, CoverKind};
+        let content = test_content();
+        let (mut world, _) = build_wall_world(&content, "drywall", 1, 80);
+        let from = Vec3::new(2.25, 0.25, 1.0);
+        let to = Vec3::new(4.5, 0.25, 1.0);
+        let wall = Vec2::new(3.02, 0.25);
+        let shot_blocked = |w: &World| first_run(w, (from, Vec3::X, 2.25), &HashSet::new()).is_some();
+        let cover = |w: &World| w.nav.cover_at(from.truncate(), to.truncate()).map(|s| s.kind);
+        let loss = crate::hearing::wall_db(&world, from, to);
+        assert!(shot_blocked(&world) && !crate::sight::clear(&world, (from, to), &[]));
+        assert_eq!(world.nav.cell(wall), Cell::Blocked);
+        assert!(matches!(cover(&world), Some(CoverKind::Shelter | CoverKind::Corner { .. })));
+        crate::weapon::throw::fuel_blast(&mut world, Vec3::new(2.55, 0.25, 0.5), 3.6);
+        crate::matter::damage(&mut world);
+        crate::nav::follow(&mut world);
+        assert!(!shot_blocked(&world) && crate::sight::clear(&world, (from, to), &[]));
+        assert!(crate::hearing::wall_db(&world, from, to) < loss);
+        assert_ne!(world.nav.cell(wall), Cell::Blocked, "columns across opening: {:x?}",
+            (0..=16).map(|y| world.physics.object(Owner::Still).unwrap()
+                .column_bits_from((96, y), 0, |_| true)).collect::<Vec<_>>());
+        assert!(matches!(cover(&world), None | Some(CoverKind::Crouch)));
     }
 
     #[test]

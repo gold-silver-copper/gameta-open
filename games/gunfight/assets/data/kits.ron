@@ -24,6 +24,18 @@
         // Enough to clear a run: three or four spare magazines a gun.
         spare_feeds: Some((3, 4)),
     ),
+    // Sandbox: light kit with a guaranteed pistol, not a weighted sidearm.
+    (
+        id: "kit.defender",
+        team: Player,
+        look: "look.operator",
+        tier: (1.0, 2.0),
+        guns: [(classes: [(Pistol, 1.0)])],
+        clothes: ["civ"],
+        armour: (rig: 1.0, pack: 1.0),
+        carried: [(Medical, (2, 3))],
+        spare_feeds: Some((2, 2)),
+    ),
     // A rifleman of a militia or an army.
     (
         id: "kit.rifleman",

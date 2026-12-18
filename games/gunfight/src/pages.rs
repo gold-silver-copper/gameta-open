@@ -33,16 +33,16 @@ pub struct Page<'a> {
 
 /// `page` in the middle of a picture of `size`, the cursor at `cursor`
 /// lighting the choice under it; where each choice is.
-pub fn page(quads: &mut Vec<Quad>, page: &Page, cursor: Option<Vec2>, size: [u32; 2]) -> Choices {
+pub fn page(quads: &mut Vec<Quad>, page: &Page, cursor: Option<Vec2>, size: [u32; 2], sandbox: bool) -> Choices {
     let rows: Vec<(Action, String)> = page
         .choices
         .iter()
         .map(|a| {
             // Esc is a choice only on the pause page, where it resumes.
-            let what = if *a == Action::Pause {
-                "resume"
-            } else {
-                name(*a)
+            let what = match *a {
+                Action::Pause => "resume",
+                Action::Menu if sandbox => "edit setup",
+                _ => name(*a),
             };
             (*a, format!("{:<6} {what}", bindings::shown(*a)))
         })

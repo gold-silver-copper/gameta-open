@@ -204,37 +204,37 @@ static PIT: Building = Building {
     light: ("lamps along the gallery", "the pay office's lamp"),
 };
 
-/// Day one: where the survivor is when it starts.
+/// Day one: always a military base full of guns, armour, and soldiers.
 const OPENINGS: &[Scenario] = &[
-    at("Escape", "Home, Alder Row", "the house on Alder Row", Home, Sites(&[&["home"], &["home"]], ALONG), &[
-        Reach(FAR, "They are in the house. The back fence, then away."),
+    at("Garrison", "Fort Halstead military base", "Fort Halstead", Home, Sites(&[&["base"], &["base"]], ALONG), &[
+        Reach(FAR, "The garrison is mobilising and the armouries stand open. Grab what you can carry and break out."),
     ]).waking(),
-    at("Shelter", "Saint Brannoc's hall", "Saint Brannoc's hall", Home, Sites(&[&["shelter"], &["terrace", "home"]], ALONG), &[
-        Reach("the road", "The hall was a shelter until tonight. The other cots are empty."),
-        Eliminate("the warden", "The warden sold this shelter bed by bed. He lives past the yard."),
+    at("Armoury", "Redstone ordnance base", "Redstone ordnance base", Home, Sites(&[&["base"], &["base"]], ALONG), &[
+        Reach("the perimeter road", "Racks of rifles sit unlocked across the compound. Soldiers are sweeping every hut."),
+        Eliminate("the armoury officer", "The armoury officer locked down the base. Take his gear and clear the yard."),
     ]).waking(),
-    at("Lock-up", "Wick Lane police station", "the station on Wick Lane", Home, Sites(&[&["cells"], &["market", "terrace"]], ALONG), &[
-        Reach("the end of Wick Lane", "The cell doors are open. Whoever opened them is still inside."),
-        Eliminate("the custody sergeant", "The custody sergeant keeps a list, and everyone in the cells is on it."),
+    at("Parade", "Alder Cross military base", "Alder Cross base", Home, Sites(&[&["base"], &["base"]], ALONG), &[
+        Reach("the main gate", "The alarm woke the whole barracks. Every crate in the quad is packed with rifles and ammo."),
+        Eliminate("the duty sergeant", "The duty sergeant is marshalling squads across the parade ground."),
     ]).waking(),
-    at("Night ward", "Queen Street infirmary", "the infirmary on Queen Street", Home, Sites(&[&["ward"], &["ruin", "home"]], ALONG), &[
-        Reach("Queen Street", "The night staff are gone. The people on the ward are not here to help."),
-        Eliminate("the orderly", "The orderly let them in by the back. He knows every patient by name."),
+    at("Airbase", "Stane Field military base", "Stane Field base", Home, Sites(&[&["base"], &["base"]], ALONG), &[
+        Reach("the perimeter fence", "The hangar compound is crowded with troops and stacked with weapons crates."),
+        Eliminate("the flight officer", "The flight officer sealed the perimeter. He holds the far bunker."),
     ]).waking(),
-    at("Night shift", "The sorting office, Hale Road", "the sorting office", Home, Sites(&[&["office"], &["market", "cells"]], ALONG), &[
-        Reach("Hale Road", "A bed under a desk, until the lights came on. Nobody here turned them on."),
-        Eliminate("the night manager", "The night manager rang them. He is waiting outside to be paid."),
+    at("Motor pool", "Kestrel military base", "Kestrel base", Home, Sites(&[&["base"], &["base"]], ALONG), &[
+        Reach("the service road", "Rifles and body armour are piled beside the lorries. Soldiers hold every lane."),
+        Eliminate("the motor captain", "The motor captain runs the garrison patrols from the far compound."),
     ]).waking(),
-    at("Stranded", "The evacuation bus, Orbital Way", "the evacuation bus", Home, Sites(&[&["roadblock"], &["terrace", "roadblock"]], ANY), &[
-        Reach("the end of the queue", "The bus stopped at the back of the queue. Nothing in it is going to move."),
-        Eliminate("the marshal", "The marshal turned the buses back for money. He is at the head of the queue."),
+    at("Ordnance", "Northgate military base", "Northgate base", Home, Sites(&[&["base"], &["base"]], ANY), &[
+        Reach("the outer gate", "The ordnance yard is stacked floor to ceiling with military hardware and swarming with troops."),
+        Eliminate("the depot major", "The depot major commands the base garrison from the back compound."),
     ]),
-    at("Shop floor", "Pike's bakery, Low Street", "the bakery on Low Street", Home, Sites(&[&["market"], &["terrace", "ruin"]], ALONG), &[
-        Reach("the end of Low Street", "The bakery was the last shop still locked. The lock is broken now."),
-        Eliminate("the looter in charge", "One man shares out what the street had. There is nothing left but people."),
+    at("Command", "Chalk Hill military base", "Chalk Hill base", Home, Sites(&[&["base"], &["base"]], ALONG), &[
+        Reach("the ridge track", "Command barracks are overflowing with rifles, plates, and armed patrols."),
+        Eliminate("the base commander", "The base commander gave the stand-to order. He is dug into the far compound."),
     ]).waking(),
-    at("Outskirts", "Kell Lane farmhouse", "the farmhouse on Kell Lane", Home, Sites(&[&["farmhouse"], &["woods", "open"]], ANY), &[
-        Reach("the trees past Kell Lane", "Lamps on the lane before dawn, then none. They are in the yard."),
+    at("Stockade", "Wickham military base", "Wickham base", Home, Sites(&[&["base"], &["base"]], ANY), &[
+        Reach("the tree line", "The stockade doors burst open at dawn. The armoury huts are full and the garrison is out in force."),
     ]).waking(),
 ];
 

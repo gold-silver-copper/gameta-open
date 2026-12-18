@@ -100,7 +100,7 @@ pub fn kick(world: &mut World, person: PersonId, speed: f32, handgun: bool, roll
     } else {
         1.0
     };
-    let control = crouch * move_factor * hurt * grip * bipod;
+    let control = crouch * move_factor * hurt * grip * bipod * (1.0 + 0.65 * p.health.arms());
     let scale = speed * control * if handgun { r.handgun } else { 1.0 };
     p.recoil.climb_v += r.climb_per_mps * scale;
     p.recoil.side_v += r.climb_per_mps * r.side_share * roll * scale;

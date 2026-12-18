@@ -10,6 +10,7 @@ pub mod lay;
 pub mod layout;
 mod messages;
 pub mod plot;
+pub mod sandbox;
 pub mod sites;
 mod street;
 pub(crate) use street::background;

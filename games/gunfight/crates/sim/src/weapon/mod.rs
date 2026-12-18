@@ -345,6 +345,22 @@ pub fn fits_feed(world: &World, gun: ItemId, def: crate::ids::DefId) -> bool {
     })
 }
 
+/// Fouling builds with each discharge, not each pellet or trigger pull.
+fn fouling(item: &Item) -> f32 {
+    (item.wear as f32 / 60.0).min(1.0)
+}
+
+/// One when clean; zero means a sluggish action, not a disabled gun.
+pub fn condition(world: &World, gun: ItemId) -> f32 {
+    world.items.get(gun).map_or(0.0, |i| 1.0 - fouling(i))
+}
+
+/// Working an already cocked action also services it. Normal cycling of
+/// a manually operated gun neither costs extra nor removes accumulated wear.
+pub(crate) fn service_s(world: &World, gun: ItemId) -> f32 {
+    world.items.get(gun).filter(|i| i.cocked).map_or(0.0, |i| 2.0 * fouling(i))
+}
+
 /// `gun`'s action worked by hand: a live round in its chamber thrown out
 /// of the port to the ground, the next fed and the action closed on it.
 pub fn rack(world: &mut World, gun: ItemId) {
@@ -353,6 +369,9 @@ pub fn rack(world: &mut World, gun: ItemId) {
     let Some(item) = world.items.get_mut(gun) else {
         return;
     };
+    if item.cocked {
+        item.wear = 0;
+    }
     // Loaded by hand, the round on top is in the chamber once it is cocked.
     let thrown = if by_hand && !item.cocked {
         None
@@ -507,8 +526,11 @@ fn fire(world: &mut World, person: PersonId, gun: ItemId) {
         return;
     };
     item.reset = false;
-    item.ready_step = world.steps + (def.fire_interval_s / STEP_S).ceil() as u64;
-    let precision = def.precision_moa;
+    let grime = fouling(item);
+    item.wear = item.wear.saturating_add(1);
+    let cycle_s = def.fire_interval_s * (1.0 + 0.6 * grime * grime);
+    item.ready_step = world.steps + (cycle_s / STEP_S).ceil() as u64;
+    let precision = def.precision_moa * (1.0 + 2.0 * grime * grime);
     // The chambered round's place in the magazine as it was loaded (the
     // first loaded, 1): fed from the top, over those still in it.
     let left = items::fed(&world.items, gun).and_then(|m| world.items.get(m));

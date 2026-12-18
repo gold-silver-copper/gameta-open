@@ -276,6 +276,8 @@ pub struct Stand {
     pub way: Vec3,
     pub stride: f32,
     pub drop: f32,
+    /// Fraction of the transition from crouched to crawling.
+    pub crawl: f32,
     pub lean: f32,
     pub feet: [f32; 2],
     pub lift: [f32; 2],
@@ -444,6 +446,11 @@ fn ankle_m(r: &RigDef) -> f32 {
     r.foot.radius_m + 0.02
 }
 
+// Keep the shoulders over the aim and collision origin as the torso tips.
+fn trail(r: &RigDef, s: &Stand) -> Vec3 {
+    Quat::from_rotation_z(s.chest) * Vec3::X * (r.shoulder_m - r.hip_m) * (1.25 * s.crawl).sin()
+}
+
 /// Each foot's ground point and its ankle as `s` says (left, right), and
 /// each leg's way (rad).
 fn feet(r: &RigDef, s: &Stand) -> [(Vec3, Vec3, f32); 2] {
@@ -451,7 +458,8 @@ fn feet(r: &RigDef, s: &Stand) -> [(Vec3, Vec3, f32); 2] {
         let yaw = s.feet.get(k).copied().unwrap_or(s.facing);
         let lift = s.lift.get(k).copied().unwrap_or(0.0);
         let (ahead, lifted) = foot(r, s.speed, s.stride + offset);
-        let ground = s.at
+        let ground = s.at - trail(r, s)
+            - Quat::from_rotation_z(s.chest) * Vec3::X * (0.65 * s.crawl)
             + s.way * ahead
             + Quat::from_rotation_z(yaw) * Vec3::new(0.0, sign * r.hip_lateral_m, 0.0);
         (ground, ground + Vec3::Z * (ankle_m(r) + lifted + lift), yaw)
@@ -464,18 +472,19 @@ fn feet(r: &RigDef, s: &Stand) -> [(Vec3, Vec3, f32); 2] {
 /// furthest apart).
 pub fn hips(r: &RigDef, s: &Stand) -> Vec3 {
     let leg = long(r.thigh) + long(r.shin);
+    let origin = s.at - trail(r, s);
     let mut z = s.at.z + r.hip_m - s.drop;
     for (_, ankle, _) in feet(r, s) {
-        let flat = (ankle - s.at).truncate().length_squared() - r.hip_lateral_m * r.hip_lateral_m;
+        let flat = (ankle - origin).truncate().length_squared() - r.hip_lateral_m * r.hip_lateral_m;
         z = z.min(ankle.z + (leg * leg - flat.max(0.0)).max(0.0).sqrt());
     }
-    s.at.truncate().extend(z)
+    origin.truncate().extend(z)
 }
 
 /// The shoulders' middle and the shoulder joints (left, right) standing as
 /// `s` says, and the chest's turn.
 pub fn shoulders(r: &RigDef, s: &Stand) -> (Vec3, [Vec3; 2], Quat) {
-    let chest = leaned(r, s) * Quat::from_rotation_z(s.chest);
+    let chest = leaned(r, s) * Quat::from_rotation_z(s.chest) * Quat::from_rotation_y(1.25 * s.crawl);
     let middle = hips(r, s) + chest * Vec3::Z * (r.shoulder_m - r.hip_m);
     let side = |k: f32| middle + chest * Vec3::new(0.0, k * r.shoulder_lateral_m, 0.0);
     (middle, [side(1.0), side(-1.0)], chest)
@@ -561,15 +570,19 @@ pub fn pose(r: &RigDef, s: &Stand) -> Rig {
     for (k, shoulder, hand, (_, ankle, yaw), (other, ..), [p_thigh, p_shin, p_foot]) in sides {
         let toes = Quat::from_rotation_z(yaw) * Vec3::X;
         let root = hip + face * Vec3::new(0.0, k * r.hip_lateral_m, 0.0);
-        let [t, sh, f] = leg(r, root, ankle, (toes, toes));
+        let knee = toes.lerp(face * Vec3::Y * k, s.crawl);
+        let [t, sh, f] = leg(r, root, ankle, (toes, knee));
         put(p_thigh, t);
         put(p_shin, sh);
         put(p_foot, f);
         // An arm: its hand where it is put, or hanging and swinging with
         // the other leg (forward as that foot is ahead).
         let swing = (other - s.at).dot(s.way) * 0.5;
-        let hand = hand
-            .unwrap_or_else(|| shoulder + forward * swing + Vec3::NEG_Z * (upper + fore) * 0.95);
+        let hand = hand.unwrap_or_else(|| {
+            let hang = forward * swing + Vec3::NEG_Z * (upper + fore) * 0.95;
+            let reach = forward * (0.32 + 0.1 * k * s.stride.sin()) - Vec3::Z * 0.25;
+            shoulder + hang.lerp(reach, s.crawl)
+        });
         let out_down = chest * Vec3::new(-0.2, 0.4 * k, -1.0);
         let elbow = bend(shoulder, hand, (upper, fore), out_down);
         let wrist = elbow + (hand - elbow).normalize_or(Vec3::NEG_Z) * long(r.forearm);

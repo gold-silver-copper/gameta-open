@@ -79,6 +79,9 @@ impl Marks {
         if !marks_dirty && !ground_dirty {
             return false;
         }
+        // A new drop invalidates both layers. Sort only once, by height.
+        let coats = still.coats();
+        let split = coats.partition_point(|(v, _)| v.z < 0);
         if marks_dirty {
             self.seen_marks = Some(now_marks);
             let (lo, hi) = still.brick_bounds().unwrap_or((IVec3::ZERO, IVec3::ZERO));
@@ -95,11 +98,9 @@ impl Marks {
                     *marked.entry(key(v)).or_insert(0) |= bits;
                 }
             }
-            for (v, coat) in still.coats() {
-                if v.z >= 0
-                    && let Some((material, _)) = coat.laid
-                {
-                    let word = marked.entry(key(v)).or_insert(0);
+            for (v, coat) in coats.iter().skip(split) {
+                if let Some((material, _)) = coat.laid {
+                    let word = marked.entry(key(*v)).or_insert(0);
                     *word = (*word & !255) | (u32::from(material.0) + 1);
                 }
             }
@@ -109,14 +110,15 @@ impl Marks {
             self.seen_ground = Some(now_ground);
             let mut ground: BTreeMap<(i32, i32), u8> = BTreeMap::new();
             paint_surface_marks(world, stride, &mut ground);
-            for (v, coat) in still.coats() {
+            let blood = world.content.materials.id("blood");
+            for (v, coat) in coats.iter().take(split) {
                 if v.z == -1
                     && let Some((material, _)) = coat.laid
                     && let Some(c) = code(material)
                 {
                     ground.insert(
                         (v.x.div_euclid(stride), v.y.div_euclid(stride)),
-                        (c + 1) | BLOOD,
+                        (c + 1) | if Some(material) == blood { BLOOD } else { 0 },
                     );
                 }
             }

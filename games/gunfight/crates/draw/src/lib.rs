@@ -550,6 +550,7 @@ mod tests {
         let player = gunfight_sim::body::spawn(&mut world, glam::Vec3::new(0.0, -2.0, 0.0), std::f32::consts::FRAC_PI_2);
         world.player = Some(player);
         let dim_sky = Some(gunfight_sim::calendar::Weather {
+            fog: 0.0,
             daylight: 0.35,
             cloud: 0.5,
             rain: 0.6,
@@ -643,6 +644,7 @@ mod tests {
         gunfight_sim::body::walk::place(&mut world);
         let mut renderer = super::Renderer::headless([160, 160]).expect("headless renderer");
         let dim_sky = Some(gunfight_sim::calendar::Weather {
+            fog: 0.0,
             daylight: 0.30,
             cloud: 0.6,
             rain: 0.0,
@@ -772,6 +774,7 @@ mod tests {
         gunfight_sim::body::walk::place(&mut world);
         let mut renderer = super::Renderer::headless([160, 120]).expect("headless renderer");
         let night = Some(gunfight_sim::calendar::Weather {
+            fog: 0.0,
             daylight: 0.15,
             cloud: 0.5,
             rain: 0.0,
@@ -871,6 +874,7 @@ mod tests {
         world.steps = 90;
         let mut renderer = super::Renderer::headless([128, 96]).expect("headless renderer");
         let rainy_dusk = Some(gunfight_sim::calendar::Weather {
+            fog: 0.0,
             daylight: 0.4,
             cloud: 0.9,
             rain: 0.85,
@@ -903,6 +907,7 @@ mod tests {
             "rendered rainy blood+smoke frame must produce lit non-black pixels"
         );
         let snowy = Some(gunfight_sim::calendar::Weather {
+            fog: 0.0,
             daylight: 0.85,
             cloud: 0.75,
             rain: 0.0,

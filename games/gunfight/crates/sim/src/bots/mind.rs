@@ -85,6 +85,24 @@ pub struct Route {
     pub nav_rev: u32,
 }
 
+/// A response can last across plans (e.g. taking cover, then lying in wait).
+#[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum Reaction {
+    #[default]
+    Normal,
+    Panic,
+    Flight(Vec2),
+    Ambush,
+    Surrender,
+    Escaped,
+}
+
+impl Reaction {
+    pub fn resolved(self) -> bool {
+        matches!(self, Self::Surrender | Self::Escaped)
+    }
+}
+
 /// A bot.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Mind {
@@ -105,6 +123,12 @@ pub struct Mind {
     /// The contact it fights or looks for (`choose`).
     chosen: Option<usize>,
     pub plan: Plan,
+    pub reaction: Reaction,
+    /// Incoming passes, distinct from this bot's outgoing bursts.
+    pub pressure_s: f32,
+    pub loss_s: f32,
+    pub nerve: f32,
+    pub(crate) trail: Option<super::trail::Track>,
     /// It sees what it fights.
     pub sees: bool,
     pub route: Route,
@@ -186,6 +210,11 @@ impl Mind {
             contacts: Vec::new(),
             chosen: None,
             plan: Plan::Idle,
+            reaction: Reaction::Normal,
+            pressure_s: 0.0,
+            loss_s: 0.0,
+            nerve: 1.0,
+            trail: None,
             sees: false,
             route: Route::default(),
             side: if seed.is_multiple_of(2) { 1.0 } else { -1.0 },
@@ -268,6 +297,8 @@ impl Mind {
     /// unregistered.
     pub fn age(&mut self, minds: &Minds, dt: f32) {
         self.alert_s = (self.alert_s - dt).max(0.0);
+        self.pressure_s = (self.pressure_s - dt).max(0.0);
+        self.loss_s = (self.loss_s - dt).max(0.0);
         self.callout_s = (self.callout_s - dt).max(0.0);
         self.suppress_left_s = (self.suppress_left_s - dt).max(0.0);
         self.flee_grenade_s = (self.flee_grenade_s - dt).max(0.0);

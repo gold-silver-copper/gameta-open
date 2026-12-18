@@ -20,8 +20,8 @@ const WORLD_PX_PER_M: f32 = 32.0;
 const PLAY_PX_PER_M: f32 = 40.0;
 /// The furthest-in enlargement.
 const MOST: u32 = 6;
-/// The share of the cursor's offset the view leads by.
-const LEAD: f32 = 0.32;
+/// Keep the edge's scouting range in metres at every zoom.
+const EDGE_LEAD: f32 = 0.9;
 /// How fast the lead catches up with the cursor (1/s): about 0.15 s to go
 /// most of the way.
 const LEAD_RATE: f32 = 10.0;
@@ -61,16 +61,21 @@ impl Camera {
 
     /// A step on: the lead eased toward `cursor`'s offset on the map (none:
     /// back to the body).
-    pub fn step(&mut self, body: Vec2, cursor: Option<Vec2>, size: [u32; 2]) {
+    pub fn step(&mut self, cursor: Option<Vec2>, size: [u32; 2]) {
         if self.steady {
             self.lead = Vec2::ZERO;
             return;
         }
-        let at_body = View {
-            centre: body,
-            pixels_per_m: self.pixels_per_m(),
-        };
-        let want = cursor.map_or(Vec2::ZERO, |c| (on_map(&at_body, c, size) - body) * LEAD);
+        let want = cursor.map_or(Vec2::ZERO, |c| {
+            let [w, h] = size;
+            let half = vec2(w as f32, h as f32) * 0.5;
+            let offset = (c - half).clamp(-half, half);
+            let edge = (offset.abs() / half.max(Vec2::ONE)).max_element();
+            // Light touch near the sights, accelerating toward any edge.
+            let fine = 0.45 / self.pixels_per_m();
+            let far = EDGE_LEAD / WORLD_PX_PER_M;
+            vec2(offset.x, -offset.y) * (fine + (far - fine) * edge * edge)
+        });
         self.lead += (want - self.lead) * (1.0 - (-LEAD_RATE * STEP_S).exp());
     }
 
@@ -114,19 +119,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn edge_pan_reaches_beyond_the_zoomed_picture_and_returns() {
+        let mut camera = Camera::new(1.0, false);
+        camera.zoom(MOST as f32);
+        let body = Vec2::ZERO;
+        let size = [1280, 720];
+        for _ in 0..120 {
+            camera.step(Some(vec2(1280., 360.)), size);
+        }
+        let shown = camera.shown(body, size);
+        assert!(shown.centre.x > 4.0 * shown.half.x);
+        assert_eq!(shown.centre, camera.view(body).centre);
+        for _ in 0..120 {
+            camera.step(Some(vec2(640., 360.)), size);
+        }
+        assert!(camera.view(body).centre.length() < 0.01);
+    }
+
+    #[test]
     fn a_steady_camera_stays_on_the_body_and_a_free_one_leads() {
         let (body, size) = (vec2(3.0, -2.0), [1280, 720]);
         let corner = Some(vec2(1200.0, 80.0));
         let (mut free, mut steady) = (Camera::new(1.0, false), Camera::new(1.0, true));
         for _ in 0..60 {
-            free.step(body, corner, size);
-            steady.step(body, corner, size);
+            free.step(corner, size);
+            steady.step(corner, size);
         }
         assert_eq!(steady.view(body).centre, body);
         assert!(free.view(body).centre.distance(body) > 1.0);
         // Set steady mid-run, the lead is let go at the next step.
         free.steady = true;
-        free.step(body, corner, size);
+        free.step(corner, size);
         assert_eq!(free.shown(body, size).centre, body);
     }
 }

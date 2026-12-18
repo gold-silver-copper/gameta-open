@@ -19,23 +19,11 @@
 use std::f32::consts::TAU;
 
 use dsp::{AdaaTanh, Biquad, Modal, Part, Pink, Svf, White};
-use gunfight_sim::{BreakKind, CalloutKind, Handling, content::items::GunClass};
+use gunfight_sim::{BreakKind, CalloutKind, Handling, content::items::GunClass, hearing::StepSurface};
 
 /// Handle into [`Bank`]'s immutable pre-synthesized waveform table (zero-copy `Copy` POD).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ClipId(pub u16);
-
-/// Footstep surface family sampled from the still ground voxel under a foot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StepSurface {
-    Hard,
-    Wood,
-    Soft,
-    Gravel,
-    Metal,
-    Glass,
-    Snow,
-}
 
 /// Number of distinct procedural variations per weapon class (eliminates machine-gunning).
 pub const SHOT_VARIANTS: usize = 6;
@@ -66,6 +54,7 @@ pub struct Bank {
     pub armor_plate: ClipId,
     pub armor_vest: ClipId,
     pub body_fall: ClipId,
+    pub drag: ClipId,
     step_hard: [ClipId; 3],
     step_wood: [ClipId; 3],
     step_soft: [ClipId; 3],
@@ -331,6 +320,7 @@ impl Bank {
             armor_plate: push_clip(c, armor_plate_clip(rate, 0x7b00_0001)),
             armor_vest: push_clip(c, armor_vest_clip(rate, 0x7b00_0002)),
             body_fall: push_clip(c, body_fall_clip(rate, 0x7b00_0003)),
+            drag: push_clip(c, cloth_drag(rate)),
             step_hard: step3(c, hard_step, 0x5eed),
             step_wood: step3(c, wood_step, 0x6a01),
             step_soft: step3(c, soft_step, 0x6b01),
@@ -1087,6 +1077,18 @@ fn shotshell_clatter(rate: f32, seed: u32) -> Vec<f32> {
         out.push(modal.run(0.0));
     }
     normal(out)
+}
+
+/// Elbow pull: a sustained cloth scrape rather than a heel/toe impulse.
+fn cloth_drag(rate: f32) -> Vec<f32> {
+    let mut noise = White::from_state(0x5c4a_9001);
+    let mut rasp = Biquad::bandpass(rate, 1150.0, 0.8);
+    let n = (rate * 0.36) as usize;
+    normal((0..n).map(|i| {
+        let t = i as f32 / n as f32;
+        let envelope = (TAU * 0.5 * t).sin().powi(2);
+        rasp.run(noise.sample()) * envelope * (0.8 + 0.2 * (TAU * 7.0 * t).sin())
+    }).collect())
 }
 
 /// Muffled crisp snow footstep: soft heel compression + snow-crystal crunch.

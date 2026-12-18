@@ -34,6 +34,8 @@ pub enum Death {
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Health {
     pub hp: f32,
+    #[serde(default)]
+    pub injury: super::injury::Injury,
     pub wounds: Vec<Wound>,
     /// The damage each zone part has taken (hp, by `Part::index`), for the
     /// screen.
@@ -64,13 +66,22 @@ impl Health {
         self.dead.is_none()
     }
 
+    /// Still in control, but too weak to stand.
+    pub fn crawling(&self, down_hp: f32) -> bool {
+        self.alive() && !self.down && self.hp > 0.0 && self.hp <= down_hp
+    }
+
+    /// An impaired supporting leg cannot launch a sprint or vault.
+    pub fn lame(&self) -> bool {
+        self.legs().into_iter().any(|leg| leg >= 0.7)
+    }
+
     /// How fast it bleeds, all open wounds together (hp/s).
     pub fn bleed_hp_s(&self) -> f32 {
         self.wounds
             .iter()
             .filter(|w| !w.stopped)
-            .map(|w| w.bleed_hp_s)
-            .sum()
+            .fold(0.0, |total, w| total + w.bleed_hp_s)
     }
 
     /// The worst wound still open, if any.
@@ -191,6 +202,7 @@ pub fn take(world: &mut World, person: PersonId, hit: Hit, roll: Vec2) -> Option
         return stopped_by;
     };
     p.health.hp -= damage;
+    p.health.injury.hit(hit.part, damage, stopped_by.is_none());
     if let Some(slot) = p.health.taken.get_mut(hit.part.index()) {
         *slot += damage;
     }
@@ -212,13 +224,10 @@ pub fn take(world: &mut World, person: PersonId, hit: Hit, roll: Vec2) -> Option
     stopped_by
 }
 
-/// Coats the still ground and any nearby exit-side wall voxel with blood
-/// when an unstopped gunshot opens a wound.
+/// Cast a short exit cone and a falling fan. Each drop sticks to the first
+/// surface it reaches, in the owner's local coordinates (including moving doors).
 pub fn splatter_wound(world: &mut World, point: Vec3, way: Vec3, damage: f32) {
     let Some(blood) = world.content.materials.id("blood") else {
-        return;
-    };
-    let Some(still) = world.physics.object_mut(Owner::Still) else {
         return;
     };
     let flat = way.truncate().normalize_or(Vec2::X);
@@ -228,46 +237,24 @@ pub fn splatter_wound(world: &mut World, point: Vec3, way: Vec3, damage: f32) {
         (point.x.to_bits() as u64).wrapping_mul(0x9e37_79b1) ^ u64::from(point.y.to_bits()),
     );
     let drops = if damage >= 45.0 { 7u64 } else { 4u64 };
+    let mut cast = |delta: Vec3| {
+        let Some(dir) = delta.try_normalize() else { return };
+        let hit = world.physics.scene().walk_lazy((point, dir, delta.length()), |_| true).next();
+        if let Some(hit) = hit
+            && let Some(object) = world.physics.object_mut(hit.owner)
+        {
+            object.lay_coat(hit.voxel, blood, 0.025);
+        }
+    };
+    cast(way.normalize_or(Vec3::X) * 2.4);
     for k in 0..drops {
         let h1 = seed::mix(salt, k * 7919 + 1);
         let h2 = seed::mix(salt, k * 104_729 + 3);
-        let along = 0.18 + seed::unit(h1) * 1.15;
+        let along = if k == 0 { 0.08 } else { 0.18 + seed::unit(h1) * 1.15 };
         let across = (seed::unit(h2) - 0.5) * 0.55;
-        let p = point.truncate() + flat * along + side * across;
-        let v = still.voxel_at(Vec3::new(p.x, p.y, -0.01));
-        still.lay_coat(IVec3::new(v.x, v.y, -1), blood, 0.025);
-    }
-    // Spray exit-side wall/furniture voxels within 2.4 m along the bullet path.
-    // Step at voxel resolution so 1-voxel walls/partitions are never skipped.
-    let dir = way.normalize_or(Vec3::X);
-    let vstep = crate::map::VOXEL_M;
-    for step in 4..=76 {
-        let t = step as f32 * vstep;
-        let probe = point + dir * t;
-        if probe.z < 0.05 || probe.z > 2.3 {
-            break;
-        }
-        let v = still.voxel_at(probe);
-        if v.z >= 0 && still.get(v).is_some() {
-            still.lay_coat(v, blood, 0.03);
-            for dz in -1..=1 {
-                for dxy in -1..=1 {
-                    let h = seed::mix(salt, ((dz + 2) * 7 + dxy + 3) as u64);
-                    if (h & 3) == 0 {
-                        let off = if flat.x.abs() >= flat.y.abs() {
-                            IVec3::new(0, dxy, dz)
-                        } else {
-                            IVec3::new(dxy, 0, dz)
-                        };
-                        let nv = v + off;
-                        if nv.z >= 0 {
-                            still.lay_coat(nv, blood, 0.02);
-                        }
-                    }
-                }
-            }
-            break;
-        }
+        cast((flat * along + side * across).extend(-point.z - 0.01));
+        let rise = (seed::unit(h1) - 0.6) * 0.48;
+        cast(way * 2.4 + (side * across).extend(rise));
     }
 }
 
@@ -276,9 +263,10 @@ pub fn splatter_wound(world: &mut World, point: Vec3, way: Vec3, damage: f32) {
 pub fn tick(world: &mut World, step_s: f32) {
     let content = world.content.clone();
     let h = &content.people.health;
+    let mut drags = Vec::new();
     let mut drips: Vec<(Vec2, u64)> = Vec::new();
     let mut pools: Vec<(Vec2, u64)> = Vec::new();
-    for (slot, (_, p)) in world.people.iter_mut().enumerate() {
+    for (slot, (id, p)) in world.people.iter_mut().enumerate() {
         if p.health.flinch_s > 0.0 {
             p.health.flinch_s = (p.health.flinch_s - step_s).max(0.0);
         }
@@ -289,8 +277,25 @@ pub fn tick(world: &mut World, step_s: f32) {
         if p.health.down {
             bleed = bleed.max(h.down_bleed_hp_s);
         }
-        p.health.hp -= bleed * step_s;
-        if p.health.hp <= h.down_hp {
+        let lost = (bleed * step_s).min(p.health.hp.max(0.0));
+        p.health.hp -= lost;
+        if lost > 0.0 {
+            p.health.injury.bleed(lost);
+        } else if p.health.hp > 0.0 {
+            p.health.injury.recover(step_s);
+        }
+        // A combatant can still drag themselves clear. In terminal shock
+        // hostiles lose consciousness; the player retains the last word.
+        if p.health.crawling(h.down_hp)
+            && (world.player == Some(id)
+                || (p.health.hp > h.down_hp * 0.1 && world.bots.mind(id).is_some()))
+        {
+            // Dressings stop blood loss, not damage. Once stable, regain
+            // just enough strength to stand, never a full heal.
+            if bleed == 0.0 {
+                p.health.hp = (p.health.hp + 2.0 * step_s).min(h.down_hp + 1.0);
+            }
+        } else if p.health.hp <= h.down_hp {
             p.health.down = true;
         }
         if p.health.hp <= 0.0 {
@@ -301,13 +306,25 @@ pub fn tick(world: &mut World, step_s: f32) {
             pools.push((p.at.truncate(), slot as u64));
         } else if bleed > 0.0 {
             let moving = p.velocity.length_squared() > 0.04;
-            let cadence = if bleed >= 2.5 || moving { 18u64 } else { 34u64 };
+            let cadence = match (moving, bleed >= 2.5) {
+                (true, true) => 4,
+                (true, false) => 7,
+                (false, true) => 10,
+                (false, false) => 20,
+            };
+            if p.health.crawling(h.down_hp)
+                && p.drop > content.people.rig.crouch_m && world.steps.is_multiple_of(3)
+            {
+                // Follow the posed body, including its roll and turns, not the cursor.
+                drags.push([Part::Torso, Part::Pelvis, Part::ForearmL, Part::ForearmR]
+                    .map(|part| p.rig.at(part).truncate()));
+            }
             if (world.steps + (slot as u64).wrapping_mul(7)).is_multiple_of(cadence) {
                 drips.push((p.at.truncate(), slot as u64));
             }
         }
     }
-    if (drips.is_empty() && pools.is_empty()) || world.content.materials.id("blood").is_none() {
+    if drags.is_empty() && drips.is_empty() && pools.is_empty() {
         return;
     }
     let Some(blood) = world.content.materials.id("blood") else {
@@ -316,13 +333,50 @@ pub fn tick(world: &mut World, step_s: f32) {
     let Some(still) = world.physics.object_mut(Owner::Still) else {
         return;
     };
+    // A stationary bleed can last for minutes. Saturate each voxel rather
+    // than recording the same edit and rebuilding the ground every drip.
+    let paint = |still: &mut voxphys_matter::Object, v: IVec3, kg: f32| {
+        let laid = still.coat(v).and_then(|c| c.laid)
+            .filter(|(m, _)| *m == blood).map_or(0.0, |(_, mass)| mass);
+        if laid < kg {
+            still.lay_coat(v, blood, kg - laid);
+        }
+    };
+    for [chest, hips, left, right] in drags {
+        // The chest leaves a solid swath with torn edges, the arms thin streaks.
+        // Don't recoat saturated pixels: each edit invalidates ground paint.
+        for (at, radius) in [(chest, 4), (hips, 3), (left, 1), (right, 1)] {
+            let centre = still.voxel_at(at.extend(-0.01));
+            for y in -radius..=radius {
+                for x in -radius..=radius {
+                    let v = IVec3::new(centre.x + x, centre.y + y, -1);
+                    let d2 = x * x + y * y;
+                    if d2 > radius * radius {
+                        continue;
+                    }
+                    let salt = (v.x as u64).rotate_left(32) ^ v.y as u64;
+                    if d2 <= (radius - 1).pow(2) || seed::unit(seed::mix(salt, 17)) < 0.48 {
+                        paint(still, v, 0.001);
+                    }
+                }
+            }
+        }
+    }
     for (at, tag) in drips {
         let h1 = seed::mix(world.steps, tag ^ 0x6100_0001);
         let h2 = seed::mix(world.steps, tag ^ 0x6100_0002);
         let jitter = Vec2::new(seed::unit(h1) - 0.5, seed::unit(h2) - 0.5) * 0.22;
         let p = at + jitter;
         let v = still.voxel_at(Vec3::new(p.x, p.y, -0.01));
-        still.lay_coat(IVec3::new(v.x, v.y, -1), blood, 0.015);
+        let drop = IVec3::new(v.x, v.y, -1);
+        paint(still, drop, 0.012);
+        world.bots.mark_blood(p, world.steps);
+        // A ragged bead rather than a single almost invisible floor pixel.
+        let side = if h1 & 1 == 0 { IVec3::X } else { -IVec3::X };
+        paint(still, drop + side, 0.002);
+        if h2 & 1 == 0 {
+            paint(still, drop + IVec3::Y, 0.001);
+        }
     }
     for (at, tag) in pools {
         for k in 0..10u64 {
@@ -371,8 +425,7 @@ mod tests {
     use voxphys::Physics;
     use voxphys_matter::{Object, Voxel};
 
-    #[test]
-    fn wound_splatter_and_bleed_trails_coat_floor_and_exit_wall() {
+    fn slab() -> World {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::Content::load(&data).expect("load content"));
@@ -395,8 +448,76 @@ mod tests {
             content.surfaces.clone(),
             (Owner::Still, still),
         );
-        let mut world = World::new(content.clone(), physics);
-        let blood = content.materials.id("blood").expect("blood");
+        World::new(content, physics)
+    }
+
+    #[test]
+    fn sustained_bleeding_does_not_accumulate_ground_updates_forever() {
+        let mut world = slab();
+        let who = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+        world.people.get_mut(who).unwrap().health.wounds.push(Wound {
+            part: Part::HandL, bleed_hp_s: 0.01, stopped: false,
+        });
+        for step in 0..60 * u64::from(crate::STEPS_PER_S) * 30 {
+            world.steps = step;
+            tick(&mut world, crate::STEP_S);
+        }
+        let still = world.physics.object(Owner::Still).unwrap();
+        let stained = still.coats().len() as u64;
+        assert!(stained > 0);
+        // Each distinct pixel only gains material as larger beads reach it.
+        assert!(still.coat_stamp() <= stained * 3);
+        assert!(world.people.get(who).unwrap().health.worst().is_some());
+    }
+
+    #[test]
+    fn a_crawl_drags_blood_in_a_continuous_swath_until_treated() {
+        let mut world = slab();
+        let who = crate::body::spawn(&mut world, Vec3::X * 1.6, 0.0);
+        world.player = Some(who);
+        let p = world.people.get_mut(who).unwrap();
+        p.health.hp = world.content.people.health.down_hp * 0.7;
+        p.health.wounds.push(Wound { part: Part::Torso, bleed_hp_s: 0.5, stopped: false });
+        p.intent.walk = Vec2::X;
+        p.intent.aim = Vec2::X * 5.0;
+        let start = p.at.x;
+        let mut stalled = false;
+        let mut pulled = false;
+        let mut path = Vec::new();
+        for _ in 0..180 {
+            world.step();
+            let p = world.me().unwrap();
+            if world.steps > 20 {
+                stalled |= p.velocity.length() < 0.05;
+                pulled |= p.velocity.x > 0.3;
+                path.push(p.rig.at(Part::Torso));
+            }
+        }
+        let distance = world.me().unwrap().at.x - start;
+        assert!(stalled && pulled && (0.2..1.0).contains(&distance));
+        let blood = world.content.materials.id("blood").unwrap();
+        let floor = world.physics.object(Owner::Still).unwrap();
+        for at in path {
+            let v = floor.voxel_at(at.with_z(-0.01));
+            for dy in -1..=1 {
+                let coat = floor.coat(v + IVec3::Y * dy);
+                assert!(coat.and_then(|c| c.laid).is_some_and(|(m, _)| m == blood));
+            }
+        }
+        let before = floor.coat_stamp();
+        for wound in &mut world.people.get_mut(who).unwrap().health.wounds {
+            wound.stopped = true;
+        }
+        for _ in 0..60 {
+            world.step();
+        }
+        assert_eq!(world.physics.object(Owner::Still).unwrap().coat_stamp(), before);
+    }
+
+    #[test]
+    fn wound_splatter_and_bleed_trails_coat_floor_and_exit_wall() {
+        let mut world = slab();
+        let blood = world.content.materials.id("blood").expect("blood");
         splatter_wound(&mut world, Vec3::new(0.4, 0.0, 1.1), Vec3::X, 55.0);
         let coats = world.physics.object(Owner::Still).unwrap().coats();
         assert!(

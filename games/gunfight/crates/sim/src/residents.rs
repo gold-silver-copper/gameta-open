@@ -443,7 +443,7 @@ pub(crate) fn hear(world: &mut World, sounds: &[hearing::Sound]) {
         let Some(ear) = world.people.get(f.who).map(|p| p.head()) else {
             return;
         };
-        let mut best = world.content.senses.hearing.noise_db;
+        let mut best = hearing::noise_db(world, ear);
         for sound in &cues {
             let level = hearing::level_over(world, sound, ear, best);
             if level > best {

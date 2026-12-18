@@ -478,6 +478,65 @@ pub fn lay_armed(world: &mut World, person: PersonId, def: DefId, seed: u32) -> 
     Some(gun)
 }
 
+/// Places a fully assembled, chambered, magazine-fed firearm on the ground at `at`
+/// with 1-2 matching spare magazines (or an ammo load for internal-feed weapons)
+/// lying right beside it (for armory and military base loot).
+pub fn lay_ground_gun(
+    world: &mut World,
+    def: DefId,
+    at: glam::Vec2,
+    tier: f32,
+    dice: &mut Rng,
+) -> Result<ItemId, String> {
+    let content = world.content.clone();
+    let weapon = content
+        .item(def)
+        .and_then(|d| d.weapon())
+        .ok_or_else(|| "not a weapon".to_owned())?;
+    let rounds: Vec<(DefId, &ItemDef)> = content
+        .items()
+        .filter(|(_, d)| d.ammo().is_some_and(|a| a.cartridge == weapon.cartridge))
+        .collect();
+    let by_load = |d: &ItemDef| d.ammo().map_or(0.0, |a| load_weight(a.load));
+    let ammo = within(rounds, tier, dice, by_load).ok_or_else(|| "no matching ammo".to_owned())?;
+    let magazine = feed_of(&content, weapon, tier, dice);
+    let mut held = Item::new(def, Place::Ground(at.extend(0.12)));
+    if weapon.magazine_family.is_none() {
+        held.rounds = vec![ammo; weapon.internal_capacity as usize];
+    } else {
+        held.rounds.push(ammo);
+    }
+    let gun = world.items.insert(held);
+    fit(world, gun, (&weapon.cartridge, tier), dice, 0);
+    crate::weapon::reassemble(world, gun);
+    let mut spares: Vec<ItemId> = Vec::new();
+    match magazine.and_then(|m| Some((m, content.item(m)?.magazine()?.capacity as usize))) {
+        Some((mag, capacity)) => {
+            let mut seated = Item::new(mag, Place::Fed(gun));
+            seated.rounds = vec![ammo; capacity];
+            world.items.insert(seated);
+            for k in 0..2u8 {
+                let off = glam::Vec2::new(0.24 * (f32::from(k) + 1.0), 0.14 * if k == 0 { 1.0 } else { -1.0 });
+                let mut spare = Item::new(mag, Place::Ground((at + off).extend(0.12)));
+                spare.rounds = vec![ammo; capacity];
+                spares.push(world.items.insert(spare));
+            }
+        }
+        None => {
+            let stack = content.item(ammo).and_then(|d| d.stack).unwrap_or(1).max(1);
+            let count = (weapon.internal_capacity * 2).min(stack).max(1);
+            let mut heap = Item::new(ammo, Place::Ground((at + glam::Vec2::new(0.24, 0.14)).extend(0.12)));
+            heap.count = count;
+            spares.push(world.items.insert(heap));
+        }
+    }
+    items::ops::on_ground(world, gun)?;
+    for spare in spares {
+        let _ = items::ops::on_ground(world, spare);
+    }
+    Ok(gun)
+}
+
 /// Gun `def` made at `place`: its parts drawn, its feed full, a round
 /// chambered, its spare feeds stowed; a hostile's selector at automatic.
 fn arm(
