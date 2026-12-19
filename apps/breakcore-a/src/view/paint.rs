@@ -245,19 +245,19 @@ impl View {
         let now = self.at();
         match part.kind {
             PartKind::Kit => {
+                let a = part.cells.partition_point(|n| n.0 < at.from - 1e-6);
+                let b = part.cells.partition_point(|n| n.0 < at.to - 1e-6);
+                let window = part.cells.get(a..b).unwrap_or(&[]);
                 let used: Vec<Drum> = Drum::ALL
                     .iter()
                     .copied()
-                    .filter(|d| part.cells.iter().any(|(_, _, t)| *t == Tone::Drum(*d)))
+                    .filter(|d| window.iter().any(|(_, _, t)| *t == Tone::Drum(*d)))
                     .collect();
                 let n_rows = used.len().max(1);
                 let row_h = r.h / n_rows as f32;
                 let max_thick = (r.h * 0.55).max(2.5);
                 let thick = (row_h * 0.72).clamp(2.5, max_thick);
-                let a = part.cells.partition_point(|n| n.0 < at.from - 1e-6);
-                let b = part.cells.partition_point(|n| n.0 < at.to - 1e-6);
-                for (idx, (n_at, n_len, tone)) in
-                    part.cells.get(a..b).unwrap_or(&[]).iter().enumerate()
+                for (idx, (n_at, n_len, tone)) in window.iter().enumerate()
                 {
                     let Tone::Drum(d) = *tone else { continue };
                     let (_, col) = drum_look(d);
