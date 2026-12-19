@@ -245,16 +245,18 @@ const BARS: [&[(u8, u8, u8)]; 41] = [
 ];
 
 /// Bells on the cello (Hz, Q, dB): where its third-octave spectrum over the
-/// whole piece stood off the reference's.
-const TONE: [(f32, f32, f32); 8] = [
-    (100.0, 5.0, -3.0),
-    (125.0, 5.0, 6.0),
-    (160.0, 4.0, -8.0),
-    (630.0, 3.0, -10.0),
-    (820.0, 2.0, 7.0),
-    (1600.0, 1.0, -8.5),
-    (5000.0, 2.0, -3.0),
-    (9000.0, 0.6, 13.0),
+/// whole piece stood off the three cellists'.
+const TONE: [(f32, f32, f32); 10] = [
+    (68.0, 2.0, -6.0),
+    (100.0, 4.0, -8.0),
+    (125.0, 5.0, 5.5),
+    (160.0, 4.0, -3.5),
+    (250.0, 4.0, -3.0),
+    (630.0, 3.0, -6.0),
+    (820.0, 2.0, 3.0),
+    (1500.0, 0.8, -15.0),
+    (5000.0, 2.0, -4.0),
+    (10000.0, 0.8, 11.0),
 ];
 
 /// The last chord, low to high: G2, B3, G4.
@@ -262,22 +264,22 @@ const CHORD: [f32; 3] = [43.0, 59.0, 67.0];
 
 /// How loud each bar is, 0 (as soft as it gets) to 1 (as loud): bar 1
 /// first, the chord's bar last. Between bars it moves evenly. The shape is
-/// the one measured, a bar at a time, on a live performance of the piece
-/// on a SWAM cello (Rohan De Livera's), a decibel a twentieth.
+/// the middle one, a bar at a time, of three cellists' recordings of the
+/// piece (Yo-Yo Ma, Ophelie Gaillard, Mischa Maisky), a decibel a twentieth.
 const PLAN: [f32; 42] = [
-    0.40, 0.48, 0.40, 0.60, 0.40, 0.22, 0.76, 0.56, 0.57, 0.48, 0.10, 0.72, 0.73, 0.64, 0.74,
-    0.68, 0.62, 0.68, 0.61, 0.45, 0.50, 0.45, 0.74, 0.60, 0.43, 0.49, 0.70, 0.68, 0.65, 0.92,
-    0.73, 0.44, 0.60, 0.70, 0.68, 0.66, 0.81, 1.00, 0.80, 0.80, 0.82, 0.90,
+    0.40, 0.42, 0.62, 0.49, 0.55, 0.62, 0.66, 0.59, 0.66, 0.68, 0.66, 0.46, 0.56, 0.69, 0.57,
+    0.52, 0.65, 0.80, 0.74, 0.76, 0.75, 0.48, 0.64, 0.70, 0.71, 0.78, 0.80, 0.78, 0.42, 0.56,
+    0.64, 0.44, 0.48, 0.62, 0.51, 0.52, 0.57, 0.93, 0.84, 0.85, 0.79, 0.85,
 ];
 
-/// How long each bar takes, in seconds, as measured on the same
-/// performance: about 80 beats a minute to bar 18, broader from the long
-/// scale of bar 19, held on bar 22's fermata, quick again in the open A's
-/// bars and slowing into the chord.
+/// How long each bar takes, in seconds: the middle one of the same three
+/// recordings, a bar at a time. About 72 beats a minute, broader through
+/// the long scales of bars 19 and 20 and into bar 29, waiting on bar 22's
+/// fermata, quick again in the open A's bars and slowing into the chord.
 const BAR_S: [f64; 42] = [
-    3.30, 2.93, 2.91, 3.33, 2.98, 3.15, 3.07, 3.07, 3.03, 3.47, 3.04, 3.03, 2.94, 3.03, 3.22,
-    2.89, 2.94, 2.94, 3.65, 3.47, 3.70, 7.86, 3.41, 3.88, 3.51, 3.48, 3.83, 3.73, 3.90, 3.31,
-    3.20, 2.88, 3.23, 3.42, 3.07, 3.61, 2.90, 3.00, 3.74, 3.90, 4.76, 4.00,
+    3.53, 3.18, 3.25, 3.68, 3.59, 3.33, 3.27, 3.25, 3.41, 3.32, 3.63, 3.34, 3.36, 3.19, 3.45,
+    3.22, 3.15, 3.52, 4.14, 4.08, 3.26, 5.86, 3.24, 3.22, 3.46, 3.72, 3.63, 4.05, 4.98, 3.40,
+    3.74, 3.22, 3.08, 3.30, 3.17, 3.09, 3.77, 3.68, 3.24, 3.22, 4.31, 5.00,
 ];
 
 /// The bar of the fermata (from 0) and the sixteenths its held D lasts.
@@ -292,7 +294,7 @@ fn share(bar: usize, step: usize) -> f64 {
         (FERMATA, 0..=3) => 1.0,
         (FERMATA, 4) => 1.1,
         (FERMATA, 5) => 1.3,
-        (FERMATA, 6..=8) => 1.75,
+        (FERMATA, 6..=8) => 2.37,
         (FERMATA, 9) => 1.5,
         (FERMATA, 10) => 1.25,
         (FERMATA, 11) => 1.1,
@@ -433,7 +435,7 @@ fn strokes() -> Vec<Stroke> {
 fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
     let alone = stroke.notes.len() == 1;
     // No two strokes are quite as loud as each other.
-    let own = 0.4 * uneven(stroke.at, 2);
+    let own = 0.3 * uneven(stroke.at, 2);
     // A bow alone is lifted a moment before the next and tapers; a slurred
     // note lasts into the next, which takes the bow over.
     let lift = Beat::parts::<128>(1);
@@ -491,7 +493,7 @@ fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
             .velocity(bow_speed(db))
             .curve(Strings::PITCH, Curve::constant(off))
             .curve(Strings::GAIN, Curve::new([(Beat::ZERO, 0.0), (length, -taper)]))
-            .curve(Strings::TIMBRE, Curve::constant((db / 6.0).clamp(-1.0, 1.0)))
+            .curve(Strings::TIMBRE, Curve::constant((db / 9.0).clamp(-1.0, 1.0)))
             .curve(Strings::VIBRATO, vibrato);
         s.note(cello, note);
     }
@@ -507,7 +509,7 @@ fn chord(s: &mut SongBuilder, cello: NodeRef<Strings>) {
         let dies = Curve::new([
             (Beat::ZERO, 0.0),
             (sixteenths(2 * len / 3), -2.0),
-            (end, -9.0),
+            (end, -6.0),
         ]);
         let hit = Bow::at(pitch).attack(1.5).rocked(ROCK);
         let note = Note::new(sixteenths(at + start), end, hit)
@@ -527,12 +529,13 @@ fn song() -> Result<(Song, f64), String> {
         .frame(sixteenths(PLAN.len() * GRID))
         .map_err(|e| format!("{e:?}"))?;
     let mut s = SongBuilder::new(map);
-    // A small bright room, heard a good deal of: where the cello is wide.
+    // A hall, as the cellists are recorded in: a long tail, heard a good
+    // deal of.
     let room = Space {
-        decay: 1.7,
-        size: 0.9,
-        damp: 0.35,
-        predelay: 0.015,
+        decay: 5.0,
+        size: 1.5,
+        damp: 0.5,
+        predelay: 0.02,
         ..Space::PLAIN
     };
     let desk = Desk::with_master(&mut s, room, MasterSettings::BAND);
@@ -555,7 +558,7 @@ fn song() -> Result<(Song, f64), String> {
         sound = s.chain(sound, eq);
     }
     let track = Track {
-        level: levels::of("cello").unwrap_or(0.0) - 3.0,
+        level: levels::of("cello").unwrap_or(0.0),
         room: Some(0.0),
         ..Track::PLAIN
     };
