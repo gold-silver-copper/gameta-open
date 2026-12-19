@@ -4,7 +4,7 @@
 use super::*;
 use crate::read::cubic;
 use crate::transport::{
-    COUPLING, Disc, Drive, Flaws, Format, HISS, Head, Motor, Oxide, Splice, Stylus, Transport,
+    Disc, Drive, Flaws, Format, HISS, Head, Motor, Oxide, Splice, Stylus, Transport,
 };
 
 /// The machines the module names.
@@ -249,7 +249,8 @@ fn the_gap_loss_moves_with_the_speed() {
             let (mut low, mut high) = (500.0f32, 20_000.0f32);
             for _ in 0..14 {
                 let mid = (low * high).sqrt();
-                if through(&head, rate, mid, speed, 0.05) / whole > 0.7071 {
+                let kept = through(&head, rate, mid, speed, 0.05) / whole;
+                if kept > std::f32::consts::FRAC_1_SQRT_2 {
                     low = mid;
                 } else {
                     high = mid;
@@ -296,7 +297,6 @@ fn a_stopped_tape_is_silent() {
         let end = &heard[heard.len() / 2..];
         assert!(peak(end) < 1e-4, "{} after half a second", peak(end));
     }
-    assert!(COUPLING > 0.0);
     let mut stylus = Stylus::new(RATE, Disc::INNER, 1);
     let heard = take(RATE as usize, || stylus.run(0.8, 0.0));
     assert!(peak(&heard[heard.len() / 2..]) < 1e-4);
