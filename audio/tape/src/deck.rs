@@ -50,7 +50,7 @@
 
 use crate::path::Path;
 use crate::reel::Reel;
-use crate::take::{ALIGN, Choke, Cut, Is, MOST_EDGE, Motion, Play, Reader, Speed, Take};
+use crate::take::{ALIGN, Choke, Cut, Dir, Is, MOST_EDGE, Motion, Play, Reader, Speed, Take};
 use dsp::read::{Sinc, cubic};
 use song::{
     Activity, Class, Db, Event, Node, Occurrence, Prepare, Q, Run, Seconds, Semitones, Shape, What,

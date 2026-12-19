@@ -1374,14 +1374,16 @@ fn a_struck_cloud_starts_each_stroke_on_its_head() {
 /// the play's stretch: a cloud that is not struck sounds what follows the
 /// stretch on the reel through its last grains. A struck cloud's grains
 /// are held to the stretch. A reel silent for four sixteenths and a loud
-/// tone after them, those four played in grains and the rest rested: not
+/// tone after them, those four played in grains an octave up (so that a
+/// grain reads faster than the head crosses, as on a deck fitted to a
+/// song slower than its take wants) and the rest rested: not
 /// struck, the tone is heard before the fifth sixteenth (over a tenth of
 /// it); struck, nothing is (50 dB under it).
 #[test]
 fn a_struck_cloud_s_grains_stay_inside_the_stretch() {
     let tau = std::f64::consts::TAU;
     let loud = |i: usize| (0.5 * (i as f64 * 440.0 / f64::from(RATE) * tau).sin()) as f32;
-    let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, 0.0, true).unwrap();
+    let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, 12.0, true).unwrap();
     let play = |c: Cloud| {
         let reel = reel_of(4 * BEAT, |i| [if i < 4 * STEP { 0.0 } else { loud(i) }; 2]);
         let song = song_of(reel, |p| {
