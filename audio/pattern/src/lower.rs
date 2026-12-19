@@ -13,7 +13,7 @@ use crate::time::{Q, Refused, refuse};
 use dsp::lowend::Cure;
 use fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
 use fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
-use instruments::node::Gabber;
+use instruments::node::{Gabber, KitAir};
 use instruments::node::guitar::{self, Guitar, Pick};
 use instruments::node::kit::{self, Kit, Stroke};
 use instruments::node::pad::{self, Pad, Swell};
@@ -22,6 +22,7 @@ use song::{
     Beat, Curve, Edge, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder,
     SongFrame, Source, Tempo, TempoMap, Unit, Wave,
 };
+use std::any::Any;
 use std::sync::Arc;
 use tape::{
     Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Reel, Strokes, Tap, TapeBeat,
@@ -772,12 +773,45 @@ where
         2 => Ok((node, node.pair())),
         _ => {
             let sum = s.add(Utility::new());
-            for o in (0..outs - 1).step_by(2) {
-                s.wire(node.channels(o, o + 1), sum.pair());
+            // (An acoustic kit is heard through its air: what its pieces
+            // do to each other, before they are summed.)
+            match kit_air(s, node, v) {
+                Some(air) => {
+                    for o in (0..outs - 1).step_by(2) {
+                        s.wire(air.channels(o, o + 1), sum.pair());
+                    }
+                }
+                None => {
+                    for o in (0..outs - 1).step_by(2) {
+                        s.wire(node.channels(o, o + 1), sum.pair());
+                    }
+                }
             }
             Ok((node, sum.pair()))
         }
     }
+}
+
+/// The air a voiced kit stands in ([`KitAir`]), added around it: its heads
+/// tuned as its strokes are (a take tunes every stroke alike: the first
+/// stroke's tuning). None for a voice that is no kit, and none for a drum
+/// machine, whose pieces share nothing: nothing is added to the song, and
+/// it is wired as it ever was.
+fn kit_air<K: Kind + Clone>(
+    s: &mut SongBuilder,
+    node: NodeRef<K>,
+    v: &Voiced<K>,
+) -> Option<NodeRef<KitAir>>
+where
+    K::Hit: Clone,
+{
+    let kit = (&v.recipe as &dyn Any).downcast_ref::<Kit>()?;
+    let node = (&node as &dyn Any).downcast_ref::<NodeRef<Kit>>().copied()?;
+    let tune = (v.notes.first())
+        .and_then(|n| (&n.v.hit as &dyn Any).downcast_ref::<Stroke>())
+        .map_or(0.0, |stroke| stroke.tune);
+    let air = KitAir::of(kit).tuned(tune);
+    air.shares().then(|| KitAir::around(s, node, air))
 }
 
 fn taped(e: TapeError) -> Refused {
