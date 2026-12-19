@@ -5,12 +5,19 @@
 
 use super::*;
 use crate::lowend::{
-    Crossover, Cure, Duck, Listener, Lock, LowEnd, Split, Sweep, Tuner, start_delay, start_phase,
+    Crossover, Cure, Duck, Listener, Lock, LowEnd, Split, Sweep, Tuner, Yield, start_delay,
+    start_phase,
 };
 use crate::{Biquad, Part};
 use std::f32::consts::FRAC_1_SQRT_2;
 
-const CURES: [Cure; 4] = [Cure::Off, Cure::Start, Cure::Duck, Cure::Split];
+const CURES: [Cure; 5] = [
+    Cure::Off,
+    Cure::Start,
+    Cure::Duck,
+    Cure::Split,
+    Cure::Yield,
+];
 
 /// A ratio of levels in dB.
 fn db(ratio: f32) -> f32 {
@@ -160,6 +167,7 @@ fn lowend_nothing_allocates_once_it_is_made() {
     let (mut lock, mut tuner) = (Lock::new(RATE, 55.0), Tuner::new(RATE));
     let mut ear = Listener::new(RATE);
     let (mut duck, mut split) = (Duck::new(RATE), Split::new(RATE, 110.0));
+    let mut give = Yield::new(RATE, 110.0);
     let (kick, hum) = (kick_onto(55.0, 0.2), hum_onto(55.0, 0.0));
     let mut sum = 0.0;
     let before = assert_no_alloc::violation_count();
@@ -178,7 +186,7 @@ fn lowend_nothing_allocates_once_it_is_made() {
             lock.hear(k);
             tuner.hear(k);
             ear.hear(k, s);
-            sum += duck.run(k, s) + split.run(k, s).0;
+            sum += duck.run(k, s) + split.run(k, s).0 + give.run(k, -s).1 + give.gains().0;
             if i.is_multiple_of(1000) {
                 sum += tuner.cents(55.0) + lock.phase() + lock.level() + lock.start(&hum);
                 sum += start_phase(&kick, t, &hum) + start_delay(&kick, t, &hum) as f32;
@@ -578,5 +586,105 @@ fn lowend_a_split_leaves_the_bottom_to_the_sub_whatever_the_phase() {
         let held = |x: &[f32]| rms(span(x, rate, body.0, body.1));
         let kept = db(held(&whole) / held(&k));
         assert!(kept.abs() < 0.1 && split.apart() == 0.0, "a kick alone: {kept} dB");
+    }
+}
+
+/// The law of the yield, on two held tones of one note, the kick from
+/// 12 dB under the sub to 12 dB over it, the phase between them swept.
+/// The pair never falls more than 2 dB under the louder of the two alone,
+/// whichever is the louder and whatever the phase, where untreated it
+/// loses more than 10 dB at the worst. Where the two together are no less
+/// than the louder alone (in step, and a quarter turn apart) nothing is
+/// pressed: both pass sample for sample. And it is the quieter that gives
+/// way: the louder passes sample for sample.
+#[test]
+fn lowend_the_quieter_yields_and_only_where_the_pair_is_less_than_the_louder() {
+    let bits = |x: &[f32]| x.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+    for rate in RATES {
+        let n = (4.0 * rate) as usize;
+        let k = sub(rate, &Sweep::held(55.0), 0.0, n);
+        let mut worst = f32::INFINITY;
+        for over in [-12.0f32, -6.0, 0.0, 6.0, 12.0] {
+            // (The louder at a half, the other under it.)
+            let (kick_level, sub_level) = (
+                0.5 * 10f32.powf(over.min(0.0) / 20.0),
+                0.5 * 10f32.powf(-over.max(0.0) / 20.0),
+            );
+            let k: Vec<f32> = k.iter().map(|v| kick_level * v).collect();
+            for step in 0..16 {
+                let hum = Sweep {
+                    turn: step as f32 / 16.0,
+                    ..Sweep::held(55.0)
+                };
+                let s: Vec<f32> = (sub(rate, &hum, 0.0, n).iter())
+                    .map(|v| sub_level * v)
+                    .collect();
+                let mut low = LowEnd::with(rate, Cure::Yield);
+                let (ko, so, _) = through(&mut low, &k, &s);
+                let late = |x: &[f32]| rms(span(x, rate, 3.0, 4.0));
+                let louder = late(&k).max(late(&s));
+                let raw = db(late(&sum(&k, &s)) / louder);
+                let pair = db(late(&sum(&ko, &so)) / louder);
+                let said = format!("kick {over} dB over the sub, {step} sixteenths apart");
+                assert!(pair > -2.0, "{said}: the pair {pair} dB under the louder");
+                worst = worst.min(raw);
+                let same = |a: &[f32], b: &[f32]| {
+                    bits(span(a, rate, 3.0, 4.0)) == bits(span(b, rate, 3.0, 4.0))
+                };
+                if raw >= 0.0 {
+                    assert!(same(&k, &ko) && same(&s, &so), "{said}: pressed");
+                    assert_eq!(low.yielded(), (1.0, 1.0));
+                }
+                // (Against each other and one clearly the louder: the
+                // louder is not touched, the other is down.)
+                if step == 8 && over != 0.0 {
+                    let (kick_gain, sub_gain) = low.yielded();
+                    if over > 0.0 {
+                        assert!(same(&k, &ko) && db(sub_gain) < -15.0, "{said}: {sub_gain}");
+                    } else {
+                        assert!(same(&s, &so) && db(kick_gain) < -15.0, "{said}: {kick_gain}");
+                    }
+                }
+            }
+        }
+        assert!(worst < -10.0, "untreated, the worst lost {worst} dB");
+    }
+}
+
+/// A kick struck over a held sub as loud as it and against it: before the
+/// kick the sub passes as it came; over the kick's body the pair is within
+/// 2 dB of the kick alone; and four releases after the body both pass
+/// again within 1 dB.
+#[test]
+fn lowend_a_yield_lets_go_when_the_kick_has_gone() {
+    for rate in RATES {
+        let n = (1.4 * rate) as usize;
+        let at = 0.5;
+        let k = kick(rate, &kick_onto(55.0, 0.0), at, (0.3, 0.02), n);
+        let hum = Sweep {
+            turn: 7.0 / 16.0,
+            ..Sweep::held(55.0)
+        };
+        let s = sub(rate, &hum, 0.0, n);
+        let mut give = Yield::new(rate, 120.0);
+        let mut gains = Vec::new();
+        let (ko, so): (Vec<f32>, Vec<f32>) = (k.iter().zip(&s))
+            .map(|(k, s)| {
+                let out = give.run(*k, *s);
+                gains.push(give.gains());
+                out
+            })
+            .unzip();
+        let before = (at * rate) as usize - 1;
+        assert_eq!(&s[..before], &so[..before], "pressed before the kick");
+        let body = |x: &[f32]| rms(span(x, rate, at + 0.08, at + 0.3));
+        let raw = db(body(&sum(&k, &s)) / body(&k));
+        let pair = db(body(&sum(&ko, &so)) / body(&k));
+        assert!(raw < -10.0 && pair.abs() < 2.0, "untreated {raw} dB, yielding {pair} dB");
+        let (kick_gain, sub_gain) = gains[((at + 0.3 + 4.0 * Duck::RELEASE) * rate) as usize];
+        assert!(
+            db(kick_gain) > -1.0 && db(sub_gain) > -1.0,
+            "after the kick: {kick_gain} and {sub_gain}"
+        );
     }
 }

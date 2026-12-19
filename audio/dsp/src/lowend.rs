@@ -19,6 +19,8 @@
 //!   and let back as the body falls;
 //! - a [`Split`]: the kick keeps what is over a [`Crossover`] and the sub
 //!   what is under it, while both sound;
+//! - a [`Yield`]: the quieter of the two gives way, and only while the
+//!   two together are less than the louder alone;
 //! - the kick's tuning read against the bar's note ([`Tuner`], and
 //!   [`Sweep::cents`] for a sweep that is known).
 //!
@@ -135,6 +137,43 @@ impl Level {
         self.a += self.c * (p - self.a);
         self.b += self.c * (self.a - self.b);
         if self.a < GONE && self.b < GONE {
+            (self.a, self.b) = (0.0, 0.0);
+        }
+        self.b
+    }
+
+    fn reset(&mut self) {
+        (self.a, self.b) = (0.0, 0.0);
+    }
+
+    fn quiet(&self) -> bool {
+        self.a == 0.0 && self.b == 0.0
+    }
+}
+
+/// A running mean of a signal that goes both ways (the product of two
+/// others): two one-pole followers, as a [`Level`]'s.
+#[derive(Clone, Copy, Debug)]
+struct Mean {
+    c: f64,
+    a: f64,
+    b: f64,
+}
+
+impl Mean {
+    fn new(rate: f32, seconds: f32) -> Mean {
+        Mean {
+            c: pole(rate, seconds),
+            a: 0.0,
+            b: 0.0,
+        }
+    }
+
+    /// The mean after `x`.
+    fn hear(&mut self, x: f64) -> f64 {
+        self.a += self.c * (x - self.a);
+        self.b += self.c * (self.a - self.b);
+        if self.a.abs() < GONE && self.b.abs() < GONE {
             (self.a, self.b) = (0.0, 0.0);
         }
         self.b
@@ -927,6 +966,175 @@ impl Split {
     }
 }
 
+/// A duck that listens before it presses: the quieter of the two gives
+/// way, and only while the two together are less than the louder alone.
+///
+/// It reads the kick, the sub and their sum in [`BAND`] (the sum's power
+/// is the two powers and twice the mean of their product, so the phase
+/// between them is in it). While the sum is within half a decibel of the
+/// louder alone, or over it, nothing is pressed and both pass sample for
+/// sample: two in step are left to add. Under that the quieter is pressed
+/// `depth` dB, over `attack`, and let back over `release`: the sub by its
+/// level; the kick by its bottom alone, through a fourth-order high-pass a
+/// third over the crossover, so its click and its drive stay. Which of
+/// the two gives way changes only when the other has become the quieter
+/// by a decibel.
+///
+/// Pressed, the pair is the louder alone within what the pressed one can
+/// still take from it (18 dB down: about 1.5 dB, whichever is the louder
+/// and whatever their phase); while one is on its way down the pair can
+/// pass a little lower, 1.6 dB under at the most.
+#[derive(Clone, Copy, Debug)]
+pub struct Yield {
+    rate: f32,
+    kick: Band,
+    sub: Band,
+    heard: (Level, Level),
+    /// The mean of the two's product in the band.
+    cross: Mean,
+    /// The kick's high-pass.
+    high: [Biquad; 2],
+    attack: f64,
+    release: f64,
+    /// How far down the one that gives way is pressed (a gain, under 1).
+    under: f64,
+    /// What is taken off the kick's bottom and off the sub now: 0 is
+    /// none, 1 is all of it.
+    cut: (f64, f64),
+}
+
+impl Yield {
+    /// Seconds the levels and the product are each read over.
+    const READ: f32 = 0.008;
+    /// How far under the louder alone (a ratio of powers: half a decibel)
+    /// the pair may be with nothing pressed.
+    const UNDER: f64 = 0.891;
+    /// How much the quieter (a ratio of powers: a decibel) the other must
+    /// become for the one that gives way to change.
+    const CLEAR: f64 = 1.26;
+    /// The kick's high-pass over the crossover.
+    const OVER: f32 = 4.0 / 3.0;
+
+    /// A yield whose kick gives way under a third over `hz`.
+    pub fn new(rate: f32, hz: f32) -> Yield {
+        let rate = crate::rate(rate);
+        let mut y = Yield {
+            rate,
+            kick: Band::new(rate),
+            sub: Band::new(rate),
+            heard: (Level::new(rate, Yield::READ), Level::new(rate, Yield::READ)),
+            cross: Mean::new(rate, Yield::READ),
+            high: [Biquad::highpass(rate, Yield::OVER * Crossover::held(hz), BUTTER); 2],
+            attack: 0.0,
+            release: 0.0,
+            under: 0.0,
+            cut: (0.0, 0.0),
+        };
+        y.times(Duck::ATTACK, Duck::RELEASE);
+        y.depth(Duck::DEPTH);
+        y
+    }
+
+    /// Moves the crossover to `hz`.
+    pub fn tune(&mut self, hz: f32) {
+        let hz = Yield::OVER * Crossover::held(hz);
+        for f in &mut self.high {
+            f.set(&[hz, BUTTER, 0.0]);
+        }
+    }
+
+    /// Its attack and release (s), held as a [`Duck`]'s.
+    pub fn times(&mut self, attack: f32, release: f32) {
+        let held = |x: f32, low: f32, high: f32, or: f32| {
+            if x.is_finite() {
+                x.clamp(low, high)
+            } else {
+                or
+            }
+        };
+        self.attack = pole(self.rate, held(attack, 1.0e-4, 0.1, Duck::ATTACK));
+        self.release = pole(self.rate, held(release, 5.0e-3, 2.0, Duck::RELEASE));
+    }
+
+    /// How far the one that gives way is pressed (dB, 0 to 60).
+    pub fn depth(&mut self, db: f32) {
+        let db = if db.is_finite() {
+            db.clamp(0.0, 60.0)
+        } else {
+            Duck::DEPTH
+        };
+        self.under = 10f64.powf(-f64::from(db) / 20.0);
+    }
+
+    /// The gains on the kick's bottom and on the sub now.
+    pub fn gains(&self) -> (f32, f32) {
+        ((1.0 - self.cut.0) as f32, (1.0 - self.cut.1) as f32)
+    }
+
+    /// The kick and the sub as they are let through.
+    pub fn run(&mut self, kick: f32, sub: f32) -> (f32, f32) {
+        let (kick, sub) = (clean(kick), clean(sub));
+        let (in_kick, in_sub) = (self.kick.run(kick), self.sub.run(sub));
+        let k = self.heard.0.hear(in_kick);
+        let s = self.heard.1.hear(in_sub);
+        let cross = self.cross.hear(f64::from(in_kick) * f64::from(in_sub));
+        let (pair, louder) = (k + s + 2.0 * cross, k.max(s));
+        let press = louder > 0.0 && pair < Yield::UNDER * louder;
+        // (The one giving way goes on doing so until the other is clearly
+        // the quieter; with neither pressed and little between them, the
+        // sub.)
+        let kick_yields = if self.cut.0 > self.cut.1 {
+            k <= Yield::CLEAR * s
+        } else {
+            Yield::CLEAR * k < s
+        };
+        let deep = 1.0 - self.under;
+        let want = match (press, kick_yields) {
+            (false, _) => (0.0, 0.0),
+            (true, true) => (deep, 0.0),
+            (true, false) => (0.0, deep),
+        };
+        let (attack, release) = (self.attack, self.release);
+        let moved = |cut: f64, want: f64| {
+            let c = if want > cut { attack } else { release };
+            let cut = cut + c * (want - cut);
+            if cut < 1.0e-9 { 0.0 } else { cut }
+        };
+        self.cut = (moved(self.cut.0, want.0), moved(self.cut.1, want.1));
+        let [a, b] = &mut self.high;
+        let high = b.run(a.run(kick));
+        // (With nothing taken off, each exactly as it came.)
+        let kick = if self.cut.0 == 0.0 {
+            kick
+        } else {
+            kick + self.cut.0 as f32 * (high - kick)
+        };
+        (kick, sub * (1.0 - self.cut.1) as f32)
+    }
+
+    pub fn reset(&mut self) {
+        self.kick.reset();
+        self.sub.reset();
+        self.heard.0.reset();
+        self.heard.1.reset();
+        self.cross.reset();
+        for f in &mut self.high {
+            f.reset();
+        }
+        self.cut = (0.0, 0.0);
+    }
+
+    pub fn quiet(&self) -> bool {
+        self.kick.quiet()
+            && self.sub.quiet()
+            && self.heard.0.quiet()
+            && self.heard.1.quiet()
+            && self.cross.quiet()
+            && self.high.iter().all(|f| f.quiet())
+            && self.cut == (0.0, 0.0)
+    }
+}
+
 /// The cure a [`LowEnd`] puts on its pair.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cure {
@@ -941,11 +1149,14 @@ pub enum Cure {
     Duck,
     /// The kick over the crossover, the sub under it ([`Split`]).
     Split,
+    /// The quieter of the two gives way while the two together are less
+    /// than the louder alone ([`Yield`]).
+    Yield,
 }
 
 impl Cure {
-    /// The cure a `CURE` value names: 0 off, 1 start, 2 duck, 3 split (the
-    /// nearest; off for what is no number).
+    /// The cure a `CURE` value names: 0 off, 1 start, 2 duck, 3 split, 4
+    /// yield (the nearest; off for what is no number).
     pub fn of(value: f32) -> Cure {
         if !value.is_finite() || value < 0.5 {
             Cure::Off
@@ -953,8 +1164,10 @@ impl Cure {
             Cure::Start
         } else if value < 2.5 {
             Cure::Duck
-        } else {
+        } else if value < 3.5 {
             Cure::Split
+        } else {
+            Cure::Yield
         }
     }
 
@@ -965,6 +1178,7 @@ impl Cure {
             Cure::Start => 1.0,
             Cure::Duck => 2.0,
             Cure::Split => 3.0,
+            Cure::Yield => 4.0,
         }
     }
 }
@@ -972,19 +1186,21 @@ impl Cure {
 /// The place a kick and a sub meet: a two-sided part, the kick on its
 /// left and the sub on its right (both are mono), one [`Cure`] between
 /// them, and a [`Listener`] on what leaves. `CURE` chooses (0 off, 1
-/// start, 2 duck, 3 split); `CROSSOVER` is the split's (Hz), `ATTACK`,
-/// `RELEASE` and `DEPTH` the duck's. With the cure off, or `Start`, the
-/// two leave exactly as they came.
+/// start, 2 duck, 3 split, 4 yield); `CROSSOVER` is the split's and the
+/// yield's (Hz), `ATTACK`, `RELEASE` and `DEPTH` the duck's and the
+/// yield's. With the cure off, or `Start`, the two leave exactly as they
+/// came.
 #[derive(Clone, Copy, Debug)]
 pub struct LowEnd {
     cure: Cure,
     duck: Duck,
     split: Split,
+    give: Yield,
     ear: Listener,
 }
 
 crate::params!(LowEnd {
-    CURE: Ratio = Block(0.0, 3.0, 0.0),
+    CURE: Ratio = Block(0.0, 4.0, 0.0),
     CROSSOVER: Hz = Block(40.0, 400.0, 120.0),
     ATTACK: Seconds = Block(0.000_5, 0.05, 0.003),
     RELEASE: Seconds = Block(0.02, 1.0, 0.1),
@@ -998,6 +1214,7 @@ impl LowEnd {
             cure: Cure::Off,
             duck: Duck::new(rate),
             split: Split::new(rate, Crossover::HZ),
+            give: Yield::new(rate, Crossover::HZ),
             ear: Listener::new(rate),
         }
     }
@@ -1014,6 +1231,7 @@ impl LowEnd {
         if cure != self.cure {
             self.duck.reset();
             self.split.reset();
+            self.give.reset();
             self.cure = cure;
         }
     }
@@ -1033,6 +1251,12 @@ impl LowEnd {
     pub fn ducked(&self) -> f32 {
         self.duck.gain()
     }
+
+    /// The gains its yield gives the kick's bottom and the sub now (1
+    /// each where the yield is not the cure).
+    pub fn yielded(&self) -> (f32, f32) {
+        self.give.gains()
+    }
 }
 
 impl Part for LowEnd {
@@ -1045,6 +1269,9 @@ impl Part for LowEnd {
             self.split.tune(crossover);
             self.duck.times(attack, release);
             self.duck.depth(depth);
+            self.give.tune(crossover);
+            self.give.times(attack, release);
+            self.give.depth(depth);
         }
     }
 
@@ -1054,6 +1281,7 @@ impl Part for LowEnd {
             Cure::Off | Cure::Start => (kick, sub),
             Cure::Duck => (kick, self.duck.run(kick, sub)),
             Cure::Split => self.split.run(kick, sub),
+            Cure::Yield => self.give.run(kick, sub),
         };
         self.ear.hear(kick, sub);
         [kick, sub]
@@ -1062,11 +1290,12 @@ impl Part for LowEnd {
     fn reset(&mut self) {
         self.duck.reset();
         self.split.reset();
+        self.give.reset();
         self.ear.reset();
     }
 
     fn quiet(&self) -> bool {
-        self.duck.quiet() && self.split.quiet() && self.ear.quiet()
+        self.duck.quiet() && self.split.quiet() && self.give.quiet() && self.ear.quiet()
     }
 }
 
@@ -1080,4 +1309,4 @@ impl Dry for LowEnd {
     }
 }
 
-crate::restore_copy!(Band, Listener, Lock, Tuner, Duck, Crossover, Split, LowEnd);
+crate::restore_copy!(Band, Listener, Lock, Tuner, Duck, Crossover, Split, Yield, LowEnd);

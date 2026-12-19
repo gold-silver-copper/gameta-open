@@ -225,6 +225,7 @@ fn sweep(title: &str, lead: f64, (from, to): (f64, f64), against: bool) {
         (Cure::Start, "start"),
         (Cure::Duck, "duck"),
         (Cure::Split, "split"),
+        (Cure::Yield, "yield"),
     ]
     .into_iter()
     .map(|(cure, name)| Column {
@@ -433,6 +434,7 @@ fn cost() {
         ("low end, start", Cure::Start),
         ("low end, duck", Cure::Duck),
         ("low end, split", Cure::Split),
+        ("low end, yield", Cure::Yield),
     ] {
         let mut low = LowEnd::with(RATE, cure);
         timed(name, &mut |k, s| {

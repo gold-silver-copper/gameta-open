@@ -1,8 +1,9 @@
 //! A judge for the cure put where a song's kick and sub meet: the same
-//! written song lowered with no cure, with the sub ducked under the kick
-//! and with the two split at a crossover, each read the same way, side by
-//! side. Where a cure costs bottom it is read once more with that much
-//! given back to the pair.
+//! written song lowered with no cure, with the sub ducked under the kick,
+//! with the two split at a crossover and with the quieter of the two
+//! yielding where they oppose, each read the same way, side by side.
+//! Where the duck or the yield costs bottom it is read once more with
+//! that much given back to the pair.
 //!
 //! ```text
 //! cargo run --release -p pattern --example lowpair -- GENRE[:STYLE] SEED
@@ -102,6 +103,7 @@ fn heard<G: Group>(score: &Score<G>, cure: Cure, lift: f32) -> Result<Heard, Str
         Cure::Start => "start".to_string(),
         Cure::Duck => format!("duck {lift:+.1}"),
         Cure::Split => format!("split {lift:+.1}"),
+        Cure::Yield => format!("yield {lift:+.1}"),
     };
     Ok(Heard {
         name,
@@ -237,13 +239,14 @@ fn judge<G: Group>(
         off,
         heard(&score, Cure::Duck, 0.0)?,
         heard(&score, Cure::Split, 0.0)?,
+        heard(&score, Cure::Yield, 0.0)?,
     ];
     let mut reads: Vec<Read> = (heards.iter())
         .map(|h| read(h, &fixed, &hard, notes))
         .collect();
     // (Where a cure cost bottom, the same cure with that much given back.)
     let base = reads.first().map_or(f64::NAN, |r| r.bottom);
-    for (cure, k) in [(Cure::Duck, 1), (Cure::Split, 2)] {
+    for (cure, k) in [(Cure::Duck, 1), (Cure::Yield, 3)] {
         let lost = base - reads.get(k).map_or(f64::NAN, |r| r.bottom);
         if lost > 0.3 {
             let lift = ((lost * 10.0).round() / 10.0).min(6.0) as f32;
