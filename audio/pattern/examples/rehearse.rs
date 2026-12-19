@@ -297,6 +297,32 @@ fn diagnose<G: Group>(score: &Score<G>) -> Result<(), String> {
             shape.join(" ")
         );
     }
+    // (The same cuts with the master's low cut out of the way: what of
+    // the level inside a cut is that filter ringing on.)
+    let mut open = score.clone();
+    open.chart.desk.master.low_cut = 10.0;
+    let lows = teach::mono(&alone(score, &|n| n == "kick" || n == "sub")?);
+    let free = teach::mono(&alone(&open, &|n| n == "kick" || n == "sub")?);
+    let inside = |x: &[f32]| -> Vec<f64> {
+        (score.moves().iter())
+            .filter(|c| c.what == Gesture::Cut)
+            .map(|c| {
+                let (from, to) = (c.span.from().to_f64(), c.span.to().to_f64());
+                teach::level(x, at(from + 1.0 / 64.0).min(at(to)), at(to))
+            })
+            .collect()
+    };
+    let (with, without) = (inside(&lows), inside(&free));
+    println!(
+        "  the kick and the sub alone inside the cuts: {:.1} dB (median), {:.1} dB \
+         (loudest); with the master's low cut at 10 Hz in place of {} Hz: {:.1} dB \
+         (median), {:.1} dB (loudest)",
+        middle(&with),
+        with.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+        score.chart.desk.master.low_cut,
+        middle(&without),
+        without.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+    );
     for (name, levels) in &left {
         let most = levels.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         println!(

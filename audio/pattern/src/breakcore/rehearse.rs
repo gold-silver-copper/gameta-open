@@ -505,6 +505,9 @@ pub const CLICK_OVER: f64 = 12.0;
 /// half way to the next.
 pub const STROKE_OVER: f64 = 6.0;
 
+/// A stroke's attack is read over this (Hz): over a drum's ringing head.
+pub const TOP: f32 = 2_000.0;
+
 /// A cut is one where the level inside it is this far (dB) under the
 /// level before it.
 pub const CUT_DROP: f64 = 40.0;
@@ -625,7 +628,8 @@ fn running(moves: &[Move], i: usize) -> usize {
 /// Heard, each reading against its null. A move of strokes: at least half
 /// of its strokes after the first land, a stroke landing where the level
 /// rises [`STROKE_OVER`] more at its frame than half way to the stroke
-/// before it (the level after against the level before, over the deck's
+/// before it, in the whole sound or in what of it is over [`TOP`] (the
+/// level after against the level before, over the deck's
 /// `attack_ms` or a quarter of the gap between the two strokes, whichever
 /// is shorter; a stroke under 8 ms after the one before is too fast to
 /// read). A stop: its level falls ([`teach::fall`]) [`teach::STOP_FALL`]
@@ -709,6 +713,7 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
     let band: Option<Vec<f32>> = (rest.as_ref())
         .map(|r| deck.iter().zip(r.iter()).map(|(d, r)| d + r).collect());
     let attack = ((ears.attack_ms.max(1.0) * rate / 1000.0) as usize).max(2);
+    let top = teach::band(&deck, rate, Some(TOP), None);
     (moves.iter().enumerate())
         .map(|(i, m)| {
             let (a, b) = (at(m.from), at(m.to));
@@ -723,8 +728,14 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
                             [before, here] if here.saturating_sub(*before) >= least => {
                                 let gap = here - before;
                                 let wide = attack.min(gap / 4);
-                                let null = rise(&deck, here - gap / 2, wide);
-                                Some(rise(&deck, *here, wide) - null >= STROKE_OVER)
+                                // (In the whole sound, or in its top alone: a
+                                // low drum struck again while it rings is as
+                                // loud after the stroke as before it, and
+                                // only its attack says it was struck.)
+                                let over = |x: &[f32]| {
+                                    rise(x, *here, wide) - rise(x, here - gap / 2, wide)
+                                };
+                                Some(over(&deck).max(over(&top)) >= STROKE_OVER)
                             }
                             _ => None,
                         })
