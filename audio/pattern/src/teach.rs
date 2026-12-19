@@ -636,8 +636,8 @@ pub struct Claim {
     pub deck: Option<&'static str>,
     /// What was read of it, where it is a kind that is checked: for a cut
     /// or a barrage the level inside it (dB), for a stop its [`fall`], for
-    /// a gate its [`gate_depth`], for a reverse its [`swell`], for a move
-    /// of strokes the share of them that land.
+    /// a gate its [`gate_depth`], for a reverse its [`swell`] (read, not
+    /// judged), for a move of strokes the share of them that land.
     pub reading: Option<f64>,
     /// A second reading: for a cut, the level of its second half (dB).
     pub also: Option<f64>,
@@ -645,30 +645,6 @@ pub struct Claim {
     pub found: Option<bool>,
     /// Its strokes after the first that land, and how many it has.
     pub strokes: (usize, usize),
-}
-
-/// The ratio of the roll of `strokes` strokes a tape of `score` plays
-/// over bars `from..to`, where one does and it is a drill.
-fn drill<G: Group>(score: &Score<G>, (from, to): (f64, f64), strokes: u16) -> Option<f32> {
-    score.parts().iter().find_map(|(_, _, p)| {
-        let Part::Tape { tape, .. } = p else {
-            return None;
-        };
-        tape.phrases.iter().find_map(|c| {
-            let (at, step) = (c.at.to_f64(), c.step.to_f64());
-            c.plays.iter().find_map(|play| {
-                let a = at + step * f64::from(play.step);
-                let b = a + step * f64::from(play.steps.max(1));
-                if (a - from).abs() > 1e-6 || (b - to).abs() > 1e-6 {
-                    return None;
-                }
-                play.edits.iter().find_map(|e| match e {
-                    Edit::Strike { n, ratio, .. } if *n == strokes => *ratio,
-                    _ => None,
-                })
-            })
-        })
-    })
 }
 
 /// Whether a play's edit `e` is what makes the move `what`.
@@ -720,9 +696,17 @@ fn deck_of<G: Group>(
     starts
 }
 
-/// The bars at which the tape `deck` of `score` starts a play after bar
-/// `from` and before bar `to`: where a move of laps strikes again.
-fn laps<G: Group>(score: &Score<G>, deck: &str, (from, to): (f64, f64)) -> Vec<f64> {
+/// The frames (at `rate`) at which the tape `deck` of `score` strikes in
+/// bars `from..to`: where each of its plays that begin there starts, and
+/// each stroke of one that is struck again.
+fn strikes<G: Group>(
+    score: &Score<G>,
+    deck: &str,
+    (from, to): (f64, f64),
+    rate: f32,
+) -> Vec<usize> {
+    let bpm = score.chart.bpm.get();
+    let at = |bar: f64| frame(bar, bpm, rate);
     let mut out = Vec::new();
     for (name, _, p) in score.parts() {
         let Part::Tape { tape, .. } = p else {
@@ -732,17 +716,27 @@ fn laps<G: Group>(score: &Score<G>, deck: &str, (from, to): (f64, f64)) -> Vec<f
             continue;
         }
         for c in &tape.phrases {
-            let (at, step) = (c.at.to_f64(), c.step.to_f64());
+            let (start, step) = (c.at.to_f64(), c.step.to_f64());
             for play in &c.plays {
-                let a = at + step * f64::from(play.step);
-                if a > from + 1e-6 && a < to - 1e-6 {
-                    out.push(a);
+                let a = start + step * f64::from(play.step);
+                let b = a + step * f64::from(play.steps.max(1));
+                if a < from - 1e-6 || a > to - 1e-6 {
+                    continue;
                 }
+                let (n, ratio) = (play.edits.iter())
+                    .find_map(|e| match e {
+                        Edit::Strike { n, ratio, .. } => Some((*n, *ratio)),
+                        _ => None,
+                    })
+                    .unwrap_or((1, None));
+                let first = at(a);
+                let strokes = stroke_starts(n, ratio, at(b).saturating_sub(first));
+                out.extend(strokes.iter().map(|s| first + s));
             }
         }
     }
-    out.sort_by(f64::total_cmp);
-    out.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    out.sort_unstable();
+    out.dedup();
     out
 }
 
@@ -754,15 +748,18 @@ fn laps<G: Group>(score: &Score<G>, deck: &str, (from, to): (f64, f64)) -> Vec<f
 /// cut is borne out where the mix is under [`SILENT`] inside it past its
 /// first 64th of a bar; a barrage where the decks' sum is; a stop where
 /// its deck's level falls by [`STOP_FALL`]; a gate where its open cells
-/// stand [`GATE_DEPTH`] over its shut; a reverse where its deck swells
-/// ([`swell`] over 0); a stutter, a roll, threes, a staircase and a loop
-/// where at least half of their strokes after the first land ([`rise`]
-/// of [`STROKE_RISE`] on the frame the grid gives: a stutter's and a
-/// roll's strokes as the tape strikes them, the others' where the deck
-/// starts each lap, or every three sixteenths and every eighth where the
-/// score does not say; a stroke under 8 ms after the one before it is too
-/// fast to read and is not counted). The other kinds are counted and not
-/// checked.
+/// stand [`GATE_DEPTH`] over its shut; a stutter, a roll, threes, a
+/// staircase and a loop where at least half of their strokes after the
+/// first land ([`rise`] of [`STROKE_RISE`] on the frame the grid gives:
+/// where its deck starts each play in the span and each stroke of a play
+/// struck again, or, where the score does not say, a stutter's and a
+/// roll's strokes evenly, threes every three sixteenths and a staircase
+/// every eighth; a stroke under 8 ms after the one before it is too fast
+/// to read and is not counted). The other kinds are counted and not
+/// checked: a reverse's [`swell`] is read and not judged, since a break
+/// chopped on a grid stops as short forwards as backwards (whole decks of
+/// this program read within half a decibel of 0), and nothing in the
+/// sound alone then tells the two apart.
 pub fn claims<G: Group>(
     score: &Score<G>,
     mix: &[f32],
@@ -808,22 +805,24 @@ pub fn claims<G: Group>(
                     )
                 }
             };
-            // (Where each lap starts, from the span's own start: as the
-            // deck plays them, or `step` bars apart where it does not say.)
-            let every = |step: Option<f64>| -> Vec<usize> {
+            // (Where the strokes start, from the span's own start: as its
+            // deck strikes them, or as `written` where the score does not
+            // say.)
+            let grid = |written: Vec<usize>| -> Vec<usize> {
                 let played = deck
-                    .map(|d| laps(score, d, (from, to)))
+                    .map(|d| strikes(score, d, (from, to), rate))
                     .unwrap_or_default();
-                let bars: Vec<f64> = match (played.is_empty(), step) {
-                    (false, _) => played,
-                    (true, Some(step)) => (1u32..)
-                        .map(|k| from + f64::from(k) * step)
-                        .take_while(|x| *x < to - 1e-6)
-                        .collect(),
-                    (true, None) => Vec::new(),
-                };
-                std::iter::once(0)
-                    .chain(bars.iter().map(|x| at(*x).saturating_sub(a)))
+                if played.len() > 1 {
+                    played.iter().map(|f| f.saturating_sub(a)).collect()
+                } else {
+                    written
+                }
+            };
+            let every = |step: f64| -> Vec<usize> {
+                (0u32..)
+                    .map(|k| from + f64::from(k) * step)
+                    .take_while(|x| *x < to - 1e-6)
+                    .map(|x| at(x).saturating_sub(a))
                     .collect()
             };
             let (reading, found, strokes) = match c.what {
@@ -842,20 +841,14 @@ pub fn claims<G: Group>(
                 }
                 Gesture::Gate { cells, mask } => gate_depth(heard, a, b, cells, mask)
                     .map_or(none, |d| (Some(d), Some(d >= GATE_DEPTH), (0, 0))),
-                Gesture::Reverse => {
-                    let s = swell(heard, rate, a, b);
-                    (Some(s), Some(s > 0.0), (0, 0))
+                // (Read, not judged.)
+                Gesture::Reverse => (Some(swell(heard, rate, a, b)), None, (0, 0)),
+                Gesture::Stutter { strokes } | Gesture::Roll { strokes } => {
+                    landed(grid(stroke_starts(strokes, None, b.saturating_sub(a))))
                 }
-                Gesture::Stutter { strokes } => {
-                    landed(stroke_starts(strokes, None, b.saturating_sub(a)))
-                }
-                Gesture::Roll { strokes } => {
-                    let ratio = drill(score, (from, to), strokes);
-                    landed(stroke_starts(strokes, ratio, b.saturating_sub(a)))
-                }
-                Gesture::Threes => landed(every(Some(3.0 / 16.0))),
-                Gesture::Staircase => landed(every(Some(1.0 / 8.0))),
-                Gesture::Loop => landed(every(None)),
+                Gesture::Threes => landed(grid(every(3.0 / 16.0))),
+                Gesture::Staircase => landed(grid(every(1.0 / 8.0))),
+                Gesture::Loop => landed(grid(Vec::new())),
                 _ => none,
             };
             Claim {

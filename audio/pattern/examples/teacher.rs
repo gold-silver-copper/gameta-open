@@ -56,12 +56,11 @@ const FAULTS: [&str; 7] = [
 ];
 
 /// The kinds of move that are checked, in the order they are marked.
-const CHECKED: [&str; 10] = [
+const CHECKED: [&str; 9] = [
     "cut",
     "barrage",
     "stop",
     "gate",
-    "reverse",
     "stutter",
     "roll",
     "threes",
@@ -430,20 +429,14 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, every: bool) -> Report {
     // 5 Edits against the grid.
     r.say(
         "5 EDITS AGAINST THE GRID (good: every move found as claimed; each read on the \
-         break deck that plays it, alone, where the song has them; a cut in the mix)"
+         break deck that plays it, alone, where the song has them; a cut in the mix; a \
+         reverse, a smear, a repitch, a crush and a swap are counted, not checked)"
             .into(),
     );
     let decks: Vec<(&'static str, &[f32])> = (h.stems.iter())
         .flat_map(|s| s.decks.iter().map(|d| (d.0, d.1.as_slice())))
         .collect();
     let claims = teach::claims(score, &mono, &decks, rate);
-    for (name, deck) in &decks {
-        r.say(format!(
-            "  {name}, the whole of it forwards, swells {:+.1} dB (a reverse is one that reads \
-             over 0)",
-            teach::swell(deck, rate, 0, deck.len())
-        ));
-    }
     if every {
         for c in &claims {
             r.say(format!(
@@ -714,16 +707,18 @@ fn copy(v: &mut [f32], ch: usize, from: (usize, usize), to: (usize, usize)) {
     }
 }
 
-/// `clean` with `fault` planted in it, and what was planted in words.
+/// `clean` with `fault` planted in it, what was planted in words, and the
+/// frames a jump was planted at.
 fn plant<G: Group>(
     fault: &str,
     score: &Score<G>,
     clean: &Heard,
-) -> Result<(Heard, String), String> {
+) -> Result<(Heard, String, Vec<usize>), String> {
     let rate = RATE as f32;
     let bpm = score.chart.bpm.get();
     let at = |bar: f64| measure::frame(bar, bpm, rate);
     let mut h = clean.clone();
+    let mut jumps = Vec::new();
     let secs = sections(score, h.mix.len() / 2);
     let said = match fault {
         "clicks" => {
@@ -732,6 +727,7 @@ fn plant<G: Group>(
                 .map(|k| ((f64::from(k) + 0.5) * end / 8.0).floor() + 0.26)
                 .collect();
             for b in &bars {
+                jumps.push(at(*b));
                 let frames = h.mix.as_chunks_mut::<2>().0;
                 for (i, f) in frames.iter_mut().skip(at(*b)).take(220).enumerate() {
                     let step = 0.5 * (-(i as f32) / 44.0).exp();
@@ -814,7 +810,7 @@ fn plant<G: Group>(
         }
         other => return Err(format!("{other}: no such fault; one of {FAULTS:?} or all")),
     };
-    Ok((h, said))
+    Ok((h, said, jumps))
 }
 
 fn settings<S: Settings>(style: Option<&str>) -> Result<S, String> {
@@ -891,9 +887,18 @@ fn judge<G: Group>(
     };
     let mut judged = clean.mix.clone();
     for fault in &faults {
-        let (planted, said) = plant(fault, &score, &clean)?;
+        let (planted, said, jumps) = plant(fault, &score, &clean)?;
         let read = report(&score, &planted, false);
         println!("PLANTED {fault}: {said}");
+        if !jumps.is_empty() {
+            let ticks = teach::ticks(&teach::mono(&planted.mix), RATE as f32);
+            let near = |j: &&usize| ticks.iter().any(|t| t.at.abs_diff(**j) <= 88);
+            println!(
+                "  of the {} jumps planted, {} are read as ticks",
+                jumps.len(),
+                jumps.iter().filter(near).count()
+            );
+        }
         for (was, now) in base.marks.iter().zip(&read.marks) {
             let moved = match (was.value.is_finite(), now.value.is_finite()) {
                 (true, true) => (now.value - was.value).abs() >= was.moved,
