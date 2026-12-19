@@ -2792,30 +2792,23 @@ impl Sec {
     }
 }
 
-/// How far under its finale a song's first hard section goes into the
-/// master (dB), and how far the last one before the finale: the hard
-/// sections between climb from the one to the other by where they start.
-const ARC: (f32, f32) = (3.5, 1.0);
-/// How far under the hard section before it a half time breathes, how much
-/// further down a breakdown goes than its own level, and how far under the
-/// section it leads to a build starts and ends (dB).
+/// How far under the hard section before it a half time breathes, and how
+/// far under the section it leads to a build starts (with its own level)
+/// and ends (dB into the master).
 const BREATH: f32 = 2.5;
-const DOWN: f32 = 2.0;
-const BUILD: (f32, f32) = (2.5, 1.0);
+const BUILD: (f32, f32) = (2.5, 2.0);
 
 /// Each section's level into the master where it starts and where it ends
-/// (dB): the song's arc. The finale (the last hard section, where a form
-/// has none) goes in at 0 and every hard section before it under that, the
-/// first by the most and the rest climbing to it, so the first drop is not
-/// the loudest thing and the last is. The quiet sections keep their own
-/// level under the hard ones of their time; a breakdown goes further down;
-/// a half time breathes under what it follows; a build falls away under
-/// the section it leads to and rises to just short of it, so that section
-/// still arrives. `quiet` is the world's share of a quiet section's own
-/// level: a world that holds its sections close (metal, war) keeps more of
-/// its arc than of that, but not all.
-fn arc(secs: &[Section<Sec>], quiet: f32) -> Vec<(f32, f32)> {
-    let share = 0.5 + 0.5 * quiet;
+/// (dB): the song's arc, as deep as the world's ([`World::arc`]). The
+/// finale (the last hard section, where a form has none) goes in at 0 and
+/// every hard section before it under that, the first by the most and the
+/// rest climbing to it by where they start, so the first drop is not the
+/// loudest thing and the last is. The quiet sections keep their own level
+/// (the world's share `quiet` of it) under the hard ones of their time; a
+/// breakdown goes further down; a half time breathes under what it
+/// follows; a build falls away under the section it leads to and rises to
+/// short of it, so that section still arrives.
+fn arc(secs: &[Section<Sec>], quiet: f32, deep: world::Arc) -> Vec<(f32, f32)> {
     let fights = |s: &Section<Sec>| s.kind.heat().is_some();
     let bar = |s: &Section<Sec>| s.span.from().to_f64() as f32;
     // The top: the finale, or the last section the breaks fight in.
@@ -2826,15 +2819,15 @@ fn arc(secs: &[Section<Sec>], quiet: f32) -> Vec<(f32, f32)> {
     let under = |at: f32| match (first, top) {
         (Some(first), Some(top)) if at < top => {
             let along = ((at - first) / (top - first).max(1.0)).clamp(0.0, 1.0);
-            -share * (ARC.0 + (ARC.1 - ARC.0) * along)
+            -(deep.first + (deep.last - deep.first) * along)
         }
         _ => 0.0,
     };
     let own = |s: &Section<Sec>| {
         let at = under(bar(s));
         match s.kind {
-            Sec::Half => at - share * BREATH,
-            Sec::Breakdown => s.kind.level() * quiet + at - share * DOWN,
+            Sec::Half => at - BREATH,
+            Sec::Breakdown => s.kind.level() * quiet + at - deep.down,
             _ => s.kind.level() * quiet + at,
         }
     };
@@ -2843,8 +2836,8 @@ fn arc(secs: &[Section<Sec>], quiet: f32) -> Vec<(f32, f32)> {
             (Sec::Build, Some(next)) => {
                 let to = own(next);
                 (
-                    to + Sec::Build.level() * quiet - share * BUILD.0,
-                    to - share * BUILD.1,
+                    to + Sec::Build.level() * quiet - BUILD.0,
+                    to - BUILD.1,
                 )
             }
             (Sec::Build, None) => (own(s), under(bar(s))),
@@ -5927,7 +5920,8 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // his exports by `examples/ears.rs`: his quiet sections sit 5 to 7 LU
     // under his drops.)
     let mut level = Line::new();
-    for (s, (from, to)) in p.secs.iter().zip(arc(&p.secs, world.levels().quiet)) {
+    let arc = arc(&p.secs, world.levels().quiet, world.arc());
+    for (s, (from, to)) in p.secs.iter().zip(arc) {
         step(
             &mut level,
             s.span.from(),

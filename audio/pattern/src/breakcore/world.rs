@@ -764,6 +764,41 @@ impl World {
         }
     }
 
+    /// How deep the song's arc is, in decibels into the master: each
+    /// world's master holds its hard sections together by its own glue (a
+    /// decibel taken off before it is 0.2 of one after it in metal's, 0.4
+    /// in the dark one, 0.9 in witch house's), so each is set for the same
+    /// arc heard: the finale some 2 LU over the first hard section.
+    pub(super) fn arc(self) -> Arc {
+        match self {
+            World::Metal => Arc {
+                first: 8.0,
+                last: 2.5,
+                down: 5.0,
+            },
+            World::War => Arc {
+                first: 6.0,
+                last: 2.0,
+                down: 4.0,
+            },
+            World::Dark | World::Gaze | World::Mashcore | World::Neurofunk => Arc {
+                first: 6.0,
+                last: 2.0,
+                down: 2.0,
+            },
+            World::Melodic | World::Lolicore | World::Raggacore => Arc {
+                first: 5.0,
+                last: 1.6,
+                down: 2.0,
+            },
+            World::Witch => Arc {
+                first: 2.6,
+                last: 0.8,
+                down: 2.0,
+            },
+        }
+    }
+
     pub(super) fn master(self) -> MasterSettings {
         match self {
             World::Dark | World::War | World::Gaze | World::Mashcore | World::Neurofunk => {
@@ -793,6 +828,16 @@ impl World {
             _ => 4_000.0,
         }
     }
+}
+
+/// A world's arc, in decibels into the master: how far under the finale
+/// its first hard section goes in, how far the last one before the finale,
+/// and how much further down than its own level a breakdown goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Arc {
+    pub first: f32,
+    pub last: f32,
+    pub down: f32,
 }
 
 /// The levels (dB) a world's parts are mixed at.
