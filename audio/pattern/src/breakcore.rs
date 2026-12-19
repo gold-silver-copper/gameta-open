@@ -3423,11 +3423,8 @@ fn form(
         let mut put = 0;
         for j in 0..8 {
             let enough = total(&rows) > bars_of(156.0);
-            if (enough && put >= extra) || total(&rows) + 12 > bars_of(225.0) {
+            if enough && put >= extra {
                 break;
-            }
-            if enough {
-                put += 1;
             }
             let at = before_the_way_in(&rows);
             let before = at.checked_sub(1).and_then(|k| rows.get(k)).map(|r| r.0);
@@ -3445,6 +3442,12 @@ fn form(
             }
             vary(t, world, &mut cycle, 64 * (j + 1))?;
             as_played(&mut cycle);
+            // (One that would take the song past three and three quarter
+            // minutes is passed over: the next may be shorter.)
+            if total(&rows) + total(&cycle) + 10 > bars_of(225.0) {
+                continue;
+            }
+            put += i64::from(enough);
             rows.splice(at..at, cycle);
         }
         while total(&rows) + 1 < bars_of(152.0) {
@@ -3457,8 +3460,12 @@ fn form(
             };
             rows.insert(at, (s, 8));
         }
+        // (Too long for the song law, a long section before the finale
+        // is halved.)
         while total(&rows) + 4 > bars_of(238.0) {
-            let long = (rows.iter_mut().skip(1)).filter(|r| r.1 >= 12).last();
+            let long = (rows.iter_mut().skip(1))
+                .filter(|r| r.1 >= 12 && r.0 != Sec::Finale)
+                .last();
             let Some(long) = long else {
                 break;
             };
@@ -3565,7 +3572,9 @@ fn form(
         kept.insert(at, (s, bars));
     }
     while total(&kept) + 4 > bars_of(238.0) {
-        let long = (kept.iter_mut().skip(1)).filter(|r| r.1 >= 16).last();
+        let long = (kept.iter_mut().skip(1))
+            .filter(|r| r.1 >= 16 && r.0 != Sec::Finale)
+            .last();
         let Some(long) = long else {
             break;
         };
@@ -4839,11 +4848,14 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             // an earlier one of its kind did is recast: the next of the
             // song's own order of the recasts that none of its kind has
             // had (all had: as it came).
+            // (Not its first two bars round and round where it is turned
+            // too: a turned theme is read by its own bars.)
             let turn = turns.last().map_or(Turn::default(), |x| x.0);
             let had = |r: Recast| stated.contains(&(s.kind, r, turn));
+            let fits = |r: Recast| can(r) && !(r == Recast::LoopTwo && turn.turned());
             let r = match had(r) {
                 true => (order.iter().copied())
-                    .find(|c| can(*c) && !had(*c))
+                    .find(|c| fits(*c) && !had(*c))
                     .unwrap_or(r),
                 false => r,
             };
