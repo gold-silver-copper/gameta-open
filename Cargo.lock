@@ -439,6 +439,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bowed-song"
+version = "0.1.0"
+dependencies = [
+ "dsp",
+ "fx",
+ "instruments",
+ "mixer",
+ "play",
+ "song",
+]
+
+[[package]]
 name = "breakcore-a"
 version = "0.1.0"
 dependencies = [
