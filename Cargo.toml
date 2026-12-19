@@ -8,6 +8,7 @@ members = [
     "physics/vehicles",
     "physics/walk",
     "engine/*",
+    "apps/string-songs",
     "apps/breakcore-a",
     "apps/desk",
     "apps/night-radio",

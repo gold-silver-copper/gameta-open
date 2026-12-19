@@ -1,0 +1,565 @@
+//! The Prelude of J. S. Bach's first suite for cello alone (BWV 1007), on
+//! the bowed cello, played rather than read out:
+//!
+//! - **slurs** are one stroke of the bow with the finger moving under it
+//!   (one note, its `PITCH` stepped), the other notes a bow each;
+//! - **dynamics** follow a plan over the piece (the bow's weight, its
+//!   level and its brightness together), each bass note leant on;
+//! - **vibrato** is kept off the running sixteenths and let grow on the two
+//!   notes that are held;
+//! - **time** breathes: every bass note is given a little longer, the
+//!   fermata of bar 22 waits, and the last three bars broaden into the
+//!   final chord.
+//!
+//! ```text
+//! prelude [OUT.wav] [--play]
+//! ```
+//!
+//! The notes and slurs are the Mutopia Project's edition (typeset by
+//! Andreas Scherer from Schirmer, 1916; public domain), bars 33 to 36
+//! written out as the one line they sound.
+
+use std::process::ExitCode;
+
+use dsp::MasterSettings;
+use fx::desk::{Desk, Space, Track};
+use fx::{Band, Both};
+use instruments::node::{Bow, Strings, bowed, levels};
+use song::{Beat, Curve, Edge, NodeRef, Note, Song, SongBuilder, SongFrame, Tempo, TempoMap};
+use string_songs::{GRID, RATE, asked, finish, sixteenths};
+
+/// A separate bow, the start of a slur, and a note inside one.
+const B: u8 = 0;
+const S: u8 = 1;
+const I: u8 = 2;
+
+/// Bars 1 to 41, a note a triple: its length in sixteenths, its pitch
+/// (MIDI), and how it is bowed ([`B`], [`S`], [`I`]). Bar 42 is the chord.
+#[rustfmt::skip]
+const BARS: [&[(u8, u8, u8)]; 41] = [
+    // 1
+    &[
+        (1, 43, S), (1, 50, I), (1, 59, I), (1, 57, B), (1, 59, B), (1, 50, B), (1, 59, B), (1, 50, B),
+        (1, 43, S), (1, 50, I), (1, 59, I), (1, 57, B), (1, 59, B), (1, 50, B), (1, 59, B), (1, 50, B),
+    ],
+    // 2
+    &[
+        (1, 43, S), (1, 52, I), (1, 60, I), (1, 59, B), (1, 60, B), (1, 52, B), (1, 60, B), (1, 52, B),
+        (1, 43, S), (1, 52, I), (1, 60, I), (1, 59, B), (1, 60, B), (1, 52, B), (1, 60, B), (1, 52, B),
+    ],
+    // 3
+    &[
+        (1, 43, S), (1, 54, I), (1, 60, I), (1, 59, B), (1, 60, B), (1, 54, B), (1, 60, B), (1, 54, B),
+        (1, 43, S), (1, 54, I), (1, 60, I), (1, 59, B), (1, 60, B), (1, 54, B), (1, 60, B), (1, 54, B),
+    ],
+    // 4
+    &[
+        (1, 43, S), (1, 55, I), (1, 59, I), (1, 57, B), (1, 59, B), (1, 55, B), (1, 59, B), (1, 55, B),
+        (1, 43, S), (1, 55, I), (1, 59, I), (1, 57, B), (1, 59, B), (1, 55, B), (1, 59, B), (1, 54, B),
+    ],
+    // 5
+    &[
+        (1, 43, S), (1, 52, I), (1, 59, I), (1, 57, B), (1, 59, B), (1, 55, B), (1, 54, B), (1, 55, B),
+        (1, 52, B), (1, 55, B), (1, 54, B), (1, 55, B), (1, 47, B), (1, 50, B), (1, 49, B), (1, 47, B),
+    ],
+    // 6
+    &[
+        (1, 49, S), (1, 55, I), (1, 57, I), (1, 55, B), (1, 57, B), (1, 55, B), (1, 57, B), (1, 55, B),
+        (1, 49, S), (1, 55, I), (1, 57, I), (1, 55, B), (1, 57, B), (1, 55, B), (1, 57, B), (1, 55, B),
+    ],
+    // 7
+    &[
+        (1, 54, S), (1, 57, I), (1, 62, I), (1, 61, B), (1, 62, B), (1, 57, B), (1, 55, B), (1, 57, B),
+        (1, 54, B), (1, 57, B), (1, 55, B), (1, 57, B), (1, 50, B), (1, 54, B), (1, 52, B), (1, 50, B),
+    ],
+    // 8
+    &[
+        (1, 40, S), (1, 47, I), (1, 55, I), (1, 54, B), (1, 55, B), (1, 47, B), (1, 55, B), (1, 47, B),
+        (1, 40, S), (1, 47, I), (1, 55, I), (1, 54, B), (1, 55, B), (1, 47, B), (1, 55, B), (1, 47, B),
+    ],
+    // 9
+    &[
+        (1, 40, S), (1, 49, I), (1, 50, I), (1, 52, B), (1, 50, B), (1, 49, B), (1, 47, B), (1, 45, B),
+        (1, 55, S), (1, 54, I), (1, 52, I), (1, 62, B), (1, 61, B), (1, 59, B), (1, 57, B), (1, 55, B),
+    ],
+    // 10
+    &[
+        (1, 54, S), (1, 52, I), (1, 50, I), (1, 62, B), (1, 57, B), (1, 62, B), (1, 54, B), (1, 57, B),
+        (1, 50, S), (1, 52, I), (1, 54, I), (1, 57, B), (1, 55, B), (1, 54, B), (1, 52, B), (1, 50, B),
+    ],
+    // 11
+    &[
+        (1, 56, B), (1, 50, B), (1, 53, S), (1, 52, I), (1, 53, I), (1, 50, B), (1, 56, B), (1, 50, B),
+        (1, 59, B), (1, 50, B), (1, 53, S), (1, 52, I), (1, 53, I), (1, 50, B), (1, 56, B), (1, 50, B),
+    ],
+    // 12
+    &[
+        (1, 48, S), (1, 52, I), (1, 57, I), (1, 59, B), (1, 60, B), (1, 57, B), (1, 52, B), (1, 50, B),
+        (1, 48, S), (1, 52, I), (1, 57, I), (1, 59, B), (1, 60, B), (1, 57, B), (1, 54, B), (1, 52, B),
+    ],
+    // 13
+    &[
+        (1, 51, S), (1, 54, I), (1, 51, I), (1, 54, B), (1, 57, B), (1, 54, B), (1, 57, B), (1, 54, B),
+        (1, 51, S), (1, 54, I), (1, 51, I), (1, 54, B), (1, 57, B), (1, 54, B), (1, 57, B), (1, 54, B),
+    ],
+    // 14
+    &[
+        (1, 55, S), (1, 54, I), (1, 52, I), (1, 55, B), (1, 54, B), (1, 55, B), (1, 57, B), (1, 54, B),
+        (1, 55, B), (1, 54, B), (1, 52, B), (1, 50, B), (1, 48, B), (1, 47, B), (1, 45, B), (1, 43, B),
+    ],
+    // 15
+    &[
+        (1, 42, S), (1, 48, I), (1, 50, I), (1, 48, B), (1, 50, B), (1, 48, B), (1, 50, B), (1, 48, B),
+        (1, 42, S), (1, 48, I), (1, 50, I), (1, 48, B), (1, 50, B), (1, 48, B), (1, 50, B), (1, 48, B),
+    ],
+    // 16
+    &[
+        (1, 43, S), (1, 47, I), (1, 53, I), (1, 52, B), (1, 53, B), (1, 47, B), (1, 53, B), (1, 47, B),
+        (1, 43, S), (1, 47, I), (1, 53, I), (1, 52, B), (1, 53, B), (1, 47, B), (1, 53, B), (1, 47, B),
+    ],
+    // 17
+    &[
+        (1, 43, S), (1, 48, I), (1, 52, I), (1, 50, B), (1, 52, B), (1, 48, B), (1, 52, B), (1, 48, B),
+        (1, 43, S), (1, 48, I), (1, 52, I), (1, 50, B), (1, 52, B), (1, 48, B), (1, 52, B), (1, 48, B),
+    ],
+    // 18
+    &[
+        (1, 43, S), (1, 54, I), (1, 60, I), (1, 59, B), (1, 60, B), (1, 54, B), (1, 60, B), (1, 54, B),
+        (1, 43, S), (1, 54, I), (1, 60, I), (1, 59, B), (1, 60, B), (1, 54, B), (1, 60, B), (1, 54, B),
+    ],
+    // 19
+    &[
+        (1, 43, S), (1, 50, I), (1, 59, I), (1, 57, B), (1, 59, B), (1, 55, B), (1, 54, B), (1, 52, B),
+        (1, 50, B), (1, 48, B), (1, 47, B), (1, 45, B), (1, 43, B), (1, 42, B), (1, 40, B), (1, 38, B),
+    ],
+    // 20
+    &[
+        (1, 37, S), (1, 45, I), (1, 52, I), (1, 54, B), (1, 55, B), (1, 52, B), (1, 54, B), (1, 55, B),
+        (1, 37, S), (1, 45, I), (1, 52, I), (1, 54, B), (1, 55, B), (1, 52, B), (1, 54, B), (1, 55, B),
+    ],
+    // 21
+    &[
+        (1, 36, S), (1, 45, I), (1, 50, I), (1, 52, B), (1, 54, B), (1, 50, B), (1, 52, B), (1, 54, B),
+        (1, 36, S), (1, 45, I), (1, 50, I), (1, 52, B), (1, 54, B), (1, 50, B), (1, 52, B), (1, 54, B),
+    ],
+    // 22
+    &[
+        (1, 36, S), (1, 45, I), (1, 50, I), (1, 54, B), (1, 57, B), (1, 61, B), (3, 62, B), (1, 45, B),
+        (1, 47, B), (1, 48, B), (1, 50, B), (1, 52, B), (1, 54, B), (1, 55, B),
+    ],
+    // 23
+    &[
+        (1, 57, B), (1, 54, B), (1, 50, B), (1, 52, B), (1, 54, B), (1, 55, B), (1, 57, B), (1, 59, B),
+        (1, 60, B), (1, 57, B), (1, 54, B), (1, 55, B), (1, 57, B), (1, 59, B), (1, 60, B), (1, 62, B),
+    ],
+    // 24
+    &[
+        (1, 63, S), (1, 62, I), (1, 61, I), (1, 62, B), (1, 62, S), (1, 60, I), (1, 59, I), (1, 60, B),
+        (1, 60, B), (1, 57, B), (1, 54, B), (1, 52, B), (1, 50, B), (1, 45, B), (1, 47, B), (1, 48, B),
+    ],
+    // 25
+    &[
+        (1, 38, S), (1, 45, I), (1, 50, I), (1, 54, B), (1, 57, B), (1, 59, B), (1, 60, B), (1, 57, B),
+        (1, 59, B), (1, 55, B), (1, 50, B), (1, 48, B), (1, 47, B), (1, 43, B), (1, 45, B), (1, 47, B),
+    ],
+    // 26
+    &[
+        (1, 38, S), (1, 43, I), (1, 47, I), (1, 50, B), (1, 55, B), (1, 57, B), (1, 59, B), (1, 55, B),
+        (1, 61, S), (1, 58, I), (1, 57, I), (1, 58, B), (1, 58, S), (1, 57, I), (1, 56, I), (1, 57, B),
+    ],
+    // 27
+    &[
+        (1, 57, S), (1, 55, I), (1, 54, I), (1, 55, B), (1, 55, B), (1, 52, B), (1, 49, B), (1, 47, B),
+        (1, 45, S), (1, 49, I), (1, 52, I), (1, 55, B), (1, 57, B), (1, 61, B), (1, 62, B), (1, 61, B),
+    ],
+    // 28
+    &[
+        (1, 62, B), (1, 57, B), (1, 54, S), (1, 52, I), (1, 54, I), (1, 57, B), (1, 50, B), (1, 54, B),
+        (1, 45, B), (1, 50, B), (1, 49, B), (1, 47, B), (1, 45, B), (1, 43, B), (1, 42, B), (1, 40, B),
+    ],
+    // 29
+    &[
+        (2, 38, B), (1, 60, S), (1, 59, I), (1, 57, I), (1, 55, I), (1, 54, I), (1, 52, I), (1, 50, I),
+        (1, 60, S), (1, 59, I), (1, 57, I), (1, 55, I), (1, 54, I), (1, 52, I), (1, 50, I),
+    ],
+    // 30
+    &[
+        (1, 48, I), (1, 59, S), (1, 57, I), (1, 55, I), (1, 54, I), (1, 52, I), (1, 50, I), (1, 48, I),
+        (1, 47, I), (1, 57, S), (1, 55, I), (1, 54, I), (1, 52, I), (1, 50, I), (1, 48, I), (1, 47, I),
+    ],
+    // 31
+    &[
+        (1, 45, I), (1, 55, S), (1, 54, I), (1, 52, I), (1, 54, B), (1, 57, B), (1, 50, B), (1, 57, B),
+        (1, 52, B), (1, 57, B), (1, 54, B), (1, 57, B), (1, 55, B), (1, 57, B), (1, 52, B), (1, 57, B),
+    ],
+    // 32
+    &[
+        (1, 54, B), (1, 57, B), (1, 50, B), (1, 57, B), (1, 55, B), (1, 57, B), (1, 52, B), (1, 57, B),
+        (1, 54, B), (1, 57, B), (1, 50, B), (1, 57, B), (1, 55, B), (1, 57, B), (1, 52, B), (1, 57, B),
+    ],
+    // 33
+    &[
+        (1, 54, B), (1, 57, B), (1, 50, B), (1, 57, B), (1, 52, B), (1, 57, B), (1, 54, B), (1, 57, B),
+        (1, 55, B), (1, 57, B), (1, 57, B), (1, 57, B), (1, 59, B), (1, 57, B), (1, 50, B), (1, 57, B),
+    ],
+    // 34
+    &[
+        (1, 57, B), (1, 57, B), (1, 59, B), (1, 57, B), (1, 60, B), (1, 57, B), (1, 50, B), (1, 57, B),
+        (1, 59, B), (1, 57, B), (1, 60, B), (1, 57, B), (1, 62, B), (1, 57, B), (1, 59, B), (1, 57, B),
+    ],
+    // 35
+    &[
+        (1, 60, B), (1, 57, B), (1, 59, B), (1, 57, B), (1, 60, B), (1, 57, B), (1, 57, B), (1, 57, B),
+        (1, 59, B), (1, 57, B), (1, 57, B), (1, 57, B), (1, 59, B), (1, 57, B), (1, 55, B), (1, 57, B),
+    ],
+    // 36
+    &[
+        (1, 57, B), (1, 57, B), (1, 55, B), (1, 57, B), (1, 57, B), (1, 57, B), (1, 54, B), (1, 57, B),
+        (1, 55, B), (1, 57, B), (1, 54, B), (1, 57, B), (1, 55, B), (1, 57, B), (1, 52, B), (1, 57, B),
+    ],
+    // 37
+    &[
+        (1, 54, B), (1, 57, B), (1, 50, B), (1, 52, B), (1, 53, B), (1, 50, B), (1, 54, B), (1, 50, B),
+        (1, 55, B), (1, 50, B), (1, 56, B), (1, 50, B), (1, 57, B), (1, 50, B), (1, 58, B), (1, 50, B),
+    ],
+    // 38
+    &[
+        (1, 59, B), (1, 50, B), (1, 60, B), (1, 50, B), (1, 61, B), (1, 50, B), (1, 62, B), (1, 50, B),
+        (1, 63, B), (1, 50, B), (1, 64, B), (1, 50, B), (1, 65, B), (1, 50, B), (1, 66, B), (1, 50, B),
+    ],
+    // 39
+    &[
+        (1, 67, S), (1, 59, I), (1, 50, I), (1, 59, B), (1, 67, B), (1, 59, B), (1, 67, B), (1, 59, B),
+        (1, 67, S), (1, 59, I), (1, 50, I), (1, 59, B), (1, 67, B), (1, 59, B), (1, 67, B), (1, 59, B),
+    ],
+    // 40
+    &[
+        (1, 67, S), (1, 57, I), (1, 50, I), (1, 57, B), (1, 67, B), (1, 57, B), (1, 67, B), (1, 57, B),
+        (1, 67, S), (1, 57, I), (1, 50, I), (1, 57, B), (1, 67, B), (1, 57, B), (1, 67, B), (1, 57, B),
+    ],
+    // 41
+    &[
+        (1, 66, S), (1, 60, I), (1, 50, I), (1, 60, B), (1, 66, B), (1, 60, B), (1, 66, B), (1, 60, B),
+        (1, 66, S), (1, 60, I), (1, 50, I), (1, 60, B), (1, 66, B), (1, 60, B), (1, 66, B), (1, 60, B),
+    ],
+];
+
+/// Bells on the cello (Hz, Q, dB): where its third-octave spectrum over the
+/// whole piece stood off the reference's.
+const TONE: [(f32, f32, f32); 8] = [
+    (100.0, 5.0, -3.0),
+    (125.0, 5.0, 6.0),
+    (160.0, 4.0, -8.0),
+    (630.0, 3.0, -10.0),
+    (820.0, 2.0, 7.0),
+    (1600.0, 1.0, -8.5),
+    (5000.0, 2.0, -3.0),
+    (9000.0, 0.6, 13.0),
+];
+
+/// The last chord, low to high: G2, B3, G4.
+const CHORD: [f32; 3] = [43.0, 59.0, 67.0];
+
+/// How loud each bar is, 0 (as soft as it gets) to 1 (as loud): bar 1
+/// first, the chord's bar last. Between bars it moves evenly. The shape is
+/// the one measured, a bar at a time, on a live performance of the piece
+/// on a SWAM cello (Rohan De Livera's), a decibel a twentieth.
+const PLAN: [f32; 42] = [
+    0.40, 0.48, 0.40, 0.60, 0.40, 0.22, 0.76, 0.56, 0.57, 0.48, 0.10, 0.72, 0.73, 0.64, 0.74,
+    0.68, 0.62, 0.68, 0.61, 0.45, 0.50, 0.45, 0.74, 0.60, 0.43, 0.49, 0.70, 0.68, 0.65, 0.92,
+    0.73, 0.44, 0.60, 0.70, 0.68, 0.66, 0.81, 1.00, 0.80, 0.80, 0.82, 0.90,
+];
+
+/// How long each bar takes, in seconds, as measured on the same
+/// performance: about 80 beats a minute to bar 18, broader from the long
+/// scale of bar 19, held on bar 22's fermata, quick again in the open A's
+/// bars and slowing into the chord.
+const BAR_S: [f64; 42] = [
+    3.30, 2.93, 2.91, 3.33, 2.98, 3.15, 3.07, 3.07, 3.03, 3.47, 3.04, 3.03, 2.94, 3.03, 3.22,
+    2.89, 2.94, 2.94, 3.65, 3.47, 3.70, 7.86, 3.41, 3.88, 3.51, 3.48, 3.83, 3.73, 3.90, 3.31,
+    3.20, 2.88, 3.23, 3.42, 3.07, 3.61, 2.90, 3.00, 3.74, 3.90, 4.76, 4.00,
+];
+
+/// The bar of the fermata (from 0) and the sixteenths its held D lasts.
+const FERMATA: usize = 21;
+const HELD: std::ops::Range<usize> = 6..9;
+
+/// How long sixteenth `step` of bar `bar` (from 0) is against the others of
+/// its bar.
+fn share(bar: usize, step: usize) -> f64 {
+    match (bar, step) {
+        // The fermata: slowing into the held note, waiting on it, gathering after.
+        (FERMATA, 0..=3) => 1.0,
+        (FERMATA, 4) => 1.1,
+        (FERMATA, 5) => 1.3,
+        (FERMATA, 6..=8) => 1.75,
+        (FERMATA, 9) => 1.5,
+        (FERMATA, 10) => 1.25,
+        (FERMATA, 11) => 1.1,
+        (FERMATA, _) => 1.0,
+        // The last bar of sixteenths slows into the chord.
+        (40, 8..) => 1.0 + 0.1 * (step - 7) as f64,
+        // The chord is rolled quickly, then held.
+        (41, 0) => 0.25,
+        // The bass notes of a bar are leant on; no two other notes are
+        // quite as long as each other.
+        (_, 0) => 1.18,
+        (_, 8) => 1.08,
+        (_, 1) => 1.03,
+        _ => 0.98 + 0.025 * f64::from(uneven(bar * GRID + step, 1)),
+    }
+}
+
+/// A number from -1 to 1 that is always the same for sixteenth `at` and
+/// `what` it is for: the small unevenness of a hand.
+fn uneven(at: usize, what: u32) -> f32 {
+    let mut h = (at as u32).wrapping_mul(0x9E37_79B9) ^ what.wrapping_mul(0x85EB_CA6B);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2C1B_3C6D);
+    h ^= h >> 12;
+    (h & 0xFFFF) as f32 / 32_767.5 - 1.0
+}
+
+/// The piece's time: a tempo a sixteenth, each bar as long as [`BAR_S`]
+/// says.
+fn time() -> Result<TempoMap, String> {
+    let mut segments = Vec::new();
+    for (bar, seconds) in BAR_S.into_iter().enumerate() {
+        let whole: f64 = (0..GRID).map(|step| share(bar, step)).sum();
+        for step in 0..GRID {
+            // (A sixteenth of `d` seconds is a quarter of a beat at 15 / d a minute.)
+            let d = seconds * share(bar, step) / whole;
+            let tempo = Tempo::hold((15_000.0 / d).round() as u32).map_err(|e| format!("{e:?}"))?;
+            segments.push((sixteenths(bar * GRID + step), tempo));
+        }
+    }
+    TempoMap::anchored(RATE, (Beat::ZERO, SongFrame(0)), &segments).map_err(|e| format!("{e:?}"))
+}
+
+/// How loud sixteenth `at` of the piece is, 0 to 1: the plan, with the
+/// first note of each half bar leant on.
+fn loud(at: usize) -> f32 {
+    let (bar, step) = (at / GRID, at % GRID);
+    let from = PLAN.get(bar).copied().unwrap_or(0.6);
+    let to = PLAN.get(bar + 1).copied().unwrap_or(from);
+    let plan = from + (to - from) * step as f32 / GRID as f32;
+    let lean = match step % 8 {
+        0 => 0.08,
+        4 => 0.03,
+        _ => 0.0,
+    };
+    // The fermata's note is grown into.
+    let held = if bar == FERMATA && HELD.contains(&step) {
+        0.15
+    } else {
+        0.0
+    };
+    (plan + lean + held).clamp(0.0, 1.0)
+}
+
+/// A loudness as decibels from the piece's middle.
+fn level(loud: f32) -> f32 {
+    (loud - 0.6) * 20.0
+}
+
+/// How fast the bow is drawn (a note's velocity) for a stroke `db` from the
+/// middle: the model's own loudness, measured a note at a time, read
+/// backwards. A faster bow is louder and a little brighter, as a bow is.
+fn bow_speed(db: f32) -> f32 {
+    const MEASURED: [(f32, f32); 6] = [
+        (-10.3, 0.15),
+        (-4.5, 0.35),
+        (0.0, 0.55),
+        (3.5, 0.75),
+        (6.6, 0.95),
+        (7.4, 1.0),
+    ];
+    let mut speed = 0.15;
+    for pair in MEASURED.windows(2) {
+        if let [(d0, v0), (d1, v1)] = *pair
+            && db >= d0
+        {
+            speed = v0 + (v1 - v0) * ((db - d0) / (d1 - d0)).min(1.0);
+        }
+    }
+    speed
+}
+
+/// The cello's open strings: a note on one has no finger to rock or to
+/// land a shade off.
+const OPEN: [f32; 4] = [36.0, 43.0, 50.0, 57.0];
+
+/// The furthest a finger reaches along one string under a bow, in
+/// semitones: wider than this, a slur crosses to another string.
+const REACH: f32 = 12.0;
+
+/// One stroke of the bow: where it starts (sixteenths), the notes under it
+/// (each a length and a pitch), and whether it carries a slur on from the
+/// stroke before (across a string: joined to it, not begun afresh).
+struct Stroke {
+    at: usize,
+    joined: bool,
+    notes: Vec<(usize, f32)>,
+}
+
+/// The score as strokes: each other note one, each slur one for as long as
+/// its notes lie within a finger's [`REACH`] on one string.
+fn strokes() -> Vec<Stroke> {
+    let mut out: Vec<Stroke> = Vec::new();
+    let mut at = 0;
+    for &(len, pitch, how) in BARS.iter().copied().flatten() {
+        let note = (usize::from(len), f32::from(pitch));
+        let reached = out.last().is_some_and(|stroke| {
+            let pitches = stroke.notes.iter().map(|n| n.1).chain([note.1]);
+            let (low, high) = pitches.fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p), h.max(p)));
+            high - low <= REACH
+        });
+        match out.last_mut() {
+            Some(stroke) if how == I && reached => stroke.notes.push(note),
+            _ => out.push(Stroke {
+                at,
+                joined: how == I,
+                notes: vec![note],
+            }),
+        }
+        at += usize::from(len);
+    }
+    out
+}
+
+/// A stroke as one note of the cello: bowed at its lowest pitch (the string
+/// it lies on), the finger stepping to each note in turn. How loud it is
+/// is how fast the bow moves, and a louder stroke is a brighter one; what
+/// changes under a slur rides on its level. Vibrato only if it is held.
+fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
+    let low = stroke.notes.iter().map(|n| n.1).fold(f32::MAX, f32::min);
+    let len: usize = stroke.notes.iter().map(|n| n.0).sum();
+    let alone = stroke.notes.len() == 1;
+    // No two strokes are quite as loud as each other.
+    let first = level(loud(stroke.at)) + 0.7 * uneven(stroke.at, 2);
+    let (mut fingers, mut levels) = (Vec::new(), Vec::new());
+    let (mut into, mut widest, mut before) = (0, 0.0f32, None);
+    for &(n, pitch) in &stroke.notes {
+        // A stopped note lands within a few cents of true.
+        let off = if OPEN.contains(&pitch) {
+            0.0
+        } else {
+            0.04 * uneven(stroke.at + into, 3)
+        };
+        fingers.push((sixteenths(into), pitch - low + off));
+        levels.push((sixteenths(into), level(loud(stroke.at + into)) - first));
+        widest = widest.max(before.map_or(0.0, |b: f32| (pitch - b).abs()));
+        before = Some(pitch);
+        into += n;
+    }
+    // A bow alone is lifted a moment before the next and tapers; a slur
+    // carries to its last note.
+    let whole = sixteenths(len);
+    let lift = Beat::parts::<32>(1);
+    let length = match whole.checked_sub(lift) {
+        Ok(shorter) if alone && len == 1 => shorter,
+        _ => whole,
+    };
+    let last = levels.last().map_or(0.0, |l| l.1);
+    levels.push((length, last - if alone { 2.5 } else { 0.5 }));
+    // A finger lands in about a hundredth of a second, a shift along the
+    // string in two.
+    let land = if widest >= 5.0 { 32 } else { 64 };
+    let land = Edge::After(Beat::ratio(1, land).unwrap_or(lift));
+    let held = len >= 3 && alone;
+    let open = alone && OPEN.contains(&low);
+    let vibrato = if held {
+        Curve::new([(Beat::ZERO, 0.2), (length, 2.1)])
+    } else if open {
+        Curve::constant(0.0)
+    } else {
+        Curve::constant(0.3)
+    };
+    // A slur carried across a string is laid on, not struck.
+    let join = if stroke.joined { 3.0 } else { 0.0 };
+    let bright = (first / 6.0).clamp(-1.0, 1.0);
+    // (Pressed harder the model's tone thickens, not brightens: the weight stays.)
+    let weight = 1.0;
+    let note = Note::new(sixteenths(stroke.at), length, Bow::at(low))
+        .velocity(bow_speed(first - join))
+        .curve(Strings::PITCH, Curve::steps(land, fingers))
+        .curve(Strings::GAIN, Curve::new(levels))
+        .curve(Strings::FORCE, Curve::constant(weight))
+        .curve(Strings::TIMBRE, Curve::constant(bright))
+        .curve(Strings::VIBRATO, vibrato);
+    s.note(cello, note);
+}
+
+/// The last chord: its bass struck first and left, the upper two notes
+/// held, swelling into their vibrato and dying away.
+fn chord(s: &mut SongBuilder, cello: NodeRef<Strings>) {
+    let at = BARS.len() * GRID;
+    for (i, pitch) in CHORD.into_iter().enumerate() {
+        let (start, len) = if i == 0 { (0, 6) } else { (1, GRID - 1) };
+        let end = sixteenths(len);
+        let dies = Curve::new([
+            (Beat::ZERO, 0.0),
+            (sixteenths(2 * len / 3), -2.0),
+            (end, -9.0),
+        ]);
+        let note = Note::new(sixteenths(at + start), end, Bow::at(pitch))
+            .velocity(bow_speed(level(0.95)))
+            .curve(Strings::GAIN, dies)
+            .curve(Strings::FORCE, Curve::constant(1.2))
+            .curve(Strings::TIMBRE, Curve::constant(0.8))
+            .curve(Strings::VIBRATO, Curve::new([(Beat::ZERO, 0.3), (end, 2.0)]));
+        s.note(cello, note);
+    }
+}
+
+/// The Prelude as a song, and how many seconds it lasts.
+fn song() -> Result<(Song, f64), String> {
+    let map = time()?;
+    let end = map
+        .frame(sixteenths(PLAN.len() * GRID))
+        .map_err(|e| format!("{e:?}"))?;
+    let mut s = SongBuilder::new(map);
+    // A small bright room, heard a good deal of: where the cello is wide.
+    let room = Space {
+        decay: 1.7,
+        size: 0.9,
+        damp: 0.35,
+        predelay: 0.015,
+        ..Space::PLAIN
+    };
+    let desk = Desk::with_master(&mut s, room, MasterSettings::BAND);
+    let cello = s.add(Strings::new(bowed::CELLO));
+    // The cello's tone brought toward the reference's long-term spectrum.
+    let mut sound = cello.pair();
+    for (hz, q, db) in TONE {
+        let eq = s.add(Both::<Band>::new());
+        s.bind(eq, Both::port(Band::FREQ), Curve::constant(hz));
+        s.bind(eq, Both::port(Band::Q), Curve::constant(q));
+        s.bind(eq, Both::port(Band::GAIN), Curve::constant(db));
+        sound = s.chain(sound, eq);
+    }
+    let track = Track {
+        level: levels::of("cello").unwrap_or(0.0) - 3.0,
+        room: Some(0.0),
+        ..Track::PLAIN
+    };
+    desk.track(&mut s, sound, track);
+    for stroke in strokes() {
+        bowed_stroke(&mut s, cello, &stroke);
+    }
+    chord(&mut s, cello);
+    let song = s.build().map_err(|e| format!("{e:?}"))?;
+    Ok((song, end.0 as f64 / f64::from(RATE)))
+}
+
+fn main() -> ExitCode {
+    let (out, listen) = asked("bach-prelude.wav");
+    let done = song().and_then(|(song, length)| finish(&song, length, &out, listen));
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("prelude: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
