@@ -17,6 +17,9 @@ struct Of {
     /// Weights far too light for its third string, as the newtons they
     /// would be on a cello's (they are scaled by the string's impedance).
     light: [f32; 2],
+    /// How far a bow far too heavy drags its third string off its note
+    /// at the least (cents).
+    dragged: f32,
     /// The open string that is to ring with a note (its octave, played on
     /// the string above it), and how many times more that note must leave
     /// ringing than the semitone under it.
@@ -27,6 +30,7 @@ struct Of {
 const VIOLIN: Of = Of {
     size: Size::VIOLIN,
     light: [0.03, 0.06],
+    dragged: 100.0,
     rung: 1,
     more: 2.0,
 };
@@ -36,21 +40,26 @@ const VIOLIN: Of = Of {
 const VIOLA: Of = Of {
     size: Size::VIOLA,
     light: [0.015, 0.03],
+    dragged: 100.0,
     rung: 1,
     more: 1.5,
 };
 const CELLO: Of = Of {
     size: Size::CELLO,
     light: [0.03, 0.06],
+    dragged: 100.0,
     rung: 1,
     more: 2.0,
 };
 /// (A semitone under the octave of a bass's second string lies on its
 /// box's strongest resonance, which rings on by itself: its third string
-/// is the one listened for.)
+/// is the one listened for. And a bass's string under a bow far too heavy
+/// is a roar with no one pitch: what is asked is that it is not its note
+/// by a quarter tone or more.)
 const BASS: Of = Of {
     size: Size::BASS,
     light: [0.03, 0.06],
+    dragged: 50.0,
     rung: 2,
     more: 1.5,
 };
@@ -91,12 +100,12 @@ impl Of {
 
     /// A plain bow on `string` stopped `up` semitones: at the size's
     /// plain speed and place, with the weight the string wants there
-    /// (a third more than its player's ordinary weight for that string,
-    /// times its impedance times the bow's speed over its place, the place
-    /// a share of the length that sounds).
+    /// (a third more than its player's ordinary weight times its
+    /// impedance times the bow's speed over its place, the place a share
+    /// of the length that sounds).
     fn plain(&self, string: usize, up: f32) -> Bow {
         let (speed, place) = (self.speed(0.25), self.place(0.105));
-        let heavy = self.size.wants(string) / Size::CELLO.wants(string);
+        let heavy = self.size.player.weight / Size::CELLO.player.weight;
         let weight = 1.1 * heavy * self.size.z(string) * speed * 2f32.powf(-up / 12.0) / place;
         self.bow(string as f32, weight, speed, place)
     }
@@ -189,8 +198,8 @@ fn a_string_under_a_well_drawn_bow_sounds_its_note_and_slips_once_a_period(of: &
 
 /// The weights a string takes are bounded both ways (Schelleng): under a
 /// bow far too light the string lets go more than once a period, and
-/// under one far too heavy the note is dragged off its pitch by a
-/// semitone or more, or never starts.
+/// under one far too heavy the note is dragged off its pitch (by a
+/// semitone or more, on every size but the bass), or never starts.
 fn a_bow_too_light_or_too_heavy_loses_the_note(of: &Of) {
     let hz = of.size.hz(2);
     let (speed, place) = (of.speed(0.2), of.place(0.11));
@@ -207,7 +216,10 @@ fn a_bow_too_light_or_too_heavy_loses_the_note(of: &Of) {
         let (pull, ..) = stroke(&mut cello, 2, hz, of.bow(2.0, weight, speed, place), 1.0);
         let off = cents(pitch(last(&pull, 0.3), hz), hz);
         // (Or it is held so hard that it does not sound at all.)
-        assert!(off.is_nan() || off.abs() > 100.0, "{weight} N: {off} cents off");
+        assert!(
+            off.is_nan() || off.abs() > of.dragged,
+            "{weight} N: {off} cents off"
+        );
     }
 }
 
@@ -216,27 +228,37 @@ fn a_bow_too_light_or_too_heavy_loses_the_note(of: &Of) {
 /// the cello, G3 on the D string (the open G's octave) leaves 6 dB more,
 /// from 0.2 s to 0.6 s after, than F sharp a semitone under it, which no
 /// open string shares; on each size, the octave of one open string played
-/// on the string above it, against the semitone under.
+/// on the string above it, against the semitone under. And what is left
+/// is that open string: it goes on pulling the bridge three times as hard
+/// after the note it shares as after the other.
 fn an_open_string_rings_with_a_note_that_shares_its_partial(of: &Of) {
     let on = of.rung + 1;
     let rung = |hz: f32| {
         let mut cello = of.cello(1);
         let up = 12.0 * (hz / of.size.hz(on)).log2();
-        let (.., heard) = stroke(&mut cello, on, hz, of.plain(on, up), 1.0);
-        let level = rms(last(&heard, 0.3));
+        let (pull, _, heard) = stroke(&mut cello, on, hz, of.plain(on, up), 1.0);
+        let (level, pulled) = (rms(last(&heard, 0.3)), rms(last(&pull, 0.3)));
         // (The bow lifts; the finger rests on its string a moment, which
         // stills it, and lifts.)
         let mut hand = stopped(&cello, on, hz);
         hand.stops[on][0].firm = 0.3;
         left(&mut cello, &hand, 0.05);
-        let rest = left(&mut cello, &Hand::OFF, 0.6);
-        rms(&rest[(0.15 * R) as usize..]) / level
+        let (rest, open) = take2((0.6 * R) as usize, || {
+            let heard = cello.run(&Bow::UP, &Hand::OFF)[0];
+            (heard, cello.felt(of.rung).2)
+        });
+        let after = (0.15 * R) as usize;
+        (rms(&rest[after..]) / level, rms(&open[after..]) / pulled)
     };
     let octave = 2.0 * of.size.hz(of.rung);
     let (shared, alone) = (rung(octave), rung(octave * 2f32.powf(-1.0 / 12.0)));
     assert!(
-        shared > of.more * alone,
-        "the octave leaves {shared}, the semitone under it {alone}"
+        shared.0 > of.more * alone.0,
+        "the octave leaves {shared:?}, the semitone under it {alone:?}"
+    );
+    assert!(
+        shared.1 > 3.0 * alone.1,
+        "the octave leaves {shared:?}, the semitone under it {alone:?}"
     );
 }
 
