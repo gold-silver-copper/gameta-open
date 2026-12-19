@@ -241,7 +241,7 @@ fn main() -> ExitCode {
                     }
                     c.1 = slip;
                 }
-                if felt_n % 441 == 0 {
+                if felt_n.is_multiple_of(441) {
                     println!("{:6.3} speed {:6.3} force {:5.2} place {:.3} angle {:5.2} | weight {:4.2} {:4.2} {:4.2} {:4.2} | lettings-go {} {} {} {}", felt_n as f32 / (RATE * OVER as f32), b.speed, b.force, b.place, b.angle / 0.25 + 1.5, w[0], w[1], w[2], w[3], starts[0].0, starts[1].0, starts[2].0, starts[3].0);
                     for c in &mut starts {
                         c.0 = 0;

@@ -121,7 +121,7 @@ fn a_string_under_a_well_drawn_bow_sounds_its_note_and_slips_once_a_period() {
 /// The weights a string takes are bounded both ways (Schelleng): under a
 /// bow far too light the string lets go more than once a period, and
 /// under one far too heavy the note is dragged off its pitch by a
-/// semitone or more.
+/// semitone or more, or never starts.
 #[test]
 fn a_bow_too_light_or_too_heavy_loses_the_note() {
     let hz = Cello::open(2);
@@ -137,7 +137,8 @@ fn a_bow_too_light_or_too_heavy_loses_the_note() {
         let mut cello = Cello::new(R, 1);
         let (pull, ..) = stroke(&mut cello, 2, hz, bow(2.0, weight, 0.2, 0.11), 1.0);
         let off = cents(pitch(last(&pull, 0.3), hz), hz);
-        assert!(off.abs() > 100.0, "{weight} N: {off} cents off");
+        // (Or it is held so hard that it does not sound at all.)
+        assert!(off.is_nan() || off.abs() > 100.0, "{weight} N: {off} cents off");
     }
 }
 
