@@ -839,6 +839,58 @@ fn a_note_slurred_to_the_last_goes_on_without_a_gap_or_a_bite() {
     }
 }
 
+/// A note slurred on from one still held ([`Bowed::slur`]) is that note's
+/// bow going on, however far the next note is and whichever string it is
+/// on: on every size, more than an octave up and down onto the string
+/// below, it lands in tune, never drops out through the change (no
+/// window of it 6 dB under the softer of the two notes) and does not
+/// burst (over 4 kHz, no more than 4 dB over the brighter). With no note
+/// held it is a long note begun afresh, sample for sample.
+#[test]
+fn a_slur_takes_a_held_note_over_by_any_step_onto_any_string() {
+    let over = |x: &[f32], f: f32| {
+        let mut hp = Biquad::highpass(R, f, 0.7);
+        x.iter().map(|v| hp.run(*v)).collect::<Vec<f32>>()
+    };
+    for (name, patch) in FAMILY {
+        // (On the second string: an octave and a third over it is two
+        // strings up, a fifth under it the open string below.)
+        let a = patch.range().0 + 9.0;
+        for b in [a + 16.0, a - 9.0] {
+            let mut strings = Bowed::new(R, still(patch), 7);
+            // (Held far longer than it is left to sound: the slur ends it.)
+            strings.play(Bowing::Long, hz(a), 0.6, (5.0 * R) as u64, None);
+            let mut x = take((0.6 * R) as usize, || strings.run());
+            strings.slur(hz(b), 0.6, ((0.8 * R) as u64, 0), None);
+            x.extend(take((0.8 * R) as usize, || strings.run()));
+            let off = cents(span(&x, 1.0, 1.35), hz(b));
+            assert!(off.abs() < 15.0, "{name} {a} to {b}: {off:.0} cents off");
+            // (The first note is gone: the bow is on one string.)
+            let left = tone(span(&x, 1.0, 1.35), R, hz(a)) / tone(span(&x, 1.0, 1.35), R, hz(b));
+            assert!(left < 0.2, "{name} {a} to {b}: the first note still at {left:.2}");
+            let long = (0.01 * R).max(3.0 * R / hz(a.min(b))) as usize;
+            let windows = |x: &[f32]| x.chunks(long).map(rms).collect::<Vec<f32>>();
+            let (first, second) = (rms(span(&x, 0.3, 0.58)), rms(span(&x, 1.0, 1.3)));
+            let change = windows(span(&x, 0.58, 0.8));
+            let least = change.iter().fold(f32::MAX, |m, v| m.min(*v));
+            let dip = amp_db(least / first.min(second));
+            assert!(dip > -6.0, "{name} {a} to {b}: {dip:.1} dB");
+            let high = over(&x, 4000.0);
+            let steady = rms(span(&high, 0.3, 0.58)).max(rms(span(&high, 1.0, 1.3)));
+            let burst = windows(span(&high, 0.6, 0.75));
+            let most = burst.iter().fold(0.0f32, |m, v| m.max(*v));
+            let burst = amp_db(most / steady);
+            assert!(burst < 4.0, "{name} {a} to {b}: {burst:.1} dB over 4 kHz");
+        }
+        let n = (0.3 * R) as usize;
+        let mut slurred = Bowed::new(R, patch, 7);
+        slurred.slur(hz(a), 0.6, ((0.2 * R) as u64, 0), None);
+        let mut fresh = Bowed::new(R, patch, 7);
+        fresh.play(Bowing::Long, hz(a), 0.6, (0.2 * R) as u64, None);
+        assert_eq!(take(n, || slurred.run()), take(n, || fresh.run()), "{name}");
+    }
+}
+
 /// Every player has a vibrato of their own: two violins (two seeds) on
 /// one held note rock it each at their own speed and place in the
 /// turn, so the pitch of the one does not follow the other's (their

@@ -889,6 +889,25 @@ impl Bowed {
         self.stroke(bowing, hz, vel, (hold, gesture, age), tag);
     }
 
+    /// A long note at `hz` slurred on from the note the bow is drawing
+    /// now, however much longer that note was to be held: its time ends
+    /// here, the bow goes on and the finger (or the string) changes, as
+    /// for a long note written to start where the last ends. Any step,
+    /// up or down, onto any string. Where no bow is drawing a note (none
+    /// held, a pluck, a short stroke), or the note is the one already
+    /// sounding, it is a long note begun afresh. `hold`, `span` and `tag`
+    /// as [`Bowed::play_from`]'s.
+    pub fn slur(&mut self, hz: f32, vel: f32, (hold, span): (u64, u64), tag: Option<Tag>) {
+        let join = self.hand.join.max(1);
+        let drawing = (self.players.iter_mut())
+            .filter(|p| p.hold > 0 && p.arm == Arm::Drawn)
+            .max_by_key(|p| p.age);
+        if let Some(p) = drawing {
+            p.hold = p.hold.min(join);
+        }
+        self.play_from(Bowing::Long, hz, vel, (hold, span, 0), tag);
+    }
+
     /// The finger that stops the note tagged `tag` slides to `to`
     /// semitones from where the note began (0: back there), to be there
     /// in `over` samples: never under the string's open pitch nor over
