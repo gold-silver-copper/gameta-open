@@ -81,7 +81,7 @@ impl View {
         let (deck_w, kit_w, part_w) = if decks == 0 && others > 0 {
             let each = (r.width.saturating_sub(fixed) / others)
                 .saturating_sub(1)
-                .clamp(6, 20);
+                .clamp(6, 28);
             (0, each, each)
         } else {
             let wide = fixed + decks * 21 + others * 7 <= r.width;
@@ -156,7 +156,7 @@ impl View {
                 match moves.next() {
                     Some(m) if m.from >= from - 1e-9 => vec![(m.code.clone(), move_rgb(m.kind))],
                     Some(m) => vec![("│".into(), move_rgb(m.kind))],
-                    None if sheet.moves.is_empty() && step % STEPS == 0 => {
+                    None if sheet.moves.is_empty() && step.is_multiple_of(STEPS) => {
                         let changes = sheet.bar_changes(step / STEPS);
                         if let Some(first) = changes.entered.first() {
                             let label = match changes.entered.len() {

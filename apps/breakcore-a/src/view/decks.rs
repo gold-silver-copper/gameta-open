@@ -233,9 +233,11 @@ impl View {
         let label_w = if r.width >= 90 { 22 } else { 15 };
         if !sheet.tapes.is_empty() {
             let n = sheet.tapes.len() as u16;
-            let each = (r.height / n.max(1)).clamp(1, 10);
+            let base = r.height / n.max(1);
+            let rem = r.height % n.max(1);
             let mut y = r.y;
             for (d, tape) in sheet.tapes.iter().enumerate() {
+                let each = (base + u16::from((d as u16) < rem)).max(1);
                 if y + each > r.bottom() {
                     break;
                 }
@@ -284,9 +286,12 @@ impl View {
             return;
         }
         let (from, to, sec_name) = self.lane_window();
-        let each = (r.height / parts.len() as u16).clamp(1, 10);
+        let n = parts.len() as u16;
+        let base = r.height / n.max(1);
+        let rem = r.height % n.max(1);
         let mut y = r.y;
         for (d, voice) in parts.iter().enumerate() {
+            let each = (base + u16::from((d as u16) < rem)).max(1);
             if y + each > r.bottom() {
                 break;
             }

@@ -25,6 +25,7 @@ pub mod pick;
 pub mod tracker;
 mod why;
 
+#[cfg(test)]
 pub use cells::Panels;
 use crate::genre::{self, GenreId, PartKind, Sheet, Tune};
 use pattern::settings::{Kind, Value};
