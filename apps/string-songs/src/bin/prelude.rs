@@ -393,6 +393,10 @@ const ATTACK: (f32, f32) = (0.4, 0.4);
 /// (`dsp::BowedPatch::sympathy`).
 const SYMPATHY: f32 = 0.25;
 
+/// How fast the held notes are rocked against the cello's own vibrato: a
+/// little slower, as a cellist's is on a long note.
+const ROCK: f32 = 0.9;
+
 /// The cello's open strings: a note on one has no finger to rock or to
 /// land a shade off.
 const OPEN: [f32; 4] = [36.0, 43.0, 50.0, 57.0];
@@ -476,8 +480,10 @@ fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
         } else {
             ATTACK.0 + ATTACK.1 * full
         };
+        // The held note's vibrato is slower and wider than the hand's own.
+        let rock = if alone && len >= 3 { ROCK } else { 1.0 };
         let hit = if i == 0 {
-            Bow::at(pitch).attack(attack.clamp(0.25, 4.0))
+            Bow::at(pitch).attack(attack.clamp(0.25, 4.0)).rocked(rock)
         } else {
             Bow::at(pitch).slurred()
         };
@@ -503,7 +509,8 @@ fn chord(s: &mut SongBuilder, cello: NodeRef<Strings>) {
             (sixteenths(2 * len / 3), -2.0),
             (end, -9.0),
         ]);
-        let note = Note::new(sixteenths(at + start), end, Bow::at(pitch).attack(1.5))
+        let hit = Bow::at(pitch).attack(1.5).rocked(ROCK);
+        let note = Note::new(sixteenths(at + start), end, hit)
             .velocity(bow_speed(level(0.95)))
             .curve(Strings::GAIN, dies)
             .curve(Strings::FORCE, Curve::constant(1.2))

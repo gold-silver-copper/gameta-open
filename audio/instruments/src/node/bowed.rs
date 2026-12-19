@@ -6,7 +6,8 @@
 //! **Hit:** a [`Bow`]: a pitch, how it is bowed ([`Bowing`]: a long
 //! stroke, staccato, tremolo, pizzicato, near the bridge, over the
 //! fingerboard, a slide along the string) and whether it is slurred on
-//! from the note before ([`Bow::slurred`]).
+//! from the note before ([`Bow::slurred`]), how its stroke starts
+//! ([`Bow::attack`]) and how fast its vibrato is ([`Bow::rocked`]).
 //!
 //! **Ownership:** the shape's, a voice a note. A slurred note takes over
 //! the latest note still held (write that note to last a little past the
@@ -94,13 +95,15 @@ impl BowedPreset {
 /// note began goes on), and how its stroke starts against a plain one (1):
 /// under 1 the bow is laid on that many times as gently (a quarter at the
 /// least), over 1 it starts that many times as fast and bites (four at the
-/// most). A slurred note has no start of its own.
+/// most). A slurred note has no start of its own. And how fast the finger
+/// rocks it against the player's own vibrato (1): half as fast to twice.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bow {
     pub pitch: f32,
     pub bowing: Bowing,
     pub slur: bool,
     pub attack: f32,
+    pub rock: f32,
 }
 
 impl Bow {
@@ -111,6 +114,16 @@ impl Bow {
             bowing: Bowing::Long,
             slur: false,
             attack: 1.0,
+            rock: 1.0,
+        }
+    }
+
+    /// The same note, its vibrato `times` as fast as the player's own (a
+    /// half to twice); how wide it is is the note's `VIBRATO`.
+    pub const fn rocked(self, times: f32) -> Bow {
+        Bow {
+            rock: times,
+            ..self
         }
     }
 
@@ -188,7 +201,10 @@ song::kind!(Strings {
     },
     make: |s, prep| Voices::new(s, prep),
     playable: |b| {
-        b.pitch.is_finite() && (0.0..=127.0).contains(&b.pitch) && (0.25..=4.0).contains(&b.attack)
+        b.pitch.is_finite()
+            && (0.0..=127.0).contains(&b.pitch)
+            && (0.25..=4.0).contains(&b.attack)
+            && (0.5..=2.0).contains(&b.rock)
     },
     plays: |s, b| {
         let (lo, hi) = s.preset.patch.range();
@@ -280,12 +296,14 @@ impl Player for BowPlayer {
         self.pitch = 0.0;
         let gate = (HELD, span, elapsed);
         self.bowed.onset(hit.attack);
+        self.bowed.rock(hit.rock);
         self.bowed
             .play_from(hit.bowing, dsp::hz(hit.pitch), vel, gate, Some(NOTE));
     }
 
     fn slide(&mut self, hit: &Bow, vel: f32, span: u64) {
         self.pitch = 0.0;
+        self.bowed.rock(hit.rock);
         self.bowed
             .slur(dsp::hz(hit.pitch), vel, (HELD, span), Some(NOTE));
     }

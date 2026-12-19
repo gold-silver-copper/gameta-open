@@ -1201,6 +1201,25 @@ fn a_bow_starts_as_its_hit_asks() {
             s.note(n, note(1, 0, 4_800, Bow::at(at).attack(attack)));
             assert!(s.build().is_err(), "{}: an attack of {attack}", preset.name);
         }
+        // (Its vibrato's speed the same way: a half to twice, and a note
+        // rocked at another speed is another sound where the row rocks.)
+        for rock in [0.2, 3.0, f32::NAN] {
+            let mut s = SongBuilder::new(map());
+            let n = s.add_as(NodeId(1), row);
+            s.note(n, note(1, 0, 4_800, Bow::at(at).rocked(rock)));
+            assert!(s.build().is_err(), "{}: a vibrato {rock} as fast", preset.name);
+        }
+        if preset.patch.vibrato > 0.0 {
+            let held = |hit: Bow| {
+                let song = solo(row, |s, n| s.note(n, note(1, 0, ms(1.5) as i64, hit)));
+                play(&song, ms(1.5))
+            };
+            assert_differ(
+                &held(Bow::at(at).rocked(0.6)),
+                &held(Bow::at(at)),
+                &format!("{}: a slower vibrato", preset.name),
+            );
+        }
     }
 }
 
