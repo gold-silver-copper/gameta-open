@@ -65,7 +65,8 @@ const SPECTRUM: &str = "nearest hard section and quiet one, spectrum over the to
 const ARRIVAL: &str = "arrival, two bars in over the last bar before (mean)";
 const UNSTEADY: &str = "low end unsteady beat to beat, hard sections (mean)";
 const RECORD: &str = "strokes landed less null, decks as a record";
-const PAIRS: &str = "hard and quiet sections no further apart in spectrum than their own halves";
+const STROKE: &str = "kick and sub at a kick's stroke, over the louder alone (tenth percentile)";
+const PAIRS: &str = "hard and quiet sections no further apart in spectrum than the steadier's halves";
 
 /// (A lateness under 0 is a part of a bar: -24, a 24th.)
 static FAULTS: [Fault; 7] = [
@@ -80,6 +81,7 @@ static FAULTS: [Fault; 7] = [
         marks: &[
             "kick and sub together (median)",
             "kick and sub fighting",
+            STROKE,
             UNSTEADY,
         ],
     },
@@ -142,6 +144,8 @@ struct Stems {
     decks: Vec<Deck>,
     /// The decks' sum.
     breaks: Vec<f32>,
+    /// Every other part together: what is neither kick, sub nor break.
+    rest: Vec<f32>,
     /// What could not be rendered, and why.
     notes: Vec<String>,
 }
@@ -151,6 +155,7 @@ struct Stems {
 struct StemTicks {
     kick: Vec<Tick>,
     sub: Vec<Tick>,
+    rest: Vec<Tick>,
     decks: Vec<Vec<Tick>>,
     plain: Vec<Option<Vec<Tick>>>,
 }
@@ -240,11 +245,16 @@ impl Tally {
         share(self.landed, self.strokes) - share(self.null, self.strokes)
     }
 
+    /// How far off its grid a rise is, either way (ms, the median).
+    fn off(&self) -> f64 {
+        middle(&self.lags.iter().map(|l| l.abs()).collect::<Vec<f64>>())
+    }
+
     fn said(&self) -> String {
         format!(
             "{} strokes of {} moves: landed {:.0} %, soft {:.0} %, the points between {:.0} %; \
              landed less null {:+.0} points; where a rise is found it is {:+.1} ms from the \
-             grid (median); the rise {:.1} dB (median)",
+             grid (median), {:.1} ms off it either way (median); the rise {:.1} dB (median)",
             self.strokes,
             self.moves,
             share(self.landed, self.strokes),
@@ -252,6 +262,7 @@ impl Tally {
             share(self.null, self.strokes),
             self.less_null(),
             middle(&self.lags),
+            self.off(),
             middle(&self.sizes),
         )
     }
@@ -374,6 +385,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
     let rate = RATE as f32;
     let bpm = score.chart.bpm.get();
     let bar = 240.0 / bpm * f64::from(rate);
+    let at = |bar: f64| measure::frame(bar, bpm, rate);
     let mono = teach::mono(&h.mix);
     let secs = sections(score, mono.len());
     let seconds = mono.len() as f64 / f64::from(rate);
@@ -466,7 +478,9 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
     r.say(
         "2 KICK AGAINST SUB (good: together at 0 dB or over, no eighth under -3 dB; the low \
          end steady beat to beat; with under 50 eighths where both sound there is nothing \
-         to judge and the marks are NaN)"
+         to judge and those marks are NaN. A cure of the low end is judged by the marks \
+         at a kick's stroke: they are read over every kick the score writes with a sub \
+         note under it, whatever the sound there has become)"
             .into(),
     );
     let eighth = (bar / 8.0).round() as usize;
@@ -520,6 +534,70 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
             );
         }
         None => r.say("  not read: this song has no kick and sub to render alone".into()),
+    }
+    if let Some(st) = &h.stems {
+        let kick = teach::band(&st.kick, rate, Some(30.0), Some(120.0));
+        let sub = teach::band(&st.sub, rate, Some(30.0), Some(120.0));
+        // (Where the score writes the notes of a part of a voice.)
+        let placed = |name: &str| -> Vec<(f64, f64)> {
+            (score.parts().iter())
+                .filter(|p| p.0 == name)
+                .filter_map(|(_, _, p)| match p {
+                    Part::Voiced { voice, .. } => Some(voice.placed()),
+                    _ => None,
+                })
+                .flatten()
+                .map(|(from, len, _)| (from.to_f64(), from.to_f64() + len.to_f64()))
+                .collect()
+        };
+        let subs = placed("sub");
+        let windows: Vec<(usize, usize)> = (placed("kick").iter())
+            .filter(|(k, _)| subs.iter().any(|(a, b)| *a < k + 0.125 && *b > *k))
+            .map(|(k, _)| (at(*k), at(k + 0.125)))
+            .collect();
+        let pair = teach::pair_levels(&kick, &sub, &windows);
+        let spread = {
+            let m = mean(&pair);
+            mean(&pair.iter().map(|x| (x - m).powi(2)).collect::<Vec<f64>>()).sqrt()
+        };
+        let tenth = if pair.is_empty() {
+            f64::NAN
+        } else {
+            teach::quantile(&pair, 0.1)
+        };
+        let (mut energy, mut frames) = (0.0f64, 0usize);
+        for s in secs.iter().filter(|s| s.hard) {
+            let both = teach::piece(&kick, s.a, s.b)
+                .iter()
+                .zip(teach::piece(&sub, s.a, s.b));
+            energy += both.map(|(a, b)| f64::from(a + b).powi(2)).sum::<f64>();
+            frames += s.b - s.a;
+        }
+        r.mark(
+            "kick strokes with a sub note under them",
+            pair.len() as f64,
+            "strokes",
+            1.0,
+        );
+        r.mark(
+            "kick and sub at a kick's stroke, over the louder alone (worst)",
+            least(&pair),
+            "dB",
+            1.0,
+        );
+        r.mark(STROKE, tenth, "dB", 1.0);
+        r.mark(
+            "kick and sub at a kick's stroke, over the louder alone (spread)",
+            spread,
+            "dB",
+            0.5,
+        );
+        r.mark(
+            "kick and sub's sum, 30 to 120 Hz, hard sections (mean level)",
+            teach::db(energy / frames.max(1) as f64),
+            "dBFS",
+            1.0,
+        );
     }
     let low = teach::band(&mono, rate, Some(30.0), Some(120.0));
     let mut unsteady = Vec::new();
@@ -655,10 +733,10 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
                 let ramp = teach::Weight::Ramp;
                 if p.hard != s.hard && p.weight != ramp && s.weight != ramp {
                     turned.push(d);
-                    if d.0 <= own_of(i).max(own_of(j)) {
+                    if d.0 <= own_of(i).min(own_of(j)) {
                         r.say(format!(
                             "  {} and {} are no further apart in spectrum ({:.1} dB) than \
-                             their own halves",
+                             the two halves of the steadier of them",
                             p.label, s.label, d.0
                         ));
                         inside += 1;
@@ -857,6 +935,43 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
             ));
         }
     }
+    let owns: Vec<f64> = of_kind("cut").iter().filter_map(|c| c.own).collect();
+    if !owns.is_empty() {
+        r.say(format!(
+            "  cut, on the deck that rests: level inside {:.1} dB (median), {:.1} (loudest) \
+             of {}",
+            middle(&owns),
+            most(&owns),
+            owns.len()
+        ));
+    }
+    if let Some(st) = &h.stems {
+        // (A cut that is not silent in the mix: which part sounds in it.)
+        for c in of_kind("cut") {
+            let loud = |x: Option<f64>| x.is_some_and(|l| l > teach::SILENT);
+            if !loud(c.reading) && !loud(c.also) {
+                continue;
+            }
+            let (a, b) = (at(c.bar + 1.0 / 64.0), at(c.bar + c.bars));
+            let mut by: Vec<(&str, f64)> = vec![
+                ("the kick", teach::level(&st.kick, a.min(b), b)),
+                ("the sub", teach::level(&st.sub, a.min(b), b)),
+                ("the other parts", teach::level(&st.rest, a.min(b), b)),
+            ];
+            by.extend((st.decks.iter()).map(|d| (d.name, teach::level(&d.sound, a.min(b), b))));
+            by.sort_by(|x, y| y.1.total_cmp(&x.1));
+            let said: Vec<String> = by.iter().map(|(n, l)| format!("{n} {l:.1}")).collect();
+            r.say(format!(
+                "    cut at bar {:.4} (resting: {}): the mix inside {:.1} dB, second half \
+                 {:.1}; alone, loudest first: {}",
+                c.bar,
+                c.deck.unwrap_or("no one deck"),
+                c.reading.unwrap_or(f64::NAN),
+                c.also.unwrap_or(f64::NAN),
+                said.join(", ")
+            ));
+        }
+    }
     for (what, least_good) in [("stop", -teach::STOP_FALL), ("gate", teach::GATE_DEPTH)] {
         let (here, away) = (readings(what), nulls(what));
         if here.is_empty() {
@@ -930,6 +1045,12 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         6.0,
     );
     r.mark(
+        "cut, level inside on the deck that rests (loudest)",
+        most(&owns),
+        "dB",
+        6.0,
+    );
+    r.mark(
         "barrage, decks' level inside (loudest)",
         most(&readings("barrage")),
         "dB",
@@ -974,8 +1095,8 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
             10.0,
         );
         r.mark(
-            &format!("stroke lag where a rise is found, {fit} (median)"),
-            middle(&t.lags),
+            &format!("stroke off its grid where a rise is found, {fit} (median)"),
+            t.off(),
             "ms",
             2.0,
         );
@@ -993,8 +1114,10 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
          bends within 40 ms of it. A tick where a break deck ticks and the same deck with \
          its edits taken off does not is an edit's click; where both tick it is a drum's \
          stroke or the chop's own edge and is passed; where only the kick ticks it is the \
-         kick's stroke and is passed; any other is a click. A minute is a minute of those \
-         sections)"
+         kick's stroke and is passed; any other is a click, the sub's or another part's \
+         where that part alone ticks there, and where no part alone does it is what the \
+         master makes of them (a flat top its clip leaves) or of their sum. A minute is a \
+         minute of those sections)"
             .into(),
     );
     let all = teach::ticks(&mono, rate);
@@ -1012,13 +1135,20 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
                 (false, _) => {}
             }
         }
-        match (edit, unknown, stroke, has(&h.ticks.kick, t), has(&h.ticks.sub, t)) {
-            (true, ..) => (true, "a break's edit"),
-            (_, true, ..) => (true, "a break (no deck with its edits off to set it against)"),
-            (_, _, true, ..) => (false, "a break's own stroke"),
-            (_, _, _, true, _) => (false, "the kick's stroke"),
-            (_, _, _, _, true) => (true, "the sub"),
-            _ => (true, "another part, or the mix"),
+        if edit {
+            (true, "a break's edit")
+        } else if unknown {
+            (true, "a break (no deck with its edits off to set it against)")
+        } else if stroke {
+            (false, "a break's own stroke")
+        } else if has(&h.ticks.kick, t) {
+            (false, "the kick's stroke")
+        } else if has(&h.ticks.sub, t) {
+            (true, "the sub")
+        } else if has(&h.ticks.rest, t) {
+            (true, "another part")
+        } else {
+            (true, "no part alone (the master's doing, or a sum's)")
         }
     };
     let mut passed: BTreeMap<&str, usize> = BTreeMap::new();
@@ -1170,6 +1300,7 @@ fn read_stems(stems: Option<&Stems>, rate: f32) -> StemTicks {
     StemTicks {
         kick: teach::ticks(&s.kick, rate),
         sub: teach::ticks(&s.sub, rate),
+        rest: teach::ticks(&s.rest, rate),
         decks: (s.decks.iter())
             .map(|d| teach::ticks(&d.sound, rate))
             .collect(),
@@ -1279,11 +1410,13 @@ fn stems<G: Group>(score: &Score<G>) -> Result<Option<Stems>, String> {
             *b += d;
         }
     }
+    let rest = only(&|n| !(n == "kick" || n == "barrage" || n == "sub" || n.ends_with("break")))?;
     Ok(Some(Stems {
         kick,
         sub,
         decks,
         breaks,
+        rest,
         notes,
     }))
 }
@@ -1292,7 +1425,7 @@ fn stems<G: Group>(score: &Score<G>) -> Result<Option<Stems>, String> {
 fn everywhere(h: &mut Heard, f: impl Fn(&mut Vec<f32>, usize)) {
     f(&mut h.mix, 2);
     if let Some(s) = &mut h.stems {
-        for x in [&mut s.kick, &mut s.sub, &mut s.breaks] {
+        for x in [&mut s.kick, &mut s.sub, &mut s.breaks, &mut s.rest] {
             f(x, 1);
         }
         for d in &mut s.decks {
@@ -1445,6 +1578,7 @@ fn plant<G: Group>(
             };
             later(&mut h.ticks.kick);
             later(&mut h.ticks.sub);
+            later(&mut h.ticks.rest);
             h.ticks.decks.iter_mut().for_each(later);
             h.ticks.plain.iter_mut().flatten().for_each(later);
             format!(
@@ -1585,6 +1719,7 @@ fn judge<G: Group>(
     {
         write("stem-kick.wav", &s.kick, 1)?;
         write("stem-sub.wav", &s.sub, 1)?;
+        write("stem-other-parts.wav", &s.rest, 1)?;
         for d in &s.decks {
             let name = d.name.replace(' ', "-");
             write(&format!("stem-{name}.wav"), &d.sound, 1)?;

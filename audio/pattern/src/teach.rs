@@ -280,6 +280,27 @@ pub fn fight(kick: &[f32], sub: &[f32], window: usize) -> Fight {
     }
 }
 
+/// What a kick and a sub make together over each of `windows` (samples
+/// `from..to` of both, each alone, in the band read): the level of their
+/// sum less the level of the louder of the two alone (dB). Two alike in
+/// step read +6; a sub that is silent or far under reads 0 (the kick is
+/// all there is); two against each other read under 0, without bound.
+/// No window is left out, whatever is in it: where the windows are the
+/// score's (each kick stroke with a sub note under it), the same strokes
+/// are read whatever a change does to the sound, which is what a cure of
+/// the low end must be judged over ([`fight`] passes over a window where
+/// one of the two has been ducked, the very window a duck changes).
+pub fn pair_levels(kick: &[f32], sub: &[f32], windows: &[(usize, usize)]) -> Vec<f64> {
+    (windows.iter())
+        .map(|(from, to)| {
+            let (k, s) = (piece(kick, *from, *to), piece(sub, *from, *to));
+            let both = k.iter().zip(s).map(|(a, b)| f64::from(a + b).powi(2));
+            let both = both.sum::<f64>() / k.len().max(1) as f64;
+            db(both) - db(power(k)).max(db(power(s)))
+        })
+        .collect()
+}
+
 /// How unsteady the low end is beat to beat: the spread (standard
 /// deviation, dB) of the levels of `low` (the lows of a mix) over beats of
 /// `beat` samples, of the beats where `whole` (the mix itself) is within
@@ -898,6 +919,10 @@ pub struct Claim {
     /// level just before it (dB; just before: as long as the move, an
     /// eighth of a bar at the least).
     pub drop: Option<f64>,
+    /// For a cut, the level inside it of the deck that rests (dB), where
+    /// the score says which: a cut is that deck's rest, and what else
+    /// sounds in the mix through it is another part's.
+    pub own: Option<f64>,
     /// For a stop or a gate, the same reading of the same deck over the
     /// same part of a bar one or two bars away, where no move is
     /// published: what a slice left alone reads.
@@ -921,6 +946,7 @@ fn makes(what: Gesture, e: &Edit) -> bool {
         (Gesture::Reverse, Edit::Reverse)
             | (Gesture::Stop, Edit::Brake(_))
             | (Gesture::Gate { .. }, Edit::Gate { .. })
+            | (Gesture::Cut, Edit::Rest)
             | (
                 Gesture::Stutter { .. } | Gesture::Roll { .. },
                 Edit::Strike { .. }
@@ -1013,7 +1039,8 @@ fn strikes<G: Group>(
 /// read on the deck the score says plays it: on the decks' sum where it
 /// does not say, on the mix where there are no decks), all at `rate`.
 /// Nothing is judged here; what is read is: of a cut, the mix's level
-/// inside it, its second half's, and its drop from just before; of a
+/// inside it, its second half's, its drop from just before, and the
+/// level inside it of the deck that rests; of a
 /// barrage, the same of the decks' sum; of a stop, its deck's [`fall`]
 /// and the fall of the same part of a bar with no move in it; of a gate,
 /// its [`gate_depth`] and the same gate laid over a bar with no move in
@@ -1103,6 +1130,7 @@ pub fn claims<G: Group>(
                 reading: None,
                 also: None,
                 drop: None,
+                own: None,
                 null: None,
                 strokes: Vec::new(),
             };
@@ -1115,7 +1143,12 @@ pub fn claims<G: Group>(
                 )
             };
             match m.what {
-                Gesture::Cut => (out.reading, out.also, out.drop) = inside(mix),
+                Gesture::Cut => {
+                    (out.reading, out.also, out.drop) = inside(mix);
+                    out.own = (decks.iter())
+                        .find(|d| Some(d.0) == deck)
+                        .map(|d| level(d.1, past, b));
+                }
                 Gesture::Barrage if !decks.is_empty() => {
                     (out.reading, out.also, out.drop) = inside(all);
                 }
@@ -1298,6 +1331,29 @@ mod tests {
         );
         // (Where one of them is silent there is nothing to fight.)
         assert_eq!(fight(&kick, &scaled(&kick, 0.0), 4410).windows, 0);
+    }
+
+    #[test]
+    fn teach_a_pair_is_read_over_every_window_given() {
+        let n = 44_100;
+        let kick = sine(60.0, 0.5, n);
+        let windows: Vec<(usize, usize)> = (0..10).map(|k| (4410 * k, 4410 * (k + 1))).collect();
+        // (Alike and in step: twice the wave, 6 dB over either.)
+        let in_step = pair_levels(&kick, &kick, &windows);
+        assert!(in_step.iter().all(|x| (x - 6.02).abs() < 0.05), "{in_step:?}");
+        // (Against each other: nothing left.)
+        let against = pair_levels(&kick, &scaled(&kick, -1.0), &windows);
+        assert!(against.iter().all(|x| *x < -40.0), "{against:?}");
+        // (A sub ducked 20 dB under is still read, where `fight` passes
+        // over it: against the kick it takes a little off, in step it
+        // adds a little.)
+        let ducked = pair_levels(&kick, &scaled(&kick, -0.1), &windows);
+        assert_eq!(ducked.len(), 10);
+        assert!(ducked.iter().all(|x| (-1.5..0.0).contains(x)), "{ducked:?}");
+        assert_eq!(fight(&kick, &scaled(&kick, -0.1), 4410).windows, 0);
+        // (No sub at all: the kick is all there is.)
+        let alone = pair_levels(&kick, &scaled(&kick, 0.0), &windows);
+        assert!(alone.iter().all(|x| x.abs() < 1e-6), "{alone:?}");
     }
 
     #[test]
