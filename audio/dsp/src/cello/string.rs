@@ -1,4 +1,4 @@
-//! One string of the cello: the waves on it, and what touches it.
+//! One string of the cello (or of another of its family): the waves on it, and what touches it.
 //!
 //! The string is two lines of velocity waves, one running from the bridge
 //! to the nut and one back, each a sample of travel a place. Whatever
@@ -32,11 +32,6 @@ use std::f32::consts::TAU;
 const STIFF: usize = 4;
 /// Fingers a string may have on it at once (one landing as one lifts).
 pub const STOPS: usize = 2;
-/// Above this (Hz) a string loses its partials fast: what its windings
-/// and its core rub away. (Without it a string that starts badly goes on
-/// letting go of the hair twice a period for as long as it is bowed; with
-/// it the second slip dies in a few periods, as on a cello.)
-const TOP: f32 = 4500.0;
 /// What a nut gives back of a wave.
 const NUT: f32 = 0.998;
 /// A finger pressed as hard as a finger presses: its damping over twice
@@ -177,14 +172,19 @@ pub struct Hair {
 
 /// What a string is: its open pitch (Hz), its wave impedance (kg/s), how
 /// long it rings open at its own pitch and at 2 kHz (seconds to -60 dB,
-/// its own losses alone, the body's apart), and its stiffness (the B of
-/// its partials, open).
+/// its own losses alone, the body's apart), its stiffness (the B of its
+/// partials, open), and its top: above this (Hz) it loses its partials
+/// fast, what its windings and its core rub away. (Without that a string
+/// that starts badly goes on letting go of the hair twice a period for as
+/// long as it is bowed; with it the second slip dies in a few periods, as
+/// on a cello.)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Strung {
     pub hz: f32,
     pub z: f32,
     pub ring: (f32, f32),
     pub stiff: f32,
+    pub top: f32,
 }
 
 #[derive(Clone)]
@@ -200,7 +200,7 @@ pub struct Str {
     gain: f32,
     a: f32,
     lp: f32,
-    /// Its top ([`TOP`]): two more low-passes, their coefficient and states.
+    /// Its top ([`Strung::top`]): two more low-passes, their coefficient and states.
     a2: f32,
     lp2: (f32, f32),
     /// Its stiffness: the allpasses' coefficient and state.
@@ -286,7 +286,7 @@ impl Str {
             gain,
             a,
             lp: 0.0,
-            a2: 1.0 - (-TAU * TOP.min(0.45 * rate) / rate).exp(),
+            a2: 1.0 - (-TAU * made.top.min(0.45 * rate) / rate).exp(),
             lp2: (0.0, 0.0),
             ap,
             turned: [(0.0, 0.0); STIFF],
