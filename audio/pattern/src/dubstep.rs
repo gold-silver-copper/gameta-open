@@ -334,7 +334,9 @@ impl Style {
 }
 
 /// Move the vowel and drive together at figure boundaries. Hold each
-/// target to the next boundary, then cross over in a 128th of a bar.
+/// target to the next boundary. On a change into sixteenths the first
+/// opening is eased in from shut, reaching full depth at the crest, so
+/// neither the mouth nor the drive snaps open at the faster attack.
 fn articulate(
     style: Style,
     start: Q,
@@ -343,6 +345,7 @@ fn articulate(
 ) -> Result<(), Refused> {
     let (depth, fold, throat, drive, _) = style.voice();
     let mut last = None;
+    let mut previous_period = None;
     for &(at, period) in changes {
         let accent = if period == Rate::Half.period() {
             -1.0
@@ -362,16 +365,24 @@ fn articulate(
             throat - 0.16 * accent + 0.13 * reply,
             drive + 1.5 * accent,
         ];
-        for (line, (previous, v)) in lines
+        let quicken = period == Rate::Sixteenth.period() && previous_period != Some(period);
+        for (i, (line, (previous, v))) in lines
             .iter_mut()
             .zip(last.unwrap_or(target).into_iter().zip(target))
+            .enumerate()
         {
             if last.is_some() {
                 line.to(at, previous)?;
             }
-            line.reach(at, v, Q::ratio::<1, 128>())?;
+            if quicken && i == 0 {
+                line.reach(at, 0.0, EDGE)?;
+                line.to(at.plus(Q::ratio::<1, 32>())?, v)?;
+            } else {
+                line.reach(at, v, Q::ratio::<1, 32>())?;
+            }
         }
         last = Some(target);
+        previous_period = Some(period);
     }
     Ok(())
 }
@@ -559,7 +570,9 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                 echo_return.to(start, 0.0)?;
                 echo_return.to(s.sixteenth(5)?, 0.0)?;
                 echo_return.to(s.sixteenth(6)?, -96.0)?;
-                level.hold(s, -3.5, EDGE)?;
+                // Open the master in the silence before the downbeat,
+                // not on the attack. No sudden boost to a held voice.
+                level.to(s.span.to().minus(Q::ratio::<1, 32>())?, -3.5)?;
             }
             Sec::Drop(pass) => {
                 level.hold(s, pass as f32 * 1.25, EDGE)?;
