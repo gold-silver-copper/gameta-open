@@ -329,9 +329,14 @@ fn main() {
 
     println!();
     println!("WRITTEN GROOVES AT THEIR OWN TEMPOS");
+    let roller = Drummer {
+        gravity: true,
+        ..two_pedals.clone()
+    };
     for bpm in [170.0, 190.0, 210.0] {
         report("gravity", &drummer, &gravity(), bpm, true);
         report("gravity-two-pedals", &two_pedals, &gravity(), bpm, true);
+        report("gravity-two-pedals-and-the-roll", &roller, &gravity(), bpm, true);
     }
     for bpm in [60.0, 80.0] {
         report("doom", &drummer, &doom(), bpm, true);

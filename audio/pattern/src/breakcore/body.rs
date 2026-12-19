@@ -317,12 +317,19 @@ fn sane(loud: f64) -> f64 {
 /// What a stroke is worth to the bar: what is lost when it is left out.
 /// It goes as the stroke's energy, so the softest goes first; a backbeat
 /// (an accented snare) is worth more than everything else in a passage
-/// together.
+/// together. (In a passage a flam's grace note is worth [`GRACE`] more:
+/// see [`Performance::lost`].)
 pub fn worth(stroke: &Stroke) -> u64 {
     let loud = sane(stroke.loud);
     let backbeat = stroke.piece == Drum::Snare && loud >= 0.9;
     10 + (1000.0 * loud * loud).round() as u64 + if backbeat { 1_000_000 } else { 0 }
 }
+
+/// What a flam's grace note is worth over its own loudness: a stroke
+/// written an eighth or a quarter of a sixteenth ahead of a louder one on
+/// the same drum is kept before a stroke of the hat or the ride is (a
+/// drummer who cannot play both leaves the cymbal out, not the flam).
+pub const GRACE: u64 = 600;
 
 /// A scramble of 64 bits (SplitMix64's last step).
 fn mix(z: u64) -> u64 {
@@ -357,6 +364,11 @@ pub struct Drummer {
     pub lead: Side,
     /// Whether there is a second pedal on the kick for the weak foot.
     pub double: bool,
+    /// Whether it has the gravity roll: the stick sounds on its way up as
+    /// well as down, so a rebound costs the wrist no time: the hand is
+    /// round again a wrist stroke after the stroke it bounced off, not a
+    /// wrist stroke and a bounce after the rebound.
+    pub gravity: bool,
     /// How much it likes to put ghosts between the written strokes (0
     /// never, 1 wherever the weak hand has time), and how many of those it
     /// doubles into a drag (a share).
@@ -404,6 +416,7 @@ impl Drummer {
                 Side::Right
             },
             double: false,
+            gravity: false,
             ghosts: 0.5 * draw(2),
             drags: 0.3 * draw(3),
             weak: 0.86 + 0.10 * draw(4),
@@ -522,9 +535,15 @@ impl Drummer {
 
     /// The least time `limb` needs between a stroke on `from` (a rebound
     /// if `doubled`) and a stroke of the wrist on `to`, `tired` as it is
-    /// (seconds): its pace, or the way there if that is longer.
+    /// (seconds): its pace, or the way there if that is longer. After a
+    /// rebound the wrist is a bounce longer coming round; with the gravity
+    /// roll a bounce shorter, the rebound having been part of its way.
     pub fn least(&self, limb: Limb, (from, doubled): (Drum, bool), to: Drum, tired: f64) -> f64 {
-        let after = if doubled { self.bounce(limb) } else { 0.0 };
+        let after = match (doubled, self.gravity && !limb.foot()) {
+            (false, _) => 0.0,
+            (true, false) => self.bounce(limb),
+            (true, true) => -self.bounce(limb),
+        };
         (self.fastest(limb, tired) + after).max(self.travel(limb, from, to))
     }
 
@@ -598,6 +617,7 @@ impl Drummer {
                 loud: sane(s.loud),
                 tired: 0.0,
                 shut: false,
+                worth: worth(s),
                 wrote: *s,
             })
             .collect();
@@ -624,6 +644,15 @@ impl Drummer {
             then = n.at;
             n.tired = (2.0 * level - 1.0).clamp(0.0, 1.0);
             n.shut = hats.iter().any(|h| (h - n.at).abs() < HAT_FOOT);
+            let grace = strokes.iter().any(|m| {
+                m.step == n.wrote.step
+                    && together(m.piece, n.wrote.piece)
+                    && (1..=2).contains(&(m.late - n.wrote.late))
+                    && sane(m.loud) > n.loud
+            });
+            if grace {
+                n.worth += GRACE;
+            }
         }
         notes
     }
@@ -685,9 +714,8 @@ impl Drummer {
         let from = q.wrote.piece;
         let least = self.least(limb, (from, doubled), piece, n.tired);
         if double {
-            // A rebound: once, where the stroke fell, and only when there
-            // is no time for a stroke of the wrist.
-            let fits = !doubled && together(from, piece) && gap >= self.bounce(limb) && gap < least;
+            // A rebound: once, and where the stroke fell.
+            let fits = !doubled && together(from, piece) && gap >= self.bounce(limb);
             return fits.then(|| cost + 0.4 + 4.0 * (n.loud - REBOUND * q.loud).max(0.0));
         }
         if gap < least {
@@ -739,7 +767,7 @@ impl Drummer {
                     &mut next,
                     Node {
                         arms,
-                        lost: node.lost + worth(&n.wrote),
+                        lost: node.lost + n.worth,
                         cost: node.cost,
                         from,
                         did: None,
@@ -830,6 +858,7 @@ impl Drummer {
         let mut last: [Option<Last>; 2] = [None; 2];
         for (i, n) in notes.iter().enumerate() {
             let Some((side, double)) = taken(i) else {
+                out.lost += n.worth;
                 out.dropped.push(Dropped {
                     index: n.index,
                     stroke: n.wrote,
@@ -1030,6 +1059,8 @@ struct Note {
     /// A kick with a closed hat written near it: the weak foot is on the
     /// hat's pedal.
     shut: bool,
+    /// What is lost if it is left out.
+    worth: u64,
     wrote: Stroke,
 }
 
@@ -1168,6 +1199,10 @@ pub struct Performance {
     pub dropped: Vec<Dropped>,
     /// How tired the hands and the feet were at the end (0 to 1).
     pub tired: [f64; 2],
+    /// What leaving those out lost: the sum of their [`worth`], a flam's
+    /// grace note counted [`GRACE`] more. The plan is the one that makes
+    /// this least.
+    pub lost: u64,
 }
 
 impl Performance {
@@ -1331,9 +1366,6 @@ mod tests {
 
     const TEMPOS: [f64; 6] = [90.0, 120.0, 150.0, 180.0, 220.0, 260.0];
 
-    fn lost(p: &Performance) -> u64 {
-        p.dropped.iter().map(|d| worth(&d.stroke)).sum()
-    }
 
     /// No limb plays two strokes closer together than it can, and none
     /// plays a piece it cannot reach: with what the drummer adds, with one
@@ -1423,7 +1455,8 @@ mod tests {
             let mut before = 0;
             for bpm in &tempos {
                 let p = drummer.perform(&strokes, Clock::straight(*bpm));
-                let now = lost(&p);
+                let now = p.lost;
+                assert_eq!(now, p.dropped.iter().map(|d| worth(&d.stroke)).sum::<u64>());
                 assert!(now >= before, "at {bpm}: lost {now}, {before} slower");
                 for d in &p.dropped {
                     let backbeat = d.stroke.piece == Drum::Snare && d.stroke.loud >= 0.9;
@@ -1648,6 +1681,68 @@ mod tests {
                 .copied()
                 .collect();
             assert_eq!(kept, bare.played);
+        }
+    }
+
+    /// A flam written with a cymbal on the same beat is three strokes for
+    /// two hands: the cymbal goes, the flam stays, its grace note ahead.
+    #[test]
+    fn a_written_flam_is_kept() {
+        let strokes = [
+            s(16, Drum::Ride, 0.72),
+            Stroke {
+                late: 2,
+                ..s(16, Drum::Snare, 1.0)
+            },
+            Stroke {
+                late: 1,
+                ..s(16, Drum::Snare, 0.45)
+            },
+        ];
+        for seed in 1..=6u64 {
+            for bpm in [60.0, 80.0] {
+                let p = Drummer::new(seed).plain().perform(&strokes, Clock::straight(bpm));
+                assert_eq!(p.dropped.len(), 1);
+                assert_eq!(p.dropped[0].stroke.piece, Drum::Ride);
+                let main = p.played.iter().find(|x| x.from == Some(1)).unwrap();
+                let grace = p.played.iter().find(|x| x.from == Some(2)).unwrap();
+                assert_ne!(main.limb, grace.limb);
+                assert!(grace.at < main.at && grace.loud < main.loud);
+            }
+        }
+    }
+
+    /// The gravity roll: a drummer who has it plays the snare in
+    /// thirty-seconds at 190 whole, a stroke and its rebound to each turn
+    /// of the wrist, and no wrist turns faster for it; one who has not
+    /// leaves some out.
+    #[test]
+    fn the_gravity_roll() {
+        let mut strokes = roll(2, Drum::Snare, 0.72);
+        strokes.extend((0..32).map(|k| Stroke {
+            late: 4,
+            ..s(k, Drum::Snare, 0.45)
+        }));
+        let clock = Clock::straight(190.0);
+        for seed in 1..=4u64 {
+            let without = Drummer::new(seed).plain();
+            let with = Drummer {
+                gravity: true,
+                ..without.clone()
+            };
+            let p = with.perform(&strokes, clock);
+            assert!(p.dropped.is_empty(), "seed {seed} left out {}", p.dropped.len());
+            assert_eq!(p.faults(&with), 0);
+            assert!(!without.perform(&strokes, clock).dropped.is_empty());
+            for limb in Limb::ALL {
+                let wrist: Vec<f64> = (p.by(limb).filter(|x| !x.rebound))
+                    .map(|x| x.at)
+                    .collect();
+                for w in wrist.windows(2) {
+                    assert!(w[1] - w[0] >= with.fastest(limb, 0.0) - 1e-9);
+                }
+            }
+            assert!(p.played.iter().filter(|x| x.rebound).count() >= 30);
         }
     }
 
