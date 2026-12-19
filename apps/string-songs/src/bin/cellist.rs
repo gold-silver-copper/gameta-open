@@ -184,11 +184,9 @@ fn main() -> ExitCode {
     if !args.iter().any(|a| a == "--dry") {
         let mut room = dsp::reverb::Reverb::with_room(RATE, ROOM.0, ROOM.1);
         let send = 10f32.powf(ROOM.2 / 20.0);
-        for pair in samples.chunks_exact_mut(2) {
-            if let [l, r] = pair {
-                let [wl, wr] = dsp::Part::run(&mut room, [*l, *r]);
-                (*l, *r) = (*l + send * wl, *r + send * wr);
-            }
+        for [l, r] in samples.as_chunks_mut::<2>().0 {
+            let [wl, wr] = dsp::Part::run(&mut room, [*l, *r]);
+            (*l, *r) = (*l + send * wl, *r + send * wr);
         }
     }
     let peak = samples.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-9);
