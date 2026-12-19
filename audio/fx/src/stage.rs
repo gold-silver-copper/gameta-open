@@ -455,4 +455,58 @@ mod tests {
         assert!(got[frames - 4800..].iter().all(|y| *y == [0.0, 0.0]));
         assert!(got == rendered(&song, frames));
     }
+
+    /// A band of one through a desk: its strip sent to the room at -6 dB,
+    /// standing at `place`, on a desk with a stage for `places` (none: the
+    /// plain desk) whose reverb rings `decay` seconds.
+    fn desked(place: Option<[f32; 3]>, places: Option<&[[f32; 3]]>, decay: f32) -> Vec<[f32; 2]> {
+        use crate::desk::{Desk, Space, Staged, Track};
+        let mut s = builder();
+        let band = s.add(Band(1));
+        let space = Space {
+            decay,
+            ..Space::PLAIN
+        };
+        let settings = dsp::MasterSettings::BAND;
+        let desk = match places {
+            Some(places) => Desk::staged(&mut s, space, settings, Staged::live(), places, Some(300.0)),
+            None => Desk::with_master(&mut s, space, settings),
+        };
+        let track = Track {
+            room: Some(-6.0),
+            place,
+            ..Track::PLAIN
+        };
+        desk.track(&mut s, band.channels(0, 0), track);
+        rendered(&s.build().unwrap(), 200 * Q)
+    }
+
+    /// "A strip with a place sends to its player in the room, not to the
+    /// reverb": on a desk with a stage, what a placed strip's send comes
+    /// back as does not depend on the reverb at all, and is not what the
+    /// reverb gives; a strip with no place there is sent to the reverb as
+    /// on any desk.
+    #[test]
+    fn a_desks_stage_takes_the_sends_of_the_strips_that_have_a_place() {
+        let at = PLACES[0];
+        let placed = desked(Some(at), Some(&PLACES), 1.0);
+        assert!(placed == desked(Some(at), Some(&PLACES), 4.0));
+        let plain = desked(None, None, 1.0);
+        assert!(placed != plain);
+        assert!(plain != desked(None, None, 4.0));
+        assert!(plain == desked(None, Some(&PLACES), 1.0));
+        // (A place the stage has no player at is left to the reverb.)
+        assert!(plain == desked(Some([1.0, 1.0, 1.0]), Some(&PLACES), 1.0));
+    }
+
+    /// "With no places it is the desk `with_master` makes, node for node",
+    /// and a place on a desk with no stage says nothing.
+    #[test]
+    fn a_desk_with_no_stage_or_no_places_is_the_plain_desk() {
+        let plain = desked(None, None, 2.0);
+        assert!(plain.iter().any(|y| y[0] != 0.0));
+        assert!(plain == desked(None, Some(&[]), 2.0));
+        assert!(plain == desked(Some(PLACES[0]), None, 2.0));
+        assert!(plain == desked(Some(PLACES[0]), Some(&[]), 2.0));
+    }
 }

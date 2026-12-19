@@ -352,6 +352,7 @@ impl Band {
                     decay: style.room,
                     ..Space::PLAIN
                 },
+                stage: None,
                 room_low_cut: None,
                 echo_return: Line::new(),
                 room_return: Line::new(),

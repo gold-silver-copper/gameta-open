@@ -954,6 +954,7 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
         desk: Desk {
             master: MasterSettings::BAND,
             space,
+            stage: None,
             room_low_cut: Some(300.0),
             echo_return: Line::new(),
             room_return: Line::new(),

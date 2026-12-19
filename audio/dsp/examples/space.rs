@@ -683,19 +683,61 @@ fn response(x: &[f32], hz: f32) -> f64 {
     (re * re + im * im).sqrt()
 }
 
-/// The comb in `x` from 100 Hz to 5 kHz, read every 10 Hz: how far its
-/// middle nine tenths spread (dB), and how deep its deepest notch is under
-/// its middle (dB).
-fn ripple(x: &[f32]) -> (f64, f64) {
-    let mut levels: Vec<f64> = (10..=500)
-        .map(|k| 2.0 * db(response(x, 10.0 * k as f32)))
-        .collect();
+/// How far the middle nine tenths of `levels` (dB) spread, and how deep
+/// the lowest is under the middle one.
+fn spread(mut levels: Vec<f64>) -> (f64, f64) {
     levels.sort_by(f64::total_cmp);
     let at = |share: f64| {
-        let i = (share * (levels.len() - 1) as f64) as usize;
+        let i = (share * levels.len().saturating_sub(1) as f64) as usize;
         levels.get(i).copied().unwrap_or(0.0)
     };
     (at(0.95) - at(0.05), at(0.5) - at(0.0))
+}
+
+/// The comb in `x` from 100 Hz to 5 kHz, read every 10 Hz: its spread and
+/// its deepest notch (dB) as it is, and with its power evened over a third
+/// of an octave about each frequency, as an ear evens it.
+fn ripple(x: &[f32]) -> [(f64, f64); 2] {
+    // (From 80 Hz to 5.7 kHz, so the third of an octave about each end is
+    // all there.)
+    let powers: Vec<f64> = (8..=570)
+        .map(|k| response(x, 10.0 * k as f32).powi(2))
+        .collect();
+    let plain = (10..=500usize).filter_map(|k| powers.get(k - 8).map(|p| db(*p)));
+    let evened = (10..=500usize).filter_map(|k| {
+        let (low, high) = (k as f64 / 2f64.powf(1.0 / 6.0), k as f64 * 2f64.powf(1.0 / 6.0));
+        let band = powers.get(low.round() as usize - 8..=high.round() as usize - 8)?;
+        Some(db(band.iter().sum::<f64>() / band.len().max(1) as f64))
+    });
+    [spread(plain.collect()), spread(evened.collect())]
+}
+
+/// The tail alone against the formula, by octave: a click's tail in each
+/// band against what the room has left from where the tail begins.
+fn tail_by_band(stage: &Stage) {
+    let room = stage.room;
+    let mut space = make(stage, stage.at, 2, false);
+    let Some(from) = space.late_from() else {
+        return;
+    };
+    let longest = room.decay().iter().fold(0.0f32, |a, b| a.max(*b));
+    let n = ((1.6 * longest + 0.3) * RATE) as usize;
+    let heard = hear(&mut space, &[1.0], n);
+    let [late, _] = sides(&heard, |h| h.late);
+    println!("  the tail alone against the formula (the band its octave lies in):");
+    for (hz, k) in [(63.0f32, 0usize), (125.0, 0), (500.0, 1), (1000.0, 1), (2000.0, 1), (8000.0, 2)] {
+        let pick = |x: [f32; BANDS]| x.get(k).copied().unwrap_or(0.0);
+        let whole = f64::from(pick(room.reverberant()) / (1.0 - pick(room.absorbs())));
+        let left = whole * (-13.8155 * f64::from(from) / f64::from(pick(room.decay()))).exp();
+        let got = band_energy(&late, hz);
+        let time = fall_time(&left_from(&band(&late, hz), &band(&late, hz)));
+        println!(
+            "  {hz:6.0} Hz   {:6.2} dB   falls 60 dB in {:.3} s (the band's {:.3} s)",
+            db(got / left),
+            time.unwrap_or(0.0),
+            pick(room.decay())
+        );
+    }
 }
 
 /// The comb question: a part's first 40 ms as the pair alone hears it, as
@@ -724,7 +766,7 @@ fn comb() {
         ("lead", [3.0, 2.2, 1.4]),
         ("pad", [4.8, 4.2, 1.2]),
     ];
-    println!("  pair                 player    what is heard                          spread    deepest notch");
+    println!("  pair                 player    what is heard                          spread    deepest notch   evened over a third of an octave: spread, deepest");
     for (pair, mics) in pairs {
         for (who, at) in stand {
             let [left, _] = mics;
@@ -748,10 +790,70 @@ fn comb() {
                 ("dry + room without direct, 12 under", under(&rest, 0.25)),
             ];
             for (what, x) in rows {
-                let (spread, deepest) = ripple(&window(x));
-                println!("  {pair:<20} {who:<8}  {what:<36}  {spread:6.2} dB   {deepest:6.2} dB");
+                let [(wide, deep), (even_wide, even_deep)] = ripple(&window(x));
+                println!(
+                    "  {pair:<20} {who:<8}  {what:<36}  {wide:6.2} dB   {deep:6.2} dB    {even_wide:6.2} dB   {even_deep:6.2} dB"
+                );
             }
         }
+    }
+}
+
+/// The stage's return against the reverb's it would replace, for the
+/// same send: bursts of noise sent to the desk's room as the breakcore
+/// worlds set it (1.8 s, nothing under 300 Hz), and to an even stage
+/// without its direct sound (the live room, a crossed pair, nothing under
+/// 300 Hz of its return) from each place. How much louder the stage
+/// returns, and how much higher its peak: what its return is trimmed by.
+fn against_reverb() {
+    println!("the stage's return against the reverb's, for one send (live room, crossed pair, even, no direct):");
+    let mut noise = White::new(19);
+    let n = 8 * RATE as usize;
+    let burst = (0.5 * RATE) as usize;
+    let x: Vec<f32> = (0..n)
+        .map(|i| {
+            let v = noise.sample();
+            if i % burst < burst / 5 { 0.5 * v } else { 0.0 }
+        })
+        .collect();
+    let read = |stereo: &[f32]| {
+        let peak = stereo.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        (dsp::measure::loudness(stereo, RATE), amp_db(peak))
+    };
+    let mut reverb = dsp::Reverb::new(RATE);
+    reverb.set(&[1.8, 0.5, 0.8, 0.012, 0.5, 300.0, 0.0, 1.0]);
+    let old: Vec<f32> = x.iter().flat_map(|v| reverb.run([*v, *v])).collect();
+    let (old_loud, old_peak) = read(&old);
+    println!("  the reverb: {old_loud:.1} LUFS, peak {old_peak:.1} dB");
+    println!("  player    stage LUFS   peak      louder by   peak higher by");
+    let middle = [3.0, 1.0, 1.6];
+    let mics = Mic::crossed(middle, 0.17, 110.0);
+    let stand = [
+        ("drummer", [2.2, 3.2, 1.0]),
+        ("lead", [3.0, 2.2, 1.4]),
+        ("band", [1.4, 3.6, 1.2]),
+        ("pad", [4.8, 4.2, 1.2]),
+        ("riser", [3.0, 4.6, 2.0]),
+    ];
+    for (who, at) in stand {
+        let mut space = Space::new(RATE, Room::LIVE, mics, &[at], 2);
+        let mut cut = [Biquad::highpass(RATE, 300.0, 0.707); 2];
+        // (Both sides of the send into one input, raised by the distance.)
+        let trim = 2.0 * far(at, middle);
+        let new: Vec<f32> = x
+            .iter()
+            .flat_map(|v| {
+                let [l, r] = reflected(&space.heard(&[trim * v]));
+                let [cl, cr] = &mut cut;
+                [cl.run(l), cr.run(r)]
+            })
+            .collect();
+        let (loud, peak) = read(&new);
+        println!(
+            "  {who:<8}  {loud:6.1}      {peak:6.1} dB   {:6.1} LU    {:6.1} dB",
+            loud - old_loud,
+            peak - old_peak
+        );
     }
 }
 
@@ -790,6 +892,7 @@ fn main() {
         alikeness(&stage);
         join(&stage);
         places(&stage);
+        tail_by_band(&stage);
     }
     println!("\nLAWS: {held} of {all} hold");
     if !fault {
@@ -799,5 +902,7 @@ fn main() {
         cost();
         println!();
         comb();
+        println!();
+        against_reverb();
     }
 }

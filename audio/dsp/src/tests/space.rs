@@ -588,27 +588,38 @@ fn every_kind_of_place(room: Room, seed: u32) -> Vec<Stood> {
 /// the open, by a wall, in a corner, and with the pair in the corner too,
 /// what arrives either side of where the tail takes over is within 3 dB of
 /// what the formula says, in the lows and in the middle. All a place's
-/// reflections together are within 3 dB of the formula in the middle; in
-/// the lows, where the images of a room this size add in step, up to 6 dB
-/// over it and never 2 under.
+/// reflections together are within 3 dB of the formula in the middle. In
+/// the lows they are within 3 dB of it in the open, in a room whose lows
+/// are a diffuse field (its Schroeder frequency, `2000 sqrt(T / V)`,
+/// under 90 Hz: the two large rooms here); by a wall or in a corner, where
+/// the images add in step, and anywhere in a room whose lows are a few
+/// modes (the two smaller ones, 150 and 130 Hz), up to 6 dB over it and
+/// never 2 under.
 #[test]
 fn space_joins_its_tail_within_3_db_at_every_kind_of_place() {
     let rooms = [
         Room::LIVE,
         room([9.0, 7.0, 4.0], [0.15; BANDS]),
+        room([20.0, 15.0, 8.0], [0.2; BANDS]),
         Room::HALL,
     ];
-    for (room, seed) in rooms.into_iter().zip([37, 41, 43]) {
+    let mut held_close = 0;
+    for (room, seed) in rooms.into_iter().zip([37, 41, 53, 43]) {
+        let diffuse = 2000.0 * (room.decay()[0] / room.volume()).sqrt() < 90.0;
         for (kind, mics, at) in every_kind_of_place(room, seed) {
             for (k, name) in ["lows", "middle"].into_iter().enumerate() {
                 let (all, step) = place_against_formula(room, mics, at, k);
                 let said = format!("{:?}, {kind} at {at:?}, the {name}", room.size);
                 assert!(step.abs() < 3.0, "{said}: a step of {step} dB");
-                let allowed = if k == 0 { -2.0..6.0 } else { -3.0..3.0 };
+                let wide = k == 0 && (kind != "in the open" || !diffuse);
+                held_close += usize::from(k == 0 && !wide);
+                let allowed = if wide { -2.0..6.0 } else { -3.0..3.0 };
                 assert!(allowed.contains(&all), "{said}: {all} dB off the formula");
             }
         }
     }
+    // (The open places of the two large rooms were held to 3 dB.)
+    assert_eq!(held_close, 12);
 }
 
 /// Where the laws stop: a booth (2 by 1.5 by 2.2 m, a mean free path of

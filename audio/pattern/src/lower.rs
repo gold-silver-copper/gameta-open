@@ -251,6 +251,35 @@ fn ride(
     Ok(())
 }
 
+/// Where the players of a score's strips stand, in the score's order (its
+/// buses, then its parts), each place once: the stage's inputs.
+fn places<G: Group>(score: &Score<G>) -> Vec<[f32; 3]> {
+    let of = |o: &Out| match o {
+        Out::Strip(st) => st.track.place,
+        Out::Bus { .. } => None,
+    };
+    let buses = score.buses().iter().map(|(_, _, b)| b.strip.track.place);
+    let parts = score.parts().iter().flat_map(|(_, _, p)| match p {
+        Part::Guitars(g) => vec![of(&g.out)],
+        Part::Voiced { out, .. } | Part::Tape { out, .. } => vec![of(out)],
+        Part::Wobble(w) => vec![of(&w.out)],
+        Part::Pads(p) => vec![of(&p.out)],
+        Part::Kit(k) => {
+            let g = &k.groups;
+            [&g.kick, &g.snare, &g.hats, &g.toms, &g.cymbals, &g.hands]
+                .map(|st| st.track.place)
+                .to_vec()
+        }
+    });
+    let mut all: Vec<[f32; 3]> = Vec::new();
+    for at in buses.chain(parts).flatten() {
+        if !all.contains(&at) {
+            all.push(at);
+        }
+    }
+    all
+}
+
 /// Where a part's sound goes.
 fn out<G: Group>(
     s: &mut SongBuilder,
@@ -351,7 +380,13 @@ pub fn lower_seen<G: Group>(
     // alike, and a host keeps it, its state and its sounding notes.)
     s.scope(DESK);
     let d = &chart.desk;
-    let mut desk = Desk::with_master(&mut s, d.space, d.master);
+    let mut desk = match d.stage {
+        Some(staged) => {
+            let places = places(score);
+            Desk::staged(&mut s, d.space, d.master, staged, &places, d.room_low_cut)
+        }
+        None => Desk::with_master(&mut s, d.space, d.master),
+    };
     if let Some(hz) = d.room_low_cut {
         s.bind(desk.room(), Room::LOW_CUT, Curve::constant(hz));
     }
