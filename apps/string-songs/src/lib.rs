@@ -2,6 +2,8 @@
 //! are written on, a hall, and the way a finished song is rendered, saved
 //! and played.
 
+pub mod bach;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
