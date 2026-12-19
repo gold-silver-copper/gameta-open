@@ -1,15 +1,30 @@
 //! The Prelude of Bach's first cello suite on the physical cello
 //! ([`dsp::cello`]): a cellist who reads the notes, decides where each
 //! lies and how the bow is shared out, and plays them on four strings, a
-//! bridge and a body.
+//! bridge and a body. Or on another of the cello's family
+//! ([`dsp::cello::Size`]), by a player with that size's hand and bow, the
+//! piece moved to where it sits on those strings as it sits on a cello's:
+//! a twelfth up on the violin (in D), an octave up on the viola, a fifth
+//! down on the double bass (in C, its lowest note the F over the open E),
+//! where it is also played half as slowly again.
 //!
 //! ```text
-//! cellist [OUT.wav] [--bars N] [--rehearse TIMES] [--dry] [--report] [--plan] [--ear]
+//! cellist [OUT.wav] [--size violin|viola|cello|bass] [--shift SEMITONES] [--bars N]
+//!         [--rehearse TIMES] [--dry] [--report] [--plan] [--ear]
+//!         [--plain X] [--place X] [--weight X] [--bite X] [--rise X]
+//!         [--slow X] [--seed N] [--ring X] [--top X] [--ribbon X]
 //! ```
+//!
+//! `--plain` to `--rise` try the player's bow at other figures than the
+//! size's own ([`dsp::cello::Playing`]); `--slow` plays the piece that many
+//! times as slowly; `--seed` is another instrument and another pair of
+//! hands; `--ring`, `--top` and `--ribbon` try strings that ring that many
+//! times as long at 2 kHz and keep their top that many times as high, and
+//! hair that many times as wide.
 
 use std::process::ExitCode;
 
-use dsp::cello::{Ask, Cellist};
+use dsp::cello::{Ask, Cellist, Size};
 use dsp::resample::Resampler;
 use string_songs::GRID;
 use string_songs::bach::{BARS, CHORD, I, level, loud, times};
@@ -21,10 +36,22 @@ const RATE: f32 = dsp::SR;
 /// the microphones hear beside the cello itself (dB).
 const ROOM: (f32, f32, f32) = (1.3, 0.8, -9.0);
 
-/// The piece as the score has it, for the cellist to read.
-fn asks(bars: usize) -> Vec<Ask> {
+/// How many semitones the piece is moved to sit on an instrument of
+/// `size`.
+fn moved(size: &Size) -> f32 {
+    match size.name {
+        "violin" => 19.0,
+        "viola" => 12.0,
+        "bass" => -7.0,
+        _ => 0.0,
+    }
+}
+
+/// The piece as the score has it, moved `shift` semitones and played
+/// `slow` times as slowly, for the cellist to read.
+fn asks(bars: usize, shift: f32, slow: f64) -> Vec<Ask> {
     let at = times();
-    let when = |k: usize| at.get(k).copied().unwrap_or(0.0);
+    let when = |k: usize| slow * at.get(k).copied().unwrap_or(0.0);
     let mut asks = Vec::new();
     for (bar, row) in BARS.iter().enumerate().take(bars) {
         let mut step = 0;
@@ -37,7 +64,7 @@ fn asks(bars: usize) -> Vec<Ask> {
                 loud: level(loud(k)),
                 accent: if step % 8 == 0 { 0.4 } else { 0.0 },
                 vibrato: if held { 1.0 } else { 0.0 },
-                ..Ask::new(when(k), when(k + len) - when(k), f32::from(pitch))
+                ..Ask::new(when(k), when(k + len) - when(k), f32::from(pitch) + shift)
             });
             step += len;
         }
@@ -46,7 +73,7 @@ fn asks(bars: usize) -> Vec<Ask> {
         // The last chord, rolled from its bass.
         let k = BARS.len() * GRID;
         let end = when(k + GRID);
-        let starts = [when(k), when(k) + 0.22, when(k) + 0.36];
+        let starts = [when(k), when(k) + slow * 0.22, when(k) + slow * 0.36];
         for (i, (pitch, on)) in CHORD.into_iter().zip(starts).enumerate() {
             let until = starts.get(i + 1).copied().unwrap_or(end);
             asks.push(Ask {
@@ -54,7 +81,7 @@ fn asks(bars: usize) -> Vec<Ask> {
                 loud: level(loud(k)),
                 accent: if i == 0 { 0.6 } else { 0.0 },
                 vibrato: if i == 2 { 1.0 } else { 0.0 },
-                ..Ask::new(on, until - on, pitch)
+                ..Ask::new(on, until - on, pitch + shift)
             });
         }
     }
@@ -67,6 +94,7 @@ fn asks(bars: usize) -> Vec<Ask> {
 fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool, bool); 4]]) {
     let rate = RATE * OVER as f32;
     let (mut clean, mut sharp, mut slow, mut total) = (0, 0, 0, 0);
+    let mut pitched: [Vec<f32>; 4] = Default::default();
     let mut late = Vec::new();
     let mut off = Vec::new();
     let mut kinds = [(0u32, 0u32, 0.0f32); 16];
@@ -116,6 +144,9 @@ fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool, bool); 4
             let frac = 0.5 * (x - z) / (x - 2.0 * y + z).min(-1e-12);
             let cents = 1200.0 * (rate / (best as f32 + frac) / hz).log2();
             off.push(cents);
+            if let Some(p) = pitched.get_mut(s) {
+                p.push(cents);
+            }
             if cents.abs() > 15.0 {
                 sharp += 1;
             }
@@ -194,6 +225,11 @@ fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool, bool); 4
     off.sort_by(|x, y| x.abs().total_cmp(&y.abs()));
     let mid = |v: &[f32], q: f32| v.get(((v.len() as f32 - 1.0) * q) as usize).copied().unwrap_or(0.0);
     println!("notes {total}: clean tone (one slip a period) {clean}, of those slow to speak (over 60 ms) {slow}; speaks in {:.0} ms typically, {:.0} ms at worst tenth", mid(&late, 0.5), mid(&late, 0.9));
+    for (s, p) in pitched.iter_mut().enumerate().filter(|p| !p.1.is_empty()) {
+        p.sort_by(f32::total_cmp);
+        let far = p.iter().filter(|c| c.abs() > 15.0).count();
+        println!("  string {s}: {:3} notes, {far:3} over 15 cents off; a tenth of them under {:+.1} cents, half under {:+.1}, a tenth over {:+.1}", p.len(), mid(p.as_slice(), 0.1), mid(p.as_slice(), 0.5), mid(p.as_slice(), 0.9));
+    }
     println!("pitch: within {:.1} cents typically, {:.1} at worst tenth; over 15 cents off: {sharp}", mid(&off, 0.5).abs(), mid(&off, 0.9).abs());
 }
 
@@ -205,9 +241,46 @@ fn main() -> ExitCode {
     let bars = (args.iter().position(|a| a == "--bars"))
         .and_then(|i| args.get(i + 1)?.parse().ok())
         .unwrap_or(BARS.len() + 1);
-    let asks = asks(bars);
+    let name = (args.iter().position(|a| a == "--size")).and_then(|i| args.get(i + 1));
+    let Some(size) = name.map_or(Some(Size::CELLO), |n| Size::named(n)) else {
+        eprintln!("--size: violin, viola, cello or bass");
+        return ExitCode::FAILURE;
+    };
+    let (made, mut size) = (size, size);
+    let given = |flag: &str| (args.iter().position(|a| a == flag)).and_then(|i| args.get(i + 1)?.parse::<f32>().ok());
+    let own = size.player;
+    let p = &mut size.player;
+    (p.plain, p.place) = (given("--plain").unwrap_or(p.plain), given("--place").unwrap_or(p.place));
+    (p.weight, p.bite) = (given("--weight").unwrap_or(p.weight), given("--bite").unwrap_or(p.bite));
+    p.rise = given("--rise").map_or(p.rise, f64::from);
+    // (A bassist takes the piece half as slowly again: a low string has
+    // few periods in a sixteenth.)
+    let slow = given("--slow").map_or(if size.name == "bass" { 1.5 } else { 1.0 }, f64::from);
+    let seed = given("--seed").map_or(1, |s| s as u32);
+    for s in &mut size.strings {
+        s.ring.1 *= given("--ring").unwrap_or(1.0);
+        s.top *= given("--top").unwrap_or(1.0);
+    }
+    size.ribbon *= given("--ribbon").unwrap_or(1.0);
+    if size.strings != made.strings || size.ribbon != made.ribbon {
+        println!("strings and hair of its own: ring at 2 kHz and top {:?}, hair {} m wide", size.strings.map(|s| (s.ring.1, s.top)), size.ribbon);
+    }
+    if slow != 1.0 || seed != 1 {
+        println!("{slow} times as slowly; seed {seed}");
+    }
+    if size.player != own {
+        let p = size.player;
+        println!("a bow of its own: plain {}, place {}, weight {}, bite {}, rise {}", p.plain, p.place, p.weight, p.bite, p.rise);
+    }
+    let shift = (args.iter().position(|a| a == "--shift"))
+        .and_then(|i| args.get(i + 1)?.parse().ok())
+        .unwrap_or(moved(&size));
+    let asks = asks(bars, shift, slow);
     let times = (args.iter().position(|a| a == "--rehearse")).and_then(|i| args.get(i + 1)?.parse().ok()).unwrap_or(2);
-    let (mut cellist, ear) = Cellist::rehearsed(RATE * OVER as f32, 1, &asks, times);
+    let (mut cellist, ear) = Cellist::rehearsed_of(&size, RATE * OVER as f32, seed, &asks, times);
+    if size != Size::CELLO || shift != 0.0 {
+        println!("the {}, the piece moved {shift:+} semitones", size.name);
+    }
     if args.iter().any(|a| a == "--ear") {
         for (s, off) in ear.off.iter().enumerate() {
             println!("string {s}: {:?}", off.iter().take(13).map(|c| c.round() as i32).collect::<Vec<_>>());
@@ -233,7 +306,7 @@ fn main() -> ExitCode {
             let heard = cellist.run();
             if trace > 0.0 && (felt_n as f32) < trace * RATE * OVER as f32 {
                 let b = cellist.bow();
-                let w = dsp::cello::Cello::weight(b.angle, b.force);
+                let w = size.weight(b.angle, b.force);
                 for (s, c) in starts.iter_mut().enumerate() {
                     let slip = cellist.cello().felt(s).1 != 0.0;
                     if slip && !c.1 {
@@ -242,7 +315,7 @@ fn main() -> ExitCode {
                     c.1 = slip;
                 }
                 if felt_n.is_multiple_of(441) {
-                    println!("{:6.3} speed {:6.3} force {:5.2} place {:.3} angle {:5.2} | weight {:4.2} {:4.2} {:4.2} {:4.2} | lettings-go {} {} {} {}", felt_n as f32 / (RATE * OVER as f32), b.speed, b.force, b.place, b.angle / 0.25 + 1.5, w[0], w[1], w[2], w[3], starts[0].0, starts[1].0, starts[2].0, starts[3].0);
+                    println!("{:6.3} speed {:6.3} force {:5.2} place {:.3} angle {:5.2} | weight {:4.2} {:4.2} {:4.2} {:4.2} | lettings-go {} {} {} {}", felt_n as f32 / (RATE * OVER as f32), b.speed, b.force, b.place, b.angle / size.apart + 1.5, w[0], w[1], w[2], w[3], starts[0].0, starts[1].0, starts[2].0, starts[3].0);
                     for c in &mut starts {
                         c.0 = 0;
                     }

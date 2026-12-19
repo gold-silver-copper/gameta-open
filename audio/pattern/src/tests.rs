@@ -1728,3 +1728,183 @@ fn a_drill_slide_and_hat_fill_allocate_nothing_in_the_mixer() {
     assert!(peak > 0.01);
     assert_eq!(before, violation_count());
 }
+
+/// Through every cut the lane publishes, every break deck rests: each
+/// step of each of its phrases inside the cut is held by a play that is a
+/// rest (a step with no play written sounds). Songs whose sections lay
+/// the other deck's hats over the first are among them.
+#[test]
+fn a_cut_rests_every_break_deck() {
+    use crate::breakcore::World;
+    use crate::lane::Gesture;
+    use crate::score::Edit;
+    let drawn = (1u64..=4).map(|seed| (seed, None));
+    let worlds = [(7, Some(World::Dark)), (11, Some(World::Neurofunk))];
+    let mut cuts = 0;
+    for (seed, world) in drawn.chain(worlds) {
+        let set = BcSettings {
+            world,
+            ..BcSettings::default()
+        };
+        let s = breakcore(&Takes::of(seed), &set).unwrap();
+        for c in s.moves().iter().filter(|c| c.what == Gesture::Cut) {
+            cuts += 1;
+            let (from, to) = (c.span.from().to_f64(), c.span.to().to_f64());
+            for (name, _, part) in s.parts() {
+                let Part::Tape { tape, .. } = part else {
+                    continue;
+                };
+                if !name.ends_with("break") {
+                    continue;
+                }
+                for p in &tape.phrases {
+                    let (at, step) = (p.at.to_f64(), p.step.to_f64());
+                    for k in 0..p.ground.len() as u32 {
+                        let (a, b) = (at + step * f64::from(k), at + step * f64::from(k + 1));
+                        if b <= from + 1e-9 || a >= to - 1e-9 {
+                            continue;
+                        }
+                        let rested = p.plays.iter().any(|pl| {
+                            (pl.step..pl.step + pl.steps.max(1)).contains(&k)
+                                && pl.edits.contains(&Edit::Rest)
+                        });
+                        assert!(
+                            rested,
+                            "seed {seed} {world:?}: {name} plays step {k} of bar {at} through \
+                             the cut at bar {from}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(cuts > 20, "{cuts} cuts read");
+}
+
+/// Seed 4 (its breaks are swung), and its deck `part` alone over the
+/// song's first `bars` bars, through a master that does nothing, its
+/// loudest sample 1.
+fn swung_deck(part: &str, bars: i64) -> (Score<BcGroup>, Vec<f32>) {
+    let s = breakcore(&Takes::of(4), &BcSettings::default()).unwrap();
+    let mut alone = s.clone();
+    alone.chart.end = Q::bars(bars);
+    alone.chart.desk.master = dsp::MasterSettings {
+        shelf_db: 0.0,
+        ratio: 1.0,
+        makeup_db: 0.0,
+        drive: 0.0,
+        ceiling_db: -0.1,
+        ..alone.chart.desk.master
+    };
+    for (name, _, _) in s.parts() {
+        if *name != part {
+            alone = alone.silenced(name).unwrap();
+        }
+    }
+    let mono: Vec<f32> = render(&alone).chunks(2).map(|f| 0.5 * (f[0] + f[1])).collect();
+    let peak = mono.iter().fold(0.0f32, |p, x| p.max(x.abs()));
+    assert!(peak > 0.0, "{part} is silent");
+    (s, mono.iter().map(|x| x / peak).collect())
+}
+
+/// A slice that starts late on its swung stroke is shorter than its step:
+/// its play must not read on into the drum after it before the step ends.
+/// Seed 4's other break is swung: of its plain plays, over the switch's
+/// first bars, of a slice a millisecond and a half or more short of its
+/// step, none bends the wave in the 1.3 to 0.7 ms before its step ends by
+/// a fiftieth of the deck's loudest sample. (Unkept, the drum after the
+/// slice was begun there, a jump of a third of the loudest sample; what a
+/// strip's filters ring on with after a play is shut does not bend.)
+#[test]
+fn a_swung_slice_does_not_strike_the_next_drum_early() {
+    use crate::lower::{Tapes, lower_seen};
+    use crate::score::Edit;
+    let (s, deck) = swung_deck("other break", 32);
+    let (rate, bpm) = (RATE as f32, s.chart.bpm.get());
+    let (index, tape) = (s.parts().iter().enumerate())
+        .find_map(|(i, p)| match &p.2 {
+            Part::Tape { tape, .. } if p.0 == "other break" => Some((i, tape)),
+            _ => None,
+        })
+        .unwrap();
+    let seen = lower_seen(&s, &[], false, None, &mut Tapes::default()).unwrap().1;
+    let slices = &seen.iter().find(|x| x.part == index).unwrap().slices;
+    // (A step of the take's grid on the reel: from one even slice, which
+    // starts on its line, to the next.)
+    let line = (slices[2].0 - slices[0].0) / 2;
+    let ms = |t: f32| (t * rate / 1000.0) as usize;
+    let mut read = Vec::new();
+    for c in tape.phrases.iter().filter(|c| (24.0..31.0).contains(&c.at.to_f64())) {
+        for (k, slice) in c.ground.iter().enumerate() {
+            let plain = c.plays.iter().all(|p| {
+                !(p.step..p.step + p.steps.max(1)).contains(&(k as u32))
+                    || (p.steps <= 1 && p.edits.iter().all(|e| matches!(e, Edit::Velocity(_))))
+            });
+            let (from, to, _) = slices[*slice];
+            if !plain || to - from + 70 > line {
+                continue;
+            }
+            let end = measure::frame(
+                c.at.to_f64() + c.step.to_f64() * (k + 1) as f64,
+                bpm,
+                rate,
+            );
+            let bend = (end - ms(1.3)..end - ms(0.7))
+                .map(|i| (deck[i + 1] - 2.0 * deck[i] + deck[i - 1]).abs())
+                .fold(0.0f32, f32::max);
+            read.push((c.at.to_f64(), k, bend));
+        }
+    }
+    assert!(read.len() >= 3, "{read:?}");
+    assert!(read.iter().all(|(_, _, bend)| *bend < 0.02), "{read:?}");
+}
+
+/// Where a chop joins a slice to one that does not follow it on the reel,
+/// the play before must not sound the head of the drum that does: of the
+/// joins of seed 4's lead break (its first drop) at which a plain play
+/// would read on into a snare, no more than one in ten clicks.
+#[test]
+fn a_play_does_not_sound_the_drum_after_its_slice_at_a_join() {
+    use crate::breakcore::rehearse;
+    use crate::lower::{Tapes, lower_seen};
+    use crate::score::{Edit, Mark};
+    let (s, deck) = swung_deck("lead break", 24);
+    let (rate, bpm) = (RATE as f32, s.chart.bpm.get());
+    let (index, tape) = (s.parts().iter().enumerate())
+        .find_map(|(i, p)| match &p.2 {
+            Part::Tape { tape, .. } if p.0 == "lead break" => Some((i, tape)),
+            _ => None,
+        })
+        .unwrap();
+    let seen = lower_seen(&s, &[], false, None, &mut Tapes::default()).unwrap().1;
+    let slices = &seen.iter().find(|x| x.part == index).unwrap().slices;
+    let mut joins = Vec::new();
+    for c in tape.phrases.iter().filter(|c| c.at.to_f64() < 23.0) {
+        let plain = |k: u32| {
+            c.plays.iter().all(|p| {
+                !(p.step..p.step + p.steps.max(1)).contains(&k)
+                    || (p.steps <= 1 && p.edits.iter().all(|e| matches!(e, Edit::Velocity(_))))
+            })
+        };
+        for k in 1..c.ground.len() {
+            let (was, now) = (c.ground[k - 1], c.ground[k]);
+            let on = slices.get(was + 1).and_then(|s| s.2);
+            if plain(k as u32 - 1) && plain(k as u32) && now != was + 1 && on == Some(Mark::Snare)
+            {
+                let bar = c.at.to_f64() + c.step.to_f64() * k as f64;
+                joins.push(measure::frame(bar, bpm, rate));
+            }
+        }
+    }
+    let sixteenth = 15.0 / bpm * f64::from(rate);
+    let own = rehearse::starts(&deck, rate, sixteenth, &joins);
+    let clicking = (joins.iter())
+        .filter(|f| rehearse::click(&deck, rate, **f, own).is_some())
+        .count();
+    assert!(joins.len() >= 5, "{} joins read", joins.len());
+    assert!(
+        10 * clicking <= joins.len(),
+        "{clicking} of {} joins click",
+        joins.len()
+    );
+}

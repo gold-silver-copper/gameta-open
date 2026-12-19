@@ -114,7 +114,8 @@ fn thump(rate: f32, level: f32, seconds: f32) -> Vec<f32> {
 struct Played {
     added: Vec<[f32; PIECES]>,
     rings: Vec<[f32; HEADS]>,
-    /// The loudest stroke the kit remembered, a sample each.
+    /// The kit's measure (what the wires' rest is a share of), a sample
+    /// each.
     levels: Vec<f32>,
 }
 
@@ -162,7 +163,7 @@ fn play(body: &mut KitBody, rate: f32, piece: Piece, sound: &[f32], tail: f32) -
         body.run(heard);
         played.added.push(body.added());
         played.rings.push(body.rings());
-        played.levels.push(body.level());
+        played.levels.push(body.measure());
     }
     played
 }
@@ -187,14 +188,21 @@ fn ring_time(x: &[f32], rate: f32) -> (f32, f32) {
 /// snare stroke of the same peak (dB), how long it lasts (s), and how many
 /// times the wires' rest the lower head pulls away at the most.
 fn buzz(rate: f32, fault: Fault, piece: Piece, sound: &[f32]) -> (f32, f32, f32) {
+    buzz_on(rate, fault.couplings(), piece, sound)
+}
+
+/// [`buzz`] on a kit whose pieces share as `c` says.
+fn buzz_on(rate: f32, c: Couplings, piece: Piece, sound: &[f32]) -> (f32, f32, f32) {
     let stroke = snare(rate, 1.0, 0.5);
     let same_peak = (peak(sound) / peak(&stroke).max(1e-9)).powi(2);
-    let played = play(&mut kit(rate, fault), rate, piece, sound, 0.0);
-    let mut only = kit(rate, fault);
+    let mut whole = KitBody::new(rate, Tuning::STAGE, 3);
+    whole.set(c);
+    let played = play(&mut whole, rate, piece, sound, 0.0);
+    let mut only = KitBody::new(rate, Tuning::STAGE, 3);
     only.set(Couplings {
         sympathy: 0.0,
         common: 0.0,
-        ..fault.couplings()
+        ..c
     });
     let wires = play(&mut only, rate, piece, sound, 0.0).added(Piece::Snare);
     let top = peak(&wires);
@@ -208,7 +216,7 @@ fn buzz(rate: f32, fault: Fault, piece: Piece, sound: &[f32]) -> (f32, f32, f32)
         wires_band(&played.added(Piece::Snare), rate),
         wires_band(&stroke, rate) * same_peak,
     );
-    (under, lasts, played.pull() / fault.couplings().rest.max(1e-9))
+    (under, lasts, played.pull() / c.rest.max(1e-9))
 }
 
 /// The bounds a kit keeps, counted as they are read.
@@ -244,14 +252,73 @@ fn strokes(rate: f32, fault: Fault, bounds: &mut Bounds) {
     }
     let quarter: Vec<f32> = kick(rate, 1.0, 0.5).iter().map(|x| 0.25 * x).collect();
     let (full, ..) = buzz(rate, fault, Piece::Kick, &kick(rate, 1.0, 0.5));
-    let (trimmed, ..) = buzz(rate, fault, Piece::Kick, &quarter);
+    let stated = Couplings {
+        full: 0.25 * fault.couplings().full,
+        ..fault.couplings()
+    };
+    let (trimmed, ..) = buzz_on(rate, stated, Piece::Kick, &quarter);
     println!(
-        "    the full kick 12 dB down: {trimmed:.1} dB ({:+.2} dB against itself at full level)",
+        "    the full kick 12 dB down, its full stroke stated 12 dB down: {trimmed:.1} dB \
+         ({:+.2} dB against itself at full level)",
         trimmed - full
     );
     bounds.check(
         (trimmed - full).abs() <= 0.5,
-        "a kit 12 dB down buzzes as much against itself, within 0.5 dB",
+        "a kit stated 12 dB down buzzes as much against itself, within 0.5 dB",
+    );
+    let soft: Vec<String> = [0.5, 0.25, 0.1, 0.04]
+        .iter()
+        .map(|by| {
+            let quiet: Vec<f32> = kick(rate, 1.0, 0.5).iter().map(|x| by * x).collect();
+            let (under, _, pull) = buzz(rate, fault, Piece::Kick, &quiet);
+            format!("{by} of it {:+.1} dB ({pull:.1} times the rest)", under - full)
+        })
+        .collect();
+    println!(
+        "    the full kick played softer and not stated, against itself at full level: {}",
+        soft.join(", ")
+    );
+    let (tenth, ..) = buzz(
+        rate,
+        fault,
+        Piece::Kick,
+        &kick(rate, 1.0, 0.5).iter().map(|x| 0.1 * x).collect::<Vec<f32>>(),
+    );
+    bounds.check(
+        tenth <= full - 3.0,
+        &format!(
+            "a passage a tenth as loud buzzes 3 dB and more less against itself ({:+.1})",
+            tenth - full
+        ),
+    );
+    // A crash louder than the kick, struck half a second before it.
+    let crashed = |with: bool| {
+        let mut crash = Cymbal::crash(rate, 9);
+        crash.hit(1.0);
+        let mut body = kit(rate, fault);
+        body.set(Couplings {
+            sympathy: 0.0,
+            common: 0.0,
+            ..fault.couplings()
+        });
+        let mut ring = || if with { 1.5 * crash.run() } else { 0.0 };
+        for _ in 0..(0.5 * rate) as usize {
+            body.run([0.0, 0.0, 0.0, 0.0, ring(), 0.0]);
+        }
+        let wires: Vec<f32> = kick(rate, 0.7, 0.5)
+            .iter()
+            .map(|k| {
+                body.run([*k, 0.0, 0.0, 0.0, ring(), 0.0]);
+                body.added().get(Piece::Snare as usize).copied().unwrap_or(0.0)
+            })
+            .collect();
+        wires_band(&wires, rate)
+    };
+    let moved = db(crashed(true), crashed(false));
+    println!("    a kick's buzz after a crash, against the same kick alone: {moved:+.2} dB");
+    bounds.check(
+        moved.abs() <= 1.0,
+        "a crash before a kick moves its buzz by no more than a decibel",
     );
     for hz in Tuning::STAGE.toms {
         let (under, lasts, pull) = buzz(rate, fault, Piece::Toms, &tom(rate, hz, 1.0, 0.5));
@@ -321,22 +388,35 @@ fn strokes(rate: f32, fault: Fault, bounds: &mut Bounds) {
             played.pull() / fault.couplings().rest.max(1e-9)
         );
     }
-    // A loud stroke, then a ghost a tenth as loud, in one bar.
+    // A loud stroke, then a ghost a tenth as loud, in one bar; and the
+    // same ghost alone, ten seconds of silence after.
     let mut body = kit(rate, fault);
     let loud = play(&mut body, rate, Piece::Kick, &thump(rate, 1.0, 0.4), 0.0);
-    let ghost = play(&mut body, rate, Piece::Kick, &thump(rate, 0.1, 0.4), 0.0);
-    let (loud, ghost) = (
-        wires_band(&loud.added(Piece::Snare), rate),
-        wires_band(&ghost.added(Piece::Snare), rate),
+    let ghost = play(&mut body, rate, Piece::Kick, &thump(rate, 0.1, 0.4), 10.0);
+    let lone = play(&mut body, rate, Piece::Kick, &thump(rate, 0.1, 0.4), 0.0);
+    let n = (0.4 * rate) as usize;
+    let head = |played: &Played| -> Vec<f32> {
+        played.added(Piece::Snare).into_iter().take(n).collect()
+    };
+    let (loud, ghost, lone) = (
+        wires_band(&head(&loud), rate),
+        wires_band(&head(&ghost), rate),
+        wires_band(&head(&lone), rate),
     );
     println!(
-        "    a ghost a tenth as loud after a full thump: its buzz {:.1} dB under the loud one's \
-         (a tenth as far would be -20)",
-        -db(ghost, loud)
+        "    a ghost a tenth as loud: right after a full thump its buzz is {:.1} dB under the \
+         loud one's, alone after ten seconds of silence {:.1} dB under (a tenth as far would \
+         be 20)",
+        -db(ghost, loud),
+        -db(lone, loud)
     );
     bounds.check(
-        ghost > 0.0 && ghost < 0.01 * loud,
-        "a ghost note buzzes less, not never",
+        ghost > 1e-4 * loud && ghost < 0.01 * loud,
+        "a ghost in a bar buzzes 20 to 40 dB under the loud stroke's buzz",
+    );
+    bounds.check(
+        lone < 0.01 * loud,
+        "a lone ghost after silence buzzes more than 20 dB under a full stroke's buzz",
     );
 
     println!("  the heads' ring after a full stroke beside them (level under the stroke, 60 dB time):");

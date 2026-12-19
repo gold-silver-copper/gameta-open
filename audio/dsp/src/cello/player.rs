@@ -1,5 +1,7 @@
 //! A cellist: someone with a bow in one hand and four fingers on the other,
-//! reading a line of notes and playing it on a [`Cello`].
+//! reading a line of notes and playing it on a [`Cello`]. (Or a violinist,
+//! a violist, a bassist: the same player on an instrument of another
+//! [`Size`], with that size's hand and bow.)
 //!
 //! The score says what and when; the player decides how, as a player does,
 //! before playing a note:
@@ -25,7 +27,7 @@
 //! wander, and every finger lands a few cents from true.
 
 use super::string::{STOPS, Stop};
-use super::{Bow, Cello, Hand, LENGTH, STRINGS};
+use super::{Bow, Cello, Hand, STRINGS, Size};
 use crate::noise::White;
 
 /// A note as the score has it.
@@ -68,29 +70,10 @@ impl Ask {
     }
 }
 
-/// The open strings (MIDI).
-const OPEN: [f32; STRINGS] = [36.0, 43.0, 50.0, 57.0];
-/// The bow's hair that is played on (m), and where a stroke may not go
-/// past at either end.
-const HAIR: f32 = 0.62;
-const ENDS: f32 = 0.04;
-/// A plain mezzo-forte: the bow's speed over its place (as a share of the
-/// string from the bridge), in m/s; and that place.
-const PLAIN: f32 = 2.4;
-const PLACE: f32 = 0.105;
-/// The weight a string wants: this times its impedance times the bow's
-/// speed over its place (as a share of the length that sounds: a stopped
-/// string is shorter, the bow further along it, and it wants less).
-const WEIGHT: f32 = 0.85;
 /// A stroke starts with more weight than it goes on with (a string
-/// speaks sooner under a bow that bites): this many times, let off over
-/// this long (seconds).
-const BITE: f32 = 1.4;
+/// speaks sooner under a bow that bites: [`super::Playing::bite`]), let
+/// off over this long (seconds).
 const BITES: f64 = 0.07;
-/// How long the bow takes to gather its speed after a turn: this many
-/// seconds for a string of impedance 1 kg/s bowed at the whole of its
-/// sounding length from the bridge.
-const RISE: f64 = 0.7;
 /// How long the arm takes to lean the bow to the next string
 /// (and to one further), and how long a finger takes to land and to lift
 /// (seconds).
@@ -99,12 +82,10 @@ const LAND: f64 = 0.012;
 const LIFT: f64 = 0.022;
 /// How long before a separate bow its finger is down.
 const AHEAD: f64 = 0.030;
-/// How fast the hand rocks a held note (a second), how long it waits and
-/// how long it takes to grow, and a full vibrato's width (cents each way).
-const ROCK: f32 = 5.6;
+/// How long the hand waits before it rocks a held note, and how long the
+/// rocking takes to grow (seconds).
 const WAITS: f64 = 0.14;
 const GROWS: f64 = 0.30;
-const WIDE: f32 = 17.0;
 /// How far a finger lands from true (cents, at most), and how far speed,
 /// weight and place wander (shares).
 const TRUE: f32 = 4.0;
@@ -268,6 +249,8 @@ struct Rocked {
 #[derive(Clone)]
 pub struct Cellist {
     cello: Cello,
+    /// How fast this player's hand rocks a held note (a second).
+    rock: f32,
     speed: Track,
     force: Track,
     place: Track,
@@ -287,31 +270,23 @@ pub struct Cellist {
     ends: f64,
 }
 
-/// The fingers' reach from the first, closed and with the hand stretched.
-fn reaches(finger: u8) -> &'static [i32] {
-    match finger {
-        1 => &[0],
-        2 => &[1, 2],
-        3 => &[2, 3],
-        _ => &[3, 4],
-    }
-}
-
-/// Every way `ask` can lie on the instrument, each with what it costs to
-/// play there.
-fn ways(ask: &Ask) -> Vec<(Lies, f32)> {
+/// Every way `ask` can lie on an instrument of `size`, each with what it
+/// costs to play there.
+fn ways(ask: &Ask, size: &Size) -> Vec<(Lies, f32)> {
+    let hand_of = &size.player;
+    let (high, top) = (i32::from(hand_of.high), i32::from(hand_of.top));
     let mut out = Vec::new();
-    for (s, open) in OPEN.iter().enumerate() {
+    for s in 0..STRINGS {
         if ask.string.is_some_and(|k| usize::from(k) != s) {
             continue;
         }
-        let up = (ask.pitch - open).round() as i32;
-        if !(0..=19).contains(&up) {
+        let up = (ask.pitch - size.midi(s)).round() as i32;
+        if !(0..=i32::from(hand_of.up)).contains(&up) {
             continue;
         }
         if up == 0 {
             // (An open string, the hand anywhere.)
-            for hand in 1..=10i8 {
+            for hand in 1..=hand_of.high.saturating_add(1) {
                 let lies = Lies {
                     string: s as u8,
                     finger: 0,
@@ -322,37 +297,36 @@ fn ways(ask: &Ask) -> Vec<(Lies, f32)> {
             }
             continue;
         }
-        for finger in 1..=4u8 {
-            for (wide, reach) in reaches(finger).iter().enumerate() {
-                let hand = up - reach;
-                if !(1..=16).contains(&hand) {
-                    continue;
-                }
-                let stretched = finger > 1 && wide == 1;
-                let cost = 0.25
-                    + 0.12 * hand as f32
-                    + if stretched { 0.35 } else { 0.0 }
-                    + if finger == 4 { 0.08 } else { 0.0 }
-                    + if hand > 9 { 1.5 } else { 0.0 };
-                let lies = Lies {
-                    string: s as u8,
-                    finger,
-                    hand: hand as i8,
-                };
-                out.push((lies, cost));
+        for (finger, reach, hard) in hand_of.fingers.iter().copied() {
+            let hand = up - i32::from(reach);
+            if !(1..=top).contains(&hand) {
+                continue;
             }
+            let cost = 0.25
+                + 0.12 * hand as f32
+                + hard
+                + if finger == 4 { 0.08 } else { 0.0 }
+                + if hand > high { 1.5 } else { 0.0 }
+                + if hand < i32::from(hand_of.low) { 0.3 } else { 0.0 };
+            let lies = Lies {
+                string: s as u8,
+                finger,
+                hand: hand as i8,
+            };
+            out.push((lies, cost));
         }
     }
     out
 }
 
 /// What it costs to go from `a` to `b`, `slur` under one bow, with `gap`
-/// seconds from the one note's start to the other's.
-fn step(a: &Lies, b: &Lies, slur: bool, gap: f64) -> f32 {
+/// seconds from the one note's start to the other's; `shift` what moving
+/// the hand costs ([`super::Playing::shift`]).
+fn step(a: &Lies, b: &Lies, slur: bool, gap: f64, shift: (f32, f32)) -> f32 {
     let mut cost = 0.0;
     let moved = (i32::from(a.hand) - i32::from(b.hand)).abs() as f32;
     if moved > 0.0 {
-        cost += 1.6 + 0.45 * moved;
+        cost += shift.0 + shift.1 * moved;
         if slur {
             cost += 0.8;
         }
@@ -373,18 +347,26 @@ fn step(a: &Lies, b: &Lies, slur: bool, gap: f64) -> f32 {
     cost
 }
 
-/// Where each note of `asks` lies: the cheapest way through all of them.
+/// Where each note of `asks` lies on a cello: the cheapest way through
+/// all of them.
 pub fn fingering(asks: &[Ask]) -> Vec<Lies> {
+    fingering_of(&Size::CELLO, asks)
+}
+
+/// Where each note of `asks` lies on an instrument of `size`, under that
+/// size's hand: the cheapest way through all of them.
+pub fn fingering_of(size: &Size, asks: &[Ask]) -> Vec<Lies> {
+    let shift = size.player.shift;
     let mut table: Vec<Vec<(Lies, f32, usize)>> = Vec::with_capacity(asks.len());
     for (i, ask) in asks.iter().enumerate() {
         let before = i.checked_sub(1).and_then(|j| Some((table.get(j)?, asks.get(j)?)));
-        let row = (ways(ask).into_iter())
+        let row = (ways(ask, size).into_iter())
             .map(|(lies, own)| match before {
                 None => (lies, own, 0),
                 Some((prev, was)) => {
                     let gap = ask.at - was.at;
                     let best = (prev.iter().enumerate())
-                        .map(|(k, (from, cost, _))| (k, cost + step(from, &lies, ask.slur, gap)))
+                        .map(|(k, (from, cost, _))| (k, cost + step(from, &lies, ask.slur, gap, shift)))
                         .min_by(|a, b| a.1.total_cmp(&b.1))
                         .unwrap_or((0, 0.0));
                     (lies, own + best.1, best.0)
@@ -422,15 +404,33 @@ impl Cellist {
         Cellist::with_ear(rate, seed, asks, &Ear::NEW)
     }
 
+    /// [`Cellist::new`], on an instrument of `size` and with that size's
+    /// hand and bow.
+    pub fn of(size: &Size, rate: f32, seed: u32, asks: &[Ask]) -> Cellist {
+        Cellist::with_ear_of(size, rate, seed, asks, &Ear::NEW)
+    }
+
     /// A cellist who has played `asks` through `times` times first,
     /// listening: after each time through, every place that sounded off
     /// its note is put that much the other way, and each open string is
     /// put right at its peg. The cellist, ready to play it again, and
     /// what was learned.
     pub fn rehearsed(rate: f32, seed: u32, asks: &[Ask], times: usize) -> (Cellist, Ear) {
+        Cellist::rehearsed_of(&Size::CELLO, rate, seed, asks, times)
+    }
+
+    /// [`Cellist::rehearsed`], on an instrument of `size`.
+    pub fn rehearsed_of(
+        size: &Size,
+        rate: f32,
+        seed: u32,
+        asks: &[Ask],
+        times: usize,
+    ) -> (Cellist, Ear) {
+        let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
         let mut ear = Ear::NEW;
         for _ in 0..times {
-            let mut player = Cellist::with_ear(rate, seed, asks, &ear);
+            let mut player = Cellist::with_ear_of(size, rate, seed, asks, &ear);
             let rate = player.cello.rate();
             let mut heard: Vec<Vec<f32>> = vec![Vec::new(); STRINGS * Ear::PLACES];
             let mut pull = Vec::new();
@@ -446,7 +446,7 @@ impl Cellist {
                 let (from, to) = (a.at + 0.4 * a.len, a.at + a.len - 0.005);
                 let s = usize::from(l.string);
                 if t >= to {
-                    let over = a.pitch - OPEN.get(s).copied().unwrap_or(a.pitch);
+                    let over = a.pitch - open.get(s).copied().unwrap_or(a.pitch);
                     let missed = player.missed.get(note).copied().unwrap_or(0.0);
                     let key = s * Ear::PLACES + over.round().clamp(0.0, 24.0) as usize;
                     if let (Some(c), Some(h)) = (cents_off(&pull, rate, crate::hz(a.pitch)), heard.get_mut(key)) {
@@ -470,23 +470,30 @@ impl Cellist {
                 }
             }
         }
-        (Cellist::with_ear(rate, seed, asks, &ear), ear)
+        (Cellist::with_ear_of(size, rate, seed, asks, &ear), ear)
     }
 
     /// [`Cellist::new`], with what an ear has learned of the instrument.
     pub fn with_ear(rate: f32, seed: u32, asks: &[Ask], ear: &Ear) -> Cellist {
-        let mut cello = Cello::new(rate, seed);
+        Cellist::with_ear_of(&Size::CELLO, rate, seed, asks, ear)
+    }
+
+    /// [`Cellist::with_ear`], on an instrument of `size`.
+    pub fn with_ear_of(size: &Size, rate: f32, seed: u32, asks: &[Ask], ear: &Ear) -> Cellist {
+        let how = size.player;
+        let open: [f32; STRINGS] = std::array::from_fn(|s| size.midi(s));
+        let mut cello = Cello::of(size, rate, seed);
         for s in 0..STRINGS {
             cello.retune(s, -ear.at(s, 0.0));
         }
         let rate = cello.rate();
-        let lies = fingering(asks);
+        let lies = fingering_of(size, asks);
         let mut hands = White::new(seed ^ 0x51ed_270b);
         let mut speed = Track::new(0.0);
         let mut force = Track::new(0.0);
-        let mut place = Track::new(PLACE * LENGTH);
+        let mut place = Track::new(how.place * size.length);
         let first = lies.first().map_or(1.5, |l| f32::from(l.string));
-        let mut angle = Track::new(Bow::on(first));
+        let mut angle = Track::new(size.on(first));
         let slot = || Slot {
             at: Track::new(0.0),
             firm: Track::new(0.0),
@@ -499,7 +506,7 @@ impl Cellist {
         let mut held = [(0usize, 0u8); STRINGS];
         // Where the bow is along its hair (m from the frog), which way it
         // goes, and the last note's end.
-        let (mut along, mut way, mut last_end) = (0.5 * HAIR, -1.0f32, f64::NEG_INFINITY);
+        let (mut along, mut way, mut last_end) = (0.5 * how.hair, -1.0f32, f64::NEG_INFINITY);
         let mut i = 0;
         while let Some(ask) = asks.get(i) {
             // The stroke: this note and every note slurred on from it.
@@ -517,8 +524,8 @@ impl Cellist {
                     let z = cello.z(usize::from(l.string));
                     // (A heavier string gives more for the same bow: the
                     // arm evens them half way.)
-                    let drive = PLAIN * 10f32.powf(a.loud / 20.0) * (0.67 / z).sqrt();
-                    let near = (PLACE * 10f32.powf(-a.loud / 45.0)).clamp(0.05, 0.17);
+                    let drive = how.plain * 10f32.powf(a.loud / 20.0) * (how.even / z).sqrt();
+                    let near = (how.place * 10f32.powf(-a.loud / 45.0)).clamp(0.05, 0.17);
                     (drive * near, near)
                 })
                 .collect();
@@ -526,8 +533,8 @@ impl Cellist {
             // bow is slowed (and brought nearer the bridge, to be as loud)
             // where it would run out, and steered toward its middle.
             let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * a.len as f32).sum();
-            let room = if way > 0.0 { HAIR - ENDS - along } else { along - ENDS };
-            let middle = (0.5 * HAIR - along) * way / (0.5 * HAIR);
+            let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
+            let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
             let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
             let fit = (steer).min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4);
             let mut t_bow = along;
@@ -539,12 +546,12 @@ impl Cellist {
                 let sounding = if l.finger == 0 {
                     1.0
                 } else {
-                    2f32.powf(-(a.pitch - OPEN.get(s).copied().unwrap_or(a.pitch)) / 12.0)
+                    2f32.powf(-(a.pitch - open.get(s).copied().unwrap_or(a.pitch)) / 12.0)
                 };
-                let press = WEIGHT * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
+                let press = how.weight * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
                 let on = a.at;
                 if k == 0 {
-                    let bite = press * (BITE + 0.3 * a.accent);
+                    let bite = press * (how.bite + 0.3 * a.accent);
                     if rested {
                         // (From rest: the hair laid on the string, then
                         // drawn.)
@@ -557,7 +564,7 @@ impl Cellist {
                         // the longer it wants. The bow slows to stillness
                         // over the end of the note before, turns, and
                         // gathers speed again, its weight on throughout.)
-                        let rise = (RISE * f64::from(z * near / sounding)).clamp(0.03, 0.7 * a.len);
+                        let rise = (how.rise * f64::from(z * near / sounding)).clamp(0.03, 0.7 * a.len);
                         let before = asks.get((i + k).wrapping_sub(1)).map_or(a.len, |b| b.len);
                         let lead = rise.min(0.25 * before);
                         speed.key(on - lead, 0.0, lead);
@@ -572,7 +579,7 @@ impl Cellist {
                     speed.key(on - 0.02, way * v, 0.05);
                     force.key(on - 0.02, press, 0.05);
                 }
-                place.key(on - 0.05, near * LENGTH, 0.12);
+                place.key(on - 0.05, near * size.length, 0.12);
                 t_bow += way * v * a.len as f32;
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
@@ -580,7 +587,7 @@ impl Cellist {
                 let far = (i32::from(from) - i32::from(l.string)).abs();
                 if far > 0 || i + k == 0 {
                     let over = if far > 1 { LEAN.1 } else { LEAN.0 };
-                    angle.key(on - 0.6 * over, Bow::on(f32::from(l.string)), over);
+                    angle.key(on - 0.6 * over, size.on(f32::from(l.string)), over);
                 }
                 // The finger.
                 let (mut now, finger) = held.get(s).copied().unwrap_or((0, 0));
@@ -600,7 +607,7 @@ impl Cellist {
                     if let Some(m) = missed.get_mut(i + k) {
                         *m = off;
                     }
-                    let over = a.pitch - OPEN.get(s).copied().unwrap_or(a.pitch);
+                    let over = a.pitch - open.get(s).copied().unwrap_or(a.pitch);
                     let hz = crate::hz(a.pitch) * 2f32.powf((off - ear.at(s, over)) / 1200.0);
                     let at = cello.stop(s, hz);
                     let lands = if slurred { on - 0.6 * LAND } else { on - AHEAD };
@@ -627,7 +634,7 @@ impl Cellist {
                             slot: now,
                             from: on + WAITS,
                             to: on + a.len,
-                            wide: WIDE * a.vibrato,
+                            wide: how.wide * a.vibrato,
                         });
                     }
                     // A finger is on one string: where this one was on
@@ -646,7 +653,7 @@ impl Cellist {
                     }
                 }
             }
-            along = t_bow.clamp(ENDS, HAIR - ENDS);
+            along = t_bow.clamp(how.ends, how.hair - how.ends);
             last_end = stroke.last().map_or(ask.at, |a| a.at + a.len);
             // (A rest after it: the bow comes off the string.)
             let next = asks.get(i + n).map_or(f64::INFINITY, |a| a.at);
@@ -666,6 +673,7 @@ impl Cellist {
         let ends = asks.iter().map(|a| a.at + a.len).fold(0.0, f64::max);
         Cellist {
             cello,
+            rock: how.rock,
             speed,
             force,
             place,
@@ -722,7 +730,7 @@ impl Cellist {
             ..Bow::UP
         };
         // The hand's rocking: one hand, so one phase, a little unsteady.
-        self.phase += ROCK * (1.0 + 0.06 * w_rock.step()) / rate;
+        self.phase += self.rock * (1.0 + 0.06 * w_rock.step()) / rate;
         self.phase -= self.phase.floor();
         while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
             self.rocking += 1;

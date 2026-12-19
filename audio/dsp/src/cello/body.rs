@@ -1,4 +1,6 @@
-//! The cello's body as the bridge finds it, and as a microphone does.
+//! The cello's body as the bridge finds it, and as a microphone does (and
+//! a violin's, a viola's, a double bass's: what a body is made of is its
+//! [`Wood`]).
 //!
 //! The body is its modes: each a mass on a spring that the strings' pull on
 //! the bridge sets moving, and that moves the bridge back. So the bridge is
@@ -16,6 +18,7 @@
 //! high ones send sound out in lobes, so two microphones a little apart
 //! hear them differently: the instrument's width in a recording.
 
+use super::size::{Size, Wood};
 use crate::noise::White;
 use std::f64::consts::TAU;
 
@@ -23,41 +26,6 @@ use std::f64::consts::TAU;
 pub const STRINGS: usize = 4;
 /// Microphones.
 pub const EARS: usize = 2;
-
-/// The modes a cello is known by: Hz, sharpness (Q), how readily the
-/// bridge moves it (1 / kg), and how much air it moves against the plate
-/// modes above (1). The air in the box (A0), the body bending, B1- and B1+
-/// (where the wolf lives), and the next few of the plates.
-const SIGNATURE: [(f64, f64, f64, f64); 8] = [
-    (98.0, 18.0, 0.35, 1.4),
-    (138.0, 30.0, 0.12, 0.3),
-    (172.0, 38.0, 1.5, 1.6),
-    (192.0, 40.0, 2.4, 1.8),
-    (224.0, 35.0, 0.8, 1.0),
-    (263.0, 35.0, 1.1, 1.2),
-    (298.0, 32.0, 0.8, 0.9),
-    (335.0, 32.0, 1.0, 1.0),
-];
-/// Above them: where the drawn modes start (Hz), how far apart they lie on
-/// average, and where they stop.
-const FROM: f64 = 360.0;
-const APART: f64 = 17.0;
-const TO: f64 = 12_000.0;
-/// Above this they are drawn further apart, each standing for more of
-/// them (they overlap many times over there: no one of them is heard).
-const MANY: f64 = 2000.0;
-/// How readily the bridge moves a drawn mode on average (1 / kg), and the
-/// frequency above which the bridge itself gives way and passes less on.
-const READY: f64 = 0.7;
-const BRIDGE: f64 = 3200.0;
-/// How sharp the drawn modes are, low and high.
-const SHARP: (f64, f64) = (36.0, 24.0);
-/// The pitch whose wavelength is the size of the body (Hz).
-const LARGE: f64 = 400.0;
-/// How sharp the bridge's own resonance is.
-const HILL: f64 = 2.5;
-/// Above this the two microphones begin to hear a mode differently (Hz).
-const LOBED: f64 = 500.0;
 
 /// The body: its modes, driven at the bridge by four strings.
 #[derive(Clone)]
@@ -94,22 +62,28 @@ pub struct Body {
 }
 
 impl Body {
-    /// A body at `rate`, its strings' wave impedances `z` (kg/s, lowest
-    /// string first), its plate modes drawn from `seed`.
+    /// A cello's body at `rate`, its strings' wave impedances `z` (kg/s,
+    /// lowest string first), its plate modes drawn from `seed`.
     pub fn new(rate: f32, z: [f32; STRINGS], seed: u32) -> Body {
+        Body::of(&Size::CELLO.body, rate, z, seed)
+    }
+
+    /// The body `wood` describes, as [`Body::new`] makes a cello's.
+    pub fn of(wood: &Wood, rate: f32, z: [f32; STRINGS], seed: u32) -> Body {
         let rate = f64::from(rate);
+        let (from, to, bridge) = (wood.from, wood.to, wood.bridge);
         let mut draw = White::new(seed ^ 0x9e37_79b9);
         let mut one = move || f64::from(draw.sample());
-        let mut modes: Vec<(f64, f64, f64, f64)> = SIGNATURE.to_vec();
-        let mut hz = FROM;
-        while hz < TO.min(0.45 * rate) {
+        let mut modes: Vec<(f64, f64, f64, f64)> = wood.signature.to_vec();
+        let mut hz = from;
+        while hz < to.min(0.45 * rate) {
             // (How far to the next: never quite regular, never touching.)
-            let through = ((hz - FROM) / (TO - FROM)).clamp(0.0, 1.0);
-            let q = SHARP.0 + (SHARP.1 - SHARP.0) * through;
-            let wide = (hz / MANY).max(1.0);
-            let ready = wide * READY * (1.0 + 0.6 * one()).max(0.1) / (1.0 + (hz / BRIDGE).powi(4)).min(1.0 / 0.05);
+            let through = ((hz - from) / (to - from)).clamp(0.0, 1.0);
+            let q = wood.sharp.0 + (wood.sharp.1 - wood.sharp.0) * through;
+            let wide = (hz / wood.many).max(1.0);
+            let ready = wide * wood.ready * (1.0 + 0.6 * one()).max(0.1) / (1.0 + (hz / bridge).powi(4)).min(1.0 / 0.05);
             modes.push((hz, q, ready, wide.sqrt()));
-            hz += wide * APART * (1.0 + 0.7 * one()).max(0.25);
+            hz += wide * wood.apart * (1.0 + 0.7 * one()).max(0.25);
         }
         let n = modes.len();
         let mut body = Body {
@@ -125,9 +99,9 @@ impl Body {
             z: z.map(f64::from),
             last: [0.0; EARS],
             air_state: [0.0; EARS],
-            air_a: 1.0 / (1.0 + TAU * LARGE / rate),
+            air_a: 1.0 / (1.0 + TAU * wood.large / rate),
             hill: [[0.0; 2]; EARS],
-            hill_c: lowpass(BRIDGE / rate, HILL),
+            hill_c: lowpass(bridge / rate, wood.hill),
             scale: 1.0,
             follow: 0.0,
         };
@@ -143,7 +117,7 @@ impl Body {
             // The bridge moves a mode by going side to side and by rocking:
             // the low modes mostly the first, the drawn ones either, so the
             // strings on its two feet do not move them alike.
-            let rock = if k < SIGNATURE.len() { 0.15 } else { 0.6 } * one();
+            let rock = if k < wood.signature.len() { 0.15 } else { 0.6 } * one();
             let mut pull = [0.0; STRINGS];
             for (s, p) in pull.iter_mut().enumerate() {
                 *p = 1.0 + rock * (s as f64 - 1.5);
@@ -153,7 +127,7 @@ impl Body {
             // high one. A source small beside the wavelength moves air by
             // how fast its motion changes (so more for each hertz); one as
             // large as the wavelength, by its motion itself. A cello is as
-            // large as the wavelength from about `LARGE`.
+            // large as the wavelength from about 400 Hz ([`Wood::large`]).
             // (A mode moves as far as the bridge moves it, and the bridge
             // moves as the mode does at the bridge: the same readiness
             // both ways. What is kept is the two together, so the mode's
@@ -161,8 +135,8 @@ impl Body {
             // keeps from a mode above its own resonance it keeps once on
             // the way in, which the microphones' filter does for every
             // pitch at once.)
-            let lobed = (hz / LOBED).powi(2) / (1.0 + (hz / LOBED).powi(2));
-            let passed = (1.0 + (hz / BRIDGE).powi(4)).min(1.0 / 0.05);
+            let lobed = (hz / wood.lobed).powi(2) / (1.0 + (hz / wood.lobed).powi(2));
+            let passed = (1.0 + (hz / bridge).powi(4)).min(1.0 / 0.05);
             let level = breath * passed / (ready * passed).sqrt();
             let mut air = [0.0; EARS];
             let (same, sign) = (one(), if one() < 0.0 { -1.0 } else { 1.0 });

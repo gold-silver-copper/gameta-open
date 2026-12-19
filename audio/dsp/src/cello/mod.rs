@@ -1,5 +1,6 @@
 //! A cello, as a thing: four strings over a bridge on a body, a bow, and
-//! the fingers of a hand.
+//! the fingers of a hand. And its family: the same thing at a violin's
+//! size, a viola's and a double bass's ([`Size`]).
 //!
 //! Nothing here is a note. The instrument has a state (how every string is
 //! moving, how the body is ringing) and the player has a bow and fingers,
@@ -28,56 +29,21 @@
 pub mod body;
 pub mod friction;
 pub mod player;
+pub mod size;
 pub mod string;
 
 pub use body::{Body, EARS, STRINGS};
 pub use player::{Ask, Cellist, Ear, Lies};
-pub use string::{STOPS, Stop};
-use string::{Hair, Str, Strung};
+pub use size::{Playing, Size, Wood};
+pub use string::{STOPS, Stop, Strung};
+use string::{Hair, Str};
 
-/// The strings' sounding length, nut to bridge (m).
-pub const LENGTH: f32 = 0.69;
-/// The four strings, lowest first: C2, G2, D3, A3.
-const STRUNG: [Strung; STRINGS] = [
-    Strung {
-        hz: 65.406,
-        z: 1.44,
-        ring: (3.2, 0.25),
-        stiff: 6e-5,
-    },
-    Strung {
-        hz: 97.999,
-        z: 1.0,
-        ring: (2.8, 0.23),
-        stiff: 4e-5,
-    },
-    Strung {
-        hz: 146.832,
-        z: 0.67,
-        ring: (2.2, 0.20),
-        stiff: 3e-5,
-    },
-    Strung {
-        hz: 220.0,
-        z: 0.56,
-        ring: (1.8, 0.18),
-        stiff: 2e-5,
-    },
-];
-/// The strings lie on an arc over the bridge: its radius (m), and the
-/// angle from one string to the next (radians).
-const ARC: f32 = 0.065;
-pub const APART: f32 = 0.25;
-/// The hair: how long it is and how wide its ribbon (m), and how stiff
-/// along itself (N: its stretch modulus times its section; a place a from
-/// the frog is held by both ends, EA (1/a + 1/(L - a))).
-pub const HAIR: f32 = 0.65;
-const RIBBON: f32 = 0.010;
-const HAIR_EA: f32 = 4.5e4;
-/// How stiff the hair and a string are together against the bow's weight
-/// (N/m): what says how far a pressed bow sinks, and so when it reaches a
-/// second string.
-const SPRING: f32 = 2500.0;
+/// The cello's own figures ([`Size::CELLO`]): its strings' sounding
+/// length, nut to bridge (m); the angle from one string to the next over
+/// the bridge (radians); how long the bow's hair is (m).
+pub const LENGTH: f32 = Size::CELLO.length;
+pub const APART: f32 = Size::CELLO.apart;
+pub const HAIR: f32 = Size::CELLO.hair;
 
 /// The bow this sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,7 +57,8 @@ pub struct Bow {
     pub place: f32,
     /// How the bow leans across the strings (radians): 0 between the two
     /// middle strings, each string [`APART`] from the next, the lowest
-    /// string at -1.5 of that. ([`Bow::on`].)
+    /// string at -1.5 of that. ([`Bow::on`]; [`Size::on`] for a size
+    /// that is not the cello's.)
     pub angle: f32,
     /// Where on the hair the strings are, from the frog (m): the hair is
     /// stiffest near its ends.
@@ -112,8 +79,9 @@ impl Bow {
         flat: 1.0,
     };
 
-    /// The angle of a bow level on string `string` (lowest 0; between
-    /// two strings for a half: 1.5 is the middle pair's double stop).
+    /// The angle of a bow level on string `string` of a cello (lowest 0;
+    /// between two strings for a half: 1.5 is the middle pair's double
+    /// stop).
     pub fn on(string: f32) -> f32 {
         (string - 1.5) * APART
     }
@@ -132,9 +100,10 @@ impl Hand {
     };
 }
 
-/// The cello.
+/// The cello, or another of its family ([`Size`]).
 #[derive(Clone)]
 pub struct Cello {
+    size: Size,
     strings: Vec<Str>,
     body: Body,
     rate: f32,
@@ -144,19 +113,30 @@ impl Cello {
     /// A cello at `rate`; `seed` draws its body's plate modes and its
     /// rosin. Nothing allocates after this.
     pub fn new(rate: f32, seed: u32) -> Cello {
+        Cello::of(&Size::CELLO, rate, seed)
+    }
+
+    /// An instrument of `size` at `rate`, as [`Cello::new`] makes a cello.
+    pub fn of(size: &Size, rate: f32, seed: u32) -> Cello {
         let rate = crate::rate(rate);
-        let strings = (STRUNG.iter().enumerate())
+        let strings = (size.strings.iter().enumerate())
             .map(|(i, s)| Str::new(rate, *s, seed ^ (i as u32 * 7919 + 17)))
             .collect();
         Cello {
+            size: *size,
             strings,
-            body: Body::new(rate, STRUNG.map(|s| s.z), seed),
+            body: Body::of(&size.body, rate, size.strings.map(|s| s.z), seed),
             rate,
         }
     }
 
     pub fn rate(&self) -> f32 {
         self.rate
+    }
+
+    /// Which of the family it is.
+    pub fn size(&self) -> &Size {
+        &self.size
     }
 
     /// Where a finger goes on `string` for it to sound `hz`: the sounding
@@ -170,8 +150,9 @@ impl Cello {
 
     /// A peg turned: `string` tuned `cents` from where it was made.
     pub fn retune(&mut self, string: usize, cents: f32) {
+        let made = self.size.hz(string);
         if let Some(s) = self.strings.get_mut(string) {
-            s.tune(Cello::open(string) * 2f32.powf(cents.clamp(-100.0, 100.0) / 1200.0));
+            s.tune(made * 2f32.powf(cents.clamp(-100.0, 100.0) / 1200.0));
         }
     }
 
@@ -180,44 +161,15 @@ impl Cello {
         self.strings.get(string).map_or(1.0, Str::z)
     }
 
-    /// The open pitch of `string` (Hz).
+    /// The open pitch of `string` of a cello (Hz). ([`Size::hz`] for any
+    /// of the family.)
     pub fn open(string: usize) -> f32 {
-        STRUNG.get(string).map_or(0.0, |s| s.hz)
+        Size::CELLO.hz(string)
     }
 
-    /// How the bow's weight falls on the strings: the hair is a straight
-    /// line leaning at `angle` over strings that lie on an arc, and sinks
-    /// until what it presses holds its weight.
+    /// How a bow's weight falls on a cello's strings ([`Size::weight`]).
     pub fn weight(angle: f32, force: f32) -> [f32; STRINGS] {
-        let mut under = [0.0f32; STRINGS];
-        for (s, h) in under.iter_mut().enumerate() {
-            *h = ARC * (1.0 - (angle - Bow::on(s as f32)).cos());
-        }
-        let mut share = [0.0f32; STRINGS];
-        if force.is_nan() || force <= 0.0 {
-            return share;
-        }
-        // The depth at which the strings it has reached hold the weight:
-        // reached in order of how far under they lie.
-        let mut order = [0usize, 1, 2, 3];
-        order.sort_by(|a, b| {
-            let (ha, hb) = (under.get(*a), under.get(*b));
-            ha.partial_cmp(&hb).unwrap_or(std::cmp::Ordering::Equal)
-        });
-        let mut depth = 0.0;
-        let mut sum = 0.0;
-        for (n, s) in order.iter().enumerate() {
-            let h = under.get(*s).copied().unwrap_or(0.0);
-            if n > 0 && depth <= h {
-                break;
-            }
-            sum += h;
-            depth = (force / SPRING + sum) / (n + 1) as f32;
-        }
-        for (w, h) in share.iter_mut().zip(&under) {
-            *w = SPRING * (depth - h).max(0.0);
-        }
-        share
+        Size::CELLO.weight(angle, force)
     }
 
     /// One sample: what two microphones hear.
@@ -229,23 +181,24 @@ impl Cello {
             Bow {
                 speed: bow.speed.clamp(-4.0, 4.0),
                 force: bow.force.clamp(0.0, 40.0),
-                place: bow.place.clamp(0.01, 0.3),
+                place: bow.place.clamp(0.01, 0.3_f32.min(0.45 * self.size.length)),
                 ..*bow
             }
         } else {
             Bow::UP
         };
-        let weight = Cello::weight(bow.angle, bow.force);
-        let a = bow.along.clamp(0.03, HAIR - 0.03);
-        let spring = HAIR_EA * (1.0 / a + 1.0 / (HAIR - a));
+        let size = &self.size;
+        let weight = size.weight(bow.angle, bow.force);
+        let a = bow.along.clamp(0.03, size.hair - 0.03);
+        let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
         let mut arriving = [0.0f32; STRINGS];
         let played = hand.stops.iter().zip(&weight).zip(&mut arriving);
         for (s, ((stops, force), out)) in self.strings.iter_mut().zip(played) {
             let hair = (*force > 0.0).then(|| Hair {
                 speed: bow.speed,
                 force: *force,
-                at: bow.place / LENGTH * s.open(),
-                wide: RIBBON * bow.flat.clamp(0.05, 1.0) / LENGTH * s.open(),
+                at: bow.place / size.length * s.open(),
+                wide: size.ribbon * bow.flat.clamp(0.05, 1.0) / size.length * s.open(),
                 spring,
             });
             *out = s.arrive(stops, hair);

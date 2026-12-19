@@ -1303,3 +1303,69 @@ fn a_capture_keeps_its_clock_and_tail() {
         "the loop played"
     );
 }
+
+/// A cloud comes in under its grains' windows, and what is struck at a
+/// stroke's head is windowed away; a struck cloud is at its level from
+/// each stroke's first frames. No cloud is struck unless it is asked to
+/// be, and once a stroke's first grains overlap the two are the same
+/// sample for sample.
+#[test]
+fn a_struck_cloud_is_at_its_level_from_a_stroke_s_first_frames() {
+    let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.0, 0.0, true).unwrap();
+    assert!(!cloud.opens() && !Cloud::STRETCH.opens() && !Cloud::SMEAR.opens());
+    assert!(cloud.struck().opens() && cloud.struck().pitched(3.0).unwrap().opens());
+    assert!(!cloud.pitched(3.0).unwrap().opens());
+    // (A level held on the reel, struck four times over two beats.)
+    let play = |c: Cloud| {
+        let flat = reel_of(4 * BEAT, |_| [0.5; 2]);
+        let strokes = Strokes::even(4).unwrap();
+        let song = song_of(flat, |p| p.hold(0, 8)?.strike(0, strokes, 0.0)?.grains(0, c));
+        render(&song, 4 * BEAT)
+    };
+    let (shut, open) = (play(cloud), play(cloud.struck()));
+    let ms = |t: usize| t * RATE as usize / 1000;
+    for k in 0..4 {
+        let at = BEAT + k * BEAT / 2;
+        for i in at + ms(2)..at + ms(30) {
+            assert!(
+                (open[2 * i] - 0.5).abs() < 0.01,
+                "stroke {k}, frame {}: {}",
+                i - at,
+                open[2 * i]
+            );
+        }
+        // (Two milliseconds in, the cloud that is not struck is 30 dB down.)
+        assert!(shut[2 * (at + ms(2))].abs() < 0.02, "{}", shut[2 * (at + ms(2))]);
+        for i in at + ms(40)..at + ms(200) {
+            assert_eq!(open[2 * i], shut[2 * i], "stroke {k}, frame {}", i - at);
+        }
+    }
+}
+
+/// A struck cloud's first grain of a stroke reads from the stroke's head,
+/// however far the cloud sprays its grains: what is struck there is heard
+/// on the stroke, not milliseconds into it, nor skipped. A reel that
+/// climbs, struck four times in a cloud sprayed by 4 ms: two milliseconds
+/// into each stroke the deck reads the reel two milliseconds past the
+/// slice's head (4 ms of spray would read it 0.002 off).
+#[test]
+fn a_struck_cloud_starts_each_stroke_on_its_head() {
+    let frames = 4 * BEAT;
+    let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, 0.0, true).unwrap().struck();
+    let climbing = reel_of(frames, |i| [i as f32 / frames as f32; 2]);
+    let strokes = Strokes::even(4).unwrap();
+    let song = song_of(climbing, |p| {
+        p.hold(4, 8)?.strike(4, strokes, 0.0)?.grains(4, cloud)
+    });
+    let out = render(&song, 4 * BEAT);
+    let in_ms = 2 * RATE as usize / 1000;
+    let want = (4 * STEP + in_ms) as f32 / frames as f32;
+    for k in 0..4 {
+        let at = BEAT + 4 * STEP + k * BEAT / 2 + in_ms;
+        assert!(
+            (out[2 * at] - want).abs() < 0.0004,
+            "stroke {k}: {} for {want}",
+            out[2 * at]
+        );
+    }
+}

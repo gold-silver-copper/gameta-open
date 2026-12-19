@@ -421,8 +421,16 @@ impl Head {
         );
         for j in from..=hi {
             let aj = j as f64 * hop;
-            let nominal = self.path.head(tk as f64 + aj)
-                + spray(self.path.play.seed, k, j) * f64::from(c.spray()) * reel;
+            // (A struck cloud's first grain of a stroke is on the stroke: it
+            // sounds from its first frame, and sprayed it began the tape
+            // before the slice, with the drum's attack milliseconds into
+            // the stroke, or after it, with none.)
+            let sprayed = if c.opens() && j == 0 {
+                0.0
+            } else {
+                spray(self.path.play.seed, k, j) * f64::from(c.spray()) * reel
+            };
+            let nominal = self.path.head(tk as f64 + aj) + sprayed;
             let slot = j as usize % GRAINS;
             let before = (j > first)
                 .then(|| {
@@ -557,7 +565,22 @@ impl Head {
                     else {
                         continue;
                     };
-                    let win = (0.5 - 0.5 * (std::f64::consts::TAU * t / size).cos()) as f32;
+                    let hann = |u: f64| 0.5 - 0.5 * (std::f64::consts::TAU * u / size).cos();
+                    // (A struck cloud's first grain of a stroke is open
+                    // from its start: it takes what the grains after it
+                    // have not yet, so the windows sum to what they do
+                    // once the cloud is full.)
+                    let win = if c.opens() && j == 0 && t < size - hop {
+                        let later: f64 = (1..=hi)
+                            .map(|i| t - i as f64 * hop)
+                            .filter(|u| *u >= 0.0)
+                            .map(hann)
+                            .sum();
+                        (0.5 * c.overlap() - later).max(hann(t))
+                    } else {
+                        hann(t)
+                    };
+                    let win = win as f32;
                     let [l, rr] = heads.read(
                         cut.reader,
                         s + self.path.sign() * t * r + scrub,

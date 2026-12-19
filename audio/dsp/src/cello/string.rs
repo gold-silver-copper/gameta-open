@@ -1,4 +1,4 @@
-//! One string of the cello: the waves on it, and what touches it.
+//! One string of the cello (or of another of its family): the waves on it, and what touches it.
 //!
 //! The string is two lines of velocity waves, one running from the bridge
 //! to the nut and one back, each a sample of travel a place. Whatever
@@ -32,11 +32,6 @@ use std::f32::consts::TAU;
 const STIFF: usize = 4;
 /// Fingers a string may have on it at once (one landing as one lifts).
 pub const STOPS: usize = 2;
-/// Above this (Hz) a string loses its partials fast: what its windings
-/// and its core rub away. (Without it a string that starts badly goes on
-/// letting go of the hair twice a period for as long as it is bowed; with
-/// it the second slip dies in a few periods, as on a cello.)
-const TOP: f32 = 4500.0;
 /// What a nut gives back of a wave.
 const NUT: f32 = 0.998;
 /// A finger pressed as hard as a finger presses: its damping over twice
@@ -47,14 +42,14 @@ const FIRM: f32 = 32.0;
 /// most a damper takes).
 const PAD: f32 = 2.0;
 const PAD_DAMP: f32 = 1.0;
-/// The twist: its wave impedance (at the string's surface) over the
-/// string's own, and how many times faster it runs. What comes back of it
+/// The twist (its wave impedance at the string's surface is
+/// [`Strung::twist`] times the string's own): how many times faster it
+/// runs than the string's waves. What comes back of it
 /// from an end is all of a steady twist (a string held twisted pulls back
 /// as a spring does, for as long as it is held: it does not creep round
 /// under the hair) and less the faster it turns: a low-pass whose corner
 /// is this share of the twist's own first mode on the open string. (A
 /// twist is lost quickly: little of it rings.)
-const TWIST_Z: f32 = 2.5;
 const TWIST_FAST: f32 = 5.0;
 const TWIST_DAMP: f32 = 0.3;
 /// How uneven the rosin is: sliding friction wanders by this share.
@@ -177,14 +172,22 @@ pub struct Hair {
 
 /// What a string is: its open pitch (Hz), its wave impedance (kg/s), how
 /// long it rings open at its own pitch and at 2 kHz (seconds to -60 dB,
-/// its own losses alone, the body's apart), and its stiffness (the B of
-/// its partials, open).
+/// its own losses alone, the body's apart), its stiffness (the B of its
+/// partials, open), and its top: above this (Hz) it loses its partials
+/// fast, what its windings and its core rub away. (Without that a string
+/// that starts badly goes on letting go of the hair twice a period for as
+/// long as it is bowed; with it the second slip dies in a few periods, as
+/// on a cello.) And its twist: how many times the string's own wave
+/// impedance the impedance of its twisting is, at its surface (the more,
+/// the less it rolls under the hair).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Strung {
     pub hz: f32,
     pub z: f32,
     pub ring: (f32, f32),
     pub stiff: f32,
+    pub top: f32,
+    pub twist: f32,
 }
 
 #[derive(Clone)]
@@ -200,7 +203,7 @@ pub struct Str {
     gain: f32,
     a: f32,
     lp: f32,
-    /// Its top ([`TOP`]): two more low-passes, their coefficient and states.
+    /// Its top ([`Strung::top`]): two more low-passes, their coefficient and states.
     a2: f32,
     lp2: (f32, f32),
     /// Its stiffness: the allpasses' coefficient and state.
@@ -286,7 +289,7 @@ impl Str {
             gain,
             a,
             lp: 0.0,
-            a2: 1.0 - (-TAU * TOP.min(0.45 * rate) / rate).exp(),
+            a2: 1.0 - (-TAU * made.top.min(0.45 * rate) / rate).exp(),
             lp2: (0.0, 0.0),
             ap,
             turned: [(0.0, 0.0); STIFF],
@@ -444,7 +447,7 @@ impl Str {
         // twists under all of them together.
         let share = h.force / n as f32;
         let stretch = self.rate / (h.spring.max(1.0) / n as f32);
-        let twist = 1.0 / (2.0 * TWIST_Z * z);
+        let twist = 1.0 / (2.0 * self.made.twist * z);
         let mut gaps = [0.0f32; HAIRS];
         let mut grits = [0.0f32; HAIRS];
         for ((gap, grit), (p, held)) in (gaps.iter_mut().zip(&mut grits)).zip(points.iter().zip(&self.held)).take(n) {

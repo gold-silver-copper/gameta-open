@@ -647,6 +647,8 @@ struct Tally {
     asked: usize,
     back: usize,
     softened: usize,
+    /// Strokes after the first: written, read, landed.
+    strokes: (usize, usize, usize),
 }
 
 impl Tally {
@@ -660,15 +662,24 @@ impl Tally {
         self.asked += usize::from(r.verdict.decision.taken_back());
         self.back += usize::from(d.taken_back());
         self.softened += usize::from(matches!(d, Decision::Soften(_)));
+        if let Some(s) = r.verdict.strokes {
+            self.strokes.0 += s.written;
+            self.strokes.1 += s.read;
+            self.strokes.2 += s.landed;
+        }
     }
 
     fn say(&self) -> String {
         format!(
-            "{} written; {} of {} that can be told are heard; {} click, {} hide the low \
-             end, {} repeat; {} asked back, {} taken back, {} softened",
+            "{} written; {} of {} that can be told are heard ({} of {} strokes that can be \
+             read land, of {} written); {} click, {} hide the low end, {} repeat; {} asked \
+             back, {} taken back, {} softened",
             self.written,
             self.heard,
             self.told,
+            self.strokes.2,
+            self.strokes.1,
+            self.strokes.0,
             self.clicking,
             self.hiding,
             self.repeating,
@@ -681,11 +692,13 @@ impl Tally {
 
 /// The decks of a song as a rehearsal hears them: each break deck alone
 /// (its part's name, its sound, how long its strokes take to come in), and
-/// the low end they play over (the kick, its barrages and the sub).
+/// the low end they play over (the kick, its barrages and the sub), and
+/// the whole mix (every part, through a master that does nothing).
 #[derive(Clone)]
 struct Band {
     decks: Vec<(&'static str, Vec<f32>, f32)>,
     low: Vec<f32>,
+    mix: Vec<f32>,
 }
 
 /// Every move of `score` judged in `band`, and what a rehearsal settles;
@@ -704,6 +717,7 @@ fn rehearsal<G: Group>(score: &Score<G>, band: &Band, title: &str, full: bool) -
         let ears = Ears {
             deck: sound,
             rest: Some(band.low.as_slice()),
+            mix: Some(band.mix.as_slice()),
             bpm: score.chart.bpm.get(),
             rate: RATE as f32,
             attack_ms: *attack_ms,
@@ -791,6 +805,10 @@ fn rehearsal<G: Group>(score: &Score<G>, band: &Band, title: &str, full: bool) -
     }
     println!("= moves written: {}", all.written);
     println!("= heard as claimed: {} of {}", all.heard, all.told);
+    println!(
+        "= strokes landing: {} of {} read, of {} written",
+        all.strokes.2, all.strokes.1, all.strokes.0
+    );
     println!("= clicking at an edge: {}", all.clicking);
     println!("= hiding the low end: {}", all.hiding);
     println!("= repeating: {}", all.repeating);
@@ -815,7 +833,8 @@ fn band<G: Group>(score: &Score<G>) -> Result<Band, String> {
         }
     }
     let low = alone(score, &|n| n == "kick" || n == "barrage" || n == "sub")?;
-    Ok(Band { decks, low })
+    let mix = alone(score, &|_| true)?;
+    Ok(Band { decks, low, mix })
 }
 
 /// The length (ms) of the grains `pattern::lower` fits a deck in.
@@ -834,6 +853,7 @@ fn late<G: Group>(score: &Score<G>, band: &Band) -> Band {
             .map(|(name, sound, attack)| (*name, shift(sound), *attack))
             .collect(),
         low: shift(&band.low),
+        mix: shift(&band.mix),
     }
 }
 
@@ -904,7 +924,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let heard = band(&score)?;
     let seconds = heard.low.len() as f64 / 2.0 / f64::from(RATE);
     println!(
-        "  rendered {} decks and the low end alone in {:.1} s ({seconds:.1} s of sound)",
+        "  rendered {} decks, the low end and the mix in {:.1} s ({seconds:.1} s of sound)",
         heard.decks.len(),
         began.elapsed().as_secs_f64()
     );

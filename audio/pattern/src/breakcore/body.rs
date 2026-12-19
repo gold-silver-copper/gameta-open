@@ -48,21 +48,30 @@ pub const HAND_BURST: f64 = 1.0 / 8.0;
 /// pair, what the same players hold for a long passage.
 pub const HAND_SUSTAINED: f64 = 1.0 / 6.0;
 /// The shortest time between two strokes of one foot on a pedal, fresh
-/// (seconds): ten a second, the top of a burst on a single pedal (8 to 10).
+/// (seconds): ten a second, the top of a burst on a single pedal (8 to
+/// 10), which is sixteenths at 300 on two pedals for a moment.
 pub const FOOT_BURST: f64 = 1.0 / 10.0;
-/// The same once the legs are tired: seven a second (a guess: under the
-/// burst's lower figure).
-pub const FOOT_SUSTAINED: f64 = 1.0 / 7.0;
+/// The same once the legs are tired: eight and a half a second a foot,
+/// which is sixteenths at 255 on two pedals. Extreme-metal players hold
+/// sixteenths at 240 to 260 for whole songs, and the foot records of the
+/// World's Fastest Drummer contest are over a thousand single strokes a
+/// minute on two pedals (over 8.3 a second a foot, for a minute). (Both
+/// figures from memory, not looked up for this.)
+pub const FOOT_SUSTAINED: f64 = 1.0 / 8.5;
 /// How soon after a stroke its rebound can be played by the same hand
 /// (seconds): the second stroke of a double. The wrist is that much
 /// longer coming round after it, so a fresh pair of hands rolls in doubles
 /// to about 19 strokes a second. (A guess, set by that: the fastest open
 /// rolls are near 20.)
 pub const HAND_BOUNCE: f64 = 0.030;
-/// The same for a foot: the second stroke of a heel-toe double. (A guess,
-/// set so that one foot plays two kicks a sixteenth apart to about 165
-/// beats a minute; it keeps a run of sixteenths only to 150.)
-pub const FOOT_BOUNCE: f64 = 0.090;
+/// The same for a foot: the second stroke of a heel-toe or slide double.
+/// One foot plays two kicks a sixteenth apart at 200 and over that way
+/// (75 ms; it is how single-pedal players play the doubles of funk and
+/// jungle breaks at speed), and to 250 by this figure. The leg is that
+/// much longer coming round, so one foot keeps a run of sixteenths only
+/// to 150 in single strokes. (The figure itself is a guess under that
+/// 75 ms.)
+pub const FOOT_BOUNCE: f64 = 0.060;
 /// How loud a rebound can be, as a share of the stroke it bounces off.
 /// (A guess: a rebound is always the lower of the two.)
 pub const REBOUND: f64 = 0.7;
@@ -98,6 +107,12 @@ pub const REACH: f64 = 0.95;
 /// before the arms are in each other's way (metres): the leading hand on
 /// the hat over the weak one on the snare is how a kit is played.
 pub const CROSSED: f64 = 0.40;
+/// How far past each other the arms cannot be at all (metres), and for
+/// how long after a hand's stroke that holds for the other hand's
+/// (seconds): the weak hand on the floor tom or the ride while the
+/// leading one is on the hat is not a thing a body does. (Guesses.)
+pub const CROSS_LIMIT: f64 = 0.65;
+pub const CROSS_TIME: f64 = 0.15;
 /// How near a kick a closed hat may be written (seconds) before the weak
 /// foot has no time to leave the hat's pedal for the second pedal and be
 /// back: nearer than this, that foot stays on the hat. (A guess.)
@@ -107,8 +122,14 @@ pub const HAT_FOOT: f64 = 0.25;
 /// [`LATE_BOUND`].
 pub const FLAM: f64 = 0.022;
 /// Nothing written lands further than this from where it was written
-/// (seconds), whatever the body does to it.
-pub const LATE_BOUND: f64 = 0.025;
+/// (seconds), whatever the body does to it. (A good drummer's strokes
+/// scatter 5 to 15 ms about where he means them, and he means some of
+/// them 10 ms behind.)
+pub const LATE_BOUND: f64 = 0.035;
+/// How long a drummer's own clock takes to wander from early to late
+/// (seconds). (A guess: timing drifts over a bar or so as well as stroke
+/// by stroke.)
+pub const SWAY: f64 = 1.7;
 /// How late the furthest, tightest reach lands (seconds). (A guess.)
 pub const REACH_LATE: f64 = 0.008;
 /// How much later, and how much softer (a share), a tired limb plays.
@@ -387,9 +408,18 @@ pub struct Drummer {
     /// behind (or, negative, ahead of) the hands (seconds).
     pub drag: f64,
     pub push: f64,
-    /// How unsteady it is: a stroke lands up to this far either side of
-    /// where it was aimed (seconds).
+    /// How unsteady it is: the strokes of a sixteenth land up to this far
+    /// either side of where they were aimed (seconds), and its own clock
+    /// wanders up to `sway` either side over a bar or so.
     pub steady: f64,
+    pub sway: f64,
+    /// Its sticking, each 0 to 1: how far the leading hand owns the
+    /// accents (and leaves the ghosts to the other), how much it would
+    /// rather the hands took turns than one hand played twice running, and
+    /// how readily it rolls in doubles where single strokes would do.
+    pub owns: f64,
+    pub turns: f64,
+    pub doubles: f64,
     /// How it leans on each sixteenth of the beat (seconds late).
     pub lean: [f64; 4],
     /// How much work it holds before it tires, beside a middling player
@@ -418,16 +448,24 @@ impl Drummer {
             },
             double: false,
             gravity: false,
-            ghosts: 0.5 * draw(2),
-            drags: 0.3 * draw(3),
-            weak: 0.86 + 0.10 * draw(4),
-            drag: 0.001 + 0.003 * draw(5),
-            push: 0.004 * (draw(6) - 0.5),
-            steady: 0.001 + 0.002 * draw(7),
-            lean: [8, 9, 10, 11].map(|salt| 0.003 * (draw(salt) - 0.5)),
+            // (What a seed draws is as wide as drummers are: a backbeat up
+            // to 16 ms behind, feet 8 ms either side of the hands, strokes
+            // scattered 2 to 4 ms about their place (as a deviation) on a
+            // clock that wanders 2 to 8 ms.)
+            ghosts: 0.6 * draw(2),
+            drags: 0.4 * draw(3),
+            weak: 0.80 + 0.16 * draw(4),
+            drag: 0.006 * draw(5),
+            push: 0.016 * (draw(6) - 0.5),
+            steady: 0.004 + 0.006 * draw(7),
+            sway: 0.002 + 0.006 * draw(15),
+            lean: [8, 9, 10, 11].map(|salt| 0.010 * (draw(salt) - 0.5)),
             stamina: 0.8 + 0.4 * draw(12),
-            back: 0.008 * draw(13),
-            shade: 0.3 * draw(14),
+            back: 0.016 * draw(13),
+            shade: 0.35 * draw(14),
+            owns: draw(16),
+            turns: draw(17),
+            doubles: draw(18),
             slow: [1.0; 4],
             body: true,
         }
@@ -694,10 +732,10 @@ impl Drummer {
                     cost += 0.5;
                 }
                 if n.loud >= ACCENT {
-                    cost += 0.3;
+                    cost += 0.6 * self.owns;
                 }
             } else if n.loud <= GHOST {
-                cost += 0.2;
+                cost += 0.4 * self.owns;
             }
             if let Some(o) = other {
                 let (leading, weak) = if lead {
@@ -705,7 +743,12 @@ impl Drummer {
                 } else {
                     (o.wrote.piece, piece)
                 };
-                cost += 4.0 * crossed(leading, weak);
+                let past = crossed(leading, weak);
+                // (Arms cannot be far past each other at once.)
+                if past > CROSS_LIMIT && n.at - o.at < CROSS_TIME {
+                    return None;
+                }
+                cost += 4.0 * (past - CROSSED).max(0.0);
             }
         }
         let Some((q, doubled)) = was else {
@@ -721,7 +764,13 @@ impl Drummer {
                 && together(from, piece)
                 && n.loud <= q.loud
                 && gap >= self.bounce(limb);
-            return fits.then(|| cost + 0.4 + 4.0 * (n.loud - REBOUND * q.loud).max(0.0));
+            // (Where the wrist had time a rebound is a waste of a stroke;
+            // where it had not, a drummer who rolls in doubles minds the
+            // softer second stroke less.)
+            let liking = self.doubles.clamp(0.0, 1.0);
+            let waste = if gap < least { 0.0 } else { 2.0 };
+            let short = (4.0 - 3.0 * liking) * (n.loud - REBOUND * q.loud).max(0.0);
+            return fits.then_some(cost + waste + 0.1 + 0.6 * (1.0 - liking) + short);
         }
         if gap < least {
             return None;
@@ -735,7 +784,7 @@ impl Drummer {
         cost += 4.0 * (n.loud - self.raised(limb, gap)).max(0.0);
         // (The hands take turns where they can.)
         if gap < 0.25 {
-            cost += 0.15;
+            cost += 0.3 * self.turns;
         }
         Some(cost)
     }
@@ -878,29 +927,20 @@ impl Drummer {
             let (lead, foot) = (self.leads(limb), limb.foot());
             let piece = n.wrote.piece;
             let k = key(&n.wrote);
-            // How loud: what was written, no louder than the stick came up.
-            let cap = match prev {
-                None => 1.0,
-                Some(p) if double => REBOUND * p.loud,
-                Some(p) => self.raised(limb, n.at - p.due),
-            };
-            let share = match (lead, foot) {
-                (true, _) => 1.0,
-                (false, true) => 0.5 + 0.5 * self.weak,
-                (false, false) => self.weak,
-            };
-            let hand = 1.0 + 0.03 * (2.0 * unit(self.seed, k, 1) - 1.0);
-            let shade = 1.0 - self.shade.clamp(0.0, 1.0) * (1.0 - n.loud);
-            let loud = n.loud.min(cap) * shade * share * (1.0 - TIRED_LOUD * n.tired) * hand;
-            let loud = loud.clamp(0.02, 1.0);
-            // When: where it was aimed, the drummer's lean on that
-            // sixteenth, the weak hand's drag, tiredness, the reach.
+            // When: where the drummer's clock has wandered to, where this
+            // sixteenth fell (its strokes together: limbs that land at once
+            // are one motion), a little of the limb's own, the drummer's
+            // lean on that sixteenth, the weak hand's drag, tiredness, the
+            // reach.
             let lean = usize::try_from(n.wrote.step.rem_euclid(4))
                 .ok()
                 .and_then(|s| self.lean.get(s))
                 .copied()
                 .unwrap_or(0.0);
-            let mut off = self.steady * (unit(self.seed, k, 2) + unit(self.seed, k, 3) - 1.0)
+            let beat = (n.wrote.step as u64).wrapping_mul(4096).wrapping_add(77);
+            let mut off = self.wander(n.at)
+                + self.steady * (unit(self.seed, beat, 2) + unit(self.seed, beat, 3) - 1.0)
+                + 0.0015 * (2.0 * unit(self.seed, k, 4) - 1.0)
                 + lean
                 + TIRED_LATE * n.tired;
             if foot {
@@ -940,6 +980,22 @@ impl Drummer {
                 };
                 at = at.max(p.at + least);
             }
+            // How loud: what was written, no louder than the stick came up
+            // in the time it had, or than a rebound is.
+            let cap = match prev {
+                None => 1.0,
+                Some(p) if double => REBOUND * p.loud,
+                Some(p) => self.raised(limb, at - p.at),
+            };
+            let share = match (lead, foot) {
+                (true, _) => 1.0,
+                (false, true) => 0.5 + 0.5 * self.weak,
+                (false, false) => self.weak,
+            };
+            let hand = 1.0 + 0.03 * (2.0 * unit(self.seed, k, 1) - 1.0);
+            let shade = 1.0 - self.shade.clamp(0.0, 1.0) * (1.0 - n.loud);
+            let loud = n.loud.min(cap) * shade * share * (1.0 - TIRED_LOUD * n.tired) * hand;
+            let loud = loud.clamp(0.02, 1.0);
             out.played.push(Played {
                 step: n.wrote.step,
                 piece,
@@ -961,6 +1017,17 @@ impl Drummer {
                 });
             }
         }
+    }
+
+    /// Where the drummer's own clock is at `at` (seconds late): a slow
+    /// wander, never further than `sway` either side.
+    fn wander(&self, at: f64) -> f64 {
+        let x = at / SWAY;
+        let (whole, part) = (x.floor(), x - x.floor());
+        let eased = part * part * (3.0 - 2.0 * part);
+        let knot = |k: f64| unit(self.seed, 0x5A, (k as i64) as u64);
+        let (a, b) = (knot(whole), knot(whole + 1.0));
+        self.sway * (2.0 * (a + (b - a) * eased) - 1.0)
     }
 
     /// Whether `limb` is free to strike `piece` from `from` to `to`
@@ -1013,7 +1080,10 @@ impl Drummer {
                 continue;
             }
             let due = clock.at(step, 0);
-            let at = due + self.drag + self.steady * (unit(self.seed, k, 8) - 0.5);
+            let at = due
+                + self.wander(due)
+                + self.drag
+                + self.steady * (unit(self.seed, k, 8) - 0.5);
             let double = unit(self.seed, k, 10) < self.drags
                 && gap < 0.4 * six
                 && self.free(&line, weak, (at, at + gap), Drum::Ghost);
@@ -1044,11 +1114,11 @@ impl Drummer {
     }
 }
 
-/// How far the arms are in each other's way with the leading hand on one
-/// piece and the weak hand on another (metres past [`CROSSED`]).
+/// How far past the leading hand the weak hand is, with the one on one
+/// piece and the other on another (metres to the leading side).
 fn crossed(leading: Drum, weak: Drum) -> f64 {
     let ([l, ..], [w, ..]) = (place(leading), place(weak));
-    (w - l - CROSSED).max(0.0)
+    w - l
 }
 
 /// A written stroke as the plan reads it.
@@ -1244,29 +1314,295 @@ impl Performance {
         })
     }
 
-    /// How many things in it `drummer`'s body could not have done: a limb
-    /// on a piece it does not reach, or back sooner than it can be (a
-    /// wrist stroke inside its pace or its way there, a rebound inside a
-    /// bounce or off another piece). Nothing a body played has any.
+    /// How many things in it `drummer`'s body could not have done: the
+    /// sum of [`Performance::audit`].
     pub fn faults(&self, drummer: &Drummer) -> usize {
-        let slack = 1e-9;
-        let mut faults = 0;
+        self.audit(drummer).total()
+    }
+
+    /// What in it `drummer`'s body could not have done, by kind. This is
+    /// a second statement of a body's limits, not the plan's: it reads
+    /// only what was played and the drummer's own figures (which side
+    /// leads, the pedals, the gravity roll, stamina, slowness), and judges
+    /// by the numbers written out in it, in milliseconds and centimetres:
+    /// none of the plan's rules is called. Its numbers are those of the
+    /// constants above, rounded to the looser side, so nothing a body
+    /// played has any fault, and a plan made by a wrong rule has.
+    pub fn audit(&self, drummer: &Drummer) -> Faults {
+        let mut f = Faults::default();
+        let slack = 1e-6;
         for limb in Limb::ALL {
-            faults += (self.by(limb))
-                .filter(|p| !drummer.reaches(limb, p.piece))
-                .count();
-            faults += (self.by(limb).zip(self.by(limb).skip(1)))
-                .filter(|(a, b)| {
-                    let gap = b.at - a.at;
-                    if b.rebound {
-                        gap < drummer.bounce(limb) - slack || !together(a.piece, b.piece)
-                    } else {
-                        gap < drummer.least(limb, (a.piece, a.rebound), b.piece, 0.0) - slack
+            let lead = limb.side() == drummer.lead;
+            let foot = limb.foot();
+            let slow = (drummer.slow.get(limb.index()).copied())
+                .unwrap_or(1.0)
+                .max(0.01);
+            // A pair of hands holds 100 strokes' work, a pair of feet 70.
+            let holds = (if foot { 70.0 } else { 100.0 }) * drummer.stamina.max(0.01);
+            let (mut level, mut then) = (0.0, None::<f64>);
+            let mut before: Option<&Played> = None;
+            for p in self.played.iter().filter(|p| p.limb.foot() == foot) {
+                // How tired the pair is: the work of what was written and
+                // played, resting off over 10 s. (Read 2% low, and each
+                // stroke 3% softer: what unsteadiness can add.)
+                if p.from.is_some() {
+                    if let Some(t) = then {
+                        level *= (-(p.at - t).max(0.0) / 10.0).exp();
                     }
-                })
-                .count();
+                    let loud = p.loud / 1.03;
+                    level += (0.4 + 0.6 * loud * loud) / holds;
+                    then = Some(p.at);
+                }
+                if p.limb != limb {
+                    continue;
+                }
+                let here = spot(p.piece);
+                // Reach: a foot the kick (the weak one with a second
+                // pedal), a hand anything else but what is too far for it.
+                let reached = match here {
+                    None => foot && (lead || drummer.double),
+                    Some(k) => !foot && (lead || WEAK_HAND_REACHES.get(k) == Some(&true)),
+                };
+                if !reached {
+                    f.reach += 1;
+                }
+                let Some(a) = before.replace(p) else {
+                    continue;
+                };
+                let tired = (2.0 * 0.98 * level - 1.0).clamp(0.0, 1.0);
+                let gap = 1000.0 * (p.at - a.at) / slow;
+                let bounce = if foot { 60.0 } else { 30.0 };
+                if p.rebound {
+                    // A rebound: 30 ms after a hand's stroke at the
+                    // soonest, 60 after a foot's; of a stroke, not of a
+                    // rebound; where that fell; at most 0.7 as loud.
+                    if gap < bounce - slack || a.rebound || spot(a.piece) != here {
+                        f.bounce += 1;
+                    }
+                    if p.loud > 0.7 * 1.07 * a.loud + slack {
+                        f.loud += 1;
+                    }
+                    continue;
+                }
+                // Pace: a hand 125 ms fresh to 166.6 tired, a foot 100 to
+                // 117.6; a bounce longer after a rebound, or with the
+                // gravity roll a bounce shorter.
+                let pace = if foot {
+                    100.0 + 17.6 * tired
+                } else {
+                    125.0 + 41.6 * tired
+                };
+                let after = match (a.rebound, drummer.gravity && !foot) {
+                    (false, _) => 0.0,
+                    (true, false) => bounce,
+                    (true, true) => -bounce,
+                };
+                if gap < pace + after - slack {
+                    f.pace += 1;
+                }
+                // The way from piece to piece.
+                let way = (spot(a.piece).and_then(|i| WAYS_MS.get(i)))
+                    .zip(here)
+                    .and_then(|(row, j)| row.get(j))
+                    .copied()
+                    .unwrap_or(0.0);
+                if gap < way - slack {
+                    f.travel += 1;
+                }
+                // Loudness: a stick turns round in 45 ms and rises 2 m a
+                // second, 35 cm for a full stroke, loudness as the root of
+                // the height; a pedal turns in 50 ms and a full kick wants
+                // 80 more.
+                let height = if foot {
+                    (gap - 50.0) / 80.0
+                } else {
+                    (gap - 45.0) * 2.0 / 350.0
+                };
+                if p.loud > 1.03 * height.clamp(0.0, 1.0).sqrt() + slack {
+                    f.loud += 1;
+                }
+            }
         }
-        faults
+        // Arms: two hands landing within 50 ms of each other, the weak one
+        // more than 65 cm to the leading side of the leading one.
+        let hands: Vec<&Played> = self.played.iter().filter(|p| !p.limb.foot()).collect();
+        for (i, a) in hands.iter().enumerate() {
+            for b in hands.iter().skip(i + 1) {
+                if b.at - a.at >= 0.050 {
+                    break;
+                }
+                let (l, w) = if a.limb.side() == drummer.lead {
+                    (a, b)
+                } else {
+                    (b, a)
+                };
+                let across = |p: &&Played| spot(p.piece).and_then(|k| ACROSS_CM.get(k)).copied();
+                if a.limb != b.limb
+                    && let (Some(l), Some(w)) = (across(l), across(w))
+                    && w - l > 65.0
+                {
+                    f.crossed += 1;
+                }
+            }
+        }
+        // The hat's foot: the weak foot on the kick within 180 ms of a
+        // closed hat.
+        let hats = || self.played.iter().filter(|p| p.piece == Drum::Hat);
+        f.hat_foot = (self.played.iter())
+            .filter(|p| p.limb.foot() && p.limb.side() != drummer.lead)
+            .filter(|p| hats().any(|h| (h.at - p.at).abs() < 0.180))
+            .count();
+        f
+    }
+
+    /// How this performance and another of the same passage differ, as a
+    /// listener could tell.
+    pub fn differs(&self, other: &Performance) -> Differs {
+        let mut d = Differs::default();
+        for a in self.played.iter().filter(|p| p.from.is_some()) {
+            let twin = other.played.iter().find(|b| b.from == a.from);
+            let other = twin.is_some_and(|b| b.limb != a.limb || b.rebound != a.rebound);
+            d.limbs += usize::from(other);
+        }
+        let own = |p: &Performance, q: &Performance| {
+            (p.played.iter().filter(|x| x.from.is_none()))
+                .filter(|x| {
+                    !(q.played.iter())
+                        .any(|y| y.from.is_none() && y.step == x.step && y.rebound == x.rebound)
+                })
+                .count()
+        };
+        d.added = own(self, other) + own(other, self);
+        let kinds: [fn(&Played) -> bool; 8] = [
+            |p| !p.limb.foot() && p.piece != Drum::Snare,
+            |p| p.limb.foot(),
+            |p| p.piece == Drum::Snare && p.loud >= 0.6,
+            |p| p.piece == Drum::Ghost || (p.piece == Drum::Snare && p.loud < 0.6),
+            |p| p.step.rem_euclid(4) == 0,
+            |p| p.step.rem_euclid(4) == 1,
+            |p| p.step.rem_euclid(4) == 2,
+            |p| p.step.rem_euclid(4) == 3,
+        ];
+        for kind in kinds {
+            let mean = |p: &Performance| {
+                let mine = || p.played.iter().filter(|x| x.from.is_some() && kind(x));
+                let n = mine().count();
+                (n >= 4).then(|| mine().map(|x| x.off).sum::<f64>() / n as f64)
+            };
+            if let (Some(a), Some(b)) = (mean(self), mean(other)) {
+                d.feel = d.feel.max((a - b).abs());
+            }
+        }
+        d
+    }
+}
+
+/// The audit's own map of the kit: the places a hand strikes, numbered
+/// (the snare with its ghost and clap 0, the hat 1, the high, mid and
+/// floor toms 2 to 4, the ride 5, the crash 6, the china 7, the cowbell
+/// 8, the agogo 9, the timpani 10); none for the kick.
+fn spot(piece: Drum) -> Option<usize> {
+    match piece {
+        Drum::Kick => None,
+        Drum::Snare | Drum::Ghost | Drum::Clap => Some(0),
+        Drum::Hat | Drum::OpenHat => Some(1),
+        Drum::HighTom => Some(2),
+        Drum::MidTom => Some(3),
+        Drum::FloorTom => Some(4),
+        Drum::Ride => Some(5),
+        Drum::Crash => Some(6),
+        Drum::China => Some(7),
+        Drum::Cowbell => Some(8),
+        Drum::Agogo => Some(9),
+        Drum::Timpani => Some(10),
+    }
+}
+
+/// The least time a stick takes from each place to each other
+/// (milliseconds, by [`spot`]): 20 ms and the distance at 6 m a second,
+/// worked out by hand from the kit's measurements and rounded down.
+const WAYS_MS: [[f64; 11]; 11] = [
+    [0.0, 96.0, 76.0, 89.0, 106.0, 127.0, 149.0, 182.0, 87.0, 99.0, 188.0],
+    [96.0, 0.0, 97.0, 138.0, 172.0, 178.0, 108.0, 216.0, 114.0, 128.0, 250.0],
+    [76.0, 97.0, 0.0, 69.0, 144.0, 123.0, 104.0, 166.0, 50.0, 65.0, 203.0],
+    [89.0, 138.0, 69.0, 0.0, 115.0, 76.0, 140.0, 126.0, 50.0, 47.0, 156.0],
+    [106.0, 172.0, 144.0, 115.0, 0.0, 101.0, 216.0, 156.0, 132.0, 132.0, 115.0],
+    [127.0, 178.0, 123.0, 76.0, 101.0, 0.0, 181.0, 84.0, 96.0, 85.0, 105.0],
+    [149.0, 108.0, 104.0, 140.0, 216.0, 181.0, 0.0, 196.0, 111.0, 118.0, 266.0],
+    [182.0, 216.0, 166.0, 126.0, 156.0, 84.0, 196.0, 0.0, 136.0, 120.0, 125.0],
+    [87.0, 114.0, 50.0, 50.0, 132.0, 96.0, 111.0, 136.0, 0.0, 36.0, 180.0],
+    [99.0, 128.0, 65.0, 47.0, 132.0, 85.0, 118.0, 120.0, 36.0, 0.0, 170.0],
+    [188.0, 250.0, 203.0, 156.0, 115.0, 105.0, 266.0, 125.0, 180.0, 170.0, 0.0],
+];
+
+/// How far to the leading side of the seat each place is (centimetres).
+const ACROSS_CM: [f64; 11] = [
+    0.0, -38.0, -5.0, 25.0, 48.0, 55.0, -35.0, 70.0, 10.0, 18.0, 100.0,
+];
+
+/// Which places the weak hand reaches: all but the china and the timpani.
+const WEAK_HAND_REACHES: [bool; 11] = [
+    true, true, true, true, true, true, true, false, true, true, false,
+];
+
+/// What no body could have done, counted by kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Faults {
+    /// A limb on a piece it does not reach.
+    pub reach: usize,
+    /// A stroke of the wrist (or the leg) sooner than the limb's pace.
+    pub pace: usize,
+    /// A rebound too soon, of a rebound, or off another piece.
+    pub bounce: usize,
+    /// A hand on another piece sooner than it can get there.
+    pub travel: usize,
+    /// Two hands at once with the arms far past each other.
+    pub crossed: usize,
+    /// The weak foot on the kick while it holds the hat shut.
+    pub hat_foot: usize,
+    /// A stroke louder than its stick had time to rise, or a rebound
+    /// louder than a rebound is.
+    pub loud: usize,
+}
+
+impl Faults {
+    pub fn total(&self) -> usize {
+        self.reach
+            + self.pace
+            + self.bounce
+            + self.travel
+            + self.crossed
+            + self.hat_foot
+            + self.loud
+    }
+}
+
+/// How two performances of one passage differ, as a listener could tell.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Differs {
+    /// Written strokes the two play with another limb, or one as a rebound
+    /// and the other not.
+    pub limbs: usize,
+    /// Strokes one added (a ghost, a drag's rebound) where the other did
+    /// not.
+    pub added: usize,
+    /// The most the two differ in where they put a kind of stroke, in the
+    /// mean (seconds): the cymbals and toms, the feet, the backbeat, the
+    /// snare's soft strokes, and each sixteenth of the beat.
+    pub feel: f64,
+}
+
+/// The least difference in where a kind of stroke is put that a listener
+/// tells (seconds): about what a shift in a regular pulse has to be to be
+/// heard.
+pub const HEARD: f64 = 0.006;
+
+impl Differs {
+    /// Whether a listener could tell the two apart: another limb or a
+    /// rebound somewhere, two or more added strokes not shared, or a kind
+    /// of stroke put [`HEARD`] or more apart.
+    pub fn heard(&self) -> bool {
+        self.limbs > 0 || self.added >= 2 || self.feel >= HEARD
     }
 }
 
@@ -1419,9 +1755,9 @@ mod tests {
     }
 
     /// What is written and playable is all played: a rock beat at 120
-    /// comes out whole, within a hundredth of a second of the grid (the
-    /// backbeat as far back as the drummer lays it), the leading hand on
-    /// the hat.
+    /// comes out whole, every stroke within the bound of the grid, the
+    /// hat scattered about its own mean as a good drummer's is (over 1 ms,
+    /// under 12, as a deviation), the leading hand on the hat.
     #[test]
     fn a_rock_beat_is_played_as_written() {
         let strokes = rock(4);
@@ -1430,14 +1766,17 @@ mod tests {
             let p = drummer.perform(&strokes, Clock::straight(120.0));
             assert!(p.dropped.is_empty(), "seed {seed} dropped {:?}", p.dropped);
             assert_eq!(p.played.len(), strokes.len());
+            let hats: Vec<f64> = (p.played.iter())
+                .filter(|x| x.piece == Drum::Hat)
+                .map(|x| x.off)
+                .collect();
+            let mean = hats.iter().sum::<f64>() / hats.len() as f64;
+            let spread = hats.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / hats.len() as f64;
+            let spread = spread.sqrt();
+            assert!((0.001..0.012).contains(&spread), "seed {seed}: {spread} s");
             for x in &p.played {
-                let near = if x.piece == Drum::Snare {
-                    0.010 + drummer.back
-                } else {
-                    0.010
-                };
-                assert!(x.off.abs() < near, "seed {seed}: {} s off the grid", x.off);
-                assert!(x.loud > 0.3 && x.loud <= 1.0);
+                assert!(x.off.abs() <= LATE_BOUND, "seed {seed}: {} s off", x.off);
+                assert!(x.loud > 0.25 && x.loud <= 1.0);
                 if x.piece == Drum::Hat {
                     assert_eq!(x.limb, drummer.limb(false, true));
                 }
@@ -1505,7 +1844,7 @@ mod tests {
                     s(step, Drum::Hat, 0.9),
                     s(step, Drum::Snare, 0.9),
                 ];
-                let p = drummer.perform(&strokes, Clock::straight(110.0));
+                let p = drummer.perform(&strokes, Clock::straight(118.0));
                 assert!(p.dropped.is_empty());
                 let loud = |from: usize| {
                     let x = p.played.iter().find(|x| x.from == Some(from)).unwrap();
@@ -1514,8 +1853,8 @@ mod tests {
                 (loud(2), loud(3))
             };
             let (soon, rested) = (second(1), second(8));
-            assert!(soon.0 < 0.9 * rested.0, "hat: {} after {}", soon.0, rested.0);
-            assert!(soon.1 < 0.9 * rested.1, "snare: {} after {}", soon.1, rested.1);
+            assert!(soon.0 < 0.96 * rested.0, "hat: {} after {}", soon.0, rested.0);
+            assert!(soon.1 < 0.96 * rested.1, "snare: {} after {}", soon.1, rested.1);
         }
         // The same law at its root: the longer since the last stroke, the
         // louder the next can be, and the louder a stroke the longer it
@@ -1534,10 +1873,9 @@ mod tests {
         }
     }
 
-    /// One drummer plays a passage the same way twice; two drummers do
-    /// not play it alike; and nothing written lands further from its place
-    /// than the bound, or comes out louder than a hand's unevenness over
-    /// what was written.
+    /// One drummer plays a passage the same way twice; and nothing written
+    /// lands further from its place than the bound, or comes out louder
+    /// than a hand's unevenness over what was written.
     #[test]
     fn a_drummer_is_himself() {
         for strokes in passages() {
@@ -1545,8 +1883,6 @@ mod tests {
                 let clock = Clock { bpm, swing: 55.0 };
                 let one = Drummer::new(11).perform(&strokes, clock);
                 assert_eq!(one, Drummer::new(11).perform(&strokes, clock));
-                let two = Drummer::new(12).perform(&strokes, clock);
-                assert_ne!(one, two, "two drummers alike at {bpm}");
                 for seed in 20..24u64 {
                     let p = Drummer::new(seed).perform(&strokes, clock);
                     for x in p.played.iter().filter(|x| x.from.is_some()) {
@@ -1564,14 +1900,48 @@ mod tests {
         }
     }
 
-    /// Over many bars of a fast passage the hands tire: the passage does
-    /// not get louder, and no more of it is played at the end than at the
-    /// start.
+    /// Two drummers are two to a listener. Of every two of twelve, on six
+    /// bars of a beat and a roll, nine pairs in ten differ in a way that
+    /// can be heard: a stroke played by another limb or as a rebound, two
+    /// or more added strokes not shared, or a kind of stroke (the
+    /// backbeat, the feet, a sixteenth of the beat) put 6 ms or more
+    /// apart in the mean. And no two are the same.
+    #[test]
+    fn two_drummers_are_two() {
+        let mut strokes = rock(4);
+        for k in 64..96 {
+            strokes.push(s(k, Drum::Snare, if k % 4 == 0 { 1.0 } else { 0.7 }));
+        }
+        strokes.extend([64, 72, 80, 88].map(|k| s(k, Drum::Kick, 1.0)));
+        let clock = Clock::straight(130.0);
+        let all: Vec<Performance> = (1..=12u64)
+            .map(|seed| Drummer::new(seed).perform(&strokes, clock))
+            .collect();
+        let (mut pairs, mut heard) = (0, 0);
+        for (i, a) in all.iter().enumerate() {
+            for b in &all[i + 1..] {
+                assert_ne!(a, b);
+                let d = a.differs(b);
+                assert_eq!(d.limbs, b.differs(a).limbs);
+                pairs += 1;
+                heard += usize::from(d.heard());
+            }
+            let same = a.differs(a);
+            assert!(!same.heard() && same.feel == 0.0);
+        }
+        assert!(10 * heard >= 9 * pairs, "{heard} of {pairs} pairs differ audibly");
+    }
+
+    /// Over many bars of a fast passage the hands tire, whoever plays: the
+    /// last four bars are softer than the first four by 3% to 50%, no more
+    /// of the passage is played at the end than at the start, and from one
+    /// quarter of it to the next it never gets louder (past 0.02, a hand's
+    /// unevenness).
     #[test]
     fn a_long_fast_passage_tires() {
         let bars = 24;
         let strokes = roll(bars, Drum::Snare, 0.7);
-        for seed in 1..=4u64 {
+        for seed in 1..=12u64 {
             let drummer = Drummer::new(seed).plain();
             let p = drummer.perform(&strokes, Clock::straight(200.0));
             let part = |from: i64, to: i64| -> (usize, f64) {
@@ -1583,14 +1953,13 @@ mod tests {
             };
             let (early, late) = (part(0, 4), part(bars - 4, bars));
             assert!(p.tired[0] > 0.0, "seed {seed} is not tired");
-            assert!(late.1 < early.1, "seed {seed}: {} then {}", early.1, late.1);
+            let ratio = late.1 / early.1;
+            assert!((0.5..=0.97).contains(&ratio), "seed {seed}: {} then {}", early.1, late.1);
             assert!(late.0 <= early.0, "seed {seed}: {} then {}", early.0, late.0);
             assert!(late.0 > 0);
-            // (And quarter of the passage by quarter, never louder, past a
-            // hand's unevenness.)
             let quarters: Vec<f64> = (0..4).map(|q| part(6 * q, 6 * q + 6).1).collect();
             for w in quarters.windows(2) {
-                assert!(w[1] <= w[0] + 0.01, "seed {seed}: {quarters:?}");
+                assert!(w[1] <= w[0] + 0.02, "seed {seed}: {quarters:?}");
             }
         }
         // A rock beat at 120 tires nobody.
@@ -1645,7 +2014,7 @@ mod tests {
             let grace = p.played.iter().find(|x| x.from == Some(1)).unwrap();
             assert_ne!(main.limb, grace.limb);
             let apart = main.at - grace.at;
-            assert!((0.005..=0.040).contains(&apart), "a flam of {apart} s");
+            assert!((0.005..=0.045).contains(&apart), "a flam of {apart} s");
 
             let far = [s(0, Drum::China, 0.8), s(8, Drum::Timpani, 0.8)];
             let p = drummer.perform(&far, Clock::straight(120.0));
@@ -1749,6 +2118,201 @@ mod tests {
             }
             assert!(p.played.iter().filter(|x| x.rebound).count() >= 30);
         }
+    }
+
+    /// What feet keep: one foot plays two kicks a sixteenth apart from
+    /// 140 to 200, the second no ghost of a kick; two pedals play every
+    /// kick of the gravity groove from 173 to 210, and hold sixteenths at
+    /// 240 for sixteen bars, tired through.
+    #[test]
+    fn feet_keep_what_feet_keep() {
+        for seed in 1..=6u64 {
+            let one = Drummer::new(seed).plain();
+            let mut amen = Vec::new();
+            for o in [0, 16] {
+                amen.extend([0, 10, 11].map(|k| s(o + k, Drum::Kick, 1.0)));
+                amen.extend([4, 12].map(|k| s(o + k, Drum::Snare, 1.0)));
+            }
+            for bpm in (140..=200).step_by(10) {
+                let p = one.perform(&amen, Clock::straight(f64::from(bpm)));
+                assert!(p.dropped.is_empty(), "seed {seed} at {bpm}: {:?}", p.dropped);
+                for x in p.played.iter().filter(|x| x.piece == Drum::Kick) {
+                    assert_eq!(x.limb, one.limb(true, true));
+                    assert!(x.loud >= 0.45, "seed {seed} at {bpm}: a kick of {}", x.loud);
+                }
+            }
+            let two = Drummer {
+                double: true,
+                gravity: true,
+                ..one.clone()
+            };
+            let mut gravity = Vec::new();
+            for k in 0..32i64 {
+                let beat = k % 4 == 0;
+                let loud = if beat { 1.0 } else { 0.72 };
+                gravity.push(s(k, Drum::Snare, loud));
+                gravity.push(Stroke {
+                    late: 4,
+                    ..s(k, Drum::Snare, 0.45)
+                });
+                if k % 16 != 15 {
+                    gravity.push(s(k, Drum::Kick, loud));
+                }
+                if beat {
+                    gravity.push(s(k, Drum::China, 0.72));
+                }
+            }
+            for bpm in [173.0, 180.0, 190.0, 200.0, 210.0] {
+                let p = two.perform(&gravity, Clock::straight(bpm));
+                let kicks = p.dropped.iter().filter(|d| d.stroke.piece == Drum::Kick);
+                assert_eq!(kicks.count(), 0, "seed {seed} at {bpm}");
+                assert!(p.dropped.len() <= 14, "seed {seed} at {bpm}: {}", p.dropped.len());
+                assert_eq!(p.faults(&two), 0);
+            }
+            let held = two.perform(&roll(16, Drum::Kick, 0.8), Clock::straight(240.0));
+            assert!(held.dropped.is_empty(), "seed {seed}: {}", held.dropped.len());
+            assert!(held.tired[1] > 0.9);
+        }
+    }
+
+    /// The audit and the plan are two statements of one body: the audit's
+    /// own table of the kit agrees with the plan's measurements to the
+    /// millisecond and the centimetre, and is never the stricter.
+    #[test]
+    fn the_audit_and_the_plan_agree_on_the_kit() {
+        let drummer = Drummer {
+            lead: Side::Right,
+            ..Drummer::new(1)
+        };
+        let (lead, weak) = (Limb::RightHand, Limb::LeftHand);
+        for a in Drum::ALL {
+            let Some(i) = spot(a) else {
+                assert_eq!(a, Drum::Kick);
+                continue;
+            };
+            assert!((ACROSS_CM[i] - 100.0 * place(a)[0]).abs() < 0.01);
+            assert!(drummer.reaches(lead, a));
+            assert_eq!(drummer.reaches(weak, a), WEAK_HAND_REACHES[i], "{a:?}");
+            for b in Drum::ALL {
+                let Some(j) = spot(b) else { continue };
+                let way = 1000.0 * drummer.travel(lead, a, b);
+                assert!(WAYS_MS[i][j] <= way + 1e-9, "{a:?} to {b:?}");
+                assert!(way - WAYS_MS[i][j] < 1.0, "{a:?} to {b:?}");
+                assert_eq!(i == j, together(a, b));
+            }
+        }
+    }
+
+    /// The audit catches each thing no body can do, in a performance
+    /// written by hand with exactly that wrong with it; and a plan made by
+    /// wrong rules (limbs a third too fast) fails the audit of an honest
+    /// body.
+    #[test]
+    fn the_audit_catches_a_wrong_rule() {
+        let drummer = Drummer {
+            lead: Side::Right,
+            stamina: 1.0,
+            ..Drummer::new(1)
+        };
+        let two = Drummer {
+            double: true,
+            ..drummer.clone()
+        };
+        let hit = |at: f64, piece: Drum, loud: f64, limb: Limb, rebound: bool| Played {
+            step: 0,
+            piece,
+            loud,
+            late: 0.0,
+            off: 0.0,
+            at,
+            limb,
+            rebound,
+            from: Some(0),
+        };
+        let audit = |d: &Drummer, played: &[Played]| {
+            let p = Performance {
+                played: played.to_vec(),
+                ..Performance::default()
+            };
+            p.audit(d)
+        };
+        let none = Faults::default();
+        let (rh, lh, lf) = (Limb::RightHand, Limb::LeftHand, Limb::LeftFoot);
+        // What a body can do has no fault.
+        let fine = [
+            hit(0.0, Drum::Hat, 0.5, rh, false),
+            hit(0.0, Drum::Snare, 0.9, lh, false),
+            hit(0.13, Drum::Hat, 0.5, rh, false),
+            hit(0.16, Drum::Hat, 0.3, rh, true),
+            hit(0.40, Drum::FloorTom, 0.9, rh, false),
+        ];
+        assert_eq!(audit(&drummer, &fine), none);
+        // Each thing a body cannot, alone.
+        let reach = [hit(0.0, Drum::China, 0.5, lh, false)];
+        assert_eq!(audit(&drummer, &reach), Faults { reach: 1, ..none });
+        let kick = [hit(0.0, Drum::Kick, 0.5, lf, false)];
+        assert_eq!(audit(&drummer, &kick), Faults { reach: 1, ..none });
+        assert_eq!(audit(&two, &kick), none);
+        let pace = [
+            hit(0.0, Drum::Snare, 0.3, rh, false),
+            hit(0.10, Drum::Snare, 0.3, rh, false),
+        ];
+        assert_eq!(audit(&drummer, &pace), Faults { pace: 1, ..none });
+        let bounce = [
+            hit(0.0, Drum::Snare, 0.5, rh, false),
+            hit(0.02, Drum::Snare, 0.3, rh, true),
+        ];
+        assert_eq!(audit(&drummer, &bounce), Faults { bounce: 1, ..none });
+        let travel = [
+            hit(0.0, Drum::Hat, 0.3, rh, false),
+            hit(0.15, Drum::FloorTom, 0.3, rh, false),
+        ];
+        assert_eq!(audit(&drummer, &travel), Faults { travel: 1, ..none });
+        let crossed = [
+            hit(0.0, Drum::Hat, 0.5, rh, false),
+            hit(0.01, Drum::FloorTom, 0.5, lh, false),
+        ];
+        assert_eq!(audit(&drummer, &crossed), Faults { crossed: 1, ..none });
+        let hat_foot = [
+            hit(0.0, Drum::Kick, 0.5, lf, false),
+            hit(0.1, Drum::Hat, 0.5, rh, false),
+        ];
+        assert_eq!(audit(&two, &hat_foot), Faults { hat_foot: 1, ..none });
+        let loud = [
+            hit(0.0, Drum::Snare, 0.9, rh, false),
+            hit(0.13, Drum::Snare, 0.9, rh, false),
+        ];
+        assert_eq!(audit(&drummer, &loud), Faults { loud: 1, ..none });
+        let rebound = [
+            hit(0.0, Drum::Snare, 0.5, rh, false),
+            hit(0.04, Drum::Snare, 0.5, rh, true),
+        ];
+        assert_eq!(audit(&drummer, &rebound), Faults { loud: 1, ..none });
+        // A pace a fresh pair of hands keeps and a tired one cannot: both
+        // hands at 130 ms for three seconds, then for twenty.
+        let run = |secs: f64| -> Vec<Played> {
+            let n = (secs / 0.065) as usize;
+            (0..n)
+                .map(|k| {
+                    let limb = if k % 2 == 0 { rh } else { lh };
+                    hit(0.065 * k as f64, Drum::Snare, 0.6, limb, false)
+                })
+                .collect()
+        };
+        assert_eq!(audit(&drummer, &run(3.0)), none);
+        let long = audit(&drummer, &run(20.0));
+        assert!(long.pace > 20 && long.total() == long.pace, "{long:?}");
+        // A plan made by a body a third too fast.
+        let cheat = Drummer {
+            slow: [0.7; 4],
+            turns: 0.0,
+            doubles: 0.0,
+            ..drummer.clone().plain()
+        };
+        let p = cheat.perform(&roll(2, Drum::Snare, 0.6), Clock::straight(280.0));
+        assert!(p.dropped.is_empty());
+        assert_eq!(p.audit(&cheat), none);
+        assert!(p.audit(&drummer).pace > 20, "{:?}", p.audit(&drummer));
     }
 
     /// A second pedal is what makes fast kicks playable, unless the foot

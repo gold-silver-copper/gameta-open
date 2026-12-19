@@ -16,7 +16,7 @@
 use crate::draw::Group;
 use crate::lane::Gesture;
 use crate::measure::frame;
-use crate::score::{Edit, Part, Score};
+use crate::score::{Edit, Fit, Part, Score, Tape};
 
 /// A mean square (or a ratio of two) in decibels; -120 at the least.
 pub fn db(power: f64) -> f64 {
@@ -124,6 +124,66 @@ pub fn crest(stereo: &[f32]) -> f64 {
     db(f64::from(peak).powi(2)) - db(power(&m))
 }
 
+/// The magnitude that the share `p` (0..1) of the samples of `x` lie at or
+/// under, read to a 4096th of the largest: at 1, the largest itself. One
+/// sample decides a peak; ten thousand decide this at 0.9999.
+pub fn peak_at(x: &[f32], p: f64) -> f32 {
+    const BINS: usize = 4096;
+    let top = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+    if top <= 0.0 {
+        return 0.0;
+    }
+    let mut counts = [0usize; BINS];
+    for v in x {
+        let bin = (v.abs() / top * (BINS - 1) as f32) as usize;
+        if let Some(c) = counts.get_mut(bin) {
+            *c += 1;
+        }
+    }
+    let want = (p.clamp(0.0, 1.0) * x.len() as f64).ceil() as usize;
+    let mut seen = 0;
+    for (bin, c) in counts.iter().enumerate() {
+        seen += c;
+        if seen >= want {
+            return top * (bin + 1) as f32 / BINS as f32;
+        }
+    }
+    top
+}
+
+/// The crest of `stereo` (dB) by a peak that one sample does not decide:
+/// what the share `p` of its mono sum's samples lie under ([`peak_at`]),
+/// over its root mean square.
+pub fn crest_at(stereo: &[f32], p: f64) -> f64 {
+    let m = mono(stereo);
+    db(f64::from(peak_at(&m, p)).powi(2)) - db(power(&m))
+}
+
+/// `stereo` (interleaved, at `rate`) K-weighted, each side: as ITU-R
+/// BS.1770 hears it, before any level is taken.
+pub fn k_weighted(stereo: &[f32], rate: f32) -> Vec<f32> {
+    use dsp::Part as _;
+    let mut sides = [
+        dsp::Biquad::k_weighting(rate),
+        dsp::Biquad::k_weighting(rate),
+    ];
+    let mut out = stereo.to_vec();
+    for frame in out.as_chunks_mut::<2>().0 {
+        for (v, k) in frame.iter_mut().zip(&mut sides) {
+            *v = k.run(*v);
+        }
+    }
+    out
+}
+
+/// The loudness (LUFS) of frames `from..to` of a sound already
+/// [`k_weighted`], with no gate: silence in them counts as silence. (The
+/// gated loudness of a bar that is half a rest is the loudness of its
+/// other half.)
+pub fn k_level(weighted: &[f32], from: usize, to: usize) -> f64 {
+    -0.691 + db(2.0 * power(piece(weighted, 2 * from, 2 * to)))
+}
+
 /// What a section is to the song's loudness.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weight {
@@ -154,18 +214,18 @@ pub fn hard(name: &str) -> bool {
     weight(name) == Weight::Hard
 }
 
-/// Each arrival of a song whose sections are `(weight, LUFS)` in order: a
-/// hard section that follows one that is not, as (which section, which it
-/// is set against, how many LU it stands over that one). It is set
-/// against the quiet section before it, the ramps between them passed
-/// over (a build climbs to the drop's own level: the drop arrives from
-/// the breakdown before the build); against the first of the ramps where
-/// no quiet section is before them. Good: 5 to 7 LU, where the owner's
-/// exports sit; near 0 the drop does not arrive.
-pub fn arrivals(sections: &[(Weight, f64)]) -> Vec<(usize, usize, f64)> {
-    let weight = |k: usize| sections.get(k).map(|s| s.0);
+/// Each arrival of a song whose sections weigh `sections` in order: a hard
+/// section that follows one that is not, as (which section, which it is
+/// set against, whether that one is a ramp). It is set against the quiet
+/// section before it, the ramps between them passed over (a build climbs
+/// to the drop's own level: the drop arrives from the breakdown before
+/// the build); where no quiet section is before its ramps (a build
+/// straight out of an assault), against the first of the ramps, and that
+/// is said, since it is another kind of arrival.
+pub fn arrivals(sections: &[Weight]) -> Vec<(usize, usize, bool)> {
+    let weight = |k: usize| sections.get(k).copied();
     let mut out = Vec::new();
-    for (k, (w, loud)) in sections.iter().enumerate().skip(1) {
+    for (k, w) in sections.iter().enumerate().skip(1) {
         if *w != Weight::Hard || weight(k - 1) == Some(Weight::Hard) {
             continue;
         }
@@ -173,12 +233,7 @@ pub fn arrivals(sections: &[(Weight, f64)]) -> Vec<(usize, usize, f64)> {
         while j > 0 && weight(j) == Some(Weight::Ramp) && weight(j - 1) != Some(Weight::Hard) {
             j -= 1;
         }
-        if let Some((_, quiet)) = sections.get(j)
-            && quiet.is_finite()
-            && loud.is_finite()
-        {
-            out.push((k, j, loud - quiet));
-        }
+        out.push((k, j, weight(j) == Some(Weight::Ramp)));
     }
     out
 }
@@ -225,18 +280,62 @@ pub fn fight(kick: &[f32], sub: &[f32], window: usize) -> Fight {
     }
 }
 
-/// How unsteady the low end is beat to beat: the spread (standard
-/// deviation, dB) of the levels of `low` (the lows of a mix) over beats of
-/// `beat` samples, of the beats within 30 dB of the loudest (a beat inside
-/// a cut is a rest, not an unsteady low end). 0 for a held note. Good: low
-/// in a hard section; a kick and a sub that cancel on some beats and boom
-/// on others raise it.
+/// What a kick and a sub make together over each of `windows` (samples
+/// `from..to` of both, each alone, in the band read): the level of their
+/// sum less the level of the louder of the two alone (dB). Two alike in
+/// step read +6; a sub that is silent or far under reads 0 (the kick is
+/// all there is); two against each other read under 0, without bound.
+/// No window is left out, whatever is in it: where the windows are the
+/// score's (each kick stroke with a sub note under it), the same strokes
+/// are read whatever a change does to the sound, which is what a cure of
+/// the low end must be judged over ([`fight`] passes over a window where
+/// one of the two has been ducked, the very window a duck changes).
+pub fn pair_levels(kick: &[f32], sub: &[f32], windows: &[(usize, usize)]) -> Vec<f64> {
+    (windows.iter())
+        .map(|(from, to)| {
+            let (k, s) = (piece(kick, *from, *to), piece(sub, *from, *to));
+            let both = k.iter().zip(s).map(|(a, b)| f64::from(a + b).powi(2));
+            let both = both.sum::<f64>() / k.len().max(1) as f64;
+            db(both) - db(power(k)).max(db(power(s)))
+        })
+        .collect()
+}
+
+/// How unsteady the lows are beat to beat where there is nothing else to
+/// go by: [`unsteady`] with the lows themselves for the whole, so that a
+/// beat whose lows are 30 dB under the loudest beat's is taken for a rest.
+/// (What a stem of lows alone is read with; a mix is read with
+/// [`unsteady`].)
 pub fn steadiness(low: &[f32], beat: usize) -> f64 {
     let all: Vec<f64> = (low.chunks_exact(beat.max(1)))
         .map(|c| db(power(c)))
         .collect();
     let top = all.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let beats: Vec<f64> = all.into_iter().filter(|b| *b > top - 30.0).collect();
+    let n = beats.len().max(1) as f64;
+    let mean = beats.iter().sum::<f64>() / n;
+    (beats.iter().map(|b| (b - mean).powi(2)).sum::<f64>() / n).sqrt()
+}
+
+/// How unsteady the low end is beat to beat: the spread (standard
+/// deviation, dB) of the levels of `low` (the lows of a mix) over beats of
+/// `beat` samples, of the beats where `whole` (the mix itself) is within
+/// 30 dB of its loudest beat: a beat inside a cut is a rest, but a beat
+/// whose lows alone are gone (a kick and a sub that cancel) is counted,
+/// read no further than 40 dB under the loudest. 0 for a held note. Good:
+/// low in a hard section.
+pub fn unsteady(low: &[f32], whole: &[f32], beat: usize) -> f64 {
+    let beat = beat.max(1);
+    let all: Vec<(f64, f64)> = (low.chunks_exact(beat))
+        .zip(whole.chunks_exact(beat))
+        .map(|(l, w)| (db(power(l)), db(power(w))))
+        .collect();
+    let loud = all.iter().map(|b| b.1).fold(f64::NEG_INFINITY, f64::max);
+    let top = all.iter().map(|b| b.0).fold(f64::NEG_INFINITY, f64::max);
+    let beats: Vec<f64> = (all.iter())
+        .filter(|b| b.1 > loud - 30.0)
+        .map(|b| b.0.max(top - 40.0))
+        .collect();
     let n = beats.len().max(1) as f64;
     let mean = beats.iter().sum::<f64>() / n;
     (beats.iter().map(|b| (b - mean).powi(2)).sum::<f64>() / n).sqrt()
@@ -261,17 +360,24 @@ pub struct Harsh {
     pub median: f64,
     /// The 95th percentile frame's (dB).
     pub loud: f64,
+    /// The median frame's top by itself (dBFS): what does not change when
+    /// more is put under it.
+    pub level: f64,
+    /// The 95th percentile frame's top by itself (dBFS).
+    pub level_loud: f64,
 }
 
 /// How harsh `mono` (at `rate`) is: frame by frame (2048 samples, 1024
 /// apart), the power in [`TOP`] over the power from 20 Hz to 20 kHz, and
 /// how many of the sounding frames have more than `share` of themselves
-/// there. Good: less; no frame over [`PINK_TOP`] for long.
+/// there. Good: less; no frame over [`PINK_TOP`] for long. A share is of
+/// the frame's own power: more sub under the same top reads less harsh,
+/// which is why the top's own level is given beside it.
 pub fn harsh(mono: &[f32], rate: f32, share: f64) -> Harsh {
     const FRAME: usize = 2048;
     let bin_hz = f64::from(rate) / FRAME as f64;
     let scale = 2.0 / (0.375 * (FRAME as f64).powi(2));
-    let mut shares = Vec::new();
+    let (mut shares, mut levels) = (Vec::new(), Vec::new());
     dsp::measure::spectra(mono, FRAME, FRAME / 2, |bins| {
         let (mut top, mut all) = (0.0f64, 0.0f64);
         for (k, p) in bins.iter().enumerate().skip(1) {
@@ -285,6 +391,7 @@ pub fn harsh(mono: &[f32], rate: f32, share: f64) -> Harsh {
         }
         if all * scale > 1e-6 {
             shares.push(top / all);
+            levels.push(top * scale);
         }
     });
     let over = shares.iter().filter(|s| **s > share).count();
@@ -293,17 +400,24 @@ pub fn harsh(mono: &[f32], rate: f32, share: f64) -> Harsh {
         over: over as f64 / shares.len().max(1) as f64,
         median: db(quantile(&shares, 0.5)),
         loud: db(quantile(&shares, 0.95)),
+        level: db(quantile(&levels, 0.5)),
+        level_loud: db(quantile(&levels, 0.95)),
     }
 }
 
 /// The bands a [`shape`] has: half an octave each, from 31.25 Hz to 16 kHz.
 pub const SHAPE_BANDS: usize = 18;
 
+/// How far under its loudest band a [`shape`] is read (dB): a band
+/// further down is next to nothing in the sound, and what it holds (a
+/// window's leak, a tail) is not the section's.
+pub const SHAPE_FLOOR: f64 = 30.0;
+
 /// The shape of the spectrum of `mono` (at `rate`): the level (dB) of each
 /// of [`SHAPE_BANDS`] half-octave bands of its mean power spectrum (frames
-/// of 4096, 2048 apart), none read further than 60 dB under the loudest,
-/// less their mean. A shape, not a level: a sound and the same sound
-/// quieter have one shape.
+/// of 4096, 2048 apart), none read further than [`SHAPE_FLOOR`] under the
+/// loudest, less their mean. A shape, not a level: a sound and the same
+/// sound quieter have one shape.
 pub fn shape(mono: &[f32], rate: f32) -> Vec<f64> {
     const FRAME: usize = 4096;
     let bin_hz = f64::from(rate) / FRAME as f64;
@@ -319,7 +433,7 @@ pub fn shape(mono: &[f32], rate: f32) -> Vec<f64> {
         }
     });
     let top = sums.iter().map(|s| db(*s)).fold(f64::NEG_INFINITY, f64::max);
-    let levels: Vec<f64> = sums.iter().map(|s| db(*s).max(top - 60.0)).collect();
+    let levels: Vec<f64> = sums.iter().map(|s| db(*s).max(top - SHAPE_FLOOR)).collect();
     let mean = levels.iter().sum::<f64>() / levels.len().max(1) as f64;
     levels.iter().map(|l| l - mean).collect()
 }
@@ -480,6 +594,177 @@ pub fn rise(x: &[f32], rate: f32, at: usize) -> f64 {
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
+/// How a deck's strokes are read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Reading {
+    /// Seconds a level is read over, before a point and after it.
+    pub window: f32,
+    /// Seconds off its grid a stroke may be and have landed.
+    pub within: f32,
+}
+
+impl Reading {
+    /// A deck played as a record: a stroke is there within a few
+    /// milliseconds.
+    pub const RECORD: Reading = Reading {
+        window: 0.004,
+        within: 0.003,
+    };
+    /// A deck played in grains of 35 ms under a Hann window: a stroke
+    /// comes up over half a grain, and its levels are read over as much.
+    /// It lands no further off its grid than a record's does: a grain's
+    /// lateness is lateness.
+    pub const GRAINS: Reading = Reading {
+        window: 0.0175,
+        within: 0.003,
+    };
+}
+
+/// Whether the lowering strikes a deck played in grains: the first grain
+/// of each stroke open from its start (`Cloud::struck`, as `lower.rs` has
+/// asked of every such deck since its tape was mended), so a stroke is
+/// there at once, as on a record, and is read as one ([`Reading::RECORD`]).
+/// Read over half a grain, a stroke that now has its attack reads soft:
+/// the window, not the deck. Were a deck in grains lowered unstruck again,
+/// this is what to turn off for it to be read with [`Reading::GRAINS`].
+pub const GRAINS_STRUCK: bool = true;
+
+/// The sharpest rise near a point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Onset {
+    /// How long after the point it is (ms; before it, under 0).
+    pub lag: f64,
+    /// How far the level rises there (dB).
+    pub size: f64,
+}
+
+/// The sharpest rise of `x` (at `rate`) within `reach` samples of sample
+/// `at`: at each point the level of the `wide` samples after it less the
+/// level of the `wide` before it; of equal rises the one nearest `at`.
+/// Where it is and how large it is are two things: a stroke that is late
+/// and a stroke that is soft are not the same fault.
+pub fn onset(x: &[f32], rate: f32, at: usize, wide: usize, reach: usize) -> Onset {
+    let wide = wide.max(1);
+    let step = (wide / 16).max(1);
+    let reach = reach / step * step;
+    let mut best = (at, f64::NEG_INFINITY, usize::MAX);
+    let mut t = at.saturating_sub(reach);
+    while t <= at + reach {
+        let size = level(x, t, t + wide) - level(x, t.saturating_sub(wide), t);
+        let off = t.abs_diff(at);
+        let same = (size - best.1).abs() <= 1e-9;
+        if (size > best.1 && !same) || (same && off < best.2) {
+            best = (t, size, off);
+        }
+        t += step;
+    }
+    Onset {
+        lag: 1000.0 * (best.0 as f64 - at as f64) / f64::from(rate),
+        size: best.1,
+    }
+}
+
+/// A stroke is soft where the level rises this far (dB) at it and no
+/// further than [`STROKE_RISE`].
+pub const SOFT_RISE: f64 = 3.0;
+
+/// What a reading makes of a stroke.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Landing {
+    /// A rise of [`STROKE_RISE`] or more, on its grid.
+    Landed,
+    /// A rise on its grid, of [`SOFT_RISE`] to [`STROKE_RISE`]: there,
+    /// without an attack.
+    Soft,
+    /// No rise on its grid.
+    Missed,
+}
+
+/// A stroke as read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stroke {
+    /// The sample its grid puts it at.
+    pub at: usize,
+    /// The sharpest rise near it.
+    pub onset: Onset,
+    /// What that makes of it.
+    pub landing: Landing,
+    /// What the same reading makes of the point half a gap after it,
+    /// where nothing is written: what chance alone finds.
+    pub null: Landing,
+    /// The sharpest rise near that point.
+    pub between: Onset,
+    /// Its gap from the stroke before it (ms).
+    pub gap: f64,
+}
+
+impl Stroke {
+    /// Whether it has landed where a stroke may be `within` ms off its
+    /// grid (an eighth of its gap at the most), and whether the point
+    /// half a gap on has: the first less the second, over many strokes,
+    /// is a curve in `within` where one tolerance is a cliff.
+    pub fn landed(&self, within: f64) -> (bool, bool) {
+        let within = within.min(0.125 * self.gap);
+        (
+            landing(self.onset, within) == Landing::Landed,
+            landing(self.between, within) == Landing::Landed,
+        )
+    }
+}
+
+fn landing(o: Onset, within: f64) -> Landing {
+    if o.lag.abs() > within || o.size < SOFT_RISE {
+        Landing::Missed
+    } else if o.size < STROKE_RISE {
+        Landing::Soft
+    } else {
+        Landing::Landed
+    }
+}
+
+/// The strokes of `grid` (samples, in order; the first is where the move
+/// begins and is not read) in `x` (at `rate`), read as `how` says, the
+/// rise looked for `reach` samples either side. A stroke's gap is from
+/// the one before it; its levels are read over no more than half its
+/// gap, its rise looked for no further than half of it (so how late a
+/// late stroke is can be said), and it has landed no further off than
+/// an eighth of it (so the point half a gap on, read the same way, lands
+/// on nothing the stroke landed on). A stroke under 2 ms after the one
+/// before it is too fast to read and is left out.
+pub fn read_strokes(
+    x: &[f32],
+    rate: f32,
+    grid: &[usize],
+    how: Reading,
+    reach: usize,
+) -> Vec<Stroke> {
+    let frames = |s: f32| (s * rate) as usize;
+    (grid.windows(2))
+        .filter_map(|w| {
+            let [before, at] = w else {
+                return None;
+            };
+            let gap = at.saturating_sub(*before);
+            if gap < frames(0.002) {
+                return None;
+            }
+            let wide = frames(how.window).min(gap / 2).max(1);
+            let reach = reach.min(gap / 2);
+            let within = f64::from(how.within).min(0.125 * gap as f64 / f64::from(rate));
+            let here = onset(x, rate, *at, wide, reach);
+            let between = onset(x, rate, at + gap / 2, wide, reach);
+            Some(Stroke {
+                at: *at,
+                onset: here,
+                landing: landing(here, 1000.0 * within),
+                null: landing(between, 1000.0 * within),
+                between,
+                gap: 1000.0 * gap as f64 / f64::from(rate),
+            })
+        })
+        .collect()
+}
+
 /// Whether samples `from..to` of `x` (at `rate`) swell or are struck: its
 /// loudness 3 ms at a time, the squares of its falls summed over the
 /// squares of its rises (dB). A drum struck and ringing rises at once and
@@ -514,7 +799,8 @@ pub struct Tick {
     /// The sample it is at.
     pub at: usize,
     /// How far it stands over what bends around it (dB): over the third
-    /// largest bend of the 40 ms either side, 2 ms at a time.
+    /// largest other bend within 40 ms, bends within 2 ms of each other
+    /// being one.
     pub over: f64,
     /// Its size: the bend itself (a step of 0.1 reads 0.1).
     pub size: f64,
@@ -523,59 +809,92 @@ pub struct Tick {
 /// The ticks of `x` (at `rate`): the places its waveform jumps. The bend
 /// at a sample is how far it leaves the line of the two before it (its
 /// second difference: a step of 0.1 bends 0.1, a sine of 1 kHz of that
-/// size 0.002). The sound is read 2 ms at a time, each stretch by its
-/// largest bend; a tick is a stretch whose bend is [`TICK_FLOOR`] or
-/// more, is larger than its two neighbours', and stands [`TICK_OVER`] dB
-/// over the third largest of the twenty stretches before it and the
-/// twenty after (its neighbours aside: a click is over in them). So one
-/// or two other jumps near it do not hide it (a kick's stroke beside an
-/// edit's click), but three do: a drum's stroke goes on bending for many
-/// milliseconds after it starts, and the edge of a wave that buzzes
-/// comes round again and again within 40 ms, and neither is a tick. A
-/// tick is a click as an ear has it: a millisecond of broadband sound
-/// that what is around it does not mask. It is blind to a jump under
-/// four times the bends around it: in a bright loud passage only a large
-/// one is read, and an edit's click no sharper than a drum's own attack
-/// is not.
+/// size 0.002). A tick is a bend of [`TICK_FLOOR`] or more that is the
+/// largest within 2 ms either side of itself (the first of equals) and
+/// stands [`TICK_OVER`] dB over the third largest of the other bends
+/// within 40 ms either side, where bends within 2 ms of a larger one
+/// are one with it. So one or two other jumps near it do not hide it (a
+/// kick's stroke beside an edit's click), but three do: the edge of a
+/// wave that buzzes comes round again and again within 40 ms, and a
+/// noise goes on bending. Nothing in it is on a grid of its own: the
+/// same sound later reads the same ticks later.
+///
+/// A tick is not yet a click. The first bend of a drum's stroke can
+/// stand alone too, and so can a flat top the master's clip leaves; the
+/// report sets a deck's ticks against the ticks of the same deck with
+/// its edits taken off before it calls one a click. And it is blind to a
+/// jump under four times the bends around it: how small a jump it reads
+/// in a given song is measured there, not promised here.
 pub fn ticks(x: &[f32], rate: f32) -> Vec<Tick> {
-    const REACH: usize = 20;
-    let stretch = ((0.002 * rate) as usize).max(4);
+    let guard = ((0.002 * rate) as usize).max(4);
+    let far = 20 * guard;
     let bends: Vec<f32> = (x.windows(3))
         .map(|w| match w {
             [a, b, c] => (c - 2.0 * b + a).abs(),
             _ => 0.0,
         })
         .collect();
-    let tops: Vec<(usize, f32)> = (bends.chunks(stretch).enumerate())
+    // (Each 2 ms by its first largest bend: a tick is one of these, and
+    // seven of them over a quarter of it are three bends apart at least:
+    // too many for it to stand 12 dB over the third.)
+    let tops: Vec<(usize, f32)> = (bends.chunks(guard).enumerate())
         .map(|(c, v)| {
-            let mut top = (c * stretch, 0.0f32);
+            let mut top = (c * guard, 0.0f32);
             for (i, b) in v.iter().enumerate() {
                 if *b > top.1 {
-                    top = (c * stretch + i, *b);
+                    top = (c * guard + i, *b);
                 }
             }
             top
         })
         .collect();
-    let bend = |c: usize| tops.get(c).map_or(0.0, |t| t.1);
     let mut out: Vec<Tick> = Vec::new();
     for (c, (at, top)) in tops.iter().enumerate() {
-        let before = if c > 0 { bend(c - 1) } else { 0.0 };
-        if *top < TICK_FLOOR || before > *top || bend(c + 1) >= *top {
+        let (at, top) = (*at, *top);
+        if top < TICK_FLOOR {
             continue;
         }
-        let mut around: Vec<f32> = (c.saturating_sub(REACH)..c.saturating_sub(1))
-            .chain(c + 2..=c + REACH)
-            .map(bend)
-            .collect();
-        around.sort_by(|a, b| b.total_cmp(a));
-        let third = around.get(2).copied().unwrap_or(0.0);
-        let over = 2.0 * (db(f64::from(*top)) - db(f64::from(third)));
+        let earlier = piece(&bends, at.saturating_sub(guard), at);
+        let later = piece(&bends, at + 1, at + guard + 1);
+        if earlier.iter().any(|b| *b >= top) || later.iter().any(|b| *b > top) {
+            continue;
+        }
+        let loud = (c.saturating_sub(19)..c.saturating_sub(1))
+            .chain(c + 2..c + 20)
+            .filter(|k| tops.get(*k).is_some_and(|t| t.1 > 0.26 * top))
+            .count();
+        if loud >= 7 {
+            continue;
+        }
+        let (low, high) = (at.saturating_sub(far), (at + far + 1).min(bends.len()));
+        let mut picked: Vec<usize> = Vec::new();
+        let mut third = 0.0f32;
+        for _ in 0..3 {
+            let best = (low..high)
+                .filter(|i| i.abs_diff(at) > guard)
+                .filter(|i| picked.iter().all(|p| p.abs_diff(*i) > guard))
+                .filter_map(|i| bends.get(i).map(|b| (i, *b)))
+                .fold(None, |m: Option<(usize, f32)>, x| match m {
+                    Some(m) if m.1 >= x.1 => Some(m),
+                    _ => Some(x),
+                });
+            match best {
+                Some((i, b)) => {
+                    picked.push(i);
+                    third = b;
+                }
+                None => {
+                    third = 0.0;
+                    break;
+                }
+            }
+        }
+        let over = 2.0 * (db(f64::from(top)) - db(f64::from(third)));
         if over >= TICK_OVER {
             out.push(Tick {
                 at: at + 2,
                 over,
-                size: f64::from(*top),
+                size: f64::from(top),
             });
         }
     }
@@ -623,8 +942,8 @@ pub fn kind(g: Gesture) -> &'static str {
     }
 }
 
-/// A published move, and whether the sound bears it out.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A published move, and what the sound says of it.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Claim {
     /// Its [`kind`].
     pub what: &'static str,
@@ -634,17 +953,38 @@ pub struct Claim {
     pub bars: f64,
     /// The deck it was read on, where the score says which plays it.
     pub deck: Option<&'static str>,
-    /// What was read of it, where it is a kind that is checked: for a cut
-    /// or a barrage the level inside it (dB), for a stop its [`fall`], for
-    /// a gate its [`gate_depth`], for a reverse its [`swell`] (read, not
-    /// judged), for a move of strokes the share of them that land.
+    /// Whether that deck is played in grains.
+    pub grains: bool,
+    /// What was read of it, where it is a kind that is read: for a cut
+    /// or a barrage the level inside it past its first 64th of a bar
+    /// (dB), for a stop its [`fall`], for a gate its [`gate_depth`], for
+    /// a reverse its [`swell`].
     pub reading: Option<f64>,
-    /// A second reading: for a cut, the level of its second half (dB).
+    /// For a cut or a barrage, the level of its second half (dB).
     pub also: Option<f64>,
-    /// Whether that bears the move out; none where it is not checked.
-    pub found: Option<bool>,
-    /// Its strokes after the first that land, and how many it has.
-    pub strokes: (usize, usize),
+    /// For a cut or a barrage, how far the level inside it is under the
+    /// level just before it (dB; just before: as long as the move, an
+    /// eighth of a bar at the least); none where nothing sounded just
+    /// before it.
+    pub drop: Option<f64>,
+    /// For a cut, the level inside it of the deck that rests (dB), where
+    /// the score says which: a cut is that deck's rest, and what else
+    /// sounds in the mix through it is another part's.
+    pub own: Option<f64>,
+    /// For a stop or a gate, the same reading of the same deck over the
+    /// same part of a bar one or two bars away, where no move is
+    /// published: what a slice left alone reads.
+    pub null: Option<f64>,
+    /// For a move of strokes, each stroke after its first.
+    pub strokes: Vec<Stroke>,
+}
+
+/// Whether the tape `deck` of `score` is played in grains.
+pub fn in_grains<G: Group>(score: &Score<G>, deck: &str) -> bool {
+    score.parts().iter().any(|(name, _, p)| {
+        *name == deck
+            && matches!(p, Part::Tape { tape, .. } if matches!(tape.fit, Fit::Hybrid { .. }))
+    })
 }
 
 /// Whether a play's edit `e` is what makes the move `what`.
@@ -654,6 +994,7 @@ fn makes(what: Gesture, e: &Edit) -> bool {
         (Gesture::Reverse, Edit::Reverse)
             | (Gesture::Stop, Edit::Brake(_))
             | (Gesture::Gate { .. }, Edit::Gate { .. })
+            | (Gesture::Cut, Edit::Rest)
             | (
                 Gesture::Stutter { .. } | Gesture::Roll { .. },
                 Edit::Strike { .. }
@@ -740,26 +1081,168 @@ fn strikes<G: Group>(
     out
 }
 
+/// What a tick of a deck is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A drum's own stroke: the deck with its edits off ticks there too,
+    /// and so does the take played straight, at that place in that slice.
+    Drum,
+    /// A drum's own stroke struck again by an edit: only the deck as the
+    /// song plays it ticks there, at a place in its slice where the take
+    /// played straight ticks.
+    Again,
+    /// A join the chop makes: the deck with its edits off ticks there
+    /// too, but the take played straight does not tick at that place in
+    /// that slice (two slices that do not follow on the reel, or a play
+    /// reading on past its slice).
+    Join,
+    /// The head of a stroke struck again, where nothing else ticks and
+    /// the take played straight does not tick at its slice's head: the
+    /// drum's attack as the strike lets it be heard, or the edge the
+    /// strike itself makes where it starts the tape mid-wave. The sound
+    /// alone does not say which (a take played straight in grains comes
+    /// in under its window and ticks nowhere).
+    Head,
+    /// An edit's click: nothing else ticks there, and it is at no
+    /// stroke's head.
+    Edit,
+}
+
+/// How many slices the take of `tape` is cut into.
+pub fn slices(tape: &Tape) -> usize {
+    ((tape.take.length.to_f64() / tape.grid.to_f64().max(1e-9)).round() as usize).max(1)
+}
+
+/// Where a tape is at frame `t` of the song (`bar` frames a bar): the
+/// slice it plays and how many frames into it (as the take runs: a play
+/// pitched up runs through its slice faster), by the step whose start is
+/// within `near` frames after `t` where there is one (a join ticks a
+/// moment before its step as often as after), else by the step `t` is
+/// in. With `straight`, the slice is the step's own number (the take in
+/// reel order); else it is the ground's, a play struck again counts from
+/// its last stroke (and whether `t` is at the head of a stroke after the
+/// first is said), and a play that is reversed, braked, gated or smeared
+/// has no place that can be said (none).
+fn place(
+    tape: &Tape,
+    bar: f64,
+    t: usize,
+    near: usize,
+    straight: bool,
+) -> Option<(usize, f64, bool)> {
+    let frame = |x: f64| (x * bar).round() as usize;
+    for c in &tape.phrases {
+        let (at, step) = (c.at.to_f64(), c.step.to_f64().max(1e-9));
+        let k = (((t + near) as f64 / bar - at) / step).floor();
+        if k < 0.0 || k as usize >= c.ground.len() {
+            continue;
+        }
+        let k = k as usize;
+        let k = if frame(at + k as f64 * step) > t + near && k > 0 {
+            k - 1
+        } else {
+            k
+        };
+        let start = frame(at + k as f64 * step);
+        let offset = t as f64 - start as f64;
+        if straight {
+            return Some((k % slices(tape), offset, false));
+        }
+        let play = (c.plays.iter())
+            .find(|p| (p.step as usize..(p.step + p.steps.max(1)) as usize).contains(&k));
+        let Some(play) = play else {
+            return Some((*c.ground.get(k)?, offset, false));
+        };
+        let mut speed = 1.0;
+        let mut strike = None;
+        for e in &play.edits {
+            match e {
+                Edit::Pitch(p) => speed = 2f64.powf(f64::from(*p) / 12.0),
+                Edit::Strike { n, ratio, .. } => strike = Some((*n, *ratio)),
+                Edit::Velocity(_) => {}
+                Edit::Reverse | Edit::Brake(_) | Edit::Gate { .. } | Edit::Rest | Edit::Smear => {
+                    return None;
+                }
+            }
+        }
+        let Some((n, ratio)) = strike else {
+            return Some((*c.ground.get(k)?, offset * speed, false));
+        };
+        // (Struck again: from the stroke at or just after `t`, or the
+        // last before it.)
+        let first = frame(at + f64::from(play.step) * step);
+        let end = frame(at + f64::from(play.step + play.steps.max(1)) * step);
+        let stroke = (stroke_starts(n, ratio, end.saturating_sub(first)).iter())
+            .map(|s| first + s)
+            .rfind(|s| *s <= t + near)
+            .unwrap_or(first);
+        let slice = *c.ground.get(play.step as usize)?;
+        let head = stroke != first && stroke.abs_diff(t) <= near;
+        return Some((slice, (t as f64 - stroke as f64) * speed, head));
+    }
+    None
+}
+
+/// What each of `ticks` (the ticks of the deck `tape`, alone, as the song
+/// plays it) is, set against `plain` (the ticks of the same deck with its
+/// moves' edits taken off) and `straight` (the ticks of the same take
+/// played in reel order on the same steps, with no chop and no pitch: a
+/// drum ticks there, a join cannot, since each slice follows the one
+/// before it on the reel). At `bpm` and `rate`; two ticks are one where
+/// they are within 1.5 ms.
+pub fn sources(
+    tape: &Tape,
+    bpm: f64,
+    rate: f32,
+    ticks: &[Tick],
+    plain: &[Tick],
+    straight: &[Tick],
+) -> Vec<Source> {
+    let bar = 240.0 / bpm * f64::from(rate);
+    let near = (0.0015 * rate) as usize;
+    let drums: Vec<(usize, f64)> = (straight.iter())
+        .filter_map(|t| place(tape, bar, t.at, near, true))
+        .map(|(slice, offset, _)| (slice, offset))
+        .collect();
+    (ticks.iter())
+        .map(|t| {
+            let in_plain = plain.iter().any(|p| p.at.abs_diff(t.at) <= near);
+            let at = place(tape, bar, t.at, near, false);
+            let drum = at.is_some_and(|(slice, offset, _)| {
+                (drums.iter()).any(|(s, o)| *s == slice && (o - offset).abs() <= near as f64)
+            });
+            let head = at.is_some_and(|(_, _, head)| head);
+            match (in_plain, drum, head) {
+                (true, true, _) => Source::Drum,
+                (true, false, _) => Source::Join,
+                (false, true, _) => Source::Again,
+                (false, false, true) => Source::Head,
+                (false, false, false) => Source::Edit,
+            }
+        })
+        .collect()
+}
+
 /// Every move `score` publishes on its lane, read in the sound: `mix` is
 /// the song's mono sum, `decks` each of its break decks alone by its
 /// part's name (mono; a move is the editor's, on one break's tape, and is
 /// read on the deck the score says plays it: on the decks' sum where it
-/// does not say, on the mix where there are no decks), all at `rate`. A
-/// cut is borne out where the mix is under [`SILENT`] inside it past its
-/// first 64th of a bar; a barrage where the decks' sum is; a stop where
-/// its deck's level falls by [`STOP_FALL`]; a gate where its open cells
-/// stand [`GATE_DEPTH`] over its shut; a stutter, a roll, threes, a
-/// staircase and a loop where at least half of their strokes after the
-/// first land ([`rise`] of [`STROKE_RISE`] on the frame the grid gives:
-/// where its deck starts each play in the span and each stroke of a play
-/// struck again, or, where the score does not say, a stutter's and a
-/// roll's strokes evenly, threes every three sixteenths and a staircase
-/// every eighth; a stroke under 8 ms after the one before it is too fast
-/// to read and is not counted). The other kinds are counted and not
-/// checked: a reverse's [`swell`] is read and not judged, since a break
-/// chopped on a grid stops as short forwards as backwards (whole decks of
-/// this program read within half a decibel of 0), and nothing in the
-/// sound alone then tells the two apart.
+/// does not say, on the mix where there are no decks), all at `rate`.
+/// Nothing is judged here; what is read is: of a cut, the mix's level
+/// inside it, its second half's, its drop from just before, and the
+/// level inside it of the deck that rests; of a
+/// barrage, the same of the decks' sum; of a stop, its deck's [`fall`]
+/// and the fall of the same part of a bar with no move in it; of a gate,
+/// its [`gate_depth`] and the same gate laid over a bar with no move in
+/// it; of a reverse, its [`swell`]; of a stutter, a roll, threes, a
+/// staircase and a loop, each stroke after the first ([`read_strokes`],
+/// as a record, which a deck in grains is read as too where its strokes
+/// are struck ([`GRAINS_STRUCK`]), the rise looked for a 64th of a bar
+/// either side), on the frames where its deck starts each
+/// play in the span and each stroke of a play struck again, or, where
+/// the score does not say, a stutter's and a roll's strokes evenly,
+/// threes every three sixteenths and a staircase every eighth. The other
+/// kinds are counted only.
 pub fn claims<G: Group>(
     score: &Score<G>,
     mix: &[f32],
@@ -768,6 +1251,7 @@ pub fn claims<G: Group>(
 ) -> Vec<Claim> {
     let bpm = score.chart.bpm.get();
     let at = |bar: f64| frame(bar, bpm, rate);
+    let end = score.chart.end.to_f64();
     let names: Vec<&str> = decks.iter().map(|d| d.0).collect();
     let mut sum = vec![0.0f32; decks.first().map_or(0, |d| d.1.len())];
     for (_, deck) in decks {
@@ -776,47 +1260,50 @@ pub fn claims<G: Group>(
         }
     }
     let all: &[f32] = if decks.is_empty() { mix } else { &sum };
-    let none: (Option<f64>, Option<bool>, (usize, usize)) = (None, None, (0, 0));
+    let reach = at(1.0 / 64.0);
+    // (The same part of a bar one or two bars away, where no move is.)
+    let away = |from: f64, to: f64| -> Option<(usize, usize)> {
+        let free = |f: f64, t: f64| {
+            !score.moves().iter().any(|m| {
+                m.span.from().to_f64() < t - 1e-6 && m.span.to().to_f64() > f + 1e-6
+            })
+        };
+        [-1.0, 1.0, -2.0, 2.0]
+            .iter()
+            .map(|d| (from + d, to + d))
+            .find(|(f, t)| *f >= 0.0 && *t <= end && free(*f, *t))
+            .map(|(f, t)| (at(f), at(t)))
+    };
     (score.moves().iter())
-        .map(|c| {
-            let (from, to) = (c.span.from().to_f64(), c.span.to().to_f64());
+        .map(|m| {
+            let (from, to) = (m.span.from().to_f64(), m.span.to().to_f64());
             let (a, b) = (at(from), at(to));
+            let len = b.saturating_sub(a);
             let past = at(from + 1.0 / 64.0).min(b);
-            let deck = deck_of(score, &names, c.what, (from, to));
+            let deck = deck_of(score, &names, m.what, (from, to));
+            let grains = deck.is_some_and(|d| in_grains(score, d));
+            let how = if grains && !GRAINS_STRUCK {
+                Reading::GRAINS
+            } else {
+                Reading::RECORD
+            };
             let heard = (decks.iter())
                 .find(|d| Some(d.0) == deck)
                 .map_or(all, |d| d.1);
-            let mut also = None;
-            let landed = |starts: Vec<usize>| {
-                let least = (0.008 * rate) as usize;
-                let gaps = starts.windows(2).filter_map(|w| match w {
-                    [before, here] => (here.saturating_sub(*before) >= least).then_some(*here),
-                    _ => None,
-                });
-                let rises: Vec<f64> = gaps.map(|s| rise(heard, rate, a + s)).collect();
-                let on = rises.iter().filter(|r| **r >= STROKE_RISE).count();
-                if rises.is_empty() {
-                    none
-                } else {
-                    (
-                        Some(on as f64 / rises.len() as f64),
-                        Some(2 * on >= rises.len()),
-                        (on, rises.len()),
-                    )
-                }
-            };
-            // (Where the strokes start, from the span's own start: as its
-            // deck strikes them, or as `written` where the score does not
+            let before = |x: &[f32]| level(x, a.saturating_sub(len.max(at(0.125))), a);
+            // (Where the strokes start: as its deck strikes them, or as
+            // `written` from the span's start where the score does not
             // say.)
-            let grid = |written: Vec<usize>| -> Vec<usize> {
+            let strokes = |written: Vec<usize>| -> Vec<Stroke> {
                 let played = deck
                     .map(|d| strikes(score, d, (from, to), rate))
                     .unwrap_or_default();
-                if played.len() > 1 {
-                    played.iter().map(|f| f.saturating_sub(a)).collect()
+                let grid: Vec<usize> = if played.len() > 1 {
+                    played
                 } else {
-                    written
-                }
+                    written.iter().map(|s| a + s).collect()
+                };
+                read_strokes(heard, rate, &grid, how, reach)
             };
             let every = |step: f64| -> Vec<usize> {
                 (0u32..)
@@ -825,42 +1312,58 @@ pub fn claims<G: Group>(
                     .map(|x| at(x).saturating_sub(a))
                     .collect()
             };
-            let (reading, found, strokes) = match c.what {
-                Gesture::Cut => {
-                    let l = level(mix, past, b);
-                    also = Some(level(mix, a + b.saturating_sub(a) / 2, b));
-                    (Some(l), Some(l < SILENT), (0, 0))
-                }
-                Gesture::Barrage if !decks.is_empty() => {
-                    let l = level(all, past, b);
-                    (Some(l), Some(l < SILENT), (0, 0))
-                }
-                Gesture::Stop => {
-                    let f = fall(heard, a, b);
-                    (Some(f), Some(f <= -STOP_FALL), (0, 0))
-                }
-                Gesture::Gate { cells, mask } => gate_depth(heard, a, b, cells, mask)
-                    .map_or(none, |d| (Some(d), Some(d >= GATE_DEPTH), (0, 0))),
-                // (Read, not judged.)
-                Gesture::Reverse => (Some(swell(heard, rate, a, b)), None, (0, 0)),
-                Gesture::Stutter { strokes } | Gesture::Roll { strokes } => {
-                    landed(grid(stroke_starts(strokes, None, b.saturating_sub(a))))
-                }
-                Gesture::Threes => landed(grid(every(3.0 / 16.0))),
-                Gesture::Staircase => landed(grid(every(1.0 / 8.0))),
-                Gesture::Loop => landed(grid(Vec::new())),
-                _ => none,
-            };
-            Claim {
-                what: kind(c.what),
+            let mut out = Claim {
+                what: kind(m.what),
                 bar: from,
                 bars: to - from,
                 deck,
-                reading,
-                also,
-                found,
-                strokes,
+                grains,
+                reading: None,
+                also: None,
+                drop: None,
+                own: None,
+                null: None,
+                strokes: Vec::new(),
+            };
+            // (Its drop is from what sounded just before: from nothing
+            // there is no drop to read.)
+            let inside = |x: &[f32]| {
+                let l = level(x, past, b);
+                (
+                    Some(l),
+                    Some(level(x, a + len / 2, b)),
+                    Some(before(x)).filter(|was| *was > SILENT).map(|was| was - l),
+                )
+            };
+            match m.what {
+                Gesture::Cut => {
+                    (out.reading, out.also, out.drop) = inside(mix);
+                    out.own = (decks.iter())
+                        .find(|d| Some(d.0) == deck)
+                        .map(|d| level(d.1, past, b));
+                }
+                Gesture::Barrage if !decks.is_empty() => {
+                    (out.reading, out.also, out.drop) = inside(all);
+                }
+                Gesture::Stop => {
+                    out.reading = Some(fall(heard, a, b));
+                    out.null = away(from, to).map(|(x, y)| fall(heard, x, y));
+                }
+                Gesture::Gate { cells, mask } => {
+                    out.reading = gate_depth(heard, a, b, cells, mask);
+                    out.null =
+                        away(from, to).and_then(|(x, y)| gate_depth(heard, x, y, cells, mask));
+                }
+                Gesture::Reverse => out.reading = Some(swell(heard, rate, a, b)),
+                Gesture::Stutter { strokes: n } | Gesture::Roll { strokes: n } => {
+                    out.strokes = strokes(stroke_starts(n, None, len));
+                }
+                Gesture::Threes => out.strokes = strokes(every(3.0 / 16.0)),
+                Gesture::Staircase => out.strokes = strokes(every(1.0 / 8.0)),
+                Gesture::Loop => out.strokes = strokes(Vec::new()),
+                _ => {}
             }
+            out
         })
         .collect()
 }
@@ -938,27 +1441,61 @@ mod tests {
     fn teach_arrivals_are_the_hard_sections_after_quiet_ones() {
         use Weight::{Hard, Quiet, Ramp};
         // (The second drop arrives from the breakdown, not from its build.)
-        let song = [
-            (Quiet, -16.0),
-            (Hard, -9.0),
-            (Hard, -8.0),
-            (Quiet, -15.0),
-            (Ramp, -10.0),
-            (Hard, -9.0),
-        ];
-        assert_eq!(arrivals(&song), vec![(1, 0, 7.0), (5, 3, 6.0)]);
-        // (A song pressed flat arrives nowhere.)
-        let flat = [(Quiet, -9.0), (Hard, -9.0)];
-        assert_eq!(arrivals(&flat), vec![(1, 0, 0.0)]);
+        let song = [Quiet, Hard, Hard, Quiet, Ramp, Hard];
+        assert_eq!(arrivals(&song), vec![(1, 0, false), (5, 3, false)]);
         // (With nothing quiet before its ramps, a drop is set against the
-        // first of them.)
-        let ramps = [(Hard, -8.0), (Ramp, -12.0), (Ramp, -10.0), (Hard, -8.0)];
-        assert_eq!(arrivals(&ramps), vec![(3, 1, 4.0)]);
-        let begun = [(Ramp, -12.0), (Hard, -8.0)];
-        assert_eq!(arrivals(&begun), vec![(1, 0, 4.0)]);
+        // first of them, and that is said.)
+        assert_eq!(arrivals(&[Hard, Ramp, Ramp, Hard]), vec![(3, 1, true)]);
+        assert_eq!(arrivals(&[Ramp, Hard]), vec![(1, 0, true)]);
+        assert_eq!(arrivals(&[Hard, Hard, Quiet]), vec![]);
         assert!(hard("drop") && hard("finale") && !hard("breakdown") && !hard("build"));
         assert_eq!(weight("build"), Ramp);
         assert_eq!(weight("half time"), Quiet);
+    }
+
+    #[test]
+    fn teach_one_sample_decides_a_crest_but_not_a_percentile_peak() {
+        // (437 Hz: no whole number of samples a cycle.)
+        let tone = sine(437.0, 0.25, 44_100);
+        let stereo = |x: &[f32]| -> Vec<f32> { x.iter().flat_map(|v| [*v, *v]).collect() };
+        let mut spiked = tone.clone();
+        spiked[1_000] = 1.0;
+        let (plain, hit) = (stereo(&tone), stereo(&spiked));
+        assert!(crest(&hit) - crest(&plain) > 11.0);
+        let moved = crest_at(&hit, 0.9999) - crest_at(&plain, 0.9999);
+        assert!(moved.abs() < 0.1, "{moved}");
+        // (At 1 it is the peak; half of a sine's samples lie under 0.707
+        // of its top.)
+        assert!((crest_at(&plain, 1.0) - crest(&plain)).abs() < 0.01);
+        let half = peak_at(&tone, 0.5);
+        assert!(
+            (half / 0.25 - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.01,
+            "{half}"
+        );
+        assert_eq!(peak_at(&scaled(&tone, 0.0), 0.5), 0.0);
+    }
+
+    #[test]
+    fn teach_k_level_is_the_loudness_of_a_steady_sound_and_counts_its_rests() {
+        let tone: Vec<f32> = sine(1_000.0, 0.5, 4 * 44_100)
+            .iter()
+            .flat_map(|x| [*x, *x])
+            .collect();
+        let frames = tone.len() / 2;
+        // (The filter's first moments aside.)
+        let steady = k_level(&k_weighted(&tone, R), frames / 4, frames);
+        let gated = f64::from(dsp::measure::loudness(&tone, R));
+        assert!((steady - gated).abs() < 0.2, "{steady} {gated}");
+        // (Half of it a rest: 3 dB less with no gate. The gate hears no
+        // rest.)
+        let mut rested = tone.clone();
+        for v in rested.iter_mut().skip(tone.len() / 2) {
+            *v = 0.0;
+        }
+        let half = k_level(&k_weighted(&rested, R), 0, frames);
+        assert!((half - (steady - 3.01)).abs() < 0.2, "{half} {steady}");
+        let gated = f64::from(dsp::measure::loudness(&rested, R));
+        assert!((gated - steady).abs() < 0.5, "{gated} {steady}");
     }
 
     #[test]
@@ -990,10 +1527,33 @@ mod tests {
     }
 
     #[test]
+    fn teach_a_pair_is_read_over_every_window_given() {
+        let n = 44_100;
+        let kick = sine(60.0, 0.5, n);
+        let windows: Vec<(usize, usize)> = (0..10).map(|k| (4410 * k, 4410 * (k + 1))).collect();
+        // (Alike and in step: twice the wave, 6 dB over either.)
+        let in_step = pair_levels(&kick, &kick, &windows);
+        assert!(in_step.iter().all(|x| (x - 6.02).abs() < 0.05), "{in_step:?}");
+        // (Against each other: nothing left.)
+        let against = pair_levels(&kick, &scaled(&kick, -1.0), &windows);
+        assert!(against.iter().all(|x| *x < -40.0), "{against:?}");
+        // (A sub ducked 20 dB under is still read, where `fight` passes
+        // over it: against the kick it takes a little off, in step it
+        // adds a little.)
+        let ducked = pair_levels(&kick, &scaled(&kick, -0.1), &windows);
+        assert_eq!(ducked.len(), 10);
+        assert!(ducked.iter().all(|x| (-1.5..0.0).contains(x)), "{ducked:?}");
+        assert_eq!(fight(&kick, &scaled(&kick, -0.1), 4410).windows, 0);
+        // (No sub at all: the kick is all there is.)
+        let alone = pair_levels(&kick, &scaled(&kick, 0.0), &windows);
+        assert!(alone.iter().all(|x| x.abs() < 1e-6), "{alone:?}");
+    }
+
+    #[test]
     fn teach_steadiness_is_nothing_for_a_held_note_and_the_spread_of_beats() {
         let beat = 4410;
         let held = sine(60.0, 0.5, 8 * beat);
-        assert!(steadiness(&held, beat) < 0.01);
+        assert!(unsteady(&held, &held, beat) < 0.01);
         // (Beats 6 dB apart, turn about: a spread of 3 dB.)
         let uneven: Vec<f32> = (held.iter().enumerate())
             .map(|(i, x)| {
@@ -1004,12 +1564,18 @@ mod tests {
                 }
             })
             .collect();
-        assert!((steadiness(&uneven, beat) - 3.01).abs() < 0.05);
+        assert!((unsteady(&uneven, &uneven, beat) - 3.01).abs() < 0.05);
         // (A beat of rest is a rest.)
         let rested: Vec<f32> = (held.iter().enumerate())
             .map(|(i, x)| if i / beat == 3 { 0.0 } else { *x })
             .collect();
+        assert!(unsteady(&rested, &rested, beat) < 0.01);
+        // (A beat whose lows alone are gone is no rest: the low end fell
+        // out of it.)
+        assert!(unsteady(&rested, &held, beat) > 5.0);
+        // (Read with nothing but the lows, the same beat is a rest.)
         assert!(steadiness(&rested, beat) < 0.01);
+        assert!((steadiness(&uneven, beat) - unsteady(&uneven, &uneven, beat)).abs() < 1e-9);
     }
 
     #[test]
@@ -1037,6 +1603,14 @@ mod tests {
         // (A top outside 3 to 8 kHz is not this top.)
         let air = harsh(&sum(&low, &sine(12_000.0, 0.5, n)), R, PINK_TOP);
         assert!(air.over == 0.0, "{air:?}");
+        // (More sub under the same top: a smaller share of the frame, the
+        // same top.)
+        let top = sine(5_000.0, 0.1, n);
+        let thin = harsh(&sum(&low, &top), R, PINK_TOP);
+        let thick = harsh(&sum(&sum(&low, &sine(60.0, 0.9, n)), &top), R, PINK_TOP);
+        assert!(thick.median < thin.median - 3.0, "{thick:?} {thin:?}");
+        assert!((thick.level - thin.level).abs() < 0.1, "{thick:?} {thin:?}");
+        assert!((thin.level - db(0.005)).abs() < 0.5, "{thin:?}");
         assert_eq!(harsh(&scaled(&low, 0.0), R, PINK_TOP).frames, 0);
     }
 
@@ -1048,7 +1622,7 @@ mod tests {
         let (a, b) = (shape(&tone, R), shape(&hiss, R));
         assert_eq!(a.len(), SHAPE_BANDS);
         assert!(apart(&a, &a) == 0.0);
-        assert!(apart(&a, &b) > 10.0, "{}", apart(&a, &b));
+        assert!(apart(&a, &b) > 6.0, "{}", apart(&a, &b));
         assert!((apart(&a, &b) - apart(&b, &a)).abs() < 1e-9);
         // (A shape is not a level.)
         let quiet = shape(&scaled(&tone, 0.1), R);
@@ -1230,13 +1804,7 @@ mod tests {
     }
 
     #[test]
-    fn teach_a_drum_stroke_and_a_buzzing_wave_are_no_ticks() {
-        // (A drum: its noise goes on after it starts.)
-        let mut drums = vec![0.0; 4_000];
-        for k in 0..4 {
-            drums.extend(struck(6_000, k));
-        }
-        assert_eq!(ticks(&drums, R), vec![]);
+    fn teach_a_buzzing_wave_and_a_jump_under_a_hiss_are_no_ticks() {
         // (A saw of 80 Hz: its edge comes round every 12.5 ms.)
         let saw: Vec<f32> = (0..44_100)
             .map(|i| 0.1 * ((i as f32 * 80.0 / R).fract() - 0.5))
@@ -1257,6 +1825,132 @@ mod tests {
     }
 
     #[test]
+    fn teach_the_same_sound_later_reads_the_same_ticks_later() {
+        // (Silence, then a hiss with drums in it and jumps of several
+        // sizes among them.)
+        let mut x = vec![0.0; 2_000];
+        x.extend(scaled(&noise(60_000, 11), 0.02));
+        for k in 0..6usize {
+            let drum = struck(5_000, k as u32);
+            for (v, d) in x.iter_mut().skip(5_000 + 9_000 * k).zip(drum) {
+                *v += 0.3 * d;
+            }
+        }
+        for (k, size) in [0.05f32, 0.1, 0.2, 0.4, 0.8].iter().enumerate() {
+            for v in x.iter_mut().skip(11_500 + 9_037 * k) {
+                *v += size;
+            }
+        }
+        let found = ticks(&x, R);
+        assert!(found.len() >= 2, "{found:?}");
+        for late in [1usize, 22, 45, 88, 131] {
+            let mut y = vec![0.0; late];
+            y.extend(&x);
+            let moved: Vec<(usize, f64)> = (ticks(&y, R).iter())
+                .map(|t| (t.at - late, t.size))
+                .collect();
+            let was: Vec<(usize, f64)> = found.iter().map(|t| (t.at, t.size)).collect();
+            assert_eq!(moved, was, "{late} frames late");
+        }
+    }
+
+    /// A deck of a kind: `n` drums `gap` samples apart, the first at
+    /// `gap`, each dying away into the next.
+    fn deck(n: usize, gap: usize) -> Vec<f32> {
+        let mut x = vec![0.0; gap];
+        for k in 0..n {
+            x.extend(struck(gap, k as u32));
+        }
+        x
+    }
+
+    #[test]
+    fn teach_a_stroke_on_its_grid_is_found_and_one_half_a_gap_off_is_not() {
+        let gap = 4_000;
+        let x = deck(8, gap);
+        let grid: Vec<usize> = (1..=8).map(|k| k * gap).collect();
+        let on = read_strokes(&x, R, &grid, Reading::RECORD, 900);
+        assert_eq!(on.len(), 7);
+        for s in &on {
+            assert_eq!(
+                (s.landing, s.null),
+                (Landing::Landed, Landing::Missed),
+                "{s:?}"
+            );
+            assert!(s.onset.lag.abs() < 1.0 && s.onset.size > 10.0, "{s:?}");
+        }
+        // (The same strokes half a gap off the grid: none lands, and the
+        // reading of the points between finds them.)
+        let off: Vec<usize> = grid.iter().map(|g| g + gap / 2).collect();
+        let missed = read_strokes(&x, R, &off, Reading::RECORD, 900);
+        assert!(
+            missed.iter().all(|s| s.landing == Landing::Missed),
+            "{missed:?}"
+        );
+        assert!(missed.iter().take(6).all(|s| s.null == Landing::Landed));
+        // (2 ms late is on the grid of a deck played as a record; 4 ms
+        // late is not.)
+        for (late, want) in [(88usize, Landing::Landed), (176, Landing::Missed)] {
+            let early: Vec<usize> = grid.iter().map(|g| g - late).collect();
+            let read = read_strokes(&x, R, &early, Reading::RECORD, 900);
+            assert!(read.iter().all(|s| s.landing == want), "{late}: {read:?}");
+        }
+        // (7 ms late: not landed, and said to be 7 ms late and loud, not
+        // absent.)
+        let early: Vec<usize> = grid.iter().map(|g| g - 309).collect();
+        for s in read_strokes(&x, R, &early, Reading::RECORD, 900) {
+            assert_eq!(s.landing, Landing::Missed);
+            assert!(
+                (s.onset.lag - 7.0).abs() < 0.5 && s.onset.size > 10.0,
+                "{s:?}"
+            );
+        }
+        // (Read as a deck in grains is read, its levels over half a
+        // grain, 7 ms late is 7 ms late all the same; and a stroke is on
+        // its grid at 12 ms of leave where it is not at 3.)
+        for s in read_strokes(&x, R, &early, Reading::GRAINS, 900) {
+            assert_eq!(s.landing, Landing::Missed);
+            assert!((s.onset.lag - 7.0).abs() < 1.5, "{s:?}");
+            assert_eq!(s.landed(3.0), (false, false));
+            assert_eq!(s.landed(12.0), (true, false));
+        }
+        // (More leave, never fewer landed.)
+        for s in &on {
+            assert_eq!(s.landed(3.0), (true, false));
+            assert_eq!(s.landed(6.0), (true, false));
+            assert_eq!(s.landed(12.0), (true, false));
+        }
+        // (Strokes faster than can be read are left out, not missed.)
+        let fast: Vec<usize> = (0..10).map(|k| gap + 40 * k).collect();
+        assert_eq!(read_strokes(&x, R, &fast, Reading::RECORD, 900), vec![]);
+    }
+
+    #[test]
+    fn teach_a_stroke_without_an_attack_is_soft_not_absent() {
+        // (A hiss that steps up 5 dB at each stroke and sinks back to the
+        // next.)
+        let gap = 4_000;
+        let x: Vec<f32> = (noise(9 * gap, 3).iter().enumerate())
+            .map(|(i, v)| {
+                let since = (i % gap) as f32 / gap as f32;
+                0.2 * v * 10f32.powf(5.0 * (1.0 - since) / 20.0)
+            })
+            .collect();
+        let grid: Vec<usize> = (1..=8).map(|k| k * gap).collect();
+        let wide = Reading {
+            window: 0.0175,
+            within: 0.012,
+        };
+        let read = read_strokes(&x, R, &grid, wide, 900);
+        assert_eq!(read.len(), 7);
+        assert!(
+            read.iter().all(|s| s.landing == Landing::Soft),
+            "{read:?}"
+        );
+        assert!(read.iter().all(|s| s.null == Landing::Missed), "{read:?}");
+    }
+
+    #[test]
     fn teach_unmatched_ticks_are_those_no_other_is_near() {
         let t = |at| Tick {
             at,
@@ -1268,6 +1962,87 @@ mod tests {
         assert_eq!(unmatched(&mix, &kick, 66), vec![t(5_000), t(9_000)]);
         assert_eq!(unmatched(&mix, &[], 66), mix.to_vec());
         assert_eq!(unmatched(&mix, &mix, 0), vec![]);
+    }
+
+    #[test]
+    fn teach_a_tick_is_a_drum_a_join_or_an_edit_by_where_the_take_ticks() {
+        use crate::score::{Bpm, Chain, Cuts, Play, Take};
+        use crate::time::Q;
+        // (150 bpm: 4410 frames a sixteenth. A take of a bar in sixteen
+        // slices; a phrase of eight steps, its fifth and sixth one play of
+        // slice 7 struck twice.)
+        let six = 4_410;
+        let tape = Tape {
+            take: Take {
+                bpm: Bpm::whole(150).unwrap(),
+                players: Vec::new(),
+                chain: Chain {
+                    room: -20.0,
+                    decay: 0.3,
+                    size: 0.5,
+                    threshold: 0.0,
+                    ratio: 1.0,
+                    makeup: 0.0,
+                    drive: 0.0,
+                    wear: 0.0,
+                    tone: 16_000.0,
+                },
+                length: Q::BAR,
+                tail: Q::ZERO,
+                marks: Vec::new(),
+            },
+            grid: Q::sixteenths(1),
+            phrases: vec![Cuts {
+                at: Q::ZERO,
+                step: Q::sixteenths(1),
+                ground: vec![0, 1, 2, 3, 7, 7, 2, 3],
+                plays: vec![Play {
+                    step: 4,
+                    steps: 2,
+                    edits: vec![Edit::Strike {
+                        n: 2,
+                        ratio: None,
+                        fall: 0.0,
+                    }],
+                }],
+            }],
+            fit: Fit::Record,
+            inside: false,
+        };
+        assert_eq!(slices(&tape), 16);
+        let t = |at| Tick {
+            at,
+            over: 20.0,
+            size: 0.1,
+        };
+        // (The take in reel order ticks where its drums are: at the start
+        // of slices 0 and 7, and 100 frames into slice 2.)
+        let straight = [t(0), t(2 * six + 100), t(7 * six)];
+        // (With its edits off the deck plays slice 7 once, at step 4.)
+        let plain = [t(0), t(2 * six + 100), t(3 * six - 20), t(4 * six), t(6 * six + 100)];
+        let deck = [
+            t(0),
+            t(2 * six + 100),
+            t(3 * six - 20),
+            t(4 * six),
+            t(5 * six),
+            t(5 * six + 900),
+            t(6 * six + 100),
+        ];
+        let read = sources(&tape, 150.0, R, &deck, &plain, &straight);
+        use Source::{Again, Drum, Edit as Click, Head, Join};
+        // (A drum at its slice's start; a drum inside its slice; a tick
+        // just before step 3, where slice 3 does not tick on the reel: a
+        // join; slice 7's drum where the play starts; the same drum where
+        // it is struck again; a tick inside the second stroke that the
+        // take has nowhere in slice 7: an edit's; slice 2's drum again
+        // where the chop plays it a second time.)
+        assert_eq!(read, vec![Drum, Drum, Join, Drum, Again, Click, Drum]);
+        // (With no take played straight to set them against, nothing is
+        // known to be a drum; the second stroke's head is then a head, a
+        // drum's attack or the strike's own edge.)
+        let blind = sources(&tape, 150.0, R, &deck, &plain, &[]);
+        assert_eq!(blind, vec![Join, Join, Join, Join, Head, Click, Join]);
     }
 
     #[test]
