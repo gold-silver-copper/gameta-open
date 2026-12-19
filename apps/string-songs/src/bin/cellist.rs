@@ -11,10 +11,15 @@
 //! cellist [OUT.wav] [--size violin|viola|cello|bass] [--shift SEMITONES] [--bars N]
 //!         [--rehearse TIMES] [--dry] [--report] [--plan] [--ear]
 //!         [--plain X] [--place X] [--weight X] [--bite X] [--rise X]
+//!         [--slow X] [--seed N] [--ring X] [--top X] [--ribbon X]
 //! ```
 //!
-//! The last five try the player's bow at other figures than the size's own
-//! ([`dsp::cello::Playing`]).
+//! `--plain` to `--rise` try the player's bow at other figures than the
+//! size's own ([`dsp::cello::Playing`]); `--slow` plays the piece that many
+//! times as slowly; `--seed` is another instrument and another pair of
+//! hands; `--ring`, `--top` and `--ribbon` try strings that ring that many
+//! times as long at 2 kHz and keep their top that many times as high, and
+//! hair that many times as wide.
 
 use std::process::ExitCode;
 
@@ -41,11 +46,11 @@ fn moved(size: &Size) -> f32 {
     }
 }
 
-/// The piece as the score has it, moved `shift` semitones, for the
-/// cellist to read.
-fn asks(bars: usize, shift: f32) -> Vec<Ask> {
+/// The piece as the score has it, moved `shift` semitones and played
+/// `slow` times as slowly, for the cellist to read.
+fn asks(bars: usize, shift: f32, slow: f64) -> Vec<Ask> {
     let at = times();
-    let when = |k: usize| at.get(k).copied().unwrap_or(0.0);
+    let when = |k: usize| slow * at.get(k).copied().unwrap_or(0.0);
     let mut asks = Vec::new();
     for (bar, row) in BARS.iter().enumerate().take(bars) {
         let mut step = 0;
@@ -67,7 +72,7 @@ fn asks(bars: usize, shift: f32) -> Vec<Ask> {
         // The last chord, rolled from its bass.
         let k = BARS.len() * GRID;
         let end = when(k + GRID);
-        let starts = [when(k), when(k) + 0.22, when(k) + 0.36];
+        let starts = [when(k), when(k) + slow * 0.22, when(k) + slow * 0.36];
         for (i, (pitch, on)) in CHORD.into_iter().zip(starts).enumerate() {
             let until = starts.get(i + 1).copied().unwrap_or(end);
             asks.push(Ask {
@@ -240,13 +245,26 @@ fn main() -> ExitCode {
         eprintln!("--size: violin, viola, cello or bass");
         return ExitCode::FAILURE;
     };
-    let mut size = size;
+    let (made, mut size) = (size, size);
     let given = |flag: &str| (args.iter().position(|a| a == flag)).and_then(|i| args.get(i + 1)?.parse::<f32>().ok());
     let own = size.player;
     let p = &mut size.player;
     (p.plain, p.place) = (given("--plain").unwrap_or(p.plain), given("--place").unwrap_or(p.place));
     (p.weight, p.bite) = (given("--weight").unwrap_or(p.weight), given("--bite").unwrap_or(p.bite));
     p.rise = given("--rise").map_or(p.rise, f64::from);
+    let slow = given("--slow").map_or(1.0, f64::from);
+    let seed = given("--seed").map_or(1, |s| s as u32);
+    for s in &mut size.strings {
+        s.ring.1 *= given("--ring").unwrap_or(1.0);
+        s.top *= given("--top").unwrap_or(1.0);
+    }
+    size.ribbon *= given("--ribbon").unwrap_or(1.0);
+    if size.strings != made.strings || size.ribbon != made.ribbon {
+        println!("strings and hair of its own: ring at 2 kHz and top {:?}, hair {} m wide", size.strings.map(|s| (s.ring.1, s.top)), size.ribbon);
+    }
+    if slow != 1.0 || seed != 1 {
+        println!("{slow} times as slowly; seed {seed}");
+    }
     if size.player != own {
         let p = size.player;
         println!("a bow of its own: plain {}, place {}, weight {}, bite {}, rise {}", p.plain, p.place, p.weight, p.bite, p.rise);
@@ -254,9 +272,9 @@ fn main() -> ExitCode {
     let shift = (args.iter().position(|a| a == "--shift"))
         .and_then(|i| args.get(i + 1)?.parse().ok())
         .unwrap_or(moved(&size));
-    let asks = asks(bars, shift);
+    let asks = asks(bars, shift, slow);
     let times = (args.iter().position(|a| a == "--rehearse")).and_then(|i| args.get(i + 1)?.parse().ok()).unwrap_or(2);
-    let (mut cellist, ear) = Cellist::rehearsed_of(&size, RATE * OVER as f32, 1, &asks, times);
+    let (mut cellist, ear) = Cellist::rehearsed_of(&size, RATE * OVER as f32, seed, &asks, times);
     if size != Size::CELLO || shift != 0.0 {
         println!("the {}, the piece moved {shift:+} semitones", size.name);
     }
