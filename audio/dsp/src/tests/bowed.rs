@@ -891,6 +891,56 @@ fn a_slur_takes_a_held_note_over_by_any_step_onto_any_string() {
     }
 }
 
+/// How a drawn stroke starts is the player's ([`Bowed::onset`]): on every
+/// size, the gentler it is asked to start the later the string is at half
+/// its level (laid on, a quarter: later than a half, later than a plain
+/// stroke; bitten, twice: no later than plain). A plain onset is the stroke
+/// as it always was, as is one that is no number, sample for sample; and a
+/// slurred note, which has no start of its own, is the same whatever onset
+/// is asked.
+#[test]
+fn a_stroke_starts_as_gently_or_as_hard_as_it_is_asked() {
+    let n = (1.0 * R) as usize;
+    for (name, patch) in FAMILY {
+        let at = hz(patch.range().0 + 14.0);
+        let stroke = |onset: Option<f32>| {
+            let mut strings = Bowed::new(R, still(patch), 7);
+            if let Some(onset) = onset {
+                strings.onset(onset);
+            }
+            strings.play(Bowing::Long, at, 0.7, n as u64, None);
+            take(n, || strings.strings())
+        };
+        // The seconds before a 5 ms window of it is at half its level.
+        let speaks = |x: &[f32]| {
+            let steady = rms(span(x, 0.5, 0.9));
+            let window = (0.005 * R) as usize;
+            let first = x.chunks(window).position(|w| rms(w) > 0.5 * steady);
+            first.unwrap_or(usize::MAX / window) as f32 * 0.005
+        };
+        let plain = stroke(None);
+        assert_eq!(stroke(Some(1.0)), plain, "{name}: an onset of 1");
+        assert_eq!(stroke(Some(f32::NAN)), plain, "{name}: an onset of no number");
+        let [laid, soft, hard] = [0.25, 0.5, 2.0].map(|o| speaks(&stroke(Some(o))));
+        let own = speaks(&plain);
+        assert!(
+            laid > soft && soft > own && own >= hard,
+            "{name}: at half level after {laid} (0.25), {soft} (0.5), {own} (1), {hard} (2) s"
+        );
+        assert!(laid > 2.0 * own, "{name}: laid on {laid} s, plain {own} s");
+        let slurred = |onset: f32| {
+            let mut strings = Bowed::new(R, still(patch), 7);
+            strings.play(Bowing::Long, at, 0.7, n as u64, None);
+            let mut x = take(n / 2, || strings.strings());
+            strings.onset(onset);
+            strings.slur(at * 1.5, 0.7, (n as u64, 0), None);
+            x.extend(take(n / 2, || strings.strings()));
+            x
+        };
+        assert_eq!(slurred(4.0), slurred(1.0), "{name}: a slur's onset");
+    }
+}
+
 /// Every player has a vibrato of their own: two violins (two seeds) on
 /// one held note rock it each at their own speed and place in the
 /// turn, so the pitch of the one does not follow the other's (their
