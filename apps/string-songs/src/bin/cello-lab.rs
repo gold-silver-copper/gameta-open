@@ -105,8 +105,6 @@ fn main() -> ExitCode {
         force,
         place: beta * LENGTH,
         angle: Bow::on(string),
-        flat: std::env::var("FLAT").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0),
-        along: std::env::var("ALONG").ok().and_then(|s| s.parse().ok()).unwrap_or(0.3),
         ..Bow::UP
     };
 
@@ -404,7 +402,7 @@ fn main() -> ExitCode {
         let peak = song.iter().flatten().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-9);
         wav = song.iter().flat_map(|h| [0.5 * h[0] / peak, 0.5 * h[1] / peak]).collect();
         // (Every other sample: the lab's rate is twice a file's.)
-        let half: Vec<f32> = wav.chunks(4).flat_map(|c| [c[0], c[1]]).collect();
+        let half: Vec<f32> = wav.as_chunks::<4>().0.iter().flat_map(|[l, r, ..]| [*l, *r]).collect();
         if let Err(e) = play::wav::write(std::path::Path::new(&out), &half) {
             eprintln!("{out}: {e}");
             return ExitCode::FAILURE;
