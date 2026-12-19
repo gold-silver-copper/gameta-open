@@ -959,6 +959,20 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
     r.mark("moves published", claims.len() as f64, "moves", 1.0);
     if asks.moves {
         for c in &claims {
+            // The usual null is another bar with no move there. Ask also
+            // how this very span fell on the same deck with edits removed.
+            if c.what == "stop"
+                && let Some(deck) = h.stems.iter().flat_map(|s| &s.decks).find(|d| Some(d.name) == c.deck)
+                && let Some(plain) = &deck.plain
+            {
+                let (a, b) = (at(c.bar), at(c.bar + c.bars));
+                let dry = teach::fall(plain, a, b);
+                let wet = teach::fall(&deck.sound, a, b);
+                r.say(format!(
+                    "  stop at {:.4} for {:.0} steps: fall {wet:.2}, edits off {dry:.2}, difference {:.2} dB",
+                    c.bar, c.bars * 16.0, wet - dry
+                ));
+            }
             let strokes: Vec<String> = (c.strokes.iter())
                 .map(|s| {
                     let mark = match s.landing {
