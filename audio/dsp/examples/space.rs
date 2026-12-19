@@ -570,6 +570,190 @@ fn cost() {
     }
 }
 
+/// `x` with what is over 180 Hz taken out: the lows, where a wall less
+/// than a quarter of a wavelength away is in step with the player.
+fn lows(x: &[f32]) -> Vec<f32> {
+    let mut filters = [Biquad::lowpass(RATE, 180.0, 0.707); 2];
+    x.iter()
+        .map(|v| filters.iter_mut().fold(*v, |v, f| f.run(v)))
+        .collect()
+}
+
+/// One place's reflected energy against the formula's: all of it (a
+/// ratio), and the step across where the tail takes over (dB): how much
+/// more or less arrives within a mean free time either side of it than
+/// the formula says.
+fn read_place(room: Room, mics: [Mic; 2], at: [f32; 3], k: usize) -> Option<(f64, f64)> {
+    let pick = |x: [f32; BANDS]| x.get(k).copied().unwrap_or(0.0);
+    let (time, power) = (pick(room.decay()), pick(room.reverberant()));
+    let whole = f64::from(power / (1.0 - pick(room.absorbs())));
+    let mut space = Space::new(RATE, room, mics, &[at], 2);
+    let from = space.late_from()?;
+    let n = ((1.2 * time + 0.2) * RATE) as usize;
+    let heard = hear(&mut space, &[1.0], n);
+    let [l, r] = sides(&heard, reflected);
+    let filter = |x: &[f32]| if k == 0 { lows(x) } else { band(x, 866.0) };
+    let alone = energy(&filter(&click(8000)));
+    let curve = left_from(&filter(&l), &filter(&r));
+    let off = |t: f32| {
+        let formula = whole * (-13.8155 * f64::from(t) / f64::from(time)).exp();
+        curve.get((t * RATE) as usize).map(|e| e / alone / formula)
+    };
+    let first = room.mean_free() / SOUND;
+    let step = db(off(from + first)?) - db(off((from - first).max(first))?);
+    Some((off(first)?, step))
+}
+
+/// Every kind of place: in the open, by a wall, in a corner, and with the
+/// pair in a corner too. What the reflections come to against the formula
+/// (on average and at the worst place) and the step where the tail takes
+/// over, in the lows and in the middle.
+fn places(stage: &Stage) {
+    let room = stage.room;
+    let [w, d, h] = room.size;
+    let mut draw = White::new(53);
+    let mut open = |side: f32| {
+        let edge = 0.7f32.min(0.3 * side);
+        edge + (0.5 + 0.5 * draw.sample()) * (side - 2.0 * edge)
+    };
+    let near = 0.15;
+    let mut kinds: Vec<(&str, [Mic; 2], Vec<[f32; 3]>)> = Vec::new();
+    let opens = (0..6).map(|_| [open(w), open(d), open(h)]).collect();
+    kinds.push(("in the open", stage.mics, opens));
+    let walls = vec![
+        [near, open(d), open(h)],
+        [open(w), d - near, open(h)],
+        [open(w), open(d), near],
+    ];
+    kinds.push(("0.15 m from a wall", stage.mics, walls));
+    let corners = vec![[near, d - near, near], [w - near, d - near, h - near]];
+    kinds.push(("0.15 m from a corner", stage.mics, corners));
+    let cornered = Mic::spaced([0.45, 0.3, 0.3], 0.2);
+    kinds.push(("both in one corner", cornered, vec![[0.2, 0.25, 0.2]]));
+    println!("  places             band   all, mean   all, worst   step, mean   step, worst");
+    for (name, mics, at) in &kinds {
+        for (k, band) in ["low", "mid"].iter().enumerate() {
+            let reads: Vec<(f64, f64)> = at
+                .iter()
+                .filter_map(|at| read_place(room, *mics, *at, k))
+                .collect();
+            let count = reads.len().max(1) as f64;
+            let mean = db(reads.iter().map(|r| r.0).sum::<f64>() / count);
+            let worst = reads.iter().map(|r| db(r.0)).fold(0.0f64, |a, b| {
+                if b.abs() > a.abs() { b } else { a }
+            });
+            let step = reads.iter().map(|r| r.1).sum::<f64>() / count;
+            let worst_step = reads.iter().map(|r| r.1).fold(0.0f64, |a, b| {
+                if b.abs() > a.abs() { b } else { a }
+            });
+            println!(
+                "  {name:<20} {band:<4}  {mean:7.2} dB  {worst:7.2} dB   {step:7.2} dB   {worst_step:7.2} dB"
+            );
+        }
+    }
+    // What comes back against what went in, both in one corner.
+    let mut space = Space::new(RATE, room, cornered, &[[0.2, 0.25, 0.2]], 2);
+    let time = room.decay().iter().fold(0.0f32, |a, b| a.max(*b));
+    let heard = hear(&mut space, &[1.0], ((1.5 * time + 0.2) * RATE) as usize);
+    let [direct, _] = sides(&heard, |h| h.direct);
+    let [early, _] = sides(&heard, |h| h.early);
+    let [late, _] = sides(&heard, |h| h.late);
+    let [all, _] = sides(&heard, Heard::all);
+    let alone = energy(&lows(&click(8000)));
+    let read = |x: &[f32]| db(energy(&lows(x)) / alone);
+    println!(
+        "  both in one corner, the lows, against a click at one metre in the open: direct {:.1} dB, reflections {:.1} dB, tail {:.1} dB, all {:.1} dB",
+        read(&direct),
+        read(&early),
+        read(&late),
+        read(&all)
+    );
+}
+
+/// How strong `x` is at `hz`.
+fn response(x: &[f32], hz: f32) -> f64 {
+    let turn = TAU * f64::from(hz) / f64::from(RATE);
+    let (mut re, mut im) = (0.0f64, 0.0f64);
+    for (n, v) in x.iter().enumerate() {
+        let (sin, cos) = (turn * n as f64).sin_cos();
+        re += f64::from(*v) * cos;
+        im -= f64::from(*v) * sin;
+    }
+    (re * re + im * im).sqrt()
+}
+
+/// The comb in `x` from 100 Hz to 5 kHz, read every 10 Hz: how far its
+/// middle nine tenths spread (dB), and how deep its deepest notch is under
+/// its middle (dB).
+fn ripple(x: &[f32]) -> (f64, f64) {
+    let mut levels: Vec<f64> = (10..=500)
+        .map(|k| 2.0 * db(response(x, 10.0 * k as f32)))
+        .collect();
+    levels.sort_by(f64::total_cmp);
+    let at = |share: f64| {
+        let i = (share * (levels.len() - 1) as f64) as usize;
+        levels.get(i).copied().unwrap_or(0.0)
+    };
+    (at(0.95) - at(0.05), at(0.5) - at(0.0))
+}
+
+/// The comb question: a part's first 40 ms as the pair alone hears it, as
+/// the pair folded to mono, under a dry strip with the pair's direct sound
+/// in it, and under a dry strip without.
+fn comb() {
+    println!("the comb, live room, a click's first 40 ms from 100 Hz to 5 kHz:");
+    println!("  (the room under a dry strip is set so the pair's direct sound would be 6 or 12 dB under the strip)");
+    let n = (0.04 * RATE) as usize;
+    let fade = (0.005 * RATE) as usize;
+    let window = |x: Vec<f32>| -> Vec<f32> {
+        x.iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let left = n.saturating_sub(i).min(fade) as f32 / fade as f32;
+                v * (0.5 - 0.5 * (std::f32::consts::PI * left).cos())
+            })
+            .collect()
+    };
+    let pairs = [
+        ("spaced 0.4 m", Mic::spaced([3.0, 1.0, 1.6], 0.4)),
+        ("crossed 0.17 m, 110", Mic::crossed([3.0, 1.0, 1.6], 0.17, 110.0)),
+    ];
+    let stand = [
+        ("drummer", [2.2, 3.2, 1.0]),
+        ("lead", [3.0, 2.2, 1.4]),
+        ("pad", [4.8, 4.2, 1.2]),
+    ];
+    println!("  pair                 player    what is heard                          spread    deepest notch");
+    for (pair, mics) in pairs {
+        for (who, at) in stand {
+            let [left, _] = mics;
+            let d = far(at, left.at);
+            let heard = hear(&mut Space::new(RATE, Room::LIVE, mics, &[at], 2), &[1.0], n);
+            let [all, all_right] = sides(&heard, Heard::all);
+            let [rest, _] = sides(&heard, reflected);
+            let mono: Vec<f32> = all.iter().zip(&all_right).map(|(l, r)| 0.5 * (l + r)).collect();
+            let under = |room: &[f32], level: f32| -> Vec<f32> {
+                room.iter()
+                    .enumerate()
+                    .map(|(i, v)| level * d * v + if i == 0 { 1.0 } else { 0.0 })
+                    .collect()
+            };
+            let rows = [
+                ("the pair alone, one side", all.clone()),
+                ("the pair alone, both to mono", mono),
+                ("dry + the pair, 6 dB under", under(&all, 0.5)),
+                ("dry + the pair, 12 dB under", under(&all, 0.25)),
+                ("dry + room without direct, 6 under", under(&rest, 0.5)),
+                ("dry + room without direct, 12 under", under(&rest, 0.25)),
+            ];
+            for (what, x) in rows {
+                let (spread, deepest) = ripple(&window(x));
+                println!("  {pair:<20} {who:<8}  {what:<36}  {spread:6.2} dB   {deepest:6.2} dB");
+            }
+        }
+    }
+}
+
 fn main() {
     let fault = std::env::args().any(|a| a == "--fault");
     if fault {
@@ -604,6 +788,7 @@ fn main() {
         direct_to_reverberant(&stage);
         alikeness(&stage);
         join(&stage);
+        places(&stage);
     }
     println!("\nLAWS: {held} of {all} hold");
     if !fault {
@@ -611,5 +796,7 @@ fn main() {
         between_samples();
         println!();
         cost();
+        println!();
+        comb();
     }
 }
