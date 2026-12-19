@@ -799,6 +799,64 @@ fn comb() {
     }
 }
 
+/// The stage's return against the reverb's it would replace, for the
+/// same send: bursts of noise sent to the desk's room as the breakcore
+/// worlds set it (1.8 s, nothing under 300 Hz), and to an even stage
+/// without its direct sound (the live room, a crossed pair, nothing under
+/// 300 Hz of its return) from each place. How much louder the stage
+/// returns, and how much higher its peak: what its return is trimmed by.
+fn against_reverb() {
+    println!("the stage's return against the reverb's, for one send (live room, crossed pair, even, no direct):");
+    let mut noise = White::new(19);
+    let n = 8 * RATE as usize;
+    let burst = (0.5 * RATE) as usize;
+    let x: Vec<f32> = (0..n)
+        .map(|i| {
+            let v = noise.sample();
+            if i % burst < burst / 5 { 0.5 * v } else { 0.0 }
+        })
+        .collect();
+    let read = |stereo: &[f32]| {
+        let peak = stereo.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        (dsp::measure::loudness(stereo, RATE), amp_db(peak))
+    };
+    let mut reverb = dsp::Reverb::new(RATE);
+    reverb.set(&[1.8, 0.5, 0.8, 0.012, 0.5, 300.0, 0.0, 1.0]);
+    let old: Vec<f32> = x.iter().flat_map(|v| reverb.run([*v, *v])).collect();
+    let (old_loud, old_peak) = read(&old);
+    println!("  the reverb: {old_loud:.1} LUFS, peak {old_peak:.1} dB");
+    println!("  player    stage LUFS   peak      louder by   peak higher by");
+    let middle = [3.0, 1.0, 1.6];
+    let mics = Mic::crossed(middle, 0.17, 110.0);
+    let stand = [
+        ("drummer", [2.2, 3.2, 1.0]),
+        ("lead", [3.0, 2.2, 1.4]),
+        ("band", [1.4, 3.6, 1.2]),
+        ("pad", [4.8, 4.2, 1.2]),
+        ("riser", [3.0, 4.6, 2.0]),
+    ];
+    for (who, at) in stand {
+        let mut space = Space::new(RATE, Room::LIVE, mics, &[at], 2);
+        let mut cut = [Biquad::highpass(RATE, 300.0, 0.707); 2];
+        // (Both sides of the send into one input, raised by the distance.)
+        let trim = 2.0 * far(at, middle);
+        let new: Vec<f32> = x
+            .iter()
+            .flat_map(|v| {
+                let [l, r] = reflected(&space.heard(&[trim * v]));
+                let [cl, cr] = &mut cut;
+                [cl.run(l), cr.run(r)]
+            })
+            .collect();
+        let (loud, peak) = read(&new);
+        println!(
+            "  {who:<8}  {loud:6.1}      {peak:6.1} dB   {:6.1} LU    {:6.1} dB",
+            loud - old_loud,
+            peak - old_peak
+        );
+    }
+}
+
 fn main() {
     let fault = std::env::args().any(|a| a == "--fault");
     if fault {
@@ -844,5 +902,7 @@ fn main() {
         cost();
         println!();
         comb();
+        println!();
+        against_reverb();
     }
 }
