@@ -122,6 +122,7 @@ crate::draw::decisions! {
             KickMode => "kick mode", KickEnding => "kick ending", KickClose => "kick close",
             Finale => "finale", Form => "form", Ending => "ending", Length => "length",
             More => "more", Odd => "odd", FalseEnds => "false ends", Recast => "recast",
+            Bars => "bars",
             Fights => "fights", Builds => "builds", Hooks => "hooks", Treat => "treat",
             BassLine => "bass line",
         },
@@ -3271,8 +3272,13 @@ const ARCHETYPES: [(&str, &[(Sec, i64)]); 7] = {
     ]
 };
 
-/// A cycle put in before the finale of a song that is too short.
-const MORE: [&[(Sec, i64)]; 3] = [
+/// What is put in before the finale of a song that is too short (their
+/// bars nominal: each is drawn its own): a cycle of the song's sections, a
+/// breath and an assault, a rise into a hole and what lands after it, a
+/// false end that is not the end, a long wind-up. A finale is never made
+/// longer to fill a song: what it is short of is one or more of these, so
+/// the way to the end is things that differ.
+const MORE: [&[(Sec, i64)]; 7] = [
     &[
         (Sec::Switch, 16),
         (Sec::Breakdown, 8),
@@ -3281,6 +3287,20 @@ const MORE: [&[(Sec, i64)]; 3] = [
     ],
     &[(Sec::Tease, 8), (Sec::Assault, 16)],
     &[(Sec::Breakdown, 8), (Sec::Switch, 16), (Sec::Drop, 8)],
+    &[(Sec::Rise, 4), (Sec::Hole, 1), (Sec::Assault, 16)],
+    &[(Sec::FalseEnd, 2), (Sec::Switch, 16)],
+    &[
+        (Sec::Breakdown, 8),
+        (Sec::Build, 8),
+        (Sec::Assault, 8),
+        (Sec::Drop, 16),
+    ],
+    &[
+        (Sec::Drop, 16),
+        (Sec::Tease, 8),
+        (Sec::Build, 4),
+        (Sec::Switch, 16),
+    ],
 ];
 
 /// What the bass plays in a section (the liked build's modes): long
@@ -3565,9 +3585,85 @@ fn before_finale(rows: &[(Sec, i64)]) -> usize {
     }
 }
 
+/// Where a section goes in before the finale and all that sets it up: a
+/// false end, a build, a slam, a tease, a rise and its hole stay next to
+/// what they lead into.
+fn before_the_way_in(rows: &[(Sec, i64)]) -> usize {
+    let mut at = before_finale(rows);
+    let leads = |s: Sec| {
+        matches!(
+            s,
+            Sec::Build | Sec::Slam | Sec::Tease | Sec::Rise | Sec::Hole | Sec::FalseEnd
+        )
+    };
+    while at > 0 && at.checked_sub(1).and_then(|k| rows.get(k)).is_some_and(|r| leads(r.0)) {
+        at -= 1;
+    }
+    at
+}
+
+/// A draw of the form's at `k`, in `world`: the world is in every draw of
+/// the form, so one seed is not one form in every world.
+fn here(world: World, k: i64) -> i64 {
+    world.key() as i64 * 4096 + k
+}
+
+/// Each section's bars drawn, as records' are: a tease of 4, 8 or 12, a
+/// build of 2, 4 or 8, a hard section of 8, 12, 16 or 24 (a third time
+/// round, of 8 or 12), a breakdown of 4 to 16, a finale of 12 to 24; and
+/// where the world is the kind to (its odd bars), a hard section a bar or
+/// a few short or over, so what follows comes early or late. A section's
+/// nominal length says which of its ranges it draws from.
+///
+/// The rows draw at `from` on: a cycle put in later draws at places of its
+/// own, whatever the song already holds.
+fn vary(
+    t: &Takes<BcGroup>,
+    world: World,
+    rows: &mut [(Sec, i64)],
+    from: i64,
+) -> Result<(), Refused> {
+    let hard = |s: Sec| s.heat().is_some();
+    let mut seen: Vec<Sec> = Vec::new();
+    for (k, row) in (from..).zip(rows.iter_mut()) {
+        seen.push(row.0);
+        let nth = seen.iter().filter(|s| **s == row.0).count();
+        let odd = *t.pick(D::Odd, here(world, k), world.odd())?;
+        let among: &[(i64, u32)] = match (row.0, row.1) {
+            (Sec::Finale, 16..) => &[(12, 1), (16, 3), (20, 1), (24, 2)],
+            (Sec::Finale, _) => &[(8, 2), (12, 1)],
+            (s, 24..) if hard(s) => &[(12, 1), (16, 2), (24, 2)],
+            (s, 16..) if hard(s) && nth >= 3 => &[(8, 2), (12, 1)],
+            (s, 16..) if hard(s) => &[(8, 1), (12, 2), (16, 3), (24, 1)],
+            (s, _) if hard(s) => &[(4, 1), (8, 3), (12, 1)],
+            (Sec::Tease, _) => &[(4, 1), (8, 2), (12, 1)],
+            (Sec::Build, _) => &[(2, 1), (4, 2), (8, 1)],
+            (Sec::Breakdown, 16..) => &[(8, 1), (12, 1), (16, 2)],
+            (Sec::Breakdown, _) => &[(4, 1), (8, 3), (12, 1)],
+            (Sec::Mislead, 16..) => &[(8, 1), (12, 1), (16, 2)],
+            (Sec::Mislead, _) => &[(8, 2), (12, 1)],
+            (Sec::BassFirst | Sec::HookFirst, _) => &[(4, 1), (8, 2)],
+            (Sec::Rise, _) => &[(2, 1), (4, 2)],
+            (Sec::Outro, 16..) => &[(8, 1), (16, 1)],
+            (Sec::FalseEnd, _) => &[(1, 1), (2, 1)],
+            _ => continue,
+        };
+        let bars = *t.pick(D::Bars, here(world, k), among)?;
+        row.1 = match row.0 {
+            s if hard(s) && bars >= 12 => bars - odd,
+            s if hard(s) => bars + odd,
+            _ => bars,
+        };
+    }
+    Ok(())
+}
+
 /// The song's form: its name and its rows. One of the archetypes fitted
 /// to a length (`breakcore-a/src/form.rs` `rows`, with its numbers) and
-/// played as the world plays its sections; or the world's own norm.
+/// played as the world plays its sections; or the world's own norm. Every
+/// draw is the world's own ([`here`]); every section's bars are drawn
+/// ([`vary`]); a song too short is given more before its finale
+/// ([`MORE`]), never a longer finale.
 fn form(
     t: &Takes<BcGroup>,
     world: World,
@@ -3576,13 +3672,40 @@ fn form(
 ) -> Result<(&'static str, Rows, Option<u32>), Refused> {
     let total = |rows: &[(Sec, i64)]| rows.iter().map(|r| r.1).sum::<i64>();
     let bars_of = |seconds: f64| (seconds * f64::from(bpm) / 240.0) as i64;
+    let hard = |s: Sec| s.heat().is_some();
     let opening = *t.pick(D::Opening, 0, world.openings())?;
+    // (The `j`th thing put in: one the song has not had, while there is
+    // one.)
+    let keyed: Vec<(usize, u32)> = (0..MORE.len()).map(|k| (k, 1)).collect();
+    let more = |j: i64, had: &mut Vec<usize>| -> Result<&'static [(Sec, i64)], Refused> {
+        let drawn = *t.pick(D::More, here(world, j), &keyed)?;
+        let k = (0..MORE.len())
+            .map(|step| (drawn + step) % MORE.len())
+            .find(|k| !had.contains(k))
+            .unwrap_or(drawn);
+        had.push(k);
+        Ok(MORE.get(k).copied().unwrap_or(&[]))
+    };
+    let mut had = Vec::new();
+    // Each section as the world plays it: metal's build is a slam, witch
+    // house's assault its half time.
+    let as_played = |rows: &mut Rows| {
+        for row in rows {
+            *row = match (world, row.0) {
+                (World::Metal, Sec::Build) => (Sec::Slam, row.1.min(4)),
+                (World::Witch, Sec::Assault) => (Sec::Half, 8),
+                _ => *row,
+            };
+        }
+    };
     let mut forms: Vec<(usize, u32)> = (0..ARCHETYPES.len()).map(|k| (k, 1)).collect();
     forms.push((ARCHETYPES.len(), 2));
-    let Some((name, table)) = ARCHETYPES.get(*t.pick(D::Form, 0, &forms)?).copied() else {
-        // The world's own norm, after its opening; the finale takes what
-        // the song is short of, eight bars at a time, and now and then
-        // eight more.
+    let drawn = *t.pick(D::Form, here(world, 0), &forms)?;
+    let Some((name, table)) = ARCHETYPES.get(drawn).copied() else {
+        // The world's own norm, after its opening. What the song is short
+        // of goes in before its finale and what leads into it, as other
+        // things (now and then one more than it needs); a section that
+        // would follow one of its own kind is left out.
         let mut rows: Vec<(Sec, i64)> = match opening {
             Opening::Mislead => vec![(Sec::Mislead, 8), (Sec::Tease, 8)],
             Opening::Cold => vec![(Sec::Pickup, 1)],
@@ -3591,10 +3714,59 @@ fn form(
             Opening::HookFirst => vec![(Sec::HookFirst, 8)],
         };
         rows.extend(world.norm().iter().copied());
-        let short = (bars_of(150.0) + 1 - total(&rows)).max(0);
-        let more = if t.chance(D::Finale, 0, 0.3) { 8 } else { 0 };
-        if let Some(r) = rows.iter_mut().find(|r| r.0 == Sec::Finale) {
-            r.1 += 8 * ((short + 7) / 8) + more;
+        vary(t, world, &mut rows, 0)?;
+        as_played(&mut rows);
+        let extra = i64::from(t.chance(D::Finale, here(world, 0), 0.3));
+        let mut put = 0;
+        for j in 0..8 {
+            let enough = total(&rows) > bars_of(156.0);
+            if enough && put >= extra {
+                break;
+            }
+            let at = before_the_way_in(&rows);
+            let before = at.checked_sub(1).and_then(|k| rows.get(k)).map(|r| r.0);
+            let after = rows.get(at).map(|r| r.0);
+            let mut cycle: Vec<(Sec, i64)> = more(j, &mut had)?.to_vec();
+            if cycle.first().map(|r| r.0) == before {
+                cycle.remove(0);
+            }
+            if cycle.last().map(|r| r.0) == after {
+                cycle.pop();
+            }
+            // (A build left last would lead nowhere hard.)
+            while cycle.last().is_some_and(|r| r.0 == Sec::Build) && !after.is_some_and(hard) {
+                cycle.pop();
+            }
+            vary(t, world, &mut cycle, 64 * (j + 1))?;
+            as_played(&mut cycle);
+            // (One that would take the song past three and three quarter
+            // minutes is passed over: the next may be shorter.)
+            if total(&rows) + total(&cycle) + 10 > bars_of(225.0) {
+                continue;
+            }
+            put += i64::from(enough);
+            rows.splice(at..at, cycle);
+        }
+        while total(&rows) + 1 < bars_of(152.0) {
+            let at = before_the_way_in(&rows);
+            let before = at.checked_sub(1).and_then(|k| rows.get(k)).map(|r| r.0);
+            let s = if before == Some(Sec::Switch) {
+                Sec::Drop
+            } else {
+                Sec::Switch
+            };
+            rows.insert(at, (s, 8));
+        }
+        // (Too long for the song law, a long section before the finale
+        // is halved.)
+        while total(&rows) + 4 > bars_of(238.0) {
+            let long = (rows.iter_mut().skip(1))
+                .filter(|r| r.1 >= 12 && r.0 != Sec::Finale)
+                .last();
+            let Some(long) = long else {
+                break;
+            };
+            long.1 /= 2;
         }
         return Ok((world.norm_name(), rows, None));
     };
@@ -3615,18 +3787,13 @@ fn form(
     }
     // (Its length drawn from 165 to 235 s: the old app's reached 285, the
     // song law's ceiling is 245.)
-    let want = bars_of(t.range(D::Length, 0, 165.0, 235.0));
+    let want = bars_of(t.range(D::Length, here(world, 0), 165.0, 235.0));
     for j in 0..6 {
         if total(&rows) + 20 >= want {
             break;
         }
-        let keyed: Vec<(usize, u32)> = (0..MORE.len()).map(|k| (k, 1)).collect();
-        let more = MORE
-            .get(*t.pick(D::More, j, &keyed)?)
-            .copied()
-            .unwrap_or(&[]);
         let at = before_finale(&rows);
-        for (k, row) in more.iter().enumerate() {
+        for (k, row) in more(j, &mut had)?.iter().enumerate() {
             rows.insert(at + k, *row);
         }
     }
@@ -3640,10 +3807,10 @@ fn form(
         long.1 /= 2;
     }
     // What is left out: a build that leads nowhere hard, more than two
-    // builds, more than one tease or three breakdowns, a section after
-    // one of its own kind (but a mislead), and the archetype's outro (the
-    // ending decides what follows the finale).
-    let hard = |s: Sec| s.heat().is_some();
+    // builds, more than two teases or three breakdowns, a rise with no
+    // hole after it or a hole with no rise before, a section after one of
+    // its own kind (but a mislead), and the archetype's outro (the ending
+    // decides what follows the finale).
     let mut kept: Vec<(Sec, i64)> = Vec::new();
     let (mut builds, mut teases, mut breakdowns) = (0, 0, 0);
     let after: Vec<Option<Sec>> = (1..=rows.len()).map(|k| rows.get(k).map(|r| r.0)).collect();
@@ -3655,12 +3822,14 @@ fn form(
             }
             Sec::Tease => {
                 teases += 1;
-                teases > 1
+                teases > 2
             }
             Sec::Breakdown => {
                 breakdowns += 1;
                 breakdowns > 3
             }
+            Sec::Rise => next != Some(Sec::Hole),
+            Sec::Hole => kept.last().map(|r| r.0) != Some(Sec::Rise),
             Sec::Outro => true,
             _ => false,
         };
@@ -3677,25 +3846,13 @@ fn form(
     {
         kept.insert(k + 1, (Sec::Build, 4));
     }
-    // Lengths: a return of a hard section is shorter; a build is four
-    // bars, a false end one or two; and one hard section in four loses or
-    // gains a bar or a few, so what follows comes early or late.
-    let mut seen: Vec<Sec> = Vec::new();
-    for (k, row) in (0i64..).zip(kept.iter_mut()) {
-        seen.push(row.0);
-        let nth = seen.iter().filter(|s| **s == row.0).count();
-        let odd = *t.pick(D::Odd, k, &[(0i64, 9), (1, 1), (2, 1), (4, 1)])?;
-        row.1 = match row.0 {
-            s if hard(s) && s != Sec::Finale && nth >= 3 && row.1 >= 16 => 8 + odd % 2,
-            s if hard(s) && row.1 >= 16 => row.1 - odd,
-            s if hard(s) => row.1 + odd % 3,
-            Sec::Build => 4,
-            Sec::FalseEnd => 1 + odd % 2,
-            _ => row.1,
-        };
-    }
-    // Cut too short, it is given hard sections before its finale; too
-    // long for the song law (245 s), its long sections are halved.
+    // Lengths: each section's bars drawn; then each section as the world
+    // plays it, so what follows fits the song it is.
+    vary(t, world, &mut kept, 0)?;
+    as_played(&mut kept);
+    // Cut too short, it is given more before its finale (a hard section
+    // where a cycle would leave it over); too long for the song law (245
+    // s), its long sections are halved.
     while total(&kept) + 1 < bars_of(152.0) {
         let at = before_finale(&kept);
         let before = at.checked_sub(1).and_then(|k| kept.get(k)).map(|r| r.0);
@@ -3704,10 +3861,17 @@ fn form(
         } else {
             Sec::Switch
         };
-        kept.insert(at, (s, 16));
+        let bars = *t.pick(
+            D::Bars,
+            here(world, 1000 + kept.len() as i64),
+            &[(8i64, 1), (12, 2), (16, 1)],
+        )?;
+        kept.insert(at, (s, bars));
     }
     while total(&kept) + 4 > bars_of(238.0) {
-        let long = (kept.iter_mut().skip(1)).filter(|r| r.1 >= 16).last();
+        let long = (kept.iter_mut().skip(1))
+            .filter(|r| r.1 >= 16 && r.0 != Sec::Finale)
+            .last();
         let Some(long) = long else {
             break;
         };
@@ -3749,15 +3913,6 @@ fn form(
         Ending::Cut => cut = Some(*t.pick(D::Ending, 3, &[(11u32, 1), (14, 1)])?),
         Ending::Loop => kept.push((Sec::Unwind, 4)),
         Ending::Cadence => kept.push((Sec::Cadence, 2)),
-    }
-    // Each section as the world plays it: metal's build is a slam, witch
-    // house's assault its half time.
-    for row in &mut kept {
-        *row = match (world, row.0) {
-            (World::Metal, Sec::Build) => (Sec::Slam, 4),
-            (World::Witch, Sec::Assault) => (Sec::Half, 8),
-            _ => *row,
-        };
     }
     Ok((name, kept, cut))
 }
@@ -4922,6 +5077,9 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // way, round.)
     let mut nth = 0usize;
     let mut turns: Vec<(Turn, usize)> = Vec::new();
+    // (How each kind of section has stated the theme so far: a return is
+    // not its first again.)
+    let mut stated: Vec<(Sec, Recast, Turn)> = Vec::new();
     let recasts: Vec<Recast> = (p.secs.iter().zip(&fights))
         .map(|(s, fight)| {
             let plays = *fight
@@ -4978,11 +5136,29 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             // (Thinned to the lead and a pad it has not, the band would go,
             // and with it the bass guitar and the line: plain instead; so
             // an octave it has not.)
-            match r {
-                Recast::Thin if theme.pad.is_none() => Recast::Plain,
-                Recast::Octaves if theme.octave.is_none() => Recast::Plain,
-                r => r,
-            }
+            let can = |r: Recast| match r {
+                Recast::Thin => theme.pad.is_some(),
+                Recast::Octaves => theme.octave.is_some(),
+                _ => true,
+            };
+            let r = if can(r) { r } else { Recast::Plain };
+            // A return of a kind of section that would state the theme as
+            // an earlier one of its kind did is recast: the next of the
+            // song's own order of the recasts that none of its kind has
+            // had (all had: as it came).
+            // (Not its first two bars round and round where it is turned
+            // too: a turned theme is read by its own bars.)
+            let turn = turns.last().map_or(Turn::default(), |x| x.0);
+            let had = |r: Recast| stated.contains(&(s.kind, r, turn));
+            let fits = |r: Recast| can(r) && !(r == Recast::LoopTwo && turn.turned());
+            let r = match had(r) {
+                true => (order.iter().copied())
+                    .find(|c| fits(*c) && !had(*c))
+                    .unwrap_or(r),
+                false => r,
+            };
+            stated.push((s.kind, r, turn));
+            r
         })
         .collect();
     // A section that loops the theme's first two bars, or plays its
@@ -5195,7 +5371,17 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                     w.theme(recast, (at, tbar(i)), Vec::new(), Vec::new());
                 }
                 Sec::Tease => {
-                    match p.tease {
+                    // (A tease come back is the other one: a return is not
+                    // its first again.)
+                    let teased = (p.secs.iter().take(k))
+                        .filter(|x| x.kind == Sec::Tease)
+                        .count();
+                    let tease = match (p.tease, teased % 2) {
+                        (first, 0) => first,
+                        (Tease::Filtered, _) => Tease::Half,
+                        (Tease::Half, _) => Tease::Filtered,
+                    };
+                    match tease {
                         Tease::Filtered => {
                             w.lead.push(phrase(at, straight(i, lead_bars), Vec::new()));
                             if i == 0 {
@@ -5259,12 +5445,16 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                         (Sec::Assault, _, _, _) => (&second, assault_kick, &lead.labels),
                         _ => (&first, finale_kick, &lead.labels),
                     };
-                    let (chop, nth) = match returns.get(k) {
-                        Some((Some(c), nth)) => (c, *nth),
-                        _ => (base, 0),
+                    let chop = match returns.get(k) {
+                        Some((Some(c), _)) => c,
+                        _ => base,
                     };
-                    // (A chop come back is stated clean for one bar.)
-                    let clean = if nth > 0 { 1 } else { 2 };
+                    // (A kind of section come back is stated clean for one
+                    // bar, its first time for two: by the form alone, not
+                    // by which deck's chop it is, so the theme that rests
+                    // under its moves does not read the breaks.)
+                    let came_before = p.secs.iter().take(k).any(|x| x.kind == s.kind);
+                    let clean = if came_before { 1 } else { 2 };
                     // (In the falling section, the bar its lap keeps, cut
                     // into as many parts as the lap is shorter than a bar.)
                     let (src, parts) = match falls == Some(k) {
