@@ -5112,11 +5112,16 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                     if layered.get(k).copied().unwrap_or(false) && deck != DeckOf::Other && !swapped
                     {
                         let hats = switch.bar(i).clone();
+                        // (The hats stop with the band: silent through the
+                        // bar's cuts, stops and barrages. A barrage is the
+                        // tape out and the kick alone.)
+                        let out = held(&moves, |k| k.stops() || k == Kind::Barrage);
                         let plays: Vec<Play> = (0u32..16)
                             .filter(|x| {
                                 let slice = hats.get(*x as usize).copied();
-                                slice.and_then(|v| other.labels.get(v).copied().flatten())
-                                    != Some(Mark::Hat)
+                                out.iter().any(|(from, len)| (*from..from + len).contains(x))
+                                    || slice.and_then(|v| other.labels.get(v).copied().flatten())
+                                        != Some(Mark::Hat)
                             })
                             .map(|x| play(x, 1, vec![Edit::Rest]))
                             .collect();
@@ -5880,7 +5885,10 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         score.tape(
             name,
             &[whole, Breaks, Contrast, Edits, Form],
-            Tape { take, grid: Q::sixteenths(1), phrases, fit },
+            // (A break's plays are kept inside their slices: chopped, a
+            // play read on into the next drum on the reel, a click after
+            // the sixteenth, and a swung slice struck the next drum early.)
+            Tape { take, grid: Q::sixteenths(1), phrases, fit, inside: true },
             deck(level + levels.decks, lp, hp),
         )?;
         Ok(())
@@ -5974,7 +5982,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         score.tape(
             name,
             groups,
-            Tape { take, fit: Fit::Record, grid: Q::sixteenths(1), phrases },
+            Tape { take, fit: Fit::Record, grid: Q::sixteenths(1), phrases, inside: false },
             played(level, lp),
         )?;
     }

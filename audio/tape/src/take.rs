@@ -444,6 +444,13 @@ impl Default for Edges {
 /// stretch stays in tune and level. A cloud is as loud as its material: an
 /// aligned one adds its grains as one wave (by their overlap), any other as
 /// many (by the root of it).
+///
+/// A cloud comes in under its grains' windows: a stroke reaches its level
+/// only when its first grains overlap, and what was struck at the
+/// stroke's head is windowed away. A cloud made [`Cloud::struck`] keeps
+/// it: the first grain of each stroke is open from its start and gives
+/// way to the grains after it as they come in, so the stroke is at its
+/// level from its first frame and its own attack is its edge.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cloud {
     size: f32,
@@ -451,6 +458,7 @@ pub struct Cloud {
     spray: f32,
     pitch: f32,
     align: bool,
+    open: bool,
 }
 
 impl Cloud {
@@ -462,6 +470,7 @@ impl Cloud {
         spray: 0.0,
         pitch: 0.0,
         align: true,
+        open: false,
     };
     /// A smear: long grains, many, sprayed: a pad made of what was played.
     pub const SMEAR: Cloud = Cloud {
@@ -470,6 +479,7 @@ impl Cloud {
         spray: 0.05,
         pitch: 0.0,
         align: false,
+        open: false,
     };
 
     /// A cloud, or refused.
@@ -486,6 +496,7 @@ impl Cloud {
             spray,
             pitch,
             align,
+            open: false,
         };
         let most = if align { MOST_ALIGNED } else { MOST_GRAINS };
         let ok = (0.005..=0.5).contains(&size)
@@ -499,7 +510,20 @@ impl Cloud {
 
     /// The same cloud read `pitch` semitones from the material.
     pub fn pitched(self, pitch: f32) -> Result<Cloud, TapeError> {
+        let open = self.open;
         Cloud::new(self.size, self.density, self.spray, pitch, self.align)
+            .map(|c| Cloud { open, ..c })
+    }
+
+    /// The same cloud with the first grain of each stroke open from its
+    /// start: what is struck at a stroke's head is heard at once.
+    pub fn struck(self) -> Cloud {
+        Cloud { open: true, ..self }
+    }
+
+    /// Whether the first grain of each stroke is open from its start.
+    pub fn opens(&self) -> bool {
+        self.open
     }
 
     pub fn size(&self) -> f32 {
