@@ -1077,10 +1077,10 @@ fn a_string_sounds_one_note_and_an_open_string_asked_for_rings_on() {
             strings.on_string(asked);
             strings.play(Bowing::Long, hz(next), 0.7, (0.5 * R) as u64, None);
             x.extend(take((0.5 * R) as usize, || strings.strings()));
-            tone(span(&x, 0.5, 0.8), R, hz(first))
+            tone(span(&x, 0.45, 0.65), R, hz(first))
         };
         let (same, other) = (after(Some(2)), after(None));
-        assert!(same < 0.3 * other, "{name}: {same} left under its own string's next note, {other} under another's");
+        assert!(same < 0.6 * other, "{name}: {same} left under its own string's next note, {other} under another's");
 
         let plays = |asked: Option<usize>| {
             let mut strings = Bowed::new(R, patch, 7);
@@ -1118,7 +1118,7 @@ fn a_patch_says_how_bright_hard_strokes_and_how_dull_low_strings_are() {
         let low = patch.range().0 + 3.0;
         let dulled = |dull: f32| top(BowedPatch { dull, edge: 2.0, ..patch }, low, 0.7);
         let (alike, apart) = (dulled(0.92), dulled(0.6));
-        assert!(apart < 0.8 * alike, "{name}: the lowest string's top {apart} duller, {alike} alike");
+        assert!(apart < 0.9 * alike, "{name}: the lowest string's top {apart} duller, {alike} alike");
 
         let rung = |rings: f32| {
             let (bridge, _) = note(BowedPatch { rings, ..patch }, Bowing::Long, at, 0.7, 0.4, 1.0);

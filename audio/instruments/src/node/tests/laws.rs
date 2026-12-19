@@ -298,10 +298,13 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
     // mono row takes over.
     // (The second note another pitch, where the row has pitches: the same
     // one again is the same strings on some instruments, no steal.)
-    let second = row
-        .hits(pitch_of(&row, 0.75))
-        .first()
-        .map_or(first, |h| h.1);
+    // (And on another string, where the row has strings: a string sounds
+    // one note, so two on one are not two notes sounding.)
+    let second = [0.75, 0.95, 0.25, 0.05]
+        .into_iter()
+        .filter_map(|along| row.hits(pitch_of(&row, along)).first().map(|h| h.1))
+        .find(|h| row.string(h).is_none() || row.string(h) != row.string(&first))
+        .unwrap_or(first);
     let taken = |stale: bool| {
         let mut b = Bench::new(row.clone(), 1, vec![first, second])
             .at(0, Ev::On(1, 0, 1.0, 96_000))
