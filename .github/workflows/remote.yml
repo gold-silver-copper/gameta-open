@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Command mode: test, clippy, check, or release-build"
+        description: "Command mode: test, clippy, check, release-build, or run (a binary, in release; what it writes is kept as an artifact)"
         required: true
         default: "test"
         type: choice
@@ -13,12 +13,21 @@ on:
           - clippy
           - check
           - release-build
+          - run
       packages:
         description: "Space- or comma-separated crate names (e.g. 'gunfight' or 'gunfight-sim,gunfight-sound')"
         required: true
         default: "gunfight"
       filter:
         description: "Optional cargo-nextest filter expression (e.g. 'test(c2_live_fouling)' or 'binary(acceptance)')"
+        required: false
+        default: ""
+      bin:
+        description: "mode=run: the binary of the (one) package to run (e.g. 'cellist')"
+        required: false
+        default: ""
+      args:
+        description: "mode=run: its arguments, space-separated; it runs in an empty directory 'out', so a bare file name lands in the artifact (e.g. 'prelude.wav --report')"
         required: false
         default: ""
       include_ignored:
@@ -52,7 +61,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             mold pkg-config libasound2-dev libudev-dev libssl-dev \
-            libvulkan1 mesa-vulkan-drivers
+            libvulkan1 mesa-vulkan-drivers ${{ inputs.mode == 'run' && 'flac' || '' }}
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -76,6 +85,8 @@ jobs:
           RAW_PACKAGES: ${{ inputs.packages }}
           FILTER: ${{ inputs.filter }}
           INCLUDE_IGNORED: ${{ inputs.include_ignored }}
+          BIN: ${{ inputs.bin }}
+          RUN_ARGS: ${{ inputs.args }}
         run: |
           set -euo pipefail
           pkg_args=()
@@ -107,8 +118,32 @@ jobs:
             release-build)
               cargo build --locked --release "${pkg_args[@]}"
               ;;
+            run)
+              if [ -z "$BIN" ]; then
+                echo "mode=run needs a bin" >&2
+                exit 1
+              fi
+              cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
+              mkdir -p out
+              # (Its arguments as words, never through a shell.)
+              read -r -a run_args <<< "$RUN_ARGS"
+              (cd out && "../target/release/$BIN" "${run_args[@]}" | tee log.txt)
+              # Sound is kept as FLAC: a tenth of the size, the same samples.
+              for wav in out/*.wav; do
+                [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
+              done
+              ls -l out
+              ;;
             *)
               echo "Unknown mode: $MODE" >&2
               exit 1
               ;;
           esac
+
+      - name: Keep what it wrote
+        if: inputs.mode == 'run'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.bin }}-out
+          path: out/
+          retention-days: 14

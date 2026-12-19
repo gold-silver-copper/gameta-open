@@ -15,6 +15,8 @@
   4. **Fast targeted remote iteration (`remote.yml`):** When iterating on a specific crate or test without waiting on full PR shards, dispatch `.github/workflows/remote.yml` on your branch:
      - Single test / integration suite (~45–90s warm):
        `gh workflow run remote.yml --ref <branch> -f mode=test -f packages=gunfight -f filter='binary(acceptance)'`
+     - Run a binary in release and keep what it writes (a render, a bench's numbers) as an artifact:
+       `gh workflow run remote.yml --ref <branch> -f mode=run -f packages=string-songs -f bin=cellist -f args='prelude.wav --report'`, then `gh run download <run_id>`
      - Targeted clippy / check / release-build:
        `gh workflow run remote.yml --ref <branch> -f mode=clippy -f packages=gunfight-sim,gunfight`
   5. **Reading failures immediately (even while other shards are still running):** All CI jobs disable ANSI colors (`CARGO_TERM_COLOR=never`, `RUSTC_COLOR=never`, `NEXTEST_COLOR=never`), so `gh api` works cleanly on the first try:
