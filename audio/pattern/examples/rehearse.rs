@@ -242,7 +242,7 @@ fn diagnose<G: Group>(score: &Score<G>) -> Result<(), String> {
     for (name, _, part) in score.parts() {
         if plays(part) {
             stems.push(Stem {
-                name: *name,
+                name,
                 mono: teach::mono(&alone(score, &|n| n == *name)?),
             });
         }
@@ -323,7 +323,7 @@ fn diagnose<G: Group>(score: &Score<G>) -> Result<(), String> {
             count(&mut where_in, (1600.0 * (t.at as f64 / bar).fract()).round() as i64);
         }
         let mut common: Vec<(i64, usize)> = where_in.into_iter().collect();
-        common.sort_by(|a, b| b.1.cmp(&a.1));
+        common.sort_by_key(|a| std::cmp::Reverse(a.1));
         let common: Vec<String> = (common.iter().take(6))
             .map(|(p, n)| format!("{:.2}: {n}", *p as f64 / 100.0))
             .collect();
@@ -684,7 +684,7 @@ fn rehearsal<G: Group>(score: &Score<G>, band: &Band, title: &str, full: bool) -
         };
         let verdicts = rehearse::judge(&ears, &moves, &taste);
         reads.extend(moves.into_iter().zip(verdicts).map(|(mv, verdict)| Read {
-            deck: *name,
+            deck: name,
             mv,
             verdict,
         }));
