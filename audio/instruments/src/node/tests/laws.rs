@@ -1204,6 +1204,41 @@ fn a_bow_starts_as_its_hit_asks() {
     }
 }
 
+/// A bowed row whose patch has sympathy leaves its open strings ringing
+/// after a note that shares a partial with one: half a second on, four
+/// times what the same row without it leaves, on every size; while the
+/// note sounds the two are near each other (the ring is under the note).
+#[test]
+fn a_bowed_rows_open_strings_ring_on() {
+    use crate::node::{Bow, BowedPreset, Strings, bowed};
+    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
+    for preset in bowed::PRESETS {
+        let note_at = preset.patch.strings[2] + 12.0;
+        let heard = |sympathy: f32| {
+            let patch = dsp::BowedPatch {
+                sympathy,
+                ..preset.patch
+            };
+            let row = Strings::new(BowedPreset { patch, ..*preset });
+            let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, Bow::at(note_at))));
+            side(&play(&song, ms(1.6)), 0, ms(1.6))
+        };
+        let (rings, dry) = (heard(0.2), heard(0.0));
+        let (after, without) = (rms(&rings[ms(1.0)..ms(1.5)]), rms(&dry[ms(1.0)..ms(1.5)]));
+        assert!(
+            after > 4.0 * without,
+            "{}: {after} ringing on, {without} without",
+            preset.name
+        );
+        let (during, plain) = (rms(&rings[ms(0.2)..ms(0.45)]), rms(&dry[ms(0.2)..ms(0.45)]));
+        assert!(
+            during < 1.5 * plain && during > 0.67 * plain,
+            "{}: {during} while it sounds, {plain} without",
+            preset.name
+        );
+    }
+}
+
 #[test]
 fn every_pitched_modelled_row_keeps_the_laws() {
     rows_laws(crate::node::modelled::PITCHED.iter().map(|m| {

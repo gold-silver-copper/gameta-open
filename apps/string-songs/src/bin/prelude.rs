@@ -21,10 +21,10 @@
 
 use std::process::ExitCode;
 
-use dsp::MasterSettings;
+use dsp::{BowedPatch, MasterSettings};
 use fx::desk::{Desk, Space, Track};
 use fx::{Band, Both};
-use instruments::node::{Bow, Strings, bowed, levels};
+use instruments::node::{Bow, BowedPreset, Strings, bowed, levels};
 use song::{Beat, Curve, NodeRef, Note, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 use string_songs::{GRID, RATE, asked, finish, sixteenths};
 
@@ -389,6 +389,10 @@ fn bow_speed(db: f32) -> f32 {
 /// this much more at the loudest (1: a plain stroke).
 const ATTACK: (f32, f32) = (0.4, 0.4);
 
+/// How far the cello's open strings ring in sympathy with the others
+/// (`dsp::BowedPatch::sympathy`).
+const SYMPATHY: f32 = 0.25;
+
 /// The cello's open strings: a note on one has no finger to rock or to
 /// land a shade off.
 const OPEN: [f32; 4] = [36.0, 43.0, 50.0, 57.0];
@@ -525,7 +529,15 @@ fn song() -> Result<(Song, f64), String> {
         ..Space::PLAIN
     };
     let desk = Desk::with_master(&mut s, room, MasterSettings::BAND);
-    let cello = s.add(Strings::new(bowed::CELLO));
+    // A cello whose open strings ring with what is played on the others.
+    let patch = BowedPatch {
+        sympathy: SYMPATHY,
+        ..BowedPatch::CELLO
+    };
+    let cello = s.add(Strings::new(BowedPreset {
+        patch,
+        ..bowed::CELLO
+    }));
     // The cello's tone brought toward the reference's long-term spectrum.
     let mut sound = cello.pair();
     for (hz, q, db) in TONE {
