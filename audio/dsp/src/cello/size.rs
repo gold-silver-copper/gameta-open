@@ -64,8 +64,11 @@ pub struct Playing {
     /// How many semitones up a string a note is taken at the furthest.
     pub up: i8,
     /// The hand's place (semitones from the nut to its first finger)
-    /// above which playing is awkward (the neck has met the box), and the
-    /// furthest it goes.
+    /// under which it does not ordinarily lie (a violinist's first finger
+    /// is a tone from the nut, and comes back to the semitone only for a
+    /// note that asks it), above which playing is awkward (the neck has
+    /// met the box), and the furthest it goes.
+    pub low: i8,
     pub high: i8,
     pub top: i8,
     /// What moving the hand costs: at all, and a semitone moved.
@@ -238,6 +241,7 @@ impl Size {
         player: Playing {
             fingers: FOURTH,
             up: 19,
+            low: 2,
             high: 8,
             top: 14,
             shift: (1.6, 0.45),
@@ -330,6 +334,7 @@ impl Size {
         player: Playing {
             fingers: FOURTH,
             up: 17,
+            low: 2,
             high: 8,
             top: 13,
             shift: (1.6, 0.45),
@@ -413,6 +418,7 @@ impl Size {
         player: Playing {
             fingers: THIRD,
             up: 19,
+            low: 1,
             high: 9,
             top: 16,
             shift: (1.6, 0.45),
@@ -511,6 +517,7 @@ impl Size {
         player: Playing {
             fingers: TONE,
             up: 17,
+            low: 1,
             high: 7,
             top: 15,
             shift: (1.0, 0.35),

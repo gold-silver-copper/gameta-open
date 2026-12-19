@@ -306,7 +306,8 @@ fn ways(ask: &Ask, size: &Size) -> Vec<(Lies, f32)> {
                 + 0.12 * hand as f32
                 + hard
                 + if finger == 4 { 0.08 } else { 0.0 }
-                + if hand > high { 1.5 } else { 0.0 };
+                + if hand > high { 1.5 } else { 0.0 }
+                + if hand < i32::from(hand_of.low) { 0.3 } else { 0.0 };
             let lies = Lies {
                 string: s as u8,
                 finger,

@@ -11,8 +11,10 @@
 //! `OUT.wav`. The sections, any number of them, each run for each size:
 //! `--start` (a hundred varied starts: how many settle to one slip a
 //! period), `--clean` (steady notes by weight), `--laws` (what the tests
-//! ask), `--scale` (a player's scale after one rehearsal), `--weights`,
-//! `--attacks`, `--spectrum`. `--rows` prints every start of `--start`.
+//! ask), `--tuning` (how far from its note each semitone of each string
+//! sounds), `--scale` (a player's scale after one rehearsal), `--weights`,
+//! `--attacks`, `--spectrum`. `--rows` prints every start of `--start`;
+//! `--seed N` is another instrument of the same size.
 //!
 //! `--with` tries a player's figure at other values (`plain`, `place`,
 //! `weight`, `bite`, `rise`: [`dsp::cello::Playing`]): every section is run
@@ -141,6 +143,7 @@ struct Lab {
 /// how slow to gather speed.
 struct Bench {
     size: Size,
+    seed: u32,
     fast: f32,
     far: f32,
     heavy: f32,
@@ -149,10 +152,11 @@ struct Bench {
 }
 
 impl Bench {
-    fn new(size: Size) -> Bench {
+    fn new(size: Size, seed: u32) -> Bench {
         let p = size.player;
         Bench {
             size,
+            seed,
             fast: p.plain / 2.4,
             far: p.place / 0.105,
             heavy: p.weight / 0.85,
@@ -162,7 +166,7 @@ impl Bench {
     }
 
     fn cello(&self) -> Cello {
-        Cello::of(&self.size, RATE, 1)
+        Cello::of(&self.size, RATE, self.seed)
     }
 
     fn hz(&self, string: usize, up: f32) -> f32 {
@@ -364,7 +368,7 @@ fn scale_of(size: &Size) -> Vec<Ask> {
 fn scale(b: &Bench) {
     println!("11. A scale from the third string's open note, played once through to listen and then again");
     let scale = scale_of(&b.size);
-    let (mut cellist, _) = Cellist::rehearsed_of(&b.size, RATE, 1, &scale, 1);
+    let (mut cellist, _) = Cellist::rehearsed_of(&b.size, RATE, b.seed, &scale, 1);
     let lies = cellist.lies().to_vec();
     let frames = (cellist.ends() * f64::from(RATE)) as usize;
     let mut felt = vec![Vec::new(); STRINGS];
@@ -488,7 +492,7 @@ fn laws(b: &Bench) {
             println!("   string {string} +{up}: {w:.2} N, one slip {}, {:+.1} cents", one_slip(tail(&take.slips, 0.3), RATE / got), cents(got, hz));
         }
     }
-    for w in [0.03f32, 0.06, 9.0, 14.0] {
+    for w in [0.0075f32, 0.015, 0.03, 0.06, 9.0, 14.0] {
         let w = w * b.rel(2) * b.fast;
         let hz = b.hz(2, 0.0);
         let mut cello = b.cello();
@@ -548,6 +552,25 @@ fn laws(b: &Bench) {
     let asks: Vec<Ask> = pitches.enumerate().map(|(i, p)| Ask::new(0.3 * i as f64 + 0.1, 0.3, p)).collect();
     let lies: Vec<String> = player::fingering_of(size, &asks).iter().map(|l| format!("{}/{}/{}", l.string, l.finger, l.hand)).collect();
     println!("   the open strings and a run up the top one lie (string/finger/hand): {}", lies.join(" "));
+}
+
+fn tuning(b: &Bench) {
+    println!("12. How far from its note each semitone of each string sounds under a plain bow (cents; !: not one slip a period), the open string first");
+    let (v, beta) = (0.25 * b.fast, 0.105 * b.far);
+    for string in 0..STRINGS {
+        print!("   string {string}:");
+        for up in 0..=12u8 {
+            let up = f32::from(up);
+            let hz = b.hz(string, up);
+            let w = 1.1 * b.heavy * b.z(string) * v * 2f32.powf(-up / 12.0) / beta;
+            let mut cello = b.cello();
+            let take = stroke(&mut cello, string, hz, b.bow(string as f32, w, v, beta), 1.0);
+            let got = pitch(tail(&take.pull, 0.3), hz);
+            let one = one_slip(tail(&take.slips, 0.3), RATE / got);
+            print!(" {:+6.1}{}", cents(got, hz), if one { ' ' } else { '!' });
+        }
+        println!();
+    }
 }
 
 fn bridge(b: &Bench) {
@@ -658,7 +681,8 @@ fn main() -> ExitCode {
         long: after("--long").and_then(|a| a.parse().ok()).unwrap_or(0.6),
         only: after("--only").and_then(|a| a.parse().ok()),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--laws"];
+    let seed = after("--seed").and_then(|a| a.parse().ok()).unwrap_or(1);
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
         for with in combinations(&tries) {
@@ -679,7 +703,7 @@ fn main() -> ExitCode {
             }
             let p = size.player;
             println!("== {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
-            let b = Bench::new(size);
+            let b = Bench::new(size, seed);
             if asked.is_empty() {
                 in_tune(&b);
                 takes(&b);
@@ -696,6 +720,7 @@ fn main() -> ExitCode {
                     "--scale" => scale(&b),
                     "--start" => start(&b, &lab),
                     "--clean" => clean(&b, &lab),
+                    "--tuning" => tuning(&b),
                     _ => laws(&b),
                 }
             }
