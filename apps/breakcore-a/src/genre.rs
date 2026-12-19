@@ -273,14 +273,20 @@ impl<G: Genre> Tune for Pick<G> {
 
     fn fields(&self) -> Vec<(Spec, Value)> {
         let all = <G::Settings as Settings>::FIELDS;
-        all.iter()
+        field_order(all)
+            .into_iter()
+            .filter_map(|i| all.get(i))
             .map(|(f, spec)| (*spec, self.settings.get(*f)))
             .collect()
     }
 
     fn set(&self, k: usize, v: Value) -> Result<Box<dyn Tune>, String> {
         let all = <G::Settings as Settings>::FIELDS;
-        let (f, _) = all.get(k).ok_or_else(|| format!("no setting {k}"))?;
+        let orig = field_order(all)
+            .get(k)
+            .copied()
+            .ok_or_else(|| format!("no setting {k}"))?;
+        let (f, _) = all.get(orig).ok_or_else(|| format!("no setting {k}"))?;
         let mut p = self.clone();
         p.settings.set(*f, v).map_err(|e| e.to_string())?;
         Ok(Box::new(p))
@@ -651,16 +657,75 @@ const SENTENCE: [&str; 4] = ["call", "answer", "third", "ending"];
 /// What happens bar by bar, in words: a section as it begins, the sentence's
 /// bars in a drop, the set-up before a drop (named by what its tape does),
 /// what is done to the tape's plays.
+/// Which parts enter, leave, and sound in a bar compared with the bar before.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BarChanges {
+    pub entered: Vec<&'static str>,
+    pub left: Vec<&'static str>,
+    pub active: Vec<&'static str>,
+}
+
+fn bar_changes_of(parts: &[PartView], bar: u32) -> BarChanges {
+    let (from, to) = (f64::from(bar), f64::from(bar) + 1.0);
+    let mut out = BarChanges::default();
+    for p in parts {
+        let now = p.sounds(from, to);
+        let prev = bar > 0 && p.sounds(from - 1.0, from);
+        if now {
+            out.active.push(p.name);
+        }
+        if now && !prev {
+            out.entered.push(p.name);
+        } else if !now && prev {
+            out.left.push(p.name);
+        }
+    }
+    out
+}
+
+/// Per-bar chords derived from pitched parts where the score carries no
+/// explicit harmony.
+fn derived_chords(parts: &[PartView], bars: f64, key: i32) -> Vec<String> {
+    let total = bars.ceil().max(0.0) as usize;
+    let mut out = Vec::with_capacity(total);
+    for b in 0..total {
+        let (from, to) = (b as f64, (b + 1) as f64);
+        let mut set = 0u16;
+        for p in parts.iter().filter(|p| p.kind == PartKind::Pitched) {
+            let a = p.cells.partition_point(|n| n.0 < from - 1e-9);
+            let end = p.cells.partition_point(|n| n.0 < to - 1e-9);
+            for (at, len, tone) in p.cells.get(..a).unwrap_or(&[]).iter().rev().take(16) {
+                if at + len > from + 1e-9
+                    && let Tone::Pitch(midi) = tone
+                {
+                    set |= 1u16 << midi.rem_euclid(12);
+                }
+            }
+            for (_, _, tone) in p.cells.get(a..end).unwrap_or(&[]) {
+                if let Tone::Pitch(midi) = tone {
+                    set |= 1u16 << midi.rem_euclid(12);
+                }
+            }
+        }
+        out.push(chord_name(set, key));
+    }
+    out
+}
+
 fn script(
     sections: &[SectionView],
+    parts: &[PartView],
     tapes: &[TapeView],
     moves: &[Cue],
     handovers: &[(f64, &'static str)],
+    chords: &[String],
     bars: f64,
 ) -> Vec<(f64, String)> {
     let mut lines = Vec::new();
-    for b in 0..bars.ceil().max(0.0) as i64 {
-        let bar = b as f64;
+    let total = bars.ceil().max(0.0) as u32;
+    let tape = !tapes.is_empty();
+    for b in 0..total {
+        let bar = f64::from(b);
         let Some(sec) = sections.iter().find(|s| (s.from..s.to).contains(&bar)) else {
             continue;
         };
@@ -675,13 +740,12 @@ fn script(
             .filter(|s| (bar..bar + 1.0).contains(&s.at))
             .flat_map(|s| &s.edits)
             .collect();
-        let tape = !tapes.is_empty();
         let last = sec.to - bar <= 1.0 + 1e-9;
         let next = sections.iter().find(|n| (n.from - sec.to).abs() < 1e-9);
         let arrives = next.is_some_and(|n| ARRIVALS.contains(&n.name));
         // (A handover the writer named on this bar: said as it is, with the
         // moves it makes.)
-        let handover = handovers.iter().find(|(b, _)| (bar..bar + 1.0).contains(b));
+        let handover = handovers.iter().find(|(at, _)| (bar..bar + 1.0).contains(at));
         if let Some((_, h)) = handover {
             words.push((*h).to_owned());
         }
@@ -702,6 +766,33 @@ fn script(
                 "the drummer's fill"
             };
             words.push(format!("set-up: {up}"));
+        } else if !tape && moves.is_empty() {
+            let changes = bar_changes_of(parts, b);
+            if b == 0 {
+                if !changes.active.is_empty() {
+                    words.push(format!("in: {}", changes.active.join(", ")));
+                }
+            } else {
+                if !changes.entered.is_empty() {
+                    words.push(format!("+{}", changes.entered.join(" +")));
+                }
+                if !changes.left.is_empty() {
+                    words.push(format!("-{}", changes.left.join(" -")));
+                }
+                if changes.active.is_empty() && !changes.left.is_empty() {
+                    words.push("silence".to_owned());
+                }
+            }
+            if words.is_empty() {
+                let cur = chords.get(b as usize).map_or("", String::as_str);
+                let prev = b
+                    .checked_sub(1)
+                    .and_then(|k| chords.get(k as usize))
+                    .map_or("", String::as_str);
+                if !cur.is_empty() && cur != prev {
+                    words.push(format!("chord {cur}"));
+                }
+            }
         } else {
             if tape && ARRIVALS.contains(&sec.name) {
                 let k = ((bar - sec.from).floor() as i64).rem_euclid(4) as usize;
@@ -792,6 +883,28 @@ impl PartView {
         let (notes, held) = self.begun(from, to);
         held || !notes.is_empty()
     }
+
+    /// Tones sounding at bar `bar` (begun in its sixteenth, or sustained
+    /// across it).
+    pub fn sounding_at(&self, bar: f64) -> Vec<Tone> {
+        let step = (bar * 16.0).floor() / 16.0;
+        let (begun, _) = self.begun(step, step + 1.0 / 16.0);
+        let mut out = Vec::new();
+        for (_, _, tone) in begun {
+            if !out.contains(tone) {
+                out.push(*tone);
+            }
+        }
+        if out.is_empty() && self.kind == PartKind::Pitched {
+            let upto = self.cells.partition_point(|n| n.0 <= bar + 1e-9);
+            for (at, len, tone) in self.cells.get(..upto).unwrap_or(&[]).iter().rev().take(16) {
+                if at + len > bar + 1e-9 && !out.contains(tone) {
+                    out.push(*tone);
+                }
+            }
+        }
+        out
+    }
 }
 
 impl Sheet {
@@ -858,9 +971,25 @@ impl Sheet {
             })
             .collect();
         let bars = chart.end.to_f64();
+        let chords = match score.harmony() {
+            Some(h) => h
+                .bars
+                .iter()
+                .map(|set| chord_name(*set, chart.key))
+                .collect(),
+            None => derived_chords(&parts, bars, chart.key),
+        };
         let handovers: Vec<(f64, &'static str)> =
             score.said().iter().map(|(q, w)| (q.to_f64(), *w)).collect();
-        let script = script(&sections, &tapes, score.moves(), &handovers, bars);
+        let script = script(
+            &sections,
+            &parts,
+            &tapes,
+            score.moves(),
+            &handovers,
+            &chords,
+            bars,
+        );
         let mut moves: Vec<MoveView> = (score.moves().iter())
             .map(|c| {
                 let (kind, code) = move_code(c.what);
@@ -874,12 +1003,6 @@ impl Sheet {
             })
             .collect();
         moves.sort_by(|a, b| a.from.total_cmp(&b.from));
-        let chords = score.harmony().map_or_else(Vec::new, |h| {
-            h.bars
-                .iter()
-                .map(|set| chord_name(*set, chart.key))
-                .collect()
-        });
         Sheet {
             genre,
             seed,
@@ -916,6 +1039,11 @@ impl Sheet {
     /// Its length in seconds.
     pub fn seconds(&self) -> f64 {
         self.bars * 240.0 / self.bpm.max(1.0)
+    }
+
+    /// Which parts enter, leave, and sound in bar `bar`.
+    pub fn bar_changes(&self, bar: u32) -> BarChanges {
+        bar_changes_of(&self.parts, bar)
     }
 }
 
@@ -1039,6 +1167,26 @@ fn notes(part: &Part) -> Vec<[f32; 4]> {
                 .collect()
         }
     }
+}
+
+/// Canonical order for a genre's settings: shared `length` first, then
+/// style/world choices, then other choices, then numeric faders (preserving
+/// each genre's declaration order within each tier).
+fn field_order<F>(all: &[(F, Spec)]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..all.len()).collect();
+    order.sort_by_key(|&i| {
+        let Some((_, spec)) = all.get(i) else {
+            return 4u8;
+        };
+        let name = last(spec.path);
+        match spec.kind {
+            _ if name == "length" => 0,
+            Kind::Choice { .. } if matches!(name, "style" | "world") => 1,
+            Kind::Choice { .. } => 2,
+            Kind::Number { .. } => 3,
+        }
+    });
+    order
 }
 
 /// A setting's own name: the last word of its path.
