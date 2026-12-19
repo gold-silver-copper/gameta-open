@@ -1513,6 +1513,9 @@ fn edits_off<G: Group>(score: &Score<G>, name: &str, reel: bool) -> Result<Vec<f
     // (In reel order: each step its own slice of the take, round and
     // round, nothing held and nothing pitched.)
     if reel {
+        // (And read on through each join, as a reel does: shut inside
+        // its slices it would have joins of its own.)
+        tape.inside = false;
         let slices = teach::slices(&tape);
         for c in &mut tape.phrases {
             c.plays.clear();
