@@ -30,11 +30,11 @@
 //! buzzes. But how loud a kit is on its way here is nobody's fact until
 //! somebody states it. So the caller states the level of a full stroke
 //! where the block is wired ([`Couplings::full`]), and the wires' tension
-//! is a share of that: of half of it ([`WIRES_FLOOR`]), or of the loudest
+//! is a share of that: of three quarters of it ([`WIRES_FLOOR`]), or of the loudest
 //! stroke on a drum the kit remembers ([`KitBody::level`]: the kick, the
 //! snare or a tom, over the last few seconds, for as long as anything in
-//! the kit still moves), whichever is more. Played at half a full stroke
-//! and up, a kit buzzes as much against itself whatever its level (a bar
+//! the kit still moves), whichever is more. Played near a full stroke
+//! and over, a kit buzzes as much against itself whatever its level (a bar
 //! of hard strokes is its own measure, and a ghost in it buzzes a
 //! little); played softer, less and less. A cymbal is no measure: a crash
 //! does not tighten the wires for the kick after it. A kit trimmed 12 dB
@@ -42,15 +42,17 @@
 //! sample, 12 dB down: nothing else in the block has a level of its own.
 //!
 //! Near their rest the wires are a few strands making a few short hops,
-//! and how much is heard of that depends on small things: a ghost a tenth
-//! of the stroke before it buzzes 20 to 40 dB under that stroke's buzz,
-//! not one number, and not the same number at every rate (each strand is
-//! stepped at 176 kHz or more whatever the rate, which holds the rates
-//! within a few decibels of each other; see the bench).
+//! and how much is heard of that depends on small things, the rate among
+//! them: a ghost a tenth of the stroke before it buzzes 26 to 29 dB under
+//! that stroke's buzz at 44.1, 48 and 96 kHz (20 to 40 is what is
+//! promised), where a full kick's buzz is within a decibel at all three.
+//! Each strand is stepped at 176 kHz or more whatever the rate, which is
+//! what holds the rates that near: stepped once a sample, the ghost was
+//! 26 dB under at 96 kHz and 32 at 44.1.
 //!
-//! It costs little: on a CI runner a second of one core gives some 330
-//! seconds of sound at 48 kHz (measured between 330 and 570 from run to
-//! run; half that at 96 kHz).
+//! It costs little: on a CI runner a second of one core gives some 290
+//! seconds of sound at 48 kHz and 180 at 96 kHz (one run's measure; runs
+//! of one build have differed by a third).
 //!
 //! A cymbal is not rung here (its own model rings it); what is kept is how
 //! much each is still moving ([`Motion`]), since a stick on a plate already
@@ -124,7 +126,7 @@ impl Head {
 /// 20 to 30 dB under a full snare stroke in the wires' band (2 to 8 kHz),
 /// which is where recordings of a kit put it; measured by this module's
 /// bench (`examples/kitbody.rs`), not derived.
-pub const WIRES: f32 = 0.04;
+pub const WIRES: f32 = 0.05;
 
 /// The motion of the snare's lower head at which the loosest strand of the
 /// wires leaves it, as a share of the kit's measure ([`KitBody::measure`]:
@@ -138,10 +140,12 @@ pub const WIRES_REST: f32 = 0.02;
 
 /// The least the kit's measure is, as a share of a full stroke
 /// ([`Couplings::full`]): the wires' own tension, which no playing
-/// loosens. At half, strokes from half a full one up buzz alike against
-/// themselves, and a stroke a tenth of a full one moves the head a fifth
-/// as far past the rest as it would in a bar of its own size. A guess.
-pub const WIRES_FLOOR: f32 = 0.5;
+/// loosens. At three quarters, strokes from there up buzz alike against
+/// themselves; one at a quarter of a full stroke hardly less (a decibel
+/// or so); one at a tenth, some 5 to 10 dB less (it moves the head two or
+/// three times the rest, where a full one moves it twenty); under a
+/// twentieth, not at all. A guess at where a real snare's wires sit.
+pub const WIRES_FLOOR: f32 = 0.75;
 
 /// The least times a second a strand is stepped: under it, a sample is
 /// cut into as many steps as reach it (4 at 44.1 and 48 kHz, 2 at 96), the
@@ -275,7 +279,7 @@ pub struct Couplings {
     /// at less.
     pub rest: f32,
     /// The level of a full stroke where the block is wired (the peak of
-    /// the kit's loudest drum struck full): 1 for a kit at full scale. The
+    /// the kit's kick struck full): 1 for a kit at full scale. The
     /// wires' tension is a share of it ([`WIRES_FLOOR`]), so softer
     /// playing buzzes less; at 0 there is no such tension, and a kit is
     /// its own measure at any level.

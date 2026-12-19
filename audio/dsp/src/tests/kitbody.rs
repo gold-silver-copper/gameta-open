@@ -323,9 +323,9 @@ fn a_kit_stated_quieter_buzzes_as_much_against_itself() {
 }
 
 /// The wires have a tension of their own: a passage played softly buzzes
-/// less against itself than a loud one, not the same. From half a full
-/// stroke up a stroke buzzes alike against itself (within 3 dB); a
-/// stroke a tenth of a full one, 3 dB and more under that; and softer
+/// less against itself than a loud one, not the same. At half a full
+/// stroke a kick still buzzes much as a full one does against itself
+/// (within 3 dB); at a tenth, 3 dB and more under that; and softer
 /// still, less again.
 #[test]
 fn a_soft_passage_buzzes_less_than_a_loud_one() {

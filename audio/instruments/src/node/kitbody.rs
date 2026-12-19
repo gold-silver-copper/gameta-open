@@ -42,8 +42,8 @@ const CHANNELS: u16 = 2 * PIECES as u16;
 /// The peak of each acoustic kit's kick struck full, as it leaves the kit
 /// (the middle of its pair): the stage kit's and the tight kit's. Measured
 /// (a law here holds them to the kits within a quarter).
-const STAGE_FULL: f32 = 1.0;
-const TIGHT_FULL: f32 = 1.0;
+const STAGE_FULL: f32 = 0.71;
+const TIGHT_FULL: f32 = 0.71;
 
 /// The tight kit's heads (`crate::storm`): a higher kick and snare.
 const TIGHT: Tuning = Tuning {
@@ -310,30 +310,29 @@ mod tests {
     /// middle of its pair), within a quarter.
     #[test]
     fn the_air_states_its_kits_full_stroke() {
-        for (preset, stated) in [(kit::STAGE, STAGE_FULL), (kit::TIGHT, TIGHT_FULL)] {
+        let peak_of = |preset: KitPreset, drum: Drum| {
+            let mut s = SongBuilder::new(map());
+            let k = s.add(Kit::new(preset));
+            let note = Note::new(Beat::ZERO, Beat::parts::<4>(1), Stroke::of(drum));
+            s.note(k, note.velocity(1.0).id(NoteId(1)));
+            let o = Kit::output(drum.group());
+            s.output(k, o, 0);
+            s.output(k, o + 1, 1);
+            let heard = render(&s.build().unwrap(), RATE as usize, 2).unwrap();
+            let (frames, _) = heard.as_chunks::<2>();
+            frames
+                .iter()
+                .fold(0.0f32, |m, [l, r]| m.max((0.5 * (l + r)).abs()))
+        };
+        let kits = [(kit::STAGE, STAGE_FULL), (kit::TIGHT, TIGHT_FULL)];
+        let peaks = kits.map(|(preset, _)| {
+            [Drum::Kick, Drum::Snare, Drum::HighTom].map(|drum| peak_of(preset, drum))
+        });
+        for ((preset, stated), [kick, ..]) in kits.into_iter().zip(peaks) {
             assert_eq!(KitAir::of(&Kit::new(preset)).couplings.full, stated);
-            let peak_of = |drum: Drum| {
-                let mut s = SongBuilder::new(map());
-                let k = s.add(Kit::new(preset));
-                let note = Note::new(Beat::ZERO, Beat::parts::<4>(1), Stroke::of(drum));
-                s.note(k, note.velocity(1.0).id(NoteId(1)));
-                let o = Kit::output(drum.group());
-                s.output(k, o, 0);
-                s.output(k, o + 1, 1);
-                let heard = render(&s.build().unwrap(), RATE as usize, 2).unwrap();
-                let (frames, _) = heard.as_chunks::<2>();
-                frames
-                    .iter()
-                    .fold(0.0f32, |m, [l, r]| m.max((0.5 * (l + r)).abs()))
-            };
-            let (kick, snare, tom) = (
-                peak_of(Drum::Kick),
-                peak_of(Drum::Snare),
-                peak_of(Drum::HighTom),
-            );
             assert!(
                 stated > 0.8 * kick && stated < 1.25 * kick,
-                "{}: full stated {stated}; its kick peaks {kick}, snare {snare}, tom {tom}",
+                "{}: full stated {stated}; kick, snare and tom of each kit peak {peaks:?}",
                 preset.name
             );
         }
