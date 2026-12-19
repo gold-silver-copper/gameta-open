@@ -1096,7 +1096,15 @@ pub enum Source {
     /// that slice (two slices that do not follow on the reel, or a play
     /// reading on past its slice).
     Join,
-    /// An edit's click: nothing else ticks there.
+    /// The head of a stroke struck again, where nothing else ticks and
+    /// the take played straight does not tick at its slice's head: the
+    /// drum's attack as the strike lets it be heard, or the edge the
+    /// strike itself makes where it starts the tape mid-wave. The sound
+    /// alone does not say which (a take played straight in grains comes
+    /// in under its window and ticks nowhere).
+    Head,
+    /// An edit's click: nothing else ticks there, and it is at no
+    /// stroke's head.
     Edit,
 }
 
@@ -1112,9 +1120,16 @@ pub fn slices(tape: &Tape) -> usize {
 /// moment before its step as often as after), else by the step `t` is
 /// in. With `straight`, the slice is the step's own number (the take in
 /// reel order); else it is the ground's, a play struck again counts from
-/// its last stroke, and a play that is reversed, braked, gated or
-/// smeared has no place that can be said (none).
-fn place(tape: &Tape, bar: f64, t: usize, near: usize, straight: bool) -> Option<(usize, f64)> {
+/// its last stroke (and whether `t` is at the head of a stroke after the
+/// first is said), and a play that is reversed, braked, gated or smeared
+/// has no place that can be said (none).
+fn place(
+    tape: &Tape,
+    bar: f64,
+    t: usize,
+    near: usize,
+    straight: bool,
+) -> Option<(usize, f64, bool)> {
     let frame = |x: f64| (x * bar).round() as usize;
     for c in &tape.phrases {
         let (at, step) = (c.at.to_f64(), c.step.to_f64().max(1e-9));
@@ -1131,12 +1146,12 @@ fn place(tape: &Tape, bar: f64, t: usize, near: usize, straight: bool) -> Option
         let start = frame(at + k as f64 * step);
         let offset = t as f64 - start as f64;
         if straight {
-            return Some((k % slices(tape), offset));
+            return Some((k % slices(tape), offset, false));
         }
         let play = (c.plays.iter())
             .find(|p| (p.step as usize..(p.step + p.steps.max(1)) as usize).contains(&k));
         let Some(play) = play else {
-            return Some((*c.ground.get(k)?, offset));
+            return Some((*c.ground.get(k)?, offset, false));
         };
         let mut speed = 1.0;
         let mut strike = None;
@@ -1151,7 +1166,7 @@ fn place(tape: &Tape, bar: f64, t: usize, near: usize, straight: bool) -> Option
             }
         }
         let Some((n, ratio)) = strike else {
-            return Some((*c.ground.get(k)?, offset * speed));
+            return Some((*c.ground.get(k)?, offset * speed, false));
         };
         // (Struck again: from the stroke at or just after `t`, or the
         // last before it.)
@@ -1162,7 +1177,8 @@ fn place(tape: &Tape, bar: f64, t: usize, near: usize, straight: bool) -> Option
             .rfind(|s| *s <= t + near)
             .unwrap_or(first);
         let slice = *c.ground.get(play.step as usize)?;
-        return Some((slice, (t as f64 - stroke as f64) * speed));
+        let head = stroke != first && stroke.abs_diff(t) <= near;
+        return Some((slice, (t as f64 - stroke as f64) * speed, head));
     }
     None
 }
@@ -1186,18 +1202,22 @@ pub fn sources(
     let near = (0.0015 * rate) as usize;
     let drums: Vec<(usize, f64)> = (straight.iter())
         .filter_map(|t| place(tape, bar, t.at, near, true))
+        .map(|(slice, offset, _)| (slice, offset))
         .collect();
     (ticks.iter())
         .map(|t| {
             let in_plain = plain.iter().any(|p| p.at.abs_diff(t.at) <= near);
-            let drum = place(tape, bar, t.at, near, false).is_some_and(|(slice, offset)| {
+            let at = place(tape, bar, t.at, near, false);
+            let drum = at.is_some_and(|(slice, offset, _)| {
                 (drums.iter()).any(|(s, o)| *s == slice && (o - offset).abs() <= near as f64)
             });
-            match (in_plain, drum) {
-                (true, true) => Source::Drum,
-                (true, false) => Source::Join,
-                (false, true) => Source::Again,
-                (false, false) => Source::Edit,
+            let head = at.is_some_and(|(_, _, head)| head);
+            match (in_plain, drum, head) {
+                (true, true, _) => Source::Drum,
+                (true, false, _) => Source::Join,
+                (false, true, _) => Source::Again,
+                (false, false, true) => Source::Head,
+                (false, false, false) => Source::Edit,
             }
         })
         .collect()
@@ -2010,7 +2030,7 @@ mod tests {
             t(6 * six + 100),
         ];
         let read = sources(&tape, 150.0, R, &deck, &plain, &straight);
-        use Source::{Again, Drum, Edit as Click, Join};
+        use Source::{Again, Drum, Edit as Click, Head, Join};
         // (A drum at its slice's start; a drum inside its slice; a tick
         // just before step 3, where slice 3 does not tick on the reel: a
         // join; slice 7's drum where the play starts; the same drum where
@@ -2019,9 +2039,10 @@ mod tests {
         // where the chop plays it a second time.)
         assert_eq!(read, vec![Drum, Drum, Join, Drum, Again, Click, Drum]);
         // (With no take played straight to set them against, nothing is
-        // known to be a drum.)
+        // known to be a drum; the second stroke's head is then a head, a
+        // drum's attack or the strike's own edge.)
         let blind = sources(&tape, 150.0, R, &deck, &plain, &[]);
-        assert!(blind.iter().all(|s| matches!(s, Join | Click)), "{blind:?}");
+        assert_eq!(blind, vec![Join, Join, Join, Join, Head, Click, Join]);
     }
 
     #[test]

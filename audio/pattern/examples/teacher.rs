@@ -1227,7 +1227,10 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
          its edits taken off does not is an edit's click, unless the take played straight \
          ticks at that place in that slice (a drum struck again, passed); where both tick \
          it is a drum's stroke where the take played straight ticks there too (passed), \
-         and a join's click where it does not; where only the kick ticks it is the \
+         and a join's click where it does not; a tick at the head of a stroke struck \
+         again that the straight take does not have is counted by itself (the drum's \
+         attack or the strike's own edge: the sound does not say); where only the kick \
+         ticks it is the \
          kick's stroke and is passed; any other is a click, the sub's or another part's \
          where that part alone ticks there, and where no part alone does it is what the \
          master makes of them (a flat top its clip leaves) or of their sum. A minute is a \
@@ -1249,7 +1252,8 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
                     continue;
                 }
                 let rank = |s: Source| match s {
-                    Source::Edit => 3,
+                    Source::Edit => 4,
+                    Source::Head => 3,
                     Source::Join => 2,
                     Source::Again => 1,
                     Source::Drum => 0,
@@ -1262,6 +1266,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         match of_deck {
             Some(Source::Edit) => (true, "a break's edit"),
             Some(Source::Join) => (true, "a break's join"),
+            Some(Source::Head) => (true, "the head of a stroke a break strikes again"),
             Some(Source::Drum | Source::Again) => (false, "a break's own stroke"),
             None if has(&h.ticks.kick, t) => (false, "the kick's stroke"),
             None if has(&h.ticks.sub, t) => (true, "the sub"),
@@ -1285,7 +1290,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         "  {} ticks in the mix; passed: {passed:?}; clicks: {from:?}",
         all.len()
     ));
-    let (mut edits, mut joins) = (0usize, 0usize);
+    let (mut edits, mut joins, mut heads) = (0usize, 0usize, 0usize);
     for ((d, deck), sources) in (h.stems.iter().flat_map(|s| s.decks.iter()))
         .zip(&h.ticks.decks)
         .zip(&h.ticks.sources)
@@ -1298,13 +1303,17 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         };
         r.say(format!(
             "  {} alone ticks {} times: {} a drum's own, {} a drum struck again, {} a join's \
-             ({} of them ticks in the mix too), {} an edit's ({} in the mix too){}{}",
+             ({} of them ticks in the mix too), {} the head of a stroke struck again where \
+             the take played straight does not tick ({} in the mix too), {} an edit's ({} in \
+             the mix too){}{}",
             d.name,
             deck.len(),
             count(Source::Drum),
             count(Source::Again),
             count(Source::Join),
             heard(Source::Join),
+            count(Source::Head),
+            heard(Source::Head),
             count(Source::Edit),
             heard(Source::Edit),
             if d.plain.is_none() { "; no deck with its edits off to set it against" } else { "" },
@@ -1312,6 +1321,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         ));
         edits += count(Source::Edit);
         joins += count(Source::Join);
+        heads += count(Source::Head);
     }
     for note in h.stems.iter().flat_map(|s| s.notes.iter()) {
         r.say(format!("  {note}"));
@@ -1413,6 +1423,12 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         r.mark(
             "break decks' edits' ticks, each deck alone",
             edits as f64,
+            "ticks",
+            2.0,
+        );
+        r.mark(
+            "break decks' struck strokes' heads' ticks, each deck alone",
+            heads as f64,
             "ticks",
             2.0,
         );
