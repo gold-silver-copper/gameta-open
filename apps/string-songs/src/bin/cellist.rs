@@ -10,7 +10,11 @@
 //! ```text
 //! cellist [OUT.wav] [--size violin|viola|cello|bass] [--shift SEMITONES] [--bars N]
 //!         [--rehearse TIMES] [--dry] [--report] [--plan] [--ear]
+//!         [--plain X] [--place X] [--weight X] [--bite X] [--rise X]
 //! ```
+//!
+//! The last five try the player's bow at other figures than the size's own
+//! ([`dsp::cello::Playing`]).
 
 use std::process::ExitCode;
 
@@ -236,6 +240,17 @@ fn main() -> ExitCode {
         eprintln!("--size: violin, viola, cello or bass");
         return ExitCode::FAILURE;
     };
+    let mut size = size;
+    let given = |flag: &str| (args.iter().position(|a| a == flag)).and_then(|i| args.get(i + 1)?.parse::<f32>().ok());
+    let own = size.player;
+    let p = &mut size.player;
+    (p.plain, p.place) = (given("--plain").unwrap_or(p.plain), given("--place").unwrap_or(p.place));
+    (p.weight, p.bite) = (given("--weight").unwrap_or(p.weight), given("--bite").unwrap_or(p.bite));
+    p.rise = given("--rise").map_or(p.rise, f64::from);
+    if size.player != own {
+        let p = size.player;
+        println!("a bow of its own: plain {}, place {}, weight {}, bite {}, rise {}", p.plain, p.place, p.weight, p.bite, p.rise);
+    }
     let shift = (args.iter().position(|a| a == "--shift"))
         .and_then(|i| args.get(i + 1)?.parse().ok())
         .unwrap_or(moved(&size));
