@@ -11,8 +11,10 @@
 //! beat borrowed from elsewhere on the take, and an ending: half a phrase
 //! ends a beat early, a phrase two beats early. Over it the song's editor
 //! makes moves (stutter, roll, reverse, tape stop, gate, cut) with a hand
-//! of their own: some leaned on, two all but never made; how many a bar by
-//! the section's heat, the density and the mayhem. Every move is published
+//! of their own: some leaned on, two all but never made; how many by the
+//! section's heat, the density and the mayhem, and in phrases: bars left
+//! alone and a bar torn apart, a move answering the one a bar before at
+//! its place, changed. Every move is published
 //! on a lane, and the band answers it: the gabber kick, on the bar's bass
 //! note, stops with a stop or a cut, runs a barrage climbing the mode under
 //! a roll and hits the downbeat after; the sub stops with a cut, dives an
@@ -2242,7 +2244,8 @@ impl Editor<'_> {
     /// The moves of bar `i` of a section of `heat` (bar `bar` of the
     /// song), `share` of the section's measure: how many by the heat, the
     /// density and the mayhem (a bar with no share has none; one with
-    /// twice its share or more is torn apart, two at least); the first,
+    /// twice a busy bar's share or more is torn apart, two at least); the
+    /// first,
     /// one time in two, an answer to the bar before ([`Editor::answer`]);
     /// each other of a kind the hand draws (none twice), placed by where
     /// the bar is in its sentence, none where the bar before made the
@@ -2256,7 +2259,7 @@ impl Editor<'_> {
     ) -> Result<Vec<Mv>, Refused> {
         let t = self.t;
         let budget = (0.4 + 3.2 * heat) * (0.35 + 1.1 * self.density) * (0.6 + 0.8 * self.mayhem);
-        let least = if share >= 2.0 { 2 } else { 0 };
+        let least = if share >= 2.0 * BUSY { 2 } else { 0 };
         let drawn = (share * budget + t.unit(D::Count, bar) - 0.5).round().max(0.0) as usize;
         let n = if share > 0.0 { drawn.clamp(least, 5) } else { 0 };
         let mut weights: Vec<(Kind, u32)> = self.hand.to_vec();
