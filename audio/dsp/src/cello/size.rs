@@ -488,11 +488,13 @@ impl Size {
     /// The double bass. E1, A1, D2, G2, in fourths, on strings of 1.06 m.
     ///
     /// **Not yet playable.** Its strings take long to settle to one slip
-    /// a period: about half of a hundred varied starts have settled
-    /// within 180 ms, and on quick notes a good many scratch (see
-    /// `cello-lab --size bass --start` and `cellist --size bass --report`
-    /// for where it stands). Use the cello where a song needs a low bowed
-    /// string that speaks.
+    /// a period: of a hundred varied starts about sixty have settled
+    /// within 180 ms and eighty within 360 ms (a cello's: 76 and 89), a
+    /// well-drawn steady stroke is often still letting go unevenly after
+    /// a second, and on quick notes one in twelve scratches even with the
+    /// piece taken half as slowly again (`cello-lab --size bass --start
+    /// --settle`, `cellist --size bass --report`). Use the cello where a
+    /// song needs a low bowed string that speaks.
     ///
     /// Known: the tuning and length; the strings' tensions (about 290 N
     /// on the E and the A, 285 on the D, 280 on the G) and so their
