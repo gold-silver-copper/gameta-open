@@ -344,7 +344,7 @@ fn loud(at: usize) -> f32 {
     let to = PLAN.get(bar + 1).copied().unwrap_or(from);
     let plan = from + (to - from) * step as f32 / GRID as f32;
     let lean = match step % 8 {
-        0 => 0.08,
+        0 => 0.06,
         4 => 0.03,
         _ => 0.0,
     };
@@ -385,6 +385,10 @@ fn bow_speed(db: f32) -> f32 {
     speed
 }
 
+/// How a bow that is not on a bass note starts: this at the softest, and
+/// this much more at the loudest (1: a plain stroke).
+const ATTACK: (f32, f32) = (0.4, 0.4);
+
 /// The cello's open strings: a note on one has no finger to rock or to
 /// land a shade off.
 const OPEN: [f32; 4] = [36.0, 43.0, 50.0, 57.0];
@@ -421,10 +425,10 @@ fn strokes() -> Vec<Stroke> {
 fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
     let alone = stroke.notes.len() == 1;
     // No two strokes are quite as loud as each other.
-    let own = 0.7 * uneven(stroke.at, 2);
+    let own = 0.4 * uneven(stroke.at, 2);
     // A bow alone is lifted a moment before the next and tapers; a slurred
     // note lasts into the next, which takes the bow over.
-    let lift = Beat::parts::<32>(1);
+    let lift = Beat::parts::<128>(1);
     let over = Beat::parts::<64>(1);
     let mut into = 0;
     for (i, &(len, pitch)) in stroke.notes.iter().enumerate() {
@@ -458,8 +462,18 @@ fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
         } else {
             0.5
         };
+        // How the bow starts: bitten on the bass notes of a loud bar, laid
+        // on in a soft one, and laid on gently for a note that is held.
+        let full = loud(at);
+        let attack = if alone && len >= 3 {
+            0.5
+        } else if at.is_multiple_of(8) {
+            1.0 + 1.5 * (full - 0.6).max(0.0)
+        } else {
+            ATTACK.0 + ATTACK.1 * full
+        };
         let hit = if i == 0 {
-            Bow::at(pitch)
+            Bow::at(pitch).attack(attack.clamp(0.25, 4.0))
         } else {
             Bow::at(pitch).slurred()
         };
@@ -485,7 +499,7 @@ fn chord(s: &mut SongBuilder, cello: NodeRef<Strings>) {
             (sixteenths(2 * len / 3), -2.0),
             (end, -9.0),
         ]);
-        let note = Note::new(sixteenths(at + start), end, Bow::at(pitch))
+        let note = Note::new(sixteenths(at + start), end, Bow::at(pitch).attack(1.5))
             .velocity(bow_speed(level(0.95)))
             .curve(Strings::GAIN, dies)
             .curve(Strings::FORCE, Curve::constant(1.2))

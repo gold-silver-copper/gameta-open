@@ -1171,6 +1171,39 @@ fn a_slurred_bow_goes_on_to_any_note() {
     }
 }
 
+/// A bow's attack is its hit's: on every bowed row a stroke laid on is at
+/// half its level later than a plain one, and a bitten one no later; an
+/// attack outside a quarter to four is refused when the song is built.
+#[test]
+fn a_bow_starts_as_its_hit_asks() {
+    use crate::node::{Bow, Strings, bowed};
+    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
+    for preset in bowed::PRESETS {
+        let row = Strings::new(*preset);
+        let at = Listed::range(&row).0 + 14.0;
+        let speaks = |attack: f32| {
+            let hit = Bow::at(at).attack(attack);
+            let song = solo(row, |s, n| s.note(n, note(1, 0, ms(1.0) as i64, hit)));
+            let x = side(&play(&song, ms(1.0)), 0, ms(1.0));
+            let steady = rms(&x[ms(0.5)..ms(0.9)]);
+            let first = x.chunks(ms(0.005)).position(|w| rms(w) > 0.5 * steady);
+            first.unwrap_or(usize::MAX)
+        };
+        let (laid, plain, bitten) = (speaks(0.25), speaks(1.0), speaks(3.0));
+        assert!(
+            laid > plain && plain >= bitten,
+            "{}: at half level after {laid}, {plain}, {bitten} windows of 5 ms",
+            preset.name
+        );
+        for attack in [0.1, 5.0, f32::NAN] {
+            let mut s = SongBuilder::new(map());
+            let n = s.add_as(NodeId(1), row);
+            s.note(n, note(1, 0, 4_800, Bow::at(at).attack(attack)));
+            assert!(s.build().is_err(), "{}: an attack of {attack}", preset.name);
+        }
+    }
+}
+
 #[test]
 fn every_pitched_modelled_row_keeps_the_laws() {
     rows_laws(crate::node::modelled::PITCHED.iter().map(|m| {

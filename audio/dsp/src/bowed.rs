@@ -75,6 +75,10 @@ const GRIT: f32 = 0.05;
 const SLOW: f32 = 0.08;
 const FAST: f32 = 0.7;
 
+/// A stroke begun harder than a plain one ([`Bowed::onset`] over 1) bites:
+/// the arm's weight on the string as it starts, this much more for each
+/// 1 over, let off over [`BITES`] seconds.
+const ONSET_BITE: f32 = 0.35;
 /// How long a stopped string at A 440 rings (seconds to -60 dB); lower
 /// notes ring longer, and an open string this many times as long.
 const RING: f32 = 0.45;
@@ -518,6 +522,10 @@ struct Player {
     /// deep its vibrato is (times the hand's).
     press: f32,
     deep: f32,
+    /// How much harder the arm presses as a drawn stroke starts (0: no
+    /// harder), and how fast the bow's force follows the arm then.
+    bite: f32,
+    weigh: f32,
 }
 
 impl Player {
@@ -566,6 +574,8 @@ impl Player {
             age: 0,
             press: 1.0,
             deep: 1.0,
+            bite: 0.0,
+            weigh: 1.0,
         }
     }
 
@@ -668,11 +678,17 @@ impl Player {
             // (One stroke of a tremolo: the bow turns and goes its way
             // until the next stroke turns it again.)
             Arm::Shaken => (self.speed, self.force, hand.quick),
+            Arm::Drawn if self.bite > 0.0 => {
+                let through = self.t as f32 / (BITES * hand.rate);
+                let bite = 1.0 + self.bite * (-through).exp();
+                (self.speed, self.force * bite, self.draw)
+            }
             Arm::Drawn => (self.speed, self.force, self.draw),
         };
         self.v += (v - self.v) * rate;
-        // (The hair is on the string before the arm moves.)
-        self.k += (k * self.press - self.k) * rate.max(hand.quick);
+        // (The hair is on the string before the arm moves; a stroke
+        // laid on gathers its weight as it gathers its speed.)
+        self.k += (k * self.press - self.k) * rate.max(hand.quick.min(self.weigh));
     }
 
     /// One sample: the wave that reaches the bridge.
@@ -793,6 +809,8 @@ pub struct Bowed {
     /// The next stroke is a down-bow.
     down: bool,
     jitter: White,
+    /// How the strokes begun from now on start ([`Bowed::onset`]).
+    onset: f32,
 }
 
 impl Bowed {
@@ -845,7 +863,22 @@ impl Bowed {
             still: true,
             down: true,
             jitter,
+            onset: 1.0,
         }
+    }
+
+    /// How every stroke begun from now on starts, against a plain one (1):
+    /// under 1 the bow is laid on and gathers its speed and its weight that
+    /// many times as slowly (a quarter: four times), over 1 it comes up to
+    /// its speed that many times as fast and bites as it starts. A quarter
+    /// to four; what is no number is a plain start. A slurred note has no
+    /// start of its own, and a pluck none of a bow's.
+    pub fn onset(&mut self, start: f32) {
+        self.onset = if start.is_finite() {
+            start.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
     }
 
     pub fn patch(&self) -> &Patch {
@@ -1056,7 +1089,14 @@ impl Bowed {
         let press = (pressed * press).min(most);
         // (A low string takes its time: five periods at the least.)
         let start = (0.07 - 0.04 * vel).max(5.0 / hz);
-        p.draw = coef(rate, gentle * start);
+        // (A stroke slurred on, or the arm's own tremolo, starts as it
+        // always did: the onset is a new drawn stroke's.)
+        let onset = if slurred.is_some() || !sung { 1.0 } else { self.onset };
+        // (However hard it starts, a string takes its five periods; and a
+        // slow bow bitten hard only scrapes: the bite is the bow's speed's.)
+        p.draw = coef(rate, (gentle * start / onset).max((5.0 / hz).min(start)));
+        p.bite = ONSET_BITE * (onset - 1.0).max(0.0) * vel;
+        p.weigh = if onset < 1.0 { 2.0 * p.draw } else { 1.0 };
         p.turn = coef(rate, (TURN_PERIODS / hz).max(0.005));
         // Near the bridge a slower bow is as loud; over the fingerboard
         // it takes a faster one.
@@ -1222,7 +1262,8 @@ crate::restore_fields!(Bowed {
     quiet,
     still,
     down,
-    jitter
+    jitter,
+    onset
 });
 crate::restore_fields!(Player {
     tag,
@@ -1266,7 +1307,9 @@ crate::restore_fields!(Player {
     follow,
     age,
     press,
-    deep
+    deep,
+    bite,
+    weigh
 });
 crate::restore_copy!(Patch);
 crate::restore_copy!(Hand);

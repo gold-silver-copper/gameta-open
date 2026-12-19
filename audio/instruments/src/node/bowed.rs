@@ -83,14 +83,18 @@ impl BowedPreset {
     }
 }
 
-/// A note of a bowed string: a pitch (MIDI), its bowing, and whether it is
+/// A note of a bowed string: a pitch (MIDI), its bowing, whether it is
 /// slurred on from the note before it (a long bow only: the stroke that
-/// note began goes on).
+/// note began goes on), and how its stroke starts against a plain one (1):
+/// under 1 the bow is laid on that many times as gently (a quarter at the
+/// least), over 1 it starts that many times as fast and bites (four at the
+/// most). A slurred note has no start of its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bow {
     pub pitch: f32,
     pub bowing: Bowing,
     pub slur: bool,
+    pub attack: f32,
 }
 
 impl Bow {
@@ -100,7 +104,14 @@ impl Bow {
             pitch,
             bowing: Bowing::Long,
             slur: false,
+            attack: 1.0,
         }
+    }
+
+    /// The same note, its stroke started `attack` times as hard as a plain
+    /// one (a quarter: laid on; four: bitten).
+    pub const fn attack(self, attack: f32) -> Bow {
+        Bow { attack, ..self }
     }
 
     /// The same note, slurred on from the note still held when it starts.
@@ -159,7 +170,9 @@ song::kind!(Strings {
         ..Shape::default()
     },
     make: |s, prep| Voices::new(s, prep),
-    playable: |b| b.pitch.is_finite() && (0.0..=127.0).contains(&b.pitch),
+    playable: |b| {
+        b.pitch.is_finite() && (0.0..=127.0).contains(&b.pitch) && (0.25..=4.0).contains(&b.attack)
+    },
     plays: |s, b| {
         let (lo, hi) = s.preset.patch.range();
         (lo..=hi).contains(&b.pitch)
@@ -195,6 +208,8 @@ impl Family for Strings {
         vec![
             ("long", bow),
             ("slurred", bow.slurred()),
+            ("laid on", bow.attack(0.25)),
+            ("bitten", bow.attack(3.0)),
             ("staccato", bow.bowing(Bowing::Staccato)),
             ("tremolo", bow.bowing(Bowing::Tremolo)),
             ("pizzicato", bow.bowing(Bowing::Pizzicato)),
@@ -226,6 +241,7 @@ impl Player for BowPlayer {
     fn start(&mut self, hit: &Bow, vel: f32, span: u64, elapsed: u64) {
         self.pitch = 0.0;
         let gate = (HELD, span, elapsed);
+        self.bowed.onset(hit.attack);
         self.bowed
             .play_from(hit.bowing, dsp::hz(hit.pitch), vel, gate, Some(NOTE));
     }
