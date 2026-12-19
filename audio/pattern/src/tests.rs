@@ -420,6 +420,69 @@ fn thall_riff_range_is_the_etude_s() {
     }
 }
 
+/// A short mix, full song and extended mix. Compare every pair of
+/// adjacent eight-bar windows on the bar grid, ignoring absolute time.
+#[test]
+fn dubstep_returns_and_develops() {
+    use crate::settings::Length;
+
+    for seed in 1..=6 {
+        let t = Takes::of(seed);
+        for (seconds, count) in [(Length::LO, 1), (Length::USUAL, 2), (Length::HI, 3)] {
+            let set = DubSettings {
+                length: Length::new(seconds).unwrap(),
+                ..DubSettings::default()
+            };
+            let s = dubstep(&t, &set).unwrap();
+            assert_eq!(s, dubstep(&t, &set).unwrap());
+            let actual = s.chart.end.to_f64() * 240.0 / s.chart.bpm.get();
+            assert!((actual / seconds - 1.0).abs() <= 0.04, "{actual} vs {seconds}");
+            let drops: Vec<_> = s.chart.sections.iter().filter(|m| m.name == "drop").collect();
+            assert_eq!(drops.len(), count);
+            let w = s.parts().iter().find_map(|(_, _, p)| match p {
+                Part::Wobble(w) => Some(w),
+                _ => None,
+            }).unwrap();
+            let phrase = |bar| {
+                w.notes.iter()
+                    .filter(|n| (bar..bar + 8).contains(&n.at.floor()))
+                    .map(|n| (n.at.minus(Q::bars(bar)).unwrap(), n.len, &n.v))
+                    .collect::<Vec<_>>()
+            };
+            let mut previous = None;
+            for d in drops {
+                let a = d.span.from().floor();
+                let b = d.span.to().floor();
+                assert!(b - a >= 8);
+                let head = phrase(a);
+                assert!(!head.is_empty());
+                assert_ne!(previous.as_ref(), Some(&head));
+                previous = Some(head);
+                for bar in a..=b - 16 {
+                    assert_ne!(phrase(bar), phrase(bar + 8), "seed {seed}, bar {bar}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn dubstep_length_corners_play_in_every_style() {
+    use crate::settings::Length;
+
+    for mut set in styles::<DubSettings>(DubField::Style) {
+        for seconds in [Length::LO, Length::HI] {
+            set.set(DubField::Length, Value::Number(seconds)).unwrap();
+            for (talk, speed) in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)] {
+                set.set(DubField::Talk, Value::Number(talk)).unwrap();
+                set.set(DubField::Speed, Value::Number(speed)).unwrap();
+                let s = dubstep(&Takes::of(1), &set).unwrap();
+                lower(&s).unwrap();
+            }
+        }
+    }
+}
+
 /// The dubstep build arrives: whatever its length, its last half bar has
 /// the fastest wub (a sixteenth), its rates only quicken; in the gap nothing
 /// is struck but the one snare thrown into the echo at its start, and every
@@ -600,6 +663,15 @@ fn the_drop_lands_and_the_wub_does_not_jump() {
             ld >= lb + 0.5,
             "seed {seed}: the build {lb} not under the drop {ld}"
         );
+        let quiet = span_of(&s, "breakdown").unwrap();
+        let last = s.chart.sections.iter().rev().find(|m| m.name == "drop").unwrap();
+        let last = (last.span.from().to_f64(), last.span.to().to_f64());
+        assert!(d.1 <= quiet.0 && quiet.1 <= last.0);
+        let finale = measure::loudness(&audio, rate, bpm, last);
+        for air in [span_of(&s, "intro").unwrap(), quiet] {
+            let soft = measure::loudness(&audio, rate, bpm, air);
+            assert!(ld.min(finale) >= soft + 2.0, "seed {seed}: {ld} {soft} {finale}");
+        }
         // (The breath: the gap's last sixteenth, the throw's echoes and the
         // room gone, as the etude's.)
         let g = span_of(&s, "gap").unwrap();
