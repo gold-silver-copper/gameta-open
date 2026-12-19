@@ -3317,10 +3317,18 @@ fn here(world: World, k: i64) -> i64 {
 /// where the world is the kind to (its odd bars), a hard section a bar or
 /// a few short or over, so what follows comes early or late. A section's
 /// nominal length says which of its ranges it draws from.
-fn vary(t: &Takes<BcGroup>, world: World, rows: &mut Rows) -> Result<(), Refused> {
+///
+/// The rows draw at `from` on: a cycle put in later draws at places of its
+/// own, whatever the song already holds.
+fn vary(
+    t: &Takes<BcGroup>,
+    world: World,
+    rows: &mut [(Sec, i64)],
+    from: i64,
+) -> Result<(), Refused> {
     let hard = |s: Sec| s.heat().is_some();
     let mut seen: Vec<Sec> = Vec::new();
-    for (k, row) in (0i64..).zip(rows.iter_mut()) {
+    for (k, row) in (from..).zip(rows.iter_mut()) {
         seen.push(row.0);
         let nth = seen.iter().filter(|s| **s == row.0).count();
         let odd = *t.pick(D::Odd, here(world, k), world.odd())?;
@@ -3369,11 +3377,19 @@ fn form(
     let bars_of = |seconds: f64| (seconds * f64::from(bpm) / 240.0) as i64;
     let hard = |s: Sec| s.heat().is_some();
     let opening = *t.pick(D::Opening, 0, world.openings())?;
+    // (The `j`th thing put in: one the song has not had, while there is
+    // one.)
     let keyed: Vec<(usize, u32)> = (0..MORE.len()).map(|k| (k, 1)).collect();
-    let more = |j: i64| -> Result<&'static [(Sec, i64)], Refused> {
-        let k = *t.pick(D::More, here(world, j), &keyed)?;
+    let more = |j: i64, had: &mut Vec<usize>| -> Result<&'static [(Sec, i64)], Refused> {
+        let drawn = *t.pick(D::More, here(world, j), &keyed)?;
+        let k = (0..MORE.len())
+            .map(|step| (drawn + step) % MORE.len())
+            .find(|k| !had.contains(k))
+            .unwrap_or(drawn);
+        had.push(k);
         Ok(MORE.get(k).copied().unwrap_or(&[]))
     };
+    let mut had = Vec::new();
     // Each section as the world plays it: metal's build is a slam, witch
     // house's assault its half time.
     let as_played = |rows: &mut Rows| {
@@ -3401,10 +3417,12 @@ fn form(
             Opening::HookFirst => vec![(Sec::HookFirst, 8)],
         };
         rows.extend(world.norm().iter().copied());
+        vary(t, world, &mut rows, 0)?;
+        as_played(&mut rows);
         let extra = i64::from(t.chance(D::Finale, here(world, 0), 0.3));
         let mut put = 0;
         for j in 0..8 {
-            let enough = total(&rows) >= bars_of(160.0) + 1;
+            let enough = total(&rows) > bars_of(156.0);
             if (enough && put >= extra) || total(&rows) + 12 > bars_of(225.0) {
                 break;
             }
@@ -3414,7 +3432,7 @@ fn form(
             let at = before_the_way_in(&rows);
             let before = at.checked_sub(1).and_then(|k| rows.get(k)).map(|r| r.0);
             let after = rows.get(at).map(|r| r.0);
-            let mut cycle: Vec<(Sec, i64)> = more(j)?.to_vec();
+            let mut cycle: Vec<(Sec, i64)> = more(j, &mut had)?.to_vec();
             if cycle.first().map(|r| r.0) == before {
                 cycle.remove(0);
             }
@@ -3425,10 +3443,10 @@ fn form(
             while cycle.last().is_some_and(|r| r.0 == Sec::Build) && !after.is_some_and(hard) {
                 cycle.pop();
             }
+            vary(t, world, &mut cycle, 64 * (j + 1))?;
+            as_played(&mut cycle);
             rows.splice(at..at, cycle);
         }
-        vary(t, world, &mut rows)?;
-        as_played(&mut rows);
         while total(&rows) + 1 < bars_of(152.0) {
             let at = before_the_way_in(&rows);
             let before = at.checked_sub(1).and_then(|k| rows.get(k)).map(|r| r.0);
@@ -3471,7 +3489,7 @@ fn form(
             break;
         }
         let at = before_finale(&rows);
-        for (k, row) in more(j)?.iter().enumerate() {
+        for (k, row) in more(j, &mut had)?.iter().enumerate() {
             rows.insert(at + k, *row);
         }
     }
@@ -3526,7 +3544,7 @@ fn form(
     }
     // Lengths: each section's bars drawn; then each section as the world
     // plays it, so what follows fits the song it is.
-    vary(t, world, &mut kept)?;
+    vary(t, world, &mut kept, 0)?;
     as_played(&mut kept);
     // Cut too short, it is given more before its finale (a hard section
     // where a cycle would leave it over); too long for the song law (245
