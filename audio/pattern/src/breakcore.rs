@@ -2280,6 +2280,13 @@ const BREATHS: [([f64; 4], u32); 6] = [
     ([0.0, 2.2, 1.4, 0.0], 1),
 ];
 
+/// Start afresh with the section, in step with the chop. An incomplete
+/// last phrase plays its prefix; the handover still owns its final bar.
+fn breath_position(i: i64, bar: i64) -> (i64, usize) {
+    let at = i.rem_euclid(4);
+    (bar - at, at as usize)
+}
+
 /// What a section's measure of moves is scaled by, so that a section that
 /// breathes makes about as many moves as one evenly busy did (the mean
 /// share of [`BREATHS`] is 0.87, and a torn bar holds five at most).
@@ -2313,9 +2320,9 @@ impl Editor<'_> {
                 false => (k, b.1),
             })
             .collect();
-        let at = i.rem_euclid(4);
-        let k = *self.t.pick(D::Breath, bar - at, &keyed)?;
-        let share = BREATHS.get(k).and_then(|b| b.0.get(at as usize));
+        let (start, at) = breath_position(i, bar);
+        let k = *self.t.pick(D::Breath, start, &keyed)?;
+        let share = BREATHS.get(k).and_then(|b| b.0.get(at));
         Ok(share.copied().unwrap_or(1.0))
     }
 
@@ -6933,6 +6940,21 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn breaths_never_straddle_sections() {
+        let mut start = 0;
+        for len in 1..=24 {
+            for i in 0..len {
+                let (first, offset) = breath_position(i, start + i);
+                assert!((start..start + len).contains(&first));
+                assert_eq!((first - start) % 4, 0);
+                assert!(offset < 4);
+                assert_eq!(first + offset as i64, start + i);
+            }
+            start += len;
+        }
+    }
 
     /// The ear's bounds on a nest, from what it plays at every tempo where
     /// it may be drawn: three to six outer laps, ending on the bar line (the
