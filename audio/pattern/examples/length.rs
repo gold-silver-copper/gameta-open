@@ -12,7 +12,7 @@ use pattern::settings::{Settings, Value};
 fn main() {
     let mut range = std::env::args().skip(1).filter_map(|a| a.parse::<u64>().ok());
     let (from, to) = (range.next().unwrap_or(1), range.next().unwrap_or(4));
-    let asked = [60.0, 90.0, 120.0, 160.0, 200.0, 240.0, 300.0, 360.0];
+    let asked = [90.0, 120.0, 140.0, 170.0, 200.0, 240.0, 300.0, 360.0];
     println!("asked: {asked:?}");
     for world in World::ALL {
         for seed in from..=to {

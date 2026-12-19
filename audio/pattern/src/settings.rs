@@ -108,9 +108,9 @@ pub struct Length(f64);
 impl Length {
     /// The shortest and the longest song that may be asked for, and what
     /// is asked where nothing is (seconds).
-    pub const LO: f64 = 60.0;
+    pub const LO: f64 = 90.0;
     pub const HI: f64 = 360.0;
-    pub const USUAL: f64 = 200.0;
+    pub const USUAL: f64 = 170.0;
 
     /// Refused outside [`Length::LO`]..=[`Length::HI`].
     pub fn new(seconds: f64) -> Result<Length, Refused> {

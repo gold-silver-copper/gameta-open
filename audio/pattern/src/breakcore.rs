@@ -3439,7 +3439,8 @@ fn form(
 ) -> Result<(&'static str, Rows, Option<u32>), Refused> {
     let total = |rows: &[(Sec, i64)]| rows.iter().map(|r| r.1).sum::<i64>();
     // (Every length the form is held to is written for the usual song, and
-    // is as many times it as the song asked for is.)
+    // is as many times it as the song asked for is. They are written as
+    // of a 200 s song whose forms come out round 170: the usual length.)
     let times = length.of_usual();
     let bars_of = |seconds: f64| (seconds * times * f64::from(bpm) / 240.0) as i64;
     // (A short song's sections may be halved down to four bars to fit it;
