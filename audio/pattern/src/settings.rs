@@ -98,3 +98,68 @@ pub fn choice<C: Copy>(v: Value, all: &[C]) -> Result<C, Refused> {
         Value::Number(_) => refuse("a number given where a choice is"),
     }
 }
+
+/// How long a song is asked to be, in seconds: every genre's `length`, the
+/// same setting in each. A song ends where its form does, so it comes out
+/// near this, not on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Length(f64);
+
+impl Length {
+    /// The shortest and the longest song that may be asked for, and what
+    /// is asked where nothing is (seconds).
+    pub const LO: f64 = 60.0;
+    pub const HI: f64 = 360.0;
+    pub const USUAL: f64 = 200.0;
+
+    /// Refused outside [`Length::LO`]..=[`Length::HI`].
+    pub fn new(seconds: f64) -> Result<Length, Refused> {
+        if (Length::LO..=Length::HI).contains(&seconds) {
+            Ok(Length(seconds))
+        } else {
+            refuse(format!("{seconds} s is not a song's length"))
+        }
+    }
+
+    pub fn seconds(self) -> f64 {
+        self.0
+    }
+
+    /// How many bars of four beats it is at `bpm`.
+    pub fn bars(self, bpm: f64) -> f64 {
+        self.0 * bpm / 240.0
+    }
+
+    /// How many times the usual length it is.
+    pub fn of_usual(self) -> f64 {
+        self.0 / Length::USUAL
+    }
+}
+
+impl Default for Length {
+    fn default() -> Length {
+        Length(Length::USUAL)
+    }
+}
+
+/// The spec of a genre's `length`, at its path.
+pub const fn length(path: &'static str) -> Spec {
+    Spec {
+        path,
+        group: "form",
+        says: "how long the song is, in seconds, near enough: it ends where its form does",
+        kind: Kind::Number {
+            lo: Length::LO,
+            hi: Length::HI,
+            step: 10.0,
+        },
+    }
+}
+
+/// A length setting from a value, refused unless it is one.
+pub fn seconds(v: Value) -> Result<Length, Refused> {
+    match v {
+        Value::Number(x) => Length::new(x),
+        Value::Choice(_) => refuse("a choice given where a length is"),
+    }
+}

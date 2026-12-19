@@ -41,7 +41,9 @@ use crate::score::{
     Bpm, Chain, Chart, Cuts, Desk, Edit, Fit, Glide, Mark, Out, Pads, Pitch, Play, Score,
     Section as Marked, Sounding, Strip, Swelled, Take, Tape, Vel, Voice, Voiced,
 };
-use crate::settings::{Kind as Field, Settings, Spec, Unit, Value, choice, number, unit};
+use crate::settings::{
+    self, Kind as Field, Length, Settings, Spec, Unit, Value, choice, number, unit,
+};
 use crate::time::{Q, Refused, Span, refuse};
 use act::{Act, Again, Bounds, Each};
 use contrast::Harmony;
@@ -184,6 +186,8 @@ pub struct BcSettings {
     /// owner's A/B of one change at a time, as many gestures either way.
     /// (Now: the edit cells; before them, their bars drawn fresh.)
     pub newest: bool,
+    /// How long the song is asked to be.
+    pub length: Length,
 }
 
 impl Default for BcSettings {
@@ -194,6 +198,7 @@ impl Default for BcSettings {
             lead: Lead::Drawn,
             world: None,
             newest: true,
+            length: Length::default(),
         }
     }
 }
@@ -205,6 +210,7 @@ pub enum BcField {
     Lead,
     World,
     Relate,
+    Length,
 }
 
 impl Settings for BcSettings {
@@ -277,6 +283,7 @@ impl Settings for BcSettings {
                 },
             },
         ),
+        (BcField::Length, settings::length("breakcore.length")),
     ];
     fn get(&self, f: BcField) -> Value {
         match f {
@@ -285,6 +292,7 @@ impl Settings for BcSettings {
             BcField::Lead => Value::Choice(LEADS.iter().position(|l| *l == self.lead).unwrap_or(0)),
             BcField::World => Value::Choice(self.world.map_or(0, |w| w as usize + 1)),
             BcField::Relate => Value::Choice(usize::from(!self.newest)),
+            BcField::Length => Value::Number(self.length.seconds()),
         }
     }
     fn set(&mut self, f: BcField, v: Value) -> Result<(), Refused> {
@@ -302,6 +310,7 @@ impl Settings for BcSettings {
                 }
             }
             BcField::Relate => self.newest = choice(v, &[true, false])?,
+            BcField::Length => self.length = settings::seconds(v)?,
         }
         Ok(())
     }
@@ -3426,9 +3435,13 @@ fn form(
     world: World,
     bpm: u32,
     mayhem: f64,
+    length: Length,
 ) -> Result<(&'static str, Rows, Option<u32>), Refused> {
     let total = |rows: &[(Sec, i64)]| rows.iter().map(|r| r.1).sum::<i64>();
-    let bars_of = |seconds: f64| (seconds * f64::from(bpm) / 240.0) as i64;
+    // (Every length the form is held to is written for the usual song, and
+    // is as many times it as the song asked for is.)
+    let times = length.of_usual();
+    let bars_of = |seconds: f64| (seconds * times * f64::from(bpm) / 240.0) as i64;
     let hard = |s: Sec| s.heat().is_some();
     let opening = *t.pick(D::Opening, 0, world.openings())?;
     // (The `j`th thing put in: one the song has not had, while there is
@@ -3674,11 +3687,17 @@ fn form(
     Ok((name, kept, cut))
 }
 
-fn plan(t: &Takes<BcGroup>, h: &Harmony, world: World, mayhem: f64) -> Result<Plan, Refused> {
+fn plan(
+    t: &Takes<BcGroup>,
+    h: &Harmony,
+    world: World,
+    mayhem: f64,
+    length: Length,
+) -> Result<Plan, Refused> {
     let (lo, hi) = world.tempo();
     let bpm = (lo + (t.unit(D::Tempo, 0) * f64::from(hi - lo + 1)).floor() as u32).min(hi);
     let tease = *t.pick(D::Tease, 0, &[(Tease::Filtered, 1), (Tease::Half, 1)])?;
-    let (form_name, rows, cut) = form(t, world, bpm, mayhem)?;
+    let (form_name, rows, cut) = form(t, world, bpm, mayhem, length)?;
     // (No hard section runs past 24 bars as one: a longer one is two, the
     // second a return of the first, which comes back changed.)
     let mut rows: Rows = (rows.into_iter())
@@ -4413,7 +4432,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         None if world == World::War => contrast::war_harmony(t)?,
         None => contrast::harmony(t, band)?,
     };
-    let mut p = plan(t, &h, world, set.mayhem.get())?;
+    let mut p = plan(t, &h, world, set.mayhem.get(), set.length)?;
     let lf = match set.lead.family() {
         Some(f) => f,
         None => *t.pick(D::Lead, 0, world.leads())?,
