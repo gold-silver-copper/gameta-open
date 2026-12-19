@@ -1,12 +1,7 @@
-//! Dubstep: half-time at about 140. An intro (a dark pad, the bass held
-//! shut, a kick and hats); a BUILD whose snare roll and wub speed up to
-//! their fastest in its last half bar whatever its length, the wub opening
-//! as it goes (fold, throat and drive climbing), the pad swelling into the
-//! room; a held breath of half a bar where nothing sounds but the last
-//! snare thrown into the echo, the room cut dead; then the DROP: a growl
-//! answering itself bar by bar, its mouth on a beat oscillator whose rate
-//! steps as each figure says (restarted shut at each change), under a
-//! half-time kit that pumps it.
+//! Dubstep: half-time at about 140. A hook over shifting minor chords;
+//! each time round the snare and wub climb a ladder together, the room
+//! goes dead for half a bar and the hook comes back in the growl. The
+//! next drop knows the first one's question but changes the answer.
 
 use crate::draw::{Group, Key, Takes};
 use crate::form::{Handoff, Line, Placed, Section, sections};
@@ -15,7 +10,7 @@ use crate::score::{
     Bpm, Chart, Desk, Glide, GroupStrip, Growled, Kit, KitStrips, Mouth, Out, Pads, Pitch, Pump,
     Score, Section as Marked, Strip, Struck, Swelled, Vel, Wobble,
 };
-use crate::settings::{Kind, Settings, Spec, Unit, Value, choice, number, unit};
+use crate::settings::{self, Length, Kind, Settings, Spec, Unit, Value, choice, number, unit};
 use crate::time::{Q, Refused};
 use dsp::MasterSettings;
 use fx::desk::{Bus as Send, Space, Track};
@@ -84,6 +79,7 @@ pub struct DubSettings {
     pub talk: Unit,
     /// How fast the drop's wub tends to be.
     pub speed: Unit,
+    pub length: Length,
 }
 
 impl Default for DubSettings {
@@ -92,6 +88,7 @@ impl Default for DubSettings {
             style: Style::Brostep,
             talk: Unit::half(),
             speed: Unit::half(),
+            length: Length::default(),
         }
     }
 }
@@ -101,6 +98,7 @@ pub enum DubField {
     Style,
     Talk,
     Speed,
+    Length,
 }
 
 impl Settings for DubSettings {
@@ -129,12 +127,14 @@ impl Settings for DubSettings {
                 "how fast the drop's wub tends to move",
             ),
         ),
+        (DubField::Length, settings::length("dubstep.length")),
     ];
     fn get(&self, f: DubField) -> Value {
         match f {
             DubField::Style => Value::Choice(self.style as usize),
             DubField::Talk => Value::Number(self.talk.get()),
             DubField::Speed => Value::Number(self.speed.get()),
+            DubField::Length => Value::Number(self.length.seconds()),
         }
     }
     fn set(&mut self, f: DubField, v: Value) -> Result<(), Refused> {
@@ -142,6 +142,7 @@ impl Settings for DubSettings {
             DubField::Style => self.style = choice(v, STYLES)?,
             DubField::Talk => self.talk = number(v)?,
             DubField::Speed => self.speed = number(v)?,
+            DubField::Length => self.length = settings::seconds(v)?,
         }
         Ok(())
     }
@@ -152,7 +153,43 @@ enum Sec {
     Intro,
     Build,
     Gap,
-    Drop,
+    Drop(i64),
+    Breakdown(i64),
+    Outro,
+}
+
+/// Round once, not section by section: within two bars even for a single
+/// climb. The tail takes the odd four; the remaining eight-bar phrases
+/// split as evenly as possible, with any extra going to the later drops.
+fn form(t: &Takes<DubGroup>, length: Length, bpm: f64) -> Result<Vec<Section<Sec>>, Refused> {
+    let rounds = match length.seconds() {
+        x if x < 120.0 => 1,
+        x if x < 260.0 => 2,
+        _ => 3,
+    };
+    let total = 4 * (length.bars(bpm) / 4.0).round() as i64;
+    let outro = if total % 8 == 0 { 8 } else { 4 };
+    let mut phrases = (total - outro) / 8;
+    let mut plan = Vec::new();
+    for pass in 0..rounds {
+        // At least three phrases: eight quiet, eight to climb, eight loud.
+        let n = phrases / (rounds - pass);
+        phrases -= n;
+        let build = if n <= 4 && t.chance(D::Build, pass, 0.65) { 4 } else { 8 };
+        let share = t.range(D::Drop, pass, 0.5, 0.7);
+        let loud = ((n as f64 * share).round() as i64).min(n - 2);
+        let quiet = if pass == 0 { Sec::Intro } else { Sec::Breakdown(pass) };
+        let pickup = build == 4 && t.chance(D::Intro, pass, 0.5);
+        let bars = 8 * loud + if pickup { 4 } else { 0 };
+        plan.extend([
+            (quiet, Q::bars(8 * n - bars - build)),
+            (Sec::Build, Q::sixteenths(16 * build - 8)),
+            (Sec::Gap, Q::ratio::<1, 2>()),
+            (Sec::Drop(pass), Q::bars(bars)),
+        ]);
+    }
+    plan.push((Sec::Outro, Q::bars(outro)));
+    sections(&plan)
 }
 
 /// A beat's figure in the drop and the wub it moves at, decided together.
@@ -210,8 +247,8 @@ impl Rate {
     }
 }
 
-/// The minor mode's degrees, in semitones.
-const MINOR: [i32; 8] = [0, 2, 3, 5, 7, 8, 10, 12];
+/// The minor mode's degrees, in semitones, and their weights.
+const DEGREES: [(i32, u32); 7] = [(0, 4), (3, 1), (5, 1), (7, 2), (8, 2), (10, 1), (12, 3)];
 
 fn struck(
     at: Q,
@@ -343,23 +380,9 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
         0,
         &[(26i32, 1), (27, 1), (28, 1), (29, 1), (30, 1), (31, 1)],
     )?;
-    let intro = *t.pick(D::Intro, 0, &[(1i64, 1), (2, 2)])?;
-    // (The build in half bars, with the gap its last half bar: 1.5, 2.5 or
-    // 3.5 bars of build.)
-    let build_halves = *t.pick(D::Build, 0, &[(3i64, 1), (5, 2), (7, 1)])?;
-    let drop_bars = *t.pick(D::Drop, 0, &[(4i64, 1), (6, 2), (8, 1)])?;
-    let secs = sections(&[
-        (Sec::Intro, Q::bars(intro)),
-        (Sec::Build, Q::sixteenths(8 * build_halves)),
-        (Sec::Gap, Q::sixteenths(8)),
-        (Sec::Drop, Q::bars(drop_bars)),
-    ])?;
+    let secs = form(t, set.length, bpm)?;
     let end = secs.last().map_or(Q::ZERO, |s| s.span.to());
-    let gap = secs
-        .iter()
-        .find(|s| s.kind == Sec::Gap)
-        .map(|s| s.span)
-        .ok_or_else(|| Refused("a song with no gap".into()))?;
+    let gaps: Vec<_> = secs.iter().filter(|s| s.kind == Sec::Gap).map(|s| s.span).collect();
     let snare_tune = t.range(D::SnareTune, 0, -3.0, -1.5) as f32;
     let decay = t.range(D::Room, 0, 3.0, 4.0) as f32;
 
@@ -387,33 +410,35 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
             Sec::Intro => "intro",
             Sec::Build => "build",
             Sec::Gap => "gap",
-            Sec::Drop => "drop",
+            Sec::Drop(_) => "drop",
+            Sec::Breakdown(_) => "breakdown",
+            Sec::Outro => "outro",
         };
         marks.push(Marked { name, span: s.span });
         match s.kind {
-            Sec::Intro => {
-                filter.ramp(s, 350.0, 900.0, EDGE)?;
-                level.hold(s, -3.0, EDGE)?;
-                bass.push(growl(start, s.len()?, key, 0.6, None, -4.0)?);
+            Sec::Intro | Sec::Breakdown(_) | Sec::Outro => {
+                if s.kind == Sec::Outro {
+                    filter.ramp(s, 1100.0, 250.0, EDGE)?;
+                    level.ramp(s, -3.0, -24.0, EDGE)?;
+                } else {
+                    filter.ramp(s, 380.0, 1100.0, EDGE)?;
+                    level.ramp(s, -6.0, -4.0, EDGE)?;
+                }
+                if start != Q::ZERO {
+                    periods.push((start, Rate::Half.period()));
+                }
                 depth.hold(s, 0.0, EDGE)?;
                 fold.hold(s, 0.0, EDGE)?;
                 throat.hold(s, -0.2, EDGE)?;
                 drive.hold(s, 0.0, EDGE)?;
-                let beat = Pat::Stack(vec![
-                    every(1, 0, 1, (Drum::Kick, 0.9)),
-                    every(8, 1, 2, (Drum::Hat, 0.5)),
-                ]);
-                for e in s.tile(&beat, Handoff::Cut)? {
-                    kit.push(struck(e.at, Q::sixteenths(1), e.v.0, e.v.1, 0.0, None)?);
-                }
-                chord(&mut pad, s, key + 24, &[0, 3, 7, 10, 14])?;
+                air(t, s, key, &mut bass, &mut pad, &mut kit)?;
             }
             Sec::Build => {
                 // Two notes a bar on the key rising 6 dB to 3 dB under the
                 // drop's level (from under it, not buried: the drop lands
                 // over the build's climax), the last diving into the gap.
-                filter.ramp(s, 900.0, ceiling, EDGE)?;
-                level.ramp(s, -3.0, -2.0, EDGE)?;
+                filter.ramp(s, 1100.0, ceiling, EDGE)?;
+                level.ramp(s, -4.0, -3.5, EDGE)?;
                 let n = s.sixteenths()?;
                 let mut i = 0;
                 while i < n {
@@ -515,12 +540,13 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                 room_decay.to(s.span.to(), decay)?;
                 depth.hold(s, 0.0, EDGE)?;
                 // Let one dotted echo through, then close the return.
+                echo_return.to(start, 0.0)?;
                 echo_return.to(s.sixteenth(5)?, 0.0)?;
                 echo_return.to(s.sixteenth(6)?, -96.0)?;
-                level.to(s.span.to().minus(EDGE)?, -2.0)?;
-                level.to(s.span.to(), 0.0)?;
+                level.hold(s, -3.5, EDGE)?;
             }
-            Sec::Drop => {
+            Sec::Drop(pass) => {
+                level.hold(s, pass as f32 * 1.25, EDGE)?;
                 let first = periods.len();
                 drop(t, set, s, key, &mut bass, &mut periods)?;
                 articulate(
@@ -656,7 +682,7 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                     release: 0.07,
                 }),
                 rides: Vec::new(),
-                silent: vec![gap],
+                silent: gaps.clone(),
                 lowpass: filter.clone(),
                 highpass: Line::new(),
                 crush: None,
@@ -688,7 +714,7 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                     release: 0.07,
                 }),
                 rides: vec![(Send::Room, swell)],
-                silent: vec![gap],
+                silent: gaps,
                 lowpass: filter,
                 highpass: Line::new(),
                 crush: None,
@@ -726,6 +752,67 @@ fn chord(
             vel: Vel::pct::<75>(),
         };
         pad.extend(s.stretch(&Pat::Pure(v), Handoff::Cut)?);
+    }
+    Ok(())
+}
+
+/// A common top note over i9, VImaj7 and iv9. In the breakdown the
+/// hook moves up to the pad and the kick drops out for four bars.
+fn air(
+    t: &Takes<DubGroup>,
+    s: &Section<Sec>,
+    key: i32,
+    bass: &mut Vec<Placed<Growled>>,
+    pad: &mut Vec<Placed<Swelled>>,
+    kit: &mut Vec<Placed<Struck>>,
+) -> Result<(), Refused> {
+    let bars = s.len()?.floor();
+    let pass = match s.kind {
+        Sec::Breakdown(n) => n,
+        _ => 0,
+    };
+    for b in 0..bars {
+        let at = s.sixteenth(16 * b)?;
+        let tail = s.kind == Sec::Outro;
+        let (root, chord) = match (b / 2 + pass) % 4 {
+            _ if tail && b >= bars - 2 => (0, [0, 3, 7, 14]),
+            1 => (-4, [0, 4, 7, 11]),
+            2 => (5, [-5, 0, 3, 10]),
+            _ => (0, [0, 3, 7, 14]),
+        };
+        if b % 2 == 0 {
+            for interval in chord {
+                pad.push(Placed {
+                    at,
+                    len: Q::bars(2),
+                    v: Swelled { pitch: Pitch::new(key + 24 + root + interval)?, vel: Vel::pct::<68>() },
+                });
+            }
+        }
+        let hook = *t.pick(D::Degree, 2, &DEGREES)?;
+        let reply = if b % 4 == 3 { 10 } else { hook };
+        if pass > 0 || b >= 8 {
+            pad.push(Placed {
+                at: s.sixteenth(16 * b + if b % 2 == 0 { 0 } else { 6 })?,
+                len: Q::sixteenths(10),
+                v: Swelled { pitch: Pitch::new(key + 48 + reply)?, vel: Vel::pct::<76>() },
+            });
+        }
+        let answer = b % 2 == 1 && !tail;
+        bass.push(growl(at, Q::ratio::<1, 2>(), key + root, 0.7, None, -4.0)?);
+        if answer {
+            bass.push(growl(s.sixteenth(16 * b + 8)?, Q::ratio::<1, 2>(), key + reply, 0.65, None, -5.0)?);
+        }
+        if (pass == 0 || b >= 4) && (!tail || b < bars - 2) {
+            kit.push(struck(at, Q::sixteenths(1), Drum::Kick, 0.83, 0.0, None)?);
+            if b >= 4 || pass > 0 {
+                kit.push(struck(s.sixteenth(16 * b + 8)?, Q::sixteenths(1), Drum::Ghost, 0.65, 0.0, None)?);
+            }
+            for step in [2, 6, 10, 14] {
+                let v = if b % 4 == 3 { 0.62 } else { 0.45 };
+                kit.push(struck(s.sixteenth(16 * b + step)?, Q::sixteenths(1), Drum::Hat, v, 0.0, None)?);
+            }
+        }
     }
     Ok(())
 }
@@ -804,7 +891,6 @@ fn drop(
     let mut two = one.clone();
     two.push((Figure::Long, w(1.5 - 1.0 * busy)));
     two.push((Figure::LongDive(-7), w(0.5)));
-    let degrees = [(0usize, 4), (2, 1), (3, 1), (4, 2), (5, 2), (6, 1), (7, 3)];
     let bars = s.sixteenths()? / 16;
     for b in 0..bars {
         let answer = b % 2 == 1;
@@ -863,9 +949,9 @@ fn drop(
             let deg = if beat == 0 || (set.style == Style::Riddim && beat < 3) {
                 0
             } else {
-                *t.pick(D::Degree, slot, &degrees)?
+                *t.pick(D::Degree, slot, &DEGREES)?
             };
-            let pitch = key + MINOR.get(deg).copied().unwrap_or(0);
+            let pitch = key + deg;
             let at = b * 16 + beat * 4;
             let here = s.sixteenth(at)?;
             periods.push((here, fig.rate().period()));
