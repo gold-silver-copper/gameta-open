@@ -23,7 +23,7 @@ on:
         required: false
         default: ""
       bin:
-        description: "mode=run: the binary of the (one) package to run (e.g. 'cellist')"
+        description: "mode=run: the binary of the (one) package to run (e.g. 'cellist'), or 'example:NAME' for one of its examples"
         required: false
         default: ""
       args:
@@ -123,11 +123,21 @@ jobs:
                 echo "mode=run needs a bin" >&2
                 exit 1
               fi
-              cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
+              case "$BIN" in
+                example:*)
+                  name="${BIN#example:}"
+                  cargo build --locked --release "${pkg_args[@]}" --example "$name"
+                  exe="../target/release/examples/$name"
+                  ;;
+                *)
+                  cargo build --locked --release "${pkg_args[@]}" --bin "$BIN"
+                  exe="../target/release/$BIN"
+                  ;;
+              esac
               mkdir -p out
               # (Its arguments as words, never through a shell.)
               read -r -a run_args <<< "$RUN_ARGS"
-              (cd out && "../target/release/$BIN" "${run_args[@]}" | tee log.txt)
+              (cd out && "$exe" "${run_args[@]}" | tee log.txt)
               # Sound is kept as FLAC: a tenth of the size, the same samples.
               for wav in out/*.wav; do
                 [ -e "$wav" ] && flac --silent --best --delete-input-file "$wav"
@@ -144,6 +154,6 @@ jobs:
         if: inputs.mode == 'run'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.bin }}-out
+          name: run-out
           path: out/
           retention-days: 14

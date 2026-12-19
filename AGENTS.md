@@ -17,6 +17,7 @@
        `gh workflow run remote.yml --ref <branch> -f mode=test -f packages=gunfight -f filter='binary(acceptance)'`
      - Run a binary in release and keep what it writes (a render, a bench's numbers) as an artifact:
        `gh workflow run remote.yml --ref <branch> -f mode=run -f packages=string-songs -f bin=cellist -f args='prelude.wav --report'`, then `gh run download <run_id>`
+       (an example: `-f bin=example:song -f packages=pattern -f args='breakcore 1 song.wav'`)
      - Targeted clippy / check / release-build:
        `gh workflow run remote.yml --ref <branch> -f mode=clippy -f packages=gunfight-sim,gunfight`
   5. **Reading failures immediately (even while other shards are still running):** All CI jobs disable ANSI colors (`CARGO_TERM_COLOR=never`, `RUSTC_COLOR=never`, `NEXTEST_COLOR=never`), so `gh api` works cleanly on the first try:
