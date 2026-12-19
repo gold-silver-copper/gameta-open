@@ -6,6 +6,7 @@
 //! ```text
 //! cargo run --release -p pattern --example arc -- WORLD[,WORLD..] FROM TO
 //! cargo run --release -p pattern --example arc -- dark,witch,metal 1 6
+//! cargo run --release -p pattern --example arc -- witch:5,dark:4
 //! ```
 //!
 //! What it reads of a song (loudness is gated, ITU-R BS.1770, in LUFS; a
@@ -215,18 +216,38 @@ fn planted(audio: &[f32], secs: &[Sec], r: &Read, bar: f64) {
     println!("  PLANTED stairs: {}", numbers(&read(&stepped, secs, bar)));
 }
 
-fn run(worlds: &str, from: u64, to: u64) -> Result<(), String> {
-    let rate = RATE as f32;
-    let began = Instant::now();
-    let mut first = true;
-    for name in worlds.split(',') {
+/// The songs asked for: each world named, with the seeds `from..=to`, or
+/// with the one seed after its colon.
+fn asked(worlds: &str, seeds: Option<(u64, u64)>) -> Result<Vec<(World, Vec<u64>)>, String> {
+    let mut out = Vec::new();
+    for word in worlds.split(',') {
+        let (name, one) = word.split_once(':').map_or((word, None), |(n, s)| (n, Some(s)));
         let Some(world) = (World::ALL.into_iter())
             .find(|w| format!("{w:?}").eq_ignore_ascii_case(name))
         else {
             return Err(format!("{name}: no such world"));
         };
+        let seeds = match (one, seeds) {
+            (Some(s), _) => vec![s.parse().map_err(|_| format!("{s}: not a seed"))?],
+            (None, Some((from, to))) => (from..=to).collect(),
+            (None, None) => return Err(format!("{name}: which seeds?")),
+        };
+        out.push((world, seeds));
+    }
+    Ok(out)
+}
+
+fn run(worlds: &str, seeds: Option<(u64, u64)>) -> Result<(), String> {
+    let rate = RATE as f32;
+    let began = Instant::now();
+    let mut first = true;
+    for (world, seeds) in asked(worlds, seeds)? {
+        let (from, to) = (
+            seeds.first().copied().unwrap_or(0),
+            seeds.last().copied().unwrap_or(0),
+        );
         let mut reads = Vec::new();
-        for seed in from..=to {
+        for seed in seeds {
             let set = BcSettings {
                 world: Some(world),
                 ..BcSettings::default()
@@ -300,10 +321,11 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let done = match args.as_slice() {
         [worlds, from, to] => match (from.parse(), to.parse()) {
-            (Ok(from), Ok(to)) => run(worlds, from, to),
+            (Ok(from), Ok(to)) => run(worlds, Some((from, to))),
             _ => Err("usage: arc WORLD[,WORLD..] FROM TO".into()),
         },
-        _ => Err("usage: arc WORLD[,WORLD..] FROM TO".into()),
+        [songs] => run(songs, None),
+        _ => Err("usage: arc WORLD[,WORLD..] FROM TO | arc WORLD:SEED[,..]".into()),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
