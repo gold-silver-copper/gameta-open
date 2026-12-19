@@ -244,9 +244,10 @@ fn space_players_add_up_and_one_long_silent_is_heard_when_it_plays() {
         }
     }
     // (And the second player alone was heard: by the distance's delay.)
-    let due = n / 2 + (far(places[1], pair()[0].at) / SOUND * RATE) as usize;
+    // (It stands nearer the right microphone.)
+    let due = n / 2 + (far(places[1], pair()[1].at) / SOUND * RATE) as usize;
     assert!(other[..due - 2].iter().all(|y| *y == [0.0, 0.0]));
-    assert!(other[due - 2..due + 3].iter().any(|y| y[0] != 0.0));
+    assert!(other[due - 2..due + 3].iter().any(|y| y[1] != 0.0));
 }
 
 /// "One that is no number is silence, and none is taken louder than a
