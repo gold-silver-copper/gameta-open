@@ -331,7 +331,12 @@ impl Style {
 
 /// Move the vowel and drive together at figure boundaries. Hold each
 /// target to the next boundary, then cross over in a 128th of a bar.
-fn articulate(style: Style, changes: &[(Q, Q)], mut lines: [&mut Line; 4]) -> Result<(), Refused> {
+fn articulate(
+    style: Style,
+    start: Q,
+    changes: &[(Q, Q)],
+    mut lines: [&mut Line; 4],
+) -> Result<(), Refused> {
     let (depth, fold, throat, drive, _) = style.voice();
     let mut last = None;
     for &(at, period) in changes {
@@ -344,10 +349,13 @@ fn articulate(style: Style, changes: &[(Q, Q)], mut lines: [&mut Line; 4]) -> Re
         } else {
             1.0
         };
+        // Alternate a hollow call with a nasal reply, even when the
+        // rhythm of the two happens to agree.
+        let reply = if at.minus(start)?.floor() % 2 == 1 { 1.0 } else { -1.0 };
         let target = [
             depth - 0.08 * (1.0 - accent),
-            fold + 0.075 * accent,
-            throat - 0.16 * accent,
+            fold + 0.075 * accent + 0.05 * reply,
+            throat - 0.16 * accent + 0.13 * reply,
             drive + 1.5 * accent,
         ];
         for (line, (previous, v)) in lines
@@ -382,7 +390,11 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
     )?;
     let secs = form(t, set.length, bpm)?;
     let end = secs.last().map_or(Q::ZERO, |s| s.span.to());
-    let gaps: Vec<_> = secs.iter().filter(|s| s.kind == Sec::Gap).map(|s| s.span).collect();
+    let gaps: Vec<_> = secs
+        .iter()
+        .filter(|s| s.kind == Sec::Gap)
+        .map(|s| s.span)
+        .collect();
     let snare_tune = t.range(D::SnareTune, 0, -3.0, -1.5) as f32;
     let decay = t.range(D::Room, 0, 3.0, 4.0) as f32;
 
@@ -548,14 +560,15 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
             Sec::Drop(pass) => {
                 level.hold(s, pass as f32 * 1.25, EDGE)?;
                 let first = periods.len();
-                drop(t, set, s, key, &mut bass, &mut periods)?;
+                drop(t, set, s, pass, key, &mut bass, &mut periods)?;
                 articulate(
                     style,
+                    start,
                     periods.get(first..).unwrap_or_default(),
                     [&mut depth, &mut fold, &mut throat, &mut drive],
                 )?;
                 filter.hold(s, ceiling, EDGE)?;
-                drums(t, s, style, snare_tune, &mut kit)?;
+                drums(t, s, pass, style, snare_tune, &mut kit)?;
                 if style == Style::Colorbass {
                     // A bright added ninth answering the sub on the offbeats.
                     for b in 0..s.len()?.floor() {
@@ -767,6 +780,7 @@ fn air(
     kit: &mut Vec<Placed<Struck>>,
 ) -> Result<(), Refused> {
     let bars = s.len()?.floor();
+    let hook = *t.pick(D::Degree, 2, &DEGREES)?;
     let pass = match s.kind {
         Sec::Breakdown(n) => n,
         _ => 0,
@@ -789,8 +803,12 @@ fn air(
                 });
             }
         }
-        let hook = *t.pick(D::Degree, 2, &DEGREES)?;
-        let reply = if b % 4 == 3 { 10 } else { hook };
+        let reply = match (b % 4, b / 8) {
+            (3, _) => 10,
+            (1, 1) => 7,
+            (1, 2) => 3,
+            _ => hook,
+        };
         if pass > 0 || b >= 8 {
             pad.push(Placed {
                 at: s.sixteenth(16 * b + if b % 2 == 0 { 0 } else { 6 })?,
@@ -805,8 +823,11 @@ fn air(
         }
         if (pass == 0 || b >= 4) && (!tail || b < bars - 2) {
             kit.push(struck(at, Q::sixteenths(1), Drum::Kick, 0.83, 0.0, None)?);
-            if b >= 4 || pass > 0 {
+            if b >= 4 && (b / 8) % 2 == 0 || pass > 0 && b < 8 {
                 kit.push(struck(s.sixteenth(16 * b + 8)?, Q::sixteenths(1), Drum::Ghost, 0.65, 0.0, None)?);
+            }
+            if b % 8 == 7 {
+                kit.push(struck(s.sixteenth(16 * b + 15)?, Q::sixteenths(1), Drum::Ghost, 0.58, 2.0, None)?);
             }
             for step in [2, 6, 10, 14] {
                 let v = if b % 4 == 3 { 0.62 } else { 0.45 };
@@ -868,6 +889,7 @@ fn drop(
     t: &Takes<DubGroup>,
     set: &DubSettings,
     s: &Section<Sec>,
+    pass: i64,
     key: i32,
     bass: &mut Vec<Placed<Growled>>,
     periods: &mut Vec<(Q, Q)>,
@@ -897,12 +919,15 @@ fn drop(
         let turn = b % 4 == 3;
         let mut beat = 0i64;
         while beat < 4 {
-            // (The call's beats, and the answer's first half, are the
-            // call's; the answer draws its second half anew.)
-            let slot = if answer && beat >= 2 { 10 + beat } else { beat };
-            let drawn = if turn && beat == 2 {
-                Figure::LongDive(-12)
-            } else if beat % 2 == 0 {
+            // A two-beat head shared by all drops. The second half of
+            // each four-bar phrase trades it for a syncopated answer.
+            // Keep the hook on two; draw a fresh tail every four bars.
+            let slot = if beat < 2 || (b % 4 == 0 && beat == 2) {
+                beat
+            } else {
+                1000 * (pass + 1) + 16 * (b / 4) + 4 * (b % 4) + beat
+            };
+            let drawn = if beat % 2 == 0 {
                 *t.pick(D::Gesture, slot, &two)?
             } else {
                 *t.pick(D::Gesture, slot, &one)?
@@ -914,7 +939,17 @@ fn drop(
             } else {
                 Rate::Triplet
             };
+            let switch = (b / 4 + pass) % 2 == 1;
             let fig = match (set.style, beat) {
+                // Change the answer's rhythm, not just its notes. Every
+                // eighth bar cadence alternates between dive and stabs.
+                (_, 2) if turn && (b / 8 + pass) % 2 == 0 => Figure::LongDive(-12),
+                (_, 2) if turn => Figure::Pair(fast_rate),
+                (_, 3) if turn => Figure::Chop(Rate::Quarter),
+                (_, 0) if turn || switch && answer => Figure::Chop(Rate::Quarter),
+                (_, 1) if turn || switch && answer => Figure::Pair(fast_rate),
+                (_, 0) if b % 4 == 2 && !switch => Figure::Pair(fast_rate),
+                (_, 1) if b % 4 == 2 && !switch => Figure::Chop(Rate::Quarter),
                 (Style::Riddim, 0 | 2) => Figure::Chop(Rate::Quarter),
                 (Style::Riddim, 1 | 3) => {
                     if busy > 0.65 {
@@ -946,7 +981,16 @@ fn drop(
                 (_, 2) if !answer => Figure::Held(fast_rate),
                 _ => drawn,
             };
-            let deg = if beat == 0 || (set.style == Style::Riddim && beat < 3) {
+            let deg = if turn && beat == 2 {
+                // VI, VII, v, i in successive turnarounds. The final
+                // octave dive resolves back onto the home sub.
+                match (b / 4 + pass) % 4 {
+                    0 => 8,
+                    1 => 10,
+                    2 => 7,
+                    _ => 12,
+                }
+            } else if beat == 0 || (set.style == Style::Riddim && beat < 3) {
                 0
             } else {
                 *t.pick(D::Degree, slot, &DEGREES)?
@@ -999,6 +1043,7 @@ fn drop(
 fn drums(
     t: &Takes<DubGroup>,
     s: &Section<Sec>,
+    pass: i64,
     style: Style,
     tune: f32,
     kit: &mut Vec<Placed<Struck>>,
@@ -1070,9 +1115,48 @@ fn drums(
     ]);
     for e in s.tile(&beat, Handoff::Cut)? {
         let (drum, v, tn) = e.v;
+        let local = e.at.minus(s.span.from())?;
+        let b = local.floor();
+        // Open the backbeat out to two and four on the return. Leave
+        // the last beat free for the four-bar fill.
+        if (pass > 0 && b % 8 < 4 && matches!(drum, Drum::Snare | Drum::Clap))
+            || (b % 4 == 3 && local.times(16)?.floor() % 16 >= 12)
+        {
+            continue;
+        }
         kit.push(struck(e.at, Q::sixteenths(1), drum, v, tn, None)?);
     }
-    for b in (0..s.sixteenths()? / 16).step_by(4) {
+    for b in 0..s.len()?.floor() {
+        let mut hit = |step, drum, vel, pitch| -> Result<(), Refused> {
+            kit.push(struck(s.sixteenth(16 * b + step)?, Q::sixteenths(1), drum, vel, pitch, None)?);
+            Ok(())
+        };
+        if pass > 0 && b % 8 < 4 {
+            for step in [4, 12] {
+                if step == 12 && b % 4 == 3 {
+                    continue;
+                }
+                hit(step, Drum::Snare, 1.0, tune)?;
+                hit(step, Drum::Clap, 0.8, 0.0)?;
+            }
+        }
+        if b % 8 >= 4 {
+            hit(6, Drum::Ride, 0.58, 0.0)?;
+        }
+        if b % 4 == 3 {
+            if (b / 4 + pass) % 2 == 0 {
+                hit(12, Drum::HighTom, 0.82, 0.0)?;
+                hit(14, Drum::MidTom, 0.85, 0.0)?;
+                hit(15, Drum::FloorTom, 0.92, 0.0)?;
+            } else {
+                hit(12, Drum::Snare, 0.92, tune)?;
+                hit(13, Drum::Ghost, 0.68, tune)?;
+                hit(15, Drum::Kick, 0.88, 0.0)?;
+            }
+        }
+        if b % 4 != 0 {
+            continue;
+        }
         kit.push(struck(
             s.sixteenth(b * 16)?,
             Q::sixteenths(1),
