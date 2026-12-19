@@ -5130,12 +5130,16 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                         (Sec::Assault, _, _, _) => (&second, assault_kick, &lead.labels),
                         _ => (&first, finale_kick, &lead.labels),
                     };
-                    let (chop, nth) = match returns.get(k) {
-                        Some((Some(c), nth)) => (c, *nth),
-                        _ => (base, 0),
+                    let chop = match returns.get(k) {
+                        Some((Some(c), _)) => c,
+                        _ => base,
                     };
-                    // (A chop come back is stated clean for one bar.)
-                    let clean = if nth > 0 { 1 } else { 2 };
+                    // (A kind of section come back is stated clean for one
+                    // bar, its first time for two: by the form alone, not
+                    // by which deck's chop it is, so the theme that rests
+                    // under its moves does not read the breaks.)
+                    let came_before = p.secs.iter().take(k).any(|x| x.kind == s.kind);
+                    let clean = if came_before { 1 } else { 2 };
                     // (In the falling section, the bar its lap keeps, cut
                     // into as many parts as the lap is shorter than a bar.)
                     let (src, parts) = match falls == Some(k) {
