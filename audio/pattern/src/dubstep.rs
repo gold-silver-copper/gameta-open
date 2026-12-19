@@ -175,7 +175,11 @@ fn form(t: &Takes<DubGroup>, length: Length, bpm: f64) -> Result<Vec<Section<Sec
         // At least three phrases: eight quiet, eight to climb, eight loud.
         let n = phrases / (rounds - pass);
         phrases -= n;
-        let build = if n <= 4 && t.chance(D::Build, pass, 0.65) { 4 } else { 8 };
+        let build = if n <= 6 && t.chance(D::Build, pass, 0.4) {
+            4
+        } else {
+            8
+        };
         let share = t.range(D::Drop, pass, 0.5, 0.7);
         let loud = ((n as f64 * share).round() as i64).min(n - 2);
         let quiet = if pass == 0 { Sec::Intro } else { Sec::Breakdown(pass) };
@@ -769,7 +773,7 @@ fn chord(
     Ok(())
 }
 
-/// A common top note over i9, VImaj7 and iv9. In the breakdown the
+/// A common tone over i(add9), VImaj7 and iv7. In the breakdown the
 /// hook moves up to the pad and the kick drops out for four bars.
 fn air(
     t: &Takes<DubGroup>,
@@ -785,9 +789,10 @@ fn air(
         Sec::Breakdown(n) => n,
         _ => 0,
     };
+    let tail = s.kind == Sec::Outro;
     for b in 0..bars {
-        let at = s.sixteenth(16 * b)?;
-        let tail = s.kind == Sec::Outro;
+        let when = |step| s.sixteenth(16 * b + step);
+        let at = when(0)?;
         let (root, chord) = match (b / 2 + pass) % 4 {
             _ if tail && b >= bars - 2 => (0, [0, 3, 7, 14]),
             1 => (-4, [0, 4, 7, 11]),
@@ -799,7 +804,10 @@ fn air(
                 pad.push(Placed {
                     at,
                     len: Q::bars(2),
-                    v: Swelled { pitch: Pitch::new(key + 24 + root + interval)?, vel: Vel::pct::<68>() },
+                    v: Swelled {
+                        pitch: Pitch::new(key + 24 + root + interval)?,
+                        vel: Vel::pct::<68>(),
+                    },
                 });
             }
         }
@@ -811,27 +819,30 @@ fn air(
         };
         if pass > 0 || b >= 8 {
             pad.push(Placed {
-                at: s.sixteenth(16 * b + if b % 2 == 0 { 0 } else { 6 })?,
+                at: when(if b % 2 == 0 { 0 } else { 6 })?,
                 len: Q::sixteenths(10),
-                v: Swelled { pitch: Pitch::new(key + 48 + reply)?, vel: Vel::pct::<76>() },
+                v: Swelled {
+                    pitch: Pitch::new(key + 48 + reply)?,
+                    vel: Vel::pct::<76>(),
+                },
             });
         }
         let answer = b % 2 == 1 && !tail;
         bass.push(growl(at, Q::ratio::<1, 2>(), key + root, 0.7, None, -4.0)?);
         if answer {
-            bass.push(growl(s.sixteenth(16 * b + 8)?, Q::ratio::<1, 2>(), key + reply, 0.65, None, -5.0)?);
+            bass.push(growl(when(8)?, Q::ratio::<1, 2>(), key + reply, 0.65, None, -5.0)?);
         }
         if (pass == 0 || b >= 4) && (!tail || b < bars - 2) {
             kit.push(struck(at, Q::sixteenths(1), Drum::Kick, 0.83, 0.0, None)?);
-            if b >= 4 && (b / 8) % 2 == 0 || pass > 0 && b < 8 {
-                kit.push(struck(s.sixteenth(16 * b + 8)?, Q::sixteenths(1), Drum::Ghost, 0.65, 0.0, None)?);
+            if b >= 4 && (b / 8 + pass) % 2 == 0 {
+                kit.push(struck(when(8)?, Q::sixteenths(1), Drum::Ghost, 0.65, 0.0, None)?);
             }
             if b % 8 == 7 {
-                kit.push(struck(s.sixteenth(16 * b + 15)?, Q::sixteenths(1), Drum::Ghost, 0.58, 2.0, None)?);
+                kit.push(struck(when(15)?, Q::sixteenths(1), Drum::Ghost, 0.58, 2.0, None)?);
             }
             for step in [2, 6, 10, 14] {
                 let v = if b % 4 == 3 { 0.62 } else { 0.45 };
-                kit.push(struck(s.sixteenth(16 * b + step)?, Q::sixteenths(1), Drum::Hat, v, 0.0, None)?);
+                kit.push(struck(when(step)?, Q::sixteenths(1), Drum::Hat, v, 0.0, None)?);
             }
         }
     }
@@ -1128,7 +1139,8 @@ fn drums(
     }
     for b in 0..s.len()?.floor() {
         let mut hit = |step, drum, vel, pitch| -> Result<(), Refused> {
-            kit.push(struck(s.sixteenth(16 * b + step)?, Q::sixteenths(1), drum, vel, pitch, None)?);
+            let at = s.sixteenth(16 * b + step)?;
+            kit.push(struck(at, Q::sixteenths(1), drum, vel, pitch, None)?);
             Ok(())
         };
         if pass > 0 && b % 8 < 4 {
@@ -1154,17 +1166,14 @@ fn drums(
                 hit(15, Drum::Kick, 0.88, 0.0)?;
             }
         }
-        if b % 4 != 0 {
-            continue;
+        if b % 4 == 0 {
+            hit(0, Drum::Crash, 0.95, 0.0)?;
         }
-        kit.push(struck(
-            s.sixteenth(b * 16)?,
-            Q::sixteenths(1),
-            Drum::Crash,
-            0.95,
-            0.0,
-            None,
-        )?);
+        // Push into the next downbeat in the second eight, with space
+        // for the fill rather than piling another kick on top of it.
+        if b % 16 >= 8 && b % 4 == 1 {
+            hit(15, Drum::Kick, 0.82, 0.0)?;
+        }
     }
     Ok(())
 }
