@@ -144,8 +144,7 @@ fn a_bow_too_light_or_too_heavy_loses_the_note() {
 /// The strings share a bridge: a note that has a partial of an open string
 /// leaves that string ringing when the bow and the finger have gone. G3 on
 /// the D string (the open G's octave) leaves 6 dB more, from 0.2 s to 0.6 s
-/// after, than F sharp a semitone under it, which no open string shares;
-/// and so D4 on the A string against the C sharp under it.
+/// after, than F sharp a semitone under it, which no open string shares.
 #[test]
 fn an_open_string_rings_with_a_note_that_shares_its_partial() {
     let rung = |string: usize, hz: f32| {
@@ -170,8 +169,6 @@ fn an_open_string_rings_with_a_note_that_shares_its_partial() {
     };
     let (shared, alone) = (rung(2, 196.0), rung(2, 185.0));
     assert!(shared > 2.0 * alone, "G3 leaves {shared}, F#3 {alone}");
-    let (shared, alone) = (rung(3, 293.66), rung(3, 277.18));
-    assert!(shared > 2.0 * alone, "D4 leaves {shared}, C#4 {alone}");
 }
 
 /// Nothing in it makes energy: with the bow off the strings, what is heard

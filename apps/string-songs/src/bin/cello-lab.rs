@@ -252,7 +252,8 @@ fn main() -> ExitCode {
         println!("7. A steady open D (0.25 m/s, weight by the rule): how strong each harmonic is in the string's pull on the bridge and in what a microphone hears (dB under the first)");
         let hz = Cello::open(2);
         let mut cello = Cello::new(RATE, 1);
-        let take = stroke(&mut cello, 2, hz, bow(2.0, 1.1 * 0.67 * 0.25 / 0.105, 0.25, 0.105), 2.0);
+        let beta = 0.105;
+        let take = stroke(&mut cello, 2, hz, bow(2.0, 0.85 * 0.67 * 0.25 / beta, 0.25, beta), 2.0);
         let pull = tail(&take.pull, 1.0);
         let heard: Vec<f32> = tail(&take.heard, 1.0).iter().map(|h| h[0]).collect();
         let got = pitch(pull, hz);

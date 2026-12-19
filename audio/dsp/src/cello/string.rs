@@ -32,6 +32,11 @@ use std::f32::consts::TAU;
 const STIFF: usize = 4;
 /// Fingers a string may have on it at once (one landing as one lifts).
 pub const STOPS: usize = 2;
+/// Above this (Hz) a string loses its partials fast: what its windings
+/// and its core rub away. (Without it a string that starts badly goes on
+/// letting go of the hair twice a period for as long as it is bowed; with
+/// it the second slip dies in a few periods, as on a cello.)
+const TOP: f32 = 4500.0;
 /// What a nut gives back of a wave.
 const NUT: f32 = 0.998;
 /// A finger pressed as hard as a finger presses: its damping over twice
@@ -195,6 +200,9 @@ pub struct Str {
     gain: f32,
     a: f32,
     lp: f32,
+    /// Its top ([`TOP`]): two more low-passes, their coefficient and states.
+    a2: f32,
+    lp2: (f32, f32),
     /// Its stiffness: the allpasses' coefficient and state.
     ap: f32,
     turned: [(f32, f32); STIFF],
@@ -278,6 +286,8 @@ impl Str {
             gain,
             a,
             lp: 0.0,
+            a2: 1.0 - (-TAU * TOP.min(0.45 * rate) / rate).exp(),
+            lp2: (0.0, 0.0),
             ap,
             turned: [(0.0, 0.0); STIFF],
             twist_bridge: Line::new(len),
@@ -303,7 +313,7 @@ impl Str {
     pub fn length(&self, hz: f32) -> f32 {
         let hz = hz.clamp(20.0, 0.2 * self.rate);
         let w = TAU * hz / self.rate;
-        let held = lowpass_delay(self.a, w) + STIFF as f32 * allpass_delay(self.ap, w);
+        let held = lowpass_delay(self.a, w) + 2.0 * lowpass_delay(self.a2, w) + STIFF as f32 * allpass_delay(self.ap, w);
         (0.5 * (self.rate / hz - held)).max(4.0)
     }
 
@@ -386,7 +396,9 @@ impl Str {
         }
         // What a string loses going its length and back, then its stiffness.
         self.lp += self.a * (back - self.lp);
-        let mut x = self.gain * self.lp;
+        self.lp2.0 += self.a2 * (self.lp - self.lp2.0);
+        self.lp2.1 += self.a2 * (self.lp2.0 - self.lp2.1);
+        let mut x = self.gain * self.lp2.1;
         if self.ap != 0.0 {
             let c = self.ap;
             for (x1, y1) in &mut self.turned {
@@ -398,6 +410,7 @@ impl Str {
         if !x.is_finite() {
             x = 0.0;
             self.lp = 0.0;
+            self.lp2 = (0.0, 0.0);
             self.turned = [(0.0, 0.0); STIFF];
         }
         self.arrived = x;
@@ -497,6 +510,7 @@ impl Str {
         self.turned = [(0.0, 0.0); STIFF];
         self.twist_lp = (0.0, 0.0);
         (self.lp, self.from_nut, self.arrived, self.follow) = (0.0, 0.0, 0.0, 0.0);
+        self.lp2 = (0.0, 0.0);
         (self.pull, self.slip) = (0.0, 0.0);
         (self.stuck, self.held) = ([true; HAIRS], [0.0; HAIRS]);
     }
