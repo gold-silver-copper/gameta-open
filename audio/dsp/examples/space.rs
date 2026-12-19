@@ -47,7 +47,7 @@ fn stages() -> [Stage; 3] {
             name: "booth",
             room: Room::BOOTH,
             mics: Mic::spaced([1.0, 0.4, 1.5], 0.2),
-            at: [0.7, 1.1, 1.4],
+            at: [0.7, 1.0, 1.4],
         },
         Stage {
             name: "live room",
@@ -290,13 +290,14 @@ fn laws(stage: &Stage, fault: bool) -> Vec<(&'static str, bool, String)> {
 }
 
 /// When and how loud the direct sound and the six first reflections
-/// reach the left microphone.
+/// reach the left microphone (read with paths of one reflection only, so
+/// no path of two lies on top of them).
 fn arrivals(stage: &Stage, fault: bool) {
     let [left, _] = stage.mics;
     let [w, d, h] = stage.room.size;
     let [x, y, z] = stage.at;
     let n = (0.4 * RATE) as usize;
-    let heard = hear(&mut make(stage, stage.at, 2, fault), &probe(), n);
+    let heard = hear(&mut make(stage, stage.at, 1, fault), &probe(), n);
     let [direct, _] = sides(&heard, |h| h.direct);
     let [early, _] = sides(&heard, |h| h.early);
     println!("  path          due ms   came ms   due dB (low mid high)      came dB");
@@ -522,8 +523,15 @@ fn cost() {
         .map(|_| std::array::from_fn(|_| noise.sample()))
         .collect();
     let seconds = 20;
-    println!("  reflections  paths  walking   sound a second   seconds a second of sound");
-    for (order, walking) in [(2, false), (2, true), (1, false), (0, false)] {
+    println!("  reflections  paths  playing  walking   sound a second   seconds a second of sound");
+    for (order, playing, walking) in [
+        (2, 8, false),
+        (2, 8, true),
+        (2, 4, false),
+        (1, 8, false),
+        (0, 8, false),
+        (0, 0, false),
+    ] {
         let mics = Mic::spaced([3.0, 1.0, 1.5], 0.4);
         let mut space = Space::new(RATE, Room::LIVE, mics, &places, order);
         let mut sum = 0.0f32;
@@ -538,13 +546,21 @@ fn cost() {
                 (0..8).for_each(|k| space.place(k, to));
             }
             for x in &second {
-                let [l, r] = space.run(x);
+                // (Only the first `playing` play; with none, one click a
+                // second keeps the tail going.)
+                let mut x = *x;
+                x.iter_mut().skip(playing).for_each(|v| *v = 0.0);
+                let [l, r] = space.run(&x);
+                sum += l + r;
+            }
+            if playing == 0 {
+                let [l, r] = space.run(&[1.0]);
                 sum += l + r;
             }
         }
         let took = began.elapsed().as_secs_f64();
         println!(
-            "  {order}            {:4}   {:<7}   {:8.1} s        {:.4} s   ({})",
+            "  {order}            {:4}   {playing}        {:<7}   {:8.1} s        {:.4} s   ({})",
             2 * 8 * space.paths(),
             if walking { "all" } else { "none" },
             f64::from(seconds) / took,

@@ -217,6 +217,38 @@ fn space_repeats_itself_and_allocates_nothing_while_it_runs() {
     assert!(sum.is_finite() && sum != 0.0);
 }
 
+/// The players add up: what the microphones hear of two is what they hear
+/// of each alone, added. One of them is silent for longer than the longest
+/// path first ("costs nothing until it plays again"), and is heard from
+/// its first sample when it does.
+#[test]
+fn space_players_add_up_and_one_long_silent_is_heard_when_it_plays() {
+    let places = [[1.0, 3.0, 1.2], [4.5, 2.5, 1.0]];
+    let n = (0.8 * RATE) as usize;
+    let mut noise = White::new(13);
+    let first: Vec<f32> = (0..n).map(|_| noise.sample()).collect();
+    let second: Vec<f32> = (0..n)
+        .map(|i| if i < n / 2 { 0.0 } else { noise.sample() })
+        .collect();
+    let none = vec![0.0; n];
+    let play = |a: &[f32], b: &[f32]| -> Vec<[f32; 2]> {
+        let mut space = Space::new(RATE, Room::LIVE, pair(), &places, 2);
+        a.iter().zip(b).map(|(a, b)| space.run(&[*a, *b])).collect()
+    };
+    let (both, one, other) = (play(&first, &second), play(&first, &none), play(&none, &second));
+    let loudest = both.iter().fold(0.0f32, |m, y| m.max(y[0].abs()));
+    for (i, ((both, one), other)) in both.iter().zip(&one).zip(&other).enumerate() {
+        for ((both, one), other) in both.iter().zip(one).zip(other) {
+            let off = (both - one - other).abs();
+            assert!(off < 1e-3 * loudest, "sample {i}: {off} of {loudest}");
+        }
+    }
+    // (And the second player alone was heard: by the distance's delay.)
+    let due = n / 2 + (far(places[1], pair()[0].at) / SOUND * RATE) as usize;
+    assert!(other[..due - 2].iter().all(|y| *y == [0.0, 0.0]));
+    assert!(other[due - 2..due + 3].iter().any(|y| y[0] != 0.0));
+}
+
 /// "One that is no number is silence, and none is taken louder than a
 /// million"; a place that is no number is ignored.
 #[test]

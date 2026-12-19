@@ -53,8 +53,9 @@
 //! where a full set of images would outnumber those kept
 //! ([`Space::late_from`]). At the microphones it is a diffuse field: alike
 //! in both at low frequencies and unrelated at high, crossing over where
-//! the spacing is about a third of a wavelength; a cardioid hears a third
-//! of its power.
+//! the spacing is about a third of a wavelength (the reverb's two sides
+//! are unrelated; the right microphone is given the left's lows); a
+//! cardioid hears a third of its power.
 //!
 //! Its limits are the late reverb's: its highs cannot ring longer than its
 //! middle nor its lows more than twice as long, and a room deader than
@@ -65,7 +66,7 @@ use crate::filter::{Biquad, TINY};
 use crate::part::Part;
 use crate::reverb::Reverb;
 use crate::ring::Ring;
-use std::f32::consts::{FRAC_1_SQRT_2, LN_10, PI};
+use std::f32::consts::{LN_10, PI};
 
 /// The speed of sound (m/s).
 pub const SOUND: f32 = 343.0;
@@ -615,6 +616,9 @@ struct Source {
     /// Samples of its paths' glide left, and whether it is still walking.
     left: u32,
     walking: bool,
+    /// Samples of silence it has played in a row: past the longest path
+    /// its ring holds nothing, and its paths are not read.
+    still: usize,
 }
 
 impl Source {
@@ -735,11 +739,13 @@ struct Late {
     /// The level each band is sent in at, and their joining.
     gain: [f32; BANDS],
     feed: Join,
-    /// What the two sides have in common and what they differ by, each
-    /// through its shelf: together they are as alike as a diffuse field is
-    /// at two places.
-    mid: Shelf,
-    side: Shelf,
+    /// The left microphone hears one side of the reverb; the right hears
+    /// the other with its lows given way to the first's (as much of them
+    /// as `alike` says), so the two are as alike as a diffuse field is at
+    /// two places, and as loud.
+    alike: f32,
+    same: Pole,
+    other: Shelf,
     /// What each microphone's pattern hears of a diffuse field.
     level: [f32; 2],
     /// The decay times it was set to (s), and when it begins (s).
@@ -847,8 +853,9 @@ impl Late {
             reverb,
             gain,
             feed: Join::new(rate),
-            mid: Shelf::new(k, (0.5 * (1.0 + alike)).sqrt(), FRAC_1_SQRT_2),
-            side: Shelf::new(k, (0.5 * (1.0 - alike)).sqrt(), FRAC_1_SQRT_2),
+            alike,
+            same: Pole::new(rate, turn),
+            other: Shelf::new(k, (1.0 - alike * alike).sqrt(), 1.0),
             level: [a.diffuse.sqrt(), b.diffuse.sqrt()],
             decay,
             from: wait + begins,
@@ -859,21 +866,20 @@ impl Late {
     fn run(&mut self, x: f32) -> [f32; 2] {
         let fed = self.feed.run(self.gain.map(|g| g * x));
         let [u, v] = self.reverb.run([fed, fed]);
-        let same = self.mid.run((u + v) * FRAC_1_SQRT_2);
-        let other = self.side.run((u - v) * FRAC_1_SQRT_2);
+        let shared = self.alike * self.same.run(u) + self.other.run(v);
         let [left, right] = self.level;
-        [(same + other) * left, (same - other) * right]
+        [u * left, shared * right]
     }
 
     fn quiet(&self) -> bool {
-        self.reverb.quiet() && self.feed.quiet() && self.mid.s == 0.0 && self.side.s == 0.0
+        self.reverb.quiet() && self.feed.quiet() && self.same.s == 0.0 && self.other.s == 0.0
     }
 
     fn reset(&mut self) {
         self.reverb.reset();
         self.feed.reset();
-        self.mid.s = 0.0;
-        self.side.s = 0.0;
+        self.same.s = 0.0;
+        self.other.s = 0.0;
     }
 }
 
@@ -906,8 +912,9 @@ impl Heard {
 /// nothing. A player may be moved ([`Space::place`]): it walks there, and
 /// each of its paths glides to its new delay and level, so nothing clicks
 /// (and what it plays meanwhile is bent in pitch a little, as a moving
-/// player's is). Fed silence long enough, every part of it is exactly
-/// zero and it rests until something is played.
+/// player's is). A player silent for longer than the longest path costs
+/// nothing until it plays again. Fed silence long enough, every part of
+/// it is exactly zero and it rests until something is played.
 #[derive(Clone, Debug)]
 pub struct Space {
     room: Room,
@@ -974,6 +981,7 @@ impl Space {
                     taps: vec![Tap::default(); 2 * images.len()],
                     left: 0,
                     walking: false,
+                    still: usize::MAX,
                 };
                 source.lay(&lay, &images, &ears, None);
                 source
@@ -1148,9 +1156,23 @@ impl Space {
         let mut direct = [[0.0f32; BANDS]; 2];
         let mut early = [[0.0f32; BANDS]; 2];
         let mut all = 0.0;
+        let span = self.span;
         for (k, source) in self.sources.iter_mut().enumerate() {
             let v = clean(x.get(k).copied().unwrap_or(0.0));
             all += v;
+            if v == 0.0 {
+                if source.still > span {
+                    continue;
+                }
+                source.still += 1;
+            } else {
+                // (Its paths did not glide while they were not read.)
+                if source.still > span && source.left > 0 {
+                    source.taps.iter_mut().for_each(Tap::land);
+                    source.left = 0;
+                }
+                source.still = 0;
+            }
             source.ring.push(v);
             if source.left > 0 {
                 source.left -= 1;
@@ -1199,6 +1221,7 @@ impl Space {
     pub fn reset(&mut self) {
         for source in &mut self.sources {
             source.ring.clear();
+            source.still = usize::MAX;
             source.at = source.to;
             source.walking = false;
             source.lay(&self.lay, &self.images, &self.ears, None);
@@ -1227,14 +1250,16 @@ crate::restore_fields!(Source {
     to,
     taps,
     left,
-    walking
+    walking,
+    still
 });
 crate::restore_fields!(Late {
     reverb,
     gain,
     feed,
-    mid,
-    side,
+    alike,
+    same,
+    other,
     level,
     decay,
     from
