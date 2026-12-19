@@ -16,10 +16,13 @@
 //! ([`Kit::output`]): the kick's pair, the snare's, the hats', the toms',
 //! the cymbals', the hands'. [`KitAir::around`] wires a kit into one.
 //!
-//! **Level:** it has none of its own: fed a kit four times quieter it adds
-//! what it would have added, four times quieter. Put it before any fader
-//! all the same, so that a ride of one group's level is not taken for a
-//! softer stroke.
+//! **Level:** its recipe states the level of a full stroke where it is
+//! wired ([`KitAir::full`]: the peak of the kit's kick struck full, as it
+//! leaves the kit with its ports at rest; [`KitAir::of`] knows each
+//! kit's). The wires' tension is a share of that, so a ghost alone or a
+//! passage played softly buzzes less. A kit turned down before it should
+//! have its full stroke stated as far down (or it is heard as a kit played
+//! softly); put it before any fader.
 //!
 //! **Class:** an effect: a song made dry leaves it out, and the kit is the
 //! kit.
@@ -35,6 +38,12 @@ use song::{Activity, Class, NoNotes, Node, NodeRef, Prepare, Run, Shape, SongBui
 
 /// Its channels in, and out: a pair a group.
 const CHANNELS: u16 = 2 * PIECES as u16;
+
+/// The peak of each acoustic kit's kick struck full, as it leaves the kit
+/// (the middle of its pair): the stage kit's and the tight kit's. Measured
+/// (a law here holds them to the kits within a quarter).
+const STAGE_FULL: f32 = 0.71;
+const TIGHT_FULL: f32 = 0.71;
 
 /// The tight kit's heads (`crate::storm`): a higher kick and snare.
 const TIGHT: Tuning = Tuning {
@@ -71,8 +80,8 @@ impl KitAir {
     /// shells) nothing is shared, and what goes in comes out.
     pub fn of(kit: &Kit) -> KitAir {
         let air = match kit.preset.sound {
-            KitSound::Stage => KitAir::new(Tuning::STAGE),
-            KitSound::Tight => KitAir::new(TIGHT),
+            KitSound::Stage => KitAir::new(Tuning::STAGE).full(STAGE_FULL),
+            KitSound::Tight => KitAir::new(TIGHT).full(TIGHT_FULL),
             KitSound::Tr808 | KitSound::Tr909 => KitAir {
                 couplings: Couplings::NONE,
                 snares: false,
@@ -103,6 +112,27 @@ impl KitAir {
             },
             ..self
         }
+    }
+
+    /// The same air around a kit whose full stroke is `level` where the
+    /// air is wired (the peak of its kick struck full): what the wires'
+    /// tension is a share of.
+    pub fn full(self, level: f32) -> KitAir {
+        KitAir {
+            couplings: Couplings {
+                full: level,
+                ..self.couplings
+            },
+            ..self
+        }
+    }
+
+    /// Whether anything is shared in it: where nothing is (a drum
+    /// machine's), what goes in comes out to the bit, and a song may as
+    /// well leave it out.
+    pub fn shares(&self) -> bool {
+        let c = self.couplings;
+        c.wires > 0.0 || c.sympathy > 0.0 || c.common > 0.0
     }
 
     /// The same air, its pieces sharing as `couplings` says.
@@ -259,13 +289,20 @@ mod tests {
         assert!(shape.ports.is_empty() && shape.mods.is_empty());
         assert_eq!((shape.latency, shape.tail), (0, 0));
         assert_eq!(air.tuning, Tuning::STAGE);
-        assert_eq!(air.couplings, Couplings::KIT);
+        assert!(air.shares());
+        assert_eq!(
+            air.couplings,
+            Couplings {
+                full: STAGE_FULL,
+                ..Couplings::KIT
+            }
+        );
         let tight = KitAir::of(&Kit::new(kit::TIGHT));
         assert_eq!((tight.tuning.kick, tight.tuning.snare), (58.0, 230.0));
         for machine in [kit::TR808, kit::TR909] {
             let air = KitAir::of(&Kit::new(machine));
             assert_eq!(air.couplings, Couplings::NONE);
-            assert!(!air.snares);
+            assert!(!air.snares && !air.shares());
         }
         let up = air.tuned(12.0).tuning;
         assert_eq!(up.kick, 2.0 * Tuning::STAGE.kick);
@@ -274,6 +311,39 @@ mod tests {
         assert_ne!(air.seed, KitAir::of(&Kit::new(kit::STAGE).seed(7)).seed);
         for group in Group::ALL {
             assert_eq!(KitAir::pair(group), Kit::output(group));
+        }
+    }
+
+    /// The air knows how loud its kit is: the full stroke it states for
+    /// each acoustic kit is the peak of that kit's kick struck full (the
+    /// middle of its pair), within a quarter.
+    #[test]
+    fn the_air_states_its_kits_full_stroke() {
+        let peak_of = |preset: KitPreset, drum: Drum| {
+            let mut s = SongBuilder::new(map());
+            let k = s.add(Kit::new(preset));
+            let note = Note::new(Beat::ZERO, Beat::parts::<4>(1), Stroke::of(drum));
+            s.note(k, note.velocity(1.0).id(NoteId(1)));
+            let o = Kit::output(drum.group());
+            s.output(k, o, 0);
+            s.output(k, o + 1, 1);
+            let heard = render(&s.build().unwrap(), RATE as usize, 2).unwrap();
+            let (frames, _) = heard.as_chunks::<2>();
+            frames
+                .iter()
+                .fold(0.0f32, |m, [l, r]| m.max((0.5 * (l + r)).abs()))
+        };
+        let kits = [(kit::STAGE, STAGE_FULL), (kit::TIGHT, TIGHT_FULL)];
+        let peaks = kits.map(|(preset, _)| {
+            [Drum::Kick, Drum::Snare, Drum::HighTom].map(|drum| peak_of(preset, drum))
+        });
+        for ((preset, stated), [kick, ..]) in kits.into_iter().zip(peaks) {
+            assert_eq!(KitAir::of(&Kit::new(preset)).couplings.full, stated);
+            assert!(
+                stated > 0.8 * kick && stated < 1.25 * kick,
+                "{}: full stated {stated}; kick, snare and tom of each kit peak {peaks:?}",
+                preset.name
+            );
         }
     }
 
