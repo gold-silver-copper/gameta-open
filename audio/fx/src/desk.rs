@@ -28,10 +28,13 @@
 //! thing the desk rides is ridden once (a ride replaces what a track set,
 //! and a second ride is refused, in words: [`Ridden`]).
 
+use crate::stage::Stage;
 use crate::{
-    Band, Both, Ducker, Echo, Fx, Master, Room, Send, StereoDrive, StereoDriveDry, Utility, Width,
+    Band, Both, Ducker, Echo, Fx, HighPass, Master, Room, Send, StereoDrive, StereoDriveDry,
+    Utility, Width,
 };
 use dsp::MasterSettings;
+use dsp::space::{MOST_SOURCES, Mic, Room as Walls};
 use song::{Curve, Db, Kind, NodeRef, Pair, Seconds, SongBuilder};
 
 /// The corner under which a strip's low-mono leaves no side (Hz).
@@ -113,6 +116,39 @@ impl Default for Space {
     }
 }
 
+/// A room the band stands in ([`Stage`]), under the strips: the strips
+/// stay the direct sound, and a strip with a place ([`Track::place`]) sends
+/// to its player in the room, not to the reverb. The room returns its
+/// reflections and its tail (nothing of the players themselves: that, later
+/// by the distance, would comb against the strips), each player's send
+/// raised by its distance from the pair, so the room stands to a strip as
+/// it would to that player's direct sound.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Staged {
+    pub room: Walls,
+    /// The left microphone and the right.
+    pub mics: [Mic; 2],
+    /// How many surfaces a path is followed through (0 to 2).
+    pub order: u8,
+    /// The room's level (dB) against what the pair hears.
+    pub level: f32,
+}
+
+impl Staged {
+    /// A studio's live room (6 by 5 by 3 m) heard by a crossed pair a metre
+    /// from the wall behind it, 15 dB down: about as loud for one send as
+    /// the plain reverb is, for a player two and a half metres from the
+    /// pair.
+    pub fn live() -> Staged {
+        Staged {
+            room: Walls::LIVE,
+            mics: Mic::crossed([3.0, 1.0, 1.6], 0.17, 110.0),
+            order: 2,
+            level: -15.0,
+        }
+    }
+}
+
 /// One parametric band before width and pumping.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bell {
@@ -137,6 +173,11 @@ pub struct Track {
     /// Its sends after the fader (dB; none: no send).
     pub room: Option<f32>,
     pub echo: Option<f32>,
+    /// Where its player stands in the desk's stage (m across, away and
+    /// up), if the desk has one ([`Desk::staged`]): its room send goes to
+    /// that player, not to the reverb. On a desk with no stage, or past
+    /// the players a stage has, it says nothing.
+    pub place: Option<[f32; 3]>,
 }
 
 impl Track {
@@ -150,6 +191,7 @@ impl Track {
         width: 1.0,
         room: None,
         echo: None,
+        place: None,
     };
     /// A kick's or a bass's: low-mono, dry.
     pub const LOW: Track = Track {
@@ -222,6 +264,8 @@ pub struct Strip {
     fader: NodeRef<Fx<Utility>>,
     room: Option<NodeRef<Fx<Send>>>,
     echo: Option<NodeRef<Fx<Send>>>,
+    /// The input of the desk's stage its player stands at, if it has one.
+    place: Option<u16>,
     /// Whether its room and echo sends have been ridden.
     ridden: [bool; 2],
 }
@@ -245,6 +289,9 @@ pub struct Desk {
     /// ridden.
     returns: [bool; 2],
     decay: bool,
+    /// The room the band stands in and where each of its inputs' players
+    /// stands, on a desk that has one.
+    stage: Option<(NodeRef<Stage>, Vec<[f32; 3]>)>,
 }
 
 impl Strip {
@@ -350,7 +397,51 @@ impl Desk {
             tail: bus.pair(),
             returns: [false; 2],
             decay: false,
+            stage: None,
         }
+    }
+
+    /// The same desk with a room the band stands in ([`Staged`]): a player
+    /// at each of `places` (each once; past the most a room holds they are
+    /// left to the reverb), its return through a high-pass at `low_cut`
+    /// (Hz) where one is given, onto the room's return fader. With no
+    /// places it is the desk [`Desk::with_master`] makes, node for node;
+    /// with some, the stage's nodes come after all of those.
+    pub fn staged(
+        s: &mut SongBuilder,
+        space: Space,
+        settings: MasterSettings,
+        staged: Staged,
+        places: &[[f32; 3]],
+        low_cut: Option<f32>,
+    ) -> Desk {
+        let mut desk = Desk::with_master(s, space, settings);
+        if places.is_empty() {
+            return desk;
+        }
+        let places: Vec<[f32; 3]> = places.iter().copied().take(MOST_SOURCES).collect();
+        let stage = s.add(Stage {
+            room: staged.room,
+            mics: staged.mics,
+            places: places.clone(),
+            order: staged.order,
+            even: true,
+        });
+        let level = 10f32.powf(staged.level / 20.0);
+        s.bind(stage, Stage::DIRECT, Curve::constant(0.0));
+        s.bind(stage, Stage::EARLY, Curve::constant(level));
+        s.bind(stage, Stage::LATE, Curve::constant(level));
+        let sound = match low_cut {
+            Some(hz) => {
+                let cut = s.add(HighPass::new());
+                s.bind(cut, HighPass::CUTOFF, Curve::constant(hz));
+                s.chain(stage.pair(), cut)
+            }
+            None => stage.pair(),
+        };
+        s.wire(sound, desk.room_return.pair());
+        desk.stage = Some((stage, places));
+        desk
     }
 
     /// The strip for `from` (a mono source gives one output twice), onto the
@@ -408,12 +499,17 @@ impl Desk {
         s.bind(fader, Utility::BALANCE, Curve::constant(track.pan));
         s.wire(sound, fader.pair());
         s.wire(fader.pair(), self.bus.pair());
+        let place = track.place.and_then(|at| {
+            let (_, places) = self.stage.as_ref()?;
+            u16::try_from(places.iter().position(|p| *p == at)?).ok()
+        });
         let mut strip = Strip {
             mono,
             duck,
             fader,
             room: None,
             echo: None,
+            place,
             ridden: [false; 2],
         };
         for (bus, level) in [(Bus::Room, track.room), (Bus::Echo, track.echo)] {
@@ -440,9 +536,14 @@ impl Desk {
             None => {
                 let send = s.add(Send::new());
                 s.wire(strip.fader.pair(), send.pair());
-                match bus {
-                    Bus::Room => s.wire(send.pair(), self.room.pair()),
-                    Bus::Echo => s.wire(send.pair(), self.echo.pair()),
+                match (bus, strip.place, &self.stage) {
+                    // (Both sides of the send into its player's one input.)
+                    (Bus::Room, Some(player), Some((stage, _))) => {
+                        s.audio(send, 0, *stage, player);
+                        s.audio(send, 1, *stage, player);
+                    }
+                    (Bus::Room, ..) => s.wire(send.pair(), self.room.pair()),
+                    (Bus::Echo, ..) => s.wire(send.pair(), self.echo.pair()),
                 }
                 *slot = Some(send);
                 send

@@ -571,6 +571,16 @@ impl World {
         }
     }
 
+    /// The room the band stands in under its strips: a studio's live room
+    /// for every world but blackgaze, whose six seconds no live room rings
+    /// (it keeps the long reverb, and nothing stands anywhere).
+    pub(super) fn stage(self) -> Option<fx::desk::Staged> {
+        match self {
+            World::Gaze => None,
+            _ => Some(fx::desk::Staged::live()),
+        }
+    }
+
     /// Whether the sub glides into each next note (the witch 808).
     pub(super) fn glides(self) -> bool {
         matches!(self, World::Witch | World::Raggacore | World::Neurofunk)
