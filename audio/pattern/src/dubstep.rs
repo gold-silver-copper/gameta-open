@@ -793,7 +793,7 @@ fn air(
     for b in 0..bars {
         let when = |step| s.sixteenth(16 * b + step);
         let at = when(0)?;
-        let (root, chord) = match (b / 2 + pass) % 4 {
+        let (root, chord): (i32, _) = match (b / 2 + pass) % 4 {
             _ if tail && b >= bars - 2 => (0, [0, 3, 7, 14]),
             1 => (-4, [0, 4, 7, 11]),
             2 => (5, [-5, 0, 3, 10]),
@@ -828,7 +828,10 @@ fn air(
             });
         }
         let answer = b % 2 == 1 && !tail;
-        bass.push(growl(at, Q::ratio::<1, 2>(), key + root, 0.7, None, -4.0)?);
+        // The VI below a low tonic can leave the wub's compass. Take
+        // it above the tonic while keeping the pad's close voicing.
+        let sub = key + root.rem_euclid(12);
+        bass.push(growl(at, Q::ratio::<1, 2>(), sub, 0.7, None, -4.0)?);
         if answer {
             bass.push(growl(when(8)?, Q::ratio::<1, 2>(), key + reply, 0.65, None, -5.0)?);
         }
