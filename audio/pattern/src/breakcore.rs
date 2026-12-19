@@ -4235,6 +4235,12 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         Some(b) => Some(chop(t, b, 5, None)?),
         None => None,
     };
+    // (What each drummer's body did, to be said with what was drawn.)
+    let bodies = [
+        lead.body.clone(),
+        other.body.clone(),
+        third.as_ref().map_or("none".to_string(), |b| b.body.clone()),
+    ];
     let (lead_bars, other_bars) = (lead.family.length() as i64, other.family.length() as i64);
     let struck = |b: &Break, mark: Mark| {
         Cutter {
@@ -6366,12 +6372,10 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     );
     score.drew("lead break", format!("{lf:?}"));
     score.drew("other break", format!("{of:?}"));
-    score.drew("lead body", lead.body.clone());
-    score.drew("other body", other.body.clone());
-    score.drew(
-        "third body",
-        third.as_ref().map_or("none".to_string(), |b| b.body.clone()),
-    );
+    let [lead_body, other_body, third_body] = bodies;
+    score.drew("lead body", lead_body);
+    score.drew("other body", other_body);
+    score.drew("third body", third_body);
     score.drew(
         "third break",
         third_family.map_or("none".to_string(), |f| format!("{f:?}")),
