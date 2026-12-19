@@ -127,6 +127,14 @@ impl KitAir {
         }
     }
 
+    /// Whether anything is shared in it: where nothing is (a drum
+    /// machine's), what goes in comes out to the bit, and a song may as
+    /// well leave it out.
+    pub fn shares(&self) -> bool {
+        let c = self.couplings;
+        c.wires > 0.0 || c.sympathy > 0.0 || c.common > 0.0
+    }
+
     /// The same air, its pieces sharing as `couplings` says.
     pub fn sharing(self, couplings: Couplings) -> KitAir {
         KitAir { couplings, ..self }
@@ -281,6 +289,7 @@ mod tests {
         assert!(shape.ports.is_empty() && shape.mods.is_empty());
         assert_eq!((shape.latency, shape.tail), (0, 0));
         assert_eq!(air.tuning, Tuning::STAGE);
+        assert!(air.shares());
         assert_eq!(
             air.couplings,
             Couplings {
@@ -293,7 +302,7 @@ mod tests {
         for machine in [kit::TR808, kit::TR909] {
             let air = KitAir::of(&Kit::new(machine));
             assert_eq!(air.couplings, Couplings::NONE);
-            assert!(!air.snares);
+            assert!(!air.snares && !air.shares());
         }
         let up = air.tuned(12.0).tuning;
         assert_eq!(up.kick, 2.0 * Tuning::STAGE.kick);
