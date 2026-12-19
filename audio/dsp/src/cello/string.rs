@@ -354,7 +354,7 @@ impl Str {
         // Where the string ends for the twist: its nearest firm finger.
         let mut far = self.nut;
         for s in stops {
-            if s.firm > 0.0 {
+            if s.firm > 0.0 && s.at.is_finite() {
                 let firm = s.firm.min(1.0);
                 // (A finger pressing harder holds much more: its damping
                 // by the square.)

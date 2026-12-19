@@ -7,6 +7,7 @@
 mod basics;
 mod bowed;
 mod brass;
+mod cello;
 mod drums;
 mod dynamics;
 mod effects;

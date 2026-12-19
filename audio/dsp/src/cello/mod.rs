@@ -222,6 +222,19 @@ impl Cello {
 
     /// One sample: what two microphones hear.
     pub fn run(&mut self, bow: &Bow, hand: &Hand) -> [f32; EARS] {
+        // (A bow that is nowhere is off the strings; one that asks for
+        // more than an arm has is held to an arm's most.)
+        let whole = [bow.speed, bow.force, bow.place, bow.angle, bow.along, bow.flat];
+        let bow = if whole.iter().all(|v| v.is_finite()) {
+            Bow {
+                speed: bow.speed.clamp(-4.0, 4.0),
+                force: bow.force.clamp(0.0, 40.0),
+                place: bow.place.clamp(0.01, 0.3),
+                ..*bow
+            }
+        } else {
+            Bow::UP
+        };
         let weight = Cello::weight(bow.angle, bow.force);
         let a = bow.along.clamp(0.03, HAIR - 0.03);
         let spring = HAIR_EA * (1.0 / a + 1.0 / (HAIR - a));

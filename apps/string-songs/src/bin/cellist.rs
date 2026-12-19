@@ -4,7 +4,7 @@
 //! bridge and a body.
 //!
 //! ```text
-//! cellist [OUT.wav] [--bars N]
+//! cellist [OUT.wav] [--bars N] [--rehearse TIMES] [--dry] [--report] [--plan] [--ear]
 //! ```
 
 use std::process::ExitCode;
@@ -17,6 +17,9 @@ use string_songs::bach::{BARS, CHORD, I, level, loud, times};
 /// The cello's own rate: twice the file's.
 const OVER: usize = 2;
 const RATE: f32 = dsp::SR;
+/// The room: how long it rings (seconds), its size, and how much of it
+/// the microphones hear beside the cello itself (dB).
+const ROOM: (f32, f32, f32) = (1.3, 0.8, -9.0);
 
 /// The piece as the score has it, for the cellist to read.
 fn asks(bars: usize) -> Vec<Ask> {
@@ -176,6 +179,17 @@ fn main() -> ExitCode {
     }
     if report {
         played(&asks, cellist.lies(), &felt);
+    }
+    // The room the microphones stand in: small, and heard a little.
+    if !args.iter().any(|a| a == "--dry") {
+        let mut room = dsp::reverb::Reverb::with_room(RATE, ROOM.0, ROOM.1);
+        let send = 10f32.powf(ROOM.2 / 20.0);
+        for pair in samples.chunks_exact_mut(2) {
+            if let [l, r] = pair {
+                let [wl, wr] = dsp::Part::run(&mut room, [*l, *r]);
+                (*l, *r) = (*l + send * wl, *r + send * wr);
+            }
+        }
     }
     let peak = samples.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-9);
     for s in &mut samples {

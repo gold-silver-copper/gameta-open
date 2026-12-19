@@ -276,6 +276,79 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    if std::env::args().any(|a| a == "--scale") {
+        use dsp::cello::{Ask, Cellist};
+        let scale: Vec<Ask> = [50.0f32, 52.0, 54.0, 55.0, 57.0, 59.0, 61.0, 62.0].iter().enumerate().map(|(i, p)| Ask::new(0.3 * i as f64 + 0.1, 0.3, *p)).collect();
+        let (mut cellist, _) = Cellist::rehearsed(RATE, 1, &scale, 1);
+        let lies = cellist.lies().to_vec();
+        let frames = (cellist.ends() * f64::from(RATE)) as usize;
+        let mut felt = vec![Vec::new(); 4];
+        for _ in 0..frames {
+            cellist.run();
+            for (s, f) in felt.iter_mut().enumerate() {
+                let (_, slip, pull) = cellist.cello().felt(s);
+                f.push((pull, slip != 0.0));
+            }
+        }
+        for (a, l) in scale.iter().zip(&lies) {
+            let (from, to) = ((a.at + 0.5 * a.len) as f32, (a.at + a.len - 0.01) as f32);
+            let part = felt.get(usize::from(l.string)).and_then(|f| f.get((from * RATE) as usize..(to * RATE) as usize)).unwrap_or(&[]);
+            let pull: Vec<f32> = part.iter().map(|f| f.0).collect();
+            let slid: Vec<bool> = part.iter().map(|f| f.1).collect();
+            let want = dsp::hz(a.pitch);
+            let got = pitch(&pull, want);
+            println!("   {} on string {} finger {}: {:+.1} cents, one slip {}", a.pitch, l.string, l.finger, 1200.0 * (got / want).log2(), dsp::cello::one_slip(&slid, RATE / got));
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    if std::env::args().any(|a| a == "--laws") {
+        println!("8. What the tests will ask");
+        for string in 0..4usize {
+            for up in [0.0f32, 4.0, 7.0] {
+                let hz = Cello::open(string) * 2f32.powf(up / 12.0);
+                let z = [1.44f32, 1.0, 0.67, 0.56].get(string).copied().unwrap_or(1.0);
+                let w = 1.1 * z * 0.25 * 2f32.powf(-up / 12.0) / 0.105;
+                let mut cello = Cello::new(RATE, 1);
+                let take = stroke(&mut cello, string, hz, bow(string as f32, w, 0.25, 0.105), 1.2);
+                let got = pitch(tail(&take.pull, 0.3), hz);
+                println!("   string {string} +{up}: {w:.2} N, one slip {}, {:+.1} cents", dsp::cello::one_slip(tail(&take.slips, 0.3), RATE / got), 1200.0 * (got / hz).log2());
+            }
+        }
+        for w in [0.03f32, 0.06, 9.0, 14.0] {
+            let hz = Cello::open(2);
+            let mut cello = Cello::new(RATE, 1);
+            let take = stroke(&mut cello, 2, hz, bow(2.0, w, 0.2, 0.11), 1.0);
+            let got = pitch(tail(&take.pull, 0.3), hz);
+            println!("   D open {w} N: one slip {}, {:+.1} cents", dsp::cello::one_slip(tail(&take.slips, 0.3), RATE / hz), 1200.0 * (got / hz).log2());
+        }
+        for (name, string, hz) in [("G3 on the D string", 2usize, 196.0f32), ("F#3 on the D string", 2, 185.0), ("D4 on the A string", 3, 293.66), ("C#4 on the A string", 3, 277.18)] {
+            let mut cello = Cello::new(RATE, 1);
+            let z = [1.44f32, 1.0, 0.67, 0.56].get(string).copied().unwrap_or(1.0);
+            let take = stroke(&mut cello, string, hz, bow(string as f32, 1.1 * z * 0.25 * Cello::open(string) / hz / 0.105, 0.25, 0.105), 1.0);
+            let level = rms(&tail(&take.heard, 0.3).iter().map(|h| h[0]).collect::<Vec<_>>());
+            let mut rest = Vec::new();
+            let mut hand = Hand::OFF;
+            if let Some(stop) = hand.stops.get_mut(string).and_then(|s| s.first_mut()) {
+                *stop = Stop { at: cello.stop(string, hz), firm: 1.0 };
+            }
+            for i in 0..(1.5 * RATE) as usize {
+                // (The bow lifts; the finger damps its string for 50 ms, then lifts.)
+                if i == (0.05 * RATE) as usize {
+                    hand = Hand::OFF;
+                }
+                if let Some(stop) = hand.stops.get_mut(string).and_then(|s| s.first_mut()).filter(|_| i < (0.05 * RATE) as usize) {
+                    stop.firm = 0.3;
+                }
+                rest.push(cello.run(&Bow::UP, &hand)[0]);
+            }
+            let part = |from: f32, to: f32| 20.0 * (rms(rest.get((from * RATE) as usize..(to * RATE) as usize).unwrap_or(&[])) / level).log10();
+            let steps: Vec<f32> = (0..14).map(|k| part(0.1 * k as f32 + 0.1, 0.1 * k as f32 + 0.2)).collect();
+            println!("   {name}: left after the bow, each tenth of a second (dB): {steps:.1?}");
+        }
+        return ExitCode::SUCCESS;
+    }
+
     println!("3. The bridge under the G string: how readily it moves (mm/s a newton)");
     let cello = Cello::new(RATE, 1);
     for hz in [80.0f32, 98.0, 120.0, 150.0, 172.0, 185.0, 192.0, 200.0, 224.0, 263.0, 400.0, 800.0, 1600.0, 3200.0] {
