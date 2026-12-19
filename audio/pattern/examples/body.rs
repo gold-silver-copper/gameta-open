@@ -219,7 +219,8 @@ fn report(name: &str, drummer: &Drummer, strokes: &[Stroke], bpm: f64, full: boo
             let [l0, l1, l2] = s.loud;
             let [o0, o1, o2] = s.off.map(|x| 1000.0 * x);
             println!(
-                "    {}: {} strokes, loud {l0:.2}/{l1:.2}/{l2:.2}, late {o0:+.1}/{o1:+.1}/{o2:+.1} ms",
+                "    {}: {} strokes, loud {l0:.2}/{l1:.2}/{l2:.2}, \
+                 late {o0:+.1}/{o1:+.1}/{o2:+.1} ms",
                 limb.name(),
                 s.strokes
             );
@@ -238,11 +239,14 @@ fn main() {
         ..drummer.clone()
     };
     println!(
-        "drummer {seed}: leads {:?}, weak hand {:.2} as loud and {:.1} ms behind, feet {:+.1} ms, \
+        "drummer {seed}: leads {:?}, weak hand {:.2} as loud and {:.1} ms behind, soft strokes \
+         to {:.2} under, backbeat {:.1} ms back, feet {:+.1} ms, \
          unsteady {:.1} ms, stamina {:.2}, ghosts {:.2}, drags {:.2}",
         drummer.lead,
         drummer.weak,
         1000.0 * drummer.drag,
+        drummer.shade,
+        1000.0 * drummer.back,
         1000.0 * drummer.push,
         1000.0 * drummer.steady,
         drummer.stamina,
@@ -340,7 +344,8 @@ fn main() {
         let added = |p: &Performance| p.played.iter().filter(|x| x.from.is_none()).count();
         println!(
             "= {name} {bpm:.0}: the same twice: {}; drummers {seed} and {}: {both} strokes played \
-             by both, {limbs} by another limb, loudness apart {:.3} in the mean, lateness {:.1} ms; \
+             by both, {limbs} by another limb, loudness apart {:.3} in the mean, \
+             lateness {:.1} ms; \
              added {} and {}; left out {} and {}",
             one == again,
             seed + 1,

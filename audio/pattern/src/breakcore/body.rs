@@ -23,7 +23,8 @@
 //!   off, the weak hand is a little under the leading one;
 //! - timing follows the motion: a far reach lands a hair late, two hands
 //!   on one drum land a flam apart, the weak hand drags, each drummer
-//!   leans on the sixteenths of the beat in a way of his own;
+//!   leans on the sixteenths of the beat and lays the backbeat back in a
+//!   way of his own;
 //! - where the weak hand has time and the drummer likes to, it adds
 //!   ghosts between the written strokes, some of them doubled into a drag;
 //! - over a long fast passage the limbs tire: slower, softer, later.
@@ -76,9 +77,11 @@ pub const LIFT: f64 = 2.0;
 /// (seconds). (A guess, with [`LIFT`].)
 pub const TURN: f64 = 0.045;
 /// How long a pedal's beater takes to turn round, and how much longer the
-/// loudest kick needs to be swung than the softest (seconds). (Guesses.)
-pub const FOOT_TURN: f64 = 0.060;
-pub const FOOT_SWING: f64 = 0.120;
+/// loudest kick needs to be swung than the softest (seconds). (Guesses,
+/// set so that the second kick of a double a tenth of a second after the
+/// first comes out at four fifths of a full one.)
+pub const FOOT_TURN: f64 = 0.050;
+pub const FOOT_SWING: f64 = 0.080;
 /// How fast a stick's tip crosses the kit from one piece to another
 /// (metres a second, start to stop), and how long it takes to settle over
 /// the piece it arrives at (seconds). (Guesses: a fill down the toms in
@@ -361,6 +364,12 @@ pub struct Drummer {
     pub drags: f64,
     /// How loud the weak hand is beside the leading one (a share).
     pub weak: f64,
+    /// How far under the page it plays what is written soft: a stroke
+    /// written at nothing is played this share under, an accent as
+    /// written (0: as the page has it; a drummer's own dynamic range).
+    pub shade: f64,
+    /// How far it lays an accented snare back (seconds).
+    pub back: f64,
     /// How far behind the weak hand lands, and how far the feet land
     /// behind (or, negative, ahead of) the hands (seconds).
     pub drag: f64,
@@ -403,6 +412,8 @@ impl Drummer {
             steady: 0.001 + 0.002 * draw(7),
             lean: [8, 9, 10, 11].map(|salt| 0.003 * (draw(salt) - 0.5)),
             stamina: 0.8 + 0.4 * draw(12),
+            back: 0.008 * draw(13),
+            shade: 0.3 * draw(14),
             slow: [1.0; 4],
             body: true,
         }
@@ -845,7 +856,8 @@ impl Drummer {
                 (false, false) => self.weak,
             };
             let hand = 1.0 + 0.03 * (2.0 * unit(self.seed, k, 1) - 1.0);
-            let loud = n.loud.min(cap) * share * (1.0 - TIRED_LOUD * n.tired) * hand;
+            let shade = 1.0 - self.shade.clamp(0.0, 1.0) * (1.0 - n.loud);
+            let loud = n.loud.min(cap) * shade * share * (1.0 - TIRED_LOUD * n.tired) * hand;
             let loud = loud.clamp(0.02, 1.0);
             // When: where it was aimed, the drummer's lean on that
             // sixteenth, the weak hand's drag, tiredness, the reach.
@@ -880,6 +892,8 @@ impl Drummer {
             });
             if grace {
                 off -= FLAM.min(0.3 * six);
+            } else if piece == Drum::Snare && n.loud >= ACCENT {
+                off += self.back;
             }
             let mut at = n.at + off.clamp(-LATE_BOUND, LATE_BOUND);
             // (Unsteadiness never brings a limb's strokes closer than the
@@ -959,7 +973,8 @@ impl Drummer {
             let k = (step as u64).wrapping_mul(4096).wrapping_add(15);
             // (A ghost falls between the beats more than on them.)
             let liking = self.ghosts * if step.rem_euclid(2) == 1 { 1.0 } else { 0.3 };
-            let written = (strokes.iter()).any(|s| s.step == step && together(s.piece, Drum::Snare));
+            let written = (strokes.iter())
+                .any(|s| s.step == step && together(s.piece, Drum::Snare));
             if written || unit(self.seed, k, 7) >= liking {
                 continue;
             }
@@ -1367,8 +1382,9 @@ mod tests {
     }
 
     /// What is written and playable is all played: a rock beat at 120
-    /// comes out whole, within a hundredth of a second of the grid, the
-    /// leading hand on the hat.
+    /// comes out whole, within a hundredth of a second of the grid (the
+    /// backbeat as far back as the drummer lays it), the leading hand on
+    /// the hat.
     #[test]
     fn a_rock_beat_is_played_as_written() {
         let strokes = rock(4);
@@ -1378,7 +1394,12 @@ mod tests {
             assert!(p.dropped.is_empty(), "seed {seed} dropped {:?}", p.dropped);
             assert_eq!(p.played.len(), strokes.len());
             for x in &p.played {
-                assert!(x.off.abs() < 0.010, "seed {seed}: {} s off the grid", x.off);
+                let near = if x.piece == Drum::Snare {
+                    0.010 + drummer.back
+                } else {
+                    0.010
+                };
+                assert!(x.off.abs() < near, "seed {seed}: {} s off the grid", x.off);
                 assert!(x.loud > 0.3 && x.loud <= 1.0);
                 if x.piece == Drum::Hat {
                     assert_eq!(x.limb, drummer.limb(false, true));
