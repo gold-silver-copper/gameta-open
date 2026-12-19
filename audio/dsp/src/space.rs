@@ -70,8 +70,8 @@
 //! room that size add in step: the formula counts them as if they did
 //! not), and what arrives either side of where the tail takes over is
 //! within 3 dB of it at every one of those places. A booth (2 by 1.5 by
-//! 2.2 m, a mean free path of 1.2 m) is past that: 5 dB at the join, and
-//! its lows up to 11 dB over (it is smaller than the waves). Rooms with a
+//! 2.2 m, a mean free path of 1.2 m) is past that: 7 dB at the join, and
+//! its lows up to 12 dB over (it is smaller than the waves). Rooms with a
 //! mean free path of 2.9 m and over are inside the laws; between, nothing
 //! is promised.
 //!

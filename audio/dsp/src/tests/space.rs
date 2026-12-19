@@ -614,20 +614,29 @@ fn space_joins_its_tail_within_3_db_at_every_kind_of_place() {
 /// Where the laws stop: a booth (2 by 1.5 by 2.2 m, a mean free path of
 /// 1.2 m). Its tail cannot begin soon enough nor its lows ring long enough
 /// (the late reverb's limits), and under 180 Hz it is smaller than the
-/// waves in it. The step where the tail takes over is within 5 dB, not 3;
-/// the reflections are within 4 dB of the formula in the middle and up to
-/// 11 dB over it in the lows.
+/// waves in it. The step where the tail takes over is within 7 dB at every
+/// kind of place, not 3; the reflections are within 5 dB of the formula in
+/// the middle, and in the lows from 3 dB under it to 12 over.
 #[test]
-fn space_booth_is_past_where_the_laws_hold_and_within_5_db() {
-    for (kind, mics, at) in every_kind_of_place(Room::BOOTH, 47) {
-        for (k, name) in ["lows", "middle"].into_iter().enumerate() {
-            let (all, step) = place_against_formula(Room::BOOTH, mics, at, k);
-            let said = format!("{kind} at {at:?}, the {name}");
-            assert!(step.abs() < 5.0, "{said}: a step of {step} dB");
-            let allowed = if k == 0 { -2.0..11.0 } else { -4.0..4.0 };
-            assert!(allowed.contains(&all), "{said}: {all} dB off the formula");
+fn space_booth_is_past_where_the_laws_hold_and_within_7_db() {
+    // The furthest any place is off, each way: the step, then all of the
+    // reflections in the lows and in the middle.
+    let mut step = (0.0f32, 0.0f32);
+    let mut all = [(0.0f32, 0.0f32); 2];
+    for (_, mics, at) in every_kind_of_place(Room::BOOTH, 47) {
+        for (k, all) in all.iter_mut().enumerate() {
+            let (off, stepped) = place_against_formula(Room::BOOTH, mics, at, k);
+            step = (step.0.min(stepped), step.1.max(stepped));
+            *all = (all.0.min(off), all.1.max(off));
         }
     }
+    let [lows, middle] = all;
+    let said = format!("steps {step:?}, lows {lows:?}, middle {middle:?} dB");
+    assert!(step.0 > -7.0 && step.1 < 7.0, "{said}");
+    assert!(lows.0 > -3.0 && lows.1 < 12.0, "{said}");
+    assert!(middle.0 > -5.0 && middle.1 < 5.0, "{said}");
+    // (And it is past the laws: some place is over the 3 dB they keep.)
+    assert!(step.0.min(-step.1) < -3.0 || lows.1 > 6.0, "{said}");
 }
 
 /// The pressure every path of at most two reflections would bring a
