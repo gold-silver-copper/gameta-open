@@ -150,9 +150,8 @@ fn nothing_allocates_while_the_kit_rings() {
             });
             assert_no_alloc::violation_count() - before
         };
-        // (Another test shows that the count counts, by allocating once
-        // where it may not: if that fell in this run, the next is clean.)
-        assert!(played() == 0 || played() == 0, "{rate}: it allocated");
+        // (From its first sample: nothing waits to be made on first use.)
+        assert_eq!(played(), 0, "{rate}: it allocated");
         assert!(sum.is_finite());
     }
 }
@@ -279,24 +278,83 @@ fn a_kicks_buzz_is_twenty_to_thirty_decibels_under_a_snare_stroke() {
 }
 
 /// The buzz follows the motion: a kick twice as hard makes more of it
-/// (and twice as hard again, more again); a head moved by less than the
-/// wires' rest throws nothing, so nothing at all is heard of them, while
-/// the same tone four times the size is.
+/// (and twice as hard again, more again).
 #[test]
-fn the_buzz_follows_the_motion_and_there_is_none_under_the_threshold() {
+fn the_buzz_follows_the_motion() {
     for rate in RATES {
         let (soft, middle, hard) = (buzz(rate, 0.25), buzz(rate, 0.5), buzz(rate, 1.0));
         assert!(
             soft > 0.0 && middle > 1.5 * soft && hard > 1.5 * middle,
             "{rate}: {soft} {middle} {hard}"
         );
+    }
+}
 
-        let snare = Tuning::STAGE.snare;
-        // What is heard of the wires, and how many strands ever flew.
-        let heard = |level: f32| {
+/// A kit has no level of its own: the same stroke four times quieter
+/// makes the same buzz four times quieter (as loud against its stroke,
+/// within half a decibel: a kit trimmed 12 dB down still buzzes), and at
+/// any other size, down to a twentieth, within 3 dB.
+#[test]
+fn a_quieter_kit_buzzes_as_much_against_itself() {
+    for rate in RATES {
+        let full = buzz(rate, 1.0);
+        for (by, within) in [(0.25f32, 0.5f32), (0.3, 3.0), (0.05, 3.0)] {
+            let moved = 10.0 * (buzz(rate, by) / (by * by * full)).log10();
+            assert!(
+                moved.abs() <= within,
+                "{rate}: {by} of the kit buzzes {moved} dB otherwise against itself"
+            );
+        }
+    }
+}
+
+/// A ghost note buzzes less, not never: a kick a tenth as loud as the
+/// one before it in the bar still throws the wires, and less than a tenth
+/// as far (its buzz is more than 20 dB under the loud one's).
+#[test]
+fn a_ghost_note_buzzes_a_little() {
+    for rate in RATES {
+        let mut body = wires_only(rate);
+        let loud = play(&mut body, rate, Piece::Kick, &thump(rate, 1.0, 0.4), 0.0);
+        let ghost = play(&mut body, rate, Piece::Kick, &thump(rate, 0.1, 0.4), 0.0);
+        let (loud, ghost) = (
+            wires_band(&on(&loud, Piece::Snare), rate),
+            wires_band(&on(&ghost, Piece::Snare), rate),
+        );
+        assert!(
+            ghost > 0.0 && ghost < 0.01 * loud,
+            "{rate}: a ghost buzzes {ghost} after {loud}"
+        );
+    }
+}
+
+/// The wires' rest is an edge: a head that pulls away by nine tenths of
+/// it at the most throws nothing, so nothing at all is heard of them and
+/// no strand ever leaves; one that pulls away by a fifth more than it
+/// does. (The rest is a share of the loudest stroke remembered: here the
+/// tone's own start.)
+#[test]
+fn the_wires_rest_is_an_edge() {
+    for rate in RATES {
+        let tone = burst(rate, Tuning::STAGE.snare, 0.2, 0.5, 0.5);
+        // The most the head pulls away, against the level remembered.
+        let mut body = wires_only(rate);
+        body.snares(false);
+        let mut most = 0.0f32;
+        for x in &tone {
+            body.run([*x, 0.0, 0.0, 0.0, 0.0, 0.0]);
+            most = most.max(-body.rings()[Head::Bottom as usize] / body.level());
+        }
+        assert!(most > 0.1 && most < 2.0, "{rate}: the head pulls {most}");
+        // What is heard of the wires, and how many strands ever flew, with
+        // their rest that many times what the head reaches.
+        let heard = |share: f32| {
             let mut body = wires_only(rate);
+            body.set(Couplings {
+                rest: most / share,
+                ..body.couplings()
+            });
             let mut flew = 0;
-            let tone = burst(rate, snare, 0.2, level, 0.5);
             let out: Vec<f32> = tone
                 .iter()
                 .map(|x| {
@@ -307,10 +365,49 @@ fn the_buzz_follows_the_motion_and_there_is_none_under_the_threshold() {
                 .collect();
             (peak(&out), flew)
         };
-        assert_eq!(heard(0.5 * WIRES_REST), (0.0, 0), "{rate}: a buzz at rest");
-        let (over, flew) = heard(4.0 * WIRES_REST);
-        assert!(over > 0.0 && flew > 0, "{rate}: no buzz over it");
+        assert_eq!(heard(0.9), (0.0, 0), "{rate}: a buzz under the rest");
+        let (over, flew) = heard(1.2);
+        assert!(over > 0.0 && flew > 0, "{rate}: no buzz over the rest");
     }
+}
+
+/// A cymbal does not set the wires off: the crate's own hat, struck full
+/// and alone, throws no strand, and nothing is heard of the wires.
+#[test]
+fn a_hat_alone_throws_no_wires() {
+    for rate in RATES {
+        let mut hat = crate::Cymbal::hat(rate, 8);
+        hat.hit(1.0);
+        let hat = take((0.5 * rate) as usize, || hat.run());
+        let mut body = wires_only(rate);
+        let mut flew = 0;
+        for x in &hat {
+            let out = body.run([0.0, 0.0, *x, 0.0, 0.0, 0.0]);
+            flew += body.flying();
+            assert_eq!(out[Piece::Snare as usize], 0.0, "{rate}: a hat buzzed");
+        }
+        assert_eq!(flew, 0, "{rate}: a hat threw a strand");
+    }
+}
+
+/// The kit remembers how hard it was played while anything in it moves,
+/// and not after: the level rises with a stroke at once, falls slowly,
+/// and is nothing once the kit is at rest.
+#[test]
+fn the_kit_remembers_its_loudest_stroke_while_it_moves() {
+    let rate = RATE;
+    let mut body = KitBody::new(rate, Tuning::STAGE, 3);
+    assert_eq!(body.level(), 0.0);
+    let kick = thump(rate, 0.8, 0.3);
+    play(&mut body, rate, Piece::Kick, &kick, 0.0);
+    let struck = body.level();
+    assert!(struck > 0.85 * peak(&kick) && struck <= peak(&kick), "{struck}");
+    play(&mut body, rate, Piece::Hats, &wash(rate, 0.05, 0.2, 0.5), 0.0);
+    let later = body.level();
+    assert!(later < struck && later > 0.7 * struck, "{later} after {struck}");
+    play(&mut body, rate, Piece::Kick, &[], 12.0);
+    assert!(body.quiet());
+    assert_eq!(body.level(), 0.0);
 }
 
 /// Nobody wrote which drum sets the wires off: a tom tuned near the

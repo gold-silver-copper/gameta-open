@@ -11,7 +11,7 @@
 //! `--fault loud` makes the wires ten times too loud; `--fault loose` lets
 //! them leave the head at a hundredth of the motion: each breaks a bound.
 
-use dsp::kitbody::{Couplings, HEADS, Head, KitBody, PIECES, Piece, Tuning, WIRES_REST};
+use dsp::kitbody::{Couplings, HEADS, Head, KitBody, PIECES, Piece, Tuning};
 use dsp::measure::{band_power, peak, power};
 use dsp::{Cymbal, Drum, DrumTone, Kick};
 use std::f32::consts::TAU;
@@ -114,6 +114,8 @@ fn thump(rate: f32, level: f32, seconds: f32) -> Vec<f32> {
 struct Played {
     added: Vec<[f32; PIECES]>,
     rings: Vec<[f32; HEADS]>,
+    /// The loudest stroke the kit remembered, a sample each.
+    levels: Vec<f32>,
 }
 
 impl Played {
@@ -122,6 +124,17 @@ impl Played {
             .iter()
             .map(|a| a.get(piece as usize).copied().unwrap_or(0.0))
             .collect()
+    }
+
+    /// The most the snare's lower head pulled away from the wires, as a
+    /// share of the level the kit remembered then: what their rest is a
+    /// share of.
+    fn pull(&self) -> f32 {
+        self.ring(Head::Bottom)
+            .iter()
+            .zip(&self.levels)
+            .filter(|(_, level)| **level > 0.0)
+            .fold(0.0f32, |m, (head, level)| m.max(-head / level))
     }
 
     fn ring(&self, head: Head) -> Vec<f32> {
@@ -138,6 +151,7 @@ fn play(body: &mut KitBody, rate: f32, piece: Piece, sound: &[f32], tail: f32) -
     let mut played = Played {
         added: Vec::with_capacity(n),
         rings: Vec::with_capacity(n),
+        levels: Vec::with_capacity(n),
     };
     let silence = std::iter::repeat_n(0.0, (tail * rate) as usize);
     for x in sound.iter().copied().chain(silence) {
@@ -148,6 +162,7 @@ fn play(body: &mut KitBody, rate: f32, piece: Piece, sound: &[f32], tail: f32) -
         body.run(heard);
         played.added.push(body.added());
         played.rings.push(body.rings());
+        played.levels.push(body.level());
     }
     played
 }
@@ -169,8 +184,9 @@ fn ring_time(x: &[f32], rate: f32) -> (f32, f32) {
 }
 
 /// The buzz `sound` on `piece` makes, in the wires' band, against a full
-/// snare stroke of the same peak (dB), and how long it lasts (s).
-fn buzz(rate: f32, fault: Fault, piece: Piece, sound: &[f32]) -> (f32, f32) {
+/// snare stroke of the same peak (dB), how long it lasts (s), and how many
+/// times the wires' rest the lower head pulls away at the most.
+fn buzz(rate: f32, fault: Fault, piece: Piece, sound: &[f32]) -> (f32, f32, f32) {
     let stroke = snare(rate, 1.0, 0.5);
     let same_peak = (peak(sound) / peak(&stroke).max(1e-9)).powi(2);
     let played = play(&mut kit(rate, fault), rate, piece, sound, 0.0);
@@ -192,7 +208,7 @@ fn buzz(rate: f32, fault: Fault, piece: Piece, sound: &[f32]) -> (f32, f32) {
         wires_band(&played.added(Piece::Snare), rate),
         wires_band(&stroke, rate) * same_peak,
     );
-    (under, lasts)
+    (under, lasts, played.pull() / fault.couplings().rest.max(1e-9))
 }
 
 /// The bounds a kit keeps, counted as they are read.
@@ -214,8 +230,11 @@ fn strokes(rate: f32, fault: Fault, bounds: &mut Bounds) {
     println!("single strokes at {rate} Hz");
     println!("  the wires' buzz, 2 to 8 kHz, against a full snare stroke of the same peak:");
     for vel in [1.0, 0.5, 0.25] {
-        let (under, lasts) = buzz(rate, fault, Piece::Kick, &kick(rate, vel, 0.5));
-        println!("    kick at {vel}: {under:.1} dB, for {:.0} ms", 1e3 * lasts);
+        let (under, lasts, pull) = buzz(rate, fault, Piece::Kick, &kick(rate, vel, 0.5));
+        println!(
+            "    kick at {vel}: {under:.1} dB, for {:.0} ms (the head pulls {pull:.1} times the rest)",
+            1e3 * lasts
+        );
         if vel == 1.0 {
             bounds.check(
                 (-30.0..=-20.0).contains(&under),
@@ -223,20 +242,54 @@ fn strokes(rate: f32, fault: Fault, bounds: &mut Bounds) {
             );
         }
     }
+    let quarter: Vec<f32> = kick(rate, 1.0, 0.5).iter().map(|x| 0.25 * x).collect();
+    let (full, ..) = buzz(rate, fault, Piece::Kick, &kick(rate, 1.0, 0.5));
+    let (trimmed, ..) = buzz(rate, fault, Piece::Kick, &quarter);
+    println!(
+        "    the full kick 12 dB down: {trimmed:.1} dB ({:+.2} dB against itself at full level)",
+        trimmed - full
+    );
+    bounds.check(
+        (trimmed - full).abs() <= 0.5,
+        "a kit 12 dB down buzzes as much against itself, within 0.5 dB",
+    );
     for hz in Tuning::STAGE.toms {
-        let (under, lasts) = buzz(rate, fault, Piece::Toms, &tom(rate, hz, 1.0, 0.5));
+        let (under, lasts, pull) = buzz(rate, fault, Piece::Toms, &tom(rate, hz, 1.0, 0.5));
         println!(
-            "    tom at {hz} Hz: {under:.1} dB, for {:.0} ms",
+            "    tom at {hz} Hz: {under:.1} dB, for {:.0} ms (the head pulls {pull:.1} times the rest)",
             1e3 * lasts
         );
     }
+    let sweep: Vec<String> = [120.0, 140.0, 155.0, 165.0, 175.0, 185.0, 195.0, 210.0, 240.0, 294.0]
+        .iter()
+        .map(|hz| {
+            let (under, _, pull) = buzz(rate, fault, Piece::Toms, &tom(rate, *hz, 1.0, 0.5));
+            format!("{hz} Hz {under:.1} dB ({pull:.1})")
+        })
+        .collect();
+    println!(
+        "    a tom tuned across the snare's pitch ({} Hz): {}",
+        Tuning::STAGE.snare,
+        sweep.join(", ")
+    );
     let hat = {
         let mut hat = Cymbal::hat(rate, 8);
         hat.hit(1.0);
         take(rate, 0.5, || hat.run())
     };
-    let (under, _) = buzz(rate, fault, Piece::Hats, &hat);
-    println!("    hat: {under:.1} dB");
+    let (under, _, pull) = buzz(rate, fault, Piece::Hats, &hat);
+    let mut only = kit(rate, fault);
+    only.set(Couplings {
+        sympathy: 0.0,
+        common: 0.0,
+        ..fault.couplings()
+    });
+    let wires = peak(&play(&mut only, rate, Piece::Hats, &hat, 0.0).added(Piece::Snare));
+    println!("    hat: {under:.1} dB (the head pulls {pull:.2} times the rest; the wires sound {wires:.3e})");
+    bounds.check(
+        wires == 0.0,
+        &format!("a hat alone throws no wires ({wires:.3e})"),
+    );
     let mut off = kit(rate, fault);
     off.snares(false);
     let down = play(&mut off, rate, Piece::Kick, &kick(rate, 1.0, 0.5), 0.0);
@@ -254,7 +307,7 @@ fn strokes(rate: f32, fault: Fault, bounds: &mut Bounds) {
     println!("    lever up against lever down, a full kick: {lever:.1} dB");
 
     println!("  the tests' strokes (a thump for a kick), the buzz's power:");
-    let thumped = |level: f32| {
+    for level in [0.05, 0.25, 0.5, 1.0] {
         let played = play(
             &mut kit(rate, fault),
             rate,
@@ -262,39 +315,28 @@ fn strokes(rate: f32, fault: Fault, bounds: &mut Bounds) {
             &thump(rate, level, 0.4),
             0.1,
         );
-        (
-            wires_band(&played.added(Piece::Snare), rate),
-            peak(&played.ring(Head::Bottom)),
-        )
-    };
-    for level in [0.25, 0.5, 1.0] {
-        let (band, head) = thumped(level);
         println!(
-            "    thump at {level}: {band:.3e} (the lower head moves {:.1} times its rest)",
-            head / WIRES_REST
+            "    thump at {level}: {:.3e} (the lower head pulls {:.1} times the rest)",
+            wires_band(&played.added(Piece::Snare), rate),
+            played.pull() / fault.couplings().rest.max(1e-9)
         );
     }
-    let under_rest = burst(rate, Tuning::STAGE.snare, 0.2, 0.5 * WIRES_REST, 0.5);
-    let played = play(&mut kit(rate, fault), rate, Piece::Kick, &under_rest, 0.1);
-    let (band, head) = (
-        wires_band(&played.added(Piece::Snare), rate),
-        peak(&played.ring(Head::Bottom)),
+    // A loud stroke, then a ghost a tenth as loud, in one bar.
+    let mut body = kit(rate, fault);
+    let loud = play(&mut body, rate, Piece::Kick, &thump(rate, 1.0, 0.4), 0.0);
+    let ghost = play(&mut body, rate, Piece::Kick, &thump(rate, 0.1, 0.4), 0.0);
+    let (loud, ghost) = (
+        wires_band(&loud.added(Piece::Snare), rate),
+        wires_band(&ghost.added(Piece::Snare), rate),
     );
-    let mut only = kit(rate, fault);
-    only.set(Couplings {
-        sympathy: 0.0,
-        common: 0.0,
-        ..fault.couplings()
-    });
-    let wires = peak(&play(&mut only, rate, Piece::Kick, &under_rest, 0.1).added(Piece::Snare));
     println!(
-        "    a tone at the head's pitch, half the wires' rest: the head moves {:.2} of it, \
-         the wires sound {wires:.3e} (band power {band:.3e})",
-        head / WIRES_REST
+        "    a ghost a tenth as loud after a full thump: its buzz {:.1} dB under the loud one's \
+         (a tenth as far would be -20)",
+        -db(ghost, loud)
     );
     bounds.check(
-        wires == 0.0,
-        &format!("under their rest the wires make no sound ({wires:.3e})"),
+        ghost > 0.0 && ghost < 0.01 * loud,
+        "a ghost note buzzes less, not never",
     );
 
     println!("  the heads' ring after a full stroke beside them (level under the stroke, 60 dB time):");
