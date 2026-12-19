@@ -65,6 +65,7 @@ const SPECTRUM: &str = "nearest hard section and quiet one, spectrum over the to
 const ARRIVAL: &str = "arrival, two bars in over the last bar before (mean)";
 const UNSTEADY: &str = "low end unsteady beat to beat, hard sections (mean)";
 const RECORD: &str = "strokes landed less null, decks as a record";
+const PAIRS: &str = "hard and quiet sections no further apart in spectrum than their own halves";
 
 /// (A lateness under 0 is a part of a bar: -24, a 24th.)
 static FAULTS: [Fault; 7] = [
@@ -94,7 +95,7 @@ static FAULTS: [Fault; 7] = [
     Fault {
         name: "same",
         sizes: &[0.25, 0.5, 1.0],
-        marks: &[SPECTRUM, "nearest hard section and quiet one, strokes"],
+        marks: &[PAIRS, SPECTRUM, "nearest hard section and quiet one, strokes"],
     },
     Fault {
         name: "loud-flat",
@@ -600,7 +601,12 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         Some(apart(prints.get(i)?, prints.get(j)?))
     };
     let mut halves = Vec::new();
-    for s in secs.iter().filter(|s| s.bars >= 4.0) {
+    let mut own: Vec<Option<f64>> = Vec::new();
+    for s in &secs {
+        if s.bars < 4.0 {
+            own.push(None);
+            continue;
+        }
         let half = s.a + ((s.bars / 2.0).floor() * bar).round() as usize;
         let d = apart(&print(s.a, half), &print(half, s.b));
         r.say(format!(
@@ -608,7 +614,13 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
             s.label, d.0, d.1
         ));
         halves.push(d);
+        own.push(Some(d.0));
     }
+    // (What a section's own halves differ by, the middle one's where it
+    // is too short to have halves.)
+    let floor = middle(&halves.iter().map(|d| d.0).collect::<Vec<f64>>());
+    let own_of = |i: usize| own.get(i).copied().flatten().unwrap_or(floor);
+    let mut inside = 0usize;
     let (mut next, mut returns, mut turned) = (Vec::new(), Vec::new(), Vec::new());
     let mut named: Vec<(f64, f64)> = Vec::new();
     for (j, s) in secs.iter().enumerate() {
@@ -643,18 +655,27 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
                 let ramp = teach::Weight::Ramp;
                 if p.hard != s.hard && p.weight != ramp && s.weight != ramp {
                     turned.push(d);
+                    if d.0 <= own_of(i).max(own_of(j)) {
+                        r.say(format!(
+                            "  {} and {} are no further apart in spectrum ({:.1} dB) than \
+                             their own halves",
+                            p.label, s.label, d.0
+                        ));
+                        inside += 1;
+                    }
                 }
             }
         }
     }
     let firsts = |v: &[(f64, f64)]| -> Vec<f64> { v.iter().map(|d| d.0).collect() };
     let seconds_of = |v: &[(f64, f64)]| -> Vec<f64> { v.iter().map(|d| d.1).collect() };
-    // (What two halves of one section differ by is what a mark may move
-    // by and mean nothing.)
+    // (What the two halves of the section most like itself differ by is
+    // what a mark may move by and mean nothing: a copy reads no nearer.)
     let null = (middle(&firsts(&halves)), middle(&seconds_of(&halves)));
+    let nearest = (least(&firsts(&halves)), least(&seconds_of(&halves)));
     let (by_spectrum, by_strokes) = (
-        if null.0.is_finite() { null.0.max(0.5) } else { 0.5 },
-        if null.1.is_finite() { null.1.max(0.03) } else { 0.03 },
+        if nearest.0.is_finite() { nearest.0.max(0.5) } else { 0.5 },
+        if nearest.1.is_finite() { nearest.1.max(0.03) } else { 0.03 },
     );
     r.say(format!(
         "  nearest two sections of different names: spectrum {:.1} dB, strokes {:.2} (not \
@@ -675,6 +696,12 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         0.03,
     );
     r.mark(
+        "a section's halves apart, spectrum over the top 30 dB (least)",
+        nearest.0,
+        "dB",
+        0.5,
+    );
+    r.mark(
         "section from the one before, spectrum over the top 30 dB (mean)",
         mean(&firsts(&next)),
         "dB",
@@ -686,6 +713,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         "of a bar",
         by_strokes,
     );
+    r.mark(PAIRS, inside as f64, "pairs", 1.0);
     r.mark(SPECTRUM, least(&firsts(&turned)), "dB", by_spectrum);
     r.mark(
         "nearest hard section and quiet one, strokes",

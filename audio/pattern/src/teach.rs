@@ -660,10 +660,11 @@ fn landing(o: Onset, within: f64) -> Landing {
 /// begins and is not read) in `x` (at `rate`), read as `how` says, the
 /// rise looked for `reach` samples either side. A stroke's gap is from
 /// the one before it; its levels are read over no more than half its
-/// gap, its rise looked for no further than a quarter of it, and it has
-/// landed no further off than an eighth of it (so the point half a gap
-/// on, read the same way, shares nothing with it). A stroke under 2 ms
-/// after the one before it is too fast to read and is left out.
+/// gap, its rise looked for no further than half of it (so how late a
+/// late stroke is can be said), and it has landed no further off than
+/// an eighth of it (so the point half a gap on, read the same way, lands
+/// on nothing the stroke landed on). A stroke under 2 ms after the one
+/// before it is too fast to read and is left out.
 pub fn read_strokes(
     x: &[f32],
     rate: f32,
@@ -682,8 +683,8 @@ pub fn read_strokes(
                 return None;
             }
             let wide = frames(how.window).min(gap / 2).max(1);
-            let reach = reach.min(gap / 4);
-            let within = f64::from(how.within).min(0.5 * reach as f64 / f64::from(rate));
+            let reach = reach.min(gap / 2);
+            let within = f64::from(how.within).min(0.125 * gap as f64 / f64::from(rate));
             let here = onset(x, rate, *at, wide, reach);
             let between = onset(x, rate, at + gap / 2, wide, reach);
             Some(Stroke {
