@@ -3,13 +3,17 @@
 //! viola, the cello, the double bass and a folk fiddle. Each voice is a
 //! whole instrument playing one note: a section, a player a note.
 //!
-//! **Hit:** a [`Bow`]: a pitch and how it is bowed ([`Bowing`]: a long
+//! **Hit:** a [`Bow`]: a pitch, how it is bowed ([`Bowing`]: a long
 //! stroke, staccato, tremolo, pizzicato, near the bridge, over the
-//! fingerboard, a slide into the note).
+//! fingerboard, a slide along the string) and whether it is slurred on
+//! from the note before ([`Bow::slurred`]).
 //!
-//! **Ownership:** the shape's, a voice a note (no legato across players: a
-//! slide is a bowing of its own note). A note sounds until its `Off`: its
-//! bow then lifts (a plucked string is damped), whatever was written.
+//! **Ownership:** the shape's, a voice a note. A slurred note takes over
+//! the latest note still held (write that note to last a little past the
+//! slurred one's start): the same bow goes on, with no new bite, and the
+//! finger or the string changes, by any step. With no note held it is a
+//! note begun afresh. A note sounds until its `Off`: its bow then lifts
+//! (a plucked string is damped), whatever was written.
 //! Pitches under its lowest open string or over the end of its
 //! fingerboard are refused when the song is built.
 //!
@@ -79,11 +83,14 @@ impl BowedPreset {
     }
 }
 
-/// A note of a bowed string: a pitch (MIDI) and its bowing.
+/// A note of a bowed string: a pitch (MIDI), its bowing, and whether it is
+/// slurred on from the note before it (a long bow only: the stroke that
+/// note began goes on).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bow {
     pub pitch: f32,
     pub bowing: Bowing,
+    pub slur: bool,
 }
 
 impl Bow {
@@ -92,7 +99,13 @@ impl Bow {
         Bow {
             pitch,
             bowing: Bowing::Long,
+            slur: false,
         }
+    }
+
+    /// The same note, slurred on from the note still held when it starts.
+    pub const fn slurred(self) -> Bow {
+        Bow { slur: true, ..self }
     }
 
     pub const fn bowing(self, bowing: Bowing) -> Bow {
@@ -173,10 +186,15 @@ impl Family for Strings {
         }
     }
 
+    fn legato(&self, hit: &Bow) -> bool {
+        hit.slur && hit.bowing == Bowing::Long
+    }
+
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Bow)> {
         let bow = Bow::at(pitch);
         vec![
             ("long", bow),
+            ("slurred", bow.slurred()),
             ("staccato", bow.bowing(Bowing::Staccato)),
             ("tremolo", bow.bowing(Bowing::Tremolo)),
             ("pizzicato", bow.bowing(Bowing::Pizzicato)),
@@ -210,6 +228,12 @@ impl Player for BowPlayer {
         let gate = (HELD, span, elapsed);
         self.bowed
             .play_from(hit.bowing, dsp::hz(hit.pitch), vel, gate, Some(NOTE));
+    }
+
+    fn slide(&mut self, hit: &Bow, vel: f32, span: u64) {
+        self.pitch = 0.0;
+        self.bowed
+            .slur(dsp::hz(hit.pitch), vel, (HELD, span), Some(NOTE));
     }
 
     fn release(&mut self) {

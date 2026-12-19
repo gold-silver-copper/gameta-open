@@ -1128,6 +1128,49 @@ fn each_played_instrument_keeps_its_own_habit() {
     }
 }
 
+/// A slurred bow takes over the note still held, on the same bow: on every
+/// bowed row, a step wider than an octave and one down onto the open
+/// string below land on their note (within half a semitone, as near as a
+/// period is counted) with the sound never dropping out through the
+/// change (no 20 ms of it under a quarter of the softer note); slurred to
+/// nothing, it is the note begun afresh, sample for sample.
+#[test]
+fn a_slurred_bow_goes_on_to_any_note() {
+    use crate::node::{Bow, Strings, bowed};
+    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
+    for preset in bowed::PRESETS {
+        let row = Strings::new(*preset);
+        let a = Listed::range(&row).0 + 7.0;
+        for b in [a + 16.0, a - 7.0] {
+            let song = solo(row, |s, n| {
+                s.note(n, note(1, 0, ms(0.62) as i64, Bow::at(a)));
+                let slur = Bow::at(b).slurred();
+                s.note(n, note(2, ms(0.6) as i64, ms(0.8) as i64, slur));
+            });
+            let x = play(&song, ms(1.4));
+            let name = preset.name;
+            let hz = pitch_between(&side(&x, ms(1.0), ms(1.3)), dsp::hz(b) * 0.9, dsp::hz(b) * 1.1);
+            let cents = 1200.0 * (hz / dsp::hz(b)).log2();
+            assert!(cents.abs() < 50.0, "{name} {a} to {b}: {cents:.0} cents off");
+            let level = |from: f32, to: f32| rms(&side(&x, ms(from), ms(to)));
+            let steady = level(0.3, 0.58).min(level(1.0, 1.3));
+            let least = (0..11)
+                .map(|k| level(0.58 + 0.02 * k as f32, 0.6 + 0.02 * k as f32))
+                .fold(f32::MAX, f32::min);
+            assert!(least > 0.25 * steady, "{name} {a} to {b}: {least} under {steady}");
+        }
+        let alone = |hit: Bow| {
+            let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, hit)));
+            play(&song, ms(0.6))
+        };
+        assert_same(
+            &alone(Bow::at(a).slurred()),
+            &alone(Bow::at(a)),
+            &format!("{}: slurred to nothing", preset.name),
+        );
+    }
+}
+
 #[test]
 fn every_pitched_modelled_row_keeps_the_laws() {
     rows_laws(crate::node::modelled::PITCHED.iter().map(|m| {

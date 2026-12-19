@@ -1,8 +1,8 @@
 //! The Prelude of J. S. Bach's first suite for cello alone (BWV 1007), on
 //! the bowed cello, played rather than read out:
 //!
-//! - **slurs** are one stroke of the bow with the finger moving under it
-//!   (one note, its `PITCH` stepped), the other notes a bow each;
+//! - **slurs** are one stroke of the bow, each note under it slurred on
+//!   from the last, the other notes a bow each;
 //! - **dynamics** follow a plan over the piece (the bow's weight, its
 //!   level and its brightness together), each bass note leant on;
 //! - **vibrato** is kept off the running sixteenths and let grow on the two
@@ -25,7 +25,7 @@ use dsp::MasterSettings;
 use fx::desk::{Desk, Space, Track};
 use fx::{Band, Both};
 use instruments::node::{Bow, Strings, bowed, levels};
-use song::{Beat, Curve, Edge, NodeRef, Note, Song, SongBuilder, SongFrame, Tempo, TempoMap};
+use song::{Beat, Curve, NodeRef, Note, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 use string_songs::{GRID, RATE, asked, finish, sixteenths};
 
 /// A separate bow, the start of a slur, and a note inside one.
@@ -389,36 +389,23 @@ fn bow_speed(db: f32) -> f32 {
 /// land a shade off.
 const OPEN: [f32; 4] = [36.0, 43.0, 50.0, 57.0];
 
-/// The furthest a finger reaches along one string under a bow, in
-/// semitones: wider than this, a slur crosses to another string.
-const REACH: f32 = 12.0;
-
-/// One stroke of the bow: where it starts (sixteenths), the notes under it
-/// (each a length and a pitch), and whether it carries a slur on from the
-/// stroke before (across a string: joined to it, not begun afresh).
+/// One stroke of the bow: where it starts (sixteenths), and the notes under
+/// it (each a length and a pitch).
 struct Stroke {
     at: usize,
-    joined: bool,
     notes: Vec<(usize, f32)>,
 }
 
-/// The score as strokes: each other note one, each slur one for as long as
-/// its notes lie within a finger's [`REACH`] on one string.
+/// The score as strokes: each slur one, each other note one.
 fn strokes() -> Vec<Stroke> {
     let mut out: Vec<Stroke> = Vec::new();
     let mut at = 0;
     for &(len, pitch, how) in BARS.iter().copied().flatten() {
         let note = (usize::from(len), f32::from(pitch));
-        let reached = out.last().is_some_and(|stroke| {
-            let pitches = stroke.notes.iter().map(|n| n.1).chain([note.1]);
-            let (low, high) = pitches.fold((f32::MAX, f32::MIN), |(l, h), p| (l.min(p), h.max(p)));
-            high - low <= REACH
-        });
         match out.last_mut() {
-            Some(stroke) if how == I && reached => stroke.notes.push(note),
+            Some(stroke) if how == I => stroke.notes.push(note),
             _ => out.push(Stroke {
                 at,
-                joined: how == I,
                 notes: vec![note],
             }),
         }
@@ -427,67 +414,63 @@ fn strokes() -> Vec<Stroke> {
     out
 }
 
-/// A stroke as one note of the cello: bowed at its lowest pitch (the string
-/// it lies on), the finger stepping to each note in turn. How loud it is
-/// is how fast the bow moves, and a louder stroke is a brighter one; what
-/// changes under a slur rides on its level. Vibrato only if it is held.
+/// A stroke on the cello: its first note bowed, each note after it slurred
+/// on under the same bow (held a moment past the next one's start, which
+/// takes it over). How loud a note is is how fast the bow moves, and a
+/// louder note is a brighter one. Vibrato only on a note that is held.
 fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
-    let low = stroke.notes.iter().map(|n| n.1).fold(f32::MAX, f32::min);
-    let len: usize = stroke.notes.iter().map(|n| n.0).sum();
     let alone = stroke.notes.len() == 1;
     // No two strokes are quite as loud as each other.
-    let first = level(loud(stroke.at)) + 0.7 * uneven(stroke.at, 2);
-    let (mut fingers, mut levels) = (Vec::new(), Vec::new());
-    let (mut into, mut widest, mut before) = (0, 0.0f32, None);
-    for &(n, pitch) in &stroke.notes {
-        // A stopped note lands within a few cents of true.
-        let off = if OPEN.contains(&pitch) {
-            0.0
-        } else {
-            0.04 * uneven(stroke.at + into, 3)
-        };
-        fingers.push((sixteenths(into), pitch - low + off));
-        levels.push((sixteenths(into), level(loud(stroke.at + into)) - first));
-        widest = widest.max(before.map_or(0.0, |b: f32| (pitch - b).abs()));
-        before = Some(pitch);
-        into += n;
-    }
-    // A bow alone is lifted a moment before the next and tapers; a slur
-    // carries to its last note.
-    let whole = sixteenths(len);
+    let own = 0.7 * uneven(stroke.at, 2);
+    // A bow alone is lifted a moment before the next and tapers; a slurred
+    // note lasts into the next, which takes the bow over.
     let lift = Beat::parts::<32>(1);
-    let length = match whole.checked_sub(lift) {
-        Ok(shorter) if alone && len == 1 => shorter,
-        _ => whole,
-    };
-    let last = levels.last().map_or(0.0, |l| l.1);
-    levels.push((length, last - if alone { 2.5 } else { 0.5 }));
-    // A finger lands in about a hundredth of a second, a shift along the
-    // string in two.
-    let land = if widest >= 5.0 { 32 } else { 64 };
-    let land = Edge::After(Beat::ratio(1, land).unwrap_or(lift));
-    let held = len >= 3 && alone;
-    let open = alone && OPEN.contains(&low);
-    let vibrato = if held {
-        Curve::new([(Beat::ZERO, 0.2), (length, 2.1)])
-    } else if open {
-        Curve::constant(0.0)
-    } else {
-        Curve::constant(0.3)
-    };
-    // A slur carried across a string is laid on, not struck.
-    let join = if stroke.joined { 3.0 } else { 0.0 };
-    let bright = (first / 6.0).clamp(-1.0, 1.0);
-    // (Pressed harder the model's tone thickens, not brightens: the weight stays.)
-    let weight = 1.0;
-    let note = Note::new(sixteenths(stroke.at), length, Bow::at(low))
-        .velocity(bow_speed(first - join))
-        .curve(Strings::PITCH, Curve::steps(land, fingers))
-        .curve(Strings::GAIN, Curve::new(levels))
-        .curve(Strings::FORCE, Curve::constant(weight))
-        .curve(Strings::TIMBRE, Curve::constant(bright))
-        .curve(Strings::VIBRATO, vibrato);
-    s.note(cello, note);
+    let over = Beat::parts::<64>(1);
+    let mut into = 0;
+    for (i, &(len, pitch)) in stroke.notes.iter().enumerate() {
+        let at = stroke.at + into;
+        into += len;
+        let last = i + 1 == stroke.notes.len();
+        let whole = sixteenths(len);
+        let length = if !last {
+            whole.checked_add(over).unwrap_or(whole)
+        } else if alone && len == 1 {
+            whole.checked_sub(lift).unwrap_or(whole)
+        } else {
+            whole
+        };
+        let db = level(loud(at)) + own;
+        // A stopped note lands within a few cents of true; an open string
+        // has no finger to land, or to rock.
+        let open = OPEN.contains(&pitch);
+        let off = if open { 0.0 } else { 0.04 * uneven(at, 3) };
+        let vibrato = if alone && len >= 3 {
+            Curve::new([(Beat::ZERO, 0.2), (length, 2.1)])
+        } else if open {
+            Curve::constant(0.0)
+        } else {
+            Curve::constant(0.3)
+        };
+        let taper = if !last {
+            0.0
+        } else if alone {
+            2.5
+        } else {
+            0.5
+        };
+        let hit = if i == 0 {
+            Bow::at(pitch)
+        } else {
+            Bow::at(pitch).slurred()
+        };
+        let note = Note::new(sixteenths(at), length, hit)
+            .velocity(bow_speed(db))
+            .curve(Strings::PITCH, Curve::constant(off))
+            .curve(Strings::GAIN, Curve::new([(Beat::ZERO, 0.0), (length, -taper)]))
+            .curve(Strings::TIMBRE, Curve::constant((db / 6.0).clamp(-1.0, 1.0)))
+            .curve(Strings::VIBRATO, vibrato);
+        s.note(cello, note);
+    }
 }
 
 /// The last chord: its bass struck first and left, the upper two notes

@@ -73,10 +73,7 @@ fn song() -> Result<Song, Refused> {
                 Note::new(pos(b, 0), bar, Swell { pitch: p }).velocity(0.7),
             );
         }
-        let tremolo = Bow {
-            pitch: high,
-            bowing: dsp::Bowing::Tremolo,
-        };
+        let tremolo = Bow::at(high).bowing(dsp::Bowing::Tremolo);
         s.note(viola, Note::new(pos(b, 0), bar, tremolo).velocity(0.55));
         s.note(pedal, Note::new(pos(b, 0), bar, Key::at(root)));
         for (q, p) in line.iter().enumerate() {

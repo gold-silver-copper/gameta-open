@@ -119,10 +119,7 @@ fn d2_a_written_span_shapes_its_gesture() {
         &spanned(&choir, turn, long, off),
         "a turn",
     );
-    let slide = Bow {
-        pitch: 67.0,
-        bowing: dsp::Bowing::Slide(2),
-    };
+    let slide = Bow::at(67.0).bowing(dsp::Bowing::Slide(2));
     let violin = Strings::new(bowed::VIOLIN);
     assert_differ(
         &spanned(&violin, slide, short, off),

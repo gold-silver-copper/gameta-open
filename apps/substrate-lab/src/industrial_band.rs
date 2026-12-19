@@ -133,10 +133,7 @@ fn song() -> Result<Song, Refused> {
             }
         }
         {
-            let tremolo = Bow {
-                pitch: high,
-                bowing: dsp::Bowing::Tremolo,
-            };
+            let tremolo = Bow::at(high).bowing(dsp::Bowing::Tremolo);
             s.note(lead, Note::new(pos(b, 0), bar, tremolo).velocity(0.8));
         }
     }
