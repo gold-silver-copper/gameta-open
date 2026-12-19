@@ -15,14 +15,18 @@ mod env;
 mod filters;
 mod guitar;
 mod instruments;
+mod kitbody;
+mod lowend;
 mod measure;
 mod organ;
 mod parts;
 mod piano;
 mod plucked;
 mod resonators;
+mod space;
 mod struck;
 mod sung;
+mod transport;
 mod wind;
 mod wobble;
 

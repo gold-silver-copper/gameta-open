@@ -25,8 +25,10 @@
 //! sentence started from elsewhere on the take; one hit to end.
 
 mod act;
+pub mod body;
 mod contrast;
 mod grooves;
+pub mod rehearse;
 mod world;
 
 pub use world::World;
