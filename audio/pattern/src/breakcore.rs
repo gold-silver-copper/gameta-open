@@ -803,14 +803,17 @@ fn labels(hits: &[Hit], steps: i64) -> Vec<Option<Mark>> {
 /// its strokes pass through as written.
 ///
 /// A slice of the take starts on its sixteenth's first stroke, wherever
-/// in the sixteenth the drummer put it: so each sixteenth's first stroke
-/// is put back where it was written and the others keep their distance
-/// from it. What the strokes of a sixteenth are to each other is the
-/// body's (a flam, a foot ahead of a hand, the weak hand's drag, a
-/// rebound); how one sixteenth sits against the next is the page's, as a
-/// chopped tape has it. (Left as the body played them, every slice was of
-/// its own length, and its play shut early or ran on.) Nothing is so late
-/// that it falls in the next sixteenth.
+/// in the sixteenth the drummer put it, and a chop strikes a slice from
+/// its head. So of the strokes written on one place, the loudest lands on
+/// that place: it is the slice's head. A softer one the body played after
+/// it keeps its distance (the weak hand's drag, a hand behind a foot); one
+/// the body played before it lands with it; a rebound keeps its own. How
+/// one sixteenth sits against the next is the page's, as a chopped tape
+/// has it. (Left as the body played them, every slice was of its own
+/// length and its play shut early or ran on; with a soft stroke at a
+/// slice's head and the loud one after it, the chop's strokes rose late
+/// and a short restart cut through the loud one.) Nothing is so late that
+/// it falls in the next sixteenth.
 fn embodied(
     t: &Takes<BcGroup>,
     f: Family,
@@ -846,19 +849,19 @@ fn embodied(
         })
         .collect();
     let p = drummer.perform(&written, clock);
-    // (How far the body moved the first stroke of a sixteenth, in
-    // sixteenths: where it landed less where it was written.)
-    let moved = |step: i64| {
-        (p.played.iter().filter(|x| x.step == step))
-            .min_by(|a, b| a.late.total_cmp(&b.late))
-            .map_or(0.0, |x| {
-                let wrote = x.from.and_then(|i| hits.get(i)).map_or(0, |h| h.late);
-                x.late - wrote as f64 / 8.0
-            })
+    // (Where a stroke was written, in eighths of a sixteenth; and how far
+    // after the loudest stroke written on its place the body played it,
+    // in sixteenths.)
+    let wrote = |x: &body::Played| x.from.and_then(|i| hits.get(i)).map_or(0, |h| h.late);
+    let after = |x: &body::Played| {
+        (p.played.iter())
+            .filter(|y| y.step == x.step && wrote(*y) == wrote(x) && !y.rebound)
+            .max_by(|a, b| (a.loud.total_cmp(&b.loud)).then(b.late.total_cmp(&a.late)))
+            .map_or(0.0, |head| (x.late - head.late).max(0.0))
     };
     let heard = (p.played.iter())
         .map(|x| {
-            let late = (x.late - moved(x.step)).clamp(0.0, 0.8);
+            let late = (wrote(x) as f64 / 8.0 + after(x)).clamp(0.0, 0.8);
             let hit = Hit {
                 step: x.step,
                 piece: x.piece,
