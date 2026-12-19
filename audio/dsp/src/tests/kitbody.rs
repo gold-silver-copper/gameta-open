@@ -169,6 +169,7 @@ fn wild_input_gives_numbers() {
                 body.set(Couplings {
                     wires: rand.wild(0.0, 1.0),
                     rest: rand.wild(0.0, 0.1),
+                    full: rand.wild(0.0, 1.0),
                     sympathy: rand.wild(0.0, 1.0),
                     common: rand.wild(0.0, 1.0),
                 });
@@ -290,16 +291,29 @@ fn the_buzz_follows_the_motion() {
     }
 }
 
-/// A kit has no level of its own: the same stroke four times quieter
-/// makes the same buzz four times quieter (as loud against its stroke,
-/// within half a decibel: a kit trimmed 12 dB down still buzzes), and at
-/// any other size, down to a twentieth, within 3 dB.
+/// The power of the buzz a kick burst of `level` makes on the snare, in
+/// the wires' band, on a kit whose full stroke is stated as `full`.
+fn buzz_of(rate: f32, level: f32, full: f32) -> f32 {
+    let mut body = KitBody::new(rate, Tuning::STAGE, 3);
+    body.set(Couplings {
+        full,
+        ..Couplings::KIT
+    });
+    let out = play(&mut body, rate, Piece::Kick, &thump(rate, level, 0.4), 0.1);
+    wires_band(&on(&out, Piece::Snare), rate)
+}
+
+/// Nothing in the block has a level but the stated one: the same stroke
+/// four times quieter on a kit whose full stroke is stated four times
+/// quieter makes the same buzz four times quieter (within half a decibel:
+/// a kit trimmed 12 dB down and said to be still buzzes), and at any
+/// other size, down to a twentieth, within 3 dB.
 #[test]
-fn a_quieter_kit_buzzes_as_much_against_itself() {
+fn a_kit_stated_quieter_buzzes_as_much_against_itself() {
     for rate in RATES {
         let full = buzz(rate, 1.0);
         for (by, within) in [(0.25f32, 0.5f32), (0.3, 3.0), (0.05, 3.0)] {
-            let moved = 10.0 * (buzz(rate, by) / (by * by * full)).log10();
+            let moved = 10.0 * (buzz_of(rate, by, by) / (by * by * full)).log10();
             assert!(
                 moved.abs() <= within,
                 "{rate}: {by} of the kit buzzes {moved} dB otherwise against itself"
@@ -308,9 +322,86 @@ fn a_quieter_kit_buzzes_as_much_against_itself() {
     }
 }
 
+/// The wires have a tension of their own: a passage played softly buzzes
+/// less against itself than a loud one, not the same. From half a full
+/// stroke up a stroke buzzes alike against itself (within 3 dB); a
+/// stroke a tenth of a full one, 3 dB and more under that; and softer
+/// still, less again.
+#[test]
+fn a_soft_passage_buzzes_less_than_a_loud_one() {
+    for rate in RATES {
+        // The buzz against the stroke that made it, in decibels.
+        let against = |level: f32| 10.0 * (buzz(rate, level) / (level * level)).log10();
+        let (full, half, tenth, less) = (against(1.0), against(0.5), against(0.1), against(0.04));
+        assert!((half - full).abs() <= 3.0, "{rate}: {half} at half, {full}");
+        assert!(tenth <= full - 3.0, "{rate}: {tenth} at a tenth, {full}");
+        assert!(less < tenth, "{rate}: {less} softer than {tenth}");
+    }
+}
+
+/// A ghost alone stays soft: a kick a tenth of a full stroke, ten seconds
+/// of silence after one (the kit at rest, its measure forgotten), buzzes
+/// more than 20 dB under the full stroke's buzz (20 would be a tenth as
+/// far: the wires' tension takes more).
+#[test]
+fn a_lone_ghost_after_silence_stays_soft() {
+    for rate in RATES {
+        let mut body = wires_only(rate);
+        let loud = play(&mut body, rate, Piece::Kick, &thump(rate, 1.0, 0.4), 10.0);
+        assert!(body.quiet(), "{rate}: not at rest after ten seconds");
+        let ghost = play(&mut body, rate, Piece::Kick, &thump(rate, 0.1, 0.4), 0.0);
+        let (loud, ghost) = (
+            wires_band(&on(&loud, Piece::Snare)[..(0.4 * rate) as usize], rate),
+            wires_band(&on(&ghost, Piece::Snare), rate),
+        );
+        assert!(
+            ghost < 0.01 * loud,
+            "{rate}: a lone ghost buzzes {ghost} against {loud}"
+        );
+    }
+}
+
+/// A cymbal is no measure of how hard the drums are played: a crash
+/// louder than the kick, struck before it and still ringing under it,
+/// changes the kick's buzz by no more than a decibel, and the kit's
+/// measure not at all.
+#[test]
+fn a_crash_before_a_kick_leaves_its_buzz_alone() {
+    for rate in RATES {
+        let kick = thump(rate, 0.7, 0.4);
+        let crash = wash(rate, 0.5, 1.2, 0.9);
+        let (before, under) = crash.split_at((0.5 * rate) as usize);
+        let after = |crashed: bool| {
+            let mut body = wires_only(rate);
+            for x in before {
+                let x = if crashed { *x } else { 0.0 };
+                body.run([0.0, 0.0, 0.0, 0.0, x, 0.0]);
+            }
+            let measure = body.measure();
+            let out: Vec<f32> = kick
+                .iter()
+                .zip(under)
+                .map(|(k, c)| {
+                    let c = if crashed { *c } else { 0.0 };
+                    body.run([*k, 0.0, 0.0, 0.0, c, 0.0])[Piece::Snare as usize]
+                })
+                .collect();
+            (wires_band(&out, rate), measure)
+        };
+        let ((alone, at_rest), (crashed, rung)) = (after(false), after(true));
+        assert_eq!(rung, at_rest, "{rate}: a crash moved the kit's measure");
+        let moved = 10.0 * (crashed / alone).log10();
+        assert!(
+            alone > 0.0 && moved.abs() <= 1.0,
+            "{rate}: a crash moved the kick's buzz {moved} dB"
+        );
+    }
+}
+
 /// A ghost note buzzes less, not never: a kick a tenth as loud as the
 /// one before it in the bar still throws the wires, and less than a tenth
-/// as far (its buzz is more than 20 dB under the loud one's).
+/// as far: its buzz is 20 to 40 dB under the loud one's, at every rate
+/// (near their rest the wires are a few short hops, and no one number).
 #[test]
 fn a_ghost_note_buzzes_a_little() {
     for rate in RATES {
@@ -322,7 +413,7 @@ fn a_ghost_note_buzzes_a_little() {
             wires_band(&on(&ghost, Piece::Snare), rate),
         );
         assert!(
-            ghost > 0.0 && ghost < 0.01 * loud,
+            ghost > 1e-4 * loud && ghost < 0.01 * loud,
             "{rate}: a ghost buzzes {ghost} after {loud}"
         );
     }
@@ -331,8 +422,8 @@ fn a_ghost_note_buzzes_a_little() {
 /// The wires' rest is an edge: a head that pulls away by nine tenths of
 /// it at the most throws nothing, so nothing at all is heard of them and
 /// no strand ever leaves; one that pulls away by a fifth more than it
-/// does. (The rest is a share of the loudest stroke remembered: here the
-/// tone's own start.)
+/// does. (The rest is a share of the kit's measure: here the tone's own
+/// start.)
 #[test]
 fn the_wires_rest_is_an_edge() {
     for rate in RATES {
@@ -343,7 +434,7 @@ fn the_wires_rest_is_an_edge() {
         let mut most = 0.0f32;
         for x in &tone {
             body.run([*x, 0.0, 0.0, 0.0, 0.0, 0.0]);
-            most = most.max(-body.rings()[Head::Bottom as usize] / body.level());
+            most = most.max(-body.rings()[Head::Bottom as usize] / body.measure());
         }
         assert!(most > 0.1 && most < 2.0, "{rate}: the head pulls {most}");
         // What is heard of the wires, and how many strands ever flew, with
@@ -402,7 +493,7 @@ fn the_kit_remembers_its_loudest_stroke_while_it_moves() {
     play(&mut body, rate, Piece::Kick, &kick, 0.0);
     let struck = body.level();
     assert!(struck > 0.85 * peak(&kick) && struck <= peak(&kick), "{struck}");
-    play(&mut body, rate, Piece::Hats, &wash(rate, 0.05, 0.2, 0.5), 0.0);
+    play(&mut body, rate, Piece::Cymbals, &wash(rate, 0.3, 3.0, 0.5), 0.0);
     let later = body.level();
     assert!(later < struck && later > 0.7 * struck, "{later} after {struck}");
     play(&mut body, rate, Piece::Kick, &[], 12.0);

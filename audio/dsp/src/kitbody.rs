@@ -25,19 +25,28 @@
 //! a head moving under the threshold makes no sound of wires at all, and
 //! one moving twice as far makes more.
 //!
-//! How loud a kit is on its way here is nobody's fact: a kit trimmed 12 dB
-//! down is the same kit, played as hard. So the wires' tension is not a
-//! level of the signal but a share of how hard this kit is being played:
-//! the loudest stroke of the last few seconds on any piece
-//! ([`KitBody::level`], kept for as long as anything in the kit still
-//! moves). A ghost note a tenth of the bar's loudest stroke buzzes a
-//! little; the same bar four times quieter buzzes exactly as much against
-//! itself; and since nothing else in the block has a level of its own
-//! either, the whole of it scales with what it is handed. (A caller
-//! stating the level was the other way: it would have to know every kit's
-//! trim and every take's loudness, and be told again when either moved.)
-//! What this cannot know is a kit that has been silent: its first stroke,
-//! however soft, is then the loudest it remembers.
+//! A real snare's wires have a tension, and so a stroke soft enough leaves
+//! them lying: a ghost note alone, or a passage played softly, hardly
+//! buzzes. But how loud a kit is on its way here is nobody's fact until
+//! somebody states it. So the caller states the level of a full stroke
+//! where the block is wired ([`Couplings::full`]), and the wires' tension
+//! is a share of that: of half of it ([`WIRES_FLOOR`]), or of the loudest
+//! stroke on a drum the kit remembers ([`KitBody::level`]: the kick, the
+//! snare or a tom, over the last few seconds, for as long as anything in
+//! the kit still moves), whichever is more. Played at half a full stroke
+//! and up, a kit buzzes as much against itself whatever its level (a bar
+//! of hard strokes is its own measure, and a ghost in it buzzes a
+//! little); played softer, less and less. A cymbal is no measure: a crash
+//! does not tighten the wires for the kick after it. A kit trimmed 12 dB
+//! down with its full stroke stated 12 dB down is the same kit, to the
+//! sample, 12 dB down: nothing else in the block has a level of its own.
+//!
+//! Near their rest the wires are a few strands making a few short hops,
+//! and how much is heard of that depends on small things: a ghost a tenth
+//! of the stroke before it buzzes 20 to 40 dB under that stroke's buzz,
+//! not one number, and not the same number at every rate (each strand is
+//! stepped at 176 kHz or more whatever the rate, which holds the rates
+//! within a few decibels of each other; see the bench).
 //!
 //! It costs little: on a CI runner a second of one core gives some 330
 //! seconds of sound at 48 kHz (measured between 330 and 570 from run to
@@ -118,13 +127,27 @@ impl Head {
 pub const WIRES: f32 = 0.04;
 
 /// The motion of the snare's lower head at which the loosest strand of the
-/// wires leaves it, as a share of the loudest stroke the kit remembers
-/// ([`KitBody::level`]). Under it the wires ride the head and nothing is
-/// heard of them. A guess at the size, set so that a kick a tenth as loud
+/// wires leaves it, as a share of the kit's measure ([`KitBody::measure`]:
+/// the loudest stroke on a drum it remembers, and never less than
+/// [`WIRES_FLOOR`] of a full one). Under it the wires ride the head and
+/// nothing is heard of them. A guess at the size, set so that a kick a tenth as loud
 /// as the bar's loudest stroke still lifts them (a full one moves the head
 /// some twenty times this) and a hat alone does not: real wires start at
 /// almost any stroke on a drum, and not for a cymbal.
 pub const WIRES_REST: f32 = 0.02;
+
+/// The least the kit's measure is, as a share of a full stroke
+/// ([`Couplings::full`]): the wires' own tension, which no playing
+/// loosens. At half, strokes from half a full one up buzz alike against
+/// themselves, and a stroke a tenth of a full one moves the head a fifth
+/// as far past the rest as it would in a bar of its own size. A guess.
+pub const WIRES_FLOOR: f32 = 0.5;
+
+/// The least times a second a strand is stepped: under it, a sample is
+/// cut into as many steps as reach it (4 at 44.1 and 48 kHz, 2 at 96), the
+/// head moving evenly between samples, so that a short hop is as long at
+/// any rate.
+const STEPPED: f32 = 176_000.0;
 
 /// Seconds the kit's memory of its loudest stroke takes to fall to 1/e: a
 /// bar or two at any tempo, so a bar's ghost notes are soft against its
@@ -248,9 +271,15 @@ pub struct Couplings {
     /// How loud the wires' buzz is ([`WIRES`]); 0 for none heard.
     pub wires: f32,
     /// The head's motion that lifts the loosest strand, as a share of the
-    /// kit's loudest remembered stroke ([`WIRES_REST`]): lower is a looser
-    /// snare, that buzzes at less.
+    /// kit's measure ([`WIRES_REST`]): lower is a looser snare, that buzzes
+    /// at less.
     pub rest: f32,
+    /// The level of a full stroke where the block is wired (the peak of
+    /// the kit's loudest drum struck full): 1 for a kit at full scale. The
+    /// wires' tension is a share of it ([`WIRES_FLOOR`]), so softer
+    /// playing buzzes less; at 0 there is no such tension, and a kit is
+    /// its own measure at any level.
+    pub full: f32,
     /// How loud the heads ring with each other ([`SYMPATHY`]).
     pub sympathy: f32,
     /// How loud the shared modes are ([`COMMON`]).
@@ -262,6 +291,7 @@ impl Couplings {
     pub const KIT: Couplings = Couplings {
         wires: WIRES,
         rest: WIRES_REST,
+        full: 1.0,
         sympathy: SYMPATHY,
         common: COMMON,
     };
@@ -269,6 +299,7 @@ impl Couplings {
     pub const NONE: Couplings = Couplings {
         wires: 0.0,
         rest: WIRES_REST,
+        full: 1.0,
         sympathy: 0.0,
         common: 0.0,
     };
@@ -280,6 +311,7 @@ impl Couplings {
         Couplings {
             wires: hold(self.wires),
             rest: hold(self.rest),
+            full: hold(self.full),
             sympathy: hold(self.sympathy),
             common: hold(self.common),
         }
@@ -555,9 +587,14 @@ pub struct KitBody {
     hiss: f32,
     hats: Motion,
     cymbals: Motion,
-    /// The loudest stroke it remembers, and what that falls by a sample.
+    /// The loudest stroke on a drum it remembers, and what that falls by
+    /// a sample.
     level: f32,
     level_fall: f32,
+    /// How the lower head moved a sample ago, and how many steps a sample
+    /// is cut into for the strands.
+    head_was: f32,
+    steps: u8,
     added: [f32; PIECES],
     rings: [f32; HEADS],
 }
@@ -601,6 +638,8 @@ impl KitBody {
             cymbals: Motion::new(rate32),
             level: 0.0,
             level_fall: (-1.0 / (REMEMBERED * rate32)).exp().min(1.0 - f32::EPSILON),
+            head_was: 0.0,
+            steps: (STEPPED / rate32).ceil().clamp(1.0, 8.0) as u8,
             added: [0.0; PIECES],
             rings: [0.0; HEADS],
         };
@@ -657,8 +696,11 @@ impl KitBody {
         let [_, _, hats, _, cymbals, _] = heard;
         self.hats.hear(hats);
         self.cymbals.hear(cymbals);
-        // How hard the kit is being played: its loudest stroke of late.
-        let loud = push.iter().fold(0.0f64, |m, x| m.max(x.abs())) as f32;
+        // How hard the kit is being played: its loudest stroke of late on
+        // a drum (a cymbal is no measure of that).
+        let [kick, snare, _, toms, _, _] = push;
+        let loud = kick.abs().max(snare.abs()).max(toms.abs()) as f32;
+        let sounds = push.iter().any(|x| *x != 0.0);
         self.level = (self.level * self.level_fall).max(loud);
 
         // The shells, the stands and the floor.
@@ -703,7 +745,7 @@ impl KitBody {
         self.rings = rings.map(|x| x as f32);
         // (A kit in which nothing moves any more has forgotten how hard
         // it was played: its next stroke is its measure.)
-        if loud == 0.0 && self.settled() {
+        if !sounds && self.settled() {
             self.level = 0.0;
         }
         // (A piece nothing was added to is handed back as it came, to the
@@ -737,12 +779,19 @@ impl KitBody {
     /// A sample of the wires on a head moving by `head`: their rattle, in
     /// its band, before [`Couplings::wires`].
     fn wires(&mut self, head: f32) -> f32 {
-        let rest = self.couplings.rest * self.level;
-        let stays = STAYS * self.level;
+        let measure = self.measure();
+        let (rest, stays) = (self.couplings.rest * measure, STAYS * measure);
+        let (was, steps) = (self.head_was, f32::from(self.steps));
+        self.head_was = head;
+        let dt = self.dt / steps;
         let mut rattle = 0.0f32;
         for strand in &mut self.strands {
             if self.snares {
-                let landed = strand.run(head, rest, stays, self.dt);
+                let mut landed = 0.0;
+                for k in 1..=self.steps {
+                    let between = was + (head - was) * (f32::from(k) / steps);
+                    landed += strand.run(between, rest, stays, dt);
+                }
                 if landed > 0.0 {
                     strand.rattle = (strand.rattle + landed * self.slap).min(MOST);
                 }
@@ -770,11 +819,17 @@ impl KitBody {
         self.rings
     }
 
-    /// The loudest stroke the kit remembers, on any piece: what the wires'
-    /// rest is a share of. It rises with a stroke at once, falls to 1/e
-    /// in three seconds, and is nothing once the whole kit is at rest.
+    /// The loudest stroke the kit remembers on a drum (the kick, the
+    /// snare, the toms). It rises with a stroke at once, falls to 1/e in
+    /// three seconds, and is nothing once the whole kit is at rest.
     pub fn level(&self) -> f32 {
         self.level
+    }
+
+    /// What the wires' rest is a share of: [`KitBody::level`], and never
+    /// less than [`WIRES_FLOOR`] of a full stroke ([`Couplings::full`]).
+    pub fn measure(&self) -> f32 {
+        self.level.max(WIRES_FLOOR * self.couplings.full)
     }
 
     /// How many strands of the wires are off the head now.
@@ -845,6 +900,7 @@ impl KitBody {
         self.hats.still();
         self.cymbals.still();
         self.level = 0.0;
+        self.head_was = 0.0;
         self.added = [0.0; PIECES];
         self.rings = [0.0; HEADS];
     }
