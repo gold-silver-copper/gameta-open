@@ -58,7 +58,7 @@
 //! sinc's read of two channels, two heads) 71 to 118, with the cubic
 //! reading 185 to 300; a transport alone 560 to 700, a head 940 to 1340.
 //! The read is most of it. A tape recorded ([`Oxide`]) is the dearest
-//! part, since it runs at four times the rate: its bench says how dear.
+//! part, since it runs at four times the rate: 105 a channel.
 //!
 //! Where the numbers are from: the speeds, gaps and track widths are the
 //! formats' own; a direct-drive turntable's torque and platter are a
@@ -795,7 +795,7 @@ pub const OVER: usize = 4;
 /// promise of not folding is made for, and the promise (dB under a 9 kHz
 /// tone, the loudest thing under it).
 pub const MOST_DRIVE: f32 = 6.0;
-pub const FOLDED: f32 = -50.0;
+pub const FOLDED: f32 = -70.0;
 
 /// The integral of the tape's curve ([`langevin`]): the log of
 /// `sinh(3x) / 3x`, over 3.
@@ -869,7 +869,8 @@ fn langevin(x: f32) -> f32 {
 /// averaged away. Driven up to 6 dB over the level it saturates at
 /// ([`MOST_DRIVE`]: the bound of this promise, not of what it takes),
 /// nothing it adds under a 9 kHz tone stands within [`FOLDED`] dB of the
-/// tone. What it gives is [`Oxide::LATENCY`] frames behind what it is
+/// tone (measured: -75 dB at 44.1 kHz, -89 at 48; driven 12 dB over, -63
+/// and -70). What it gives is [`Oxide::LATENCY`] frames behind what it is
 /// given.
 ///
 /// A tape holds what it was last magnetised to, but a head reads only
