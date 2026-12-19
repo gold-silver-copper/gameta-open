@@ -770,7 +770,7 @@ impl Drummer {
             let liking = self.doubles.clamp(0.0, 1.0);
             let waste = if gap < least { 0.0 } else { 2.0 };
             let short = (4.0 - 3.0 * liking) * (n.loud - REBOUND * q.loud).max(0.0);
-            return fits.then(|| cost + waste + 0.1 + 0.6 * (1.0 - liking) + short);
+            return fits.then_some(cost + waste + 0.1 + 0.6 * (1.0 - liking) + short);
         }
         if gap < least {
             return None;
