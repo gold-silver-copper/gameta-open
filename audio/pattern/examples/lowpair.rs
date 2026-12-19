@@ -176,13 +176,18 @@ fn read(h: &Heard, fixed: &[(usize, f64)], hard: &[(usize, usize)], notes: (usiz
         .collect();
     let (mut sum, mut frames) = (0.0, 0.0);
     let (mut crests, mut unsteady) = (Vec::new(), Vec::new());
-    let low = teach::band(&teach::mono(&h.mix), rate, Some(30.0), Some(120.0));
+    let whole = teach::mono(&h.mix);
+    let low = teach::band(&whole, rate, Some(30.0), Some(120.0));
     for (a, b) in hard {
         let n = teach::piece(&both, *a, *b).len() as f64;
         sum += teach::power(teach::piece(&both, *a, *b)) * n;
         frames += n;
         crests.push(teach::crest(teach::piece(&h.mix, 2 * a, 2 * b)));
-        unsteady.push(teach::steadiness(teach::piece(&low, *a, *b), beat));
+        unsteady.push(teach::steadiness(
+            teach::piece(&low, *a, *b),
+            teach::piece(&whole, *a, *b),
+            beat,
+        ));
     }
     let amp = |x: f32| 20.0 * f64::from(x.max(1e-9)).log10();
     Read {
