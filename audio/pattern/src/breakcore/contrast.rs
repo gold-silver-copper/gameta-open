@@ -799,6 +799,20 @@ where
     }))
 }
 
+/// The pitches a chords' voice plays, as its row declares (a pad's
+/// declares none: whatever a song may write).
+fn chord_compass(voice: Chords) -> (i32, i32) {
+    match voice {
+        Chords::DarkPads | Chords::AirPads => (0, 127),
+        Chords::ChoirPads => range(&Choirs::new(sung::CHOIR_PADS)),
+        Chords::Organ => range(&Pipes::new()),
+        Chords::Strings => range(&WaveSynth::new(synth::STRINGS)),
+        Chords::CleanKeys => range(&band::Band::new(band::CLEAN_KEYS)),
+        Chords::Epiano => range(&Bars::new(struck::EPIANO)),
+        Chords::Grand => range(&Grand::new()),
+    }
+}
+
 /// The chords' voice holding or striking `notes`.
 fn chords(voice: Chords, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn Voice>, Refused> {
     let pad = |preset: pad::PadPreset| -> Result<Box<dyn Voice>, Refused> {
@@ -1041,6 +1055,30 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
     // The chords: a root below and the chord's three tones over it, each
     // voice moving as little as it can bar to bar, a bar each (a cloud
     // pad's shared tones struck again hold on).
+    // (Each kept by octaves in what both who strikes them and who holds
+    // them play: led only to the nearest tone, the voices of a falling
+    // progression walked down under an organ's lowest key, and the take
+    // was refused.)
+    let chord_voice = *t.pick(D::ChordVoice, 0, band.chords)?;
+    let pad_voice = match band.pads {
+        [] => None,
+        pads => Some(*t.pick(D::PadVoice, 0, pads)?),
+    };
+    let (lo, hi) = pad_voice.map(chord_compass).into_iter().fold(
+        chord_compass(chord_voice),
+        |(lo, hi), (l, h)| (lo.max(l), hi.min(h)),
+    );
+    let kept = |p: i32| {
+        if hi - lo < 11 {
+            p
+        } else if p < lo {
+            p + 12 * ((lo - p + 11) / 12)
+        } else if p > hi {
+            p - 12 * ((p - hi + 11) / 12)
+        } else {
+            p
+        }
+    };
     let mut last = [57, 60, 64];
     let mut held: Vec<(Q, u32, i32, f64, ())> = Vec::new();
     for bar in 0..8u32 {
@@ -1051,10 +1089,10 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
             let near = (*v - 6..=*v + 5)
                 .find(|p: &i32| p.rem_euclid(12) == pc)
                 .unwrap_or(*v);
-            *v = near;
+            *v = kept(near);
         }
         last = next;
-        let root = 36 + (h.key + h.degree(c)).rem_euclid(12);
+        let root = kept(36 + (h.key + h.degree(c)).rem_euclid(12));
         for p in [root].iter().chain(last.iter()) {
             held.push((when(bar, 0), 16, *p, 0.55, ()));
         }
@@ -1088,12 +1126,12 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
     };
     // (The pad a player of its own: a section thinned to the lead and the
     // pad keeps it.)
-    let pad = match band.pads.is_empty() {
-        true => None,
-        false => Some(chords(*t.pick(D::PadVoice, 0, band.pads)?, &held)?),
+    let pad = match pad_voice {
+        None => None,
+        Some(voice) => Some(chords(voice, &held)?),
     };
     let pad_marks: Vec<(Q, Mark)> = (0..8u32).map(|bar| (when(bar, 0), Mark::Tone)).collect();
-    players.push(chords(*t.pick(D::ChordVoice, 0, band.chords)?, &comped)?);
+    players.push(chords(chord_voice, &comped)?);
 
     // The counter-line: a chord tone on beats 1 and 3 of each bar, down
     // where the lead rises and up where it falls, a step between where the
