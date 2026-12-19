@@ -186,9 +186,13 @@ fn the_command_line_takes_one_job_and_says_what_is_wrong() {
     assert_eq!(asked.set.len(), 2);
     assert_eq!(asked.job, crate::Job::Export("out.wav".into()));
     assert_eq!(asked.seconds, Some(4.0));
-    let shot = parse("--screenshot a.png --at 12.5 --size 800x600 --scale 2").unwrap();
+    let shot = parse("--screenshot a.png --view decks --at 12.5 --size 800x600 --scale 2").unwrap();
     assert_eq!(shot.job, crate::Job::Screenshot("a.png".into()));
+    assert_eq!(shot.view, Some(Layout::Decks));
     assert_eq!((shot.at, shot.size, shot.scale), (12.5, [800, 600], 2.0));
+    let shots = parse("--screenshots shots --at 5").unwrap();
+    assert_eq!(shots.job, crate::Job::Screenshots("shots".into()));
+    assert!(parse("--view nope").is_err());
     for bad in [
         "--genre polka",
         "--score a.txt --export b.wav",
