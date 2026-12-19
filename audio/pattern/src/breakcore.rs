@@ -48,6 +48,7 @@ use contrast::Harmony;
 use fx::desk::Track;
 use instruments::node::band::{self, Band};
 use instruments::node::kit::{self, Drum, Kit, KitPreset, Stroke};
+use dsp::lowend::Cure;
 use instruments::node::{Boom, Gabber, Riser, Sweep, Tone, gabber, pad, riser};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -5111,11 +5112,16 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                     if layered.get(k).copied().unwrap_or(false) && deck != DeckOf::Other && !swapped
                     {
                         let hats = switch.bar(i).clone();
+                        // (The hats stop with the band: silent through the
+                        // bar's cuts, stops and barrages. A barrage is the
+                        // tape out and the kick alone.)
+                        let out = held(&moves, |k| k.stops() || k == Kind::Barrage);
                         let plays: Vec<Play> = (0u32..16)
                             .filter(|x| {
                                 let slice = hats.get(*x as usize).copied();
-                                slice.and_then(|v| other.labels.get(v).copied().flatten())
-                                    != Some(Mark::Hat)
+                                out.iter().any(|(from, len)| (*from..from + len).contains(x))
+                                    || slice.and_then(|v| other.labels.get(v).copied().flatten())
+                                        != Some(Mark::Hat)
                             })
                             .map(|x| play(x, 1, vec![Edit::Rest]))
                             .collect();
@@ -5879,7 +5885,10 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         score.tape(
             name,
             &[whole, Breaks, Contrast, Edits, Form],
-            Tape { take, grid: Q::sixteenths(1), phrases, fit },
+            // (A break's plays are kept inside their slices: chopped, a
+            // play read on into the next drum on the reel, a click after
+            // the sixteenth, and a swung slice struck the next drum early.)
+            Tape { take, grid: Q::sixteenths(1), phrases, fit, inside: true },
             deck(level + levels.decks, lp, hp),
         )?;
         Ok(())
@@ -5973,7 +5982,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         score.tape(
             name,
             groups,
-            Tape { take, fit: Fit::Record, grid: Q::sixteenths(1), phrases },
+            Tape { take, fit: Fit::Record, grid: Q::sixteenths(1), phrases, inside: false },
             played(level, lp),
         )?;
     }
@@ -6007,7 +6016,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         },
         silent(-9.0, Track::LOW, &kick_quiet),
     )?;
-    score.voiced(
+    let kick = score.voiced(
         "kick",
         &[whole, Breaks, Contrast, Edits, Form],
         Voiced {
@@ -6020,7 +6029,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         },
         silent(-9.0, Track::LOW, &kick_quiet),
     )?;
-    score.voiced(
+    let sub = score.voiced(
         "sub",
         // (It follows the break's kick slices where its line does.)
         &[whole, Breaks, Contrast, Edits, Form],
@@ -6036,6 +6045,22 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         },
         silent(world.sub(), Track::LOW, &sub_quiet),
     )?;
+    // (The two are on one note and know nothing of each other's phase.
+    // Where the kick is the louder of them in the bottom (a gabber or a
+    // hard kick over the 808, the witch's boom) the sub ducks under its
+    // body, and both get back the bottom that costs: by the `lowpair`
+    // example, the pair's level from stroke to stroke spreads 0.8 to 1.5
+    // dB for 2.0 to 2.2 untreated, at the same bottom. Where the sub is
+    // the louder (the other worlds' punches and booms) a duck takes the
+    // louder away, and where they hardly coincide (metal) there is
+    // nothing to cure: there they pass as they come.)
+    let (cure, lift) = match world {
+        World::Dark => (Cure::Duck, 2.0),
+        World::Neurofunk => (Cure::Duck, 1.5),
+        World::Mashcore | World::Witch => (Cure::Duck, 2.5),
+        _ => (Cure::Off, 0.0),
+    };
+    score.meet(kick, sub, cure, lift)?;
     score.pads(
         "pad",
         &[whole, Contrast, Edits, Form],

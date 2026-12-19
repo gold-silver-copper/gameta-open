@@ -6,10 +6,11 @@
 use crate::draw::Group;
 use crate::form::{Line, Placed, Points};
 use crate::score::{
-    Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Out, Part, Play, Score, Strip,
-    Take, Voiced,
+    Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play, Score,
+    Strip, Take, Voiced,
 };
 use crate::time::{Q, Refused, refuse};
+use dsp::lowend::Cure;
 use fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
 use fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
 use instruments::node::Gabber;
@@ -26,6 +27,49 @@ use tape::{
     Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Reel, Strokes, Tap, TapeBeat,
     TapeError,
 };
+
+fx::effect!(
+    /// Where a kick and a sub meet: the kick on its left, the sub on its
+    /// right, a cure between them ([`dsp::lowend::LowEnd`]).
+    pub LowEnd = dsp::lowend::LowEnd, Mix, dsp::lowend::LowEnd::new;
+    CURE: Ratio, CROSSOVER: Hz, ATTACK: Seconds, RELEASE: Seconds, DEPTH: Db
+);
+
+/// The two low ends of a meeting: one for each side of the sub (a sub may
+/// be wide), the kick into both.
+type Lows = [NodeRef<fx::Fx<LowEnd>>; 2];
+
+/// A met part's sound through the meeting's low ends (made with the first
+/// of the two parts), and on at the meeting's lift: the kick (mono) from
+/// the first, the sub's sides from one each. Each enters by one wire a
+/// side, so neither is doubled.
+fn met(s: &mut SongBuilder, lows: &mut Option<Lows>, m: &Meet, sound: Pair, kick: bool) -> Pair {
+    let [a, b] = *lows.get_or_insert_with(|| {
+        [(); 2].map(|()| {
+            let low = s.add(LowEnd::new());
+            s.bind(low, LowEnd::CURE, Curve::constant(m.cure.value()));
+            low
+        })
+    });
+    let from = s.add(Utility::new());
+    s.wire(sound, from.pair());
+    let to = s.add(Utility::new());
+    if m.lift != 0.0 {
+        s.bind(to, Utility::GAIN, Curve::constant(m.lift));
+    }
+    if kick {
+        s.audio(from, 0, a, 0);
+        s.audio(from, 0, b, 0);
+        s.audio(a, 0, to, 0);
+        s.audio(a, 0, to, 1);
+    } else {
+        s.audio(from, 0, a, 1);
+        s.audio(from, 1, b, 1);
+        s.audio(a, 1, to, 0);
+        s.audio(b, 1, to, 1);
+    }
+    to.pair()
+}
 
 /// The rate songs are made at.
 pub const RATE: u32 = dsp::SR as u32;
@@ -366,6 +410,9 @@ pub fn lower_seen<G: Group>(
         built.push(Built { driven, clean });
     }
 
+    // (Where a kick and a sub meet under a cure: none, and nothing is added.)
+    let meeting = score.met().filter(|m| m.cure != Cure::Off);
+    let mut lows: Option<Lows> = None;
     for (i, (_, _, p)) in score.parts().iter().enumerate() {
         s.scope(scope(PARTS, i)?);
         if muted.contains(&i) {
@@ -460,6 +507,12 @@ pub fn lower_seen<G: Group>(
             Part::Voiced { voice, out: o } => {
                 let sound = voice.sound(&mut s)?;
                 let sound = level(&mut s, sound, live, tap, i);
+                let sound = match &meeting {
+                    Some(m) if m.kick == i || m.sub == i => {
+                        met(&mut s, &mut lows, m, sound, m.kick == i)
+                    }
+                    _ => sound,
+                };
                 out(&mut s, &desk, sound, o, &built, score, &kits)?;
             }
             Part::Tape { tape: tp, out: o } => {
@@ -529,9 +582,13 @@ pub fn lower_seen<G: Group>(
                         // (Short aligned grains, 35 ms, four over each
                         // other and sprayed by 4 ms: two of 30 ms buzzed at
                         // their 67 Hz rate. Short, so a cut after a play in
-                        // grains is not filled by its last ones.)
-                        let cloud =
-                            Cloud::new(0.035, 4.0 / 0.035, 0.004, semis, true).map_err(taped)?;
+                        // grains is not filled by its last ones. Struck: a
+                        // grain comes in under its window, and the drum at
+                        // a slice's head, 26 ms of swell in its place, was
+                        // never heard; the first grain of a stroke is open.)
+                        let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, semis, true)
+                            .map_err(taped)?
+                            .struck();
                         let braked = |step: u32| {
                             (c.plays.iter()).any(|pl| {
                                 pl.step == step
@@ -545,6 +602,17 @@ pub fn lower_seen<G: Group>(
                         for step in steps.into_iter().filter(|x| !braked(*x)) {
                             p = p.grains(step, cloud).map_err(taped)?;
                         }
+                    }
+                    if tp.inside {
+                        let hybrid = matches!(tp.fit, Fit::Hybrid { .. });
+                        // (Reel frames a step of the phrase crosses at the
+                        // take's own speed, and the share of a step the
+                        // next play takes to take the gain: a millisecond.)
+                        let crossed = m.frame(TapeBeat::new(beat(c.step)?)).map_err(taped)?.0;
+                        let step = beat(c.step)?;
+                        let handed = 0.001 * chart.bpm.get() / 60.0 / step.to_f64().max(1e-9);
+                        let how = (crossed as f64, step, hybrid, handed);
+                        p = inside(p, (c, tp.phrases.get(k + 1)), &ground, how)?;
                     }
                     m.write(&mut s, beat(c.at)?, beat(c.step)?, &p)
                         .map_err(taped)?;
@@ -797,6 +865,176 @@ fn cut(p: Phrase<Mark>, play: &Play) -> Result<Phrase<Mark>, TapeError> {
             Edit::Velocity(v) => p.velocity(at, v)?,
             Edit::Smear => p.grains(at, Cloud::SMEAR)?,
         };
+    }
+    Ok(p)
+}
+
+/// What a play falls to where it must not sound (dB): the least a deck's
+/// gain goes.
+const SHUT: f32 = -60.0;
+
+/// Every play of `p` kept inside its stretch. A play's head crosses
+/// `crossed` reel frames a step (faster by its pitch where it plays as a
+/// tape; a play in grains crosses at the take's speed whatever its pitch),
+/// and its stretch is the slices of the ground it holds: where the stretch
+/// is shorter than what the head would cross (a swung slice starts late
+/// and ends on the next line; a play pitched up crosses faster), the head
+/// would leave it before the note ends and sound the stroke that follows
+/// on the reel. So such a play's own level falls shut just before its head
+/// leaves (over a 32nd of a step at most), on each stroke that would, and
+/// opens again for the next stroke. A braked head is slower: where the
+/// play is one stroke, it is worked out where it really leaves.
+///
+/// And the join: a head that reaches its stretch's end as its note ends
+/// reads on for the `handed` of a step the next play takes to take the
+/// gain, and sounds the head of the next stroke on the reel through it.
+/// Where the next play (of this phrase, or the first of `next`, the
+/// phrase written after it) is that stroke, plain as this one, the two
+/// are one wave; where it is not, a forward play's level falls shut on
+/// its note's end.
+fn inside(
+    mut p: Phrase<Mark>,
+    (c, next): (&crate::score::Cuts, Option<&crate::score::Cuts>),
+    ground: &[tape::Slice<Mark>],
+    (crossed, step, hybrid, handed): (f64, Beat, bool, f64),
+) -> Result<Phrase<Mark>, Refused> {
+    // (Whether the play on step `at` of `of` is the chop's own: nothing
+    // done to it but its loudness.)
+    let plain = |of: &crate::score::Cuts, at: u32| {
+        (of.plays.iter())
+            .filter(|pl| pl.step == at)
+            .all(|pl| pl.edits.iter().all(|e| matches!(e, Edit::Velocity(_))))
+    };
+    // (The slice of the take's grid the play after step `to` reads, where
+    // it is plain.)
+    let after = |to: u32| -> Option<usize> {
+        if let Some(slice) = c.ground.get(to as usize) {
+            return plain(c, to).then_some(*slice);
+        }
+        let nx = next?;
+        let ends = c.step.times(c.ground.len() as i64).and_then(|l| c.at.plus(l));
+        (ends.ok() == Some(nx.at) && nx.step == c.step && plain(nx, 0))
+            .then(|| nx.ground.first().copied())
+            .flatten()
+    };
+    // (A play's length in parts of 4096, and the strokes' starts read on
+    // a gesture this long.)
+    const PARTS: f64 = 4096.0;
+    const GESTURE: u64 = 1 << 20;
+    for (at, steps, _) in p.plays() {
+        let long: u64 = (ground.iter().skip(at as usize))
+            .take(steps as usize)
+            .map(|g| g.span.frames())
+            .sum();
+        let edits = (c.plays.iter())
+            .find(|pl| pl.step == at)
+            .map_or(&[][..], |pl| pl.edits.as_slice());
+        let (mut semis, mut brake, mut strike, mut smear, mut rest) =
+            (0.0f64, None, None, false, false);
+        let reversed = edits.iter().any(|e| matches!(e, Edit::Reverse));
+        for e in edits {
+            match *e {
+                Edit::Pitch(x) => semis += f64::from(x),
+                Edit::Brake(power) => brake = Some(f64::from(power)),
+                Edit::Strike { n, ratio, fall } => strike = Some((n, ratio, f64::from(fall))),
+                Edit::Smear => smear = true,
+                Edit::Rest => rest = true,
+                _ => {}
+            }
+        }
+        if rest || crossed <= 0.0 {
+            continue;
+        }
+        let grains = smear || (hybrid && brake.is_none());
+        let strokes = match strike {
+            Some((n, Some(r), _)) => Strokes::drill(n, r),
+            Some((n, None, _)) => Strokes::even(n),
+            None => Ok(Strokes::ONCE),
+        }
+        .map_err(taped)?;
+        let fall = strike.map_or(0.0, |s| s.2);
+        let whole = crossed * f64::from(steps);
+        let start = |k: u16| strokes.start(k, GESTURE) as f64 / GESTURE as f64;
+        let mut points: Vec<(i64, f32)> = Vec::new();
+        for k in 0..strokes.count() {
+            let (a, b) = (
+                start(k),
+                if k + 1 < strokes.count() {
+                    start(k + 1)
+                } else {
+                    1.0
+                },
+            );
+            let up = if grains {
+                0.0
+            } else {
+                semis + fall * f64::from(k)
+            };
+            // The share of the play the head takes to cross its stretch.
+            let room = long as f64 / (whole * (up / 12.0).exp2());
+            let leaves = match brake {
+                // (A braked head is `(1 - (1 - x)^(p + 1)) / (p + 1)` of
+                // the way by `x` of its play.)
+                Some(power) if strokes.count() == 1 => {
+                    let far = room * (power + 1.0);
+                    if far < 1.0 {
+                        1.0 - (1.0 - far).powf(1.0 / (power + 1.0))
+                    } else {
+                        2.0
+                    }
+                }
+                _ => a + room,
+            };
+            // (Early by four frames of the reel or more: less is the
+            // rounding of a line to a frame.)
+            if (b - leaves) * whole < 4.0 {
+                // The join: the last stroke's head at its stretch's end
+                // before the next play has the gain, and that play not
+                // the tape going on.
+                let last = k + 1 == strokes.count();
+                let on = (c.ground.get(at as usize)).map(|g| g + steps as usize);
+                let carried = plain(c, at) && after(at + steps) == on && on.is_some();
+                let reaches = leaves < b + handed / f64::from(steps.max(1));
+                if last && reaches && !carried && !reversed && brake.is_none() {
+                    let fade = ((PARTS / (32.0 * f64::from(steps))).ceil() as i64).max(1);
+                    points.push(((PARTS as i64 - fade).max((a * PARTS).ceil() as i64), 0.0));
+                    points.push((PARTS as i64, SHUT));
+                }
+                continue;
+            }
+            let shut = ((leaves * PARTS).floor() as i64 - 1).max((a * PARTS).ceil() as i64);
+            let fade = ((PARTS / (32.0 * f64::from(steps))).ceil() as i64).max(1);
+            let open = (shut - fade).max((a * PARTS).ceil() as i64);
+            points.push((open, 0.0));
+            points.push((shut, SHUT));
+            if k + 1 < strokes.count() {
+                let next = (b * PARTS).floor() as i64;
+                points.push((next - 1, SHUT));
+                points.push((next, 0.0));
+            }
+        }
+        if points.is_empty() {
+            continue;
+        }
+        // (In order, a place once: where two fall on one, the later says.)
+        let mut line: Vec<(i64, f32)> = vec![(0, 0.0)];
+        for (x, v) in points {
+            match line.last_mut() {
+                Some(last) if last.0 >= x => last.1 = v,
+                _ => line.push((x, v)),
+            }
+        }
+        let len = step
+            .checked_mul(Beat::whole(i64::from(steps)))
+            .map_err(|e| Refused(format!("{e:?}")))?;
+        let curve = (line.into_iter())
+            .map(|(x, v)| {
+                let b = Beat::ratio(x, PARTS as u32).map_err(|e| Refused(format!("{e:?}")))?;
+                let b = b.checked_mul(len).map_err(|e| Refused(format!("{e:?}")))?;
+                Ok((b, v))
+            })
+            .collect::<Result<Vec<_>, Refused>>()?;
+        p = p.gain(at, Curve::new(curve)).map_err(taped)?;
     }
     Ok(p)
 }

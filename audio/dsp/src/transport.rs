@@ -53,6 +53,13 @@
 //!
 //! Two channels of one tape share one transport and have a head each.
 //!
+//! What it costs, as CI's runners measured it at 44.1 kHz (seconds of
+//! sound a second of one core): a whole stereo play (a transport, the
+//! sinc's read of two channels, two heads) 71 to 118, with the cubic
+//! reading 185 to 300; a transport alone 560 to 700, a head 940 to 1340.
+//! The read is most of it. A tape recorded ([`Oxide`]) is the dearest
+//! part, since it runs at four times the rate: 105 a channel.
+//!
 //! Where the numbers are from: the speeds, gaps and track widths are the
 //! formats' own; a direct-drive turntable's torque and platter are a
 //! Technics SL-1200's as published. The flywheels' inertias, the bearing
@@ -61,6 +68,7 @@
 
 use crate::noise::White;
 use crate::osc::sin_turns;
+use crate::resample::{DELAY, Resampler};
 use crate::ring::lagrange;
 use std::f32::consts::{PI, SQRT_2, TAU};
 
@@ -523,8 +531,11 @@ impl Format {
         0.443 * self.speed * speed / self.gap
     }
 
-    /// Where the head's bump is (Hz), the tape passing at `speed` times
-    /// its own.
+    /// Where the head's bump is loudest (Hz), the tape passing at `speed`
+    /// times its own: what a head gives is loudest within a tenth of
+    /// this at the tape's own speed and over it. (Slowed, the bump nears
+    /// the amplifier's coupling, whose fall leans it upward: a sixth at
+    /// half a cassette's speed.)
     pub fn bump_at(&self, speed: f32) -> f32 {
         self.speed * speed / self.bump
     }
@@ -562,6 +573,11 @@ const RING: usize = 64;
 /// row of bumps over a fall.)
 const BUMP_Q: f32 = 1.0;
 const UNDER: f32 = 0.45;
+/// The fall under the bump leans it upward: its bell is centred this
+/// share of `1 / lift` (dB) under where the format says the bump is, so
+/// that the loudest place is where the format says (for a bump of 1 dB
+/// or more: a lower one is a shoulder, with no loudest place).
+const LEAN: f32 = 0.085;
 /// The corner of the playback amplifier's coupling (Hz): fixed in the
 /// electronics, whatever the tape does. Under it nothing passes, so a
 /// tape slowed to a stop falls silent.
@@ -629,8 +645,10 @@ pub struct Head {
     ring: [f32; RING],
     write: usize,
     /// The bump's `g` at the tape's own speed, its `k`, and how much of
-    /// its band is added.
+    /// its band is added; and the `g` of the fall under it, as a share of
+    /// the bump's.
     bump_g: f32,
+    under_g: f32,
     bump_k: f32,
     bump_mix: f32,
     bump: Svf,
@@ -656,13 +674,15 @@ impl Head {
         let rate = crate::rate(rate);
         let format = format.sound();
         let lift = 10f32.powf(format.lift / 40.0);
+        let lean = 1.0 - (LEAN / format.lift.max(0.5)).min(0.15);
         Head {
             format,
             rate,
             gap: rate * format.gap / format.speed,
             ring: [0.0; RING],
             write: 0,
-            bump_g: PI * format.bump_at(1.0) / rate,
+            bump_g: PI * lean * format.bump_at(1.0) / rate,
+            under_g: UNDER / lean,
             bump_k: 1.0 / (BUMP_Q * lift),
             bump_mix: (lift * lift - 1.0) / (BUMP_Q * lift),
             bump: Svf::default(),
@@ -741,7 +761,7 @@ impl Head {
         let g = (g * (1.0 + g * g / 3.0)).min(2.0);
         let (band, _) = self.bump.run(read, g, self.bump_k);
         let bumped = read + self.bump_mix * band;
-        let (band, low) = self.under.run(bumped, UNDER * g, SQRT_2);
+        let (band, low) = self.under.run(bumped, self.under_g * g, SQRT_2);
         let faced = bumped - SQRT_2 * band - low;
         // The amplifier: nothing under its coupling.
         self.coupled += self.coupling * (faced - self.coupled);
@@ -768,6 +788,26 @@ const LIFTED: f32 = 4.0;
 /// partly erases what the record head has just written. (16 kHz at a
 /// cassette's speed: an estimate.)
 pub const ERASED: f32 = 3.0e-6;
+
+/// How many times the rate a tape is recorded at.
+pub const OVER: usize = 4;
+/// The hardest drive (dB over the level the tape saturates at) its
+/// promise of not folding is made for, and the promise (dB under a 9 kHz
+/// tone, the loudest thing under it).
+pub const MOST_DRIVE: f32 = 6.0;
+pub const FOLDED: f32 = -70.0;
+
+/// The integral of the tape's curve ([`langevin`]): the log of
+/// `sinh(3x) / 3x`, over 3.
+fn potential(x: f64) -> f64 {
+    let z = (3.0 * x).abs();
+    if z < 0.05 {
+        let z2 = z * z;
+        (z2 / 6.0 - z2 * z2 / 180.0) / 3.0
+    } else {
+        (z + (-(-2.0 * z).exp()).ln_1p() - (2.0 * z).ln()) / 3.0
+    }
+}
 
 /// A first-order filter (one zero, one pole).
 #[derive(Clone, Copy, Debug, Default)]
@@ -820,13 +860,27 @@ fn langevin(x: f32) -> f32 {
 /// playback one lowers them as much on the way out ([`SHORT`]), from a
 /// frequency that falls with the tape's speed: so a quiet sound comes
 /// back as it went in, and a loud high one saturates sooner the slower
-/// the tape runs. It does not alias less than its curve does: run it at
-/// a multiple of the rate where it is driven hard.
+/// the tape runs.
+///
+/// The curve bends what it is given into harmonics that a sampled sound
+/// has no room for: it runs at four times the rate ([`OVER`]), and its
+/// curve is read as its mean between one sample and the next (from its
+/// integral, which has a closed form), so what would fold back is first
+/// averaged away. Driven up to 6 dB over the level it saturates at
+/// ([`MOST_DRIVE`]: the bound of this promise, not of what it takes),
+/// nothing it adds under a 9 kHz tone stands within [`FOLDED`] dB of the
+/// tone (measured: -75 dB at 44.1 kHz, -89 at 48; driven 12 dB over, -63
+/// and -70). What it gives is [`Oxide::LATENCY`] frames behind what it is
+/// given.
 ///
 /// A tape holds what it was last magnetised to, but a head reads only
 /// change: what it gives settles to silence.
 #[derive(Clone, Debug)]
 pub struct Oxide {
+    resampler: Resampler<OVER>,
+    /// The field a sample ago, and the curve's integral there.
+    was: f64,
+    stood: f64,
     drive: f32,
     hysteresis: f32,
     pre: First,
@@ -845,7 +899,9 @@ impl Oxide {
     /// (or under) the level at which 1 is its saturation, with `bias`
     /// times the right bias (0 to 2: none, to twice too much).
     pub fn new(rate: f32, speed: f32, level: f32, bias: f32) -> Oxide {
-        let rate = crate::rate(rate);
+        let slow = crate::rate(rate);
+        // (The tape itself runs at the fast rate.)
+        let rate = slow * OVER as f32;
         let speed = clean(speed, 1e-3, 10.0, Format::CASSETTE.speed);
         let bias = clean(bias, 0.0, 2.0, 1.0);
         let (zero, pole) = (
@@ -860,6 +916,9 @@ impl Oxide {
         );
         let erased = speed / (ERASED * bias.max(0.05).powi(2));
         Oxide {
+            resampler: Resampler::new(),
+            was: 0.0,
+            stood: 0.0,
             drive: 10f32.powf(clean(level, -60.0, 36.0, 0.0) / 20.0),
             hysteresis: (1.0 - bias).clamp(0.0, 1.0),
             pre: First {
@@ -882,15 +941,31 @@ impl Oxide {
             },
             lost: 0.0,
             standing: 0.0,
-            settle: 1.0 - (-TAU * 5.0 / rate).exp(),
+            settle: 1.0 - (-TAU * 5.0 / slow).exp(),
         }
     }
+
+    /// Frames from what it is given to what it gives.
+    pub const LATENCY: usize = DELAY;
 
     /// One frame recorded and read back.
     #[inline]
     pub fn run(&mut self, x: f32) -> f32 {
         let x = clean(x, -LOUDEST, LOUDEST, 0.0);
-        let field = self.pre.run(x * self.drive);
+        for fast in self.resampler.up(x * self.drive) {
+            let kept = self.tape(fast);
+            self.resampler.push(kept);
+        }
+        let read = self.resampler.down() / self.drive;
+        self.standing += self.settle * (read - self.standing);
+        read - self.standing
+    }
+
+    /// One sample at the fast rate: the field written, and what the tape
+    /// keeps of it.
+    #[inline]
+    fn tape(&mut self, x: f32) -> f32 {
+        let field = self.pre.run(x);
         let mut field = clean(field, -8.0 * LOUDEST, 8.0 * LOUDEST, 0.0);
         if self.hysteresis > 0.0 {
             let mut lagging = field;
@@ -902,11 +977,19 @@ impl Oxide {
             lagging /= (PLAYS + 1) as f32;
             field += self.hysteresis * (lagging - field);
         }
-        let kept = langevin(field);
+        // The curve's mean over the step from the last sample to this
+        // one (where they are all but one place, the curve there).
+        let now = f64::from(field);
+        let stands = potential(now);
+        let step = now - self.was;
+        let kept = if step.abs() > 1e-5 {
+            ((stands - self.stood) / step) as f32
+        } else {
+            langevin((0.5 * (now + self.was)) as f32)
+        };
+        (self.was, self.stood) = (now, stands);
         self.lost += self.loss * (kept - self.lost);
-        let read = self.post.run(self.lost) / self.drive;
-        self.standing += self.settle * (read - self.standing);
-        read - self.standing
+        self.post.run(self.lost)
     }
 }
 
