@@ -56,7 +56,7 @@ const FAULTS: [&str; 7] = [
 ];
 
 /// The kinds of move that are checked, in the order they are marked.
-const CHECKED: [&str; 9] = [
+const CHECKED: [&str; 10] = [
     "cut",
     "barrage",
     "stop",
@@ -66,6 +66,7 @@ const CHECKED: [&str; 9] = [
     "roll",
     "threes",
     "staircase",
+    "loop",
 ];
 
 /// The parts of a song rendered alone (mono), through a master that does
@@ -436,6 +437,13 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, every: bool) -> Report {
         .flat_map(|s| s.decks.iter().map(|d| (d.0, d.1.as_slice())))
         .collect();
     let claims = teach::claims(score, &mono, &decks, rate);
+    for (name, deck) in &decks {
+        r.say(format!(
+            "  {name}, the whole of it forwards, swells {:+.1} dB (a reverse is one that reads \
+             over 0)",
+            teach::swell(deck, rate, 0, deck.len())
+        ));
+    }
     if every {
         for c in &claims {
             r.say(format!(
@@ -556,7 +564,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, every: bool) -> Report {
 
     // 6 Clicks.
     r.say(
-        "6 CLICKS (good: none; a jump in the mix that stands 6 dB over what bends within \
+        "6 CLICKS (good: none; a jump in the mix that stands 12 dB over what bends within \
          40 ms of it, the kick's own strokes aside)"
             .into(),
     );
@@ -726,13 +734,13 @@ fn plant<G: Group>(
             for b in &bars {
                 let frames = h.mix.as_chunks_mut::<2>().0;
                 for (i, f) in frames.iter_mut().skip(at(*b)).take(220).enumerate() {
-                    let step = 0.4 * (-(i as f32) / 44.0).exp();
+                    let step = 0.5 * (-(i as f32) / 44.0).exp();
                     for v in f {
                         *v += step;
                     }
                 }
             }
-            format!("a jump of 0.4 in the mix at bars {bars:?}")
+            format!("a jump of 0.5 in the mix at bars {bars:?}")
         }
         "cancel" => {
             let Some(s) = &mut h.stems else {

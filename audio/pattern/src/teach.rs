@@ -420,11 +420,11 @@ pub fn sameness(x: &[f32], bar: f64) -> Option<f64> {
 }
 
 /// How far the level of samples `from..to` of `x` falls over them: the
-/// level of their last quarter less their first's (dB). A tape braked to a
-/// stop falls far; a sound held reads 0.
+/// level of their last eighth less their first half's (dB). A tape braked
+/// to a stop falls far; a sound held reads 0.
 pub fn fall(x: &[f32], from: usize, to: usize) -> f64 {
-    let quarter = to.saturating_sub(from) / 4;
-    level(x, to.saturating_sub(quarter), to) - level(x, from, from + quarter)
+    let len = to.saturating_sub(from);
+    level(x, to.saturating_sub(len / 8), to) - level(x, from, from + len / 2)
 }
 
 /// How deep a gate of `cells` equal cells cuts samples `from..to` of `x`,
@@ -503,8 +503,10 @@ pub fn swell(x: &[f32], rate: f32, from: usize, to: usize) -> f64 {
 /// The least jump [`ticks`] reads: under it a click is under -50 dB.
 pub const TICK_FLOOR: f32 = 0.003;
 
-/// How far (dB) a tick stands over what bends around it.
-pub const TICK_OVER: f64 = 6.0;
+/// How far (dB) a tick stands over what bends around it. (At 6 dB a
+/// drum's own attack is one: a snare's first bend stands 6 to 11 dB over
+/// its ring.)
+pub const TICK_OVER: f64 = 12.0;
 
 /// A tick: a bend in the waveform that stands alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -532,8 +534,9 @@ pub struct Tick {
 /// comes round again and again within 40 ms, and neither is a tick. A
 /// tick is a click as an ear has it: a millisecond of broadband sound
 /// that what is around it does not mask. It is blind to a jump under
-/// twice the bends around it: in a bright loud passage only a large one
-/// is read.
+/// four times the bends around it: in a bright loud passage only a large
+/// one is read, and an edit's click no sharper than a drum's own attack
+/// is not.
 pub fn ticks(x: &[f32], rate: f32) -> Vec<Tick> {
     const REACH: usize = 20;
     let stretch = ((0.002 * rate) as usize).max(4);
@@ -592,7 +595,7 @@ pub fn unmatched(ticks: &[Tick], others: &[Tick], within: usize) -> Vec<Tick> {
 pub const SILENT: f64 = -60.0;
 
 /// A stop is heard where its level falls this far (dB) or more.
-pub const STOP_FALL: f64 = 12.0;
+pub const STOP_FALL: f64 = 6.0;
 
 /// A gate is heard where its open cells stand this far (dB) over its shut.
 pub const GATE_DEPTH: f64 = 12.0;
@@ -717,6 +720,32 @@ fn deck_of<G: Group>(
     starts
 }
 
+/// The bars at which the tape `deck` of `score` starts a play after bar
+/// `from` and before bar `to`: where a move of laps strikes again.
+fn laps<G: Group>(score: &Score<G>, deck: &str, (from, to): (f64, f64)) -> Vec<f64> {
+    let mut out = Vec::new();
+    for (name, _, p) in score.parts() {
+        let Part::Tape { tape, .. } = p else {
+            continue;
+        };
+        if *name != deck {
+            continue;
+        }
+        for c in &tape.phrases {
+            let (at, step) = (c.at.to_f64(), c.step.to_f64());
+            for play in &c.plays {
+                let a = at + step * f64::from(play.step);
+                if a > from + 1e-6 && a < to - 1e-6 {
+                    out.push(a);
+                }
+            }
+        }
+    }
+    out.sort_by(f64::total_cmp);
+    out.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    out
+}
+
 /// Every move `score` publishes on its lane, read in the sound: `mix` is
 /// the song's mono sum, `decks` each of its break decks alone by its
 /// part's name (mono; a move is the editor's, on one break's tape, and is
@@ -726,10 +755,14 @@ fn deck_of<G: Group>(
 /// first 64th of a bar; a barrage where the decks' sum is; a stop where
 /// its deck's level falls by [`STOP_FALL`]; a gate where its open cells
 /// stand [`GATE_DEPTH`] over its shut; a reverse where its deck swells
-/// ([`swell`] over 0); a stutter, a roll, threes and a staircase where at
-/// least half of their strokes after the first land ([`rise`] of
-/// [`STROKE_RISE`] on the frame the grid gives). The other kinds are
-/// counted and not checked.
+/// ([`swell`] over 0); a stutter, a roll, threes, a staircase and a loop
+/// where at least half of their strokes after the first land ([`rise`]
+/// of [`STROKE_RISE`] on the frame the grid gives: a stutter's and a
+/// roll's strokes as the tape strikes them, the others' where the deck
+/// starts each lap, or every three sixteenths and every eighth where the
+/// score does not say; a stroke under 8 ms after the one before it is too
+/// fast to read and is not counted). The other kinds are counted and not
+/// checked.
 pub fn claims<G: Group>(
     score: &Score<G>,
     mix: &[f32],
@@ -758,10 +791,12 @@ pub fn claims<G: Group>(
                 .map_or(all, |d| d.1);
             let mut also = None;
             let landed = |starts: Vec<usize>| {
-                let rises: Vec<f64> = (starts.iter())
-                    .filter(|s| **s > 0)
-                    .map(|s| rise(heard, rate, a + s))
-                    .collect();
+                let least = (0.008 * rate) as usize;
+                let gaps = starts.windows(2).filter_map(|w| match w {
+                    [before, here] => (here.saturating_sub(*before) >= least).then_some(*here),
+                    _ => None,
+                });
+                let rises: Vec<f64> = gaps.map(|s| rise(heard, rate, a + s)).collect();
                 let on = rises.iter().filter(|r| **r >= STROKE_RISE).count();
                 if rises.is_empty() {
                     none
@@ -773,11 +808,22 @@ pub fn claims<G: Group>(
                     )
                 }
             };
-            let every = |step: f64| -> Vec<usize> {
-                (1u32..)
-                    .map(|k| at(from + f64::from(k) * step))
-                    .take_while(|f| *f < b)
-                    .map(|f| f.saturating_sub(a))
+            // (Where each lap starts, from the span's own start: as the
+            // deck plays them, or `step` bars apart where it does not say.)
+            let every = |step: Option<f64>| -> Vec<usize> {
+                let played = deck
+                    .map(|d| laps(score, d, (from, to)))
+                    .unwrap_or_default();
+                let bars: Vec<f64> = match (played.is_empty(), step) {
+                    (false, _) => played,
+                    (true, Some(step)) => (1u32..)
+                        .map(|k| from + f64::from(k) * step)
+                        .take_while(|x| *x < to - 1e-6)
+                        .collect(),
+                    (true, None) => Vec::new(),
+                };
+                std::iter::once(0)
+                    .chain(bars.iter().map(|x| at(*x).saturating_sub(a)))
                     .collect()
             };
             let (reading, found, strokes) = match c.what {
@@ -807,8 +853,9 @@ pub fn claims<G: Group>(
                     let ratio = drill(score, (from, to), strokes);
                     landed(stroke_starts(strokes, ratio, b.saturating_sub(a)))
                 }
-                Gesture::Threes => landed(every(3.0 / 16.0)),
-                Gesture::Staircase => landed(every(1.0 / 8.0)),
+                Gesture::Threes => landed(every(Some(3.0 / 16.0))),
+                Gesture::Staircase => landed(every(Some(1.0 / 8.0))),
+                Gesture::Loop => landed(every(None)),
                 _ => none,
             };
             Claim {
@@ -1077,6 +1124,11 @@ mod tests {
             .map(|(i, x)| x * (1.0 - i as f32 / n as f32).powi(3))
             .collect();
         assert!(fall(&braked, 0, n) < -STOP_FALL, "{}", fall(&braked, 0, n));
+        // (A stop that has not begun by its last eighth is no stop.)
+        let late: Vec<f32> = (held.iter().enumerate())
+            .map(|(i, x)| if i < n - 100 { *x } else { 0.0 })
+            .collect();
+        assert!(fall(&late, 0, n) > -STOP_FALL, "{}", fall(&late, 0, n));
         // (A gate of eight cells, open on the even ones.)
         let mask: u32 = 0b0101_0101;
         let gated: Vec<f32> = (held.iter().enumerate())
