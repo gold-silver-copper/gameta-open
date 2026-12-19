@@ -244,7 +244,8 @@ pub fn held_handgun(world: &World, person: PersonId) -> bool {
 }
 
 /// The weapons stage: every gun in a person's hands, its hands free of a
-/// task, fires as its trigger and its selector say: semi once a pull, a
+/// task, fires as its trigger and its selector say: semi once a pull for
+/// bots (or continuously at max cycle rate while held by the player), a
 /// burst its rounds a pull, automatic while the trigger is held, each no
 /// sooner than its action cycles; a gun worked by hand only once worked.
 pub fn weapons(world: &mut World) {
@@ -261,6 +262,7 @@ pub fn weapons(world: &mut World) {
             continue;
         }
         let mode = mode(world, gun);
+        let player = world.player == Some(person);
         let complete = assembly(world, gun).is_some_and(|a| a.complete);
         let Some(item) = world.items.get_mut(gun) else {
             continue;
@@ -272,7 +274,7 @@ pub fn weapons(world: &mut World) {
         }
         let pull = item.reset;
         let goes = match mode {
-            Some(FireMode::Semi) => pull,
+            Some(FireMode::Semi) => pull || player,
             Some(FireMode::Burst) => pull || item.burst > 0,
             Some(FireMode::Auto) => true,
             None => false,
@@ -530,6 +532,7 @@ fn fire(world: &mut World, person: PersonId, gun: ItemId) {
     item.wear = item.wear.saturating_add(1);
     let cycle_s = def.fire_interval_s * (1.0 + 0.6 * grime * grime);
     item.ready_step = world.steps + (cycle_s / STEP_S).ceil() as u64;
+    let more_rounds = !item.rounds.is_empty();
     let precision = def.precision_moa * (1.0 + 2.0 * grime * grime);
     // The chambered round's place in the magazine as it was loaded (the
     // first loaded, 1): fed from the top, over those still in it.
@@ -538,6 +541,12 @@ fn fire(world: &mut World, person: PersonId, gun: ItemId) {
     if def.action.by_hand() {
         if let Some(item) = world.items.get_mut(gun) {
             item.cocked = false;
+        }
+        if def.action == crate::content::items::Action::PumpTube
+            && more_rounds
+            && world.player == Some(person)
+        {
+            crate::tasks::queue_rack(world, person);
         }
     } else {
         feed(&mut world.items, gun);
@@ -831,5 +840,264 @@ mod tests {
         hold::kick(&mut world, who, 4.0, false, 0.0);
         let kick_crouched_bipod = world.people.get(who).unwrap().recoil.climb_v;
         assert!(kick_crouched_bipod < kick_no_grip * 0.50, "crouched bipod must halve recoil climb");
+    }
+
+    #[test]
+    fn player_held_trigger_fires_semi_auto_weapons_at_cycle_rate_without_dry_buzz() {
+        use crate::{content::items::{Action, GunClass}, ids::DefId};
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/data");
+        let content = Arc::new(Content::load(&data).expect("load content"));
+
+        let spawn_armed = |gun_def: DefId, is_player: bool| -> (World, PersonId, ItemId, u64) {
+            let still = Object::new(crate::map::VOXEL_M);
+            let physics = Physics::new(
+                content.materials.clone(),
+                content.surfaces.clone(),
+                (Owner::Still, still),
+            );
+            let mut world = World::new(content.clone(), physics);
+            let who = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+            if is_player {
+                world.player = Some(who);
+            }
+            world.people.get_mut(who).unwrap().intent.aim = glam::Vec2::new(6.0, 0.0);
+            let wdef = content.item(gun_def).and_then(|d| d.weapon()).unwrap();
+            let ammo = content
+                .items()
+                .find(|(_, d)| d.ammo().is_some_and(|a| a.cartridge == wdef.cartridge))
+                .expect("matching ammo")
+                .0;
+            let mut gun_item = Item::new(gun_def, items::Place::Hands(who));
+            gun_item.cocked = true;
+            gun_item.reset = true;
+            // Set selector explicitly to FireMode::Semi.
+            let semi_idx = wdef
+                .fire_modes
+                .iter()
+                .position(|&m| m == FireMode::Semi)
+                .expect("semi mode");
+            gun_item.mode = u8::try_from(semi_idx).unwrap();
+            let cycle_steps = (wdef.fire_interval_s / STEP_S).ceil() as u64;
+            let gun = world.items.insert(gun_item);
+            if takes_magazine(&world, gun) {
+                let mag_def = content
+                    .items()
+                    .find(|(id, _)| fits_feed(&world, gun, *id))
+                    .expect("matching mag")
+                    .0;
+                let mut mag = Item::new(mag_def, items::Place::Fed(gun));
+                mag.rounds = vec![ammo; 3];
+                world.items.insert(mag);
+                world.items.get_mut(gun).unwrap().rounds = vec![ammo];
+            } else {
+                world.items.get_mut(gun).unwrap().rounds = vec![ammo; 4];
+            }
+            crate::body::walk::pose_one(&mut world, who);
+            (world, who, gun, cycle_steps)
+        };
+
+        let pistol_def = content
+            .items()
+            .find(|(_, d)| {
+                d.weapon().is_some_and(|w| {
+                    w.class == GunClass::Pistol
+                        && !w.action.by_hand()
+                        && w.fire_modes.contains(&FireMode::Semi)
+                        && w.sockets.iter().all(|s| !s.required)
+                })
+            })
+            .expect("pistol def")
+            .0;
+        let semi_long_def = content
+            .items()
+            .find(|(_, d)| {
+                d.weapon().is_some_and(|w| {
+                    !matches!(w.class, GunClass::Pistol | GunClass::Revolver)
+                        && w.action != Action::PumpTube
+                        && !w.action.by_hand()
+                        && w.fire_modes.contains(&FireMode::Semi)
+                        && w.sockets.iter().all(|s| !s.required)
+                })
+            })
+            .expect("semi-auto long gun def")
+            .0;
+
+        for gun_def in [pistol_def, semi_long_def] {
+            let (mut world, who, _gun, cycle_steps) = spawn_armed(gun_def, true);
+            world.people.get_mut(who).unwrap().intent.trigger = true;
+            let mut shot_steps = Vec::new();
+            let mut dry_clicks = 0usize;
+            for _ in 0..120 {
+                world.step();
+                for e in &world.events {
+                    match e {
+                        Event::Shot { by, .. } if *by == who => shot_steps.push(world.steps),
+                        Event::Handled {
+                            by,
+                            what: crate::event::Handling::DryFire,
+                            ..
+                        } if *by == who => dry_clicks += 1,
+                        _ => {}
+                    }
+                }
+            }
+            assert_eq!(shot_steps.len(), 4, "holding trigger must fire all 4 rounds on semi-auto");
+            assert_eq!(dry_clicks, 0, "holding trigger past empty must not buzz dry-fire");
+            for pair in shot_steps.windows(2) {
+                let gap = pair[1] - pair[0];
+                assert!(
+                    gap >= cycle_steps && gap <= cycle_steps + 2,
+                    "shots must fire as fast as mechanical cycle allows (gap={gap}, cycle={cycle_steps})"
+                );
+            }
+        }
+
+        // Bots retain single-shot-per-pull cadence on semi-auto weapons.
+        let (mut bot_world, bot, _gun, _cycle) = spawn_armed(pistol_def, false);
+        bot_world.people.get_mut(bot).unwrap().intent.trigger = true;
+        let mut bot_shots = 0usize;
+        for _ in 0..60 {
+            bot_world.step();
+            bot_shots += bot_world
+                .events
+                .iter()
+                .filter(|e| matches!(e, Event::Shot { by, .. } if *by == bot))
+                .count();
+        }
+        assert_eq!(bot_shots, 1, "bot holding trigger on semi-auto must still fire once per pull");
+    }
+
+    #[test]
+    fn pump_shotgun_auto_racks_after_firing_and_hit_interrupts_requiring_manual_rack() {
+        use crate::{
+            Act,
+            body::{Part, health::{self, Hit}},
+            content::{items::Action, people::Threat},
+            tasks,
+        };
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/data");
+        let content = Arc::new(Content::load(&data).expect("load content"));
+        let still = Object::new(crate::map::VOXEL_M);
+        let physics = Physics::new(
+            content.materials.clone(),
+            content.surfaces.clone(),
+            (Owner::Still, still),
+        );
+        let mut world = World::new(content.clone(), physics);
+        let who = crate::body::spawn(&mut world, Vec3::ZERO, 0.0);
+        world.player = Some(who);
+        world.people.get_mut(who).unwrap().intent.aim = glam::Vec2::new(6.0, 0.0);
+
+        let pump_def = content
+            .items()
+            .find(|(_, d)| {
+                d.weapon().is_some_and(|w| {
+                    w.action == Action::PumpTube && w.sockets.iter().all(|s| !s.required)
+                })
+            })
+            .expect("pump shotgun def")
+            .0;
+        let cartridge = &content.item(pump_def).unwrap().weapon().unwrap().cartridge;
+        let ammo = content
+            .items()
+            .find(|(_, d)| d.ammo().is_some_and(|a| &a.cartridge == cartridge))
+            .expect("shotgun shells")
+            .0;
+        let mut gun_item = Item::new(pump_def, items::Place::Hands(who));
+        gun_item.cocked = true;
+        gun_item.reset = true;
+        gun_item.rounds = vec![ammo; 3];
+        let gun = world.items.insert(gun_item);
+        crate::body::walk::pose_one(&mut world, who);
+
+        // 1. Hold trigger: Shot 1 fires, pump auto-racks, Shot 2 fires automatically.
+        world.people.get_mut(who).unwrap().intent.trigger = true;
+        let mut shots = 0usize;
+        let mut saw_rack = false;
+        for _ in 0..120 {
+            world.step();
+            if tasks::busy(&world, who) {
+                saw_rack = true;
+            }
+            shots += world
+                .events
+                .iter()
+                .filter(|e| matches!(e, Event::Shot { by, .. } if *by == who))
+                .count();
+            if shots == 2 {
+                break;
+            }
+        }
+        assert!(saw_rack, "pump shotgun must automatically start racking after firing");
+        assert_eq!(shots, 2, "holding trigger must fire again once auto-rack completes");
+
+        // 2. Auto-rack starts after Shot 2; taking a hit mid-rack interrupts it and leaves gun uncocked.
+        world.step();
+        assert!(tasks::busy(&world, who), "auto-rack must be underway after Shot 2");
+        assert!(!world.items.get(gun).unwrap().cocked);
+
+        let hit = Hit {
+            by: None,
+            part: Part::ForearmL,
+            damage: 10.0,
+            threat: Threat::Pistol,
+            local_way: glam::Vec2::X,
+        };
+        let _ = health::take(&mut world, who, hit, glam::Vec2::ZERO);
+        // `health::take` records `hit_at = world.steps`; `tasks::hands` checks `steps - 1`
+        // on the step after a hit lands.
+        world.step();
+        world.step();
+        assert!(!tasks::busy(&world, who), "getting shot must interrupt auto-rack");
+        assert!(!world.items.get(gun).unwrap().cocked, "interrupted rack must leave shotgun uncocked");
+
+        // Must NOT auto-retry or fire while held, and fresh pull dry-fires until manual X rack.
+        for _ in 0..45 {
+            world.step();
+            assert!(!tasks::busy(&world, who), "interrupted rack must not auto-retry");
+            assert!(
+                !world.events.iter().any(|e| matches!(e, Event::Shot { by, .. } if *by == who)),
+                "uncocked shotgun must not fire"
+            );
+        }
+        world.people.get_mut(who).unwrap().intent.trigger = false;
+        world.step();
+        world.people.get_mut(who).unwrap().intent.trigger = true;
+        world.step();
+        assert!(
+            world.events.iter().any(|e| matches!(
+                e,
+                Event::Handled { by, what: crate::event::Handling::DryFire, .. } if *by == who
+            )),
+            "clicking uncocked shotgun must dry-fire"
+        );
+
+        // 3. Manual Act::Rack (X) chambers the 3rd shell and allows Shot 3 to fire.
+        world.people.get_mut(who).unwrap().intent.trigger = false;
+        world.people.get_mut(who).unwrap().intent.act = Some(Act::Rack);
+        let mut racked = false;
+        for _ in 0..90 {
+            world.step();
+            if world.items.get(gun).unwrap().cocked {
+                racked = true;
+                break;
+            }
+        }
+        assert!(racked, "manual X rack must chamber the shotgun after interruption");
+        world.people.get_mut(who).unwrap().intent.trigger = true;
+        let mut shot3 = false;
+        for _ in 0..30 {
+            world.step();
+            shot3 |= world
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::Shot { by, .. } if *by == who));
+            if shot3 {
+                break;
+            }
+        }
+        assert!(shot3, "shotgun must fire normally after manual re-rack");
     }
 }
