@@ -29,7 +29,7 @@ use dsp::lowend::Cure;
 use pattern::draw::{Group, Takes};
 use pattern::lower::{self, RATE, Tapes};
 use pattern::measure;
-use pattern::score::{Part, Score, Voice};
+use pattern::score::{Part, Score};
 use pattern::settings::{Kind, Settings, Value};
 use pattern::teach;
 use pattern::{breakcore, dubstep, thall, trap};
