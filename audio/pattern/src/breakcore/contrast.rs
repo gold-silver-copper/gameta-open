@@ -799,11 +799,11 @@ where
     }))
 }
 
-/// The pitches a chords' voice plays, as its row declares.
+/// The pitches a chords' voice plays, as its row declares (a pad's
+/// declares none: whatever a song may write).
 fn compass(voice: Chords) -> (i32, i32) {
     match voice {
-        Chords::DarkPads => range(&Pad::of(pad::DARK_PADS)),
-        Chords::AirPads => range(&Pad::of(pad::AIR_PADS)),
+        Chords::DarkPads | Chords::AirPads => (0, 127),
         Chords::ChoirPads => range(&Choirs::new(sung::CHOIR_PADS)),
         Chords::Organ => range(&Pipes::new()),
         Chords::Strings => range(&WaveSynth::new(synth::STRINGS)),
