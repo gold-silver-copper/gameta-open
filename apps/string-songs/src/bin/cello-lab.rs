@@ -300,6 +300,73 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    if std::env::args().any(|a| a == "--start") {
+        println!("10. A start as the player makes it (weight growing with the speed, a bite, then the weight it goes on with: k), lettings-go a period each 60 ms");
+        let mut tally = (0u32, 0u32, 0u32);
+        for (string, beta, v) in [(1usize, 0.12f32, 0.172f32), (1, 0.105, 0.25), (2, 0.12, 0.19), (3, 0.12, 0.22), (0, 0.105, 0.2)] {
+            let hz = Cello::open(string);
+            let z = [1.44f32, 1.0, 0.67, 0.56].get(string).copied().unwrap_or(1.0);
+            for k in [0.5f32, 0.64, 0.8, 1.0, 1.25] {
+                for (name, bite, grow) in [("weight with the speed, a bite", 1.6f32, true), ("weight with the speed", 1.0, true), ("weight laid on first", 1.0, false), ("laid on first, a bite", 1.6, false)] {
+                    let mut cello = Cello::new(RATE, 1);
+                    let mut slips = Vec::new();
+                    for i in 0..(0.72 * RATE) as usize {
+                        let t = i as f32 / RATE;
+                        let s = (t / 0.04).min(1.0);
+                        let eased = s * s * s * (10.0 + s * (6.0 * s - 15.0));
+                        let relax = ((t - 0.04) / 0.07).clamp(0.0, 1.0);
+                        let w = k * z * v / beta * (bite + (1.0 - bite) * relax) * if grow { eased } else { 1.0 };
+                        let now = Bow { speed: v * eased, ..bow(string as f32, w, v, beta) };
+                        cello.run(&now, &Hand::OFF);
+                        slips.push(cello.felt(string).1 != 0.0);
+                    }
+                    let per: Vec<f32> = slips.chunks((0.06 * RATE) as usize).map(|c| slips_a_period(c, hz)).collect();
+                    tally.0 += 1;
+                    tally.1 += u32::from(per.iter().skip(3).take(8).all(|r| (*r - 1.0).abs() < 0.35));
+                    tally.2 += u32::from(per.iter().skip(6).take(5).all(|r| (*r - 1.0).abs() < 0.35));
+                    if std::env::var("ROWS").is_ok() {
+                        println!("   string {string} place {beta} speed {v} k {k:4.2} {name:30}: {per:.1?}");
+                    }
+                }
+            }
+        }
+        println!("   of {} starts: {} well bowed from 180 ms on, {} from 360 ms on", tally.0, tally.1, tally.2);
+        return ExitCode::SUCCESS;
+    }
+
+    if std::env::args().any(|a| a == "--clean") {
+        println!("9. Lettings-go a period in a steady note (1.0: well bowed; 0.0: the string never lets go; *: ten or more), by weight (k: weight = k z v / place, the place a share of the sounding length); place 0.105 of the open string");
+        let ks = [0.35f32, 0.5, 0.7, 0.9, 1.1, 1.3, 1.6, 1.9, 2.3, 2.8, 3.4];
+        println!("   k                      {ks:?}");
+        let mut well = 0;
+        for string in strings_tried.iter().copied() {
+            for up in [0.0f32, 4.0, 7.0] {
+                for v in [0.5f32, 0.25, 0.12] {
+                    let hz = Cello::open(string) * 2f32.powf(up / 12.0);
+                    let z = [1.44f32, 1.0, 0.67, 0.56].get(string).copied().unwrap_or(1.0);
+                    print!("   string {string} +{up:.0} speed {v:.2}:");
+                    for k in ks {
+                        let w = k * z * v * 2f32.powf(-up / 12.0) / 0.105;
+                        let mut cello = Cello::new(RATE, 1);
+                        let take = stroke(&mut cello, string, hz, bow(string as f32, w, v, 0.105), 1.2);
+                        let slips = tail(&take.slips, 0.5);
+                        let got = pitch(tail(&take.pull, 0.5), hz);
+                        let ratio = slips_a_period(slips, got);
+                        well += usize::from((ratio - 1.0).abs() < 0.04);
+                        if ratio > 9.9 {
+                            print!("    *");
+                        } else {
+                            print!(" {ratio:4.1}");
+                        }
+                    }
+                    println!();
+                }
+            }
+        }
+        println!("   well bowed in {well} of them");
+        return ExitCode::SUCCESS;
+    }
+
     if std::env::args().any(|a| a == "--laws") {
         println!("8. What the tests will ask");
         for string in 0..4usize {

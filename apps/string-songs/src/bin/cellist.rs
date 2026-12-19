@@ -64,7 +64,7 @@ fn asks(bars: usize) -> Vec<Ask> {
 /// How each note was played, as a teacher would mark it: whether its
 /// string settled to one slip a period (a clean tone), how soon, and how
 /// far from its pitch.
-fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool); 4]]) {
+fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool, bool); 4]]) {
     let rate = RATE * OVER as f32;
     let (mut clean, mut sharp, mut slow, mut total) = (0, 0, 0, 0);
     let mut late = Vec::new();
@@ -121,6 +121,71 @@ fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool); 4]]) {
             }
         }
     }
+    // How often the note's string lets go of the hair, a period, by how
+    // long into the note (1: well bowed; more: it whistles or scratches;
+    // less: it is held too long, a creak).
+    let mut rates = [(0.0f32, 0.0f32); 8];
+    let mut notes_rate = Vec::new();
+    let mut by = [(0u32, 0u32, 0u32); 16];
+    let mut by_loud = [(0u32, 0u32); 6];
+    for (a, l) in asks.iter().zip(lies) {
+        let s = usize::from(l.string);
+        let (from, to) = ((a.at * f64::from(rate)) as usize, ((a.at + a.len) * f64::from(rate)) as usize);
+        let Some(span) = felt.get(from..to.min(felt.len())) else {
+            continue;
+        };
+        let period = rate / dsp::hz(a.pitch);
+        let mend = (0.05 * period) as usize;
+        let (mut stuck_for, mut slipping) = (mend + 1, false);
+        let bin = (0.03 * rate) as usize;
+        let (mut late_starts, mut late_n) = (0.0f32, 0.0f32);
+        for (i, f) in span.iter().enumerate() {
+            let k = (i / bin).min(7);
+            if f.get(s).is_some_and(|f| f.1) {
+                if !slipping && stuck_for > mend {
+                    if let Some(r) = rates.get_mut(k) {
+                        r.0 += 1.0;
+                    }
+                    if i >= span.len() / 3 {
+                        late_starts += 1.0;
+                    }
+                }
+                (slipping, stuck_for) = (true, 0);
+            } else {
+                stuck_for += 1;
+                slipping = false;
+            }
+            if let Some(r) = rates.get_mut(k) {
+                r.1 += 1.0 / period;
+            }
+            if i >= span.len() / 3 {
+                late_n += 1.0 / period;
+            }
+        }
+        notes_rate.push(late_starts / late_n.max(1e-6));
+        let key = 4 * s + usize::from(a.slur) + 2 * usize::from(l.finger != 0);
+        if let Some(b) = by.get_mut(key) {
+            b.0 += 1;
+            b.1 += u32::from(late_starts / late_n.max(1e-6) >= 1.3);
+            b.2 += u32::from((late_starts / late_n.max(1e-6) - 1.0).abs() < 0.08);
+        }
+        let lk = (((a.loud + 6.0) / 3.0).max(0.0) as usize).min(5);
+        if let Some(b) = by_loud.get_mut(lk) {
+            b.0 += 1;
+            b.1 += u32::from(late_starts / late_n.max(1e-6) >= 1.3);
+        }
+    }
+    let line: Vec<String> = rates.iter().map(|r| format!("{:.2}", r.0 / r.1.max(1e-6))).collect();
+    println!("  lettings-go a period, each 30 ms into a note: {}", line.join(" "));
+    for (i, b) in by.iter().enumerate().filter(|b| b.1.0 > 0) {
+        let names = ["own bow, open", "slurred, open", "own bow, stopped", "slurred, stopped"];
+        println!("    string {} {:17}: {:3} notes, {:3} well bowed, {:3} scratch", i / 4, names.get(i % 4).copied().unwrap_or(""), b.0, b.2, b.1);
+    }
+    println!("    scratch by loudness (3 dB steps from -6): {by_loud:?}");
+    let well = notes_rate.iter().filter(|r| (**r - 1.0).abs() < 0.08).count();
+    let scratch = notes_rate.iter().filter(|r| **r >= 1.3).count();
+    let creak = notes_rate.iter().filter(|r| **r <= 0.7).count();
+    println!("  over each note's last two thirds: {well} of {} within 0.08 of one a period; {scratch} at 1.3 or more (whistle, scratch); {creak} at 0.7 or less (creak)", notes_rate.len());
     for (i, (n, good, slips)) in kinds.iter().enumerate().filter(|k| k.1.0 > 0) {
         let names = ["own bow, open", "slurred, open", "own bow, stopped", "slurred, stopped"];
         println!("  string {} {:18}: {good:3} of {n:3} clean, well bowed {:.0}% of the time", i / 4, names.get(i % 4).copied().unwrap_or(""), 100.0 * slips / *n as f32);
@@ -159,15 +224,36 @@ fn main() -> ExitCode {
     let mut samples = Vec::with_capacity(2 * frames);
     // What each string's bridge end and its hair did, for the report.
     let report = args.iter().any(|a| a == "--report");
-    let mut felt: Vec<[(f32, bool); 4]> = Vec::new();
+    let trace: f32 = (args.iter().position(|a| a == "--trace")).and_then(|i| args.get(i + 1)?.parse().ok()).unwrap_or(0.0);
+    let mut starts = [(0u32, false); 4];
+    let mut felt_n = 0usize;
+    let mut felt: Vec<[(f32, bool, bool); 4]> = Vec::new();
     for _ in 0..frames {
         for _ in 0..OVER {
             let heard = cellist.run();
+            if trace > 0.0 && (felt_n as f32) < trace * RATE * OVER as f32 {
+                let b = cellist.bow();
+                let w = dsp::cello::Cello::weight(b.angle, b.force);
+                for (s, c) in starts.iter_mut().enumerate() {
+                    let slip = cellist.cello().felt(s).1 != 0.0;
+                    if slip && !c.1 {
+                        c.0 += 1;
+                    }
+                    c.1 = slip;
+                }
+                if felt_n % 441 == 0 {
+                    println!("{:6.3} speed {:6.3} force {:5.2} place {:.3} angle {:5.2} | weight {:4.2} {:4.2} {:4.2} {:4.2} | lettings-go {} {} {} {}", felt_n as f32 / (RATE * OVER as f32), b.speed, b.force, b.place, b.angle / 0.25 + 1.5, w[0], w[1], w[2], w[3], starts[0].0, starts[1].0, starts[2].0, starts[3].0);
+                    for c in &mut starts {
+                        c.0 = 0;
+                    }
+                }
+            }
+            felt_n += 1;
             if report {
-                let mut now = [(0.0, false); 4];
+                let mut now = [(0.0, false, false); 4];
                 for (s, f) in now.iter_mut().enumerate() {
-                    let (_, slip, pull) = cellist.cello().felt(s);
-                    *f = (pull, slip != 0.0);
+                    let (hair, slip, pull) = cellist.cello().felt(s);
+                    *f = (pull, slip != 0.0, hair != 0.0);
                 }
                 felt.push(now);
             }
