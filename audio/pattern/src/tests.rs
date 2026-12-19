@@ -1809,50 +1809,54 @@ fn swung_deck(part: &str, bars: i64) -> (Score<BcGroup>, Vec<f32>) {
 
 /// A slice that starts late on its swung stroke is shorter than its step:
 /// its play must not read on into the drum after it before the step ends.
-/// Seed 4's other break is swung, its step 7 a ghost and the snare on 8:
-/// in the bars of the switch that play those two slices as the tape has
-/// them, nothing in the 3 ms before sixteenth 8 (the last half millisecond
-/// aside) bends the wave a quarter as sharply as the snare's own attack
-/// does after it. (Unkept, the snare was begun there a millisecond and a
-/// half early at half its weight, and struck again on the line; what a
+/// Seed 4's other break is swung: of its plain plays, over the switch's
+/// first bars, of a slice a millisecond and a half or more short of its
+/// step, none bends the wave in the 1.3 to 0.7 ms before its step ends by
+/// a fiftieth of the deck's loudest sample. (Unkept, the drum after the
+/// slice was begun there, a jump of a third of the loudest sample; what a
 /// strip's filters ring on with after a play is shut does not bend.)
 #[test]
 fn a_swung_slice_does_not_strike_the_next_drum_early() {
+    use crate::lower::{Tapes, lower_seen};
     use crate::score::Edit;
     let (s, deck) = swung_deck("other break", 32);
     let (rate, bpm) = (RATE as f32, s.chart.bpm.get());
-    let tape = (s.parts().iter())
-        .find_map(|p| match &p.2 {
-            Part::Tape { tape, .. } if p.0 == "other break" => Some(tape),
+    let (index, tape) = (s.parts().iter().enumerate())
+        .find_map(|(i, p)| match &p.2 {
+            Part::Tape { tape, .. } if p.0 == "other break" => Some((i, tape)),
             _ => None,
         })
         .unwrap();
-    let bend = |a: usize, b: usize| {
-        (a..b)
-            .map(|i| (deck[i + 1] - 2.0 * deck[i] + deck[i - 1]).abs())
-            .fold(0.0f32, f32::max)
-    };
+    let seen = lower_seen(&s, &[], false, None, &mut Tapes::default()).unwrap().1;
+    let slices = &seen.iter().find(|x| x.part == index).unwrap().slices;
+    // (A step of the take's grid on the reel: from one even slice, which
+    // starts on its line, to the next.)
+    let line = (slices[2].0 - slices[0].0) / 2;
     let ms = |t: f32| (t * rate / 1000.0) as usize;
     let mut read = Vec::new();
-    for c in &tape.phrases {
-        let bar = c.at.to_f64();
-        let plain = c.plays.iter().all(|p| {
-            !(p.step..p.step + p.steps.max(1)).contains(&7)
-                && !(p.step..p.step + p.steps.max(1)).contains(&8)
-                || p.edits.iter().all(|e| matches!(e, Edit::Velocity(_))) && p.steps <= 1
-        });
-        let follows = matches!((c.ground.get(7), c.ground.get(8)), (Some(a), Some(b)) if a + 1 == *b);
-        if !(24.0..31.0).contains(&bar) || !plain || !follows {
-            continue;
+    for c in tape.phrases.iter().filter(|c| (24.0..31.0).contains(&c.at.to_f64())) {
+        for (k, slice) in c.ground.iter().enumerate() {
+            let plain = c.plays.iter().all(|p| {
+                !(p.step..p.step + p.steps.max(1)).contains(&(k as u32))
+                    || (p.steps <= 1 && p.edits.iter().all(|e| matches!(e, Edit::Velocity(_))))
+            });
+            let (from, to, _) = slices[*slice];
+            if !plain || to - from + 70 > line {
+                continue;
+            }
+            let end = measure::frame(
+                c.at.to_f64() + c.step.to_f64() * (k + 1) as f64,
+                bpm,
+                rate,
+            );
+            let bend = (end - ms(1.3)..end - ms(0.7))
+                .map(|i| (deck[i + 1] - 2.0 * deck[i] + deck[i - 1]).abs())
+                .fold(0.0f32, f32::max);
+            read.push((c.at.to_f64(), k, bend));
         }
-        let at = measure::frame(bar + 0.5, bpm, rate);
-        read.push((bar, bend(at - ms(3.0), at - ms(0.5)), bend(at, at + ms(3.0))));
     }
-    assert!(read.len() >= 2, "{read:?}");
-    assert!(
-        read.iter().all(|(_, early, struck)| *early < 0.25 * struck),
-        "{read:?}"
-    );
+    assert!(read.len() >= 3, "{read:?}");
+    assert!(read.iter().all(|(_, _, bend)| *bend < 0.02), "{read:?}");
 }
 
 /// Where a chop joins a slice to one that does not follow it on the reel,
