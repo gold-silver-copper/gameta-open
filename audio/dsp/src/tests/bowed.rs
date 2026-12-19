@@ -1075,12 +1075,14 @@ fn a_string_sounds_one_note_and_an_open_string_asked_for_rings_on() {
             strings.play(Bowing::Long, hz(first), 0.7, (0.3 * R) as u64, None);
             let mut x = take((0.4 * R) as usize, || strings.strings());
             strings.on_string(asked);
-            strings.play(Bowing::Long, hz(next), 0.7, (0.5 * R) as u64, None);
+            // (Softly: what is heard at the first note's pitch is then
+            // what is left of the first, not the edge of the next.)
+            strings.play(Bowing::Long, hz(next), 0.1, (0.5 * R) as u64, None);
             x.extend(take((0.5 * R) as usize, || strings.strings()));
-            tone(span(&x, 0.45, 0.65), R, hz(first))
+            tone(span(&x, 0.5, 0.8), R, hz(first))
         };
         let (same, other) = (after(Some(2)), after(None));
-        assert!(same < 0.6 * other, "{name}: {same} left under its own string's next note, {other} under another's");
+        assert!(same < 0.5 * other, "{name}: {same} left under its own string's next note, {other} under another's");
 
         let plays = |asked: Option<usize>| {
             let mut strings = Bowed::new(R, patch, 7);
