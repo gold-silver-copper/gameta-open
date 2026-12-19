@@ -63,6 +63,8 @@ fn render<G: Group>(score: &Score<G>, muted: &[usize]) -> Result<Vec<f32>, Strin
 /// they are and in 30 to 120 Hz), and the mix.
 struct Heard {
     name: String,
+    cure: Cure,
+    lift: f32,
     kick: Vec<f32>,
     kick_low: Vec<f32>,
     sub_low: Vec<f32>,
@@ -103,6 +105,8 @@ fn heard<G: Group>(score: &Score<G>, cure: Cure, lift: f32) -> Result<Heard, Str
     };
     Ok(Heard {
         name,
+        cure,
+        lift,
         kick_low: low(&kick),
         sub_low: low(&sub),
         kick,
@@ -248,6 +252,13 @@ fn judge<G: Group>(
             heards.push(h);
         }
     }
+    // (And the song as it is written, where that is none of these.)
+    let same = |h: &Heard| h.cure == met.cure && (h.lift - met.lift).abs() < 0.05;
+    if !heards.iter().any(same) {
+        let h = heard(&score, met.cure, met.lift)?;
+        reads.push(read(&h, &fixed, &hard, notes));
+        heards.push(h);
+    }
     println!(
         "lowpair: {asked}: {bpm} bpm, {:.1} bars; its meeting as written: {:?}, lifted {:+.1} dB",
         score.chart.end.to_f64(),
@@ -270,6 +281,9 @@ fn judge<G: Group>(
     let names: Vec<String> = (heards.iter())
         .map(|h| format!("{:>11}", h.name))
         .collect();
+    if let Some(h) = heards.iter().find(|h| same(h)) {
+        println!("  as written: the column {}", h.name);
+    }
     println!("  {:<44}{}", "", names.join(""));
     println!("1 THE PAIR, STROKE BY STROKE (dB against the louder alone with no cure)");
     line("pair, worst stroke", &reads, |r| {
