@@ -5,7 +5,8 @@
 //! ([`dsp::cello::Size`]), by a player with that size's hand and bow, the
 //! piece moved to where it sits on those strings as it sits on a cello's:
 //! a twelfth up on the violin (in D), an octave up on the viola, a fifth
-//! down on the double bass (in C, its lowest note the F over the open E).
+//! down on the double bass (in C, its lowest note the F over the open E),
+//! where it is also played half as slowly again.
 //!
 //! ```text
 //! cellist [OUT.wav] [--size violin|viola|cello|bass] [--shift SEMITONES] [--bars N]
@@ -252,7 +253,9 @@ fn main() -> ExitCode {
     (p.plain, p.place) = (given("--plain").unwrap_or(p.plain), given("--place").unwrap_or(p.place));
     (p.weight, p.bite) = (given("--weight").unwrap_or(p.weight), given("--bite").unwrap_or(p.bite));
     p.rise = given("--rise").map_or(p.rise, f64::from);
-    let slow = given("--slow").map_or(1.0, f64::from);
+    // (A bassist takes the piece half as slowly again: a low string has
+    // few periods in a sixteenth.)
+    let slow = given("--slow").map_or(if size.name == "bass" { 1.5 } else { 1.0 }, f64::from);
     let seed = given("--seed").map_or(1, |s| s as u32);
     for s in &mut size.strings {
         s.ring.1 *= given("--ring").unwrap_or(1.0);
