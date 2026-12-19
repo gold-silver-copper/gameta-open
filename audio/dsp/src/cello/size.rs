@@ -176,6 +176,11 @@ impl Size {
     /// are that much lighter) and how thick they lie (a third as thick: a
     /// plate has modes by its area over its thickness); the modes between
     /// B1+ and the drawn ones; the hair's width and stiffness.
+    ///
+    /// Its player's bow is the cellist's at seven tenths of the weight:
+    /// what the bench found (`cello-lab --size violin`). Under a cellist's
+    /// weight its top string is dragged flat, by a third of a semitone on
+    /// some notes; how fast the bow goes made no difference there.
     pub const VIOLIN: Size = Size {
         name: "violin",
         strings: [
@@ -269,6 +274,9 @@ impl Size {
     /// violin's, a little lower); and all that the violin scales from the
     /// cello, by this box's size (its modes 4.7 times as ready as the
     /// cello's and 2.4 times as far apart).
+    ///
+    /// Its player's bow is the cellist's at nine tenths of the weight (the
+    /// bench again: heavier, fewer of its starts are clean).
     pub const VIOLA: Size = Size {
         name: "viola",
         strings: [
@@ -452,6 +460,12 @@ impl Size {
     /// cello's, lowered as the box is longer); what moving the hand costs
     /// (less than a cellist's: a bassist's hand holds a tone, and moves
     /// for most notes).
+    ///
+    /// Its player's bow, from the bench and from the Prelude played on it:
+    /// nearer the bridge than a cellist's and a little heavier (heavier
+    /// still, and its upper strings are dragged flat), and gathering its
+    /// speed after a turn in half the time the cellist's rule would give
+    /// strings so heavy (a note is over before a slower bow has spoken).
     pub const BASS: Size = Size {
         name: "bass",
         strings: [
@@ -527,7 +541,7 @@ impl Size {
             place: 0.085,
             weight: 0.9,
             bite: 1.4,
-            rise: 0.7,
+            rise: 0.35,
             even: 1.83,
             rock: 5.0,
             wide: 15.0,
