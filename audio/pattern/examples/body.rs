@@ -150,6 +150,62 @@ fn one_hand() -> Vec<Stroke> {
     out
 }
 
+/// The gravity blast as `grooves.rs` writes it (one of its drummers: an
+/// accent every beat, a china on the beats, a breath on the last
+/// sixteenth): the snare on every sixteenth and again a thirty-second
+/// behind, the kick under it.
+fn gravity() -> Vec<Stroke> {
+    let mut out = Vec::new();
+    for step in 0..32i64 {
+        let k = step % 16;
+        let beat = k % 4 == 0;
+        let mut put = |piece: Drum, loud: f64, late: i64| {
+            out.push(Stroke {
+                step,
+                piece,
+                loud,
+                late,
+            });
+        };
+        put(Drum::Snare, if beat { 1.0 } else { 0.72 }, 0);
+        put(Drum::Snare, 0.45, 4);
+        if k != 15 {
+            put(Drum::Kick, if beat { 1.0 } else { 0.72 }, 0);
+        }
+        if beat {
+            put(Drum::China, if k == 0 { 1.0 } else { 0.72 }, 0);
+        }
+    }
+    out
+}
+
+/// The doom crawl as `grooves.rs` writes it (one of its drummers): a ride
+/// on the quarters, the kick on one and twice more, one snare in two
+/// bars, laid back and flammed, the floor tom walking into the turn.
+fn doom() -> Vec<Stroke> {
+    let mut out = Vec::new();
+    let mut put = |step: i64, piece: Drum, loud: f64, late: i64| {
+        out.push(Stroke {
+            step,
+            piece,
+            loud,
+            late,
+        });
+    };
+    for step in (0..32).step_by(4) {
+        put(step, Drum::Ride, if step % 8 == 0 { 0.72 } else { 0.45 }, 0);
+    }
+    put(0, Drum::Kick, 1.0, 0);
+    put(10, Drum::Kick, 0.72, 0);
+    put(24, Drum::Kick, 0.72, 0);
+    put(16, Drum::Snare, 1.0, 2);
+    put(16, Drum::Snare, 0.45, 1);
+    for (step, loud) in [(28, 0.45), (29, 0.45), (30, 0.72), (31, 0.72)] {
+        put(step, Drum::FloorTom, loud, 0);
+    }
+    out
+}
+
 fn ms(x: Option<f64>) -> String {
     x.map_or("-".into(), |x| format!("{:.0}", 1000.0 * x))
 }
@@ -269,6 +325,16 @@ fn main() {
         for bpm in tempos {
             report(name, who, strokes, bpm, true);
         }
+    }
+
+    println!();
+    println!("WRITTEN GROOVES AT THEIR OWN TEMPOS");
+    for bpm in [170.0, 190.0, 210.0] {
+        report("gravity", &drummer, &gravity(), bpm, true);
+        report("gravity-two-pedals", &two_pedals, &gravity(), bpm, true);
+    }
+    for bpm in [60.0, 80.0] {
+        report("doom", &drummer, &doom(), bpm, true);
     }
 
     println!();
