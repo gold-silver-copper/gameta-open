@@ -620,6 +620,15 @@ impl Reading {
     };
 }
 
+/// Whether the lowering strikes a deck played in grains: the first grain
+/// of each stroke open from its start (`Cloud::struck`, as `lower.rs` has
+/// asked of every such deck since its tape was mended), so a stroke is
+/// there at once, as on a record, and is read as one ([`Reading::RECORD`]).
+/// Read over half a grain, a stroke that now has its attack reads soft:
+/// the window, not the deck. Were a deck in grains lowered unstruck again,
+/// this is what to turn off for it to be read with [`Reading::GRAINS`].
+pub const GRAINS_STRUCK: bool = true;
+
 /// The sharpest rise near a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Onset {
@@ -1207,8 +1216,9 @@ pub fn sources(
 /// its [`gate_depth`] and the same gate laid over a bar with no move in
 /// it; of a reverse, its [`swell`]; of a stutter, a roll, threes, a
 /// staircase and a loop, each stroke after the first ([`read_strokes`],
-/// as a record or in grains as its deck is played, the rise looked for a
-/// 64th of a bar either side), on the frames where its deck starts each
+/// as a record, which a deck in grains is read as too where its strokes
+/// are struck ([`GRAINS_STRUCK`]), the rise looked for a 64th of a bar
+/// either side), on the frames where its deck starts each
 /// play in the span and each stroke of a play struck again, or, where
 /// the score does not say, a stutter's and a roll's strokes evenly,
 /// threes every three sixteenths and a staircase every eighth. The other
@@ -1252,7 +1262,7 @@ pub fn claims<G: Group>(
             let past = at(from + 1.0 / 64.0).min(b);
             let deck = deck_of(score, &names, m.what, (from, to));
             let grains = deck.is_some_and(|d| in_grains(score, d));
-            let how = if grains {
+            let how = if grains && !GRAINS_STRUCK {
                 Reading::GRAINS
             } else {
                 Reading::RECORD

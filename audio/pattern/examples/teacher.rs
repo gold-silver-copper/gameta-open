@@ -1110,7 +1110,11 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
             .add(&c.strokes);
     }
     for ((deck, grains), t) in &by_deck {
-        let fit = if *grains { "in grains" } else { "as a record" };
+        let fit = match (*grains, teach::GRAINS_STRUCK) {
+            (true, true) => "in grains, each stroke struck (read as a record, over 4 ms)",
+            (true, false) => "in grains (read over half a grain)",
+            (false, _) => "as a record",
+        };
         r.say(format!("  {deck}, played {fit}: {}", t.said()));
     }
     for ((what, grains), t) in &by_kind {
