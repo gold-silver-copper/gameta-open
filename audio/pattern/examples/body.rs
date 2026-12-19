@@ -1,17 +1,27 @@
-//! The drummer's body on a bench: breaks as they are written, played by a
-//! body at tempos from 120 to 260, and what the body did to them. For each
-//! passage and tempo: how many written strokes were played, how many the
-//! drummer added, which were left out and why, the fastest repetition the
-//! passage asks of a limb beside the fastest a limb allows and the fastest
-//! each limb played, and the spread of loudness and lateness by limb.
-//! Then the planted faults: the body turned off on the impossible passages
-//! (everything passes, and the performance is full of what no body can
-//! do), and a limb made twice as slow (more is left out). Then two
-//! drummers on one passage, and one drummer twice.
+//! The drummer's body on a bench.
+//!
+//! With no arguments: every break family as it is written, at the ends
+//! of its own tempo range, with the flags it would be wired with (played
+//! of written, what was left out and why, the fastest repetition asked,
+//! allowed and played, loudness and lateness by limb); the same passages
+//! and some impossible ones across tempos; the planted faults (the body
+//! off, a limb twice as slow, a plan made by wrong rules, each read by the
+//! audit); twelve drummers two by two (how many pairs a listener could
+//! tell apart, and by what); and twelve drummers on a long fast passage.
+//!
+//! With `--passage`, a passage of your own at tempos of your own:
 //!
 //! ```text
-//! cargo run --release -p pattern --example body -- [SEED]
+//! cargo run --release -p pattern --example body -- [SEED] [--tempos 120,140,...]
+//!     [--double] [--gravity] [--plain] [--repeat N]
+//!     [--passage k@1:0,8 s@1:4,12 h@0.5:0-15 g@0.3:7,9+4 ...]
 //! ```
+//!
+//! A passage is words of `PIECE@LOUD:STEPS`: the piece by the kit's own
+//! words (`k s g cl h o rd cr ch t1 t2 t3 ...`), how loud (0 to 1; 0.7 if
+//! left out), and its sixteenths, each a number, a range `0-15`, or a
+//! number and `+N` eighths of a sixteenth late. `--repeat N` plays its
+//! bars N times over.
 
 use pattern::breakcore::body::{self, Clock, Drum, Drummer, Limb, Performance, Stroke, Why};
 use std::time::Instant;
@@ -206,6 +216,181 @@ fn doom() -> Vec<Stroke> {
     out
 }
 
+/// Trap as `grooves.rs` writes it (one of its drummers): the hats in
+/// eighths with a roll inside a sixteenth twice a bar, the kick on one
+/// and after, snare and clap on three.
+fn trap() -> Vec<Stroke> {
+    let mut out = Vec::new();
+    let mut put = |step: i64, piece: Drum, loud: f64, late: i64| {
+        out.push(Stroke {
+            step,
+            piece,
+            loud,
+            late,
+        });
+    };
+    for step in (0..32).step_by(2) {
+        put(step, Drum::Hat, if step % 4 == 0 { 0.72 } else { 0.45 }, 0);
+    }
+    for o in [0, 16] {
+        put(o, Drum::Kick, 1.0, 0);
+        for k in [6, 10, 11] {
+            put(o + k, Drum::Kick, 0.72, 0);
+        }
+        put(o + 8, Drum::Snare, 1.0, 0);
+        put(o + 8, Drum::Clap, 0.72, 0);
+        put(o + 2, Drum::Hat, 0.45, 4);
+        put(o + 12, Drum::Hat, 0.45, 3);
+        put(o + 12, Drum::Hat, 0.45, 5);
+    }
+    out
+}
+
+/// Half time as `grooves.rs` writes it (one of its drummers): the kick on
+/// one, the snare on three, hats on the off-beat eighths, an open hat
+/// closing each bar, ghosts, kicks pushed into the second bar.
+fn half_time() -> Vec<Stroke> {
+    let mut out = Vec::new();
+    let mut put = |step: i64, piece: Drum, loud: f64| {
+        out.push(Stroke {
+            step,
+            piece,
+            loud,
+            late: 0,
+        });
+    };
+    for step in (0..32).filter(|s| s % 4 == 2 && *s != 14) {
+        put(step, Drum::Hat, if step == 6 { 0.72 } else { 0.45 });
+    }
+    for o in [0, 16] {
+        put(o, Drum::Kick, 1.0);
+        put(o + 8, Drum::Snare, 1.0);
+        put(o + 14, Drum::OpenHat, 0.45);
+        put(o + 5, Drum::Ghost, 0.3);
+        put(o + 13, Drum::Ghost, 0.3);
+    }
+    for step in [11, 19, 30] {
+        put(step, Drum::Kick, 0.72);
+    }
+    out
+}
+
+/// Rhythmic noise as `grooves.rs` writes it (one of its drummers): a kick
+/// on every beat and one more, chinas in a figure, a snare on two and a
+/// burst late in the bar, rattling in the last.
+fn noise() -> Vec<Stroke> {
+    let mut out = Vec::new();
+    let mut put = |step: i64, piece: Drum, loud: f64, late: i64| {
+        out.push(Stroke {
+            step,
+            piece,
+            loud,
+            late,
+        });
+    };
+    for o in [0, 16] {
+        for k in [0, 4, 8, 12] {
+            put(o + k, Drum::Kick, 1.0, 0);
+        }
+        put(o + 10, Drum::Kick, 0.72, 0);
+        for (n, k) in [3, 6, 11, 14].into_iter().enumerate() {
+            put(o + k, Drum::China, if n == 0 { 1.0 } else { 0.72 }, 0);
+        }
+        put(o + 12, Drum::Snare, 1.0, 0);
+        put(o + 4, Drum::Snare, 0.72, 0);
+    }
+    put(28, Drum::Snare, 0.72, 3);
+    put(28, Drum::Snare, 0.72, 5);
+    out
+}
+
+/// The thall stomp as `grooves.rs` writes it (one of its drummers): half
+/// time, a china on every beat, under it a kick cell of seven sixteenths
+/// chugging against the bar.
+fn stomp() -> Vec<Stroke> {
+    let mut out = Vec::new();
+    let mut put = |step: i64, piece: Drum, loud: f64| {
+        out.push(Stroke {
+            step,
+            piece,
+            loud,
+            late: 0,
+        });
+    };
+    for step in 0..32i64 {
+        if step % 4 == 0 {
+            put(step, Drum::China, if step % 8 == 0 { 1.0 } else { 0.72 });
+        }
+        if [0, 1, 3, 4].contains(&(step % 7)) {
+            put(step, Drum::Kick, if step % 7 == 0 { 1.0 } else { 0.72 });
+        }
+    }
+    put(8, Drum::Snare, 1.0);
+    put(24, Drum::Snare, 1.0);
+    put(23, Drum::Ghost, 0.3);
+    out
+}
+
+/// A passage from its words (`PIECE@LOUD:STEPS`), or what is wrong with
+/// one of them.
+fn passage(words: &[String]) -> Result<Vec<Stroke>, String> {
+    let mut out = Vec::new();
+    for word in words {
+        let bad = || format!("`{word}` is not PIECE@LOUD:STEPS");
+        let (what, steps) = word.split_once(':').ok_or_else(bad)?;
+        let (piece, loud) = what.split_once('@').unwrap_or((what, "0.7"));
+        let piece = Drum::named(piece).ok_or_else(|| format!("no piece is called `{piece}`"))?;
+        let loud: f64 = loud.parse().map_err(|_| bad())?;
+        for item in steps.split(',') {
+            let (item, late) = item.split_once('+').unwrap_or((item, "0"));
+            let late: i64 = late.parse().map_err(|_| bad())?;
+            let (from, to) = item.split_once('-').unwrap_or((item, item));
+            let from: i64 = from.parse().map_err(|_| bad())?;
+            let to: i64 = to.parse().map_err(|_| bad())?;
+            out.extend((from..=to).map(|step| Stroke {
+                step,
+                piece,
+                loud,
+                late,
+            }));
+        }
+    }
+    Ok(out)
+}
+
+/// `strokes` played `times` over, bar after bar.
+fn repeated(strokes: &[Stroke], times: i64) -> Vec<Stroke> {
+    let last = strokes.iter().map(|s| s.step).max().unwrap_or(0);
+    let bars = last.div_euclid(16) + 1;
+    (0..times.max(1))
+        .flat_map(|k| {
+            strokes.iter().map(move |s| Stroke {
+                step: s.step + 16 * bars * k,
+                ..*s
+            })
+        })
+        .collect()
+}
+
+/// A beat and a roll: four bars of rock, then two of sixteenths on the
+/// snare with a kick on the halves.
+fn beat_and_roll() -> Vec<Stroke> {
+    let mut words: Vec<String> = Vec::new();
+    for bar in 0..4 {
+        let o = 16 * bar;
+        for k in [0, 2, 4, 6, 8, 10, 12, 14] {
+            words.push(format!("h@{}:{}", if k % 4 == 0 { 0.6 } else { 0.5 }, o + k));
+        }
+        words.push(format!("k@1:{},{}", o, o + 8));
+        words.push(format!("s@1:{},{}", o + 4, o + 12));
+    }
+    for k in 64..96 {
+        words.push(format!("s@{}:{k}", if k % 4 == 0 { 1.0 } else { 0.7 }));
+    }
+    words.push("k@1:64,72,80,88".into());
+    passage(&words).unwrap_or_default()
+}
+
 fn ms(x: Option<f64>) -> String {
     x.map_or("-".into(), |x| format!("{:.0}", 1000.0 * x))
 }
@@ -216,6 +401,25 @@ fn why(w: Why) -> &'static str {
         Why::Crowded => "no limb left",
         Why::Fast => "too fast",
     }
+}
+
+/// What the audit found, by kind, or `0`.
+fn faults(p: &Performance, drummer: &Drummer) -> String {
+    let f = p.audit(drummer);
+    if f.total() == 0 {
+        return "0".into();
+    }
+    format!(
+        "{} (reach {} pace {} bounce {} travel {} crossed {} hat-foot {} loud {})",
+        f.total(),
+        f.reach,
+        f.pace,
+        f.bounce,
+        f.travel,
+        f.crossed,
+        f.hat_foot,
+        f.loud
+    )
 }
 
 /// One passage at one tempo by one drummer: the line of counts, and (if
@@ -236,7 +440,7 @@ fn report(name: &str, drummer: &Drummer, strokes: &[Stroke], bpm: f64, full: boo
          tired {:.2} {:.2} | planned in {:.1} ms",
         strokes.len(),
         p.dropped.len(),
-        p.faults(drummer),
+        faults(&p, drummer),
         ms(hand),
         ms(foot),
         ms(Some(drummer.fastest(drummer.limb(false, true), 0.0))),
@@ -285,19 +489,72 @@ fn report(name: &str, drummer: &Drummer, strokes: &[Stroke], bpm: f64, full: boo
     p
 }
 
+/// A break family as it would be wired: its groove, the ends of its own
+/// tempo range, and the flags.
+struct Family {
+    name: &'static str,
+    strokes: Vec<Stroke>,
+    tempos: [f64; 2],
+    double: bool,
+    gravity: bool,
+    /// Its kit is a machine: the wiring would pass it through.
+    machine: bool,
+}
+
+fn families() -> Vec<Family> {
+    let family = |name, strokes, tempos, (double, gravity, machine)| Family {
+        name,
+        strokes,
+        tempos,
+        double,
+        gravity,
+        machine,
+    };
+    vec![
+        family("amen", written(AMEN), [130.0, 140.0], (false, false, false)),
+        family("machine", written(MACHINE), [140.0, 160.0], (false, false, true)),
+        family("doom", doom(), [60.0, 80.0], (false, false, false)),
+        family("trap", trap(), [130.0, 150.0], (false, false, true)),
+        family("half-time", half_time(), [160.0, 176.0], (false, false, false)),
+        family("noise", noise(), [125.0, 145.0], (false, false, true)),
+        family("gravity", gravity(), [170.0, 210.0], (true, true, false)),
+        family("stomp", stomp(), [130.0, 150.0], (true, false, false)),
+    ]
+}
+
+/// The least, the middle and the most of `xs`.
+fn three(xs: &mut [f64]) -> [f64; 3] {
+    xs.sort_by(f64::total_cmp);
+    let at = |k: usize| xs.get(k).copied().unwrap_or(0.0);
+    [at(0), at(xs.len() / 2), at(xs.len().saturating_sub(1))]
+}
+
 fn main() {
-    let seed = (std::env::args().nth(1))
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let flag = |name: &str| args.iter().any(|a| a == name);
+    let after = |name: &str| -> Vec<String> {
+        (args.iter().skip_while(|a| *a != name).skip(1))
+            .take_while(|a| !a.starts_with("--"))
+            .cloned()
+            .collect()
+    };
+    let seed = (args.first())
         .and_then(|a| a.parse::<u64>().ok())
         .unwrap_or(1);
-    let drummer = Drummer::new(seed);
-    let two_pedals = Drummer {
-        double: true,
-        ..drummer.clone()
-    };
+    let tempos: Vec<f64> = (after("--tempos").first())
+        .map(|t| t.split(',').filter_map(|x| x.parse().ok()).collect())
+        .unwrap_or_else(|| vec![120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0, 260.0]);
+    let mut drummer = Drummer::new(seed);
+    drummer.double = flag("--double");
+    drummer.gravity = flag("--gravity");
+    if flag("--plain") {
+        drummer = drummer.plain();
+    }
     println!(
         "drummer {seed}: leads {:?}, weak hand {:.2} as loud and {:.1} ms behind, soft strokes \
-         to {:.2} under, backbeat {:.1} ms back, feet {:+.1} ms, \
-         unsteady {:.1} ms, stamina {:.2}, ghosts {:.2}, drags {:.2}",
+         to {:.2} under, backbeat {:.1} ms back, feet {:+.1} ms, unsteady {:.1} ms on a clock \
+         that wanders {:.1} ms, leans {:+.1}/{:+.1}/{:+.1}/{:+.1} ms on the sixteenths, stamina \
+         {:.2}, ghosts {:.2}, drags {:.2}, sticking (owns, turns, doubles) {:.2} {:.2} {:.2}",
         drummer.lead,
         drummer.weak,
         1000.0 * drummer.drag,
@@ -305,12 +562,61 @@ fn main() {
         1000.0 * drummer.back,
         1000.0 * drummer.push,
         1000.0 * drummer.steady,
+        1000.0 * drummer.sway,
+        1000.0 * drummer.lean.first().copied().unwrap_or(0.0),
+        1000.0 * drummer.lean.get(1).copied().unwrap_or(0.0),
+        1000.0 * drummer.lean.get(2).copied().unwrap_or(0.0),
+        1000.0 * drummer.lean.get(3).copied().unwrap_or(0.0),
         drummer.stamina,
         drummer.ghosts,
         drummer.drags,
+        drummer.owns,
+        drummer.turns,
+        drummer.doubles,
     );
     println!("(loud and late: least/mean/most of the written strokes each limb played)");
-    let tempos = [120.0, 140.0, 160.0, 180.0, 200.0, 220.0, 240.0, 260.0];
+
+    let words = after("--passage");
+    if !words.is_empty() {
+        let times = (after("--repeat").first())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(1);
+        match passage(&words) {
+            Ok(strokes) => {
+                let strokes = repeated(&strokes, times);
+                for bpm in &tempos {
+                    report("passage", &drummer, &strokes, *bpm, true);
+                }
+            }
+            Err(why) => println!("{why}"),
+        }
+        return;
+    }
+
+    println!();
+    println!("EVERY FAMILY AT THE ENDS OF ITS OWN TEMPO RANGE, AS IT WOULD BE WIRED");
+    for f in families() {
+        let who = Drummer {
+            double: f.double,
+            gravity: f.gravity,
+            ..drummer.clone()
+        };
+        let flags = match (f.machine, f.double, f.gravity) {
+            (true, ..) => "a machine's kit: wired with `body: false`; here as a body would",
+            (_, true, true) => "double: true, gravity: true",
+            (_, true, false) => "double: true",
+            _ => "no flags",
+        };
+        println!("- {} ({flags})", f.name);
+        for bpm in f.tempos {
+            report(f.name, &who, &f.strokes, bpm, true);
+        }
+    }
+
+    let two_pedals = Drummer {
+        double: true,
+        ..drummer.clone()
+    };
     let passages: [(&str, Vec<Stroke>, &Drummer); 7] = [
         ("amen", written(AMEN), &drummer),
         ("machine", written(MACHINE), &drummer),
@@ -320,26 +626,12 @@ fn main() {
         ("five-at-once", written(FIVE), &drummer),
         ("one-hand-32nds", one_hand(), &drummer),
     ];
-    for (name, strokes, who) in &passages {
-        println!();
-        for bpm in tempos {
-            report(name, who, strokes, bpm, true);
-        }
-    }
-
     println!();
-    println!("WRITTEN GROOVES AT THEIR OWN TEMPOS");
-    let roller = Drummer {
-        gravity: true,
-        ..two_pedals.clone()
-    };
-    for bpm in [170.0, 190.0, 210.0] {
-        report("gravity", &drummer, &gravity(), bpm, true);
-        report("gravity-two-pedals", &two_pedals, &gravity(), bpm, true);
-        report("gravity-two-pedals-and-the-roll", &roller, &gravity(), bpm, true);
-    }
-    for bpm in [60.0, 80.0] {
-        report("doom", &drummer, &doom(), bpm, true);
+    println!("ACROSS TEMPOS");
+    for (name, strokes, who) in &passages {
+        for bpm in &tempos {
+            report(name, who, strokes, *bpm, false);
+        }
     }
 
     println!();
@@ -350,15 +642,16 @@ fn main() {
     };
     for (name, strokes, _) in passages.iter().skip(5) {
         for bpm in [120.0, 240.0] {
-            let with = report(&format!("with-body {name}"), &drummer, strokes, bpm, false);
-            let without = report(&format!("no-body {name}"), &none, strokes, bpm, false);
+            let clock = Clock::straight(bpm);
+            let with = drummer.perform(strokes, clock);
+            let without = none.perform(strokes, clock);
             println!(
                 "= {name} {bpm:.0}: unplayable {} with the body, {} without; what no body can do \
                  in what was played: {} with, {} without",
                 with.dropped.len(),
                 without.dropped.len(),
-                with.faults(&drummer),
-                without.faults(&drummer),
+                faults(&with, &drummer),
+                faults(&without, &drummer),
             );
         }
     }
@@ -379,7 +672,7 @@ fn main() {
                     "{} slow {} (faults {})",
                     limb.name(),
                     bad.dropped.len(),
-                    bad.faults(&slower)
+                    faults(&bad, &slower)
                 ));
             }
             println!(
@@ -391,46 +684,84 @@ fn main() {
     }
 
     println!();
-    println!("TWO DRUMMERS, AND ONE TWICE (the amen at 140, the machine at 150)");
-    let pair = [
-        ("amen", written(AMEN), 140.0),
-        ("machine", written(MACHINE), 150.0),
+    println!("PLANTED FAULT 3: a plan made by wrong rules, read by an honest body's audit");
+    let honest = drummer.clone().plain();
+    let wrong: [(&str, Drummer); 3] = [
+        (
+            "limbs a third too fast",
+            Drummer {
+                slow: [0.7; 4],
+                ..honest.clone()
+            },
+        ),
+        (
+            "a second pedal that is not there",
+            Drummer {
+                double: true,
+                ..honest.clone()
+            },
+        ),
+        (
+            "a gravity roll he has not got",
+            Drummer {
+                gravity: true,
+                ..honest.clone()
+            },
+        ),
     ];
-    for (name, strokes, bpm) in pair {
+    for (what, cheat) in &wrong {
+        for (name, strokes, bpm) in [
+            ("roll", written(ROLL), 260.0),
+            ("blast", written(BLAST), 220.0),
+            ("gravity", gravity(), 190.0),
+        ] {
+            let p = cheat.perform(&strokes, Clock::straight(bpm));
+            println!(
+                "= {what}, {name} {bpm:.0}: his own audit {}, the honest one {}",
+                faults(&p, cheat),
+                faults(&p, &honest),
+            );
+        }
+    }
+
+    println!();
+    println!("TWELVE DRUMMERS, TWO BY TWO");
+    for (name, strokes, bpm) in [
+        ("amen", written(AMEN), 138.0),
+        ("beat-and-roll", beat_and_roll(), 130.0),
+        ("gravity", gravity(), 190.0),
+    ] {
         let clock = Clock::straight(bpm);
-        let one = Drummer::new(seed).perform(&strokes, clock);
+        let all: Vec<Performance> = (0..12)
+            .map(|k| Drummer::new(seed + k).perform(&strokes, clock))
+            .collect();
         let again = Drummer::new(seed).perform(&strokes, clock);
-        let other = Drummer::new(seed + 1).perform(&strokes, clock);
-        let mut both = 0usize;
-        let (mut loud, mut late, mut limbs) = (0.0, 0.0, 0usize);
-        for a in one.played.iter().filter(|x| x.from.is_some()) {
-            if let Some(b) = other.played.iter().find(|x| x.from == a.from) {
-                both += 1;
-                loud += (a.loud - b.loud).abs();
-                late += (a.off - b.off).abs();
-                limbs += usize::from(a.limb != b.limb);
+        let (mut pairs, mut heard, mut limbs, mut added, mut felt) = (0, 0, 0, 0, 0);
+        let mut feels = Vec::new();
+        for (i, a) in all.iter().enumerate() {
+            for b in all.iter().skip(i + 1) {
+                let d = a.differs(b);
+                pairs += 1;
+                heard += usize::from(d.heard());
+                limbs += usize::from(d.limbs > 0);
+                added += usize::from(d.added >= 2);
+                felt += usize::from(d.feel >= body::HEARD);
+                feels.push(1000.0 * d.feel);
             }
         }
-        let n = both.max(1) as f64;
-        let added = |p: &Performance| p.played.iter().filter(|x| x.from.is_none()).count();
+        let [least, middle, most] = three(&mut feels);
         println!(
-            "= {name} {bpm:.0}: the same twice: {}; drummers {seed} and {}: {both} strokes played \
-             by both, {limbs} by another limb, loudness apart {:.3} in the mean, \
-             lateness {:.1} ms; \
-             added {} and {}; left out {} and {}",
-            one == again,
-            seed + 1,
-            loud / n,
-            1000.0 * late / n,
-            added(&one),
-            added(&other),
-            one.dropped.len(),
-            other.dropped.len(),
+            "= {name} {bpm:.0}: of {pairs} pairs {heard} can be told apart: {limbs} by a limb or \
+             a rebound, {added} by added strokes, {felt} by feel ({:.0} ms or more); feel apart \
+             {least:.1}/{middle:.1}/{most:.1} ms (least/middle/most); drummer {seed} twice the \
+             same: {}",
+            1000.0 * body::HEARD,
+            all.first() == Some(&again),
         );
     }
 
     println!();
-    println!("A LONG FAST PASSAGE (sixteenths on the snare at 200, 24 bars, by 6 bars)");
+    println!("TWELVE DRUMMERS ON A LONG FAST PASSAGE (sixteenths on the snare at 200, 24 bars)");
     let long: Vec<Stroke> = (0..16 * 24)
         .map(|step| Stroke {
             step,
@@ -439,18 +770,41 @@ fn main() {
             late: 0,
         })
         .collect();
-    let p = report("long-roll", &drummer, &long, 200.0, false);
-    for q in 0..4i64 {
-        let within = move |x: &&body::Played| (96 * q..96 * (q + 1)).contains(&x.step);
-        let part = || p.played.iter().filter(within);
-        let n = part().count();
+    let mut ratios = Vec::new();
+    for k in 0..12 {
+        let who = Drummer::new(seed + k).plain();
+        let p = who.perform(&long, Clock::straight(200.0));
+        let part = |from: i64, to: i64| {
+            let mine = || p.played.iter().filter(move |x| (16 * from..16 * to).contains(&x.step));
+            let n = mine().count().max(1) as f64;
+            (
+                mine().map(|x| x.loud).sum::<f64>() / n,
+                1000.0 * mine().map(|x| x.off).sum::<f64>() / n,
+                mine().filter(|x| x.rebound).count(),
+                mine().count(),
+            )
+        };
+        let (early, late) = (part(0, 4), part(20, 24));
+        ratios.push(late.0 / early.0);
         println!(
-            "= bars {}..{}: {n} of 96 played, {} rebounds, loud {:.3} in the mean, late {:+.1} ms",
-            6 * q,
-            6 * q + 6,
-            part().filter(|x| x.rebound).count(),
-            part().map(|x| x.loud).sum::<f64>() / n.max(1) as f64,
-            1000.0 * part().map(|x| x.off).sum::<f64>() / n.max(1) as f64,
+            "= drummer {}: stamina {:.2}, doubles {:.2}: bars 0..4 loud {:.3} late {:+.1} ms \
+             rebounds {} of {}; bars 20..24 loud {:.3} late {:+.1} ms rebounds {} of {}; \
+             tired {:.2}; faults {}",
+            seed + k,
+            who.stamina,
+            who.doubles,
+            early.0,
+            early.1,
+            early.2,
+            early.3,
+            late.0,
+            late.1,
+            late.2,
+            late.3,
+            p.tired.first().copied().unwrap_or(0.0),
+            faults(&p, &who),
         );
     }
+    let [least, middle, most] = three(&mut ratios);
+    println!("= the last four bars as loud as the first: {least:.2}/{middle:.2}/{most:.2}");
 }
