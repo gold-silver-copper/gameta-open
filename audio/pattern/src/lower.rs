@@ -6,10 +6,11 @@
 use crate::draw::Group;
 use crate::form::{Line, Placed, Points};
 use crate::score::{
-    Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Out, Part, Play, Score, Strip,
-    Take, Voiced,
+    Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play, Score,
+    Strip, Take, Voiced,
 };
 use crate::time::{Q, Refused, refuse};
+use dsp::lowend::Cure;
 use fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
 use fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
 use instruments::node::Gabber;
@@ -26,6 +27,49 @@ use tape::{
     Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Reel, Strokes, Tap, TapeBeat,
     TapeError,
 };
+
+fx::effect!(
+    /// Where a kick and a sub meet: the kick on its left, the sub on its
+    /// right, a cure between them ([`dsp::lowend::LowEnd`]).
+    pub LowEnd = dsp::lowend::LowEnd, Mix, dsp::lowend::LowEnd::new;
+    CURE: Ratio, CROSSOVER: Hz, ATTACK: Seconds, RELEASE: Seconds, DEPTH: Db
+);
+
+/// The two low ends of a meeting: one for each side of the sub (a sub may
+/// be wide), the kick into both.
+type Lows = [NodeRef<fx::Fx<LowEnd>>; 2];
+
+/// A met part's sound through the meeting's low ends (made with the first
+/// of the two parts), and on at the meeting's lift: the kick (mono) from
+/// the first, the sub's sides from one each. Each enters by one wire a
+/// side, so neither is doubled.
+fn met(s: &mut SongBuilder, lows: &mut Option<Lows>, m: &Meet, sound: Pair, kick: bool) -> Pair {
+    let [a, b] = *lows.get_or_insert_with(|| {
+        [(); 2].map(|()| {
+            let low = s.add(LowEnd::new());
+            s.bind(low, LowEnd::CURE, Curve::constant(m.cure.value()));
+            low
+        })
+    });
+    let from = s.add(Utility::new());
+    s.wire(sound, from.pair());
+    let to = s.add(Utility::new());
+    if m.lift != 0.0 {
+        s.bind(to, Utility::GAIN, Curve::constant(m.lift));
+    }
+    if kick {
+        s.audio(from, 0, a, 0);
+        s.audio(from, 0, b, 0);
+        s.audio(a, 0, to, 0);
+        s.audio(a, 0, to, 1);
+    } else {
+        s.audio(from, 0, a, 1);
+        s.audio(from, 1, b, 1);
+        s.audio(a, 1, to, 0);
+        s.audio(b, 1, to, 1);
+    }
+    to.pair()
+}
 
 /// The rate songs are made at.
 pub const RATE: u32 = dsp::SR as u32;
@@ -366,6 +410,9 @@ pub fn lower_seen<G: Group>(
         built.push(Built { driven, clean });
     }
 
+    // (Where a kick and a sub meet under a cure: none, and nothing is added.)
+    let meeting = score.met().filter(|m| m.cure != Cure::Off);
+    let mut lows: Option<Lows> = None;
     for (i, (_, _, p)) in score.parts().iter().enumerate() {
         s.scope(scope(PARTS, i)?);
         if muted.contains(&i) {
@@ -460,6 +507,12 @@ pub fn lower_seen<G: Group>(
             Part::Voiced { voice, out: o } => {
                 let sound = voice.sound(&mut s)?;
                 let sound = level(&mut s, sound, live, tap, i);
+                let sound = match &meeting {
+                    Some(m) if m.kick == i || m.sub == i => {
+                        met(&mut s, &mut lows, m, sound, m.kick == i)
+                    }
+                    _ => sound,
+                };
                 out(&mut s, &desk, sound, o, &built, score, &kits)?;
             }
             Part::Tape { tape: tp, out: o } => {
