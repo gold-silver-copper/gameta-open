@@ -801,7 +801,7 @@ where
 
 /// The pitches a chords' voice plays, as its row declares (a pad's
 /// declares none: whatever a song may write).
-fn compass(voice: Chords) -> (i32, i32) {
+fn chord_compass(voice: Chords) -> (i32, i32) {
     match voice {
         Chords::DarkPads | Chords::AirPads => (0, 127),
         Chords::ChoirPads => range(&Choirs::new(sung::CHOIR_PADS)),
@@ -1064,8 +1064,8 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
         [] => None,
         pads => Some(*t.pick(D::PadVoice, 0, pads)?),
     };
-    let (lo, hi) = pad_voice.map(compass).into_iter().fold(
-        compass(chord_voice),
+    let (lo, hi) = pad_voice.map(chord_compass).into_iter().fold(
+        chord_compass(chord_voice),
         |(lo, hi), (l, h)| (lo.max(l), hi.min(h)),
     );
     let kept = |p: i32| {
