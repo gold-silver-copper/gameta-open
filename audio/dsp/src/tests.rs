@@ -309,7 +309,9 @@ fn no_block_allocates_while_it_processes() {
     // abort), so the count is what is asserted. First that it does count
     // (in this one test, so nothing else moves the count meanwhile).
     let before = assert_no_alloc::violation_count();
-    let boxed = assert_no_alloc::assert_no_alloc(|| Box::new(1.0f32));
+    // (Kept from the optimiser, which may else do without a box nobody
+    // looks into: then nothing is allocated and nothing counted.)
+    let boxed = assert_no_alloc::assert_no_alloc(|| std::hint::black_box(Box::new(1.0f32)));
     assert!(assert_no_alloc::violation_count() > before && *boxed == 1.0);
     let before = assert_no_alloc::violation_count();
     assert_no_alloc::assert_no_alloc(|| {
