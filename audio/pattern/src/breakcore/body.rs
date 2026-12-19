@@ -56,9 +56,9 @@ pub const FOOT_SUSTAINED: f64 = 1.0 / 7.0;
 /// How soon after a stroke its rebound can be played by the same hand
 /// (seconds): the second stroke of a double. The wrist is that much
 /// longer coming round after it, so a fresh pair of hands rolls in doubles
-/// to about 18 strokes a second. (A guess, set by that: the fastest open
+/// to about 19 strokes a second. (A guess, set by that: the fastest open
 /// rolls are near 20.)
-pub const HAND_BOUNCE: f64 = 0.040;
+pub const HAND_BOUNCE: f64 = 0.030;
 /// The same for a foot: the second stroke of a heel-toe double. (A guess,
 /// set so that one foot keeps sixteenths to about 165 beats a minute.)
 pub const FOOT_BOUNCE: f64 = 0.090;
@@ -714,8 +714,12 @@ impl Drummer {
         let from = q.wrote.piece;
         let least = self.least(limb, (from, doubled), piece, n.tired);
         if double {
-            // A rebound: once, and where the stroke fell.
-            let fits = !doubled && together(from, piece) && gap >= self.bounce(limb);
+            // A rebound: once, where the stroke fell, and never written
+            // louder than the stroke it bounces off.
+            let fits = !doubled
+                && together(from, piece)
+                && n.loud <= q.loud
+                && gap >= self.bounce(limb);
             return fits.then(|| cost + 0.4 + 4.0 * (n.loud - REBOUND * q.loud).max(0.0));
         }
         if gap < least {
