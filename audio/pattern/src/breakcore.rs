@@ -96,7 +96,7 @@ crate::draw::decisions! {
             ExtraKick => "extra kick", ExtraKickAt => "extra kick at", ExtraKickBar => "extra kick bar",
             Fill => "fill", Crash => "crash", Loud => "loud", Room => "room", Press => "press",
             Drive => "drive", Wear => "wear", Lead => "lead", Other => "other", Third => "third",
-            Habit => "habit",
+            Habit => "habit", Body => "body",
         },
         Contrast => {
             Key => "key", Scale => "scale", Fours => "fours", Twos => "twos", Cell => "cell",
@@ -795,16 +795,100 @@ fn labels(hits: &[Hit], steps: i64) -> Vec<Option<Mark>> {
         .collect()
 }
 
+/// A written break as a drummer's body plays it at the take's own tempo
+/// and swing: the strokes heard (each with how late it is in 256ths of a
+/// sixteenth), and what the body did, in words. What he cannot play at
+/// that tempo is left out, the rest is as loud as his sticks had time to
+/// rise and lands where his limbs put it. A machine's kit has no body:
+/// its strokes pass through as written.
+///
+/// A slice of the take starts on its sixteenth's first stroke or on its
+/// line, never before it, so a sixteenth whose first stroke the drummer
+/// plays early is moved whole to its line: what the strokes of a
+/// sixteenth are to each other (a flam, a foot ahead of a hand) is kept,
+/// and nothing is so late that it falls in the next sixteenth.
+fn embodied(
+    t: &Takes<BcGroup>,
+    f: Family,
+    hits: &[Hit],
+    (bpm, swing): (u32, i64),
+) -> (Vec<(Hit, i64)>, String) {
+    if matches!(f, Family::Machine | Family::Trap | Family::Noise) {
+        let heard = hits.iter().map(|h| (*h, 32 * h.late)).collect();
+        return (heard, format!("a machine, {} strokes as written", hits.len()));
+    }
+    let drawn = (t.unit(D::Body, f.salt()) * 9_007_199_254_740_992.0) as u64;
+    let drummer = body::Drummer {
+        double: matches!(f, Family::Gravity | Family::Stomp),
+        gravity: f == Family::Gravity,
+        ..body::Drummer::new(drawn)
+    };
+    // (His own ghosts where the style has them: a doom crawl and a stomp
+    // are bare on purpose.)
+    let drummer = match f {
+        Family::Amen | Family::HalfTime => drummer,
+        _ => drummer.plain(),
+    };
+    let clock = body::Clock {
+        bpm: f64::from(bpm),
+        swing: swing as f64,
+    };
+    let written: Vec<body::Stroke> = (hits.iter())
+        .map(|h| body::Stroke {
+            step: h.step,
+            piece: h.piece,
+            loud: h.loud,
+            late: h.late,
+        })
+        .collect();
+    let p = drummer.perform(&written, clock);
+    let early = |step: i64| {
+        (p.played.iter().filter(|x| x.step == step))
+            .map(|x| x.late)
+            .fold(0.0, f64::min)
+    };
+    let heard = (p.played.iter())
+        .map(|x| {
+            let late = (x.late - early(x.step)).clamp(0.0, 0.9);
+            let hit = Hit {
+                step: x.step,
+                piece: x.piece,
+                loud: x.loud,
+                late: x.parts(8),
+            };
+            (hit, (256.0 * late).round() as i64)
+        })
+        .collect();
+    let why = |w: body::Why| p.dropped.iter().filter(|d| d.why == w).count();
+    let said = format!(
+        "{bpm} bpm, {} written, {} played, {} left out ({} no limb left, {} too fast, {} out of \
+         reach), {} added, {} rebounds; leads {:?}, pedals {}{}",
+        hits.len(),
+        p.played.iter().filter(|x| x.from.is_some()).count(),
+        p.dropped.len(),
+        why(body::Why::Crowded),
+        why(body::Why::Fast),
+        why(body::Why::Reach),
+        p.played.iter().filter(|x| x.from.is_none()).count(),
+        p.played.iter().filter(|x| x.rebound).count(),
+        drummer.lead,
+        if drummer.double { 2 } else { 1 },
+        if drummer.gravity { ", the gravity roll" } else { "" },
+    );
+    (heard, said)
+}
+
 /// A break as a take: the kit at the break's tempo (drawn inside its
 /// drummer's range and what the song's tempo allows the record to be
-/// played up), swung, through the recording chain, with what each stroke
-/// is.
+/// played up), swung, played by its drummer's body, through the recording
+/// chain, with what each stroke is; and the strokes heard, and what the
+/// body did.
 fn take(
     t: &Takes<BcGroup>,
     (f, world): (Family, World),
     hits: &[Hit],
     song_bpm: u32,
-) -> Result<(Take, Fit), Refused> {
+) -> Result<(Take, Fit, Vec<Hit>, String), Refused> {
     let salt = f.salt();
     // The drummer plays at his own tempo; the record is played up to the
     // song's as far as the family's range lets it, the rest of the way in
@@ -833,13 +917,14 @@ fn take(
     let sheet = f.sheet();
     let (low, high) = sheet.tune;
     let tune = t.range(D::Tune, salt, low, high).floor() as f32;
+    let (heard, said) = embodied(t, f, hits, (bpm, swing.min(s1)));
     let mut notes = Vec::new();
     let mut marks = Vec::new();
-    for h in hits {
+    for (h, fine) in &heard {
         let at = Q::sixteenths(h.step);
         let at = if h.step % 2 == 1 { at.plus(late)? } else { at };
         let at = at
-            .plus(Q::sixteenths(h.late).over(Q::bars(8))?)?
+            .plus(Q::sixteenths(*fine).over(Q::bars(256))?)?
             .max(Q::ZERO);
         notes.push(Placed {
             at,
@@ -881,7 +966,8 @@ fn take(
         tail: Q::ratio::<1, 4>(),
         marks,
     };
-    Ok((take, fit))
+    let heard = heard.into_iter().map(|(h, _)| h).collect();
+    Ok((take, fit, heard, said))
 }
 
 impl Key for Family {
@@ -937,16 +1023,21 @@ struct Break {
     take: Take,
     fit: Fit,
     labels: Vec<Option<Mark>>,
+    /// What its drummer's body did to the page, in words.
+    body: String,
 }
 
 fn performed(t: &Takes<BcGroup>, f: Family, world: World, song_bpm: u32) -> Result<Break, Refused> {
     let hits = perform(t, f)?;
-    let (take, fit) = take(t, (f, world), &hits, song_bpm)?;
+    let (take, fit, heard, body) = take(t, (f, world), &hits, song_bpm)?;
+    // (A slice is what was played on it, not what was written and left
+    // out.)
     Ok(Break {
         family: f,
         take,
         fit,
-        labels: labels(&hits, f.steps()),
+        labels: labels(&heard, f.steps()),
+        body,
     })
 }
 
@@ -6275,6 +6366,12 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     );
     score.drew("lead break", format!("{lf:?}"));
     score.drew("other break", format!("{of:?}"));
+    score.drew("lead body", lead.body.clone());
+    score.drew("other body", other.body.clone());
+    score.drew(
+        "third body",
+        third.as_ref().map_or("none".to_string(), |b| b.body.clone()),
+    );
     score.drew(
         "third break",
         third_family.map_or("none".to_string(), |f| format!("{f:?}")),
