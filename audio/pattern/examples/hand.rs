@@ -18,6 +18,7 @@
 use pattern::breakcore::rehearse::{self, Kind, Move};
 use pattern::breakcore::{self, BcSettings};
 use pattern::draw::Takes;
+use pattern::score::Part;
 use pattern::settings::{Kind as Field, Settings, Value};
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -99,6 +100,11 @@ struct Read {
     gates: (usize, usize),
     /// Cuts, and those that start on sixteenth 14 or 15.
     cuts: (usize, usize),
+    /// Bars of hard sections after their second, on the deck that plays
+    /// most of the section: how many sixteenths of each read the slice
+    /// that one of the two bars before reads there (the more of the two),
+    /// summed, and the bars.
+    alike: (usize, usize),
 }
 
 fn hard(name: &str) -> bool {
@@ -143,6 +149,37 @@ fn read(r: &mut Read, world: &str, seed: u64, plant: bool) -> Result<(), String>
         }
         if !hard(sec.name) || bars == 0 {
             continue;
+        }
+        // The slices each bar of the section reads, on the break deck with
+        // most of its bars written (the last phrase written on a bar).
+        let grounds = (score.parts().iter())
+            .filter_map(|(name, _, part)| match part {
+                Part::Tape { tape, .. } if name.ends_with("break") => Some(tape),
+                _ => None,
+            })
+            .map(|tape| {
+                let mut by_bar: BTreeMap<i64, &Vec<usize>> = BTreeMap::new();
+                for c in &tape.phrases {
+                    let at = c.at.to_f64();
+                    if at.fract() == 0.0 && (a..b).contains(&at) && c.ground.len() == 16 {
+                        by_bar.insert(at as i64, &c.ground);
+                    }
+                }
+                by_bar
+            })
+            .max_by_key(BTreeMap::len)
+            .unwrap_or_default();
+        for bar in first + 2..first + bars {
+            let Some(here) = grounds.get(&bar) else {
+                continue;
+            };
+            let same = |other: i64| {
+                grounds.get(&other).map_or(0, |g| {
+                    here.iter().zip(g.iter()).filter(|(x, y)| x == y).count()
+                })
+            };
+            r.alike.0 += same(bar - 1).max(same(bar - 2));
+            r.alike.1 += 1;
         }
         count(&mut r.sections, (10.0 * of.len() as f64 / bars as f64).round() as i64);
         count(&mut r.arrival, in_bar(first).len());
@@ -230,7 +267,8 @@ fn report(world: &str, r: &Read) {
          starts on {} (of all kinds), lengths {}; a move at the place of one a bar before \
          {:.0} % (of its kind {:.0} %); builds hold {:?} moves; the bar after an arrival clean \
          {:.0} %; teases with a reverse in bar four {} of {}; stops to the bar line {} of {}; \
-         gates a quarter on a beat {} of {}; cuts from sixteenth 14 or 15 {} of {}",
+         gates a quarter on a beat {} of {}; cuts from sixteenth 14 or 15 {} of {}; a bar's \
+         sixteenths that read the slice one of the two bars before reads {:.1} of 16",
         moves as f64 / bars.max(1) as f64,
         least.map_or(f64::NAN, |x| *x as f64 / 10.0),
         greatest.map_or(f64::NAN, |x| *x as f64 / 10.0),
@@ -252,6 +290,7 @@ fn report(world: &str, r: &Read) {
         r.gates.0,
         r.cuts.1,
         r.cuts.0,
+        r.alike.0 as f64 / r.alike.1.max(1) as f64,
     );
 }
 
