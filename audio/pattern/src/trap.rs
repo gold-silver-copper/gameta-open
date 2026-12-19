@@ -482,6 +482,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
                     feedback: 0.22,
                     ..Space::default()
                 },
+                stage: None,
                 room_low_cut: Some(300.0),
                 echo_return: Line::new(),
                 room_return: Line::new(),

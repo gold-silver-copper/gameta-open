@@ -12,7 +12,7 @@ use crate::form::{Line, Placed, Points};
 use crate::time::{Q, Refused, Span, refuse};
 use dsp::lowend::Cure;
 use dsp::{MasterSettings, Touch};
-use fx::desk::{Bus as Send, DriveBus, Space, Track};
+use fx::desk::{Bus as Send, DriveBus, Space, Staged, Track};
 use instruments::node::guitar::Guitar;
 use instruments::node::kit::{Drum, KitPreset};
 use instruments::node::pad;
@@ -673,6 +673,9 @@ pub struct Section {
 pub struct Desk {
     pub master: MasterSettings,
     pub space: Space,
+    /// A room the band stands in, under the strips (none: the reverb
+    /// alone): a strip with a place sends to its player there.
+    pub stage: Option<Staged>,
     /// The room's tail kept out of the lows under this (Hz).
     pub room_low_cut: Option<f32>,
     /// Echo return fader (dB), independent of the dry mix.

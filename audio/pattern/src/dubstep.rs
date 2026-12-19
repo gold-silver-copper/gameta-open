@@ -573,6 +573,7 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                 damp: 0.55,
                 ..Space::default()
             },
+            stage: None,
             room_low_cut: Some(300.0),
             echo_return,
             room_return,

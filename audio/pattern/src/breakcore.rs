@@ -5795,6 +5795,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             // 60 Hz his heaviest exports carry.)
             master: world.master(),
             space: world.space().0,
+            stage: world.stage(),
             room_low_cut: Some(world.space().1),
             echo_return: Line::new(),
             room_return: ducked,
@@ -5864,13 +5865,34 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         Family::Noise => noise_floor.clone(),
         _ => floor.clone(),
     };
-    let deck = |level: f32, lowpass: Line, highpass: Line| {
+    // Where each part stands in the world's room (m across, away from the
+    // wall behind the pair, and up; the pair is at 3, 1, 1.6): the two
+    // drummers either side with the third break behind them, the lead in
+    // front, the band and the pads at the back. None where the world has
+    // no such room. The kick, the barrage and the sub stand nowhere: dry.
+    let stand = |name: &str| -> Option<[f32; 3]> {
+        world.stage()?;
+        match name {
+            "lead break" => Some([2.2, 3.2, 1.0]),
+            "other break" => Some([3.8, 3.2, 1.0]),
+            "third break" => Some([3.0, 3.8, 1.0]),
+            "theme lead" | "theme octave" => Some([3.0, 2.2, 1.4]),
+            "hook" => Some([3.6, 2.4, 1.4]),
+            "theme band" => Some([1.4, 3.6, 1.2]),
+            "theme pad" => Some([4.8, 4.2, 1.2]),
+            "pad" => Some([1.0, 4.4, 1.5]),
+            "riser" => Some([3.0, 4.6, 2.0]),
+            _ => None,
+        }
+    };
+    let deck = |name: &str, level: f32, lowpass: Line, highpass: Line| {
         Out::Strip(Strip {
             lowpass,
             highpass,
             crush: crushed.clone(),
             ..Strip::plain(Track {
                 level,
+                place: stand(name),
                 room: Some(-20.0),
                 bell: Some(fx::desk::Bell {
                     hz: 205.0,
@@ -5889,7 +5911,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             // play read on into the next drum on the reel, a click after
             // the sixteenth, and a swung slice struck the next drum early.)
             Tape { take, grid: Q::sixteenths(1), phrases, fit, inside: true },
-            deck(level + levels.decks, lp, hp),
+            deck(name, level + levels.decks, lp, hp),
         )?;
         Ok(())
     };
@@ -5958,11 +5980,12 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     };
     let lead_take = take(vec![theme.lead], theme.lead_marks)?;
     let band_take = take(theme.band, theme.band_marks)?;
-    let played = |level: f32, lowpass: Line| {
+    let played = |name: &str, level: f32, lowpass: Line| {
         Out::Strip(Strip {
             lowpass,
             ..Strip::plain(Track {
                 level,
+                place: stand(name),
                 room: Some(levels.room),
                 width: 1.2,
                 ..Track::PLAIN
@@ -5983,7 +6006,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             name,
             groups,
             Tape { take, fit: Fit::Record, grid: Q::sixteenths(1), phrases, inside: false },
-            played(level, lp),
+            played(name, level, lp),
         )?;
     }
     let silent = |level: f32, plain: Track, spans: &[Span]| {
@@ -6070,6 +6093,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             out: silent(
                 levels.pad,
                 Track {
+                    place: stand("pad"),
                     room: Some(-8.0),
                     width: 1.4,
                     ..Track::PLAIN
@@ -6092,6 +6116,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         silent(
             -14.0,
             Track {
+                place: stand("riser"),
                 room: Some(-10.0),
                 ..Track::PLAIN
             },

@@ -65,11 +65,16 @@
 //! in step would bring, which is tested). So at one place the reflections
 //! differ from the formula: measured in a live room (6 by 5 by 3 m), a
 //! larger one and a hall, in the open, by a wall, in a corner and with the
-//! pair in the corner too, they are within 3 dB of it in the middle and
-//! from 2 dB under to 6 dB over in the lows (under 180 Hz the images of a
-//! room that size add in step: the formula counts them as if they did
-//! not), and what arrives either side of where the tail takes over is
-//! within 3 dB of it at every one of those places. A booth (2 by 1.5 by
+//! pair in the corner too, they are within 3 dB of it in the middle. In
+//! the lows (under 180 Hz) they are within 3 dB of it in the open where
+//! the room's lows are a diffuse field (its Schroeder frequency,
+//! `2000 sqrt(T / V)`, well under them: a hall's is 37 Hz); by a wall or
+//! in a corner, and anywhere in a room whose lows are a few modes (the
+//! live room's Schroeder frequency is 150 Hz: its images add partly in
+//! step even in the open, 4 dB over the formula, and its tail has few
+//! modes in its lowest octave), from 2 dB under to 6 dB over. What arrives
+//! either side of where the tail takes over is within 3 dB of the formula
+//! at every one of those places, in the lows and in the middle. A booth (2 by 1.5 by
 //! 2.2 m, a mean free path of 1.2 m) is past that: 7 dB at the join, and
 //! its lows up to 12 dB over (it is smaller than the waves). Rooms with a
 //! mean free path of 2.9 m and over are inside the laws; between, nothing
