@@ -29,6 +29,7 @@ pub mod measure;
 pub mod pat;
 pub mod score;
 pub mod settings;
+pub mod teach;
 pub mod thall;
 pub mod time;
 pub mod trap;
