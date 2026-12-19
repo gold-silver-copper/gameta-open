@@ -16,7 +16,7 @@
 use crate::draw::Group;
 use crate::lane::Gesture;
 use crate::measure::frame;
-use crate::score::{Edit, Fit, Part, Score};
+use crate::score::{Edit, Fit, Part, Score, Tape};
 
 /// A mean square (or a ratio of two) in decibels; -120 at the least.
 pub fn db(power: f64) -> f64 {
@@ -611,12 +611,23 @@ impl Reading {
         within: 0.003,
     };
     /// A deck played in grains of 35 ms under a Hann window: a stroke
-    /// comes up over half a grain, and is read over as much.
+    /// comes up over half a grain, and its levels are read over as much.
+    /// It lands no further off its grid than a record's does: a grain's
+    /// lateness is lateness.
     pub const GRAINS: Reading = Reading {
         window: 0.0175,
-        within: 0.0175,
+        within: 0.003,
     };
 }
+
+/// Whether the lowering strikes a deck played in grains: the first grain
+/// of each stroke open from its start (`Cloud::struck`, as `lower.rs` has
+/// asked of every such deck since its tape was mended), so a stroke is
+/// there at once, as on a record, and is read as one ([`Reading::RECORD`]).
+/// Read over half a grain, a stroke that now has its attack reads soft:
+/// the window, not the deck. Were a deck in grains lowered unstruck again,
+/// this is what to turn off for it to be read with [`Reading::GRAINS`].
+pub const GRAINS_STRUCK: bool = true;
 
 /// The sharpest rise near a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -681,6 +692,24 @@ pub struct Stroke {
     /// What the same reading makes of the point half a gap after it,
     /// where nothing is written: what chance alone finds.
     pub null: Landing,
+    /// The sharpest rise near that point.
+    pub between: Onset,
+    /// Its gap from the stroke before it (ms).
+    pub gap: f64,
+}
+
+impl Stroke {
+    /// Whether it has landed where a stroke may be `within` ms off its
+    /// grid (an eighth of its gap at the most), and whether the point
+    /// half a gap on has: the first less the second, over many strokes,
+    /// is a curve in `within` where one tolerance is a cliff.
+    pub fn landed(&self, within: f64) -> (bool, bool) {
+        let within = within.min(0.125 * self.gap);
+        (
+            landing(self.onset, within) == Landing::Landed,
+            landing(self.between, within) == Landing::Landed,
+        )
+    }
 }
 
 fn landing(o: Onset, within: f64) -> Landing {
@@ -729,6 +758,8 @@ pub fn read_strokes(
                 onset: here,
                 landing: landing(here, 1000.0 * within),
                 null: landing(between, 1000.0 * within),
+                between,
+                gap: 1000.0 * gap as f64 / f64::from(rate),
             })
         })
         .collect()
@@ -933,7 +964,8 @@ pub struct Claim {
     pub also: Option<f64>,
     /// For a cut or a barrage, how far the level inside it is under the
     /// level just before it (dB; just before: as long as the move, an
-    /// eighth of a bar at the least).
+    /// eighth of a bar at the least); none where nothing sounded just
+    /// before it.
     pub drop: Option<f64>,
     /// For a cut, the level inside it of the deck that rests (dB), where
     /// the score says which: a cut is that deck's rest, and what else
@@ -1049,6 +1081,148 @@ fn strikes<G: Group>(
     out
 }
 
+/// What a tick of a deck is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A drum's own stroke: the deck with its edits off ticks there too,
+    /// and so does the take played straight, at that place in that slice.
+    Drum,
+    /// A drum's own stroke struck again by an edit: only the deck as the
+    /// song plays it ticks there, at a place in its slice where the take
+    /// played straight ticks.
+    Again,
+    /// A join the chop makes: the deck with its edits off ticks there
+    /// too, but the take played straight does not tick at that place in
+    /// that slice (two slices that do not follow on the reel, or a play
+    /// reading on past its slice).
+    Join,
+    /// The head of a stroke struck again, where nothing else ticks and
+    /// the take played straight does not tick at its slice's head: the
+    /// drum's attack as the strike lets it be heard, or the edge the
+    /// strike itself makes where it starts the tape mid-wave. The sound
+    /// alone does not say which (a take played straight in grains comes
+    /// in under its window and ticks nowhere).
+    Head,
+    /// An edit's click: nothing else ticks there, and it is at no
+    /// stroke's head.
+    Edit,
+}
+
+/// How many slices the take of `tape` is cut into.
+pub fn slices(tape: &Tape) -> usize {
+    ((tape.take.length.to_f64() / tape.grid.to_f64().max(1e-9)).round() as usize).max(1)
+}
+
+/// Where a tape is at frame `t` of the song (`bar` frames a bar): the
+/// slice it plays and how many frames into it (as the take runs: a play
+/// pitched up runs through its slice faster), by the step whose start is
+/// within `near` frames after `t` where there is one (a join ticks a
+/// moment before its step as often as after), else by the step `t` is
+/// in. With `straight`, the slice is the step's own number (the take in
+/// reel order); else it is the ground's, a play struck again counts from
+/// its last stroke (and whether `t` is at the head of a stroke after the
+/// first is said), and a play that is reversed, braked, gated or smeared
+/// has no place that can be said (none).
+fn place(
+    tape: &Tape,
+    bar: f64,
+    t: usize,
+    near: usize,
+    straight: bool,
+) -> Option<(usize, f64, bool)> {
+    let frame = |x: f64| (x * bar).round() as usize;
+    for c in &tape.phrases {
+        let (at, step) = (c.at.to_f64(), c.step.to_f64().max(1e-9));
+        let k = (((t + near) as f64 / bar - at) / step).floor();
+        if k < 0.0 || k as usize >= c.ground.len() {
+            continue;
+        }
+        let k = k as usize;
+        let k = if frame(at + k as f64 * step) > t + near && k > 0 {
+            k - 1
+        } else {
+            k
+        };
+        let start = frame(at + k as f64 * step);
+        let offset = t as f64 - start as f64;
+        if straight {
+            return Some((k % slices(tape), offset, false));
+        }
+        let play = (c.plays.iter())
+            .find(|p| (p.step as usize..(p.step + p.steps.max(1)) as usize).contains(&k));
+        let Some(play) = play else {
+            return Some((*c.ground.get(k)?, offset, false));
+        };
+        let mut speed = 1.0;
+        let mut strike = None;
+        for e in &play.edits {
+            match e {
+                Edit::Pitch(p) => speed = 2f64.powf(f64::from(*p) / 12.0),
+                Edit::Strike { n, ratio, .. } => strike = Some((*n, *ratio)),
+                Edit::Velocity(_) => {}
+                Edit::Reverse | Edit::Brake(_) | Edit::Gate { .. } | Edit::Rest | Edit::Smear => {
+                    return None;
+                }
+            }
+        }
+        let Some((n, ratio)) = strike else {
+            return Some((*c.ground.get(k)?, offset * speed, false));
+        };
+        // (Struck again: from the stroke at or just after `t`, or the
+        // last before it.)
+        let first = frame(at + f64::from(play.step) * step);
+        let end = frame(at + f64::from(play.step + play.steps.max(1)) * step);
+        let stroke = (stroke_starts(n, ratio, end.saturating_sub(first)).iter())
+            .map(|s| first + s)
+            .rfind(|s| *s <= t + near)
+            .unwrap_or(first);
+        let slice = *c.ground.get(play.step as usize)?;
+        let head = stroke != first && stroke.abs_diff(t) <= near;
+        return Some((slice, (t as f64 - stroke as f64) * speed, head));
+    }
+    None
+}
+
+/// What each of `ticks` (the ticks of the deck `tape`, alone, as the song
+/// plays it) is, set against `plain` (the ticks of the same deck with its
+/// moves' edits taken off) and `straight` (the ticks of the same take
+/// played in reel order on the same steps, with no chop and no pitch: a
+/// drum ticks there, a join cannot, since each slice follows the one
+/// before it on the reel). At `bpm` and `rate`; two ticks are one where
+/// they are within 1.5 ms.
+pub fn sources(
+    tape: &Tape,
+    bpm: f64,
+    rate: f32,
+    ticks: &[Tick],
+    plain: &[Tick],
+    straight: &[Tick],
+) -> Vec<Source> {
+    let bar = 240.0 / bpm * f64::from(rate);
+    let near = (0.0015 * rate) as usize;
+    let drums: Vec<(usize, f64)> = (straight.iter())
+        .filter_map(|t| place(tape, bar, t.at, near, true))
+        .map(|(slice, offset, _)| (slice, offset))
+        .collect();
+    (ticks.iter())
+        .map(|t| {
+            let in_plain = plain.iter().any(|p| p.at.abs_diff(t.at) <= near);
+            let at = place(tape, bar, t.at, near, false);
+            let drum = at.is_some_and(|(slice, offset, _)| {
+                (drums.iter()).any(|(s, o)| *s == slice && (o - offset).abs() <= near as f64)
+            });
+            let head = at.is_some_and(|(_, _, head)| head);
+            match (in_plain, drum, head) {
+                (true, true, _) => Source::Drum,
+                (true, false, _) => Source::Join,
+                (false, true, _) => Source::Again,
+                (false, false, true) => Source::Head,
+                (false, false, false) => Source::Edit,
+            }
+        })
+        .collect()
+}
+
 /// Every move `score` publishes on its lane, read in the sound: `mix` is
 /// the song's mono sum, `decks` each of its break decks alone by its
 /// part's name (mono; a move is the editor's, on one break's tape, and is
@@ -1062,8 +1236,9 @@ fn strikes<G: Group>(
 /// its [`gate_depth`] and the same gate laid over a bar with no move in
 /// it; of a reverse, its [`swell`]; of a stutter, a roll, threes, a
 /// staircase and a loop, each stroke after the first ([`read_strokes`],
-/// as a record or in grains as its deck is played, the rise looked for a
-/// 64th of a bar either side), on the frames where its deck starts each
+/// as a record, which a deck in grains is read as too where its strokes
+/// are struck ([`GRAINS_STRUCK`]), the rise looked for a 64th of a bar
+/// either side), on the frames where its deck starts each
 /// play in the span and each stroke of a play struck again, or, where
 /// the score does not say, a stutter's and a roll's strokes evenly,
 /// threes every three sixteenths and a staircase every eighth. The other
@@ -1107,7 +1282,7 @@ pub fn claims<G: Group>(
             let past = at(from + 1.0 / 64.0).min(b);
             let deck = deck_of(score, &names, m.what, (from, to));
             let grains = deck.is_some_and(|d| in_grains(score, d));
-            let how = if grains {
+            let how = if grains && !GRAINS_STRUCK {
                 Reading::GRAINS
             } else {
                 Reading::RECORD
@@ -1150,12 +1325,14 @@ pub fn claims<G: Group>(
                 null: None,
                 strokes: Vec::new(),
             };
+            // (Its drop is from what sounded just before: from nothing
+            // there is no drop to read.)
             let inside = |x: &[f32]| {
                 let l = level(x, past, b);
                 (
                     Some(l),
                     Some(level(x, a + len / 2, b)),
-                    Some(before(x) - l),
+                    Some(before(x)).filter(|was| *was > SILENT).map(|was| was - l),
                 )
             };
             match m.what {
@@ -1728,12 +1905,21 @@ mod tests {
                 "{s:?}"
             );
         }
-        // (Read as a deck in grains is read, 7 ms is on its grid.)
-        let loose = read_strokes(&x, R, &early, Reading::GRAINS, 900);
-        assert!(
-            loose.iter().all(|s| s.landing == Landing::Landed),
-            "{loose:?}"
-        );
+        // (Read as a deck in grains is read, its levels over half a
+        // grain, 7 ms late is 7 ms late all the same; and a stroke is on
+        // its grid at 12 ms of leave where it is not at 3.)
+        for s in read_strokes(&x, R, &early, Reading::GRAINS, 900) {
+            assert_eq!(s.landing, Landing::Missed);
+            assert!((s.onset.lag - 7.0).abs() < 1.5, "{s:?}");
+            assert_eq!(s.landed(3.0), (false, false));
+            assert_eq!(s.landed(12.0), (true, false));
+        }
+        // (More leave, never fewer landed.)
+        for s in &on {
+            assert_eq!(s.landed(3.0), (true, false));
+            assert_eq!(s.landed(6.0), (true, false));
+            assert_eq!(s.landed(12.0), (true, false));
+        }
         // (Strokes faster than can be read are left out, not missed.)
         let fast: Vec<usize> = (0..10).map(|k| gap + 40 * k).collect();
         assert_eq!(read_strokes(&x, R, &fast, Reading::RECORD, 900), vec![]);
@@ -1751,7 +1937,11 @@ mod tests {
             })
             .collect();
         let grid: Vec<usize> = (1..=8).map(|k| k * gap).collect();
-        let read = read_strokes(&x, R, &grid, Reading::GRAINS, 900);
+        let wide = Reading {
+            window: 0.0175,
+            within: 0.012,
+        };
+        let read = read_strokes(&x, R, &grid, wide, 900);
         assert_eq!(read.len(), 7);
         assert!(
             read.iter().all(|s| s.landing == Landing::Soft),
@@ -1772,6 +1962,87 @@ mod tests {
         assert_eq!(unmatched(&mix, &kick, 66), vec![t(5_000), t(9_000)]);
         assert_eq!(unmatched(&mix, &[], 66), mix.to_vec());
         assert_eq!(unmatched(&mix, &mix, 0), vec![]);
+    }
+
+    #[test]
+    fn teach_a_tick_is_a_drum_a_join_or_an_edit_by_where_the_take_ticks() {
+        use crate::score::{Bpm, Chain, Cuts, Play, Take};
+        use crate::time::Q;
+        // (150 bpm: 4410 frames a sixteenth. A take of a bar in sixteen
+        // slices; a phrase of eight steps, its fifth and sixth one play of
+        // slice 7 struck twice.)
+        let six = 4_410;
+        let tape = Tape {
+            take: Take {
+                bpm: Bpm::whole(150).unwrap(),
+                players: Vec::new(),
+                chain: Chain {
+                    room: -20.0,
+                    decay: 0.3,
+                    size: 0.5,
+                    threshold: 0.0,
+                    ratio: 1.0,
+                    makeup: 0.0,
+                    drive: 0.0,
+                    wear: 0.0,
+                    tone: 16_000.0,
+                },
+                length: Q::BAR,
+                tail: Q::ZERO,
+                marks: Vec::new(),
+            },
+            grid: Q::sixteenths(1),
+            phrases: vec![Cuts {
+                at: Q::ZERO,
+                step: Q::sixteenths(1),
+                ground: vec![0, 1, 2, 3, 7, 7, 2, 3],
+                plays: vec![Play {
+                    step: 4,
+                    steps: 2,
+                    edits: vec![Edit::Strike {
+                        n: 2,
+                        ratio: None,
+                        fall: 0.0,
+                    }],
+                }],
+            }],
+            fit: Fit::Record,
+            inside: false,
+        };
+        assert_eq!(slices(&tape), 16);
+        let t = |at| Tick {
+            at,
+            over: 20.0,
+            size: 0.1,
+        };
+        // (The take in reel order ticks where its drums are: at the start
+        // of slices 0 and 7, and 100 frames into slice 2.)
+        let straight = [t(0), t(2 * six + 100), t(7 * six)];
+        // (With its edits off the deck plays slice 7 once, at step 4.)
+        let plain = [t(0), t(2 * six + 100), t(3 * six - 20), t(4 * six), t(6 * six + 100)];
+        let deck = [
+            t(0),
+            t(2 * six + 100),
+            t(3 * six - 20),
+            t(4 * six),
+            t(5 * six),
+            t(5 * six + 900),
+            t(6 * six + 100),
+        ];
+        let read = sources(&tape, 150.0, R, &deck, &plain, &straight);
+        use Source::{Again, Drum, Edit as Click, Head, Join};
+        // (A drum at its slice's start; a drum inside its slice; a tick
+        // just before step 3, where slice 3 does not tick on the reel: a
+        // join; slice 7's drum where the play starts; the same drum where
+        // it is struck again; a tick inside the second stroke that the
+        // take has nowhere in slice 7: an edit's; slice 2's drum again
+        // where the chop plays it a second time.)
+        assert_eq!(read, vec![Drum, Drum, Join, Drum, Again, Click, Drum]);
+        // (With no take played straight to set them against, nothing is
+        // known to be a drum; the second stroke's head is then a head, a
+        // drum's attack or the strike's own edge.)
+        let blind = sources(&tape, 150.0, R, &deck, &plain, &[]);
+        assert_eq!(blind, vec![Join, Join, Join, Join, Head, Click, Join]);
     }
 
     #[test]
