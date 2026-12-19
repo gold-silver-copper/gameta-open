@@ -22,7 +22,11 @@
 //! size wants to be played. It also tries strings that lose more or less
 //! of their top than the size's own, to show what that figure decides:
 //! `ring` and `top` (times every string's ring at 2 kHz, and its top),
-//! `ring3` and `top3` (the top string's alone).
+//! `ring3` and `top3` (the top string's alone); and a bow whose hair is
+//! narrower or stiffer, on strings that twist less: `ribbon`, `stretch`
+//! (times the hair's width and its stiffness), `twist` (times how hard
+//! the strings are to twist). `--only N` keeps `--tuning`, `--settle` and
+//! `--weights` to string N.
 
 use std::process::ExitCode;
 
@@ -563,10 +567,46 @@ fn laws(b: &Bench) {
     println!("   the open strings and a run up the top one lie (string/finger/hand): {}", lies.join(" "));
 }
 
-fn tuning(b: &Bench) {
+fn settle(b: &Bench, lab: &Lab) {
+    println!("13. The laws' stroke on each string, open and a third up, at weights about the law's (k: weight = k z v / place; the law's is the middle one), drawn as the law draws it (law: the speed up in 30 ms, the weight on from the first) and as a player does (player: the speed gathered over the string's own time, a bite let off): lettings-go a period each 150 ms, whether the last 0.3 s is one slip a period, and cents");
+    let (v, beta) = (0.25 * b.fast, 0.105 * b.far);
+    let p = b.size.player;
+    for string in (0..STRINGS).filter(|s| lab.only.is_none_or(|o| o == *s)) {
+        for up in [0.0f32, 4.0] {
+            let hz = b.hz(string, up);
+            let sounding = 2f32.powf(-up / 12.0);
+            for k in [0.8f32, 0.95, 1.1, 1.25, 1.4] {
+                let w = k * b.heavy() * b.z(string) * v * sounding / beta;
+                for player in [false, true] {
+                    let mut cello = b.cello();
+                    let hand = stopped(&cello, string, hz);
+                    let rise = if player { (p.rise as f32 * b.z(string) * beta / sounding).max(0.03) } else { 0.03 };
+                    let (mut slips, mut pull) = (Vec::new(), Vec::new());
+                    for i in 0..(1.5 * RATE) as usize {
+                        let s = (i as f32 / RATE / rise).min(1.0);
+                        let (speed, force) = if player {
+                            (v * s * s * s * (10.0 + s * (6.0 * s - 15.0)), w * (p.bite + (1.0 - p.bite) * s))
+                        } else {
+                            (v * s, w)
+                        };
+                        cello.run(&Bow { speed, force, ..b.bow(string as f32, w, v, beta) }, &hand);
+                        let (_, slip, at_bridge) = cello.felt(string);
+                        slips.push(slip != 0.0);
+                        pull.push(at_bridge);
+                    }
+                    let got = pitch(tail(&pull, 0.3), hz);
+                    let per: Vec<f32> = slips.chunks((0.15 * RATE) as usize).map(|c| slips_a_period(c, got)).collect();
+                    println!("   string {string} +{up} k {k:4.2} ({w:5.2} N) {}: {per:.1?} one slip {}, {:+.1} cents", if player { "player" } else { "law   " }, one_slip(tail(&slips, 0.3), RATE / got), cents(got, hz));
+                }
+            }
+        }
+    }
+}
+
+fn tuning(b: &Bench, lab: &Lab) {
     println!("12. How far from its note each semitone of each string sounds under a plain bow (cents; !: not one slip a period), the open string first");
     let (v, beta) = (0.25 * b.fast, 0.105 * b.far);
-    for string in 0..STRINGS {
+    for string in (0..STRINGS).filter(|s| lab.only.is_none_or(|o| o == *s)) {
         print!("   string {string}:");
         for up in 0..=12u8 {
             let up = f32::from(up);
@@ -690,7 +730,7 @@ fn main() -> ExitCode {
         long: after("--long").and_then(|a| a.parse().ok()).unwrap_or(0.6),
         only: after("--only").and_then(|a| a.parse().ok()),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
@@ -708,8 +748,11 @@ fn main() -> ExitCode {
                     "top" => size.strings.iter_mut().for_each(|s| s.top *= *value),
                     "ring3" => size.strings.iter_mut().skip(3).for_each(|s| s.ring.1 *= *value),
                     "top3" => size.strings.iter_mut().skip(3).for_each(|s| s.top *= *value),
+                    "twist" => size.strings.iter_mut().for_each(|s| s.twist *= *value),
+                    "ribbon" => size.ribbon *= *value,
+                    "stretch" => size.hair_ea *= *value,
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3 or top3");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, twist, ribbon or stretch");
                         return ExitCode::FAILURE;
                     }
                 }
@@ -718,6 +761,9 @@ fn main() -> ExitCode {
             println!("== {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
             if with.iter().any(|w| w.0.starts_with("ring") || w.0.starts_with("top")) {
                 println!("   strings' ring at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.1, s.top)));
+            }
+            if with.iter().any(|w| ["twist", "ribbon", "stretch"].contains(&w.0.as_str())) {
+                println!("   the hair {} m wide, {} N stiff; the strings' twist {:?}", size.ribbon, size.hair_ea, size.strings.map(|s| s.twist));
             }
             for seed in seeds.iter().copied() {
                 if seeds.len() > 1 {
@@ -740,7 +786,8 @@ fn main() -> ExitCode {
                         "--scale" => scale(&b),
                         "--start" => start(&b, &lab),
                         "--clean" => clean(&b, &lab),
-                        "--tuning" => tuning(&b),
+                        "--tuning" => tuning(&b, &lab),
+                        "--settle" => settle(&b, &lab),
                         _ => laws(&b),
                     }
                 }

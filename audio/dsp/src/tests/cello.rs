@@ -1,14 +1,22 @@
 //! The physical cello and its family: what its words promise of strings,
 //! a bridge, a body, a bow and a hand, measured, on each size it is made
-//! in. One law, four instruments: where a law must ask a size something
-//! of its own (how light is too light, which string rings with which),
-//! that is a figure of the size's, beside it.
+//! in, and on three instruments of each size ([`SEEDS`]). One law, four
+//! sizes: where a law must ask a size something of its own, that is a
+//! figure of the size's beside it ([`Of`]), with the measurement that
+//! makes it so (all of them printed by `cello-lab --size all --settle
+//! --laws --seed 1,2,4`, run 50480405913).
 
 use super::*;
 use crate::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, one_slip, player};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
+
+/// The instruments each law is asked of. A seed draws an instrument (its
+/// plates' modes, how the bridge rocks them, its rosin's grit) and its
+/// player's hands; the noise that draws them takes a seed with its lowest
+/// bit set, so seeds 2k and 2k + 1 are one instrument: these are three.
+const SEEDS: [u32; 3] = [1, 2, 4];
 
 /// A size, and what the laws ask of it that they do not ask of every
 /// size alike.
@@ -17,51 +25,50 @@ struct Of {
     /// Weights far too light for its third string, as the newtons they
     /// would be on a cello's (they are scaled by the string's impedance).
     light: [f32; 2],
-    /// How far a bow far too heavy drags its third string off its note
-    /// at the least (cents).
-    dragged: f32,
-    /// The open string that is to ring with a note (its octave, played on
-    /// the string above it), and how many times more that note must leave
-    /// ringing than the semitone under it.
-    rung: usize,
+    /// How many times more an open string's octave, played on the string
+    /// above it, must leave ringing in the air than the semitone under it.
     more: f32,
+    /// Whether a well-drawn bow brings every string to one letting-go a
+    /// period by the strict count ([`lettings_go`]), not only by
+    /// [`one_slip`]'s.
+    settles: bool,
 }
 
+/// (A violin's third string keeps its one slip under a lighter bow than
+/// the other sizes' do: at the 0.06 N of a cello, 0.017 N on this string,
+/// it slips once a period on all three instruments. The least weight a
+/// string takes goes with its impedance against the bridge's, and a
+/// violin's strings are the lightest against theirs.)
 const VIOLIN: Of = Of {
     size: Size::VIOLIN,
-    light: [0.03, 0.06],
-    dragged: 100.0,
-    rung: 1,
+    light: [0.015, 0.03],
     more: 2.0,
+    settles: true,
 };
-/// (A viola's third string still holds its one slip under a lighter bow
-/// than a cello's does; its box rings on after either note, so the open
-/// string's share of what is left is smaller.)
 const VIOLA: Of = Of {
     size: Size::VIOLA,
-    light: [0.015, 0.03],
-    dragged: 100.0,
-    rung: 1,
-    more: 1.5,
+    light: [0.03, 0.06],
+    more: 2.0,
+    settles: true,
 };
 const CELLO: Of = Of {
     size: Size::CELLO,
     light: [0.03, 0.06],
-    dragged: 100.0,
-    rung: 1,
     more: 2.0,
+    settles: true,
 };
-/// (A semitone under the octave of a bass's second string lies on its
-/// box's strongest resonance, which rings on by itself: its third string
-/// is the one listened for. And a bass's string under a bow far too heavy
-/// is a roar with no one pitch: what is asked is that it is not its note
-/// by a quarter tone or more.)
+/// (A semitone under the octave of a bass's second string, 104 Hz, lies
+/// on its box's strongest resonance, which rings on by itself: the octave
+/// leaves 2.0 to 2.3 times as much in the air on the three instruments,
+/// where the other sizes' leave 4 times and more. And a bass is not yet
+/// playable: by the strict count 11 of its 24 well-drawn strokes, eight
+/// an instrument, have not settled to one letting-go a period after a
+/// second, where every one of the other sizes' has.)
 const BASS: Of = Of {
     size: Size::BASS,
     light: [0.03, 0.06],
-    dragged: 50.0,
-    rung: 2,
     more: 1.5,
+    settles: false,
 };
 
 impl Of {
@@ -86,6 +93,34 @@ impl Of {
 
     fn cello(&self, seed: u32) -> Cello {
         Cello::of(&self.size, R, seed)
+    }
+
+    /// A stroke as a player draws it, on `string` stopped `up` semitones,
+    /// a second and a half: the plain bow, its speed gathered over the
+    /// string's own time (the player's rule: longer for a heavier string
+    /// and a bow further along the sounding length), its weight a bite at
+    /// first, let off as the speed comes. The string's pull on the bridge
+    /// and whether it slid under the hair, a sample each.
+    fn drawn(&self, cello: &mut Cello, string: usize, up: f32) -> (Vec<f32>, Vec<bool>) {
+        let player = self.size.player;
+        let bow = self.plain(string, up);
+        let hand = stopped(cello, string, self.size.hz(string) * 2f32.powf(up / 12.0));
+        let (place, sounding) = (self.place(0.105), 2f32.powf(-up / 12.0));
+        let rise = (player.rise as f32 * self.size.z(string) * place / sounding).max(0.03);
+        let (mut pull, mut slid) = (Vec::new(), Vec::new());
+        for i in 0..(1.5 * R) as usize {
+            let s = (i as f32 / R / rise).min(1.0);
+            let now = Bow {
+                speed: bow.speed * s * s * s * (10.0 + s * (6.0 * s - 15.0)),
+                force: bow.force * (player.bite + (1.0 - player.bite) * s),
+                ..bow
+            };
+            cello.run(&now, &hand);
+            let (_, slip, at_bridge) = cello.felt(string);
+            pull.push(at_bridge);
+            slid.push(slip != 0.0);
+        }
+        (pull, slid)
     }
 
     fn bow(&self, string: f32, force: f32, speed: f32, place: f32) -> Bow {
@@ -172,112 +207,155 @@ fn cents(got: f32, of: f32) -> f32 {
     1200.0 * (got / of).log2()
 }
 
+/// How many times a period the string lets go of the hair over `slid`,
+/// its period `period` samples: the strict count. A slip that the hair
+/// catches for less than a twentieth of a period and loses again is one
+/// letting-go, not two; anything longer is two.
+fn lettings_go(slid: &[bool], period: f32) -> f32 {
+    let mend = (0.05 * period) as usize;
+    let (mut starts, mut stuck_for, mut slipping) = (0, mend + 1, false);
+    for s in slid {
+        if *s {
+            if !slipping && stuck_for > mend {
+                starts += 1;
+            }
+            (slipping, stuck_for) = (true, 0);
+        } else {
+            stuck_for += 1;
+            slipping = false;
+        }
+    }
+    starts as f32 * period / slid.len() as f32
+}
+
 /// A string under a well-drawn bow sounds its note and lets go of the hair
 /// once a period (Helmholtz's motion): every string, open and stopped a
 /// third up, at the weight its impedance, the bow's speed and its place
-/// ask for. (Its note within 40 cents: a bowed string does not sound quite
-/// what its length says, which is what a player's ear is for.)
+/// ask for, on every instrument. (Its note within 40 cents: a bowed
+/// string does not sound quite what its length says, which is what a
+/// player's ear is for.)
+///
+/// Well drawn is as a player draws: the speed gathered, the bite let off
+/// ([`Of::drawn`]). Under a bow brought to its speed in 30 ms with all its
+/// weight on from the first, which is how this law first drew it, a
+/// cello's C string a third up falls on some instruments into another
+/// motion, 5 cents sharper, its slipping smeared over the period: one of
+/// three here at this weight, and at lighter weights two lettings-go a
+/// period on all of them; drawn as a player draws, none of the three
+/// does, at this weight or at a seventh less or more. So the law is
+/// asked of the stroke its words name, and asked more strictly: over the
+/// last 0.45 s, one letting-go a period within a twelfth, each 0.15 s
+/// (on every size but the bass, which does not yet settle so).
 fn a_string_under_a_well_drawn_bow_sounds_its_note_and_slips_once_a_period(of: &Of) {
-    for string in 0..STRINGS {
-        for up in [0.0f32, 4.0] {
-            let hz = of.size.hz(string) * 2f32.powf(up / 12.0);
-            let mut cello = of.cello(1);
-            let (pull, slid, _) = stroke(&mut cello, string, hz, of.plain(string, up), 1.2);
-            let got = pitch(last(&pull, 0.3), hz);
-            assert!(
-                cents(got, hz).abs() < 40.0,
-                "string {string} +{up}: {got} Hz for {hz}"
-            );
-            assert!(
-                one_slip(last(&slid, 0.3), R / got),
-                "string {string} +{up}: not one slip a period"
-            );
+    for seed in SEEDS {
+        for string in 0..STRINGS {
+            for up in [0.0f32, 4.0] {
+                let hz = of.size.hz(string) * 2f32.powf(up / 12.0);
+                let mut cello = of.cello(seed);
+                let (pull, slid) = of.drawn(&mut cello, string, up);
+                let got = pitch(last(&pull, 0.3), hz);
+                let what = format!("seed {seed} string {string} +{up}");
+                assert!(cents(got, hz).abs() < 40.0, "{what}: {got} Hz for {hz}");
+                assert!(
+                    one_slip(last(&slid, 0.3), R / got),
+                    "{what}: not one slip a period"
+                );
+                let late: Vec<f32> = last(&slid, 0.45)
+                    .chunks((0.15 * R) as usize)
+                    .map(|c| lettings_go(c, R / got))
+                    .collect();
+                assert!(
+                    !of.settles || late.iter().all(|n| (n - 1.0).abs() < 0.08),
+                    "{what}: lettings-go a period {late:?}"
+                );
+            }
         }
     }
 }
 
 /// The weights a string takes are bounded both ways (Schelleng): under a
 /// bow far too light the string lets go more than once a period, and
-/// under one far too heavy the note is dragged off its pitch (by a
-/// semitone or more, on every size but the bass), or never starts.
+/// under one far too heavy the note is dragged off its pitch by a
+/// semitone or more, or never starts.
 fn a_bow_too_light_or_too_heavy_loses_the_note(of: &Of) {
     let hz = of.size.hz(2);
     let (speed, place) = (of.speed(0.2), of.place(0.11));
-    for weight in of.light.map(|w| of.newtons(2, w)) {
-        let mut cello = of.cello(1);
-        let (_, slid, _) = stroke(&mut cello, 2, hz, of.bow(2.0, weight, speed, place), 1.0);
-        assert!(
-            !one_slip(last(&slid, 0.3), R / hz),
-            "{weight} N: one slip a period"
-        );
-    }
-    for weight in [9.0f32, 14.0].map(|w| of.newtons(2, w)) {
-        let mut cello = of.cello(1);
-        let (pull, ..) = stroke(&mut cello, 2, hz, of.bow(2.0, weight, speed, place), 1.0);
-        let off = cents(pitch(last(&pull, 0.3), hz), hz);
-        // (Or it is held so hard that it does not sound at all.)
-        assert!(
-            off.is_nan() || off.abs() > of.dragged,
-            "{weight} N: {off} cents off"
-        );
+    for seed in SEEDS {
+        for weight in of.light.map(|w| of.newtons(2, w)) {
+            let mut cello = of.cello(seed);
+            let (_, slid, _) = stroke(&mut cello, 2, hz, of.bow(2.0, weight, speed, place), 1.0);
+            assert!(
+                !one_slip(last(&slid, 0.3), R / hz),
+                "seed {seed}, {weight} N: one slip a period"
+            );
+        }
+        for weight in [9.0f32, 14.0].map(|w| of.newtons(2, w)) {
+            let mut cello = of.cello(seed);
+            let (pull, ..) = stroke(&mut cello, 2, hz, of.bow(2.0, weight, speed, place), 1.0);
+            let off = cents(pitch(last(&pull, 0.3), hz), hz);
+            // (Or it is held so hard that it does not sound at all.)
+            assert!(
+                off.is_nan() || off.abs() > 100.0,
+                "seed {seed}, {weight} N: {off} cents off"
+            );
+        }
     }
 }
 
 /// The strings share a bridge: a note that has a partial of an open string
-/// leaves that string ringing when the bow and the finger have gone. On
-/// the cello, G3 on the D string (the open G's octave) leaves 6 dB more,
-/// from 0.2 s to 0.6 s after, than F sharp a semitone under it, which no
-/// open string shares; on each size, the octave of one open string played
-/// on the string above it, against the semitone under. And what is left
-/// is that open string: it goes on pulling the bridge three times as hard
-/// after the note it shares as after the other.
+/// leaves that string ringing when the bow and the finger have gone. The
+/// octave of the second string, played on the third (on the cello, G3 on
+/// the D string), leaves 6 dB more in the air, from 0.2 s to 0.65 s
+/// after, than the semitone under it, which no open string shares (a
+/// bass, 3.5 dB: [`BASS`]). And what is left is that open string: it goes
+/// on pulling the bridge three times as hard after the note it shares as
+/// after the other.
 fn an_open_string_rings_with_a_note_that_shares_its_partial(of: &Of) {
-    let on = of.rung + 1;
-    let rung = |hz: f32| {
-        let mut cello = of.cello(1);
-        let up = 12.0 * (hz / of.size.hz(on)).log2();
-        let (pull, _, heard) = stroke(&mut cello, on, hz, of.plain(on, up), 1.0);
+    let rung = |seed: u32, hz: f32| {
+        let mut cello = of.cello(seed);
+        let up = 12.0 * (hz / of.size.hz(2)).log2();
+        let (pull, _, heard) = stroke(&mut cello, 2, hz, of.plain(2, up), 1.0);
         let (level, pulled) = (rms(last(&heard, 0.3)), rms(last(&pull, 0.3)));
         // (The bow lifts; the finger rests on its string a moment, which
         // stills it, and lifts.)
-        let mut hand = stopped(&cello, on, hz);
-        hand.stops[on][0].firm = 0.3;
+        let mut hand = stopped(&cello, 2, hz);
+        hand.stops[2][0].firm = 0.3;
         left(&mut cello, &hand, 0.05);
         let (rest, open) = take2((0.6 * R) as usize, || {
             let heard = cello.run(&Bow::UP, &Hand::OFF)[0];
-            (heard, cello.felt(of.rung).2)
+            (heard, cello.felt(1).2)
         });
         let after = (0.15 * R) as usize;
         (rms(&rest[after..]) / level, rms(&open[after..]) / pulled)
     };
-    let octave = 2.0 * of.size.hz(of.rung);
-    let (shared, alone) = (rung(octave), rung(octave * 2f32.powf(-1.0 / 12.0)));
-    assert!(
-        shared.0 > of.more * alone.0,
-        "the octave leaves {shared:?}, the semitone under it {alone:?}"
-    );
-    assert!(
-        shared.1 > 3.0 * alone.1,
-        "the octave leaves {shared:?}, the semitone under it {alone:?}"
-    );
+    let octave = 2.0 * of.size.hz(1);
+    for seed in SEEDS {
+        let shared = rung(seed, octave);
+        let alone = rung(seed, octave * 2f32.powf(-1.0 / 12.0));
+        let what = format!("seed {seed}: the octave leaves {shared:?}, the semitone {alone:?}");
+        assert!(shared.0 > of.more * alone.0, "{what}");
+        assert!(shared.1 > 3.0 * alone.1, "{what}");
+    }
 }
 
 /// Nothing in it makes energy: with the bow off the strings, what is heard
 /// only dies away (each fifth of a second no louder than the one before),
 /// and the instrument comes to rest.
 fn left_alone_it_only_dies_away(of: &Of) {
-    let mut cello = of.cello(1);
-    stroke(&mut cello, 1, of.size.hz(1), of.plain(1, 0.0), 0.8);
-    let rest = left(&mut cello, &Hand::OFF, 3.0);
-    let levels: Vec<f32> = rest.chunks((0.2 * R) as usize).map(rms).collect();
-    for pair in levels[1..].windows(2) {
-        assert!(pair[1] <= 1.02 * pair[0], "it grew: {levels:?}");
+    for seed in SEEDS {
+        let mut cello = of.cello(seed);
+        stroke(&mut cello, 1, of.size.hz(1), of.plain(1, 0.0), 0.8);
+        let rest = left(&mut cello, &Hand::OFF, 3.0);
+        let levels: Vec<f32> = rest.chunks((0.2 * R) as usize).map(rms).collect();
+        for pair in levels[1..].windows(2) {
+            assert!(pair[1] <= 1.02 * pair[0], "seed {seed}: it grew: {levels:?}");
+        }
+        assert!(levels[levels.len() - 1] < 0.5 * levels[1], "{levels:?}");
+        assert!(cello.sounds());
+        cello.still();
+        assert!(!cello.sounds());
+        assert!(left(&mut cello, &Hand::OFF, 0.01).iter().all(|v| *v == 0.0));
     }
-    assert!(levels[levels.len() - 1] < 0.5 * levels[1], "{levels:?}");
-    assert!(cello.sounds());
-    cello.still();
-    assert!(!cello.sounds());
-    assert!(left(&mut cello, &Hand::OFF, 0.01).iter().all(|v| *v == 0.0));
 }
 
 /// The bow's weight falls on the strings it reaches: all of it on the
@@ -303,22 +381,25 @@ fn the_bow_presses_the_strings_it_leans_on(of: &Of) {
     // (4 N on a cello's two middle strings: as much more as these two
     // are heavier.)
     let heavier = (size.z(1) + size.z(2)) / (Size::CELLO.z(1) + Size::CELLO.z(2));
-    let mut cello = of.cello(1);
     let both = of.bow(1.5, 4.0 * heavier * of.speed(1.0), of.speed(0.25), of.place(0.105));
-    let mut pulls = [0.0f32; 2];
-    for i in 0..(0.8 * R) as usize {
-        cello.run(&both, &Hand::OFF);
-        if i > (0.5 * R) as usize {
-            pulls[0] += cello.felt(1).2.abs();
-            pulls[1] += cello.felt(2).2.abs();
+    for seed in SEEDS {
+        let mut cello = of.cello(seed);
+        let mut pulls = [0.0f32; 2];
+        for i in 0..(0.8 * R) as usize {
+            cello.run(&both, &Hand::OFF);
+            if i > (0.5 * R) as usize {
+                pulls[0] += cello.felt(1).2.abs();
+                pulls[1] += cello.felt(2).2.abs();
+            }
         }
+        assert!(pulls[0] > 0.0 && pulls[1] > 0.3 * pulls[0], "{pulls:?}");
+        assert_eq!(cello.felt(0).0, 0.0, "the bow is not on the lowest string");
     }
-    assert!(pulls[0] > 0.0 && pulls[1] > 0.3 * pulls[0], "{pulls:?}");
-    assert_eq!(cello.felt(0).0, 0.0, "the bow is not on the lowest string");
 }
 
 /// The same seed is the same instrument, sample for sample; another seed
-/// is another body. Nothing allocates while it plays, and hands that ask
+/// is another body (an even seed and the odd one after it are one:
+/// [`SEEDS`]). Nothing allocates while it plays, and hands that ask
 /// for what is no number, or no arm's, break nothing.
 fn it_is_its_seed_allocates_nothing_and_takes_any_hands(of: &Of) {
     let hz = 2.0 * of.size.hz(1);
@@ -328,7 +409,9 @@ fn it_is_its_seed_allocates_nothing_and_takes_any_hands(of: &Of) {
         stroke(&mut cello, 2, hz, drawn, 0.2).2
     };
     assert_eq!(play(3), play(3));
+    assert_eq!(play(2), play(3));
     assert_ne!(play(3), play(4));
+    assert_ne!(play(1), play(2));
 
     let mut cello = of.cello(1);
     let hand = stopped(&cello, 2, hz);
@@ -412,30 +495,36 @@ fn a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune(of: &Of) {
         .map(|up| size.midi(2) + up)
         .collect();
     let scale = line(&scale);
-    let (mut cellist, _) = Cellist::rehearsed_of(size, R, 1, &scale, 1);
-    let lies = cellist.lies().to_vec();
-    let frames = (cellist.ends() * f64::from(R)) as usize;
-    let mut felt = vec![Vec::new(); STRINGS];
-    for _ in 0..frames {
-        let heard = cellist.run();
-        assert!(heard.iter().all(|v| v.is_finite()));
-        for (s, f) in felt.iter_mut().enumerate() {
-            let (_, slip, pull) = cellist.cello().felt(s);
-            f.push((pull, slip != 0.0));
+    for seed in SEEDS {
+        let (mut cellist, _) = Cellist::rehearsed_of(size, R, seed, &scale, 1);
+        let lies = cellist.lies().to_vec();
+        let frames = (cellist.ends() * f64::from(R)) as usize;
+        let mut felt = vec![Vec::new(); STRINGS];
+        for _ in 0..frames {
+            let heard = cellist.run();
+            assert!(heard.iter().all(|v| v.is_finite()));
+            for (s, f) in felt.iter_mut().enumerate() {
+                let (_, slip, pull) = cellist.cello().felt(s);
+                f.push((pull, slip != 0.0));
+            }
         }
+        let mut clean = 0;
+        for (a, l) in scale.iter().zip(&lies) {
+            let (from, to) = ((a.at + 0.5 * a.len) as f32, (a.at + a.len - 0.01) as f32);
+            let part = &felt[usize::from(l.string)][(from * R) as usize..(to * R) as usize];
+            let pull: Vec<f32> = part.iter().map(|f| f.0).collect();
+            let slid: Vec<bool> = part.iter().map(|f| f.1).collect();
+            let want = crate::hz(a.pitch);
+            let got = pitch(&pull, want);
+            assert!(
+                cents(got, want).abs() < 30.0,
+                "seed {seed}, {}: {got} Hz",
+                a.pitch
+            );
+            clean += usize::from(one_slip(&slid, R / got));
+        }
+        assert!(clean >= 4, "seed {seed}: {clean} of 8 notes cleanly bowed");
     }
-    let mut clean = 0;
-    for (a, l) in scale.iter().zip(&lies) {
-        let (from, to) = ((a.at + 0.5 * a.len) as f32, (a.at + a.len - 0.01) as f32);
-        let part = &felt[usize::from(l.string)][(from * R) as usize..(to * R) as usize];
-        let pull: Vec<f32> = part.iter().map(|f| f.0).collect();
-        let slid: Vec<bool> = part.iter().map(|f| f.1).collect();
-        let want = crate::hz(a.pitch);
-        let got = pitch(&pull, want);
-        assert!(cents(got, want).abs() < 30.0, "{}: {got} Hz", a.pitch);
-        clean += usize::from(one_slip(&slid, R / got));
-    }
-    assert!(clean >= 4, "{clean} of 8 notes cleanly bowed");
 }
 
 /// Every law, on every size: a module a size, a test a law.
@@ -473,17 +562,32 @@ laws! {
     on_the_bass: super::BASS;
 }
 
-/// A cello made the old way is the cello of the family, sample for sample,
-/// and its player the family's player on it: nothing of it changed when
-/// its figures became a [`Size`].
+/// The old names still mean the cello. That `Cello::new` and
+/// `Cellist::new` play what `Cello::of(&Size::CELLO, ..)` and
+/// `Cellist::of` play is true by construction (the one calls the other):
+/// it is asserted here only so that it stays so. What could fail, and is
+/// what the old names promise, is that [`Size::CELLO`] goes on holding the
+/// figures the cello was built on: its strings, its length, where its
+/// wolf lives, its player's bow. (That the cello sounds as it did before
+/// its figures became a [`Size`] no test here can say: that was shown by
+/// rendering the same piece on both revisions and comparing the samples.)
 #[test]
-fn a_cello_is_the_family_s_cello() {
+fn the_old_names_mean_the_cello_it_was_built_as() {
     assert_eq!(Size::named("cello"), Some(Size::CELLO));
     assert_eq!(Size::named("lute"), None);
-    for (s, hz) in [65.406, 97.999, 146.832, 220.0].into_iter().enumerate() {
-        assert_eq!(Cello::open(s), hz);
-        assert_eq!(Size::CELLO.midi(s), 36.0 + 7.0 * s as f32);
+    let cello = Size::CELLO;
+    let strung = [(65.406, 1.44), (97.999, 1.0), (146.832, 0.67), (220.0, 0.56)];
+    for (s, (hz, z)) in strung.into_iter().enumerate() {
+        assert_eq!((Cello::open(s), cello.z(s)), (hz, z));
+        assert_eq!(cello.midi(s), 36.0 + 7.0 * s as f32);
+        assert_eq!((cello.strings[s].top, cello.strings[s].twist), (4500.0, 2.5));
     }
+    assert_eq!((cello.length, cello.apart, cello.hair), (0.69, 0.25, 0.65));
+    assert_eq!(cello.body.signature[3], (192.0, 40.0, 2.4, 1.8));
+    assert_eq!((cello.body.from, cello.body.apart, cello.body.bridge), (360.0, 17.0, 3200.0));
+    let p = cello.player;
+    assert_eq!((p.plain, p.place, p.weight, p.bite, p.rise), (2.4, 0.105, 0.85, 1.4, 0.7));
+
     let bow = CELLO.plain(2, 0.0);
     let (mut old, mut new) = (Cello::new(R, 5), Cello::of(&Size::CELLO, R, 5));
     for _ in 0..4000 {

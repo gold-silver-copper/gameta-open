@@ -14,6 +14,33 @@
 //! from the cello's by the instrument's size where nothing better was
 //! known (how the strings lose their top, the plates' many modes, the
 //! bridge). None of them was fitted to a recording.
+//!
+//! **How the strings lose their top** is scaled a period for a period:
+//! a string of another size loses of its partial n, going once round,
+//! what the cello's string in its place loses of its own partial n. (So
+//! the corner that runs round a bowed string is as sharp against the
+//! period on every size.) Scaled a hertz for a hertz instead, as it first
+//! was, a violin's top string is dull against its own period, and a dull
+//! string that also twists under the hair is dragged flat by the bow's
+//! weight: its E sounded up to 67 cents flat under a cellist's weight,
+//! and a player's notes on its top strings scattered a sixth of a tone
+//! about true. A bass's strings were the other way: bright against their
+//! period, and slow to settle to one slip.
+//!
+//! **Weights are the model's newtons.** A plain bow here presses about
+//! 0.3 to 0.6 N on a violin, 1.2 to 2 N on a cello, 3 to 5 N on a bass,
+//! and the laws' bows a third more: from the top of what players are
+//! measured to use to a few times over it (a cellist's bow presses of
+//! the order of 0.5 to 2 N). The model's strings ask for it: under less, they
+//! let go twice a period. The least weight a string takes goes with the
+//! square of its impedance over how hard the bridge is to move, and over
+//! how much the rosin's grip falls as the string begins to slide. The
+//! impedances follow from known tensions; so the likelier causes are a
+//! bridge that moves too readily (the body's modes were set by ear and
+//! scaled, not measured) and the friction curve, which here falls gently
+//! (half way at 0.2 m/s) where measured rosin falls most of its way in
+//! the first centimetres a second. Neither has been shown: read a weight
+//! as a share of what the string takes, not as what an arm would feel.
 
 use super::body::STRINGS;
 use super::string::Strung;
@@ -170,47 +197,55 @@ impl Size {
     /// bridge's hill near 2.5 kHz; a bow of 60 g with 0.65 m of hair.
     ///
     /// Scaled from the cello, not known: how long the strings ring, their
-    /// stiffness, and where they lose their top (the cello's, raised as
-    /// the waves run faster on these strings: 1.4 times); how readily the
+    /// stiffness, and where they lose their top (the cello's, a period
+    /// for a period: three times as high); the top string's twist, which
+    /// is a plain steel wire's (the speed of its twisting over twice the
+    /// speed of its waves) where the others keep a wound string's, the
+    /// cello's; how readily the
     /// box's modes move (the cello's, 6.6 times as ready as the plates
     /// are that much lighter) and how thick they lie (a third as thick: a
     /// plate has modes by its area over its thickness); the modes between
     /// B1+ and the drawn ones; the hair's width and stiffness.
     ///
-    /// Its player's bow is the cellist's at seven tenths of the weight:
-    /// what the bench found (`cello-lab --size violin`). Under a cellist's
-    /// weight its top string is dragged flat, by a third of a semitone on
-    /// some notes; how fast the bow goes made no difference there.
+    /// Its player's bow is the cellist's, figure for figure: on the bench
+    /// (`cello-lab --size violin --start --with weight=..`) no lighter or
+    /// heavier, faster or slower bow did better by more than the bench's
+    /// own unsteadiness, and on the Prelude the cellist's weight scratched
+    /// the fewest notes.
     pub const VIOLIN: Size = Size {
         name: "violin",
         strings: [
             Strung {
                 hz: 195.998,
                 z: 0.345,
-                ring: (1.9, 0.20),
+                ring: (1.9, 0.45),
                 stiff: 9e-5,
-                top: 6400.0,
+                top: 13_500.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 293.665,
                 z: 0.23,
-                ring: (1.7, 0.19),
+                ring: (1.7, 0.45),
                 stiff: 6e-5,
-                top: 6400.0,
+                top: 13_500.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 440.0,
                 z: 0.19,
-                ring: (1.5, 0.18),
+                ring: (1.5, 0.42),
                 stiff: 4e-5,
-                top: 6400.0,
+                top: 13_500.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 659.255,
                 z: 0.18,
-                ring: (1.2, 0.17),
+                ring: (1.2, 0.40),
                 stiff: 2e-5,
-                top: 6400.0,
+                top: 13_500.0,
+                twist: 3.7,
             },
         ],
         length: 0.325,
@@ -254,7 +289,7 @@ impl Size {
             ends: 0.04,
             plain: 2.4,
             place: 0.105,
-            weight: 0.6,
+            weight: 0.85,
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
@@ -275,38 +310,41 @@ impl Size {
     /// cello, by this box's size (its modes 4.7 times as ready as the
     /// cello's and 2.4 times as far apart).
     ///
-    /// Its player's bow is the cellist's at nine tenths of the weight (the
-    /// bench again: heavier, fewer of its starts are clean).
+    /// Its player's bow is the cellist's, as the violin's is.
     pub const VIOLA: Size = Size {
         name: "viola",
         strings: [
             Strung {
                 hz: 130.813,
                 z: 0.475,
-                ring: (2.4, 0.22),
+                ring: (2.4, 0.35),
                 stiff: 8e-5,
-                top: 4900.0,
+                top: 9000.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 195.998,
                 z: 0.33,
-                ring: (2.1, 0.21),
+                ring: (2.1, 0.35),
                 stiff: 6e-5,
-                top: 4900.0,
+                top: 9000.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 293.665,
                 z: 0.235,
-                ring: (1.8, 0.19),
+                ring: (1.8, 0.32),
                 stiff: 4e-5,
-                top: 4900.0,
+                top: 9000.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 440.0,
                 z: 0.215,
-                ring: (1.5, 0.18),
+                ring: (1.5, 0.30),
                 stiff: 3e-5,
-                top: 4900.0,
+                top: 9000.0,
+                twist: 2.5,
             },
         ],
         length: 0.37,
@@ -350,7 +388,7 @@ impl Size {
             ends: 0.04,
             plain: 2.4,
             place: 0.105,
-            weight: 0.75,
+            weight: 0.85,
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
@@ -370,6 +408,7 @@ impl Size {
                 ring: (3.2, 0.25),
                 stiff: 6e-5,
                 top: 4500.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 97.999,
@@ -377,6 +416,7 @@ impl Size {
                 ring: (2.8, 0.23),
                 stiff: 4e-5,
                 top: 4500.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 146.832,
@@ -384,6 +424,7 @@ impl Size {
                 ring: (2.2, 0.20),
                 stiff: 3e-5,
                 top: 4500.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 220.0,
@@ -391,6 +432,7 @@ impl Size {
                 ring: (1.8, 0.18),
                 stiff: 2e-5,
                 top: 4500.0,
+                twist: 2.5,
             },
         ],
         length: 0.69,
@@ -445,6 +487,15 @@ impl Size {
 
     /// The double bass. E1, A1, D2, G2, in fourths, on strings of 1.06 m.
     ///
+    /// **Not yet playable.** Its strings take long to settle to one slip
+    /// a period: of a hundred varied starts about sixty have settled
+    /// within 180 ms and eighty within 360 ms (a cello's: 76 and 89), a
+    /// well-drawn steady stroke is often still letting go unevenly after
+    /// a second, and on quick notes one in twelve scratches even with the
+    /// piece taken half as slowly again (`cello-lab --size bass --start
+    /// --settle`, `cellist --size bass --report`). Use the cello where a
+    /// song needs a low bowed string that speaks.
+    ///
     /// Known: the tuning and length; the strings' tensions (about 290 N
     /// on the E and the A, 285 on the D, 280 on the G) and so their
     /// impedances; the air resonance near 60 Hz and the first strong
@@ -455,8 +506,8 @@ impl Size {
     /// cello's, in the same order), how readily they move (a third as
     /// ready: plates three times as heavy) and how thick the plates'
     /// modes lie (half as far apart again); where the strings lose their
-    /// top (the cello's, lowered as the waves run slower: 0.8 times), how
-    /// long they ring and how stiff they are; the bridge's resonance (the
+    /// top (the cello's, a period for a period: each string's as much
+    /// lower as its note is), how long they ring and how stiff they are; the bridge's resonance (the
     /// cello's, lowered as the box is longer); what moving the hand costs
     /// (less than a cellist's: a bassist's hand holds a tone, and moves
     /// for most notes).
@@ -472,30 +523,34 @@ impl Size {
             Strung {
                 hz: 41.203,
                 z: 3.32,
-                ring: (4.5, 0.30),
+                ring: (4.5, 0.23),
                 stiff: 2e-4,
-                top: 3600.0,
+                top: 2800.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 55.0,
                 z: 2.49,
-                ring: (4.0, 0.28),
+                ring: (4.0, 0.20),
                 stiff: 1.4e-4,
-                top: 3600.0,
+                top: 2500.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 73.416,
                 z: 1.83,
-                ring: (3.5, 0.25),
+                ring: (3.5, 0.16),
                 stiff: 1e-4,
-                top: 3600.0,
+                top: 2250.0,
+                twist: 2.5,
             },
             Strung {
                 hz: 97.999,
                 z: 1.35,
-                ring: (3.0, 0.23),
+                ring: (3.0, 0.13),
                 stiff: 7e-5,
-                top: 3600.0,
+                top: 2000.0,
+                twist: 2.5,
             },
         ],
         length: 1.06,
