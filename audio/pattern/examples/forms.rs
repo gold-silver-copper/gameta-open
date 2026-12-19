@@ -150,7 +150,7 @@ fn world_read(world: World, seeds: (u64, u64), fault: bool) -> Result<Vec<Form>,
 /// (dB; none where there is too little of it to read).
 fn thirds(mono: &[f32]) -> Vec<f64> {
     let frame = 4096;
-    let mut power = vec![0.0f64; 25];
+    let mut power = [0.0f64; 25];
     let mut frames = 0usize;
     dsp::measure::spectra(mono, frame, frame / 2, |bins| {
         frames += 1;
