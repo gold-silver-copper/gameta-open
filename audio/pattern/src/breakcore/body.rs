@@ -60,7 +60,8 @@ pub const FOOT_SUSTAINED: f64 = 1.0 / 7.0;
 /// rolls are near 20.)
 pub const HAND_BOUNCE: f64 = 0.030;
 /// The same for a foot: the second stroke of a heel-toe double. (A guess,
-/// set so that one foot keeps sixteenths to about 165 beats a minute.)
+/// set so that one foot plays two kicks a sixteenth apart to about 165
+/// beats a minute; it keeps a run of sixteenths only to 150.)
 pub const FOOT_BOUNCE: f64 = 0.090;
 /// How loud a rebound can be, as a share of the stroke it bounces off.
 /// (A guess: a rebound is always the lower of the two.)
