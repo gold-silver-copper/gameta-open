@@ -301,6 +301,22 @@ pub fn pair_levels(kick: &[f32], sub: &[f32], windows: &[(usize, usize)]) -> Vec
         .collect()
 }
 
+/// How unsteady the lows are beat to beat where there is nothing else to
+/// go by: [`unsteady`] with the lows themselves for the whole, so that a
+/// beat whose lows are 30 dB under the loudest beat's is taken for a rest.
+/// (What a stem of lows alone is read with; a mix is read with
+/// [`unsteady`].)
+pub fn steadiness(low: &[f32], beat: usize) -> f64 {
+    let all: Vec<f64> = (low.chunks_exact(beat.max(1)))
+        .map(|c| db(power(c)))
+        .collect();
+    let top = all.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let beats: Vec<f64> = all.into_iter().filter(|b| *b > top - 30.0).collect();
+    let n = beats.len().max(1) as f64;
+    let mean = beats.iter().sum::<f64>() / n;
+    (beats.iter().map(|b| (b - mean).powi(2)).sum::<f64>() / n).sqrt()
+}
+
 /// How unsteady the low end is beat to beat: the spread (standard
 /// deviation, dB) of the levels of `low` (the lows of a mix) over beats of
 /// `beat` samples, of the beats where `whole` (the mix itself) is within
@@ -308,7 +324,7 @@ pub fn pair_levels(kick: &[f32], sub: &[f32], windows: &[(usize, usize)]) -> Vec
 /// whose lows alone are gone (a kick and a sub that cancel) is counted,
 /// read no further than 40 dB under the loudest. 0 for a held note. Good:
 /// low in a hard section.
-pub fn steadiness(low: &[f32], whole: &[f32], beat: usize) -> f64 {
+pub fn unsteady(low: &[f32], whole: &[f32], beat: usize) -> f64 {
     let beat = beat.max(1);
     let all: Vec<(f64, f64)> = (low.chunks_exact(beat))
         .zip(whole.chunks_exact(beat))
@@ -1360,7 +1376,7 @@ mod tests {
     fn teach_steadiness_is_nothing_for_a_held_note_and_the_spread_of_beats() {
         let beat = 4410;
         let held = sine(60.0, 0.5, 8 * beat);
-        assert!(steadiness(&held, &held, beat) < 0.01);
+        assert!(unsteady(&held, &held, beat) < 0.01);
         // (Beats 6 dB apart, turn about: a spread of 3 dB.)
         let uneven: Vec<f32> = (held.iter().enumerate())
             .map(|(i, x)| {
@@ -1371,15 +1387,18 @@ mod tests {
                 }
             })
             .collect();
-        assert!((steadiness(&uneven, &uneven, beat) - 3.01).abs() < 0.05);
+        assert!((unsteady(&uneven, &uneven, beat) - 3.01).abs() < 0.05);
         // (A beat of rest is a rest.)
         let rested: Vec<f32> = (held.iter().enumerate())
             .map(|(i, x)| if i / beat == 3 { 0.0 } else { *x })
             .collect();
-        assert!(steadiness(&rested, &rested, beat) < 0.01);
+        assert!(unsteady(&rested, &rested, beat) < 0.01);
         // (A beat whose lows alone are gone is no rest: the low end fell
         // out of it.)
-        assert!(steadiness(&rested, &held, beat) > 5.0);
+        assert!(unsteady(&rested, &held, beat) > 5.0);
+        // (Read with nothing but the lows, the same beat is a rest.)
+        assert!(steadiness(&rested, beat) < 0.01);
+        assert!((steadiness(&uneven, beat) - unsteady(&uneven, &uneven, beat)).abs() < 1e-9);
     }
 
     #[test]

@@ -602,7 +602,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
     let low = teach::band(&mono, rate, Some(30.0), Some(120.0));
     let mut unsteady = Vec::new();
     for s in secs.iter().filter(|s| s.hard) {
-        let u = teach::steadiness(
+        let u = teach::unsteady(
             teach::piece(&low, s.a, s.b),
             teach::piece(&mono, s.a, s.b),
             (bar / 4.0).round() as usize,
