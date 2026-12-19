@@ -5,13 +5,14 @@
 //! an open list.
 
 use super::cells::{
-    ACCENT, AMBER, BUTTON, BarAt, DARK, LINE, MasterAt, PANEL, TEXT, VoiceAt, WHITE, lanes,
-    mark_look, move_rgb, section_rgb,
+    ACCENT, AMBER, BUTTON, BarAt, DARK, LINE, MasterAt, PANEL, TEXT, VoiceAt, WHITE, drum_look,
+    lanes, mark_look, move_rgb, section_rgb,
 };
-use super::decks::TapeAt;
+use super::decks::{LaneAt, TapeAt};
 use super::tracker::{Grid, Shows};
 use super::{STEPS, View, listen};
-use crate::genre::PartKind;
+use crate::genre::{PartKind, Tone};
+use instruments::node::kit::Drum;
 use gpu::{Color, Paint, Rect, rgb};
 use tui::ratatui::layout::Rect as Cells;
 
@@ -54,6 +55,9 @@ impl View {
         }
         for tape in &laid.tapes {
             self.tape_shapes(tape, px(tape.wave), paint);
+        }
+        for lane in &laid.lanes {
+            self.lane_shapes(lane, px(lane.wave), paint);
         }
         if let Some(grid) = &laid.tracker {
             self.tracker_shapes(grid, px, paint);
@@ -202,6 +206,157 @@ impl View {
         paint.pop_clip();
     }
 
+    /// One non-tape part drawn as a deck lane over `at.from..at.to`: bar/beat
+    /// grid, drum hits / piano-roll notes / voiced pulses with active notes
+    /// highlighted, and a sweeping playhead with trail.
+    fn lane_shapes(&self, at: &LaneAt, r: Rect, paint: &mut Paint) {
+        if r.w < 1.0 || r.h < 1.0 {
+            return;
+        }
+        let Some(part) = self.sheet.parts.get(at.part) else {
+            return;
+        };
+        let muted = self.muted.contains(&part.name);
+        let loud = if muted { 0.3 } else { 1.0 };
+        let span = (at.to - at.from).max(1e-6);
+        paint.push_clip(r);
+        paint.rect(r, rgb(WELL));
+        let bar_lo = at.from.floor() as i64;
+        let bar_hi = at.to.ceil() as i64;
+        let bar_now = i64::from(self.bar_now());
+        for b in bar_lo..bar_hi {
+            let a = ((b as f64 - at.from) / span) as f32;
+            let e = (((b + 1) as f64 - at.from) / span) as f32;
+            let region = stretch(r, a, e);
+            let shade = if b % 2 == 0 { 0.09 } else { 0.03 };
+            paint.rect(region, tint(at.colour, shade * loud));
+            if b == bar_now && self.playing {
+                let band = if at.big { 3.0 } else { 2.0 };
+                let top = Rect::new(region.x, r.y, (region.w - 1.0).max(1.0), band);
+                paint.rect(top, tint(at.colour, 0.85 * loud));
+            }
+            paint.rect(Rect::new(region.x, r.y, 1.0, r.h), tint(LINE, 0.9));
+            for beat in 1..4 {
+                let bx = ((b as f64 + f64::from(beat) / 4.0 - at.from) / span) as f32;
+                let x = r.x + r.w * bx.clamp(0.0, 1.0);
+                paint.rect(Rect::new(x, r.y, 1.0, r.h), tint(LINE, 0.28));
+            }
+        }
+        let now = self.at();
+        match part.kind {
+            PartKind::Kit => {
+                let rows = Drum::ALL.len().saturating_sub(1).max(1) as f32;
+                let a = part.cells.partition_point(|n| n.0 < at.from - 1e-6);
+                let b = part.cells.partition_point(|n| n.0 < at.to - 1e-6);
+                let thick = if at.big {
+                    (r.h / 6.0).clamp(3.0, 9.0)
+                } else {
+                    (r.h / 5.0).clamp(2.0, 6.0)
+                };
+                for (idx, (n_at, n_len, tone)) in
+                    part.cells.get(a..b).unwrap_or(&[]).iter().enumerate()
+                {
+                    let Tone::Drum(d) = *tone else { continue };
+                    let (_, col) = drum_look(d);
+                    let row = Drum::ALL.iter().position(|x| *x == d).unwrap_or(0);
+                    let height = 1.0 - row as f32 / rows;
+                    let vel = part.notes.get(a + idx).map_or(0.8, |n| n[3]).clamp(0.0, 1.0);
+                    let dur = n_len.max(1.0 / 16.0);
+                    let mut box_r = stretch(
+                        r,
+                        ((n_at - at.from) / span) as f32,
+                        ((n_at + dur - at.from) / span) as f32,
+                    );
+                    box_r.w = (box_r.w - 1.0).max(3.0);
+                    let y = r.bottom() - thick - (r.h - thick) * height;
+                    let hit = Rect::new(box_r.x, y, box_r.w, thick);
+                    let lit = self.playing && *n_at <= now && now < n_at + dur;
+                    let shade = if lit { 1.0 } else { (0.4 + 0.6 * vel) * loud };
+                    paint.rect(hit, tint(col, shade));
+                    if lit {
+                        paint.outline(hit, 1.5, rgb(WHITE));
+                    }
+                }
+            }
+            PartKind::Pitched => {
+                let from_f = at.from as f32;
+                let to_f = at.to as f32;
+                let span_f = span as f32;
+                let a = part.notes.partition_point(|n| n[0] < from_f - 1e-4);
+                let b = part.notes.partition_point(|n| n[0] < to_f - 1e-4);
+                let thick = if at.big {
+                    (r.h / 7.0).clamp(4.0, 10.0)
+                } else {
+                    (r.h / 5.0).clamp(2.5, 6.0)
+                };
+                let pre = a.saturating_sub(16);
+                for [n_at, n_len, height, vel] in part.notes.get(pre..b).unwrap_or(&[]) {
+                    if *n_at + *n_len <= from_f + 1e-4 {
+                        continue;
+                    }
+                    let mut note = stretch(r, (n_at - from_f) / span_f, (n_at + n_len - from_f) / span_f);
+                    note.w = (note.w - 1.0).max(3.0);
+                    let y = r.bottom() - thick - (r.h - thick) * height.clamp(0.0, 1.0);
+                    let box_r = Rect::new(note.x, y, note.w, thick);
+                    let lit = self.playing
+                        && f64::from(*n_at) <= now
+                        && now < f64::from(*n_at + *n_len);
+                    let shade = if lit {
+                        1.0
+                    } else {
+                        (0.38 + 0.62 * vel.clamp(0.0, 1.0)) * loud
+                    };
+                    paint.rect(box_r, tint(at.colour, shade));
+                    if lit {
+                        paint.adding(|p| p.rect(box_r, tint(WHITE, 0.25 * loud)));
+                        paint.outline(box_r, 1.5, rgb(WHITE));
+                    }
+                }
+            }
+            PartKind::Voiced | PartKind::Tape => {
+                let from_f = at.from as f32;
+                let to_f = at.to as f32;
+                let span_f = span as f32;
+                let a = part.notes.partition_point(|n| n[0] < from_f - 1e-4);
+                let b = part.notes.partition_point(|n| n[0] < to_f - 1e-4);
+                let mid = r.y + r.h / 2.0;
+                paint.rect(Rect::new(r.x, mid, r.w, 1.0), tint(LINE, 0.5));
+                for [n_at, n_len, _, vel] in part.notes.get(a..b).unwrap_or(&[]) {
+                    let dur = n_len.max(1.0 / 16.0);
+                    let mut note = stretch(r, (n_at - from_f) / span_f, (n_at + dur - from_f) / span_f);
+                    note.w = (note.w - 1.0).max(3.0);
+                    let h = (r.h * (0.28 + 0.64 * vel.clamp(0.0, 1.0))).max(3.0);
+                    let box_r = Rect::new(note.x, mid - h / 2.0, note.w, h);
+                    let lit = self.playing
+                        && f64::from(*n_at) <= now
+                        && now < f64::from(*n_at + dur);
+                    let shade = if lit {
+                        1.0
+                    } else {
+                        (0.42 + 0.58 * vel.clamp(0.0, 1.0)) * loud
+                    };
+                    paint.rect(box_r, tint(at.colour, shade));
+                    if lit {
+                        paint.outline(box_r, 1.5, rgb(WHITE));
+                    }
+                }
+            }
+        }
+        if self.playing && (at.from..at.to).contains(&now) {
+            let pos = ((now - at.from) / span).clamp(0.0, 1.0) as f32;
+            const TRAIL: usize = 10;
+            let lo = (pos - 0.06).max(0.0);
+            for k in 0..TRAIL {
+                let (t0, t1) = (k as f32 / TRAIL as f32, (k + 1) as f32 / TRAIL as f32);
+                let part_r = stretch(r, lo + (pos - lo) * t0, lo + (pos - lo) * t1);
+                paint.adding(|p| p.rect(part_r, tint(WHITE, 0.25 * t1 * t1 * loud)));
+            }
+            let x = r.x + r.w * pos;
+            paint.rect(Rect::new(x - 1.0, r.y, 2.0, r.h), rgb(WHITE));
+        }
+        paint.pop_clip();
+    }
+
     /// The tracker's rows: a line over each bar's first, a band on each
     /// beat, each part's column faintly in its colour, and the row
     /// playing lit.
@@ -286,6 +441,10 @@ impl View {
         }
         if at.band {
             let lane = cell(line);
+            if at.decks.is_empty() {
+                let inset = Rect::new(lane.x, lane.y + 1.0, lane.w, (lane.h - 2.0).max(1.0));
+                paint.rect(inset, tint(WELL, 0.85));
+            }
             let voices = self.voice_rows();
             let band = voices
                 .iter()
@@ -322,6 +481,10 @@ impl View {
 
     /// The moves of this bar and the next, over the voices' lanes.
     fn strip_shapes(&self, r: Rect, paint: &mut Paint) {
+        if self.sheet.moves.is_empty() {
+            paint.rect(Rect::new(r.x + r.w / 2.0, r.y, 1.0, r.h), rgb(LINE));
+            return;
+        }
         let from = f64::from(self.bar_now());
         for m in self.sheet.moves_in(from, from + 2.0) {
             let (a, b) = ((m.from - from) / 2.0, (m.to - from) / 2.0);

@@ -78,13 +78,20 @@ impl View {
         let others = sheet.parts.iter().filter(|p| p.kind != PartKind::Tape);
         let others = others.count() as u16;
         let fixed = PLACE_W + CHORD_W + MOVES_W + 3;
-        let wide = fixed + decks * 21 + others * 7 <= r.width;
-        // (Narrow, the tapes share what the first columns leave: every
-        // deck has its column before any other part has one.)
-        let shared = (r.width.saturating_sub(fixed))
-            .checked_div(decks)
-            .map_or(12, |w| w.saturating_sub(1).clamp(6, 12));
-        let (deck_w, kit_w, part_w) = if wide { (20, 8, 6) } else { (shared, 5, 4) };
+        let (deck_w, kit_w, part_w) = if decks == 0 && others > 0 {
+            let each = (r.width.saturating_sub(fixed) / others)
+                .saturating_sub(1)
+                .clamp(6, 20);
+            (0, each, each)
+        } else {
+            let wide = fixed + decks * 21 + others * 7 <= r.width;
+            // (Narrow, the tapes share what the first columns leave: every
+            // deck has its column before any other part has one.)
+            let shared = (r.width.saturating_sub(fixed))
+                .checked_div(decks)
+                .map_or(12, |w| w.saturating_sub(1).clamp(6, 12));
+            if wide { (20, 8, 6) } else { (shared, 5, 4) }
+        };
         let mut cols = Vec::new();
         let mut x = r.x;
         let mut add = |shows: Shows, w: u16, colour: u32| {
@@ -149,6 +156,24 @@ impl View {
                 match moves.next() {
                     Some(m) if m.from >= from - 1e-9 => vec![(m.code.clone(), move_rgb(m.kind))],
                     Some(m) => vec![("│".into(), move_rgb(m.kind))],
+                    None if sheet.moves.is_empty() && step % STEPS == 0 => {
+                        let changes = sheet.bar_changes(step / STEPS);
+                        if let Some(first) = changes.entered.first() {
+                            let label = match changes.entered.len() {
+                                1 => format!("+{first}"),
+                                n => format!("+{first}+{}", n - 1),
+                            };
+                            vec![(fit(&label, col.w), ACCENT)]
+                        } else if let Some(first) = changes.left.first() {
+                            let label = match changes.left.len() {
+                                1 => format!("-{first}"),
+                                n => format!("-{first}-{}", n - 1),
+                            };
+                            vec![(fit(&label, col.w), AMBER)]
+                        } else {
+                            Vec::new()
+                        }
+                    }
                     None => Vec::new(),
                 }
             }
@@ -202,6 +227,8 @@ impl View {
                 }
                 let mut runs = Vec::new();
                 let mut drums = Vec::new();
+                let mut pitched = 0usize;
+                let max_pitches = if col.w >= 12 { 3 } else { 1 };
                 for (_, _, tone) in begun {
                     match tone {
                         Tone::Drum(d) => {
@@ -210,8 +237,10 @@ impl View {
                                 drums.push(look);
                             }
                         }
-                        Tone::Pitch(p) if runs.is_empty() => {
-                            runs.push((genre::note_name(*p), col.colour));
+                        Tone::Pitch(p) if pitched < max_pitches => {
+                            let sep = if pitched == 0 { "" } else { " " };
+                            runs.push((format!("{sep}{}", genre::note_name(*p)), col.colour));
+                            pitched += 1;
                         }
                         Tone::Pitch(_) => {
                             runs.push(("+".into(), col.colour));
@@ -221,7 +250,15 @@ impl View {
                         Tone::Hit => {}
                     }
                 }
-                runs.extend(drums.into_iter().map(|(l, c)| (l.to_string(), c)));
+                let spaced = col.w >= 12;
+                for (idx, (l, c)) in drums.into_iter().enumerate() {
+                    let s = if spaced && idx > 0 {
+                        format!(" {l}")
+                    } else {
+                        l.to_string()
+                    };
+                    runs.push((s, c));
+                }
                 runs
             }
         }
@@ -233,7 +270,11 @@ impl View {
         match col.shows {
             Shows::Place => "BAR:ST".into(),
             Shows::Chord => "CHORD".into(),
-            Shows::Moves => "MOVE".into(),
+            Shows::Moves => if sheet.moves.is_empty() {
+                "CUE".into()
+            } else {
+                "MOVE".into()
+            },
             Shows::Deck(d) => {
                 let part = sheet.tapes.get(d).map(|t| t.part);
                 let name = part.and_then(|p| sheet.parts.get(p)).map_or("", |p| p.name);
