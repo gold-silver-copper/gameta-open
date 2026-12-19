@@ -960,8 +960,10 @@ pub struct Bowed {
     /// The next stroke is a down-bow.
     down: bool,
     jitter: White,
-    /// How the strokes begun from now on start ([`Bowed::onset`]).
+    /// How the strokes begun from now on start ([`Bowed::onset`]), and
+    /// how fast the finger rocks their notes ([`Bowed::rock`]).
     onset: f32,
+    rock: f32,
 }
 
 impl Bowed {
@@ -1017,7 +1019,20 @@ impl Bowed {
             down: true,
             jitter,
             onset: 1.0,
+            rock: 1.0,
         }
+    }
+
+    /// How fast the finger rocks every note begun from now on, against the
+    /// player's own vibrato (1): half as fast to twice. A note slurred on
+    /// from one that is rocking comes to its speed as a hand does, not at
+    /// once. What is no number is the player's own.
+    pub fn rock(&mut self, times: f32) {
+        self.rock = if times.is_finite() {
+            times.clamp(0.5, 2.0)
+        } else {
+            1.0
+        };
     }
 
     /// How every stroke begun from now on starts, against a plain one (1):
@@ -1226,7 +1241,7 @@ impl Bowed {
         } else {
             0.0
         };
-        p.vib.rate_to = hand.vib_rate * (1.0 + NOTE_RATE * j1);
+        p.vib.rate_to = hand.vib_rate * (1.0 + NOTE_RATE * j1) * self.rock;
         if slurred.is_some() && p.vib.depth > 1e-3 && gesture >= u64::from(hand.wait) {
             p.vib.wait = 0;
         } else {
@@ -1436,7 +1451,8 @@ crate::restore_fields!(Bowed {
     still,
     down,
     jitter,
-    onset
+    onset,
+    rock
 });
 crate::restore_fields!(Player {
     tag,

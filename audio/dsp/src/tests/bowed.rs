@@ -377,6 +377,54 @@ fn the_finger_rocks_a_held_stopped_note_a_fifth_of_a_semitone_each_way() {
     assert!(held.iter().all(|c| c.abs() < 12.0), "{held:?}");
 }
 
+/// How fast the finger rocks is the player's to ask ([`Bowed::rock`]): on
+/// every size a note asked for half the speed crosses its pitch about half
+/// as often as the player's own vibrato does, as wide as ever; on the
+/// violin one asked for half as fast again crosses it a quarter more often
+/// and more. A speed of 1 is the note as it always was, as is one that is
+/// no number, sample for sample.
+#[test]
+fn the_finger_rocks_as_fast_as_it_is_asked() {
+    let n = (2.0 * R) as usize;
+    for (name, patch) in FAMILY {
+        let at = hz(patch.range().0 + 14.0);
+        let held = |speed: Option<f32>| {
+            let mut strings = Bowed::new(R, patch, 7);
+            if let Some(speed) = speed {
+                strings.rock(speed);
+            }
+            strings.play(Bowing::Long, at, 0.6, n as u64, None);
+            take(n, || strings.strings())
+        };
+        // How often it crosses the middle of its swing in its second
+        // second, and how wide the swing is (cents).
+        let rocks = |x: &[f32]| {
+            let later = pitches(span(x, 1.0, 2.0), at);
+            let over = later.iter().fold(f32::MIN, |a, b| a.max(*b));
+            let under = later.iter().fold(f32::MAX, |a, b| a.min(*b));
+            let middle = 0.5 * (over + under);
+            let crossed = |p: &[f32]| (p[0] > middle) != (p[1] > middle);
+            (later.windows(2).filter(|p| crossed(p)).count() as f32, over - under)
+        };
+        let plain = held(None);
+        assert_eq!(held(Some(1.0)), plain, "{name}: a speed of 1");
+        assert_eq!(held(Some(f32::NAN)), plain, "{name}: a speed of no number");
+        let ((own, wide), (slow, as_wide)) = (rocks(&plain), rocks(&held(Some(0.5))));
+        assert!(
+            slow > 0.35 * own && slow < 0.7 * own,
+            "{name}: {slow} crossings at half speed, {own} at its own"
+        );
+        assert!(
+            as_wide > 0.7 * wide && as_wide < 1.4 * wide,
+            "{name}: {as_wide} cents wide at half speed, {wide} at its own"
+        );
+        if name == "violin" {
+            let (fast, _) = rocks(&held(Some(1.5)));
+            assert!(fast > 1.25 * own, "{name}: {fast} crossings at 1.5, {own} at 1");
+        }
+    }
+}
+
 /// Louder is brighter: a stroke of velocity 1 is drawn faster, pressed
 /// harder and nearer the bridge than one of a quarter, and the middle of
 /// its power, as the body gives it to the air, lies a sixth and more
