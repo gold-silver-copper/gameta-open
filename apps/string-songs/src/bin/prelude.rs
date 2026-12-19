@@ -399,6 +399,15 @@ const SYMPATHY: f32 = 0.25;
 /// little slower, as a cellist's is on a long note.
 const ROCK: f32 = 0.9;
 
+/// How much brighter the cello's harder strokes are, and how much duller
+/// each lower string (`dsp::BowedPatch::edge`, `dull`).
+const EDGE: f32 = 3.0;
+const DULL: f32 = 0.6;
+
+/// How long a stopped string rings once its bow has gone, against the
+/// model's own (`dsp::BowedPatch::rings`).
+const RINGS: f32 = 0.3;
+
 /// The cello's open strings: a note on one has no finger to rock or to
 /// land a shade off.
 const OPEN: [f32; 4] = [36.0, 43.0, 50.0, 57.0];
@@ -484,10 +493,16 @@ fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
         };
         // The held note's vibrato is slower and wider than the hand's own.
         let rock = if alone && len >= 3 { ROCK } else { 1.0 };
+        // A note at an open string's pitch is played on that string, open,
+        // as a cellist plays this piece: it rings on under what follows.
+        let plain = match OPEN.iter().position(|o| *o == pitch) {
+            Some(string) => Bow::at(pitch).on(string as u8),
+            None => Bow::at(pitch),
+        };
         let hit = if i == 0 {
-            Bow::at(pitch).attack(attack.clamp(0.25, 4.0)).rocked(rock)
+            plain.attack(attack.clamp(0.25, 4.0)).rocked(rock)
         } else {
-            Bow::at(pitch).slurred()
+            plain.slurred()
         };
         let note = Note::new(sixteenths(at), length, hit)
             .velocity(bow_speed(db))
@@ -511,7 +526,8 @@ fn chord(s: &mut SongBuilder, cello: NodeRef<Strings>) {
             (sixteenths(2 * len / 3), -2.0),
             (end, -6.0),
         ]);
-        let hit = Bow::at(pitch).attack(1.5).rocked(ROCK);
+        // (G on its open string, B on the D string, the top G on the A.)
+        let hit = Bow::at(pitch).on(i as u8 + 1).attack(1.5).rocked(ROCK);
         let note = Note::new(sixteenths(at + start), end, hit)
             .velocity(bow_speed(level(0.95)))
             .curve(Strings::GAIN, dies)
@@ -532,8 +548,8 @@ fn song() -> Result<(Song, f64), String> {
     // A hall, as the cellists are recorded in: a long tail, heard a good
     // deal of.
     let room = Space {
-        decay: 5.0,
-        size: 1.5,
+        decay: 1.0,
+        size: 0.6,
         damp: 0.5,
         predelay: 0.02,
         ..Space::PLAIN
@@ -542,6 +558,9 @@ fn song() -> Result<(Song, f64), String> {
     // A cello whose open strings ring with what is played on the others.
     let patch = BowedPatch {
         sympathy: SYMPATHY,
+        edge: EDGE,
+        dull: DULL,
+        rings: RINGS,
         ..BowedPatch::CELLO
     };
     let cello = s.add(Strings::new(BowedPreset {

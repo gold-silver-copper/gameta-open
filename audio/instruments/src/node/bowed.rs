@@ -9,7 +9,9 @@
 //! from the note before ([`Bow::slurred`]), how its stroke starts
 //! ([`Bow::attack`]) and how fast its vibrato is ([`Bow::rocked`]).
 //!
-//! **Ownership:** the shape's, a voice a note. A slurred note takes over
+//! **Ownership:** the shape's, a voice a note, and a string a note: a note
+//! takes over whatever still sounds on the string it is played on (the
+//! highest under it, or the one its hit asks for: [`Bow::on`]). A slurred note takes over
 //! the latest note still held (write that note to last a little past the
 //! slurred one's start): the same bow goes on, with no new bite, and the
 //! finger or the string changes, by any step. With no note held it is a
@@ -104,6 +106,10 @@ pub struct Bow {
     pub slur: bool,
     pub attack: f32,
     pub rock: f32,
+    /// The string it is played on (lowest 0), where the note is on it (its
+    /// open pitch: an open string; to two octaves over). None: the highest
+    /// string under the note, stopped.
+    pub string: Option<u8>,
 }
 
 impl Bow {
@@ -115,6 +121,16 @@ impl Bow {
             slur: false,
             attack: 1.0,
             rock: 1.0,
+            string: None,
+        }
+    }
+
+    /// The same note, played on string `string` (lowest 0) where it is on
+    /// that string: at its open pitch, the open string.
+    pub const fn on(self, string: u8) -> Bow {
+        Bow {
+            string: Some(string),
+            ..self
         }
     }
 
@@ -257,6 +273,13 @@ impl Family for Strings {
         hit.slur && hit.bowing == Bowing::Long
     }
 
+    /// The string a note is played on: a string sounds one note, so a note
+    /// on a string takes over whatever still sounds on it.
+    fn string(&self, hit: &Bow) -> Option<i32> {
+        let asked = hit.string.map(usize::from);
+        Some(self.preset.patch.string_of(hit.pitch, asked) as i32)
+    }
+
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Bow)> {
         let bow = Bow::at(pitch);
         vec![
@@ -295,8 +318,12 @@ impl Player for BowPlayer {
     fn start(&mut self, hit: &Bow, vel: f32, span: u64, elapsed: u64) {
         self.pitch = 0.0;
         let gate = (HELD, span, elapsed);
+        // (A voice is a note: one still held here, its string struck again
+        // or its voice taken, ends as this one starts.)
+        self.bowed.stop();
         self.bowed.onset(hit.attack);
         self.bowed.rock(hit.rock);
+        self.bowed.on_string(hit.string.map(usize::from));
         self.bowed
             .play_from(hit.bowing, dsp::hz(hit.pitch), vel, gate, Some(NOTE));
     }
@@ -304,6 +331,7 @@ impl Player for BowPlayer {
     fn slide(&mut self, hit: &Bow, vel: f32, span: u64) {
         self.pitch = 0.0;
         self.bowed.rock(hit.rock);
+        self.bowed.on_string(hit.string.map(usize::from));
         self.bowed
             .slur(dsp::hz(hit.pitch), vel, (HELD, span), Some(NOTE));
     }

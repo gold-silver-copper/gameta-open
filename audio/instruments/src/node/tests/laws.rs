@@ -298,10 +298,13 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
     // mono row takes over.
     // (The second note another pitch, where the row has pitches: the same
     // one again is the same strings on some instruments, no steal.)
-    let second = row
-        .hits(pitch_of(&row, 0.75))
-        .first()
-        .map_or(first, |h| h.1);
+    // (And on another string, where the row has strings: a string sounds
+    // one note, so two on one are not two notes sounding.)
+    let second = [0.75, 0.95, 0.25, 0.05]
+        .into_iter()
+        .filter_map(|along| row.hits(pitch_of(&row, along)).first().map(|h| h.1))
+        .find(|h| row.string(h).is_none() || row.string(h) != row.string(&first))
+        .unwrap_or(first);
     let taken = |stale: bool| {
         let mut b = Bench::new(row.clone(), 1, vec![first, second])
             .at(0, Ev::On(1, 0, 1.0, 96_000))
@@ -321,7 +324,10 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
         .hear(9_600, false);
     let n = alone.out.len() / 2;
     let sounding = span(&alone.out, n - 64, n).iter().any(|v| *v != 0.0);
-    let want = u32::from(!row.mono() && sounding);
+    // (Nor is a note on the string the first still sounds on: it takes
+    // that string over.)
+    let strung = row.string(&first).is_some() && row.string(&first) == row.string(&second);
+    let want = u32::from(!row.mono() && sounding && !strung);
     assert_eq!(plain.steals, want, "{name}: steals from a pool of one");
     assert_same(
         &taken(true).out,
@@ -1253,6 +1259,29 @@ fn a_bowed_rows_open_strings_ring_on() {
         assert!(
             during < 1.5 * plain && during > 0.67 * plain,
             "{}: {during} while it sounds, {plain} without",
+            preset.name
+        );
+    }
+}
+
+/// A bow may say which string it plays on: on every bowed row an open
+/// string asked for rings on after its note, three times and more what the
+/// same pitch leaves played as ever (stopped, on the string below).
+#[test]
+fn a_bow_on_an_open_string_leaves_it_ringing() {
+    use crate::node::{Bow, Strings, bowed};
+    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
+    for preset in bowed::PRESETS {
+        let row = Strings::new(*preset);
+        let open = preset.patch.strings[2];
+        let left = |hit: Bow| {
+            let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, hit)));
+            rms(&side(&play(&song, ms(1.4)), ms(1.0), ms(1.4)))
+        };
+        let (rings, stops) = (left(Bow::at(open).on(2)), left(Bow::at(open)));
+        assert!(
+            rings > 3.0 * stops,
+            "{}: {rings} on the open string, {stops} stopped",
             preset.name
         );
     }
