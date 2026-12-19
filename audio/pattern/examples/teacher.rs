@@ -10,7 +10,8 @@
 //!
 //! With `--moves`, every published move is a line: its bar, the deck it
 //! was read on, what was read of it. With `--stems`, the kick, the sub,
-//! each break deck and each deck with its edits taken off are written as
+//! the other parts, each break deck, each deck with its edits taken off
+//! and each deck's take played straight in reel order are written as
 //! `stem-NAME.wav` beside the report, for another reader to check a claim.
 //!
 //! What it reads: 1 loudness and crest by section, and how far each hard
@@ -46,7 +47,7 @@ use pattern::lower::RATE;
 use pattern::measure;
 use pattern::score::{Edit, Out, Part, Score, Strip};
 use pattern::settings::{Kind, Settings, Value};
-use pattern::teach::{self, Landing, Stroke, Tick};
+use pattern::teach::{self, Landing, Source, Stroke, Tick};
 use pattern::{breakcore, dubstep, thall, trap};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -64,7 +65,7 @@ struct Fault {
 const SPECTRUM: &str = "nearest hard section and quiet one, spectrum over the top 30 dB";
 const ARRIVAL: &str = "arrival, two bars in over the last bar before (mean)";
 const UNSTEADY: &str = "low end unsteady beat to beat, hard sections (mean)";
-const RECORD: &str = "strokes landed less null, decks as a record";
+const RECORD: &str = "strokes landed less null within 3 ms, decks as a record";
 const STROKE: &str = "kick and sub at a kick's stroke, over the louder alone (tenth percentile)";
 const PAIRS: &str = "hard and quiet sections no further apart in spectrum than the steadier's halves";
 
@@ -133,6 +134,9 @@ struct Deck {
     /// The same deck with its moves' edits taken off its plays: what its
     /// drums and its chop sound like with no editor.
     plain: Option<Vec<f32>>,
+    /// The same take played in reel order on the same steps, no chop and
+    /// no pitch: what its drums sound like with no join.
+    straight: Option<Vec<f32>>,
 }
 
 /// The parts of a song rendered alone (mono), through a master that does
@@ -146,6 +150,9 @@ struct Stems {
     breaks: Vec<f32>,
     /// Every other part together: what is neither kick, sub nor break.
     rest: Vec<f32>,
+    /// The sub alone with the cure where it meets the kick turned off,
+    /// where the score has one.
+    sub_uncured: Option<Vec<f32>>,
     /// What could not be rendered, and why.
     notes: Vec<String>,
 }
@@ -158,6 +165,9 @@ struct StemTicks {
     rest: Vec<Tick>,
     decks: Vec<Vec<Tick>>,
     plain: Vec<Option<Vec<Tick>>>,
+    straight: Vec<Option<Vec<Tick>>>,
+    /// What each tick of each deck is.
+    sources: Vec<Vec<Source>>,
 }
 
 /// What is judged: the song as it comes out of the master, and its stems
@@ -222,6 +232,7 @@ struct Tally {
     null: usize,
     lags: Vec<f64>,
     sizes: Vec<f64>,
+    all: Vec<Stroke>,
 }
 
 impl Tally {
@@ -233,6 +244,7 @@ impl Tally {
             self.soft += usize::from(s.landing == Landing::Soft);
             self.null += usize::from(s.null == Landing::Landed);
             self.sizes.push(s.onset.size);
+            self.all.push(*s);
             if s.onset.size >= teach::SOFT_RISE {
                 self.lags.push(s.onset.lag);
             }
@@ -245,6 +257,13 @@ impl Tally {
         share(self.landed, self.strokes) - share(self.null, self.strokes)
     }
 
+    /// The same where a stroke may be `within` ms off its grid.
+    fn less_null_within(&self, within: f64) -> f64 {
+        let on = self.all.iter().filter(|s| s.landed(within).0).count();
+        let null = self.all.iter().filter(|s| s.landed(within).1).count();
+        share(on, self.all.len()) - share(null, self.all.len())
+    }
+
     /// How far off its grid a rise is, either way (ms, the median).
     fn off(&self) -> f64 {
         middle(&self.lags.iter().map(|l| l.abs()).collect::<Vec<f64>>())
@@ -253,14 +272,17 @@ impl Tally {
     fn said(&self) -> String {
         format!(
             "{} strokes of {} moves: landed {:.0} %, soft {:.0} %, the points between {:.0} %; \
-             landed less null {:+.0} points; where a rise is found it is {:+.1} ms from the \
-             grid (median), {:.1} ms off it either way (median); the rise {:.1} dB (median)",
+             landed less null {:+.0} points within 3 ms, {:+.0} within 6, {:+.0} within 12; \
+             where a rise is found it is {:+.1} ms from the grid (median), {:.1} ms off it \
+             either way (median); the rise {:.1} dB (median)",
             self.strokes,
             self.moves,
             share(self.landed, self.strokes),
             share(self.soft, self.strokes),
             share(self.null, self.strokes),
             self.less_null(),
+            self.less_null_within(6.0),
+            self.less_null_within(12.0),
             middle(&self.lags),
             self.off(),
             middle(&self.sizes),
@@ -393,18 +415,24 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
 
     // 1 Loudness.
     r.say(
-        "1 LOUDNESS (good: a hard section's first two bars 5 to 7 LU over the last bar of \
-         the quiet section before it, a build between them passed over, read with no gate \
-         so a rest counts as a rest; a hard section's crest 7 dB or more)"
+        "1 LOUDNESS (an arrival is read two ways. Section against section, each by a \
+         meter with a gate: good is 5 to 7 LU, where the owner's exports' sections sit. \
+         And the hard section's first two bars over the last bar before it, with no gate, \
+         so a rest counts as a rest: more is more of an arrival, and no figure is called \
+         good, since none was measured of his. A build between the two is passed over. \
+         For this a section is hard where it is within 3 LU of the loudest. A hard \
+         section's crest: 7 dB or more)"
             .into(),
     );
     let whole = f64::from(dsp::measure::loudness(&h.mix, rate));
     let peak = 20.0 * f64::from(dsp::measure::true_peak(&h.mix).max(1e-9)).log10();
     let weighted = teach::k_weighted(&h.mix, rate);
     let (mut crests, mut crests_at) = (Vec::new(), Vec::new());
+    let mut loud: Vec<f64> = Vec::new();
     for s in &secs {
         let stereo = teach::piece(&h.mix, 2 * s.a, 2 * s.b);
         let lufs = f64::from(dsp::measure::loudness(stereo, rate));
+        loud.push(lufs);
         let (crest, crest_at) = (teach::crest(stereo), teach::crest_at(stereo, 0.9999));
         r.say(format!(
             "  {}: {lufs:.1} LUFS, crest {crest:.1} dB (by its 99.99th percentile peak \
@@ -416,18 +444,46 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
             crests_at.push(crest_at);
         }
     }
-    let weights: Vec<teach::Weight> = secs.iter().map(|s| s.weight).collect();
-    let (mut by, mut alone) = (Vec::new(), Vec::new());
+    // (For an arrival a section is hard by its loudness, not its name:
+    // within 3 LU of the loudest section of two bars or more. A ramp is a
+    // ramp by its name.)
+    let top = (secs.iter().zip(&loud))
+        .filter(|(s, l)| s.bars >= 2.0 && l.is_finite())
+        .map(|(_, l)| *l)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let weights: Vec<teach::Weight> = (secs.iter().zip(&loud))
+        .map(|(s, l)| match s.weight {
+            teach::Weight::Ramp => teach::Weight::Ramp,
+            _ if *l >= top - 3.0 => teach::Weight::Hard,
+            _ => teach::Weight::Quiet,
+        })
+        .collect();
+    for (s, w) in secs.iter().zip(&weights) {
+        if (*w == teach::Weight::Hard) != s.hard && s.weight != teach::Weight::Ramp {
+            r.say(format!(
+                "  {} is {} by its loudness, not by its name",
+                s.label,
+                if *w == teach::Weight::Hard { "hard" } else { "quiet" }
+            ));
+        }
+    }
+    let (mut by, mut alone, mut whole_by) = (Vec::new(), Vec::new(), Vec::new());
     for (k, j, ramp) in teach::arrivals(&weights) {
         let (Some(here), Some(before)) = (secs.get(k), secs.get(j)) else {
             continue;
         };
         let one = bar.round() as usize;
         let after = teach::k_level(&weighted, here.a, (here.a + 2 * one).min(here.b));
+        // (Section against section, as a meter with a gate reads each.)
+        let sections = match (loud.get(k), loud.get(j)) {
+            (Some(a), Some(b)) if a.is_finite() && b.is_finite() => a - b,
+            _ => f64::NAN,
+        };
         if ramp {
             let level = teach::k_level(&weighted, before.a, (before.a + one).min(before.b));
             r.say(format!(
-                "  arrival after a build alone, {}: {:+.1} LU over the first bar of {}",
+                "  arrival after a build alone, {}: its first two bars {:+.1} LU over the \
+                 first bar of {}; section against section {sections:+.1} LU",
                 here.label,
                 after - level,
                 before.label
@@ -436,12 +492,16 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         } else {
             let level = teach::k_level(&weighted, before.b.saturating_sub(one), before.b);
             r.say(format!(
-                "  arrival {}: {:+.1} LU over the last bar of {}",
+                "  arrival {}: its first two bars {:+.1} LU over the last bar of {}; section \
+                 against section {sections:+.1} LU",
                 here.label,
                 after - level,
                 before.label
             ));
             by.push(after - level);
+            if sections.is_finite() {
+                whole_by.push(sections);
+            }
         }
     }
     r.mark("loudness", whole, "LUFS", 1.0);
@@ -460,6 +520,8 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         "dB",
         1.0,
     );
+    r.mark("arrival contrast (mean)", mean(&whole_by), "LU", 1.5);
+    r.mark("arrival contrast (least)", least(&whole_by), "LU", 1.5);
     r.mark(ARRIVAL, mean(&by), "LU", 1.5);
     r.mark(
         "arrival, two bars in over the last bar before (least)",
@@ -579,19 +641,52 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
             "strokes",
             1.0,
         );
+        // (Under 50 strokes there is nothing to judge.)
+        let enough = |x: f64| if pair.len() >= 50 { x } else { f64::NAN };
         r.mark(
             "kick and sub at a kick's stroke, over the louder alone (worst)",
-            least(&pair),
+            enough(least(&pair)),
             "dB",
             1.0,
         );
-        r.mark(STROKE, tenth, "dB", 1.0);
+        r.mark(STROKE, enough(tenth), "dB", 1.0);
         r.mark(
             "kick and sub at a kick's stroke, over the louder alone (spread)",
-            spread,
+            enough(spread),
             "dB",
             0.5,
         );
+        // (Whether the cure where the two meet is in the stems that are
+        // read: the sub alone, with it and without, over the same strokes.)
+        if let (Some(m), Some(dry)) = (score.met(), &st.sub_uncured) {
+            let dry = teach::band(dry, rate, Some(30.0), Some(120.0));
+            let over = |x: &[f32]| -> Vec<f64> {
+                (windows.iter())
+                    .map(|(a, b)| teach::level(x, *a, *b))
+                    .collect()
+            };
+            let (with, without) = (over(&sub), over(&dry));
+            let by: Vec<f64> = with.iter().zip(&without).map(|(a, b)| a - b).collect();
+            r.say(format!(
+                "  the kick and the sub meet under {:?}: over those strokes the sub's stem \
+                 reads {:+.1} dB (median), {:+.1} (most) against the same stem with the cure \
+                 off: the stems are read {} the cure",
+                m.cure,
+                middle(&by),
+                least(&by),
+                if middle(&by).abs() > 0.2 || least(&by) < -1.0 {
+                    "after"
+                } else {
+                    "as if without"
+                }
+            ));
+            r.mark(
+                "sub under a kick's stroke, what the cure takes (median)",
+                middle(&by),
+                "dB",
+                1.0,
+            );
+        }
         r.mark(
             "kick and sub's sum, 30 to 120 Hz, hard sections (mean level)",
             teach::db(energy / frames.max(1) as f64),
@@ -855,6 +950,13 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         claims.len(),
         counted.join(", ")
     ));
+    r.mark(
+        "moves read",
+        claims.iter().filter(|c| read(c)).count() as f64,
+        "moves",
+        1.0,
+    );
+    r.mark("moves published", claims.len() as f64, "moves", 1.0);
     if asks.moves {
         for c in &claims {
             let strokes: Vec<String> = (c.strokes.iter())
@@ -995,21 +1097,25 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
     }
     let mut by_fit: [Tally; 2] = [Tally::default(), Tally::default()];
     let mut by_deck: BTreeMap<(&str, bool), Tally> = BTreeMap::new();
-    let mut by_kind: BTreeMap<&str, Tally> = BTreeMap::new();
+    let mut by_kind: BTreeMap<(&str, bool), Tally> = BTreeMap::new();
     for c in claims.iter().filter(|c| !c.strokes.is_empty()) {
         if let Some(t) = by_fit.get_mut(usize::from(c.grains)) {
             t.add(&c.strokes);
         }
         let deck = (c.deck.unwrap_or("no one deck"), c.grains);
         by_deck.entry(deck).or_default().add(&c.strokes);
-        by_kind.entry(c.what).or_default().add(&c.strokes);
+        by_kind
+            .entry((c.what, c.grains))
+            .or_default()
+            .add(&c.strokes);
     }
     for ((deck, grains), t) in &by_deck {
         let fit = if *grains { "in grains" } else { "as a record" };
         r.say(format!("  {deck}, played {fit}: {}", t.said()));
     }
-    for (what, t) in &by_kind {
-        r.say(format!("  {what}: {}", t.said()));
+    for ((what, grains), t) in &by_kind {
+        let fit = if *grains { "in grains" } else { "as a record" };
+        r.say(format!("  {what}, {fit}: {}", t.said()));
     }
     for s in &secs {
         let inside = |c: &&teach::Claim| {
@@ -1088,12 +1194,14 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
             continue;
         };
         let of = format!("of {} strokes", t.strokes);
-        r.mark(
-            &format!("strokes landed less null, {fit}"),
-            t.less_null(),
-            &format!("points, {of}"),
-            10.0,
-        );
+        for within in [3.0, 6.0, 12.0] {
+            r.mark(
+                &format!("strokes landed less null within {within} ms, {fit}"),
+                t.less_null_within(within),
+                &format!("points, {of}"),
+                10.0,
+            );
+        }
         r.mark(
             &format!("stroke off its grid where a rise is found, {fit} (median)"),
             t.off(),
@@ -1112,8 +1220,10 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
     r.say(
         "6 CLICKS (good: none. A tick is a jump in the mix that stands 12 dB over what \
          bends within 40 ms of it. A tick where a break deck ticks and the same deck with \
-         its edits taken off does not is an edit's click; where both tick it is a drum's \
-         stroke or the chop's own edge and is passed; where only the kick ticks it is the \
+         its edits taken off does not is an edit's click, unless the take played straight \
+         ticks at that place in that slice (a drum struck again, passed); where both tick \
+         it is a drum's stroke where the take played straight ticks there too (passed), \
+         and a join's click where it does not; where only the kick ticks it is the \
          kick's stroke and is passed; any other is a click, the sub's or another part's \
          where that part alone ticks there, and where no part alone does it is what the \
          master makes of them (a flat top its clip leaves) or of their sum. A minute is a \
@@ -1126,29 +1236,33 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
     // (What a tick of the mix is: an edit's click, a click of another
     // part, or a stroke that is passed.)
     let what = |t: &Tick| -> (bool, &'static str) {
-        let (mut edit, mut stroke, mut unknown) = (false, false, false);
-        for (deck, plain) in h.ticks.decks.iter().zip(&h.ticks.plain) {
-            match (has(deck, t), plain) {
-                (true, Some(p)) if has(p, t) => stroke = true,
-                (true, Some(_)) => edit = true,
-                (true, None) => unknown = true,
-                (false, _) => {}
+        // (The worst any deck says of it: an edit's click, then a join's,
+        // then a stroke.)
+        let mut of_deck: Option<Source> = None;
+        for (deck, sources) in h.ticks.decks.iter().zip(&h.ticks.sources) {
+            for (x, s) in deck.iter().zip(sources) {
+                if x.at.abs_diff(t.at) > near {
+                    continue;
+                }
+                let rank = |s: Source| match s {
+                    Source::Edit => 3,
+                    Source::Join => 2,
+                    Source::Again => 1,
+                    Source::Drum => 0,
+                };
+                if of_deck.is_none_or(|was| rank(*s) > rank(was)) {
+                    of_deck = Some(*s);
+                }
             }
         }
-        if edit {
-            (true, "a break's edit")
-        } else if unknown {
-            (true, "a break (no deck with its edits off to set it against)")
-        } else if stroke {
-            (false, "a break's own stroke")
-        } else if has(&h.ticks.kick, t) {
-            (false, "the kick's stroke")
-        } else if has(&h.ticks.sub, t) {
-            (true, "the sub")
-        } else if has(&h.ticks.rest, t) {
-            (true, "another part")
-        } else {
-            (true, "no part alone (the master's doing, or a sum's)")
+        match of_deck {
+            Some(Source::Edit) => (true, "a break's edit"),
+            Some(Source::Join) => (true, "a break's join"),
+            Some(Source::Drum | Source::Again) => (false, "a break's own stroke"),
+            None if has(&h.ticks.kick, t) => (false, "the kick's stroke"),
+            None if has(&h.ticks.sub, t) => (true, "the sub"),
+            None if has(&h.ticks.rest, t) => (true, "another part"),
+            None => (true, "no part alone (the master's doing, or a sum's)"),
         }
     };
     let mut passed: BTreeMap<&str, usize> = BTreeMap::new();
@@ -1167,25 +1281,33 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         "  {} ticks in the mix; passed: {passed:?}; clicks: {from:?}",
         all.len()
     ));
-    for ((d, deck), plain) in (h.stems.iter().flat_map(|s| s.decks.iter()))
+    let (mut edits, mut joins) = (0usize, 0usize);
+    for ((d, deck), sources) in (h.stems.iter().flat_map(|s| s.decks.iter()))
         .zip(&h.ticks.decks)
-        .zip(&h.ticks.plain)
+        .zip(&h.ticks.sources)
     {
-        let (own, heard) = match plain {
-            Some(p) => {
-                let edits = teach::unmatched(deck, p, near);
-                let heard = edits.iter().filter(|t| has(&all, t)).count();
-                (format!("{}", edits.len()), format!("{heard}"))
-            }
-            None => ("?".to_string(), "?".to_string()),
+        let count = |want: Source| sources.iter().filter(|s| **s == want).count();
+        let heard = |want: Source| {
+            (deck.iter().zip(sources))
+                .filter(|(t, s)| **s == want && has(&all, t))
+                .count()
         };
         r.say(format!(
-            "  {} alone ticks {} times; {} with its edits taken off; {own} are its edits' \
-             alone, {heard} of those are ticks in the mix too",
+            "  {} alone ticks {} times: {} a drum's own, {} a drum struck again, {} a join's \
+             ({} of them ticks in the mix too), {} an edit's ({} in the mix too){}{}",
             d.name,
             deck.len(),
-            plain.as_ref().map_or("?".to_string(), |p| format!("{}", p.len())),
+            count(Source::Drum),
+            count(Source::Again),
+            count(Source::Join),
+            heard(Source::Join),
+            count(Source::Edit),
+            heard(Source::Edit),
+            if d.plain.is_none() { "; no deck with its edits off to set it against" } else { "" },
+            if d.straight.is_none() { "; no take played straight to set it against" } else { "" },
         ));
+        edits += count(Source::Edit);
+        joins += count(Source::Join);
     }
     for note in h.stems.iter().flat_map(|s| s.notes.iter()) {
         r.say(format!("  {note}"));
@@ -1283,6 +1405,26 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         "a minute",
         0.3,
     );
+    if h.stems.is_some() {
+        r.mark(
+            "break decks' edits' ticks, each deck alone",
+            edits as f64,
+            "ticks",
+            2.0,
+        );
+        r.mark(
+            "break decks' joins' ticks, each deck alone",
+            joins as f64,
+            "ticks",
+            2.0,
+        );
+    }
+    r.mark(
+        "clicks that are a break's join",
+        from.get("a break's join").copied().unwrap_or(0) as f64 / (seconds / 60.0).max(1e-9),
+        "a minute",
+        0.3,
+    );
     r.mark(
         "clicks that are a break's edit",
         from.get("a break's edit").copied().unwrap_or(0) as f64 / (seconds / 60.0).max(1e-9),
@@ -1292,22 +1434,50 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
     r
 }
 
+/// What each tick of each deck is, from the ticks already read.
+fn name_sources<G: Group>(score: &Score<G>, stems: &Stems, ticks: &mut StemTicks, rate: f32) {
+    ticks.sources = (stems.decks.iter())
+        .zip(&ticks.decks)
+        .zip(ticks.plain.iter().zip(&ticks.straight))
+        .map(|((d, deck), (plain, straight))| {
+            let tape = score.parts().iter().find_map(|(name, _, p)| match p {
+                Part::Tape { tape, .. } if *name == d.name => Some(tape),
+                _ => None,
+            });
+            match (tape, plain) {
+                (Some(tape), Some(plain)) => teach::sources(
+                    tape,
+                    score.chart.bpm.get(),
+                    rate,
+                    deck,
+                    plain,
+                    straight.as_deref().unwrap_or(&[]),
+                ),
+                _ => vec![Source::Edit; deck.len()],
+            }
+        })
+        .collect();
+}
+
 /// The ticks of each stem.
-fn read_stems(stems: Option<&Stems>, rate: f32) -> StemTicks {
+fn read_stems<G: Group>(score: &Score<G>, stems: Option<&Stems>, rate: f32) -> StemTicks {
     let Some(s) = stems else {
         return StemTicks::default();
     };
-    StemTicks {
+    let of = |x: &Option<Vec<f32>>| x.as_ref().map(|p| teach::ticks(p, rate));
+    let mut ticks = StemTicks {
         kick: teach::ticks(&s.kick, rate),
         sub: teach::ticks(&s.sub, rate),
         rest: teach::ticks(&s.rest, rate),
         decks: (s.decks.iter())
             .map(|d| teach::ticks(&d.sound, rate))
             .collect(),
-        plain: (s.decks.iter())
-            .map(|d| d.plain.as_ref().map(|p| teach::ticks(p, rate)))
-            .collect(),
-    }
+        plain: s.decks.iter().map(|d| of(&d.plain)).collect(),
+        straight: s.decks.iter().map(|d| of(&d.straight)).collect(),
+        sources: Vec::new(),
+    };
+    name_sources(score, s, &mut ticks, rate);
+    ticks
 }
 
 /// A master that does nothing: no glue, no clip, no shelf.
@@ -1327,7 +1497,7 @@ fn plain_master(m: dsp::MasterSettings) -> dsp::MasterSettings {
 /// pitches and its velocities are the performance's and stay): the same
 /// tape, the same chop, the same strip, in a score of its own, through a
 /// master that does nothing.
-fn edits_off<G: Group>(score: &Score<G>, name: &str) -> Result<Vec<f32>, String> {
+fn edits_off<G: Group>(score: &Score<G>, name: &str, reel: bool) -> Result<Vec<f32>, String> {
     let held = score.parts().iter().find(|p| p.0 == name);
     let Some((name, reads, Part::Tape { tape, out })) = held else {
         return Err(format!("{name}: no such tape"));
@@ -1339,6 +1509,17 @@ fn edits_off<G: Group>(score: &Score<G>, name: &str) -> Result<Vec<f32>, String>
     for play in tape.phrases.iter_mut().flat_map(|c| c.plays.iter_mut()) {
         play.edits
             .retain(|e| matches!(e, Edit::Pitch(_) | Edit::Velocity(_)));
+    }
+    // (In reel order: each step its own slice of the take, round and
+    // round, nothing held and nothing pitched.)
+    if reel {
+        let slices = teach::slices(&tape);
+        for c in &mut tape.phrases {
+            c.plays.clear();
+            for (k, g) in c.ground.iter_mut().enumerate() {
+                *g = k % slices;
+            }
+        }
     }
     let mut chart = score.chart.clone();
     chart.desk.master = plain_master(chart.desk.master);
@@ -1386,21 +1567,24 @@ fn stems<G: Group>(score: &Score<G>) -> Result<Option<Stems>, String> {
             && name.ends_with("break")
             && !tape.phrases.is_empty()
         {
-            let plain = match edits_off(score, name) {
+            let mut control = |reel: bool| match edits_off(score, name, reel) {
                 Ok(p) => Some(p),
                 Err(e) => {
                     notes.push(format!(
-                        "{name} with its edits taken off could not be rendered ({e}): its \
-                         ticks are all counted as clicks"
+                        "{name} {} could not be rendered ({e}): its ticks are counted as \
+                         clicks where that would have told",
+                        if reel { "played straight" } else { "with its edits taken off" }
                     ));
                     None
                 }
             };
+            let (plain, straight) = (control(false), control(true));
             decks.push(Deck {
                 name,
                 grains: teach::in_grains(score, name),
                 sound: only(&|n| n == *name)?,
                 plain,
+                straight,
             });
         }
     }
@@ -1411,12 +1595,28 @@ fn stems<G: Group>(score: &Score<G>) -> Result<Option<Stems>, String> {
         }
     }
     let rest = only(&|n| !(n == "kick" || n == "barrage" || n == "sub" || n.ends_with("break")))?;
+    // (The sub again with the cure where it meets the kick turned off.)
+    let sub_uncured = match score.met() {
+        Some(m) if m.cure != dsp::lowend::Cure::Off => {
+            let mut s = score.cured(dsp::lowend::Cure::Off, 0.0);
+            for n in &names {
+                if *n != "sub" {
+                    s = s.silenced(n).map_err(|e| e.to_string())?;
+                }
+            }
+            s.chart.desk.master = plain_master(s.chart.desk.master);
+            let audio = measure::render(&s, 2.0).map_err(|e| e.to_string())?;
+            Some(teach::mono(&audio))
+        }
+        _ => None,
+    };
     Ok(Some(Stems {
         kick,
         sub,
         decks,
         breaks,
         rest,
+        sub_uncured,
         notes,
     }))
 }
@@ -1428,9 +1628,12 @@ fn everywhere(h: &mut Heard, f: impl Fn(&mut Vec<f32>, usize)) {
         for x in [&mut s.kick, &mut s.sub, &mut s.breaks, &mut s.rest] {
             f(x, 1);
         }
+        if let Some(x) = &mut s.sub_uncured {
+            f(x, 1);
+        }
         for d in &mut s.decks {
             f(&mut d.sound, 1);
-            if let Some(p) = &mut d.plain {
+            for p in [&mut d.plain, &mut d.straight].into_iter().flatten() {
                 f(p, 1);
             }
         }
@@ -1534,7 +1737,7 @@ fn plant<G: Group>(
                 return Err("same: no quiet section and hard section to plant it in".into());
             };
             everywhere(&mut h, |v, ch| copy(v, ch, (l.a, l.b), (q.a, q.b), part));
-            h.ticks = read_stems(h.stems.as_ref(), rate);
+            h.ticks = read_stems(score, h.stems.as_ref(), rate);
             format!("{} {size} a copy of {}", q.label, l.label)
         }
         "loud-flat" => {
@@ -1581,6 +1784,12 @@ fn plant<G: Group>(
             later(&mut h.ticks.rest);
             h.ticks.decks.iter_mut().for_each(later);
             h.ticks.plain.iter_mut().flatten().for_each(later);
+            h.ticks.straight.iter_mut().flatten().for_each(later);
+            let mut ticks = std::mem::take(&mut h.ticks);
+            if let Some(s) = &h.stems {
+                name_sources(score, s, &mut ticks, rate);
+            }
+            h.ticks = ticks;
             format!(
                 "the sound {late} frames late against the grid ({:.1} ms{})",
                 1000.0 * late as f64 / f64::from(rate),
@@ -1601,7 +1810,7 @@ fn plant<G: Group>(
             everywhere(&mut h, |v, ch| {
                 copy(v, ch, (s.a, s.a + one), (s.a, s.b), part);
             });
-            h.ticks = read_stems(h.stems.as_ref(), rate);
+            h.ticks = read_stems(score, h.stems.as_ref(), rate);
             format!("{} {size} its first bar round and round", s.label)
         }
         other => {
@@ -1679,7 +1888,7 @@ fn judge<G: Group>(
     let began = Instant::now();
     let stems = stems(&score)?;
     let stems_took = began.elapsed().as_secs_f64();
-    let ticks = read_stems(stems.as_ref(), RATE as f32);
+    let ticks = read_stems(&score, stems.as_ref(), RATE as f32);
     let clean = Heard { mix, stems, ticks };
     println!(
         "teacher: {} seed {}: {} bpm, {:.1} bars, {seconds:.1} s",
@@ -1725,6 +1934,9 @@ fn judge<G: Group>(
             write(&format!("stem-{name}.wav"), &d.sound, 1)?;
             if let Some(p) = &d.plain {
                 write(&format!("stem-{name}-edits-off.wav"), p, 1)?;
+            }
+            if let Some(p) = &d.straight {
+                write(&format!("stem-{name}-straight.wav"), p, 1)?;
             }
         }
     }
