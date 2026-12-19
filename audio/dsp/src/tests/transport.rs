@@ -4,7 +4,8 @@
 use super::*;
 use crate::read::cubic;
 use crate::transport::{
-    Disc, Drive, Flaws, Format, HISS, Head, Motor, Oxide, Splice, Stylus, Transport,
+    Disc, Drive, FOLDED, Flaws, Format, HISS, Head, MOST_DRIVE, Motor, Oxide, Splice, Stylus,
+    Transport,
 };
 
 /// The machines the module names.
@@ -283,6 +284,20 @@ fn the_head_bump_moves_with_the_speed() {
     }
     let (old, new) = (at(format.bump_at(1.0), 2.0), at(format.bump_at(2.0), 2.0));
     assert!(old < new - 1.0, "at twice the speed: {old} dB, {new} dB");
+    // And it is loudest where the format says, within a tenth: a
+    // cassette's and a studio reel's, at their own speed and at twice.
+    for format in [Format::CASSETTE, Format::REEL_38] {
+        let head = Head::new(RATE, format, 1).quiet();
+        for speed in [1.0f32, 2.0] {
+            let said = format.bump_at(speed);
+            let found = (-12..=12)
+                .map(|k| said * 2f32.powf(k as f32 / 24.0))
+                .map(|hz| (hz, through(&head, RATE, hz, speed, 0.6)))
+                .fold((0.0, 0.0), |best, now| if now.1 > best.1 { now } else { best })
+                .0;
+            assert_near(found, said, 1.1);
+        }
+    }
 }
 
 /// A head reads change: a tape stopped on a loud sample gives silence,
@@ -429,6 +444,37 @@ fn a_slow_tape_saturates_its_highs_sooner() {
     assert!(own > studio + 0.5, "{own} dB a cassette, {studio} dB a studio reel");
 }
 
+/// What a hard-driven tape adds does not fold back under the tone: a
+/// 9 kHz tone at the level the tape saturates at, and at the hardest
+/// drive the promise is made for, leaves nothing under itself within
+/// [`FOLDED`] dB of it. (A quarter of a second of it is read, in which
+/// every hundred hertz has whole cycles: the tone leaks into none.) At
+/// any rate.
+#[test]
+fn a_hard_driven_high_tone_leaves_nothing_folded_under_it() {
+    for rate in RATES {
+        for drive in [0.0, MOST_DRIVE] {
+            let mut tape = Oxide::new(rate, Format::CASSETTE.speed, 0.0, 1.0);
+            let n = (0.5 * rate) as usize;
+            let level = 10f32.powf(drive / 20.0);
+            let heard: Vec<f32> = (sine(rate, 9000.0, n).iter())
+                .map(|x| tape.run(level * x))
+                .collect();
+            let late = &heard[n / 2..];
+            let own = tone(late, rate, 9000.0);
+            let under = (1..=80)
+                .map(|k| tone(late, rate, 100.0 * k as f32))
+                .fold(0.0, f32::max);
+            let folded = db(under / own);
+            assert!(own > 0.05, "at {rate}, {drive} dB: the tone is {own}");
+            assert!(
+                folded < FOLDED,
+                "at {rate}, {drive} dB over: {folded} dB under the tone"
+            );
+        }
+    }
+}
+
 /// A stylus traces a groove worse toward the centre and the louder it is
 /// cut: the second harmonic of a tone at the end of a side is over three
 /// times its share at the start, and grows with the level.
@@ -455,12 +501,12 @@ fn a_stylus_traces_worse_toward_the_centre_and_with_level() {
 }
 
 /// A loud tone started through a splice of `splice` at `pitch` times the
-/// machine's speed: the largest step between two samples, and how many
-/// frames the ramp took.
-fn started(rate: f32, splice: Splice, pitch: f32) -> (f32, usize) {
+/// machine's speed: the largest step between two samples, how many frames
+/// the ramp took, and the tone's own largest step once it is all there.
+fn started(rate: f32, splice: Splice, pitch: f32) -> (f32, usize, f32) {
     let cut = (0.1 * rate) as usize;
     // (A cosine at its crest on the cut: the worst place to start.)
-    let reel: Vec<f32> = (0..2 * cut)
+    let reel: Vec<f32> = (0..3 * cut)
         .map(|i| (TAU * 1000.0 * (i as f64 - cut as f64) / f64::from(rate)).cos() as f32)
         .collect();
     let mut t = Transport::new(rate, Drive::REEL, Flaws::NONE, 1);
@@ -476,24 +522,37 @@ fn started(rate: f32, splice: Splice, pitch: f32) -> (f32, usize) {
     });
     assert_eq!(heard[0], 0.0);
     assert!(peak(&heard) > 0.99);
-    let step = heard.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
-    (step, ramp)
+    let most = |x: &[f32]| x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+    (most(&heard), ramp, most(&heard[2 * heard.len() / 3..]))
 }
 
 /// A slice that starts is a splice passing the head: from silence into a
-/// loud tone at its crest, no step between two samples is over a fifth of
-/// the peak through a millisecond's splice (a hard edge steps by nearly
-/// all of it), and the ramp is in tape: twice as long at half the speed.
-/// At any rate.
+/// loud tone at its crest, the largest step between two samples is the
+/// tone's own (no more than 1.05 times it), at the tape's speed and at
+/// twice, through a millisecond's splice and a slanted cut's; a butt
+/// splice steps by the whole peak, far more than the tone does. And the
+/// ramp is in tape: twice as long at half the speed. At any rate.
 #[test]
-fn a_start_through_a_splice_has_no_step() {
+fn a_start_through_a_splice_steps_no_more_than_the_tone_does() {
     for rate in RATES {
-        let splice = Splice::of(0.001 * f64::from(rate));
-        let (step, ramp) = started(rate, splice, 1.0);
-        assert!(step < 0.2, "at {rate}: a step of {step}");
-        let (hard, none) = started(rate, Splice::of(0.0), 1.0);
-        assert!(hard > 0.9 && none == 0, "at {rate}: a hard edge steps {hard}");
-        let (_, slow) = started(rate, splice, 0.5);
+        let short = Splice::of(0.001 * f64::from(rate));
+        let slanted = Splice::cut(rate, Format::REEL_38, 60.0);
+        for splice in [short, slanted] {
+            for pitch in [1.0f32, 2.0] {
+                let (step, _, own) = started(rate, splice, pitch);
+                assert!(
+                    step <= 1.05 * own,
+                    "at {rate}, {pitch} times: a step of {step}, the tone's is {own}"
+                );
+                let (hard, none, _) = started(rate, Splice::of(0.0), pitch);
+                assert!(
+                    hard > 0.9 && hard > 2.0 * own && none == 0,
+                    "at {rate}, {pitch} times: a hard edge steps {hard}, the tone {own}"
+                );
+            }
+        }
+        let (_, ramp, _) = started(rate, short, 1.0);
+        let (_, slow, _) = started(rate, short, 0.5);
         assert!(
             slow.abs_diff(2 * ramp) <= 3,
             "at {rate}: {ramp} frames at speed, {slow} at half"

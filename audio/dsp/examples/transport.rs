@@ -10,7 +10,8 @@
 
 use dsp::read::{Sinc, cubic};
 use dsp::transport::{
-    Disc, Drive, Flaws, Format, Head, Motor, Oxide, Read, SLANT, Splice, Stylus, Transport,
+    Disc, Drive, FOLDED, Flaws, Format, Head, MOST_DRIVE, Motor, Oxide, Read, SLANT, Splice,
+    Stylus, Transport,
 };
 use std::f32::consts::FRAC_1_SQRT_2;
 use std::f64::consts::TAU;
@@ -30,8 +31,8 @@ const MACHINES: [(&str, Drive, Flaws); 3] = [
 /// tenth: no machine sheds its momentum at once.
 const LEAST_STOP: f32 = 0.02;
 /// The largest step between two samples at a start from silence into a
-/// loud 1 kHz tone at its crest, as a share of the peak.
-const MOST_STEP: f32 = 0.2;
+/// loud tone at its crest, against the tone's own largest step.
+const MOST_STEP: f32 = 1.05;
 
 fn db(x: f32) -> f32 {
     20.0 * x.max(1e-12).log10()
@@ -201,8 +202,8 @@ fn head() {
             .iter()
             .map(|speed| {
                 let middle = through(&head, RATE, 1000.0, *speed, 0.5);
-                let (at, most) = (0..60)
-                    .map(|k| 12.0 * 2f32.powf(k as f32 / 10.0))
+                let (at, most) = (0..160)
+                    .map(|k| 12.0 * 2f32.powf(k as f32 / 24.0))
                     .map(|hz| (hz, through(&head, RATE, hz, *speed, 0.5)))
                     .fold((0.0, 0.0), |best, now| if now.1 > best.1 { now } else { best });
                 let given = format.bump_at(*speed);
@@ -348,12 +349,13 @@ fn noise_and_tracing() {
     }
 }
 
-/// The largest step between two samples, as a share of the peak, of a
-/// loud 1 kHz tone at its crest started from silence through `splice`, the
-/// tape at `pitch` times its speed.
-fn step(splice: Splice, pitch: f32) -> f32 {
+/// A loud 1 kHz tone at its crest started from silence through `splice`,
+/// the tape at `pitch` times its speed: the largest step between two
+/// samples, and the tone's own largest step once it is all there (both
+/// as shares of the peak).
+fn step(splice: Splice, pitch: f32) -> (f32, f32) {
     let cut = (0.1 * RATE) as usize;
-    let reel: Vec<f32> = (0..2 * cut)
+    let reel: Vec<f32> = (0..3 * cut)
         .map(|i| (TAU * 1000.0 * (i as f64 - cut as f64) / f64::from(RATE)).cos() as f32)
         .collect();
     let mut t = Transport::new(RATE, Drive::REEL, Flaws::NONE, 1);
@@ -366,19 +368,22 @@ fn step(splice: Splice, pitch: f32) -> f32 {
             splice.share(at - cut as f64) * cubic(&reel, at)
         })
         .collect();
-    let peak = heard.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    let most = (heard.windows(2))
-        .filter_map(|w| match w {
-            [a, b] => Some((b - a).abs()),
-            _ => None,
-        })
-        .fold(0.0, f32::max);
-    most / peak.max(1e-9)
+    let peak = heard.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-9);
+    let most = |x: &[f32]| {
+        (x.windows(2))
+            .filter_map(|w| match w {
+                [a, b] => Some((b - a).abs()),
+                _ => None,
+            })
+            .fold(0.0, f32::max)
+    };
+    let own = most(heard.get(2 * heard.len() / 3..).unwrap_or(&[]));
+    (most(&heard) / peak, own / peak)
 }
 
 /// The two laws the planted fault breaks; whether both held.
 fn laws(fault: bool) -> bool {
-    println!("EDGES (the largest step at a start from silence, as a share of the peak)");
+    println!("EDGES (the largest step at a start from silence / the tone's own, of the peak)");
     let slanted = Splice::cut(RATE, Format::REEL_38, SLANT);
     let all = [
         ("a butt splice (none long)", Splice::of(0.0)),
@@ -387,8 +392,11 @@ fn laws(fault: bool) -> bool {
     ];
     for (name, splice) in all {
         let ms = 1000.0 * splice.frames() as f32 / RATE;
-        let (own, fast) = (step(splice, 1.0), step(splice, 2.0));
-        println!("  {name:<40} {ms:>5.2} ms: {own:.3} at speed, {fast:.3} at twice");
+        let ((own, its), (fast, faster)) = (step(splice, 1.0), step(splice, 2.0));
+        println!(
+            "  {name:<40} {ms:>5.2} ms: {own:.3} / {its:.3} at speed, \
+             {fast:.3} / {faster:.3} at twice"
+        );
     }
     println!(
         "THE LAWS{}",
@@ -416,12 +424,52 @@ fn laws(fault: bool) -> bool {
     } else {
         Splice::of(0.001 * f64::from(RATE))
     };
-    let stepped = step(start, 1.0);
-    let ok = stepped <= MOST_STEP;
-    held &= ok;
-    let word = if ok { "holds" } else { "BROKEN" };
-    println!("  a start has no step: {stepped:.3} of the peak (at most {MOST_STEP}): {word}");
+    for pitch in [1.0f32, 2.0] {
+        let (stepped, own) = step(start, pitch);
+        let times = stepped / own.max(1e-9);
+        let ok = times <= MOST_STEP;
+        held &= ok;
+        let word = if ok { "holds" } else { "BROKEN" };
+        println!(
+            "  a start steps no more than its tone (at {pitch} times the speed): {times:.3} \
+             times the tone's own step (at most {MOST_STEP}): {word}"
+        );
+    }
     held
+}
+
+/// The loudest thing under a 9 kHz tone that a tape driven `drive` dB
+/// over its saturation gives, against the tone (dB), at `rate`.
+fn folded(rate: f32, drive: f32) -> f32 {
+    let mut tape = Oxide::new(rate, Format::CASSETTE.speed, 0.0, 1.0);
+    let n = (0.5 * rate) as usize;
+    let level = 10f32.powf(drive / 20.0);
+    let heard: Vec<f32> = (sine(rate, 9000.0, n).iter())
+        .map(|x| tape.run(level * x))
+        .collect();
+    let own = tone(late(&heard), rate, 9000.0);
+    let under = (1..=80)
+        .map(|k| tone(late(&heard), rate, 100.0 * k as f32))
+        .fold(0.0, f32::max);
+    db(under / own.max(1e-12))
+}
+
+fn folding() {
+    println!(
+        "FOLDING (the loudest thing under a hard-driven 9 kHz tone, dB under the tone; \
+         promised under {FOLDED} to {MOST_DRIVE} dB over)"
+    );
+    for rate in [44_100.0f32, 48_000.0, 96_000.0] {
+        let cells: Vec<String> = [-6.0f32, 0.0, 6.0, 12.0, 18.0]
+            .iter()
+            .map(|drive| {
+                let under = folded(rate, *drive);
+                format!("{drive:+} dB: {under:.1}")
+            })
+            .collect();
+        let cells = cells.join("   ");
+        println!("  at {rate} Hz: {cells}");
+    }
 }
 
 fn cost() {
@@ -489,6 +537,7 @@ fn main() {
     saturation();
     wow();
     noise_and_tracing();
+    folding();
     let held = laws(fault);
     cost();
     println!(
