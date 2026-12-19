@@ -615,6 +615,21 @@ impl World {
         }
     }
 
+    /// How often a hard section of its songs is a bar or a few short or
+    /// over (the bars off, each with its weight): the cut-up worlds often
+    /// and by more, the heavy ones now and then, and the worlds that sing
+    /// (witch house, the melodic, blackgaze) never: their phrases are whole.
+    pub(super) fn odd(self) -> &'static [(i64, u32)] {
+        match self {
+            World::Mashcore | World::Lolicore => &[(0, 3), (1, 1), (2, 1), (3, 1)],
+            World::Dark | World::War | World::Raggacore | World::Neurofunk => {
+                &[(0, 6), (1, 1), (2, 1)]
+            }
+            World::Metal => &[(0, 5), (1, 1), (2, 1)],
+            World::Witch | World::Melodic | World::Gaze => &[(0, 1)],
+        }
+    }
+
     /// Its norm's name.
     pub(super) fn norm_name(self) -> &'static str {
         match self {
