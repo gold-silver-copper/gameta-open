@@ -84,6 +84,7 @@ fn asks(bars: usize, shift: f32) -> Vec<Ask> {
 fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool, bool); 4]]) {
     let rate = RATE * OVER as f32;
     let (mut clean, mut sharp, mut slow, mut total) = (0, 0, 0, 0);
+    let mut pitched: [Vec<f32>; 4] = Default::default();
     let mut late = Vec::new();
     let mut off = Vec::new();
     let mut kinds = [(0u32, 0u32, 0.0f32); 16];
@@ -133,6 +134,9 @@ fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool, bool); 4
             let frac = 0.5 * (x - z) / (x - 2.0 * y + z).min(-1e-12);
             let cents = 1200.0 * (rate / (best as f32 + frac) / hz).log2();
             off.push(cents);
+            if let Some(p) = pitched.get_mut(s) {
+                p.push(cents);
+            }
             if cents.abs() > 15.0 {
                 sharp += 1;
             }
@@ -211,6 +215,11 @@ fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool, bool); 4
     off.sort_by(|x, y| x.abs().total_cmp(&y.abs()));
     let mid = |v: &[f32], q: f32| v.get(((v.len() as f32 - 1.0) * q) as usize).copied().unwrap_or(0.0);
     println!("notes {total}: clean tone (one slip a period) {clean}, of those slow to speak (over 60 ms) {slow}; speaks in {:.0} ms typically, {:.0} ms at worst tenth", mid(&late, 0.5), mid(&late, 0.9));
+    for (s, p) in pitched.iter_mut().enumerate().filter(|p| !p.1.is_empty()) {
+        p.sort_by(f32::total_cmp);
+        let far = p.iter().filter(|c| c.abs() > 15.0).count();
+        println!("  string {s}: {:3} notes, {far:3} over 15 cents off; a tenth of them under {:+.1} cents, half under {:+.1}, a tenth over {:+.1}", p.len(), mid(p.as_slice(), 0.1), mid(p.as_slice(), 0.5), mid(p.as_slice(), 0.9));
+    }
     println!("pitch: within {:.1} cents typically, {:.1} at worst tenth; over 15 cents off: {sharp}", mid(&off, 0.5).abs(), mid(&off, 0.9).abs());
 }
 

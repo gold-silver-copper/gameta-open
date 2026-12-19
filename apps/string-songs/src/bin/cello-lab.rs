@@ -17,7 +17,7 @@
 //! `--seed N,M,..` is other instruments of the same size, each in turn.
 //!
 //! `--with` tries a player's figure at other values (`plain`, `place`,
-//! `weight`, `bite`, `rise`: [`dsp::cello::Playing`]): every section is run
+//! `weight`, `lean`, `bite`, `rise`: [`dsp::cello::Playing`]): every section is run
 //! for every combination of the values given, so that one run shows how a
 //! size wants to be played. It also tries strings that lose more or less
 //! of their top than the size's own, to show what that figure decides:
@@ -149,7 +149,6 @@ struct Bench {
     seed: u32,
     fast: f32,
     far: f32,
-    heavy: f32,
     bites: f32,
     slow: f32,
 }
@@ -162,7 +161,6 @@ impl Bench {
             seed,
             fast: p.plain / 2.4,
             far: p.place / 0.105,
-            heavy: p.weight / 0.85,
             bites: p.bite / 1.4,
             slow: (p.rise / 0.7) as f32,
         }
@@ -178,6 +176,11 @@ impl Bench {
 
     fn z(&self, string: usize) -> f32 {
         self.size.z(string)
+    }
+
+    /// How heavy its player's bow is on `string` against a cellist's.
+    fn heavy(&self, string: usize) -> f32 {
+        self.size.wants(string) / 0.85
     }
 
     /// How heavy `string` is against the cello's string in its place.
@@ -334,7 +337,7 @@ fn spectrum(b: &Bench) {
     let hz = b.hz(2, 0.0);
     let mut cello = b.cello();
     let (beta, v) = (0.105 * b.far, 0.25 * b.fast);
-    let take = stroke(&mut cello, 2, hz, b.bow(2.0, b.size.player.weight * b.z(2) * v / beta, v, beta), 2.0);
+    let take = stroke(&mut cello, 2, hz, b.bow(2.0, b.size.wants(2) * b.z(2) * v / beta, v, beta), 2.0);
     let pull = tail(&take.pull, 1.0);
     let heard = left(tail(&take.heard, 1.0));
     let got = pitch(pull, hz);
@@ -411,7 +414,7 @@ fn start(b: &Bench, lab: &Lab) {
         let slow = b.slow * b.rel(string);
         let mut good = 0u32;
         for k in [0.5f32, 0.64, 0.8, 1.0, 1.25] {
-            let k = k * b.heavy;
+            let k = k * b.heavy(string);
             for (name, bite, grow) in [("weight with the speed, a bite", 1.6f32, true), ("weight with the speed", 1.0, true), ("weight laid on first", 1.0, false), ("laid on first, a bite", 1.6, false)] {
                 let bite = 1.0 + (bite - 1.0) * b.bites;
                 let mut cello = b.cello();
@@ -483,8 +486,8 @@ fn laws(b: &Bench) {
     println!("8. What the tests will ask");
     let size = &b.size;
     let (v, beta) = (0.25 * b.fast, 0.105 * b.far);
-    let wanted = |string: usize, up: f32| 1.1 * b.heavy * b.z(string) * v * 2f32.powf(-up / 12.0) / beta;
-    println!("   a plain bow's weight on each open string (N): {:.2?}; the bow's own weight {:.2} N", [0, 1, 2, 3].map(|s| size.player.weight * size.player.plain * (size.z(s) * size.player.even).sqrt()), 9.81 * size.bow);
+    let wanted = |string: usize, up: f32| 1.1 * b.heavy(string) * b.z(string) * v * 2f32.powf(-up / 12.0) / beta;
+    println!("   a plain bow's weight on each open string (N): {:.2?}; the bow's own weight {:.2} N", [0, 1, 2, 3].map(|s| size.wants(s) * size.player.plain * (size.z(s) * size.player.even).sqrt()), 9.81 * size.bow);
     for string in 0..STRINGS {
         for up in [0.0f32, 4.0, 7.0] {
             let hz = b.hz(string, up);
@@ -511,7 +514,7 @@ fn laws(b: &Bench) {
         ("a semitone under it", 3, 2.0 * size.hz(2) * under),
     ] {
         let mut cello = b.cello();
-        let take = stroke(&mut cello, string, hz, b.bow(string as f32, 1.1 * b.heavy * b.z(string) * v * size.hz(string) / hz / beta, v, beta), 1.0);
+        let take = stroke(&mut cello, string, hz, b.bow(string as f32, 1.1 * b.heavy(string) * b.z(string) * v * size.hz(string) / hz / beta, v, beta), 1.0);
         let level = rms(&left(tail(&take.heard, 0.3)));
         let pulled = rms(tail(&take.pull, 0.3));
         let mut rest = Vec::new();
@@ -568,7 +571,7 @@ fn tuning(b: &Bench) {
         for up in 0..=12u8 {
             let up = f32::from(up);
             let hz = b.hz(string, up);
-            let w = 1.1 * b.heavy * b.z(string) * v * 2f32.powf(-up / 12.0) / beta;
+            let w = 1.1 * b.heavy(string) * b.z(string) * v * 2f32.powf(-up / 12.0) / beta;
             let mut cello = b.cello();
             let take = stroke(&mut cello, string, hz, b.bow(string as f32, w, v, beta), 1.0);
             let got = pitch(tail(&take.pull, 0.3), hz);
@@ -700,19 +703,20 @@ fn main() -> ExitCode {
                     "place" => p.place = *value,
                     "weight" => p.weight = *value,
                     "bite" => p.bite = *value,
+                    "lean" => p.lean = *value,
                     "rise" => p.rise = f64::from(*value),
                     "ring" => size.strings.iter_mut().for_each(|s| s.ring.1 *= *value),
                     "top" => size.strings.iter_mut().for_each(|s| s.top *= *value),
                     "ring3" => size.strings.iter_mut().skip(3).for_each(|s| s.ring.1 *= *value),
                     "top3" => size.strings.iter_mut().skip(3).for_each(|s| s.top *= *value),
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3 or top3");
+                        eprintln!("--with {key}: plain, place, weight, lean, bite, rise, ring, top, ring3 or top3");
                         return ExitCode::FAILURE;
                     }
                 }
             }
             let p = size.player;
-            println!("== {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
+            println!("== {} (plain {}, place {}, weight {}, lean {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.lean, p.bite, p.rise);
             if with.iter().any(|w| w.0.starts_with("ring") || w.0.starts_with("top")) {
                 println!("   strings' ring at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.1, s.top)));
             }

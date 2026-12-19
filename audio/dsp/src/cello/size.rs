@@ -84,6 +84,13 @@ pub struct Playing {
     /// The weight a string wants: this times its impedance times the
     /// bow's speed over its place (as a share of the length that sounds).
     pub weight: f32,
+    /// How much more than that a heavier string wants, and a lighter one
+    /// less: the weight goes as well with the string's impedance over the
+    /// middle string's ([`Playing::even`]), to this power. (The least
+    /// weight that keeps a string to one slip a period goes with the
+    /// square of its impedance, the most only with its impedance: on
+    /// strings as far apart as a bass's, no one figure serves all four.)
+    pub lean: f32,
     /// A stroke starts with this many times the weight it goes on with.
     pub bite: f32,
     /// How long the bow takes to gather its speed after a turn: this many
@@ -250,6 +257,7 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.6,
+            lean: 0.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
@@ -343,6 +351,7 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.75,
+            lean: 0.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
@@ -427,6 +436,7 @@ impl Size {
             plain: 2.4,
             place: 0.105,
             weight: 0.85,
+            lean: 0.0,
             bite: 1.4,
             rise: 0.7,
             even: 0.67,
@@ -526,6 +536,7 @@ impl Size {
             plain: 2.4,
             place: 0.085,
             weight: 1.2,
+            lean: 0.0,
             bite: 1.4,
             rise: 0.7,
             even: 1.83,
@@ -555,6 +566,14 @@ impl Size {
     /// The wave impedance of `string` (kg/s).
     pub fn z(&self, string: usize) -> f32 {
         self.strings.get(string).map_or(1.0, |s| s.z)
+    }
+
+    /// The weight its player gives `string`, as the figure that is
+    /// multiplied by the string's impedance and the bow's speed over its
+    /// place ([`Playing::weight`], leant by [`Playing::lean`]).
+    pub fn wants(&self, string: usize) -> f32 {
+        let p = &self.player;
+        p.weight * (self.z(string) / p.even).powf(p.lean)
     }
 
     /// The angle of a bow level on string `string` (lowest 0; between

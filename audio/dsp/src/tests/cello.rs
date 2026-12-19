@@ -91,12 +91,12 @@ impl Of {
 
     /// A plain bow on `string` stopped `up` semitones: at the size's
     /// plain speed and place, with the weight the string wants there
-    /// (a third more than its player's ordinary weight times its
-    /// impedance times the bow's speed over its place, the place a share
-    /// of the length that sounds).
+    /// (a third more than its player's ordinary weight for that string,
+    /// times its impedance times the bow's speed over its place, the place
+    /// a share of the length that sounds).
     fn plain(&self, string: usize, up: f32) -> Bow {
         let (speed, place) = (self.speed(0.25), self.place(0.105));
-        let heavy = self.size.player.weight / Size::CELLO.player.weight;
+        let heavy = self.size.wants(string) / Size::CELLO.wants(string);
         let weight = 1.1 * heavy * self.size.z(string) * speed * 2f32.powf(-up / 12.0) / place;
         self.bow(string as f32, weight, speed, place)
     }

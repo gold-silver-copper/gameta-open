@@ -548,7 +548,7 @@ impl Cellist {
                 } else {
                     2f32.powf(-(a.pitch - open.get(s).copied().unwrap_or(a.pitch)) / 12.0)
                 };
-                let press = how.weight * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
+                let press = size.wants(s) * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
                 let on = a.at;
                 if k == 0 {
                     let bite = press * (how.bite + 0.3 * a.accent);
