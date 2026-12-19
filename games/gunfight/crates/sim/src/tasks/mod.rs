@@ -305,6 +305,15 @@ pub fn hands(world: &mut World) {
     }
 }
 
+/// Queue a manual rack after firing a pump shotgun, unless the hands are
+/// already busy or have another task queued.
+pub(crate) fn queue_rack(world: &mut World, person: PersonId) {
+    let k = world.hands.get_mut(person);
+    if k.doing.is_none() && k.next.is_empty() {
+        k.next.push(Task::Rack);
+    }
+}
+
 /// The tasks `act` asks for, queued; none when the hands can't do it now.
 fn begin(world: &mut World, person: PersonId, act: Act) {
     let held = items::in_hands(&world.items, person);

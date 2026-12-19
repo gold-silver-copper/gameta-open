@@ -534,6 +534,13 @@ fn readout(
         } else {
             let _ = write!(hands, "  {} LOOSE", l.spare_rounds);
         }
+        if !l.chambered
+            && l.magazine.is_some_and(|(n, _)| n > 0)
+            && !gunfight_sim::tasks::busy(world, player)
+        {
+            let key = crate::bindings::shown(crate::bindings::Action::Rack);
+            lines.push((format!("NOT CHAMBERED - [{key}] RACK"), BRASS));
+        }
         let condition = gunfight_sim::weapon::condition(world, l.gun);
         if condition < 0.7 {
             let key = crate::bindings::shown(crate::bindings::Action::Rack);
