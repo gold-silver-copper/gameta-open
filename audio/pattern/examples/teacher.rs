@@ -326,7 +326,8 @@ fn jump(v: &mut [f32], ch: usize, at: usize, size: f32) {
 fn rates(mono: &[f32], clean: &[Tick], secs: &[Sec], rate: f32) -> Vec<(f32, [usize; 4])> {
     let mut places: Vec<(usize, bool)> = Vec::new();
     let (mut at, mut seed) = ((0.25 * rate) as usize, 12_345u32);
-    while at + (0.2 * rate) as usize < mono.len() {
+    let room = (0.2 * rate) as usize;
+    while at + room < mono.len() {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         let place = at + (seed >> 8) as usize % (0.1 * rate) as usize;
         let near = clean.iter().any(|t| t.at.abs_diff(place) < (0.05 * rate) as usize);

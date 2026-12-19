@@ -1240,7 +1240,10 @@ mod tests {
         // of its top.)
         assert!((crest_at(&plain, 1.0) - crest(&plain)).abs() < 0.01);
         let half = peak_at(&tone, 0.5);
-        assert!((half / 0.25 - 0.7071).abs() < 0.01, "{half}");
+        assert!(
+            (half / 0.25 - std::f32::consts::FRAC_1_SQRT_2).abs() < 0.01,
+            "{half}"
+        );
         assert_eq!(peak_at(&scaled(&tone, 0.0), 0.5), 0.0);
     }
 
