@@ -1293,14 +1293,53 @@ impl Cutter<'_> {
         Ok(())
     }
 
+    /// A bar of a round played another way, two times in five: thinned
+    /// (its off sixteenths that hold no drum left to ring), busier (every
+    /// drum struck again on the sixteenth after it, where no drum is), or
+    /// its first half twice. What a slice or two moved does not do: the
+    /// bar's strokes fall differently, so it is heard as another bar.
+    fn played(&self, bar: &mut Bar, at: i64) -> Result<(), Refused> {
+        let old = bar.clone();
+        let cell = |i: usize| old.get(i).copied().unwrap_or(0);
+        let ways = [(0u8, 3), (1, 1), (2, 1), (3, 1)];
+        match *self.t.pick(D::Ops, self.salt + at, &ways)? {
+            1 => {
+                let rings = (0..16 * self.bars).find(|s| self.label(*s).is_none());
+                for k in (1..16).step_by(2).filter(|k| !self.strong(cell(*k))) {
+                    if let (Some(slot), Some(q)) = (bar.get_mut(k), rings) {
+                        *slot = q;
+                    }
+                }
+            }
+            2 => {
+                for k in (0..15).filter(|k| self.strong(cell(*k)) && !self.strong(cell(k + 1))) {
+                    if let Some(slot) = bar.get_mut(k + 1) {
+                        *slot = cell(k);
+                    }
+                }
+            }
+            3 => {
+                for k in 8..16 {
+                    if let Some(slot) = bar.get_mut(k) {
+                        *slot = cell(k - 8);
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// The sentence of `call` and `answer` as it comes round inside a
     /// section, its third to its eighth time (the first two are the
     /// statement: left as they were written): the call with a drum put or
     /// doubled somewhere else each time; the answer answering with one
     /// thing more, another each time; the third the call with a beat
-    /// borrowed from another place and a swap or a doubling; the ending
-    /// drawn again, half a phrase's and a phrase's in turn. So a bar the
-    /// editor leaves alone is not the bar it was four or eight bars ago.
+    /// borrowed from another place and a swap or a doubling; each of the
+    /// three now and then played another way ([`Cutter::played`]); the
+    /// ending drawn again, half a phrase's and a phrase's in turn. So a
+    /// bar the editor leaves alone is not the bar it was four or eight
+    /// bars ago.
     fn rounds(&self, call: &Bar, answer: &Bar) -> Result<Vec<[Bar; 4]>, Refused> {
         let further = [
             (Op::Swap, 1),
@@ -1316,10 +1355,14 @@ impl Cutter<'_> {
             self.rework(&mut c, &[(Op::Put, 2), (Op::Double, 1)], 1, at)?;
             let mut a = answer.clone();
             self.rework(&mut a, &further, 1, at + 50)?;
-            self.differ(&mut a, &c, at + 90)?;
             let mut third = c.clone();
             self.rework(&mut third, &[(Op::Borrow, 1)], 1, at + 100)?;
             self.rework(&mut third, &[(Op::Swap, 1), (Op::Double, 1)], 1, at + 150)?;
+            // (The third from the call as written; then each its own way.)
+            self.played(&mut c, at + 20)?;
+            self.played(&mut a, at + 70)?;
+            self.played(&mut third, at + 170)?;
+            self.differ(&mut a, &c, at + 90)?;
             self.differ(&mut third, &c, at + 190)?;
             let half = s.rem_euclid(2) == 0;
             let mut end = if half { c.clone() } else { a.clone() };
