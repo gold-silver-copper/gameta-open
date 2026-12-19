@@ -3442,6 +3442,11 @@ fn form(
     // is as many times it as the song asked for is.)
     let times = length.of_usual();
     let bars_of = |seconds: f64| (seconds * times * f64::from(bpm) / 240.0) as i64;
+    // (A short song's sections may be halved down to four bars to fit it;
+    // a long one may have as many more builds, teases and breakdowns.)
+    let short = times < 1.0;
+    let least = if short { 8 } else { 16 };
+    let more_of = (times.ceil() as i32).max(1);
     let hard = |s: Sec| s.heat().is_some();
     let opening = *t.pick(D::Opening, 0, world.openings())?;
     // (The `j`th thing put in: one the song has not had, while there is
@@ -3488,7 +3493,7 @@ fn form(
         as_played(&mut rows);
         let extra = i64::from(t.chance(D::Finale, here(world, 0), 0.3));
         let mut put = 0;
-        for j in 0..8 {
+        for j in 0..8 * i64::from(more_of) {
             let enough = total(&rows) > bars_of(156.0);
             if enough && put >= extra {
                 break;
@@ -3531,7 +3536,7 @@ fn form(
         // is halved.)
         while total(&rows) + 4 > bars_of(238.0) {
             let long = (rows.iter_mut().skip(1))
-                .filter(|r| r.1 >= 12 && r.0 != Sec::Finale)
+                .filter(|r| r.1 >= least.min(12) && r.0 != Sec::Finale)
                 .last();
             let Some(long) = long else {
                 break;
@@ -3558,7 +3563,7 @@ fn form(
     // (Its length drawn from 165 to 235 s: the old app's reached 285, the
     // song law's ceiling is 245.)
     let want = bars_of(t.range(D::Length, here(world, 0), 165.0, 235.0));
-    for j in 0..6 {
+    for j in 0..6 * i64::from(more_of) {
         if total(&rows) + 20 >= want {
             break;
         }
@@ -3576,6 +3581,16 @@ fn form(
         };
         long.1 /= 2;
     }
+    // (A song asked shorter than its archetype is loses what stands last
+    // before its finale and what leads into it, a section at a time: it
+    // keeps how it opens, its first hard section and its ending.)
+    while short && total(&rows) > want + 8 {
+        let at = before_finale(&rows);
+        if at <= 3 {
+            break;
+        }
+        rows.remove(at - 1);
+    }
     // What is left out: a build that leads nowhere hard, more than two
     // builds, more than two teases or three breakdowns, a rise with no
     // hole after it or a hole with no rise before, a section after one of
@@ -3588,15 +3603,15 @@ fn form(
         let over = match row.0 {
             Sec::Build => {
                 builds += 1;
-                builds > 2 || !next.is_some_and(hard)
+                builds > 2 * more_of || !next.is_some_and(hard)
             }
             Sec::Tease => {
                 teases += 1;
-                teases > 2
+                teases > 2 * more_of
             }
             Sec::Breakdown => {
                 breakdowns += 1;
-                breakdowns > 3
+                breakdowns > 3 * more_of
             }
             Sec::Rise => next != Some(Sec::Hole),
             Sec::Hole => kept.last().map(|r| r.0) != Some(Sec::Rise),
@@ -3640,7 +3655,7 @@ fn form(
     }
     while total(&kept) + 4 > bars_of(238.0) {
         let long = (kept.iter_mut().skip(1))
-            .filter(|r| r.1 >= 16 && r.0 != Sec::Finale)
+            .filter(|r| r.1 >= least && r.0 != Sec::Finale)
             .last();
         let Some(long) = long else {
             break;
