@@ -2793,6 +2793,60 @@ impl Sec {
     }
 }
 
+/// How far under the hard section before it a half time breathes, and how
+/// far under the section it leads to a build starts (with its own level)
+/// and ends (dB into the master).
+const BREATH: f32 = 2.5;
+const BUILD: (f32, f32) = (2.5, 2.0);
+
+/// Each section's level into the master where it starts and where it ends
+/// (dB): the song's arc, as deep as the world's ([`World::arc`]). The
+/// finale (the last hard section, where a form has none) goes in at 0 and
+/// every hard section before it under that, the first by the most and the
+/// rest climbing to it by where they start, so the first drop is not the
+/// loudest thing and the last is. The quiet sections keep their own level
+/// (the world's share `quiet` of it) under the hard ones of their time; a
+/// breakdown goes further down; a half time breathes under what it
+/// follows; a build falls away under the section it leads to and rises to
+/// short of it, so that section still arrives.
+fn arc(secs: &[Section<Sec>], quiet: f32, deep: world::Arc) -> Vec<(f32, f32)> {
+    let fights = |s: &Section<Sec>| s.kind.heat().is_some();
+    let bar = |s: &Section<Sec>| s.span.from().to_f64() as f32;
+    // The top: the finale, or the last section the breaks fight in.
+    let top = (secs.iter().find(|s| s.kind == Sec::Finale))
+        .or_else(|| secs.iter().rfind(|s| fights(s)))
+        .map(bar);
+    let first = secs.iter().find(|s| fights(s)).map(bar);
+    let under = |at: f32| match (first, top) {
+        (Some(first), Some(top)) if at < top => {
+            let along = ((at - first) / (top - first).max(1.0)).clamp(0.0, 1.0);
+            -(deep.first + (deep.last - deep.first) * along)
+        }
+        _ => 0.0,
+    };
+    let own = |s: &Section<Sec>| {
+        let at = under(bar(s));
+        match s.kind {
+            Sec::Half => at - BREATH,
+            Sec::Breakdown => s.kind.level() * quiet + at - deep.down,
+            _ => s.kind.level() * quiet + at,
+        }
+    };
+    (secs.iter().enumerate())
+        .map(|(k, s)| match (s.kind, secs.get(k + 1)) {
+            (Sec::Build, Some(next)) => {
+                let to = own(next);
+                (
+                    to + Sec::Build.level() * quiet - BUILD.0,
+                    to - BUILD.1,
+                )
+            }
+            (Sec::Build, None) => (own(s), under(bar(s))),
+            _ => (own(s), own(s)),
+        })
+        .collect()
+}
+
 /// The song as the form owns it, on the contrast's harmony.
 struct Plan {
     bpm: u32,
@@ -6056,17 +6110,18 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // his exports by `examples/ears.rs`: his quiet sections sit 5 to 7 LU
     // under his drops.)
     let mut level = Line::new();
-    for s in &p.secs {
+    let arc = arc(&p.secs, world.levels().quiet, world.arc());
+    for (s, (from, to)) in p.secs.iter().zip(arc) {
         step(
             &mut level,
             s.span.from(),
-            s.kind.level() * world.levels().quiet + world.trim(),
+            from + world.trim(),
             Q::ratio::<1, 64>(),
         )?;
         // (A build rises through its bars: held at its own level it lost 3
         // to 4 dB bar by bar as its barrages took the break away.)
-        if s.kind == Sec::Build {
-            level.to(s.span.to().minus(Q::ratio::<1, 64>())?, world.trim())?;
+        if to.to_bits() != from.to_bits() {
+            level.to(s.span.to().minus(Q::ratio::<1, 64>())?, to + world.trim())?;
         }
     }
     // (A cut is dead silence: the room's return is shut through it too, so
