@@ -10,8 +10,8 @@
 //!
 //! - the ear: a [`Listener`] reads the level of each of the pair and of
 //!   their sum in the band where they overlap ([`BAND`]), and so what the
-//!   sum loses ([`Reading`]); a [`Lock`] reads one tone's level, phase and
-//!   tuning against a note;
+//!   sum loses ([`Reading`]); a [`Lock`] reads one tone's level and phase
+//!   against a note;
 //! - a sub struck where the kick's tail is ([`start_phase`],
 //!   [`start_delay`], [`Lock::start`]), from what is known of the kick's
 //!   sweep ([`Sweep`]) or from what a lock hears of it;
@@ -19,8 +19,8 @@
 //!   and let back as the body falls;
 //! - a [`Split`]: the kick keeps what is over a [`Crossover`] and the sub
 //!   what is under it, while both sound;
-//! - the kick's tuning read against the bar's note ([`Lock::cents`],
-//!   [`Sweep::cents`]).
+//! - the kick's tuning read against the bar's note ([`Tuner`], and
+//!   [`Sweep::cents`] for a sweep that is known).
 //!
 //! [`LowEnd`] is the pair's place on a desk: the kick on one side, the sub
 //! on the other, one [`Cure`] chosen, and its ear on what comes out.
@@ -32,6 +32,7 @@
 //! start) or a kick with no bottom of its own (the split) has no such
 //! moment.
 
+use crate::combine::{Delayed, Dry};
 use crate::filter::Biquad;
 use crate::part::{Part, Table};
 use std::f64::consts::TAU;
@@ -387,16 +388,16 @@ pub fn start_delay(kick: &Sweep, age: f64, sub: &Sweep) -> f64 {
     (sub.settled() - kick.settled() - land * age.max(0.0)).rem_euclid(1.0) / land
 }
 
-/// A lock on one tone near a note: what a tuner does. The signal is turned
-/// against a sine and a cosine at the note and the two products smoothed
-/// over a swing of the note or two (a lock-in amplifier), which leaves the
-/// tone's level and how far its phase stands from the note's own; how fast
-/// that phase turns is how far the tone is off the note.
+/// A lock on one tone near a note. The signal is turned against a sine
+/// and a cosine at the note and the two products smoothed over a swing of
+/// the note or two (a lock-in amplifier), which leaves the tone's level
+/// and how far its phase stands from the note's own; how fast that phase
+/// turns is how far the tone is off the note.
 ///
-/// It reads what is loud: while the tone is within 30 dB of the loudest it
-/// has lately been its tuning is followed (over some 30 ms), and under
-/// that the last reading is kept, so after a kick has gone its reading is
-/// of where its tail was.
+/// It is for a tone that holds (a kick's tail once landed, a sub): while
+/// a tone falls away its smoothing still holds what the tone was, and its
+/// reading of the distance from the note runs short. A [`Tuner`] reads a
+/// falling tail's tuning.
 #[derive(Clone, Copy, Debug)]
 pub struct Lock {
     rate: f64,
@@ -491,20 +492,13 @@ impl Lock {
         self.turn = (self.turn + self.hz / self.rate).fract();
     }
 
-    /// How far the tone is from the note (Hz, sharp over 0).
+    /// How far a held tone is from the note (Hz, sharp over 0).
     pub fn off(&self) -> f64 {
         if self.spin.0 == 0.0 && self.spin.1 == 0.0 {
             0.0
         } else {
             self.spin.1.atan2(self.spin.0) * self.rate / TAU
         }
-    }
-
-    /// The tone's tuning against the note, in cents (sharp over 0): 0 for
-    /// a tail that settles on the note, 100 for one a semitone over it.
-    pub fn cents(&self) -> f32 {
-        let at = (self.hz + self.off()).max(1.0e-3);
-        (1200.0 * (at / self.hz).log2()) as f32
     }
 
     /// What the smoothing does to a tone as far off the note as this one
@@ -544,6 +538,106 @@ impl Lock {
         self.turn = 0.0;
         (self.i, self.q) = ([0.0; 2], [0.0; 2]);
         (self.was, self.spin, self.top) = ((0.0, 0.0), (0.0, 0.0), 0.0);
+    }
+}
+
+/// A tuner for a kick's tail: where it is against a note, in cents. It
+/// times the swings of the signal in [`BAND`], from each upward crossing
+/// of zero to the next (placed between samples), and reads the last two
+/// or so. A tone that falls away crosses zero where it did at full level,
+/// and so does one driven into a square, so the reading is the tail's
+/// own; and it is of what is loud: under 30 dB from the loudest the tail
+/// has lately been the last reading is kept, so after a kick has gone its
+/// reading is of where its tail was as it went.
+#[derive(Clone, Copy, Debug)]
+pub struct Tuner {
+    rate: f64,
+    band: Band,
+    level: Level,
+    /// The loudest the tail has lately been (power), fading.
+    top: f64,
+    top_c: f64,
+    /// The band's last sample, and the samples since its last upward
+    /// crossing (none yet: under 0).
+    last: f32,
+    since: f64,
+    /// The reading (Hz; 0 before the first).
+    hz: f64,
+}
+
+impl Tuner {
+    /// How far under its loudest the tail is still read (power): 30 dB.
+    const HEARD: f64 = 1.0e-3;
+    /// The notes it reads (Hz): a swing shorter or longer is no swing.
+    const NOTES: (f64, f64) = (20.0, 400.0);
+
+    pub fn new(rate: f32) -> Tuner {
+        let rate = crate::rate(rate);
+        Tuner {
+            rate: f64::from(rate),
+            band: Band::new(rate),
+            level: Level::new(rate, 0.008),
+            top: 0.0,
+            top_c: pole(rate, 0.5),
+            last: 0.0,
+            since: -1.0,
+            hz: 0.0,
+        }
+    }
+
+    /// One sample heard.
+    pub fn hear(&mut self, x: f32) {
+        let y = self.band.run(x);
+        let power = self.level.hear(y);
+        self.top = power.max(self.top * (1.0 - self.top_c));
+        if self.top < GONE {
+            self.top = 0.0;
+        }
+        if self.last <= 0.0 && y > 0.0 {
+            // (Where between the two samples it crossed, as a part of one.)
+            let part = f64::from(-self.last) / (f64::from(y) - f64::from(self.last));
+            let swing = self.since + part;
+            let hz = self.rate / swing.max(1.0e-9);
+            let loud = power > Tuner::HEARD * self.top && power > LEAST;
+            if self.since >= 0.0 && loud && hz > Tuner::NOTES.0 && hz < Tuner::NOTES.1 {
+                self.hz = if self.hz > 0.0 {
+                    self.hz + 0.5 * (hz - self.hz)
+                } else {
+                    hz
+                };
+            }
+            self.since = 1.0 - part;
+        } else if self.since >= 0.0 {
+            self.since += 1.0;
+            // (Long past any swing: the next crossing starts afresh.)
+            if self.since > self.rate {
+                self.since = -1.0;
+            }
+        }
+        self.last = y;
+    }
+
+    /// Where the tail is (Hz): 0 before any has been read.
+    pub fn hz(&self) -> f64 {
+        self.hz
+    }
+
+    /// The tail's tuning against `note` Hz, in cents (sharp over 0): 0
+    /// for a tail that settles on the note, 100 for one a semitone over
+    /// it. 0 before any tail has been read.
+    pub fn cents(&self, note: f32) -> f32 {
+        if self.hz > 0.0 && note.is_finite() && note > 0.0 {
+            (1200.0 * (self.hz / f64::from(note)).log2()) as f32
+        } else {
+            0.0
+        }
+    }
+
+    /// Forgets what it heard.
+    pub fn reset(&mut self) {
+        self.band.reset();
+        self.level.reset();
+        (self.top, self.last, self.since, self.hz) = (0.0, 0.0, -1.0, 0.0);
     }
 }
 
@@ -976,4 +1070,14 @@ impl Part for LowEnd {
     }
 }
 
-crate::restore_copy!(Band, Listener, Lock, Duck, Crossover, Split, LowEnd);
+/// (With no cure on it the pair passes as it came, so its dry twin is its
+/// input.)
+impl Dry for LowEnd {
+    type Twin = Delayed<LowEnd>;
+
+    fn twin(&self) -> Delayed<LowEnd> {
+        Delayed::default()
+    }
+}
+
+crate::restore_copy!(Band, Listener, Lock, Tuner, Duck, Crossover, Split, LowEnd);

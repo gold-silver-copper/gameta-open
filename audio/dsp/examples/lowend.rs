@@ -14,7 +14,9 @@
 //! half a turn from where the kick's tail is).
 
 use dsp::Part;
-use dsp::lowend::{Band, Cure, Listener, Lock, LowEnd, Reading, Sweep, start_delay, start_phase};
+use dsp::lowend::{
+    Band, Cure, Listener, Lock, LowEnd, Reading, Sweep, Tuner, start_delay, start_phase,
+};
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -320,26 +322,26 @@ fn listener() {
 }
 
 /// Where each kick's tail is against its note: by its sweep's closed form
-/// and by a lock that hears it.
+/// and by a tuner that hears it.
 fn tuning() {
     println!("\nThe kick's tuning against its note (55 Hz), cents sharp:");
     println!(
-        "  {:>16} {:>9} {:>9} {:>11} {:>10} {:>12} {:>12}",
-        "kick", "at 87 ms", "at 173", "5 cents by", "lock hears", "a 16th long", "a semitone up"
+        "  {:>16} {:>9} {:>9} {:>11} {:>11} {:>12} {:>13}",
+        "kick", "at 87 ms", "at 173", "5 cents by", "tuner hears", "a 16th long", "a semitone up"
     );
     for k in &SOUNDS {
         let sweep = kick_sweep(k, NOTE, 0.0);
         let hear = |land: f32, written: f64| {
             let sweep = kick_sweep(k, land, 0.0);
-            let mut lock = Lock::new(RATE, NOTE);
+            let mut tuner = Tuner::new(RATE);
             for i in 0..(1.5 * f64::from(RATE)) as usize {
                 let t = i as f64 / f64::from(RATE);
-                lock.hear(kick_at(k, &sweep, written, t));
+                tuner.hear(kick_at(k, &sweep, written, t));
             }
-            lock.cents()
+            tuner.cents(NOTE)
         };
         println!(
-            "  {:>16} {:>9.1} {:>9.1} {:>8.0} ms {:>10.1} {:>12.1} {:>12.1}",
+            "  {:>16} {:>9.1} {:>9.1} {:>8.0} ms {:>11.1} {:>12.1} {:>13.1}",
             k.name,
             sweep.cents(EIGHTH / 2.0),
             sweep.cents(EIGHTH),
@@ -447,6 +449,11 @@ fn cost() {
     timed("lock alone", &mut |k, _| {
         lock.hear(k);
         lock.level()
+    });
+    let mut tuner = Tuner::new(RATE);
+    timed("tuner alone", &mut |k, _| {
+        tuner.hear(k);
+        tuner.hz() as f32
     });
 }
 

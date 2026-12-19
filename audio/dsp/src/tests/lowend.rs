@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::lowend::{
-    Crossover, Cure, Duck, Listener, Lock, LowEnd, Split, Sweep, start_delay, start_phase,
+    Crossover, Cure, Duck, Listener, Lock, LowEnd, Split, Sweep, Tuner, start_delay, start_phase,
 };
 use crate::{Biquad, Part};
 use std::f32::consts::FRAC_1_SQRT_2;
@@ -157,7 +157,7 @@ fn lowend_the_same_input_gives_the_same_output() {
 #[test]
 fn lowend_nothing_allocates_once_it_is_made() {
     let mut lows = CURES.map(|cure| LowEnd::with(RATE, cure));
-    let mut lock = Lock::new(RATE, 55.0);
+    let (mut lock, mut tuner) = (Lock::new(RATE, 55.0), Tuner::new(RATE));
     let mut ear = Listener::new(RATE);
     let (mut duck, mut split) = (Duck::new(RATE), Split::new(RATE, 110.0));
     let (kick, hum) = (kick_onto(55.0, 0.2), hum_onto(55.0, 0.0));
@@ -176,10 +176,11 @@ fn lowend_nothing_allocates_once_it_is_made() {
                 sum += a + b + low.heard().over_powers() + low.ducked();
             }
             lock.hear(k);
+            tuner.hear(k);
             ear.hear(k, s);
             sum += duck.run(k, s) + split.run(k, s).0;
             if i.is_multiple_of(1000) {
-                sum += lock.cents() + lock.phase() + lock.level() + lock.start(&hum);
+                sum += tuner.cents(55.0) + lock.phase() + lock.level() + lock.start(&hum);
                 sum += start_phase(&kick, t, &hum) + start_delay(&kick, t, &hum) as f32;
                 sum += ear.reading().apart() + ear.reading().under_step();
             }
@@ -201,7 +202,7 @@ fn lowend_wild_input_and_settings_give_finite_output() {
         let mut lock = Lock::new(rate, rand.wild(30.0, 120.0));
         let (mut duck, mut split) = (Duck::new(rate), Split::new(rate, rand.wild(40.0, 400.0)));
         let mut cross = Crossover::new(rate, rand.wild(40.0, 400.0));
-        let mut ear = Listener::new(rate);
+        let (mut ear, mut tuner) = (Listener::new(rate), Tuner::new(rate));
         for i in 0..40_000u32 {
             if i.is_multiple_of(400) {
                 let mut wild = || rand.wild(0.0, 3.0);
@@ -220,10 +221,12 @@ fn lowend_wild_input_and_settings_give_finite_output() {
             let (c, d) = split.run(k, s);
             let (e, f) = cross.run(k);
             lock.hear(k);
+            tuner.hear(s);
             ear.hear(k, s);
             let (heard, read) = (low.heard(), ear.reading());
             assert_finite(&[a, b, c, d, e, f, duck.run(k, s), duck.gain(), low.ducked()]);
-            assert_finite(&[lock.cents(), lock.phase(), lock.level(), split.apart()]);
+            assert_finite(&[lock.off() as f32, lock.phase(), lock.level(), split.apart()]);
+            assert_finite(&[tuner.cents(k), tuner.hz() as f32]);
             for r in [heard, read] {
                 assert_finite(&[r.over_powers(), r.under_step(), r.over_louder(), r.apart()]);
             }
@@ -421,7 +424,8 @@ fn lowend_a_lock_reads_a_tones_level_and_phase() {
 
 /// The tuning reading: a kick whose tail settles on the note reads 0
 /// cents, one a semitone over it 100, one under it -100, each within 4,
-/// read after the kick has gone.
+/// read after the kick has gone, however fast it fell; and a tone that
+/// holds reads the same.
 #[test]
 fn lowend_the_tuning_reading_is_the_tails_distance_from_the_note_in_cents() {
     for rate in RATES {
@@ -433,15 +437,18 @@ fn lowend_the_tuning_reading_is_the_tails_distance_from_the_note_in_cents() {
                     tau: 0.015,
                     turn: 0.1,
                 };
-                let mut lock = Lock::new(rate, note);
-                for x in kick(rate, &sweep, 0.0, (0.3, 0.05), rate as usize) {
-                    lock.hear(x);
+                for fall in [0.02f32, 0.05, 0.3] {
+                    let mut tuner = Tuner::new(rate);
+                    assert_eq!(tuner.cents(note), 0.0);
+                    for x in kick(rate, &sweep, 0.0, (0.3, fall), rate as usize) {
+                        tuner.hear(x);
+                    }
+                    let read = tuner.cents(note);
+                    assert!(
+                        (read - cents).abs() < 4.0,
+                        "{note} Hz at {rate}, falling over {fall}: {read} cents for {cents}"
+                    );
                 }
-                let read = lock.cents();
-                assert!(
-                    (read - cents).abs() < 4.0,
-                    "{note} Hz at {rate}: {read} cents for {cents}"
-                );
             }
         }
     }
