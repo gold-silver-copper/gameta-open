@@ -13,6 +13,7 @@ use std::marker::PhantomData;
 pub mod desk;
 mod effects;
 pub mod record;
+pub mod stage;
 
 pub use effects::{
     Amp, Band, BandPass, Chorus, Compressor, Crush, Drive, DriveDry, Ducker, Dust, Echo, Ensemble,
