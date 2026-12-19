@@ -175,7 +175,7 @@ fn head() {
             .iter()
             .map(|speed| {
                 let given = format.gap_loss(*speed);
-                if given > 0.4 * rate {
+                if given > 0.25 * rate {
                     return format!("x{speed}: {given:.0} / over the band");
                 }
                 let whole = through(&head, rate, 300.0 * speed, *speed, 0.2);
@@ -305,7 +305,8 @@ fn wow() {
         let peak = 100.0 * sway.iter().fold(0.0f32, |m, s| m.max(s.abs()));
         let power = sway.iter().map(|s| s * s).sum::<f32>() / sway.len().max(1) as f32;
         let rms = 100.0 * power.sqrt();
-        let (at, _) = (1..=300)
+        // (From 0.3 Hz: under it is the tone's own slow beat with the rate.)
+        let (at, _) = (6..=300)
             .map(|k| 0.05 * k as f32)
             .map(|f| (f, tone(&sway, middle, f)))
             .fold((0.0, 0.0), |best, now| if now.1 > best.1 { now } else { best });
