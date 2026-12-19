@@ -321,8 +321,9 @@ pub struct Read {
 }
 
 /// A transport: a motor, what it turns, and where that has pulled the tape
-/// or the groove to. Made at rest with the power cut.
-#[derive(Clone, Debug)]
+/// or the groove to. Made at rest with the power cut. Small and plain: a
+/// play of a deck may carry one of its own.
+#[derive(Clone, Copy, Debug)]
 pub struct Transport {
     drive: Drive,
     flaws: Flaws,
