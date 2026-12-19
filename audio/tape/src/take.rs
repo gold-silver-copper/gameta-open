@@ -450,7 +450,8 @@ impl Default for Edges {
 /// stroke's head is windowed away. A cloud made [`Cloud::struck`] keeps
 /// it: the first grain of each stroke is open from its start and gives
 /// way to the grains after it as they come in, so the stroke is at its
-/// level from its first frame and its own attack is its edge.
+/// level from its first frame and its own attack is its edge. That grain
+/// is not sprayed: it reads from where the stroke's head is.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cloud {
     size: f32,
