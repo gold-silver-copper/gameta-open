@@ -1258,6 +1258,29 @@ fn a_bowed_rows_open_strings_ring_on() {
     }
 }
 
+/// A bow may say which string it plays on: on every bowed row an open
+/// string asked for rings on after its note, three times and more what the
+/// same pitch leaves played as ever (stopped, on the string below).
+#[test]
+fn a_bow_on_an_open_string_leaves_it_ringing() {
+    use crate::node::{Bow, Strings, bowed};
+    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
+    for preset in bowed::PRESETS {
+        let row = Strings::new(*preset);
+        let open = preset.patch.strings[2];
+        let left = |hit: Bow| {
+            let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, hit)));
+            rms(&side(&play(&song, ms(1.4)), ms(1.0), ms(1.4)))
+        };
+        let (rings, stops) = (left(Bow::at(open).on(2)), left(Bow::at(open)));
+        assert!(
+            rings > 3.0 * stops,
+            "{}: {rings} on the open string, {stops} stopped",
+            preset.name
+        );
+    }
+}
+
 #[test]
 fn every_pitched_modelled_row_keeps_the_laws() {
     rows_laws(crate::node::modelled::PITCHED.iter().map(|m| {

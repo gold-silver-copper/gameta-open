@@ -1044,6 +1044,89 @@ fn the_open_strings_ring_with_a_note_that_shares_a_partial() {
     }
 }
 
+/// A string sounds one note, and a player may say which string
+/// ([`Bowed::on_string`]). On every size: an open string that is asked for
+/// rings on when its bow has gone, three times and more what the same
+/// pitch leaves stopped on the string below; what still rings on a string
+/// stops when the next note is played on that string, and goes on when the
+/// next is played on another; and a note that is not on the string asked
+/// for is played as ever, sample for sample.
+#[test]
+fn a_string_sounds_one_note_and_an_open_string_asked_for_rings_on() {
+    for (name, patch) in FAMILY {
+        let patch = still(patch);
+        let open = patch.strings[2];
+        let left = |asked: Option<usize>| {
+            let mut strings = Bowed::new(R, patch, 7);
+            strings.on_string(asked);
+            strings.play(Bowing::Long, hz(open), 0.7, (0.5 * R) as u64, None);
+            let x = take((1.4 * R) as usize, || strings.strings());
+            rms(span(&x, 1.0, 1.4))
+        };
+        let (rings, stops) = (left(Some(2)), left(None));
+        assert!(rings > 3.0 * stops, "{name}: {rings} open, {stops} stopped");
+
+        // A note on the third string, let go; then one on the same string,
+        // or one on the lowest: what is left of the first.
+        let first = open + 3.0;
+        let after = |next: f32| {
+            let mut strings = Bowed::new(R, patch, 7);
+            strings.play(Bowing::Long, hz(first), 0.7, (0.3 * R) as u64, None);
+            let mut x = take((0.4 * R) as usize, || strings.strings());
+            strings.play(Bowing::Long, hz(next), 0.7, (0.5 * R) as u64, None);
+            x.extend(take((0.5 * R) as usize, || strings.strings()));
+            tone(span(&x, 0.5, 0.8), R, hz(first))
+        };
+        let (same, other) = (after(open + 5.0), after(patch.strings[0] + 2.0));
+        assert!(same < 0.3 * other, "{name}: {same} left under its own string's next note, {other} under another's");
+
+        let plays = |asked: Option<usize>| {
+            let mut strings = Bowed::new(R, patch, 7);
+            strings.on_string(asked);
+            strings.play(Bowing::Long, hz(open + 3.0), 0.7, (0.3 * R) as u64, None);
+            take((0.4 * R) as usize, || strings.strings())
+        };
+        assert_eq!(plays(Some(3)), plays(None), "{name}: a string the note is not on");
+    }
+}
+
+/// How bright a stroke is follows the patch: on every size, with the edge
+/// up ([`BowedPatch::edge`]) a hard stroke is brighter against a soft one
+/// than the model's own makes it (what is over the note's eighth harmonic,
+/// as the body gives it); with each lower string duller
+/// ([`BowedPatch::dull`]) a note on the lowest string loses of its top; and
+/// a stopped string let go rings less long where the patch says a hand
+/// moves on ([`BowedPatch::rings`]).
+#[test]
+fn a_patch_says_how_bright_hard_strokes_and_how_dull_low_strings_are() {
+    for (name, patch) in FAMILY {
+        let patch = still(patch);
+        let at = patch.range().0 + 16.0;
+        let top = |patch: BowedPatch, at: f32, vel: f32| {
+            let (_, air) = note(patch, Bowing::Long, at, vel, 1.0, 1.0);
+            share_above(span(&air, 0.4, 0.9), 8.0 * hz(at))
+        };
+        let gap = |edge: f32| {
+            let patch = BowedPatch { edge, ..patch };
+            top(patch, at, 0.9) / top(patch, at, 0.25).max(1e-12)
+        };
+        let (own, edged) = (gap(1.0), gap(2.5));
+        assert!(edged > 1.5 * own, "{name}: hard over soft {edged} with the edge up, {own} without");
+
+        let low = patch.range().0 + 3.0;
+        let dulled = |dull: f32| top(BowedPatch { dull, edge: 2.0, ..patch }, low, 0.7);
+        let (alike, apart) = (dulled(0.92), dulled(0.6));
+        assert!(apart < 0.8 * alike, "{name}: the lowest string's top {apart} duller, {alike} alike");
+
+        let rung = |rings: f32| {
+            let (bridge, _) = note(BowedPatch { rings, ..patch }, Bowing::Long, at, 0.7, 0.4, 1.0);
+            rms(span(&bridge, 0.6, 0.9))
+        };
+        let (long, short) = (rung(1.0), rung(0.3));
+        assert!(short < 0.5 * long, "{name}: {short} left with a hand moving on, {long} with it down");
+    }
+}
+
 /// Every player has a vibrato of their own: two violins (two seeds) on
 /// one held note rock it each at their own speed and place in the
 /// turn, so the pitch of the one does not follow the other's (their
