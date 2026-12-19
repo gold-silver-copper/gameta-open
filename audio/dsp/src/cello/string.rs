@@ -1,0 +1,459 @@
+//! One string of the cello: the waves on it, and what touches it.
+//!
+//! The string is two lines of velocity waves, one running from the bridge
+//! to the nut and one back, each a sample of travel a place. Whatever
+//! touches the string (the bow's hair, a finger) is a point somewhere along
+//! it that reads how fast the string moves there and pushes on it: a push of
+//! force F sends F / 2Z out both ways, Z the string's wave impedance. A
+//! point between two places reads both and pushes on both, in the same
+//! shares, so no point makes or loses energy by where it stands; and a
+//! point may move (a finger rocking, a hand shifting) or come and go (a
+//! finger landing, lifting) while the string sounds.
+//!
+//! A finger is a damper to the fingerboard: pressed hard it holds the
+//! string still and the string ends there, its far side dead; laid on
+//! lightly it stills only the partials that move where it lies (a
+//! harmonic). The bow is friction ([`super::friction`]). The string also
+//! twists under the bow: the twist runs off both ways much faster than the
+//! string's own waves and comes back from the bridge and the finger, most
+//! of it lost on the way.
+//!
+//! At the bridge the string meets the body: what arrives there has first
+//! lost what a string loses going its length and back (more of its high
+//! partials than its low), and been spread by the string's stiffness; the
+//! bridge then moves as the body lets it, and the wave goes back the other
+//! way up, less that motion.
+
+use super::friction::friction;
+use crate::noise::White;
+use std::f32::consts::TAU;
+
+/// The allpasses that make the string stiff.
+const STIFF: usize = 4;
+/// Fingers a string may have on it at once (one landing as one lifts).
+pub const STOPS: usize = 2;
+/// What a nut gives back of a wave.
+const NUT: f32 = 0.998;
+/// A finger pressed as hard as a finger presses: its damping over twice
+/// the string's impedance. (A wave comes back from it 97 parts in 100.)
+const FIRM: f32 = 32.0;
+/// How wide a fingertip is, in samples of travel at the model's rate, and
+/// what the far side of it damps (over twice the impedance: 1 takes the
+/// most a damper takes).
+const PAD: f32 = 2.0;
+const PAD_DAMP: f32 = 1.0;
+/// The twist: its wave impedance (at the string's surface) over the
+/// string's own, how many times faster it runs, and what comes back of it
+/// from an end.
+const TWIST_Z: f32 = 2.5;
+const TWIST_FAST: f32 = 5.0;
+const TWIST_BACK: f32 = 0.9;
+/// How uneven the rosin is: sliding friction wanders by this share.
+const GRIT: f32 = 0.06;
+
+/// A line of waves: the last values pushed, each a sample further on.
+#[derive(Clone)]
+struct Line {
+    buf: Vec<f32>,
+    mask: usize,
+    at: usize,
+}
+
+impl Line {
+    fn new(len: usize) -> Line {
+        let n = len.max(8).next_power_of_two();
+        Line {
+            buf: vec![0.0; n],
+            mask: n - 1,
+            at: 0,
+        }
+    }
+
+    fn push(&mut self, x: f32) {
+        self.at = (self.at + 1) & self.mask;
+        if let Some(s) = self.buf.get_mut(self.at) {
+            *s = if x.is_finite() { x } else { 0.0 };
+        }
+    }
+
+    fn get(&self, ago: usize) -> f32 {
+        let i = self.at.wrapping_sub(ago) & self.mask;
+        self.buf.get(i).copied().unwrap_or(0.0)
+    }
+
+    fn add(&mut self, ago: usize, x: f32) {
+        let i = self.at.wrapping_sub(ago) & self.mask;
+        if let Some(s) = self.buf.get_mut(i) {
+            *s += x;
+        }
+    }
+
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
+    }
+}
+
+/// A place on a line between two of its samples: the nearer one, and the
+/// share of the further.
+#[derive(Clone, Copy)]
+struct Tap {
+    ago: usize,
+    w: f32,
+}
+
+impl Tap {
+    fn at(ago: f32) -> Tap {
+        let a = ago.max(0.0);
+        let k = a.floor();
+        Tap {
+            ago: k as usize,
+            w: a - k,
+        }
+    }
+
+    fn read(self, line: &Line) -> f32 {
+        (1.0 - self.w) * line.get(self.ago) + self.w * line.get(self.ago + 1)
+    }
+
+    fn spread(self, line: &mut Line, x: f32) {
+        line.add(self.ago, (1.0 - self.w) * x);
+        line.add(self.ago + 1, self.w * x);
+    }
+
+    fn norm(self) -> f32 {
+        (1.0 - self.w) * (1.0 - self.w) + self.w * self.w
+    }
+}
+
+/// A point on the string: its place on each line, and how much of a push
+/// there the point itself feels at once (the rest reaches it a sample
+/// later): what keeps a point from making energy.
+#[derive(Clone, Copy)]
+struct Point {
+    plus: Tap,
+    minus: Tap,
+    own: f32,
+}
+
+/// A finger on a string: where (the sounding length it leaves, in samples
+/// of travel from the bridge) and how hard it presses, 0 (off the string)
+/// to 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stop {
+    pub at: f32,
+    pub firm: f32,
+}
+
+impl Stop {
+    pub const OFF: Stop = Stop { at: 0.0, firm: 0.0 };
+}
+
+/// What the bow does to one string this sample: the hair's speed (m/s),
+/// how hard it presses this string (N), and where (samples of travel from
+/// the bridge).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hair {
+    pub speed: f32,
+    pub force: f32,
+    pub at: f32,
+}
+
+/// What a string is: its open pitch (Hz), its wave impedance (kg/s), how
+/// long it rings open at its own pitch and at 2 kHz (seconds to -60 dB,
+/// its own losses alone, the body's apart), and its stiffness (the B of
+/// its partials, open).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Strung {
+    pub hz: f32,
+    pub z: f32,
+    pub ring: (f32, f32),
+    pub stiff: f32,
+}
+
+#[derive(Clone)]
+pub struct Str {
+    plus: Line,
+    minus: Line,
+    rate: f32,
+    made: Strung,
+    /// Samples of travel from the bridge to the nut.
+    nut: f32,
+    /// Its losses at the bridge end: a gain and a low-pass (its
+    /// coefficient, its state).
+    gain: f32,
+    a: f32,
+    lp: f32,
+    /// Its stiffness: the allpasses' coefficient and state.
+    ap: f32,
+    turned: [(f32, f32); STIFF],
+    /// The twist's two sides (to the bridge and back, to the finger and
+    /// back).
+    twist_bridge: Line,
+    twist_far: Line,
+    /// Whether the hair holds the string, and the rosin's grit.
+    stuck: bool,
+    grit: White,
+    /// What the nut sends back this sample, held between the two halves
+    /// of a step.
+    from_nut: f32,
+    arrived: f32,
+    /// The bow's last force on it (N) and how fast the string slid under
+    /// the hair (m/s): for whoever measures.
+    pub pull: f32,
+    pub slip: f32,
+    /// A follower of how much it moves.
+    follow: f32,
+}
+
+/// The phase delay, in samples, of a one-pole low-pass of coefficient `a`
+/// at `w` radians a sample.
+fn lowpass_delay(a: f32, w: f32) -> f32 {
+    let b = 1.0 - a;
+    (b * w.sin()).atan2(1.0 - b * w.cos()) / w.max(1e-6)
+}
+
+fn lowpass_gain(a: f32, w: f32) -> f32 {
+    let b = 1.0 - a;
+    a / (1.0 + b * b - 2.0 * b * w.cos()).max(1e-12).sqrt()
+}
+
+/// The phase delay, in samples, of a first-order allpass of coefficient
+/// `c` at `w` radians a sample.
+fn allpass_delay(c: f32, w: f32) -> f32 {
+    let w = w.max(1e-6);
+    let (s, co) = w.sin_cos();
+    let turned = (-s).atan2(c + co) - (-c * s).atan2(1.0 + c * co);
+    -turned / w
+}
+
+impl Str {
+    pub fn new(rate: f32, made: Strung, seed: u32) -> Str {
+        let hz = made.hz.clamp(20.0, 0.1 * rate);
+        let period = rate / hz;
+        let len = period as usize + 16;
+        let w0 = TAU * hz / rate;
+        // Its losses: what is left of a wave after once round the open
+        // string, at its own pitch and at 2 kHz, as a gain and a low-pass.
+        let left = |t60: f32| 0.001f32.powf(1.0 / (t60.max(0.05) * hz));
+        let (low, high) = (left(made.ring.0), left(made.ring.1));
+        let w1 = TAU * 2000.0 / rate;
+        let (mut lo, mut hi) = (1e-4f32, 1.0f32);
+        for _ in 0..40 {
+            let a = 0.5 * (lo + hi);
+            if lowpass_gain(a, w1) / lowpass_gain(a, w0) < high / low {
+                lo = a;
+            } else {
+                hi = a;
+            }
+        }
+        let a = 0.5 * (lo + hi);
+        let gain = (low / lowpass_gain(a, w0)).min(1.0);
+        // Its stiffness: the allpasses that let a partial near 2 kHz round
+        // sooner than the note by as much as the string's B stretches it.
+        let ap = stiffen(made.stiff, w0, rate);
+        let mut s = Str {
+            plus: Line::new(len),
+            minus: Line::new(len),
+            rate,
+            made: Strung { hz, ..made },
+            nut: 0.5 * period,
+            gain,
+            a,
+            lp: 0.0,
+            ap,
+            turned: [(0.0, 0.0); STIFF],
+            twist_bridge: Line::new(len),
+            twist_far: Line::new(len),
+            stuck: true,
+            grit: White::new(seed),
+            from_nut: 0.0,
+            arrived: 0.0,
+            pull: 0.0,
+            slip: 0.0,
+            follow: 0.0,
+        };
+        s.nut = s.length(hz);
+        s
+    }
+
+    /// The sounding length, in samples of travel from the bridge, at which
+    /// this string sounds `hz`: its whole length at its open pitch. (What
+    /// its losses and its stiffness hold a wave back by is taken off.)
+    pub fn length(&self, hz: f32) -> f32 {
+        let hz = hz.clamp(20.0, 0.2 * self.rate);
+        let w = TAU * hz / self.rate;
+        let held = lowpass_delay(self.a, w) + STIFF as f32 * allpass_delay(self.ap, w);
+        (0.5 * (self.rate / hz - held)).max(4.0)
+    }
+
+    /// The open string's length in samples of travel.
+    pub fn open(&self) -> f32 {
+        self.nut
+    }
+
+    pub fn z(&self) -> f32 {
+        self.made.z
+    }
+
+    fn point(&self, at: f32) -> Point {
+        let at = at.clamp(2.0, self.nut - 2.0);
+        let plus = Tap::at(at - 1.0);
+        let minus = Tap::at(self.nut - at - 1.0);
+        Point {
+            plus,
+            minus,
+            own: 0.5 * (plus.norm() + minus.norm()),
+        }
+    }
+
+    fn speed(&self, p: Point) -> f32 {
+        p.plus.read(&self.plus) + p.minus.read(&self.minus)
+    }
+
+    fn push(&mut self, p: Point, wave: f32) {
+        p.plus.spread(&mut self.plus, wave);
+        p.minus.spread(&mut self.minus, wave);
+    }
+
+    /// A damper at `at`, of `damp` over twice the string's impedance.
+    fn damp(&mut self, at: f32, damp: f32) {
+        if damp <= 0.0 {
+            return;
+        }
+        let p = self.point(at);
+        // (F = -R v, v = v_h + own F / 2Z: the wave it sends, F / 2Z.)
+        let v = self.speed(p);
+        let wave = -damp * v / (1.0 + p.own * damp);
+        self.push(p, wave);
+    }
+
+    /// The first half of a sample: the fingers and the bow act, and the
+    /// wave that reaches the bridge is given (m/s). `stops` are its
+    /// fingers; `hair` the bow, where it is on this string.
+    pub fn arrive(&mut self, stops: &[Stop; STOPS], hair: Option<Hair>) -> f32 {
+        let end = Tap::at(self.nut - 1.0);
+        let back = end.read(&self.minus);
+        self.from_nut = -NUT * end.read(&self.plus);
+        // Where the string ends for the twist: its nearest firm finger.
+        let mut far = self.nut;
+        for s in stops {
+            if s.firm > 0.0 {
+                let firm = s.firm.min(1.0);
+                // (A finger pressing harder holds much more: its damping
+                // by the square.)
+                self.damp(s.at, FIRM * firm * firm);
+                self.damp(s.at + PAD, PAD_DAMP * firm);
+                if firm > 0.5 {
+                    far = far.min(s.at);
+                }
+            }
+        }
+        match hair {
+            Some(h) if h.force > 1e-5 => self.bow(h, far),
+            _ => {
+                self.stuck = true;
+                (self.pull, self.slip) = (0.0, 0.0);
+            }
+        }
+        // What a string loses going its length and back, then its stiffness.
+        self.lp += self.a * (back - self.lp);
+        let mut x = self.gain * self.lp;
+        if self.ap != 0.0 {
+            let c = self.ap;
+            for (x1, y1) in &mut self.turned {
+                let y = c * x + *x1 - c * *y1;
+                (*x1, *y1) = (x, y);
+                x = y;
+            }
+        }
+        if !x.is_finite() {
+            x = 0.0;
+            self.lp = 0.0;
+            self.turned = [(0.0, 0.0); STIFF];
+        }
+        self.arrived = x;
+        self.follow = x.abs().max(self.follow * 0.9998);
+        x
+    }
+
+    /// The bow on the string at `h.at`, the string ending at `far`.
+    fn bow(&mut self, h: Hair, far: f32) {
+        let p = self.point(h.at.min(far - 3.0));
+        let z = self.made.z;
+        // The twist coming back to the bow from both sides.
+        let to_bridge = (2.0 * h.at / TWIST_FAST - 1.0).max(1.0);
+        let to_far = (2.0 * (far - h.at).max(2.0) / TWIST_FAST - 1.0).max(1.0);
+        let from_bridge = -TWIST_BACK * Tap::at(to_bridge).read(&self.twist_bridge);
+        let from_far = -TWIST_BACK * Tap::at(to_far).read(&self.twist_far);
+        let surface = self.speed(p) + from_bridge + from_far;
+        // How far a force moves the string's surface at once (m/s a N).
+        let give = p.own / (2.0 * z) + 1.0 / (2.0 * TWIST_Z * z);
+        let grit = GRIT * self.grit.sample();
+        let gap = h.speed - surface;
+        let (force, stuck, slip) = friction(gap, give, h.force, self.stuck, grit);
+        self.stuck = stuck;
+        (self.pull, self.slip) = (force, slip);
+        self.push(p, force / (2.0 * z));
+        let twist = force / (2.0 * TWIST_Z * z);
+        self.twist_bridge.push(from_far + twist);
+        self.twist_far.push(from_bridge + twist);
+    }
+
+    /// The second half: the bridge moves at `bridge` (m/s), and the waves
+    /// go on a sample.
+    pub fn depart(&mut self, bridge: f32) {
+        self.plus.push(bridge - self.arrived);
+        self.minus.push(self.from_nut);
+    }
+
+    /// The force it puts on a bridge moving at `bridge` (N).
+    pub fn force(&self, bridge: f32) -> f32 {
+        self.made.z * (2.0 * self.arrived - bridge)
+    }
+
+    /// Whether anything of it is left to hear.
+    pub fn sounds(&self) -> bool {
+        self.follow > 1e-7
+    }
+
+    pub fn still(&mut self) {
+        self.plus.clear();
+        self.minus.clear();
+        self.twist_bridge.clear();
+        self.twist_far.clear();
+        self.turned = [(0.0, 0.0); STIFF];
+        (self.lp, self.from_nut, self.arrived, self.follow) = (0.0, 0.0, 0.0, 0.0);
+        (self.pull, self.slip, self.stuck) = (0.0, 0.0, true);
+    }
+}
+
+/// The coefficient of [`STIFF`] allpasses that make a string of stiffness
+/// `b` (its partial n at n f sqrt(1 + B n²)) at `w` radians a sample: a
+/// partial near 2 kHz goes round sooner than the note by as much as that
+/// stretches it. None for a string with no stiffness.
+fn stiffen(b: f32, w: f32, rate: f32) -> f32 {
+    if !(b > 0.0 && b.is_finite() && w > 0.0) {
+        return 0.0;
+    }
+    let k = (2000.0 * TAU / (w * rate)).round().clamp(3.0, 24.0);
+    let stretch = (1.0 + b * k * k).sqrt();
+    let high = w * k * stretch;
+    if high > 0.8 * std::f32::consts::PI {
+        return 0.0;
+    }
+    let want = TAU / w * (1.0 - 1.0 / stretch) / STIFF as f32;
+    let spread = |c: f32| allpass_delay(c, w) - allpass_delay(c, high);
+    let (mut near, mut far) = (0.0f32, -0.9f32);
+    if spread(far) < want {
+        return far;
+    }
+    for _ in 0..30 {
+        let mid = 0.5 * (near + far);
+        if spread(mid) < want {
+            near = mid;
+        } else {
+            far = mid;
+        }
+    }
+    0.5 * (near + far)
+}
