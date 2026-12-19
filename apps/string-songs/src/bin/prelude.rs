@@ -467,7 +467,7 @@ fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
         let full = loud(at);
         let attack = if alone && len >= 3 {
             0.5
-        } else if at % 8 == 0 {
+        } else if at.is_multiple_of(8) {
             1.0 + 1.5 * (full - 0.6).max(0.0)
         } else {
             ATTACK.0 + ATTACK.1 * full
