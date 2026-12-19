@@ -250,6 +250,32 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
+    if std::env::args().any(|a| a == "--spectrum") {
+        println!("7. A steady open D (0.25 m/s, weight by the rule): how strong each harmonic is in the string's pull on the bridge and in what a microphone hears (dB under the first)");
+        let hz = Cello::open(2);
+        let mut cello = Cello::new(RATE, 1);
+        let take = stroke(&mut cello, 2, hz, bow(2.0, 1.1 * 0.67 * 0.25 / 0.105, 0.25, 0.105), 2.0);
+        let pull = tail(&take.pull, 1.0);
+        let heard: Vec<f32> = tail(&take.heard, 1.0).iter().map(|h| h[0]).collect();
+        let got = pitch(pull, hz);
+        let level = |x: &[f32], f: f32| -> f32 {
+            let w = std::f32::consts::TAU * f / RATE;
+            let (mut re, mut im) = (0.0f32, 0.0f32);
+            for (i, v) in x.iter().enumerate() {
+                let hann = 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / x.len() as f32).cos();
+                re += v * hann * (w * i as f32).cos();
+                im += v * hann * (w * i as f32).sin();
+            }
+            10.0 * ((re * re + im * im) / (x.len() as f32).powi(2)).max(1e-30).log10()
+        };
+        let (p1, h1) = (level(pull, got), level(&heard, got));
+        for n in [1usize, 2, 3, 4, 6, 8, 11, 14, 17, 20, 24, 28, 34, 40, 48, 56, 64] {
+            let f = got * n as f32;
+            println!("   {n:3} ({f:6.0} Hz): pull {:6.1}   heard {:6.1}   a sawtooth's {:6.1}", level(pull, f) - p1, level(&heard, f) - h1, -20.0 * (n as f32).log10());
+        }
+        return ExitCode::SUCCESS;
+    }
+
     println!("3. The bridge under the G string: how readily it moves (mm/s a newton)");
     let cello = Cello::new(RATE, 1);
     for hz in [80.0f32, 98.0, 120.0, 150.0, 172.0, 185.0, 192.0, 200.0, 224.0, 263.0, 400.0, 800.0, 1600.0, 3200.0] {

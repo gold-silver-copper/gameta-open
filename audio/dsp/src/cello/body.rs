@@ -42,13 +42,20 @@ const SIGNATURE: [(f64, f64, f64, f64); 8] = [
 /// average, and where they stop.
 const FROM: f64 = 360.0;
 const APART: f64 = 17.0;
-const TO: f64 = 6000.0;
+const TO: f64 = 12_000.0;
+/// Above this they are drawn further apart, each standing for more of
+/// them (they overlap many times over there: no one of them is heard).
+const MANY: f64 = 2000.0;
 /// How readily the bridge moves a drawn mode on average (1 / kg), and the
 /// frequency above which the bridge itself gives way and passes less on.
 const READY: f64 = 0.7;
 const BRIDGE: f64 = 2200.0;
 /// How sharp the drawn modes are, low and high.
 const SHARP: (f64, f64) = (36.0, 24.0);
+/// The pitch whose wavelength is the size of the body (Hz).
+const LARGE: f64 = 400.0;
+/// How sharp the bridge's own resonance is.
+const HILL: f64 = 1.3;
 /// Above this the two microphones begin to hear a mode differently (Hz).
 const LOBED: f64 = 500.0;
 
@@ -71,9 +78,17 @@ pub struct Body {
     solve: [[f64; STRINGS]; STRINGS],
     gz: [[f64; STRINGS]; STRINGS],
     z: [f64; STRINGS],
-    /// The microphones' last sums (the air hears how fast the motion
-    /// changes), and a scale.
+    /// What lies between the modes and a microphone, for each: the air
+    /// (a body small beside the wavelength moves it by how fast its motion
+    /// changes, one as large as the wavelength by its motion: a high-pass
+    /// at the pitch whose wavelength is the body's size), and the bridge
+    /// (which passes on less and less above its own resonance, and a
+    /// little more just at it: the bridge hill).
     last: [f64; EARS],
+    air_state: [f64; EARS],
+    air_a: f64,
+    hill: [[f64; 2]; EARS],
+    hill_c: [f64; 5],
     scale: f64,
     follow: f64,
 }
@@ -91,9 +106,10 @@ impl Body {
             // (How far to the next: never quite regular, never touching.)
             let through = ((hz - FROM) / (TO - FROM)).clamp(0.0, 1.0);
             let q = SHARP.0 + (SHARP.1 - SHARP.0) * through;
-            let ready = READY * (1.0 + 0.6 * one()) / (1.0 + (hz / BRIDGE).powi(4));
-            modes.push((hz, q, ready.max(0.05 * READY), 1.0));
-            hz += APART * (1.0 + 0.7 * one()).max(0.25);
+            let wide = (hz / MANY).max(1.0);
+            let ready = wide * READY * (1.0 + 0.6 * one()).max(0.1) / (1.0 + (hz / BRIDGE).powi(4)).min(1.0 / 0.05);
+            modes.push((hz, q, ready, wide.sqrt()));
+            hz += wide * APART * (1.0 + 0.7 * one()).max(0.25);
         }
         let n = modes.len();
         let mut body = Body {
@@ -108,6 +124,10 @@ impl Body {
             gz: [[0.0; STRINGS]; STRINGS],
             z: z.map(f64::from),
             last: [0.0; EARS],
+            air_state: [0.0; EARS],
+            air_a: 1.0 / (1.0 + TAU * LARGE / rate),
+            hill: [[0.0; 2]; EARS],
+            hill_c: lowpass(BRIDGE / rate, HILL),
             scale: 1.0,
             follow: 0.0,
         };
@@ -130,11 +150,20 @@ impl Body {
             }
             body.pull.push(pull);
             // The air: all round the same for a low mode, in lobes for a
-            // high one; more of it for each hertz to about 600 Hz (a small
-            // source moves little air at low pitch), and less above the
-            // bridge's own resonance.
+            // high one. A source small beside the wavelength moves air by
+            // how fast its motion changes (so more for each hertz); one as
+            // large as the wavelength, by its motion itself. A cello is as
+            // large as the wavelength from about `LARGE`.
+            // (A mode moves as far as the bridge moves it, and the bridge
+            // moves as the mode does at the bridge: the same readiness
+            // both ways. What is kept is the two together, so the mode's
+            // own motion is that over one of them; and what the bridge
+            // keeps from a mode above its own resonance it keeps once on
+            // the way in, which the microphones' filter does for every
+            // pitch at once.)
             let lobed = (hz / LOBED).powi(2) / (1.0 + (hz / LOBED).powi(2));
-            let level = breath / (1.0 + (hz / 3500.0).powi(2));
+            let passed = (1.0 + (hz / BRIDGE).powi(4)).min(1.0 / 0.05);
+            let level = breath * passed / (ready * passed).sqrt();
             let mut air = [0.0; EARS];
             let (same, sign) = (one(), if one() < 0.0 { -1.0 } else { 1.0 });
             for a in &mut air {
@@ -163,7 +192,7 @@ impl Body {
             }
         }
         body.solve = inverse(m);
-        body.scale = rate / (TAU * 400.0);
+        body.scale = 1.0;
         body
     }
 
@@ -216,9 +245,15 @@ impl Body {
         }
         self.follow = loud.max(self.follow * 0.9998);
         let mut heard = [0.0f32; EARS];
-        for ((h, sum), last) in heard.iter_mut().zip(&sums).zip(&mut self.last) {
-            *h = (self.scale * (sum - *last)) as f32;
+        let filters = (self.last.iter_mut().zip(&mut self.air_state)).zip(&mut self.hill);
+        for ((h, sum), ((last, air), hill)) in heard.iter_mut().zip(&sums).zip(filters) {
+            *air = self.air_a * (*air + sum - *last);
             *last = *sum;
+            let [b0, b1, b2, a1, a2] = self.hill_c;
+            let y = b0 * *air + hill[0];
+            hill[0] = b1 * *air - a1 * y + hill[1];
+            hill[1] = b2 * *air - a2 * y;
+            *h = (self.scale * y) as f32;
         }
         if !sums.iter().all(|s| s.is_finite()) {
             self.still();
@@ -255,6 +290,8 @@ impl Body {
         self.s1.fill(0.0);
         self.s2.fill(0.0);
         self.last = [0.0; EARS];
+        self.air_state = [0.0; EARS];
+        self.hill = [[0.0; 2]; EARS];
         self.follow = 0.0;
     }
 }
@@ -295,4 +332,14 @@ fn inverse(mut m: [[f64; STRINGS]; STRINGS]) -> [[f64; STRINGS]; STRINGS] {
         }
     }
     inv
+}
+
+/// A resonant low-pass at `f` (as a share of the rate) of sharpness `q`:
+/// b0, b1, b2, a1, a2.
+fn lowpass(f: f64, q: f64) -> [f64; 5] {
+    let w = TAU * f.min(0.45);
+    let alpha = w.sin() / (2.0 * q);
+    let a0 = 1.0 + alpha;
+    let b = (1.0 - w.cos()) / 2.0;
+    [b / a0, 2.0 * b / a0, b / a0, -2.0 * w.cos() / a0, (1.0 - alpha) / a0]
 }
