@@ -1810,25 +1810,49 @@ fn swung_deck(part: &str, bars: i64) -> (Score<BcGroup>, Vec<f32>) {
 /// A slice that starts late on its swung stroke is shorter than its step:
 /// its play must not read on into the drum after it before the step ends.
 /// Seed 4's other break is swung, its step 7 a ghost and the snare on 8:
-/// in the millisecond before sixteenth 8 of the switch's bars (the last
-/// half millisecond aside: the master's filters ring before a stroke)
-/// the deck is a tenth of the snare that follows, or less. (Unkept, the
-/// snare was begun there at half its weight.)
+/// in the bars of the switch that play those two slices as the tape has
+/// them, nothing in the 3 ms before sixteenth 8 (the last half millisecond
+/// aside) bends the wave a quarter as sharply as the snare's own attack
+/// does after it. (Unkept, the snare was begun there a millisecond and a
+/// half early at half its weight, and struck again on the line; what a
+/// strip's filters ring on with after a play is shut does not bend.)
 #[test]
 fn a_swung_slice_does_not_strike_the_next_drum_early() {
-    let (s, deck) = swung_deck("other break", 28);
+    use crate::score::Edit;
+    let (s, deck) = swung_deck("other break", 32);
     let (rate, bpm) = (RATE as f32, s.chart.bpm.get());
-    let peak = |a: usize, b: usize| deck[a..b].iter().fold(0.0f32, |p, x| p.max(x.abs()));
-    let ms = |t: f32| (t * rate / 1000.0) as usize;
-    let read: Vec<(f32, f32)> = (24..28)
-        .map(|bar| {
-            let at = measure::frame(f64::from(bar) + 0.5, bpm, rate);
-            (peak(at - ms(1.6), at - ms(0.6)), peak(at, at + ms(10.0)))
+    let tape = (s.parts().iter())
+        .find_map(|p| match &p.2 {
+            Part::Tape { tape, .. } if p.0 == "other break" => Some(tape),
+            _ => None,
         })
-        .filter(|(_, struck)| *struck > 0.1)
-        .collect();
+        .unwrap();
+    let bend = |a: usize, b: usize| {
+        (a..b)
+            .map(|i| (deck[i + 1] - 2.0 * deck[i] + deck[i - 1]).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let ms = |t: f32| (t * rate / 1000.0) as usize;
+    let mut read = Vec::new();
+    for c in &tape.phrases {
+        let bar = c.at.to_f64();
+        let plain = c.plays.iter().all(|p| {
+            !(p.step..p.step + p.steps.max(1)).contains(&7)
+                && !(p.step..p.step + p.steps.max(1)).contains(&8)
+                || p.edits.iter().all(|e| matches!(e, Edit::Velocity(_))) && p.steps <= 1
+        });
+        let follows = matches!((c.ground.get(7), c.ground.get(8)), (Some(a), Some(b)) if a + 1 == *b);
+        if !(24.0..31.0).contains(&bar) || !plain || !follows {
+            continue;
+        }
+        let at = measure::frame(bar + 0.5, bpm, rate);
+        read.push((bar, bend(at - ms(3.0), at - ms(0.5)), bend(at, at + ms(3.0))));
+    }
     assert!(read.len() >= 2, "{read:?}");
-    assert!(read.iter().all(|(early, struck)| *early < 0.1 * struck), "{read:?}");
+    assert!(
+        read.iter().all(|(_, early, struck)| *early < 0.25 * struck),
+        "{read:?}"
+    );
 }
 
 /// Where a chop joins a slice to one that does not follow it on the reel,
