@@ -712,3 +712,53 @@ fn steer_order_and_genre_switch_continuity() {
     assert_eq!(v2.tune.genre(), GenreId::Dubstep);
     assert_eq!(v2.field, 0);
 }
+
+
+/// Law: every derived chord symbol across every genre and multiple seeds is
+/// either empty or parses cleanly as ROOT + one of the known chord suffixes
+/// (never a space-separated pitch-class list and never `?`).
+#[test]
+fn derived_chords_are_valid_symbols() {
+    const ROOTS: [&str; 12] = [
+        "C#", "D#", "F#", "G#", "A#", "C", "D", "E", "F", "G", "A", "B",
+    ];
+    const SUFFIXES: [&str; 8] = ["", "m", "5", "7", "m7", "maj7", "dim", "sus4"];
+    let valid = |s: &str| {
+        if s.is_empty() {
+            return true;
+        }
+        if s.contains(' ') || s.contains('?') {
+            return false;
+        }
+        let Some(rest) = ROOTS.iter().find_map(|r| s.strip_prefix(r)) else {
+            return false;
+        };
+        SUFFIXES.contains(&rest)
+    };
+    let mut saw_derived_chord = false;
+    for &genre in GenreId::ALL {
+        for seed in 1..=5u64 {
+            let tune = genre.tune(seed);
+            let w = tune.write(&[], false, &mut Tapes::default()).unwrap();
+            let derived = crate::genre::derived_chords(&w.sheet.parts, w.sheet.bars, w.sheet.key);
+            for (bar, chord) in derived.iter().enumerate() {
+                assert!(
+                    valid(chord),
+                    "{} seed {seed} bar {}: invalid derived chord {chord:?}",
+                    genre.name(),
+                    bar + 1
+                );
+                if !chord.is_empty() {
+                    saw_derived_chord = true;
+                }
+            }
+            if w.sheet.tapes.is_empty() {
+                assert_eq!(w.sheet.chords, derived, "{} seed {seed}", genre.name());
+            }
+        }
+    }
+    assert!(
+        saw_derived_chord,
+        "at least one tapeless genre with polyphonic harmony must derive a chord symbol"
+    );
+}

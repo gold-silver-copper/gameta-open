@@ -552,25 +552,28 @@ pub fn note_name(midi: i32) -> String {
     format!("{}{}", pc_name(midi), midi.div_euclid(12) - 1)
 }
 
+/// Standard chord interval shapes and their suffixes (shared by published
+/// harmony naming and duration-weighted derivation).
+const CHORD_SHAPES: [(&[i32], &str); 8] = [
+    (&[0, 4, 7, 11], "maj7"),
+    (&[0, 3, 7, 10], "m7"),
+    (&[0, 4, 7, 10], "7"),
+    (&[0, 4, 7], ""),
+    (&[0, 3, 7], "m"),
+    (&[0, 3, 6], "dim"),
+    (&[0, 5, 7], "sus4"),
+    (&[0, 7], "5"),
+];
+
 /// A chord (a set of pitch classes, bit `k` class `k`) by name where it is
 /// a plain one over one of its notes (the key's own first), else its notes.
 pub fn chord_name(set: u16, key: i32) -> String {
     let has = |pc: i32| set >> pc.rem_euclid(12) & 1 == 1;
-    let shapes: [(&[i32], &str); 8] = [
-        (&[0, 4, 7, 11], "maj7"),
-        (&[0, 3, 7, 10], "m7"),
-        (&[0, 4, 7, 10], "7"),
-        (&[0, 4, 7], ""),
-        (&[0, 3, 7], "m"),
-        (&[0, 3, 6], "dim"),
-        (&[0, 5, 7], "sus4"),
-        (&[0, 7], "5"),
-    ];
     let count = set.count_ones() as usize;
     if count == 0 {
         return String::new();
     }
-    for (shape, word) in shapes {
+    for (shape, word) in CHORD_SHAPES {
         if shape.len() != count {
             continue;
         }
@@ -683,31 +686,102 @@ fn bar_changes_of(parts: &[PartView], bar: u32) -> BarChanges {
     out
 }
 
-/// Per-bar chords derived from pitched parts where the score carries no
-/// explicit harmony.
-fn derived_chords(parts: &[PartView], bars: f64, key: i32) -> Vec<String> {
+/// Whether a pitched part is polyphonic (sustaining overlapping distinct
+/// pitches, such as pads or chorded guitars) rather than a monophonic bass or
+/// lead line.
+fn is_polyphonic(part: &PartView) -> bool {
+    if part.kind != PartKind::Pitched {
+        return false;
+    }
+    let mut active: Vec<(f64, i32)> = Vec::new();
+    for (at, len, tone) in &part.cells {
+        let Tone::Pitch(midi) = *tone else { continue };
+        active.retain(|(end, _)| *end > at + 1e-6);
+        if active.iter().any(|(_, p)| *p != midi) {
+            return true;
+        }
+        active.push((at + len, midi));
+    }
+    false
+}
+
+/// Per-bar chords derived from sustaining polyphonic harmony parts where the
+/// score carries no explicit harmony. Weights each pitch class by its sounding
+/// duration within the bar and picks the best-matching known chord shape
+/// (preferring the lowest sounding pitch class as root); falls back to the
+/// bass root or empty string — never a list of note names and never `?`.
+pub(crate) fn derived_chords(parts: &[PartView], bars: f64, key: i32) -> Vec<String> {
     let total = bars.ceil().max(0.0) as usize;
+    let harmony: Vec<&PartView> = parts.iter().filter(|p| is_polyphonic(p)).collect();
+    if harmony.is_empty() {
+        return vec![String::new(); total];
+    }
+    let key_pc = key.rem_euclid(12);
     let mut out = Vec::with_capacity(total);
     for b in 0..total {
         let (from, to) = (b as f64, (b + 1) as f64);
-        let mut set = 0u16;
-        for p in parts.iter().filter(|p| p.kind == PartKind::Pitched) {
+        let mut weights = [0.0f64; 12];
+        let mut lowest: Option<i32> = None;
+        for p in &harmony {
             let a = p.cells.partition_point(|n| n.0 < from - 1e-9);
             let end = p.cells.partition_point(|n| n.0 < to - 1e-9);
-            for (at, len, tone) in p.cells.get(..a).unwrap_or(&[]).iter().rev().take(16) {
-                if at + len > from + 1e-9
-                    && let Tone::Pitch(midi) = tone
-                {
-                    set |= 1u16 << midi.rem_euclid(12);
-                }
-            }
-            for (_, _, tone) in p.cells.get(a..end).unwrap_or(&[]) {
-                if let Tone::Pitch(midi) = tone {
-                    set |= 1u16 << midi.rem_euclid(12);
+            let pre = a.saturating_sub(16);
+            for (at, len, tone) in p.cells.get(pre..end).unwrap_or(&[]) {
+                let Tone::Pitch(midi) = *tone else { continue };
+                let overlap = (at + len).min(to) - at.max(from);
+                if overlap > 1e-9 {
+                    let pc = midi.rem_euclid(12) as usize;
+                    if let Some(w) = weights.get_mut(pc) {
+                        *w += overlap;
+                    }
+                    lowest = Some(lowest.map_or(midi, |lo| lo.min(midi)));
                 }
             }
         }
-        out.push(chord_name(set, key));
+        let total_w: f64 = weights.iter().sum();
+        if total_w <= 1e-9 {
+            out.push(String::new());
+            continue;
+        }
+        let max_w = weights.iter().copied().fold(0.0f64, f64::max);
+        let low_pc = lowest.map(|m| m.rem_euclid(12));
+        let mut best: Option<(f64, i32, &'static str)> = None;
+        for root in 0..12i32 {
+            for (shape, word) in CHORD_SHAPES {
+                let all_present = shape.iter().all(|iv| {
+                    let pc = (root + iv).rem_euclid(12) as usize;
+                    weights.get(pc).copied().unwrap_or(0.0) >= max_w * 0.15
+                });
+                if !all_present {
+                    continue;
+                }
+                let in_w: f64 = shape
+                    .iter()
+                    .map(|iv| {
+                        let pc = (root + iv).rem_euclid(12) as usize;
+                        weights.get(pc).copied().unwrap_or(0.0)
+                    })
+                    .sum();
+                let purity = in_w / total_w;
+                if purity < 0.72 {
+                    continue;
+                }
+                let score = purity
+                    + 0.06 * shape.len() as f64
+                    + if low_pc == Some(root) { 0.08 } else { 0.0 }
+                    + if root == key_pc { 0.02 } else { 0.0 };
+                if best.is_none_or(|(s, _, _)| score > s) {
+                    best = Some((score, root, word));
+                }
+            }
+        }
+        match best {
+            Some((_, root, word)) => out.push(format!("{}{word}", pc_name(root))),
+            None => match low_pc {
+                Some(pc) => out.push(pc_name(pc).to_owned()),
+                None => out.push(String::new()),
+            },
+        }
     }
     out
 }
@@ -1152,15 +1226,25 @@ fn notes(part: &Part) -> Vec<[f32; 4]> {
                 .collect()
         }
         Part::Kit(k) => {
-            let rows = (Drum::ALL.len() - 1).max(1) as f32;
+            let used: Vec<Drum> = Drum::ALL
+                .iter()
+                .copied()
+                .filter(|d| k.notes.iter().any(|n| n.v.drum == *d))
+                .collect();
+            let span = used.len().saturating_sub(1);
             k.notes
                 .iter()
                 .map(|n| {
-                    let row = Drum::ALL.iter().position(|d| *d == n.v.drum).unwrap_or(0);
+                    let height = if span == 0 {
+                        0.5
+                    } else {
+                        let row = used.iter().position(|d| *d == n.v.drum).unwrap_or(0);
+                        row as f32 / span as f32
+                    };
                     [
                         n.at.to_f64() as f32,
                         n.len.to_f64() as f32,
-                        1.0 - row as f32 / rows,
+                        height,
                         n.v.vel.get(),
                     ]
                 })

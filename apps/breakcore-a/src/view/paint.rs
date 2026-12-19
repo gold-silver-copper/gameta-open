@@ -245,21 +245,24 @@ impl View {
         let now = self.at();
         match part.kind {
             PartKind::Kit => {
-                let rows = Drum::ALL.len().saturating_sub(1).max(1) as f32;
+                let used: Vec<Drum> = Drum::ALL
+                    .iter()
+                    .copied()
+                    .filter(|d| part.cells.iter().any(|(_, _, t)| *t == Tone::Drum(*d)))
+                    .collect();
+                let n_rows = used.len().max(1);
+                let row_h = r.h / n_rows as f32;
+                let max_thick = (r.h * 0.55).max(2.5);
+                let thick = (row_h * 0.72).clamp(2.5, max_thick);
                 let a = part.cells.partition_point(|n| n.0 < at.from - 1e-6);
                 let b = part.cells.partition_point(|n| n.0 < at.to - 1e-6);
-                let thick = if at.big {
-                    (r.h / 6.0).clamp(3.0, 9.0)
-                } else {
-                    (r.h / 5.0).clamp(2.0, 6.0)
-                };
                 for (idx, (n_at, n_len, tone)) in
                     part.cells.get(a..b).unwrap_or(&[]).iter().enumerate()
                 {
                     let Tone::Drum(d) = *tone else { continue };
                     let (_, col) = drum_look(d);
-                    let row = Drum::ALL.iter().position(|x| *x == d).unwrap_or(0);
-                    let height = 1.0 - row as f32 / rows;
+                    let row = used.iter().position(|x| *x == d).unwrap_or(0);
+                    let slot = n_rows.saturating_sub(1 + row);
                     let vel = part.notes.get(a + idx).map_or(0.8, |n| n[3]).clamp(0.0, 1.0);
                     let dur = n_len.max(1.0 / 16.0);
                     let mut box_r = stretch(
@@ -268,7 +271,7 @@ impl View {
                         ((n_at + dur - at.from) / span) as f32,
                     );
                     box_r.w = (box_r.w - 1.0).max(3.0);
-                    let y = r.bottom() - thick - (r.h - thick) * height;
+                    let y = r.y + slot as f32 * row_h + (row_h - thick) * 0.5;
                     let hit = Rect::new(box_r.x, y, box_r.w, thick);
                     let lit = self.playing && *n_at <= now && now < n_at + dur;
                     let shade = if lit { 1.0 } else { (0.4 + 0.6 * vel) * loud };
