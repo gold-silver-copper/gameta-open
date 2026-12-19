@@ -1,0 +1,387 @@
+//! The air a kit stands in, as a node: what a kit's pieces do to each
+//! other ([`dsp::kitbody`]). It is put after a [`Kit`], takes its six
+//! stereo pairs and gives six back, each with the rest of the kit's doing
+//! added: the wires' buzz under a kick or a tom on the snare's pair, the
+//! heads' ring with their neighbours on the kick's and the toms', a little
+//! of the shells and the floor on all three. The hats, the cymbals and the
+//! hands come out as they went in.
+//!
+//! **Hit:** none: it plays no notes.
+//!
+//! **Ports:** none. What it is (its tuning, how much of each shared
+//! behaviour, whether the snare's lever is up, its wires' seed) is its
+//! recipe: [`KitAir::of`] reads them off the kit it goes around.
+//!
+//! **Inputs and outputs:** twelve of each, the kit's own order
+//! ([`Kit::output`]): the kick's pair, the snare's, the hats', the toms',
+//! the cymbals', the hands'. [`KitAir::around`] wires a kit into one.
+//!
+//! **Level:** it has none of its own: fed a kit four times quieter it adds
+//! what it would have added, four times quieter. Put it before any fader
+//! all the same, so that a ride of one group's level is not taken for a
+//! softer stroke.
+//!
+//! **Class:** an effect: a song made dry leaves it out, and the kit is the
+//! kit.
+//!
+//! **Dormancy:** dormant once its inputs are silent and nothing in the kit
+//! moves or is remembered: a few seconds after the kit's last sound.
+
+use super::Outs;
+use super::kit::{Kit, KitSound};
+use crate::storm::Group;
+use dsp::kitbody::{Couplings, KitBody, PIECES, Tuning};
+use song::{Activity, Class, NoNotes, Node, NodeRef, Prepare, Run, Shape, SongBuilder};
+
+/// Its channels in, and out: a pair a group.
+const CHANNELS: u16 = 2 * PIECES as u16;
+
+/// The tight kit's heads (`crate::storm`): a higher kick and snare.
+const TIGHT: Tuning = Tuning {
+    kick: 58.0,
+    snare: 230.0,
+    ..Tuning::STAGE
+};
+
+/// A kit's air: what its heads are tuned to, how much its pieces share,
+/// whether the snare's wires are on, and the seed their rattle is drawn
+/// from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KitAir {
+    pub tuning: Tuning,
+    pub couplings: Couplings,
+    pub snares: bool,
+    pub seed: u32,
+}
+
+impl KitAir {
+    /// The air of an acoustic kit tuned as `tuning` says, its pieces
+    /// sharing what a kit's do.
+    pub fn new(tuning: Tuning) -> KitAir {
+        KitAir {
+            tuning,
+            couplings: Couplings::KIT,
+            snares: true,
+            seed: 0x0A_1125,
+        }
+    }
+
+    /// The air `kit` stands in: the stage kit's and the tight kit's own
+    /// tunings; around a drum machine (circuits: no heads, no wires, no
+    /// shells) nothing is shared, and what goes in comes out.
+    pub fn of(kit: &Kit) -> KitAir {
+        let air = match kit.preset.sound {
+            KitSound::Stage => KitAir::new(Tuning::STAGE),
+            KitSound::Tight => KitAir::new(TIGHT),
+            KitSound::Tr808 | KitSound::Tr909 => KitAir {
+                couplings: Couplings::NONE,
+                snares: false,
+                ..KitAir::new(Tuning::STAGE)
+            },
+        };
+        KitAir {
+            seed: air.seed ^ kit.seed,
+            ..air
+        }
+    }
+
+    /// The same air around a kit whose every stroke is tuned `semitones`
+    /// from its own (a take's tuning): each head as far (one that is no
+    /// number moves nothing).
+    pub fn tuned(self, semitones: f32) -> KitAir {
+        let by = if semitones.is_finite() {
+            2f32.powf(semitones.clamp(-24.0, 24.0) / 12.0)
+        } else {
+            1.0
+        };
+        let Tuning { kick, snare, toms } = self.tuning;
+        KitAir {
+            tuning: Tuning {
+                kick: kick * by,
+                snare: snare * by,
+                toms: toms.map(|hz| hz * by),
+            },
+            ..self
+        }
+    }
+
+    /// The same air, its pieces sharing as `couplings` says.
+    pub fn sharing(self, couplings: Couplings) -> KitAir {
+        KitAir { couplings, ..self }
+    }
+
+    /// The first of the input pair (and of the output pair) `group` is on:
+    /// the kit's own ([`Kit::output`]).
+    pub fn pair(group: Group) -> u16 {
+        Kit::output(group)
+    }
+
+    /// `air` added to `s` around `kit`: each of the kit's six pairs wired
+    /// into its own pair of the air. What is heard of the kit from here on
+    /// is the air's outputs.
+    pub fn around(s: &mut SongBuilder, kit: NodeRef<Kit>, air: KitAir) -> NodeRef<KitAir> {
+        let node = s.add(air);
+        for group in Group::ALL {
+            let o = KitAir::pair(group);
+            s.wire(kit.channels(o, o + 1), node.channels(o, o + 1));
+        }
+        node
+    }
+}
+
+song::kind!(KitAir {
+    hit: NoNotes,
+    ports: {},
+    shape: |_| Shape {
+        audio_in: CHANNELS,
+        audio_out: CHANNELS,
+        class: Class::Effect,
+        ..Shape::default()
+    },
+    make: |air, prep| AirNode::new(air, prep),
+    playable: |_| true,
+});
+
+struct AirNode {
+    body: KitBody,
+    out: Outs<{ 2 * PIECES }>,
+}
+
+impl AirNode {
+    fn new(air: &KitAir, prep: Prepare) -> AirNode {
+        let mut body = KitBody::new(prep.rate as f32, air.tuning, air.seed);
+        body.set(air.couplings);
+        body.snares(air.snares);
+        AirNode {
+            body,
+            out: Outs::new(),
+        }
+    }
+}
+
+impl Node for AirNode {
+    fn reset(&mut self) {
+        self.body.still();
+    }
+
+    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
+        let ins: [&[f32]; 2 * PIECES] = std::array::from_fn(|c| cx.input(c));
+        let mut silent = true;
+        for i in 0..cx.frames() {
+            let at = |c: usize| ins.get(c).and_then(|b| b.get(i)).copied().unwrap_or(0.0);
+            let heard: [(f32, f32); PIECES] = std::array::from_fn(|g| (at(2 * g), at(2 * g + 1)));
+            silent &= heard.iter().all(|(l, r)| *l == 0.0 && *r == 0.0);
+            for (g, (l, r)) in self.body.run_stereo(heard).into_iter().enumerate() {
+                self.out.put(2 * g, i, l);
+                self.out.put(2 * g + 1, i, r);
+            }
+        }
+        self.out.send(cx);
+        if silent && self.body.quiet() {
+            Activity::Dormant
+        } else {
+            Activity::Advance
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::node::{Drum, KitPreset, Stroke, kit};
+    use mixer::{Host, Render, render};
+    use song::{Beat, EngineFrame, Kind, Note, NoteId, Q, Song, SongFrame, Tempo, TempoMap};
+
+    const RATE: u32 = 48_000;
+
+    /// 120 bpm from the song's first frame.
+    fn map() -> TempoMap {
+        let beat = Tempo::hold(120_000).unwrap();
+        TempoMap::anchored(RATE, (Beat::ZERO, SongFrame(0)), &[(Beat::ZERO, beat)]).unwrap()
+    }
+
+    /// A bar of `preset`'s kit: kicks, a ghost kick, snares, hats and a
+    /// tom, in sixteenths. Heard through `air` (its six pairs summed), or
+    /// with none, as the kit itself (its own six summed).
+    fn bar(preset: KitPreset, air: Option<fn(&Kit) -> KitAir>) -> Song {
+        let mut s = SongBuilder::new(map());
+        let recipe = Kit::new(preset);
+        let k = s.add(recipe);
+        let strokes = [
+            (0, Drum::Kick, 1.0),
+            (2, Drum::Hat, 0.7),
+            (3, Drum::Kick, 0.15),
+            (4, Drum::Snare, 1.0),
+            (6, Drum::Hat, 0.7),
+            (8, Drum::HighTom, 0.9),
+            (10, Drum::Kick, 0.9),
+            (12, Drum::Snare, 0.9),
+            (14, Drum::OpenHat, 0.6),
+        ];
+        for (id, (at, drum, vel)) in strokes.into_iter().enumerate() {
+            let note = Note::new(Beat::parts::<4>(at), Beat::parts::<4>(1), Stroke::of(drum));
+            s.note(k, note.velocity(vel).id(NoteId(id as u32 + 1)));
+        }
+        match air {
+            Some(air) => {
+                let a = KitAir::around(&mut s, k, air(&recipe));
+                for o in 0..CHANNELS {
+                    s.output(a, o, o % 2);
+                }
+            }
+            None => {
+                for o in 0..CHANNELS {
+                    s.output(k, o, o % 2);
+                }
+            }
+        }
+        s.build().unwrap()
+    }
+
+    fn rms(x: &[f32]) -> f32 {
+        let power = x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>();
+        (power / x.len().max(1) as f64).sqrt() as f32
+    }
+
+    fn same(a: &[f32], b: &[f32]) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+    }
+
+    /// Twelve in, twelve out, no ports, no notes, an effect; and it knows
+    /// each kit: the stage kit's and the tight kit's tunings, nothing
+    /// shared around a drum machine, every head moved by a take's tuning.
+    #[test]
+    fn the_air_is_a_pair_a_group_each_way_and_knows_its_kit() {
+        let air = KitAir::of(&Kit::new(kit::STAGE));
+        let shape = air.shape();
+        assert_eq!((shape.audio_in, shape.audio_out), (12, 12));
+        assert_eq!(shape.class, Class::Effect);
+        assert!(shape.ports.is_empty() && shape.mods.is_empty());
+        assert_eq!((shape.latency, shape.tail), (0, 0));
+        assert_eq!(air.tuning, Tuning::STAGE);
+        assert_eq!(air.couplings, Couplings::KIT);
+        let tight = KitAir::of(&Kit::new(kit::TIGHT));
+        assert_eq!((tight.tuning.kick, tight.tuning.snare), (58.0, 230.0));
+        for machine in [kit::TR808, kit::TR909] {
+            let air = KitAir::of(&Kit::new(machine));
+            assert_eq!(air.couplings, Couplings::NONE);
+            assert!(!air.snares);
+        }
+        let up = air.tuned(12.0).tuning;
+        assert_eq!(up.kick, 2.0 * Tuning::STAGE.kick);
+        assert_eq!(up.toms, Tuning::STAGE.toms.map(|hz| 2.0 * hz));
+        assert_eq!(air.tuned(f32::NAN), air);
+        assert_ne!(air.seed, KitAir::of(&Kit::new(kit::STAGE).seed(7)).seed);
+        for group in Group::ALL {
+            assert_eq!(KitAir::pair(group), Kit::output(group));
+        }
+    }
+
+    /// A kit in its air is the kit with a little added: what is heard is
+    /// finite, differs from the kit alone, and by far less than the kit is
+    /// loud (the addition is 20 dB and more under it); played twice it is
+    /// the same, bit for bit.
+    #[test]
+    fn a_kit_in_its_air_is_the_kit_with_a_little_added() {
+        for preset in [kit::STAGE, kit::TIGHT] {
+            let frames = 3 * RATE as usize;
+            let alone = render(&bar(preset, None), frames, 2).unwrap();
+            let song = bar(preset, Some(KitAir::of));
+            let aired = render(&song, frames, 2).unwrap();
+            assert!(aired.iter().all(|v| v.is_finite()));
+            let added: Vec<f32> = aired.iter().zip(&alone).map(|(a, b)| a - b).collect();
+            let (added, kit) = (rms(&added), rms(&alone));
+            assert!(
+                added > 1e-4 * kit && added < 0.1 * kit,
+                "{}: {added} added to {kit}",
+                preset.name
+            );
+            assert!(same(&render(&song, frames, 2).unwrap(), &aired));
+        }
+    }
+
+    /// Air in which nothing is shared is no sound at all: the kit comes
+    /// out of it bit for bit; and so does a drum machine out of its own.
+    #[test]
+    fn air_that_shares_nothing_is_the_kit_to_the_bit() {
+        let frames = 2 * RATE as usize;
+        let none: fn(&Kit) -> KitAir = |k| KitAir::of(k).sharing(Couplings::NONE);
+        let alone = render(&bar(kit::STAGE, None), frames, 2).unwrap();
+        assert!(same(
+            &render(&bar(kit::STAGE, Some(none)), frames, 2).unwrap(),
+            &alone
+        ));
+        for machine in [kit::TR808, kit::TR909] {
+            let alone = render(&bar(machine, None), frames, 2).unwrap();
+            let aired = render(&bar(machine, Some(KitAir::of)), frames, 2).unwrap();
+            assert!(same(&aired, &alone), "{}", machine.name);
+        }
+    }
+
+    /// A song made dry leaves the air out: it is the kit's own dry song.
+    #[test]
+    fn a_dry_song_leaves_the_air_out() {
+        let frames = 2 * RATE as usize;
+        let dry = bar(kit::STAGE, Some(KitAir::of)).dry().unwrap();
+        let alone = bar(kit::STAGE, None).dry().unwrap();
+        assert!(same(
+            &render(&dry, frames, 2).unwrap(),
+            &render(&alone, frames, 2).unwrap()
+        ));
+    }
+
+    /// What every node keeps: however the caller cuts time it sounds the
+    /// same; a seek back to the start is the song played fresh (a reset in
+    /// place); and stepping it allocates nothing.
+    #[test]
+    fn the_air_keeps_a_nodes_laws() {
+        let song = bar(kit::STAGE, Some(KitAir::of));
+        let frames = (2 * RATE as usize).div_ceil(Q) * Q;
+        let whole = render(&song, frames, 2).unwrap();
+        for size in [1usize, 199, 1000] {
+            let (mut host, engine) = Host::new(&mixer::Config::default()).unwrap();
+            host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();
+            let mut r = Render::new(engine);
+            let mut out = vec![0.0; frames * 2];
+            for chunk in out.chunks_mut(size * 2) {
+                r.pull(chunk, 2);
+            }
+            assert!(same(&out, &whole), "caller buffer {size}");
+        }
+        let (mut host, engine) = Host::new(&mixer::Config::default()).unwrap();
+        host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();
+        let mut r = Render::new(engine);
+        let third = (frames / 3 / Q) * Q;
+        let mut first = vec![0.0; third * 2];
+        r.pull(&mut first, 2);
+        host.seek_at(&song, EngineFrame(third as u64), SongFrame(0))
+            .unwrap();
+        let mut again = vec![0.0; frames * 2];
+        let (warm, rest) = again.split_at_mut(2 * Q);
+        r.pull(warm, 2);
+        let before = assert_no_alloc::violation_count();
+        assert_no_alloc::assert_no_alloc(|| r.pull(rest, 2));
+        assert_eq!(
+            assert_no_alloc::violation_count(),
+            before,
+            "allocated or freed while the engine stepped"
+        );
+        assert!(same(&again, &whole), "a seek to the start is the song fresh");
+    }
+
+    /// It ends: within six seconds of the kit's last sound nothing comes
+    /// out of the air at all, exactly.
+    #[test]
+    fn the_air_comes_to_rest_after_the_kit() {
+        let frames = 18 * RATE as usize;
+        let aired = render(&bar(kit::TIGHT, Some(KitAir::of)), frames, 2).unwrap();
+        let alone = render(&bar(kit::TIGHT, None), frames, 2).unwrap();
+        let last = |x: &[f32]| x.iter().rposition(|v| *v != 0.0).unwrap_or(0) / 2;
+        let (air_ends, kit_ends) = (last(&aired), last(&alone));
+        assert!(kit_ends > RATE as usize, "the kit ends at {kit_ends}");
+        assert!(
+            air_ends <= kit_ends + 6 * RATE as usize && air_ends + (RATE as usize) < frames,
+            "the air sounds to frame {air_ends}, the kit to {kit_ends}"
+        );
+    }
+}
