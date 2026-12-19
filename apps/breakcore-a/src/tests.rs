@@ -606,6 +606,14 @@ fn steer_order_and_genre_switch_continuity() {
             "{}: settings out of canonical order: {tiers:?}",
             g.name()
         );
+        if fields.iter().any(|(s, _)| crate::genre::last(s.path) == "length") {
+            assert_eq!(
+                crate::genre::last(fields[0].0.path),
+                "length",
+                "{}: length must be first setting",
+                g.name()
+            );
+        }
         // The first non-length setting in every current genre is style/world.
         let first_non_len = fields
             .iter()

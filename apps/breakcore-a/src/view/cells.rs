@@ -1193,7 +1193,7 @@ impl View {
                         _ => (x, false),
                     };
                     let along = ((x - lo) / (hi - lo).max(1e-9)) as f32;
-                    let said = format!("{x:.2}");
+                    let said = genre::shown(spec, Value::Number(x));
                     let act = Act::Fader(Fader::Field(k));
                     fader(buf, row, (name, &said), (along, dragged), act, laid);
                 }

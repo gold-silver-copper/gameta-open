@@ -1197,7 +1197,17 @@ pub fn last(path: &str) -> &str {
 /// A setting's value as the window shows it.
 pub fn shown(spec: &Spec, v: Value) -> String {
     match (spec.kind, v) {
-        (Kind::Number { .. }, Value::Number(x)) => format!("{x:.2}"),
+        (Kind::Number { step, .. }, Value::Number(x)) => {
+            if step >= 1.0 && x.fract().abs() < 1e-6 {
+                if last(spec.path) == "length" {
+                    format!("{x:.0}s")
+                } else {
+                    format!("{x:.0}")
+                }
+            } else {
+                format!("{x:.2}")
+            }
+        }
         (Kind::Choice { names }, Value::Choice(i)) => {
             names.get(i).copied().unwrap_or("?").to_owned()
         }
