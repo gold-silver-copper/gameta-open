@@ -557,7 +557,22 @@ impl Head {
                     else {
                         continue;
                     };
-                    let win = (0.5 - 0.5 * (std::f64::consts::TAU * t / size).cos()) as f32;
+                    let hann = |u: f64| 0.5 - 0.5 * (std::f64::consts::TAU * u / size).cos();
+                    // (A struck cloud's first grain of a stroke is open
+                    // from its start: it takes what the grains after it
+                    // have not yet, so the windows sum to what they do
+                    // once the cloud is full.)
+                    let win = if c.opens() && j == 0 && t < size - hop {
+                        let later: f64 = (1..=hi)
+                            .map(|i| t - i as f64 * hop)
+                            .filter(|u| *u >= 0.0)
+                            .map(hann)
+                            .sum();
+                        (0.5 * c.overlap() - later).max(hann(t))
+                    } else {
+                        hann(t)
+                    };
+                    let win = win as f32;
                     let [l, rr] = heads.read(
                         cut.reader,
                         s + self.path.sign() * t * r + scrub,

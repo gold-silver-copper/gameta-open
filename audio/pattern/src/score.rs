@@ -572,6 +572,12 @@ pub struct Tape {
     pub grid: Q,
     pub phrases: Vec<Cuts>,
     pub fit: Fit,
+    /// Whether each play is kept inside its slices: shut before its head
+    /// would read on into the stroke that follows them on the reel (a
+    /// slice that starts late on its swung stroke, a play pitched up, a
+    /// join the tape does not go on through). Without it a play reads on
+    /// as the deck lets it.
+    pub inside: bool,
 }
 
 /// A part of a score.
