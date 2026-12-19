@@ -43,6 +43,13 @@
 //! place in the turn and quickens a little as it widens: two violins
 //! never rock in step.
 //!
+//! The strings nobody is playing are still on the bridge, open: where a
+//! patch says so ([`Patch::sympathy`]) each is a string of its own that the
+//! bridge's motion pulls, so a note that shares a partial with an open
+//! string sets it ringing, and it rings on, as long as an open string
+//! does, after the bow has gone. A string a finger is on, or the bow, does
+//! not ring this way while its note is held.
+//!
 //! Not in the model: the width of the hair, a finger laid on a node (a
 //! harmonic), the stick's bounce.
 
@@ -180,6 +187,11 @@ pub struct Patch {
     /// set so that a note of velocity 0.7 is as loud, heard alone, as
     /// the other sustained melodic voices are (a horn, a reed, brass).
     pub gain: f32,
+    /// How far the open strings nobody is playing ring in sympathy: what
+    /// one gives the bridge, held on one of its partials for as long as it
+    /// takes, over what pulled it (0.1: a tenth, 20 dB under). None (0):
+    /// no string rings but the ones played.
+    pub sympathy: f32,
 }
 
 impl Patch {
@@ -193,6 +205,7 @@ impl Patch {
         bright: 10.0,
         stiff: 4e-5,
         gain: 0.1,
+        sympathy: 0.0,
     };
     pub const VIOLA: Patch = Patch {
         strings: [48.0, 55.0, 62.0, 69.0],
@@ -788,6 +801,141 @@ impl Player {
     }
 }
 
+/// An open string nobody plays, on the bridge: pulled by the bridge's
+/// motion, it rings where that shares a partial with it, and rings on.
+#[derive(Clone)]
+struct Free {
+    line: ring::Ring<f32>,
+    /// Its open pitch (Hz), and the samples round it less its losses' lag.
+    open: f32,
+    reach: f32,
+    /// Its losses, as a player's string has them: the low-pass, its state,
+    /// and what is left of a wave each time round.
+    a: f32,
+    lp: f32,
+    loss: f32,
+    /// What of the bridge's motion it takes.
+    take: f32,
+    follow: f32,
+}
+
+impl Free {
+    /// The open string at `hz`, its corner `harmonics` up, ringing `level`
+    /// of what pulls it once it has rung up.
+    fn new(rate: f32, hz: f32, harmonics: f32, level: f32) -> Free {
+        let hz = hz.clamp(10.0, 0.2 * rate);
+        let w = TAU * hz / rate;
+        let corner = (harmonics * hz).min(0.4 * rate);
+        let a = 1.0 - (-TAU * corner / rate).exp();
+        let b = 1.0 - a;
+        let gain = a / (1.0 + b * b - 2.0 * b * w.cos()).max(1e-9).sqrt();
+        let lag = (b * w.sin()).atan2(1.0 - b * w.cos()) / w;
+        let ring = RING * (440.0 / hz).powf(0.7) * OPEN;
+        let want = 0.001f32.powf(1.0 / (ring * hz));
+        let period = rate / hz;
+        Free {
+            line: ring::Ring::new((period as usize + 8).next_power_of_two()),
+            open: hz,
+            reach: (period - lag - 1.0).max(2.0),
+            a,
+            lp: 0.0,
+            loss: (want / gain.max(1e-3)).min(0.9995),
+            take: level * (1.0 - want),
+            follow: 0.0,
+        }
+    }
+
+    /// One sample of what it gives the bridge, pulled by `bridge`; a string
+    /// that is `played` (a finger or a bow on it) is stopped instead.
+    fn run(&mut self, bridge: f32, played: bool) -> f32 {
+        let back = self.line.read(self.reach);
+        self.lp += self.a * (back - self.lp);
+        let y = if played {
+            0.9 * self.loss * self.lp
+        } else {
+            self.take * bridge + self.loss * self.lp
+        };
+        let y = if y.is_finite() { y } else { 0.0 };
+        if !self.lp.is_finite() {
+            self.lp = 0.0;
+        }
+        self.line.push(y);
+        self.follow = y.abs().max(self.follow * 0.9995);
+        y
+    }
+
+    /// Whether anything of it is left to hear.
+    fn rings(&self) -> bool {
+        self.follow > 1e-6
+    }
+
+    fn still(&mut self) {
+        self.line.clear();
+        (self.lp, self.follow) = (0.0, 0.0);
+    }
+}
+
+/// An instrument's open strings as the bridge pulls them: what they ring
+/// with whatever is played ([`Patch::sympathy`]). A [`Bowed`] has its own,
+/// stopped while a note is held on them; alone, it is the open strings of
+/// an instrument whose notes are played elsewhere (several [`Bowed`]s, a
+/// note each, summed): pulled by their sum, none of them ever stopped.
+#[derive(Clone)]
+pub struct Sympathy {
+    strings: Vec<Free>,
+}
+
+impl Sympathy {
+    /// The open strings of `patch` at `rate` (none: a patch with no
+    /// sympathy). Nothing allocates after this.
+    pub fn new(rate: f32, patch: &Patch) -> Sympathy {
+        let level = patch.sympathy.clamp(0.0, 1.0);
+        if level.is_nan() || level <= 0.0 {
+            return Sympathy {
+                strings: Vec::new(),
+            };
+        }
+        // (A string left to ring loses its high partials to the air and
+        // the bridge, not to a bow's hair: three times as many go round it
+        // as under a stroke, so its second and third ring nearly as long
+        // as its first.)
+        let size = patch.body.clamp(0.05, 4.0);
+        let bright = 3.0 * patch.bright / size.powf(0.25);
+        let strung = patch.strings.iter();
+        Sympathy {
+            strings: strung
+                .map(|s| Free::new(rate, crate::hz(*s), bright, level))
+                .collect(),
+        }
+    }
+
+    /// One sample of what the open strings give back, pulled by `pull`
+    /// (what is played, at the bridge or after the body: they ring `sympathy`
+    /// of it either way).
+    pub fn run(&mut self, pull: f32) -> f32 {
+        let mut rung = 0.0;
+        for f in &mut self.strings {
+            if pull != 0.0 || f.rings() {
+                rung += f.run(pull, false);
+            }
+        }
+        rung
+    }
+
+    /// Whether anything of them is left to hear.
+    pub fn rings(&self) -> bool {
+        self.strings.iter().any(Free::rings)
+    }
+
+    /// Every string stopped.
+    pub fn still(&mut self) {
+        for f in &mut self.strings {
+            f.still();
+        }
+    }
+}
+crate::restore_fields!(Sympathy { strings });
+
 /// A bowed string instrument: players on its strings, each with a bow,
 /// into its one body. Mono; nothing allocates after [`Bowed::new`].
 #[derive(Clone)]
@@ -795,6 +943,9 @@ pub struct Bowed {
     patch: Patch,
     hand: Hand,
     players: Vec<Player>,
+    /// Its open strings as the bridge pulls them (none: a patch with no
+    /// sympathy).
+    free: Sympathy,
     body: Vec<(Biquad, f32)>,
     top: Biquad,
     clock: u64,
@@ -823,6 +974,7 @@ impl Bowed {
         let players = (0..PLAYERS as u32)
             .map(|i| Player::new(rate, lowest, seed ^ (i * 7919 + 13)))
             .collect();
+        let free = Sympathy::new(rate, &patch);
         // The box's modes go down with its size; the bridge's hill by
         // less (a bigger bridge is not as much heavier as the box is
         // longer).
@@ -855,6 +1007,7 @@ impl Bowed {
                 rest: (0.03 * rate) as u64,
             },
             players,
+            free,
             body,
             top: Biquad::lowpass(rate, 1.8 * hill, 0.7),
             clock: 0,
@@ -1208,6 +1361,7 @@ impl Bowed {
             p.ring = Ring::Damped;
             p.tune(rate);
         }
+        self.free.still();
     }
 
     /// How loud the strings are now.
@@ -1222,12 +1376,20 @@ impl Bowed {
         for p in self.players.iter_mut().filter(|p| p.sounds()) {
             bridge += p.run(&hand);
         }
-        bridge
+        let mut pulled = 0.0;
+        for f in &mut self.free.strings {
+            let played = (self.players.iter()).any(|p| p.hold > 0 && same_note(p.open, f.open));
+            if bridge != 0.0 || f.rings() {
+                pulled += f.run(bridge, played);
+            }
+        }
+        bridge + pulled
     }
 
     /// One sample.
     pub fn run(&mut self) -> f32 {
-        let sounding = self.players.iter().any(Player::sounds);
+        let sounding =
+            self.players.iter().any(Player::sounds) || self.free.rings();
         let bridge = self.strings();
         if sounding {
             (self.quiet, self.still) = (0, false);
@@ -1251,10 +1413,21 @@ impl Bowed {
         self.patch.gain * self.top.run(out)
     }
 }
+crate::restore_fields!(Free {
+    line,
+    open,
+    reach,
+    a,
+    lp,
+    loss,
+    take,
+    follow
+});
 crate::restore_fields!(Bowed {
     patch,
     hand,
     players,
+    free,
     body,
     top,
     clock,

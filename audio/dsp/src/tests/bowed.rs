@@ -941,6 +941,61 @@ fn a_stroke_starts_as_gently_or_as_hard_as_it_is_asked() {
     }
 }
 
+/// The open strings nobody plays ring with what is played, where a patch
+/// says so: on every size, half a second after a note an octave over the
+/// third string is let go (played on the top string, so the third is free),
+/// that string's partial is still there, four times and more what a patch
+/// with no sympathy leaves; after the note a semitone higher, which shares
+/// no partial with it, a quarter of that at the most. Alone
+/// ([`BowedSympathy`]), a string pulled at its own pitch never rings past
+/// the patch's share of what pulls it, rings on when the pull stops, dying
+/// away, and hardly answers a pull a tritone off; with nothing pulling it,
+/// it gives nothing.
+#[test]
+fn the_open_strings_ring_with_a_note_that_shares_a_partial() {
+    for (name, patch) in FAMILY {
+        let open = patch.strings[2];
+        let rings = BowedPatch {
+            sympathy: 0.2,
+            ..still(patch)
+        };
+        // What is left at the free string's octave after a note is let go.
+        let left = |patch: BowedPatch, note: f32| {
+            let mut strings = Bowed::new(R, patch, 7);
+            strings.play(Bowing::Long, hz(note), 0.7, (0.5 * R) as u64, None);
+            let x = take((1.6 * R) as usize, || strings.run());
+            tone(span(&x, 1.0, 1.5), R, hz(open + 12.0))
+        };
+        let (rung, dry) = (left(rings, open + 12.0), left(still(patch), open + 12.0));
+        assert!(rung > 4.0 * dry, "{name}: {rung} left ringing, {dry} without");
+        let other = left(rings, open + 13.0);
+        assert!(other < 0.25 * rung, "{name}: {other} after a semitone off, {rung} on");
+
+        let at = hz(open);
+        let pulled = |freq: f32| {
+            let mut free = BowedSympathy::new(R, &rings);
+            let mut phase = 0.0f32;
+            let mut x = take((2.0 * R) as usize, || {
+                phase = (phase + freq / R).fract();
+                free.run((std::f32::consts::TAU * phase).sin())
+            });
+            x.extend(take((1.5 * R) as usize, || free.run(0.0)));
+            x
+        };
+        let x = pulled(at);
+        let most = peak(span(&x, 0.0, 2.0));
+        assert!(most < 1.2 * rings.sympathy, "{name}: rings {most} of its pull");
+        let (soon, late) = (rms(span(&x, 2.0, 2.2)), rms(span(&x, 3.2, 3.4)));
+        assert!(soon > 0.02 && late < soon && late > 0.0, "{name}: {soon} then {late}");
+        let off = rms(span(&pulled(at * std::f32::consts::SQRT_2), 2.0, 2.2));
+        assert!(off < 0.2 * soon, "{name}: {off} a tritone off, {soon} on");
+        let mut free = BowedSympathy::new(R, &rings);
+        assert!(take(1000, || free.run(0.0)).iter().all(|v| *v == 0.0), "{name}");
+        let mut none = BowedSympathy::new(R, &patch);
+        assert!(take(1000, || none.run(1.0)).iter().all(|v| *v == 0.0), "{name}");
+    }
+}
+
 /// Every player has a vibrato of their own: two violins (two seeds) on
 /// one held note rock it each at their own speed and place in the
 /// turn, so the pitch of the one does not follow the other's (their

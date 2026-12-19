@@ -23,9 +23,15 @@
 //! string, four a crushed growl) and `VIBRATO` (times the hand's depth: 0
 //! none, 4 a wide wobble).
 //!
+//! **Open strings:** a preset whose patch says so
+//! (`dsp::BowedPatch::sympathy`) has its open strings ring with whatever
+//! its notes play, all of them through the one set (the shape's room), for
+//! as long as an open string rings after the notes are gone. They are not
+//! stopped by a note held on them: every voice is a string of its own.
+//!
 //! **Outputs:** one stereo pair (the instrument in the middle).
 
-use super::voices::{Family, Player, Tilt, Voices};
+use super::voices::{Family, Player, Room, Tilt, Voices};
 use crate::{Family as Group, Kind as Role};
 use dsp::{BowedPatch, Bowing, Restore, Tag};
 use song::{Class, Db, Ratio, Semitones, Shape};
@@ -148,6 +154,17 @@ impl Strings {
     }
 }
 
+impl Strings {
+    /// The patch one voice of it is made of: the preset's, its open
+    /// strings left to the instrument's one set.
+    fn patch_of_a_voice(&self) -> BowedPatch {
+        BowedPatch {
+            sympathy: 0.0,
+            ..self.preset.patch
+        }
+    }
+}
+
 /// What a note held until its `Off` is played as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
 /// The one name a voice's one note has inside its instrument.
@@ -179,11 +196,30 @@ song::kind!(Strings {
     },
 });
 
+/// The instrument's open strings, shared by its voices: pulled by their
+/// sum, ringing into it.
+pub struct OpenStrings(dsp::BowedSympathy);
+
+impl Room for OpenStrings {
+    fn set(&mut self, _settings: &[f32]) {}
+
+    fn run(&mut self, x: [f32; 2], _held: usize) -> [f32; 2] {
+        let rung = self.0.run(0.5 * (x[0] + x[1]));
+        [x[0] + rung, x[1] + rung]
+    }
+
+    fn restore(&mut self, made: &OpenStrings) {
+        self.0.restore(&made.0);
+    }
+}
+
 impl Family for Strings {
     type Player = BowPlayer;
-    type Room = ();
+    type Room = OpenStrings;
 
-    fn room(&self, _rate: f32) {}
+    fn room(&self, rate: f32) -> OpenStrings {
+        OpenStrings(dsp::BowedSympathy::new(rate, &self.preset.patch))
+    }
 
     fn mono(&self) -> bool {
         false
@@ -192,7 +228,9 @@ impl Family for Strings {
     fn player(&self, rate: f32, index: usize) -> BowPlayer {
         let seed = self.seed.wrapping_add((index as u32).wrapping_mul(7_919));
         BowPlayer {
-            bowed: dsp::Bowed::new(rate, self.preset.patch, seed),
+            // (The open strings are the instrument's, not each voice's:
+            // the room.)
+            bowed: dsp::Bowed::new(rate, self.patch_of_a_voice(), seed),
             tilt: Tilt::new(rate, 1_500.0),
             pitch: 0.0,
             felt: [1.0, 1.0],
