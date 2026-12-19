@@ -2166,7 +2166,8 @@ impl Cells {
 }
 
 /// How a phrase of four bars is edited: the share of the section's measure
-/// of moves each of its bars takes, and how often a phrase is edited so. A
+/// of moves each of its bars takes, and how often a phrase is edited so
+/// (the busy one by the section's heat: [`Editor::breath`]). A
 /// person cutting breaks leaves bars alone and then tears one apart: most
 /// phrases keep their first bars and spend themselves on their last (the
 /// bar that ends half a phrase, or a phrase, where a fill goes); some are
@@ -2202,9 +2203,19 @@ struct Editor<'a> {
 
 impl Editor<'_> {
     /// How much of the section's measure of moves bar `i` of it takes (bar
-    /// `bar` of the song): its phrase of four draws one of [`BREATHS`].
-    fn breath(&self, i: i64, bar: i64) -> Result<f64, Refused> {
-        let keyed: Vec<(usize, u32)> = (0..).zip(BREATHS).map(|(k, b)| (k, b.1)).collect();
+    /// `bar` of the song), in a section of `heat`: its phrase of four
+    /// draws one of [`BREATHS`], the busy one the likelier the hotter the
+    /// section (a hot world's assault is busy through two phrases in
+    /// five; a cool world's drop through one in twelve).
+    fn breath(&self, heat: f64, i: i64, bar: i64) -> Result<f64, Refused> {
+        let even = |b: &([f64; 4], u32)| b.0.iter().all(|x| *x == 1.0);
+        let keyed: Vec<(usize, u32)> = (0..)
+            .zip(BREATHS)
+            .map(|(k, b)| match even(&b) {
+                true => (k, (8.0 * heat * heat).round().clamp(1.0, 12.0) as u32),
+                false => (k, b.1),
+            })
+            .collect();
         let at = i.rem_euclid(4);
         let k = *self.t.pick(D::Breath, bar - at, &keyed)?;
         let share = BREATHS.get(k).and_then(|b| b.0.get(at as usize));
@@ -2215,7 +2226,7 @@ impl Editor<'_> {
     /// song), as its phrase breathes: a bar left alone, a bar torn apart
     /// ([`Editor::breath`]), and what [`Editor::busy`] makes of that.
     fn bar(&self, heat: f64, i: i64, bar: i64, before: &[Mv]) -> Result<Vec<Mv>, Refused> {
-        let share = BUSY * self.breath(i, bar)?;
+        let share = BUSY * self.breath(heat, i, bar)?;
         self.busy(heat, share, (i, bar), before)
     }
 
