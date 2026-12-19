@@ -19,7 +19,10 @@
 //! `--with` tries a player's figure at other values (`plain`, `place`,
 //! `weight`, `bite`, `rise`: [`dsp::cello::Playing`]): every section is run
 //! for every combination of the values given, so that one run shows how a
-//! size wants to be played.
+//! size wants to be played. It also tries strings that lose more or less
+//! of their top than the size's own, to show what that figure decides:
+//! `ring` and `top` (times every string's ring at 2 kHz, and its top),
+//! `ring3` and `top3` (the top string's alone).
 
 use std::process::ExitCode;
 
@@ -695,14 +698,21 @@ fn main() -> ExitCode {
                     "weight" => p.weight = *value,
                     "bite" => p.bite = *value,
                     "rise" => p.rise = f64::from(*value),
+                    "ring" => size.strings.iter_mut().for_each(|s| s.ring.1 *= *value),
+                    "top" => size.strings.iter_mut().for_each(|s| s.top *= *value),
+                    "ring3" => size.strings.iter_mut().skip(3).for_each(|s| s.ring.1 *= *value),
+                    "top3" => size.strings.iter_mut().skip(3).for_each(|s| s.top *= *value),
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite or rise");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3 or top3");
                         return ExitCode::FAILURE;
                     }
                 }
             }
             let p = size.player;
             println!("== {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
+            if with.iter().any(|w| w.0.starts_with("ring") || w.0.starts_with("top")) {
+                println!("   strings' ring at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.1, s.top)));
+            }
             let b = Bench::new(size, seed);
             if asked.is_empty() {
                 in_tune(&b);
