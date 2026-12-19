@@ -1,0 +1,17 @@
+[package]
+name = "string-songs"
+description = "Samples on the string models: a short piece for string quintet (quintet), and a tour that gives every stringed instrument a solo on one tune and ends with all of them together (tour); each rendered to WAV or to the speakers."
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+song.workspace = true
+mixer.workspace = true
+dsp.workspace = true
+fx.workspace = true
+instruments.workspace = true
+play.workspace = true
+
+[lints]
+workspace = true
