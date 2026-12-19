@@ -802,11 +802,15 @@ fn labels(hits: &[Hit], steps: i64) -> Vec<Option<Mark>> {
 /// rise and lands where his limbs put it. A machine's kit has no body:
 /// its strokes pass through as written.
 ///
-/// A slice of the take starts on its sixteenth's first stroke or on its
-/// line, never before it, so a sixteenth whose first stroke the drummer
-/// plays early is moved whole to its line: what the strokes of a
-/// sixteenth are to each other (a flam, a foot ahead of a hand) is kept,
-/// and nothing is so late that it falls in the next sixteenth.
+/// A slice of the take starts on its sixteenth's first stroke, wherever
+/// in the sixteenth the drummer put it: so each sixteenth's first stroke
+/// is put back where it was written and the others keep their distance
+/// from it. What the strokes of a sixteenth are to each other is the
+/// body's (a flam, a foot ahead of a hand, the weak hand's drag, a
+/// rebound); how one sixteenth sits against the next is the page's, as a
+/// chopped tape has it. (Left as the body played them, every slice was of
+/// its own length, and its play shut early or ran on.) Nothing is so late
+/// that it falls in the next sixteenth.
 fn embodied(
     t: &Takes<BcGroup>,
     f: Family,
@@ -842,14 +846,19 @@ fn embodied(
         })
         .collect();
     let p = drummer.perform(&written, clock);
-    let early = |step: i64| {
+    // (How far the body moved the first stroke of a sixteenth, in
+    // sixteenths: where it landed less where it was written.)
+    let moved = |step: i64| {
         (p.played.iter().filter(|x| x.step == step))
-            .map(|x| x.late)
-            .fold(0.0, f64::min)
+            .min_by(|a, b| a.late.total_cmp(&b.late))
+            .map_or(0.0, |x| {
+                let wrote = x.from.and_then(|i| hits.get(i)).map_or(0, |h| h.late);
+                x.late - wrote as f64 / 8.0
+            })
     };
     let heard = (p.played.iter())
         .map(|x| {
-            let late = (x.late - early(x.step)).clamp(0.0, 0.9);
+            let late = (x.late - moved(x.step)).clamp(0.0, 0.8);
             let hit = Hit {
                 step: x.step,
                 piece: x.piece,
