@@ -853,9 +853,27 @@ fn taped(e: TapeError) -> Refused {
     Refused(format!("tape: {e:?}"))
 }
 
-/// A take recorded: its players at its own tempo through its chain, the
-/// whole captured off the audio thread with its tail.
-fn record(t: &Take) -> Result<Captured, Refused> {
+/// Why a take's build was refused, and whose it is: the first of its
+/// players that is refused alone (its notes numbered from 1), and what it
+/// plays.
+fn blame(t: &Take, e: &impl std::fmt::Debug) -> String {
+    for (i, p) in t.players.iter().enumerate() {
+        let Ok(tempo) = map(t.bpm) else { continue };
+        let mut s = SongBuilder::new(tempo);
+        let sum = s.add(Utility::new());
+        let Ok(sound) = p.sound(&mut s) else { continue };
+        s.wire(sound, sum.pair());
+        if let Err(own) = s.build() {
+            return format!("a take's player {i}: {own:?} (in the take {e:?}): {p:?}");
+        }
+    }
+    format!("a take: {e:?}")
+}
+
+/// A take as the song it is recorded from, and its sound there: its
+/// players at its own tempo through its chain. Refused where a player
+/// cannot play a note of it.
+fn staged(t: &Take) -> Result<(Song, Pair), Refused> {
     let mut s = SongBuilder::new(map(t.bpm)?);
     let sum = s.add(Utility::new());
     for p in &t.players {
@@ -863,7 +881,26 @@ fn record(t: &Take) -> Result<Captured, Refused> {
         s.wire(sound, sum.pair());
     }
     let out = chain(&mut s, sum.pair(), &t.chain);
-    let song = s.build().map_err(|e| Refused(format!("{e:?}")))?;
+    let song = s.build().map_err(|e| Refused(blame(t, &e)))?;
+    Ok((song, out))
+}
+
+/// Whether every take of a score can be played: each tape's take set up
+/// as it is recorded, and not recorded (what refuses a take is in its
+/// notes, not in its sound), so a law can ask it of many songs.
+pub fn takes_play<G: Group>(score: &Score<G>) -> Result<(), Refused> {
+    for (_, _, p) in score.parts() {
+        if let Part::Tape { tape, .. } = p {
+            staged(&tape.take)?;
+        }
+    }
+    Ok(())
+}
+
+/// A take recorded: its players at its own tempo through its chain, the
+/// whole captured off the audio thread with its tail.
+fn record(t: &Take) -> Result<Captured, Refused> {
+    let (song, out) = staged(t)?;
     let what = Capture {
         from: Beat::ZERO,
         to: beat(t.length)?,

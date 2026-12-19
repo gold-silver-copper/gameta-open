@@ -131,6 +131,28 @@ fn every_breakcore_seed_and_corner_plays() {
     }
 }
 
+/// Every take can be played by its players: no world writes a note off an
+/// instrument's compass into a take (set up, not recorded, so every world
+/// is asked over many seeds). (Mashcore's organ chords, each voice led to
+/// the nearest tone, walked down under the organ's lowest key over a
+/// falling progression: its seed 25 was refused when lowered.)
+#[test]
+fn every_worlds_takes_can_be_played() {
+    use crate::breakcore::World;
+    for world in World::ALL {
+        for seed in 0..32u64 {
+            let set = BcSettings {
+                world: Some(world),
+                ..BcSettings::default()
+            };
+            let score = breakcore(&Takes::of(seed), &set).unwrap();
+            if let Err(e) = crate::lower::takes_play(&score) {
+                panic!("{world:?} seed {seed}: {e}");
+            }
+        }
+    }
+}
+
 /// The locality law: redrawing a group changes only what reads it. The
 /// parts are compared by name as whole sets (none added, none lost), and
 /// the chart and every bus with them: each that does not declare the group
