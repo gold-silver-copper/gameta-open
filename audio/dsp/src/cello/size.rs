@@ -207,9 +207,11 @@ impl Size {
     /// plate has modes by its area over its thickness); the modes between
     /// B1+ and the drawn ones; the hair's width and stiffness.
     ///
-    /// Its player's bow is the cellist's at seven tenths of the weight:
-    /// what the bench found (`cello-lab --size violin`); how fast the bow
-    /// goes made no difference there.
+    /// Its player's bow is the cellist's, figure for figure: on the bench
+    /// (`cello-lab --size violin --start --with weight=..`) no lighter or
+    /// heavier, faster or slower bow did better by more than the bench's
+    /// own unsteadiness, and on the Prelude the cellist's weight scratched
+    /// the fewest notes.
     pub const VIOLIN: Size = Size {
         name: "violin",
         strings: [
@@ -287,7 +289,7 @@ impl Size {
             ends: 0.04,
             plain: 2.4,
             place: 0.105,
-            weight: 0.6,
+            weight: 0.85,
             bite: 1.4,
             rise: 0.7,
             even: 0.23,
@@ -308,8 +310,7 @@ impl Size {
     /// cello, by this box's size (its modes 4.7 times as ready as the
     /// cello's and 2.4 times as far apart).
     ///
-    /// Its player's bow is the cellist's at nine tenths of the weight (the
-    /// bench again: heavier, fewer of its starts are clean).
+    /// Its player's bow is the cellist's, as the violin's is.
     pub const VIOLA: Size = Size {
         name: "viola",
         strings: [
@@ -387,7 +388,7 @@ impl Size {
             ends: 0.04,
             plain: 2.4,
             place: 0.105,
-            weight: 0.75,
+            weight: 0.85,
             bite: 1.4,
             rise: 0.7,
             even: 0.235,
