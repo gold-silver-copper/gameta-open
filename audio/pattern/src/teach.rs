@@ -1977,6 +1977,7 @@ mod tests {
                 }],
             }],
             fit: Fit::Record,
+            inside: false,
         };
         assert_eq!(slices(&tape), 16);
         let t = |at| Tick {
