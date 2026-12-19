@@ -5066,7 +5066,17 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                     w.theme(recast, (at, tbar(i)), Vec::new(), Vec::new());
                 }
                 Sec::Tease => {
-                    match p.tease {
+                    // (A tease come back is the other one: a return is not
+                    // its first again.)
+                    let teased = (p.secs.iter().take(k))
+                        .filter(|x| x.kind == Sec::Tease)
+                        .count();
+                    let tease = match (p.tease, teased % 2) {
+                        (first, 0) => first,
+                        (Tease::Filtered, _) => Tease::Half,
+                        (Tease::Half, _) => Tease::Filtered,
+                    };
+                    match tease {
                         Tease::Filtered => {
                             w.lead.push(phrase(at, straight(i, lead_bars), Vec::new()));
                             if i == 0 {
