@@ -421,8 +421,16 @@ impl Head {
         );
         for j in from..=hi {
             let aj = j as f64 * hop;
-            let nominal = self.path.head(tk as f64 + aj)
-                + spray(self.path.play.seed, k, j) * f64::from(c.spray()) * reel;
+            // (A struck cloud's first grain of a stroke is on the stroke: it
+            // sounds from its first frame, and sprayed it began the tape
+            // before the slice, with the drum's attack milliseconds into
+            // the stroke, or after it, with none.)
+            let sprayed = if c.opens() && j == 0 {
+                0.0
+            } else {
+                spray(self.path.play.seed, k, j) * f64::from(c.spray()) * reel
+            };
+            let nominal = self.path.head(tk as f64 + aj) + sprayed;
             let slot = j as usize % GRAINS;
             let before = (j > first)
                 .then(|| {
