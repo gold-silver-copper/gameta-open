@@ -521,6 +521,190 @@ fn space_energy_left_follows_the_formula_with_no_step_where_the_tail_begins() {
     }
 }
 
+/// `x` with what is over 180 Hz taken out: the lows, where a wall less
+/// than a quarter of a wavelength away is in step with the player.
+fn lows(x: &[f32]) -> Vec<f32> {
+    let mut filters = [Biquad::lowpass(RATE, 180.0, 0.707); 2];
+    x.iter()
+        .map(|v| filters.iter_mut().fold(*v, |v, f| f.run(v)))
+        .collect()
+}
+
+/// One place's reflected energy in band `k` (the lows or the middle)
+/// against the formula's: all of it (dB), and the step across where the
+/// tail takes over (dB): how much more or less arrives within a mean free
+/// time either side of it than the formula says.
+fn place_against_formula(room: Room, mics: [Mic; 2], at: [f32; 3], k: usize) -> (f32, f32) {
+    let (time, power) = (room.decay()[k], room.reverberant()[k]);
+    let whole = f64::from(power / (1.0 - room.absorbs()[k]));
+    let mut space = Space::new(RATE, room, mics, &[at], 2);
+    let from = space.late_from().unwrap();
+    let n = ((1.2 * time + 0.2) * RATE) as usize;
+    let heard = hear(&mut space, &[1.0], n);
+    let (l, r) = sides(&heard, |h| [h.early[0] + h.late[0], h.early[1] + h.late[1]]);
+    let filter = |x: &[f32]| if k == 0 { lows(x) } else { band(x, RATE, READ[MID]) };
+    let alone = energy(&filter(&click(8000)));
+    let curve = left_from(&filter(&l), &filter(&r));
+    let off = |t: f32| {
+        let formula = whole * (-13.8155 * f64::from(t) / f64::from(time)).exp();
+        (10.0 * (curve[(t * RATE) as usize] / alone / formula).log10()) as f32
+    };
+    let first = room.mean_free() / SOUND;
+    (off(first), off(from + first) - off((from - first).max(first)))
+}
+
+/// A kind of place, the pair that hears it, and the place.
+type Stood = (&'static str, [Mic; 2], [f32; 3]);
+
+/// Every kind of place in `room`: six in the open, three 0.15 m from a
+/// wall, two 0.15 m from a corner, each heard by a pair a metre from the
+/// wall behind it (0.4 m in a room under 2 m deep); and one with the pair
+/// in a corner too.
+fn every_kind_of_place(room: Room, seed: u32) -> Vec<Stood> {
+    let mut rand = Rand::new(seed);
+    let [w, d, h] = room.size;
+    let mut open = |side: f32| {
+        let edge = 0.7f32.min(0.3 * side);
+        rand.in_(edge, side - edge)
+    };
+    let near = 0.15;
+    let mics = Mic::spaced([0.5 * w, 1.0f32.min(0.27 * d), 1.5], 0.1 * w.min(4.0));
+    let mut all = Vec::new();
+    for _ in 0..6 {
+        all.push(("in the open", mics, [open(w), open(d), open(h)]));
+    }
+    all.push(("by a wall", mics, [near, open(d), open(h)]));
+    all.push(("by a wall", mics, [open(w), d - near, open(h)]));
+    all.push(("by a wall", mics, [open(w), open(d), near]));
+    all.push(("in a corner", mics, [near, d - near, near]));
+    all.push(("in a corner", mics, [w - near, d - near, h - near]));
+    let cornered = Mic::spaced([0.45, 0.3, 0.3], 0.2);
+    all.push(("both in a corner", cornered, [0.2, 0.25, 0.2]));
+    all
+}
+
+/// "It continues what the images began", at every place and not only on
+/// average: in a live room, a larger one and a hall, with the player in
+/// the open, by a wall, in a corner, and with the pair in the corner too,
+/// what arrives either side of where the tail takes over is within 3 dB of
+/// what the formula says, in the lows and in the middle. All a place's
+/// reflections together are within 3 dB of the formula in the middle; in
+/// the lows, where the images of a room this size add in step, up to 6 dB
+/// over it and never 2 under.
+#[test]
+fn space_joins_its_tail_within_3_db_at_every_kind_of_place() {
+    let rooms = [
+        Room::LIVE,
+        room([9.0, 7.0, 4.0], [0.15; BANDS]),
+        Room::HALL,
+    ];
+    for (room, seed) in rooms.into_iter().zip([37, 41, 43]) {
+        for (kind, mics, at) in every_kind_of_place(room, seed) {
+            for (k, name) in ["lows", "middle"].into_iter().enumerate() {
+                let (all, step) = place_against_formula(room, mics, at, k);
+                let said = format!("{:?}, {kind} at {at:?}, the {name}", room.size);
+                assert!(step.abs() < 3.0, "{said}: a step of {step} dB");
+                let allowed = if k == 0 { -2.0..6.0 } else { -3.0..3.0 };
+                assert!(allowed.contains(&all), "{said}: {all} dB off the formula");
+            }
+        }
+    }
+}
+
+/// Where the laws stop: a booth (2 by 1.5 by 2.2 m, a mean free path of
+/// 1.2 m). Its tail cannot begin soon enough nor its lows ring long enough
+/// (the late reverb's limits), and under 180 Hz it is smaller than the
+/// waves in it. The step where the tail takes over is within 5 dB, not 3;
+/// the reflections are within 4 dB of the formula in the middle and up to
+/// 11 dB over it in the lows.
+#[test]
+fn space_booth_is_past_where_the_laws_hold_and_within_5_db() {
+    for (kind, mics, at) in every_kind_of_place(Room::BOOTH, 47) {
+        for (k, name) in ["lows", "middle"].into_iter().enumerate() {
+            let (all, step) = place_against_formula(Room::BOOTH, mics, at, k);
+            let said = format!("{kind} at {at:?}, the {name}");
+            assert!(step.abs() < 5.0, "{said}: a step of {step} dB");
+            let allowed = if k == 0 { -2.0..11.0 } else { -4.0..4.0 };
+            assert!(allowed.contains(&all), "{said}: {all} dB off the formula");
+        }
+    }
+}
+
+/// The pressure every path of at most two reflections would bring a
+/// microphone if all arrived in step: each one over its distance times
+/// what its surfaces keep (worked out here apart from the room: `keeps`
+/// of the pressure a surface).
+fn in_step(size: [f32; 3], keeps: f32, at: [f32; 3], mic: [f32; 3]) -> f32 {
+    let ways = [
+        (1.0, 0.0, 0),
+        (-1.0, 0.0, 1),
+        (-1.0, 2.0, 1),
+        (1.0, 2.0, 2),
+        (1.0, -2.0, 2),
+    ];
+    let mut sum = 0.0;
+    for x in ways {
+        for y in ways {
+            for z in ways {
+                let struck = x.2 + y.2 + z.2;
+                if struck > 2 {
+                    continue;
+                }
+                let image = [
+                    x.0 * at[0] + x.1 * size[0],
+                    y.0 * at[1] + y.1 * size[1],
+                    z.0 * at[2] + z.1 * size[2],
+                ];
+                sum += keeps.powi(struck) / far(image, mic).max(LEAST);
+            }
+        }
+    }
+    sum
+}
+
+/// "The room adds no energy", where it is hardest: a player and a pair in
+/// one hard corner. There the images add nearly in step with the direct
+/// sound, and the microphone hears more than the direct sound alone: in
+/// the lows several times its energy. That is the corner, not a gain: what
+/// came straight and off the surfaces is never more than every path
+/// arriving in step would bring, the tail is the room's (as much there as
+/// in the open, within 1 dB), and all of it together is under the two
+/// added in step.
+#[test]
+fn space_corner_gives_back_what_its_paths_add_up_to_and_no_more() {
+    for absorbs in [0.02f32, 0.1, 0.3] {
+        let room = Room {
+            air: [0.0; BANDS],
+            ..room([6.0, 5.0, 3.0], [absorbs; BANDS])
+        };
+        let mics = Mic::spaced([0.45, 0.3, 0.3], 0.2);
+        let at = [0.2, 0.25, 0.2];
+        let n = ((1.5 * room.decay()[MID] + 0.2) * RATE) as usize;
+        let heard = hear(&mut Space::new(RATE, room, mics, &[at], 2), &[1.0], n);
+        let (direct, _) = sides(&heard, |h| h.direct);
+        let (straight, _) = sides(&heard, straight);
+        let (late, _) = sides(&heard, |h| h.late);
+        let (all, _) = sides(&heard, Heard::all);
+        let most = f64::from(in_step(room.size, (1.0 - absorbs).sqrt(), at, mics[0].at));
+        let came = energy(&straight);
+        assert!(came <= most * most * 1.001, "{came} over {}", most * most);
+        // In the lows it is in step: well over the direct sound alone, and
+        // under what a corner of mirrors gives (seven paths as one: 49).
+        let alone = energy(&lows(&click(8000)));
+        let low = |x: &[f32]| energy(&lows(x)) / alone;
+        let over = low(&straight) / low(&direct);
+        assert!(over > 2.0 && over < 49.0, "absorbing {absorbs}: {over} times");
+        // The tail there against the tail in the open.
+        let open = hear(&mut Space::new(RATE, room, pair(), &[[4.0, 3.0, 1.0]], 2), &[1.0], n);
+        let (open_late, _) = sides(&open, |h| h.late);
+        let tails = 10.0 * (energy(&late) / energy(&open_late)).log10();
+        assert!(tails.abs() < 1.0, "absorbing {absorbs}: tails {tails} dB apart");
+        let whole = energy(&all);
+        let bound = (most + energy(&late).sqrt()).powi(2);
+        assert!(whole <= bound * 1.001, "absorbing {absorbs}: {whole} over {bound}");
+    }
+}
+
 /// "It never passes more than the loudest of its three bands": one
 /// reflection carries no more than its distance and its surface's best
 /// band leave of a click, whatever the surface.

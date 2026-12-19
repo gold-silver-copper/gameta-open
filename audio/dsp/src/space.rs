@@ -57,6 +57,30 @@
 //! are unrelated; the right microphone is given the left's lows); a
 //! cardioid hears a third of its power.
 //!
+//! **Where its laws hold.** The tail is the room's average: it is as loud
+//! wherever anyone stands. The images are not: by a wall or in a corner
+//! they arrive nearly in step with the direct sound, and a microphone
+//! there hears more than the direct sound alone (in the lows several times
+//! its energy, as a real corner gives; never more than every path arriving
+//! in step would bring, which is tested). So at one place the reflections
+//! differ from the formula: measured in a live room (6 by 5 by 3 m), a
+//! larger one and a hall, in the open, by a wall, in a corner and with the
+//! pair in the corner too, they are within 3 dB of it in the middle and
+//! from 2 dB under to 6 dB over in the lows (under 180 Hz the images of a
+//! room that size add in step: the formula counts them as if they did
+//! not), and what arrives either side of where the tail takes over is
+//! within 3 dB of it at every one of those places. A booth (2 by 1.5 by
+//! 2.2 m, a mean free path of 1.2 m) is past that: 5 dB at the join, and
+//! its lows up to 11 dB over (it is smaller than the waves). Rooms with a
+//! mean free path of 2.9 m and over are inside the laws; between, nothing
+//! is promised.
+//!
+//! **What it costs.** On one core of a CI machine at 44.1 kHz, eight
+//! players all sounding: 0.082 s a second of sound followed through two
+//! reflections, 0.043 s through one, 0.030 s with none (the tail alone is
+//! 0.022 s, the late reverb's own cost), and 0.18 s with all eight walking
+//! at once. A player silent for longer than the longest path costs nothing.
+//!
 //! Its limits are the late reverb's: its highs cannot ring longer than its
 //! middle nor its lows more than twice as long, and a room deader than
 //! 0.05 s is given that with the energy of its own time

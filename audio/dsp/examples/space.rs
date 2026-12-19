@@ -617,7 +617,8 @@ fn places(stage: &Stage) {
         edge + (0.5 + 0.5 * draw.sample()) * (side - 2.0 * edge)
     };
     let near = 0.15;
-    let mut kinds: Vec<(&str, [Mic; 2], Vec<[f32; 3]>)> = Vec::new();
+    type Kind = (&'static str, [Mic; 2], Vec<[f32; 3]>);
+    let mut kinds: Vec<Kind> = Vec::new();
     let opens = (0..6).map(|_| [open(w), open(d), open(h)]).collect();
     kinds.push(("in the open", stage.mics, opens));
     let walls = vec![
