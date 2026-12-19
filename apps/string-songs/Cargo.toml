@@ -1,6 +1,6 @@
 [package]
 name = "string-songs"
-description = "Samples on the string models: a short piece for string quintet (quintet), and a tour that gives every stringed instrument a solo on one tune and ends with all of them together (tour); each rendered to WAV or to the speakers."
+description = "Samples on the string models: a short piece for string quintet (quintet), a tour that gives every stringed instrument a solo on one tune and ends with all of them together (tour), and the Prelude of Bach's first cello suite played on the bowed cello (prelude); each rendered to WAV or to the speakers."
 version.workspace = true
 edition.workspace = true
 publish = false
