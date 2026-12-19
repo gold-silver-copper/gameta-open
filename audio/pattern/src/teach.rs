@@ -273,7 +273,7 @@ pub const SHAPE_BANDS: usize = 18;
 pub fn shape(mono: &[f32], rate: f32) -> Vec<f64> {
     const FRAME: usize = 4096;
     let bin_hz = f64::from(rate) / FRAME as f64;
-    let mut sums = vec![0.0f64; SHAPE_BANDS];
+    let mut sums = [0.0f64; SHAPE_BANDS];
     dsp::measure::spectra(mono, FRAME, FRAME / 2, |bins| {
         for (k, p) in bins.iter().enumerate().skip(1) {
             let halves = 2.0 * (k as f64 * bin_hz / 31.25).log2();
