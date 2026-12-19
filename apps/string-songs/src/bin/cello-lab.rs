@@ -14,7 +14,7 @@
 //! ask), `--tuning` (how far from its note each semitone of each string
 //! sounds), `--scale` (a player's scale after one rehearsal), `--weights`,
 //! `--attacks`, `--spectrum`. `--rows` prints every start of `--start`;
-//! `--seed N` is another instrument of the same size.
+//! `--seed N,M,..` is other instruments of the same size, each in turn.
 //!
 //! `--with` tries a player's figure at other values (`plain`, `place`,
 //! `weight`, `bite`, `rise`: [`dsp::cello::Playing`]): every section is run
@@ -513,7 +513,9 @@ fn laws(b: &Bench) {
         let mut cello = b.cello();
         let take = stroke(&mut cello, string, hz, b.bow(string as f32, 1.1 * b.heavy * b.z(string) * v * size.hz(string) / hz / beta, v, beta), 1.0);
         let level = rms(&left(tail(&take.heard, 0.3)));
+        let pulled = rms(tail(&take.pull, 0.3));
         let mut rest = Vec::new();
+        let mut open = Vec::new();
         let mut hand = stopped(&cello, string, hz);
         for i in 0..(1.5 * RATE) as usize {
             // (The bow lifts; the finger damps its string for 50 ms, then lifts.)
@@ -524,10 +526,11 @@ fn laws(b: &Bench) {
                 stop.firm = 0.3;
             }
             rest.push(cello.run(&Bow::UP, &hand)[0]);
+            open.push(cello.felt(string - 1).2);
         }
         let part = |from: f32, to: f32| 20.0 * (rms(rest.get((from * RATE) as usize..(to * RATE) as usize).unwrap_or(&[])) / level).log10();
         let steps: Vec<f32> = (0..14).map(|k| part(0.1 * k as f32 + 0.1, 0.1 * k as f32 + 0.2)).collect();
-        println!("   {name} ({hz:.1} Hz): left after the bow, each tenth of a second (dB): {steps:.1?}; 0.2 to 0.65 s against the note {:.4}", rms(rest.get((0.2 * RATE) as usize..(0.65 * RATE) as usize).unwrap_or(&[])) / level);
+        println!("   {name} ({hz:.1} Hz): left after the bow, each tenth of a second (dB): {steps:.1?}; 0.2 to 0.65 s against the note {:.4}; the open string under it pulls the bridge {:.5} of what the note did", rms(rest.get((0.2 * RATE) as usize..(0.65 * RATE) as usize).unwrap_or(&[])) / level, rms(open.get((0.2 * RATE) as usize..(0.65 * RATE) as usize).unwrap_or(&[])) / pulled);
     }
     // Left alone: the second string bowed open, then three seconds of nothing.
     let mut cello = b.cello();
@@ -685,7 +688,7 @@ fn main() -> ExitCode {
         only: after("--only").and_then(|a| a.parse().ok()),
     };
     let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--laws"];
-    let seed = after("--seed").and_then(|a| a.parse().ok()).unwrap_or(1);
+    let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
         for with in combinations(&tries) {
@@ -713,25 +716,30 @@ fn main() -> ExitCode {
             if with.iter().any(|w| w.0.starts_with("ring") || w.0.starts_with("top")) {
                 println!("   strings' ring at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.1, s.top)));
             }
-            let b = Bench::new(size, seed);
-            if asked.is_empty() {
-                in_tune(&b);
-                takes(&b);
-                bridge(&b);
-                if !alone(&b, out.as_deref()) {
-                    return ExitCode::FAILURE;
+            for seed in seeds.iter().copied() {
+                if seeds.len() > 1 {
+                    println!("-- seed {seed}");
                 }
-            }
-            for section in &asked {
-                match *section {
-                    "--weights" => weights(&b, &lab),
-                    "--attacks" => attacks(&b, &lab),
-                    "--spectrum" => spectrum(&b),
-                    "--scale" => scale(&b),
-                    "--start" => start(&b, &lab),
-                    "--clean" => clean(&b, &lab),
-                    "--tuning" => tuning(&b),
-                    _ => laws(&b),
+                let b = Bench::new(size, seed);
+                if asked.is_empty() {
+                    in_tune(&b);
+                    takes(&b);
+                    bridge(&b);
+                    if !alone(&b, out.as_deref()) {
+                        return ExitCode::FAILURE;
+                    }
+                }
+                for section in &asked {
+                    match *section {
+                        "--weights" => weights(&b, &lab),
+                        "--attacks" => attacks(&b, &lab),
+                        "--spectrum" => spectrum(&b),
+                        "--scale" => scale(&b),
+                        "--start" => start(&b, &lab),
+                        "--clean" => clean(&b, &lab),
+                        "--tuning" => tuning(&b),
+                        _ => laws(&b),
+                    }
                 }
             }
         }
