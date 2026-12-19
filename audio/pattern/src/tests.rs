@@ -424,17 +424,19 @@ fn thall_riff_range_is_the_etude_s() {
 /// adjacent eight-bar windows on the bar grid, ignoring absolute time.
 #[test]
 fn dubstep_returns_and_develops() {
+    use crate::settings::Length;
+
     for seed in 1..=6 {
         let t = Takes::of(seed);
-        for (seconds, count) in [(60.0, 1), (200.0, 2), (360.0, 3)] {
+        for (seconds, count) in [(Length::LO, 1), (Length::USUAL, 2), (Length::HI, 3)] {
             let set = DubSettings {
-                length: crate::settings::Length::new(seconds).unwrap(),
+                length: Length::new(seconds).unwrap(),
                 ..DubSettings::default()
             };
             let s = dubstep(&t, &set).unwrap();
             assert_eq!(s, dubstep(&t, &set).unwrap());
             let actual = s.chart.end.to_f64() * 240.0 / s.chart.bpm.get();
-            assert!((actual / seconds - 1.0).abs() <= 0.06, "{actual} vs {seconds}");
+            assert!((actual / seconds - 1.0).abs() <= 0.04, "{actual} vs {seconds}");
             let drops: Vec<_> = s.chart.sections.iter().filter(|m| m.name == "drop").collect();
             assert_eq!(drops.len(), count);
             let w = s.parts().iter().find_map(|(_, _, p)| match p {
@@ -466,8 +468,10 @@ fn dubstep_returns_and_develops() {
 
 #[test]
 fn dubstep_length_corners_play_in_every_style() {
+    use crate::settings::Length;
+
     for mut set in styles::<DubSettings>(DubField::Style) {
-        for seconds in [60.0, 360.0] {
+        for seconds in [Length::LO, Length::HI] {
             set.set(DubField::Length, Value::Number(seconds)).unwrap();
             for (talk, speed) in [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)] {
                 set.set(DubField::Talk, Value::Number(talk)).unwrap();

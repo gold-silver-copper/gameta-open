@@ -28,7 +28,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let to: u64 = args.next().ok_or(usage)?.parse()?;
     let seconds = args.next().ok_or(usage)?.parse()?;
     let write = args.next().as_deref() == Some("write");
-    let set = DubSettings { length: Length::new(seconds)?, ..DubSettings::default() };
+    let set = DubSettings {
+        length: Length::new(seconds)?,
+        ..DubSettings::default()
+    };
     let rate = RATE as f32;
     for seed in from..=to {
         let t = Takes::of(seed);
@@ -37,11 +40,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         let bar = 240.0 / bpm;
         let duration = score.chart.end.to_f64() * bar;
         let mut worst = 0.0_f64;
-        for n in (60..=360).step_by(10) {
+        for n in (Length::LO as i32..=Length::HI as i32).step_by(10) {
             let asked = f64::from(n);
-            let other = DubSettings { length: Length::new(asked)?, ..set.clone() };
+            let other = DubSettings {
+                length: Length::new(asked)?,
+                ..set.clone()
+            };
             let s = dubstep(&t, &other)?;
-            worst = worst.max((s.chart.end.to_f64() * bar / asked - 1.0).abs());
+            let actual = s.chart.end.to_f64() * 240.0 / s.chart.bpm.get();
+            worst = worst.max((actual / asked - 1.0).abs());
         }
         let start = Instant::now();
         let before = cpu();
