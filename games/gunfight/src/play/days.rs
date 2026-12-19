@@ -2246,10 +2246,10 @@ mod tests {
                     if play.world.me().unwrap().health.worst().is_none() { break; }
                 }
                 assert!(play.world.me().unwrap().health.worst().is_none());
-                for _ in 0..90 {
-                    step(&mut play);
-                    if !gunfight_sim::tasks::busy(&play.world, me) { break; }
-                }
+            }
+            for _ in 0..90 {
+                if !gunfight_sim::tasks::busy(&play.world, me) { break; }
+                step(&mut play);
             }
             stand_at(&mut play, To::Out);
             let spent = rounds(&play.world);
