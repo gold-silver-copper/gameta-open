@@ -23,6 +23,7 @@ use std::process::ExitCode;
 
 use dsp::MasterSettings;
 use fx::desk::{Desk, Space, Track};
+use fx::{Band, Both};
 use instruments::node::{Bow, Strings, bowed, levels};
 use song::{Beat, Curve, Edge, NodeRef, Note, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 use string_songs::{GRID, RATE, asked, finish, sixteenths};
@@ -243,80 +244,81 @@ const BARS: [&[(u8, u8, u8)]; 41] = [
     ],
 ];
 
+/// Bells on the cello (Hz, Q, dB): where its third-octave spectrum over the
+/// whole piece stood off the reference's.
+const TONE: [(f32, f32, f32); 8] = [
+    (100.0, 5.0, -3.0),
+    (125.0, 5.0, 6.0),
+    (160.0, 4.0, -8.0),
+    (630.0, 3.0, -10.0),
+    (820.0, 2.0, 7.0),
+    (1600.0, 1.0, -8.5),
+    (5000.0, 2.0, -3.0),
+    (9000.0, 0.6, 13.0),
+];
+
 /// The last chord, low to high: G2, B3, G4.
 const CHORD: [f32; 3] = [43.0, 59.0, 67.0];
 
-/// Thousandths of a beat a minute the piece moves at when nothing holds it
-/// back.
-const MBPM: f64 = 64_000.0;
-
-/// How loud each bar begins, 0 (as soft as it gets) to 1 (as loud): bar 1
-/// first, the chord's bar last. Between bars it moves evenly.
+/// How loud each bar is, 0 (as soft as it gets) to 1 (as loud): bar 1
+/// first, the chord's bar last. Between bars it moves evenly. The shape is
+/// the one measured, a bar at a time, on a live performance of the piece
+/// on a SWAM cello (Rohan De Livera's), a decibel a twentieth.
 const PLAN: [f32; 42] = [
-    0.50, 0.55, 0.60, 0.55, 0.60, 0.62, 0.68, 0.58, 0.62, 0.70, 0.55, 0.62, 0.58, 0.66, 0.50,
-    0.55, 0.58, 0.64, 0.72, 0.55, 0.50, 0.60, 0.62, 0.66, 0.62, 0.68, 0.72, 0.76, 0.78, 0.68,
-    0.45, 0.48, 0.52, 0.58, 0.64, 0.70, 0.72, 0.82, 0.95, 0.92, 0.90, 1.00,
+    0.40, 0.48, 0.40, 0.60, 0.40, 0.22, 0.76, 0.56, 0.57, 0.48, 0.10, 0.72, 0.73, 0.64, 0.74,
+    0.68, 0.62, 0.68, 0.61, 0.45, 0.50, 0.45, 0.74, 0.60, 0.43, 0.49, 0.70, 0.68, 0.65, 0.92,
+    0.73, 0.44, 0.60, 0.70, 0.68, 0.66, 0.81, 1.00, 0.80, 0.80, 0.82, 0.90,
+];
+
+/// How long each bar takes, in seconds, as measured on the same
+/// performance: about 80 beats a minute to bar 18, broader from the long
+/// scale of bar 19, held on bar 22's fermata, quick again in the open A's
+/// bars and slowing into the chord.
+const BAR_S: [f64; 42] = [
+    3.30, 2.93, 2.91, 3.33, 2.98, 3.15, 3.07, 3.07, 3.03, 3.47, 3.04, 3.03, 2.94, 3.03, 3.22,
+    2.89, 2.94, 2.94, 3.65, 3.47, 3.70, 7.86, 3.41, 3.88, 3.51, 3.48, 3.83, 3.73, 3.90, 3.31,
+    3.20, 2.88, 3.23, 3.42, 3.07, 3.61, 2.90, 3.00, 3.74, 3.90, 4.76, 4.60,
 ];
 
 /// The bar of the fermata (from 0) and the sixteenths its held D lasts.
 const FERMATA: usize = 21;
 const HELD: std::ops::Range<usize> = 6..9;
 
-/// How fast sixteenth `step` of bar `bar` (from 0) goes, as a share of
-/// [`MBPM`].
-fn pace(bar: usize, step: usize) -> f64 {
-    // The bass notes of a bar are leant on.
-    let lean = match step {
-        0 => 0.86,
-        8 => 0.93,
-        1 => 0.97,
-        _ => 1.02,
-    };
-    let along = step as f64 / GRID as f64;
-    let phrase = match bar {
-        0 => 0.94,
-        18 => 0.96,
-        19 | 20 => 0.97,
+/// How long sixteenth `step` of bar `bar` (from 0) is against the others of
+/// its bar.
+fn share(bar: usize, step: usize) -> f64 {
+    match (bar, step) {
         // The fermata: slowing into the held note, waiting on it, gathering after.
-        FERMATA => {
-            return match step {
-                0..=3 => 0.95,
-                4 => 0.85,
-                5 => 0.7,
-                6..=8 => 0.28,
-                9 => 0.7,
-                10 => 0.8,
-                11 => 0.9,
-                _ => 1.0,
-            };
-        }
-        28 | 29 => 1.03,
-        // The open A's bars begin held back and are let go.
-        30..=35 => 0.96 + 0.014 * (bar - 30) as f64,
-        // The climb pushes on, and broadens at its top.
-        36 => 1.03,
-        37 if step >= 12 => 0.9,
-        37 => 1.03,
-        38 => 0.94,
-        39 => 0.92,
+        (FERMATA, 0..=3) => 1.0,
+        (FERMATA, 4) => 1.1,
+        (FERMATA, 5) => 1.3,
+        (FERMATA, 6..=8) => 1.75,
+        (FERMATA, 9) => 1.5,
+        (FERMATA, 10) => 1.25,
+        (FERMATA, 11) => 1.1,
+        (FERMATA, _) => 1.0,
         // The last bar of sixteenths slows into the chord.
-        40 if step >= 8 => 0.85 - 0.3 * (along - 0.5) * 2.0,
-        40 => 0.9,
-        // The chord: rolled quickly, then held.
-        41 if step == 0 => 1.6,
-        41 => 0.5,
-        _ => 1.0,
-    };
-    lean * phrase
+        (40, 8..) => 1.0 + 0.1 * (step - 7) as f64,
+        // The chord is rolled quickly, then held.
+        (41, 0) => 0.25,
+        // The bass notes of a bar are leant on.
+        (_, 0) => 1.18,
+        (_, 8) => 1.08,
+        (_, 1) => 1.03,
+        _ => 0.98,
+    }
 }
 
-/// The piece's time: a tempo a sixteenth.
+/// The piece's time: a tempo a sixteenth, each bar as long as [`BAR_S`]
+/// says.
 fn time() -> Result<TempoMap, String> {
     let mut segments = Vec::new();
-    for bar in 0..PLAN.len() {
+    for (bar, seconds) in BAR_S.into_iter().enumerate() {
+        let whole: f64 = (0..GRID).map(|step| share(bar, step)).sum();
         for step in 0..GRID {
-            let mbpm = (MBPM * pace(bar, step)).round() as u32;
-            let tempo = Tempo::hold(mbpm).map_err(|e| format!("{e:?}"))?;
+            // (A sixteenth of `d` seconds is a quarter of a beat at 15 / d a minute.)
+            let d = seconds * share(bar, step) / whole;
+            let tempo = Tempo::hold((15_000.0 / d).round() as u32).map_err(|e| format!("{e:?}"))?;
             segments.push((sixteenths(bar * GRID + step), tempo));
         }
     }
@@ -346,7 +348,7 @@ fn loud(at: usize) -> f32 {
 
 /// A loudness as the bow's level (dB).
 fn level(loud: f32) -> f32 {
-    (loud - 0.6) * 18.0
+    (loud - 0.6) * 20.0
 }
 
 /// The furthest a finger reaches along one string under a bow, in
@@ -409,7 +411,7 @@ fn bowed_stroke(s: &mut SongBuilder, cello: NodeRef<Strings>, stroke: &Stroke) {
     let land = Edge::After(Beat::parts::<64>(1));
     let held = len >= 3 && stroke.notes.len() == 1;
     let vibrato = if held {
-        Curve::new([(Beat::ZERO, 0.2), (sixteenths(len), 1.6)])
+        Curve::new([(Beat::ZERO, 0.2), (sixteenths(len), 2.1)])
     } else {
         Curve::constant(0.3)
     };
@@ -442,7 +444,7 @@ fn chord(s: &mut SongBuilder, cello: NodeRef<Strings>) {
             .velocity(0.95)
             .curve(Strings::GAIN, dies)
             .curve(Strings::FORCE, Curve::constant(1.3))
-            .curve(Strings::VIBRATO, Curve::new([(Beat::ZERO, 0.3), (end, 1.5)]));
+            .curve(Strings::VIBRATO, Curve::new([(Beat::ZERO, 0.3), (end, 2.0)]));
         s.note(cello, note);
     }
 }
@@ -464,12 +466,21 @@ fn song() -> Result<(Song, f64), String> {
     };
     let desk = Desk::with_master(&mut s, room, MasterSettings::BAND);
     let cello = s.add(Strings::new(bowed::CELLO));
+    // The cello's tone brought toward the reference's long-term spectrum.
+    let mut sound = cello.pair();
+    for (hz, q, db) in TONE {
+        let eq = s.add(Both::<Band>::new());
+        s.bind(eq, Both::port(Band::FREQ), Curve::constant(hz));
+        s.bind(eq, Both::port(Band::Q), Curve::constant(q));
+        s.bind(eq, Both::port(Band::GAIN), Curve::constant(db));
+        sound = s.chain(sound, eq);
+    }
     let track = Track {
-        level: levels::of("cello").unwrap_or(0.0),
+        level: levels::of("cello").unwrap_or(0.0) - 3.0,
         room: Some(-9.0),
         ..Track::PLAIN
     };
-    desk.track(&mut s, cello.pair(), track);
+    desk.track(&mut s, sound, track);
     for stroke in strokes() {
         bowed_stroke(&mut s, cello, &stroke);
     }
