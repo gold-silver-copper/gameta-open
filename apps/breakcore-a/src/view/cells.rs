@@ -1046,7 +1046,7 @@ impl View {
             }
             let band = !changes.active.is_empty();
             if band {
-                put(buf, (grid_x - 2, y + 1), grid_x, "♪", ink(text));
+                put(buf, (grid_x - 2, y + 1), grid_x, "*", ink(text));
             }
             let area = Rect::new(r.x, y, r.width, h);
             laid.hits.push((area, Act::Jump(bar)));
