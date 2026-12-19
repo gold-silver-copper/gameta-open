@@ -2169,24 +2169,25 @@ impl Cells {
 /// phrases keep their first bars and spend themselves on their last (the
 /// bar that ends half a phrase, or a phrase, where a fill goes); some are
 /// torn in the middle; some are busy throughout, as every phrase once
-/// was; one in fourteen is left alone altogether.
-const BREATHS: [([f64; 4], u32); 7] = [
-    ([0.0, 0.0, 0.0, 3.0], 3),
+/// was. (None is left alone altogether: two such phrases side by side
+/// and a section had nothing in it for fifteen bars.)
+const BREATHS: [([f64; 4], u32); 6] = [
+    ([0.0, 0.0, 0.0, 3.0], 2),
     ([0.0, 0.0, 1.0, 2.4], 3),
-    ([0.0, 1.2, 0.0, 2.0], 2),
+    ([0.0, 1.2, 0.0, 2.0], 3),
     ([0.6, 0.0, 1.6, 1.4], 2),
-    ([1.0, 1.0, 1.0, 1.0], 2),
+    ([1.0, 1.0, 1.0, 1.0], 3),
     ([0.0, 2.2, 1.4, 0.0], 1),
-    ([0.0, 0.0, 0.0, 0.0], 1),
 ];
 
 /// What a section's measure of moves is scaled by, so that a section that
 /// breathes makes about as many moves as one evenly busy did (the mean
-/// share of [`BREATHS`] is 0.79).
-const BUSY: f64 = 1.25;
+/// share of [`BREATHS`] is 0.87, and a torn bar holds five at most).
+const BUSY: f64 = 1.5;
 
-/// How often a bar's first move answers the bar before.
-const ECHO: f64 = 0.35;
+/// How often a bar's first move answers the bar before, where that made
+/// something to answer.
+const ECHO: f64 = 0.5;
 
 /// What a bar's moves are drawn from.
 struct Editor<'a> {
@@ -2242,7 +2243,7 @@ impl Editor<'_> {
     /// song), `share` of the section's measure: how many by the heat, the
     /// density and the mayhem (a bar with no share has none; one with
     /// twice its share or more is torn apart, two at least); the first,
-    /// one time in three, an answer to the bar before ([`Editor::answer`]);
+    /// one time in two, an answer to the bar before ([`Editor::answer`]);
     /// each other of a kind the hand draws (none twice), placed by where
     /// the bar is in its sentence, none where the bar before made the
     /// same at the same place.
