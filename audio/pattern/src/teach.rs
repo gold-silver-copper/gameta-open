@@ -1228,7 +1228,8 @@ mod tests {
 
     #[test]
     fn teach_one_sample_decides_a_crest_but_not_a_percentile_peak() {
-        let tone = sine(441.0, 0.25, 44_100);
+        // (437 Hz: no whole number of samples a cycle.)
+        let tone = sine(437.0, 0.25, 44_100);
         let stereo = |x: &[f32]| -> Vec<f32> { x.iter().flat_map(|v| [*v, *v]).collect() };
         let mut spiked = tone.clone();
         spiked[1_000] = 1.0;

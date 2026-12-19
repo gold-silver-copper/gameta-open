@@ -1016,7 +1016,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
         let (own, heard) = match plain {
             Some(p) => {
                 let edits = teach::unmatched(deck, p, near);
-                let heard = edits.iter().filter(|t| has(&all, *t)).count();
+                let heard = edits.iter().filter(|t| has(&all, t)).count();
                 (format!("{}", edits.len()), format!("{heard}"))
             }
             None => ("?".to_string(), "?".to_string()),
@@ -1087,7 +1087,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
             sec.map_or("past the end", |s| s.name),
             t.size,
             t.over,
-            edge_of(*t).map_or(String::new(), |c| format!(
+            edge_of(t).map_or(String::new(), |c| format!(
                 ", on the edge of a {}",
                 teach::kind(c.what)
             )),
@@ -1120,7 +1120,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard, asks: Asks) -> Report {
     );
     r.mark(
         "clicks at a move's edge",
-        clicks.iter().filter(|(t, _)| edge_of(*t).is_some()).count() as f64
+        clicks.iter().filter(|(t, _)| edge_of(t).is_some()).count() as f64
             / (seconds / 60.0).max(1e-9),
         "a minute",
         0.3,
@@ -1189,7 +1189,7 @@ fn edits_off<G: Group>(score: &Score<G>, name: &str) -> Result<Vec<f32>, String>
         ..strip.clone()
     };
     alone
-        .tape(*name, reads, tape, Out::Strip(strip))
+        .tape(name, reads, tape, Out::Strip(strip))
         .map_err(|e| e.to_string())?;
     let audio = measure::render(&alone, 2.0).map_err(|e| e.to_string())?;
     Ok(teach::mono(&audio))
@@ -1238,7 +1238,7 @@ fn stems<G: Group>(score: &Score<G>) -> Result<Option<Stems>, String> {
                 }
             };
             decks.push(Deck {
-                name: *name,
+                name,
                 grains: teach::in_grains(score, name),
                 sound: only(&|n| n == *name)?,
                 plain,
@@ -1552,16 +1552,16 @@ fn judge<G: Group>(
         "= render cost: {:.3} s a second of sound",
         took / seconds.max(1e-9)
     );
-    if asked.stems {
-        if let Some(s) = &clean.stems {
-            write("stem-kick.wav", &s.kick, 1)?;
-            write("stem-sub.wav", &s.sub, 1)?;
-            for d in &s.decks {
-                let name = d.name.replace(' ', "-");
-                write(&format!("stem-{name}.wav"), &d.sound, 1)?;
-                if let Some(p) = &d.plain {
-                    write(&format!("stem-{name}-edits-off.wav"), p, 1)?;
-                }
+    if asked.stems
+        && let Some(s) = &clean.stems
+    {
+        write("stem-kick.wav", &s.kick, 1)?;
+        write("stem-sub.wav", &s.sub, 1)?;
+        for d in &s.decks {
+            let name = d.name.replace(' ', "-");
+            write(&format!("stem-{name}.wav"), &d.sound, 1)?;
+            if let Some(p) = &d.plain {
+                write(&format!("stem-{name}-edits-off.wav"), p, 1)?;
             }
         }
     }
