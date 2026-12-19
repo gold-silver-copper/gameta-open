@@ -804,16 +804,17 @@ fn labels(hits: &[Hit], steps: i64) -> Vec<Option<Mark>> {
 ///
 /// A slice of the take starts on its sixteenth's first stroke, wherever
 /// in the sixteenth the drummer put it, and a chop strikes a slice from
-/// its head. So of the strokes written on one place, the loudest lands on
-/// that place: it is the slice's head. A softer one the body played after
-/// it keeps its distance (the weak hand's drag, a hand behind a foot); one
-/// the body played before it lands with it; a rebound keeps its own. How
-/// one sixteenth sits against the next is the page's, as a chopped tape
-/// has it. (Left as the body played them, every slice was of its own
-/// length and its play shut early or ran on; with a soft stroke at a
-/// slice's head and the loud one after it, the chop's strokes rose late
-/// and a short restart cut through the loud one.) Nothing is so late that
-/// it falls in the next sixteenth.
+/// its head. So every stroke lands where it was written, the strokes
+/// written on one place together; only the rebound of a ghost the drummer
+/// added keeps its distance after it (a drag). What the body gives a
+/// chopped tape is what is played and what is left out, how loud each
+/// stroke is, and the ghosts and drags it adds; when a stroke lands is the
+/// page's. (Left as the body played them, every slice was of its own
+/// length and its play shut early or ran on. With only the spread between
+/// limbs kept, a soft stroke was at a slice's head and the loud one after
+/// it: the chop's strokes rose late, and a short restart cut through the
+/// loud one. With the loudest put at the head and the softer after it,
+/// the strokes still landed worse than the page's.)
 fn embodied(
     t: &Takes<BcGroup>,
     f: Family,
@@ -850,14 +851,15 @@ fn embodied(
         .collect();
     let p = drummer.perform(&written, clock);
     // (Where a stroke was written, in eighths of a sixteenth; and how far
-    // after the loudest stroke written on its place the body played it,
-    // in sixteenths.)
+    // after its ghost an added rebound is, in sixteenths.)
     let wrote = |x: &body::Played| x.from.and_then(|i| hits.get(i)).map_or(0, |h| h.late);
     let after = |x: &body::Played| {
-        (p.played.iter())
-            .filter(|y| y.step == x.step && wrote(*y) == wrote(x) && !y.rebound)
-            .max_by(|a, b| (a.loud.total_cmp(&b.loud)).then(b.late.total_cmp(&a.late)))
-            .map_or(0.0, |head| (x.late - head.late).max(0.0))
+        let ghost = (p.played.iter())
+            .find(|y| y.step == x.step && y.from.is_none() && !y.rebound);
+        match ghost {
+            Some(g) if x.from.is_none() && x.rebound => (x.late - g.late).max(0.0),
+            _ => 0.0,
+        }
     };
     let heard = (p.played.iter())
         .map(|x| {
