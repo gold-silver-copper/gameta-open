@@ -138,7 +138,13 @@ fn main() -> ExitCode {
         .and_then(|i| args.get(i + 1)?.parse().ok())
         .unwrap_or(BARS.len() + 1);
     let asks = asks(bars);
-    let mut cellist = Cellist::new(RATE * OVER as f32, 1, &asks);
+    let times = (args.iter().position(|a| a == "--rehearse")).and_then(|i| args.get(i + 1)?.parse().ok()).unwrap_or(2);
+    let (mut cellist, ear) = Cellist::rehearsed(RATE * OVER as f32, 1, &asks, times);
+    if args.iter().any(|a| a == "--ear") {
+        for (s, off) in ear.off.iter().enumerate() {
+            println!("string {s}: {:?}", off.iter().take(13).map(|c| c.round() as i32).collect::<Vec<_>>());
+        }
+    }
     if args.iter().any(|a| a == "--plan") {
         for (a, l) in asks.iter().zip(cellist.lies()) {
             println!("{:8.3} {:5.1} string {} finger {} hand {}", a.at, a.pitch, l.string, l.finger, l.hand);

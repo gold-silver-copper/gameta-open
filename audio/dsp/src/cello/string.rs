@@ -297,6 +297,12 @@ impl Str {
         (0.5 * (self.rate / hz - held)).max(4.0)
     }
 
+    /// The string tuned (at its peg) so that it would sound `hz` open by
+    /// [`Str::length`]'s reckoning.
+    pub fn tune(&mut self, hz: f32) {
+        self.nut = self.length(hz).min((self.plus.buf.len() / 2) as f32 - 4.0);
+    }
+
     /// The open string's length in samples of travel.
     pub fn open(&self) -> f32 {
         self.nut

@@ -105,6 +105,8 @@ fn main() -> ExitCode {
         force,
         place: beta * LENGTH,
         angle: Bow::on(string),
+        flat: std::env::var("FLAT").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0),
+        along: std::env::var("ALONG").ok().and_then(|s| s.parse().ok()).unwrap_or(0.3),
         ..Bow::UP
     };
 

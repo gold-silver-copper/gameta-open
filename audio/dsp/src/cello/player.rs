@@ -112,6 +112,46 @@ pub struct Lies {
     pub hand: i8,
 }
 
+/// What a player has learned of an instrument by ear: how far from its
+/// note each place on each string sounded under the bow, in cents (by
+/// string, and by semitones over the open string; 0: the open string
+/// itself, which is put right at its peg). A string under a bow does not
+/// sound quite the pitch its length says: the bow's weight pulls it flat,
+/// the width of the hair a little sharp, and the body, near its own
+/// resonances, either way. Nobody plays in tune by measuring the string.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ear {
+    pub off: [[f32; Ear::PLACES]; STRINGS],
+}
+
+impl Ear {
+    pub const PLACES: usize = 25;
+    /// An ear that has heard nothing yet.
+    pub const NEW: Ear = Ear {
+        off: [[0.0; Ear::PLACES]; STRINGS],
+    };
+
+    fn at(&self, string: usize, over: f32) -> f32 {
+        let k = over.round().clamp(0.0, (Ear::PLACES - 1) as f32) as usize;
+        (self.off.get(string).and_then(|s| s.get(k))).copied().unwrap_or(0.0)
+    }
+}
+
+/// How far `x` is from `hz` (cents; within 70 either way), by the lag at
+/// which it is most like itself. None where it is too short to say.
+fn cents_off(x: &[f32], rate: f32, hz: f32) -> Option<f32> {
+    let (lo, hi) = ((rate / (hz * 1.041)) as usize, (rate / (hz / 1.041)) as usize + 1);
+    if lo < 2 || x.len() < 3 * hi {
+        return None;
+    }
+    let like = |lag: usize| -> f32 { x.iter().zip(x.iter().skip(lag)).map(|(a, b)| a * b).sum() };
+    let best = (lo..=hi).max_by(|a, b| like(*a).total_cmp(&like(*b)))?;
+    let (a, b, c) = (like(best - 1), like(best), like(best + 1));
+    let bend = a - 2.0 * b + c;
+    let frac = if bend < 0.0 { 0.5 * (a - c) / bend } else { 0.0 };
+    Some(1200.0 * (rate / (best as f32 + frac.clamp(-1.0, 1.0)) / hz).log2())
+}
+
 /// A value that moves: from where it is to each target in turn, each over
 /// its own time, as a hand moves (no jerk at either end).
 #[derive(Clone)]
@@ -230,6 +270,9 @@ pub struct Cellist {
     phase: f32,
     wander: [Wander; 4],
     lies: Vec<Lies>,
+    /// How far from true each finger was put down (cents; 0 for an open
+    /// string).
+    missed: Vec<f32>,
     frame: u64,
     ends: f64,
 }
@@ -366,7 +409,66 @@ impl Cellist {
     /// more) who has read `asks` (in the order they start) and planned
     /// them. `seed` is the instrument and the unsteadiness of the hands.
     pub fn new(rate: f32, seed: u32, asks: &[Ask]) -> Cellist {
-        let cello = Cello::new(rate, seed);
+        Cellist::with_ear(rate, seed, asks, &Ear::NEW)
+    }
+
+    /// A cellist who has played `asks` through `times` times first,
+    /// listening: after each time through, every place that sounded off
+    /// its note is put that much the other way, and each open string is
+    /// put right at its peg. The cellist, ready to play it again, and
+    /// what was learned.
+    pub fn rehearsed(rate: f32, seed: u32, asks: &[Ask], times: usize) -> (Cellist, Ear) {
+        let mut ear = Ear::NEW;
+        for _ in 0..times {
+            let mut player = Cellist::with_ear(rate, seed, asks, &ear);
+            let rate = player.cello.rate();
+            let mut heard: Vec<Vec<f32>> = vec![Vec::new(); STRINGS * Ear::PLACES];
+            let mut pull = Vec::new();
+            let mut note = 0;
+            let frames = ((player.ends + 0.1) * f64::from(rate)) as u64;
+            for n in 0..frames {
+                player.run();
+                let t = n as f64 / f64::from(rate);
+                let (Some(a), Some(l)) = (asks.get(note), player.lies.get(note).copied()) else {
+                    break;
+                };
+                // (What is listened to: the note once it has settled.)
+                let (from, to) = (a.at + 0.4 * a.len, a.at + a.len - 0.005);
+                let s = usize::from(l.string);
+                if t >= to {
+                    let over = a.pitch - OPEN.get(s).copied().unwrap_or(a.pitch);
+                    let missed = player.missed.get(note).copied().unwrap_or(0.0);
+                    let key = s * Ear::PLACES + over.round().clamp(0.0, 24.0) as usize;
+                    if let (Some(c), Some(h)) = (cents_off(&pull, rate, crate::hz(a.pitch)), heard.get_mut(key)) {
+                        h.push(c - missed);
+                    }
+                    pull.clear();
+                    note += 1;
+                    // (Notes that start together: the first is listened to.)
+                    while asks.get(note).is_some_and(|b| b.at + 0.4 * b.len < t) {
+                        note += 1;
+                    }
+                } else if t >= from {
+                    pull.push(player.cello.felt(s).2);
+                }
+            }
+            for (key, h) in heard.iter_mut().enumerate().filter(|h| !h.1.is_empty()) {
+                h.sort_by(f32::total_cmp);
+                let middle = h.get(h.len() / 2).copied().unwrap_or(0.0);
+                if let Some(o) = ear.off.get_mut(key / Ear::PLACES).and_then(|s| s.get_mut(key % Ear::PLACES)) {
+                    *o = (*o + 0.9 * middle).clamp(-80.0, 80.0);
+                }
+            }
+        }
+        (Cellist::with_ear(rate, seed, asks, &ear), ear)
+    }
+
+    /// [`Cellist::new`], with what an ear has learned of the instrument.
+    pub fn with_ear(rate: f32, seed: u32, asks: &[Ask], ear: &Ear) -> Cellist {
+        let mut cello = Cello::new(rate, seed);
+        for s in 0..STRINGS {
+            cello.retune(s, -ear.at(s, 0.0));
+        }
         let rate = cello.rate();
         let lies = fingering(asks);
         let mut hands = White::new(seed ^ 0x51ed_270b);
@@ -381,6 +483,7 @@ impl Cellist {
         };
         let mut slots: Vec<[Slot; STOPS]> = (0..STRINGS).map(|_| [slot(), slot()]).collect();
         let mut rocked = Vec::new();
+        let mut missed = vec![0.0f32; asks.len()];
         // Which slot of each string holds its finger now, and which finger
         // that is (0: none down).
         let mut held = [(0usize, 0u8); STRINGS];
@@ -477,7 +580,11 @@ impl Cellist {
                     }
                 } else {
                     let off = TRUE * hands.sample();
-                    let hz = crate::hz(a.pitch) * 2f32.powf(off / 1200.0);
+                    if let Some(m) = missed.get_mut(i + k) {
+                        *m = off;
+                    }
+                    let over = a.pitch - OPEN.get(s).copied().unwrap_or(a.pitch);
+                    let hz = crate::hz(a.pitch) * 2f32.powf((off - ear.at(s, over)) / 1200.0);
                     let at = cello.stop(s, hz);
                     let lands = if slurred { on - 0.6 * LAND } else { on - AHEAD };
                     if finger != 0 {
@@ -557,6 +664,7 @@ impl Cellist {
                 Wander::new(rate, 0.8, seed ^ 0x4444),
             ],
             lies,
+            missed,
             frame: 0,
             ends,
         }

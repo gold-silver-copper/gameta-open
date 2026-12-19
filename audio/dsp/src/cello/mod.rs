@@ -31,7 +31,7 @@ pub mod player;
 pub mod string;
 
 pub use body::{Body, EARS, STRINGS};
-pub use player::{Ask, Cellist, Lies};
+pub use player::{Ask, Cellist, Ear, Lies};
 pub use string::{STOPS, Stop};
 use string::{Hair, Str, Strung};
 
@@ -166,6 +166,13 @@ impl Cello {
         self.strings
             .get(string)
             .map_or(0.0, |s| s.length(hz).min(s.open()))
+    }
+
+    /// A peg turned: `string` tuned `cents` from where it was made.
+    pub fn retune(&mut self, string: usize, cents: f32) {
+        if let Some(s) = self.strings.get_mut(string) {
+            s.tune(Cello::open(string) * 2f32.powf(cents.clamp(-100.0, 100.0) / 1200.0));
+        }
     }
 
     /// The wave impedance of `string` (kg/s).
