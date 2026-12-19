@@ -48,6 +48,7 @@ use contrast::Harmony;
 use fx::desk::Track;
 use instruments::node::band::{self, Band};
 use instruments::node::kit::{self, Drum, Kit, KitPreset, Stroke};
+use dsp::lowend::Cure;
 use instruments::node::{Boom, Gabber, Riser, Sweep, Tone, gabber, pad, riser};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -6007,7 +6008,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         },
         silent(-9.0, Track::LOW, &kick_quiet),
     )?;
-    score.voiced(
+    let kick = score.voiced(
         "kick",
         &[whole, Breaks, Contrast, Edits, Form],
         Voiced {
@@ -6020,7 +6021,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         },
         silent(-9.0, Track::LOW, &kick_quiet),
     )?;
-    score.voiced(
+    let sub = score.voiced(
         "sub",
         // (It follows the break's kick slices where its line does.)
         &[whole, Breaks, Contrast, Edits, Form],
@@ -6036,6 +6037,9 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         },
         silent(world.sub(), Track::LOW, &sub_quiet),
     )?;
+    // (The two are on one note and know nothing of each other's phase:
+    // where they meet the sub ducks under the kick's body.)
+    score.meet(kick, sub, Cure::Duck, 0.0)?;
     score.pads(
         "pad",
         &[whole, Contrast, Edits, Form],

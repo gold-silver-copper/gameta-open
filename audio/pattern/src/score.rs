@@ -10,6 +10,7 @@
 use crate::draw::Group;
 use crate::form::{Line, Placed, Points};
 use crate::time::{Q, Refused, Span, refuse};
+use dsp::lowend::Cure;
 use dsp::{MasterSettings, Touch};
 use fx::desk::{Bus as Send, DriveBus, Space, Track};
 use instruments::node::guitar::Guitar;
@@ -713,6 +714,21 @@ pub struct Chart {
     pub desk: Desk,
 }
 
+/// Where a kick and a sub meet before their strips: the two parts, the
+/// cure put between them there (a [`dsp::lowend::LowEnd`]: the sub ducked
+/// under the kick, or the two split at a crossover) and what is given back
+/// to both after it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Meet {
+    /// The kick's and the sub's places among the parts.
+    pub(crate) kick: usize,
+    pub(crate) sub: usize,
+    pub cure: Cure,
+    /// dB on both as they leave (0: none): the bottom a cure takes, given
+    /// back.
+    pub lift: f32,
+}
+
 /// Where each score's handles come from: a score's own number.
 static SCORES: AtomicU64 = AtomicU64::new(1);
 
@@ -741,6 +757,8 @@ pub struct Score<G: Group> {
     drawn: Vec<(&'static str, String)>,
     /// What its writer says its harmony is, for the laws (never read back).
     harmony: Option<Harmonized>,
+    /// Where its kick and its sub meet (none: each goes its own way).
+    met: Option<Meet>,
     /// Its own number, which its handles carry.
     id: u64,
 }
@@ -754,6 +772,7 @@ impl<G: Group> PartialEq for Score<G> {
             && self.buses == o.buses
             && self.moves == o.moves
             && self.said == o.said
+            && self.met == o.met
     }
 }
 
@@ -770,6 +789,7 @@ impl<G: Group> Score<G> {
             treated: Vec::new(),
             drawn: Vec::new(),
             harmony: None,
+            met: None,
             id: SCORES.fetch_add(1, Ordering::Relaxed),
         }
     }
@@ -902,6 +922,48 @@ impl<G: Group> Score<G> {
             index: self.buses.len() - 1,
             score: self.id,
         })
+    }
+
+    /// The voiced parts `kick` and `sub` meet before their strips, `cure`
+    /// between them and `lift` dB on both after it. With the cure off the
+    /// score lowers as one whose parts never met.
+    pub fn meet<A, B>(
+        &mut self,
+        kick: PartId<A>,
+        sub: PartId<B>,
+        cure: Cure,
+        lift: f32,
+    ) -> Result<(), Refused> {
+        let voiced = |p: &Held<G>| matches!(p.2, Part::Voiced { .. });
+        let both = voiced(self.part(kick)?) && voiced(self.part(sub)?);
+        if !both || kick.index == sub.index {
+            return refuse("a meeting that is not of two voiced parts");
+        }
+        if !lift.is_finite() {
+            return refuse("a meeting lifted by no number");
+        }
+        self.met = Some(Meet {
+            kick: kick.index,
+            sub: sub.index,
+            cure,
+            lift,
+        });
+        Ok(())
+    }
+
+    /// Where its kick and its sub meet, if they do.
+    pub fn met(&self) -> Option<Meet> {
+        self.met
+    }
+
+    /// The score with `cure` and `lift` where its kick and its sub meet
+    /// (the same score where none do): what a reading of the cures hears.
+    pub fn cured(&self, cure: Cure, lift: f32) -> Score<G> {
+        let mut s = self.clone();
+        if let Some(m) = &mut s.met {
+            (m.cure, m.lift) = (cure, lift);
+        }
+        s
     }
 
     /// The groups the chart reads.
