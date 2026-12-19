@@ -33,7 +33,7 @@
 use crate::draw::Group;
 use crate::lane::Gesture;
 use crate::measure::frame;
-use crate::score::{Edit, Part, Score, Tape};
+use crate::score::{Edit, Fit, Part, Score, Tape};
 use crate::teach;
 
 /// The kinds of move the lane publishes, without their numbers.
@@ -153,6 +153,9 @@ pub struct Move {
     /// Which section of the form it is in.
     pub section: usize,
     pub place: Place,
+    /// Whether its deck can show a stroke's attack: not one fitted in
+    /// grains, whose strokes come in under a grain's window.
+    pub attacks: bool,
 }
 
 impl Move {
@@ -167,7 +170,15 @@ impl Move {
             gate: None,
             section: 0,
             place: Place::Mid,
+            attacks: true,
         }
+    }
+
+    /// The same on a deck fitted in grains: one that cannot show a
+    /// stroke's attack.
+    pub fn in_grains(mut self) -> Move {
+        self.attacks = false;
+        self
     }
 
     /// The same struck `n` times evenly over its span.
@@ -269,7 +280,8 @@ fn strikes(tape: &Tape, from: f64, to: f64) -> Vec<f64> {
 /// sounding play that starts where it does), where that deck strikes in
 /// it (where the score does not say, a stutter's and a roll's strokes
 /// evenly, threes every three sixteenths, a staircase every eighth), its
-/// section and its place in it. In the lane's order.
+/// section and its place in it, and whether that deck is fitted in grains.
+/// In the lane's order.
 pub fn written<G: Group>(score: &Score<G>, decks: &[&str]) -> Vec<Written> {
     let tapes: Vec<Option<&Tape>> = (decks.iter())
         .map(|d| {
@@ -323,24 +335,30 @@ pub fn written<G: Group>(score: &Score<G>, decks: &[&str]) -> Vec<Written> {
                 .position(|s| from >= s.0 - 1e-9 && from < s.1 - 1e-9)
                 .unwrap_or(sections.len().saturating_sub(1));
             let span = sections.get(section).copied().unwrap_or((0.0, f64::MAX));
+            let grains = deck
+                .and_then(|d| tapes.get(d).copied().flatten())
+                .is_some_and(|t| matches!(t.fit, Fit::Hybrid { .. }));
+            let mv = mv.placed(section, place(from, to, span));
             Written {
                 deck,
-                mv: mv.placed(section, place(from, to, span)),
+                mv: if grains { mv.in_grains() } else { mv },
             }
         })
         .collect()
 }
 
-/// What a rehearsal listens to: one deck alone and, where it can be had,
-/// what it plays over (the kick and the sub, or the whole rest of the
-/// mix), both interleaved stereo at `rate`, sample for sample in time,
-/// from the song's first bar line at `bpm`; and how long a stroke of this
+/// What a rehearsal listens to: one deck alone and, where they can be
+/// had, the low end it plays over (`rest`: the kick and the sub) and the
+/// whole mix with the deck in it (`mix`: what a cut is a cut of), each
+/// interleaved stereo at `rate`, sample for sample in time, from the
+/// song's first bar line at `bpm`; and how long a stroke of this
 /// deck takes to come in (`attack_ms`: [`RECORD_MS`] for a deck played as
 /// a record, the length of a grain for one fitted in grains).
 #[derive(Clone, Copy, Debug)]
 pub struct Ears<'a> {
     pub deck: &'a [f32],
     pub rest: Option<&'a [f32]>,
+    pub mix: Option<&'a [f32]>,
     pub bpm: f64,
     pub rate: f32,
     pub attack_ms: f32,
@@ -363,6 +381,9 @@ pub struct Taste {
     pub repeats: usize,
     /// The fade (ms) put on an edge that clicks.
     pub fade_ms: f32,
+    /// The share (0..1) of a move's strokes that can be read which must
+    /// land for it to be heard.
+    pub strokes: f64,
     /// The share (0..1) of a section's moves that are kept, whatever is
     /// heard of them.
     pub share: f64,
@@ -371,13 +392,15 @@ pub struct Taste {
 impl Taste {
     /// A move may be as loud as the kick under it and no louder; twelve
     /// decibels over it, it goes; the fourth of the same running goes; an
-    /// edge is faded over three milliseconds; three in five of a section's
-    /// moves stay.
+    /// edge is faded over three milliseconds; a move of strokes is heard
+    /// where half of those that can be read land; three in five of a
+    /// section's moves stay.
     pub const PLAIN: Taste = Taste {
         hide_over: 0.0,
         hide_most: 12.0,
         repeats: 3,
         fade_ms: 3.0,
+        strokes: 0.5,
         share: 0.6,
     };
 }
@@ -461,6 +484,14 @@ impl Decision {
     }
 }
 
+/// The strokes of a move after its first, as a rehearsal counts them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Strokes {
+    pub written: usize,
+    pub read: usize,
+    pub landed: usize,
+}
+
 /// What a rehearsal heard of one move.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Verdict {
@@ -474,6 +505,10 @@ pub struct Verdict {
     /// just before it (dB), for a cut or a barrage how far the level inside it is
     /// under the level before it (dB).
     pub reading: Option<f64>,
+    /// For a move of strokes, its strokes after the first: how many were
+    /// written, how many of those could be read (one under 8 ms after the
+    /// stroke before is too fast), and how many of those landed.
+    pub strokes: Option<Strokes>,
     /// The largest click at one of its edges.
     pub click: Option<Click>,
     /// How far (dB) it stands over what it plays across in the lows, at
@@ -500,6 +535,14 @@ pub const CLICK_FLOOR: f32 = 0.003;
 
 /// How far (dB) a click stands over what bends around it.
 pub const CLICK_OVER: f64 = 12.0;
+
+/// A sound starts where the 10 ms after a place stand this far (dB) over
+/// the 10 ms before it.
+pub const STARTS: f64 = 6.0;
+
+/// A start is a click where it is this much (dB) sharper than the deck's
+/// own starts.
+pub const START_OVER: f64 = 6.0;
 
 /// A stroke lands where the level rises this much more (dB) at it than
 /// half way to the next.
@@ -550,49 +593,120 @@ fn rise(x: &[f32], at: usize, wide: usize) -> f64 {
         .fold(f64::NEG_INFINITY, f64::max)
 }
 
-/// The click of `x` (at `rate`, its loudest sample 1) within [`NEAR_MS`]
-/// of sample `edge`, if there is one: the sample there at which the wave
-/// bends most (how far it leaves the line of its neighbours: its second
-/// difference), where that bend is [`CLICK_FLOOR`] or more, stands
-/// [`CLICK_OVER`] dB over all but the largest fiftieth of the bends
-/// within 40 ms of it (the millisecond either side of it aside: a click
-/// is over in that), and no sound starts there (the 10 ms after it are
-/// not 6 dB over the 10 ms before it: a stroke bends too, and is no
-/// click). The sample it is at, its size and how far it stands over. It
-/// is read about the sample itself, on no grid of windows: the same
-/// sound a few samples later reads the same.
-pub fn click(x: &[f32], rate: f32, edge: usize) -> Option<(usize, f64, f64)> {
+/// What bends most within [`NEAR_MS`] of a sample of a sound: where, how
+/// far, and the levels (dB) of the 10 ms after it and the 10 ms before it
+/// (the millisecond either side of it aside).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Bent {
+    at: usize,
+    top: f32,
+    after: f64,
+    before: f64,
+}
+
+impl Bent {
+    /// Whether a sound starts there: the 10 ms after it stand
+    /// [`STARTS`] over the 10 ms before it.
+    fn starts(&self) -> bool {
+        self.after - self.before >= STARTS
+    }
+
+    /// How sharp it is for what follows it: the bend over the level of
+    /// the 10 ms after it (dB).
+    fn sharp(&self) -> f64 {
+        2.0 * teach::db(f64::from(self.top)) - self.after
+    }
+}
+
+/// The bend of `x` at sample `i`: how far it leaves the line of its
+/// neighbours (its second difference).
+fn bend(x: &[f32], i: usize) -> f32 {
+    match (i.checked_sub(1).and_then(|j| x.get(j)), x.get(i), x.get(i + 1)) {
+        (Some(a), Some(b), Some(c)) => (c - 2.0 * b + a).abs(),
+        _ => 0.0,
+    }
+}
+
+/// What bends most within [`NEAR_MS`] of sample `edge` of `x`.
+fn bent(x: &[f32], rate: f32, edge: usize) -> Bent {
     let ms = |t: f32| ((t * rate / 1000.0) as usize).max(1);
-    let (near, reach, guard) = (ms(NEAR_MS), ms(40.0), ms(1.0));
-    let bend = |i: usize| -> f32 {
-        match (i.checked_sub(1).and_then(|j| x.get(j)), x.get(i), x.get(i + 1)) {
-            (Some(a), Some(b), Some(c)) => (c - 2.0 * b + a).abs(),
-            _ => 0.0,
-        }
-    };
+    let (near, guard, ten) = (ms(NEAR_MS), ms(1.0), ms(10.0));
     let (mut at, mut top) = (edge, 0.0f32);
     for i in edge.saturating_sub(near)..=edge + near {
-        let b = bend(i);
+        let b = bend(x, i);
         if b > top {
             (at, top) = (i, b);
         }
     }
-    if top < CLICK_FLOOR {
+    Bent {
+        at,
+        top,
+        after: teach::level(x, at + guard, at + guard + ten),
+        before: teach::level(x, at.saturating_sub(guard + ten), at.saturating_sub(guard)),
+    }
+}
+
+/// How sharp the sharpest of a deck's own starts are: of the sixteenths
+/// of `x` (`sixteenth` samples each) on which a sound starts and which
+/// are not within 6 ms of one of `edges` (the moves' own), the bend
+/// against the level that follows it ([`click`]), at the 95th percentile.
+/// None where there are fewer than eight such starts: nothing to set a
+/// start against.
+pub fn starts(x: &[f32], rate: f32, sixteenth: f64, edges: &[usize]) -> Option<f64> {
+    let far = (2.0 * NEAR_MS * rate / 1000.0) as usize;
+    let mut edges = edges.to_vec();
+    edges.sort_unstable();
+    let own = |f: usize| {
+        let k = edges.partition_point(|e| *e + far < f);
+        edges.get(k).is_some_and(|e| e.abs_diff(f) <= far)
+    };
+    let sharp: Vec<f64> = (0..)
+        .map(|k| (f64::from(k) * sixteenth.max(1.0)).round() as usize)
+        .take_while(|f| *f < x.len())
+        .filter(|f| !own(*f))
+        .map(|f| bent(x, rate, f))
+        .filter(|b| b.top > 0.0 && b.starts())
+        .map(|b| b.sharp())
+        .collect();
+    (sharp.len() >= 8).then(|| teach::quantile(&sharp, 0.95))
+}
+
+/// The click of `x` (at `rate`, its loudest sample 1) within [`NEAR_MS`]
+/// of sample `edge`, if there is one: the sample there at which the wave
+/// bends most (how far it leaves the line of its neighbours: its second
+/// difference), where that bend is [`CLICK_FLOOR`] or more and is not what
+/// is around it. Where no sound starts there, that is: it stands
+/// [`CLICK_OVER`] dB over all but the largest fiftieth of the bends within
+/// 40 ms of it (the millisecond either side of it aside: a click is over
+/// in that). Where a sound starts there (the 10 ms after it [`STARTS`]
+/// over the 10 ms before it) a stroke bends too, and the start itself is
+/// no click: it is one only where it is sharper than the deck's own
+/// starts are, its bend against the level that follows it [`START_OVER`]
+/// over `own` (what [`starts`] reads of the deck; none: no start is a
+/// click). The sample it is at, its size and how far it stands over. It
+/// is read about the sample itself, on no grid of windows: the same sound
+/// a few samples later reads the same.
+pub fn click(x: &[f32], rate: f32, edge: usize, own: Option<f64>) -> Option<(usize, f64, f64)> {
+    let ms = |t: f32| ((t * rate / 1000.0) as usize).max(1);
+    let (reach, guard) = (ms(40.0), ms(1.0));
+    let b = bent(x, rate, edge);
+    if b.top < CLICK_FLOOR {
         return None;
     }
-    let mut around: Vec<f32> = (at.saturating_sub(reach)..=at + reach)
-        .filter(|i| i.abs_diff(at) > guard)
-        .map(bend)
-        .collect();
-    around.sort_by(f32::total_cmp);
-    let most = (around.get(around.len().saturating_sub(1) * 49 / 50))
-        .copied()
-        .unwrap_or(0.0);
-    let over = 2.0 * (teach::db(f64::from(top)) - teach::db(f64::from(most)));
-    let ten = ms(10.0);
-    let after = teach::level(x, at + guard, at + guard + ten);
-    let before = teach::level(x, at.saturating_sub(guard + ten), at.saturating_sub(guard));
-    (over >= CLICK_OVER && after - before < 6.0).then_some((at, f64::from(top), over))
+    let over = if b.starts() {
+        b.sharp() - own? - START_OVER + CLICK_OVER
+    } else {
+        let mut around: Vec<f32> = (b.at.saturating_sub(reach)..=b.at + reach)
+            .filter(|i| i.abs_diff(b.at) > guard)
+            .map(|i| bend(x, i))
+            .collect();
+        around.sort_by(f32::total_cmp);
+        let most = (around.get(around.len().saturating_sub(1) * 49 / 50))
+            .copied()
+            .unwrap_or(0.0);
+        2.0 * (teach::db(f64::from(b.top)) - teach::db(f64::from(most)))
+    };
+    (over >= CLICK_OVER).then_some((b.at, f64::from(b.top), over))
 }
 
 /// Whether two moves are the same to the ear that counts repeats: one
@@ -625,8 +739,10 @@ fn running(moves: &[Move], i: usize) -> usize {
 /// What a rehearsal hears of each of `moves` (those made on the deck
 /// listened to, in time): one verdict a move, in their order.
 ///
-/// Heard, each reading against its null. A move of strokes: at least half
-/// of its strokes after the first land, a stroke landing where the level
+/// Heard, each reading against its null. A move of strokes:
+/// `taste.strokes` of its strokes after the first that can be read land
+/// (how many were written, read and landed is in the verdict), a stroke
+/// landing where the level
 /// rises [`STROKE_OVER`] more at its frame than half way to the stroke
 /// before it, in the whole sound or in what of it is over [`TOP`] (the
 /// level after against the level before, over the deck's
@@ -635,14 +751,16 @@ fn running(moves: &[Move], i: usize) -> usize {
 /// read). A stop: its level falls ([`teach::fall`]) [`teach::STOP_FALL`]
 /// further than over the same length just before it. A gate: its open
 /// cells stand [`teach::GATE_DEPTH`] further over its shut than the same
-/// gate read over the same length just before it. A cut: the deck, with what it plays over
-/// where that is given, is [`CUT_DROP`] under its level over the same
+/// gate read over the same length just before it. A cut: the whole mix
+/// where that is given (the deck alone where not) is [`CUT_DROP`] under its level over the same
 /// length before the cut (a quarter of a bar at most), past the cut's
 /// first 64th of a bar; a barrage: the deck alone is.
 ///
 /// A click is one ([`click`]) within [`NEAR_MS`] of an edge, given to the
 /// one move whose edge is nearest (of two that meet there, to the one
-/// that starts). A move hides what it plays over where, on a sixteenth of
+/// that starts); where a sound starts on the edge, as at most moves'
+/// starts, it is a click only where sharper than the deck's own starts
+/// away from every move ([`starts`]). A move hides what it plays over where, on a sixteenth of
 /// its span on which that sounds in [`LOWS`], the deck's lows stand
 /// `taste.hide_over` over it.
 ///
@@ -658,18 +776,29 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
     let at = |bar: f64| frame(bar, ears.bpm, rate);
     let mut deck = teach::mono(ears.deck);
     let mut rest = ears.rest.map(teach::mono);
+    let mut mix = ears.mix.map(teach::mono);
     // (Everything against the loudest sample of what is heard.)
-    let peak = (deck.iter().chain(rest.iter().flatten())).fold(0.0f32, |p, x| p.max(x.abs()));
+    let peak = (deck.iter())
+        .chain(rest.iter().flatten())
+        .chain(mix.iter().flatten())
+        .fold(0.0f32, |p, x| p.max(x.abs()));
     if peak > 0.0 {
-        for x in deck.iter_mut().chain(rest.iter_mut().flatten()) {
+        let all = (deck.iter_mut())
+            .chain(rest.iter_mut().flatten())
+            .chain(mix.iter_mut().flatten());
+        for x in all {
             *x /= peak;
         }
     }
     // The clicks at the moves' edges, each given to the nearest edge.
     let near = ((NEAR_MS * rate / 1000.0) as usize).max(1);
-    let mut found: Vec<(usize, f64, f64)> = (moves.iter())
+    let sixteenth = 15.0 / ears.bpm * f64::from(rate);
+    let edges: Vec<usize> = (moves.iter())
         .flat_map(|m| [at(m.from), at(m.to)])
-        .filter_map(|edge| click(&deck, rate, edge))
+        .collect();
+    let own = starts(&deck, rate, sixteenth, &edges);
+    let mut found: Vec<(usize, f64, f64)> = (edges.iter())
+        .filter_map(|edge| click(&deck, rate, *edge, own))
         .collect();
     found.sort_by_key(|c| c.0);
     found.dedup_by_key(|c| c.0);
@@ -700,7 +829,6 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
             });
         }
     }
-    let sixteenth = 15.0 / ears.bpm * f64::from(rate);
     let lows = |x: &[f32]| teach::band(x, rate, Some(LOWS.0), Some(LOWS.1));
     let under = rest.as_ref().map(|r| {
         let (mine, theirs) = (lows(&deck), lows(r));
@@ -709,9 +837,6 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
             .fold(f64::NEG_INFINITY, f64::max);
         (mine, theirs, top)
     });
-    // (A cut is of the whole band: the deck and what it plays over.)
-    let band: Option<Vec<f32>> = (rest.as_ref())
-        .map(|r| deck.iter().zip(r.iter()).map(|(d, r)| d + r).collect());
     let attack = ((ears.attack_ms.max(1.0) * rate / 1000.0) as usize).max(2);
     let top = teach::band(&deck, rate, Some(TOP), None);
     (moves.iter().enumerate())
@@ -719,6 +844,7 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
             let (a, b) = (at(m.from), at(m.to));
             let len = b.saturating_sub(a);
             let past = at(m.from + 1.0 / 64.0).min(b);
+            let mut strokes = None;
             let (reading, heard) = match m.kind {
                 k if k.strikes() => {
                     let least = (0.008 * rate) as usize;
@@ -741,13 +867,16 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
                         })
                         .collect();
                     let on = landed.iter().filter(|l| **l).count();
+                    strokes = Some(Strokes {
+                        written: frames.len().saturating_sub(1),
+                        read: landed.len(),
+                        landed: on,
+                    });
                     if landed.is_empty() {
                         (None, None)
                     } else {
-                        (
-                            Some(on as f64 / landed.len() as f64),
-                            Some(2 * on >= landed.len()),
-                        )
+                        let share = on as f64 / landed.len() as f64;
+                        (Some(share), Some(share >= taste.strokes))
                     }
                 }
                 Kind::Stop => {
@@ -765,8 +894,10 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
                     })
                     .map_or((None, None), |d| (Some(d), Some(d >= teach::GATE_DEPTH))),
                 Kind::Cut | Kind::Barrage => {
-                    let x = match (&band, m.kind) {
-                        (Some(band), Kind::Cut) => band,
+                    // (A cut is of the whole band: another deck that
+                    // plays through it is heard in the mix, not here.)
+                    let x = match (&mix, m.kind) {
+                        (Some(mix), Kind::Cut) => mix,
                         _ => &deck,
                     };
                     let before = a.saturating_sub(len.min(at(0.25)));
@@ -824,6 +955,7 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
             Verdict {
                 heard,
                 reading,
+                strokes,
                 click,
                 over,
                 hides,
@@ -842,7 +974,11 @@ pub fn judge(ears: &Ears<'_>, moves: &[Move], taste: &Taste) -> Vec<Verdict> {
 /// a phrase go first, then the ones that end a phrase, the worst reason
 /// first and the earliest move first among equals, and only as many as
 /// leave the section `taste.share` of the moves written for it (rounded
-/// up). A move spared is softened where softening mends something of it,
+/// up). A move of strokes on a deck that cannot show a stroke's attack
+/// (`Move::attacks` false: one fitted in grains) is never taken back for
+/// not being heard: there the reading says what the deck does to every
+/// stroke, not whether the move was made. A move spared is softened where
+/// softening mends something of it,
 /// and kept as it is where not. The same moves and verdicts give the same
 /// decisions.
 pub fn settle(moves: &[Move], verdicts: &[Verdict], taste: &Taste) -> Vec<Decision> {
@@ -850,6 +986,11 @@ pub fn settle(moves: &[Move], verdicts: &[Verdict], taste: &Taste) -> Vec<Decisi
     let spared = |v: &Verdict| match v.softer.any() {
         true => Decision::Soften(v.softer),
         false => Decision::Keep,
+    };
+    // (Strokes that do not land on a deck that cannot show a stroke's
+    // attack say nothing of the move.)
+    let deaf = |i: usize, why: Why| {
+        why == Why::NotHeard && moves.get(i).is_some_and(|m| m.kind.strikes() && !m.attacks)
     };
     let mut out: Vec<Decision> = (verdicts.iter().take(moves.len()))
         .map(|v| match v.decision {
@@ -869,7 +1010,7 @@ pub fn settle(moves: &[Move], verdicts: &[Verdict], taste: &Taste) -> Vec<Decisi
         let mut asked: Vec<(u8, Why, usize)> = of()
             .filter_map(|(i, m)| {
                 let why = match verdicts.get(i)?.decision {
-                    Decision::TakeBack(why) => why,
+                    Decision::TakeBack(why) if !deaf(i, why) => why,
                     _ => return None,
                 };
                 match m.place {
@@ -947,10 +1088,20 @@ mod tests {
     }
 
     fn hear(deck: &[f32], rest: Option<&[f32]>, moves: &[Move]) -> Vec<Verdict> {
-        let (deck, rest) = (stereo(deck), rest.map(stereo));
+        hear_in(deck, rest, None, moves)
+    }
+
+    fn hear_in(
+        deck: &[f32],
+        rest: Option<&[f32]>,
+        mix: Option<&[f32]>,
+        moves: &[Move],
+    ) -> Vec<Verdict> {
+        let (deck, rest, mix) = (stereo(deck), rest.map(stereo), mix.map(stereo));
         let ears = Ears {
             deck: &deck,
             rest: rest.as_deref(),
+            mix: mix.as_deref(),
             bpm: BPM,
             rate: R,
             attack_ms: RECORD_MS,
@@ -998,7 +1149,19 @@ mod tests {
         let v = hear(&there, None, &moves);
         assert_eq!(v[0].heard, Some(true), "{:?}", v[0]);
         assert_eq!(v[0].reading, Some(1.0));
+        let all = Strokes {
+            written: 3,
+            read: 3,
+            landed: 3,
+        };
+        assert_eq!(v[0].strokes, Some(all));
         assert_eq!(v[0].decision, Decision::Keep);
+        // (Strokes too fast to read are said, not passed over: sixteen in
+        // a sixteenth are 6 ms apart at this tempo.)
+        let fast = [Move::new(Kind::Roll, 1.5, 1.5625).evenly(16)];
+        let f = hear(&there, None, &fast)[0];
+        assert_eq!(f.strokes.map(|s| (s.written, s.read)), Some((15, 0)));
+        assert_eq!(f.heard, None);
         assert_eq!(v[1].heard, Some(false), "{:?}", v[1]);
         assert_eq!(v[1].reading, Some(0.0));
         assert_eq!(v[1].decision, Decision::TakeBack(Why::NotHeard));
@@ -1039,6 +1202,7 @@ mod tests {
         let ears = |attack_ms: f32| Ears {
             deck: &deck,
             rest: None,
+            mix: None,
             bpm: BPM,
             rate: R,
             attack_ms,
@@ -1082,10 +1246,15 @@ mod tests {
         // is not one is kept: what sounds in it is not the editor's.)
         assert!(v[0].decision.taken_back() && v[1].decision.taken_back());
         assert_eq!(v[2].decision, Decision::Keep);
-        // (A cut the deck keeps and the rest of the band does not.)
-        let band = ground(4);
-        let v = hear(&made, Some(&band), &moves[2..]);
+        // (A cut the deck keeps and another deck plays through: heard in
+        // the deck alone, and not in the mix, which is what a cut is of.)
+        let other = ground(4);
+        let mix: Vec<f32> = made.iter().zip(&other).map(|(a, b)| a + b).collect();
+        let v = hear_in(&made, None, Some(&mix), &moves[2..]);
         assert_eq!(v[0].heard, Some(false), "{:?}", v[0]);
+        // (A mix that keeps it too.)
+        let v = hear_in(&made, None, Some(&made), &moves[2..]);
+        assert_eq!(v[0].heard, Some(true), "{:?}", v[0]);
         // (A cut is its drop, not a level: the same cut with a hiss 50 dB
         // under the break left in it is still one; with the break only
         // 20 dB down in it, it is not.)
@@ -1137,6 +1306,22 @@ mod tests {
         let v = hear(&meets, None, &moves);
         let edges: Vec<Option<Edge>> = v.iter().map(|v| v.click.map(|c| c.edge)).collect();
         assert_eq!(edges, vec![None, Some(Edge::Start), None], "{v:?}");
+        // (At a move's start, where a drum starts too: a click where it is
+        // sharper than the deck's own drums start, and the start itself,
+        // as `clean` has it, is none.)
+        let mut starts_on = clean.clone();
+        jump(&mut starts_on, at(2.5) + 10, 0.2);
+        let v = hear(&starts_on, None, &moves);
+        let edges: Vec<Option<Edge>> = v.iter().map(|v| v.click.map(|c| c.edge)).collect();
+        assert_eq!(edges, vec![None, None, Some(Edge::Start)], "{v:?}");
+        assert_eq!(v[2].softer.fade_in_ms, Taste::PLAIN.fade_ms);
+        // (With no drums of its own to set a start against, a deck's start
+        // is never called a click.)
+        let mut lone = vec![0.0f32; 4 * BAR];
+        strike(&mut lone, at(2.5), BAR / 8, 400.0, 0.4);
+        jump(&mut lone, at(2.5) + 10, 0.2);
+        let v = hear(&lone, None, &moves[2..]);
+        assert!(v[0].click.is_none(), "{:?}", v[0]);
         // (A click in the middle of a move, far from any edge, is nobody's
         // edge.)
         let mut inside = clean.clone();
@@ -1226,6 +1411,7 @@ mod tests {
         Verdict {
             heard: Some(false),
             reading: None,
+            strokes: None,
             click: None,
             over: None,
             hides: false,
@@ -1331,6 +1517,38 @@ mod tests {
         assert_eq!(out[0], Decision::Soften(soft[0].softer));
         assert_eq!(out[1], Decision::Keep);
         assert_eq!(out[3], Decision::Keep);
+    }
+
+    #[test]
+    fn rehearse_settling_asks_no_stroke_back_from_a_deck_that_cannot_show_one() {
+        let taste = Taste {
+            share: 0.0,
+            ..Taste::PLAIN
+        };
+        let on = |kind: Kind, from: f64| Move::new(kind, from, from + 0.25).in_grains();
+        let moves = [
+            on(Kind::Stutter, 1.5),
+            on(Kind::Roll, 2.5),
+            on(Kind::Threes, 3.5),
+            // (A stop is no stroke: grains show it.)
+            on(Kind::Stop, 4.5),
+            on(Kind::Stutter, 5.5),
+            Move::new(Kind::Stutter, 6.5, 6.75),
+        ];
+        let mut verdicts = [back(Why::NotHeard); 6];
+        // (Unheard is forgiven it; once too often is not.)
+        verdicts[4] = back(Why::Repeats);
+        let gone: Vec<bool> = (settle(&moves, &verdicts, &taste).iter())
+            .map(Decision::taken_back)
+            .collect();
+        assert_eq!(gone, vec![false, false, false, true, true, true]);
+        // (The same moves on a record all go.)
+        let record: Vec<Move> = (moves.iter().cloned())
+            .map(|m| Move { attacks: true, ..m })
+            .collect();
+        assert!(
+            (settle(&record, &verdicts, &taste).iter()).all(Decision::taken_back)
+        );
     }
 
     #[test]
