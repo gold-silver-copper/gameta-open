@@ -42,25 +42,25 @@ const STRUNG: [Strung; STRINGS] = [
     Strung {
         hz: 65.406,
         z: 1.44,
-        ring: (8.0, 0.48),
+        ring: (3.2, 0.25),
         stiff: 6e-5,
     },
     Strung {
         hz: 97.999,
         z: 1.0,
-        ring: (7.0, 0.44),
+        ring: (2.8, 0.23),
         stiff: 4e-5,
     },
     Strung {
         hz: 146.832,
         z: 0.67,
-        ring: (5.5, 0.38),
+        ring: (2.2, 0.20),
         stiff: 3e-5,
     },
     Strung {
         hz: 220.0,
         z: 0.56,
-        ring: (4.5, 0.34),
+        ring: (1.8, 0.18),
         stiff: 2e-5,
     },
 ];

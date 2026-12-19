@@ -32,6 +32,11 @@ use std::f32::consts::TAU;
 const STIFF: usize = 4;
 /// Fingers a string may have on it at once (one landing as one lifts).
 pub const STOPS: usize = 2;
+/// Above this (Hz) a string loses its partials fast: what its windings
+/// and its core rub away. (Without it a string that starts badly goes on
+/// letting go of the hair twice a period for as long as it is bowed; with
+/// it the second slip dies in a few periods, as on a cello.)
+const TOP: f32 = 4500.0;
 /// What a nut gives back of a wave.
 const NUT: f32 = 0.998;
 /// A finger pressed as hard as a finger presses: its damping over twice
@@ -43,11 +48,15 @@ const FIRM: f32 = 32.0;
 const PAD: f32 = 2.0;
 const PAD_DAMP: f32 = 1.0;
 /// The twist: its wave impedance (at the string's surface) over the
-/// string's own, how many times faster it runs, and what comes back of it
-/// from an end.
+/// string's own, and how many times faster it runs. What comes back of it
+/// from an end is all of a steady twist (a string held twisted pulls back
+/// as a spring does, for as long as it is held: it does not creep round
+/// under the hair) and less the faster it turns: a low-pass whose corner
+/// is this share of the twist's own first mode on the open string. (A
+/// twist is lost quickly: little of it rings.)
 const TWIST_Z: f32 = 2.5;
 const TWIST_FAST: f32 = 5.0;
-const TWIST_BACK: f32 = 0.9;
+const TWIST_DAMP: f32 = 0.3;
 /// How uneven the rosin is: sliding friction wanders by this share.
 const GRIT: f32 = 0.02;
 /// The most places across the hair's width that are taken one by one: the
@@ -191,6 +200,9 @@ pub struct Str {
     gain: f32,
     a: f32,
     lp: f32,
+    /// Its top ([`TOP`]): two more low-passes, their coefficient and states.
+    a2: f32,
+    lp2: (f32, f32),
     /// Its stiffness: the allpasses' coefficient and state.
     ap: f32,
     turned: [(f32, f32); STIFF],
@@ -198,6 +210,10 @@ pub struct Str {
     /// back).
     twist_bridge: Line,
     twist_far: Line,
+    /// The low-pass on what comes back of the twist from each end: its
+    /// coefficient and its two states.
+    twist_a: f32,
+    twist_lp: (f32, f32),
     /// Across the hair's width: whether each place holds the string, and
     /// what it pulled with a sample ago (N). The rosin's grit.
     stuck: [bool; HAIRS],
@@ -270,10 +286,14 @@ impl Str {
             gain,
             a,
             lp: 0.0,
+            a2: 1.0 - (-TAU * TOP.min(0.45 * rate) / rate).exp(),
+            lp2: (0.0, 0.0),
             ap,
             turned: [(0.0, 0.0); STIFF],
             twist_bridge: Line::new(len),
             twist_far: Line::new(len),
+            twist_a: 1.0 - (-TAU * TWIST_DAMP * TWIST_FAST * hz / rate).exp(),
+            twist_lp: (0.0, 0.0),
             stuck: [true; HAIRS],
             held: [0.0; HAIRS],
             grit: White::new(seed),
@@ -293,7 +313,7 @@ impl Str {
     pub fn length(&self, hz: f32) -> f32 {
         let hz = hz.clamp(20.0, 0.2 * self.rate);
         let w = TAU * hz / self.rate;
-        let held = lowpass_delay(self.a, w) + STIFF as f32 * allpass_delay(self.ap, w);
+        let held = lowpass_delay(self.a, w) + 2.0 * lowpass_delay(self.a2, w) + STIFF as f32 * allpass_delay(self.ap, w);
         (0.5 * (self.rate / hz - held)).max(4.0)
     }
 
@@ -368,6 +388,7 @@ impl Str {
         match hair {
             Some(h) if h.force > 1e-5 => self.bow(h, far),
             _ => {
+                self.twist_lp = (0.0, 0.0);
                 self.stuck = [true; HAIRS];
                 self.held = [0.0; HAIRS];
                 (self.pull, self.slip) = (0.0, 0.0);
@@ -375,7 +396,9 @@ impl Str {
         }
         // What a string loses going its length and back, then its stiffness.
         self.lp += self.a * (back - self.lp);
-        let mut x = self.gain * self.lp;
+        self.lp2.0 += self.a2 * (self.lp - self.lp2.0);
+        self.lp2.1 += self.a2 * (self.lp2.0 - self.lp2.1);
+        let mut x = self.gain * self.lp2.1;
         if self.ap != 0.0 {
             let c = self.ap;
             for (x1, y1) in &mut self.turned {
@@ -387,6 +410,7 @@ impl Str {
         if !x.is_finite() {
             x = 0.0;
             self.lp = 0.0;
+            self.lp2 = (0.0, 0.0);
             self.turned = [(0.0, 0.0); STIFF];
         }
         self.arrived = x;
@@ -408,8 +432,13 @@ impl Str {
         // The twist coming back to the bow from both sides.
         let to_bridge = (2.0 * h.at / TWIST_FAST - 1.0).max(1.0);
         let to_far = (2.0 * (far - h.at).max(2.0) / TWIST_FAST - 1.0).max(1.0);
-        let from_bridge = -TWIST_BACK * Tap::at(to_bridge).read(&self.twist_bridge);
-        let from_far = -TWIST_BACK * Tap::at(to_far).read(&self.twist_far);
+        let (near, far_end) = (
+            Tap::at(to_bridge).read(&self.twist_bridge),
+            Tap::at(to_far).read(&self.twist_far),
+        );
+        self.twist_lp.0 += self.twist_a * (near - self.twist_lp.0);
+        self.twist_lp.1 += self.twist_a * (far_end - self.twist_lp.1);
+        let (from_bridge, from_far) = (-self.twist_lp.0, -self.twist_lp.1);
         // Each place has its share of the weight and of the hair; the hair
         // stretches (a spring from the stick to the place), and the string
         // twists under all of them together.
@@ -479,7 +508,9 @@ impl Str {
         self.twist_bridge.clear();
         self.twist_far.clear();
         self.turned = [(0.0, 0.0); STIFF];
+        self.twist_lp = (0.0, 0.0);
         (self.lp, self.from_nut, self.arrived, self.follow) = (0.0, 0.0, 0.0, 0.0);
+        self.lp2 = (0.0, 0.0);
         (self.pull, self.slip) = (0.0, 0.0);
         (self.stuck, self.held) = ([true; HAIRS], [0.0; HAIRS]);
     }

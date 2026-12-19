@@ -49,13 +49,13 @@ const MANY: f64 = 2000.0;
 /// How readily the bridge moves a drawn mode on average (1 / kg), and the
 /// frequency above which the bridge itself gives way and passes less on.
 const READY: f64 = 0.7;
-const BRIDGE: f64 = 2200.0;
+const BRIDGE: f64 = 3200.0;
 /// How sharp the drawn modes are, low and high.
 const SHARP: (f64, f64) = (36.0, 24.0);
 /// The pitch whose wavelength is the size of the body (Hz).
 const LARGE: f64 = 400.0;
 /// How sharp the bridge's own resonance is.
-const HILL: f64 = 1.3;
+const HILL: f64 = 2.5;
 /// Above this the two microphones begin to hear a mode differently (Hz).
 const LOBED: f64 = 500.0;
 

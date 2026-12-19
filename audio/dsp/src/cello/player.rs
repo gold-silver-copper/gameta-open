@@ -81,11 +81,19 @@ const PLACE: f32 = 0.105;
 /// The weight a string wants: this times its impedance times the bow's
 /// speed over its place (as a share of the length that sounds: a stopped
 /// string is shorter, the bow further along it, and it wants less).
-const WEIGHT: f32 = 1.1;
-/// How long the arm takes to turn the bow, to lean it to the next string
+const WEIGHT: f32 = 0.85;
+/// A stroke starts with more weight than it goes on with (a string
+/// speaks sooner under a bow that bites): this many times, let off over
+/// this long (seconds).
+const BITE: f32 = 1.4;
+const BITES: f64 = 0.07;
+/// How long the bow takes to gather its speed after a turn: this many
+/// seconds for a string of impedance 1 kg/s bowed at the whole of its
+/// sounding length from the bridge.
+const RISE: f64 = 0.7;
+/// How long the arm takes to lean the bow to the next string
 /// (and to one further), and how long a finger takes to land and to lift
 /// (seconds).
-const TURN: f64 = 0.040;
 const LEAN: (f64, f64) = (0.070, 0.110);
 const LAND: f64 = 0.012;
 const LIFT: f64 = 0.022;
@@ -270,6 +278,8 @@ pub struct Cellist {
     phase: f32,
     wander: [Wander; 4],
     lies: Vec<Lies>,
+    /// The bow as it last was.
+    bow: Bow,
     /// How far from true each finger was put down (cents; 0 for an open
     /// string).
     missed: Vec<f32>,
@@ -534,22 +544,29 @@ impl Cellist {
                 let press = WEIGHT * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
                 let on = a.at;
                 if k == 0 {
+                    let bite = press * (BITE + 0.3 * a.accent);
                     if rested {
                         // (From rest: the hair laid on the string, then
                         // drawn.)
-                        force.key(on - 0.06, press, 0.05);
+                        force.key(on - 0.06, bite, 0.05);
                         speed.key(on - 0.01, way * v, 0.05 / f64::from(1.0 + a.accent));
                     } else {
-                        // (The turn: through stillness to the other way,
-                        // the weight eased off through it and laid back on.)
-                        speed.key(on - 0.5 * TURN, way * v, TURN);
-                        force.key(on - 0.5 * TURN, 0.45 * press, 0.4 * TURN);
-                        force.key(on - 0.1 * TURN, press * (1.0 + 0.6 * a.accent), 0.5 * TURN);
+                        // (A string speaks soonest under a bow that
+                        // gathers speed gently: the heavier the string and
+                        // the further the bow along its sounding length,
+                        // the longer it wants. The bow slows to stillness
+                        // over the end of the note before, turns, and
+                        // gathers speed again, its weight on throughout.)
+                        let rise = (RISE * f64::from(z * near / sounding)).clamp(0.03, 0.7 * a.len);
+                        let before = asks.get((i + k).wrapping_sub(1)).map_or(a.len, |b| b.len);
+                        let lead = rise.min(0.25 * before);
+                        speed.key(on - lead, 0.0, lead);
+                        speed.key(on, way * v, rise);
+                        force.key(on - 0.1 * lead, bite, 0.5 * lead);
+                        force.key(on + rise, press, rise);
                     }
-                    if a.accent > 0.0 {
-                        force.key(on + 0.03, press, 0.05);
-                    } else if !rested {
-                        force.key(on + 0.45 * TURN, press, 0.02);
+                    if rested {
+                        force.key(on + 0.05, press, BITES);
                     }
                 } else {
                     speed.key(on - 0.02, way * v, 0.05);
@@ -664,6 +681,7 @@ impl Cellist {
                 Wander::new(rate, 0.8, seed ^ 0x4444),
             ],
             lies,
+            bow: Bow::UP,
             missed,
             frame: 0,
             ends,
@@ -673,6 +691,11 @@ impl Cellist {
     /// Where the player put each note.
     pub fn lies(&self) -> &[Lies] {
         &self.lies
+    }
+
+    /// The bow as it was for the last sample.
+    pub fn bow(&self) -> Bow {
+        self.bow
     }
 
     /// When the last note ends (seconds).
@@ -690,10 +713,11 @@ impl Cellist {
         let t = self.frame as f64 / f64::from(rate);
         self.frame += 1;
         let [w_speed, w_force, w_place, w_rock] = &mut self.wander;
+        let wander = WANDER;
         let bow = Bow {
-            speed: self.speed.at(t) * (1.0 + WANDER.0 * w_speed.step()),
-            force: (self.force.at(t) * (1.0 + WANDER.1 * w_force.step())).max(0.0),
-            place: self.place.at(t) * (1.0 + WANDER.2 * w_place.step()),
+            speed: self.speed.at(t) * (1.0 + wander.0 * w_speed.step()),
+            force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),
+            place: self.place.at(t) * (1.0 + wander.2 * w_place.step()),
             angle: self.angle.at(t),
             ..Bow::UP
         };
@@ -721,6 +745,7 @@ impl Cellist {
                 };
             }
         }
+        self.bow = bow;
         self.cello.run(&bow, &hand)
     }
 }
