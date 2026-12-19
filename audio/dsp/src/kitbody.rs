@@ -50,9 +50,9 @@
 //! what holds the rates that near: stepped once a sample, the ghost was
 //! 26 dB under at 96 kHz and 32 at 44.1.
 //!
-//! It costs little: on a CI runner a second of one core gives some 290
-//! seconds of sound at 48 kHz and 180 at 96 kHz (one run's measure; runs
-//! of one build have differed by a third).
+//! It costs little: on a CI runner a second of one core gives 260 to 290
+//! seconds of sound at 48 kHz and 160 to 180 at 96 kHz (two runs'
+//! measures; runs of one build have differed by more).
 //!
 //! A cymbal is not rung here (its own model rings it); what is kept is how
 //! much each is still moving ([`Motion`]), since a stick on a plate already
@@ -141,10 +141,11 @@ pub const WIRES_REST: f32 = 0.02;
 /// The least the kit's measure is, as a share of a full stroke
 /// ([`Couplings::full`]): the wires' own tension, which no playing
 /// loosens. At three quarters, strokes from there up buzz alike against
-/// themselves; one at a quarter of a full stroke hardly less (a decibel
-/// or so); one at a tenth, some 5 to 10 dB less (it moves the head two or
-/// three times the rest, where a full one moves it twenty); under a
-/// twentieth, not at all. A guess at where a real snare's wires sit.
+/// themselves; one at a quarter of a full stroke hardly less (under a
+/// decibel); one at a tenth, 4 dB less (it moves the head three times the
+/// rest, where a full one moves it twenty); one at a twenty-fifth, 25 dB
+/// less; under a thirtieth, not at all (the bench's measures). A guess at
+/// where a real snare's wires sit.
 pub const WIRES_FLOOR: f32 = 0.75;
 
 /// The least times a second a strand is stepped: under it, a sample is
