@@ -396,7 +396,9 @@ pub struct Drummer {
     /// doubles into a drag (a share).
     pub ghosts: f64,
     pub drags: f64,
-    /// How loud the weak hand is beside the leading one (a share).
+    /// How loud the weak hand is beside the leading one (a share) in a
+    /// ghost; less under it the louder the stroke is meant, and not under
+    /// it at all in an accent.
     pub weak: f64,
     /// How far under the page it plays what is written soft: a stroke
     /// written at nothing is played this share under, an accent as
@@ -987,11 +989,16 @@ impl Drummer {
                 Some(p) if double => REBOUND * p.loud,
                 Some(p) => self.raised(limb, at - p.at),
             };
+            // (The weak side is under the leading one in what it lets
+            // fall, not in what it means: an accent is as loud from either
+            // hand.)
             let share = match (lead, foot) {
                 (true, _) => 1.0,
                 (false, true) => 0.5 + 0.5 * self.weak,
                 (false, false) => self.weak,
             };
+            let meant = ((n.loud - GHOST) / (ACCENT - GHOST)).clamp(0.0, 1.0);
+            let share = share + (1.0 - share) * meant;
             let hand = 1.0 + 0.03 * (2.0 * unit(self.seed, k, 1) - 1.0);
             let shade = 1.0 - self.shade.clamp(0.0, 1.0) * (1.0 - n.loud);
             let loud = n.loud.min(cap) * shade * share * (1.0 - TIRED_LOUD * n.tired) * hand;
