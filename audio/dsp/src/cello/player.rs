@@ -79,8 +79,9 @@ const ENDS: f32 = 0.04;
 const PLAIN: f32 = 2.4;
 const PLACE: f32 = 0.105;
 /// The weight a string wants: this times its impedance times the bow's
-/// speed over its place.
-const WEIGHT: f32 = 0.85;
+/// speed over its place (as a share of the length that sounds: a stopped
+/// string is shorter, the bow further along it, and it wants less).
+const WEIGHT: f32 = 1.1;
 /// How long the arm takes to turn the bow, to lean it to the next string
 /// (and to one further), and how long a finger takes to land and to lift
 /// (seconds).
@@ -422,7 +423,12 @@ impl Cellist {
                 let z = cello.z(s);
                 let v = v * fit;
                 let near = (near * fit).clamp(0.04, 0.2);
-                let press = WEIGHT * a.tone.clamp(0.3, 2.5) * z * v / near;
+                let sounding = if l.finger == 0 {
+                    1.0
+                } else {
+                    2f32.powf(-(a.pitch - OPEN.get(s).copied().unwrap_or(a.pitch)) / 12.0)
+                };
+                let press = WEIGHT * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
                 let on = a.at;
                 if k == 0 {
                     if rested {
@@ -581,6 +587,7 @@ impl Cellist {
             force: (self.force.at(t) * (1.0 + WANDER.1 * w_force.step())).max(0.0),
             place: self.place.at(t) * (1.0 + WANDER.2 * w_place.step()),
             angle: self.angle.at(t),
+            ..Bow::UP
         };
         // The hand's rocking: one hand, so one phase, a little unsteady.
         self.phase += ROCK * (1.0 + 0.06 * w_rock.step()) / rate;

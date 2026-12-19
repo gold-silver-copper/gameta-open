@@ -49,7 +49,11 @@ const TWIST_Z: f32 = 2.5;
 const TWIST_FAST: f32 = 5.0;
 const TWIST_BACK: f32 = 0.9;
 /// How uneven the rosin is: sliding friction wanders by this share.
-const GRIT: f32 = 0.06;
+const GRIT: f32 = 0.02;
+/// The most places across the hair's width that are taken one by one: the
+/// ribbon of hair is a centimetre wide, and the string under its two edges
+/// does not move alike.
+pub const HAIRS: usize = 3;
 
 /// A line of waves: the last values pushed, each a sample further on.
 #[derive(Clone)]
@@ -149,13 +153,17 @@ impl Stop {
 }
 
 /// What the bow does to one string this sample: the hair's speed (m/s),
-/// how hard it presses this string (N), and where (samples of travel from
-/// the bridge).
+/// how hard it presses this string (N), where its middle is and how wide
+/// the ribbon lies on the string (samples of travel from the bridge), and
+/// how stiff the hair is along itself (N/m: stiffest near the frog and
+/// the tip, softest mid-bow).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hair {
     pub speed: f32,
     pub force: f32,
     pub at: f32,
+    pub wide: f32,
+    pub spring: f32,
 }
 
 /// What a string is: its open pitch (Hz), its wave impedance (kg/s), how
@@ -190,8 +198,10 @@ pub struct Str {
     /// back).
     twist_bridge: Line,
     twist_far: Line,
-    /// Whether the hair holds the string, and the rosin's grit.
-    stuck: bool,
+    /// Across the hair's width: whether each place holds the string, and
+    /// what it pulled with a sample ago (N). The rosin's grit.
+    stuck: [bool; HAIRS],
+    held: [f32; HAIRS],
     grit: White,
     /// What the nut sends back this sample, held between the two halves
     /// of a step.
@@ -264,7 +274,8 @@ impl Str {
             turned: [(0.0, 0.0); STIFF],
             twist_bridge: Line::new(len),
             twist_far: Line::new(len),
-            stuck: true,
+            stuck: [true; HAIRS],
+            held: [0.0; HAIRS],
             grit: White::new(seed),
             from_nut: 0.0,
             arrived: 0.0,
@@ -351,7 +362,8 @@ impl Str {
         match hair {
             Some(h) if h.force > 1e-5 => self.bow(h, far),
             _ => {
-                self.stuck = true;
+                self.stuck = [true; HAIRS];
+                self.held = [0.0; HAIRS];
                 (self.pull, self.slip) = (0.0, 0.0);
             }
         }
@@ -378,25 +390,64 @@ impl Str {
 
     /// The bow on the string at `h.at`, the string ending at `far`.
     fn bow(&mut self, h: Hair, far: f32) {
-        let p = self.point(h.at.min(far - 3.0));
         let z = self.made.z;
+        // The places across the hair: as many as lie two samples apart.
+        let n = ((h.wide / 2.0) as usize + 1).clamp(1, HAIRS);
+        let apart = if n > 1 { h.wide / (n - 1) as f32 } else { 0.0 };
+        let middle = h.at.min(far - 3.0 - 0.5 * h.wide).max(3.0 + 0.5 * h.wide);
+        let mut points = [self.point(middle); HAIRS];
+        for (j, p) in points.iter_mut().enumerate().take(n) {
+            *p = self.point(middle + (j as f32 - 0.5 * (n - 1) as f32) * apart);
+        }
         // The twist coming back to the bow from both sides.
         let to_bridge = (2.0 * h.at / TWIST_FAST - 1.0).max(1.0);
         let to_far = (2.0 * (far - h.at).max(2.0) / TWIST_FAST - 1.0).max(1.0);
         let from_bridge = -TWIST_BACK * Tap::at(to_bridge).read(&self.twist_bridge);
         let from_far = -TWIST_BACK * Tap::at(to_far).read(&self.twist_far);
-        let surface = self.speed(p) + from_bridge + from_far;
-        // How far a force moves the string's surface at once (m/s a N).
-        let give = p.own / (2.0 * z) + 1.0 / (2.0 * TWIST_Z * z);
-        let grit = GRIT * self.grit.sample();
-        let gap = h.speed - surface;
-        let (force, stuck, slip) = friction(gap, give, h.force, self.stuck, grit);
-        self.stuck = stuck;
-        (self.pull, self.slip) = (force, slip);
-        self.push(p, force / (2.0 * z));
-        let twist = force / (2.0 * TWIST_Z * z);
-        self.twist_bridge.push(from_far + twist);
-        self.twist_far.push(from_bridge + twist);
+        // Each place has its share of the weight and of the hair; the hair
+        // stretches (a spring from the stick to the place), and the string
+        // twists under all of them together.
+        let share = h.force / n as f32;
+        let stretch = self.rate / (h.spring.max(1.0) / n as f32);
+        let twist = 1.0 / (2.0 * TWIST_Z * z);
+        let mut gaps = [0.0f32; HAIRS];
+        let mut grits = [0.0f32; HAIRS];
+        for ((gap, grit), (p, held)) in (gaps.iter_mut().zip(&mut grits)).zip(points.iter().zip(&self.held)).take(n) {
+            let surface = self.speed(*p) + from_bridge + from_far;
+            *gap = h.speed - surface + held * stretch;
+            *grit = GRIT * self.grit.sample();
+        }
+        let mut force = self.held;
+        let mut slips = [0.0f32; HAIRS];
+        let was = self.stuck;
+        for _ in 0..2 {
+            let all: f32 = force.iter().take(n).sum();
+            for j in 0..n {
+                let (Some(f), Some(p)) = (force.get(j).copied(), points.get(j)) else {
+                    continue;
+                };
+                let gap = gaps.get(j).copied().unwrap_or(0.0) - twist * (all - f);
+                let give = p.own / (2.0 * z) + stretch + twist;
+                let stuck = was.get(j).copied().unwrap_or(true);
+                let grit = grits.get(j).copied().unwrap_or(0.0);
+                let (f, holds, slip) = friction(gap, give, share, stuck, grit);
+                if let (Some(a), Some(b), Some(c)) = (force.get_mut(j), self.stuck.get_mut(j), slips.get_mut(j)) {
+                    (*a, *b, *c) = (f, holds, slip);
+                }
+            }
+        }
+        let all: f32 = force.iter().take(n).sum();
+        for (p, f) in points.iter().zip(&force).take(n) {
+            self.push(*p, f / (2.0 * z));
+        }
+        self.held = force;
+        self.pull = all;
+        // (How fast it slides: where it slides least. The string has let
+        // go of the hair when every place across it has.)
+        let least = |m: f32, s: &f32| if s.abs() < m.abs() { *s } else { m };
+        self.slip = slips.iter().take(n).fold(f32::INFINITY, least);
+        self.twist_bridge.push(from_far + twist * all);
+        self.twist_far.push(from_bridge + twist * all);
     }
 
     /// The second half: the bridge moves at `bridge` (m/s), and the waves
@@ -423,7 +474,8 @@ impl Str {
         self.twist_far.clear();
         self.turned = [(0.0, 0.0); STIFF];
         (self.lp, self.from_nut, self.arrived, self.follow) = (0.0, 0.0, 0.0, 0.0);
-        (self.pull, self.slip, self.stuck) = (0.0, 0.0, true);
+        (self.pull, self.slip) = (0.0, 0.0);
+        (self.stuck, self.held) = ([true; HAIRS], [0.0; HAIRS]);
     }
 }
 

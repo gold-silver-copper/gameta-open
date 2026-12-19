@@ -1,25 +1,30 @@
 //! Rosined hair on a string.
 //!
 //! How hard rosin grips depends on how fast the string slides under it:
-//! most at rest, falling steeply over the first centimetres a second and
-//! slowly after (the curve Smith and Woodhouse measured for steady
-//! sliding, 2000). The string under the hair either sticks to it, moving
-//! as the hair moves, or slips against it; where both could be, it goes on
-//! doing what it did (Friedlander's rule; McIntyre, Schumacher and
-//! Woodhouse 1983). The corner that runs round a bowed string, and the
-//! sawtooth it pulls on the bridge, come of this and nothing else.
+//! most at rest, less the faster. Held still, rosin grips about 1.2 of the
+//! weight on it; sliding fast, about a third (Smith and Woodhouse 2000).
+//! Between, the grip here falls as a hyperbola. (Their steady-sliding
+//! measurement falls much more steeply over the first centimetres a
+//! second; a string that lets go for a thousandth of a second does not
+//! follow that: the rosin has not the time to warm.) The string under the
+//! hair either sticks to it, moving as the hair moves, or slips against
+//! it; where both could be, it goes on doing what it did (Friedlander's
+//! rule; McIntyre, Schumacher and Woodhouse 1983). The corner that runs
+//! round a bowed string, and the sawtooth it pulls on the bridge, come of
+//! this and nothing else.
 
-/// The grip of rosin on a string at rest.
+/// The grip of rosin on a string at rest, sliding fast, and the sliding
+/// speed (m/s) at which it is half way between.
 pub const GRIP: f32 = 1.2;
+const SLIDES: f32 = 0.3;
+const HALF: f32 = 0.2;
 
 /// The grip of rosin on a string sliding at `v` m/s (0 or more), and how
 /// fast it falls there (a m/s).
 pub fn grip(v: f32) -> (f32, f32) {
-    let (fast, slow) = ((-v / 0.01).exp(), (-v / 0.1).exp());
-    (
-        0.4 * fast + 0.45 * slow + 0.35,
-        -40.0 * fast - 4.5 * slow,
-    )
+    let d = HALF + v;
+    let over = (GRIP - SLIDES) * HALF;
+    (SLIDES + over / d, -over / (d * d))
 }
 
 /// The hair on the string for a sample. `gap` is how much faster the hair

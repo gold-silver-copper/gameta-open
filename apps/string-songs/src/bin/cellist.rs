@@ -66,6 +66,7 @@ fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool); 4]]) {
     let (mut clean, mut sharp, mut slow, mut total) = (0, 0, 0, 0);
     let mut late = Vec::new();
     let mut off = Vec::new();
+    let mut kinds = [(0u32, 0u32, 0.0f32); 16];
     for (a, l) in asks.iter().zip(lies) {
         let s = usize::from(l.string);
         let (from, to) = ((a.at * f64::from(rate)) as usize, ((a.at + a.len) * f64::from(rate)) as usize);
@@ -74,20 +75,26 @@ fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool); 4]]) {
         };
         let hz = dsp::hz(a.pitch);
         let period = (rate / hz) as usize;
-        // Slips a period over each stretch of four periods.
-        let per: Vec<f32> = span
+        // Whether it is well bowed, over each stretch of four periods.
+        let per: Vec<bool> = span
             .chunks(4 * period)
             .filter(|c| c.len() == 4 * period)
             .map(|c| {
-                let starts = c.windows(2).filter(|w| matches!(w, [x, y] if !x.get(s).is_some_and(|f| f.1) && y.get(s).is_some_and(|f| f.1))).count();
-                starts as f32 / 4.0
+                let slipping: Vec<bool> = c.iter().map(|f| f.get(s).is_some_and(|f| f.1)).collect();
+                dsp::cello::one_slip(&slipping, rate / hz)
             })
             .collect();
-        let settled = per.iter().position(|p| (*p - 1.0).abs() < 0.13);
+        let settled = per.iter().position(|p| *p);
         let after = settled.and_then(|k| per.get(k..)).unwrap_or(&[]);
-        let good = after.iter().filter(|p| (**p - 1.0).abs() < 0.13).count();
+        let good = after.iter().filter(|p| **p).count();
         total += 1;
         let is_clean = !after.is_empty() && good * 10 >= after.len() * 8;
+        let kind = usize::from(a.slur) + 2 * usize::from(l.finger != 0);
+        if let Some(k) = kinds.get_mut(4 * s + kind) {
+            k.0 += 1;
+            k.1 += u32::from(is_clean);
+            k.2 += per.iter().filter(|p| **p).count() as f32 / per.len().max(1) as f32;
+        }
         if is_clean {
             clean += 1;
             let ms = settled.unwrap_or(0) as f32 * 4.0 * period as f32 / rate * 1000.0;
@@ -110,6 +117,10 @@ fn played(asks: &[Ask], lies: &[dsp::cello::Lies], felt: &[[(f32, bool); 4]]) {
                 sharp += 1;
             }
         }
+    }
+    for (i, (n, good, slips)) in kinds.iter().enumerate().filter(|k| k.1.0 > 0) {
+        let names = ["own bow, open", "slurred, open", "own bow, stopped", "slurred, stopped"];
+        println!("  string {} {:18}: {good:3} of {n:3} clean, well bowed {:.0}% of the time", i / 4, names.get(i % 4).copied().unwrap_or(""), 100.0 * slips / *n as f32);
     }
     late.sort_by(f32::total_cmp);
     off.sort_by(|x, y| x.abs().total_cmp(&y.abs()));

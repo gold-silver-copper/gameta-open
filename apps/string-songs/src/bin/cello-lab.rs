@@ -68,9 +68,23 @@ fn pitch(x: &[f32], hz: f32) -> f32 {
     RATE / (best as f32 + off)
 }
 
-/// How many times a period the string lets go of the hair, over `x`.
+/// How many times a period the string lets go of the hair, over `x`: a
+/// slip that the hair catches for less than a twentieth of a period and
+/// loses again is one slip, not two.
 fn slips_a_period(slips: &[bool], hz: f32) -> f32 {
-    let starts = slips.windows(2).filter(|w| matches!(w, [false, true])).count();
+    let mend = (0.05 * RATE / hz) as usize;
+    let (mut starts, mut stuck_for, mut slipping) = (0, mend + 1, false);
+    for s in slips {
+        if *s {
+            if !slipping && stuck_for > mend {
+                starts += 1;
+            }
+            (slipping, stuck_for) = (true, 0);
+        } else {
+            stuck_for += 1;
+            slipping = false;
+        }
+    }
     starts as f32 / (slips.len() as f32 / RATE * hz)
 }
 
@@ -84,12 +98,14 @@ fn tail<T>(x: &[T], seconds: f32) -> &[T] {
 }
 
 fn main() -> ExitCode {
+    let strings_tried: Vec<usize> = std::env::var("STRINGS").ok().map_or(vec![0, 1, 2, 3], |s| s.split(',').filter_map(|x| x.parse().ok()).collect());
     let out = std::env::args().nth(1);
     let bow = |string: f32, force: f32, speed: f32, beta: f32| Bow {
         speed,
         force,
         place: beta * LENGTH,
         angle: Bow::on(string),
+        ..Bow::UP
     };
 
     println!("1. In tune, and one slip a period (bow 0.25 m/s, 1 N, a tenth of the string from the bridge)");
@@ -127,6 +143,109 @@ fn main() -> ExitCode {
             print!(" {slips:4.1}/{:+5.0}", 1200.0 * (got / hz).log2());
         }
         println!();
+    }
+
+    if std::env::args().any(|a| a == "--weights") {
+        println!("5. The weights each string takes with one slip a period (N, least to most; over weight = k z v / place: k least to most), and ms to settle at the middle one");
+        let tried: Vec<f32> = (0..22).map(|i| 0.06 * 1.3f32.powi(i)).collect();
+        let long: f32 = std::env::args().nth(2).and_then(|a| a.parse().ok()).unwrap_or(0.6);
+        let only: Option<usize> = std::env::args().nth(3).and_then(|a| a.parse().ok());
+        for string in (0..4usize).filter(|s| only.is_none_or(|o| o == *s)) {
+            for up in [0.0f32, 7.0] {
+                let hz = Cello::open(string) * 2f32.powf(up / 12.0);
+                for beta in [0.07f32, 0.105, 0.15] {
+                    for v in [0.12f32, 0.25, 0.5] {
+                        let good: Vec<f32> = tried
+                            .iter()
+                            .copied()
+                            .filter(|w| {
+                                let mut cello = Cello::new(RATE, 1);
+                                let take = stroke(&mut cello, string, hz, bow(string as f32, *w, v, beta), long);
+                                let got = pitch(tail(&take.pull, 0.2), hz);
+                                let slips = slips_a_period(tail(&take.slips, 0.2), got);
+                                (slips - 1.0).abs() < 0.08 && (1200.0 * (got / hz).log2()).abs() < 30.0
+                            })
+                            .collect();
+                        let z = [1.44f32, 1.0, 0.67, 0.56].get(string).copied().unwrap_or(1.0);
+                        let k = |w: f32| w * beta / (z * v);
+                        let (lo, hi) = (good.first().copied().unwrap_or(0.0), good.last().copied().unwrap_or(0.0));
+                        println!("   string {string} +{up:2.0}  place {beta:.3}  speed {v:.2}:  {lo:5.2} to {hi:5.2} N ({} of them)   k {:.2} to {:.2}", good.len(), k(lo), k(hi));
+                    }
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
+    }
+
+    if std::env::args().any(|a| a == "--attacks") {
+        println!("6. From rest: ms until the string keeps one slip a period, by weight (k: weight = k z v / place) and by how long the bow takes to reach its speed (ms). place 0.105; speed 0.25 then 0.12");
+        let ks = [0.3f32, 0.45, 0.65, 0.9, 1.3, 1.9, 2.7];
+        let rises = [10.0f32, 25.0, 50.0, 90.0, 150.0, 250.0];
+        for string in strings_tried.iter().copied() {
+            for up in [0.0f32, 7.0] {
+                for v in [0.25f32] {
+                    let hz = Cello::open(string) * 2f32.powf(up / 12.0);
+                    let z = [1.44f32, 1.0, 0.67, 0.56].get(string).copied().unwrap_or(1.0);
+                    println!("   string {string} +{up:.0} ({hz:.0} Hz, a period {:.1} ms), speed {v}:   rise ms {rises:?}", 1000.0 / hz);
+                    for k in ks {
+                        print!("     k {k:4.2} ({:5.2} N):", k * z * v / 0.105);
+                        for rise in rises {
+                            let mut cello = Cello::new(RATE, 1);
+                            let mut hand = Hand::OFF;
+                            if up > 0.0
+                                && let Some(stop) = hand.stops.get_mut(string).and_then(|s| s.first_mut())
+                            {
+                                *stop = Stop { at: cello.stop(string, hz), firm: 1.0 };
+                            }
+                            let n = (1.0 * RATE) as usize;
+                            let mut slips = Vec::with_capacity(n);
+                            for i in 0..n {
+                                let s = (i as f32 / (rise * 0.001 * RATE)).min(1.0);
+                                let eased = s * s * s * (10.0 + s * (6.0 * s - 15.0));
+                                let now = Bow { speed: v * eased, ..bow(string as f32, k * z * v / 0.105, v, 0.105) };
+                                cello.run(&now, &hand);
+                                slips.push(cello.felt(string).1 != 0.0);
+                            }
+                            // The first stretch of four periods from which nine in ten are well bowed.
+                            let w = (4.0 * RATE / hz) as usize;
+                            let exact: Vec<bool> = slips.chunks(w).filter(|c| c.len() == w).map(|c| dsp::cello::one_slip(c, RATE / hz)).collect();
+                            let from = (0..exact.len()).find(|i| {
+                                let rest = exact.get(*i..).unwrap_or(&[]);
+                                rest.len() >= 4 && rest.iter().filter(|e| **e).count() * 10 >= rest.len() * 9 && rest.first() == Some(&true)
+                            });
+                            if std::env::var("TRACE").is_ok() {
+                                let counts: Vec<String> = exact.iter().map(|e| if *e { "o".to_string() } else { ".".to_string() }).collect();
+                                println!("\n       k {k} rise {rise}: {}", counts.join(""));
+                            }
+                            if std::env::var("EPISODES").is_ok() {
+                                // Each letting-go in a late stretch: when (periods), how long (share of a period).
+                                let period = RATE / hz;
+                                let from = (0.6 * RATE) as usize;
+                                let mut line = String::new();
+                                let mut start = None;
+                                for (i, s) in slips.iter().enumerate().skip(from).take((8.0 * period) as usize) {
+                                    match (start, *s) {
+                                        (None, true) => start = Some(i),
+                                        (Some(b), false) => {
+                                            line += &format!(" {:.2}+{:.3}", (b - from) as f32 / period, (i - b) as f32 / period);
+                                            start = None;
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                                println!("\n       k {k} rise {rise}:{line}");
+                            }
+                            match from {
+                                Some(i) => print!(" {:5.0}", (i * w) as f32 / RATE * 1000.0),
+                                None => print!("     -"),
+                            }
+                        }
+                        println!();
+                    }
+                }
+            }
+        }
+        return ExitCode::SUCCESS;
     }
 
     println!("3. The bridge under the G string: how readily it moves (mm/s a newton)");
