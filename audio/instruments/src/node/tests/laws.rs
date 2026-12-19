@@ -321,7 +321,10 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
         .hear(9_600, false);
     let n = alone.out.len() / 2;
     let sounding = span(&alone.out, n - 64, n).iter().any(|v| *v != 0.0);
-    let want = u32::from(!row.mono() && sounding);
+    // (Nor is a note on the string the first still sounds on: it takes
+    // that string over.)
+    let strung = row.string(&first).is_some() && row.string(&first) == row.string(&second);
+    let want = u32::from(!row.mono() && sounding && !strung);
     assert_eq!(plain.steals, want, "{name}: steals from a pool of one");
     assert_same(
         &taken(true).out,

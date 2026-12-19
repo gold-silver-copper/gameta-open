@@ -232,7 +232,8 @@ use song::{Event, Q, Run};
 
 /// What the catalogue and the laws know of a row, whatever its shape: the
 /// kinds of hit it plays at a pitch (by name), the pitches it plays, whether
-/// it plays one note at a time, which hits are legato, and its shape.
+/// it plays one note at a time, which hits are legato, the string a hit
+/// sounds on (where it has strings), and its shape.
 pub trait Listed:
     song::Kind<Hit: Copy> + Clone + std::fmt::Debug + PartialEq + Send + Sync
 {
@@ -241,6 +242,9 @@ pub trait Listed:
     fn mono(&self) -> bool;
     fn legato(&self, _hit: &Self::Hit) -> bool {
         false
+    }
+    fn string(&self, _hit: &Self::Hit) -> Option<i32> {
+        None
     }
     fn shape_name(&self) -> &'static str;
 }
@@ -260,6 +264,10 @@ impl<F: voices::Family + Send + Sync> Listed for F {
 
     fn legato(&self, hit: &F::Hit) -> bool {
         voices::Family::legato(self, hit)
+    }
+
+    fn string(&self, hit: &F::Hit) -> Option<i32> {
+        voices::Family::string(self, hit)
     }
 
     fn shape_name(&self) -> &'static str {

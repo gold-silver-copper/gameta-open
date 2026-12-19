@@ -318,6 +318,9 @@ impl Player for BowPlayer {
     fn start(&mut self, hit: &Bow, vel: f32, span: u64, elapsed: u64) {
         self.pitch = 0.0;
         let gate = (HELD, span, elapsed);
+        // (A voice is a note: one still held here, its string struck again
+        // or its voice taken, ends as this one starts.)
+        self.bowed.stop();
         self.bowed.onset(hit.attack);
         self.bowed.rock(hit.rock);
         self.bowed.on_string(hit.string.map(usize::from));

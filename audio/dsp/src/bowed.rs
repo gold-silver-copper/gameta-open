@@ -1455,6 +1455,18 @@ impl Bowed {
         }
     }
 
+    /// Every note it holds stopped now, for a new one to be begun on its
+    /// string: the finger moves and the bow starts again (the string is
+    /// damped, not left to ring). What already rings on, let go, is left.
+    pub fn stop(&mut self) {
+        let rate = self.hand.rate;
+        for p in self.players.iter_mut().filter(|p| p.hold > 0) {
+            p.hold = 0;
+            p.ring = Ring::Damped;
+            p.tune(rate);
+        }
+    }
+
     /// Every note it holds let go now: each ends as its stroke ends when its
     /// time is over (the bow lifts, a plucked string is damped).
     pub fn let_go(&mut self) {

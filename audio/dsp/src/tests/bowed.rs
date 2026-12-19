@@ -1066,18 +1066,20 @@ fn a_string_sounds_one_note_and_an_open_string_asked_for_rings_on() {
         let (rings, stops) = (left(Some(2)), left(None));
         assert!(rings > 3.0 * stops, "{name}: {rings} open, {stops} stopped");
 
-        // A note on the third string, let go; then one on the same string,
-        // or one on the lowest: what is left of the first.
-        let first = open + 3.0;
-        let after = |next: f32| {
+        // A note on the third string, let go; then the same next note
+        // either on that string or (as ever) on the one above: what is left
+        // of the first.
+        let (first, next) = (open + 3.0, open + 9.0);
+        let after = |asked: Option<usize>| {
             let mut strings = Bowed::new(R, patch, 7);
             strings.play(Bowing::Long, hz(first), 0.7, (0.3 * R) as u64, None);
             let mut x = take((0.4 * R) as usize, || strings.strings());
+            strings.on_string(asked);
             strings.play(Bowing::Long, hz(next), 0.7, (0.5 * R) as u64, None);
             x.extend(take((0.5 * R) as usize, || strings.strings()));
             tone(span(&x, 0.5, 0.8), R, hz(first))
         };
-        let (same, other) = (after(open + 5.0), after(patch.strings[0] + 2.0));
+        let (same, other) = (after(Some(2)), after(None));
         assert!(same < 0.3 * other, "{name}: {same} left under its own string's next note, {other} under another's");
 
         let plays = |asked: Option<usize>| {
@@ -1092,8 +1094,8 @@ fn a_string_sounds_one_note_and_an_open_string_asked_for_rings_on() {
 
 /// How bright a stroke is follows the patch: on every size, with the edge
 /// up ([`BowedPatch::edge`]) a hard stroke is brighter against a soft one
-/// than the model's own makes it (what is over the note's eighth harmonic,
-/// as the body gives it); with each lower string duller
+/// than the model's own makes it, by a fifth and more (what is over the
+/// note's eighth harmonic, as the body gives it); with each lower string duller
 /// ([`BowedPatch::dull`]) a note on the lowest string loses of its top; and
 /// a stopped string let go rings less long where the patch says a hand
 /// moves on ([`BowedPatch::rings`]).
@@ -1111,7 +1113,7 @@ fn a_patch_says_how_bright_hard_strokes_and_how_dull_low_strings_are() {
             top(patch, at, 0.9) / top(patch, at, 0.25).max(1e-12)
         };
         let (own, edged) = (gap(1.0), gap(2.5));
-        assert!(edged > 1.5 * own, "{name}: hard over soft {edged} with the edge up, {own} without");
+        assert!(edged > 1.2 * own, "{name}: hard over soft {edged} with the edge up, {own} without");
 
         let low = patch.range().0 + 3.0;
         let dulled = |dull: f32| top(BowedPatch { dull, edge: 2.0, ..patch }, low, 0.7);

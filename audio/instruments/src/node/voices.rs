@@ -419,9 +419,10 @@ fn take<P: Player>(slots: &[Slot<P>]) -> (usize, bool) {
 
 impl<F: Family> Voices<F> {
     /// An `On` of `hit` for `occ`. Where it goes, in order: the string it
-    /// sounds on, if that string sounds (taken over, struck again: no
-    /// steal); a mono family's one voice; a legato hit's latest held voice
-    /// (handed on, sliding there); else a free voice, the one let go longest
+    /// sounds on, if that string sounds (taken over: a legato hit sliding
+    /// on the note held there, any other striking it again: no steal); a
+    /// mono family's one voice; a legato hit's latest held voice (handed
+    /// on, sliding there); else a free voice, the one let go longest
     /// ago, or the oldest held (a steal). A voice that is resting is put back
     /// as made, with the node's settings, before it is struck.
     fn strike(&mut self, e: &Event, hit: &HitOf<F>, vel: f32, span: u64, elapsed: u64) -> bool {
@@ -433,6 +434,9 @@ impl<F: Family> Voices<F> {
         let same_string = string
             .and_then(|k| (self.slots.iter()).position(|s| s.string == Some(k) && s.sounding()));
         let i = if let Some(i) = same_string {
+            // (Its string's voice: a legato hit slides on the note held
+            // there, any other strikes the string again.)
+            handoff = legato && self.slots.get(i).is_some_and(|s| s.held);
             i
         } else if self.family.mono() {
             // (The one voice: a legato hit slides on what sounds there,
