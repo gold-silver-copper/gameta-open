@@ -50,7 +50,7 @@
 
 use crate::path::Path;
 use crate::reel::Reel;
-use crate::take::{ALIGN, Choke, Cut, Is, MOST_EDGE, Motion, Play, Reader, Speed, Take};
+use crate::take::{ALIGN, Choke, Cut, Dir, Is, MOST_EDGE, Motion, Play, Reader, Speed, Take};
 use dsp::read::{Sinc, cubic};
 use song::{
     Activity, Class, Db, Event, Node, Occurrence, Prepare, Q, Run, Seconds, Semitones, Shape, What,
@@ -580,12 +580,32 @@ impl Head {
                     } else {
                         hann(t)
                     };
-                    let win = win as f32;
-                    let [l, rr] = heads.read(
-                        cut.reader,
-                        s + self.path.sign() * t * r + scrub,
-                        r + moved.abs(),
-                    );
+                    let reads = s + self.path.sign() * t * r + scrub;
+                    // (A struck cloud's grains are held to the stretch as
+                    // the head is: a grain reads on from where it started
+                    // for its whole length, and one started near the
+                    // stretch's end read the next stroke on the reel. It
+                    // falls over the release's length of reel before the
+                    // end it leaves by, and is silent past it; before the
+                    // end it comes in by, it rises as the head does.)
+                    let held = if c.opens() {
+                        let (leaves, enters) = match cut.dir {
+                            Dir::Forward => (to - 1.0 - reads, reads - from),
+                            Dir::Reverse => (reads - from, to - 1.0 - reads),
+                        };
+                        if margin > 0.0 {
+                            rise(leaves / margin) * rise(1.0 + enters / margin)
+                        } else {
+                            f64::from(u8::from(leaves >= 0.0 && enters >= 0.0))
+                        }
+                    } else {
+                        1.0
+                    };
+                    if held == 0.0 {
+                        continue;
+                    }
+                    let win = (win * held) as f32;
+                    let [l, rr] = heads.read(cut.reader, reads, r + moved.abs());
                     sum[0] += win * l;
                     sum[1] += win * rr;
                 }

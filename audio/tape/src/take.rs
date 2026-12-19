@@ -451,7 +451,13 @@ impl Default for Edges {
 /// it: the first grain of each stroke is open from its start and gives
 /// way to the grains after it as they come in, so the stroke is at its
 /// level from its first frame and its own attack is its edge. That grain
-/// is not sprayed: it reads from where the stroke's head is.
+/// is not sprayed: it reads from where the stroke's head is. And a struck
+/// cloud's grains stay inside the stretch the play reads, as its head
+/// does: a grain reads on for its whole length from where it started, and
+/// one started near the stretch's end would sound the next stroke on the
+/// reel; each falls before that end and is silent past it. (Struck, a
+/// stroke of a cloud is the slice it was given, from its head to its
+/// end: one thing to ask for, so one option.)
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cloud {
     size: f32,
