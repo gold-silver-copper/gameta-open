@@ -490,7 +490,7 @@ impl Str {
 /// partial near 2 kHz goes round sooner than the note by as much as that
 /// stretches it. None for a string with no stiffness.
 fn stiffen(b: f32, w: f32, rate: f32) -> f32 {
-    if !(b > 0.0 && b.is_finite() && w > 0.0) {
+    if b.is_nan() || b <= 0.0 || b.is_infinite() || w.is_nan() || w <= 0.0 {
         return 0.0;
     }
     let k = (2000.0 * TAU / (w * rate)).round().clamp(3.0, 24.0);

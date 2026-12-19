@@ -194,7 +194,7 @@ impl Cello {
             *h = ARC * (1.0 - (angle - Bow::on(s as f32)).cos());
         }
         let mut share = [0.0f32; STRINGS];
-        if !(force > 0.0) {
+        if force.is_nan() || force <= 0.0 {
             return share;
         }
         // The depth at which the strings it has reached hold the weight:

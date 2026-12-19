@@ -332,7 +332,7 @@ fn a_cellist_puts_the_notes_where_a_hand_would_and_plays_them_in_tune() {
         let part = &felt[usize::from(l.string)][(from * R) as usize..(to * R) as usize];
         let pull: Vec<f32> = part.iter().map(|f| f.0).collect();
         let slid: Vec<bool> = part.iter().map(|f| f.1).collect();
-        let want = hz(a.pitch);
+        let want = crate::hz(a.pitch);
         let got = pitch(&pull, want);
         assert!(cents(got, want).abs() < 30.0, "{}: {got} Hz", a.pitch);
         clean += usize::from(one_slip(&slid, R / got));
