@@ -895,9 +895,12 @@ impl Sympathy {
                 strings: Vec::new(),
             };
         }
-        // (A free string is as bright as a soft stroke leaves one.)
+        // (A string left to ring loses its high partials to the air and
+        // the bridge, not to a bow's hair: three times as many go round it
+        // as under a stroke, so its second and third ring nearly as long
+        // as its first.)
         let size = patch.body.clamp(0.05, 4.0);
-        let bright = 0.6 * patch.bright / size.powf(0.25);
+        let bright = 3.0 * patch.bright / size.powf(0.25);
         let strung = patch.strings.iter();
         Sympathy {
             strings: strung
