@@ -4,9 +4,12 @@
 //! the song's marks, the numbers a change to the program is judged by.
 //!
 //! ```text
-//! cargo run --release -p pattern --example teacher -- GENRE[:STYLE] SEED [OUT.wav] [--plant FAULT]
+//! cargo run --release -p pattern --example teacher -- GENRE[:STYLE] SEED [OUT.wav] [--plant FAULT] [--moves]
 //! cargo run --release -p pattern --example teacher -- breakcore 1 --plant all
 //! ```
+//!
+//! With `--moves`, every published move is a line: its bar, the deck it
+//! was read on, what was read of it.
 //!
 //! What it reads: 1 loudness and crest by section, and how far each hard
 //! section stands over the quiet one before it; 2 whether the kick and the
@@ -71,6 +74,9 @@ const CHECKED: [&str; 9] = [
 struct Stems {
     kick: Vec<f32>,
     sub: Vec<f32>,
+    /// Each break deck that plays, by its part's name.
+    decks: Vec<(&'static str, Vec<f32>)>,
+    /// The decks' sum.
     breaks: Vec<f32>,
 }
 
@@ -118,6 +124,7 @@ impl Report {
 struct Sec {
     name: &'static str,
     label: String,
+    weight: teach::Weight,
     hard: bool,
     bars: f64,
     a: usize,
@@ -149,6 +156,7 @@ fn sections<G: Group>(score: &Score<G>, frames: usize) -> Vec<Sec> {
             Sec {
                 name: s.name,
                 label: format!("{} {from:.0}..{to:.0}", s.name),
+                weight: teach::weight(s.name),
                 hard: teach::hard(s.name),
                 bars: to - from,
                 a: measure::frame(from, bpm, rate).min(frames),
@@ -158,8 +166,9 @@ fn sections<G: Group>(score: &Score<G>, frames: usize) -> Vec<Sec> {
         .collect()
 }
 
-/// What the teacher reads of `h`, the song of `score`.
-fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
+/// What the teacher reads of `h`, the song of `score`; with `every`, every
+/// move it reads is a line.
+fn report<G: Group>(score: &Score<G>, h: &Heard, every: bool) -> Report {
     let rate = RATE as f32;
     let bpm = score.chart.bpm.get();
     let bar = 240.0 / bpm * f64::from(rate);
@@ -171,7 +180,8 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
     // 1 Loudness.
     r.say(
         "1 LOUDNESS (good: a hard section 5 to 7 LU over the quiet one before it, as the \
-         owner's exports; a hard section's crest 7 dB or more)"
+         owner's exports, a build between them passed over; a hard section's crest 7 dB or \
+         more)"
             .into(),
     );
     let whole = f64::from(dsp::measure::loudness(&h.mix, rate));
@@ -186,22 +196,21 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
             "  {}: {lufs:.1} LUFS, crest {crest:.1} dB",
             s.label
         ));
-        loud.push((s.hard, lufs));
+        loud.push((s.weight, lufs));
         if s.hard {
             crests.push(crest);
         }
     }
     let arrivals = teach::arrivals(&loud);
-    for (k, by) in &arrivals {
-        let (here, before) = (secs.get(*k), secs.get(k.saturating_sub(1)));
-        if let (Some(here), Some(before)) = (here, before) {
+    for (k, j, by) in &arrivals {
+        if let (Some(here), Some(before)) = (secs.get(*k), secs.get(*j)) {
             r.say(format!(
                 "  arrival {}: {by:+.1} LU over {}",
                 here.label, before.label
             ));
         }
     }
-    let by: Vec<f64> = arrivals.iter().map(|a| a.1).collect();
+    let by: Vec<f64> = arrivals.iter().map(|a| a.2).collect();
     r.mark("loudness", whole, "LUFS", 1.0);
     r.mark("true peak", peak, "dBTP", 0.5);
     r.mark("crest", teach::crest(&h.mix), "dB", 1.0);
@@ -314,6 +323,7 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
         ))
     };
     let (mut next, mut named, mut returns) = (Vec::new(), Vec::new(), Vec::new());
+    let mut turned = Vec::new();
     for (j, s) in secs.iter().enumerate() {
         // (A section of under two bars has no pattern to set against.)
         if s.bars < 2.0 {
@@ -343,6 +353,10 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
                 returns.push(d);
             } else {
                 named.push(d);
+                let ramp = teach::Weight::Ramp;
+                if p.hard != s.hard && p.weight != ramp && s.weight != ramp {
+                    turned.push(d);
+                }
             }
         }
     }
@@ -369,6 +383,18 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
     r.mark(
         "nearest two sections of different names, strokes",
         least(&seconds_of(&named)),
+        "of a bar",
+        0.03,
+    );
+    r.mark(
+        "nearest hard section and quiet one, spectrum",
+        least(&firsts(&turned)),
+        "dB",
+        0.5,
+    );
+    r.mark(
+        "nearest hard section and quiet one, strokes",
+        least(&seconds_of(&turned)),
         "of a bar",
         0.03,
     );
@@ -402,12 +428,35 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
 
     // 5 Edits against the grid.
     r.say(
-        "5 EDITS AGAINST THE GRID (good: every move found as claimed; read in the break \
-         decks alone where the song has them, a cut in the mix)"
+        "5 EDITS AGAINST THE GRID (good: every move found as claimed; each read on the \
+         break deck that plays it, alone, where the song has them; a cut in the mix)"
             .into(),
     );
-    let decks = h.stems.as_ref().map(|s| s.breaks.as_slice());
-    let claims = teach::claims(score, &mono, decks, rate);
+    let decks: Vec<(&'static str, &[f32])> = (h.stems.iter())
+        .flat_map(|s| s.decks.iter().map(|d| (d.0, d.1.as_slice())))
+        .collect();
+    let claims = teach::claims(score, &mono, &decks, rate);
+    if every {
+        for c in &claims {
+            r.say(format!(
+                "  move at bar {:.3} for {:.3}: {} on {}: read {:?} (and {:?}), {} of {} \
+                 strokes land: {}",
+                c.bar,
+                c.bars,
+                c.what,
+                c.deck.unwrap_or("no one deck"),
+                c.reading,
+                c.also,
+                c.strokes.0,
+                c.strokes.1,
+                match c.found {
+                    Some(true) => "as claimed",
+                    Some(false) => "NOT as claimed",
+                    None => "not checked",
+                }
+            ));
+        }
+    }
     let mut kinds: BTreeMap<&str, Vec<&teach::Claim>> = BTreeMap::new();
     for c in &claims {
         kinds.entry(c.what).or_default().push(c);
@@ -433,11 +482,18 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
         ));
         let missed: Vec<String> = (of.iter())
             .filter(|c| c.found == Some(false))
-            .map(|c| format!("{:.3} ({:.1})", c.bar, c.reading.unwrap_or(f64::NAN)))
+            .map(|c| {
+                format!(
+                    "{:.3} {} ({:.1})",
+                    c.bar,
+                    c.deck.unwrap_or(""),
+                    c.reading.unwrap_or(f64::NAN)
+                )
+            })
             .collect();
         if !missed.is_empty() {
             r.say(format!(
-                "    not as claimed, at bar (read): {}",
+                "    not as claimed, at bar, on deck (read): {}",
                 missed.join(", ")
             ));
         }
@@ -462,6 +518,24 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
         }
     };
     let nothing: &[&teach::Claim] = &[];
+    let cuts = kinds.get("cut").map_or(nothing, |v| v.as_slice());
+    let inside: Vec<f64> = cuts.iter().filter_map(|c| c.reading).collect();
+    let late: Vec<f64> = cuts.iter().filter_map(|c| c.also).collect();
+    let middle = |v: &[f64]| {
+        if v.is_empty() {
+            f64::NAN
+        } else {
+            teach::quantile(v, 0.5)
+        }
+    };
+    r.mark("level inside a cut (median)", middle(&inside), "dB", 6.0);
+    r.mark("level inside a cut (loudest)", most(&inside), "dB", 6.0);
+    r.mark(
+        "level in a cut's second half (loudest)",
+        most(&late),
+        "dB",
+        6.0,
+    );
     for what in CHECKED {
         let of = kinds.get(what).map_or(nothing, |v| v.as_slice());
         let checked = of.iter().filter(|c| c.found.is_some()).count();
@@ -482,8 +556,8 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
 
     // 6 Clicks.
     r.say(
-        "6 CLICKS (good: none; a jump in the mix that stands 12 dB over every other bend \
-         within 20 ms, the kick's own strokes aside)"
+        "6 CLICKS (good: none; a jump in the mix that stands 6 dB over what bends within \
+         40 ms of it, the kick's own strokes aside)"
             .into(),
     );
     let all = teach::ticks(&mono, rate);
@@ -507,10 +581,14 @@ fn report<G: Group>(score: &Score<G>, h: &Heard) -> Report {
     for t in &clicks {
         *by_part.entry(from(t)).or_default() += 1;
     }
+    let sizes: Vec<f64> = of_kick.iter().map(|t| t.size).collect();
     r.say(format!(
-        "  {} ticks in the mix, {} of them the kick's strokes; of the rest: {by_part:?}",
+        "  {} ticks in the mix, {} of them the kick's strokes; of the rest: {by_part:?}; \
+         the kick alone ticks {} times, a jump of {:.3} (median)",
         all.len(),
-        all.len() - clicks.len()
+        all.len() - clicks.len(),
+        of_kick.len(),
+        teach::quantile(&sizes, 0.5)
     ));
     let mut worst: Vec<&Tick> = clicks.iter().collect();
     worst.sort_by(|a, b| b.size.total_cmp(&a.size));
@@ -554,7 +632,7 @@ fn stems<G: Group>(score: &Score<G>) -> Result<Option<Stems>, String> {
     let names: Vec<&'static str> = score.parts().iter().map(|p| p.0).collect();
     let fixed = (score.parts().iter())
         .any(|(_, _, p)| matches!(p, Part::Guitars(_) | Part::Kit(_) | Part::Wobble(_)));
-    let has = |n: &str| names.iter().any(|x| *x == n);
+    let has = |n: &str| names.contains(&n);
     if fixed || !has("kick") || !has("sub") {
         return Ok(None);
     }
@@ -576,10 +654,29 @@ fn stems<G: Group>(score: &Score<G>) -> Result<Option<Stems>, String> {
         let audio = measure::render(&s, 2.0).map_err(|e| e.to_string())?;
         Ok(teach::mono(&audio))
     };
+    let kick = only(&|n| n == "kick" || n == "barrage")?;
+    let sub = only(&|n| n == "sub")?;
+    // (A deck with nothing written for it plays nothing.)
+    let mut decks = Vec::new();
+    for (name, _, p) in score.parts() {
+        if let Part::Tape { tape, .. } = p
+            && name.ends_with("break")
+            && !tape.phrases.is_empty()
+        {
+            decks.push((*name, only(&|n| n == *name)?));
+        }
+    }
+    let mut breaks = vec![0.0f32; kick.len()];
+    for (_, deck) in &decks {
+        for (b, d) in breaks.iter_mut().zip(deck) {
+            *b += d;
+        }
+    }
     Ok(Some(Stems {
-        kick: only(&|n| n == "kick" || n == "barrage")?,
-        sub: only(&|n| n == "sub")?,
-        breaks: only(&|n| n.ends_with("break"))?,
+        kick,
+        sub,
+        decks,
+        breaks,
     }))
 }
 
@@ -588,6 +685,9 @@ fn everywhere(h: &mut Heard, f: impl Fn(&mut Vec<f32>, usize)) {
     f(&mut h.mix, 2);
     if let Some(s) = &mut h.stems {
         for x in [&mut s.kick, &mut s.sub, &mut s.breaks] {
+            f(x, 1);
+        }
+        for (_, x) in &mut s.decks {
             f(x, 1);
         }
     }
@@ -727,12 +827,14 @@ fn settings<S: Settings>(style: Option<&str>) -> Result<S, String> {
     Err(format!("unknown style {style}"))
 }
 
-/// What is asked: the song, a file to write, a fault to plant.
+/// What is asked: the song, a file to write, a fault to plant, and
+/// whether every move is to be a line.
 struct Asked<'a> {
     genre: &'a str,
     seed: u64,
     out: Option<&'a str>,
     plant: Option<&'a str>,
+    moves: bool,
 }
 
 fn judge<G: Group>(
@@ -760,14 +862,14 @@ fn judge<G: Group>(
         println!("  drew {k}: {v}");
     }
     let began = Instant::now();
-    let base = report(&score, &clean);
+    let base = report(&score, &clean, asked.moves);
     let read_took = began.elapsed().as_secs_f64();
     for line in &base.lines {
         println!("{line}");
     }
     println!("7 RENDER COST (good: under 1 s of render a second of sound, on one core)");
     println!(
-        "  the song: {took:.1} s for {seconds:.1} s of sound; its three stems another \
+        "  the song: {took:.1} s for {seconds:.1} s of sound; its stems another \
          {stems_took:.1} s; reading it {read_took:.1} s"
     );
     println!(
@@ -782,7 +884,7 @@ fn judge<G: Group>(
     let mut judged = clean.mix.clone();
     for fault in &faults {
         let (planted, said) = plant(fault, &score, &clean)?;
-        let read = report(&score, &planted);
+        let read = report(&score, &planted, false);
         println!("PLANTED {fault}: {said}");
         for (was, now) in base.marks.iter().zip(&read.marks) {
             let moved = match (was.value.is_finite(), now.value.is_finite()) {
@@ -815,13 +917,16 @@ fn judge<G: Group>(
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let usage = "usage: teacher GENRE[:STYLE] SEED [OUT.wav] [--plant FAULT]";
+    let usage = "usage: teacher GENRE[:STYLE] SEED [OUT.wav] [--plant FAULT] [--moves]";
     let mut plain = Vec::new();
     let mut fault = None;
+    let mut moves = false;
     let mut rest = args.iter();
     while let Some(a) = rest.next() {
         if a == "--plant" {
             fault = Some(rest.next().ok_or(usage)?.as_str());
+        } else if a == "--moves" {
+            moves = true;
         } else {
             plain.push(a.as_str());
         }
@@ -846,6 +951,7 @@ fn run(args: &[String]) -> Result<(), String> {
         seed,
         out,
         plant: fault,
+        moves,
     };
     let takes = Takes::of(seed);
     match name {

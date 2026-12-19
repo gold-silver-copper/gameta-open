@@ -124,29 +124,63 @@ pub fn crest(stereo: &[f32]) -> f64 {
     db(f64::from(peak).powi(2)) - db(power(&m))
 }
 
-/// Whether a section of this name is one the song goes hard in (a drop, a
-/// switch, an assault, a finale, a slam): what a quiet section is set
-/// against.
-pub fn hard(name: &str) -> bool {
-    let n = name.to_lowercase();
-    ["drop", "switch", "assault", "finale", "slam"]
-        .iter()
-        .any(|h| n.starts_with(h))
+/// What a section is to the song's loudness.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Weight {
+    /// The song goes hard in it: a drop, a switch, an assault, a finale,
+    /// a slam.
+    Hard,
+    /// It climbs to what follows: a build, a rise, a pickup.
+    Ramp,
+    /// Any other: what a hard section is set against.
+    Quiet,
 }
 
-/// Each arrival of a song whose sections are `(hard, LUFS)` in order: a
-/// hard section that follows a quiet one, as (which section, how many LU
-/// it stands over the quiet one). Good: 5 to 7 LU, where the owner's
+/// What a section of this name is to the song's loudness.
+pub fn weight(name: &str) -> Weight {
+    let n = name.to_lowercase();
+    let is = |names: &[&str]| names.iter().any(|h| n.starts_with(h));
+    if is(&["drop", "switch", "assault", "finale", "slam"]) {
+        Weight::Hard
+    } else if is(&["build", "rise", "pickup"]) {
+        Weight::Ramp
+    } else {
+        Weight::Quiet
+    }
+}
+
+/// Whether a section of this name is one the song goes hard in.
+pub fn hard(name: &str) -> bool {
+    weight(name) == Weight::Hard
+}
+
+/// Each arrival of a song whose sections are `(weight, LUFS)` in order: a
+/// hard section that follows one that is not, as (which section, which it
+/// is set against, how many LU it stands over that one). It is set
+/// against the quiet section before it, the ramps between them passed
+/// over (a build climbs to the drop's own level: the drop arrives from
+/// the breakdown before the build); against the first of the ramps where
+/// no quiet section is before them. Good: 5 to 7 LU, where the owner's
 /// exports sit; near 0 the drop does not arrive.
-pub fn arrivals(sections: &[(bool, f64)]) -> Vec<(usize, f64)> {
-    (sections.windows(2).enumerate())
-        .filter_map(|(k, w)| match w {
-            [(false, quiet), (true, loud)] if quiet.is_finite() && loud.is_finite() => {
-                Some((k + 1, loud - quiet))
-            }
-            _ => None,
-        })
-        .collect()
+pub fn arrivals(sections: &[(Weight, f64)]) -> Vec<(usize, usize, f64)> {
+    let weight = |k: usize| sections.get(k).map(|s| s.0);
+    let mut out = Vec::new();
+    for (k, (w, loud)) in sections.iter().enumerate().skip(1) {
+        if *w != Weight::Hard || weight(k - 1) == Some(Weight::Hard) {
+            continue;
+        }
+        let mut j = k - 1;
+        while j > 0 && weight(j) == Some(Weight::Ramp) && weight(j - 1) != Some(Weight::Hard) {
+            j -= 1;
+        }
+        if let Some((_, quiet)) = sections.get(j)
+            && quiet.is_finite()
+            && loud.is_finite()
+        {
+            out.push((k, j, loud - quiet));
+        }
+    }
+    out
 }
 
 /// How a kick and a sub sum where both sound.
@@ -469,15 +503,16 @@ pub fn swell(x: &[f32], rate: f32, from: usize, to: usize) -> f64 {
 /// The least jump [`ticks`] reads: under it a click is under -50 dB.
 pub const TICK_FLOOR: f32 = 0.003;
 
-/// How far (dB) a tick stands over every other bend near it.
-pub const TICK_OVER: f64 = 12.0;
+/// How far (dB) a tick stands over what bends around it.
+pub const TICK_OVER: f64 = 6.0;
 
 /// A tick: a bend in the waveform that stands alone.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tick {
     /// The sample it is at.
     pub at: usize,
-    /// How far it stands over the largest other bend within 20 ms (dB).
+    /// How far it stands over what bends around it (dB): over the third
+    /// largest bend of the 40 ms either side, 2 ms at a time.
     pub over: f64,
     /// Its size: the bend itself (a step of 0.1 reads 0.1).
     pub size: f64,
@@ -486,49 +521,58 @@ pub struct Tick {
 /// The ticks of `x` (at `rate`): the places its waveform jumps. The bend
 /// at a sample is how far it leaves the line of the two before it (its
 /// second difference: a step of 0.1 bends 0.1, a sine of 1 kHz of that
-/// size 0.002); a tick is a bend of [`TICK_FLOOR`] or more that stands
-/// [`TICK_OVER`] dB over every other bend within 20 ms either side of
-/// it, the 0.7 ms before it and the 1.5 ms after it aside (a click is
-/// over in that; a drum's stroke goes on bending for many milliseconds
-/// after it starts, and the edge of a buzzing wave comes round again
-/// within 20 ms: neither is a tick). So a tick is a click as an ear has
-/// it: a millisecond of broadband sound that nothing around it masks.
-/// It is blind to a click smaller than four times the bends around it:
-/// in a bright loud passage only a large jump is read.
+/// size 0.002). The sound is read 2 ms at a time, each stretch by its
+/// largest bend; a tick is a stretch whose bend is [`TICK_FLOOR`] or
+/// more, is larger than its two neighbours', and stands [`TICK_OVER`] dB
+/// over the third largest of the twenty stretches before it and the
+/// twenty after (its neighbours aside: a click is over in them). So one
+/// or two other jumps near it do not hide it (a kick's stroke beside an
+/// edit's click), but three do: a drum's stroke goes on bending for many
+/// milliseconds after it starts, and the edge of a wave that buzzes
+/// comes round again and again within 40 ms, and neither is a tick. A
+/// tick is a click as an ear has it: a millisecond of broadband sound
+/// that what is around it does not mask. It is blind to a jump under
+/// twice the bends around it: in a bright loud passage only a large one
+/// is read.
 pub fn ticks(x: &[f32], rate: f32) -> Vec<Tick> {
-    const BLOCK: usize = 32;
+    const REACH: usize = 20;
+    let stretch = ((0.002 * rate) as usize).max(4);
     let bends: Vec<f32> = (x.windows(3))
         .map(|w| match w {
             [a, b, c] => (c - 2.0 * b + a).abs(),
             _ => 0.0,
         })
         .collect();
-    let most = |from: usize, to: usize| {
-        let near = piece(&bends, from, to);
-        near.iter().copied().fold(0.0, f32::max)
-    };
-    let ms = |t: f32| (t * rate / 1000.0) as usize;
-    let (before, after, far) = (ms(0.7), ms(1.5), ms(20.0));
-    let mut out: Vec<Tick> = Vec::new();
-    for (b, block) in bends.chunks(BLOCK).enumerate() {
-        let (mut at, mut top) = (0, 0.0f32);
-        for (i, v) in block.iter().enumerate() {
-            if *v > top {
-                (at, top) = (b * BLOCK + i, *v);
+    let tops: Vec<(usize, f32)> = (bends.chunks(stretch).enumerate())
+        .map(|(c, v)| {
+            let mut top = (c * stretch, 0.0f32);
+            for (i, b) in v.iter().enumerate() {
+                if *b > top.1 {
+                    top = (c * stretch + i, *b);
+                }
             }
-        }
-        if top < TICK_FLOOR {
+            top
+        })
+        .collect();
+    let bend = |c: usize| tops.get(c).map_or(0.0, |t| t.1);
+    let mut out: Vec<Tick> = Vec::new();
+    for (c, (at, top)) in tops.iter().enumerate() {
+        let before = if c > 0 { bend(c - 1) } else { 0.0 };
+        if *top < TICK_FLOOR || before > *top || bend(c + 1) >= *top {
             continue;
         }
-        let around = most(at.saturating_sub(far), at.saturating_sub(before))
-            .max(most(at + after, at + far));
-        let over = 2.0 * (db(f64::from(top)) - db(f64::from(around)));
-        let again = out.last().is_some_and(|t| at + 2 <= t.at + before + after);
-        if over >= TICK_OVER && !again {
+        let mut around: Vec<f32> = (c.saturating_sub(REACH)..c.saturating_sub(1))
+            .chain(c + 2..=c + REACH)
+            .map(bend)
+            .collect();
+        around.sort_by(|a, b| b.total_cmp(a));
+        let third = around.get(2).copied().unwrap_or(0.0);
+        let over = 2.0 * (db(f64::from(*top)) - db(f64::from(third)));
+        if over >= TICK_OVER {
             out.push(Tick {
                 at: at + 2,
                 over,
-                size: f64::from(top),
+                size: f64::from(*top),
             });
         }
     }
@@ -585,11 +629,15 @@ pub struct Claim {
     pub bar: f64,
     /// How many bars it lasts.
     pub bars: f64,
+    /// The deck it was read on, where the score says which plays it.
+    pub deck: Option<&'static str>,
     /// What was read of it, where it is a kind that is checked: for a cut
     /// or a barrage the level inside it (dB), for a stop its [`fall`], for
     /// a gate its [`gate_depth`], for a reverse its [`swell`], for a move
     /// of strokes the share of them that land.
     pub reading: Option<f64>,
+    /// A second reading: for a cut, the level of its second half (dB).
+    pub also: Option<f64>,
     /// Whether that bears the move out; none where it is not checked.
     pub found: Option<bool>,
     /// Its strokes after the first that land, and how many it has.
@@ -620,32 +668,95 @@ fn drill<G: Group>(score: &Score<G>, (from, to): (f64, f64), strokes: u16) -> Op
     })
 }
 
+/// Whether a play's edit `e` is what makes the move `what`.
+fn makes(what: Gesture, e: &Edit) -> bool {
+    matches!(
+        (what, e),
+        (Gesture::Reverse, Edit::Reverse)
+            | (Gesture::Stop, Edit::Brake(_))
+            | (Gesture::Gate { .. }, Edit::Gate { .. })
+            | (
+                Gesture::Stutter { .. } | Gesture::Roll { .. },
+                Edit::Strike { .. }
+            )
+    )
+}
+
+/// Which of the tapes `names` of `score` plays the move `what` over bars
+/// `from..to`: the first with a play there that is edited as the move
+/// needs, or else the first with a play that starts where it does.
+fn deck_of<G: Group>(
+    score: &Score<G>,
+    names: &[&str],
+    what: Gesture,
+    (from, to): (f64, f64),
+) -> Option<&'static str> {
+    let mut starts = None;
+    for (name, _, p) in score.parts() {
+        let Part::Tape { tape, .. } = p else {
+            continue;
+        };
+        if !names.contains(name) {
+            continue;
+        }
+        for c in &tape.phrases {
+            let (at, step) = (c.at.to_f64(), c.step.to_f64());
+            for play in &c.plays {
+                let a = at + step * f64::from(play.step);
+                let b = a + step * f64::from(play.steps.max(1));
+                let inside = a < to - 1e-6 && b > from + 1e-6;
+                if inside && play.edits.iter().any(|e| makes(what, e)) {
+                    return Some(*name);
+                }
+                if (a - from).abs() < 1e-6 && starts.is_none() {
+                    starts = Some(*name);
+                }
+            }
+        }
+    }
+    starts
+}
+
 /// Every move `score` publishes on its lane, read in the sound: `mix` is
-/// the song's mono sum, `decks` the mono sum of its break decks alone
-/// where there is one (a move is the editor's, on a break's tape; the mix
-/// is read where there is none), both at `rate`. A cut is borne out where
-/// the mix is under [`SILENT`] inside it past its first 64th of a bar; a
-/// barrage where the decks are; a stop where the decks' level falls by
-/// [`STOP_FALL`]; a gate where its open cells stand [`GATE_DEPTH`] over
-/// its shut; a reverse where the decks swell ([`swell`] over 0); a
-/// stutter, a roll, threes and a staircase where at least half of their
-/// strokes after the first land ([`rise`] of [`STROKE_RISE`] on the frame
-/// the grid gives). The other kinds are counted and not checked.
+/// the song's mono sum, `decks` each of its break decks alone by its
+/// part's name (mono; a move is the editor's, on one break's tape, and is
+/// read on the deck the score says plays it: on the decks' sum where it
+/// does not say, on the mix where there are no decks), all at `rate`. A
+/// cut is borne out where the mix is under [`SILENT`] inside it past its
+/// first 64th of a bar; a barrage where the decks' sum is; a stop where
+/// its deck's level falls by [`STOP_FALL`]; a gate where its open cells
+/// stand [`GATE_DEPTH`] over its shut; a reverse where its deck swells
+/// ([`swell`] over 0); a stutter, a roll, threes and a staircase where at
+/// least half of their strokes after the first land ([`rise`] of
+/// [`STROKE_RISE`] on the frame the grid gives). The other kinds are
+/// counted and not checked.
 pub fn claims<G: Group>(
     score: &Score<G>,
     mix: &[f32],
-    decks: Option<&[f32]>,
+    decks: &[(&'static str, &[f32])],
     rate: f32,
 ) -> Vec<Claim> {
     let bpm = score.chart.bpm.get();
     let at = |bar: f64| frame(bar, bpm, rate);
-    let heard = decks.unwrap_or(mix);
+    let names: Vec<&str> = decks.iter().map(|d| d.0).collect();
+    let mut sum = vec![0.0f32; decks.first().map_or(0, |d| d.1.len())];
+    for (_, deck) in decks {
+        for (s, d) in sum.iter_mut().zip(deck.iter()) {
+            *s += d;
+        }
+    }
+    let all: &[f32] = if decks.is_empty() { mix } else { &sum };
     let none: (Option<f64>, Option<bool>, (usize, usize)) = (None, None, (0, 0));
     (score.moves().iter())
         .map(|c| {
             let (from, to) = (c.span.from().to_f64(), c.span.to().to_f64());
             let (a, b) = (at(from), at(to));
             let past = at(from + 1.0 / 64.0).min(b);
+            let deck = deck_of(score, &names, c.what, (from, to));
+            let heard = (decks.iter())
+                .find(|d| Some(d.0) == deck)
+                .map_or(all, |d| d.1);
+            let mut also = None;
             let landed = |starts: Vec<usize>| {
                 let rises: Vec<f64> = (starts.iter())
                     .filter(|s| **s > 0)
@@ -672,12 +783,13 @@ pub fn claims<G: Group>(
             let (reading, found, strokes) = match c.what {
                 Gesture::Cut => {
                     let l = level(mix, past, b);
+                    also = Some(level(mix, a + b.saturating_sub(a) / 2, b));
                     (Some(l), Some(l < SILENT), (0, 0))
                 }
-                Gesture::Barrage => decks.map_or(none, |d| {
-                    let l = level(d, past, b);
+                Gesture::Barrage if !decks.is_empty() => {
+                    let l = level(all, past, b);
                     (Some(l), Some(l < SILENT), (0, 0))
-                }),
+                }
                 Gesture::Stop => {
                     let f = fall(heard, a, b);
                     (Some(f), Some(f <= -STOP_FALL), (0, 0))
@@ -703,7 +815,9 @@ pub fn claims<G: Group>(
                 what: kind(c.what),
                 bar: from,
                 bars: to - from,
+                deck,
                 reading,
+                also,
                 found,
                 strokes,
             }
@@ -782,18 +896,29 @@ mod tests {
 
     #[test]
     fn teach_arrivals_are_the_hard_sections_after_quiet_ones() {
+        use Weight::{Hard, Quiet, Ramp};
+        // (The second drop arrives from the breakdown, not from its build.)
         let song = [
-            (false, -16.0),
-            (true, -9.0),
-            (true, -8.0),
-            (false, -15.0),
-            (true, -9.0),
+            (Quiet, -16.0),
+            (Hard, -9.0),
+            (Hard, -8.0),
+            (Quiet, -15.0),
+            (Ramp, -10.0),
+            (Hard, -9.0),
         ];
-        assert_eq!(arrivals(&song), vec![(1, 7.0), (4, 6.0)]);
+        assert_eq!(arrivals(&song), vec![(1, 0, 7.0), (5, 3, 6.0)]);
         // (A song pressed flat arrives nowhere.)
-        let flat = [(false, -9.0), (true, -9.0)];
-        assert_eq!(arrivals(&flat), vec![(1, 0.0)]);
+        let flat = [(Quiet, -9.0), (Hard, -9.0)];
+        assert_eq!(arrivals(&flat), vec![(1, 0, 0.0)]);
+        // (With nothing quiet before its ramps, a drop is set against the
+        // first of them.)
+        let ramps = [(Hard, -8.0), (Ramp, -12.0), (Ramp, -10.0), (Hard, -8.0)];
+        assert_eq!(arrivals(&ramps), vec![(3, 1, 4.0)]);
+        let begun = [(Ramp, -12.0), (Hard, -8.0)];
+        assert_eq!(arrivals(&begun), vec![(1, 0, 4.0)]);
         assert!(hard("drop") && hard("finale") && !hard("breakdown") && !hard("build"));
+        assert_eq!(weight("build"), Ramp);
+        assert_eq!(weight("half time"), Quiet);
     }
 
     #[test]
@@ -1033,6 +1158,22 @@ mod tests {
                 "{t:?}"
             );
         }
+        // (A jump beside two others is still a jump; among many it is the
+        // edge of a wave.)
+        let mut few = clean.clone();
+        for a in [20_000usize, 20_400, 20_800] {
+            for v in few.iter_mut().skip(a) {
+                *v += 0.2;
+            }
+        }
+        assert_eq!(ticks(&few, R).len(), 3);
+        let mut many = clean.clone();
+        for a in (20_000usize..23_000).step_by(300) {
+            for v in many.iter_mut().skip(a) {
+                *v += 0.02;
+            }
+        }
+        assert_eq!(ticks(&many, R), vec![]);
         // (The same jumps in a quieter song are the same jumps.)
         assert_eq!(ticks(&scaled(&cut, 0.5), R).len(), 6);
         // (One planted, one counted.)
