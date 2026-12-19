@@ -153,6 +153,40 @@ fn every_worlds_takes_can_be_played() {
     }
 }
 
+/// A song's length follows what is asked: in every world, asked longer
+/// it is never shorter, and from two minutes up it is within three tenths
+/// under and four over what was asked (it ends where its form does).
+#[test]
+fn a_breakcore_song_is_as_long_as_asked() {
+    use crate::breakcore::{BcField, World};
+    for world in World::ALL {
+        for seed in 1..=3u64 {
+            let mut before = 0.0;
+            for asked in [90.0, 120.0, 170.0, 240.0, 300.0, 360.0] {
+                let mut set = BcSettings {
+                    world: Some(world),
+                    ..BcSettings::default()
+                };
+                set.set(BcField::Length, Value::Number(asked)).unwrap();
+                let s = breakcore(&Takes::of(seed), &set).unwrap();
+                let seconds = s.chart.end.to_f64() * 240.0 / s.chart.bpm.get();
+                assert!(
+                    seconds >= before,
+                    "{world:?} seed {seed}: {seconds:.0} s at {asked}, {before:.0} s asked shorter"
+                );
+                assert!(
+                    asked < 120.0 || (0.7 * asked..=1.4 * asked).contains(&seconds),
+                    "{world:?} seed {seed}: {seconds:.0} s where {asked} were asked"
+                );
+                before = seconds;
+            }
+        }
+    }
+    let mut set = BcSettings::default();
+    assert!(set.set(BcField::Length, Value::Number(30.0)).is_err());
+    assert!(set.set(BcField::Length, Value::Choice(0)).is_err());
+}
+
 /// The locality law: redrawing a group changes only what reads it. The
 /// parts are compared by name as whole sets (none added, none lost), and
 /// the chart and every bus with them: each that does not declare the group
