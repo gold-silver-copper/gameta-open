@@ -764,36 +764,40 @@ impl World {
         }
     }
 
-    /// How deep the song's arc is, in decibels into the master: each
-    /// world's master holds its hard sections together by its own glue (a
-    /// decibel taken off before it is 0.2 of one after it in metal's, 0.4
-    /// in the dark one, 0.9 in witch house's), so each is set for the same
-    /// arc heard: the finale some 2 LU over the first hard section.
+    /// How deep the song's arc is, in decibels into the master. Each
+    /// world's master holds its hard sections together by its own glue: a
+    /// decibel taken off before it is some 0.2 of one after it in metal's,
+    /// 0.4 in the dark one (more the further down, as the glue lets go)
+    /// and 0.9 in witch house's. So each is set for the same arc heard:
+    /// the finale some 2 LU over the first hard section, by the `arc`
+    /// example on seeds 1 to 6. (At 6 dB the dark worlds read 3.2 LU and
+    /// war 3.8, and the whole song 1.5 to 2 LU quieter; metal at 8 read
+    /// 1.9.)
     pub(super) fn arc(self) -> Arc {
         match self {
             World::Metal => Arc {
-                first: 8.0,
-                last: 2.5,
-                down: 5.0,
-            },
-            World::War => Arc {
-                first: 6.0,
-                last: 2.0,
+                first: 8.5,
+                last: 2.8,
                 down: 4.0,
             },
+            World::War => Arc {
+                first: 4.0,
+                last: 1.3,
+                down: 2.5,
+            },
             World::Dark | World::Gaze | World::Mashcore | World::Neurofunk => Arc {
-                first: 6.0,
-                last: 2.0,
+                first: 4.5,
+                last: 1.5,
                 down: 2.0,
             },
             World::Melodic | World::Lolicore | World::Raggacore => Arc {
-                first: 5.0,
-                last: 1.6,
+                first: 3.6,
+                last: 1.2,
                 down: 2.0,
             },
             World::Witch => Arc {
-                first: 2.6,
-                last: 0.8,
+                first: 2.2,
+                last: 0.7,
                 down: 2.0,
             },
         }

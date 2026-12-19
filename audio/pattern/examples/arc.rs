@@ -23,7 +23,8 @@
 //! - `one level`: the share of its bars within 1.5 dB of the commonest
 //!   bar level (bars' RMS, in half decibels);
 //! - what an arc must not cost: the true peak, the whole song's loudness
-//!   and the hard sections' crest (the mean).
+//!   and the hard sections' crest (the mean, and the last one's own: a
+//!   louder end bought by crushing it shows there).
 //!
 //! The first song of a run is read twice more with a fault planted in
 //! what was rendered: `flat` (every section brought to one loudness) and
@@ -73,6 +74,8 @@ struct Read {
     peak: f64,
     whole: f64,
     crest: f64,
+    /// The last hard section's own crest (dB).
+    crest_end: f64,
 }
 
 fn mean(v: &[f64]) -> f64 {
@@ -160,6 +163,7 @@ fn read(audio: &[f32], secs: &[Sec], bar: f64) -> Read {
         peak: 20.0 * f64::from(dsp::measure::true_peak(audio).max(1e-9)).log10(),
         whole: f64::from(dsp::measure::loudness(audio, rate)),
         crest: mean(&crests),
+        crest_end: crests.last().copied().unwrap_or(f64::NAN),
     }
 }
 
@@ -167,7 +171,7 @@ fn read(audio: &[f32], secs: &[Sec], bar: f64) -> Read {
 fn numbers(r: &Read) -> String {
     format!(
         "end {:+.1} | spread {:.1} | build {:+.1} | down {:+.1} | half {:+.1} | one level \
-         {:.0} % | peak {:.1} | {:.1} LUFS | crest {:.1}",
+         {:.0} % | peak {:.1} | {:.1} LUFS | crest {:.1}, the last {:.1}",
         r.end,
         r.spread,
         least(&r.build),
@@ -176,7 +180,8 @@ fn numbers(r: &Read) -> String {
         r.one_level,
         r.peak,
         r.whole,
-        r.crest
+        r.crest,
+        r.crest_end
     )
 }
 
@@ -294,7 +299,7 @@ fn run(worlds: &str, seeds: Option<(u64, u64)>) -> Result<(), String> {
             "= {world:?} {from}..{to}: end median {:+.2} LU, under 1.3 in {} of {}; spread \
              median {:.2}; build median {:+.2}, under 2 in {} of {}; down median {:+.2}, \
              under 2 in {} of {}; half median {:+.2} ({}); one level median {:.0} %; peak \
-             highest {:.2}; loudness median {:.2}; crest median {:.2}",
+             highest {:.2}; loudness median {:.2}; crest median {:.2}, the last {:.2}",
             median(&ends),
             under(&ends, 1.3),
             ends.iter().filter(|x| x.is_finite()).count(),
@@ -311,6 +316,7 @@ fn run(worlds: &str, seeds: Option<(u64, u64)>) -> Result<(), String> {
             of(&|r| r.peak).into_iter().fold(f64::NEG_INFINITY, f64::max),
             median(&of(&|r| r.whole)),
             median(&of(&|r| r.crest)),
+            median(&of(&|r| r.crest_end)),
         );
     }
     println!("  took {:.0} s", began.elapsed().as_secs_f64());
