@@ -11,8 +11,10 @@
 //! beat borrowed from elsewhere on the take, and an ending: half a phrase
 //! ends a beat early, a phrase two beats early. Over it the song's editor
 //! makes moves (stutter, roll, reverse, tape stop, gate, cut) with a hand
-//! of their own: some leaned on, two all but never made; how many a bar by
-//! the section's heat, the density and the mayhem. Every move is published
+//! of their own: some leaned on, two all but never made; how many by the
+//! section's heat, the density and the mayhem, and in phrases: bars left
+//! alone and a bar torn apart, a move answering the one a bar before at
+//! its place, changed. Every move is published
 //! on a lane, and the band answers it: the gabber kick, on the bar's bass
 //! note, stops with a stop or a cut, runs a barrage climbing the mode under
 //! a roll and hits the downbeat after; the sub stops with a cut, dives an
@@ -113,7 +115,7 @@ crate::draw::decisions! {
             Hand => "hand", Struck => "struck", Count => "count", Move => "move", Len => "len",
             Place => "place", Div => "div", Contour => "contour", Rate => "rate", Bend => "bend",
             Mask => "mask", Power => "power", Answer => "answer", Handover => "handover",
-            Way => "way", Stab => "stab", Quiet => "quiet",
+            Way => "way", Stab => "stab", Quiet => "quiet", Breath => "breath", Echo => "echo",
         },
         Form => {
             Tempo => "tempo", Opening => "opening", Tease => "tease", KickSound => "kick sound",
@@ -1073,6 +1075,10 @@ struct Chop {
     third: Bar,
     half: Bar,
     turn: Bar,
+    /// The sentence as it comes round inside a section after its first
+    /// two times: call, answer, third and ending, each time changed
+    /// ([`Cutter::rounds`]).
+    rounds: Vec<[Bar; 4]>,
 }
 
 /// How a bar of a take is reworked.
@@ -1287,6 +1293,86 @@ impl Cutter<'_> {
         Ok(())
     }
 
+    /// A bar of a round played another way, two times in five: thinned
+    /// (its off sixteenths that hold no drum left to ring), busier (every
+    /// drum struck again on the sixteenth after it, where no drum is), or
+    /// its first half twice. What a slice or two moved does not do: the
+    /// bar's strokes fall differently, so it is heard as another bar.
+    fn played(&self, bar: &mut Bar, at: i64) -> Result<(), Refused> {
+        let old = bar.clone();
+        let cell = |i: usize| old.get(i).copied().unwrap_or(0);
+        let ways = [(0u8, 3), (1, 1), (2, 1), (3, 1)];
+        match *self.t.pick(D::Ops, self.salt + at, &ways)? {
+            1 => {
+                let rings = (0..16 * self.bars).find(|s| self.label(*s).is_none());
+                for k in (1..16).step_by(2).filter(|k| !self.strong(cell(*k))) {
+                    if let (Some(slot), Some(q)) = (bar.get_mut(k), rings) {
+                        *slot = q;
+                    }
+                }
+            }
+            2 => {
+                for k in (0..15).filter(|k| self.strong(cell(*k)) && !self.strong(cell(k + 1))) {
+                    if let Some(slot) = bar.get_mut(k + 1) {
+                        *slot = cell(k);
+                    }
+                }
+            }
+            3 => {
+                for k in 8..16 {
+                    if let Some(slot) = bar.get_mut(k) {
+                        *slot = cell(k - 8);
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The sentence of `call` and `answer` as it comes round inside a
+    /// section, its third to its eighth time (the first two are the
+    /// statement: left as they were written): the call with a drum put or
+    /// doubled somewhere else each time; the answer answering with one
+    /// thing more, another each time; the third the call with a beat
+    /// borrowed from another place and a swap or a doubling; each of the
+    /// three now and then played another way ([`Cutter::played`]); the
+    /// ending drawn again, half a phrase's and a phrase's in turn. So a
+    /// bar the editor leaves alone is not the bar it was four or eight
+    /// bars ago.
+    fn rounds(&self, call: &Bar, answer: &Bar) -> Result<Vec<[Bar; 4]>, Refused> {
+        let further = [
+            (Op::Swap, 1),
+            (Op::Push, 1),
+            (Op::Double, 1),
+            (Op::Borrow, 1),
+        ];
+        let mut out = Vec::new();
+        for s in 0..6i64 {
+            // (Under 10,000: a chop's salts are that far apart.)
+            let at = 6_000 + 400 * s;
+            let mut c = call.clone();
+            self.rework(&mut c, &[(Op::Put, 2), (Op::Double, 1)], 1, at)?;
+            let mut a = answer.clone();
+            self.rework(&mut a, &further, 1, at + 50)?;
+            let mut third = c.clone();
+            self.rework(&mut third, &[(Op::Borrow, 1)], 1, at + 100)?;
+            self.rework(&mut third, &[(Op::Swap, 1), (Op::Double, 1)], 1, at + 150)?;
+            // (The third from the call as written; then each its own way.)
+            self.played(&mut c, at + 20)?;
+            self.played(&mut a, at + 70)?;
+            self.played(&mut third, at + 170)?;
+            self.differ(&mut a, &c, at + 90)?;
+            self.differ(&mut third, &c, at + 190)?;
+            let half = s.rem_euclid(2) == 0;
+            let mut end = if half { c.clone() } else { a.clone() };
+            self.ending(&mut end, if half { 1 } else { 2 }, at + 200)?;
+            self.differ(&mut end, &c, at + 390)?;
+            out.push([c, a, third, end]);
+        }
+        Ok(out)
+    }
+
     /// A bar that came out as the call itself given another drum to end on.
     fn differ(&self, bar: &mut Bar, call: &Bar, at: i64) -> Result<(), Refused> {
         if bar != call {
@@ -1350,6 +1436,7 @@ fn chop(t: &Takes<BcGroup>, b: &Break, salt: i64, not: Option<usize>) -> Result<
     let mut turn = answer.clone();
     c.ending(&mut turn, 2, 5_000)?;
     c.differ(&mut turn, &call, 3_300)?;
+    let rounds = c.rounds(&call, &answer)?;
     Ok(Chop {
         origin,
         call,
@@ -1357,6 +1444,7 @@ fn chop(t: &Takes<BcGroup>, b: &Break, salt: i64, not: Option<usize>) -> Result<
         third,
         half,
         turn,
+        rounds,
     })
 }
 
@@ -1396,14 +1484,24 @@ fn again(t: &Takes<BcGroup>, b: &Break, chop: &Chop, nth: u32) -> Result<Chop, R
     c.rework(&mut back.answer, &kinds, ops, 1_000)?;
     c.rework(&mut back.third, &kinds, ops, 2_000)?;
     c.differ(&mut back.call, &chop.call, 3_000)?;
+    back.rounds = c.rounds(&back.call, &back.answer)?;
     Ok(back)
 }
 
 impl Chop {
     /// Bar `i` of the chop's sentences: call, answer, third, and the
     /// ending, half a phrase's in the first sentence of each two and a
-    /// phrase's in the second.
+    /// phrase's in the second; from the third sentence on, each as it
+    /// comes round changed ([`Cutter::rounds`]), eight sentences before
+    /// the first comes back.
     fn bar(&self, i: i64) -> &Bar {
+        let sentence = (i.rem_euclid(32) / 4) as usize;
+        let round = (sentence.checked_sub(2))
+            .and_then(|s| self.rounds.get(s))
+            .and_then(|r| r.get(i.rem_euclid(4) as usize));
+        if let Some(bar) = round {
+            return bar;
+        }
         match i.rem_euclid(8) {
             0 | 4 => &self.call,
             1 | 5 => &self.answer,
@@ -1623,6 +1721,88 @@ impl Mv {
             None => self.act(),
         };
         a.on_bar(ground, slices)
+    }
+
+    /// The move as an answer to itself a bar later: the same kind at the
+    /// same place, changed one way (`other`: the other way, where it has
+    /// two). A stutter struck twice as often, or its pitch turned (a level
+    /// one rising); a roll's fall turned; a loop a step further on or
+    /// back; a staircase the other way; a repitch turned over, or an
+    /// octave made a fifth; a gate's rhythm a cell later; a crush a bit
+    /// deeper; threes longer or shorter; a reverse and a smear a sixteenth
+    /// longer (a reverse from a sixteenth earlier: it ends where it did).
+    /// None for what is not answered (a stop, a cut, a barrage, a swap),
+    /// or where the change changes nothing or does not fit the bar.
+    fn answered(&self, other: bool) -> Option<Mv> {
+        let (mut from, mut len) = (self.from, self.len);
+        let what = match self.what {
+            What::Stutter { strokes, fall } if other && strokes <= 16 => What::Stutter {
+                strokes: 2 * strokes,
+                fall: 0.5 * fall,
+            },
+            What::Stutter { strokes, fall } => What::Stutter {
+                strokes,
+                fall: if fall == 0.0 {
+                    -(12.0 / f32::from(strokes.max(2) - 1)).min(1.0)
+                } else {
+                    -fall
+                },
+            },
+            What::Roll {
+                strokes,
+                ratio,
+                fall,
+            } => What::Roll {
+                strokes,
+                ratio,
+                fall: if fall == 0.0 {
+                    12.0 / f32::from(strokes.max(1))
+                } else {
+                    -fall
+                },
+            },
+            What::Loop { len, step } => What::Loop {
+                len,
+                step: step + if other { -1.0 } else { 1.0 },
+            },
+            What::Staircase { by } => What::Staircase { by: -by },
+            What::Repitch { by } if other && by.abs() == 12.0 => What::Repitch {
+                by: 7.0 * by.signum(),
+            },
+            What::Repitch { by } => What::Repitch { by: -by },
+            What::Gate { cells, mask } => {
+                let all = u32::MAX >> (32 - u32::from(cells.clamp(1, 32)));
+                let turned = ((mask << 1) | (mask >> u32::from(cells.max(1) - 1))) & all;
+                What::Gate {
+                    cells,
+                    mask: turned,
+                }
+            }
+            What::Crush { bits, hold } => What::Crush {
+                bits: (bits - 1.0).max(3.0),
+                hold,
+            },
+            What::Threes => {
+                len = match (len, other) {
+                    (6, _) | (8, true) => 12,
+                    (8, false) | (16, _) => 6,
+                    _ => 8,
+                };
+                What::Threes
+            }
+            What::Reverse => {
+                from = from.checked_sub(1)?;
+                len += 1;
+                What::Reverse
+            }
+            What::Smear => {
+                len += 1;
+                What::Smear
+            }
+            What::Stop { .. } | What::Cut | What::Swap | What::Barrage { .. } => return None,
+        };
+        let m = Mv { from, len, what };
+        (m != *self && m.to() <= 16).then_some(m)
     }
 
     /// What the band hears of it.
@@ -2022,7 +2202,7 @@ impl Cells {
         for c in 0..n as i64 {
             // (Drawn as a hot bar inside a sentence is, cut to its first
             // two moves: a short group.)
-            let mut moves = editor.bar(0.95, 2, -1 - c, &[])?;
+            let mut moves = editor.busy(0.95, 1.0, (2, -1 - c), &[])?;
             moves.sort_by_key(|m| m.from);
             moves.truncate(2);
             if !moves.is_empty() {
@@ -2081,6 +2261,33 @@ impl Cells {
     }
 }
 
+/// How a phrase of four bars is edited: the share of the section's measure
+/// of moves each of its bars takes, and how often a phrase is edited so
+/// (the busy one by the section's heat: [`Editor::breath`]). A
+/// person cutting breaks leaves bars alone and then tears one apart: most
+/// phrases keep their first bars and spend themselves on their last (the
+/// bar that ends half a phrase, or a phrase, where a fill goes); some are
+/// torn in the middle; some are busy throughout, as every phrase once
+/// was. (None is left alone altogether: two such phrases side by side
+/// and a section had nothing in it for fifteen bars.)
+const BREATHS: [([f64; 4], u32); 6] = [
+    ([0.0, 0.0, 0.0, 3.0], 2),
+    ([0.0, 0.0, 1.0, 2.4], 3),
+    ([0.0, 1.2, 0.0, 2.0], 3),
+    ([0.6, 0.0, 1.6, 1.4], 2),
+    ([1.0, 1.0, 1.0, 1.0], 3),
+    ([0.0, 2.2, 1.4, 0.0], 1),
+];
+
+/// What a section's measure of moves is scaled by, so that a section that
+/// breathes makes about as many moves as one evenly busy did (the mean
+/// share of [`BREATHS`] is 0.87, and a torn bar holds five at most).
+const BUSY: f64 = 1.5;
+
+/// How often a bar's first move answers the bar before, where that made
+/// something to answer.
+const ECHO: f64 = 0.5;
+
 /// What a bar's moves are drawn from.
 struct Editor<'a> {
     t: &'a Takes<BcGroup>,
@@ -2091,21 +2298,90 @@ struct Editor<'a> {
 }
 
 impl Editor<'_> {
+    /// How much of the section's measure of moves bar `i` of it takes (bar
+    /// `bar` of the song), in a section of `heat`: its phrase of four
+    /// draws one of [`BREATHS`], the busy one the likelier the hotter the
+    /// section (a hot world's assault is busy through two phrases in
+    /// five; a cool world's drop through one in twelve).
+    fn breath(&self, heat: f64, i: i64, bar: i64) -> Result<f64, Refused> {
+        let even = |b: &([f64; 4], u32)| b.0.iter().all(|x| *x == 1.0);
+        let keyed: Vec<(usize, u32)> = (0..)
+            .zip(BREATHS)
+            .map(|(k, b)| match even(&b) {
+                true => (k, (8.0 * heat * heat).round().clamp(1.0, 12.0) as u32),
+                false => (k, b.1),
+            })
+            .collect();
+        let at = i.rem_euclid(4);
+        let k = *self.t.pick(D::Breath, bar - at, &keyed)?;
+        let share = BREATHS.get(k).and_then(|b| b.0.get(at as usize));
+        Ok(share.copied().unwrap_or(1.0))
+    }
+
     /// The moves of bar `i` of a section of `heat` (bar `bar` of the
-    /// song): how many by the heat, the density and the mayhem; each of a
-    /// kind the hand draws (none twice), placed by where the bar is in its
-    /// sentence; none where the bar before made the same at the same place.
+    /// song), as its phrase breathes: a bar left alone, a bar torn apart
+    /// ([`Editor::breath`]), and what [`Editor::busy`] makes of that.
     fn bar(&self, heat: f64, i: i64, bar: i64, before: &[Mv]) -> Result<Vec<Mv>, Refused> {
+        let share = BUSY * self.breath(heat, i, bar)?;
+        self.busy(heat, share, (i, bar), before)
+    }
+
+    /// An answer to a move of the bar before: the same kind at the same
+    /// place a bar later, changed ([`Mv::answered`]); none where the bar
+    /// before made nothing that is answered, where the bar keeps its first
+    /// half and the move was in it, or where the ear's bounds refuse it.
+    fn answer(&self, i: i64, bar: i64, before: &[Mv]) -> Result<Option<Mv>, Refused> {
+        let lo = if place(i) == Place::First { 8 } else { 0 };
+        let able: Vec<(usize, u32)> = (0..)
+            .zip(before)
+            .filter(|(_, m)| m.from >= lo && m.answered(false).is_some())
+            .map(|(k, _)| (k, 1))
+            .collect();
+        if able.is_empty() {
+            return Ok(None);
+        }
+        let k = *self.t.pick(D::Echo, bar * 8 + 1, &able)?;
+        let other = self.t.chance(D::Echo, bar * 8 + 2, 0.5);
+        Ok(before
+            .get(k)
+            .and_then(|m| m.answered(other))
+            .filter(|m| m.to() <= 16 && m.act().fits(self.bounds)))
+    }
+
+    /// The moves of bar `i` of a section of `heat` (bar `bar` of the
+    /// song), `share` of the section's measure: how many by the heat, the
+    /// density and the mayhem (a bar with no share has none; one with
+    /// twice a busy bar's share or more is torn apart, two at least); the
+    /// first,
+    /// one time in two, an answer to the bar before ([`Editor::answer`]);
+    /// each other of a kind the hand draws (none twice), placed by where
+    /// the bar is in its sentence, none where the bar before made the
+    /// same at the same place.
+    fn busy(
+        &self,
+        heat: f64,
+        share: f64,
+        (i, bar): (i64, i64),
+        before: &[Mv],
+    ) -> Result<Vec<Mv>, Refused> {
         let t = self.t;
         let budget = (0.4 + 3.2 * heat) * (0.35 + 1.1 * self.density) * (0.6 + 0.8 * self.mayhem);
-        let least = usize::from(heat >= 0.85);
-        let n = ((budget + t.unit(D::Count, bar) - 0.5).round().max(0.0) as usize).clamp(least, 5);
+        let least = if share >= 2.0 * BUSY { 2 } else { 0 };
+        let drawn = (share * budget + t.unit(D::Count, bar) - 0.5).round().max(0.0) as usize;
+        let n = if share > 0.0 { drawn.clamp(least, 5) } else { 0 };
         let mut weights: Vec<(Kind, u32)> = self.hand.to_vec();
         // (No cut and no barrage in a section's first four bars.)
         if i < 4 {
             weights.retain(|x| !matches!(x.0, Kind::Cut | Kind::Barrage));
         }
         let mut moves: Vec<Mv> = Vec::new();
+        if n > 0
+            && t.chance(D::Echo, bar * 8, ECHO)
+            && let Some(m) = self.answer(i, bar, before)?
+        {
+            weights.retain(|x| x.0 != m.kind());
+            moves.push(m);
+        }
         for k in 0..(n * 3) as i64 {
             if moves.len() >= n || weights.is_empty() {
                 break;
@@ -2143,17 +2419,28 @@ impl Editor<'_> {
             Kind::Stutter => &[(1, 2.0), (2, 3.0), (3, 2.0), (4, 2.0), (6, m), (8, m)],
             Kind::Roll => &[(2, 1.0), (3, 1.0), (4, 3.0), (6, 1.5), (8, 2.0)],
             Kind::Threes => &[(6, 1.0), (8, 3.0), (12, 1.0), (16, m)],
-            Kind::Loop => &[(6, 2.0), (8, 3.0), (10, 1.0)],
-            Kind::Reverse => &[(2, 2.0), (3, 1.0), (4, 2.0)],
-            Kind::Staircase => &[(6, 1.0), (8, 3.0)],
+            Kind::Loop => &[(4, 1.0), (6, 2.0), (8, 3.0), (10, 1.0), (12, 0.6)],
+            Kind::Reverse => &[(2, 2.0), (3, 1.0), (4, 2.0), (6, 0.7), (8, 0.4)],
+            Kind::Staircase => &[(4, 1.0), (6, 1.0), (8, 3.0)],
             Kind::Repitch => &[(2, 2.0), (4, 3.0), (5, 1.0), (8, 1.0)],
-            Kind::Smear => &[(2, 2.0), (3, 2.0), (4, 2.0)],
-            Kind::Stop => &[(4, 2.0), (6, 1.0), (8, 2.0)],
-            Kind::Gate => &[(4, 3.0), (8, 2.0)],
-            Kind::Crush => &[(4, 2.0), (8, 2.0), (16, 1.0)],
-            Kind::Cut => &[(2, 2.0), (4, 2.0), (6, 1.0)],
-            Kind::Swap => &[(2, 2.0), (4, 3.0), (8, 1.0)],
-            Kind::Barrage => &[(8, 3.0), (12, 1.5), (16, 1.0)],
+            Kind::Smear => &[(2, 2.0), (3, 2.0), (4, 2.0), (6, 0.6)],
+            // (A stop is a beat, three sixteenths, half a bar, now and
+            // then all of it: what a hand on a platter does.)
+            Kind::Stop => &[
+                (3, 0.8),
+                (4, 2.0),
+                (6, 1.0),
+                (8, 1.5),
+                (12, 0.6),
+                (16, 0.4 * m),
+            ],
+            // (A gate is a dotted eighth as often as a quarter, or an
+            // eighth: past a beat its 32nd cells are flutter.)
+            Kind::Gate => &[(2, 1.0), (3, 2.0), (4, 2.0)],
+            Kind::Crush => &[(2, 1.0), (4, 2.0), (6, 1.0), (8, 2.0), (16, 1.0)],
+            Kind::Cut => &[(1, 1.0), (2, 2.0), (3, 1.5), (4, 2.0), (6, 1.0), (8, 0.5)],
+            Kind::Swap => &[(2, 2.0), (4, 3.0), (6, 1.0), (8, 1.0)],
+            Kind::Barrage => &[(4, 1.5), (6, 1.0), (8, 3.0), (12, 1.5), (16, 1.0)],
         };
         let room = hi.saturating_sub(lo);
         let fits: Vec<(u32, u32)> = (lens.iter())
@@ -2164,18 +2451,21 @@ impl Editor<'_> {
             return Ok(None);
         }
         let len = *t.pick(D::Len, at, &fits)?;
-        // Where: a gate, a crush and a barrage start on a beat; a roll and
-        // a reverse end on one; a short cut and a stop end the bar;
-        // nothing runs past it, or over another move, or where the bar
-        // before made the same.
+        // Where: a barrage starts on a beat, a gate and a crush on an
+        // eighth; a roll, a reverse and a stop end on a beat (the tape
+        // comes back on one); a cut starts on a beat or ends on one;
+        // nothing runs past the bar, or over another move, or where the
+        // bar before made the same.
         let fine = |from: &u32| {
             let to = from + len;
-            let on_beat =
-                !matches!(kind, Kind::Gate | Kind::Crush | Kind::Barrage) || from.is_multiple_of(4);
+            let on_beat = match kind {
+                Kind::Barrage => from.is_multiple_of(4),
+                Kind::Gate | Kind::Crush => from.is_multiple_of(2),
+                _ => true,
+            };
             let ends = match kind {
-                Kind::Roll | Kind::Reverse => to.is_multiple_of(4),
-                Kind::Cut => to == 16 || len >= 4,
-                Kind::Stop => to == 16,
+                Kind::Roll | Kind::Reverse | Kind::Stop => to.is_multiple_of(4),
+                Kind::Cut => to.is_multiple_of(4) || from.is_multiple_of(4),
                 _ => true,
             };
             let free = !taken.iter().any(|x| *from < x.to() && to > x.from);
@@ -2289,13 +2579,16 @@ impl Editor<'_> {
             },
             Kind::Gate => {
                 // A beat's eight thirty-seconds: 3-3-2, every other one,
-                // x.xx twice, long-short, xx.x twice.
+                // x.xx twice, long-short, xx.x twice; as many of them as
+                // the gate is long (each opens on its first and shuts
+                // somewhere in its first four).
                 let masks = [(0x49u32, 1u32), (0x55, 1), (0xDD, 1), (0x37, 1), (0xBB, 1)];
                 let one = *t.pick(D::Mask, at, &masks)?;
-                let mask = (0..len / 4).fold(0u32, |acc, b| acc | (one << (8 * b)));
+                let cells = (2 * len).min(32);
+                let mask = (0..len.div_ceil(4)).fold(0u32, |acc, b| acc | (one << (8 * b)));
                 What::Gate {
-                    cells: (2 * len) as u8,
-                    mask,
+                    cells: cells as u8,
+                    mask: mask & (u32::MAX >> (32 - cells)),
                 }
             }
             Kind::Crush => What::Crush {
@@ -2529,6 +2822,9 @@ fn handover(
     };
     let late = *t.pick(D::Handover, at + 1, &[(10u32, 1), (12, 1), (13, 1)])?;
     let back = *t.pick(D::Handover, at + 2, &[(2u32, 1), (3, 1), (4, 1)])?;
+    // (Where the cut that ends a handover starts: a sixteenth of silence
+    // before the line, an eighth, a dotted eighth.)
+    let gap = *t.pick(D::Handover, at + 4, &[(13u32, 1), (14, 2), (15, 2)])?;
     // (Come round again into a section of the same kind, it starts two
     // sixteenths earlier each time, its reverse a sixteenth longer: longer
     // each time it comes back.)
@@ -2573,8 +2869,8 @@ fn handover(
         Way::Halving => vec![
             mv(0, 8, What::Loop { len: 4, step: 0.0 }),
             mv(8, 12, What::Loop { len: 2, step: 1.0 }),
-            stutter(12, 15, -1.0),
-            mv(15, 16, What::Cut),
+            stutter(12, gap.max(14), -1.0),
+            mv(gap.max(14), 16, What::Cut),
         ],
         Way::CutReverse => vec![
             mv(late.min(11), 16 - back, What::Cut),
@@ -2586,9 +2882,9 @@ fn handover(
             let at = *t.pick(D::Handover, at + 3, &[(8u32, 1), (10, 1), (12, 1)])?;
             vec![mv(at, 16, What::Stop { power: 1.6 })]
         }
-        Way::FallingStutter => vec![stutter(from.min(10), 14, 1.0), mv(14, 16, What::Cut)],
+        Way::FallingStutter => vec![stutter(from.min(10), gap, 1.0), mv(gap, 16, What::Cut)],
         Way::Swap => vec![mv(16 - 2 * back, 16, What::Swap)],
-        Way::SwapCut => vec![mv(late - 2, 15, What::Swap), mv(15, 16, What::Cut)],
+        Way::SwapCut => vec![mv(late - 2, gap, What::Swap), mv(gap, 16, What::Cut)],
         Way::Threes => vec![mv(late - 2, 16, What::Threes)],
         Way::Silence => vec![mv(late, 16, What::Cut)],
         Way::Reverse => vec![mv(16 - back, 16, What::Reverse)],
@@ -3084,8 +3380,9 @@ impl Key for Build {
 
 /// A build's bar `left` bars before its last (`breakcore-a/src/edits.rs`
 /// `build`, its rolls in strokes: a rise from 8 to 32 strokes a beat over
-/// three and a half beats is 64 strokes, each 0.978 of the last).
-fn build_moves(kind: Build, left: i64) -> Vec<Mv> {
+/// three and a half beats is 64 strokes, each 0.978 of the last); the cut
+/// that ends a roll's or the kicks' last bar starts on sixteenth `gap`.
+fn build_moves(kind: Build, left: i64, gap: u32) -> Vec<Mv> {
     let mv = |from: u32, to: u32, what: What| Mv {
         from,
         len: to.saturating_sub(from).max(1),
@@ -3099,8 +3396,8 @@ fn build_moves(kind: Build, left: i64) -> Vec<Mv> {
     let barrage = |from: u32, to: u32, step: i32| mv(from, to, What::Barrage { step });
     match (kind, left) {
         (Build::SnareRoll, 0) => vec![
-            mv(0, 14, rise(64, 0.978, -12.0 / 64.0)),
-            mv(14, 16, What::Cut),
+            mv(0, gap, rise(64, 0.978, -12.0 / 64.0)),
+            mv(gap, 16, What::Cut),
         ],
         (Build::SnareRoll, 1) => vec![mv(8, 16, rise(24, 0.970, 0.0))],
         (Build::SnareRoll, 2) => vec![mv(12, 16, rise(12, 0.940, 0.0))],
@@ -3128,7 +3425,7 @@ fn build_moves(kind: Build, left: i64) -> Vec<Mv> {
         (Build::Halving, 1) => vec![mv(0, 16, What::Loop { len: 8, step: 0.0 })],
         (Build::Halving, 2) => vec![mv(8, 16, What::Loop { len: 4, step: 0.0 })],
         (Build::Halving, _) => vec![mv(12, 16, What::Loop { len: 2, step: 0.0 })],
-        (Build::Kicks, 0) => vec![barrage(0, 14, 1), mv(14, 16, What::Cut)],
+        (Build::Kicks, 0) => vec![barrage(0, gap, 1), mv(gap, 16, What::Cut)],
         (Build::Kicks, 1) => vec![barrage(4, 16, 1)],
         (Build::Kicks, 2) => vec![barrage(8, 16, -1)],
         (Build::Kicks, _) => vec![barrage(12, 16, 1)],
@@ -4043,13 +4340,14 @@ fn overlay(c: &mut Cuts, (from, to): (u32, u32), ground: &Bar, plays: Vec<Play>)
 /// What a quiet section's bar may be given (`breakcore-a/src/edits.rs`
 /// `quiet`): little. The break bursting into a long mislead's sixth bar;
 /// a roll into the bar line or a burst over its second half against a
-/// breakdown's odd bars; a reverse closing every fourth bar of a tease or
-/// an outro.
+/// breakdown's odd bars; a reverse closing a fourth bar of a tease or an
+/// outro, most of them, an eighth to a dotted quarter long.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum QuietMove {
     Burst(u32),
     Roll,
-    Reverse,
+    /// So many sixteenths, into the bar line.
+    Reverse(u32),
 }
 
 impl Key for QuietMove {
@@ -4057,7 +4355,7 @@ impl Key for QuietMove {
         match self {
             QuietMove::Burst(from) => 10 + u64::from(from),
             QuietMove::Roll => 1,
-            QuietMove::Reverse => 2,
+            QuietMove::Reverse(len) => 100 + u64::from(len),
         }
     }
 }
@@ -4882,7 +5180,14 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                         &[(QuietMove::Roll, 1), (QuietMove::Burst(8), 1)],
                     )?)
                 }
-                (Sec::Tease | Sec::Outro, _) if i % 4 == 3 => Some(QuietMove::Reverse),
+                // (Three times in four, and as long as a hand pulls it
+                // back: an eighth, a beat, now and then more.)
+                (Sec::Tease | Sec::Outro, _)
+                    if i % 4 == 3 && t.chance(D::Quiet, bar, 0.75) =>
+                {
+                    let lens = [(2u32, 2), (3, 1), (4, 3), (6, 1)];
+                    Some(QuietMove::Reverse(*t.pick(D::Quiet, bar + 1, &lens)?))
+                }
                 _ => None,
             };
             match s.kind {
@@ -5094,7 +5399,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                         // number of gestures, unrelated.)
                         _ => match cells.at(i) {
                             Some((moves, _)) if !set.newest => {
-                                let mut fresh = editor.bar(0.8, 2, bar, &before)?;
+                                let mut fresh = editor.busy(0.8, 1.0, (2, bar), &before)?;
                                 fresh.truncate(moves.len());
                                 fresh
                             }
@@ -5543,14 +5848,25 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                 }
                 Sec::Build => {
                     // The lead chop wound up as the song's next build is
-                    // (each of its builds another way), something more in
-                    // every bar; the riser over all of it.
+                    // (each of its builds another way): its last bar
+                    // always, and of the bars before it as many as the
+                    // song is hot and busy (a bar more or fewer by its own
+                    // draw), the rest left to the break; the riser over
+                    // all of it.
                     if i == 0 {
                         w.rise(at, Q::bars(n), Sweep::RISE, 0.9)?;
                         step(&mut w.lead_lp, at, open, edge)?;
                     }
                     let kind = builds.get(k).copied().flatten().unwrap_or(Build::SnareRoll);
-                    let moves = build_moves(kind, n - 1 - i);
+                    let push = world.heat() * (0.5 + 0.5 * set.mayhem.get());
+                    let push = (push * (0.5 + set.density.get())).min(1.0);
+                    let wound = 1.0 + (n - 1) as f64 * push + t.unit(D::Count, bar - i) - 0.5;
+                    let wound = wound.round().clamp(1.0, n as f64) as i64;
+                    let gap = *t.pick(D::Breath, -1 - (bar - i), &[(13u32, 1), (14, 2), (15, 1)])?;
+                    let moves = match n - 1 - i < wound {
+                        true => build_moves(kind, n - 1 - i, gap),
+                        false => Vec::new(),
+                    };
                     let mut ground = first.bar(i).clone();
                     let mut plays = Vec::new();
                     for m in &moves {
@@ -5599,7 +5915,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                     if i == 0 {
                         step(&mut w.lead_lp, at, open, edge)?;
                     }
-                    let moves = unwound(build_moves(Build::Halving, n - 1 - i));
+                    let moves = unwound(build_moves(Build::Halving, n - 1 - i, 14));
                     let mut ground = first.bar(i).clone();
                     let mut plays = Vec::new();
                     for m in &moves {
@@ -5656,7 +5972,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                             fall: -1.0,
                         }),
                     ),
-                    QuietMove::Reverse => (12, 16, Some(What::Reverse)),
+                    QuietMove::Reverse(len) => (16 - len.min(16), 16, Some(What::Reverse)),
                 };
                 let mut ground = match q {
                     QuietMove::Burst(_) => first.bar(i).clone(),
@@ -5685,7 +6001,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                 }
                 // (A reverse behind the tease's 350 Hz low-pass was a hole:
                 // the deck opens over it.)
-                if q == QuietMove::Reverse {
+                if matches!(q, QuietMove::Reverse(_)) {
                     step(&mut w.lead_lp, sx(at, from)?, open, edge)?;
                 }
                 match w.lead.iter_mut().rev().find(|c| c.at == at) {
