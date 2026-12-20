@@ -9,9 +9,9 @@
 use dsp::Part as _;
 use dsp::{
     AdaaTanh, Biquad, Clap808, Clap909, Compressor, Cowbell808, Cymbal808, Drum, DrumTone, Hat808,
-    Hat909, Kick, Kick808, Kick909, KsString, Ladder, Metal, MetalTone, Osc, Ride909, Smoother,
-    Snare808, Snare909, Supersaw as DspSupersaw, Svf, Tom808, Tom909, Unison, Wave, White,
-    equal_power, hz, soft,
+    Hat909, Kick, Kick808, Kick909, KsString, Ladder, Metal, MetalTone, OnePole, Osc, Ride909,
+    Smoother, Snare808, Snare909, Supersaw as DspSupersaw, Svf, Tom808, Tom909, Unison, Wave,
+    White, equal_power, hz, soft,
 };
 
 use dsp::{Ring, SR};
@@ -61,10 +61,49 @@ pub enum BassKind {
     Picked,
     /// An 808: a sine that drops into its note and rings.
     Sub,
+    /// The 808 of a trap record: the sub driven into an uneven soft clip,
+    /// so it is heard on small speakers, with a click on its attack.
+    Eight(Eight),
     /// Drifting detuned saws through a driven ladder, wide above and one
     /// below, over a sine, held.
     Reese,
 }
+
+/// How a trap 808 is made to sound: how hard it is driven, how long it
+/// rings, how much is added under 90 Hz and how much click it has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eight {
+    /// Tight and clean with a little grit.
+    Spinz,
+    /// Long, warm and distorted.
+    Zay,
+    /// Smooth, made to slide.
+    Glide,
+    /// Blown out: nearly a square.
+    Blown,
+    /// Slow, low and very long.
+    Screw,
+}
+
+impl Eight {
+    /// Its drive (0..1), the seconds its ring takes to fall to a third,
+    /// the dB added under 90 Hz, and its attack click (0..1).
+    const fn profile(self) -> (f32, f32, f32, f32) {
+        match self {
+            Eight::Spinz => (0.35, 1.4, 2.0, 0.25),
+            Eight::Zay => (0.55, 2.2, 3.0, 0.15),
+            Eight::Glide => (0.3, 1.8, 1.5, 0.1),
+            Eight::Blown => (0.95, 1.2, 1.0, 0.4),
+            Eight::Screw => (0.45, 3.2, 4.5, 0.05),
+        }
+    }
+}
+
+/// How fast the sub falls by itself (`exp(-SUB_RING * t)`): a driven 808
+/// undoes it, so its own decay is the one heard; and the most its ring is
+/// held up against that fall.
+const SUB_RING: f32 = 0.9;
+const RING_HELD: f32 = 24.0;
 
 /// How a picked bass is recorded under heavy guitars: its string as a
 /// pickup hears it, split in two. What is under [`BASS_LOW`] Hz is kept
@@ -134,6 +173,22 @@ pub struct Bass {
     /// over while it sounded started from (none: struck from silence).
     env: f32,
     from: Option<f32>,
+    /// The driven 808: the gain into its clip, the clip's bias (what makes
+    /// it uneven) and what the bias alone gives; its ring against the sub's
+    /// own fall and what that is multiplied by each frame; its click now
+    /// and as struck, the click's noise and edge; the cut under it and its
+    /// shelf.
+    push: f32,
+    bias: f32,
+    rest: f32,
+    ring: f32,
+    ring_by: f32,
+    click: f32,
+    click_at: f32,
+    noise: White,
+    edge: OnePole,
+    rumble: Biquad,
+    warm: Biquad,
 }
 
 /// Seconds a note taking over a sounding 808 moves its level over, from
@@ -145,7 +200,23 @@ const TAKEOVER: f32 = 0.002;
 impl Bass {
     pub fn new(rate: f32, kind: BassKind, seed: u32) -> Bass {
         let rate = dsp::rate(rate);
+        let (drive, decay, boost, click_at) = match kind {
+            BassKind::Eight(e) => e.profile(),
+            _ => (0.0, 1.0 / SUB_RING, 0.0, 0.0),
+        };
+        let bias = 0.3 * drive;
         Bass {
+            push: 1.0 + 7.0 * drive,
+            bias,
+            rest: soft(bias),
+            ring: 1.0,
+            ring_by: ((SUB_RING - 1.0 / decay) / rate).exp(),
+            click: 0.0,
+            click_at,
+            noise: White::new(seed),
+            edge: OnePole::new(rate, 900.0),
+            rumble: Biquad::highpass(rate, 26.0, 0.707),
+            warm: Biquad::lowshelf(rate, 90.0, 0.707, boost),
             rate,
             kind,
             string: KsString::new(rate, 25.0, 41.0, BASS_RING, 0.35, seed),
@@ -201,6 +272,8 @@ impl Bass {
         self.age = 0;
         self.target = vel;
         self.from = (self.env > 1e-6).then_some(self.env);
+        self.ring = 1.0;
+        self.click = self.click_at * vel;
         if self.kind == BassKind::Picked {
             self.string.tune(hz(midi), BASS_RING);
             self.string.pulse(0.5 + 0.5 * vel, 0.2, 0.6);
@@ -216,6 +289,8 @@ impl Bass {
             self.age = u32::try_from(age).unwrap_or(u32::MAX);
             self.amp.set(self.target);
             self.from = None;
+            self.ring = self.ring_by.powf(self.age as f32).min(RING_HELD);
+            self.click = 0.0;
         }
     }
 
@@ -296,6 +371,27 @@ impl Bass {
                 };
                 self.env = a;
                 soft(self.sine.next(glide) * 1.8) * a * 0.7
+            }
+            BassKind::Eight(_) => {
+                let glide = f * (1.0 + 1.2 * fall(t, 30.0));
+                let own = self.amp.next(self.target) * fall(t, SUB_RING);
+                let a = match self.from {
+                    Some(from) if t < TAKEOVER => from + (own - from) * t / TAKEOVER,
+                    _ => own,
+                };
+                self.env = a;
+                // The sub at full stroke counts as 1 into the clip: the
+                // harder it is driven, the more of the second and third
+                // harmonics a small speaker plays.
+                let x = soft(self.sine.next(glide) * 1.8) * a * self.ring;
+                self.ring = (self.ring * self.ring_by).min(RING_HELD);
+                let driven = soft(x * self.push + self.bias) - self.rest;
+                // (A click of three milliseconds.)
+                let click = self.edge.high(self.noise.sample()) * self.click * 0.3;
+                self.click *= 0.9925;
+                // (The clip's bias leaves a step at every note: the cut
+                // takes it, and anything under the lowest 808.)
+                self.warm.run(self.rumble.run(driven * 0.7 + click))
             }
             BassKind::Reese => {
                 let a = self.amp.next(self.target);
@@ -1874,7 +1970,18 @@ dsp::restore_fields!(Bass {
     target,
     level,
     env,
-    from
+    from,
+    push,
+    bias,
+    rest,
+    ring,
+    ring_by,
+    click,
+    click_at,
+    noise,
+    edge,
+    rumble,
+    warm
 });
 dsp::restore_fields!(Mono {
     rate,

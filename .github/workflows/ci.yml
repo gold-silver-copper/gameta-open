@@ -207,7 +207,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.run_tests == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # (The audio-pattern shard renders whole songs: 17 minutes on a fast
+    # runner, more than 20 on a slow one.)
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

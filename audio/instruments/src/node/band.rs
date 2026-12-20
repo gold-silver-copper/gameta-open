@@ -20,7 +20,7 @@
 //! **Outputs:** one stereo pair.
 
 use super::voices::{Family, Player, Tilt, Tone, Voices};
-use crate::storm::{self, BassKind, MonoKind, SupersawKind};
+use crate::storm::{self, BassKind, Eight, MonoKind, SupersawKind};
 use crate::{Family as Group, Kind as Role};
 use dsp::{Biquad, Harpsichord, KsString, Osc, Part as _, Restore, Svf, Wave};
 use song::{Class, Db, Ratio, Semitones, Shape};
@@ -41,7 +41,8 @@ impl BandSound {
     fn slides(self) -> bool {
         matches!(
             self,
-            BandSound::Bass(BassKind::Sub | BassKind::Reese) | BandSound::Lead(_)
+            BandSound::Bass(BassKind::Sub | BassKind::Eight(_) | BassKind::Reese)
+                | BandSound::Lead(_)
         )
     }
 
@@ -102,6 +103,43 @@ pub const SUB_808: BandPreset = row(
     "a deep hum that drops into its note and rings on",
     BandSound::Bass(BassKind::Sub),
 );
+const fn eight(name: &'static str, says: &'static str, kind: Eight) -> BandPreset {
+    row(
+        name,
+        Group::Synth,
+        Role::Bass,
+        says,
+        BandSound::Bass(BassKind::Eight(kind)),
+    )
+}
+
+/// The trap 808s: the sub driven so that it is heard on small speakers.
+pub const EIGHT_SPINZ: BandPreset = eight(
+    "808 spinz",
+    "a tight driven 808 with a little grit and a click",
+    Eight::Spinz,
+);
+pub const EIGHT_ZAY: BandPreset = eight(
+    "808 zay",
+    "a long, warm, distorted 808",
+    Eight::Zay,
+);
+pub const EIGHT_GLIDE: BandPreset = eight(
+    "808 glide",
+    "a smooth 808 made to slide",
+    Eight::Glide,
+);
+pub const EIGHT_BLOWN: BandPreset = eight(
+    "808 blown",
+    "an 808 blown out nearly to a square",
+    Eight::Blown,
+);
+pub const EIGHT_SCREW: BandPreset = eight(
+    "808 screw",
+    "a slow, low, very long 808",
+    Eight::Screw,
+);
+
 pub const REESE: BandPreset = row(
     "reese bass",
     Group::Synth,

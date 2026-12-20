@@ -1,21 +1,31 @@
-//! Five full-length trap sub-styles expressed as `GenreSpec` variations of
-//! [`crate::tower::catalog::TRAP`] and composed through the 6-role tower pipeline.
+//! Trap, written from the top down ([`beat`]): the chords, a hook that
+//! leans on a semitone and leaves rests, the 808 sliding inside those
+//! rests, the kit with its rolled hats, the chords' bed, the answers and
+//! the hook's half-time shadow; in six moods ([`mood`]), each its own
+//! instruments, tempo, mode, progressions and 808.
+mod beat;
+mod harmony;
+mod hook;
+mod mood;
+
 use crate::draw::{Group, Takes};
-use crate::score::{Out, Part, Pump, Role, Score};
+use crate::form::{Line as Curve, Placed};
+use crate::line::{Intent, Line, Note};
+use crate::score::{Bpm, Glide, Out, Part, Pump, Score, Struck, Vel};
 use crate::settings::{
     self, Kind as SettingKind, Length, Settings, Spec, Unit, Value, choice, number, unit,
 };
-use crate::time::Refused;
-use crate::tower::catalog::TRAP;
-use crate::tower::compose;
-use crate::tower::genre::{
-    BandSpec, Counterpoint, Feel, Figure, FillStyle, FormSpec, GenreSpec, HarmonySpec, Idiom,
-    Modulation, Palette, PartSpec, Pulse, RhythmSpec, SectionSpec, Shape, Sound::*, VoiceSpec,
+use crate::time::{Q, Refused, Span};
+use crate::tower::genre::Sound;
+use crate::tower::{
+    Arrangement, Band, BarChord, KitPlayer, Plan, PlannedSection, RoleMask, plain_desk,
 };
-use crate::tower::{Arrangement, Plan, RoleMask, Scale};
+use beat::{Ask, Beat, Hit, Seeds, Strike};
+use dsp::MasterSettings;
 use fx::desk::Track;
+use hook::HookNote;
 use instruments::Kind;
-use instruments::node::{Drum, band, kit, pad, struck, sung};
+use instruments::node::kit;
 use seed::Rng;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -47,19 +57,39 @@ impl Group for TrapGroup {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
-    Atlanta,
+    /// The seed's own mood.
+    Auto,
+    Haunted,
+    Plugg,
     Rage,
-    UkDrill,
-    Phonk,
-    Pluggnb,
+    Noir,
+    Sacred,
+    Cloud,
 }
 const STYLES: &[Style] = &[
-    Style::Atlanta,
+    Style::Auto,
+    Style::Haunted,
+    Style::Plugg,
     Style::Rage,
-    Style::UkDrill,
-    Style::Phonk,
-    Style::Pluggnb,
+    Style::Noir,
+    Style::Sacred,
+    Style::Cloud,
 ];
+
+impl Style {
+    /// Its row of the moods, if it is one.
+    fn mood(self) -> Option<usize> {
+        match self {
+            Style::Auto => None,
+            Style::Haunted => Some(0),
+            Style::Plugg => Some(1),
+            Style::Rage => Some(2),
+            Style::Noir => Some(3),
+            Style::Sacred => Some(4),
+            Style::Cloud => Some(5),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrapSettings {
@@ -71,7 +101,7 @@ pub struct TrapSettings {
 impl Default for TrapSettings {
     fn default() -> Self {
         Self {
-            style: Style::Atlanta,
+            style: Style::Auto,
             hats: Unit::half(),
             slides: Unit::half(),
             length: Length::default(),
@@ -94,22 +124,24 @@ impl Settings for TrapSettings {
             Spec {
                 path: "trap.style",
                 group: "form",
-                says: "drum pocket, bass motion and hook ensemble",
+                says: "the mood: its instruments, tempo, mode, chords and 808",
                 kind: SettingKind::Choice {
-                    names: &["atlanta", "rage", "ukdrill", "phonk", "pluggnb"],
+                    names: &[
+                        "auto", "haunted", "plugg", "rage", "noir", "sacred", "cloud",
+                    ],
                 },
             },
         ),
         (
             TrapField::Hats,
-            unit("trap.hats", "drums", "hat roll density across the pocket"),
+            unit("trap.hats", "drums", "how often the hats roll"),
         ),
         (
             TrapField::Slides,
             unit(
                 "trap.slides",
                 "bass",
-                "how often the 808 bends into its answer",
+                "how often the 808 slides where the hook rests",
             ),
         ),
         (TrapField::Length, settings::length("trap.length")),
@@ -133,375 +165,6 @@ impl Settings for TrapSettings {
     }
 }
 
-const AIR: RoleMask = RoleMask::NONE
-    .with(Kind::Pad)
-    .with(Kind::Lead)
-    .with(Kind::Colour);
-const AIR_KEYS: RoleMask = AIR.with(Kind::Chords);
-const POCKET: RoleMask = RoleMask::NONE
-    .with(Kind::Drums)
-    .with(Kind::Bass)
-    .with(Kind::Lead);
-const LIFT_MASK: RoleMask = AIR_KEYS.with(Kind::Drums);
-const FULL: RoleMask = RoleMask::ALL;
-
-const fn sec(
-    name: &'static str,
-    role: Role,
-    bars: u16,
-    energy: f32,
-    active: RoleMask,
-) -> SectionSpec {
-    SectionSpec {
-        name,
-        role,
-        bars,
-        energy,
-        active,
-    }
-}
-const fn lane(drum: Drum, call: u32, answer: u32, velocity: f32) -> Pulse {
-    Pulse {
-        drum,
-        masks: [call, answer],
-        velocity,
-    }
-}
-
-const SECTIONS: &[SectionSpec] = &[
-    sec("intro", Role::Open, 4, 0.30, AIR_KEYS),
-    sec("verse", Role::Hard, 16, 0.86, POCKET.with(Kind::Pad)),
-    sec("hook", Role::Hard, 8, 0.96, FULL),
-    sec("breakdown", Role::Quiet, 8, 0.42, AIR_KEYS.with(Kind::Drums)),
-    sec("pickup", Role::Lift, 2, 0.78, LIFT_MASK),
-    sec("return", Role::Hard, 16, 1.00, FULL),
-    sec("outro", Role::Close, 4, 0.35, AIR),
-];
-
-const SUB: PartSpec = PartSpec {
-    range: (28, 46),
-    octave: 0.20,
-    ..TRAP.voices.bass
-};
-
-// Every palette draws drum-machine kits (no KitAir) and a `node::Band` 808 sub
-// while varying chord, lead, pad and colour chairs per seed.
-const ATLANTA_PALETTE: Palette = Palette {
-    name: "atlanta",
-    drums: &[Kit(kit::TR808), Kit(kit::TR909)],
-    bass: &[Tone(band::SUB_808)],
-    chords: &[Grand, Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS)],
-    lead: &[Pluck, Tone(band::SAW_LEAD), SawLead, Violin],
-    pad: &[Cloud(&pad::WARM), Cloud(&pad::DARK), SawPad, Choir(&sung::CHOIR_PADS)],
-    colour: &[Bars(&struck::BELL), Bars(&struck::MUSIC_BOX), Bars(&struck::VIBES), Tone(band::SAW_PLUCK)],
-};
-const RAGE_PALETTE: Palette = Palette {
-    name: "rage",
-    drums: &[Kit(kit::TR909), Kit(kit::TR808)],
-    bass: &[Tone(band::SUB_808), Tone(band::REESE)],
-    chords: &[Tone(band::CLEAN_KEYS), Grand, Bars(&struck::EPIANO)],
-    lead: &[SawLead, Tone(band::SAW_LEAD), Tone(band::SQUARE_LEAD), Pluck],
-    pad: &[SawPad, Cloud(&pad::DARK), Choir(&sung::DARK_CHOIR)],
-    colour: &[Tone(band::SAW_PLUCK), Bars(&struck::BELL), Bars(&struck::GLOCKENSPIEL)],
-};
-const DRILL_PALETTE: Palette = Palette {
-    name: "ukdrill",
-    drums: &[Kit(kit::TR909), Kit(kit::TR808)],
-    bass: &[Tone(band::SUB_808)],
-    chords: &[Grand, Tone(band::CLEAN_KEYS), Bars(&struck::EPIANO)],
-    lead: &[Violin, Viola, Pluck, SawLead],
-    pad: &[Cloud(&pad::DARK), Choir(&sung::DARK_CHOIR), SawPad],
-    colour: &[Bars(&struck::BELL), Bars(&struck::MUSIC_BOX), Bars(&struck::MARIMBA)],
-};
-const PHONK_PALETTE: Palette = Palette {
-    name: "phonk",
-    drums: &[Kit(kit::TR808)],
-    bass: &[Tone(band::SUB_808)],
-    chords: &[Tone(band::CLEAN_KEYS), Grand, Bars(&struck::EPIANO)],
-    lead: &[Tone(band::SQUARE_LEAD), Pluck, Tone(band::SAW_LEAD), SawLead],
-    pad: &[Cloud(&pad::DARK), Choir(&sung::DARK_CHOIR), SawPad],
-    colour: &[Bars(&struck::BELL), Bars(&struck::MUSIC_BOX), Tone(band::SAW_PLUCK)],
-};
-const PLUGGNB_PALETTE: Palette = Palette {
-    name: "pluggnb",
-    drums: &[Kit(kit::TR808), Kit(kit::TR909)],
-    bass: &[Tone(band::SUB_808)],
-    chords: &[Bars(&struck::EPIANO), Grand, Tone(band::CLEAN_KEYS)],
-    lead: &[Pluck, SawLead, Violin, Tone(band::SAW_LEAD)],
-    pad: &[Cloud(&pad::WARM), Choir(&sung::CHOIR_PADS), SawPad],
-    colour: &[Bars(&struck::MUSIC_BOX), Bars(&struck::VIBES), Bars(&struck::GLOCKENSPIEL)],
-};
-
-const ATLANTA_GROOVE_B: &[Pulse] = &[
-    lane(Drum::Kick, 0x0409, 0x2041, 0.98),
-    lane(Drum::Clap, 0x0100, 0x0100, 0.85),
-    lane(Drum::Hat, 0x5555, 0x7555, 0.54),
-    lane(Drum::OpenHat, 0x0040, 0x0400, 0.48),
-];
-
-const ATLANTA: GenreSpec = GenreSpec {
-    name: "atlanta",
-    form: FormSpec {
-        tempo: (130.0, 148.0),
-        key: (3, 8),
-        sections: SECTIONS,
-        archetypes: &[],
-        pass_evolution: true,
-        target_secs: Length::USUAL as f32,
-    },
-    harmony: HarmonySpec {
-        scales: &[Scale::Aeolian, Scale::Phrygian, Scale::HarmonicMinor],
-        rows: &[[0, 0, 5, 6], [0, 2, 5, 4], [0, 5, 3, 4]],
-        progressions: &[
-            &[0, 5],
-            &[0, 0, 5, 6],
-            &[0, 2, 5, 4],
-            &[0, 5, 3, 4],
-            &[0, 1, 0, 6],
-        ],
-        shapes: &[Shape::Degrees(&[0, 2, 4]), Shape::Degrees(&[0, 2, 4, 6])],
-        bars_per_chord: 1,
-        rhythm_bars: &[1, 2],
-        borrow: 0.2,
-        modulation: Modulation::None,
-    },
-    rhythm: RhythmSpec {
-        grid: 16,
-        feel: Feel::Half,
-        feel_shift: false,
-        groove: &[
-            lane(Drum::Kick, 0x0441, 0x2041, 0.98),
-            lane(Drum::Clap, 0x0100, 0x0100, 0.85),
-            lane(Drum::Hat, 0x5555, 0x5d55, 0.56),
-            lane(Drum::OpenHat, 0, 0x0400, 0.50),
-        ],
-        grooves: &[
-            &[
-                lane(Drum::Kick, 0x0441, 0x2041, 0.98),
-                lane(Drum::Clap, 0x0100, 0x0100, 0.85),
-                lane(Drum::Hat, 0x5555, 0x5d55, 0.56),
-                lane(Drum::OpenHat, 0, 0x0400, 0.50),
-            ],
-            ATLANTA_GROOVE_B,
-        ],
-        swing: (0.0, 0.08),
-        riff_cycles: &[],
-        fills: &[FillStyle::DropOut, FillStyle::SnareRush, FillStyle::GhostBreak],
-        roll: 0.48,
-        roll_rate: 12,
-        fill: 0.35,
-        ..TRAP.rhythm
-    },
-    voices: VoiceSpec {
-        bass: PartSpec {
-            masks: [0x0441, 0x2041],
-            ..SUB
-        },
-        chords: PartSpec {
-            density: 0.48,
-            masks: [0x0001, 0x0001],
-            ..TRAP.voices.chords
-        },
-        lead: PartSpec {
-            density: 0.68,
-            ..TRAP.voices.lead
-        },
-        idioms: &[Idiom::Ostinato, Idiom::CallResponse],
-        counterpoint: Counterpoint::CallAnswer,
-        lock_bass: true,
-        riser: false,
-        ..TRAP.voices
-    },
-    band: BandSpec {
-        palette: ATLANTA_PALETTE,
-        ..TRAP.band
-    },
-};
-
-const RAGE: GenreSpec = GenreSpec {
-    name: "rage",
-    form: FormSpec {
-        tempo: (148.0, 164.0),
-        ..ATLANTA.form
-    },
-    harmony: HarmonySpec {
-        rows: &[[0, 2, 5, 6], [0, 5, 6, 4], [0, 6, 5, 3]],
-        progressions: &[],
-        shapes: &[Shape::Semitones(&[0, 3, 7]), Shape::Degrees(&[0, 2, 4, 6])],
-        ..ATLANTA.harmony
-    },
-    rhythm: RhythmSpec {
-        groove: &[
-            lane(Drum::Kick, 0x0809, 0x4009, 0.98),
-            lane(Drum::Clap, 0x0100, 0x0100, 0.85),
-            lane(Drum::Hat, 0x5555, 0x7555, 0.58),
-            lane(Drum::OpenHat, 0, 0x0400, 0.52),
-        ],
-        grooves: &[],
-        ..ATLANTA.rhythm
-    },
-    voices: VoiceSpec {
-        bass: PartSpec {
-            masks: [0x0809, 0x4009],
-            ..SUB
-        },
-        chords: PartSpec {
-            figure: Figure::Stack,
-            range: (50, 74),
-            masks: [0x0105, 0x0241],
-            density: 0.82,
-            ..TRAP.voices.chords
-        },
-        lead: PartSpec {
-            density: 0.65,
-            ..TRAP.voices.lead
-        },
-        riser: false,
-        ..ATLANTA.voices
-    },
-    band: BandSpec {
-        palette: RAGE_PALETTE,
-        drive: 0.30,
-        ..TRAP.band
-    },
-};
-
-const UK_DRILL: GenreSpec = GenreSpec {
-    name: "ukdrill",
-    form: FormSpec {
-        tempo: (138.0, 144.0),
-        ..ATLANTA.form
-    },
-    harmony: HarmonySpec {
-        scales: &[Scale::Phrygian],
-        rows: &[[0, 1, 0, 6], [0, 1, 5, 6], [0, 6, 1, 0]],
-        progressions: &[],
-        ..ATLANTA.harmony
-    },
-    rhythm: RhythmSpec {
-        groove: &[
-            lane(Drum::Kick, 0x0821, 0x0881, 0.98),
-            lane(Drum::Clap, 0x0100, 0x0100, 0.85),
-            lane(Drum::Snare, 0x4000, 0x4000, 0.84),
-            lane(Drum::Hat, 0x5555, 0x55d5, 0.56),
-            lane(Drum::OpenHat, 0, 0x0400, 0.50),
-        ],
-        grooves: &[],
-        ..ATLANTA.rhythm
-    },
-    voices: VoiceSpec {
-        bass: PartSpec {
-            masks: [0x0821, 0x0881],
-            range: (26, 48),
-            glide: 1.0,
-            octave: 0.40,
-            ..SUB
-        },
-        chords: PartSpec {
-            masks: [0x1048, 0x0148],
-            density: 0.65,
-            ..TRAP.voices.chords
-        },
-        riser: false,
-        ..ATLANTA.voices
-    },
-    band: BandSpec {
-        palette: DRILL_PALETTE,
-        ..TRAP.band
-    },
-};
-
-const PHONK: GenreSpec = GenreSpec {
-    name: "phonk",
-    form: FormSpec {
-        tempo: (136.0, 156.0),
-        ..ATLANTA.form
-    },
-    harmony: HarmonySpec {
-        scales: &[Scale::Phrygian, Scale::Aeolian],
-        rows: &[[0, 0, 2, 1], [0, 1, 2, 1], [0, 5, 1, 0]],
-        progressions: &[],
-        ..ATLANTA.harmony
-    },
-    rhythm: RhythmSpec {
-        groove: &[
-            lane(Drum::Kick, 0x0411, 0x1011, 0.98),
-            lane(Drum::Clap, 0x0100, 0x0100, 0.85),
-            lane(Drum::Hat, 0x5555, 0x5d55, 0.56),
-            lane(Drum::OpenHat, 0, 0x0400, 0.50),
-            lane(Drum::Cowbell, 0x0824, 0x0824, 0.55),
-        ],
-        grooves: &[],
-        ..ATLANTA.rhythm
-    },
-    voices: VoiceSpec {
-        bass: PartSpec {
-            masks: [0x0411, 0x1011],
-            ..SUB
-        },
-        colour: PartSpec {
-            masks: [0x0824, 0x0824],
-            density: 0.80,
-            ..TRAP.voices.colour
-        },
-        riser: false,
-        ..ATLANTA.voices
-    },
-    band: BandSpec {
-        palette: PHONK_PALETTE,
-        drive: 0.28,
-        ..TRAP.band
-    },
-};
-
-const PLUGGNB: GenreSpec = GenreSpec {
-    name: "pluggnb",
-    form: FormSpec {
-        tempo: (124.0, 140.0),
-        ..ATLANTA.form
-    },
-    harmony: HarmonySpec {
-        rows: &[[0, 5, 2, 6], [0, 3, 5, 6], [0, 2, 5, 3]],
-        progressions: &[],
-        shapes: &[Shape::Degrees(&[0, 2, 4, 6])],
-        ..ATLANTA.harmony
-    },
-    rhythm: RhythmSpec {
-        groove: &[
-            lane(Drum::Kick, 0x2201, 0x0841, 0.96),
-            lane(Drum::Clap, 0x0100, 0x0100, 0.82),
-            lane(Drum::Hat, 0x5555, 0x55d5, 0.52),
-            lane(Drum::OpenHat, 0, 0x0400, 0.46),
-        ],
-        grooves: &[],
-        ..ATLANTA.rhythm
-    },
-    voices: VoiceSpec {
-        bass: PartSpec {
-            masks: [0x2201, 0x0841],
-            ..SUB
-        },
-        chords: PartSpec {
-            density: 0.78,
-            masks: [0x0101, 0x0141],
-            ..TRAP.voices.chords
-        },
-        pad: PartSpec {
-            range: (52, 76),
-            ..TRAP.voices.pad
-        },
-        idioms: &[Idiom::Lyric, Idiom::ArpCascade],
-        counterpoint: Counterpoint::ParallelThirds,
-        riser: false,
-        ..ATLANTA.voices
-    },
-    band: BandSpec {
-        palette: PLUGGNB_PALETTE,
-        decay: 2.0,
-        ..TRAP.band
-    },
-};
-
 fn group_seed(takes: &Takes<TrapGroup>, g: TrapGroup) -> u64 {
     seed::mix(
         takes.seed,
@@ -509,143 +172,301 @@ fn group_seed(takes: &Takes<TrapGroup>, g: TrapGroup) -> u64 {
     )
 }
 
-fn tighten_low(out: &mut Out, level: f32) {
-    if let Out::Strip(strip) = out {
-        strip.track.low_mono = true;
-        strip.track.crossover = strip.track.crossover.max(150.0);
-        strip.track.level = strip.track.level.min(level);
-    }
+// (A beat's ticks are 192nds of a bar.)
+const _: () = assert!(hook::BAR == 192);
+
+/// `ticks` of a beat as bars.
+fn q(ticks: u32) -> Result<Q, Refused> {
+    Q::ratio::<1, 192>().times(i64::from(ticks))
 }
 
-/// Write a full-length 6-role trap arrangement from independently redrawable takes.
+fn vel(loud: f32) -> Result<Vel, Refused> {
+    Vel::new(f64::from(loud.clamp(0.05, 1.0)))
+}
+
+/// `notes` as a line for `role`, each played short if `short`.
+fn voiced(role: Kind, notes: &[HookNote], short: bool) -> Result<Line, Refused> {
+    let mut out = Vec::with_capacity(notes.len());
+    for n in notes {
+        out.push(Placed {
+            at: q(n.at)?,
+            len: q(n.len.max(1))?,
+            v: Note {
+                pitch: n.midi as f32,
+                vel: vel(n.loud)?,
+                intent: Intent {
+                    short,
+                    accent: n.loud >= 0.9,
+                    ..Intent::default()
+                },
+            },
+        });
+    }
+    Line::pitched(role, out)
+}
+
+/// The 808's strikes as a bass line: one at a time, each cut where the
+/// next begins, a strike's slide its note's glide.
+fn low(strikes: &[Strike]) -> Result<Line, Refused> {
+    let mut strikes = strikes.to_vec();
+    strikes.sort_by_key(|s| s.at);
+    strikes.dedup_by_key(|s| s.at);
+    let starts: Vec<u32> = strikes.iter().map(|s| s.at).collect();
+    let mut out = Vec::with_capacity(strikes.len());
+    for (i, s) in strikes.iter().enumerate() {
+        let next = starts.get(i + 1).copied().unwrap_or(u32::MAX);
+        let len = s.len.min(next - s.at).max(1);
+        let glide = match s.slide {
+            Some((wait, span, by)) if by != 0 && len >= 2 => {
+                let from = wait.min(len - 1);
+                let to = (wait + span).clamp(from + 1, len);
+                Some(Glide::new(
+                    0.0,
+                    by as f32,
+                    q(from)?.over(q(len)?)?,
+                    q(to)?.over(q(len)?)?,
+                )?)
+            }
+            _ => None,
+        };
+        out.push(Placed {
+            at: q(s.at)?,
+            len: q(len)?,
+            v: Note {
+                pitch: s.midi as f32,
+                vel: vel(s.loud)?,
+                intent: Intent {
+                    glide,
+                    ..Intent::default()
+                },
+            },
+        });
+    }
+    Line::pitched(Kind::Bass, out)
+}
+
+/// The kit's strokes as a drum line, in order.
+fn struck(hits: &[Hit]) -> Result<Line, Refused> {
+    let mut out = Vec::with_capacity(hits.len());
+    for h in hits {
+        out.push(Placed {
+            at: q(h.at)?,
+            len: q(hook::STEP / 2)?,
+            v: Struck {
+                drum: h.drum,
+                vel: vel(h.loud)?,
+                tune: h.tune,
+                roll: None,
+            },
+        });
+    }
+    out.sort_by_key(|n| n.at);
+    Ok(Line::Drums(out))
+}
+
+/// The plan of `beat`: its tempo, key, form and the chord of every bar.
+fn plan(beat: &Beat) -> Result<Plan, Refused> {
+    let scale = beat.mode.charted();
+    let mut sections = Vec::with_capacity(beat.sections.len());
+    let mut bar = 0i64;
+    for s in &beat.sections {
+        let to = bar + i64::from(s.bars);
+        sections.push(PlannedSection {
+            name: s.name,
+            role: s.role,
+            span: Span::new(Q::bars(bar), Q::bars(to))?,
+            energy: s.heat.clamp(0.0, 1.0),
+            active: RoleMask::ALL,
+        });
+        bar = to;
+    }
+    let degree = |root: i32| {
+        let over = (root - beat.key).rem_euclid(12);
+        scale.steps().iter().position(|s| *s == over).unwrap_or(0) as i32
+    };
+    let chords = (beat.chords.iter())
+        .map(|c| BarChord {
+            root_degree: degree(c.root),
+            pitch_classes: c.tones.mask(),
+            key_shift: 0,
+            mode: None,
+        })
+        .collect();
+    Plan::new(
+        Bpm::whole(beat.bpm)?,
+        beat.key,
+        scale,
+        Q::bars(bar),
+        sections,
+        chords,
+        Vec::new(),
+    )
+}
+
+/// A constant corner (Hz) for a strip's filter.
+fn corner(hz: f32) -> Result<Curve, Refused> {
+    let mut line = Curve::new();
+    line.to(Q::ZERO, hz)?;
+    Ok(line)
+}
+
+/// A melodic strip: nothing under 190 Hz (that is the 808's), its sends
+/// to the room and the echo.
+fn clear(level: f32, pan: f32, room: f32, echo: Option<f32>) -> Result<crate::score::Strip, Refused> {
+    let mut strip = crate::score::Strip::plain(Track {
+        level,
+        pan,
+        crossover: 190.0,
+        room: Some(room),
+        echo,
+        ..Track::LOW
+    });
+    strip.highpass = corner(190.0)?;
+    Ok(strip)
+}
+
+/// The master a trap record is pressed with: glued, its clip driven, a
+/// little more sub.
+const MASTER: MasterSettings = MasterSettings {
+    shelf_db: 1.5,
+    glue_db: -14.0,
+    ratio: 3.0,
+    makeup_db: 5.5,
+    drive: 0.45,
+    ..MasterSettings::BAND
+};
+
+/// Write a trap beat from independently redrawable takes.
 pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGroup>, Refused> {
     use TrapGroup::{Bass, Drums, Form, Harmony, Mix};
-    let mut spec = match s.style {
-        Style::Atlanta => ATLANTA,
-        Style::Rage => RAGE,
-        Style::UkDrill => UK_DRILL,
-        Style::Phonk => PHONK,
-        Style::Pluggnb => PLUGGNB,
+    let seeds = Seeds {
+        form: group_seed(takes, Form),
+        harmony: group_seed(takes, Harmony),
+        drums: group_seed(takes, Drums),
+        bass: group_seed(takes, Bass),
     };
-    spec.rhythm.roll = s.hats.lerp(0.15, 0.90) as f32;
-    spec.voices.bass.glide = if s.style == Style::UkDrill {
-        1.0
-    } else {
-        s.slides.lerp(0.0, 0.35) as f32
-    };
-
-    let (form_seed, harm_seed) = (group_seed(takes, Form), group_seed(takes, Harmony));
-    let (drums_seed, bass_seed, mix_seed) = (
-        group_seed(takes, Drums),
-        group_seed(takes, Bass),
-        group_seed(takes, Mix),
-    );
-    let target = Some(s.length.seconds() as f32);
-
-    let form_plan = compose::plan(&spec, form_seed, target)?;
-    let bpm_f = form_plan.bpm.get() as f32;
-    let exact_secs = form_plan.end.to_f64() as f32 * 240.0 / bpm_f;
-    let mut harm_spec = spec;
-    harm_spec.form.tempo = (bpm_f, bpm_f);
-    let harm_plan = compose::plan(&harm_spec, harm_seed, Some(exact_secs))?;
-    let plan = Plan::new(
-        form_plan.bpm,
-        harm_plan.key,
-        harm_plan.scale,
-        form_plan.end,
-        form_plan.sections,
-        harm_plan.chords,
-        harm_plan.motif,
+    let mix_seed = group_seed(takes, Mix);
+    let beat = beat::compose(
+        &seeds,
+        &Ask {
+            mood: s.style.mood(),
+            seconds: s.length.seconds(),
+            rolls: s.hats.get() as f32,
+            slides: s.slides.get() as f32,
+        },
     )?;
+    let plan = plan(&beat)?;
+    let mood = beat.mood;
 
-    let mut tracks = Vec::new();
-    if let Some(t) = compose::arrange(&spec, &plan, drums_seed)?
-        .tracks
-        .into_iter()
-        .find(|t| t.role == Kind::Drums)
-    {
-        tracks.push(t);
+    let mut tracks = vec![
+        crate::tower::Track::new("kit", struck(&beat.kit)?),
+        crate::tower::Track::new("808", low(&beat.sub)?),
+        crate::tower::Track::new("hook", voiced(Kind::Lead, &beat.hook, beat.lead.short)?),
+    ];
+    for (name, role, notes, short) in [
+        ("reply", Kind::Colour, &beat.answers, beat.reply.short),
+        ("bed", Kind::Pad, &beat.bed, false),
+        ("shadow", Kind::Chords, &beat.under, false),
+    ] {
+        if !notes.is_empty() {
+            tracks.push(crate::tower::Track::new(name, voiced(role, notes, short)?));
+        }
     }
-    if let Some(t) = compose::arrange(&spec, &plan, bass_seed)?
-        .tracks
-        .into_iter()
-        .find(|t| t.role == Kind::Bass)
-    {
-        tracks.push(t);
-    }
-    tracks.extend(
-        compose::arrange(&spec, &plan, harm_seed)?
-            .tracks
-            .into_iter()
-            .filter(|t| !matches!(t.role, Kind::Drums | Kind::Bass)),
-    );
     let arr = Arrangement { plan, tracks };
 
-    // Always draw from the style's seeded palette (non-zero seed).
-    let mut band = spec.band.build_seeded(mix_seed | 1);
-    band.desk.space.decay = Rng::stream(mix_seed, seed::from_text("room"), 0).range(1.1, 2.0);
-    band.desk.space.echo = (45.0 / arr.plan.bpm.get()) as f32;
-    band.desk.space.feedback = 0.22;
-    band.desk.room_low_cut = Some(300.0);
+    // The band: the kit, the mood's 808, and its cast in the room.
+    let mut room = Rng::stream(mix_seed, seed::from_text("room"), 0);
+    let mut desk = plain_desk();
+    desk.master = MASTER;
+    desk.space.decay = mood.room * room.range(0.85, 1.15);
+    // (The echo: a dotted eighth.)
+    desk.space.echo = (45.0 / arr.plan.bpm.get()) as f32;
+    desk.space.feedback = 0.3;
+    desk.room_low_cut = Some(300.0);
+    let echo = Some(-22.0 + 40.0 * mood.echo);
+    let seat_seed = mix_seed | 1;
+    let low_strip = crate::score::Strip::plain(Track {
+        level: -9.0,
+        crossover: 150.0,
+        ..Track::LOW
+    });
+    let mut dark = clear(-8.0, 0.12, -10.0, None)?;
+    if mood.comp.is_none() {
+        // (The shadow alone: dark, under the hook.)
+        dark.lowpass = corner(1500.0)?;
+    }
+    let mut band = Band::with_desk("trap", desk).seat(
+        KitPlayer::new(kit::TR808, seat_seed),
+        crate::score::Strip::plain(Track {
+            level: -3.0,
+            ..Track::LOW
+        }),
+    );
+    band = Sound::Tone(mood.sub).seat(band, Kind::Bass, low_strip, seat_seed);
+    band = (beat.lead.sound).seat(band, Kind::Lead, clear(-1.0, -0.08, -14.0, echo)?, seat_seed);
+    band = (beat.reply.sound).seat(band, Kind::Colour, clear(-6.0, 0.32, -10.0, echo)?, seat_seed);
+    band = mood.bed.seat(band, Kind::Pad, clear(-9.0, 0.0, -8.0, None)?, seat_seed);
+    band = (mood.comp.unwrap_or(beat.lead.sound)).seat(band, Kind::Chords, dark, seat_seed);
     let (performed, _) = band.perform(&arr)?;
 
     let mut score = Score::new(performed.chart.clone(), &[Form, Harmony, Mix]);
-    score.drew("style", spec.name.to_owned());
+    score.drew("style", mood.name.to_owned());
+    score.drew("world", mood.name.to_owned());
+    score.drew("scale", beat.mode.name().to_owned());
+    score.drew("kick", mood.sub.name.to_owned());
+    let form: Vec<&str> = beat.sections.iter().map(|s| s.name).collect();
+    score.drew("form", form.join(" "));
     let mut kit_id = None;
     for (name, _, part) in performed.parts() {
         match (*name, part) {
             ("kit", Part::Kit(k)) => {
                 let mut kit = (**k).clone();
                 kit.groups.kick.track = Track {
-                    level: -3.0,
+                    level: -1.0,
                     crossover: 150.0,
                     ..Track::LOW
                 };
+                for group in [&mut kit.groups.snare, &mut kit.groups.hands] {
+                    group.track = Track {
+                        level: -2.0,
+                        room: Some(-16.0),
+                        ..Track::PLAIN
+                    };
+                }
                 kit.groups.hats.track = Track {
-                    level: -8.0,
-                    room: Some(-18.0),
+                    level: -1.0,
+                    pan: 0.1,
+                    room: Some(-22.0),
+                    ..Track::PLAIN
+                };
+                kit.groups.cymbals.track = Track {
+                    level: -10.0,
+                    room: Some(-12.0),
                     ..Track::PLAIN
                 };
                 kit_id = Some(score.kit("kit", &[Form, Drums, Mix], kit)?);
             }
-            ("bass", part) => {
+            ("808", part) => {
                 let mut cloned = part.clone();
-                if let Part::Voiced {
-                    out: Out::Strip(low),
-                    ..
-                } = &mut cloned
+                if let (
+                    Part::Voiced {
+                        out: Out::Strip(low),
+                        ..
+                    },
+                    Some(by),
+                ) = (&mut cloned, kit_id)
                 {
-                    low.track = Track {
-                        level: -1.5,
-                        crossover: 150.0,
-                        ..Track::LOW
-                    };
-                    if let Some(by) = kit_id {
-                        low.pump = Some(Pump {
-                            by,
-                            depth: 0.72,
-                            release: 0.052,
-                        });
-                    }
+                    // (The kick speaks first: the 808 ducks under it.)
+                    low.pump = Some(Pump {
+                        by,
+                        depth: 0.5,
+                        release: 0.06,
+                    });
                 }
-                score.push::<Part>("808", &[Form, Harmony, Bass, Mix], cloned)?;
+                score.push::<Part>("808", &[Form, Harmony, Drums, Bass, Mix], cloned)?;
             }
             (other, part) => {
-                let mut cloned = part.clone();
-                let cap = match other {
-                    "chords" => -7.5,
-                    "lead" => -8.0,
-                    "pad" => -11.0,
-                    _ => -10.0,
-                };
-                match &mut cloned {
-                    Part::Voiced { out, .. } => tighten_low(out, cap),
-                    Part::Pads(p) => tighten_low(&mut p.out, cap),
-                    Part::Guitars(g) => tighten_low(&mut g.out, cap),
-                    Part::Wobble(w) => tighten_low(&mut w.out, cap),
-                    Part::Kit(_) | Part::Tape { .. } => {}
-                }
-                score.push::<Part>(other, &[Form, Harmony, Mix], cloned)?;
+                score.push::<Part>(other, &[Form, Harmony, Mix], part.clone())?;
             }
         }
     }
