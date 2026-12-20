@@ -227,7 +227,6 @@ impl Body {
         let (mut sum1_0, mut sum1_1, mut sum1_2, mut sum1_3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         let (mut hs0, mut hs1, mut hs2, mut hs3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         let (mut ht0, mut ht1, mut ht2, mut ht3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        let (mut ld0, mut ld1, mut ld2, mut ld3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         for g in &mut self.groups {
             let [b0, b1, b2, b3] = g.b;
             let [a10, a11, a12, a13] = g.a1;
@@ -277,16 +276,12 @@ impl Body {
             ht1 += r1 * n11;
             ht2 += r2 * n12;
             ht3 += r3 * n13;
-            ld0 = ld0.max(y0.abs());
-            ld1 = ld1.max(y1.abs());
-            ld2 = ld2.max(y2.abs());
-            ld3 = ld3.max(y3.abs());
         }
         let s0 = (sum0_0 + sum0_1) + (sum0_2 + sum0_3);
         let s1 = (sum1_0 + sum1_1) + (sum1_2 + sum1_3);
         self.h_sum = (hs0 + hs1) + (hs2 + hs3);
         self.h_tilt = (ht0 + ht1) + (ht2 + ht3);
-        let peak = ld0.max(ld1).max(ld2.max(ld3));
+        let peak = s0.abs().max(s1.abs()).max(self.h_sum.abs()).max(self.h_tilt.abs());
         self.follow = peak.max(self.follow * 0.9998);
         let sums = [s0, s1];
         let mut heard = [0.0f32; EARS];

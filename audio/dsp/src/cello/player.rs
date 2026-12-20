@@ -723,6 +723,58 @@ impl Cellist {
         t > self.ends + 0.15 && !self.cello.sounds()
     }
 
+    /// Two consecutive oversampled steps sharing one control-rate bow/hand evaluation.
+    /// Bow, hand, and wander bandwidths are <15 Hz, so evaluating them once per 44.1 kHz
+    /// sample instead of twice at 88.2 kHz preserves kinematics while halving control work.
+    pub fn run_pair(&mut self) -> [[f32; 2]; 2] {
+        let rate = self.cello.rate();
+        let t = (self.frame as f64 + 0.5) / f64::from(rate);
+        self.frame += 2;
+        let [w_speed, w_force, w_place, w_rock] = &mut self.wander;
+        let wander = WANDER;
+        let bow = Bow {
+            speed: self.speed.at(t) * (1.0 + wander.0 * w_speed.step()),
+            force: (self.force.at(t) * (1.0 + wander.1 * w_force.step())).max(0.0),
+            place: self.place.at(t) * (1.0 + wander.2 * w_place.step()),
+            angle: self.angle.at(t),
+            ..Bow::UP
+        };
+        let _ = (w_speed.step(), w_force.step(), w_place.step());
+        let wr = w_rock.step();
+        let _ = w_rock.step();
+        self.phase += 2.0 * self.rock * (1.0 + 0.06 * wr) / rate;
+        self.phase -= self.phase.floor();
+        while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
+            self.rocking += 1;
+        }
+        let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
+        let mut hand = Hand::OFF;
+        for (s, (slots, stops)) in self.slots.iter_mut().zip(&mut hand.stops).enumerate() {
+            for (k, (slot, stop)) in slots.iter_mut().zip(stops).enumerate() {
+                let mut at = slot.at.at(t);
+                if let Some(r) = rock.filter(|r| r.string == s && r.slot == k) {
+                    let grown = (((t - r.from) / GROWS) as f32).clamp(0.0, 1.0);
+                    let fades = (((r.to - t) / 0.06) as f32).clamp(0.0, 1.0);
+                    let cents = r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
+                    if cents.abs() <= 25.0 {
+                        let x = -cents * (std::f32::consts::LN_2 / 1200.0);
+                        at *= 1.0 + x * (1.0 + 0.5 * x);
+                    } else {
+                        at *= 2f32.powf(-cents / 1200.0);
+                    }
+                }
+                *stop = Stop {
+                    at,
+                    firm: slot.firm.at(t),
+                };
+            }
+        }
+        self.bow = bow;
+        let a = self.cello.run(&bow, &hand);
+        let b = self.cello.run(&bow, &hand);
+        [a, b]
+    }
+
     /// The next sample of what two microphones hear.
     pub fn run(&mut self) -> [f32; 2] {
         let rate = self.cello.rate();

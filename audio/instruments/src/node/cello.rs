@@ -876,8 +876,8 @@ impl Node for CellistNode {
             let [l, r] = if self.settled {
                 [0.0, 0.0]
             } else {
-                for _ in 0..OVER {
-                    let heard = self.cellist.run();
+                let pair = self.cellist.run_pair();
+                for heard in pair {
                     self.down[0].push(heard[0]);
                     self.down[1].push(heard[1]);
                 }
