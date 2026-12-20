@@ -331,7 +331,7 @@ const MASTER: MasterSettings = MasterSettings {
     shelf_db: 1.5,
     glue_db: -14.0,
     ratio: 3.0,
-    makeup_db: 4.0,
+    makeup_db: 5.5,
     drive: 0.45,
     ..MasterSettings::BAND
 };
