@@ -23,6 +23,36 @@ gameta's instruments. One binary plays them all from a menu, in one window.
 | TSERKVA | `tserkva/` | nail-less Carpathian wooden churches, sun-crosses, gilded iconostasis, and bell tower |
 | FUTHARK | `futhark/` | 3-bounce Monte Carlo path-traced Old Norse Elder Futhark runestones, forge, ice & aurora |
 | GALDR | `galdr/` | 4-bounce Monte Carlo path-traced Vegvísir, Ægishjálmur, Bifrost dispersion, and eclipse |
+| SRI YANTRA | `sanskrit/` | nine interlocking triangles in bronze, gold and lotus petals |
+| AKSHARA | `sanskrit/` | devanagari calligraphy from palm leaf to firelit sandstone |
+| NAKSHATRA | `sanskrit/` | twenty-seven lunar mansions on a siddhantic brass armillary |
+| LAPIDARIA | `latin/` | trajan v-cut roman capitals chiselled in carrara marble |
+| TESSERA | `latin/` | pompeiian opus tessellatum guilloche and compass mosaic |
+| OCULUS | `latin/` | the pantheon coffered dome under a sweeping roman sunbeam |
+| MEANDER | `greek/` | attic red-figure amphorae, greek key friezes and palmettes |
+| ANTIKYTHERA | `greek/` | bronze astronomical gear trains on metonic and saros ratios |
+| ACROPOLIS | `greek/` | doric pentelic marble colonnade from aegean dawn to stars |
+| CUNEIFORM | `sumerian/` | wet euphrates clay impressed with reed stylus wedge signs |
+| ZIGGURAT | `sumerian/` | the great ziggurat of ur under crescent moon and braziers |
+| URUK SEAL | `sumerian/` | lapis and carnelian cylinder seal stamping sacred friezes |
+| HAMMURABI | `akkadian/` | black diorite stele of legal columns and solar crown |
+| ISHTAR GATE | `akkadian/` | glazed cobalt-lapis brick reliefs along the processional way |
+| MUL.APIN | `akkadian/` | babylonian clay planisphere of enlil, anu and ea |
+| CARTOUCHE | `egyptian/` | sunken-relief royal hieroglyphs in gold, lapis and faience |
+| KARNAK | `egyptian/` | the great hypostyle hall and volumetric desert light shafts |
+| DUAT | `egyptian/` | twelve hours of the night: solar barque on the obsidian nile |
+| KELLS KNOT | `celtic/` | insular illuminated over-under knotwork and triple spirals |
+| OGHAM | `celtic/` | mossy granite standing stones notched with ogham strokes |
+| NEWGRANGE | `celtic/` | winter solstice passage tomb lit by the dawn roof-box beam |
+| SHAN SHUI | `chinese/` | song dynasty ink-wash karst peaks, mist and cinnabar seals |
+| ORACLE BONE | `chinese/` | shang ritual bronze ding and heat-cracked oracle pictographs |
+| DOUGONG | `chinese/` | nail-less crimson and gilded pagoda brackets at lantern dusk |
+| KINTSUGI | `japanese/` | matte black raku bowl mended with flowing 24k gold urushi |
+| KUMIKO | `japanese/` | asanoha and seigaiha cedar latticework over backlit washi |
+| UKIYO | `japanese/` | prussian-blue woodblock waves, mount fuji and sakura petals |
+| SUN DAGGER | `native/` | chaco canyon solstice spiral petroglyphs and sandstone slabs |
+| WAMPUM | `native/` | haudenosaunee quahog shell beadwork and treaty belt motifs |
+| FORMLINE | `native/` | carved pacific northwest red cedar ovoids in firelight |
 
 ```sh
 cargo run --release -p demos                 # the menu
@@ -31,7 +61,7 @@ cargo run --release -p demos -- deeptime     # one screen directly (skywatch, me
 cargo run --release -p abyss                 # a demo on its own
 ```
 
-Menu: arrows or 1-9 choose, Enter or click play, A play all, F fullscreen, Esc quit.
+Menu: arrows or 1-9 choose, PgUp/PgDn or [/] or scroll wheel page across all 48 worlds, Enter or click play, A play all, F fullscreen, Esc quit.
 In a demo: Esc back to the menu, Q quit, E explore mode.
 
 ## Layout
