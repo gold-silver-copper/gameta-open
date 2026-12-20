@@ -1652,12 +1652,17 @@ fn styles<S: Settings>(field: S::Field) -> Vec<S> {
         .collect()
 }
 
+/// Trap's laws, in every mood: the 808 is one note at a time on a low,
+/// mono strip, and it slides; the hook leaves at least two fifths of its
+/// own sections silent; the kit claps on beat three of every bar of a
+/// hook, and its hats roll.
 #[test]
-fn trap_leaves_the_pocket_open_and_slides_without_retriggering() {
+fn trap_is_written_from_the_hook_down() {
     use crate::score::{Out, Voiced};
-    use crate::trap::{Style, TrapField};
+    use crate::trap::TrapField;
     use instruments::node::Band;
     for set in styles::<TrapSettings>(TrapField::Style) {
+        let mut saw_slide = false;
         for seed in 0..4 {
             let t = Takes::of(seed);
             let s = trap(&t, &set).unwrap();
@@ -1690,60 +1695,54 @@ fn trap_leaves_the_pocket_open_and_slides_without_retriggering() {
                     .windows(2)
                     .all(|n| n[0].at.plus(n[0].len).unwrap() <= n[1].at)
             );
+            saw_slide |= sub
+                .notes
+                .iter()
+                .any(|n| n.v.glide.is_some_and(|g| (g.to() - g.from()).abs() >= 5.0));
+            let hats: Vec<Q> = kit
+                .notes
+                .iter()
+                .filter(|n| n.v.drum == Drum::Hat)
+                .map(|n| n.at)
+                .collect();
             assert!(
-                kit.notes
-                    .iter()
-                    .any(|n| n.v.drum == Drum::Hat && n.v.roll.is_some()),
-                "{:?} seed {seed}: missing hat rolls",
+                hats.windows(2)
+                    .any(|h| h[1] > h[0] && h[1].minus(h[0]).unwrap() <= Q::ratio::<1, 12>()),
+                "{:?} seed {seed}: no hat roll",
                 set.style
             );
-            assert_eq!(
-                s.parts().len(),
-                6,
-                "{:?} seed {seed}: expected all 6 roles",
-                set.style
-            );
-            let mut saw_backbeat = false;
-            let mut saw_drill_snare = false;
-            let mut saw_drill_slide = false;
-            for sec in &s.chart.sections {
-                if matches!(sec.name, "intro" | "breakdown" | "outro") {
-                    assert!(!sub.notes.iter().any(|n| sec.span.holds(n.at)));
-                    continue;
-                }
-                if sec.role != crate::score::Role::Hard {
-                    continue;
-                }
+            let arr = s.lift().unwrap();
+            let hook = arr.tracks.iter().find(|t| t.name == "hook").unwrap();
+            let crate::line::Line::Notes(_, voices) = &hook.music else {
+                panic!("the hook is no line")
+            };
+            let mut hooks = 0;
+            for sec in s.chart.sections.iter().filter(|x| x.name == "hook") {
+                hooks += 1;
                 for b in sec.span.from().floor()..sec.span.to().floor() {
-                    let backbeat = |step, drum| {
+                    assert!(
                         kit.notes
                             .iter()
-                            .any(|n| n.at == Q::sixteenths(b * 16 + step) && n.v.drum == drum)
-                    };
-                    if backbeat(8, Drum::Snare) && backbeat(8, Drum::Clap) {
-                        saw_backbeat = true;
-                    }
-                    if set.style == Style::UkDrill {
-                        if backbeat(14, Drum::Snare) {
-                            saw_drill_snare = true;
-                        }
-                        if sub.notes.iter().any(|n| {
-                            n.at.floor() == b
-                                && n.v.glide.is_some_and(|g| {
-                                    g.start() < g.end() && (g.to() - g.from()).abs() >= 5.0
-                                })
-                        }) {
-                            saw_drill_slide = true;
-                        }
-                    }
+                            .any(|n| n.at == Q::sixteenths(b * 16 + 8) && n.v.drum == Drum::Clap),
+                        "{:?} seed {seed}: no clap on three in bar {b}",
+                        set.style
+                    );
                 }
+                let sounded: f64 = voices[0]
+                    .iter()
+                    .filter(|n| sec.span.holds(n.at))
+                    .map(|n| n.len.to_f64())
+                    .sum();
+                let whole = sec.span.len().unwrap().to_f64();
+                assert!(
+                    sounded <= 0.6 * whole,
+                    "{:?} seed {seed}: the hook sounds {sounded:.2} of {whole} bars",
+                    set.style
+                );
             }
-            assert!(saw_backbeat, "{:?} seed {seed}: missing half-time backbeat", set.style);
-            if set.style == Style::UkDrill {
-                assert!(saw_drill_snare, "seed {seed}: missing UK drill syncopated snare");
-                assert!(saw_drill_slide, "seed {seed}: missing UK drill 808 slide");
-            }
+            assert!(hooks >= 2, "{:?} seed {seed}: one hook", set.style);
         }
+        assert!(saw_slide, "{:?}: no 808 slide in four seeds", set.style);
     }
 }
 
@@ -1868,13 +1867,9 @@ fn dubstep_styles_move_on_the_beat_and_leave_room_for_the_sub() {
 }
 
 #[test]
-fn a_drill_slide_and_hat_fill_allocate_nothing_in_the_mixer() {
+fn a_slide_and_hat_roll_allocate_nothing_in_the_mixer() {
     use assert_no_alloc::{assert_no_alloc, violation_count};
-    let set = TrapSettings {
-        style: crate::trap::Style::UkDrill,
-        ..TrapSettings::default()
-    };
-    let s = trap(&Takes::of(1), &set).unwrap();
+    let s = trap(&Takes::of(1), &TrapSettings::default()).unwrap();
     let song = lower(&s).unwrap();
     let (a, _) = span_of(&s, "verse").unwrap();
     let frame = |bar| measure::frame(bar, s.chart.bpm.get(), RATE as f32);
@@ -2495,7 +2490,7 @@ fn acoustic_kit_parts_stand_in_kit_air_and_machines_do_not() {
             "dubstep {style:?} machine kit must not add KitAir"
         );
     }
-    for style in [TrapStyle::Atlanta, TrapStyle::Rage] {
+    for style in [TrapStyle::Haunted, TrapStyle::Rage] {
         let s = trap(
             &Takes::of(1),
             &TrapSettings {
@@ -2620,18 +2615,19 @@ fn trap_thall_and_dubstep_are_full_length_six_role_and_develop() {
         assert_eq!(
             active_tracks,
             6,
-            "{name}: expected all 6 active role tracks, got {active_tracks}"
+            "{name}: expected six active tracks, got {active_tracks}"
         );
+        // (What a lifted part's role is called follows its instrument: a
+        // hook on a piano reads as chords. Four are always told apart.)
         let roles: std::collections::BTreeSet<_> = arr
             .tracks
             .iter()
             .filter(|t| t.music.count() > 0)
             .map(|t| t.role as u8)
             .collect();
-        assert_eq!(
-            roles.len(),
-            6,
-            "{name}: expected all 6 distinct lifted roles, got {roles:?}"
+        assert!(
+            roles.len() >= 4,
+            "{name}: expected at least four lifted roles, got {roles:?}"
         );
 
         let hard: Vec<_> = s_mid

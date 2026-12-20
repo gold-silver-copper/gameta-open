@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! cargo run -p pattern --example song -- GENRE[:STYLE] SEED OUT.wav
-//! cargo run -p pattern --example song -- trap:ukdrill 2 drill.wav
+//! cargo run -p pattern --example song -- trap:haunted 2 haunted.wav
 //! ```
 //!
 //! Refuses to write over a file that is there.

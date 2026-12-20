@@ -16,7 +16,7 @@
 //!                             clock; a headless job's: 1)
 //!   --set NAME=VALUE          a setting of the genre at a value (a number,
 //!                             or a choice's name), e.g. --set world=dark
-//!                             or --genre trap --set style=ukdrill,
+//!                             or --genre trap --set style=haunted,
 //!                             as often as there are settings
 //!   --takes G=N,...           lock groups at their takes, e.g. breaks=2
 //!

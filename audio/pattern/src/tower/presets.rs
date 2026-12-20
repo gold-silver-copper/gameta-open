@@ -182,7 +182,7 @@ impl Palette {
 }
 
 impl Sound {
-    fn seat(self, band: Band, role: Kind, out: Strip, seed: u64) -> Band {
+    pub(crate) fn seat(self, band: Band, role: Kind, out: Strip, seed: u64) -> Band {
         use Sound::*;
         use instruments::node::synth;
         macro_rules! row {
@@ -297,6 +297,13 @@ impl Sound {
                 node::Hands::new(instruments::Played::Koto),
                 Some(node::Hands::PITCH)
             ),
+            Wood(p) => row!(
+                p.name,
+                node::Woodwind::new(p),
+                Some(node::Woodwind::PITCH)
+            ),
+            Nylon => row!("nylon guitar", node::Nylon::new(), Some(node::Nylon::PITCH)),
+            Hand(p) => row!(p.name(), node::Hands::new(p), Some(node::Hands::PITCH)),
             Sitar => row!(
                 "sitar",
                 node::FmSynth::new(synth::SITAR),
