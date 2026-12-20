@@ -138,8 +138,8 @@ fn mix_seed(seed: u64, take: u32) -> u64 {
     x ^ (x >> 31)
 }
 
-fn default_band(spec: &GenreSpec, _seed: u64) -> Band {
-    spec.band.build()
+fn default_band(spec: &GenreSpec, seed: u64) -> Band {
+    spec.band.build_seeded(seed)
 }
 
 fn write_catalog(
