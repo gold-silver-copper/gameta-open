@@ -1106,6 +1106,13 @@ impl Guitar {
                         .find(|open| open * detune <= hz * 1.00001).unwrap_or(low)
                 };
             }
+            // Assign an independent scrape stream on first use, not by
+            // slot number (which depends on the song's voice budget).
+            // Like the wave, its state carries over between strokes.
+            if s.age == 0 {
+                let first = (clock as u32).wrapping_sub(1);
+                s.ks.pick_noise(self.seed.wrapping_add(first.wrapping_mul(7919)));
+            }
             (s.owner, s.base, s.released) = (owner, hz, false);
             s.hz = hz;
             s.target = hz;
@@ -1596,10 +1603,6 @@ impl Guitar {
                 Some(0) => {
                     s.wait = None;
                     s.open = 1.0;
-                    // The scrape belongs to the stroke, not the course or
-                    // the size of the voice pool. A tremolo continues it.
-                    let stroke = (s.age as u32).wrapping_sub(1);
-                    s.ks.pick_noise(self.seed.wrapping_add(stroke.wrapping_mul(7919)));
                     // (At the pitch its note's expression puts it, from the
                     // first sample.)
                     s.pushed = s.push;
