@@ -1,0 +1,18 @@
+[package]
+name = "tserkva"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "TSERKVA: a demoscene demo of the wooden churches of the Carpathians, raymarched timber, gold and snow to a prostopinije and trembita score (wgpu + winit + gameta audio)"
+
+[dependencies]
+bytemuck.workspace = true
+engine = { package = "stage", path = "../../engine/stage" }
+glam.workspace = true
+play.workspace = true
+score.workspace = true
+wgpu.workspace = true
+
+[lints]
+workspace = true

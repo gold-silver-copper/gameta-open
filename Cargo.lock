@@ -916,15 +916,20 @@ dependencies = [
  "bytemuck",
  "deeptime",
  "ephemeris",
+ "futhark",
+ "galdr",
  "glam",
  "inside",
  "live",
  "mapdemo",
  "metropolis",
  "png",
+ "pysanka",
+ "rushnyk",
  "signal",
  "skywatch",
  "stage",
+ "tserkva",
  "voyagers",
  "watershed",
  "weather",
@@ -1375,6 +1380,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "futhark"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1407,6 +1424,18 @@ dependencies = [
  "mixer",
  "play",
  "song",
+]
+
+[[package]]
+name = "galdr"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
 ]
 
 [[package]]
@@ -3330,6 +3359,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pysanka"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
+
+[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3618,6 +3659,18 @@ checksum = "342e1478a6e1c839e7405033eabfdc954d4d5dabd39f34e83420a43a95acfb04"
 [[package]]
 name = "rules"
 version = "0.1.0"
+
+[[package]]
+name = "rushnyk"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
 
 [[package]]
 name = "rustc-hash"
@@ -4440,6 +4493,18 @@ name = "tracing-core"
 version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
+
+[[package]]
+name = "tserkva"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
 
 [[package]]
 name = "ttf-parser"

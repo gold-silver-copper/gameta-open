@@ -1,0 +1,18 @@
+[package]
+name = "futhark"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "FUTHARK: a path-traced cycle for twenty-four runes and eleven voices"
+
+[dependencies]
+bytemuck.workspace = true
+engine = { package = "stage", path = "../../engine/stage" }
+glam.workspace = true
+play.workspace = true
+score.workspace = true
+wgpu.workspace = true
+
+[lints]
+workspace = true

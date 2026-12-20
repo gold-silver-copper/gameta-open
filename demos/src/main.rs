@@ -27,7 +27,7 @@ pub struct Demo {
     pub thumb: &'static [u8],
 }
 
-pub const DEMOS: [Demo; 13] = [
+pub const DEMOS: [Demo; 18] = [
     Demo {
         key: "skywatch",
         title: "SKYWATCH",
@@ -158,13 +158,63 @@ pub const DEMOS: [Demo; 13] = [
         smoke: engine::smoke::smoke::<journey::Journey>,
         thumb: include_bytes!("../assets/journey.png"),
     },
+    Demo {
+        key: "pysanka",
+        title: "PYSANKA",
+        pitch: "WAX AND DYE: CARPATHIAN EGG ORNAMENTATION",
+        length: "3:12",
+        screen: engine::screen::<pysanka::Pysanka>,
+        run: engine::run_args::<pysanka::Pysanka>,
+        smoke: engine::smoke::smoke::<pysanka::Pysanka>,
+        thumb: include_bytes!("../assets/pysanka.png"),
+    },
+    Demo {
+        key: "rushnyk",
+        title: "RUSHNYK",
+        pitch: "THREAD AND LOOM: CARPATHIAN CROSS-STITCH AND WEAVING",
+        length: "3:12",
+        screen: engine::screen::<rushnyk::Rushnyk>,
+        run: engine::run_args::<rushnyk::Rushnyk>,
+        smoke: engine::smoke::smoke::<rushnyk::Rushnyk>,
+        thumb: include_bytes!("../assets/rushnyk.png"),
+    },
+    Demo {
+        key: "tserkva",
+        title: "TSERKVA",
+        pitch: "TIMBER AND GOLD: WOODEN CHURCHES OF THE CARPATHIANS",
+        length: "3:20",
+        screen: engine::screen::<tserkva::Tserkva>,
+        run: engine::run_args::<tserkva::Tserkva>,
+        smoke: engine::smoke::smoke::<tserkva::Tserkva>,
+        thumb: include_bytes!("../assets/tserkva.png"),
+    },
+    Demo {
+        key: "futhark",
+        title: "FUTHARK",
+        pitch: "PATH-TRACED BASALT: THE TWENTY-FOUR ELDER RUNES",
+        length: "3:20",
+        screen: engine::screen::<futhark::Futhark>,
+        run: engine::run_args::<futhark::Futhark>,
+        smoke: engine::smoke::smoke::<futhark::Futhark>,
+        thumb: include_bytes!("../assets/futhark.png"),
+    },
+    Demo {
+        key: "galdr",
+        title: "GALDR",
+        pitch: "PATH-TRACED RUNIC STAVES AND BIFROST CAUSTICS",
+        length: "3:20",
+        screen: engine::screen::<galdr::Galdr>,
+        run: engine::run_args::<galdr::Galdr>,
+        smoke: engine::smoke::smoke::<galdr::Galdr>,
+        thumb: include_bytes!("../assets/galdr.png"),
+    },
 ];
 
 fn usage() {
     println!(
         "demos                  open the menu\n\
          demos smoke NAME       render one screen headless and check it (--list names them)\n\
-         demos NAME [ARGS...]   play one demo (NAME: skywatch, meridian, abyss, ephemeris, metropolis, deeptime, inside, live, watershed, voyagers, signal, weather, journey);\n\
+         demos NAME [ARGS...]   play one demo (NAME: skywatch, meridian, abyss, ephemeris, metropolis, deeptime, inside, live, watershed, voyagers, signal, weather, journey, pysanka, rushnyk, tserkva, futhark, galdr);\n\
                                 ARGS go to the demo (try `demos meridian --help`)\n\n\
          menu keys: arrows or 1-9 choose, enter play, a play all, f fullscreen, esc quit\n\
          in a demo: esc back to the menu, q quit"
