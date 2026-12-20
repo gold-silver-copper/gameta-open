@@ -146,6 +146,21 @@ fn transition(from: f32, to: f32, legato: bool) {
     println!("{from}->{to} legato={legato}: {strings} strings, 30 ms RMS {:.4}, attack 3-8 kHz {:.1} dB", rms(&x), 10.0*top.iter().sum::<f32>().log10());
 }
 
+// The same two notes in either order, immediately after a high position.
+fn chord() {
+    for order in [[34.0, 35.0], [35.0, 34.0]] {
+        let mut g = Guitar::for_node(RATE, PATCH, dsp::hz(30.0), 7, 8);
+        g.start(1, Touch::Picked, (dsp::hz(34.0), 0.9), 48_000, false, 0);
+        hear(&mut g, 4800);
+        g.release(1);
+        for (i, pitch) in order.into_iter().enumerate() {
+            g.start(2 + i as u64, Touch::Picked, (dsp::hz(pitch), 0.9), 48_000, false, 0);
+        }
+        hear(&mut g, 1440);
+        println!("adjacent dyad {order:?} steals {}", g.steals());
+    }
+}
+
 fn main() {
     for pulse in [true, false] {
         for hardness in [0.2, 0.9] {
@@ -161,4 +176,5 @@ fn main() {
     }
     bend();
     moving_taps();
+    chord();
 }
