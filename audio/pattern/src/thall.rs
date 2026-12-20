@@ -737,7 +737,7 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
     let mut marks = Vec::new();
     let snare_on_three = shift(
         Q::ratio::<1, 2>(),
-        seq(vec![Pat::Pure((Drum::Snare, 1.0)), Pat::Silence]),
+        seq(vec![Pat::Pure((Drum::Snare, 0.96)), Pat::Silence]),
     );
     for (k, s) in secs.iter().enumerate() {
         let start = s.span.from();
