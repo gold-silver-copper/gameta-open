@@ -227,24 +227,36 @@ fn matrix<G: Group>(name: &str, seed: u64, source: Score<G>) {
 }
 
 #[test]
-fn matrix_strings() {
-    for seed in 1..=2 {
-        matrix(
-            "thall",
-            seed,
-            crate::thall::thall(&Takes::of(seed), &Default::default()).unwrap(),
-        );
-    }
+fn matrix_strings_one() {
+    matrix(
+        "thall",
+        1,
+        crate::thall::thall(&Takes::of(1), &Default::default()).unwrap(),
+    );
 }
 #[test]
-fn matrix_rolls() {
-    for seed in 1..=2 {
-        matrix(
-            "trap",
-            seed,
-            crate::trap::trap(&Takes::of(seed), &Default::default()).unwrap(),
-        );
-    }
+fn matrix_strings_two() {
+    matrix(
+        "thall",
+        2,
+        crate::thall::thall(&Takes::of(2), &Default::default()).unwrap(),
+    );
+}
+#[test]
+fn matrix_rolls_one() {
+    matrix(
+        "trap",
+        1,
+        crate::trap::trap(&Takes::of(1), &Default::default()).unwrap(),
+    );
+}
+#[test]
+fn matrix_rolls_two() {
+    matrix(
+        "trap",
+        2,
+        crate::trap::trap(&Takes::of(2), &Default::default()).unwrap(),
+    );
 }
 #[test]
 fn matrix_growl_one() {

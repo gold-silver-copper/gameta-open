@@ -415,13 +415,16 @@ mod tests {
     }
 
     #[test]
-    fn chamber_thall_and_classical_trap_perform_and_render() {
+    fn chamber_thall_performs_and_renders() {
         let thall_arr = crate::thall::thall(&Takes::of(1), &Default::default())
             .unwrap()
             .lift()
             .unwrap();
         verify_chamber_cross("chamber thall", &thall_arr);
+    }
 
+    #[test]
+    fn classical_trap_performs_and_renders() {
         let trap_arr = crate::trap::trap(&Takes::of(1), &Default::default())
             .unwrap()
             .lift()
