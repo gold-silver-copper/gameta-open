@@ -113,6 +113,10 @@ pub trait Player: Send + Sync {
     fn name(&self) -> &'static str;
     fn role(&self) -> Role;
     fn polyphony(&self) -> Option<usize>;
+    /// The colour chair can contain both pitched parts and noise sweeps.
+    fn accepts(&self, music: &Line) -> bool {
+        !matches!(music, Line::Sweeps(_))
+    }
     fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused>;
 }
 
@@ -222,7 +226,10 @@ impl Band {
         let mut report = Report::new(t.name, t.role);
         report.given = t.music.count();
         let mut parts = Vec::new();
-        let mut seats = self.seats.iter().filter(|s| s.player.role() == t.role);
+        let mut seats = self
+            .seats
+            .iter()
+            .filter(|s| s.player.role() == t.role && s.player.accepts(&t.music));
         let out = |s: &Seat| {
             source
                 .and_then(output)

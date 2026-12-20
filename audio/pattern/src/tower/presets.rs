@@ -77,6 +77,15 @@ pub fn electronic() -> Band {
         .seat(pad(Lead, "lead"), strip(-6.0, Some(-9.0)))
         .seat(pad(Pad, "pad"), strip(-9.0, Some(-10.0)))
         .seat(pad(Colour, "colour"), strip(-10.0, Some(-8.0)))
+        .seat(
+            ListedPlayer {
+                role: Colour,
+                name: "sweep",
+                recipe: node::Riser::new(node::riser::NOISE),
+                pitch: Some(node::Riser::PITCH),
+            },
+            strip(-14.0, Some(-10.0)),
+        )
 }
 
 pub fn eight_oh_eight() -> Band {

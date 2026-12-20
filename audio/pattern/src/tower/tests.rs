@@ -324,3 +324,38 @@ fn the_mouth_follows_the_plan_and_the_next_attack() {
     assert!(loud.fold.points()[0].1 > quiet.fold.points()[0].1);
     assert!(loud.throat.points()[0].1 > quiet.throat.points()[0].1);
 }
+
+#[test]
+fn sweeps_keep_both_endpoints_and_direction_or_are_reported() {
+    use crate::line::Sweep;
+    let sweeps = Line::Sweeps(
+        [(250.0, 10000.0), (10000.0, 250.0)]
+            .into_iter()
+            .enumerate()
+            .map(|(i, (from_hz, to_hz))| Placed {
+                at: Q::bars(i as i64),
+                len: Q::BAR,
+                v: Sweep {
+                    from_hz,
+                    to_hz,
+                    vel: Vel::pct::<70>(),
+                },
+            })
+            .collect(),
+    );
+    let arr = Arrangement {
+        plan: plan(&[Role::Lift, Role::Hard], 2).unwrap(),
+        tracks: vec![Track::new("wash", sweeps.clone())],
+    };
+    let (score, reports) = electronic().perform(&arr).unwrap();
+    assert_eq!(reports[0].given, 2);
+    assert!(reports[0].missed.is_empty());
+    assert_eq!(score.lift().unwrap().tracks[0].music, sweeps);
+    let audio = crate::measure::render(&score, 0.0).unwrap();
+    assert!(audio.iter().all(|v| v.is_finite()) && audio.iter().any(|v| v.abs() > 1e-4));
+    let (_, reports) = electric().perform(&arr).unwrap();
+    assert_eq!(
+        reports[0].missed,
+        vec![(0, Reason::NoSeat), (1, Reason::NoSeat)]
+    );
+}

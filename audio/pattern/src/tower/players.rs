@@ -131,8 +131,53 @@ impl<K: Listed> Player for ListedPlayer<K> {
     fn polyphony(&self) -> Option<usize> {
         self.recipe.polyphony()
     }
+    fn accepts(&self, music: &Line) -> bool {
+        matches!(music, Line::Sweeps(_)) == (&self.recipe as &dyn std::any::Any).is::<node::Riser>()
+    }
     fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::new(self.name, self.role);
+        if let (Line::Sweeps(sweeps), Some(recipe)) = (
+            music,
+            (&self.recipe as &dyn std::any::Any).downcast_ref::<node::Riser>(),
+        ) {
+            let mut notes = Vec::new();
+            report.given = sweeps.len();
+            for (i, n) in sweeps.iter().enumerate() {
+                let (a, b) = (n.v.from_hz, n.v.to_hz);
+                let (low, high, way) = if a < b {
+                    (a, b, node::Way::Up)
+                } else {
+                    (b, a, node::Way::Down)
+                };
+                let hit = node::Sweep { low, high, way };
+                if recipe.plays(&hit) {
+                    notes.push(Placed {
+                        at: n.at,
+                        len: n.len,
+                        v: Sounding {
+                            hit,
+                            vel: n.v.vel,
+                            glide: None,
+                        },
+                    });
+                } else {
+                    report.missed.push((i, Reason::NoHit));
+                }
+            }
+            let voice = Voiced {
+                recipe: *recipe,
+                notes,
+                pitch: Some(node::Riser::PITCH),
+                levels: Vec::new(),
+            };
+            return Ok((
+                Part::Voiced {
+                    voice: Box::new(voice),
+                    out,
+                },
+                report,
+            ));
+        }
         let notes = play(&self.recipe, music, self.pitch.is_some(), true, &mut report)?
             .into_iter()
             .map(|(n, _)| n)
