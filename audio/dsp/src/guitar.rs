@@ -1008,6 +1008,44 @@ impl Guitar {
         }).map(|(i, _)| i)
     }
 
+    /// A later note of this strum may need the only course that the hand
+    /// chose for an earlier one. Follow an augmenting path through the
+    /// *pending* fingers, never through a note already sounding. Move the
+    /// appointments, not the physical strings or their waves. The visited
+    /// set bounds recursion to the neck (two takes, octave courses too).
+    fn make_room(
+        &mut self,
+        take: usize,
+        over: bool,
+        hz: f32,
+        seen: &mut [bool; 4 * STRINGS],
+    ) -> Option<usize> {
+        let detune = self.tuned(take, 1.0);
+        for i in (0..self.slots.len()).rev() {
+            let s = self.slots.get(i)?;
+            let open = detune * s.nut;
+            if s.take != take || s.over != over || hz < 0.99999 * open || hz > 4.0001 * open {
+                continue;
+            }
+            if std::mem::replace(seen.get_mut(i)?, true) {
+                continue;
+            }
+            if !s.held() {
+                return Some(i);
+            }
+            if s.nth.is_some()
+                && let Some(j) = self.make_room(take, over, s.base, seen)
+                && let Ok([a, b]) = self.slots.get_disjoint_mut([i, j])
+            {
+                std::mem::swap(a, b);
+                std::mem::swap(&mut a.ks, &mut b.ks);
+                std::mem::swap(&mut a.nut, &mut b.nut);
+                return Some(i);
+            }
+        }
+        None
+    }
+
     fn strike(
         &mut self,
         take: usize,
@@ -1024,9 +1062,18 @@ impl Guitar {
         // (a palm on the string would take it out), on the string under it.
         let node = self.node(hz, touch);
         let hz = hz / node.max(1) as f32;
-        let Some(i) = self.finger(take, over, hz) else {
+        let Some(mut i) = self.finger(take, over, hz) else {
             return;
         };
+        if !self.keys && self.chord > 1
+            && self.slots.get(i).is_some_and(|s| {
+                (s.target - hz).abs() > 0.01 * hz
+                    && (s.held() || hz > 4.0001 * self.tuned(take, s.nut))
+            })
+            && let Some(free) = self.make_room(take, over, hz, &mut [false; 4 * STRINGS])
+        {
+            i = free;
+        }
         // (A string still sounding another pitch, taken: a steal. One at
         // this pitch is picked again, as a hand does.)
         if let Some(s) = self.slots.get(i)

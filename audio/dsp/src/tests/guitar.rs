@@ -2154,3 +2154,24 @@ fn a_slow_bend_does_not_whistle_at_the_retune_rate() {
     let rate = f64::from(RATE) / 32.0;
     assert!(amplitude(rate).max(amplitude(-rate)) < 0.01 * amplitude(0.0));
 }
+
+#[test]
+fn a_playable_low_dyad_uses_both_courses_whatever_the_note_order() {
+    for order in [[34.0, 35.0], [35.0, 34.0]] {
+        let mut g = Guitar::for_node(RATE, PICKUP, hz(30.0), 7, 8);
+        // Approach the cluster from the fourth fret: the hand alone would
+        // prefer to reach for fret five rather than cross to the open B.
+        g.start(1, Touch::Picked, (hz(34.0), 0.9), 48_000, false, 0);
+        for _ in 0..4800 {
+            g.run_takes();
+        }
+        g.release(1);
+        for pitch in order {
+            g.start(pitch as u64, Touch::Picked, (hz(pitch), 0.9), 48_000, false, 0);
+        }
+        g.run_takes();
+        assert_eq!(g.held_by(0), Some(34));
+        assert_eq!(g.held_by(1), Some(35));
+        assert_eq!(g.steals(), 0);
+    }
+}
