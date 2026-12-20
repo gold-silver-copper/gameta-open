@@ -7,7 +7,7 @@
 //! the left and the controls and the voices at the right; a narrower one
 //! shows them a pane at a time.
 
-use super::decks::TapeAt;
+use super::decks::{LaneAt, TapeAt};
 use super::pick::Row;
 use super::tracker::Grid;
 use super::{Act, Fader, Layout as Shown, Mode, Tab, View, listen};
@@ -38,6 +38,11 @@ pub const KICK: u32 = 0xff5a36;
 
 /// The fewest columns that show the side panel beside the decks.
 pub const WIDE: u16 = 120;
+/// Fixed rows reserved for the steer controls in wide cockpit so voices stay
+/// at the exact same rectangle regardless of how many settings a genre has.
+const STEER_ROWS: u16 = 17;
+/// Minimum body height for showing Steer and Voices stacked in wide cockpit.
+const WIDE_SPLIT_H: u16 = 26;
 
 /// A deck's colour, by its place among the tapes.
 pub fn deck_rgb(d: usize) -> u32 {
@@ -217,14 +222,185 @@ pub struct VoiceAt {
 
 /// Where the last frame put everything: what a click lands on (the last
 /// laid out first) and what is drawn in pixels.
+/// The screen's main panel rectangles as the last frame laid them out.
+/// Computed purely from `(area, layout, tab, foot_h)` with no access to
+/// genre, tapes, settings, or parts — so every genre gets the exact same
+/// panels at the exact same rectangles.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Panels {
+    pub head: Rect,
+    pub form: Rect,
+    pub tabs: Rect,
+    pub why: Rect,
+    pub foot: Rect,
+    pub decks: Option<Rect>,
+    pub legend: Option<Rect>,
+    pub script: Option<Rect>,
+    pub steer: Option<Rect>,
+    pub voices: Option<Rect>,
+    pub tracker: Option<Rect>,
+}
+
+impl Panels {
+    /// Compute all panel rectangles and cockpit pane tabs purely from screen
+    /// geometry and active layout/tab.
+    pub(super) fn compute(
+        area: Rect,
+        layout: Shown,
+        tab: Tab,
+        foot_h: u16,
+    ) -> (Panels, Vec<Tab>, Option<Rect>, Option<Rect>) {
+        let head_h = if area.height >= 24 { 2 } else { 1 };
+        let strip = match area.height {
+            0..20 => 0,
+            20..24 => 1,
+            24..30 => 2,
+            30..44 => 3,
+            _ => 4,
+        };
+        let [head, form, tabs, why, body, foot] = Layout::vertical([
+            Constraint::Length(head_h),
+            Constraint::Length(2),
+            Constraint::Length(1),
+            Constraint::Length(strip),
+            Constraint::Min(0),
+            Constraint::Length(foot_h),
+        ])
+        .areas(area);
+        let panes = match (body.width >= WIDE, body.height >= WIDE_SPLIT_H) {
+            (false, _) => Tab::ALL.to_vec(),
+            (true, false) => vec![Tab::Steer, Tab::Voices],
+            (true, true) => Vec::new(),
+        };
+        let mut p = Panels {
+            head,
+            form,
+            tabs,
+            why,
+            foot,
+            decks: None,
+            legend: None,
+            script: None,
+            steer: None,
+            voices: None,
+            tracker: None,
+        };
+        let mut side_panel = None;
+        let mut side_tabs = None;
+        let split_decks_pane = |r: Rect, p: &mut Panels| {
+            let legend_h = if r.height >= 34 { 2 } else { 0 };
+            let body_h = r.height.saturating_sub(legend_h);
+            let max_decks = body_h.saturating_sub(4).max(1);
+            let decks_h = (body_h * 2 / 5).max(4.min(max_decks)).min(max_decks);
+            let [decks_r, legend_r, script_r] = Layout::vertical([
+                Constraint::Length(decks_h),
+                Constraint::Length(legend_h),
+                Constraint::Min(0),
+            ])
+            .areas(r);
+            p.decks = Some(decks_r);
+            p.legend = (legend_h > 0).then_some(legend_r);
+            p.script = Some(script_r);
+        };
+        match layout {
+            Shown::Cockpit => {
+                if body.width >= WIDE {
+                    let side_w = (body.width * 2 / 5).clamp(50, 72);
+                    let [main, _, side] = Layout::horizontal([
+                        Constraint::Min(0),
+                        Constraint::Length(1),
+                        Constraint::Length(side_w),
+                    ])
+                    .areas(body);
+                    split_decks_pane(main, &mut p);
+                    side_panel = Some(side);
+                    let inner = side.inner_x(1);
+                    if panes.is_empty() {
+                        let max_steer = inner.height.saturating_sub(10).max(1);
+                        let steer_h = STEER_ROWS.min(max_steer);
+                        let [steer, _, voices] = Layout::vertical([
+                            Constraint::Length(steer_h),
+                            Constraint::Length(1),
+                            Constraint::Min(0),
+                        ])
+                        .areas(inner);
+                        p.steer = Some(steer);
+                        p.voices = Some(voices);
+                    } else {
+                        let [st, sb] = Layout::vertical([
+                            Constraint::Length(1),
+                            Constraint::Min(0),
+                        ])
+                        .areas(inner);
+                        side_tabs = Some(st);
+                        match tab {
+                            Tab::Voices => p.voices = Some(sb),
+                            Tab::Script | Tab::Steer => p.steer = Some(sb),
+                        }
+                    }
+                } else {
+                    match tab {
+                        Tab::Script => split_decks_pane(body, &mut p),
+                        Tab::Steer => {
+                            let steer_h = STEER_ROWS.min(body.height);
+                            let [steer, rest] = Layout::vertical([
+                                Constraint::Length(steer_h),
+                                Constraint::Min(0),
+                            ])
+                            .areas(body);
+                            p.steer = Some(steer);
+                            let leg = rest.inner_top(1);
+                            p.legend = (leg.height > 0).then_some(leg);
+                        }
+                        Tab::Voices => p.voices = Some(body),
+                    }
+                }
+            }
+            Shown::Tracker => {
+                p.tracker = Some(body);
+            }
+            Shown::Decks => {
+                let (decks, scopes) = match body.width >= WIDE {
+                    true => {
+                        let [decks, _, scopes] = Layout::horizontal([
+                            Constraint::Ratio(3, 5),
+                            Constraint::Length(1),
+                            Constraint::Min(0),
+                        ])
+                        .areas(body);
+                        (decks, scopes)
+                    }
+                    false => {
+                        let half = body.height / 2;
+                        let below = (body.height * 2 / 5).max(8.min(half)).min(half);
+                        let [decks, scopes] = Layout::vertical([
+                            Constraint::Min(0),
+                            Constraint::Length(below),
+                        ])
+                        .areas(body);
+                        (decks, scopes)
+                    }
+                };
+                p.decks = Some(decks);
+                p.voices = Some(scopes);
+            }
+        }
+        (p, panes, side_panel, side_tabs)
+    }
+}
+
 #[derive(Default)]
 pub struct Laid {
     pub hits: Vec<(Rect, Act)>,
     /// Grounds a step lighter than the window's.
     pub panels: Vec<Rect>,
+    /// Named panel rectangles for layout-parity invariants.
+    pub panels_at: Panels,
     /// The form's two rows.
     pub form: Option<Rect>,
     pub tapes: Vec<TapeAt>,
+    /// Non-tape principal part lanes in the decks area.
+    pub lanes: Vec<LaneAt>,
     pub tracker: Option<Grid>,
     pub script: Vec<BarAt>,
     /// The row over the voices where the two bars' moves are.
@@ -310,85 +486,69 @@ impl View {
         }
         let head = self.head(area.width);
         let help = self.help_lines(area.width);
-        let strip = match area.height {
-            0..20 => 0,
-            20..24 => 1,
-            24..30 => 2,
-            30..44 => 3,
-            _ => 4,
-        };
-        let [head_at, form, tabs, why, body, foot] = Layout::vertical([
-            Constraint::Length(head.len().min(2) as u16),
-            Constraint::Length(2),
-            Constraint::Length(1),
-            Constraint::Length(strip),
-            Constraint::Min(0),
-            Constraint::Length(help.len().min(2) as u16),
-        ])
-        .areas(area);
+        let (panels, panes, side_panel, side_tabs) =
+            Panels::compute(area, self.layout, self.tab, help.len().min(2) as u16);
+        laid.panels_at = panels.clone();
+        laid.panes = panes;
         let buf = f.buffer_mut();
-        for (y, line) in (head_at.y..head_at.bottom()).zip(&head) {
+        for (y, line) in (panels.head.y..panels.head.bottom()).zip(&head) {
             buf.set_line(area.x, y, line, area.width);
         }
-        for (y, line) in (foot.y..foot.bottom()).zip(&help) {
+        for (y, line) in (panels.foot.y..panels.foot.bottom()).zip(&help) {
             buf.set_line(area.x, y, line, area.width);
         }
-        self.form(buf, form, &mut laid);
-        self.why_strip(buf, why);
-        laid.panes = self.panes(body);
+        self.form(buf, panels.form, &mut laid);
+        self.why_strip(buf, panels.why);
         match self.layout {
-            Shown::Cockpit => self.cockpit(buf, body, &mut laid),
-            Shown::Tracker => self.tracker(buf, body, &mut laid),
-            Shown::Decks => self.decks_view(buf, body, &mut laid),
+            Shown::Cockpit => self.cockpit(buf, &panels, side_panel, side_tabs, &mut laid),
+            Shown::Tracker => {
+                if let Some(tr) = panels.tracker {
+                    self.tracker(buf, tr, &mut laid);
+                }
+            }
+            Shown::Decks => {
+                if let (Some(decks), Some(scopes)) = (panels.decks, panels.voices) {
+                    self.decks_view(buf, decks, scopes, &mut laid);
+                }
+            }
         }
-        self.tabs(buf, tabs, &mut laid);
+        self.tabs(buf, panels.tabs, &mut laid);
         if self.picker().is_some() {
             self.dialog(buf, area, &mut laid);
         }
         laid
     }
 
-    /// The rows the controls take: the transport, the seed, the volume,
-    /// the genre, the locks and each setting, and what is said under them.
-    fn controls_rows(&self) -> u16 {
-        10 + self.tune.fields().len() as u16
-    }
-
-    /// The panes the cockpit shows one at a time in `body`: all three in
-    /// a narrow window; in a wide one the two of its side, where that is
-    /// too low for both; else none.
-    fn panes(&self, body: Rect) -> Vec<Tab> {
-        let voices = self.sheet.parts.len() as u16;
-        let both = body.height >= self.controls_rows() + voices + 2;
-        match (body.width >= WIDE, both) {
-            (false, _) => Tab::ALL.to_vec(),
-            (true, false) => vec![Tab::Steer, Tab::Voices],
-            (true, true) => Vec::new(),
+    /// The cockpit: renders each panel into the precomputed rectangles from
+    /// [`Panels::compute`].
+    fn cockpit(
+        &self,
+        buf: &mut Buffer,
+        panels: &Panels,
+        side_panel: Option<Rect>,
+        side_tabs: Option<Rect>,
+        laid: &mut Laid,
+    ) {
+        if let Some(decks) = panels.decks {
+            self.decks_strip(buf, decks, laid);
         }
-    }
-
-    /// The cockpit: the decks and the script beside the controls and the
-    /// voices, or (in a narrow window) one of its panes.
-    fn cockpit(&mut self, buf: &mut Buffer, body: Rect, laid: &mut Laid) {
-        if body.width >= WIDE {
-            let side = (body.width * 2 / 5).clamp(50, 72);
-            let [main, _, side] = Layout::horizontal([
-                Constraint::Min(0),
-                Constraint::Length(1),
-                Constraint::Length(side),
-            ])
-            .areas(body);
-            self.decks_pane(buf, main, laid);
-            self.side(buf, side, laid);
-            return;
+        if let Some(legend) = panels.legend {
+            self.legend(buf, legend);
         }
-        match self.tab {
-            Tab::Script => self.decks_pane(buf, body, laid),
-            Tab::Steer => {
-                let rest = self.controls(buf, body, laid);
-                self.legend(buf, rest.inner_top(1));
-            }
-            Tab::Voices => self.voices(buf, body, false, laid),
+        if let Some(script) = panels.script {
+            self.script(buf, script, laid);
+        }
+        if let Some(side) = side_panel {
+            laid.panels.push(side);
+        }
+        if let Some(tabs) = side_tabs {
+            self.pane_tabs(buf, tabs, laid);
+        }
+        if let Some(steer) = panels.steer {
+            self.controls(buf, steer, laid);
+        }
+        if let Some(voices) = panels.voices {
+            self.voices(buf, voices, false, laid);
         }
     }
 
@@ -415,15 +575,30 @@ impl View {
                 format!("{} / {}", clock(seconds), clock(sheet.seconds())),
                 ink(TEXT),
             ),
-            tile("moves", sheet.moves.len().to_string()),
+            tile("parts", sheet.parts.len().to_string()),
+            tile("sections", sheet.sections.len().to_string()),
         ]);
-        // (What the writer drew that is a word or two: the long ones are
-        // in the score.)
-        let drawn = sheet
+        if !sheet.moves.is_empty() {
+            song.push(tile("moves", sheet.moves.len().to_string()));
+        }
+        // (What the writer drew that is a word or two; where a genre publishes
+        // none, show its chosen choice settings so the header stays uniform.)
+        let drawn: Vec<_> = sheet
             .drawn
             .iter()
-            .filter(|(_, v)| !v.is_empty() && v.len() <= 20);
-        song.extend(drawn.take(5).map(|(k, v)| tile(k, v.to_lowercase())));
+            .filter(|(_, v)| !v.is_empty() && v.len() <= 20)
+            .take(5)
+            .collect();
+        if !drawn.is_empty() {
+            song.extend(drawn.into_iter().map(|(k, v)| tile(k, v.to_lowercase())));
+        } else {
+            for (spec, v) in self.tune.fields() {
+                if matches!(spec.kind, Kind::Choice { .. }) {
+                    let name = genre::last(spec.path);
+                    song.push(tile(name, genre::shown(&spec, v).to_lowercase()));
+                }
+            }
+        }
         if !self.playing {
             song.push(item("PAUSED", bold(AMBER)));
         }
@@ -532,28 +707,6 @@ impl View {
         x
     }
 
-    /// The decks and the script: the tapes above, the keys to their
-    /// colours, and the script below.
-    fn decks_pane(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
-        let n = self.sheet.tapes.len() as u16;
-        // (The keys to the colours where there are rows for them: the
-        // tapes and the script come first.)
-        let keys = match r.height >= 34 {
-            true => self.legend_lines(r.width),
-            false => Vec::new(),
-        };
-        let left = r.height.saturating_sub(keys.len() as u16);
-        let each = (left * 2 / 5).checked_div(n).unwrap_or(0).clamp(1, 10);
-        let rest = self.tapes(buf, r, each, laid);
-        let mut y = rest.y;
-        for line in keys.iter().take(usize::from(rest.height)) {
-            buf.set_line(r.x, y, line, r.width);
-            y += 1;
-        }
-        let rest = Rect::new(r.x, y, r.width, r.bottom().saturating_sub(y));
-        self.script(buf, rest, laid);
-    }
-
     /// The keys to the colours, in `r` as far as it has rows.
     fn legend(&self, buf: &mut Buffer, r: Rect) {
         for (y, line) in (r.y..r.bottom()).zip(self.legend_lines(r.width)) {
@@ -561,8 +714,8 @@ impl View {
         }
     }
 
-    /// What a slice starts with, and the moves this song makes (the ones
-    /// in this bar lit).
+    /// Colour keys: slices and moves for tape songs; parts, drums and sections
+    /// for tapeless songs (current sounding items lit).
     fn legend_lines(&self, width: u16) -> Vec<Line<'static>> {
         let mut lines = Vec::new();
         if !self.sheet.tapes.is_empty() {
@@ -572,30 +725,76 @@ impl View {
                 item(format!("{letter} {word}"), ink(colour))
             }));
             lines.extend(flow(slices, width));
-        }
-        let mut kinds: Vec<(usize, &str)> = Vec::new();
-        for m in &self.sheet.moves {
-            let word = m.said.split(" (").next().unwrap_or("");
-            let word = word.split(" x").next().unwrap_or(word);
-            if !kinds.iter().any(|(k, _)| *k == m.kind) {
-                kinds.push((m.kind, word));
+            let mut kinds: Vec<(usize, &str)> = Vec::new();
+            for m in &self.sheet.moves {
+                let word = m.said.split(" (").next().unwrap_or("");
+                let word = word.split(" x").next().unwrap_or(word);
+                if !kinds.iter().any(|(k, _)| *k == m.kind) {
+                    kinds.push((m.kind, word));
+                }
             }
+            if !kinds.is_empty() {
+                let bar = f64::from(self.bar_now());
+                let now: Vec<usize> = (self.sheet.moves_in(bar, bar + 1.0))
+                    .map(|m| m.kind)
+                    .collect();
+                let mut moves = vec![item("MOVES", ink(DIM))];
+                moves.extend(kinds.iter().map(|(kind, word)| {
+                    let mut style = ink(move_rgb(*kind));
+                    if now.contains(kind) {
+                        style = style.add_modifier(Modifier::REVERSED);
+                    }
+                    item(*word, style)
+                }));
+                moves.push(item("(lit: in this bar)", ink(DIM)));
+                lines.extend(flow(moves, width));
+            }
+            return lines;
         }
-        if !kinds.is_empty() {
-            let bar = f64::from(self.bar_now());
-            let now: Vec<usize> = (self.sheet.moves_in(bar, bar + 1.0))
-                .map(|m| m.kind)
-                .collect();
-            let mut moves = vec![item("MOVES", ink(DIM))];
-            moves.extend(kinds.iter().map(|(kind, word)| {
-                let mut style = ink(move_rgb(*kind));
-                if now.contains(kind) {
+        let rows = self.voice_rows();
+        if !rows.is_empty() {
+            let mut parts = vec![item("PARTS", ink(DIM))];
+            for v in &rows {
+                let muted = self.muted.contains(&v.name);
+                let mut style = ink(if muted { LINE } else { v.colour });
+                if v.sounds && !muted {
                     style = style.add_modifier(Modifier::REVERSED);
                 }
-                item(*word, style)
-            }));
-            moves.push(item("(lit: in this bar)", ink(DIM)));
-            lines.extend(flow(moves, width));
+                parts.push(item(v.name, style));
+            }
+            if self.sheet.parts.iter().any(|p| p.kind == PartKind::Kit) {
+                parts.push(item("│", ink(LINE)));
+                for (d, word) in [
+                    (Drum::Kick, "kick"),
+                    (Drum::Snare, "snare"),
+                    (Drum::Hat, "hat"),
+                    (Drum::Crash, "crash"),
+                    (Drum::MidTom, "tom"),
+                ] {
+                    let (ch, col) = drum_look(d);
+                    parts.push(item(format!("{ch} {word}"), ink(col)));
+                }
+            }
+            lines.extend(flow(parts, width).into_iter().take(1));
+        }
+        let mut sec_names: Vec<&str> = Vec::new();
+        for s in &self.sheet.sections {
+            if !sec_names.contains(&s.name) {
+                sec_names.push(s.name);
+            }
+        }
+        if !sec_names.is_empty() {
+            let current = self.sheet.section(self.at()).map(|(_, s)| s.name);
+            let mut secs = vec![item("FORM ", ink(DIM))];
+            for name in sec_names {
+                let mut style = ink(section_rgb(name));
+                if current == Some(name) {
+                    style = style.add_modifier(Modifier::REVERSED);
+                }
+                secs.push(item(name, style));
+            }
+            secs.push(item("(lit: now)", ink(DIM)));
+            lines.extend(flow(secs, width).into_iter().take(1));
         }
         lines
     }
@@ -614,6 +813,10 @@ impl View {
     /// the band.
     fn script(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
         if r.height < 3 || r.width < 40 {
+            return;
+        }
+        if self.sheet.tapes.is_empty() && self.sheet.moves.is_empty() {
+            self.arrangement(buf, r, laid);
             return;
         }
         let sheet = &self.sheet;
@@ -700,9 +903,11 @@ impl View {
             } else if decks.is_empty() && lanes == 0 {
                 put(buf, (grid_x + 1, y), r.right(), "silence", ink(text));
             }
+            let area = Rect::new(r.x, y, r.width, h);
+            laid.hits.push((area, Act::Jump(bar)));
             laid.script.push(BarAt {
                 bar,
-                area: Rect::new(r.x, y, r.width, h),
+                area,
                 grid: Rect::new(grid_x, y, grid_w, h),
                 lanes: lanes as u16,
                 decks,
@@ -712,31 +917,158 @@ impl View {
         }
     }
 
-    /// The right of a wide window: the controls over the voices, or (when
-    /// they do not both fit) one at a time under two tabs.
-    fn side(&mut self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
-        laid.panels.push(r);
-        let r = r.inner_x(1);
-        if laid.panes.is_empty() {
-            let rest = self.controls(buf, r, laid);
-            self.voices(buf, rest.inner_top(1), false, laid);
+    /// Running account for songs without tape edit scripts: clickable section
+    /// list (current lit) over a bar-by-bar ledger of what enters and leaves,
+    /// chords, and each bar's multi-part note strip.
+    fn arrangement(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
+        let sheet = &self.sheet;
+        let bar_now = self.bar_now();
+        let label_w = if r.width >= 90 { 21 } else { 15 };
+        let grid_x = r.x + label_w + 2;
+        let grid_w = r.right().saturating_sub(grid_x);
+        let step_x = |along: f64| grid_x + (f64::from(grid_w) * along.clamp(0.0, 1.0)) as u16;
+        put(buf, (r.x, r.y), grid_x, "ARRANGEMENT", bold(ACCENT));
+        for beat in 0..4 {
+            let at = (step_x(f64::from(beat) / 4.0) + 1, r.y);
+            put(buf, at, r.right(), &format!("{}", beat + 1), ink(TEXT));
+        }
+        let mut y = r.y + 1;
+        // Section index strip (1-2 rows where room), keeping the current section visible.
+        if r.height >= 8 && !sheet.sections.is_empty() {
+            let cur_idx = sheet.section(self.at()).map_or(0, |(k, _)| k);
+            let max_rows = if r.height >= 14 { 2u16 } else { 1u16 };
+            let start = cur_idx.saturating_sub(4);
+            let mut sx = r.x;
+            let mut sy = y;
+            let end_y = y + max_rows;
+            for (k, sec) in sheet.sections.iter().enumerate().skip(start) {
+                let len = (sec.to - sec.from).round().max(1.0) as u32;
+                let tag = format!(" {} {} {}b ", k + 1, sec.name, len);
+                let w = tag.chars().count() as u16;
+                if sx > r.x && sx + w > r.right() {
+                    sy += 1;
+                    sx = r.x;
+                }
+                if sy >= end_y {
+                    break;
+                }
+                let col = section_rgb(sec.name);
+                let style = if k == cur_idx {
+                    bold(DARK).bg(c(col))
+                } else {
+                    ink(col)
+                };
+                let drawn_to = put(buf, (sx, sy), r.right(), &tag, style);
+                let hit_w = drawn_to.saturating_sub(sx).max(1);
+                laid.hits
+                    .push((Rect::new(sx, sy, hit_w, 1), Act::Jump(sec.from.round() as u32)));
+                sx = drawn_to + 1;
+            }
+            y = sy + 1;
+        }
+        let room = r.bottom().saturating_sub(y);
+        if room < 2 {
             return;
         }
-        let [tabs, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(r);
-        self.pane_tabs(buf, tabs, laid);
-        match self.tab {
-            Tab::Voices => self.voices(buf, body, false, laid),
-            Tab::Script | Tab::Steer => {
-                self.controls(buf, body, laid);
+        let mut first = bar_now - bar_now % 4;
+        while first < bar_now && (bar_now - first + 1) * 2 > u32::from(room) {
+            first += 1;
+        }
+        let voice_colours: Vec<(&'static str, u32)> = self
+            .voice_rows()
+            .into_iter()
+            .map(|v| (v.name, v.colour))
+            .collect();
+        let colour_of = |name: &str| {
+            voice_colours
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map_or(TEXT, |(_, col)| *col)
+        };
+        let total = self.length();
+        for bar in first..total {
+            let h = 2u16;
+            if y + h > r.bottom() {
+                break;
             }
+            let from = f64::from(bar);
+            let (now, past) = (bar == bar_now, bar < bar_now);
+            let text = match (now, past) {
+                (true, _) => TEXT,
+                (_, true) => LINE,
+                _ => DIM,
+            };
+            let section = sheet.section(from);
+            let name = section.map_or("", |(_, s)| s.name);
+            let said = format!("{:>3} {name}", bar + 1);
+            put(buf, (r.x + 1, y), grid_x - 2, &said, bold(text));
+            let within = section.map_or(String::new(), |(_, s)| {
+                format!("{:.0}/{:.0}", from - s.from + 1.0, s.to - s.from)
+            });
+            let chord = sheet.chords.get(bar as usize).map_or("", String::as_str);
+            let said = format!("    {within}  {chord}");
+            put(buf, (r.x + 1, y + 1), grid_x - 2, &said, ink(text));
+            let changes = sheet.bar_changes(bar);
+            let mut cx = grid_x + 1;
+            let starts_sec = section.is_some_and(|(_, s)| (from - s.from).abs() < 1e-9);
+            if starts_sec {
+                cx = put(
+                    buf,
+                    (cx, y),
+                    r.right(),
+                    &name.to_uppercase(),
+                    bold(section_rgb(name)),
+                ) + 1;
+            }
+            if !changes.entered.is_empty() || !changes.left.is_empty() {
+                for p in &changes.entered {
+                    let tag = format!("+{p}");
+                    cx = put(buf, (cx, y), r.right(), &tag, bold(colour_of(p))) + 1;
+                }
+                for p in &changes.left {
+                    let tag = format!("-{p}");
+                    cx = put(buf, (cx, y), r.right(), &tag, bold(AMBER)) + 1;
+                }
+            } else if changes.active.is_empty() {
+                put(buf, (cx, y), r.right(), "silence", ink(text));
+            } else {
+                for (i, p) in changes.active.iter().enumerate() {
+                    if i > 0 {
+                        cx = put(buf, (cx, y), r.right(), "·", ink(LINE)) + 1;
+                    }
+                    let style = if now {
+                        ink(colour_of(p))
+                    } else {
+                        ink(text)
+                    };
+                    cx = put(buf, (cx, y), r.right(), p, style) + 1;
+                }
+            }
+            let band = !changes.active.is_empty();
+            if band {
+                put(buf, (grid_x - 2, y + 1), grid_x, "*", ink(text));
+            }
+            let area = Rect::new(r.x, y, r.width, h);
+            laid.hits.push((area, Act::Jump(bar)));
+            laid.script.push(BarAt {
+                bar,
+                area,
+                grid: Rect::new(grid_x, y, grid_w, h),
+                lanes: 1,
+                decks: Vec::new(),
+                band,
+            });
+            y += h;
         }
     }
 
-    /// The controls, a row each; what is left of `r` under them. All of
-    /// them but the transport, the seed and the volume are read from the
-    /// genre: a button for each lock group it declares, a fader for each
-    /// number setting and a line that opens the list for each choice.
-    fn controls(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) -> Rect {
+    /// The controls in `r`: shared controls first in the same order for every
+    /// genre (transport, genre, seed, volume, locks), then canonically ordered
+    /// settings, then the status/deal footer.
+    fn controls(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
+        if r.height == 0 || r.width < 12 {
+            return;
+        }
         let w = r.width;
         let mut rows = (r.y..r.bottom()).map(|y| Rect::new(r.x, y, w, 1));
         let mut next = || rows.next().unwrap_or(Rect::new(r.x, r.bottom(), w, 0));
@@ -755,6 +1087,12 @@ impl View {
         button(buf, back, "prev [p]", false, Act::Prev, laid);
         button(buf, on, "next [n]", false, Act::Next, laid);
         button(buf, export, "export [e]", false, Act::Export, laid);
+        // The genre first among shared settings.
+        let row = next();
+        put(buf, (row.x, row.y), row.right(), "genre [g] [c]", ink(TEXT));
+        let at = Rect::new(row.x + 14, row.y, w.saturating_sub(14), 1);
+        let said = format!(" {} ▼", self.tune.genre().name());
+        choice_line(buf, at, &said, false, Act::Open(None), laid);
         // The seed: stepped, or typed (a click on it, or [s]).
         let row = next();
         let x = put(buf, (row.x, row.y), row.right(), "seed [s]   ", ink(TEXT));
@@ -799,12 +1137,6 @@ impl View {
             act,
             laid,
         );
-        // The genre: a line that opens the list.
-        let row = next();
-        put(buf, (row.x, row.y), row.right(), "genre [g] [c]", ink(TEXT));
-        let at = Rect::new(row.x + 14, row.y, w.saturating_sub(14), 1);
-        let said = format!(" {} ▼", self.tune.genre().name());
-        choice_line(buf, at, &said, false, Act::Open(None), laid);
         // Locks and takes: a button a group the genre declares.
         let row = next();
         let said = "HOLD what you like, then draw the rest again";
@@ -827,12 +1159,22 @@ impl View {
         let said = "[r] draw again what is not held";
         button(buf, again, said, false, Act::Regen, laid);
         button(buf, anew, "[0] from the seed", false, Act::Anew, laid);
-        // The genre's settings, each as its kind is shown.
+        // The genre's settings in canonical order, keeping the selected one in view.
         let row = next();
         let x = put(buf, (row.x, row.y), row.right(), "SETTINGS ", bold(ACCENT));
         let said = "[;] ['] choose, [[] []] move, enter: its list";
         put(buf, (x, row.y), row.right(), said, ink(DIM));
-        for (k, (spec, v)) in self.tune.fields().iter().enumerate() {
+        let fields = self.tune.fields();
+        let footer_rows = if r.height >= 10 { 2usize } else { 0 };
+        let slots = usize::from(r.height).saturating_sub(8 + footer_rows);
+        let start = if fields.len() > slots && slots > 0 {
+            self.field
+                .saturating_sub(slots / 2)
+                .min(fields.len().saturating_sub(slots))
+        } else {
+            0
+        };
+        for (k, (spec, v)) in fields.iter().enumerate().skip(start).take(slots) {
             let row = next();
             if row.height == 0 {
                 break;
@@ -851,7 +1193,7 @@ impl View {
                         _ => (x, false),
                     };
                     let along = ((x - lo) / (hi - lo).max(1e-9)) as f32;
-                    let said = format!("{x:.2}");
+                    let said = genre::shown(spec, Value::Number(x));
                     let act = Act::Fader(Fader::Field(k));
                     fader(buf, row, (name, &said), (along, dragged), act, laid);
                 }
@@ -866,20 +1208,20 @@ impl View {
                 }
             }
         }
-        let row = next();
-        put(buf, (row.x, row.y), row.right(), &self.note, ink(TEXT));
-        let row = next();
-        let deal = match self.dealing {
-            true => "[d] next: the least like the last six",
-            false => "[d] next: the next seed",
-        };
-        let said = match self.audio.is_empty() {
-            true => deal.to_string(),
-            false => format!("{deal}  {}", self.audio),
-        };
-        put(buf, (row.x, row.y), row.right(), &said, ink(DIM));
-        let used = self.controls_rows().min(r.height);
-        Rect::new(r.x, r.y + used, w, r.height - used)
+        if footer_rows == 2 {
+            let note_y = r.bottom().saturating_sub(2);
+            put(buf, (r.x, note_y), r.right(), &self.note, ink(TEXT));
+            let deal_y = r.bottom().saturating_sub(1);
+            let deal = match self.dealing {
+                true => "[d] next: the least like the last six",
+                false => "[d] next: the next seed",
+            };
+            let said = match self.audio.is_empty() {
+                true => deal.to_string(),
+                false => format!("{deal}  {}", self.audio),
+            };
+            put(buf, (r.x, deal_y), r.right(), &said, ink(DIM));
+        }
     }
 
     /// The voices: the master over them (its scope, and its meter with
@@ -976,15 +1318,41 @@ impl View {
         }
         if strip {
             put(buf, (r.x + 1, r.y), lane_x, "this bar | next", ink(DIM));
-            let from = f64::from(self.bar_now());
-            let col = |bar: f64| {
-                let along = ((bar - from) / 2.0).clamp(0.0, 1.0);
+            let bar = self.bar_now();
+            let from = f64::from(bar);
+            let col = |b: f64| {
+                let along = ((b - from) / 2.0).clamp(0.0, 1.0);
                 lane_x + (f64::from(lane_w) * along) as u16
             };
-            for m in self.sheet.moves_in(from, from + 2.0) {
-                let (a, b) = (col(m.from), col(m.to));
-                let said = fit(&m.code, b.saturating_sub(a + 1));
-                put(buf, (a + 1, r.y), b, &said, bold(move_rgb(m.kind)));
+            if !self.sheet.moves.is_empty() {
+                for m in self.sheet.moves_in(from, from + 2.0) {
+                    let (a, b) = (col(m.from), col(m.to));
+                    let said = fit(&m.code, b.saturating_sub(a + 1));
+                    put(buf, (a + 1, r.y), b, &said, bold(move_rgb(m.kind)));
+                }
+            } else {
+                let mid = lane_x + lane_w / 2;
+                let tag = |b: u32| {
+                    let chord = self.sheet.chords.get(b as usize).map_or("", String::as_str);
+                    match chord.is_empty() {
+                        true => format!("b{}", b + 1),
+                        false => format!("b{} {chord}", b + 1),
+                    }
+                };
+                put(buf, (lane_x + 1, r.y), mid, &tag(bar), bold(TEXT));
+                if bar + 1 < self.length() {
+                    let next_sec = self
+                        .sheet
+                        .sections
+                        .iter()
+                        .find(|s| (f64::from(bar + 1) - s.from).abs() < 1e-9);
+                    let next = match next_sec {
+                        Some(s) => format!("b{} {}", bar + 2, s.name),
+                        None => tag(bar + 1),
+                    };
+                    let colour = next_sec.map_or(DIM, |s| section_rgb(s.name));
+                    put(buf, (mid + 1, r.y), r.right(), &next, ink(colour));
+                }
             }
             laid.strip = Some(Rect::new(lane_x, r.y, lane_w, 1));
             r = r.inner_top(1);

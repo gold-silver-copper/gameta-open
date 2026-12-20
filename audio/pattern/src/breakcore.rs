@@ -43,7 +43,9 @@ use crate::score::{
     Bpm, Chain, Chart, Cuts, Desk, Edit, Fit, Glide, Mark, Out, Pads, Pitch, Play, Score,
     Section as Marked, Sounding, Strip, Swelled, Take, Tape, Vel, Voice, Voiced,
 };
-use crate::settings::{Kind as Field, Settings, Spec, Unit, Value, choice, number, unit};
+use crate::settings::{
+    self, Kind as Field, Length, Settings, Spec, Unit, Value, choice, number, unit,
+};
 use crate::time::{Q, Refused, Span, refuse};
 use act::{Act, Again, Bounds, Each};
 use contrast::Harmony;
@@ -186,6 +188,8 @@ pub struct BcSettings {
     /// owner's A/B of one change at a time, as many gestures either way.
     /// (Now: the edit cells; before them, their bars drawn fresh.)
     pub newest: bool,
+    /// How long the song is asked to be.
+    pub length: Length,
 }
 
 impl Default for BcSettings {
@@ -196,6 +200,7 @@ impl Default for BcSettings {
             lead: Lead::Drawn,
             world: None,
             newest: true,
+            length: Length::default(),
         }
     }
 }
@@ -207,6 +212,7 @@ pub enum BcField {
     Lead,
     World,
     Relate,
+    Length,
 }
 
 impl Settings for BcSettings {
@@ -279,6 +285,7 @@ impl Settings for BcSettings {
                 },
             },
         ),
+        (BcField::Length, settings::length("breakcore.length")),
     ];
     fn get(&self, f: BcField) -> Value {
         match f {
@@ -287,6 +294,7 @@ impl Settings for BcSettings {
             BcField::Lead => Value::Choice(LEADS.iter().position(|l| *l == self.lead).unwrap_or(0)),
             BcField::World => Value::Choice(self.world.map_or(0, |w| w as usize + 1)),
             BcField::Relate => Value::Choice(usize::from(!self.newest)),
+            BcField::Length => Value::Number(self.length.seconds()),
         }
     }
     fn set(&mut self, f: BcField, v: Value) -> Result<(), Refused> {
@@ -304,6 +312,7 @@ impl Settings for BcSettings {
                 }
             }
             BcField::Relate => self.newest = choice(v, &[true, false])?,
+            BcField::Length => self.length = settings::seconds(v)?,
         }
         Ok(())
     }
@@ -3000,6 +3009,60 @@ impl Sec {
     }
 }
 
+/// How far under the hard section before it a half time breathes, and how
+/// far under the section it leads to a build starts (with its own level)
+/// and ends (dB into the master).
+const BREATH: f32 = 2.5;
+const BUILD: (f32, f32) = (2.5, 2.0);
+
+/// Each section's level into the master where it starts and where it ends
+/// (dB): the song's arc, as deep as the world's ([`World::arc`]). The
+/// finale (the last hard section, where a form has none) goes in at 0 and
+/// every hard section before it under that, the first by the most and the
+/// rest climbing to it by where they start, so the first drop is not the
+/// loudest thing and the last is. The quiet sections keep their own level
+/// (the world's share `quiet` of it) under the hard ones of their time; a
+/// breakdown goes further down; a half time breathes under what it
+/// follows; a build falls away under the section it leads to and rises to
+/// short of it, so that section still arrives.
+fn arc(secs: &[Section<Sec>], quiet: f32, deep: world::Arc) -> Vec<(f32, f32)> {
+    let fights = |s: &Section<Sec>| s.kind.heat().is_some();
+    let bar = |s: &Section<Sec>| s.span.from().to_f64() as f32;
+    // The top: the finale, or the last section the breaks fight in.
+    let top = (secs.iter().find(|s| s.kind == Sec::Finale))
+        .or_else(|| secs.iter().rfind(|s| fights(s)))
+        .map(bar);
+    let first = secs.iter().find(|s| fights(s)).map(bar);
+    let under = |at: f32| match (first, top) {
+        (Some(first), Some(top)) if at < top => {
+            let along = ((at - first) / (top - first).max(1.0)).clamp(0.0, 1.0);
+            -(deep.first + (deep.last - deep.first) * along)
+        }
+        _ => 0.0,
+    };
+    let own = |s: &Section<Sec>| {
+        let at = under(bar(s));
+        match s.kind {
+            Sec::Half => at - BREATH,
+            Sec::Breakdown => s.kind.level() * quiet + at - deep.down,
+            _ => s.kind.level() * quiet + at,
+        }
+    };
+    (secs.iter().enumerate())
+        .map(|(k, s)| match (s.kind, secs.get(k + 1)) {
+            (Sec::Build, Some(next)) => {
+                let to = own(next);
+                (
+                    to + Sec::Build.level() * quiet - BUILD.0,
+                    to - BUILD.1,
+                )
+            }
+            (Sec::Build, None) => (own(s), under(bar(s))),
+            _ => (own(s), own(s)),
+        })
+        .collect()
+}
+
 /// The song as the form owns it, on the contrast's harmony.
 struct Plan {
     bpm: u32,
@@ -3580,9 +3643,19 @@ fn form(
     world: World,
     bpm: u32,
     mayhem: f64,
+    length: Length,
 ) -> Result<(&'static str, Rows, Option<u32>), Refused> {
     let total = |rows: &[(Sec, i64)]| rows.iter().map(|r| r.1).sum::<i64>();
-    let bars_of = |seconds: f64| (seconds * f64::from(bpm) / 240.0) as i64;
+    // (Every length the form is held to is written for the usual song, and
+    // is as many times it as the song asked for is. They are written as
+    // of a 200 s song whose forms come out round 170: the usual length.)
+    let times = length.of_usual();
+    let bars_of = |seconds: f64| (seconds * times * f64::from(bpm) / 240.0) as i64;
+    // (A short song's sections may be halved down to four bars to fit it;
+    // a long one may have as many more builds, teases and breakdowns.)
+    let short = times < 1.0;
+    let least = if short { 8 } else { 16 };
+    let more_of = (times.ceil() as i32).max(1);
     let hard = |s: Sec| s.heat().is_some();
     let opening = *t.pick(D::Opening, 0, world.openings())?;
     // (The `j`th thing put in: one the song has not had, while there is
@@ -3629,7 +3702,7 @@ fn form(
         as_played(&mut rows);
         let extra = i64::from(t.chance(D::Finale, here(world, 0), 0.3));
         let mut put = 0;
-        for j in 0..8 {
+        for j in 0..8 * i64::from(more_of) {
             let enough = total(&rows) > bars_of(156.0);
             if enough && put >= extra {
                 break;
@@ -3672,7 +3745,7 @@ fn form(
         // is halved.)
         while total(&rows) + 4 > bars_of(238.0) {
             let long = (rows.iter_mut().skip(1))
-                .filter(|r| r.1 >= 12 && r.0 != Sec::Finale)
+                .filter(|r| r.1 >= least.min(12) && r.0 != Sec::Finale)
                 .last();
             let Some(long) = long else {
                 break;
@@ -3699,7 +3772,7 @@ fn form(
     // (Its length drawn from 165 to 235 s: the old app's reached 285, the
     // song law's ceiling is 245.)
     let want = bars_of(t.range(D::Length, here(world, 0), 165.0, 235.0));
-    for j in 0..6 {
+    for j in 0..6 * i64::from(more_of) {
         if total(&rows) + 20 >= want {
             break;
         }
@@ -3717,6 +3790,16 @@ fn form(
         };
         long.1 /= 2;
     }
+    // (A song asked shorter than its archetype is loses what stands last
+    // before its finale and what leads into it, a section at a time: it
+    // keeps how it opens, its first hard section and its ending.)
+    while short && total(&rows) > want + 8 {
+        let at = before_finale(&rows);
+        if at <= 3 {
+            break;
+        }
+        rows.remove(at - 1);
+    }
     // What is left out: a build that leads nowhere hard, more than two
     // builds, more than two teases or three breakdowns, a rise with no
     // hole after it or a hole with no rise before, a section after one of
@@ -3729,15 +3812,15 @@ fn form(
         let over = match row.0 {
             Sec::Build => {
                 builds += 1;
-                builds > 2 || !next.is_some_and(hard)
+                builds > 2 * more_of || !next.is_some_and(hard)
             }
             Sec::Tease => {
                 teases += 1;
-                teases > 2
+                teases > 2 * more_of
             }
             Sec::Breakdown => {
                 breakdowns += 1;
-                breakdowns > 3
+                breakdowns > 3 * more_of
             }
             Sec::Rise => next != Some(Sec::Hole),
             Sec::Hole => kept.last().map(|r| r.0) != Some(Sec::Rise),
@@ -3781,7 +3864,7 @@ fn form(
     }
     while total(&kept) + 4 > bars_of(238.0) {
         let long = (kept.iter_mut().skip(1))
-            .filter(|r| r.1 >= 16 && r.0 != Sec::Finale)
+            .filter(|r| r.1 >= least && r.0 != Sec::Finale)
             .last();
         let Some(long) = long else {
             break;
@@ -3828,11 +3911,17 @@ fn form(
     Ok((name, kept, cut))
 }
 
-fn plan(t: &Takes<BcGroup>, h: &Harmony, world: World, mayhem: f64) -> Result<Plan, Refused> {
+fn plan(
+    t: &Takes<BcGroup>,
+    h: &Harmony,
+    world: World,
+    mayhem: f64,
+    length: Length,
+) -> Result<Plan, Refused> {
     let (lo, hi) = world.tempo();
     let bpm = (lo + (t.unit(D::Tempo, 0) * f64::from(hi - lo + 1)).floor() as u32).min(hi);
     let tease = *t.pick(D::Tease, 0, &[(Tease::Filtered, 1), (Tease::Half, 1)])?;
-    let (form_name, rows, cut) = form(t, world, bpm, mayhem)?;
+    let (form_name, rows, cut) = form(t, world, bpm, mayhem, length)?;
     // (No hard section runs past 24 bars as one: a longer one is two, the
     // second a return of the first, which comes back changed.)
     let mut rows: Rows = (rows.into_iter())
@@ -4568,7 +4657,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         None if world == World::War => contrast::war_harmony(t)?,
         None => contrast::harmony(t, band)?,
     };
-    let mut p = plan(t, &h, world, set.mayhem.get())?;
+    let mut p = plan(t, &h, world, set.mayhem.get(), set.length)?;
     let lf = match set.lead.family() {
         Some(f) => f,
         None => *t.pick(D::Lead, 0, world.leads())?,
@@ -6283,17 +6372,18 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // his exports by `examples/ears.rs`: his quiet sections sit 5 to 7 LU
     // under his drops.)
     let mut level = Line::new();
-    for s in &p.secs {
+    let arc = arc(&p.secs, world.levels().quiet, world.arc());
+    for (s, (from, to)) in p.secs.iter().zip(arc) {
         step(
             &mut level,
             s.span.from(),
-            s.kind.level() * world.levels().quiet + world.trim(),
+            from + world.trim(),
             Q::ratio::<1, 64>(),
         )?;
         // (A build rises through its bars: held at its own level it lost 3
         // to 4 dB bar by bar as its barrages took the break away.)
-        if s.kind == Sec::Build {
-            level.to(s.span.to().minus(Q::ratio::<1, 64>())?, world.trim())?;
+        if to.to_bits() != from.to_bits() {
+            level.to(s.span.to().minus(Q::ratio::<1, 64>())?, to + world.trim())?;
         }
     }
     // (A cut is dead silence: the room's return is shut through it too, so

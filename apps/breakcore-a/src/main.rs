@@ -21,11 +21,12 @@
 //!   --export PATH             no window: the song as a stereo WAV file,
 //!     --seconds N             all of it (and its tail), or its first N
 //!   --screenshot PATH         no window: one picture of it as a PNG,
+//!   --screenshots DIR         no window: every genre in every layout as PNGs,
+//!     --view LAYOUT           cockpit, tracker or decks (else BREAKCORE_VIEW),
 //!     --at N                  N seconds into the song (0),
 //!     --size WxH --scale N    on WxH pixels (1600x900) at a display scale;
-//!                             BREAKCORE_VIEW=cockpit|tracker|decks is the
-//!                             layout, BREAKCORE_SHOT_KEYS=c,down,... the
-//!                             keys pressed first
+//!                             BREAKCORE_SHOT_KEYS=c,down,... the keys pressed
+//!                             first
 //!   --deal N                  no sound: print the next N songs as dealt
 //!   --headless S              no window: play S seconds and say how the
 //!     --soak                  audio thread did; with --soak, steer itself
@@ -80,6 +81,7 @@ enum Job {
     Score(PathBuf),
     Export(PathBuf),
     Screenshot(PathBuf),
+    Screenshots(PathBuf),
     Deal(usize),
     Headless(f64),
 }
@@ -96,6 +98,7 @@ struct Asked {
     /// An export's length; a picture's moment, size and display scale.
     seconds: Option<f64>,
     at: f64,
+    view: Option<Layout>,
     size: [u32; 2],
     scale: f64,
     device: Device,
@@ -135,6 +138,7 @@ fn parse(args: &[String]) -> Result<Asked, String> {
         takes: Vec::new(),
         seconds: None,
         at: 0.0,
+        view: None,
         size: [1600, 900],
         scale: 1.0,
         device: Device::Default,
@@ -192,6 +196,17 @@ fn parse(args: &[String]) -> Result<Asked, String> {
             "--screenshot" => {
                 let path = value()?.into();
                 job(&mut asked, flag, Job::Screenshot(path))?;
+            }
+            "--screenshots" => {
+                let dir = value()?.into();
+                job(&mut asked, flag, Job::Screenshots(dir))?;
+            }
+            "--view" => {
+                let v = value()?;
+                asked.view = Some(
+                    Layout::parse(v)
+                        .ok_or_else(|| format!("--view cockpit, tracker or decks, not {v:?}"))?,
+                );
             }
             "--deal" => {
                 let v = value()?;
@@ -322,6 +337,13 @@ fn layout_env() -> Result<Layout, String> {
     }
 }
 
+fn layout_of(asked: &Asked) -> Result<Layout, String> {
+    match asked.view {
+        Some(layout) => Ok(layout),
+        None => layout_env(),
+    }
+}
+
 /// Keys named in a line (`c,down,down,tab`: a character, or up, down,
 /// left, right, enter, esc, tab, backspace, space), each pressed and let go.
 fn shot_keys(line: &str) -> Result<Vec<Event>, String> {
@@ -406,7 +428,7 @@ fn export(tune: &dyn genre::Tune, path: &Path, seconds: Option<f64>) -> Result<(
 /// that moment so the scopes show its sound.
 fn screenshot(asked: &Asked, tune: Box<dyn genre::Tune>, path: &Path) -> Result<(), String> {
     fresh(path, "a screenshot")?;
-    let layout = layout_env()?;
+    let layout = layout_of(asked)?;
     let keys = match std::env::var("BREAKCORE_SHOT_KEYS") {
         Ok(line) => shot_keys(&line)?,
         Err(_) => Vec::new(),
@@ -436,6 +458,60 @@ fn screenshot(asked: &Asked, tune: Box<dyn genre::Tune>, path: &Path) -> Result<
         }
     }
     println!("saved {}", path.display());
+    Ok(())
+}
+
+/// Every genre in every layout as PNGs under `dir` (`{genre}-{layout}.png`).
+fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for genre in GenreId::ALL {
+        for layout in Layout::ALL {
+            let path = dir.join(format!("{}-{}.png", genre.name(), layout.word()));
+            fresh(&path, "a screenshot")?;
+        }
+    }
+    let keys = match std::env::var("BREAKCORE_SHOT_KEYS") {
+        Ok(line) => shot_keys(&line)?,
+        Err(_) => Vec::new(),
+    };
+    let pixels = Pixels::new(asked.size, asked.scale)?;
+    let [w, h] = asked.size.map(f64::from);
+    let config = Config {
+        size: [w, h],
+        ..Config::new(NAME)
+    };
+    let at = asked.at;
+    for &genre in GenreId::ALL {
+        let tune = genre.tune(seed);
+        let keys = keys.clone();
+        let make = move || {
+            let mut view = live::pictured(tune, at)?;
+            view.layout = Layout::Cockpit;
+            let mut app = App::pictured(view);
+            for event in &keys {
+                tui::App::event(&mut app, event);
+            }
+            Ok(tui::Shell::new(app))
+        };
+        let mut run = Script::new(&config, make, pixels, true)?;
+        for (i, layout) in Layout::ALL.iter().enumerate() {
+            let path = dir.join(format!("{}-{}.png", genre.name(), layout.word()));
+            let mut cmds = Vec::new();
+            if i > 0 {
+                cmds.push("type v".to_owned());
+            }
+            cmds.push("frames 2".to_owned());
+            cmds.push(format!("shot {}", path.display()));
+            for line in cmds {
+                if let Some(answer) = run.command(&line, &|| false)?
+                    && answer.starts_with("err")
+                {
+                    return Err(answer);
+                }
+            }
+            println!("saved {}", path.display());
+        }
+    }
     Ok(())
 }
 
@@ -512,10 +588,11 @@ fn main() -> Result<(), String> {
         Job::Score(path) => score(tune_of(&asked, seed)?.as_ref(), path),
         Job::Export(path) => export(tune_of(&asked, seed)?.as_ref(), path, asked.seconds),
         Job::Screenshot(path) => screenshot(&asked, tune_of(&asked, seed)?, path),
+        Job::Screenshots(dir) => screenshots(&asked, seed, dir),
         Job::Deal(n) => deal(&asked, seed, *n),
         Job::Headless(s) => headless(&asked, seed, *s),
         Job::Window => {
-            let layout = layout_env()?;
+            let layout = layout_of(&asked)?;
             let config = Config {
                 size: [1600.0, 900.0],
                 min_size: Some([640.0, 400.0]),
