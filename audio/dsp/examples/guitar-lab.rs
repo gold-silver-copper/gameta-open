@@ -110,6 +110,31 @@ fn bend() {
     }
 }
 
+// Drive with a pure sine, force just one pass with very high loss. This
+// isolates the pickup taps from the string's other partials and from the
+// rig. A one-semitone tension change in one second moves the taps.
+fn moving_taps() {
+    let mut s = KsString::new(RATE, 80.0, 430.0, 0.001, 1.0, 1);
+    let mut amp = rig(RATE, Voicing::HEAVY);
+    let x: Vec<_> = (0..48_000).map(|i| {
+        let t = i as f32 / RATE;
+        if i % 32 == 0 {
+            s.retune(430.0 * 2f32.powf(t / 12.0));
+        }
+        s.run(0.1 * (std::f32::consts::TAU * 430.0 * t).sin());
+        s.pickup(0.14)
+    }).collect();
+    let y: Vec<_> = x.iter().map(|y| amp.run(*y)).collect();
+    for (name, wave) in [("pickup", x), ("rig", y)] {
+        let at = |hz| amplitude(&wave, |t| t * hz);
+        let carrier = at(430.0);
+        for shift in [1490.0, 1500.0, 1510.0] {
+            let side = at(430.0 + shift).max(at(430.0 - shift));
+            println!("sine {name} ±{shift} Hz {:.1} dBc", 20.0 * (side / carrier).log10());
+        }
+    }
+}
+
 fn transition(from: f32, to: f32, legato: bool) {
     let mut g = Guitar::for_node(RATE, PATCH, 46.25, 7, 8);
     g.start(1, Touch::Picked, (from, 0.9), 48_000, false, 0);
@@ -135,4 +160,5 @@ fn main() {
         transition(49.0, 46.25, legato);
     }
     bend();
+    moving_taps();
 }
