@@ -18,6 +18,7 @@ pub use presets::{eight_oh_eight, electric, electronic, plain_desk};
 pub mod listen;
 pub mod matrix;
 pub mod cello;
+pub mod diversity;
 pub mod tape;
 #[cfg(test)]
 mod tests;
