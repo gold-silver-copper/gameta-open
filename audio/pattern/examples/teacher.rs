@@ -4,10 +4,13 @@
 //! the song's marks, the numbers a change to the program is judged by.
 //!
 //! ```text
-//! cargo run --release -p pattern --example teacher -- GENRE[:STYLE] SEED [OUT.wav] [--plant FAULT] [--moves] [--stems]
+//! cargo run --release -p pattern --example teacher -- GENRE[:STYLE] SEED [OUT.wav] [--plant FAULT] [--moves] [--stems] [--lags]
 //! cargo run --release -p pattern --example teacher -- breakcore 1 --plant all
 //! ```
 //!
+//! With `--lags`, compare the thirty-second levels of bars in each hard
+//! section at fixed lags as well as against the better of the two preceding
+//! bars. Silent stems are omitted; dry means edits off, chop retained.
 //! With `--moves`, every published move is a line: its bar, the deck it
 //! was read on, what was read of it. With `--stems`, the kick, the sub,
 //! the other parts, each break deck, each deck with its edits taken off
@@ -1885,6 +1888,7 @@ struct Asked<'a> {
     plant: Option<&'a str>,
     moves: bool,
     stems: bool,
+    lags: bool,
 }
 
 /// `sound` written to the new file `name` (`ch` samples a frame; one is
@@ -1909,6 +1913,51 @@ fn moved(was: &Mark, now: f64) -> bool {
     match (was.value.is_finite(), now.is_finite()) {
         (true, true) => (now - was.value).abs() >= was.moved,
         (a, b) => a != b,
+    }
+}
+
+fn lags<G: Group>(score: &Score<G>, h: &Heard) {
+    let rate = RATE as f32;
+    let bar = 240.0 / score.chart.bpm.get() * f64::from(rate);
+    let mix = teach::mono(&h.mix);
+    let secs = sections(score, mix.len());
+    for (name, _, part) in score.parts() {
+        if let Part::Tape { tape, .. } = part && name.ends_with("break") {
+            for c in &tape.phrases {
+                println!("chop {name} {} {:?} {:?} {:?}", c.at.to_f64(), tape.fit, c.ground, c.plays);
+            }
+        }
+    }
+    let read = |name: &str, x: &[f32]| {
+        for s in secs.iter().filter(|s| s.hard && s.bars >= 4.0) {
+            let part = teach::piece(x, s.a, s.b);
+            if teach::power(part) < 1e-10 {
+                continue;
+            }
+            let best = teach::sameness(part, bar).unwrap_or(f64::NAN);
+            let [one, two, four, eight] = [1, 2, 4, 8]
+                .map(|lag| teach::similarity_at(part, bar, lag).unwrap_or(f64::NAN));
+            println!("lags {name} {best:.4} {one:.4} {two:.4} {four:.4} {eight:.4} {}", s.label);
+        }
+    };
+    println!("stem correlations: best-of-two, 1, 2, 4, 8 bars; section");
+    read("mix", &mix);
+    read("low", &teach::band(&mix, rate, None, Some(200.0)));
+    read("top", &teach::band(&mix, rate, Some(1_000.0), None));
+    if let Some(stems) = &h.stems {
+        let lows: Vec<_> = stems.kick.iter().zip(&stems.sub).map(|(a, b)| a + b).collect();
+        read("kick+sub", &teach::band(&lows, rate, None, Some(200.0)));
+        read("rest", &stems.rest);
+        read("edited", &stems.breaks);
+        if stems.decks.iter().all(|d| d.plain.is_some()) {
+            let mut dry = vec![0.0; stems.breaks.len()];
+            for deck in stems.decks.iter().filter_map(|d| d.plain.as_ref()) {
+                for (sum, sample) in dry.iter_mut().zip(deck) {
+                    *sum += sample;
+                }
+            }
+            read("dry", &dry);
+        }
     }
 }
 
@@ -1946,6 +1995,9 @@ fn judge<G: Group>(
         moves: asked.moves,
         rates: true,
     };
+    if asked.lags {
+        lags(&score, &clean);
+    }
     let base = report(&score, &clean, asks);
     let read_took = began.elapsed().as_secs_f64();
     for line in &base.lines {
@@ -2064,16 +2116,19 @@ fn judge<G: Group>(
 
 fn run(args: &[String]) -> Result<(), String> {
     let usage =
-        "usage: teacher GENRE[:STYLE] SEED [OUT.wav] [--plant FAULT] [--moves] [--stems]";
+        "usage: teacher GENRE[:STYLE] SEED [OUT.wav] [--plant FAULT] [--moves] [--stems] [--lags]";
     let mut plain = Vec::new();
     let mut fault = None;
     let (mut moves, mut stems) = (false, false);
+    let mut lags = false;
     let mut rest = args.iter();
     while let Some(a) = rest.next() {
         if a == "--plant" {
             fault = Some(rest.next().ok_or(usage)?.as_str());
         } else if a == "--moves" {
             moves = true;
+        } else if a == "--lags" {
+            lags = true;
         } else if a == "--stems" {
             stems = true;
         } else {
@@ -2102,6 +2157,7 @@ fn run(args: &[String]) -> Result<(), String> {
         plant: fault,
         moves,
         stems,
+        lags,
     };
     let takes = Takes::of(seed);
     match name {

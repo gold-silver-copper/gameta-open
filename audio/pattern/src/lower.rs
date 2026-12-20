@@ -1059,6 +1059,23 @@ fn inside(
         }
         .map_err(taped)?;
         let fall = strike.map_or(0.0, |s| s.2);
+        // Adjacent slices carry a single wave only on a record. In a
+        // hybrid fit the next slice starts a fresh pitched cloud even
+        // when it follows its neighbour on the reel. Ease that attack
+        // over the release time; keep written strokes sharp.
+        let to = at + steps;
+        let on = c.ground.get(at as usize).map(|g| g + steps as usize);
+        let carried = !hybrid && plain(c, at) && after(to) == on && on.is_some();
+        let edge = tape::Edges::SOFT.release();
+        if hybrid && plain(c, at) {
+            let edges = tape::Edges::new(edge, edge).map_err(taped)?;
+            p = p.edges(at, edges).map_err(taped)?;
+        }
+        let handoff = if hybrid && after(to).is_some() {
+            handed * f64::from(edge / tape::Edges::SOFT.attack())
+        } else {
+            handed
+        };
         let whole = crossed * f64::from(steps);
         let start = |k: u16| strokes.start(k, GESTURE) as f64 / GESTURE as f64;
         let mut points: Vec<(i64, f32)> = Vec::new();
@@ -1098,9 +1115,7 @@ fn inside(
                 // before the next play has the gain, and that play not
                 // the tape going on.
                 let last = k + 1 == strokes.count();
-                let on = (c.ground.get(at as usize)).map(|g| g + steps as usize);
-                let carried = plain(c, at) && after(at + steps) == on && on.is_some();
-                let reaches = leaves < b + handed / f64::from(steps.max(1));
+                let reaches = leaves < b + handoff / f64::from(steps.max(1));
                 // In a short stop a quiet pickup can brake onto the
                 // next drum before the deck's final fade. Keep the first
                 // half sounding, then follow head speed relative to the

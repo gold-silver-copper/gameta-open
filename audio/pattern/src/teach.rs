@@ -516,21 +516,32 @@ fn correlation(x: &[f64], y: &[f64]) -> f64 {
 /// Good: a long section well under 1 (a break is cut differently every
 /// bar or two), though not at 0 (it is one groove).
 pub fn sameness(x: &[f32], bar: f64) -> Option<f64> {
+    bar_similarity(x, bar, 1..=2)
+}
+
+/// As [`sameness`], but at one fixed lag, without taking the better match.
+/// A lag of zero is the self-correlation, even for a single bar.
+pub fn similarity_at(x: &[f32], bar: f64, lag: usize) -> Option<f64> {
+    bar_similarity(x, bar, lag..=lag)
+}
+
+fn bar_similarity(x: &[f32], bar: f64, lags: std::ops::RangeInclusive<usize>) -> Option<f64> {
     let levels = cells(x, bar / 32.0);
     let top = levels.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let levels: Vec<f64> = levels.iter().map(|l| l.max(top - 40.0)).collect();
     let bars = levels.as_chunks::<32>().0;
-    if bars.len() < 2 {
+    let skip = *lags.start();
+    if bars.len() <= skip {
         return None;
     }
     let mut sum = 0.0;
-    for (k, here) in bars.iter().enumerate().skip(1) {
-        let before = bars.get(k.saturating_sub(2)..k).unwrap_or(&[]);
+    for (k, here) in bars.iter().enumerate().skip(skip) {
+        let before = bars.get(k.saturating_sub(*lags.end())..=k - skip).unwrap_or(&[]);
         sum += (before.iter())
             .map(|b| correlation(here, b))
             .fold(-1.0, f64::max);
     }
-    Some(sum / (bars.len() - 1) as f64)
+    Some(sum / (bars.len() - skip) as f64)
 }
 
 /// How far the level of samples `from..to` of `x` falls over them: the
