@@ -24,6 +24,7 @@ members = [
     "demos/abyss",
     "demos/deeptime",
     "demos/ephemeris",
+    "demos/galdr",
     "demos/inside",
     "demos/live",
     "demos/mapdemo",
