@@ -2,7 +2,7 @@
 //! key. Every fragment is Copy so a new style is a struct update.
 use super::{Band, RoleMask, Scale};
 use crate::score::Role;
-use instruments::node::Drum;
+use instruments::node::{self, Drum};
 
 #[derive(Clone, Copy, Debug)]
 pub struct GenreSpec {
@@ -113,16 +113,66 @@ pub struct PartSpec {
     pub glide: f32,
 }
 
+/// A seat recipe, not a source/target conversion. Typed references keep
+/// patches out of the copied spec and permit mixing independent catalogues.
+#[derive(Clone, Copy, Debug)]
+pub enum Sound {
+    Kit(node::KitPreset),
+    Reel(node::KitPreset, super::tape::ChopSpec),
+    Tone(node::BandPreset),
+    Guitar(&'static node::GuitarPreset),
+    Wub(&'static node::WobblePreset),
+    Cloud(&'static node::PadPreset),
+    Lute(node::LutePreset),
+    Bars(&'static node::StruckPreset),
+    Choir(&'static node::ChoirPreset),
+    Grand,
+    Pipes,
+    PipePad,
+    Wheels,
+    Acid,
+    SawPad,
+    SawLead,
+    Koto,
+    Sitar,
+    Pluck,
+    Violin,
+    Viola,
+    Cello,
+    Upright,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Palette {
+    pub name: &'static str,
+    pub drums: &'static [Sound],
+    pub bass: &'static [Sound],
+    pub chords: &'static [Sound],
+    pub lead: &'static [Sound],
+    pub pad: &'static [Sound],
+    pub colour: &'static [Sound],
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct BandSpec {
+    /// The authored house line-up, also available via build().
     pub players: fn() -> Band,
+    pub palette: Palette,
     pub decay: f32,
     pub drive: f32,
 }
 
 impl BandSpec {
-    pub fn build(self) -> Band {
-        let mut band = (self.players)();
+    pub fn build(&self) -> Band {
+        self.build_seeded(0)
+    }
+
+    pub fn build_seeded(&self, seed: u64) -> Band {
+        let mut band = if seed == 0 {
+            (self.players)()
+        } else {
+            self.palette.draw(seed)
+        };
         band.desk.space.decay = self.decay;
         band.desk.master.drive = self.drive;
         band
