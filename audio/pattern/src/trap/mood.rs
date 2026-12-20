@@ -3,10 +3,11 @@
 //! writer ([`super::beat`]) is the same for all six.
 
 use super::harmony::{Chord, HARMONIC_MINOR, NATURAL_MINOR, PHRYGIAN, Pcs};
+use super::hook::Shape;
 use crate::tower::Scale;
 use crate::tower::genre::Sound;
 use instruments::Played;
-use instruments::node::{BandPreset, band, blown, pad, struck, sung};
+use instruments::node::{band, blown, pad, struck, sung};
 
 /// The scale a hook is written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,7 +128,9 @@ pub(super) struct Mood {
     pub stabs: bool,
     /// A second hand on the chords, rolled at the bar line.
     pub comp: Option<Sound>,
-    pub sub: BandPreset,
+    /// The shapes its hook may take (one named twice is drawn twice as
+    /// often).
+    pub hooks: &'static [Shape],
     /// How much of the hook is sent to the echo (0..1), and the room's
     /// seconds.
     pub echo: f32,
@@ -169,7 +172,7 @@ pub(super) const MOODS: [Mood; 6] = [
         bed: Sound::Cloud(&pad::DARK),
         stabs: false,
         comp: None,
-        sub: band::EIGHT_ZAY,
+        hooks: &[Shape::Lean, Shape::Lean, Shape::Arp, Shape::Bell],
         echo: 0.22,
         room: 2.6,
         centre: 72,
@@ -203,7 +206,7 @@ pub(super) const MOODS: [Mood; 6] = [
         bed: Sound::Cloud(&pad::AIR_PADS),
         stabs: false,
         comp: Some(Sound::Bars(&struck::EPIANO)),
-        sub: band::EIGHT_SPINZ,
+        hooks: &[Shape::Arp, Shape::Bell, Shape::Lean],
         echo: 0.28,
         room: 1.8,
         centre: 74,
@@ -223,7 +226,7 @@ pub(super) const MOODS: [Mood; 6] = [
         bed: Sound::SawPad,
         stabs: true,
         comp: None,
-        sub: band::EIGHT_BLOWN,
+        hooks: &[Shape::Arp, Shape::Lean, Shape::Chant],
         echo: 0.12,
         room: 1.0,
         centre: 69,
@@ -260,7 +263,7 @@ pub(super) const MOODS: [Mood; 6] = [
         bed: Sound::Cloud(&pad::DARK),
         stabs: false,
         comp: None,
-        sub: band::EIGHT_SPINZ,
+        hooks: &[Shape::Lean, Shape::Arp],
         echo: 0.2,
         room: 2.0,
         centre: 67,
@@ -290,7 +293,7 @@ pub(super) const MOODS: [Mood; 6] = [
         bed: Sound::Choir(&sung::CHOIR_PADS),
         stabs: false,
         comp: None,
-        sub: band::EIGHT_SCREW,
+        hooks: &[Shape::Chant, Shape::Chant, Shape::Lean],
         echo: 0.15,
         room: 4.5,
         centre: 67,
@@ -324,7 +327,7 @@ pub(super) const MOODS: [Mood; 6] = [
         bed: Sound::Cloud(&pad::DARK),
         stabs: false,
         comp: None,
-        sub: band::EIGHT_GLIDE,
+        hooks: &[Shape::Chant, Shape::Lean, Shape::Bell, Shape::Arp],
         echo: 0.3,
         room: 3.0,
         centre: 74,

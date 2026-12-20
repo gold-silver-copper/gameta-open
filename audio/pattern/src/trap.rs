@@ -5,8 +5,10 @@
 //! instruments, tempo, mode, progressions and 808.
 mod beat;
 mod harmony;
+mod hats;
 mod hook;
 mod mood;
+mod pocket;
 
 use crate::draw::{Group, Takes};
 use crate::form::{Line as Curve, Placed};
@@ -25,7 +27,6 @@ use dsp::MasterSettings;
 use fx::desk::Track;
 use hook::HookNote;
 use instruments::Kind;
-use instruments::node::kit;
 use seed::Rng;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -91,9 +92,31 @@ impl Style {
     }
 }
 
+/// Where a beat's low end comes from: its 808's way with the bar, its
+/// kicks, its tempo and its drum machine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pocket {
+    /// The seed's own.
+    Auto,
+    Atlanta,
+    Drill,
+    Memphis,
+    Rage,
+    Houston,
+}
+const POCKETS: &[Pocket] = &[
+    Pocket::Auto,
+    Pocket::Atlanta,
+    Pocket::Drill,
+    Pocket::Memphis,
+    Pocket::Rage,
+    Pocket::Houston,
+];
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrapSettings {
     pub style: Style,
+    pub pocket: Pocket,
     pub hats: Unit,
     pub slides: Unit,
     pub length: Length,
@@ -102,6 +125,7 @@ impl Default for TrapSettings {
     fn default() -> Self {
         Self {
             style: Style::Auto,
+            pocket: Pocket::Auto,
             hats: Unit::half(),
             slides: Unit::half(),
             length: Length::default(),
@@ -112,6 +136,7 @@ impl Default for TrapSettings {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrapField {
     Style,
+    Pocket,
     Hats,
     Slides,
     Length,
@@ -133,15 +158,26 @@ impl Settings for TrapSettings {
             },
         ),
         (
+            TrapField::Pocket,
+            Spec {
+                path: "trap.pocket",
+                group: "form",
+                says: "the region: its 808's way with the bar, its kicks and its tempo",
+                kind: SettingKind::Choice {
+                    names: &["auto", "atlanta", "drill", "memphis", "rage", "houston"],
+                },
+            },
+        ),
+        (
             TrapField::Hats,
-            unit("trap.hats", "drums", "how often the hats roll"),
+            unit("trap.hats", "drums", "how busy the hats are"),
         ),
         (
             TrapField::Slides,
             unit(
                 "trap.slides",
                 "bass",
-                "how often the 808 slides where the hook rests",
+                "how many of its pocket's slides the 808 keeps",
             ),
         ),
         (TrapField::Length, settings::length("trap.length")),
@@ -149,6 +185,7 @@ impl Settings for TrapSettings {
     fn get(&self, f: TrapField) -> Value {
         match f {
             TrapField::Style => Value::Choice(self.style as usize),
+            TrapField::Pocket => Value::Choice(self.pocket as usize),
             TrapField::Hats => Value::Number(self.hats.get()),
             TrapField::Slides => Value::Number(self.slides.get()),
             TrapField::Length => Value::Number(self.length.seconds()),
@@ -157,6 +194,7 @@ impl Settings for TrapSettings {
     fn set(&mut self, f: TrapField, v: Value) -> Result<(), Refused> {
         match f {
             TrapField::Style => self.style = choice(v, STYLES)?,
+            TrapField::Pocket => self.pocket = choice(v, POCKETS)?,
             TrapField::Hats => self.hats = number(v)?,
             TrapField::Slides => self.slides = number(v)?,
             TrapField::Length => self.length = settings::seconds(v)?,
@@ -172,12 +210,12 @@ fn group_seed(takes: &Takes<TrapGroup>, g: TrapGroup) -> u64 {
     )
 }
 
-// (A beat's ticks are 192nds of a bar.)
-const _: () = assert!(hook::BAR == 192);
+// (A beat's ticks are 960ths of a bar.)
+const _: () = assert!(hook::BAR == 960);
 
 /// `ticks` of a beat as bars.
 fn q(ticks: u32) -> Result<Q, Refused> {
-    Q::ratio::<1, 192>().times(i64::from(ticks))
+    Q::ratio::<1, 960>().times(i64::from(ticks))
 }
 
 fn vel(loud: f32) -> Result<Vel, Refused> {
@@ -251,7 +289,7 @@ fn struck(hits: &[Hit]) -> Result<Line, Refused> {
     for h in hits {
         out.push(Placed {
             at: q(h.at)?,
-            len: q(hook::STEP / 2)?,
+            len: q(hook::STEP / 4)?,
             v: Struck {
                 drum: h.drum,
                 vel: vel(h.loud)?,
@@ -329,10 +367,10 @@ fn clear(level: f32, pan: f32, room: f32, echo: Option<f32>) -> Result<crate::sc
 /// little more sub.
 const MASTER: MasterSettings = MasterSettings {
     shelf_db: 1.5,
-    glue_db: -14.0,
+    glue_db: -16.0,
     ratio: 3.0,
-    makeup_db: 5.5,
-    drive: 0.45,
+    makeup_db: 7.0,
+    drive: 0.6,
     ..MasterSettings::BAND
 };
 
@@ -350,6 +388,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
         &seeds,
         &Ask {
             mood: s.style.mood(),
+            region: (s.pocket as usize).checked_sub(1),
             seconds: s.length.seconds(),
             rolls: s.hats.get() as f32,
             slides: s.slides.get() as f32,
@@ -386,7 +425,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
     let echo = Some(-22.0 + 40.0 * mood.echo);
     let seat_seed = mix_seed | 1;
     let low_strip = crate::score::Strip::plain(Track {
-        level: -9.0,
+        level: -6.5,
         crossover: 150.0,
         ..Track::LOW
     });
@@ -396,13 +435,13 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
         dark.lowpass = corner(1500.0)?;
     }
     let mut band = Band::with_desk("trap", desk).seat(
-        KitPlayer::new(kit::TR808, seat_seed),
+        KitPlayer::new(beat.region.kit(), seat_seed),
         crate::score::Strip::plain(Track {
             level: -3.0,
             ..Track::LOW
         }),
     );
-    band = Sound::Tone(mood.sub).seat(band, Kind::Bass, low_strip, seat_seed);
+    band = Sound::Tone(beat.region.sub()).seat(band, Kind::Bass, low_strip, seat_seed);
     band = (beat.lead.sound).seat(band, Kind::Lead, clear(-1.0, -0.08, -14.0, echo)?, seat_seed);
     band = (beat.reply.sound).seat(band, Kind::Colour, clear(-6.0, 0.32, -10.0, echo)?, seat_seed);
     band = mood.bed.seat(band, Kind::Pad, clear(-9.0, 0.0, -8.0, None)?, seat_seed);
@@ -413,7 +452,10 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
     score.drew("style", mood.name.to_owned());
     score.drew("world", mood.name.to_owned());
     score.drew("scale", beat.mode.name().to_owned());
-    score.drew("kick", mood.sub.name.to_owned());
+    score.drew("kick", beat.region.sub().name.to_owned());
+    score.drew("lead break", beat.region.name().to_owned());
+    score.drew("other break", beat.hats.name().to_owned());
+    score.drew("lead", format!("{:?}", beat.shape).to_lowercase());
     let form: Vec<&str> = beat.sections.iter().map(|s| s.name).collect();
     score.drew("form", form.join(" "));
     let mut kit_id = None;
@@ -422,21 +464,27 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
             ("kit", Part::Kit(k)) => {
                 let mut kit = (**k).clone();
                 kit.groups.kick.track = Track {
-                    level: -1.0,
+                    level: 0.5,
                     crossover: 150.0,
                     ..Track::LOW
                 };
                 for group in [&mut kit.groups.snare, &mut kit.groups.hands] {
                     group.track = Track {
-                        level: -2.0,
+                        level: -1.0,
                         room: Some(-16.0),
                         ..Track::PLAIN
                     };
                 }
                 kit.groups.hats.track = Track {
-                    level: -1.0,
+                    level: -2.5,
                     pan: 0.1,
                     room: Some(-22.0),
+                    ..Track::PLAIN
+                };
+                kit.groups.toms.track = Track {
+                    level: -7.0,
+                    pan: -0.2,
+                    room: Some(-14.0),
                     ..Track::PLAIN
                 };
                 kit.groups.cymbals.track = Track {

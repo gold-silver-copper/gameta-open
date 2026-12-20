@@ -1,13 +1,18 @@
-//! A beat, written from the top down: the form, the chords, the hook over
-//! them, the rests the hook leaves, then the 808 (its notes the chords',
-//! its slides inside those rests), the kit, the chords' bed, the answers
-//! and the shadow. One writer for all six moods.
+//! A beat: the form, the chords and the hook over them from its mood;
+//! the 808 and the kicks from its region's pocket, moved by the chords;
+//! the hats and the percussion from its hat grammar; then the chords'
+//! bed, the answers in the hook's rests and the shadow. A mood, a region
+//! and a way with the hats are drawn apart, so two beats share at most
+//! some of the three.
 
 use super::harmony::Chord;
+use super::hats::{Groove, Mode as Hats};
 use super::hook::{
-    BAR, BEAT, FLOOR, HookNote, Motif, PHRASE, STEP, Tuning, breaths, chord_at, seat, shadow,
+    BAR, BEAT, FLOOR, HookNote, Motif, PHRASE, STEP, Shape, Tuning, breaths, chord_at, seat,
+    shadow,
 };
 use super::mood::{Cast, Colour, MOODS, Mode, Mood, Step, chord};
+use super::pocket::{Pocket, Region, glide, strike_pitch};
 use crate::score::Role;
 use crate::time::{Refused, refuse};
 use instruments::node::Drum;
@@ -23,10 +28,12 @@ pub(super) struct Seeds {
 
 /// What is asked of a beat.
 pub(super) struct Ask {
-    /// The mood, or the form seed's own.
+    /// The mood and the region, or the form seed's own.
     pub mood: Option<usize>,
+    pub region: Option<usize>,
     pub seconds: f64,
-    /// 0..1: how often the hats roll, and how often the 808 slides.
+    /// 0..1: how busy the hats are, and how many of the pocket's slides
+    /// the 808 keeps.
     pub rolls: f32,
     pub slides: f32,
 }
@@ -75,8 +82,8 @@ struct Part {
     shadow: bool,
     /// The cells of a phrase (0..4) that are answered.
     replies: &'static [usize],
-    /// The 808 and the kick play the song's second pair of patterns.
-    alt: bool,
+    /// A bridge with no drums at all: the bed and the shadow alone.
+    bare: bool,
 }
 
 impl Part {
@@ -107,6 +114,7 @@ impl Part {
             Place::Hook => Drums::Full,
             Place::Verse if bar >= 8 => Drums::Full,
             Place::Verse => Drums::Light,
+            Place::Bridge if self.bare => Drums::None,
             Place::Bridge => Drums::Half,
             Place::Outro => Drums::Tail,
         }
@@ -157,10 +165,10 @@ fn form(seconds: f64, bpm: u32) -> Vec<Part> {
         lead,
         shadow: false,
         replies: &[],
-        alt: false,
+        bare: false,
     };
     let mut parts = vec![part(Place::Intro, intro, 0.84, Lead::Full)];
-    let (mut hooks, mut verses) = (0, 0);
+    let mut hooks = 0;
     let mut i = 0;
     while let Some(&place) = places.get(i) {
         let same = places.iter().skip(i).take_while(|p| **p == place).count();
@@ -180,14 +188,10 @@ fn form(seconds: f64, bpm: u32) -> Vec<Part> {
                 shadow: true,
                 ..part(place, bars, 0.7, Lead::Tacet)
             },
-            _ => {
-                verses += 1;
-                Part {
-                    replies: &[1, 3],
-                    alt: verses % 2 == 0,
-                    ..part(place, bars, 0.8, Lead::Calls)
-                }
-            }
+            _ => Part {
+                replies: &[1, 3],
+                ..part(place, bars, 0.8, Lead::Calls)
+            },
         });
         i += same;
     }
@@ -228,27 +232,12 @@ pub(super) struct Strike {
     pub slide: Option<(u32, u32, i32)>,
 }
 
-/// Where an 808 slide goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Glide {
-    Fifth,
-    OctaveUp,
-    OctaveDown,
-}
-
-/// The 808's patterns, in sixteenths of a bar.
-const PATTERNS: [&[u32]; 6] = [
-    &[0, 6, 10],
-    &[0, 3, 10],
-    &[0, 7, 10],
-    &[0, 10, 14],
-    &[0, 6, 11],
-    &[0, 8, 11],
-];
-
 /// A beat as it was written.
 pub(super) struct Beat {
     pub mood: Mood,
+    pub region: Region,
+    pub hats: Hats,
+    pub shape: Shape,
     pub bpm: u32,
     pub key: i32,
     pub mode: Mode,
@@ -266,22 +255,22 @@ pub(super) struct Beat {
     pub under: Vec<HookNote>,
 }
 
-/// The kit and the 808, written bar by bar. The 808 is written so that a
-/// note off the chord cannot be said: a strike is given a tick and takes
-/// its pitch from the root of the chord sounding there, and a slide is
-/// given only where the hook rests.
+/// The kit and the 808, written bar by bar from the pocket and the
+/// grooves. The 808 is written so that a note off the chords cannot be
+/// said: a strike is so many semitones over the root of the chord
+/// sounding where it falls.
 struct Rhythm<'a> {
     harmony: &'a [Chord],
-    breaths: &'a [(u32, u32)],
-    drums: Rng,
+    pocket: Pocket,
+    /// The hats of a verse and of a hook.
+    grooves: [Groove; 2],
     bass: Rng,
     /// The low E to A are played an octave up (MIDI 40 to 45).
     lifted: bool,
-    /// Two pairs of patterns: a bar's and its answer's, for the song and
-    /// for its second verse.
-    patterns: [[&'static [u32]; 2]; 2],
-    rolls: f32,
+    /// How many of the pocket's slides are kept, 0..1.
     slides: f32,
+    /// How hard the hats are played, about 1.
+    touch: f32,
     sub: Vec<Strike>,
     kit: Vec<Hit>,
 }
@@ -296,23 +285,14 @@ impl Rhythm<'_> {
         });
     }
 
-    /// The MIDI note of the 808 at `tick`: the chord's root, in 28..=45.
-    fn anchor(&self, tick: u32) -> i32 {
-        let root = chord_at(self.harmony, tick).root;
-        // (E1 is the lowest: twelve classes from 28 to 39.)
-        let low = 28 + (root - 4).rem_euclid(12);
-        if self.lifted && low <= 33 {
-            low + 12
-        } else {
-            low
+    /// A strike `over` semitones over the root of the chord at `at`.
+    fn strike(&mut self, at: u32, len: u32, over: i32, loud: f32) -> i32 {
+        let root = chord_at(self.harmony, at).root;
+        let mut midi = strike_pitch(root, over);
+        if self.lifted && midi <= 33 {
+            midi += 12;
         }
-    }
-
-    /// A strike at `at`, `len` ticks long or to its bar's end, where the
-    /// chord may change.
-    fn strike(&mut self, at: u32, len: u32, loud: f32) {
         let bar_end = (at / BAR + 1) * BAR;
-        let midi = self.anchor(at);
         self.sub.push(Strike {
             at,
             len: len.min(bar_end - at).max(1),
@@ -320,118 +300,81 @@ impl Rhythm<'_> {
             loud,
             slide: None,
         });
+        midi
     }
 
-    /// Slides the last strike by `glide`, if the hook rests while it
-    /// rings: the slide begins and ends inside one rest, a sixteenth or
-    /// more after the strike.
-    fn answer(&mut self, glide: Glide) {
-        let Some(strike) = self.sub.last_mut() else {
-            return;
-        };
-        let (rings_from, rings_to) = (strike.at + STEP, strike.at + strike.len);
-        let room = |(from, to): &(u32, u32)| {
-            let start = (*from).max(rings_from).next_multiple_of(STEP);
-            let end = (*to).min(rings_to);
-            (start + STEP <= end).then(|| (start, (end - start).min(2 * STEP)))
-        };
-        let Some((start, span)) = self.breaths.iter().find_map(room) else {
-            return;
-        };
-        let by = match glide {
-            Glide::Fifth => 7,
-            Glide::OctaveDown if strike.midi >= 40 => -12,
-            Glide::OctaveUp | Glide::OctaveDown => 12,
-        };
-        strike.slide = Some((start.saturating_sub(strike.at), span, by));
-    }
-
-    /// The 808 on `steps` (sixteenths of the bar at `at`), each ringing
-    /// to the next, sliding where the hook rests; the kick under each.
-    fn low(&mut self, at: u32, steps: &[u32], loud: f32, kick: bool) {
-        for (i, step) in steps.iter().enumerate() {
-            let next = steps.get(i + 1).copied().unwrap_or(16);
-            let tick = at + step * STEP;
-            let first = i == 0;
-            let rings = next.saturating_sub(*step);
-            self.strike(tick, rings * STEP, if first { loud } else { loud * 0.86 });
-            if rings >= 3 && self.bass.chance(self.slides) {
-                let glides = [Glide::Fifth, Glide::OctaveUp, Glide::OctaveDown];
-                let glide = self.bass.pick(&glides).copied().unwrap_or(Glide::Fifth);
-                self.answer(glide);
+    /// The pocket's bar `bar` at `at`: every strike of it, or (`thin`)
+    /// the bar's first and those the kick doubles; the kick under those.
+    fn low(&mut self, at: u32, bar: u32, thin: bool) {
+        let blows: Vec<_> = self.pocket.bar(bar).collect();
+        for blow in blows {
+            if thin && !(blow.kick || blow.at == 0) {
+                continue;
             }
-            if kick {
-                self.hit(Drum::Kick, tick, if first { 0.95 } else { 0.8 }, 0.0);
+            let tick = at + blow.at;
+            let midi = self.strike(tick, blow.len, blow.over, blow.loud);
+            if let (Some((wait, span, by)), Some(strike)) = (blow.slide, self.sub.last_mut())
+                && self.bass.chance(self.slides)
+                && let Some(by) = glide(midi, by)
+                && wait + span <= strike.len
+            {
+                strike.slide = Some((wait, span, by));
+            }
+            if blow.kick || blow.at == 0 {
+                self.hit(Drum::Kick, tick, if blow.at == 0 { 0.95 } else { 0.82 }, 0.0);
             }
         }
     }
 
-    /// Hats every `every` ticks over the bar's first `beats` beats.
-    fn hats(&mut self, at: u32, every: u32, beats: u32, loud: f32) {
-        for tick in (0..beats * BEAT).step_by(every.max(1) as usize) {
-            let on = tick.is_multiple_of(BEAT);
-            let touch = loud * if on { 1.0 } else { 0.7 } + 0.05 * self.drums.bipolar();
-            self.hit(Drum::Hat, at + tick, touch, 0.0);
+    /// The hats and the percussion of `groove` in the bar at `at`,
+    /// `place` of its phrase: swung as the pocket is, leaning as the
+    /// groove does.
+    fn hats(&mut self, at: u32, place: usize, groove: usize, percs: bool) {
+        let Some(g) = self.grooves.get(groove) else {
+            return;
+        };
+        let (swing, lean) = (self.pocket.swing, g.hats_lean);
+        let mut hits = g.hats(place);
+        if percs {
+            hits.extend(g.percs(place));
+        }
+        for h in hits {
+            let late = if h.at % (2 * STEP) == STEP { swing } else { 0 };
+            let tick = i64::from(at + h.at + late) + i64::from(lean);
+            let tick = u32::try_from(tick.max(0)).unwrap_or(at);
+            self.hit(h.drum, tick, h.loud * self.touch, h.tune);
         }
     }
 
-    /// A hat roll over the beat at `at`: `divisions` hits spread evenly,
-    /// their loudness rising and their tuning going to `bend` semitones.
-    fn roll(&mut self, at: u32, divisions: u32, bend: f32) {
-        let last = divisions.saturating_sub(1).max(1) as f32;
-        for i in 0..divisions {
-            let t = i as f32 / last;
-            let tick = at + BEAT * i / divisions.max(1);
-            self.hit(Drum::Hat, tick, 0.34 + (0.72 - 0.34) * t, bend * t);
-        }
-    }
-
-    /// One bar of `drums`: bar `bar` of its part, which is `bars` long.
-    fn bar(&mut self, drums: Drums, at: u32, (bar, bars): (u32, u32), alt: bool) {
-        let pair = self.patterns.get(usize::from(alt)).copied();
-        let pattern = pair
-            .and_then(|p| p.get(bar as usize % 2).copied())
-            .unwrap_or(&[0]);
+    /// One bar of `drums` at `at`: bar `bar` of its part; `hook` in a
+    /// hook.
+    fn bar(&mut self, drums: Drums, at: u32, bar: u32, hook: bool) {
         match drums {
             Drums::None => {}
             Drums::Tail => {
                 if bar.is_multiple_of(2) {
-                    self.low(at, &[0], 0.74, false);
+                    self.strike(at, BAR, 0, 0.74);
                 }
             }
             Drums::Half => {
-                self.low(at, &[0], 0.78, false);
-                self.hats(at, BEAT, 4, 0.36);
+                self.strike(at, BAR, 0, 0.78);
+                for beat in 0..4 {
+                    self.hit(Drum::Hat, at + beat * BEAT, 0.36, 0.0);
+                }
             }
             Drums::Light | Drums::Full => {
                 let full = drums == Drums::Full;
-                let thin = [0, pattern.last().copied().unwrap_or(10)];
-                self.low(at, if full { pattern } else { &thin }, 0.92, true);
-                if bar == 0 && full {
+                self.low(at, bar, !full);
+                if bar == 0 && hook {
                     self.hit(Drum::Crash, at, 0.6, 0.0);
                 }
                 self.hit(Drum::Clap, at + 2 * BEAT, 0.9, 0.0);
                 if full {
-                    self.hit(Drum::Snare, at + 2 * BEAT, 0.62, 0.0);
+                    let lean = self.grooves.get(usize::from(hook)).map_or(0, |g| g.snare_lean);
+                    let late = u32::try_from(lean.max(0)).unwrap_or(0);
+                    self.hit(Drum::Snare, at + 2 * BEAT + late, 0.66, 0.0);
                 }
-                // A roll over the last beat, at the end of a phrase more
-                // often than inside it.
-                let ends = bar % 4 == 3 || bar + 1 == bars;
-                let odds = if ends { 0.9 } else { 0.35 } * self.rolls;
-                let rolled = bar % 2 == 1 && self.drums.chance(odds.min(1.0));
-                self.hats(at, BEAT / 2, if rolled { 3 } else { 4 }, 0.6);
-                if rolled {
-                    let divisions = self.drums.pick(&[3, 4, 6, 8]).copied().unwrap_or(4);
-                    let bend = if self.drums.chance(0.5) { 4.0 } else { -3.0 };
-                    self.roll(at + 3 * BEAT, divisions, bend);
-                } else if full && self.drums.chance(0.25) {
-                    // An open hat, choked by a closed one.
-                    self.hit(Drum::OpenHat, at + 14 * STEP, 0.5, 0.0);
-                    self.hit(Drum::Hat, at + 16 * STEP - 1, 0.4, 0.0);
-                }
-                if self.drums.chance(0.2) {
-                    self.hit(Drum::Ghost, at + 15 * STEP, 0.4, 0.0);
-                }
+                self.hats(at, bar as usize % 8, usize::from(hook), full);
             }
         }
     }
@@ -502,13 +445,28 @@ fn muted(notes: &mut Vec<HookNote>, mutes: &[(u32, u32)]) {
 pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     let table: &'static [Mood] = &MOODS;
     let mut shape = Rng::stream(seeds.form, 0xa1c4, 0);
-    let drawn = shape.below(table.len());
-    let index = ask.mood.unwrap_or(drawn) % table.len().max(1);
-    let Some(mood) = table.get(index).copied() else {
+    let drawn = [
+        shape.below(table.len()),
+        shape.below(Region::ALL.len()),
+        shape.below(Hats::ALL.len()),
+    ];
+    let [mood_at, region_at, hats_at] = drawn;
+    let index = ask.mood.unwrap_or(mood_at) % table.len().max(1);
+    let region_at = ask.region.unwrap_or(region_at) % Region::ALL.len();
+    let (Some(mood), Some(region), Some(hats)) = (
+        table.get(index).copied(),
+        Region::ALL.get(region_at).copied(),
+        Hats::ALL.get(hats_at).copied(),
+    ) else {
         return refuse("no mood to write a beat in");
     };
-    let bpm = shape.range(mood.bpm.0, mood.bpm.1 + 1.0).floor() as u32;
-    let parts = form(ask.seconds, bpm);
+    let (slow, fast) = region.tempo();
+    let bpm = shape.range(slow, fast + 1.0).floor() as u32;
+    let mut parts = form(ask.seconds, bpm);
+    let bare = shape.chance(0.4);
+    for part in &mut parts {
+        part.bare = bare && part.place == Place::Bridge;
+    }
     let total = parts.iter().map(|p| p.bars).sum::<u32>() * BAR;
 
     let mut rng = Rng::stream(seeds.harmony, 0xa1c4, 1 + index as u64);
@@ -522,6 +480,7 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     ) else {
         return refuse("a mood with no one to play its hook");
     };
+    let hook_shape = rng.pick(mood.hooks).copied().unwrap_or(Shape::Lean);
     // The chord of every bar: the progression begun again with each part.
     let bar_chord = |i: u32| {
         let step = turn.get(i as usize % turn.len().max(1)).copied();
@@ -540,11 +499,11 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     };
     // The hook first: a motif of one bar, or of two.
     let cell_bars = if rng.chance(0.4) { 2 } else { 1 };
-    let motif = Motif::write(&mut rng, cell_bars);
+    let motif = Motif::write(&mut rng, cell_bars, hook_shape);
     let (mut hook, mut shade) = (Vec::new(), Vec::new());
-    let (mut sections, mut mutes) = (Vec::new(), Vec::new());
+    let (mut sections, mut mutes, mut cuts) = (Vec::new(), Vec::new(), Vec::new());
     let mut start_bar = 0;
-    for part in &parts {
+    for (i, part) in parts.iter().enumerate() {
         let (from, to) = (start_bar * BAR, (start_bar + part.bars) * BAR);
         let said = tune.statement(&motif, from, part.bars, part.heat);
         if part.shadow {
@@ -562,9 +521,15 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
             bars: part.bars,
             heat: part.heat,
         });
-        // The breath before the drop: half a beat of nothing.
+        let into_hook = parts.get(i + 1).is_some_and(|next| next.place == Place::Hook);
+        // The breath before the drop: half a beat of nothing after a
+        // bridge; after a verse, often, the drums and the 808 cut out
+        // and the hook's last notes hang alone.
         if part.place == Place::Bridge {
             mutes.push((to - BEAT / 2, to));
+        } else if part.place == Place::Verse && into_hook && shape.chance(0.65) {
+            let gap = shape.pick(&[BEAT, 2 * BEAT, 2 * BEAT, BAR]).copied().unwrap_or(BEAT);
+            cuts.push((to - gap, to));
         }
         start_bar += part.bars;
     }
@@ -577,19 +542,20 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     // and the replies in the rests.
     let mut drums = Rng::stream(seeds.drums, 0xa1c4, 2);
     let mut bass = Rng::stream(seeds.bass, 0xa1c4, 3);
-    let mut pattern = || drums.pick(&PATTERNS).copied().unwrap_or(&[0]);
-    let patterns = [[pattern(), pattern()], [pattern(), pattern()]];
-    let rolls = drums.range(0.6, 1.0) * (0.25 + 1.25 * ask.rolls.clamp(0.0, 1.0));
+    let pocket = Pocket::write(region, &mut drums);
+    let busy = ask.rolls.clamp(0.0, 1.0);
+    let verse = Groove::drawn(hats, bpm, &mut drums, false);
+    let dense = drums.chance(0.2 + 0.7 * busy);
+    let chorus = Groove::drawn(hats, bpm, &mut drums, dense);
     let lifted = bass.chance(0.3);
     let mut rhythm = Rhythm {
         harmony: &chords,
-        breaths: &rests,
-        drums,
+        pocket,
+        grooves: [verse, chorus],
         bass,
         lifted,
-        patterns,
-        rolls,
-        slides: ask.slides.clamp(0.0, 1.0),
+        slides: 0.35 + 0.65 * ask.slides.clamp(0.0, 1.0),
+        touch: 0.85 + 0.3 * busy,
         sub: Vec::new(),
         kit: Vec::new(),
     };
@@ -600,7 +566,7 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
             let at = (start_bar + bar) * BAR;
             let chord = chord_at(&chords, at);
             let kit = part.drums(bar);
-            rhythm.bar(kit, at, (bar, part.bars), part.alt);
+            rhythm.bar(kit, at, bar, part.place == Place::Hook);
             bed_bar(&chord, at, part.heat, mood.stabs, &mut bed);
             if mood.comp.is_some() && matches!(kit, Drums::Light | Drums::Full) {
                 comp_bar(&chord, at, part.heat, &mut under);
@@ -632,8 +598,10 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     for notes in [&mut hook, &mut answers, &mut bed, &mut under] {
         muted(notes, &mutes);
     }
+    // (The kit and the 808 rest through the cuts too.)
+    mutes.extend(cuts);
     let silent = |at: u32| mutes.iter().any(|(a, b)| (*a..*b).contains(&at));
-    kit.retain(|h| !silent(h.at));
+    kit.retain(|h| !silent(h.at) && h.at < total);
     sub.retain(|s| !silent(s.at));
     for s in &mut sub {
         for (a, _) in &mutes {
@@ -645,6 +613,9 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     }
     Ok(Beat {
         mood,
+        region,
+        hats,
+        shape: hook_shape,
         bpm,
         key,
         mode,
