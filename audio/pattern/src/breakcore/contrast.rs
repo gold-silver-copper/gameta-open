@@ -1,12 +1,12 @@
 //! The contrast: eight bars of another, darker music that the breaks then
 //! attack, played by a band of four or five and recorded. Its harmony
-//! leaves home, leans on the mode's flat second, turns in bar 7 and closes
-//! on the tonic in bar 8. Its lead is a tune from one motif, in one of three
-//! plans (a sentence, a period a third higher in its second half, a riff
-//! with a changing tail), closing on the tonic one of three ways; under it
-//! an ostinato on the chord's tones, a pad voice-led bar to bar, now and
-//! then a counter-line moving against the lead, and a bell on every other
-//! bar.
+//! leaves home through modal, lament, pedal or deceptive turns, pivots in
+//! bar 7 and closes on the tonic in bar 8. Its lead is a tune shaped by
+//! varied contour archetypes in one of seven phrase plans (sentence, period,
+//! call-and-response, rising sequence, ostinato riff, wide arch or
+//! fragmented bursts) and closed one of six ways; under it a rhythmic
+//! ostinato on the chord's tones, a pad voice-led bar to bar, now and then
+//! a counter-line moving against the lead, and a bell on accented bars.
 
 use super::{BcGroup, D};
 use crate::draw::{Key, Takes};
@@ -41,15 +41,36 @@ const SCALES: [[i32; 7]; 8] = [
 /// The first four chords a lighter theme may open with, the two that open
 /// its answer, and the chord its seventh bar turns on (the dominant in a
 /// major mode, the flat seventh in a minor one).
-const LIGHT_FOURS: [[i32; 4]; 6] = [
+const LIGHT_FOURS: [[i32; 4]; 16] = [
     [0, 5, 2, 6],
     [0, 5, 3, 4],
     [0, 3, 5, 4],
     [0, 6, 5, 6],
     [0, 2, 3, 5],
     [0, 3, 6, 2],
+    [3, 4, 2, 5],
+    [5, 3, 0, 4],
+    [0, 1, 0, 1],
+    [0, 3, 0, 3],
+    [0, 4, 5, 2],
+    [0, 6, 3, 0],
+    [3, 0, 4, 5],
+    [0, 0, 3, 4],
+    [5, 6, 0, 2],
+    [1, 4, 0, 5],
 ];
-const LIGHT_TWOS: [[i32; 2]; 4] = [[5, 3], [3, 5], [0, 5], [2, 3]];
+const LIGHT_TWOS: [[i32; 2]; 10] = [
+    [5, 3],
+    [3, 5],
+    [0, 5],
+    [2, 3],
+    [3, 4],
+    [1, 4],
+    [5, 2],
+    [6, 3],
+    [1, 3],
+    [3, 2],
+];
 
 /// Who may play the lead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,6 +226,8 @@ pub(super) const MELODIC: Band = Band {
         &[(0, 8), (8, 8)],
         &[(0, 12), (12, 4)],
         &[(0, 6), (6, 6), (12, 4)],
+        &[(2, 6), (8, 8)],
+        &[(0, 4), (6, 6), (12, 4)],
     ],
     pads: &[(Chords::AirPads, 2), (Chords::Strings, 1)],
     cells: &LYRIC,
@@ -239,6 +262,11 @@ pub(super) const MASH: Band = Band {
     cells: &[
         &[(0, 3), (3, 2), (6, 2), (9, 3), (12, 4)],
         &[(0, 6), (7, 1), (12, 4)],
+        &[(2, 2), (6, 2), (10, 2), (14, 2)],
+        &[(0, 2), (2, 1), (3, 1), (6, 2), (10, 4)],
+        &[(4, 4), (10, 2), (12, 2), (14, 2)],
+        &[(0, 3), (6, 3), (12, 4)],
+        &[(6, 2), (8, 6)],
     ],
     ..DARK
 };
@@ -251,6 +279,11 @@ pub(super) const LOLI: Band = Band {
     cells: &[
         &[(0, 2), (2, 1), (3, 1), (4, 3), (8, 2), (10, 2), (12, 4)],
         &[(0, 3), (3, 1), (4, 2), (6, 2), (8, 6)],
+        &[(2, 2), (4, 2), (6, 2), (8, 2), (10, 2), (12, 2)],
+        &[(0, 2), (3, 2), (6, 2), (10, 2), (12, 4)],
+        &[(4, 2), (6, 2), (8, 4), (14, 2)],
+        &[(0, 4), (6, 2), (8, 2), (10, 6)],
+        &[(0, 6), (8, 2), (10, 6)],
     ],
     ..MELODIC
 };
@@ -258,7 +291,15 @@ pub(super) const LOLI: Band = Band {
 pub(super) const NEURO: Band = Band {
     scales: &[(0, 2), (4, 1)],
     leads: &[(Lead::Glass, 2), (Lead::Theremin, 1)],
-    cells: &[&[(0, 6), (10, 4)], &[(0, 3), (6, 2), (11, 5)]],
+    cells: &[
+        &[(0, 6), (10, 4)],
+        &[(0, 3), (6, 2), (11, 5)],
+        &[(4, 8)],
+        &[(2, 3), (8, 2), (12, 4)],
+        &[(6, 4), (12, 2)],
+        &[(0, 2), (4, 2), (9, 3), (14, 2)],
+        &[(0, 2), (2, 2), (6, 2), (8, 2), (12, 4)],
+    ],
     figures: &[(Figure::CleanKeys, 1)],
     counter: (Counter::DoubleBass, 0.0),
     bell_bars: &[0],
@@ -270,6 +311,16 @@ pub(super) const RAGGA: Band = Band {
     comp: &[
         &[(2, 1), (6, 1), (10, 1), (14, 1)],
         &[(2, 1), (6, 1), (10, 1), (13, 1), (14, 1)],
+        &[(2, 2), (6, 1), (10, 2), (14, 1)],
+    ],
+    cells: &[
+        &[(2, 2), (6, 2), (10, 2), (14, 2)],
+        &[(2, 4), (8, 2), (12, 4)],
+        &[(0, 3), (6, 2), (8, 4), (14, 2)],
+        &[(4, 2), (6, 2), (10, 4)],
+        &[(2, 2), (4, 2), (8, 2), (10, 2), (14, 2)],
+        &[(6, 6)],
+        &[(0, 4), (6, 4), (10, 2), (12, 4)],
     ],
     chords: &[(Chords::Organ, 2), (Chords::CleanKeys, 1)],
     leads: &[(Lead::Epiano, 2), (Lead::Vibes, 1)],
@@ -279,21 +330,30 @@ pub(super) const RAGGA: Band = Band {
     ..MELODIC
 };
 
-/// The old app's lyric rhythms: a bar's notes, sixteenths and lengths.
-const LYRIC: [Cell; 8] = [
+/// Lyric rhythms: a bar's notes, sixteenths and lengths — sparse breaths,
+/// off-beat pickups, syncopated calls and cascading runs.
+const LYRIC: [Cell; 16] = [
+    &[(0, 12)],
+    &[(4, 10)],
+    &[(2, 6), (8, 8)],
+    &[(0, 6), (10, 6)],
     &[(0, 8), (8, 4), (12, 4)],
     &[(0, 4), (4, 4), (8, 2), (10, 6)],
     &[(0, 6), (6, 2), (8, 4), (12, 4)],
     &[(0, 4), (4, 2), (6, 4), (10, 6)],
+    &[(2, 2), (4, 4), (10, 2), (12, 4)],
+    &[(4, 2), (6, 4), (10, 6)],
     &[(0, 2), (2, 2), (4, 4), (8, 8)],
-    &[(0, 8), (8, 2), (10, 2), (12, 2), (14, 2)],
     &[(0, 6), (6, 4), (10, 2), (12, 4)],
+    &[(0, 8), (8, 2), (10, 2), (12, 2), (14, 2)],
     &[(0, 2), (2, 4), (6, 2), (8, 6), (14, 2)],
+    &[(2, 2), (4, 2), (6, 2), (8, 4), (12, 4)],
+    &[(0, 2), (2, 2), (4, 2), (8, 2), (10, 2), (12, 4)],
 ];
 
-/// The witch band: glass or a theremin in whole and half notes, a music
-/// box or a bell, dark pads, the organ or the choir holding the chords,
-/// the witch voice always, a bell.
+/// The witch band: glass or a theremin in whole, half and haunted delayed
+/// phrases, a music box or a bell, dark pads, the organ or the choir holding
+/// the chords, the witch voice always, a bell.
 pub(super) const WITCH: Band = Band {
     fours: &FOURS,
     twos: &TWOS,
@@ -301,7 +361,14 @@ pub(super) const WITCH: Band = Band {
     comp: &[],
     pads: &[],
     scales: &[(4, 2), (0, 2), (2, 1)],
-    cells: &[&[(0, 16)], &[(0, 8), (8, 8)]],
+    cells: &[
+        &[(0, 16)],
+        &[(0, 8), (8, 8)],
+        &[(4, 12)],
+        &[(0, 10), (10, 6)],
+        &[(2, 6), (8, 8)],
+        &[(0, 6), (6, 4), (10, 6)],
+    ],
     leads: &[(Lead::Glass, 2), (Lead::Theremin, 1)],
     figures: &[(Figure::MusicBox, 1), (Figure::Bell, 1)],
     chords: &[
@@ -315,17 +382,38 @@ pub(super) const WITCH: Band = Band {
 };
 
 /// The first four chords a dark theme may open with, and the two that
-/// open its answer (as degrees of its mode); its seventh bar turns on the
-/// flat second, its eighth is home.
-const FOURS: [[i32; 4]; 6] = [
+/// open its answer (as degrees of its mode): phrygian leans, lament
+/// descents, pedal points, deceptive turns and off-tonic arrivals.
+const FOURS: [[i32; 4]; 16] = [
     [0, 1, 0, 6],
     [0, 0, 1, 0],
     [0, 5, 1, 0],
     [0, 3, 1, 0],
-    [0, 0, 5, 6],
+    [0, 1, 2, 1],
     [0, 6, 1, 0],
+    [0, 6, 5, 4],
+    [0, 5, 4, 3],
+    [0, 2, 6, 5],
+    [0, 3, 4, 5],
+    [0, 4, 5, 3],
+    [0, 5, 3, 4],
+    [0, 0, 5, 6],
+    [0, 0, 3, 4],
+    [0, 3, 0, 6],
+    [5, 6, 0, 0],
 ];
-const TWOS: [[i32; 2]; 4] = [[0, 5], [3, 0], [0, 6], [5, 3]];
+const TWOS: [[i32; 2]; 10] = [
+    [0, 5],
+    [3, 0],
+    [0, 6],
+    [5, 3],
+    [5, 6],
+    [2, 5],
+    [3, 4],
+    [6, 5],
+    [4, 5],
+    [1, 6],
+];
 
 /// A song's harmony: its tonic (a pitch class), its mode and the theme's
 /// eight chords (degrees).
@@ -379,11 +467,34 @@ impl Harmony {
 /// The degree of the triad on `chord` nearest degree `d` (above it only,
 /// if `up`).
 fn chord_tone(chord: i32, d: i32, up: bool) -> i32 {
-    let tones = (-2..=2).flat_map(|o| [0, 2, 4].map(|t| chord + t + 7 * o));
+    let tones = (-3..=3).flat_map(|o| [0, 2, 4].map(|t| chord + t + 7 * o));
     tones
         .filter(|t| !up || *t > d)
         .min_by_key(|t| (t - d).abs())
         .unwrap_or(chord)
+}
+
+/// The degree of the triad on `chord` nearest degree `d`, strictly below it.
+fn chord_tone_below(chord: i32, d: i32) -> i32 {
+    let tones = (-3..=3).flat_map(|o| [0, 2, 4].map(|t| chord + t + 7 * o));
+    tones
+        .filter(|t| *t < d)
+        .min_by_key(|t| (t - d).abs())
+        .unwrap_or(chord)
+}
+
+/// Move `anchor` up or down `rise` chord tones within `chord`'s triad.
+fn step_chord_tone(chord: i32, mut anchor: i32, rise: i32) -> i32 {
+    if rise > 0 {
+        for _ in 0..rise {
+            anchor = chord_tone(chord, anchor, true);
+        }
+    } else if rise < 0 {
+        for _ in 0..rise.unsigned_abs() {
+            anchor = chord_tone_below(chord, anchor);
+        }
+    }
+    anchor
 }
 
 pub(super) fn harmony(t: &Takes<BcGroup>, band: &Band) -> Result<Harmony, Refused> {
@@ -401,35 +512,48 @@ pub(super) fn harmony(t: &Takes<BcGroup>, band: &Band) -> Result<Harmony, Refuse
         .get(*t.pick(D::Twos, 0, &twos)?)
         .copied()
         .unwrap_or([0, 5]);
+    // Bar 7 turnaround: dominant/subdominant/supertonic in major modes, or
+    // the band's modal turn varied with dominant, subtonic and subdominant.
+    let turn = if scale.get(2).copied() == Some(4) {
+        *t.pick(D::Twos, 1, &[(4i32, 3), (3, 1), (1, 1)])?
+    } else {
+        let mut turns: Vec<(i32, u32)> = vec![(band.turn, 3)];
+        for (deg, w) in [(4i32, 2u32), (6, 2), (3, 1)] {
+            if !turns.iter().any(|(x, _)| *x == deg) {
+                turns.push((deg, w));
+            }
+        }
+        *t.pick(D::Twos, 1, &turns)?
+    };
     Ok(Harmony {
         key: (t.unit(D::Key, 0) * 12.0).floor() as i32,
         scale,
-        // (In a major mode the seventh bar turns on the dominant.)
-        chords: [
-            a,
-            b,
-            c,
-            d,
-            e,
-            f,
-            if scale[2] == 4 { 4 } else { band.turn },
-            0,
-        ],
+        chords: [a, b, c, d, e, f, turn, 0],
     })
 }
 
 /// A rhythm of one bar: each note's sixteenth and length.
 type Cell = &'static [(u32, u32)];
 
-/// The dark lead's rhythms: long notes, a few moving ones.
-const CELLS: [Cell; 7] = [
+/// The dark lead's rhythms: haunted sparse holds, off-beat entrances with
+/// negative space, syncopated calls and urgent cascading bursts.
+const CELLS: [Cell; 16] = [
+    &[(0, 16)],
+    &[(0, 10)],
+    &[(4, 12)],
+    &[(6, 10)],
     &[(0, 8), (8, 8)],
+    &[(2, 6), (10, 6)],
     &[(0, 6), (6, 2), (8, 8)],
     &[(0, 3), (3, 3), (6, 10)],
+    &[(2, 4), (6, 2), (10, 6)],
     &[(0, 8), (8, 4), (12, 4)],
-    &[(0, 4), (4, 8), (12, 4)],
-    &[(0, 2), (2, 6), (8, 8)],
+    &[(4, 4), (8, 2), (10, 6)],
+    &[(0, 4), (6, 4), (12, 4)],
     &[(0, 2), (2, 2), (4, 6), (10, 6)],
+    &[(0, 2), (2, 2), (4, 2), (6, 2), (8, 8)],
+    &[(2, 2), (4, 2), (6, 3), (9, 3), (12, 4)],
+    &[(0, 2), (3, 2), (6, 2), (8, 2), (10, 2), (12, 4)],
 ];
 
 /// A note of the theme: its bar and sixteenth, length, degree, loudness.
@@ -442,19 +566,85 @@ struct Note {
     loud: f64,
 }
 
-/// A contour: scale steps from the bar's anchor, one for each note. It
-/// moves by step; a leap is answered by a step back.
+/// A contour: scale steps from the bar's anchor, one for each note, shaped
+/// by one of five archetypes (stepwise lyrical, wide arpeggiated leaps,
+/// narrow brooding oscillation, descending sigh or ascending fanfare).
 fn contour(t: &Takes<BcGroup>, n: usize, salt: i64) -> Result<Vec<i32>, Refused> {
-    let mut out = vec![0];
-    let (mut at, mut last) = (0i32, 0i32);
-    let steps = [(-2i32, 1u32), (-1, 3), (1, 3), (2, 1), (3, 1), (-3, 1)];
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    let arch = *t.pick(
+        D::Melody,
+        salt + 50,
+        &[(0u8, 1), (1, 1), (2, 1), (3, 1), (4, 1)],
+    )?;
+    let start = match arch {
+        // Descending sigh: enters high above the chord tone and falls.
+        3 => *t.pick(D::Melody, salt, &[(2i32, 2u32), (4, 3), (5, 1)])?,
+        // Ascending fanfare: launches from the anchor or a third below.
+        4 => *t.pick(D::Melody, salt, &[(0i32, 3u32), (-2, 1)])?,
+        _ => 0,
+    };
+    let mut out = Vec::with_capacity(n);
+    out.push(start);
+    let (mut at, mut last) = (start, 0i32);
     for k in 1..n as i64 {
-        let step = if last.abs() >= 3 {
-            -last.signum()
-        } else {
-            *t.pick(D::Melody, salt + k, &steps)?
+        let (step, lo, hi) = match arch {
+            // Stepwise lyrical: smooth motion, a leap answered by a step back.
+            0 => {
+                let s = if last.abs() >= 3 {
+                    -last.signum()
+                } else {
+                    *t.pick(
+                        D::Melody,
+                        salt + k,
+                        &[(-2i32, 1u32), (-1, 4), (1, 4), (2, 2), (3, 1), (-3, 1)],
+                    )?
+                };
+                (s, -3, 5)
+            }
+            // Wide arpeggiated leaps: 3rds, 5ths and octaves.
+            1 => {
+                let s = if last.abs() >= 4 {
+                    -2 * last.signum()
+                } else {
+                    *t.pick(
+                        D::Melody,
+                        salt + k,
+                        &[(-4i32, 2u32), (-2, 3), (2, 3), (4, 2), (7, 1), (-7, 1)],
+                    )?
+                };
+                (s, -3, 7)
+            }
+            // Narrow brooding oscillation: tight b2/m3 tension around anchor.
+            2 => {
+                let s = *t.pick(
+                    D::Melody,
+                    salt + k,
+                    &[(-1i32, 4u32), (1, 4), (-2, 2), (2, 1), (0, 2)],
+                )?;
+                (s, -2, 2)
+            }
+            // Descending sigh: cascading fall with rare upward breath.
+            3 => {
+                let s = *t.pick(
+                    D::Melody,
+                    salt + k,
+                    &[(-1i32, 4u32), (-2, 3), (-3, 1), (1, 1)],
+                )?;
+                (s, -3, 6)
+            }
+            // Ascending fanfare: triadic/stepwise upward surge.
+            _ => {
+                let s = *t.pick(
+                    D::Melody,
+                    salt + k,
+                    &[(1i32, 3u32), (2, 3), (3, 2), (-1, 1)],
+                )?;
+                (s, -2, 7)
+            }
         };
-        at = (at + step).clamp(-4, 5);
+        at = (at + step).clamp(lo, hi);
         last = step;
         out.push(at);
     }
@@ -465,45 +655,81 @@ fn contour(t: &Takes<BcGroup>, n: usize, salt: i64) -> Result<Vec<i32>, Refused>
 /// home it starts.
 type LeadBar<'a> = (&'a [(u32, u32)], &'a [i32], i32);
 
-/// The lead's eight bars from one motif (a rhythm and a contour, and a
-/// second for contrast), by one of three plans, closed one of three ways.
-/// Every bar starts from a tone of its chord near the line's home, long
-/// notes are tones of the chord, and the last two bars step home.
+/// The lead's eight bars from contrasting motifs, shaped by one of seven
+/// phrase plans and closed one of six ways. All pitches stay strictly on
+/// degrees of `h.scale` and all notes are monophonic within `[0, 8 bars)`.
 fn lead(t: &Takes<BcGroup>, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Refused> {
     let keyed: Vec<(usize, u32)> = (0..cells.len()).map(|i| (i, 1)).collect();
-    let ra: Cell = cells
-        .get(*t.pick(D::Cell, 0, &keyed)?)
-        .copied()
-        .unwrap_or(&[]);
+    let ra_idx = *t.pick(D::Cell, 0, &keyed)?;
+    let ra: Cell = cells.get(ra_idx).copied().unwrap_or(&[]);
     let others: Vec<(usize, u32)> = (0..cells.len())
         .filter(|i| cells.get(*i).is_some_and(|c| c.len() != ra.len()))
         .map(|i| (i, 1))
         .collect();
+    let rb_pool: &[(usize, u32)] = if others.is_empty() { &keyed } else { &others };
     let rb: Cell = cells
-        .get(*t.pick(D::Cell, 1, &others)?)
+        .get(*t.pick(D::Cell, 1, rb_pool)?)
         .copied()
         .unwrap_or(ra);
-    let (ca, cb) = (contour(t, ra.len(), 0)?, contour(t, rb.len(), 100)?);
+
+    // Sparse response cell (deliberate negative space for call-and-response),
+    // sustained hold cell, and urgent burst cell (for fragmented motifs).
+    let sparse_pool: [Cell; 4] = [
+        &[(8, 8)],
+        &[(6, 8)],
+        &[(4, 10)],
+        &[(2, 4), (10, 6)],
+    ];
+    let sparse: Cell = sparse_pool
+        .get(*t.pick(D::Cell, 2, &[(0usize, 1), (1, 1), (2, 1), (3, 1)])?)
+        .copied()
+        .unwrap_or(&[(8, 8)]);
+    let hold_pool: [Cell; 2] = [&[(0, 14)], &[(2, 12)]];
+    let hold: Cell = hold_pool
+        .get(*t.pick(D::Cell, 3, &[(0usize, 1), (1, 1)])?)
+        .copied()
+        .unwrap_or(&[(0, 14)]);
+    let burst: Cell = if ra.len() >= rb.len() && ra.len() >= 3 {
+        ra
+    } else if rb.len() >= 3 {
+        rb
+    } else {
+        &[(0, 4), (4, 4), (8, 4), (12, 4)]
+    };
+
+    let ca = contour(t, ra.len(), 0)?;
+    let cb = contour(t, rb.len(), 100)?;
+    let cs = contour(t, sparse.len(), 200)?;
+    let ch = contour(t, hold.len(), 300)?;
+    let cburst = contour(t, burst.len(), 400)?;
     let turned: Vec<i32> = ca.iter().map(|c| -c).collect();
+
     // A half close: the motif's first half, then one long note.
     let mut half: Vec<(u32, u32)> = ra.iter().copied().filter(|r| r.0 < 8).collect();
     half.iter_mut().for_each(|r| r.1 = r.1.min(8 - r.0));
     half.push((8, 8));
-    let (a, b, inv, mid): (LeadBar, LeadBar, LeadBar, LeadBar) = (
-        (ra, &ca, 0),
-        (rb, &cb, 1),
-        (ra, &turned, 0),
-        (&half, &ca, 0),
-    );
+
+    let a: LeadBar = (ra, &ca, 0);
+    let b: LeadBar = (rb, &cb, 1);
+    let inv: LeadBar = (ra, &turned, 0);
+    let mid: LeadBar = (&half, &ca, 0);
+    let ans: LeadBar = (sparse, &cs, 0);
+    let sust: LeadBar = (hold, &ch, 0);
+    let rush: LeadBar = (burst, &cburst, 0);
+
     fn lift(x: LeadBar<'_>, by: i32) -> LeadBar<'_> {
         (x.0, x.1, x.2 + by)
     }
-    let bars: [LeadBar; 7] = match *t.pick(D::Plan, 0, &[(0u8, 1), (1, 1), (2, 1)])? {
-        // A sentence: a, a with a turned ending, b higher, a half close;
-        // then a upside down, b a third higher still, b.
+
+    let plan = *t.pick(
+        D::Plan,
+        0,
+        &[(0u8, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1)],
+    )?;
+    let bars: [LeadBar; 7] = match plan {
+        // 0. Classic sentence: a, a', b, half-close; inverted, lifted b, b.
         0 => [a, a, b, mid, inv, lift(b, 1), b],
-        // A period: a, b, a higher, a half close; then the same a third
-        // higher.
+        // 1. Period with register lift: low/mid antecedent, lifted consequent.
         1 => [
             a,
             lift(b, -1),
@@ -513,24 +739,54 @@ fn lead(t: &Takes<BcGroup>, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Re
             lift(b, 1),
             lift(inv, 1),
         ],
-        // A riff with a changing tail.
-        _ => [
-            a,
+        // 2. Call-and-response: active calls answered by sparse breathing bars.
+        2 => [a, ans, lift(a, 1), lift(ans, -1), b, lift(ans, 1), inv],
+        // 3. Rising sequence: cascading climb across bars 1-6 into bar 7 turn.
+        3 => [
+            lift(a, -1),
             a,
             lift(a, 1),
-            (&half, &cb, 0),
-            a,
-            lift(inv, 1),
             lift(b, 1),
+            lift(a, 2),
+            lift(b, 2),
+            lift(inv, 1),
+        ],
+        // 4. Hypnotic ostinato riff: tight 2-bar motif with harmonic/octave
+        //    mutation and a dramatic sustained break in bar 6.
+        4 => [a, b, a, lift(b, 1), lift(a, 2), lift(sust, 2), b],
+        // 5. Wide-arch cantabile: tender start, soaring climax at bars 4-5,
+        //    graceful descent into bar 7.
+        5 => [
+            lift(sust, -1),
+            a,
+            lift(b, 1),
+            lift(a, 2),
+            lift(b, 3),
+            lift(inv, 1),
+            lift(ans, -1),
+        ],
+        // 6. Fragmented asymmetric motif: alternating urgent bursts and long
+        //    held sustained tones.
+        _ => [
+            rush,
+            sust,
+            lift(rush, 1),
+            lift(sust, -1),
+            lift(rush, 2),
+            lift(sust, 1),
+            rush,
         ],
     };
-    let home = *t.pick(D::Home, 0, &[(0i32, 1), (2, 1), (4, 1)])?;
-    // How the tune swells: to its seventh bar, from a strong start, or in
-    // two waves.
+
+    let home = *t.pick(D::Home, 0, &[(0i32, 1), (2, 1), (4, 1), (5, 1), (7, 1)])?;
+    // Dynamic swell shapes across the eight bars.
     let shapes = [
-        [0.62, 0.68, 0.78, 0.66, 0.7, 0.76, 0.86, 0.72],
-        [0.84, 0.8, 0.74, 0.7, 0.8, 0.74, 0.68, 0.6],
-        [0.6, 0.72, 0.84, 0.64, 0.6, 0.72, 0.84, 0.74],
+        [0.62, 0.68, 0.78, 0.66, 0.70, 0.76, 0.86, 0.72],
+        [0.84, 0.80, 0.74, 0.70, 0.80, 0.74, 0.68, 0.60],
+        [0.60, 0.72, 0.84, 0.64, 0.60, 0.72, 0.84, 0.74],
+        [0.54, 0.64, 0.76, 0.88, 0.86, 0.72, 0.64, 0.58],
+        [0.78, 0.56, 0.80, 0.58, 0.82, 0.60, 0.84, 0.70],
+        [0.52, 0.58, 0.64, 0.70, 0.76, 0.82, 0.88, 0.78],
     ];
     let keyed: Vec<(usize, u32)> = (0..shapes.len()).map(|i| (i, 1)).collect();
     let shape = shapes
@@ -540,19 +796,23 @@ fn lead(t: &Takes<BcGroup>, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Re
     let loud = |bar: u32, k: usize| {
         shape.get(bar as usize).copied().unwrap_or(0.7) + if k == 0 { 0.08 } else { 0.0 }
     };
+
     let mut out: Vec<Note> = Vec::new();
     let mut at = home;
-    for (bar, (cells, steps, rise)) in (0u32..).zip(bars) {
+    for (bar, (bar_cells, steps, rise)) in (0u32..).zip(bars) {
         let chord = h.chord(i64::from(bar));
-        let mut anchor = chord_tone(chord, home, false);
-        for _ in 0..rise.max(0) {
-            anchor = chord_tone(chord, anchor, true);
-        }
-        let n = cells.len();
-        for (k, ((step, len), c)) in cells.iter().zip(steps.iter().chain([&0])).enumerate() {
+        let base = chord_tone(chord, home, false);
+        let anchor = step_chord_tone(chord, base, rise);
+        let n = bar_cells.len();
+        for (k, ((step, len), c)) in bar_cells
+            .iter()
+            .zip(steps.iter().chain(std::iter::repeat(&0)))
+            .enumerate()
+        {
             let mut d = anchor + c;
-            // The restatement turns its last note; a long note is of the chord.
-            if bar == 1 && k + 1 == n {
+            // In sentence/period forms, the restatement turns its final note;
+            // long notes settle onto tones of the current chord.
+            if bar == 1 && k + 1 == n && (plan == 0 || plan == 1) {
                 d += 1;
             }
             if *len >= 8 || (bar == 3 && k + 1 == n) {
@@ -567,8 +827,11 @@ fn lead(t: &Takes<BcGroup>, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Re
             });
             at = d;
         }
-        // A pickup into the third bar, where the second leaves room.
-        if bar == 1 && cells.iter().all(|(s, l)| s + l <= 14) {
+        // Optional pickup into the third bar when the second leaves room.
+        if bar == 1
+            && t.chance(D::Melody, 900, 0.5)
+            && bar_cells.iter().all(|(s, l)| s + l <= 14)
+        {
             let next = chord_tone(h.chord(2), at, true);
             out.push(Note {
                 bar,
@@ -579,17 +842,18 @@ fn lead(t: &Takes<BcGroup>, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Re
             });
         }
     }
-    // The close: home is the tonic nearest where the line has got to,
-    // reached by step from the side it lies on.
+
+    // The close: six genuinely distinct cadences into bar 8's tonic degree.
     let tonic = 7 * (at + 3).div_euclid(7);
-    let (held, via) = if at >= tonic {
-        (tonic + 2, tonic + 1)
+    let last = if out.last().is_some_and(|n| n.bar == 6) {
+        out.pop().map_or(12, |n| n.step.min(14))
     } else {
-        (tonic - 2, tonic - 1)
+        12
     };
-    let last = out
-        .pop()
-        .map_or(12, |n| if n.bar == 6 { n.step } else { 12 });
+    let prev_end = out
+        .last()
+        .filter(|n| n.bar == 6)
+        .map_or(0, |n| n.step + n.len);
     let n = |bar, step, len, d, k| Note {
         bar,
         step,
@@ -597,32 +861,80 @@ fn lead(t: &Takes<BcGroup>, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Re
         d,
         loud: loud(bar, k),
     };
-    match *t.pick(D::Close, 0, &[(0u8, 1), (1, 1), (2, 1)])? {
-        // Tied over the bar line, stepping home on beat 3.
+    match *t.pick(
+        D::Close,
+        0,
+        &[(0u8, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1)],
+    )? {
+        // 0. Stepwise descent tied over the bar line onto beat 3.
         0 => out.extend([
-            n(6, last, 16 - last + 4, held, 1),
-            n(7, 4, 4, via, 1),
+            n(6, last, 16 - last + 4, tonic + 2, 1),
+            n(7, 4, 4, tonic + 1, 1),
             n(7, 8, 8, tonic, 0),
         ]),
-        // Home early, held through bar 8.
-        1 => {
-            let early = last.clamp(10, 14);
+        // 1. Ascending leading-tone resolution from below into syncopated tonic.
+        1 => out.extend([
+            n(6, last, 16 - last, tonic - 2, 1),
+            n(7, 0, 6, tonic - 1, 1),
+            n(7, 6, 10, tonic, 0),
+        ]),
+        // 2. Plagal drop: 4th -> 3rd -> tonic.
+        2 => out.extend([
+            n(6, last, 16 - last, tonic + 3, 1),
+            n(7, 0, 4, tonic + 3, 1),
+            n(7, 4, 4, tonic + 2, 1),
+            n(7, 8, 8, tonic, 0),
+        ]),
+        // 3. High-octave arrival: dominant leap -> leading tone -> upper tonic.
+        3 => {
+            let high = if tonic <= 0 { tonic + 7 } else { tonic };
             out.extend([
-                n(6, early - 2, 2, via, 1),
-                n(6, early, 16 - early + 12, tonic, 0),
+                n(6, last, 16 - last, high - 3, 1),
+                n(7, 0, 4, high - 1, 1),
+                n(7, 4, 12, high, 0),
             ]);
         }
-        // Home late: the tonic on bar 8's last beat.
+        // 4. Dramatic early tonic hold with empty bar 8 breath on beats 3-4.
+        4 => {
+            let early = last.clamp(8, 12).max(prev_end).min(14);
+            let approach = if at >= tonic { tonic + 1 } else { tonic - 1 };
+            if early >= prev_end + 2 {
+                out.push(n(6, early - 2, 2, approach, 1));
+            }
+            out.push(n(6, early, 16 - early + 6, tonic, 0));
+        }
+        // 5. Delayed syncopated tonic arrival late in bar 8.
         _ => out.extend([
-            n(6, last, 16 - last, held, 1),
-            n(7, 0, 8, held, 1),
-            n(7, 8, 4, via, 1),
-            n(7, 12, 4, tonic, 0),
+            n(6, last, 16 - last, tonic + 4, 1),
+            n(7, 0, 6, tonic + 2, 1),
+            n(7, 6, 4, tonic + 1, 1),
+            n(7, 10, 6, tonic, 0),
         ]),
     }
-    out.sort_by_key(|n| (n.bar, n.step));
-    out.dedup_by_key(|n| (n.bar, n.step));
-    Ok(out)
+
+    // Enforce strict monophonic ordering, zero overlap and [0, 8 bars) bounds.
+    out.sort_by_key(|note| 16 * note.bar + note.step);
+    out.dedup_by_key(|note| 16 * note.bar + note.step);
+    let mut clean: Vec<Note> = Vec::with_capacity(out.len());
+    for mut note in out {
+        let start = 16 * note.bar + note.step;
+        if start >= 128 {
+            continue;
+        }
+        note.len = note.len.min(128 - start);
+        if note.len == 0 {
+            continue;
+        }
+        if let Some(prev) = clean.last_mut() {
+            let prev_start = 16 * prev.bar + prev.step;
+            if prev_start + prev.len > start {
+                prev.len = start - prev_start;
+            }
+        }
+        clean.push(note);
+    }
+    clean.retain(|note| note.len > 0);
+    Ok(clean)
 }
 
 /// The pitches an instrument plays (MIDI, whole), as its row declares.
@@ -986,42 +1298,102 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
         None => voiced(-way)?,
     };
 
-    // The figure: the chord's tones in a fixed order, accented 3-3-2, on
-    // the beats or off them, so the hook tape has something on every
-    // eighth to cut.
+    // The figure: the chord's tones (including diatonic 7th/9th color tones)
+    // in varied arpeggio orders and rhythmic ostinato patterns so the backing
+    // groove differs across songs while feeding the hook tape every bar.
     let orders = [
-        [0, 1, 2, 3],
-        [0, 2, 1, 3],
-        [3, 2, 1, 0],
+        [0usize, 1, 2, 4],
+        [0, 2, 1, 4],
+        [4, 2, 1, 0],
         [0, 1, 2, 1],
-        [0, 2, 3, 2],
+        [0, 2, 4, 2],
         [0, 0, 1, 2],
+        [0, 2, 3, 2],
+        [4, 3, 2, 1],
+        [0, 4, 2, 4],
+        [1, 2, 4, 5],
     ];
     let keyed: Vec<(usize, u32)> = (0..orders.len()).map(|i| (i, 1)).collect();
     let order = orders
         .get(*t.pick(D::Order, 0, &keyed)?)
         .copied()
-        .unwrap_or([0, 1, 2, 3]);
-    let every = *t.pick(D::Every, 0, &[(1u32, 3), (2, 2)])?;
-    let accents: &[u32] = match *t.pick(D::Accents, 0, &[(0u8, 1), (1, 1), (2, 1)])? {
+        .unwrap_or([0, 1, 2, 4]);
+    let fig_pattern: Cell = match *t.pick(
+        D::Every,
+        0,
+        &[(0u8, 2), (1, 2), (2, 2), (3, 2), (4, 1), (5, 1)],
+    )? {
+        // Driving straight 16ths.
+        0 => &[
+            (0, 1),
+            (1, 1),
+            (2, 1),
+            (3, 1),
+            (4, 1),
+            (5, 1),
+            (6, 1),
+            (7, 1),
+            (8, 1),
+            (9, 1),
+            (10, 1),
+            (11, 1),
+            (12, 1),
+            (13, 1),
+            (14, 1),
+            (15, 1),
+        ],
+        // Steady 8th-note pulse.
+        1 => &[
+            (0, 2),
+            (2, 2),
+            (4, 2),
+            (6, 2),
+            (8, 2),
+            (10, 2),
+            (12, 2),
+            (14, 2),
+        ],
+        // Syncopated 3-3-2 tresillo arpeggio.
+        2 => &[(0, 3), (3, 3), (6, 2), (8, 3), (11, 3), (14, 2)],
+        // Galloping broken 16ths.
+        3 => &[
+            (0, 2),
+            (2, 1),
+            (3, 1),
+            (4, 2),
+            (6, 2),
+            (8, 2),
+            (10, 1),
+            (11, 1),
+            (12, 2),
+            (14, 2),
+        ],
+        // Airy off-beat syncopated stabs with breathing space.
+        4 => &[(2, 2), (4, 2), (6, 2), (10, 2), (12, 2), (14, 2)],
+        // Spacious quarter-note chime ostinato with late pickup.
+        _ => &[(0, 4), (4, 4), (8, 4), (12, 2), (14, 2)],
+    };
+    let accents: &[u32] = match *t.pick(D::Accents, 0, &[(0u8, 1), (1, 1), (2, 1), (3, 1), (4, 1)])?
+    {
         0 => &[0, 3, 6, 8, 11, 14],
         1 => &[0, 4, 8, 12],
-        _ => &[2, 6, 10, 14],
+        2 => &[2, 6, 10, 14],
+        3 => &[0, 6, 12],
+        _ => &[0, 2, 8, 10, 14],
     };
     let figure = *t.pick(D::FigureVoice, 0, band.figures)?;
     let mut fig: Vec<(Q, u32, i32, f64, ())> = Vec::new();
     for bar in 0..8u32 {
         let c = h.chord(i64::from(bar));
-        let ladder = [c, c + 2, c + 4, c + 7, c + 9];
-        for k in 0..16 / every {
-            let step = k * every;
-            let which = order.get(k as usize % 4).copied().unwrap_or(0);
+        let ladder = [c, c + 2, c + 4, c + 6, c + 7, c + 9, c + 11];
+        for (k, &(step, len)) in fig_pattern.iter().enumerate() {
+            let which = order.get(k % 4).copied().unwrap_or(0);
             let d = ladder
-                .get(which + (k as usize / 4) % 2)
+                .get(which + (k / 4) % 2)
                 .copied()
                 .unwrap_or(c);
             let loud = if accents.contains(&step) { 0.68 } else { 0.5 };
-            fig.push((when(bar, step), every, h.pitch(d), loud, ()));
+            fig.push((when(bar, step), len, h.pitch(d), loud, ()));
             marks.push((when(bar, step), Mark::Tone));
         }
     }
@@ -1278,7 +1650,14 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
 pub(super) fn gaze_harmony(t: &Takes<BcGroup>) -> Result<Harmony, Refused> {
     let keys: Vec<(i64, u32)> = (0..12).map(|k| (k, 1)).collect();
     let key = *t.pick(D::Key, 0, &keys)? as i32;
-    let ways = [[0, 5, 3, 4], [0, 3, 5, 4], [5, 3, 0, 4]];
+    let ways = [
+        [0, 5, 3, 4],
+        [0, 3, 5, 4],
+        [5, 3, 0, 4],
+        [3, 0, 4, 5],
+        [0, 2, 3, 4],
+        [3, 5, 0, 4],
+    ];
     let keyed: Vec<(usize, u32)> = (0..ways.len()).map(|k| (k, 1)).collect();
     let four = ways
         .get(*t.pick(D::Fours, 0, &keyed)?)
@@ -1306,6 +1685,9 @@ pub(super) fn war_harmony(t: &Takes<BcGroup>) -> Result<Harmony, Refused> {
         [0, 1, 0, -1, 0, 1, 2, 1],
         [0, 0, 1, 1, 0, 0, -1, 1],
         [0, 1, 2, 1, 0, -1, 0, 1],
+        [0, -1, 0, 1, 0, -1, -2, -1],
+        [0, 1, 0, 2, 1, 0, -1, 0],
+        [0, 0, -1, 1, 0, 2, 1, 0],
     ];
     let keyed: Vec<(usize, u32)> = (0..crawls.len()).map(|k| (k, 1)).collect();
     let chords = crawls

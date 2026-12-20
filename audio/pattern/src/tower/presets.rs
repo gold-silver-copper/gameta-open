@@ -35,6 +35,16 @@ fn strip(level: f32, room: Option<f32>) -> Strip {
     })
 }
 
+fn placed_strip(level: f32, pan: f32, width: f32, room: Option<f32>) -> Strip {
+    Strip::plain(Track {
+        level,
+        pan: pan.clamp(-0.65, 0.65),
+        width: width.clamp(0.75, 1.45),
+        room,
+        ..Track::LOW
+    })
+}
+
 pub fn electric() -> Band {
     let guitar = |role, name, preset: node::GuitarPreset, takes| GuitarPlayer {
         role,
@@ -125,17 +135,21 @@ pub fn eight_oh_eight() -> Band {
 }
 
 impl Palette {
-    /// A shuffle bag per chair. Each successive block of N seeds hears
-    /// all N choices, and adding a choice affects no other chair.
+    /// A shuffle bag per chair with organic stereo stage placement and subtle
+    /// continuous timbre nuance per seed. Each successive block of N seeds
+    /// hears all N choices, and adding a choice affects no other chair.
     pub(super) fn draw(&self, seed: u64) -> Band {
         let mut band = Band::with_desk(self.name, plain_desk());
-        for (role, choices, level, room) in [
-            (Drums, self.drums, -3.0, None),
-            (Bass, self.bass, -3.0, None),
-            (Chords, self.chords, -6.0, Some(-17.0)),
-            (Lead, self.lead, -6.0, Some(-12.0)),
-            (Pad, self.pad, -12.0, Some(-9.0)),
-            (Colour, self.colour, -10.0, Some(-10.0)),
+        let mut stage_rng = seed::Rng::stream(seed, seed::from_text("stage"), 0);
+        let flip = if stage_rng.chance(0.5) { 1.0f32 } else { -1.0 };
+        let spread = stage_rng.range(0.72, 1.35);
+        for (role, choices, level, base_pan, width, room) in [
+            (Drums, self.drums, -3.0, 0.0, 1.0, None),
+            (Bass, self.bass, -3.0, 0.0, 0.9, None),
+            (Chords, self.chords, -6.0, -0.25 * flip * spread, 1.18, Some(-16.0)),
+            (Lead, self.lead, -6.0, 0.20 * flip * spread, 1.14, Some(-12.0)),
+            (Pad, self.pad, -12.0, -0.12 * flip * spread, 1.35, Some(-9.0)),
+            (Colour, self.colour, -10.0, 0.36 * flip * spread, 1.24, Some(-10.0)),
         ] {
             if choices.is_empty() {
                 continue;
@@ -146,7 +160,13 @@ impl Palette {
             let mut bag = choices.to_vec();
             rng.shuffle(&mut bag);
             if let Some(sound) = bag.get((index % n) as usize) {
-                band = sound.seat(band, role, strip(level, room), seed);
+                let jitter = if matches!(role, Drums | Bass) {
+                    0.0
+                } else {
+                    stage_rng.range(-0.07, 0.07)
+                };
+                let out = placed_strip(level, base_pan + jitter, width, room);
+                band = sound.seat(band, role, out, seed);
             }
         }
         band.seat(
@@ -156,7 +176,7 @@ impl Palette {
                 recipe: node::Riser::new(node::riser::NOISE),
                 pitch: Some(node::Riser::PITCH),
             },
-            strip(-13.0, Some(-10.0)),
+            placed_strip(-13.0, 0.0, 1.25, Some(-10.0)),
         )
     }
 }
@@ -214,11 +234,17 @@ impl Sound {
             Guitar(g) => {
                 let mut patch = g.patch;
                 patch.double = 0.0;
+                let mut grng = seed::Rng::stream(seed, seed::from_text("gtune"), role as u64);
+                let tune = if role == Bass || role == Chords {
+                    grng.range(22.0, 28.0).round()
+                } else {
+                    24.0
+                };
                 band.seat(
                     GuitarPlayer {
                         name: g.name,
                         role,
-                        guitar: node::Guitar::with(patch).tuned(24.0).seed(seed as u32),
+                        guitar: node::Guitar::with(patch).tuned(tune).seed(seed as u32),
                         takes: if role == Chords { 2 } else { 1 },
                     },
                     out,

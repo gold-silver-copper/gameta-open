@@ -51,7 +51,7 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             };
-            let band = spec.band.build_seeded(seed);
+            let band = spec.band.build_for(&arr.plan, seed);
             let (score, _) = match band.perform(&arr) {
                 Ok(s) => s,
                 Err(e) => {

@@ -9,8 +9,8 @@ use crate::time::Refused;
 use crate::tower::catalog::TRAP;
 use crate::tower::compose;
 use crate::tower::genre::{
-    BandSpec, Feel, Figure, FormSpec, GenreSpec, HarmonySpec, Palette, PartSpec, Pulse, RhythmSpec,
-    SectionSpec, Shape, Sound::*, VoiceSpec,
+    BandSpec, Counterpoint, Feel, Figure, FillStyle, FormSpec, GenreSpec, HarmonySpec, Idiom,
+    Modulation, Palette, PartSpec, Pulse, RhythmSpec, SectionSpec, Shape, Sound::*, VoiceSpec,
 };
 use crate::tower::{Arrangement, Plan, RoleMask, Scale};
 use fx::desk::Track;
@@ -137,7 +137,12 @@ const AIR: RoleMask = RoleMask::NONE
     .with(Kind::Pad)
     .with(Kind::Lead)
     .with(Kind::Colour);
-const LIFT_MASK: RoleMask = AIR.with(Kind::Drums).with(Kind::Chords);
+const AIR_KEYS: RoleMask = AIR.with(Kind::Chords);
+const POCKET: RoleMask = RoleMask::NONE
+    .with(Kind::Drums)
+    .with(Kind::Bass)
+    .with(Kind::Lead);
+const LIFT_MASK: RoleMask = AIR_KEYS.with(Kind::Drums);
 const FULL: RoleMask = RoleMask::ALL;
 
 const fn sec(
@@ -164,10 +169,10 @@ const fn lane(drum: Drum, call: u32, answer: u32, velocity: f32) -> Pulse {
 }
 
 const SECTIONS: &[SectionSpec] = &[
-    sec("intro", Role::Open, 4, 0.30, AIR),
-    sec("verse", Role::Hard, 16, 0.86, FULL),
+    sec("intro", Role::Open, 4, 0.30, AIR_KEYS),
+    sec("verse", Role::Hard, 16, 0.86, POCKET.with(Kind::Pad)),
     sec("hook", Role::Hard, 8, 0.96, FULL),
-    sec("breakdown", Role::Quiet, 8, 0.42, AIR.with(Kind::Drums)),
+    sec("breakdown", Role::Quiet, 8, 0.42, AIR_KEYS.with(Kind::Drums)),
     sec("pickup", Role::Lift, 2, 0.78, LIFT_MASK),
     sec("return", Role::Hard, 16, 1.00, FULL),
     sec("outro", Role::Close, 4, 0.35, AIR),
@@ -185,10 +190,10 @@ const ATLANTA_PALETTE: Palette = Palette {
     name: "atlanta",
     drums: &[Kit(kit::TR808), Kit(kit::TR909)],
     bass: &[Tone(band::SUB_808)],
-    chords: &[Grand, Bars(&struck::EPIANO), Tone(band::HARPSICHORD)],
+    chords: &[Grand, Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS)],
     lead: &[Pluck, Tone(band::SAW_LEAD), SawLead, Violin],
-    pad: &[Cloud(&pad::WARM), SawPad, Choir(&sung::CHOIR_PADS)],
-    colour: &[Bars(&struck::MUSIC_BOX), Bars(&struck::BELL), Bars(&struck::VIBES), Tone(band::SAW_PLUCK)],
+    pad: &[Cloud(&pad::WARM), Cloud(&pad::DARK), SawPad, Choir(&sung::CHOIR_PADS)],
+    colour: &[Bars(&struck::BELL), Bars(&struck::MUSIC_BOX), Bars(&struck::VIBES), Tone(band::SAW_PLUCK)],
 };
 const RAGE_PALETTE: Palette = Palette {
     name: "rage",
@@ -203,7 +208,7 @@ const DRILL_PALETTE: Palette = Palette {
     name: "ukdrill",
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Tone(band::SUB_808)],
-    chords: &[Grand, Tone(band::HARPSICHORD), Bars(&struck::EPIANO)],
+    chords: &[Grand, Tone(band::CLEAN_KEYS), Bars(&struck::EPIANO)],
     lead: &[Violin, Viola, Pluck, SawLead],
     pad: &[Cloud(&pad::DARK), Choir(&sung::DARK_CHOIR), SawPad],
     colour: &[Bars(&struck::BELL), Bars(&struck::MUSIC_BOX), Bars(&struck::MARIMBA)],
@@ -212,7 +217,7 @@ const PHONK_PALETTE: Palette = Palette {
     name: "phonk",
     drums: &[Kit(kit::TR808)],
     bass: &[Tone(band::SUB_808)],
-    chords: &[Tone(band::HARPSICHORD), Grand, Bars(&struck::EPIANO)],
+    chords: &[Tone(band::CLEAN_KEYS), Grand, Bars(&struck::EPIANO)],
     lead: &[Tone(band::SQUARE_LEAD), Pluck, Tone(band::SAW_LEAD), SawLead],
     pad: &[Cloud(&pad::DARK), Choir(&sung::DARK_CHOIR), SawPad],
     colour: &[Bars(&struck::BELL), Bars(&struck::MUSIC_BOX), Tone(band::SAW_PLUCK)],
@@ -227,32 +232,64 @@ const PLUGGNB_PALETTE: Palette = Palette {
     colour: &[Bars(&struck::MUSIC_BOX), Bars(&struck::VIBES), Bars(&struck::GLOCKENSPIEL)],
 };
 
+const ATLANTA_GROOVE_B: &[Pulse] = &[
+    lane(Drum::Kick, 0x0409, 0x2041, 0.98),
+    lane(Drum::Clap, 0x0100, 0x0100, 0.85),
+    lane(Drum::Hat, 0x5555, 0x7555, 0.54),
+    lane(Drum::OpenHat, 0x0040, 0x0400, 0.48),
+];
+
 const ATLANTA: GenreSpec = GenreSpec {
     name: "atlanta",
     form: FormSpec {
         tempo: (130.0, 148.0),
         key: (3, 8),
         sections: SECTIONS,
+        archetypes: &[],
+        pass_evolution: true,
         target_secs: Length::USUAL as f32,
     },
     harmony: HarmonySpec {
-        scales: &[Scale::Aeolian, Scale::Phrygian],
+        scales: &[Scale::Aeolian, Scale::Phrygian, Scale::HarmonicMinor],
         rows: &[[0, 0, 5, 6], [0, 2, 5, 4], [0, 5, 3, 4]],
+        progressions: &[
+            &[0, 5],
+            &[0, 0, 5, 6],
+            &[0, 2, 5, 4],
+            &[0, 5, 3, 4],
+            &[0, 1, 0, 6],
+        ],
         shapes: &[Shape::Degrees(&[0, 2, 4]), Shape::Degrees(&[0, 2, 4, 6])],
         bars_per_chord: 1,
+        rhythm_bars: &[1, 2],
+        borrow: 0.2,
+        modulation: Modulation::None,
     },
     rhythm: RhythmSpec {
         grid: 16,
         feel: Feel::Half,
+        feel_shift: false,
         groove: &[
             lane(Drum::Kick, 0x0441, 0x2041, 0.98),
             lane(Drum::Clap, 0x0100, 0x0100, 0.85),
             lane(Drum::Hat, 0x5555, 0x5d55, 0.56),
             lane(Drum::OpenHat, 0, 0x0400, 0.50),
         ],
+        grooves: &[
+            &[
+                lane(Drum::Kick, 0x0441, 0x2041, 0.98),
+                lane(Drum::Clap, 0x0100, 0x0100, 0.85),
+                lane(Drum::Hat, 0x5555, 0x5d55, 0.56),
+                lane(Drum::OpenHat, 0, 0x0400, 0.50),
+            ],
+            ATLANTA_GROOVE_B,
+        ],
+        swing: (0.0, 0.08),
+        riff_cycles: &[],
+        fills: &[FillStyle::DropOut, FillStyle::SnareRush, FillStyle::GhostBreak],
         roll: 0.48,
         roll_rate: 12,
-        fill: 0.40,
+        fill: 0.35,
         ..TRAP.rhythm
     },
     voices: VoiceSpec {
@@ -260,6 +297,18 @@ const ATLANTA: GenreSpec = GenreSpec {
             masks: [0x0441, 0x2041],
             ..SUB
         },
+        chords: PartSpec {
+            density: 0.48,
+            masks: [0x0001, 0x0001],
+            ..TRAP.voices.chords
+        },
+        lead: PartSpec {
+            density: 0.68,
+            ..TRAP.voices.lead
+        },
+        idioms: &[Idiom::Ostinato, Idiom::CallResponse],
+        counterpoint: Counterpoint::CallAnswer,
+        lock_bass: true,
         riser: false,
         ..TRAP.voices
     },
@@ -277,6 +326,7 @@ const RAGE: GenreSpec = GenreSpec {
     },
     harmony: HarmonySpec {
         rows: &[[0, 2, 5, 6], [0, 5, 6, 4], [0, 6, 5, 3]],
+        progressions: &[],
         shapes: &[Shape::Semitones(&[0, 3, 7]), Shape::Degrees(&[0, 2, 4, 6])],
         ..ATLANTA.harmony
     },
@@ -287,6 +337,7 @@ const RAGE: GenreSpec = GenreSpec {
             lane(Drum::Hat, 0x5555, 0x7555, 0.58),
             lane(Drum::OpenHat, 0, 0x0400, 0.52),
         ],
+        grooves: &[],
         ..ATLANTA.rhythm
     },
     voices: VoiceSpec {
@@ -324,6 +375,7 @@ const UK_DRILL: GenreSpec = GenreSpec {
     harmony: HarmonySpec {
         scales: &[Scale::Phrygian],
         rows: &[[0, 1, 0, 6], [0, 1, 5, 6], [0, 6, 1, 0]],
+        progressions: &[],
         ..ATLANTA.harmony
     },
     rhythm: RhythmSpec {
@@ -334,6 +386,7 @@ const UK_DRILL: GenreSpec = GenreSpec {
             lane(Drum::Hat, 0x5555, 0x55d5, 0.56),
             lane(Drum::OpenHat, 0, 0x0400, 0.50),
         ],
+        grooves: &[],
         ..ATLANTA.rhythm
     },
     voices: VoiceSpec {
@@ -367,6 +420,7 @@ const PHONK: GenreSpec = GenreSpec {
     harmony: HarmonySpec {
         scales: &[Scale::Phrygian, Scale::Aeolian],
         rows: &[[0, 0, 2, 1], [0, 1, 2, 1], [0, 5, 1, 0]],
+        progressions: &[],
         ..ATLANTA.harmony
     },
     rhythm: RhythmSpec {
@@ -377,6 +431,7 @@ const PHONK: GenreSpec = GenreSpec {
             lane(Drum::OpenHat, 0, 0x0400, 0.50),
             lane(Drum::Cowbell, 0x0824, 0x0824, 0.55),
         ],
+        grooves: &[],
         ..ATLANTA.rhythm
     },
     voices: VoiceSpec {
@@ -407,6 +462,7 @@ const PLUGGNB: GenreSpec = GenreSpec {
     },
     harmony: HarmonySpec {
         rows: &[[0, 5, 2, 6], [0, 3, 5, 6], [0, 2, 5, 3]],
+        progressions: &[],
         shapes: &[Shape::Degrees(&[0, 2, 4, 6])],
         ..ATLANTA.harmony
     },
@@ -417,6 +473,7 @@ const PLUGGNB: GenreSpec = GenreSpec {
             lane(Drum::Hat, 0x5555, 0x55d5, 0.52),
             lane(Drum::OpenHat, 0, 0x0400, 0.46),
         ],
+        grooves: &[],
         ..ATLANTA.rhythm
     },
     voices: VoiceSpec {
@@ -433,6 +490,8 @@ const PLUGGNB: GenreSpec = GenreSpec {
             range: (52, 76),
             ..TRAP.voices.pad
         },
+        idioms: &[Idiom::Lyric, Idiom::ArpCascade],
+        counterpoint: Counterpoint::ParallelThirds,
         riser: false,
         ..ATLANTA.voices
     },
@@ -472,7 +531,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
     spec.voices.bass.glide = if s.style == Style::UkDrill {
         1.0
     } else {
-        s.slides.lerp(0.0, 0.95) as f32
+        s.slides.lerp(0.0, 0.35) as f32
     };
 
     let (form_seed, harm_seed) = (group_seed(takes, Form), group_seed(takes, Harmony));
