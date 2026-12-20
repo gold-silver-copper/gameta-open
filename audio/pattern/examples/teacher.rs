@@ -1921,6 +1921,13 @@ fn lags<G: Group>(score: &Score<G>, h: &Heard) {
     let bar = 240.0 / score.chart.bpm.get() * f64::from(rate);
     let mix = teach::mono(&h.mix);
     let secs = sections(score, mix.len());
+    for (name, _, part) in score.parts() {
+        if let Part::Tape { tape, .. } = part && name.ends_with("break") {
+            for c in &tape.phrases {
+                println!("chop {name} {} {:?} {:?} {:?}", c.at.to_f64(), tape.fit, c.ground, c.plays);
+            }
+        }
+    }
     let read = |name: &str, x: &[f32]| {
         for s in secs.iter().filter(|s| s.hard && s.bars >= 4.0) {
             let part = teach::piece(x, s.a, s.b);
