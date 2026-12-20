@@ -59,6 +59,17 @@ impl Region {
         }
     }
 
+    /// Its 808's level (dB): one that rings for bars sits lower than
+    /// one cut short.
+    pub(super) fn level(self) -> f32 {
+        match self {
+            Region::Atlanta | Region::Drill => -6.5,
+            Region::Rage => -8.0,
+            Region::Memphis => -8.5,
+            Region::Houston => -10.0,
+        }
+    }
+
     /// The drum machine it is played on.
     pub(super) fn kit(self) -> KitPreset {
         match self {

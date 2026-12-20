@@ -20,6 +20,10 @@ use seed::Rng;
 
 /// The seeds a beat is written from, each its own lock group's.
 pub(super) struct Seeds {
+    /// The song's own number, moved on by each redraw of its form: songs
+    /// next to each other take the moods, the regions and the hats in
+    /// turn, so no two neighbours share all three.
+    pub turn: u64,
     pub form: u64,
     pub harmony: u64,
     pub drums: u64,
@@ -445,12 +449,13 @@ fn muted(notes: &mut Vec<HookNote>, mutes: &[(u32, u32)]) {
 pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     let table: &'static [Mood] = &MOODS;
     let mut shape = Rng::stream(seeds.form, 0xa1c4, 0);
-    let drawn = [
-        shape.below(table.len()),
-        shape.below(Region::ALL.len()),
-        shape.below(Hats::ALL.len()),
-    ];
-    let [mood_at, region_at, hats_at] = drawn;
+    // (Six moods against five regions: thirty songs in a row before a
+    // pair comes round again; the hats step by two, and by one more
+    // every fifth song.)
+    let turn = seeds.turn;
+    let mood_at = (turn % table.len().max(1) as u64) as usize;
+    let region_at = (turn % Region::ALL.len() as u64) as usize;
+    let hats_at = ((2 * turn + turn / 5) % Hats::ALL.len() as u64) as usize;
     let index = ask.mood.unwrap_or(mood_at) % table.len().max(1);
     let region_at = ask.region.unwrap_or(region_at) % Region::ALL.len();
     let (Some(mood), Some(region), Some(hats)) = (

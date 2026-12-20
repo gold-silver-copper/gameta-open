@@ -227,6 +227,10 @@ fn write<G: Group>(
         .and_then(|()| w.finish())
         .map_err(|e| format!("{}: {e}", path.display()))?;
     println!("{genre} {seed} -> {}", path.display());
+    let drew: Vec<String> = (score.drawn().iter())
+        .map(|(k, v)| format!("{k}: {v}"))
+        .collect();
+    println!("drew {}", drew.join(", "));
     for line in measures(&score, &audio) {
         println!("{line}");
     }

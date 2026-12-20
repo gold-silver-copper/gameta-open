@@ -378,6 +378,7 @@ const MASTER: MasterSettings = MasterSettings {
 pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGroup>, Refused> {
     use TrapGroup::{Bass, Drums, Form, Harmony, Mix};
     let seeds = Seeds {
+        turn: takes.seed.wrapping_add(7 * u64::from(takes.take(Form))),
         form: group_seed(takes, Form),
         harmony: group_seed(takes, Harmony),
         drums: group_seed(takes, Drums),
@@ -425,7 +426,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
     let echo = Some(-22.0 + 40.0 * mood.echo);
     let seat_seed = mix_seed | 1;
     let low_strip = crate::score::Strip::plain(Track {
-        level: -6.5,
+        level: beat.region.level(),
         crossover: 150.0,
         ..Track::LOW
     });
