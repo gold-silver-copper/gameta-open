@@ -564,7 +564,9 @@ impl Cellist {
                         // the longer it wants. The bow slows to stillness
                         // over the end of the note before, turns, and
                         // gathers speed again, its weight on throughout.)
-                        let rise = (how.rise * f64::from(z * near / sounding)).clamp(0.03, 0.7 * a.len);
+                        let rise = (how.rise * f64::from(z * near / sounding))
+                            .max(0.03)
+                            .min((0.7 * a.len).max(1e-4));
                         let before = asks.get((i + k).wrapping_sub(1)).map_or(a.len, |b| b.len);
                         let lead = rise.min(0.25 * before);
                         speed.key(on - lead, 0.0, lead);
