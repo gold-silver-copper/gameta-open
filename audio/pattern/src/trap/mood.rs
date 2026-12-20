@@ -1,5 +1,5 @@
-//! The six moods, in one table: what a beat of each is played on, how
-//! fast, in which mode, over which chords, and through what room. The
+//! The six moods, in one table: what a beat of each is played on, in
+//! which mode, over which chords, and through what room. The
 //! writer ([`super::beat`]) is the same for all six.
 
 use super::harmony::{Chord, HARMONIC_MINOR, NATURAL_MINOR, PHRYGIAN, Pcs};
@@ -116,7 +116,6 @@ const fn short(sound: Sound) -> Cast {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Mood {
     pub name: &'static str,
-    pub bpm: (f32, f32),
     pub modes: &'static [Mode],
     /// Its progressions, of four bars or of eight.
     pub turns: &'static [&'static [Step]],
@@ -148,7 +147,6 @@ use Colour::{Flat2, Lydian, M7, M9, Maj, Maj7, Min, Sus2, Sus4, V7};
 pub(super) const MOODS: [Mood; 6] = [
     Mood {
         name: "haunted",
-        bpm: (134.0, 144.0),
         modes: &[Mode::Phrygian, Mode::Harmonic],
         turns: &[
             &[(0, M9), (1, Flat2), (0, M9), (7, V7)],
@@ -181,7 +179,6 @@ pub(super) const MOODS: [Mood; 6] = [
     },
     Mood {
         name: "plugg",
-        bpm: (136.0, 148.0),
         modes: &[Mode::Natural],
         turns: &[
             &[(8, Lydian), (7, M7), (0, M9), (0, M9)],
@@ -215,7 +212,6 @@ pub(super) const MOODS: [Mood; 6] = [
     },
     Mood {
         name: "rage",
-        bpm: (146.0, 158.0),
         modes: &[Mode::Natural, Mode::Phrygian],
         turns: &[
             &[(0, Min), (0, M7), (8, Maj7), (10, Sus4)],
@@ -235,7 +231,6 @@ pub(super) const MOODS: [Mood; 6] = [
     },
     Mood {
         name: "noir",
-        bpm: (126.0, 138.0),
         modes: &[Mode::Phrygian, Mode::Harmonic],
         turns: &[
             &[(0, M9), (10, Maj), (8, Maj7), (7, V7)],
@@ -272,7 +267,6 @@ pub(super) const MOODS: [Mood; 6] = [
     },
     Mood {
         name: "sacred",
-        bpm: (118.0, 132.0),
         modes: &[Mode::Natural, Mode::Harmonic],
         turns: &[
             &[(0, M9), (5, M9), (8, Maj7), (7, V7)],
@@ -302,7 +296,6 @@ pub(super) const MOODS: [Mood; 6] = [
     },
     Mood {
         name: "cloud",
-        bpm: (128.0, 140.0),
         modes: &[Mode::Natural, Mode::Phrygian],
         turns: &[
             &[(0, M9), (3, Maj7), (8, Lydian), (10, Sus2)],
