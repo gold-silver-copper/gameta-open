@@ -479,6 +479,8 @@ impl Patch {
 struct Slot {
     ks: KsString,
     take: usize,
+    /// Open frequency of this course (before take detuning).
+    nut: f32,
     /// The note it was struck for, its owner (a node's occurrence, or an
     /// old caller's [`Tag`]; none: none said), and the pitch it was struck
     /// at: what a bend of that note moves it from. A string's owner is the
@@ -546,6 +548,7 @@ impl Slot {
     fn restore(&mut self, made: &Slot) {
         let Slot {
             ks,
+            nut,
             take,
             owner,
             released,
@@ -577,6 +580,7 @@ impl Slot {
             level,
         } = made;
         self.ks.restore(ks);
+        self.nut = *nut;
         self.take = *take;
         self.owner = *owner;
         self.released = *released;
@@ -690,7 +694,16 @@ const LONGEST_PALM: f32 = 2.0;
 /// Strings per take.
 pub const STRINGS: usize = 8;
 
-/// A guitar: a pool of strings a take, each note its occurrence's.
+/// Open strings from low to high. Standard fourths with the major third
+/// before the top pair on guitars of six or more strings. `lowest` sets
+/// the transposition of the whole neck.
+pub fn open_hz(lowest: f32, strings: usize, course: usize) -> f32 {
+    let third = strings >= 6 && course + 2 >= strings;
+    let semis = 5.0 * course as f32 - if third { 1.0 } else { 0.0 };
+    lowest * 2f32.powf(semis / 12.0)
+}
+
+/// A guitar: a bank of strings a take, each note its occurrence's.
 /// Allocates only in [`Guitar::for_node`].
 #[derive(Clone)]
 pub struct Guitar {
@@ -702,6 +715,8 @@ pub struct Guitar {
     /// a bend).
     lowest: f32,
     slots: Vec<Slot>,
+    /// Keyboard scores specify a polyphony budget but no physical tuning.
+    keys: bool,
     /// Each take's tone: off a body, a low-pass; heard by a magnetic
     /// pickup (`magnetic`), the coil's resonance.
     tone: [OnePole; 2],
@@ -753,6 +768,8 @@ impl Guitar {
         let strings_total = takes * per;
         let slots = (0..strings_total)
             .map(|i| Slot {
+                nut: open_hz(lowest, strings, i % strings)
+                    * if i % per >= strings { 2.0 } else { 1.0 },
                 owner: None,
                 released: false,
                 base: 0.0,
@@ -762,7 +779,7 @@ impl Guitar {
                     110.0,
                     patch.ring,
                     patch.bright,
-                    seed.wrapping_add(i as u32 * 7919),
+                    seed.wrapping_add((i / per) as u32 * 7919),
                 ),
                 take: i / per,
                 hz: 110.0,
@@ -778,7 +795,7 @@ impl Guitar {
                 tremolo: false,
                 nth: None,
                 root: 0.0,
-                over: false,
+                over: i % per >= strings,
                 again: None,
                 glide: None,
                 wait: None,
@@ -799,6 +816,7 @@ impl Guitar {
             made: patch,
             lowest,
             slots,
+            keys: false,
             tone: [OnePole::new(rate, 400.0 * 2f32.powf(5.0 * patch.bright.clamp(0.0, 1.0))); 2],
             coil: [{
                 let bright = patch.bright.clamp(0.0, 1.0);
@@ -816,6 +834,13 @@ impl Guitar {
             stolen: 0,
             settled: false,
         }
+    }
+
+    /// Play an unstrung keyboard part (one independent string per key,
+    /// limited only by the song's polyphony budget). Not a fretted neck.
+    pub fn as_keys(mut self) -> Self {
+        self.keys = true;
+        self
     }
 
     /// How many strings it has (every take's, octave strings too).
@@ -895,6 +920,7 @@ impl Guitar {
             made: first,
             lowest,
             slots,
+            keys,
             tone,
             coil,
             magnetic,
@@ -911,6 +937,7 @@ impl Guitar {
         for (s, m) in self.slots.iter_mut().zip(slots) {
             s.restore(m);
         }
+        self.keys = *keys;
         (self.rate, self.patch, self.made, self.lowest) = (*rate, *patch, *first, *lowest);
         (self.tone, self.coil, self.magnetic) = (*tone, *coil, *magnetic);
         (self.clock, self.chord) = (*clock, *chord);
@@ -930,9 +957,35 @@ impl Guitar {
         if self.patch.double != 0.0 { 2 } else { 1 }
     }
 
-    /// The string of `take` for a note at `hz`: the one already at that
-    /// pitch (a string is re-picked, not doubled: a repeated chug stops
-    /// the last), else a free one, else the oldest let go, else the oldest.
+    /// Find the fretting hand's position on the last course played. Keep
+    /// the other notes ringing if possible, then prefer a short shift and
+    /// a low fret. The comparison is in the instrument's tuning, not the
+    /// few cents this player or this take happens to be out.
+    fn finger(&self, take: usize, over: bool, hz: f32) -> Option<usize> {
+        let candidates = self.slots.iter().enumerate()
+            .filter(|(_, s)| s.take == take && s.over == over);
+        let detune = self.tuned(take, 1.0);
+        let fret = |s: &Slot, note: f32| 12.0 * (note / (s.nut * detune)).log2();
+        let position = candidates.clone().filter(|(_, s)| s.age != 0)
+            .max_by_key(|(_, s)| s.age)
+            .map_or(0.0, |(_, s)| fret(s, s.base).clamp(0.0, 24.0));
+        candidates.min_by_key(|(_, s)| {
+            let other = (s.target - hz).abs() > 0.01 * hz;
+            let at = fret(s, hz);
+            let shift = (at - position).abs() + 0.35 * at;
+            let cost = if self.keys { 0 } else { (100.0 * shift) as u32 };
+            (
+                !self.keys && at < -0.001,
+                other,
+                s.held(),
+                !self.keys && at > 24.001,
+                if s.held() { s.age } else { 0 },
+                cost,
+                s.age,
+            )
+        }).map(|(i, _)| i)
+    }
+
     fn strike(
         &mut self,
         take: usize,
@@ -949,17 +1002,7 @@ impl Guitar {
         // (a palm on the string would take it out), on the string under it.
         let node = self.node(hz, touch);
         let hz = hz / node.max(1) as f32;
-        let Some(i) = self
-            .slots
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| s.take == take)
-            .min_by_key(|(_, s)| {
-                let other = (s.target - hz).abs() > 0.01 * hz;
-                (other, s.held(), s.age)
-            })
-            .map(|(i, _)| i)
-        else {
+        let Some(i) = self.finger(take, over, hz) else {
             return;
         };
         // (A string still sounding another pitch, taken: a steal. One at
@@ -997,7 +1040,6 @@ impl Guitar {
             s.tremolo = own;
             s.nth = nth;
             s.root = root;
-            s.over = over;
             s.again = None;
             s.glide = None;
             s.wait = Some(wait);
@@ -1024,9 +1066,9 @@ impl Guitar {
     /// A node's note, `owner` its occurrence: at `hz`, `vel` 0..1, held until
     /// [`Guitar::release`] (`hold` is how it is played: a short one
     /// palm-muted, a tremolo's strokes, a bend's time), with `touch`. Which
-    /// string it takes is the hand's choice: the one at its pitch is picked
-    /// again (it is the new note's now), else a free one, else the oldest
-    /// let go, else the oldest held (a steal). Pitch decides which string a
+    /// string it takes is the hand's choice among courses that can reach
+    /// the pitch. A repeated note re-picks its course; taking a different
+    /// held pitch counts a steal. Pitch decides which string a
     /// note takes, never which note a command reaches. With `legato`, on a
     /// patch that glides, the latest held string is the new note's and
     /// slides there (its old note no longer has it); without a glide, legato
