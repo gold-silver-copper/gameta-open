@@ -104,7 +104,7 @@ fn bend() {
         let k = 2f64.ln()/12.0;
         let at = |shift: f64| amplitude(&x, |t| 430.0*(k*t).exp_m1()/k + shift*t);
         let carrier = at(0.0);
-        for shift in [-1500.0, 1500.0] {
+        for shift in [-1510.0, -1500.0, -1490.0, 1490.0, 1500.0, 1510.0] {
             println!("bend {name} {shift:+} Hz {:.1} dBc", 20.0*(at(shift)/carrier).log10());
         }
     }
