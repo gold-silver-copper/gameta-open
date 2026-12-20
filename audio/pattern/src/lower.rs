@@ -1059,19 +1059,6 @@ fn inside(
         }
         .map_err(taped)?;
         let fall = strike.map_or(0.0, |s| s.2);
-        // Where the chop jumps across the reel inside a phrase, a grain
-        // opens straight onto an unrelated waveform. Give that plain
-        // slice the release's three milliseconds to take the gain too.
-        // Leave written strokes and neighbouring slices as they were.
-        let to = at + steps;
-        let on = c.ground.get(at as usize).map(|g| g + steps as usize);
-        let carried = plain(c, at) && after(to) == on && on.is_some();
-        let mut handoff = handed;
-        if hybrid && !carried && plain(c, at) && c.ground.get(to as usize).is_some() && plain(c, to) {
-            let edge = tape::Edges::SOFT.release();
-            p = p.edges(to, tape::Edges::new(edge, edge).map_err(taped)?).map_err(taped)?;
-            handoff *= f64::from(edge / tape::Edges::SOFT.attack());
-        }
         let whole = crossed * f64::from(steps);
         let start = |k: u16| strokes.start(k, GESTURE) as f64 / GESTURE as f64;
         let mut points: Vec<(i64, f32)> = Vec::new();
@@ -1111,21 +1098,9 @@ fn inside(
                 // before the next play has the gain, and that play not
                 // the tape going on.
                 let last = k + 1 == strokes.count();
-                let reaches = leaves < b + handoff / f64::from(steps.max(1));
-                // In a short stop a quiet pickup can brake onto the
-                // next drum before the deck's final fade. Keep the first
-                // half sounding, then follow head speed relative to the
-                // midpoint, sampling each halving of the time left.
-                if let Some(power) = brake
-                    && steps < 8 && strokes.count() == 1
-                {
-                    for half in 1..=4 {
-                        let db = -20.0 * f64::from(half - 1) * power * std::f64::consts::LOG10_2;
-                        let x = PARTS as i64 - ((PARTS as i64) >> half);
-                        points.push((x, (db as f32).max(SHUT)));
-                    }
-                    points.push((PARTS as i64, SHUT));
-                }
+                let on = (c.ground.get(at as usize)).map(|g| g + steps as usize);
+                let carried = plain(c, at) && after(at + steps) == on && on.is_some();
+                let reaches = leaves < b + handed / f64::from(steps.max(1));
                 if last && reaches && !carried && !reversed && brake.is_none() {
                     let fade = ((PARTS / (32.0 * f64::from(steps))).ceil() as i64).max(1);
                     points.push(((PARTS as i64 - fade).max((a * PARTS).ceil() as i64), 0.0));
