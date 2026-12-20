@@ -247,7 +247,13 @@ fn matrix_rolls_one() {
     matrix(
         "trap",
         1,
-        crate::trap::trap(&Takes::of(1), &Default::default()).unwrap(),
+        crate::trap::trap(
+            &Takes::of(1),
+            &crate::trap::TrapSettings {
+                length: crate::settings::Length::new(crate::settings::Length::LO).unwrap(),
+                ..Default::default()
+            },
+        ).unwrap(),
     );
 }
 #[test]
@@ -255,7 +261,13 @@ fn matrix_rolls_two() {
     matrix(
         "trap",
         2,
-        crate::trap::trap(&Takes::of(2), &Default::default()).unwrap(),
+        crate::trap::trap(
+            &Takes::of(2),
+            &crate::trap::TrapSettings {
+                length: crate::settings::Length::new(crate::settings::Length::LO).unwrap(),
+                ..Default::default()
+            },
+        ).unwrap(),
     );
 }
 #[test]

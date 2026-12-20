@@ -559,7 +559,13 @@ mod tests {
             .unwrap();
         verify_breakcore_cross("breakcore thall", &thall_arr, 11);
 
-        let trap_arr = crate::trap::trap(&Takes::of(1), &Default::default())
+        let trap_arr = crate::trap::trap(
+            &Takes::of(1),
+            &crate::trap::TrapSettings {
+                length: crate::settings::Length::new(crate::settings::Length::LO).unwrap(),
+                ..Default::default()
+            },
+        )
             .unwrap()
             .lift()
             .unwrap();

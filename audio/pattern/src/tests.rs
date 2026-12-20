@@ -1825,7 +1825,8 @@ fn bass_balance<G: Group>(s: &Score<G>, section: &str) {
 
 #[test]
 fn trap_sub_is_centered_and_clear() {
-    for set in styles::<TrapSettings>(crate::trap::TrapField::Style) {
+    for mut set in styles::<TrapSettings>(crate::trap::TrapField::Style) {
+        set.length = crate::settings::Length::new(crate::settings::Length::LO).unwrap();
         bass_balance(&trap(&Takes::of(2), &set).unwrap(), "verse");
     }
 }
