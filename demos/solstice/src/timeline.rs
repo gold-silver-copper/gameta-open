@@ -192,20 +192,20 @@ pub fn scene_light(
             set_sun(
                 &mut u,
                 Vec3::new(0.06 * (1.0 - dawn), 0.06 + 0.085 * dawn, 1.0),
-                0.9 + 9.2 * dawn,
+                0.45 + 3.8 * dawn,
                 [1.0, 0.80, 0.42],
                 1.4,
             );
             u.glow = [
-                0.55 + 0.75 * dawn + 0.35 * bell + 0.25 * horn,
-                0.4 + 0.4 * dawn,
+                0.45 + 0.70 * dawn + 0.30 * bell + 0.20 * horn,
+                0.35 + 0.35 * dawn,
                 0.0,
                 0.85,
             ];
             u.anim = [dawn, 0.0, 0.0, 0.0];
             u.anim2 = [bell, 0.0, 0.0, 0.0];
-            u.look[3] = 11.0;
-            u.frame[3] = 1.35;
+            u.look[3] = 9.0;
+            u.frame[3] = 0.78;
         }
         Kind::KintsugiHeart => {
             set_sun(&mut u, Vec3::new(-0.22, 0.92, 0.28), 1.65, [1.0, 0.80, 0.50], 4.2);
@@ -226,10 +226,10 @@ pub fn scene_light(
             u.anim = [gap, front, 0.0, 0.0];
             u.anim2 = [bell, 0.0, 0.0, 0.0];
             u.look[3] = 9.0;
-            u.frame[3] = 1.45;
+            u.frame[3] = 1.22;
         }
         Kind::EclipseSanctuary => {
-            set_sun(&mut u, sun_dir(4.0, 15.5), 0.55, [1.0, 0.74, 0.44], 1.1);
+            set_sun(&mut u, sun_dir(4.0, 15.5), 0.42, [1.0, 0.74, 0.44], 1.1);
             let tot = smooth(2.0, 11.0, local) as f32;
             let bead = (1.0 - smooth(7.0, 14.0, local) as f32) * smooth(1.0, 7.0, local) as f32
                 + smooth(28.0, 35.0, local) as f32 * (1.0 - smooth(35.0, 39.5, local) as f32);
@@ -242,8 +242,8 @@ pub fn scene_light(
             ];
             u.anim = [0.02, -0.7 + melt_u * 2.1, 0.45, 0.52];
             u.anim2 = [bead, 0.0, tf * 0.2, 0.0];
-            u.look[3] = 10.0;
-            u.frame[3] = 1.20;
+            u.look[3] = 9.0;
+            u.frame[3] = 0.92;
         }
     }
     u
@@ -273,13 +273,13 @@ fn shot(kind: Kind, local: f64, u: f64, t: f64, pulse: (f32, f32, f32), levels: 
         }
         Kind::SolsticeChamber => {
             let eye = lerp3(
-                Vec3::new(-0.52, 1.55, 3.15),
-                Vec3::new(0.42, 1.24, 1.75),
+                Vec3::new(-0.76, 1.66, 2.95),
+                Vec3::new(0.68, 1.30, 1.85),
                 e,
             );
             let target = lerp3(
-                Vec3::new(0.0, 1.28, -2.2),
-                Vec3::new(0.0, 1.12, -2.7),
+                Vec3::new(0.0, 1.24, -2.2),
+                Vec3::new(0.0, 1.08, -2.8),
                 e,
             );
             (eye, target, 48.0)

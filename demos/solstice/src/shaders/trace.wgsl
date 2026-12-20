@@ -133,11 +133,11 @@ fn sky(rd: vec3<f32>) -> vec3<f32> {
         c = shanshui_horizon(rd, c, mist * 0.85, vec3<f32>(0.022, 0.030, 0.042));
         c = c + aurora_curtains(rd, 0.28);
         // Subtle glowing vermilion cinnabar seal-script stamp high in the upper-right sky mist.
-        let seal_uv = vec2<f32>((atan2(rd.x, -rd.z) - 0.52) / 0.11, (rd.y - 0.30) / 0.11);
+        let seal_uv = vec2<f32>((atan2(rd.x, -rd.z) - 0.36) / 0.14, (rd.y - 0.24) / 0.14);
         if (abs(seal_uv.x) < 1.05 && abs(seal_uv.y) < 1.05 && rd.z < 0.0) {
             let ds = glyph(L_SEAL, seal_uv);
             let stamp = 1.0 - smoothstep(-0.01, 0.04, ds);
-            c = mix(c, vec3<f32>(1.55, 0.22, 0.12) * u.anim2.y, stamp * 0.72);
+            c = mix(c, vec3<f32>(2.8, 0.16, 0.08) * u.anim2.y, stamp * 0.88);
         }
         let sq = floor(rd * 290.0);
         if (y > 0.16 && hash3(sq) > 0.9982) {
@@ -173,24 +173,24 @@ fn sky(rd: vec3<f32>) -> vec3<f32> {
 
     // Scene 4: Eclipse Sanctuary — totality corona + diamond ring + aurora + Shan Shui karst peaks!
     let sun = u.sun.xyz;
-    let band = exp(-max(y + 0.02, 0.0) * 6.5);
-    var c = mix(vec3<f32>(0.012, 0.016, 0.045), vec3<f32>(0.72, 0.18, 0.06), band);
-    c = c + vec3<f32>(0.95, 0.44, 0.12) * exp(-max(y + 0.02, 0.0) * 20.0) * 0.75;
-    c = c + aurora_curtains(rd, u.glow.z * 0.95);
-    c = shanshui_horizon(rd, c, vec3<f32>(0.36, 0.14, 0.08), vec3<f32>(0.012, 0.014, 0.024));
+    let band = exp(-max(y + 0.02, 0.0) * 8.5);
+    var c = mix(vec3<f32>(0.008, 0.012, 0.036), vec3<f32>(0.58, 0.14, 0.045), band);
+    c = c + vec3<f32>(0.78, 0.34, 0.09) * exp(-max(y + 0.02, 0.0) * 24.0) * 0.65;
+    c = c + aurora_curtains(rd, u.glow.z * 1.05);
+    c = shanshui_horizon(rd, c, vec3<f32>(0.26, 0.10, 0.06), vec3<f32>(0.010, 0.012, 0.022));
 
     let cs = dot(rd, sun);
     let ang = acos(clamp(cs, -1.0, 1.0));
     let moon = 0.042;
     if (ang < moon) {
-        return vec3<f32>(0.0005, 0.0005, 0.0008);
+        return vec3<f32>(0.0004, 0.0004, 0.0007);
     }
     var side = normalize(cross(sun, vec3<f32>(0.0, 1.0, 0.0)));
     let up2 = cross(side, sun);
     let phi = atan2(dot(rd, up2), dot(rd, side));
     let streak = 0.55 + 0.45 * (0.6 * sin(phi * 3.0 + 0.7) + 0.4 * sin(phi * 7.0 + 2.1));
-    let corona = pow(moon / ang, 3.1) * streak * u.glow.z;
-    c = c + vec3<f32>(1.0, 0.82, 0.52) * corona * 5.8;
+    let corona = pow(moon / ang, 3.2) * streak * u.glow.z;
+    c = c + vec3<f32>(1.0, 0.80, 0.48) * corona * 3.6;
     c = c + vec3<f32>(1.0, 0.16, 0.08) * exp(-(ang - moon) * 850.0) * 22.0;
     let bead = exp(-length(rd - normalize(sun + up2 * 0.032 + side * 0.029)) * 850.0);
     c = c + vec3<f32>(1.0, 0.95, 0.86) * bead * 55.0 * u.anim2.x;
@@ -373,13 +373,13 @@ fn prism_caustic(x: vec3<f32>, m: Mat, wo: vec3<f32>) -> vec3<f32> {
         let target_y = prism_pos.y - dz * mix(0.06, 0.15, dawn);
         let vert = exp(-pow((x.y - target_y) / (0.34 + dz * 0.08), 2.0));
         // Red (640nm), Green (535nm), Blue (450nm) refract at increasing angles.
-        let spread = 0.24 * dz * disp;
-        let dx_base = x.x - (prism_pos.x + fi * 0.16 * dz);
-        let cr = exp(-pow((dx_base - spread * 0.65) / (0.16 + 0.04 * dz), 2.0));
-        let cg = exp(-pow((dx_base - spread * 1.15) / (0.16 + 0.04 * dz), 2.0));
-        let cb = exp(-pow((dx_base - spread * 1.68) / (0.16 + 0.04 * dz), 2.0));
-        let spec = select(vec3<f32>(cg), vec3<f32>(cr * 1.25, cg * 1.05, cb * 1.35), disp > 0.5);
-        sum = sum + ev.xyz * spec * vert * dawn * 18.0 / (1.0 + 0.18 * dist * dist);
+        let spread = 0.34 * dz * disp;
+        let dx_base = x.x - (prism_pos.x + fi * 0.14 * dz);
+        let cr = exp(-pow((dx_base - spread * 0.45) / (0.11 + 0.03 * dz), 2.0));
+        let cg = exp(-pow((dx_base - spread * 1.05) / (0.11 + 0.03 * dz), 2.0));
+        let cb = exp(-pow((dx_base - spread * 1.65) / (0.11 + 0.03 * dz), 2.0));
+        let spec = select(vec3<f32>(cg), vec3<f32>(cr * 1.6, cg * 1.35, cb * 1.85), disp > 0.5);
+        sum = sum + ev.xyz * spec * vert * dawn * 24.0 / (1.0 + 0.16 * dist * dist);
     }
     return sum;
 }
@@ -431,7 +431,7 @@ fn radiance(ro0: vec3<f32>, rd0: vec3<f32>) -> Rad {
                         beam_acc = beam_acc + dens * swirl * ds;
                     }
                 }
-                out.l = out.l + vec3<f32>(1.0, 0.62, 0.18) * beam_acc * 0.42;
+                out.l = out.l + vec3<f32>(1.0, 0.62, 0.18) * beam_acc * 0.13;
             }
             if ((s == 0 || s == 1 || s == 4) && hit.t > 0.0 && u.anim.w > 0.01) {
                 // Low drifting Shan Shui mist ribbons clinging above the mirror lake.

@@ -259,7 +259,8 @@ fn solstice_beam(p: vec3<f32>, dawn: f32) -> f32 {
     let cx = dz * (1.0 - dawn) * 0.06;
     let cy = 1.98 - dz * mix(0.06, 0.145, dawn);
     let q = abs(p.xy - vec2<f32>(cx, cy));
-    let w = 0.42 + dz * 0.024;
-    let h = 0.20 + dz * 0.018;
-    return (1.0 - smoothstep(-0.04, 0.16, max(q.x - w, q.y - h))) * smoothstep(0.0, 0.25, dawn);
+    let w = 0.30 + dz * 0.015;
+    let h = 0.14 + dz * 0.011;
+    let core = 1.0 - smoothstep(-0.02, 0.11, max(q.x - w, q.y - h));
+    return core * core * smoothstep(0.0, 0.25, dawn);
 }
