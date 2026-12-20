@@ -441,7 +441,19 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
             Sec::Breakdown(_) => "breakdown",
             Sec::Outro => "outro",
         };
-        marks.push(Marked { name, span: s.span });
+        let role = match s.kind {
+            Sec::Intro => crate::score::Role::Open,
+            Sec::Build => crate::score::Role::Lift,
+            Sec::Gap => crate::score::Role::Gap,
+            Sec::Drop(_) => crate::score::Role::Hard,
+            Sec::Breakdown(_) => crate::score::Role::Quiet,
+            Sec::Outro => crate::score::Role::Close,
+        };
+        marks.push(Marked {
+            name,
+            role,
+            span: s.span,
+        });
         match s.kind {
             Sec::Intro | Sec::Breakdown(_) | Sec::Outro => {
                 if s.kind == Sec::Outro {
