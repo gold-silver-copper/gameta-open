@@ -226,9 +226,9 @@ pub struct Patch {
     /// at 0 to 4.5 kHz and 2.8 at 1.
     pub bright: f32,
     /// Steel's stiffness: the inharmonicity B ([`KsString::stiffen`]) of
-    /// a string sounding 110 Hz. A note's string has it times the square
-    /// root of its pitch over 110 Hz (a fretted string is shorter and
-    /// stiffer; a bass's long, slack string less), at most 4e-4. 0: none.
+    /// the reference open A string (110 Hz). Other gauges scale with
+    /// core diameter to the fourth; stopping a string at the twelfth
+    /// fret quadruples its B. 0: none.
     pub stiff: f32,
     /// Where the magnetic pickup sits, as a part of the string from the
     /// bridge: 0.08 a bridge pickup (thin, bright) .. 0.28 a neck one
@@ -703,6 +703,24 @@ pub fn open_hz(lowest: f32, strings: usize, course: usize) -> f32 {
     lowest * 2f32.powf(semis / 12.0)
 }
 
+/// For steel, B = π³ E d⁴ / (64 T L²). At E=200 GPa, L=648 mm and
+/// T=70 N, a .016 inch core gives B≈9e-5. Use nominally balanced
+/// tensions and an effective bending diameter (thousandths of an inch):
+/// the wound strings carry extra mass without the wrap acting as solid
+/// steel. These are estimates; the plain top three follow a .010 set.
+/// At a fret the gauge and tension stay put: L_open/L = f/f_open.
+fn stiffness(reference: f32, open: f32, stopped: f32) -> f32 {
+    let gauge: f32 = match open {
+        f if f < 95.0 => 17.0,
+        f if f < 130.0 => 16.0,
+        f if f < 175.0 => 14.0,
+        f if f < 225.0 => 17.0,
+        f if f < 285.0 => 13.0,
+        _ => 10.0,
+    };
+    reference * (gauge / 16.0).powi(4) * (stopped / open).powi(2)
+}
+
 /// A guitar: a bank of strings a take, each note its occurrence's.
 /// Allocates only in [`Guitar::for_node`].
 #[derive(Clone)]
@@ -1021,7 +1039,15 @@ impl Guitar {
         let palm =
             !dead && node == 0 && touch != Touch::Tremolo && (touch == Touch::Muted || short);
         let clock = self.clock;
+        // Keyboard notes get the timbre of first position on an independent
+        // neck, regardless of how many keys happen to be held.
+        let detune = self.tuned(take, 1.0);
         if let Some(s) = self.slots.get_mut(i) {
+            if self.keys && !p.single {
+                let low = if over { 2.0 * self.lowest } else { self.lowest };
+                s.nut = (0..STRINGS).rev().map(|i| open_hz(low, STRINGS, i))
+                    .find(|open| open * detune <= hz * 1.00001).unwrap_or(low);
+            }
             (s.owner, s.base, s.released) = (owner, hz, false);
             s.hz = hz;
             s.target = hz;
@@ -1482,8 +1508,7 @@ impl Guitar {
         // of a pick land in the same place.
         let pickup = p.pickup;
         let hand = pickup && p.voicing.is_some();
-        // (A note's string is stiffer the higher it is fretted.)
-        let stiff = |hz: f32| (p.stiff * (hz.max(1.0) / 110.0).sqrt()).min(4e-4);
+        let tuning = [self.tuned(0, 1.0), self.tuned(1, 1.0)];
         // What strikes the string: a pick on its way down or up, or a
         // fingertip. As hard as the string's own brightness `bright`
         // says and as the stroke is (a soft one lets the string go
@@ -1535,7 +1560,9 @@ impl Guitar {
                         };
                     // (A harmonic's finger is laid on the loop as it is
                     // a period long: its string is left slack.)
-                    s.ks.stiffen(if s.node > 0 { 0.0 } else { stiff(s.hz) });
+                    let detune = tuning.get(s.take).copied().unwrap_or(1.0);
+                    let b = stiffness(p.stiff, s.nut, s.base / detune);
+                    s.ks.stiffen(if s.node > 0 { 0.0 } else { b });
                     if pickup {
                         // A palm mute is picked as hard as an open note:
                         // the hand on the strings is what darkens and
