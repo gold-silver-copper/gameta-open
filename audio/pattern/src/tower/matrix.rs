@@ -263,10 +263,16 @@ pub(super) mod tests {
     fn hear_the_four_crosses() {
         for piece in FLAGSHIPS {
             let score = piece.score().unwrap();
+            // Hearing exposes wall time. Bound the calling thread instead
+            // on Linux; including the analysis makes this conservative.
+            let before = cpu();
             let hearing = listen(&score).unwrap();
+            let cost = before.zip(cpu()).map_or(hearing.render_cpu_ratio, |(a, b)| {
+                b.saturating_sub(a) as f32 * 1e-9 / hearing.duration_secs
+            });
             let critique = Critique::of(&hearing, &score.chart);
             println!(
-                "{} {:.2} s {:.2} LUFS {:.3} dBTP crest {:.2} dB contrast {:?} LU render {:.4} s/s {:?}",
+                "{} {:.2} s {:.2} LUFS {:.3} dBTP crest {:.2} dB contrast {:?} LU render wall {:.4} s/s listen CPU {cost:.4} s/s {:?}",
                 piece.name,
                 hearing.duration_secs,
                 hearing.integrated_lufs,
@@ -279,12 +285,7 @@ pub(super) mod tests {
             assert_eq!(hearing.non_finite_samples, 0);
             assert_eq!(hearing.silent_hard_sections, 0);
             assert!(hearing.integrated_lufs.is_finite() && hearing.integrated_lufs > -70.0);
-            assert!(
-                hearing.render_cpu_ratio < 1.0,
-                "{}: {} s/s",
-                piece.name,
-                hearing.render_cpu_ratio
-            );
+            assert!(cost < 1.0, "{}: {cost} s/s", piece.name);
         }
     }
 }
