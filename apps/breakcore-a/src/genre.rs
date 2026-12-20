@@ -273,14 +273,20 @@ impl<G: Genre> Tune for Pick<G> {
 
     fn fields(&self) -> Vec<(Spec, Value)> {
         let all = <G::Settings as Settings>::FIELDS;
-        all.iter()
+        field_order(all)
+            .into_iter()
+            .filter_map(|i| all.get(i))
             .map(|(f, spec)| (*spec, self.settings.get(*f)))
             .collect()
     }
 
     fn set(&self, k: usize, v: Value) -> Result<Box<dyn Tune>, String> {
         let all = <G::Settings as Settings>::FIELDS;
-        let (f, _) = all.get(k).ok_or_else(|| format!("no setting {k}"))?;
+        let orig = field_order(all)
+            .get(k)
+            .copied()
+            .ok_or_else(|| format!("no setting {k}"))?;
+        let (f, _) = all.get(orig).ok_or_else(|| format!("no setting {k}"))?;
         let mut p = self.clone();
         p.settings.set(*f, v).map_err(|e| e.to_string())?;
         Ok(Box::new(p))
@@ -546,25 +552,28 @@ pub fn note_name(midi: i32) -> String {
     format!("{}{}", pc_name(midi), midi.div_euclid(12) - 1)
 }
 
+/// Standard chord interval shapes and their suffixes (shared by published
+/// harmony naming and duration-weighted derivation).
+const CHORD_SHAPES: [(&[i32], &str); 8] = [
+    (&[0, 4, 7, 11], "maj7"),
+    (&[0, 3, 7, 10], "m7"),
+    (&[0, 4, 7, 10], "7"),
+    (&[0, 4, 7], ""),
+    (&[0, 3, 7], "m"),
+    (&[0, 3, 6], "dim"),
+    (&[0, 5, 7], "sus4"),
+    (&[0, 7], "5"),
+];
+
 /// A chord (a set of pitch classes, bit `k` class `k`) by name where it is
 /// a plain one over one of its notes (the key's own first), else its notes.
 pub fn chord_name(set: u16, key: i32) -> String {
     let has = |pc: i32| set >> pc.rem_euclid(12) & 1 == 1;
-    let shapes: [(&[i32], &str); 8] = [
-        (&[0, 4, 7, 11], "maj7"),
-        (&[0, 3, 7, 10], "m7"),
-        (&[0, 4, 7, 10], "7"),
-        (&[0, 4, 7], ""),
-        (&[0, 3, 7], "m"),
-        (&[0, 3, 6], "dim"),
-        (&[0, 5, 7], "sus4"),
-        (&[0, 7], "5"),
-    ];
     let count = set.count_ones() as usize;
     if count == 0 {
         return String::new();
     }
-    for (shape, word) in shapes {
+    for (shape, word) in CHORD_SHAPES {
         if shape.len() != count {
             continue;
         }
@@ -651,16 +660,146 @@ const SENTENCE: [&str; 4] = ["call", "answer", "third", "ending"];
 /// What happens bar by bar, in words: a section as it begins, the sentence's
 /// bars in a drop, the set-up before a drop (named by what its tape does),
 /// what is done to the tape's plays.
+/// Which parts enter, leave, and sound in a bar compared with the bar before.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BarChanges {
+    pub entered: Vec<&'static str>,
+    pub left: Vec<&'static str>,
+    pub active: Vec<&'static str>,
+}
+
+fn bar_changes_of(parts: &[PartView], bar: u32) -> BarChanges {
+    let (from, to) = (f64::from(bar), f64::from(bar) + 1.0);
+    let mut out = BarChanges::default();
+    for p in parts {
+        let now = p.sounds(from, to);
+        let prev = bar > 0 && p.sounds(from - 1.0, from);
+        if now {
+            out.active.push(p.name);
+        }
+        if now && !prev {
+            out.entered.push(p.name);
+        } else if !now && prev {
+            out.left.push(p.name);
+        }
+    }
+    out
+}
+
+/// Whether a pitched part is polyphonic (sustaining overlapping distinct
+/// pitches, such as pads or chorded guitars) rather than a monophonic bass or
+/// lead line.
+fn is_polyphonic(part: &PartView) -> bool {
+    if part.kind != PartKind::Pitched {
+        return false;
+    }
+    let mut active: Vec<(f64, i32)> = Vec::new();
+    for (at, len, tone) in &part.cells {
+        let Tone::Pitch(midi) = *tone else { continue };
+        active.retain(|(end, _)| *end > at + 1e-6);
+        if active.iter().any(|(_, p)| *p != midi) {
+            return true;
+        }
+        active.push((at + len, midi));
+    }
+    false
+}
+
+/// Per-bar chords derived from sustaining polyphonic harmony parts where the
+/// score carries no explicit harmony. Weights each pitch class by its sounding
+/// duration within the bar and picks the best-matching known chord shape
+/// (preferring the lowest sounding pitch class as root); falls back to the
+/// bass root or empty string — never a list of note names and never `?`.
+pub(crate) fn derived_chords(parts: &[PartView], bars: f64, key: i32) -> Vec<String> {
+    let total = bars.ceil().max(0.0) as usize;
+    let harmony: Vec<&PartView> = parts.iter().filter(|p| is_polyphonic(p)).collect();
+    if harmony.is_empty() {
+        return vec![String::new(); total];
+    }
+    let key_pc = key.rem_euclid(12);
+    let mut out = Vec::with_capacity(total);
+    for b in 0..total {
+        let (from, to) = (b as f64, (b + 1) as f64);
+        let mut weights = [0.0f64; 12];
+        let mut lowest: Option<i32> = None;
+        for p in &harmony {
+            let a = p.cells.partition_point(|n| n.0 < from - 1e-9);
+            let end = p.cells.partition_point(|n| n.0 < to - 1e-9);
+            let pre = a.saturating_sub(16);
+            for (at, len, tone) in p.cells.get(pre..end).unwrap_or(&[]) {
+                let Tone::Pitch(midi) = *tone else { continue };
+                let overlap = (at + len).min(to) - at.max(from);
+                if overlap > 1e-9 {
+                    let pc = midi.rem_euclid(12) as usize;
+                    if let Some(w) = weights.get_mut(pc) {
+                        *w += overlap;
+                    }
+                    lowest = Some(lowest.map_or(midi, |lo| lo.min(midi)));
+                }
+            }
+        }
+        let total_w: f64 = weights.iter().sum();
+        if total_w <= 1e-9 {
+            out.push(String::new());
+            continue;
+        }
+        let max_w = weights.iter().copied().fold(0.0f64, f64::max);
+        let low_pc = lowest.map(|m| m.rem_euclid(12));
+        let mut best: Option<(f64, i32, &'static str)> = None;
+        for root in 0..12i32 {
+            for (shape, word) in CHORD_SHAPES {
+                let all_present = shape.iter().all(|iv| {
+                    let pc = (root + iv).rem_euclid(12) as usize;
+                    weights.get(pc).copied().unwrap_or(0.0) >= max_w * 0.15
+                });
+                if !all_present {
+                    continue;
+                }
+                let in_w: f64 = shape
+                    .iter()
+                    .map(|iv| {
+                        let pc = (root + iv).rem_euclid(12) as usize;
+                        weights.get(pc).copied().unwrap_or(0.0)
+                    })
+                    .sum();
+                let purity = in_w / total_w;
+                if purity < 0.72 {
+                    continue;
+                }
+                let score = purity
+                    + 0.06 * shape.len() as f64
+                    + if low_pc == Some(root) { 0.08 } else { 0.0 }
+                    + if root == key_pc { 0.02 } else { 0.0 };
+                if best.is_none_or(|(s, _, _)| score > s) {
+                    best = Some((score, root, word));
+                }
+            }
+        }
+        match best {
+            Some((_, root, word)) => out.push(format!("{}{word}", pc_name(root))),
+            None => match low_pc {
+                Some(pc) => out.push(pc_name(pc).to_owned()),
+                None => out.push(String::new()),
+            },
+        }
+    }
+    out
+}
+
 fn script(
     sections: &[SectionView],
+    parts: &[PartView],
     tapes: &[TapeView],
     moves: &[Cue],
     handovers: &[(f64, &'static str)],
+    chords: &[String],
     bars: f64,
 ) -> Vec<(f64, String)> {
     let mut lines = Vec::new();
-    for b in 0..bars.ceil().max(0.0) as i64 {
-        let bar = b as f64;
+    let total = bars.ceil().max(0.0) as u32;
+    let tape = !tapes.is_empty();
+    for b in 0..total {
+        let bar = f64::from(b);
         let Some(sec) = sections.iter().find(|s| (s.from..s.to).contains(&bar)) else {
             continue;
         };
@@ -675,13 +814,12 @@ fn script(
             .filter(|s| (bar..bar + 1.0).contains(&s.at))
             .flat_map(|s| &s.edits)
             .collect();
-        let tape = !tapes.is_empty();
         let last = sec.to - bar <= 1.0 + 1e-9;
         let next = sections.iter().find(|n| (n.from - sec.to).abs() < 1e-9);
         let arrives = next.is_some_and(|n| ARRIVALS.contains(&n.name));
         // (A handover the writer named on this bar: said as it is, with the
         // moves it makes.)
-        let handover = handovers.iter().find(|(b, _)| (bar..bar + 1.0).contains(b));
+        let handover = handovers.iter().find(|(at, _)| (bar..bar + 1.0).contains(at));
         if let Some((_, h)) = handover {
             words.push((*h).to_owned());
         }
@@ -702,6 +840,33 @@ fn script(
                 "the drummer's fill"
             };
             words.push(format!("set-up: {up}"));
+        } else if !tape && moves.is_empty() {
+            let changes = bar_changes_of(parts, b);
+            if b == 0 {
+                if !changes.active.is_empty() {
+                    words.push(format!("in: {}", changes.active.join(", ")));
+                }
+            } else {
+                if !changes.entered.is_empty() {
+                    words.push(format!("+{}", changes.entered.join(" +")));
+                }
+                if !changes.left.is_empty() {
+                    words.push(format!("-{}", changes.left.join(" -")));
+                }
+                if changes.active.is_empty() && !changes.left.is_empty() {
+                    words.push("silence".to_owned());
+                }
+            }
+            if words.is_empty() {
+                let cur = chords.get(b as usize).map_or("", String::as_str);
+                let prev = b
+                    .checked_sub(1)
+                    .and_then(|k| chords.get(k as usize))
+                    .map_or("", String::as_str);
+                if !cur.is_empty() && cur != prev {
+                    words.push(format!("chord {cur}"));
+                }
+            }
         } else {
             if tape && ARRIVALS.contains(&sec.name) {
                 let k = ((bar - sec.from).floor() as i64).rem_euclid(4) as usize;
@@ -792,6 +957,28 @@ impl PartView {
         let (notes, held) = self.begun(from, to);
         held || !notes.is_empty()
     }
+
+    /// Tones sounding at bar `bar` (begun in its sixteenth, or sustained
+    /// across it).
+    pub fn sounding_at(&self, bar: f64) -> Vec<Tone> {
+        let step = (bar * 16.0).floor() / 16.0;
+        let (begun, _) = self.begun(step, step + 1.0 / 16.0);
+        let mut out = Vec::new();
+        for (_, _, tone) in begun {
+            if !out.contains(tone) {
+                out.push(*tone);
+            }
+        }
+        if out.is_empty() && self.kind == PartKind::Pitched {
+            let upto = self.cells.partition_point(|n| n.0 <= bar + 1e-9);
+            for (at, len, tone) in self.cells.get(..upto).unwrap_or(&[]).iter().rev().take(16) {
+                if at + len > bar + 1e-9 && !out.contains(tone) {
+                    out.push(*tone);
+                }
+            }
+        }
+        out
+    }
 }
 
 impl Sheet {
@@ -858,9 +1045,25 @@ impl Sheet {
             })
             .collect();
         let bars = chart.end.to_f64();
+        let chords = match score.harmony() {
+            Some(h) => h
+                .bars
+                .iter()
+                .map(|set| chord_name(*set, chart.key))
+                .collect(),
+            None => derived_chords(&parts, bars, chart.key),
+        };
         let handovers: Vec<(f64, &'static str)> =
             score.said().iter().map(|(q, w)| (q.to_f64(), *w)).collect();
-        let script = script(&sections, &tapes, score.moves(), &handovers, bars);
+        let script = script(
+            &sections,
+            &parts,
+            &tapes,
+            score.moves(),
+            &handovers,
+            &chords,
+            bars,
+        );
         let mut moves: Vec<MoveView> = (score.moves().iter())
             .map(|c| {
                 let (kind, code) = move_code(c.what);
@@ -874,12 +1077,6 @@ impl Sheet {
             })
             .collect();
         moves.sort_by(|a, b| a.from.total_cmp(&b.from));
-        let chords = score.harmony().map_or_else(Vec::new, |h| {
-            h.bars
-                .iter()
-                .map(|set| chord_name(*set, chart.key))
-                .collect()
-        });
         Sheet {
             genre,
             seed,
@@ -916,6 +1113,11 @@ impl Sheet {
     /// Its length in seconds.
     pub fn seconds(&self) -> f64 {
         self.bars * 240.0 / self.bpm.max(1.0)
+    }
+
+    /// Which parts enter, leave, and sound in bar `bar`.
+    pub fn bar_changes(&self, bar: u32) -> BarChanges {
+        bar_changes_of(&self.parts, bar)
     }
 }
 
@@ -1024,21 +1226,51 @@ fn notes(part: &Part) -> Vec<[f32; 4]> {
                 .collect()
         }
         Part::Kit(k) => {
-            let rows = (Drum::ALL.len() - 1).max(1) as f32;
+            let used: Vec<Drum> = Drum::ALL
+                .iter()
+                .copied()
+                .filter(|d| k.notes.iter().any(|n| n.v.drum == *d))
+                .collect();
+            let span = used.len().saturating_sub(1);
             k.notes
                 .iter()
                 .map(|n| {
-                    let row = Drum::ALL.iter().position(|d| *d == n.v.drum).unwrap_or(0);
+                    let height = if span == 0 {
+                        0.5
+                    } else {
+                        let row = used.iter().position(|d| *d == n.v.drum).unwrap_or(0);
+                        row as f32 / span as f32
+                    };
                     [
                         n.at.to_f64() as f32,
                         n.len.to_f64() as f32,
-                        1.0 - row as f32 / rows,
+                        height,
                         n.v.vel.get(),
                     ]
                 })
                 .collect()
         }
     }
+}
+
+/// Canonical order for a genre's settings: shared `length` first, then
+/// style/world choices, then other choices, then numeric faders (preserving
+/// each genre's declaration order within each tier).
+fn field_order<F>(all: &[(F, Spec)]) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..all.len()).collect();
+    order.sort_by_key(|&i| {
+        let Some((_, spec)) = all.get(i) else {
+            return 4u8;
+        };
+        let name = last(spec.path);
+        match spec.kind {
+            _ if name == "length" => 0,
+            Kind::Choice { .. } if matches!(name, "style" | "world") => 1,
+            Kind::Choice { .. } => 2,
+            Kind::Number { .. } => 3,
+        }
+    });
+    order
 }
 
 /// A setting's own name: the last word of its path.
@@ -1049,7 +1281,17 @@ pub fn last(path: &str) -> &str {
 /// A setting's value as the window shows it.
 pub fn shown(spec: &Spec, v: Value) -> String {
     match (spec.kind, v) {
-        (Kind::Number { .. }, Value::Number(x)) => format!("{x:.2}"),
+        (Kind::Number { step, .. }, Value::Number(x)) => {
+            if step >= 1.0 && x.fract().abs() < 1e-6 {
+                if last(spec.path) == "length" {
+                    format!("{x:.0}s")
+                } else {
+                    format!("{x:.0}")
+                }
+            } else {
+                format!("{x:.2}")
+            }
+        }
         (Kind::Choice { names }, Value::Choice(i)) => {
             names.get(i).copied().unwrap_or("?").to_owned()
         }

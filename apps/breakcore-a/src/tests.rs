@@ -186,9 +186,13 @@ fn the_command_line_takes_one_job_and_says_what_is_wrong() {
     assert_eq!(asked.set.len(), 2);
     assert_eq!(asked.job, crate::Job::Export("out.wav".into()));
     assert_eq!(asked.seconds, Some(4.0));
-    let shot = parse("--screenshot a.png --at 12.5 --size 800x600 --scale 2").unwrap();
+    let shot = parse("--screenshot a.png --view decks --at 12.5 --size 800x600 --scale 2").unwrap();
     assert_eq!(shot.job, crate::Job::Screenshot("a.png".into()));
+    assert_eq!(shot.view, Some(Layout::Decks));
     assert_eq!((shot.at, shot.size, shot.scale), (12.5, [800, 600], 2.0));
+    let shots = parse("--screenshots shots --at 5").unwrap();
+    assert_eq!(shots.job, crate::Job::Screenshots("shots".into()));
+    assert!(parse("--view nope").is_err());
     for bad in [
         "--genre polka",
         "--score a.txt --export b.wav",
@@ -219,9 +223,32 @@ fn view_of(genre: GenreId, seed: u64) -> View {
     view
 }
 
-fn drawn(view: &mut View, [w, h]: [u16; 2]) {
+fn drawn(view: &mut View, [w, h]: [u16; 2]) -> tui::ratatui::buffer::Buffer {
     let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
     terminal.draw(|f| view.draw(f)).unwrap();
+    terminal.backend().buffer().clone()
+}
+
+fn non_blank_cells(buf: &tui::ratatui::buffer::Buffer, r: Rect) -> usize {
+    let mut n = 0;
+    for y in r.y..r.bottom() {
+        for x in r.x..r.right() {
+            if let Some(cell) = buf.cell((x, y))
+                && !cell.symbol().trim().is_empty()
+            {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+fn has_shapes_in(paint: &gpu::Paint, pr: gpu::Rect) -> bool {
+    paint.marks.iter().any(|m| {
+        m.corners().any(|[x, y]| {
+            x >= pr.x - 1.0 && x <= pr.x + pr.w + 1.0 && y >= pr.y - 1.0 && y <= pr.y + pr.h + 1.0
+        })
+    })
 }
 
 /// Each setting offered by the writer can be picked under its own name.
@@ -350,6 +377,11 @@ fn every_layout_lays_out_every_genre() {
                         for (d, wave) in tapes {
                             assert!(wave.width > 0 && wave.height > 0, "tape {d}");
                         }
+                        let decks = view.decks_laid();
+                        assert!(!decks.is_empty(), "{} {size:?}: decks must draw lanes", genre.name());
+                        for wave in decks {
+                            assert!(wave.width > 0 && wave.height > 0, "{} {size:?}", genre.name());
+                        }
                     }
                     Layout::Cockpit => {
                         let locks = view.hits().iter().filter(|h| matches!(h.1, Act::Lock(_)));
@@ -376,4 +408,357 @@ fn every_layout_lays_out_every_genre() {
         }
         assert_eq!(seen.len(), Layout::ALL.len());
     }
+}
+
+
+/// Law: over every genre × every layout × multiple window sizes (narrow,
+/// wide-short, standard, large), the exact same set of panels is laid out at
+/// the exact same rectangles regardless of genre, and every active panel
+/// draws non-blank content (and shapes where it paints) for every genre.
+#[test]
+fn every_genre_lays_out_the_same_panels_with_content() {
+    let views: Vec<(GenreId, View)> = GenreId::ALL
+        .iter()
+        .map(|&g| (g, view_of(g, 3)))
+        .collect();
+    let sizes = [crate::view::LEAST, [130, 34], [160, 48], [200, 60]];
+    for size in sizes {
+        let whole = gpu::Rect::new(
+            0.0,
+            0.0,
+            f32::from(size[0]) * 8.0,
+            f32::from(size[1]) * 16.0,
+        );
+        let px = |r: Rect| {
+            let (x, y) = (f32::from(r.x) * 8.0, f32::from(r.y) * 16.0);
+            gpu::Rect::new(x, y, f32::from(r.width) * 8.0, f32::from(r.height) * 16.0)
+        };
+        for layout in Layout::ALL {
+            let tabs: &[crate::view::Tab] = match (layout, size[0] < 120) {
+                (Layout::Cockpit, true) => &crate::view::Tab::ALL,
+                (Layout::Cockpit, false) => &[crate::view::Tab::Script, crate::view::Tab::Voices],
+                _ => &[crate::view::Tab::Script],
+            };
+            for &tab in tabs {
+                let mut baseline: Option<(GenreId, crate::view::Panels)> = None;
+                for (genre, orig) in &views {
+                    let mut view = View::new(orig.tune.copy(), Arc::clone(&orig.sheet));
+                    view.bar = orig.bar;
+                    view.layout = layout;
+                    view.tab = tab;
+                    view.listen(0.016);
+                    let buf = drawn(&mut view, size);
+                    let panels = view.panels().clone();
+                    match &baseline {
+                        None => baseline = Some((*genre, panels.clone())),
+                        Some((first, want)) => assert_eq!(
+                            &panels,
+                            want,
+                            "{layout:?} {tab:?} {size:?}: {} panels differ from {}",
+                            genre.name(),
+                            first.name(),
+                        ),
+                    }
+                    let mut paint = gpu::Paint::new(whole, 1.0);
+                    view.under(&px, &mut paint);
+                    view.over(&px, &mut paint);
+
+                    // Top/bottom chrome must be non-blank for every genre.
+                    for (label, rect) in [
+                        ("head", panels.head),
+                        ("form", panels.form),
+                        ("tabs", panels.tabs),
+                        ("foot", panels.foot),
+                    ] {
+                        assert!(
+                            non_blank_cells(&buf, rect) > 0,
+                            "{} {layout:?} {tab:?} {size:?}: {label} is blank",
+                            genre.name()
+                        );
+                    }
+                    if panels.why.height > 0 {
+                        assert!(
+                            non_blank_cells(&buf, panels.why) > 0,
+                            "{} {layout:?} {tab:?} {size:?}: why strip is blank",
+                            genre.name()
+                        );
+                    }
+                    assert!(
+                        has_shapes_in(&paint, px(panels.form)),
+                        "{} {layout:?} {size:?}: form drew no shapes",
+                        genre.name()
+                    );
+
+                    // Every active main panel must draw non-blank content and shapes.
+                    if let Some(decks_r) = panels.decks {
+                        assert!(
+                            non_blank_cells(&buf, decks_r) > 0,
+                            "{} {layout:?} {tab:?} {size:?}: decks panel is blank",
+                            genre.name()
+                        );
+                        let laid = view.decks_laid();
+                        assert!(
+                            !laid.is_empty(),
+                            "{} {layout:?} {tab:?} {size:?}: no deck lanes laid",
+                            genre.name()
+                        );
+                        for w in laid {
+                            assert!(
+                                decks_r.intersection(w) == w && w.width > 0 && w.height > 0,
+                                "{} {layout:?} {size:?}: deck lane {w:?} outside {decks_r:?}",
+                                genre.name()
+                            );
+                        }
+                        assert!(
+                            has_shapes_in(&paint, px(decks_r)),
+                            "{} {layout:?} {size:?}: decks drew no shapes",
+                            genre.name()
+                        );
+                        let mute_hits = view
+                            .hits()
+                            .iter()
+                            .filter(|(r, a)| matches!(a, Act::Mute(_)) && decks_r.intersection(*r) == *r)
+                            .count();
+                        assert!(
+                            mute_hits > 0,
+                            "{} {layout:?} {size:?}: decks panel has no mute hits",
+                            genre.name()
+                        );
+                    }
+                    if let Some(script_r) = panels.script {
+                        assert!(
+                            non_blank_cells(&buf, script_r) > 0,
+                            "{} {layout:?} {tab:?} {size:?}: script panel is blank",
+                            genre.name()
+                        );
+                        assert!(
+                            has_shapes_in(&paint, px(script_r)),
+                            "{} {layout:?} {size:?}: script drew no shapes",
+                            genre.name()
+                        );
+                    }
+                    if let Some(steer_r) = panels.steer {
+                        assert!(
+                            non_blank_cells(&buf, steer_r) > 0,
+                            "{} {layout:?} {tab:?} {size:?}: steer panel is blank",
+                            genre.name()
+                        );
+                        assert!(
+                            has_shapes_in(&paint, px(steer_r)),
+                            "{} {layout:?} {size:?}: steer drew no faders",
+                            genre.name()
+                        );
+                    }
+                    if let Some(voices_r) = panels.voices {
+                        assert!(
+                            non_blank_cells(&buf, voices_r) > 0,
+                            "{} {layout:?} {tab:?} {size:?}: voices panel is blank",
+                            genre.name()
+                        );
+                        assert!(
+                            has_shapes_in(&paint, px(voices_r)),
+                            "{} {layout:?} {size:?}: voices drew no shapes",
+                            genre.name()
+                        );
+                    }
+                    if let Some(tracker_r) = panels.tracker {
+                        assert!(
+                            non_blank_cells(&buf, tracker_r) > 0,
+                            "{} {layout:?} {size:?}: tracker panel is blank",
+                            genre.name()
+                        );
+                        assert!(
+                            has_shapes_in(&paint, px(tracker_r)),
+                            "{} {layout:?} {size:?}: tracker drew no shapes",
+                            genre.name()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Law: settings follow the canonical shared order in every genre (`length`
+/// first if present, then style/world choice, then other choices, then numeric
+/// faders); switching genres preserves layout, keeps the selected control
+/// where the target genre has the same one (or equivalent style/world), keeps
+/// locks for shared group names, and clears mutes only for parts absent in the
+/// new genre.
+#[test]
+fn steer_order_and_genre_switch_continuity() {
+    for &g in GenreId::ALL {
+        let fields = g.tune(3).fields();
+        let tiers: Vec<u8> = fields
+            .iter()
+            .map(|(spec, _)| {
+                let name = crate::genre::last(spec.path);
+                match spec.kind {
+                    _ if name == "length" => 0,
+                    Kind::Choice { .. } if matches!(name, "style" | "world") => 1,
+                    Kind::Choice { .. } => 2,
+                    Kind::Number { .. } => 3,
+                }
+            })
+            .collect();
+        assert!(
+            tiers.windows(2).all(|w| w[0] <= w[1]),
+            "{}: settings out of canonical order: {tiers:?}",
+            g.name()
+        );
+        if fields.iter().any(|(s, _)| crate::genre::last(s.path) == "length") {
+            assert_eq!(
+                crate::genre::last(fields[0].0.path),
+                "length",
+                "{}: length must be first setting",
+                g.name()
+            );
+        }
+        // The first non-length setting in every current genre is style/world.
+        let first_non_len = fields
+            .iter()
+            .find(|(s, _)| crate::genre::last(s.path) != "length")
+            .map(|(s, _)| crate::genre::last(s.path));
+        assert!(
+            matches!(first_non_len, Some("style" | "world")),
+            "{}: expected style/world first after length, got {first_non_len:?}",
+            g.name()
+        );
+    }
+
+    // Switch breakcore -> thall keeping layout, world->style, and shared mutes.
+    let mut view = view_of(GenreId::Breakcore, 3);
+    view.layout = Layout::Decks;
+    let world_idx = view
+        .tune
+        .fields()
+        .iter()
+        .position(|(s, _)| crate::genre::last(s.path) == "world")
+        .unwrap();
+    view.field = world_idx;
+    // Mute a part shared with thall ("pad") and one unique to breakcore ("riser").
+    let shared_part = view
+        .sheet
+        .parts
+        .iter()
+        .find(|p| p.name == "pad")
+        .map(|p| p.name);
+    let unique_part = view
+        .sheet
+        .parts
+        .iter()
+        .find(|p| p.name == "riser")
+        .map(|p| p.name);
+    if let Some(n) = shared_part {
+        view.muted.push(n);
+    }
+    if let Some(n) = unique_part {
+        view.muted.push(n);
+    }
+    // Lock shared group "form".
+    if let Some(form_k) = view.tune.groups().iter().position(|(n, _)| *n == "form") {
+        view.locks[form_k] = true;
+    }
+
+    // Trigger switch via 'g' (Breakcore -> Thall) and deliver the new sheet.
+    view.key(KeyCode::Char('g'), false);
+    assert_eq!(view.layout, Layout::Decks);
+    assert_eq!(view.tune.genre(), GenreId::Thall);
+    let selected_after = crate::genre::last(view.tune.fields()[view.field].0.path);
+    assert_eq!(selected_after, "style");
+    let thall_form = view.tune.groups().iter().position(|(n, _)| *n == "form").unwrap();
+    assert!(view.locks[thall_form], "shared lock group 'form' stays held");
+
+    let thall = view_of(GenreId::Thall, 3);
+    view.show(thall.tune.copy(), Arc::clone(&thall.sheet));
+    assert_eq!(view.layout, Layout::Decks);
+    if let Some(n) = shared_part {
+        assert!(
+            view.muted.contains(&n),
+            "shared part '{n}' should stay muted across genre switch"
+        );
+    }
+    if let Some(n) = unique_part {
+        assert!(
+            !view.muted.contains(&n),
+            "non-existent part '{n}' should be cleared on genre switch"
+        );
+    }
+
+    // Exact setting name preserved across genres (density: breakcore -> thall).
+    let mut v2 = view_of(GenreId::Breakcore, 3);
+    let d_bc = v2
+        .tune
+        .fields()
+        .iter()
+        .position(|(s, _)| crate::genre::last(s.path) == "density")
+        .unwrap();
+    v2.field = d_bc;
+    v2.key(KeyCode::Char('g'), false);
+    assert_eq!(
+        crate::genre::last(v2.tune.fields()[v2.field].0.path),
+        "density"
+    );
+
+    // Unique setting falls back cleanly to 0 (chaos in thall -> dubstep).
+    let chaos_idx = v2
+        .tune
+        .fields()
+        .iter()
+        .position(|(s, _)| crate::genre::last(s.path) == "chaos")
+        .unwrap();
+    v2.field = chaos_idx;
+    v2.key(KeyCode::Char('g'), false);
+    assert_eq!(v2.tune.genre(), GenreId::Dubstep);
+    assert_eq!(v2.field, 0);
+}
+
+
+/// Law: every derived chord symbol across every genre and multiple seeds is
+/// either empty or parses cleanly as ROOT + one of the known chord suffixes
+/// (never a space-separated pitch-class list and never `?`).
+#[test]
+fn derived_chords_are_valid_symbols() {
+    const ROOTS: [&str; 12] = [
+        "C#", "D#", "F#", "G#", "A#", "C", "D", "E", "F", "G", "A", "B",
+    ];
+    const SUFFIXES: [&str; 8] = ["", "m", "5", "7", "m7", "maj7", "dim", "sus4"];
+    let valid = |s: &str| {
+        if s.is_empty() {
+            return true;
+        }
+        if s.contains(' ') || s.contains('?') {
+            return false;
+        }
+        let Some(rest) = ROOTS.iter().find_map(|r| s.strip_prefix(r)) else {
+            return false;
+        };
+        SUFFIXES.contains(&rest)
+    };
+    let mut saw_derived_chord = false;
+    for &genre in GenreId::ALL {
+        for seed in 1..=5u64 {
+            let tune = genre.tune(seed);
+            let w = tune.write(&[], false, &mut Tapes::default()).unwrap();
+            let derived = crate::genre::derived_chords(&w.sheet.parts, w.sheet.bars, w.sheet.key);
+            for (bar, chord) in derived.iter().enumerate() {
+                assert!(
+                    valid(chord),
+                    "{} seed {seed} bar {}: invalid derived chord {chord:?}",
+                    genre.name(),
+                    bar + 1
+                );
+                if !chord.is_empty() {
+                    saw_derived_chord = true;
+                }
+            }
+            if w.sheet.tapes.is_empty() {
+                assert_eq!(w.sheet.chords, derived, "{} seed {seed}", genre.name());
+            }
+        }
+    }
+    assert!(
+        saw_derived_chord,
+        "at least one tapeless genre with polyphonic harmony must derive a chord symbol"
+    );
 }

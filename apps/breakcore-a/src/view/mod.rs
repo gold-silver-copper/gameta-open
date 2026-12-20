@@ -25,6 +25,8 @@ pub mod pick;
 pub mod tracker;
 mod why;
 
+#[cfg(test)]
+pub use cells::Panels;
 use crate::genre::{self, GenreId, PartKind, Sheet, Tune};
 use pattern::settings::{Kind, Value};
 use pick::{Choice, Picker, Row};
@@ -278,20 +280,59 @@ impl View {
     /// A song is heard: it is the one shown. Where the music moved on by
     /// itself (the next song came in), the controls follow it.
     pub fn show(&mut self, tune: Box<dyn Tune>, sheet: Arc<Sheet>) {
+        let genre_changed = tune.genre() != self.tune.genre()
+            || (!self.sheet.genre.is_empty() && sheet.genre != self.sheet.genre);
         if tune.seed() != self.tune.seed() || tune.genre() != self.tune.genre() {
             self.adopt(tune);
         }
+        if genre_changed {
+            self.muted
+                .retain(|name| sheet.parts.iter().any(|p| p.name == *name));
+        }
         self.sheet = sheet;
+        self.cursor = self.cursor.min(self.voice_rows().len().saturating_sub(1));
     }
 
-    /// `tune` is what the controls show from now on.
+    /// `tune` is what the controls show from now on. Across a genre switch,
+    /// keep the selected setting where the new genre has the same one (or the
+    /// equivalent style/world choice) and keep locks for shared group names.
     fn adopt(&mut self, tune: Box<dyn Tune>) {
-        if tune.groups().len() != self.locks.len() {
-            self.locks = vec![false; tune.groups().len()];
-        }
         if tune.genre() != self.tune.genre() {
-            self.muted.clear();
-            self.field = 0;
+            let old_groups = self.tune.groups();
+            let new_groups = tune.groups();
+            self.locks = new_groups
+                .iter()
+                .map(|(name, _)| {
+                    old_groups
+                        .iter()
+                        .position(|(old, _)| old == name)
+                        .and_then(|k| self.locks.get(k).copied())
+                        .unwrap_or(false)
+                })
+                .collect();
+            let was = self
+                .tune
+                .fields()
+                .get(self.field)
+                .map(|(s, _)| genre::last(s.path));
+            let next_fields = tune.fields();
+            let matched = was.and_then(|w| {
+                next_fields
+                    .iter()
+                    .position(|(s, _)| genre::last(s.path) == w)
+                    .or_else(|| {
+                        matches!(w, "style" | "world")
+                            .then(|| {
+                                next_fields.iter().position(|(s, _)| {
+                                    matches!(genre::last(s.path), "style" | "world")
+                                })
+                            })
+                            .flatten()
+                    })
+            });
+            self.field = matched.unwrap_or(0);
+        } else if tune.groups().len() != self.locks.len() {
+            self.locks = vec![false; tune.groups().len()];
         }
         self.tune = tune;
     }
@@ -320,6 +361,23 @@ impl View {
     pub fn tapes_laid(&self) -> Vec<(usize, tui::ratatui::layout::Rect)> {
         let tapes = self.laid.tapes.iter();
         tapes.map(|t| (t.d, t.wave)).collect()
+    }
+
+    /// Where the last frame drew every deck lane (tapes or principal parts).
+    #[cfg(test)]
+    pub fn decks_laid(&self) -> Vec<tui::ratatui::layout::Rect> {
+        self.laid
+            .tapes
+            .iter()
+            .map(|t| t.wave)
+            .chain(self.laid.lanes.iter().map(|l| l.wave))
+            .collect()
+    }
+
+    /// The screen's main panel rectangles as the last frame laid them out.
+    #[cfg(test)]
+    pub fn panels(&self) -> &Panels {
+        &self.laid.panels_at
     }
 
     /// What a click lands on where the last frame put it (the last laid
