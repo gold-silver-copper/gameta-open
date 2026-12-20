@@ -74,7 +74,7 @@ impl Report {
             Part::Wobble(w) => w.notes.len(),
             Part::Pads(p) => p.notes.len(),
             Part::Voiced { voice, .. } => voice.placed().len(),
-            Part::Tape { .. } => return refuse("tape has no note accounting"),
+            Part::Tape { tape, .. } => tape.take.players.iter().map(|v| v.placed().len()).sum(),
         };
         if sounded + local.missed.len() != count {
             return refuse(format!(
