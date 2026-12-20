@@ -661,10 +661,29 @@ pub struct Harmonized {
     pub notes: Vec<(&'static str, i64, i32, bool)>,
 }
 
-/// A named section of the chart.
+/// What a section is for in its song, whatever its genre calls it: what
+/// a judge, a view or the song's arc can read without knowing the genre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Role {
+    /// How the song begins, before anything has arrived.
+    Open,
+    /// A section under the hard ones: a verse held back, a breakdown.
+    Quiet,
+    /// It rises into what follows: a build.
+    Lift,
+    /// A held breath: the gap before a drop, a false end.
+    Gap,
+    /// What the song is for at full weight: a drop, a riff, a hook.
+    Hard,
+    /// How it ends, after its last hard section.
+    Close,
+}
+
+/// A named section of the chart, and what it is for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Section {
     pub name: &'static str,
+    pub role: Role,
     pub span: Span,
 }
 

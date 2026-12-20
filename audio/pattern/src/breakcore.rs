@@ -2738,6 +2738,19 @@ enum Sec {
 }
 
 impl Sec {
+    /// What it is for, as any genre's sections say it.
+    fn role(self) -> crate::score::Role {
+        use crate::score::Role;
+        match self {
+            Sec::Mislead | Sec::Pickup | Sec::BassFirst | Sec::HookFirst => Role::Open,
+            Sec::Tease | Sec::Breakdown | Sec::Half => Role::Quiet,
+            Sec::Rise | Sec::Build | Sec::Slam => Role::Lift,
+            Sec::Hole | Sec::FalseEnd => Role::Gap,
+            Sec::Drop | Sec::Switch | Sec::Assault | Sec::Finale => Role::Hard,
+            Sec::Outro | Sec::End | Sec::Unwind | Sec::Cadence => Role::Close,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Sec::Mislead => "mislead",
@@ -5017,6 +5030,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         let prev = k.checked_sub(1).and_then(|j| p.secs.get(j)).map(|x| x.kind);
         marked.push(Marked {
             name: s.kind.name(),
+            role: s.kind.role(),
             span: s.span,
         });
         let bars = bars_of(s)?;
