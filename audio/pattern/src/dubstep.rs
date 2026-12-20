@@ -477,7 +477,96 @@ const COLORBASS: GenreSpec = GenreSpec {
     band: BandSpec { palette: COLORBASS_PALETTE, ..BROSTEP.band },
 };
 
+/// The sounds that answer the bass in a drop, each the wobble's one model
+/// set another way: a bank, as a dubstep bass is, and no second synth.
+mod bank {
+    use dsp::wobble::Patch;
+    use instruments::node::wobble::WobblePreset;
+
+    /// A buzz through a throat that says "yoy": the vowel does the moving.
+    pub(super) const YOY: WobblePreset = WobblePreset {
+        name: "yoy bass",
+        says: "a buzz through a throat that says yoy as its mouth moves",
+        patch: Patch {
+            blend: 0.2,
+            index: (0.2, 1.5),
+            noise: 0.0,
+            cutoff: (220.0, 5200.0),
+            resonance: 1.2,
+            throat: 0.9,
+            formants: ((280.0, 560.0), (2250.0, 880.0)),
+            talk: 1.0,
+            drive: 4.0,
+            fold: 0.2,
+            ..Patch::GROWL
+        },
+    };
+    /// A sine bent hard by another at twice its pitch, folded: metal.
+    pub(super) const METAL: WobblePreset = WobblePreset {
+        name: "metal bass",
+        says: "a modulated sine at twice its pitch, fed back and folded: metallic",
+        patch: Patch {
+            blend: 1.0,
+            ratio: 2.0,
+            feedback: 1.2,
+            index: (0.5, 6.0),
+            noise: 0.0,
+            cutoff: (260.0, 9000.0),
+            throat: 0.15,
+            drive: 4.5,
+            fold: 0.6,
+            ..Patch::GROWL
+        },
+    };
+    /// Wide detuned sawtooths beating, dark, barely opening: a reese.
+    pub(super) const REESE: WobblePreset = WobblePreset {
+        name: "reese wub",
+        says: "wide detuned sawtooths beating under a filter that barely opens",
+        patch: Patch {
+            detune: 28.0,
+            unison: 30.0,
+            noise: 0.0,
+            cutoff: (150.0, 1900.0),
+            resonance: 1.0,
+            drive: 2.0,
+            open: 0.6,
+            ..Patch::WOBBLE
+        },
+    };
+    /// An octave up and resonant, its fold wide open: a screech.
+    pub(super) const SCREECH: WobblePreset = WobblePreset {
+        name: "screech bass",
+        says: "an octave up, resonant and folded hard: it screams as it opens",
+        patch: Patch {
+            octave: 2.0,
+            blend: 0.8,
+            feedback: 1.4,
+            index: (1.0, 5.0),
+            noise: 0.0,
+            cutoff: (600.0, 11_000.0),
+            resonance: 2.5,
+            throat: 0.5,
+            formants: ((600.0, 1100.0), (1500.0, 2900.0)),
+            fold: 0.7,
+            ..Patch::GROWL
+        },
+    };
+}
+
 impl Style {
+    /// The two sounds that answer its bass, and how long one sound speaks
+    /// before the other answers.
+    fn answers(self) -> ([wobble::WobblePreset; 2], Q) {
+        let half = Q::ratio::<1, 2>();
+        match self {
+            Self::Brostep => ([bank::YOY, bank::METAL], half),
+            Self::Riddim => ([bank::METAL, bank::YOY], Q::BAR),
+            Self::Tearout => ([bank::SCREECH, bank::METAL], half),
+            Self::Deep => ([bank::REESE, bank::YOY], Q::bars(2)),
+            Self::Colorbass => ([bank::YOY, bank::REESE], Q::BAR),
+        }
+    }
+
     /// Depth, fold, throat, drive (dB), strip ceiling (Hz).
     fn voice(self) -> (f32, f32, f32, f32, f32) {
         match self {
@@ -892,13 +981,13 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                 let plain = |level, room| GroupStrip::plain(Track { level, room, ..Track::PLAIN });
                 kit.groups = KitStrips {
                     kick: GroupStrip::plain(Track {
-                        level: -2.0,
+                        level: -0.5,
                         crossover: 150.0,
                         ..Track::LOW
                     }),
                     snare: GroupStrip {
                         track: Track {
-                            level: -1.5,
+                            level: 0.0,
                             room: Some(-14.0),
                             ..Track::PLAIN
                         },
@@ -915,6 +1004,35 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                 let mut wob = w.clone();
                 wob.preset = style.preset();
                 wob.notes.retain(|n| !overlaps_gap(n.at, n.len));
+                // In a drop the bass trades phrases with its bank: every
+                // other phrase is answered by another sound, a second one
+                // from the drop's middle on, the two changing places in
+                // each drop after the first.
+                let (sounds, trade) = style.answers();
+                let mut answers: [Vec<_>; 2] = [Vec::new(), Vec::new()];
+                let mut said = Vec::with_capacity(wob.notes.len());
+                for n in wob.notes.drain(..) {
+                    let drop = (plan.sections.iter())
+                        .filter(|s| s.role == Role::Hard)
+                        .position(|s| s.span.holds(n.at));
+                    let spoken = drop.and_then(|pass| {
+                        let span = plan
+                            .sections
+                            .iter()
+                            .filter(|s| s.role == Role::Hard)
+                            .nth(pass)?
+                            .span;
+                        let into = n.at.minus(span.from()).ok()?;
+                        let phrase = into.over(trade).ok()?.floor();
+                        let late = into.times(2).ok()? >= span.len().ok()?;
+                        (phrase % 2 == 1).then_some((usize::from(late) + pass) % 2)
+                    });
+                    match spoken.and_then(|which| answers.get_mut(which)) {
+                        Some(answer) => answer.push(n),
+                        None => said.push(n),
+                    }
+                }
+                wob.notes = said;
                 wob.mouth = Some(shaped.mouth.clone());
                 wob.fold = shaped.fold.clone();
                 wob.throat = shaped.throat.clone();
@@ -934,7 +1052,18 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                     highpass: Line::new(),
                     crush: None,
                 });
+                let voices = ["bass 2", "bass 3"].into_iter().zip(sounds).zip(answers);
+                let answered: Vec<_> = voices
+                    .map(|((name, preset), notes)| {
+                        let mut answer = wob.clone();
+                        (answer.preset, answer.notes) = (preset, notes);
+                        (name, answer)
+                    })
+                    .collect();
                 score.wobble("bass", &[Bass, Form, Mix], wob)?;
+                for (name, answer) in answered {
+                    score.wobble(name, &[Bass, Form, Mix], answer)?;
+                }
             }
             (other, part) => {
                 let mut cloned = part.clone();
@@ -942,8 +1071,8 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                 hp.to(Q::ZERO, 185.0)?;
                 let (level, rides) = match other {
                     "pad" => (-8.5, vec![(Send::Room, shaped.swell.clone())]),
-                    "chords" => (-9.0, Vec::new()),
-                    "lead" => (-9.5, Vec::new()),
+                    "chords" => (-11.0, Vec::new()),
+                    "lead" => (-11.5, Vec::new()),
                     _ => (-11.0, Vec::new()),
                 };
                 let strip = Strip {
