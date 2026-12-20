@@ -8,18 +8,18 @@
 //! **Ownership:** a note is a string (a string a take), and the strings are
 //! the one table of who owns what: a note's `Off` and its own values reach
 //! the strings its occurrence owns, and nothing else. Pitch decides which
-//! string a note takes, never which note a command reaches. A new note takes
-//! the string already at its pitch (a hand picks a string again, it does not
-//! double it: the string is the new note's, the old note's commands reach
-//! nothing), else a free one, else the oldest let go, else the oldest held:
-//! that last is a steal, and counted. The pool is the song's: as many strings
-//! as it ever holds at once, so the written notes never steal. A bend or a
+//! string a note takes, never which note a command reaches. On a tuned
+//! instrument the hand chooses among the courses that reach the note,
+//! re-picking a repeated pitch and otherwise preferring a free course.
+//! Taking a held string at a different pitch counts a steal. An unstrung
+//! keyboard part has the polyphony of the song. A bend or a
 //! slide struck as a note is a pick of a string of its own (by the same
 //! rule), then that string moved. A preset that chokes ([`dsp::GuitarPatch`]
 //! `choke`) stops every string held when a new note is struck, as one
 //! fretting hand on a riff. A legato note on a preset that glides slides the
 //! latest held string to its pitch and takes it: the string is the new
-//! note's, and the old note's `Off` and values no longer reach it. Notes
+//! note's, and the old note's `Off` and values no longer reach it. Without
+//! glide a pickup guitar hammers on or pulls off instead. Notes
 //! struck on one frame strum: a downstroke from the lowest to the highest
 //! string, an upstroke the other way, `strum` seconds apart, whatever order
 //! they were written in (every note of the frame, however many). A string is
@@ -369,10 +369,8 @@ pub struct Guitar {
     /// refused at `build`), a harmonic too low to touch there goes to the
     /// string an octave under, and a fall can go some way under it.
     pub lowest: f32,
-    /// How many strings it has, that many whatever the song holds at once
-    /// (none: as many as the song's notes hold at once, so its written notes
-    /// never steal; none at all is refused at `build`); a note past them
-    /// takes the oldest, a steal.
+    /// Physical courses. `None` is a keyboard part without a fixed neck;
+    /// tuning it chooses the standard bank unless given an explicit count.
     pub strings: Option<u16>,
     /// What its strings' noise and its player's timing are drawn from.
     pub seed: u32,
@@ -398,6 +396,7 @@ impl Guitar {
     pub fn tuned(self, lowest: f32) -> Guitar {
         Guitar {
             lowest: dsp::hz(lowest),
+            strings: self.strings.or(Some(dsp::guitar::STRINGS as u16)),
             ..self
         }
     }
@@ -408,6 +407,31 @@ impl Guitar {
             strings: Some(n),
             ..self
         }
+    }
+
+    /// Can these simultaneous pitches (MIDI, any order) sound on distinct
+    /// courses within 24 frets? This is a range check, not a guarantee of
+    /// hand span. Repeated pitches are re-picks, not extra courses. Assign
+    /// from low to high: taking the lowest feasible course cannot strand a
+    /// higher pitch that could have used it. For score writers, off thread.
+    pub fn can_play_chord(&self, pitches: &[f32]) -> bool {
+        if pitches.iter().any(|p| !(0.0..=127.0).contains(p) || dsp::hz(*p) < self.lowest) {
+            return false;
+        }
+        let mut notes = pitches.to_vec();
+        notes.sort_unstable_by(f32::total_cmp);
+        notes.dedup();
+        if self.patch.single && notes.len() > 1 {
+            return false;
+        }
+        let Some(strings) = self.strings.map(usize::from) else {
+            return true;
+        };
+        let mut courses = (0..strings).map(|i| dsp::guitar::open_hz(self.lowest, strings, i));
+        notes.into_iter().all(|note| {
+            let hz = dsp::hz(note);
+            courses.find(|open| hz <= 4.0001 * open).is_some_and(|open| hz >= 0.99999 * open)
+        })
     }
 
     /// Whether it plays `pick` as written: it has strings, a patch of one
@@ -462,6 +486,7 @@ impl GuitarNode {
             None => prep.pool.max(1),
         };
         let guitar = dsp::Guitar::for_node(rate, g.patch, g.lowest, g.seed, strings);
+        let guitar = if g.strings.is_none() { guitar.as_keys() } else { guitar };
         GuitarNode {
             made: guitar.clone(),
             guitar,
@@ -587,4 +612,16 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
     s.bind(r, StereoRig::LEVEL, Curve::constant(level));
     s.bind(r, StereoRig::LOW, Curve::constant(low));
     (g, r.pair())
+}
+
+#[test]
+fn a_cluster_has_to_fit_on_distinct_courses() {
+    for n in [6, 7, 8] {
+        let g = Guitar::with(THALL.patch).strings(n).tuned(30.0);
+        assert!(!g.can_play_chord(&[30.0, 31.0]));
+        assert!(!g.can_play_chord(&[30.0, 37.0, 42.0, 43.0]));
+        assert!(g.can_play_chord(&[35.0, 34.0]));
+        assert!(g.can_play_chord(&[42.0, 37.0, 31.0]));
+        assert!(g.can_play_chord(&[30.0, 37.0, 43.0]));
+    }
 }
