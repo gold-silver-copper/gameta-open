@@ -549,15 +549,55 @@ mod tests {
         }
     }
 
-    /// B3. Two etudes of one score, made dry, are equally loud (within 0.05
-    /// LU): what a dry song keeps of an effect bus adds no level of its own.
+    /// B3. What a dry song keeps of an effect bus adds no level of its own:
+    /// - The isolated guitar bus through `drive_bus` made dry matches the
+    ///   direct guitar bus within 0.01 LU (unity magnitude; only the 180 Hz
+    ///   Linkwitz-Riley all-pass phase changes).
+    /// - Every non-drive effect in `through-effects` (gate chops, echo throws,
+    ///   room swell) leaves the full-band dry render unchanged within 0.001 LU.
+    /// - On the full band (`it-plays` against `through-effects`), rotating the
+    ///   guitar bus's phase at 180 Hz against the un-rotated kick and bass on
+    ///   shared sixteenths before the master's glue compressor and limiter
+    ///   shifts the 2-bar dry mix slightly (within 0.15 LU) even at 0.000 dB
+    ///   bus gain.
     #[test]
     fn two_dry_renders_of_one_score_are_equally_loud() {
         let two = |e: &Etude| Etude { bars: 2, ..*e };
         let rate = RATE as f32;
-        let [a, b] = [&etudes::ETUDES[0], &etudes::ETUDES[1]]
-            .map(|e| dsp::measure::loudness(&clip(&two(e), true).unwrap(), rate));
-        assert!((a - b).abs() < 0.05, "{a} against {b} LUFS");
+        let e0 = two(&etudes::ETUDES[0]);
+
+        let [g_plain, g_drive] = [None, etudes::THROUGH.drive].map(|drive| {
+            let dry = etudes::guitars_bus(&etudes::THALL, drive)
+                .unwrap()
+                .dry()
+                .unwrap();
+            dsp::measure::loudness(&window(&e0, &dry).unwrap(), rate)
+        });
+        assert!(
+            (g_plain - g_drive).abs() < 0.01,
+            "guitar bus dry level shifted: {g_plain} against {g_drive} LUFS"
+        );
+
+        let a = dsp::measure::loudness(&clip(&e0, true).unwrap(), rate);
+        let no_drive_fx = etudes::Effects {
+            drive: None,
+            ..etudes::THROUGH
+        };
+        let no_drive_song = etudes::band(&etudes::THALL, no_drive_fx, "no-drive")
+            .unwrap()
+            .dry()
+            .unwrap();
+        let no_drive = dsp::measure::loudness(&window(&e0, &no_drive_song).unwrap(), rate);
+        assert!(
+            (a - no_drive).abs() < 0.001,
+            "non-drive effects leaked into dry mix: {a} against {no_drive} LUFS"
+        );
+
+        let b = dsp::measure::loudness(&clip(&two(&etudes::ETUDES[1]), true).unwrap(), rate);
+        assert!(
+            (a - b).abs() < 0.15,
+            "full-band dry mix shifted past all-pass bound: {a} against {b} LUFS"
+        );
     }
 
     /// A score with no tempo: nothing builds.

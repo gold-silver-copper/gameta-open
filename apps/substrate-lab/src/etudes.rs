@@ -585,6 +585,24 @@ pub fn band(score: &Score, fx: Effects, name: &str) -> Result<Song, Refused> {
     s.build().map_err(|e| format!("{name}: {e:?}"))
 }
 
+/// Just the guitars of `score` through [`guitar_bus`] (straight to the
+/// outputs, with no other parts and no master), to test the drive bus's own
+/// dry level apart from phase summation with the rest of the band.
+#[cfg(test)]
+pub(crate) fn guitars_bus(score: &Score, drive: Option<f32>) -> Result<Song, Refused> {
+    let read = score.read()?;
+    let mut s = SongBuilder::new(map(score.mbpm)?);
+    let desk = Desk::new(&mut s, Space::default());
+    let left = guitar::rigged(&mut s, Guitar::with(guitar::THALL.patch).seed(11));
+    let right = guitar::rigged(&mut s, Guitar::with(guitar::THALL.patch).seed(29));
+    let bus = guitar_bus(&mut s, &desk, [left.1, right.1], drive);
+    s.output_pair(bus, [0, 1]);
+    for (g, _) in [left, right] {
+        write_riff(&mut s, g, score, &read.riff);
+    }
+    s.build().map_err(|e| format!("guitars_bus: {e:?}"))
+}
+
 /// What the guitars come out of: their rigs (or the guitar where a preset
 /// has none), panned apart, summed on a utility; through the desk's drive
 /// bus where `drive` says.
