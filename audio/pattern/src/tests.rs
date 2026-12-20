@@ -187,6 +187,40 @@ fn a_breakcore_song_is_as_long_as_asked() {
     assert!(set.set(BcField::Length, Value::Choice(0)).is_err());
 }
 
+/// Every genre says what its sections are for, and the same holds of all:
+/// a song has a hard section, nothing that rises into what follows stands
+/// last, and what closes a song comes after its last hard section.
+#[test]
+fn every_genres_form_says_what_its_sections_are_for() {
+    use crate::score::{Role, Section};
+    use crate::trap::{TrapSettings, trap};
+    let law = |genre: &str, seed: u64, secs: &[Section]| {
+        let roles: Vec<Role> = secs.iter().map(|s| s.role).collect();
+        let last_hard = roles.iter().rposition(|r| *r == Role::Hard);
+        assert!(last_hard.is_some(), "{genre} {seed}: no hard section");
+        assert!(
+            roles.last() != Some(&Role::Lift),
+            "{genre} {seed}: it ends on a rise"
+        );
+        let close = roles.iter().position(|r| *r == Role::Close);
+        assert!(
+            close.is_none_or(|c| Some(c) > last_hard),
+            "{genre} {seed}: it closes before its last hard section: {roles:?}"
+        );
+    };
+    for seed in 1..=8u64 {
+        let t = Takes::of(seed);
+        let s = breakcore(&t, &BcSettings::default()).unwrap();
+        law("breakcore", seed, &s.chart.sections);
+        let s = dubstep(&Takes::of(seed), &DubSettings::default()).unwrap();
+        law("dubstep", seed, &s.chart.sections);
+        let s = thall(&Takes::of(seed), &ThallSettings::default()).unwrap();
+        law("thall", seed, &s.chart.sections);
+        let s = trap(&Takes::of(seed), &TrapSettings::default()).unwrap();
+        law("trap", seed, &s.chart.sections);
+    }
+}
+
 /// The locality law: redrawing a group changes only what reads it. The
 /// parts are compared by name as whole sets (none added, none lost), and
 /// the chart and every bus with them: each that does not declare the group

@@ -337,6 +337,11 @@ impl Band {
             .map(|s| {
                 Ok(pattern::score::Section {
                     name: s.name,
+                    role: if s.energy >= 0.7 {
+                        pattern::score::Role::Hard
+                    } else {
+                        pattern::score::Role::Quiet
+                    },
                     span: Span::new(Q::bars(s.from), Q::bars(s.from + s.bars))?,
                 })
             })
