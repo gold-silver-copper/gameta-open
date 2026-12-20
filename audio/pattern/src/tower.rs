@@ -8,6 +8,9 @@ use crate::time::{Q, Refused, Span, refuse};
 use instruments::Kind;
 
 pub use crate::band::{Band, Player, Reason, Report, Seating};
+pub mod catalog;
+pub mod compose;
+pub mod genre;
 mod players;
 pub use players::{GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, WobblePlayer};
 mod presets;
