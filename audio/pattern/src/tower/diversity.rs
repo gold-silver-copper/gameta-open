@@ -223,7 +223,6 @@ fn onset_window(arr: &Arrangement, start_bar: f64, bars: usize) -> (Vec<bool>, u
                         instruments::node::Drum::Kick => 0,
                         instruments::node::Drum::Snare
                         | instruments::node::Drum::Ghost
-                        | instruments::node::Drum::Rim
                         | instruments::node::Drum::Clap => 1,
                         _ => 2,
                     };
@@ -392,7 +391,7 @@ pub fn profile_structural(arr: &Arrangement, score: &Score<TowerLock>) -> Struct
     }
 
     // Timbre / lineup / desk space
-    let mut lineup_sig: Vec<&'static str> = score.parts().map(|(name, _, _)| *name).collect();
+    let mut lineup_sig: Vec<&'static str> = score.parts().iter().map(|(name, _, _)| *name).collect();
     lineup_sig.sort_unstable();
     let room_decay = score.chart.desk.space.decay;
     let master_drive = score.chart.desk.master.drive;
@@ -501,9 +500,9 @@ fn spectral_stats(stereo: &[f32], rate: f32) -> (f64, f64) {
     let (mut e0, mut e1, mut e2, mut e3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     for frame in stereo.chunks_exact(2) {
         let m = 0.5 * (frame.first().copied().unwrap_or(0.0) + frame.get(1).copied().unwrap_or(0.0));
-        let b0 = lp_low.tick(m);
-        let b01 = lp_mid.tick(m);
-        let b012 = lp_hi.tick(m);
+        let b0 = lp_low.run(m);
+        let b01 = lp_mid.run(m);
+        let b012 = lp_hi.run(m);
         let low = b0;
         let lmid = b01 - b0;
         let hmid = b012 - b01;
