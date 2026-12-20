@@ -138,13 +138,17 @@ fn mix_seed(seed: u64, take: u32) -> u64 {
     x ^ (x >> 31)
 }
 
+fn default_band(spec: &GenreSpec, _seed: u64) -> Band {
+    spec.band.build()
+}
+
 fn write_catalog(
     spec: &GenreSpec,
     t: &Takes<TowerLock>,
     s: &TowerSettings,
 ) -> Result<Score<TowerLock>, Refused> {
     let seed = mix_seed(t.seed, t.take(TowerLock::All));
-    let band = spec.band.build();
+    let band = default_band(spec, seed);
     let band_name = band.name;
     let (mut score, _) = compose::perform(spec, &band, seed, Some(s.length.seconds() as f32))?;
     score.drew("band", band_name.to_owned());
