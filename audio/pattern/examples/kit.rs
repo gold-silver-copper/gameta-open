@@ -14,7 +14,7 @@ use dsp::Part as _;
 use fx::desk::{Desk, Track};
 use instruments::node::kit::{self, Drum, Kit, KitPreset, Stroke};
 use instruments::storm::Group as KitGroup;
-use pattern::breakcore::body::{Clock, Drummer, Performance, Stroke as BodyStroke, Why};
+use pattern::body::{Clock, Drummer, Performance, Stroke as BodyStroke, Why};
 use pattern::draw::{Group, Takes};
 use pattern::form::Placed;
 use pattern::lower::{self, RATE, Tapes};
