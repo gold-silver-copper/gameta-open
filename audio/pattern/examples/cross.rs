@@ -1,0 +1,115 @@
+//! Cross FIRST LAST [write]: account for every note, lower and render both
+//! assignments. With write, keep the originals and the two new mixes too.
+use instruments::{Kind as Role, node};
+use pattern::band::{Band, Reason};
+use pattern::draw::{Group, Takes};
+use pattern::score::{Part, Score};
+use pattern::{dubstep, measure, thall};
+use std::collections::BTreeMap;
+use std::error::Error;
+use std::path::Path;
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+fn kit<G: Group>(s: &Score<G>) -> Result<node::KitPreset> {
+    s.parts().iter().find_map(|(_, _, p)| match p {
+        Part::Kit(k) => Some(k.preset),
+        _ => None,
+    }).ok_or_else(|| "no drum kit".into())
+}
+
+fn electric<G: Group>(s: &Score<G>) -> Result<Band> {
+    let mut band = Band::new(kit(s)?);
+    for (_, _, part) in s.parts() {
+        if let Part::Guitars(g) = part {
+            match part.line(s.chart.bpm.get())?.role() {
+                Role::Chords => band = band.guitar(Role::Bass, g.guitar, g.takes),
+                Role::Lead => band = band.guitar(Role::Pad, g.guitar, g.takes),
+                _ => {}
+            }
+        }
+    }
+    Ok(band)
+}
+
+fn electronic<G: Group>(s: &Score<G>) -> Result<Band> {
+    let mut band = Band::new(kit(s)?).listed(Role::Bass,
+        node::Wobble::new(node::wobble::WOBBLE), Some(node::Wobble::PITCH));
+    for (_, _, part) in s.parts() {
+        match part {
+            Part::Wobble(w) => band = band.listed(Role::Chords,
+                node::Wobble::new(w.preset), Some(node::Wobble::PITCH)),
+            Part::Pads(p) => band = band.pad(Role::Lead, p.setting).pad(Role::Pad, p.setting),
+            _ => {}
+        }
+    }
+    Ok(band)
+}
+
+fn counts(loss: &[(usize, Reason)]) -> BTreeMap<Reason, usize> {
+    let mut counts = BTreeMap::new();
+    for (_, reason) in loss {
+        *counts.entry(*reason).or_default() += 1;
+    }
+    counts
+}
+
+fn cpu() -> Result<u64> {
+    Ok(std::fs::read_to_string("/proc/thread-self/schedstat")?
+        .split_whitespace().next().ok_or("no thread time")?.parse()?)
+}
+
+fn render<G: Group>(s: &Score<G>, name: &str, write: bool) -> Result<()> {
+    let seconds = s.chart.end.to_f64() * 240.0 / s.chart.bpm.get();
+    let start = cpu()?;
+    let audio = measure::render(s, 2.0)?;
+    let cost = cpu()?.saturating_sub(start) as f64 * 1e-9 / seconds;
+    if !audio.iter().all(|x| x.is_finite()) || !audio.iter().any(|x| x.abs() > 1e-4) {
+        return Err(format!("bad render: {name}").into());
+    }
+    println!("{name} {seconds:.2} s cpu {cost:.4}");
+    if write {
+        let path = format!("{name}.wav");
+        let mut w = play::wav::Writer::create_new(Path::new(&path))?;
+        w.push(&audio)?;
+        w.finish()?;
+    }
+    Ok(())
+}
+
+fn cross<G: Group>(s: &Score<G>, band: Band, name: &str, write: bool) -> Result<()> {
+    let (played, reports) = s.given_to(&band)?;
+    let (mut notes, mut lost, mut drums, mut absent) = (0, 0, 0, 0);
+    for r in reports {
+        if r.role == Role::Drums {
+            drums += r.given;
+            absent += r.missed.len();
+        } else {
+            notes += r.given;
+            lost += r.missed.len();
+        }
+        println!("{} {:?}: {} given, {:+} octaves, missed {:?}, gestures {:?}",
+            r.name, r.role, r.given, r.octaves, counts(&r.missed), counts(&r.gestures));
+    }
+    println!("{name} pitched {lost}/{notes} missed, drums {absent}/{drums} missed");
+    render(&played, name, write)
+}
+
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let usage = "cross FIRST LAST [write]";
+    let first: u64 = args.next().ok_or(usage)?.parse()?;
+    let last: u64 = args.next().ok_or(usage)?.parse()?;
+    let write = args.next().as_deref() == Some("write");
+    for seed in first..=last {
+        let a = thall::thall(&Takes::of(seed), &Default::default())?;
+        let b = dubstep::dubstep(&Takes::of(seed), &Default::default())?;
+        cross(&a, electronic(&b)?, &format!("thall-{seed}-electronic"), write)?;
+        cross(&b, electric(&a)?, &format!("dubstep-{seed}-electric"), write)?;
+        if write {
+            render(&a, &format!("thall-{seed}"), true)?;
+            render(&b, &format!("dubstep-{seed}"), true)?;
+        }
+    }
+    Ok(())
+}
