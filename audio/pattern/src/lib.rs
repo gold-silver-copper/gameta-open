@@ -19,6 +19,7 @@
 //! - [`thall`], [`dubstep`], [`breakcore`], [`trap`]: the genres.
 //! - [`measure`]: the measures the laws and the contact sheet read.
 
+pub mod band;
 pub mod breakcore;
 pub mod draw;
 pub mod dubstep;
