@@ -22,13 +22,42 @@ pub struct Note {
     pub intent: Intent,
 }
 
+/// One note at a time, in order. No instrument is assigned yet.
+pub type Voice = Vec<Placed<Note>>;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
-    Notes(Role, Vec<Placed<Note>>),
+    Notes(Role, Vec<Voice>),
     Drums(Vec<Placed<Struck>>),
 }
 
 impl Line {
+    /// At each onset give the lowest new pitch the first free voice,
+    /// breaking pitch ties in written order. Held notes stay where they
+    /// started; a note ending on this onset frees its voice. A fresh
+    /// voice is needed only when all earlier ones overlap the new note,
+    /// so this uses exactly the maximum simultaneous demand.
+    pub fn pitched(role: Role, mut notes: Voice) -> Result<Self, Refused> {
+        notes.sort_by(|a, b| a.at.cmp(&b.at).then(a.v.pitch.total_cmp(&b.v.pitch)));
+        let mut voices: Vec<Voice> = Vec::new();
+        let mut ends = Vec::new();
+        for n in notes {
+            let end = n.at.plus(n.len)?;
+            let free = ends
+                .iter_mut()
+                .zip(&mut voices)
+                .find(|(to, _)| **to <= n.at);
+            if let Some((to, voice)) = free {
+                *to = end;
+                voice.push(n);
+            } else {
+                ends.push(end);
+                voices.push(vec![n]);
+            }
+        }
+        Ok(Self::Notes(role, voices))
+    }
+
     pub fn role(&self) -> Role {
         match self {
             Self::Notes(role, _) => *role,
@@ -38,40 +67,65 @@ impl Line {
 }
 
 fn note<T>(n: &Placed<T>, pitch: f32, vel: Vel, intent: Intent) -> Placed<Note> {
-    Placed { at: n.at, len: n.len, v: Note { pitch, vel, intent } }
+    Placed {
+        at: n.at,
+        len: n.len,
+        v: Note { pitch, vel, intent },
+    }
 }
 
-pub(crate) fn strings(g: node::Guitar, notes: &[Placed<Fretted>], bpm: f64) -> Result<Line, Refused> {
+pub(crate) fn strings(
+    g: node::Guitar,
+    notes: &[Placed<Fretted>],
+    bpm: f64,
+) -> Result<Line, Refused> {
     // Taking a second track does not change the chair the player occupies.
-    let role = node::guitar::PRESETS.iter().find(|p| {
-        let mut patch = p.patch;
-        patch.double = g.patch.double;
-        patch == g.patch
-    }).ok_or_else(|| Refused("no role for this guitar patch".into()))?.kind;
-    let line = notes.iter().map(|n| {
-        let v = &n.v;
-        let short = n.len.to_f64() * 240.0 / bpm < f64::from(g.patch.palm);
-        note(n, v.pitch.get() as f32, v.vel, Intent {
-            joined: v.touch == Touch::Tremolo,
-            accent: v.touch == Touch::Picked && v.vel.get() >= 0.9,
-            short: v.touch == Touch::Muted || (short && matches!(v.touch, Touch::Picked | Touch::Up)),
-            glide: v.glide,
+    let role = node::guitar::PRESETS
+        .iter()
+        .find(|p| {
+            let mut patch = p.patch;
+            patch.double = g.patch.double;
+            patch == g.patch
         })
-    }).collect();
-    Ok(Line::Notes(role, line))
+        .ok_or_else(|| Refused("no role for this guitar patch".into()))?
+        .kind;
+    let line = notes
+        .iter()
+        .map(|n| {
+            let v = &n.v;
+            let short = n.len.to_f64() * 240.0 / bpm < f64::from(g.patch.palm);
+            note(
+                n,
+                v.pitch.get() as f32,
+                v.vel,
+                Intent {
+                    joined: v.touch == Touch::Tremolo,
+                    accent: v.touch == Touch::Picked && v.vel.get() >= 0.9,
+                    short: v.touch == Touch::Muted
+                        || (short && matches!(v.touch, Touch::Picked | Touch::Up)),
+                    glide: v.glide,
+                },
+            )
+        })
+        .collect();
+    Line::pitched(role, line)
 }
 
 impl Part {
     /// Pitch and intent before orchestration. Tape is audio, not a line.
     pub fn line(&self, bpm: f64) -> Result<Line, Refused> {
-        Ok(match self {
-            Part::Tape { .. } => return refuse("a take on tape has no written line"),
-            Part::Voiced { voice, .. } => return voice.music(bpm),
-            Part::Kit(k) => Line::Drums(k.notes.clone()),
-            Part::Guitars(g) => return strings(g.guitar, &g.notes, bpm),
-            Part::Pads(p) => Line::Notes(Role::Pad, p.notes.iter().map(|n| {
-                note(n, n.v.pitch.get() as f32, n.v.vel, Intent::default())
-            }).collect()),
+        match self {
+            Part::Tape { .. } => refuse("a take on tape has no written line"),
+            Part::Voiced { voice, .. } => voice.music(bpm),
+            Part::Kit(k) => Ok(Line::Drums(k.notes.clone())),
+            Part::Guitars(g) => strings(g.guitar, &g.notes, bpm),
+            Part::Pads(p) => Line::pitched(
+                Role::Pad,
+                p.notes
+                    .iter()
+                    .map(|n| note(n, n.v.pitch.get() as f32, n.v.vel, Intent::default()))
+                    .collect(),
+            ),
             Part::Wobble(w) => {
                 let mut until = None;
                 let mut line = Vec::new();
@@ -84,9 +138,9 @@ impl Part {
                     line.push(note(n, n.v.pitch.get() as f32, n.v.vel, intent));
                     until = Some(n.at.plus(n.len)?);
                 }
-                Line::Notes(Role::Bass, line)
+                Line::pitched(Role::Bass, line)
             }
-        })
+        }
     }
 }
 
@@ -101,9 +155,16 @@ pub(crate) fn voiced<K: song::Kind>(v: &Voiced<K>) -> Result<Line, Refused> {
             let Some(h) = (&n.v.hit as &dyn Any).downcast_ref::<node::Stroke>() else {
                 return refuse("kit with no stroke");
             };
-            drums.push(Placed { at: n.at, len: n.len, v: Struck {
-                vel: n.v.vel, drum: h.drum, tune: h.tune, roll: (h.roll > 0.0).then_some(h.roll),
-            }});
+            drums.push(Placed {
+                at: n.at,
+                len: n.len,
+                v: Struck {
+                    vel: n.v.vel,
+                    drum: h.drum,
+                    tune: h.tune,
+                    roll: (h.roll > 0.0).then_some(h.roll),
+                },
+            });
         }
         return Ok(Line::Drums(drums));
     }
@@ -122,7 +183,10 @@ pub(crate) fn voiced<K: song::Kind>(v: &Voiced<K>) -> Result<Line, Refused> {
     };
     let mut line = Vec::new();
     for n in &v.notes {
-        let mut intent = Intent { glide: n.v.glide, ..Intent::default() };
+        let mut intent = Intent {
+            glide: n.v.glide,
+            ..Intent::default()
+        };
         let hit = &n.v.hit as &dyn Any;
         let pitch = if let Some(h) = hit.downcast_ref::<node::Tone>() {
             intent.joined = h.legato;
@@ -187,8 +251,20 @@ pub(crate) fn voiced<K: song::Kind>(v: &Voiced<K>) -> Result<Line, Refused> {
             }
         )+ };
     }
-    preset!(node::Band, node::Supersaws, node::Strings, node::Bars,
-        node::PipePads, node::PipePedal, node::Pipes, node::Brass, node::Woodwind,
-        node::FmSynth, node::WaveSynth, node::AcidSynth, node::Chip);
-    Ok(Line::Notes(role, line))
+    preset!(
+        node::Band,
+        node::Supersaws,
+        node::Strings,
+        node::Bars,
+        node::PipePads,
+        node::PipePedal,
+        node::Pipes,
+        node::Brass,
+        node::Woodwind,
+        node::FmSynth,
+        node::WaveSynth,
+        node::AcidSynth,
+        node::Chip
+    );
+    Line::pitched(role, line)
 }

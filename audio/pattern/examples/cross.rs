@@ -13,10 +13,13 @@ use std::path::Path;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn kit<G: Group>(s: &Score<G>) -> Result<node::KitPreset> {
-    s.parts().iter().find_map(|(_, _, p)| match p {
-        Part::Kit(k) => Some(k.preset),
-        _ => None,
-    }).ok_or_else(|| "no drum kit".into())
+    s.parts()
+        .iter()
+        .find_map(|(_, _, p)| match p {
+            Part::Kit(k) => Some(k.preset),
+            _ => None,
+        })
+        .ok_or_else(|| "no drum kit".into())
 }
 
 fn electric<G: Group>(s: &Score<G>) -> Result<Band> {
@@ -24,8 +27,8 @@ fn electric<G: Group>(s: &Score<G>) -> Result<Band> {
     for (_, _, part) in s.parts() {
         if let Part::Guitars(g) = part {
             match part.line(s.chart.bpm.get())?.role() {
-                Role::Chords => band = band.guitar(Role::Bass, g.guitar, g.takes),
-                Role::Lead => band = band.guitar(Role::Pad, g.guitar, g.takes),
+                Role::Chords => band = band.guitar(Role::Bass, "rhythm guitar", g.guitar, g.takes),
+                Role::Lead => band = band.guitar(Role::Pad, "lead guitar", g.guitar, g.takes),
                 _ => {}
             }
         }
@@ -34,17 +37,38 @@ fn electric<G: Group>(s: &Score<G>) -> Result<Band> {
 }
 
 fn electronic<G: Group>(s: &Score<G>) -> Result<Band> {
-    let mut band = Band::new(kit(s)?).listed(Role::Bass,
-        node::Wobble::new(node::wobble::WOBBLE), Some(node::Wobble::PITCH));
-    for (_, _, part) in s.parts() {
-        match part {
-            Part::Wobble(w) => band = band.listed(Role::Chords,
-                node::Wobble::new(w.preset), Some(node::Wobble::PITCH)),
-            Part::Pads(p) => band = band.pad(Role::Lead, p.setting).pad(Role::Pad, p.setting),
-            _ => {}
-        }
-    }
-    Ok(band)
+    let growl = s
+        .parts()
+        .iter()
+        .find_map(|(_, _, part)| match part {
+            Part::Wobble(w) => Some(w.preset),
+            _ => None,
+        })
+        .ok_or("no growl")?;
+    let pad = s
+        .parts()
+        .iter()
+        .find_map(|(_, _, part)| match part {
+            Part::Pads(p) => Some(p.setting),
+            _ => None,
+        })
+        .ok_or("no pad")?;
+    Ok(Band::new(kit(s)?)
+        .listed(
+            Role::Bass,
+            "sub",
+            node::Wobble::new(node::wobble::WOBBLE),
+            Some(node::Wobble::PITCH),
+        )
+        .listed(
+            Role::Chords,
+            "growl",
+            node::Wobble::new(growl),
+            Some(node::Wobble::PITCH),
+        )
+        .pad(Role::Chords, "upper chords", pad)
+        .pad(Role::Lead, "lead pad", pad)
+        .pad(Role::Pad, "pad", pad))
 }
 
 fn counts(loss: &[(usize, Reason)]) -> BTreeMap<Reason, usize> {
@@ -57,7 +81,10 @@ fn counts(loss: &[(usize, Reason)]) -> BTreeMap<Reason, usize> {
 
 fn cpu() -> Result<u64> {
     Ok(std::fs::read_to_string("/proc/thread-self/schedstat")?
-        .split_whitespace().next().ok_or("no thread time")?.parse()?)
+        .split_whitespace()
+        .next()
+        .ok_or("no thread time")?
+        .parse()?)
 }
 
 fn render<G: Group>(s: &Score<G>, name: &str, write: bool) -> Result<()> {
@@ -84,43 +111,91 @@ fn cross<G: Group>(s: &Score<G>, band: Band, name: &str, write: bool) -> Result<
     if (played.clone(), reports.clone()) != s.given_to(&band)? {
         return Err("non-deterministic assignment".into());
     }
-    if s.parts().len() != played.parts().len() || s.parts().len() != reports.len() {
+    if s.parts().len() != reports.len() || played.parts().len() < reports.len() {
         return Err("lost part".into());
     }
     let bpm = s.chart.bpm.get();
-    for ((a, b), r) in s.parts().iter().zip(played.parts()).zip(reports) {
+    let mut expected = Vec::new();
+    let mut actual = Vec::new();
+    for (a, r) in s.parts().iter().zip(reports) {
         let missed: BTreeSet<_> = r.missed.iter().map(|(i, _)| *i).collect();
         if missed.len() != r.missed.len() || missed.iter().any(|i| *i >= r.given) {
             return Err("invalid loss report".into());
         }
-        match (a.2.line(bpm)?, b.2.line(bpm)?) {
-            (Line::Notes(_, src), Line::Notes(_, dst)) => {
-                let times: BTreeSet<_> = src.iter().map(|n| n.at).collect();
-                let mut want: Vec<_> = src.iter().enumerate()
-                    .filter(|(i, _)| !missed.contains(i))
-                    .map(|(_, n)| (n.at, n.len, (n.v.pitch + (12 * r.octaves) as f32).to_bits()))
-                    .collect();
-                let mut got: Vec<_> = dst.iter()
-                    .map(|n| (n.at, n.len, n.v.pitch.to_bits())).collect();
-                want.sort();
-                got.sort();
-                if want != got || src.len() != r.given {
-                    return Err(format!("unaccounted notes in {}", r.name).into());
+        match a.2.line(bpm)? {
+            Line::Notes(_, src) => {
+                if src.len() != r.voices.len() {
+                    return Err("lost voice".into());
                 }
-                print!("{} onsets; ", times.len());
+                let mut i = 0;
+                for (voice, assignment) in src.iter().zip(&r.voices) {
+                    for n in voice {
+                        if !missed.contains(&i) {
+                            let seat = assignment.as_ref().ok_or("unreported spill")?;
+                            let pitch = n.v.pitch + (12 * seat.octaves) as f32;
+                            expected.push((seat.part, n.at, n.len, pitch.to_bits()));
+                        }
+                        i += 1;
+                    }
+                }
+                if i != r.given {
+                    return Err("bad source count".into());
+                }
+                notes += r.given;
+                lost += r.missed.len();
             }
-            (Line::Drums(src), Line::Drums(dst)) if src == dst && src.len() == r.given && missed.is_empty() => {}
-            _ => return Err(format!("changed stroke or role in {}", r.name).into()),
+            Line::Drums(src) => {
+                let dst = played
+                    .parts()
+                    .iter()
+                    .find(|p| p.0 == r.name)
+                    .ok_or("missing kit")?;
+                if src.len() != r.given
+                    || dst.2.line(bpm)? != Line::Drums(src)
+                    || !missed.is_empty()
+                {
+                    return Err("changed stroke".into());
+                }
+                drums += r.given;
+                absent += r.missed.len();
+            }
         }
-        if r.role == Role::Drums {
-            drums += r.given;
-            absent += r.missed.len();
-        } else {
-            notes += r.given;
-            lost += r.missed.len();
+        let seating: Vec<_> = r
+            .voices
+            .iter()
+            .enumerate()
+            .map(|(i, seat)| {
+                seat.as_ref().map_or_else(
+                    || format!("{i}:unseated"),
+                    |v| format!("{i}:{}({:+})", v.seat, v.octaves),
+                )
+            })
+            .collect();
+        println!(
+            "{} {:?}: {} given, {} voices [{}], missed {:?}, gestures {:?}",
+            r.name,
+            r.role,
+            r.given,
+            seating.len(),
+            seating.join(", "),
+            counts(&r.missed),
+            counts(&r.gestures)
+        );
+    }
+    for (part, _, p) in played.parts() {
+        if let Line::Notes(_, voices) = p.line(bpm)? {
+            actual.extend(
+                voices
+                    .iter()
+                    .flatten()
+                    .map(|n| (*part, n.at, n.len, n.v.pitch.to_bits())),
+            );
         }
-        println!("{} {:?}: {} given, {:+} octaves, missed {:?}, gestures {:?}",
-            r.name, r.role, r.given, r.octaves, counts(&r.missed), counts(&r.gestures));
+    }
+    expected.sort();
+    actual.sort();
+    if expected != actual {
+        return Err("unaccounted attack or pitch".into());
     }
     println!("{name} pitched {lost}/{notes} missed, drums {absent}/{drums} missed");
     render(&played, name, write)
@@ -135,8 +210,18 @@ fn main() -> Result<()> {
     for seed in first..=last {
         let a = thall::thall(&Takes::of(seed), &Default::default())?;
         let b = dubstep::dubstep(&Takes::of(seed), &Default::default())?;
-        cross(&a, electronic(&b)?, &format!("thall-{seed}-electronic"), write)?;
-        cross(&b, electric(&a)?, &format!("dubstep-{seed}-electric"), write)?;
+        cross(
+            &a,
+            electronic(&b)?,
+            &format!("thall-{seed}-electronic"),
+            write,
+        )?;
+        cross(
+            &b,
+            electric(&a)?,
+            &format!("dubstep-{seed}-electric"),
+            write,
+        )?;
         if write {
             render(&a, &format!("thall-{seed}"), true)?;
             render(&b, &format!("dubstep-{seed}"), true)?;

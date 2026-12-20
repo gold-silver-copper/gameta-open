@@ -357,6 +357,8 @@ pub trait Voice: fmt::Debug + std::marker::Send + Sync + 'static {
     /// is (bars), and how hard it is played.
     fn placed(&self) -> Vec<(Q, Q, f32)>;
     fn music(&self, bpm: f64) -> Result<crate::line::Line, Refused>;
+    /// Leave this slot resting when no player takes it.
+    fn rest(&mut self);
 }
 
 impl<K: Kind + Clone> Voice for Voiced<K>
@@ -377,6 +379,10 @@ where
 
     fn same(&self, o: &dyn Voice) -> bool {
         o.any().downcast_ref::<Voiced<K>>() == Some(self)
+    }
+
+    fn rest(&mut self) {
+        self.notes.clear();
     }
 
     fn music(&self, _: f64) -> Result<crate::line::Line, Refused> {
@@ -419,6 +425,10 @@ impl Voice for Rigged {
         o.any().downcast_ref::<Rigged>() == Some(self)
     }
 
+    fn rest(&mut self) {
+        self.notes.clear();
+    }
+
     fn music(&self, bpm: f64) -> Result<crate::line::Line, Refused> {
         crate::line::strings(self.guitar, &self.notes, bpm)
     }
@@ -450,6 +460,10 @@ impl Voice for CutKick {
 
     fn same(&self, o: &dyn Voice) -> bool {
         o.any().downcast_ref::<CutKick>() == Some(self)
+    }
+
+    fn rest(&mut self) {
+        self.0.notes.clear();
     }
 
     fn music(&self, bpm: f64) -> Result<crate::line::Line, Refused> {
@@ -783,7 +797,7 @@ pub type Held<G> = (&'static str, Vec<G>, Part);
 pub struct Score<G: Group> {
     pub chart: Chart,
     chart_reads: Vec<G>,
-    pub(crate) parts: Vec<Held<G>>,
+    parts: Vec<Held<G>>,
     buses: Vec<(&'static str, Vec<G>, BusDecl)>,
     /// The lane of edit moves its tapes make, as the band answers them.
     moves: Vec<crate::lane::Cue>,
@@ -835,7 +849,13 @@ impl<G: Group> Score<G> {
         }
     }
 
-    fn push<P>(&mut self, name: &'static str, reads: &[G], p: Part) -> Result<PartId<P>, Refused> {
+    /// Change the players without reordering the original parts: a pump
+    /// must still find its kit. New seats are named by the usual push.
+    pub(crate) fn parts_mut(&mut self) -> &mut [Held<G>] {
+        &mut self.parts
+    }
+
+    pub(crate) fn push<P>(&mut self, name: &'static str, reads: &[G], p: Part) -> Result<PartId<P>, Refused> {
         if self.parts.iter().any(|(n, _, _)| *n == name) {
             return refuse(format!("two parts named {name}"));
         }

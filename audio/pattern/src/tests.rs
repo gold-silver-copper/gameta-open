@@ -2078,57 +2078,86 @@ fn check_assignment<G: Group>(s: &Score<G>, band: crate::band::Band, own: bool) 
     let (new, reports) = s.given_to(&band).unwrap();
     assert_eq!((new.clone(), reports.clone()), s.given_to(&band).unwrap());
     assert_eq!(s.parts().len(), reports.len());
-    assert_eq!(s.parts().len(), new.parts().len());
     let bpm = s.chart.bpm.get();
     assert_eq!(s.chart, new.chart);
-    for ((before, after), report) in s.parts().iter().zip(new.parts()).zip(reports) {
-        assert_eq!(before.0, after.0);
+    let mut want = Vec::new();
+    let mut got = Vec::new();
+    for (before, report) in s.parts().iter().zip(reports) {
         assert_eq!(before.0, report.name);
         if own {
             assert!(report.missed.is_empty(), "{report:?}");
-            assert_eq!(report.octaves, 0);
+            assert!(
+                report
+                    .voices
+                    .iter()
+                    .all(|v| v.as_ref().unwrap().octaves == 0)
+            );
         }
         let mut missed = std::collections::BTreeSet::new();
         for (i, _) in &report.missed {
             assert!(*i < report.given && missed.insert(*i));
         }
-        let a = before.2.line(bpm).unwrap();
-        let b = after.2.line(bpm).unwrap();
-        match (a, b) {
-            (Line::Notes(_, a), Line::Notes(_, b)) => {
-                assert_eq!(a.len(), report.given);
-                let shift = (report.octaves * 12) as f32;
-                let mut want: Vec<_> = a.iter().enumerate()
-                    .filter(|(i, _)| !missed.contains(i))
-                    .map(|(_, n)| (n.at, n.len, (n.v.pitch + shift).to_bits())).collect();
-                let mut got: Vec<_> = b.iter().map(|n| (n.at, n.len, n.v.pitch.to_bits())).collect();
-                want.sort();
-                got.sort();
-                assert_eq!(want, got, "{}", report.name);
+        match before.2.line(bpm).unwrap() {
+            Line::Notes(_, voices) => {
+                assert_eq!(voices.len(), report.voices.len());
+                let mut i = 0;
+                for (voice, seat) in voices.iter().zip(&report.voices) {
+                    for n in voice {
+                        if !missed.contains(&i) {
+                            let seat = seat.as_ref().unwrap();
+                            let shift = (seat.octaves * 12) as f32;
+                            want.push((seat.part, n.at, n.len, (n.v.pitch + shift).to_bits()));
+                        }
+                        i += 1;
+                    }
+                }
+                assert_eq!(i, report.given);
             }
-            (Line::Drums(a), Line::Drums(b)) => {
+            Line::Drums(a) => {
                 assert_eq!(a.len(), report.given);
                 assert!(missed.is_empty());
-                assert_eq!(a, b);
+                let after = new.parts().iter().find(|p| p.0 == report.name).unwrap();
+                assert_eq!(Line::Drums(a), after.2.line(bpm).unwrap());
             }
-            _ => panic!("the player changed drums to pitches or vice versa"),
         }
     }
+    for (name, _, part) in new.parts() {
+        if let Line::Notes(_, voices) = part.line(bpm).unwrap() {
+            got.extend(
+                voices
+                    .iter()
+                    .flatten()
+                    .map(|n| (*name, n.at, n.len, n.v.pitch.to_bits())),
+            );
+        }
+    }
+    want.sort();
+    got.sort();
+    assert_eq!(want, got);
 }
 
 fn own_players<G: Group>(s: &Score<G>) -> crate::band::Band {
     use instruments::node;
-    let kit = s.parts().iter().find_map(|(_, _, p)| match p {
-        Part::Kit(k) => Some(k.preset),
-        _ => None,
-    }).unwrap();
+    let kit = s
+        .parts()
+        .iter()
+        .find_map(|(_, _, p)| match p {
+            Part::Kit(k) => Some(k.preset),
+            _ => None,
+        })
+        .unwrap();
     let mut band = crate::band::Band::new(kit);
     for (_, _, part) in s.parts() {
         let role = part.line(s.chart.bpm.get()).unwrap().role();
         band = match part {
-            Part::Guitars(g) => band.guitar(role, g.guitar, g.takes),
-            Part::Pads(p) => band.pad(role, p.setting),
-            Part::Wobble(w) => band.listed(role, node::Wobble::new(w.preset), Some(node::Wobble::PITCH)),
+            Part::Guitars(g) => band.guitar(role, "strings", g.guitar, g.takes),
+            Part::Pads(p) => band.pad(role, "pad", p.setting),
+            Part::Wobble(w) => band.listed(
+                role,
+                "wobble",
+                node::Wobble::new(w.preset),
+                Some(node::Wobble::PITCH),
+            ),
             Part::Kit(k) => {
                 assert_eq!(k.preset, kit);
                 band
@@ -2156,8 +2185,116 @@ fn every_note_is_given_or_reported_even_on_a_single_voice() {
         let s = thall(&Takes::of(seed), &ThallSettings::default()).unwrap();
         let mut band = crate::band::Band::new(node::kit::TR909);
         for role in [Role::Chords, Role::Bass, Role::Lead, Role::Pad] {
-            band = band.listed(role, node::Wobble::new(node::wobble::GROWL), Some(node::Wobble::PITCH));
+            band = band.listed(
+                role,
+                "wobble",
+                node::Wobble::new(node::wobble::GROWL),
+                Some(node::Wobble::PITCH),
+            );
         }
         check_assignment(&s, band, false);
     }
+}
+
+#[test]
+fn held_voices_stay_put_and_released_voices_take_the_next_chord_from_below() {
+    use crate::form::Placed;
+    use crate::line::{Intent, Line, Note};
+    use crate::score::Vel;
+    use instruments::Kind;
+    let note = |at, length, pitch| Placed {
+        at: Q::bars(at),
+        len: Q::bars(length),
+        v: Note {
+            pitch,
+            vel: Vel::pct::<90>(),
+            intent: Intent::default(),
+        },
+    };
+    let held = note(0, 2, 48.0);
+    let high = note(0, 1, 55.0);
+    let low = note(1, 1, 40.0);
+    let back = note(2, 1, 36.0);
+    let source = vec![high.clone(), back.clone(), held.clone(), low.clone()];
+    let Line::Notes(_, voices) = Line::pitched(Kind::Chords, source).unwrap() else {
+        panic!()
+    };
+    assert_eq!(voices, vec![vec![held, back], vec![high, low]]);
+}
+
+#[test]
+fn a_full_seat_spills_whole_voices_before_refusing_any() {
+    use crate::band::{Band, Reason};
+    use instruments::{Kind as Role, node};
+    let s = thall(&Takes::of(1), &ThallSettings::default()).unwrap();
+    let mut band = Band::new(node::kit::TR909);
+    for role in [Role::Chords, Role::Bass, Role::Lead, Role::Pad] {
+        band = band.listed(
+            role,
+            "one",
+            node::Wobble::new(node::wobble::GROWL),
+            Some(node::Wobble::PITCH),
+        );
+    }
+    let (_, reports) = s.given_to(&band).unwrap();
+    let report = reports.iter().find(|p| p.role == Role::Chords).unwrap();
+    assert!(report.missed.iter().any(|(_, r)| *r == Reason::NoSeat));
+    let band = band.pad(Role::Chords, "upper", node::pad::DARK.pad);
+    let (new, reports) = s.given_to(&band).unwrap();
+    let report = reports.iter().find(|p| p.role == Role::Chords).unwrap();
+    assert!(report.missed.is_empty());
+    assert_eq!(report.voices[0].as_ref().unwrap().seat, "one");
+    assert!(report.voices.len() > 1);
+    assert!(
+        report
+            .voices
+            .iter()
+            .skip(1)
+            .all(|v| v.as_ref().unwrap().seat == "upper")
+    );
+    lower(&new).unwrap();
+    check_assignment(&s, band, false);
+}
+
+#[test]
+fn one_seat_can_move_voices_in_opposite_octaves_but_never_split_one() {
+    use crate::band::{Band, Reason};
+    use crate::form::Placed;
+    use crate::score::{Out, Pads, Pitch, Strip, Swelled, Vel};
+    use instruments::{Kind as Role, node};
+    let original = dubstep(&Takes::of(1), &DubSettings::default()).unwrap();
+    let mut s = Score::<DubGroup>::new(original.chart, &[]);
+    let mut notes = Vec::new();
+    for (bar, low, high) in [(0, 12, 115), (1, 24, 103)] {
+        for pitch in [low, high] {
+            notes.push(Placed {
+                at: Q::bars(bar),
+                len: Q::BAR,
+                v: Swelled {
+                    pitch: Pitch::new(pitch).unwrap(),
+                    vel: Vel::pct::<75>(),
+                },
+            });
+        }
+    }
+    s.pads(
+        "pair",
+        &[],
+        Pads {
+            setting: node::pad::DARK.pad,
+            notes,
+            out: Out::Strip(Strip::plain(fx::desk::Track::PLAIN)),
+        },
+    ).unwrap();
+    let empty = Band::new(node::kit::TIGHT);
+    let (_, reports) = s.given_to(&empty).unwrap();
+    assert_eq!(reports[0].missed.len(), 4);
+    assert!(reports[0].missed.iter().all(|(_, why)| *why == Reason::NoSeat));
+    let band = empty.listed(Role::Pad, "keys", node::Grand::new(), None);
+    let (_, reports) = s.given_to(&band).unwrap();
+    let seats = &reports[0].voices;
+    assert_eq!(seats[0].as_ref().unwrap().octaves, 1);
+    assert_eq!(seats[1].as_ref().unwrap().octaves, -1);
+    assert!(reports[0].missed.is_empty());
+    check_assignment(&s, band, false);
 }
