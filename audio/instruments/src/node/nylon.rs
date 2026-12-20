@@ -135,6 +135,10 @@ impl Listed for Nylon {
         Lute::CLASSICAL.range()
     }
 
+    fn polyphony(&self) -> Option<usize> {
+        Some(Lute::CLASSICAL.courses().len())
+    }
+
     fn mono(&self) -> bool {
         false
     }

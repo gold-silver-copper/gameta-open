@@ -197,6 +197,7 @@ pub mod organ;
 pub mod pad;
 pub mod piano;
 pub mod played;
+mod players;
 pub mod riser;
 pub mod struck;
 pub mod sung;
@@ -242,6 +243,11 @@ pub trait Listed:
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Self::Hit)>;
     fn range(&self) -> (f32, f32);
     fn mono(&self) -> bool;
+    /// Hard limit on independent lines. None means a voice per note
+    /// from the song's pool, which grows to fit the written overlaps.
+    fn polyphony(&self) -> Option<usize> {
+        self.mono().then_some(1)
+    }
     fn legato(&self, _hit: &Self::Hit) -> bool {
         false
     }

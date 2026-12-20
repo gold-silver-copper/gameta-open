@@ -20,12 +20,14 @@
 //! - [`measure`]: the measures the laws and the contact sheet read.
 //! - [`body`]: a drummer's body (two arms, two feet) planning and playing a kit.
 
+pub mod band;
 pub mod body;
 pub mod breakcore;
 pub mod draw;
 pub mod dubstep;
 pub mod form;
 pub mod lane;
+pub mod line;
 pub mod lower;
 pub mod measure;
 pub mod pat;

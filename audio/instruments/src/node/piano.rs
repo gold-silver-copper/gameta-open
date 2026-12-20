@@ -85,6 +85,10 @@ impl Listed for Grand {
         RANGE
     }
 
+    fn polyphony(&self) -> Option<usize> {
+        Some(KEYS)
+    }
+
     fn mono(&self) -> bool {
         false
     }
