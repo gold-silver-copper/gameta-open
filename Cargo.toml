@@ -37,6 +37,7 @@ members = [
     "demos/tserkva",
     "demos/futhark",
     "demos/galdr",
+    "demos/egyptian",
     "film",
     "film/crates/*",
     "shapes/*",
