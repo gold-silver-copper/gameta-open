@@ -1161,6 +1161,20 @@ fn inside(
                 let on = (c.ground.get(at as usize)).map(|g| g + steps as usize);
                 let carried = plain(c, at) && after(at + steps) == on && on.is_some();
                 let reaches = leaves < b + handed / f64::from(steps.max(1));
+                // In a short stop a quiet pickup can brake onto the
+                // next drum before the deck's final fade. Keep the first
+                // half sounding, then follow head speed relative to the
+                // midpoint, sampling each halving of the time left.
+                if let Some(power) = brake
+                    && steps < 8 && strokes.count() == 1
+                {
+                    for half in 1..=4 {
+                        let db = -20.0 * f64::from(half - 1) * power * std::f64::consts::LOG10_2;
+                        let x = PARTS as i64 - ((PARTS as i64) >> half);
+                        points.push((x, (db as f32).max(SHUT)));
+                    }
+                    points.push((PARTS as i64, SHUT));
+                }
                 if last && reaches && !carried && !reversed && brake.is_none() {
                     let fade = ((PARTS / (32.0 * f64::from(steps))).ceil() as i64).max(1);
                     points.push(((PARTS as i64 - fade).max((a * PARTS).ceil() as i64), 0.0));
