@@ -91,7 +91,7 @@ fn build_motif(
     }
     let mut motif = Vec::new();
     let push_note = |out: &mut Vec<MotifNote>, at16: i64, len16: i64, deg: i32| {
-        if len16 > 0 && at16 >= 0 && at16 < 64 {
+        if len16 > 0 && (0..64).contains(&at16) {
             let clamped = len16.min(64 - at16);
             out.push(MotifNote {
                 at: Q::sixteenths(at16),
@@ -744,7 +744,7 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
 
     let mut head_rng = Rng::stream(seed, seed::from_text("groove"), 0);
     let primary_groove: &[Pulse] = if !r.grooves.is_empty() {
-        *pick(&mut head_rng, r.grooves, "groove")?
+        pick(&mut head_rng, r.grooves, "groove")?
     } else {
         r.groove
     };
@@ -1271,13 +1271,13 @@ fn part(
                                     }
                                 }
                             }
-                        } else if local % 2 == 0 && s.span.holds(bar) {
+                        } else if local.is_multiple_of(2) && s.span.holds(bar) {
                             cp_events.push((bar, Q::ratio::<1, 2>(), 4));
                         }
                     }
                     Counterpoint::PedalCounter => {
                         let ped_deg = if pos.turn() { 3 } else { 4 };
-                        if local % 2 == 0 && s.span.holds(bar) {
+                        if local.is_multiple_of(2) && s.span.holds(bar) {
                             cp_events.push((bar, Q::ratio::<1, 2>(), ped_deg));
                         }
                     }
@@ -1386,7 +1386,7 @@ fn part(
                             let pc = tone.rem_euclid(12);
                             let mut pitch = lo + (pc - lo).rem_euclid(12);
                             // Spread higher chord tones smoothly up an octave when range allows.
-                            if idx >= 2 && pitch + 12 <= hi && (local + idx) % 2 == 0 {
+                            if idx >= 2 && pitch + 12 <= hi && (local + idx).is_multiple_of(2) {
                                 pitch += 12;
                             }
                             if jump && pitch + 12 <= hi {

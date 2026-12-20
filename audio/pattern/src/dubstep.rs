@@ -159,6 +159,7 @@ const BUILD_MASK: RoleMask = RoleMask::ALL;
 const DROP_MASK: RoleMask = RoleMask::NONE
     .with(Kind::Drums)
     .with(Kind::Bass)
+    .with(Kind::Chords)
     .with(Kind::Lead);
 const DROP_COLOR: RoleMask = RoleMask::NONE
     .with(Kind::Drums)
@@ -656,7 +657,7 @@ fn shape_dubstep(
             }
             Role::Lift => {
                 ramp(&mut filter, s.span, 1100.0, ceiling)?;
-                ramp(&mut level, s.span, -9.2, -7.8)?;
+                ramp(&mut level, s.span, -9.8, -8.4)?;
                 ramp(&mut swell, s.span, -30.0, -6.0)?;
                 ramp(&mut depth, s.span, 0.0, 0.85)?;
                 ramp(&mut fold, s.span, 0.0, 0.15)?;
@@ -703,7 +704,7 @@ fn shape_dubstep(
                 level.to(s.span.to().minus(Q::ratio::<1, 32>())?, -5.4)?;
             }
             Role::Hard => {
-                hold(&mut level, s.span, drop_pass as f32 * 0.75)?;
+                hold(&mut level, s.span, 0.6 + drop_pass as f32 * 0.75)?;
                 hold(&mut filter, s.span, ceiling)?;
                 let first = periods.len();
                 let from_bar = start.floor();

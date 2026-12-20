@@ -32,7 +32,6 @@ const TRIO: RoleMask = RoleMask::NONE.with(Bass).with(Lead).with(Chords);
 const QUARTET: RoleMask = TRIO.with(Colour);
 const RIFF: RoleMask = RoleMask::NONE.with(Bass).with(Drums).with(Chords);
 const POCKET: RoleMask = RoleMask::NONE.with(Drums).with(Bass).with(Lead);
-const DROP: RoleMask = RoleMask::NONE.with(Drums).with(Bass).with(Lead);
 const TIME: f32 = crate::settings::Length::USUAL as f32;
 const SPACE: &[(Role, f32)] = &[(Open, 0.35), (Quiet, 0.42), (Lift, 0.7), (Close, 0.45)];
 const MARCH: &[(Role, f32)] = &[(Open, 0.6), (Quiet, 0.55), (Lift, 0.85), (Close, 0.5)];
@@ -370,32 +369,32 @@ const DUB_SEC_DUAL: &[SectionSpec] = &[
     section("intro", Open, 8, 0.35, AIR_KEYS.with(Drums)),
     section("build", Lift, 8, 0.82, FULL),
     section("gap", Gap, 1, 0.0, RoleMask::NONE),
-    section("drop", Hard, 24, 0.94, DROP),
+    section("drop", Hard, 24, 0.94, FULL),
     section("breakdown", Quiet, 12, 0.43, AIR_KEYS),
     section("build", Lift, 8, 0.86, FULL),
     section("gap", Gap, 1, 0.0, RoleMask::NONE),
-    section("drop", Hard, 24, 1.0, DROP.with(Chords)),
+    section("drop", Hard, 24, 1.0, FULL),
     section("outro", Close, 8, 0.37, AIR),
 ];
 const DUB_SEC_HEAVY: &[SectionSpec] = &[
     section("intro", Open, 6, 0.36, AIR_KEYS),
     section("build", Lift, 6, 0.84, FULL),
     section("gap", Gap, 1, 0.0, RoleMask::NONE),
-    section("drop", Hard, 16, 0.95, DROP),
-    section("switch", Hard, 12, 0.98, DROP.with(Colour)),
+    section("drop", Hard, 16, 0.95, FULL),
+    section("switch", Hard, 12, 0.98, FULL),
     section("breakdown", Quiet, 8, 0.40, AIR_KEYS),
     section("build", Lift, 6, 0.88, FULL),
-    section("drop", Hard, 20, 1.0, DROP.with(Chords)),
+    section("drop", Hard, 20, 1.0, FULL),
     section("outro", Close, 6, 0.35, AIR),
 ];
 const DUB_SEC_DEEP: &[SectionSpec] = &[
     section("intro", Open, 8, 0.32, AIR_KEYS.with(Drums)),
     section("build", Lift, 4, 0.78, FULL),
-    section("drop", Hard, 20, 0.90, DROP.with(Pad)),
+    section("drop", Hard, 20, 0.90, FULL),
     section("breakdown", Quiet, 10, 0.38, AIR_KEYS),
     section("build", Lift, 4, 0.84, FULL),
     section("gap", Gap, 1, 0.0, RoleMask::NONE),
-    section("drop", Hard, 20, 0.98, DROP.with(Chords).with(Pad)),
+    section("drop", Hard, 20, 0.98, FULL),
     section("outro", Close, 8, 0.34, AIR),
 ];
 const DUB_GROOVE_BRO: &[Pulse] = &[
@@ -432,7 +431,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         target_secs: TIME,
         sections: DUB_SEC_DUAL,
         archetypes: &[DUB_SEC_DUAL, DUB_SEC_HEAVY, DUB_SEC_DEEP],
-        pass_evolution: true,
+        pass_evolution: false,
     },
     harmony: HarmonySpec {
         scales: &[Aeolian, Phrygian, Locrian, Dorian],
@@ -1160,39 +1159,39 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
 };
 
 // --- BAROQUE ---
-// Authentic Baroque forms: ZERO rock backbeat, ZERO tom fills, ZERO EDM noise riser!
+// Authentic Baroque forms with terraced dynamics (forte ritornello vs piano episode).
 const BAR_SEC_RITORNELLO: &[SectionSpec] = &[
-    section("ritornello", Hard, 8, 0.80, FULL),
-    section("episode", Quiet, 8, 0.52, QUARTET),
-    section("ritornello", Hard, 8, 0.86, FULL),
-    section("episode", Quiet, 8, 0.56, TRIO.with(Pad)),
+    section("ritornello", Hard, 8, 0.90, FULL),
+    section("episode", Quiet, 8, 0.36, QUARTET),
+    section("ritornello", Hard, 8, 0.94, FULL),
+    section("episode", Quiet, 8, 0.38, TRIO.with(Pad)),
     section("sequence", Lift, 2, 0.74, QUARTET.with(Pad)),
-    section("ritornello", Hard, 8, 0.96, FULL),
-    section("cadence", Close, 2, 0.66, QUARTET.with(Pad)),
+    section("ritornello", Hard, 8, 1.00, FULL),
+    section("cadence", Close, 2, 0.56, QUARTET.with(Pad)),
 ];
 const BAR_SEC_FUGUE: &[SectionSpec] = &[
-    section("subject", Open, 4, 0.50, TRIO),
-    section("exposition", Hard, 8, 0.82, FULL),
-    section("episode", Quiet, 8, 0.56, QUARTET),
-    section("stretto", Hard, 10, 0.94, FULL),
-    section("episode", Quiet, 6, 0.54, TRIO.with(Pad)),
-    section("finale", Hard, 8, 1.0, FULL),
-    section("cadence", Close, 2, 0.68, QUARTET.with(Pad)),
+    section("subject", Open, 4, 0.36, TRIO),
+    section("exposition", Hard, 8, 0.90, FULL),
+    section("episode", Quiet, 8, 0.38, QUARTET),
+    section("stretto", Hard, 10, 0.96, FULL),
+    section("episode", Quiet, 6, 0.38, TRIO.with(Pad)),
+    section("finale", Hard, 8, 1.00, FULL),
+    section("cadence", Close, 2, 0.58, QUARTET.with(Pad)),
 ];
 const BAR_SEC_SUITE: &[SectionSpec] = &[
-    section("prelude", Open, 4, 0.48, AIR_KEYS),
-    section("allemande", Hard, 12, 0.82, FULL),
-    section("sarabande", Quiet, 8, 0.50, QUARTET.with(Pad)),
-    section("gigue", Hard, 12, 0.95, FULL),
-    section("cadence", Close, 4, 0.62, QUARTET.with(Pad)),
+    section("prelude", Open, 4, 0.36, AIR_KEYS),
+    section("allemande", Hard, 12, 0.90, FULL),
+    section("sarabande", Quiet, 8, 0.36, QUARTET.with(Pad)),
+    section("gigue", Hard, 12, 0.98, FULL),
+    section("cadence", Close, 4, 0.54, QUARTET.with(Pad)),
 ];
 const BAR_SEC_PASSACAGLIA: &[SectionSpec] = &[
-    section("ground", Open, 4, 0.46, TRIO),
-    section("var1", Hard, 8, 0.78, QUARTET.with(Drums)),
-    section("var2", Quiet, 8, 0.54, TRIO.with(Pad)),
-    section("var3", Hard, 8, 0.90, FULL),
-    section("var4", Hard, 8, 0.98, FULL),
-    section("cadence", Close, 4, 0.64, QUARTET.with(Pad)),
+    section("ground", Open, 4, 0.36, TRIO),
+    section("var1", Hard, 8, 0.88, QUARTET.with(Drums)),
+    section("var2", Quiet, 8, 0.38, TRIO.with(Pad)),
+    section("var3", Hard, 8, 0.94, FULL),
+    section("var4", Hard, 8, 1.00, FULL),
+    section("cadence", Close, 4, 0.56, QUARTET.with(Pad)),
 ];
 // Subtle orchestral timpani on strong cadential beats only (zero snare/rock kit).
 const BAR_GROOVE_TIMPANI: &[Pulse] = &[

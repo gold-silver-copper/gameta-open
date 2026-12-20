@@ -216,7 +216,7 @@ fn onset_window(arr: &Arrangement, start_bar: f64, bars: usize) -> (Vec<bool>, u
                     }
                     let rel = (t - start_bar).max(0.0);
                     let pos = (rel * SUBS as f64).round() as usize;
-                    if pos % 3 != 0 {
+                    if !pos.is_multiple_of(3) {
                         off_sixteenth += 1;
                     }
                     let ch = match n.v.drum {
@@ -240,7 +240,7 @@ fn onset_window(arr: &Arrangement, start_bar: f64, bars: usize) -> (Vec<bool>, u
                         }
                         let rel = (t - start_bar).max(0.0);
                         let pos = (rel * SUBS as f64).round() as usize;
-                        if pos % 3 != 0 {
+                        if !pos.is_multiple_of(3) {
                             off_sixteenth += 1;
                         }
                         if let Some(slot) = bits.get_mut(pos * CH + 3) {
@@ -498,8 +498,8 @@ fn spectral_stats(stereo: &[f32], rate: f32) -> (f64, f64) {
     let mut lp_mid = dsp::Biquad::lowpass(rate, 1000.0, 0.707);
     let mut lp_hi = dsp::Biquad::lowpass(rate, 2800.0, 0.707);
     let (mut e0, mut e1, mut e2, mut e3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-    for frame in stereo.chunks_exact(2) {
-        let m = 0.5 * (frame.first().copied().unwrap_or(0.0) + frame.get(1).copied().unwrap_or(0.0));
+    for &[l, r] in stereo.as_chunks::<2>().0 {
+        let m = 0.5 * (l + r);
         let b0 = lp_low.run(m);
         let b01 = lp_mid.run(m);
         let b012 = lp_hi.run(m);
@@ -519,9 +519,9 @@ fn spectral_stats(stereo: &[f32], rate: f32) -> (f64, f64) {
 
 fn stereo_width_ratio(stereo: &[f32]) -> f64 {
     let (mut mid_e, mut side_e) = (0.0f64, 0.0f64);
-    for frame in stereo.chunks_exact(2) {
-        let l = f64::from(frame.first().copied().unwrap_or(0.0));
-        let r = f64::from(frame.get(1).copied().unwrap_or(0.0));
+    for &[l, r] in stereo.as_chunks::<2>().0 {
+        let l = f64::from(l);
+        let r = f64::from(r);
         let m = 0.5 * (l + r);
         let s = 0.5 * (l - r);
         mid_e += m * m;
@@ -663,5 +663,123 @@ pub fn summarize_acoustic(profiles: &[AcousticProfile]) -> AcousticSummary {
         stereo_width_span,
         mean_pass_centroid_delta,
         max_true_peak_dbtp,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tower::catalog::ALL_GENRES;
+    use crate::tower::compose::compose;
+    use crate::tower::genre::{GenreSpec, ProductionLens};
+    use crate::tower::lens::HybridMode;
+    use crate::tower::styles::{REGISTRY, resolve};
+
+    #[test]
+    fn all_genres_exhibit_multi_axis_diversity_across_seeds() {
+        for spec in ALL_GENRES {
+            let mut profiles = Vec::new();
+            for seed in 1..=12u64 {
+                let arr = compose(spec, seed, Some(60.0)).unwrap();
+                arr.plan.validate().unwrap();
+                let band = spec.band.build_for(&arr.plan, seed);
+                let (score, _) = band.perform(&arr).unwrap();
+                profiles.push(profile_structural(&arr, &score));
+            }
+            let r = summarize_population(spec.name, &profiles);
+            assert!(
+                r.unique_forms >= 2,
+                "{}: unique_forms {} < 2",
+                spec.name,
+                r.unique_forms
+            );
+            assert!(
+                r.unique_progressions >= 6,
+                "{}: unique_progressions {} < 6",
+                spec.name,
+                r.unique_progressions
+            );
+            assert!(
+                r.rhythm_jaccard_dist >= 0.08,
+                "{}: rhythm_jaccard_dist {:.3} < 0.08",
+                spec.name,
+                r.rhythm_jaccard_dist
+            );
+            assert!(
+                r.interval_hist_dist >= 0.10,
+                "{}: interval_hist_dist {:.3} < 0.10",
+                spec.name,
+                r.interval_hist_dist
+            );
+            assert!(
+                r.motif_contour_dist >= 1.0,
+                "{}: motif_contour_dist {:.2} < 1.0",
+                spec.name,
+                r.motif_contour_dist
+            );
+            assert!(
+                r.mean_pass_onset_dist >= 0.15,
+                "{}: mean_pass_onset_dist {:.3} < 0.15",
+                spec.name,
+                r.mean_pass_onset_dist
+            );
+            assert!(
+                r.decay_span >= 1.0,
+                "{}: decay_span {:.2} < 1.0",
+                spec.name,
+                r.decay_span
+            );
+        }
+    }
+
+    #[test]
+    fn every_registered_style_lens_and_hybrid_composes_purely_and_genre_blindly() {
+        for (idx, entry) in REGISTRY.iter().enumerate() {
+            for lens in entry.styles {
+                let spec = resolve(
+                    entry.genre,
+                    Some(lens.name),
+                    None,
+                    HybridMode::None,
+                    None,
+                    3,
+                )
+                .unwrap();
+                let a = compose(&spec, 3, Some(45.0)).unwrap();
+                let b = compose(&spec, 3, Some(45.0)).unwrap();
+                assert_eq!(a, b, "{}:{} non-deterministic", entry.genre, lens.name);
+                let renamed = GenreSpec {
+                    name: "anonymous",
+                    ..spec
+                };
+                assert_eq!(
+                    a,
+                    compose(&renamed, 3, Some(45.0)).unwrap(),
+                    "{}:{} depended on genre name",
+                    entry.genre,
+                    lens.name
+                );
+                let band = spec.band.build_for(&a.plan, 3);
+                let (score, _) = band.perform(&a).unwrap();
+                assert!(!score.parts().is_empty());
+            }
+            let other = REGISTRY.get((idx + 1) % REGISTRY.len()).unwrap();
+            for &mode in HybridMode::ALL {
+                let spec = resolve(
+                    entry.genre,
+                    Some("auto"),
+                    Some(other.genre),
+                    mode,
+                    Some(ProductionLens::ModernClean),
+                    5,
+                )
+                .unwrap();
+                let arr = compose(&spec, 5, Some(45.0)).unwrap();
+                arr.plan.validate().unwrap();
+                let band = spec.band.build_for(&arr.plan, 5);
+                let (score, _) = band.perform(&arr).unwrap();
+                assert!(!score.parts().is_empty());
+            }
+        }
     }
 }

@@ -183,6 +183,27 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             out,
             trap::trap(&Takes::of(seed), &settings(style)?),
         ),
+        "baroque" | "blackmetal" | "black-metal" | "dungeonsynth" | "dungeon-synth" => {
+            let canonical = match name {
+                "blackmetal" => "black metal",
+                "dungeonsynth" => "dungeon synth",
+                other => other,
+            };
+            let spec = pattern::tower::styles::resolve(
+                canonical,
+                style,
+                None,
+                pattern::tower::lens::HybridMode::None,
+                None,
+                seed,
+            )
+            .ok_or_else(|| format!("{name}: unknown genre"))?;
+            let arr = pattern::tower::compose::compose(&spec, seed, None)
+                .map_err(|e| e.to_string())?;
+            let band = spec.band.build_for(&arr.plan, seed);
+            let (score, _) = band.perform(&arr).map_err(|e| e.to_string())?;
+            write(genre, seed, out, Ok(score))
+        }
         other => Err(format!("{other}: no such genre here")),
     }
 }
