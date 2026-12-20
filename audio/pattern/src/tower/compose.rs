@@ -80,7 +80,9 @@ pub fn plan(spec: &GenreSpec, seed: u64, target_secs: Option<f32>) -> Result<Pla
     let mut rng = Rng::stream(seed, seed::from_text("harmony"), 0);
     let scale = *pick(&mut rng, h.scales, "scale")?;
     let primary = pick(&mut rng, h.rows, "progression")?;
-    let reply = pick(&mut rng, h.rows, "progression")?;
+    // Prefer a genuinely different answer if the pool has one.
+    let alternatives: Vec<_> = h.rows.iter().filter(|r| *r != primary).collect();
+    let reply = rng.pick(&alternatives).copied().unwrap_or(primary);
     let mut chords = Vec::new();
     for (k, s) in sections.iter().enumerate() {
         let count = s.span.len()?.floor() as usize;
@@ -119,21 +121,90 @@ pub fn plan(spec: &GenreSpec, seed: u64, target_secs: Option<f32>) -> Result<Pla
     }
     let mut rng = Rng::stream(seed, seed::from_text("motif"), 0);
     let mut motif = Vec::new();
-    let (mut step, mut degree) = (0, 0);
-    while step < 32 {
-        let len = i64::from(*pick(&mut rng, spec.voices.lengths, "motif length")?).min(32 - step);
-        if len == 0 {
-            return refuse("zero motif length");
+    // Two bars of call with a breath before the reply. The answer keeps
+    // its attack rhythm, turns the contour and lands back on the tonic.
+    let mut degree = 0;
+    for bar in 0..2 {
+        let mut step = 0;
+        let end = if bar == 0 { 15 } else { 13 };
+        while step < end {
+            let len =
+                i64::from(*pick(&mut rng, spec.voices.lengths, "motif length")?).min(end - step);
+            if len == 0 {
+                return refuse("zero motif length");
+            }
+            motif.push(MotifNote {
+                at: Q::sixteenths(16 * bar + step),
+                len: Q::sixteenths(len),
+                degree,
+            });
+            step += len;
+            degree = (degree + *pick(&mut rng, &[-2, -1, 1, 1, 2, 3], "interval")?).clamp(-2, 6);
         }
-        motif.push(MotifNote {
-            at: Q::sixteenths(step),
-            len: Q::sixteenths(len),
-            degree: if step + len == 32 { 0 } else { degree },
-        });
-        step += len;
-        degree = (degree + *pick(&mut rng, &[-2, -1, 1, 1, 2, 3], "interval")?).clamp(-2, 6);
+    }
+    let last = motif.len().saturating_sub(1);
+    for i in 0..=last {
+        if let Some(m) = motif.get(i).copied() {
+            motif.push(MotifNote {
+                at: m.at.plus(Q::bars(2))?,
+                degree: if i == last { 0 } else { 2 - m.degree },
+                ..m
+            });
+        }
     }
     Plan::new(bpm, key, scale, Q::bars(total), sections, chords, motif)
+}
+
+/// Occurrences are local to their function, not to their name. An extra
+/// opening therefore doesn't change which hard section is the return.
+pub(super) fn occurrences(plan: &Plan) -> impl Iterator<Item = (usize, &PlannedSection)> {
+    let mut counts = std::collections::HashMap::new();
+    plan.sections.iter().map(move |s| {
+        let count = counts.entry(s.role).or_insert(0);
+        let pass = *count;
+        *count += 1;
+        (pass, s)
+    })
+}
+
+#[derive(Clone, Copy)]
+struct Position {
+    pass: usize,
+    local: usize,
+}
+
+impl Position {
+    fn phrase(self) -> usize {
+        self.local / 4
+    }
+    fn turn(self) -> bool {
+        self.local % 4 == 3
+    }
+    fn answer(self) -> bool {
+        !(self.phrase() + self.pass).is_multiple_of(2)
+    }
+
+    // Keep the downbeat for the root, move the reply around the snare.
+    fn rhythm(self, role: Kind, [call, reply]: [u16; 2]) -> u16 {
+        let mask = if self.local.is_multiple_of(2) {
+            call
+        } else {
+            reply
+        };
+        if mask == 0 {
+            return 0;
+        }
+        match role {
+            Kind::Bass if self.turn() => {
+                (mask & 0x0fff) | if self.answer() { 0x5000 } else { 0x2000 }
+            }
+            Kind::Bass if self.answer() => mask ^ 0x0040,
+            Kind::Chords if self.turn() => (mask & 0x0fff) | 0x0800,
+            Kind::Chords if self.answer() => mask.rotate_left(2),
+            Kind::Colour if self.answer() => mask.rotate_left(3),
+            _ => mask,
+        }
+    }
 }
 
 fn intensity(s: &PlannedSection, bar: i64) -> f32 {
@@ -165,7 +236,7 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
     let grid = i64::from(r.grid);
     let mut notes = Vec::new();
     let unit = Q::BAR.over(Q::bars(grid))?;
-    for s in &p.sections {
+    for (pass, s) in occurrences(p) {
         if !s.active.contains(Kind::Drums) {
             continue;
         }
@@ -178,18 +249,47 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
             let mut rng = Rng::stream(seed, seed::from_text("drums"), b as u64);
             let local = (b - s.span.from().floor()) as usize;
             let heat = intensity(s, b);
-            let turn = local % 4 == 3 || Q::bars(b + 1) >= s.span.to();
-            let fill = turn && rng.chance(r.fill);
+            let pos = Position { pass, local };
+            let closing = Q::bars(b + 1) >= s.span.to();
+            let fill = (pos.turn() || closing) && (s.role == Role::Hard || rng.chance(r.fill));
+            let long = (local % 8 == 7 || closing) && rng.chance(0.5 + 0.5 * r.fill);
+            let beat = grid / 4;
+            let feel = match (r.feel, s.role, pos.answer()) {
+                (Feel::Half, Role::Hard, true) => Feel::Straight,
+                (Feel::Straight, Role::Hard, true) => Feel::Double,
+                _ => r.feel,
+            };
             // Let the closing beat accelerate into a lift's hand-off.
             // Rolls are durations and rates, not independent hat attacks.
-            let rising = s.role == Role::Lift && r.roll > 0.0;
+            let rising = s.role == Role::Lift;
             let roll_rate = f32::from(r.roll_rate) * p.bpm.get() as f32 / 60.0;
             for step in 0..grid {
                 let at = Q::bars(b).plus(unit.times(step)?)?;
                 if !s.span.holds(at) {
                     continue;
                 }
-                let beat = grid / 4;
+                // A climb rolls in measured beats rather than firing a
+                // machine gun of independent, equally loud strokes.
+                if rising && step % beat == 0 {
+                    let beats_left = s.span.to().minus(at)?.times(4)?;
+                    let rate = if beats_left <= Q::bars(2) {
+                        8.0
+                    } else if beats_left <= Q::bars(8) {
+                        4.0
+                    } else {
+                        2.0
+                    };
+                    notes.push(Placed {
+                        at,
+                        len: Q::ratio::<1, 4>().min(s.span.to().minus(at)?),
+                        v: Struck {
+                            drum: Drum::Snare,
+                            vel: Vel::new(0.28 + 0.62 * f64::from(heat))?,
+                            tune: 8.0 * heat - 3.0,
+                            roll: Some(rate * p.bpm.get() as f32 / 60.0),
+                        },
+                    });
+                }
                 let mut strike = |drum, velocity: f32, roll: bool| -> Result<(), Refused> {
                     let len = unit.min(s.span.to().minus(at)?);
                     if roll
@@ -211,31 +311,50 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
                     });
                     Ok(())
                 };
-                if fill && step >= grid - beat {
-                    let tom = match step - (grid - beat) {
-                        0 => Drum::HighTom,
-                        1 => Drum::MidTom,
-                        _ => Drum::FloorTom,
+                if fill && !rising && step >= grid - beat * (if long { 2 } else { 1 }) {
+                    // A falling tom run alternates with a snare pick-up.
+                    // Every fourth turn leaves a hole for the downbeat.
+                    let left = grid - step;
+                    let drum = match (pos.answer(), left) {
+                        (_, 1) if local % 16 == 15 => continue,
+                        (true, 1) => Drum::Kick,
+                        (true, _) if left % 2 == 0 => Drum::Snare,
+                        (true, _) => Drum::Ghost,
+                        (false, 1) => Drum::FloorTom,
+                        (false, 2) => Drum::MidTom,
+                        (false, _) => Drum::HighTom,
                     };
-                    strike(tom, 0.86, false)?;
+                    strike(drum, if drum == Drum::Ghost { 0.44 } else { 0.83 }, false)?;
                     continue;
                 }
-                let backbeat = match r.feel {
+                let backbeat = match feel {
                     Feel::Half => step == 2 * beat,
                     Feel::Straight => step % (2 * beat) == beat,
                     Feel::Double => step % beat == beat / 2,
                 };
-                if backbeat && rng.chance(density) {
+                if backbeat && !rising && rng.chance(density) {
                     strike(Drum::Snare, 0.94, false)?;
                 }
                 for lane in r.groove {
+                    if lane.drum == Drum::Snare && (rising || backbeat) {
+                        continue;
+                    }
                     let [call, answer] = lane.masks;
                     let mask = if local.is_multiple_of(2) {
                         call
                     } else {
                         answer
                     };
-                    if mask & (1u32 << step) == 0 || (step != 0 && !rng.chance(density)) {
+                    let mut hit = mask & (1u32 << step) != 0;
+                    if pos.answer() && step > 0 {
+                        if lane.drum == Drum::Kick && step == grid - beat - 1 {
+                            hit = !hit;
+                        }
+                        if lane.drum == Drum::Hat && step % beat == beat - 1 {
+                            hit = true;
+                        }
+                    }
+                    if !hit || (step != 0 && !rng.chance(density)) {
                         continue;
                     }
                     let roll = lane.drum == Drum::Hat
@@ -266,7 +385,14 @@ fn harmony(p: &Plan, c: BarChord) -> Vec<i32> {
     tones
 }
 
-fn events(v: PartSpec, p: &Plan, b: usize, local: usize) -> Result<Vec<MotifNote>, Refused> {
+fn events(
+    v: PartSpec,
+    p: &Plan,
+    b: usize,
+    pos: Position,
+    role: Kind,
+) -> Result<Vec<MotifNote>, Refused> {
+    let local = pos.local;
     let origin = Q::bars(b as i64);
     let mut events = Vec::new();
     match v.figure {
@@ -275,21 +401,37 @@ fn events(v: PartSpec, p: &Plan, b: usize, local: usize) -> Result<Vec<MotifNote
             for m in &p.motif {
                 if m.at.floor() == local as i64 % cycle {
                     let at = origin.plus(m.at.minus(Q::bars(m.at.floor()))?)?;
+                    // On returns split the tail of a held note into a
+                    // neighbour and a resolution. Keep its breath intact.
+                    let ornament = pos.answer() && local % 2 == 1 && m.len >= Q::sixteenths(3);
+                    let len = if ornament {
+                        m.len.minus(Q::sixteenths(1))?
+                    } else {
+                        m.len
+                    };
                     events.push(MotifNote {
                         at,
-                        len: m.len,
+                        len,
                         degree: m.degree,
                     });
+                    if ornament {
+                        events.push(MotifNote {
+                            at: at.plus(len)?,
+                            len: Q::sixteenths(1),
+                            degree: m.degree.saturating_add(if pos.turn() { -1 } else { 1 }),
+                        });
+                    }
                 }
             }
         }
         Figure::Sustain => {
             let c = p.chords.get(b);
-            if local == 0 || b.checked_sub(1).and_then(|i| p.chords.get(i)) != c {
+            if local.is_multiple_of(4) || b.checked_sub(1).and_then(|i| p.chords.get(i)) != c {
                 let bars = p
                     .chords
                     .iter()
                     .skip(b)
+                    .take(4 - local % 4)
                     .take_while(|x| Some(*x) == c)
                     .count();
                 events.push(MotifNote {
@@ -300,12 +442,7 @@ fn events(v: PartSpec, p: &Plan, b: usize, local: usize) -> Result<Vec<MotifNote
             }
         }
         _ => {
-            let [call, answer] = v.masks;
-            let mask = if local.is_multiple_of(2) {
-                call
-            } else {
-                answer
-            };
+            let mask = pos.rhythm(role, v.masks);
             let mut steps = (0..16).filter(|i| mask & (1 << i) != 0).peekable();
             while let Some(step) = steps.next() {
                 events.push(MotifNote {
@@ -331,7 +468,7 @@ fn part(v: PartSpec, role: Kind, p: &Plan, seed: u64) -> Result<Line, Refused> {
         return refuse(format!("invalid attack rate for {role:?}"));
     }
     let mut notes = Voice::new();
-    for s in &p.sections {
+    for (pass, s) in occurrences(p) {
         if !s.active.contains(role) {
             continue;
         }
@@ -341,6 +478,7 @@ fn part(v: PartSpec, role: Kind, p: &Plan, seed: u64) -> Result<Line, Refused> {
                 continue;
             }
             let local = b - s.span.from().floor() as usize;
+            let pos = Position { pass, local };
             let heat = intensity(s, b as i64);
             let mut rng = Rng::stream(
                 seed,
@@ -348,11 +486,12 @@ fn part(v: PartSpec, role: Kind, p: &Plan, seed: u64) -> Result<Line, Refused> {
                 b as u64,
             );
             let tones = harmony(p, c);
-            for m in events(v, p, b, local)? {
+            for m in events(v, p, b, pos, role)? {
                 if !s.span.holds(m.at) || !rng.chance(v.density) {
                     continue;
                 }
-                let short = rng.chance(v.short);
+                let short =
+                    rng.chance(v.short) || (role == Kind::Chords && pos.answer() && local % 2 == 1);
                 let accent = m.at == bar || rng.chance(v.accent);
                 let join = rng.chance(v.joined);
                 let joined = !short
@@ -360,7 +499,8 @@ fn part(v: PartSpec, role: Kind, p: &Plan, seed: u64) -> Result<Line, Refused> {
                     && notes
                         .last()
                         .is_some_and(|prev| prev.at.plus(prev.len) == Ok(m.at));
-                let jump = rng.chance(v.octave);
+                let jump =
+                    rng.chance(v.octave) || (role == Kind::Lead && pass > 0 && local % 4 < 2);
                 let glide = if rng.chance(v.glide) {
                     let by = if jump || local % 4 == 3 { -12.0 } else { 7.0 };
                     Some(Glide::new(0.0, by, Q::ratio::<1, 3>(), Q::ratio::<5, 6>())?)
@@ -379,6 +519,13 @@ fn part(v: PartSpec, role: Kind, p: &Plan, seed: u64) -> Result<Line, Refused> {
                     let mut pitch = base + (pc - root).rem_euclid(12);
                     if pitch > hi {
                         pitch -= 12;
+                    }
+                    if matches!(v.figure, Figure::Stack | Figure::Sustain) && pos.answer() {
+                        // Invert by carrying the root over the upper voices.
+                        pitch = lo + (pc - lo).rem_euclid(12);
+                        if pc % 12 == root && pitch + 12 <= hi {
+                            pitch += 12;
+                        }
                     }
                     if jump && pitch + 12 <= hi {
                         pitch += 12;
@@ -409,13 +556,13 @@ fn part(v: PartSpec, role: Kind, p: &Plan, seed: u64) -> Result<Line, Refused> {
                         }
                     }
                     Figure::Arpeggio => {
-                        let pos = (m.degree as usize + local) % tones.len();
+                        let pos = (m.degree as usize + local + pass + pos.phrase()) % tones.len();
                         if let Some(&tone) = tones.get(pos) {
                             add(tone)?;
                         }
                     }
                     Figure::Motif => {
-                        let answer = if local % 4 >= 2 {
+                        let answer = if pos.answer() && !pos.turn() {
                             m.degree.saturating_neg()
                         } else {
                             m.degree
