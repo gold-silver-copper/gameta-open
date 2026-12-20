@@ -104,6 +104,8 @@ impl Hand {
 #[derive(Clone)]
 pub struct Cello {
     size: Size,
+    normals: [(f32, f32); 2],
+    in_flight: u32,
     strings: Vec<Str>,
     body: Body,
     rate: f32,
@@ -124,6 +126,8 @@ impl Cello {
             .collect();
         Cello {
             size: *size,
+            normals: size.normals(),
+            in_flight: 0,
             strings,
             body: Body::of(&size.body, rate, size.strings.map(|s| s.z), seed),
             rate,
@@ -176,6 +180,9 @@ impl Cello {
     pub fn run(&mut self, bow: &Bow, hand: &Hand) -> [f32; EARS] {
         // (A bow that is nowhere is off the strings; one that asks for
         // more than an arm has is held to an arm's most.)
+        if bow.force <= 0.0 && !self.sounds() {
+            return [0.0; EARS];
+        }
         let whole = [bow.speed, bow.force, bow.place, bow.angle, bow.along, bow.flat];
         let bow = if whole.iter().all(|v| v.is_finite()) {
             Bow {
@@ -188,7 +195,16 @@ impl Cello {
             Bow::UP
         };
         let size = &self.size;
-        let weight = size.weight(bow.angle, bow.force);
+        let weight = if bow.force > 0.0 {
+            // The followers measure arrivals, not waves still travelling
+            // from the bow. Allow a round trip at the lowest tuning (20 Hz)
+            // before consulting them, even for a one-sample impulse.
+            self.in_flight = (self.rate / 20.0) as u32 + 16;
+            size.pressed(bow.angle, bow.force, self.normals)
+        } else {
+            self.in_flight = self.in_flight.saturating_sub(1);
+            [0.0; STRINGS]
+        };
         let a = bow.along.clamp(0.03, size.hair - 0.03);
         let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
         let mut arriving = [0.0f32; STRINGS];
@@ -226,11 +242,12 @@ impl Cello {
 
     /// Whether anything of it still moves.
     pub fn sounds(&self) -> bool {
-        self.body.sounds() || self.strings.iter().any(Str::sounds)
+        self.in_flight != 0 || self.body.sounds() || self.strings.iter().any(Str::sounds)
     }
 
     /// Everything stopped dead.
     pub fn still(&mut self) {
+        self.in_flight = 0;
         self.body.still();
         for s in &mut self.strings {
             s.still();
@@ -285,7 +302,29 @@ crate::restore_copy!(Bow);
 crate::restore_copy!(Hand);
 crate::restore_fields!(Cello {
     size,
+    normals,
+    in_flight,
     strings,
     body,
     rate
 });
+
+/// A bow can leave before the first wave reaches the bridge. Silence at
+/// the microphones then must not freeze the wave in the delay line.
+#[test]
+fn a_brief_touch_reaches_the_bridge_after_the_bow_lifts() {
+    for size in Size::ALL {
+        let mut instrument = Cello::of(&size, 88_200.0, 1);
+        let bow = Bow {
+            speed: 0.2,
+            angle: size.on(0.0),
+            force: 1.0,
+            ..Bow::UP
+        };
+        instrument.run(&bow, &Hand::OFF);
+        assert!((0..4410).any(|_| {
+            let [left, right] = instrument.run(&Bow::UP, &Hand::OFF);
+            left.abs().max(right.abs()) > 1e-8
+        }), "{} lost an impulse", size.name);
+    }
+}

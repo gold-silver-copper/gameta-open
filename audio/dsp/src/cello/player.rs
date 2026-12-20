@@ -753,7 +753,15 @@ impl Cellist {
                     let fades = (((r.to - t) / 0.06) as f32).clamp(0.0, 1.0);
                     let cents = r.wide * grown * fades * (std::f32::consts::TAU * self.phase).sin();
                     // (A longer string is a lower note.)
-                    at *= 2f32.powf(-cents / 1200.0);
+                    // Quadratic exp on the ordinary vibrato range (the
+                    // omitted terms cost under 0.001 cent at 25 cents).
+                    // A custom player's wider vibrato keeps the full law.
+                    at *= if cents.abs() <= 25.0 {
+                        let x = -cents * (std::f32::consts::LN_2 / 1200.0);
+                        1.0 + x * (1.0 + 0.5 * x)
+                    } else {
+                        2f32.powf(-cents / 1200.0)
+                    };
                 }
                 *stop = Stop {
                     at,
