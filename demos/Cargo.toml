@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Unified launcher for the 48 demoscene demos and SKYWATCH"
+description = "Unified launcher for the 49 demoscene demos and SKYWATCH"
 
 [dependencies]
 abyss = { path = "abyss" }
@@ -38,6 +38,7 @@ celtic = { path = "celtic" }
 chinese = { path = "chinese" }
 japanese = { path = "japanese" }
 native = { path = "native" }
+solstice = { path = "solstice" }
 wgpu.workspace = true
 winit.workspace = true
 

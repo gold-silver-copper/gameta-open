@@ -53,6 +53,7 @@ gameta's instruments. One binary plays them all from a menu, in one window.
 | SUN DAGGER | `native/` | chaco canyon solstice spiral petroglyphs and sandstone slabs |
 | WAMPUM | `native/` | haudenosaunee quahog shell beadwork and treaty belt motifs |
 | FORMLINE | `native/` | carved pacific northwest red cedar ovoids in firelight |
+| SOLSTICE | `solstice/` | 4-bounce path-traced sanctuary uniting ogham, newgrange, shan shui, kintsugi, galdr, futhark & tserkva |
 
 ```sh
 cargo run --release -p demos                 # the menu
@@ -61,7 +62,7 @@ cargo run --release -p demos -- deeptime     # one screen directly (skywatch, me
 cargo run --release -p abyss                 # a demo on its own
 ```
 
-Menu: arrows or 1-9 choose, PgUp/PgDn or [/] or scroll wheel page across all 48 worlds, Enter or click play, A play all, F fullscreen, Esc quit.
+Menu: arrows or 1-9 choose, PgUp/PgDn or [/] or scroll wheel page across all 49 worlds, Enter or click play, A play all, F fullscreen, Esc quit.
 In a demo: Esc back to the menu, Q quit, E explore mode.
 
 ## Layout
