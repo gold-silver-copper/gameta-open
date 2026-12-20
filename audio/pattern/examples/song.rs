@@ -144,7 +144,7 @@ fn settings<S: Settings>(style: Option<&str>) -> Result<S, String> {
     Err(format!("unknown style {style}"))
 }
 
-fn run(args: &[String]) -> Result<(), String> {
+pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let [genre, seed, out] = args else {
         return Err("usage: song GENRE[:STYLE] SEED OUT.wav".into());
     };
@@ -194,7 +194,11 @@ fn write<G: Group>(
     score: Result<Score<G>, pattern::time::Refused>,
 ) -> Result<(), String> {
     let score = score.map_err(|e| e.to_string())?;
+    let start = std::time::Instant::now();
     let audio = measure::render(&score, 2.0).map_err(|e| e.to_string())?;
+    let elapsed = start.elapsed().as_secs_f64();
+    let length = audio.len() as f64 / (2.0 * f64::from(RATE));
+    println!("{genre} {seed}: render {elapsed:.3} s ({:.4} s/s)", elapsed / length);
     let path = Path::new(out);
     let mut w =
         play::wav::Writer::create_new(path).map_err(|e| format!("{}: {e}", path.display()))?;
