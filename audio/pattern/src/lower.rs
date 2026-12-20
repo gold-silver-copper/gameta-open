@@ -843,11 +843,6 @@ where
     }
 }
 
-/// The air a voiced kit stands in ([`KitAir`]), added around it: its heads
-/// tuned as its strokes are (a take tunes every stroke alike: the first
-/// stroke's tuning). None for a voice that is no kit, and none for a drum
-/// machine, whose pieces share nothing: nothing is added to the song, and
-/// it is wired as it ever was.
 /// The air a kit part stands in ([`KitAir`]), added around it where the kit is
 /// acoustic (`air.shares()`): each head tuned to the strokes written for it.
 /// None for a drum machine, whose circuits share nothing.
@@ -892,6 +887,11 @@ fn part_kit_air(
     Some(KitAir::around(s, node, air))
 }
 
+/// The air a voiced kit stands in ([`KitAir`]), added around it: its heads
+/// tuned as its strokes are (a take tunes every stroke alike: the first
+/// stroke's tuning). None for a voice that is no kit, and none for a drum
+/// machine, whose pieces share nothing: nothing is added to the song, and
+/// it is wired as it ever was.
 fn kit_air<K: Kind + Clone>(
     s: &mut SongBuilder,
     node: NodeRef<K>,

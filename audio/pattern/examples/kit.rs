@@ -203,10 +203,17 @@ fn to_body_strokes(notes: &[Placed<Struck>], bpm: f64) -> Vec<BodyStroke> {
     strokes
 }
 
-fn judge_body(notes: &[Placed<Struck>], bpm: f64, seed: u64, double: bool) -> Performance {
+fn judge_body(
+    notes: &[Placed<Struck>],
+    bpm: f64,
+    seed: u64,
+    double: bool,
+    gravity: bool,
+) -> Performance {
     let strokes = to_body_strokes(notes, bpm);
     let drummer = Drummer {
         double,
+        gravity,
         ..Drummer::new(seed)
     }
     .plain();
@@ -480,8 +487,9 @@ fn analyze<G: Group>(
         0.0
     };
 
-    let p2 = judge_body(&all_notes, bpm, seed, true);
-    let p1 = judge_body(&all_notes, bpm, seed, false);
+    let gravity = label.contains("black");
+    let p2 = judge_body(&all_notes, bpm, seed, true, gravity);
+    let p1 = judge_body(&all_notes, bpm, seed, false, gravity);
     let (c2, f2, r2) = why_counts(&p2);
     let (c1, f1, r1) = why_counts(&p1);
 

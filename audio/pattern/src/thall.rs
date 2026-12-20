@@ -565,9 +565,9 @@ struct Figures {
 
 fn figures(t: &Takes<ThallGroup>, set: &ThallSettings, bpm: f64) -> Result<Figures, Refused> {
     let china = (Drum::China, 0.85);
-    // Above 115 bpm, 16th-note double-kick bursts need the weak foot on the
+    // Above 130 bpm, 16th-note double-kick bursts need the weak foot on the
     // second kick pedal instead of clamping the hi-hat closed (sloshy metal hats).
-    let hat = if bpm > 115.0 {
+    let hat = if bpm > 130.0 {
         Drum::OpenHat
     } else {
         Drum::Hat
@@ -592,8 +592,14 @@ fn figures(t: &Takes<ThallGroup>, set: &ThallSettings, bpm: f64) -> Result<Figur
     // each place drawn by its own sixteenth, and of those drawn, the most
     // the chaos allows, by a rank drawn for each place.)
     let most = set.chaos.lerp(0.0, 2.99) as usize;
-    let mut drawn: Vec<(f64, usize)> = [3usize, 6, 11, 14]
-        .into_iter()
+    let places: &[usize] = if set.style == Style::Melodeath {
+        &[6, 14]
+    } else {
+        &[3, 6, 11, 14]
+    };
+    let mut drawn: Vec<(f64, usize)> = places
+        .iter()
+        .copied()
         .filter(|p| t.chance(D::Ghosts, *p as i64, 0.6))
         .map(|p| (t.unit(D::GhostRank, p as i64), p))
         .collect();
@@ -756,14 +762,20 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
                         v: fretted(key + i, 1.0, Some(dive))?,
                     });
                 }
-                let pickup = if bpm >= 170.0 {
-                    [Drum::Snare, Drum::Snare, Drum::HighTom, Drum::MidTom]
+                if bpm >= 190.0 {
+                    for (j, drum) in [(0i64, Drum::HighTom), (2, Drum::MidTom)] {
+                        kit.push(struck(s.sixteenth(12 + j)?, drum, 0.85, 0.0)?);
+                    }
                 } else {
-                    [Drum::HighTom, Drum::HighTom, Drum::MidTom, Drum::FloorTom]
-                };
-                for (j, drum) in pickup.iter().enumerate() {
-                    let tn = if *drum == Drum::Snare { f.snare } else { 0.0 };
-                    kit.push(struck(s.sixteenth(12 + j as i64)?, *drum, 0.85, tn)?);
+                    let pickup = if bpm >= 170.0 {
+                        [Drum::Snare, Drum::Snare, Drum::HighTom, Drum::MidTom]
+                    } else {
+                        [Drum::HighTom, Drum::HighTom, Drum::MidTom, Drum::FloorTom]
+                    };
+                    for (j, drum) in pickup.iter().enumerate() {
+                        let tn = if *drum == Drum::Snare { f.snare } else { 0.0 };
+                        kit.push(struck(s.sixteenth(12 + j as i64)?, *drum, 0.85, tn)?);
+                    }
                 }
             }
             Sec::Intro(Opening::Pickup) => {
@@ -814,15 +826,21 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
                     }
                 }
                 tiled(s, &beat, f.snare, crashed, &fill_spans, &mut kit)?;
-                let fill_drums = if bpm >= 170.0 {
-                    [Drum::Snare, Drum::Snare, Drum::HighTom, Drum::MidTom]
-                } else {
-                    [Drum::Snare, Drum::HighTom, Drum::MidTom, Drum::FloorTom]
-                };
                 for at in fill_starts {
-                    for (j, drum) in fill_drums.iter().enumerate() {
-                        let tn = if *drum == Drum::Snare { f.snare } else { 0.0 };
-                        kit.push(struck(s.sixteenth(at + j as i64)?, *drum, 0.8, tn)?);
+                    if bpm >= 190.0 {
+                        for (j, drum) in [(0i64, Drum::HighTom), (2, Drum::MidTom)] {
+                            kit.push(struck(s.sixteenth(at + j)?, drum, 0.8, 0.0)?);
+                        }
+                    } else {
+                        let fill_drums = if bpm >= 170.0 {
+                            [Drum::Snare, Drum::Snare, Drum::HighTom, Drum::MidTom]
+                        } else {
+                            [Drum::Snare, Drum::HighTom, Drum::MidTom, Drum::FloorTom]
+                        };
+                        for (j, drum) in fill_drums.iter().enumerate() {
+                            let tn = if *drum == Drum::Snare { f.snare } else { 0.0 };
+                            kit.push(struck(s.sixteenth(at + j as i64)?, *drum, 0.8, tn)?);
+                        }
                     }
                 }
             }
@@ -1150,19 +1168,31 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
             }
         })
         .collect();
+    // A metal drummer locks to the click alongside gated guitars: no bar-long
+    // clock wander or swung sixteenth lean, and a small uniform +bias keeps
+    // every stroke on or slightly behind its written sixteenth so no transient
+    // leaks backward into a silent rest while preserving every limb interval.
     let drawn = (t.unit(D::Body, 0) * 9_007_199_254_740_992.0) as u64;
+    let base = body::Drummer::new(drawn).plain();
+    let steady = base.steady * 0.35;
     let drummer = body::Drummer {
         double: true,
         gravity: style == Style::Black,
-        ..body::Drummer::new(drawn)
-    }
-    .plain();
+        sway: 0.0,
+        lean: [0.0; 4],
+        push: base.push.abs() * 0.25,
+        back: base.back * 0.35,
+        drag: base.drag * 0.5,
+        steady,
+        ..base
+    };
+    let bias = steady + 0.0015;
     let clock = body::Clock::straight(f64::from(chart_bpm));
     let perf = drummer.perform(&written, clock);
     let end_ticks = (end.to_f64() * 2048.0).round() as i64;
     let mut performed = Vec::with_capacity(perf.played.len());
     for x in &perf.played {
-        let bars = x.at * f64::from(chart_bpm) / 240.0;
+        let bars = (x.at + bias) * f64::from(chart_bpm) / 240.0;
         let ticks = ((bars * 2048.0).round() as i64).clamp(0, end_ticks.saturating_sub(1));
         let at = Q::bars(ticks).over(Q::bars(2048))?;
         let tn = if matches!(x.piece, Drum::Snare | Drum::Ghost) {
