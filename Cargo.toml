@@ -29,6 +29,7 @@ members = [
     "demos/mapdemo",
     "demos/metropolis",
     "demos/signal",
+    "demos/tserkva",
     "demos/voyagers",
     "demos/watershed",
     "demos/weather",
