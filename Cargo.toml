@@ -47,6 +47,7 @@ members = [
     "demos/chinese",
     "demos/japanese",
     "demos/native",
+    "demos/solstice",
     "film",
     "film/crates/*",
     "shapes/*",

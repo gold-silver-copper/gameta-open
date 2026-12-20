@@ -284,7 +284,7 @@ jobs:
                 -p mapdemo -p metropolis -p signal -p voyagers -p watershed -p weather \
                 -p pysanka -p rushnyk -p tserkva -p futhark -p galdr \
                 -p sanskrit -p latin -p greek -p sumerian -p akkadian \
-                -p egyptian -p celtic -p chinese -p japanese -p native
+                -p egyptian -p celtic -p chinese -p japanese -p native -p solstice
               cargo nextest run --profile ci --bin demos -p demos
               ;;
             apps)

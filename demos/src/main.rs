@@ -27,7 +27,7 @@ pub struct Demo {
     pub thumb: &'static [u8],
 }
 
-pub const DEMOS: [Demo; 48] = [
+pub const DEMOS: [Demo; 49] = [
     Demo {
         key: "skywatch",
         title: "SKYWATCH",
@@ -508,13 +508,23 @@ pub const DEMOS: [Demo; 48] = [
         smoke: engine::smoke::smoke::<native::Formline>,
         thumb: include_bytes!("../native/thumbs/thumb-formline.png"),
     },
+    Demo {
+        key: "solstice",
+        title: "SOLSTICE",
+        pitch: "PATH-TRACED SANCTUARY: OGHAM, NEWGRANGE, SHAN SHUI, KINTSUGI, GALDR, FUTHARK & TSERKVA",
+        length: "3:20",
+        screen: engine::screen::<solstice::Solstice>,
+        run: engine::run_args::<solstice::Solstice>,
+        smoke: engine::smoke::smoke::<solstice::Solstice>,
+        thumb: include_bytes!("../solstice/thumbs/thumb-solstice.png"),
+    },
 ];
 
 fn usage() {
     println!(
         "demos                  open the menu\n\
          demos smoke NAME       render one screen headless and check it (--list names them)\n\
-         demos NAME [ARGS...]   play one demo (48 worlds; `demos smoke --list` prints all names);\n\
+         demos NAME [ARGS...]   play one demo (49 worlds; `demos smoke --list` prints all names);\n\
                                 ARGS go to the demo (try `demos meridian --help`)\n\n\
          menu keys: arrows or 1-9 choose, pgup/pgdn or [/] page, enter play, a play all, f fullscreen, esc quit\n\
          in a demo: esc back to the menu, q quit"
@@ -592,8 +602,8 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
-    fn registry_has_48_unique_demos_with_valid_thumbs() {
-        assert_eq!(DEMOS.len(), 48);
+    fn registry_has_49_unique_demos_with_valid_thumbs() {
+        assert_eq!(DEMOS.len(), 49);
         let mut keys = HashSet::new();
         for d in &DEMOS {
             assert!(keys.insert(d.key), "duplicate demo key {}", d.key);
