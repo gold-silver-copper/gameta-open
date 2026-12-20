@@ -366,9 +366,21 @@ mod tests {
         let total_asks: usize = cello_parts.iter().map(|c| c.asks().len()).sum();
         assert!(total_asks > 0, "{label}: cello parts had zero asks");
 
+        let cpu_ns = || -> Option<u64> {
+            std::fs::read_to_string("/proc/thread-self/schedstat")
+                .ok()?
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        };
         let started = Instant::now();
+        let before = cpu_ns();
         let audio = render(&score, 0.0).unwrap();
-        let elapsed = started.elapsed().as_secs_f32();
+        let elapsed = before.zip(cpu_ns()).map_or_else(
+            || started.elapsed().as_secs_f32(),
+            |(a, b)| (b.saturating_sub(a) as f64 * 1e-9) as f32,
+        );
         let secs = (audio.len() / 2) as f32 / crate::lower::RATE as f32;
         let cpu = elapsed / secs.max(1e-6);
 
