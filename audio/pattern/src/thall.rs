@@ -716,7 +716,17 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
             Sec::Break => "breakdown",
             Sec::Outro(_) => "end",
         };
-        marks.push(Marked { name, span: s.span });
+        // (Its breakdown is the heaviest thing in it, not a rest.)
+        let role = match s.kind {
+            Sec::Intro(_) => crate::score::Role::Open,
+            Sec::Riff | Sec::Break => crate::score::Role::Hard,
+            Sec::Outro(_) => crate::score::Role::Close,
+        };
+        marks.push(Marked {
+            name,
+            role,
+            span: s.span,
+        });
         if k > 0 || matches!(s.kind, Sec::Intro(_)) {
             kit.push(struck(start, Drum::Crash, 0.95, 0.0)?);
         }

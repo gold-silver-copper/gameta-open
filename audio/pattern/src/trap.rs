@@ -471,6 +471,11 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
                 .iter()
                 .map(|s| Section {
                     name: s.kind.name(),
+                    role: match s.kind {
+                        Sec::Intro => crate::score::Role::Open,
+                        Sec::Verse | Sec::Return => crate::score::Role::Hard,
+                        Sec::Breakdown => crate::score::Role::Quiet,
+                    },
                     span: s.span,
                 })
                 .collect(),
