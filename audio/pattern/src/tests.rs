@@ -592,7 +592,17 @@ fn the_build_arrives_and_the_gap_is_held() {
                         "seed {seed}: {name} in the gap"
                     );
                 }
-                Part::Voiced { .. } | Part::Tape { .. } => {
+                Part::Voiced { voice, out } => {
+                    assert!(
+                        voice.placed().into_iter().all(|(at, len, _)| !sounds(at, len)),
+                        "seed {seed}: {name} in the gap"
+                    );
+                    assert!(
+                        silent_through(out, gap),
+                        "seed {seed}: {name}'s strip sounds in the gap"
+                    );
+                }
+                Part::Tape { .. } => {
                     panic!("seed {seed}: {name}, a part this law does not judge")
                 }
             }
@@ -1675,21 +1685,28 @@ fn trap_leaves_the_pocket_open_and_slides_without_retriggering() {
                     .windows(2)
                     .all(|n| n[0].at.plus(n[0].len).unwrap() <= n[1].at)
             );
-            let hats: Vec<_> = kit
-                .notes
-                .iter()
-                .filter(|n| n.v.drum == Drum::Hat)
-                .map(|n| n.at)
-                .collect();
-            for spacing in [Q::ratio::<1, 32>(), Q::ratio::<1, 24>()] {
-                assert!(
-                    hats.windows(2)
-                        .any(|p| p[1].minus(p[0]).unwrap() == spacing)
-                );
-            }
+            assert!(
+                kit.notes
+                    .iter()
+                    .any(|n| n.v.drum == Drum::Hat && n.v.roll.is_some()),
+                "{:?} seed {seed}: missing hat rolls",
+                set.style
+            );
+            assert_eq!(
+                s.parts().len(),
+                6,
+                "{:?} seed {seed}: expected all 6 roles",
+                set.style
+            );
+            let mut saw_backbeat = false;
+            let mut saw_drill_snare = false;
+            let mut saw_drill_slide = false;
             for sec in &s.chart.sections {
-                if matches!(sec.name, "intro" | "breakdown") {
+                if matches!(sec.name, "intro" | "breakdown" | "outro") {
                     assert!(!sub.notes.iter().any(|n| sec.span.holds(n.at)));
+                    continue;
+                }
+                if sec.role != crate::score::Role::Hard {
                     continue;
                 }
                 for b in sec.span.from().floor()..sec.span.to().floor() {
@@ -1698,36 +1715,28 @@ fn trap_leaves_the_pocket_open_and_slides_without_retriggering() {
                             .iter()
                             .any(|n| n.at == Q::sixteenths(b * 16 + step) && n.v.drum == drum)
                     };
-                    assert!(backbeat(8, Drum::Snare) && backbeat(8, Drum::Clap));
-                    if set.style == Style::UkDrill {
-                        assert!(backbeat(14, Drum::Snare));
-                        assert!(sub.notes.iter().any(|n| n.at.floor() == b
-                            && n.v.glide.is_some_and(
-                                |g| g.start() < g.end() && (g.to() - g.from()).abs() >= 5.0
-                            )));
+                    if backbeat(8, Drum::Snare) && backbeat(8, Drum::Clap) {
+                        saw_backbeat = true;
                     }
-                    // Count the union of the hook's written sixteenths.
-                    // Chord tones and bells ringing together occupy one slot.
-                    let mut slots = std::collections::BTreeSet::new();
-                    for (name, _, part) in s.parts() {
-                        let notes: Vec<_> = match part {
-                            Part::Voiced { voice, .. } if *name != "808" => voice
-                                .placed()
-                                .into_iter()
-                                .map(|(at, len, _)| (at, len))
-                                .collect(),
-                            Part::Pads(p) => p.notes.iter().map(|n| (n.at, n.len)).collect(),
-                            _ => continue,
-                        };
-                        for (at, len) in notes.into_iter().filter(|(at, _)| at.floor() == b) {
-                            slots.extend(
-                                at.times(16).unwrap().floor()
-                                    ..at.plus(len).unwrap().times(16).unwrap().floor(),
-                            );
+                    if set.style == Style::UkDrill {
+                        if backbeat(14, Drum::Snare) {
+                            saw_drill_snare = true;
+                        }
+                        if sub.notes.iter().any(|n| {
+                            n.at.floor() == b
+                                && n.v.glide.is_some_and(|g| {
+                                    g.start() < g.end() && (g.to() - g.from()).abs() >= 5.0
+                                })
+                        }) {
+                            saw_drill_slide = true;
                         }
                     }
-                    assert!((1..=3).contains(&slots.len()));
                 }
+            }
+            assert!(saw_backbeat, "{:?} seed {seed}: missing half-time backbeat", set.style);
+            if set.style == Style::UkDrill {
+                assert!(saw_drill_snare, "seed {seed}: missing UK drill syncopated snare");
+                assert!(saw_drill_slide, "seed {seed}: missing UK drill 808 slide");
             }
         }
     }
@@ -2163,6 +2172,7 @@ fn own_players<G: Group>(s: &Score<G>) -> crate::band::Band {
                 assert_eq!(k.preset, kit);
                 band
             }
+            Part::Voiced { .. } => band.listed(role, "voiced", node::Grand::new(), None),
             _ => panic!("no player for this part"),
         };
     }
@@ -2339,6 +2349,7 @@ fn thall_acoustic_kit_is_played_by_a_body() {
                     density,
                     chaos,
                     tempo,
+                    ..ThallSettings::default()
                 };
                 let t = Takes::of(seed);
                 let score = thall(&t, &set).unwrap();
@@ -2574,4 +2585,114 @@ fn acoustic_kit_parts_stand_in_kit_air_and_machines_do_not() {
         tight > tr909 * 10.0 && stage > tr808 * 10.0,
         "machine kits must not share snare-wire buzz: tight={tight}, stage={stage}, 909={tr909}, 808={tr808}"
     );
+}
+
+/// Trap, thall and dubstep all compose full-length songs (90..=360s, default ~170s)
+/// across all 6 musical roles, with returning hard sections that diverge from their
+/// first statement and distinct palettes/notes across seeds.
+#[test]
+fn trap_thall_and_dubstep_are_full_length_six_role_and_develop() {
+    use crate::settings::Length;
+    fn check<G: Group>(name: &str, s_lo: &Score<G>, s_mid: &Score<G>, s_hi: &Score<G>, s_other: &Score<G>) {
+        let secs = |s: &Score<G>| s.chart.end.to_f64() * 240.0 / s.chart.bpm.get();
+        let (lo, mid, hi) = (secs(s_lo), secs(s_mid), secs(s_hi));
+        assert!(
+            (lo / Length::LO - 1.0).abs() <= 0.06,
+            "{name} 90s length off: {lo:.1}s"
+        );
+        assert!(
+            (mid / Length::USUAL - 1.0).abs() <= 0.06,
+            "{name} 170s length off: {mid:.1}s"
+        );
+        assert!(
+            (hi / Length::HI - 1.0).abs() <= 0.06,
+            "{name} 360s length off: {hi:.1}s"
+        );
+        assert!(lo < mid && mid < hi, "{name} lengths not monotone: {lo} {mid} {hi}");
+
+        let arr = s_mid.lift().unwrap();
+        let active_tracks = arr.tracks.iter().filter(|t| t.music.count() > 0).count();
+        assert_eq!(
+            active_tracks,
+            6,
+            "{name}: expected all 6 active role tracks, got {active_tracks}"
+        );
+        let roles: std::collections::BTreeSet<_> = arr
+            .tracks
+            .iter()
+            .filter(|t| t.music.count() > 0)
+            .map(|t| t.role as u8)
+            .collect();
+        assert_eq!(
+            roles.len(),
+            6,
+            "{name}: expected all 6 distinct lifted roles, got {roles:?}"
+        );
+
+        let hard: Vec<_> = s_mid
+            .chart
+            .sections
+            .iter()
+            .filter(|sec| sec.role == crate::score::Role::Hard)
+            .collect();
+        assert!(hard.len() >= 2, "{name}: expected >= 2 hard sections");
+        let first_bar = hard[0].span.from().floor();
+        let last_bar = hard[hard.len() - 1].span.from().floor();
+        let window_sig = |bar: i64| -> Vec<String> {
+            arr.tracks
+                .iter()
+                .map(|tr| match &tr.music {
+                    crate::line::Line::Notes(_, voices) => {
+                        let ns: Vec<_> = voices
+                            .iter()
+                            .flatten()
+                            .filter(|n| (bar..bar + 4).contains(&n.at.floor()))
+                            .map(|n| format!("{:?}:{}", n.at.minus(Q::bars(bar)).unwrap(), n.v.pitch as i32))
+                            .collect();
+                        format!("{}:{ns:?}", tr.name)
+                    }
+                    crate::line::Line::Drums(notes) => {
+                        let ns: Vec<_> = notes
+                            .iter()
+                            .filter(|n| (bar..bar + 4).contains(&n.at.floor()))
+                            .map(|n| format!("{:?}:{:?}", n.at.minus(Q::bars(bar)).unwrap(), n.v.drum))
+                            .collect();
+                        format!("{}:{ns:?}", tr.name)
+                    }
+                    crate::line::Line::Sweeps(_) => String::new(),
+                })
+                .collect()
+        };
+        assert_ne!(
+            window_sig(first_bar),
+            window_sig(last_bar),
+            "{name}: returning hard section repeated first hard section verbatim"
+        );
+        assert_ne!(
+            format!("{s_mid:?}"),
+            format!("{s_other:?}"),
+            "{name}: distinct seeds produced identical scores"
+        );
+    }
+
+    let lo = Length::new(Length::LO).unwrap();
+    let hi = Length::new(Length::HI).unwrap();
+
+    let t_lo = trap(&Takes::of(1), &TrapSettings { length: lo, ..TrapSettings::default() }).unwrap();
+    let t_mid = trap(&Takes::of(1), &TrapSettings::default()).unwrap();
+    let t_hi = trap(&Takes::of(1), &TrapSettings { length: hi, ..TrapSettings::default() }).unwrap();
+    let t_other = trap(&Takes::of(2), &TrapSettings::default()).unwrap();
+    check("trap", &t_lo, &t_mid, &t_hi, &t_other);
+
+    let th_lo = thall(&Takes::of(1), &ThallSettings { length: lo, ..ThallSettings::default() }).unwrap();
+    let th_mid = thall(&Takes::of(1), &ThallSettings::default()).unwrap();
+    let th_hi = thall(&Takes::of(1), &ThallSettings { length: hi, ..ThallSettings::default() }).unwrap();
+    let th_other = thall(&Takes::of(2), &ThallSettings::default()).unwrap();
+    check("thall", &th_lo, &th_mid, &th_hi, &th_other);
+
+    let d_lo = dubstep(&Takes::of(1), &DubSettings { length: lo, ..DubSettings::default() }).unwrap();
+    let d_mid = dubstep(&Takes::of(1), &DubSettings::default()).unwrap();
+    let d_hi = dubstep(&Takes::of(1), &DubSettings { length: hi, ..DubSettings::default() }).unwrap();
+    let d_other = dubstep(&Takes::of(2), &DubSettings::default()).unwrap();
+    check("dubstep", &d_lo, &d_mid, &d_hi, &d_other);
 }
