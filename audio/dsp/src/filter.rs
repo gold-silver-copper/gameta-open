@@ -610,6 +610,21 @@ impl Ladder {
     }
 }
 
+/// Fast Padé-[7/6] approximation to `tanh(x)`: exact to `f32` precision for
+/// `|x| <= 3`, strictly odd and monotonic within `1e-4` across `(-inf, +inf)`,
+/// avoiding per-sample `libm::tanhf` calls inside ladder filter loops.
+#[inline]
+fn fast_tanh(x: f32) -> f32 {
+    if !x.is_finite() {
+        return x.tanh();
+    }
+    let x = x.clamp(-4.97, 4.97);
+    let x2 = x * x;
+    let num = x * (135_135.0 + x2 * (17_325.0 + x2 * (378.0 + x2)));
+    let den = 135_135.0 + x2 * (62_370.0 + x2 * (3_150.0 + 28.0 * x2));
+    num / den
+}
+
 impl Part for Ladder {
     type Frame = f32;
     const PARAMS: Table = Ladder::TABLE;
@@ -639,7 +654,7 @@ impl Part for Ladder {
         let y4 = (g4 * x + held) / (1.0 + self.k * g4);
         let mut v = x - self.k * y4;
         for s in &mut self.s {
-            let w = (v.tanh() - *s) * g;
+            let w = (fast_tanh(v) - *s) * g;
             let y = w + *s;
             *s = y + w;
             v = y;

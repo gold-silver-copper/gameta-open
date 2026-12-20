@@ -39,6 +39,7 @@ const ARM: [f64; STRINGS] = [-1.5, -0.5, 0.5, 1.5];
 #[repr(C, align(32))]
 struct Mode4 {
     b: [f64; 4],
+    br: [f64; 4],
     a1: [f64; 4],
     a2: [f64; 4],
     rock: [f64; 4],
@@ -51,6 +52,7 @@ struct Mode4 {
 impl Mode4 {
     const ZERO: Mode4 = Mode4 {
         b: [0.0; 4],
+        br: [0.0; 4],
         a1: [0.0; 4],
         a2: [0.0; 4],
         rock: [0.0; 4],
@@ -149,6 +151,7 @@ impl Body {
             if let Some(blk) = body.groups.get_mut(k / 4) {
                 let lane = k % 4;
                 if let Some(dst) = blk.b.get_mut(lane) { *dst = b; }
+                if let Some(dst) = blk.br.get_mut(lane) { *dst = b * rock; }
                 if let Some(dst) = blk.a1.get_mut(lane) { *dst = a1; }
                 if let Some(dst) = blk.a2.get_mut(lane) { *dst = a2; }
                 if let Some(dst) = blk.rock.get_mut(lane) { *dst = rock; }
@@ -229,6 +232,7 @@ impl Body {
         let (mut ht0, mut ht1, mut ht2, mut ht3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         for g in &mut self.groups {
             let [b0, b1, b2, b3] = g.b;
+            let [br0, br1, br2, br3] = g.br;
             let [a10, a11, a12, a13] = g.a1;
             let [a20, a21, a22, a23] = g.a2;
             let [r0, r1, r2, r3] = g.rock;
@@ -237,10 +241,10 @@ impl Body {
             let [p10, p11, p12, p13] = g.s1;
             let [p20, p21, p22, p23] = g.s2;
 
-            let bx0 = b0 * (f_sum + r0 * f_tilt);
-            let bx1 = b1 * (f_sum + r1 * f_tilt);
-            let bx2 = b2 * (f_sum + r2 * f_tilt);
-            let bx3 = b3 * (f_sum + r3 * f_tilt);
+            let bx0 = b0 * f_sum + br0 * f_tilt;
+            let bx1 = b1 * f_sum + br1 * f_tilt;
+            let bx2 = b2 * f_sum + br2 * f_tilt;
+            let bx3 = b3 * f_sum + br3 * f_tilt;
 
             let y0 = bx0 + p10;
             let y1 = bx1 + p11;
