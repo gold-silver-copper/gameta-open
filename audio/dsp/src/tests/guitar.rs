@@ -2175,3 +2175,27 @@ fn a_playable_low_dyad_uses_both_courses_whatever_the_note_order() {
         assert_eq!(g.steals(), 0);
     }
 }
+
+#[test]
+fn refingering_and_finger_attacks_need_no_audio_thread_memory() {
+    let mut g = Guitar::for_node(RATE, PICKUP, hz(30.0), 5, 8);
+    let made = g.clone();
+    let before = assert_no_alloc::violation_count();
+    assert_no_alloc::assert_no_alloc(|| {
+        g.start(1, Touch::Picked, (hz(34.0), 0.9), 48_000, false, 0);
+        for _ in 0..4800 {
+            g.run_takes();
+        }
+        g.release(1);
+        g.start(2, Touch::Picked, (hz(35.0), 0.9), 48_000, false, 0);
+        g.start(3, Touch::Picked, (hz(34.0), 0.9), 48_000, false, 0);
+        for _ in 0..4800 {
+            g.run_takes();
+        }
+        g.start(4, Touch::Picked, (hz(33.0), 0.9), 48_000, true, 0);
+        g.start(5, Touch::Picked, (hz(34.0), 0.9), 48_000, true, 0);
+        g.run_takes();
+        g.restore(&made);
+    });
+    assert_eq!(before, assert_no_alloc::violation_count());
+}

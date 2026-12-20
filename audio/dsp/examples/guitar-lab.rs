@@ -15,10 +15,12 @@ const PATCH: GuitarPatch = GuitarPatch {
 };
 
 fn hear(g: &mut Guitar, n: usize) -> Vec<f32> {
-    (0..n).map(|_| {
-        let [left, _] = g.run_takes();
-        left
-    }).collect()
+    (0..n)
+        .map(|_| {
+            let [left, _] = g.run_takes();
+            left
+        })
+        .collect()
 }
 
 // A paired intervention: give two strings opposite histories and the same
@@ -44,11 +46,19 @@ fn strike_again(pulse: bool, hardness: f32) {
         (0..475).map(|_| s.run(0.0)).collect::<Vec<_>>()
     };
     let residual = |again| {
-        wave(1.0, again).iter().zip(wave(-1.0, again))
-            .map(|(x,y)| 0.5 * (x-y)).collect::<Vec<_>>()
+        wave(1.0, again)
+            .iter()
+            .zip(wave(-1.0, again))
+            .map(|(x, y)| 0.5 * (x - y))
+            .collect::<Vec<_>>()
     };
     let (before, after) = (residual(false), residual(true));
-    println!("pulse={pulse} hardness={hardness} history RMS {:.5} -> {:.5}, retained energy {:.3}%", rms(&before), rms(&after), 100.0 * (rms(&after) / rms(&before)).powi(2));
+    println!(
+        "pulse={pulse} hardness={hardness} history RMS {:.5} -> {:.5}, retained energy {:.3}%",
+        rms(&before),
+        rms(&after),
+        100.0 * (rms(&after) / rms(&before)).powi(2)
+    );
 }
 
 // Magnitude against a known phase trajectory, Hann weighted.
@@ -75,7 +85,7 @@ fn stiffness(hz: f32) -> f64 {
             let start = center;
             for i in -10..=12 {
                 let f = start + step * f64::from(i);
-                let a = amplitude(&x, |t| f*t);
+                let a = amplitude(&x, |t| f * t);
                 if a > best {
                     best = a;
                     center = f;
@@ -86,7 +96,7 @@ fn stiffness(hz: f32) -> f64 {
     };
     let (one, five) = (peak(1.0), peak(5.0));
     let q = (five / (5.0 * one)).powi(2);
-    let b = (q-1.0)/(25.0-q);
+    let b = (q - 1.0) / (25.0 - q);
     println!("{hz} Hz: partials 1,5 = {one:.2}, {five:.2} Hz, B = {b:.3e}");
     b
 }
@@ -101,11 +111,11 @@ fn bend() {
     let dry = hear(&mut g, 48_000);
     let driven: Vec<_> = dry.iter().map(|y| amp.run(*y)).collect();
     for (name, x) in [("coil", dry), ("rig", driven)] {
-        let k = 2f64.ln()/12.0;
-        let at = |shift: f64| amplitude(&x, |t| 430.0*(k*t).exp_m1()/k + shift*t);
+        let k = 2f64.ln() / 12.0;
+        let at = |shift: f64| amplitude(&x, |t| 430.0 * (k * t).exp_m1() / k + shift * t);
         let carrier = at(0.0);
         for shift in [-1510.0, -1500.0, -1490.0, 1490.0, 1500.0, 1510.0] {
-            println!("bend {name} {shift:+} Hz {:.1} dBc", 20.0*(at(shift)/carrier).log10());
+            println!("bend {name} {shift:+} Hz {:.1} dBc", 20.0 * (at(shift) / carrier).log10());
         }
     }
 }
@@ -143,10 +153,14 @@ fn transition(from: f32, to: f32, legato: bool) {
     let x = hear(&mut g, 1440);
     let strings = (0..g.strings_total()).filter(|i| g.held_by(*i).is_some()).count();
     let top = band_power(&x, RATE, 512, 128, &[(3000.0, 8000.0)]);
-    println!("{from}->{to} legato={legato}: {strings} strings, 30 ms RMS {:.4}, attack 3-8 kHz {:.1} dB", rms(&x), 10.0*top.iter().sum::<f32>().log10());
+    println!(
+        "{from}->{to} legato={legato}: {strings} strings, 30 ms RMS {:.4}, attack 3-8 kHz {:.1} dB",
+        rms(&x),
+        10.0 * top.iter().sum::<f32>().log10()
+    );
 }
 
-// The same two notes in either order, immediately after a high position.
+// The same two notes in either order, approached from fret four.
 fn chord() {
     for order in [[34.0, 35.0], [35.0, 34.0]] {
         let mut g = Guitar::for_node(RATE, PATCH, dsp::hz(30.0), 7, 8);
@@ -189,7 +203,7 @@ fn main() {
     }
     let open = stiffness(110.0);
     let stopped = stiffness(220.0);
-    println!("B ratio octave/open {:.2}", stopped/open);
+    println!("B ratio octave/open {:.2}", stopped / open);
     for legato in [false, true] {
         transition(46.25, 49.0, legato);
         transition(49.0, 46.25, legato);
