@@ -2070,3 +2070,507 @@ fn a_play_does_not_sound_the_drum_after_its_slice_at_a_join() {
         joins.len()
     );
 }
+
+/// Count a multiset of (when, how long, what), not just its size: two
+/// copies of one note cannot make good a silently discarded second note.
+fn check_assignment<G: Group>(s: &Score<G>, band: crate::band::Band, own: bool) {
+    use crate::line::Line;
+    let (new, reports) = s.given_to(&band).unwrap();
+    assert_eq!((new.clone(), reports.clone()), s.given_to(&band).unwrap());
+    assert_eq!(s.parts().len(), reports.len());
+    let bpm = s.chart.bpm.get();
+    assert_eq!(s.chart, new.chart);
+    let mut want = Vec::new();
+    let mut got = Vec::new();
+    for (before, report) in s.parts().iter().zip(reports) {
+        assert_eq!(before.0, report.name);
+        if own {
+            assert!(report.missed.is_empty(), "{report:?}");
+            assert!(
+                report
+                    .voices
+                    .iter()
+                    .all(|v| v.as_ref().unwrap().octaves == 0)
+            );
+        }
+        let mut missed = std::collections::BTreeSet::new();
+        for (i, _) in &report.missed {
+            assert!(*i < report.given && missed.insert(*i));
+        }
+        match before.2.line(bpm).unwrap() {
+            Line::Notes(_, voices) => {
+                assert_eq!(voices.len(), report.voices.len());
+                let mut i = 0;
+                for (voice, seat) in voices.iter().zip(&report.voices) {
+                    for n in voice {
+                        if !missed.contains(&i) {
+                            let seat = seat.as_ref().unwrap();
+                            let shift = (seat.octaves * 12) as f32;
+                            want.push((seat.part, n.at, n.len, (n.v.pitch + shift).to_bits()));
+                        }
+                        i += 1;
+                    }
+                }
+                assert_eq!(i, report.given);
+            }
+            Line::Drums(a) => {
+                assert_eq!(a.len(), report.given);
+                assert!(missed.is_empty());
+                let after = new.parts().iter().find(|p| p.0 == report.name).unwrap();
+                assert_eq!(Line::Drums(a), after.2.line(bpm).unwrap());
+            }
+        }
+    }
+    for (name, _, part) in new.parts() {
+        if let Line::Notes(_, voices) = part.line(bpm).unwrap() {
+            got.extend(
+                voices
+                    .iter()
+                    .flatten()
+                    .map(|n| (*name, n.at, n.len, n.v.pitch.to_bits())),
+            );
+        }
+    }
+    want.sort();
+    got.sort();
+    assert_eq!(want, got);
+}
+
+fn own_players<G: Group>(s: &Score<G>) -> crate::band::Band {
+    use instruments::node;
+    let kit = s
+        .parts()
+        .iter()
+        .find_map(|(_, _, p)| match p {
+            Part::Kit(k) => Some(k.preset),
+            _ => None,
+        })
+        .unwrap();
+    let mut band = crate::band::Band::new(kit);
+    for (_, _, part) in s.parts() {
+        let role = part.line(s.chart.bpm.get()).unwrap().role();
+        band = match part {
+            Part::Guitars(g) => band.guitar(role, "strings", g.guitar, g.takes),
+            Part::Pads(p) => band.pad(role, "pad", p.setting),
+            Part::Wobble(w) => band.listed(
+                role,
+                "wobble",
+                node::Wobble::new(w.preset),
+                Some(node::Wobble::PITCH),
+            ),
+            Part::Kit(k) => {
+                assert_eq!(k.preset, kit);
+                band
+            }
+            _ => panic!("no player for this part"),
+        };
+    }
+    band
+}
+
+#[test]
+fn a_line_back_to_its_player_keeps_every_pitch_and_time() {
+    for seed in 1..=8 {
+        let a = thall(&Takes::of(seed), &ThallSettings::default()).unwrap();
+        check_assignment(&a, own_players(&a), true);
+        let b = dubstep(&Takes::of(seed), &DubSettings::default()).unwrap();
+        check_assignment(&b, own_players(&b), true);
+    }
+}
+
+#[test]
+fn every_note_is_given_or_reported_even_on_a_single_voice() {
+    use instruments::{Kind as Role, node};
+    for seed in 1..=6 {
+        let s = thall(&Takes::of(seed), &ThallSettings::default()).unwrap();
+        let mut band = crate::band::Band::new(node::kit::TR909);
+        for role in [Role::Chords, Role::Bass, Role::Lead, Role::Pad] {
+            band = band.listed(
+                role,
+                "wobble",
+                node::Wobble::new(node::wobble::GROWL),
+                Some(node::Wobble::PITCH),
+            );
+        }
+        check_assignment(&s, band, false);
+    }
+}
+
+#[test]
+fn held_voices_stay_put_and_released_voices_take_the_next_chord_from_below() {
+    use crate::form::Placed;
+    use crate::line::{Intent, Line, Note};
+    use crate::score::Vel;
+    use instruments::Kind;
+    let note = |at, length, pitch| Placed {
+        at: Q::bars(at),
+        len: Q::bars(length),
+        v: Note {
+            pitch,
+            vel: Vel::pct::<90>(),
+            intent: Intent::default(),
+        },
+    };
+    let held = note(0, 2, 48.0);
+    let high = note(0, 1, 55.0);
+    let low = note(1, 1, 40.0);
+    let back = note(2, 1, 36.0);
+    let source = vec![high.clone(), back.clone(), held.clone(), low.clone()];
+    let Line::Notes(_, voices) = Line::pitched(Kind::Chords, source).unwrap() else {
+        panic!()
+    };
+    assert_eq!(voices, vec![vec![held, back], vec![high, low]]);
+}
+
+#[test]
+fn a_full_seat_spills_whole_voices_before_refusing_any() {
+    use crate::band::{Band, Reason};
+    use instruments::{Kind as Role, node};
+    let s = thall(&Takes::of(1), &ThallSettings::default()).unwrap();
+    let mut band = Band::new(node::kit::TR909);
+    for role in [Role::Chords, Role::Bass, Role::Lead, Role::Pad] {
+        band = band.listed(
+            role,
+            "one",
+            node::Wobble::new(node::wobble::GROWL),
+            Some(node::Wobble::PITCH),
+        );
+    }
+    let (_, reports) = s.given_to(&band).unwrap();
+    let report = reports.iter().find(|p| p.role == Role::Chords).unwrap();
+    assert!(report.missed.iter().any(|(_, r)| *r == Reason::NoSeat));
+    let band = band.pad(Role::Chords, "upper", node::pad::DARK.pad);
+    let (new, reports) = s.given_to(&band).unwrap();
+    let report = reports.iter().find(|p| p.role == Role::Chords).unwrap();
+    assert!(report.missed.is_empty());
+    assert_eq!(report.voices[0].as_ref().unwrap().seat, "one");
+    assert!(report.voices.len() > 1);
+    assert!(
+        report
+            .voices
+            .iter()
+            .skip(1)
+            .all(|v| v.as_ref().unwrap().seat == "upper")
+    );
+    lower(&new).unwrap();
+    check_assignment(&s, band, false);
+}
+
+#[test]
+fn one_seat_can_move_voices_in_opposite_octaves_but_never_split_one() {
+    use crate::band::{Band, Reason};
+    use crate::form::Placed;
+    use crate::score::{Out, Pads, Pitch, Strip, Swelled, Vel};
+    use instruments::{Kind as Role, node};
+    let original = dubstep(&Takes::of(1), &DubSettings::default()).unwrap();
+    let mut s = Score::<DubGroup>::new(original.chart, &[]);
+    let mut notes = Vec::new();
+    for (bar, low, high) in [(0, 12, 115), (1, 24, 103)] {
+        for pitch in [low, high] {
+            notes.push(Placed {
+                at: Q::bars(bar),
+                len: Q::BAR,
+                v: Swelled {
+                    pitch: Pitch::new(pitch).unwrap(),
+                    vel: Vel::pct::<75>(),
+                },
+            });
+        }
+    }
+    s.pads(
+        "pair",
+        &[],
+        Pads {
+            setting: node::pad::DARK.pad,
+            notes,
+            out: Out::Strip(Strip::plain(fx::desk::Track::PLAIN)),
+        },
+    ).unwrap();
+    let empty = Band::new(node::kit::TIGHT);
+    let (_, reports) = s.given_to(&empty).unwrap();
+    assert_eq!(reports[0].missed.len(), 4);
+    assert!(reports[0].missed.iter().all(|(_, why)| *why == Reason::NoSeat));
+    let band = empty.listed(Role::Pad, "keys", node::Grand::new(), None);
+    let (_, reports) = s.given_to(&band).unwrap();
+    let seats = &reports[0].voices;
+    assert_eq!(seats[0].as_ref().unwrap().octaves, 1);
+    assert_eq!(seats[1].as_ref().unwrap().octaves, -1);
+    assert!(reports[0].missed.is_empty());
+    check_assignment(&s, band, false);
+}
+
+/// Every acoustic kit part written by `thall` across all five styles, seeds
+/// and settings corners is played by one human drummer: one `Part::Kit` (so
+/// kicks and snare share the kit's air), playable with zero dropped strokes
+/// and zero body-audit faults, with living velocity variation and micro-timing
+/// (not grid-quantized flat hits), and same-run deterministic.
+#[test]
+fn thall_acoustic_kit_is_played_by_a_body() {
+    use crate::body::{Clock, Drummer, Stroke as BodyStroke};
+    use crate::settings::Unit;
+    use crate::thall::Style as ThallStyle;
+    use instruments::node::{Kit, KitAir};
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let styles = [
+        ThallStyle::Thall,
+        ThallStyle::Black,
+        ThallStyle::Deathcore,
+        ThallStyle::Melodeath,
+        ThallStyle::Doom,
+    ];
+    let corners = [
+        (Unit::half(), Unit::half(), TempoBand::Drawn),
+        (Unit::new(1.0).unwrap(), Unit::new(1.0).unwrap(), TempoBand::Drawn),
+        (Unit::new(0.0).unwrap(), Unit::new(0.0).unwrap(), TempoBand::Slow),
+        (Unit::new(1.0).unwrap(), Unit::new(1.0).unwrap(), TempoBand::Etude),
+    ];
+    for style in styles {
+        for seed in 1..=4u64 {
+            for (ci, &(density, chaos, tempo)) in corners.iter().enumerate() {
+                // Only check Slow/Etude tempo overrides on Style::Thall (other
+                // styles draw their own tempo band).
+                if ci >= 2 && style != ThallStyle::Thall {
+                    continue;
+                }
+                let set = ThallSettings {
+                    style,
+                    density,
+                    chaos,
+                    tempo,
+                };
+                let t = Takes::of(seed);
+                let score = thall(&t, &set).unwrap();
+                assert_eq!(score, thall(&t, &set).unwrap(), "{style:?} seed {seed}");
+
+                let kits: Vec<_> = score
+                    .parts()
+                    .iter()
+                    .filter_map(|(_, _, p)| match p {
+                        Part::Kit(k) => Some(k.as_ref()),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(kits.len(), 1, "{style:?} seed {seed}: expected one acoustic kit");
+                let kit = kits[0];
+                assert!(
+                    KitAir::of(&Kit::new(kit.preset)).shares(),
+                    "{style:?} seed {seed}: acoustic preset must share air"
+                );
+                assert!(!kit.notes.is_empty(), "{style:?} seed {seed}: empty kit");
+
+                // Every note stays inside [0, end) and carries human micro-timing.
+                let mut off_grid = 0usize;
+                let mut by_drum: BTreeMap<u8, BTreeSet<i32>> = BTreeMap::new();
+                let mut strokes = Vec::with_capacity(kit.notes.len());
+                for n in &kit.notes {
+                    assert!(
+                        n.at >= Q::ZERO && n.at < score.chart.end,
+                        "{style:?} seed {seed}: stroke out of bounds at {:?}",
+                        n.at
+                    );
+                    let f16 = n.at.to_f64() * 16.0;
+                    if (f16 - f16.round()).abs() > 1e-4 {
+                        off_grid += 1;
+                    }
+                    by_drum
+                        .entry(n.v.drum as u8)
+                        .or_default()
+                        .insert((n.v.vel.get() * 10_000.0).round() as i32);
+                    strokes.push(BodyStroke {
+                        step: f16.floor() as i64,
+                        piece: n.v.drum,
+                        loud: f64::from(n.v.vel.get()),
+                        late: 0,
+                    });
+                }
+                assert!(
+                    off_grid > 0,
+                    "{style:?} seed {seed}: acoustic kit strokes are rigidly quantized"
+                );
+                for (drum, vels) in &by_drum {
+                    let count = kit.notes.iter().filter(|n| n.v.drum as u8 == *drum).count();
+                    if count >= 6 {
+                        assert!(
+                            vels.len() > 1,
+                            "{style:?} seed {seed}: drum {drum} has flat velocity across {count} hits"
+                        );
+                    }
+                }
+
+                let drummer = Drummer {
+                    double: true,
+                    gravity: style == ThallStyle::Black,
+                    ..Drummer::new(seed)
+                }
+                .plain();
+                let perf = drummer.perform(&strokes, Clock::straight(score.chart.bpm.get()));
+                assert!(
+                    perf.dropped.is_empty(),
+                    "{style:?} seed {seed} corner {ci} ({} bpm): dropped {} strokes: {:?}",
+                    score.chart.bpm.get(),
+                    perf.dropped.len(),
+                    perf.dropped.first()
+                );
+                let faults = perf.audit(&drummer);
+                assert_eq!(
+                    faults.total(),
+                    0,
+                    "{style:?} seed {seed} corner {ci}: body audit faults {faults:?}"
+                );
+            }
+        }
+    }
+}
+
+/// Acoustic `Part::Kit` parts lower through `KitAir` (so a lone kick excites
+/// sympathetic snare-wire buzz on the snare strip), while drum-machine kits
+/// (`TR808`/`TR909` in dubstep and trap) lower without `KitAir` and stay dry.
+#[test]
+fn acoustic_kit_parts_stand_in_kit_air_and_machines_do_not() {
+    use crate::dubstep::Style as DubStyle;
+    use crate::form::{Line, Placed};
+    use crate::score::{Bpm, Chart, Desk, GroupStrip, Kit as ScoreKit, KitStrips, Struck, Vel};
+    use crate::thall::Style as ThallStyle;
+    use crate::trap::Style as TrapStyle;
+    use dsp::MasterSettings;
+    use fx::desk::{Space, Track};
+    use instruments::node::{KitAir, kit};
+    use std::any::TypeId;
+
+    let air_nodes = |song: &song::Song| -> usize {
+        song.graph()
+            .nodes
+            .iter()
+            .filter(|n| n.ident.kind == TypeId::of::<KitAir>())
+            .count()
+    };
+
+    for style in [ThallStyle::Thall, ThallStyle::Black] {
+        let s = thall(
+            &Takes::of(1),
+            &ThallSettings {
+                style,
+                ..ThallSettings::default()
+            },
+        )
+        .unwrap();
+        let song = lower(&s).unwrap();
+        assert_eq!(
+            air_nodes(&song),
+            1,
+            "thall {style:?} must lower its acoustic kit through KitAir"
+        );
+    }
+    for style in [DubStyle::Brostep, DubStyle::Deep] {
+        let s = dubstep(
+            &Takes::of(1),
+            &DubSettings {
+                style,
+                ..DubSettings::default()
+            },
+        )
+        .unwrap();
+        let song = lower(&s).unwrap();
+        assert_eq!(
+            air_nodes(&song),
+            0,
+            "dubstep {style:?} machine kit must not add KitAir"
+        );
+    }
+    for style in [TrapStyle::Atlanta, TrapStyle::Rage] {
+        let s = trap(
+            &Takes::of(1),
+            &TrapSettings {
+                style,
+                ..TrapSettings::default()
+            },
+        )
+        .unwrap();
+        let song = lower(&s).unwrap();
+        assert_eq!(
+            air_nodes(&song),
+            0,
+            "trap {style:?} machine kit must not add KitAir"
+        );
+    }
+
+    // Physical coupling check: a lone kick with the kick strip muted (-90 dB)
+    // and snare strip open (0 dB, no room) must excite sympathetic snare-wire
+    // energy on acoustic presets (TIGHT, STAGE) and stay orders of magnitude
+    // quieter on drum-machine presets (TR909, TR808).
+    let lone_kick_snare_peak = |preset: kit::KitPreset| -> f32 {
+        let chart = Chart {
+            bpm: Bpm::whole(120).unwrap(),
+            end: Q::BAR,
+            key: 40,
+            sections: Vec::new(),
+            desk: Desk {
+                master: MasterSettings::BAND,
+                space: Space {
+                    decay: 1.0,
+                    size: 1.0,
+                    damp: 0.5,
+                    predelay: 0.01,
+                    echo: 0.25,
+                    feedback: 0.0,
+                    echo_low: 400.0,
+                },
+                stage: None,
+                room_low_cut: None,
+                echo_return: Line::new(),
+                room_return: Line::new(),
+                room_decay: Line::new(),
+                level: Line::new(),
+            },
+        };
+        let mut score: Score<ThallGroup> = Score::new(chart, &[]);
+        let muted = GroupStrip::plain(Track {
+            level: -90.0,
+            ..Track::PLAIN
+        });
+        let open = GroupStrip::plain(Track::PLAIN);
+        score
+            .kit(
+                "kit",
+                &[],
+                ScoreKit {
+                    preset,
+                    notes: vec![Placed {
+                        at: Q::ZERO,
+                        len: Q::sixteenths(1),
+                        v: Struck {
+                            drum: Drum::Kick,
+                            vel: Vel::new(1.0).unwrap(),
+                            tune: 0.0,
+                            roll: None,
+                        },
+                    }],
+                    groups: KitStrips {
+                        kick: muted.clone(),
+                        snare: open,
+                        hats: muted.clone(),
+                        toms: muted.clone(),
+                        cymbals: muted.clone(),
+                        hands: muted,
+                    },
+                },
+            )
+            .unwrap();
+        let audio = measure::render(&score, 0.0).unwrap();
+        audio.iter().fold(0.0f32, |m, &x| m.max(x.abs()))
+    };
+
+    let tight = lone_kick_snare_peak(kit::TIGHT);
+    let stage = lone_kick_snare_peak(kit::STAGE);
+    let tr909 = lone_kick_snare_peak(kit::TR909);
+    let tr808 = lone_kick_snare_peak(kit::TR808);
+    assert!(
+        tight > 5e-4 && stage > 5e-4,
+        "acoustic kits should excite snare wires on a lone kick: tight={tight}, stage={stage}"
+    );
+    assert!(
+        tight > tr909 * 10.0 && stage > tr808 * 10.0,
+        "machine kits must not share snare-wire buzz: tight={tight}, stage={stage}, 909={tr909}, 808={tr808}"
+    );
+}
