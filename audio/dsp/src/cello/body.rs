@@ -27,31 +27,54 @@ pub const STRINGS: usize = 4;
 /// Microphones.
 pub const EARS: usize = 2;
 
+/// Bridge lever arm per string: `pull[k][s] = 1.0 + rock[k] * ARM[s]`.
+const ARM: [f64; STRINGS] = [-1.5, -0.5, 0.5, 1.5];
+
+/// Four resonant plate/air modes packed in AoSoA-4 layout for SIMD
+/// auto-vectorization with zero `unsafe`. Because every mode's bridge
+/// coupling is rank-2 (`1 + rock * ARM[s]`), both string-force projection
+/// and held-state readback reduce to two scalars (`sum` and `tilt`) in
+/// one fused pass.
+#[derive(Clone, Copy)]
+#[repr(C, align(32))]
+struct Mode4 {
+    b: [f64; 4],
+    a1: [f64; 4],
+    a2: [f64; 4],
+    rock: [f64; 4],
+    air0: [f64; 4],
+    air1: [f64; 4],
+    s1: [f64; 4],
+    s2: [f64; 4],
+}
+
+impl Mode4 {
+    const ZERO: Mode4 = Mode4 {
+        b: [0.0; 4],
+        a1: [0.0; 4],
+        a2: [0.0; 4],
+        rock: [0.0; 4],
+        air0: [0.0; 4],
+        air1: [0.0; 4],
+        s1: [0.0; 4],
+        s2: [0.0; 4],
+    };
+}
+
 /// The body: its modes, driven at the bridge by four strings.
 #[derive(Clone)]
 pub struct Body {
-    /// Each mode as a filter from force to velocity: y = b x + s1.
-    b: Vec<f64>,
-    a1: Vec<f64>,
-    a2: Vec<f64>,
-    s1: Vec<f64>,
-    s2: Vec<f64>,
-    /// How each string's place on the bridge moves each mode, and how
-    /// each mode reaches each microphone.
-    pull: Vec<[f64; STRINGS]>,
-    air: Vec<[f64; EARS]>,
-    /// (1 + G Z)^-1 and G Z: what gives the bridge's motion under each
-    /// string from what the modes hold and what the strings bring, at
-    /// once, G what a force moves the bridge by within a sample.
+    groups: Vec<Mode4>,
+    count: usize,
+    /// Cached `sum_k s1[k]` and `sum_k rock[k] * s1[k]` from the previous
+    /// sample, giving `held[s] = h_sum + ARM[s] * h_tilt` in O(1).
+    h_sum: f64,
+    h_tilt: f64,
+    /// `(1 + G Z)^-1` and `G Z`: instantaneous bridge admittance solve.
     solve: [[f64; STRINGS]; STRINGS],
     gz: [[f64; STRINGS]; STRINGS],
     z: [f64; STRINGS],
-    /// What lies between the modes and a microphone, for each: the air
-    /// (a body small beside the wavelength moves it by how fast its motion
-    /// changes, one as large as the wavelength by its motion: a high-pass
-    /// at the pitch whose wavelength is the body's size), and the bridge
-    /// (which passes on less and less above its own resonance, and a
-    /// little more just at it: the bridge hill).
+    /// Air radiation high-pass and bridge-hill low-pass per microphone.
     last: [f64; EARS],
     air_state: [f64; EARS],
     air_a: f64,
@@ -74,26 +97,25 @@ impl Body {
         let (from, to, bridge) = (wood.from, wood.to, wood.bridge);
         let mut draw = White::new(seed ^ 0x9e37_79b9);
         let mut one = move || f64::from(draw.sample());
-        let mut modes: Vec<(f64, f64, f64, f64)> = wood.signature.to_vec();
+        let mut raw: Vec<(f64, f64, f64, f64)> = wood.signature.to_vec();
         let mut hz = from;
         while hz < to.min(0.45 * rate) {
             // (How far to the next: never quite regular, never touching.)
             let through = ((hz - from) / (to - from)).clamp(0.0, 1.0);
             let q = wood.sharp.0 + (wood.sharp.1 - wood.sharp.0) * through;
             let wide = (hz / wood.many).max(1.0);
-            let ready = wide * wood.ready * (1.0 + 0.6 * one()).max(0.1) / (1.0 + (hz / bridge).powi(4)).min(1.0 / 0.05);
-            modes.push((hz, q, ready, wide.sqrt()));
+            let ready = wide * wood.ready * (1.0 + 0.6 * one()).max(0.1)
+                / (1.0 + (hz / bridge).powi(4)).min(1.0 / 0.05);
+            raw.push((hz, q, ready, wide.sqrt()));
             hz += wide * wood.apart * (1.0 + 0.7 * one()).max(0.25);
         }
-        let n = modes.len();
+        let n = raw.len();
+        let n_groups = n.div_ceil(4);
         let mut body = Body {
-            b: Vec::with_capacity(n),
-            a1: Vec::with_capacity(n),
-            a2: Vec::with_capacity(n),
-            s1: vec![0.0; n],
-            s2: vec![0.0; n],
-            pull: Vec::with_capacity(n),
-            air: Vec::with_capacity(n),
+            groups: vec![Mode4::ZERO; n_groups],
+            count: n,
+            h_sum: 0.0,
+            h_tilt: 0.0,
             solve: [[0.0; STRINGS]; STRINGS],
             gz: [[0.0; STRINGS]; STRINGS],
             z: z.map(f64::from),
@@ -105,36 +127,15 @@ impl Body {
             scale: 1.0,
             follow: 0.0,
         };
-        for (k, (hz, q, ready, breath)) in modes.into_iter().enumerate() {
+        let mut g = [[0.0; STRINGS]; STRINGS];
+        for (k, (hz, q, ready, breath)) in raw.into_iter().enumerate() {
             let w = TAU * hz / rate;
             let alpha = w.sin() / (2.0 * q);
-            // (A mode's velocity for a force: ready s / (s² + s w / q + w²),
-            // at its top ready q / w.)
             let top = ready * q / (TAU * hz);
-            body.b.push(top * alpha / (1.0 + alpha));
-            body.a1.push(-2.0 * w.cos() / (1.0 + alpha));
-            body.a2.push((1.0 - alpha) / (1.0 + alpha));
-            // The bridge moves a mode by going side to side and by rocking:
-            // the low modes mostly the first, the drawn ones either, so the
-            // strings on its two feet do not move them alike.
+            let b = top * alpha / (1.0 + alpha);
+            let a1 = -2.0 * w.cos() / (1.0 + alpha);
+            let a2 = (1.0 - alpha) / (1.0 + alpha);
             let rock = if k < wood.signature.len() { 0.15 } else { 0.6 } * one();
-            let mut pull = [0.0; STRINGS];
-            for (s, p) in pull.iter_mut().enumerate() {
-                *p = 1.0 + rock * (s as f64 - 1.5);
-            }
-            body.pull.push(pull);
-            // The air: all round the same for a low mode, in lobes for a
-            // high one. A source small beside the wavelength moves air by
-            // how fast its motion changes (so more for each hertz); one as
-            // large as the wavelength, by its motion itself. A cello is as
-            // large as the wavelength from about 400 Hz ([`Wood::large`]).
-            // (A mode moves as far as the bridge moves it, and the bridge
-            // moves as the mode does at the bridge: the same readiness
-            // both ways. What is kept is the two together, so the mode's
-            // own motion is that over one of them; and what the bridge
-            // keeps from a mode above its own resonance it keeps once on
-            // the way in, which the microphones' filter does for every
-            // pitch at once.)
             let lobed = (hz / wood.lobed).powi(2) / (1.0 + (hz / wood.lobed).powi(2));
             let passed = (1.0 + (hz / bridge).powi(4)).min(1.0 / 0.05);
             let level = breath * passed / (ready * passed).sqrt();
@@ -145,13 +146,23 @@ impl Body {
                 let lobe = sign * (0.4 + 0.6 * (0.6 * same + 0.8 * own).abs());
                 *a = level * ((1.0 - lobed) + lobed * lobe * if own < -0.5 { -1.0 } else { 1.0 });
             }
-            body.air.push(air);
-        }
-        // What a force on one string's place moves another's by, at once.
-        let mut g = [[0.0; STRINGS]; STRINGS];
-        for (pull, b) in body.pull.iter().zip(&body.b) {
-            for (row, ps) in g.iter_mut().zip(pull) {
-                for (cell, pt) in row.iter_mut().zip(pull) {
+            if let Some(blk) = body.groups.get_mut(k / 4) {
+                let lane = k % 4;
+                if let Some(dst) = blk.b.get_mut(lane) { *dst = b; }
+                if let Some(dst) = blk.a1.get_mut(lane) { *dst = a1; }
+                if let Some(dst) = blk.a2.get_mut(lane) { *dst = a2; }
+                if let Some(dst) = blk.rock.get_mut(lane) { *dst = rock; }
+                if let Some(dst) = blk.air0.get_mut(lane) { *dst = air[0]; }
+                if let Some(dst) = blk.air1.get_mut(lane) { *dst = air[1]; }
+            }
+            let pull = [
+                1.0 + rock * ARM[0],
+                1.0 + rock * ARM[1],
+                1.0 + rock * ARM[2],
+                1.0 + rock * ARM[3],
+            ];
+            for (row, ps) in g.iter_mut().zip(&pull) {
+                for (cell, pt) in row.iter_mut().zip(&pull) {
                     *cell += ps * pt * b;
                 }
             }
@@ -174,50 +185,110 @@ impl Body {
     /// bridge, m/s). How the bridge moves under each string (m/s), and
     /// what the microphones hear.
     pub fn run(&mut self, arriving: [f32; STRINGS]) -> ([f32; STRINGS], [f32; EARS]) {
-        // What the modes hold, at each string's place.
-        let mut held = [0.0f64; STRINGS];
-        for (pull, s1) in self.pull.iter().zip(&self.s1) {
-            for (h, p) in held.iter_mut().zip(pull) {
-                *h += p * s1;
-            }
+        // Fast path when body and all arriving waves are completely at rest.
+        if self.follow == 0.0
+            && arriving == [0.0; STRINGS]
+            && self.last == [0.0; EARS]
+            && self.air_state == [0.0; EARS]
+        {
+            return ([0.0; STRINGS], [0.0; EARS]);
         }
+        // Reconstruct `held[s] = h_sum + ARM[s] * h_tilt` in O(1).
+        let mut right = [
+            self.h_sum + ARM[0] * self.h_tilt,
+            self.h_sum + ARM[1] * self.h_tilt,
+            self.h_sum + ARM[2] * self.h_tilt,
+            self.h_sum + ARM[3] * self.h_tilt,
+        ];
         // (1 + G Z) v = held + 2 G Z u.
-        let u = arriving.map(f64::from);
-        let mut right = held;
-        for (r, row) in right.iter_mut().zip(&self.gz) {
-            for (cell, us) in row.iter().zip(&u) {
-                *r += 2.0 * cell * us;
-            }
+        let [u0, u1, u2, u3] = [
+            f64::from(arriving[0]),
+            f64::from(arriving[1]),
+            f64::from(arriving[2]),
+            f64::from(arriving[3]),
+        ];
+        for (r, &[g0, g1, g2, g3]) in right.iter_mut().zip(&self.gz) {
+            *r += 2.0 * (g0 * u0 + g1 * u1 + g2 * u2 + g3 * u3);
         }
+        let [r0, r1, r2, r3] = right;
         let mut bridge = [0.0f64; STRINGS];
-        for (v, row) in bridge.iter_mut().zip(&self.solve) {
-            for (cell, r) in row.iter().zip(&right) {
-                *v += cell * r;
-            }
+        for (v, &[s0, s1, s2, s3]) in bridge.iter_mut().zip(&self.solve) {
+            *v = s0 * r0 + s1 * r1 + s2 * r2 + s3 * r3;
         }
-        let mut force = [0.0f64; STRINGS];
-        for (((f, z), us), v) in force.iter_mut().zip(&self.z).zip(&u).zip(&bridge) {
-            *f = z * (2.0 * us - v);
+        let f0 = self.z[0] * (2.0 * u0 - bridge[0]);
+        let f1 = self.z[1] * (2.0 * u1 - bridge[1]);
+        let f2 = self.z[2] * (2.0 * u2 - bridge[2]);
+        let f3 = self.z[3] * (2.0 * u3 - bridge[3]);
+        // Project 4 string forces onto the rank-2 bridge coupling basis.
+        let f_sum = f0 + f1 + f2 + f3;
+        let f_tilt = ARM[0] * f0 + ARM[1] * f1 + ARM[2] * f2 + ARM[3] * f3;
+
+        let (mut sum0_0, mut sum0_1, mut sum0_2, mut sum0_3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        let (mut sum1_0, mut sum1_1, mut sum1_2, mut sum1_3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        let (mut hs0, mut hs1, mut hs2, mut hs3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        let (mut ht0, mut ht1, mut ht2, mut ht3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        let (mut ld0, mut ld1, mut ld2, mut ld3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        for g in &mut self.groups {
+            let [b0, b1, b2, b3] = g.b;
+            let [a10, a11, a12, a13] = g.a1;
+            let [a20, a21, a22, a23] = g.a2;
+            let [r0, r1, r2, r3] = g.rock;
+            let [e00, e01, e02, e03] = g.air0;
+            let [e10, e11, e12, e13] = g.air1;
+            let [p10, p11, p12, p13] = g.s1;
+            let [p20, p21, p22, p23] = g.s2;
+
+            let bx0 = b0 * (f_sum + r0 * f_tilt);
+            let bx1 = b1 * (f_sum + r1 * f_tilt);
+            let bx2 = b2 * (f_sum + r2 * f_tilt);
+            let bx3 = b3 * (f_sum + r3 * f_tilt);
+
+            let y0 = bx0 + p10;
+            let y1 = bx1 + p11;
+            let y2 = bx2 + p12;
+            let y3 = bx3 + p13;
+
+            let n10 = p20 - a10 * y0;
+            let n11 = p21 - a11 * y1;
+            let n12 = p22 - a12 * y2;
+            let n13 = p23 - a13 * y3;
+
+            g.s1 = [n10, n11, n12, n13];
+            g.s2 = [
+                -bx0 - a20 * y0,
+                -bx1 - a21 * y1,
+                -bx2 - a22 * y2,
+                -bx3 - a23 * y3,
+            ];
+
+            sum0_0 += e00 * y0;
+            sum0_1 += e01 * y1;
+            sum0_2 += e02 * y2;
+            sum0_3 += e03 * y3;
+            sum1_0 += e10 * y0;
+            sum1_1 += e11 * y1;
+            sum1_2 += e12 * y2;
+            sum1_3 += e13 * y3;
+            hs0 += n10;
+            hs1 += n11;
+            hs2 += n12;
+            hs3 += n13;
+            ht0 += r0 * n10;
+            ht1 += r1 * n11;
+            ht2 += r2 * n12;
+            ht3 += r3 * n13;
+            ld0 = ld0.max(y0.abs());
+            ld1 = ld1.max(y1.abs());
+            ld2 = ld2.max(y2.abs());
+            ld3 = ld3.max(y3.abs());
         }
-        let mut sums = [0.0f64; EARS];
-        let modes = (self.b.iter().zip(&self.a1).zip(&self.a2))
-            .zip(self.s1.iter_mut().zip(self.s2.iter_mut()))
-            .zip(self.pull.iter().zip(&self.air));
-        let mut loud = 0.0f64;
-        for ((((b, a1), a2), (s1, s2)), (pull, air)) in modes {
-            let mut x = 0.0;
-            for (p, f) in pull.iter().zip(&force) {
-                x += p * f;
-            }
-            let y = b * x + *s1;
-            *s1 = *s2 - a1 * y;
-            *s2 = -b * x - a2 * y;
-            for (sum, a) in sums.iter_mut().zip(air) {
-                *sum += a * y;
-            }
-            loud = loud.max(y.abs());
-        }
-        self.follow = loud.max(self.follow * 0.9998);
+        let s0 = (sum0_0 + sum0_1) + (sum0_2 + sum0_3);
+        let s1 = (sum1_0 + sum1_1) + (sum1_2 + sum1_3);
+        self.h_sum = (hs0 + hs1) + (hs2 + hs3);
+        self.h_tilt = (ht0 + ht1) + (ht2 + ht3);
+        let peak = ld0.max(ld1).max(ld2.max(ld3));
+        self.follow = peak.max(self.follow * 0.9998);
+        let sums = [s0, s1];
         let mut heard = [0.0f32; EARS];
         let filters = (self.last.iter_mut().zip(&mut self.air_state)).zip(&mut self.hill);
         for ((h, sum), ((last, air), hill)) in heard.iter_mut().zip(&sums).zip(filters) {
@@ -229,7 +300,7 @@ impl Body {
             hill[1] = b2 * *air - a2 * y;
             *h = (self.scale * y) as f32;
         }
-        if !sums.iter().all(|s| s.is_finite()) {
+        if !s0.is_finite() || !s1.is_finite() {
             self.still();
             return ([0.0; STRINGS], [0.0; EARS]);
         }
@@ -243,8 +314,17 @@ impl Body {
         let (mut re, mut im) = (0.0f64, 0.0f64);
         let (c1, s1) = (w.cos(), -w.sin());
         let (c2, s2) = ((2.0 * w).cos(), -(2.0 * w).sin());
-        for (((b, a1), a2), pull) in self.b.iter().zip(&self.a1).zip(&self.a2).zip(&self.pull) {
-            let p = pull.get(string).copied().unwrap_or(0.0);
+        let arm = ARM.get(string).copied();
+        for k in 0..self.count {
+            let Some(blk) = self.groups.get(k / 4) else {
+                continue;
+            };
+            let lane = k % 4;
+            let b = blk.b.get(lane).copied().unwrap_or(0.0);
+            let a1 = blk.a1.get(lane).copied().unwrap_or(0.0);
+            let a2 = blk.a2.get(lane).copied().unwrap_or(0.0);
+            let rock = blk.rock.get(lane).copied().unwrap_or(0.0);
+            let p = arm.map_or(0.0, |a| 1.0 + rock * a);
             // b (1 - z^-2) / (1 + a1 z^-1 + a2 z^-2).
             let (nr, ni) = (b * (1.0 - c2), -b * s2);
             let (dr, di) = (1.0 + a1 * c1 + a2 * c2, a1 * s1 + a2 * s2);
@@ -261,8 +341,12 @@ impl Body {
     }
 
     pub fn still(&mut self) {
-        self.s1.fill(0.0);
-        self.s2.fill(0.0);
+        for g in &mut self.groups {
+            g.s1 = [0.0; 4];
+            g.s2 = [0.0; 4];
+        }
+        self.h_sum = 0.0;
+        self.h_tilt = 0.0;
         self.last = [0.0; EARS];
         self.air_state = [0.0; EARS];
         self.hill = [[0.0; 2]; EARS];
@@ -320,8 +404,12 @@ fn lowpass(f: f64, q: f64) -> [f64; 5] {
 
 impl crate::Restore for Body {
     fn restore(&mut self, made: &Body) {
-        self.s1.restore(&made.s1);
-        self.s2.restore(&made.s2);
+        for (dst, src) in self.groups.iter_mut().zip(&made.groups) {
+            dst.s1 = src.s1;
+            dst.s2 = src.s2;
+        }
+        self.h_sum = made.h_sum;
+        self.h_tilt = made.h_tilt;
         self.last = made.last;
         self.air_state = made.air_state;
         self.hill = made.hill;
