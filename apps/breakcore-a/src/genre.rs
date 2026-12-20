@@ -14,9 +14,15 @@ use pattern::lower::{self, RATE, Seen, Tapes};
 use pattern::score::{Edit, Fit, Mark, Part, Role, Score};
 use pattern::settings::{self, Kind, Length, Settings, Spec, Value};
 use pattern::thall::{self, ThallGroup, ThallSettings};
-use pattern::time::Refused;
-use pattern::tower::{self, Band, TowerLock, catalog, compose, genre::GenreSpec};
+use pattern::time::{Refused, refuse};
+use pattern::tower::{
+    self, Band, TowerLock, catalog, compose,
+    genre::{GenreSpec, ProductionLens},
+    lens::HybridMode,
+    styles,
+};
 use pattern::trap::{TrapGroup, TrapSettings, trap};
+use std::marker::PhantomData;
 
 /// Universal band choice available on every genre (in the picker, settings,
 /// and `--band` CLI flag). `Default` keeps the genre's own band; every other
@@ -90,16 +96,91 @@ impl BandChoice {
     }
 }
 
-/// Settings for tower catalog genres (`DungeonSynth`, `BlackMetal`, `Baroque`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct TowerSettings {
-    pub length: Length,
+const HYBRID_GENRES: &[&str] = &[
+    "none",
+    "trap",
+    "dubstep",
+    "thall",
+    "dungeon synth",
+    "black metal",
+    "baroque",
+    "breakcore",
+];
+
+pub trait CatalogProfile: Copy + Clone + std::fmt::Debug + PartialEq + Send + Sync + 'static {
+    const GENRE: &'static str;
+    const BASE: &'static GenreSpec;
+    const STYLES: &'static [&'static str];
 }
 
-impl Default for TowerSettings {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DungeonProfile;
+impl CatalogProfile for DungeonProfile {
+    const GENRE: &'static str = "dungeon synth";
+    const BASE: &'static GenreSpec = &catalog::DUNGEON_SYNTH;
+    const STYLES: &'static [&'static str] = &[
+        "auto",
+        "medieval",
+        "winter",
+        "comfy",
+        "kosmische",
+        "crypt",
+        "chiptune",
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BlackMetalProfile;
+impl CatalogProfile for BlackMetalProfile {
+    const GENRE: &'static str = "black metal";
+    const BASE: &'static GenreSpec = &catalog::BLACK_METAL;
+    const STYLES: &'static [&'static str] = &[
+        "auto",
+        "atmospheric",
+        "raw-lofi",
+        "symphonic",
+        "dsbm",
+        "blackgaze",
+        "warmetal",
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BaroqueProfile;
+impl CatalogProfile for BaroqueProfile {
+    const GENRE: &'static str = "baroque";
+    const BASE: &'static GenreSpec = &catalog::BAROQUE;
+    const STYLES: &'static [&'static str] = &[
+        "auto",
+        "fugue",
+        "concerto",
+        "toccata",
+        "sarabande",
+        "galant",
+    ];
+}
+
+/// Settings for tower catalog genres (`DungeonSynth`, `BlackMetal`, `Baroque`),
+/// exposing composable style lenses, cross-genre hybrids, and production space.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TowerSettings<P: CatalogProfile> {
+    pub length: Length,
+    pub style: usize,
+    pub hybrid: usize,
+    pub blend: HybridMode,
+    pub production: usize,
+    _profile: PhantomData<P>,
+}
+
+impl<P: CatalogProfile> Default for TowerSettings<P> {
     fn default() -> Self {
         Self {
             length: Length::new(170.0).unwrap_or_default(),
+            style: 0,
+            hybrid: 0,
+            blend: HybridMode::None,
+            production: 0,
+            _profile: PhantomData,
         }
     }
 }
@@ -107,22 +188,85 @@ impl Default for TowerSettings {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TowerField {
     Length,
+    Style,
+    Hybrid,
+    Blend,
+    Production,
 }
 
-impl Settings for TowerSettings {
+impl<P: CatalogProfile> Settings for TowerSettings<P> {
     type Field = TowerField;
-    const FIELDS: &'static [(TowerField, Spec)] =
-        &[(TowerField::Length, settings::length("tower.length"))];
+    const FIELDS: &'static [(TowerField, Spec)] = &[
+        (TowerField::Length, settings::length("tower.length")),
+        (
+            TowerField::Style,
+            Spec {
+                path: "tower.style",
+                group: "style",
+                says: "subgenre or dialect lens",
+                kind: Kind::Choice { names: P::STYLES },
+            },
+        ),
+        (
+            TowerField::Hybrid,
+            Spec {
+                path: "tower.hybrid",
+                group: "hybrid",
+                says: "partner tradition for cross-genre hybrid",
+                kind: Kind::Choice {
+                    names: HYBRID_GENRES,
+                },
+            },
+        ),
+        (
+            TowerField::Blend,
+            Spec {
+                path: "tower.blend",
+                group: "hybrid",
+                says: "which musical axes to cross with the hybrid partner",
+                kind: Kind::Choice {
+                    names: HybridMode::NAMES,
+                },
+            },
+        ),
+        (
+            TowerField::Production,
+            Spec {
+                path: "tower.production",
+                group: "space",
+                says: "room, tone, and section-automation aesthetic",
+                kind: Kind::Choice {
+                    names: ProductionLens::NAMES,
+                },
+            },
+        ),
+    ];
 
     fn get(&self, f: TowerField) -> Value {
         match f {
             TowerField::Length => Value::Number(self.length.seconds()),
+            TowerField::Style => Value::Choice(self.style),
+            TowerField::Hybrid => Value::Choice(self.hybrid),
+            TowerField::Blend => Value::Choice(self.blend as usize),
+            TowerField::Production => Value::Choice(self.production),
         }
     }
 
     fn set(&mut self, f: TowerField, v: Value) -> Result<(), Refused> {
-        match f {
-            TowerField::Length => self.length = settings::seconds(v)?,
+        match (f, v) {
+            (TowerField::Length, v) => self.length = settings::seconds(v)?,
+            (TowerField::Style, Value::Choice(i)) if i < P::STYLES.len() => self.style = i,
+            (TowerField::Hybrid, Value::Choice(i)) if i < HYBRID_GENRES.len() => self.hybrid = i,
+            (TowerField::Blend, Value::Choice(i)) => {
+                self.blend = HybridMode::ALL
+                    .get(i)
+                    .copied()
+                    .ok_or_else(|| Refused(format!("hybrid mode {i} out of range")))?;
+            }
+            (TowerField::Production, Value::Choice(i)) if i < ProductionLens::NAMES.len() => {
+                self.production = i;
+            }
+            _ => return refuse("setting value out of range"),
         }
         Ok(())
     }
@@ -138,39 +282,95 @@ fn mix_seed(seed: u64, take: u32) -> u64 {
     x ^ (x >> 31)
 }
 
-fn default_band(spec: &GenreSpec, seed: u64) -> Band {
-    spec.band.build_seeded(seed)
-}
-
-fn write_catalog(
-    spec: &GenreSpec,
+fn write_catalog<P: CatalogProfile>(
     t: &Takes<TowerLock>,
-    s: &TowerSettings,
+    s: &TowerSettings<P>,
 ) -> Result<Score<TowerLock>, Refused> {
     let seed = mix_seed(t.seed, t.take(TowerLock::All));
-    let band = default_band(spec, seed);
+    let style_choice = P::STYLES.get(s.style).copied().unwrap_or("auto");
+    let chosen_style = if style_choice == "auto" {
+        styles::auto_style_name(P::GENRE, seed)
+    } else {
+        style_choice
+    };
+
+    let explicit_hybrid = HYBRID_GENRES
+        .get(s.hybrid)
+        .copied()
+        .filter(|&name| name != "none");
+    let (hybrid_partner, hybrid_mode) = match (explicit_hybrid, s.blend) {
+        (Some(partner), HybridMode::None) => (Some(partner), HybridMode::HarmonyAndVoices),
+        (Some(partner), mode) => (Some(partner), mode),
+        (None, HybridMode::None) => (None, HybridMode::None),
+        (None, mode) => {
+            let partners: Vec<&'static str> = HYBRID_GENRES
+                .iter()
+                .copied()
+                .filter(|&name| name != "none" && name != P::GENRE)
+                .collect();
+            let idx = (mix_seed(seed, 0x517C) as usize) % partners.len().max(1);
+            let partner = partners.get(idx).copied();
+            (partner, mode)
+        }
+    };
+    let prod = if s.production == 0 {
+        None
+    } else {
+        ProductionLens::ALL.get(s.production - 1).copied()
+    };
+
+    let resolved = styles::resolve(
+        P::GENRE,
+        Some(style_choice),
+        hybrid_partner,
+        hybrid_mode,
+        prod,
+        seed,
+    )
+    .unwrap_or(*P::BASE);
+
+    let arr = compose::compose(&resolved, seed, Some(s.length.seconds() as f32))?;
+    let band = resolved.band.build_for(&arr.plan, seed);
     let band_name = band.name;
-    let (mut score, _) = compose::perform(spec, &band, seed, Some(s.length.seconds() as f32))?;
+    let form_sig: String = arr
+        .plan
+        .sections
+        .iter()
+        .map(|sec| sec.name)
+        .collect::<Vec<_>>()
+        .join("-");
+    let prod_name = resolved.band.production_for(seed).name();
+    let (mut score, _) = band.perform(&arr)?;
+    score.drew("world", chosen_style.to_owned());
+    score.drew("form", form_sig);
+    score.drew("scale", format!("{:?}", arr.plan.scale).to_lowercase());
+    score.drew("production", prod_name.to_owned());
     score.drew("band", band_name.to_owned());
+    if let Some(partner) = hybrid_partner {
+        score.drew("hybrid", format!("{partner} ({})", hybrid_mode.name()));
+    }
     Ok(score)
 }
 
 fn write_dungeon_synth(
     t: &Takes<TowerLock>,
-    s: &TowerSettings,
+    s: &TowerSettings<DungeonProfile>,
 ) -> Result<Score<TowerLock>, Refused> {
-    write_catalog(&catalog::DUNGEON_SYNTH, t, s)
+    write_catalog::<DungeonProfile>(t, s)
 }
 
 fn write_black_metal(
     t: &Takes<TowerLock>,
-    s: &TowerSettings,
+    s: &TowerSettings<BlackMetalProfile>,
 ) -> Result<Score<TowerLock>, Refused> {
-    write_catalog(&catalog::BLACK_METAL, t, s)
+    write_catalog::<BlackMetalProfile>(t, s)
 }
 
-fn write_baroque(t: &Takes<TowerLock>, s: &TowerSettings) -> Result<Score<TowerLock>, Refused> {
-    write_catalog(&catalog::BAROQUE, t, s)
+fn write_baroque(
+    t: &Takes<TowerLock>,
+    s: &TowerSettings<BaroqueProfile>,
+) -> Result<Score<TowerLock>, Refused> {
+    write_catalog::<BaroqueProfile>(t, s)
 }
 
 /// A genre of the generator: its lock groups, its settings and what writes
@@ -237,9 +437,9 @@ genres! {
     Thall: "thall", ThallGroup, ThallSettings, thall::thall;
     Dubstep: "dubstep", DubGroup, DubSettings, dubstep::dubstep;
     Trap: "trap", TrapGroup, TrapSettings, trap;
-    DungeonSynth: "dungeon synth", TowerLock, TowerSettings, write_dungeon_synth;
-    BlackMetal: "black metal", TowerLock, TowerSettings, write_black_metal;
-    Baroque: "baroque", TowerLock, TowerSettings, write_baroque;
+    DungeonSynth: "dungeon synth", TowerLock, TowerSettings<DungeonProfile>, write_dungeon_synth;
+    BlackMetal: "black metal", TowerLock, TowerSettings<BlackMetalProfile>, write_black_metal;
+    Baroque: "baroque", TowerLock, TowerSettings<BaroqueProfile>, write_baroque;
 }
 
 impl GenreId {

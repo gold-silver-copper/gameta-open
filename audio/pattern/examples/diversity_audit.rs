@@ -5,22 +5,95 @@
 //!
 //! Defaults: 12 structural seeds + 4 acoustic rendered seeds per genre.
 
+use pattern::draw::Takes;
 use pattern::lower::RATE;
 use pattern::measure;
-use pattern::tower::catalog::ALL_GENRES;
+use pattern::settings::Length;
+use pattern::tower::catalog::{ALL_GENRES, BAROQUE, BLACK_METAL};
 use pattern::tower::compose;
 use pattern::tower::diversity::{
     cosine_dist, profile_acoustic, profile_structural, summarize_acoustic, summarize_population,
 };
+use pattern::tower::lens::HybridMode;
+use pattern::tower::styles;
+use pattern::{breakcore, dubstep, trap};
+use std::path::Path;
 use std::process::ExitCode;
 
+fn write_wav(name: &str, stereo: &[f32]) -> Result<(), String> {
+    let path = Path::new(name);
+    let mut w =
+        play::wav::Writer::create_new(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    w.push(stereo)
+        .and_then(|()| w.finish())
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let lufs = dsp::measure::loudness(stereo, RATE as f32);
+    let peak = 20.0 * dsp::measure::true_peak(stereo).max(1e-9).log10();
+    let secs = stereo.len() as f32 / (2.0 * RATE as f32);
+    println!("rendered {name}: {secs:.1}s  {lufs:.1} LUFS  {peak:.1} dBTP");
+    Ok(())
+}
+
+fn render_listening_pack() -> Result<(), String> {
+    println!("\n## Listening Pack Renders\n");
+    let short = Length::new(90.0).map_err(|e| e.to_string())?;
+
+    let dub = dubstep::dubstep(
+        &Takes::of(2),
+        &dubstep::DubSettings {
+            length: short,
+            ..Default::default()
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    write_wav("dubstep-s2.wav", &measure::render(&dub, 1.0).map_err(|e| e.to_string())?)?;
+
+    let trp = trap::trap(
+        &Takes::of(2),
+        &trap::TrapSettings {
+            length: short,
+            ..Default::default()
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    write_wav("trap-s2.wav", &measure::render(&trp, 1.0).map_err(|e| e.to_string())?)?;
+
+    for (label, genre, base, seed) in [
+        ("baroque-s2.wav", "baroque", &BAROQUE, 2u64),
+        ("blackmetal-s2.wav", "black metal", &BLACK_METAL, 2u64),
+        ("blackmetal-s7.wav", "black metal", &BLACK_METAL, 7u64),
+    ] {
+        let spec = styles::resolve(genre, Some("auto"), None, HybridMode::None, None, seed)
+            .unwrap_or(*base);
+        let arr = compose::compose(&spec, seed, Some(60.0)).map_err(|e| e.to_string())?;
+        let band = spec.band.build_for(&arr.plan, seed);
+        let (score, _) = band.perform(&arr).map_err(|e| e.to_string())?;
+        write_wav(label, &measure::render(&score, 1.0).map_err(|e| e.to_string())?)?;
+    }
+
+    for (label, seed) in [("breakcore-s2.wav", 2u64), ("breakcore-s7.wav", 7u64)] {
+        let bc = breakcore::breakcore(
+            &Takes::of(seed),
+            &breakcore::BcSettings {
+                length: short,
+                ..Default::default()
+            },
+        )
+        .map_err(|e| e.to_string())?;
+        write_wav(label, &measure::render(&bc, 1.0).map_err(|e| e.to_string())?)?;
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
-    let struct_seeds: u64 = args
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    let render_pack = raw_args.iter().any(|a| a == "--render");
+    let mut nums = raw_args.iter().filter(|a| !a.starts_with("--"));
+    let struct_seeds: u64 = nums
         .next()
         .and_then(|s| s.parse().ok())
         .unwrap_or(12);
-    let audio_seeds: u64 = args
+    let audio_seeds: u64 = nums
         .next()
         .and_then(|s| s.parse().ok())
         .unwrap_or(4);
@@ -144,5 +217,9 @@ fn main() -> ExitCode {
         inter_n,
         inter_sum / inter_n.max(1) as f64
     );
+    if render_pack && let Err(e) = render_listening_pack() {
+        eprintln!("listening pack failed: {e}");
+        return ExitCode::FAILURE;
+    }
     ExitCode::SUCCESS
 }
