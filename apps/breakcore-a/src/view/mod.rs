@@ -280,12 +280,16 @@ impl View {
     /// A song is heard: it is the one shown. Where the music moved on by
     /// itself (the next song came in), the controls follow it.
     pub fn show(&mut self, tune: Box<dyn Tune>, sheet: Arc<Sheet>) {
-        let genre_changed = tune.genre() != self.tune.genre()
+        let parts_changed = tune.genre() != self.tune.genre()
+            || tune.band() != self.tune.band()
             || (!self.sheet.genre.is_empty() && sheet.genre != self.sheet.genre);
-        if tune.seed() != self.tune.seed() || tune.genre() != self.tune.genre() {
+        if tune.seed() != self.tune.seed()
+            || tune.genre() != self.tune.genre()
+            || tune.band() != self.tune.band()
+        {
             self.adopt(tune);
         }
-        if genre_changed {
+        if parts_changed {
             self.muted
                 .retain(|name| sheet.parts.iter().any(|p| p.name == *name));
         }
@@ -477,7 +481,7 @@ impl View {
             return;
         }
         match pick {
-            pick::Pick::Genre(g) => self.start(g.tune(self.tune.seed())),
+            pick::Pick::Genre(g) => self.start(g.tune(self.tune.seed()).with_band(self.tune.band())),
             pick::Pick::Set(k, i) => self.set(k, Value::Choice(i)),
         }
     }
@@ -827,7 +831,7 @@ impl View {
             KeyCode::Char('s') => self.act(Act::SeedType),
             KeyCode::Char('c') => self.open(None),
             KeyCode::Enter => self.open(Some(self.field)),
-            KeyCode::Char('g') => self.start(self.tune.genre().next().tune(self.tune.seed())),
+            KeyCode::Char('g') => self.start(self.tune.genre().next().tune(self.tune.seed()).with_band(self.tune.band())),
             KeyCode::Char('0') => self.act(Act::Anew),
             KeyCode::Char(c @ '1'..='9') => {
                 let k = (c as usize).saturating_sub('1' as usize);

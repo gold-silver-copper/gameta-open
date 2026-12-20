@@ -6,7 +6,7 @@
 
 use super::cells::{
     ACCENT, AMBER, BUTTON, BarAt, DARK, LINE, MasterAt, PANEL, TEXT, VoiceAt, WHITE, drum_look,
-    lanes, mark_look, move_rgb, section_rgb,
+    lanes, mark_look, move_rgb, role_rgb,
 };
 use super::decks::{LaneAt, TapeAt};
 use super::tracker::{Grid, Shows};
@@ -103,7 +103,7 @@ impl View {
         let now = along(self.at());
         let (top, heat) = (row(r, 0, 2), row(r, 1, 2));
         for s in &self.sheet.sections {
-            let colour = section_rgb(s.name);
+            let colour = role_rgb(s.role);
             let (a, b) = (along(s.from), along(s.to));
             let mut block = stretch(top, a, b);
             block.w = (block.w - 1.0).max(1.0);

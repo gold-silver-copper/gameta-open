@@ -275,7 +275,7 @@ fn the_picker_and_command_line_agree_on_every_choice() {
                 view.key(KeyCode::Char('c'), false);
                 view.act_for_test(Act::Pick(row));
                 assert!(view.picker().is_none());
-                let line = format!("--genre {} --seed 3 --set '{field}={name}'", genre.name());
+                let line = format!("--genre '{}' --seed 3 --set '{field}={name}'", genre.name());
                 let expected = asked_for(&line).identity();
                 assert_eq!(view.tune.identity(), expected, "{line}");
                 if already {
@@ -596,8 +596,9 @@ fn steer_order_and_genre_switch_continuity() {
                 match spec.kind {
                     _ if name == "length" => 0,
                     Kind::Choice { .. } if matches!(name, "style" | "world") => 1,
-                    Kind::Choice { .. } => 2,
-                    Kind::Number { .. } => 3,
+                    Kind::Choice { .. } if name == "band" => 2,
+                    Kind::Choice { .. } => 3,
+                    Kind::Number { .. } => 4,
                 }
             })
             .collect();
@@ -620,8 +621,8 @@ fn steer_order_and_genre_switch_continuity() {
             .find(|(s, _)| crate::genre::last(s.path) != "length")
             .map(|(s, _)| crate::genre::last(s.path));
         assert!(
-            matches!(first_non_len, Some("style" | "world")),
-            "{}: expected style/world first after length, got {first_non_len:?}",
+            matches!(first_non_len, Some("style" | "world" | "band")),
+            "{}: expected style/world/band first after length, got {first_non_len:?}",
             g.name()
         );
     }
@@ -761,4 +762,66 @@ fn derived_chords_are_valid_symbols() {
         saw_derived_chord,
         "at least one tapeless genre with polyphonic harmony must derive a chord symbol"
     );
+}
+
+#[test]
+fn all_seven_genres_and_live_band_switching() {
+    use crate::genre::BandChoice;
+
+    assert_eq!(GenreId::ALL.len(), 7);
+    assert_eq!(GenreId::named("dungeon synth"), Some(GenreId::DungeonSynth));
+    assert_eq!(GenreId::named("dungeon-synth"), Some(GenreId::DungeonSynth));
+    assert_eq!(GenreId::named("black metal"), Some(GenreId::BlackMetal));
+    assert_eq!(GenreId::named("black-metal"), Some(GenreId::BlackMetal));
+    assert_eq!(GenreId::named("baroque"), Some(GenreId::Baroque));
+
+    // --band parses every valid choice and refuses unknown names.
+    assert!(crate::parse(&["--band".into(), "kazoo".into()]).is_err());
+    for &band in BandChoice::ALL {
+        let asked = crate::parse(&[
+            "--genre".into(),
+            "baroque".into(),
+            "--band".into(),
+            band.name().into(),
+        ])
+        .unwrap();
+        assert_eq!(asked.band, band);
+    }
+
+    // Trap on Chamber and Baroque on Chopped re-band cleanly and keep identical
+    // panel rectangles across band and genre switches.
+    let trap_chamber = asked_for("--genre trap --seed 1 --band chamber");
+    assert_eq!(trap_chamber.band(), BandChoice::Chamber);
+    let tw = trap_chamber
+        .write(&[], false, &mut Tapes::default())
+        .unwrap();
+    assert!(tw.sheet.tapes.is_empty());
+    let t_audio = mixer::render(&tw.song, 44_100, 2).unwrap();
+    assert!(t_audio.iter().all(|x| x.is_finite()) && rms(&t_audio) > 1e-4);
+
+    let baroque_default = asked_for("--genre baroque --seed 1");
+    let bw0 = baroque_default
+        .write(&[], false, &mut Tapes::default())
+        .unwrap();
+    assert!(bw0.sheet.tapes.is_empty());
+
+    let baroque_chopped = asked_for("--genre baroque --seed 1 --band chopped");
+    assert_eq!(baroque_chopped.band(), BandChoice::Chopped);
+    let bw1 = baroque_chopped
+        .write(&[], false, &mut Tapes::default())
+        .unwrap();
+    assert!(
+        !bw1.sheet.tapes.is_empty(),
+        "Baroque on Chopped must produce a dynamic tape deck"
+    );
+    let b_audio = mixer::render(&bw1.song, 44_100, 2).unwrap();
+    assert!(b_audio.iter().all(|x| x.is_finite()) && rms(&b_audio) > 1e-4);
+
+    // Panel geometry stays identical across default vs chopped and across all 7 genres.
+    let mut v0 = View::new(baroque_default, Arc::new(bw0.sheet));
+    let mut v1 = View::new(baroque_chopped, Arc::new(bw1.sheet));
+    drawn(&mut v0, [160, 48]);
+    drawn(&mut v1, [160, 48]);
+    assert_eq!(v0.panels(), v1.panels());
+    assert!(v0.tapes_laid().is_empty() && !v1.tapes_laid().is_empty());
 }

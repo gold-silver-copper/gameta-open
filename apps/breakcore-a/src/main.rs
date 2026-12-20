@@ -8,7 +8,10 @@
 //! ```text
 //! cargo run --release -p breakcore-a -- [FLAGS]
 //!
-//!   --genre NAME              the genre (breakcore, thall, dubstep, trap)
+//!   --genre NAME              the genre (breakcore, thall, dubstep, trap,
+//!                             dungeon synth, black metal, baroque)
+//!   --band NAME               the band (default, electric, electronic, 808,
+//!                             chamber, chopped)
 //!   --seed N                  the seed (the window's own: one from the
 //!                             clock; a headless job's: 1)
 //!   --set NAME=VALUE          a setting of the genre at a value (a number,
@@ -91,6 +94,7 @@ enum Job {
 struct Asked {
     job: Job,
     genre: GenreId,
+    band: genre::BandChoice,
     /// Settings asked for by name (`NAME=VALUE`), and lock groups at a
     /// take, by name (`G=N`).
     set: Vec<(String, String)>,
@@ -134,6 +138,7 @@ fn parse(args: &[String]) -> Result<Asked, String> {
     let mut asked = Asked {
         job: Job::Window,
         genre: GenreId::Breakcore,
+        band: genre::BandChoice::Default,
         set: Vec::new(),
         takes: Vec::new(),
         seconds: None,
@@ -165,6 +170,12 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                 asked.genre = GenreId::named(v).ok_or_else(|| {
                     let all: Vec<_> = GenreId::ALL.iter().map(|g| g.name()).collect();
                     format!("--genre {}, not {v:?}", all.join(" or "))
+                })?;
+            }
+            "--band" => {
+                let v = value()?;
+                asked.band = genre::BandChoice::named(v).ok_or_else(|| {
+                    format!("--band {}, not {v:?}", genre::BandChoice::NAMES.join(", "))
                 })?;
             }
             "--set" => {
@@ -292,6 +303,9 @@ fn tune_of(asked: &Asked, seed: u64) -> Result<Box<dyn genre::Tune>, String> {
                 format!("--takes: no group {name:?} (there are {})", all.join(", "))
             })?;
         tune = tune.taken(k, *n);
+    }
+    if asked.band != genre::BandChoice::Default {
+        tune = tune.with_band(asked.band);
     }
     for (name, to) in &asked.set {
         tune = set(tune.as_ref(), name, to)?;
@@ -466,7 +480,7 @@ fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     for genre in GenreId::ALL {
         for layout in Layout::ALL {
-            let path = dir.join(format!("{}-{}.png", genre.name(), layout.word()));
+            let path = dir.join(format!("{}-{}.png", genre.name().replace(' ', "-"), layout.word()));
             fresh(&path, "a screenshot")?;
         }
     }
@@ -495,7 +509,7 @@ fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
         };
         let mut run = Script::new(&config, make, pixels, true)?;
         for (i, layout) in Layout::ALL.iter().enumerate() {
-            let path = dir.join(format!("{}-{}.png", genre.name(), layout.word()));
+            let path = dir.join(format!("{}-{}.png", genre.name().replace(' ', "-"), layout.word()));
             let mut cmds = Vec::new();
             if i > 0 {
                 cmds.push("type v".to_owned());
