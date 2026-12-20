@@ -1,0 +1,562 @@
+//! Public subgenre / dialect registry built purely from composable [`StyleLens`]
+//! transformations over the 7 parent genres in [`super::catalog`].
+
+use super::catalog::{
+    BAROQUE, BLACK_METAL, BREAKCORE, DUBSTEP, DUNGEON_SYNTH, THALL, TRAP,
+};
+use super::genre::{
+    Counterpoint, Feel, FillStyle, GenreSpec, Idiom, Modulation, ProductionLens,
+};
+use super::lens::{HybridMode, StyleLens};
+use super::Scale::*;
+
+pub struct GenreStyles {
+    pub genre: &'static str,
+    pub base: &'static GenreSpec,
+    pub styles: &'static [StyleLens],
+}
+
+const TRAP_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "atlanta",
+        idioms: Some(&[Idiom::Ostinato, Idiom::CallResponse]),
+        swing: Some((0.02, 0.10)),
+        production: Some(&[ProductionLens::ClubSlam, ProductionLens::ModernClean]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "ukdrill",
+        tempo: Some((138.0, 146.0)),
+        scales: Some(&[Phrygian, HarmonicMinor]),
+        swing: Some((0.12, 0.24)),
+        idioms: Some(&[Idiom::Ostinato, Idiom::Chug]),
+        production: Some(&[ProductionLens::ClubSlam, ProductionLens::RawRoom]),
+        drive_delta: 0.08,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "phonk",
+        tempo: Some((124.0, 140.0)),
+        scales: Some(&[Phrygian, Aeolian]),
+        swing: Some((0.08, 0.20)),
+        idioms: Some(&[Idiom::Ostinato, Idiom::ModalDrone]),
+        production: Some(&[ProductionLens::LoFiSampler, ProductionLens::WarmTape]),
+        drive_delta: 0.14,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "pluggnb",
+        tempo: Some((132.0, 148.0)),
+        scales: Some(&[Major, Lydian, Dorian]),
+        swing: Some((0.04, 0.12)),
+        idioms: Some(&[Idiom::Lyric, Idiom::ArpCascade]),
+        counterpoint: Some(Counterpoint::ParallelThirds),
+        production: Some(&[ProductionLens::ModernClean, ProductionLens::WarmTape]),
+        decay_scale: 1.35,
+        drive_delta: -0.10,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "rage",
+        tempo: Some((144.0, 162.0)),
+        scales: Some(&[Aeolian, Phrygian]),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::CallResponse]),
+        production: Some(&[ProductionLens::ClubSlam]),
+        drive_delta: 0.18,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "cloud",
+        tempo: Some((118.0, 134.0)),
+        scales: Some(&[Dorian, Aeolian, Lydian]),
+        swing: Some((0.05, 0.14)),
+        idioms: Some(&[Idiom::ModalDrone, Idiom::Lyric]),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::WarmTape]),
+        decay_scale: 1.8,
+        drive_delta: -0.08,
+        ..StyleLens::IDENTITY
+    },
+];
+
+const DUBSTEP_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "brostep",
+        tempo: Some((140.0, 152.0)),
+        idioms: Some(&[Idiom::CallResponse, Idiom::ArpCascade]),
+        production: Some(&[ProductionLens::ClubSlam, ProductionLens::ModernClean]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "riddim",
+        tempo: Some((140.0, 146.0)),
+        scales: Some(&[Phrygian, Locrian]),
+        swing: Some((0.10, 0.22)),
+        idioms: Some(&[Idiom::Ostinato, Idiom::Chug]),
+        production: Some(&[ProductionLens::ClubSlam, ProductionLens::IntimateDry]),
+        decay_scale: 0.65,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "deep",
+        tempo: Some((134.0, 141.0)),
+        scales: Some(&[Aeolian, Dorian, Phrygian]),
+        swing: Some((0.08, 0.18)),
+        idioms: Some(&[Idiom::ModalDrone, Idiom::Ostinato]),
+        production: Some(&[ProductionLens::WarmTape, ProductionLens::Cathedral]),
+        decay_scale: 1.35,
+        drive_delta: -0.10,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "tearout",
+        tempo: Some((148.0, 158.0)),
+        scales: Some(&[Phrygian, Chromatic, Locrian]),
+        idioms: Some(&[Idiom::Chug, Idiom::CallResponse]),
+        production: Some(&[ProductionLens::ClubSlam, ProductionLens::RawRoom]),
+        drive_delta: 0.18,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "colorbass",
+        tempo: Some((144.0, 152.0)),
+        scales: Some(&[Major, Lydian, Dorian]),
+        modulation: Some(Modulation::LiftHalfStep),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::Lyric]),
+        counterpoint: Some(Counterpoint::ParallelThirds),
+        production: Some(&[ProductionLens::ModernClean]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "futuregarage",
+        tempo: Some((128.0, 138.0)),
+        scales: Some(&[Dorian, Aeolian]),
+        swing: Some((0.18, 0.30)),
+        idioms: Some(&[Idiom::Lyric, Idiom::ModalDrone]),
+        production: Some(&[ProductionLens::WarmTape, ProductionLens::LoFiSampler]),
+        decay_scale: 1.5,
+        drive_delta: -0.12,
+        ..StyleLens::IDENTITY
+    },
+];
+
+const THALL_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "ambient-thall",
+        tempo: Some((88.0, 118.0)),
+        riff_cycles: Some(&[7, 9, 11, 13]),
+        voice_cycles: Some(&[7, 9, 11, 13]),
+        idioms: Some(&[Idiom::Chug, Idiom::ModalDrone]),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::ModernClean]),
+        decay_scale: 1.6,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "polymetric",
+        tempo: Some((105.0, 134.0)),
+        riff_cycles: Some(&[5, 7, 9, 11, 13, 15]),
+        voice_cycles: Some(&[5, 7, 9, 11, 13]),
+        idioms: Some(&[Idiom::Chug, Idiom::Ostinato]),
+        production: Some(&[ProductionLens::IntimateDry, ProductionLens::ModernClean]),
+        decay_scale: 0.75,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "doom-thall",
+        tempo: Some((68.0, 88.0)),
+        scales: Some(&[Phrygian, Locrian]),
+        feel: Some(Feel::Half),
+        idioms: Some(&[Idiom::ModalDrone, Idiom::Chug]),
+        production: Some(&[ProductionLens::RawRoom, ProductionLens::Cathedral]),
+        decay_scale: 1.9,
+        drive_delta: 0.14,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "deathcore",
+        tempo: Some((128.0, 154.0)),
+        feel: Some(Feel::Double),
+        fills: Some(&[FillStyle::DoubleKick, FillStyle::DropOut, FillStyle::TomRun]),
+        idioms: Some(&[Idiom::Chug, Idiom::Tremolo]),
+        production: Some(&[ProductionLens::ClubSlam, ProductionLens::ModernClean]),
+        drive_delta: 0.12,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "melodeath",
+        tempo: Some((135.0, 165.0)),
+        scales: Some(&[Aeolian, HarmonicMinor]),
+        feel: Some(Feel::Straight),
+        modulation: Some(Modulation::ModalShift),
+        idioms: Some(&[Idiom::Tremolo, Idiom::ArpCascade]),
+        counterpoint: Some(Counterpoint::ParallelThirds),
+        production: Some(&[ProductionLens::ModernClean]),
+        ..StyleLens::IDENTITY
+    },
+];
+
+const DUNGEON_SYNTH_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "medieval",
+        tempo: Some((72.0, 96.0)),
+        scales: Some(&[Dorian, Aeolian]),
+        modulation: Some(Modulation::ModalShift),
+        idioms: Some(&[Idiom::ModalDrone, Idiom::Lyric]),
+        counterpoint: Some(Counterpoint::CanonFifth),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::WarmTape]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "winter",
+        tempo: Some((62.0, 84.0)),
+        scales: Some(&[Aeolian, Phrygian, Lydian]),
+        idioms: Some(&[Idiom::ModalDrone, Idiom::ArpCascade]),
+        production: Some(&[ProductionLens::Cathedral]),
+        decay_scale: 1.75,
+        drive_delta: -0.04,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "comfy",
+        tempo: Some((82.0, 106.0)),
+        scales: Some(&[Major, Lydian, Pentatonic]),
+        swing: Some((0.06, 0.16)),
+        idioms: Some(&[Idiom::Lyric, Idiom::ArpCascade]),
+        counterpoint: Some(Counterpoint::ParallelThirds),
+        production: Some(&[ProductionLens::WarmTape, ProductionLens::IntimateDry]),
+        decay_scale: 0.72,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "kosmische",
+        tempo: Some((96.0, 122.0)),
+        scales: Some(&[Dorian, Lydian, Phrygian]),
+        riff_cycles: Some(&[12, 14, 16]),
+        voice_cycles: Some(&[6, 8, 12, 14]),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::Ostinato]),
+        production: Some(&[ProductionLens::WarmTape, ProductionLens::ModernClean]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "crypt",
+        tempo: Some((58.0, 78.0)),
+        scales: Some(&[Phrygian, Locrian, HarmonicMinor]),
+        idioms: Some(&[Idiom::ModalDrone, Idiom::Chug]),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::LoFiSampler]),
+        decay_scale: 1.9,
+        drive_delta: 0.10,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "chiptune",
+        tempo: Some((104.0, 132.0)),
+        scales: Some(&[Aeolian, HarmonicMinor, Major]),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::Fugue]),
+        counterpoint: Some(Counterpoint::CallAnswer),
+        production: Some(&[ProductionLens::LoFiSampler, ProductionLens::IntimateDry]),
+        decay_scale: 0.45,
+        ..StyleLens::IDENTITY
+    },
+];
+
+const BLACK_METAL_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "atmospheric",
+        tempo: Some((135.0, 168.0)),
+        scales: Some(&[Aeolian, Dorian, Phrygian]),
+        modulation: Some(Modulation::ModalShift),
+        idioms: Some(&[Idiom::Tremolo, Idiom::ModalDrone]),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::RawRoom]),
+        decay_scale: 1.55,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "raw-lofi",
+        tempo: Some((158.0, 192.0)),
+        scales: Some(&[Phrygian, Locrian, HarmonicMinor]),
+        idioms: Some(&[Idiom::Tremolo, Idiom::Chug]),
+        production: Some(&[ProductionLens::RawRoom, ProductionLens::LoFiSampler]),
+        drive_delta: 0.18,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "symphonic",
+        tempo: Some((140.0, 172.0)),
+        scales: Some(&[HarmonicMinor, Aeolian]),
+        modulation: Some(Modulation::Dominant),
+        idioms: Some(&[Idiom::Tremolo, Idiom::Fugue, Idiom::ArpCascade]),
+        counterpoint: Some(Counterpoint::CanonFifth),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::ModernClean]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "dsbm",
+        tempo: Some((96.0, 128.0)),
+        scales: Some(&[Aeolian, Phrygian]),
+        feel: Some(Feel::Half),
+        idioms: Some(&[Idiom::ModalDrone, Idiom::Lyric, Idiom::Tremolo]),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::RawRoom]),
+        decay_scale: 1.85,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "blackgaze",
+        tempo: Some((128.0, 156.0)),
+        scales: Some(&[Major, Lydian, Dorian]),
+        modulation: Some(Modulation::LiftMinorThird),
+        idioms: Some(&[Idiom::Tremolo, Idiom::Lyric]),
+        counterpoint: Some(Counterpoint::OctaveDouble),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::WarmTape]),
+        decay_scale: 1.7,
+        drive_delta: -0.06,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "warmetal",
+        tempo: Some((175.0, 210.0)),
+        scales: Some(&[Locrian, Chromatic, Phrygian]),
+        fills: Some(&[FillStyle::DoubleKick, FillStyle::SnareRush]),
+        idioms: Some(&[Idiom::Chug, Idiom::Tremolo]),
+        production: Some(&[ProductionLens::RawRoom, ProductionLens::ClubSlam]),
+        drive_delta: 0.22,
+        ..StyleLens::IDENTITY
+    },
+];
+
+const BAROQUE_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "fugue",
+        tempo: Some((96.0, 122.0)),
+        scales: Some(&[HarmonicMinor, Major, Dorian]),
+        modulation: Some(Modulation::Dominant),
+        idioms: Some(&[Idiom::Fugue]),
+        counterpoint: Some(Counterpoint::CanonFifth),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::IntimateDry]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "concerto",
+        tempo: Some((114.0, 140.0)),
+        scales: Some(&[Major, HarmonicMinor]),
+        modulation: Some(Modulation::Dominant),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::Fugue]),
+        counterpoint: Some(Counterpoint::CallAnswer),
+        production: Some(&[ProductionLens::ModernClean, ProductionLens::Cathedral]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "toccata",
+        tempo: Some((124.0, 148.0)),
+        scales: Some(&[HarmonicMinor, PhrygianDominant, Dorian]),
+        modulation: Some(Modulation::ModalShift),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::Tremolo]),
+        counterpoint: Some(Counterpoint::OctaveDouble),
+        production: Some(&[ProductionLens::Cathedral]),
+        decay_scale: 1.5,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "sarabande",
+        tempo: Some((66.0, 88.0)),
+        scales: Some(&[HarmonicMinor, Dorian, Aeolian]),
+        swing: Some((0.08, 0.18)),
+        riff_cycles: Some(&[12]),
+        voice_cycles: Some(&[12]),
+        idioms: Some(&[Idiom::Lyric, Idiom::ModalDrone]),
+        counterpoint: Some(Counterpoint::ParallelThirds),
+        production: Some(&[ProductionLens::IntimateDry, ProductionLens::WarmTape]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "galant",
+        tempo: Some((106.0, 128.0)),
+        scales: Some(&[Major, Lydian]),
+        swing: Some((0.04, 0.12)),
+        modulation: Some(Modulation::Dominant),
+        idioms: Some(&[Idiom::Lyric, Idiom::CallResponse]),
+        counterpoint: Some(Counterpoint::ParallelThirds),
+        production: Some(&[ProductionLens::IntimateDry, ProductionLens::ModernClean]),
+        ..StyleLens::IDENTITY
+    },
+];
+
+const BREAKCORE_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "dark",
+        scales: Some(&[Phrygian, Locrian, PhrygianDominant]),
+        idioms: Some(&[Idiom::Ostinato, Idiom::Chug]),
+        production: Some(&[ProductionLens::RawRoom, ProductionLens::ClubSlam]),
+        drive_delta: 0.12,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "jungle",
+        tempo: Some((162.0, 176.0)),
+        scales: Some(&[Dorian, Aeolian]),
+        swing: Some((0.08, 0.18)),
+        idioms: Some(&[Idiom::CallResponse, Idiom::ModalDrone]),
+        production: Some(&[ProductionLens::WarmTape, ProductionLens::LoFiSampler]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "mashcore",
+        tempo: Some((185.0, 212.0)),
+        scales: Some(&[Major, HarmonicMinor, Aeolian]),
+        modulation: Some(Modulation::LiftHalfStep),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::CallResponse]),
+        production: Some(&[ProductionLens::ClubSlam]),
+        drive_delta: 0.18,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "lolicore",
+        tempo: Some((180.0, 204.0)),
+        scales: Some(&[Major, Lydian]),
+        modulation: Some(Modulation::LiftMinorThird),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::Lyric]),
+        counterpoint: Some(Counterpoint::OctaveDouble),
+        production: Some(&[ProductionLens::ModernClean, ProductionLens::ClubSlam]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "neurofunk",
+        tempo: Some((170.0, 178.0)),
+        scales: Some(&[Phrygian, Chromatic, Locrian]),
+        idioms: Some(&[Idiom::CallResponse, Idiom::Chug]),
+        production: Some(&[ProductionLens::ClubSlam, ProductionLens::IntimateDry]),
+        decay_scale: 0.65,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "raggacore",
+        tempo: Some((172.0, 188.0)),
+        scales: Some(&[Aeolian, Dorian]),
+        swing: Some((0.12, 0.24)),
+        idioms: Some(&[Idiom::Ostinato, Idiom::CallResponse]),
+        production: Some(&[ProductionLens::LoFiSampler, ProductionLens::WarmTape]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "blackgaze",
+        tempo: Some((166.0, 184.0)),
+        scales: Some(&[Major, Lydian, Dorian]),
+        idioms: Some(&[Idiom::Tremolo, Idiom::Lyric]),
+        production: Some(&[ProductionLens::Cathedral, ProductionLens::WarmTape]),
+        decay_scale: 1.6,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "idm-drill",
+        tempo: Some((158.0, 182.0)),
+        riff_cycles: Some(&[7, 9, 11, 13, 15]),
+        voice_cycles: Some(&[7, 9, 11, 13]),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::Fugue]),
+        counterpoint: Some(Counterpoint::CanonFifth),
+        production: Some(&[ProductionLens::IntimateDry, ProductionLens::ModernClean]),
+        ..StyleLens::IDENTITY
+    },
+];
+
+pub const REGISTRY: &[GenreStyles] = &[
+    GenreStyles {
+        genre: "trap",
+        base: &TRAP,
+        styles: TRAP_STYLES,
+    },
+    GenreStyles {
+        genre: "dubstep",
+        base: &DUBSTEP,
+        styles: DUBSTEP_STYLES,
+    },
+    GenreStyles {
+        genre: "thall",
+        base: &THALL,
+        styles: THALL_STYLES,
+    },
+    GenreStyles {
+        genre: "dungeon synth",
+        base: &DUNGEON_SYNTH,
+        styles: DUNGEON_SYNTH_STYLES,
+    },
+    GenreStyles {
+        genre: "black metal",
+        base: &BLACK_METAL,
+        styles: BLACK_METAL_STYLES,
+    },
+    GenreStyles {
+        genre: "baroque",
+        base: &BAROQUE,
+        styles: BAROQUE_STYLES,
+    },
+    GenreStyles {
+        genre: "breakcore",
+        base: &BREAKCORE,
+        styles: BREAKCORE_STYLES,
+    },
+];
+
+fn normalize_name(name: &str) -> String {
+    name.trim().to_ascii_lowercase().replace('-', " ")
+}
+
+/// Finds the registry entry for a parent genre (accepting hyphenated or spaced names).
+pub fn genre_entry(name: &str) -> Option<&'static GenreStyles> {
+    let want = normalize_name(name);
+    REGISTRY
+        .iter()
+        .find(|e| normalize_name(e.genre) == want)
+}
+
+/// Lists all registered subgenre/dialect lenses for `genre`.
+pub fn styles_for(genre: &str) -> &'static [StyleLens] {
+    genre_entry(genre).map_or(&[], |e| e.styles)
+}
+
+/// Resolves a parent genre + optional subgenre style + optional cross-genre hybrid
+/// + optional production lens override into a ready-to-compose [`GenreSpec`].
+pub fn resolve(
+    genre: &str,
+    style: Option<&str>,
+    hybrid_genre: Option<&str>,
+    hybrid_mode: HybridMode,
+    production: Option<ProductionLens>,
+    seed: u64,
+) -> Option<GenreSpec> {
+    let entry = genre_entry(genre)?;
+    let mut spec = *entry.base;
+    if let Some(style_name) = style {
+        let want = style_name.trim();
+        if !want.is_empty() && want != "auto" && want != "default" {
+            if let Some(lens) = entry
+                .styles
+                .iter()
+                .find(|l| l.name.eq_ignore_ascii_case(want))
+            {
+                spec = spec.apply(lens);
+            }
+        } else if want == "auto" && !entry.styles.is_empty() {
+            let mut rng = seed::Rng::stream(seed, seed::from_text("style"), 0);
+            if let Some(lens) = rng.pick(entry.styles) {
+                spec = spec.apply(lens);
+            }
+        }
+    }
+    if hybrid_mode != HybridMode::None
+        && let Some(other_name) = hybrid_genre
+        && let Some(other) = genre_entry(other_name)
+    {
+        spec = GenreSpec::hybrid(&spec, other.base, hybrid_mode, seed);
+    }
+    if let Some(prod) = production {
+        let slice: &'static [ProductionLens] = match prod {
+            ProductionLens::ModernClean => &[ProductionLens::ModernClean],
+            ProductionLens::WarmTape => &[ProductionLens::WarmTape],
+            ProductionLens::RawRoom => &[ProductionLens::RawRoom],
+            ProductionLens::Cathedral => &[ProductionLens::Cathedral],
+            ProductionLens::LoFiSampler => &[ProductionLens::LoFiSampler],
+            ProductionLens::ClubSlam => &[ProductionLens::ClubSlam],
+            ProductionLens::IntimateDry => &[ProductionLens::IntimateDry],
+        };
+        spec.band.production = slice;
+    }
+    Some(spec)
+}

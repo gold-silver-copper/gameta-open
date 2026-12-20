@@ -10,8 +10,8 @@ use crate::settings::{self, Kind, Length, Settings, Spec, Unit, Value, choice, n
 use crate::time::{Q, Refused, Span, refuse};
 use crate::tower::catalog::{BLACK_METAL, THALL};
 use crate::tower::genre::{
-    BandSpec, Feel, Figure, FormSpec, GenreSpec, HarmonySpec, Palette, PartSpec, Pulse, RhythmSpec,
-    SectionSpec, Shape, Sound::*, VoiceSpec,
+    BandSpec, Feel, Figure, FormSpec, GenreSpec, HarmonySpec, Modulation, Palette, PartSpec, Pulse,
+    RhythmSpec, SectionSpec, Shape, Sound::*, VoiceSpec,
 };
 use crate::tower::{
     Band, GuitarPlayer, KitPlayer, Plan, RoleMask, Scale, compose, plain_desk,
@@ -305,11 +305,21 @@ const DOOM_PALETTE: Palette = Palette {
 const STANDARD: GenreSpec = GenreSpec {
     form: FormSpec {
         sections: FULL_ARC,
+        archetypes: &[],
+        pass_evolution: false,
         target_secs: Length::USUAL as f32,
         ..THALL.form
     },
+    harmony: HarmonySpec {
+        progressions: &[],
+        rhythm_bars: &[],
+        modulation: Modulation::None,
+        ..THALL.harmony
+    },
     rhythm: RhythmSpec {
         groove: STOMP,
+        grooves: &[],
+        riff_cycles: &[],
         fill: 0.0,
         ..THALL.rhythm
     },
@@ -329,6 +339,8 @@ const STANDARD: GenreSpec = GenreSpec {
             density: 0.65,
             ..THALL.voices.colour
         },
+        riff_cycles: &[],
+        lock_bass: false,
         riser: false,
         ..THALL.voices
     },

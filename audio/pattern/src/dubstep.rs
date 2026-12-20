@@ -11,8 +11,8 @@ use crate::tower::catalog::DUBSTEP;
 use crate::tower::compose;
 use crate::line::Line as Music;
 use crate::tower::genre::{
-    BandSpec, Feel, Figure, FormSpec, GenreSpec, HarmonySpec, Palette, PartSpec, Pulse, RhythmSpec,
-    SectionSpec, Shape, Sound::*, VoiceSpec,
+    BandSpec, Counterpoint, Feel, Figure, FillStyle, FormSpec, GenreSpec, HarmonySpec, Idiom,
+    Modulation, Palette, PartSpec, Pulse, RhythmSpec, SectionSpec, Shape, Sound::*, VoiceSpec,
 };
 use crate::tower::{Arrangement, Plan, RoleMask, Scale};
 use fx::desk::{Bell, Bus as Send, Track};
@@ -153,15 +153,20 @@ const AIR: RoleMask = RoleMask::NONE
     .with(Kind::Pad)
     .with(Kind::Lead)
     .with(Kind::Colour);
-const AIR_DRUMS: RoleMask = AIR.with(Kind::Drums);
+const AIR_KEYS: RoleMask = AIR.with(Kind::Chords);
+const AIR_DRUMS: RoleMask = AIR_KEYS.with(Kind::Drums);
 const BUILD_MASK: RoleMask = RoleMask::ALL;
 const DROP_MASK: RoleMask = RoleMask::NONE
     .with(Kind::Drums)
     .with(Kind::Bass)
     .with(Kind::Chords)
+    .with(Kind::Lead);
+const DROP_COLOR: RoleMask = RoleMask::NONE
+    .with(Kind::Drums)
+    .with(Kind::Bass)
+    .with(Kind::Chords)
     .with(Kind::Lead)
-    .with(Kind::Colour);
-const DROP_COLOR: RoleMask = RoleMask::ALL;
+    .with(Kind::Pad);
 
 const fn sec(name: &'static str, role: Role, bars: u16, energy: f32, active: RoleMask) -> SectionSpec {
     SectionSpec { name, role, bars, energy, active }
@@ -242,13 +247,13 @@ const COLOR_3: &[SectionSpec] = &[
 const BASS_BASE: PartSpec = PartSpec {
     figure: Figure::Root,
     range: (24, 47),
-    masks: [0x1111, 0x1111],
+    masks: [0x1101, 0x1011],
     density: 0.78,
     octave: 0.2,
     short: 0.2,
     accent: 0.45,
     joined: 0.35,
-    glide: 0.25,
+    glide: 0.0,
 };
 const PAD_BASE: PartSpec = PartSpec {
     figure: Figure::Sustain,
@@ -277,7 +282,7 @@ const BROSTEP_PALETTE: Palette = Palette {
     name: "brostep",
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
-    chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand, Tone(band::HARPSICHORD)],
+    chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
     lead: &[SawLead, Tone(band::SAW_LEAD), Pluck, Tone(band::SQUARE_LEAD)],
     pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
     colour: &[Bars(&struck::VIBES), Bars(&struck::BELL), Bars(&struck::MUSIC_BOX), Tone(band::SAW_PLUCK)],
@@ -293,7 +298,7 @@ const TEAROUT_PALETTE: Palette = Palette {
     name: "tearout",
     drums: &[Kit(kit::TR909)],
     bass: &[Wub(&wobble::GROWL)],
-    chords: &[Tone(band::HARPSICHORD), Grand, Tone(band::CLEAN_KEYS)],
+    chords: &[Grand, Tone(band::CLEAN_KEYS), Bars(&struck::EPIANO)],
     lead: &[SawLead, Tone(band::SAW_LEAD), Tone(band::SQUARE_LEAD)],
     pad: &[Cloud(&pad::DARK), Choir(&sung::DARK_CHOIR), SawPad],
     ..BROSTEP_PALETTE
@@ -318,16 +323,28 @@ const COLORBASS_PALETTE: Palette = Palette {
 
 const BROSTEP: GenreSpec = GenreSpec {
     name: "brostep",
-    form: FormSpec { tempo: (138.0, 150.0), key: (2, 7), sections: SECTIONS_2, ..DUBSTEP.form },
+    form: FormSpec {
+        tempo: (138.0, 150.0),
+        key: (2, 7),
+        sections: SECTIONS_2,
+        archetypes: &[],
+        pass_evolution: false,
+        ..DUBSTEP.form
+    },
     harmony: HarmonySpec {
         scales: &[Scale::Aeolian, Scale::Phrygian],
         rows: &[[0, 5, 3, 0], [0, 0, 6, 5]],
+        progressions: &[&[0, 5, 3, 0], &[0, 0, 6, 5], &[0, 1, 0, 6], &[0, 5, 6, 4]],
         shapes: &[Shape::Degrees(&[0, 2, 4, 6])],
         bars_per_chord: 2,
+        rhythm_bars: &[2],
+        borrow: 0.15,
+        modulation: Modulation::None,
     },
     rhythm: RhythmSpec {
         grid: 16,
         feel: Feel::Half,
+        feel_shift: false,
         groove: &[
             lane(Drum::Kick, 0x0401, 0x0481, 1.0),
             lane(Drum::Clap, 0x0100, 0x0100, 0.78),
@@ -335,9 +352,13 @@ const BROSTEP: GenreSpec = GenreSpec {
             lane(Drum::OpenHat, 0, 0x4000, 0.38),
             lane(Drum::Crash, 1, 0, 0.5),
         ],
+        grooves: &[],
+        swing: (0.0, 0.0),
+        riff_cycles: &[],
+        fills: &[FillStyle::DropOut, FillStyle::SnareRush, FillStyle::DoubleKick],
         roll: 0.08,
         roll_rate: 8,
-        fill: 0.65,
+        fill: 0.55,
         ..DUBSTEP.rhythm
     },
     voices: VoiceSpec {
@@ -346,6 +367,10 @@ const BROSTEP: GenreSpec = GenreSpec {
         lead: LEAD_BASE,
         pad: PAD_BASE,
         colour: COLOUR_BASE,
+        idioms: &[Idiom::CallResponse, Idiom::Ostinato],
+        counterpoint: Counterpoint::CallAnswer,
+        riff_cycles: &[],
+        lock_bass: false,
         riser: false,
         ..DUBSTEP.voices
     },
@@ -379,6 +404,7 @@ const TEAROUT: GenreSpec = GenreSpec {
     harmony: HarmonySpec {
         scales: &[Scale::Phrygian],
         rows: &[[0, 1, 0, 6], [0, 0, 1, 5]],
+        progressions: &[&[0, 1, 0, 6], &[0, 0, 1, 5]],
         ..BROSTEP.harmony
     },
     rhythm: RhythmSpec {
@@ -427,8 +453,10 @@ const COLORBASS: GenreSpec = GenreSpec {
     harmony: HarmonySpec {
         scales: &[Scale::Aeolian],
         rows: &[[0, 5, 2, 6], [0, 3, 5, 4]],
+        progressions: &[&[0, 5, 2, 6], &[0, 3, 5, 4]],
         shapes: &[Shape::Degrees(&[0, 2, 4, 6])],
         bars_per_chord: 2,
+        ..BROSTEP.harmony
     },
     rhythm: RhythmSpec {
         groove: &[
@@ -629,7 +657,7 @@ fn shape_dubstep(
             }
             Role::Lift => {
                 ramp(&mut filter, s.span, 1100.0, ceiling)?;
-                ramp(&mut level, s.span, -9.2, -7.8)?;
+                ramp(&mut level, s.span, -9.8, -8.4)?;
                 ramp(&mut swell, s.span, -30.0, -6.0)?;
                 ramp(&mut depth, s.span, 0.0, 0.85)?;
                 ramp(&mut fold, s.span, 0.0, 0.15)?;
@@ -676,7 +704,7 @@ fn shape_dubstep(
                 level.to(s.span.to().minus(Q::ratio::<1, 32>())?, -5.4)?;
             }
             Role::Hard => {
-                hold(&mut level, s.span, drop_pass as f32 * 0.75)?;
+                hold(&mut level, s.span, 0.6 + drop_pass as f32 * 0.75)?;
                 hold(&mut filter, s.span, ceiling)?;
                 let first = periods.len();
                 let from_bar = start.floor();

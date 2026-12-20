@@ -18,6 +18,9 @@ pub use presets::{eight_oh_eight, electric, electronic, plain_desk};
 pub mod listen;
 pub mod matrix;
 pub mod cello;
+pub mod diversity;
+pub mod lens;
+pub mod styles;
 pub mod tape;
 #[cfg(test)]
 mod tests;
@@ -106,6 +109,10 @@ pub struct BarChord {
     pub root_degree: i32,
     /// Absolute pitch classes; zero means harmony was not specified.
     pub pitch_classes: u16,
+    /// Semitone shift from `Plan::key` for sectional modulation (0 = home key).
+    pub key_shift: i8,
+    /// Optional local scale override for modal interchange (`None` = `Plan::scale`).
+    pub mode: Option<Scale>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -282,6 +289,8 @@ impl<G: Group> Score<G> {
                 BarChord {
                     root_degree,
                     pitch_classes,
+                    key_shift: 0,
+                    mode: None,
                 }
             })
             .collect();
