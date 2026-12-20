@@ -511,6 +511,16 @@ pub fn styles_for(genre: &str) -> &'static [StyleLens] {
     genre_entry(genre).map_or(&[], |e| e.styles)
 }
 
+/// Which subgenre/dialect lens `"auto"` selects for `(genre, seed)`.
+pub fn auto_style_name(genre: &str, seed: u64) -> &'static str {
+    let list = styles_for(genre);
+    if list.is_empty() {
+        return "default";
+    }
+    let mut rng = seed::Rng::stream(seed, seed::from_text("style"), 0);
+    rng.pick(list).map_or("default", |l| l.name)
+}
+
 /// Resolves a parent genre + optional subgenre style + optional cross-genre hybrid
 /// + optional production lens override into a ready-to-compose [`GenreSpec`].
 pub fn resolve(

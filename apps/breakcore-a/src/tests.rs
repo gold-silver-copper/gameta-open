@@ -825,3 +825,37 @@ fn all_seven_genres_and_live_band_switching() {
     assert_eq!(v0.panels(), v1.panels());
     assert!(v0.tapes_laid().is_empty() && !v1.tapes_laid().is_empty());
 }
+
+#[test]
+fn tower_catalog_styles_hybrids_and_production_lenses_work() {
+    let bm = asked_for(
+        "--genre 'black metal' --seed 3 --set style=symphonic --set production=cathedral --set length=90",
+    );
+    let (_, bm_drawn) = bm.drawn().unwrap();
+    assert!(bm_drawn.iter().any(|(k, v)| *k == "world" && v == "symphonic"));
+    assert!(
+        bm_drawn
+            .iter()
+            .any(|(k, v)| *k == "production" && v == "cathedral")
+    );
+    let bm_w = bm.write(&[], false, &mut Tapes::default()).unwrap();
+    let bm_audio = mixer::render(&bm_w.song, 44_100, 2).unwrap();
+    assert!(bm_audio.iter().all(|x| x.is_finite()) && rms(&bm_audio) > 1e-4);
+
+    let bar = asked_for("--genre baroque --seed 2 --set style=fugue --set length=90");
+    let (_, bar_drawn) = bar.drawn().unwrap();
+    assert!(bar_drawn.iter().any(|(k, v)| *k == "world" && v == "fugue"));
+
+    let ds_hyb = asked_for(
+        "--genre 'dungeon synth' --seed 4 --set hybrid=trap --set blend=rhythm+form --set length=90",
+    );
+    let (_, ds_drawn) = ds_hyb.drawn().unwrap();
+    assert!(
+        ds_drawn
+            .iter()
+            .any(|(k, v)| *k == "hybrid" && v.contains("trap"))
+    );
+    let ds_w = ds_hyb.write(&[], false, &mut Tapes::default()).unwrap();
+    let ds_audio = mixer::render(&ds_w.song, 44_100, 2).unwrap();
+    assert!(ds_audio.iter().all(|x| x.is_finite()) && rms(&ds_audio) > 1e-4);
+}
