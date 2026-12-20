@@ -16,6 +16,7 @@ pub use players::{GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, WobblePlayer
 mod presets;
 pub use presets::{eight_oh_eight, electric, electronic, plain_desk};
 pub mod listen;
+pub mod matrix;
 pub mod cello;
 pub mod tape;
 #[cfg(test)]

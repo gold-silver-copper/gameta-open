@@ -39,6 +39,7 @@ const ARM: [f64; STRINGS] = [-1.5, -0.5, 0.5, 1.5];
 #[repr(C, align(32))]
 struct Mode4 {
     b: [f64; 4],
+    br: [f64; 4],
     a1: [f64; 4],
     a2: [f64; 4],
     rock: [f64; 4],
@@ -51,6 +52,7 @@ struct Mode4 {
 impl Mode4 {
     const ZERO: Mode4 = Mode4 {
         b: [0.0; 4],
+        br: [0.0; 4],
         a1: [0.0; 4],
         a2: [0.0; 4],
         rock: [0.0; 4],
@@ -149,6 +151,7 @@ impl Body {
             if let Some(blk) = body.groups.get_mut(k / 4) {
                 let lane = k % 4;
                 if let Some(dst) = blk.b.get_mut(lane) { *dst = b; }
+                if let Some(dst) = blk.br.get_mut(lane) { *dst = b * rock; }
                 if let Some(dst) = blk.a1.get_mut(lane) { *dst = a1; }
                 if let Some(dst) = blk.a2.get_mut(lane) { *dst = a2; }
                 if let Some(dst) = blk.rock.get_mut(lane) { *dst = rock; }
@@ -227,9 +230,9 @@ impl Body {
         let (mut sum1_0, mut sum1_1, mut sum1_2, mut sum1_3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         let (mut hs0, mut hs1, mut hs2, mut hs3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         let (mut ht0, mut ht1, mut ht2, mut ht3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
-        let (mut ld0, mut ld1, mut ld2, mut ld3) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
         for g in &mut self.groups {
             let [b0, b1, b2, b3] = g.b;
+            let [br0, br1, br2, br3] = g.br;
             let [a10, a11, a12, a13] = g.a1;
             let [a20, a21, a22, a23] = g.a2;
             let [r0, r1, r2, r3] = g.rock;
@@ -238,10 +241,10 @@ impl Body {
             let [p10, p11, p12, p13] = g.s1;
             let [p20, p21, p22, p23] = g.s2;
 
-            let bx0 = b0 * (f_sum + r0 * f_tilt);
-            let bx1 = b1 * (f_sum + r1 * f_tilt);
-            let bx2 = b2 * (f_sum + r2 * f_tilt);
-            let bx3 = b3 * (f_sum + r3 * f_tilt);
+            let bx0 = b0 * f_sum + br0 * f_tilt;
+            let bx1 = b1 * f_sum + br1 * f_tilt;
+            let bx2 = b2 * f_sum + br2 * f_tilt;
+            let bx3 = b3 * f_sum + br3 * f_tilt;
 
             let y0 = bx0 + p10;
             let y1 = bx1 + p11;
@@ -277,16 +280,12 @@ impl Body {
             ht1 += r1 * n11;
             ht2 += r2 * n12;
             ht3 += r3 * n13;
-            ld0 = ld0.max(y0.abs());
-            ld1 = ld1.max(y1.abs());
-            ld2 = ld2.max(y2.abs());
-            ld3 = ld3.max(y3.abs());
         }
         let s0 = (sum0_0 + sum0_1) + (sum0_2 + sum0_3);
         let s1 = (sum1_0 + sum1_1) + (sum1_2 + sum1_3);
         self.h_sum = (hs0 + hs1) + (hs2 + hs3);
         self.h_tilt = (ht0 + ht1) + (ht2 + ht3);
-        let peak = ld0.max(ld1).max(ld2.max(ld3));
+        let peak = s0.abs().max(s1.abs()).max(self.h_sum.abs()).max(self.h_tilt.abs());
         self.follow = peak.max(self.follow * 0.9998);
         let sums = [s0, s1];
         let mut heard = [0.0f32; EARS];

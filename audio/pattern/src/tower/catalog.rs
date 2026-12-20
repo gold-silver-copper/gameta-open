@@ -1,9 +1,10 @@
-//! Six sets of choices, not six composers. Masks read right to left:
+//! Seven sets of choices, not seven composers. Masks read right to left:
 //! the low bit strikes the downbeat. Each pair is a call and an answer.
 use super::genre::{
     BandSpec, Feel, Figure::*, FormSpec, GenreSpec, HarmonySpec, PartSpec, Pulse, RhythmSpec,
     SectionSpec, Shape::*, VoiceSpec,
 };
+use super::tape::{ChopSpec, TapePlayer, breakcore_chopped};
 use super::{
     Band, KitPlayer, ListedPlayer, PadPlayer, RoleMask, Scale::*, electric, electronic, plain_desk,
 };
@@ -655,24 +656,274 @@ pub const BAROQUE: GenreSpec = GenreSpec {
     },
 };
 
-pub const ALL_GENRES: [&GenreSpec; 6] = [
+// The library of house bands has seed-free constructors. Fix only the
+// editor's hand; its source strokes and section energies come from the plan.
+fn chopped() -> Band {
+    breakcore_chopped(1)
+}
+
+pub type BandEntry = (&'static str, fn() -> Band);
+pub const ALL_BANDS: [BandEntry; 5] = [
+    ("electric", electric),
+    ("electronic", electronic),
+    ("eight_oh_eight", super::eight_oh_eight),
+    ("chamber", super::cello::chamber),
+    ("breakcore_chopped", chopped),
+];
+
+fn with_riser(band: Band) -> Band {
+    band.seat(
+        ListedPlayer {
+            name: "noise",
+            role: Colour,
+            recipe: node::Riser::new(node::riser::NOISE),
+            pitch: Some(node::Riser::PITCH),
+        },
+        Strip::plain(Track {
+            level: -13.0,
+            room: Some(-10.0),
+            ..Track::PLAIN
+        }),
+    )
+}
+
+fn reel(kit: node::KitPreset, spec: ChopSpec) -> Band {
+    with_riser(Band::with_desk("cut reel", plain_desk()).seat(
+        TapePlayer::new(kit, spec),
+        Strip::plain(Track {
+            level: -4.0,
+            ..Track::LOW
+        }),
+    ))
+    .listed(
+        Bass,
+        "sub",
+        node::Band::new(band::SUB_808),
+        Some(node::Band::PITCH),
+    )
+    .pad(Pad, "wash", pad::AIR_PADS.pad)
+    .listed(
+        Colour,
+        "chimes",
+        node::Bars::new(struck::GLOCKENSPIEL),
+        None,
+    )
+}
+
+const CUTS: ChopSpec = ChopSpec::new(1);
+
+pub const BREAKCORE: GenreSpec = GenreSpec {
+    name: "breakcore",
+    form: FormSpec {
+        tempo: (165.0, 195.0),
+        key: (0, 11),
+        target_secs: TIME,
+        sections: &[
+            section("mislead", Open, 8, 0.42, AIR.with(Drums)),
+            section("rise", Lift, 8, 0.8, FULL),
+            section("drop", Hard, 24, 0.95, FULL),
+            section("switch", Hard, 12, 0.88, RIFF.with(Lead)),
+            section("breakdown", Quiet, 12, 0.38, AIR.with(Bass)),
+            section("build", Lift, 8, 0.85, FULL),
+            section("hole", Gap, 1, 0.0, RoleMask::NONE),
+            section("finale", Hard, 24, 1.0, FULL),
+            section("unwind", Close, 8, 0.48, AIR.with(Drums)),
+        ],
+    },
+    harmony: HarmonySpec {
+        scales: &[Aeolian, Dorian, HarmonicMinor],
+        rows: &[[0, 5, 2, 6], [0, 3, 4, 0], [0, 6, 5, 4]],
+        shapes: &[Degrees(&[0, 2, 4]), Degrees(&[0, 2, 4, 6])],
+        bars_per_chord: 1,
+    },
+    // The reel has a backbeat, displaced kick, ghost pickup and hat
+    // answers before the editor starts cutting it into eighths.
+    rhythm: RhythmSpec {
+        grid: 16,
+        feel: Feel::Straight,
+        groove: &[
+            lane(Kick, 0x0545, 0x2445, 1.0),
+            lane(Ghost, 0x4408, 0x0248, 0.49),
+            lane(Hat, 0x5555, 0x1555, 0.67),
+            lane(OpenHat, 0x0000, 0x4000, 0.77),
+            lane(Crash, 0x0001, 0, 0.66),
+            lane(Snare, 0x0080, 0x8000, 0.83),
+        ],
+        roll: 0.17,
+        roll_rate: 8,
+        fill: 0.72,
+        density: SPACE,
+    },
+    voices: VoiceSpec {
+        bass: PartSpec {
+            masks: [0x0541, 0x2441],
+            glide: 0.12,
+            joined: 0.6,
+            ..ROOT
+        },
+        chords: PartSpec {
+            masks: [0x0411, 0x1041],
+            short: 0.54,
+            range: (37, 60),
+            ..KEYS
+        },
+        lead: PartSpec {
+            density: 0.82,
+            joined: 0.66,
+            ..THEME
+        },
+        pad: HELD,
+        colour: SPARK,
+        lengths: &[2, 3, 3, 4, 4, 6, 8],
+        riser: true,
+    },
+    band: BandSpec {
+        players: || with_riser(chopped()),
+        decay: 2.6,
+        drive: 0.3,
+    },
+};
+
+pub const BREAKCORE_DARK: GenreSpec = GenreSpec {
+    name: "dark breakcore",
+    harmony: HarmonySpec {
+        scales: &[Locrian, Phrygian, PhrygianDominant],
+        rows: &[[0, 1, 0, 4], [0, 5, 1, 0]],
+        shapes: &[Degrees(&[0, 1, 4]), Degrees(&[0, 2, 6])],
+        bars_per_chord: 2,
+    },
+    voices: VoiceSpec {
+        bass: PartSpec {
+            range: (25, 48),
+            masks: [0x0101, 0x2141],
+            glide: 0.38,
+            ..ROOT
+        },
+        lead: PartSpec {
+            range: (49, 72),
+            density: 0.52,
+            ..THEME
+        },
+        colour: PartSpec {
+            density: 0.28,
+            ..SPARK
+        },
+        ..BREAKCORE.voices
+    },
+    band: BandSpec {
+        players: || with_riser(breakcore_chopped(2)),
+        decay: 3.6,
+        drive: 0.42,
+    },
+    ..BREAKCORE
+};
+
+pub const BREAKCORE_METAL: GenreSpec = GenreSpec {
+    name: "metal breakcore",
+    harmony: THALL.harmony,
+    voices: VoiceSpec {
+        riser: true,
+        lead: PartSpec {
+            glide: 0.24,
+            density: 0.77,
+            ..THEME
+        },
+        ..THALL.voices
+    },
+    band: BandSpec {
+        players: || {
+            reel(
+                kit::TIGHT,
+                ChopSpec {
+                    density: 0.93,
+                    stutter_rate: 0.7,
+                    reverse_rate: 0.1,
+                    ..CUTS
+                },
+            )
+            .guitar(
+                Chords,
+                "wall",
+                node::Guitar::with(node::guitar::THALL.patch).tuned(26.0),
+                2,
+            )
+            .guitar(
+                Lead,
+                "scream",
+                node::Guitar::with(node::guitar::LEAD.patch),
+                1,
+            )
+        },
+        decay: 1.4,
+        drive: 0.35,
+    },
+    ..BREAKCORE
+};
+
+pub const BREAKCORE_MELODIC: GenreSpec = GenreSpec {
+    name: "melodic breakcore",
+    harmony: HarmonySpec {
+        scales: &[Major, Dorian, Lydian],
+        rows: &[[0, 4, 5, 3], [0, 2, 3, 4]],
+        ..BREAKCORE.harmony
+    },
+    voices: VoiceSpec {
+        chords: PartSpec {
+            figure: Arpeggio,
+            masks: [0x5555, 0x5155],
+            density: 1.0,
+            ..KEYS
+        },
+        lead: PartSpec {
+            density: 1.0,
+            joined: 0.72,
+            ..THEME
+        },
+        lengths: &[2, 2, 4, 4, 6],
+        ..BREAKCORE.voices
+    },
+    band: BandSpec {
+        players: || {
+            reel(
+                kit::STAGE,
+                ChopSpec {
+                    density: 0.58,
+                    reverse_rate: 0.34,
+                    stop_rate: 0.08,
+                    ..CUTS
+                },
+            )
+            .listed(Chords, "piano", node::Grand::new(), None)
+            .listed(
+                Lead,
+                "violin",
+                node::Strings::new(bowed::VIOLIN),
+                Some(node::Strings::PITCH),
+            )
+        },
+        decay: 2.9,
+        drive: 0.15,
+    },
+    ..BREAKCORE
+};
+
+pub const ALL_GENRES: [&GenreSpec; 7] = [
     &TRAP,
     &DUBSTEP,
     &THALL,
     &DUNGEON_SYNTH,
     &BLACK_METAL,
     &BAROQUE,
+    &BREAKCORE,
 ];
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::line::Line;
-    use crate::score::Score;
-    use crate::time::Q;
-    use crate::tower::compose::{arrange, compose, perform, plan};
-    use crate::tower::{Arrangement, Report, TowerLock, eight_oh_eight};
-    use std::collections::BTreeSet;
+    use crate::tower::Arrangement;
+    use crate::tower::compose::{arrange, compose, plan};
+    use crate::tower::matrix::tests::check;
 
     const HYBRIDS: [GenreSpec; 3] = [
         GenreSpec {
@@ -693,173 +944,24 @@ mod tests {
         },
     ];
 
-    // Independently recover the performed lines. A lost note cannot be
-    // covered by a second copy of another at a different time or pitch.
-    fn accounting(
-        arr: &Arrangement,
-        score: &Score<TowerLock>,
-        reports: &[Report],
-    ) -> (usize, usize) {
-        let mut expected = Vec::new();
-        let mut actual = Vec::new();
-        let mut given = 0;
-        let mut missed = 0;
-        assert_eq!(arr.tracks.len(), reports.len());
-        for (track, r) in arr.tracks.iter().zip(reports) {
-            assert_eq!(
-                (r.name, r.role, r.given),
-                (track.name, track.role, track.music.count())
-            );
-            let lost: BTreeSet<_> = r.missed.iter().map(|x| x.0).collect();
-            assert_eq!(r.missed.len(), lost.len());
-            assert!(lost.iter().all(|i| *i < r.given));
-            given += r.given;
-            missed += lost.len();
-            match &track.music {
-                Line::Notes(_, voices) => {
-                    assert_eq!(voices.len(), r.voices.len());
-                    let mut i = 0;
-                    for (voice, seat) in voices.iter().zip(&r.voices) {
-                        let mut until = Q::ZERO;
-                        for n in voice {
-                            assert!(n.at >= until && n.len > Q::ZERO);
-                            until = n.at.plus(n.len).unwrap();
-                            let section = arr
-                                .plan
-                                .sections
-                                .iter()
-                                .find(|s| s.span.holds(n.at))
-                                .unwrap();
-                            assert!(
-                                section.active.contains(track.role) && until <= section.span.to()
-                            );
-                            if !lost.contains(&i) {
-                                let seat = seat.as_ref().unwrap();
-                                let pitch = n.v.pitch + (12 * seat.octaves) as f32;
-                                expected.push((seat.part, n.at, n.len, pitch.to_bits(), "note"));
-                            }
-                            i += 1;
-                        }
-                    }
-                }
-                Line::Drums(ns) => {
-                    for (i, n) in ns.iter().enumerate() {
-                        if !lost.contains(&i) {
-                            expected.push((track.name, n.at, n.len, 0, n.v.drum.word()));
-                        }
-                    }
-                }
-                Line::Sweeps(ns) => {
-                    for (i, n) in ns.iter().enumerate() {
-                        if !lost.contains(&i) {
-                            expected.push((track.name, n.at, n.len, 0, "sweep"));
-                        }
-                    }
-                }
-            }
+    #[test]
+    fn default_players() {
+        for spec in ALL_GENRES {
+            check(spec, spec.band.build(), 1, "own", Some(26.0));
         }
-        for (name, _, part) in score.parts() {
-            match part.line(score.chart.bpm.get()).unwrap() {
-                Line::Notes(_, voices) => {
-                    for n in voices.iter().flatten() {
-                        actual.push((*name, n.at, n.len, n.v.pitch.to_bits(), "note"));
-                    }
-                }
-                Line::Drums(ns) => {
-                    for n in ns {
-                        actual.push((*name, n.at, n.len, 0, n.v.drum.word()));
-                    }
-                }
-                Line::Sweeps(ns) => {
-                    for n in ns {
-                        actual.push((*name, n.at, n.len, 0, "sweep"));
-                    }
-                }
-            }
-        }
-        expected.sort();
-        actual.sort();
-        assert_eq!(actual, expected);
-        assert_eq!(given, actual.len() + missed);
-        (given, missed)
     }
 
-    fn cpu() -> Option<u64> {
-        std::fs::read_to_string("/proc/thread-self/schedstat")
-            .ok()?
-            .split_whitespace()
-            .next()?
-            .parse()
-            .ok()
+    #[test]
+    fn breakcore_worlds() {
+        for spec in [BREAKCORE_DARK, BREAKCORE_METAL, BREAKCORE_MELODIC] {
+            check(&spec, spec.band.build(), 1, "world", Some(26.0));
+        }
     }
 
-    fn check(spec: &GenreSpec, band: Band, seed: u64, label: &str) {
-        let target = Some(32.0);
-        let arr = compose(spec, seed, target).unwrap();
-        assert_eq!(arr, compose(spec, seed, target).unwrap());
-        arr.plan.validate().unwrap();
-        let (score, reports) = band.perform(&arr).unwrap();
-        let (again, second) = perform(spec, &band, seed, target).unwrap();
-        assert_eq!(score, again);
-        assert_eq!(reports, second);
-        let (given, missed) = accounting(&arr, &score, &reports);
-        let start = std::time::Instant::now();
-        let before = cpu();
-        // Includes lowering, mixing and collecting the entire stereo result.
-        let audio = crate::measure::render(&score, 0.0).unwrap();
-        let elapsed = before.zip(cpu()).map_or_else(
-            || start.elapsed().as_secs_f64(),
-            |(a, b)| b.saturating_sub(a) as f64 * 1e-9,
-        );
-        let seconds = audio.len() as f64 / (2.0 * f64::from(crate::lower::RATE));
-        let mut reasons = std::collections::BTreeMap::new();
-        for (_, why) in reports.iter().flat_map(|r| &r.missed) {
-            *reasons.entry(*why).or_insert(0usize) += 1;
-        }
-        println!(
-            "genre {} {label} {} given {given} missed {missed} cpu {:.4} {reasons:?}",
-            spec.name,
-            band.name,
-            elapsed / seconds
-        );
-        assert!(elapsed < seconds);
-        assert!(audio.iter().all(|v| v.is_finite()) && audio.iter().any(|v| v.abs() > 1e-4));
-    }
-
-    fn matrix(spec: &GenreSpec) {
-        for band in [electric(), electronic(), eight_oh_eight()] {
-            check(spec, band, 1, "cross");
-        }
-        check(spec, spec.band.build(), 1, "own");
-    }
-    #[test]
-    fn trap_bands() {
-        matrix(&TRAP);
-    }
-    #[test]
-    fn dubstep_bands() {
-        matrix(&DUBSTEP);
-    }
-    #[test]
-    fn thall_bands() {
-        matrix(&THALL);
-    }
-    #[test]
-    fn dungeon_bands() {
-        matrix(&DUNGEON_SYNTH);
-    }
-    #[test]
-    fn black_bands() {
-        matrix(&BLACK_METAL);
-    }
-    #[test]
-    fn baroque_bands() {
-        matrix(&BAROQUE);
-    }
     #[test]
     fn invented_bands() {
         for spec in HYBRIDS {
-            check(&spec, spec.band.build(), 2, "hybrid");
+            check(&spec, spec.band.build(), 2, "hybrid", Some(26.0));
         }
     }
 

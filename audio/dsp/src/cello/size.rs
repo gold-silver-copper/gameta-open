@@ -632,38 +632,53 @@ impl Size {
         (string - 1.5) * self.apart
     }
 
+    // The bridge is symmetric: normals to the two strings on the
+    // positive side give the other two by reflection.
+    pub(super) fn normals(&self) -> [(f32, f32); 2] {
+        [self.on(2.0).sin_cos(), self.on(3.0).sin_cos()]
+    }
+
     /// How the bow's weight falls on the strings: the hair is a straight
     /// line leaning at `angle` over strings that lie on an arc, and sinks
     /// until what it presses holds its weight.
     pub fn weight(&self, angle: f32, force: f32) -> [f32; STRINGS] {
-        let mut under = [0.0f32; STRINGS];
-        for (s, h) in under.iter_mut().enumerate() {
-            *h = self.arc * (1.0 - (angle - self.on(s as f32)).cos());
-        }
-        let mut share = [0.0f32; STRINGS];
         if force.is_nan() || force <= 0.0 {
-            return share;
+            return [0.0; STRINGS];
         }
-        // The depth at which the strings it has reached hold the weight:
-        // reached in order of how far under they lie.
-        let mut order = [0usize, 1, 2, 3];
-        order.sort_by(|a, b| {
-            let (ha, hb) = (under.get(*a), under.get(*b));
-            ha.partial_cmp(&hb).unwrap_or(std::cmp::Ordering::Equal)
-        });
-        let mut depth = 0.0;
-        let mut sum = 0.0;
-        for (n, s) in order.iter().enumerate() {
-            let h = under.get(*s).copied().unwrap_or(0.0);
-            if n > 0 && depth <= h {
+        self.pressed(angle, force, self.normals())
+    }
+
+    /// The bow is touching. Project the four normals onto its normal.
+    pub(super) fn pressed(
+        &self,
+        angle: f32,
+        force: f32,
+        [(si, ci), (so, co)]: [(f32, f32); 2],
+    ) -> [f32; STRINGS] {
+        let (s, c) = angle.sin_cos();
+        let (u, v) = (c * ci, s * si);
+        let (x, y) = (c * co, s * so);
+        let under = [x - y, u - v, u + v, x + y].map(|h| self.arc * (1.0 - h));
+
+        // Only the ordered heights enter the depth calculation. Leave
+        // `under` in string order for distributing the weight afterwards.
+        let pair = |a: f32, b: f32| (a.min(b), a.max(b));
+        let [a, b, c, d] = under;
+        let (a, b) = pair(a, b);
+        let (c, d) = pair(c, d);
+        let (a, c) = pair(a, c);
+        let (b, d) = pair(b, d);
+        let (b, c) = pair(b, c);
+        let sink = force / self.spring;
+        let mut sum = a;
+        let mut depth = sink + sum;
+        for (h, count) in [(b, 2.0), (c, 3.0), (d, 4.0)] {
+            if depth <= h {
                 break;
             }
             sum += h;
-            depth = (force / self.spring + sum) / (n + 1) as f32;
+            depth = (sink + sum) / count;
         }
-        for (w, h) in share.iter_mut().zip(&under) {
-            *w = self.spring * (depth - h).max(0.0);
-        }
-        share
+        under.map(|h| self.spring * (depth - h).max(0.0))
     }
 }

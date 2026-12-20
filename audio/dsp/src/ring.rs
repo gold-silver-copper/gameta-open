@@ -38,6 +38,7 @@ impl<T: Copy + Default> Ring<T> {
         self.len
     }
 
+    #[inline]
     pub fn push(&mut self, x: T) {
         if let Some(slot) = self.buf.get_mut(self.at) {
             *slot = x;
@@ -53,6 +54,7 @@ impl<T: Copy + Default> Ring<T> {
 
     /// The value pushed `ago` pushes back (0 is the latest; past the
     /// oldest it is the oldest).
+    #[inline]
     pub fn back(&self, ago: usize) -> T {
         let Some(oldest) = self.len.checked_sub(1) else {
             return T::default();
@@ -112,12 +114,19 @@ impl Ring<f32> {
     /// interpolator (exact on cubics, flat to a few tenths of a dB up to a
     /// quarter of the rate). `ago` is held to 1 ..= `len - 3` (a delay that
     /// is no number is 1).
+    #[inline]
     pub fn read(&self, ago: f32) -> f32 {
-        let most = self.len.saturating_sub(3).max(1) as f32;
+        if self.len < 4 {
+            return 0.0;
+        }
+        let most = (self.len - 3) as f32;
         let ago = ago.max(1.0).min(most);
         let whole = ago as usize;
-        let taps = [0, 1, 2, 3].map(|i| self.back(whole - 1 + i));
-        lagrange(taps, ago - whole as f32)
+        let base = self.at + self.len - whole - 3;
+        let Some(&[t3, t2, t1, t0]) = self.buf.get(base..base + 4) else {
+            return 0.0;
+        };
+        lagrange([t0, t1, t2, t3], ago - whole as f32)
     }
 }
 
