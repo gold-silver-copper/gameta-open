@@ -69,6 +69,8 @@ struct Hit {
 pub struct Menu {
     gfx: Gfx,
     selected: usize,
+    page: usize,
+    wheel_accum: f32,
     cursor: (f32, f32),
     hits: Vec<Hit>,
     /// Scratch quad buffer reused every frame.
@@ -83,8 +85,30 @@ pub struct Menu {
 
 /// The "play all" button's index, after the cards.
 const ALL: usize = DEMOS.len();
+/// Previous-page button index.
+const PREV_PAGE: usize = DEMOS.len() + 1;
+/// Next-page button index.
+const NEXT_PAGE: usize = DEMOS.len() + 2;
 /// Cards per row in the menu grid.
 const COLS: usize = 6;
+/// Rows per page in the menu grid.
+const PAGE_ROWS: usize = 3;
+/// Cards per page.
+const PAGE_SIZE: usize = COLS * PAGE_ROWS;
+/// Number of pages across all demos.
+const PAGES: usize = DEMOS.len().div_ceil(PAGE_SIZE);
+
+/// Inclusive-exclusive index range of demos shown on `page`.
+fn page_range(page: usize) -> std::ops::Range<usize> {
+    let start = (page % PAGES) * PAGE_SIZE;
+    let end = (start + PAGE_SIZE).min(DEMOS.len());
+    start..end
+}
+
+/// Page index owning demo index `i`.
+fn page_of(i: usize) -> usize {
+    (i / PAGE_SIZE).min(PAGES.saturating_sub(1))
+}
 
 fn decode_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
@@ -260,6 +284,8 @@ impl Menu {
                 quads,
             },
             selected: 0,
+            page: 0,
+            wheel_accum: 0.0,
             cursor: (-1.0, -1.0),
             hits: Vec::new(),
             quads_buf: Vec::with_capacity(MAX_QUADS),
@@ -292,9 +318,14 @@ impl Menu {
             [0.92, 0.96, 1.0, 1.0],
             true,
         );
+        let subtitle = format!(
+            "48 DEMOSCENE WORLDS / PAGE {} OF {} / RUST / WGPU / GAMETA AUDIO",
+            self.page + 1,
+            PAGES
+        );
         text(
             &mut q,
-            "DEMOSCENE DEMOS / REAL DATA, FOLK ART & PATH TRACING / RUST / WGPU / GAMETA AUDIO",
+            &subtitle,
             w * 0.5,
             104.0 * unit,
             2.0 * unit,
@@ -310,16 +341,18 @@ impl Menu {
         let top = 136.0 * unit;
         let card_h = ih + 86.0 * unit;
         let row_gap = 14.0 * unit;
-        let rows = DEMOS.len().div_ceil(COLS);
-        for (i, d) in DEMOS.iter().enumerate() {
+        let range = page_range(self.page);
+        let page_slice = DEMOS.get(range.clone()).unwrap_or(&[]);
+        for (slot, d) in page_slice.iter().enumerate() {
+            let i = range.start + slot;
             let sel = self.selected == i;
             let lift = if sel {
                 8.0 * unit + (t * 2.5).sin() * 2.0 * unit
             } else {
                 0.0
             };
-            let x = margin + (i % COLS) as f32 * (cw + gap);
-            let y = top + (i / COLS) as f32 * (card_h + row_gap) - lift;
+            let x = margin + (slot % COLS) as f32 * (cw + gap);
+            let y = top + (slot / COLS) as f32 * (card_h + row_gap) - lift;
             let accent = [0.25, 0.85, 1.0, 1.0];
             q.push(panel(
                 [x, y, cw, card_h],
@@ -378,9 +411,9 @@ impl Menu {
                 true,
             );
             let mut foot_buf = [0u8; 48];
-            let foot: &str = if i < 9 {
+            let foot: &str = if slot < 9 {
                 let mut len = 0usize;
-                let key_digit = [b'1' + i as u8];
+                let key_digit = [b'1' + slot as u8];
                 for part in [d.length.as_bytes(), b"   KEY ", &key_digit] {
                     let n = part.len().min(foot_buf.len().saturating_sub(len));
                     if let (Some(dst), Some(src)) = (foot_buf.get_mut(len..len + n), part.get(..n)) {
@@ -409,41 +442,48 @@ impl Menu {
                 choice: i,
             });
         }
-        // Play all.
-        let bw = 420.0 * unit;
+        // Bottom controls: < PREV, PLAY ALL, NEXT >.
+        let bw = 360.0 * unit;
+        let pw = 180.0 * unit;
         let bh = 52.0 * unit;
         let bx = w * 0.5 - bw * 0.5;
-        let by = top + rows as f32 * (card_h + row_gap) + 12.0 * unit;
-        let sel = self.selected == ALL;
-        q.push(panel(
-            [bx, by, bw, bh],
-            if sel {
-                [0.08, 0.2, 0.26, 1.0]
-            } else {
-                [0.04, 0.06, 0.08, 1.0]
-            },
-            bh * 0.5,
-            if sel { 18.0 * unit } else { 0.0 },
-        ));
+        let by = top + PAGE_ROWS as f32 * (card_h + row_gap) + 12.0 * unit;
+        for (choice, label, rx, rw) in [
+            (PREV_PAGE, "< PREV", bx - pw - 24.0 * unit, pw),
+            (ALL, "PLAY ALL", bx, bw),
+            (NEXT_PAGE, "NEXT >", bx + bw + 24.0 * unit, pw),
+        ] {
+            let sel = self.selected == choice;
+            q.push(panel(
+                [rx, by, rw, bh],
+                if sel {
+                    [0.08, 0.2, 0.26, 1.0]
+                } else {
+                    [0.04, 0.06, 0.08, 1.0]
+                },
+                bh * 0.5,
+                if sel { 18.0 * unit } else { 0.0 },
+            ));
+            text(
+                &mut q,
+                label,
+                rx + rw * 0.5,
+                by + bh * 0.5 - 7.0 * 1.3 * unit,
+                2.6 * unit,
+                [0.9, 0.97, 1.0, 1.0],
+                true,
+            );
+            self.hits.push(Hit {
+                rect: [rx, by, rw, bh],
+                choice,
+            });
+        }
         text(
             &mut q,
-            "PLAY ALL",
-            w * 0.5,
-            by + bh * 0.5 - 7.0 * 1.4 * unit,
-            2.8 * unit,
-            [0.9, 0.97, 1.0, 1.0],
-            true,
-        );
-        self.hits.push(Hit {
-            rect: [bx, by, bw, bh],
-            choice: ALL,
-        });
-        text(
-            &mut q,
-            "ARROWS OR 1-9 CHOOSE   ENTER PLAY   A PLAY ALL   F FULLSCREEN   ESC QUIT",
+            "ARROWS OR 1-9 CHOOSE   PGUP/PGDN OR WHEEL PAGE   ENTER PLAY   A PLAY ALL   F FULLSCREEN   ESC QUIT",
             w * 0.5,
             h - 38.0 * unit,
-            1.7 * unit,
+            1.55 * unit,
             [0.45, 0.5, 0.55, 1.0],
             true,
         );
@@ -495,8 +535,26 @@ impl Menu {
         q.submit([enc.finish()]);
     }
 
-    /// Plays the selection (one demo, or all of them in order).
+    fn step_page(&mut self, delta: isize) {
+        let next_page = (self.page as isize + delta).rem_euclid(PAGES as isize) as usize;
+        self.page = next_page;
+        let range = page_range(self.page);
+        if self.selected < DEMOS.len() {
+            let slot = self.selected % PAGE_SIZE;
+            self.selected = (range.start + slot).min(range.end.saturating_sub(1));
+        }
+    }
+
+    /// Plays the selection (one demo, or all of them in order), or flips page.
     fn choose(&mut self, cx: &mut Ctx, choice: usize) -> Step {
+        if choice == PREV_PAGE {
+            self.step_page(-1);
+            return Step::Stay;
+        }
+        if choice == NEXT_PAGE {
+            self.step_page(1);
+            return Step::Stay;
+        }
         self.queue.clear();
         self.all = choice == ALL;
         if choice == ALL {
@@ -513,6 +571,7 @@ impl Menu {
     fn next(&mut self, cx: &mut Ctx) -> Step {
         let Some(d) = self.queue.pop_front().and_then(|i| {
             self.selected = i;
+            self.page = page_of(i);
             DEMOS.get(i)
         }) else {
             return Step::Stay;
@@ -582,19 +641,63 @@ impl Screen for Menu {
                 Some(c) => self.choose(cx, c),
                 None => Step::Stay,
             },
-            Input::Drag(..) | Input::Wheel(_) | Input::Pinch(_) => Step::Stay,
+            Input::Wheel(steps) => {
+                self.wheel_accum += steps;
+                if self.wheel_accum <= -0.8 {
+                    self.wheel_accum = 0.0;
+                    self.step_page(1);
+                } else if self.wheel_accum >= 0.8 {
+                    self.wheel_accum = 0.0;
+                    self.step_page(-1);
+                }
+                Step::Stay
+            }
+            Input::Drag(..) | Input::Pinch(_) => Step::Stay,
             Input::Key(key) => match key {
                 Key::Named(NamedKey::Escape) => Step::Quit,
+                Key::Named(NamedKey::PageDown) => {
+                    self.step_page(1);
+                    Step::Stay
+                }
+                Key::Named(NamedKey::PageUp) => {
+                    self.step_page(-1);
+                    Step::Stay
+                }
                 Key::Named(NamedKey::ArrowRight) => {
-                    self.selected = (self.selected + 1) % (ALL + 1);
+                    self.selected = if self.selected >= ALL {
+                        match self.selected {
+                            PREV_PAGE => ALL,
+                            ALL => NEXT_PAGE,
+                            _ => page_range(self.page).start,
+                        }
+                    } else {
+                        let next = (self.selected + 1) % (ALL + 1);
+                        if next < ALL {
+                            self.page = page_of(next);
+                        }
+                        next
+                    };
                     Step::Stay
                 }
                 Key::Named(NamedKey::ArrowLeft) => {
-                    self.selected = (self.selected + ALL) % (ALL + 1);
+                    self.selected = if self.selected >= ALL {
+                        match self.selected {
+                            NEXT_PAGE => ALL,
+                            ALL => PREV_PAGE,
+                            _ => page_range(self.page).end.saturating_sub(1),
+                        }
+                    } else {
+                        let prev = (self.selected + ALL) % (ALL + 1);
+                        if prev < ALL {
+                            self.page = page_of(prev);
+                        }
+                        prev
+                    };
                     Step::Stay
                 }
                 Key::Named(NamedKey::ArrowDown) => {
-                    self.selected = if self.selected + COLS < ALL {
+                    let range = page_range(self.page);
+                    self.selected = if self.selected < ALL && self.selected + COLS < range.end {
                         self.selected + COLS
                     } else {
                         ALL
@@ -602,9 +705,12 @@ impl Screen for Menu {
                     Step::Stay
                 }
                 Key::Named(NamedKey::ArrowUp) => {
-                    self.selected = if self.selected == ALL {
-                        (ALL - 1) / COLS * COLS
-                    } else if self.selected >= COLS {
+                    let range = page_range(self.page);
+                    self.selected = if self.selected >= ALL {
+                        let count = range.end.saturating_sub(range.start);
+                        let last_row = count.saturating_sub(1) / COLS;
+                        range.start + last_row * COLS
+                    } else if self.selected >= range.start + COLS {
                         self.selected - COLS
                     } else {
                         self.selected
@@ -614,9 +720,22 @@ impl Screen for Menu {
                 Key::Named(NamedKey::Enter | NamedKey::Space) => self.choose(cx, self.selected),
                 Key::Character(c) => match c.as_str() {
                     "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
-                        let i = c.as_str().parse::<usize>().unwrap_or(1).saturating_sub(1);
-                        self.selected = i;
-                        self.choose(cx, i)
+                        let slot = c.as_str().parse::<usize>().unwrap_or(1).saturating_sub(1);
+                        let i = page_range(self.page).start + slot;
+                        if i < DEMOS.len() {
+                            self.selected = i;
+                            self.choose(cx, i)
+                        } else {
+                            Step::Stay
+                        }
+                    }
+                    "[" => {
+                        self.step_page(-1);
+                        Step::Stay
+                    }
+                    "]" => {
+                        self.step_page(1);
+                        Step::Stay
                     }
                     "a" | "A" => self.choose(cx, ALL),
                     "q" | "Q" => Step::Quit,
@@ -625,5 +744,27 @@ impl Screen for Menu {
                 _ => Step::Stay,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pagination_covers_all_demos_without_overlap() {
+        assert_eq!(PAGE_SIZE, 18);
+        assert_eq!(PAGES, 3);
+        let mut seen = Vec::new();
+        for p in 0..PAGES {
+            let r = page_range(p);
+            assert!(!r.is_empty());
+            assert!(r.len() <= PAGE_SIZE);
+            for i in r {
+                assert_eq!(page_of(i), p);
+                seen.push(i);
+            }
+        }
+        assert_eq!(seen, (0..DEMOS.len()).collect::<Vec<_>>());
     }
 }

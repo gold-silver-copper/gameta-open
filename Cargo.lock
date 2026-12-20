@@ -59,6 +59,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "akkadian"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "png",
+ "score",
+ "stage",
+ "wgpu",
+]
+
+[[package]]
 name = "allocation-counter"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -561,6 +574,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "celtic"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -581,6 +606,18 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
  "rand_core",
+]
+
+[[package]]
+name = "chinese"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
 ]
 
 [[package]]
@@ -913,22 +950,32 @@ name = "demos"
 version = "0.1.0"
 dependencies = [
  "abyss",
+ "akkadian",
  "bytemuck",
+ "celtic",
+ "chinese",
  "deeptime",
+ "egyptian",
  "ephemeris",
  "futhark",
  "galdr",
  "glam",
+ "greek",
  "inside",
+ "japanese",
+ "latin",
  "live",
  "mapdemo",
  "metropolis",
+ "native",
  "png",
  "pysanka",
  "rushnyk",
+ "sanskrit",
  "signal",
  "skywatch",
  "stage",
+ "sumerian",
  "tserkva",
  "voyagers",
  "watershed",
@@ -1094,6 +1141,18 @@ name = "dsp"
 version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
+]
+
+[[package]]
+name = "egyptian"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
 ]
 
 [[package]]
@@ -1612,6 +1671,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "greek"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
+
+[[package]]
 name = "gunfight"
 version = "0.1.0"
 dependencies = [
@@ -2013,6 +2084,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "japanese"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
+
+[[package]]
 name = "jni"
 version = "0.22.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2126,6 +2209,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "364b49d1c98c07972e16fe1346463becc08bcd663da04e6e37ab1bea068dce6a"
 dependencies = [
  "regex-automata",
+]
+
+[[package]]
+name = "latin"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
 ]
 
 [[package]]
@@ -2510,6 +2605,18 @@ dependencies = [
  "indexmap",
  "rustc-hash",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "native"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
 ]
 
 [[package]]
@@ -3770,6 +3877,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sanskrit"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
+
+[[package]]
 name = "schannel"
 version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4209,6 +4328,18 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
+
+[[package]]
+name = "sumerian"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
 
 [[package]]
 name = "surf"
