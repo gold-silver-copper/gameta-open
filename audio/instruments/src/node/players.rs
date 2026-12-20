@@ -28,6 +28,9 @@ impl Listed for Guitar {
     fn mono(&self) -> bool {
         self.strings == Some(1)
     }
+    fn polyphony(&self) -> Option<usize> {
+        self.strings.map(usize::from)
+    }
     fn legato(&self, hit: &Pick) -> bool {
         hit.legato
     }
