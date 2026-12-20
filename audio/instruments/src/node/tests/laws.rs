@@ -166,8 +166,35 @@ fn ports_of<F: Listed>(scope: Scope) -> Vec<(u16, song::PortSpec)> {
 /// A dense written passage: every hit kind in turn, then three notes at
 /// once over a fourth, each overlapping the next, then the notes of a line
 /// one after another, some released inside others' tails.
-fn passage<F: Listed>(row: &F, s: &mut SongBuilder, n: NodeRef<F>) {
+/// Three pitches inside `row`'s range, on distinct strings where the
+/// instrument declares physical strings and can hold three at once.
+fn chord_pitches<F: Listed>(row: &F) -> (f32, f32, f32) {
     let (low, mid, high) = (pitch_of(row, 0.3), pitch_of(row, 0.5), pitch_of(row, 0.7));
+    let string_of = |p: f32| row.hits(p).first().and_then(|(_, h)| row.string(h));
+    let (sl, sm, sh) = (string_of(low), string_of(mid), string_of(high));
+    if sl.is_none() || (sl != sm && sm != sh && sl != sh) {
+        return (low, mid, high);
+    }
+    let (lo, hi) = row.range();
+    let mut picked: Vec<(i32, f32)> = Vec::new();
+    let mut p = lo.ceil();
+    while p <= hi && picked.len() < 3 {
+        if let Some(st) = string_of(p)
+            && !picked.iter().any(|(s, _)| *s == st)
+        {
+            picked.push((st, p));
+        }
+        p += 1.0;
+    }
+    if let [(_, a), (_, b), (_, c)] = picked.as_slice() {
+        (*a, *b, *c)
+    } else {
+        (low, mid, high)
+    }
+}
+
+fn passage<F: Listed>(row: &F, s: &mut SongBuilder, n: NodeRef<F>) {
+    let (low, mid, high) = chord_pitches(row);
     let mut id = 0u32;
     let mut next = || {
         id += 1;
@@ -654,6 +681,15 @@ fn every_bowed_row_keeps_the_voices_laws() {
 }
 
 #[test]
+fn every_cello_row_keeps_the_voices_laws() {
+    rows_laws(
+        crate::node::cello::PRESETS
+            .iter()
+            .map(|p| (crate::node::Cello::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
 fn every_brass_row_keeps_the_voices_laws() {
     rows_laws(
         crate::node::blown::BRASS_PRESETS
@@ -789,6 +825,7 @@ const KINDS: &[&str] = &[
     "Band",
     "Supersaws",
     "Strings",
+    "Cello",
     "Brass",
     "Woodwind",
     "Pipes",

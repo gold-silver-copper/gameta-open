@@ -1,18 +1,19 @@
-//! The sung voices as a node, on the voices shape ([`super::voices`]):
-//! dsp's singers ([`dsp::Singers`]: folds and a vocal tract each), in their
-//! choirs: the four parts, their pads, a chant, and the voices of a dance
-//! floor. Each voice is a choir singing one note (its part whose range holds
-//! the note sings it).
+//! The sung voices as a single-instance physical node: one persistent
+//! [`dsp::Singers`] choir per node, with a fixed headcount of singers
+//! (each with vocal folds and a vocal tract) that divide across chord tones
+//! and voice-lead smoothly across legato lines.
 //!
 //! **Hit:** a [`Sung`]: a pitch and how it is sung ([`Sing`]: a note, a
 //! legato, staccato, a swell, a turn, or on a vowel of its own: aah, ooh,
 //! eeh, oh).
 //!
-//! **Ownership:** the shape's, a voice a note. A legato note hands the
-//! latest held voice over: its singers glide to the new pitch in the same
-//! breath (the old note is no longer its own). A note sounds until its
-//! `Off`, then its singers breathe out. Pitches no part of the choir sings
-//! are refused when the song is built.
+//! **Ownership:** each note occurrence owns the singers assigned to it.
+//! Simultaneous chord tones share the choir's fixed headcount; a legato
+//! note takes over the singers of the nearest held note in the same breath
+//! (the old note is no longer its own). Notes past the song's pool steal
+//! the oldest held note (counted). A note sounds until its `Off`, then its
+//! singers breathe out. Pitches no part of the choir sings are refused when
+//! the song is built.
 //!
 //! **Ports:** per note `PITCH` (semitones), `GAIN` (dB), `TIMBRE` (a tilt:
 //! -1 dark, 1 bright), `VIBRATO` (times the singers' own depth) and `VOWEL`
@@ -21,11 +22,14 @@
 //!
 //! **Outputs:** one stereo pair (the choir in the middle).
 
-use super::voices::{Family, Player, Tilt, Voices};
+use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
+use super::{Listed, Outs, gain};
 use crate::{Family as Group, Kind as Role};
 use dsp::sung::Part;
 use dsp::{Choir, Restore, Sing, Vowel};
-use song::{Class, Db, Ratio, Semitones, Shape};
+use song::{
+    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
+};
 
 /// A choir's row: its name, description and choir.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -112,7 +116,7 @@ song::kind!(Choirs {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |c, prep| Voices::new(c, prep),
+    make: |c, prep| ChoirsNode::new(c, prep),
     playable: |s| s.pitch.is_finite() && (0.0..=127.0).contains(&s.pitch),
     plays: |c, s| {
         let (lo, hi) = c.preset.choir.range();
@@ -120,29 +124,7 @@ song::kind!(Choirs {
     },
 });
 
-impl Family for Choirs {
-    type Player = ChoirPlayer;
-    type Room = ();
-
-    fn room(&self, _rate: f32) {}
-
-    fn mono(&self) -> bool {
-        false
-    }
-
-    fn player(&self, rate: f32, index: usize) -> ChoirPlayer {
-        let seed = self.seed.wrapping_add((index as u32).wrapping_mul(7_919));
-        ChoirPlayer {
-            singers: dsp::Singers::new(rate, self.preset.choir, seed),
-            tilt: Tilt::new(rate, 1_500.0),
-            felt: [0.0, 1.0],
-        }
-    }
-
-    fn legato(&self, hit: &Sung) -> bool {
-        hit.sing == Sing::Legato
-    }
-
+impl Listed for Choirs {
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Sung)> {
         let n = Sung::at(pitch);
         vec![
@@ -161,65 +143,130 @@ impl Family for Choirs {
     fn range(&self) -> (f32, f32) {
         self.preset.choir.range()
     }
-}
 
-/// One voice of a choir row: a choir singing one note.
-pub struct ChoirPlayer {
-    singers: dsp::Singers,
-    tilt: Tilt,
-    /// The note's own pitch offset and vibrato now.
-    felt: [f32; 2],
-}
-
-impl Player for ChoirPlayer {
-    type Hit = Sung;
-
-    fn start(&mut self, hit: &Sung, vel: f32, span: u64, elapsed: u64) {
-        self.singers
-            .play_from(hit.sing, dsp::hz(hit.pitch), vel, HELD, span, elapsed);
-    }
-
-    fn slide(&mut self, hit: &Sung, vel: f32, span: u64) {
-        self.singers
-            .play_from(Sing::Legato, dsp::hz(hit.pitch), vel, HELD, span, 0);
-    }
-
-    fn release(&mut self) {
-        self.singers.let_go();
-    }
-
-    fn express(&mut self, pitch: f32, timbre: f32, extras: &[f32]) {
-        let felt = [pitch, extras.first().copied().unwrap_or(1.0)];
-        if felt.map(f32::to_bits) != self.felt.map(f32::to_bits) {
-            self.felt = felt;
-            let pitch = if pitch.is_finite() {
-                pitch.clamp(-12.0, 12.0)
-            } else {
-                0.0
-            };
-            self.singers.express(2f32.powf(pitch / 12.0), felt[1]);
-        }
-        // (The vowel: the hit's own under 0, else aah, oh, ooh, eeh and
-        // between; a held note's mouth moves there.)
-        self.singers.shape(extras.get(1).copied().unwrap_or(-1.0));
-        self.tilt.set(timbre);
-    }
-
-    fn set(&mut self, _settings: &[f32]) {}
-
-    fn run(&mut self) -> [f32; 2] {
-        let y = self.singers.run();
-        self.tilt.run([y, y])
-    }
-
-    fn quiet(&self) -> bool {
+    fn mono(&self) -> bool {
         false
     }
 
-    fn restore(&mut self, made: &ChoirPlayer) {
-        self.singers.restore(&made.singers);
-        self.tilt = made.tilt;
-        self.felt = made.felt;
+    fn legato(&self, hit: &Sung) -> bool {
+        hit.sing == Sing::Legato
+    }
+
+    fn shape_name(&self) -> &'static str {
+        "choir: fixed singers dividing across chord tones"
+    }
+}
+
+/// One persistent choir node backed by a single [`dsp::Singers`].
+pub struct ChoirsNode {
+    singers: dsp::Singers,
+    made: dsp::Singers,
+    silent: u32,
+    settled: bool,
+    out: Outs<2>,
+}
+
+impl ChoirsNode {
+    fn new(c: &Choirs, prep: Prepare) -> ChoirsNode {
+        let mut singers = dsp::Singers::new(prep.rate as f32, c.preset.choir, c.seed);
+        singers.hand(prep.pool);
+        ChoirsNode {
+            made: singers.clone(),
+            singers,
+            silent: 0,
+            settled: true,
+            out: Outs::new(),
+        }
+    }
+}
+
+/// A sung note's pitch bend, linear gain, timbre tilt, vibrato multiplier,
+/// and vowel shape at frame `at`.
+fn shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32, f32, f32) {
+    let pitch = cx.note_value(occ, Choirs::PITCH).at(at);
+    let level = gain(cx.note_value(occ, Choirs::GAIN).at(at));
+    let timbre = cx.note_value(occ, Port::<Choirs, Ratio>::new(2)).at(at);
+    let vibrato = cx.note_value(occ, Choirs::VIBRATO).at(at);
+    let vowel = cx.note_value(occ, Choirs::VOWEL).at(at);
+    (pitch, level, timbre, vibrato, vowel)
+}
+
+impl Node for ChoirsNode {
+    fn reset(&mut self) {
+        self.singers.restore(&self.made);
+        (self.silent, self.settled) = (0, true);
+    }
+
+    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
+        let n = cx.frames();
+        let events = cx.events();
+        let mut next = 0;
+        for i in 0..n {
+            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
+                next += 1;
+                match e.what {
+                    What::On {
+                        hit,
+                        velocity,
+                        span,
+                        elapsed,
+                        ..
+                    } => {
+                        let Some(s) = cx.hit::<Sung>(hit) else {
+                            continue;
+                        };
+                        self.settled = false;
+                        let (pitch, level, timbre, vibrato, vowel) = shade(cx, e.occ, i);
+                        self.singers.play_owned(
+                            s.sing,
+                            dsp::hz(s.pitch),
+                            velocity,
+                            (HELD, span, elapsed),
+                            Some(e.occ.0),
+                            (level, timbre, pitch, vibrato, vowel),
+                        );
+                    }
+                    What::Off => {
+                        let (pitch, level, timbre, vibrato, vowel) = shade(cx, e.occ, i);
+                        self.singers
+                            .express_owner(e.occ.0, pitch, level, timbre, vibrato, vowel);
+                        self.singers.release_note(e.occ.0);
+                    }
+                    What::Onset { .. } => {}
+                }
+            }
+            self.singers
+                .express_held(|owner| shade(cx, Occurrence(owner), i));
+            let y = if self.settled {
+                0.0
+            } else {
+                self.singers.run()
+            };
+            if !self.settled {
+                let quiet = y.abs() < SETTLE_LEVEL && self.singers.quiet();
+                self.silent = if quiet {
+                    self.silent.saturating_add(1)
+                } else {
+                    0
+                };
+                if self.silent >= SETTLE_FRAMES {
+                    self.singers.restore(&self.made);
+                    (self.silent, self.settled) = (0, true);
+                }
+            }
+            self.out.put(0, i, y);
+            self.out.put(1, i, y);
+        }
+        let steals = self.singers.steals();
+        for _ in 0..steals {
+            cx.steal();
+        }
+        self.out.send(cx);
+        if self.settled {
+            Activity::Dormant
+        } else {
+            Activity::Advance
+        }
     }
 }
 

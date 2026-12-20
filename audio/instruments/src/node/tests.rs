@@ -18,6 +18,7 @@ use std::any::Any;
 mod fix;
 mod heard;
 mod laws;
+mod physics;
 mod record;
 
 /// Counts allocations inside `assert_no_alloc` scopes (the laws' check that

@@ -549,3 +549,33 @@ fn stiffen(b: f32, w: f32, rate: f32) -> f32 {
     }
     0.5 * (near + far)
 }
+
+crate::restore_fields!(Line { buf, mask, at });
+crate::restore_copy!(Strung);
+crate::restore_copy!(Stop);
+crate::restore_fields!(Str {
+    plus,
+    minus,
+    rate,
+    made,
+    nut,
+    gain,
+    a,
+    lp,
+    a2,
+    lp2,
+    ap,
+    turned,
+    twist_bridge,
+    twist_far,
+    twist_a,
+    twist_lp,
+    stuck,
+    held,
+    grit,
+    from_nut,
+    arrived,
+    pull,
+    slip,
+    follow
+});

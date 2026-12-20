@@ -438,6 +438,13 @@ struct Singer {
     /// The note's own pitch (a ratio) and vibrato depth (times its own).
     push: f32,
     deep: f32,
+    /// Per-note occurrence ownership and expression (linear gain, tilt
+    /// timbre, 1-pole tilt state, and last shaped vowel).
+    owner: Option<u64>,
+    gain: f32,
+    timbre: f32,
+    tilt_lp: f32,
+    shaped: f32,
 }
 
 impl Singer {
@@ -512,6 +519,11 @@ impl Singer {
             until: 0,
             cut: true,
             next: None,
+            owner: None,
+            gain: 1.0,
+            timbre: 0.0,
+            tilt_lp: 0.0,
+            shaped: -1.0,
         }
     }
 
@@ -774,6 +786,12 @@ struct Asked {
     /// What a listener gets of a singer of it, before its vowel's
     /// evening.
     level: f32,
+    owner: Option<u64>,
+    gain: f32,
+    timbre: f32,
+    push: f32,
+    deep: f32,
+    shape: f32,
 }
 
 /// A singer's tract for `vowel`: so many sections, each as wide as the
@@ -877,6 +895,52 @@ fn asks(s: &mut Singer, asked: &Asked, inside: f32, part: &Part, at: (usize, usi
     s.turned = evens(asked.then.unwrap_or(asked.vowel));
     (s.note, s.sing) = (asked.note, asked.sing);
     s.vowel = asked.then.unwrap_or(asked.vowel);
+    s.owner = asked.owner;
+    s.gain = asked.gain;
+    s.timbre = asked.timbre;
+    if asked.owner.is_some() {
+        s.push = asked.push;
+        s.deep = asked.deep;
+        s.shaped = -1.0;
+        if asked.shape >= 0.0 {
+            shape_singer(s, inside, part, at, asked.shape);
+        }
+    }
+}
+
+fn shape_singer(s: &mut Singer, inside: f32, part: &Part, at: (usize, usize), vowel: f32) {
+    let vowel = if vowel.is_finite() {
+        vowel.clamp(-1.0, 3.0)
+    } else {
+        -1.0
+    };
+    if vowel.to_bits() == s.shaped.to_bits() {
+        return;
+    }
+    let was = s.shaped;
+    s.shaped = vowel;
+    if vowel < 0.0 && (was.is_nan() || was < 0.0) {
+        return;
+    }
+    const ORDER: [Vowel; 4] = [Vowel::Aah, Vowel::Oh, Vowel::Ooh, Vowel::Eeh];
+    let evens = |v: Vowel| s.evens.get(v.at()).copied().unwrap_or(1.0);
+    if vowel < 0.0 {
+        s.to = tract(inside, part, at, s.vowel).1;
+        s.even_to = evens(s.vowel);
+    } else {
+        let low = (vowel.floor() as usize).min(2);
+        let (Some(a), Some(b)) = (ORDER.get(low).copied(), ORDER.get(low + 1).copied()) else {
+            return;
+        };
+        let t = (vowel - low as f32).clamp(0.0, 1.0);
+        let (ta, tb) = (tract(inside, part, at, a).1, tract(inside, part, at, b).1);
+        for ((to, x), y) in s.to.iter_mut().zip(ta).zip(tb) {
+            *to = x + (y - x) * t;
+        }
+        s.even_to = evens(a) + (evens(b) - evens(a)) * t;
+    }
+    s.then = s.to;
+    s.turns = u64::MAX;
 }
 
 /// A note entered `asked.age` into its gesture (a seek into it): the
@@ -981,6 +1045,9 @@ pub struct Singers {
     /// The notes struck this sample, not yet given their singers.
     asked: [Option<Asked>; ASKED],
     waiting: usize,
+    hand: usize,
+    steals: u32,
+    tilt_a: f32,
 }
 
 /// A note that sounds, as those who settle the next ones see it.
@@ -1027,6 +1094,9 @@ impl Singers {
             shaped: -1.0,
             asked: [None; ASKED],
             waiting: 0,
+            hand: usize::MAX,
+            steals: 0,
+            tilt_a: 1.0 - (-std::f32::consts::TAU * 1_500.0 / rate).exp(),
         }
     }
 
@@ -1114,6 +1184,27 @@ impl Singers {
     /// long (0: the hold), entered `age` samples into it (0: from its
     /// start).
     pub fn play_from(&mut self, sing: Sing, hz: f32, vel: f32, hold: u64, span: u64, age: u64) {
+        self.play_owned(
+            sing,
+            hz,
+            vel,
+            (hold, span, age),
+            None,
+            (1.0, 0.0, 0.0, 1.0, -1.0),
+        );
+    }
+
+    /// [`Singers::play_from`] with a note occurrence owner and initial
+    /// expression `(gain, timbre, pitch_semitones, vibrato, vowel)`.
+    pub fn play_owned(
+        &mut self,
+        sing: Sing,
+        hz: f32,
+        vel: f32,
+        (hold, span, age): (u64, u64, u64),
+        owner: Option<u64>,
+        (gain, timbre, pitch_semi, vibrato, shape): (f32, f32, f32, f32, f32),
+    ) {
         // (A new note takes the shaped vowel too, at the next shape.)
         self.shaped = f32::NAN;
         let note = 69.0 + 12.0 * (hz / 440.0).log2();
@@ -1132,6 +1223,12 @@ impl Singers {
             Sing::Turn => (Vowel::Aah, Some(Vowel::Ooh)),
             _ => (choir.vowel, None),
         };
+        let p = if pitch_semi.is_finite() {
+            pitch_semi.clamp(-12.0, 12.0)
+        } else {
+            0.0
+        };
+        let push = if p == 0.0 { 1.0 } else { 2f32.powf(p / 12.0) };
         let asked = Asked {
             sing,
             note,
@@ -1148,11 +1245,154 @@ impl Singers {
             // as loud as a high one (found by measuring the parts'
             // notes). A note's loudness is that of those who sing it.
             level: choir.gain / (self.count as f32).sqrt() * (220.0 / hz).powf(0.8),
+            owner,
+            gain: if gain.is_finite() {
+                gain.clamp(0.0, 16.0)
+            } else {
+                1.0
+            },
+            timbre: if timbre.is_finite() {
+                timbre.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            },
+            push,
+            deep: if vibrato.is_finite() {
+                vibrato.clamp(0.0, 4.0)
+            } else {
+                1.0
+            },
+            shape: if shape.is_finite() {
+                shape.clamp(-1.0, 3.0)
+            } else {
+                -1.0
+            },
         };
         if let Some(slot) = self.asked.get_mut(self.waiting) {
             *slot = Some(asked);
             self.waiting += 1;
         }
+    }
+
+    /// Limits how many simultaneous owned notes the choir may hold before
+    /// stealing the oldest held note (counted in [`Singers::steals`]).
+    pub fn hand(&mut self, notes: usize) {
+        self.hand = notes.max(1);
+    }
+
+    /// Steals counted since the last call.
+    pub fn steals(&mut self) -> u32 {
+        std::mem::take(&mut self.steals)
+    }
+
+    /// Releases the note owned by `owner`: its singers breathe out while
+    /// other held notes keep singing. Returns true if found.
+    pub fn release_note(&mut self, owner: u64) -> bool {
+        let mut found = false;
+        for s in &mut self.singers {
+            if s.owner == Some(owner) {
+                s.owner = None;
+                s.cut = true;
+                s.hold = 0;
+                found = true;
+            }
+        }
+        for a in self.asked.iter_mut().flatten() {
+            if a.owner == Some(owner) {
+                a.owner = None;
+                a.hold = 1;
+                found = true;
+            }
+        }
+        found
+    }
+
+    /// Per-note expression for the singers owned by `owner`: pitch offset
+    /// in semitones, linear gain, tilt timbre, vibrato depth multiplier,
+    /// and vowel shape (-1..3).
+    pub fn express_owner(
+        &mut self,
+        owner: u64,
+        pitch_semi: f32,
+        gain: f32,
+        timbre: f32,
+        vibrato: f32,
+        vowel: f32,
+    ) {
+        let p = if pitch_semi.is_finite() {
+            pitch_semi.clamp(-12.0, 12.0)
+        } else {
+            0.0
+        };
+        let push = if p == 0.0 { 1.0 } else { 2f32.powf(p / 12.0) };
+        let gain = if gain.is_finite() {
+            gain.clamp(0.0, 16.0)
+        } else {
+            1.0
+        };
+        let timbre = if timbre.is_finite() {
+            timbre.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        let deep = if vibrato.is_finite() {
+            vibrato.clamp(0.0, 4.0)
+        } else {
+            1.0
+        };
+        let shape = if vowel.is_finite() {
+            vowel.clamp(-1.0, 3.0)
+        } else {
+            -1.0
+        };
+        for a in self.asked.iter_mut().flatten() {
+            if a.owner == Some(owner) {
+                a.push = push;
+                a.gain = gain;
+                a.timbre = timbre;
+                a.deep = deep;
+                a.shape = shape;
+            }
+        }
+        let (choir, count) = (self.choir, self.count.max(1));
+        let inside = self.rate / self.over as f32;
+        for (k, s) in self.singers.iter_mut().enumerate() {
+            if s.owner != Some(owner) {
+                continue;
+            }
+            s.push = push;
+            s.gain = gain;
+            s.timbre = timbre;
+            s.deep = deep;
+            let at = (k / count, k % count);
+            if let Some(part) = choir.parts.get(at.0) {
+                shape_singer(s, inside, part, at, shape);
+            }
+        }
+    }
+
+    /// Calls `f` for each distinct currently held owner and applies the
+    /// returned `(pitch_semi, gain, timbre, vibrato, vowel)`.
+    pub fn express_held(&mut self, mut f: impl FnMut(u64) -> (f32, f32, f32, f32, f32)) {
+        for i in 0..self.singers.len() {
+            let Some(owner) = self.singers.get(i).and_then(|s| s.owner) else {
+                continue;
+            };
+            if self
+                .singers
+                .get(..i)
+                .is_some_and(|pre| pre.iter().any(|s| s.owner == Some(owner)))
+            {
+                continue;
+            }
+            let (p, g, t, v, w) = f(owner);
+            self.express_owner(owner, p, g, t, v, w);
+        }
+    }
+
+    /// Whether every singer is silent and no note is waiting.
+    pub fn quiet(&self) -> bool {
+        self.waiting == 0 && !self.singers.iter().any(Singer::sounds)
     }
 
     /// The notes that sound and that `which` holds of, lowest first:
@@ -1315,6 +1555,53 @@ impl Singers {
         // the middle of); by its singers that hold no note, and then by
         // those the notes with the most singers give up.
         for a in notes.iter().flatten() {
+            if a.owner.is_some() && self.hand < usize::MAX {
+                loop {
+                    let mut distinct = 0usize;
+                    let mut oldest: Option<(u64, u64)> = None;
+                    for i in 0..self.singers.len() {
+                        let Some(s) = self.singers.get(i) else {
+                            continue;
+                        };
+                        let active = !s.cut && (s.hold > 0 || s.next.is_some());
+                        let Some(o) = s.owner.filter(|_| active) else {
+                            continue;
+                        };
+                        let seen = self.singers.get(..i).is_some_and(|pre| {
+                            pre.iter().any(|q| {
+                                q.owner == Some(o) && !q.cut && (q.hold > 0 || q.next.is_some())
+                            })
+                        });
+                        if !seen {
+                            distinct += 1;
+                            if oldest.is_none_or(|(f, _)| s.from < f) {
+                                oldest = Some((s.from, o));
+                            }
+                        }
+                    }
+                    if distinct < self.hand {
+                        break;
+                    }
+                    let Some((_, victim)) = oldest else {
+                        break;
+                    };
+                    let sounding = self
+                        .singers
+                        .iter()
+                        .any(|s| s.owner == Some(victim) && s.sounds());
+                    if sounding {
+                        self.steals = self.steals.saturating_add(1);
+                    }
+                    for s in &mut self.singers {
+                        if s.owner == Some(victim) {
+                            s.owner = None;
+                            s.cut = true;
+                            s.hold = 0;
+                            s.next = None;
+                        }
+                    }
+                }
+            }
             let holds = |s: &Singer| s.id != 0 && !s.cut && (now < s.until || s.next.is_some());
             let of = |part: usize| self.singers.iter().skip(part * count).take(count);
             let notes_of = |part: usize| {
@@ -1347,6 +1634,7 @@ impl Singers {
             let mut mine = 0usize;
             let give = |s: &mut Singer| {
                 (s.id, s.from, s.cut, s.next) = (id, now, false, Some(*a));
+                s.owner = a.owner;
                 s.until = now.saturating_add(a.frames);
                 // (Whoever leaves a note sings it no longer.)
                 s.hold = 0;
@@ -1383,7 +1671,7 @@ impl Singers {
     pub fn choke(&mut self) {
         (self.asked, self.waiting) = ([None; ASKED], 0);
         for s in &mut self.singers {
-            (s.cut, s.hold) = (true, 0);
+            (s.cut, s.hold, s.owner) = (true, 0, None);
         }
     }
 
@@ -1467,7 +1755,7 @@ impl Singers {
         // (Its line ends: what is sung next is begun, with breath, not
         // glided to.)
         for s in self.singers.iter_mut().filter(|s| s.hold > 0) {
-            (s.cut, s.hold) = (true, 0);
+            (s.cut, s.hold, s.owner) = (true, 0, None);
         }
         for a in self.asked.iter_mut().flatten() {
             a.hold = 1;
@@ -1486,12 +1774,22 @@ impl Singers {
             self.step = 0;
         }
         let between = self.step as f32 / self.over as f32;
+        let tilt_a = self.tilt_a;
         let mut out = 0.0;
-        for s in self.singers.iter_mut().filter(|s| s.sounds()) {
+        for s in self.singers.iter_mut() {
+            if !s.sounds() {
+                s.tilt_lp = 0.0;
+                continue;
+            }
             if ticks {
                 s.said = (s.said.1, s.tick(inside));
             }
-            out += s.said.0 + (s.said.1 - s.said.0) * between;
+            let mut y = s.said.0 + (s.said.1 - s.said.0) * between;
+            s.tilt_lp += tilt_a * (y - s.tilt_lp);
+            if s.timbre != 0.0 {
+                y = s.tilt_lp + (1.0 + s.timbre) * (y - s.tilt_lp);
+            }
+            out += y * s.gain;
         }
         out
     }
@@ -1507,7 +1805,10 @@ crate::restore_fields!(Singers {
     ids,
     shaped,
     asked,
-    waiting
+    waiting,
+    hand,
+    steals,
+    tilt_a
 });
 crate::restore_fields!(Singer {
     out,
@@ -1578,7 +1879,12 @@ crate::restore_fields!(Singer {
     cut,
     next,
     push,
-    deep
+    deep,
+    owner,
+    gain,
+    timbre,
+    tilt_lp,
+    shaped
 });
 crate::restore_copy!(Choir);
 crate::restore_copy!(Asked);

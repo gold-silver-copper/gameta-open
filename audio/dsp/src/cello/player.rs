@@ -715,6 +715,12 @@ impl Cellist {
         &self.cello
     }
 
+    /// Whether every planned note has ended and both strings and body are quiet.
+    pub fn quiet(&self) -> bool {
+        let t = self.frame as f64 / f64::from(self.cello.rate());
+        t > self.ends + 0.15 && !self.cello.sounds()
+    }
+
     /// The next sample of what two microphones hear.
     pub fn run(&mut self) -> [f32; 2] {
         let rate = self.cello.rate();
@@ -755,5 +761,42 @@ impl Cellist {
         }
         self.bow = bow;
         self.cello.run(&bow, &hand)
+    }
+}
+
+impl crate::Restore for Track {
+    fn restore(&mut self, made: &Track) {
+        self.next = made.next;
+        self.from = made.from;
+        self.to = made.to;
+        self.since = made.since;
+        self.over = made.over;
+    }
+}
+
+crate::restore_fields!(Wander {
+    noise,
+    a,
+    one,
+    two,
+    scale
+});
+crate::restore_fields!(Slot { at, firm });
+
+impl crate::Restore for Cellist {
+    fn restore(&mut self, made: &Cellist) {
+        self.cello.restore(&made.cello);
+        self.speed.restore(&made.speed);
+        self.force.restore(&made.force);
+        self.place.restore(&made.place);
+        self.angle.restore(&made.angle);
+        for (a, b) in self.slots.iter_mut().zip(&made.slots) {
+            a.restore(b);
+        }
+        self.rocking = made.rocking;
+        self.phase = made.phase;
+        self.wander.restore(&made.wander);
+        self.bow = made.bow;
+        self.frame = made.frame;
     }
 }
