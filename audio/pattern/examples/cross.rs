@@ -144,6 +144,7 @@ fn cross<G: Group>(s: &Score<G>, band: Band, name: &str, write: bool) -> Result<
                 notes += r.given;
                 lost += r.missed.len();
             }
+            Line::Sweeps(_) => return Err("unexpected sweep in cross".into()),
             Line::Drums(src) => {
                 let dst = played
                     .parts()
