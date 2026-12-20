@@ -13,7 +13,7 @@ use super::tracker::Grid;
 use super::{Act, Fader, Layout as Shown, Mode, Tab, View, listen};
 use crate::genre::{self, MoveView, PartKind};
 use instruments::node::kit::Drum;
-use pattern::score::Mark;
+use pattern::score::{Mark, Role};
 use pattern::settings::{Kind, Value};
 use tui::flat;
 use tui::ratatui::Frame;
@@ -110,15 +110,16 @@ pub fn move_rgb(kind: usize) -> u32 {
     ALL.get(kind % ALL.len()).copied().unwrap_or(WHITE)
 }
 
-/// A section's colour: the same for the same name in every song.
-pub fn section_rgb(name: &str) -> u32 {
-    const ALL: [u32; 8] = [
-        0x5a6ee0, 0xe0566e, 0x3fb8a0, 0xd9a03a, 0x9a5ee0, 0x4fa0e0, 0xe07a3a, 0x6fc05a,
-    ];
-    let sum = name.bytes().fold(0usize, |h, b| {
-        h.wrapping_mul(31).wrapping_add(usize::from(b))
-    });
-    ALL.get(sum % ALL.len()).copied().unwrap_or(WHITE)
+/// A section's colour from its semantic [`Role`], consistent across all genres.
+pub fn role_rgb(role: Role) -> u32 {
+    match role {
+        Role::Open => 0x4fa0e0,
+        Role::Quiet => 0x3fb8a0,
+        Role::Lift => 0xffb020,
+        Role::Gap => 0x9a5ee0,
+        Role::Hard => 0xe0566e,
+        Role::Close => 0x5a6ee0,
+    }
 }
 
 /// A colour as a cell's.
@@ -555,45 +556,58 @@ impl View {
     /// The head: the section playing and the song.
     fn head(&self, width: u16) -> Vec<Line<'static>> {
         let sheet = &self.sheet;
-        let section = sheet.section(self.at()).map_or("", |(_, s)| s.name);
+        let (section, role) = sheet
+            .section(self.at())
+            .map_or(("", Role::Open), |(_, s)| (s.name, s.role));
         let seconds = self.at() * 240.0 / sheet.bpm.max(1.0);
         let clock = |s: f64| format!("{}:{:02}", s as u32 / 60, s as u32 % 60);
+        let band_label = if self.tune.band() != genre::BandChoice::Default {
+            self.tune.band().name().to_owned()
+        } else {
+            sheet
+                .drawn
+                .iter()
+                .find(|(k, _)| *k == "band")
+                .map_or_else(|| "default".to_owned(), |(_, v)| v.to_lowercase())
+        };
         let mut song = vec![item(
             section.to_uppercase(),
-            bold(section_rgb(section)).add_modifier(Modifier::REVERSED),
+            bold(role_rgb(role)).add_modifier(Modifier::REVERSED),
         )];
         if width >= WIDE {
             song.push(item("BREAKCORE-A", bold(ACCENT)));
         }
         song.extend([
             item(sheet.genre, bold(TEXT)),
-            tile("seed", sheet.seed.to_string()),
-            item(format!("{:.0} bpm", sheet.bpm), ink(TEXT)),
+            tile("band", band_label),
             tile("key", genre::pc_name(sheet.key)),
+            item(format!("{:.0} bpm", sheet.bpm), ink(TEXT)),
             tile("bar", format!("{}/{}", self.bar_now() + 1, self.length())),
             item(
                 format!("{} / {}", clock(seconds), clock(sheet.seconds())),
                 ink(TEXT),
             ),
+            tile("seed", sheet.seed.to_string()),
             tile("parts", sheet.parts.len().to_string()),
             tile("sections", sheet.sections.len().to_string()),
         ]);
         if !sheet.moves.is_empty() {
             song.push(tile("moves", sheet.moves.len().to_string()));
         }
-        // (What the writer drew that is a word or two; where a genre publishes
-        // none, show its chosen choice settings so the header stays uniform.)
+        // Compact style/world/drawn descriptors (excluding band, already shown).
         let drawn: Vec<_> = sheet
             .drawn
             .iter()
-            .filter(|(_, v)| !v.is_empty() && v.len() <= 20)
-            .take(5)
+            .filter(|(k, v)| *k != "band" && !v.is_empty() && v.len() <= 20)
+            .take(3)
             .collect();
         if !drawn.is_empty() {
             song.extend(drawn.into_iter().map(|(k, v)| tile(k, v.to_lowercase())));
         } else {
             for (spec, v) in self.tune.fields() {
-                if matches!(spec.kind, Kind::Choice { .. }) {
+                if matches!(spec.kind, Kind::Choice { .. })
+                    && spec.path != genre::BandChoice::SPEC.path
+                {
                     let name = genre::last(spec.path);
                     song.push(tile(name, genre::shown(&spec, v).to_lowercase()));
                 }
@@ -748,6 +762,26 @@ impl View {
                 }));
                 moves.push(item("(lit: in this bar)", ink(DIM)));
                 lines.extend(flow(moves, width));
+            } else {
+                let mut sec_roles: Vec<(&str, Role)> = Vec::new();
+                for s in &self.sheet.sections {
+                    if !sec_roles.iter().any(|(n, _)| *n == s.name) {
+                        sec_roles.push((s.name, s.role));
+                    }
+                }
+                if !sec_roles.is_empty() {
+                    let current = self.sheet.section(self.at()).map(|(_, s)| s.name);
+                    let mut secs = vec![item("FORM ", ink(DIM))];
+                    for (name, role) in sec_roles {
+                        let mut style = ink(role_rgb(role));
+                        if current == Some(name) {
+                            style = style.add_modifier(Modifier::REVERSED);
+                        }
+                        secs.push(item(name, style));
+                    }
+                    secs.push(item("(lit: now)", ink(DIM)));
+                    lines.extend(flow(secs, width).into_iter().take(1));
+                }
             }
             return lines;
         }
@@ -777,17 +811,17 @@ impl View {
             }
             lines.extend(flow(parts, width).into_iter().take(1));
         }
-        let mut sec_names: Vec<&str> = Vec::new();
+        let mut sec_roles: Vec<(&str, Role)> = Vec::new();
         for s in &self.sheet.sections {
-            if !sec_names.contains(&s.name) {
-                sec_names.push(s.name);
+            if !sec_roles.iter().any(|(n, _)| *n == s.name) {
+                sec_roles.push((s.name, s.role));
             }
         }
-        if !sec_names.is_empty() {
+        if !sec_roles.is_empty() {
             let current = self.sheet.section(self.at()).map(|(_, s)| s.name);
             let mut secs = vec![item("FORM ", ink(DIM))];
-            for name in sec_names {
-                let mut style = ink(section_rgb(name));
+            for (name, role) in sec_roles {
+                let mut style = ink(role_rgb(role));
                 if current == Some(name) {
                     style = style.add_modifier(Modifier::REVERSED);
                 }
@@ -952,7 +986,7 @@ impl View {
                 if sy >= end_y {
                     break;
                 }
-                let col = section_rgb(sec.name);
+                let col = role_rgb(sec.role);
                 let style = if k == cur_idx {
                     bold(DARK).bg(c(col))
                 } else {
@@ -1017,7 +1051,7 @@ impl View {
                     (cx, y),
                     r.right(),
                     &name.to_uppercase(),
-                    bold(section_rgb(name)),
+                    bold(role_rgb(section.map_or(Role::Open, |(_, s)| s.role))),
                 ) + 1;
             }
             if !changes.entered.is_empty() || !changes.left.is_empty() {
@@ -1350,7 +1384,7 @@ impl View {
                         Some(s) => format!("b{} {}", bar + 2, s.name),
                         None => tag(bar + 1),
                     };
-                    let colour = next_sec.map_or(DIM, |s| section_rgb(s.name));
+                    let colour = next_sec.map_or(DIM, |s| role_rgb(s.role));
                     put(buf, (mid + 1, r.y), r.right(), &next, ink(colour));
                 }
             }

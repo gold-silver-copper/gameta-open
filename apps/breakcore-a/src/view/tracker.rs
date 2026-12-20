@@ -8,7 +8,7 @@
 
 use super::cells::{
     ACCENT, AMBER, DIM, LINE, Laid, TEXT, WHITE, band_rgb, bold, deck_rgb, drum_look, fit, ink,
-    mark_look, move_rgb, put, section_rgb,
+    mark_look, move_rgb, put, role_rgb,
 };
 use super::decks::{letter, speed, step_codes};
 use super::{Act, STEPS, View};
@@ -141,7 +141,7 @@ impl View {
             Shows::Chord => {
                 let begins = sheet.sections.iter().find(|s| (from..to).contains(&s.from));
                 if let Some(s) = begins {
-                    return vec![(s.name.to_uppercase(), section_rgb(s.name))];
+                    return vec![(s.name.to_uppercase(), role_rgb(s.role))];
                 }
                 match step % STEPS {
                     0 => {

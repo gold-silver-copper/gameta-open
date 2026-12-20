@@ -3,7 +3,7 @@
 //! in a low window, up to four in a tall one.
 
 use super::View;
-use super::cells::{ACCENT, AMBER, DIM, TEXT, bold, flow, ink, item, move_rgb, section_rgb, tile};
+use super::cells::{ACCENT, AMBER, DIM, TEXT, bold, flow, ink, item, move_rgb, role_rgb, tile};
 use crate::genre;
 use tui::ratatui::buffer::Buffer;
 use tui::ratatui::layout::Rect;
@@ -27,7 +27,7 @@ impl View {
         let mut items = vec![item("FORM", bold(ACCENT))];
         if let Some((k, s)) = sheet.section(self.at()) {
             let within = self.at() - s.from;
-            items.push(item(s.name, bold(section_rgb(s.name))));
+            items.push(item(s.name, bold(role_rgb(s.role))));
             items.push(tile(
                 "bar",
                 format!("{:.0} of {:.0}", within.floor() + 1.0, s.to - s.from),
@@ -47,7 +47,7 @@ impl View {
                     let left = (s.to - self.at()).ceil().max(1.0);
                     items.push(vec![
                         Span::styled("then ", ink(DIM)),
-                        Span::styled(next.name, bold(section_rgb(next.name))),
+                        Span::styled(next.name, bold(role_rgb(next.role))),
                         Span::styled(format!(" in {left:.0}"), ink(TEXT)),
                     ]);
                 }
