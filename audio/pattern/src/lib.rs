@@ -18,8 +18,10 @@
 //! - [`lower`]: the one lowering, which decides nothing musical.
 //! - [`thall`], [`dubstep`], [`breakcore`], [`trap`]: the genres.
 //! - [`measure`]: the measures the laws and the contact sheet read.
+//! - [`body`]: a drummer's body (two arms, two feet) planning and playing a kit.
 
 pub mod band;
+pub mod body;
 pub mod breakcore;
 pub mod draw;
 pub mod dubstep;

@@ -15,7 +15,7 @@ use fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
 use fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
 use instruments::node::{Gabber, KitAir};
 use instruments::node::guitar::{self, Guitar, Pick};
-use instruments::node::kit::{self, Kit, Stroke};
+use instruments::node::kit::{self, Drum, Kit, Stroke};
 use instruments::node::pad::{self, Pad, Swell};
 use instruments::node::wobble::{Wobble, Wub};
 use song::{
@@ -477,7 +477,23 @@ pub fn lower_seen<G: Group>(
                         s.bind(node, port, Source::live(word, Map::onto(-60.0, 0.0)));
                     }
                 }
-                let mut strips = kit::mixed(&desk, &mut s, node, track);
+                let mut strips = match part_kit_air(&mut s, node, k) {
+                    Some(air) => {
+                        let mut one = |group: instruments::storm::Group| {
+                            let o = KitAir::pair(group);
+                            desk.track(&mut s, air.channels(o, o + 1), track(group))
+                        };
+                        kit::Strips {
+                            kick: one(instruments::storm::Group::Kick),
+                            snare: one(instruments::storm::Group::Snare),
+                            hats: one(instruments::storm::Group::Hats),
+                            toms: one(instruments::storm::Group::Toms),
+                            cymbals: one(instruments::storm::Group::Cymbals),
+                            hands: one(instruments::storm::Group::Hands),
+                        }
+                    }
+                    None => kit::mixed(&desk, &mut s, node, track),
+                };
                 for (made, st) in [
                     (&mut strips.kick, &g.kick),
                     (&mut strips.snare, &g.snare),
@@ -825,6 +841,50 @@ where
             Ok((node, sum.pair()))
         }
     }
+}
+
+/// The air a kit part stands in ([`KitAir`]), added around it where the kit is
+/// acoustic (`air.shares()`): each head tuned to the strokes written for it.
+/// None for a drum machine, whose circuits share nothing.
+fn part_kit_air(
+    s: &mut SongBuilder,
+    node: NodeRef<Kit>,
+    k: &crate::score::Kit,
+) -> Option<NodeRef<KitAir>> {
+    let recipe = Kit::new(k.preset);
+    let mut air = KitAir::of(&recipe);
+    if !air.shares() {
+        return None;
+    }
+    let ratio = |st: f32| {
+        if st.is_finite() {
+            2f32.powf(st.clamp(-24.0, 24.0) / 12.0)
+        } else {
+            1.0
+        }
+    };
+    let tune_of = |pred: fn(Drum) -> bool| -> f32 {
+        k.notes
+            .iter()
+            .find(|n| pred(n.v.drum))
+            .map_or(0.0, |n| n.v.tune)
+    };
+    air.tuning.kick *= ratio(tune_of(|d| d == Drum::Kick));
+    air.tuning.snare *= ratio(tune_of(|d| matches!(d, Drum::Snare | Drum::Ghost)));
+    for (hz, drum) in air
+        .tuning
+        .toms
+        .iter_mut()
+        .zip([Drum::HighTom, Drum::MidTom, Drum::FloorTom])
+    {
+        let st = k
+            .notes
+            .iter()
+            .find(|n| n.v.drum == drum)
+            .map_or(0.0, |n| n.v.tune);
+        *hz *= ratio(st);
+    }
+    Some(KitAir::around(s, node, air))
 }
 
 /// The air a voiced kit stands in ([`KitAir`]), added around it: its heads

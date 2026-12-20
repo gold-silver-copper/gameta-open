@@ -23,7 +23,7 @@
 //! number and `+N` eighths of a sixteenth late. `--repeat N` plays its
 //! bars N times over.
 
-use pattern::breakcore::body::{self, Clock, Drum, Drummer, Limb, Performance, Stroke, Why};
+use pattern::body::{self, Clock, Drum, Drummer, Limb, Performance, Stroke, Why};
 use std::time::Instant;
 
 /// A bar as a record has it: each piece, how loud, on which sixteenths.

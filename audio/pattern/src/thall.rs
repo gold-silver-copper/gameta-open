@@ -14,6 +14,7 @@
 //! dry kit, the lead only in the holes and high). Accents fall on each
 //! group's first stroke.
 
+use crate::body;
 use crate::draw::{Group, Key, Takes};
 use crate::form::{Handoff, Line, Placed, Points, Section, sections};
 use crate::pat::{Pat, euclid, every, seq, shift};
@@ -73,7 +74,7 @@ crate::draw::decisions! {
         },
         Drums => {
             Cymbals => "cymbals", Ghosts => "ghosts", GhostRank => "ghost rank",
-            Fill => "fill", SnareTune => "snare tune",
+            Fill => "fill", SnareTune => "snare tune", Body => "body",
         },
         Mix => { Room => "room", Stutter => "stutter", StutterWhole => "stutter whole" },
     }
@@ -562,8 +563,15 @@ struct Figures {
     snare: f32,
 }
 
-fn figures(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Figures, Refused> {
+fn figures(t: &Takes<ThallGroup>, set: &ThallSettings, bpm: f64) -> Result<Figures, Refused> {
     let china = (Drum::China, 0.85);
+    // Above 130 bpm, 16th-note double-kick bursts need the weak foot on the
+    // second kick pedal instead of clamping the hi-hat closed (sloshy metal hats).
+    let hat = if bpm > 130.0 {
+        Drum::OpenHat
+    } else {
+        Drum::Hat
+    };
     let cymbals = match *t.pick(
         D::Cymbals,
         0,
@@ -577,15 +585,21 @@ fn figures(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Figures, Refuse
             every(16, 0, 8, china),
             every(16, 4, 8, (Drum::Ride, 0.7)),
         ]),
-        Cymbals::Hats => every(16, 0, 4, (Drum::Hat, 0.6)),
+        Cymbals::Hats => every(16, 0, 4, (hat, 0.6)),
         Cymbals::China => every(16, 0, 4, china),
     };
     // (A ghost or two a bar, before or after the snare, the same each bar:
     // each place drawn by its own sixteenth, and of those drawn, the most
     // the chaos allows, by a rank drawn for each place.)
     let most = set.chaos.lerp(0.0, 2.99) as usize;
-    let mut drawn: Vec<(f64, usize)> = [3usize, 6, 11, 14]
-        .into_iter()
+    let places: &[usize] = if set.style == Style::Melodeath {
+        &[6, 14]
+    } else {
+        &[3, 6, 11, 14]
+    };
+    let mut drawn: Vec<(f64, usize)> = places
+        .iter()
+        .copied()
         .filter(|p| t.chance(D::Ghosts, *p as i64, 0.6))
         .map(|p| (t.unit(D::GhostRank, p as i64), p))
         .collect();
@@ -619,10 +633,27 @@ fn tiled(
     s: &Section<Sec>,
     p: &Pat<(Drum, f64)>,
     tune: f32,
+    crashed: bool,
+    fills: &[Span],
     out: &mut Vec<Placed<Struck>>,
 ) -> Result<(), Refused> {
+    let start = s.span.from();
     for e in s.tile(p, Handoff::Cut)? {
         let (drum, v) = e.v;
+        // A section-opening crash replaces the riding cymbal on beat one, and
+        // a phrase-closing fill replaces the beat's hand strokes under it.
+        if crashed
+            && e.at == start
+            && matches!(
+                drum,
+                Drum::Crash | Drum::China | Drum::Ride | Drum::Hat | Drum::OpenHat
+            )
+        {
+            continue;
+        }
+        if fills.iter().any(|span| span.holds(e.at)) {
+            continue;
+        }
         let tn = if matches!(drum, Drum::Snare | Drum::Ghost) {
             tune
         } else {
@@ -689,7 +720,7 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
     .round();
     let secs = form(t, bpm)?;
     let r = riff(t, set)?;
-    let f = figures(t, set)?;
+    let f = figures(t, set, bpm)?;
     let key = r.key;
     let end = secs.last().map_or(Q::ZERO, |s| s.span.to());
 
@@ -706,7 +737,7 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
     let mut marks = Vec::new();
     let snare_on_three = shift(
         Q::ratio::<1, 2>(),
-        seq(vec![Pat::Pure((Drum::Snare, 1.0)), Pat::Silence]),
+        seq(vec![Pat::Pure((Drum::Snare, 0.96)), Pat::Silence]),
     );
     for (k, s) in secs.iter().enumerate() {
         let start = s.span.from();
@@ -727,7 +758,8 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
             role,
             span: s.span,
         });
-        if k > 0 || matches!(s.kind, Sec::Intro(_)) {
+        let crashed = k > 0 || matches!(s.kind, Sec::Intro(_));
+        if crashed {
             kit.push(struck(start, Drum::Crash, 0.95, 0.0)?);
         }
         match s.kind {
@@ -740,11 +772,20 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
                         v: fretted(key + i, 1.0, Some(dive))?,
                     });
                 }
-                for (j, drum) in [Drum::HighTom, Drum::HighTom, Drum::MidTom, Drum::FloorTom]
-                    .iter()
-                    .enumerate()
-                {
-                    kit.push(struck(s.sixteenth(12 + j as i64)?, *drum, 0.85, 0.0)?);
+                if bpm >= 190.0 {
+                    for (j, drum) in [(0i64, Drum::HighTom), (2, Drum::MidTom)] {
+                        kit.push(struck(s.sixteenth(12 + j)?, drum, 0.85, 0.0)?);
+                    }
+                } else {
+                    let pickup = if bpm >= 170.0 {
+                        [Drum::Snare, Drum::Snare, Drum::HighTom, Drum::MidTom]
+                    } else {
+                        [Drum::HighTom, Drum::HighTom, Drum::MidTom, Drum::FloorTom]
+                    };
+                    for (j, drum) in pickup.iter().enumerate() {
+                        let tn = if *drum == Drum::Snare { f.snare } else { 0.0 };
+                        kit.push(struck(s.sixteenth(12 + j as i64)?, *drum, 0.85, tn)?);
+                    }
                 }
             }
             Sec::Intro(Opening::Pickup) => {
@@ -781,20 +822,34 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
                         f.ghosts.clone(),
                     ]),
                 };
-                tiled(s, &beat, f.snare, &mut kit)?;
                 // A fill closing every second phrase, more of them the
-                // more chaos.
+                // more chaos. The hands leave the beat for the fill's beat.
+                let mut fill_starts = Vec::new();
+                let mut fill_spans = Vec::new();
                 for p in 0..phrases {
                     if p % 2 == 1 || p + 1 == phrases {
                         let at = p * 32 + 28;
                         if t.chance(D::Fill, at, 0.3 + 0.6 * set.chaos.get()) {
-                            for (j, drum) in
-                                [Drum::Snare, Drum::HighTom, Drum::MidTom, Drum::FloorTom]
-                                    .iter()
-                                    .enumerate()
-                            {
-                                kit.push(struck(s.sixteenth(at + j as i64)?, *drum, 0.8, f.snare)?);
-                            }
+                            fill_starts.push(at);
+                            fill_spans.push(Span::new(s.sixteenth(at)?, s.sixteenth(at + 4)?)?);
+                        }
+                    }
+                }
+                tiled(s, &beat, f.snare, crashed, &fill_spans, &mut kit)?;
+                for at in fill_starts {
+                    if bpm >= 190.0 {
+                        for (j, drum) in [(0i64, Drum::HighTom), (2, Drum::MidTom)] {
+                            kit.push(struck(s.sixteenth(at + j)?, drum, 0.8, 0.0)?);
+                        }
+                    } else {
+                        let fill_drums = if bpm >= 170.0 {
+                            [Drum::Snare, Drum::Snare, Drum::HighTom, Drum::MidTom]
+                        } else {
+                            [Drum::Snare, Drum::HighTom, Drum::MidTom, Drum::FloorTom]
+                        };
+                        for (j, drum) in fill_drums.iter().enumerate() {
+                            let tn = if *drum == Drum::Snare { f.snare } else { 0.0 };
+                            kit.push(struck(s.sixteenth(at + j as i64)?, *drum, 0.8, tn)?);
                         }
                     }
                 }
@@ -927,7 +982,7 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
                     snare_on_three.clone(),
                     every(8, 0, 1, (Drum::Ride, 0.7)),
                 ]);
-                tiled(s, &half, f.snare, &mut kit)?;
+                tiled(s, &half, f.snare, crashed, &[], &mut kit)?;
             }
             Sec::Outro(ending) => {
                 let len = match ending {
@@ -1100,12 +1155,64 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
     )?;
     // The kick follows the accents. In the blast it yields every
     // second sixteenth to the snare.
-    let kicks: Vec<Placed<Struck>> = score
-        .onsets(guitars)?
-        .into_iter()
-        .filter(|(at, _)| style != Style::Black || at.times(8).is_ok_and(|t| t.den() == 1))
-        .map(|(at, vel)| struck(at, Drum::Kick, f64::from(vel.get()) * 0.95, 0.0))
-        .collect::<Result<_, _>>()?;
+    for (at, vel) in score.onsets(guitars)? {
+        if style != Style::Black || at.times(8).is_ok_and(|x| x.den() == 1) {
+            kit.push(struck(at, Drum::Kick, f64::from(vel.get()) * 0.95, 0.0)?);
+        }
+    }
+    // One drummer plays the whole acoustic kit (feet and hands together, no
+    // added ghosts so the riff's rests stay silent), with two bass-drum pedals
+    // and the gravity blast roll at black-metal speeds.
+    let chart_bpm = bpm as u32;
+    let written: Vec<body::Stroke> = kit
+        .iter()
+        .map(|n| {
+            let f16 = n.at.to_f64() * 16.0;
+            let step = f16.floor() as i64;
+            let late = ((f16 - step as f64) * 8.0).round() as i64;
+            body::Stroke {
+                step,
+                piece: n.v.drum,
+                loud: f64::from(n.v.vel.get()),
+                late,
+            }
+        })
+        .collect();
+    // A metal drummer locks to the click alongside gated guitars: no bar-long
+    // clock wander or swung sixteenth lean, and a small uniform +bias keeps
+    // every stroke on or slightly behind its written sixteenth so no transient
+    // leaks backward into a silent rest while preserving every limb interval.
+    let drawn = (t.unit(D::Body, 0) * 9_007_199_254_740_992.0) as u64;
+    let base = body::Drummer::new(drawn).plain();
+    let steady = base.steady * 0.35;
+    let drummer = body::Drummer {
+        double: true,
+        gravity: style == Style::Black,
+        sway: 0.0,
+        lean: [0.0; 4],
+        push: base.push.abs() * 0.25,
+        back: base.back * 0.35,
+        drag: base.drag * 0.5,
+        steady,
+        ..base
+    };
+    let bias = steady + 0.0015;
+    let clock = body::Clock::straight(f64::from(chart_bpm));
+    let perf = drummer.perform(&written, clock);
+    let end_ticks = (end.to_f64() * 2048.0).round() as i64;
+    let mut performed = Vec::with_capacity(perf.played.len());
+    for x in &perf.played {
+        let bars = (x.at + bias) * f64::from(chart_bpm) / 240.0;
+        let ticks = ((bars * 2048.0).round() as i64).clamp(0, end_ticks.saturating_sub(1));
+        let at = Q::bars(ticks).over(Q::bars(2048))?;
+        let tn = if matches!(x.piece, Drum::Snare | Drum::Ghost) {
+            f.snare
+        } else {
+            0.0
+        };
+        performed.push(struck(at, x.piece, x.loud, tn)?);
+    }
+    performed.sort_by_key(|a| a.at);
     let quiet = || {
         GroupStrip::plain(Track {
             level: -4.0,
@@ -1118,29 +1225,12 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
         kit::TIGHT
     };
     score.kit_following(
-        "kicks",
-        &[Form],
+        "kit",
+        &[Form, Drums],
         guitars,
         Kit {
             preset: kit_sound,
-            notes: kicks,
-            groups: KitStrips {
-                kick: GroupStrip::plain(Track::LOW),
-                snare: quiet(),
-                hats: quiet(),
-                toms: quiet(),
-                cymbals: quiet(),
-                hands: quiet(),
-            },
-        },
-    )?;
-    kit.sort_by_key(|a| a.at);
-    score.kit(
-        "kit",
-        &[Form, Drums],
-        Kit {
-            preset: kit_sound,
-            notes: kit,
+            notes: performed,
             groups: KitStrips {
                 kick: GroupStrip::plain(Track::LOW),
                 snare: GroupStrip::plain(Track {

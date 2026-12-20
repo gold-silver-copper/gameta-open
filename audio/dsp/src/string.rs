@@ -333,6 +333,11 @@ impl KsString {
         self.tune(self.freq, self.t60);
     }
 
+    /// Start the scrape of a new stroke. Does not disturb the wave.
+    pub(crate) fn pick_noise(&mut self, seed: u32) {
+        self.noise = White::new(seed);
+    }
+
     /// Fills the loop with a noise burst of peak about `amp`, smoothed by
     /// the brightness: the pluck.
     pub fn pluck(&mut self, amp: f32) {
@@ -345,36 +350,60 @@ impl KsString {
     /// makes a pick near the bridge twang and one at the middle hollow.
     /// The burst has no DC, so nothing after it is pushed off centre.
     pub fn pick(&mut self, amp: f32, position: f32, hardness: f32) {
-        let amp = if amp.is_finite() { amp } else { 0.0 };
-        let len = self.whole;
-        // (The `i`th of the string's samples, oldest first, is `ago(i)` back.)
-        let ago = |i: usize| len.saturating_sub(1 + i);
-        let soft = 0.05 + 0.95 * hardness.clamp(0.0, 1.0);
-        let mut lp = 0.0;
-        for i in 0..len {
-            lp += soft * (self.noise.sample() - lp);
-            self.ring.put(ago(i), lp);
-        }
-        // The comb from the pick's place: subtract the burst `gap` later.
-        let gap = (position.clamp(0.0, 0.5) * len as f32) as usize;
-        if gap > 0 {
-            for i in (gap..len).rev() {
-                let earlier = self.ring.back(ago(i - gap));
-                self.ring.put(ago(i), self.ring.back(ago(i)) - earlier);
+        let hardness = crate::unit(hardness);
+        let soft = 0.05 + 0.95 * hardness;
+        let gap = (position.clamp(0.0, 0.5) * self.whole as f32) as usize;
+        // Two copies of the same noise stream, gap samples apart: the
+        // position comb without using the ringing string as scratch.
+        let mut delayed = self.noise;
+        let (mut lp, mut earlier) = (0.0, 0.0);
+        self.excite(amp, hardness, move |i, noise| {
+            lp += soft * (noise.sample() - lp);
+            if gap > 0 && i >= gap {
+                earlier += soft * (delayed.sample() - earlier);
             }
-        }
-        let mean = (0..len).map(|i| self.ring.back(ago(i))).sum::<f32>() / len.max(1) as f32;
-        let peak = (0..len)
-            .map(|i| (self.ring.back(ago(i)) - mean).abs())
-            .fold(0.0f32, f32::max);
-        let scale = if peak > 0.0 { amp / peak } else { 0.0 };
+            lp - earlier
+        });
+    }
+
+    /// Replay the seeded stroke after finding its centre and peak. Only
+    /// the second pass advances the real noise source. Contact damps the
+    /// old motion, release adds the new wave. A lumped approximation to
+    /// pick drag: 0.7 ms amplitude time constant, a hard stroke slipping
+    /// free in 0.7 ms, a soft one held for 2 ms (estimates, not measured).
+    fn excite(
+        &mut self,
+        amp: f32,
+        hardness: f32,
+        mut wave: impl FnMut(usize, &mut White) -> f32 + Clone,
+    ) {
+        let len = self.whole;
+        let mut probe = wave.clone();
+        let mut noise = self.noise;
+        let (mut lo, mut hi, mut sum) = (f32::INFINITY, f32::NEG_INFINITY, 0.0);
         for i in 0..len {
-            self.ring
-                .put(ago(i), (self.ring.back(ago(i)) - mean) * scale);
+            let x = probe(i, &mut noise);
+            lo = lo.min(x);
+            hi = hi.max(x);
+            sum += x;
         }
-        // Picked, it rings: its level reads the pick at once, not after
-        // the burst comes round the loop.
-        self.follow = self.follow.max(if peak > 0.0 { amp.abs() } else { 0.0 });
+        let mean = sum / len.max(1) as f32;
+        let peak = (hi - mean).max(mean - lo);
+        let scale = if peak > 0.0 && amp.is_finite() { amp / peak } else { 0.0 };
+        let keep = (-(2.0 - 1.3 * hardness) / 0.7).exp();
+        for i in 0..len {
+            let ago = len.saturating_sub(1 + i);
+            let added = (wave(i, &mut self.noise) - mean) * scale;
+            self.ring.put(ago, keep * self.ring.back(ago) + added);
+        }
+        self.prev *= keep;
+        self.palm_y *= keep;
+        self.ap_x *= keep;
+        self.ap_y *= keep;
+        for x in self.disperse_x.iter_mut().chain(&mut self.disperse_y) {
+            *x *= keep;
+        }
+        self.follow = (self.follow * keep).max(if scale != 0.0 { amp.abs() } else { 0.0 });
     }
 
     /// A pick as a magnetic pickup hears it, at `position` (0..0.5 of the
@@ -398,8 +427,6 @@ impl KsString {
         let soft = 0.05 + 0.95 * hardness;
         let scrape = 0.06 * hardness;
         let len = self.whole;
-        // (The `i`th of the string's samples, oldest first, is `ago(i)` back.)
-        let ago = |i: usize| len.saturating_sub(1 + i);
         let shape = |i: usize| {
             if (i as f32) < position * len as f32 {
                 1.0
@@ -413,24 +440,25 @@ impl KsString {
         for i in 0..len {
             lp += soft * (shape(i) - lp);
         }
-        for i in 0..len {
-            lp += soft * (shape(i) + scrape * self.noise.sample() - lp);
-            self.ring.put(ago(i), lp);
+        self.excite(amp, hardness, move |i, noise| {
+            lp += soft * (shape(i) + scrape * noise.sample() - lp);
+            lp
+        });
+    }
+
+    /// A fingertip moving the string at the far end. Its short velocity
+    /// pulse reaches the bridge half a cycle later. Equal positive and
+    /// negative areas leave no DC, and no pick scrape or contact damping
+    /// is applied to the wave already in flight.
+    pub(crate) fn fingertip(&mut self, amplitude: f32, seconds: f32) {
+        let n = ((self.rate * seconds) as usize).min(self.whole);
+        let start = (self.whole - n) / 2;
+        for i in 0..n {
+            let ago = start + i;
+            let wave = (TAU * (i as f32 + 0.5) / n as f32).sin();
+            self.ring.put(ago, self.ring.back(ago) + amplitude * wave);
         }
-        let mean = (0..len).map(|i| self.ring.back(ago(i))).sum::<f32>() / len.max(1) as f32;
-        let peak = (0..len)
-            .map(|i| (self.ring.back(ago(i)) - mean).abs())
-            .fold(0.0f32, f32::max);
-        let scale = if peak > 0.0 && amp.is_finite() {
-            amp / peak
-        } else {
-            0.0
-        };
-        for i in 0..len {
-            self.ring
-                .put(ago(i), (self.ring.back(ago(i)) - mean) * scale);
-        }
-        self.follow = self.follow.max(if scale != 0.0 { amp.abs() } else { 0.0 });
+        self.follow = self.follow.max(amplitude.abs());
     }
 
     /// A finger laid lightly on the ringing string at one `node`-th of its
