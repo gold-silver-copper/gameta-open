@@ -18,7 +18,8 @@
 //! `choke`) stops every string held when a new note is struck, as one
 //! fretting hand on a riff. A legato note on a preset that glides slides the
 //! latest held string to its pitch and takes it: the string is the new
-//! note's, and the old note's `Off` and values no longer reach it. Notes
+//! note's, and the old note's `Off` and values no longer reach it. Without
+//! glide a pickup guitar hammers on or pulls off instead. Notes
 //! struck on one frame strum: a downstroke from the lowest to the highest
 //! string, an upstroke the other way, `strum` seconds apart, whatever order
 //! they were written in (every note of the frame, however many). A string is

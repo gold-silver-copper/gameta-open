@@ -1097,8 +1097,8 @@ impl Guitar {
     /// held pitch counts a steal. Pitch decides which string a
     /// note takes, never which note a command reaches. With `legato`, on a
     /// patch that glides, the latest held string is the new note's and
-    /// slides there (its old note no longer has it); without a glide, legato
-    /// is a new pick. A bend or a slide is a new pick of its own string,
+    /// slides there (its old note no longer has it); without a glide, an
+    /// electric hammers on or pulls off. A bend or a slide is a new pick,
     /// then that string moved: the note is its own from the start.
     pub fn start(
         &mut self,
@@ -1230,6 +1230,45 @@ impl Guitar {
         }
     }
 
+    /// Change fret without a stroke. All courses of the latest held note
+    /// move together. A destination below the nut needs a new string.
+    fn connect(&mut self, hz: f32, vel: f32, owner: Option<u64>) -> bool {
+        let Some(last) = self.slots.iter().filter(|s| s.held())
+            .max_by_key(|s| s.age).and_then(|s| s.owner) else {
+            return false;
+        };
+        let its = |s: &Slot| s.held() && s.owner == Some(last);
+        let above = |s: &Slot| if s.root > 0.0 { s.base / s.root } else { 1.0 };
+        if !self.keys && self.slots.iter().any(|s| its(s) && hz * above(s) < 0.99999 * s.nut) {
+            return false;
+        }
+        let patch = self.patch;
+        let tuning = [self.tuned(0, 1.0), self.tuned(1, 1.0)];
+        for s in self.slots.iter_mut().filter(|s| its(s)) {
+            let detune = tuning.get(s.take).copied().unwrap_or(1.0);
+            let root = hz * detune;
+            let to = root * above(s);
+            s.glide = None;
+            (s.target, s.base, s.root) = (to, to, root);
+            (s.hold, s.owner) = (HELD, owner);
+            (s.level, s.push) = (1.0, 1.0);
+            if patch.glide == 0.0 && s.wait.is_none() {
+                // A hammer strikes the fret sharply; a pull hooks and
+                // releases the string in the other direction, more slowly.
+                // Estimated contact times and transverse speed fractions.
+                let (speed, time) = if to > s.hz { (0.3, 0.001) } else { (-0.4, 0.002) };
+                (s.hz, s.pushed, s.ring) = (to, 1.0, patch.ring);
+                (s.palm, s.dead, s.node) = (false, false, 0);
+                (s.tremolo, s.again) = (false, None);
+                s.ks.palm_on(None);
+                s.ks.stiffen(stiffness(patch.stiff, s.nut, to / detune));
+                s.ks.tune(to, s.ring);
+                s.ks.fingertip(speed * stroke(vel, patch.touch), time);
+            }
+        }
+        true
+    }
+
     fn pick(
         &mut self,
         hz: f32,
@@ -1240,58 +1279,8 @@ impl Guitar {
         owner: Option<u64>,
     ) -> bool {
         let p = self.patch;
-        if legato && p.glide > 0.0 {
-            // The latest held note's strings, every one of them (each take's,
-            // the octave strings too), slide to the new pitch keeping their
-            // intervals, from where they are: they are the new note's now,
-            // and the last note no longer reaches any of them. A note that
-            // nothing names has the latest string of each take slid.
-            let latest = self
-                .slots
-                .iter()
-                .filter(|s| s.held())
-                .max_by_key(|s| s.age)
-                .map(|s| s.owner);
-            let to = [self.tuned(0, hz), self.tuned(1, hz)];
-            let mut slid = false;
-            match latest {
-                Some(Some(last)) => {
-                    for s in self
-                        .slots
-                        .iter_mut()
-                        .filter(|s| s.held() && s.owner == Some(last))
-                    {
-                        let root = to.get(s.take).copied().unwrap_or(hz);
-                        let above = if s.root > 0.0 { s.base / s.root } else { 1.0 };
-                        s.glide = None;
-                        (s.target, s.base, s.root) = (root * above, root * above, root);
-                        s.hold = HELD;
-                        s.owner = owner;
-                        slid = true;
-                    }
-                }
-                Some(None) => {
-                    for take in 0..self.takes() {
-                        let root = to.get(take).copied().unwrap_or(hz);
-                        if let Some(s) = self
-                            .slots
-                            .iter_mut()
-                            .filter(|s| s.take == take && s.held())
-                            .max_by_key(|s| s.age)
-                        {
-                            s.glide = None;
-                            (s.target, s.base, s.root) = (root, root, root);
-                            s.hold = HELD;
-                            s.owner = owner;
-                            slid = true;
-                        }
-                    }
-                }
-                None => {}
-            }
-            if slid {
-                return true;
-            }
+        if legato && (p.glide > 0.0 || p.pickup) && self.connect(hz, vel, owner) {
+            return true;
         }
         if p.choke && (self.chord == 0 || p.single) {
             for s in self.slots.iter_mut().filter(|s| s.held()) {

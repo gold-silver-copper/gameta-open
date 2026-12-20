@@ -441,6 +441,21 @@ impl KsString {
         });
     }
 
+    /// A fingertip moving the string at the far end. Its short velocity
+    /// pulse reaches the bridge half a cycle later. Equal positive and
+    /// negative areas leave no DC, and no pick scrape or contact damping
+    /// is applied to the wave already in flight.
+    pub(crate) fn fingertip(&mut self, amplitude: f32, seconds: f32) {
+        let n = ((self.rate * seconds) as usize).min(self.whole);
+        let start = (self.whole - n) / 2;
+        for i in 0..n {
+            let ago = start + i;
+            let wave = (TAU * (i as f32 + 0.5) / n as f32).sin();
+            self.ring.put(ago, self.ring.back(ago) + amplitude * wave);
+        }
+        self.follow = self.follow.max(amplitude.abs());
+    }
+
     /// A finger laid lightly on the ringing string at one `node`-th of its
     /// length and lifted: a harmonic. The finger takes out every wave that
     /// moves there, and what is left is what stands still there, the
