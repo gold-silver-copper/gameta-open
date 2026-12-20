@@ -156,6 +156,8 @@ const AIR: RoleMask = RoleMask::NONE
 const AIR_KEYS: RoleMask = AIR.with(Kind::Chords);
 const AIR_DRUMS: RoleMask = AIR_KEYS.with(Kind::Drums);
 const BUILD_MASK: RoleMask = RoleMask::ALL;
+/// A breakdown: the chords, the tunes and the bass held shut under them.
+const BREAK_MASK: RoleMask = AIR_KEYS.with(Kind::Bass);
 const DROP_MASK: RoleMask = RoleMask::NONE
     .with(Kind::Drums)
     .with(Kind::Bass)
@@ -187,7 +189,7 @@ const SECTIONS_2: &[SectionSpec] = &[
     sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 0.94, DROP_MASK),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
+    sec("breakdown", Role::Quiet, 12, 0.43, BREAK_MASK),
     sec("build", Role::Lift, 8, 0.86, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 1.0, DROP_MASK),
@@ -198,11 +200,11 @@ const SECTIONS_3: &[SectionSpec] = &[
     sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 0.92, DROP_MASK),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
+    sec("breakdown", Role::Quiet, 12, 0.43, BREAK_MASK),
     sec("build", Role::Lift, 8, 0.86, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 0.96, DROP_MASK),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
+    sec("breakdown", Role::Quiet, 12, 0.43, BREAK_MASK),
     sec("build", Role::Lift, 8, 0.88, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 1.0, DROP_MASK),
@@ -220,7 +222,7 @@ const COLOR_2: &[SectionSpec] = &[
     sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 0.94, DROP_COLOR),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
+    sec("breakdown", Role::Quiet, 12, 0.43, BREAK_MASK),
     sec("build", Role::Lift, 8, 0.86, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 1.0, DROP_COLOR),
@@ -231,11 +233,11 @@ const COLOR_3: &[SectionSpec] = &[
     sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 0.92, DROP_COLOR),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
+    sec("breakdown", Role::Quiet, 12, 0.43, BREAK_MASK),
     sec("build", Role::Lift, 8, 0.86, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 0.96, DROP_COLOR),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
+    sec("breakdown", Role::Quiet, 12, 0.43, BREAK_MASK),
     sec("build", Role::Lift, 8, 0.88, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 1.0, DROP_COLOR),
@@ -491,6 +493,7 @@ mod bank {
             blend: 0.2,
             index: (0.2, 1.5),
             noise: 0.0,
+            sub: 1.0,
             cutoff: (220.0, 5200.0),
             resonance: 1.2,
             throat: 0.9,
@@ -511,6 +514,7 @@ mod bank {
             feedback: 1.2,
             index: (0.5, 6.0),
             noise: 0.0,
+            sub: 1.0,
             cutoff: (260.0, 9000.0),
             throat: 0.15,
             drive: 4.5,
@@ -526,6 +530,7 @@ mod bank {
             detune: 28.0,
             unison: 30.0,
             noise: 0.0,
+            sub: 1.0,
             cutoff: (150.0, 1900.0),
             resonance: 1.0,
             drive: 2.0,
@@ -543,6 +548,7 @@ mod bank {
             feedback: 1.4,
             index: (1.0, 5.0),
             noise: 0.0,
+            sub: 1.0,
             cutoff: (600.0, 11_000.0),
             resonance: 2.5,
             throat: 0.5,
@@ -584,6 +590,7 @@ impl Style {
             _ => wobble::GROWL,
         };
         preset.patch.noise = 0.0;
+        preset.patch.sub = 1.0;
         match self {
             Self::Deep => preset.patch.sub = 1.05,
             Self::Riddim => preset.patch.ratio = 1.5,
@@ -732,9 +739,14 @@ fn shape_dubstep(
                 if s.role == Role::Close {
                     ramp(&mut filter, s.span, 1100.0, 250.0)?;
                     ramp(&mut level, s.span, -3.5, -24.0)?;
+                } else if s.role == Role::Open {
+                    ramp(&mut filter, s.span, 500.0, 2600.0)?;
+                    ramp(&mut level, s.span, -3.0, -2.0)?;
                 } else {
-                    ramp(&mut filter, s.span, 380.0, 1100.0)?;
-                    ramp(&mut level, s.span, -8.0, -6.8)?;
+                    // (A breakdown is the song's other half, not a hole
+                    // in it: open, and only a little under the drop.)
+                    ramp(&mut filter, s.span, 1400.0, 5200.0)?;
+                    ramp(&mut level, s.span, -1.5, -1.0)?;
                 }
                 if start != Q::ZERO {
                     periods.push((start, QUARTER));
