@@ -3,9 +3,10 @@
 use instruments::{Kind as Role, node};
 use pattern::band::{Band, Reason};
 use pattern::draw::{Group, Takes};
+use pattern::line::Line;
 use pattern::score::{Part, Score};
 use pattern::{dubstep, measure, thall};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::path::Path;
 
@@ -80,7 +81,37 @@ fn render<G: Group>(s: &Score<G>, name: &str, write: bool) -> Result<()> {
 fn cross<G: Group>(s: &Score<G>, band: Band, name: &str, write: bool) -> Result<()> {
     let (played, reports) = s.given_to(&band)?;
     let (mut notes, mut lost, mut drums, mut absent) = (0, 0, 0, 0);
-    for r in reports {
+    if (played.clone(), reports.clone()) != s.given_to(&band)? {
+        return Err("non-deterministic assignment".into());
+    }
+    if s.parts().len() != played.parts().len() || s.parts().len() != reports.len() {
+        return Err("lost part".into());
+    }
+    let bpm = s.chart.bpm.get();
+    for ((a, b), r) in s.parts().iter().zip(played.parts()).zip(reports) {
+        let missed: BTreeSet<_> = r.missed.iter().map(|(i, _)| *i).collect();
+        if missed.len() != r.missed.len() || missed.iter().any(|i| *i >= r.given) {
+            return Err("invalid loss report".into());
+        }
+        match (a.2.line(bpm)?, b.2.line(bpm)?) {
+            (Line::Notes(_, src), Line::Notes(_, dst)) => {
+                let times: BTreeSet<_> = src.iter().map(|n| n.at).collect();
+                let mut want: Vec<_> = src.iter().enumerate()
+                    .filter(|(i, _)| !missed.contains(i))
+                    .map(|(_, n)| (n.at, n.len, (n.v.pitch + (12 * r.octaves) as f32).to_bits()))
+                    .collect();
+                let mut got: Vec<_> = dst.iter()
+                    .map(|n| (n.at, n.len, n.v.pitch.to_bits())).collect();
+                want.sort();
+                got.sort();
+                if want != got || src.len() != r.given {
+                    return Err(format!("unaccounted notes in {}", r.name).into());
+                }
+                print!("{} onsets; ", times.len());
+            }
+            (Line::Drums(src), Line::Drums(dst)) if src == dst && src.len() == r.given && missed.is_empty() => {}
+            _ => return Err(format!("changed stroke or role in {}", r.name).into()),
+        }
         if r.role == Role::Drums {
             drums += r.given;
             absent += r.missed.len();
