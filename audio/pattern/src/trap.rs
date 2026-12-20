@@ -329,10 +329,10 @@ fn clear(level: f32, pan: f32, room: f32, echo: Option<f32>) -> Result<crate::sc
 /// little more sub.
 const MASTER: MasterSettings = MasterSettings {
     shelf_db: 1.5,
-    glue_db: -18.0,
+    glue_db: -14.0,
     ratio: 3.0,
-    makeup_db: 7.0,
-    drive: 0.7,
+    makeup_db: 4.0,
+    drive: 0.45,
     ..MasterSettings::BAND
 };
 
@@ -386,11 +386,11 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
     let echo = Some(-22.0 + 40.0 * mood.echo);
     let seat_seed = mix_seed | 1;
     let low_strip = crate::score::Strip::plain(Track {
-        level: -2.0,
+        level: -9.0,
         crossover: 150.0,
         ..Track::LOW
     });
-    let mut dark = clear(-12.0, 0.12, -10.0, None)?;
+    let mut dark = clear(-8.0, 0.12, -10.0, None)?;
     if mood.comp.is_none() {
         // (The shadow alone: dark, under the hook.)
         dark.lowpass = corner(1500.0)?;
@@ -403,9 +403,9 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
         }),
     );
     band = Sound::Tone(mood.sub).seat(band, Kind::Bass, low_strip, seat_seed);
-    band = (beat.lead.sound).seat(band, Kind::Lead, clear(-6.0, -0.08, -14.0, echo)?, seat_seed);
-    band = (beat.reply.sound).seat(band, Kind::Colour, clear(-11.0, 0.32, -10.0, echo)?, seat_seed);
-    band = mood.bed.seat(band, Kind::Pad, clear(-13.0, 0.0, -8.0, None)?, seat_seed);
+    band = (beat.lead.sound).seat(band, Kind::Lead, clear(-1.0, -0.08, -14.0, echo)?, seat_seed);
+    band = (beat.reply.sound).seat(band, Kind::Colour, clear(-6.0, 0.32, -10.0, echo)?, seat_seed);
+    band = mood.bed.seat(band, Kind::Pad, clear(-9.0, 0.0, -8.0, None)?, seat_seed);
     band = (mood.comp.unwrap_or(beat.lead.sound)).seat(band, Kind::Chords, dark, seat_seed);
     let (performed, _) = band.perform(&arr)?;
 
@@ -422,19 +422,19 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
             ("kit", Part::Kit(k)) => {
                 let mut kit = (**k).clone();
                 kit.groups.kick.track = Track {
-                    level: -3.0,
+                    level: -1.0,
                     crossover: 150.0,
                     ..Track::LOW
                 };
                 for group in [&mut kit.groups.snare, &mut kit.groups.hands] {
                     group.track = Track {
-                        level: -4.0,
+                        level: -2.0,
                         room: Some(-16.0),
                         ..Track::PLAIN
                     };
                 }
                 kit.groups.hats.track = Track {
-                    level: -6.0,
+                    level: -1.0,
                     pan: 0.1,
                     room: Some(-22.0),
                     ..Track::PLAIN
