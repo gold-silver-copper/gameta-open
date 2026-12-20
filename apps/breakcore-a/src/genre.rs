@@ -15,7 +15,53 @@ use pattern::score::{Edit, Fit, Mark, Part, Score};
 use pattern::settings::{Kind, Settings, Spec, Value};
 use pattern::thall::{self, ThallGroup, ThallSettings};
 use pattern::time::Refused;
+use pattern::tower::{self, Band};
 use pattern::trap::{TrapGroup, TrapSettings, trap};
+
+/// An optional tower band override (`--band`) that re-performs any score via
+/// `Score::lift()` -> `Band::perform()`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BandChoice {
+    Electric,
+    Electronic,
+    EightOhEight,
+    Chamber,
+    Chopped,
+}
+
+impl BandChoice {
+    pub const ALL: &'static [BandChoice] = &[
+        BandChoice::Electric,
+        BandChoice::Electronic,
+        BandChoice::EightOhEight,
+        BandChoice::Chamber,
+        BandChoice::Chopped,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BandChoice::Electric => "electric",
+            BandChoice::Electronic => "electronic",
+            BandChoice::EightOhEight => "808",
+            BandChoice::Chamber => "chamber",
+            BandChoice::Chopped => "chopped",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<BandChoice> {
+        BandChoice::ALL.iter().copied().find(|b| b.name() == name)
+    }
+
+    pub fn build(self, seed: u64) -> Band {
+        match self {
+            BandChoice::Electric => tower::electric(),
+            BandChoice::Electronic => tower::electronic(),
+            BandChoice::EightOhEight => tower::eight_oh_eight(),
+            BandChoice::Chamber => tower::cello::chamber(),
+            BandChoice::Chopped => tower::tape::breakcore_chopped(seed),
+        }
+    }
+}
 
 /// A genre of the generator: its lock groups, its settings and what writes
 /// a score from them.
@@ -130,6 +176,8 @@ pub trait Tune: Send + Sync {
     fn fields(&self) -> Vec<(Spec, Value)>;
     /// The same song with setting `k` at `v` (refused out of its range).
     fn set(&self, k: usize, v: Value) -> Result<Box<dyn Tune>, String>;
+    /// The same song re-performed by `band` (or its own band when `None`).
+    fn with_band(&self, band: Option<BandChoice>) -> Box<dyn Tune>;
     /// The song, written and lowered with the parts named in `muted` left
     /// out, each other part's level on its live word if `live`; takes
     /// captured before taken from `tapes`.
@@ -152,11 +200,15 @@ pub struct Identity {
     pub seed: u64,
     pub takes: Vec<(&'static str, u32)>,
     pub settings: Vec<(Spec, Value)>,
+    pub band: Option<BandChoice>,
 }
 
 impl std::fmt::Display for Identity {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "--genre {} --seed {}", self.genre.name(), self.seed)?;
+        if let Some(band) = self.band {
+            write!(f, " --band {}", band.name())?;
+        }
         let takes: Vec<String> = (self.takes.iter())
             .map(|(g, t)| format!("{g}={t}"))
             .collect();
@@ -179,10 +231,11 @@ impl std::fmt::Display for Identity {
     }
 }
 
-/// A genre's song as held: its takes and settings.
+/// A genre's song as held: its takes, settings and optional band override.
 pub struct Pick<G: Genre> {
     takes: Takes<G::Group>,
     settings: G::Settings,
+    band: Option<BandChoice>,
 }
 
 impl<G: Genre> Pick<G> {
@@ -190,6 +243,7 @@ impl<G: Genre> Pick<G> {
         Pick {
             takes: Takes::of(seed),
             settings: G::Settings::default(),
+            band: None,
         }
     }
 }
@@ -199,6 +253,7 @@ impl<G: Genre> Clone for Pick<G> {
         Pick {
             takes: self.takes.clone(),
             settings: self.settings.clone(),
+            band: self.band,
         }
     }
 }
@@ -228,6 +283,7 @@ impl<G: Genre> Tune for Pick<G> {
             seed: self.takes.seed,
             takes: self.groups(),
             settings: self.fields(),
+            band: self.band,
         }
     }
 
@@ -239,6 +295,7 @@ impl<G: Genre> Tune for Pick<G> {
         Box::new(Pick::<G> {
             takes: Takes::of(seed),
             settings: self.settings.clone(),
+            band: self.band,
         })
     }
 
@@ -292,41 +349,73 @@ impl<G: Genre> Tune for Pick<G> {
         Ok(Box::new(p))
     }
 
+    fn with_band(&self, band: Option<BandChoice>) -> Box<dyn Tune> {
+        let mut p = self.clone();
+        p.band = band;
+        Box::new(p)
+    }
+
     fn write(
         &self,
         muted: &[&'static str],
         live: bool,
         tapes: &mut Tapes,
     ) -> Result<Written, String> {
-        let clock = std::time::Instant::now();
-        let ms = |c: &mut std::time::Instant| {
-            let t = c.elapsed().as_millis() as u64;
-            *c = std::time::Instant::now();
-            t
-        };
-        let mut c = clock;
+        let mut c = std::time::Instant::now();
         let score = self.score()?;
-        let scored = ms(&mut c);
-        let off: Vec<usize> = (score.parts().iter().enumerate())
-            .filter(|(_, (name, _, _))| muted.contains(name))
-            .map(|(k, _)| k)
-            .collect();
-        let (song, seen) = lower::lower_seen(
-            &score,
-            &off,
-            live,
-            live.then_some(&crate::scope::tap),
-            tapes,
-        )
-        .map_err(|e| e.to_string())?;
-        let lowered = ms(&mut c);
-        let sheet = Sheet::of(G::NAME, self.takes.seed, &score, &seen);
-        Ok(Written {
-            sheet,
-            song,
-            took: [scored, lowered, ms(&mut c)],
-        })
+        if let Some(choice) = self.band {
+            let arr = score.lift().map_err(|e| e.to_string())?;
+            let (mut rebanded, _) = choice
+                .build(self.takes.seed)
+                .perform(&arr)
+                .map_err(|e| e.to_string())?;
+            if let Some(h) = score.harmony() {
+                rebanded.harmonized(h.clone());
+            }
+            for (k, v) in score.drawn() {
+                rebanded.drew(k, v.clone());
+            }
+            rebanded.drew("band", choice.name().to_owned());
+            return finish_written(G::NAME, self.takes.seed, &rebanded, muted, live, tapes, &mut c);
+        }
+        finish_written(G::NAME, self.takes.seed, &score, muted, live, tapes, &mut c)
     }
+}
+
+fn finish_written<G: Group>(
+    genre: &'static str,
+    seed: u64,
+    score: &Score<G>,
+    muted: &[&'static str],
+    live: bool,
+    tapes: &mut Tapes,
+    c: &mut std::time::Instant,
+) -> Result<Written, String> {
+    let ms = |c: &mut std::time::Instant| {
+        let t = c.elapsed().as_millis() as u64;
+        *c = std::time::Instant::now();
+        t
+    };
+    let scored = ms(c);
+    let off: Vec<usize> = (score.parts().iter().enumerate())
+        .filter(|(_, (name, _, _))| muted.contains(name))
+        .map(|(k, _)| k)
+        .collect();
+    let (song, seen) = lower::lower_seen(
+        score,
+        &off,
+        live,
+        live.then_some(&crate::scope::tap),
+        tapes,
+    )
+    .map_err(|e| e.to_string())?;
+    let lowered = ms(c);
+    let sheet = Sheet::of(genre, seed, score, &seen);
+    Ok(Written {
+        sheet,
+        song,
+        took: [scored, lowered, ms(c)],
+    })
 }
 
 /// A song written: what the engine plays and what the window draws.

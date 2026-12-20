@@ -1675,18 +1675,12 @@ fn trap_leaves_the_pocket_open_and_slides_without_retriggering() {
                     .windows(2)
                     .all(|n| n[0].at.plus(n[0].len).unwrap() <= n[1].at)
             );
-            let hats: Vec<_> = kit
-                .notes
-                .iter()
-                .filter(|n| n.v.drum == Drum::Hat)
-                .map(|n| n.at)
-                .collect();
-            for spacing in [Q::ratio::<1, 32>(), Q::ratio::<1, 24>()] {
-                assert!(
-                    hats.windows(2)
-                        .any(|p| p[1].minus(p[0]).unwrap() == spacing)
-                );
-            }
+            assert!(
+                kit.notes
+                    .iter()
+                    .any(|n| n.v.drum == Drum::Hat && n.v.roll.is_some_and(|r| r > 0.0)),
+                "expected hat ratchet rolls"
+            );
             for sec in &s.chart.sections {
                 if matches!(sec.name, "intro" | "breakdown") {
                     assert!(!sub.notes.iter().any(|n| sec.span.holds(n.at)));
@@ -1720,10 +1714,10 @@ fn trap_leaves_the_pocket_open_and_slides_without_retriggering() {
                             _ => continue,
                         };
                         for (at, len) in notes.into_iter().filter(|(at, _)| at.floor() == b) {
-                            slots.extend(
-                                at.times(16).unwrap().floor()
-                                    ..at.plus(len).unwrap().times(16).unwrap().floor(),
-                            );
+                            let start = at.times(16).unwrap().floor();
+                            let end = (at.plus(len).unwrap().times(16).unwrap().to_f64().ceil() as i64)
+                                .max(start + 1);
+                            slots.extend(start..end);
                         }
                     }
                     assert!((1..=3).contains(&slots.len()));

@@ -17,6 +17,7 @@
 
 use crate::{CHAIRS, chair};
 use fx::desk::{Space, Track};
+use instruments::Kind as RoleKind;
 use instruments::node::{
     Band as Keys, Bow, Guitar, Key, ModelKit, Pick, Piece, PipePads, PipePedal, Strings, Tone,
     band, bowed, levels, pad,
@@ -26,10 +27,12 @@ use pattern::draw::{Group, Takes};
 use pattern::form::{Line, Placed};
 use pattern::lower::{Tapes, lower_seen};
 use pattern::score::{
-    Bpm, Chart, Desk, Fretted, Guitars, Harmonized, Out, Pads, Part, Pitch, Score, Sounding, Strip,
-    Swelled, Vel, Voiced,
+    Desk, Fretted, Guitars, Harmonized, Out, Pads, Part, Pitch, Score, Sounding, Strip, Swelled,
+    Vel, Voiced,
 };
-use pattern::time::{Q, Refused, Span};
+use pattern::time::{Q, Refused};
+use pattern::tower::genre::{FormSpec, GenreSpec, HarmonySpec};
+use pattern::tower::{Plan as TowerPlan, Scale as TowerScale, TowerLock, catalog, compose};
 use seed::Rng;
 
 pub use pattern::breakcore::World;
@@ -324,58 +327,89 @@ impl Band {
         asked.tempo.or(set)
     }
 
-    /// A song of one of the door's own composers: its score, its sheet and
-    /// every note of it.
-    fn own(&self, seed: u64, asked: &Asked) -> Result<(Score<Lock>, Sheet, Vec<Strike>), Refused> {
-        let style = Style::of(self.composer);
-        let ground = Ground::drawn(&style, &self.setting, seed, asked);
-        let mut plays = [[false; CHAIRS]; 16];
-        let total: i64 = ground.sects.iter().map(|s| s.bars).sum();
-        let sections = ground
-            .sects
-            .iter()
-            .map(|s| {
-                Ok(pattern::score::Section {
-                    name: s.name,
-                    role: if s.energy >= 0.7 {
-                        pattern::score::Role::Hard
-                    } else {
-                        pattern::score::Role::Quiet
-                    },
-                    span: Span::new(Q::bars(s.from), Q::bars(s.from + s.bars))?,
-                })
-            })
-            .collect::<Result<Vec<_>, Refused>>()?;
-        let chart = Chart {
-            bpm: Bpm::whole(ground.bpm)?,
-            end: Q::bars(total),
-            key: 36 + ground.key,
-            sections,
-            desk: Desk {
-                master: dsp::MasterSettings::BAND,
-                space: Space {
-                    decay: style.room,
-                    ..Space::PLAIN
-                },
-                stage: None,
-                room_low_cut: None,
-                echo_return: Line::new(),
-                room_return: Line::new(),
-                room_decay: Line::new(),
-                level: Line::new(),
-            },
+    /// A song of one of the door's own composers, planned by `pattern::tower`
+    /// and realised by the band's five players.
+    fn own(
+        &self,
+        seed: u64,
+        asked: &Asked,
+    ) -> Result<(Score<TowerLock>, Sheet, Vec<Strike>), Refused> {
+        let base = catalog_spec(self.composer);
+        let (lo, hi) = self.setting.tempo.unwrap_or(base.form.tempo);
+        let speed = if asked.speed.is_finite() {
+            asked.speed.clamp(0.0, 1.0)
+        } else {
+            0.5
         };
-        let mut score = Score::new(chart, &[Lock::All]);
+        let tempo = match asked.tempo.filter(|t| t.is_finite() && *t > 0.0) {
+            Some(t) => {
+                let b = fold(t, 0.5 * (lo + hi)).round().clamp(40.0, 300.0);
+                (b, b)
+            }
+            None => {
+                let k = 1.0 + SWING * (2.0 * speed - 1.0);
+                let a = (lo * k).clamp(40.0, 300.0);
+                let b = (hi * k).clamp(40.0, 300.0);
+                if a <= b { (a, b) } else { (b, a) }
+            }
+        };
+        let key = self.setting.key.map_or(base.form.key, |k| {
+            let pc = k.rem_euclid(12);
+            (pc, pc)
+        });
+        let custom_scale = self.setting.scale.filter(|s| tower_scale(*s).is_none());
+        let scales: &[TowerScale] = match self.setting.scale.and_then(tower_scale) {
+            Some(TowerScale::Aeolian) => &[TowerScale::Aeolian],
+            Some(TowerScale::Dorian) => &[TowerScale::Dorian],
+            Some(TowerScale::Phrygian) => &[TowerScale::Phrygian],
+            Some(TowerScale::HarmonicMinor) => &[TowerScale::HarmonicMinor],
+            Some(TowerScale::Major) => &[TowerScale::Major],
+            _ => base.harmony.scales,
+        };
+        let spec = GenreSpec {
+            form: FormSpec {
+                tempo,
+                key,
+                ..base.form
+            },
+            harmony: HarmonySpec {
+                scales,
+                ..base.harmony
+            },
+            ..*base
+        };
+        let natural_bars: u32 = base.form.sections.iter().map(|s| u32::from(s.bars)).sum();
+        let prelim = compose::plan(&spec, seed, Some(60.0))?;
+        let natural_secs = natural_bars as f32 * 240.0 / prelim.bpm.get() as f32;
+        let plan = compose::plan(&spec, seed, Some(natural_secs))?;
+        let scale = self.setting.scale.unwrap_or_else(|| door_scale(plan.scale));
+        let shape = Rng::stream(seed, 0x50_4E_47, 0).below(SHAPES.len());
+
+        let desk = Desk {
+            master: dsp::MasterSettings::BAND,
+            space: Space {
+                decay: base.band.decay,
+                ..Space::PLAIN
+            },
+            stage: None,
+            room_low_cut: None,
+            echo_return: Line::new(),
+            room_return: Line::new(),
+            room_decay: Line::new(),
+            level: Line::new(),
+        };
+        let mut score = Score::new(plan.chart(desk), &[TowerLock::All]);
+        let mut plays = vec![[false; CHAIRS]; plan.sections.len()];
         let mut names: [Vec<&'static str>; CHAIRS] = Default::default();
         let mut strikes = Vec::new();
         for (c, (player, name)) in self.players.iter().zip(PARTS).enumerate() {
             let mut rng = Rng::stream(seed, 0xD00D, c as u64);
-            let notes = play(player.hand, &ground, c, &mut rng);
+            let notes = play(player.hand, &plan, scale, shape, c, &mut rng);
             if notes.is_empty() {
                 continue;
             }
-            for (s, sect) in ground.sects.iter().enumerate() {
-                let (from, to) = (sect.from * 16, (sect.from + sect.bars) * 16);
+            for (s, sect) in plan.sections.iter().enumerate() {
+                let (from, to) = (sect.span.from().floor() * 16, sect.span.to().floor() * 16);
                 let sounds = notes.iter().any(|n| (from..to).contains(&n.at));
                 if let Some(p) = plays.get_mut(s).and_then(|p| p.get_mut(c)) {
                     *p = sounds;
@@ -395,28 +429,39 @@ impl Band {
                 }));
             }
         }
-        let bars: Vec<u16> = ground
-            .sects
+        let bars: Vec<u16> = if custom_scale.is_some() {
+            plan.chords
+                .iter()
+                .map(|c| {
+                    [0, 2, 4].iter().fold(0u16, |m, k| {
+                        m | (1 << pitch(plan.key, scale, c.root_degree + k, 0).rem_euclid(12))
+                    })
+                })
+                .collect()
+        } else {
+            plan.chords.iter().map(|c| c.pitch_classes).collect()
+        };
+        let scale_mask = scale
+            .steps
             .iter()
-            .flat_map(|s| s.chords.iter().map(|d| ground.tones(*d)))
-            .collect();
+            .fold(0u16, |m, s| m | (1 << (plan.key + s).rem_euclid(12)));
         score.harmonized(Harmonized {
-            scale: (0..7).fold(0, |m, d| m | pc(ground.pitch(d, 0))),
+            scale: scale_mask,
             bars: bars.clone(),
             ..Harmonized::default()
         });
         let sheet = Sheet {
-            genre: style.name,
-            bpm: ground.bpm as f32,
-            key: ground.key,
-            scale: ground.scale.name,
-            sections: ground
-                .sects
+            genre: base.name,
+            bpm: plan.bpm.get() as f32,
+            key: plan.key,
+            scale: scale.name,
+            sections: plan
+                .sections
                 .iter()
                 .enumerate()
                 .map(|(s, sect)| Section {
                     name: sect.name,
-                    bars: sect.bars as u32,
+                    bars: sect.span.len().map_or(0, |l| l.floor()) as u32,
                     energy: sect.energy,
                     plays: plays.get(s).copied().unwrap_or([true; CHAIRS]),
                 })
@@ -702,215 +747,55 @@ fn finish<G: Group>(
     })
 }
 
-/// The one lock group of the door's own songs: a song is its seed's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Lock {
-    All,
-}
-
-impl Group for Lock {
-    const ALL: &'static [Lock] = &[Lock::All];
-
-    fn name(self) -> &'static str {
-        "all"
+fn catalog_spec(composer: Composer) -> &'static GenreSpec {
+    match composer {
+        Composer::BlackMetal => &catalog::BLACK_METAL,
+        Composer::Baroque => &catalog::BAROQUE,
+        Composer::DungeonSynth | Composer::Breakcore(_) => &catalog::DUNGEON_SYNTH,
     }
 }
 
-/// A section as a composer plans it: its name, its bars, how hard it is
-/// played, and which chairs play in it ([`chair`]'s order).
-type Plan = (&'static str, i64, f32, [bool; CHAIRS]);
-
-const ALL: [bool; CHAIRS] = [true; CHAIRS];
-
-/// What a composer writes by.
-struct Style {
-    name: &'static str,
-    tempo: (f32, f32),
-    scales: &'static [Scale],
-    form: &'static [Plan],
-    /// The chords of four bars, as degrees of the scale: the main riffs.
-    rows: &'static [[i32; 4]],
-    /// The lengths a theme's notes may have, in sixteenths.
-    lengths: &'static [i64],
-    /// Seconds its room rings.
-    room: f32,
-}
-
-impl Style {
-    fn of(composer: Composer) -> Style {
-        match composer {
-            Composer::BlackMetal => Style {
-                name: "black metal",
-                tempo: (140.0, 172.0),
-                scales: &[Scale::AEOLIAN, Scale::PHRYGIAN, Scale::HARMONIC_MINOR],
-                form: &[
-                    ("intro", 4, 0.45, [false, false, true, true, false]),
-                    ("verse", 16, 0.8, [true, true, true, true, false]),
-                    ("chorus", 16, 1.0, ALL),
-                    ("open", 8, 0.35, [false, true, false, true, true]),
-                    ("verse", 16, 0.85, [true, true, true, true, false]),
-                    ("chorus", 16, 1.0, ALL),
-                    ("outro", 4, 0.5, [false, true, true, true, false]),
-                ],
-                rows: &[[0, 5, 6, 4], [0, 2, 5, 4], [0, 6, 5, 6], [0, 3, 5, 4]],
-                lengths: &[4, 4, 8, 8, 6],
-                room: 2.6,
-            },
-            Composer::Baroque => Style {
-                name: "baroque",
-                tempo: (88.0, 116.0),
-                scales: &[Scale::MAJOR, Scale::HARMONIC_MINOR],
-                form: &[
-                    ("ritornello", 8, 0.8, ALL),
-                    ("episode", 8, 0.5, [false, true, true, false, true]),
-                    ("ritornello", 8, 0.85, ALL),
-                    ("episode", 8, 0.55, [false, true, true, true, true]),
-                    ("ritornello", 8, 1.0, ALL),
-                    ("cadence", 2, 0.7, ALL),
-                ],
-                rows: &[[0, 3, 4, 0], [0, 5, 1, 4], [0, 4, 5, 3], [0, 1, 4, 0]],
-                lengths: &[2, 2, 2, 4, 4],
-                room: 1.8,
-            },
-            // (Breakcore is not written here: its style is never asked for.)
-            Composer::DungeonSynth | Composer::Breakcore(_) => Style {
-                name: "dungeon synth",
-                tempo: (70.0, 98.0),
-                scales: &[
-                    Scale::AEOLIAN,
-                    Scale::DORIAN,
-                    Scale::PHRYGIAN,
-                    Scale::HARMONIC_MINOR,
-                ],
-                form: &[
-                    ("intro", 4, 0.3, [false, true, false, true, true]),
-                    ("theme", 8, 0.55, [false, true, true, true, true]),
-                    ("march", 8, 0.8, ALL),
-                    ("interlude", 4, 0.35, [false, false, true, true, false]),
-                    ("theme", 8, 0.65, [true, true, false, true, true]),
-                    ("march", 8, 0.9, ALL),
-                    ("outro", 4, 0.3, [false, true, false, true, true]),
-                ],
-                rows: &[[0, 5, 2, 6], [0, 3, 4, 0], [0, 6, 5, 4], [0, 2, 3, 4]],
-                lengths: &[4, 4, 8, 8, 6, 12],
-                room: 3.4,
-            },
-        }
+fn tower_scale(s: Scale) -> Option<TowerScale> {
+    match s.steps {
+        [0, 2, 3, 5, 7, 8, 10] => Some(TowerScale::Aeolian),
+        [0, 2, 3, 5, 7, 9, 10] => Some(TowerScale::Dorian),
+        [0, 1, 3, 5, 7, 8, 10] => Some(TowerScale::Phrygian),
+        [0, 2, 3, 5, 7, 8, 11] => Some(TowerScale::HarmonicMinor),
+        [0, 2, 4, 5, 7, 9, 11] => Some(TowerScale::Major),
+        _ => None,
     }
 }
 
-/// A section of a song being written.
-struct Sect {
-    name: &'static str,
-    /// The bar it starts on, and how many it lasts.
-    from: i64,
-    bars: i64,
-    energy: f32,
-    /// Each bar's chord, as a degree of the scale.
-    chords: Vec<i32>,
-    plays: [bool; CHAIRS],
-}
-
-/// What a song is, before any chair is written: what every player reads.
-struct Ground {
-    bpm: u32,
-    /// The key, as a pitch class.
-    key: i32,
-    scale: Scale,
-    sects: Vec<Sect>,
-    /// The theme, two bars long: each note's sixteenth, its length in
-    /// sixteenths, and its degree over the bar's chord.
-    theme: Vec<(i64, i64, i32)>,
-    /// Which of its shapes the song's arpeggios take.
-    shape: usize,
-}
-
-impl Ground {
-    fn drawn(style: &Style, setting: &Setting, seed: u64, asked: &Asked) -> Ground {
-        let mut rng = Rng::stream(seed, 0x50_4E_47, 0);
-        let (lo, hi) = setting.tempo.unwrap_or(style.tempo);
-        let own = lo + (hi - lo) * rng.unit();
-        let speed = if asked.speed.is_finite() {
-            asked.speed.clamp(0.0, 1.0)
-        } else {
-            0.5
-        };
-        // (The game's tempo is kept at the half or the double of it that
-        // is nearest the song's own.)
-        let bpm = asked
-            .tempo
-            .filter(|t| t.is_finite() && *t > 0.0)
-            .map_or(own * (1.0 + SWING * (2.0 * speed - 1.0)), |t| {
-                fold(t, 0.5 * (lo + hi))
-            });
-        let key = rng.below(12) as i32;
-        let scale = rng.pick(style.scales).copied().unwrap_or(Scale::AEOLIAN);
-        let main = rng.pick(style.rows).copied().unwrap_or([0, 5, 2, 6]);
-        let other = rng.pick(style.rows).copied().unwrap_or([0, 3, 4, 0]);
-        let mut sects = Vec::new();
-        let mut from = 0;
-        for (k, (name, bars, energy, plays)) in style.form.iter().enumerate() {
-            // (Every other kind of section has the song's other riff.)
-            let row = if k % 3 == 2 { other } else { main };
-            let mut chords: Vec<i32> = row.iter().copied().cycle().take(*bars as usize).collect();
-            // (A section ends on its fifth, and the song on its key.)
-            if let Some(last) = chords.last_mut() {
-                *last = if k + 1 == style.form.len() { 0 } else { 4 };
-            }
-            sects.push(Sect {
-                name,
-                from,
-                bars: *bars,
-                energy: *energy,
-                chords,
-                plays: *plays,
-            });
-            from += bars;
-        }
-        let mut theme = Vec::new();
-        let (mut at, mut degree) = (0, *rng.pick(&[0, 2, 4]).unwrap_or(&0));
-        while at < 32 {
-            let len = (*rng.pick(style.lengths).unwrap_or(&4)).min(32 - at);
-            theme.push((at, len, degree));
-            at += len;
-            let step = *rng.pick(&[-2, -1, -1, 1, 1, 2]).unwrap_or(&1);
-            degree = (degree + step).clamp(-2, 7);
-        }
-        Ground {
-            bpm: (bpm.round() as u32).clamp(40, 300),
-            key: setting.key.map_or(key, |k| k.rem_euclid(12)),
-            scale: setting.scale.unwrap_or(scale),
-            sects,
-            theme,
-            shape: rng.below(SHAPES.len()),
-        }
-    }
-
-    /// The pitch (MIDI) of scale degree `degree`, `octave` octaves over the
-    /// key's lowest (C2 to B2).
-    fn pitch(&self, degree: i32, octave: i32) -> i32 {
-        let step = self.scale.steps.get(degree.rem_euclid(7) as usize);
-        36 + self.key + 12 * (octave + degree.div_euclid(7)) + step.copied().unwrap_or(0)
-    }
-
-    /// The pitch classes of the triad on `degree`.
-    fn tones(&self, degree: i32) -> u16 {
-        [0, 2, 4]
-            .iter()
-            .fold(0, |m, k| m | pc(self.pitch(degree + k, 0)))
-    }
-
-    /// The theme's degree at sixteenth `at` of its two bars.
-    fn theme_at(&self, at: i64) -> i32 {
-        let at = at.rem_euclid(32);
-        let sounding = self.theme.iter().rfind(|(from, _, _)| *from <= at);
-        sounding.map_or(0, |(_, _, degree)| *degree)
+fn door_scale(s: TowerScale) -> Scale {
+    match s {
+        TowerScale::Dorian => Scale::DORIAN,
+        TowerScale::Phrygian => Scale::PHRYGIAN,
+        TowerScale::HarmonicMinor => Scale::HARMONIC_MINOR,
+        TowerScale::Major => Scale::MAJOR,
+        _ => Scale::AEOLIAN,
     }
 }
 
-/// A pitch's class, as a bit.
-fn pc(pitch: i32) -> u16 {
-    1 << pitch.rem_euclid(12)
+fn chair_role(chair: usize) -> RoleKind {
+    match chair {
+        chair::DRUMS => RoleKind::Drums,
+        chair::BASS => RoleKind::Bass,
+        chair::RIFF => RoleKind::Chords,
+        chair::PAD => RoleKind::Pad,
+        _ => RoleKind::Lead,
+    }
+}
+
+/// The pitch (MIDI) of scale degree `degree`, `octave` octaves over the key's lowest (C2..B2).
+fn pitch(key: i32, scale: Scale, degree: i32, octave: i32) -> i32 {
+    let step = scale.steps.get(degree.rem_euclid(7) as usize).copied().unwrap_or(0);
+    36 + key + 12 * (octave + degree.div_euclid(7)) + step
+}
+
+/// The motif's degree at sixteenth `at` of its two-bar cycle.
+fn theme_at(plan: &TowerPlan, at: i64) -> i32 {
+    let q = Q::sixteenths(at.rem_euclid(32));
+    plan.motif.iter().rfind(|m| m.at <= q).map_or(0, |m| m.degree)
 }
 
 /// A note a player writes: its sixteenth from the song's start, its length
@@ -939,22 +824,36 @@ fn drums(hand: Hand) -> &'static [&'static str] {
     }
 }
 
-/// What `hand` writes in chair `chair` of the song `g`.
-fn play(hand: Hand, g: &Ground, chair: usize, rng: &mut Rng) -> Vec<N> {
+/// What `hand` writes in chair `chair` of the planned song.
+fn play(
+    hand: Hand,
+    plan: &TowerPlan,
+    scale: Scale,
+    shape: usize,
+    chair: usize,
+    rng: &mut Rng,
+) -> Vec<N> {
     let mut out = Vec::new();
-    for s in &g.sects {
-        if !s.plays.get(chair).copied().unwrap_or(false) {
+    let role = chair_role(chair);
+    for s in &plan.sections {
+        if !s.active.contains(role) {
             continue;
         }
-        for (b, degree) in s.chords.iter().enumerate() {
+        let from = s.span.from().floor();
+        let bars = s.span.len().map_or(0, |l| l.floor());
+        for b in 0..bars {
+            let degree = plan
+                .chords
+                .get((from + b) as usize)
+                .map_or(0, |c| c.root_degree);
             let bar = Bar {
-                at: (s.from + b as i64) * 16,
-                degree: *degree,
+                at: (from + b) * 16,
+                degree,
                 energy: s.energy,
                 first: b == 0,
-                last: b + 1 == s.chords.len(),
+                last: b + 1 == bars,
             };
-            write_bar(hand, g, &bar, rng, &mut out);
+            write_bar(hand, plan, scale, shape, &bar, rng, &mut out);
         }
     }
     out
@@ -970,7 +869,15 @@ struct Bar {
     last: bool,
 }
 
-fn write_bar(hand: Hand, g: &Ground, bar: &Bar, rng: &mut Rng, out: &mut Vec<N>) {
+fn write_bar(
+    hand: Hand,
+    plan: &TowerPlan,
+    scale: Scale,
+    shape: usize,
+    bar: &Bar,
+    rng: &mut Rng,
+    out: &mut Vec<N>,
+) {
     let (e, d) = (bar.energy, bar.degree);
     let hard = 0.6 + 0.4 * e;
     let mut put = |at: i64, len: i64, pitch: i32, vel: f32| {
@@ -1025,14 +932,14 @@ fn write_bar(hand: Hand, g: &Ground, bar: &Bar, rng: &mut Rng, out: &mut Vec<N>)
                 (12..16).for_each(|k| put(k, 1, 1, 0.6 + 0.1 * (k - 12) as f32));
             }
         }
-        Hand::Pedal => put(0, 16, g.pitch(d, 0), 0.75),
+        Hand::Pedal => put(0, 16, pitch(plan.key, scale, d, 0), 0.75),
         Hand::Picked => {
             let step = if e >= 0.9 { 1 } else { 2 };
             for k in (0..16).step_by(step) {
                 put(
                     k as i64,
                     step as i64,
-                    g.pitch(d, 0),
+                    pitch(plan.key, scale, d, 0),
                     if k % 4 == 0 { 0.85 } else { 0.65 },
                 );
             }
@@ -1044,24 +951,24 @@ fn write_bar(hand: Hand, g: &Ground, bar: &Bar, rng: &mut Rng, out: &mut Vec<N>)
                 put(
                     4 * k as i64,
                     3,
-                    g.pitch(d + over, 0),
+                    pitch(plan.key, scale, d + over, 0),
                     if k == 0 { 0.8 } else { 0.65 },
                 );
             }
         }
         Hand::Harpsichord => {
-            let shape = SHAPES.get(g.shape).copied().unwrap_or([0; 8]);
+            let shape = SHAPES.get(shape).copied().unwrap_or([0; 8]);
             for (k, over) in shape.iter().enumerate() {
                 let at = 2 * k as i64;
                 put(
                     at,
                     2,
-                    g.pitch(d + over, 2),
+                    pitch(plan.key, scale, d + over, 2),
                     if k % 2 == 0 { 0.75 } else { 0.6 },
                 );
                 if e >= 0.75 {
                     // (Harder: the chord's fifth between every two.)
-                    put(at + 1, 1, g.pitch(d + 4, 1), 0.45);
+                    put(at + 1, 1, pitch(plan.key, scale, d + 4, 1), 0.45);
                 }
             }
         }
@@ -1069,11 +976,11 @@ fn write_bar(hand: Hand, g: &Ground, bar: &Bar, rng: &mut Rng, out: &mut Vec<N>)
             // The theme a beat at a time, tremolo-picked in sixteenths, over
             // the chord's root an octave under on the beat.
             for k in 0..16 {
-                let over = g.theme_at((bar.at % 32) + k - k % 4);
+                let over = theme_at(plan, (bar.at % 32) + k - k % 4);
                 put(
                     k,
                     1,
-                    g.pitch(d + over, 2),
+                    pitch(plan.key, scale, d + over, 2),
                     if k % 4 == 0 { 0.85 } else { 0.7 },
                 );
             }
@@ -1081,15 +988,17 @@ fn write_bar(hand: Hand, g: &Ground, bar: &Bar, rng: &mut Rng, out: &mut Vec<N>)
         Hand::DarkPad | Hand::AirPad | Hand::OrganPad => {
             [0, 2, 4]
                 .iter()
-                .for_each(|over| put(0, 16, g.pitch(d + over, 1), 0.6));
+                .for_each(|over| put(0, 16, pitch(plan.key, scale, d + over, 1), 0.6));
         }
         Hand::Consort | Hand::Violin | Hand::LeadGuitar => {
             let octave = if hand == Hand::Consort { 2 } else { 3 };
             let half = bar.at % 32;
-            for (at, len, over) in &g.theme {
-                if (half..half + 16).contains(at) {
-                    let len = (*len).min(half + 16 - at);
-                    put(at - half, len, g.pitch(d + over, octave), 0.75);
+            for m in &plan.motif {
+                let at = m.at.times(16).map_or(0, |q| q.floor());
+                let len = m.len.times(16).map_or(1, |q| q.floor().max(1));
+                if (half..half + 16).contains(&at) {
+                    let len = len.min(half + 16 - at);
+                    put(at - half, len, pitch(plan.key, scale, d + m.degree, octave), 0.75);
                 }
             }
         }
@@ -1117,7 +1026,7 @@ fn track(row: &str, chair: usize) -> Track {
 
 /// A part of any instrument, its notes `notes` as `hit` makes them.
 fn voiced<K: song::Kind + Clone>(
-    score: &mut Score<Lock>,
+    score: &mut Score<TowerLock>,
     (name, row, chair): (&'static str, &'static str, usize),
     recipe: K,
     notes: &[N],
@@ -1146,14 +1055,14 @@ where
         levels: Vec::new(),
     };
     let out = Out::Strip(Strip::plain(track(row, chair)));
-    score.voiced(name, &[Lock::All], v, out)?;
+    score.voiced(name, &[TowerLock::All], v, out)?;
     Ok(Some(row))
 }
 
 /// The part `hand` plays in chair `chair`, added to `score`; the row of the
 /// instruments' catalogue it plays on (none: it plays nothing).
 fn part(
-    score: &mut Score<Lock>,
+    score: &mut Score<TowerLock>,
     name: &'static str,
     chair: usize,
     hand: Hand,
@@ -1228,7 +1137,7 @@ fn part(
                 notes: placed,
                 out: strip("guitar"),
             };
-            score.guitars(name, &[Lock::All], guitars)?;
+            score.guitars(name, &[TowerLock::All], guitars)?;
             Ok(Some("guitar"))
         }
         Hand::DarkPad | Hand::AirPad => {
@@ -1251,7 +1160,7 @@ fn part(
                 notes: placed,
                 out: strip(row),
             };
-            score.pads(name, &[Lock::All], pads)?;
+            score.pads(name, &[TowerLock::All], pads)?;
             Ok(Some(row))
         }
     }

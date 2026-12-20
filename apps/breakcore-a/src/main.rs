@@ -9,6 +9,8 @@
 //! cargo run --release -p breakcore-a -- [FLAGS]
 //!
 //!   --genre NAME              the genre (breakcore, thall, dubstep, trap)
+//!   --band NAME               re-band the score (electric, electronic, 808,
+//!                             chamber, chopped)
 //!   --seed N                  the seed (the window's own: one from the
 //!                             clock; a headless job's: 1)
 //!   --set NAME=VALUE          a setting of the genre at a value (a number,
@@ -91,6 +93,7 @@ enum Job {
 struct Asked {
     job: Job,
     genre: GenreId,
+    band: Option<genre::BandChoice>,
     /// Settings asked for by name (`NAME=VALUE`), and lock groups at a
     /// take, by name (`G=N`).
     set: Vec<(String, String)>,
@@ -134,6 +137,7 @@ fn parse(args: &[String]) -> Result<Asked, String> {
     let mut asked = Asked {
         job: Job::Window,
         genre: GenreId::Breakcore,
+        band: None,
         set: Vec::new(),
         takes: Vec::new(),
         seconds: None,
@@ -166,6 +170,13 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                     let all: Vec<_> = GenreId::ALL.iter().map(|g| g.name()).collect();
                     format!("--genre {}, not {v:?}", all.join(" or "))
                 })?;
+            }
+            "--band" => {
+                let v = value()?;
+                asked.band = Some(genre::BandChoice::named(v).ok_or_else(|| {
+                    let all: Vec<_> = genre::BandChoice::ALL.iter().map(|b| b.name()).collect();
+                    format!("--band {}, not {v:?}", all.join(", "))
+                })?);
             }
             "--set" => {
                 let v = value()?;
@@ -295,6 +306,9 @@ fn tune_of(asked: &Asked, seed: u64) -> Result<Box<dyn genre::Tune>, String> {
     }
     for (name, to) in &asked.set {
         tune = set(tune.as_ref(), name, to)?;
+    }
+    if let Some(band) = asked.band {
+        tune = tune.with_band(Some(band));
     }
     Ok(tune)
 }
@@ -602,6 +616,49 @@ fn main() -> Result<(), String> {
                 let tune = tune_of(&asked, seed)?;
                 live::start(tune, &opening(&asked), &asked.device, layout).map(tui::Shell::new)
             })
+        }
+    }
+}
+
+#[cfg(test)]
+mod band_tests {
+    use super::*;
+
+    #[test]
+    fn band_flag_parses_and_rebands_scores_cleanly() {
+        let bad = parse(&["--band".into(), "kazoo".into()]);
+        assert!(bad.is_err());
+
+        for &choice in genre::BandChoice::ALL {
+            let args = vec![
+                "--genre".into(),
+                "trap".into(),
+                "--band".into(),
+                choice.name().into(),
+            ];
+            let asked = parse(&args).unwrap();
+            assert_eq!(asked.band, Some(choice));
+            let tune = tune_of(&asked, 1).unwrap();
+            assert_eq!(tune.identity().band, Some(choice));
+            assert!(
+                tune.identity()
+                    .to_string()
+                    .contains(&format!("--band {}", choice.name()))
+            );
+            let written = tune
+                .write(&[], false, &mut pattern::lower::Tapes::default())
+                .unwrap();
+            assert!(!written.sheet.parts.is_empty());
+            assert!(
+                written
+                    .sheet
+                    .drawn
+                    .iter()
+                    .any(|(k, v)| *k == "band" && v == choice.name())
+            );
+            let samples = mixer::render(&written.song, 44_100, 2).unwrap();
+            assert!(samples.iter().all(|x| x.is_finite()));
+            assert!(samples.iter().any(|x| x.abs() > 1e-4));
         }
     }
 }
