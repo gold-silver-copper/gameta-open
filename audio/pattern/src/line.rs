@@ -107,7 +107,19 @@ pub(crate) fn voiced<K: song::Kind>(v: &Voiced<K>) -> Result<Line, Refused> {
         }
         return Ok(Line::Drums(drums));
     }
-    let mut role = Role::Lead;
+    let mut role = if recipe.is::<node::Nylon>() {
+        Role::Chords
+    } else if let Some(row) = recipe.downcast_ref::<node::Lutes>() {
+        row.preset.kind()
+    } else if let Some(row) = recipe.downcast_ref::<node::Hands>() {
+        row.played.kind()
+    } else if recipe.is::<node::Tonewheels>() {
+        instruments::Played::Hammond.kind()
+    } else if let Some(row) = recipe.downcast_ref::<node::Modelled>() {
+        row.model.role()
+    } else {
+        Role::Lead
+    };
     let mut line = Vec::new();
     for n in &v.notes {
         let mut intent = Intent { glide: n.v.glide, ..Intent::default() };
@@ -157,9 +169,11 @@ pub(crate) fn voiced<K: song::Kind>(v: &Voiced<K>) -> Result<Line, Refused> {
             h.pitch
         } else if let Some(h) = hit.downcast_ref::<node::Blow<dsp::Breath>>() {
             intent.joined = h.breath == dsp::Breath::Slur;
+            intent.short = h.breath == dsp::Breath::Staccato;
             h.pitch
         } else if let Some(h) = hit.downcast_ref::<node::Blow<dsp::Blowing>>() {
             intent.joined = h.breath == dsp::Blowing::Slur;
+            intent.short = h.breath == dsp::Blowing::Staccato;
             h.pitch
         } else {
             return refuse(format!("no pitched note or drum for {:?}", n.v.hit));
@@ -174,6 +188,7 @@ pub(crate) fn voiced<K: song::Kind>(v: &Voiced<K>) -> Result<Line, Refused> {
         )+ };
     }
     preset!(node::Band, node::Supersaws, node::Strings, node::Bars,
-        node::PipePads, node::PipePedal, node::Pipes);
+        node::PipePads, node::PipePedal, node::Pipes, node::Brass, node::Woodwind,
+        node::FmSynth, node::WaveSynth, node::AcidSynth, node::Chip);
     Ok(Line::Notes(role, line))
 }

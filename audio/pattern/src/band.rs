@@ -14,7 +14,7 @@ pub enum Reason {
     Compass,
     NoHit,
     Simultaneous,
-    NoPiece,
+    InvalidStroke,
     NoGlide,
     NoJoin,
     NoMute,
@@ -47,7 +47,7 @@ impl Band {
     /// A catalogue row, with its typed pitch port if bends are wanted.
     pub fn listed<K: Listed>(mut self, role: Role, recipe: K, pitch: Option<Port<K, Semitones>>) -> Self {
         self.players.push((role, Box::new(move |line, out, report| {
-            let notes = play(&recipe, line, pitch.is_some(), report)?;
+            let notes = play(&recipe, line, pitch.is_some(), true, report);
             let voice = Voiced { recipe: recipe.clone(), notes, pitch, levels: Vec::new() };
             Ok(Part::Voiced { voice: Box::new(voice), out })
         })));
@@ -58,11 +58,7 @@ impl Band {
     pub fn guitar(mut self, role: Role, guitar: node::Guitar, takes: u8) -> Self {
         self.players.push((role, Box::new(move |line, out, report| {
             let mut notes = Vec::new();
-            for n in play(&guitar, line, true, report)? {
-                if n.v.hit.legato {
-                    // The rigged score has no legato flag.
-                    report.gestures.push((notes.len(), Reason::NoJoin));
-                }
+            for n in play(&guitar, line, true, false, report) {
                 notes.push(Placed { at: n.at, len: n.len, v: Fretted {
                     pitch: integer(n.v.hit.pitch)?, touch: n.v.hit.touch,
                     vel: n.v.vel, glide: n.v.glide,
@@ -77,7 +73,7 @@ impl Band {
     pub fn pad(mut self, role: Role, setting: node::pad::Setting) -> Self {
         self.players.push((role, Box::new(move |line, out, report| {
             let mut notes = Vec::new();
-            for n in play(&node::Pad::with(setting), line, false, report)? {
+            for n in play(&node::Pad::with(setting), line, false, false, report) {
                 notes.push(Placed { at: n.at, len: n.len, v: Swelled {
                     pitch: integer(n.v.hit.pitch)?, vel: n.v.vel,
                 }});
@@ -115,7 +111,7 @@ impl<G: Group> Score<G> {
                         if kit.plays(&hit) {
                             strokes.push(n);
                         } else {
-                            report.missed.push((i, Reason::NoPiece));
+                            report.missed.push((i, Reason::InvalidStroke));
                         }
                     }
                     if let Part::Kit(k) = part {
@@ -161,8 +157,8 @@ fn output(part: &Part) -> Result<Out, Refused> {
 /// then to written order. The next attack takes over from a held note.
 /// Choose the one octave shift admitting most notes, ties nearest home.
 fn play<K: Listed>(
-    row: &K, line: &[Placed<Note>], bends: bool, report: &mut Report,
-) -> Result<Vec<Placed<Sounding<K::Hit>>>, Refused> {
+    row: &K, line: &[Placed<Note>], bends: bool, joins: bool, report: &mut Report,
+) -> Vec<Placed<Sounding<K::Hit>>> {
     let (lo, hi) = row.range();
     let fits = |pitch: f32| (lo..=hi).contains(&pitch);
     let moved = |n: &Placed<Note>, octave: i32| n.v.pitch + (12 * octave) as f32;
@@ -190,7 +186,11 @@ fn play<K: Listed>(
             continue;
         }
         let intent = n.v.intent;
-        let choice = row.hits(pitch).into_iter().filter(|(_, h)| row.plays(h))
+        // An unpitched row (noise sweep, drum machine) can advertise
+        // a nominal note but is indifferent to the pitch asked for.
+        let unpitched = lo == hi && row.hits(pitch) == row.hits(pitch + 1.0);
+        let choice = row.hits(pitch).into_iter()
+            .filter(|(_, h)| !unpitched && row.plays(h) && (joins || !row.legato(h)))
             .min_by_key(|(word, h)| concessions(intent, word, row.legato(h), bends).count());
         let Some((word, hit)) = choice else {
             report.missed.push((i, Reason::NoHit));
@@ -201,7 +201,7 @@ fn play<K: Listed>(
             hit, vel: n.v.vel, glide: intent.glide.filter(|_| bends),
         }});
     }
-    Ok(notes)
+    notes
 }
 
 fn concessions(ask: Intent, word: &str, joined: bool, bends: bool) -> impl Iterator<Item = Reason> {
