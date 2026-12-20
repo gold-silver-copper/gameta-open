@@ -24,6 +24,7 @@ pub mod draw;
 pub mod dubstep;
 pub mod form;
 pub mod lane;
+pub mod line;
 pub mod lower;
 pub mod measure;
 pub mod pat;

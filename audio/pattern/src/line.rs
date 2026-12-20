@@ -1,0 +1,179 @@
+//! What a part asks for. No recipe, port, signal path or instrument hit.
+//! A join is marked on the arriving note (as in the catalogue phrases).
+use crate::form::Placed;
+use crate::score::{Fretted, Glide, Part, Struck, Vel, Voiced};
+use crate::time::{Refused, refuse};
+use dsp::Touch;
+use instruments::{Kind as Role, node};
+use std::any::Any;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Intent {
+    pub joined: bool,
+    pub accent: bool,
+    pub short: bool,
+    pub glide: Option<Glide>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Note {
+    pub pitch: f32,
+    pub vel: Vel,
+    pub intent: Intent,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Line {
+    Notes(Role, Vec<Placed<Note>>),
+    Drums(Vec<Placed<Struck>>),
+}
+
+impl Line {
+    pub fn role(&self) -> Role {
+        match self {
+            Self::Notes(role, _) => *role,
+            Self::Drums(_) => Role::Drums,
+        }
+    }
+}
+
+fn note<T>(n: &Placed<T>, pitch: f32, vel: Vel, intent: Intent) -> Placed<Note> {
+    Placed { at: n.at, len: n.len, v: Note { pitch, vel, intent } }
+}
+
+pub(crate) fn strings(g: node::Guitar, notes: &[Placed<Fretted>], bpm: f64) -> Result<Line, Refused> {
+    // Taking a second track does not change the chair the player occupies.
+    let role = node::guitar::PRESETS.iter().find(|p| {
+        let mut patch = p.patch;
+        patch.double = g.patch.double;
+        patch == g.patch
+    }).ok_or_else(|| Refused("no role for this guitar patch".into()))?.kind;
+    let line = notes.iter().map(|n| {
+        let v = &n.v;
+        let short = n.len.to_f64() * 240.0 / bpm < f64::from(g.patch.palm);
+        note(n, v.pitch.get() as f32, v.vel, Intent {
+            joined: v.touch == Touch::Tremolo,
+            accent: v.touch == Touch::Picked && v.vel.get() >= 0.9,
+            short: v.touch == Touch::Muted || (short && matches!(v.touch, Touch::Picked | Touch::Up)),
+            glide: v.glide,
+        })
+    }).collect();
+    Ok(Line::Notes(role, line))
+}
+
+impl Part {
+    /// Pitch and intent before orchestration. Tape is audio, not a line.
+    pub fn line(&self, bpm: f64) -> Result<Line, Refused> {
+        Ok(match self {
+            Part::Tape { .. } => return refuse("a take on tape has no written line"),
+            Part::Voiced { voice, .. } => return voice.music(bpm),
+            Part::Kit(k) => Line::Drums(k.notes.clone()),
+            Part::Guitars(g) => return strings(g.guitar, &g.notes, bpm),
+            Part::Pads(p) => Line::Notes(Role::Pad, p.notes.iter().map(|n| {
+                note(n, n.v.pitch.get() as f32, n.v.vel, Intent::default())
+            }).collect()),
+            Part::Wobble(w) => {
+                let mut until = None;
+                let mut line = Vec::new();
+                for n in &w.notes {
+                    let intent = Intent {
+                        joined: until == Some(n.at),
+                        glide: n.v.glide,
+                        ..Intent::default()
+                    };
+                    line.push(note(n, n.v.pitch.get() as f32, n.v.vel, intent));
+                    until = Some(n.at.plus(n.len)?);
+                }
+                Line::Notes(Role::Bass, line)
+            }
+        })
+    }
+}
+
+// A Voiced recipe can be any song::Kind, even one outside the catalogue.
+// Read known hit families without tightening the score's open construction
+// bound. Refuse an unknown hit rather than guessing its pitch from its name.
+pub(crate) fn voiced<K: song::Kind>(v: &Voiced<K>) -> Result<Line, Refused> {
+    let recipe = &v.recipe as &dyn Any;
+    if recipe.is::<node::Kit>() {
+        let mut drums = Vec::new();
+        for n in &v.notes {
+            let Some(h) = (&n.v.hit as &dyn Any).downcast_ref::<node::Stroke>() else {
+                return refuse("kit with no stroke");
+            };
+            drums.push(Placed { at: n.at, len: n.len, v: Struck {
+                vel: n.v.vel, drum: h.drum, tune: h.tune, roll: (h.roll > 0.0).then_some(h.roll),
+            }});
+        }
+        return Ok(Line::Drums(drums));
+    }
+    let mut role = Role::Lead;
+    let mut line = Vec::new();
+    for n in &v.notes {
+        let mut intent = Intent { glide: n.v.glide, ..Intent::default() };
+        let hit = &n.v.hit as &dyn Any;
+        let pitch = if let Some(h) = hit.downcast_ref::<node::Tone>() {
+            intent.joined = h.legato;
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Pick>() {
+            intent.joined = h.legato;
+            intent.short = h.touch == Touch::Muted;
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Bow>() {
+            intent.joined = h.slur;
+            intent.short = h.bowing == dsp::Bowing::Staccato;
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Keyed>() {
+            role = Role::Chords;
+            intent.short = h.touch == dsp::piano::Touch::Staccato;
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Struck>() {
+            intent.accent = h.stroke == dsp::struck::Stroke::Hard;
+            intent.short = h.stroke == dsp::struck::Stroke::Dead;
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Sung>() {
+            role = Role::Pad;
+            intent.joined = h.sing == dsp::sung::Sing::Legato;
+            intent.short = h.sing == dsp::sung::Sing::Staccato;
+            h.pitch
+        } else if let Some(node::Fingered::Note { pitch, .. }) = hit.downcast_ref() {
+            *pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Swell>() {
+            role = Role::Pad;
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Wub>() {
+            role = Role::Bass;
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Boom>() {
+            role = Role::Bass;
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Key>() {
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Plucked>() {
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Bleep>() {
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Sounded>() {
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Blow<dsp::Breath>>() {
+            intent.joined = h.breath == dsp::Breath::Slur;
+            h.pitch
+        } else if let Some(h) = hit.downcast_ref::<node::Blow<dsp::Blowing>>() {
+            intent.joined = h.breath == dsp::Blowing::Slur;
+            h.pitch
+        } else {
+            return refuse(format!("no pitched note or drum for {:?}", n.v.hit));
+        };
+        line.push(note(n, pitch, n.v.vel, intent));
+    }
+    macro_rules! preset {
+        ($($kind:ty),+) => { $(
+            if let Some(row) = recipe.downcast_ref::<$kind>() {
+                role = row.preset.kind;
+            }
+        )+ };
+    }
+    preset!(node::Band, node::Supersaws, node::Strings, node::Bars,
+        node::PipePads, node::PipePedal, node::Pipes);
+    Ok(Line::Notes(role, line))
+}

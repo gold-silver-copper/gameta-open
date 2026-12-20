@@ -356,6 +356,7 @@ pub trait Voice: fmt::Debug + std::marker::Send + Sync + 'static {
     /// Its notes as a view draws them: where each starts and how long it
     /// is (bars), and how hard it is played.
     fn placed(&self) -> Vec<(Q, Q, f32)>;
+    fn music(&self, bpm: f64) -> Result<crate::line::Line, Refused>;
 }
 
 impl<K: Kind + Clone> Voice for Voiced<K>
@@ -376,6 +377,10 @@ where
 
     fn same(&self, o: &dyn Voice) -> bool {
         o.any().downcast_ref::<Voiced<K>>() == Some(self)
+    }
+
+    fn music(&self, _: f64) -> Result<crate::line::Line, Refused> {
+        crate::line::voiced(self)
     }
 
     fn placed(&self) -> Vec<(Q, Q, f32)> {
@@ -414,6 +419,10 @@ impl Voice for Rigged {
         o.any().downcast_ref::<Rigged>() == Some(self)
     }
 
+    fn music(&self, bpm: f64) -> Result<crate::line::Line, Refused> {
+        crate::line::strings(self.guitar, &self.notes, bpm)
+    }
+
     fn placed(&self) -> Vec<(Q, Q, f32)> {
         (self.notes.iter())
             .map(|n| (n.at, n.len, n.v.vel.get()))
@@ -441,6 +450,10 @@ impl Voice for CutKick {
 
     fn same(&self, o: &dyn Voice) -> bool {
         o.any().downcast_ref::<CutKick>() == Some(self)
+    }
+
+    fn music(&self, bpm: f64) -> Result<crate::line::Line, Refused> {
+        self.0.music(bpm)
     }
 
     fn placed(&self) -> Vec<(Q, Q, f32)> {
@@ -751,7 +764,7 @@ pub type Held<G> = (&'static str, Vec<G>, Part);
 pub struct Score<G: Group> {
     pub chart: Chart,
     chart_reads: Vec<G>,
-    parts: Vec<Held<G>>,
+    pub(crate) parts: Vec<Held<G>>,
     buses: Vec<(&'static str, Vec<G>, BusDecl)>,
     /// The lane of edit moves its tapes make, as the band answers them.
     moves: Vec<crate::lane::Cue>,
