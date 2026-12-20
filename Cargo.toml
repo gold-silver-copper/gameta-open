@@ -28,6 +28,7 @@ members = [
     "demos/live",
     "demos/mapdemo",
     "demos/metropolis",
+    "demos/rushnyk",
     "demos/signal",
     "demos/voyagers",
     "demos/watershed",
