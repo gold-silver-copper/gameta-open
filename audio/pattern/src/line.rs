@@ -22,6 +22,15 @@ pub struct Note {
     pub intent: Intent,
 }
 
+/// A moving band of noise: its centre travels between two frequencies.
+/// Neither endpoint claims to be a pitched note.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sweep {
+    pub from_hz: f32,
+    pub to_hz: f32,
+    pub vel: Vel,
+}
+
 /// One note at a time, in order. No instrument is assigned yet.
 pub type Voice = Vec<Placed<Note>>;
 
@@ -29,6 +38,7 @@ pub type Voice = Vec<Placed<Note>>;
 pub enum Line {
     Notes(Role, Vec<Voice>),
     Drums(Vec<Placed<Struck>>),
+    Sweeps(Vec<Placed<Sweep>>),
 }
 
 impl Line {
@@ -58,10 +68,38 @@ impl Line {
         Ok(Self::Notes(role, voices))
     }
 
+    pub fn count(&self) -> usize {
+        match self {
+            Self::Notes(_, voices) => voices.iter().map(Vec::len).sum(),
+            Self::Drums(notes) => notes.len(),
+            Self::Sweeps(notes) => notes.len(),
+        }
+    }
+
+    pub(crate) fn overlaps(&self, span: crate::time::Span) -> Result<bool, Refused> {
+        fn any<'a, T: 'a>(
+            notes: impl Iterator<Item = &'a Placed<T>>,
+            span: crate::time::Span,
+        ) -> Result<bool, Refused> {
+            for n in notes {
+                if n.at < span.to() && n.at.plus(n.len)? > span.from() {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        match self {
+            Self::Notes(_, voices) => any(voices.iter().flatten(), span),
+            Self::Drums(notes) => any(notes.iter(), span),
+            Self::Sweeps(notes) => any(notes.iter(), span),
+        }
+    }
+
     pub fn role(&self) -> Role {
         match self {
             Self::Notes(role, _) => *role,
             Self::Drums(_) => Role::Drums,
+            Self::Sweeps(_) => Role::Colour,
         }
     }
 }
@@ -149,6 +187,30 @@ impl Part {
 // bound. Refuse an unknown hit rather than guessing its pitch from its name.
 pub(crate) fn voiced<K: song::Kind>(v: &Voiced<K>) -> Result<Line, Refused> {
     let recipe = &v.recipe as &dyn Any;
+    if let Some(riser) = (v as &dyn Any).downcast_ref::<Voiced<node::Riser>>() {
+        return Ok(Line::Sweeps(
+            riser
+                .notes
+                .iter()
+                .map(|n| {
+                    let h = n.v.hit;
+                    let (from_hz, to_hz) = match h.way {
+                        node::Way::Up => (h.low, h.high),
+                        node::Way::Down => (h.high, h.low),
+                    };
+                    Placed {
+                        at: n.at,
+                        len: n.len,
+                        v: Sweep {
+                            from_hz,
+                            to_hz,
+                            vel: n.v.vel,
+                        },
+                    }
+                })
+                .collect(),
+        ));
+    }
     if recipe.is::<node::Kit>() {
         let mut drums = Vec::new();
         for n in &v.notes {

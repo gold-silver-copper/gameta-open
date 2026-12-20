@@ -2113,6 +2113,7 @@ fn check_assignment<G: Group>(s: &Score<G>, band: crate::band::Band, own: bool) 
                 }
                 assert_eq!(i, report.given);
             }
+            Line::Sweeps(_) => panic!("unexpected sweep in round trip"),
             Line::Drums(a) => {
                 assert_eq!(a.len(), report.given);
                 assert!(missed.is_empty());

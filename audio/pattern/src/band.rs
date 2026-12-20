@@ -1,15 +1,15 @@
 //! Give each part to the player in its chair. The chart, arrangement,
 //! routing, lock dependencies and part order belong to the song.
 use crate::draw::Group;
-use crate::form::Placed;
-use crate::line::{Intent, Line, Note, Voice};
-use crate::score::{
-    Fretted, Guitars, Kit, Out, Pads, Part, Pitch, Score, Sounding, Swelled, Voiced,
-};
+use crate::line::Line;
+use crate::score::{Desk, Out, Part, Score, Strip};
 use crate::time::{Refused, refuse};
+use crate::tower::{
+    Arrangement, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, Plan, TowerLock, Track,
+};
 use instruments::Kind as Role;
 use instruments::node::{self, KitPreset, Listed};
-use song::{Kind, Port, Semitones};
+use song::{Port, Semitones};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reason {
@@ -21,6 +21,9 @@ pub enum Reason {
     NoJoin,
     NoMute,
     NoAccent,
+    Reach,
+    Crowded,
+    Fast,
 }
 
 /// One entry per source voice, in rank order. `part` locates the
@@ -44,55 +47,114 @@ pub struct Report {
     pub gestures: Vec<(usize, Reason)>,
 }
 
-type Player = dyn Fn(&[Voice], Out, &mut Report, Destination) -> Result<Part, Refused>;
-
-#[derive(Clone, Copy)]
-struct Destination {
-    seat: &'static str,
-    part: &'static str,
-}
-
-struct Seat {
-    role: Role,
-    name: &'static str,
-    capacity: Option<usize>,
-    player: Box<Player>,
-}
-
-pub struct Band {
-    kit: KitPreset,
-    players: Vec<Seat>,
-}
-
-impl Band {
-    pub fn new(kit: KitPreset) -> Self {
+impl Report {
+    pub fn new(name: &'static str, role: Role) -> Self {
         Self {
-            kit,
-            players: Vec::new(),
+            name,
+            role,
+            given: 0,
+            voices: Vec::new(),
+            missed: Vec::new(),
+            gestures: Vec::new(),
         }
     }
 
-    /// Seats are tried in declaration order for their role. A spill
-    /// seat's name doubles as its part name, unique within the score.
-    fn seat<K: Listed>(
-        mut self,
-        role: Role,
-        name: &'static str,
-        recipe: K,
-        make: impl Fn(&K, &[Voice], Out, &mut Report, Destination) -> Result<Part, Refused> + 'static,
-    ) -> Self {
-        self.players.push(Seat {
-            role,
+    // A seat reports indices local to its own lines. Translate once here,
+    // including where a high voice was taken before the bass.
+    fn absorb(
+        &mut self,
+        local: Report,
+        base: usize,
+        count: usize,
+        played: &Part,
+    ) -> Result<(), Refused> {
+        let sounded = match played {
+            Part::Kit(k) => k.notes.len(),
+            Part::Guitars(g) => g.notes.len(),
+            Part::Wobble(w) => w.notes.len(),
+            Part::Pads(p) => p.notes.len(),
+            Part::Voiced { voice, .. } => voice.placed().len(),
+            Part::Tape { .. } => return refuse("tape has no note accounting"),
+        };
+        if sounded + local.missed.len() != count {
+            return refuse(format!(
+                "{}: {sounded} played and {} missed of {count}",
+                local.name,
+                local.missed.len()
+            ));
+        }
+        if local.given != count {
+            return refuse(format!(
+                "{} counted {} of {count} events",
+                local.name, local.given
+            ));
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        for (i, reason) in local.missed {
+            if i >= count || !seen.insert(i) {
+                return refuse(format!("invalid missed index {i}"));
+            }
+            self.missed.push((base + i, reason));
+        }
+        for (i, reason) in local.gestures {
+            if i >= count {
+                return refuse(format!("invalid concession index {i}"));
+            }
+            self.gestures.push((base + i, reason));
+        }
+        Ok(())
+    }
+}
+
+/// A player sees every note it will play before committing to any hit.
+/// Report indices are local to `music`, in voice-major order. One entry
+/// in `voices` per pitched voice records its single octave decision.
+pub trait Player: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn role(&self) -> Role;
+    fn polyphony(&self) -> Option<usize>;
+    fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused>;
+}
+
+struct Seat {
+    player: Box<dyn Player>,
+    strip: Strip,
+}
+
+pub struct Band {
+    pub name: &'static str,
+    pub desk: Desk,
+    seats: Vec<Seat>,
+}
+
+type Parts = Vec<(&'static str, Part)>;
+
+impl Band {
+    pub fn with_desk(name: &'static str, desk: Desk) -> Self {
+        Self {
             name,
-            capacity: recipe.polyphony(),
-            player: Box::new(move |voices, out, report, dest| {
-                make(&recipe, voices, out, report, dest)
-            }),
+            desk,
+            seats: Vec::new(),
+        }
+    }
+
+    /// A band for reassigning existing performances. Its strokes already
+    /// have a player's timing, so do not put a second drummer over them.
+    pub fn new(kit: KitPreset) -> Self {
+        Self::with_desk("as written", super::tower::plain_desk())
+            .seat(KitPlayer::written(kit), plain())
+    }
+
+    /// Declare seats in preference order. Spill seat names must be unique
+    /// within the score: each is given its own strip and naming scope.
+    pub fn seat(mut self, player: impl Player + 'static, strip: Strip) -> Self {
+        self.seats.push(Seat {
+            player: Box::new(player),
+            strip,
         });
         self
     }
 
-    /// A catalogue row, with its typed pitch port if bends are wanted.
     pub fn listed<K: Listed>(
         self,
         role: Role,
@@ -101,210 +163,194 @@ impl Band {
         pitch: Option<Port<K, Semitones>>,
     ) -> Self {
         self.seat(
-            role,
-            name,
-            recipe,
-            move |recipe, voices, out, report, dest| {
-                let notes = play(recipe, voices, pitch.is_some(), true, report, dest);
-                let voice = Voiced {
-                    recipe: recipe.clone(),
-                    notes,
-                    pitch,
-                    levels: Vec::new(),
-                };
-                Ok(Part::Voiced {
-                    voice: Box::new(voice),
-                    out,
-                })
+            ListedPlayer {
+                role,
+                name,
+                recipe,
+                pitch,
             },
+            plain(),
         )
     }
-
-    /// Same player, but wire the rig and takes after the strings.
     pub fn guitar(self, role: Role, name: &'static str, guitar: node::Guitar, takes: u8) -> Self {
         self.seat(
-            role,
-            name,
-            guitar,
-            move |guitar, voices, out, report, dest| {
-                let mut notes = Vec::new();
-                for n in play(guitar, voices, true, false, report, dest) {
-                    notes.push(Placed {
-                        at: n.at,
-                        len: n.len,
-                        v: Fretted {
-                            pitch: integer(n.v.hit.pitch)?,
-                            touch: n.v.hit.touch,
-                            vel: n.v.vel,
-                            glide: n.v.glide,
-                        },
-                    });
-                }
-                Ok(Part::Guitars(Guitars {
-                    guitar: *guitar,
-                    takes,
-                    notes,
-                    out,
-                }))
+            GuitarPlayer {
+                role,
+                name,
+                guitar,
+                takes,
             },
+            plain(),
+        )
+    }
+    pub fn pad(self, role: Role, name: &'static str, setting: node::pad::Setting) -> Self {
+        self.seat(
+            PadPlayer {
+                role,
+                name,
+                setting,
+            },
+            plain(),
         )
     }
 
-    /// This shape has an ensemble after the pad.
-    pub fn pad(self, role: Role, name: &'static str, setting: node::pad::Setting) -> Self {
-        self.seat(
-            role,
-            name,
-            node::Pad::with(setting),
-            |pad, voices, out, report, dest| {
-                let mut notes = Vec::new();
-                for n in play(pad, voices, false, false, report, dest) {
-                    notes.push(Placed {
-                        at: n.at,
-                        len: n.len,
-                        v: Swelled {
-                            pitch: integer(n.v.hit.pitch)?,
-                            vel: n.v.vel,
-                        },
-                    });
+    /// Perform a new arrangement with this band's own desk and routing.
+    pub fn perform(&self, arr: &Arrangement) -> Result<(Score<TowerLock>, Vec<Report>), Refused> {
+        arr.plan.validate()?;
+        let reads = &[TowerLock::All];
+        let mut score = Score::new(arr.plan.chart(self.desk.clone()), reads);
+        let mut reports = Vec::new();
+        for t in &arr.tracks {
+            let (parts, report) = self.assign(t, &arr.plan, None)?;
+            for (name, part) in parts {
+                score.push::<Part>(name, reads, part)?;
+            }
+            reports.push(report);
+        }
+        Ok((score, reports))
+    }
+
+    fn assign(
+        &self,
+        t: &Track,
+        plan: &Plan,
+        source: Option<&Part>,
+    ) -> Result<(Parts, Report), Refused> {
+        if t.role != t.music.role() {
+            return refuse(format!("{} has two roles", t.name));
+        }
+        let mut report = Report::new(t.name, t.role);
+        report.given = t.music.count();
+        let mut parts = Vec::new();
+        let mut seats = self.seats.iter().filter(|s| s.player.role() == t.role);
+        let out = |s: &Seat| {
+            source
+                .and_then(output)
+                .unwrap_or_else(|| Out::Strip(s.strip.clone()))
+        };
+        if let Line::Notes(_, voices) = &t.music {
+            let mut ends = vec![0];
+            let mut total = 0;
+            for voice in voices {
+                let mut until = crate::time::Q::ZERO;
+                for n in voice {
+                    if n.at < until
+                        || n.len <= crate::time::Q::ZERO
+                        || n.at >= plan.end
+                        || !n.v.pitch.is_finite()
+                    {
+                        return refuse(format!("{}: invalid monophonic note {n:?}", t.name));
+                    }
+                    until = n.at.plus(n.len)?;
                 }
-                Ok(Part::Pads(Pads {
-                    setting: pad.setting,
-                    notes,
-                    out,
-                }))
-            },
-        )
+                total += voice.len();
+                ends.push(total);
+            }
+            report.voices.resize(voices.len(), None);
+            // Take contiguous ranks; a player receives low-to-high voices
+            // even when its chair takes from the top of the pile.
+            let high = matches!(t.role, Role::Lead | Role::Colour);
+            let mut ranks = 0..voices.len();
+            for seat in seats {
+                if ranks.is_empty() && !parts.is_empty() {
+                    break;
+                }
+                let n = seat
+                    .player
+                    .polyphony()
+                    .unwrap_or(ranks.len())
+                    .min(ranks.len());
+                let range = if high {
+                    ranks.end -= n;
+                    ranks.end..ranks.end + n
+                } else {
+                    ranks.start += n;
+                    ranks.start - n..ranks.start
+                };
+                let Some(chunk) = voices.get(range.clone()) else {
+                    return refuse("seat past voice count");
+                };
+                let music = Line::Notes(t.role, chunk.to_vec());
+                let name = if parts.is_empty() {
+                    t.name
+                } else {
+                    seat.player.name()
+                };
+                let (part, mut local) = seat.player.perform(&music, plan, out(seat))?;
+                if local.voices.len() != n {
+                    return refuse(format!(
+                        "{} did not account for {n} voices",
+                        seat.player.name()
+                    ));
+                }
+                for (rank, assignment) in range.clone().zip(local.voices.drain(..)) {
+                    if let Some(v) = report.voices.get_mut(rank) {
+                        *v = assignment.map(|a| Seating { part: name, ..a });
+                    }
+                }
+                let base = ends
+                    .get(range.start)
+                    .copied()
+                    .ok_or_else(|| Refused("missing voice offset".into()))?;
+                report.absorb(local, base, music.count(), &part)?;
+                parts.push((name, part));
+            }
+            for rank in ranks {
+                if let (Some(&a), Some(&b)) = (ends.get(rank), ends.get(rank + 1)) {
+                    report.missed.extend((a..b).map(|i| (i, Reason::NoSeat)));
+                }
+            }
+        } else if let Some(seat) = seats.next() {
+            let (mut part, local) = seat.player.perform(&t.music, plan, out(seat))?;
+            report.absorb(local, 0, t.music.count(), &part)?;
+            if let (Some(Part::Kit(old)), Part::Kit(new)) = (source, &mut part) {
+                new.groups = old.groups.clone();
+            }
+            parts.push((t.name, part));
+        } else {
+            report
+                .missed
+                .extend((0..report.given).map(|i| (i, Reason::NoSeat)));
+        }
+        Ok((parts, report))
     }
 }
 
-fn integer(p: f32) -> Result<Pitch, Refused> {
-    if p.fract() != 0.0 {
-        return refuse(format!("fractional pitch {p} on a whole-note part"));
-    }
-    Pitch::new(p as i32)
+fn plain() -> Strip {
+    Strip::plain(fx::desk::Track::PLAIN)
 }
 
 impl<G: Group> Score<G> {
-    /// Assign each written part its role's ordered seats. Each seat
-    /// takes whole voices, from the bottom up. Unassigned notes are
-    /// reported, never arpeggiated or folded into another octave alone.
+    /// Reassign a score while preserving existing strips, buses, lock
+    /// metadata and part handles. Additional players go after the originals.
     pub fn given_to(&self, band: &Band) -> Result<(Self, Vec<Report>), Refused> {
+        let arr = self.lift()?;
         let mut score = self.clone();
         let mut reports = Vec::new();
         let mut extra = Vec::new();
-        for (name, reads, part) in score.parts_mut() {
-            let line = part.line(self.chart.bpm.get())?;
-            let role = line.role();
-            let mut report = Report {
-                name,
-                role,
-                given: 0,
-                voices: Vec::new(),
-                missed: Vec::new(),
-                gestures: Vec::new(),
-            };
-            *part = match line {
-                Line::Drums(notes) => {
-                    report.given = notes.len();
-                    let kit = node::Kit::new(band.kit);
-                    let mut strokes = Vec::new();
-                    for (i, n) in notes.into_iter().enumerate() {
-                        let hit = node::Stroke::of(n.v.drum)
-                            .tuned(n.v.tune)
-                            .roll(n.v.roll.unwrap_or(0.0));
-                        if kit.plays(&hit) {
-                            strokes.push(n);
-                        } else {
-                            report.missed.push((i, Reason::InvalidStroke));
-                        }
-                    }
-                    if let Part::Kit(k) = part {
-                        Part::Kit(Box::new(Kit {
-                            preset: band.kit,
-                            notes: strokes,
-                            groups: k.groups.clone(),
-                        }))
-                    } else {
-                        let notes = strokes
-                            .into_iter()
-                            .map(|n| Placed {
-                                at: n.at,
-                                len: n.len,
-                                v: Sounding {
-                                    hit: node::Stroke::of(n.v.drum)
-                                        .tuned(n.v.tune)
-                                        .roll(n.v.roll.unwrap_or(0.0)),
-                                    vel: n.v.vel,
-                                    glide: None,
-                                },
-                            })
-                            .collect();
-                        Part::Voiced {
-                            voice: Box::new(Voiced {
-                                recipe: kit,
-                                notes,
-                                pitch: None,
-                                levels: Vec::new(),
-                            }),
-                            out: output(part)?,
-                        }
-                    }
+        for ((_, reads, part), track) in score
+            .parts_mut()
+            .iter_mut()
+            .filter(|p| !matches!(p.2, Part::Tape { .. }))
+            .zip(&arr.tracks)
+        {
+            let (parts, report) = band.assign(track, &arr.plan, Some(part))?;
+            let mut players = parts.into_iter();
+            if let Some((_, played)) = players.next() {
+                *part = played;
+            } else {
+                match part {
+                    Part::Guitars(g) => g.notes.clear(),
+                    Part::Pads(p) => p.notes.clear(),
+                    Part::Wobble(w) => w.notes.clear(),
+                    Part::Voiced { voice, .. } => voice.rest(),
+                    Part::Kit(k) => k.notes.clear(),
+                    Part::Tape { .. } => return refuse("cannot reseat tape"),
                 }
-                Line::Notes(_, voices) => {
-                    // All chairs seat from the bottom up. Never split a
-                    // voice between seats, even when a seat has rests.
-                    let mut remaining = voices.as_slice();
-                    let mut first = None;
-                    for seat in band.players.iter().filter(|p| p.role == role) {
-                        if first.is_some() && remaining.is_empty() {
-                            break;
-                        }
-                        let n = seat
-                            .capacity
-                            .unwrap_or(remaining.len())
-                            .min(remaining.len());
-                        let (here, rest) = remaining
-                            .split_at_checked(n)
-                            .ok_or_else(|| Refused("seat past voice count".into()))?;
-                        remaining = rest;
-                        let dest = Destination {
-                            seat: seat.name,
-                            part: if first.is_none() { name } else { seat.name },
-                        };
-                        let played = (seat.player)(here, output(part)?, &mut report, dest)?;
-                        if first.is_none() {
-                            first = Some(played);
-                        } else {
-                            extra.push((dest.part, reads.clone(), played));
-                        }
-                    }
-                    for voice in remaining {
-                        report.voices.push(None);
-                        for _ in voice {
-                            report.missed.push((report.given, Reason::NoSeat));
-                            report.given += 1;
-                        }
-                    }
-                    let Some(played) = first else {
-                        // The slot stays in the routing, but nobody played.
-                        match part {
-                            Part::Guitars(g) => g.notes.clear(),
-                            Part::Pads(p) => p.notes.clear(),
-                            Part::Wobble(w) => w.notes.clear(),
-                            Part::Voiced { voice, .. } => voice.rest(),
-                            _ => return refuse("no pitched slot"),
-                        }
-                        reports.push(report);
-                        continue;
-                    };
-                    played
-                }
-            };
+            }
+            extra.extend(players.map(|(name, p)| (name, reads.clone(), p)));
             reports.push(report);
         }
-        // Append, never insert: the chart's existing pump and bus handles
-        // still refer to their original parts. Each seat has its own scope.
         for (name, reads, part) in extra {
             score.push::<Part>(name, &reads, part)?;
         }
@@ -312,89 +358,12 @@ impl<G: Group> Score<G> {
     }
 }
 
-fn output(part: &Part) -> Result<Out, Refused> {
-    Ok(match part {
+fn output(part: &Part) -> Option<Out> {
+    Some(match part {
         Part::Guitars(g) => g.out.clone(),
         Part::Wobble(w) => w.out.clone(),
         Part::Pads(p) => p.out.clone(),
         Part::Voiced { out, .. } => out.clone(),
-        _ => return refuse("no single output for this part"),
+        _ => return None,
     })
-}
-
-/// One octave decision for each whole voice, admitting the most notes,
-/// ties nearest home. Merge into one hit stream for the seat's instrument.
-fn play<K: Listed>(
-    row: &K,
-    voices: &[Voice],
-    bends: bool,
-    joins: bool,
-    report: &mut Report,
-    dest: Destination,
-) -> Vec<Placed<Sounding<K::Hit>>> {
-    let (lo, hi) = row.range();
-    let fits = |pitch: f32| (lo..=hi).contains(&pitch);
-    let moved = |n: &Placed<Note>, octave: i32| n.v.pitch + (12 * octave) as f32;
-    let mut notes = Vec::new();
-    for voice in voices {
-        let octaves = (-10i32..=10)
-            .max_by_key(|&octave| {
-                let count = voice.iter().filter(|n| fits(moved(n, octave))).count();
-                (count, -octave.abs())
-            })
-            .unwrap_or(0);
-        report.voices.push(Some(Seating {
-            seat: dest.seat,
-            part: dest.part,
-            octaves,
-        }));
-        for n in voice {
-            let i = report.given;
-            report.given += 1;
-            let pitch = moved(n, octaves);
-            if !fits(pitch) {
-                report.missed.push((i, Reason::Compass));
-                continue;
-            }
-            let intent = n.v.intent;
-            // An unpitched row (noise sweep, drum machine) can advertise
-            // a nominal note but is indifferent to the pitch asked for.
-            let unpitched = lo == hi && row.hits(pitch) == row.hits(pitch + 1.0);
-            let choice = row
-                .hits(pitch)
-                .into_iter()
-                .filter(|(_, h)| !unpitched && row.plays(h) && (joins || !row.legato(h)))
-                .min_by_key(|(word, h)| concessions(intent, word, row.legato(h), bends).count());
-            let Some((word, hit)) = choice else {
-                report.missed.push((i, Reason::NoHit));
-                continue;
-            };
-            report
-                .gestures
-                .extend(concessions(intent, word, row.legato(&hit), bends).map(|r| (i, r)));
-            notes.push(Placed {
-                at: n.at,
-                len: n.len,
-                v: Sounding {
-                    hit,
-                    vel: n.v.vel,
-                    glide: intent.glide.filter(|_| bends),
-                },
-            });
-        }
-    }
-    notes.sort_by_key(|n| n.at);
-    notes
-}
-
-fn concessions(ask: Intent, word: &str, joined: bool, bends: bool) -> impl Iterator<Item = Reason> {
-    [
-        (ask.joined && !joined).then_some(Reason::NoJoin),
-        (ask.short && !matches!(word, "short" | "muted" | "staccato" | "dead" | "shut"))
-            .then_some(Reason::NoMute),
-        (ask.accent && !matches!(word, "hard" | "open" | "picked")).then_some(Reason::NoAccent),
-        (ask.glide.is_some() && !bends).then_some(Reason::NoGlide),
-    ]
-    .into_iter()
-    .flatten()
 }

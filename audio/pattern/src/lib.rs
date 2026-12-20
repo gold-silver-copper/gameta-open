@@ -36,6 +36,7 @@ pub mod settings;
 pub mod teach;
 pub mod thall;
 pub mod time;
+pub mod tower;
 pub mod trap;
 
 #[cfg(test)]
