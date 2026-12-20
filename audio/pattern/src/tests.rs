@@ -2036,3 +2036,94 @@ fn a_play_does_not_sound_the_drum_after_its_slice_at_a_join() {
         joins.len()
     );
 }
+
+/// Count a multiset of (when, how long, what), not just its size: two
+/// copies of one note cannot make good a silently discarded second note.
+fn check_assignment<G: Group>(s: &Score<G>, band: crate::band::Band, own: bool) {
+    use crate::line::Line;
+    let (new, reports) = s.given_to(&band).unwrap();
+    assert_eq!((new.clone(), reports.clone()), s.given_to(&band).unwrap());
+    assert_eq!(s.parts().len(), reports.len());
+    assert_eq!(s.parts().len(), new.parts().len());
+    let bpm = s.chart.bpm.get();
+    assert_eq!(s.chart, new.chart);
+    for ((before, after), report) in s.parts().iter().zip(new.parts()).zip(reports) {
+        assert_eq!(before.0, after.0);
+        assert_eq!(before.0, report.name);
+        if own {
+            assert!(report.missed.is_empty(), "{report:?}");
+            assert_eq!(report.octaves, 0);
+        }
+        let mut missed = std::collections::BTreeSet::new();
+        for (i, _) in &report.missed {
+            assert!(*i < report.given && missed.insert(*i));
+        }
+        let a = before.2.line(bpm).unwrap();
+        let b = after.2.line(bpm).unwrap();
+        match (a, b) {
+            (Line::Notes(_, a), Line::Notes(_, b)) => {
+                assert_eq!(a.len(), report.given);
+                let shift = (report.octaves * 12) as f32;
+                let mut want: Vec<_> = a.iter().enumerate()
+                    .filter(|(i, _)| !missed.contains(i))
+                    .map(|(_, n)| (n.at, n.len, (n.v.pitch + shift).to_bits())).collect();
+                let mut got: Vec<_> = b.iter().map(|n| (n.at, n.len, n.v.pitch.to_bits())).collect();
+                want.sort();
+                got.sort();
+                assert_eq!(want, got, "{}", report.name);
+            }
+            (Line::Drums(a), Line::Drums(b)) => {
+                assert_eq!(a.len(), report.given);
+                assert!(missed.is_empty());
+                assert_eq!(a, b);
+            }
+            _ => panic!("the player changed drums to pitches or vice versa"),
+        }
+    }
+}
+
+fn own_players<G: Group>(s: &Score<G>) -> crate::band::Band {
+    use instruments::node;
+    let kit = s.parts().iter().find_map(|(_, _, p)| match p {
+        Part::Kit(k) => Some(k.preset),
+        _ => None,
+    }).unwrap();
+    let mut band = crate::band::Band::new(kit);
+    for (_, _, part) in s.parts() {
+        let role = part.line(s.chart.bpm.get()).unwrap().role();
+        band = match part {
+            Part::Guitars(g) => band.guitar(role, g.guitar, g.takes),
+            Part::Pads(p) => band.pad(role, p.setting),
+            Part::Wobble(w) => band.listed(role, node::Wobble::new(w.preset), Some(node::Wobble::PITCH)),
+            Part::Kit(k) => {
+                assert_eq!(k.preset, kit);
+                band
+            }
+            _ => panic!("no player for this part"),
+        };
+    }
+    band
+}
+
+#[test]
+fn a_line_back_to_its_player_keeps_every_pitch_and_time() {
+    for seed in 1..=8 {
+        let a = thall(&Takes::of(seed), &ThallSettings::default()).unwrap();
+        check_assignment(&a, own_players(&a), true);
+        let b = dubstep(&Takes::of(seed), &DubSettings::default()).unwrap();
+        check_assignment(&b, own_players(&b), true);
+    }
+}
+
+#[test]
+fn every_note_is_given_or_reported_even_on_a_single_voice() {
+    use instruments::{Kind as Role, node};
+    for seed in 1..=6 {
+        let s = thall(&Takes::of(seed), &ThallSettings::default()).unwrap();
+        let mut band = crate::band::Band::new(node::kit::TR909);
+        for role in [Role::Chords, Role::Bass, Role::Lead, Role::Pad] {
+            band = band.listed(role, node::Wobble::new(node::wobble::GROWL), Some(node::Wobble::PITCH));
+        }
+        check_assignment(&s, band, false);
+    }
+}
