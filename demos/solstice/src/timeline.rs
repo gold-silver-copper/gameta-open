@@ -316,21 +316,19 @@ fn shot(kind: Kind, local: f64, u: f64, t: f64, pulse: (f32, f32, f32), levels: 
 }
 
 fn stage(clock: Clock, eye: Vec3, target: Vec3, fov: f32) -> Stage {
+    let camera = Camera::look(
+        Space::Globe,
+        eye.as_dvec3(),
+        target.as_dvec3(),
+        glam::DVec3::Y,
+        f64::from(fov),
+        0.05,
+        None,
+    );
     Stage {
         clock,
-        views: vec![View {
-            camera: Camera {
-                eye,
-                target,
-                up: Vec3::Y,
-                fov_deg: fov,
-                near: 0.1,
-                far: 200.0,
-                ortho: None,
-            },
-            space: Space::Local,
-            sun: Vec3::new(0.0, 0.5, 0.8),
-        }],
+        sun: (glam::DVec3::Y, 1.0),
+        views: vec![View::full(camera)],
     }
 }
 
