@@ -3,6 +3,7 @@ use super::{Plan, Player, Reason, Report, Seating};
 use crate::body::{Clock, Drummer, Stroke, Why};
 use crate::form::{Line as Curve, Placed};
 use crate::line::{Intent, Line, Note};
+use crate::score::Role as SectionRole;
 use crate::score::{
     Fretted, GroupStrip, Growled, Guitars, Kit, KitStrips, Mouth, Out, Pads, Part, Pitch, Sounding,
     Swelled, Vel, Voiced, Wobble,
@@ -270,7 +271,27 @@ impl Player for PadPlayer {
     fn polyphony(&self) -> Option<usize> {
         node::Pad::with(self.setting).polyphony()
     }
-    fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
+    fn perform(&self, music: &Line, plan: &Plan, mut out: Out) -> Result<(Part, Report), Refused> {
+        // Do not erase a writer's filter ride on a reassigned part. In
+        // open space let the upper partials flower towards the hand-off.
+        if self.role == Role::Pad
+            && let Out::Strip(strip) = &mut out
+            && strip.lowpass.is_empty()
+        {
+            for s in &plan.sections {
+                let top = 1250.0 + 4800.0 * s.energy;
+                let (from, to) = match s.role {
+                    SectionRole::Open | SectionRole::Quiet | SectionRole::Lift => (620.0, top),
+                    SectionRole::Close => (top, 530.0),
+                    SectionRole::Hard => (0.6 * top, 0.45 * top),
+                    SectionRole::Gap => (400.0, 400.0),
+                };
+                strip
+                    .lowpass
+                    .reach(s.span.from(), from, Q::ratio::<1, 2048>())?;
+                strip.lowpass.to(s.span.to(), to)?;
+            }
+        }
         let mut report = Report::new(self.name, self.role);
         let mut notes = Vec::new();
         for (n, _) in play(
@@ -329,29 +350,65 @@ impl Player for WobblePlayer {
         let mut periods = Vec::new();
         let (mut depth, mut fold, mut throat, mut drive) =
             (Curve::new(), Curve::new(), Curve::new(), Curve::new());
-        // Look ahead to the next attack. Nearer answers speak faster;
-        // a short attack gets a closed vowel, accents more drive. A long
-        // sustain changes colour at the next section even without a strike.
+        // The first attack owns the question. Replies tighten the pulse,
+        // and the last bar trades triplets against straight sixteenths.
+        let sections: Vec<_> = super::compose::occurrences(plan).collect();
         for (i, (n, ask)) in hits.iter().enumerate() {
             let until = hits.get(i + 1).map_or(plan.end, |x| x.0.at);
-            let gap = until.minus(n.at)?;
-            let dense = gap <= Q::ratio::<1, 4>();
-            let duration = n.len.min(gap);
-            for s in plan
-                .sections
-                .iter()
-                .filter(|s| s.span.to() > n.at && s.span.from() < until)
-            {
-                let at = n.at.max(s.span.from());
-                let heat = s.energy;
-                let cycles = if dense || ask.accent { 2 } else { 1 };
-                let period = duration.min(Q::ratio::<1, 2>()).over(Q::bars(cycles))?;
-                periods.push((at, period));
-                let open = if ask.short { 0.35 } else { 1.0 };
-                depth.to(at, open * (0.28 + 0.72 * heat))?;
-                fold.to(at, 0.24 * heat + if ask.accent { 0.08 } else { 0.0 })?;
-                throat.to(at, 0.35 * heat + if dense { -0.12 } else { 0.06 })?;
-                drive.to(at, 5.0 * heat + if ask.accent { 2.0 } else { 0.0 })?;
+            let dense = until.minus(n.at)? <= Q::ratio::<1, 4>();
+            let release = n.at.plus(n.len)?.min(until);
+            for &(pass, s) in &sections {
+                if s.span.to() <= n.at || s.span.from() >= release {
+                    continue;
+                }
+                let mut at = n.at.max(s.span.from());
+                // Also articulate long tones at bar lines, not only on
+                // retrigger. Lift has an actual ramp even on a pedal tone.
+                while at < release.min(s.span.to()) {
+                    let local = at.minus(s.span.from())?;
+                    let bar = local.floor();
+                    let turn = bar % 4 == 3;
+                    let answer = (bar / 4 + pass as i64) % 2 == 1;
+                    let progress = (local.to_f64() / s.span.len()?.to_f64()) as f32;
+                    let lift = s.role == SectionRole::Lift;
+                    let heat = if lift {
+                        s.energy * (0.38 + 0.62 * progress)
+                    } else {
+                        s.energy
+                    };
+                    let tight = turn || (s.role == SectionRole::Hard && pass > 0 && dense);
+                    let rate = if lift {
+                        if progress < 0.35 {
+                            2
+                        } else if progress < 0.6 {
+                            4
+                        } else if progress < 0.8 {
+                            8
+                        } else {
+                            16
+                        }
+                    } else if tight {
+                        if answer || ask.short { 16 } else { 12 }
+                    } else if dense || ask.short {
+                        8
+                    } else if answer || ask.accent || n.len < Q::ratio::<1, 2>() {
+                        4
+                    } else {
+                        2
+                    };
+                    periods.push((at, Q::BAR.over(Q::bars(rate))?));
+                    let colour = if answer { 1.0 } else { -1.0 };
+                    let bite = if ask.accent { 1.0 } else { 0.0 };
+                    let open = if ask.short { 0.48 } else { 1.0 };
+                    depth.to(at, open * (0.24 + 0.68 * heat + 0.08 * bite))?;
+                    fold.to(at, 0.23 * heat + 0.07 * colour + 0.08 * bite)?;
+                    throat.to(
+                        at,
+                        0.28 * heat - 0.16 * colour + if ask.joined { 0.08 } else { 0.0 },
+                    )?;
+                    drive.to(at, 5.0 * heat + 2.0 * bite + if tight { 1.25 } else { 0.0 })?;
+                    at = s.span.from().plus(Q::bars(bar + 1))?;
+                }
             }
             notes.push(Placed {
                 at: n.at,
