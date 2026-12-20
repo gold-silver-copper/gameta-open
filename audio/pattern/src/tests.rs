@@ -439,9 +439,14 @@ fn thall_rests_spread_and_accents_are_the_etude_s() {
 /// Thall's riff range within 3 dB of the etude's, every riff of seeds 1-8.
 #[test]
 fn thall_riff_range_is_the_etude_s() {
+    use crate::settings::Length;
     let rate = RATE as f32;
+    let set = ThallSettings {
+        length: Length::new(Length::LO).unwrap(),
+        ..ThallSettings::default()
+    };
     for seed in 1..=8u64 {
-        let s = thall(&Takes::of(seed), &ThallSettings::default()).unwrap();
+        let s = thall(&Takes::of(seed), &set).unwrap();
         let audio = render(&s);
         for sec in s.chart.sections.iter().filter(|x| x.name == "riff") {
             let w = (sec.span.from().to_f64(), sec.span.to().to_f64());
