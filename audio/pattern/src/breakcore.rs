@@ -1085,6 +1085,10 @@ struct Chop {
     third: Bar,
     half: Bar,
     turn: Bar,
+    /// The sentence as it comes round inside a section after its first
+    /// statement: call, answer, third and ending, each time changed
+    /// ([`Cutter::rounds`]).
+    rounds: Vec<[Bar; 4]>,
 }
 
 /// How a bar of a take is reworked.
@@ -1299,6 +1303,66 @@ impl Cutter<'_> {
         Ok(())
     }
 
+    /// Anticipate or delay a figure by a sixteenth or an eighth, keeping
+    /// the downbeat and the run into the next bar. Turn the figure as a
+    /// whole, so it keeps the order of the drummer's strokes.
+    fn played(&self, bar: &mut Bar, at: i64) -> Result<(), Refused> {
+        let ways = [(1usize, 2), (2, 1), (10, 1), (11, 2)];
+        let shift = *self.t.pick(D::Ops, self.salt + at, &ways)?;
+        if let Some(figure) = bar.get_mut(2..14) {
+            let by = shift % figure.len();
+            figure.rotate_left(by);
+        }
+        Ok(())
+    }
+
+    /// The sentence of `call` and `answer` as it comes round inside a
+    /// section, its second to its eighth time: the call with a drum put or
+    /// doubled somewhere else each time; the answer answering with one
+    /// thing more, another each time; the third the call with a beat
+    /// borrowed from another place and a swap or a doubling; each of the
+    /// three played another way ([`Cutter::played`]); the
+    /// ending drawn again, half a phrase's and a phrase's in turn. So a
+    /// bar the editor leaves alone is not the bar it was four or eight
+    /// bars ago.
+    fn rounds(&self, call: &Bar, answer: &Bar, turn: &Bar) -> Result<Vec<[Bar; 4]>, Refused> {
+        let further = [
+            (Op::Swap, 1),
+            (Op::Push, 1),
+            (Op::Double, 1),
+            (Op::Borrow, 1),
+        ];
+        let mut out = Vec::new();
+        for s in 0..7i64 {
+            // (Under 10,000: a chop's salts are that far apart.)
+            let at = 6_000 + 400 * s;
+            let mut c = call.clone();
+            self.rework(&mut c, &[(Op::Put, 2), (Op::Double, 1)], 1, at)?;
+            let mut a = answer.clone();
+            self.rework(&mut a, &further, 1, at + 50)?;
+            let mut third = c.clone();
+            self.rework(&mut third, &[(Op::Borrow, 1)], 1, at + 100)?;
+            self.rework(&mut third, &[(Op::Swap, 1), (Op::Double, 1)], 1, at + 150)?;
+            // (The third from the call as written; then each its own way.)
+            self.played(&mut c, at + 20)?;
+            self.played(&mut a, at + 70)?;
+            self.played(&mut third, at + 170)?;
+            self.differ(&mut a, &c, at + 90)?;
+            self.differ(&mut third, &c, at + 190)?;
+            // The first full cadence gives the answer as written.
+            if s == 0 {
+                out.push([c, a, third, turn.clone()]);
+                continue;
+            }
+            let half = s.rem_euclid(2) == 1;
+            let mut end = if half { c.clone() } else { a.clone() };
+            self.ending(&mut end, if half { 1 } else { 2 }, at + 200)?;
+            self.differ(&mut end, &c, at + 390)?;
+            out.push([c, a, third, end]);
+        }
+        Ok(out)
+    }
+
     /// A bar that came out as the call itself given another drum to end on.
     fn differ(&self, bar: &mut Bar, call: &Bar, at: i64) -> Result<(), Refused> {
         if bar != call {
@@ -1362,6 +1426,7 @@ fn chop(t: &Takes<BcGroup>, b: &Break, salt: i64, not: Option<usize>) -> Result<
     let mut turn = answer.clone();
     c.ending(&mut turn, 2, 5_000)?;
     c.differ(&mut turn, &call, 3_300)?;
+    let rounds = c.rounds(&call, &answer, &turn)?;
     Ok(Chop {
         origin,
         call,
@@ -1369,6 +1434,7 @@ fn chop(t: &Takes<BcGroup>, b: &Break, salt: i64, not: Option<usize>) -> Result<
         third,
         half,
         turn,
+        rounds,
     })
 }
 
@@ -1408,14 +1474,24 @@ fn again(t: &Takes<BcGroup>, b: &Break, chop: &Chop, nth: u32) -> Result<Chop, R
     c.rework(&mut back.answer, &kinds, ops, 1_000)?;
     c.rework(&mut back.third, &kinds, ops, 2_000)?;
     c.differ(&mut back.call, &chop.call, 3_000)?;
+    back.rounds = c.rounds(&back.call, &back.answer, &back.turn)?;
     Ok(back)
 }
 
 impl Chop {
     /// Bar `i` of the chop's sentences: call, answer, third, and the
     /// ending, half a phrase's in the first sentence of each two and a
-    /// phrase's in the second.
+    /// phrase's in the second; after the statement, each as it
+    /// comes round changed ([`Cutter::rounds`]), eight sentences before
+    /// the first comes back.
     fn bar(&self, i: i64) -> &Bar {
+        let sentence = (i.rem_euclid(32) / 4) as usize;
+        let round = (sentence.checked_sub(1))
+            .and_then(|s| self.rounds.get(s))
+            .and_then(|r| r.get(i.rem_euclid(4) as usize));
+        if let Some(bar) = round {
+            return bar;
+        }
         match i.rem_euclid(8) {
             0 | 4 => &self.call,
             1 | 5 => &self.answer,
