@@ -333,6 +333,11 @@ impl KsString {
         self.tune(self.freq, self.t60);
     }
 
+    /// Start the scrape of a new stroke. Does not disturb the wave.
+    pub(crate) fn pick_noise(&mut self, seed: u32) {
+        self.noise = White::new(seed);
+    }
+
     /// Fills the loop with a noise burst of peak about `amp`, smoothed by
     /// the brightness: the pluck.
     pub fn pluck(&mut self, amp: f32) {

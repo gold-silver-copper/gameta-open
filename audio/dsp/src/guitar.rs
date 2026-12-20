@@ -740,6 +740,7 @@ pub struct Guitar {
     tone: [OnePole; 2],
     coil: [Biquad; 2],
     magnetic: bool,
+    seed: u32,
     clock: u64,
     /// Notes struck since the last sample (they strum), and each one's
     /// pitch and whether it is struck on the way up.
@@ -797,7 +798,7 @@ impl Guitar {
                     110.0,
                     patch.ring,
                     patch.bright,
-                    seed.wrapping_add((i / per) as u32 * 7919),
+                    seed,
                 ),
                 take: i / per,
                 hz: 110.0,
@@ -841,6 +842,7 @@ impl Guitar {
                 Biquad::lowpass(rate, 2200.0 + 2300.0 * bright, 1.2 + 1.6 * bright)
             }; 2],
             magnetic: patch.pickup || patch.voicing.is_some(),
+            seed,
             clock: 0,
             chord: 0,
             // (As many as it has strings: every note of a sample is in order.)
@@ -942,6 +944,7 @@ impl Guitar {
             tone,
             coil,
             magnetic,
+            seed,
             clock,
             chord,
             struck,
@@ -955,6 +958,7 @@ impl Guitar {
         for (s, m) in self.slots.iter_mut().zip(slots) {
             s.restore(m);
         }
+        self.seed = *seed;
         self.keys = *keys;
         (self.rate, self.patch, self.made, self.lowest) = (*rate, *patch, *first, *lowest);
         (self.tone, self.coil, self.magnetic) = (*tone, *coil, *magnetic);
@@ -1545,6 +1549,10 @@ impl Guitar {
                 Some(0) => {
                     s.wait = None;
                     s.open = 1.0;
+                    // The scrape belongs to the stroke, not the course or
+                    // the size of the voice pool. A tremolo continues it.
+                    let stroke = (s.age as u32).wrapping_sub(1);
+                    s.ks.pick_noise(self.seed.wrapping_add(stroke.wrapping_mul(7919)));
                     // (At the pitch its note's expression puts it, from the
                     // first sample.)
                     s.pushed = s.push;
