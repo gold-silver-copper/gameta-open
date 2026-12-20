@@ -18,6 +18,11 @@ gameta's instruments. One binary plays them all from a menu, in one window.
 | SIGNAL | `signal/` | the submarine cables, the internet's day, Starlink, and one packet London to Sydney |
 | WEATHER | `weather/` | one real week of the atmosphere, inside Hurricane Ian's eye, a storm over Manhattan |
 | JOURNEY | `src/journey.rs` | one camera from the Moon to under New York harbour, through all of them |
+| PYSANKA | `pysanka/` | wax-resist Carpathian pysanka egg ornamentation, dye baths, and 40-wedge sorokoklyn |
+| RUSHNYK | `rushnyk/` | macro homespun linen cross-stitch, wallpaper symmetries, Tree of Life, and kylym loom |
+| TSERKVA | `tserkva/` | nail-less Carpathian wooden churches, sun-crosses, gilded iconostasis, and bell tower |
+| FUTHARK | `futhark/` | 3-bounce Monte Carlo path-traced Old Norse Elder Futhark runestones, forge, ice & aurora |
+| GALDR | `galdr/` | 4-bounce Monte Carlo path-traced Vegvísir, Ægishjálmur, Bifrost dispersion, and eclipse |
 
 ```sh
 cargo run --release -p demos                 # the menu

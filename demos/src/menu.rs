@@ -11,7 +11,7 @@ use std::time::Instant;
 use winit::keyboard::{Key, NamedKey};
 
 const THUMB: [u32; 2] = [640, 400];
-const MAX_QUADS: usize = 4096;
+const MAX_QUADS: usize = 8192;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -84,7 +84,7 @@ pub struct Menu {
 /// The "play all" button's index, after the cards.
 const ALL: usize = DEMOS.len();
 /// Cards per row in the menu grid.
-const COLS: usize = 7;
+const COLS: usize = 6;
 
 fn decode_png(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
@@ -287,29 +287,29 @@ impl Menu {
             &mut q,
             "CHOOSE A WORLD",
             w * 0.5,
-            70.0 * unit,
-            9.0 * unit,
+            36.0 * unit,
+            7.5 * unit,
             [0.92, 0.96, 1.0, 1.0],
             true,
         );
         text(
             &mut q,
-            "DEMOSCENE DEMOS ON REAL DATA / RUST / WGPU / GAMETA AUDIO",
+            "DEMOSCENE DEMOS / REAL DATA, FOLK ART & PATH TRACING / RUST / WGPU / GAMETA AUDIO",
             w * 0.5,
-            150.0 * unit,
-            2.2 * unit,
+            104.0 * unit,
+            2.0 * unit,
             [0.55, 0.75, 0.85, 1.0],
             true,
         );
         self.hits.clear();
         let margin = 60.0 * unit;
-        let gap = 28.0 * unit;
+        let gap = 24.0 * unit;
         let n = COLS as f32;
         let cw = (w - 2.0 * margin - (n - 1.0) * gap) / n;
         let ih = cw * 0.625;
-        let top = 190.0 * unit;
-        let card_h = ih + 115.0 * unit;
-        let row_gap = 18.0 * unit;
+        let top = 136.0 * unit;
+        let card_h = ih + 86.0 * unit;
+        let row_gap = 14.0 * unit;
         let rows = DEMOS.len().div_ceil(COLS);
         for (i, d) in DEMOS.iter().enumerate() {
             let sel = self.selected == i;
@@ -359,20 +359,20 @@ impl Menu {
                 bits: [0; 2],
                 pad: [0; 2],
             });
-            let ty = y + ih + 6.0 * unit;
-            let title_px = (cw / (d.title.len() as f32 * 6.0)).min(5.0 * unit);
+            let ty = y + ih + 4.0 * unit;
+            let title_px = (cw / (d.title.len() as f32 * 6.0)).min(3.8 * unit);
             let tc = if sel {
                 [1.0, 1.0, 1.0, 1.0]
             } else {
                 [0.7, 0.75, 0.8, 1.0]
             };
             text(&mut q, d.title, x + cw * 0.5, ty, title_px, tc, true);
-            let pitch_px = (cw / (d.pitch.len() as f32 * 6.0 + 4.0)).min(1.6 * unit);
+            let pitch_px = (cw / (d.pitch.len() as f32 * 6.0 + 4.0)).min(1.5 * unit);
             text(
                 &mut q,
                 d.pitch,
                 x + cw * 0.5,
-                ty + 7.0 * title_px + 22.0 * unit,
+                ty + 7.0 * title_px + 12.0 * unit,
                 pitch_px,
                 [0.5, 0.75, 0.85, 1.0],
                 true,
@@ -399,8 +399,8 @@ impl Menu {
                 &mut q,
                 foot,
                 x + cw * 0.5,
-                ty + 7.0 * title_px + 52.0 * unit,
-                1.6 * unit,
+                ty + 7.0 * title_px + 34.0 * unit,
+                1.5 * unit,
                 [0.6, 0.6, 0.65, 1.0],
                 true,
             );
@@ -411,9 +411,9 @@ impl Menu {
         }
         // Play all.
         let bw = 420.0 * unit;
-        let bh = 64.0 * unit;
+        let bh = 52.0 * unit;
         let bx = w * 0.5 - bw * 0.5;
-        let by = top + rows as f32 * (card_h + row_gap) + 10.0 * unit;
+        let by = top + rows as f32 * (card_h + row_gap) + 12.0 * unit;
         let sel = self.selected == ALL;
         q.push(panel(
             [bx, by, bw, bh],
@@ -442,7 +442,7 @@ impl Menu {
             &mut q,
             "ARROWS OR 1-9 CHOOSE   ENTER PLAY   A PLAY ALL   F FULLSCREEN   ESC QUIT",
             w * 0.5,
-            h - 50.0 * unit,
+            h - 38.0 * unit,
             1.7 * unit,
             [0.45, 0.5, 0.55, 1.0],
             true,
@@ -453,7 +453,7 @@ impl Menu {
                 &mut q,
                 msg,
                 w * 0.5,
-                h - 90.0 * unit,
+                h - 68.0 * unit,
                 2.0 * unit,
                 [1.0, 0.7, 0.35, a],
                 true,
