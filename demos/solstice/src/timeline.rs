@@ -288,7 +288,11 @@ fn shot(kind: Kind, local: f64, u: f64, t: f64, pulse: (f32, f32, f32), levels: 
             let ang = -0.45 + 1.65 * e;
             let r = 3.35 - 0.65 * (e * std::f32::consts::PI).sin();
             (
-                Vec3::new(ang.sin() * r, 1.75 + 0.35 * (e * 3.14).sin(), ang.cos() * r),
+                Vec3::new(
+                    ang.sin() * r,
+                    1.75 + 0.35 * (e * std::f32::consts::PI).sin(),
+                    ang.cos() * r,
+                ),
                 Vec3::new(0.0, 1.38, 0.0),
                 44.0,
             )

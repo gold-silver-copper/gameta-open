@@ -81,7 +81,8 @@ impl Builder {
         }
     }
 
-    fn arc(&mut self, layer: u32, c: [f32; 2], r: f32, a0: f32, a1: f32, w: f32, steps: usize) {
+    fn arc(&mut self, layer: u32, c: [f32; 2], r: f32, angles: [f32; 2], w: f32, steps: usize) {
+        let [a0, a1] = angles;
         let n = steps.max(4);
         for i in 0..n {
             let t0 = a0 + (a1 - a0) * i as f32 / n as f32;
@@ -163,7 +164,7 @@ fn build_vegvisir(b: &mut Builder) {
                 put(b, [0.54, -0.12], [0.54, 0.12], w * 0.9);
                 put(b, [0.68, -0.13], [0.68, 0.13], w * 0.9);
                 let c = rot([0.76, 0.0], ang);
-                b.arc(l, c, 0.11, ang - 1.2, ang + 1.2, w * 0.9, 8);
+                b.arc(l, c, 0.11, [ang - 1.2, ang + 1.2], w * 0.9, 8);
             }
         }
     }

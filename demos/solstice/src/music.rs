@@ -375,11 +375,13 @@ mod tests {
         assert!((len - 200.0).abs() < 1e-3, "len={len}");
         let s = Music.song();
         assert_eq!(s.tracks.len(), TRACKS.len());
+        let p = compose();
         let max_tick = BARS as u32 * engine::music::BAR;
-        for t in &s.tracks {
-            assert!(!t.notes.is_empty(), "empty track {}", t.name);
-            for n in &t.notes {
-                assert!(n.len > 0 && n.at + n.len <= max_tick);
+        for &(id, name, ..) in &TRACKS {
+            let notes = p.of(id);
+            assert!(!notes.is_empty(), "empty track {name}");
+            for n in notes {
+                assert!(n.len > 0 && n.at + n.len <= max_tick, "out of bounds in {name}");
             }
         }
         // Sample one 1.5s slice in each act to confirm non-silent finite render
