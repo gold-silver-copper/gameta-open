@@ -1375,6 +1375,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "futhark"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "play",
+ "score",
+ "stage",
+ "wgpu",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
