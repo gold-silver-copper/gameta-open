@@ -1113,14 +1113,14 @@ fn inside(
                 let last = k + 1 == strokes.count();
                 let reaches = leaves < b + handoff / f64::from(steps.max(1));
                 // In a short stop a quiet pickup can brake onto the
-                // next drum before the deck's final fade. Let the level
-                // follow head speed (1-x)^power too, sampling each halving
-                // of the time left. A longer stop keeps its full sustain.
+                // next drum before the deck's final fade. Keep the first
+                // half sounding, then follow head speed relative to the
+                // midpoint, sampling each halving of the time left.
                 if let Some(power) = brake
                     && steps < 8 && strokes.count() == 1
                 {
                     for half in 1..=4 {
-                        let db = -20.0 * f64::from(half) * power * std::f64::consts::LOG10_2;
+                        let db = -20.0 * f64::from(half - 1) * power * std::f64::consts::LOG10_2;
                         let x = PARTS as i64 - ((PARTS as i64) >> half);
                         points.push((x, (db as f32).max(SHUT)));
                     }
