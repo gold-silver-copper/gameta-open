@@ -434,6 +434,15 @@ struct Pipe {
     /// The key that sounds it (MIDI) and which of the stops it is of.
     key: f32,
     stop: usize,
+    /// The note occurrence that owns this pipe, if any, and its own
+    /// expression (level factor, pitch bend ratio, tilt timbre and filter
+    /// state, and whether its key asked for the tremulant).
+    owner: Option<u64>,
+    gain: f32,
+    push: f32,
+    timbre: f32,
+    tilt_lp: f32,
+    tremulant: bool,
 }
 
 impl Pipe {
@@ -490,6 +499,12 @@ impl Pipe {
             age: 0,
             key: 0.0,
             stop: 0,
+            owner: None,
+            gain: 1.0,
+            push: 1.0,
+            timbre: 0.0,
+            tilt_lp: 0.0,
+            tremulant: false,
         }
     }
 
@@ -704,6 +719,12 @@ pub struct Organ {
     /// bend of the wind: two semitones at most each way).
     drawn_out: [f32; STOPS],
     push: f32,
+    /// Max simultaneous held notes (for pool stealing) and steals since
+    /// last read.
+    hand: usize,
+    steals: u32,
+    /// One-pole coefficient for per-pipe tilt at 1500 Hz.
+    tilt_a: f32,
 }
 
 /// The pitch a pipe asked to sound `hz` sounds: itself, or as many
@@ -734,14 +755,21 @@ fn own(stop: usize, note: f32, which: u32) -> f32 {
 
 impl Organ {
     pub fn new(rate: f32, registration: Registration) -> Organ {
+        Organ::keyed(rate, registration, NOTES)
+    }
+
+    /// An organ sized for at least `notes` simultaneous keys (`hand`).
+    /// Nothing allocates after this.
+    pub fn keyed(rate: f32, registration: Registration, notes: usize) -> Organ {
         let rate = tube::rate(rate);
+        let hand = notes.max(1);
         let longest = registration
             .stops
             .iter()
             .map(|s| s.feet)
             .fold(8.0, f32::max);
         let lowest = crate::hz(registration.low) * 8.0 / longest;
-        let count = (registration.stops.len() * NOTES).max(1);
+        let count = (registration.stops.len() * hand.max(NOTES)).max(1);
         Organ {
             registration,
             rate,
@@ -760,6 +788,9 @@ impl Organ {
             shutting: 0,
             drawn_out: [1.0; STOPS],
             push: 1.0,
+            hand,
+            steals: 0,
+            tilt_a: pole(rate, 1_500.0),
         }
     }
 
@@ -789,7 +820,81 @@ impl Organ {
     pub fn let_go(&mut self) {
         for p in self.pipes.iter_mut().filter(|p| p.hold > 0) {
             p.hold = 1;
+            p.owner = None;
+            p.tremulant = false;
         }
+    }
+
+    /// Releases the key owned by `owner`, letting its pallet close while
+    /// other held keys keep speaking. Returns true if found.
+    pub fn release_note(&mut self, owner: u64) -> bool {
+        let mut found = false;
+        for p in self.pipes.iter_mut() {
+            if p.owner == Some(owner) {
+                p.owner = None;
+                p.hold = 0;
+                p.tremulant = false;
+                found = true;
+            }
+        }
+        found
+    }
+
+    /// Per-note expression for the pipes owned by `owner`: pitch bend in
+    /// semitones (-2..2), linear level factor, and tilt timbre (-1..1).
+    pub fn express_note(&mut self, owner: u64, pitch: f32, gain: f32, timbre: f32) {
+        let p = if pitch.is_finite() {
+            pitch.clamp(-2.0, 2.0)
+        } else {
+            0.0
+        };
+        let push = if p == 0.0 { 1.0 } else { 2f32.powf(p / 12.0) };
+        let gain = if gain.is_finite() {
+            gain.clamp(0.0, 16.0)
+        } else {
+            1.0
+        };
+        let timbre = if timbre.is_finite() {
+            timbre.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        for pipe in self.pipes.iter_mut() {
+            if pipe.owner == Some(owner) {
+                pipe.push = push;
+                pipe.gain = gain;
+                pipe.timbre = timbre;
+            }
+        }
+    }
+
+    /// Calls `f` for each distinct currently held note owner, in pipe order,
+    /// and applies the returned `(pitch_semitones, gain, timbre)`.
+    pub fn express_held(&mut self, mut f: impl FnMut(u64) -> (f32, f32, f32)) {
+        for i in 0..self.pipes.len() {
+            let Some(owner) = self.pipes.get(i).and_then(|p| p.owner) else {
+                continue;
+            };
+            // Skip duplicates already updated earlier in the scan.
+            if self.pipes.get(..i).is_some_and(|pre| pre.iter().any(|p| p.owner == Some(owner))) {
+                continue;
+            }
+            let (pitch, gain, timbre) = f(owner);
+            self.express_note(owner, pitch, gain, timbre);
+        }
+    }
+
+    /// Steals counted since the last call.
+    pub fn steals(&mut self) -> u32 {
+        std::mem::take(&mut self.steals)
+    }
+
+    /// Whether every pipe is silent and no key is held.
+    pub fn quiet(&self) -> bool {
+        !self.pipes.iter().any(Pipe::sounds)
+            && self.rocking == 0
+            && self.rocked < 1e-4
+            && self.boxed.abs() < 1e-5
     }
 
     pub fn registration(&self) -> &Registration {
@@ -937,7 +1042,20 @@ impl Organ {
     /// gesture (a swell's opening) written `span` long (0: the hold), and
     /// entered `age` samples in (a seek: the pallet open, the pipe
     /// speaking, the box as far open as it would be by then).
-    pub fn play_from(&mut self, touch: Press, hz: f32, (hold, span, age): (u64, u64, u64)) {
+    pub fn play_from(&mut self, touch: Press, hz: f32, gate: (u64, u64, u64)) {
+        self.play_owned(touch, hz, gate, None, (1.0, 0.0, 0.0));
+    }
+
+    /// [`Organ::play_from`] with a note occurrence owner and initial
+    /// expression `(gain, timbre, pitch_semitones)`.
+    pub fn play_owned(
+        &mut self,
+        touch: Press,
+        hz: f32,
+        (hold, span, age): (u64, u64, u64),
+        owner: Option<u64>,
+        (gain, timbre, pitch_semi): (f32, f32, f32),
+    ) {
         // An organ plays its keys: a pitch is played on the key
         // nearest it, at that key's own pitch ([`Registration::key`]).
         let Some(key) = self.registration.key(hz) else {
@@ -951,8 +1069,68 @@ impl Organ {
             _ => hold,
         }
         .max(1);
-        if touch == Press::Tremulant {
+        let tremulant = touch == Press::Tremulant;
+        if tremulant && owner.is_none() {
             self.rocking = self.rocking.max(hold);
+        }
+        let p_semi = if pitch_semi.is_finite() {
+            pitch_semi.clamp(-2.0, 2.0)
+        } else {
+            0.0
+        };
+        let pipe_push = if p_semi == 0.0 {
+            1.0
+        } else {
+            2f32.powf(p_semi / 12.0)
+        };
+        let pipe_gain = if gain.is_finite() {
+            gain.clamp(0.0, 16.0)
+        } else {
+            1.0
+        };
+        let pipe_timbre = if timbre.is_finite() {
+            timbre.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        // Enforce pool limit across distinct held owners on other keys.
+        if owner.is_some() {
+            loop {
+                let mut distinct = 0usize;
+                let mut oldest: Option<(u64, u64)> = None;
+                for i in 0..self.pipes.len() {
+                    let Some(p) = self.pipes.get(i) else {
+                        continue;
+                    };
+                    let Some(o) = p.owner.filter(|_| p.hold > 0 && p.key != key) else {
+                        continue;
+                    };
+                    let seen = self.pipes.get(..i).is_some_and(|pre| {
+                        pre.iter()
+                            .any(|q| q.owner == Some(o) && q.hold > 0 && q.key != key)
+                    });
+                    if !seen {
+                        distinct += 1;
+                        if oldest.is_none_or(|(a, _)| p.age < a) {
+                            oldest = Some((p.age, o));
+                        }
+                    }
+                }
+                if distinct < self.hand {
+                    break;
+                }
+                let Some((_, victim)) = oldest else {
+                    break;
+                };
+                let sounding = self
+                    .pipes
+                    .iter()
+                    .any(|p| p.owner == Some(victim) && p.sounds());
+                if sounding {
+                    self.steals = self.steals.saturating_add(1);
+                }
+                self.release_note(victim);
+            }
         }
         if touch == Press::Swell {
             // The box is shut for the note's start and open two thirds
@@ -1015,8 +1193,13 @@ impl Organ {
                 // on it ends, and nothing is heard of the second
                 // press. Up already: the wind comes on again, and the
                 // pipe speaks.
-                p.hold = p.hold.max(hold);
+                p.hold = if owner.is_some() { hold } else { p.hold.max(hold) };
                 p.age = clock;
+                p.owner = owner;
+                p.gain = pipe_gain;
+                p.push = pipe_push;
+                p.timbre = pipe_timbre;
+                p.tremulant = tremulant;
                 continue;
             }
             p.tube.clear();
@@ -1033,6 +1216,12 @@ impl Organ {
             (p.key, p.stop) = (key, k);
             p.hold = hold;
             p.age = clock;
+            p.owner = owner;
+            p.gain = pipe_gain;
+            p.push = pipe_push;
+            p.timbre = pipe_timbre;
+            p.tilt_lp = 0.0;
+            p.tremulant = tremulant;
             if age > 0 {
                 // (Entered late: the pallet is open and the pipe speaks.)
                 p.valve = 1.0;
@@ -1059,6 +1248,8 @@ impl Organ {
     pub fn choke(&mut self) {
         for p in &mut self.pipes {
             p.hold = 0;
+            p.owner = None;
+            p.tremulant = false;
         }
         self.rocking = 0;
         // (And the box is open: what is played next is not in a swell
@@ -1091,7 +1282,11 @@ impl Organ {
         let flat = SAGS * (self.tuned - self.wind - HOLDS).max(0.0);
         let mut wind = self.wind;
         // (The tremulant eases in while it rocks, and out after.)
-        let rocks = if self.rocking > 0 { 1.0 } else { 0.0 };
+        let rocks = if self.rocking > 0 || self.pipes.iter().any(|p| p.hold > 0 && p.tremulant) {
+            1.0
+        } else {
+            0.0
+        };
         self.rocking = self.rocking.saturating_sub(1);
         self.rocked += (rocks - self.rocked) / (EASES * rate);
         if self.rocked > 1e-4 {
@@ -1101,9 +1296,15 @@ impl Organ {
         let mut out = 0.0;
         let mut drawn = 0.0;
         let push = self.push;
+        let tilt_a = self.tilt_a;
         for p in self.pipes.iter_mut().filter(|p| p.sounds()) {
             let stop = self.drawn_out.get(p.stop).copied().unwrap_or(1.0);
-            out += p.run(rate, wind, flat, push) * stop;
+            let mut y = p.run(rate, wind, flat, push * p.push) * stop;
+            p.tilt_lp += tilt_a * (y - p.tilt_lp);
+            if p.timbre != 0.0 {
+                y = p.tilt_lp + (1.0 + p.timbre) * (y - p.tilt_lp);
+            }
+            out += y * p.gain;
             drawn += p.valve * p.voiced.draws;
         }
         self.drawn = drawn;
@@ -1142,7 +1343,10 @@ crate::restore_fields!(Organ {
     boxed,
     shutting,
     drawn_out,
-    push
+    push,
+    hand,
+    steals,
+    tilt_a
 });
 crate::restore_fields!(Pipe {
     tube,
@@ -1170,7 +1374,13 @@ crate::restore_fields!(Pipe {
     noise,
     age,
     key,
-    stop
+    stop,
+    owner,
+    gain,
+    push,
+    timbre,
+    tilt_lp,
+    tremulant
 });
 crate::restore_copy!(Registration);
 crate::restore_copy!(Voiced);

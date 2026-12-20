@@ -279,3 +279,13 @@ pub fn one_slip(slipping: &[bool], period: f32) -> bool {
     }
     most as f32 >= 0.7 * all as f32
 }
+
+crate::restore_copy!(Size);
+crate::restore_copy!(Bow);
+crate::restore_copy!(Hand);
+crate::restore_fields!(Cello {
+    size,
+    strings,
+    body,
+    rate
+});

@@ -317,3 +317,14 @@ fn lowpass(f: f64, q: f64) -> [f64; 5] {
     let b = (1.0 - w.cos()) / 2.0;
     [b / a0, 2.0 * b / a0, b / a0, -2.0 * w.cos() / a0, (1.0 - alpha) / a0]
 }
+
+impl crate::Restore for Body {
+    fn restore(&mut self, made: &Body) {
+        self.s1.restore(&made.s1);
+        self.s2.restore(&made.s2);
+        self.last = made.last;
+        self.air_state = made.air_state;
+        self.hill = made.hill;
+        self.follow = made.follow;
+    }
+}

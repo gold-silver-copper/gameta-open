@@ -1,46 +1,47 @@
-//! The plucked lutes and the struck bars and bells as nodes, on the voices
-//! shape ([`super::voices`]).
+//! The plucked lutes and the struck bars and bells as single-instance
+//! physical nodes.
 //!
-//! **Lutes** ([`dsp::Plucked`]: oud, kanun, tres, tambura): each voice an
-//! instrument playing one note. (The nylon guitar, six strings on one body
-//! under one hand, is a kind of its own: [`super::nylon`].) **Hit:** a [`Plucked`]: a pitch and its
-//! [`Pluck`] (a note, a tremolo, muted, over the fingerboard, by the bridge,
-//! a rest stroke, an upstroke, a rasgueado; on a neck a slide or a
-//! hammer-on).
-//! A slide and a hammer-on are legato: they hand the latest held voice over
-//! and move its ringing string to the new note with no new stroke (the old
-//! note is no longer its own); a lute with no neck refuses them when the
-//! song is built. A note rings until its `Off`, then the hand stops its
-//! course.
+//! **Lutes** ([`dsp::Plucked`]: oud, kanun, tres, tambura): one persistent
+//! body and set of physical courses under one hand (matching
+//! [`super::nylon`]). **Hit:** a [`Plucked`]: a pitch and its [`Pluck`] (a
+//! note, a tremolo, muted, over the fingerboard, by the bridge, a rest
+//! stroke, an upstroke, a rasgueado; on a neck a slide or a hammer-on).
+//! Notes on the same course replace what was sounding there; chords struck
+//! on one frame strum across courses; a slide or hammer-on hands the nearest
+//! ringing course within a hand's reach to the new note with no new stroke.
+//! A lute with no neck refuses slides and hammer-ons when the song is built.
+//! A note rings until its `Off`, then the hand stops its course.
 //!
 //! **Bars and bells** ([`dsp::Struck`]: marimba, vibes, glockenspiel,
 //! balafon, the gamelan's bars and gongs, gong, tam-tam, bells, a bowl; a
-//! Rhodes's tines through its tremolo, a music box's comb): each voice an
-//! instrument striking one note. **Hit:** a [`Struck`]: a pitch and its
-//! [`Stroke`] (a note, soft, hard, damped, let ring, dead, a roll). No
-//! legato. A note rings until its `Off`; then a bar with dampers is
-//! damped, and a bell rings out as it would.
+//! Rhodes's tines through one shared tremolo, a music box's comb): one
+//! persistent bank of bars/bells sharing one vibraphone motor shaft and one
+//! Rhodes stereo tremolo. **Hit:** a [`Struck`]: a pitch and its [`Stroke`]
+//! (a note, soft, hard, damped, let ring, dead, a roll). Re-striking a
+//! ringing bar adds mallet energy to that bar. A note rings until its
+//! `Off`; then a bar with dampers is damped, and a bell rings out as it
+//! would.
 //!
 //! Pitches outside what a row's courses or bars sound are refused when the
 //! song is built.
 //!
 //! **Ports (both):** per note `PITCH` (semitones: a lute's finger slides; a
-//! bar's ring is turned, every mode as one), `GAIN` (dB) and `TIMBRE` (a
-//! tilt: -1 dark, 1 bright).
+//! bar's ring is turned, every mode as one), `GAIN` (dB) and `TIMBRE` (-1
+//! dark .. 1 bright).
 //!
-//! **Outputs:** one stereo pair (a Rhodes swung across it by its tremolo).
+//! **Outputs:** one stereo pair (a Rhodes swung across it by its shared
+//! tremolo).
 
-use super::voices::{Family, Player, Tilt, Voices};
+use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
+use super::{Listed, Outs, gain};
 use crate::{Family as Group, Kind as Role};
-use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stroke, Tag, Tremolo};
-use song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{Idiophone, Lute, Neck, Pluck, Restore, Stroke, Tremolo};
+use song::{
+    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
+};
 
 /// What a note held until its `Off` is played as: longer than any song.
 const HELD: u64 = u64::MAX / 4;
-/// The one owner a lute voice's one note has inside its instrument, and
-/// the one name a bar voice's has.
-const NOTE: u64 = 1;
-const BAR: Tag = Tag::MIN;
 
 // ---- The lutes -------------------------------------------------------------
 
@@ -135,7 +136,7 @@ song::kind!(Lutes {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |l, prep| Voices::new(l, prep),
+    make: |l, prep| LutesNode::new(l, prep),
     playable: |p| p.pitch.is_finite() && (0.0..=127.0).contains(&p.pitch),
     plays: |l, p| {
         let (lo, hi) = l.preset.lute.range();
@@ -144,36 +145,7 @@ song::kind!(Lutes {
     },
 });
 
-impl Family for Lutes {
-    type Player = LutePlayer;
-    type Room = ();
-
-    fn room(&self, _rate: f32) {}
-
-    fn mono(&self) -> bool {
-        false
-    }
-
-    /// A course is its pitch: struck again, the same strings.
-    fn string(&self, hit: &Plucked) -> Option<i32> {
-        Some((hit.pitch * 100.0).round() as i32)
-    }
-
-    fn player(&self, rate: f32, index: usize) -> LutePlayer {
-        let seed = self.seed.wrapping_add((index as u32).wrapping_mul(7_919));
-        LutePlayer {
-            lute: dsp::Plucked::new(rate, self.preset.lute, seed),
-            tilt: Tilt::new(rate, 1_500.0),
-            struck: 60.0,
-            base: 60.0,
-            pitch: 0.0,
-        }
-    }
-
-    fn legato(&self, hit: &Plucked) -> bool {
-        matches!(hit.pluck, Pluck::Slide | Pluck::Hammer)
-    }
-
+impl Listed for Lutes {
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Plucked)> {
         let at = |pluck| Plucked { pitch, pluck };
         let mut hits = vec![
@@ -196,74 +168,140 @@ impl Family for Lutes {
     fn range(&self) -> (f32, f32) {
         self.preset.lute.range()
     }
-}
 
-/// One voice of a lute row: an instrument playing one note.
-pub struct LutePlayer {
-    lute: dsp::Plucked,
-    tilt: Tilt,
-    /// The pitch it was struck at, the pitch a slide moved its note to,
-    /// and the note's own offset now.
-    struck: f32,
-    base: f32,
-    pitch: f32,
-}
-
-impl LutePlayer {
-    /// Its string at its note's pitch and offset (from where it was struck).
-    fn bend(&mut self) {
-        let to = self.base - self.struck + self.pitch;
-        self.lute.bend_note(NOTE, to, 32);
-    }
-}
-
-impl Player for LutePlayer {
-    type Hit = Plucked;
-
-    fn start(&mut self, hit: &Plucked, vel: f32, _span: u64, _elapsed: u64) {
-        (self.struck, self.base, self.pitch) = (hit.pitch, hit.pitch, 0.0);
-        self.lute
-            .play(hit.pluck, dsp::hz(hit.pitch), vel, HELD, Some(NOTE));
-    }
-
-    fn slide(&mut self, hit: &Plucked, _vel: f32, _span: u64) {
-        // (The ringing string moves to the new note: a slide, or a finger
-        // hammered on, with no new stroke.)
-        self.base = hit.pitch;
-        self.bend();
-    }
-
-    fn release(&mut self) {
-        self.lute.release_note(NOTE);
-    }
-
-    fn express(&mut self, pitch: f32, timbre: f32, _extras: &[f32]) {
-        if pitch.to_bits() != self.pitch.to_bits() {
-            self.pitch = if pitch.is_finite() {
-                pitch.clamp(-12.0, 12.0)
-            } else {
-                0.0
-            };
-            self.bend();
-        }
-        self.tilt.set(timbre);
-    }
-
-    fn set(&mut self, _settings: &[f32]) {}
-
-    fn run(&mut self) -> [f32; 2] {
-        let y = self.lute.run();
-        self.tilt.run([y, y])
-    }
-
-    fn quiet(&self) -> bool {
+    fn mono(&self) -> bool {
         false
     }
 
-    fn restore(&mut self, made: &LutePlayer) {
-        self.lute.restore(&made.lute);
-        self.tilt = made.tilt;
-        (self.struck, self.base, self.pitch) = (made.struck, made.base, made.pitch);
+    fn legato(&self, hit: &Plucked) -> bool {
+        matches!(hit.pluck, Pluck::Slide | Pluck::Hammer)
+    }
+
+    /// Physical course for `hit`: on a necked lute, the highest course
+    /// whose open pitch lies at or under `hit.pitch`; on an open-string
+    /// instrument (kanun), one course per pitch.
+    fn string(&self, hit: &Plucked) -> Option<i32> {
+        if let Neck::Open(_) = self.preset.lute.neck() {
+            return Some((hit.pitch * 100.0).round() as i32);
+        }
+        self.preset
+            .lute
+            .courses()
+            .iter()
+            .rposition(|c| c.open <= hit.pitch + 0.01)
+            .map(|k| k as i32)
+    }
+
+    fn shape_name(&self) -> &'static str {
+        "lute: courses on one body under one hand"
+    }
+}
+
+/// One persistent lute node backed by a single [`dsp::Plucked`].
+pub struct LutesNode {
+    lute: dsp::Plucked,
+    made: dsp::Plucked,
+    silent: u32,
+    settled: bool,
+    out: Outs<2>,
+}
+
+impl LutesNode {
+    fn new(l: &Lutes, prep: Prepare) -> LutesNode {
+        let mut lute = dsp::Plucked::new(prep.rate as f32, l.preset.lute, l.seed);
+        lute.hand(prep.pool);
+        LutesNode {
+            made: lute.clone(),
+            lute,
+            silent: 0,
+            settled: true,
+            out: Outs::new(),
+        }
+    }
+}
+
+/// A lute note's own bend, linear gain, and timbre at frame `at`.
+fn lute_shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
+    let pitch = cx.note_value(occ, Lutes::PITCH).at(at);
+    let level = gain(cx.note_value(occ, Lutes::GAIN).at(at));
+    let timbre = cx.note_value(occ, Port::<Lutes, Ratio>::new(2)).at(at);
+    (pitch, level, timbre)
+}
+
+/// Applies per-note expression to every course held by `owner` (or all held courses).
+fn express_lute(lute: &mut dsp::Plucked, cx: &Run<'_>, owner: Option<u64>, at: usize) {
+    for k in 0..lute.courses_total() {
+        let Some(held) = lute.held_by(k) else {
+            continue;
+        };
+        if owner.is_none_or(|o| o == held) {
+            let (pitch, level, timbre) = lute_shade(cx, Occurrence(held), at);
+            lute.express_course(k, pitch, level, timbre);
+        }
+    }
+}
+
+impl Node for LutesNode {
+    fn reset(&mut self) {
+        self.lute.restore(&self.made);
+        (self.silent, self.settled) = (0, true);
+    }
+
+    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
+        let n = cx.frames();
+        let events = cx.events();
+        let mut next = 0;
+        let mut steals = 0u32;
+        for i in 0..n {
+            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
+                next += 1;
+                match e.what {
+                    What::On { hit, velocity, .. } => {
+                        let Some(p) = cx.hit::<Plucked>(hit) else {
+                            continue;
+                        };
+                        self.settled = false;
+                        let (bend, level, timbre) = lute_shade(cx, e.occ, i);
+                        let hz = dsp::hz(p.pitch);
+                        let owner = Some(e.occ.0);
+                        let shade = (level, timbre, bend);
+                        self.lute
+                            .play_at(p.pluck, hz, velocity, HELD, owner, shade);
+                    }
+                    What::Off => {
+                        express_lute(&mut self.lute, cx, Some(e.occ.0), i);
+                        self.lute.release_note(e.occ.0);
+                    }
+                    What::Onset { .. } => {}
+                }
+            }
+            express_lute(&mut self.lute, cx, None, i);
+            let y = if self.settled { 0.0 } else { self.lute.run() };
+            if !self.settled {
+                let quiet = y.abs() < SETTLE_LEVEL && self.lute.quiet();
+                self.silent = if quiet {
+                    self.silent.saturating_add(1)
+                } else {
+                    0
+                };
+                if self.silent >= SETTLE_FRAMES {
+                    self.lute.restore(&self.made);
+                    (self.silent, self.settled) = (0, true);
+                }
+            }
+            self.out.put(0, i, y);
+            self.out.put(1, i, y);
+        }
+        steals = steals.saturating_add(self.lute.steals());
+        for _ in 0..steals {
+            cx.steal();
+        }
+        self.out.send(cx);
+        if self.settled {
+            Activity::Dormant
+        } else {
+            Activity::Advance
+        }
     }
 }
 
@@ -466,7 +504,7 @@ song::kind!(Bars {
         class: Class::Voice,
         ..Shape::default()
     },
-    make: |b, prep| Voices::new(b, prep),
+    make: |b, prep| BarsNode::new(b, prep),
     playable: |s| s.pitch.is_finite() && (0.0..=127.0).contains(&s.pitch),
     plays: |b, s| {
         let (lo, hi) = b.preset.body.range();
@@ -474,34 +512,7 @@ song::kind!(Bars {
     },
 });
 
-impl Family for Bars {
-    type Player = BarPlayer;
-    type Room = ();
-
-    fn room(&self, _rate: f32) {}
-
-    fn mono(&self) -> bool {
-        false
-    }
-
-    /// A bar (a bell, a gong) is its pitch: struck again, the same bar.
-    fn string(&self, hit: &Struck) -> Option<i32> {
-        Some((hit.pitch * 100.0).round() as i32)
-    }
-
-    fn player(&self, rate: f32, index: usize) -> BarPlayer {
-        let seed = self.seed.wrapping_add((index as u32).wrapping_mul(7_919));
-        BarPlayer {
-            struck: dsp::Struck::new(rate, self.preset.body, seed),
-            tremolo: self
-                .preset
-                .tremolo
-                .map(|(hz, depth)| Tremolo::new(rate, hz, depth)),
-            tilt: Tilt::new(rate, 1_500.0),
-            pitch: 0.0,
-        }
-    }
-
+impl Listed for Bars {
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Struck)> {
         let at = |stroke| Struck { pitch, stroke };
         let plain = self.preset.plain;
@@ -519,68 +530,150 @@ impl Family for Bars {
     fn range(&self) -> (f32, f32) {
         self.preset.body.range()
     }
-}
 
-/// One voice of a struck row: an instrument striking one note.
-pub struct BarPlayer {
-    struck: dsp::Struck,
-    tremolo: Option<Tremolo>,
-    tilt: Tilt,
-    pitch: f32,
-}
-
-impl Player for BarPlayer {
-    type Hit = Struck;
-
-    fn start(&mut self, hit: &Struck, vel: f32, _span: u64, _elapsed: u64) {
-        self.pitch = 0.0;
-        self.struck
-            .play(hit.stroke, dsp::hz(hit.pitch), vel, HELD, Some(BAR));
-    }
-
-    fn slide(&mut self, hit: &Struck, vel: f32, span: u64) {
-        self.start(hit, vel, span, 0);
-    }
-
-    fn release(&mut self) {
-        self.struck.release_note(BAR);
-    }
-
-    fn express(&mut self, pitch: f32, timbre: f32, _extras: &[f32]) {
-        if pitch.to_bits() != self.pitch.to_bits() {
-            self.pitch = pitch;
-            let p = if pitch.is_finite() {
-                pitch.clamp(-12.0, 12.0)
-            } else {
-                0.0
-            };
-            self.struck.bend(2f32.powf(p / 12.0));
-        }
-        self.tilt.set(timbre);
-    }
-
-    fn set(&mut self, _settings: &[f32]) {}
-
-    fn run(&mut self) -> [f32; 2] {
-        let y = self.struck.run();
-        let lr = match &mut self.tremolo {
-            Some(t) => {
-                let (l, r) = t.run(y);
-                [l, r]
-            }
-            None => [y, y],
-        };
-        self.tilt.run(lr)
-    }
-
-    fn quiet(&self) -> bool {
+    fn mono(&self) -> bool {
         false
     }
 
-    fn restore(&mut self, made: &BarPlayer) {
-        self.struck.restore(&made.struck);
-        self.tremolo.restore(&made.tremolo);
-        self.tilt = made.tilt;
-        self.pitch = made.pitch;
+    /// A bar (a bell, a gong) is its physical bar index: struck again, the
+    /// same bar receives the mallet additively.
+    fn string(&self, hit: &Struck) -> Option<i32> {
+        self.preset.body.bar(hit.pitch).map(|k| k as i32)
+    }
+
+    fn shape_name(&self) -> &'static str {
+        "bars: one bank of bars on one motor shaft"
+    }
+}
+
+/// One persistent bars-and-bells node backed by a single [`dsp::Struck`]
+/// and optional shared stereo [`Tremolo`].
+pub struct BarsNode {
+    struck: dsp::Struck,
+    made: dsp::Struck,
+    tremolo: Option<Tremolo>,
+    tremolo_made: Option<Tremolo>,
+    silent: u32,
+    settled: bool,
+    out: Outs<2>,
+}
+
+impl BarsNode {
+    fn new(b: &Bars, prep: Prepare) -> BarsNode {
+        let rate = prep.rate as f32;
+        let mut struck = dsp::Struck::new(rate, b.preset.body, b.seed);
+        struck.hand(prep.pool);
+        let tremolo = b
+            .preset
+            .tremolo
+            .map(|(hz, depth)| Tremolo::new(rate, hz, depth));
+        BarsNode {
+            made: struck.clone(),
+            struck,
+            tremolo_made: tremolo,
+            tremolo,
+            silent: 0,
+            settled: true,
+            out: Outs::new(),
+        }
+    }
+}
+
+/// A bar note's own bend, linear gain, and timbre at frame `at`.
+fn bar_shade(cx: &Run<'_>, occ: Occurrence, at: usize) -> (f32, f32, f32) {
+    let pitch = cx.note_value(occ, Bars::PITCH).at(at);
+    let level = gain(cx.note_value(occ, Bars::GAIN).at(at));
+    let timbre = cx.note_value(occ, Port::<Bars, Ratio>::new(2)).at(at);
+    (pitch, level, timbre)
+}
+
+/// Applies per-note expression to every bar held by `owner` (or all held bars).
+fn express_bars(struck: &mut dsp::Struck, cx: &Run<'_>, owner: Option<u64>, at: usize) {
+    for k in 0..struck.bars_total() {
+        let Some(held) = struck.held_by(k) else {
+            continue;
+        };
+        if owner.is_none_or(|o| o == held) {
+            let (pitch, level, timbre) = bar_shade(cx, Occurrence(held), at);
+            struck.express_bar(k, pitch, level, timbre);
+        }
+    }
+}
+
+impl Node for BarsNode {
+    fn reset(&mut self) {
+        self.struck.restore(&self.made);
+        self.tremolo.restore(&self.tremolo_made);
+        (self.silent, self.settled) = (0, true);
+    }
+
+    fn run(&mut self, cx: &mut Run<'_>) -> Activity {
+        let n = cx.frames();
+        let events = cx.events();
+        let mut next = 0;
+        let mut steals = 0u32;
+        for i in 0..n {
+            while let Some(e) = events.get(next).filter(|e| e.at as usize <= i) {
+                next += 1;
+                match e.what {
+                    What::On { hit, velocity, .. } => {
+                        let Some(s) = cx.hit::<Struck>(hit) else {
+                            continue;
+                        };
+                        self.settled = false;
+                        let (pitch, level, timbre) = bar_shade(cx, e.occ, i);
+                        self.struck.play_at(
+                            s.stroke,
+                            dsp::hz(s.pitch),
+                            velocity,
+                            HELD,
+                            Some(e.occ.0),
+                            (level, timbre, pitch),
+                        );
+                    }
+                    What::Off => {
+                        express_bars(&mut self.struck, cx, Some(e.occ.0), i);
+                        self.struck.release_owner(e.occ.0);
+                    }
+                    What::Onset { .. } => {}
+                }
+            }
+            express_bars(&mut self.struck, cx, None, i);
+            let (l, r) = if self.settled {
+                (0.0, 0.0)
+            } else {
+                let y = self.struck.run();
+                match &mut self.tremolo {
+                    Some(t) => t.run(y),
+                    None => (y, y),
+                }
+            };
+            if !self.settled {
+                let quiet =
+                    l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.struck.quiet();
+                self.silent = if quiet {
+                    self.silent.saturating_add(1)
+                } else {
+                    0
+                };
+                if self.silent >= SETTLE_FRAMES {
+                    self.struck.restore(&self.made);
+                    self.tremolo.restore(&self.tremolo_made);
+                    (self.silent, self.settled) = (0, true);
+                }
+            }
+            self.out.put(0, i, l);
+            self.out.put(1, i, r);
+        }
+        steals = steals.saturating_add(self.struck.steals());
+        for _ in 0..steals {
+            cx.steal();
+        }
+        self.out.send(cx);
+        if self.settled {
+            Activity::Dormant
+        } else {
+            Activity::Advance
+        }
     }
 }
