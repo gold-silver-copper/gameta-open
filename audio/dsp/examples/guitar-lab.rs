@@ -161,6 +161,26 @@ fn chord() {
     }
 }
 
+// Does a strum's peak follower reflect the three successive onsets?
+fn strum() {
+    let patch = GuitarPatch {
+        double: 0.0,
+        voicing: None,
+        strum: 0.01,
+        ..GuitarPatch::RHYTHM
+    };
+    let mut g = Guitar::for_node(RATE, patch, 40.0, 3, 8);
+    for (i, hz) in [110.0, 164.8, 220.0].into_iter().enumerate() {
+        g.start(i as u64 + 1, Touch::Picked, (hz, 0.9), 48_000, false, 0);
+    }
+    for i in 0..1000 {
+        if matches!(i, 1 | 470 | 490 | 950 | 970) {
+            println!("strum level at {i}: {:.3}", g.level());
+        }
+        g.run_takes();
+    }
+}
+
 fn main() {
     for pulse in [true, false] {
         for hardness in [0.2, 0.9] {
@@ -177,4 +197,5 @@ fn main() {
     bend();
     moving_taps();
     chord();
+    strum();
 }
