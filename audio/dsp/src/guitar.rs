@@ -1043,10 +1043,17 @@ impl Guitar {
         // neck, regardless of how many keys happen to be held.
         let detune = self.tuned(take, 1.0);
         if let Some(s) = self.slots.get_mut(i) {
-            if self.keys && !p.single {
+            if self.keys || p.single {
+                // A monophonic lead is one *voice*, not a 54-fret bass
+                // string. The keyboard extends up to the high E course.
                 let low = if over { 2.0 * self.lowest } else { self.lowest };
-                s.nut = (0..STRINGS).rev().map(|i| open_hz(low, STRINGS, i))
-                    .find(|open| open * detune <= hz * 1.00001).unwrap_or(low);
+                let high = crate::hz(64.0);
+                s.nut = if hz >= high * detune {
+                    high
+                } else {
+                    (0..STRINGS).rev().map(|i| open_hz(low, STRINGS, i))
+                        .find(|open| open * detune <= hz * 1.00001).unwrap_or(low)
+                };
             }
             (s.owner, s.base, s.released) = (owner, hz, false);
             s.hz = hz;
@@ -1239,7 +1246,7 @@ impl Guitar {
         };
         let its = |s: &Slot| s.held() && s.owner == Some(last);
         let above = |s: &Slot| if s.root > 0.0 { s.base / s.root } else { 1.0 };
-        if !self.keys && self.slots.iter().any(|s| its(s) && hz * above(s) < 0.99999 * s.nut) {
+        if !self.keys && !self.patch.single && self.slots.iter().any(|s| its(s) && hz * above(s) < 0.99999 * s.nut) {
             return false;
         }
         let patch = self.patch;
