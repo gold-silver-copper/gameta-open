@@ -2055,3 +2055,102 @@ fn a_rigged_guitar_sounds_as_its_voicing() {
     high_gain_chords_and_bends_stay_finite_on_every_rig();
     repeated_chugs_are_never_copies_but_a_seed_is_a_take();
 }
+
+/// Give opposite histories the same next stroke: what survives in their
+/// difference is the moving string alone, not the new pick or its noise.
+#[test]
+fn contact_damps_but_does_not_erase_the_moving_string() {
+    for pulse in [true, false] {
+        let retained = |hardness| {
+            let hear = |amp, again| {
+                let mut s = KsString::new(RATE, 40.0, 100.0, 4.0, 0.8, 5);
+                let stroke = |s: &mut KsString, a| {
+                    if pulse {
+                        s.pulse(a, 0.12, hardness);
+                    } else {
+                        s.pick(a, 0.12, hardness);
+                    }
+                };
+                stroke(&mut s, amp);
+                for _ in 0..4000 {
+                    s.run(0.0);
+                }
+                if again {
+                    stroke(&mut s, 1.0);
+                }
+                take(480, || s.run(0.0))
+            };
+            let energy = |again| {
+                hear(1.0, again).iter().zip(hear(-1.0, again))
+                    .map(|(a, b)| (a - b).powi(2)).sum::<f32>()
+            };
+            energy(true) / energy(false)
+        };
+        let (soft, hard) = (retained(0.2), retained(0.9));
+        assert!(0.0 < soft && soft < hard && hard < 1.0, "{soft}, {hard}");
+    }
+}
+
+#[test]
+fn fretting_one_course_an_octave_up_quadruples_its_stiffness() {
+    let measure = |hz, b| {
+        let mut g = Guitar::for_node(RATE, PICKUP, 110.0, 3, 1);
+        g.start(1, Touch::Picked, (hz, 0.9), 96_000, false, 0);
+        let x = take(48_000, || g.run_takes()[0]);
+        let partials = partials_of(&x, hz, b, 5);
+        inharmonicity(&partials)
+    };
+    let open = measure(110.0, PICKUP.stiff);
+    let stopped = measure(220.0, 4.0 * PICKUP.stiff);
+    assert!((open / PICKUP.stiff - 1.0).abs() < 0.25, "{open}");
+    assert!((stopped / open - 4.0).abs() < 0.8, "{stopped} / {open}");
+}
+
+#[test]
+fn the_low_course_takes_over_and_a_fretting_finger_has_no_pick_attack() {
+    let patch = GuitarPatch { choke: false, ..PICKUP };
+    for (from, to) in [(46.25, 49.0), (49.0, 46.25)] {
+        let attack = |legato| {
+            let mut g = Guitar::for_node(RATE, patch, 46.25, 7, 8);
+            g.start(1, Touch::Picked, (from, 0.9), 48_000, false, 0);
+            for _ in 0..4800 {
+                g.run_takes();
+            }
+            g.start(2, Touch::Picked, (to, 0.9), 48_000, legato, 0);
+            assert_eq!(g.held_by(0), Some(2));
+            assert!(!g.release(1));
+            assert_eq!(g.steals(), u32::from(!legato));
+            let x = take(1440, || g.run_takes()[0]);
+            assert!(rms(&x) > 0.01);
+            crate::measure::band_power(&x, RATE, 512, 128, &[(3000.0, 8000.0)])[0]
+        };
+        let (finger, pick) = (attack(true), attack(false));
+        assert!(finger < pick, "{from} to {to}: {finger} vs {pick}");
+    }
+}
+
+/// Follow a semitone bend in the time domain: a sideband moves with
+/// the carrier, one retune frequency away. A Hann window excludes the
+/// initial click. Even after high gain the sidebands stay under -40 dBc.
+#[test]
+fn a_slow_bend_does_not_whistle_at_the_retune_rate() {
+    let patch = GuitarPatch { bright: 0.0, stiff: 0.0, ..PICKUP };
+    let mut guitar = Guitar::for_node(RATE, patch, 82.4, 7, 6);
+    guitar.start(1, Touch::Bend(1), (430.0, 0.8), 48_000, false, 0);
+    let mut amp = rig(RATE, Voicing::HEAVY);
+    let x = take(48_000, || amp.run(guitar.run_takes()[0]));
+    let k = 2f64.ln() / 12.0;
+    let amplitude = |shift: f64| {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, sample) in x.iter().enumerate() {
+            let t = i as f64 / f64::from(RATE);
+            let w = 1.0 - (TAU * t).cos();
+            let (s, c) = (TAU * (430.0 * (k * t).exp_m1() / k + shift * t)).sin_cos();
+            re += w * c * f64::from(*sample);
+            im += w * s * f64::from(*sample);
+        }
+        re.hypot(im)
+    };
+    let rate = f64::from(RATE) / 32.0;
+    assert!(amplitude(rate).max(amplitude(-rate)) < 0.01 * amplitude(0.0));
+}

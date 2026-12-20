@@ -613,3 +613,15 @@ pub fn rigged(s: &mut SongBuilder, guitar: Guitar) -> (NodeRef<Guitar>, Pair) {
     s.bind(r, StereoRig::LOW, Curve::constant(low));
     (g, r.pair())
 }
+
+#[test]
+fn a_cluster_has_to_fit_on_distinct_courses() {
+    for n in [6, 7, 8] {
+        let g = Guitar::with(THALL.patch).strings(n).tuned(30.0);
+        assert!(!g.can_play_chord(&[30.0, 31.0]));
+        assert!(!g.can_play_chord(&[30.0, 37.0, 42.0, 43.0]));
+        assert!(g.can_play_chord(&[35.0, 34.0]));
+        assert!(g.can_play_chord(&[42.0, 37.0, 31.0]));
+        assert!(g.can_play_chord(&[30.0, 37.0, 43.0]));
+    }
+}
