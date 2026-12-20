@@ -197,6 +197,7 @@ pub mod organ;
 pub mod pad;
 pub mod piano;
 pub mod played;
+mod players;
 pub mod riser;
 pub mod struck;
 pub mod sung;
