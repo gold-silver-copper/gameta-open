@@ -31,7 +31,7 @@ use pattern::score::{
     Vel, Voiced,
 };
 use pattern::time::{Q, Refused};
-use pattern::tower::genre::{FormSpec, GenreSpec, HarmonySpec};
+use pattern::tower::genre::{FormSpec, GenreSpec, HarmonySpec, Modulation};
 use pattern::tower::{Plan as TowerPlan, Scale as TowerScale, TowerLock, catalog, compose};
 use seed::Rng;
 
@@ -374,6 +374,9 @@ impl Band {
             },
             harmony: HarmonySpec {
                 scales,
+                // (A setting's scale is kept through the whole piece: no
+                // section moves to another key or mode.)
+                modulation: Modulation::None,
                 ..base.harmony
             },
             ..*base
