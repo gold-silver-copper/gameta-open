@@ -2,9 +2,9 @@ use crate::plate::{PlateFrame, PlateScene, PlateSpec, StarsMode};
 use crate::egyptian::{Explore, Rite};
 use engine::{
     clock::Clock,
-    gfx::{self, Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, View, Views},
+    gfx::{Gpu, PostU, Stage, View},
     hud::Hud,
-    layers::{SkyU, Stars},
+    layers::SkyU,
     music::Levels,
     shader::Shaders,
     world::{Camera, Space},
