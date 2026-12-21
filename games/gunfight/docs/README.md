@@ -10,7 +10,7 @@ Run `cargo run --release -p gunfight -- --fps --theme cqb --room 1` to start at 
 
 Move with WASD relative to the camera. Shift runs, Ctrl creeps, C changes stance, Q/E lean, Space vaults. Mouse looks, right button narrows the field of view, left fires. R reloads, X racks, F interacts, B kicks, Z toggles the torch. Tab opens the inventory and restores the pointer. Escape pauses. The centre dot is a sight line, not a guaranteed impact: the actual muzzle, walls, sway and recoil still matter.
 
-`--fps-preview --script 800x450 --theme cqb --room 1 --seed 42` runs `scripts/first-person.txt` in the native offscreen window and writes seven PNGs in the working directory, including the impact after the muzzle flash and a wider view of the approach. For interactive scripting use `--fps --script 800x450` instead, with commands on stdin.
+`--fps-preview --script 800x450 --theme cqb --room 1 --seed 42` runs `scripts/first-person.txt` in the native offscreen window and writes eight PNGs in the working directory, including a wider view of the approach and a second shot into the wall. For interactive scripting use `--fps --script 800x450` instead, with commands on stdin.
 
 ## Living-world campaign
 

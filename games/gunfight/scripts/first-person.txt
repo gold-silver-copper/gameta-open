@@ -25,6 +25,15 @@ key up KeyS
 move 0 -100
 frames 3
 shot approach.png
+move 160 80
+frames 14
+mouse tap left
+frames 24
+move 135 0
+key down KeyW
+frames 36
+key up KeyW
+shot wall.png
 key tap Tab
 frames 2
 shot kit.png
