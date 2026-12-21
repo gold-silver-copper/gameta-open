@@ -69,7 +69,3 @@ impl engine::Layer for Ephemeris {
 
 pub use timeline::moon_and_sun;
 
-/// Runs EPHEMERIS with this process's command line (as `ephemeris` would).
-pub fn run() {
-    engine::run::<Ephemeris>();
-}

@@ -333,10 +333,6 @@ impl Demo for Inside {
 /// The core-mantle boundary in Earth radii, a hair above it.
 const RC_UNITS: f64 = prem::R_CMB / prem::R_EARTH * 1.0005;
 
-/// Runs INSIDE with this process's command line.
-pub fn run() {
-    engine::run::<Inside>();
-}
 
 #[cfg(test)]
 mod tests {

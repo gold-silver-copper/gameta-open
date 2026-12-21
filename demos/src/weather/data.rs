@@ -5,7 +5,7 @@
 
 use crate::weather::grib;
 use engine::data::{Cache, get_range as get, store};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn dir() -> PathBuf {
     crate::shared::cache::dir("weather")

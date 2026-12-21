@@ -22,7 +22,7 @@ use engine::gfx::{Glyph, PostU, Stage, View};
 use engine::hud::{self, Hud, Line, Thousands};
 use engine::layers::SkyU;
 use engine::music::Levels;
-use engine::world::{Camera, Geodetic, Space, globe_dir as dir, lerp, smooth};
+use engine::world::{Camera, globe_dir as dir, lerp, smooth};
 use glam::DVec3;
 
 /// What the timeline needs to know of the data.

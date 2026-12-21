@@ -17,8 +17,8 @@
 //! centres at lon -180 + dx/2 ...
 
 use engine::assets::{Pyramid, SENTINEL2, TERRARIUM};
-use engine::data::{Cache, store, u16le, u32le};
-use std::path::{Path, PathBuf};
+use engine::data::{Cache, store};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 const AGENT: &str = "demoscene-demo/0.1";
@@ -37,7 +37,9 @@ fn cache() -> Cache {
 
 // ---------------------------------------------------------------- files
 
-use crate::shared::cache::{ZipEntry as Entry, central_directory, crc32, load_f32, save_f32, zip_entries};
+use crate::shared::cache::{ZipEntry as Entry, central_directory, load_f32, save_f32, zip_entries};
+#[cfg(test)]
+use crate::shared::cache::crc32;
 
 /// The `len` bytes of `url` from `start` on, by an HTTP Range request.
 fn range(url: &str, start: u64, len: u64) -> Result<Vec<u8>, String> {

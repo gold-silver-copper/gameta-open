@@ -96,10 +96,6 @@ impl Demo for Rushnyk {
     }
 }
 
-/// Runs RUSHNYK with this process's command line.
-pub fn run() {
-    engine::run::<Rushnyk>();
-}
 
 #[cfg(test)]
 mod tests {

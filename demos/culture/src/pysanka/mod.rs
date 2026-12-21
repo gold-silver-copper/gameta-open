@@ -39,9 +39,6 @@ impl Demo for Pysanka {
     }
 }
 
-pub fn run() {
-    engine::run::<Pysanka>();
-}
 
 #[test]
 #[ignore = "needs a GPU"]

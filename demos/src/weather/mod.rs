@@ -212,7 +212,3 @@ impl Demo for Weather {
     }
 }
 
-/// Runs WEATHER with this process's command line.
-pub fn run() {
-    engine::run::<Weather>();
-}

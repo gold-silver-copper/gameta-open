@@ -11,7 +11,7 @@ use crate::metropolis::sim::Sim;
 use bytemuck::{Pod, Zeroable};
 use engine::clock::Clock;
 use engine::gfx::{
-    DEPTH, Frame, Glyph, Gpu, HDR, PostU, Scene, Stage, View, ViewU, Views, additive,
+    DEPTH, Glyph, Gpu, HDR, PostU, Scene, Stage, View, ViewU, Views, additive,
     dynamic_binding, entries, linear_sampler, sampler_entry, set_view, texture_entry, uniform_entry,
 };
 use engine::layers::{Globe, GlobeU};

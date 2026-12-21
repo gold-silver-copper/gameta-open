@@ -7,7 +7,7 @@
 
 use bytemuck::{Pod, Zeroable};
 pub use engine::gfx::LogoU;
-use engine::gfx::{Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, storage_entry, uniform_entry};
+use engine::gfx::{Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, storage_entry, uniform_entry};
 use engine::layers::{Globe, GlobeU, SkyU, Stars};
 use engine::shader::Shaders;
 

@@ -6,7 +6,7 @@
 
 use crate::abyss::ocean::{self, Ocean};
 use bytemuck::{Pod, Zeroable};
-use engine::gfx::{Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, entries, f16, halves, linear_sampler, sampler_entry, storage_entry, texture_entry, uniform_entry, view_of};
+use engine::gfx::{Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, entries, f16, halves, linear_sampler, sampler_entry, storage_entry, texture_entry, uniform_entry, view_of};
 use engine::shader::Shaders;
 
 // Kept in step with base.wgsl.

@@ -21,7 +21,7 @@ use bytemuck::{Pod, Zeroable};
 use engine::assets::{Pyramid, SENTINEL2, TERRARIUM};
 use engine::data::{Cache, f64le, i32be, i32le, store, u16le, u32le};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Web Mercator's sphere (m), for tile ground sizes.
@@ -37,8 +37,6 @@ fn cache() -> Cache {
 
 // ---------------------------------------------------------------- zip
 
-/// A file in a zip archive, from its central directory.
-#[derive(Clone, Debug)]
 use crate::shared::cache::{zip_entries, zip_file};
 
 // ---------------------------------------------------------------- dbf and shp

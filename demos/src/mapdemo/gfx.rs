@@ -10,7 +10,7 @@ use crate::mapdemo::poly::PolyU;
 use bytemuck::{Pod, Zeroable};
 use engine::clock::Clock;
 use engine::gfx::{
-    Frame, Glyph, Gpu, HDR, PipeDesc, PostU, Scene, Stage, View, Views, additive, dynamic_binding, entries, halves,
+    Glyph, Gpu, HDR, PipeDesc, PostU, Scene, Stage, View, Views, additive, dynamic_binding, entries, halves,
     linear_sampler, sampler_entry, storage_entry, texture_entry, uniform_entry,
 };
 use engine::layers::{SkyU, Stars};

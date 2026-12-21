@@ -93,7 +93,3 @@ impl Demo for Signal {
     }
 }
 
-/// Runs SIGNAL with this process's command line.
-pub fn run() {
-    engine::run::<Signal>();
-}

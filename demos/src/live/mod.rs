@@ -156,10 +156,6 @@ impl Demo for Live {
     }
 }
 
-/// Runs LIVE with this process's command line.
-pub fn run() {
-    engine::run::<Live>();
-}
 
 #[cfg(test)]
 mod tests {

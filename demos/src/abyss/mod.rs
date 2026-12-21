@@ -61,7 +61,3 @@ impl engine::Layer for Abyss {
     }
 }
 
-/// Runs ABYSS with this process's command line (as `abyss` would).
-pub fn run() {
-    engine::run::<Abyss>();
-}

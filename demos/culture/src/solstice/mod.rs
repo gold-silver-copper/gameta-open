@@ -58,10 +58,6 @@ impl Demo for Solstice {
     }
 }
 
-/// Runs SOLSTICE with this process's command line.
-pub fn run() {
-    engine::run::<Solstice>();
-}
 
 #[cfg(test)]
 mod tests {

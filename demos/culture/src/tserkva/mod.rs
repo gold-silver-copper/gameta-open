@@ -65,10 +65,6 @@ impl engine::Demo for Tserkva {
     }
 }
 
-/// Runs TSERKVA with this process's command line.
-pub fn run() {
-    engine::run::<Tserkva>();
-}
 
 #[cfg(test)]
 mod tests {

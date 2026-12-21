@@ -147,10 +147,6 @@ impl Demo for Watershed {
     }
 }
 
-/// Runs WATERSHED with this process's command line.
-pub fn run() {
-    engine::run::<Watershed>();
-}
 
 #[cfg(test)]
 mod tests {

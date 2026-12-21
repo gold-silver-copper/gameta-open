@@ -6,7 +6,7 @@
 
 use engine::gfx::f16;
 use engine::data::Cache;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const HYG: &str =
     "https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv";

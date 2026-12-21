@@ -79,7 +79,3 @@ impl engine::Layer for Metropolis {
     }
 }
 
-/// Runs METROPOLIS with this process's command line (as `metropolis` would).
-pub fn run() {
-    engine::run::<Metropolis>();
-}

@@ -62,10 +62,6 @@ impl Demo for Galdr {
     }
 }
 
-/// Runs GALDR with this process's command line.
-pub fn run() {
-    engine::run::<Galdr>();
-}
 
 #[cfg(test)]
 mod tests {

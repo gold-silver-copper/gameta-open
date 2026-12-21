@@ -65,7 +65,3 @@ impl engine::Layer for Meridian {
     }
 }
 
-/// Runs MERIDIAN with this process's command line (as `mapdemo` would).
-pub fn run() {
-    engine::run::<Meridian>();
-}

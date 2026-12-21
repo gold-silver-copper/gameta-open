@@ -231,7 +231,3 @@ impl Demo for DeepTime {
     }
 }
 
-/// Runs DEEP TIME with this process's command line.
-pub fn run() {
-    engine::run::<DeepTime>();
-}

@@ -97,7 +97,3 @@ impl engine::Demo for Voyagers {
     }
 }
 
-/// Runs VOYAGERS with this process's command line.
-pub fn run() {
-    engine::run::<Voyagers>();
-}

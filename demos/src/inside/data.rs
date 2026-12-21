@@ -17,7 +17,7 @@
 
 use crate::inside::igrf;
 use engine::data::Cache;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 fn dir() -> PathBuf {
     crate::shared::cache::dir("inside")

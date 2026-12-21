@@ -37,9 +37,6 @@ impl Demo for Futhark {
         timeline::picture(c, s, l, Some(e))
     }
 }
-pub fn run() {
-    engine::run::<Futhark>();
-}
 
 #[test]
 #[ignore = "requires Vulkan"]

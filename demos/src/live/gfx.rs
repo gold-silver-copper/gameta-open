@@ -5,7 +5,7 @@
 
 use bytemuck::{Pod, Zeroable};
 use engine::assets;
-use engine::gfx::{DynBuf, Frame, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, linear_sampler, sampler_entry, texture_entry, uniform_entry};
+use engine::gfx::{DynBuf, Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, linear_sampler, sampler_entry, texture_entry, uniform_entry};
 use engine::layers::{SkyU, Stars};
 use engine::shader::Shaders;
 use std::sync::Arc;
