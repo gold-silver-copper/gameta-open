@@ -85,7 +85,7 @@ pub enum Role {
 /// One parameter port: its name and unit (from the port key), scope, rate,
 /// when it is read ([`Read`]), legal range, default, dry default and roles.
 /// A note-scope port is audio rate. Its dry default is what a song made dry
-/// ([`Song::dry`](crate::Song::dry)) holds it at where it moved: its default
+/// ([`Song::dry`](crate::song::Song::dry)) holds it at where it moved: its default
 /// unless the kind says otherwise (a port whose musical default is not its
 /// neutral value).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -124,14 +124,14 @@ pub enum Class {
     Mix,
 }
 
-/// A node's counted interface, declared once on its [`Kind`](crate::Kind).
+/// A node's counted interface, declared once on its [`Kind`](crate::song::Kind).
 /// Every number is a constant of the recipe.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Shape {
     pub audio_in: u16,
     pub audio_out: u16,
     pub ports: &'static [PortSpec],
-    /// Modulation outputs: always [`Kind::MODS`](crate::Kind::MODS).
+    /// Modulation outputs: always [`Kind::MODS`](crate::song::Kind::MODS).
     pub mods: &'static [ModSpec],
     /// Whole frames of delay from input to output. The graph delays every
     /// other path into the same place by as much, so they arrive aligned.
@@ -470,8 +470,8 @@ impl<'a> Run<'a> {
     }
 }
 
-/// The only trait a node author implements by hand (its [`Kind`](crate::Kind)
-/// is written by [`kind!`](crate::kind)). Object-safe; the engine never asks
+/// The only trait a node author implements by hand (its [`Kind`](crate::song::Kind)
+/// is written by [`kind!`](crate::song::kind)). Object-safe; the engine never asks
 /// what kind a node is.
 pub trait Node: Send {
     /// Back to the state a fresh build would have, in place (never reallocate).

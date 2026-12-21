@@ -194,7 +194,7 @@ pub struct Readout {
     pub song_frame: u64,
     pub quanta: u64,
     pub plans: u64,
-    /// Bits from [`fault`](crate::fault).
+    /// Bits from [`fault`](crate::mixer::fault).
     pub faults: u64,
     /// Injected commands that reached no sounding note.
     pub stale: u64,

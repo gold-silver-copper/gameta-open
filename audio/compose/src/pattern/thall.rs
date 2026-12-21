@@ -612,12 +612,12 @@ fn arrangement(
                         n.v.intent.glide = Some(dive);
                     }
                 }
-                tracks.push(crate::tower::Track::new(
+                tracks.push(crate::pattern::tower::Track::new(
                     "guitars",
                     Music::pitched(Chords, kept)?,
                 ));
             }
-            (_, music) => tracks.push(crate::tower::Track::new(track.name, music)),
+            (_, music) => tracks.push(crate::pattern::tower::Track::new(track.name, music)),
         }
     }
     if let Some(Music::Drums(mut notes)) = drums_arr
@@ -661,9 +661,9 @@ fn arrangement(
             }
         }
         notes.sort_by_key(|n| n.at);
-        tracks.push(crate::tower::Track::new("kit", Music::Drums(notes)));
+        tracks.push(crate::pattern::tower::Track::new("kit", Music::Drums(notes)));
     }
-    Ok(crate::tower::Arrangement { plan, tracks })
+    Ok(crate::pattern::tower::Arrangement { plan, tracks })
 }
 
 fn core_band(t: &Takes<ThallGroup>, style: Style, key: i32, bpm: f64) -> Band {

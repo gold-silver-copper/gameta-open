@@ -784,7 +784,7 @@ fn control(
             gain: 0.0,
         },
     }];
-    w.out = crate::pattern::score::Out::Strip(crate::score::Strip::plain(synth::fx::desk::Track::LOW));
+    w.out = crate::pattern::score::Out::Strip(crate::pattern::score::Strip::plain(synth::fx::desk::Track::LOW));
     c.wobble("control", &[], w)?;
     Ok(c)
 }
@@ -1825,8 +1825,8 @@ fn bass_balance<G: Group>(s: &Score<G>, section: &str) {
 
 #[test]
 fn trap_sub_is_centered_and_clear() {
-    for mut set in styles::<TrapSettings>(crate::trap::TrapField::Style) {
-        set.length = crate::pattern::settings::Length::new(crate::settings::Length::LO).unwrap();
+    for mut set in styles::<TrapSettings>(crate::pattern::trap::TrapField::Style) {
+        set.length = crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap();
         bass_balance(&trap(&Takes::of(2), &set).unwrap(), "verse");
     }
 }

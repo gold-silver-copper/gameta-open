@@ -6,7 +6,7 @@
 //! strokes through a configurable [`KitPreset`] + [`Chain`] onto a
 //! [`score::Take`] reel and generates a [`Part::Tape`] edit schedule whose
 //! chop/stutter/reverse/stop/gate activity responds purely to [`Plan`]
-//! section [`Role`](crate::score::Role) and `energy`.
+//! section [`Role`](crate::pattern::score::Role) and `energy`.
 
 use super::{Band, ListedPlayer, PadPlayer, Plan, Player, Reason, Report, WobblePlayer, plain_desk};
 use crate::pattern::form::Placed;
@@ -562,7 +562,7 @@ mod tests {
         let trap_arr = crate::pattern::trap::trap(
             &Takes::of(1),
             &crate::pattern::trap::TrapSettings {
-                length: crate::pattern::settings::Length::new(crate::settings::Length::LO).unwrap(),
+                length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
                 ..Default::default()
             },
         )

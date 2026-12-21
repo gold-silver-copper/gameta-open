@@ -206,7 +206,7 @@ pub(super) mod tests {
             || start.elapsed().as_secs_f64(),
             |(a, b)| b.saturating_sub(a) as f64 * 1e-9,
         );
-        let seconds = audio.len() as f64 / (2.0 * f64::from(crate::lower::RATE));
+        let seconds = audio.len() as f64 / (2.0 * f64::from(crate::pattern::lower::RATE));
         let mut reasons = std::collections::BTreeMap::new();
         for (_, why) in reports.iter().flat_map(|r| &r.missed) {
             *reasons.entry(*why).or_insert(0usize) += 1;

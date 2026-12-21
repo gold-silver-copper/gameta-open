@@ -211,7 +211,7 @@ fn matrix<G: Group>(name: &str, seed: u64, source: Score<G>) {
             || start.elapsed().as_secs_f64(),
             |(a, b)| b.saturating_sub(a) as f64 * 1e-9,
         );
-        let seconds = audio.len() as f64 / (2.0 * f64::from(crate::lower::RATE));
+        let seconds = audio.len() as f64 / (2.0 * f64::from(crate::pattern::lower::RATE));
         let mut reasons = std::collections::BTreeMap::new();
         for (_, why) in reports.iter().flat_map(|r| &r.missed) {
             *reasons.entry(*why).or_insert(0usize) += 1;
@@ -250,7 +250,7 @@ fn matrix_rolls_one() {
         crate::pattern::trap::trap(
             &Takes::of(1),
             &crate::pattern::trap::TrapSettings {
-                length: crate::pattern::settings::Length::new(crate::settings::Length::LO).unwrap(),
+                length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
                 ..Default::default()
             },
         ).unwrap(),
@@ -264,7 +264,7 @@ fn matrix_rolls_two() {
         crate::pattern::trap::trap(
             &Takes::of(2),
             &crate::pattern::trap::TrapSettings {
-                length: crate::pattern::settings::Length::new(crate::settings::Length::LO).unwrap(),
+                length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
                 ..Default::default()
             },
         ).unwrap(),

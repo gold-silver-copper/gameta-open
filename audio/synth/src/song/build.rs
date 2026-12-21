@@ -85,7 +85,7 @@ pub enum BuildError {
     /// and `unwire`.
     NothingToRemove,
     /// A source that moves, bound to a port its node reads only at a note's
-    /// strike ([`Read::Strike`](crate::Read)): it could move nothing. (A
+    /// strike ([`Read::Strike`](crate::song::Read)): it could move nothing. (A
     /// constant is a setting, and is taken.)
     ReadAtStrike {
         node: NodeId,
@@ -442,7 +442,7 @@ impl Song {
     ///   left out its feedback would go round untamed); the graph's own
     ///   delays stay;
     /// - every port of a voice or an effect that moves is held at its dry
-    ///   default ([`PortSpec::dry_default`](crate::PortSpec)): a bound source
+    ///   default ([`PortSpec::dry_default`](crate::song::PortSpec)): a bound source
     ///   whose value moves and every modulation edge into it are dropped; a
     ///   source whose value never moves, however it is written (a constant,
     ///   a curve of one value, an oscillator mapped onto one value, a product
@@ -913,7 +913,7 @@ impl SongBuilder {
         self.authored.outs.push((handle(from), out, channel));
     }
 
-    /// Deliver to `to` an [`Onset`](crate::What::Onset) on the frame each
+    /// Deliver to `to` an [`Onset`](crate::song::What::Onset) on the frame each
     /// note of `from` starts (written or injected, but not a late start), for
     /// the notes whose hit `filter` passes. The filter may capture state (a
     /// threshold) and should be a pure function of the hit. It never runs on
@@ -1033,7 +1033,7 @@ impl SongBuilder {
             left.push(n.id);
             let (bypass, shape) = (n.bypass.clone(), n.shape);
             n.make = Arc::new(move |prep| crate::song::dry::dry_node(bypass.as_ref(), shape, prep));
-            n.ident.recipe = Arc::new(crate::dry::DryRecipe {
+            n.ident.recipe = Arc::new(crate::song::dry::DryRecipe {
                 inner: n.ident.recipe.clone(),
                 same: n.ident.same,
             });

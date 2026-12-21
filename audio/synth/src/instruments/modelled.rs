@@ -1513,7 +1513,7 @@ impl Strike for Instr {
             }
             Kettles => {
                 let ratio = if f.is_finite() && f > 0.0 { f } else { 1.0 };
-                let hz = (crate::storm::KETTLE * ratio).clamp(32.0, 320.0);
+                let hz = (crate::instruments::storm::KETTLE * ratio).clamp(32.0, 320.0);
                 match s {
                     // Tuned orchestral kettle drum roll.
                     1 => roll(emit, rng, &|mallet| Patch {

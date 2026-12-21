@@ -59,7 +59,7 @@ pub struct NodeEntry {
     pub make: Make,
     /// The hit type's `==`.
     pub same_hit: Same,
-    /// A [`Delay`](crate::Delay) of this many frames: the graph's one delay
+    /// A [`Delay`](crate::song::Delay) of this many frames: the graph's one delay
     /// primitive, whose history the engine keeps (its box is never run).
     pub delay: Option<u32>,
 }
@@ -488,7 +488,7 @@ impl Song {
 
     /// Frames from a note's start to its sound at the output: the longest
     /// path's latency (nodes' declared latencies and the alignment the graph
-    /// adds), to which every other path is aligned. A [`Delay`](crate::Delay)'s
+    /// adds), to which every other path is aligned. A [`Delay`](crate::song::Delay)'s
     /// frames are an audible effect, not latency: they are not counted.
     pub fn latency(&self) -> u64 {
         self.graph.latency

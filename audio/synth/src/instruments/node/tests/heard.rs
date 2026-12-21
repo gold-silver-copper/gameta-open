@@ -326,7 +326,7 @@ fn pitched_rows_are_heard_as_said() {
     assert!(s > m - 12.0, "the reese over 400 Hz: mid {m}, side {s}");
     // The supersaw pad through its string machine's ensemble: its sides
     // swung apart (their correlation under 0.3).
-    let pad = crate::instruments::node::Supersaws::new(crate::node::band::SUPERSAW_PAD);
+    let pad = crate::instruments::node::Supersaws::new(crate::instruments::node::band::SUPERSAW_PAD);
     let tone = pad.hits(57.0)[0].1;
     let x = play(
         &solo(pad, |s, n| s.note(n, note(1, 0, 96_000, tone))),

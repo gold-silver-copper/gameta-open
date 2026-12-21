@@ -941,7 +941,7 @@ impl Out {
     /// An output whose audio callback `open` starts (giving `None` when
     /// nothing will play), and the music thread behind it.
     pub(crate) fn threaded(
-        open: impl FnOnce(crate::device::Source, Arc<AtomicBool>) -> Option<Output>,
+        open: impl FnOnce(crate::play::device::Source, Arc<AtomicBool>) -> Option<Output>,
     ) -> Out {
         Out::threaded_at(open, real_time())
     }
@@ -949,7 +949,7 @@ impl Out {
     /// [`Out::threaded`] with the music thread keeping time, while nothing
     /// plays, by `now` (seconds from any fixed moment, never going back).
     fn threaded_at(
-        open: impl FnOnce(crate::device::Source, Arc<AtomicBool>) -> Option<Output>,
+        open: impl FnOnce(crate::play::device::Source, Arc<AtomicBool>) -> Option<Output>,
         now: Now,
     ) -> Out {
         let (commands, taken) = RingBuffer::new(QUEUE);

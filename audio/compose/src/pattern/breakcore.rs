@@ -4448,7 +4448,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // its own takes drawn from this song's contrast take.)
     let riff = if world == World::Metal {
         let takes = Takes::of(seed::mix(t.seed, u64::from(t.take(Contrast))));
-        Some(crate::thall::published(
+        Some(crate::pattern::thall::published(
             &takes,
             &crate::pattern::thall::ThallSettings::default(),
         )?)
@@ -6100,7 +6100,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             .iter()
             .map(|n| ("kick", bar_of(n.at), n.v.hit.pitch.round() as i32, false)),
     );
-    let score_harmony = Some(crate::score::Harmonized {
+    let score_harmony = Some(crate::pattern::score::Harmonized {
         scale: pcs(&(0..7).map(|d| h.key + h.degree(d)).collect::<Vec<_>>()),
         bars: p.chords.iter().map(|d| triad(*d)).collect(),
         theme: (0..8i64).map(|b| triad(h.chord(b))).collect(),

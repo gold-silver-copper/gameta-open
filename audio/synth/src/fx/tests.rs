@@ -750,16 +750,16 @@ fn an_echo_throw_repeats_after_its_send_closes() {
         let again = desk.ride_send(&mut s, &mut strip, echo, Curve::constant(0.0));
         assert_eq!(
             again,
-            Err(crate::desk::Ridden::Send(echo, strip.fader().id()))
+            Err(crate::fx::desk::Ridden::Send(echo, strip.fader().id()))
         );
         if shut {
             let none = Curve::constant(-96.0);
             assert_eq!(desk.ride_return(&mut s, echo, none), Ok(()));
             let again = desk.ride_return(&mut s, echo, Curve::constant(0.0));
-            assert_eq!(again, Err(crate::desk::Ridden::Return(echo)));
+            assert_eq!(again, Err(crate::fx::desk::Ridden::Return(echo)));
         }
-        s.output(desk.back(crate::desk::Bus::Echo), 0, 2);
-        s.output(desk.back(crate::desk::Bus::Room), 0, 3);
+        s.output(desk.back(crate::fx::desk::Bus::Echo), 0, 2);
+        s.output(desk.back(crate::fx::desk::Bus::Room), 0, 3);
         let out = render(&s.build().unwrap(), 1_500 * Q, 4).unwrap();
         let (echo, room): (Vec<f32>, Vec<f32>) = out.chunks(4).map(|f| (f[2], f[3])).unzip();
         (echo, room)
@@ -853,8 +853,8 @@ fn a_rooms_decay_moves_at_block_rate() {
         assert_eq!(desk.ride_send(&mut s, &mut strip, room, burst()), Ok(()));
         assert_eq!(desk.ride_decay(&mut s, decay(drop)), Ok(()));
         let again = desk.ride_decay(&mut s, decay(drop));
-        assert_eq!(again, Err(crate::desk::Ridden::Decay));
-        s.output(desk.back(crate::desk::Bus::Room), 0, 2);
+        assert_eq!(again, Err(crate::fx::desk::Ridden::Decay));
+        s.output(desk.back(crate::fx::desk::Bus::Room), 0, 2);
         let out = render(&s.build().unwrap(), 1_000 * Q, 4).unwrap();
         out.chunks(4).map(|f| f[2]).collect::<Vec<f32>>()
     };

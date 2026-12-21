@@ -47,7 +47,7 @@ units!(
     Semitones
 );
 
-/// Port `index` of node type `K`, in unit `U`. Made by [`kind!`](crate::kind)
+/// Port `index` of node type `K`, in unit `U`. Made by [`kind!`](crate::song::kind)
 /// only; `build` checks a key against the node's declared port (its kind,
 /// scope and unit), so a key made by hand for the wrong unit is refused.
 pub struct Port<K, U> {
@@ -77,7 +77,7 @@ impl<K, U> Port<K, U> {
     }
 }
 
-/// Modulation output `index` of node type `K`. Made by [`kind!`](crate::kind) only.
+/// Modulation output `index` of node type `K`. Made by [`kind!`](crate::song::kind) only.
 pub struct ModOut<K> {
     index: u16,
     _of: PhantomData<fn() -> K>,
@@ -131,7 +131,7 @@ impl<K> From<ModOut<K>> for Tap<K> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoNotes {}
 
-/// A node type's recipe and its typed front end; written by [`kind!`](crate::kind).
+/// A node type's recipe and its typed front end; written by [`kind!`](crate::song::kind).
 ///
 /// Identity is declared, not printed: a node keeps its state across a plan
 /// swap only if its recipe is `==` the new one, and a note continues only if
@@ -147,8 +147,8 @@ pub trait Kind: PartialEq + Debug + Send + Sync + 'static {
     /// whatever this returns.
     fn shape(&self) -> Shape;
     fn make(&self, prep: Prepare) -> Box<dyn Node>;
-    /// What the node is in a song made dry ([`Song::dry`](crate::Song::dry))
-    /// when it is of class [`Effect`](crate::Class::Effect): none (the
+    /// What the node is in a song made dry ([`Song::dry`](crate::song::Song::dry))
+    /// when it is of class [`Effect`](crate::song::Class::Effect): none (the
     /// default) is its inputs passed to its outputs, late by its latency; a
     /// kind that knows its dry self better (an effect whose dry path turns
     /// the phase, as a crossover does) makes it here, with the same shape.
@@ -241,10 +241,10 @@ impl<K> NodeRef<K> {
 
 /// Declares a node type once: its hit ([`NoNotes`] for a node that takes
 /// none), its ports (one typed key each, numbered in order; a port is per
-/// note, said by when the node reads it ([`Read`](crate::Read)):
+/// note, said by when the node reads it ([`Read`](crate::song::Read)):
 /// `Strike(lo, hi, default)` at the note's strike, `Held(..)` while it is
 /// held, `Release(..)` through its release; or `Audio(..)` / `Block(..)` for
-/// the node at that [`Rate`](crate::Rate)), its modulation outputs (optional, one
+/// the node at that [`Rate`](crate::song::Rate)), its modulation outputs (optional, one
 /// typed [`ModOut`] key each with its range), its shape, how to make the
 /// running node, which hits are playable, and optionally which this recipe
 /// plays ([`Kind::plays`]). It writes the [`Kind`] impl and the keys.

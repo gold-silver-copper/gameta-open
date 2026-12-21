@@ -958,7 +958,7 @@ mod tests {
         let trap_arr = crate::pattern::trap::trap(
             &Takes::of(1),
             &crate::pattern::trap::TrapSettings {
-                length: crate::pattern::settings::Length::new(crate::settings::Length::LO).unwrap(),
+                length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
                 ..Default::default()
             },
         )

@@ -676,7 +676,7 @@ fn every_bowed_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::bowed::PRESETS
             .iter()
-            .map(|p| (crate::node::Strings::new(*p), p.name.to_string())),
+            .map(|p| (crate::instruments::node::Strings::new(*p), p.name.to_string())),
     );
 }
 
@@ -685,7 +685,7 @@ fn every_cello_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::cello::PRESETS
             .iter()
-            .map(|p| (crate::node::Cello::new(*p), p.name.to_string())),
+            .map(|p| (crate::instruments::node::Cello::new(*p), p.name.to_string())),
     );
 }
 
@@ -694,7 +694,7 @@ fn every_brass_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::blown::BRASS_PRESETS
             .iter()
-            .map(|p| (crate::node::Brass::new(*p), p.name.to_string())),
+            .map(|p| (crate::instruments::node::Brass::new(*p), p.name.to_string())),
     );
 }
 
@@ -703,7 +703,7 @@ fn every_woodwind_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::blown::WOOD_PRESETS
             .iter()
-            .map(|p| (crate::node::Woodwind::new(*p), p.name.to_string())),
+            .map(|p| (crate::instruments::node::Woodwind::new(*p), p.name.to_string())),
     );
 }
 
@@ -732,7 +732,7 @@ fn choir_rows(chunk: usize) {
         rows.iter()
             .skip(chunk)
             .step_by(6)
-            .map(|p| (crate::node::Choirs::new(*p), p.name.to_string())),
+            .map(|p| (crate::instruments::node::Choirs::new(*p), p.name.to_string())),
     );
 }
 
@@ -771,7 +771,7 @@ fn every_chip_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::chip::PRESETS
             .iter()
-            .map(|p| (crate::node::Chip::new(*p), p.name.to_string())),
+            .map(|p| (crate::instruments::node::Chip::new(*p), p.name.to_string())),
     );
 }
 
@@ -781,9 +781,9 @@ fn every_lute_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::struck::LUTE_PRESETS
             .iter()
-            .map(|p| (crate::node::Lutes::new(*p), p.name.to_string())),
+            .map(|p| (crate::instruments::node::Lutes::new(*p), p.name.to_string())),
     );
-    rows_laws([(crate::node::Nylon::new(), "nylon guitar".to_string())]);
+    rows_laws([(crate::instruments::node::Nylon::new(), "nylon guitar".to_string())]);
 }
 
 /// The struck rows `chunk` of three (each test well under the gate's two
@@ -794,7 +794,7 @@ fn struck_rows(chunk: usize) {
             .iter()
             .skip(chunk)
             .step_by(3)
-            .map(|p| (crate::node::Bars::new(*p), p.name.to_string())),
+            .map(|p| (crate::instruments::node::Bars::new(*p), p.name.to_string())),
     );
 }
 
@@ -930,7 +930,7 @@ fn every_drum_machine_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::machine::PRESETS
             .iter()
-            .map(|p| (crate::node::Machine::new(*p), p.name.to_string())),
+            .map(|p| (crate::instruments::node::Machine::new(*p), p.name.to_string())),
     );
 }
 
@@ -1038,7 +1038,7 @@ fn played_rows(part: usize) {
             .iter()
             .skip(part * 4)
             .take(4)
-            .map(|p| (crate::node::Hands::new(*p), p.name().to_string())),
+            .map(|p| (crate::instruments::node::Hands::new(*p), p.name().to_string())),
     );
 }
 
@@ -1059,7 +1059,7 @@ fn every_played_row_keeps_the_voices_laws_2() {
 
 #[test]
 fn the_hammond_keeps_the_voices_laws() {
-    rows_laws([(crate::node::Tonewheels::new(), "hammond".to_string())]);
+    rows_laws([(crate::instruments::node::Tonewheels::new(), "hammond".to_string())]);
 }
 
 /// The strongest pitch (Hz) of one side of `x` between `lo` and `hi` Hz: the
@@ -1216,7 +1216,7 @@ fn a_slurred_bow_goes_on_to_any_note() {
 
 #[test]
 fn every_pitched_modelled_row_keeps_the_laws() {
-    rows_laws(crate::node::modelled::PITCHED.iter().map(|m| {
+    rows_laws(crate::instruments::node::modelled::PITCHED.iter().map(|m| {
         let row = crate::instruments::node::Modelled::new(*m);
         (row, row.name().to_string())
     }));
@@ -1255,12 +1255,12 @@ fn every_modelled_kit_row_keeps_the_laws_3() {
 
 #[test]
 fn the_grand_keeps_the_laws() {
-    rows_laws([(crate::node::Grand::new(), "grand piano".to_string())]);
+    rows_laws([(crate::instruments::node::Grand::new(), "grand piano".to_string())]);
 }
 
 #[test]
 fn the_chip_kit_keeps_the_laws() {
-    rows_laws([(crate::node::ChipDrums::new(), "chip kit".to_string())]);
+    rows_laws([(crate::instruments::node::ChipDrums::new(), "chip kit".to_string())]);
 }
 
 /// A custom kit: every piece plays on its source when placed in a song; it
@@ -1378,7 +1378,7 @@ fn an_unplayable_hit_is_refused_at_build() {
     };
     assert!(refused(Grand::new(), key(10.0)));
     assert!(!refused(Grand::new(), key(60.0)));
-    let timpani = Modelled::new(crate::Model::Timpani);
+    let timpani = Modelled::new(crate::instruments::Model::Timpani);
     assert!(refused(
         timpani,
         Sounded {
@@ -1423,7 +1423,7 @@ fn a_roll_ends_with_its_note() {
         let after = rms(&x[2 * 3 * SECOND..]);
         (during, after)
     };
-    let timpani = solo(Modelled::new(crate::Model::Timpani), |s, n| {
+    let timpani = solo(Modelled::new(crate::instruments::Model::Timpani), |s, n| {
         s.note(
             n,
             note(

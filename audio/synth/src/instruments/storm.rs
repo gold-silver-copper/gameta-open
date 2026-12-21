@@ -1720,8 +1720,8 @@ impl Bell {
         // (The modelled bells': a cowbell's mouth at 560 Hz rings 0.35 s,
         // an agogo's high bell at 1.42 times 880 Hz 0.7 s.)
         let (modes, hz, t60) = match kind {
-            BellKind::Cowbell => (crate::modelled::COWBELL, 560.0, 0.35),
-            BellKind::Agogo => (crate::modelled::IRON_BELL, 880.0 * 1.42, 0.7),
+            BellKind::Cowbell => (crate::instruments::modelled::COWBELL, 560.0, 0.35),
+            BellKind::Agogo => (crate::instruments::modelled::IRON_BELL, 880.0 * 1.42, 0.7),
         };
         let vel = vel.clamp(0.0, 1.2);
         for (i, (r, a)) in modes.iter().enumerate() {

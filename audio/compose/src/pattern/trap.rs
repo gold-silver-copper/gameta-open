@@ -409,7 +409,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
         ("shadow", Kind::Chords, &beat.under, false),
     ] {
         if !notes.is_empty() {
-            tracks.push(crate::tower::Track::new(name, voiced(role, notes, short)?));
+            tracks.push(crate::pattern::tower::Track::new(name, voiced(role, notes, short)?));
         }
     }
     let arr = Arrangement { plan, tracks };

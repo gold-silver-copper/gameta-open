@@ -67,7 +67,7 @@ fn d1_a_constant_node_port_survives_a_rest() {
     });
     rest_keeps(
         "strings cutoff",
-        WaveSynth::new(crate::rack::patch::STRINGS),
+        WaveSynth::new(crate::instruments::rack::patch::STRINGS),
         Tone::at(60.0),
         |s, n| s.bind(n, WaveSynth::CUTOFF, Curve::constant(0.25)),
     );
@@ -180,26 +180,26 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
         enters_held(Strings::new(bowed::VIOLIN), "violin"),
         enters_held(Pipes::new(), "organ"),
         enters_held(Choirs::new(sung::CHOIR), "choir"),
-        enters_held(WaveSynth::new(crate::rack::patch::STRINGS), "synth strings"),
+        enters_held(WaveSynth::new(crate::instruments::rack::patch::STRINGS), "synth strings"),
         enters_held(Brass::new(blown::HORN), "horn"),
-        enters_held(crate::node::Woodwind::new(blown::CLARINET), "clarinet"),
+        enters_held(crate::instruments::node::Woodwind::new(blown::CLARINET), "clarinet"),
         enters_held(
-            crate::instruments::node::Supersaws::new(crate::node::band::SUPERSAW_PAD),
+            crate::instruments::node::Supersaws::new(crate::instruments::node::band::SUPERSAW_PAD),
             "supersaw pad",
         ),
         enters_held(
-            crate::instruments::node::Hands::new(crate::Played::Accordion),
+            crate::instruments::node::Hands::new(crate::instruments::Played::Accordion),
             "accordion",
         ),
-        enters_held(crate::node::Hands::new(crate::Played::Erhu), "erhu"),
-        enters_held(crate::node::Tonewheels::new(), "hammond"),
+        enters_held(crate::instruments::node::Hands::new(crate::instruments::Played::Erhu), "erhu"),
+        enters_held(crate::instruments::node::Tonewheels::new(), "hammond"),
         enters_held(band("808 bass"), "808 bass"),
         enters_held(band("reese bass"), "reese bass"),
         enters_held(band("saw lead"), "saw lead"),
         enters_held(band("square lead"), "square lead"),
-        enters_held(Modelled::new(crate::Model::Pad), "modelled pad"),
-        enters_held(Modelled::new(crate::Model::Reese), "modelled reese"),
-        enters_held(Modelled::new(crate::Model::Lead), "modelled lead"),
+        enters_held(Modelled::new(crate::instruments::Model::Pad), "modelled pad"),
+        enters_held(Modelled::new(crate::instruments::Model::Reese), "modelled reese"),
+        enters_held(Modelled::new(crate::instruments::Model::Lead), "modelled lead"),
         rises_fresh(band("808 bass"), "808 bass"),
         rises_fresh(band("reese bass"), "reese bass"),
         rises_fresh(band("saw lead"), "saw lead"),
@@ -217,7 +217,7 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
 /// buffer size (and so on every frame, not once a chunk).
 fn d3_a_moving_gain_on_a_modelled_note_is_the_same_at_every_buffer_size() {
     use crate::instruments::node::{Modelled, Sounded};
-    let song = solo(Modelled::new(crate::Model::Reese), |s, n| {
+    let song = solo(Modelled::new(crate::instruments::Model::Reese), |s, n| {
         let fade = Curve::<Db>::new([(at(0), 0.0), (at(24_017), -24.0)]);
         let n1 = note(
             1,
@@ -237,7 +237,7 @@ fn d3_a_moving_gain_on_a_modelled_note_is_the_same_at_every_buffer_size() {
 /// A held pad's and a roll's pitch follow their `PITCH` after the start.
 fn d3_a_bend_moves_a_held_pad_and_a_roll() {
     use crate::instruments::node::{Modelled, Sounded};
-    for (model, stroke) in [(crate::Model::Pad, 0), (crate::Model::Timpani, 1)] {
+    for (model, stroke) in [(crate::instruments::Model::Pad, 0), (crate::instruments::Model::Timpani, 1)] {
         let hear = |bend: bool| {
             let song = solo(Modelled::new(model), |s, n| {
                 let mut held = note(
@@ -303,7 +303,7 @@ fn k5_an_early_off_releases_from_where_it_is() {
     use crate::instruments::node::{Modelled, Sounded};
     let off = SECOND / 20;
     let x = spanned(
-        &Modelled::new(crate::Model::Pad),
+        &Modelled::new(crate::instruments::Model::Pad),
         Sounded {
             pitch: 50.0,
             stroke: 0,
@@ -354,7 +354,7 @@ fn d3_the_off_frames_value_is_the_releases() {
         }
     }
     let sounded = |pitch| Sounded { pitch, stroke: 0 };
-    let pad = Modelled::new(crate::Model::Pad);
+    let pad = Modelled::new(crate::instruments::Model::Pad);
     tails(pad, [sounded(50.0), sounded(43.0), sounded(57.0)], 1, "pad");
     let key = |pitch| Keyed {
         pitch,
@@ -394,7 +394,7 @@ fn a2_a_legato_note_after_an_off_on_its_frame_starts_fresh() {
             Tone::at(64.0)
         };
         Bench::new(
-            WaveSynth::new(crate::rack::patch::STRINGS),
+            WaveSynth::new(crate::instruments::rack::patch::STRINGS),
             1,
             vec![Tone::at(60.0), b],
         )
@@ -417,7 +417,7 @@ fn a3_two_timpani_rolls_each_roll_until_their_own_off() {
     let roll = |pitch| Sounded { pitch, stroke: 1 };
     let hear = |second: bool| {
         let mut b = Bench::new(
-            Modelled::new(crate::Model::Timpani),
+            Modelled::new(crate::instruments::Model::Timpani),
             4,
             vec![roll(45.0), roll(52.0)],
         )
@@ -448,7 +448,7 @@ fn a3_two_timpani_rolls_each_roll_until_their_own_off() {
 fn a4_a_roll_is_its_strokes_each_ringing_out() {
     use crate::instruments::modelled::{Hit, Part, Strike};
     use crate::instruments::node::{Modelled, Sounded};
-    let row = Modelled::new(crate::Model::Timpani);
+    let row = Modelled::new(crate::instruments::Model::Timpani);
     let frames = SECOND / 2;
     let hear = |pool| {
         Bench::new(
@@ -698,7 +698,7 @@ fn b2_an_organ_reed_bends() {
     use crate::instruments::node::Key;
     let hear = |bend: f32| {
         play(
-            &solo(crate::node::PipePedal::new(), |s, n| {
+            &solo(crate::instruments::node::PipePedal::new(), |s, n| {
                 s.bind(n, crate::instruments::node::PipePedal::STOP_1, Curve::constant(0.0));
                 s.bind(n, crate::instruments::node::PipePedal::STOP_2, Curve::constant(0.0));
                 let k = note(
