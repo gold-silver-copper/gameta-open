@@ -158,9 +158,9 @@ pub fn layout() -> Laid {
     // 2. Checkpoint Guard Booth (`x = -8.4..-4.4, z = 16.4..19.7`)
     // =========================================================================
     piece_world(&mut pieces, -8.4, -4.4, 16.4, 16.75, 0.0, 2.75, "concrete");
-    // West wall with hinged doorway gap (`z = 17.5..18.6`)
-    piece_world(&mut pieces, -8.4, -8.05, 16.4, 17.5, 0.0, 2.75, "concrete");
-    piece_world(&mut pieces, -8.4, -8.05, 18.6, 19.7, 0.0, 2.75, "concrete");
+    // West wall with hinged doorway gap (`z = 17.1..18.7`, clean 1.6m nav clearance)
+    piece_world(&mut pieces, -8.4, -8.05, 16.4, 17.1, 0.0, 2.75, "concrete");
+    piece_world(&mut pieces, -8.4, -8.05, 18.7, 19.7, 0.0, 2.75, "concrete");
     // East wall facing road gate with glass observation window
     piece_world(&mut pieces, -4.75, -4.4, 16.4, 19.7, 0.0, 1.15, "concrete");
     piece_world(&mut pieces, -4.75, -4.4, 16.4, 17.0, 1.15, 2.75, "concrete");
@@ -169,9 +169,9 @@ pub fn layout() -> Laid {
     piece_world(&mut pieces, -4.75, -4.4, 16.4, 19.7, 2.25, 2.75, "concrete");
 
     doorways.push(Doorway {
-        at: vec2(-8.22, -18.05),
+        at: vec2(-8.22, -17.90),
         along: vec2(0.0, 1.0),
-        width: 1.05,
+        width: 1.15,
         style: DoorStyle::Hinged,
     });
 
@@ -252,10 +252,11 @@ pub fn layout() -> Laid {
     // =========================================================================
     // 6. Tactical Site & OPFOR Guard Spots
     // =========================================================================
-    // Tucked behind the Guard Booth (`world(-11.2, 0, +14.8)` -> `sim(-11.2, -14.8)`)
-    // so `nav.reachable` connects the whole courtyard & bunker while `!seen_from(start, spot)`
-    // holds for the courtyard defenders.
-    let start = vec2(-11.2, -14.8);
+    // Anchored inside the concrete Guard Booth (`world(-6.4, 0, +18.2)` -> `sim(-6.4, -18.2)`)
+    // so `nav.reachable` walks out the west doorway into the full courtyard & bunker while
+    // the Guard Booth's solid 2.75m north wall guarantees `!seen_from(start, spot)` for all
+    // courtyard defenders during `bots::place`.
+    let start = vec2(-6.4, -18.2);
     let site = Site {
         bounds: Bounds {
             min: vec2(-18.0, -18.0),
