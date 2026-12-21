@@ -1,0 +1,41 @@
+frames 2
+status
+shot overwatch.png
+key tap Digit2
+key tap KeyZ
+key tap PageUp
+mouse down right
+frames 24
+status
+shot optic.png
+mouse tap left
+frames 6
+mouse up right
+key tap KeyZ
+key tap F3
+key tap KeyT
+frames 115
+status
+shot contact.png
+key tap KeyX
+frames 265
+status
+shot mortar.png
+key tap KeyM
+frames 2
+shot map.png
+key tap KeyM
+key tap Digit1
+key tap KeyB
+key tap F4
+key down ShiftLeft
+key down KeyW
+frames 110
+key up ShiftLeft
+key up KeyW
+mouse down left
+frames 14
+mouse up left
+status
+shot assault.png
+quit

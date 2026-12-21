@@ -277,7 +277,7 @@ jobs:
             games-b)
               cargo nextest run --profile ci \
                 -p wgsl2rs -p world_art -p world_cpu -p world_gen -p world_num \
-                -p hard-reset -p wingwild -p fractal-surf
+                -p hard-reset -p wingwild -p fractal-surf -p flashpoint
               ;;
             demos-skywatch)
               cargo nextest run --profile ci --lib \

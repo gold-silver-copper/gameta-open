@@ -1,0 +1,19 @@
+[package]
+name = "flashpoint"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Operation Iron Ridge — tactical combined-arms milsim FPS on Gameta"
+
+[dependencies]
+bytemuck.workspace = true
+glam.workspace = true
+gpu.workspace = true
+gunfight-sim.workspace = true
+play.workspace = true
+view.workspace = true
+window.workspace = true
+
+[lints]
+workspace = true
