@@ -306,10 +306,11 @@ impl Solid for MilsimSolid<'_> {
             }
         }
 
-        // 3. Parked vehicle AABB obstruction
-        if let Some((vlo, vhi)) = self.vehicle_box {
-            let elo = vlo - maxs_m;
-            let ehi = vhi - mins_m;
+        // 3. Parked vehicle & Command Bunker steel console desk AABB obstructions
+        let desk_box = (vec3(-1.78, 0.0, -16.95), vec3(1.78, 2.05, -15.65));
+        for (blo, bhi) in self.vehicle_box.into_iter().chain(std::iter::once(desk_box)) {
+            let elo = blo - maxs_m;
+            let ehi = bhi - mins_m;
             if let Some((frac, n)) = sweep_aabb(a_m, d_m, elo, ehi) {
                 best = best.nearer(Trace {
                     fraction: frac,

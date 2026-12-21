@@ -30,7 +30,7 @@ status
 shot 05_field_pda.png
 key tap Tab
 key down KeyW
-frames 310
+frames 236
 key up KeyW
 frames 4
 status
