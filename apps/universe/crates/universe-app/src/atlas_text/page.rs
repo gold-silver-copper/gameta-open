@@ -1,5 +1,5 @@
 //! A laid-out passage in logical pixels. The same view transform is used to draw and pick.
-use crate::equation::{self, Glyph, Rect};
+use crate::atlas_text::equation::{self, Glyph, Rect};
 use atlas_format::{Block, ConceptId, Inline};
 use parley::{fontique::Blob, *};
 use std::{ops::Range, sync::Arc};
@@ -141,7 +141,7 @@ impl Default for Typesetter {
     fn default() -> Self {
         let mut fonts = FontContext::new();
         let mut ids = vec![];
-        for data in crate::TEXT_FACES.into_iter().chain([crate::MATH_FACE]) {
+        for data in crate::atlas_text::TEXT_FACES.into_iter().chain([crate::atlas_text::MATH_FACE]) {
             let blob = Blob::new(Arc::new(data));
             ids.push(blob.id());
             fonts.collection.register_fonts(blob, None);
@@ -351,7 +351,7 @@ impl Page {
             )
         }));
         self.runs.push(Run {
-            face: crate::TEXT_FACES.len(),
+            face: crate::atlas_text::TEXT_FACES.len(),
             vertical: (y - m.ascent)..(y + m.descent),
             color,
             glyphs: m

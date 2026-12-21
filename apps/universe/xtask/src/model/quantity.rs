@@ -1,4 +1,4 @@
-use crate::Error;
+use crate::model::Error;
 
 /// Exponents in SI base order: kg, m, s, A, K, mol, cd.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

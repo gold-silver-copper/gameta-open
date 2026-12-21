@@ -257,33 +257,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atlas-model"
-version = "0.1.0"
-
-[[package]]
-name = "atlas-solid"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "gpu",
- "wgpu",
-]
-
-[[package]]
-name = "atlas-text"
-version = "0.1.0"
-dependencies = [
- "atlas-format",
- "bytemuck",
- "gpu",
- "parley",
- "swash",
- "ttf-parser",
- "wgpu",
- "window",
-]
-
-[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4245,11 +4218,12 @@ name = "universe-app"
 version = "0.1.0"
 dependencies = [
  "atlas-format",
- "atlas-solid",
- "atlas-text",
  "bytemuck",
  "gpu",
+ "parley",
+ "swash",
  "synth",
+ "ttf-parser",
  "universe",
  "wgpu",
  "window",
@@ -5339,7 +5313,6 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "atlas-format",
- "atlas-model",
  "quick-xml 0.37.5",
  "serde",
  "serde_json",

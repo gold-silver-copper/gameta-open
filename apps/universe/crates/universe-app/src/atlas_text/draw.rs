@@ -1,5 +1,5 @@
 //! Grayscale glyph masks in an R8 atlas. One instanced draw for a clipped page.
-use crate::{
+use crate::atlas_text::{
     equation::Rect,
     page::{Page, View},
 };
@@ -106,9 +106,9 @@ impl Renderer {
             }],
         });
         upload(queue, &texture, [0, 0], [1, 1], &[255]);
-        let fonts = crate::TEXT_FACES
+        let fonts = crate::atlas_text::TEXT_FACES
             .into_iter()
-            .chain([crate::MATH_FACE])
+            .chain([crate::atlas_text::MATH_FACE])
             .map(|data| FontRef::from_index(data, 0).ok_or("invalid embedded font"))
             .collect::<Result<_, _>>()?;
         Ok(Self {
@@ -126,7 +126,7 @@ impl Renderer {
             count: 0,
             clip: [0; 4],
             alpha: 1.,
-            rule: crate::page::INK,
+            rule: crate::atlas_text::page::INK,
         })
     }
     fn tile(&mut self, queue: &w::Queue, key: Key) -> Result<Tile, String> {

@@ -242,7 +242,7 @@ jobs:
           case "${{ matrix.shard }}" in
             engine)
               cargo nextest run --profile ci \
-                -p seed -p stage -p surf -p atlas-text -p ui -p view -p window -p work -p gpu -p tui
+                -p seed -p stage -p surf -p ui -p view -p window -p work -p gpu -p tui
               ;;
             audio)
               cargo nextest run --profile ci \
@@ -292,7 +292,7 @@ jobs:
               part="${{ matrix.shard }}"
               idx="${part#universe-}"
               cargo nextest run --profile ci \
-                -p atlas-format -p atlas-model -p atlas-solid \
+                -p atlas-format \
                 -p universe -p universe-biology -p universe-chemistry \
                 -p universe-core -p universe-math -p universe-physics -p universe-psychology \
                 -p universe-sociology -p xtask -p universe-app \

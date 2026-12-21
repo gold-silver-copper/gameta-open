@@ -1,7 +1,7 @@
 //! Every word on the screen in one laid-out page: each label typeset once (and kept), then
 //! moved to its place and coloured.
 use atlas_format::{Block, Equation, Inline};
-use atlas_text::page::{Page, Run, Typesetter};
+use crate::atlas_text::page::{Page, Run, Typesetter};
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,7 +14,7 @@ pub enum Align {
 /// A laid-out piece: its runs and rules at the origin, its width and height.
 struct Piece {
     runs: Vec<Run>,
-    rules: Vec<atlas_text::equation::Rect>,
+    rules: Vec<crate::atlas_text::equation::Rect>,
     width: f32,
     height: f32,
 }

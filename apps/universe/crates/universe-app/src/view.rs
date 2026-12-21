@@ -34,7 +34,7 @@ pub struct Composed {
     pub solid: Option<(
         universe::solid::Solid,
         Rect,
-        atlas_solid::Camera,
+        crate::solid::Camera,
         universe::Rgb,
     )>,
 }
@@ -48,7 +48,7 @@ pub(crate) struct Ui<'a> {
     pub(crate) solid: Option<(
         universe::solid::Solid,
         Rect,
-        atlas_solid::Camera,
+        crate::solid::Camera,
         universe::Rgb,
     )>,
     /// How much larger the statements are set (the projector's view: larger).

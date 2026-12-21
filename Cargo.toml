@@ -42,7 +42,6 @@ gpu = { path = "engine/gpu" }
 ui = { path = "engine/ui" }
 tui = { path = "engine/tui" }
 view = { path = "engine/view" }
-atlas-text = { path = "engine/text" }
 architecture = { path = "shapes/architecture" }
 surf = { path = "engine/surf" }
 gunfight-sim = { path = "games/gunfight/crates/sim" }
@@ -67,8 +66,6 @@ world = { path = "world" }
 skyfeeds = { path = "apps/skyfeeds" }
 skywatch = { path = "apps/skywatch" }
 atlas-format = { path = "apps/universe/crates/atlas-format" }
-atlas-model = { path = "apps/universe/crates/atlas-model" }
-atlas-solid = { path = "apps/universe/crates/atlas-solid" }
 universe = { path = "apps/universe/crates/universe" }
 universe-core = { path = "apps/universe/crates/universe-core" }
 universe-math = { path = "apps/universe/crates/universe-math" }

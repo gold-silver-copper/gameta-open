@@ -7,6 +7,7 @@
 //! `census` prints the loose ends of mathematics and physics and writes `reports/census.md`
 //! and `reports/census.tsv` (with `--hold`, the held list its test keeps too).
 
+mod model;
 mod build;
 mod census;
 mod check;

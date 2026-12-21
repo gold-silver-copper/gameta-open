@@ -1,4 +1,4 @@
-use crate::{
+use crate::model::{
     Binary::{Div, Mul, Sub},
     Domain,
     Expr::{self, Binary, Constant, Input as Var, Unary},

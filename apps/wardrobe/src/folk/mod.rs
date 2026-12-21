@@ -61,15 +61,15 @@ pub mod raster;
 
 pub use character::{
     Age, BeardStyle, Body, Brow, Character, Cheeks, Ears, EyeColor, EyeShape, EyeSpacing, Eyewear,
-    Face, HairColor, HairStyle, Jaw, Mark, Mouth, Nose, Posture, SkinTone, Skull, Wardrobe,
+    Face, HairStyle, Jaw, Mark, Mouth, Nose, SkinTone, Skull,
 };
 pub use item::{
-    ActionKind, CraftError, CraftedGarment, CraftedTool, GarmentKind, Item, ItemKind, LightSpec,
+    ActionKind, CraftedTool, GarmentKind, Item, ItemKind,
     PartSpec, Slot, ToolKind,
 };
-pub use material::{Material, MaterialId, Origin, Pattern, Traits, materials_matching};
+pub use material::MaterialId;
 pub use palette::Ramp;
 pub use raster::{
-    Elevation, FIRST_PERSON_SIZE, HEAD_REACH, Pose, SPRITE_SIZE, SpriteSurface, ViewDir,
+    Elevation, FIRST_PERSON_SIZE, Pose, SPRITE_SIZE, SpriteSurface, ViewDir,
     head_bounds, head_middle, render_character, render_first_person,
 };

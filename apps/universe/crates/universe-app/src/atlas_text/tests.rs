@@ -1,7 +1,7 @@
-#[path = "../examples/fixture/mod.rs"]
+#[path = "fixture.rs"]
 mod fixture;
 use atlas_format::{Block, ConceptId, Inline, Math};
-use atlas_text::{
+use crate::atlas_text::{
     equation::{Rect, layout},
     page::{Target, Typesetter, View},
 };

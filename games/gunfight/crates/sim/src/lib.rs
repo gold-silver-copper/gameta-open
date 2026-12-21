@@ -1,9 +1,9 @@
-pub mod arena;
 //! The game's state and its step, with no GPU, audio or window code
 //! (`docs/rewrite-contract.md`): one `World` owns the engine and every
 //! table, and `World::step` moves it on by a fixed list of stages. `draw`
 //! and `sound` read it; the binary writes the player's `Intent` and steps.
 
+pub mod arena;
 // One lint beyond the workspace's table, as this crate has always had: no
 // call is made for a default that may not be needed.
 #![deny(clippy::or_fun_call)]

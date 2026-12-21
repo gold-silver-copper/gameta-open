@@ -1,11 +1,11 @@
-pub mod art;
-pub mod num;
 //! The world generator: one infinite world of fractal regions (`explore`),
 //! built from the worlds' fields and looks (`build`, `content`).
 //!
 //! It has no dependency on Bevy: the game turns the chunks' meshes into
 //! entities.
 
+pub mod art;
+pub mod num;
 // Generation is the same bits on every platform (`crate::num::Portable`).
 #![deny(clippy::disallowed_methods)]
 
