@@ -8,6 +8,7 @@ use assert_no_alloc::{assert_no_alloc, violation_count};
 use song::{Beat, BuildError, Curve, Db, EngineFrame, Seconds, Semitones, Song, SongBuilder};
 use song::{SongFrame, Tempo, TempoMap};
 use std::f32::consts::TAU;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 /// Counts every allocation and free made inside `assert_no_alloc`.
@@ -340,6 +341,65 @@ fn a_held_play_on_a_chopped_ground_sounds_through_its_steps() {
             power(&out, 2 * BEAT + step / 4..3 * BEAT) < 1e-9,
             "reversed {reversed}: sounds after"
         );
+    }
+}
+
+#[test]
+fn a_fixed_read_can_be_shorter_or_longer_than_the_written_play() {
+    // Leave three steps of space after a single hit, without another note.
+    let short = song_of(reel(BEAT), |p| {
+        p.reach(0, Reach::Slices(NonZeroU32::MIN))?.hold(0, 4)
+    });
+    let out = pulled(&short, BEAT, BEAT, 127);
+    assert!(power(&out, STEP / 4..STEP / 2) > 1e-3);
+    assert!(power(&out, 2 * STEP..BEAT) < 1e-9);
+
+    // A one-step reverse pickup starts inside the second slice, not the
+    // silent first one or the silent end of the reel.
+    let pickup = reel_of(BEAT, |i| [if i / STEP == 1 { 0.5 } else { 0.0 }; 2]);
+    let two = Reach::Slices(NonZeroU32::new(2).unwrap());
+    let long = song_of(pickup, |p| p.reverse(0)?.reach(0, two));
+    let out = render(&long, 2 * BEAT);
+    assert!(power(&out, BEAT + STEP / 4..BEAT + STEP / 2) > 1e-3);
+}
+
+#[test]
+fn reach_counts_chopped_lengths_from_the_borrowed_slice_and_clips_at_both_ends() {
+    let r = reel(2 * BEAT);
+    let two = Reach::Slices(NonZeroU32::new(2).unwrap());
+    let all = Reach::Slices(NonZeroU32::MAX);
+    for (slice, reach, reverse, end) in [
+        (1, Reach::Onward, false, 8),
+        (1, Reach::Onward, true, 5),
+        (1, Reach::Span, false, 5),
+        (1, two, true, 5),
+        (1, all, true, 6),  // ground runs out first
+        (0, all, false, 8), // reel runs out first
+    ] {
+        let mut s = SongBuilder::new(map());
+        let strokes = (0..8).map(|i| (TapeBeat::sixteenths(i), i));
+        let mut m = Material::given(&mut s, r.clone(), map(), strokes).unwrap();
+        let cut = |a, b| {
+            m.slice(TapeBeat::sixteenths(a), TapeBeat::sixteenths(b))
+                .unwrap()
+        };
+        let ground = [cut(7, 8), cut(2, 3), cut(0, 2), cut(1, 2)];
+        let mut p = m
+            .straight(&ground, reach)
+            .unwrap()
+            .hold(0, 2)
+            .unwrap()
+            .take(0, slice)
+            .unwrap();
+        if reverse {
+            p = p.reverse(0).unwrap();
+        }
+        m.write(&mut s, Beat::ZERO, sixteenths(1), &p).unwrap();
+        let first = &m.heard()[0];
+        assert_eq!(first.steps, 2);
+        assert_eq!(first.label, ground[slice].label);
+        assert_eq!(first.cut.span().from(), ground[slice].span.from());
+        assert_eq!(first.cut.span().to(), TapeFrame((end * STEP) as u64));
     }
 }
 
