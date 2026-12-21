@@ -20,5 +20,5 @@ final-status-level = "slow"
 failure-output = "immediate-final"
 
 [[profile.ci.overrides]]
-filter = "package(gpu) | package(tui) | package(gunfight-draw) | package(fractal-surf) | package(wardrobe) | package(universe-app) | package(universe)"
+filter = "package(gpu) | package(tui) | package(gunfight-draw) | package(fractal-surf) | package(wardrobe) | package(universe-app) | (package(universe) & (test(every_part_node_is_read) | test(every_link_is_proven)))"
 test-group = "gpu-serial"
