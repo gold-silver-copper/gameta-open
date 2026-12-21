@@ -519,6 +519,35 @@ fn cello_family_shakes_the_bow_for_as_long_as_a_note_is_held() {
     }
 }
 
+/// A short stroke on the `Cello` node (staccato), on every size: held a
+/// second and a half, it is over long before the note is (its last third
+/// under a tenth of its first fifth of a second), where the same note
+/// drawn goes on. Nothing allocates while it is played.
+#[test]
+fn cello_family_stops_a_short_stroke_on_the_string_however_long_it_is_held() {
+    let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt();
+    let (start, held) = (4_800usize, 72_000usize);
+    for preset in crate::node::cello::PRESETS {
+        let pitch = preset.size.midi(2) + 2.0;
+        let play = |hit: Drawn| {
+            let song = solo(Cello::new(*preset), |s, n| {
+                s.note(n, note(1, start as i64, held as i64, hit));
+            });
+            mono_left(&play_no_alloc(&song, start + held))
+        };
+        let (short, drawn) = (play(Drawn::at(pitch).on(2).staccato()), play(Drawn::at(pitch).on(2)));
+        let name = preset.name;
+        assert!(short.iter().all(|v| v.is_finite()), "{name}: finite");
+        let peak = short.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 1e-3 && peak < 2.0, "{name}: heard and bounded (peak {peak})");
+        let third = held / 3;
+        let (first, last) = (rms(&short[start..start + 9_600]), rms(&short[start + 2 * third..]));
+        assert!(last < 0.1 * first, "{name}: short, it went on: {first} then {last}");
+        let (first, last) = (rms(&drawn[start + third..start + 2 * third]), rms(&drawn[start + 2 * third..]));
+        assert!(last > 0.5 * first, "{name}: drawn, it died: {first} then {last}");
+    }
+}
+
 /// The coupled `Cello` family (`VIOLIN`, `VIOLA`, `CELLO`, `BASS`) exhibits
 /// open-string sympathetic resonance through the shared bridge, slurred bow
 /// continuity, and zero audio-thread allocations across both the note-driven

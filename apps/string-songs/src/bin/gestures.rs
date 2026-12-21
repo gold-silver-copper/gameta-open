@@ -5,7 +5,7 @@
 //! the numbers `cello-lab` prints.
 //!
 //! ```text
-//! gestures pizzicato|tremolo [OUT.wav] [--play]
+//! gestures pizzicato|tremolo|staccato [OUT.wav] [--play]
 //! ```
 //!
 //! `pizzicato`: three bars a size at 90 bpm. The four open strings, low
@@ -17,6 +17,12 @@
 //! open, a bar; on the top string a fourth up, a bar; then a bar of
 //! written strokes (sixteenths, each bowed the other way) up and down
 //! the third string; and the first note again, drawn plain, to compare.
+//!
+//! `staccato`: three bars a size at 90 bpm, the notes of `pizzicato`
+//! with the bow: the four open strings, a short stroke each; eight
+//! stopped notes up the three upper strings, short; then one note
+//! written an eighth and the same written a quarter, both short; the
+//! same drawn for a quarter, to compare; and short again, accented.
 
 use std::process::ExitCode;
 
@@ -59,6 +65,26 @@ const PIZZICATO: &[Step] = &[
     (36, 4, 2, 2.0, 1.0),
     (40, 4, 0, 0.0, 0.3),
     (44, 4, 0, 0.0, 1.0),
+];
+
+/// Three bars of short strokes, and one drawn note.
+const STACCATO: &[Step] = &[
+    (0, 4, 0, 0.0, 0.7),
+    (4, 4, 1, 0.0, 0.7),
+    (8, 4, 2, 0.0, 0.7),
+    (12, 4, 3, 0.0, 0.7),
+    (16, 2, 1, 2.0, 0.7),
+    (18, 2, 1, 4.0, 0.7),
+    (20, 2, 1, 5.0, 0.7),
+    (22, 2, 2, 2.0, 0.7),
+    (24, 2, 2, 4.0, 0.7),
+    (26, 2, 2, 5.0, 0.7),
+    (28, 2, 3, 2.0, 0.7),
+    (30, 2, 3, 4.0, 0.7),
+    (32, 2, 2, 2.0, 0.7),
+    (36, 4, 2, 2.0, 0.7),
+    (40, 4, 2, 2.0, 0.7),
+    (44, 4, 2, 2.0, 1.0),
 ];
 
 /// Six bars of the bow shaken, of written strokes, and a plain note.
@@ -115,6 +141,13 @@ fn phrase(name: &str) -> Option<Phrase> {
             how: |place, hit| if place < 4 { hit.tremolo() } else { hit },
             levels: [2.0, 10.0, -2.5, 0.0],
         }),
+        "staccato" => Some(Phrase {
+            steps: STACCATO,
+            bars: 3,
+            mbpm: 90_000,
+            how: |place, hit| if place == 14 { hit } else { hit.staccato() },
+            levels: [2.0, 10.0, -2.5, 0.0],
+        }),
         _ => None,
     }
 }
@@ -127,7 +160,7 @@ fn song(name: &str) -> Result<(Song, f64), String> {
         mbpm,
         how,
         levels,
-    } = phrase(name).ok_or_else(|| format!("{name}: pizzicato or tremolo"))?;
+    } = phrase(name).ok_or_else(|| format!("{name}: pizzicato, tremolo or staccato"))?;
     let mut s = SongBuilder::new(tempo(mbpm)?);
     // (A master that presses nothing: what is soft stays soft.)
     let plain = MasterSettings {

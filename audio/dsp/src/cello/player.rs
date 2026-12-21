@@ -46,6 +46,11 @@ pub enum Stroke {
     /// stroke by stroke needs no word: it is a row of short notes, and
     /// each is bowed the other way to the last as any note is.
     Shaken,
+    /// A short stroke: the bow bites, moves for a moment and stops on the
+    /// string, its weight still on. The still hair holds the string and
+    /// stops its sound, however long the note is written (staccato,
+    /// [`Staccato`]).
+    Short,
 }
 
 /// Where a finger plucks: this share of the string's whole length from
@@ -199,6 +204,37 @@ impl Tremolo {
         let eased = s * s * s * (10.0 + s * (6.0 * s - 15.0));
         let before = if turn as u32 % 2 == 1 { 1.0 } else { -1.0 };
         before * (1.0 - 2.0 * eased)
+    }
+}
+
+/// A short stroke: from its start the bow goes for this many periods of
+/// its note, and this long at least (seconds: a string takes its time to
+/// speak); then it stops over this long.
+const GOES: (f32, f32) = (8.0, 0.08);
+const HALTS: f32 = 0.03;
+
+/// A short stroke of the bow (staccato): for how long it goes, from the
+/// note's start to its beginning to stop, and how long it takes to stop
+/// (seconds). Its weight stays on the string, before and after.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Staccato {
+    pub goes: f32,
+    pub halts: f32,
+}
+
+impl Staccato {
+    /// On a note of `hz` written `len` seconds long (a note too short for
+    /// it is all stroke).
+    pub fn of(hz: f32, len: f32) -> Staccato {
+        Staccato {
+            goes: (GOES.0 / hz.max(20.0)).max(GOES.1).min(len - HALTS).max(0.02),
+            halts: HALTS,
+        }
+    }
+
+    /// How long the bow moves, from the note's start to its being still.
+    pub fn moves(&self) -> f32 {
+        self.goes + self.halts
     }
 }
 
@@ -699,6 +735,7 @@ impl Cellist {
             let plucked = ask.how == Stroke::Plucked;
             // (A shaken note is by itself too: its strokes are its own.)
             let shaken = (ask.how == Stroke::Shaken).then(|| Tremolo::lasting(crate::hz(ask.pitch), ask.len as f32));
+            let short = (ask.how == Stroke::Short).then(|| Staccato::of(crate::hz(ask.pitch), ask.len as f32));
             let mut n = 1;
             while ask.how == Stroke::Drawn && asks.get(i + n).is_some_and(|a| a.slur && a.how == Stroke::Drawn) {
                 n += 1;
@@ -724,7 +761,7 @@ impl Cellist {
             // bow is slowed (and brought nearer the bridge, to be as loud)
             // where it would run out, and steered toward its middle.
             // (A shaken bow spends a stroke of its tremolo, and comes back.)
-            let lasts = |a: &Ask| shaken.map_or(a.len, |t| f64::from(t.stroke));
+            let lasts = |a: &Ask| shaken.map_or(short.map_or(a.len, |s| f64::from(s.moves())), |t| f64::from(t.stroke));
             let spends = |a: &Ask| lasts(a) as f32;
             let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * spends(a)).sum();
             let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
@@ -801,6 +838,12 @@ impl Cellist {
                         speed.key(on + j as f64 * f64::from(shake.stroke) - 0.5 * turn, way * v, turn);
                     }
                     place.key(on - 0.05, near * size.length, 0.12);
+                } else if let Some(brief) = short {
+                    // A short stroke: the bow goes and stops where it is,
+                    // on the string, its weight as it was.
+                    speed.key(on + f64::from(brief.goes), 0.0, f64::from(brief.halts));
+                    place.key(on - 0.05, near * size.length, 0.12);
+                    t_bow += way * v * (brief.goes + 0.5 * brief.halts);
                 } else if !plucked {
                     place.key(on - 0.05, near * size.length, 0.12);
                     t_bow += way * v * a.len as f32;

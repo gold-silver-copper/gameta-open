@@ -7,7 +7,7 @@
 //! --laws --seed 1,2,4`, run 50480405913).
 
 use super::*;
-use crate::cello::{Ask, Bow, Cellist, Cello, Finger, Hand, Pizzicato, STRINGS, Size, Stop, Stroke, Tremolo, one_slip, player};
+use crate::cello::{Ask, Bow, Cellist, Cello, Finger, Hand, Pizzicato, STRINGS, Size, Staccato, Stop, Stroke, Tremolo, one_slip, player};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
@@ -754,6 +754,72 @@ fn a_row_of_short_notes_is_bowed_each_the_other_way(of: &Of) {
     }
 }
 
+/// A short stroke (staccato, [`Stroke::Short`]) stops on the string and
+/// the still hair stops the string's sound. On the bench, the third
+/// string open: a bow that gathers its speed, goes [`Staccato::goes`]
+/// and stops with its weight on leaves, from a tenth to three tenths of
+/// a second after it is still, under three quarters of what is heard if
+/// it is lifted off at that moment instead. And as a player plays it:
+/// the bow moves for the same time whether the note is written 0.3 s or
+/// 0.9 s (to a millisecond), and from its being still to 50 ms before
+/// the note's end it does not move (not a micron a second) and its
+/// weight is on the string.
+fn a_short_stroke_stops_on_the_string_and_the_still_hair_stops_its_sound(of: &Of) {
+    let size = &of.size;
+    let eased = |s: f32| {
+        let s = s.clamp(0.0, 1.0);
+        s * s * s * (10.0 + s * (6.0 * s - 15.0))
+    };
+    let string = 2;
+    let stroke = Staccato::of(size.hz(string), f32::MAX);
+    assert!(stroke.goes >= 0.08 && stroke.goes * size.hz(string) >= 7.99, "it goes {} s", stroke.goes);
+    for seed in SEEDS {
+        let bow = of.plain(string, 0.0);
+        let after = |lifted: bool| {
+            let mut cello = Cello::of(size, R, seed);
+            let heard = (0..((stroke.moves() + 0.3) * R) as usize)
+                .map(|i| {
+                    let t = i as f32 / R;
+                    let (gathered, left) = (eased(t / 0.04), 1.0 - eased((t - stroke.goes) / stroke.halts));
+                    let now = if lifted {
+                        Bow { speed: bow.speed * gathered, force: bow.force * left, ..bow }
+                    } else {
+                        Bow { speed: bow.speed * gathered * left, ..bow }
+                    };
+                    cello.run(&now, &Hand::OFF)[0]
+                })
+                .collect::<Vec<f32>>();
+            rms(last(&heard, 0.2))
+        };
+        let (stopped, lifted) = (after(false), after(true));
+        assert!(lifted > 0.0 && stopped < 0.75 * lifted, "seed {seed}: stopped {stopped}, lifted {lifted}");
+        let mut stills = Vec::new();
+        for len in [0.3f64, 0.9] {
+            let at = 0.3f64;
+            let ask = Ask {
+                how: Stroke::Short,
+                string: Some(string as u8),
+                ..Ask::new(at, len, size.midi(string) + 2.0)
+            };
+            let mut cellist = Cellist::of(size, R, seed, &[ask]);
+            let frames = ((at + len) * f64::from(R)) as usize;
+            let bows: Vec<(f32, f32)> = (0..frames)
+                .map(|_| {
+                    assert!(cellist.run().iter().all(|v| v.is_finite()));
+                    (cellist.bow().speed, cellist.bow().force)
+                })
+                .collect();
+            let from = (at * f64::from(R)) as usize;
+            let moved = bows[from..].iter().position(|b| b.0.abs() > 1e-3).expect("the bow never moved");
+            let still = moved + bows[from + moved..].iter().position(|b| b.0.abs() < 1e-6).expect("the bow never stopped");
+            let to = ((at + len - 0.05) * f64::from(R)) as usize;
+            assert!(bows[from + still..to].iter().all(|b| b.0.abs() < 1e-6 && b.1 > 0.0), "seed {seed}, written {len}: it moved again, or lifted");
+            stills.push(still as f32 / R);
+        }
+        assert!((stills[0] - stills[1]).abs() < 1e-3, "seed {seed}: still after {stills:?} s");
+    }
+}
+
 /// Every law, on every size: a module a size, a test a law.
 macro_rules! family {
     ($($name:ident: $of:expr, [$($law:ident),* $(,)?];)*) => {
@@ -782,6 +848,7 @@ macro_rules! laws {
                 a_player_plucks_on_the_beat_with_the_bow_off_the_strings,
                 a_shaken_bow_goes_back_and_forth_with_its_weight_on_the_string,
                 a_row_of_short_notes_is_bowed_each_the_other_way,
+                a_short_stroke_stops_on_the_string_and_the_still_hair_stops_its_sound,
             ];)*
         }
     };

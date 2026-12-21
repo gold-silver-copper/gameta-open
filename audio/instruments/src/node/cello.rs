@@ -25,7 +25,9 @@
 //! long as the note is held, [`Drawn::tremolo`]: the arm's own tremolo,
 //! thirteen strokes a second and fewer on low notes; a tremolo written
 //! stroke by stroke is a row of short notes, each bowed the other way to
-//! the last as every note is). A plucked note has no warning of its
+//! the last as every note is; or a short stroke that stops on the string,
+//! [`Drawn::staccato`], as short however long it is held). A plucked note
+//! has no warning of its
 //! start, so its string is free a little after it: the time a finger
 //! takes to draw it aside and let go ([`Pizzicato::time`]: a period and a
 //! half of the instrument's lowest string, 8 ms on a violin, 36 ms on a
@@ -47,8 +49,8 @@ use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tilt};
 use super::{Listed, Outs, gain};
 use crate::{Family as Group, Kind as Role};
 use dsp::cello::{
-    Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, Pizzicato, STOPS, STRINGS, Size, Stop, Stroke,
-    Tremolo,
+    Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, Pizzicato, STOPS, STRINGS, Size, Staccato, Stop,
+    Stroke, Tremolo,
 };
 use dsp::{Resampler, Restore};
 use song::{
@@ -177,6 +179,16 @@ impl Drawn {
         }
     }
 
+    /// A short stroke: the bow bites, moves a moment and stops on the
+    /// string, which the still hair then holds. As short however long
+    /// the note is held.
+    pub const fn staccato(self) -> Drawn {
+        Drawn {
+            how: Stroke::Short,
+            ..self
+        }
+    }
+
     /// The bow shaken at its tip for as long as the note is held: the
     /// arm's own tremolo.
     pub const fn tremolo(self) -> Drawn {
@@ -296,6 +308,7 @@ impl Listed for Cello {
             ("vibrato", d.vibrato(1.0)),
             ("pizzicato", d.pizzicato()),
             ("tremolo", d.tremolo()),
+            ("staccato", d.staccato()),
         ]
     }
 
@@ -592,6 +605,8 @@ impl CelloNode {
         let size = &self.preset.size;
         let how = &size.player;
 
+        // (A short stroke's bow has gone its time and stops on the string.)
+        let mut halts = false;
         // Compute target bow & finger state from current active note.
         let (target_speed, target_force, target_place, target_angle) =
             if let Some(mut note) = self.active {
@@ -641,12 +656,14 @@ impl CelloNode {
                     f.target_firm = 0.0;
                 }
                 self.active = Some(note);
+                halts = note.how == Stroke::Short
+                    && note.held_secs >= Staccato::of(dsp::hz(pitch_now), f32::MAX).goes;
                 if note.how == Stroke::Plucked {
                     // (No bow: it is off the strings, where it was.)
                     (0.0, 0.0, self.bow_place, self.bow_angle)
                 } else {
                     (
-                        self.bow_dir * v,
+                        if halts { 0.0 } else { self.bow_dir * v },
                         base_press * bite_mul,
                         near * size.length,
                         size.on(s as f32),
@@ -657,7 +674,13 @@ impl CelloNode {
             };
 
         // Smooth continuous bow actuators (no step discontinuities).
-        let speed_tau = if self.active.is_some() { 0.022 } else { 0.045 };
+        let speed_tau = if halts {
+            0.008
+        } else if self.active.is_some() {
+            0.022
+        } else {
+            0.045
+        };
         let force_tau = if self.active.is_some() { 0.014 } else { 0.025 };
         let place_tau = 0.045;
         let angle_tau = 0.030;
@@ -668,6 +691,9 @@ impl CelloNode {
             self.bow_force = 0.0;
             self.bow_speed = 0.0;
             self.shake = None;
+        }
+        if halts && self.bow_speed.abs() < 1e-4 {
+            self.bow_speed = 0.0;
         }
         self.bow_place += (target_place - self.bow_place) * alpha(place_tau);
         self.bow_angle += (target_angle - self.bow_angle) * alpha(angle_tau);
