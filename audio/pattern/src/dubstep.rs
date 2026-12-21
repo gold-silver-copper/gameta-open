@@ -493,7 +493,7 @@ mod bank {
             blend: 0.2,
             index: (0.2, 1.5),
             noise: 0.0,
-            sub: 1.0,
+            sub: 0.85,
             cutoff: (220.0, 5200.0),
             resonance: 1.2,
             throat: 0.9,
@@ -514,7 +514,7 @@ mod bank {
             feedback: 1.2,
             index: (0.5, 6.0),
             noise: 0.0,
-            sub: 1.0,
+            sub: 0.85,
             cutoff: (260.0, 9000.0),
             throat: 0.15,
             drive: 4.5,
@@ -530,7 +530,7 @@ mod bank {
             detune: 28.0,
             unison: 30.0,
             noise: 0.0,
-            sub: 1.0,
+            sub: 0.85,
             cutoff: (150.0, 1900.0),
             resonance: 1.0,
             drive: 2.0,
@@ -548,7 +548,7 @@ mod bank {
             feedback: 1.4,
             index: (1.0, 5.0),
             noise: 0.0,
-            sub: 1.0,
+            sub: 0.85,
             cutoff: (600.0, 11_000.0),
             resonance: 2.5,
             throat: 0.5,
@@ -590,7 +590,6 @@ impl Style {
             _ => wobble::GROWL,
         };
         preset.patch.noise = 0.0;
-        preset.patch.sub = 1.0;
         match self {
             Self::Deep => preset.patch.sub = 1.05,
             Self::Riddim => preset.patch.ratio = 1.5,
@@ -1066,7 +1065,9 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                         bell: Some(Bell { hz: 310.0, q: 0.95, db: -1.8 }),
                         ..Track::LOW
                     },
-                    pump: kit_id.map(|by| Pump { by, depth: 0.9, release: 0.07 }),
+                    // (Deep enough that the kick speaks, no deeper: the sub is
+                    // the drop's weight.)
+                    pump: kit_id.map(|by| Pump { by, depth: 0.7, release: 0.07 }),
                     rides: Vec::new(),
                     silent: shaped.gaps.clone(),
                     lowpass: shaped.filter.clone(),
