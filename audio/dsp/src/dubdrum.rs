@@ -248,7 +248,13 @@ impl DubSnare {
         self.age = self.age.saturating_add(1);
         let mut body = 0.0;
         // (A skin's modes are not harmonics.)
-        let partials = [(1.0, 1.0), (1.59, 0.5), (2.14, 0.5), (2.65, 0.45), (3.5, 0.3)];
+        let partials = [
+            (1.0, 1.0),
+            (1.59, 0.5),
+            (2.14, 0.5),
+            (2.65, 0.45),
+            (3.5, 0.3),
+        ];
         for (phase, (ratio, level)) in self.phases.iter_mut().zip(partials) {
             *phase += tune * ratio * bend / self.rate;
             if *phase >= 1.0 {

@@ -156,7 +156,15 @@ fn report_kick(x: &[f32]) {
     );
     println!(
         "  power: {}",
-        shares(x, &[(20.0, 80.0), (80.0, 250.0), (250.0, 1_000.0), (1_000.0, 8_000.0)])
+        shares(
+            x,
+            &[
+                (20.0, 80.0),
+                (80.0, 250.0),
+                (250.0, 1_000.0),
+                (1_000.0, 8_000.0)
+            ]
+        )
     );
     let head = first(x, 0.1);
     let h = band_power(
@@ -172,7 +180,10 @@ fn report_kick(x: &[f32]) {
         .skip(1)
         .map(|v| format!("{:.0}", 10.0 * (v / f).max(1e-12).log10()))
         .collect();
-    println!("  harmonics 2, 3, 4-5 against the fundamental, first 100 ms: {} dB", rel.join(", "));
+    println!(
+        "  harmonics 2, 3, 4-5 against the fundamental, first 100 ms: {} dB",
+        rel.join(", ")
+    );
     let body = first(x, 0.2);
     println!(
         "  peak {:.1} dBFS, crest of first 200 ms {:.1} dB, RMS of first 100 ms {:.1} dBFS",
@@ -192,7 +203,10 @@ fn report_snare(x: &[f32]) {
     );
     let low = band(x, 120.0, 400.0);
     let high = band(x, 2_000.0, 10_000.0);
-    println!("  body (120-400 Hz) falls 20 dB by {:.0} ms", falls(&low, 20.0));
+    println!(
+        "  body (120-400 Hz) falls 20 dB by {:.0} ms",
+        falls(&low, 20.0)
+    );
     println!(
         "  noise (2-10 kHz) falls 20 dB by {:.0} ms, 40 dB by {:.0} ms",
         falls(&high, 20.0),
@@ -201,7 +215,10 @@ fn report_snare(x: &[f32]) {
     let env = envelope(x);
     let top = env.iter().fold(0.0f32, |m, e| m.max(e.1));
     let later = env.iter().find(|e| e.0 >= 15.0).map_or(0.0, |e| e.1);
-    println!("  crack: its peak {:.1} dB over its level at 15 ms", db(top) - db(later));
+    println!(
+        "  crack: its peak {:.1} dB over its level at 15 ms",
+        db(top) - db(later)
+    );
     println!(
         "  power: {}",
         shares(x, &[(120.0, 400.0), (400.0, 2_000.0), (2_000.0, 10_000.0)])

@@ -120,9 +120,17 @@ impl Growl {
 
     /// Starts (or moves to) the note at `hz`, `vel` 0..1 loud.
     pub fn note(&mut self, hz: f32, vel: f32) {
-        let hz = if hz.is_finite() { hz.clamp(15.0, 2_000.0) } else { 50.0 };
+        let hz = if hz.is_finite() {
+            hz.clamp(15.0, 2_000.0)
+        } else {
+            50.0
+        };
         self.step = hz / self.rate;
-        self.gate = if vel.is_finite() { vel.clamp(0.0, 1.0) } else { 0.0 };
+        self.gate = if vel.is_finite() {
+            vel.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
     }
 
     /// Lets the note go.
@@ -132,7 +140,11 @@ impl Growl {
 
     /// Where the mouth goes: 0 shut, 1 open (it takes a few milliseconds).
     pub fn mouth(&mut self, to: f32) {
-        self.want = if to.is_finite() { to.clamp(0.0, 1.0) } else { 0.0 };
+        self.want = if to.is_finite() {
+            to.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
     }
 
     /// The mouth at once where it is going (before a first note).
@@ -148,7 +160,11 @@ impl Growl {
     pub fn run_parts(&mut self) -> (f32, f32) {
         let p = &self.patch;
         self.mouth += self.glide * (self.want - self.mouth);
-        let c = if self.gate > self.amp { self.rise } else { self.fall };
+        let c = if self.gate > self.amp {
+            self.rise
+        } else {
+            self.fall
+        };
         self.amp += c * (self.gate - self.amp);
         let m = self.mouth;
         self.phase += self.step;

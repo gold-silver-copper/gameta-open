@@ -17,8 +17,8 @@
 //! one note outside the key).
 
 use crate::etudes::{Etude, Refused, map};
-use fx::desk::{Desk, Space, Track};
 use dsp::MasterSettings;
+use fx::desk::{Desk, Space, Track};
 use instruments::node::band::{self, Band};
 use instruments::node::kit::{self, Drum, Kit, Stroke};
 use instruments::node::{Bars, Bow, Choirs, Strings, Struck, Sung, Tone, bowed, struck, sung};
@@ -66,6 +66,12 @@ const TURN: [(&[f32], f32); 4] = [
     (&[53.0, 58.0, 61.0, 65.0], 34.0),
     (&[56.0, 60.0, 61.0, 65.0], 25.0),
     (&[55.0, 58.0, 60.0, 64.0], 24.0),
+];
+
+/// Which of the turn's chords each bar has: the turn three times over,
+/// the break held on the first, then D flat, C, and the tonic.
+const CHORD_OF: [usize; BARS] = [
+    0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 0, 0, 1, 2, 3, 2, 3, 0,
 ];
 
 /// A sung note: where in the phrase (bar, tick), how long (ticks), its pitch.
@@ -195,9 +201,8 @@ const HATS: [Hats; BARS] = [
 
 impl Hats {
     fn hits(self) -> Vec<(usize, f32)> {
-        let eighths = |upto: usize| {
-            (0..upto / 12).map(|i| (12 * i, if i % 2 == 0 { 0.7 } else { 0.5 }))
-        };
+        let eighths =
+            |upto: usize| (0..upto / 12).map(|i| (12 * i, if i % 2 == 0 { 0.7 } else { 0.5 }));
         let run = |from: usize, to: usize, step: usize| {
             let n = (to - from) / step;
             (0..n).map(move |i| (from + i * step, 0.4 + 0.45 * i as f32 / n.max(1) as f32))
@@ -206,9 +211,7 @@ impl Hats {
             Hats::None => Vec::new(),
             Hats::Plain => eighths(BAR).collect(),
             Hats::Roll => eighths(72).chain(run(72, BAR, 3)).collect(),
-            Hats::Trip => eighths(BAR)
-                .chain([(40, 0.45), (44, 0.55)])
-                .collect(),
+            Hats::Trip => eighths(BAR).chain([(40, 0.45), (44, 0.55)]).collect(),
             Hats::Flutter => eighths(84).chain(run(84, BAR, 2)).collect(),
             Hats::Rise => run(48, 72, 6).chain(run(72, BAR, 3)).collect(),
         }
@@ -296,22 +299,8 @@ fn song() -> Result<Song, Refused> {
     desk.track(&mut s, bell.pair(), place(-6.0, -0.3, -6.0, Some(-8.0)));
     desk.track(&mut s, viola.pair(), place(-4.0, 0.35, -7.0, Some(-12.0)));
 
-    // The pads: each bar's chord (the break holds the first), the last
-    // bar the tonic.
-    for bar in 0..BARS {
-        let turn = if bar >= BREAK && bar < AGAIN || bar == END {
-            0
-        } else if bar >= AGAIN {
-            (bar - AGAIN) % 4
-        } else {
-            bar % 4
-        };
-        // (The second verse's last two bars: D flat, C.)
-        let turn = if bar >= AGAIN + 4 && bar < END {
-            bar - AGAIN - 2
-        } else {
-            turn
-        };
+    // The pads: each bar's chord.
+    for (bar, turn) in CHORD_OF.into_iter().enumerate() {
         let Some((chord, _)) = TURN.get(turn) else {
             continue;
         };
@@ -368,18 +357,30 @@ fn song() -> Result<Song, Refused> {
     let short = ticks(6);
     for (bar, tick) in kicks() {
         let v = if tick == 0 { 1.0 } else { 0.85 };
-        s.note(k, Note::new(pos(bar, tick), short, Stroke::of(Drum::Kick)).velocity(v));
+        s.note(
+            k,
+            Note::new(pos(bar, tick), short, Stroke::of(Drum::Kick)).velocity(v),
+        );
     }
     // The clap on three (with a snare under it), from the verse on.
     for bar in VERSE..END {
-        s.note(k, Note::new(pos(bar, 48), short, Stroke::of(Drum::Clap)).velocity(0.95));
+        s.note(
+            k,
+            Note::new(pos(bar, 48), short, Stroke::of(Drum::Clap)).velocity(0.95),
+        );
         if !(BREAK..AGAIN).contains(&bar) {
-            s.note(k, Note::new(pos(bar, 48), short, Stroke::of(Drum::Snare)).velocity(0.6));
+            s.note(
+                k,
+                Note::new(pos(bar, 48), short, Stroke::of(Drum::Snare)).velocity(0.6),
+            );
         }
     }
     for (bar, hats) in HATS.iter().enumerate() {
         for (tick, v) in hats.hits() {
-            s.note(k, Note::new(pos(bar, tick), ticks(2), Stroke::of(Drum::Hat)).velocity(v));
+            s.note(
+                k,
+                Note::new(pos(bar, tick), ticks(2), Stroke::of(Drum::Hat)).velocity(v),
+            );
         }
         // (An open hat before the bar that follows a roll.)
         if matches!(hats, Hats::Trip) {
@@ -387,12 +388,22 @@ fn song() -> Result<Song, Refused> {
             s.note(k, open.velocity(0.5));
         }
     }
-    s.note(k, Note::new(pos(END, 0), short, Stroke::of(Drum::Kick)).velocity(1.0));
+    s.note(
+        k,
+        Note::new(pos(END, 0), short, Stroke::of(Drum::Kick)).velocity(1.0),
+    );
     s.build().map_err(|e| format!("trap: {e:?}"))
 }
 
 /// `phrase` from bar `from`, moved by `by` semitones.
-fn sing(s: &mut SongBuilder, voice: NodeRef<Choirs>, from: usize, phrase: &[Sings], by: f32, v: f32) {
+fn sing(
+    s: &mut SongBuilder,
+    voice: NodeRef<Choirs>,
+    from: usize,
+    phrase: &[Sings],
+    by: f32,
+    v: f32,
+) {
     for (bar, tick, len, pitch) in phrase {
         let n = Note::new(pos(from + bar, *tick), ticks(*len), Sung::at(pitch + by));
         s.note(voice, n.velocity(v));

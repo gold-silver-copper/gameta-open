@@ -388,10 +388,7 @@ fn song() -> Result<Song, Refused> {
     write_kit(&mut s, k, &kicks, &snares, &metal);
 
     // A: the theme and its answer.
-    for (g, first, second) in [
-        (left.0, THEME, ANSWER),
-        (right.0, THEME_LOW, ANSWER_LOW),
-    ] {
+    for (g, first, second) in [(left.0, THEME, ANSWER), (right.0, THEME_LOW, ANSWER_LOW)] {
         let at = tremolo(&mut s, g, 0, first, 0.85);
         tremolo(&mut s, g, at, second, 0.88);
     }

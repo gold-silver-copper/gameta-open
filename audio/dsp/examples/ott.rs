@@ -65,7 +65,10 @@ fn moves(from: f32, to: f32) -> f32 {
         }
     }
     let end = gains.last().copied().unwrap_or(0.0);
-    let last = gains.iter().rposition(|g| (g - end).abs() > 2.0).unwrap_or(0);
+    let last = gains
+        .iter()
+        .rposition(|g| (g - end).abs() > 2.0)
+        .unwrap_or(0);
     last as f32 * 1_000.0 / RATE
 }
 
@@ -84,7 +87,13 @@ fn dull() -> Vec<f32> {
 }
 
 fn top_share(x: &[f32]) -> f32 {
-    let p = band_power(x, RATE, 4096, 1024, &[(2_500.0, 10_000.0), (20.0, 20_000.0)]);
+    let p = band_power(
+        x,
+        RATE,
+        4096,
+        1024,
+        &[(2_500.0, 10_000.0), (20.0, 20_000.0)],
+    );
     match p.as_slice() {
         [top, all] => 10.0 * (top / all.max(1e-12)).max(1e-12).log10(),
         _ => 0.0,
@@ -127,7 +136,10 @@ fn main() -> std::process::ExitCode {
     for hz in [45.0, 500.0, 8_000.0] {
         let levels = [-90.0, -60.0, -48.0, -36.0, -24.0, -18.0, -12.0, 0.0];
         let outs: Vec<(f32, f32)> = levels.iter().map(|l| (*l, settled(1.0, hz, *l))).collect();
-        let row: Vec<String> = outs.iter().map(|(i, o)| format!("{i:.0} -> {o:.1}")).collect();
+        let row: Vec<String> = outs
+            .iter()
+            .map(|(i, o)| format!("{i:.0} -> {o:.1}"))
+            .collect();
         let over = |l: f32| outs.iter().find(|o| o.0 == l).map_or(0.0, |o| o.1);
         println!("depth 1, {hz:.0} Hz, in -> out (dB): {}", row.join(", "));
         println!(
@@ -151,10 +163,19 @@ fn main() -> std::process::ExitCode {
             .map(|i| o.run([0.25 * (TAU * hz * i as f32 / RATE).sin(); 2])[0])
             .collect();
         let tail = y.get(n / 2..).unwrap_or(&y);
-        let p = band_power(tail, RATE, 16_384, 4_096, &[(hz * 0.8, hz * 1.25), (20.0, 20_000.0)]);
+        let p = band_power(
+            tail,
+            RATE,
+            16_384,
+            4_096,
+            &[(hz * 0.8, hz * 1.25), (20.0, 20_000.0)],
+        );
         if let [tone, all] = p.as_slice() {
             let rest = (all - tone).max(1e-12) / tone.max(1e-12);
-            println!("a steady {hz:.0} Hz tone at -12 dB: what is added is {:.0} dB under it", -10.0 * rest.log10());
+            println!(
+                "a steady {hz:.0} Hz tone at -12 dB: what is added is {:.0} dB under it",
+                -10.0 * rest.log10()
+            );
         }
     }
     let x = dull();
