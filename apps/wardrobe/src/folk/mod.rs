@@ -59,9 +59,11 @@ pub mod material;
 pub mod palette;
 pub mod raster;
 
+pub use character::{Character, Face};
+#[cfg(test)]
 pub use character::{
-    Age, BeardStyle, Body, Brow, Character, Cheeks, Ears, EyeColor, EyeShape, EyeSpacing, Eyewear,
-    Face, HairStyle, Jaw, Mark, Mouth, Nose, Skull,
+    Age, BeardStyle, Body, Brow, Cheeks, Ears, EyeColor, EyeShape, EyeSpacing, Eyewear,
+    HairStyle, Jaw, Mark, Mouth, Nose, Skull,
 };
 pub use item::{
     ActionKind, CraftedTool, GarmentKind, Item, ItemKind,
