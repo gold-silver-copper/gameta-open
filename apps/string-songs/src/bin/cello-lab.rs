@@ -15,7 +15,8 @@
 //! sounds), `--scale` (a player's scale after one rehearsal), `--weights`,
 //! `--attacks`, `--spectrum`, `--pizz` (every string plucked, open and
 //! stopped), `--trem` (the bow shaken, and a row of quick written
-//! strokes), `--stac` (short strokes that stop on the string). `--rows` prints every start of `--start`;
+//! strokes), `--stac` (short strokes that stop on the string), `--place`
+//! (the bow near the bridge and over the fingerboard). `--rows` prints every start of `--start`;
 //! `--seed N,M,..` is other instruments of the same size, each in turn.
 //!
 //! `--with` tries a player's figure at other values (`plain`, `place`,
@@ -32,7 +33,7 @@
 
 use std::process::ExitCode;
 
-use dsp::cello::{Ask, Bow, Cellist, Cello, Hand, Pizzicato, STRINGS, Size, Staccato, Stop, Stroke, Tremolo, one_slip, player};
+use dsp::cello::{Ask, Bow, Cellist, Cello, Hand, PONTICELLO, Pizzicato, STRINGS, Size, Staccato, Stop, Stroke, TASTO, Tremolo, one_slip, placed, player};
 
 const RATE: f32 = 88_200.0;
 
@@ -1043,6 +1044,46 @@ fn stac(b: &Bench) {
     println!(" the note drawn, written 0.5 s, sounds {:.0} ms", sounds(&heard));
 }
 
+fn place(b: &Bench) {
+    const SHARES: [f32; 5] = [PONTICELLO, 0.65, 1.0, 1.35, TASTO];
+    println!("17. The bow's place: every open string under a steady stroke at {PONTICELLO} (sul ponticello), 0.65, 1, 1.35 and {TASTO} (sul tasto) of the player's place, the bow as much slower or faster, its weight the same (the share of the string the bow is asked to be at, and is: no nearer the bridge than 3 samples and half its ribbon; where the weight of the note's partials lies in what is heard, Hz; cents from the same string's note at 1; level against it, dB; lettings-go a period)");
+    println!("   string        place  asked    had  centroid Hz  cents  level dB  lettings-go");
+    let (mut bright, mut dull, mut ordered, mut tuned, mut level, mut well) = (0, 0, 0, 0, 0, 0);
+    for string in 0..STRINGS {
+        let hz = b.hz(string, 0.0);
+        let bow = plain(b, string, 0.0);
+        let near = bow.place / b.size.length;
+        let open = b.cello().stop(string, hz);
+        let rows = SHARES.map(|share| {
+            let at = placed(near, share);
+            let mut cello = b.cello();
+            let take = stroke(&mut cello, string, hz, Bow { speed: bow.speed * at / near, place: at * b.size.length, ..bow }, 1.2);
+            let heard = left(&take.heard);
+            let got = pitch(tail(&take.pull, 0.5), hz);
+            (centroid(tail(&heard, 0.5), got), got, rms(tail(&heard, 0.5)), slips_a_period(tail(&take.slips, 0.5), got))
+        });
+        let [pont, _, plain_row, _, tasto] = rows;
+        for (share, row) in SHARES.iter().zip(&rows) {
+            let at = placed(near, *share);
+            let had = (at * open).max(3.0 + 0.5 * b.size.ribbon / b.size.length * open) / open;
+            println!(
+                "   {string} +0 ({hz:6.1})  {share:4.2}  {at:5.3}  {had:5.3}  {:11.0}  {:+5.1}  {:+8.1}  {:11.2}",
+                row.0,
+                cents(row.1, plain_row.1),
+                20.0 * (row.2 / plain_row.2).log10(),
+                row.3,
+            );
+        }
+        bright += usize::from(pont.0 >= 1.25 * plain_row.0);
+        dull += usize::from(tasto.0 <= 0.85 * plain_row.0);
+        ordered += usize::from(rows.iter().zip(rows.iter().skip(1)).all(|(a, c)| a.0 > c.0));
+        tuned += [pont, tasto].iter().filter(|r| cents(r.1, plain_row.1).abs() <= 20.0).count();
+        level += [pont, tasto].iter().filter(|r| (20.0 * (r.2 / plain_row.2).log10()).abs() <= 6.0).count();
+        well += usize::from((tasto.3 - 1.0).abs() <= 0.1);
+    }
+    println!("   of {STRINGS} strings: sul ponticello 1.25 times as bright as plain or more on {bright}; sul tasto 0.85 as bright or less on {dull}; brighter at each step nearer the bridge on {ordered}; within 20 cents of plain {tuned} of {}; within 6 dB of plain {level} of {}; sul tasto well bowed (within 0.1 of one letting-go a period) on {well}", 2 * STRINGS, 2 * STRINGS);
+}
+
 fn bridge(b: &Bench) {
     println!("3. The bridge under the second string: how readily it moves (mm/s a newton)");
     let cello = b.cello();
@@ -1152,7 +1193,7 @@ fn main() -> ExitCode {
         only: after("--only").and_then(|a| a.parse().ok()),
         draws: after("--draws").and_then(|a| a.parse().ok()),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--pizz", "--trem", "--stac", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--pizz", "--trem", "--stac", "--place", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
@@ -1214,6 +1255,7 @@ fn main() -> ExitCode {
                         "--pizz" => pizz(&b, &lab),
                         "--trem" => trem(&b),
                         "--stac" => stac(&b),
+                        "--place" => place(&b),
                         _ => laws(&b),
                     }
                 }

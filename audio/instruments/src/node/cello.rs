@@ -26,8 +26,11 @@
 //! thirteen strokes a second and fewer on low notes; a tremolo written
 //! stroke by stroke is a row of short notes, each bowed the other way to
 //! the last as every note is; or a short stroke that stops on the string,
-//! [`Drawn::staccato`], as short however long it is held). A plucked note
-//! has no warning of its
+//! [`Drawn::staccato`], as short however long it is held), and where the
+//! bow is drawn ([`Drawn::ponticello`] near the bridge, [`Drawn::tasto`]
+//! over the fingerboard: the bow's place and nothing else, where the
+//! `TIMBRE` port moves the place a little and tilts the sound as well). A
+//! plucked note has no warning of its
 //! start, so its string is free a little after it: the time a finger
 //! takes to draw it aside and let go ([`Pizzicato::time`]: a period and a
 //! half of the instrument's lowest string, 8 ms on a violin, 36 ms on a
@@ -49,8 +52,8 @@ use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tilt};
 use super::{Listed, Outs, gain};
 use crate::{Family as Group, Kind as Role};
 use dsp::cello::{
-    Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, Pizzicato, STOPS, STRINGS, Size, Staccato, Stop,
-    Stroke, Tremolo,
+    Ask, Bow, Cellist as DspCellist, Cello as DspCello, Hand, Lies, PONTICELLO, Pizzicato, STOPS,
+    STRINGS, Size, Staccato, Stop, Stroke, TASTO, Tremolo, placed,
 };
 use dsp::{Resampler, Restore};
 use song::{
@@ -154,6 +157,9 @@ pub struct Drawn {
     pub string: Option<u8>,
     /// What the bow hand does: draws the bow, plucks, or shakes the bow.
     pub how: Stroke,
+    /// Where the bow is drawn, as a share of where the player draws a
+    /// plain note (1 plain; [`dsp::cello::Ask::place`]).
+    pub place: f32,
 }
 
 impl Drawn {
@@ -167,6 +173,25 @@ impl Drawn {
             vibrato: 0.0,
             string: None,
             how: Stroke::Drawn,
+            place: 1.0,
+        }
+    }
+
+    /// The bow drawn near the bridge (sul ponticello), slower, with the
+    /// same weight.
+    pub const fn ponticello(self) -> Drawn {
+        Drawn {
+            place: PONTICELLO,
+            ..self
+        }
+    }
+
+    /// The bow drawn out over the fingerboard (sul tasto), faster, with
+    /// the same weight.
+    pub const fn tasto(self) -> Drawn {
+        Drawn {
+            place: TASTO,
+            ..self
         }
     }
 
@@ -309,6 +334,8 @@ impl Listed for Cello {
             ("pizzicato", d.pizzicato()),
             ("tremolo", d.tremolo()),
             ("staccato", d.staccato()),
+            ("ponticello", d.ponticello()),
+            ("tasto", d.tasto()),
         ]
     }
 
@@ -345,6 +372,7 @@ struct ActiveNote {
     accent: f32,
     vibrato: f32,
     how: Stroke,
+    place: f32,
     held_secs: f32,
     bite_secs: f32,
 }
@@ -567,19 +595,31 @@ impl CelloNode {
             self.bow_angle = size.on(string as f32);
         }
         let held_secs = elapsed as f32 / self.rate.max(1.0);
-        let bite_secs = if slurred || plucked || elapsed > 0 { 0.0 } else { 0.06 };
+        let bite_secs = if slurred || plucked || elapsed > 0 {
+            0.0
+        } else {
+            0.06
+        };
         let vel = velocity.clamp(0.05, 1.25);
         if plucked && elapsed == 0 {
             // (As loud as a bowed note of its velocity is, an accent 3 dB
             // more.)
             let loud = 20.0 * (0.28 + 0.72 * vel).log10() + 3.0 * hit.accent.clamp(0.0, 2.0);
-            let sounding = if stopped { 2f32.powf(-(pitch_now - open) / 12.0) } else { 1.0 };
-            self.pluck = Some((Pizzicato::of(size, string, sounding, loud, Pizzicato::time(size)), 0.0));
+            let sounding = if stopped {
+                2f32.powf(-(pitch_now - open) / 12.0)
+            } else {
+                1.0
+            };
+            self.pluck = Some((
+                Pizzicato::of(size, string, sounding, loud, Pizzicato::time(size)),
+                0.0,
+            ));
         }
         // (A shaken bow comes down near its tip, where it is in the air;
         // on the string already, it is shaken where it is.)
         if !shaking {
-            self.shake = (hit.how == Stroke::Shaken).then(|| (Tremolo::of(dsp::hz(pitch_now)), held_secs));
+            self.shake =
+                (hit.how == Stroke::Shaken).then(|| (Tremolo::of(dsp::hz(pitch_now)), held_secs));
             if self.shake.is_some() && self.bow_force == 0.0 {
                 self.bow_along = Tremolo::along(size);
             }
@@ -594,6 +634,11 @@ impl CelloNode {
             accent: hit.accent.clamp(0.0, 2.0),
             vibrato: hit.vibrato.clamp(0.0, 2.0),
             how: hit.how,
+            place: if hit.place.is_finite() {
+                hit.place.clamp(0.1, 4.0)
+            } else {
+                1.0
+            },
             held_secs,
             bite_secs,
         });
@@ -608,70 +653,72 @@ impl CelloNode {
         // (A short stroke's bow has gone its time and stops on the string.)
         let mut halts = false;
         // Compute target bow & finger state from current active note.
-        let (target_speed, target_force, target_place, target_angle) =
-            if let Some(mut note) = self.active {
-                note.held_secs += dt;
-                note.bite_secs = (note.bite_secs - dt).max(0.0);
-                let s = note.string;
-                let z = self.cello.z(s);
-                let open = size.midi(s);
-                // Scale velocity gently so soft notes still maintain clean Helmholtz slip.
-                let dyn_gain = 0.28 + 0.72 * note.vel.clamp(0.0, 1.2);
-                let drive = how.plain * dyn_gain * (how.even / z).sqrt();
-                let timbre_shift = 1.0 - 0.35 * self.expr_timbre;
-                let near = (how.place * dyn_gain.powf(-0.35) * timbre_shift).clamp(0.045, 0.20);
-                let v = drive * near;
-                let pitch_now = note.pitch + self.expr_pitch;
-                let sounding = if pitch_now <= open + 0.02 {
-                    1.0
-                } else {
-                    2f32.powf(-(pitch_now - open) / 12.0)
-                };
-                let base_press =
-                    how.weight * note.tone * self.expr_force * z * v * sounding / near;
-                let bite_mul = if note.bite_secs > 0.0 {
-                    let frac = (note.bite_secs / 0.06).clamp(0.0, 1.0);
-                    1.0 + frac * ((how.bite - 1.0) + 0.3 * note.accent)
-                } else {
-                    1.0
-                };
-                // Vibrato: grows smoothly once held past 45 ms.
-                self.vib_phase = (self.vib_phase + how.rock * dt).fract();
-                let vib_amt = note.vibrato * self.expr_vib;
-                let vib_cents = if vib_amt > 0.0 && note.held_secs > 0.045 {
-                    let grown = ((note.held_secs - 0.045) / 0.14).clamp(0.0, 1.0);
-                    how.wide * vib_amt * grown * (std::f32::consts::TAU * self.vib_phase).sin()
-                } else {
-                    0.0
-                };
-                let eff_pitch = pitch_now + vib_cents / 100.0;
-                if eff_pitch > open + 0.02 {
-                    let stop_len = self.cello.stop(s, dsp::hz(eff_pitch));
-                    if let Some(f) = self.fingers.get_mut(s).and_then(|sl| sl.get_mut(note.slot)) {
-                        f.target_at = stop_len;
-                        f.target_firm = 1.0;
-                    }
-                } else if let Some(f) = self.fingers.get_mut(s).and_then(|sl| sl.get_mut(note.slot))
-                {
-                    f.target_firm = 0.0;
-                }
-                self.active = Some(note);
-                halts = note.how == Stroke::Short
-                    && note.held_secs >= Staccato::of(dsp::hz(pitch_now), f32::MAX).goes;
-                if note.how == Stroke::Plucked {
-                    // (No bow: it is off the strings, where it was.)
-                    (0.0, 0.0, self.bow_place, self.bow_angle)
-                } else {
-                    (
-                        if halts { 0.0 } else { self.bow_dir * v },
-                        base_press * bite_mul,
-                        near * size.length,
-                        size.on(s as f32),
-                    )
-                }
+        let (target_speed, target_force, target_place, target_angle) = if let Some(mut note) =
+            self.active
+        {
+            note.held_secs += dt;
+            note.bite_secs = (note.bite_secs - dt).max(0.0);
+            let s = note.string;
+            let z = self.cello.z(s);
+            let open = size.midi(s);
+            // Scale velocity gently so soft notes still maintain clean Helmholtz slip.
+            let dyn_gain = 0.28 + 0.72 * note.vel.clamp(0.0, 1.2);
+            let drive = how.plain * dyn_gain * (how.even / z).sqrt();
+            let timbre_shift = 1.0 - 0.35 * self.expr_timbre;
+            let near = placed(
+                (how.place * dyn_gain.powf(-0.35) * timbre_shift).clamp(0.045, 0.20),
+                note.place,
+            );
+            let v = drive * near;
+            let pitch_now = note.pitch + self.expr_pitch;
+            let sounding = if pitch_now <= open + 0.02 {
+                1.0
             } else {
-                (0.0, 0.0, self.bow_place, self.bow_angle)
+                2f32.powf(-(pitch_now - open) / 12.0)
             };
+            let base_press = how.weight * note.tone * self.expr_force * z * v * sounding / near;
+            let bite_mul = if note.bite_secs > 0.0 {
+                let frac = (note.bite_secs / 0.06).clamp(0.0, 1.0);
+                1.0 + frac * ((how.bite - 1.0) + 0.3 * note.accent)
+            } else {
+                1.0
+            };
+            // Vibrato: grows smoothly once held past 45 ms.
+            self.vib_phase = (self.vib_phase + how.rock * dt).fract();
+            let vib_amt = note.vibrato * self.expr_vib;
+            let vib_cents = if vib_amt > 0.0 && note.held_secs > 0.045 {
+                let grown = ((note.held_secs - 0.045) / 0.14).clamp(0.0, 1.0);
+                how.wide * vib_amt * grown * (std::f32::consts::TAU * self.vib_phase).sin()
+            } else {
+                0.0
+            };
+            let eff_pitch = pitch_now + vib_cents / 100.0;
+            if eff_pitch > open + 0.02 {
+                let stop_len = self.cello.stop(s, dsp::hz(eff_pitch));
+                if let Some(f) = self.fingers.get_mut(s).and_then(|sl| sl.get_mut(note.slot)) {
+                    f.target_at = stop_len;
+                    f.target_firm = 1.0;
+                }
+            } else if let Some(f) = self.fingers.get_mut(s).and_then(|sl| sl.get_mut(note.slot)) {
+                f.target_firm = 0.0;
+            }
+            self.active = Some(note);
+            halts = note.how == Stroke::Short
+                && note.held_secs >= Staccato::of(dsp::hz(pitch_now), f32::MAX).goes;
+            if note.how == Stroke::Plucked {
+                // (No bow: it is off the strings, where it was.)
+                (0.0, 0.0, self.bow_place, self.bow_angle)
+            } else {
+                (
+                    if halts { 0.0 } else { self.bow_dir * v },
+                    base_press * bite_mul,
+                    near * size.length,
+                    size.on(s as f32),
+                )
+            }
+        } else {
+            (0.0, 0.0, self.bow_place, self.bow_angle)
+        };
 
         // Smooth continuous bow actuators (no step discontinuities).
         let speed_tau = if halts {
@@ -1000,9 +1047,8 @@ impl Node for CellistNode {
                 self.tilt.run(raw)
             };
             if !self.settled {
-                let quiet = l.abs() < SETTLE_LEVEL
-                    && r.abs() < SETTLE_LEVEL
-                    && self.cellist.quiet();
+                let quiet =
+                    l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.cellist.quiet();
                 self.silent = if quiet {
                     self.silent.saturating_add(1)
                 } else {

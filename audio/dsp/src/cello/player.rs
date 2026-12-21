@@ -106,7 +106,8 @@ impl Pizzicato {
         // let go, which a hand allows for. (The finger's speed swells and
         // falls over the draw: half its most, on average.)
         let z = size.z(string);
-        let spring = 2.0 * size.length * size.hz(string) * z * (1.0 / place + 1.0 / (sounding - place));
+        let spring =
+            2.0 * size.length * size.hz(string) * z * (1.0 / place + 1.0 / (sounding - place));
         let slides = 2.0 * FIRM * z / spring;
         let draws = draws.max(1e-3);
         Pizzicato {
@@ -129,7 +130,11 @@ impl Pizzicato {
     /// The finger, `t` seconds after it first touches the string.
     pub fn finger(&self, t: f32) -> Finger {
         let held = LAYS + self.draws;
-        let firm = if t < held { t / LAYS } else { 1.0 - (t - held) / self.lets.max(1e-5) };
+        let firm = if t < held {
+            t / LAYS
+        } else {
+            1.0 - (t - held) / self.lets.max(1e-5)
+        };
         let s = ((t - LAYS) / self.draws).clamp(0.0, 1.0);
         let swell = (std::f32::consts::PI * s).sin();
         Finger {
@@ -227,7 +232,10 @@ impl Staccato {
     /// it is all stroke).
     pub fn of(hz: f32, len: f32) -> Staccato {
         Staccato {
-            goes: (GOES.0 / hz.max(20.0)).max(GOES.1).min(len - HALTS).max(0.02),
+            goes: (GOES.0 / hz.max(20.0))
+                .max(GOES.1)
+                .min(len - HALTS)
+                .max(0.02),
             halts: HALTS,
         }
     }
@@ -262,6 +270,12 @@ pub struct Ask {
     pub string: Option<u8>,
     /// What the bow hand does for it.
     pub how: Stroke,
+    /// Where the bow is drawn, as a share of where the player draws a
+    /// plain note: 1 plain; under it nearer the bridge (sul ponticello,
+    /// [`PONTICELLO`]); over it out over the fingerboard (sul tasto,
+    /// [`TASTO`]). The bow goes as much slower or faster, as an arm's
+    /// does for the same loudness; its weight is the same.
+    pub place: f32,
 }
 
 impl Ask {
@@ -277,7 +291,27 @@ impl Ask {
             vibrato: 0.0,
             string: None,
             how: Stroke::Drawn,
+            place: 1.0,
         }
+    }
+}
+
+/// Where a bow is drawn sul ponticello and sul tasto, as shares of where
+/// the player draws a plain note ([`Ask::place`]): about 4 and 19
+/// hundredths of the string for a player whose plain place is 10.5. And
+/// how near the bridge and how far from it a bow so placed may be, as
+/// shares of the string.
+pub const PONTICELLO: f32 = 0.4;
+pub const TASTO: f32 = 1.8;
+const PLACED: (f32, f32) = (0.02, 0.25);
+
+/// The place of a bow that would be drawn at `near` of the string,
+/// placed `place` of that ([`Ask::place`]). (1 is `near` itself.)
+pub fn placed(near: f32, place: f32) -> f32 {
+    if !place.is_finite() {
+        near
+    } else {
+        (near * place).clamp(PLACED.0, PLACED.1)
     }
 }
 
@@ -333,14 +367,19 @@ impl Ear {
 
     fn at(&self, string: usize, over: f32) -> f32 {
         let k = over.round().clamp(0.0, (Ear::PLACES - 1) as f32) as usize;
-        (self.off.get(string).and_then(|s| s.get(k))).copied().unwrap_or(0.0)
+        (self.off.get(string).and_then(|s| s.get(k)))
+            .copied()
+            .unwrap_or(0.0)
     }
 }
 
 /// How far `x` is from `hz` (cents; within 70 either way), by the lag at
 /// which it is most like itself. None where it is too short to say.
 fn cents_off(x: &[f32], rate: f32, hz: f32) -> Option<f32> {
-    let (lo, hi) = ((rate / (hz * 1.041)) as usize, (rate / (hz / 1.041)) as usize + 1);
+    let (lo, hi) = (
+        (rate / (hz * 1.041)) as usize,
+        (rate / (hz / 1.041)) as usize + 1,
+    );
     if lo < 2 || x.len() < 3 * hi {
         return None;
     }
@@ -348,7 +387,11 @@ fn cents_off(x: &[f32], rate: f32, hz: f32) -> Option<f32> {
     let best = (lo..=hi).max_by(|a, b| like(*a).total_cmp(&like(*b)))?;
     let (a, b, c) = (like(best - 1), like(best), like(best + 1));
     let bend = a - 2.0 * b + c;
-    let frac = if bend < 0.0 { 0.5 * (a - c) / bend } else { 0.0 };
+    let frac = if bend < 0.0 {
+        0.5 * (a - c) / bend
+    } else {
+        0.0
+    };
     Some(1200.0 * (rate / (best as f32 + frac.clamp(-1.0, 1.0)) / hz).log2())
 }
 
@@ -522,7 +565,11 @@ fn ways(ask: &Ask, size: &Size) -> Vec<(Lies, f32)> {
                 + hard
                 + if finger == 4 { 0.08 } else { 0.0 }
                 + if hand > high { 1.5 } else { 0.0 }
-                + if hand < i32::from(hand_of.low) { 0.3 } else { 0.0 };
+                + if hand < i32::from(hand_of.low) {
+                    0.3
+                } else {
+                    0.0
+                };
             let lies = Lies {
                 string: s as u8,
                 finger,
@@ -574,14 +621,18 @@ pub fn fingering_of(size: &Size, asks: &[Ask]) -> Vec<Lies> {
     let shift = size.player.shift;
     let mut table: Vec<Vec<(Lies, f32, usize)>> = Vec::with_capacity(asks.len());
     for (i, ask) in asks.iter().enumerate() {
-        let before = i.checked_sub(1).and_then(|j| Some((table.get(j)?, asks.get(j)?)));
+        let before = i
+            .checked_sub(1)
+            .and_then(|j| Some((table.get(j)?, asks.get(j)?)));
         let row = (ways(ask, size).into_iter())
             .map(|(lies, own)| match before {
                 None => (lies, own, 0),
                 Some((prev, was)) => {
                     let gap = ask.at - was.at;
                     let best = (prev.iter().enumerate())
-                        .map(|(k, (from, cost, _))| (k, cost + step(from, &lies, ask.slur, gap, shift)))
+                        .map(|(k, (from, cost, _))| {
+                            (k, cost + step(from, &lies, ask.slur, gap, shift))
+                        })
                         .min_by(|a, b| a.1.total_cmp(&b.1))
                         .unwrap_or((0, 0.0));
                     (lies, own + best.1, best.0)
@@ -593,7 +644,10 @@ pub fn fingering_of(size: &Size, asks: &[Ask]) -> Vec<Lies> {
     let mut lies = Vec::with_capacity(asks.len());
     let mut k = (table.last())
         .and_then(|row| {
-            let best = row.iter().enumerate().min_by(|a, b| a.1.1.total_cmp(&b.1.1));
+            let best = row
+                .iter()
+                .enumerate()
+                .min_by(|a, b| a.1.1.total_cmp(&b.1.1));
             best.map(|(k, _)| k)
         })
         .unwrap_or(0);
@@ -667,7 +721,10 @@ impl Cellist {
                     // (What is learned is where the bow puts a note: a
                     // plucked one teaches nothing of that.)
                     if a.how != Stroke::Plucked
-                        && let (Some(c), Some(h)) = (cents_off(&pull, rate, crate::hz(a.pitch)), heard.get_mut(key))
+                        && let (Some(c), Some(h)) = (
+                            cents_off(&pull, rate, crate::hz(a.pitch)),
+                            heard.get_mut(key),
+                        )
                     {
                         h.push(c - missed);
                     }
@@ -684,7 +741,11 @@ impl Cellist {
             for (key, h) in heard.iter_mut().enumerate().filter(|h| !h.1.is_empty()) {
                 h.sort_by(f32::total_cmp);
                 let middle = h.get(h.len() / 2).copied().unwrap_or(0.0);
-                if let Some(o) = ear.off.get_mut(key / Ear::PLACES).and_then(|s| s.get_mut(key % Ear::PLACES)) {
+                if let Some(o) = ear
+                    .off
+                    .get_mut(key / Ear::PLACES)
+                    .and_then(|s| s.get_mut(key % Ear::PLACES))
+                {
                     *o = (*o + 0.9 * middle).clamp(-80.0, 80.0);
                 }
             }
@@ -734,10 +795,16 @@ impl Cellist {
             // the bow goes the way it would have gone.)
             let plucked = ask.how == Stroke::Plucked;
             // (A shaken note is by itself too: its strokes are its own.)
-            let shaken = (ask.how == Stroke::Shaken).then(|| Tremolo::lasting(crate::hz(ask.pitch), ask.len as f32));
-            let short = (ask.how == Stroke::Short).then(|| Staccato::of(crate::hz(ask.pitch), ask.len as f32));
+            let shaken = (ask.how == Stroke::Shaken)
+                .then(|| Tremolo::lasting(crate::hz(ask.pitch), ask.len as f32));
+            let short = (ask.how == Stroke::Short)
+                .then(|| Staccato::of(crate::hz(ask.pitch), ask.len as f32));
             let mut n = 1;
-            while ask.how == Stroke::Drawn && asks.get(i + n).is_some_and(|a| a.slur && a.how == Stroke::Drawn) {
+            while ask.how == Stroke::Drawn
+                && asks
+                    .get(i + n)
+                    .is_some_and(|a| a.slur && a.how == Stroke::Drawn)
+            {
                 n += 1;
             }
             let stroke = asks.get(i..i + n).unwrap_or(&[]);
@@ -753,7 +820,10 @@ impl Cellist {
                     // (A heavier string gives more for the same bow: the
                     // arm evens them half way.)
                     let drive = how.plain * 10f32.powf(a.loud / 20.0) * (how.even / z).sqrt();
-                    let near = (how.place * 10f32.powf(-a.loud / 45.0)).clamp(0.05, 0.17);
+                    let near = placed(
+                        (how.place * 10f32.powf(-a.loud / 45.0)).clamp(0.05, 0.17),
+                        a.place,
+                    );
                     (drive * near, near)
                 })
                 .collect();
@@ -761,19 +831,35 @@ impl Cellist {
             // bow is slowed (and brought nearer the bridge, to be as loud)
             // where it would run out, and steered toward its middle.
             // (A shaken bow spends a stroke of its tremolo, and comes back.)
-            let lasts = |a: &Ask| shaken.map_or(short.map_or(a.len, |s| f64::from(s.moves())), |t| f64::from(t.stroke));
+            let lasts = |a: &Ask| {
+                shaken.map_or(short.map_or(a.len, |s| f64::from(s.moves())), |t| {
+                    f64::from(t.stroke)
+                })
+            };
             let spends = |a: &Ask| lasts(a) as f32;
-            let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * spends(a)).sum();
-            let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
+            let spend: f32 = (stroke.iter().zip(&wants))
+                .map(|(a, w)| w.0 * spends(a))
+                .sum();
+            let room = if way > 0.0 {
+                how.hair - how.ends - along
+            } else {
+                along - how.ends
+            };
             let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
             let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
-            let fit = (steer).min(room.max(0.02) / spend.max(1e-6)).clamp(0.2, 1.4);
+            let fit = (steer)
+                .min(room.max(0.02) / spend.max(1e-6))
+                .clamp(0.2, 1.4);
             let mut t_bow = along;
             for (k, ((a, l), (v, near))) in stroke.iter().zip(where_).zip(&wants).enumerate() {
                 let s = usize::from(l.string);
                 let z = cello.z(s);
                 let v = v * fit;
-                let near = (near * fit).clamp(0.04, 0.2);
+                let near = if a.place == 1.0 {
+                    (near * fit).clamp(0.04, 0.2)
+                } else {
+                    (near * fit).clamp(PLACED.0, PLACED.1)
+                };
                 let sounding = if l.finger == 0 {
                     1.0
                 } else {
@@ -787,7 +873,8 @@ impl Cellist {
                     // (The string is drawn aside in half the time since
                     // the note before at most, and is free as the note
                     // starts.)
-                    let since = (i.checked_sub(1).and_then(|j| asks.get(j))).map_or(on, |b| on - b.at);
+                    let since =
+                        (i.checked_sub(1).and_then(|j| asks.get(j))).map_or(on, |b| on - b.at);
                     let draws = Pizzicato::time(size).min(0.5 * since as f32).max(0.004);
                     let pluck = Pizzicato::of(size, s, sounding, a.loud, draws);
                     ahead += f64::from(pluck.takes());
@@ -810,10 +897,14 @@ impl Cellist {
                             .max(0.03)
                             .min((0.7 * lasts(a)).max(1e-4));
                         // (After a shaken note: its last stroke.)
-                        let before = asks.get((i + k).wrapping_sub(1)).map_or(a.len, |b| match b.how {
-                            Stroke::Shaken => f64::from(Tremolo::lasting(crate::hz(b.pitch), b.len as f32).stroke),
-                            _ => b.len,
-                        });
+                        let before =
+                            asks.get((i + k).wrapping_sub(1))
+                                .map_or(a.len, |b| match b.how {
+                                    Stroke::Shaken => f64::from(
+                                        Tremolo::lasting(crate::hz(b.pitch), b.len as f32).stroke,
+                                    ),
+                                    _ => b.len,
+                                });
                         let lead = rise.min(0.25 * before);
                         speed.key(on - lead, 0.0, lead);
                         speed.key(on, way * v, rise);
@@ -835,7 +926,11 @@ impl Cellist {
                     let turn = f64::from(shake.turn());
                     for j in 1..shake.strokes(a.len as f32) {
                         way = -way;
-                        speed.key(on + j as f64 * f64::from(shake.stroke) - 0.5 * turn, way * v, turn);
+                        speed.key(
+                            on + j as f64 * f64::from(shake.stroke) - 0.5 * turn,
+                            way * v,
+                            turn,
+                        );
                     }
                     place.key(on - 0.05, near * size.length, 0.12);
                 } else if let Some(brief) = short {
@@ -849,7 +944,11 @@ impl Cellist {
                     t_bow += way * v * a.len as f32;
                 }
                 // The lean: to this note's string, ahead of it.
-                let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
+                let was = if k == 0 {
+                    i.checked_sub(1)
+                } else {
+                    Some(i + k - 1)
+                };
                 let from = was.and_then(|j| lies.get(j)).map_or(l.string, |p| p.string);
                 let far = (i32::from(from) - i32::from(l.string)).abs();
                 if far > 0 || i + k == 0 {
@@ -1005,10 +1104,12 @@ impl Cellist {
     /// The plucking finger at `t` seconds: on the string for the
     /// pizzicato that is under way, off it between them.
     fn pluck(&mut self, t: f64) -> Finger {
-        while (self.plucks.get(self.plucking)).is_some_and(|(at, p)| at + f64::from(p.takes()) <= t) {
+        while (self.plucks.get(self.plucking)).is_some_and(|(at, p)| at + f64::from(p.takes()) <= t)
+        {
             self.plucking += 1;
         }
-        (self.plucks.get(self.plucking).filter(|p| p.0 <= t)).map_or(Finger::OFF, |(at, p)| p.finger((t - at) as f32))
+        (self.plucks.get(self.plucking).filter(|p| p.0 <= t))
+            .map_or(Finger::OFF, |(at, p)| p.finger((t - at) as f32))
     }
 
     /// Two consecutive oversampled steps sharing one control-rate bow/hand evaluation.
@@ -1035,7 +1136,11 @@ impl Cellist {
         while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
             self.rocking += 1;
         }
-        let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
+        let rock = self
+            .rocked
+            .get(self.rocking)
+            .copied()
+            .filter(|r| r.from <= t);
         let mut hand = Hand::OFF;
         for (s, (slots, stops)) in self.slots.iter_mut().zip(&mut hand.stops).enumerate() {
             for (k, (slot, stop)) in slots.iter_mut().zip(stops).enumerate() {
@@ -1084,7 +1189,11 @@ impl Cellist {
         while self.rocked.get(self.rocking).is_some_and(|r| r.to <= t) {
             self.rocking += 1;
         }
-        let rock = self.rocked.get(self.rocking).copied().filter(|r| r.from <= t);
+        let rock = self
+            .rocked
+            .get(self.rocking)
+            .copied()
+            .filter(|r| r.from <= t);
         let mut hand = Hand::OFF;
         for (s, (slots, stops)) in self.slots.iter_mut().zip(&mut hand.stops).enumerate() {
             for (k, (slot, stop)) in slots.iter_mut().zip(stops).enumerate() {

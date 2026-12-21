@@ -7,7 +7,7 @@
 //! --laws --seed 1,2,4`, run 50480405913).
 
 use super::*;
-use crate::cello::{Ask, Bow, Cellist, Cello, Finger, Hand, Pizzicato, STRINGS, Size, Staccato, Stop, Stroke, Tremolo, one_slip, player};
+use crate::cello::{Ask, Bow, Cellist, Cello, Finger, Hand, PONTICELLO, Pizzicato, TASTO, placed, STRINGS, Size, Staccato, Stop, Stroke, Tremolo, one_slip, player};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
@@ -820,6 +820,56 @@ fn a_short_stroke_stops_on_the_string_and_the_still_hair_stops_its_sound(of: &Of
     }
 }
 
+/// Where the bow is drawn is the bow's place and its speed, nothing
+/// else. A note asked sul ponticello is played with the bow nearer the
+/// bridge than the same note plain, one asked sul tasto further from it,
+/// the bow as much slower or faster and its weight the same within a
+/// tenth (the arm's unsteadiness apart); all three are the same note, within 30 cents
+/// of one another. (The third string a tone up, a second long.)
+fn a_bow_drawn_near_the_bridge_or_over_the_fingerboard_is_the_same_bow_elsewhere(of: &Of) {
+    let size = &of.size;
+    assert_eq!(placed(0.1, 1.0), 0.1);
+    assert!(placed(0.1, PONTICELLO) < 0.1 && placed(0.1, TASTO) > 0.1);
+    let (string, at, len) = (2usize, 0.3f64, 1.0f64);
+    let hz = crate::hz(size.midi(string) + 2.0);
+    for seed in SEEDS {
+        let play = |place| {
+            let ask = Ask {
+                place,
+                string: Some(string as u8),
+                ..Ask::new(at, len, size.midi(string) + 2.0)
+            };
+            let mut cellist = Cellist::of(size, R, seed, &[ask]);
+            let frames = ((at + len) * f64::from(R)) as usize;
+            let mut pull = Vec::with_capacity(frames);
+            let (mut bow, mut n) = ([0.0f64; 3], 0.0f64);
+            for i in 0..frames {
+                assert!(cellist.run().into_iter().all(f32::is_finite));
+                pull.push(cellist.cello().felt(string).2);
+                let t = i as f64 / f64::from(R);
+                if t > at + 0.4 && t < at + 0.9 {
+                    let b = cellist.bow();
+                    for (sum, v) in bow.iter_mut().zip([b.place, b.speed.abs(), b.force]) {
+                        *sum += f64::from(v);
+                    }
+                    n += 1.0;
+                }
+            }
+            let note = pitch(&pull[((at + 0.4) * f64::from(R)) as usize..((at + 0.9) * f64::from(R)) as usize], hz);
+            (bow.map(|v| (v / n) as f32), note)
+        };
+        let ([place, speed, force], plain) = play(1.0);
+        for (name, ratio) in [("ponticello", PONTICELLO), ("tasto", TASTO)] {
+            let ([p, v, f], played) = play(ratio);
+            let nearer = name == "ponticello";
+            assert!((p < 0.8 * place) == nearer && (p > 1.25 * place) != nearer, "seed {seed}, {name}: the bow at {p} m, plain {place}");
+            assert!(((v / speed) / (p / place) - 1.0).abs() < 0.1, "seed {seed}, {name}: speed {v} for {speed}, place {p} for {place}");
+            assert!((f / force - 1.0).abs() < 0.1, "seed {seed}, {name}: weight {f} for {force}");
+            assert!(cents(played, plain).abs() < 30.0, "seed {seed}, {name}: {played} Hz, plain {plain}");
+        }
+    }
+}
+
 /// Every law, on every size: a module a size, a test a law.
 macro_rules! family {
     ($($name:ident: $of:expr, [$($law:ident),* $(,)?];)*) => {
@@ -849,6 +899,7 @@ macro_rules! laws {
                 a_shaken_bow_goes_back_and_forth_with_its_weight_on_the_string,
                 a_row_of_short_notes_is_bowed_each_the_other_way,
                 a_short_stroke_stops_on_the_string_and_the_still_hair_stops_its_sound,
+                a_bow_drawn_near_the_bridge_or_over_the_fingerboard_is_the_same_bow_elsewhere,
             ];)*
         }
     };

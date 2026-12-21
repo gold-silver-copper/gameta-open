@@ -5,7 +5,7 @@
 //! the numbers `cello-lab` prints.
 //!
 //! ```text
-//! gestures pizzicato|tremolo|staccato [OUT.wav] [--play]
+//! gestures pizzicato|tremolo|staccato|place [OUT.wav] [--play]
 //! ```
 //!
 //! `pizzicato`: three bars a size at 90 bpm. The four open strings, low
@@ -23,13 +23,20 @@
 //! stopped notes up the three upper strings, short; then one note
 //! written an eighth and the same written a quarter, both short; the
 //! same drawn for a quarter, to compare; and short again, accented.
+//!
+//! `place`: three bars a size at 90 bpm, eight notes of 0.8 s. A note of
+//! the third string drawn plain, near the bridge (sul ponticello), over
+//! the fingerboard (sul tasto); the same note plain with the `TIMBRE`
+//! port at 1, and at -1 (the port moves the bow less far and tilts the
+//! sound as well); then the lowest string open, plain, sul ponticello,
+//! sul tasto.
 
 use std::process::ExitCode;
 
 use dsp::MasterSettings;
 use fx::desk::{Desk, Space, Track};
 use instruments::node::{Cello, Drawn, cello};
-use song::{Note, Song, SongBuilder};
+use song::{Curve, Note, Song, SongBuilder};
 use string_songs::{GRID, finish, seconds, sixteenths, tempo};
 
 /// A small room: a second of tail.
@@ -65,6 +72,18 @@ const PIZZICATO: &[Step] = &[
     (36, 4, 2, 2.0, 1.0),
     (40, 4, 0, 0.0, 0.3),
     (44, 4, 0, 0.0, 1.0),
+];
+
+/// Three bars of long notes, the bow in other places.
+const PLACE: &[Step] = &[
+    (0, 5, 2, 2.0, 0.7),
+    (6, 5, 2, 2.0, 0.7),
+    (12, 5, 2, 2.0, 0.7),
+    (18, 5, 2, 2.0, 0.7),
+    (24, 5, 2, 2.0, 0.7),
+    (30, 5, 0, 0.0, 0.7),
+    (36, 5, 0, 0.0, 0.7),
+    (42, 5, 0, 0.0, 0.7),
 ];
 
 /// Three bars of short strokes, and one drawn note.
@@ -115,13 +134,15 @@ const TREMOLO: &[Step] = &[
 /// A phrase: its notes; how many bars a size takes of it, at how many
 /// thousandths of a beat a minute; what its note of each place in it is
 /// played as; and each size's level on the desk (dB: what brings the
-/// four about level with one another).
+/// four about level with one another); and where its note of each place
+/// has the node's `TIMBRE` port (0: where it is).
 struct Phrase {
     steps: &'static [Step],
     bars: usize,
     mbpm: u32,
     how: fn(usize, Drawn) -> Drawn,
     levels: [f32; 4],
+    timbre: fn(usize) -> f32,
 }
 
 /// The phrase called `name`.
@@ -133,6 +154,7 @@ fn phrase(name: &str) -> Option<Phrase> {
             mbpm: 90_000,
             how: |_, hit| hit.pizzicato(),
             levels: [-9.0, 4.0, -5.0, -4.0],
+            timbre: |_| 0.0,
         }),
         "tremolo" => Some(Phrase {
             steps: TREMOLO,
@@ -140,6 +162,7 @@ fn phrase(name: &str) -> Option<Phrase> {
             mbpm: 170_000,
             how: |place, hit| if place < 4 { hit.tremolo() } else { hit },
             levels: [2.0, 10.0, -2.5, 0.0],
+            timbre: |_| 0.0,
         }),
         "staccato" => Some(Phrase {
             steps: STACCATO,
@@ -147,6 +170,23 @@ fn phrase(name: &str) -> Option<Phrase> {
             mbpm: 90_000,
             how: |place, hit| if place == 14 { hit } else { hit.staccato() },
             levels: [2.0, 10.0, -2.5, 0.0],
+            timbre: |_| 0.0,
+        }),
+        "place" => Some(Phrase {
+            steps: PLACE,
+            bars: 3,
+            mbpm: 90_000,
+            how: |place, hit| match place {
+                1 | 6 => hit.ponticello(),
+                2 | 7 => hit.tasto(),
+                _ => hit,
+            },
+            levels: [2.0, 10.0, -2.5, 0.0],
+            timbre: |place| match place {
+                3 => 1.0,
+                4 => -1.0,
+                _ => 0.0,
+            },
         }),
         _ => None,
     }
@@ -160,7 +200,8 @@ fn song(name: &str) -> Result<(Song, f64), String> {
         mbpm,
         how,
         levels,
-    } = phrase(name).ok_or_else(|| format!("{name}: pizzicato, tremolo or staccato"))?;
+        timbre,
+    } = phrase(name).ok_or_else(|| format!("{name}: pizzicato, tremolo, staccato or place"))?;
     let mut s = SongBuilder::new(tempo(mbpm)?);
     // (A master that presses nothing: what is soft stays soft.)
     let plain = MasterSettings {
@@ -181,7 +222,16 @@ fn song(name: &str) -> Result<(Song, f64), String> {
             let accent = if loud >= 1.0 { 1.0 } else { 0.0 };
             let pitch = preset.size.midi(usize::from(string)) + up;
             let hit = how(place, Drawn::at(pitch).on(string).accent(accent));
-            s.note(player, Note::new(at, sixteenths(len), hit).velocity(loud));
+            let note = Note::new(at, sixteenths(len), hit).velocity(loud);
+            let port = timbre(place);
+            s.note(
+                player,
+                if port == 0.0 {
+                    note
+                } else {
+                    note.curve(Cello::TIMBRE, Curve::constant(port))
+                },
+            );
         }
     }
     let song = s.build().map_err(|e| format!("{e:?}"))?;
