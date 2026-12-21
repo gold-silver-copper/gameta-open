@@ -1,10 +1,5 @@
-//! Diegetic live `engine/tui` (`ratatui`) Tactical PDA & 3D Bunker CRT Terminal.
-//!
-//! Renders real `vehicles::Telemetry` (RPM, gear, speed, broken beams),
-//! `gunfight-sim` vitals/equipment/OPFOR contacts, `world::alpine::solar`
-//! ephemeris, and `RadioNet` Dijkstra RF relay topology — both onto an
-//! offscreen `512x384` `wgpu::TextureView` sampled on a 3D CRT monitor inside
-//! the compound AND as an interactive handheld PDA overlay (`Tab`).
+//! Diegetic live `engine/tui` (`ratatui`) Handheld Field Tablet (`Tab`) and
+//! Command Bunker Signal Console CRT rendered onto the in-world bunker monitor.
 
 use crate::bridge::RadioNet;
 use gpu::Gpu;
@@ -14,7 +9,7 @@ use tui::{
         Frame,
         layout::{Constraint, Layout},
         style::{Color, Modifier, Style},
-        widgets::{Block, Borders, Gauge, List, ListItem, Paragraph, Row, Sparkline, Table},
+        widgets::{Block, Borders, Gauge, List, ListItem, Paragraph, Row, Table},
     },
 };
 use vehicles::Telemetry;
@@ -26,19 +21,17 @@ pub struct PdaSnapshot {
     pub rpm: f32,
     pub rpm_limit: f32,
     pub gear: usize,
-    pub broken_beams: usize,
-    pub total_voxels_breached: usize,
+    pub chassis_integrity_pct: u32,
+    pub gate_breached: bool,
+    pub bunker_reached: bool,
     pub blood_pct: f32,
     pub bleeding: bool,
     pub opfor_alive: usize,
-    pub rounds_in_flight: usize,
+    pub opfor_total: usize,
     pub weapon_label: String,
     pub radio_on: bool,
-    pub sun_elev_deg: f32,
-    pub sun_azim_deg: f32,
     pub grid: String,
     pub radio_net: RadioNet,
-    pub rpm_history: Vec<u64>,
     pub log_lines: Vec<String>,
 }
 
@@ -48,56 +41,67 @@ impl PdaSnapshot {
         tel: &Telemetry,
         in_vehicle: bool,
         broken_beams: usize,
-        total_voxels_breached: usize,
+        gate_breached: bool,
+        bunker_reached: bool,
         blood_pct: f32,
         bleeding: bool,
         opfor_alive: usize,
-        rounds_in_flight: usize,
+        opfor_total: usize,
         weapon_label: String,
         radio_on: bool,
-        sun_elev_deg: f32,
-        sun_azim_deg: f32,
         grid: String,
         radio_net: RadioNet,
-        rpm_history: Vec<u64>,
         log_lines: Vec<String>,
     ) -> Self {
+        let integrity = 100u32.saturating_sub((broken_beams as u32).saturating_mul(6));
         Self {
             in_vehicle,
             speed_kmh: (tel.speed.abs() * 3.6) as f32,
             rpm: tel.rpm as f32,
             rpm_limit: tel.limit.max(1000.0) as f32,
             gear: tel.gear,
-            broken_beams,
-            total_voxels_breached,
+            chassis_integrity_pct: integrity.max(25),
+            gate_breached,
+            bunker_reached,
             blood_pct,
             bleeding,
             opfor_alive,
-            rounds_in_flight,
+            opfor_total,
             weapon_label,
             radio_on,
-            sun_elev_deg,
-            sun_azim_deg,
             grid,
             radio_net,
-            rpm_history,
             log_lines,
+        }
+    }
+
+    pub fn objective_short(&self) -> String {
+        if !self.gate_breached {
+            "BREACH SOUTH CHECKPOINT".to_owned()
+        } else if !self.bunker_reached {
+            if self.opfor_alive > 0 {
+                format!("CLEAR COURTYARD ({} HOSTILES)", self.opfor_alive)
+            } else {
+                "ACCESS BUNKER TERMINAL".to_owned()
+            }
+        } else {
+            "BUNKER TERMINAL LINKED".to_owned()
         }
     }
 }
 
 pub fn tactical_theme() -> Theme {
     Theme {
-        foreground: gpu::rgb(0x9ff4a2),
-        background: gpu::rgb(0x09110c).with_alpha(0.92),
+        foreground: gpu::rgb(0xc8d4bc),
+        background: gpu::rgb(0x0b100e).with_alpha(0.95),
         ..Theme::default()
     }
 }
 
 pub fn crt_theme() -> Theme {
     Theme {
-        foreground: gpu::rgb(0x88ff96),
-        background: gpu::rgb(0x050e08),
+        foreground: gpu::rgb(0x9be2a6),
+        background: gpu::rgb(0x060d09),
         ..Theme::default()
     }
 }
@@ -110,114 +114,103 @@ pub fn make_terminal(gpu: &Gpu, format: gpu::wgpu::TextureFormat, crt: bool) -> 
     )
 }
 
+/// Compact, cohesive handheld tactical tablet (`Tab`).
 pub fn draw_pda(f: &mut Frame<'_>, snap: &PdaSnapshot) {
     let area = f.area();
+    let border_style = Style::default().fg(Color::DarkGray);
+    let accent = Style::default().fg(Color::Yellow);
+    let ok = Style::default().fg(Color::Green);
+
     let outer = Block::default()
-        .title(" CRUCIBLE // TACTICAL PDA & COMMS TERMINAL [TAB CLOSE | E RELAY] ")
+        .title(" KESTREL FIELD LINK // SECTOR 04-N ")
         .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Green));
+        .border_style(Style::default().fg(Color::Gray));
     let inner = outer.inner(area);
     f.render_widget(outer, area);
 
     let rows = Layout::vertical([
         Constraint::Length(3),
-        Constraint::Min(9),
-        Constraint::Length(6),
+        Constraint::Min(8),
+        Constraint::Length(5),
     ])
     .split(inner);
     let Some(&top_r) = rows.first() else { return };
     let Some(&mid_r) = rows.get(1) else { return };
     let Some(&bot_r) = rows.get(2) else { return };
 
-    // Top status banner
-    let mode_txt = if snap.in_vehicle {
-        "MOUNTED (XPBD SOFT-BODY VEHICLE)"
-    } else {
-        "DISMOUNTED (CS:S SURF + GUNFIGHT-SIM)"
-    };
-    let arty_link = match snap.radio_net.latency_ms(0, 4) {
-        Some(ms) => format!("ONLINE ({ms:.1} ms)"),
-        None => "SEVERED (NO RELAY)".to_owned(),
+    let hq_link = match snap.radio_net.latency_ms(0, 4) {
+        Some(ms) => format!("LINK OK ({ms:.1}ms)"),
+        None => "RELAY SEVERED".to_owned(),
     };
     let header = Paragraph::new(format!(
-        "MODE: {mode_txt} | GRID: {} | SUN: EL {:.1}° AZ {:.0}° | ARTY RF: {arty_link}",
-        snap.grid, snap.sun_elev_deg, snap.sun_azim_deg
+        "GRID {}   |   STATE: {}   |   OVERWATCH: {}",
+        snap.grid,
+        if snap.in_vehicle { "MOUNTED" } else { "ON FOOT" },
+        hq_link
     ))
-    .block(Block::default().borders(Borders::BOTTOM))
-    .style(
-        Style::default()
-            .fg(Color::Yellow)
-            .add_modifier(Modifier::BOLD),
-    );
+    .style(accent)
+    .block(Block::default().borders(Borders::BOTTOM).border_style(border_style));
     f.render_widget(header, top_r);
 
-    // Middle split: Left = Vehicle Soft-Body & Engine Telemetry; Right = Combat + RF Relay Table
-    let cols =
-        Layout::horizontal([Constraint::Percentage(48), Constraint::Percentage(52)]).split(mid_r);
+    let cols = Layout::horizontal([Constraint::Percentage(52), Constraint::Percentage(48)]).split(mid_r);
     let Some(&left_c) = cols.first() else { return };
     let Some(&right_c) = cols.get(1) else { return };
 
-    let left_rows = Layout::vertical([
-        Constraint::Length(3),
-        Constraint::Length(5),
-        Constraint::Min(3),
-    ])
-    .split(left_c);
+    let left_rows = Layout::vertical([Constraint::Length(6), Constraint::Min(4)]).split(left_c);
     if let Some(&r0) = left_rows.first() {
+        let m1 = if snap.gate_breached { "[x]" } else { "[ ]" };
+        let m2 = if snap.opfor_alive == 0 { "[x]" } else { "[ ]" };
+        let m3 = if snap.bunker_reached { "[x]" } else { "[ ]" };
+        let obj = Paragraph::new(format!(
+            "{m1} Breach south checkpoint gate\n{m2} Neutralize garrison ({}/{} active)\n{m3} Reach Command Bunker console",
+            snap.opfor_alive, snap.opfor_total
+        ))
+        .block(
+            Block::default()
+                .title(" OBJECTIVES ")
+                .borders(Borders::ALL)
+                .border_style(border_style),
+        );
+        f.render_widget(obj, r0);
+    }
+    if let Some(&r1) = left_rows.get(1) {
         let ratio = (snap.rpm / snap.rpm_limit).clamp(0.0, 1.0) as f64;
         let gauge = Gauge::default()
             .block(
                 Block::default()
-                    .title(" 4-STROKE WAVEGUIDE ENGINE RPM ")
-                    .borders(Borders::ALL),
+                    .title(format!(
+                        " RECON-01 ({}% HULL) ",
+                        snap.chassis_integrity_pct
+                    ))
+                    .borders(Borders::ALL)
+                    .border_style(border_style),
             )
-            .gauge_style(Style::default().fg(Color::LightGreen))
+            .gauge_style(ok)
             .ratio(ratio)
             .label(format!(
-                "{:.0} RPM | GEAR {} | {:.0} KM/H",
-                snap.rpm, snap.gear, snap.speed_kmh
+                "{:.0} KM/H  G{}  {:.0} RPM",
+                snap.speed_kmh, snap.gear, snap.rpm
             ));
-        f.render_widget(gauge, r0);
-    }
-    if let Some(&r1) = left_rows.get(1) {
-        let veh_info = Paragraph::new(format!(
-            "BEAMNG CHASSIS BEAMS SNAPPED : {}\nVOXPHYS MASONRY BREACHED     : {} voxels\nDASHBOARD RADIO [K]          : {}",
-            snap.broken_beams,
-            snap.total_voxels_breached,
-            if snap.radio_on { "ON (FM SYNTH)" } else { "OFF" }
-        ))
-        .block(Block::default().title(" VEHICLE & VOXPHYS COUPLER ").borders(Borders::ALL));
-        f.render_widget(veh_info, r1);
-    }
-    if let Some(&r2) = left_rows.get(2) {
-        let spark = Sparkline::default()
-            .block(
-                Block::default()
-                    .title(" ENGINE LOAD / RPM TRACE ")
-                    .borders(Borders::ALL),
-            )
-            .data(&snap.rpm_history)
-            .style(Style::default().fg(Color::Cyan));
-        f.render_widget(spark, r2);
+        f.render_widget(gauge, r1);
     }
 
     let right_rows = Layout::vertical([Constraint::Length(5), Constraint::Min(4)]).split(right_c);
     if let Some(&r0) = right_rows.first() {
-        let bleed_tag = if snap.bleeding {
-            " [BLEEDING!]"
-        } else {
-            " [STABLE]"
-        };
-        let combat_info = Paragraph::new(format!(
-            "KIT    : {}\nVITALS : BLOOD {:3.0}%{}\nTHREAT : {} OPFOR ACTIVE | {} ROUNDS IN FLIGHT",
-            snap.weapon_label, snap.blood_pct, bleed_tag, snap.opfor_alive, snap.rounds_in_flight
+        let status = if snap.bleeding { "BLEEDING" } else { "NOMINAL" };
+        let kit = Paragraph::new(format!(
+            "KIT    : {}\nVITALS : {:3.0}% ({})\nCOMMS  : {}",
+            snap.weapon_label,
+            snap.blood_pct,
+            status,
+            if snap.radio_on { "CH-04 ACTIVE" } else { "MUTED" }
         ))
         .block(
             Block::default()
-                .title(" GUNFIGHT-SIM TACTICAL STATUS ")
-                .borders(Borders::ALL),
+                .title(" OPERATOR ")
+                .borders(Borders::ALL)
+                .border_style(border_style),
         );
-        f.render_widget(combat_info, r0);
+        f.render_widget(kit, r0);
     }
     if let Some(&r1) = right_rows.get(1) {
         let table_rows: Vec<Row<'_>> = snap
@@ -230,20 +223,20 @@ pub fn draw_pda(f: &mut Frame<'_>, snap: &PdaSnapshot) {
                     .radio_net
                     .latency_ms(0, i)
                     .map_or_else(|| "---".to_owned(), |ms| format!("{ms:.1}ms"));
-                let st = if n.online { "ONLINE" } else { "OFFLINE" };
+                let st = if n.online { "UP" } else { "DOWN" };
                 Row::new([n.name.to_owned(), st.to_owned(), lat])
             })
             .collect();
         let table = Table::new(
             table_rows,
             [
-                Constraint::Percentage(46),
-                Constraint::Percentage(27),
-                Constraint::Percentage(27),
+                Constraint::Percentage(52),
+                Constraint::Percentage(22),
+                Constraint::Percentage(26),
             ],
         )
         .header(
-            Row::new(["RF NODE", "STATE", "DIJKSTRA"]).style(
+            Row::new(["RELAY", "LINK", "RTT"]).style(
                 Style::default()
                     .fg(Color::Yellow)
                     .add_modifier(Modifier::BOLD),
@@ -251,24 +244,116 @@ pub fn draw_pda(f: &mut Frame<'_>, snap: &PdaSnapshot) {
         )
         .block(
             Block::default()
-                .title(" DIJKSTRA RF COMMS GRAPH ")
-                .borders(Borders::ALL),
+                .title(" SIGNAL NET [E TOGGLE] ")
+                .borders(Borders::ALL)
+                .border_style(border_style),
         );
         f.render_widget(table, r1);
     }
 
-    // Bottom live combat / telemetry transcript
     let items: Vec<ListItem<'_>> = snap
         .log_lines
         .iter()
         .rev()
-        .take(4)
+        .take(3)
         .map(|s| ListItem::new(s.as_str()))
         .collect();
     let list = List::new(items).block(
         Block::default()
-            .title(" LIVE TELEMETRY & RADIO LOG ")
-            .borders(Borders::ALL),
+            .title(" FIELD LOG ")
+            .borders(Borders::ALL)
+            .border_style(border_style),
     );
     f.render_widget(list, bot_r);
+}
+
+/// Tailored in-world Command Bunker CRT console display (`512x384` offscreen texture).
+pub fn draw_bunker_crt(f: &mut Frame<'_>, snap: &PdaSnapshot) {
+    let area = f.area();
+    let border = Style::default().fg(Color::Green);
+    let outer = Block::default()
+        .title(" OUTPOST KESTREL // COMMAND SIGNAL CONSOLE ")
+        .borders(Borders::ALL)
+        .border_style(border);
+    let inner = outer.inner(area);
+    f.render_widget(outer, area);
+
+    let rows = Layout::vertical([
+        Constraint::Length(4),
+        Constraint::Min(7),
+        Constraint::Length(5),
+    ])
+    .split(inner);
+    let Some(&r0) = rows.first() else { return };
+    let Some(&r1) = rows.get(1) else { return };
+    let Some(&r2) = rows.get(2) else { return };
+
+    let perim = if snap.gate_breached {
+        "ALERT: SOUTH BARRICADE BREACHED"
+    } else {
+        "PERIMETER: SEALED"
+    };
+    let hq = match snap.radio_net.latency_ms(3, 4) {
+        Some(ms) => format!("UPLINK ACTIVE ({ms:.1} ms)"),
+        None => "UPLINK OFFLINE".to_owned(),
+    };
+    let top = Paragraph::new(format!(
+        "SECTOR 04-N  |  {perim}\nGARRISON: {}/{} ACTIVE   |   {hq}",
+        snap.opfor_alive, snap.opfor_total
+    ))
+    .style(Style::default().fg(Color::LightGreen))
+    .block(Block::default().borders(Borders::BOTTOM).border_style(border));
+    f.render_widget(top, r0);
+
+    let table_rows: Vec<Row<'_>> = snap
+        .radio_net
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let lat = snap
+                .radio_net
+                .latency_ms(3, i)
+                .map_or_else(|| "NO ROUTE".to_owned(), |ms| format!("{ms:.1} ms"));
+            let st = if n.online { "ONLINE" } else { "OFFLINE" };
+            Row::new([n.name.to_owned(), st.to_owned(), lat])
+        })
+        .collect();
+    let table = Table::new(
+        table_rows,
+        [
+            Constraint::Percentage(46),
+            Constraint::Percentage(24),
+            Constraint::Percentage(30),
+        ],
+    )
+    .header(
+        Row::new(["STATION", "STATE", "BUNKER RTT"]).style(
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        ),
+    )
+    .block(
+        Block::default()
+            .title(" RELAY TOPOLOGY ")
+            .borders(Borders::ALL)
+            .border_style(border),
+    );
+    f.render_widget(table, r1);
+
+    let items: Vec<ListItem<'_>> = snap
+        .log_lines
+        .iter()
+        .rev()
+        .take(3)
+        .map(|s| ListItem::new(s.as_str()))
+        .collect();
+    let list = List::new(items).block(
+        Block::default()
+            .title(" INTERCEPT LOG ")
+            .borders(Borders::ALL)
+            .border_style(border),
+    );
+    f.render_widget(list, r2);
 }

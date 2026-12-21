@@ -1,13 +1,16 @@
-//! Unified Reversed-Z WGPU renderer for Crucible:
+//! Unified Reversed-Z WGPU renderer for Crucible: Outpost Kestrel
 //! - 2048x2048 4-tap PCF sun shadow map
-//! - Cached static alpine terrain + incrementally-updated greedy `voxphys` compound
-//! - Live soft-body deforming `vehicles::Vehicle` + `gunfight-sim` combatants/tracers
-//! - Live offscreen `engine/tui` (`512x384`) rendered onto a 3D Bunker CRT monitor
-//! - Military compass HUD + interactive fullscreen `engine/tui` Tactical PDA (`Tab`)
+//! - Smooth-normal alpine dusk terrain + grounded Outpost Kestrel architecture
+//! - Incrementally-updated brick-accelerated `voxphys` destructible masonry
+//! - Live soft-body `vehicles::Vehicle` + readable `gunfight-sim` combatants & tracers
+//! - 4 dynamic world lights (headlight beam, gate floodlight, watchtower, bunker tungsten)
+//! - Recessed 3D Command Bunker CRT console + compact handheld Field Tablet (`Tab`)
+//! - Minimal, diegetic military HUD
 
 use crate::Game;
+use crate::outpost::{CRT_WORLD_POS, LIGHT_BUNKER_POS, LIGHT_GATE_POS, LIGHT_TOWER_POS};
 use crate::pda::{self, PdaSnapshot};
-use crate::voxmesh::Mesh;
+use crate::voxmesh::{Mesh, Vert};
 use glam::{Vec3, vec3};
 use gpu::{
     Gpu, Paint, Painter, Rect, Surface, depth, rgb,
@@ -28,6 +31,8 @@ struct Uniforms {
     light: [f32; 4],
     flash: [f32; 4],
     fx: [f32; 4],
+    lights_pos: [[f32; 4]; 4],
+    lights_col: [[f32; 4]; 4],
 }
 
 #[repr(C)]
@@ -53,6 +58,9 @@ pub struct Draw {
     pda_terminal: Terminal,
     terrain_buf: w::Buffer,
     terrain_count: u32,
+    dressing_buf: w::Buffer,
+    dressing_count: u32,
+    dressing_state: (bool, bool),
     still_buf: w::Buffer,
     still_count: u32,
     still_glass_buf: w::Buffer,
@@ -61,9 +69,23 @@ pub struct Draw {
     hud: Painter,
 }
 
+fn pda_inner_rect(w: f32, h: f32) -> Rect {
+    let pw = (w * 0.58).clamp(360.0, (w - 48.0).max(240.0));
+    let ph = (h * 0.60).clamp(240.0, (h - 72.0).max(180.0));
+    let x = (w - pw) * 0.5;
+    let y = (h - ph) * 0.54;
+    Rect::new(x, y, pw, ph)
+}
+
 fn upload_mesh(gpu: &Gpu, mesh: &Mesh, label: &str) -> (w::Buffer, u32) {
+    let dummy = Vert {
+        pos: [0.0; 3],
+        norm: [0.0, 1.0, 0.0],
+        rgb_mat: 0,
+        ao_rough: 0,
+    };
     let verts = if mesh.0.is_empty() {
-        vec![[0.0f32; 4]; 3]
+        vec![dummy; 3]
     } else {
         mesh.0.clone()
     };
@@ -102,6 +124,13 @@ impl Draw {
             write_mask: w::ColorWrites::ALL,
         })];
 
+        let vert_attrs = w::vertex_attr_array![
+            0 => Float32x3,
+            1 => Float32x3,
+            2 => Uint32,
+            3 => Uint32,
+        ];
+
         let passes = [true, false].map(|sun| {
             let pipe = dev.create_render_pipeline(&w::RenderPipelineDescriptor {
                 label: Some(if sun { "shadow" } else { "crucible" }),
@@ -111,9 +140,9 @@ impl Draw {
                     entry_point: Some(if sun { "shadow" } else { "main" }),
                     compilation_options: Default::default(),
                     buffers: &[Some(w::VertexBufferLayout {
-                        array_stride: 16,
+                        array_stride: std::mem::size_of::<Vert>() as u64,
                         step_mode: w::VertexStepMode::Vertex,
-                        attributes: &w::vertex_attr_array![0 => Float32x4],
+                        attributes: &vert_attrs,
                     })],
                 },
                 primitive: Default::default(),
@@ -126,16 +155,12 @@ impl Draw {
                     },
                 )),
                 multisample: Default::default(),
-                fragment: if sun {
-                    None
-                } else {
-                    Some(w::FragmentState {
-                        module: &module,
-                        entry_point: Some("paint"),
-                        compilation_options: Default::default(),
-                        targets: &targets,
-                    })
-                },
+                fragment: (!sun).then_some(w::FragmentState {
+                    module: &module,
+                    entry_point: Some("paint"),
+                    compilation_options: Default::default(),
+                    targets: &targets,
+                }),
                 multiview_mask: None,
                 cache: None,
             });
@@ -144,26 +169,24 @@ impl Draw {
                 resource: frame.as_entire_binding(),
             }];
             if !sun {
-                entries.extend([
-                    w::BindGroupEntry {
-                        binding: 1,
-                        resource: w::BindingResource::TextureView(&shadow),
-                    },
-                    w::BindGroupEntry {
-                        binding: 2,
-                        resource: w::BindingResource::Sampler(&sampler),
-                    },
-                ]);
+                entries.push(w::BindGroupEntry {
+                    binding: 1,
+                    resource: w::BindingResource::TextureView(&shadow),
+                });
+                entries.push(w::BindGroupEntry {
+                    binding: 2,
+                    resource: w::BindingResource::Sampler(&sampler),
+                });
             }
             let group = dev.create_bind_group(&w::BindGroupDescriptor {
-                label: None,
+                label: Some(if sun { "shadow_bg" } else { "crucible_bg" }),
                 layout: &pipe.get_bind_group_layout(0),
                 entries: &entries,
             });
             (pipe, group)
         });
 
-        // Offscreen 512x384 texture + live 3D CRT quad pipeline
+        // Offscreen 512x384 texture for the recessed 3D Command Bunker CRT monitor
         let crt_fmt = w::TextureFormat::Rgba8UnormSrgb;
         let [crt_w, crt_h] = CRT_SIZE;
         let crt_tex = dev.create_texture(&w::TextureDescriptor {
@@ -182,7 +205,7 @@ impl Draw {
         });
         let crt_view = crt_tex.create_view(&Default::default());
         let crt_samp = dev.create_sampler(&w::SamplerDescriptor {
-            label: Some("crt_samp"),
+            label: Some("crt_sampler"),
             mag_filter: w::FilterMode::Linear,
             min_filter: w::FilterMode::Linear,
             ..Default::default()
@@ -235,11 +258,11 @@ impl Draw {
             ],
         });
 
-        // Build 3D screen quad positioned on the compound's bunker CRT kiosk (facing +Z south)
-        let c = g.crt_pos;
-        let hw = 0.88;
-        let hh = 0.66;
-        let z = c.z + 0.24;
+        // Flush recessed CRT screen quad mounted inside the Command Bunker steel console
+        let c = CRT_WORLD_POS;
+        let hw = 0.66;
+        let hh = 0.46;
+        let z = c.z + 0.005;
         let quad_verts = [
             CrtVertex {
                 pos: [c.x - hw, c.y - hh, z],
@@ -280,14 +303,16 @@ impl Draw {
         );
         let mut pda_terminal = pda::make_terminal(&gpu, surface.format(), false);
         let [sw, sh] = surface.size().map(|v| v as f32);
-        tui::fit(
-            &mut pda_terminal,
-            Rect::new(40.0, 48.0, sw - 80.0, sh - 96.0),
-            2,
-        );
+        tui::fit(&mut pda_terminal, pda_inner_rect(sw, sh), 2);
 
         let terrain_mesh = Mesh::terrain(&g.terrain);
         let (terrain_buf, terrain_count) = upload_mesh(&gpu, &terrain_mesh, "terrain");
+
+        let mast_online = g.radio_net.nodes.get(2).is_some_and(|n| n.online);
+        let dressing_state = (g.gate_breached, mast_online);
+        let mut dressing_mesh = Mesh::default();
+        dressing_mesh.outpost_dressing(dressing_state.0, dressing_state.1);
+        let (dressing_buf, dressing_count) = upload_mesh(&gpu, &dressing_mesh, "outpost_dressing");
 
         let mut still_mesh = Mesh::default();
         let mut still_glass = Mesh::default();
@@ -313,6 +338,9 @@ impl Draw {
             pda_terminal,
             terrain_buf,
             terrain_count,
+            dressing_buf,
+            dressing_count,
+            dressing_state,
             still_buf,
             still_count,
             still_glass_buf,
@@ -328,14 +356,20 @@ impl Draw {
             self.surface.resize(gpu, ctx.size())?;
             self.depth = depth::texture(&gpu.device, ctx.size(), 1, w::TextureUsages::empty());
             let [sw, sh] = self.surface.size().map(|v| v as f32);
-            tui::fit(
-                &mut self.pda_terminal,
-                Rect::new(40.0, 48.0, (sw - 80.0).max(240.0), (sh - 96.0).max(180.0)),
-                2,
-            );
+            tui::fit(&mut self.pda_terminal, pda_inner_rect(sw, sh), 2);
         }
 
-        // Incrementally remesh `voxphys` compound ONLY when a wall breach / bullet hole happened!
+        let mast_online = g.radio_net.nodes.get(2).is_some_and(|n| n.online);
+        let want_dressing = (g.gate_breached, mast_online);
+        if self.dressing_state != want_dressing {
+            let mut dressing_mesh = Mesh::default();
+            dressing_mesh.outpost_dressing(want_dressing.0, want_dressing.1);
+            let (db, dc) = upload_mesh(gpu, &dressing_mesh, "outpost_dressing");
+            self.dressing_buf = db;
+            self.dressing_count = dc;
+            self.dressing_state = want_dressing;
+        }
+
         if self.still_version != g.vox_version {
             let mut still_mesh = Mesh::default();
             let mut still_glass = Mesh::default();
@@ -355,7 +389,6 @@ impl Draw {
         };
         let [w_px, h_px] = self.surface.size().map(|x| x as f32);
 
-        // Build dynamic opaque + transparent meshes (vehicle, combatants, debris, CRT kiosk cabinet)
         let mut dyn_opaque = Mesh::default();
         let mut dyn_trans = Mesh::default();
         dyn_opaque.voxphys_scene(&mut dyn_trans, &g.combat, &g.sector, false);
@@ -366,29 +399,6 @@ impl Draw {
             g.in_vehicle && g.cockpit_view,
         );
         dyn_opaque.combatants(&mut dyn_trans, &g.combat, &g.sector, !g.in_vehicle);
-        // Heavy armored steel bunker CRT kiosk housing behind the live textured screen
-        dyn_opaque.block(g.crt_pos, vec3(1.98, 1.54, 0.42), 0x363c3a);
-        dyn_opaque.block(
-            vec3(g.crt_pos.x, g.crt_pos.y - 0.95, g.crt_pos.z),
-            vec3(1.5, 0.7, 0.55),
-            0x292d2c,
-        );
-        // Radio relay mast in compound (visual landmark for Dijkstra RF node!)
-        let mast_col = if g.radio_net.nodes.get(2).is_some_and(|n| n.online) {
-            0xc84632
-        } else {
-            0x444745
-        };
-        dyn_opaque.block(
-            vec3(g.crt_pos.x + 2.4, 4.5, g.crt_pos.z - 0.6),
-            vec3(0.24, 9.0, 0.24),
-            0x52575a,
-        );
-        dyn_opaque.block(
-            vec3(g.crt_pos.x + 2.4, 9.1, g.crt_pos.z - 0.6),
-            vec3(0.45, 0.45, 0.45),
-            mast_col,
-        );
 
         let cam = g.camera_eye();
         if !g.in_vehicle {
@@ -405,11 +415,11 @@ impl Draw {
         let (trans_buf, trans_count) = upload_mesh(gpu, &dyn_trans, "dyn_trans");
 
         let fov_deg = if !g.in_vehicle && g.ads > 0.1 {
-            70.0 - 28.0 * g.ads
+            68.0 - 24.0 * g.ads
         } else if g.in_vehicle {
-            74.0
-        } else {
             70.0
+        } else {
+            68.0
         };
         let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(
             fov_deg.to_radians(),
@@ -419,68 +429,109 @@ impl Draw {
         let clip = proj * cam.view();
 
         let sun_dir = g.sun_dir();
-        let shadow_center = vec3(cam.pos.x * 0.4, 2.0, cam.pos.z * 0.4);
+        let shadow_center = vec3(cam.pos.x * 0.35, 2.0, cam.pos.z * 0.35);
         let sun_mat = glam::camera::rh::proj::directx::orthographic(
-            -110.0, 110.0, -110.0, 110.0, 10.0, 320.0,
+            -95.0, 95.0, -95.0, 95.0, 10.0, 290.0,
         ) * glam::camera::rh::view::look_at_mat4(
-            shadow_center + sun_dir * 150.0,
+            shadow_center + sun_dir * 140.0,
             shadow_center,
             Vec3::Y,
         );
 
-        let gamma = if self.surface.format().is_srgb() {
-            1.0
+        // Compute dynamic vehicle headlight pool ahead of the recon buggy
+        let headlight_pool = if let Some((vp, vq)) = g.vehicle.frame(&g.xpbd) {
+            let p = vp.as_vec3();
+            let fwd = (vq.as_quat() * Vec3::NEG_Z).normalize_or(Vec3::NEG_Z);
+            p + fwd * 6.5 + Vec3::Y * 1.15
         } else {
-            1.0 / 2.2
+            vec3(0.0, 1.5, 40.0)
         };
+
+        let lights_pos = [
+            [headlight_pool.x, headlight_pool.y, headlight_pool.z, 0.022],
+            [LIGHT_GATE_POS.x, LIGHT_GATE_POS.y, LIGHT_GATE_POS.z, 0.017],
+            [
+                LIGHT_TOWER_POS.x,
+                LIGHT_TOWER_POS.y,
+                LIGHT_TOWER_POS.z,
+                0.015,
+            ],
+            [
+                LIGHT_BUNKER_POS.x,
+                LIGHT_BUNKER_POS.y,
+                LIGHT_BUNKER_POS.z,
+                0.032,
+            ],
+        ];
+        let lights_col = [
+            [2.45, 2.25, 1.88, 0.0], // Recon headlights
+            [2.65, 1.72, 0.80, 0.0], // Checkpoint gatehouse warm sodium floodlight
+            [2.35, 1.58, 0.82, 0.0], // Watchtower courtyard worklight
+            [2.25, 1.65, 0.98, 0.0], // Command Bunker interior tungsten ceiling light
+        ];
+
+        let gamma = if self.surface.format().is_srgb() {
+            0.0
+        } else {
+            1.0
+        };
+        let flash_pos = cam.pos + cam.forward() * 0.72;
+        let blood_loss = (1.0 - g.player_blood_pct() / 100.0).clamp(0.0, 1.0);
         let uniforms = Uniforms {
             clip: clip.to_cols_array_2d(),
             sun: sun_mat.to_cols_array_2d(),
-            eye: cam.pos.extend(g.time).to_array(),
-            light: sun_dir.extend(1.0).to_array(),
-            flash: cam.pos.extend(g.muzzle_flash * 1.6).to_array(),
-            fx: [
-                gamma,
-                (1.0 - g.player_blood_pct() / 100.0).clamp(0.0, 1.0),
-                0.0,
-                0.0,
-            ],
+            eye: [cam.pos.x, cam.pos.y, cam.pos.z, g.time],
+            light: [sun_dir.x, sun_dir.y, sun_dir.z, 0.88],
+            flash: [flash_pos.x, flash_pos.y, flash_pos.z, g.muzzle_flash],
+            fx: [gamma, blood_loss, 0.0, 0.0],
+            lights_pos,
+            lights_col,
         };
         gpu.queue
             .write_buffer(&self.frame, 0, bytemuck::bytes_of(&uniforms));
 
-        // Update live `engine/tui` screens (both 3D Bunker CRT & Handheld PDA)
+        // Update live `engine/tui` Command Bunker CRT + Handheld Field Tablet
         let snap = g.pda_snapshot();
-        let _ = self.crt_terminal.draw(|f| pda::draw_pda(f, &snap));
+        let _ = self.crt_terminal.draw(|f| pda::draw_bunker_crt(f, &snap));
         if g.pda_open {
             let _ = self.pda_terminal.draw(|f| pda::draw_pda(f, &snap));
         }
 
         let mut enc = gpu.device.create_command_encoder(&Default::default());
 
-        // 1. Render live `engine/tui` into offscreen 3D Bunker CRT texture!
+        // 1. Render live Bunker Signal Console onto offscreen 512x384 CRT texture
         self.crt_terminal
             .backend_mut()
             .render(&mut enc, (&self.crt_view, CRT_SIZE), true);
 
-        // 2. Shadow pass + Main Reversed-Z 3D scene pass
-        for (i, (pipeline, group)) in self.passes.iter().enumerate() {
-            let sun = i == 0;
-            let colors = [Some(gpu::post::color(&image.view, Some(w::Color::BLACK)))];
+        // 2. Shadow Pass + Main Reversed-Z 3D Pass
+        for (idx, (pipeline, group)) in self.passes.iter().enumerate() {
+            let sun = idx == 0;
+            let color = (!sun).then_some(w::RenderPassColorAttachment {
+                view: &image.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: w::Operations {
+                    load: w::LoadOp::Clear(w::Color::BLACK),
+                    store: w::StoreOp::Store,
+                },
+            });
             let mut pass = enc.begin_render_pass(&w::RenderPassDescriptor {
-                label: None,
-                color_attachments: if sun { &[] } else { &colors },
-                depth_stencil_attachment: Some(if sun {
-                    depth::cleared_to(&self.shadow, 1.0)
-                } else {
-                    depth::cleared(&self.depth)
-                }),
-                ..Default::default()
+                label: Some(if sun { "shadow_pass" } else { "world_pass" }),
+                color_attachments: if sun { &[] } else { &[color] },
+                depth_stencil_attachment: Some(depth::attach(
+                    if sun { &self.shadow } else { &self.depth },
+                    if sun { 1.0 } else { depth::FAR },
+                )),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
             });
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, group, &[]);
             for (buf, count) in [
                 (&self.terrain_buf, self.terrain_count),
+                (&self.dressing_buf, self.dressing_count),
                 (&self.still_buf, self.still_count),
                 (&dyn_buf, dyn_count),
             ] {
@@ -490,7 +541,7 @@ impl Draw {
                 }
             }
             if !sun {
-                // Draw live textured 3D Bunker CRT quad inside the world!
+                // Draw live recessed 3D Bunker CRT quad inside the Command Bunker
                 pass.set_pipeline(&self.crt_pipe);
                 pass.set_bind_group(0, &self.crt_frame_group, &[]);
                 pass.set_bind_group(1, &self.crt_group, &[]);
@@ -512,8 +563,8 @@ impl Draw {
             }
         }
 
-        // 3. Minimal diegetic compass & status strip
-        let mut paint = Paint::new(Rect::new(0.0, 0.0, w_px, h_px), 1.4);
+        // 3. Minimal diegetic military HUD & compact handheld tablet chassis
+        let mut paint = Paint::new(Rect::new(0.0, 0.0, w_px, h_px), 1.3);
         draw_overlay(&mut paint, g, &snap, w_px, h_px);
         self.hud.draw(
             gpu,
@@ -523,7 +574,7 @@ impl Draw {
             &[&paint],
         );
 
-        // 4. Fullscreen `engine/tui` Tactical PDA overlay when `Tab` is active
+        // 4. Compact handheld `engine/tui` Field Tablet (`Tab`)
         if g.pda_open {
             self.pda_terminal.backend_mut().render(
                 &mut enc,
@@ -542,59 +593,64 @@ impl Draw {
 fn draw_overlay(p: &mut Paint, g: &Game, snap: &PdaSnapshot, w: f32, h: f32) {
     let cx = w * 0.5;
     let cy = h * 0.5;
-    let bg = rgb(0x0c120e).with_alpha(0.76);
-    let edge = rgb(0x637658).with_alpha(0.70);
-    let hi = rgb(0xe9e6d0);
-    let amber = rgb(0xf2b84b);
-    let green = rgb(0x88ef8e);
+    let bg = rgb(0x0c1114).with_alpha(0.68);
+    let edge = rgb(0x526168).with_alpha(0.55);
+    let bone = rgb(0xdad8cc);
+    let amber = rgb(0xe3a84f);
+    let sage = rgb(0x9ac79f);
 
     if g.pda_open {
-        // Ruggedized dark tactical tablet backing so `engine/tui` renders at full contrast
-        let pad = Rect::new(30.0, 38.0, (w - 60.0).max(260.0), (h - 76.0).max(200.0));
-        p.rect(pad, rgb(0x050b07).with_alpha(0.95));
-        p.outline(pad, 2.0, rgb(0x4e8c58).with_alpha(0.92));
-    }
-    if !g.in_vehicle && !g.pda_open {
-        p.disc((cx, cy), 1.8, rgb(0xfff1c4).with_alpha(0.7));
+        // Ruggedized compact handheld field tablet bezel leaving the 3D world visible around it
+        let inner = pda_inner_rect(w, h);
+        let bezel = Rect::new(
+            inner.x - 12.0,
+            inner.y - 14.0,
+            inner.w + 24.0,
+            inner.h + 28.0,
+        );
+        p.rect(bezel, rgb(0x181f1b).with_alpha(0.96));
+        p.outline(bezel, 2.0, rgb(0x4b5c51).with_alpha(0.92));
+        p.rect(inner, rgb(0x090e0b).with_alpha(0.96));
+        p.outline(inner, 1.0, rgb(0x3a4a40).with_alpha(0.85));
     }
 
-    // Compact top military compass strip
-    let bw = 340.0;
+    // Crisp minimal 4-tick hairline crosshair when on foot (hipfire only, hidden in ADS/PDA)
+    if !g.in_vehicle && !g.pda_open && g.ads < 0.35 {
+        let alpha = (1.0 - g.ads * 2.5).clamp(0.0, 0.72);
+        let c = rgb(0xece9dc).with_alpha(alpha);
+        let gap = 5.0 + g.recoil_kick * 5.0;
+        let len = 6.0;
+        p.rect(Rect::new(cx - gap - len, cy - 0.75, len, 1.5), c);
+        p.rect(Rect::new(cx + gap, cy - 0.75, len, 1.5), c);
+        p.rect(Rect::new(cx - 0.75, cy - gap - len, 1.5, len), c);
+        p.rect(Rect::new(cx - 0.75, cy + gap, 1.5, len), c);
+    }
+
+    // Whisper-quiet top compass strip
+    let bw = 276.0;
     let x0 = cx - bw * 0.5;
-    p.rect(Rect::new(x0, 10.0, bw, 28.0), bg);
-    p.outline(Rect::new(x0, 10.0, bw, 28.0), 1.0, edge);
+    p.rect(Rect::new(x0, 12.0, bw, 24.0), bg);
+    p.outline(Rect::new(x0, 12.0, bw, 24.0), 1.0, edge);
     let hdg = g.camera_eye().yaw.to_degrees().rem_euclid(360.0);
-    let txt = format!(
-        "HDG {:03.0}° | {} | GRID {}",
-        hdg,
-        if g.in_vehicle { "VEHICLE" } else { "INFANTRY" },
-        snap.grid
-    );
+    let txt = format!("HDG {:03.0}°  ·  KESTREL  ·  {}", hdg, snap.grid);
     let tw = p.text_width(&txt);
-    p.text(cx - tw * 0.5, 16.0, &txt, amber);
+    p.text(cx - tw * 0.5, 17.0, &txt, bone);
 
-    // Compact bottom status strip (full telemetry lives inside the diegetic `engine/tui` PDA/CRT!)
-    let bar = Rect::new(14.0, h - 56.0, w - 28.0, 44.0);
-    p.rect(bar, bg);
-    p.outline(bar, 1.0, edge);
-    let left_line = if g.in_vehicle {
+    // Compact bottom-left tactical status pill (zero debug spam!)
+    let pill = Rect::new(16.0, h - 56.0, 296.0, 42.0);
+    p.rect(pill, bg);
+    p.outline(pill, 1.0, edge);
+    let primary = if g.in_vehicle {
         format!(
-            "XPBD BUGGY | {:.0} KM/H | {:.0} RPM G{} | BEAMS SNAPPED: {} | BREACHED: {} VOX",
-            snap.speed_kmh, snap.rpm, snap.gear, snap.broken_beams, snap.total_voxels_breached
+            "RECON-01  ·  {:02.0} KM/H  ·  G{}  ·  {:.0} RPM",
+            snap.speed_kmh, snap.gear, snap.rpm
         )
     } else {
-        format!(
-            "CS:S SURF + GUNFIGHT-SIM | {} | BLOOD {:3.0}% | OPFOR: {} | BREACHED: {} VOX",
-            snap.weapon_label, snap.blood_pct, snap.opfor_alive, snap.total_voxels_breached
-        )
+        format!("HP {:3.0}%  ·  {}", snap.blood_pct, snap.weapon_label)
     };
-    p.text(24.0, h - 49.0, &left_line, green);
-    let keys = if g.in_vehicle {
-        "[WASD] DRIVE  [SPACE] HANDBRAKE  [F] DISMOUNT TO FPS  [V] CAM  [K] RADIO  [TAB] TUI PDA"
-    } else {
-        "[WASD/SPACE/C] CS:S MOVE  [LMB/RMB] FIRE/ADS  [R] RELOAD  [G] FRAG  [F] ENTER VEHICLE  [E] CRT/DOOR  [TAB] TUI PDA"
-    };
-    p.text(24.0, h - 29.0, keys, hi);
+    let obj = format!("OBJ: {}", snap.objective_short());
+    p.text(26.0, h - 49.0, &primary, sage);
+    p.text(26.0, h - 31.0, &obj, amber);
 }
 
 #[cfg(test)]

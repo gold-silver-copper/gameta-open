@@ -1,33 +1,36 @@
 frames 2
 status
-shot 01_drive_ridge.png
+shot 01_approach.png
 key down KeyW
-frames 212
+frames 190
 status
 shot 02_breach.png
 key up KeyW
+key down Space
+frames 35
+key up Space
 key tap KeyF
-frames 10
+frames 8
 status
-shot 03_dismount_fps.png
+shot 03_courtyard_fps.png
 mouse down right
-frames 6
+frames 8
 mouse down left
 frames 2
 status
 shot 04_firefight.png
 mouse up left
 mouse up right
+frames 4
 key tap Tab
 frames 2
 status
-shot 05_pda_tui.png
-key tap KeyE
-frames 2
+shot 05_field_pda.png
 key tap Tab
 key down KeyW
-frames 25
+frames 290
 key up KeyW
+frames 4
 status
-shot 06_bunker_crt.png
+shot 06_bunker_terminal.png
 quit

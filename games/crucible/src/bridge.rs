@@ -1,9 +1,8 @@
-//! The Narrow Waist: bridges `world` (alpine terrain), `xpbd` + `vehicles`
-//! (300 Hz soft-body f64 Y-up), `surf` (CS:S/Source FPS movement), `voxphys` +
-//! `gunfight-sim` (local destructible f32 Z-up combat bubble) and Dijkstra RF
-//! comms topology (`RadioNet`).
+//! Narrow Waist bridging `world` (alpine terrain), `xpbd` + `vehicles`
+//! (300 Hz soft-body f64 Y-up), `surf` (FPS locomotion), `voxphys` +
+//! `gunfight-sim` (local destructible f32 Z-up outpost), and comms relay routing.
 
-use glam::{DQuat, DVec3, Quat, Vec2, Vec3, vec3};
+use glam::{DQuat, DVec3, Vec2, Vec3, vec3};
 use gunfight_sim::World as CombatWorld;
 use surf::body::{Solid, Trace, metres, units};
 use vehicles::{Grip, Ground};
@@ -21,7 +20,7 @@ use xpbd::{BodyId, DVec3 as XDVec3, Material as XpbdMat, Sim, Terrain as XpbdTer
 pub struct SectorFrame {
     /// World Y-up anchor corresponding to sim `(0, 0, 0)`.
     pub origin_world: DVec3,
-    /// Horizontal offset inside gunfight-sim so the compound centers on world `(0, 0, 0)`.
+    /// Horizontal offset inside gunfight-sim so the outpost centers on world `(0, 0, 0)`.
     pub sim_center_xy: Vec2,
 }
 
@@ -60,10 +59,6 @@ impl SectorFrame {
         vec3(d.x, d.z, -d.y)
     }
 
-    pub fn sim_to_world_rot(&self, q: Quat) -> Quat {
-        Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2) * q
-    }
-
     pub fn yaw_to_sim_facing(&self, yaw_yup: f32) -> f32 {
         std::f32::consts::FRAC_PI_2 - yaw_yup
     }
@@ -74,9 +69,9 @@ fn smooth(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Unified multi-km alpine valley terrain (`world::alpine::world::Terrain`) with
-/// a graded plateau at `y = 0.0` for the destructible `gunfight-sim` compound and
-/// a graded approach highway descending from the south ridge.
+/// Unified alpine valley terrain (`world::alpine::world::Terrain`) graded cleanly
+/// around Outpost Kestrel (`y = 0.0` plateau) with a straight mountain-pass final
+/// approach road from the south and craggy alpine ridges rising behind the bunker.
 pub struct TerrainField {
     pub alpine: AlpineTerrain,
     base_elev: f32,
@@ -90,54 +85,72 @@ impl TerrainField {
     }
 
     /// Center X of the south approach highway as a function of Z.
+    /// Straight final approach (`z <= 54`) into the checkpoint gate at `x = 0, z = 20`,
+    /// curving gently through the pine pass farther south.
     pub fn road_x(z: f32) -> f32 {
-        if z < 20.0 {
+        if z <= 54.0 {
             0.0
         } else {
-            5.5 * ((z - 20.0) * 0.042).sin()
+            4.6 * ((z - 54.0) * 0.042).sin()
         }
     }
 
-    /// True if `(x, z)` lies on the graded tarmac approach highway or compound apron.
+    /// True if `(x, z)` lies on the approach tarmac or paved outpost courtyard apron.
     pub fn is_road(x: f32, z: f32) -> bool {
-        if (14.0..=145.0).contains(&z) && (x - Self::road_x(z)).abs() < 4.4 {
+        if (19.5..=145.0).contains(&z) && (x - Self::road_x(z)).abs() < 3.95 {
             return true;
         }
-        // East-west highway across the valley south of the compound
-        let ew_z = 36.0 + 3.0 * (x * 0.025).sin();
-        (z - ew_z).abs() < 4.0 && x.abs() < 160.0
+        (-21.2..=21.2).contains(&x) && (-8.3..=20.2).contains(&z)
+    }
+
+    /// True if `(x, z)` lies inside the reinforced concrete Command Bunker floor slab.
+    pub fn is_bunker_floor(x: f32, z: f32) -> bool {
+        (-7.5..=7.5).contains(&x) && (-18.7..=-8.0).contains(&z)
     }
 
     /// Continuous ground elevation in metres (`+Y up`).
     pub fn height_f32(&self, x: f32, z: f32) -> f32 {
-        let dist = (x * x + z * z).sqrt();
-        // Flat graded plateau over the destructible gunfight-sim compound
-        let plateau = smooth(32.0, 56.0, dist);
+        // Flat graded plateau across the entire outpost compound and bunker footprint
+        let dx_pad = (x.abs() - 22.5).max(0.0);
+        let dz_pad = if z < -19.2 {
+            -19.2 - z
+        } else if z > 22.5 {
+            z - 22.5
+        } else {
+            0.0
+        };
+        let pad_dist = (dx_pad * dx_pad + dz_pad * dz_pad).sqrt();
+        let plateau = smooth(0.0, 14.0, pad_dist);
         if plateau <= 1e-4 {
             return 0.0;
         }
 
-        // Underlying real `world::alpine` ridge relief, damped gently near the valley
-        let raw_alpine = (self.alpine.height(x * 0.35, z * 0.35) - self.base_elev) * 0.22;
+        // Underlying real `world::alpine` ridge relief + dramatic dusk mountain backdrop
+        let raw_alpine = (self.alpine.height(x * 0.32, z * 0.32) - self.base_elev) * 0.24;
         let south_ridge =
-            12.5 * smooth(42.0, 118.0, z) * (1.0 - 0.35 * smooth(45.0, 120.0, x.abs()));
-        let north_peak = 26.0 * smooth(-36.0, -140.0, z);
-        let flank_walls = 14.0 * smooth(48.0, 130.0, x.abs());
+            9.5 * smooth(28.0, 118.0, z) * (1.0 - 0.30 * smooth(45.0, 120.0, x.abs()));
+        // Steep alpine cirque & mountain peaks rising directly behind the Command Bunker
+        let north_wall = 38.0 * smooth(-19.5, -108.0, z);
+        let peak_detail = 11.0
+            * smooth(-30.0, -100.0, z)
+            * ((x * 0.042).sin() * (z * 0.035).cos()).abs();
+        let flank_walls = 22.0 * smooth(28.0, 115.0, x.abs());
 
-        let natural = (south_ridge + north_peak + flank_walls + raw_alpine * 0.55).max(0.0);
+        let natural = (south_ridge + north_wall + peak_detail + flank_walls + raw_alpine * 0.65)
+            .max(0.0);
 
-        // Smoothly grade the approach road so the soft-body buggy accelerates cleanly down into town
-        if (22.0..=155.0).contains(&z) {
+        // Smoothly grade the approach road so the recon vehicle descends steadily into the gate
+        if (22.0..=150.0).contains(&z) {
             let rx = Self::road_x(z);
-            let road_blend = 1.0 - smooth(4.0, 10.5, (x - rx).abs());
-            let road_y = 11.2 * smooth(36.0, 116.0, z);
+            let road_blend = 1.0 - smooth(3.8, 11.0, (x - rx).abs());
+            let road_y = 6.2 * smooth(24.0, 105.0, z);
             return (natural * (1.0 - road_blend) + road_y * road_blend) * plateau;
         }
         natural * plateau
     }
 
     pub fn normal_f32(&self, x: f32, z: f32) -> Vec3 {
-        let e = 0.25;
+        let e = 0.35;
         let dx = self.height_f32(x + e, z) - self.height_f32(x - e, z);
         let dz = self.height_f32(x, z + e) - self.height_f32(x, z - e);
         vec3(-dx, 2.0 * e, -dz).normalize_or(Vec3::Y)
@@ -165,12 +178,11 @@ impl Ground for TerrainField {
             Grip {
                 grip: 1.12,
                 firmness: 1.25,
-                rolling: 0.016,
+                rolling: 0.018,
             }
-        } else if xf * xf + zf * zf < 42.0 * 42.0 {
+        } else if xf.abs() < 26.0 && zf.abs() < 26.0 {
             Grip::FIRM
         } else {
-            // Alpine dirt / gravel slope
             Grip {
                 grip: 0.84,
                 firmness: 0.75,
@@ -180,9 +192,8 @@ impl Ground for TerrainField {
     }
 }
 
-/// Unified `surf::body::Solid` trace adapter: lets Counter-Strike/Source movement
-/// (`engine/surf`) walk, sprint, crouch-jump, and air-strafe seamlessly across
-/// `TerrainField`, `gunfight-sim`'s destructible `voxphys` masonry, and parked vehicles.
+/// Unified `surf::body::Solid` trace adapter across `TerrainField`, live
+/// destructible `voxphys` walls/cover, and the parked recon vehicle.
 pub struct MilsimSolid<'a> {
     pub terrain: &'a TerrainField,
     pub frame: SectorFrame,
@@ -199,7 +210,7 @@ impl Solid for MilsimSolid<'_> {
         let end = a + delta;
         let mut best = Trace::clear(end);
 
-        // 1. Continuous terrain heightfield sweep (hull bottom = y + mins.y)
+        // 1. Continuous terrain heightfield sweep
         let steps = 6usize;
         let foot_offset = mins_m.y;
         let mut prev_t = 0.0f32;
@@ -219,7 +230,6 @@ impl Solid for MilsimSolid<'_> {
                 let p = a_m + d_m * t;
                 let gy = self.terrain.height_f32(p.x, p.z);
                 if p.y + foot_offset <= gy {
-                    // Refine exact impact fraction in [prev_t, t]
                     let mut lo = prev_t;
                     let mut hi = t;
                     for _ in 0..7 {
@@ -247,16 +257,16 @@ impl Solid for MilsimSolid<'_> {
             }
         }
 
-        // 2. Live destructible `voxphys` structures (walls, doors, breached holes!)
+        // 2. Live destructible `voxphys` structures (walls, cover, breached gate)
         let len_m = d_m.length();
         if len_m > 1e-5 {
             let dir_m = d_m / len_m;
             let dir_sim = self.frame.world_to_sim_dir(dir_m).normalize_or(Vec3::X);
-            let rx = (maxs_m.x - mins_m.x) * 0.44;
-            let rz = (maxs_m.z - mins_m.z) * 0.44;
+            let rx = (maxs_m.x - mins_m.x) * 0.42;
+            let rz = (maxs_m.z - mins_m.z) * 0.42;
             let mid_y = 0.5 * (mins_m.y + maxs_m.y);
-            let hi_y = maxs_m.y - 0.14;
-            let lo_y = mins_m.y + 0.46; // allow stepping up low rubble/curbs
+            let hi_y = maxs_m.y - 0.16;
+            let lo_y = mins_m.y + 0.46;
 
             let sample_offsets = [
                 vec3(0.0, lo_y, 0.0),
@@ -276,7 +286,6 @@ impl Solid for MilsimSolid<'_> {
                     |o| o == Owner::Still,
                     |_| true,
                 ) {
-                    // Ignore ground floor slab hits when moving horizontally
                     let hit_point = ray_o_sim + dir_sim * hit.t_in;
                     let n_w = self
                         .frame
@@ -297,7 +306,7 @@ impl Solid for MilsimSolid<'_> {
             }
         }
 
-        // 3. Parked vehicle AABB obstruction (expanded by player hull)
+        // 3. Parked vehicle AABB obstruction
         if let Some((vlo, vhi)) = self.vehicle_box {
             let elo = vlo - maxs_m;
             let ehi = vhi - mins_m;
@@ -359,12 +368,11 @@ pub struct BreachEvent {
     pub impact_speed: f64,
 }
 
-/// Bidirectional `xpbd` soft-body vehicle <-> `voxphys` destructible masonry coupler.
+/// Bidirectional `xpbd` soft-body vehicle <-> `voxphys` destructible barricade coupler.
 ///
-/// When the `physics/vehicles` car rams into `gunfight-sim`'s destructible voxel
-/// walls, this carves real `voxphys` masonry along the vehicle's bumper envelope
-/// and feeds a clamped stopping impulse back into `xpbd::Sim::apply_impulse` so
-/// the vehicle's elasto-plastic crumple-zone beams permanently deform!
+/// Tightly localized bumper envelope (`0.42..0.56 m`) carves clean vehicle-width
+/// breaches through the timber/sandbag roadblock and courtyard cover while feeding
+/// strictly energy-dissipative mass-weighted drag back into the front XPBD nodes.
 pub fn couple_vehicle_with_voxphys(
     sim: &mut Sim,
     focus_body: BodyId,
@@ -376,7 +384,7 @@ pub fn couple_vehicle_with_voxphys(
     let body = sim.body(focus_body)?;
     let vel = body.velocity;
     let speed = vel.length();
-    if speed < 1.8 {
+    if speed < 2.2 {
         return None;
     }
 
@@ -384,20 +392,22 @@ pub fn couple_vehicle_with_voxphys(
     let fwd_w = (rot_w * -DVec3::Z).normalize_or(-DVec3::Z);
     let right_w = (rot_w * DVec3::X).normalize_or(DVec3::X);
 
-    // Three bumper probe points across the vehicle's nose at wall height (y + 0.65..1.25 m)
     let probes = [
-        pos_w + fwd_w * 1.65 + DVec3::Y * 0.85,
-        pos_w + fwd_w * 1.55 + right_w * 0.72 + DVec3::Y * 0.85,
-        pos_w + fwd_w * 1.55 - right_w * 0.72 + DVec3::Y * 0.85,
+        pos_w + fwd_w * 1.48 + DVec3::Y * 0.72,
+        pos_w + fwd_w * 1.42 + right_w * 0.58 + DVec3::Y * 0.72,
+        pos_w + fwd_w * 1.42 - right_w * 0.58 + DVec3::Y * 0.72,
     ];
 
     let mut total_carved = 0usize;
-    let mut hit_world = pos_w + fwd_w * 1.65;
-    let carve_radius = (0.72 + (speed as f32 * 0.025)).min(1.15);
+    let mut hit_world = pos_w + fwd_w * 1.48;
+    let carve_radius = (0.42 + (speed as f32 * 0.011)).min(0.56);
 
-    // Find static/door voxphys keys overlapping the bumper AABB
     let mut keys_to_edit = Vec::new();
     for p_w in probes {
+        // Never chew into the reinforced Command Bunker structure
+        if p_w.z < -6.5 {
+            continue;
+        }
         let p_s = sector.world_to_sim_pos(p_w);
         let lo = p_s - Vec3::splat(carve_radius);
         let hi = p_s + Vec3::splat(carve_radius);
@@ -409,7 +419,6 @@ pub fn couple_vehicle_with_voxphys(
     }
 
     for key in keys_to_edit {
-        // Only breach still compound walls / fixtures / doors (never carve the ground slab z <= 0.12)
         if combat.physics.owner(key) != Some(Owner::Still) {
             continue;
         }
@@ -417,10 +426,12 @@ pub fn couple_vehicle_with_voxphys(
         if let Some(obj) = combat.physics.object_mut(key) {
             let mut key_carved = 0usize;
             for p_w in probes {
+                if p_w.z < -6.5 {
+                    continue;
+                }
                 let p_s = sector.world_to_sim_pos(p_w);
                 let local = pose.map_or(p_s, |po| po.to_local(p_s));
-                // Keep bottom of carve above floor slab (z > 0.16 m)
-                let raised = vec3(local.x, local.y, local.z.max(carve_radius + 0.12));
+                let raised = vec3(local.x, local.y, local.z.clamp(carve_radius + 0.08, 1.05));
                 let removed = obj.carve(raised, carve_radius);
                 if !removed.is_empty() {
                     key_carved += removed.len();
@@ -438,14 +449,11 @@ pub fn couple_vehicle_with_voxphys(
         return None;
     }
 
-    // Strictly energy-dissipative soft-body impact coupling:
-    // distribute masonry drag across the front chassis nodes using each node's real
-    // XPBD mass at its own center of mass, with Δv strictly bounded below 30% of each
-    // node's forward velocity so dual-solver coupling can never reverse the vehicle or
-    // inject kinetic energy while naturally compressing front crumple-zone beams.
+    // Strictly energy-dissipative mass-weighted drag across chassis nodes so
+    // impact compresses the front frame smoothly without velocity reversal.
     let vel_dir = vel / speed;
     let nose_world = pos_w + fwd_w * 1.45;
-    let severity = ((total_carved as f64) / 280.0).clamp(0.05, 1.0);
+    let severity = ((total_carved as f64) / 360.0).clamp(0.08, 1.0);
     let mut impulses: Vec<(BodyId, DVec3, DVec3)> = Vec::new();
     for &bid in vehicle_bodies {
         let Some(b) = sim.body(bid) else { continue };
@@ -454,14 +462,12 @@ pub fn couple_vehicle_with_voxphys(
             continue;
         }
         let v_fwd = b.velocity.dot(vel_dir);
-        if v_fwd <= 0.5 {
+        if v_fwd <= 0.4 {
             continue;
         }
-        // Front nodes near the bumper absorb stronger deceleration than rear nodes,
-        // causing realistic plastic compression in the front crumple tubes.
         let dist_nose = b.position.distance(nose_world);
-        let front_weight = (1.0 - (dist_nose / 3.2)).clamp(0.18, 1.0);
-        let dv = (v_fwd * 0.28 * severity * front_weight).min(v_fwd * 0.30);
+        let front_weight = (1.0 - (dist_nose / 3.4)).clamp(0.24, 1.0);
+        let dv = (v_fwd * 0.24 * severity * front_weight).min(v_fwd * 0.28);
         impulses.push((bid, -vel_dir * (m * dv), b.position));
     }
     for (bid, imp, at) in impulses {
@@ -475,8 +481,7 @@ pub fn couple_vehicle_with_voxphys(
     })
 }
 
-/// Tactical RF communications relay graph (Dijkstra shortest-path routing,
-/// inspired by `demos/signal/src/route.rs`).
+/// Tactical RF communications relay graph (Dijkstra shortest-path routing).
 #[derive(Clone, Debug)]
 pub struct RadioNode {
     pub name: &'static str,
@@ -492,42 +497,42 @@ pub struct RadioNet {
 }
 
 impl RadioNet {
-    pub fn iron_valley() -> Self {
+    pub fn outpost_kestrel() -> Self {
         Self {
             nodes: vec![
                 RadioNode {
-                    name: "ALPHA-PDA",
-                    pos: vec3(0.0, 12.0, 95.0),
+                    name: "RECON-01",
+                    pos: vec3(0.0, 2.0, 46.0),
                     online: true,
                 },
                 RadioNode {
-                    name: "RIDGE-RELAY",
-                    pos: vec3(-42.0, 18.0, 70.0),
+                    name: "SOUTH-GATE",
+                    pos: vec3(-6.0, 3.0, 18.0),
                     online: true,
                 },
                 RadioNode {
-                    name: "VALLEY-MAST",
-                    pos: vec3(0.0, 5.0, 0.0),
+                    name: "KESTREL-MAST",
+                    pos: vec3(5.6, 13.0, -11.6),
                     online: true,
                 },
                 RadioNode {
-                    name: "OPFOR-HQ",
-                    pos: vec3(14.0, 3.0, -14.0),
+                    name: "BUNKER-CMD",
+                    pos: vec3(0.0, 2.0, -15.0),
                     online: true,
                 },
                 RadioNode {
-                    name: "OFFSITE-ARTY",
-                    pos: vec3(-60.0, 26.0, -90.0),
+                    name: "OVERWATCH-HQ",
+                    pos: vec3(-60.0, 28.0, -90.0),
                     online: true,
                 },
             ],
             links: vec![
-                (0, 1, 1.4),
+                (0, 1, 1.2),
                 (0, 2, 0.9),
-                (1, 2, 1.2),
-                (2, 3, 0.6),
-                (2, 4, 2.1),
-                (3, 4, 2.8),
+                (1, 2, 1.1),
+                (2, 3, 0.5),
+                (2, 4, 2.4),
+                (3, 4, 3.1),
             ],
         }
     }
@@ -597,11 +602,10 @@ mod tests {
 
     #[test]
     fn sector_frame_roundtrips_with_chirality_preserved() {
-        let sf = SectorFrame::centered_on(Vec2::new(12.5, -8.25));
+        let sf = SectorFrame::centered_on(Vec2::ZERO);
         let p = DVec3::new(3.5, 4.2, -19.75);
         let back = sf.sim_to_world_pos(sf.world_to_sim_pos(p));
         assert!(back.distance(p) < 1e-4, "roundtrip mismatch: {back} vs {p}");
-        // Right-handed basis check: X cross Y == Z in both frames
         let ex = sf.world_to_sim_dir(Vec3::X);
         let ey = sf.world_to_sim_dir(Vec3::Y);
         let ez = sf.world_to_sim_dir(Vec3::Z);
@@ -609,24 +613,29 @@ mod tests {
     }
 
     #[test]
-    fn terrain_plateau_is_flat_zero_and_ridge_is_elevated() {
+    fn terrain_plateau_is_flat_zero_and_north_peaks_rise_behind_bunker() {
         let tf = TerrainField::new(42);
         assert!(tf.height_f32(0.0, 0.0).abs() < 1e-5);
-        assert!(tf.height_f32(15.0, -10.0).abs() < 1e-5);
+        assert!(tf.height_f32(0.0, -15.0).abs() < 1e-5);
+        assert!(tf.height_f32(15.0, 15.0).abs() < 1e-5);
         assert!(
-            tf.height_f32(0.0, 112.0) > 8.0,
-            "south approach ridge must rise cleanly"
+            tf.height_f32(0.0, -90.0) > 20.0,
+            "alpine ridge behind Command Bunker must rise cleanly"
+        );
+        assert!(
+            tf.height_f32(0.0, 95.0) > 4.0,
+            "south approach highway must slope cleanly down toward gate"
         );
     }
 
     #[test]
     fn radio_net_reroutes_and_severs_when_relay_destroyed() {
-        let mut net = RadioNet::iron_valley();
-        let initial = net.latency_ms(0, 4).expect("initial path via VALLEY-MAST");
-        net.toggle_node(2); // Knock out VALLEY-MAST
+        let mut net = RadioNet::outpost_kestrel();
+        let initial = net.latency_ms(0, 4).expect("initial path via KESTREL-MAST");
+        net.toggle_node(2);
         assert!(
             net.latency_ms(0, 4).is_none(),
-            "destroying VALLEY-MAST must sever ALPHA-PDA -> OFFSITE-ARTY link"
+            "destroying KESTREL-MAST must sever RECON-01 -> OVERWATCH-HQ link"
         );
         net.toggle_node(2);
         assert_eq!(net.latency_ms(0, 4), Some(initial));

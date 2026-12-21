@@ -1,15 +1,16 @@
-//! Crucible: The Golden Mile — maximalist combined-arms milsim vertical slice
-//! unifying Gameta's real workspace crates under one Narrow Waist:
+//! Crucible: Outpost Kestrel — cohesive combined-arms alpine dusk raid unifying
+//! Gameta's core crates around one continuous mission:
 //!   - `world` (`alpine::world::Terrain`, `alpine::solar`)
-//!   - `xpbd` + `vehicles` (300 Hz soft-body node-beam vehicle & ragdoll rider)
-//!   - `voxphys` + `voxphys-matter` + `gunfight-sim` (local destructible compound,
-//!     107 weapons, 43 attachments, 40 armor pieces, 800-frag grenades, tactical bots)
-//!   - `surf` (exact CS:S/Source on-foot FPS locomotion)
+//!   - `xpbd` + `vehicles` (300 Hz soft-body recon vehicle)
+//!   - `voxphys` + `voxphys-matter` + `gunfight-sim` (bespoke destructible
+//!     checkpoint, tactical courtyard, OPFOR garrison, and Command Bunker)
+//!   - `surf` (responsive FPS locomotion)
 //!   - `gunfight-sound` + `door::sfx::Engine` + `dsp` (shared `play::Out` acoustics)
-//!   - `tui` (`ratatui` offscreen 3D Bunker CRT + live handheld Tactical PDA)
+//!   - `tui` (`ratatui` recessed Command Bunker CRT + compact Field Tablet)
 
 mod audio;
 mod bridge;
+mod outpost;
 mod pda;
 mod render;
 mod voxmesh;
@@ -21,13 +22,12 @@ use gunfight_sim::{
     Event as CombatEvent, World as CombatWorld,
     intent::{Act, Intent as CombatIntent, Pace, Stance as CombatStance},
 };
+use outpost::{BUNKER_FRONT_Z, CRT_WORLD_POS, GATE_Z};
 use pda::PdaSnapshot;
 use std::sync::Arc;
 use surf::body::{Body as SurfBody, Convars, Intent as SurfIntent, metres, units};
 use vehicles::{Controls, Kind as VehicleKind, Vehicle};
 use voxmesh::VehicleSkins;
-use voxphys::Owner;
-use voxphys_matter::scene::world_box;
 use window::{Button, Capture, Ctx, Input, KeyCode as Key, MouseButton};
 use world::alpine::solar;
 use xpbd::{Settings, Sim};
@@ -58,10 +58,11 @@ pub struct Game {
     pub vox_version: u64,
     pub broken_beams: usize,
     pub total_voxels_breached: usize,
+    pub gate_breached: bool,
+    pub bunker_reached: bool,
+    pub opfor_total: usize,
     pub shots_fired: usize,
     pub radio_net: RadioNet,
-    pub crt_pos: Vec3,
-    pub rpm_history: Vec<u64>,
     pub log_lines: Vec<String>,
     pub time: f32,
     solar_unix: f64,
@@ -75,40 +76,23 @@ impl Game {
     fn new() -> Result<Self, String> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../gunfight/assets/data");
         let content = Arc::new(gunfight_sim::Content::load(&dir).map_err(|e| e.to_string())?);
-        let mut combat = gunfight_sim::map::world(content, 7, None)?;
-        combat.external_motion = true;
+        let combat = outpost::build_world(content, 11)?;
+        let opfor_total = combat
+            .people
+            .iter()
+            .filter(|&(pid, p)| Some(pid) != combat.player && p.health.alive())
+            .count();
 
-        // Center SectorFrame on the generated gunfight-sim compound's static voxel bounding box
-        let mut lo = Vec3::splat(f32::INFINITY);
-        let mut hi = Vec3::splat(f32::NEG_INFINITY);
-        for (key, obj, pose) in combat.physics.scene().each() {
-            if combat.physics.owner(key) == Some(Owner::Still)
-                && let Some((a, b)) = world_box(obj, pose)
-            {
-                lo = lo.min(a);
-                hi = hi.max(b);
-            }
-        }
-        let center_xy = if lo.x.is_finite() && hi.x.is_finite() {
-            Vec2::new(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y))
-        } else {
-            Vec2::ZERO
-        };
-        let sector = SectorFrame::centered_on(center_xy);
-        let compound_south_z = if lo.y.is_finite() {
-            (center_xy.y - lo.y).clamp(8.0, 26.0)
-        } else {
-            14.0
-        };
-
+        let sector = SectorFrame::centered_on(Vec2::ZERO);
         let terrain = TerrainField::new(42);
 
-        // Spawn BeamNG-style 300 Hz soft-body dune buggy on the graded south approach highway
+        // Spawn soft-body recon buggy on the straight dusk approach highway (`z = 46`)
+        // facing north directly down into the amber-lit Outpost Kestrel checkpoint gate.
         let mut xpbd = Sim::new(Settings {
             substeps: 8,
             ..Settings::default()
         });
-        let spawn_z = 54.0f64;
+        let spawn_z = 46.0f64;
         let spawn_x = TerrainField::road_x(spawn_z as f32) as f64;
         let spawn_y = terrain.height_f32(spawn_x as f32, spawn_z as f32) as f64;
         let mut vehicle = Vehicle::spawn(
@@ -124,7 +108,7 @@ impl Game {
         vehicle.place(&mut xpbd, &terrain, (spawn_x, spawn_z), 0.0);
         vehicle.in_gear(&xpbd);
 
-        // Let suspension settle cleanly for 0.25 s on the road
+        // Settle suspension cleanly on the tarmac before first frame
         for _ in 0..75 {
             let _ = vehicle.drive(&mut xpbd, &terrain, &Controls::default(), VEH_DT);
             let _ = xpbd.step(VEH_DT, Some(&terrain));
@@ -133,15 +117,10 @@ impl Game {
         let start_pos = vec3(spawn_x as f32, spawn_y as f32 + 0.05, spawn_z as f32);
         let surf = SurfBody::at(units(start_pos));
         let convars = Convars::stock();
-        let eye = view::Eye::looking(start_pos + vec3(0.0, 2.8, 6.2), vec3(0.0, -0.22, -1.0));
+        let eye = view::Eye::looking(start_pos + vec3(0.0, 2.5, 6.2), vec3(0.0, -0.14, -1.0));
 
-        // Position the live 3D Bunker CRT terminal right outside the compound's south breach face
-        let crt_x = 5.5f32;
-        let crt_z = compound_south_z + 3.2;
-        let crt_y = terrain.height_f32(crt_x, crt_z) + 1.32;
-
-        // Real NOAA/Meeus solar clock: Pripyat/Chernobyl latitude, crisp afternoon light
-        let solar_unix = solar::unix_of(2026, 9, 18, 13, 30);
+        // Low late-afternoon / alpine dusk sun (long crisp courtyard shadows)
+        let solar_unix = solar::unix_of(2026, 10, 14, 15, 25);
 
         Ok(Self {
             draw: None,
@@ -165,15 +144,15 @@ impl Game {
             vox_version: 1,
             broken_beams: 0,
             total_voxels_breached: 0,
+            gate_breached: false,
+            bunker_reached: false,
+            opfor_total,
             shots_fired: 0,
-            radio_net: RadioNet::iron_valley(),
-            crt_pos: vec3(crt_x, crt_y, crt_z),
-            rpm_history: vec![12; 32],
+            radio_net: RadioNet::outpost_kestrel(),
             log_lines: vec![
-                "SYS: XPBD SOFT-BODY BUGGY ONLINE (300 HZ x 8 SUBSTEPS)".to_owned(),
-                "SYS: GUNFIGHT-SIM + VOXPHYS COMPOUND ANCHORED AT GRID 03 03".to_owned(),
-                "OPS: DRIVE NORTH, BREACH THE WALL, DISMOUNT [F] INTO CS:S + TARKOV COMBAT."
-                    .to_owned(),
+                "04:12 OVERWATCH: RECON-01 ON FINAL APPROACH TO KESTREL.".to_owned(),
+                "04:12 INTEL: TIMBER ROADBLOCK AT SOUTH GATE — PUNCH THROUGH.".to_owned(),
+                "04:12 TASK: CLEAR COURTYARD & ACCESS COMMAND BUNKER CONSOLE.".to_owned(),
             ],
             time: 0.0,
             solar_unix,
@@ -192,11 +171,10 @@ impl Game {
     }
 
     pub fn sun_dir(&self) -> Vec3 {
-        // Real NOAA/Meeus solar ephemeris at 51.39 N, 30.09 E
         let p = solar::sun(self.solar_unix, 51.39, 30.09);
         let [e, n, u] = solar::vector(p);
-        vec3(e as f32, (u as f32).max(0.32), -(n as f32))
-            .normalize_or(vec3(0.5, 0.7, 0.5).normalize())
+        vec3(e as f32, (u as f32).clamp(0.24, 0.42), -(n as f32))
+            .normalize_or(vec3(-0.68, 0.28, -0.68).normalize())
     }
 
     pub fn player_blood_pct(&self) -> f32 {
@@ -227,26 +205,26 @@ impl Game {
             let q = rot.as_quat();
             let fwd = (q * Vec3::NEG_Z).normalize_or(Vec3::NEG_Z);
             if self.cockpit_view {
-                let seat = p + q * vec3(0.0, 1.28, 0.12);
-                return view::Eye::looking(seat, fwd + Vec3::Y * -0.05);
+                let seat = p + q * vec3(0.0, 1.24, 0.12);
+                return view::Eye::looking(seat, fwd + Vec3::Y * -0.04);
             }
-            // Smooth chase cam behind & above the deforming soft-body buggy
+            // Grounded tactical chase cam framing the recon buggy AND the checkpoint ahead
             let flat_fwd = vec3(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z);
-            let cam_p = p - flat_fwd * 5.6 + Vec3::Y * 2.55;
+            let cam_p = p - flat_fwd * 5.9 + Vec3::Y * 2.38;
             let ground = self.terrain.height_f32(cam_p.x, cam_p.z) + 0.65;
             let safe_p = vec3(cam_p.x, cam_p.y.max(ground), cam_p.z);
-            return view::Eye::looking(safe_p, (p + Vec3::Y * 0.9 - safe_p).normalize_or(flat_fwd));
+            let look_at = p + flat_fwd * 5.5 + Vec3::Y * 1.15;
+            return view::Eye::looking(safe_p, (look_at - safe_p).normalize_or(flat_fwd));
         }
         let mut e = self.eye;
         let eye_h = if self.surf.ducked { 1.12 } else { 1.64 };
         e.pos = metres(self.surf.pos) + Vec3::Y * eye_h;
-        e.pitch = (e.pitch + self.recoil_kick * 0.06).clamp(-view::PITCH_LIMIT, view::PITCH_LIMIT);
+        e.pitch = (e.pitch + self.recoil_kick * 0.045).clamp(-view::PITCH_LIMIT, view::PITCH_LIMIT);
         e
     }
 
     pub fn pda_snapshot(&self) -> PdaSnapshot {
         let tel = self.vehicle.telemetry();
-        let solar_p = solar::sun(self.solar_unix, 51.39, 30.09);
         let p_pos = self.player_world_pos();
         let gx = (((p_pos.x + 150.0) / 50.0).clamp(0.0, 5.99) as u32) + 1;
         let gz = (((p_pos.z + 150.0) / 50.0).clamp(0.0, 5.99) as u32) + 1;
@@ -278,18 +256,16 @@ impl Game {
             tel,
             self.in_vehicle,
             self.broken_beams,
-            self.total_voxels_breached,
+            self.gate_breached,
+            self.bunker_reached,
             self.player_blood_pct(),
             bleeding,
             opfor_alive,
-            self.combat.rounds.len(),
+            self.opfor_total,
             weapon_label,
             self.radio_on,
-            solar_p.elevation as f32,
-            solar_p.azimuth as f32,
-            format!("0{gx} 0{gz}"),
+            format!("0{gx}-0{gz}"),
             self.radio_net.clone(),
-            self.rpm_history.clone(),
             self.log_lines.clone(),
         )
     }
@@ -297,22 +273,20 @@ impl Game {
     fn toggle_vehicle_mount(&mut self) {
         if self.in_vehicle {
             let vpos = self.vehicle_pos().as_vec3();
-            let heading = self.vehicle.heading(&self.xpbd).unwrap_or(0.0) as f32;
-            let exit_side = vec3(heading.cos(), 0.0, -heading.sin()) * 2.1;
-            let ex = vpos.x + exit_side.x;
-            let ez = vpos.z + exit_side.z;
-            let ey = self.terrain.height_f32(ex, ez) + 0.06;
+            // Step out toward courtyard centerline so the operator has an immediate,
+            // unobstructed firing lane and direct path into the Command Bunker doorway.
+            let side_sign = if vpos.x >= 0.0 { -1.0 } else { 1.0 };
+            let ex = (vpos.x + side_sign * 1.55).clamp(-16.0, 16.0);
+            let ez = vpos.z;
+            let ey = self.terrain.height_f32(ex, ez) + 0.05;
             self.vehicle.dismount(&mut self.xpbd);
             self.surf = SurfBody::at(units(vec3(ex, ey, ez)));
-            self.eye = view::Eye {
-                pos: vec3(ex, ey + 1.64, ez),
-                yaw: -heading,
-                pitch: -0.04,
-                roll: 0.0,
-            };
+            let to_bunker = (vec3(0.0, 1.55, BUNKER_FRONT_Z - 4.0) - vec3(ex, ey + 1.64, ez))
+                .normalize_or(Vec3::NEG_Z);
+            self.eye = view::Eye::looking(vec3(ex, ey + 1.64, ez), to_bunker);
             self.in_vehicle = false;
             self.veh_controls = Controls::default();
-            self.log("INFANTRY: DISMOUNTED INTO CS:S SURF + GUNFIGHT-SIM COMBAT.".to_owned());
+            self.log("RECON-01: DISMOUNTED INSIDE CHECKPOINT COURTYARD.".to_owned());
         } else {
             let dist = self
                 .player_world_pos()
@@ -320,17 +294,17 @@ impl Game {
             if dist < 5.5 {
                 let _ = self.vehicle.mount(&mut self.xpbd);
                 self.in_vehicle = true;
-                self.log("VEHICLE: MOUNTED XPBD SOFT-BODY BUGGY.".to_owned());
+                self.log("RECON-01: MOUNTED VEHICLE.".to_owned());
             }
         }
     }
 
     pub fn step_world(&mut self, surf_intent: SurfIntent, trigger: bool) {
         self.time += MASTER_DT;
-        self.recoil_kick = (self.recoil_kick - MASTER_DT * 6.0).max(0.0);
-        self.muzzle_flash = (self.muzzle_flash - MASTER_DT * 14.0).max(0.0);
+        self.recoil_kick = (self.recoil_kick - MASTER_DT * 6.5).max(0.0);
+        self.muzzle_flash = (self.muzzle_flash - MASTER_DT * 13.0).max(0.0);
 
-        // 1. 300 Hz XPBD + BeamNG Soft-Body Vehicle Sub-Loop (5 x 1/300 s = 1/60 s)
+        // 1. 300 Hz XPBD soft-body vehicle sub-loop
         self.vehicle
             .set_handbrake(if self.handbrake || !self.in_vehicle {
                 1.0
@@ -348,16 +322,7 @@ impl Game {
             }
         }
 
-        // Record engine RPM sparkline sample for diegetic `engine/tui` PDA/CRT
-        if (self.combat.steps).is_multiple_of(4) {
-            let sample = ((self.vehicle.telemetry().rpm / 6500.0) * 100.0).clamp(0.0, 100.0) as u64;
-            self.rpm_history.rotate_left(1);
-            if let Some(last) = self.rpm_history.last_mut() {
-                *last = sample;
-            }
-        }
-
-        // 2. Bidirectional `VoxXpbdCoupler`: smash `voxphys` compound masonry with the soft-body truck!
+        // 2. Localized vehicle <-> voxphys barricade breaching
         if let Some(vframe) = self.vehicle.frame(&self.xpbd)
             && let Some(breach) = couple_vehicle_with_voxphys(
                 &mut self.xpbd,
@@ -370,41 +335,51 @@ impl Game {
         {
             self.vox_version = self.vox_version.wrapping_add(1);
             self.total_voxels_breached += breach.voxels_crushed;
+            if !self.gate_breached && breach.world_pos.z <= (GATE_Z as f64 + 1.5) {
+                self.gate_breached = true;
+                self.log(format!(
+                    "BREACH: SOUTH CHECKPOINT BARRICADE CLEARED ({:.0} KM/H).",
+                    breach.impact_speed * 3.6
+                ));
+            }
             if let Some(a) = &self.audio {
                 a.crash((breach.impact_speed as f32 / 14.0).clamp(0.3, 1.0));
             }
-            self.log(format!(
-                "BREACH ({:.0},{:.0}): {} VOXPHYS BRICKS SHATTERED @ {:.0} KM/H!",
-                breach.world_pos.x,
-                breach.world_pos.z,
-                breach.voxels_crushed,
-                breach.impact_speed * 3.6
-            ));
         }
 
-        // 3. 120 Hz CS:S/Source On-Foot Movement (`engine/surf`) when dismounted
+        // Also mark gate breached if the vehicle crossed the checkpoint threshold
+        if !self.gate_breached && self.vehicle_pos().z < (GATE_Z as f64 - 0.8) {
+            self.gate_breached = true;
+        }
+
+        // 3. 120 Hz on-foot `surf` movement when dismounted
         if !self.in_vehicle {
             let vpos = self.vehicle_pos().as_vec3();
-            let v_box = Some((vpos - vec3(1.1, 0.1, 1.9), vpos + vec3(1.1, 1.5, 1.9)));
+            let v_box = Some((vpos - vec3(1.05, 0.1, 1.8), vpos + vec3(1.05, 1.45, 1.8)));
             let solid = MilsimSolid {
                 terrain: &self.terrain,
                 frame: self.sector,
                 combat: &self.combat,
                 vehicle_box: v_box,
             };
-            // Degrade CS:S top speed smoothly under Tarkov/gunfight-sim injury!
-            let hp_scale = (self.player_blood_pct() / 100.0).clamp(0.45, 1.0);
-            self.convars.run = 230.0 * hp_scale;
+            let hp_scale = (self.player_blood_pct() / 100.0).clamp(0.50, 1.0);
+            self.convars.run = 235.0 * hp_scale;
             for _ in 0..2 {
                 self.surf.step(&solid, surf_intent, &self.convars);
             }
         }
 
-        // 4. Synchronize `gunfight-sim` Player Pose & Intent -> 60 Hz Combat Step
+        // Check mission arrival inside Command Bunker
+        let p_world = self.player_world_pos();
+        if !self.bunker_reached && p_world.z < (BUNKER_FRONT_Z - 2.0) && p_world.x.abs() < 6.5 {
+            self.bunker_reached = true;
+            self.log("BUNKER: INSIDE COMMAND ROOM — SIGNAL CONSOLE LIVE.".to_owned());
+        }
+
+        // 4. Synchronize `gunfight-sim` player pose & intent -> 60 Hz combat step
         let cam = self.camera_eye();
         let act = self.pending_act.take();
         if let Some(pid) = self.combat.player {
-            let p_world = self.player_world_pos();
             let p_sim = self.sector.world_to_sim_pos(p_world.as_dvec3());
             let aim_origin_sim = self.sector.world_to_sim_pos(cam.pos.as_dvec3());
             let aim_dir_sim = self
@@ -455,7 +430,7 @@ impl Game {
         if (shot_events > 0 || self.combat.rounds.len() > rounds_before) && !self.in_vehicle {
             self.shots_fired += shot_events.max(1);
             self.muzzle_flash = 1.0;
-            self.recoil_kick = (self.recoil_kick + 0.45).min(1.4);
+            self.recoil_kick = (self.recoil_kick + 0.42).min(1.25);
         }
         let change_gen = self.combat.changes.generation();
         if change_gen != self.last_combat_gen {
@@ -463,11 +438,9 @@ impl Game {
             self.vox_version = self.vox_version.wrapping_add(1);
         }
 
-        // 5. Shared `play::Out` Audio Step (`gunfight-sound` + `door::sfx::Engine` + Car Radio)
+        // 5. Shared audio mix
         if let Some(a) = &self.audio {
-            let dist = self
-                .player_world_pos()
-                .distance(self.vehicle_pos().as_vec3());
+            let dist = p_world.distance(self.vehicle_pos().as_vec3());
             a.step(
                 &self.combat,
                 self.vehicle.telemetry(),
@@ -501,28 +474,27 @@ impl window::Game for Game {
         if input.pressed(Button::Key(Key::KeyK)) {
             self.radio_on = !self.radio_on;
             self.log(format!(
-                "RADIO: DASHBOARD RECEIVER {}",
-                if self.radio_on { "ON" } else { "OFF" }
+                "COMMS: CHANNEL 04 {}",
+                if self.radio_on { "ACTIVE" } else { "MUTED" }
             ));
         }
         if input.pressed(Button::Key(Key::KeyF)) {
             self.toggle_vehicle_mount();
         }
         if input.pressed(Button::Key(Key::KeyE)) {
-            if self.player_world_pos().distance(self.crt_pos) < 5.0 || self.pda_open {
+            if self.player_world_pos().distance(CRT_WORLD_POS) < 5.5 || self.pda_open {
                 self.radio_net.toggle_node(2);
                 let state = if self.radio_net.nodes.get(2).is_some_and(|n| n.online) {
-                    "ONLINE"
+                    "RESTORED"
                 } else {
-                    "OFFLINE — ENEMY ARTY RF SEVERED"
+                    "SEVERED — OVERWATCH RELAY OFFLINE"
                 };
-                self.log(format!("CRT TERMINAL: VALLEY-MAST RELAY -> {state}"));
+                self.log(format!("SIGNAL: KESTREL-MAST -> {state}"));
             } else {
                 self.pending_act = Some(Act::Interact);
             }
         }
 
-        // Weapon / Tarkov hand actions when on foot
         if !self.in_vehicle {
             if input.pressed(Button::Key(Key::KeyR)) {
                 self.pending_act = Some(Act::Reload { emergency: false });
@@ -547,7 +519,6 @@ impl window::Game for Game {
             }
         }
 
-        // Mouse look & ADS
         if !self.pda_open {
             let sens = 1.0 - 0.55 * self.ads;
             self.eye.turn(view::Look::default().turn(input) * sens);
@@ -559,7 +530,6 @@ impl window::Game for Game {
         };
         self.ads += (ads_goal - self.ads) * (1.0 - (-14.0 * dt).exp());
 
-        // Vehicle controls vs CS:S Surf movement intent
         let mut surf_intent = SurfIntent::default();
         if self.in_vehicle && !self.pda_open {
             let throttle = if input.held(Button::Key(Key::KeyW)) {
@@ -638,14 +608,15 @@ impl window::Game for Game {
         let p = self.player_world_pos();
         let tel = self.vehicle.telemetry();
         format!(
-            "pos=[{:.1},{:.1},{:.1}] in_veh={} speed={:.1}kmh rpm={:.0} beams={} breached={} shots={} pda={} rounds={}",
+            "pos=[{:.1},{:.1},{:.1}] in_veh={} speed={:.1}kmh rpm={:.0} gate={} bunker={} breached={} shots={} pda={} rounds={}",
             p.x,
             p.y,
             p.z,
             self.in_vehicle,
             tel.speed.abs() * 3.6,
             tel.rpm,
-            self.broken_beams,
+            self.gate_breached,
+            self.bunker_reached,
             self.total_voxels_breached,
             self.shots_fired,
             self.pda_open,
@@ -658,7 +629,7 @@ fn main() -> Result<(), String> {
     let launch = window::Launch::from_env(window::Seeded::No)?;
     let config = window::Config {
         fixed: Some(window::Clock::new(60, 8)),
-        ..window::Config::new("Crucible — The Golden Mile")
+        ..window::Config::new("Crucible — Outpost Kestrel")
     };
     if launch.args.is_empty() {
         return window::launch(config, &launch, Game::new);
@@ -686,7 +657,7 @@ mod tests {
         let mut g = Game::new().unwrap();
         let start_z = g.vehicle_pos().z;
 
-        // 1. Accelerate the 300 Hz XPBD soft-body buggy north down the alpine highway into the compound
+        // 1. Accelerate north down the straight alpine approach road through the timber checkpoint gate
         g.veh_controls = Controls {
             throttle: 1.0,
             brake: 0.0,
@@ -694,52 +665,55 @@ mod tests {
             lean: 0.0,
             start: true,
         };
-        for _ in 0..320 {
+        let mut max_speed_kmh = 0.0f64;
+        for _ in 0..220 {
             g.step_world(SurfIntent::default(), false);
+            max_speed_kmh = max_speed_kmh.max(g.vehicle.telemetry().speed.abs() * 3.6);
         }
         let after_z = g.vehicle_pos().z;
         assert!(
-            after_z < start_z - 25.0,
-            "300 Hz xpbd buggy must accelerate north down the alpine road (start_z={start_z:.1}, after_z={after_z:.1})"
+            after_z < GATE_Z as f64,
+            "recon vehicle must drive north through checkpoint gate (start_z={start_z:.1}, after_z={after_z:.1})"
         );
         assert!(
-            g.total_voxels_breached > 0,
-            "300 Hz xpbd buggy must breach voxphys compound masonry on impact"
+            g.gate_breached && g.total_voxels_breached > 0,
+            "vehicle must breach timber checkpoint barricade (breached={})",
+            g.total_voxels_breached
+        );
+        assert!(
+            g.total_voxels_breached < 45_000,
+            "checkpoint breach must stay localized instead of obliterating the compound (breached={})",
+            g.total_voxels_breached
+        );
+        assert!(
+            max_speed_kmh < 140.0,
+            "breach impact must stay energy-dissipative without velocity blowup (max_speed={max_speed_kmh:.1}kmh)"
         );
 
-        // 2. Verify soft-body VehicleSkins stay co-located with the moved chassis (zero spawn drift)
+        // 2. Verify soft-body VehicleSkins stay co-located with the moved chassis
         let mut veh_mesh = voxmesh::Mesh::default();
         veh_mesh.vehicle(&g.vehicle, &g.vehicle_skins, &g.xpbd, false);
         let vp = g.vehicle_pos().as_vec3();
         let max_dist = veh_mesh
             .0
             .iter()
-            .map(|v| vec3(v[0], v[1], v[2]).distance(vp))
+            .map(|v| vec3(v.pos[0], v.pos[1], v.pos[2]).distance(vp))
             .fold(0.0f32, f32::max);
         assert!(
             max_dist < 6.5,
             "skinned vehicle body panels must stay within 6.5m of live chassis (max_dist={max_dist:.2})"
         );
 
-        // 3. Dismount into CS:S `engine/surf` movement driving `gunfight-sim` (`external_motion = true`)
+        // 3. Brake smoothly into the open courtyard, dismount, fire, and walk into Command Bunker
+        g.veh_controls = Controls::default();
+        g.handbrake = true;
+        for _ in 0..35 {
+            g.step_world(SurfIntent::default(), false);
+        }
         g.toggle_vehicle_mount();
         assert!(!g.in_vehicle);
-        let p0 = g.player_world_pos();
-        let walk_fwd = SurfIntent {
-            yaw: 0.0,
-            fwd: 1.0,
-            ..SurfIntent::default()
-        };
-        for _ in 0..45 {
-            g.step_world(walk_fwd, false);
-        }
-        let p1 = g.player_world_pos();
-        assert!(
-            p1.z < p0.z - 1.2,
-            "CS:S surf movement must carry dismounted player forward (p0={p0}, p1={p1})"
-        );
 
-        // 4. Fire real `gunfight-sim` weapon on foot
+        // Fire real `gunfight-sim` round on foot
         for _ in 0..15 {
             g.step_world(SurfIntent::default(), true);
             if g.shots_fired > 0 {
@@ -748,7 +722,25 @@ mod tests {
         }
         assert!(
             g.shots_fired > 0,
-            "dismounted player must fire real gunfight-sim ballistic rounds"
+            "dismounted operator must fire real gunfight-sim ballistic rounds"
+        );
+
+        // Advance cleanly through the courtyard straight into the Command Bunker interior
+        let walk_fwd = SurfIntent {
+            yaw: g.eye.yaw,
+            fwd: 1.0,
+            ..SurfIntent::default()
+        };
+        for _ in 0..360 {
+            g.step_world(walk_fwd, false);
+            if g.player_world_pos().z < -12.5 {
+                break;
+            }
+        }
+        let end_p = g.player_world_pos();
+        assert!(
+            g.bunker_reached && end_p.z < -10.5,
+            "operator must advance cleanly through courtyard into Command Bunker (end_p={end_p})"
         );
     }
 }
