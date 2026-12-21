@@ -1,0 +1,18 @@
+[package]
+name = "culture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Unified raymarched and path-traced cultural art & script studies on engine/stage"
+
+[dependencies]
+bytemuck.workspace = true
+engine = { package = "stage", path = "../../engine/stage" }
+glam.workspace = true
+png.workspace = true
+score.workspace = true
+wgpu.workspace = true
+
+[lints]
+workspace = true

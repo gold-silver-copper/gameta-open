@@ -23,22 +23,7 @@ skywatch.workspace = true
 voyagers = { path = "voyagers" }
 watershed = { path = "watershed" }
 weather = { path = "weather" }
-pysanka = { path = "pysanka" }
-rushnyk = { path = "rushnyk" }
-tserkva = { path = "tserkva" }
-futhark = { path = "futhark" }
-galdr = { path = "galdr" }
-sanskrit = { path = "sanskrit" }
-latin = { path = "latin" }
-greek = { path = "greek" }
-sumerian = { path = "sumerian" }
-akkadian = { path = "akkadian" }
-egyptian = { path = "egyptian" }
-celtic = { path = "celtic" }
-chinese = { path = "chinese" }
-japanese = { path = "japanese" }
-native = { path = "native" }
-solstice = { path = "solstice" }
+culture = { path = "culture" }
 wgpu.workspace = true
 winit.workspace = true
 

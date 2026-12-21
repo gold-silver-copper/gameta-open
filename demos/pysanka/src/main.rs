@@ -1,3 +1,0 @@
-fn main() {
-    pysanka::run();
-}
