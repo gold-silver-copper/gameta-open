@@ -2220,6 +2220,7 @@ crate::song::kind!(Wild {
 /// outside its port's range is refused (`BadShape`), wet already.
 #[test]
 fn a_dry_default_outside_its_range_is_refused() {
+    let _ = Wild::LEVEL;
     let mut s = SongBuilder::new(map());
     let n = s.add_as(NodeId(1), Wild);
     s.output(n, 0, 0);
