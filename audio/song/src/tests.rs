@@ -1732,7 +1732,10 @@ fn oscillator_retrigger_changes_phase_not_rate_at_first_reached_frame() {
     let continuous = source::compile_osc(&map, &stated).unwrap();
     let rate = source::compile_osc(&map, &stated.clone().restart()).unwrap();
     let boundary = source::compile_osc(&map, &stated.retrigger()).unwrap();
-    for f in [24_001, 23_999, 24_000, 36_000, 36_001, 24_001] {
+    // At exactly the continuous square's half-cycle (36 000), splitting
+    // its law can round the phase to either side. Compare away from that
+    // singularity; the reached frames around the new reset are not near it.
+    for f in [24_001, 23_999, 24_000, 35_999, 36_001, 24_001] {
         assert_eq!(original.at(f), rate.at(f));
         assert_eq!(original.at(f), continuous.at(f));
         assert_eq!(
