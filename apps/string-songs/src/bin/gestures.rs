@@ -5,7 +5,7 @@
 //! the numbers `cello-lab` prints.
 //!
 //! ```text
-//! gestures pizzicato|tremolo|staccato|place [OUT.wav] [--play]
+//! gestures pizzicato|tremolo|staccato|place|fiddle [OUT.wav] [--play]
 //! ```
 //!
 //! `pizzicato`: three bars a size at 90 bpm. The four open strings, low
@@ -30,13 +30,16 @@
 //! port at 1, and at -1 (the port moves the bow and tilts the
 //! sound as well); then the lowest string open, plain, sul ponticello,
 //! sul tasto.
+//!
+//! `fiddle`: the plucking exercise bowed twice on the same violin, plain
+//! then scooping into stopped notes without vibrato.
 
 use std::process::ExitCode;
 
 use dsp::MasterSettings;
 use fx::desk::{Desk, Space, Track};
 use instruments::node::{Cello, Drawn, cello};
-use song::{Curve, Note, Song, SongBuilder};
+use song::{Beat, Curve, Note, Song, SongBuilder};
 use string_songs::{GRID, finish, seconds, sixteenths, tempo};
 
 /// A small room: a second of tail.
@@ -131,77 +134,21 @@ const TREMOLO: &[Step] = &[
     (80, 12, 2, 2.0, 0.7),
 ];
 
-/// A phrase: its notes; how many bars a size takes of it, at how many
-/// thousandths of a beat a minute; what its note of each place in it is
-/// played as; and each size's level on the desk (dB: what brings the
-/// four about level with one another); and where its note of each place
-/// has the node's `TIMBRE` port (0: where it is).
-struct Phrase {
-    steps: &'static [Step],
-    bars: usize,
-    mbpm: u32,
-    how: fn(usize, Drawn) -> Drawn,
-    levels: [f32; 4],
-    timbre: fn(usize) -> f32,
-}
-
-/// The phrase called `name`.
-fn phrase(name: &str) -> Option<Phrase> {
-    match name {
-        "pizzicato" => Some(Phrase {
-            steps: PIZZICATO,
-            bars: 3,
-            mbpm: 90_000,
-            how: |_, hit| hit.pizzicato(),
-            levels: [-9.0, 4.0, -5.0, -4.0],
-            timbre: |_| 0.0,
-        }),
-        "tremolo" => Some(Phrase {
-            steps: TREMOLO,
-            bars: 6,
-            mbpm: 170_000,
-            how: |place, hit| if place < 4 { hit.tremolo() } else { hit },
-            levels: [2.0, 10.0, -2.5, 0.0],
-            timbre: |_| 0.0,
-        }),
-        "staccato" => Some(Phrase {
-            steps: STACCATO,
-            bars: 3,
-            mbpm: 90_000,
-            how: |place, hit| if place == 14 { hit } else { hit.staccato() },
-            levels: [2.0, 10.0, -2.5, 0.0],
-            timbre: |_| 0.0,
-        }),
-        "place" => Some(Phrase {
-            steps: PLACE,
-            bars: 3,
-            mbpm: 90_000,
-            how: |place, hit| match place {
-                1 | 6 => hit.ponticello(),
-                2 | 7 => hit.tasto(),
-                _ => hit,
-            },
-            levels: [2.0, 10.0, -2.5, 0.0],
-            timbre: |place| match place {
-                3 => 1.0,
-                4 => -1.0,
-                _ => 0.0,
-            },
-        }),
-        _ => None,
-    }
-}
-
 /// The phrase on each size in turn, and how long that is (seconds).
 fn song(name: &str) -> Result<(Song, f64), String> {
-    let Phrase {
-        steps,
-        bars,
-        mbpm,
-        how,
-        levels,
-        timbre,
-    } = phrase(name).ok_or_else(|| format!("{name}: pizzicato, tremolo, staccato or place"))?;
+    let drawn = [2.0, 10.0, -2.5, 0.0];
+    let (steps, bars, mbpm, levels) = match name {
+        "pizzicato" => (PIZZICATO, 3, 90_000, [-9.0, 4.0, -5.0, -4.0]),
+        "tremolo" => (TREMOLO, 6, 170_000, drawn),
+        "staccato" => (STACCATO, 3, 90_000, drawn),
+        "place" => (PLACE, 3, 90_000, drawn),
+        "fiddle" => (PIZZICATO, 3, 90_000, [2.0; 4]),
+        _ => {
+            return Err(format!(
+                "{name}: pizzicato, tremolo, staccato, place or fiddle"
+            ));
+        }
+    };
     let mut s = SongBuilder::new(tempo(mbpm)?);
     // (A master that presses nothing: what is soft stays soft.)
     let plain = MasterSettings {
@@ -209,8 +156,19 @@ fn song(name: &str) -> Result<(Song, f64), String> {
         ..MasterSettings::BAND
     };
     let desk = Desk::with_master(&mut s, ROOM, plain);
-    for (k, (preset, level)) in SEATS.into_iter().zip(levels).enumerate() {
-        let player = s.add(Cello::new(preset).seed(11 + 12 * k as u32));
+    let fiddle = [cello::VIOLIN; 2];
+    let seats = if name == "fiddle" {
+        &fiddle[..]
+    } else {
+        &SEATS[..]
+    };
+    for (k, (&preset, level)) in seats.iter().zip(levels).enumerate() {
+        let seed = if name == "fiddle" {
+            11
+        } else {
+            11 + 12 * k as u32
+        };
+        let player = s.add(Cello::new(preset).seed(seed));
         let track = Track {
             level,
             room: Some(-14.0),
@@ -221,21 +179,32 @@ fn song(name: &str) -> Result<(Song, f64), String> {
             let at = sixteenths(k * bars * GRID + step);
             let accent = if loud >= 1.0 { 1.0 } else { 0.0 };
             let pitch = preset.size.midi(usize::from(string)) + up;
-            let hit = how(place, Drawn::at(pitch).on(string).accent(accent));
+            let plain = Drawn::at(pitch).on(string).accent(accent);
+            let hit = match (name, place) {
+                ("pizzicato", _) => plain.pizzicato(),
+                ("tremolo", 0..=3) => plain.tremolo(),
+                ("staccato", i) if i != 14 => plain.staccato(),
+                ("place", 1 | 6) => plain.ponticello(),
+                ("place", 2 | 7) => plain.tasto(),
+                _ => plain,
+            };
             let note = Note::new(at, sixteenths(len), hit).velocity(loud);
-            let port = timbre(place);
-            s.note(
-                player,
-                if port == 0.0 {
-                    note
-                } else {
-                    note.curve(Cello::TIMBRE, Curve::constant(port))
-                },
-            );
+            let note = match (name, place) {
+                ("place", 3) => note.curve(Cello::TIMBRE, Curve::constant(1.0)),
+                ("place", 4) => note.curve(Cello::TIMBRE, Curve::constant(-1.0)),
+                ("fiddle", _) if k == 1 && up > 0.0 => {
+                    // 70 ms at 90 bpm. The finger cannot start below the nut.
+                    let scoop =
+                        Curve::new([(Beat::ZERO, -up.min(0.7)), (Beat::parts::<200>(21), 0.0)]);
+                    note.curve(Cello::PITCH, scoop)
+                }
+                _ => note,
+            };
+            s.note(player, note);
         }
     }
     let song = s.build().map_err(|e| format!("{e:?}"))?;
-    Ok((song, seconds(SEATS.len() * bars, mbpm)))
+    Ok((song, seconds(seats.len() * bars, mbpm)))
 }
 
 fn main() -> ExitCode {
