@@ -30,7 +30,6 @@ pub fn run(
     start: Start,
     launch: &window::Launch,
     chosen: &crate::Chosen,
-    (day, column): (Option<usize>, bool),
 ) -> Result<(), String> {
     let (days, blind, fps) = (chosen.days, chosen.blind, chosen.fps);
     let clock = Clock::new(gunfight_sim::STEPS_PER_S, 2);
@@ -50,12 +49,12 @@ pub fn run(
         // One world made, the one asked for.
         let kept = profile.then(Kept::load);
         let mut play = if days {
-            let route = if column {
+            let route = if chosen.column {
                 gunfight_sim::campaign::Route::Column
             } else {
                 gunfight_sim::campaign::Route::Garrison
             };
-            Play::for_days(content, seed, (day, route), kept)?
+            Play::for_days(content, seed, (chosen.day.map(|d| d - 1), route), kept)?
         } else if title {
             Play::for_title(content, start, kept)?
         } else {

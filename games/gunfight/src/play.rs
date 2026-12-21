@@ -1094,6 +1094,42 @@ mod tests {
     }
 
     #[test]
+    fn first_person_walk_and_fire_follow_the_same_eye_not_the_cursor() {
+        let mut p = play();
+        let size = [1280, 720];
+        let mut input = window::Input::default();
+        input.cursor = Some([0., 0.]);
+        input.focused = true;
+        input.captured = window::Capture::Locked;
+        let mut eyes = crate::first::Eyes::new(&p.world);
+        let before = eyes.camera(&p.world).unwrap();
+        input.look = [180., -80.];
+        eyes.turn(&input, 1. / 60.);
+        let camera = eyes.camera(&p.world).unwrap();
+        assert!(camera.forward.z > before.forward.z);
+        let ahead = camera.forward.truncate().normalize();
+        assert!(ahead.perp_dot(before.forward.truncate()) > 0.);
+        p.eyes = Some(eyes);
+        input.press(Button::Key(KeyCode::KeyW));
+        for _ in 0..6 {
+            p.frame(&mut input, size).unwrap();
+            p.step(&mut input, size);
+            input.seen();
+        }
+        assert!(p.world.me().unwrap().intent.walk.distance(ahead) < 1e-5);
+        input.press(Button::Mouse(window::MouseButton::Left));
+        p.frame(&mut input, size).unwrap();
+        p.step(&mut input, size);
+        let by = p.world.player.unwrap();
+        assert!(p.world.events.iter().any(|event| matches!(event,
+            gunfight_sim::Event::Shot { by: id, toward, .. }
+                if *id == by && toward.normalize().dot(camera.forward) > 0.94
+        )));
+        p.inventory.open = true;
+        assert!(!p.looking());
+    }
+
+    #[test]
     fn cursor_click_uses_this_step_not_the_last_pose() {
         let mut p = play();
         let size = [1280, 720];

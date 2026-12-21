@@ -4,6 +4,14 @@
 
 [Ten Days Out](ten-days-out.md) is the default game. The [arcade roadmap](arcade-roadmap.md) is a source audit and proposal for faster retries, physical movement, destructible venues, music and replay. It is separate from the Outbreak plans below.
 
+## First person (native, experimental)
+
+Run `cargo run --release -p gunfight -- --fps --theme cqb --room 1` to start at the first building, or `--fps` on its own for Ten Days Out. Omit `--fps` for the original overhead game. No browser or separate assets.
+
+Move with WASD relative to the camera. Shift runs, Ctrl creeps, C changes stance, Q/E lean, Space vaults. Mouse looks, right button narrows the field of view, left fires. R reloads, X racks, F interacts, B kicks, Z toggles the torch. Tab opens the inventory and restores the pointer. Escape pauses. The centre dot is a sight line, not a guaranteed impact: the actual muzzle, walls, sway and recoil still matter.
+
+`--fps-preview --script 800x450 --theme cqb --room 1 --seed 42` runs `scripts/first-person.txt` in the native offscreen window and writes five PNGs in the working directory. For interactive scripting use `--fps --script 800x450` instead, with commands on stdin.
+
 ## Living-world campaign
 
 Start with [campaign status](campaign-status.md) for the playable build and remaining gates. The [world design](world-design.md) describes the target, not the current feature list. See the [implementation plan](implementation-plan.md), [architecture contract](architecture-contract.md) and [execution brief](execution-prompt.md) for delivery and verification. Older documents below describe the original short game.

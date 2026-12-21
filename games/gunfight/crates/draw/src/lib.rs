@@ -267,7 +267,12 @@ impl Renderer {
         view: &wgpu::TextureView,
         frame: &Frame,
     ) -> Result<wgpu::CommandBuffer, DrawError> {
-        let canvas = bricks::Canvas::of(frame.view, self.size);
+        let mut canvas = bricks::Canvas::of(frame.view, self.size);
+        if self.bricks.first.is_some() {
+            // The perspective projection is centred on the screen, not
+            // snapped to the fractional position of the eye on the map.
+            canvas.offset = ((canvas.size * canvas.enlarge - glam::UVec2::from(self.size)) / 2).as_ivec2();
+        }
         let (shown, image_gen, work) = self.bricks.prepare(
             (&self.gpu.device, &self.gpu.queue),
             frame.world,

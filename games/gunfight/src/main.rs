@@ -3,6 +3,7 @@
 //! new one each start without it, printed either way), and one of three
 //! ways to run it:
 //!
+//! - `--fps`: play through the eyes of the simulated character.
 //! - `gunfight [--seed N]`: Ten days out (`play::days`), the journey of that seed, in a
 //!   window; `--world` opens the title instead (the kept worlds, quick play), and
 //!   `--day N` that day alone as practice (`--map FILE --day N [--storey K]`: its ground as a PNG);
@@ -170,13 +171,7 @@ fn run() -> Result<(), String> {
         content.items().count()
     );
     match mode {
-        Mode::Window => windowed::run(
-            content,
-            start,
-            &launch,
-            &chosen,
-            (chosen.day.map(|d| d - 1), chosen.column),
-        ),
+        Mode::Window => windowed::run(content, start, &launch, &chosen),
         Mode::Headless => headless(content, start),
         Mode::Sim { seconds, bot } => {
             let began = Instant::now();
