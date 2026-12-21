@@ -21,6 +21,7 @@ mod gaze_band;
 mod industrial_band;
 mod kick_riser;
 mod melodic_band;
+mod metal;
 mod metal_break;
 mod metal_hits;
 mod sheet;
