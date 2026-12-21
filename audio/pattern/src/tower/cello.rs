@@ -140,33 +140,21 @@ impl Player for CelloPlayer {
 
     fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::new(self.name, self.role);
-        let voices = match music {
-            Line::Notes(_, voices) => voices,
+        let voice = match music {
+            Line::Notes(_, voices) => match voices.as_slice() {
+                [] => None,
+                [one] => Some(one),
+                _ => return refuse("cello player takes one monophonic voice per seat"),
+            },
             Line::Drums(_) => return refuse("cello player needs pitched notes"),
             Line::Sweeps(notes) => {
                 report.given = notes.len();
                 report
                     .missed
                     .extend((0..notes.len()).map(|i| (i, Reason::NoHit)));
-                let empty = PerformedCello {
-                    role: self.role,
-                    part: CellistPart::new(self.preset, Vec::<Ask>::new())
-                        .seed(self.seed)
-                        .rehearse(self.rehearse),
-                    notes: Vec::new(),
-                };
-                return Ok((
-                    Part::Voiced {
-                        voice: Box::new(empty),
-                        out,
-                    },
-                    report,
-                ));
+                None
             }
         };
-        if voices.len() > 1 {
-            return refuse("cello player takes one monophonic voice per seat");
-        }
 
         let (lo, hi) = self.preset.range();
         let fits = |pitch: f32| pitch.is_finite() && (lo..=hi).contains(&pitch);
@@ -175,7 +163,7 @@ impl Player for CelloPlayer {
         let mut asks = Vec::new();
         let mut seated_notes = Vec::new();
 
-        if let Some(voice) = voices.first() {
+        if let Some(voice) = voice {
             // Whole-octave compass seating maximizing played notes, ties nearest 0.
             let octaves = (-10i32..=10)
                 .max_by_key(|&oct| {
@@ -192,16 +180,23 @@ impl Player for CelloPlayer {
                 octaves,
             }));
 
-            let mut had_prev = false;
+            // A join belongs to the arrival. Only an unshortened departure
+            // at that exact score time can keep the same bow moving.
+            let mut join_at = None;
             for n in voice {
                 let idx = report.given;
                 report.given += 1;
                 let pitch = n.v.pitch + (12 * octaves) as f32;
                 if !fits(pitch) {
                     report.missed.push((idx, Reason::Compass));
+                    join_at = None;
                     continue;
                 }
                 let intent = n.v.intent;
+                let slur = intent.joined && join_at == Some(n.at);
+                if intent.joined && !slur {
+                    report.gestures.push((idx, Reason::NoJoin));
+                }
                 if intent.glide.is_some() {
                     report.gestures.push((idx, Reason::NoGlide));
                 }
@@ -231,14 +226,14 @@ impl Player for CelloPlayer {
                     at,
                     len,
                     pitch,
-                    slur: intent.joined && had_prev,
+                    slur,
                     loud,
                     tone,
                     accent,
                     vibrato,
                     string: None,
                 });
-                had_prev = true;
+                join_at = n.at.plus(n.len).ok().filter(|_| !intent.short);
                 seated_notes.push(Placed {
                     at: n.at,
                     len: n.len,
@@ -438,9 +433,8 @@ mod tests {
         verify_chamber_cross("classical trap", &trap_arr);
     }
 
-    #[test]
-    fn cello_player_preserves_slurs_and_accounts_for_compass() {
-        let plan = Plan::new(
+    fn two_bars() -> Plan {
+        Plan::new(
             Bpm::whole(120).unwrap(),
             0,
             Scale::Aeolian,
@@ -455,8 +449,57 @@ mod tests {
             vec![BarChord::default(); 2],
             Vec::new(),
         )
-        .unwrap();
+        .unwrap()
+    }
 
+    #[test]
+    fn a_join_needs_a_preceding_stroke_at_the_arrival() {
+        let player = CelloPlayer::cello(Role::Lead, "solo");
+        let note = |at, pitch, short, joined| Placed {
+            at: Q::sixteenths(at),
+            len: Q::sixteenths(4),
+            v: Note {
+                pitch,
+                vel: Vel::pct::<80>(),
+                intent: Intent {
+                    short,
+                    joined,
+                    ..Intent::default()
+                },
+            },
+        };
+        // No predecessor, then unbroken, a rest, a shortened departure,
+        // and a missing note. None of the gaps may silently extend the bow.
+        let line = Line::pitched(
+            Role::Lead,
+            vec![
+                note(0, 48., false, true),
+                note(4, 50., false, true),
+                note(12, 52., true, true),
+                note(16, 53., false, true),
+                note(20, 120., false, false),
+                note(24, 55., false, true),
+                note(28, 57., false, true),
+            ],
+        )
+        .unwrap();
+        let (part, report) = player
+            .perform(&line, &two_bars(), Out::Strip(strip(-3., None)))
+            .unwrap();
+        assert_eq!(report.given, 7);
+        assert_eq!(report.missed, [(4, Reason::Compass)]);
+        assert_eq!(report.gestures, [0, 2, 3, 5].map(|i| (i, Reason::NoJoin)));
+        let Part::Voiced { voice, .. } = part else {
+            panic!("missing solo")
+        };
+        let solo = voice.any().downcast_ref::<PerformedCello>().unwrap();
+        let bows: Vec<_> = solo.asks().iter().map(|a| a.slur).collect();
+        assert_eq!(bows, [false, true, false, false, false, true]);
+    }
+
+    #[test]
+    fn cello_player_preserves_slurs_and_accounts_for_compass() {
+        let plan = two_bars();
         let notes = vec![
             Placed {
                 at: Q::ZERO,
