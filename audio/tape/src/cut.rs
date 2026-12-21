@@ -23,6 +23,7 @@ use crate::reel::{Reel, Span, TapeFrame};
 use crate::take::{Bends, Brake, Choke, Cloud, Cut, Dir, Edges, Gate, Glide, Is, MOST_FALL};
 use crate::take::{MOST_PITCH, MOST_SPEED, Motion, Play, Reader, Speed, Strokes, Take};
 use song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 /// A beat of a reel's material, on the clock it was performed to: not a
@@ -77,14 +78,17 @@ impl PartialEq for Provenance {
     }
 }
 
-/// How far a forward play may read: its own slices (the span chosen), or
-/// on from its slice's stroke through the tape to the reel's end (a
-/// sampler's slice, which plays until the next play of its group takes
-/// over). A reversed play reads its own slices always.
+/// How much continuous tape a play may read from its chosen slice's start.
+/// Count slice lengths from there in ground order, stopping at the end of
+/// the ground or reel. Reversing reads the resulting span backwards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
+    /// One slice per written step, following holds.
     Span,
+    /// To the reel's end when forward (a sampler); like `Span` in reverse.
     Onward,
+    /// A fixed number of slices, independent of holds and direction.
+    Slices(NonZeroU32),
 }
 
 /// One stroke of the material: where it is in the reel and on the
@@ -450,7 +454,6 @@ impl<L: Copy + Ord> Material<L> {
             .collect();
         Ok(Phrase {
             of: self.provenance.clone(),
-            frames: self.frames,
             ground: slices.to_vec(),
             plays,
         })
@@ -484,8 +487,9 @@ impl<L: Copy + Ord> Material<L> {
         let map = s.map().clone();
         let mut notes = Vec::new();
         let mut plays = self.plays.clone();
-        for p in phrase.placed() {
-            let cut = p.cut;
+        let mut prefix = Vec::new();
+        for p in &phrase.plays {
+            let (slice, cut) = phrase.placed(p, self.frames, &mut prefix)?;
             let start = at.checked_add(step.checked_mul(Beat::whole(i64::from(p.step)))?)?;
             let len = step.checked_mul(Beat::whole(i64::from(p.steps)))?;
             let (a, b) = (map.frame(start)?.0, map.frame(start.checked_add(len)?)?.0);
@@ -497,7 +501,7 @@ impl<L: Copy + Ord> Material<L> {
                 return Err(TapeError::StrokesCollide { at: start });
             }
             // The fit: a beat of the material to a beat of the song.
-            let material = self.clock.frames_per_beat(self.song_beat(p.beat)?)?;
+            let material = self.clock.frames_per_beat(self.song_beat(slice.beat)?)?;
             let song = map.frames_per_beat(start)?;
             // (Reel frames a song frame: the clock's frames are the reel's.)
             let fit = self.scale.to_f64() * (material / song) / self.base;
@@ -541,8 +545,8 @@ impl<L: Copy + Ord> Material<L> {
                 a,
                 b,
                 steps: p.steps,
-                label: p.label,
-                moves: p.moves,
+                label: slice.label,
+                moves: p.moves.clone(),
                 path,
                 velocity: p.velocity,
             });
@@ -800,30 +804,14 @@ struct Item {
     gain: Option<Curve<Db>>,
 }
 
-/// A play placed: its step and length in steps, and what it reads.
-struct Placed<L> {
-    cut: Cut,
-    step: u32,
-    steps: u32,
-    slice: usize,
-    beat: TapeBeat,
-    label: Option<L>,
-    velocity: f32,
-    moves: Vec<Move>,
-    gain: Option<Curve<Db>>,
-}
-
 /// A run of plays, one after another over a ground (the slices the uncut
-/// tape plays a step each), each addressed by the step it starts on. A play
-/// forward reads from its slice's stroke on through the tape (as a sampler
-/// does: until the next play of its group takes over, or its `Off`); a play
-/// reversed reads its slices alone, from their end back to the stroke.
+/// tape plays a step each), each addressed by the step it starts on.
+/// [`Reach`] determines what each play reads, [`Phrase::hold`] how long it lasts.
 /// Every operation returns a new phrase and notes the move it made
 /// on the play ([`Heard::moves`]), or refuses by name.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Phrase<L> {
     of: Provenance,
-    frames: u64,
     ground: Vec<Slice<L>>,
     plays: Vec<Item>,
 }
@@ -848,51 +836,52 @@ impl<L: Copy> Phrase<L> {
             .collect()
     }
 
-    /// From the start of slice `first` on through the tape.
-    fn onward(&self, first: usize) -> Option<Span> {
-        let a = self.ground.get(first)?.span.from();
-        Span::within(a, TapeFrame(self.frames), self.frames).ok()
-    }
-
-    fn placed(&self) -> Vec<Placed<L>> {
-        let mut out = Vec::new();
-        for it in &self.plays {
-            let Some(slice) = self.ground.get(it.slice) else {
-                continue;
-            };
-            let mut cut = it.cut;
-            // (A held play reads its own steps from its first slice: as
-            // long as the slices it holds are, wherever on the reel they
-            // lie. On a chopped ground they need not follow one another, so
-            // the last held slice's end is no bound: it may come before the
-            // first, or bars after it.)
-            let long: u64 = (self.ground.iter().skip(it.slice))
-                .take(it.steps.max(1) as usize)
-                .map(|g| g.span.frames())
-                .sum();
-            let from = slice.span.from();
-            let to = TapeFrame(from.0.saturating_add(long).min(self.frames));
-            let back = Span::within(from, to, self.frames).ok();
-            let read = match (cut.dir, it.reach) {
-                (Dir::Forward, Reach::Onward) => self.onward(it.slice),
-                _ => back,
-            };
-            if let Some(read) = read {
-                cut.span = read;
+    fn placed(
+        &self,
+        it: &Item,
+        frames: u64,
+        prefix: &mut Vec<u128>,
+    ) -> Result<(&Slice<L>, Cut), TapeError> {
+        let slice = self
+            .ground
+            .get(it.slice)
+            .ok_or(TapeError::NoSlice { slice: it.slice })?;
+        let from = slice.span.from();
+        // Chopped slices contribute lengths, not endpoints: the next slice
+        // may lie before this one or bars after it.
+        let mut cut = it.cut;
+        let to = match it.reach {
+            Reach::Onward if cut.dir == Dir::Forward => frames,
+            Reach::Span | Reach::Onward => self
+                .ground
+                .iter()
+                .skip(it.slice)
+                .take(it.steps as usize)
+                .fold(from.0, |to, s| to.saturating_add(s.span.frames()))
+                .min(frames),
+            Reach::Slices(n) => {
+                // Holds partition the steps; fixed reads can each cover the
+                // whole ground. Index their lengths once, only if needed.
+                if prefix.is_empty() {
+                    prefix.reserve_exact(self.ground.len() + 1);
+                    let mut total = 0;
+                    prefix.push(total);
+                    for s in &self.ground {
+                        total += u128::from(s.span.frames());
+                        prefix.push(total);
+                    }
+                }
+                let end = it
+                    .slice
+                    .saturating_add(n.get() as usize)
+                    .min(self.ground.len());
+                let at = |slice: usize| prefix.get(slice).ok_or(TapeError::NoSlice { slice });
+                let length = at(end)? - at(it.slice)?;
+                (u128::from(from.0) + length).min(u128::from(frames)) as u64
             }
-            out.push(Placed {
-                cut,
-                step: it.step,
-                steps: it.steps,
-                slice: it.slice,
-                beat: slice.beat,
-                label: slice.label,
-                velocity: it.velocity,
-                moves: it.moves.clone(),
-                gain: it.gain.clone(),
-            });
-        }
-        out
+        };
+        cut.span = Span::within(from, TapeFrame(to), frames)?;
+        Ok((slice, cut))
     }
 
     /// The play starting on `step`, changed by `f` (refused if it refuses),
