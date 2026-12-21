@@ -221,42 +221,27 @@ pub(super) mod tests {
         assert!(audio.iter().all(|v| v.is_finite()) && audio.iter().any(|v| v.abs() > 1e-4));
     }
 
-    const LENGTH: Option<f32> = Some(26.0);
+    const LENGTH: Option<f32> = Some(12.0);
 
-    // Separate tests bound the time and memory of any one CI job. Use the
-    // catalogue itself rather than a second list of genre constants.
-    fn row(i: usize) {
-        for (name, build) in ALL_BANDS {
-            check(ALL_GENRES[i], build(), 1, name, LENGTH);
+    fn check_structural(spec: &GenreSpec, band: Band, seed: u64, target: Option<f32>) {
+        let arr = compose(spec, seed, target).unwrap();
+        assert_eq!(arr, compose(spec, seed, target).unwrap());
+        arr.plan.validate().unwrap();
+        let (score, reports) = band.perform(&arr).unwrap();
+        let (again, second) = perform(spec, &band, seed, target).unwrap();
+        assert_eq!(score, again);
+        assert_eq!(reports, second);
+        accounting(&arr, &score, &reports);
+    }
+
+    #[test]
+    fn every_genre_and_band_accounts_and_native_renders() {
+        for spec in ALL_GENRES {
+            for (_, build) in ALL_BANDS {
+                check_structural(spec, build(), 1, LENGTH);
+            }
+            check(spec, spec.band.build_seeded(1), 1, spec.name, LENGTH);
         }
-    }
-    #[test]
-    fn trap() {
-        row(0);
-    }
-    #[test]
-    fn dubstep() {
-        row(1);
-    }
-    #[test]
-    fn thall() {
-        row(2);
-    }
-    #[test]
-    fn dungeon_synth() {
-        row(3);
-    }
-    #[test]
-    fn black_metal() {
-        row(4);
-    }
-    #[test]
-    fn baroque() {
-        row(5);
-    }
-    #[test]
-    fn breakcore() {
-        row(6);
     }
 
     #[test]

@@ -98,7 +98,7 @@ fn render(song: &Song, frames: usize) -> Vec<f32> {
 fn pulled(song: &Song, from: usize, frames: usize, size: usize) -> Vec<f32> {
     let config = crate::mixer::Config {
         rate: RATE,
-        ..mixer::Config::default()
+        ..crate::mixer::Config::default()
     };
     let (mut host, engine) = crate::mixer::Host::new(&config).unwrap();
     host.seek_at(song, EngineFrame(0), SongFrame(from as u64))
@@ -682,7 +682,7 @@ fn an_aligned_cloud_entered_late_is_bounded() {
     let whole = render(&song, from + 4_000);
     let config = crate::mixer::Config {
         rate: RATE,
-        ..mixer::Config::default()
+        ..crate::mixer::Config::default()
     };
     let (mut host, engine) = crate::mixer::Host::new(&config).unwrap();
     host.seek_at(&song, EngineFrame(0), SongFrame(from as u64))
@@ -786,7 +786,7 @@ fn the_engine_laws_hold_with_a_recording_in_the_graph() {
     ] {
         let config = crate::mixer::Config {
             rate: RATE,
-            ..mixer::Config::default()
+            ..crate::mixer::Config::default()
         };
         let (mut host, engine) = crate::mixer::Host::new(&config).unwrap();
         host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();
@@ -852,7 +852,7 @@ fn a_take_is_what_was_written() {
     // the deck's memory, unread).
     let config = crate::mixer::Config {
         rate: RATE,
-        ..mixer::Config::default()
+        ..crate::mixer::Config::default()
     };
     let (mut host, engine) = crate::mixer::Host::new(&config).unwrap();
     host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();

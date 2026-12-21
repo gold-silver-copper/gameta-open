@@ -90,7 +90,7 @@ impl Score {
         let Some((_, send)) = &self.deck else { return };
         let send = send.clone();
         let _ = std::thread::Builder::new().name("fly score".into()).spawn(move || {
-            if let Ok(song) = synth::score::song(&[(48, mood)], false) {
+            if let Ok(song) = score::song(&[(48, mood)], false) {
                 let mut seq = synth::score::Seq::of(&song);
                 seq.looping = true;
                 seq.warm();

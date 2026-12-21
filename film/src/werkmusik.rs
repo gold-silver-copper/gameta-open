@@ -30,7 +30,7 @@ pub struct Shot {
 }
 
 /// Starts the score on `out`; what it returns keeps it playing.
-pub fn play(out: &synth::play::Out, bpm: f32, shots: Vec<Shot>) -> Box<dyn std::any::Any> {
+pub fn play(out: &::synth::play::Out, bpm: f32, shots: Vec<Shot>) -> Box<dyn std::any::Any> {
     Box::new(out.music(Werk::new(bpm, &shots)))
 }
 
@@ -1181,7 +1181,7 @@ fn compose(shots: &[Shot]) -> (Vec<Ev>, orchestra::Parts, u32) {
 /// The whole score, rendering.
 pub struct Werk {
     synth: Synth,
-    orch: Option<synth::score::Seq>,
+    orch: Option<::synth::score::Seq>,
     buf: Vec<f32>,
 }
 
@@ -1198,7 +1198,7 @@ impl Werk {
         } else {
             match parts.song(bpm, bars.max(1) + 2) {
                 Ok(song) => {
-                    let mut seq = synth::score::Seq::of(&song);
+                    let mut seq = ::synth::score::Seq::of(&song);
                     seq.warm();
                     Some(seq)
                 }
@@ -1216,7 +1216,7 @@ impl Werk {
     }
 }
 
-impl synth::play::Render for Werk {
+impl ::synth::play::Render for Werk {
     fn render(&mut self, out: &mut [f32]) {
         out.fill(0.0);
         if let Some(seq) = &mut self.orch {
@@ -1229,7 +1229,7 @@ impl synth::play::Render for Werk {
         self.synth.add(out);
         for o in out.iter_mut() {
             let x = *o * MASTER;
-            *o = if x.is_finite() { synth::play::soft(x) } else { 0.0 };
+            *o = if x.is_finite() { ::synth::play::soft(x) } else { 0.0 };
         }
     }
 }

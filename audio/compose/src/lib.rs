@@ -5,4 +5,4 @@ pub mod door;
 
 #[cfg(test)]
 #[global_allocator]
-static ALLOC: assert_no_alloc::AllocDisallowed = assert_no_alloc::AllocDisallowed;
+static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;

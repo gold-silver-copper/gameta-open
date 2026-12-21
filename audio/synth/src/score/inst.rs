@@ -1166,10 +1166,7 @@ impl Voice for NodeVoice {
 mod tests {
     use super::*;
 
-    #[global_allocator]
-    static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
-
-    // Absolute frame, occurrence, and (gate, pitch, velocity) or None for Off.
+// Absolute frame, occurrence, and (gate, pitch, velocity) or None for Off.
     // Consume a trace at the Node boundary; hush checks for missing events.
     type Edge = (u64, u64, Option<(u64, f32, f32)>);
 
