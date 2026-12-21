@@ -717,7 +717,6 @@ fn propagate_wall_damage(
             };
             let thick = t_hi - t_lo + 1;
             let z_mid = (z_lo + z_hi) / 2;
-            let gap_h = (z_hi - z_lo + 1).max(1);
 
             // The roof of a jagged hole is not level. Use each column's
             // own gap for both the through-test and the collapse below.
@@ -754,30 +753,28 @@ fn propagate_wall_damage(
                 continue;
             }
 
-            // Measure contiguous through-breach width along the wall's tangent.
+            // A tall puncture can still bridge sideways. Require a continuous
+            // unsupported span, not the height or energy of one impact.
+            // At 32 voxels/m: 37.5 cm of sheet up to 75 cm of concrete.
+            let min_span = if thick <= 2 {
+                12
+            } else if mat.bend_mpa > 0.0 && mat.bend_mpa <= 0.6 {
+                16
+            } else if mat.bend_mpa > 0.0 && mat.bend_mpa <= 1.2 {
+                20
+            } else {
+                24
+            };
+            // The latest round can land at either end of an existing gap.
             let mut s_lo = 0i32;
-            while s_lo > -7 && is_through(s_lo - 1) {
+            while s_lo > 1 - min_span && is_through(s_lo - 1) {
                 s_lo -= 1;
             }
             let mut s_hi = 0i32;
-            while s_hi < 7 && is_through(s_hi + 1) {
+            while s_hi < min_span - 1 && is_through(s_hi + 1) {
                 s_hi += 1;
             }
             let breach_span = s_hi - s_lo + 1;
-
-            // Required span before overhanging courses shear/fracture, driven by `bend_mpa`.
-            let min_span = if thick <= 2 {
-                if gap_h >= 3 { 1 } else { 2 }
-            } else if mat.bend_mpa > 0.0 && mat.bend_mpa <= 0.6 {
-                // Brittle brick / cinderblock masonry.
-                3
-            } else if mat.bend_mpa > 0.0 && mat.bend_mpa <= 1.2 {
-                // Dry stone / heavier masonry.
-                4
-            } else {
-                // Reinforced concrete holds wider arches before slumping.
-                5
-            };
             if breach_span < min_span {
                 continue;
             }
