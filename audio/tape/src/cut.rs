@@ -459,6 +459,22 @@ impl<L: Copy + Ord> Material<L> {
         })
     }
 
+    /// The surviving plays as (step, duration in steps, cut), with their
+    /// reads placed on this reel. Song-clock checks still happen at write.
+    pub fn cuts<'a>(
+        &'a self,
+        phrase: &'a Phrase<L>,
+    ) -> impl Iterator<Item = Result<(u32, u32, Cut), TapeError>> + 'a {
+        let mut prefix = Vec::new();
+        phrase.plays.iter().map(move |p| {
+            if phrase.of != self.provenance {
+                return Err(TapeError::OtherReel);
+            }
+            let (_, cut) = phrase.placed(p, self.frames, &mut prefix)?;
+            Ok((p.step, p.steps, cut))
+        })
+    }
+
     /// Writes `phrase` into the song from song beat `at`, each of its steps
     /// `step` song beats. Refused, writing nothing, if it is of another
     /// material or the builder is of another song, if `step` is no length
