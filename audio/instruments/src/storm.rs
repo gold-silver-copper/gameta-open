@@ -8,7 +8,7 @@
 
 use dsp::Part as _;
 use dsp::{
-    AdaaTanh, Biquad, Clap808, Clap909, Compressor, Cowbell808, Cymbal808, Drum, DrumTone, Hat808,
+    AdaaTanh, Biquad, Clap808, DubKick, DubSnare, Clap909, Compressor, Cowbell808, Cymbal808, Drum, DrumTone, Hat808,
     Hat909, Kick, Kick808, Kick909, KsString, Ladder, Metal, MetalTone, OnePole, Osc, Ride909,
     Smoother, Snare808, Snare909, Supersaw as DspSupersaw, Svf, Tom808, Tom909, Unison, Wave,
     White, equal_power, hz, soft,
@@ -524,6 +524,7 @@ enum KitKind {
     Tight,
     Tr808,
     Tr909,
+    Dub,
 }
 
 /// A hit waiting for its moment (stutters land half a step late).
@@ -670,6 +671,8 @@ enum Piece {
     Tom909(Tom909),
     Bell(Bell),
     Cowbell808(Cowbell808),
+    DubKick(DubKick),
+    DubSnare(DubSnare),
 }
 
 impl Piece {
@@ -692,6 +695,8 @@ impl Piece {
             Piece::Tom909(p) => p.done(),
             Piece::Bell(p) => p.done(),
             Piece::Cowbell808(p) => p.done(),
+            Piece::DubKick(p) => p.done(),
+            Piece::DubSnare(p) => p.done(),
         }
     }
 
@@ -736,6 +741,8 @@ impl Piece {
             (Piece::Tom909(p), Piece::Tom909(t)) => *p = *t,
             (Piece::Bell(p), Piece::Bell(t)) => *p = *t,
             (Piece::Cowbell808(p), Piece::Cowbell808(t)) => *p = *t,
+            (Piece::DubKick(p), Piece::DubKick(t)) => *p = *t,
+            (Piece::DubSnare(p), Piece::DubSnare(t)) => *p = *t,
             // (A template is made from the piece itself: never another.)
             _ => {}
         }
@@ -773,6 +780,14 @@ impl Piece {
                 p.hit(vel);
             }
             Piece::Kick909(p) => {
+                p.tune = hz;
+                p.hit(vel);
+            }
+            Piece::DubKick(p) => {
+                p.tune = hz;
+                p.hit(vel);
+            }
+            Piece::DubSnare(p) => {
                 p.tune = hz;
                 p.hit(vel);
             }
@@ -843,6 +858,8 @@ impl Piece {
             Piece::Tom909(p) => p.run(),
             Piece::Bell(p) => p.run(),
             Piece::Cowbell808(p) => p.run(),
+            Piece::DubKick(p) => p.run(),
+            Piece::DubSnare(p) => p.run(),
         };
         let (l, r) = equal_power(pan);
         (y * l, y * r)
@@ -1302,6 +1319,22 @@ impl Kit {
         kit
     }
 
+    /// A kit for a dubstep drop: the kick and snare built in layers
+    /// ([`dsp::dubdrum`]), the rest the 909's.
+    pub fn dub(rate: f32, seed: u32) -> Kit {
+        let s = |i: usize| seed ^ (i as u32 * 7919 + 1);
+        let mut kit = Kit::tr909(rate, seed);
+        let rate = kit.rate;
+        kit.kind = KitKind::Dub;
+        kit.kicks = Pieces::new(rate, 1.0, KICKS, |i| {
+            Piece::DubKick(DubKick::new(rate, s(i)))
+        });
+        kit.snares = Pieces::new(rate, 1.0, SNARE_PAN, |i| {
+            Piece::DubSnare(DubSnare::new(rate, s(20 + i)))
+        });
+        kit
+    }
+
     /// Plays `hit` at `vel` after `wait` samples, pitched by `pitch`.
     pub fn hit(&mut self, hit: Hit, vel: f32, wait: u32, pitch: f32) {
         self.hit_at(hit, vel, wait, pitch, 1.0);
@@ -1374,6 +1407,7 @@ impl Kit {
                     KitKind::Tight => 58.0,
                     KitKind::Tr808 => 49.0,
                     KitKind::Tr909 => 52.0,
+                    KitKind::Dub => 54.0,
                 };
                 let tune = (base * pitch * self.kick_pitch).clamp(24.0, 300.0);
                 // A kick still ringing is damped by the next (the beater
@@ -1416,6 +1450,7 @@ impl Kit {
                 let base = match self.kind {
                     KitKind::Tr808 => 180.0,
                     KitKind::Tr909 => 200.0,
+                    KitKind::Dub => 205.0,
                     _ => snare.hz,
                 };
                 let hz = (base * pitch).clamp(80.0, 900.0);

@@ -20,6 +20,38 @@ use dsp::cello::Ask;
 use dsp::{Pluck, Press, Sing, Stroke};
 use std::f64::consts::TAU;
 
+/// The drop sends the top through a compressor beside a clean sub. Moving
+/// the mouth must change either top, never the sub. The first note's Off
+/// must not silence the second, even when it falls in the middle of it.
+#[test]
+fn growl_keeps_the_sub_independent_and_releases_only_its_owner() {
+    use crate::node::growl::{RASP_TOP, YOI, YOI_SUB, YOI_TOP};
+
+    let play = |preset, mouth| {
+        let song = solo(Growl::new(preset), |s, n| {
+            s.note(n, note(1, 2_400, 12_000, Growled::at(29.0)));
+            s.note(n, note(2, 7_200, 24_000, Growled::at(33.0))
+                .curve(Growl::MOUTH, Curve::constant(mouth)));
+        });
+        let x = mono_left(&play_no_alloc(&song, RATE as usize));
+        assert!(x.iter().all(|v| v.is_finite() && v.abs() < LOUDEST));
+        assert!(rms(&x[19_200..28_800]) > 0.01);
+        assert!(rms(&x[43_200..]) < 0.001);
+        x
+    };
+    let difference = |a: &[f32], b: &[f32]| {
+        rms(&a.iter().zip(b).map(|(x, y)| x - y).collect::<Vec<_>>())
+    };
+    let sub = play(YOI_SUB, 0.0);
+    assert!(tone_amp(&sub[19_200..28_800], 55.0) > 0.1);
+    assert!(difference(&sub, &play(YOI_SUB, 1.0)) < 1e-5);
+    for top in [YOI_TOP, RASP_TOP] {
+        assert!(difference(&play(top, 0.0), &play(top, 1.0)) > 0.01);
+    }
+    let split: Vec<_> = play(YOI_TOP, 1.0).iter().zip(sub).map(|(a, b)| a + b).collect();
+    assert!(difference(&split, &play(YOI, 1.0)) < 1e-4);
+}
+
 /// Hann-windowed narrowband DFT magnitude at `hz` on mono samples `x`.
 fn tone_amp(x: &[f32], hz: f64) -> f64 {
     let n = x.len();

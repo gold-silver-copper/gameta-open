@@ -200,7 +200,7 @@ pub(crate) fn take() -> Result<(Captured, Captured), Refused> {
 /// The take's way to tape: a send into a short room beside it, both
 /// squashed hard by a compressor, driven a little, and coloured a side at a
 /// time by a cassette.
-fn recording_chain(s: &mut SongBuilder, take: Pair) -> Pair {
+pub(crate) fn recording_chain(s: &mut SongBuilder, take: Pair) -> Pair {
     let send = s.add(Send::new());
     s.bind(send, Send::GAIN, Curve::constant(-6.0));
     let room = s.add(Room::new());

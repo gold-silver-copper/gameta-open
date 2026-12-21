@@ -210,6 +210,7 @@ pub enum KitSound {
     Tight,
     Tr808,
     Tr909,
+    Dub,
 }
 
 impl KitSound {
@@ -220,6 +221,7 @@ impl KitSound {
             KitSound::Tight => storm::Kit::tight(rate, seed),
             KitSound::Tr808 => storm::Kit::tr808(rate, seed),
             KitSound::Tr909 => storm::Kit::tr909(rate, seed),
+            KitSound::Dub => storm::Kit::dub(rate, seed),
         }
     }
 }
@@ -254,6 +256,14 @@ pub const TR909: KitPreset = KitPreset {
     name: "909",
     says: "the 909's circuits: a swept punchy kick, a dry snare",
     sound: KitSound::Tr909,
+};
+
+/// (Not in [`PRESETS`] yet: it is for the dubstep etude until that is
+/// approved.)
+pub const DUB: KitPreset = KitPreset {
+    name: "dub kit",
+    says: "a dubstep drop's kick and snare, built in layers; the 909's metal",
+    sound: KitSound::Dub,
 };
 
 pub const PRESETS: &[KitPreset] = &[STAGE, TIGHT, TR808, TR909];

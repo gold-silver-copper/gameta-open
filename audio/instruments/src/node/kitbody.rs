@@ -82,7 +82,7 @@ impl KitAir {
         let air = match kit.preset.sound {
             KitSound::Stage => KitAir::new(Tuning::STAGE).full(STAGE_FULL),
             KitSound::Tight => KitAir::new(TIGHT).full(TIGHT_FULL),
-            KitSound::Tr808 | KitSound::Tr909 => KitAir {
+            KitSound::Tr808 | KitSound::Tr909 | KitSound::Dub => KitAir {
                 couplings: Couplings::NONE,
                 snares: false,
                 ..KitAir::new(Tuning::STAGE)

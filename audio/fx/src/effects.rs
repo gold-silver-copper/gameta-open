@@ -124,6 +124,11 @@ effect!(
     THRESHOLD: Db, RATIO: Ratio, ATTACK: Seconds, RELEASE: Seconds, KNEE: Db, MAKEUP: Db
 );
 effect!(
+    /// A three-band compressor that presses both ways (a bass bus's).
+    pub Ott = dsp::Ott, Effect, dsp::Ott::new;
+    DEPTH: Gain, TIME: Ratio, UP: Gain, DOWN: Gain, LOW: Db, MID: Db, HIGH: Db, OUT: Db
+);
+effect!(
     /// A stereo envelope follower with a control signal.
     pub Follower = dsp::Follower, Mix, dsp::Follower::new;
     ATTACK: Seconds, RELEASE: Seconds, MODE: Ratio
