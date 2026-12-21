@@ -10,7 +10,6 @@ publish.workspace = true
 architecture.workspace = true
 borrego-world.workspace = true
 cathedra.workspace = true
-eyrie.workspace = true
 fjell.workspace = true
 fractal-surf.workspace = true
 surf.workspace = true

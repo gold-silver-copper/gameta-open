@@ -119,7 +119,7 @@ jobs:
                       picked.add("gunfight-app")
                   elif f.startswith("games/cathedra/"):
                       picked.update(["cathedra-1", "cathedra-2"])
-                  elif f.startswith(("games/antarctica/", "games/eyrie/", "games/fjell/")):
+                  elif f.startswith(("games/antarctica/", "games/fjell/")):
                       picked.add("games-a")
                   elif f.startswith("games/"):
                       picked.add("games-b")
@@ -266,7 +266,7 @@ jobs:
             games-a)
               cargo nextest run --profile ci \
                 -p antarctica -p antarctica-bake -p antarctica-tiles \
-                -p eyrie -p aviary -p fjell
+                -p fjell
               ;;
             cathedra-1)
               cargo nextest run --profile ci -p cathedra --partition hash:1/2
@@ -277,7 +277,7 @@ jobs:
             games-b)
               cargo nextest run --profile ci \
                 -p wgsl2rs -p world_art -p world_cpu -p world_gen -p world_num \
-                -p hard-reset -p wingwild -p fractal-surf
+                -p wingwild -p fractal-surf
               ;;
             demos-skywatch)
               cargo nextest run --profile ci --lib \

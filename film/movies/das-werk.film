@@ -60,7 +60,7 @@ tauch.tauchzellen | 6 | elegy | steel | 0.0 | morph |  |  |  | krieg
 tauch.torpedo | 6 | battle | steel | 0.0 | morph |  |  |  | krieg
 tauch.sehrohr | 6 | elegy | steel | 0.0 | morph |  |  |  | krieg
 tauch.finale | 8 | requiem | steel | 0.0 | morph4 |  |  |  | krieg
-eyrie.bomber_stream | 8 | battle | ember | 0.3 | fade | 1943 |  | the bombers over the cities | krieg
+land.town_burning   | 8 | battle | ember | 0.3 | fade | 1943 |  | the bombers over the cities | krieg
 nightline.hamburg | 8 | battle | ember | 0.25 | dissolve | 1943 | Hamburg | the firestorm | krieg
 cathedra.dresden | 8 | requiem | ember | 0.3 | dissolve | 1945 | Dresden |  | krieg
 land.town_burning | 8 | requiem | ember | 0.2 | dissolve |  |  |  | krieg

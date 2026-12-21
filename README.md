@@ -23,9 +23,7 @@ cargo run --release -p wingwild
 cargo run --release -p antarctica
 cargo run --release -p fractal-surf
 cargo run --release -p cathedra
-cargo run --release -p eyrie
 cargo run --release -p fjell
-cargo run --release -p hard-reset
 
 # Creative & audio apps
 cargo run --release -p breakcore-a
@@ -46,7 +44,7 @@ cargo run --release -p desk
 - **`physics/`** — Opt-in physics engines: `voxphys` (voxel matter & contact solver), `xpbd`, `vehicles`, `walk`
 - **`shapes/`** — Procedural geometry & grammar libraries: `mesh`, `gothic`, `architecture`, `folk`
 - **`world/`** — Unified procedural world crate (`plane`, `terrain`, `scatter`, `roads`, `alpine`)
-- **`games/`** — `antarctica`, `cathedra`, `eyrie` (+ `crates/aviary`), `fjell`, `fractal-surf` (+ `crates/world_*`), `gunfight` (+ `crates/{sim,draw,sound,arena}`), `hard-reset`, `wingwild`
+- **`games/`** — `antarctica`, `cathedra`, `fjell`, `fractal-surf` (+ `crates/world_*`), `gunfight` (+ `crates/{sim,draw,sound,arena}`), `wingwild`
 - **`apps/`** — `skywatch` (+ `skyfeeds`), `universe` (`universe-app` + scientific domain crates + `xtask`), `breakcore-a`, `night-radio`, `wardrobe`, `substrate-lab`, `desk`
 - **`demos/`** — Unified `demos` launcher and 11 real-data demoscene crates (`abyss`, `deeptime`, `ephemeris`, `inside`, `live`, `mapdemo`, `metropolis`, `signal`, `voyagers`, `watershed`, `weather`) plus `journey`
 - **`film/`** — Scripted real-time procedural film engine (`film` + `borrego-world` + `film/movies/*.film`)
