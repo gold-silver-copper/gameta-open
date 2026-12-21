@@ -319,7 +319,7 @@ mod saved {
     }
 }
 
-#[cfg(all(test, feature = "serde"))]
+#[cfg(test)]
 mod tests {
     use super::{Arena, Id};
 

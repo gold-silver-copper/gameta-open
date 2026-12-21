@@ -431,7 +431,7 @@ impl Gpu {
             Some("1") => 1,
             _ => max_samples,
         };
-        let view_layout = gpu::post::layout(device, "view", &[uniform_entry(
+        let view_layout = gpu::post::layout(&device, "view", &[uniform_entry(
                 0,
                 wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
                 true,
