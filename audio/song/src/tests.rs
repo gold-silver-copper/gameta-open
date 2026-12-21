@@ -1608,9 +1608,9 @@ fn lfo_triggers_are_independent_of_changes_and_restatements() {
 
 #[test]
 fn a_phase_rounded_up_to_one_does_not_move_a_square_edge() {
-    // At 3/2 the phase is zero, but (.5 - .8) + .3 is -2^-54. Its
-    // Euclidean remainder rounds to 1. Adding that to the float just below
-    // half a cycle would round to 1.5 and flip the square one frame early.
+    // At 3/2 the phase is zero, but (.5 - .8) + .3 is -2^-54 and
+    // (.5 - .7) + .2 is +2^-54. Either can flip a square one frame early
+    // if the span isn't reduced before adding the offset.
     let map = TempoMap::anchored(
         2_000,
         origin(),
@@ -1620,13 +1620,16 @@ fn a_phase_rounded_up_to_one_does_not_move_a_square_edge() {
         ],
     )
     .unwrap();
-    let lfo = Lfo::new(Wave::Square, [(Beat::ZERO, Beat::whole(1))])
-        .restart()
-        .retrigger(b(4, 5));
-    let osc = source::compile_osc(&map, &lfo.clone().phase(0.3)).unwrap();
+    let lfo = Lfo::new(Wave::Square, [(Beat::ZERO, Beat::whole(1))]);
     // The tempo change falls 1/179999999 frame after frame 1; half a
     // cycle later is that same fraction of a frame after 60_000_001.
-    assert!(osc.at(60_000_001) > 0.0 && osc.at(60_000_002) < 0.0);
+    for (at, offset) in [(b(4, 5), 0.3), (b(7, 10), 0.2)] {
+        let marked = lfo.clone().retrigger(at).phase(offset);
+        for clock in [marked.clone(), marked.restart()] {
+            let osc = source::compile_osc(&map, &clock).unwrap();
+            assert!(osc.at(60_000_001) > 0.0 && osc.at(60_000_002) < 0.0);
+        }
+    }
     let near = source::compile_osc(&map, &lfo.phase(1.0 - f64::EPSILON / 2.0)).unwrap();
     assert!(near.at(0) < 0.0);
 }

@@ -526,10 +526,11 @@ pub(crate) fn compile_osc(map: &TempoMap, lfo: &Lfo) -> Result<Osc, Option<TimeE
             }
         }
         let trigger = lfo.triggers.range(..=b).next_back().copied();
-        let spun = match (lfo.restart, changed.max(trigger)) {
-            // When every rate change restarts, the rate since the latest
-            // restart is constant. Take a single exact span, even across repeats.
-            (true, Some(at)) => cycles(b, period) - cycles(at, period),
+        // One constant span since a trigger in either mode. Keep the
+        // original rounding order for a rate change alone.
+        let spun = match changed.max(trigger) {
+            Some(at) if trigger == Some(at) => integral(&[(at, period)], at, b),
+            Some(at) if lfo.restart => cycles(b, period) - cycles(at, period),
             _ => integral(periods, trigger.unwrap_or(Beat::ZERO), b),
         };
         let i = segs.partition_point(|s| s.at <= b).saturating_sub(1);
