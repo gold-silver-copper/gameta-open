@@ -16,6 +16,15 @@ mouse tap left
 frames 2
 shot fire.png
 mouse up right
+frames 10
+shot impact.png
+key tap KeyC
+key down KeyS
+frames 65
+key up KeyS
+move 0 -100
+frames 3
+shot approach.png
 key tap Tab
 frames 2
 shot kit.png

@@ -97,12 +97,23 @@ fn clipped_ray(p: vec3<f32>, d: vec3<f32>, end: f32, through: Pass, near: f32) -
                 if !v.ok {
                     break;
                 }
-                let kv = among(p.z, d.z, v.tin, v.tout);
-                var filter_at_depth = through;
+                // Split the column that straddles the clip distance. Dropping
+                // the whole column cuts long spikes out of sleeves on steep rays.
                 if v.tin < near {
-                    filter_at_depth.holder = view.player_owner;
+                    var close = through;
+                    close.holder = view.player_owner;
+                    let front = among(p.z, d.z, v.tin, min(near, v.tout));
+                    var other = f_highest(2u, bs, bd, v.cell.x, v.cell.y, front.x, front.y, close);
+                    if other.k >= 0 {
+                        other.face = entered(p, d, v.tin, other.k);
+                        return other;
+                    }
+                    if v.tout <= near {
+                        continue;
+                    }
                 }
-                var m = f_highest(2u, bs, bd, v.cell.x, v.cell.y, kv.x, kv.y, filter_at_depth);
+                let kv = among(p.z, d.z, max(v.tin, near), v.tout);
+                var m = f_highest(2u, bs, bd, v.cell.x, v.cell.y, kv.x, kv.y, through);
                 if m.k >= 0 {
                     m.face = entered(p, d, v.tin, m.k);
                     return m;
