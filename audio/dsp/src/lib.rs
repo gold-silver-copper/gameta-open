@@ -13,6 +13,7 @@ pub mod combine;
 pub mod delay;
 pub mod drive;
 pub mod drum;
+pub mod dubdrum;
 pub mod dust;
 pub mod dynamics;
 pub mod env;
@@ -61,6 +62,7 @@ pub use combine::{Delayed, Dry, Identity, Late, Mute, Oversampled, Series, Stere
 pub use delay::Echo;
 pub use drive::{Drive, DriveDry};
 pub use drum::{Cymbal, Drum, DrumTone, Kick, MEMBRANE, Metal, MetalTone};
+pub use dubdrum::{DubKick, DubSnare};
 pub use dust::Dust;
 pub use dynamics::{Compressor, Limiter};
 pub use env::Adsr;
