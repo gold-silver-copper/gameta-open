@@ -176,7 +176,7 @@ pub struct Vertex {
     /// The ground's normal (x, y, z as `pos`) and the rock share, -127..127 and 0..127.
     pub normal: [i8; 4],
     /// Sunlight reaching it (0..255), 255 on open sea, how fast the ice
-    /// stretches there (`antarctica_tiles::flow`'s steps; the crevasses) on
+    /// stretches there (`antarctica::tiles::flow`'s steps; the crevasses) on
     /// nodes fine enough to show them, else 0; 255 on blue ice.
     pub extra: [u8; 4],
     /// The way the ice stretches, as the doubled angle's cosine and sine
@@ -330,7 +330,7 @@ impl gpu::Slotted for Mesh {
 /// Ground metres per map metre at `x`, `y` (the projection's scale is its
 /// inverse: (1 + sin 71) / (1 + sin |lat|) on the sphere, near enough).
 pub fn scale_at(x: f64, y: f64) -> f64 {
-    let (lat, _) = antarctica_tiles::proj::to_geo(x, y);
+    let (lat, _) = antarctica::tiles::proj::to_geo(x, y);
     let s = |l: f64| l.abs().to_radians().sin();
     (1.0 + s(lat)) / (1.0 + s(71.0))
 }
@@ -527,7 +527,7 @@ pub fn build(store: &Store, job: &Job) -> Mesh {
             // The ice's flow, where crevasses can be seen (nodes under 600 m a quad).
             let flow = if d < 600.0 && !here.sea {
                 let f = s.flow(x, y);
-                (antarctica_tiles::flow::quantise(f.stretch), axis(f.angle))
+                (antarctica::tiles::flow::quantise(f.stretch), axis(f.angle))
             } else {
                 (0, [0; 4])
             };
@@ -691,10 +691,10 @@ pub struct Have {
 /// land: one it reads at 32 m, near enough to be read or to end the seam
 /// blend there.
 fn changes(n: Node, since: u64, arrived: &[(i32, i32)]) -> bool {
-    if crate::terrain::level_for(n.spacing()) != antarctica_tiles::Level::Fine {
+    if crate::terrain::level_for(n.spacing()) != antarctica::tiles::Level::Fine {
         return false;
     }
-    let level = antarctica_tiles::Level::Fine;
+    let level = antarctica::tiles::Level::Fine;
     let (x0, y0) = n.corner();
     let (size, span, seam) = (n.size(), level.span(), crate::terrain::SEAM);
     let from = usize::try_from(since).unwrap_or(usize::MAX);
@@ -851,7 +851,7 @@ mod tests {
         let store = Store::open(&dir)?;
         // The node 1.6 km across (50 m a quad) holding a point.
         let node = |lat: f64, lon: f64| {
-            let (x, y) = antarctica_tiles::proj::to_map(lat, lon);
+            let (x, y) = antarctica::tiles::proj::to_map(lat, lon);
             let depth = 12u8;
             let size = ROOT / f64::from(1u32 << depth);
             Node {
@@ -898,7 +898,7 @@ mod tests {
 
     /// The Heritage Range's pyramid (names.rs's view), 1,309 m in the 32 m data.
     fn pyramid() -> (f64, f64) {
-        antarctica_tiles::proj::to_map(-79.9773, -81.9623)
+        antarctica::tiles::proj::to_map(-79.9773, -81.9623)
     }
 
     #[test]
@@ -1010,10 +1010,10 @@ mod tests {
         let n = node_at(x, y, 8);
         assert_eq!(
             crate::terrain::level_for(n.spacing()),
-            antarctica_tiles::Level::Coarse
+            antarctica::tiles::Level::Coarse
         );
         build(&store, &Job::new(n, SUN, 0));
-        assert_eq!(store.held(antarctica_tiles::Level::Fine), 0);
+        assert_eq!(store.held(antarctica::tiles::Level::Fine), 0);
         Ok(())
     }
 
@@ -1028,7 +1028,7 @@ mod tests {
         for j in -20..=20 {
             for i in -20..=20 {
                 let (px, py) = (x + f64::from(i) * 32.0, y + f64::from(j) * 32.0);
-                top = top.max(s.rough(px, py, antarctica_tiles::Level::Fine));
+                top = top.max(s.rough(px, py, antarctica::tiles::Level::Fine));
             }
         }
         let n = node_at(x, y, 10);
@@ -1046,7 +1046,7 @@ mod tests {
         assert!(near > top - 12.0, "drawn {near} m, the data's top {top} m");
         // Snow and ice are left as the point has them: a mesh over the
         // plateau is not lifted.
-        let (px, py) = antarctica_tiles::proj::to_map(-80.35, 77.4);
+        let (px, py) = antarctica::tiles::proj::to_map(-80.35, 77.4);
         let g = drawn(&mut s, px, py, 1600.0);
         assert_eq!(g.h, s.ground(px, py, 1600.0).h);
         Ok(())
@@ -1061,14 +1061,14 @@ mod tests {
 
     #[test]
     fn the_scale_is_true_at_71_and_a_map_metre_is_longer_at_the_pole() {
-        let (x, y) = antarctica_tiles::proj::to_map(-71.0, 0.0);
+        let (x, y) = antarctica::tiles::proj::to_map(-71.0, 0.0);
         assert!((scale_at(x, y) - 1.0).abs() < 1e-3);
         assert!(scale_at(1.0, 1.0) > 1.02 && scale_at(1.0, 1.0) < 1.03);
     }
 
     #[test]
     fn a_rebuilt_node_fades_from_what_it_showed_heights_and_shading() -> Result<(), String> {
-        use antarctica_tiles::{Level, Tile, quantise};
+        use antarctica::tiles::{Level, Tile, quantise};
         // A 32 m tile 500 m above the 500 m data under it, as a kept tile
         // whose edge is rewritten when a neighbour comes: its nodes are
         // built again from the same 32 m land.
@@ -1137,7 +1137,7 @@ mod tests {
 
     #[test]
     fn neighbours_fading_in_new_data_together_meet_at_every_moment() {
-        use antarctica_tiles::{Level, Tile, quantise};
+        use antarctica::tiles::{Level, Tile, quantise};
         // Steep 32 m land arriving 400 m and more over the 500 m data: two
         // nodes side by side, built on the land before and after.
         let (tx, ty) = (21, 33);

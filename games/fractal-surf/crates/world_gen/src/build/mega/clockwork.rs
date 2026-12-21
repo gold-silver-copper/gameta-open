@@ -62,14 +62,14 @@ gpu_block! {
 fn works(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = WHEEL_PERIOD * f64::from(visit.layout());
     WorksBlock {
-        reach: world_num::narrow(period) * visit.vary(0xC10C_0001, WHEEL_REACH, 0.4, WHEEL_REACH),
+        reach: crate::num::narrow(period) * visit.vary(0xC10C_0001, WHEEL_REACH, 0.4, WHEEL_REACH),
         pitch: PITCH * visit.vary(0xC10C_0002, 1.0, 0.65, 1.45),
         least: visit.vary(0xC10C_0003, 0.62, 0.52, 0.66),
         aligned: visit.vary(0xC10C_0004, 0.6, 0.3, 0.9),
         planet: PLANET,
         orbit: PLANET_ORBIT,
         grow: visit.grow,
-        salt: world_num::low32(visit.seed) ^ 0xC10C,
+        salt: crate::num::low32(visit.seed) ^ 0xC10C,
         jewelled: visit.sub == SubStyle::Third,
         grid: GpuFrame::bcc(origin, period),
     }

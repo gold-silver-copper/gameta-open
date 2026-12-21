@@ -351,7 +351,7 @@ mod tests {
     use crate::{Content, body, calendar, map};
     use std::sync::Arc;
     use voxphys::Physics;
-    use voxphys_matter::Object;
+    use voxphys::matter::Object;
 
     #[test]
     fn both_sides_lose_distant_targets_in_fog_and_need_a_light_at_night() {

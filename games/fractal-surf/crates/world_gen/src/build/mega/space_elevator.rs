@@ -110,7 +110,7 @@ fn elevators(visit: &Visit, origin: DVec3) -> GpuParams {
         trusses: how.trusses * visit.grow,
         climbers: how.climbers,
         broken: how.broken,
-        salt: world_num::low32(visit.seed) ^ 0x7E7E,
+        salt: crate::num::low32(visit.seed) ^ 0x7E7E,
         columns: GpuFrame::columns(origin, period),
     }
     .pack()

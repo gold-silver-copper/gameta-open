@@ -46,10 +46,10 @@ fn mandala(visit: &Visit, origin: DVec3) -> GpuParams {
     let sectors = visit.choose(0x3A4D_0003, visit.sub.pick([4, 2, 0]), 6) + 4;
     MandalaBlock {
         s,
-        unit: world_num::narrow(unit),
+        unit: crate::num::narrow(unit),
         heart,
         grow: visit.grow,
-        sectors: world_num::count(sectors),
+        sectors: crate::num::count(sectors),
         thick: 12.0,
         glows: visit.sub == SubStyle::Third,
         cells: GpuFrame::cubes(origin, unit * f64::from(heart) * 2.0),

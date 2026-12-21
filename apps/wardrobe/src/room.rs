@@ -5,7 +5,7 @@
 //! walk, what is looked at) and what using a thing on each of them does.
 
 use crate::render::Vertex;
-use folk::{ActionKind, CraftedTool, Ramp, ToolKind};
+use crate::folk::{ActionKind, CraftedTool, Ramp, ToolKind};
 use glam::{Mat4, Quat, Vec2, Vec3};
 
 /// Half the court's side, and its walls' height.
@@ -824,7 +824,7 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use folk::{Item, ItemKind};
+    use crate::folk::{Item, ItemKind};
 
     fn tool(kind: ToolKind) -> CraftedTool {
         match ItemKind::Tool(kind).plain() {

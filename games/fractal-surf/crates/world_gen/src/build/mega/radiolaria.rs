@@ -51,7 +51,7 @@ fn growth(visit: &Visit, origin: DVec3) -> GpuParams {
         wall: wall * (0.85 + 0.3 * roll(1)),
         rim: rim * (0.8 + 0.4 * roll(3)),
         strut: strut * (0.7 + 0.6 * roll(4)),
-        salt: world_num::low32(visit.seed) ^ 0x7AD1,
+        salt: crate::num::low32(visit.seed) ^ 0x7AD1,
         lit: visit.sub == SubStyle::Third,
         chambers: GpuFrame::cubes(origin, period),
         lace: [

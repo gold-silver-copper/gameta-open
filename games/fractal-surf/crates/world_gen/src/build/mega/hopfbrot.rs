@@ -6,7 +6,7 @@
 use super::def::prelude::*;
 use super::menger_slice::spanning;
 use glam::Vec4;
-use world_num::Portable;
+use crate::num::Portable;
 
 gpu_block! {
     /// What Hopfbrot's field reads of a visit (`hopfbrot.wgsl`): bodies on
@@ -63,13 +63,13 @@ fn hopfbrots(visit: &Visit, origin: DVec3) -> GpuParams {
     );
     let along = visit.vary(0x40B7_0005, 0.15, -0.4, 0.4);
     HopfbrotBlock {
-        radius: world_num::narrow(period) * 0.47,
+        radius: crate::num::narrow(period) * 0.47,
         grow: visit.grow,
         power: f32::from(power),
         basis: spanning(normal),
         at: normal * along,
         thick: 10.0,
-        salt: world_num::low32(visit.seed) ^ 0x40B7,
+        salt: crate::num::low32(visit.seed) ^ 0x40B7,
         glows: visit.sub == SubStyle::Third,
         grid: GpuFrame::bcc(origin, period),
     }

@@ -13,7 +13,7 @@ use glam::{DVec3, Vec3};
 use super::block::gpu_block;
 use super::gpu::{GpuField, GpuFrame, GpuParams};
 use super::{Interior, Visit};
-use world_art::MaterialFamily;
+use crate::art::MaterialFamily;
 
 /// How long a period of the great caves is, metres, before the visit's
 /// scale: a hall about a third of it across.

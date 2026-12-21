@@ -40,7 +40,7 @@ fn schwingung_voices_are_finite_and_their_phase_never_jumps() {
 #[test]
 fn schwingung_every_scene_sounds_within_full_scale() {
     for (scene, bars) in BARS.iter().enumerate() {
-        let mut score = synth::score::Score::new(120.0, &[(*bars, set(scene))]);
+        let mut score = super::score::Score::new(120.0, &[(*bars, set(scene))]);
         let mut out = vec![0.0f32; 2 * 4 * synth::play::SR as usize];
         score.render(&mut out);
         assert!(out.iter().all(|x| x.is_finite() && x.abs() <= 1.0), "scene {scene}: a sample past full scale");
@@ -91,7 +91,7 @@ fn schwingung_chladni_plays_the_plates_modes() {
 #[ignore]
 fn schwingung_score_to_wav() {
     let shots: Vec<(u32, String)> = BARS.iter().enumerate().map(|(i, b)| (*b, set(i))).collect();
-    let mut score = synth::score::Score::new(120.0, &shots);
+    let mut score = super::score::Score::new(120.0, &shots);
     let seconds = BARS.iter().sum::<u32>() as usize * 2 + 2;
     let mut out = vec![0.0f32; 2 * seconds * synth::play::SR as usize];
     score.render(&mut out);

@@ -727,7 +727,7 @@ impl Changes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use voxphys_matter::Object;
+    use voxphys::matter::Object;
 
     #[test]
     fn lamp_shatters_on_bullet_segment_and_blast() {

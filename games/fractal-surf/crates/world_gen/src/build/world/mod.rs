@@ -6,7 +6,7 @@
 use super::canyon::style::CanyonStyle;
 use super::tint::Tint;
 use crate::content::SubStyle;
-use world_art::field::Palette;
+use crate::art::field::Palette;
 
 use crate::content::BiomeKit;
 use crate::content::biomes::KitDefinition;

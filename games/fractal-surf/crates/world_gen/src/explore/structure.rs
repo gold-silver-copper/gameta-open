@@ -134,10 +134,10 @@ pub struct Hollow {
 /// would mirror each other.
 /// `world.wgsl`'s `cell_bits` is its twin, bit for bit.
 pub fn cell_bits(cell: IVec3, salt: u32) -> u32 {
-    let mut h = world_num::bits32(cell.x)
+    let mut h = crate::num::bits32(cell.x)
         .wrapping_mul(0x9E37_79B1)
-        .wrapping_add(world_num::bits32(cell.y).wrapping_mul(0x85EB_CA77))
-        .wrapping_add(world_num::bits32(cell.z).wrapping_mul(0xC2B2_AE3D))
+        .wrapping_add(crate::num::bits32(cell.y).wrapping_mul(0x85EB_CA77))
+        .wrapping_add(crate::num::bits32(cell.z).wrapping_mul(0xC2B2_AE3D))
         ^ salt.wrapping_mul(0x27D4_EB2F);
     h ^= h >> 16;
     h = h.wrapping_mul(0x85EB_CA6B);
@@ -148,7 +148,7 @@ pub fn cell_bits(cell: IVec3, salt: u32) -> u32 {
 
 /// A byte of a hash, as a roll in `(0, 1)`.
 fn byte(bits: u32, k: u32) -> f32 {
-    (world_num::count32((bits >> (8 * k)) & 0xFF) + 0.5) / 256.0
+    (crate::num::count32((bits >> (8 * k)) & 0xFF) + 0.5) / 256.0
 }
 
 impl Hollows {

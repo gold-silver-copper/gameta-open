@@ -8,7 +8,7 @@
 
 use glam::{IVec2, IVec3, Quat, Vec3};
 use voxphys::{BodyId, Frame, Holds, Joining, JointId, Kind, Owner, Surface, Surfaces};
-use voxphys_matter::{Material, MaterialId, Materials, Object, Pose, Voxel};
+use voxphys::matter::{Material, MaterialId, Materials, Object, Pose, Voxel};
 
 type Physics = voxphys::Physics<Owner>;
 const STEP: f32 = 1.0 / 120.0;

@@ -60,9 +60,9 @@ fn quasi(visit: &Visit, origin: DVec3) -> GpuParams {
     for (n, slot) in phases.iter_mut().enumerate() {
         let axis = axes().get(n % 6).copied().unwrap_or(DVec3::Y);
         let k = if n < 6 { k } else { k * phi };
-        let own = f64::from(visit.roll(0x9A51_0100 + u64::from(world_num::index32(n))))
+        let own = f64::from(visit.roll(0x9A51_0100 + u64::from(crate::num::index32(n))))
             * std::f64::consts::TAU;
-        *slot = world_num::narrow((axis.dot(origin) * k + own).rem_euclid(std::f64::consts::TAU));
+        *slot = crate::num::narrow((axis.dot(origin) * k + own).rem_euclid(std::f64::consts::TAU));
     }
     let [a, b, c, d, e, f, g, h, i, j, l, m] = phases;
     let (level, wall) = visit.sub.pick([(0.0, 0.5), (0.8, 0.0), (0.0, 0.35)]);

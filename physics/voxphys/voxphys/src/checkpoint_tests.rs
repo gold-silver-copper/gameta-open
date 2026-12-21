@@ -1,5 +1,5 @@
 use super::*;
-use voxphys_matter::{Material, Voxel};
+use crate::matter::{Material, Voxel};
 
 fn scene() -> (Physics<Owner>, Voxel) {
     let mut materials = Materials::default();

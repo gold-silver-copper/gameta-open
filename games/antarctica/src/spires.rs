@@ -60,7 +60,7 @@ impl Point {
             }
             d += 8.;
         }
-        (distance - best.1 <= 3. * antarctica_tiles::Level::Fine.cell()).then_some(best.2)
+        (distance - best.1 <= 3. * antarctica::tiles::Level::Fine.cell()).then_some(best.2)
     }
 }
 
@@ -639,7 +639,7 @@ mod tests {
             let p = brief.launch;
             assert_eq!(
                 land.ground(p.x, p.y, FOOTING).cell,
-                antarctica_tiles::Level::Fine.cell() as f32
+                antarctica::tiles::Level::Fine.cell() as f32
             );
             let mut w = Walker::set_down(land, p.x, p.y, 0.).ok_or("no landing")?;
             let mut trip = Trip::new(study, land);

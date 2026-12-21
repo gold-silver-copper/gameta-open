@@ -1,7 +1,7 @@
 //! Place names from the SCAR Composite Gazetteer of Antarctica (data/names.tsv),
 //! and the places the map offers to set down at.
 
-use antarctica_tiles::proj;
+use antarctica::tiles::proj;
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]

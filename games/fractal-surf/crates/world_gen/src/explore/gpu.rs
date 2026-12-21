@@ -16,7 +16,7 @@
 use std::sync::Arc;
 
 use glam::{DVec2, DVec3, IVec2, IVec3};
-use world_art::MaterialFamily;
+use crate::art::MaterialFamily;
 
 use super::chunks;
 use super::map::{
@@ -65,7 +65,7 @@ impl Table {
     /// least layer, y), for a table round `centre`.
     pub fn least(self, centre: DVec3) -> IVec3 {
         let column = (DVec2::new(centre.x, centre.z) / REGION).floor().as_ivec2();
-        let layer = world_num::floor_i32_f64((centre.y / LAYER).floor());
+        let layer = crate::num::floor_i32_f64((centre.y / LAYER).floor());
         IVec3::new(
             column.x - self.across / 2,
             layer - self.layers / 2,
@@ -138,7 +138,7 @@ pub fn world_id(interior: &Interior) -> u32 {
     ported()
         .iter()
         .position(|seen| seen.entry == interior.gpu.entry)
-        .map_or(NO_WORLD, world_num::index32)
+        .map_or(NO_WORLD, crate::num::index32)
 }
 
 /// Which worlds' fields a library holds (`library`): all of them, one
@@ -177,8 +177,8 @@ pub fn library(fields: Fields) -> String {
          const TERRAIN_GROWN: u32 = {}u;\n",
         finest.cell(),
         chunks::ChunkKey::holding(DVec3::ZERO, chunks::COARSEST).cell(),
-        world_num::count32(chunks::CHUNK_CELLS),
-        world_num::narrow(chunks::REFINE),
+        crate::num::count32(chunks::CHUNK_CELLS),
+        crate::num::narrow(chunks::REFINE),
         crate::build::volume::terrain::GROWN,
     );
     source += &format!(
@@ -261,15 +261,15 @@ fn region_words(region: &Region, albedo: f32) -> Words {
     let stops: Vec<(f32, [f32; 3])> = if region.palette.stops.len() <= STOPS {
         region.palette.stops.clone()
     } else {
-        world_num::steps(STOPS)
+        crate::num::steps(STOPS)
             .map(|t| (t, region.palette.at(t)))
             .collect()
     };
     let anchor = region.anchor();
     words.floats(&[
         albedo,
-        world_num::count(stops.len()),
-        world_num::narrow(anchor.y),
+        crate::num::count(stops.len()),
+        crate::num::narrow(anchor.y),
         region.open,
     ]);
     for k in 0..STOPS {
@@ -291,7 +291,7 @@ fn block_words(words: &mut Words, block: &GpuParams) {
     for frame in block.frames {
         words.floats(&[frame.size.x, frame.size.y, frame.size.z, 0.0]);
         for i in [frame.index.x, frame.index.y, frame.index.z, 0] {
-            words.push(world_num::bits32(i));
+            words.push(crate::num::bits32(i));
         }
         words.floats(&[frame.offset.x, frame.offset.y, frame.offset.z, 0.0]);
     }
@@ -350,7 +350,7 @@ pub fn columns(table: Table, map: &WorldMap, origin: DVec3, least: IVec3) -> Vec
             words.floats(&[
                 centre.x,
                 centre.y,
-                world_num::narrow(column.phase),
+                crate::num::narrow(column.phase),
                 column.sign(),
             ]);
         }
@@ -376,26 +376,26 @@ fn world_words(table: Table, map: &WorldMap, origin: DVec3, least: IVec3) -> Wor
     let within = (flat - home * REGION).as_vec2();
     let home = home.as_ivec2();
     for i in [home.x, home.y, least.x, least.z] {
-        words.push(world_num::bits32(i));
+        words.push(crate::num::bits32(i));
     }
     let layer = (origin.y / LAYER).floor();
     for i in [
-        world_num::floor_i32_f64(layer),
+        crate::num::floor_i32_f64(layer),
         least.y,
         table.layers,
         table.across,
     ] {
-        words.push(world_num::bits32(i));
+        words.push(crate::num::bits32(i));
     }
     words.floats(&[
         within.x,
         within.y,
-        world_num::narrow(origin.y - layer * LAYER),
+        crate::num::narrow(origin.y - layer * LAYER),
         0.0,
     ]);
     words.floats(&[
-        world_num::narrow(REGION),
-        world_num::narrow(LAYER),
+        crate::num::narrow(REGION),
+        crate::num::narrow(LAYER),
         REACH,
         WAVER_STRETCH,
     ]);
@@ -408,14 +408,14 @@ fn world_words(table: Table, map: &WorldMap, origin: DVec3, least: IVec3) -> Wor
         .as_vec3();
     words.floats(&[lattice.x, lattice.y, lattice.z, 0.0]);
     words.push(map.waver_seed());
-    words.push(world_num::low32(map.seed));
+    words.push(crate::num::low32(map.seed));
     // The regions that may stand at a point, read by `regions_at`'s loop.
-    words.push(world_num::index32(NEAR));
+    words.push(crate::num::index32(NEAR));
     // A course uses a single anchor and bypasses the atlas cuts. Zero
     // keeps the ordinary atlas; otherwise encode the slot plus one.
     let course = course_region(origin);
     words.push(if map.chosen.course() {
-        world_num::index32(table.slot(course)) + 1
+        crate::num::index32(table.slot(course)) + 1
     } else {
         0
     });
@@ -441,9 +441,9 @@ fn world_words(table: Table, map: &WorldMap, origin: DVec3, least: IVec3) -> Wor
     }
     for ((home, _), scale) in cells.iter().zip(&SCALES) {
         for w in [
-            world_num::bits32(home.x),
-            world_num::bits32(home.y),
-            world_num::bits32(home.z),
+            crate::num::bits32(home.x),
+            crate::num::bits32(home.y),
+            crate::num::bits32(home.z),
             scale.salt,
         ] {
             words.push(w);
@@ -452,7 +452,7 @@ fn world_words(table: Table, map: &WorldMap, origin: DVec3, least: IVec3) -> Wor
     words.floats(&[
         OPENNESS.0,
         GROWTH_MOST,
-        world_num::narrow(ROOF - origin.y),
+        crate::num::narrow(ROOF - origin.y),
         0.0,
     ]);
     words
@@ -463,7 +463,7 @@ fn world_words(table: Table, map: &WorldMap, origin: DVec3, least: IVec3) -> Wor
 pub(crate) fn course_region(origin: DVec3) -> IVec3 {
     let flat = DVec2::new(origin.x, origin.z);
     let home = (flat / REGION).floor().as_ivec2();
-    let layer = world_num::floor_i32_f64((origin.y / LAYER).floor());
+    let layer = crate::num::floor_i32_f64((origin.y / LAYER).floor());
     IVec3::new(home.x, layer, home.y)
 }
 

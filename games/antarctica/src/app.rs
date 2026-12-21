@@ -18,7 +18,7 @@ use crate::terrain::{Sampler, Store};
 use crate::traverse::Traverse;
 use crate::walker::{Intent, Walker};
 use crate::yard::{Machine, Vehicle, Yard};
-use antarctica_tiles::{Level, proj};
+use antarctica::tiles::{Level, proj};
 use glam::Vec3;
 use gpu::{Paint, Painter, Rect, Surface, rgb};
 use seed::num::smoothstep;
@@ -3107,8 +3107,8 @@ mod tests {
             ));
         }
         // The barrier at 170 W crosses half its height 6477 m north of 78.46 S.
-        let (x0, y0) = antarctica_tiles::proj::to_map(-78.46, -170.0);
-        let (xn, yn) = antarctica_tiles::proj::north(x0, y0);
+        let (x0, y0) = antarctica::tiles::proj::to_map(-78.46, -170.0);
+        let (xn, yn) = antarctica::tiles::proj::north(x0, y0);
         for m in 0..16 {
             let d = 6465.0 + f64::from(m);
             a.set_down(x0 + xn * d, y0 + yn * d);

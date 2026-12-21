@@ -3,8 +3,8 @@
 
 use glam::{IVec3, Mat3, Vec3};
 use rayon::prelude::*;
-use voxphys_matter::scene::box_of;
-use voxphys_matter::{BRICK, Object, Pose, Scene};
+use crate::matter::scene::box_of;
+use crate::matter::{BRICK, Object, Pose, Scene};
 
 use crate::contact::{self, Around, Kept, Met, Motion, Patch, Side};
 use std::collections::BTreeMap;

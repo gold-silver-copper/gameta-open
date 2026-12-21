@@ -6,7 +6,7 @@
 use super::def::prelude::*;
 use super::menger_slice::spanning;
 use glam::Vec4;
-use world_num::Portable;
+use crate::num::Portable;
 
 /// How many units the mirrored cell reaches from its centre: the lobes
 /// near the roots, within about twice their radius.

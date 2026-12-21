@@ -3,7 +3,7 @@
 
 use super::def::prelude::*;
 use glam::Vec4;
-use world_num::Portable;
+use crate::num::Portable;
 
 /// How far apart the discs hang, metres, before the visit's layout scale
 /// (`Visit::layout`): one to a cell of each grid of a body-centred lattice.
@@ -75,11 +75,11 @@ gpu_block! {
 
 fn discs(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = DISC_PERIOD * f64::from(visit.layout());
-    let first = world_num::cell_index(visit.roll(0xC1C1_0002) * 7.0, TILINGS.len());
+    let first = crate::num::cell_index(visit.roll(0xC1C1_0002) * 7.0, TILINGS.len());
     DiscsBlock {
-        reach: world_num::narrow(period) * DISC_REACH,
+        reach: crate::num::narrow(period) * DISC_REACH,
         beam: 0.009 + 0.015 * visit.roll(0xC1C1_0001),
-        authored: world_num::narrow(DISC_PERIOD * f64::from(visit.scale)) * DISC_REACH,
+        authored: crate::num::narrow(DISC_PERIOD * f64::from(visit.scale)) * DISC_REACH,
         tilings: std::array::from_fn(|k| {
             let (tp, tq) = TILINGS
                 .get((first + k) % TILINGS.len())
@@ -87,8 +87,8 @@ fn discs(visit: &Visit, origin: DVec3) -> GpuParams {
                 .unwrap_or((7.0, 3.0));
             tiling(tp, tq)
         }),
-        salt: world_num::low32(visit.seed) ^ 0xC1C1,
-        kit: world_num::index32(visit.sub.index()),
+        salt: crate::num::low32(visit.seed) ^ 0xC1C1,
+        kit: crate::num::index32(visit.sub.index()),
         grid: GpuFrame::bcc(origin, period),
     }
     .pack()

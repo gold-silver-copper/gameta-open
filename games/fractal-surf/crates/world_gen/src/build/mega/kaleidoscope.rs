@@ -150,7 +150,7 @@ fn crystal(visit: &Visit, origin: DVec3) -> GpuParams {
     let half = folds.offset.length() * 0.6;
     CrystalBlock {
         landscape: super::landscape(visit, origin, 480.0, 445.0, 505.0),
-        unit: world_num::narrow(unit),
+        unit: crate::num::narrow(unit),
         grow: visit.grow,
         half,
         scale: folds.scale,

@@ -27,7 +27,7 @@ pub use map::{Chosen, Look, Region, WorldMap};
 pub use service::{Bite, Flight, Probe, WorldService};
 
 use glam::{DVec3, Vec3};
-use world_num::Portable;
+use crate::num::Portable;
 
 /// The floating origin moves in whole multiples of this, metres
 /// (`game::gameplay::origin`): a power of two, so a world point less the
@@ -43,7 +43,7 @@ pub const HALLS: usize = 2;
 /// The middles of the halls round `near`, nearest first: hollows
 /// (`structure::HALLS`' scale) the player can stand in and look across.
 fn halls_near(map: &WorldMap, near: DVec3) -> Vec<DVec3> {
-    structure::hollows_near(HALLS, near, world_num::low32(map.seed))
+    structure::hollows_near(HALLS, near, crate::num::low32(map.seed))
 }
 
 /// How many halls the spawn's search tries, nearest first, before it gives
@@ -203,8 +203,8 @@ fn floor_in(
 ) -> Result<Vec<DVec3>, String> {
     let tops: Vec<DVec3> = (0..SPAWN_COLUMNS)
         .map(|i| {
-            let angle = world_num::count32(i) * 2.399_963;
-            let radius = 40.0 * world_num::count32(i).sqrt();
+            let angle = crate::num::count32(i) * 2.399_963;
+            let radius = 40.0 * crate::num::count32(i).sqrt();
             centre
                 + DVec3::new(
                     f64::from(radius * angle.pcos()),
@@ -339,7 +339,7 @@ fn floor_under(
         let across = normal.any_orthonormal_vector();
         let along = normal.cross(across);
         (0..16u32).map(move |k| {
-            let a = world_num::count32(k % 8) * std::f32::consts::FRAC_PI_4;
+            let a = crate::num::count32(k % 8) * std::f32::consts::FRAC_PI_4;
             let (s, c) = a.psin_cos();
             let reach = if k < 8 { 1.5 } else { 3.0 };
             (across * c + along * s) * reach
@@ -480,7 +480,7 @@ fn looked_round(
     };
     let mut paths: Vec<(u32, Sight, Flight)> = Vec::new();
     for k in 0..HEADINGS {
-        let yaw = world_num::count32(k) / world_num::count32(HEADINGS) * std::f32::consts::TAU;
+        let yaw = crate::num::count32(k) / crate::num::count32(HEADINGS) * std::f32::consts::TAU;
         let (s, c) = yaw.psin_cos();
         let toward = |pitch: f32| {
             let (up, level) = pitch.to_radians().psin_cos();
@@ -542,9 +542,9 @@ fn looked_round(
     );
     // Each heading's vista, sight lines on the world's own field, where the
     // hook bites and faces to surf.
-    let mut seen = vec![(VISTA, 0u32, Vec::new(), Vec::new()); world_num::usize32(HEADINGS)];
+    let mut seen = vec![(VISTA, 0u32, Vec::new(), Vec::new()); crate::num::usize32(HEADINGS)];
     for ((k, sight, _), met) in paths.iter().zip(&met) {
-        let Some(heading) = seen.get_mut(world_num::usize32(*k)) else {
+        let Some(heading) = seen.get_mut(crate::num::usize32(*k)) else {
             continue;
         };
         match (sight, met) {
@@ -569,9 +569,9 @@ fn looked_round(
     let on_own = stands_own(map, at);
     let headings = if forward_only { 1 } else { HEADINGS };
     let facing = (0..headings).map(|k| {
-        let yaw = world_num::count32(k) / world_num::count32(HEADINGS) * std::f32::consts::TAU;
+        let yaw = crate::num::count32(k) / crate::num::count32(HEADINGS) * std::f32::consts::TAU;
         let window = (0..=2 * IN_VIEW)
-            .filter_map(|j| seen.get(world_num::usize32((k + HEADINGS + j - IN_VIEW) % HEADINGS)));
+            .filter_map(|j| seen.get(crate::num::usize32((k + HEADINGS + j - IN_VIEW) % HEADINGS)));
         let shown = |points: &Vec<DVec3>| {
             points
                 .iter()
@@ -580,13 +580,13 @@ fn looked_round(
         let (view, hold, ride) = window.fold((0, false, false), |(view, hold, ride), h| {
             (view + h.1, hold || shown(&h.2), ride || shown(&h.3))
         });
-        let lines = (2 * IN_VIEW + 1) * world_num::index32(VIEW_PITCHES.len());
-        let vista = seen.get(world_num::usize32(k)).map_or(0.0, |h| h.0);
+        let lines = (2 * IN_VIEW + 1) * crate::num::index32(VIEW_PITCHES.len());
+        let vista = seen.get(crate::num::usize32(k)).map_or(0.0, |h| h.0);
         let score = Score {
             own: on_own,
             hold,
             ride,
-            view: world_num::count32(view) / world_num::count32(lines),
+            view: crate::num::count32(view) / crate::num::count32(lines),
         };
         (yaw, vista, score)
     });
@@ -703,11 +703,11 @@ mod tests {
     /// one 22.5° aside is not.
     #[test]
     fn on_screen_is_the_opening_view() {
-        use world_num::Portable;
+        use crate::num::Portable;
         let eye = glam::DVec3::new(10.0, 5.0, -3.0);
         for k in 0..super::HEADINGS {
             let yaw =
-                world_num::count32(k) / world_num::count32(super::HEADINGS) * std::f32::consts::TAU;
+                crate::num::count32(k) / crate::num::count32(super::HEADINGS) * std::f32::consts::TAU;
             let toward = |aside: f32, pitch: f32| {
                 let (s, c) = (yaw + aside.to_radians()).psin_cos();
                 let (up, level) = pitch.to_radians().psin_cos();

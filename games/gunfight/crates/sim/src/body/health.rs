@@ -335,7 +335,7 @@ pub fn tick(world: &mut World, step_s: f32) {
     };
     // A stationary bleed can last for minutes. Saturate each voxel rather
     // than recording the same edit and rebuilding the ground every drip.
-    let paint = |still: &mut voxphys_matter::Object, v: IVec3, kg: f32| {
+    let paint = |still: &mut voxphys::matter::Object, v: IVec3, kg: f32| {
         let laid = still.coat(v).and_then(|c| c.laid)
             .filter(|(m, _)| *m == blood).map_or(0.0, |(_, mass)| mass);
         if laid < kg {
@@ -423,7 +423,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use voxphys::Physics;
-    use voxphys_matter::{Object, Voxel};
+    use voxphys::matter::{Object, Voxel};
 
     fn slab() -> World {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

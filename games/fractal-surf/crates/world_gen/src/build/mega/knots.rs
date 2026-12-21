@@ -35,11 +35,11 @@ fn knots(visit: &Visit, origin: DVec3) -> GpuParams {
     let small = visit.vary(0x4A07_0001, 0.42, 0.3, 0.55);
     let tube = visit.vary(0x4A07_0002, 0.14, 0.09, 0.2) / visit.grow;
     KnotsBlock {
-        radius: world_num::narrow(period) * 0.47,
+        radius: crate::num::narrow(period) * 0.47,
         big: 1.0,
         small,
         tube,
-        salt: world_num::low32(visit.seed) ^ 0x4A07,
+        salt: crate::num::low32(visit.seed) ^ 0x4A07,
         glows: visit.sub == SubStyle::Third,
         grid: GpuFrame::bcc(origin, period),
     }

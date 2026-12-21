@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use glam::IVec3;
-use voxphys_matter::Object;
+use crate::matter::Object;
 
 use crate::{BodyId, Key, Kind, Owner, Physics};
 

@@ -552,7 +552,7 @@ pub fn song() -> Song {
     let p = parts();
     let bus = song::Bus {
         echo: 0.16,
-        ..song::Bus::default()
+        ..synth::song::Bus::default()
     };
     build_song(BPM, bus, BARS as usize, &TRACKS, |id| p.of(id).to_vec())
 }

@@ -62,7 +62,7 @@ fn einstein(visit: &Visit, origin: DVec3) -> GpuParams {
         step,
         floor,
         gap,
-        salt: world_num::low32(visit.seed) ^ 0xE157,
+        salt: crate::num::low32(visit.seed) ^ 0xE157,
         glows: visit.sub == SubStyle::Third,
         cells: GpuFrame::new(
             origin,

@@ -66,7 +66,7 @@ fn universes(visit: &Visit, origin: DVec3) -> GpuParams {
         panel: visit.vary(0xA901_0004, 0.003, 0.002, 0.005) / visit.grow,
         window: visit.vary(0xA901_0005, 0.72, 0.55, 0.85),
         honeycomb: Honeycomb::new(p, q, r),
-        salt: world_num::low32(visit.seed) ^ 0xA9011,
+        salt: crate::num::low32(visit.seed) ^ 0xA9011,
         grid: GpuFrame::bcc(origin, f64::from(radius / reach)),
     }
     .pack()

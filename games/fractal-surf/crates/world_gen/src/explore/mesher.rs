@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use glam::{Mat3, Vec3};
-use world_art::ColoredMesh;
+use crate::art::ColoredMesh;
 
 use super::chunks::CHUNK_CELLS;
 use super::gpu::NO_WORLD;
@@ -88,9 +88,9 @@ fn flat(g: [usize; 3]) -> usize {
 fn point(g: [usize; 3], cell: f32) -> Vec3 {
     let [i, j, k] = g;
     (Vec3::new(
-        world_num::count(i),
-        world_num::count(j),
-        world_num::count(k),
+        crate::num::count(i),
+        crate::num::count(j),
+        crate::num::count(k),
     ) - 1.0)
         * cell
 }
@@ -122,7 +122,7 @@ impl EdgeRow {
     fn index(self, x: usize) -> Option<usize> {
         let bit = 1 << x;
         (self.mask & bit != 0)
-            .then(|| world_num::usize32(self.first + (self.mask & (bit - 1)).count_ones()))
+            .then(|| crate::num::usize32(self.first + (self.mask & (bit - 1)).count_ones()))
     }
 }
 
@@ -133,7 +133,7 @@ impl EdgeRow {
 pub fn mesh(field: &impl Local, cell: f32) -> (Option<ColoredMesh>, Option<u32>) {
     let s = CHUNK_SAMPLES;
     // One sample at the middle first: a chunk deep in air or in solid.
-    let side = cell * world_num::count(s - 1);
+    let side = cell * crate::num::count(s - 1);
     let middle = Vec3::splat(side * 0.5 - cell);
     if field.d(middle, cell).abs() > side {
         return (None, None);
@@ -174,7 +174,7 @@ pub fn mesh(field: &impl Local, cell: f32) -> (Option<ColoredMesh>, Option<u32>)
             for (axis, (slot, mask)) in row.iter_mut().zip(masks).enumerate() {
                 *slot = EdgeRow {
                     mask,
-                    first: world_num::index32(edges.len()),
+                    first: crate::num::index32(edges.len()),
                 };
                 for i in bits(mask) {
                     let g = [i, j, k];
@@ -229,7 +229,7 @@ pub fn mesh(field: &impl Local, cell: f32) -> (Option<ColoredMesh>, Option<u32>)
                 }
                 let (vertex, normal, colour, region) = vertex(field, g, &crossings, cell);
                 if let Some(slot) = vertex_of.get_mut(cell_index(g)) {
-                    *slot = world_num::index32(positions.len());
+                    *slot = crate::num::index32(positions.len());
                 }
                 positions.push(vertex);
                 normals.push(normal);
@@ -254,7 +254,7 @@ pub fn mesh(field: &impl Local, cell: f32) -> (Option<ColoredMesh>, Option<u32>)
                     };
                     let quad =
                         around.map(|g| vertex_of.get(cell_index(g)).copied().unwrap_or(u32::MAX));
-                    let at = |v: u32| positions.get(world_num::usize32(v)).copied();
+                    let at = |v: u32| positions.get(crate::num::usize32(v)).copied();
                     let [Some(pa), Some(pb), Some(pc), Some(pd)] = quad.map(at) else {
                         continue;
                     };
@@ -277,7 +277,7 @@ pub fn mesh(field: &impl Local, cell: f32) -> (Option<ColoredMesh>, Option<u32>)
     // A surface through the grid's own points can leave triangles of no
     // area: they draw nothing and are no shape to collide with.
     triangles.retain(|t| {
-        let [Some(a), Some(b), Some(c)] = t.map(|v| positions.get(world_num::usize32(v))) else {
+        let [Some(a), Some(b), Some(c)] = t.map(|v| positions.get(crate::num::usize32(v))) else {
             return false;
         };
         (*b - *a).cross(*c - *a).length_squared() > 1e-8
@@ -332,7 +332,7 @@ fn vertex(
     crossings: &[(Vec3, Vec3)],
     cell: f32,
 ) -> (Vec3, Vec3, [f32; 4], u32) {
-    let count = world_num::count(crossings.len());
+    let count = crate::num::count(crossings.len());
     let mass = crossings.iter().fold(Vec3::ZERO, |s, c| s + c.0) / count;
     let face = crossings.iter().fold(Vec3::ZERO, |s, c| s + c.1);
     // Least squares against every tangent plane, pulled a little toward
@@ -460,7 +460,7 @@ mod tests {
     /// crossings, and each interior edge must produce a whole quad.
     #[test]
     fn full_rows_keep_the_first_and_last_edges() {
-        use world_num::Portable;
+        use crate::num::Portable;
         let field = Shape(|p: Vec3| {
             let wave = |x: f32| (x * std::f32::consts::PI).pcos();
             wave(p.x) * wave(p.y) * wave(p.z)

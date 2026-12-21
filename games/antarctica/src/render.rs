@@ -618,7 +618,7 @@ impl Renderer {
         // The mesh a node had stays drawn, and faded from, until its new one is whole.
         for mesh in self.slots.send(gpu, budget) {
             let fine =
-                crate::terrain::level_for(mesh.node.spacing()) == antarctica_tiles::Level::Fine;
+                crate::terrain::level_for(mesh.node.spacing()) == antarctica::tiles::Level::Fine;
             self.resident.insert(
                 mesh.node,
                 Resident {
@@ -1091,7 +1091,7 @@ mod tests {
             return Ok(());
         };
         let mut node = Node::ROOT;
-        while crate::terrain::level_for(node.spacing()) != antarctica_tiles::Level::Fine {
+        while crate::terrain::level_for(node.spacing()) != antarctica::tiles::Level::Fine {
             node = node.children()[0];
         }
         // Flat land `height` metres up, faded in already.

@@ -5,7 +5,7 @@
 
 use std::f32::consts::PI;
 
-use world_num::Portable;
+use crate::num::Portable;
 
 use super::def::prelude::*;
 
@@ -61,7 +61,7 @@ fn antoine(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = 3400.0 * f64::from(visit.layout() * visit.vary(0xA770_0001, 1.0, 0.85, 1.2));
     let tube = visit.vary(0xA770_0002, 0.22, 0.18, 0.26);
     let (count, shrink) = chain(tube);
-    let reach = world_num::narrow(period) * 0.45;
+    let reach = crate::num::narrow(period) * 0.45;
     AntoineBlock {
         reach,
         ring: reach / (1.0 + tube),
@@ -69,7 +69,7 @@ fn antoine(visit: &Visit, origin: DVec3) -> GpuParams {
         tube,
         shrink,
         count,
-        salt: world_num::low32(visit.seed) ^ 0xA770,
+        salt: crate::num::low32(visit.seed) ^ 0xA770,
         glows: visit.sub == SubStyle::Third,
         grid: GpuFrame::bcc(origin, period),
     }
@@ -150,7 +150,7 @@ fn grade(sub: SubStyle) -> WorldGrade {
 #[cfg(test)]
 mod tests {
     use super::chain;
-    use world_num::Portable;
+    use crate::num::Portable;
 
     /// Across the tube's range the links thread their neighbours, clear
     /// every other link, and stay inside their parent's tube.

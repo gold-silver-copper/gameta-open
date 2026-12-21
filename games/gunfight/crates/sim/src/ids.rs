@@ -6,7 +6,7 @@
 //! A definition (an item's kind, read from `assets/data`) is named by a
 //! `DefId`, made only by `Content` as it loads, and never copied out.
 
-pub use arena::{Arena, Id};
+pub use crate::arena::{Arena, Id};
 
 /// The engine's key for each object of its scene: the still matter or a
 /// body. Who a body belongs to is the world's to say (`World`), never

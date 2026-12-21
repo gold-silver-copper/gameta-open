@@ -2,7 +2,7 @@
 //! mirrored below, floating.
 
 use super::def::prelude::*;
-use world_num::Portable;
+use crate::num::Portable;
 
 /// How far apart the ziggurats stand, metres, before the visit's layout
 /// scale (`Visit::layout`): one to a cell of each grid of a body-centred
@@ -65,7 +65,7 @@ gpu_block! {
 fn temples(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = ZIGGURAT_PERIOD * f64::from(visit.layout());
     let radius =
-        world_num::narrow(period) * visit.vary(0x2166_0002, ZIGGURAT_REACH, 0.4, ZIGGURAT_REACH);
+        crate::num::narrow(period) * visit.vary(0x2166_0002, ZIGGURAT_REACH, 0.4, ZIGGURAT_REACH);
     // The lowest terrace's plan reaches about 2.2 from its centre (the
     // Mandelbrot set's centred on its own): most of the reach, the summit a
     // third of it high, so the whole diamond keeps within it.
@@ -75,22 +75,22 @@ fn temples(visit: &Visit, origin: DVec3) -> GpuParams {
         SubStyle::Second => 3,
         SubStyle::Third => 4,
     };
-    let power = 2 + world_num::index32(visit.choose(0x2166_0001, authored - 2, 3));
+    let power = 2 + crate::num::index32(visit.choose(0x2166_0001, authored - 2, 3));
     let summit = visit.vary(0x2166_0003, 0.33, 0.22, 0.42) * radius / unit;
     // The risers the larger size takes to shrink back to the authored least
     // (as `grown_levels` counts folds, `sdf.wgsl`).
     let grown = visit.grow.max(1.0).pln() / RISER.recip().pln();
-    let terraces = TERRACES + world_num::index32(world_num::ceil_usize(grown));
+    let terraces = TERRACES + crate::num::index32(crate::num::ceil_usize(grown));
     TemplesBlock {
         radius,
         unit,
         summit,
         centre: if power == 2 { -0.5 } else { 0.0 },
-        first: summit * (1.0 - RISER) / (1.0 - RISER.ppowf(world_num::count32(terraces))),
+        first: summit * (1.0 - RISER) / (1.0 - RISER.ppowf(crate::num::count32(terraces))),
         steps: terraces,
-        salt: world_num::low32(visit.seed) ^ 0x2166,
+        salt: crate::num::low32(visit.seed) ^ 0x2166,
         power,
-        kit: world_num::index32(visit.sub.index()),
+        kit: crate::num::index32(visit.sub.index()),
         grid: GpuFrame::bcc(origin, period),
     }
     .pack()

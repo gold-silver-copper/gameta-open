@@ -60,8 +60,8 @@ fn arcades(visit: &Visit, origin: DVec3) -> GpuParams {
         span: visit.vary(0x71AD_0005, 0.72, 0.6, 0.8),
         falls: visit.vary(0x71AD_0006, 0.3, 0.15, 0.55),
         band: ARCH_BAND,
-        salt: world_num::low32(visit.seed) ^ 0x71AD,
-        kit: world_num::index32(
+        salt: crate::num::low32(visit.seed) ^ 0x71AD,
+        kit: crate::num::index32(
             SubStyle::at(visit.choose(0x71AD_0002, visit.sub.index(), 3)).index(),
         ),
         bays: GpuFrame::new(origin, (BAY * tier * visit.layout()).as_dvec3()),

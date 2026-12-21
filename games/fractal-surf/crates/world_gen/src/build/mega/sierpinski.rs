@@ -50,9 +50,9 @@ fn tetrahedra(visit: &Visit, origin: DVec3) -> GpuParams {
         joint: visit.vary(0xF01D_0002, 5.0, 4.75, 6.0),
         fold: visit.vary(0x7E7A_0002, 2.0, 2.0, 2.45),
         grow: visit.grow,
-        habit: world_num::index32(visit.choose(0x7E7A_0001, visit.sub.index(), 3)),
+        habit: crate::num::index32(visit.choose(0x7E7A_0001, visit.sub.index(), 3)),
         thick: 8.0,
-        salt: world_num::low32(visit.seed) ^ 0x7E7A,
+        salt: crate::num::low32(visit.seed) ^ 0x7E7A,
         grid: GpuFrame::bcc(origin, TETRA_PERIOD * f64::from(visit.layout())),
     }
     .pack()

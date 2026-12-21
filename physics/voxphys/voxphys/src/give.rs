@@ -5,8 +5,8 @@
 use std::collections::BTreeSet;
 
 use glam::IVec3;
-use voxphys_matter::scene::box_of;
-use voxphys_matter::{BRICK, FACES, Object, Piece, Pose, Voxel};
+use crate::matter::scene::box_of;
+use crate::matter::{BRICK, FACES, Object, Piece, Pose, Voxel};
 
 use crate::{BodyId, Hooks, Key, Kind, Owner, Physics};
 
@@ -151,7 +151,7 @@ impl<K: Key> Physics<K> {
             let joins_mat: Vec<bool> = (0..p.materials.len().min(256))
                 .map(|i| {
                     p.materials
-                        .get(voxphys_matter::MaterialId(i as u8))
+                        .get(crate::matter::MaterialId(i as u8))
                         .is_none_or(|m| m.flows.is_none())
                 })
                 .collect();
@@ -166,7 +166,7 @@ impl<K: Key> Physics<K> {
                     let carries_mat: Vec<bool> = (0..p.materials.len().min(256))
                         .map(|i| {
                             p.materials
-                                .get(voxphys_matter::MaterialId(i as u8))
+                                .get(crate::matter::MaterialId(i as u8))
                                 .is_some_and(|m| m.shear_mpa > 0.0)
                         })
                         .collect();

@@ -72,7 +72,7 @@ fn map_point(s: &str) -> Result<(f64, f64), String> {
     s.split_once(',')
         .and_then(|(a, b)| Some((a.trim().parse::<f64>().ok()?, b.trim().parse::<f64>().ok()?)))
         .filter(|(la, lo)| (-90.0..=-50.0).contains(la) && (-180.0..=180.0).contains(lo))
-        .map(|(la, lo)| antarctica_tiles::proj::to_map(la, lo))
+        .map(|(la, lo)| antarctica::tiles::proj::to_map(la, lo))
         .ok_or_else(|| format!("expected LAT,LON south of 50 S, like -77.6,163.0 (got {s})"))
 }
 

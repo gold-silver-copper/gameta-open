@@ -3,7 +3,7 @@
 //! no margin, or along a motion.
 
 use glam::{IVec3, Vec3};
-use voxphys_matter::{BRICK, Hit, Object, Pose};
+use crate::matter::{BRICK, Hit, Object, Pose};
 
 use crate::contact::{self, Met, Motion, Side, Touch};
 use crate::field::{Access, Shape};
@@ -50,7 +50,7 @@ impl<K: Key> Physics<K> {
         dir: Vec3,
         max_t: f32,
         among: impl Fn(Owner) -> bool,
-        stops: impl Fn(voxphys_matter::Voxel) -> bool,
+        stops: impl Fn(crate::matter::Voxel) -> bool,
     ) -> Option<Hit<K>> {
         let keep = |key: K| self.owner(key).is_some_and(&among);
         self.scene.first((origin, dir, max_t), keep, stops)

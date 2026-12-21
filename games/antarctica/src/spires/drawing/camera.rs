@@ -71,7 +71,7 @@ impl Print {
         let wash = film::develop(&pixels, picture.format(), view)
             .ok_or_else(|| format!("Unsupported film format {:?}", picture.format()))?;
         let (year, month, day, hour, minute) = crate::sky::calendar(time);
-        let (lat, lon) = antarctica_tiles::proj::to_geo(view.x, view.y);
+        let (lat, lon) = antarctica::tiles::proj::to_geo(view.x, view.y);
         let forward = -view.axes.z_axis;
         let yaw = forward.x.atan2(-forward.z).to_degrees().rem_euclid(360.) + 0.;
         let tilt = forward.y.asin().to_degrees() + 0.;

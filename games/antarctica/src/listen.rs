@@ -9,7 +9,7 @@ use crate::sky;
 use crate::sound::{Ground, Sounds, Weather};
 use crate::terrain::{Sampler, Store};
 use crate::walker::{Intent, Walker};
-use antarctica_tiles::proj;
+use antarctica::tiles::proj;
 use synth::play::{Out, SR};
 use seed::num::smoothstep;
 use compose::door::sfx::Wind;

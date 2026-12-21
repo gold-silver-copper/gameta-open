@@ -72,10 +72,10 @@ fn labyrinths(visit: &Visit, origin: DVec3) -> GpuParams {
         (LIDINOID, FISCHER_KOCH, IWP),
     ]);
     let pick = |salt: u64, authored: u32| {
-        world_num::index32(visit.choose(
+        crate::num::index32(visit.choose(
             salt,
-            world_num::usize32(authored),
-            world_num::usize32(SURFACES),
+            crate::num::usize32(authored),
+            crate::num::usize32(SURFACES),
         ))
     };
     let period = PERIOD * visit.layout() * visit.vary(0x3171_0001, 1.0, 0.8, 1.3);
@@ -88,9 +88,9 @@ fn labyrinths(visit: &Visit, origin: DVec3) -> GpuParams {
         level: visit.vary(0x3171_0005, 0.0, -0.3, 0.3),
         wall: visit.vary(0x3171_0006, 0.12, 0.07, 0.2) / visit.grow,
         fine: pick(0x3171_0007, fine),
-        times: world_num::count(
-            world_num::round_usize(
-                world_num::count(visit.choose(0x3171_0008, 1, 3) + 3) * visit.grow,
+        times: crate::num::count(
+            crate::num::round_usize(
+                crate::num::count(visit.choose(0x3171_0008, 1, 3) + 3) * visit.grow,
             )
             .max(1),
         ),

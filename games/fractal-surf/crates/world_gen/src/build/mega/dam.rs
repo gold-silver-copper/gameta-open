@@ -2,7 +2,7 @@
 
 use super::def::prelude::*;
 use glam::Vec3;
-use world_num::Portable;
+use crate::num::Portable;
 
 /// The dams' grid, metres, before the visit's layout scale
 /// (`Visit::layout`): a stretch of one dam face along `x`, and the gorge
@@ -66,12 +66,12 @@ fn dams(visit: &Visit, origin: DVec3) -> GpuParams {
     DamsBlock {
         batter: gorge / tier,
         heft: visit.vary(0x0DA3_0003, 1.0, 0.7, 1.35),
-        ribs: world_num::count(visit.choose(0x0DA3_0004, 1, 4) + 3),
+        ribs: crate::num::count(visit.choose(0x0DA3_0004, 1, 4) + 3),
         deep: visit.vary(0x0DA3_0005, 1.0, 0.7, 1.3),
         bowed: visit.vary(0x0DA3_0006, 0.25, 0.12, 0.25),
         spills: visit.vary(0x0DA3_0007, 0.7, 0.3, 0.9),
-        salt: world_num::low32(visit.seed) ^ 0xDA3,
-        kit: world_num::index32(
+        salt: crate::num::low32(visit.seed) ^ 0xDA3,
+        kit: crate::num::index32(
             SubStyle::at(visit.choose(0x0DA3_0002, visit.sub.index(), 3)).index(),
         ),
         stretch: Vec3::new(STRETCH, tier, gorge) * visit.scale,

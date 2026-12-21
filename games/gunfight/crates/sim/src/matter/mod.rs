@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use glam::{IVec3, Vec2, Vec3};
 use rayon::prelude::*;
 use voxphys::{Owner, Physics};
-use voxphys_matter::BRICK;
+use voxphys::matter::BRICK;
 
 use crate::{event::Event, ids::BodyKey, world::World};
 
@@ -222,7 +222,7 @@ fn cube(n: i32) -> impl Iterator<Item = IVec3> {
 }
 
 /// What knocks a voxel `voxel_m` a side of material `id` out (J).
-fn knocks(physics: &Physics<BodyKey>, id: voxphys_matter::MaterialId, voxel_m: f32) -> f32 {
+fn knocks(physics: &Physics<BodyKey>, id: voxphys::matter::MaterialId, voxel_m: f32) -> f32 {
     physics
         .materials()
         .get(id)
@@ -358,7 +358,7 @@ pub fn damage(world: &mut World) {
     struct BreakSummary {
         owner: Owner,
         at: Vec3,
-        material: voxphys_matter::MaterialId,
+        material: voxphys::matter::MaterialId,
         voxels: u32,
         impulse: Vec3,
     }
@@ -381,7 +381,7 @@ pub fn damage(world: &mut World) {
                 (scene.object(d.owner), scene.pose(d.owner))
             {
                 let mut sum = Vec3::ZERO;
-                let mut mats: Vec<(voxphys_matter::MaterialId, u32)> = Vec::new();
+                let mut mats: Vec<(voxphys::matter::MaterialId, u32)> = Vec::new();
                 for &v in &knocked {
                     sum += pose.at + pose.rot * object.centre_of(v);
                     if let Some(vox) = object.get(v) {
@@ -395,13 +395,13 @@ pub fn damage(world: &mut World) {
                 let mat = mats
                     .into_iter()
                     .max_by_key(|&(_, n)| n)
-                    .map_or(voxphys_matter::MaterialId(0), |(m, _)| m);
+                    .map_or(voxphys::matter::MaterialId(0), |(m, _)| m);
                 let center = sum / knocked.len() as f32;
                 // Bias penetrating break bursts toward the exit face so exit spall flies out the back.
                 let pos = d.exit.map_or(center, |e| center.lerp(e, 0.65));
                 (pos, mat)
             } else {
-                (d.exit.unwrap_or(d.entry), voxphys_matter::MaterialId(0))
+                (d.exit.unwrap_or(d.entry), voxphys::matter::MaterialId(0))
             };
             if let Some(existing) = breaks.iter_mut().find(|b| {
                 b.owner == d.owner
@@ -515,7 +515,7 @@ pub fn damage(world: &mut World) {
     }
     let diesel = world.content.materials.id("diesel");
     let petrol = world.content.materials.id("petrol");
-    let is_fuel = |m: voxphys_matter::MaterialId| Some(m) == diesel || Some(m) == petrol;
+    let is_fuel = |m: voxphys::matter::MaterialId| Some(m) == diesel || Some(m) == petrol;
     let mut fuel_ignitions: Vec<Vec3> = Vec::new();
     for b in breaks {
         let kind = crate::event::break_kind(world, b.material);
@@ -570,7 +570,7 @@ pub fn damage(world: &mut World) {
 struct OverhangCollapse {
     bounds: (Vec2, Vec2),
     at: Vec3,
-    material: voxphys_matter::MaterialId,
+    material: voxphys::matter::MaterialId,
     voxels: u32,
 }
 
@@ -856,7 +856,7 @@ fn propagate_wall_damage(
         let mut lo = Vec2::INFINITY;
         let mut hi = Vec2::NEG_INFINITY;
         let mut sum = Vec3::ZERO;
-        let mut mat = voxphys_matter::MaterialId(0);
+        let mut mat = voxphys::matter::MaterialId(0);
         for &v in &overhang {
             let c3 = object.centre_of(v);
             sum += c3;
@@ -890,8 +890,8 @@ fn consume_fuel_cluster(
     world: &mut World,
     at: Vec3,
     radius_m: f32,
-    diesel: Option<voxphys_matter::MaterialId>,
-    petrol: Option<voxphys_matter::MaterialId>,
+    diesel: Option<voxphys::matter::MaterialId>,
+    petrol: Option<voxphys::matter::MaterialId>,
 ) {
     let mut removed = Vec::new();
     let Some(still) = world.physics.object_mut(Owner::Still) else {
@@ -1050,10 +1050,10 @@ fn release_broken_fixtures(world: &mut World, lo: Vec2, hi: Vec2) {
 /// share spread over the matter within `spall_m` of it that `keep` keeps,
 /// the nearer the more (falling to nothing at `spall_m`).
 fn spread(
-    object: &voxphys_matter::Object,
+    object: &voxphys::matter::Object,
     d: &Deposit,
-    keep: impl Fn(Option<voxphys_matter::Voxel>) -> bool,
-) -> Vec<(IVec3, f32, Option<voxphys_matter::MaterialId>)> {
+    keep: impl Fn(Option<voxphys::matter::Voxel>) -> bool,
+) -> Vec<(IVec3, f32, Option<voxphys::matter::MaterialId>)> {
     let voxel_m = object.voxel_m();
     let n = reach_voxels(d.spall_m, voxel_m, false);
     // 3D spherical stress-wave falloff: concentrates kinetic work on the bullet
@@ -1113,7 +1113,7 @@ fn spread(
 struct Cells {
     key: IVec3,
     kept: [bool; CELLS],
-    materials: [Option<voxphys_matter::MaterialId>; CELLS],
+    materials: [Option<voxphys::matter::MaterialId>; CELLS],
     sums: [Option<f32>; CELLS],
 }
 
@@ -1142,9 +1142,9 @@ impl Scratch {
     /// asked of `object` by `keep` the first time.
     fn cell(
         &mut self,
-        object: &voxphys_matter::Object,
+        object: &voxphys::matter::Object,
         u: IVec3,
-        keep: &impl Fn(Option<voxphys_matter::Voxel>) -> bool,
+        keep: &impl Fn(Option<voxphys::matter::Voxel>) -> bool,
     ) -> Option<(usize, usize)> {
         let key = u.div_euclid(IVec3::splat(BRICK));
         let local = u - key * BRICK;
@@ -1197,7 +1197,7 @@ impl Scratch {
     }
 
     /// Each voxel summed, and its sum.
-    fn summed(&self) -> Vec<(IVec3, f32, Option<voxphys_matter::MaterialId>)> {
+    fn summed(&self) -> Vec<(IVec3, f32, Option<voxphys::matter::MaterialId>)> {
         let place = |c: usize| {
             let c = c as i32;
             IVec3::new(c % BRICK, (c / BRICK) % BRICK, c / (BRICK * BRICK))
@@ -1233,8 +1233,8 @@ fn shares(physics: &Physics<BodyKey>, d: &Deposit) -> Option<Shares> {
     let voxel_m = object.voxel_m();
     let spread_out = spread(object, d, |x| x.is_some());
     // (What knocks each material out, asked once each.)
-    let mut needs: Vec<(voxphys_matter::MaterialId, f32)> = Vec::new();
-    let mut need = |m: voxphys_matter::MaterialId| match needs.iter().find(|(k, _)| *k == m) {
+    let mut needs: Vec<(voxphys::matter::MaterialId, f32)> = Vec::new();
+    let mut need = |m: voxphys::matter::MaterialId| match needs.iter().find(|(k, _)| *k == m) {
         Some(&(_, n)) => n,
         None => {
             let n = knocks(physics, m, voxel_m);
@@ -1374,7 +1374,7 @@ mod tests {
     #[test]
     fn distant_still_breaks_emit_separate_events_with_materials_and_impulses() {
         use std::sync::Arc;
-        use voxphys_matter::{Object, Voxel};
+        use voxphys::matter::{Object, Voxel};
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
@@ -1434,7 +1434,7 @@ mod tests {
     #[test]
     fn destroying_searchable_fixture_releases_contents_once_onto_floor() {
         use std::sync::Arc;
-        use voxphys_matter::{Object, Voxel};
+        use voxphys::matter::{Object, Voxel};
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
@@ -1487,7 +1487,7 @@ mod tests {
     #[test]
     fn ruptured_diesel_cluster_ignites_once_and_consumes_fuel() {
         use std::sync::Arc;
-        use voxphys_matter::{Object, Voxel};
+        use voxphys::matter::{Object, Voxel};
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
@@ -1539,7 +1539,7 @@ mod tests {
     #[test]
     fn fuel_blast_chain_detonates_adjacent_drum_and_spawns_smoke() {
         use std::sync::Arc;
-        use voxphys_matter::{Object, Voxel};
+        use voxphys::matter::{Object, Voxel};
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
@@ -1600,7 +1600,7 @@ mod tests {
             .join("../../assets/data");
         let content = std::sync::Arc::new(crate::content::Content::load(&data).unwrap());
         let brick = content.materials.id("brick").expect("brick");
-        let still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         let physics = Physics::new(
             content.materials.clone(),
             content.surfaces.clone(),
@@ -1608,13 +1608,13 @@ mod tests {
         );
         let mut world = World::new(content, physics);
         let make_chunk = |w: &mut World, n: i32| -> voxphys::BodyId {
-            let mut obj = voxphys_matter::Object::new(crate::map::VOXEL_M);
+            let mut obj = voxphys::matter::Object::new(crate::map::VOXEL_M);
             for x in 0..n {
-                obj.set(IVec3::new(x, 0, 0), Some(voxphys_matter::Voxel::new(brick, 0)));
+                obj.set(IVec3::new(x, 0, 0), Some(voxphys::matter::Voxel::new(brick, 0)));
             }
             w.physics.add(
                 obj,
-                voxphys_matter::Pose::new(Vec3::new(0.0, 0.0, 1.0), glam::Quat::IDENTITY),
+                voxphys::matter::Pose::new(Vec3::new(0.0, 0.0, 1.0), glam::Quat::IDENTITY),
                 voxphys::Kind::Dynamic,
             )
         };

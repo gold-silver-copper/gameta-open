@@ -1,3 +1,4 @@
+mod folk;
 //! The wardrobe: make a medieval character and what they wear and hold out
 //! of materials, turn them round as a lit pixel sprite, then walk a stone
 //! yard through their eyes and try every weapon and tool.

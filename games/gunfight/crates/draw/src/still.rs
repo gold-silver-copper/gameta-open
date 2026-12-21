@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use glam::{IVec2, IVec3, Vec2};
 use rayon::prelude::*;
-use voxphys_matter::{BRICK, Object, Voxel};
+use voxphys::matter::{BRICK, Object, Voxel};
 
 use crate::map::{Builder, Column, Entry, SIDE};
 
@@ -931,7 +931,7 @@ fn bake_col_sky(occ: &[[u16; 4]], origin: IVec2, size: IVec2, cc: IVec2) -> Vec<
 mod tests {
     use super::*;
     use gunfight_sim::world::Changes;
-    use voxphys_matter::MaterialId;
+    use voxphys::matter::MaterialId;
 
     #[test]
     fn wide_grid_keeps_and_updates_western_columns_past_the_middle_row() {

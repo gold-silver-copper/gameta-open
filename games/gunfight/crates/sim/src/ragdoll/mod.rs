@@ -5,7 +5,7 @@
 
 use glam::{Affine3A, Quat, Vec3};
 use voxphys::{BodyId, Filter, Frame, Joining, JointId, Kind, Owner};
-use voxphys_matter::Pose;
+use voxphys::matter::Pose;
 
 use crate::{
     body::{Condition, LOOSE, Part, Ragdoll, STILL, health, model},
@@ -79,7 +79,7 @@ fn joint_of(part: Part, rig: &crate::content::people::RigDef) -> Vec3 {
 
 /// The share of solid flesh a part's matter is, so the whole body weighs
 /// its mass (kg): the material's density times the capsules' volume.
-fn fill(world: &World, material: voxphys_matter::MaterialId) -> f32 {
+fn fill(world: &World, material: voxphys::matter::MaterialId) -> f32 {
     let r = &world.content.people;
     let volume: f32 = Part::ALL
         .iter()
@@ -233,13 +233,13 @@ fn person_key(person: PersonId) -> i32 {
 fn capsule_of(
     c: crate::content::people::Capsule,
     axis: Vec3,
-    material: voxphys_matter::MaterialId,
-) -> voxphys_matter::Object {
+    material: voxphys::matter::MaterialId,
+) -> voxphys::matter::Object {
     let mut object = model::capsule(c, axis, material, CAPSULE_VOXEL_M);
     if object.is_empty() {
         object.set(
             glam::IVec3::ZERO,
-            Some(voxphys_matter::Voxel::new(material, 0)),
+            Some(voxphys::matter::Voxel::new(material, 0)),
         );
     }
     object

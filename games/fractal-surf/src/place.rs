@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use ::world::terrain::chunks::Builds;
-use world_art::ColoredMesh;
+use world_gen::art::ColoredMesh;
 use world_cpu::Cpu;
 use world_gen::explore::chunks::COARSEST;
 use world_gen::explore::{ChunkKey, Lens, WorldMap, WorldService, spawn_near, wanted};
@@ -31,7 +31,7 @@ pub struct Chunk {
     /// Its mesh, metres from its corner; `None` where no surface crosses.
     pub mesh: Option<ColoredMesh>,
     /// The material family of the region most of it is painted by.
-    pub family: world_art::MaterialFamily,
+    pub family: world_gen::art::MaterialFamily,
 }
 
 #[derive(Default)]
@@ -77,7 +77,7 @@ impl crate::life::Air for Shared {
         let life = region.life();
         // A light's colour: the palette's own, as bright as it goes.
         let colour = |t: f32| {
-            let c = region.palette.at(t).map(world_art::field::srgb_to_linear);
+            let c = region.palette.at(t).map(world_gen::art::field::srgb_to_linear);
             let top = c.iter().copied().fold(1e-3, f32::max);
             c.map(|x| x / top)
         };
@@ -210,7 +210,7 @@ impl Shared {
 /// of a real world takes most of a minute of processor).
 #[cfg(test)]
 fn hollow(_: &Shared, key: ChunkKey) -> Built {
-    let (mesh, family) = (None, world_art::MaterialFamily::default());
+    let (mesh, family) = (None, world_gen::art::MaterialFamily::default());
     (Arc::new(Chunk { key, mesh, family }), None)
 }
 

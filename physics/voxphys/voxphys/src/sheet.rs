@@ -51,7 +51,7 @@
 //! share of that load.
 
 use glam::{IVec3, Vec3};
-use voxphys_matter::{BRICK, Material, MaterialId, Object};
+use crate::matter::{BRICK, Material, MaterialId, Object};
 
 use crate::Owner;
 use crate::field::Map;
@@ -790,7 +790,7 @@ fn run(object: &Object, v: IVec3, a: usize, id: MaterialId) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use voxphys_matter::Voxel;
+    use crate::matter::Voxel;
 
     const S: f32 = 1.0 / 32.0;
 

@@ -2,9 +2,9 @@
 //! and the ground's height anywhere, as the data has it plus detail finer
 //! than the data that never changes its shape.
 
-use antarctica_tiles::blue::Blue;
-use antarctica_tiles::flow::{At, Flow};
-use antarctica_tiles::{Level, Tile};
+use antarctica::tiles::blue::Blue;
+use antarctica::tiles::flow::{At, Flow};
+use antarctica::tiles::{Level, Tile};
 use seed::Noise;
 use seed::num::smoothstep;
 use std::collections::{HashMap, HashSet};
@@ -693,8 +693,8 @@ impl<'a> Sampler<'a> {
         }
         let c = Level::Coarse.cell();
         let (u, v) = (
-            (x - antarctica_tiles::ORIGIN) / c,
-            (y - antarctica_tiles::ORIGIN) / c,
+            (x - antarctica::tiles::ORIGIN) / c,
+            (y - antarctica::tiles::ORIGIN) / c,
         );
         let (gi, gj) = (u.floor() as i64, v.floor() as i64);
         let (fu, fv) = ((u - u.floor()) as f32, (v - v.floor()) as f32);
@@ -882,8 +882,8 @@ impl<'a> Sampler<'a> {
     fn smooth(&mut self, level: Level, x: f64, y: f64) -> Option<f32> {
         let c = level.cell();
         let (u, v) = (
-            (x - antarctica_tiles::ORIGIN) / c,
-            (y - antarctica_tiles::ORIGIN) / c,
+            (x - antarctica::tiles::ORIGIN) / c,
+            (y - antarctica::tiles::ORIGIN) / c,
         );
         let (gi, gj) = (u.floor() as i64, v.floor() as i64);
         let (fu, fv) = ((u - u.floor()) as f32, (v - v.floor()) as f32);
@@ -898,7 +898,7 @@ impl<'a> Sampler<'a> {
             for (s, di) in h.iter_mut().zip(-1..=2) {
                 *s = if inside {
                     let q = here.raw((ti + di) as usize, (tj + dj) as usize)?;
-                    antarctica_tiles::height_of(q)?
+                    antarctica::tiles::height_of(q)?
                 } else {
                     self.global(level, gi + di, gj + dj)?
                 };
@@ -917,7 +917,7 @@ impl<'a> Sampler<'a> {
         if let Some(t) = self.last.get(slot(level)).and_then(Option::as_ref)
             && (t.tx, t.ty) == (tx, ty)
         {
-            return antarctica_tiles::height_of(t.raw(i, j)?);
+            return antarctica::tiles::height_of(t.raw(i, j)?);
         }
         let t = match self
             .near
@@ -934,7 +934,7 @@ impl<'a> Sampler<'a> {
                 t
             }
         };
-        antarctica_tiles::height_of(t.raw(i, j)?)
+        antarctica::tiles::height_of(t.raw(i, j)?)
     }
 
     /// How far `x`, `y` is from the nearest square of map with no fine tile.
@@ -1113,7 +1113,7 @@ mod tests {
         let store = store()?;
         let mut s = Sampler::new(&store);
         let at = |s: &mut Sampler, lat: f64, lon: f64| {
-            let (x, y) = antarctica_tiles::proj::to_map(lat, lon);
+            let (x, y) = antarctica::tiles::proj::to_map(lat, lon);
             s.flow(x, y)
         };
         // The Byrd Glacier's shear margin: torn, crevassed (ITS_LIVE: 0.19 a year).
@@ -1138,7 +1138,7 @@ mod tests {
         // wherever they fall, so a node split no longer moves it either).
         let store = store()?;
         let mut s = Sampler::new(&store);
-        let (x0, y0) = antarctica_tiles::proj::to_map(-75.1664, -100.0001);
+        let (x0, y0) = antarctica::tiles::proj::to_map(-75.1664, -100.0001);
         let along: Vec<At> = (0..120)
             .map(|k| {
                 let t = f64::from(k) * 25.0;
@@ -1178,8 +1178,8 @@ mod tests {
         // shelf's height 6.6 km north of 78.46 S.
         let store = store()?;
         let mut s = Sampler::new(&store);
-        let (x0, y0) = antarctica_tiles::proj::to_map(-78.46, -170.0);
-        let (xn, yn) = antarctica_tiles::proj::north(x0, y0);
+        let (x0, y0) = antarctica::tiles::proj::to_map(-78.46, -170.0);
+        let (xn, yn) = antarctica::tiles::proj::north(x0, y0);
         let along: Vec<(f64, Ground)> = (0..400)
             .map(|k| {
                 let d = 5000.0 + f64::from(k) * 25.0;
@@ -1289,7 +1289,7 @@ mod tests {
         let mut t = Tile::sea(l, 0, 0);
         for (k, q) in t.heights.iter_mut().enumerate() {
             if let Some(h) = h((k % n) as f64, (k / n) as f64) {
-                *q = antarctica_tiles::quantise(h);
+                *q = antarctica::tiles::quantise(h);
             }
         }
         Store::holding(vec![Tile::sea(Level::Continent, 0, 0), t])
@@ -1299,8 +1299,8 @@ mod tests {
     fn sample_at(i: f64, j: f64) -> (f64, f64) {
         let c = Level::Coarse.cell();
         (
-            antarctica_tiles::ORIGIN + i * c,
-            antarctica_tiles::ORIGIN + j * c,
+            antarctica::tiles::ORIGIN + i * c,
+            antarctica::tiles::ORIGIN + j * c,
         )
     }
 
@@ -1523,7 +1523,7 @@ mod tests {
         // and 1.5 m a metre (at 500 m it was a gentle bump).
         let store = store()?;
         let mut s = Sampler::new(&store);
-        let (x0, y0) = antarctica_tiles::proj::to_map(-79.9776, -81.9589);
+        let (x0, y0) = antarctica::tiles::proj::to_map(-79.9776, -81.9589);
         let mut top = (f32::MIN, x0, y0);
         for j in -15..=15 {
             for i in -15..=15 {
@@ -1536,7 +1536,7 @@ mod tests {
         }
         let (h, x, y) = top;
         assert!(h > 1250.0, "the summit stands {h} m");
-        let (xn, yn) = antarctica_tiles::proj::north(x, y);
+        let (xn, yn) = antarctica::tiles::proj::north(x, y);
         for (side, (dx, dy)) in [
             ("north", (xn, yn)),
             ("east", (yn, -xn)),
@@ -1564,7 +1564,7 @@ mod tests {
     /// A 32 m tile all at `h` metres, written into `dir`'s 32m folder.
     fn flat_fine(dir: &Path, tx: i32, ty: i32, h: f32) -> Result<(), String> {
         let mut t = Tile::sea(Level::Fine, tx, ty);
-        t.heights.fill(antarctica_tiles::quantise(h));
+        t.heights.fill(antarctica::tiles::quantise(h));
         std::fs::write(dir.join(Level::Fine.file(tx, ty)), t.encode()).map_err(|e| e.to_string())
     }
 
@@ -1592,7 +1592,7 @@ mod tests {
         // 200 km off, no 32 m tile in either.
         assert_eq!(a.data(200_000.0, 0.0, Level::Fine).cell, 500.0);
         // The repository's own 32 m places are still its own.
-        let (x, y) = antarctica_tiles::proj::to_map(-77.6, 162.5);
+        let (x, y) = antarctica::tiles::proj::to_map(-77.6, 162.5);
         assert_eq!(a.data(x, y, Level::Fine), b.data(x, y, Level::Fine));
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())

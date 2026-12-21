@@ -1,3 +1,4 @@
+mod borrego_world;
 //! film: an engine for making WW2 films out of gameta's games. Six games'
 //! renderers live here as sets (the sky, snow and mountains, the city at
 //! night, stone, the desert, raymarched worlds) beside two shader sets; a

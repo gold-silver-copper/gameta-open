@@ -89,7 +89,7 @@ fn doyle(visit: &Visit, origin: DVec3) -> GpuParams {
         wall,
         opening,
         glows: visit.sub == SubStyle::Third,
-        salt: world_num::low32(visit.seed) ^ 0xD071,
+        salt: crate::num::low32(visit.seed) ^ 0xD071,
         grid: GpuFrame::bcc(origin, f64::from(period)),
     }
     .pack()

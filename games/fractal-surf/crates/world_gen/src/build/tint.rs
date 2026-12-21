@@ -7,7 +7,7 @@
 //! warmer or cooler, softer or punchier. Continuous, so no two visits are
 //! painted the same.
 
-use world_art::field::{Palette, linear_to_oklch, linear_to_srgb, oklch_to_linear, srgb_to_linear};
+use crate::art::field::{Palette, linear_to_oklch, linear_to_srgb, oklch_to_linear, srgb_to_linear};
 
 use super::world::WorldGrade;
 
@@ -111,7 +111,7 @@ impl Tint {
             .chain(&toward.stops)
             .map(|(t, _)| (t - lo) / width)
             .filter(|t| (0.0..=1.0).contains(t))
-            .chain((0..=4).map(|i| world_num::int(i) / 4.0))
+            .chain((0..=4).map(|i| crate::num::int(i) / 4.0))
             .collect();
         at.sort_by(f32::total_cmp);
         at.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
@@ -168,7 +168,7 @@ mod tests {
         let other = Palette::new(vec![(0.0, [0.5, 0.0, 0.0]), (1.0, [0.0, 0.5, 0.0])]);
         assert_eq!(Tint::NONE.palette(own.clone(), &other, &other), own);
         // A tinted one is still a palette from dark to light.
-        let tint = Tint::rolled(|salt| world_num::count32(world_num::low32(salt * 7 % 10)) / 10.0);
+        let tint = Tint::rolled(|salt| crate::num::count32(crate::num::low32(salt * 7 % 10)) / 10.0);
         let tinted = tint.palette(own, &other, &other);
         assert!(tinted.stops.len() >= 2);
         assert!(tinted.stops.windows(2).all(|w| w[0].0 <= w[1].0));

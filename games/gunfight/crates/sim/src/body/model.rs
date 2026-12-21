@@ -3,7 +3,7 @@
 //! of a fallen body is (`crate::ragdoll`).
 
 use glam::{IVec3, Vec3};
-use voxphys_matter::{MaterialId, Object, Voxel};
+use voxphys::matter::{MaterialId, Object, Voxel};
 
 use crate::{content::people::Capsule, map::VOXEL_M};
 

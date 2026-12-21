@@ -21,8 +21,8 @@ const AURORA: &[(f32, [f32; 3])] = &[
     (1.00, [1.00, 0.98, 0.88]),
 ];
 
-pub(crate) fn colours() -> world_art::field::Palette {
-    world_art::field::Palette::new(AURORA.to_vec())
+pub(crate) fn colours() -> crate::art::field::Palette {
+    crate::art::field::Palette::new(AURORA.to_vec())
 }
 
 gpu_block! {

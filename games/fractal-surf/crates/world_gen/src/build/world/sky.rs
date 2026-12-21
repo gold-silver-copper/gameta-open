@@ -8,8 +8,8 @@
 
 use crate::content::BiomeLighting;
 use crate::rng::{pick, unit_hash};
-use world_art::field::{Palette, srgb_to_linear};
-use world_num::Portable;
+use crate::art::field::{Palette, srgb_to_linear};
+use crate::num::Portable;
 
 /// A cosine palette (Quilez): `a + b * cos(2π (c t + d))` per channel,
 /// linear RGB in display units. Made by [`CosinePalette::around`], it turns

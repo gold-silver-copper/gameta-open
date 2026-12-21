@@ -179,14 +179,13 @@ dependencies = [
 name = "antarctica"
 version = "0.1.0"
 dependencies = [
- "antarctica-bake",
- "antarctica-tiles",
  "bytemuck",
  "compose",
  "dsp",
  "flate2",
  "glam",
  "gpu",
+ "miniz_oxide 0.9.1",
  "png",
  "seed",
  "sha2",
@@ -199,22 +198,6 @@ dependencies = [
  "window",
  "work",
  "world",
-]
-
-[[package]]
-name = "antarctica-bake"
-version = "0.1.0"
-dependencies = [
- "antarctica-tiles",
- "tiff",
-]
-
-[[package]]
-name = "antarctica-tiles"
-version = "0.1.0"
-dependencies = [
- "miniz_oxide 0.9.1",
- "seed",
 ]
 
 [[package]]
@@ -236,15 +219,6 @@ dependencies = [
  "seed",
  "view",
  "walk",
-]
-
-[[package]]
-name = "arena"
-version = "0.1.0"
-dependencies = [
- "ron",
- "seed",
- "serde",
 ]
 
 [[package]]
@@ -403,15 +377,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5"
 dependencies = [
  "objc2 0.6.5",
-]
-
-[[package]]
-name = "borrego-world"
-version = "0.1.0"
-dependencies = [
- "glam",
- "png",
- "seed",
 ]
 
 [[package]]
@@ -1131,7 +1096,6 @@ version = "0.1.0"
 dependencies = [
  "architecture",
  "assert_no_alloc",
- "borrego-world",
  "bytemuck",
  "cathedra",
  "dsp",
@@ -1151,7 +1115,6 @@ dependencies = [
  "wgpu",
  "window",
  "work",
- "world_art",
  "world_cpu",
  "world_gen",
  "xpbd",
@@ -1206,14 +1169,6 @@ name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
-
-[[package]]
-name = "folk"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "seed",
-]
 
 [[package]]
 name = "font-types"
@@ -1295,7 +1250,6 @@ dependencies = [
  "window",
  "work",
  "world",
- "world_art",
  "world_cpu",
  "world_gen",
 ]
@@ -1527,7 +1481,6 @@ dependencies = [
  "seed",
  "serde",
  "voxphys",
- "voxphys-matter",
  "wesl",
  "wgpu",
  "window",
@@ -1537,7 +1490,6 @@ dependencies = [
 name = "gunfight-sim"
 version = "0.1.0"
 dependencies = [
- "arena",
  "bincode",
  "flate2",
  "foldhash",
@@ -1548,7 +1500,6 @@ dependencies = [
  "serde",
  "serde_path_to_error",
  "voxphys",
- "voxphys-matter",
  "work",
 ]
 
@@ -4467,20 +4418,9 @@ version = "0.1.0"
 dependencies = [
  "foldhash",
  "glam",
- "rayon",
- "rustix 1.1.6",
- "serde",
- "voxphys-matter",
-]
-
-[[package]]
-name = "voxphys-matter"
-version = "0.1.0"
-dependencies = [
- "foldhash",
- "glam",
  "proptest",
  "rayon",
+ "rustix 1.1.6",
  "serde",
 ]
 
@@ -4506,9 +4446,9 @@ name = "wardrobe"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "folk",
  "glam",
  "gpu",
+ "seed",
  "ui",
  "view",
  "window",
@@ -5297,15 +5237,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "world_art"
-version = "0.1.0"
-dependencies = [
- "glam",
- "seed",
- "world_num",
-]
-
-[[package]]
 name = "world_cpu"
 version = "0.1.0"
 dependencies = [
@@ -5321,18 +5252,10 @@ name = "world_gen"
 version = "0.1.0"
 dependencies = [
  "glam",
+ "libm",
  "seed",
  "serde",
  "work",
- "world_art",
- "world_num",
-]
-
-[[package]]
-name = "world_num"
-version = "0.1.0"
-dependencies = [
- "libm",
 ]
 
 [[package]]

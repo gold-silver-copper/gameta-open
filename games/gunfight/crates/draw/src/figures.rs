@@ -5,7 +5,7 @@
 //! alone) at its own transform.
 
 use glam::{Affine3A, Vec3};
-use voxphys_matter::Pose;
+use voxphys::matter::Pose;
 
 use crate::{Models, PARTS, Part};
 

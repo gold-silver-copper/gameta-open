@@ -93,15 +93,15 @@ impl GpuFrame {
         let v = (b1.x * origin.z - b1.y * origin.x) / det;
         let whole = glam::DVec2::new(u.floor(), v.floor());
         Self {
-            size: Vec3::new(world_num::narrow(a), 0.0, 0.0),
+            size: Vec3::new(crate::num::narrow(a), 0.0, 0.0),
             index: IVec3::new(
-                world_num::floor_i32_f64(whole.x),
-                world_num::floor_i32_f64(whole.y),
+                crate::num::floor_i32_f64(whole.x),
+                crate::num::floor_i32_f64(whole.y),
                 0,
             ),
             offset: Vec3::new(
-                world_num::narrow(u - whole.x),
-                world_num::narrow(v - whole.y),
+                crate::num::narrow(u - whole.x),
+                crate::num::narrow(v - whole.y),
                 0.0,
             ),
         }

@@ -253,19 +253,19 @@ jobs:
               ;;
             physics-shapes-world)
               cargo nextest run --profile ci \
-                -p vehicles -p voxphys-matter -p voxphys -p walk -p xpbd \
-                -p architecture -p folk -p gothic -p mesh -p world
+                -p vehicles -p voxphys -p walk -p xpbd \
+                -p architecture -p gothic -p mesh -p world
               ;;
             gunfight-sim)
               cargo nextest run --profile ci -p gunfight-sim
               ;;
             gunfight-app)
               cargo nextest run --profile ci \
-                -p arena -p gunfight-sound -p gunfight -p gunfight-draw
+                -p gunfight-sound -p gunfight -p gunfight-draw
               ;;
             games-a)
               cargo nextest run --profile ci \
-                -p antarctica -p antarctica-bake -p antarctica-tiles \
+                -p antarctica \
                 -p fjell
               ;;
             cathedra-1)
@@ -276,7 +276,7 @@ jobs:
               ;;
             games-b)
               cargo nextest run --profile ci \
-                -p wgsl2rs -p world_art -p world_cpu -p world_gen -p world_num \
+                -p wgsl2rs -p world_cpu -p world_gen \
                 -p wingwild -p fractal-surf
               ;;
             demos-skywatch)
@@ -300,7 +300,7 @@ jobs:
               ;;
             film)
               cargo nextest run --profile ci \
-                -p borrego-world -p film \
+                -p film \
                 -E 'not (package(film) & test(gpu_tests))'
               ;;
             *)

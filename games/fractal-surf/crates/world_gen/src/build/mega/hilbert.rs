@@ -52,7 +52,7 @@ fn conduits(visit: &Visit, origin: DVec3) -> GpuParams {
         lamps: visit.vary(0x41B7_0003, lamps, 0.0, 1.0),
         runs: visit.vary(0x41B7_0006, 512.0, 128.0, 1_024.0),
         square: visit.choose(0x41B7_0002, usize::from(square), 2) == 1,
-        coarsest: 1 + world_num::index32(visit.choose(0x41B7_0005, 1, 2)),
+        coarsest: 1 + crate::num::index32(visit.choose(0x41B7_0005, 1, 2)),
         tiles: GpuFrame::cubes(
             origin,
             TILE * f64::from(visit.scale * visit.vary(0x41B7_0004, 1.0, 0.8, 1.25)),

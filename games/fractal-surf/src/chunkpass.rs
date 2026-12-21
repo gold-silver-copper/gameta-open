@@ -5,7 +5,7 @@
 use glam::DVec3;
 use gpu::{Gpu, wgpu};
 use std::collections::HashMap;
-use world_art::ColoredMesh;
+use world_gen::art::ColoredMesh;
 use world_gen::explore::ChunkKey;
 
 pub const DEPTH_FORMAT: wgpu::TextureFormat = gpu::depth::FORMAT;

@@ -83,8 +83,8 @@ fn deserts(visit: &Visit, origin: DVec3) -> GpuParams {
         grow: visit.grow,
         first: FIRST + 0.12 * (visit.roll(0x3E5A_0001) - 0.5),
         rise: RISE * (0.7 + 0.6 * visit.roll(0x3E5A_0002)),
-        wavelength: world_num::narrow(wavelength),
-        salt: world_num::low32(visit.seed) ^ 0x3E5A,
+        wavelength: crate::num::narrow(wavelength),
+        salt: crate::num::low32(visit.seed) ^ 0x3E5A,
         decks: GpuFrame::cubes(origin, DECK * f64::from(visit.layout())),
         hoodoo_grid: GpuFrame::new(
             DVec3::new(unscaled.x, 0.0, unscaled.z),

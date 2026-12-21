@@ -28,7 +28,7 @@
 //! long as the well is for the longest magazine of its family.
 
 use glam::{IVec3, Vec2, Vec3};
-use voxphys_matter::{MaterialId, Materials, Object, Voxel};
+use voxphys::matter::{MaterialId, Materials, Object, Voxel};
 
 use super::Item;
 use crate::{

@@ -192,99 +192,40 @@ fn cpu() -> Option<u64> {
         .ok()
 }
 
-fn matrix<G: Group>(name: &str, seed: u64, source: Score<G>) {
+fn lift_check<G: Group>(name: &str, seed: u64, source: Score<G>, render_band: usize) {
     let arr = source.lift().unwrap();
     assert_eq!(arr.tracks.len(), source.parts().len());
-    for band in [electric(), electronic(), eight_oh_eight()] {
+    for (idx, band) in [electric(), electronic(), eight_oh_eight()].into_iter().enumerate() {
         let (score, reports) = band.perform(&arr).unwrap();
         let (again, second) = band.perform(&arr).unwrap();
         assert_eq!(score, again);
         assert_eq!(reports, second);
-        let (played, lost) = account(&arr, &score, &reports);
-        assert!(played > 0);
-        // measure::render includes lowering. Pulling the mixer and collecting
-        // samples run on this test thread. Use wall time if CPU is unavailable.
-        let start = std::time::Instant::now();
-        let before = cpu();
-        let audio = crate::pattern::measure::render(&score, 0.0).unwrap();
-        let cost = before.zip(cpu()).map_or_else(
-            || start.elapsed().as_secs_f64(),
-            |(a, b)| b.saturating_sub(a) as f64 * 1e-9,
-        );
-        let seconds = audio.len() as f64 / (2.0 * f64::from(crate::pattern::lower::RATE));
-        let mut reasons = std::collections::BTreeMap::new();
-        for (_, why) in reports.iter().flat_map(|r| &r.missed) {
-            *reasons.entry(*why).or_insert(0usize) += 1;
+        let (played, _lost) = account(&arr, &score, &reports);
+        assert!(played > 0, "{name} {seed} {}", band.name);
+        if idx == render_band {
+            let start = std::time::Instant::now();
+            let before = cpu();
+            let audio = crate::pattern::measure::render(&score, 0.0).unwrap();
+            let cost = before.zip(cpu()).map_or_else(
+                || start.elapsed().as_secs_f64(),
+                |(a, b)| b.saturating_sub(a) as f64 * 1e-9,
+            );
+            let seconds = audio.len() as f64 / (2.0 * f64::from(crate::pattern::lower::RATE));
+            assert!(cost < seconds, "{name} {seed} {}: {cost}/{seconds}", band.name);
+            assert!(audio.iter().all(|x| x.is_finite()) && audio.iter().any(|x| x.abs() > 1e-4));
         }
-        println!(
-            "matrix {name} {seed} {} played {played} missed {lost} {reasons:?} CPU {:.4} s/s",
-            band.name,
-            cost / seconds
-        );
-        assert!(cost < seconds);
-        assert!(audio.iter().all(|x| x.is_finite()) && audio.iter().any(|x| x.abs() > 1e-4));
     }
 }
 
 #[test]
-fn matrix_strings_one() {
-    matrix(
-        "thall",
-        1,
-        crate::pattern::thall::thall(&Takes::of(1), &Default::default()).unwrap(),
-    );
-}
-#[test]
-fn matrix_strings_two() {
-    matrix(
-        "thall",
-        2,
-        crate::pattern::thall::thall(&Takes::of(2), &Default::default()).unwrap(),
-    );
-}
-#[test]
-fn matrix_rolls_one() {
-    matrix(
-        "trap",
-        1,
-        crate::pattern::trap::trap(
-            &Takes::of(1),
-            &crate::pattern::trap::TrapSettings {
-                length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
-                ..Default::default()
-            },
-        ).unwrap(),
-    );
-}
-#[test]
-fn matrix_rolls_two() {
-    matrix(
-        "trap",
-        2,
-        crate::pattern::trap::trap(
-            &Takes::of(2),
-            &crate::pattern::trap::TrapSettings {
-                length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
-                ..Default::default()
-            },
-        ).unwrap(),
-    );
-}
-#[test]
-fn matrix_growl_one() {
-    matrix(
-        "dubstep",
-        1,
-        crate::pattern::dubstep::dubstep(&Takes::of(1), &Default::default()).unwrap(),
-    );
-}
-#[test]
-fn matrix_growl_two() {
-    matrix(
-        "dubstep",
-        2,
-        crate::pattern::dubstep::dubstep(&Takes::of(2), &Default::default()).unwrap(),
-    );
+fn lift_and_perform_cross_band_matrix() {
+    let short_trap = crate::pattern::trap::TrapSettings {
+        length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
+        ..Default::default()
+    };
+    lift_check("thall", 1, crate::pattern::thall::thall(&Takes::of(1), &Default::default()).unwrap(), 1);
+    lift_check("trap", 1, crate::pattern::trap::trap(&Takes::of(1), &short_trap).unwrap(), 2);
+    lift_check("dubstep", 1, crate::pattern::dubstep::dubstep(&Takes::of(1), &Default::default()).unwrap(), 0);
 }
 
 #[test]

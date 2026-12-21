@@ -158,7 +158,7 @@ pub(super) struct Disc {
 
 impl Disc {
     pub(super) fn at(eye: Point, time: f64) -> Self {
-        let (lat, lon) = antarctica_tiles::proj::to_geo(eye.at.x, eye.at.y);
+        let (lat, lon) = antarctica::tiles::proj::to_geo(eye.at.x, eye.at.y);
         let sun = sky::sun(time, lat, lon);
         // Grid north differs from true north by longitude.
         Self {

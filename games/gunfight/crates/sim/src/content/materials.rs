@@ -5,7 +5,7 @@
 
 use serde::Deserialize;
 use voxphys::{Surface, Surfaces};
-use voxphys_matter::{Material, MaterialId, Materials};
+use voxphys::matter::{Material, MaterialId, Materials};
 
 use crate::map::lay::{Lay, hex};
 

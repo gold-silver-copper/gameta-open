@@ -14,7 +14,7 @@ use std::f32::consts::{PI, TAU};
 use glam::{IVec2, IVec3, Vec2};
 use seed::num::angle_delta;
 use voxphys::Owner;
-use voxphys_matter::Object;
+use voxphys::matter::Object;
 
 use super::{Condition, moves, rig};
 use crate::{

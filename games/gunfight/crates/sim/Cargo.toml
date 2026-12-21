@@ -5,9 +5,7 @@ edition.workspace = true
 
 # The game's state and its step: no GPU, audio or window code.
 [dependencies]
-arena = { workspace = true, features = ["serde"] }
 voxphys = { workspace = true }
-voxphys-matter = { workspace = true }
 glam = { workspace = true, features = ["serde"] }
 bincode = { workspace = true }
 flate2 = { workspace = true }

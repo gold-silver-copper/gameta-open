@@ -58,7 +58,7 @@ fn froth(visit: &Visit, origin: DVec3) -> GpuParams {
         sizes: visit.vary(0xF0A3_0003, 0.15, 0.05, 0.3),
         bands: visit.vary(0xF0A3_0004, 5.0, 2.5, 9.0),
         lit: visit.sub == SubStyle::Third,
-        salt: world_num::low32(visit.seed) ^ 0xF0A3,
+        salt: crate::num::low32(visit.seed) ^ 0xF0A3,
         grid: GpuFrame::bcc(origin, period),
     }
     .pack()

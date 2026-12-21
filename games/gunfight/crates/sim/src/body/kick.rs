@@ -96,7 +96,7 @@ impl KickRule {
 /// (and its part) or matter, nearest first along the kick.
 enum Met {
     Person(PersonId, Part, Vec3),
-    Matter(Owner, Vec3, voxphys_matter::MaterialId),
+    Matter(Owner, Vec3, voxphys::matter::MaterialId),
 }
 
 /// The foot of `person`'s kick goes out now: what it meets first takes the
@@ -238,7 +238,7 @@ fn first_met(
         let t = h.t_in.max(0.0);
         Some((t, h.owner, from + way.extend(0.0) * t, h.matter.material))
     };
-    let gives = |m: voxphys_matter::MaterialId| world.physics.knocks_at(m, crate::map::VOXEL_M);
+    let gives = |m: voxphys::matter::MaterialId| world.physics.knocks_at(m, crate::map::VOXEL_M);
     let matter_met = match (probe(rule.height_m), probe(rule.high_m)) {
         (Some(low), Some(high)) if gives(high.3) < gives(low.3) => Some(high),
         (Some(low), _) => Some(low),

@@ -45,12 +45,12 @@ fn keeps(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = KEEP_PERIOD * f64::from(visit.layout());
     let (scale, spread) = visit.sub.pick([(-2.5, 0.0), (-3.0, 0.0), (-2.8, 0.2)]);
     KeepsBlock {
-        radius: world_num::narrow(period) * visit.vary(0xC17A_0003, KEEP_REACH, 0.4, KEEP_REACH),
+        radius: crate::num::narrow(period) * visit.vary(0xC17A_0003, KEEP_REACH, 0.4, KEEP_REACH),
         grow: visit.grow,
         scale: visit.vary(0xC17A_0001, scale, -3.3, -2.1),
         spread: visit.vary(0xC17A_0002, spread, 0.0, 0.3),
         thick: 12.0,
-        salt: world_num::low32(visit.seed) ^ 0xC17A,
+        salt: crate::num::low32(visit.seed) ^ 0xC17A,
         grid: GpuFrame::bcc(origin, period),
     }
     .pack()

@@ -4,7 +4,7 @@
 
 use super::{Kit, Pass, VERTEX_LAYOUT, Vertex, shaders};
 use ::mesh::Frustum;
-use borrego_world::{Bed, Rock, SHAPES, World, shape_points};
+use crate::borrego_world::{Bed, Rock, SHAPES, World, shape_points};
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Vec2, Vec3};
 use std::ops::Range;

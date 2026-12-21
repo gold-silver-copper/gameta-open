@@ -38,12 +38,12 @@ fn burning(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = 860.0 * f64::from(visit.layout());
     let power = visit.choose(0x8B07_0001, visit.sub.pick([5, 0, 2]), 6) + 3;
     BurningBlock {
-        radius: world_num::narrow(period) * 0.47,
+        radius: crate::num::narrow(period) * 0.47,
         grow: visit.grow,
-        power: world_num::count(power),
-        axes: world_num::index32(visit.choose(0x8B07_0002, 0, 2) + 1),
+        power: crate::num::count(power),
+        axes: crate::num::index32(visit.choose(0x8B07_0002, 0, 2) + 1),
         thick: 12.0,
-        salt: world_num::low32(visit.seed) ^ 0x8B07,
+        salt: crate::num::low32(visit.seed) ^ 0x8B07,
         glows: visit.sub != SubStyle::Second,
         grid: GpuFrame::bcc(origin, period),
     }

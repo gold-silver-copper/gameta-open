@@ -8,7 +8,7 @@
 //! an `ui` widget, so what is drawn is what a click reaches.
 
 use crate::studio::{Action, Mode, Step, Studio, Tab, appearance, features};
-use folk::{Item, MaterialId, Ramp, Slot, palette};
+use crate::folk::{Item, MaterialId, Ramp, Slot, palette};
 use gpu::{Color, Paint, Rect, rgb};
 use ui::{Align, Theme, Ui};
 
@@ -236,7 +236,7 @@ fn creator(ui: &mut Ui<Action>, p: &mut Paint, s: &Studio, size: [u32; 2]) {
         let (cw, ch) = (grid.w / 8.0, grid.h / 5.0);
         let selected = s.dir();
         let mut focus = selected;
-        for (i, dir) in folk::ViewDir::views().enumerate() {
+        for (i, dir) in crate::folk::ViewDir::views().enumerate() {
             let cell = Rect::new(
                 grid.x + (i % 8) as f32 * cw,
                 grid.y + (i / 8) as f32 * ch,

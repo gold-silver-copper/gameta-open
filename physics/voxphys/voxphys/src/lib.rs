@@ -1,3 +1,4 @@
+pub mod matter;
 //! Our own physics over the matter (`docs/engine.md`): bodies that
 //! are objects of voxels, placed by poses in one scene with the still
 //! matter; contacts found where their voxels meet; Box2D v3's soft step
@@ -59,7 +60,7 @@ use std::time::{Duration, Instant};
 
 use glam::{IVec3, Quat, Vec3};
 use rayon::prelude::*;
-use voxphys_matter::{MassProperties, MaterialId, Materials, Object, Pose, Scene};
+use crate::matter::{MassProperties, MaterialId, Materials, Object, Pose, Scene};
 
 pub use body::{Body, BodyId, Kind};
 pub use crush::{Yield, fold_to};
@@ -977,7 +978,7 @@ impl<K: Key> Physics<K> {
         let Some(object) = scene.object(*still_key) else {
             return;
         };
-        let b = IVec3::splat(voxphys_matter::BRICK);
+        let b = IVec3::splat(crate::matter::BRICK);
         let (from, to) = (
             object.voxel_at(lo).div_euclid(b),
             object.voxel_at(hi).div_euclid(b),
@@ -1201,7 +1202,7 @@ impl<K: Key> Physics<K> {
     /// The spring (N/m) of a sample where voxels of `materials` meet, of
     /// sizes `sizes` (m), over a face `finer` (m) a side, and the depth of
     /// the layer that gives (m): the two voxels pressed end to end
-    /// (`voxphys_matter::Material::give`), in series. A sample stands for the face
+    /// (`crate::matter::Material::give`), in series. A sample stands for the face
     /// of the voxel that meets (`docs/engine.md` §7), and what is behind
     /// the voxels that meet bears what they pass on (the bodies are rigid
     /// behind their surfaces, as their crushing has it): so the soft layer

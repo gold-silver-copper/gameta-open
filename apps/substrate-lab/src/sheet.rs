@@ -440,7 +440,7 @@ mod tests {
     fn pulled(song: &synth::song::Song, frames: usize, size: usize) -> Vec<f32> {
         let config = synth::mixer::Config {
             rate: RATE,
-            ..mixer::Config::default()
+            ..synth::mixer::Config::default()
         };
         let (mut host, engine) = synth::mixer::Host::new(&config).unwrap();
         host.seek_at(song, synth::song::EngineFrame(0), synth::song::SongFrame(0))

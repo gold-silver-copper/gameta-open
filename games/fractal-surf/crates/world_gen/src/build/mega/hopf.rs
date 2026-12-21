@@ -4,7 +4,7 @@
 //! 2008, chapters 7 and 8).
 
 use super::def::prelude::*;
-use world_num::Portable;
+use crate::num::Portable;
 
 gpu_block! {
     /// What Hopf Fibration's field reads of a visit (`hopf.wgsl`): flowers
@@ -45,7 +45,7 @@ gpu_block! {
 
 fn hopf(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = 900.0 * f64::from(visit.layout());
-    let radius = world_num::narrow(period) * 0.47;
+    let radius = crate::num::narrow(period) * 0.47;
     let last = visit.vary(0x40BF_0001, 0.78, 0.65, 0.82) * std::f32::consts::PI;
     // The last torus reaches `(1 + sin) / cos` of a half-angle out.
     let half = last * 0.5;
@@ -55,11 +55,11 @@ fn hopf(visit: &Visit, origin: DVec3) -> GpuParams {
         unit: radius / reach,
         first: visit.vary(0x40BF_0002, 0.25, 0.15, 0.4),
         last,
-        bands: world_num::index32(visit.choose(0x40BF_0003, 3, 5) + 3),
-        fibres: world_num::index32(visit.choose(0x40BF_0004, 4, 8) + 8),
+        bands: crate::num::index32(visit.choose(0x40BF_0003, 3, 5) + 3),
+        fibres: crate::num::index32(visit.choose(0x40BF_0004, 4, 8) + 8),
         tube: visit.vary(0x40BF_0005, 0.035, 0.02, 0.06) / visit.grow,
         tori: visit.sub == SubStyle::Second,
-        salt: world_num::low32(visit.seed) ^ 0x40BF,
+        salt: crate::num::low32(visit.seed) ^ 0x40BF,
         glows: visit.sub == SubStyle::Third,
         grid: GpuFrame::bcc(origin, period),
     }

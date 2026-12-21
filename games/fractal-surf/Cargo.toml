@@ -19,7 +19,6 @@ walk = { workspace = true }
 bytemuck.workspace = true
 seed.workspace = true
 world_gen = { path = "crates/world_gen" }
-world_art = { path = "crates/world_art" }
 world_cpu = { path = "crates/world_cpu" }
 
 [lints]

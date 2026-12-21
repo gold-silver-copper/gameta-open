@@ -76,7 +76,7 @@ fn schottky(visit: &Visit, origin: DVec3) -> GpuParams {
         radius,
         bubble: middle * visit.vary(0x5C07_0004, bubble, bubble * 0.6, bubble),
         corner: far.min(1.0) * visit.vary(0x5C07_0005, corner, corner * 0.7, corner),
-        generations: world_num::index32(visit.choose(0x5C07_0006, generations - 4, 5) + 4),
+        generations: crate::num::index32(visit.choose(0x5C07_0006, generations - 4, 5) + 4),
         glows: visit.sub == SubStyle::Third,
         cells: GpuFrame::cubes(origin, f64::from(unit) * 2.0),
     }

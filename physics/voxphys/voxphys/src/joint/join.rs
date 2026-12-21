@@ -2,7 +2,7 @@
 //! the rows each step solves them by.
 
 use glam::{Quat, Vec3};
-use voxphys_matter::Pose;
+use crate::matter::Pose;
 
 use super::{Carry, Frame, Held, Holds, Impulses, Joining, Joint, JointId, Muscle, Row};
 use crate::{BodyId, Key, Kind, Owner, Physics, solver};

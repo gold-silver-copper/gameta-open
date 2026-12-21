@@ -780,10 +780,10 @@ impl Renderer {
         gpu: &Gpu,
         key: world_gen::explore::ChunkKey,
         corner: glam::DVec3,
-        mesh: &world_art::ColoredMesh,
-        family: world_art::MaterialFamily,
+        mesh: &world_gen::art::ColoredMesh,
+        family: world_gen::art::MaterialFamily,
     ) {
-        use world_art::MaterialFamily as F;
+        use world_gen::art::MaterialFamily as F;
         let code = match family {
             F::Rock => 0.0,
             F::Built => 1.0,

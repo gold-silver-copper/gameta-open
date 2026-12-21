@@ -579,7 +579,7 @@ pub fn engine_config(rate: u32) -> synth::mixer::Config {
         plans: 16,
         garbage: 4096,
         live: LEVELS,
-        ..mixer::Config::default()
+        ..synth::mixer::Config::default()
     }
 }
 

@@ -26,12 +26,12 @@ const fn mix64(value: u64) -> u64 {
 /// one roll, the same every time it is asked. The salt is mixed before it meets the seed, so
 /// salts that differ in a few bits give unrelated rolls.
 pub fn unit_hash(seed: u64, salt: u64) -> f32 {
-    world_num::unit_from_bits(finalize(seed ^ mix64(salt)))
+    crate::num::unit_from_bits(finalize(seed ^ mix64(salt)))
 }
 
 /// The one of `options` a roll in `[0, 1)` lands on, each as likely as
 /// another; `None` of none.
 pub fn pick<T: Copy>(options: &[T], roll: f32) -> Option<T> {
-    let index = world_num::cell_index(roll * world_num::count(options.len()), options.len());
+    let index = crate::num::cell_index(roll * crate::num::count(options.len()), options.len());
     options.get(index).copied()
 }

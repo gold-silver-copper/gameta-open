@@ -26,7 +26,7 @@
 
 use glam::{IVec3, Vec3};
 use rayon::prelude::*;
-use voxphys_matter::{BRICK, MaterialId, Object};
+use crate::matter::{BRICK, MaterialId, Object};
 
 mod access;
 mod build;

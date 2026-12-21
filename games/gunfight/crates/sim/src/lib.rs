@@ -1,3 +1,4 @@
+pub mod arena;
 //! The game's state and its step, with no GPU, audio or window code
 //! (`docs/rewrite-contract.md`): one `World` owns the engine and every
 //! table, and `World::step` moves it on by a fixed list of stages. `draw`

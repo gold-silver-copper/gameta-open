@@ -21,7 +21,7 @@ use glam::{IVec2, IVec3, Quat, UVec2, Vec2, Vec3};
 use gunfight_sim::{Lamp, LampKind, World};
 use seed::num::srgb_to_linear;
 use voxphys::Owner;
-use voxphys_matter::{MaterialId, Object, Pose, Voxel};
+use voxphys::matter::{MaterialId, Object, Pose, Voxel};
 
 use crate::constants::{MOST_MATERIALS, R_SKY};
 use crate::figures::{Figure, Prop, placed};
@@ -35,7 +35,7 @@ use crate::pool::Pool;
 use crate::still::{DENSITY, StillMap};
 use crate::{DrawError, View};
 
-const _: () = assert!(MOST_MATERIALS as usize == voxphys_matter::Materials::MOST);
+const _: () = assert!(MOST_MATERIALS as usize == voxphys::matter::Materials::MOST);
 const _: () = assert!(R_SKY == 14);
 
 /// The shader, compiled from WESL and checked by naga as the crate built.
@@ -1086,7 +1086,7 @@ impl Bricks {
             max: region.max + IVec2::splat(4),
         };
         let mut bundles = self.bundles.draw(world, &mut groups);
-        let visible_bodies: Vec<(u64, &voxphys_matter::Object, Pose)> = scene
+        let visible_bodies: Vec<(u64, &voxphys::matter::Object, Pose)> = scene
             .each()
             .filter_map(|(key, object, pose)| match key {
                 Owner::Body(id)
@@ -1223,7 +1223,7 @@ impl Bricks {
                         .unwrap_or_else(|| {
                             let key = ((code >> 8) as u8, code as u8);
                             *material_tones.entry(key).or_insert_with(|| {
-                                let (m, t) = (voxphys_matter::MaterialId(key.0), key.1);
+                                let (m, t) = (voxphys::matter::MaterialId(key.0), key.1);
                                 crate::tables::material_code(
                                     look,
                                     (materials, &world.content),
@@ -1570,7 +1570,7 @@ impl Bricks {
 }
 
 /// Fallback lamp derivation for bare worlds that did not call `populate_lamps`.
-fn derive_lamps(world: &World, still: &voxphys_matter::Object) -> Vec<Lamp> {
+fn derive_lamps(world: &World, still: &voxphys::matter::Object) -> Vec<Lamp> {
     const LAMP_Z: f32 = 2.25;
     const MIN_SEP_M2: f32 = 4.2 * 4.2;
     let mut out: Vec<Lamp> = Vec::new();

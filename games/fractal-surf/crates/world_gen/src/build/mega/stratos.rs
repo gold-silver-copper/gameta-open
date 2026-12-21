@@ -38,7 +38,7 @@ fn skies(visit: &Visit, origin: DVec3) -> GpuParams {
         near,
         great,
         share: share * visit.density.clamp(0.5, 1.4),
-        salt: world_num::low32(visit.seed) ^ 0x15A1,
+        salt: crate::num::low32(visit.seed) ^ 0x15A1,
         near_grid: GpuFrame::bcc(origin, f64::from(near)),
         great_grid: GpuFrame::bcc(origin, f64::from(great)),
     }

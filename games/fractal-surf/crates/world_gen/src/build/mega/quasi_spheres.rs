@@ -75,7 +75,7 @@ fn quasi_spheres(visit: &Visit, origin: DVec3) -> GpuParams {
         ra,
         rb,
         lift,
-        generations: world_num::index32(visit.choose(0x9A5A_0005, generations - 3, 4) + 3),
+        generations: crate::num::index32(visit.choose(0x9A5A_0005, generations - 3, 4) + 3),
         glows: visit.sub == SubStyle::Third,
         cells: GpuFrame::new(
             origin,

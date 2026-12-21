@@ -857,7 +857,7 @@ mod injury_tests {
     use super::*;
     use crate::{body::{self, Part, Wound}, items::Item, weapon};
     use voxphys::{Owner, Physics};
-    use voxphys_matter::Object;
+    use voxphys::matter::Object;
 
     fn patient() -> (World, PersonId) {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

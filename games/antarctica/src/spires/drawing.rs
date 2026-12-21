@@ -419,7 +419,7 @@ impl Plate {
         let r = mat(p);
         let d = p.dot;
         let cx = screen.w * 0.5;
-        let (lat, lon) = antarctica_tiles::proj::to_geo(self.eye.at.x, self.eye.at.y);
+        let (lat, lon) = antarctica::tiles::proj::to_geo(self.eye.at.x, self.eye.at.y);
         let (yy, mo, day, hh, mm) = crate::sky::calendar(self.time);
         let brief = self.fix.study.brief();
         let mut buf = String::with_capacity(96);
@@ -476,7 +476,7 @@ impl Plate {
     }
 
     fn landscape(&self, p: &mut Paint, r: Rect) {
-        let (lat, lon) = antarctica_tiles::proj::to_geo(self.eye.at.x, self.eye.at.y);
+        let (lat, lon) = antarctica::tiles::proj::to_geo(self.eye.at.x, self.eye.at.y);
         let sun = crate::sky::sun(self.time, lat, lon).elevation;
         let high = (sun as f32 / 32.).clamp(0., 1.);
         let blue = rgb(0x162743).mix(rgb(0x346081), high);

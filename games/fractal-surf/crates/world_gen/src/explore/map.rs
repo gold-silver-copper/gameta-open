@@ -14,7 +14,7 @@
 //! wall.
 
 use glam::{DVec2, DVec3, IVec2, IVec3};
-use world_art::field::Noise;
+use crate::art::field::Noise;
 
 use crate::build::volume::{Interior, Visit, interior_of};
 use crate::build::{Dials, WorldStyle};
@@ -83,7 +83,7 @@ impl Column {
     /// The column of cell `id` in the world `seed`.
     pub fn of(seed: u64, id: IVec2) -> Self {
         let column_seed = seed
-            ^ (u64::from(world_num::bits32(id.x)) << 32 | u64::from(world_num::bits32(id.y)))
+            ^ (u64::from(crate::num::bits32(id.x)) << 32 | u64::from(crate::num::bits32(id.y)))
                 .wrapping_mul(0x9E37_79B9_7F4A_7C15);
         let roll = |salt: u64| unit_hash(column_seed, salt);
         let jitter = DVec2::new(f64::from(roll(1)), f64::from(roll(2))) * 0.7 + DVec2::splat(0.15);
@@ -99,7 +99,7 @@ impl Column {
     pub fn layer_at(&self, y: f64) -> (i32, f64) {
         let along = y / LAYER - self.phase;
         let layer = along.floor();
-        (world_num::floor_i32_f64(layer), along - layer)
+        (crate::num::floor_i32_f64(layer), along - layer)
     }
 
     /// The bottom of layer `layer`, metres.
@@ -132,7 +132,7 @@ pub struct Region {
     pub visit: Visit,
     pub interior: Interior,
     /// The world's palette as this visit paints it.
-    pub palette: world_art::field::Palette,
+    pub palette: crate::art::field::Palette,
     /// How open its world is cut (`structure::OPENNESS`).
     pub open: f32,
 }
@@ -149,9 +149,9 @@ impl Region {
     pub fn of(seed: u64, id: IVec3, chosen: Chosen) -> Self {
         let column = Column::of(seed, IVec2::new(id.x, id.z));
         let region_seed = seed
-            ^ (u64::from(world_num::bits32(id.x)) << 32 | u64::from(world_num::bits32(id.z)))
+            ^ (u64::from(crate::num::bits32(id.x)) << 32 | u64::from(crate::num::bits32(id.z)))
                 .wrapping_mul(0x9E37_79B9_7F4A_7C15)
-            ^ u64::from(world_num::bits32(id.y)).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+            ^ u64::from(crate::num::bits32(id.y)).wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
         // A chosen course spans the entire map. Each view gets an anchor
         // close to the camera but the same layout, paint and light.
         let region_seed = if chosen.course() { seed } else { region_seed };
@@ -168,8 +168,8 @@ impl Region {
                 .enumerate()
                 .skip(base)
                 .fold(first, |held, (i, &next)| {
-                    if roll(0xA71A_0000 + u64::from(world_num::index32(i)))
-                        * world_num::count(i + 1)
+                    if roll(0xA71A_0000 + u64::from(crate::num::index32(i)))
+                        * crate::num::count(i + 1)
                         < 1.0
                     {
                         next
@@ -178,7 +178,7 @@ impl Region {
                     }
                 })
         });
-        let sub = SubStyle::at(world_num::cell_index(roll(4) * 3.0, 3));
+        let sub = SubStyle::at(crate::num::cell_index(roll(4) * 3.0, 3));
         // Every region a rolled visit: never the authored one.
         let mut dials = Dials::of(region_seed);
         let fractal = chosen.kit.is_some_and(BiomeKit::is_fractal);
@@ -249,12 +249,12 @@ impl Region {
 
     /// The material family its world is drawn in for its sub-style: the
     /// meshes' material and the far march's albedo.
-    pub fn family(&self) -> world_art::MaterialFamily {
+    pub fn family(&self) -> crate::art::MaterialFamily {
         if self.fractal && self.kit.is_archipelago() {
-            return world_art::MaterialFamily::Wet;
+            return crate::art::MaterialFamily::Wet;
         }
         if self.fractal && !matches!(self.kit, BiomeKit::Bulbs | BiomeKit::Kleinian) {
-            return world_art::MaterialFamily::Crystal;
+            return crate::art::MaterialFamily::Crystal;
         }
         self.sub.pick(self.interior.family)
     }
@@ -318,7 +318,7 @@ impl Region {
             if self.fractal {
                 // A darker zenith leaves room for the filaments to catch
                 // light. Keep a little of the region colour in the vault.
-                let base = self.palette.at(0.14).map(world_art::field::srgb_to_linear);
+                let base = self.palette.at(0.14).map(crate::art::field::srgb_to_linear);
                 let tint = glam::Vec3::from(base);
                 high = high * 0.8 + tint * 0.35;
                 low = low * 0.09 + tint * 0.25;
@@ -399,7 +399,7 @@ impl WorldMap {
         Self {
             seed,
             chosen,
-            noise: Noise::new(world_num::low32(seed) ^ 0xF00D),
+            noise: Noise::new(crate::num::low32(seed) ^ 0xF00D),
             regions: crate::cache::Cache::new(1024),
         }
     }
@@ -428,7 +428,7 @@ impl WorldMap {
         if self.chosen.course() {
             return true;
         }
-        let seed = world_num::low32(self.seed);
+        let seed = crate::num::low32(self.seed);
         p.y + reach < super::structure::ROOF
             && self.near(p).regions.iter().all(|(other, mask)| {
                 if other.id == region.id {
@@ -522,7 +522,7 @@ impl WorldMap {
             ) else {
                 continue;
             };
-            let inside = world_num::narrow((rival - d) * 0.5);
+            let inside = crate::num::narrow((rival - d) * 0.5);
             let side = (-(inside + REACH + column.sign() * waver)) / WAVER_STRETCH;
             let (layer, up) = column.layer_at(p.y);
             let adjacent = if up < 0.5 {
@@ -535,7 +535,7 @@ impl WorldMap {
                     continue;
                 };
                 let floor = column.floor(layer);
-                let inside = world_num::narrow((p.y - floor).min(floor + LAYER - p.y));
+                let inside = crate::num::narrow((p.y - floor).min(floor + LAYER - p.y));
                 let level = (-(inside + REACH + region.layer_sign() * waver)) / WAVER_STRETCH;
                 out.push((region, side.max(level)));
             }
@@ -548,9 +548,9 @@ impl WorldMap {
         else {
             // No candidates at all: the home region alone.
             let home = self.region(IVec3::new(
-                world_num::floor_i32_f64((p.x / REGION).floor()),
+                crate::num::floor_i32_f64((p.x / REGION).floor()),
                 0,
-                world_num::floor_i32_f64((p.z / REGION).floor()),
+                crate::num::floor_i32_f64((p.z / REGION).floor()),
             ));
             return Near {
                 regions: std::array::from_fn(|k| {
@@ -580,9 +580,9 @@ impl WorldMap {
         let tile = f64::from(WAVER_TILE);
         let q = (p / f64::from(WAVER_SPAN)).rem_euclid(DVec3::splat(tile));
         let q = glam::Vec3::new(
-            world_num::narrow(q.x),
-            world_num::narrow(q.y),
-            world_num::narrow(q.z),
+            crate::num::narrow(q.x),
+            crate::num::narrow(q.y),
+            crate::num::narrow(q.z),
         );
         self.noise
             .fbm(q, WAVER_OCTAVES, WAVER_LACUNARITY, WAVER_GAIN, WAVER_TILE)
@@ -616,7 +616,7 @@ mod tests {
             for seed in 0..32 {
                 let mut region = Region::of(seed, IVec3::ZERO, chosen);
                 let value =
-                    |t| luminance(region.palette.at(t).map(world_art::field::srgb_to_linear));
+                    |t| luminance(region.palette.at(t).map(crate::art::field::srgb_to_linear));
                 assert!(
                     value(0.1) > 0.02 && value(0.95) > 3.0 * value(0.1),
                     "{kit:?}"

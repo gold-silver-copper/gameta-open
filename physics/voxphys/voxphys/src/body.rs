@@ -2,7 +2,7 @@
 //! always its voxels' (`docs/engine.md` §8).
 
 use glam::{IVec3, Mat3, Quat, Vec3};
-use voxphys_matter::{MassProperties, Materials, Object, Pose, Weighing};
+use crate::matter::{MassProperties, Materials, Object, Pose, Weighing};
 
 /// A body's place among the bodies: a removed body's is the next made's
 /// (`Physics::next_id`).

@@ -18,7 +18,7 @@ pub(crate) mod terrain;
 
 use crate::content::SubStyle;
 
-use world_art::MaterialFamily;
+use crate::art::MaterialFamily;
 
 /// A world's interior: the field it fills space with (on the GPU only,
 /// `docs/gpu-fields.md`) and how it is built.
@@ -127,7 +127,7 @@ impl Visit {
         let t = match self.rolls {
             Vary::Authored => return authored,
             Vary::Rolled => self.roll(salt),
-            Vary::Corners => world_num::int(i32::from(self.roll(salt) >= 0.5)),
+            Vary::Corners => crate::num::int(i32::from(self.roll(salt) >= 0.5)),
             Vary::Pinned(t) => t.clamp(0.0, 1.0),
         };
         lo + (hi - lo) * t
@@ -139,8 +139,8 @@ impl Visit {
         if self.rolls == Vary::Authored {
             return authored;
         }
-        world_num::cell_index(
-            self.vary(salt, 0.0, 0.0, 1.0) * world_num::count(count),
+        crate::num::cell_index(
+            self.vary(salt, 0.0, 0.0, 1.0) * crate::num::count(count),
             count,
         )
     }

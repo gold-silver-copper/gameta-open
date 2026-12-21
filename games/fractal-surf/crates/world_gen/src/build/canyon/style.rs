@@ -3,7 +3,7 @@
 //! (`CanyonDef::styles`).
 
 use crate::content::SubStyle;
-use world_art::field::Palette;
+use crate::art::field::Palette;
 
 use crate::build::world::WorldGrade;
 

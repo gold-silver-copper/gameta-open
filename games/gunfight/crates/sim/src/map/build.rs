@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use glam::{IVec2, IVec3, Vec2, Vec3};
 use rayon::prelude::*;
-use voxphys_matter::{MaterialId, Materials, Object, Voxel};
+use voxphys::matter::{MaterialId, Materials, Object, Voxel};
 
 use super::{
     VOXEL_M,
@@ -502,7 +502,7 @@ pub fn still(laid: &Laid, materials: &mut Materials, content: &Content) -> Resul
                 .unwrap_or(false)
     };
     let depth = voxels(GROUND_M);
-    let brick = voxphys_matter::BRICK;
+    let brick = voxphys::matter::BRICK;
     let brick_aligned_ground = depth == brick;
     // Fast path for pure flat uniform ground bricks (no pieces, no props,
     // wholly inside one uniform-lay ground zone or plain field): emitted

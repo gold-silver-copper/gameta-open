@@ -18,7 +18,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 
 use glam::{IVec2, IVec3, Quat, Vec3};
 use voxphys::{Frame, Joining, Kind, Muscle, Owner, Surface, Surfaces, Work, universal_turn};
-use voxphys_matter::{Material, MaterialId, Materials, Object, Pose, Voxel};
+use voxphys::matter::{Material, MaterialId, Materials, Object, Pose, Voxel};
 
 type Physics = voxphys::Physics<Owner>;
 

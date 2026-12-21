@@ -26,9 +26,9 @@ pub fn calm() -> compose::door::Band {
     compose::door::Band {
         setting: compose::door::Setting {
             tempo: Some((60.0, 72.0)),
-            ..door::Setting::default()
+            ..compose::door::Setting::default()
         },
-        ..door::Band::of(&compose::door::DUNGEON_SYNTH)
+        ..compose::door::Band::of(&compose::door::DUNGEON_SYNTH)
     }
     .joining(chair::BASS, 0.4)
     .joining(chair::RIFF, never)
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn the_ground_underfoot_is_the_real_surface() -> Result<(), String> {
-        use antarctica_tiles::{Level, proj};
+        use antarctica::tiles::{Level, proj};
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let store = crate::terrain::Store::open(&dir)?;
         let mut s = crate::terrain::Sampler::new(&store);

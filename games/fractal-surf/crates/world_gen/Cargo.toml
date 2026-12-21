@@ -5,8 +5,8 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-world_num = { path = "../world_num" }
-world_art = { path = "../world_art" }
+seed.workspace = true
+libm.workspace = true
 # No glam feature is switched on here: in a workspace build a feature is on
 # for every crate, and glam's `libm` changes the arithmetic of other games'
 # simulations (borrego's brush test fell with it). Nothing of a world is
@@ -16,7 +16,6 @@ serde.workspace = true
 
 [dev-dependencies]
 # The tests' random points.
-seed.workspace = true
 # The tests' many maps, mapped on their share of the cores.
 work.workspace = true
 

@@ -882,7 +882,7 @@ pub(crate) fn lay_at(world: &mut World, person: PersonId, item: ItemId, from: Ve
         .pool
         .and_then(|b| b.first().copied())
         .map_or(0, |b| world.physics.filter(b).group);
-    let pose = voxphys_matter::Pose::new(from, glam::Quat::from_rotation_z(p.facing));
+    let pose = voxphys::matter::Pose::new(from, glam::Quat::from_rotation_z(p.facing));
     let parked = world.items.get_mut(item).and_then(|i| i.parked.take());
     let body = match parked {
         Some(body) => {
@@ -907,7 +907,7 @@ pub(crate) fn on_ground(world: &mut World, item: ItemId) -> Result<(), String> {
         return Err("Missing ground placement".into());
     };
     let object = made(world, item).ok_or("Could not make ground item")?;
-    let pose = voxphys_matter::Pose::new(at + Vec3::Z * 0.09, glam::Quat::IDENTITY);
+    let pose = voxphys::matter::Pose::new(at + Vec3::Z * 0.09, glam::Quat::IDENTITY);
     let body = world.physics.add(object, pose, Kind::Dynamic);
     loose(world, item, body, 0, at);
     Ok(())
@@ -929,7 +929,7 @@ fn loose(world: &mut World, item: ItemId, body: voxphys::BodyId, group: i32, at:
 }
 
 /// `item`'s matter (`model::made`), of its assembly's mass if it is a gun's.
-fn made(world: &mut World, item: ItemId) -> Option<voxphys_matter::Object> {
+fn made(world: &mut World, item: ItemId) -> Option<voxphys::matter::Object> {
     let content = world.content.clone();
     let i = world.items.get(item)?;
     let def = content.item(i.def)?;
@@ -951,7 +951,7 @@ pub fn park(world: &mut World, item: ItemId) {
     let Some(object) = made(world, item) else {
         return;
     };
-    let pose = voxphys_matter::Pose::new(glam::Vec3::new(0.0, 0.0, -60.0), glam::Quat::IDENTITY);
+    let pose = voxphys::matter::Pose::new(glam::Vec3::new(0.0, 0.0, -60.0), glam::Quat::IDENTITY);
     let body = world.physics.add(object, pose, Kind::Kinematic);
     world.physics.set_filter(
         body,
@@ -1107,12 +1107,12 @@ mod tests {
             .join("../../assets/data");
         let content = std::sync::Arc::new(crate::Content::load(&data).unwrap());
         let concrete = content.materials.id("concrete").unwrap();
-        let mut wall = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut wall = voxphys::matter::Object::new(crate::map::VOXEL_M);
         for y in -8..=8 {
             for z in 0..48 {
                 wall.set(
                     glam::IVec3::new(0, y, z),
-                    Some(voxphys_matter::Voxel::new(concrete, 0)),
+                    Some(voxphys::matter::Voxel::new(concrete, 0)),
                 );
             }
         }

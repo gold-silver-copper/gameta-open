@@ -8,7 +8,6 @@ publish.workspace = true
 
 [dependencies]
 architecture.workspace = true
-borrego-world.workspace = true
 cathedra.workspace = true
 fjell.workspace = true
 fractal-surf.workspace = true
@@ -27,7 +26,6 @@ walk.workspace = true
 wgpu.workspace = true
 window = { workspace = true, default-features = false, features = ["pads"] }
 work.workspace = true
-world_art.workspace = true
 world_cpu.workspace = true
 world_gen.workspace = true
 xpbd.workspace = true

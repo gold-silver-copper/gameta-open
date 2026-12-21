@@ -8,7 +8,7 @@ use gunfight_sim::{
     World,
     utilities::{OrchardView, orchard},
 };
-use voxphys_matter::{MaterialId, Object, Pose, Voxel};
+use voxphys::matter::{MaterialId, Object, Pose, Voxel};
 
 use crate::{
     look::{Ramp::*, Tone},

@@ -9,7 +9,7 @@ use gunfight_sim::{
     map::{Corner, Settlement},
 };
 use seed::Rng;
-use voxphys_matter::{MaterialId, Object, Voxel};
+use voxphys::matter::{MaterialId, Object, Voxel};
 
 use crate::look::{Ramp::*, Tone};
 

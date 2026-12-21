@@ -2,7 +2,6 @@
 resolver = "3"
 members = [
     "audio/*",
-    "physics/voxphys/matter",
     "physics/voxphys/voxphys",
     "physics/xpbd",
     "physics/vehicles",
@@ -23,7 +22,6 @@ members = [
     "demos",
     "demos/culture",
     "film",
-    "film/crates/*",
     "shapes/*",
     "tools/*",
     "world",
@@ -44,9 +42,7 @@ gpu = { path = "engine/gpu" }
 ui = { path = "engine/ui" }
 tui = { path = "engine/tui" }
 view = { path = "engine/view" }
-stage = { path = "engine/stage" }
 atlas-text = { path = "engine/text" }
-arena = { path = "games/gunfight/crates/arena" }
 architecture = { path = "shapes/architecture" }
 surf = { path = "engine/surf" }
 gunfight-sim = { path = "games/gunfight/crates/sim" }
@@ -60,11 +56,9 @@ compose = { path = "audio/compose" }
 
 # Physics, shapes, and procedural worlds
 voxphys = { path = "physics/voxphys/voxphys" }
-voxphys-matter = { path = "physics/voxphys/matter" }
 xpbd = { path = "physics/xpbd" }
 vehicles = { path = "physics/vehicles" }
 walk = { path = "physics/walk" }
-folk = { path = "shapes/folk" }
 gothic = { path = "shapes/gothic" }
 mesh = { path = "shapes/mesh" }
 world = { path = "world" }
@@ -83,15 +77,11 @@ universe-chemistry = { path = "apps/universe/crates/universe-chemistry" }
 universe-biology = { path = "apps/universe/crates/universe-biology" }
 universe-psychology = { path = "apps/universe/crates/universe-psychology" }
 universe-sociology = { path = "apps/universe/crates/universe-sociology" }
-borrego-world = { path = "film/crates/borrego-world" }
 cathedra = { path = "games/cathedra" }
 fjell = { path = "games/fjell" }
 fractal-surf = { path = "games/fractal-surf" }
 world_gen = { path = "games/fractal-surf/crates/world_gen" }
-world_art = { path = "games/fractal-surf/crates/world_art" }
 world_cpu = { path = "games/fractal-surf/crates/world_cpu" }
-world_num = { path = "games/fractal-surf/crates/world_num" }
-wgsl2rs = { path = "games/fractal-surf/crates/wgsl2rs" }
 
 # Outside crates: one version for the whole workspace. Members write
 # `name = { workspace = true }`.

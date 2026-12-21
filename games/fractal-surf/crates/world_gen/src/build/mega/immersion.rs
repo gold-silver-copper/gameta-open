@@ -52,11 +52,11 @@ const BEND: f32 = 64.0;
 fn immersion(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = 900.0 * f64::from(visit.layout() * visit.vary(0x1A3E_0001, 1.0, 0.85, 1.2));
     ImmersionBlock {
-        reach: world_num::narrow(period) * 0.42,
+        reach: crate::num::narrow(period) * 0.42,
         shell: visit.vary(0x1A3E_0002, 0.09, 0.06, 0.12) / visit.grow,
         steepest: STEEPEST,
         bend: BEND,
-        salt: world_num::low32(visit.seed) ^ 0x1A3E,
+        salt: crate::num::low32(visit.seed) ^ 0x1A3E,
         glows: visit.sub == SubStyle::Third,
         grid: GpuFrame::bcc(origin, period),
     }

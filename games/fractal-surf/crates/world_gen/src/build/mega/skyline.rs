@@ -58,7 +58,7 @@ fn megacity(visit: &Visit, origin: DVec3) -> GpuParams {
         shafts: visit.vary(0x5C71_0006, 0.12, 0.05, 0.25),
         bridges: visit.vary(0x5C71_0007, 0.18, 0.06, 0.3),
         lines: visit.vary(0x5C71_0008, 0.5, 0.2, 0.8),
-        salt: world_num::low32(visit.seed) ^ 0x5C71,
+        salt: crate::num::low32(visit.seed) ^ 0x5C71,
         grow: visit.grow,
         blocks: GpuFrame::new(origin, (BLOCK * storey * visit.layout()).as_dvec3()),
     }

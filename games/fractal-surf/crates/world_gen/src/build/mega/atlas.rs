@@ -19,7 +19,7 @@ const LAGOON: &[(f32, [f32; 3])] = &[
 
 /// The coast ramps share endpoints: ivory through amber to wet earth,
 /// up through leaf greens, then a cold indigo-to-silver scale.
-pub(crate) fn colours() -> world_art::field::Palette {
+pub(crate) fn colours() -> crate::art::field::Palette {
     let coast = [
         (0.63, [1.0, 0.40, 0.10]),
         (0.70, [0.21, 0.12, 0.16]),
@@ -29,7 +29,7 @@ pub(crate) fn colours() -> world_art::field::Palette {
         (0.92, [0.43, 0.68, 0.98]),
         (1.0, [0.92, 1.0, 1.0]),
     ];
-    world_art::field::Palette::new(
+    crate::art::field::Palette::new(
         LAGOON
             .iter()
             .map(|&(at, rgb)| (at * 0.56, rgb))

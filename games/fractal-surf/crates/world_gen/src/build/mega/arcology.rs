@@ -53,8 +53,8 @@ fn terraces(visit: &Visit, origin: DVec3) -> GpuParams {
         setback: visit.vary(0xA2C0_0004, 0.17, 0.1, 0.22),
         bridges: visit.vary(0xA2C0_0005, 0.22, 0.08, 0.35),
         rings: visit.vary(0xA2C0_0006, 0.35, 0.15, 0.6),
-        salt: world_num::low32(visit.seed) ^ 0xA2C0,
-        kit: world_num::index32(
+        salt: crate::num::low32(visit.seed) ^ 0xA2C0,
+        kit: crate::num::index32(
             SubStyle::at(visit.choose(0xA2C0_0002, visit.sub.index(), 3)).index(),
         ),
         grow: visit.grow,

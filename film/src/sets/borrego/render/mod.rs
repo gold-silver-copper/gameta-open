@@ -122,7 +122,7 @@ pub struct Sun {
     pub haze: f32,
     pub exposure: f32,
     /// The plants kept: a burnt-out town has no green trees.
-    pub plants: fn(borrego_world::Form) -> bool,
+    pub plants: fn(crate::borrego_world::Form) -> bool,
 }
 
 impl Default for Sun {

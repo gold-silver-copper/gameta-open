@@ -14,7 +14,7 @@
 use crate::body::{Brush, Trace, trace_brushes};
 use crate::hook::M;
 use glam::Vec3;
-use world_art::ColoredMesh;
+use world_gen::art::ColoredMesh;
 
 pub struct Collider {
     /// The chunk's triangles, each a brush, in `walk`'s grid of the chunk's cells.

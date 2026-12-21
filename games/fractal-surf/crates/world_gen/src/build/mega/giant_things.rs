@@ -54,12 +54,12 @@ fn things(visit: &Visit, origin: DVec3) -> GpuParams {
     let size = THING * visit.layout() * vary;
     ThingsBlock {
         holes: visit.vary(0x6143_0003, 0.33, 0.15, 0.5),
-        boards: world_num::count(visit.choose(0x6143_0004, 3, 8) + 5) * visit.grow,
+        boards: crate::num::count(visit.choose(0x6143_0004, 3, 8) + 5) * visit.grow,
         ajar: visit.vary(0x6143_0005, 0.3, 0.1, 0.6),
         over: visit.vary(0x6143_0006, 0.25, 0.05, 0.5),
         face: visit.vary(0x6143_0007, 0.75, 0.6, 0.8),
-        salt: world_num::low32(visit.seed) ^ 0x6143,
-        kit: world_num::index32(
+        salt: crate::num::low32(visit.seed) ^ 0x6143,
+        kit: crate::num::index32(
             SubStyle::at(visit.choose(0x6143_0002, visit.sub.index(), 3)).index(),
         ),
         room: THING * visit.scale * vary,

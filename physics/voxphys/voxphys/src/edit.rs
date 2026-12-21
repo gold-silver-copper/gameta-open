@@ -3,7 +3,7 @@
 //! woken.
 
 use glam::{IVec3, Vec3};
-use voxphys_matter::{Pose, Voxel};
+use crate::matter::{Pose, Voxel};
 
 use crate::{Hooks, Key, Owner, Physics, sheet};
 
