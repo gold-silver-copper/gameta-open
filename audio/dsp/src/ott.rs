@@ -256,3 +256,37 @@ impl Part for Ott {
         self.sides.iter().all(Side::quiet) && self.bands.iter().all(|b| b.peak <= 1e-6)
     }
 }
+
+/// An [`Ott`]'s dry twin: what it does to what passes it when it does
+/// nothing (its crossovers' turn of the phase), whatever it is set to.
+#[derive(Clone, Debug)]
+pub struct OttDry(Ott);
+
+impl Part for OttDry {
+    type Frame = [f32; 2];
+    const PARAMS: Table = Ott::TABLE;
+
+    fn set(&mut self, _: &[f32]) {}
+
+    fn run(&mut self, x: [f32; 2]) -> [f32; 2] {
+        self.0.run(x)
+    }
+
+    fn reset(&mut self) {
+        self.0.reset();
+    }
+
+    fn quiet(&self) -> bool {
+        self.0.quiet()
+    }
+}
+
+impl crate::combine::Dry for Ott {
+    type Twin = OttDry;
+
+    fn twin(&self) -> OttDry {
+        let mut still = Ott::new(self.rate);
+        still.set(&[0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
+        OttDry(still)
+    }
+}

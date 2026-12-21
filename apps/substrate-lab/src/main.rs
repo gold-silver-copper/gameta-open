@@ -15,6 +15,7 @@ mod black_metal;
 mod breakcore;
 mod cost;
 mod dark_band;
+mod drop;
 mod dubstep;
 mod etudes;
 mod gaze_band;

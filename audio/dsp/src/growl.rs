@@ -79,6 +79,7 @@ pub struct Growl {
     /// The note's level now, where it goes, and how fast each way.
     amp: f32,
     gate: f32,
+    gain: f32,
     rise: f32,
     fall: f32,
     first: AdaaTanh,
@@ -105,6 +106,7 @@ impl Growl {
             glide: coef(rate, 0.004),
             amp: 0.0,
             gate: 0.0,
+            gain: 1.0,
             rise: coef(rate, 0.002),
             fall: coef(rate, 0.02),
             first: AdaaTanh::default(),
@@ -131,6 +133,27 @@ impl Growl {
         } else {
             0.0
         };
+    }
+
+    /// Moves the sounding note to `hz` (a bend), its level as it was.
+    pub fn tune(&mut self, hz: f32) {
+        if hz.is_finite() {
+            self.step = hz.clamp(15.0, 2_000.0) / self.rate;
+        }
+    }
+
+    /// Its level beside what its notes ask (a factor; 1 as made).
+    pub fn level(&mut self, gain: f32) {
+        self.gain = if gain.is_finite() {
+            gain.clamp(0.0, 4.0)
+        } else {
+            1.0
+        };
+    }
+
+    /// As it was made: silent, its mouth shut.
+    pub fn reset(&mut self) {
+        *self = Growl::new(self.rate, self.patch);
     }
 
     /// Lets the note go.
@@ -200,8 +223,8 @@ impl Growl {
         // (And its tops are taken off: what the filters left peaked is
         // made as loud as the rest.)
         let level = self.last.run(self.block.run(high) * 1.7);
-        let growl = level * p.level * self.amp;
-        let sub = turn.sin() * p.sub * self.amp;
+        let growl = level * p.level * self.amp * self.gain;
+        let sub = turn.sin() * p.sub * self.amp * self.gain;
         (sub, growl)
     }
 
