@@ -271,25 +271,22 @@ mod tests {
         );
     }
 
-    #[test]
-    fn every_slider_changes_what_is_seen_or_is_listed_part_1_of_4() {
-        sliders_of_part_change_what_is_seen_or_are_listed(0);
+    macro_rules! slider_parts {
+        ($($name:ident => $i:expr),+ $(,)?) => {
+            $(#[test] fn $name() { check_part($i); })+
+        };
     }
 
-    #[test]
-    fn every_slider_changes_what_is_seen_or_is_listed_part_2_of_4() {
-        sliders_of_part_change_what_is_seen_or_are_listed(1);
-    }
-
-    #[test]
-    fn every_slider_changes_what_is_seen_or_is_listed_part_3_of_4() {
-        sliders_of_part_change_what_is_seen_or_are_listed(2);
-    }
-
-    #[test]
-    fn every_slider_changes_what_is_seen_or_is_listed_part_4_of_4() {
-        sliders_of_part_change_what_is_seen_or_are_listed(3);
-    }
+    slider_parts!(
+        every_slider_changes_what_is_seen_or_is_listed_part_1_of_8 => 0,
+        every_slider_changes_what_is_seen_or_is_listed_part_2_of_8 => 1,
+        every_slider_changes_what_is_seen_or_is_listed_part_3_of_8 => 2,
+        every_slider_changes_what_is_seen_or_is_listed_part_4_of_8 => 3,
+        every_slider_changes_what_is_seen_or_is_listed_part_5_of_8 => 4,
+        every_slider_changes_what_is_seen_or_is_listed_part_6_of_8 => 5,
+        every_slider_changes_what_is_seen_or_is_listed_part_7_of_8 => 6,
+        every_slider_changes_what_is_seen_or_is_listed_part_8_of_8 => 7,
+    );
 
     /// Every listed slider names a lens that has it, so no entry of [`UNCLEAR`] falls
     /// between the parts unchecked.
