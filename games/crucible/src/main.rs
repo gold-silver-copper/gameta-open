@@ -26,7 +26,7 @@ use std::sync::Arc;
 use surf::body::{Body as SurfBody, Convars, Intent as SurfIntent, metres, units};
 use vehicles::{Controls, Kind as VehicleKind, Vehicle};
 use voxphys::Owner;
-use voxphys_matter::world_box;
+use voxphys_matter::scene::world_box;
 use window::{Button, Capture, Ctx, Input, KeyCode as Key, MouseButton};
 use world::alpine::solar;
 use xpbd::{Settings, Sim};
@@ -128,7 +128,7 @@ impl Game {
 
         let start_pos = vec3(spawn_x as f32, spawn_y as f32 + 0.05, spawn_z as f32);
         let surf = SurfBody::at(units(start_pos));
-        let convars = Convars::default();
+        let convars = Convars::stock();
         let eye = view::Eye::looking(start_pos + vec3(0.0, 2.8, 6.2), vec3(0.0, -0.22, -1.0));
 
         // Position the live 3D Bunker CRT terminal right outside the compound's south breach face

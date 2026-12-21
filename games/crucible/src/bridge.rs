@@ -271,13 +271,18 @@ impl Solid for MilsimSolid<'_> {
             for off in sample_offsets {
                 let ray_o_w = a_m + off;
                 let ray_o_sim = self.frame.world_to_sim_pos(ray_o_w.as_dvec3());
-                if let Some(hit) = scene.first(ray_o_sim, dir_sim, len_m + 0.03, |_| true) {
+                if let Some(hit) = scene.first(
+                    (ray_o_sim, dir_sim, len_m + 0.03),
+                    |o| o == Owner::Still,
+                    |_| true,
+                ) {
                     // Ignore ground floor slab hits when moving horizontally
+                    let hit_point = ray_o_sim + dir_sim * hit.t_in;
                     let n_w = self
                         .frame
                         .sim_to_world_dir(hit.normal)
                         .normalize_or(Vec3::Y);
-                    if hit.point.z < 0.08 && n_w.y > 0.7 && d_m.y >= -1e-4 {
+                    if hit_point.z < 0.08 && n_w.y > 0.7 && d_m.y >= -1e-4 {
                         continue;
                     }
                     let frac = ((hit.t_in - 0.015) / len_m).clamp(0.0, 1.0);

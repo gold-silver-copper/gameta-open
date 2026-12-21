@@ -223,7 +223,11 @@ impl Mesh {
 
             if let Some(uni) = reader.uniform() {
                 let (col, is_clear) = Self::voxel_rgb(combat, uni);
-                let target = if is_clear { glass_out } else { self };
+                let target: &mut Mesh = if is_clear {
+                    &mut *glass_out
+                } else {
+                    &mut *self
+                };
                 // Emit only exposed brick faces against the 6 neighboring bricks
                 let dirs = [
                     (
@@ -338,7 +342,11 @@ impl Mesh {
                             continue;
                         };
                         let (col, is_clear) = Self::voxel_rgb(combat, vox);
-                        let target = if is_clear { glass_out } else { self };
+                        let target: &mut Mesh = if is_clear {
+                            &mut *glass_out
+                        } else {
+                            &mut *self
+                        };
                         let base = origin + vec3(sx as f32, sy as f32, sz as f32) * cell_m;
                         let faces = [
                             (
