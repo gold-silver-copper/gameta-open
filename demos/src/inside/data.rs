@@ -17,11 +17,6 @@
 
 use crate::inside::igrf;
 use engine::data::Cache;
-use std::path::PathBuf;
-
-fn dir() -> PathBuf {
-    crate::shared::cache::dir("inside")
-}
 
 fn cache() -> Cache {
     crate::shared::cache::cache("inside")
@@ -393,7 +388,7 @@ mod tests {
     /// The real data, where it has been downloaded (the demo's first run).
     #[test]
     fn the_downloads_read_right() {
-        if !dir().join("TX2019slab.zip").exists() {
+        if !crate::shared::cache::dir("inside").join("TX2019slab.zip").exists() {
             return;
         }
         let c = crust().unwrap();
