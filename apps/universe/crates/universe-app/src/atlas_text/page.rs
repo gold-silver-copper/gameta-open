@@ -44,6 +44,7 @@ impl View {
             scroll: scroll.max(0.).min((page.height - rect.height).max(0.)),
         }
     }
+    #[cfg(test)]
     pub fn hit(self, page: &Page, [x, y]: [f32; 2]) -> Option<&Target> {
         let r = self.rect;
         if !contains(r, x, y) {
@@ -56,6 +57,7 @@ impl View {
             .map(|(_, t)| t)
     }
 }
+#[cfg(test)]
 fn contains(r: Rect, x: f32, y: f32) -> bool {
     x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
 }

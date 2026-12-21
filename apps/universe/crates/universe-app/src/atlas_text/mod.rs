@@ -13,8 +13,6 @@ pub const TEXT_FACES: [&[u8]; 4] = [
 /// STIX Two Math, including the OpenType MATH constants and constructions.
 pub const MATH_FACE: &[u8] = include_bytes!("../../fonts/STIXTwoMath-Regular.otf");
 
-/// Licence and copyright notice for all embedded typefaces.
-
 pub mod draw;
 pub mod page;
 

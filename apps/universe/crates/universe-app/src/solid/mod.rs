@@ -131,6 +131,7 @@ fn stage_into(data: &[f32], out: &mut [f32]) {
 }
 
 /// The state as the shader reads it: `data`, then zeros, [`DATA`] floats in all.
+#[cfg(test)]
 pub fn staged(data: &[f32]) -> Vec<f32> {
     let mut out = vec![0.; DATA];
     stage_into(data, &mut out);

@@ -17,6 +17,7 @@
 //! film ... --script 1280x720            offscreen, commands on stdin (window::script)
 //! ```
 
+#[allow(dead_code)]
 mod borrego_world;
 mod chip;
 mod dub;
