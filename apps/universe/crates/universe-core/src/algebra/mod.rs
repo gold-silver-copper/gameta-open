@@ -2711,7 +2711,7 @@ impl Form {
                 Op::Pow => {
                     let spow = |x: String, y: String| {
                         format!(
-                            "select(pow(abs({x}), {y}), pow(abs({x}), {y}) * (1.0 - 4.0 * abs(fract({y} * 0.5))), {x} < 0.0)"
+                            "select(select(select(pow(abs({x}), {y}), pow(abs({x}), {y}) * (1.0 - 4.0 * abs(fract({y} * 0.5))), {x} < 0.0), 0.0, {x} == 0.0 && {y} > 0.0), 1.0, {y} == 0.0)"
                         )
                     };
                     let (x, y) = (v(a(0)), v(a(1)));
