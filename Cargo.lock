@@ -19,18 +19,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
-name = "abyss"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -56,19 +44,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "akkadian"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "png",
- "score",
- "stage",
- "wgpu",
 ]
 
 [[package]]
@@ -347,18 +322,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
-name = "aviary"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "gpu",
- "seed",
- "window",
- "work",
-]
-
-[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -574,18 +537,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "celtic"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -606,18 +557,6 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
  "rand_core",
-]
-
-[[package]]
-name = "chinese"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
 ]
 
 [[package]]
@@ -697,9 +636,9 @@ dependencies = [
 
 [[package]]
 name = "core-foundation"
-version = "0.9.4"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f"
+checksum = "b2a6cd9ae233e7f62ba4e9353e81a88df7fc8a5987b8d445b4d90c879bd156f6"
 dependencies = [
  "core-foundation-sys",
  "libc",
@@ -707,9 +646,9 @@ dependencies = [
 
 [[package]]
 name = "core-foundation"
-version = "0.10.1"
+version = "0.9.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b2a6cd9ae233e7f62ba4e9353e81a88df7fc8a5987b8d445b4d90c879bd156f6"
+checksum = "91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f"
 dependencies = [
  "core-foundation-sys",
  "libc",
@@ -885,6 +824,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "culture"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "png",
+ "score",
+ "stage",
+ "wgpu",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -931,58 +882,27 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 
 [[package]]
-name = "deeptime"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "metropolis",
- "miniz_oxide 0.9.1",
- "play",
- "score",
- "stage",
- "ureq",
- "wgpu",
-]
-
-[[package]]
 name = "demos"
 version = "0.1.0"
 dependencies = [
- "abyss",
- "akkadian",
  "bytemuck",
- "celtic",
- "chinese",
- "deeptime",
- "egyptian",
- "ephemeris",
- "futhark",
- "galdr",
+ "culture",
+ "exr",
  "glam",
- "greek",
- "inside",
- "japanese",
- "latin",
- "live",
- "mapdemo",
- "metropolis",
- "native",
+ "miniz_oxide 0.9.1",
+ "play",
  "png",
- "pysanka",
- "rushnyk",
- "sanskrit",
- "signal",
+ "score",
+ "serde_json",
+ "sgp4",
+ "skyfeeds",
  "skywatch",
- "solstice",
  "stage",
- "sumerian",
- "tserkva",
- "voyagers",
- "watershed",
- "weather",
+ "tiff",
+ "ureq",
  "wgpu",
  "winit",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1145,18 +1065,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "egyptian"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1173,22 +1081,6 @@ name = "embedded-io"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
-
-[[package]]
-name = "ephemeris"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "exr",
- "glam",
- "play",
- "score",
- "serde_json",
- "stage",
- "tiff",
- "wgpu",
- "zune-jpeg",
-]
 
 [[package]]
 name = "equivalent"
@@ -1222,25 +1114,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "eyrie"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "aviary",
- "bytemuck",
- "dsp",
- "glam",
- "gpu",
- "mesh",
- "play",
- "seed",
- "view",
- "window",
- "work",
- "world",
-]
-
-[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1271,7 +1144,6 @@ dependencies = [
  "bytemuck",
  "cathedra",
  "dsp",
- "eyrie",
  "fjell",
  "fractal-surf",
  "glam",
@@ -1440,18 +1312,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "futhark"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1484,18 +1344,6 @@ dependencies = [
  "mixer",
  "play",
  "song",
-]
-
-[[package]]
-name = "galdr"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
 ]
 
 [[package]]
@@ -1672,18 +1520,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "greek"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "gunfight"
 version = "0.1.0"
 dependencies = [
@@ -1760,23 +1596,6 @@ dependencies = [
  "crunchy",
  "num-traits",
  "zerocopy",
-]
-
-[[package]]
-name = "hard-reset"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "bytemuck",
- "glam",
- "gpu",
- "play",
- "ron",
- "rtrb",
- "seed",
- "serde",
- "surf",
- "window",
 ]
 
 [[package]]
@@ -2016,20 +1835,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "inside"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "miniz_oxide 0.9.1",
- "play",
- "score",
- "serde_json",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "instability"
 version = "0.3.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2083,18 +1888,6 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
-
-[[package]]
-name = "japanese"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
 
 [[package]]
 name = "jni"
@@ -2210,18 +2003,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "364b49d1c98c07972e16fe1346463becc08bcd663da04e6e37ab1bea068dce6a"
 dependencies = [
  "regex-automata",
-]
-
-[[package]]
-name = "latin"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
 ]
 
 [[package]]
@@ -2357,15 +2138,15 @@ checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
 name = "linux-raw-sys"
-version = "0.4.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d26c52dbd32dccf2d10cac7725f8eae5296885fb5703b261f7d0a0739ec807ab"
-
-[[package]]
-name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "linux-raw-sys"
+version = "0.4.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d26c52dbd32dccf2d10cac7725f8eae5296885fb5703b261f7d0a0739ec807ab"
 
 [[package]]
 name = "litemap"
@@ -2378,23 +2159,6 @@ name = "litrs"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4744e383959f0db86ede514b809b1c53251889093803c05267acc7d4e7030d70"
-
-[[package]]
-name = "live"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "miniz_oxide 0.9.1",
- "play",
- "score",
- "serde_json",
- "sgp4",
- "skyfeeds",
- "stage",
- "ureq",
- "wgpu",
-]
 
 [[package]]
 name = "lock_api"
@@ -2459,19 +2223,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
-name = "mapdemo"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "serde_json",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2492,19 +2243,6 @@ version = "0.1.0"
 dependencies = [
  "glam",
  "seed",
-]
-
-[[package]]
-name = "metropolis"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "serde_json",
- "stage",
- "wgpu",
 ]
 
 [[package]]
@@ -2606,18 +2344,6 @@ dependencies = [
  "indexmap",
  "rustc-hash",
  "thiserror 2.0.21",
-]
-
-[[package]]
-name = "native"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
 ]
 
 [[package]]
@@ -3467,18 +3193,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pysanka"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "quick-error"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3769,18 +3483,6 @@ name = "rules"
 version = "0.1.0"
 
 [[package]]
-name = "rushnyk"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "rustc-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3875,18 +3577,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "sanskrit"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
 ]
 
 [[package]]
@@ -4055,19 +3745,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
-name = "signal"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "serde_json",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "signal-hook"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4163,7 +3840,6 @@ dependencies = [
  "bytemuck",
  "dirs",
  "glam",
- "mapdemo",
  "play",
  "skyfeeds",
  "stage",
@@ -4224,18 +3900,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dd538fb6910ac1099850255cf94a94df6551fbdd602454387d0adb2d1ca6dead"
 dependencies = [
  "serde",
-]
-
-[[package]]
-name = "solstice"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
 ]
 
 [[package]]
@@ -4341,18 +4005,6 @@ name = "subtle"
 version = "2.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
-
-[[package]]
-name = "sumerian"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
 
 [[package]]
 name = "surf"
@@ -4637,18 +4289,6 @@ name = "tracing-core"
 version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
-
-[[package]]
-name = "tserkva"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
 
 [[package]]
 name = "ttf-parser"
@@ -4937,18 +4577,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "voyagers"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "play",
- "score",
- "stage",
- "wgpu",
-]
-
-[[package]]
 name = "walk"
 version = "0.1.0"
 dependencies = [
@@ -5046,19 +4674,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "watershed"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "miniz_oxide 0.9.1",
- "play",
- "score",
- "stage",
- "wgpu",
 ]
 
 [[package]]
@@ -5168,19 +4783,6 @@ dependencies = [
  "log",
  "once_cell",
  "pkg-config",
-]
-
-[[package]]
-name = "weather"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "glam",
- "metropolis",
- "play",
- "score",
- "stage",
- "wgpu",
 ]
 
 [[package]]
