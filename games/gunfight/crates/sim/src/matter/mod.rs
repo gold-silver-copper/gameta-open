@@ -609,7 +609,17 @@ fn propagate_wall_damage(
 
         // Propagate visual rim stress cracks up to the overhead-visible wall cap.
         let mut seen_rim: HashSet<(i32, i32), foldhash::fast::FixedState> = HashSet::default();
-        for (&(x, y), &(_, high)) in cols {
+        // A cap drops away on collapse, taking its strain with it. Keep
+        // evidence of the cut on the surviving lower lip too, so the next
+        // impact can extend this breach without counting unbroken doorways.
+        let lower_lip = |x, y, z: i32| {
+            ((z - 8).max(0)..z).rev().map(|k| IVec3::new(x, y, k))
+                .find(|&p| still.get(p).is_some())
+        };
+        for (&(x, y), &(low, high)) in cols {
+            if let Some(lip) = lower_lip(x, y, low) {
+                rim_marks.push((lip, true));
+            }
             seen_rim.insert((x, y));
             let v = IVec3::new(x, y, high);
             if let Some(zt) = find_wall_top(v.x, v.y, v.z) {
@@ -736,6 +746,8 @@ fn propagate_wall_damage(
                         let vx = bx + t * thin_dir.0;
                         let vy = by + t * thin_dir.1;
                         cols.contains_key(&(vx, vy))
+                            || gap_at(vx, vy).and_then(|z| lower_lip(vx, vy, z))
+                                .is_some_and(|lip| world.strain.deep_cracked.contains(&(Owner::Still, lip.to_array())))
                             || world.strain.cracked.contains(&(Owner::Still, [vx, vy, z_top]))
                             || world
                                 .strain
