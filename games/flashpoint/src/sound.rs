@@ -157,7 +157,7 @@ impl CombatSynth {
 }
 
 impl Source for CombatSynth {
-    fn fill(&mut self, out: &mut [f32]) {
+    fn add(&mut self, out: &mut [f32]) {
         while let Some((kind, gain, pan)) = self.bus.pop() {
             self.spawn(kind, gain, pan);
         }
@@ -286,8 +286,8 @@ impl Source for CombatSynth {
 
             l = (l + wet * 0.92).tanh() * 0.78;
             r = (r + wet * 1.04).tanh() * 0.78;
-            *left = l;
-            *right = r;
+            *left += l;
+            *right += r;
         }
     }
 }
@@ -301,9 +301,8 @@ pub struct Sound {
 }
 
 impl Sound {
-    pub fn open() -> Result<Self, String> {
-        let out = Out::open()?;
-        Ok(Self::on(out))
+    pub fn open() -> Self {
+        Self::on(Out::start())
     }
 
     pub fn on(out: Out) -> Self {
@@ -357,7 +356,7 @@ mod tests {
         };
         synth.bus.push(SfxKind::Blast, 1.0, 0.0);
         let mut early = vec![0.0f32; 4096];
-        synth.fill(&mut early);
+        synth.add(&mut early);
         let peak_early = early.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
         assert!(
             peak_early.is_finite() && peak_early > 0.25,
@@ -367,7 +366,8 @@ mod tests {
         // Advance 3 seconds so blast decays toward ambient silence
         let mut scratch = vec![0.0f32; 8192];
         for _ in 0..34 {
-            synth.fill(&mut scratch);
+            scratch.fill(0.0);
+            synth.add(&mut scratch);
         }
         let peak_late = scratch.iter().map(|s| s.abs()).fold(0.0f32, f32::max);
         assert!(

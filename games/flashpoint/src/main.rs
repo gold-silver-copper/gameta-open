@@ -771,8 +771,8 @@ impl Game {
 impl window::Game for Game {
     fn open(&mut self, ctx: &mut Ctx) -> Result<(), String> {
         self.draw = Some(render::Draw::new(ctx)?);
-        self.audio = sound::Sound::open().ok();
-        ctx.capture(Capture::Grab);
+        self.audio = Some(sound::Sound::open());
+        ctx.capture(Capture::Locked);
         Ok(())
     }
 

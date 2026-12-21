@@ -6,7 +6,7 @@ use crate::ballistics::Side;
 use crate::combat::WeaponKind;
 use crate::scene::Mesh;
 use crate::terrain::{COMMS_POS, TECH_POS, height, is_road};
-use glam::{Mat4, Vec3, vec3};
+use glam::{Vec3, vec3};
 use gpu::{
     Gpu, Paint, Painter, Rect, Surface, depth, rgb,
     wgpu::{self as w, util::DeviceExt},
@@ -166,7 +166,7 @@ impl Draw {
         let dyn_buf = upload(gpu, &dyn_mesh, "dynamic");
 
         let fov_deg = g.current_fov_deg();
-        let proj = Mat4::perspective_infinite_reverse_rh(
+        let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse(
             fov_deg.to_radians(),
             (w_px / h_px.max(1.0)).max(0.1),
             0.08,
@@ -176,8 +176,13 @@ impl Draw {
         let sun_dir = vec3(0.54, 0.62, 0.56).normalize();
         // Center shadow ortho around compound + active player corridor
         let shadow_center = vec3(0.0, 6.0, 24.0);
-        let sun_mat = Mat4::orthographic_rh(-155.0, 155.0, -155.0, 155.0, 10.0, 380.0)
-            * Mat4::look_at_rh(shadow_center + sun_dir * 185.0, shadow_center, Vec3::Y);
+        let sun_mat = glam::camera::rh::proj::directx::orthographic(
+            -155.0, 155.0, -155.0, 155.0, 10.0, 380.0,
+        ) * glam::camera::rh::view::look_at_mat4(
+            shadow_center + sun_dir * 185.0,
+            shadow_center,
+            Vec3::Y,
+        );
 
         let (flash_pos, flash_int) = g.brightest_flash();
         let gamma = if self.surface.format().is_srgb() {

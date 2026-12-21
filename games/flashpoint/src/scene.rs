@@ -4,7 +4,7 @@
 use crate::ballistics::{Projectile, Side};
 use crate::combat::{Effect, FxKind, SmokeCloud, Soldier, WeaponKind};
 use crate::terrain::{Fortress, Material, height, is_road};
-use glam::{Affine3A, Mat3, Quat, Vec3, vec3};
+use glam::{Affine3A, Quat, Vec3, vec3};
 use gunfight_sim::{
     body::rig::{Part, pose},
     content::people::RigDef,
@@ -146,7 +146,7 @@ impl Mesh {
             if is_road(x, z) {
                 continue;
             }
-            if (x.abs() < 18.0 && (92.0..118.0).contains(&z)) {
+            if x.abs() < 18.0 && (92.0..118.0).contains(&z) {
                 continue;
             }
             let h = 6.5 + rand() * 9.5;
@@ -442,8 +442,8 @@ impl Mesh {
                 }
                 let dir = p.vel.normalize_or(Vec3::NEG_Z);
                 let len = (p.vel.length() * 0.0065).clamp(1.2, 5.5);
-                let basis = Mat3::from_rotation_arc(Vec3::Z, dir);
-                let frame = Affine3A::from_mat3_translation(basis, p.pos - dir * (len * 0.45));
+                let rot = Quat::from_rotation_arc(Vec3::Z, dir);
+                let frame = Affine3A::from_rotation_translation(rot, p.pos - dir * (len * 0.45));
                 let col = match p.side {
                     Side::Blufor => PIGMENT_TRACER_BLU,
                     Side::Opfor => PIGMENT_TRACER_OP,
