@@ -43,13 +43,6 @@
 //! place in the turn and quickens a little as it widens: two violins
 //! never rock in step.
 //!
-//! The strings nobody is playing are still on the bridge, open: where a
-//! patch says so ([`Patch::sympathy`]) each is a string of its own that the
-//! bridge's motion pulls, so a note that shares a partial with an open
-//! string sets it ringing, and it rings on, as long as an open string
-//! does, after the bow has gone. A string a finger is on, or the bow, does
-//! not ring this way while its note is held.
-//!
 //! Not in the model: the width of the hair, a finger laid on a node (a
 //! harmonic), the stick's bounce.
 
@@ -82,10 +75,6 @@ const GRIT: f32 = 0.05;
 const SLOW: f32 = 0.08;
 const FAST: f32 = 0.7;
 
-/// A stroke begun harder than a plain one ([`Bowed::onset`] over 1) bites:
-/// the arm's weight on the string as it starts, this much more for each
-/// 1 over, let off over [`BITES`] seconds.
-const ONSET_BITE: f32 = 0.35;
 /// How long a stopped string at A 440 rings (seconds to -60 dB); lower
 /// notes ring longer, and an open string this many times as long.
 const RING: f32 = 0.45;
@@ -179,21 +168,6 @@ pub struct Patch {
     /// string before its losses take them (each lower string fewer), for
     /// a stroke of velocity 0.5: the harder the bow grips, the more.
     pub bright: f32,
-    /// How much sharper a harder stroke keeps the string's corner: the
-    /// power its harmonics go by as the bow grips (1: three times as many
-    /// at the hardest stroke as at the softest; 2: ten times). Over 1, the
-    /// corner's rounding is also what the bridge is pulled by (the force a
-    /// soft stroke, or a heavy string, gives it has lost its top): a bowed
-    /// string's brightness, as it is heard, is mostly this.
-    pub edge: f32,
-    /// How much duller each lower string is than the one over it: the
-    /// share of the harmonics it keeps (0.92: nearly alike; 0.7: a cello's
-    /// wound C and G against its A).
-    pub dull: f32,
-    /// How long a stopped string rings on once its bow has gone, against
-    /// the model's own (1): a finger that stays down lets it ring, one that
-    /// moves on stops it sooner (0.3: a hand in running notes).
-    pub rings: f32,
     /// How stiff its strings are: the inharmonicity B of an open string
     /// (partial n of a free string at n f sqrt((1 + B n²) / (1 + B))); a
     /// stopped one, shorter, is stiffer by its length squared.
@@ -202,11 +176,6 @@ pub struct Patch {
     /// set so that a note of velocity 0.7 is as loud, heard alone, as
     /// the other sustained melodic voices are (a horn, a reed, brass).
     pub gain: f32,
-    /// How far the open strings nobody is playing ring in sympathy: what
-    /// one gives the bridge, held on one of its partials for as long as it
-    /// takes, over what pulled it (0.1: a tenth, 20 dB under). None (0):
-    /// no string rings but the ones played.
-    pub sympathy: f32,
 }
 
 impl Patch {
@@ -218,12 +187,8 @@ impl Patch {
         vibrato: 0.22,
         scoop: 0.0,
         bright: 10.0,
-        edge: 1.0,
-        dull: 0.92,
-        rings: 1.0,
         stiff: 4e-5,
         gain: 0.1,
-        sympathy: 0.0,
     };
     pub const VIOLA: Patch = Patch {
         strings: [48.0, 55.0, 62.0, 69.0],
@@ -272,19 +237,9 @@ impl Patch {
     }
 
     /// Which string a note of MIDI `pitch` is played on, lowest 0: the
-    /// one `asked` for where the note is on it (its open pitch, to two
-    /// octaves over), else the highest string under the note.
-    pub fn string_of(&self, pitch: f32, asked: Option<usize>) -> usize {
-        self.string_for(crate::hz(pitch), asked).0
-    }
-
-    /// [`Patch::string`], or the string `asked` for where `hz` is on it.
-    fn string_for(&self, hz: f32, asked: Option<usize>) -> (usize, f32) {
-        let on = asked.and_then(|k| {
-            let open = crate::hz(*self.strings.get(k)?);
-            (hz >= open * 0.99 && hz <= open * 4.05).then_some((k, open))
-        });
-        on.unwrap_or_else(|| self.string(hz))
+    /// highest string under the note.
+    pub fn string_of(&self, pitch: f32) -> usize {
+        self.string(crate::hz(pitch)).0
     }
 
     /// The open pitch, in Hz, of the string a note of `hz` is played on.
@@ -526,14 +481,9 @@ struct Player {
     /// on or going to (Hz).
     hz: f32,
     note: f32,
-    /// The open string's pitch, how the string is left to ring, and how
-    /// long a stopped one does against the model's own.
+    /// The open string's pitch, and how the string is left to ring.
     open: f32,
     ring: Ring,
-    rings: f32,
-    /// An open string that was asked for: no hand comes to rest on it
-    /// when its bow has gone, and a slur from it crosses to another string.
-    free: bool,
     /// A finger on its way: the ratio a sample, and the samples left.
     glide: f32,
     glide_left: u32,
@@ -574,14 +524,6 @@ struct Player {
     /// deep its vibrato is (times the hand's).
     press: f32,
     deep: f32,
-    /// How much harder the arm presses as a drawn stroke starts (0: no
-    /// harder), and how fast the bow's force follows the arm then.
-    bite: f32,
-    weigh: f32,
-    /// The rounding of what it gives the bridge (a coefficient a sample;
-    /// 1: none) and its state.
-    round: f32,
-    rounded: f32,
 }
 
 impl Player {
@@ -605,8 +547,6 @@ impl Player {
             note: 440.0,
             open: 440.0,
             ring: Ring::Open,
-            rings: 1.0,
-            free: false,
             glide: 1.0,
             glide_left: 0,
             vib: Rock::default(),
@@ -632,10 +572,6 @@ impl Player {
             age: 0,
             press: 1.0,
             deep: 1.0,
-            bite: 0.0,
-            weigh: 1.0,
-            round: 1.0,
-            rounded: 0.0,
         }
     }
 
@@ -665,7 +601,6 @@ impl Player {
         }
         let ring = match self.ring {
             Ring::Damped => DAMPED,
-            Ring::Stopped if self.hold == 0 => RING * (440.0 / hz).powf(0.7) * self.rings,
             Ring::Stopped => RING * (440.0 / hz).powf(0.7),
             Ring::Open => RING * (440.0 / hz).powf(0.7) * OPEN,
         };
@@ -739,17 +674,11 @@ impl Player {
             // (One stroke of a tremolo: the bow turns and goes its way
             // until the next stroke turns it again.)
             Arm::Shaken => (self.speed, self.force, hand.quick),
-            Arm::Drawn if self.bite > 0.0 => {
-                let through = self.t as f32 / (BITES * hand.rate);
-                let bite = 1.0 + self.bite * (-through).exp();
-                (self.speed, self.force * bite, self.draw)
-            }
             Arm::Drawn => (self.speed, self.force, self.draw),
         };
         self.v += (v - self.v) * rate;
-        // (The hair is on the string before the arm moves; a stroke
-        // laid on gathers its weight as it gathers its speed.)
-        self.k += (k * self.press - self.k) * rate.max(hand.quick.min(self.weigh));
+        // (The hair is on the string before the arm moves.)
+        self.k += (k * self.press - self.k) * rate.max(hand.quick);
     }
 
     /// One sample: the wave that reaches the bridge.
@@ -821,7 +750,6 @@ impl Player {
                 // rests on a bowed one as a finger would.
                 self.ring = match self.arm {
                     Arm::Plucked => Ring::Damped,
-                    Arm::Drawn | Arm::Short | Arm::Shaken if self.free => Ring::Open,
                     Arm::Drawn | Arm::Short | Arm::Shaken => Ring::Stopped,
                 };
                 self.tune(hand.rate);
@@ -829,13 +757,6 @@ impl Player {
         }
         self.t += 1;
         self.follow = arriving.abs().max(self.follow * 0.9995);
-        if self.round < 1.0 {
-            self.rounded += self.round * (arriving - self.rounded);
-            if !self.rounded.is_finite() {
-                self.rounded = 0.0;
-            }
-            return self.rounded;
-        }
         arriving
     }
 
@@ -857,141 +778,6 @@ impl Player {
     }
 }
 
-/// An open string nobody plays, on the bridge: pulled by the bridge's
-/// motion, it rings where that shares a partial with it, and rings on.
-#[derive(Clone)]
-struct Free {
-    line: ring::Ring<f32>,
-    /// Its open pitch (Hz), and the samples round it less its losses' lag.
-    open: f32,
-    reach: f32,
-    /// Its losses, as a player's string has them: the low-pass, its state,
-    /// and what is left of a wave each time round.
-    a: f32,
-    lp: f32,
-    loss: f32,
-    /// What of the bridge's motion it takes.
-    take: f32,
-    follow: f32,
-}
-
-impl Free {
-    /// The open string at `hz`, its corner `harmonics` up, ringing `level`
-    /// of what pulls it once it has rung up.
-    fn new(rate: f32, hz: f32, harmonics: f32, level: f32) -> Free {
-        let hz = hz.clamp(10.0, 0.2 * rate);
-        let w = TAU * hz / rate;
-        let corner = (harmonics * hz).min(0.4 * rate);
-        let a = 1.0 - (-TAU * corner / rate).exp();
-        let b = 1.0 - a;
-        let gain = a / (1.0 + b * b - 2.0 * b * w.cos()).max(1e-9).sqrt();
-        let lag = (b * w.sin()).atan2(1.0 - b * w.cos()) / w;
-        let ring = RING * (440.0 / hz).powf(0.7) * OPEN;
-        let want = 0.001f32.powf(1.0 / (ring * hz));
-        let period = rate / hz;
-        Free {
-            line: ring::Ring::new((period as usize + 8).next_power_of_two()),
-            open: hz,
-            reach: (period - lag - 1.0).max(2.0),
-            a,
-            lp: 0.0,
-            loss: (want / gain.max(1e-3)).min(0.9995),
-            take: level * (1.0 - want),
-            follow: 0.0,
-        }
-    }
-
-    /// One sample of what it gives the bridge, pulled by `bridge`; a string
-    /// that is `played` (a finger or a bow on it) is stopped instead.
-    fn run(&mut self, bridge: f32, played: bool) -> f32 {
-        let back = self.line.read(self.reach);
-        self.lp += self.a * (back - self.lp);
-        let y = if played {
-            0.9 * self.loss * self.lp
-        } else {
-            self.take * bridge + self.loss * self.lp
-        };
-        let y = if y.is_finite() { y } else { 0.0 };
-        if !self.lp.is_finite() {
-            self.lp = 0.0;
-        }
-        self.line.push(y);
-        self.follow = y.abs().max(self.follow * 0.9995);
-        y
-    }
-
-    /// Whether anything of it is left to hear.
-    fn rings(&self) -> bool {
-        self.follow > 1e-6
-    }
-
-    fn still(&mut self) {
-        self.line.clear();
-        (self.lp, self.follow) = (0.0, 0.0);
-    }
-}
-
-/// An instrument's open strings as the bridge pulls them: what they ring
-/// with whatever is played ([`Patch::sympathy`]). A [`Bowed`] has its own,
-/// stopped while a note is held on them; alone, it is the open strings of
-/// an instrument whose notes are played elsewhere (several [`Bowed`]s, a
-/// note each, summed): pulled by their sum, none of them ever stopped.
-#[derive(Clone)]
-pub struct Sympathy {
-    strings: Vec<Free>,
-}
-
-impl Sympathy {
-    /// The open strings of `patch` at `rate` (none: a patch with no
-    /// sympathy). Nothing allocates after this.
-    pub fn new(rate: f32, patch: &Patch) -> Sympathy {
-        let level = patch.sympathy.clamp(0.0, 1.0);
-        if level.is_nan() || level <= 0.0 {
-            return Sympathy {
-                strings: Vec::new(),
-            };
-        }
-        // (A string left to ring loses its high partials to the air and
-        // the bridge, not to a bow's hair: three times as many go round it
-        // as under a stroke, so its second and third ring nearly as long
-        // as its first.)
-        let size = patch.body.clamp(0.05, 4.0);
-        let bright = 3.0 * patch.bright / size.powf(0.25);
-        let strung = patch.strings.iter();
-        Sympathy {
-            strings: strung
-                .map(|s| Free::new(rate, crate::hz(*s), bright, level))
-                .collect(),
-        }
-    }
-
-    /// One sample of what the open strings give back, pulled by `pull`
-    /// (what is played, at the bridge or after the body: they ring `sympathy`
-    /// of it either way).
-    pub fn run(&mut self, pull: f32) -> f32 {
-        let mut rung = 0.0;
-        for f in &mut self.strings {
-            if pull != 0.0 || f.rings() {
-                rung += f.run(pull, false);
-            }
-        }
-        rung
-    }
-
-    /// Whether anything of them is left to hear.
-    pub fn rings(&self) -> bool {
-        self.strings.iter().any(Free::rings)
-    }
-
-    /// Every string stopped.
-    pub fn still(&mut self) {
-        for f in &mut self.strings {
-            f.still();
-        }
-    }
-}
-crate::restore_fields!(Sympathy { strings });
-
 /// A bowed string instrument: players on its strings, each with a bow,
 /// into its one body. Mono; nothing allocates after [`Bowed::new`].
 #[derive(Clone)]
@@ -999,9 +785,6 @@ pub struct Bowed {
     patch: Patch,
     hand: Hand,
     players: Vec<Player>,
-    /// Its open strings as the bridge pulls them (none: a patch with no
-    /// sympathy).
-    free: Sympathy,
     body: Vec<(Biquad, f32)>,
     top: Biquad,
     clock: u64,
@@ -1016,12 +799,6 @@ pub struct Bowed {
     /// The next stroke is a down-bow.
     down: bool,
     jitter: White,
-    /// How the strokes begun from now on start ([`Bowed::onset`]), and
-    /// how fast the finger rocks their notes ([`Bowed::rock`]), and the
-    /// string they are played on ([`Bowed::on_string`]).
-    onset: f32,
-    rock: f32,
-    asked: Option<usize>,
 }
 
 impl Bowed {
@@ -1034,7 +811,6 @@ impl Bowed {
         let players = (0..PLAYERS as u32)
             .map(|i| Player::new(rate, lowest, seed ^ (i * 7919 + 13)))
             .collect();
-        let free = Sympathy::new(rate, &patch);
         // The box's modes go down with its size; the bridge's hill by
         // less (a bigger bridge is not as much heavier as the box is
         // longer).
@@ -1067,7 +843,6 @@ impl Bowed {
                 rest: (0.03 * rate) as u64,
             },
             players,
-            free,
             body,
             top: Biquad::lowpass(rate, 1.8 * hill, 0.7),
             clock: 0,
@@ -1076,45 +851,7 @@ impl Bowed {
             still: true,
             down: true,
             jitter,
-            onset: 1.0,
-            rock: 1.0,
-            asked: None,
         }
-    }
-
-    /// The string every note begun from now on is played on (lowest 0),
-    /// where the note is on that string: its open pitch (an open string:
-    /// no finger, no vibrato, ringing on as an open string does) to two
-    /// octaves over. None, or a note that is not on it: the highest string
-    /// under the note, stopped, as ever.
-    pub fn on_string(&mut self, string: Option<usize>) {
-        self.asked = string;
-    }
-
-    /// How fast the finger rocks every note begun from now on, against the
-    /// player's own vibrato (1): half as fast to twice. A note slurred on
-    /// from one that is rocking comes to its speed as a hand does, not at
-    /// once. What is no number is the player's own.
-    pub fn rock(&mut self, times: f32) {
-        self.rock = if times.is_finite() {
-            times.clamp(0.5, 2.0)
-        } else {
-            1.0
-        };
-    }
-
-    /// How every stroke begun from now on starts, against a plain one (1):
-    /// under 1 the bow is laid on and gathers its speed and its weight that
-    /// many times as slowly (a quarter: four times), over 1 it comes up to
-    /// its speed that many times as fast and bites as it starts. A quarter
-    /// to four; what is no number is a plain start. A slurred note has no
-    /// start of its own, and a pluck none of a bow's.
-    pub fn onset(&mut self, start: f32) {
-        self.onset = if start.is_finite() {
-            start.clamp(0.25, 4.0)
-        } else {
-            1.0
-        };
     }
 
     pub fn patch(&self) -> &Patch {
@@ -1218,7 +955,7 @@ impl Bowed {
         let vel = crate::unit(vel);
         let patch = self.patch;
         let hand = self.hand;
-        let (string, open) = patch.string_for(hz, self.asked);
+        let (string, open) = patch.string(hz);
         let shaken = bowing == Bowing::Tremolo && gesture as f32 > 2.0 * hand.rate / TREMOLO;
         // (The arm's own tremolo starts the string at every stroke, and a
         // string starts cleanly, its fundamental first, under a bow that
@@ -1249,12 +986,6 @@ impl Bowed {
             None => -1.0,
         };
         self.down = direction < 0.0;
-        // (An open string that was asked for is left ringing: a slur from
-        // it is the bow crossing to another string, already moving, and
-        // that string is another player's.)
-        let from = slurred.and_then(|s| self.players.get(s.0));
-        let crossing = from.filter(|p| p.free).map(|p| p.v.abs());
-        let slurred = slurred.filter(|_| crossing.is_none());
         let (j1, j2, j3) = (
             self.jitter.sample(),
             self.jitter.sample(),
@@ -1285,9 +1016,7 @@ impl Bowed {
         (p.tag, p.base) = (tag, hz);
         p.note = hz;
         p.open = open;
-        p.rings = patch.rings.clamp(0.05, 4.0);
         let stopped = hz > open * 1.01;
-        p.free = self.asked.is_some() && !stopped;
         p.ring = if stopped { Ring::Stopped } else { Ring::Open };
         // A heavier string is a duller one; a longer one carries more
         // harmonics (its corner is no wider, on more string).
@@ -1300,18 +1029,8 @@ impl Bowed {
         // tenths more at the hardest, a third fewer at a quarter; never
         // a corner under 700 Hz, where a string would not speak.)
         let grips = 0.3 + 1.4 * vel;
-        let edge = patch.edge.clamp(0.5, 4.0);
-        let dull = patch.dull.clamp(0.3, 1.0).powi(3 - string as i32);
-        let harmonics = grips.powf(edge) * patch.bright * dull / size.powf(0.25);
+        let harmonics = grips * patch.bright * 0.92f32.powi(3 - string as i32) / size.powf(0.25);
         p.harmonics = harmonics.max(700.0 / hz);
-        // (Over 1: what reaches the bridge is rounded where the stroke's
-        // corner is, four times as far up as the loop's own losses sit.)
-        let corner = 4.0 * harmonics * hz;
-        p.round = if edge > 1.0 && corner < 0.45 * rate {
-            1.0 - (-TAU * corner / rate).exp()
-        } else {
-            1.0
-        };
         // Where the bow (or the plucking finger) is: nearer the bridge
         // as the finger comes up the string, so it stays a like share of
         // what sounds.
@@ -1336,7 +1055,7 @@ impl Bowed {
         } else {
             0.0
         };
-        p.vib.rate_to = hand.vib_rate * (1.0 + NOTE_RATE * j1) * self.rock;
+        p.vib.rate_to = hand.vib_rate * (1.0 + NOTE_RATE * j1);
         if slurred.is_some() && p.vib.depth > 1e-3 && gesture >= u64::from(hand.wait) {
             p.vib.wait = 0;
         } else {
@@ -1352,15 +1071,7 @@ impl Bowed {
         let press = (pressed * press).min(most);
         // (A low string takes its time: five periods at the least.)
         let start = (0.07 - 0.04 * vel).max(5.0 / hz);
-        // (A stroke slurred on, or the arm's own tremolo, starts as it
-        // always did: the onset is a new drawn stroke's.)
-        let joined = slurred.is_some() || crossing.is_some();
-        let onset = if joined || !sung { 1.0 } else { self.onset };
-        // (However hard it starts, a string takes its five periods; and a
-        // slow bow bitten hard only scrapes: the bite is the bow's speed's.)
-        p.draw = coef(rate, (gentle * start / onset).max((5.0 / hz).min(start)));
-        p.bite = ONSET_BITE * (onset - 1.0).max(0.0) * vel;
-        p.weigh = if onset < 1.0 { 2.0 * p.draw } else { 1.0 };
+        p.draw = coef(rate, gentle * start);
         p.turn = coef(rate, (TURN_PERIODS / hz).max(0.005));
         // Near the bridge a slower bow is as loud; over the fingerboard
         // it takes a faster one.
@@ -1405,8 +1116,6 @@ impl Bowed {
             p.v = 0.0;
             p.k = 0.0;
             p.pluck(rate, speed / share);
-        } else if let Some(moving) = crossing {
-            p.v = direction * moving.min(speed);
         } else if age > 0 && slurred.is_none() {
             // (Entered late: the bow already drawing at its force, the
             // finger on the note, the vibrato as wide as it has grown.)
@@ -1486,7 +1195,6 @@ impl Bowed {
             p.ring = Ring::Damped;
             p.tune(rate);
         }
-        self.free.still();
     }
 
     /// How loud the strings are now.
@@ -1501,20 +1209,12 @@ impl Bowed {
         for p in self.players.iter_mut().filter(|p| p.sounds()) {
             bridge += p.run(&hand);
         }
-        let mut pulled = 0.0;
-        for f in &mut self.free.strings {
-            let played = (self.players.iter()).any(|p| p.hold > 0 && same_note(p.open, f.open));
-            if bridge != 0.0 || f.rings() {
-                pulled += f.run(bridge, played);
-            }
-        }
-        bridge + pulled
+        bridge
     }
 
     /// One sample.
     pub fn run(&mut self) -> f32 {
-        let sounding =
-            self.players.iter().any(Player::sounds) || self.free.rings();
+        let sounding = self.players.iter().any(Player::sounds);
         let bridge = self.strings();
         if sounding {
             (self.quiet, self.still) = (0, false);
@@ -1538,21 +1238,10 @@ impl Bowed {
         self.patch.gain * self.top.run(out)
     }
 }
-crate::restore_fields!(Free {
-    line,
-    open,
-    reach,
-    a,
-    lp,
-    loss,
-    take,
-    follow
-});
 crate::restore_fields!(Bowed {
     patch,
     hand,
     players,
-    free,
     body,
     top,
     clock,
@@ -1560,10 +1249,7 @@ crate::restore_fields!(Bowed {
     quiet,
     still,
     down,
-    jitter,
-    onset,
-    rock,
-    asked
+    jitter
 });
 crate::restore_fields!(Player {
     tag,
@@ -1583,8 +1269,6 @@ crate::restore_fields!(Player {
     note,
     open,
     ring,
-    rings,
-    free,
     glide,
     glide_left,
     vib,
@@ -1609,11 +1293,7 @@ crate::restore_fields!(Player {
     follow,
     age,
     press,
-    deep,
-    bite,
-    weigh,
-    round,
-    rounded
+    deep
 });
 crate::restore_copy!(Patch);
 crate::restore_copy!(Hand);

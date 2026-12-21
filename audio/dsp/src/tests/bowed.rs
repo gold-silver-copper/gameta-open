@@ -377,54 +377,6 @@ fn the_finger_rocks_a_held_stopped_note_a_fifth_of_a_semitone_each_way() {
     assert!(held.iter().all(|c| c.abs() < 12.0), "{held:?}");
 }
 
-/// How fast the finger rocks is the player's to ask ([`Bowed::rock`]): on
-/// every size a note asked for half the speed crosses its pitch about half
-/// as often as the player's own vibrato does, as wide as ever; on the
-/// violin one asked for half as fast again crosses it a quarter more often
-/// and more. A speed of 1 is the note as it always was, as is one that is
-/// no number, sample for sample.
-#[test]
-fn the_finger_rocks_as_fast_as_it_is_asked() {
-    let n = (2.0 * R) as usize;
-    for (name, patch) in FAMILY {
-        let at = hz(patch.range().0 + 14.0);
-        let held = |speed: Option<f32>| {
-            let mut strings = Bowed::new(R, patch, 7);
-            if let Some(speed) = speed {
-                strings.rock(speed);
-            }
-            strings.play(Bowing::Long, at, 0.6, n as u64, None);
-            take(n, || strings.strings())
-        };
-        // How often it crosses the middle of its swing in its second
-        // second, and how wide the swing is (cents).
-        let rocks = |x: &[f32]| {
-            let later = pitches(span(x, 1.0, 2.0), at);
-            let over = later.iter().fold(f32::MIN, |a, b| a.max(*b));
-            let under = later.iter().fold(f32::MAX, |a, b| a.min(*b));
-            let middle = 0.5 * (over + under);
-            let crossed = |p: &[f32]| (p[0] > middle) != (p[1] > middle);
-            (later.windows(2).filter(|p| crossed(p)).count() as f32, over - under)
-        };
-        let plain = held(None);
-        assert_eq!(held(Some(1.0)), plain, "{name}: a speed of 1");
-        assert_eq!(held(Some(f32::NAN)), plain, "{name}: a speed of no number");
-        let ((own, wide), (slow, as_wide)) = (rocks(&plain), rocks(&held(Some(0.5))));
-        assert!(
-            slow > 0.35 * own && slow < 0.7 * own,
-            "{name}: {slow} crossings at half speed, {own} at its own"
-        );
-        assert!(
-            as_wide > 0.7 * wide && as_wide < 1.4 * wide,
-            "{name}: {as_wide} cents wide at half speed, {wide} at its own"
-        );
-        if name == "violin" {
-            let (fast, _) = rocks(&held(Some(1.5)));
-            assert!(fast > 1.25 * own, "{name}: {fast} crossings at 1.5, {own} at 1");
-        }
-    }
-}
-
 /// Louder is brighter: a stroke of velocity 1 is drawn faster, pressed
 /// harder and nearer the bridge than one of a quarter, and the middle of
 /// its power, as the body gives it to the air, lies a sixth and more
@@ -939,195 +891,30 @@ fn a_slur_takes_a_held_note_over_by_any_step_onto_any_string() {
     }
 }
 
-/// How a drawn stroke starts is the player's ([`Bowed::onset`]): on every
-/// size, the gentler it is asked to start the later the string is at half
-/// its level (laid on, a quarter: later than a half, later than a plain
-/// stroke; bitten, twice: no later than plain). A plain onset is the stroke
-/// as it always was, as is one that is no number, sample for sample; and a
-/// slurred note, which has no start of its own, is the same whatever onset
-/// is asked.
-#[test]
-fn a_stroke_starts_as_gently_or_as_hard_as_it_is_asked() {
-    let n = (1.0 * R) as usize;
-    for (name, patch) in FAMILY {
-        let at = hz(patch.range().0 + 14.0);
-        let stroke = |onset: Option<f32>| {
-            let mut strings = Bowed::new(R, still(patch), 7);
-            if let Some(onset) = onset {
-                strings.onset(onset);
-            }
-            strings.play(Bowing::Long, at, 0.7, n as u64, None);
-            take(n, || strings.strings())
-        };
-        // The seconds before a 5 ms window of it is at half its level.
-        let speaks = |x: &[f32]| {
-            let steady = rms(span(x, 0.5, 0.9));
-            let window = (0.005 * R) as usize;
-            let first = x.chunks(window).position(|w| rms(w) > 0.5 * steady);
-            first.unwrap_or(usize::MAX / window) as f32 * 0.005
-        };
-        let plain = stroke(None);
-        assert_eq!(stroke(Some(1.0)), plain, "{name}: an onset of 1");
-        assert_eq!(stroke(Some(f32::NAN)), plain, "{name}: an onset of no number");
-        let [laid, soft, hard] = [0.25, 0.5, 2.0].map(|o| speaks(&stroke(Some(o))));
-        let own = speaks(&plain);
-        assert!(
-            laid > soft && soft > own && own >= hard,
-            "{name}: at half level after {laid} (0.25), {soft} (0.5), {own} (1), {hard} (2) s"
-        );
-        assert!(laid > 2.0 * own, "{name}: laid on {laid} s, plain {own} s");
-        let slurred = |onset: f32| {
-            let mut strings = Bowed::new(R, still(patch), 7);
-            strings.play(Bowing::Long, at, 0.7, n as u64, None);
-            let mut x = take(n / 2, || strings.strings());
-            strings.onset(onset);
-            strings.slur(at * 1.5, 0.7, (n as u64, 0), None);
-            x.extend(take(n / 2, || strings.strings()));
-            x
-        };
-        assert_eq!(slurred(4.0), slurred(1.0), "{name}: a slur's onset");
-    }
-}
-
-/// The open strings nobody plays ring with what is played, where a patch
-/// says so: on every size, half a second after a note an octave over the
-/// third string is let go (played on the top string, so the third is free),
-/// that string's partial is still there, four times and more what a patch
-/// with no sympathy leaves; after the note a semitone higher, which shares
-/// no partial with it, a quarter of that at the most. Alone
-/// ([`BowedSympathy`]), a string pulled at its own pitch never rings past
-/// the patch's share of what pulls it, rings on when the pull stops, dying
-/// away, and hardly answers a pull a tritone off; with nothing pulling it,
-/// it gives nothing.
-#[test]
-fn the_open_strings_ring_with_a_note_that_shares_a_partial() {
-    for (name, patch) in FAMILY {
-        let open = patch.strings[2];
-        let rings = BowedPatch {
-            sympathy: 0.2,
-            ..still(patch)
-        };
-        // What is left at the free string's octave after a note is let go.
-        let left = |patch: BowedPatch, note: f32| {
-            let mut strings = Bowed::new(R, patch, 7);
-            strings.play(Bowing::Long, hz(note), 0.7, (0.5 * R) as u64, None);
-            let x = take((1.6 * R) as usize, || strings.run());
-            tone(span(&x, 1.0, 1.5), R, hz(open + 12.0))
-        };
-        let (rung, dry) = (left(rings, open + 12.0), left(still(patch), open + 12.0));
-        assert!(rung > 4.0 * dry, "{name}: {rung} left ringing, {dry} without");
-        let other = left(rings, open + 13.0);
-        assert!(other < 0.25 * rung, "{name}: {other} after a semitone off, {rung} on");
-
-        let at = hz(open);
-        let pulled = |freq: f32| {
-            let mut free = BowedSympathy::new(R, &rings);
-            let mut phase = 0.0f32;
-            let mut x = take((2.0 * R) as usize, || {
-                phase = (phase + freq / R).fract();
-                free.run((std::f32::consts::TAU * phase).sin())
-            });
-            x.extend(take((1.5 * R) as usize, || free.run(0.0)));
-            x
-        };
-        let x = pulled(at);
-        let most = peak(span(&x, 0.0, 2.0));
-        assert!(most < 1.2 * rings.sympathy, "{name}: rings {most} of its pull");
-        let (soon, late) = (rms(span(&x, 2.0, 2.2)), rms(span(&x, 3.2, 3.4)));
-        assert!(soon > 0.02 && late < soon && late > 0.0, "{name}: {soon} then {late}");
-        let off = rms(span(&pulled(at * std::f32::consts::SQRT_2), 2.0, 2.2));
-        assert!(off < 0.2 * soon, "{name}: {off} a tritone off, {soon} on");
-        let mut free = BowedSympathy::new(R, &rings);
-        assert!(take(1000, || free.run(0.0)).iter().all(|v| *v == 0.0), "{name}");
-        let mut none = BowedSympathy::new(R, &patch);
-        assert!(take(1000, || none.run(1.0)).iter().all(|v| *v == 0.0), "{name}");
-    }
-}
-
-/// A string sounds one note, and a player may say which string
-/// ([`Bowed::on_string`]). On every size: an open string that is asked for
-/// rings on when its bow has gone, three times and more what the same
-/// pitch leaves stopped on the string below; what still rings on a string
+/// A string sounds one note. On every size: what still rings on a string
 /// stops when the next note is played on that string, and goes on when the
-/// next is played on another; and a note that is not on the string asked
-/// for is played as ever, sample for sample.
+/// next is played on another.
 #[test]
-fn a_string_sounds_one_note_and_an_open_string_asked_for_rings_on() {
+fn a_string_sounds_one_note() {
     for (name, patch) in FAMILY {
         let patch = still(patch);
         let open = patch.strings[2];
-        let left = |asked: Option<usize>| {
-            let mut strings = Bowed::new(R, patch, 7);
-            strings.on_string(asked);
-            strings.play(Bowing::Long, hz(open), 0.7, (0.5 * R) as u64, None);
-            let x = take((1.4 * R) as usize, || strings.strings());
-            rms(span(&x, 1.0, 1.4))
-        };
-        let (rings, stops) = (left(Some(2)), left(None));
-        assert!(rings > 3.0 * stops, "{name}: {rings} open, {stops} stopped");
-
-        // A note on the third string, let go; then the same next note
-        // either on that string or (as ever) on the one above: what is left
+        // A note on the third string, let go; then a next note as far
+        // from it either on that string or on the one below: what is left
         // of the first.
-        let (first, next) = (open + 3.0, open + 9.0);
-        let after = |asked: Option<usize>| {
+        let first = open + 2.0;
+        let after = |next: f32| {
             let mut strings = Bowed::new(R, patch, 7);
             strings.play(Bowing::Long, hz(first), 0.7, (0.3 * R) as u64, None);
             let mut x = take((0.4 * R) as usize, || strings.strings());
-            strings.on_string(asked);
             // (Softly: what is heard at the first note's pitch is then
             // what is left of the first, not the edge of the next.)
             strings.play(Bowing::Long, hz(next), 0.1, (0.5 * R) as u64, None);
             x.extend(take((0.5 * R) as usize, || strings.strings()));
             tone(span(&x, 0.5, 0.8), R, hz(first))
         };
-        let (same, other) = (after(Some(2)), after(None));
+        let (same, other) = (after(open + 5.0), after(open - 1.0));
         assert!(same < 0.5 * other, "{name}: {same} left under its own string's next note, {other} under another's");
-
-        let plays = |asked: Option<usize>| {
-            let mut strings = Bowed::new(R, patch, 7);
-            strings.on_string(asked);
-            strings.play(Bowing::Long, hz(open + 3.0), 0.7, (0.3 * R) as u64, None);
-            take((0.4 * R) as usize, || strings.strings())
-        };
-        assert_eq!(plays(Some(3)), plays(None), "{name}: a string the note is not on");
-    }
-}
-
-/// How bright a stroke is follows the patch: on every size, with the edge
-/// up ([`BowedPatch::edge`]) a hard stroke is brighter against a soft one
-/// than the model's own makes it, by a fifth and more (what is over the
-/// note's eighth harmonic, as the body gives it); with each lower string duller
-/// ([`BowedPatch::dull`]) a note on the lowest string loses of its top; and
-/// a stopped string let go rings less long where the patch says a hand
-/// moves on ([`BowedPatch::rings`]).
-#[test]
-fn a_patch_says_how_bright_hard_strokes_and_how_dull_low_strings_are() {
-    for (name, patch) in FAMILY {
-        let patch = still(patch);
-        let at = patch.range().0 + 16.0;
-        let top = |patch: BowedPatch, at: f32, vel: f32| {
-            let (_, air) = note(patch, Bowing::Long, at, vel, 1.0, 1.0);
-            share_above(span(&air, 0.4, 0.9), 8.0 * hz(at))
-        };
-        let gap = |edge: f32| {
-            let patch = BowedPatch { edge, ..patch };
-            top(patch, at, 0.9) / top(patch, at, 0.25).max(1e-12)
-        };
-        let (own, edged) = (gap(1.0), gap(2.5));
-        assert!(edged > 1.2 * own, "{name}: hard over soft {edged} with the edge up, {own} without");
-
-        let low = patch.range().0 + 3.0;
-        let dulled = |dull: f32| top(BowedPatch { dull, edge: 2.0, ..patch }, low, 0.7);
-        let (alike, apart) = (dulled(0.92), dulled(0.6));
-        assert!(apart < 0.9 * alike, "{name}: the lowest string's top {apart} duller, {alike} alike");
-
-        let rung = |rings: f32| {
-            let (bridge, _) = note(BowedPatch { rings, ..patch }, Bowing::Long, at, 0.7, 0.4, 1.0);
-            rms(span(&bridge, 0.6, 0.9))
-        };
-        let (long, short) = (rung(1.0), rung(0.3));
-        assert!(short < 0.5 * long, "{name}: {short} left with a hand moving on, {long} with it down");
     }
 }
 
