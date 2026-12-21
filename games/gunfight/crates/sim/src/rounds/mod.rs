@@ -958,6 +958,9 @@ mod tests {
         assert!(!w_dry.rounds.is_empty(), "9x19 must penetrate thin drywall");
         assert!(dry_lost >= 3, "drywall shot must knock a clear hole (lost {dry_lost})");
 
+        let above = (Vec3::new(1.5, 0., 1.75), Vec3::new(4.5, 0., 1.75));
+        assert!(!crate::sight::clear(&w_dry, above, &[]), "drywall above a single shot");
+
         let (mut w_wood, s_wood) = build_wall_world(&content, "wood", 2, 80);
         let wood_before = count_wall_voxels(&w_wood);
         fire_round(&mut w_wood, s_wood, a9, 360.0, Vec3::new(1.0, 0.0, 1.25), Vec3::X, 2);
@@ -1055,7 +1058,7 @@ mod tests {
     }
 
     #[test]
-    fn breach_opens_sight_rubble_and_bounded_overhang_without_collapsing_wall() {
+    fn tight_burst_opens_sight_but_leaves_the_wall_above() {
         let content = test_content();
         let a762 = ammo_for(&content, "7.62x51");
         let (mut world, shooter) = build_wall_world(&content, "brick", 5, 80);
@@ -1065,21 +1068,10 @@ mod tests {
         assert!(!crate::sight::clear(&world, (left, right), &[]), "intact brick wall blocks sight");
 
         // Fire a tight 6-round 7.62x51 burst into the center of the 2.5 m tall brick wall.
-        let mut max_broke_voxels = 0u32;
         for i in 0..6u32 {
             let dy = (i as f32 - 2.5) * 0.022;
             fire_round(&mut world, shooter, a762, 830.0, Vec3::new(1.0, dy, 1.25), Vec3::X, 40 + i);
-            for ev in &world.events {
-                if let Event::Broke { voxels, .. } = *ev {
-                    max_broke_voxels = max_broke_voxels.max(voxels);
-                }
-            }
         }
-        assert!(
-            max_broke_voxels >= 20,
-            "structural overhang collapse must emit a heavy Event::Broke for collapse audio/dust (max={max_broke_voxels})"
-        );
-
         assert!(
             crate::sight::clear(&world, (left, right), &[]),
             "breached brick wall must open real sight::clear LOS"
@@ -1089,15 +1081,13 @@ mod tests {
             "masonry breach must record persistent floor rubble marks"
         );
 
-        // Overhead-visible top cap (z = 79) directly above the breach is fractured open...
         let still = world.physics.object(Owner::Still).expect("still");
-        let top_breached = (-3..=3).any(|y| {
-            (96..101).all(|x| still.get(IVec3::new(x, y, 79)).is_none())
-        });
-        assert!(
-            top_breached,
-            "through-breach in brick must fracture overhanging top cap for overhead readability"
-        );
+        for z in [56, 79] {
+            assert!((-2..=2).all(|y| (96..101).all(|x| still.get(IVec3::new(x, y, z)).is_some())),
+                "a bullet hole must not cut a slot to the skyline");
+        }
+        let up = Vec3::Z * 0.5;
+        assert!(!crate::sight::clear(&world, (left + up, right + up), &[]));
         // ...while intact wings 1.0 m away (y = +/-32) remain standing (no runaway collapse).
         for wing_y in [-32, 32] {
             assert!(
