@@ -1712,6 +1712,92 @@ fn a_dry_song_keeps_its_mix_stages_and_dry_twins() {
     assert!(off < 1e-5, "the dry bus is not its twin: {off}");
 }
 
+#[test]
+fn the_desk_patches_an_insert_between_width_and_the_shared_fader() {
+    use crate::desk::{Bus, Desk, Space, Track};
+    use song::resolved::Target;
+
+    let mut s = SongBuilder::new(map());
+    let source = s.add(Hiss);
+    let desk = Desk::new(&mut s, Space::default());
+    let track = Track {
+        room: Some(-10.0),
+        echo: Some(-12.0),
+        ..Track::LOW
+    };
+    let drive = s.add(StereoDrive::new());
+    let cut = s.add(HighPass::new());
+    s.chain(drive.pair(), cut);
+    let insert = desk.strip(
+        &mut s,
+        source.pair(),
+        track,
+        Some((drive.pair(), cut.pair())),
+    );
+    let plain = desk.track(&mut s, source.pair(), track);
+    let song = s.build().unwrap();
+    let graph = song.graph();
+    let index = |id| graph.nodes.iter().position(|n| n.id == id).unwrap();
+    let linked = |from, to| {
+        let from = index(from);
+        for channel in 0..2 {
+            assert!(graph.ins[index(to)].iter().any(|edge| {
+                edge.from as usize == from
+                    && edge.into == Target::Input(channel)
+                    && edge.buf == graph.nodes[from].shape.audio_in + channel
+            }));
+        }
+    };
+    let width = insert.mono().unwrap().id();
+    let fader = insert.fader().id();
+    linked(source.id(), width);
+    linked(width, drive.id());
+    linked(drive.id(), cut.id());
+    linked(cut.id(), fader);
+    linked(fader, desk.bus().id());
+    linked(fader, insert.send(Bus::Room).unwrap().id());
+    linked(fader, insert.send(Bus::Echo).unwrap().id());
+    linked(plain.mono().unwrap().id(), plain.fader().id());
+    assert!(plain.duck().is_none() && insert.duck().is_none());
+}
+
+#[test]
+fn the_pumped_recipe_keeps_its_typed_ducker_and_onset_route() {
+    use crate::desk::{Desk, Pump, Space, Track};
+
+    let mut s = SongBuilder::new(map());
+    let kick = s.add(Tone {
+        hz: 45.0,
+        always: false,
+    });
+    let source = s.add(Hiss);
+    let desk = Desk::new(&mut s, Space::default());
+    let strip = desk.pumped(
+        &mut s,
+        source.pair(),
+        Track::LOW,
+        Pump {
+            by: kick,
+            when: |hit| hit.0 > 0.5,
+            depth: 0.6,
+            release: 0.12,
+        },
+    );
+    let duck = strip.duck().unwrap();
+    let song = s.build().unwrap();
+    let graph = song.graph();
+    let index = |id| graph.nodes.iter().position(|n| n.id == id).unwrap();
+    let input_is = |to, from| {
+        let inputs = &graph.ins[index(to)];
+        inputs.len() == 2 && inputs.iter().all(|edge| edge.from as usize == index(from))
+    };
+    assert!(input_is(duck.id(), strip.mono().unwrap().id()));
+    assert!(input_is(strip.fader().id(), duck.id()));
+    let onsets = &graph.onsets[index(kick.id())];
+    assert_eq!(onsets.len(), 1);
+    assert_eq!(onsets[0].to as usize, index(duck.id()));
+}
+
 /// C1. An effect muted in a dry song (it sits on a cycle) drives nothing:
 /// a modulation edge from it into a mix stage's gain is gone with it, so the
 /// dry song is the dry song of the same graph without that edge.
