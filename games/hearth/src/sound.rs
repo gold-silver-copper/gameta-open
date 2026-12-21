@@ -61,7 +61,7 @@ impl Source for Ridge {
         }
         self.step_env = self.step_env.max(self.step.take());
         self.shot_env = self.shot_env.max(self.shot.take());
-        for pair in out.chunks_exact_mut(2) {
+        for pair in out.as_chunks_mut::<2>().0 {
             self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
             let n = (self.seed >> 8) as f32 / 8388608. - 1.;
             self.low += 0.083 * (n - self.low);

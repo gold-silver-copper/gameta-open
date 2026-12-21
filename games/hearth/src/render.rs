@@ -39,7 +39,11 @@ impl Draw {
             usage: w::BufferUsages::UNIFORM | w::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let targets = [Some(surface.format().into())];
+        let targets = [Some(w::ColorTargetState {
+            format: surface.format(),
+            blend: Some(w::BlendState::ALPHA_BLENDING),
+            write_mask: w::ColorWrites::ALL,
+        })];
         let passes = [true, false].map(|sun| {
             let pipe = dev.create_render_pipeline(&w::RenderPipelineDescriptor {
                 label: None,
@@ -128,7 +132,9 @@ impl Draw {
             return Ok(());
         };
         let [width, height] = self.surface.size().map(|x| x as f32);
-        let mesh = g.mesh();
+        let mut mesh = g.mesh();
+        let opaque = mesh.0.len() as u32;
+        mesh.glass(&g.house);
         let objects = upload(gpu, &mesh);
         let eye = g.eye;
         let sun = vec3(-0.62, 0.69, 0.36).normalize();
@@ -175,7 +181,10 @@ impl Draw {
             });
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, group, &[]);
-            for (b, n) in [(&self.land, self.count), (&objects, mesh.0.len() as u32)] {
+            for (b, n) in [
+                (&self.land, self.count),
+                (&objects, if sun { opaque } else { mesh.0.len() as u32 }),
+            ] {
                 pass.set_vertex_buffer(0, b.slice(..));
                 pass.draw(0..n, 0..1);
             }

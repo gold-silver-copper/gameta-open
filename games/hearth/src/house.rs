@@ -97,13 +97,23 @@ pub struct House {
 impl House {
     pub fn door(&mut self) {
         self.open = !self.open;
-        self.blocks.retain(|b| b.kind != Kind::Door);
-        let (c, s) = if self.open {
-            (vec3(-0.66, 1.1, 3.68), vec3(0.08, 2.2, 1.36))
-        } else {
-            (vec3(0., 1.1, 3.), vec3(1.36, 2.2, 0.08))
+        // Rotate each surviving solid about the jamb. A perforated door
+        // stays perforated after being opened, without resampling the cuts.
+        let hinge = vec3(-0.68, 0., 3.);
+        let turn = |p: Vec3| {
+            let v = p - hinge;
+            hinge
+                + if self.open {
+                    vec3(-v.z, v.y, v.x)
+                } else {
+                    vec3(v.z, v.y, -v.x)
+                }
         };
-        self.blocks.push(Block::new(c, s, TEAL, Kind::Door));
+        for part in self.blocks.iter_mut().filter(|b| b.kind == Kind::Door) {
+            let (a, b) = (turn(part.lo), turn(part.hi));
+            part.lo = a.min(b);
+            part.hi = a.max(b);
+        }
     }
     pub fn cut(&mut self, p: Vec3, d: Vec3) -> bool {
         let Some((t, b)) = self
@@ -114,7 +124,7 @@ impl House {
         else {
             return false;
         };
-        if matches!(b.kind, Kind::Fixed | Kind::Door | Kind::Awning) {
+        if matches!(b.kind, Kind::Fixed | Kind::Awning) {
             return false;
         }
         let axis = if b.kind == Kind::Post {
@@ -136,7 +146,7 @@ impl House {
         for part in self.blocks.drain(..) {
             match part.kind {
                 Kind::Glass if part.hit(p, d) == Some(t) => (),
-                Kind::Wall | Kind::Post => part.subtract(cut, &mut next),
+                Kind::Wall | Kind::Post | Kind::Door => part.subtract(cut, &mut next),
                 _ => next.push(part),
             }
         }
@@ -162,15 +172,12 @@ impl House {
     }
     pub fn build() -> Self {
         use Kind::*;
-        let mut h = Self {
-            open: true,
-            ..Self::default()
-        };
-        h.door();
+        let mut h = Self::default();
         let mut put = |x, y, z, w, height, depth, c, k| {
             h.blocks
                 .push(Block::new(vec3(x, y, z), vec3(w, height, depth), c, k))
         };
+        put(0., 1.1, 3., 1.36, 2.2, 0.08, TEAL, Door);
         // Opposite flights: cellar stair to the left, loft to the right.
         for (level, side) in [(0., -1.), (3., 1.)] {
             put(-side * 0.7, level - 0.1, 0., 6.6, 0.2, 6., PINE, Fixed);
@@ -228,6 +235,15 @@ impl House {
                 }
                 if front {
                     put(0., 2.6, z, 1.4, 0.8, 0.18, wall, Wall);
+                } else if z > 0. {
+                    // The signal must be visible from the road, through the loft pane.
+                    put(0., 3.425, z, 1.4, 0.85, 0.18, wall, Wall);
+                    put(0., 3.88, 2.8, 1.52, 0.06, 0.7, OAK, Fixed);
+                    put(0., 4.58, z, 1.4, 1.34, 0.025, 0x8da09e, Glass);
+                    put(0., 5.625, z, 1.4, 0.75, 0.18, wall, Wall);
+                    for x in [-0.7, 0.7] {
+                        put(x, 4.58, z, 0.09, 1.44, 0.26, TEAL, Fixed);
+                    }
                 } else {
                     put(0., y + 1.5, z, 1.4, 3., 0.18, wall, Wall);
                 }
@@ -315,6 +331,23 @@ mod tests {
         assert!(!blocked(p));
         assert!(blocked(p + Vec3::Y * 0.2));
         assert!(blocked(p - Vec3::Y * 0.2));
+    }
+    #[test]
+    fn cuts_move_with_the_door() {
+        let mut h = House::build();
+        let p = vec3(0.25, 1.1, 5.);
+        assert!(h.cut(p, Vec3::NEG_Z));
+        let obstructed = |h: &House, from, d| {
+            h.blocks
+                .iter()
+                .any(|b| b.kind == Kind::Door && b.hit(from, d).is_some())
+        };
+        h.door();
+        let from = vec3(0., 1.1, 3.93);
+        assert!(!obstructed(&h, from, Vec3::NEG_X));
+        assert!(obstructed(&h, from + Vec3::Y * 0.25, Vec3::NEG_X));
+        h.door();
+        assert!(!obstructed(&h, p, Vec3::NEG_Z));
     }
     #[test]
     fn both_posts_must_be_cut() {

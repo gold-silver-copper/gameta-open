@@ -182,6 +182,19 @@ impl Mesh {
             }
         }
     }
+    // One transparent surface per surviving pane, after the opaque draw.
+    pub fn glass(&mut self, h: &House) {
+        for b in h.blocks.iter().filter(|b| b.kind == Kind::Glass) {
+            let z = b.centre().z;
+            self.quad(
+                vec3(b.lo.x, b.lo.y, z),
+                vec3(b.hi.x, b.lo.y, z),
+                vec3(b.hi.x, b.hi.y, z),
+                vec3(b.lo.x, b.hi.y, z),
+                b.colour,
+            );
+        }
+    }
     pub fn person(&mut self, r: &RigDef, stand: &Stand, coat: bool, own: bool) {
         use Part::*;
         let rig = pose(r, stand);
