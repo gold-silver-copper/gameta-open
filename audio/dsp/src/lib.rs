@@ -19,6 +19,7 @@ pub mod dynamics;
 pub mod env;
 pub mod filter;
 pub mod gate;
+pub mod growl;
 pub mod guitar;
 pub mod instrument;
 pub mod kitbody;
