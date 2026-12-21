@@ -25,9 +25,9 @@
 use crate::weather::story::{self, ASHORE, CITY, END, EYE, FLASHES, IAN, JET, LANDFALL, OUTRO, RAIN, SILENCE, TRADES, WHOLE};
 use engine::clock::{Tempo, TempoMap};
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, stroke};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 
 const SONG_BPM: f32 = 60.0;
 const SONG_BARS: f64 = END / 4.0;

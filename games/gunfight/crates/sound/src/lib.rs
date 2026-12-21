@@ -5,7 +5,7 @@
 //! absorption cutoff, frequency-dependent mass-law wall transmission cutoff,
 //! muzzle directivity, stereo panning, speed-of-sound delay, and room sends)
 //! pushed over a lock-free `rtrb` ring buffer into [`engine::AcousticEngine`],
-//! which runs inside `play::Out` with zero audio-thread allocations.
+//! which runs inside `synth::play::Out` with zero audio-thread allocations.
 
 #![deny(clippy::or_fun_call)]
 
@@ -22,7 +22,7 @@ use glam::Vec3;
 use gunfight_sim::{
     BreakKind, Event, LampKind, World, calendar, event::break_kind, hearing::{self, step_surface},
 };
-use play::Out;
+use synth::play::Out;
 use rtrb::{Producer, RingBuffer};
 
 use crate::{
@@ -58,7 +58,7 @@ pub struct Sound {
     bank: Arc<Bank>,
     tx: RefCell<Producer<EngineCmd>>,
     knobs: AmbienceKnobs,
-    _engine: Option<play::Sound>,
+    _engine: Option<synth::play::Sound>,
     probe_step: Cell<u64>,
     enclosed: Cell<f32>,
     ring_level: Cell<f32>,
@@ -89,12 +89,12 @@ impl Sound {
         if !active {
             eprintln!("sound: silent (GAMETA_MUTE, or no output device)");
         }
-        let bank = Arc::new(Bank::new(play::SR));
+        let bank = Arc::new(Bank::new(synth::play::SR));
         let (tx, rx) = RingBuffer::new(CMD_RING);
         let knobs = AmbienceKnobs::new();
         let engine = active.then(|| {
             out.add(AcousticEngine::new(
-                play::SR,
+                synth::play::SR,
                 Arc::clone(&bank),
                 rx,
                 knobs.clone(),
@@ -852,7 +852,7 @@ fn build_voice(
         gain: VOLUME * share * spread * wall_gain,
         pan: (off.x / distance.max(NEAR_M)).clamp(-1.0, 1.0),
         pitch: 1.0,
-        delay_frames: (delay_s * play::SR) as u32,
+        delay_frames: (delay_s * synth::play::SR) as u32,
         lp_hz,
         // Direct sound falls as 1/r while diffuse reverb falls slower (~1/sqrt(r)),
         // giving distant gunshots authentic atmospheric echo depth (D/R distance cue).
@@ -943,15 +943,15 @@ fn transmission(world: &World, at: Vec3, ears: Vec3) -> f32 {
 mod tests {
     use super::*;
     use dsp::{Biquad, Part};
-    use play::Source;
+    use synth::play::Source;
     use assert_no_alloc::{AllocDisabler, assert_no_alloc, violation_count};
 
     #[global_allocator]
     static ALLOCATOR: AllocDisabler = AllocDisabler;
 
     fn band_rms_mono(stereo: &[f32], highpass_hz: Option<f32>, lowpass_hz: Option<f32>) -> f32 {
-        let mut hp = highpass_hz.map(|f| Biquad::highpass(play::SR, f, 0.707));
-        let mut lp = lowpass_hz.map(|f| Biquad::lowpass(play::SR, f, 0.707));
+        let mut hp = highpass_hz.map(|f| Biquad::highpass(synth::play::SR, f, 0.707));
+        let mut lp = lowpass_hz.map(|f| Biquad::lowpass(synth::play::SR, f, 0.707));
         let mut sum = 0.0f64;
         let mut count = 0usize;
         for frame in stereo.as_chunks::<2>().0 {
@@ -969,14 +969,14 @@ mod tests {
     }
 
     fn render_engine_with(cmds: &[EngineCmd], seconds: f32) -> Vec<f32> {
-        let bank = Arc::new(Bank::new(play::SR));
+        let bank = Arc::new(Bank::new(synth::play::SR));
         let (mut tx, rx) = RingBuffer::new(128);
         let knobs = AmbienceKnobs::new();
-        let mut eng = AcousticEngine::new(play::SR, bank, rx, knobs);
+        let mut eng = AcousticEngine::new(synth::play::SR, bank, rx, knobs);
         for &c in cmds {
             let _ = tx.push(c);
         }
-        let frames = (seconds * play::SR) as usize;
+        let frames = (seconds * synth::play::SR) as usize;
         let mut buf = vec![0.0f32; frames * 2];
         for chunk in buf.chunks_mut(512) {
             eng.add(chunk);
@@ -986,7 +986,7 @@ mod tests {
 
     #[test]
     fn wall_transmission_low_passes_highs_far_more_than_lows() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Rifle, 0);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let at = Vec3::new(6.0, 0.0, 1.6);
@@ -1008,7 +1008,7 @@ mod tests {
 
     #[test]
     fn distance_rolls_off_high_frequencies_per_iso_9613() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Battle, 0);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let near_spec = build_voice(clip, 1.0, Vec3::new(2.0, 0.0, 1.6), ears, false, 0.0, 0.0, 0.0);
@@ -1029,7 +1029,7 @@ mod tests {
 
     #[test]
     fn enclosed_reflective_room_produces_stronger_tail_than_open_sky() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Rifle, 0);
         let spec = build_voice(clip, 1.0, Vec3::ZERO, Vec3::ZERO, true, 0.0, 0.9, 0.95);
 
@@ -1055,7 +1055,7 @@ mod tests {
         let indoor_wav = render_engine_with(&[EngineCmd::Room(corridor), EngineCmd::Play(spec)], 0.9);
 
         // Compare late tail energy after dry clip finishes (0.35s..0.85s).
-        let start = (0.35 * play::SR) as usize * 2;
+        let start = (0.35 * synth::play::SR) as usize * 2;
         let tail_open = band_rms_mono(&open_wav[start..], None, None);
         let tail_indoor = band_rms_mono(&indoor_wav[start..], None, None);
         assert!(
@@ -1066,7 +1066,7 @@ mod tests {
 
     #[test]
     fn simultaneous_firefight_burst_stays_finite_and_bounded_under_limiter() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let mut cmds = Vec::new();
         for k in 0..8u32 {
             let clip = bank.report(gunfight_sim::content::items::GunClass::Lmg, k);
@@ -1099,7 +1099,7 @@ mod tests {
 
     #[test]
     fn ambience_source_stays_finite_and_bounded() {
-        let bank = Arc::new(Bank::new(play::SR));
+        let bank = Arc::new(Bank::new(synth::play::SR));
         let (_tx, rx) = RingBuffer::new(32);
         let knobs = AmbienceKnobs::new();
         knobs.rain.set(0.8);
@@ -1108,7 +1108,7 @@ mod tests {
         knobs.strain.set(0.7);
         knobs.hum.set(0.5);
         knobs.ring.set(0.4);
-        let mut eng = AcousticEngine::new(play::SR, bank, rx, knobs);
+        let mut eng = AcousticEngine::new(synth::play::SR, bank, rx, knobs);
         let mut buf = vec![0.0f32; 4096];
         eng.add(&mut buf);
         assert!(buf.iter().all(|s| s.is_finite()));
@@ -1185,8 +1185,8 @@ mod tests {
             let (tx, rx) = RingBuffer::new(CMD_RING);
             snd.tx = RefCell::new(tx);
             snd.reduced = false;
-            let mut engine = AcousticEngine::new(play::SR, snd.bank.clone(), rx, snd.knobs.clone());
-            let mut buffer = vec![0.0; 2 * play::SR as usize / gunfight_sim::STEPS_PER_S as usize];
+            let mut engine = AcousticEngine::new(synth::play::SR, snd.bank.clone(), rx, snd.knobs.clone());
+            let mut buffer = vec![0.0; 2 * synth::play::SR as usize / gunfight_sim::STEPS_PER_S as usize];
             let mut peak = [0.0_f32; 2];
             let mut ringing = false;
             let before = violation_count();
@@ -1212,7 +1212,7 @@ mod tests {
 
     #[test]
     fn combined_losses_muffle_without_erasing_cues_or_allocating() {
-        let bank = Arc::new(Bank::new(play::SR));
+        let bank = Arc::new(Bank::new(synth::play::SR));
         let click = build_voice(bank.ping(0), 0.48, Vec3::ZERO, Vec3::ZERO, true, 0.0, 0.0, 0.0);
         let render = |blood, ring, breath, cue| {
             let knobs = AmbienceKnobs::new();
@@ -1220,8 +1220,8 @@ mod tests {
             knobs.ring.set(ring);
             knobs.breath.set(breath);
             let (mut tx, rx) = RingBuffer::new(4);
-            let mut engine = AcousticEngine::new(play::SR, bank.clone(), rx, knobs);
-            let mut out = vec![0.0; play::SR as usize];
+            let mut engine = AcousticEngine::new(synth::play::SR, bank.clone(), rx, knobs);
+            let mut out = vec![0.0; synth::play::SR as usize];
             let mut lead = [0.0; 8192];
             tx.push(EngineCmd::Room(RoomState::default())).unwrap();
             let before = violation_count();
@@ -1313,7 +1313,7 @@ mod tests {
 
     #[test]
     fn wall_attenuation_reduces_non_own_gain_without_silencing() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Rifle, 0);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let at = Vec3::new(6.0, 0.0, 1.6);
@@ -1386,10 +1386,10 @@ mod tests {
 
     #[test]
     fn room_state_updates_during_ringout_produce_no_discontinuity_clicks() {
-        let bank = Arc::new(Bank::new(play::SR));
+        let bank = Arc::new(Bank::new(synth::play::SR));
         let (mut tx, rx) = RingBuffer::new(128);
         let knobs = AmbienceKnobs::new();
-        let mut eng = AcousticEngine::new(play::SR, Arc::clone(&bank), rx, knobs);
+        let mut eng = AcousticEngine::new(synth::play::SR, Arc::clone(&bank), rx, knobs);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Rifle, 0);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let shot = build_voice(clip, 1.0, ears, ears, true, 0.0, 0.90, 0.90);
@@ -1410,7 +1410,7 @@ mod tests {
         let _ = tx.push(EngineCmd::Room(room_a));
         let _ = tx.push(EngineCmd::Play(shot));
         // Render 0.45 s while alternating RoomState at 10 Hz during tail ringout.
-        let block = (play::SR * 0.05) as usize;
+        let block = (synth::play::SR * 0.05) as usize;
         let mut out = vec![0.0f32; block * 9 * 2];
         for i in 0..9 {
             if i >= 2 {
@@ -1419,7 +1419,7 @@ mod tests {
             eng.add(&mut out[i * block * 2..(i + 1) * block * 2]);
         }
         // Check late tail (past 100 ms): no click jump > 0.08 between adjacent samples.
-        let tail_start = (play::SR * 0.10) as usize * 2;
+        let tail_start = (synth::play::SR * 0.10) as usize * 2;
         let mut max_jump = 0.0f32;
         for i in (tail_start + 2..out.len()).step_by(2) {
             let dl = (out[i] - out[i - 2]).abs();
@@ -1434,7 +1434,7 @@ mod tests {
 
     #[test]
     fn open_sky_gunshot_produces_distant_outdoor_slapback_tail() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Battle, 0);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let shot = build_voice(clip, 1.0, ears, ears, true, 0.0, 0.85, 0.90);
@@ -1448,8 +1448,8 @@ mod tests {
         let dry_shot = build_voice(clip, 1.0, ears, ears, true, 0.0, 0.0, 0.0);
         let wav = render_engine_with(&[EngineCmd::Room(open_room), EngineCmd::Play(shot)], 0.50);
         let dry = render_engine_with(&[EngineCmd::Room(open_room), EngineCmd::Play(dry_shot)], 0.50);
-        let slap_lo = (play::SR * 0.165) as usize * 2;
-        let slap_hi = (play::SR * 0.36) as usize * 2;
+        let slap_lo = (synth::play::SR * 0.165) as usize * 2;
+        let slap_hi = (synth::play::SR * 0.36) as usize * 2;
         let slap_rms = band_rms_mono(&wav[slap_lo..slap_hi], Some(120.0), Some(1400.0));
         let dry_rms = band_rms_mono(&dry[slap_lo..slap_hi], Some(120.0), Some(1400.0));
         assert!(
@@ -1460,7 +1460,7 @@ mod tests {
 
     #[test]
     fn heavy_calibers_carry_stronger_sub_bass_body_than_smg_and_suppressed_cuts_blast() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let dry_room = RoomState::default();
         let render = |clip, gain| {
@@ -1505,7 +1505,7 @@ mod tests {
             "intact concrete blind wall must heavily attenuate sound (got {db_intact:.1} dB)"
         );
 
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Rifle, 0);
         let spec_intact = build_voice(clip, 1.0, source, ears, false, db_intact, 0.0, 0.0);
         let wav_intact = render_engine_with(&[EngineCmd::Play(spec_intact)], 0.30);
@@ -1550,7 +1550,7 @@ mod tests {
 
     #[test]
     fn distant_shot_has_higher_reverb_to_direct_ratio_than_close_shot() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Rifle, 0);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let near = build_voice(clip, 1.0, Vec3::new(3.0, 0.0, 1.6), ears, false, 0.0, 0.85, 0.90);
@@ -1571,7 +1571,7 @@ mod tests {
         assert!(pan_l < -0.85, "bullet passing left of ear must pan hard left (got {pan_l:.2})");
         assert!(pan_r > 0.85, "bullet passing right of ear must pan hard right (got {pan_r:.2})");
 
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Rifle, 0);
         let mut shot = build_voice(clip, 1.0, ears, ears, true, 0.0, 0.8, 0.8);
         let raw_gain = shot.gain;
@@ -1583,10 +1583,10 @@ mod tests {
 
     #[test]
     fn early_reflection_delay_jumps_mid_ringout_produce_no_clicks() {
-        let bank = Arc::new(Bank::new(play::SR));
+        let bank = Arc::new(Bank::new(synth::play::SR));
         let (mut tx, rx) = RingBuffer::new(64);
         let knobs = AmbienceKnobs::new();
-        let mut eng = AcousticEngine::new(play::SR, Arc::clone(&bank), rx, knobs);
+        let mut eng = AcousticEngine::new(synth::play::SR, Arc::clone(&bank), rx, knobs);
         let close_room = RoomState {
             enclosed: 0.90,
             mean_dist_m: 1.8,
@@ -1607,7 +1607,7 @@ mod tests {
         let spec = build_voice(clip, 1.0, ears, ears, true, 0.0, 0.95, 0.0);
         let _ = tx.push(EngineCmd::Play(spec));
         // Render 90 ms so the initial dry shockwave has passed and smooth room tail rings.
-        let mut warm = vec![0.0f32; (play::SR * 0.09) as usize * 2];
+        let mut warm = vec![0.0f32; (synth::play::SR * 0.09) as usize * 2];
         eng.add(&mut warm);
         let prev_l = warm[warm.len() - 2];
         let prev_r = warm[warm.len() - 1];
@@ -1629,7 +1629,7 @@ mod tests {
 
     #[test]
     fn panned_voice_delivers_physical_interaural_time_difference() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let clip = bank.report(gunfight_sim::content::items::GunClass::Rifle, 0);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         // Hard-left source (-5 m X): left ear must detect onset before right ear by ~0.5..0.65 ms.
@@ -1690,7 +1690,7 @@ mod tests {
     #[test]
     fn full_acoustic_mix_maintains_headroom_zero_dc_and_scene_contrast() {
         use gunfight_sim::content::items::GunClass;
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let corridor = RoomState {
             enclosed: 0.92,
@@ -1743,8 +1743,8 @@ mod tests {
             assert!(dc < 0.004, "{label} mix DC offset too high ({dc:.5})");
             assert!(diff_rms > 0.008, "{label} mix must preserve genuine stereo decorrelation ({diff_rms:.4})");
         }
-        let tail_lo = (play::SR * 0.14) as usize * 2;
-        let tail_hi = (play::SR * 0.65) as usize * 2;
+        let tail_lo = (synth::play::SR * 0.14) as usize * 2;
+        let tail_hi = (synth::play::SR * 0.65) as usize * 2;
         let indoor_tail = band_rms_mono(&indoor_wav[tail_lo..tail_hi], Some(80.0), Some(6000.0));
         let outdoor_tail = band_rms_mono(&outdoor_wav[tail_lo..tail_hi], Some(80.0), Some(6000.0));
         assert!(
@@ -1755,7 +1755,7 @@ mod tests {
 
     #[test]
     fn frag_shrapnel_flood_never_steals_blast_roar_and_staggers_impacts() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let mut cmds = Vec::new();
         let mut blast_spec = build_voice(bank.roar, 2.0, Vec3::new(4.0, 0.0, 1.0), ears, false, 0.0, 1.1, 1.25);
@@ -1781,8 +1781,8 @@ mod tests {
             cmds.push(EngineCmd::Play(thud));
         }
         let flooded_wav = render_engine_with(&cmds, 0.9);
-        let lo = (play::SR * 0.45) as usize * 2;
-        let hi = (play::SR * 0.85) as usize * 2;
+        let lo = (synth::play::SR * 0.45) as usize * 2;
+        let hi = (synth::play::SR * 0.85) as usize * 2;
         let base_tail = band_rms_mono(&baseline_wav[lo..hi], Some(30.0), Some(180.0));
         let flood_tail = band_rms_mono(&flooded_wav[lo..hi], Some(30.0), Some(180.0));
         assert!(
@@ -1885,7 +1885,7 @@ mod tests {
             )
             .expect("load content"),
         );
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let flesh = content.people.flesh.as_str();
         assert_eq!(person_hit_clip(&bank, flesh, Some(flesh), false, false).0, bank.tick);
         assert_eq!(person_hit_clip(&bank, flesh, Some(flesh), false, true).0, bank.hurt);
@@ -1940,17 +1940,17 @@ mod tests {
 
             // Render PCM through AcousticEngine using the exact knobs produced by Sound::hear
             // plus a subsequent sharp dry click so we can measure both tinnitus bed and HF muffling.
-            let bank = Arc::new(Bank::new(play::SR));
+            let bank = Arc::new(Bank::new(synth::play::SR));
             let (mut tx, rx) = RingBuffer::new(32);
             let knobs = AmbienceKnobs::new();
             knobs.ring.set(ring_k);
             knobs.strain.set(strain_k);
             knobs.breath.set(breath_k);
-            let mut eng = AcousticEngine::new(play::SR, Arc::clone(&bank), rx, knobs);
+            let mut eng = AcousticEngine::new(synth::play::SR, Arc::clone(&bank), rx, knobs);
             let _ = tx.push(EngineCmd::Room(RoomState::default()));
             // First 0.35s: steady bed (tinnitus + heartbeat + breath); next 0.15s: bright metallic click.
-            let mut buf = vec![0.0f32; (play::SR * 0.50) as usize * 2];
-            let split = (play::SR * 0.35) as usize * 2;
+            let mut buf = vec![0.0f32; (synth::play::SR * 0.50) as usize * 2];
+            let split = (synth::play::SR * 0.35) as usize * 2;
             eng.add(&mut buf[..split]);
             let click = build_voice(bank.casing(gunfight_sim::hearing::StepSurface::Hard, false, 0), 1.0, ears + Vec3::X * 0.5, ears, false, 0.0, 0.0, 0.0);
             let _ = tx.push(EngineCmd::Play(click));
@@ -1966,7 +1966,7 @@ mod tests {
             "A4: normal mode must drive ring/strain/breath knobs ({ring_norm:.2}, {strain_norm:.2}, {breath_norm:.2})");
         assert_eq!((ring_red, strain_red, breath_red), (0.0, 0.0, 0.0),
             "A4: reduced mode must silence tinnitus, heartbeat and gasping knobs");
-        let split = (play::SR * 0.35) as usize * 2;
+        let split = (synth::play::SR * 0.35) as usize * 2;
         let bed_norm = band_rms_mono(&wav_norm[..split], Some(20.0), Some(12000.0));
         let bed_red = band_rms_mono(&wav_red[..split], Some(20.0), Some(12000.0));
         assert!(bed_norm > 0.005 && bed_red < bed_norm * 0.05,
@@ -1981,7 +1981,7 @@ mod tests {
     #[test]
     fn a5_footstep_surfaces_and_crawl_produce_distinct_audible_pcm_signatures() {
         use gunfight_sim::hearing::StepSurface;
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let ears = Vec3::new(0.0, 0.0, 1.6);
         let render_clip = |clip: ClipId, gain: f32| -> (f32, f32, f32) {
             let spec = build_voice(clip, gain, ears + Vec3::X * 0.6, ears, false, 0.0, 0.0, 0.0);

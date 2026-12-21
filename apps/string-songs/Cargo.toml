@@ -6,12 +6,8 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-song.workspace = true
-mixer.workspace = true
+synth.workspace = true
 dsp.workspace = true
-fx.workspace = true
-instruments.workspace = true
-play.workspace = true
 
 [lints]
 workspace = true

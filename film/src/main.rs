@@ -94,9 +94,9 @@ fn main() -> Result<(), String> {
         let mut song = chip::Chip::new(bpm, &voices)?;
         let mut samples = vec![0.0f32; (song.seconds() * dsp::SR) as usize * 2];
         for piece in samples.chunks_mut(2048) {
-            play::Render::render(&mut song, piece);
+            synth::play::Render::render(&mut song, piece);
         }
-        play::wav::write(std::path::Path::new(out), &samples).map_err(|e| format!("{out}: {e}"))?;
+        synth::play::wav::write(std::path::Path::new(out), &samples).map_err(|e| format!("{out}: {e}"))?;
         println!("{out}: {:.1} s", song.seconds());
         return Ok(());
     }
@@ -130,7 +130,7 @@ fn main() -> Result<(), String> {
         });
     }
     let music: stage::Music = if chip {
-        Box::new(move |out: &play::Out| match chip::Chip::new(bpm, &voices) {
+        Box::new(move |out: &synth::play::Out| match chip::Chip::new(bpm, &voices) {
             Ok(song) => Box::new(out.music(song)) as Box<dyn std::any::Any>,
             Err(e) => {
                 eprintln!("film: no score: {e}");
@@ -138,15 +138,15 @@ fn main() -> Result<(), String> {
             }
         })
     } else if learn {
-        Box::new(move |out: &play::Out| lernen::play(out, bpm, learning))
+        Box::new(move |out: &synth::play::Out| lernen::play(out, bpm, learning))
     } else if schwing {
-        Box::new(move |out: &play::Out| schwingung::play(out, bpm, voices))
+        Box::new(move |out: &synth::play::Out| schwingung::play(out, bpm, voices))
     } else if werk {
-        Box::new(move |out: &play::Out| werkmusik::play(out, bpm, styles))
+        Box::new(move |out: &synth::play::Out| werkmusik::play(out, bpm, styles))
     } else if electro {
-        Box::new(move |out: &play::Out| Box::new(out.music(electro::Electro::from_moods(bpm, &plan))) as Box<dyn std::any::Any>)
+        Box::new(move |out: &synth::play::Out| Box::new(out.music(electro::Electro::from_moods(bpm, &plan))) as Box<dyn std::any::Any>)
     } else {
-        Box::new(move |out: &play::Out| score::play(out, &plan, tick))
+        Box::new(move |out: &synth::play::Out| score::play(out, &plan, tick))
     };
     stage::run(&launch, &movie.title, entries, Some(music))
 }

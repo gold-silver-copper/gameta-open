@@ -10,8 +10,8 @@ use crate::ears::{Ears, Mark};
 use crate::genre::{Identity, Sheet, Tune};
 use crate::sound::{self, Deck, Device, Stats};
 use crate::view::{self, Layout, View};
-use pattern::lower::LEVELS;
-use song::{EngineFrame, SongFrame};
+use compose::pattern::lower::LEVELS;
+use synth::song::{EngineFrame, SongFrame};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -43,7 +43,7 @@ pub struct Live {
     asks: Sender<Ask>,
     told: Receiver<Told>,
     stats: Arc<Stats>,
-    output: Option<play::Output>,
+    output: Option<synth::play::Output>,
     device: String,
     rate: u32,
     ears: Arc<Ears>,
@@ -72,9 +72,9 @@ pub fn start(
     device: &Device,
     layout: Layout,
 ) -> Result<App, String> {
-    let rate = pattern::lower::RATE;
+    let rate = compose::pattern::lower::RATE;
     let (host, engine) =
-        mixer::Host::new(&sound::engine_config(rate)).map_err(|e| format!("the engine: {e:?}"))?;
+        synth::mixer::Host::new(&sound::engine_config(rate)).map_err(|e| format!("the engine: {e:?}"))?;
     let stats = Stats::new(opening.gain);
     stats.paused.store(opening.paused, Ordering::Relaxed);
     let deck = Deck::new(engine, host.words(), stats.clone(), rate);
@@ -134,24 +134,24 @@ pub fn start(
 /// the song: the song written, and the engine played by hand up to that
 /// moment (from a beat or two before it), so the scopes hold its sound.
 pub fn pictured(tune: Box<dyn Tune>, at: f64) -> Result<View, String> {
-    let w = tune.write(&[], true, &mut pattern::lower::Tapes::default())?;
+    let w = tune.write(&[], true, &mut compose::pattern::lower::Tapes::default())?;
     let sheet = Arc::new(w.sheet);
-    let rate = pattern::lower::RATE;
+    let rate = compose::pattern::lower::RATE;
     let fpb = sheet.frames_per_bar().max(1.0);
     let bar = (at * f64::from(rate) / fpb).min(sheet.bars);
     let (mut host, engine) =
-        mixer::Host::new(&sound::engine_config(rate)).map_err(|e| format!("the engine: {e:?}"))?;
+        synth::mixer::Host::new(&sound::engine_config(rate)).map_err(|e| format!("the engine: {e:?}"))?;
     let stats = Stats::new(1.0);
     let mut deck = Deck::new(engine, host.words(), stats, rate);
     // (Played from half a bar before the moment, landed a few quanta in.)
     let lead = (0.5 * fpb).min(bar * fpb);
     let from = (bar * fpb - lead).max(0.0).round() as u64;
-    let land = 4 * song::Q as u64;
+    let land = 4 * synth::song::Q as u64;
     host.seek_at(&w.song, EngineFrame(land), SongFrame(from))
         .map_err(|e| format!("the engine refused the song: {e:?}"))?;
     let frames = land as usize + w.song.latency() as usize + lead.round() as usize;
-    let mut block = [0.0f32; 2 * song::Q];
-    for _ in 0..frames.div_ceil(song::Q) {
+    let mut block = [0.0f32; 2 * synth::song::Q];
+    for _ in 0..frames.div_ceil(synth::song::Q) {
         deck.fill(&mut block);
         host.drain();
     }
@@ -442,15 +442,15 @@ impl Live {
         let s = &self.stats;
         let n = |a: &std::sync::atomic::AtomicU64| a.load(Ordering::Relaxed);
         let (q99, _) = s.quantum_ns(0.99);
-        let deadline = song::Q as f64 / f64::from(self.rate) * 1e6;
+        let deadline = synth::song::Q as f64 / f64::from(self.rate) * 1e6;
         let latency = (self.output.as_ref())
             .and_then(|o| o.latency())
             .map_or("?".into(), |l| format!("{:.0} ms", l.as_secs_f64() * 1e3));
         let state = match self.output.as_ref().map(|o| o.state()) {
-            Some(play::State::Playing) | None => "",
-            Some(play::State::Reopening) => " LOST, opening it again",
-            Some(play::State::Failed) => " LOST: trying again every 5 s",
-            Some(play::State::Done) => " stopped",
+            Some(synth::play::State::Playing) | None => "",
+            Some(synth::play::State::Reopening) => " LOST, opening it again",
+            Some(synth::play::State::Failed) => " LOST: trying again every 5 s",
+            Some(synth::play::State::Done) => " stopped",
         };
         format!(
             "audio {}{state}: load {:.0}%, quantum p99 {:.0} of {deadline:.0} us, underruns {}, latency {latency}",

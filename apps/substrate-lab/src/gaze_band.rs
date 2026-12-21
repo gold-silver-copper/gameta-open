@@ -10,11 +10,11 @@
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
 use dsp::{MasterSettings, Touch};
-use fx::desk::{Desk, Space, Track};
-use instruments::node::guitar::{self, Guitar, Pick};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::storm::Group;
-use song::{Beat, Curve, NodeRef, Note, Song, SongBuilder};
+use synth::fx::desk::{Desk, Space, Track};
+use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use synth::instruments::storm::Group;
+use synth::song::{Beat, Curve, NodeRef, Note, Song, SongBuilder};
 
 pub const ETUDE: Etude = Etude {
     name: "gaze-band",
@@ -47,7 +47,7 @@ const fn pos(bar: usize, s: usize) -> Beat {
 fn song() -> Result<Song, Refused> {
     let mut s = SongBuilder::new(map(MBPM)?);
     let desk = Desk::with_master(&mut s, Space::LONG, MasterSettings::MELODIC);
-    s.bind(desk.room(), fx::Room::LOW_CUT, Curve::constant(400.0));
+    s.bind(desk.room(), synth::fx::Room::LOW_CUT, Curve::constant(400.0));
     let k = s.add(Kit::new(kit::STAGE));
     let takes = [(5, -1.0), (17, 1.0), (29, -0.5), (41, 0.5)].map(|(seed, pan)| {
         let g = Guitar::with(guitar::GUITAR.patch).seed(seed);
@@ -94,8 +94,8 @@ fn song() -> Result<Song, Refused> {
     );
     // (A sub an octave under the bass, as his blackgaze carries 20 to
     // 120 Hz.)
-    let sub = s.add(instruments::node::WaveSynth::new(
-        instruments::node::synth::SUB,
+    let sub = s.add(synth::instruments::node::WaveSynth::new(
+        synth::instruments::node::synth::SUB,
     ));
     desk.track(
         &mut s,
@@ -106,7 +106,7 @@ fn song() -> Result<Song, Refused> {
         },
     );
     for (b, root) in ROOTS.iter().cycle().take(BARS).enumerate() {
-        let t = instruments::node::Tone {
+        let t = synth::instruments::node::Tone {
             pitch: root - 12.0,
             legato: false,
         };

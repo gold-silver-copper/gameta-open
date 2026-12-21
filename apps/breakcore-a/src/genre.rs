@@ -5,18 +5,18 @@
 //! never written per genre, and a [`Written`] song carries what the window
 //! draws of it beside what the engine plays.
 
-use instruments::node::kit::Drum;
-use pattern::breakcore::{self, BcGroup, BcSettings};
-use pattern::draw::{Group, Takes};
-use pattern::dubstep::{self, DubGroup, DubSettings};
-use pattern::lane::{Cue, Gesture};
-use pattern::lower::{self, RATE, Seen, Tapes};
-use pattern::score::{Edit, Fit, Mark, Part, Role, Score};
-use pattern::settings::{self, Kind, Length, Settings, Spec, Value};
-use pattern::thall::{self, ThallGroup, ThallSettings};
-use pattern::time::Refused;
-use pattern::tower::{self, Band, TowerLock, catalog, compose, genre::GenreSpec};
-use pattern::trap::{TrapGroup, TrapSettings, trap};
+use synth::instruments::node::kit::Drum;
+use compose::pattern::breakcore::{self, BcGroup, BcSettings};
+use compose::pattern::draw::{Group, Takes};
+use compose::pattern::dubstep::{self, DubGroup, DubSettings};
+use compose::pattern::lane::{Cue, Gesture};
+use compose::pattern::lower::{self, RATE, Seen, Tapes};
+use compose::pattern::score::{Edit, Fit, Mark, Part, Role, Score};
+use compose::pattern::settings::{self, Kind, Length, Settings, Spec, Value};
+use compose::pattern::thall::{self, ThallGroup, ThallSettings};
+use compose::pattern::time::Refused;
+use compose::pattern::tower::{self, Band, TowerLock, catalog, compose, genre::GenreSpec};
+use compose::pattern::trap::{TrapGroup, TrapSettings, trap};
 
 /// Universal band choice available on every genre (in the picker, settings,
 /// and `--band` CLI flag). `Default` keeps the genre's own band; every other
@@ -568,7 +568,7 @@ fn finish_written<G: Group>(
 
 /// A song written: what the engine plays and what the window draws.
 pub struct Written {
-    pub song: song::Song,
+    pub song: synth::song::Song,
     pub sheet: Sheet,
     /// How long writing it took (ms): the score, the lowering (recording
     /// and capturing its takes), the view.
@@ -643,7 +643,7 @@ pub struct StepView {
 pub const COLUMNS: usize = 2048;
 
 impl TapeView {
-    fn of(seen: &Seen, tape: &pattern::score::Tape, song_bpm: f64) -> TapeView {
+    fn of(seen: &Seen, tape: &compose::pattern::score::Tape, song_bpm: f64) -> TapeView {
         let [l, r] = seen.reel.channels();
         let n = l.len().max(1);
         let peaks = (0..COLUMNS)
@@ -1359,7 +1359,7 @@ impl Sheet {
 
 /// A part's notes as a tracker names them: where (bars), how long, what.
 fn cells(part: &Part) -> Vec<(f64, f64, Tone)> {
-    let at = |at: pattern::time::Q, len: pattern::time::Q| (at.to_f64(), len.to_f64());
+    let at = |at: compose::pattern::time::Q, len: compose::pattern::time::Q| (at.to_f64(), len.to_f64());
     match part {
         Part::Guitars(g) => (g.notes.iter())
             .map(|n| {

@@ -8,7 +8,7 @@
 use super::bass::Ending;
 use super::compose::Kind;
 use super::styles::{Dice, Style};
-use score::TICKS;
+use synth::score::TICKS;
 
 const S: u32 = TICKS / 4;
 

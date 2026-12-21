@@ -5,11 +5,8 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-pattern.workspace = true
-song.workspace = true
-mixer.workspace = true
-instruments.workspace = true
-play.workspace = true
+compose.workspace = true
+synth.workspace = true
 window = { workspace = true, default-features = false }
 gpu.workspace = true
 tui.workspace = true

@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-play.workspace = true
+synth.workspace = true
 seed.workspace = true
 
 [dev-dependencies]

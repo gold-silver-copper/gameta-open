@@ -10,7 +10,7 @@ pads = ["window/pads"]
 glam.workspace = true
 gpu.workspace = true
 bytemuck.workspace = true
-play.workspace = true
+synth.workspace = true
 seed.workspace = true
 work.workspace = true
 window = { workspace = true, default-features = false }

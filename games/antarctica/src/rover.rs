@@ -229,7 +229,7 @@ impl Rover {
         self.engine.gear
     }
 
-    pub fn motor(&self) -> door::sfx::EngineNote {
+    pub fn motor(&self) -> compose::door::sfx::EngineNote {
         self.engine.note(self.throttle)
     }
 

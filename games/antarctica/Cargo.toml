@@ -12,9 +12,9 @@ window = { workspace = true, default-features = false }
 gpu.workspace = true
 work.workspace = true
 ui.workspace = true
-play.workspace = true
+synth.workspace = true
 dsp.workspace = true
-door.workspace = true
+compose.workspace = true
 seed.workspace = true
 glam = { workspace = true, features = ["bytemuck"] }
 walk = { workspace = true }

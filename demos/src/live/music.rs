@@ -32,9 +32,9 @@
 use crate::live::timeline::{self, LENGTH, QUAKE_LEN, QUAKE_START};
 use engine::clock::TempoMap;
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, pick, stroke, tick};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Sound};
 use std::sync::{Arc, Mutex};
 
 const SONG_BPM: f32 = 60.0;
@@ -726,7 +726,7 @@ mod tests {
         seq.warm();
         seq.seek(110.0);
         let mut buf = vec![0.0f32; (SR * 8.0) as usize * 2];
-        play::Render::render(&mut seq, &mut buf);
+        synth::play::Render::render(&mut seq, &mut buf);
         let peak = peak(&buf);
         assert!(peak < 0.98, "peak {peak}");
     }

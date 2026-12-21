@@ -12,7 +12,7 @@ use super::decks::{LaneAt, TapeAt};
 use super::tracker::{Grid, Shows};
 use super::{STEPS, View, listen};
 use crate::genre::{PartKind, Tone};
-use instruments::node::kit::Drum;
+use synth::instruments::node::kit::Drum;
 use gpu::{Color, Paint, Rect, rgb};
 use tui::ratatui::layout::Rect as Cells;
 

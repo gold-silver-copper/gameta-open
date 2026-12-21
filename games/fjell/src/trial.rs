@@ -173,12 +173,12 @@ pub fn descent(path: &std::path::Path) -> Result<String, String> {
     let mut p = Player::new(top);
     p.skis = true;
     p.mode = Mode::Ski;
-    let device = play::Out::manual();
+    let device = synth::play::Out::manual();
     let mut band = Band::start(&device, 7);
     band.tell(&Moment::default(), 0.0);
     band.settle();
     let dt = 1.0 / crate::game::RATE as f32;
-    let mut sound = Vec::with_capacity(SECONDS * play::SR as usize * 2);
+    let mut sound = Vec::with_capacity(SECONDS * synth::play::SR as usize * 2);
     let mut arrived = false;
     let mut out = String::from("s      km/h  asked  intensity  section  bpm   rms_dBFS\n");
     let (mut lo, mut hi) = (f32::MAX, 0.0f32);
@@ -246,7 +246,7 @@ pub fn descent(path: &std::path::Path) -> Result<String, String> {
         }
     }
     // the largest step between neighbouring half-seconds of level, and the two sides
-    let half = play::SR as usize;
+    let half = synth::play::SR as usize;
     let levels: Vec<f32> = sound.chunks(half).map(measure::level).collect();
     let jump = levels
         .windows(2)
@@ -261,7 +261,7 @@ pub fn descent(path: &std::path::Path) -> Result<String, String> {
         .iter()
         .map(|[l, r]| (l - r).abs())
         .fold(0.0f32, f32::max);
-    play::wav::write(path, &sound).map_err(|e| e.to_string())?;
+    synth::play::wav::write(path, &sound).map_err(|e| e.to_string())?;
     let _ = writeln!(
         out,
         "tempo {lo:.1} to {hi:.1} bpm (the songs' own); peak {:.2}; left and right differ by up to {sides:.2}; the largest step between neighbouring half-seconds of level: {:.1} dB at {:.1} s",

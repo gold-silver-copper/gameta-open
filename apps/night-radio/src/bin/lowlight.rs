@@ -1,5 +1,5 @@
 //! Lowlight — a music box heard through the floor of a parked car.
-use play::SR;
+use synth::play::SR;
 use seed::Rng;
 use std::f32::consts::TAU;
 

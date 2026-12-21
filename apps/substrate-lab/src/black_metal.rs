@@ -11,20 +11,20 @@
 //! and depth held down) and closed down to a lo-fi band, the drowned room
 //! with it, sinking further through the last bars.
 //!
-//! **Dry** ([`song::Song::dry`] by rule): the same notes, the strips and the
+//! **Dry** ([`synth::song::Song::dry`] by rule): the same notes, the strips and the
 //! master: no room, no echo, no collapse.
 
 use crate::etudes::{
     Etude, GRID, Hit, Lane, Mark, Measure, RATE, Refused, Struck, map, sixteenths,
 };
 use dsp::Touch;
-use fx::desk::{Bus, Desk, Space, Track};
-use fx::{Both, Crush, Filter, Utility};
-use instruments::node::guitar::{self, Guitar, Pick};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::node::pad::{self, Pad, Swell};
-use instruments::storm::Group;
-use song::{Beat, Curve, NodeRef, Note, Song, SongBuilder};
+use synth::fx::desk::{Bus, Desk, Space, Track};
+use synth::fx::{Both, Crush, Filter, Utility};
+use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use synth::instruments::node::pad::{self, Pad, Swell};
+use synth::instruments::storm::Group;
+use synth::song::{Beat, Curve, NodeRef, Note, Song, SongBuilder};
 
 /// 200 bpm.
 const MBPM: u32 = 200_000;
@@ -228,7 +228,7 @@ fn song() -> Result<Song, Refused> {
     let mut s = SongBuilder::new(map(MBPM)?);
     let mut desk = Desk::new(&mut s, space());
     // (The room's tail stays out of the lows as it swells.)
-    s.bind(desk.room(), fx::Room::LOW_CUT, Curve::constant(250.0));
+    s.bind(desk.room(), synth::fx::Room::LOW_CUT, Curve::constant(250.0));
     let k = s.add(Kit::new(kit::STAGE));
     // (Single takes, bright: each tremolo stroke heard, each line on its
     // side.)

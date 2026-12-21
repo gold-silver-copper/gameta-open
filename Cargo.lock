@@ -182,15 +182,15 @@ dependencies = [
  "antarctica-bake",
  "antarctica-tiles",
  "bytemuck",
- "door",
+ "compose",
  "dsp",
  "flate2",
  "glam",
  "gpu",
- "play",
  "png",
  "seed",
  "sha2",
+ "synth",
  "tiff",
  "ui",
  "ureq",
@@ -419,14 +419,11 @@ name = "breakcore-a"
 version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
+ "compose",
  "gpu",
- "instruments",
- "mixer",
- "pattern",
- "play",
  "rtrb",
  "rustix 1.1.6",
- "song",
+ "synth",
  "tui",
  "window",
 ]
@@ -510,13 +507,13 @@ version = "0.1.0"
 dependencies = [
  "architecture",
  "bytemuck",
- "door",
+ "compose",
  "glam",
  "gothic",
  "gpu",
  "mesh",
- "play",
  "seed",
+ "synth",
  "view",
  "walk",
  "window",
@@ -614,6 +611,16 @@ dependencies = [
  "rustversion",
  "ryu",
  "static_assertions",
+]
+
+[[package]]
+name = "compose"
+version = "0.1.0"
+dependencies = [
+ "assert_no_alloc",
+ "dsp",
+ "seed",
+ "synth",
 ]
 
 [[package]]
@@ -830,8 +837,8 @@ dependencies = [
  "bytemuck",
  "glam",
  "png",
- "score",
  "stage",
+ "synth",
  "wgpu",
 ]
 
@@ -890,14 +897,13 @@ dependencies = [
  "exr",
  "glam",
  "miniz_oxide 0.9.1",
- "play",
  "png",
- "score",
  "serde_json",
  "sgp4",
  "skyfeeds",
  "skywatch",
  "stage",
+ "synth",
  "tiff",
  "ureq",
  "wgpu",
@@ -1031,21 +1037,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "door"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "dsp",
- "fx",
- "instruments",
- "mixer",
- "pattern",
- "play",
- "seed",
- "song",
-]
-
-[[package]]
 name = "downcast-rs"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1149,13 +1140,11 @@ dependencies = [
  "glam",
  "gothic",
  "gpu",
- "instruments",
  "mesh",
  "naga",
- "play",
- "score",
  "seed",
  "surf",
+ "synth",
  "vehicles",
  "view",
  "walk",
@@ -1180,13 +1169,13 @@ version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
  "bytemuck",
- "door",
+ "compose",
  "dsp",
  "glam",
  "gpu",
  "mesh",
- "play",
  "seed",
+ "synth",
  "vehicles",
  "view",
  "window",
@@ -1298,9 +1287,9 @@ dependencies = [
  "bytemuck",
  "glam",
  "gpu",
- "play",
  "seed",
  "surf",
+ "synth",
  "view",
  "walk",
  "window",
@@ -1333,17 +1322,6 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
-]
-
-[[package]]
-name = "fx"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "dsp",
- "mixer",
- "play",
- "song",
 ]
 
 [[package]]
@@ -1582,8 +1560,8 @@ dependencies = [
  "dsp",
  "glam",
  "gunfight-sim",
- "play",
  "rtrb",
+ "synth",
 ]
 
 [[package]]
@@ -1845,18 +1823,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
-]
-
-[[package]]
-name = "instruments"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "dsp",
- "fx",
- "mixer",
- "seed",
- "song",
 ]
 
 [[package]]
@@ -2278,15 +2244,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mixer"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "rtrb",
- "song",
-]
-
-[[package]]
 name = "multiversion"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2398,8 +2355,8 @@ name = "night-radio"
 version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
- "play",
  "seed",
+ "synth",
 ]
 
 [[package]]
@@ -2998,21 +2955,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pattern"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "dsp",
- "fx",
- "instruments",
- "mixer",
- "play",
- "seed",
- "song",
- "tape",
-]
-
-[[package]]
 name = "pem-rfc7468"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3064,16 +3006,6 @@ name = "plain"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
-
-[[package]]
-name = "play"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "cpal",
- "dsp",
- "rtrb",
-]
 
 [[package]]
 name = "png"
@@ -3598,17 +3530,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
-name = "score"
-version = "0.1.0"
-dependencies = [
- "assert_no_alloc",
- "dsp",
- "instruments",
- "play",
- "song",
-]
-
-[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3840,9 +3761,9 @@ dependencies = [
  "bytemuck",
  "dirs",
  "glam",
- "play",
  "skyfeeds",
  "stage",
+ "synth",
  "wgpu",
  "winit",
 ]
@@ -3903,10 +3824,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "song"
-version = "0.1.0"
-
-[[package]]
 name = "spirv"
 version = "0.4.0+sdk-1.4.341.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3930,10 +3847,9 @@ dependencies = [
  "glam",
  "gpu",
  "naga",
- "play",
  "png",
- "score",
  "serde_json",
+ "synth",
  "ureq",
  "wesl",
  "wgpu",
@@ -3953,11 +3869,7 @@ name = "string-songs"
 version = "0.1.0"
 dependencies = [
  "dsp",
- "fx",
- "instruments",
- "mixer",
- "play",
- "song",
+ "synth",
 ]
 
 [[package]]
@@ -3992,12 +3904,7 @@ name = "substrate-lab"
 version = "0.1.0"
 dependencies = [
  "dsp",
- "fx",
- "instruments",
- "mixer",
- "play",
- "song",
- "tape",
+ "synth",
 ]
 
 [[package]]
@@ -4059,13 +3966,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "tape"
+name = "synth"
 version = "0.1.0"
 dependencies = [
  "assert_no_alloc",
+ "cpal",
  "dsp",
- "mixer",
- "song",
+ "rtrb",
+ "seed",
 ]
 
 [[package]]
@@ -4390,7 +4298,7 @@ dependencies = [
  "atlas-text",
  "bytemuck",
  "gpu",
- "play",
+ "synth",
  "universe",
  "wgpu",
  "window",
@@ -5293,8 +5201,8 @@ dependencies = [
  "bytemuck",
  "glam",
  "gpu",
- "play",
  "seed",
+ "synth",
  "window",
  "work",
 ]

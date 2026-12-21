@@ -21,13 +21,13 @@
 use std::process::ExitCode;
 
 use dsp::{Bowing, Keystroke, MasterSettings, Pluck};
-use fx::desk::{Desk, Track};
-use instruments::Played;
-use instruments::node::{
+use synth::fx::desk::{Desk, Track};
+use synth::instruments::Played;
+use synth::instruments::node::{
     Band, Bow, Fingered, FmSynth, Grand, Guitar, Hands, Keyed, Lutes, Nylon, Pick, Plucked,
     Strings, Tone, band, bowed, guitar, levels, struck, synth,
 };
-use song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
+use synth::song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
 use string_songs::{
     ANSWER, Chord, GRID, HALL, ROUND, Step, TUNE, asked, broken, finish, seconds, sixteenths,
     swell, tempo,

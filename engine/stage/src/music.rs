@@ -7,10 +7,10 @@
 //! The mixer has no sidechain, so a score ducks its pads and basses on the
 //! kick by riding their strip levels in [`Score::ride`].
 
-use score as song;
-use score::inst as instruments;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::inst as instruments;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -467,7 +467,7 @@ pub fn render_slice(score: &'static dyn Score, from_seconds: f64, duration_secon
     let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
     pump.seek_seconds(from_seconds);
     let mut buf = vec![0.0f32; (duration_seconds * f64::from(SR)) as usize * 2];
-    play::Render::render(&mut pump, &mut buf);
+    synth::play::Render::render(&mut pump, &mut buf);
     buf
 }
 
@@ -480,7 +480,7 @@ pub fn solo_render(song: &Song, id: u64, seek_beats: f64, duration_seconds: f64)
     }
     seq.seek(seek_beats);
     let mut buf = vec![0.0f32; (duration_seconds * f64::from(SR)) as usize * 2];
-    play::Render::render(&mut seq, &mut buf);
+    synth::play::Render::render(&mut seq, &mut buf);
     buf
 }
 
@@ -533,7 +533,7 @@ pub fn render_spectrum(
         let k = rem.min(buf.len());
         if let Some(slice) = buf.get_mut(..k) {
             slice.fill(0.0);
-            play::Render::render(&mut pump, slice);
+            synth::play::Render::render(&mut pump, slice);
         }
         rem -= k;
     }
@@ -690,7 +690,7 @@ impl Pump {
     }
 }
 
-impl play::Render for Pump {
+impl synth::play::Render for Pump {
     fn render(&mut self, out: &mut [f32]) {
         for chunk in out.chunks_mut(128) {
             if let Some((a, b)) = self.looped
@@ -701,7 +701,7 @@ impl play::Render for Pump {
             self.score.ride(self.seq.beat, &mut self.seq);
             let g0 = self.score.gain(self.seq.beat);
             let before = self.frame();
-            play::Render::render(&mut self.seq, chunk);
+            synth::play::Render::render(&mut self.seq, chunk);
             let g1 = self.score.gain(self.seq.beat);
             let step = (g1 - g0) / (chunk.len() / 2).max(1) as f32;
             for (j, fr) in chunk.chunks_mut(2).enumerate() {
@@ -726,8 +726,8 @@ impl play::Render for Pump {
 /// The one music output of the program: a score plays on it, and a
 /// screen that plays another swaps it in.
 pub struct Player {
-    out: play::Out,
-    music: Option<(play::Music<Pump>, f32)>,
+    out: synth::play::Out,
+    music: Option<(synth::play::Music<Pump>, f32)>,
     spectrum: Arc<Spectrum>,
 }
 
@@ -737,9 +737,9 @@ impl Player {
     pub fn new(mute: bool) -> Player {
         Player {
             out: if mute {
-                play::Out::silent()
+                synth::play::Out::silent()
             } else {
-                play::Out::start()
+                synth::play::Out::start()
             },
             music: None,
             spectrum: Arc::new(Spectrum::default()),
@@ -819,7 +819,7 @@ pub fn offline_levels(score: &'static dyn Score, seconds: f64) -> Levels {
             let k = rem.min(buf.len());
             if let Some(slice) = buf.get_mut(..k) {
                 slice.fill(0.0);
-                play::Render::render(&mut pump, slice);
+                synth::play::Render::render(&mut pump, slice);
             }
             rem -= k;
         }
@@ -837,18 +837,18 @@ pub fn write_wav(score: &'static dyn Score, path: &str) -> Result<(), String> {
     let frames = ((length(score) + WAV_TAIL) * f64::from(SR)) as usize;
     let mut samples = vec![0.0f32; frames * 2];
     for chunk in samples.chunks_mut(4096) {
-        play::Render::render(&mut pump, chunk);
+        synth::play::Render::render(&mut pump, chunk);
         for x in chunk.iter_mut() {
-            *x = play::soft(*x);
+            *x = synth::play::soft(*x);
         }
     }
-    play::wav::write(std::path::Path::new(path), &samples).map_err(|e| format!("{path}: {e}"))
+    synth::play::wav::write(std::path::Path::new(path), &samples).map_err(|e| format!("{path}: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use score::Track;
+    use synth::score::Track;
 
     /// One bar of kicks on gameta's kit, ducking nothing.
     struct Kicks;

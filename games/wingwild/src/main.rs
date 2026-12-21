@@ -84,7 +84,7 @@ struct Flight {
     mesh: plumage::Mesh,
     canvas: Option<Canvas>,
     mix: chorus::Mix,
-    _sound: Option<(play::Sound, play::Out)>,
+    _sound: Option<(synth::play::Sound, synth::play::Out)>,
 }
 impl Flight {
     fn new(seed: u32) -> Self {

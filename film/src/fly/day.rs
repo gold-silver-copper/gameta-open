@@ -2,7 +2,7 @@
 //! minutes, dawn to noon to dusk to a night of stars and aurora and back;
 //! clear air, haze, snow showers, a storm with lightning.
 
-use crate::score::Mood;
+use cratesynth::score::Mood;
 use crate::sets::land::sky::{Hour, Sky};
 use glam::{Vec2, Vec3};
 

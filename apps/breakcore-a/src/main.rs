@@ -324,14 +324,14 @@ fn set(tune: &dyn genre::Tune, name: &str, to: &str) -> Result<Box<dyn genre::Tu
             format!("--set: no setting {name:?} (there are {})", all.join(", "))
         })?;
     let v = match fields.get(k).map(|f| f.0.kind) {
-        Some(pattern::settings::Kind::Choice { names }) => {
+        Some(compose::pattern::settings::Kind::Choice { names }) => {
             let i = names
                 .iter()
                 .position(|n| *n == to)
                 .ok_or_else(|| format!("--set {name}: one of {}, not {to:?}", names.join(", ")))?;
-            pattern::settings::Value::Choice(i)
+            compose::pattern::settings::Value::Choice(i)
         }
-        _ => pattern::settings::Value::Number(
+        _ => compose::pattern::settings::Value::Number(
             to.parse()
                 .map_err(|_| format!("--set {name}: a number, not {to:?}"))?,
         ),
@@ -402,7 +402,7 @@ fn fresh(path: &Path, what: &str) -> Result<(), String> {
 /// The song as text at `path`.
 fn score(tune: &dyn genre::Tune, path: &Path) -> Result<(), String> {
     fresh(path, "a score")?;
-    let w = tune.write(&[], false, &mut pattern::lower::Tapes::default())?;
+    let w = tune.write(&[], false, &mut compose::pattern::lower::Tapes::default())?;
     let said = text::score(tune, &w.sheet);
     window::data::write_whole(path, said.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -411,15 +411,15 @@ fn score(tune: &dyn genre::Tune, path: &Path) -> Result<(), String> {
 /// two seconds after it for its tails, or its first `seconds`.
 fn export(tune: &dyn genre::Tune, path: &Path, seconds: Option<f64>) -> Result<(), String> {
     fresh(path, "an export")?;
-    let w = tune.write(&[], false, &mut pattern::lower::Tapes::default())?;
+    let w = tune.write(&[], false, &mut compose::pattern::lower::Tapes::default())?;
     let rate = f64::from(w.song.rate());
     let late = w.song.latency() as usize;
     let whole = w.sheet.seconds() + 2.0;
     let frames = (seconds.map_or(whole, |s| s.min(whole)) * rate).round() as usize;
-    let all = mixer::render(&w.song, frames + late, 2).map_err(|e| format!("{e:?}"))?;
+    let all = synth::mixer::render(&w.song, frames + late, 2).map_err(|e| format!("{e:?}"))?;
     let audio = all.get(2 * late..).unwrap_or(&[]);
     let said = |e: std::io::Error| format!("{}: {e}", path.display());
-    let mut out = play::wav::Writer::create_new(path).map_err(said)?;
+    let mut out = synth::play::wav::Writer::create_new(path).map_err(said)?;
     let wrote = out.push(audio).and_then(|()| out.finish());
     if wrote.is_err() {
         // (What could not be written whole is not left behind.)

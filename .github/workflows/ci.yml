@@ -107,7 +107,7 @@ jobs:
                       picked.update(["engine", "gunfight-sim", "gunfight-app"])
                   elif f.startswith("engine/"):
                       picked.add("engine")
-                  elif f.startswith("audio/pattern/"):
+                  elif f.startswith("audio/compose/"):
                       picked.add("audio-pattern")
                   elif f.startswith("audio/"):
                       picked.add("audio")
@@ -246,10 +246,10 @@ jobs:
               ;;
             audio)
               cargo nextest run --profile ci \
-                -p door -p dsp -p fx -p instruments -p mixer -p play -p score -p song -p tape
+                -p dsp -p synth
               ;;
             audio-pattern)
-              cargo nextest run --profile ci -p pattern
+              cargo nextest run --profile ci -p compose
               ;;
             physics-shapes-world)
               cargo nextest run --profile ci \

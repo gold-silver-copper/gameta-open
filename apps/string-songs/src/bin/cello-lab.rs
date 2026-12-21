@@ -671,7 +671,7 @@ fn alone(b: &Bench, out: Option<&str>) -> bool {
         let wav: Vec<f32> = song.iter().flat_map(|h| [0.5 * h[0] / peak, 0.5 * h[1] / peak]).collect();
         // (Every other sample: the lab's rate is twice a file's.)
         let half: Vec<f32> = wav.as_chunks::<4>().0.iter().flat_map(|[l, r, ..]| [*l, *r]).collect();
-        if let Err(e) = play::wav::write(std::path::Path::new(out), &half) {
+        if let Err(e) = synth::play::wav::write(std::path::Path::new(out), &half) {
             eprintln!("{out}: {e}");
             return false;
         }

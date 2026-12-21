@@ -23,9 +23,9 @@
 //!   glass for the snow, and the great bell once more at the end.
 
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, stroke};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 
 pub const BPM: f32 = 60.0;
 /// The song in bars of four.

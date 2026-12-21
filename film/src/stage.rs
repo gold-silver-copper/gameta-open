@@ -87,7 +87,7 @@ pub fn options() -> Options {
 
 /// Started once the show begins (after the precalc): the score. What it
 /// returns is kept alive for the run.
-pub type Music = Box<dyn FnOnce(&play::Out) -> Box<dyn std::any::Any>>;
+pub type Music = Box<dyn FnOnce(&synth::play::Out) -> Box<dyn std::any::Any>>;
 
 /// Plays `entries` as the show named `name`, started with `launch`.
 pub fn run(launch: &window::Launch, name: &str, entries: Vec<Entry>, music: Option<Music>) -> Result<(), String> {
@@ -208,7 +208,7 @@ struct Show {
     loaded: Vec<Option<Box<dyn Scene>>>,
     arrivals: Option<std::sync::mpsc::Receiver<Arrival>>,
     music: Option<Music>,
-    out: Option<play::Out>,
+    out: Option<synth::play::Out>,
     _playing: Option<Box<dyn std::any::Any>>,
     gfx: Option<Gfx>,
     t: f32,
@@ -429,7 +429,7 @@ impl Game for Show {
                 self.started = true;
                 self.t = first;
                 if !window::scripted() {
-                    let out = play::Out::start();
+                    let out = synth::play::Out::start();
                     if let Some(m) = self.music.take() {
                         self._playing = Some(m(&out));
                     }

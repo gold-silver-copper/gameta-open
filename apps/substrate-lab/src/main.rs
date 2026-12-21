@@ -77,7 +77,7 @@ fn list() {
         println!("  {}\t{}", e.name, e.says);
     }
     println!("presets:");
-    for e in instruments::node::catalogue() {
+    for e in synth::instruments::node::catalogue() {
         println!(
             "  {}\t{}\t{}\t{:?}\t{}",
             e.name(),
@@ -88,7 +88,7 @@ fn list() {
         );
         println!("    hits: {}", e.hits().join(", "));
         for p in e.ports() {
-            println!("    port {}", instruments::node::catalogue::describe(p));
+            println!("    port {}", synth::instruments::node::catalogue::describe(p));
         }
     }
 }

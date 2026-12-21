@@ -17,8 +17,8 @@
 
 use dsp::{Biquad, Osc, Part as DspPart, SR, Wave, White};
 use crate::voices::{Pulse, Wub};
-use score::seq::{Sounding, Track as SeqTrack};
-use score::{BAR, Bus, Instrument, Note, Section, Seq, Song, Sound, Strip, TICKS, Track};
+use synth::score::seq::{Sounding, Track as SeqTrack};
+use synth::score::{BAR, Bus, Instrument, Note, Section, Seq, Song, Sound, Strip, TICKS, Track};
 
 /// What a stretch of the film plays.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -150,7 +150,7 @@ struct Parts {
 
 impl Parts {
     fn hit(&mut self, at: u32, word: &str, loud: f32) {
-        if let Some(sound) = score::drum(word) {
+        if let Some(sound) = synth::score::drum(word) {
             self.kit.push(Note { at, len: S, sound, loud });
         }
     }
@@ -562,19 +562,19 @@ impl Chip {
     }
 }
 
-impl play::Render for Chip {
+impl synth::play::Render for Chip {
     fn render(&mut self, out: &mut [f32]) {
         self.scratch.resize(out.len(), 0.0);
         self.scratch.fill(0.0);
-        play::Render::render(&mut self.seq, &mut self.scratch);
+        synth::play::Render::render(&mut self.seq, &mut self.scratch);
         let end = self.seconds - 3.0;
         for ([l, r], [a, b]) in out.as_chunks_mut::<2>().0.iter_mut().zip(self.scratch.as_chunks::<2>().0) {
             let t = self.machines.sample as f32 / SR;
             let fade = (1.0 - (t - end) / 3.0).clamp(0.0, 1.0);
             let m = self.machines.next();
             let [fl, fr] = &mut self.floor;
-            *l = play::soft(fl.run(a + m) * fade);
-            *r = play::soft(fr.run(b + m) * fade);
+            *l = synth::play::soft(fl.run(a + m) * fade);
+            *r = synth::play::soft(fr.run(b + m) * fade);
         }
     }
 }
@@ -593,7 +593,7 @@ mod tests {
         let n = (c.seconds() * SR) as usize;
         let mut buf = vec![0.0f32; n * 2];
         for chunk in buf.chunks_mut(1024) {
-            play::Render::render(&mut c, chunk);
+            synth::play::Render::render(&mut c, chunk);
         }
         assert!(buf.iter().all(|s| s.is_finite() && s.abs() <= 1.0));
         let bar = (240.0 / 140.0 * SR) as usize * 2;

@@ -11,7 +11,7 @@ atlas-text.workspace = true
 atlas-solid.workspace = true
 wgpu.workspace = true
 universe.workspace = true
-play.workspace = true
+synth.workspace = true
 gpu.workspace = true
 window.workspace = true
 

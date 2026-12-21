@@ -29,8 +29,8 @@
 
 use crate::genre::{Sheet, Tune, Written};
 use crate::sound::Stats;
-use mixer::{Host, Refusal};
-use song::{EngineFrame, SongFrame};
+use synth::mixer::{Host, Refusal};
+use synth::song::{EngineFrame, SongFrame};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -127,7 +127,7 @@ struct Wanted {
 }
 
 /// A song kept whole after it landed: what it is, its song, its view.
-type Kept = (Box<dyn Tune>, song::Song, Arc<Sheet>);
+type Kept = (Box<dyn Tune>, synth::song::Song, Arc<Sheet>);
 
 /// How a song lands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,7 +196,7 @@ impl Conductor {
                 yields();
                 // (Takes captured for songs written before: a redraw that
                 // keeps a take records nothing again.)
-                let mut tapes = pattern::lower::Tapes::default();
+                let mut tapes = compose::pattern::lower::Tapes::default();
                 while let Ok(job) = todo.recv() {
                     // (Replaced before it began: nobody wants it.)
                     let latest = match job.purpose {
@@ -469,7 +469,7 @@ impl Conductor {
 
     /// `song` handed to the engine to land at `at`, continued or sought,
     /// waiting out the engine's backpressure a while.
-    fn send(&mut self, song: &song::Song, at: u64, into: Landing) -> Result<(), Refusal> {
+    fn send(&mut self, song: &synth::song::Song, at: u64, into: Landing) -> Result<(), Refusal> {
         let mut sent = Err(Refusal::Backpressure);
         for _ in 0..50 {
             sent = match into {
@@ -689,11 +689,11 @@ fn yields() {
 /// short leaves no file under the name. The song's value (the flags that
 /// play it again) is written beside it, under its name with `.txt`.
 fn export(tune: &dyn Tune, muted: &[&'static str], path: &Path) -> Result<String, String> {
-    let w = tune.write(muted, false, &mut pattern::lower::Tapes::default())?;
+    let w = tune.write(muted, false, &mut compose::pattern::lower::Tapes::default())?;
     let rate = w.song.rate();
     let late = w.song.latency() as usize;
     let frames = (w.sheet.bars * w.sheet.frames_per_bar()).round() as usize + 2 * rate as usize;
-    let all = mixer::render(&w.song, frames + late, 2).map_err(|e| format!("{e:?}"))?;
+    let all = synth::mixer::render(&w.song, frames + late, 2).map_err(|e| format!("{e:?}"))?;
     let audio = all.get(2 * late..).unwrap_or(&[]);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -707,7 +707,7 @@ fn export(tune: &dyn Tune, muted: &[&'static str], path: &Path) -> Result<String
         .find(|p| !p.exists())
         .ok_or("no free name for the export")?;
     let part = free.with_extension("wav.part");
-    let wrote = play::wav::Writer::create(&part).and_then(|mut out| {
+    let wrote = synth::play::wav::Writer::create(&part).and_then(|mut out| {
         out.push(audio)?;
         out.finish()
     });

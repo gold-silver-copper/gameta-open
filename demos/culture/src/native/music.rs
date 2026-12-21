@@ -2,7 +2,7 @@
 //! breath and a hand drum; these are arrangements, not field recordings.
 use crate::native::Study;
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use score::{Bus, Seq, Song};
+use synth::score::{Bus, Seq, Song};
 
 pub const BARS: usize = 50;
 impl Study {
@@ -167,7 +167,7 @@ fn pentatonic_parts_fit_the_score() {
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= BARS as u32 * engine::music::BAR);
                 assert!(n.loud > 0. && n.loud <= 1.);
-                if let score::Sound::Pitch(m) = n.sound {
+                if let synth::score::Sound::Pitch(m) = n.sound {
                     assert!([0., 3., 5., 7., 10.].contains(&(m - s.root()).rem_euclid(12.)));
                 }
             }

@@ -10,9 +10,9 @@ use crate::sound::{Deck, Stats, split};
 use crate::view::pick::Pick;
 use crate::view::tracker::Shows;
 use crate::view::{Act, Ask, Layout, View};
-use pattern::lower::Tapes;
-use pattern::settings::{Kind, Value};
-use song::{EngineFrame, SongFrame};
+use compose::pattern::lower::Tapes;
+use compose::pattern::settings::{Kind, Value};
+use synth::song::{EngineFrame, SongFrame};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tui::crossterm::event::KeyCode;
@@ -71,8 +71,8 @@ fn asked_for(line: &str) -> Box<dyn Tune> {
 
 #[test]
 fn the_audio_paths_allocate_nothing_and_stay_in_range() {
-    let rate = pattern::lower::RATE;
-    let (mut host, engine) = mixer::Host::new(&crate::sound::engine_config(rate)).unwrap();
+    let rate = compose::pattern::lower::RATE;
+    let (mut host, engine) = synth::mixer::Host::new(&crate::sound::engine_config(rate)).unwrap();
     let stats = Stats::new(0.8);
     let deck = Deck::new(engine, host.words(), stats.clone(), rate);
     let (mut feeder, mut tap) = split(deck, stats.clone(), rate, Arc::new(AtomicBool::new(true)));
@@ -167,7 +167,7 @@ fn a_song_s_value_plays_it_again() {
     let play = |t: &dyn Tune| {
         let w = t.write(&[], false, &mut Tapes::default()).unwrap();
         let text = crate::text::score(t, &w.sheet);
-        let sound = mixer::render(&w.song, 2 * pattern::lower::RATE as usize, 2).unwrap();
+        let sound = synth::mixer::render(&w.song, 2 * compose::pattern::lower::RATE as usize, 2).unwrap();
         (text, sound)
     };
     let (a, b) = (play(t.as_ref()), play(again.as_ref()));
@@ -796,7 +796,7 @@ fn all_seven_genres_and_live_band_switching() {
         .write(&[], false, &mut Tapes::default())
         .unwrap();
     assert!(tw.sheet.tapes.is_empty());
-    let t_audio = mixer::render(&tw.song, 44_100, 2).unwrap();
+    let t_audio = synth::mixer::render(&tw.song, 44_100, 2).unwrap();
     assert!(t_audio.iter().all(|x| x.is_finite()) && rms(&t_audio) > 1e-4);
 
     let baroque_default = asked_for("--genre baroque --seed 1");
@@ -814,7 +814,7 @@ fn all_seven_genres_and_live_band_switching() {
         !bw1.sheet.tapes.is_empty(),
         "Baroque on Chopped must produce a dynamic tape deck"
     );
-    let b_audio = mixer::render(&bw1.song, 44_100, 2).unwrap();
+    let b_audio = synth::mixer::render(&bw1.song, 44_100, 2).unwrap();
     assert!(b_audio.iter().all(|x| x.is_finite()) && rms(&b_audio) > 1e-4);
 
     // Panel geometry stays identical across default vs chopped and across all 7 genres.

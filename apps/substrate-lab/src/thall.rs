@@ -14,20 +14,20 @@
 //! strip mono under 120 Hz; the lead into a long room and a dotted-eighth
 //! echo; a clean voice of high clusters and a dark pad far off in the room.
 //!
-//! **Dry** ([`song::Song::dry`] by rule): the same notes; the two takes in
+//! **Dry** ([`synth::song::Song::dry`] by rule): the same notes; the two takes in
 //! the middle (a placement is an effect), through their rigs only: no grit,
 //! no gate, no room, no echo.
 
 use crate::etudes::{
     Etude, GRID, Hit, Lane, Mark, Measure, RATE, Refused, Struck, TICK, map, sixteenths,
 };
-use fx::desk::{Bus, Desk, DriveBus, Space, Track};
-use fx::{Gate, Utility};
-use instruments::node::guitar::{self, Guitar, Pick};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::node::pad::{self, Pad, Swell};
-use instruments::storm::Group;
-use song::{Beat, Curve, Edge, NodeRef, Note, Song, SongBuilder};
+use synth::fx::desk::{Bus, Desk, DriveBus, Space, Track};
+use synth::fx::{Gate, Utility};
+use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use synth::instruments::node::pad::{self, Pad, Swell};
+use synth::instruments::storm::Group;
+use synth::song::{Beat, Curve, Edge, NodeRef, Note, Song, SongBuilder};
 
 /// 125 bpm.
 const MBPM: u32 = 125_000;
@@ -53,7 +53,7 @@ pub const ETUDE: Etude = Etude {
 /// The etude's measure: how wide it is above the low-mono corner
 /// ([`dsp::measure::side_over_mid`]).
 fn wide(stereo: &[f32]) -> Option<f32> {
-    dsp::measure::side_over_mid(stereo, RATE as f32, fx::desk::LOW_MONO)
+    dsp::measure::side_over_mid(stereo, RATE as f32, synth::fx::desk::LOW_MONO)
 }
 
 // ---- The score ---------------------------------------------------------------
@@ -251,7 +251,7 @@ fn song() -> Result<Song, Refused> {
     let mut s = SongBuilder::new(map(MBPM)?);
     let desk = Desk::new(&mut s, space());
     // (The room's tail hears nothing of the lows: they stay in the middle.)
-    s.bind(desk.room(), fx::Room::LOW_CUT, Curve::constant(300.0));
+    s.bind(desk.room(), synth::fx::Room::LOW_CUT, Curve::constant(300.0));
     let k = s.add(Kit::new(kit::TIGHT));
     let takes =
         [11, 29].map(|seed| guitar::rigged(&mut s, Guitar::with(guitar::THALL.patch).seed(seed)));
@@ -360,7 +360,7 @@ fn song() -> Result<Song, Refused> {
 /// The gate's threshold: open (under everything) but where the stutter cuts
 /// a sixteenth, shut (over full scale) for its second half or all of it,
 /// each change a tick's ramp.
-fn cuts(stutter: &[Hit<Cut>]) -> Curve<song::Db> {
+fn cuts(stutter: &[Hit<Cut>]) -> Curve<synth::song::Db> {
     let (open, shut) = (-96.0, 6.0);
     // (Shut or open, a 32nd at a time.)
     let mut cut = vec![false; 2 * BARS * GRID + 1];

@@ -15,8 +15,8 @@ seed.workspace = true
 world.workspace = true
 # Parts raised off the frame, the start found on a thread of its own.
 work.workspace = true
-play.workspace = true
-door.workspace = true
+synth.workspace = true
+compose.workspace = true
 gothic.workspace = true
 mesh.workspace = true
 glam = { workspace = true, features = ["bytemuck"] }

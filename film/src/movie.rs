@@ -24,7 +24,7 @@
 //! steel, ash, ember; `cut` fade (up from black) or dissolve (from the shot
 //! before). Fields are trimmed; the last three may be empty.
 
-use crate::score::Mood;
+use cratesynth::score::Mood;
 use crate::stage;
 
 pub struct Shot {
@@ -97,7 +97,7 @@ fn tint(s: &str) -> Result<[f32; 3], String> {
 }
 
 pub fn parse(text: &str) -> Result<Movie, String> {
-    let mut movie = Movie { title: "film".into(), tick: false, bpm: crate::score::BPM, electro: false, werk: false, schwingung: false, lernen: false, chip: false, clean: false, readout: None, shots: vec![] };
+    let mut movie = Movie { title: "film".into(), tick: false, bpm: cratesynth::score::BPM, electro: false, werk: false, schwingung: false, lernen: false, chip: false, clean: false, readout: None, shots: vec![] };
     for (n, raw) in text.lines().enumerate() {
         let line = raw.trim();
         let at = |e: String| format!("line {}: {e}", n + 1);

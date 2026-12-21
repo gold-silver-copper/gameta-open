@@ -1,6 +1,6 @@
 //! D in-sen (lacquer and sea), F hirajoshi (cedar).
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use score::{Bus, Seq, Song};
+use synth::score::{Bus, Seq, Song};
 #[derive(Clone, Copy)]
 pub enum Suite {
     Kintsugi,
@@ -176,7 +176,7 @@ fn scores_are_playable_and_modal() {
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= 50 * engine::music::BAR);
                 assert!(n.loud > 0. && n.loud <= 1.);
-                if let score::Sound::Pitch(m) = n.sound {
+                if let synth::score::Sound::Pitch(m) = n.sound {
                     assert!((24.0..=96.).contains(&m));
                     assert!(mode.contains(&(m as i32 - tonic).rem_euclid(12)));
                 }

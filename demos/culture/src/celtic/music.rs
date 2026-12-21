@@ -1,6 +1,6 @@
 use crate::celtic::scene::Study;
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Song, seq::Seq};
 
 const REEL: &[TrackSpec] = &[
     (1, "Bow", "fiddle", -0.28, 0.32, 0.53, true),
@@ -214,7 +214,7 @@ fn playable_modal_scores() {
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= study.bars() as u32 * engine::music::BAR);
                 assert!(n.loud > 0. && n.loud <= 1.);
-                if let score::Sound::Pitch(m) = n.sound {
+                if let synth::score::Sound::Pitch(m) = n.sound {
                     assert!((24.0..=96.).contains(&m));
                     let (tonic, third) = if matches!(study, Study::Ogham) {
                         (9, 4)

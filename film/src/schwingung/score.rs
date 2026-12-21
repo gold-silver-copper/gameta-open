@@ -7,7 +7,7 @@ use super::{BAR, FORK, JUMP_AT, JUMP_TAKES, RYDBERG, VOICES, Voice, atom_jump, c
 use dsp::osc::{saw, sin_turns};
 use dsp::{Biquad, Brown, Modal, Part, Reverb, Smoother, Svf, White, equal_power};
 
-const SR: f32 = play::SR;
+const SR: f32 = synth::play::SR;
 /// How long a cut's cross-fade takes (s).
 const FADE: f64 = 1.0;
 /// The whole mix's level into the output curve.
@@ -62,7 +62,7 @@ impl Score {
     }
 }
 
-impl play::Render for Score {
+impl synth::play::Render for Score {
     fn render(&mut self, out: &mut [f32]) {
         for frame in out.as_chunks_mut::<2>().0 {
             let t = self.sample as f64 / f64::from(SR);
@@ -84,8 +84,8 @@ impl play::Render for Score {
             }
             let (wl, wr) = self.room.run_mono(send);
             let [a, b] = frame;
-            *a = play::soft(MASTER * (l + wl));
-            *b = play::soft(MASTER * (r + wr));
+            *a = synth::play::soft(MASTER * (l + wl));
+            *b = synth::play::soft(MASTER * (r + wr));
         }
     }
 }

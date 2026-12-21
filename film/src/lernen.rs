@@ -29,7 +29,7 @@ mod loch;
 mod quanten;
 mod theme;
 
-use crate::score::Mood;
+use cratesynth::score::Mood;
 use crate::sets::ki::sim::Metrics;
 use dsp::osc::{saw, sin_turns, triangle};
 use dsp::{FmPair, Reverb, Smoother, Svf, White, hz};
@@ -43,11 +43,11 @@ pub struct Shot {
     pub mood: Mood,
 }
 
-pub fn play(out: &play::Out, bpm: f32, shots: Vec<Shot>) -> Box<dyn std::any::Any> {
+pub fn play(out: &synth::play::Out, bpm: f32, shots: Vec<Shot>) -> Box<dyn std::any::Any> {
     Box::new(out.music(Score::new(bpm, &shots)))
 }
 
-const SR: f32 = play::SR;
+const SR: f32 = synth::play::SR;
 /// Samples between two steps of a Sim (and two readings of its metrics).
 const BLOCK: usize = 256;
 /// The whole mix's level into the output curve.
@@ -212,7 +212,7 @@ impl Score {
     }
 }
 
-impl play::Render for Score {
+impl synth::play::Render for Score {
     fn render(&mut self, out: &mut [f32]) {
         for block in out.chunks_mut(2 * BLOCK) {
             let t0 = self.sample as f32 / SR;
@@ -263,8 +263,8 @@ impl play::Render for Score {
                 let air = 0.006 * drive * self.tick * self.air.outputs(self.hiss.sample()).high;
                 let (wl, wr) = self.room.run_mono(send);
                 let [a, b] = frame;
-                *a = play::soft(MASTER * (l + wl + thump + air));
-                *b = play::soft(MASTER * (r + wr + thump + air));
+                *a = synth::play::soft(MASTER * (l + wl + thump + air));
+                *b = synth::play::soft(MASTER * (r + wr + thump + air));
             }
         }
     }
@@ -723,7 +723,7 @@ impl Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use play::Render;
+    use synth::play::Render;
 
     /// Each scene's length in the film (bars of 2 s), from movies/lernen.film.
     const BARS: [u32; 12] = [8, 10, 10, 12, 10, 10, 12, 12, 12, 10, 12, 12];

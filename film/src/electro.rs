@@ -7,7 +7,7 @@
 
 use dsp::{Biquad, Cymbal, Drum, DrumTone, Kick, Osc, Part, Reverb, SR, Svf, Wave, White, hz};
 
-use crate::score::Mood;
+use cratesynth::score::Mood;
 
 /// How hard a mood drives the machine, 0..1.
 fn energy(m: Mood) -> f32 {
@@ -207,11 +207,11 @@ impl Electro {
         let (rl, rr) = self.reverb.run_mono(bell + pad * 0.5 + arp * 0.4 + riser * 0.3);
         let dry = drums + bass + arp + pad + bell * 0.6 + steam + riser;
         let start = (t * 0.5).min(1.0);
-        (play::soft((dry + rl * 0.35) * start), play::soft((dry + rr * 0.35) * start))
+        (synth::play::soft((dry + rl * 0.35) * start), synth::play::soft((dry + rr * 0.35) * start))
     }
 }
 
-impl play::Render for Electro {
+impl synth::play::Render for Electro {
     fn render(&mut self, out: &mut [f32]) {
         for [a, b] in out.as_chunks_mut::<2>().0 {
             let (l, r) = self.next();
@@ -232,7 +232,7 @@ mod tests {
         let mut peaks = vec![];
         // 4 bars at 125 bpm is 7.68 s; render 9 s.
         for _ in 0..90 {
-            play::Render::render(&mut e, &mut buf);
+            synth::play::Render::render(&mut e, &mut buf);
             assert!(buf.iter().all(|s| s.is_finite()));
             peaks.push(buf.iter().fold(0.0f32, |m, s| m.max(s.abs())));
         }

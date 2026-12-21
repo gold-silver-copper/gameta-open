@@ -7,9 +7,9 @@
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
 use dsp::MasterSettings;
-use fx::desk::{Desk, Space, Track};
-use instruments::node::{Gabber, gabber};
-use song::{Beat, Curve, Note, Song, SongBuilder};
+use synth::fx::desk::{Desk, Space, Track};
+use synth::instruments::node::{Gabber, gabber};
+use synth::song::{Beat, Curve, Note, Song, SongBuilder};
 
 pub const ETUDE: Etude = Etude {
     name: "barrage",

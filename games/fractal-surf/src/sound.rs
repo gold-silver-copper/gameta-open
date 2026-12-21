@@ -7,7 +7,7 @@ use crate::game::Run;
 use crate::hook::{self, Hook, M};
 use crate::place::Place;
 use glam::Vec3;
-use play::{Knob, Out, SR};
+use synth::play::{Knob, Out, SR};
 use std::sync::{
     Arc,
     atomic::{AtomicU32, AtomicU64, Ordering},
@@ -16,7 +16,7 @@ use std::sync::{
 pub struct Wake {
     drive: Arc<Drive>,
     enabled: bool,
-    _voice: play::Sound,
+    _voice: synth::play::Sound,
     out: Out,
 }
 
@@ -278,7 +278,7 @@ impl Voice {
     }
 }
 
-impl play::Source for Voice {
+impl synth::play::Source for Voice {
     fn add(&mut self, out: &mut [f32]) {
         self.begin_block();
         self.mix.add(&self.drive, &mut self.noise, out);
@@ -464,7 +464,7 @@ mod tests {
 
     #[test]
     fn a_block_straddling_a_cut_leaves_the_new_cast_for_the_next_block() {
-        use play::Source;
+        use synth::play::Source;
         let mut wake = Wake::new(Out::manual());
         let mut voice = Voice::new(wake.drive.clone());
         let mut run = Run::new();

@@ -13,9 +13,9 @@
 
 use crate::walk::EYE;
 use crate::world::World;
-use door::{Band, Hit, Param, Setting, When, chair};
+use compose::door::{Band, Hit, Param, Setting, When, chair};
 use glam::Vec3;
-use play::Out;
+use synth::play::Out;
 
 /// The room over the walker's head, metres, that counts as the largest
 /// space there is: a great nave's vault.
@@ -42,7 +42,7 @@ pub const CHURCH_TEMPO: (f32, f32) = (60.0, 72.0);
 /// and where one of the two is all that plays it is the theme, never a
 /// bass note held by itself.)
 pub fn town() -> Band {
-    Band::of(&door::DUNGEON_SYNTH)
+    Band::of(&compose::door::DUNGEON_SYNTH)
         .joining(chair::LEAD, 0.6)
         .joining(chair::DRUMS, 0.7)
         .joining(chair::BASS, 0.7)
@@ -181,7 +181,7 @@ pub fn place(world: &World, feet: Vec3) -> Place {
 
 pub struct Music {
     out: Out,
-    door: door::Music,
+    door: compose::door::Music,
     /// Whether the church's band is the one asked for.
     in_church: bool,
     /// The metres walked at the last footstep, and which foot it was.
@@ -201,7 +201,7 @@ impl Music {
     pub fn on(out: Out, seed: u64, at: Place) -> Music {
         let in_church = at.church();
         let first = if in_church { church() } else { town() };
-        let mut door = door::Music::start(&out, &first, seed);
+        let mut door = compose::door::Music::start(&out, &first, seed);
         door.pace(PACE);
         // The other band's song is made ahead: a church door has its
         // song at once, either way.
@@ -281,7 +281,7 @@ impl Music {
         let mut music = Music::on(out.clone(), seed, first);
         music.door.settle();
         let mut sound = Vec::new();
-        let frame = (play::SR / 60.0) as usize;
+        let frame = (synth::play::SR / 60.0) as usize;
         let mut walked = 0.0;
         for at in places {
             for _ in 0..60 {
@@ -342,7 +342,7 @@ pub fn walk_wav(
     }
     places.truncate(seconds.unwrap_or(places.len()));
     let sound = Music::walk(seed, &places);
-    play::wav::write(path, &sound).map_err(|e| format!("{}: {e}", path.display()))?;
+    synth::play::wav::write(path, &sound).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(said)
 }
 
@@ -355,7 +355,7 @@ mod tests {
     /// name, the step dropped.
     #[test]
     fn a_footstep_strikes_a_drum_of_the_kettle_drums() {
-        for band in [town(), church(), Band::of(&door::BAROQUE)] {
+        for band in [town(), church(), Band::of(&compose::door::BAROQUE)] {
             let strikes = band.players.get(chair::DRUMS).map(|p| p.strikes);
             let drum = strikes.and_then(|kit| FOOTFALL.iter().find_map(|name| kit.drum(name)));
             assert!(drum.is_some(), "{strikes:?}: no footstep");

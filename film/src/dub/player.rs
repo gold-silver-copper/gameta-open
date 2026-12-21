@@ -12,7 +12,7 @@
 use super::compose::{self, BANK, BELL, BIG_SNARE, CHORDS, KICK, LEAD, Made, PAD, PLUCK, Plan, Reroll, SNARE, SUB, Seeds};
 use crate::voices::{Riser, Sweep};
 use dsp::{Biquad, Part as DspPart, SR, Svf};
-use score::{Sound, Voice};
+use synth::score::{Sound, Voice};
 use std::sync::Arc;
 
 pub const BANDS: usize = 24;
@@ -429,7 +429,7 @@ impl Player {
         self.meters.mixing = mixing;
         if holding {
             st.fill(0.0);
-            play::Render::render(&mut self.a.made.tension, st);
+            synth::play::Render::render(&mut self.a.made.tension, st);
             let f = match self.hold {
                 Hold::On(f) | Hold::Letting(f) => f,
                 _ => 0,
@@ -451,11 +451,11 @@ impl Player {
             };
         } else {
             sa.fill(0.0);
-            play::Render::render(&mut self.a.made.seq, sa);
+            synth::play::Render::render(&mut self.a.made.seq, sa);
             mix_into(out, sa, &mut self.a, aim_a);
             if let Some(b) = &mut self.b {
                 sb.fill(0.0);
-                play::Render::render(&mut b.made.seq, sb);
+                synth::play::Render::render(&mut b.made.seq, sb);
                 mix_into(out, sb, b, aim_b);
             }
             for [l, r] in out.as_chunks_mut::<2>().0 {
@@ -547,7 +547,7 @@ fn swap_part(old: &mut Made, new: &mut Made, part: Part) {
     std::mem::swap(&mut old.id, &mut new.id);
 }
 
-impl play::Render for Player {
+impl synth::play::Render for Player {
     fn render(&mut self, out: &mut [f32]) {
         out.fill(0.0);
         let frames = out.len() / 2;
@@ -591,9 +591,9 @@ pub fn wav(seed: u64, path: &str) -> Result<(), String> {
     let mut player = Player::single(made);
     let mut samples = vec![0.0f32; ((seconds + 3.0) * SR) as usize * 2];
     for piece in samples.chunks_mut(2048) {
-        play::Render::render(&mut player, piece);
+        synth::play::Render::render(&mut player, piece);
     }
-    play::wav::write(std::path::Path::new(path), &samples).map_err(|e| format!("{path}: {e}"))?;
+    synth::play::wav::write(std::path::Path::new(path), &samples).map_err(|e| format!("{path}: {e}"))?;
     println!("{path}: {name} ({seconds:.0} s)");
     Ok(())
 }
@@ -607,14 +607,14 @@ pub fn wav_set(seed: u64, seconds: f32, path: &str) -> Result<(), String> {
         j.frame(1.0 / 30.0);
         samples.append(&mut j.heard);
     }
-    play::wav::write(std::path::Path::new(path), &samples).map_err(|e| format!("{path}: {e}"))
+    synth::play::wav::write(std::path::Path::new(path), &samples).map_err(|e| format!("{path}: {e}"))
 }
 
 /// Where the music is: on the speakers, or (in a script) rendered here a
 /// frame's worth at a time and not heard.
 enum Output {
     /// The music on the speakers; the output is held so it keeps playing.
-    Live { _out: play::Out, music: play::Music<Player> },
+    Live { _out: synth::play::Out, music: synth::play::Music<Player> },
     Offline(Box<Player>),
 }
 
@@ -728,7 +728,7 @@ impl Jukebox {
         let output = if offline {
             Output::Offline(Box::new(player))
         } else {
-            let out = play::Out::start();
+            let out = synth::play::Out::start();
             let music = out.music(player);
             Output::Live { _out: out, music }
         };
@@ -803,7 +803,7 @@ impl Jukebox {
             let start = self.heard.len();
             self.heard.resize(start + frames * 2, 0.0);
             if let Some(slice) = self.heard.get_mut(start..) {
-                play::Render::render(p.as_mut(), slice);
+                synth::play::Render::render(p.as_mut(), slice);
             }
             if self.heard.len() > SR as usize * 2 * 10 {
                 // (kept only for whoever reads it each frame)
@@ -878,7 +878,7 @@ mod tests {
         let mut ids = Vec::new();
         let (mut kick, mut bass) = (0.0f32, 0.0f32);
         for _ in 0..(seconds * 4.0) as usize {
-            play::Render::render(&mut p, &mut buf);
+            synth::play::Render::render(&mut p, &mut buf);
             assert!(buf.iter().all(|s| s.is_finite() && s.abs() < 1.0));
             if loudest(&buf) < 0.02 {
                 quiet += 1;
@@ -897,12 +897,12 @@ mod tests {
     fn a_jump_cuts_to_the_new_song_on_the_bar_and_a_reroll_swaps_the_part() {
         let mut p = Player::new(compose::make(5).unwrap_or_else(|e| panic!("{e}")));
         let mut buf = vec![0.0f32; 4096];
-        play::Render::render(&mut p, &mut buf);
+        synth::play::Render::render(&mut p, &mut buf);
         let mut other = compose::make(6).unwrap_or_else(|e| panic!("{e}"));
         other.id = 9;
         p.jump(other);
         for _ in 0..60 {
-            play::Render::render(&mut p, &mut buf);
+            synth::play::Render::render(&mut p, &mut buf);
         }
         assert_eq!(p.meters.id, 9);
         let seeds = p.meters.seeds;
@@ -910,7 +910,7 @@ mod tests {
         bass.id = 10;
         p.reroll(Part::Bass, bass);
         for _ in 0..60 {
-            play::Render::render(&mut p, &mut buf);
+            synth::play::Render::render(&mut p, &mut buf);
             assert!(buf.iter().all(|s| s.is_finite() && s.abs() < 1.0));
         }
         assert_eq!(p.meters.id, 10);
@@ -924,13 +924,13 @@ mod tests {
         let mut buf = vec![0.0f32; 4096];
         p.hold(true);
         for _ in 0..200 {
-            play::Render::render(&mut p, &mut buf);
+            synth::play::Render::render(&mut p, &mut buf);
         }
         assert!(p.meters.holding);
         assert!(p.meters.build > 0.3, "{}", p.meters.build);
         p.hold(false);
         for _ in 0..60 {
-            play::Render::render(&mut p, &mut buf);
+            synth::play::Render::render(&mut p, &mut buf);
         }
         assert!(!p.meters.holding);
         let drops = p.a.made.cues.drops();

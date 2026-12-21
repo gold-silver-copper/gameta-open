@@ -5,7 +5,7 @@
 //! a break (kick and snare syncopated, ghost notes, hats a little swung, an
 //! open hat, a crash) through a room, a hard compressor, a little drive and
 //! a cassette's colour, and a grand plays two chords. Both are captured off
-//! the audio thread ([`tape::capture`]): the material is part of the song
+//! the audio thread ([`synth::tape::capture`]): the material is part of the song
 //! value, so a seek anywhere finds it.
 //!
 //! The song: the take played straight for its two bars at 120, then eight
@@ -24,15 +24,15 @@ use crate::etudes::{Etude, GRID, Lane, Mark, RATE, Refused, sixteenths};
 use dsp::MasterSettings;
 use dsp::piano::Touch;
 use dsp::wobble::Mouth;
-use fx::desk::{Desk, Space, Track};
-use fx::{Compressor, Room, Send, StereoDrive, Utility};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::node::piano::{Grand, Keyed};
-use instruments::node::wobble::{self, Wobble, Wub};
-use instruments::storm::Group;
-use song::{Beat, Curve, NodeRef, Note, Pair, Song, SongBuilder, SongFrame, Tempo, TempoMap};
-use tape::{Brake, Capture, Captured, Cloud, Gate, Heard, Material, Phrase, Slice, Strokes};
-use tape::{Reach, Tap, TapeBeat, TapeError};
+use synth::fx::desk::{Desk, Space, Track};
+use synth::fx::{Compressor, Room, Send, StereoDrive, Utility};
+use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use synth::instruments::node::piano::{Grand, Keyed};
+use synth::instruments::node::wobble::{self, Wobble, Wub};
+use synth::instruments::storm::Group;
+use synth::song::{Beat, Curve, NodeRef, Note, Pair, Song, SongBuilder, SongFrame, Tempo, TempoMap};
+use synth::tape::{Brake, Capture, Captured, Cloud, Gate, Heard, Material, Phrase, Slice, Strokes};
+use synth::tape::{Reach, Tap, TapeBeat, TapeError};
 
 /// The take's tempo, and the song's cut.
 const SLOW: u32 = 120_000;
@@ -192,8 +192,8 @@ pub(crate) fn take() -> Result<(Captured, Captured), Refused> {
         tail: Beat::whole(1),
         tap,
     };
-    let drums = tape::capture(&song, at(Tap::Node(drums))).map_err(refused)?;
-    let keys = tape::capture(&song, at(Tap::Node(grand.pair()))).map_err(refused)?;
+    let drums = synth::tape::capture(&song, at(Tap::Node(drums))).map_err(refused)?;
+    let keys = synth::tape::capture(&song, at(Tap::Node(grand.pair()))).map_err(refused)?;
     Ok((drums, keys))
 }
 
@@ -223,8 +223,8 @@ fn recording_chain(s: &mut SongBuilder, take: Pair) -> Pair {
     s.wire(comp.pair(), drive.pair());
     let out = s.add(Utility::new());
     for c in 0..2u16 {
-        let worn = s.add(fx::Tape::new());
-        s.bind(worn, fx::Tape::AMOUNT, Curve::constant(0.2));
+        let worn = s.add(synth::fx::Tape::new());
+        s.bind(worn, synth::fx::Tape::AMOUNT, Curve::constant(0.2));
         s.audio(drive, c, worn, 0);
         s.audio(worn, 0, out, c);
     }
@@ -291,7 +291,7 @@ fn song() -> Result<Song, Refused> {
     let first = keys
         .slice(TapeBeat::ZERO, TapeBeat::new(Beat::whole(5)))
         .map_err(refused)?;
-    let quarter = tape::Bends::new(&[(0.0, 0.25)]).map_err(refused)?;
+    let quarter = synth::tape::Bends::new(&[(0.0, 0.25)]).map_err(refused)?;
     let smear = (keys.straight(&[first], Reach::Span))
         .and_then(|p| p.grains(0, Cloud::SMEAR)?.bend(0, quarter))
         .map_err(refused)?;

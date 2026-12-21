@@ -1,5 +1,5 @@
 //! The music of a run: songs written and played by fjell's band through
-//! the shared music crates' door ([`door::Music`]). Nothing is composed,
+//! the shared music crates' door ([`compose::door::Music`]). Nothing is composed,
 //! synthesised or mixed here; the game only picks its players ([`band`])
 //! and says what the run is like ([`Moment`]), as the door's parameters,
 //! and the door moves the music there over [`PACE`] bars.
@@ -12,8 +12,8 @@
 //! fall through the air, an avalanche) is heard at once as a crash of the
 //! kit; the band then fills toward it.
 
-use door::{Hit, Music, Param, When, chair};
-use play::Out;
+use compose::door::{Hit, Music, Param, When, chair};
+use synth::play::Out;
 
 /// How gradually the music follows the run: the bars a parameter takes
 /// across its whole range (the owner: changes over bars, not with every turn).
@@ -34,9 +34,9 @@ const ALARM: [&str; 3] = ["crash", "war drum", "kettle drum"];
 /// every section of a black metal song has one of them or both), the
 /// bass and the drums below ordinary fast skiing (the middle), the lead
 /// above it.
-pub fn band() -> door::Band {
-    let mut band = door::Band::of(&door::BLACK_METAL);
-    if let Some(pad) = door::DUNGEON_SYNTH.players.get(chair::PAD) {
+pub fn band() -> compose::door::Band {
+    let mut band = compose::door::Band::of(&compose::door::BLACK_METAL);
+    if let Some(pad) = compose::door::DUNGEON_SYNTH.players.get(chair::PAD) {
         band = band.with(chair::PAD, *pad);
     }
     band.joining(chair::BASS, 0.3)
@@ -80,13 +80,13 @@ impl Band {
         let mut few = band();
         for (chair, seat) in few.players.iter_mut().enumerate() {
             if !chairs.contains(&chair) {
-                *seat = door::Player::silent("nobody", seat.strikes);
+                *seat = compose::door::Player::silent("nobody", seat.strikes);
             }
         }
         Band::of(out, &few, seed)
     }
 
-    fn of(out: &Out, band: &door::Band, seed: u32) -> Band {
+    fn of(out: &Out, band: &compose::door::Band, seed: u32) -> Band {
         let mut music = Music::start(out, band, u64::from(seed));
         music.pace(PACE);
         Band {
@@ -181,8 +181,8 @@ mod tests {
     fn danger_strikes_a_drum_of_any_kit() {
         let bands = [
             band(),
-            door::Band::of(&door::DUNGEON_SYNTH),
-            door::Band::of(&door::BAROQUE),
+            compose::door::Band::of(&compose::door::DUNGEON_SYNTH),
+            compose::door::Band::of(&compose::door::BAROQUE),
         ];
         for band in bands {
             let strikes = band.players.get(chair::DRUMS).map(|p| p.strikes);

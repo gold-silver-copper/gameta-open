@@ -152,7 +152,7 @@ pub struct App {
     /// Seconds since the last frame was drawn.
     frame_dt: f32,
     /// The sound card (none in a scripted run), the wind and steps on it, and the music.
-    out: Option<play::Out>,
+    out: Option<synth::play::Out>,
     sounds: Option<crate::sound::Sounds>,
     music: Option<crate::sound::Score>,
     /// The ground around the walker as the wind and the music hear it, read
@@ -303,7 +303,7 @@ fn theme() -> ui::Theme {
 }
 
 impl App {
-    pub fn new(store: Arc<Store>, names: Names, clock: Clock, out: Option<play::Out>) -> App {
+    pub fn new(store: Arc<Store>, names: Names, clock: Clock, out: Option<synth::play::Out>) -> App {
         App {
             stations: crate::stations::Stations::new(&names),
             store,

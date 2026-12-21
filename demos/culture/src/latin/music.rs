@@ -1,6 +1,6 @@
 //! Modern modal scores, not reconstructions. Each movement lasts ten bars.
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Song, seq::Seq};
 
 #[derive(Clone, Copy)]
 pub enum Piece {

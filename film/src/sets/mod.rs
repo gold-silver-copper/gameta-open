@@ -236,7 +236,7 @@ impl Scene for Interlude {
             scene: self.which as f32,
             local: t,
             length,
-            beat: (t * crate::score::BPM / 60.0).fract(),
+            beat: (t * cratesynth::score::BPM / 60.0).fract(),
             pad: 0.0,
         };
         gpu.queue.write_buffer(&g.buffer, 0, bytemuck::bytes_of(&u));

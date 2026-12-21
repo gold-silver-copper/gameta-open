@@ -5,9 +5,9 @@
 //! hard hit. Through a strip each and the master.
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
-use fx::desk::{Desk, Space, Track};
-use instruments::node::{Boom, Gabber, Riser, Sweep, gabber, riser};
-use song::{Beat, Note, Song, SongBuilder};
+use synth::fx::desk::{Desk, Space, Track};
+use synth::instruments::node::{Boom, Gabber, Riser, Sweep, gabber, riser};
+use synth::song::{Beat, Note, Song, SongBuilder};
 
 pub const ETUDE: Etude = Etude {
     name: "kick-riser",

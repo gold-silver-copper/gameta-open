@@ -11,14 +11,14 @@
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
 use dsp::MasterSettings;
-use fx::desk::{Desk, Space, Track};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::node::{
+use synth::fx::desk::{Desk, Space, Track};
+use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use synth::instruments::node::{
     Bars, Bow, Pad, Riser, Strings, Struck, Sweep, Swell, Way, Wobble, Wub, bowed, pad, riser,
     struck, wobble,
 };
-use instruments::storm::Group;
-use song::{Beat, NodeRef, Note, Song, SongBuilder};
+use synth::instruments::storm::Group;
+use synth::song::{Beat, NodeRef, Note, Song, SongBuilder};
 
 pub const ETUDE: Etude = Etude {
     name: "industrial-band",

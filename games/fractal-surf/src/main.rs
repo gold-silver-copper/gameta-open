@@ -231,7 +231,7 @@ fn main() -> Result<(), String> {
             window::launch(config(), &launch, || {
                 let mut game = app::App::new(None).with_seed(seed);
                 if launch.script.is_none() && std::env::var_os("GAMETA_MUTE").is_none() {
-                    game = game.with_sound(play::Out::start());
+                    game = game.with_sound(synth::play::Out::start());
                 }
                 Ok(game)
             })

@@ -1,7 +1,7 @@
 //! The orchestra's parts (gameta's instruments, played by mixer's Seq):
 //! the war and the return.
 
-use score::{Instrument, Note, Section, Song, Sound, TICKS, Track};
+use synth::score::{Instrument, Note, Section, Song, Sound, TICKS, Track};
 
 pub const STRINGS: usize = 0;
 pub const LOW: usize = 1;
@@ -48,7 +48,7 @@ impl Parts {
     }
 
     pub fn drum(&mut self, beat: f64, word: &str, loud: f32) {
-        if let (Some(sound), Some(p)) = (score::drum(word), self.notes.get_mut(KIT)) {
+        if let (Some(sound), Some(p)) = (synth::score::drum(word), self.notes.get_mut(KIT)) {
             p.push(Note {
                 at: ticks(beat),
                 len: TICKS / 2,

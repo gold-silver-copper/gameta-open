@@ -1,5 +1,5 @@
 use super::*;
-use play::Render;
+use synth::play::Render;
 
 const BPM: f32 = 125.0;
 const STYLES: [&str; 7] = [
@@ -14,7 +14,7 @@ const STYLES: [&str; 7] = [
 
 fn render(shots: &[Shot], bars: u32) -> Vec<f32> {
     let mut werk = Werk::new(BPM, shots);
-    let frames = (bars as f32 * 240.0 / BPM * play::SR) as usize;
+    let frames = (bars as f32 * 240.0 / BPM * synth::play::SR) as usize;
     let mut out = vec![0.0f32; frames * 2];
     for chunk in out.chunks_mut(512) {
         werk.render(chunk);
@@ -37,7 +37,7 @@ fn shape(x: &[f32]) -> (f32, f32, f32) {
         .sum::<f64>()
         / mono.len().max(1) as f64;
     // The mean frequency from the derivative's energy (for a sine it is its frequency).
-    let bright = (f64::from(play::SR) / std::f64::consts::TAU * (d / e.max(1e-12)).sqrt()) as f32;
+    let bright = (f64::from(synth::play::SR) / std::f64::consts::TAU * (d / e.max(1e-12)).sqrt()) as f32;
     // The level in 20 ms frames: how much it pulses.
     let frames: Vec<f32> = mono
         .chunks(882)
@@ -67,7 +67,7 @@ fn every_style_sounds_its_own() {
         eprintln!("{style:10} peak {peak:.3} rms {rms:.4} bright {bright:7.0} Hz pulse {pulse:.3}");
         assert!(rms > 0.005, "{style}: silent ({rms})");
         if !dir.is_empty() {
-            play::wav::write(
+            synth::play::wav::write(
                 &std::path::Path::new(&dir).join(format!("{style}.wav")),
                 &out,
             )

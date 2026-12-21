@@ -17,9 +17,9 @@
 //! corona breathes with the choir.
 
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, stroke};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 
 pub const BPM: f32 = 72.0;
 /// The song in bars of four.

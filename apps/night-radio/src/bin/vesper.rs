@@ -1,5 +1,5 @@
 //! Vesper — the bells are underwater, the congregation is on tape.
-use play::SR;
+use synth::play::SR;
 use seed::Rng;
 use std::f32::consts::TAU;
 

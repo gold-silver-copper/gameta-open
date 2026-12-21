@@ -6,9 +6,9 @@
 //! on every kick by riding their strip levels.
 
 use engine::music::{BAR, S16, Score, T, envelope, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 94.0;

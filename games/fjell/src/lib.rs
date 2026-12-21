@@ -74,9 +74,9 @@ fn start() -> Result<(), String> {
         save.seed = seed.unwrap_or(save.seed);
         let scripted = window::scripted();
         let out = if scripted {
-            play::Out::silent()
+            synth::play::Out::silent()
         } else {
-            play::Out::start()
+            synth::play::Out::start()
         };
         let mut game = game::Fjell::new(save, out);
         game.scripted = scripted;

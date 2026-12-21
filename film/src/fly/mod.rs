@@ -23,7 +23,7 @@ mod grade;
 mod music;
 mod sim;
 
-use crate::score::BAR_SECONDS;
+use cratesynth::score::BAR_SECONDS;
 use crate::sets::land::{Body, Camera, Effect, Kind, Land, Live, Particle, Place as Spot, Prop, Shot, Weather as LandWeather, v, valley_place};
 use crate::stage::FORMAT;
 use cockpit::{Head, Pit};
@@ -116,7 +116,7 @@ struct Fly {
     lake: Option<Vec3>,
     captions: Vec<(&'static str, String)>,
     caption_t: f32,
-    out: Option<play::Out>,
+    out: Option<synth::play::Out>,
     score: Option<music::Score>,
     lights_on: bool,
     bodies: Vec<Body>,
@@ -506,7 +506,7 @@ impl Game for Fly {
                     self.phase = Phase::Title;
                     self.pt = 0.0;
                     if !window::scripted() {
-                        self.out = Some(play::Out::start());
+                        self.out = Some(synth::play::Out::start());
                     }
                     self.score = Some(music::Score::new(self.out.as_ref()));
                 }

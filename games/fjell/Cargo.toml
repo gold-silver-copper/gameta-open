@@ -9,9 +9,9 @@ world.workspace = true
 view.workspace = true
 window = { workspace = true, default-features = false, features = ["pads"] }
 gpu.workspace = true
-play.workspace = true
+synth.workspace = true
 dsp.workspace = true
-door.workspace = true
+compose.workspace = true
 xpbd.workspace = true
 seed.workspace = true
 mesh.workspace = true

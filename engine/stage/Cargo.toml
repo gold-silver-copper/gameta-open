@@ -12,9 +12,8 @@ dirs.workspace = true
 glam.workspace = true
 gpu.workspace = true
 naga = { workspace = true, features = ["wgsl-in"] }
-play.workspace = true
+synth.workspace = true
 png.workspace = true
-score.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
 wesl.workspace = true

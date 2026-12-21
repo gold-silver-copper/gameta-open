@@ -13,7 +13,7 @@ use super::cells::{
 use super::decks::{letter, speed, step_codes};
 use super::{Act, STEPS, View};
 use crate::genre::{self, PartKind, Tone};
-use pattern::score::Edit;
+use compose::pattern::score::Edit;
 use tui::ratatui::buffer::Buffer;
 use tui::ratatui::layout::Rect;
 

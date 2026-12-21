@@ -233,7 +233,7 @@ fn main() -> Result<(), String> {
             Ok(if window::scripted() {
                 make(store, names, clock, None)?.scripted(settle)
             } else {
-                make(store, names, clock, Some(play::Out::start()))?
+                make(store, names, clock, Some(synth::play::Out::start()))?
             })
         }),
         Some(other) => Err(format!("unknown argument {other} (try --help)")),

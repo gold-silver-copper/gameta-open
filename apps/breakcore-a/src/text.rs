@@ -8,8 +8,8 @@ use crate::view::decks::{letter, step_codes};
 use std::fmt::Write;
 
 /// A slice's mark as a word.
-fn struck(mark: Option<pattern::score::Mark>) -> &'static str {
-    use pattern::score::Mark;
+fn struck(mark: Option<compose::pattern::score::Mark>) -> &'static str {
+    use compose::pattern::score::Mark;
     match mark {
         Some(Mark::Kick) => "kick",
         Some(Mark::Snare) => "snare",

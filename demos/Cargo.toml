@@ -13,9 +13,8 @@ engine = { package = "stage", path = "../engine/stage" }
 exr.workspace = true
 glam.workspace = true
 miniz_oxide.workspace = true
-play.workspace = true
+synth.workspace = true
 png.workspace = true
-score.workspace = true
 serde_json.workspace = true
 sgp4.workspace = true
 skyfeeds.workspace = true

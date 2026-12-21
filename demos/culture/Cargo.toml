@@ -11,7 +11,7 @@ bytemuck.workspace = true
 engine = { package = "stage", path = "../../engine/stage" }
 glam.workspace = true
 png.workspace = true
-score.workspace = true
+synth.workspace = true
 wgpu.workspace = true
 
 [lints]

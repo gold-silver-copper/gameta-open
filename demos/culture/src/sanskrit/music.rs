@@ -1,6 +1,6 @@
 use crate::sanskrit::Art;
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Song, seq::Seq};
 
 // Five movements, each three cycles of tintal (or six of kaharva).
 // Pitches relative to sa; each phrase spans eight beats including breath.

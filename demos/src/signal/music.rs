@@ -20,9 +20,9 @@
 
 use engine::clock::{Tempo, TempoMap};
 use engine::music::{Parts as NoteMap, Score, T, build_song, envelope, humanize, tick};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 use std::sync::OnceLock;
 
 pub const BPM: f32 = 140.0;

@@ -18,10 +18,8 @@ dsp.workspace = true
 glam = { workspace = true, features = ["bytemuck"] }
 gothic.workspace = true
 gpu.workspace = true
-instruments.workspace = true
+synth.workspace = true
 mesh.workspace = true
-play.workspace = true
-score.workspace = true
 seed.workspace = true
 vehicles.workspace = true
 view.workspace = true

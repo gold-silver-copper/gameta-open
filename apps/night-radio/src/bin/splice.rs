@@ -1,5 +1,5 @@
 //! Splice — print a drum take to tape, then play the edits against a glass choir.
-use play::SR;
+use synth::play::SR;
 use seed::Rng;
 use std::f32::consts::TAU;
 

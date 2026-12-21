@@ -55,15 +55,8 @@ gunfight-sound = { path = "games/gunfight/crates/sound" }
 
 # Audio stack
 dsp = { path = "audio/dsp" }
-play = { path = "audio/play" }
-song = { path = "audio/song" }
-mixer = { path = "audio/mixer" }
-fx = { path = "audio/fx" }
-tape = { path = "audio/tape" }
-instruments = { path = "audio/instruments" }
-pattern = { path = "audio/pattern" }
-door = { path = "audio/door" }
-score = { path = "audio/score" }
+synth = { path = "audio/synth" }
+compose = { path = "audio/compose" }
 
 # Physics, shapes, and procedural worlds
 voxphys = { path = "physics/voxphys/voxphys" }
