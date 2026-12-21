@@ -418,7 +418,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
     let mut room = Rng::stream(mix_seed, seed::from_text("room"), 0);
     let mut desk = plain_desk();
     desk.master = MASTER;
-    desk.space.decay = mood.room * room.range(0.85, 1.15);
+    desk.space.decay = (mood.room * room.range(1.15, 1.5)).min(6.0);
     // (The echo: a dotted eighth.)
     desk.space.echo = (45.0 / arr.plan.bpm.get()) as f32;
     desk.space.feedback = 0.3;
@@ -443,9 +443,9 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
         }),
     );
     band = Sound::Tone(beat.region.sub()).seat(band, Kind::Bass, low_strip, seat_seed);
-    band = (beat.lead.sound).seat(band, Kind::Lead, clear(-1.0, -0.08, -14.0, echo)?, seat_seed);
+    band = (beat.lead.sound).seat(band, Kind::Lead, clear(-1.0, -0.08, -10.0, echo)?, seat_seed);
     band = (beat.reply.sound).seat(band, Kind::Colour, clear(-6.0, 0.32, -10.0, echo)?, seat_seed);
-    band = mood.bed.seat(band, Kind::Pad, clear(-9.0, 0.0, -8.0, None)?, seat_seed);
+    band = mood.bed.seat(band, Kind::Pad, clear(-7.0, 0.0, -6.0, None)?, seat_seed);
     band = (mood.comp.unwrap_or(beat.lead.sound)).seat(band, Kind::Chords, dark, seat_seed);
     let (performed, _) = band.perform(&arr)?;
 

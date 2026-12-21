@@ -162,7 +162,11 @@ pub(super) const MOODS: [Mood; 6] = [
                 (7, V7),
             ],
         ],
-        lead: &[cast(Sound::Grand)],
+        lead: &[
+            cast(Sound::Grand),
+            cast(Sound::Choir(&sung::CHOIR)),
+            cast(Sound::Cello),
+        ],
         reply: &[
             cast(Sound::Bars(&struck::MUSIC_BOX)),
             cast(Sound::Bars(&struck::GLOCKENSPIEL)),
@@ -197,7 +201,7 @@ pub(super) const MOODS: [Mood; 6] = [
         lead: &[
             cast(Sound::Bars(&struck::EPIANO)),
             cast(Sound::Bars(&struck::VIBES)),
-            cast(Sound::Pluck),
+            cast(Sound::Wood(blown::FLUTE)),
         ],
         reply: &[cast(Sound::Bars(&struck::MUSIC_BOX))],
         bed: Sound::Cloud(&pad::AIR_PADS),
@@ -249,7 +253,7 @@ pub(super) const MOODS: [Mood; 6] = [
         lead: &[
             cast(Sound::Nylon),
             cast(Sound::Lute(struck::OUD)),
-            cast(Sound::Koto),
+            cast(Sound::Violin),
         ],
         reply: &[
             cast(Sound::Hand(Played::Kora)),

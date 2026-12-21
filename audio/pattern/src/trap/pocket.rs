@@ -63,7 +63,8 @@ impl Region {
     /// one cut short.
     pub(super) fn level(self) -> f32 {
         match self {
-            Region::Atlanta | Region::Drill => -6.5,
+            Region::Drill => -6.5,
+            Region::Atlanta => -7.5,
             Region::Rage => -8.0,
             Region::Memphis => -8.5,
             Region::Houston => -10.0,
@@ -180,24 +181,24 @@ fn one<T: Copy + Default>(rng: &mut Rng, items: &[T]) -> T {
     rng.pick(items).copied().unwrap_or_default()
 }
 
-/// Atlanta: one, the and of two, and four, cut short so each is a punch.
+/// Atlanta: one, the and of two, and four, each rung nearly into the next.
 fn atlanta(rng: &mut Rng) -> Vec<Plan> {
     let colour = one(rng, &[0, 7, -2, 3]);
     let mut cell = Vec::new();
     for bar in 0..2 {
         let from = bar * BAR_STEPS;
-        cell.push(Plan::at(from, 0, 0.96, 0.6).kicked(true));
+        cell.push(Plan::at(from, 0, 0.96, 0.92).kicked(true));
         if rng.chance(0.3) {
-            cell.push(Plan::at(from + 3, 0, 0.72, 0.5));
+            cell.push(Plan::at(from + 3, 0, 0.72, 0.8));
         }
-        cell.push(Plan::at(from + 6, 0, 0.88, 0.6).kicked(rng.chance(0.7)));
+        cell.push(Plan::at(from + 6, 0, 0.88, 0.92).kicked(rng.chance(0.7)));
         if rng.chance(0.45) {
-            cell.push(Plan::at(from + 10, 0, 0.7, 0.5));
+            cell.push(Plan::at(from + 10, 0, 0.7, 0.8));
         }
         let over = if bar == 1 { colour } else { 0 };
-        cell.push(Plan::at(from + 12, over, 0.92, 0.7).kicked(rng.chance(0.6)));
+        cell.push(Plan::at(from + 12, over, 0.92, 0.95).kicked(rng.chance(0.6)));
         if rng.chance(0.35) {
-            cell.push(Plan::at(from + 14, over, 0.7, 0.5));
+            cell.push(Plan::at(from + 14, over, 0.7, 0.8));
         }
     }
     cell
