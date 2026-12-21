@@ -13,7 +13,6 @@ bytemuck.workspace = true
 dirs.workspace = true
 engine = { package = "stage", path = "../../engine/stage" }
 glam.workspace = true
-mapdemo = { path = "../../demos/mapdemo" }
 play.workspace = true
 skyfeeds.workspace = true
 wgpu.workspace = true

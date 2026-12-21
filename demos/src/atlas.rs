@@ -776,7 +776,7 @@ impl Demo for Atlas {
     const NAME: &'static str = "atlas";
     const EXPLORE_KEYS: &'static str =
         "drag pan or turn, wheel zoom, p next projection, 1-9 0 toggle layers, r replay";
-    const SCORE: &'static dyn engine::music::Score = <mapdemo::Meridian as Demo>::SCORE;
+    const SCORE: &'static dyn engine::music::Score = <crate::mapdemo::Meridian as Demo>::SCORE;
     type Scene = AtlasScene;
     type Explore = Explore;
 

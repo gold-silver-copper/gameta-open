@@ -45,6 +45,28 @@ pub trait Score: Sync {
     }
 }
 
+/// Silent score of fixed tempo and bar length for non-musical tours.
+pub struct Silent {
+    pub bpm: f32,
+    pub bars: f64,
+}
+
+impl Score for Silent {
+    fn song(&self) -> Song {
+        Song {
+            bpm: self.bpm,
+            ..Song::default()
+        }
+    }
+    fn bars(&self) -> f64 {
+        self.bars
+    }
+    fn groove(&self) -> (f64, f64) {
+        (0.0, self.bars)
+    }
+    fn ride(&self, _: f64, _: &mut mixer::Seq) {}
+}
+
 /// Seconds of a bar at `bpm`.
 pub fn bar_seconds(bpm: f32) -> f64 {
     240.0 / f64::from(bpm)
