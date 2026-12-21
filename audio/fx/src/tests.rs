@@ -2329,8 +2329,13 @@ fn desk_rides_composed_sources_without_rebuilding_or_double_binding_the_lane() {
     for existing_send in [false, true] {
         let (direct, manual) = (mix(true, existing_send), mix(false, existing_send));
         for channel in [2, 3] {
-            let a: Vec<_> = direct.chunks_exact(4).map(|frame| frame[channel]).collect();
-            let b = manual.chunks_exact(4).map(|frame| frame[channel]);
+            let a: Vec<_> = direct
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|frame| frame[channel])
+                .collect();
+            let b = manual.as_chunks::<4>().0.iter().map(|frame| frame[channel]);
             assert!(rms(&a) > 1e-4, "silent return {channel}");
             assert!(a.iter().zip(b).all(|(lhs, rhs)| (lhs - rhs).abs() < 1e-5));
         }
