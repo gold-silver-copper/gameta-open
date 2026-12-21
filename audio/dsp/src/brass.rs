@@ -409,9 +409,10 @@ fn over(a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
     )
 }
 
-/// What the instrument works out once for every player.
+/// What the instrument shares across all its players.
 #[derive(Clone, Copy)]
 struct Horn {
+    expression: tube::Expression,
     rate: f32,
     dt: f32,
     /// The tube's wave impedance (Pa s/m^3).
@@ -537,13 +538,6 @@ struct Player {
     noise: White,
     follow: f32,
     age: u64,
-    /// The note's own breath (times what its breath asked), lip or jet set
-    /// (a share of the note: a lipped note sharp or flat), vibrato depth
-    /// (times the player's) and pitch (a ratio).
-    blow: f32,
-    set: f32,
-    deep: f32,
-    push: f32,
 }
 
 impl Player {
@@ -602,10 +596,6 @@ impl Player {
             noise: White::new(seed),
             follow: 0.0,
             age: 0,
-            blow: 1.0,
-            set: 0.0,
-            deep: 1.0,
-            push: 1.0,
         }
     }
 
@@ -723,15 +713,18 @@ impl Player {
             self.hz *= self.glide;
             self.glide_left -= 1;
         }
-        let x = SEMITONE * self.vib.step(horn.swell) * self.deep + (self.push - 1.0);
+        let x = SEMITONE * self.vib.step(horn.swell) * horn.expression.vibrato
+            + (horn.expression.ratio - 1.0);
         self.bend = 1.0 + x;
         // The ear leans the tube and the lips together; the tube starts
         // as much longer as the lips will pull the note over it.
-        let reach = self.tube.reach - (x + self.lean + self.set - self.pulled) * self.tube.round;
-        self.lip = (self.hz * self.bend * (1.0 + self.lean + self.set)).clamp(5.0, 0.2 * horn.rate);
+        let reach =
+            self.tube.reach - (x + self.lean + horn.expression.set - self.pulled) * self.tube.round;
+        self.lip = (self.hz * self.bend * (1.0 + self.lean + horn.expression.set))
+            .clamp(5.0, 0.2 * horn.rate);
         self.shut = self.shut.saturating_sub(1);
         let (to, speed) = self.blowing(horn);
-        self.mouth += (to * self.blow - self.mouth) * speed;
+        self.mouth += (to * horn.expression.breath - self.mouth) * speed;
         // The wave coming back to the mouthpiece (a third-order Lagrange
         // read), less what the walls took.
         let came = self.back.read(reach - 1.0);
@@ -830,7 +823,7 @@ impl Brass {
         let (horn, taps) = (self.horn, self.taps_oldest.as_slice());
         if let Some(p) = self.players.iter_mut().max_by_key(|p| p.age) {
             p.t = age;
-            p.mouth = p.press * p.blow;
+            p.mouth = p.press * self.horn.expression.breath;
             p.vib.grown(age);
             // (The lips take a few periods to lock to the tube: this note
             // alone is run that long, unheard, never more than a tenth of
@@ -861,6 +854,7 @@ impl Brass {
         let mut brass = Brass {
             patch,
             horn: Horn {
+                expression: tube::Expression::new(1.0, 0.0, 1.0, 1.0),
                 rate,
                 dt,
                 z: RHO * C / (PI * patch.bore * patch.bore),
@@ -1203,7 +1197,6 @@ impl Brass {
         last.map_or(0.0, |p| p.mouth)
     }
 
-    /// Every player stops blowing.
     /// Every note it plays, as its player plays it from this sample: blown
     /// `breath` times as hard as its breath asked (a quarter to twice), the
     /// lips or the jet set `embouchure` of a semitone off the note (-1 flat
@@ -1211,15 +1204,7 @@ impl Brass {
     /// times), its pitch `ratio` times its note's (a lipped bend: two
     /// semitones each way at most).
     pub fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
-        let held =
-            |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
-        let breath = held(breath, 0.25, 2.0, 1.0);
-        let set = held(embouchure, -1.0, 1.0, 0.0) * (2f32.powf(1.0 / 12.0) - 1.0);
-        let vibrato = held(vibrato, 0.0, 4.0, 1.0);
-        let ratio = held(ratio, 0.89, 1.123, 1.0);
-        for p in &mut self.players {
-            (p.blow, p.set, p.deep, p.push) = (breath, set, vibrato, ratio);
-        }
+        self.horn.expression = tube::Expression::new(breath, embouchure, vibrato, ratio);
     }
 
     /// Every note it holds let go now: each ends as a breath ends.
@@ -1325,11 +1310,7 @@ crate::restore_fields!(Player {
     level,
     noise,
     follow,
-    age,
-    blow,
-    set,
-    deep,
-    push
+    age
 });
 crate::restore_copy!(Patch);
 crate::restore_copy!(Horn);
