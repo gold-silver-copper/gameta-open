@@ -15,6 +15,7 @@
 use crate::node::PortSpec;
 use crate::time::{Beat, Tempo, TempoMap, TimeError};
 use crate::typed::{Ratio, Unit};
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 use std::ops::{Add, Mul};
 
@@ -162,27 +163,26 @@ impl Wave {
 /// at stated beats; its phase at beat `b` is the integral of its rate (one
 /// cycle per period) from beat 0 to `b`, the first period holding before the
 /// first change, plus its offset ([`Lfo::phase`]). So the phase is a function
-/// of the beat alone: a seek or a loop turn needs no saved state. A rate
-/// change never jumps it, unless it restarts ([`Lfo::restart`]): then its
-/// phase at a change is its offset, and from there the integral of the new
-/// rate, still a function of the beat alone (a wub on the beat whatever the
-/// spans before it held). [`Lfo::retrigger`] also resets on repeating the
-/// current period. Place it in a port's unit with [`Source::lfo`].
+/// of the beat alone: a seek or a loop turn needs no saved state. After a
+/// restart ([`Lfo::restart`] or [`Lfo::retrigger`]) the integral runs from
+/// the latest such beat instead. Place it in a port's unit with [`Source::lfo`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lfo {
     pub(crate) wave: Wave,
     /// (from beat, period in beats), strictly increasing beats.
     pub(crate) periods: Vec<(Beat, Beat)>,
-    /// Cycles added to its phase (`0..1`).
     pub(crate) offset: f64,
-    reset: Reset,
+    pub(crate) restart: bool,
+    triggers: BTreeSet<Beat>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Reset {
-    Never,
-    RateChange,
-    Boundary,
+/// A tiny negative remainder can round up to 1. Only wrap that endpoint.
+fn wrap(cycles: f64) -> f64 {
+    if !cycles.is_finite() {
+        return cycles;
+    }
+    let p = cycles.rem_euclid(1.0);
+    if p == 1.0 { 0.0 } else { p }
 }
 
 impl Lfo {
@@ -191,39 +191,43 @@ impl Lfo {
             wave,
             periods: periods.into_iter().collect(),
             offset: 0.0,
-            reset: Reset::Never,
+            restart: false,
+            triggers: BTreeSet::new(),
         }
     }
 
     /// The same oscillator `cycles` further on in its cycle (a whole cycle is
     /// 1: a sine 0.75 on starts at its low, so a wub mapped low-shut is shut
     /// on the beat). One that is no number is refused at `build`.
-    pub fn phase(self, cycles: f64) -> Lfo {
-        let offset = if cycles.is_finite() {
-            cycles.rem_euclid(1.0)
-        } else {
-            cycles
-        };
-        Lfo { offset, ..self }
+    pub fn phase(mut self, cycles: f64) -> Lfo {
+        self.offset = wrap(cycles);
+        self
+    }
+
+    /// Start again at the phase offset on `at`, regardless of the period.
+    /// Coincident triggers count once; [`Lfo::restart`] still applies.
+    ///
+    /// ```
+    /// use song::{Beat, Cents, Gain, Lfo, Map, Source, Wave};
+    /// let one = Beat::whole(1);
+    /// // Duck the bass on beat zero and the syncopated kick, a half beat early.
+    /// let duck = Lfo::new(Wave::Sine, [(Beat::ZERO, one)]).phase(0.75);
+    /// let level = Source::<Gain>::lfo(duck.retrigger(Beat::parts::<2>(3)), Map::onto(0.2, 1.0));
+    /// // Vibrato starts centred at the pickup and speeds up without a phase jump.
+    /// let trill = Lfo::new(Wave::Triangle, [(Beat::ZERO, Beat::parts::<3>(1)), (one, Beat::parts::<4>(1))]);
+    /// let pitch = Source::<Cents>::lfo(trill.retrigger(Beat::parts::<2>(-1)), Map::onto(-12.0, 12.0));
+    /// ```
+    pub fn retrigger(mut self, at: Beat) -> Lfo {
+        self.triggers.insert(at);
+        self
     }
 
     /// The same oscillator started again, at its offset, at every change of
     /// its rate: where its period differs from the one before it (a period
-    /// stated again as it was is no change, and goes on). Replaces any
-    /// boundary retrigger policy.
+    /// stated again as it was is no change, and goes on).
     pub fn restart(self) -> Lfo {
         Lfo {
-            reset: Reset::RateChange,
-            ..self
-        }
-    }
-
-    /// Restart at its offset at each statement after the first, even when
-    /// it repeats the current period. Tempo boundaries alone do not restart it.
-    /// Replaces any rate-change restart policy.
-    pub fn retrigger(self) -> Lfo {
-        Lfo {
-            reset: Reset::Boundary,
+            restart: true,
             ..self
         }
     }
@@ -397,7 +401,7 @@ fn reached(f: u64, (whole, frac): (u64, f64)) -> bool {
 }
 
 /// An oscillator compiled to a function of song frames: pieces split at every
-/// tempo segment and every period change, each with its phase at its start.
+/// tempo segment, period and trigger, each with its phase at its start.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Osc {
     wave: Wave,
@@ -456,35 +460,34 @@ fn held(f: u64, (whole, frac): (u64, f64), num: i128, den: i128) -> f64 {
 
 /// The fraction (in `0..1`) of the cycles from beat 0 to beat `at` at one
 /// cycle per `period` beats, exactly: in `i128`, so nothing overflows and
-/// nothing goes back through `Beat`. Compilation validates positive periods
-/// before calling this.
+/// nothing goes back through `Beat`.
 fn cycles(at: Beat, period: Beat) -> f64 {
     let num = i128::from(at.num()) * i128::from(period.den());
     let den = i128::from(at.den()) * i128::from(period.num());
+    if den <= 0 {
+        return 0.0;
+    }
     num.rem_euclid(den) as f64 / den as f64
 }
 
-/// The phase at beat `b`, in `0..1`: the integral of the rate over `[0, b]`
-/// (negated for a negative `b`), walked span by span, each span's cycles
-/// taken modulo 1 exactly. A period from long before beat 0 never enters it.
-fn phase_at(mut period: Beat, changes: &[(Beat, Beat)], b: Beat) -> f64 {
-    let (lo, hi) = if b < Beat::ZERO {
-        (b, Beat::ZERO)
-    } else {
-        (Beat::ZERO, b)
-    };
-    let mut from = lo;
-    let mut sum = 0.0;
-    for &(at, next) in changes {
-        let to = at.clamp(lo, hi);
-        if to > from {
-            sum += cycles(to, period) - cycles(from, period);
+/// Integrate from `start` to `b` in cycles. Walk forwards even before beat
+/// zero, then negate if needed. No span's length need fit in `Beat`.
+fn integral(periods: &[(Beat, Beat)], start: Beat, b: Beat) -> f64 {
+    let (mut from, end) = (start.min(b), start.max(b));
+    let mut sum = 0.0f64;
+    for (i, &(_, period)) in periods.iter().enumerate() {
+        if from == end {
+            break;
         }
-        (from, period) = (to, next);
+        // The first period reaches back for ever, the last holds to the end.
+        let to = periods.get(i + 1).map_or(end, |p| p.0.min(end));
+        if from < to {
+            sum += cycles(to, period) - cycles(from, period);
+            from = to;
+        }
     }
-    sum += cycles(hi, period) - cycles(from, period);
     let p = sum.rem_euclid(1.0);
-    if b < Beat::ZERO {
+    if b < start {
         (1.0 - p).rem_euclid(1.0)
     } else {
         p
@@ -492,39 +495,45 @@ fn phase_at(mut period: Beat, changes: &[(Beat, Beat)], b: Beat) -> f64 {
 }
 
 /// Compile an oscillator against the tempo map. `Err(None)`: the periods are
-/// empty, not strictly increasing, or not positive. A period change whose
+/// empty, not strictly increasing, or not positive. A change or trigger whose
 /// frame is at or past the horizon is a refused time.
 pub(crate) fn compile_osc(map: &TempoMap, lfo: &Lfo) -> Result<Osc, Option<TimeError>> {
     let periods = &lfo.periods;
-    let (&(_, first), rest) = periods.split_first().ok_or(None)?;
-    if !periods.is_sorted_by(|a, b| a.0 < b.0)
-        || periods.iter().any(|p| p.1 <= Beat::ZERO)
-        || !lfo.offset.is_finite()
-    {
+    let mut period = periods.first().ok_or(None)?.1;
+    let increasing = periods.is_sorted_by(|a, b| a.0 < b.0);
+    let bad = periods.iter().any(|p| p.1 <= Beat::ZERO) || !lfo.offset.is_finite();
+    if !increasing || bad {
         return Err(None);
     }
     let origin = map.origin_beat();
     let segs = map.segments().map_err(Some)?;
-    // Every place the law changes: tempo segments and period changes, from the origin on.
     let mut starts: Vec<Beat> = segs.iter().map(|s| s.at).collect();
+    starts.extend(lfo.triggers.range(origin..).copied());
     starts.extend(periods.iter().map(|p| p.0).filter(|&b| b > origin));
     starts.sort();
     starts.dedup();
     let sr60 = f64::from(map.rate()) * 60_000.0;
     let mut pieces = Vec::with_capacity(starts.len());
-    let mut period = first;
-    let mut pending = rest.iter().peekable();
-    let mut anchor = None;
+    let mut pending = periods.iter().peekable();
+    let mut changed = None;
     for b in starts {
+        // Carry the period and its last actual change together, even across
+        // the map origin. A restatement advances neither.
         while let Some(&(at, next)) = pending.next_if(|p| p.0 <= b) {
-            if lfo.reset == Reset::Boundary || (lfo.reset == Reset::RateChange && next != period) {
-                anchor = Some(at);
+            if next != period {
+                period = next;
+                changed = Some(at);
             }
-            period = next;
         }
+        let trigger = lfo.triggers.range(..=b).next_back().copied();
+        // Reduce the span before adding the offset for either kind of restart.
+        // Adding it first could move a square edge a frame early.
+        let spun = match changed.max(trigger) {
+            Some(at) if lfo.restart || trigger == Some(at) => integral(&[(at, period)], at, b),
+            _ => integral(periods, trigger.unwrap_or(Beat::ZERO), b),
+        };
         let i = segs.partition_point(|s| s.at <= b).saturating_sub(1);
         let seg = segs.get(i).ok_or(None)?;
-        let rate = 1.0 / period.to_f64();
         let law = match seg.tempo {
             // Cycles a frame: mbpm / (period * rate * 60,000), period = num / den beats.
             Tempo::Hold { mbpm } => Law::Hold {
@@ -539,18 +548,14 @@ pub(crate) fn compile_osc(map: &TempoMap, lfo: &Lfo) -> Result<Osc, Option<TimeE
                     t0,
                     k: (f64::from(to.get()) - t0) / len,
                     sr60,
-                    rate,
+                    rate: 1.0 / period.to_f64(),
                     x0: b.checked_sub(seg.at).map_err(Some)?.to_f64(),
                 }
             }
         };
-        let spun = anchor.map_or_else(
-            || phase_at(first, rest, b),
-            |at| cycles(b, period) - cycles(at, period),
-        );
         pieces.push(Piece {
             from: map.exact_frame(b).map_err(Some)?,
-            phase: (spun + lfo.offset).rem_euclid(1.0),
+            phase: wrap(spun + lfo.offset),
             law,
         });
     }
