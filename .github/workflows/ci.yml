@@ -281,10 +281,7 @@ jobs:
               ;;
             demos-skywatch)
               cargo nextest run --profile ci --lib \
-                -p skyfeeds -p skywatch \
-                -p abyss -p deeptime -p ephemeris -p inside -p live \
-                -p mapdemo -p metropolis -p signal -p voyagers -p watershed -p weather \
-                -p culture
+                -p skyfeeds -p skywatch -p culture -p demos
               cargo nextest run --profile ci --bin demos -p demos
               ;;
             apps)

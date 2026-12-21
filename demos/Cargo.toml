@@ -4,28 +4,27 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Unified launcher for the 49 demoscene demos and SKYWATCH"
+description = "Unified demoscene suite and launcher for all 49 worlds and SKYWATCH"
 
 [dependencies]
-abyss = { path = "abyss" }
 bytemuck.workspace = true
-deeptime = { path = "deeptime" }
-engine = { package = "stage", path = "../engine/stage" }
-ephemeris = { path = "ephemeris" }
-glam.workspace = true
-inside = { path = "inside" }
-live = { path = "live" }
-mapdemo = { path = "mapdemo" }
-metropolis = { path = "metropolis" }
-png.workspace = true
-signal = { path = "signal" }
-skywatch.workspace = true
-voyagers = { path = "voyagers" }
-watershed = { path = "watershed" }
-weather = { path = "weather" }
 culture = { path = "culture" }
+engine = { package = "stage", path = "../engine/stage" }
+exr.workspace = true
+glam.workspace = true
+miniz_oxide.workspace = true
+play.workspace = true
+png.workspace = true
+score.workspace = true
+serde_json.workspace = true
+sgp4.workspace = true
+skyfeeds.workspace = true
+skywatch.workspace = true
+tiff.workspace = true
+ureq.workspace = true
 wgpu.workspace = true
 winit.workspace = true
+zune-jpeg.workspace = true
 
 [lints]
 workspace = true

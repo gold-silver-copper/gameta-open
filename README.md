@@ -46,7 +46,7 @@ cargo run --release -p desk
 - **`world/`** — Unified procedural world crate (`plane`, `terrain`, `scatter`, `roads`, `alpine`)
 - **`games/`** — `antarctica`, `cathedra`, `fjell`, `fractal-surf` (+ `crates/world_*`), `gunfight` (+ `crates/{sim,draw,sound,arena}`), `wingwild`
 - **`apps/`** — `skywatch` (+ `skyfeeds`), `universe` (`universe-app` + scientific domain crates + `xtask`), `breakcore-a`, `night-radio`, `wardrobe`, `substrate-lab`, `desk`
-- **`demos/`** — Unified `demos` launcher and 11 real-data demoscene crates (`abyss`, `deeptime`, `ephemeris`, `inside`, `live`, `mapdemo`, `metropolis`, `signal`, `voyagers`, `watershed`, `weather`) plus `journey`
+- **`demos/`** — Consolidated demoscene suite (`demos` for 11 real-data worlds + `journey` + launcher; `demos/culture` for 36 raymarched/relief/path-traced cultural studies)
 - **`film/`** — Scripted real-time procedural film engine (`film` + `borrego-world` + `film/movies/*.film`)
 - **`tools/rules/`** — Workspace convention & safety checks (`cargo test -p rules`)
 
