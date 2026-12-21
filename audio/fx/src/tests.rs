@@ -1740,8 +1740,12 @@ fn the_desk_patches_an_insert_between_width_and_the_shared_fader() {
     let index = |id| graph.nodes.iter().position(|n| n.id == id).unwrap();
     let linked = |from, to| {
         let from = index(from);
+        let inputs = &graph.ins[index(to)];
+        if to != desk.bus().id() {
+            assert_eq!(inputs.len(), 2, "exclusive stereo input to {to:?}");
+        }
         for channel in 0..2 {
-            assert!(graph.ins[index(to)].iter().any(|edge| {
+            assert!(inputs.iter().any(|edge| {
                 edge.from as usize == from
                     && edge.into == Target::Input(channel)
                     && edge.buf == graph.nodes[from].shape.audio_in + channel
@@ -1868,7 +1872,7 @@ fn the_desk_pump_matches_condition_first_wiring_and_erases_rejected_hits() {
     use crate::desk::{Desk, Pump, Space, Track};
     const FIRST: i64 = 2_017;
     const SECOND: i64 = FIRST + 2_880;
-    let print = |manual: bool, first: bool, second: Option<f32>| {
+    let print = |manual: bool, first: bool, second: Option<f32>, depth: f32, release: f32| {
         let mut s = SongBuilder::new(map());
         let kick = s.add(Tone {
             hz: 45.0,
@@ -1902,8 +1906,8 @@ fn the_desk_pump_matches_condition_first_wiring_and_erases_rejected_hits() {
             s.bind(width, Width::WIDTH, Curve::constant(track.width));
             let wide = s.chain(source.pair(), width);
             let duck = s.add(Ducker::new());
-            s.bind(duck, Ducker::DEPTH, Curve::constant(0.6));
-            s.bind(duck, Ducker::RELEASE, Curve::constant(0.12));
+            s.bind(duck, Ducker::DEPTH, Curve::constant(depth));
+            s.bind(duck, Ducker::RELEASE, Curve::constant(release));
             s.onsets(kick, duck, accepts);
             let pressed = s.chain(wide, duck);
             desk.track(
@@ -1923,17 +1927,18 @@ fn the_desk_pump_matches_condition_first_wiring_and_erases_rejected_hits() {
                 Pump {
                     by: kick,
                     when: accepts,
-                    depth: 0.6,
-                    release: 0.12,
+                    depth,
+                    release,
                 },
             )
         };
         strip_taps(s, strip, 16_384)
     };
 
-    let (late, untouched) = print(false, false, None);
+    let (late, untouched) = print(false, false, None, 0.6, 0.12);
     let at = |frame: i64| (frame as usize + late) * 6;
-    let (single, retrigger) = (print(false, true, None).1, print(false, true, Some(0.51)).1);
+    let single = print(false, true, None, 0.6, 0.12).1;
+    let retrigger = print(false, true, Some(0.51), 0.6, 0.12).1;
     for (first, second) in [
         (false, None),
         (false, Some(0.5)),
@@ -1941,8 +1946,8 @@ fn the_desk_pump_matches_condition_first_wiring_and_erases_rejected_hits() {
         (true, Some(0.5)),
         (true, Some(0.51)),
     ] {
-        let (actual_late, actual) = print(false, first, second);
-        let (reference_late, reference) = print(true, first, second);
+        let (actual_late, actual) = print(false, first, second, 0.6, 0.12);
+        let (reference_late, reference) = print(true, first, second, 0.6, 0.12);
         assert_eq!((actual_late, reference_late), (late, late));
         assert_taps_scaled(&actual, &reference, 1.0);
         if second == Some(0.5) {
@@ -1951,11 +1956,18 @@ fn the_desk_pump_matches_condition_first_wiring_and_erases_rejected_hits() {
     }
     assert_taps_scaled(&single[..at(FIRST)], &untouched[..at(FIRST)], 1.0);
     assert_taps_scaled(&retrigger[..at(SECOND)], &single[..at(SECOND)], 1.0);
-    let fall = 1.0 - dsp::coef(RATE as f32, 0.12);
-    for (audio, onset) in [(&single, FIRST), (&retrigger, SECOND)] {
+    let shallow = print(false, true, None, 0.25, 0.12).1;
+    let slow = print(false, true, None, 0.6, 0.24).1;
+    for (audio, onset, depth, release) in [
+        (&single, FIRST, 0.6, 0.12),
+        (&retrigger, SECOND, 0.6, 0.12),
+        (&shallow, FIRST, 0.25, 0.12),
+        (&slow, FIRST, 0.6, 0.24),
+    ] {
+        let fall = 1.0 - dsp::coef(RATE as f32, release);
         for offset in [0, 127, 1_440, 2_880, 5_760] {
             let i = at(onset + offset);
-            let gain = 1.0 - 0.6 * fall.powi(offset as i32);
+            let gain = 1.0 - depth * fall.powi(offset as i32);
             assert_taps_scaled(&audio[i..i + 6], &untouched[i..i + 6], gain);
         }
     }
