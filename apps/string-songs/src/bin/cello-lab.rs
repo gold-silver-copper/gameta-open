@@ -13,7 +13,10 @@
 //! period), `--clean` (steady notes by weight), `--laws` (what the tests
 //! ask), `--tuning` (how far from its note each semitone of each string
 //! sounds), `--scale` (a player's scale after one rehearsal), `--weights`,
-//! `--attacks`, `--spectrum`. `--rows` prints every start of `--start`;
+//! `--attacks`, `--spectrum`, `--pizz` (every string plucked, open and
+//! stopped), `--trem` (the bow shaken, and a row of quick written
+//! strokes), `--stac` (short strokes that stop on the string), `--place`
+//! (the bow near the bridge and over the fingerboard). `--rows` prints every start of `--start`;
 //! `--seed N,M,..` is other instruments of the same size, each in turn.
 //!
 //! `--with` tries a player's figure at other values (`plain`, `place`,
@@ -30,7 +33,7 @@
 
 use std::process::ExitCode;
 
-use dsp::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, one_slip, player};
+use dsp::cello::{Ask, Bow, Cellist, Cello, Hand, PONTICELLO, Pizzicato, STRINGS, Size, Staccato, Stop, Stroke, TASTO, Tremolo, one_slip, placed, player};
 
 const RATE: f32 = 88_200.0;
 
@@ -142,6 +145,9 @@ struct Lab {
     episodes: bool,
     long: f32,
     only: Option<usize>,
+    /// How long a plucking finger draws (periods of the lowest string;
+    /// none: the player's own).
+    draws: Option<f32>,
 }
 
 /// A size on the bench: its figures, and how its player's stand to the
@@ -622,6 +628,462 @@ fn tuning(b: &Bench, lab: &Lab) {
     }
 }
 
+/// How much of `x` is at `hz` (a power), under a window that falls to
+/// nothing at both ends.
+fn power(x: &[f32], hz: f32) -> f32 {
+    let w = std::f32::consts::TAU * hz / RATE;
+    let (mut re, mut im) = (0.0f32, 0.0f32);
+    for (i, v) in x.iter().enumerate() {
+        let hann = 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / x.len().max(1) as f32).cos();
+        re += v * hann * (w * i as f32).cos();
+        im += v * hann * (w * i as f32).sin();
+    }
+    (re * re + im * im) / (x.len().max(1) as f32).powi(2)
+}
+
+/// Where the weight of `x` lies among the partials of `hz` (Hz), up to
+/// 10 kHz.
+fn centroid(x: &[f32], hz: f32) -> f32 {
+    let (mut all, mut weighed) = (1e-30f32, 0.0f32);
+    for n in 1..=((10_000.0 / hz) as usize).clamp(1, 60) {
+        let p = power(x, hz * n as f32);
+        all += p;
+        weighed += p * hz * n as f32;
+    }
+    weighed / all
+}
+
+/// How loud `x` is through time: its rms over `over` samples, every 0.5 ms.
+fn envelope(x: &[f32], over: usize) -> Vec<f32> {
+    let hop = (0.0005 * RATE) as usize;
+    (0..x.len().saturating_sub(over) / hop).map(|k| rms(x.get(k * hop..k * hop + over).unwrap_or(&[]))).collect()
+}
+
+/// A pizzicato on the bench: what a microphone hears, the string's pull
+/// on the bridge and the finger's force on the string, a sample each; and
+/// the sample from which the string is free.
+struct Pizz {
+    heard: Vec<f32>,
+    pull: Vec<f32>,
+    finger: Vec<f32>,
+    free: usize,
+}
+
+impl Pizz {
+    /// What is heard from the string's being free on, `from` to `to`
+    /// seconds after.
+    fn after(&self, from: f32, to: f32) -> &[f32] {
+        let at = |s: f32| (self.free + (s * RATE) as usize).min(self.heard.len());
+        self.heard.get(at(from)..at(to)).unwrap_or(&[])
+    }
+
+    fn peak(&self) -> f32 {
+        self.after(0.0, 0.5).iter().fold(1e-30f32, |m, v| m.max(v.abs()))
+    }
+}
+
+/// `string` stopped at `hz` and plucked, `loud` dB from a plain pizzicato,
+/// the string drawn aside over `draws` seconds; `seconds` of it once it
+/// is free.
+fn pluck(b: &Bench, string: usize, hz: f32, (loud, draws): (f32, f32), seconds: f32) -> Pizz {
+    let mut cello = b.cello();
+    let mut hand = stopped(&cello, string, hz);
+    let gesture = Pizzicato::of(&b.size, string, (b.size.hz(string) / hz).min(1.0), loud, draws);
+    let free = (gesture.takes() * RATE) as usize + 1;
+    let n = free + (seconds * RATE) as usize;
+    let mut take = Pizz { heard: Vec::with_capacity(n), pull: Vec::with_capacity(n), finger: Vec::with_capacity(n), free };
+    for i in 0..n {
+        hand.pluck = gesture.finger(i as f32 / RATE);
+        take.heard.push(cello.run(&Bow::UP, &hand)[0]);
+        let (finger, _, pull) = cello.felt(string);
+        take.pull.push(pull);
+        take.finger.push(finger);
+    }
+    take
+}
+
+fn pizz(b: &Bench, lab: &Lab) {
+    let draws = lab.draws.map_or(Pizzicato::time(&b.size), |periods| periods / b.size.hz(0));
+    let pluck = |b: &Bench, string: usize, hz: f32, loud: f32, seconds: f32| pluck(b, string, hz, (loud, draws), seconds);
+    println!("14. Pizzicato: each string plucked a fifth of its length from the bridge, drawn aside over {:.1} ms, open and stopped a fourth up (ms for what is heard to fall 20 dB from its peak, and 40; cents; ms from free to nine tenths of the peak; the most that is heard while the finger draws, dB under the peak; where the weight of its partials lies after it has fallen 10 dB against at first; the finger's most force, N, and its force once the string is free; the most a fifth of a second grows on the one before; its peak against a plain bowed note's, dB)", 1000.0 * draws);
+    println!("   string      fall20 ms  fall40  cents  rise ms  draw dB  centroid Hz        ratio  finger N  after N  grows  on bowed dB  peak dB");
+    let (mut faster, mut tuned, mut duller) = (0, 0, 0);
+    for string in 0..STRINGS {
+        let mut open_fall = 0.0;
+        // (A plain bowed note on the open string, for its level.)
+        let (v, beta) = (0.25 * b.fast, 0.105 * b.far);
+        let mut cello = b.cello();
+        let bowed = stroke(&mut cello, string, b.hz(string, 0.0), b.bow(string as f32, 1.1 * b.heavy() * b.z(string) * v / beta, v, beta), 1.0);
+        let bowed = left(tail(&bowed.heard, 0.3)).iter().fold(1e-30f32, |m, v| m.max(v.abs()));
+        for up in [0.0f32, 5.0] {
+            let hz = b.hz(string, up);
+            let take = pluck(b, string, hz, 0.0, if up == 0.0 { 4.0 } else { 2.5 });
+            let period = (RATE / hz) as usize;
+            let env = envelope(take.heard.get(take.free..).unwrap_or(&[]), 2 * period);
+            let top = env.iter().copied().fold(1e-30f32, f32::max);
+            let last_over = |share: f32| env.iter().rposition(|e| *e > share * top).map_or(0.0, |k| 0.5 * k as f32);
+            let (fall20, fall10) = (last_over(0.1), last_over(0.316));
+            let one = envelope(take.heard.get(take.free..).unwrap_or(&[]), period);
+            let top_one = one.iter().copied().fold(1e-30f32, f32::max);
+            let rise = one.iter().position(|e| *e > 0.9 * top_one).map_or(f32::NAN, |k| 0.5 * k as f32);
+            // (While it draws: until the hold begins to let go, which is
+            // when the finger's force is at its most.)
+            let held = take.finger.iter().enumerate().max_by(|a, c| a.1.abs().total_cmp(&c.1.abs())).map_or(0, |m| m.0);
+            let draw = take.heard.iter().take(held).fold(1e-30f32, |m, v| m.max(v.abs()));
+            let got = pitch(take.pull.get(take.free + (0.03 * RATE) as usize..take.free + (0.23 * RATE) as usize).unwrap_or(&[]), hz);
+            let span = 0.05f32.max(4.0 / hz);
+            let (first, later) = (centroid(take.after(0.0, span), hz), centroid(take.after(0.001 * fall10, 0.001 * fall10 + span), hz));
+            let most = take.finger.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            let after = take.finger.iter().skip(take.free).fold(0.0f32, |m, v| m.max(v.abs()));
+            let levels: Vec<f32> = take.heard.get(take.free..).unwrap_or(&[]).chunks((0.2 * RATE) as usize).map(rms).collect();
+            let grows = levels.iter().skip(1).zip(levels.iter().skip(2)).filter(|(a, _)| **a > 1e-9).map(|(a, c)| c / a).fold(0.0f32, f32::max);
+            if up == 0.0 {
+                open_fall = fall20;
+            } else {
+                faster += usize::from(fall20 <= 0.7 * open_fall);
+            }
+            tuned += usize::from(cents(got, hz).abs() <= 10.0);
+            duller += usize::from(later <= 0.85 * first);
+            println!(
+                "   {string} +{up:.0} ({hz:6.1})  {fall20:7.0}  {:6.0}  {:+5.1}  {rise:7.1}  {:7.1}  {first:6.0} -> {later:6.0}  {:5.2}  {most:8.2}  {after:7.1e}  {grows:5.3}  {:+6.1}       {:+6.1}",
+                last_over(0.01),
+                cents(got, hz),
+                20.0 * (draw / take.peak()).log10(),
+                later / first,
+                20.0 * (take.peak() / bowed).log10(),
+                20.0 * take.peak().log10(),
+            );
+        }
+    }
+    println!("   stopped falls in 0.7 of its open string's time or less on {faster} of {STRINGS} strings; within 10 cents {tuned} of {}; duller later (0.85 or less) {duller} of {}", 2 * STRINGS, 2 * STRINGS);
+    // The finger's place: the partial with a node under it is missing.
+    print!("   plucked a fifth of the way along, the open string's fifth partial against its fourth and sixth (the pull on the bridge, dB):");
+    for string in 0..STRINGS {
+        let hz = b.hz(string, 0.0);
+        let take = pluck(b, string, hz, 0.0, 0.3);
+        let pull = take.pull.get(take.free..take.free + (0.1f32.max(8.0 / hz) * RATE) as usize).unwrap_or(&[]);
+        let got = pitch(pull, hz);
+        let part = |n: f32| power(pull, got * n);
+        print!(" {:+.1}", 10.0 * (part(5.0) / (0.5 * (part(4.0) + part(6.0)))).log10());
+    }
+    println!();
+    // Soft against hard.
+    for (string, up) in [(2usize, 0.0f32), (2, 5.0), (0, 0.0), (3, 5.0)] {
+        let hz = b.hz(string, up);
+        let (soft, hard) = (pluck(b, string, hz, -9.0, 0.5), pluck(b, string, hz, 6.0, 0.5));
+        let span = 0.05f32.max(4.0 / hz);
+        let (dull, bright) = (centroid(soft.after(0.0, span), hz), centroid(hard.after(0.0, span), hz));
+        println!("   string {string} +{up:.0}, 6 dB over plain against 9 dB under: {:+.1} dB louder at its peak; its partials' weight at {bright:.0} Hz against {dull:.0} ({:.2})", 20.0 * (hard.peak() / soft.peak()).log10(), bright / dull);
+    }
+}
+
+/// A tremolo on the bench: the bow shaken on `string` stopped `up`
+/// semitones for `strokes` strokes, at a plain stroke's speed, weight and
+/// place. What a microphone hears, the string's pull on the bridge,
+/// whether it slid under the hair and where on the hair it was (m), a
+/// sample each; and the tremolo.
+struct Shaken {
+    heard: Vec<f32>,
+    pull: Vec<f32>,
+    slips: Vec<bool>,
+    along: Vec<f32>,
+    shake: Tremolo,
+}
+
+/// A plain stroke's bow on `string` stopped `up` semitones.
+fn plain(b: &Bench, string: usize, up: f32) -> Bow {
+    let (v, beta) = (0.25 * b.fast, 0.105 * b.far);
+    let w = 1.1 * b.heavy() * b.z(string) * v * 2f32.powf(-up / 12.0) / beta;
+    b.bow(string as f32, w, v, beta)
+}
+
+fn shaken(b: &Bench, string: usize, up: f32, strokes: usize) -> Shaken {
+    let hz = b.hz(string, up);
+    let shake = Tremolo::of(hz);
+    let bow = plain(b, string, up);
+    let mut cello = b.cello();
+    let hand = stopped(&cello, string, hz);
+    let n = (strokes as f32 * shake.stroke * RATE) as usize;
+    let mut take = Shaken { heard: Vec::with_capacity(n), pull: Vec::with_capacity(n), slips: Vec::with_capacity(n), along: Vec::with_capacity(n), shake };
+    let mut along = Tremolo::along(&b.size);
+    for i in 0..n {
+        let t = i as f32 / RATE;
+        // (The bow comes up to its speed in 30 ms, its weight on from
+        // the first.)
+        let speed = bow.speed * (t / 0.03).min(1.0) * shake.way(t);
+        along += speed / RATE;
+        take.heard.push(cello.run(&Bow { speed, along, ..bow }, &hand)[0]);
+        let (_, slip, pull) = cello.felt(string);
+        take.pull.push(pull);
+        take.slips.push(slip != 0.0);
+        take.along.push(along);
+    }
+    take
+}
+
+fn trem(b: &Bench) {
+    const STROKES: usize = 25;
+    println!("15. Tremolo: the bow shaken near its tip at a plain stroke's speed and weight, the lowest and the highest string, open and a fourth up, {STROKES} strokes each (strokes a second, and periods of the note a stroke; the most hair a stroke uses, cm, and where on the hair it stays, as shares of it; how many strokes are well bowed over their second half: lettings-go a period within 0.35 of one; what is heard about a turn, its quietest 10 ms against the loudest 10 ms of the stroke after, dB, the median; cents; its level against a plain long note's, dB)");
+    println!("   string       a second  periods  hair cm  on the hair   well bowed  dip dB  cents  on plain dB");
+    let mut all = 0;
+    for string in [0, STRINGS - 1] {
+        for up in [0.0f32, 5.0] {
+            let hz = b.hz(string, up);
+            let take = shaken(b, string, up, STROKES);
+            let per = take.shake.stroke * RATE;
+            let at = |strokes: f32| (strokes * per) as usize;
+            let range = |x: &[f32]| x.iter().fold((f32::MAX, f32::MIN), |m, v| (m.0.min(*v), m.1.max(*v)));
+            let used = (0..STROKES).filter_map(|k| take.along.get(at(k as f32)..at(k as f32 + 1.0))).map(|c| range(c).1 - range(c).0).fold(0.0f32, f32::max);
+            let (lo, hi) = range(&take.along);
+            let got = pitch(take.pull.get(at(2.0)..).unwrap_or(&[]), hz);
+            let well = (0..STROKES)
+                .filter(|k| take.slips.get(at(*k as f32 + 0.5)..at(*k as f32 + 1.0)).is_some_and(|s| (slips_a_period(s, got) - 1.0).abs() < 0.35))
+                .count();
+            all += well;
+            let (over, hop) = ((0.01 * RATE) as usize, 0.0005 * RATE);
+            let env = envelope(&take.heard, over);
+            // (The 10 ms that start in a span of the tremolo, in strokes.)
+            let within = |from: f32, to: f32| env.get((at(from) as f32 / hop) as usize..(at(to) as f32 / hop) as usize).unwrap_or(&[]);
+            let mut dips: Vec<f32> = (2..STROKES)
+                .map(|j| {
+                    let quiet = within(j as f32 - 0.5, j as f32 + 0.5).iter().copied().fold(f32::MAX, f32::min);
+                    let loud = within(j as f32, j as f32 + 1.0).iter().copied().fold(1e-30f32, f32::max);
+                    20.0 * (quiet / loud).log10()
+                })
+                .collect();
+            dips.sort_by(f32::total_cmp);
+            let dip = dips.get(dips.len() / 2).copied().unwrap_or(f32::NAN);
+            let mut cello = b.cello();
+            let long = stroke(&mut cello, string, hz, plain(b, string, up), 1.0);
+            let level = rms(take.heard.get(at(2.0)..).unwrap_or(&[])) / rms(tail(&left(&long.heard), 0.5)).max(1e-30);
+            println!(
+                "   {string} +{up:.0} ({hz:6.1})  {:7.1}  {:7.1}  {:7.1}  {:.2} to {:.2}  {well:4} of {STROKES}  {dip:6.1}  {:+5.1}  {:+6.1}",
+                1.0 / take.shake.stroke,
+                take.shake.stroke * hz,
+                100.0 * used,
+                lo / b.size.player.hair,
+                hi / b.size.player.hair,
+                cents(got, hz),
+                20.0 * level.log10(),
+            );
+        }
+    }
+    println!("   of {} strokes, {all} well bowed over their second half", 4 * STROKES);
+    // Written strokes: a player's sixteenths at 170 beats a minute, up
+    // and down the third string, each bowed the other way.
+    let step = 60.0 / 170.0 / 4.0;
+    let asks: Vec<Ask> = [0.0f32, 2.0, 4.0, 5.0, 7.0, 5.0, 4.0, 2.0]
+        .iter()
+        .cycle()
+        .take(32)
+        .enumerate()
+        .map(|(i, up)| Ask { string: Some(2), ..Ask::new(0.3 + step * i as f64, step, b.size.midi(2) + up) })
+        .collect();
+    let mut cellist = Cellist::of(&b.size, RATE, b.seed, &asks);
+    let n = (cellist.ends() * f64::from(RATE)) as usize;
+    let (mut slips, mut speeds) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    for _ in 0..n {
+        cellist.run();
+        slips.push(cellist.cello().felt(2).1 != 0.0);
+        speeds.push(cellist.bow().speed);
+    }
+    let at = |a: &Ask, share: f64| ((a.at + share * a.len) * f64::from(RATE)) as usize;
+    let well = asks.iter().filter(|a| slips.get(at(a, 0.5)..at(a, 1.0)).is_some_and(|s| (slips_a_period(s, dsp::hz(a.pitch)) - 1.0).abs() < 0.35)).count();
+    let ways: Vec<f32> = asks.iter().map(|a| speeds.get(at(a, 0.6)).copied().unwrap_or(0.0)).collect();
+    let turned = ways.iter().zip(ways.iter().skip(1)).filter(|(a, c)| *a * *c < 0.0).count();
+    println!("   written strokes (a player's sixteenths at 170 a minute, {:.0} ms each, up and down the third string): {well} of {} well bowed over their second half; the bow turned between {turned} of {}", 1000.0 * step, asks.len(), asks.len() - 1);
+    // The arm's own, as a player plays it: a note of a second and a half.
+    for string in [0, STRINGS - 1] {
+        let ask = Ask { how: Stroke::Shaken, string: Some(string as u8), ..Ask::new(0.3, 1.5, b.size.midi(string)) };
+        let mut cellist = Cellist::of(&b.size, RATE, b.seed, &[ask]);
+        let (mut turns, mut was, mut least) = (0, 0.0f32, f32::MAX);
+        for i in 0..(1.8 * RATE) as usize {
+            cellist.run();
+            let (bow, t) = (cellist.bow(), i as f32 / RATE);
+            if bow.speed * was < 0.0 {
+                turns += 1;
+            }
+            if bow.speed != 0.0 {
+                was = bow.speed;
+            }
+            if (0.3..1.75).contains(&t) {
+                least = least.min(bow.force);
+            }
+        }
+        println!("   a player's shaken note of 1.5 s on string {string}: the bow turns {turns} times ({:.1} strokes a second); its weight is never under {least:.2} N from the note's start to 50 ms before its end", (turns + 1) as f32 / 1.5);
+    }
+}
+
+/// As a hand moves from rest to rest: no jerk at either end.
+fn eased(s: f32) -> f32 {
+    let s = s.clamp(0.0, 1.0);
+    s * s * s * (10.0 + s * (6.0 * s - 15.0))
+}
+
+/// A short stroke on the bench: what a microphone hears, the string's
+/// pull on the bridge and whether it slid under the hair, a sample each;
+/// the stroke; and the sample from which the bow is still (or off).
+struct Brief {
+    heard: Vec<f32>,
+    pull: Vec<f32>,
+    slips: Vec<bool>,
+    stroke: Staccato,
+    still: usize,
+}
+
+/// A short stroke on `string` stopped `up` semitones, `seconds` of it:
+/// a plain stroke's bow, `fast` times as fast (and as heavy, for the
+/// same tone), `heavy` times as heavy again, the way of `fast`'s sign.
+/// It gathers its speed over 40 ms, goes its time and stops on the
+/// string with its weight on; or, `lifted`, comes off the string over
+/// the time it would have stopped in, still moving.
+fn brief(b: &Bench, string: usize, up: f32, (fast, heavy): (f32, f32), lifted: bool, seconds: f32) -> Brief {
+    let hz = b.hz(string, up);
+    let stroke = Staccato::of(hz, f32::MAX);
+    let bow = plain(b, string, up);
+    let (v, w) = (bow.speed * fast, bow.force * fast.abs() * heavy);
+    let mut cello = b.cello();
+    let hand = stopped(&cello, string, hz);
+    let n = (seconds * RATE) as usize;
+    let mut take = Brief { heard: Vec::with_capacity(n), pull: Vec::with_capacity(n), slips: Vec::with_capacity(n), stroke, still: (stroke.moves() * RATE) as usize };
+    for i in 0..n {
+        let t = i as f32 / RATE;
+        let (gathered, left) = (eased(t / 0.04), 1.0 - eased((t - stroke.goes) / stroke.halts));
+        let (speed, force) = if lifted { (v * gathered, w * left) } else { (v * gathered * left, w) };
+        take.heard.push(cello.run(&Bow { speed, force, ..bow }, &hand)[0]);
+        let (_, slip, pull) = cello.felt(string);
+        take.pull.push(pull);
+        take.slips.push(slip != 0.0);
+    }
+    take
+}
+
+/// How long after sample `from` what is heard in `x` is last within
+/// `db` dB of its peak (ms; 0: it was under already).
+fn gone(x: &[f32], from: usize, db: f32) -> f32 {
+    let env = envelope(x, (0.01 * RATE) as usize);
+    let top = env.iter().copied().fold(1e-30f32, f32::max);
+    let last = env.iter().rposition(|e| *e > top * 10f32.powf(-db / 20.0)).map_or(0.0, |k| 0.5 * k as f32);
+    (last - 1000.0 * from as f32 / RATE).max(0.0)
+}
+
+/// For how long what is heard in `x` is within 20 dB of its peak (ms).
+fn sounds(x: &[f32]) -> f32 {
+    let env = envelope(x, (0.01 * RATE) as usize);
+    let top = env.iter().copied().fold(1e-30f32, f32::max);
+    0.5 * env.iter().filter(|e| **e > 0.1 * top).count() as f32
+}
+
+fn stac(b: &Bench) {
+    println!("16. Staccato: a short stroke that stops on the string, its weight on, each open string (how long the bow moves, ms; once it is still, how long until what is heard has fallen 30 dB under the note's peak, ms; the same with the bow lifted at that moment instead, still moving; the one against the other; the stroke's peak against a plain long note's, dB)");
+    println!("   string       moves ms  stopped ms  lifted ms  ratio  on plain dB");
+    for string in 0..STRINGS {
+        let hz = b.hz(string, 0.0);
+        let (stopped, lifted) = (brief(b, string, 0.0, (1.0, 1.0), false, 3.0), brief(b, string, 0.0, (1.0, 1.0), true, 3.0));
+        let (held, rang) = (gone(&stopped.heard, stopped.still, 30.0), gone(&lifted.heard, lifted.still, 30.0));
+        let mut cello = b.cello();
+        let long = stroke(&mut cello, string, hz, plain(b, string, 0.0), 1.0);
+        let peak = |x: &[f32]| x.iter().fold(1e-30f32, |m, v| m.max(v.abs()));
+        println!(
+            "   {string} +0 ({hz:6.1})  {:8.0}  {held:10.0}  {rang:9.0}  {:5.1}  {:+6.1}",
+            1000.0 * stopped.stroke.moves(),
+            rang / held.max(0.5),
+            20.0 * (peak(&stopped.heard) / peak(&left(&long.heard))).log10(),
+        );
+    }
+    // Do they speak: every string, open and a fourth up, fast and slow,
+    // light, plain and heavy, both ways.
+    let (mut all, mut well, mut tuned) = (0, 0, 0);
+    let mut by = [0usize; STRINGS];
+    for (string, n) in by.iter_mut().enumerate() {
+        for up in [0.0f32, 5.0] {
+            for fast in [1.4f32, 0.6, -1.4, -0.6] {
+                for heavy in [0.75f32, 1.0, 1.3] {
+                    let hz = b.hz(string, up);
+                    let take = brief(b, string, up, (fast, heavy), false, 0.5);
+                    let goes = (take.stroke.goes * RATE) as usize;
+                    let spoke = take.slips.get(goes / 2..goes).is_some_and(|s| (slips_a_period(s, hz) - 1.0).abs() < 0.35);
+                    all += 1;
+                    if spoke {
+                        well += 1;
+                        *n += 1;
+                        let got = pitch(take.pull.get((0.04 * RATE) as usize..goes).unwrap_or(&[]), hz);
+                        tuned += usize::from(cents(got, hz).abs() <= 20.0);
+                    }
+                }
+            }
+        }
+    }
+    println!("   of {all} short strokes (every string, open and a fourth up, 1.4 and 0.6 of a plain stroke's speed, 0.75, 1 and 1.3 of its weight, both ways): {well} well bowed over the second half of the bow's going (by string {by:?} of 24 each); of those, {tuned} within 20 cents");
+    // As a player plays it: the same note written shorter and longer.
+    let pitch_asked = b.size.midi(2) + 2.0;
+    let play = |how: Stroke, len: f64| {
+        let ask = Ask { how, string: Some(2), ..Ask::new(0.3, len, pitch_asked) };
+        let mut cellist = Cellist::of(&b.size, RATE, b.seed, &[ask]);
+        let n = ((0.3 + len + 1.5) * f64::from(RATE)) as usize;
+        let (mut heard, mut bows) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        for _ in 0..n {
+            heard.push(cellist.run()[0]);
+            bows.push((cellist.bow().speed, cellist.bow().force));
+        }
+        (heard, bows)
+    };
+    print!("   a player's short stroke on the third string a tone up:");
+    for len in [0.25f64, 0.5, 1.0] {
+        let (heard, bows) = play(Stroke::Short, len);
+        let from = (0.3 * RATE) as usize;
+        // (Still: the first sample after the note's start at which the
+        // bow, having moved, does not: not a micron a second.)
+        let moved = bows.iter().skip(from).position(|b| b.0.abs() > 1e-3).unwrap_or(0);
+        let still = bows.iter().skip(from + moved).position(|b| b.0.abs() < 1e-6).map_or(0, |k| moved + k);
+        let after = (0.05 * RATE) as usize;
+        let weight = bows.get(from + still..from + still + after).unwrap_or(&[]).iter().fold(f32::MAX, |m, b| m.min(b.1));
+        print!(" written {len} s it sounds {:.0} ms (the bow still {:.0} ms in, its weight then and for 50 ms after never under {weight:.2} N);", sounds(&heard), 1000.0 * still as f32 / RATE);
+    }
+    let (heard, _) = play(Stroke::Drawn, 0.5);
+    println!(" the note drawn, written 0.5 s, sounds {:.0} ms", sounds(&heard));
+}
+
+fn place(b: &Bench) {
+    const SHARES: [f32; 5] = [PONTICELLO, 0.85, 1.0, 1.35, TASTO];
+    println!("17. The bow's place: every open string under a steady stroke at {PONTICELLO} (sul ponticello), 0.85, 1, 1.35 and {TASTO} (sul tasto) of the player's place, the bow as much slower or faster, its weight the same (the share of the string the bow is asked to be at, and is: no nearer the bridge than 3 samples and half its ribbon; where the weight of the note's partials lies in what is heard, Hz; cents from the same string's note at 1; level against it, dB; lettings-go a period)");
+    println!("   string        place  asked    had  centroid Hz  cents  level dB  lettings-go");
+    let (mut bright, mut dull, mut ordered, mut tuned, mut level, mut well) = (0, 0, 0, 0, 0, 0);
+    for string in 0..STRINGS {
+        let hz = b.hz(string, 0.0);
+        let bow = plain(b, string, 0.0);
+        let near = bow.place / b.size.length;
+        let open = b.cello().stop(string, hz);
+        let rows = SHARES.map(|share| {
+            let at = placed(near, share);
+            let mut cello = b.cello();
+            let take = stroke(&mut cello, string, hz, Bow { speed: bow.speed * at / near, place: at * b.size.length, ..bow }, 1.2);
+            let heard = left(&take.heard);
+            let got = pitch(tail(&take.pull, 0.5), hz);
+            (centroid(tail(&heard, 0.5), got), got, rms(tail(&heard, 0.5)), slips_a_period(tail(&take.slips, 0.5), got))
+        });
+        let [pont, _, plain_row, _, tasto] = rows;
+        for (share, row) in SHARES.iter().zip(&rows) {
+            let at = placed(near, *share);
+            let had = (at * open).max(3.0 + 0.5 * b.size.ribbon / b.size.length * open) / open;
+            println!(
+                "   {string} +0 ({hz:6.1})  {share:4.2}  {at:5.3}  {had:5.3}  {:11.0}  {:+5.1}  {:+8.1}  {:11.2}",
+                row.0,
+                cents(row.1, plain_row.1),
+                20.0 * (row.2 / plain_row.2).log10(),
+                row.3,
+            );
+        }
+        bright += usize::from(pont.0 >= 1.25 * plain_row.0);
+        dull += usize::from(tasto.0 <= 0.85 * plain_row.0);
+        ordered += usize::from(rows.iter().zip(rows.iter().skip(1)).all(|(a, c)| a.0 > c.0));
+        tuned += [pont, tasto].iter().filter(|r| cents(r.1, plain_row.1).abs() <= 20.0).count();
+        level += [pont, tasto].iter().filter(|r| (20.0 * (r.2 / plain_row.2).log10()).abs() <= 6.0).count();
+        well += usize::from((tasto.3 - 1.0).abs() <= 0.1);
+    }
+    println!("   of {STRINGS} strings: sul ponticello 1.25 times as bright as plain or more on {bright}; sul tasto 0.85 as bright or less on {dull}; brighter at each step nearer the bridge on {ordered}; within 20 cents of plain {tuned} of {}; within 6 dB of plain {level} of {}; sul tasto well bowed (within 0.1 of one letting-go a period) on {well}", 2 * STRINGS, 2 * STRINGS);
+}
+
 fn bridge(b: &Bench) {
     println!("3. The bridge under the second string: how readily it moves (mm/s a newton)");
     let cello = b.cello();
@@ -729,8 +1191,9 @@ fn main() -> ExitCode {
         episodes: std::env::var("EPISODES").is_ok(),
         long: after("--long").and_then(|a| a.parse().ok()).unwrap_or(0.6),
         only: after("--only").and_then(|a| a.parse().ok()),
+        draws: after("--draws").and_then(|a| a.parse().ok()),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--pizz", "--trem", "--stac", "--place", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
@@ -744,6 +1207,7 @@ fn main() -> ExitCode {
                     "weight" => p.weight = *value,
                     "bite" => p.bite = *value,
                     "rise" => p.rise = f64::from(*value),
+                    "own" => size.strings.iter_mut().for_each(|s| s.ring.0 *= *value),
                     "ring" => size.strings.iter_mut().for_each(|s| s.ring.1 *= *value),
                     "top" => size.strings.iter_mut().for_each(|s| s.top *= *value),
                     "ring3" => size.strings.iter_mut().skip(3).for_each(|s| s.ring.1 *= *value),
@@ -752,15 +1216,15 @@ fn main() -> ExitCode {
                     "ribbon" => size.ribbon *= *value,
                     "stretch" => size.hair_ea *= *value,
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, twist, ribbon or stretch");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, own, ring, top, ring3, top3, twist, ribbon or stretch");
                         return ExitCode::FAILURE;
                     }
                 }
             }
             let p = size.player;
             println!("== {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
-            if with.iter().any(|w| w.0.starts_with("ring") || w.0.starts_with("top")) {
-                println!("   strings' ring at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.1, s.top)));
+            if with.iter().any(|w| w.0 == "own" || w.0.starts_with("ring") || w.0.starts_with("top")) {
+                println!("   strings' ring at their own pitch and at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.0, s.ring.1, s.top)));
             }
             if with.iter().any(|w| ["twist", "ribbon", "stretch"].contains(&w.0.as_str())) {
                 println!("   the hair {} m wide, {} N stiff; the strings' twist {:?}", size.ribbon, size.hair_ea, size.strings.map(|s| s.twist));
@@ -788,6 +1252,10 @@ fn main() -> ExitCode {
                         "--clean" => clean(&b, &lab),
                         "--tuning" => tuning(&b, &lab),
                         "--settle" => settle(&b, &lab),
+                        "--pizz" => pizz(&b, &lab),
+                        "--trem" => trem(&b),
+                        "--stac" => stac(&b),
+                        "--place" => place(&b),
                         _ => laws(&b),
                     }
                 }

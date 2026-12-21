@@ -7,7 +7,7 @@
 //! --laws --seed 1,2,4`, run 50480405913).
 
 use super::*;
-use crate::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, one_slip, player};
+use crate::cello::{Ask, Bow, Cellist, Cello, Finger, Hand, PONTICELLO, Pizzicato, TASTO, placed, STRINGS, Size, Staccato, Stop, Stroke, Tremolo, one_slip, player};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
@@ -428,6 +428,22 @@ fn it_is_its_seed_allocates_nothing_and_takes_any_hands(of: &Of) {
     }
     assert!(runs.contains(&0), "it allocated while it ran: {runs:?}");
     assert!(sum.is_finite());
+    // (Nor while a finger plucks it.)
+    let gesture = Pizzicato::of(&of.size, 2, of.size.hz(2) / hz, 0.0, Pizzicato::time(&of.size));
+    let mut plucking = hand;
+    let mut runs = Vec::new();
+    for _ in 0..2 {
+        let before = assert_no_alloc::violation_count();
+        assert_no_alloc::assert_no_alloc(|| {
+            for i in 0..4000 {
+                plucking.pluck = gesture.finger(i as f32 / R);
+                sum += cello.run(&Bow::UP, &plucking)[0];
+            }
+        });
+        runs.push(assert_no_alloc::violation_count() - before);
+    }
+    assert!(runs.contains(&0), "it allocated while it was plucked: {runs:?}");
+    assert!(sum.is_finite());
 
     let wild = [f32::NAN, f32::INFINITY, -f32::INFINITY, 1e30, -1e30, 0.0];
     let mut cello = of.cello(1);
@@ -444,6 +460,12 @@ fn it_is_its_seed_allocates_nothing_and_takes_any_hands(of: &Of) {
             let mut hand = Hand::OFF;
             hand.stops[1][0] = Stop { at: *a, firm: b };
             hand.stops[2][1] = Stop { at: b, firm: 1.0 };
+            hand.pluck = Finger {
+                string: i,
+                place: b,
+                speed: *a,
+                firm: wild[(i + 3) % wild.len()],
+            };
             for _ in 0..200 {
                 let heard = cello.run(&bow, &hand);
                 assert!(heard.iter().all(|v| v.is_finite()), "{bow:?}");
@@ -527,6 +549,328 @@ fn a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune(of: &Of) {
     }
 }
 
+/// A pizzicato on `string` stopped `up` semitones, as a player's finger
+/// makes it ([`Pizzicato`]: laid on, drawn aside, let go), and `seconds`
+/// more once the string is free: what one microphone heard, the string's
+/// pull on the bridge and the finger's force on the string, a sample
+/// each; and the sample from which the string is free.
+fn plucked(of: &Of, cello: &mut Cello, string: usize, up: f32, seconds: f32) -> (Vec<f32>, Vec<f32>, Vec<f32>, usize) {
+    let mut hand = stopped(cello, string, of.size.hz(string) * 2f32.powf(up / 12.0));
+    let gesture = Pizzicato::of(&of.size, string, 2f32.powf(-up / 12.0), 0.0, Pizzicato::time(&of.size));
+    let free = (gesture.takes() * R) as usize + 1;
+    let (mut heard, mut pull, mut finger) = (Vec::new(), Vec::new(), Vec::new());
+    for i in 0..free + (seconds * R) as usize {
+        hand.pluck = gesture.finger(i as f32 / R);
+        heard.push(cello.run(&Bow::UP, &hand)[0]);
+        let (pushed, _, at_bridge) = cello.felt(string);
+        pull.push(at_bridge);
+        finger.push(pushed);
+    }
+    (heard, pull, finger, free)
+}
+
+/// A plucked string is a string let go: a finger draws it aside (and is
+/// felt to: it pulls back), and from the moment the finger's hold is gone
+/// nothing pushes on it at all, whatever is written for the note. It
+/// sounds its note (within 25 cents: no bow drags it), and what is heard
+/// only dies away, each fifth of a second no louder than the one before.
+/// Every string, open and stopped a fourth up, on every instrument.
+fn a_plucked_string_sounds_its_note_and_nothing_pushes_it_once_it_is_let_go(of: &Of) {
+    for seed in SEEDS {
+        for string in 0..STRINGS {
+            for up in [0.0f32, 5.0] {
+                let hz = of.size.hz(string) * 2f32.powf(up / 12.0);
+                let mut cello = of.cello(seed);
+                let (heard, pull, finger, free) = plucked(of, &mut cello, string, up, 1.2);
+                let what = format!("seed {seed} string {string} +{up}");
+                let most = finger[..free].iter().fold(0.0f32, |m, f| m.max(f.abs()));
+                assert!(most > 0.1 * of.size.z(string), "{what}: drawn with {most} N");
+                assert!(finger[free..].iter().all(|f| *f == 0.0), "{what}: pushed when free");
+                let ring = &pull[free + (0.03 * R) as usize..free + (0.23 * R) as usize];
+                let got = pitch(ring, hz);
+                assert!(cents(got, hz).abs() < 25.0, "{what}: {got} Hz for {hz}");
+                let levels: Vec<f32> = heard[free..].chunks((0.2 * R) as usize).map(rms).collect();
+                assert!(levels[0] > 0.0, "{what}: nothing heard");
+                for pair in levels.windows(2) {
+                    assert!(pair[1] <= 1.02 * pair[0], "{what}: it grew: {levels:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The finger that stops a string damps it: plucked, a stopped string has
+/// died further a quarter to a half of a second on, against its first
+/// twentieth of a second, than the same string open. Every string, on
+/// every instrument.
+fn a_stopped_string_plucked_dies_sooner_than_the_open_one(of: &Of) {
+    for seed in SEEDS {
+        for string in 0..STRINGS {
+            let left_of = |up: f32| {
+                let mut cello = of.cello(seed);
+                let (heard, _, _, free) = plucked(of, &mut cello, string, up, 0.5);
+                let from = |s: f32| free + (s * R) as usize;
+                rms(&heard[from(0.25)..from(0.45)]) / rms(&heard[free..from(0.05)])
+            };
+            let (open, stopped) = (left_of(0.0), left_of(5.0));
+            assert!(stopped < open, "seed {seed} string {string}: stopped {stopped}, open {open}");
+        }
+    }
+}
+
+/// A player asked for plucked notes keeps the bow off the strings, has
+/// each string free as its note starts (the finger drew it aside before),
+/// and each note at its pitch. (The second string open, then two notes up
+/// it and the third string open.)
+fn a_player_plucks_on_the_beat_with_the_bow_off_the_strings(of: &Of) {
+    let size = &of.size;
+    let asks: Vec<Ask> = [(1usize, 0.0f32), (1, 2.0), (1, 4.0), (2, 0.0)]
+        .iter()
+        .enumerate()
+        .map(|(i, (string, up))| Ask {
+            how: Stroke::Plucked,
+            string: Some(*string as u8),
+            ..Ask::new(0.4 * i as f64 + 0.2, 0.4, size.midi(*string) + up)
+        })
+        .collect();
+    for seed in SEEDS {
+        let mut cellist = Cellist::of(size, R, seed, &asks);
+        let frames = (cellist.ends() * f64::from(R)) as usize;
+        let mut felt = vec![Vec::new(); STRINGS];
+        for _ in 0..frames {
+            assert!(cellist.run().iter().all(|v| v.is_finite()));
+            assert_eq!(cellist.bow().force, 0.0, "seed {seed}: the bow is on the strings");
+            for (s, f) in felt.iter_mut().enumerate() {
+                let (finger, _, pull) = cellist.cello().felt(s);
+                f.push((finger, pull));
+            }
+        }
+        for (a, l) in asks.iter().zip(cellist.lies()) {
+            let at = |s: f64| ((a.at + s) * f64::from(R)) as usize;
+            let string = &felt[usize::from(l.string)];
+            let what = format!("seed {seed}, {}", a.pitch);
+            assert!(string[at(-0.1)..at(0.0)].iter().any(|f| f.0 != 0.0), "{what}: not drawn");
+            assert!(string[at(0.001)..at(0.3)].iter().all(|f| f.0 == 0.0), "{what}: not free");
+            let ring: Vec<f32> = string[at(0.03)..at(0.23)].iter().map(|f| f.1).collect();
+            let (want, got) = (crate::hz(a.pitch), pitch(&ring, crate::hz(a.pitch)));
+            assert!(cents(got, want).abs() < 25.0, "{what}: {got} Hz");
+        }
+    }
+}
+
+/// A note a player shakes (the arm's own tremolo, [`Stroke::Shaken`]):
+/// the bow goes back and forth as many times as the tremolo says
+/// (thirteen strokes a second, fewer where six periods of the note take
+/// longer), its weight on the string from the note's start until it
+/// lifts at the end; the string sounds its note; and what is heard never
+/// falls silent between strokes. Nothing allocates while it is played.
+/// (The lowest string open, and the highest a fourth up.)
+fn a_shaken_bow_goes_back_and_forth_with_its_weight_on_the_string(of: &Of) {
+    let size = &of.size;
+    for (string, up) in [(0usize, 0.0f32), (3, 5.0)] {
+        let pitch_asked = size.midi(string) + up;
+        let hz = crate::hz(pitch_asked);
+        let shake = Tremolo::of(hz);
+        assert!((shake.stroke - (1.0f32 / 13.0).max(6.0 / hz)).abs() < 1e-6, "{hz} Hz: a stroke of {} s", shake.stroke);
+        for k in 0..6 {
+            let stroke = k as f32 * shake.stroke;
+            assert_eq!(shake.way(stroke + 0.5 * shake.stroke), if k % 2 == 0 { 1.0 } else { -1.0 }, "stroke {k}");
+            assert!(shake.way(stroke + shake.stroke).abs() < 1e-3, "the turn after stroke {k}");
+        }
+        let (at, len) = (0.3f64, 1.5f64);
+        let ask = Ask {
+            how: Stroke::Shaken,
+            string: Some(string as u8),
+            ..Ask::new(at, len, pitch_asked)
+        };
+        let strokes = Tremolo::lasting(hz, len as f32).strokes(len as f32);
+        assert!((strokes as f32 / len as f32 - 1.0 / shake.stroke).abs() <= 0.5, "{strokes} strokes in {len} s");
+        for seed in SEEDS {
+            let what = format!("seed {seed}, string {string} +{up}");
+            let mut cellist = Cellist::of(size, R, seed, &[ask]);
+            let frames = ((at + len + 0.2) * f64::from(R)) as usize;
+            let mut bows = Vec::with_capacity(frames);
+            let mut heard = Vec::with_capacity(frames);
+            let mut pull = Vec::with_capacity(frames);
+            let before = assert_no_alloc::violation_count();
+            assert_no_alloc::assert_no_alloc(|| {
+                for _ in 0..frames {
+                    heard.push(cellist.run()[0]);
+                    bows.push((cellist.bow().speed, cellist.bow().force));
+                    pull.push(cellist.cello().felt(string).2);
+                }
+            });
+            assert_eq!(assert_no_alloc::violation_count(), before, "{what}: it allocated");
+            assert!(heard.iter().all(|v| v.is_finite()), "{what}: not finite");
+            let i = |s: f64| ((at + s) * f64::from(R)) as usize;
+            let (mut turns, mut was) = (0, 0.0f32);
+            for (speed, _) in &bows[i(0.0)..i(len)] {
+                turns += usize::from(speed * was < 0.0);
+                if *speed != 0.0 {
+                    was = *speed;
+                }
+            }
+            assert_eq!(turns, strokes - 1, "{what}: the bow turned {turns} times in {strokes} strokes");
+            let least = bows[i(0.0)..i(len - 0.05)].iter().fold(f32::MAX, |m, b| m.min(b.1));
+            assert!(least > 0.0, "{what}: the bow left the string ({least} N)");
+            let got = pitch(&pull[i(0.5)..i(1.3)], hz);
+            assert!(cents(got, hz).abs() < 40.0, "{what}: {got} Hz for {hz}");
+            let span = (0.02 * R) as usize;
+            let levels: Vec<f32> = heard[i(0.4)..i(len - 0.1)].chunks(span).filter(|c| c.len() == span).map(rms).collect();
+            let mean = levels.iter().sum::<f32>() / levels.len() as f32;
+            let least = levels.iter().copied().fold(f32::MAX, f32::min);
+            assert!(mean > 1e-6 && least > 0.02 * mean, "{what}: it fell silent ({least} of {mean})");
+        }
+    }
+}
+
+/// A row of short notes is bowed each the other way to the last, the bow
+/// staying on the string between them: which is what a written tremolo
+/// is. (Eight notes of 90 ms up the third string.)
+fn a_row_of_short_notes_is_bowed_each_the_other_way(of: &Of) {
+    let size = &of.size;
+    let asks: Vec<Ask> = (0..8)
+        .map(|i| Ask {
+            string: Some(2),
+            ..Ask::new(0.3 + 0.09 * f64::from(i), 0.09, size.midi(2) + (i % 4) as f32)
+        })
+        .collect();
+    for seed in SEEDS {
+        let mut cellist = Cellist::of(size, R, seed, &asks);
+        let frames = (cellist.ends() * f64::from(R)) as usize;
+        let bows: Vec<(f32, f32)> = (0..frames)
+            .map(|_| {
+                cellist.run();
+                (cellist.bow().speed, cellist.bow().force)
+            })
+            .collect();
+        let middle = |a: &Ask| bows[((a.at + 0.6 * a.len) * f64::from(R)) as usize].0;
+        for (a, b) in asks.iter().zip(&asks[1..]) {
+            assert!(middle(a) * middle(b) < 0.0, "seed {seed}: {} and {} bowed the same way", a.pitch, b.pitch);
+        }
+        let from = (0.3 * R) as usize;
+        let to = ((0.3 + 0.09 * 8.0 - 0.05) * R) as usize;
+        assert!(bows[from..to].iter().all(|b| b.1 > 0.0), "seed {seed}: the bow left the string");
+    }
+}
+
+/// A short stroke (staccato, [`Stroke::Short`]) stops on the string and
+/// the still hair stops the string's sound. On the bench, the third
+/// string open: a bow that gathers its speed, goes [`Staccato::goes`]
+/// and stops with its weight on leaves, from a tenth to three tenths of
+/// a second after it is still, under three quarters of what is heard if
+/// it is lifted off at that moment instead. And as a player plays it:
+/// the bow moves for the same time whether the note is written 0.3 s or
+/// 0.9 s (to a millisecond), and from its being still to 50 ms before
+/// the note's end it does not move (not a micron a second) and its
+/// weight is on the string.
+fn a_short_stroke_stops_on_the_string_and_the_still_hair_stops_its_sound(of: &Of) {
+    let size = &of.size;
+    let eased = |s: f32| {
+        let s = s.clamp(0.0, 1.0);
+        s * s * s * (10.0 + s * (6.0 * s - 15.0))
+    };
+    let string = 2;
+    let stroke = Staccato::of(size.hz(string), f32::MAX);
+    assert!(stroke.goes >= 0.08 && stroke.goes * size.hz(string) >= 7.99, "it goes {} s", stroke.goes);
+    for seed in SEEDS {
+        let bow = of.plain(string, 0.0);
+        let after = |lifted: bool| {
+            let mut cello = Cello::of(size, R, seed);
+            let heard = (0..((stroke.moves() + 0.3) * R) as usize)
+                .map(|i| {
+                    let t = i as f32 / R;
+                    let (gathered, left) = (eased(t / 0.04), 1.0 - eased((t - stroke.goes) / stroke.halts));
+                    let now = if lifted {
+                        Bow { speed: bow.speed * gathered, force: bow.force * left, ..bow }
+                    } else {
+                        Bow { speed: bow.speed * gathered * left, ..bow }
+                    };
+                    cello.run(&now, &Hand::OFF)[0]
+                })
+                .collect::<Vec<f32>>();
+            rms(last(&heard, 0.2))
+        };
+        let (stopped, lifted) = (after(false), after(true));
+        assert!(lifted > 0.0 && stopped < 0.75 * lifted, "seed {seed}: stopped {stopped}, lifted {lifted}");
+        let mut stills = Vec::new();
+        for len in [0.3f64, 0.9] {
+            let at = 0.3f64;
+            let ask = Ask {
+                how: Stroke::Short,
+                string: Some(string as u8),
+                ..Ask::new(at, len, size.midi(string) + 2.0)
+            };
+            let mut cellist = Cellist::of(size, R, seed, &[ask]);
+            let frames = ((at + len) * f64::from(R)) as usize;
+            let bows: Vec<(f32, f32)> = (0..frames)
+                .map(|_| {
+                    assert!(cellist.run().iter().all(|v| v.is_finite()));
+                    (cellist.bow().speed, cellist.bow().force)
+                })
+                .collect();
+            let from = (at * f64::from(R)) as usize;
+            let moved = bows[from..].iter().position(|b| b.0.abs() > 1e-3).expect("the bow never moved");
+            let still = moved + bows[from + moved..].iter().position(|b| b.0.abs() < 1e-6).expect("the bow never stopped");
+            let to = ((at + len - 0.05) * f64::from(R)) as usize;
+            assert!(bows[from + still..to].iter().all(|b| b.0.abs() < 1e-6 && b.1 > 0.0), "seed {seed}, written {len}: it moved again, or lifted");
+            stills.push(still as f32 / R);
+        }
+        assert!((stills[0] - stills[1]).abs() < 1e-3, "seed {seed}: still after {stills:?} s");
+    }
+}
+
+/// Where the bow is drawn is the bow's place and its speed, nothing
+/// else. A note asked sul ponticello is played with the bow nearer the
+/// bridge than the same note plain, one asked sul tasto further from it,
+/// the bow as much slower or faster and its weight the same within a
+/// tenth (the arm's unsteadiness apart); all three are the same note, within 30 cents
+/// of one another. (The third string a tone up, half a second long, so even the fastest
+/// stroke fits on half a bow without the player bringing it in.)
+fn a_bow_drawn_near_the_bridge_or_over_the_fingerboard_is_the_same_bow_elsewhere(of: &Of) {
+    let size = &of.size;
+    assert_eq!(placed(0.1, 1.0), 0.1);
+    assert!(placed(0.1, PONTICELLO) < 0.1 && placed(0.1, TASTO) > 0.1);
+    let (string, at, len) = (2usize, 0.3f64, 0.5f64);
+    let hz = crate::hz(size.midi(string) + 2.0);
+    for seed in SEEDS {
+        let play = |place| {
+            let ask = Ask {
+                place,
+                string: Some(string as u8),
+                ..Ask::new(at, len, size.midi(string) + 2.0)
+            };
+            let mut cellist = Cellist::of(size, R, seed, &[ask]);
+            let frames = ((at + len) * f64::from(R)) as usize;
+            let mut pull = Vec::with_capacity(frames);
+            let (mut bow, mut n) = ([0.0f64; 3], 0.0f64);
+            for i in 0..frames {
+                assert!(cellist.run().into_iter().all(f32::is_finite));
+                pull.push(cellist.cello().felt(string).2);
+                let t = i as f64 / f64::from(R);
+                if t > at + 0.15 && t < at + 0.45 {
+                    let b = cellist.bow();
+                    for (sum, v) in bow.iter_mut().zip([b.place, b.speed.abs(), b.force]) {
+                        *sum += f64::from(v);
+                    }
+                    n += 1.0;
+                }
+            }
+            let note = pitch(&pull[((at + 0.15) * f64::from(R)) as usize..((at + 0.45) * f64::from(R)) as usize], hz);
+            (bow.map(|v| (v / n) as f32), note)
+        };
+        let ([place, speed, force], plain) = play(1.0);
+        for (name, ratio) in [("ponticello", PONTICELLO), ("tasto", TASTO)] {
+            let ([p, v, f], played) = play(ratio);
+            let nearer = name == "ponticello";
+            assert!((p < 0.8 * place) == nearer && (p > 1.25 * place) != nearer, "seed {seed}, {name}: the bow at {p} m, plain {place}");
+            assert!(((v / speed) / (p / place) - 1.0).abs() < 0.1, "seed {seed}, {name}: speed {v} for {speed}, place {p} for {place}");
+            assert!((f / force - 1.0).abs() < 0.1, "seed {seed}, {name}: weight {f} for {force}");
+            assert!(cents(played, plain).abs() < 30.0, "seed {seed}, {name}: {played} Hz, plain {plain}");
+        }
+    }
+}
+
 /// Every law, on every size: a module a size, a test a law.
 macro_rules! family {
     ($($name:ident: $of:expr, [$($law:ident),* $(,)?];)*) => {
@@ -550,6 +894,13 @@ macro_rules! laws {
                 the_bow_presses_the_strings_it_leans_on,
                 it_is_its_seed_allocates_nothing_and_takes_any_hands,
                 a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune,
+                a_plucked_string_sounds_its_note_and_nothing_pushes_it_once_it_is_let_go,
+                a_stopped_string_plucked_dies_sooner_than_the_open_one,
+                a_player_plucks_on_the_beat_with_the_bow_off_the_strings,
+                a_shaken_bow_goes_back_and_forth_with_its_weight_on_the_string,
+                a_row_of_short_notes_is_bowed_each_the_other_way,
+                a_short_stroke_stops_on_the_string_and_the_still_hair_stops_its_sound,
+                a_bow_drawn_near_the_bridge_or_over_the_fingerboard_is_the_same_bow_elsewhere,
             ];)*
         }
     };

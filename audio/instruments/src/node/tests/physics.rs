@@ -440,6 +440,114 @@ fn choirs_conserve_headcount_and_voice_lead() {
     );
 }
 
+/// A plucked note on the `Cello` node has no bow, on every size: held a
+/// second and a half, it has died to a tenth and less by its last third,
+/// where the same note bowed is still drawn; while the finger draws the
+/// string aside ([`dsp::cello::Pizzicato::time`], which is what the note is
+/// late by) under a tenth of its peak is heard; and it has reached half
+/// its peak within 30 ms of that. Nothing allocates while it is plucked.
+#[test]
+fn cello_family_plucks_with_a_finger_and_no_bow() {
+    let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt();
+    let (start, held) = (4_800usize, 72_000usize);
+    for preset in crate::node::cello::PRESETS {
+        let pitch = preset.size.midi(2) + 2.0;
+        let play = |hit: Drawn| {
+            let song = solo(Cello::new(*preset), |s, n| {
+                s.note(n, note(1, start as i64, held as i64, hit));
+            });
+            mono_left(&play_no_alloc(&song, start + held))
+        };
+        let (plucked, bowed) = (play(Drawn::at(pitch).on(2).pizzicato()), play(Drawn::at(pitch).on(2)));
+        let name = preset.name;
+        assert!(plucked.iter().all(|v| v.is_finite()), "{name}: finite");
+        let peak = plucked.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 1e-3 && peak < 2.0, "{name}: heard and bounded (peak {peak})");
+        let draws = dsp::cello::Pizzicato::time(&preset.size);
+        let drawn = start + (0.8 * draws * RATE as f32) as usize;
+        let before = plucked[..drawn].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(before < 0.1 * peak, "{name}: {before} heard while the finger draws, peak {peak}");
+        let half = plucked.iter().position(|v| v.abs() >= 0.5 * peak).unwrap_or(0);
+        let late = (half - start) as f32 / RATE as f32;
+        assert!(late < draws + 0.03, "{name}: half its peak {late} s in, the draw {draws} s");
+        let third = held / 3;
+        let (first, last) = (rms(&plucked[half..half + 4_800]), rms(&plucked[start + 2 * third..]));
+        assert!(last < 0.1 * first, "{name}: plucked, it went on: {first} then {last}");
+        let (first, last) = (rms(&bowed[start + third..start + 2 * third]), rms(&bowed[start + 2 * third..]));
+        assert!(last > 0.5 * first, "{name}: bowed, it died: {first} then {last}");
+        println!("{name}: plucked, half its peak {:.1} ms after the note's start (the draw {:.1} ms)", 1e3 * late, 1e3 * draws);
+    }
+}
+
+/// A shaken note on the `Cello` node (the arm's own tremolo), on every
+/// size: held a second and a half, it goes on to the end as a bowed note
+/// does (its last third no quieter than half its middle one), it is never
+/// silent between strokes (no 10 ms under a fiftieth of its mean), and
+/// its level rises and falls with the strokes more than the same note's
+/// does bowed plain. Nothing allocates while it is shaken.
+#[test]
+fn cello_family_shakes_the_bow_for_as_long_as_a_note_is_held() {
+    let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt();
+    let (start, held) = (4_800usize, 72_000usize);
+    for preset in crate::node::cello::PRESETS {
+        let pitch = preset.size.midi(2) + 2.0;
+        let play = |hit: Drawn| {
+            let song = solo(Cello::new(*preset), |s, n| {
+                s.note(n, note(1, start as i64, held as i64, hit));
+            });
+            mono_left(&play_no_alloc(&song, start + held))
+        };
+        let (shaken, bowed) = (play(Drawn::at(pitch).on(2).tremolo()), play(Drawn::at(pitch).on(2)));
+        let name = preset.name;
+        assert!(shaken.iter().all(|v| v.is_finite()), "{name}: finite");
+        let peak = shaken.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 1e-3 && peak < 2.0, "{name}: heard and bounded (peak {peak})");
+        let third = held / 3;
+        let (middle, last) = (rms(&shaken[start + third..start + 2 * third]), rms(&shaken[start + 2 * third..]));
+        assert!(last > 0.5 * middle, "{name}: shaken, it died: {middle} then {last}");
+        // The least 10 ms and the spread of them, against their mean.
+        let uneven = |x: &[f32]| {
+            let levels: Vec<f32> = x[start + third..start + held].chunks(480).map(rms).collect();
+            let mean = levels.iter().sum::<f32>() / levels.len() as f32;
+            let (lo, hi) = levels.iter().fold((f32::MAX, 0.0f32), |m, v| (m.0.min(*v), m.1.max(*v)));
+            (lo / mean, (hi - lo) / mean)
+        };
+        let (shakes, plain) = (uneven(&shaken), uneven(&bowed));
+        assert!(shakes.0 > 0.02, "{name}: silent between strokes ({} of its mean)", shakes.0);
+        assert!(shakes.1 > plain.1, "{name}: no more uneven shaken ({}) than plain ({})", shakes.1, plain.1);
+        println!("{name}: shaken, its 10 ms levels spread {:.2} of their mean (plain {:.2}), the least {:.2}", shakes.1, plain.1, shakes.0);
+    }
+}
+
+/// A short stroke on the `Cello` node (staccato), on every size: held a
+/// second and a half, it is over long before the note is (its last third
+/// under a tenth of its first fifth of a second), where the same note
+/// drawn goes on. Nothing allocates while it is played.
+#[test]
+fn cello_family_stops_a_short_stroke_on_the_string_however_long_it_is_held() {
+    let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt();
+    let (start, held) = (4_800usize, 72_000usize);
+    for preset in crate::node::cello::PRESETS {
+        let pitch = preset.size.midi(2) + 2.0;
+        let play = |hit: Drawn| {
+            let song = solo(Cello::new(*preset), |s, n| {
+                s.note(n, note(1, start as i64, held as i64, hit));
+            });
+            mono_left(&play_no_alloc(&song, start + held))
+        };
+        let (short, drawn) = (play(Drawn::at(pitch).on(2).staccato()), play(Drawn::at(pitch).on(2)));
+        let name = preset.name;
+        assert!(short.iter().all(|v| v.is_finite()), "{name}: finite");
+        let peak = short.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 1e-3 && peak < 2.0, "{name}: heard and bounded (peak {peak})");
+        let third = held / 3;
+        let (first, last) = (rms(&short[start..start + 9_600]), rms(&short[start + 2 * third..]));
+        assert!(last < 0.1 * first, "{name}: short, it went on: {first} then {last}");
+        let (first, last) = (rms(&drawn[start + third..start + 2 * third]), rms(&drawn[start + 2 * third..]));
+        assert!(last > 0.5 * first, "{name}: drawn, it died: {first} then {last}");
+    }
+}
+
 /// The coupled `Cello` family (`VIOLIN`, `VIOLA`, `CELLO`, `BASS`) exhibits
 /// open-string sympathetic resonance through the shared bridge, slurred bow
 /// continuity, and zero audio-thread allocations across both the note-driven
