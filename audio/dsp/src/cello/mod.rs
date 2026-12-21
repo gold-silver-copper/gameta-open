@@ -225,19 +225,18 @@ impl Cello {
             Bow::UP
         };
         let size = &self.size;
+        // Allow one round trip at the lowest tuning before consulting
+        // the followers: waves from either hand may still be travelling.
+        self.in_flight = if bow.force > 0.0 || plucks {
+            (self.rate / 20.0) as u32 + 16
+        } else {
+            self.in_flight.saturating_sub(1)
+        };
         let weight = if bow.force > 0.0 {
-            // The followers measure arrivals, not waves still travelling
-            // from the bow. Allow a round trip at the lowest tuning (20 Hz)
-            // before consulting them, even for a one-sample impulse.
-            self.in_flight = (self.rate / 20.0) as u32 + 16;
             size.pressed(bow.angle, bow.force, self.normals)
         } else {
-            self.in_flight = self.in_flight.saturating_sub(1);
             [0.0; STRINGS]
         };
-        if plucks {
-            self.in_flight = (self.rate / 20.0) as u32 + 16;
-        }
         let a = bow.along.clamp(0.03, size.hair - 0.03);
         let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
         let mut arriving = [0.0f32; STRINGS];

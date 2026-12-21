@@ -381,28 +381,15 @@ impl Str {
         p.minus.spread(&mut self.minus, wave);
     }
 
-    /// A damper at `at`, of `damp` over twice the string's impedance.
-    fn damp(&mut self, at: f32, damp: f32) {
-        if damp <= 0.0 {
-            return;
-        }
+    /// A finger is a damper moving at `speed` (zero on the fingerboard).
+    /// `damp` is its resistance over twice the string impedance. Return
+    /// the wave sent each way, F / 2Z, for the player's force report.
+    fn damp(&mut self, at: f32, damp: f32, speed: f32) -> f32 {
         let p = self.point(at);
-        // (F = -R v, v = v_h + own F / 2Z: the wave it sends, F / 2Z.)
-        let v = self.speed(p);
-        let wave = -damp * v / (1.0 + p.own * damp);
+        // F = -R (v - speed), v = v_h + own F / 2Z.
+        let wave = -damp * (self.speed(p) - speed) / (1.0 + p.own * damp);
         self.push(p, wave);
-    }
-
-    /// A finger drawing the string aside ([`Pull`]): [`Str::damp`]'s
-    /// damper, to the finger's speed.
-    fn draw(&mut self, pull: Pull) {
-        let firm = pull.firm.min(1.0);
-        let damp = FIRM * firm * firm;
-        let p = self.point(pull.at);
-        // (F = R (u - v), v = v_h + own F / 2Z: the wave it sends, F / 2Z.)
-        let wave = damp * (pull.speed - self.speed(p)) / (1.0 + p.own * damp);
-        self.push(p, wave);
-        self.pull += 2.0 * self.made.z * wave;
+        wave
     }
 
     /// The first half of a sample: the fingers and the bow act, and the
@@ -420,8 +407,8 @@ impl Str {
                 let firm = s.firm.min(1.0);
                 // (A finger pressing harder holds much more: its damping
                 // by the square.)
-                self.damp(s.at, FIRM * firm * firm);
-                self.damp(s.at + PAD, PAD_DAMP * firm);
+                self.damp(s.at, FIRM * firm * firm, 0.0);
+                self.damp(s.at + PAD, PAD_DAMP * firm, 0.0);
                 if firm > 0.5 {
                     far = far.min(s.at);
                 }
@@ -437,7 +424,9 @@ impl Str {
             }
         }
         if let Some(pull) = pull {
-            self.draw(pull);
+            let firm = pull.firm.min(1.0);
+            let wave = self.damp(pull.at, FIRM * firm * firm, pull.speed);
+            self.pull += 2.0 * self.made.z * wave;
         }
         // What a string loses going its length and back, then its stiffness.
         self.lp += self.a * (back - self.lp);
