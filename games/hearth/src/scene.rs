@@ -11,9 +11,12 @@ pub fn hill(x: f32, z: f32) -> f32 {
         (x * 0.115).sin() * 1.8 + (z * 0.19).cos() * 1.2 + (x * 0.37 + z * 0.24).sin() * 0.42;
     let pad = ((x - 9.).abs().max(z.abs()) - 3.5).clamp(0., 1.);
     -0.02
-        + pad * ((edge / 10.).min(1.)) * (roll - z * 0.23)
+        + pad * ((edge / 10.).min(1.)) * (roll - z * 0.145)
         + ((edge - 38.).max(0.))
-            * (0.26 + 0.17 * (x * 0.1 + z * 0.06).sin() + 0.14 * (z * 0.13).cos())
+            * (0.23
+                + 0.16 * (x * 0.09 + z * 0.06).sin()
+                + 0.09 * (z * 0.13).cos()
+                + 0.034 * (x * 0.42 + z * 0.18).sin())
 }
 #[derive(Default)]
 pub struct Mesh(pub Vec<[f32; 4]>);
@@ -206,7 +209,16 @@ impl Mesh {
             let mut layer = |c, s, col| self.cuboid(frame, c, s, col);
             match part {
                 Head if !own => {
-                    layer(vec3(0., 0., -0.008), vec3(0.18, 0.17, 0.2), skin);
+                    // Build the jaw, cheeks, temples and crown in successively narrower courses.
+                    for (z, w, l, c) in [
+                        (-0.083, 0.125, 0.17, 0xca845c),
+                        (-0.05, 0.152, 0.18, skin),
+                        (-0.017, 0.175, 0.184, skin),
+                        (0.016, 0.167, 0.18, skin),
+                        (0.049, 0.158, 0.174, skin),
+                    ] {
+                        layer(vec3(0., 0., z), vec3(l, w, 0.034), c);
+                    }
                     layer(vec3(0.03, 0., -0.093), vec3(0.115, 0.126, 0.066), 0xbd7656);
                     layer(vec3(0.097, 0., -0.02), vec3(0.034, 0.027, 0.042), skin);
                     for sign in [-1., 1.] {
@@ -227,15 +239,43 @@ impl Mesh {
                         );
                     }
                     layer(vec3(0.09, 0., -0.065), vec3(0.008, 0.052, 0.008), OAK);
-                    layer(vec3(-0.073, 0., 0.), vec3(0.073, 0.188, 0.216), 0x422321);
+                    layer(vec3(-0.073, 0., -0.044), vec3(0.073, 0.188, 0.28), 0x422321);
+                    for side in [-1., 1.] {
+                        layer(
+                            vec3(0.029, side * 0.087, -0.06),
+                            vec3(0.08, 0.031, 0.23),
+                            0x582c1b,
+                        );
+                        layer(
+                            vec3(0.092, side * 0.04, 0.011),
+                            vec3(0.013, 0.016, 0.016),
+                            0x242729,
+                        );
+                        layer(
+                            vec3(0.086, side * 0.051, -0.024),
+                            vec3(0.017, 0.049, 0.014),
+                            0xcd7854,
+                        );
+                    }
+                    layer(vec3(0., 0., 0.14), vec3(0.179, 0.16, 0.046), 0x923c25);
                     layer(vec3(0., 0., 0.092), vec3(0.224, 0.205, 0.084), 0xa84829);
                     layer(vec3(0., 0., 0.062), vec3(0.23, 0.21, 0.032), 0xca652e);
                 }
                 Head => (),
                 Torso => {
                     let w = if coat { 0.46 } else { 0.38 };
-                    layer(Vec3::ZERO, vec3(0.26, w, 0.53), cloth);
-                    layer(vec3(0., 0., 0.236), vec3(0.31, 0.345, 0.105), 0xba793b);
+                    layer(Vec3::ZERO, vec3(0.235, w - 0.07, 0.47), cloth);
+                    layer(vec3(0., 0., 0.077), vec3(0.25, w, 0.225), cloth);
+                    layer(vec3(0., 0., -0.18), vec3(0.26, w - 0.015, 0.14), cloth);
+                    layer(vec3(0.12, 0., 0.), vec3(0.022, 0.041, 0.41), 0x343d36);
+                    if !own {
+                        layer(vec3(0., 0., 0.236), vec3(0.287, 0.309, 0.099), 0xc57a34);
+                        layer(
+                            vec3(0.143, 0.098, 0.107),
+                            vec3(0.028, 0.081, 0.219),
+                            0xa85727,
+                        );
+                    }
                     for side in [-1., 1.] {
                         layer(
                             vec3(0.137, side * 0.109, -0.085),
@@ -253,7 +293,11 @@ impl Mesh {
                 }
                 Pelvis => layer(Vec3::ZERO, vec3(0.25, 0.35, 0.19), IRON),
                 UpperArmL | UpperArmR | ForearmL | ForearmR => {
-                    layer(Vec3::ZERO, vec3(0.14, 0.145, 0.327), cloth)
+                    layer(Vec3::ZERO, vec3(0.125, 0.122, 0.31), cloth);
+                    layer(vec3(0., 0., 0.054), vec3(0.143, 0.141, 0.191), cloth);
+                    if matches!(part, ForearmL | ForearmR) {
+                        layer(vec3(0., 0., -0.115), vec3(0.131, 0.128, 0.056), 0x313732);
+                    }
                 }
                 HandL | HandR => layer(Vec3::ZERO, vec3(0.092, 0.083, 0.137), skin),
                 ThighL | ThighR | ShinL | ShinR => {

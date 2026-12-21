@@ -1,12 +1,12 @@
 frames 1
 shot ridge.png
-move 0 140
+move 263 104
 key down ShiftLeft
 key down KeyD
-frames 120
+frames 18
 key up KeyD
 key down KeyW
-frames 177
+frames 153
 key up KeyW
 move 0 160
 frames 1

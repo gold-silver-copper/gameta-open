@@ -298,6 +298,37 @@ impl House {
                 }
             }
         }
+        // Pantry shelves, enamel crocks, copper stove and a plank cabinet.
+        put(0., 0.45, -2.64, 2.4, 0.9, 0.5, TEAL, Fixed);
+        put(0., 0.94, -2.64, 2.55, 0.09, 0.6, PINE, Fixed);
+        for x in [-0.78, 0., 0.78] {
+            put(x, 0.49, -2.375, 0.695, 0.66, 0.044, 0x436763, Fixed);
+            put(x, 0.7, -2.33, 0.102, 0.025, 0.045, 0xbf8445, Fixed);
+        }
+        for y in [1.4, 1.9] {
+            put(0., y, -2.745, 2.6, 0.072, 0.31, OAK, Fixed);
+            for (i, c) in [LIME, 0xa05635, 0x50746d, LIME, 0x84462c, 0xd19851]
+                .into_iter()
+                .enumerate()
+            {
+                let x = -1.06 + i as f32 * 0.39;
+                let height = 0.15 + (i % 3) as f32 * 0.06;
+                put(
+                    x,
+                    y + 0.036 + height * 0.5,
+                    -2.75,
+                    0.18,
+                    height,
+                    0.17,
+                    c,
+                    Fixed,
+                );
+                put(x, y + 0.056 + height, -2.75, 0.15, 0.04, 0.15, IRON, Fixed);
+            }
+        }
+        put(2., 0.47, -0.76, 0.76, 0.94, 0.6, IRON, Fixed);
+        put(2., 0.96, -0.76, 0.84, 0.08, 0.68, 0x534238, Fixed);
+        put(2., 0.54, -0.446, 0.54, 0.36, 0.04, 0xae5828, Fixed);
         // The east workshop is open toward the lane. The bench holds the signal lamp.
         put(10., -0.08, 0., 4., 0.16, 4., PINE, Fixed);
         put(10., 1.32, -2., 4., 2.64, 0.16, OAK, Wall);

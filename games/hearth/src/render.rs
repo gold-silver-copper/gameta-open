@@ -195,7 +195,14 @@ impl Draw {
             gpu::Rect::new(width * 0.5 - 1., height * 0.5 - 1., 2., 2.),
             white,
         );
-        paint.text(20., height - 34., &g.hint(), white);
+        let hint = g.hint();
+        if !hint.is_empty() {
+            paint.rect(
+                gpu::Rect::new(12., height - 40., paint.text_width(&hint) + 16., 26.),
+                gpu::rgb(0x131a22).with_alpha(0.76),
+            );
+            paint.text(20., height - 34., &hint, white);
+        }
         self.hud.draw(
             gpu,
             &mut enc,

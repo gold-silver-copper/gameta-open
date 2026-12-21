@@ -65,8 +65,8 @@ impl Game {
     fn new() -> Result<Self, String> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../gunfight/assets/data");
         let content = gunfight_sim::Content::load(&dir).map_err(|e| e.to_string())?;
-        let feet = vec3(0., hill(0., 15.), 15.);
-        let eye = view::Eye::looking(feet + Vec3::Y * 1.61, vec3(0., 0.32, -1.));
+        let feet = vec3(8.5, hill(8.5, 13.), 13.);
+        let eye = view::Eye::looking(feet + Vec3::Y * 1.65, vec3(-8.5, 3.6, -13.));
         Ok(Self {
             signal: Signal::Workshop,
             draw: None,
@@ -395,7 +395,7 @@ impl window::Game for Game {
         self.speed = dist / dt;
         let old = self.stride;
         self.stride += dist * 4.3;
-        self.eye.pos = self.feet + Vec3::Y * (1.61 + 0.017 * (self.stride * 2.).sin());
+        self.eye.pos = self.feet + Vec3::Y * (1.65 + 0.017 * (self.stride * 2.).sin());
         if let Some(s) = &self.audio {
             let inside = self.sheltered();
             s.rain
@@ -468,6 +468,7 @@ mod tests {
     #[test]
     fn door_blocks_until_open() {
         let mut g = Game::new().unwrap();
+        g.feet = vec3(0., hill(0., 15.), 15.);
         for _ in 0..260 {
             g.walk(-Vec3::Z * 0.05);
         }
