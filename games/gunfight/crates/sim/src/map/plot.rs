@@ -578,7 +578,7 @@ impl<'a> Plot<'a> {
         let h = self.height(&w.build);
         let t = w.thick_m.max(0.16);
         let masonry = material(&w.build);
-        let lintel = self.fixtures.heights.door_m + 0.08;
+        let lintel = self.fixtures.heights.boards_m;
         if length < 0.5 || h <= lintel {
             self.wall(w, from, to, gaps);
             return;
@@ -597,7 +597,7 @@ impl<'a> Plot<'a> {
                 "concrete",
                 Form::Solid,
             );
-            if head < h {
+            if head + 0.12 < h {
                 self.put(
                     section(centre, width, t),
                     (head + 0.12, h),
