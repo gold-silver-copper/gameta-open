@@ -304,7 +304,7 @@ impl ProductionLens {
 #[derive(Clone, Copy, Debug)]
 pub enum Sound {
     Kit(node::KitPreset),
-    Reel(node::KitPreset, supersynth::tape::ChopSpec),
+    Reel(node::KitPreset, super::tape::ChopSpec),
     Tone(node::BandPreset),
     Guitar(&'static node::GuitarPreset),
     Wub(&'static node::WobblePreset),

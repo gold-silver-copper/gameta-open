@@ -8,3 +8,7 @@ pub mod instruments;
 pub mod tape;
 pub mod play;
 pub mod score;
+
+#[cfg(test)]
+#[global_allocator]
+static ALLOC: assert_no_alloc::AllocDisallowed = assert_no_alloc::AllocDisallowed;

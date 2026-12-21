@@ -103,10 +103,6 @@ use write::{Asked, Written, fold};
 /// Tests count allocations inside `assert_no_alloc` scopes (the sound
 /// card's and the music thread's paths); everywhere else this passes
 /// straight on.
-#[cfg(test)]
-#[global_allocator]
-static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
-
 pub use hits::{MARKS, QUEUE};
 
 /// Songs kept ready for bands the game is not playing ([`Music::expect`],

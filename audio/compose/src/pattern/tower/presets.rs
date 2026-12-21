@@ -2,14 +2,14 @@
 //! order of spill. No seat knows which writer supplied the line.
 use super::cello::CelloPlayer;
 use super::genre::{Palette, Sound};
-use supersynth::tape::TapePlayer;
-use synth::instruments::Kind;
+use super::tape::TapePlayer;
+use ::synth::instruments::Kind;
 
 use super::{Band, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, WobblePlayer};
 use crate::pattern::form::Line;
 use crate::pattern::score::{Desk, Strip};
-use synth::fx::desk::{Space, Track};
-use synth::instruments::{
+use ::synth::fx::desk::{Space, Track};
+use ::synth::instruments::{
     Kind::*,
     node::{self, band, guitar, kit, pad, wobble},
 };
@@ -184,7 +184,7 @@ impl Palette {
 impl Sound {
     pub(crate) fn seat(self, band: Band, role: Kind, out: Strip, seed: u64) -> Band {
         use Sound::*;
-        use synth::instruments::node::synth;
+        use ::synth::instruments::node::synth;
         macro_rules! row {
             ($name:expr,$recipe:expr,$pitch:expr) => {
                 band.seat(
@@ -294,7 +294,7 @@ impl Sound {
             ),
             Koto => row!(
                 "koto",
-                node::Hands::new(synth::instruments::Played::Koto),
+                node::Hands::new(::synth::instruments::Played::Koto),
                 Some(node::Hands::PITCH)
             ),
             Wood(p) => row!(

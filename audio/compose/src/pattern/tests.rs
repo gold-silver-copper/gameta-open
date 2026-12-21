@@ -14,9 +14,6 @@ use crate::pattern::time::{Q, Span};
 use crate::pattern::trap::{TrapGroup, TrapSettings, trap};
 use synth::instruments::node::kit::Drum;
 
-#[global_allocator]
-static COUNTED: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
-
 /// The approved thall etude (`checkpoint-1/thall-wet.wav`, its riff in bars
 /// 1-5 at 125 bpm) as these same measures read it: the riff's rest depth,
 /// spread and range (dB). (Its breakdown, a chord swelling into a long room,

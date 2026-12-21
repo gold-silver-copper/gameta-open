@@ -14,13 +14,13 @@ use crate::pattern::form::Placed;
 use crate::pattern::score::{Fretted, Mark, Pitch, Rigged, Sounding, Vel, Voice, Voiced};
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::{Bowing, Touch};
-use synth::instruments::Played;
-use synth::instruments::node::bowed::{self, Bow, BowedPreset, Strings};
-use synth::instruments::node::guitar::{self, Guitar};
-use synth::instruments::node::struck::{self, Bars, Struck, StruckPreset};
-use synth::instruments::node::sung::{self, ChoirPreset};
-use synth::instruments::node::synth;
-use synth::instruments::node::{
+use ::synth::instruments::Played;
+use ::synth::instruments::node::bowed::{self, Bow, BowedPreset, Strings};
+use ::synth::instruments::node::guitar::{self, Guitar};
+use ::synth::instruments::node::struck::{self, Bars, Struck, StruckPreset};
+use ::synth::instruments::node::sung::{self, ChoirPreset};
+use ::synth::instruments::node::synth;
+use ::synth::instruments::node::{
     Choirs, Grand, Hands, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell, Tone, WaveSynth,
     band, pad,
 };
@@ -1094,11 +1094,11 @@ fn seated<T>(notes: &mut [(Q, u32, i32, f64, T)], centre: i32, compass: (i32, i3
 /// A voice of tones (a synth's, a theremin's, a harpsichord's) from notes.
 fn toned<K>(
     recipe: K,
-    port: synth::song::Port<K, synth::song::Semitones>,
+    port: ::synth::song::Port<K, ::synth::song::Semitones>,
     notes: &[(Q, u32, i32, f64, ())],
 ) -> Result<Box<dyn Voice>, Refused>
 where
-    K: Listed + synth::song::Kind<Hit = Tone> + Clone,
+    K: Listed + ::synth::song::Kind<Hit = Tone> + Clone,
 {
     let notes = (notes.iter())
         .map(|(at, len, p, l, ())| sounding(*at, *len, Tone::at(*p as f32), *l))

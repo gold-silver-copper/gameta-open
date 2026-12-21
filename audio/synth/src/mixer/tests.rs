@@ -7,9 +7,6 @@ use crate::song::*;
 use std::sync::{Arc, Mutex};
 
 /// Counts every allocation and free made inside `assert_no_alloc`.
-#[global_allocator]
-static COUNTED: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
-
 const RATE: u32 = 48_000;
 /// Frames in one beat at 120 bpm.
 const BEAT: u64 = 24_000;

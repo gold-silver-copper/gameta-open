@@ -23,7 +23,7 @@ mod grade;
 mod music;
 mod sim;
 
-use cratesynth::score::BAR_SECONDS;
+use crate::score::BAR_SECONDS;
 use crate::sets::land::{Body, Camera, Effect, Kind, Land, Live, Particle, Place as Spot, Prop, Shot, Weather as LandWeather, v, valley_place};
 use crate::stage::FORMAT;
 use cockpit::{Head, Pit};

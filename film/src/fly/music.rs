@@ -2,7 +2,7 @@
 //! in at the beat the old one has reached and the two are crossfaded over
 //! a bar, so the music turns with the hour and the weather without a seam.
 
-use cratesynth::score::{self, BAR_SECONDS, Mood};
+use crate::score::{self, BAR_SECONDS, Mood};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 /// Frames a second the output runs at.

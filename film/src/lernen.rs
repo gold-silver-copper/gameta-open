@@ -29,7 +29,7 @@ mod loch;
 mod quanten;
 mod theme;
 
-use cratesynth::score::Mood;
+use crate::score::Mood;
 use crate::sets::ki::sim::Metrics;
 use dsp::osc::{saw, sin_turns, triangle};
 use dsp::{FmPair, Reverb, Smoother, Svf, White, hz};

@@ -24,9 +24,6 @@ mod record;
 /// Counts allocations inside `assert_no_alloc` scopes (the laws' check that
 /// nothing allocates where the engine steps); elsewhere it passes straight
 /// on.
-#[global_allocator]
-static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
-
 const RATE: u32 = 48_000;
 /// Frames in one beat at 120 bpm.
 const BEAT: i64 = 24_000;

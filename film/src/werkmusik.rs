@@ -18,7 +18,7 @@
 mod orchestra;
 mod synth;
 
-use cratesynth::score::Mood;
+use crate::score::Mood;
 use synth::{Ev, Kind, Synth};
 
 /// A shot as the score sees it: its length in bars of the film's tempo,

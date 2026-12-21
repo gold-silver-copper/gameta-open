@@ -12,9 +12,6 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 /// Counts every allocation and free made inside `assert_no_alloc`.
-#[global_allocator]
-static COUNTED: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
-
 const RATE: u32 = 48_000;
 /// Frames a beat lasts at 120 bpm, and a sixteenth.
 const BEAT: usize = RATE as usize / 2;

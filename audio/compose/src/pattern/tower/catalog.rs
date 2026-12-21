@@ -7,7 +7,7 @@ use super::genre::{
     Modulation, Palette, PartSpec, ProductionLens, Pulse, RhythmSpec, SectionSpec, Shape::*,
     Sound::*, VoiceSpec,
 };
-use supersynth::tape::{ChopSpec, TapePlayer, breakcore_chopped};
+use super::tape::{ChopSpec, TapePlayer, breakcore_chopped};
 use super::{
     Band, KitPlayer, ListedPlayer, PadPlayer, RoleMask, Scale::*, electric, electronic, plain_desk,
 };

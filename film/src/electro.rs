@@ -7,7 +7,7 @@
 
 use dsp::{Biquad, Cymbal, Drum, DrumTone, Kick, Osc, Part, Reverb, SR, Svf, Wave, White, hz};
 
-use cratesynth::score::Mood;
+use crate::score::Mood;
 
 /// How hard a mood drives the machine, 0..1.
 fn energy(m: Mood) -> f32 {

@@ -24,7 +24,7 @@ pub const FLAGSHIPS: [Piece; 4] = [
     Piece {
         name: "breakcore-baroque",
         spec: BAROQUE,
-        band: || synth::tape::breakcore_chopped(1),
+        band: || tape::breakcore_chopped(1),
     },
     Piece {
         name: "chamber-thall",
