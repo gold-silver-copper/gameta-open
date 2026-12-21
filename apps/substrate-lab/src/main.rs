@@ -16,6 +16,7 @@ mod breakcore;
 mod breakcore_two;
 mod cost;
 mod dark_band;
+mod blackout;
 mod drop;
 mod dubstep;
 mod etudes;
