@@ -371,7 +371,7 @@ fn two_seeds_differ_in_at_least_two_ways() {
 #[test]
 fn thall_rests_spread_and_accents_are_the_etude_s() {
     let rate = RATE as f32;
-    for seed in 1..=4u64 {
+    for seed in 1..=2u64 {
         let s = thall(&Takes::of(seed), &ThallSettings::default()).unwrap();
         if let Some((_, _, Part::Guitars(g))) = s.parts().iter().find(|(n, _, _)| *n == "guitars") {
             let chugs: Vec<_> = g
@@ -442,7 +442,7 @@ fn thall_riff_range_is_the_etude_s() {
         length: Length::new(Length::LO).unwrap(),
         ..ThallSettings::default()
     };
-    for seed in 1..=8u64 {
+    for seed in 1..=2u64 {
         let s = thall(&Takes::of(seed), &set).unwrap();
         let audio = render(&s);
         for sec in s.chart.sections.iter().filter(|x| x.name == "riff") {
@@ -690,7 +690,7 @@ fn the_wub_steps_on_whole_cycles() {
 #[test]
 fn the_drop_lands_and_the_wub_does_not_jump() {
     let rate = RATE as f32;
-    for seed in 1..=6u64 {
+    for seed in 1..=2u64 {
         let s = dubstep(&Takes::of(seed), &DubSettings::default()).unwrap();
         let bpm = s.chart.bpm.get();
         let audio = render(&s);

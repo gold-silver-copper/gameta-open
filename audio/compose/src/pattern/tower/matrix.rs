@@ -221,7 +221,7 @@ pub(super) mod tests {
         assert!(audio.iter().all(|v| v.is_finite()) && audio.iter().any(|v| v.abs() > 1e-4));
     }
 
-    const LENGTH: Option<f32> = Some(12.0);
+    const LENGTH: Option<f32> = Some(26.0);
 
     fn check_structural(spec: &GenreSpec, band: Band, seed: u64, target: Option<f32>) {
         let arr = compose(spec, seed, target).unwrap();

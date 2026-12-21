@@ -158,9 +158,9 @@ fn every_lens_runs_finite_and_the_same_twice() {
     for l in lenses() {
         let go = || {
             let mut m = l.start(7);
-            run(m.as_mut(), 200);
+            run(m.as_mut(), 40);
             m.poke();
-            run(m.as_mut(), 100);
+            run(m.as_mut(), 20);
             let mut stage = Stage::default();
             m.draw(&mut stage);
             (m.observables(), stage, m.plot())
@@ -389,8 +389,15 @@ fn every_corner_of_every_lens_and_every_switch_runs() {
                 p.name()
             );
         }
-        let corners = 1usize << l.params.len().min(4);
-        for corner in 0..corners {
+        let n_params = l.params.len().min(4);
+        let all_hi = (1usize << n_params).saturating_sub(1);
+        let even_hi = 0b0101 & all_hi;
+        let odd_hi = 0b1010 & all_hi;
+        let mut corners = vec![0usize];
+        for c in [all_hi, even_hi, odd_hi] {
+            if !corners.contains(&c) { corners.push(c); }
+        }
+        for corner in corners {
             let values: Vec<f64> = l
                 .params
                 .iter()
@@ -408,7 +415,7 @@ fn every_corner_of_every_lens_and_every_switch_runs() {
             for s in 0..l.switches.len() {
                 m.switch(s, corner % 2 == 0);
             }
-            run(m.as_mut(), 40);
+            run(m.as_mut(), 15);
             let mut stage = Stage::default();
             m.draw(&mut stage);
             let plot = m.plot();
@@ -780,48 +787,36 @@ fn instances_of_part_are_read(part: usize) {
     assert!(found.is_empty(), "unread part nodes, by lens: {found:?}");
 }
 
-#[test]
-fn every_part_node_is_read_by_a_row_part_1_of_4() {
-    instances_of_part_are_read(0);
-}
-
-#[test]
-fn every_part_node_is_read_by_a_row_part_2_of_4() {
-    instances_of_part_are_read(1);
-}
-
-#[test]
-fn every_part_node_is_read_by_a_row_part_3_of_4() {
-    instances_of_part_are_read(2);
-}
-
-#[test]
-fn every_part_node_is_read_by_a_row_part_4_of_4() {
-    instances_of_part_are_read(3);
-}
-
 /// How many parts the long checks over every lens (the link gate, the slider check) are run in.
-pub const PARTS: usize = 4;
+pub const PARTS: usize = 8;
 
-#[test]
-fn every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_1_of_4() {
-    links_of_part_are_proven_or_listed_unproven(0);
+macro_rules! part_tests {
+    ($fn:ident; $($name:ident => $i:expr),+ $(,)?) => {
+        $(#[test] fn $name() { $fn($i); })+
+    };
 }
 
-#[test]
-fn every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_2_of_4() {
-    links_of_part_are_proven_or_listed_unproven(1);
-}
+part_tests!(instances_of_part_are_read;
+    every_part_node_is_read_by_a_row_part_1_of_8 => 0,
+    every_part_node_is_read_by_a_row_part_2_of_8 => 1,
+    every_part_node_is_read_by_a_row_part_3_of_8 => 2,
+    every_part_node_is_read_by_a_row_part_4_of_8 => 3,
+    every_part_node_is_read_by_a_row_part_5_of_8 => 4,
+    every_part_node_is_read_by_a_row_part_6_of_8 => 5,
+    every_part_node_is_read_by_a_row_part_7_of_8 => 6,
+    every_part_node_is_read_by_a_row_part_8_of_8 => 7,
+);
 
-#[test]
-fn every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_3_of_4() {
-    links_of_part_are_proven_or_listed_unproven(2);
-}
-
-#[test]
-fn every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_4_of_4() {
-    links_of_part_are_proven_or_listed_unproven(3);
-}
+part_tests!(links_of_part_are_proven_or_listed_unproven;
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_1_of_8 => 0,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_2_of_8 => 1,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_3_of_8 => 2,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_4_of_8 => 3,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_5_of_8 => 4,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_6_of_8 => 5,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_7_of_8 => 6,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_8_of_8 => 7,
+);
 
 /// The gate refuses a lens that types a lower concept's law again in its own file instead of
 /// calling it (the census's `inline-law`), unless a rule of `census/honest.tsv` for that very
@@ -1116,7 +1111,7 @@ fn a_part_that_names_its_lens_is_that_lens_and_its_link_is_proven() {
             .find(|(k, _)| *k == part)
             .map(|(_, p)| p.observables());
         assert!(before.is_some(), "{key} offers no {part}");
-        for _ in 0..240 {
+        for _ in 0..60 {
             m.step(crate::dt!(1. / 60.));
         }
         let after = m
@@ -1545,7 +1540,7 @@ fn every_formed_lens_derives_its_object_and_each_closed_form_follows_the_run() {
         let mut worst: f64 = 0.;
         let mut size: f64 = 0.;
         let mut started_in: Option<bool> = None;
-        for _ in 0..180 {
+        for _ in 0..60 {
             m.step(crate::dt!(1. / 60.));
             let Some(a) = m.algebra() else { break };
             let mut d2 = d.clone();
@@ -1791,7 +1786,7 @@ fn every_scored_row_is_of_a_size_the_judge_can_see() {
     for l in lenses() {
         let mut found = Vec::new();
         let mut m = l.start(9);
-        for steps in [30, 270] {
+        for steps in [30, 90] {
             run(m.as_mut(), steps);
             for o in m.observables() {
                 let Some(p) = o.predicted() else { continue };

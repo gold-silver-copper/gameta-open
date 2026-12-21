@@ -168,9 +168,6 @@ debug = false
 [profile.dev.package.voxphys]
 opt-level = 3
 
-[profile.dev.package.voxphys-matter]
-opt-level = 3
-
 
 # gunfight: its simulation (voxphys underneath), renderer and mixer run
 # at full speed in dev and test builds too.
@@ -194,15 +191,47 @@ opt-level = 3
 [profile.dev.package.vehicles]
 opt-level = 3
 
-[profile.dev.package.borrego-world]
-opt-level = 3
-
 [profile.dev.package.glam]
 opt-level = 3
 
 # cathedra: its tests build its cathedrals and render its music for
 # seconds; they ran optimised in its own workspace and still do.
 [profile.test.package.cathedra]
+opt-level = 3
+
+# audio and universe tests run full synthesis / multi-hundred-lens physics
+# simulations; keep them at opt-level = 3 in test builds alongside cathedra.
+[profile.test.package.dsp]
+opt-level = 3
+
+[profile.test.package.synth]
+opt-level = 3
+
+[profile.test.package.compose]
+opt-level = 3
+
+[profile.test.package.universe-core]
+opt-level = 3
+
+[profile.test.package.universe-math]
+opt-level = 3
+
+[profile.test.package.universe-physics]
+opt-level = 3
+
+[profile.test.package.universe-chemistry]
+opt-level = 3
+
+[profile.test.package.universe-biology]
+opt-level = 3
+
+[profile.test.package.universe-psychology]
+opt-level = 3
+
+[profile.test.package.universe-sociology]
+opt-level = 3
+
+[profile.test.package.universe]
 opt-level = 3
 
 [profile.release]
