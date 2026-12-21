@@ -330,8 +330,8 @@ pub struct DriveBus {
     pub crossover: f32,
 }
 
-/// What makes a strip's ducker, where it has one.
-type MakeDuck<'a> = Option<&'a dyn Fn(&mut SongBuilder) -> NodeRef<Fx<Ducker>>>;
+/// Input and output pairs of a subgraph inserted into a strip.
+pub type Via = (Pair, Pair);
 
 /// A bus's index in what a desk and a strip keep of it.
 fn slot(bus: Bus) -> usize {
@@ -462,19 +462,19 @@ impl Desk {
         track: Track,
         pump: Pump<P>,
     ) -> Strip {
-        let make = |s: &mut SongBuilder| {
-            let d = s.add(Ducker::new());
-            s.bind(d, Ducker::DEPTH, Curve::constant(pump.depth));
-            s.bind(d, Ducker::RELEASE, Curve::constant(pump.release));
-            s.onsets(pump.by, d, pump.when);
-            d
-        };
-        self.strip(s, from, track, Some(&make))
+        let d = s.add(Ducker::new());
+        s.bind(d, Ducker::DEPTH, Curve::constant(pump.depth));
+        s.bind(d, Ducker::RELEASE, Curve::constant(pump.release));
+        s.onsets(pump.by, d, pump.when);
+        let mut strip = self.strip(s, from, track, Some((d.pair(), d.pair())));
+        strip.duck = Some(d);
+        strip
     }
 
-    /// A strip: low-mono and width, a ducker where `duck` makes one, the
-    /// fader, the sends.
-    fn strip(&self, s: &mut SongBuilder, from: Pair, track: Track, duck: MakeDuck<'_>) -> Strip {
+    /// Route `from` through bell and width, then through `via` (if supplied),
+    /// then through the fader to the mix bus and sends. Author and connect
+    /// the insert's internal nodes first; the desk patches its two ends.
+    pub fn strip(&self, s: &mut SongBuilder, from: Pair, track: Track, via: Option<Via>) -> Strip {
         let wide = track.width.to_bits() != 1.0f32.to_bits();
         let mut sound = from;
         if let Some(bell) = track.bell {
@@ -493,11 +493,10 @@ impl Desk {
             sound = s.chain(sound, w);
             w
         });
-        let duck = duck.map(|make| {
-            let d = make(s);
-            sound = s.chain(sound, d);
-            d
-        });
+        if let Some((input, output)) = via {
+            s.wire(sound, input);
+            sound = output;
+        }
         let fader = s.add(Utility::new());
         s.bind(fader, Utility::GAIN, Curve::constant(track.level));
         s.bind(fader, Utility::BALANCE, Curve::constant(track.pan));
@@ -509,7 +508,7 @@ impl Desk {
         });
         let mut strip = Strip {
             mono,
-            duck,
+            duck: None,
             fader,
             room: None,
             echo: None,
