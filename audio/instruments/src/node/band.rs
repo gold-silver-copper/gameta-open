@@ -113,6 +113,21 @@ const fn eight(name: &'static str, says: &'static str, kind: Eight) -> BandPrese
     )
 }
 
+/// A bass with a separately timed harmonic return. For example,
+/// `split_808(3400, 250, 210)` sheds most of its bite in half a second
+/// without shortening the low note. Not in the random palette.
+pub const fn split_808(body_ms: u16, edge_ms: u16, grit: u8) -> BandPreset {
+    eight(
+        "split 808",
+        "a sine and a separately ringing upper voice",
+        Eight::Split {
+            body_ms,
+            edge_ms,
+            grit,
+        },
+    )
+}
+
 /// The trap 808s: the sub driven so that it is heard on small speakers.
 pub const EIGHT_SPINZ: BandPreset = eight(
     "808 spinz",
