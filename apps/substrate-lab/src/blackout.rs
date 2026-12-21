@@ -138,11 +138,11 @@ fn song() -> Result<Song, Refused> {
             );
         }
     }
-    for bar in 4..16 {
+    for bar in 4_usize..16 {
         if bar == 7 {
             continue;
         }
-        let mut hit = |off, drum, force| {
+        let mut hit = |off: usize, drum, force| {
             s.note(
                 kit,
                 Note::new(at(bar * 16 + off), at(1), Stroke::of(drum)).velocity(force),
