@@ -27,15 +27,12 @@ use climate::Cover;
 use river::RiverMap;
 
 pub use bake::{BAKE_SIZE, WORLD_SIZE};
-pub use file::LoadError;
-pub use ground::{Ground, Shares, Surface};
-pub use plants::{Collider, Form, Plant, PlantKey, Stem, leaning};
-pub use rocks::{Bed, Rock, SHAPES, shape_points, size as rock_size};
+pub use ground::Ground;
+pub use plants::{Form, Plant, Stem, leaning};
+pub use rocks::{Bed, Rock, SHAPES, shape_points};
 pub use surface::FINEST;
-pub use tiles::{TILE_CELLS, Tile};
 pub use town::{
-    Block, Building, CURB, Covering, DRUM_ROOF, Fence, Finish, Pad, Prop, Shape, Sign, Street,
-    Town, Use,
+    Block, Building, Covering, DRUM_ROOF, Fence, Finish, Prop, Shape, Sign, Town, Use,
 };
 
 /// Fractal value noise as the bake layers it: `octaves` layers, each 2.03

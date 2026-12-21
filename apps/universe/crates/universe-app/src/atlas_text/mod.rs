@@ -14,7 +14,6 @@ pub const TEXT_FACES: [&[u8]; 4] = [
 pub const MATH_FACE: &[u8] = include_bytes!("../../fonts/STIXTwoMath-Regular.otf");
 
 /// Licence and copyright notice for all embedded typefaces.
-pub const FONT_LICENSE: &str = include_str!("../../fonts/OFL.txt");
 
 pub mod draw;
 pub mod page;

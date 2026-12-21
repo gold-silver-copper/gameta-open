@@ -3,7 +3,7 @@
 mod definitions;
 mod quantity;
 
-pub use definitions::{MODELS, NERNST_CELL, NERNST_MEMBRANE};
+pub use definitions::MODELS;
 pub use quantity::*;
 
 use std::collections::BTreeMap;
