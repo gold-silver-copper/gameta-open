@@ -1,4 +1,8 @@
 // Elbow (+z) to wrist.
 (steps: [
     (Bar((0.0, 0.0, 4.5), (0.0, 0.0, -4.5), 1.8), Add(Forearm, 0)),
+    // Rolled cuff and the darker seam just above the glove.
+    (Round((0.0, 0.0, 2.5), (2.3, 2.3, 3.4)), Add(Forearm, 0)),
+    (Box((-2, -2, -4), (1, 1, -3)), Paint(Forearm, -1)),
+    (Box((-2, -2, -2), (1, 1, -2)), Paint(Forearm, 1)),
 ])

@@ -102,7 +102,7 @@ pub fn lay(plot: &mut Plot, room_m: (f32, f32), extra: f32) -> Option<()> {
     } else {
         Side::South
     };
-    plot.wall(
+    plot.facade(
         &shell,
         Vec2::new(outer.min.x, seam_y),
         Vec2::new(seam_x0, seam_y),
@@ -110,20 +110,20 @@ pub fn lay(plot: &mut Plot, room_m: (f32, f32), extra: f32) -> Option<()> {
     );
     plot.add_entry(Vec2::new(court_door_x, seam_y) + court_side.out() * 1.5);
     // Remaining 3 outer walls of wing_a.
-    plot.wall(
+    plot.facade(
         &shell,
         wing_a.min,
         Vec2::new(wing_a.min.x, wing_a.max.y),
         std::mem::take(on(&mut gaps_a, Side::West)),
     );
-    plot.wall(
+    plot.facade(
         &shell,
         Vec2::new(wing_a.max.x, wing_a.min.y),
         wing_a.max,
         std::mem::take(on(&mut gaps_a, Side::East)),
     );
     let far_y_a = side_a.line(wing_a);
-    plot.wall(
+    plot.facade(
         &shell,
         Vec2::new(wing_a.min.x, far_y_a),
         Vec2::new(wing_a.max.x, far_y_a),
@@ -138,20 +138,20 @@ pub fn lay(plot: &mut Plot, room_m: (f32, f32), extra: f32) -> Option<()> {
         Side::South
     };
     let _ = site_door_into(plot, (wing_b, &rooms_b), side_b, &mut gaps_b);
-    plot.wall(
+    plot.facade(
         &shell,
         wing_b.min,
         Vec2::new(wing_b.min.x, wing_b.max.y),
         std::mem::take(on(&mut gaps_b, Side::West)),
     );
-    plot.wall(
+    plot.facade(
         &shell,
         Vec2::new(wing_b.max.x, wing_b.min.y),
         wing_b.max,
         std::mem::take(on(&mut gaps_b, Side::East)),
     );
     let far_y_b = side_b.line(wing_b);
-    plot.wall(
+    plot.facade(
         &shell,
         Vec2::new(wing_b.min.x, far_y_b),
         Vec2::new(wing_b.max.x, far_y_b),

@@ -1,5 +1,5 @@
 //! The laid map built as the still matter: one object of voxels
-//! `VOXEL_M` a side in the world's frame, the ground a slab under z = 0
+//! `VOXEL_M` a side in the world's frame, the ground a graded slab over a base at z = 0
 //! (each place's ground material), every piece and prop standing on it,
 //! each voxel in the tone its material's look lays there (`lay`). A piece
 //! thinner than a voxel's few is a sheet: as many voxels deep as it takes,
@@ -406,6 +406,48 @@ impl Ground {
     }
 }
 
+/// One metre samples. Roads, lots and foundations flatten every cell they
+/// touch. Interpolate shared corners (as on Cathedra's land mesh), then
+/// bake into the same matter that walking, sight and projectiles query.
+/// Keep even the highest grass below the navigation step (0.30 m).
+const RISE: i32 = 9;
+
+#[derive(Clone, Copy, Default)]
+struct Grade([f32; 4]);
+
+impl Grade {
+    fn height(self, local: Vec2) -> i32 {
+        let [a, b, c, d] = self.0;
+        let (u, v) = (local.x, local.y);
+        let h = if u >= v {
+            a + (b - a) * u + (d - b) * v
+        } else {
+            a + (d - c) * u + (c - a) * v
+        };
+        h.round().clamp(0., RISE as f32) as i32
+    }
+}
+
+/// Read the connected layers of soil, not the highest thing over the
+/// walker. A shot that digs into a bank changes the floor immediately.
+pub(crate) fn footing(still: &Object, at: Vec2, floor: f32) -> f32 {
+    if !(0.0..=RISE as f32 * VOXEL_M).contains(&floor) {
+        return floor;
+    }
+    let xy = (at / VOXEL_M).floor().as_ivec2();
+    let Some(base) = still.get(xy.extend(-1)) else {
+        return floor;
+    };
+    let layers = (0..RISE)
+        .take_while(|&z| {
+            still
+                .get(xy.extend(z))
+                .is_some_and(|v| v.material == base.material)
+        })
+        .count();
+    layers as f32 * VOXEL_M
+}
+
 /// The still matter of `laid`, its sheets' rows added to `materials`.
 pub fn still(laid: &Laid, materials: &mut Materials, content: &Content) -> Result<Object, String> {
     let plan = &content.plan.map;
@@ -501,6 +543,42 @@ pub fn still(laid: &Laid, materials: &mut Materials, content: &Content) -> Resul
                 .copied()
                 .unwrap_or(false)
     };
+    let salt = u64::from(laid.start.x.to_bits()) << 32 | u64::from(laid.start.y.to_bits());
+    let node = |q: IVec2| {
+        let at = q.as_vec2() * CELL_M;
+        if at.distance_squared(laid.start) < 2.25
+            || [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::ONE]
+                .into_iter()
+                .any(|off| {
+                    let c = q - off;
+                    !zone_cells.get(c).is_empty() || !index.get(c).is_empty() || cell_has_prop(c)
+                })
+        {
+            return 0.0;
+        }
+        let roll = lay::noise(at / 5.0, salt);
+        let detail = lay::noise(at / 2.0, salt ^ 73);
+        (1.6 * roll + 0.4 * detail - 0.5).clamp(0., 1.) * RISE as f32
+    };
+    let grades: Vec<Grade> = (0..has_prop.len())
+        .map(|i| {
+            let width = prop_size.x as usize;
+            let q = prop_origin + IVec2::new((i % width) as i32, (i / width) as i32);
+            Grade([
+                node(q),
+                node(q + IVec2::X),
+                node(q + IVec2::Y),
+                node(q + IVec2::ONE),
+            ])
+        })
+        .collect();
+    let grade = |c: IVec2| {
+        let d = c - prop_origin;
+        grades
+            .get((d.y * prop_size.x + d.x) as usize)
+            .copied()
+            .unwrap_or_default()
+    };
     let depth = voxels(GROUND_M);
     let brick = voxphys_matter::BRICK;
     let brick_aligned_ground = depth == brick;
@@ -515,7 +593,7 @@ pub fn still(laid: &Laid, materials: &mut Materials, content: &Content) -> Resul
         let c = cell_of(p0);
         // A brick (8 voxels = 0.25m) lies wholly within one 1m cell (32 voxels)
         // because 8 divides 32!
-        if cell_has_prop(c) || !index.get(c).is_empty() {
+        if cell_has_prop(c) || !index.get(c).is_empty() || grade(c).0 != [0.; 4] {
             return None;
         }
         let zlist = zone_cells.get(c);
@@ -557,7 +635,8 @@ pub fn still(laid: &Laid, materials: &mut Materials, content: &Content) -> Resul
             .filter_map(|&i| zones.get(i))
             .find(|(b, _)| b.contains(c))
             .map_or(&field, |z| &z.1);
-        out.push((-depth, 0, ground.voxel(x, y)));
+        let top = grade(cell).height(c / CELL_M - cell.as_vec2());
+        out.push((-depth, top, ground.voxel(x, y)));
         for &i in index.get(cell) {
             if let Some(piece) = placed
                 .get(i)
@@ -573,4 +652,34 @@ pub fn still(laid: &Laid, materials: &mut Materials, content: &Content) -> Resul
         }
     });
     Ok(object)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn graded_ground_has_level_pads_and_a_walkable_physical_surface() {
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
+        let content = Content::load(&data).unwrap();
+        let pad = Bounds::around(Vec2::ZERO, Vec2::splat(4.0));
+        let map = Laid {
+            half: Vec2::splat(8.0),
+            zones: vec![(pad, "concrete".to_owned())],
+            ..Laid::default()
+        };
+        let soil = still(&map, &mut content.materials.clone(), &content).unwrap();
+        let mut high = 0.0_f32;
+        for x in -64..64 {
+            for y in -64..64 {
+                let at = Vec2::new(x as f32, y as f32) * 0.125;
+                let h = footing(&soil, at, 0.0);
+                let v = (at / VOXEL_M).as_ivec2().extend(voxels(h));
+                assert!(soil.get(v).is_none() && soil.get(v - IVec3::Z).is_some());
+                assert!(h <= 0.3 && (!pad.contains(at) || h == 0.0));
+                high = high.max(h);
+            }
+        }
+        assert!(high > 0.1);
+    }
 }

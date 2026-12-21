@@ -6,4 +6,10 @@
     (Box((-5, 4, 7), (4, 5, 7)), Paint(Webbing, 0)),
     (Box((5, -5, -2), (6, 4, 3)), Add(Webbing, 0)),
     (Box((5, -1, -2), (6, 0, 3)), Paint(Webbing, -1)),
+    // Separate the webbing into three pouches with raised flaps.
+    (Box((6, -2, -2), (6, -2, 3)), Cut),
+    (Box((6, 1, -2), (6, 1, 3)), Cut),
+    (Box((6, -5, 2), (6, 4, 3)), Paint(Webbing, 1)),
+    (Box((5, -3, 5), (5, 2, 6)), Add(Plate, -1)),
+    (Box((-5, -4, 0), (-5, 3, 3)), Paint(Webbing, -1)),
 ])

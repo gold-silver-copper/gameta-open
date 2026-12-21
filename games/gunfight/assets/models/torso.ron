@@ -10,4 +10,10 @@
     (Round((-1.0, 3.5, 3.5), (2.8, 3.5, 2.2)), Paint(TopC, 0)),
     (Round((-2.0, -2.0, 0.0), (2.5, 2.5, 3.0)), Paint(TopC, 0)),
     (Round((2.0, 2.0, -2.0), (2.5, 2.8, 2.5)), Paint(TopB, 0)),
+    // Collar, centre fastening and pocket flaps sit under worn layers.
+    (Round((0.0, 0.0, 6.0), (2.8, 3.5, 1.6)), Add(Top, -1)),
+    (Box((2, -1, -6), (3, -1, 5)), Paint(Top, -1)),
+    (Box((2, -5, 1), (3, -2, 3)), Add(TopB, 0)),
+    (Box((2, 1, 1), (3, 4, 3)), Add(TopB, 0)),
+    (Box((3, -5, 3), (3, 4, 3)), Paint(Top, 1)),
 ])

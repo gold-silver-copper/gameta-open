@@ -564,6 +564,108 @@ impl<'a> Plot<'a> {
         }
     }
 
+    /// Build the same openings as an interior wall, but carry the shell
+    /// over them. As in Cathedra's roof_of, a long front is a row of
+    /// gables, not one enormous triangle. Leave the plan open from above.
+    pub(super) fn facade(&mut self, w: &Wall, from: Vec2, to: Vec2, gaps: Vec<Gap>) {
+        let end = (from.x - to.x).abs() < 1e-3;
+        let side = if end { Side::West } else { Side::South };
+        let axis = side.at(1.0, 0.0);
+        let a = from.min(to).dot(axis);
+        let length = (to - from).length();
+        let line = from.dot(side.at(0.0, 1.0));
+        let section = |at, width, depth| Bounds::around(side.at(at, line), side.at(width, depth));
+        let h = self.height(&w.build);
+        let t = w.thick_m.max(0.16);
+        let masonry = material(&w.build);
+        let lintel = self.fixtures.heights.door_m + 0.08;
+        if length < 0.5 || h <= lintel {
+            self.wall(w, from, to, gaps);
+            return;
+        }
+        for &(centre, width, fill) in &gaps {
+            let head = if matches!(fill, Fill::Open) {
+                h
+            } else {
+                lintel
+            };
+            // Projecting hoods and a shadow line under the cornice. Nothing
+            // intrudes into a door's swing or the navigation head band.
+            self.put(
+                section(centre, width + 0.32, t + 0.24),
+                (head, head + 0.12),
+                "concrete",
+                Form::Solid,
+            );
+            if head < h {
+                self.put(
+                    section(centre, width, t),
+                    (head + 0.12, h),
+                    masonry,
+                    Form::Solid,
+                );
+            }
+            if matches!(fill, Fill::Window(_)) {
+                let sill = self.fixtures.heights.low_m;
+                self.put(
+                    section(centre, width + 0.1, t + 0.16),
+                    (sill - 0.08, sill),
+                    "concrete",
+                    Form::Solid,
+                );
+            }
+        }
+        self.wall(w, from, to, gaps);
+        let middle = a + length * 0.5;
+        self.put(
+            section(middle, length, t),
+            (h, h + 0.32),
+            masonry,
+            Form::Solid,
+        );
+        self.put(
+            section(middle, length + 0.16, t + 0.18),
+            (h + 0.32, h + 0.44),
+            "concrete",
+            Form::Solid,
+        );
+        let eave = h + 0.44;
+        if !end {
+            self.put(
+                section(middle, length + 0.24, t + 0.52),
+                (eave, eave + 0.1),
+                "wood",
+                Form::Solid,
+            );
+            return;
+        }
+        let bays = (length / 8.0).ceil() as i32;
+        let span = length / bays as f32;
+        let courses = (span * 1.5).round().max(1.0) as i32;
+        for bay in 0..bays {
+            let centre = a + (bay as f32 + 0.5) * span;
+            for row in 0..courses {
+                let width = span * (1.0 - row as f32 / courses as f32);
+                let z = eave + row as f32 * 0.125;
+                self.put(
+                    section(centre, width, t),
+                    (z, z + 0.125),
+                    masonry,
+                    Form::Solid,
+                );
+                for sign in [-1.0, 1.0] {
+                    let edge = centre + sign * width * 0.5;
+                    self.put(
+                        section(edge, span / courses as f32 * 0.5 + 0.08, t + 0.24),
+                        (z, z + 0.125),
+                        "wood",
+                        Form::Solid,
+                    );
+                }
+            }
+        }
+    }
+
     /// The four walls of `outer`, their gaps per side.
     pub fn shell(&mut self, outer: Bounds, w: &Wall, gaps: Gaps) {
         let t = w.thick_m * 0.5;
@@ -580,7 +682,7 @@ impl<'a> Plot<'a> {
             ),
         ];
         for ((from, to), on) in corners.into_iter().zip(gaps) {
-            self.wall(w, from, to, on);
+            self.facade(w, from, to, on);
         }
     }
 

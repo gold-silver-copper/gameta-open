@@ -1,4 +1,7 @@
 // A hand round the grip (origin: its middle).
 (steps: [
     (Round((0.0, 0.0, 0.0), (2.4, 1.9, 2.4)), Add(Gloves, 0)),
+    (Box((-2, -2, -2), (0, 1, -2)), Paint(Gloves, -1)),
+    (Box((1, -2, -1), (1, 1, 0)), Paint(Gloves, 1)),
+    (Box((0, -1, 1), (1, 0, 1)), Paint(Gloves, -1)),
 ])

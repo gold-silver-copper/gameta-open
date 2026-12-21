@@ -319,7 +319,7 @@ fn go(p: &mut super::Person, still: &Object) {
         })
     };
     p.velocity = (to - from) / STEP_S;
-    p.at = to.extend(floor);
+    p.at = to.extend(crate::map::build::footing(still, to, floor));
 }
 
 /// Alternate arms, with a long slump between pulls. The clock must keep
