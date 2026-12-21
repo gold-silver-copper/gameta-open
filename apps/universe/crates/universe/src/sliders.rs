@@ -273,7 +273,7 @@ mod tests {
 
     macro_rules! slider_parts {
         ($($name:ident => $i:expr),+ $(,)?) => {
-            $(#[test] fn $name() { check_part($i); })+
+            $(#[test] fn $name() { sliders_of_part_change_what_is_seen_or_are_listed($i); })+
         };
     }
 
