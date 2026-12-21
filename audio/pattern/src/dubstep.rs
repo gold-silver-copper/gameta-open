@@ -745,8 +745,8 @@ fn shape_dubstep(
                 } else {
                     // (A breakdown is the song's other half, not a hole
                     // in it: open, and only a little under the drop.)
-                    ramp(&mut filter, s.span, 1400.0, 5200.0)?;
-                    ramp(&mut level, s.span, -1.5, -1.0)?;
+                    ramp(&mut filter, s.span, 2200.0, 8000.0)?;
+                    ramp(&mut level, s.span, 2.5, 3.5)?;
                 }
                 if start != Q::ZERO {
                     periods.push((start, QUARTER));
@@ -1044,6 +1044,15 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                         None => said.push(n),
                     }
                 }
+                // (Under a breakdown the bass is a floor, not a voice.)
+                for n in &mut said {
+                    let quiet = |s: &crate::tower::PlannedSection| {
+                        s.role == Role::Quiet && s.span.holds(n.at)
+                    };
+                    if plan.sections.iter().any(quiet) {
+                        n.v.gain = -7.0;
+                    }
+                }
                 wob.notes = said;
                 wob.mouth = Some(shaped.mouth.clone());
                 wob.fold = shaped.fold.clone();
@@ -1083,8 +1092,8 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                 hp.to(Q::ZERO, 185.0)?;
                 let (level, rides) = match other {
                     "pad" => (-8.5, vec![(Send::Room, shaped.swell.clone())]),
-                    "chords" => (-11.0, Vec::new()),
-                    "lead" => (-11.5, Vec::new()),
+                    "chords" => (-9.5, Vec::new()),
+                    "lead" => (-10.0, Vec::new()),
                     _ => (-11.0, Vec::new()),
                 };
                 let strip = Strip {
