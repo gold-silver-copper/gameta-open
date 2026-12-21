@@ -963,3 +963,21 @@ fn a_consort_voice_has_its_upper_mids() {
         assert!(over > 0.2, "{name}: {over} of it over 1 kHz");
     }
 }
+
+/// An unchanged controller need not be sent again after every fingering.
+#[test]
+fn held_vibrato_survives_a_change_of_note() {
+    for patch in [CLARINET, FLUTE] {
+        let mut wind = Wind::new(R, patch, 7);
+        let pitch = middle(&patch);
+        wind.play(Blowing::Long, hz(pitch - 2.0), 0.7, R as u64);
+        wind.express(1.0, 0.0, 4.0, 1.0);
+        for _ in 0..R as usize {
+            wind.run();
+        }
+        wind.play(Blowing::Long, hz(pitch), 0.7, 2 * R as u64);
+        let next = take(2 * R as usize, || wind.run());
+        let (most, least) = swing(&next, 1.0, 2.0, 0.02);
+        assert!(most - least > 1.5, "held vibrato rocks {} dB", most - least);
+    }
+}

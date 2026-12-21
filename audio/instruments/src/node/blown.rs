@@ -100,13 +100,11 @@ impl<T: Tube> Player for BlowPlayer<T> {
     type Hit = Blow<T::Breath>;
 
     fn start(&mut self, hit: &Blow<T::Breath>, vel: f32, span: u64, elapsed: u64) {
+        // One breath, even if the written gates overlap. Letting go does
+        // not advance the tube: a slur can still take that breath over.
+        self.tube.let_go();
         self.tube
             .play(hit.breath, dsp::hz(hit.pitch), vel, (HELD, span, elapsed));
-    }
-
-    fn slide(&mut self, hit: &Blow<T::Breath>, vel: f32, span: u64) {
-        self.tube
-            .play(T::SLUR, dsp::hz(hit.pitch), vel, (HELD, span, 0));
     }
 
     fn release(&mut self) {
@@ -363,7 +361,7 @@ impl Family for Brass {
     }
 
     fn legato(&self, hit: &Blow<Breath>) -> bool {
-        hit.breath == Breath::Slur
+        hit.breath == dsp::Brass::SLUR
     }
 
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Blow<Breath>)> {
@@ -401,7 +399,7 @@ impl Family for Woodwind {
     }
 
     fn legato(&self, hit: &Blow<Blowing>) -> bool {
-        hit.breath == Blowing::Slur
+        hit.breath == dsp::Wind::SLUR
     }
 
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Blow<Blowing>)> {

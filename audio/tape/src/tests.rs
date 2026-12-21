@@ -404,6 +404,13 @@ fn reach_counts_chopped_lengths_from_the_borrowed_slice_and_clips_at_both_ends()
         }
         m.write(&mut s, Beat::ZERO, sixteenths(1), &p).unwrap();
         let heard = m.heard();
+        let mut cuts = m.cuts(&p);
+        for play in &heard {
+            let (at, steps, cut) = cuts.next().unwrap().unwrap();
+            assert_eq!(sixteenths(i64::from(at)), play.at);
+            assert_eq!((steps, cut), (play.steps, play.cut));
+        }
+        assert!(cuts.next().is_none());
         // The last play always reads the final slice, even after a long
         // fixed read elsewhere on the ground. Forward Onward alone runs on.
         if reach != Reach::Onward {
@@ -1163,6 +1170,10 @@ fn what_cannot_play_is_refused_by_name() {
     assert_eq!(
         a.straight(&theirs, Reach::Onward).map(|_| ()),
         Err(TapeError::OtherReel)
+    );
+    assert_eq!(
+        other.cuts(&one_play).next(),
+        Some(Err(TapeError::OtherReel))
     );
     let into = a.write(&mut apart, Beat::whole(1), sixteenths(1), &one_play);
     assert_eq!(into, Err(TapeError::OtherSong));

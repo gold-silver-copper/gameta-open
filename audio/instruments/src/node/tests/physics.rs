@@ -517,3 +517,41 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
         ring_d3 / ring_cs3.max(1e-9)
     );
 }
+
+/// A new tongue ends the old breath even if the old written gate still
+/// overlaps. Ringing is allowed; two sustained fundamentals are not.
+#[test]
+fn a_tongued_takeover_leaves_one_driven_tube() {
+    fn check<K: Kind<Hit: Copy> + Clone>(row: K, hit: impl Fn(f32) -> K::Hit, name: &str) {
+        let hz = [dsp::hz(60.0), dsp::hz(67.0)];
+        for gate in [24_000, 60_000] {
+            let song = solo(row.clone(), |s, n| {
+                s.note(n, note(1, 0, gate, hit(60.0)));
+                s.note(n, note(2, 24_000, 48_000, hit(67.0)));
+            });
+            let x = play_no_alloc(&song, 54_000);
+            let [first, _] = fundamentals(&x, 12_000, 24_000, hz);
+            let [old, new] = fundamentals(&x, 42_000, 54_000, hz);
+            let report = format!("{name}, gate {gate}: first {first}, old {old}, new {new} dB");
+            eprintln!("{report}");
+            assert!(first > -65.0 && new > -65.0, "{report}");
+            assert!(old < first - 20.0 && old < new - 15.0, "{report}");
+        }
+    }
+    check(
+        Woodwind::new(blown::CLARINET),
+        |pitch| Blow {
+            pitch,
+            breath: dsp::Blowing::Long,
+        },
+        "clarinet",
+    );
+    check(
+        Brass::new(blown::HORN),
+        |pitch| Blow {
+            pitch,
+            breath: dsp::Breath::Long,
+        },
+        "horn",
+    );
+}
