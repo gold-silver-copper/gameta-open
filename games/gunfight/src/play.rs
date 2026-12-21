@@ -682,7 +682,7 @@ impl Play {
                 self.hearing_loss_s,
             );
         }
-        quads.extend(crate::hud::quads_with(&self.world, (crosshair, kit), &project, size, (run, offer)));
+        quads.extend(crate::hud::quads_with(&self.world, (crosshair, kit, first), &project, size, (run, offer && (!first || !on_page))));
         if self.saving() {
             let label = "Saving world...";
             let x = size[0] as f32 - gunfight_draw::text_width(label, crate::hud::GRID) - 16.0;

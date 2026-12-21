@@ -98,7 +98,7 @@ pub fn senses(quads: &mut Vec<Quad>, world: &World, [w, h]: [u32; 2], reduced: b
 /// pick-up prompt only if `offer`.
 pub fn quads_with(
     world: &World,
-    (cursor, kit): (Option<Vec2>, bool),
+    (cursor, kit, first): (Option<Vec2>, bool, bool),
     project: &impl Fn(Vec2) -> Vec2,
     size: [u32; 2],
     (run, offer): (bool, bool),
@@ -130,48 +130,52 @@ pub fn quads_with(
     }
     if let Some(player) = player.filter(|_| kit) {
         let street = gunfight_sim::residents::outbreak(world);
-        let s0 = quads.len();
-        panel(&mut quads, world, player, size);
-        let readout = s0..quads.len();
-        let s1 = quads.len();
-        slots(&mut quads, world, player, size);
-        let mut column = Some(s1..quads.len());
-        // On a narrow picture the readout's lines reach the slots' column:
-        // the slots are lifted to sit above whatever of it they would lie
-        // over, never drawn across it. (A wide picture: nothing moves.)
-        // Lifted, they must still leave the top of the picture to its lines;
-        // with no such room (a very small picture, many slots) the column
-        // is not drawn: the kit screen lists the same.
-        if let Some(col) = column.clone() {
-            let parts = (readout.clone(), col.clone());
-            let top = |quads: &[Quad]| {
-                quads.get(col.clone()).into_iter().flatten().map(|q| q.at.y).fold(f32::MAX, f32::min)
-            };
-            let high = size[1] as f32 * 0.4;
-            // Only a column that had to be lifted is ever touched: where it
-            // lay over nothing it is drawn as it always was, however tall.
-            if lift_clear(&mut quads, parts.clone()) && top(&quads) < high {
-                // Lifted into the top of the picture: its rows at half size
-                // first, and only if it still cannot clear the readout
-                // below that is it left out.
-                halve(&mut quads, col.clone());
-                lift_clear(&mut quads, parts);
-                if top(&quads) < high {
-                    quads.truncate(col.start);
-                    column = None;
+        if first {
+            compact(&mut quads, world, player, size);
+        } else {
+            let s0 = quads.len();
+            panel(&mut quads, world, player, size);
+            let readout = s0..quads.len();
+            let s1 = quads.len();
+            slots(&mut quads, world, player, size);
+            let mut column = Some(s1..quads.len());
+            // On a narrow picture the readout's lines reach the slots' column:
+            // the slots are lifted to sit above whatever of it they would lie
+            // over, never drawn across it. (A wide picture: nothing moves.)
+            // Lifted, they must still leave the top of the picture to its lines;
+            // with no such room (a very small picture, many slots) the column
+            // is not drawn: the kit screen lists the same.
+            if let Some(col) = column.clone() {
+                let parts = (readout.clone(), col.clone());
+                let top = |quads: &[Quad]| {
+                    quads.get(col.clone()).into_iter().flatten().map(|q| q.at.y).fold(f32::MAX, f32::min)
+                };
+                let high = size[1] as f32 * 0.4;
+                // Only a column that had to be lifted is ever touched: where it
+                // lay over nothing it is drawn as it always was, however tall.
+                if lift_clear(&mut quads, parts.clone()) && top(&quads) < high {
+                    // Lifted into the top of the picture: its rows at half size
+                    // first, and only if it still cannot clear the readout
+                    // below that is it left out.
+                    halve(&mut quads, col.clone());
+                    lift_clear(&mut quads, parts);
+                    if top(&quads) < high {
+                        quads.truncate(col.start);
+                        column = None;
+                    }
                 }
             }
-        }
-        if street {
-            // (Later parts first: a backing is inserted at its part's start.)
-            if let Some(col) = column {
-                back_part(&mut quads, col);
+            if street {
+                // (Later parts first: a backing is inserted at its part's start.)
+                if let Some(col) = column {
+                    back_part(&mut quads, col);
+                }
+                back_part(&mut quads, readout);
             }
-            back_part(&mut quads, readout);
         }
         let road = gunfight_sim::map::travel::road(world);
         // (`offer` off: the caller says what the pick-up key does here.)
-        if offer && cursor.is_some() && !road.as_ref().is_some_and(|r| r.near) {
+        if offer && (first || cursor.is_some()) && !road.as_ref().is_some_and(|r| r.near) {
             prompt(&mut quads, world, player, size, project);
         }
         if let (Some(road), Some(me)) = (road, world.me()) {
@@ -187,8 +191,10 @@ pub fn quads_with(
                 }
                 back_panel(&mut quads, start);
             } else {
-                let at = project(road.at) - Vec2::splat(3.0 * GRID);
-                words(&mut quads, at, 1.0, BRASS, "+");
+                if !first {
+                    let at = project(road.at) - Vec2::splat(3.0 * GRID);
+                    words(&mut quads, at, 1.0, BRASS, "+");
+                }
                 let off = road.at - me.at.truncate();
                 let line = format!("EXIT {} {:.0}m", bearing(off), off.length());
                 words(&mut quads, vec2(MARGIN * GRID, y), 1.0, BRASS, &line);
@@ -376,6 +382,28 @@ fn back_panel(quads: &mut Vec<Quad>, start: usize) {
         start,
         Quad::rect(lo - pad, hi - lo + 2.0 * pad, [0.01, 0.015, 0.02, 0.78]),
     );
+}
+
+/// Keep the view clear of the equipment list. Tab still shows the full kit.
+fn compact(quads: &mut Vec<Quad>, world: &World, player: PersonId, [_, h]: [u32; 2]) {
+    let Some(p) = world.people.get(player) else { return };
+    let start = quads.len();
+    let mut status = format!("HP {:.0}", p.health.hp.max(0.0));
+    let bleed = p.health.bleed_hp_s();
+    if bleed > 0.0 {
+        let _ = write!(status, "  BLEEDING {bleed:.1}/S");
+    }
+    if let Some(job) = gunfight_sim::tasks::doing(world, player) {
+        let _ = write!(status, "  {} {:.0}%", job.task.name().to_uppercase(), job.progress() * 100.0);
+    } else if let Some(gun) = gunfight_sim::weapon::loaded(world, player)
+        && !gun.chambered && gun.magazine.is_some_and(|(n, _)| n > 0)
+    {
+        status.push_str("  [X] RACK");
+    }
+    let at = vec2(MARGIN * GRID, h as f32 - MARGIN * GRID - LINE);
+    words(quads, at, 1.0, if bleed > 0.0 { RED } else { INK }, &status);
+    magazine(quads, world, player, at - Vec2::Y * 4.0 * GRID);
+    back_panel(quads, start);
 }
 
 /// The bottom left panel: the figure, the readout beside it, the

@@ -60,6 +60,12 @@ fn among(z: f32, dz: f32, tin: f32, tout: f32) -> vec2<i32> {
 // chunk columns, their brick columns and their voxel columns (the camera's
 // own walk stays exact, for the picture's grid: camera.wesl).
 fn world_ray(p: vec3<f32>, d: vec3<f32>, end: f32, through: Pass) -> Met {
+    return clipped_ray(p, d, end, through, 0.0);
+}
+
+// Only the viewer's own shoulder and stock are clipped. Walls and other
+// actors at the same depth must still stop the ray, even while leaning.
+fn clipped_ray(p: vec3<f32>, d: vec3<f32>, end: f32, through: Pass, near: f32) -> Met {
     let none = Met(-1, Who(W_NONE, 0u), 0, 0, F_TOP);
     var chunks = lwalk(p, d, vec2<f32>(0.0, end), 16, ANY_LO, ANY_HI);
     loop {
@@ -92,7 +98,11 @@ fn world_ray(p: vec3<f32>, d: vec3<f32>, end: f32, through: Pass) -> Met {
                     break;
                 }
                 let kv = among(p.z, d.z, v.tin, v.tout);
-                var m = f_highest(2u, bs, bd, v.cell.x, v.cell.y, kv.x, kv.y, through);
+                var filter_at_depth = through;
+                if v.tin < near {
+                    filter_at_depth.holder = view.player_owner;
+                }
+                var m = f_highest(2u, bs, bd, v.cell.x, v.cell.y, kv.x, kv.y, filter_at_depth);
                 if m.k >= 0 {
                     m.face = entered(p, d, v.tin, m.k);
                     return m;

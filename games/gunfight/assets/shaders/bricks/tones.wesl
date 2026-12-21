@@ -176,7 +176,7 @@ fn gloss_word(w: u32) -> vec2<f32> {
 // Whether a moving voxel is lit flat (its paint's tone's bit 12, a person
 // or what it holds: `people::Group::Model`).
 fn flat_lit(s: Seen) -> bool {
-    if s.who.kind != W_DYNAMIC {
+    if s.who.kind != W_DYNAMIC || view.far_m > 0.0 {
         return false;
     }
     let n = (s.who.e >> 1u) - 1u;
