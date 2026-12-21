@@ -1,20 +1,62 @@
 frames 1
 shot ridge.png
 move 0 140
+key down ShiftLeft
+key down KeyD
+frames 120
+key up KeyD
 key down KeyW
-frames 217
+frames 177
+key up KeyW
+move 0 160
+frames 1
+status
+shot workshop.png
+key tap KeyE
+frames 1
+wait signal=Carried 2
+move 0 -160
+key down KeyS
+frames 59
+key up KeyS
+key down KeyA
+frames 120
+key up KeyA
+key down KeyW
+frames 10
 key up KeyW
 status
 shot porch.png
 key tap KeyE
 frames 1
 key down KeyW
-frames 72
+frames 23
 key up KeyW
-status
-move -235 20
+move -201 60
 frames 1
 shot kitchen.png
+move 201 -60
+key down KeyD
+frames 39
+key up KeyD
+key down KeyW
+frames 58
+key up KeyW
+status
+shot loft.png
+key down KeyA
+frames 30
+key up KeyA
+key down KeyS
+frames 56
+key up KeyS
+key up ShiftLeft
+move 1428 100
+key tap KeyE
+frames 1
+status
+wait signal=Lit 2
+shot beacon.png
 key tap Digit1
 frames 1
 mouse tap left

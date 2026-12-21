@@ -9,7 +9,9 @@ pub struct Sound {
 }
 impl Sound {
     pub fn new() -> Self {
-        let out = Out::start();
+        Self::on(Out::start())
+    }
+    fn on(out: Out) -> Self {
         let rain = Knob::default();
         let step = Knob::default();
         let shot = Knob::default();
@@ -85,4 +87,23 @@ impl Source for Ridge {
             }
         }
     }
+}
+
+#[test]
+fn the_bell_fades_and_shelter_attenuates_rain() {
+    let energy = |frames: Vec<f32>| {
+        assert!(frames.iter().all(|x| x.is_finite() && x.abs() <= 1.));
+        frames.iter().map(|x| x * x).sum::<f32>()
+    };
+    let s = Sound::on(Out::manual());
+    s.rain.set(gunfight_sim::hearing::rain_bed(1., true));
+    let outside = energy(s._out.advance(44100));
+    s.rain.set(gunfight_sim::hearing::rain_bed(1., false));
+    let inside = energy(s._out.advance(44100));
+    assert!(outside > inside * 4. && inside > 0.);
+    s.rain.set(0.);
+    s.bell.raise(1.);
+    let strike = energy(s._out.advance(44100));
+    let tail = energy(s._out.advance(44100));
+    assert!(strike > tail && tail > 0.);
 }
