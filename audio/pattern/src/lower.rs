@@ -24,6 +24,7 @@ use song::{
 };
 use std::any::Any;
 use std::sync::Arc;
+use tape::take::{Dir, Motion, Speed};
 use tape::{
     Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Reel, Strokes, Tap, TapeBeat,
     TapeError,
@@ -641,30 +642,26 @@ pub fn lower_seen<G: Group>(
                         let cloud = Cloud::new(0.035, 4.0 / 0.035, 0.004, semis, true)
                             .map_err(taped)?
                             .struck();
-                        let braked = |step: u32| {
-                            (c.plays.iter()).any(|pl| {
-                                pl.step == step
-                                    && pl
-                                        .edits
-                                        .iter()
-                                        .any(|e| matches!(e, Edit::Brake(_) | Edit::Smear))
-                            })
-                        };
-                        let steps: Vec<u32> = p.plays().iter().map(|x| x.0).collect();
-                        for step in steps.into_iter().filter(|x| !braked(*x)) {
-                            p = p.grains(step, cloud).map_err(taped)?;
+                        let mut fit = Vec::new();
+                        for play in m.cuts(&p) {
+                            let (at, _, cut) = play.map_err(taped)?;
+                            if cut.motion() == Motion::Tape && cut.speed() == Speed::Steady {
+                                fit.push(at);
+                            }
+                        }
+                        for at in fit {
+                            p = p.grains(at, cloud).map_err(taped)?;
                         }
                     }
                     if tp.inside {
-                        let hybrid = matches!(tp.fit, Fit::Hybrid { .. });
                         // (Reel frames a step of the phrase crosses at the
                         // take's own speed, and the share of a step the
                         // next play takes to take the gain: a millisecond.)
                         let crossed = m.frame(TapeBeat::new(beat(c.step)?)).map_err(taped)?.0;
                         let step = beat(c.step)?;
                         let handed = 0.001 * chart.bpm.get() / 60.0 / step.to_f64().max(1e-9);
-                        let how = (crossed as f64, step, hybrid, handed);
-                        p = inside(p, (c, tp.phrases.get(k + 1)), &ground, how)?;
+                        let how = (crossed as f64, step, handed);
+                        p = inside(p, (c, tp.phrases.get(k + 1)), &m, how)?;
                     }
                     m.write(&mut s, beat(c.at)?, beat(c.step)?, &p)
                         .map_err(taped)?;
@@ -1061,8 +1058,8 @@ const SHUT: f32 = -60.0;
 fn inside(
     mut p: Phrase<Mark>,
     (c, next): (&crate::score::Cuts, Option<&crate::score::Cuts>),
-    ground: &[tape::Slice<Mark>],
-    (crossed, step, hybrid, handed): (f64, Beat, bool, f64),
+    material: &Material<Mark>,
+    (crossed, step, handed): (f64, Beat, f64),
 ) -> Result<Phrase<Mark>, Refused> {
     // (Whether the play on step `at` of `of` is the chop's own: nothing
     // done to it but its loudness.)
@@ -1078,70 +1075,50 @@ fn inside(
             return plain(c, to).then_some(*slice);
         }
         let nx = next?;
-        let ends = c.step.times(c.ground.len() as i64).and_then(|l| c.at.plus(l));
-        (ends.ok() == Some(nx.at) && nx.step == c.step && plain(nx, 0))
-            .then(|| nx.ground.first().copied())
-            .flatten()
+        let len = c.step.times(c.ground.len() as i64).ok()?;
+        (c.at.plus(len).ok()? == nx.at && nx.step == c.step && plain(nx, 0))
+            .then_some(*nx.ground.first()?)
     };
     // (A play's length in parts of 4096, and the strokes' starts read on
     // a gesture this long.)
-    const PARTS: f64 = 4096.0;
+    const PARTS: u32 = 4096;
     const GESTURE: u64 = 1 << 20;
-    for (at, steps, _) in p.plays() {
-        let long: u64 = (ground.iter().skip(at as usize))
-            .take(steps as usize)
-            .map(|g| g.span.frames())
-            .sum();
-        let edits = (c.plays.iter())
-            .find(|pl| pl.step == at)
-            .map_or(&[][..], |pl| pl.edits.as_slice());
-        let (mut semis, mut brake, mut strike, mut smear, mut rest) =
-            (0.0f64, None, None, false, false);
-        let reversed = edits.iter().any(|e| matches!(e, Edit::Reverse));
-        for e in edits {
-            match *e {
-                Edit::Pitch(x) => semis += f64::from(x),
-                Edit::Brake(power) => brake = Some(f64::from(power)),
-                Edit::Strike { n, ratio, fall } => strike = Some((n, ratio, f64::from(fall))),
-                Edit::Smear => smear = true,
-                Edit::Rest => rest = true,
-                _ => {}
-            }
-        }
-        if rest || crossed <= 0.0 {
+    let parts = f64::from(PARTS);
+    let mut gains = Vec::new();
+    for play in material.cuts(&p) {
+        let (at, steps, cut) = play.map_err(taped)?;
+        if cut.mute() || crossed <= 0.0 {
             continue;
         }
-        let grains = smear || (hybrid && brake.is_none());
-        let strokes = match strike {
-            Some((n, Some(r), _)) => Strokes::drill(n, r),
-            Some((n, None, _)) => Strokes::even(n),
-            None => Ok(Strokes::ONCE),
-        }
-        .map_err(taped)?;
-        let fall = strike.map_or(0.0, |s| s.2);
+        let strokes = cut.strokes();
+        let stop = match cut.speed() {
+            Speed::Brake(b) if strokes.count() == 1 => Some(f64::from(b.power())),
+            _ => None,
+        };
         let whole = crossed * f64::from(steps);
         let start = |k: u16| strokes.start(k, GESTURE) as f64 / GESTURE as f64;
-        let mut points: Vec<(i64, f32)> = Vec::new();
+        // In order, a place once: where two fall on one, the later says.
+        let mut line = None;
+        let mut point = |x, v| {
+            let line = line.get_or_insert_with(|| vec![(0, 0.0)]);
+            match line.last_mut() {
+                Some(last) if last.0 >= x => last.1 = v,
+                _ => line.push((x, v)),
+            }
+        };
         for k in 0..strokes.count() {
-            let (a, b) = (
-                start(k),
-                if k + 1 < strokes.count() {
-                    start(k + 1)
-                } else {
-                    1.0
-                },
-            );
-            let up = if grains {
+            let (a, b) = (start(k), start(k + 1));
+            let up = if cut.motion() != Motion::Tape {
                 0.0
             } else {
-                semis + fall * f64::from(k)
+                f64::from(cut.pitch() + cut.fall() * f32::from(k))
             };
             // The share of the play the head takes to cross its stretch.
-            let room = long as f64 / (whole * (up / 12.0).exp2());
-            let leaves = match brake {
+            let room = cut.span().frames() as f64 / (whole * (up / 12.0).exp2());
+            let leaves = match stop {
                 // (A braked head is `(1 - (1 - x)^(p + 1)) / (p + 1)` of
                 // the way by `x` of its play.)
-                Some(power) if strokes.count() == 1 => {
+                Some(power) => {
                     let far = room * (power + 1.0);
                     if far < 1.0 {
                         1.0 - (1.0 - far).powf(1.0 / (power + 1.0))
@@ -1153,68 +1130,58 @@ fn inside(
             };
             // (Early by four frames of the reel or more: less is the
             // rounding of a line to a frame.)
-            if (b - leaves) * whole < 4.0 {
-                // The join: the last stroke's head at its stretch's end
-                // before the next play has the gain, and that play not
-                // the tape going on.
-                let last = k + 1 == strokes.count();
-                let on = (c.ground.get(at as usize)).map(|g| g + steps as usize);
-                let carried = plain(c, at) && after(at + steps) == on && on.is_some();
-                let reaches = leaves < b + handed / f64::from(steps.max(1));
+            let first = (a * parts).ceil() as i64;
+            let shut = if (b - leaves) * whole >= 4.0 {
+                ((leaves * parts).floor() as i64 - 1).max(first)
+            } else {
                 // In a short stop a quiet pickup can brake onto the
                 // next drum before the deck's final fade. Keep the first
                 // half sounding, then follow head speed relative to the
                 // midpoint, sampling each halving of the time left.
-                if let Some(power) = brake
-                    && steps < 8 && strokes.count() == 1
-                {
+                if let Some(power) = stop.filter(|_| steps < 8) {
                     for half in 1..=4 {
                         let db = -20.0 * f64::from(half - 1) * power * std::f64::consts::LOG10_2;
-                        let x = PARTS as i64 - ((PARTS as i64) >> half);
-                        points.push((x, (db as f32).max(SHUT)));
+                        let x = PARTS - (PARTS >> half);
+                        point(i64::from(x), (db as f32).max(SHUT));
                     }
-                    points.push((PARTS as i64, SHUT));
+                    point(i64::from(PARTS), SHUT);
                 }
-                if last && reaches && !carried && !reversed && brake.is_none() {
-                    let fade = ((PARTS / (32.0 * f64::from(steps))).ceil() as i64).max(1);
-                    points.push(((PARTS as i64 - fade).max((a * PARTS).ceil() as i64), 0.0));
-                    points.push((PARTS as i64, SHUT));
+                // Only the last forward stroke can spill across a join.
+                if k + 1 < strokes.count()
+                    || cut.dir() == Dir::Reverse
+                    || cut.speed() != Speed::Steady
+                {
+                    continue;
                 }
-                continue;
-            }
-            let shut = ((leaves * PARTS).floor() as i64 - 1).max((a * PARTS).ceil() as i64);
-            let fade = ((PARTS / (32.0 * f64::from(steps))).ceil() as i64).max(1);
-            let open = (shut - fade).max((a * PARTS).ceil() as i64);
-            points.push((open, 0.0));
-            points.push((shut, SHUT));
+                let on = c.ground.get(at as usize).map(|g| g + steps as usize);
+                let carried = plain(c, at) && after(at + steps) == on && on.is_some();
+                if carried || leaves >= b + handed / f64::from(steps) {
+                    continue;
+                }
+                i64::from(PARTS)
+            };
+            let fade = (parts / (32.0 * f64::from(steps))).ceil() as i64;
+            point((shut - fade).max(first), 0.0);
+            point(shut, SHUT);
             if k + 1 < strokes.count() {
-                let next = (b * PARTS).floor() as i64;
-                points.push((next - 1, SHUT));
-                points.push((next, 0.0));
+                let next = (b * parts).floor() as i64;
+                point(next - 1, SHUT);
+                point(next, 0.0);
             }
         }
-        if points.is_empty() {
-            continue;
-        }
-        // (In order, a place once: where two fall on one, the later says.)
-        let mut line: Vec<(i64, f32)> = vec![(0, 0.0)];
-        for (x, v) in points {
-            match line.last_mut() {
-                Some(last) if last.0 >= x => last.1 = v,
-                _ => line.push((x, v)),
-            }
-        }
+        let Some(line) = line else { continue };
         let len = step
             .checked_mul(Beat::whole(i64::from(steps)))
             .map_err(|e| Refused(format!("{e:?}")))?;
-        let curve = (line.into_iter())
-            .map(|(x, v)| {
-                let b = Beat::ratio(x, PARTS as u32).map_err(|e| Refused(format!("{e:?}")))?;
-                let b = b.checked_mul(len).map_err(|e| Refused(format!("{e:?}")))?;
-                Ok((b, v))
-            })
-            .collect::<Result<Vec<_>, Refused>>()?;
-        p = p.gain(at, Curve::new(curve)).map_err(taped)?;
+        let curve = line
+            .into_iter()
+            .map(|(x, v)| Beat::parts::<PARTS>(x).checked_mul(len).map(|b| (b, v)))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| Refused(format!("{e:?}")))?;
+        gains.push((at, Curve::new(curve)));
+    }
+    for (at, gain) in gains {
+        p = p.gain(at, gain).map_err(taped)?;
     }
     Ok(p)
 }
@@ -1265,4 +1232,49 @@ pub(crate) fn guitars(
         s.wire(placed, sum.pair());
     }
     Ok(sum.pair())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::score::Cuts;
+
+    #[test]
+    fn containing_a_play_does_not_depend_on_how_its_edits_are_grouped() {
+        let clock = map(Bpm::whole(120).unwrap()).unwrap();
+        let mut song = SongBuilder::new(clock.clone());
+        let reel = Reel::stereo(RATE, &vec![0.0; RATE as usize]).unwrap();
+        let m = Material::<Mark>::given(&mut song, Arc::new(reel), clock, []).unwrap();
+        let step = TapeBeat::sixteenths(1);
+        let ground = [m.slice(TapeBeat::sixteenths(0), step).unwrap()];
+        let straight = m.straight(&ground, Reach::Span).unwrap();
+        let how = (m.frame(step).unwrap().0 as f64, step.beat(), 0.008);
+        let play = |edits| Play {
+            step: 0,
+            steps: 1,
+            edits,
+        };
+        let apply = |plays: &[Play]| plays.iter().try_fold(straight.clone(), cut).unwrap();
+        let contain = |plays| {
+            let c = Cuts {
+                at: Q::ZERO,
+                step: Q::sixteenths(1),
+                ground: vec![0],
+                plays,
+            };
+            inside(apply(&c.plays), (&c, None), &m, how).unwrap()
+        };
+        let v = Edit::Velocity(0.8);
+        let up = Edit::Pitch(12.0);
+        let joined = vec![play(vec![v, up])];
+        assert_ne!(contain(joined.clone()), apply(&joined));
+        assert_eq!(
+            contain(joined),
+            contain(vec![play(vec![v]), play(vec![up])])
+        );
+        // Reverse sets direction, rather than toggling it. A backward
+        // stroke ending exactly on the line needs no forward join fade.
+        let reverse = vec![play(vec![v]), play(vec![Edit::Reverse, Edit::Reverse])];
+        assert_eq!(contain(reverse.clone()), apply(&reverse));
+    }
 }

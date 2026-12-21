@@ -108,6 +108,12 @@ const BLOWING: f32 = 0.02;
 /// A semitone, as a ratio of pitch.
 const SEMITONE: f32 = 1.059_463_1;
 
+/// A plain note has no vibrato of its own. Only the request above one
+/// rocks the breath; the player multiplies this depth by the request.
+fn requested_depth(vibrato: f32) -> f32 {
+    VIBRATO.0 * ((vibrato - 1.0) / 3.0).max(0.0) / vibrato.max(1e-3)
+}
+
 /// What sounds the tube.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mouth {
@@ -352,9 +358,10 @@ pub enum Breath {
     Cut,
 }
 
-/// What the instrument works out once for every player.
+/// What the instrument shares across all its players.
 #[derive(Clone, Copy)]
 struct Shop {
+    expression: tube::Expression,
     rate: f32,
     /// How fast the breath follows the player, a sample: a stop, and a
     /// tongue shutting it off.
@@ -475,13 +482,6 @@ struct Player {
     noise: White,
     follow: f32,
     age: u64,
-    /// The note's own breath (times what its breath asked), lip or jet set
-    /// (a share of the note: a lipped note sharp or flat), vibrato depth
-    /// (times the player's) and pitch (a ratio).
-    blow: f32,
-    set: f32,
-    deep: f32,
-    push: f32,
 }
 
 impl Player {
@@ -542,10 +542,6 @@ impl Player {
             noise: White::new(seed),
             follow: 0.0,
             age: 0,
-            blow: 1.0,
-            set: 0.0,
-            deep: 1.0,
-            push: 1.0,
         }
     }
 
@@ -612,10 +608,10 @@ impl Player {
             self.hold = 0;
         }
         let (to, speed) = self.blowing(shop);
-        self.mouth += (to * self.blow - self.mouth) * speed;
+        self.mouth += (to * shop.expression.breath - self.mouth) * speed;
         // The breath as the mouth gives it: rocked by vibrato, broken by
         // a rolling tongue.
-        let rock = 1.0 + self.vib.step(shop.swell) * self.deep;
+        let rock = 1.0 + self.vib.step(shop.swell) * shop.expression.vibrato;
         let mut breath = self.mouth * rock;
         // (The tongue takes away most of what the breath is over the
         // least that sounds, and gives it back.)
@@ -625,7 +621,8 @@ impl Player {
         }
         let tube = self.tube;
         // The wave coming back up to the mouth, less what the walls took.
-        let reach = tube.reach - (self.lean + self.set + self.push - 1.0) * tube.round;
+        let reach = tube.reach
+            - (self.lean + shop.expression.set + shop.expression.ratio - 1.0) * tube.round;
         let came = self.up[0].read(reach - 1.0);
         self.walls += tube.walls * (came - self.walls);
         if !self.walls.is_finite() {
@@ -775,7 +772,7 @@ impl Wind {
     fn enter(&mut self, age: u64) {
         if let Some(p) = self.players.iter_mut().max_by_key(|p| p.age) {
             p.t = age;
-            p.mouth = p.press * p.blow;
+            p.mouth = p.press * self.shop.expression.breath;
             p.vib.grown(age);
         }
     }
@@ -800,6 +797,7 @@ impl Wind {
         let mut wind = Wind {
             patch,
             shop: Shop {
+                expression: tube::Expression::new(1.0, 0.0, 1.0, 1.0),
                 rate,
                 stop: coef(rate, 0.012),
                 lingers: if patch.bag { (0.3 * rate) as u64 } else { 0 },
@@ -1055,7 +1053,7 @@ impl Wind {
         p.vib.depth_to = if breath == Breath::Sung {
             VIBRATO.0
         } else {
-            0.0
+            requested_depth(shop.expression.vibrato)
         };
         let turns = VIBRATO.1 * (1.0 + 0.05 * j1) / rate;
         (p.vib.wait, p.vib.rate, p.vib.rate_to) = (shop.wait, turns, turns);
@@ -1100,7 +1098,6 @@ impl Wind {
         self.tube(note).round + self.shop.stub as f32
     }
 
-    /// Every player stops blowing.
     /// Every note it plays, as its player plays it from this sample: blown
     /// `breath` times as hard as its breath asked (a quarter to twice), the
     /// lips or the jet set `embouchure` of a semitone off the note (-1 flat
@@ -1108,17 +1105,9 @@ impl Wind {
     /// times), its pitch `ratio` times its note's (a lipped bend: two
     /// semitones each way at most).
     pub fn express(&mut self, breath: f32, embouchure: f32, vibrato: f32, ratio: f32) {
-        let held =
-            |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
-        let breath = held(breath, 0.25, 2.0, 1.0);
-        let set = held(embouchure, -1.0, 1.0, 0.0) * (2f32.powf(1.0 / 12.0) - 1.0);
-        let vibrato = held(vibrato, 0.0, 4.0, 1.0);
-        let ratio = held(ratio, 0.89, 1.123, 1.0);
-        // (A note not sung has no vibrato of its own; asked for more than
-        // none, the breath rocks it, as far as the ask is past one.)
-        let asked = VIBRATO.0 * ((vibrato - 1.0) / 3.0).max(0.0) / vibrato.max(1e-3);
+        self.shop.expression = tube::Expression::new(breath, embouchure, vibrato, ratio);
+        let asked = requested_depth(self.shop.expression.vibrato);
         for p in &mut self.players {
-            (p.blow, p.set, p.deep, p.push) = (breath, set, vibrato, ratio);
             if p.breath != Breath::Sung {
                 p.vib.depth_to = asked;
             }
@@ -1201,11 +1190,7 @@ crate::restore_fields!(Player {
     level,
     noise,
     follow,
-    age,
-    blow,
-    set,
-    deep,
-    push
+    age
 });
 crate::restore_copy!(Patch);
 crate::restore_copy!(Shop);

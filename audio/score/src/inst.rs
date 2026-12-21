@@ -464,6 +464,12 @@ impl Instrument {
     }
 
     /// Builds a real-time [`Voice`] backed by gameta's `audio/instruments/src/node`.
+    ///
+    /// Between nonempty stereo pulls the first 32 valid strikes are queued.
+    /// Expired gates don't count toward the 64 concurrent gates. If full,
+    /// close the oldest remaining gates to admit new strikes. At each frame
+    /// all releases run in occurrence order before any new attacks.
+    /// The instrument itself can have fewer voices and its own stealing rules.
     pub fn voice(self) -> Box<dyn Voice> {
         Box::new(NodeVoice::new(self))
     }
@@ -636,22 +642,14 @@ const MAX_PENDING: usize = 32;
 const MAX_ACTIVE: usize = 64;
 const MAX_OUTS: usize = 12;
 
-#[derive(Clone, Copy)]
-struct PendingNote {
-    hit: HitPayload,
-    loud: f32,
-    frames: u64,
-}
-
-#[derive(Clone, Copy)]
-struct ActiveNote {
+struct Release {
     occ: Occurrence,
-    off_at: u64,
+    remaining: u64,
 }
 
 struct SliceContext {
     ports: &'static [PortSpec],
-    hits: [Option<HitPayload>; MAX_PENDING],
+    hits: Vec<HitPayload>,
 }
 
 impl Context for SliceContext {
@@ -675,7 +673,7 @@ impl Context for SliceContext {
         let idx = match hit {
             HitRef::Written(i) | HitRef::Injected(i) => i as usize,
         };
-        self.hits.get(idx)?.as_ref().map(HitPayload::as_any)
+        self.hits.get(idx).map(HitPayload::as_any)
     }
 }
 
@@ -683,18 +681,16 @@ impl Context for SliceContext {
 struct NodeVoice {
     node: Box<dyn Node>,
     adapter: Adapter,
-    ports: &'static [PortSpec],
+    ctx: SliceContext,
     range: Option<(f32, f32)>,
     audio_out: usize,
     gain: f32,
     holds: bool,
     frame: u64,
     next_occ: u64,
-    pending: [Option<PendingNote>; MAX_PENDING],
-    pending_len: usize,
-    active: [Option<ActiveNote>; MAX_ACTIVE],
+    releases: Vec<Release>,
+    events: Vec<Event>,
     outs: [[f32; Q]; MAX_OUTS],
-    scratch_events: [Event; MAX_PENDING + MAX_ACTIVE],
 }
 
 fn prep(pool: usize) -> Prepare {
@@ -999,34 +995,35 @@ impl NodeVoice {
             }
         };
 
-        let blank_event = Event {
-            node: NodeId(1),
-            at: 0,
-            occ: Occurrence(0),
-            what: What::Off,
-        };
         let _ = (organ::ORGAN, PipePads::new());
         NodeVoice {
             node,
             adapter,
-            ports,
+            ctx: SliceContext {
+                ports,
+                hits: Vec::with_capacity(MAX_PENDING),
+            },
             range,
             audio_out,
             gain,
             holds,
             frame: 0,
             next_occ: 1,
-            pending: [None; MAX_PENDING],
-            pending_len: 0,
-            active: [None; MAX_ACTIVE],
+            // At most one On and one release per pending hit, plus one
+            // release per carried note. Even if all fire, no Vec can grow.
+            releases: Vec::with_capacity(MAX_ACTIVE + MAX_PENDING),
+            events: Vec::with_capacity(MAX_ACTIVE + 2 * MAX_PENDING),
             outs: [[0.0; Q]; MAX_OUTS],
-            scratch_events: [blank_event; MAX_PENDING + MAX_ACTIVE],
         }
     }
 }
 
 impl Voice for NodeVoice {
     fn strike(&mut self, sound: Sound, loud: f32, frames: u64) {
+        let i = self.ctx.hits.len();
+        if i >= MAX_PENDING {
+            return;
+        }
         let Some(hit) = self.adapter.make_hit(sound, self.range) else {
             return;
         };
@@ -1035,16 +1032,25 @@ impl Voice for NodeVoice {
         } else {
             0.0
         };
-        if self.pending_len < MAX_PENDING
-            && let Some(slot) = self.pending.get_mut(self.pending_len)
-        {
-            *slot = Some(PendingNote {
-                hit,
-                loud,
-                frames: frames.max(1),
-            });
-            self.pending_len += 1;
-        }
+        let occ = Occurrence(self.next_occ);
+        self.next_occ = self.next_occ.saturating_add(1);
+        let span = frames.max(1);
+        self.ctx.hits.push(hit);
+        self.events.push(Event {
+            node: NodeId(1),
+            at: 0,
+            occ,
+            what: What::On {
+                hit: HitRef::Written(i as u32),
+                velocity: loud,
+                elapsed: 0,
+                span,
+            },
+        });
+        self.releases.push(Release {
+            occ,
+            remaining: span,
+        });
     }
 
     fn render(&mut self, out: &mut [f32]) {
@@ -1052,72 +1058,39 @@ impl Voice for NodeVoice {
         let mut done = 0usize;
         while done < total_frames {
             let chunk = (total_frames - done).min(Q);
-            let mut ctx = SliceContext {
-                ports: self.ports,
-                hits: [None; MAX_PENDING],
+            // Enforce polyphony at the strike, not the end of this arbitrary
+            // chunk. Natural Offs at zero free their slots first; steal the
+            // oldest still sounding notes in admission order, never orphan them.
+            let mut steals = if self.releases.len() > MAX_ACTIVE {
+                self.releases
+                    .iter()
+                    .filter(|r| r.remaining != 0)
+                    .count()
+                    .saturating_sub(MAX_ACTIVE)
+            } else {
+                0
             };
-            let mut ev_count = 0usize;
-
-            // Emit note-offs falling within this chunk.
-            let chunk_end = self.frame.saturating_add(chunk as u64);
-            for slot in &mut self.active {
-                if let Some(a) = *slot
-                    && a.off_at < chunk_end
-                {
-                    let at = a.off_at.saturating_sub(self.frame).min(chunk as u64 - 1) as u32;
-                    if let Some(ev) = self.scratch_events.get_mut(ev_count) {
-                        *ev = Event {
-                            node: NodeId(1),
-                            at,
-                            occ: a.occ,
-                            what: What::Off,
-                        };
-                        ev_count += 1;
-                    }
-                    *slot = None;
+            // New and carried notes share the same half-open interval.
+            // Exactly `chunk` frames left means Off at zero next time.
+            self.releases.retain_mut(|release| {
+                if steals > 0 && release.remaining != 0 {
+                    steals -= 1;
+                    release.remaining = 0;
                 }
-            }
-
-            // Emit newly triggered notes at frame 0 of this chunk.
-            for i in 0..self.pending_len {
-                if let Some(p) = self.pending.get_mut(i).and_then(Option::take) {
-                    let occ = Occurrence(self.next_occ);
-                    self.next_occ = self.next_occ.saturating_add(1);
-                    if let Some(h) = ctx.hits.get_mut(i) {
-                        *h = Some(p.hit);
-                    }
-                    if let Some(ev) = self.scratch_events.get_mut(ev_count) {
-                        *ev = Event {
-                            node: NodeId(1),
-                            at: 0,
-                            occ,
-                            what: What::On {
-                                hit: HitRef::Written(i as u32),
-                                velocity: p.loud,
-                                elapsed: 0,
-                                span: p.frames,
-                            },
-                        };
-                        ev_count += 1;
-                    }
-                    // Track active note so its note-off fires after `p.frames`.
-                    let off_at = self.frame.saturating_add(p.frames);
-                    if let Some(free) = self.active.iter_mut().find(|s| s.is_none()) {
-                        *free = Some(ActiveNote { occ, off_at });
-                    } else if let Some(first) = self.active.first_mut() {
-                        *first = Some(ActiveNote { occ, off_at });
-                    }
+                if release.remaining >= chunk as u64 {
+                    release.remaining -= chunk as u64;
+                    return true;
                 }
-            }
-            self.pending_len = 0;
-
-            // Keep events sorted by sample offset without allocating on the audio thread
-            // (Off before On at the same sample).
-            if ev_count > 1
-                && let Some(slice) = self.scratch_events.get_mut(..ev_count)
-            {
-                slice.sort_unstable_by_key(|e| (e.at, matches!(e.what, What::On { .. })));
-            }
+                self.events.push(Event {
+                    node: NodeId(1),
+                    at: release.remaining as u32,
+                    occ: release.occ,
+                    what: What::Off,
+                });
+                false
+            });
+            self.events
+                .sort_unstable_by_key(|e| (e.at, matches!(e.what, What::On { .. }), e.occ));
 
             // Zero output channels before running the node.
             for ch in self.outs.iter_mut().take(self.audio_out) {
@@ -1126,17 +1099,16 @@ impl Voice for NodeVoice {
                 }
             }
 
-            let events = self.scratch_events.get(..ev_count).unwrap_or(&[]);
             if let Some(outs_slice) = self.outs.get_mut(..self.audio_out) {
                 let mut run = Run::new(
                     EngineFrame(self.frame),
                     0,
                     chunk,
-                    events,
+                    &self.events,
                     &[],
                     outs_slice,
                     self.audio_out,
-                    &ctx,
+                    &self.ctx,
                 );
                 let _ = self.node.run(&mut run);
             }
@@ -1171,15 +1143,17 @@ impl Voice for NodeVoice {
                 }
             }
 
-            self.frame = chunk_end;
+            self.events.clear();
+            self.ctx.hits.clear();
+            self.frame = self.frame.saturating_add(chunk as u64);
             done += chunk;
         }
     }
 
     fn hush(&mut self) {
-        self.pending_len = 0;
-        self.pending.fill(None);
-        self.active.fill(None);
+        self.events.clear();
+        self.ctx.hits.clear();
+        self.releases.clear();
         self.node.reset();
     }
 
@@ -1191,6 +1165,140 @@ impl Voice for NodeVoice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[global_allocator]
+    static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
+
+    // Absolute frame, occurrence, and (gate, pitch, velocity) or None for Off.
+    // Consume a trace at the Node boundary; hush checks for missing events.
+    type Edge = (u64, u64, Option<(u64, f32, f32)>);
+
+    fn on(span: u64) -> Option<(u64, f32, f32)> {
+        Some((span, 60.0, 0.8))
+    }
+
+    struct Check(std::collections::VecDeque<Edge>);
+
+    impl Node for Check {
+        fn run(&mut self, cx: &mut Run<'_>) -> song::Activity {
+            for event in cx.events() {
+                assert!((event.at as usize) < cx.frames());
+                let attack = match event.what {
+                    What::On {
+                        hit,
+                        span,
+                        velocity,
+                        ..
+                    } => {
+                        let payload = cx.hit::<Swell>(hit);
+                        assert!(payload.is_some());
+                        payload.map(|p| (span, p.pitch, velocity))
+                    }
+                    What::Off => None,
+                    What::Onset { .. } => panic!("unexpected onset"),
+                };
+                let frame = cx.now().0 + u64::from(event.at);
+                assert_eq!(self.0.pop_front(), Some((frame, event.occ.0, attack)));
+            }
+            song::Activity::Advance
+        }
+
+        fn reset(&mut self) {
+            assert!(self.0.is_empty(), "missing events: {:?}", self.0);
+        }
+    }
+
+    fn checking(edges: impl IntoIterator<Item = Edge>) -> NodeVoice {
+        let mut voice = NodeVoice::new(Instrument::Pad);
+        voice.node = Box::new(Check(edges.into_iter().collect()));
+        voice
+    }
+
+    #[test]
+    fn release_frame_is_independent_of_render_partitions() {
+        for duration in 0..=2 * Q as u64 + 1 {
+            let span = duration.max(1);
+            for block in [1, Q - 1, Q, 3 * Q] {
+                let mut v = checking([(0, 1, on(span)), (span, 1, None)]);
+                v.strike(Sound::Pitch(60.0), 0.8, duration);
+                v.render(&mut []);
+                for out in [0.0; 6 * Q].chunks_mut(2 * block) {
+                    v.render(out);
+                }
+                v.hush();
+            }
+        }
+    }
+
+    #[test]
+    fn an_off_before_a_chord_does_not_reassign_its_hits() {
+        let mut v = checking([
+            (0, 1, on(1)),
+            (1, 1, None),
+            (1, 2, Some((3, 62.0, 0.25))),
+            (1, 3, Some((1, 67.0, 0.75))),
+            (2, 3, None),
+            (4, 2, None),
+        ]);
+        v.strike(Sound::Pitch(60.0), 0.8, 1);
+        v.render(&mut [0.0; 2]);
+        v.strike(Sound::Pitch(62.0), 0.25, 3);
+        v.strike(Sound::Pitch(67.0), 0.75, 1);
+        v.render(&mut [0.0; 8]);
+        v.hush();
+    }
+
+    #[test]
+    fn full_chunk_of_old_offs_new_ons_and_new_offs_never_grows_buffers() {
+        // Two batches fill the 64 slots, all due when batch three arrives.
+        let mut edges = Vec::new();
+        edges.extend((1..=32).map(|id| (0, id, on(2))));
+        edges.extend((33..=64).map(|id| (1, id, on(1))));
+        edges.extend((1..=64).map(|id| (2, id, None)));
+        edges.extend((65..=96).map(|id| (2, id, on(1))));
+        edges.extend((65..=96).map(|id| (3, id, None)));
+        let mut v = checking(edges);
+        let before = assert_no_alloc::violation_count();
+        assert_no_alloc::assert_no_alloc(|| {
+            for (span, frames) in [(2, 1), (1, 1), (1, Q)] {
+                for _ in 0..33 {
+                    v.strike(Sound::Pitch(60.0), 0.8, span);
+                }
+                v.render(&mut [0.0; 2 * Q][..2 * frames]);
+            }
+            v.hush();
+        });
+        assert_eq!(assert_no_alloc::violation_count(), before);
+    }
+
+    #[test]
+    fn overflow_releases_only_the_oldest_excess_after_natural_offs() {
+        // #2 expires at the strike; only #1 needs stealing. The other
+        // carried notes end one frame later, even in a single large render.
+        for block in [1, Q] {
+            let mut edges = Vec::new();
+            edges.extend((1..=32).map(|id| (0, id, on(if id == 2 { 2 } else { 3 }))));
+            edges.extend((33..=64).map(|id| (1, id, on(2))));
+            edges.extend([(2, 1, None), (2, 2, None), (2, 65, on(1)), (2, 66, on(1))]);
+            edges.extend((3..=66).map(|id| (3, id, None)));
+            let mut v = checking(edges);
+            for id in 1..=32 {
+                v.strike(Sound::Pitch(60.0), 0.8, if id == 2 { 2 } else { 3 });
+            }
+            v.render(&mut [0.0; 2]);
+            for _ in 0..32 {
+                v.strike(Sound::Pitch(60.0), 0.8, 2);
+            }
+            v.render(&mut [0.0; 2]);
+            for _ in 0..2 {
+                v.strike(Sound::Pitch(60.0), 0.8, 1);
+            }
+            for out in [0.0; 2 * Q].chunks_mut(2 * block) {
+                v.render(out);
+            }
+            v.hush();
+        }
+    }
 
     #[test]
     fn physical_instruments_and_out_of_range_pitches_sound_audibly() {

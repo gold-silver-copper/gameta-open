@@ -7,6 +7,28 @@ pub(crate) const C: f32 = 343.0;
 /// sounds at once.
 pub(crate) const PLAYERS: usize = 8;
 
+/// One set of controls for the instrument, including its ringing players.
+#[derive(Clone, Copy)]
+pub(crate) struct Expression {
+    pub breath: f32,
+    pub set: f32,
+    pub vibrato: f32,
+    pub ratio: f32,
+}
+
+impl Expression {
+    pub fn new(breath: f32, embouchure: f32, vibrato: f32, ratio: f32) -> Self {
+        let held =
+            |x: f32, lo: f32, hi: f32, or: f32| if x.is_finite() { x.clamp(lo, hi) } else { or };
+        Self {
+            breath: held(breath, 0.25, 2.0, 1.0),
+            set: held(embouchure, -1.0, 1.0, 0.0) * (2f32.powf(1.0 / 12.0) - 1.0),
+            vibrato: held(vibrato, 0.0, 4.0, 1.0),
+            ratio: held(ratio, 0.89, 1.123, 1.0),
+        }
+    }
+}
+
 /// The sample rate an instrument is made for: [`crate::rate`]'s, or
 /// the nearest to it that one can be (8 kHz to 384 kHz): the buffers
 /// are sized by it.
