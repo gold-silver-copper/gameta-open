@@ -1,0 +1,30 @@
+[package]
+name = "crucible"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The Golden Mile — combined-arms milsim unifying world, xpbd vehicles, voxphys, surf, gunfight-sim, gunfight-sound, door engine sfx and diegetic tui"
+
+[dependencies]
+bytemuck.workspace = true
+door.workspace = true
+dsp.workspace = true
+glam.workspace = true
+gpu.workspace = true
+gunfight-sim.workspace = true
+gunfight-sound.workspace = true
+mesh.workspace = true
+play.workspace = true
+surf.workspace = true
+tui.workspace = true
+vehicles.workspace = true
+view.workspace = true
+voxphys.workspace = true
+voxphys-matter.workspace = true
+window.workspace = true
+world.workspace = true
+xpbd.workspace = true
+
+[lints]
+workspace = true

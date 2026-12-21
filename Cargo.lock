@@ -869,6 +869,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "crucible"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "door",
+ "dsp",
+ "glam",
+ "gpu",
+ "gunfight-sim",
+ "gunfight-sound",
+ "mesh",
+ "play",
+ "surf",
+ "tui",
+ "vehicles",
+ "view",
+ "voxphys",
+ "voxphys-matter",
+ "window",
+ "world",
+ "xpbd",
+]
+
+[[package]]
 name = "crunchy"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
