@@ -90,6 +90,7 @@ mod build;
 mod delay;
 mod dry;
 mod node;
+pub mod phrase;
 #[doc(hidden)]
 pub mod resolved;
 mod source;
