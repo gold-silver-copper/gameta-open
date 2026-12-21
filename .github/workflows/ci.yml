@@ -69,6 +69,8 @@ jobs:
               "universe-2",
               "universe-3",
               "universe-4",
+              "universe-5",
+              "universe-6",
               "film",
           ]
 
@@ -127,7 +129,7 @@ jobs:
                   elif f.startswith(("demos/", "apps/skywatch/", "apps/skyfeeds/")):
                       picked.add("demos-skywatch")
                   elif f.startswith("apps/universe/"):
-                      picked.update(["universe-1", "universe-2", "universe-3", "universe-4"])
+                      picked.update(["universe-1", "universe-2", "universe-3", "universe-4", "universe-5", "universe-6"])
                   elif f.startswith("apps/"):
                       picked.add("apps")
                   elif f.startswith("film/"):
@@ -289,7 +291,7 @@ jobs:
               cargo nextest run --profile ci \
                 -p breakcore-a -p desk -p night-radio -p substrate-lab -p wardrobe
               ;;
-            universe-1|universe-2|universe-3|universe-4)
+            universe-1|universe-2|universe-3|universe-4|universe-5|universe-6)
               part="${{ matrix.shard }}"
               idx="${part#universe-}"
               cargo nextest run --profile ci \
@@ -297,7 +299,7 @@ jobs:
                 -p universe -p universe-biology -p universe-chemistry \
                 -p universe-core -p universe-math -p universe-physics -p universe-psychology \
                 -p universe-sociology -p xtask -p universe-app \
-                --partition "hash:${idx}/4"
+                --partition "hash:${idx}/6"
               ;;
             film)
               cargo nextest run --profile ci \

@@ -788,7 +788,7 @@ fn instances_of_part_are_read(part: usize) {
 }
 
 /// How many parts the long checks over every lens (the link gate, the slider check) are run in.
-pub const PARTS: usize = 8;
+pub const PARTS: usize = 16;
 
 macro_rules! part_tests {
     ($fn:ident; $($name:ident => $i:expr),+ $(,)?) => {
@@ -797,25 +797,41 @@ macro_rules! part_tests {
 }
 
 part_tests!(instances_of_part_are_read;
-    every_part_node_is_read_by_a_row_part_1_of_8 => 0,
-    every_part_node_is_read_by_a_row_part_2_of_8 => 1,
-    every_part_node_is_read_by_a_row_part_3_of_8 => 2,
-    every_part_node_is_read_by_a_row_part_4_of_8 => 3,
-    every_part_node_is_read_by_a_row_part_5_of_8 => 4,
-    every_part_node_is_read_by_a_row_part_6_of_8 => 5,
-    every_part_node_is_read_by_a_row_part_7_of_8 => 6,
-    every_part_node_is_read_by_a_row_part_8_of_8 => 7,
+    every_part_node_is_read_by_a_row_part_1_of_16 => 0,
+    every_part_node_is_read_by_a_row_part_2_of_16 => 1,
+    every_part_node_is_read_by_a_row_part_3_of_16 => 2,
+    every_part_node_is_read_by_a_row_part_4_of_16 => 3,
+    every_part_node_is_read_by_a_row_part_5_of_16 => 4,
+    every_part_node_is_read_by_a_row_part_6_of_16 => 5,
+    every_part_node_is_read_by_a_row_part_7_of_16 => 6,
+    every_part_node_is_read_by_a_row_part_8_of_16 => 7,
+    every_part_node_is_read_by_a_row_part_9_of_16 => 8,
+    every_part_node_is_read_by_a_row_part_10_of_16 => 9,
+    every_part_node_is_read_by_a_row_part_11_of_16 => 10,
+    every_part_node_is_read_by_a_row_part_12_of_16 => 11,
+    every_part_node_is_read_by_a_row_part_13_of_16 => 12,
+    every_part_node_is_read_by_a_row_part_14_of_16 => 13,
+    every_part_node_is_read_by_a_row_part_15_of_16 => 14,
+    every_part_node_is_read_by_a_row_part_16_of_16 => 15,
 );
 
 part_tests!(links_of_part_are_proven_or_listed_unproven;
-    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_1_of_8 => 0,
-    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_2_of_8 => 1,
-    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_3_of_8 => 2,
-    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_4_of_8 => 3,
-    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_5_of_8 => 4,
-    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_6_of_8 => 5,
-    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_7_of_8 => 6,
-    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_8_of_8 => 7,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_1_of_16 => 0,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_2_of_16 => 1,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_3_of_16 => 2,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_4_of_16 => 3,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_5_of_16 => 4,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_6_of_16 => 5,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_7_of_16 => 6,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_8_of_16 => 7,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_9_of_16 => 8,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_10_of_16 => 9,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_11_of_16 => 10,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_12_of_16 => 11,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_13_of_16 => 12,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_14_of_16 => 13,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_15_of_16 => 14,
+    every_link_is_proven_by_taking_its_part_away_or_is_listed_unproven_part_16_of_16 => 15,
 );
 
 /// The gate refuses a lens that types a lower concept's law again in its own file instead of

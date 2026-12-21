@@ -278,14 +278,22 @@ mod tests {
     }
 
     slider_parts!(
-        every_slider_changes_what_is_seen_or_is_listed_part_1_of_8 => 0,
-        every_slider_changes_what_is_seen_or_is_listed_part_2_of_8 => 1,
-        every_slider_changes_what_is_seen_or_is_listed_part_3_of_8 => 2,
-        every_slider_changes_what_is_seen_or_is_listed_part_4_of_8 => 3,
-        every_slider_changes_what_is_seen_or_is_listed_part_5_of_8 => 4,
-        every_slider_changes_what_is_seen_or_is_listed_part_6_of_8 => 5,
-        every_slider_changes_what_is_seen_or_is_listed_part_7_of_8 => 6,
-        every_slider_changes_what_is_seen_or_is_listed_part_8_of_8 => 7,
+        every_slider_changes_what_is_seen_or_is_listed_part_1_of_16 => 0,
+        every_slider_changes_what_is_seen_or_is_listed_part_2_of_16 => 1,
+        every_slider_changes_what_is_seen_or_is_listed_part_3_of_16 => 2,
+        every_slider_changes_what_is_seen_or_is_listed_part_4_of_16 => 3,
+        every_slider_changes_what_is_seen_or_is_listed_part_5_of_16 => 4,
+        every_slider_changes_what_is_seen_or_is_listed_part_6_of_16 => 5,
+        every_slider_changes_what_is_seen_or_is_listed_part_7_of_16 => 6,
+        every_slider_changes_what_is_seen_or_is_listed_part_8_of_16 => 7,
+        every_slider_changes_what_is_seen_or_is_listed_part_9_of_16 => 8,
+        every_slider_changes_what_is_seen_or_is_listed_part_10_of_16 => 9,
+        every_slider_changes_what_is_seen_or_is_listed_part_11_of_16 => 10,
+        every_slider_changes_what_is_seen_or_is_listed_part_12_of_16 => 11,
+        every_slider_changes_what_is_seen_or_is_listed_part_13_of_16 => 12,
+        every_slider_changes_what_is_seen_or_is_listed_part_14_of_16 => 13,
+        every_slider_changes_what_is_seen_or_is_listed_part_15_of_16 => 14,
+        every_slider_changes_what_is_seen_or_is_listed_part_16_of_16 => 15,
     );
 
     /// Every listed slider names a lens that has it, so no entry of [`UNCLEAR`] falls
