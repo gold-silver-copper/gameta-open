@@ -809,12 +809,11 @@ impl Mesh {
                         'cell: for dz in 0..SUB {
                             for dy in 0..SUB {
                                 for dx in 0..SUB {
-                                    let v = reader.get(IVec3::new(
-                                        sx * SUB + dx,
-                                        sy * SUB + dy,
-                                        sz * SUB + dz,
-                                    ));
-                                    if v.solid() {
+                                    let vx = sx * SUB + dx;
+                                    let vy = sy * SUB + dy;
+                                    let vz = sz * SUB + dz;
+                                    let idx = (vx + vy * BRICK + vz * BRICK * BRICK) as usize;
+                                    if let Some(v) = reader.get(idx) {
                                         found = Some(v);
                                         break 'cell;
                                     }
@@ -834,7 +833,7 @@ impl Mesh {
                         .is_some_and(Option::is_some)
                 } else {
                     let gv = bk * BRICK + IVec3::new(sx * SUB, sy * SUB, sz * SUB);
-                    obj.get(gv).solid()
+                    obj.get(gv).is_some()
                 }
             };
 

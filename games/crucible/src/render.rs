@@ -519,10 +519,11 @@ impl Draw {
             let mut pass = enc.begin_render_pass(&w::RenderPassDescriptor {
                 label: Some(if sun { "shadow_pass" } else { "world_pass" }),
                 color_attachments: if sun { &[] } else { &[color] },
-                depth_stencil_attachment: Some(depth::attach(
-                    if sun { &self.shadow } else { &self.depth },
-                    if sun { 1.0 } else { depth::FAR },
-                )),
+                depth_stencil_attachment: Some(if sun {
+                    depth::cleared_to(&self.shadow, 1.0)
+                } else {
+                    depth::cleared(&self.depth)
+                }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,

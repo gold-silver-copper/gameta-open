@@ -12,7 +12,7 @@
 //! slabs in `voxmesh::Mesh::outpost_dressing` while all walls, barricades,
 //! windows, cover, and props live in live destructible `voxphys`.
 
-use glam::{Vec2, Vec3, vec2, vec3};
+use glam::{Vec3, vec2, vec3};
 use gunfight_sim::{
     Content, LampKind, World as CombatWorld,
     content::plan::DoorStyle,
