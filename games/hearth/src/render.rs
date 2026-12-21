@@ -35,10 +35,11 @@ impl Draw {
         let module = gpu::wgsl::module(dev, "rain", &[SOURCE]);
         let frame = dev.create_buffer(&w::BufferDescriptor {
             label: None,
-            size: 192,
+            size: 208,
             usage: w::BufferUsages::UNIFORM | w::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let targets = [Some(surface.format().into())];
         let passes = [true, false].map(|sun| {
             let pipe = dev.create_render_pipeline(&w::RenderPipelineDescriptor {
                 label: None,
@@ -70,7 +71,7 @@ impl Draw {
                         module: &module,
                         entry_point: Some("paint"),
                         compilation_options: Default::default(),
-                        targets: &[Some(surface.format().into())],
+                        targets: &targets,
                     })
                 },
                 multiview_mask: None,
@@ -141,7 +142,7 @@ impl Draw {
             [
                 g.rain(),
                 g.lamps as u8 as f32,
-                g.inside() as u8 as f32,
+                g.sheltered() as u8 as f32,
                 if self.surface.format().is_srgb() {
                     2.2
                 } else {
@@ -149,6 +150,13 @@ impl Draw {
                 },
             ],
             eye.forward().extend(g.torch as u8 as f32).to_array(),
+            match g.signal {
+                crate::Signal::Workshop => crate::BENCH,
+                crate::Signal::Carried => eye.pos,
+                crate::Signal::Lit => crate::BEACON,
+            }
+            .extend(1.)
+            .to_array(),
         ]);
         gpu.queue
             .write_buffer(&self.frame, 0, bytemuck::cast_slice(&data));

@@ -5,11 +5,20 @@ mod scene;
 mod sound;
 use glam::{Affine3A, Vec3, vec3};
 use gunfight_sim::{body::rig::Stand, content::people::RigDef};
-use house::{House, Kind};
+use house::House;
 use scene::{Mesh, hill};
 use window::{Button, Capture, Ctx, Input, KeyCode as Key, MouseButton};
 
+const BENCH: Vec3 = vec3(10., 1.05, -1.28);
+const BEACON: Vec3 = vec3(0., 4.08, 2.62);
+#[derive(PartialEq, Debug, Clone, Copy)]
+enum Signal {
+    Workshop,
+    Carried,
+    Lit,
+}
 struct Game {
+    signal: Signal,
     draw: Option<render::Draw>,
     audio: Option<sound::Sound>,
     rig: RigDef,
@@ -59,6 +68,7 @@ impl Game {
         let feet = vec3(0., hill(0., 15.), 15.);
         let eye = view::Eye::looking(feet + Vec3::Y * 1.61, vec3(0., 0.32, -1.));
         Ok(Self {
+            signal: Signal::Workshop,
             draw: None,
             audio: None,
             rig: content.people.rig.clone(),
@@ -85,6 +95,29 @@ impl Game {
     fn inside(&self) -> bool {
         self.feet.x.abs() < 4. && self.feet.z.abs() < 3.
     }
+    fn sheltered(&self) -> bool {
+        self.inside() || (self.feet.x - 10.).abs() < 2. && self.feet.z.abs() < 2.
+    }
+    fn interact(&mut self) {
+        if self.signal == Signal::Workshop && self.eye.pos.distance(BENCH) < 1.8 {
+            self.act("take");
+            self.say("SIGNAL LAMP   /   SET IT IN THE LOFT ABOVE THE FRONT DOOR");
+        } else if self.signal == Signal::Carried && self.eye.pos.distance(BEACON) < 1.8 {
+            self.act("beacon");
+            self.say("THE PASS IS LIT   /   A BELL ANSWERS FROM THE VALLEY");
+            if let Some(s) = &self.audio {
+                s.bell.raise(1.);
+            }
+        } else if self.near_door() {
+            self.act("door");
+        } else if self.host.distance(self.feet) < 2.4 {
+            self.say(match self.signal {
+                Signal::Workshop => "MIRA   /   FIND THE SIGNAL LAMP IN THE WORKSHOP EAST OF HERE",
+                Signal::Carried => "MIRA   /   THE RIGHT STAIRS LEAD UP TO THE LOFT",
+                Signal::Lit => "MIRA   /   THEY CAN FIND THE WAY HOME NOW",
+            });
+        }
+    }
     fn rain(&self) -> f32 {
         0.64 + 0.34 * (self.time * 0.074).sin()
     }
@@ -98,6 +131,12 @@ impl Game {
         if self.notice > 0. {
             return self.message.clone();
         }
+        if self.signal == Signal::Workshop && self.eye.pos.distance(BENCH) < 1.8 {
+            return "E   TAKE SIGNAL LAMP".into();
+        }
+        if self.signal == Signal::Carried && self.eye.pos.distance(BEACON) < 1.8 {
+            return "E   LIGHT THE PASS".into();
+        }
         if self.near_door() {
             return if self.house.open {
                 "E   CLOSE"
@@ -106,17 +145,43 @@ impl Game {
             }
             .into();
         }
+        if self.host.distance(self.feet) < 2.4 {
+            return "E   TALK TO MIRA".into();
+        }
         if self.armed {
             return format!("{} / 6    R   RELOAD", self.rounds);
         }
         if self.time < 7. {
             return "HEARTH    /    THE RIDGE      WASD   WALK     E   DOOR     H   HELP".into();
         }
-        String::new()
+        match self.signal {
+            Signal::Workshop => "FIND THE LAMP   /   EAST WORKSHOP",
+            Signal::Carried => "LIGHT THE PASS   /   HOUSE LOFT",
+            Signal::Lit => "",
+        }
+        .into()
     }
     fn mesh(&self) -> Mesh {
         let mut m = Mesh::default();
         m.house(&self.house);
+        for lamp in [
+            vec3(0., 2.26, 3.48),
+            vec3(1.35, 1.01, 0.),
+            vec3(-1., 4., -1.),
+            vec3(0., -1.98, -1.),
+        ] {
+            m.lamp(lamp, self.lamps);
+        }
+        match self.signal {
+            Signal::Workshop => m.lamp(BENCH, true),
+            Signal::Lit => m.lamp(BEACON, true),
+            Signal::Carried if !self.armed => m.lamp(
+                self.eye.pos + self.eye.rotation() * vec3(-0.36, -0.31, -0.78),
+                true,
+            ),
+            _ => (),
+        }
+
         let mut player = stand(
             self.feet,
             std::f32::consts::FRAC_PI_2 - self.eye.yaw,
@@ -165,6 +230,8 @@ impl Game {
     }
     fn act(&mut self, line: &str) -> bool {
         match line {
+            "take" if self.signal == Signal::Workshop => self.signal = Signal::Carried,
+            "beacon" if self.signal == Signal::Carried => self.signal = Signal::Lit,
             "door" => self.house.door(),
             "coat" => self.coat = !self.coat,
             "lamp" => self.lamps = !self.lamps,
@@ -194,6 +261,7 @@ impl Game {
                 return Err("Invalid change in hearth.save".into());
             }
         }
+        self.signal = next.signal;
         self.house = next.house;
         self.journal = next.journal;
         self.lamps = next.lamps;
@@ -251,8 +319,8 @@ impl window::Game for Game {
         if key(Key::Escape) {
             ctx.exit();
         }
-        if key(Key::KeyE) && self.near_door() {
-            self.act("door");
+        if key(Key::KeyE) {
+            self.interact();
         }
         if key(Key::KeyJ) {
             self.act("coat");
@@ -269,7 +337,7 @@ impl window::Game for Game {
             self.torch = !self.torch;
         }
         if key(Key::KeyT) {
-            self.phase += 1.57;
+            self.phase += std::f32::consts::FRAC_PI_2;
         }
         if key(Key::Digit1) {
             self.armed = !self.armed;
@@ -329,7 +397,7 @@ impl window::Game for Game {
         self.stride += dist * 4.3;
         self.eye.pos = self.feet + Vec3::Y * (1.61 + 0.017 * (self.stride * 2.).sin());
         if let Some(s) = &self.audio {
-            let inside = self.inside();
+            let inside = self.sheltered();
             s.rain
                 .set(gunfight_sim::hearing::rain_bed(self.rain(), !inside));
             if old.sin().signum() != self.stride.sin().signum() {
@@ -347,11 +415,12 @@ impl window::Game for Game {
     }
     fn status(&self) -> String {
         format!(
-            "feet={} door={} rounds={} edits={}",
+            "feet={} door={} rounds={} edits={} signal={:?}",
             self.feet,
             self.house.open,
             self.rounds,
-            self.journal.lines().count()
+            self.journal.lines().count(),
+            self.signal
         )
     }
 }
@@ -376,4 +445,52 @@ fn main() -> Result<(), String> {
         );
     }
     Err("hearth [--script WxH [--preview]]".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stairs_go_both_ways() {
+        let mut g = Game::new().unwrap();
+        for side in [-1., 1.] {
+            g.feet = vec3(side * 3.3, 0., 2.45);
+            for _ in 0..98 {
+                g.walk(-Vec3::Z * 0.05);
+            }
+            assert!((g.feet.y - side * 3.).abs() < 0.01, "{}", g.feet);
+            for _ in 0..98 {
+                g.walk(Vec3::Z * 0.05);
+            }
+            assert!(g.feet.y.abs() < 0.01, "{}", g.feet);
+        }
+    }
+    #[test]
+    fn door_blocks_until_open() {
+        let mut g = Game::new().unwrap();
+        for _ in 0..260 {
+            g.walk(-Vec3::Z * 0.05);
+        }
+        assert!(g.near_door() && !g.inside());
+        g.interact();
+        for _ in 0..40 {
+            g.walk(-Vec3::Z * 0.05);
+        }
+        assert!(g.inside());
+    }
+    #[test]
+    fn changes_replay_on_an_intact_estate() {
+        let mut g = Game::new().unwrap();
+        assert!(!g.act("beacon"));
+        for line in ["door", "coat", "take", "1 1.5 7 0 0 -1", "beacon"] {
+            assert!(g.act(line));
+        }
+        let mut replay = Game::new().unwrap();
+        for s in g.journal.lines() {
+            assert!(replay.act(s));
+        }
+        assert!(replay.coat && replay.house.open);
+        assert_eq!(replay.signal, Signal::Lit);
+        assert_eq!(replay.house.blocks.len(), g.house.blocks.len());
+    }
 }

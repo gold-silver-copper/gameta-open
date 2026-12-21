@@ -9,8 +9,9 @@ pub fn hill(x: f32, z: f32) -> f32 {
     let edge = (x.abs() - 6.).max(z.abs() - 6.).max(0.);
     let roll =
         (x * 0.115).sin() * 1.8 + (z * 0.19).cos() * 1.2 + (x * 0.37 + z * 0.24).sin() * 0.42;
+    let pad = ((x - 9.).abs().max(z.abs()) - 3.5).clamp(0., 1.);
     -0.02
-        + ((edge / 10.).min(1.)) * (roll - z * 0.23)
+        + pad * ((edge / 10.).min(1.)) * (roll - z * 0.23)
         + ((edge - 38.).max(0.))
             * (0.26 + 0.17 * (x * 0.1 + z * 0.06).sin() + 0.14 * (z * 0.13).cos())
 }
@@ -68,7 +69,7 @@ impl Mesh {
         for i in -96..96 {
             for j in -96..96 {
                 let (x, z) = (coord(i), coord(j));
-                if x >= -4. && x < 4. && z >= -3. && z < 3. {
+                if (-4. ..4.).contains(&x) && (-3. ..3.).contains(&z) {
                     continue;
                 }
                 let p = |a, b| {
@@ -86,7 +87,7 @@ impl Mesh {
         for _ in 0..520 {
             let x = rand() * 150. - 75.;
             let z = rand() * 120. - 78.;
-            if x.abs() < 10. && z.abs() < 19. || x.abs() < 3. || (x - 11.).abs() < 4. {
+            if x.abs() < 14. && z.abs() < 19. || x.abs() < 3. || (x - 11.).abs() < 4. {
                 continue;
             }
             m.fir(vec3(x, hill(x, z) - 0.4, z), 4. + rand() * 12.);
@@ -94,7 +95,7 @@ impl Mesh {
         for _ in 0..6500 {
             let x = rand() * 46. - 23.;
             let z = rand() * 36. - 12.;
-            if x.abs() < 5. && z.abs() < 4. || x.abs() < 1.55 || (x - 11.).abs() < 2. {
+            if (-5. ..13.).contains(&x) && z.abs() < 4. || x.abs() < 1.55 || (x - 11.).abs() < 2. {
                 continue;
             }
             let a = vec3(x, hill(x, z) - 0.06, z);
@@ -142,6 +143,13 @@ impl Mesh {
             );
         }
         m.block(vec3(0., 8.69, 0.), vec3(9.55, 0.15, 0.22), 0xa75336);
+        for x in [6.3, 7.6] {
+            for i in -6..=6 {
+                let p = vec3(x, 0.35, i as f32 * 0.4);
+                m.block(p, vec3(0.44, 0.16, 0.29), 0x355939);
+                m.block(p + Vec3::Y * 0.1, vec3(0.21, 0.17, 0.23), 0x718743);
+            }
+        }
         for x in [-5.8, 5.8] {
             for i in 0..10 {
                 let z = 4. + i as f32 * 0.85;
@@ -153,6 +161,19 @@ impl Mesh {
             }
         }
         m
+    }
+    pub fn lamp(&mut self, at: Vec3, lit: bool) {
+        for y in [-0.14, 0.14] {
+            self.block(at + Vec3::Y * y, vec3(0.23, 0.05, 0.23), IRON);
+        }
+        self.block(
+            at,
+            vec3(0.15, 0.26, 0.15),
+            if lit { GOLD } else { 0x694b32 },
+        );
+        for side in [-0.098, 0.098] {
+            self.block(at + Vec3::X * side, vec3(0.018, 0.28, 0.018), IRON);
+        }
     }
     pub fn house(&mut self, h: &House) {
         for b in &h.blocks {

@@ -1,4 +1,4 @@
-struct Frame { clip: mat4x4f, sun:mat4x4f, eye:vec4f, light:vec4f, weather:vec4f, aim:vec4f }
+struct Frame { clip: mat4x4f, sun:mat4x4f, eye:vec4f, light:vec4f, weather:vec4f, aim:vec4f, beacon:vec4f }
 @group(0) @binding(0) var<uniform> f:Frame;
 @group(0) @binding(1) var shade:texture_depth_2d;
 @group(0) @binding(2) var shadow_filter:sampler_comparison;
@@ -37,11 +37,11 @@ fn lantern(v:vec3f,n:vec3f)->vec3f{return vec3f(1.,.48,.14)*(0.28+max(dot(n,norm
  let inside=abs(p.x)<3.95&&abs(p.z)<2.9&&p.y<6.;
  let sky=vec3f(.42,.56,.74)*(.7+.29*n.y)*(.19+.81*daylight)*select(1.,.29,inside);
  let direct=vec3f(1.36,1.01,.71)*max(dot(n,f.light.xyz),0.)*sun*daylight;
- let lamps=(lantern(vec3f(0.,2.25,3.45)-p,n)+lantern(vec3f(1.35,1.33,0.)-p,n)+lantern(vec3f(-1.,4.6,-1.)-p,n)+lantern(vec3f(0.,-1.4,0.)-p,n))*f.weather.y;
+ let lamps=lantern(f.beacon.xyz-p,n)+(lantern(vec3f(0.,2.25,3.45)-p,n)+lantern(vec3f(1.35,1.33,0.)-p,n)+lantern(vec3f(-1.,4.6,-1.)-p,n)+lantern(vec3f(0.,-1.4,0.)-p,n))*f.weather.y;
  let torch=smoothstep(.91,.992,dot(dir,f.aim.xyz))*f.aim.w*11./(1.+dot(d,d)*.36);
  let wet=rain*max(n.y,0.)*select(1.,0.,inside)*pow(1.-abs(dot(n,dir)),4.);
  var rgb=base*sqrt(sky+direct+lamps+vec3f(torch))+haze*wet*.38;
- if v.color.r>.99&&v.color.g>.7 {rgb=mix(vec3f(.27,.16,.09),vec3f(1.,.86,.48),f.weather.y);}
+ if v.color.r>.99&&v.color.g>.7 {rgb=mix(vec3f(.27,.16,.09),vec3f(1.,.86,.48),1.);}
  rgb=mix(rgb,haze,fog);
  if v.color.r==0. && v.color.g==0. && v.color.b==0.{
  let at=dir.xz/max(.09,dir.y+.1);let cloud=noise(at*1.3+vec2f(t*.021,0.))*.62+noise(at*4.)*.27+noise(at*10.)*.11;

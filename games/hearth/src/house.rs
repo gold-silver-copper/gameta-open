@@ -282,6 +282,23 @@ impl House {
                 }
             }
         }
+        // The east workshop is open toward the lane. The bench holds the signal lamp.
+        put(10., -0.08, 0., 4., 0.16, 4., PINE, Fixed);
+        put(10., 1.32, -2., 4., 2.64, 0.16, OAK, Wall);
+        for x in [8., 12.] {
+            put(x, 1.32, 0., 0.16, 2.64, 4., OAK, Wall);
+        }
+        put(10., 2.72, 0., 4.6, 0.2, 4.8, TEAL, Fixed);
+        put(10., 0.44, -1.36, 3.5, 0.88, 0.8, PINE, Fixed);
+        for x in [8.42, 11.58] {
+            put(x, 1.32, 2., 0.84, 2.64, 0.16, OAK, Wall);
+        }
+        // Raised beds, with an aisle straight to the shop.
+        for x in [6.3, 7.6] {
+            for z in [-2., 0., 2.] {
+                put(x, 0.14, z, 0.94, 0.32, 1.8, 0x533628, Fixed);
+            }
+        }
         h
     }
 }
