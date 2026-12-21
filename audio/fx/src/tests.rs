@@ -1806,17 +1806,24 @@ fn the_pumped_recipe_keeps_its_typed_ducker_and_onset_route() {
 // returns and master can mask a misplaced route. No kick audio is patched.
 fn strip_taps(mut s: SongBuilder, strip: crate::desk::Strip, frames: usize) -> (usize, Vec<f32>) {
     use crate::desk::Bus;
-    s.output_pair(strip.fader().pair(), [0, 1]);
-    s.output_pair(strip.send(Bus::Room).unwrap().pair(), [2, 3]);
-    s.output_pair(strip.send(Bus::Echo).unwrap().pair(), [4, 5]);
+    // The desk's master already owns channels 0 and 1. Never sum its
+    // compressed dry bus or its delayed returns into a measurement tap.
+    s.output_pair(strip.fader().pair(), [2, 3]);
+    s.output_pair(strip.send(Bus::Room).unwrap().pair(), [4, 5]);
+    s.output_pair(strip.send(Bus::Echo).unwrap().pair(), [6, 7]);
     let song = s.build().unwrap();
-    (song.latency() as usize, render(&song, frames, 6).unwrap())
+    let out = render(&song, frames, 8).unwrap();
+    let taps = out
+        .chunks_exact(8)
+        .flat_map(|frame| frame[2..].iter().copied())
+        .collect();
+    (song.latency() as usize, taps)
 }
 
 fn assert_taps_scaled(actual: &[f32], reference: &[f32], gain: f32) {
     assert_eq!(actual.len(), reference.len());
     // Bound the whole residual, rather than locking individual DSP samples.
-    // This is below -93 dBFS, and three orders below the retrigger control.
+    // This threshold is four orders below the retrigger control.
     let mut worst = (0, 0.0f32);
     for (i, (a, b)) in actual.iter().zip(reference).enumerate() {
         let error = (a - gain * b).abs();
@@ -1825,7 +1832,7 @@ fn assert_taps_scaled(actual: &[f32], reference: &[f32], gain: f32) {
             worst = (i, error);
         }
     }
-    assert!(worst.1 < 2e-5, "gain {gain}, worst tap residual {worst:?}");
+    assert!(worst.1 < 2e-6, "gain {gain}, worst tap residual {worst:?}");
 }
 
 #[test]
