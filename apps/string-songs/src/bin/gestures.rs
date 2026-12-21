@@ -5,12 +5,18 @@
 //! the numbers `cello-lab` prints.
 //!
 //! ```text
-//! gestures pizzicato [OUT.wav] [--play]
+//! gestures pizzicato|tremolo [OUT.wav] [--play]
 //! ```
 //!
 //! `pizzicato`: three bars a size at 90 bpm. The four open strings, low
 //! to high; eight stopped notes up the three upper strings; then a
 //! stopped note soft and hard, and the lowest open string soft and hard.
+//!
+//! `tremolo`: six bars a size at 170 bpm. The bow shaken on a note of
+//! the third string, a bar soft and a bar loud; on the lowest string
+//! open, a bar; on the top string a fourth up, a bar; then a bar of
+//! written strokes (sixteenths, each bowed the other way) up and down
+//! the third string; and the first note again, drawn plain, to compare.
 
 use std::process::ExitCode;
 
@@ -20,8 +26,6 @@ use instruments::node::{Cello, Drawn, cello};
 use song::{Note, Song, SongBuilder};
 use string_songs::{GRID, finish, seconds, sixteenths, tempo};
 
-/// Thousandths of a beat a minute.
-const MBPM: u32 = 90_000;
 /// A small room: a second of tail.
 const ROOM: Space = Space {
     decay: 1.0,
@@ -29,14 +33,8 @@ const ROOM: Space = Space {
     damp: 0.5,
     ..Space::PLAIN
 };
-/// The sizes in turn, each with its level on the desk (dB): what brings
-/// the four about level with one another.
-const SEATS: [(cello::CelloPreset, f32); 4] = [
-    (cello::VIOLIN, -9.0),
-    (cello::VIOLA, 4.0),
-    (cello::CELLO, -5.0),
-    (cello::BASS, -4.0),
-];
+/// The sizes in turn.
+const SEATS: [cello::CelloPreset; 4] = [cello::VIOLIN, cello::VIOLA, cello::CELLO, cello::BASS];
 
 /// A note of a phrase: the sixteenth it starts on, its length in
 /// sixteenths, its string (lowest 0), how many semitones up that string,
@@ -63,29 +61,81 @@ const PIZZICATO: &[Step] = &[
     (44, 4, 0, 0.0, 1.0),
 ];
 
-/// A phrase: its notes, how many bars a size takes of it, and what each
-/// of its notes is played as.
-type Phrase = (&'static [Step], usize, fn(Drawn) -> Drawn);
+/// Six bars of the bow shaken, of written strokes, and a plain note.
+const TREMOLO: &[Step] = &[
+    (0, 16, 2, 2.0, 0.4),
+    (16, 16, 2, 2.0, 0.9),
+    (32, 16, 0, 0.0, 0.7),
+    (48, 16, 3, 5.0, 0.7),
+    (64, 1, 2, 0.0, 0.7),
+    (65, 1, 2, 2.0, 0.7),
+    (66, 1, 2, 4.0, 0.7),
+    (67, 1, 2, 5.0, 0.7),
+    (68, 1, 2, 7.0, 0.7),
+    (69, 1, 2, 5.0, 0.7),
+    (70, 1, 2, 4.0, 0.7),
+    (71, 1, 2, 2.0, 0.7),
+    (72, 1, 2, 0.0, 0.7),
+    (73, 1, 2, 2.0, 0.7),
+    (74, 1, 2, 4.0, 0.7),
+    (75, 1, 2, 5.0, 0.7),
+    (76, 1, 2, 7.0, 0.7),
+    (77, 1, 2, 5.0, 0.7),
+    (78, 1, 2, 4.0, 0.7),
+    (79, 1, 2, 2.0, 0.7),
+    (80, 12, 2, 2.0, 0.7),
+];
+
+/// A phrase: its notes; how many bars a size takes of it, at how many
+/// thousandths of a beat a minute; what its note of each place in it is
+/// played as; and each size's level on the desk (dB: what brings the
+/// four about level with one another).
+struct Phrase {
+    steps: &'static [Step],
+    bars: usize,
+    mbpm: u32,
+    how: fn(usize, Drawn) -> Drawn,
+    levels: [f32; 4],
+}
 
 /// The phrase called `name`.
 fn phrase(name: &str) -> Option<Phrase> {
     match name {
-        "pizzicato" => Some((PIZZICATO, 3, Drawn::pizzicato)),
+        "pizzicato" => Some(Phrase {
+            steps: PIZZICATO,
+            bars: 3,
+            mbpm: 90_000,
+            how: |_, hit| hit.pizzicato(),
+            levels: [-9.0, 4.0, -5.0, -4.0],
+        }),
+        "tremolo" => Some(Phrase {
+            steps: TREMOLO,
+            bars: 6,
+            mbpm: 170_000,
+            how: |place, hit| if place < 4 { hit.tremolo() } else { hit },
+            levels: [2.0, 10.0, -2.5, 0.0],
+        }),
         _ => None,
     }
 }
 
-/// The phrase on each size in turn, and how many bars that is.
-fn song(name: &str) -> Result<(Song, usize), String> {
-    let (steps, bars, how) = phrase(name).ok_or_else(|| format!("{name}: pizzicato"))?;
-    let mut s = SongBuilder::new(tempo(MBPM)?);
+/// The phrase on each size in turn, and how long that is (seconds).
+fn song(name: &str) -> Result<(Song, f64), String> {
+    let Phrase {
+        steps,
+        bars,
+        mbpm,
+        how,
+        levels,
+    } = phrase(name).ok_or_else(|| format!("{name}: pizzicato or tremolo"))?;
+    let mut s = SongBuilder::new(tempo(mbpm)?);
     // (A master that presses nothing: what is soft stays soft.)
     let plain = MasterSettings {
         ratio: 1.0,
         ..MasterSettings::BAND
     };
     let desk = Desk::with_master(&mut s, ROOM, plain);
-    for (k, (preset, level)) in SEATS.into_iter().enumerate() {
+    for (k, (preset, level)) in SEATS.into_iter().zip(levels).enumerate() {
         let player = s.add(Cello::new(preset).seed(11 + 12 * k as u32));
         let track = Track {
             level,
@@ -93,16 +143,16 @@ fn song(name: &str) -> Result<(Song, usize), String> {
             ..Track::PLAIN
         };
         desk.track(&mut s, player.pair(), track);
-        for &(step, len, string, up, loud) in steps {
+        for (place, &(step, len, string, up, loud)) in steps.iter().enumerate() {
             let at = sixteenths(k * bars * GRID + step);
             let accent = if loud >= 1.0 { 1.0 } else { 0.0 };
             let pitch = preset.size.midi(usize::from(string)) + up;
-            let hit = how(Drawn::at(pitch).on(string).accent(accent));
+            let hit = how(place, Drawn::at(pitch).on(string).accent(accent));
             s.note(player, Note::new(at, sixteenths(len), hit).velocity(loud));
         }
     }
     let song = s.build().map_err(|e| format!("{e:?}"))?;
-    Ok((song, SEATS.len() * bars))
+    Ok((song, seconds(SEATS.len() * bars, mbpm)))
 }
 
 fn main() -> ExitCode {
@@ -116,8 +166,7 @@ fn main() -> ExitCode {
         .get(1)
         .cloned()
         .unwrap_or_else(|| format!("{name}.wav"));
-    let done = song(name)
-        .and_then(|(song, bars)| finish(&song, seconds(bars, MBPM), out.as_ref(), listen));
+    let done = song(name).and_then(|(song, length)| finish(&song, length, out.as_ref(), listen));
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

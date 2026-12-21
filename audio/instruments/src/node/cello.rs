@@ -20,8 +20,12 @@
 //! **Hit (`Cello`):** a [`Drawn`]: a pitch (MIDI), whether it is slurred
 //! on from the note before, tone weight (`0.3..=2.5`, 1 plain), attack
 //! bite (`0..=2`), vibrato (`0..=2`), optional forced string (`0..=3`),
-//! and what the bow hand does ([`Stroke`]: the bow drawn, or a finger
-//! plucking, [`Drawn::pizzicato`]). A plucked note has no warning of its
+//! and what the bow hand does ([`Stroke`]: the bow drawn, a finger
+//! plucking, [`Drawn::pizzicato`], or the bow shaken at its tip for as
+//! long as the note is held, [`Drawn::tremolo`]: the arm's own tremolo,
+//! thirteen strokes a second and fewer on low notes; a tremolo written
+//! stroke by stroke is a row of short notes, each bowed the other way to
+//! the last as every note is). A plucked note has no warning of its
 //! start, so its string is free a little after it: the time a finger
 //! takes to draw it aside and let go ([`Pizzicato::time`]: a period and a
 //! half of the instrument's lowest string, 8 ms on a violin, 36 ms on a
@@ -44,6 +48,7 @@ use super::{Listed, Outs, gain};
 use crate::{Family as Group, Kind as Role};
 use dsp::cello::{
     Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, Pizzicato, STOPS, STRINGS, Size, Stop, Stroke,
+    Tremolo,
 };
 use dsp::{Resampler, Restore};
 use song::{
@@ -145,7 +150,7 @@ pub struct Drawn {
     pub vibrato: f32,
     /// Optional forced string index (0 = lowest .. 3 = highest).
     pub string: Option<u8>,
-    /// What the bow hand does: draws the bow, or plucks.
+    /// What the bow hand does: draws the bow, plucks, or shakes the bow.
     pub how: Stroke,
 }
 
@@ -168,6 +173,15 @@ impl Drawn {
     pub const fn pizzicato(self) -> Drawn {
         Drawn {
             how: Stroke::Plucked,
+            ..self
+        }
+    }
+
+    /// The bow shaken at its tip for as long as the note is held: the
+    /// arm's own tremolo.
+    pub const fn tremolo(self) -> Drawn {
+        Drawn {
+            how: Stroke::Shaken,
             ..self
         }
     }
@@ -281,6 +295,7 @@ impl Listed for Cello {
             ("pressed", d.tone(1.5)),
             ("vibrato", d.vibrato(1.0)),
             ("pizzicato", d.pizzicato()),
+            ("tremolo", d.tremolo()),
         ]
     }
 
@@ -293,7 +308,7 @@ impl Listed for Cello {
     }
 
     fn legato(&self, hit: &Drawn) -> bool {
-        hit.slur && hit.how != Stroke::Plucked
+        hit.slur && hit.how == Stroke::Drawn
     }
 
     fn string(&self, hit: &Drawn) -> Option<i32> {
@@ -363,6 +378,8 @@ pub struct CelloNode {
     /// A pizzicato under way, and how long since its finger touched the
     /// string (seconds).
     pluck: Option<(Pizzicato, f32)>,
+    /// The arm's tremolo under way, and how long it has gone on (seconds).
+    shake: Option<(Tremolo, f32)>,
     vib_phase: f32,
     expr_pitch: f32,
     expr_gain: f32,
@@ -399,6 +416,7 @@ impl CelloNode {
             active_slot: [0; STRINGS],
             active: None,
             pluck: None,
+            shake: None,
             vib_phase: 0.0,
             expr_pitch: 0.0,
             expr_gain: 1.0,
@@ -422,6 +440,7 @@ impl CelloNode {
         self.active_slot = [0; STRINGS];
         self.active = None;
         self.pluck = None;
+        self.shake = None;
         self.vib_phase = 0.0;
         self.expr_pitch = 0.0;
         self.expr_gain = 1.0;
@@ -464,8 +483,11 @@ impl CelloNode {
         let string = self.preset.string_of(hit.pitch, hit.string);
         let was_held = self.active.is_some();
         let plucked = hit.how == Stroke::Plucked;
-        let slurred = hit.slur && was_held && !plucked;
-        if !slurred && !plucked {
+        let slurred = hit.slur && was_held && hit.how == Stroke::Drawn;
+        // (An arm that is shaking the bow goes on shaking it for another
+        // shaken note: that is no new stroke.)
+        let shaking = hit.how == Stroke::Shaken && self.shake.is_some();
+        if !slurred && !plucked && !shaking {
             self.bow_dir = -self.bow_dir;
         }
         // Lift fingers on other strings; leave their strings ringing freely
@@ -540,6 +562,14 @@ impl CelloNode {
             let loud = 20.0 * (0.28 + 0.72 * vel).log10() + 3.0 * hit.accent.clamp(0.0, 2.0);
             let sounding = if stopped { 2f32.powf(-(pitch_now - open) / 12.0) } else { 1.0 };
             self.pluck = Some((Pizzicato::of(size, string, sounding, loud, Pizzicato::time(size)), 0.0));
+        }
+        // (A shaken bow comes down near its tip, where it is in the air;
+        // on the string already, it is shaken where it is.)
+        if !shaking {
+            self.shake = (hit.how == Stroke::Shaken).then(|| (Tremolo::of(dsp::hz(pitch_now)), held_secs));
+            if self.shake.is_some() && self.bow_force == 0.0 {
+                self.bow_along = Tremolo::along(size);
+            }
         }
         self.active = Some(ActiveNote {
             owner,
@@ -637,10 +667,20 @@ impl CelloNode {
         if self.active.is_none() && self.bow_force < 1e-4 {
             self.bow_force = 0.0;
             self.bow_speed = 0.0;
+            self.shake = None;
         }
         self.bow_place += (target_place - self.bow_place) * alpha(place_tau);
         self.bow_angle += (target_angle - self.bow_angle) * alpha(angle_tau);
-        self.bow_along = (self.bow_along + self.bow_speed * dt).clamp(how.ends, how.hair - how.ends);
+        // The arm's tremolo: the bow goes back and forth at the speed it
+        // would be drawn at, for as long as it is on the string.
+        let speed = match self.shake {
+            Some((shake, t)) => {
+                self.shake = Some((shake, t + dt));
+                self.bow_speed * shake.way(t)
+            }
+            None => self.bow_speed,
+        };
+        self.bow_along = (self.bow_along + speed * dt).clamp(how.ends, how.hair - how.ends);
 
         // Smooth left-hand fingers.
         let mut hand = Hand::OFF;
@@ -669,7 +709,7 @@ impl CelloNode {
         }
 
         let bow = Bow {
-            speed: self.bow_speed,
+            speed,
             force: self.bow_force.max(0.0),
             place: self.bow_place,
             angle: self.bow_angle,

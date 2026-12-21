@@ -14,7 +14,8 @@
 //! ask), `--tuning` (how far from its note each semitone of each string
 //! sounds), `--scale` (a player's scale after one rehearsal), `--weights`,
 //! `--attacks`, `--spectrum`, `--pizz` (every string plucked, open and
-//! stopped). `--rows` prints every start of `--start`;
+//! stopped), `--trem` (the bow shaken, and a row of quick written
+//! strokes). `--rows` prints every start of `--start`;
 //! `--seed N,M,..` is other instruments of the same size, each in turn.
 //!
 //! `--with` tries a player's figure at other values (`plain`, `place`,
@@ -31,7 +32,7 @@
 
 use std::process::ExitCode;
 
-use dsp::cello::{Ask, Bow, Cellist, Cello, Hand, Pizzicato, STRINGS, Size, Stop, one_slip, player};
+use dsp::cello::{Ask, Bow, Cellist, Cello, Hand, Pizzicato, STRINGS, Size, Stop, Stroke, Tremolo, one_slip, player};
 
 const RATE: f32 = 88_200.0;
 
@@ -775,6 +776,143 @@ fn pizz(b: &Bench, lab: &Lab) {
     }
 }
 
+/// A tremolo on the bench: the bow shaken on `string` stopped `up`
+/// semitones for `strokes` strokes, at a plain stroke's speed, weight and
+/// place. What a microphone hears, the string's pull on the bridge,
+/// whether it slid under the hair and where on the hair it was (m), a
+/// sample each; and the tremolo.
+struct Shaken {
+    heard: Vec<f32>,
+    pull: Vec<f32>,
+    slips: Vec<bool>,
+    along: Vec<f32>,
+    shake: Tremolo,
+}
+
+/// A plain stroke's bow on `string` stopped `up` semitones.
+fn plain(b: &Bench, string: usize, up: f32) -> Bow {
+    let (v, beta) = (0.25 * b.fast, 0.105 * b.far);
+    let w = 1.1 * b.heavy() * b.z(string) * v * 2f32.powf(-up / 12.0) / beta;
+    b.bow(string as f32, w, v, beta)
+}
+
+fn shaken(b: &Bench, string: usize, up: f32, strokes: usize) -> Shaken {
+    let hz = b.hz(string, up);
+    let shake = Tremolo::of(hz);
+    let bow = plain(b, string, up);
+    let mut cello = b.cello();
+    let hand = stopped(&cello, string, hz);
+    let n = (strokes as f32 * shake.stroke * RATE) as usize;
+    let mut take = Shaken { heard: Vec::with_capacity(n), pull: Vec::with_capacity(n), slips: Vec::with_capacity(n), along: Vec::with_capacity(n), shake };
+    let mut along = Tremolo::along(&b.size);
+    for i in 0..n {
+        let t = i as f32 / RATE;
+        // (The bow comes up to its speed in 30 ms, its weight on from
+        // the first.)
+        let speed = bow.speed * (t / 0.03).min(1.0) * shake.way(t);
+        along += speed / RATE;
+        take.heard.push(cello.run(&Bow { speed, along, ..bow }, &hand)[0]);
+        let (_, slip, pull) = cello.felt(string);
+        take.pull.push(pull);
+        take.slips.push(slip != 0.0);
+        take.along.push(along);
+    }
+    take
+}
+
+fn trem(b: &Bench) {
+    const STROKES: usize = 25;
+    println!("15. Tremolo: the bow shaken near its tip at a plain stroke's speed and weight, the lowest and the highest string, open and a fourth up, {STROKES} strokes each (strokes a second, and periods of the note a stroke; the most hair a stroke uses, cm, and where on the hair it stays, as shares of it; how many strokes are well bowed over their second half: lettings-go a period within 0.35 of one; what is heard about a turn, its quietest 10 ms against the loudest 10 ms of the stroke after, dB, the median; cents; its level against a plain long note's, dB)");
+    println!("   string       a second  periods  hair cm  on the hair   well bowed  dip dB  cents  on plain dB");
+    let mut all = 0;
+    for string in [0, STRINGS - 1] {
+        for up in [0.0f32, 5.0] {
+            let hz = b.hz(string, up);
+            let take = shaken(b, string, up, STROKES);
+            let per = take.shake.stroke * RATE;
+            let at = |strokes: f32| (strokes * per) as usize;
+            let range = |x: &[f32]| x.iter().fold((f32::MAX, f32::MIN), |m, v| (m.0.min(*v), m.1.max(*v)));
+            let used = (0..STROKES).filter_map(|k| take.along.get(at(k as f32)..at(k as f32 + 1.0))).map(|c| range(c).1 - range(c).0).fold(0.0f32, f32::max);
+            let (lo, hi) = range(&take.along);
+            let got = pitch(take.pull.get(at(2.0)..).unwrap_or(&[]), hz);
+            let well = (0..STROKES)
+                .filter(|k| take.slips.get(at(*k as f32 + 0.5)..at(*k as f32 + 1.0)).is_some_and(|s| (slips_a_period(s, got) - 1.0).abs() < 0.35))
+                .count();
+            all += well;
+            let (over, hop) = ((0.01 * RATE) as usize, 0.0005 * RATE);
+            let env = envelope(&take.heard, over);
+            // (The 10 ms that start in a span of the tremolo, in strokes.)
+            let within = |from: f32, to: f32| env.get((at(from) as f32 / hop) as usize..(at(to) as f32 / hop) as usize).unwrap_or(&[]);
+            let mut dips: Vec<f32> = (2..STROKES)
+                .map(|j| {
+                    let quiet = within(j as f32 - 0.5, j as f32 + 0.5).iter().copied().fold(f32::MAX, f32::min);
+                    let loud = within(j as f32, j as f32 + 1.0).iter().copied().fold(1e-30f32, f32::max);
+                    20.0 * (quiet / loud).log10()
+                })
+                .collect();
+            dips.sort_by(f32::total_cmp);
+            let dip = dips.get(dips.len() / 2).copied().unwrap_or(f32::NAN);
+            let mut cello = b.cello();
+            let long = stroke(&mut cello, string, hz, plain(b, string, up), 1.0);
+            let level = rms(take.heard.get(at(2.0)..).unwrap_or(&[])) / rms(tail(&left(&long.heard), 0.5)).max(1e-30);
+            println!(
+                "   {string} +{up:.0} ({hz:6.1})  {:7.1}  {:7.1}  {:7.1}  {:.2} to {:.2}  {well:4} of {STROKES}  {dip:6.1}  {:+5.1}  {:+6.1}",
+                1.0 / take.shake.stroke,
+                take.shake.stroke * hz,
+                100.0 * used,
+                lo / b.size.player.hair,
+                hi / b.size.player.hair,
+                cents(got, hz),
+                20.0 * level.log10(),
+            );
+        }
+    }
+    println!("   of {} strokes, {all} well bowed over their second half", 4 * STROKES);
+    // Written strokes: a player's sixteenths at 170 beats a minute, up
+    // and down the third string, each bowed the other way.
+    let step = 60.0 / 170.0 / 4.0;
+    let asks: Vec<Ask> = [0.0f32, 2.0, 4.0, 5.0, 7.0, 5.0, 4.0, 2.0]
+        .iter()
+        .cycle()
+        .take(32)
+        .enumerate()
+        .map(|(i, up)| Ask { string: Some(2), ..Ask::new(0.3 + step * i as f64, step, b.size.midi(2) + up) })
+        .collect();
+    let mut cellist = Cellist::of(&b.size, RATE, b.seed, &asks);
+    let n = (cellist.ends() * f64::from(RATE)) as usize;
+    let (mut slips, mut speeds) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    for _ in 0..n {
+        cellist.run();
+        slips.push(cellist.cello().felt(2).1 != 0.0);
+        speeds.push(cellist.bow().speed);
+    }
+    let at = |a: &Ask, share: f64| ((a.at + share * a.len) * f64::from(RATE)) as usize;
+    let well = asks.iter().filter(|a| slips.get(at(a, 0.5)..at(a, 1.0)).is_some_and(|s| (slips_a_period(s, dsp::hz(a.pitch)) - 1.0).abs() < 0.35)).count();
+    let ways: Vec<f32> = asks.iter().map(|a| speeds.get(at(a, 0.6)).copied().unwrap_or(0.0)).collect();
+    let turned = ways.iter().zip(ways.iter().skip(1)).filter(|(a, c)| *a * *c < 0.0).count();
+    println!("   written strokes (a player's sixteenths at 170 a minute, {:.0} ms each, up and down the third string): {well} of {} well bowed over their second half; the bow turned between {turned} of {}", 1000.0 * step, asks.len(), asks.len() - 1);
+    // The arm's own, as a player plays it: a note of a second and a half.
+    for string in [0, STRINGS - 1] {
+        let ask = Ask { how: Stroke::Shaken, string: Some(string as u8), ..Ask::new(0.3, 1.5, b.size.midi(string)) };
+        let mut cellist = Cellist::of(&b.size, RATE, b.seed, &[ask]);
+        let (mut turns, mut was, mut least) = (0, 0.0f32, f32::MAX);
+        for i in 0..(1.8 * RATE) as usize {
+            cellist.run();
+            let (bow, t) = (cellist.bow(), i as f32 / RATE);
+            if bow.speed * was < 0.0 {
+                turns += 1;
+            }
+            if bow.speed != 0.0 {
+                was = bow.speed;
+            }
+            if (0.3..1.75).contains(&t) {
+                least = least.min(bow.force);
+            }
+        }
+        println!("   a player's shaken note of 1.5 s on string {string}: the bow turns {turns} times ({:.1} strokes a second); its weight is never under {least:.2} N from the note's start to 50 ms before its end", (turns + 1) as f32 / 1.5);
+    }
+}
+
 fn bridge(b: &Bench) {
     println!("3. The bridge under the second string: how readily it moves (mm/s a newton)");
     let cello = b.cello();
@@ -884,7 +1022,7 @@ fn main() -> ExitCode {
         only: after("--only").and_then(|a| a.parse().ok()),
         draws: after("--draws").and_then(|a| a.parse().ok()),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--pizz", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--pizz", "--trem", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
@@ -944,6 +1082,7 @@ fn main() -> ExitCode {
                         "--tuning" => tuning(&b, &lab),
                         "--settle" => settle(&b, &lab),
                         "--pizz" => pizz(&b, &lab),
+                        "--trem" => trem(&b),
                         _ => laws(&b),
                     }
                 }

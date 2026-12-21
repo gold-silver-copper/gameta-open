@@ -7,7 +7,7 @@
 //! --laws --seed 1,2,4`, run 50480405913).
 
 use super::*;
-use crate::cello::{Ask, Bow, Cellist, Cello, Finger, Hand, Pizzicato, STRINGS, Size, Stop, Stroke, one_slip, player};
+use crate::cello::{Ask, Bow, Cellist, Cello, Finger, Hand, Pizzicato, STRINGS, Size, Stop, Stroke, Tremolo, one_slip, player};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
@@ -658,6 +658,102 @@ fn a_player_plucks_on_the_beat_with_the_bow_off_the_strings(of: &Of) {
     }
 }
 
+/// A note a player shakes (the arm's own tremolo, [`Stroke::Shaken`]):
+/// the bow goes back and forth as many times as the tremolo says
+/// (thirteen strokes a second, fewer where six periods of the note take
+/// longer), its weight on the string from the note's start until it
+/// lifts at the end; the string sounds its note; and what is heard never
+/// falls silent between strokes. Nothing allocates while it is played.
+/// (The lowest string open, and the highest a fourth up.)
+fn a_shaken_bow_goes_back_and_forth_with_its_weight_on_the_string(of: &Of) {
+    let size = &of.size;
+    for (string, up) in [(0usize, 0.0f32), (3, 5.0)] {
+        let pitch_asked = size.midi(string) + up;
+        let hz = crate::hz(pitch_asked);
+        let shake = Tremolo::of(hz);
+        assert!((shake.stroke - (1.0f32 / 13.0).max(6.0 / hz)).abs() < 1e-6, "{hz} Hz: a stroke of {} s", shake.stroke);
+        for k in 0..6 {
+            let stroke = k as f32 * shake.stroke;
+            assert_eq!(shake.way(stroke + 0.5 * shake.stroke), if k % 2 == 0 { 1.0 } else { -1.0 }, "stroke {k}");
+            assert!(shake.way(stroke + shake.stroke).abs() < 1e-3, "the turn after stroke {k}");
+        }
+        let (at, len) = (0.3f64, 1.5f64);
+        let ask = Ask {
+            how: Stroke::Shaken,
+            string: Some(string as u8),
+            ..Ask::new(at, len, pitch_asked)
+        };
+        let strokes = Tremolo::lasting(hz, len as f32).strokes(len as f32);
+        assert!((strokes as f32 / len as f32 - 1.0 / shake.stroke).abs() <= 0.5, "{strokes} strokes in {len} s");
+        for seed in SEEDS {
+            let what = format!("seed {seed}, string {string} +{up}");
+            let mut cellist = Cellist::of(size, R, seed, &[ask]);
+            let frames = ((at + len + 0.2) * f64::from(R)) as usize;
+            let mut bows = Vec::with_capacity(frames);
+            let mut heard = Vec::with_capacity(frames);
+            let mut pull = Vec::with_capacity(frames);
+            let before = assert_no_alloc::violation_count();
+            assert_no_alloc::assert_no_alloc(|| {
+                for _ in 0..frames {
+                    heard.push(cellist.run()[0]);
+                    bows.push((cellist.bow().speed, cellist.bow().force));
+                    pull.push(cellist.cello().felt(string).2);
+                }
+            });
+            assert_eq!(assert_no_alloc::violation_count(), before, "{what}: it allocated");
+            assert!(heard.iter().all(|v| v.is_finite()), "{what}: not finite");
+            let i = |s: f64| ((at + s) * f64::from(R)) as usize;
+            let (mut turns, mut was) = (0, 0.0f32);
+            for (speed, _) in &bows[i(0.0)..i(len)] {
+                turns += usize::from(speed * was < 0.0);
+                if *speed != 0.0 {
+                    was = *speed;
+                }
+            }
+            assert_eq!(turns, strokes - 1, "{what}: the bow turned {turns} times in {strokes} strokes");
+            let least = bows[i(0.0)..i(len - 0.05)].iter().fold(f32::MAX, |m, b| m.min(b.1));
+            assert!(least > 0.0, "{what}: the bow left the string ({least} N)");
+            let got = pitch(&pull[i(0.5)..i(1.3)], hz);
+            assert!(cents(got, hz).abs() < 40.0, "{what}: {got} Hz for {hz}");
+            let span = (0.02 * R) as usize;
+            let levels: Vec<f32> = heard[i(0.4)..i(len - 0.1)].chunks(span).filter(|c| c.len() == span).map(rms).collect();
+            let mean = levels.iter().sum::<f32>() / levels.len() as f32;
+            let least = levels.iter().copied().fold(f32::MAX, f32::min);
+            assert!(mean > 1e-6 && least > 0.02 * mean, "{what}: it fell silent ({least} of {mean})");
+        }
+    }
+}
+
+/// A row of short notes is bowed each the other way to the last, the bow
+/// staying on the string between them: which is what a written tremolo
+/// is. (Eight notes of 90 ms up the third string.)
+fn a_row_of_short_notes_is_bowed_each_the_other_way(of: &Of) {
+    let size = &of.size;
+    let asks: Vec<Ask> = (0..8)
+        .map(|i| Ask {
+            string: Some(2),
+            ..Ask::new(0.3 + 0.09 * f64::from(i), 0.09, size.midi(2) + (i % 4) as f32)
+        })
+        .collect();
+    for seed in SEEDS {
+        let mut cellist = Cellist::of(size, R, seed, &asks);
+        let frames = (cellist.ends() * f64::from(R)) as usize;
+        let bows: Vec<(f32, f32)> = (0..frames)
+            .map(|_| {
+                cellist.run();
+                (cellist.bow().speed, cellist.bow().force)
+            })
+            .collect();
+        let middle = |a: &Ask| bows[((a.at + 0.6 * a.len) * f64::from(R)) as usize].0;
+        for (a, b) in asks.iter().zip(&asks[1..]) {
+            assert!(middle(a) * middle(b) < 0.0, "seed {seed}: {} and {} bowed the same way", a.pitch, b.pitch);
+        }
+        let from = (0.3 * R) as usize;
+        let to = ((0.3 + 0.09 * 8.0 - 0.05) * R) as usize;
+        assert!(bows[from..to].iter().all(|b| b.1 > 0.0), "seed {seed}: the bow left the string");
+    }
+}
+
 /// Every law, on every size: a module a size, a test a law.
 macro_rules! family {
     ($($name:ident: $of:expr, [$($law:ident),* $(,)?];)*) => {
@@ -684,6 +780,8 @@ macro_rules! laws {
                 a_plucked_string_sounds_its_note_and_nothing_pushes_it_once_it_is_let_go,
                 a_stopped_string_plucked_dies_sooner_than_the_open_one,
                 a_player_plucks_on_the_beat_with_the_bow_off_the_strings,
+                a_shaken_bow_goes_back_and_forth_with_its_weight_on_the_string,
+                a_row_of_short_notes_is_bowed_each_the_other_way,
             ];)*
         }
     };

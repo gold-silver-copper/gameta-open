@@ -40,6 +40,12 @@ pub enum Stroke {
     /// (pizzicato, [`Pizzicato`]). The note then lasts as long as the
     /// string rings under its stopping finger, whatever is written.
     Plucked,
+    /// The bow shaken: small quick strokes back and forth near its tip
+    /// for as long as the note lasts, its weight on the string
+    /// throughout (the arm's own tremolo, [`Tremolo`]). A tremolo written
+    /// stroke by stroke needs no word: it is a row of short notes, and
+    /// each is bowed the other way to the last as any note is.
+    Shaken,
 }
 
 /// Where a finger plucks: this share of the string's whole length from
@@ -127,6 +133,72 @@ impl Pizzicato {
             speed: self.speed * swell * swell,
             firm: firm.clamp(0.0, 1.0),
         }
+    }
+}
+
+/// How many strokes a second an arm shakes a bow by itself, and the
+/// fewest periods of its note a stroke lasts (a string takes its time to
+/// speak: a double bass's tremolo is slower). What share of a stroke the
+/// bow spends turning; and where on the hair it is shaken: this share of
+/// the hair from the frog (near the tip, where a bow is lightest).
+const SHAKES: f32 = 13.0;
+const SPEAKS: f32 = 6.0;
+const TURNS: f32 = 0.4;
+const TIP: f32 = 0.8;
+
+/// The arm's own tremolo: the bow going back and forth, each stroke this
+/// long (seconds). Only the bow's speed is its: the weight stays on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tremolo {
+    pub stroke: f32,
+}
+
+impl Tremolo {
+    /// On a note of `hz`, for as long as it lasts.
+    pub fn of(hz: f32) -> Tremolo {
+        Tremolo {
+            stroke: (1.0 / SHAKES).max(SPEAKS / hz.max(20.0)),
+        }
+    }
+
+    /// On a note of `hz` known to last `len` seconds: a whole number of
+    /// strokes (two at least), the last ending as the note does.
+    pub fn lasting(hz: f32, len: f32) -> Tremolo {
+        let strokes = (len / Tremolo::of(hz).stroke).round().max(2.0);
+        Tremolo {
+            stroke: len.max(1e-3) / strokes,
+        }
+    }
+
+    /// How many strokes there are in `len` seconds of it.
+    pub fn strokes(&self, len: f32) -> usize {
+        (len / self.stroke).round().max(1.0) as usize
+    }
+
+    /// How long the bow takes to turn (seconds).
+    pub fn turn(&self) -> f32 {
+        TURNS * self.stroke
+    }
+
+    /// Where on the hair of an instrument of `size` it is played (m from
+    /// the frog).
+    pub fn along(size: &Size) -> f32 {
+        TIP * size.player.hair
+    }
+
+    /// Which way the bow goes `t` seconds in and how fast, as a share of
+    /// the stroke's speed: 1 the way it set off, -1 the other, through 0
+    /// at each turn (every [`Tremolo::stroke`] seconds), turning as a
+    /// hand does (no jerk at either end).
+    pub fn way(&self, t: f32) -> f32 {
+        let turn = (t / self.stroke).round();
+        if turn < 1.0 {
+            return 1.0;
+        }
+        let s = ((t - turn * self.stroke) / self.turn() + 0.5).clamp(0.0, 1.0);
+        let eased = s * s * s * (10.0 + s * (6.0 * s - 15.0));
+        let before = if turn as u32 % 2 == 1 { 1.0 } else { -1.0 };
+        before * (1.0 - 2.0 * eased)
     }
 }
 
@@ -625,8 +697,10 @@ impl Cellist {
             // plucked note is no stroke of the bow: it is by itself, and
             // the bow goes the way it would have gone.)
             let plucked = ask.how == Stroke::Plucked;
+            // (A shaken note is by itself too: its strokes are its own.)
+            let shaken = (ask.how == Stroke::Shaken).then(|| Tremolo::lasting(crate::hz(ask.pitch), ask.len as f32));
             let mut n = 1;
-            while !plucked && asks.get(i + n).is_some_and(|a| a.slur && a.how != Stroke::Plucked) {
+            while ask.how == Stroke::Drawn && asks.get(i + n).is_some_and(|a| a.slur && a.how == Stroke::Drawn) {
                 n += 1;
             }
             let stroke = asks.get(i..i + n).unwrap_or(&[]);
@@ -649,7 +723,10 @@ impl Cellist {
             // What the stroke would spend of the bow, and what it has: the
             // bow is slowed (and brought nearer the bridge, to be as loud)
             // where it would run out, and steered toward its middle.
-            let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * a.len as f32).sum();
+            // (A shaken bow spends a stroke of its tremolo, and comes back.)
+            let lasts = |a: &Ask| shaken.map_or(a.len, |t| f64::from(t.stroke));
+            let spends = |a: &Ask| lasts(a) as f32;
+            let spend: f32 = (stroke.iter().zip(&wants)).map(|(a, w)| w.0 * spends(a)).sum();
             let room = if way > 0.0 { how.hair - how.ends - along } else { along - how.ends };
             let middle = (0.5 * how.hair - along) * way / (0.5 * how.hair);
             let steer = (1.0 + 0.35 * middle).clamp(0.7, 1.4);
@@ -694,8 +771,12 @@ impl Cellist {
                         // gathers speed again, its weight on throughout.)
                         let rise = (how.rise * f64::from(z * near / sounding))
                             .max(0.03)
-                            .min((0.7 * a.len).max(1e-4));
-                        let before = asks.get((i + k).wrapping_sub(1)).map_or(a.len, |b| b.len);
+                            .min((0.7 * lasts(a)).max(1e-4));
+                        // (After a shaken note: its last stroke.)
+                        let before = asks.get((i + k).wrapping_sub(1)).map_or(a.len, |b| match b.how {
+                            Stroke::Shaken => f64::from(Tremolo::lasting(crate::hz(b.pitch), b.len as f32).stroke),
+                            _ => b.len,
+                        });
                         let lead = rise.min(0.25 * before);
                         speed.key(on - lead, 0.0, lead);
                         speed.key(on, way * v, rise);
@@ -709,7 +790,18 @@ impl Cellist {
                     speed.key(on - 0.02, way * v, 0.05);
                     force.key(on - 0.02, press, 0.05);
                 }
-                if !plucked {
+                if let Some(shake) = shaken {
+                    // The arm's own tremolo: at the end of each stroke the
+                    // bow turns and goes the other way as fast, its weight
+                    // on the string as it was. (It ends where it began, a
+                    // stroke more or less.)
+                    let turn = f64::from(shake.turn());
+                    for j in 1..shake.strokes(a.len as f32) {
+                        way = -way;
+                        speed.key(on + j as f64 * f64::from(shake.stroke) - 0.5 * turn, way * v, turn);
+                    }
+                    place.key(on - 0.05, near * size.length, 0.12);
+                } else if !plucked {
                     place.key(on - 0.05, near * size.length, 0.12);
                     t_bow += way * v * a.len as f32;
                 }

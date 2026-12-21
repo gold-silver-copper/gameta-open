@@ -33,7 +33,7 @@ pub mod size;
 pub mod string;
 
 pub use body::{Body, EARS, STRINGS};
-pub use player::{Ask, Cellist, Ear, Lies, Pizzicato, Stroke};
+pub use player::{Ask, Cellist, Ear, Lies, Pizzicato, Stroke, Tremolo};
 pub use size::{Playing, Size, Wood};
 pub use string::{STOPS, Stop, Strung};
 use string::{Hair, Pull, Str};
