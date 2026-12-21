@@ -368,13 +368,21 @@ fn reach_counts_chopped_lengths_from_the_borrowed_slice_and_clips_at_both_ends()
     let r = reel(2 * BEAT);
     let two = Reach::Slices(NonZeroU32::new(2).unwrap());
     let all = Reach::Slices(NonZeroU32::MAX);
-    for (slice, reach, reverse, end) in [
-        (1, Reach::Onward, false, 8),
-        (1, Reach::Onward, true, 5),
-        (1, Reach::Span, false, 5),
-        (1, two, true, 5),
-        (1, all, true, 6),  // ground runs out first
-        (0, all, false, 8), // reel runs out first
+    // Borrowed slice 1 starts at 2; successive lengths are 1, 2, 1.
+    // A fixed two-slice read ends at 5 even as a hold grows past it.
+    for (slice, reach, steps, reverse, end) in [
+        (1, Reach::Onward, 2, false, 8),
+        (1, Reach::Onward, 2, true, 5),
+        (1, Reach::Span, 1, false, 3),
+        (1, Reach::Span, 1, true, 3),
+        (1, Reach::Span, 3, false, 6),
+        (1, Reach::Span, 3, true, 6),
+        (1, two, 1, false, 5),
+        (1, two, 1, true, 5),
+        (1, two, 3, false, 5),
+        (1, two, 3, true, 5),
+        (1, all, 2, true, 6),  // ground runs out first
+        (0, all, 2, false, 8), // reel runs out first
     ] {
         let mut s = SongBuilder::new(map());
         let strokes = (0..8).map(|i| (TapeBeat::sixteenths(i), i));
@@ -387,7 +395,7 @@ fn reach_counts_chopped_lengths_from_the_borrowed_slice_and_clips_at_both_ends()
         let mut p = m
             .straight(&ground, reach)
             .unwrap()
-            .hold(0, 2)
+            .hold(0, steps)
             .unwrap()
             .take(0, slice)
             .unwrap();
@@ -395,8 +403,14 @@ fn reach_counts_chopped_lengths_from_the_borrowed_slice_and_clips_at_both_ends()
             p = p.reverse(0).unwrap();
         }
         m.write(&mut s, Beat::ZERO, sixteenths(1), &p).unwrap();
-        let first = &m.heard()[0];
-        assert_eq!(first.steps, 2);
+        let heard = m.heard();
+        // The last play always reads the final slice, even after a long
+        // fixed read elsewhere on the ground. Forward Onward alone runs on.
+        if reach != Reach::Onward {
+            assert_eq!(heard.last().unwrap().cut.span(), ground[3].span);
+        }
+        let first = &heard[0];
+        assert_eq!(first.steps, steps);
         assert_eq!(first.label, ground[slice].label);
         assert_eq!(first.cut.span().from(), ground[slice].span.from());
         assert_eq!(first.cut.span().to(), TapeFrame((end * STEP) as u64));
