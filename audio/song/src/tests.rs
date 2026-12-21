@@ -1541,6 +1541,96 @@ fn r1_f_sine_triangle_and_saw_start_at_the_middle_rising_and_a_square_high() {
     assert!(s.build().is_err(), "a phase that is no number");
 }
 
+#[test]
+fn lfo_triggers_are_independent_of_changes_and_restatements() {
+    // Half a cycle per beat up to -1/4, then one. A primitive of that rate:
+    let turns = |t: f64| t.min(-0.25) * 0.5 + (t + 0.25).max(0.0);
+    let periods = [
+        (b(-3, 4), Beat::whole(2)),
+        (b(-1, 2), Beat::whole(2)),
+        (b(-1, 4), Beat::whole(1)),
+        (Beat::ZERO, Beat::whole(1)),
+    ];
+    let free = Lfo::new(Wave::Sine, periods).phase(0.75);
+    // Trigger before the map, on just one restatement, and between entries.
+    let marked = free
+        .clone()
+        .retrigger(b(1, 8))
+        .retrigger(b(-5, 4))
+        .retrigger(b(-1, 2))
+        .retrigger(b(1, 8));
+    let cases: [(Lfo, &[f64]); 5] = [
+        (free.clone(), &[]),
+        (free.restart(), &[-0.25]),
+        (marked.clone(), &[-1.25, -0.5, 0.125]),
+        (marked.clone().restart(), &[-1.25, -0.5, -0.25, 0.125]),
+        (
+            marked.restart().retrigger(b(-1, 4)),
+            &[-1.25, -0.5, -0.25, 0.125],
+        ),
+    ];
+    for rate in [44_100, 48_000] {
+        let start = Beat::whole(-1);
+        let hold = Tempo::hold(120_000).unwrap();
+        let ramp = Tempo::ramp(60_000, 120_000).unwrap();
+        for first in [hold, ramp] {
+            let map = TempoMap::anchored(
+                rate,
+                (start, SongFrame(0)),
+                &[(start, first), (Beat::ZERO, hold)],
+            )
+            .unwrap();
+            for (lfo, resets) in &cases {
+                let osc = source::compile_osc(&map, lfo).unwrap();
+                // Seek backwards through every frame, including fractional beat
+                // boundaries on either side of beat zero.
+                for f in (0..u64::from(rate)).rev() {
+                    let seconds = f as f64 / f64::from(rate);
+                    // The ramp starts at one beat/s and gains one beat/s per beat.
+                    let t = if first == hold {
+                        seconds * 2.0 - 1.0
+                    } else if seconds < std::f64::consts::LN_2 {
+                        seconds.exp_m1() - 1.0
+                    } else {
+                        2.0 * (seconds - std::f64::consts::LN_2)
+                    };
+                    let anchor = resets.iter().copied().rfind(|&at| at <= t).unwrap_or(0.0);
+                    let expected = -(std::f64::consts::TAU * (turns(t) - turns(anchor))).cos();
+                    assert!(
+                        (osc.at(f) - expected).abs() < 1e-8,
+                        "{first:?} {rate} {t} {resets:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_phase_rounded_up_to_one_does_not_move_a_square_edge() {
+    // At 3/2 the phase is zero, but (.5 - .8) + .3 is -2^-54. Its
+    // Euclidean remainder rounds to 1. Adding that to the float just below
+    // half a cycle would round to 1.5 and flip the square one frame early.
+    let map = TempoMap::anchored(
+        2_000,
+        origin(),
+        &[
+            (Beat::ZERO, Tempo::hold(179_999_999).unwrap()),
+            (b(3, 2), Tempo::hold(1).unwrap()),
+        ],
+    )
+    .unwrap();
+    let lfo = Lfo::new(Wave::Square, [(Beat::ZERO, Beat::whole(1))])
+        .restart()
+        .retrigger(b(4, 5));
+    let osc = source::compile_osc(&map, &lfo.clone().phase(0.3)).unwrap();
+    // The tempo change falls 1/179999999 frame after frame 1; half a
+    // cycle later is that same fraction of a frame after 60_000_001.
+    assert!(osc.at(60_000_001) > 0.0 && osc.at(60_000_002) < 0.0);
+    let near = source::compile_osc(&map, &lfo.phase(1.0 - f64::EPSILON / 2.0)).unwrap();
+    assert!(near.at(0) < 0.0);
+}
+
 // Slice 1b review round 2: each test failed at f380e6cf7.
 
 #[test]
