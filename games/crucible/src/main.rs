@@ -362,6 +362,7 @@ impl Game {
             && let Some(breach) = couple_vehicle_with_voxphys(
                 &mut self.xpbd,
                 self.vehicle.focus_body(),
+                self.vehicle.bodies(),
                 vframe,
                 &self.sector,
                 &mut self.combat,

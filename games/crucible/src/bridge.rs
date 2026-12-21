@@ -368,6 +368,7 @@ pub struct BreachEvent {
 pub fn couple_vehicle_with_voxphys(
     sim: &mut Sim,
     focus_body: BodyId,
+    vehicle_bodies: &[BodyId],
     vehicle_frame: (DVec3, DQuat),
     sector: &SectorFrame,
     combat: &mut CombatWorld,
@@ -437,12 +438,35 @@ pub fn couple_vehicle_with_voxphys(
         return None;
     }
 
-    // Clamp reaction impulse against vehicle momentum so dual-solver coupling never injects energy!
+    // Strictly energy-dissipative soft-body impact coupling:
+    // distribute masonry drag across the front chassis nodes using each node's real
+    // XPBD mass at its own center of mass, with Δv strictly bounded below 30% of each
+    // node's forward velocity so dual-solver coupling can never reverse the vehicle or
+    // inject kinetic energy while naturally compressing front crumple-zone beams.
     let vel_dir = vel / speed;
-    let eff_mass = 680.0f64;
-    let brick_drag = ((total_carved as f64) * 3.8).min(eff_mass * speed * 0.42);
-    let impulse = -vel_dir * brick_drag + DVec3::Y * (brick_drag * 0.08);
-    let _ = sim.apply_impulse(focus_body, impulse, hit_world);
+    let nose_world = pos_w + fwd_w * 1.45;
+    let severity = ((total_carved as f64) / 280.0).clamp(0.05, 1.0);
+    let mut impulses: Vec<(BodyId, DVec3, DVec3)> = Vec::new();
+    for &bid in vehicle_bodies {
+        let Some(b) = sim.body(bid) else { continue };
+        let m = b.mass();
+        if !m.is_finite() || m <= 0.0 {
+            continue;
+        }
+        let v_fwd = b.velocity.dot(vel_dir);
+        if v_fwd <= 0.5 {
+            continue;
+        }
+        // Front nodes near the bumper absorb stronger deceleration than rear nodes,
+        // causing realistic plastic compression in the front crumple tubes.
+        let dist_nose = b.position.distance(nose_world);
+        let front_weight = (1.0 - (dist_nose / 3.2)).clamp(0.18, 1.0);
+        let dv = (v_fwd * 0.28 * severity * front_weight).min(v_fwd * 0.30);
+        impulses.push((bid, -vel_dir * (m * dv), b.position));
+    }
+    for (bid, imp, at) in impulses {
+        let _ = sim.apply_impulse(bid, imp, at);
+    }
 
     Some(BreachEvent {
         world_pos: hit_world,
