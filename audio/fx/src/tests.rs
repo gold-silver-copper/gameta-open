@@ -1798,6 +1798,175 @@ fn the_pumped_recipe_keeps_its_typed_ducker_and_onset_route() {
     assert_eq!(onsets[0].to as usize, index(duck.id()));
 }
 
+// Measure both sides of the strip and its two post-fader sends, before the
+// returns and master can mask a misplaced route. No kick audio is patched.
+fn strip_taps(mut s: SongBuilder, strip: crate::desk::Strip, frames: usize) -> (usize, Vec<f32>) {
+    use crate::desk::Bus;
+    s.output_pair(strip.fader().pair(), [0, 1]);
+    s.output_pair(strip.send(Bus::Room).unwrap().pair(), [2, 3]);
+    s.output_pair(strip.send(Bus::Echo).unwrap().pair(), [4, 5]);
+    let song = s.build().unwrap();
+    (song.latency() as usize, render(&song, frames, 6).unwrap())
+}
+
+fn assert_taps_scaled(actual: &[f32], reference: &[f32], gain: f32) {
+    assert_eq!(actual.len(), reference.len());
+    for (i, (a, b)) in actual.iter().zip(reference).enumerate() {
+        assert!(
+            (a - gain * b).abs() < 2e-6,
+            "tap sample {i}: {a} vs {gain} * {b}"
+        );
+    }
+}
+
+#[test]
+fn a_unity_insert_and_its_gain_reach_each_tap_exactly_once() {
+    use crate::desk::{Desk, Space, Track};
+    let print = |insert: Option<f32>| {
+        let mut s = SongBuilder::new(map());
+        let source = s.add(Hiss);
+        let desk = Desk::new(&mut s, Space::default());
+        let track = Track {
+            level: -3.0,
+            pan: 0.25,
+            room: Some(-8.0),
+            echo: Some(-12.0),
+            ..Track::LOW
+        };
+        let strip = if let Some(db) = insert {
+            let gain = s.add(Utility::new());
+            s.bind(gain, Utility::GAIN, Curve::constant(db));
+            desk.strip(
+                &mut s,
+                source.pair(),
+                track,
+                Some((gain.pair(), gain.pair())),
+            )
+        } else {
+            desk.track(&mut s, source.pair(), track)
+        };
+        strip_taps(s, strip, 128 * Q).1
+    };
+    let plain = print(None);
+    for channel in 0..6 {
+        assert!(
+            plain
+                .iter()
+                .skip(channel)
+                .step_by(6)
+                .any(|v| v.abs() > 0.01)
+        );
+    }
+    assert_taps_scaled(&print(Some(0.0)), &plain, 1.0);
+    // A bypass around a unity insert, or a send before it, can otherwise
+    // agree with the plain strip. Attenuate the same insert to expose it.
+    assert_taps_scaled(&print(Some(-12.0)), &plain, 10f32.powf(-12.0 / 20.0));
+}
+
+#[test]
+fn the_desk_pump_matches_condition_first_wiring_and_erases_rejected_hits() {
+    use crate::desk::{Desk, Pump, Space, Track};
+    const FIRST: i64 = 2_017;
+    const SECOND: i64 = FIRST + 2_880;
+    let print = |manual: bool, first: bool, second: Option<f32>| {
+        let mut s = SongBuilder::new(map());
+        let kick = s.add(Tone {
+            hz: 45.0,
+            always: false,
+        });
+        for (i, (at, hit)) in [(FIRST, first.then_some(1.0)), (SECOND, second)]
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(hit) = hit {
+                s.note(
+                    kick,
+                    Note::new(frames(at), frames(70), Hit(hit)).id(NoteId(i as u32)),
+                );
+            }
+        }
+        let source = s.add(Hiss);
+        let desk = Desk::new(&mut s, Space::default());
+        let track = Track {
+            room: Some(-8.0),
+            echo: Some(-12.0),
+            ..Track::LOW
+        };
+        let accepts = |hit: &Hit| hit.0 > 0.5;
+        let strip = if manual {
+            // Reference topology and allocation order of the old desk:
+            // Width, Ducker, then the plain fader and sends.
+            let width = s.add(Width::new());
+            s.bind(width, Width::CROSSOVER, Curve::constant(track.crossover));
+            s.bind(width, Width::LOW, Curve::constant(0.0));
+            s.bind(width, Width::WIDTH, Curve::constant(track.width));
+            let wide = s.chain(source.pair(), width);
+            let duck = s.add(Ducker::new());
+            s.bind(duck, Ducker::DEPTH, Curve::constant(0.6));
+            s.bind(duck, Ducker::RELEASE, Curve::constant(0.12));
+            s.onsets(kick, duck, accepts);
+            let pressed = s.chain(wide, duck);
+            desk.track(
+                &mut s,
+                pressed,
+                Track {
+                    low_mono: false,
+                    width: 1.0,
+                    ..track
+                },
+            )
+        } else {
+            desk.pumped(
+                &mut s,
+                source.pair(),
+                track,
+                Pump {
+                    by: kick,
+                    when: accepts,
+                    depth: 0.6,
+                    release: 0.12,
+                },
+            )
+        };
+        strip_taps(s, strip, 16_384)
+    };
+
+    let (late, untouched) = print(false, false, None);
+    let at = |frame: i64| (frame as usize + late) * 6;
+    let (single, retrigger) = (print(false, true, None).1, print(false, true, Some(0.51)).1);
+    for (first, second) in [
+        (false, None),
+        (false, Some(0.5)),
+        (true, None),
+        (true, Some(0.5)),
+        (true, Some(0.51)),
+    ] {
+        let (actual_late, actual) = print(false, first, second);
+        let (reference_late, reference) = print(true, first, second);
+        assert_eq!((actual_late, reference_late), (late, late));
+        assert_taps_scaled(&actual, &reference, 1.0);
+        if second == Some(0.5) {
+            assert_taps_scaled(&actual, if first { &single } else { &untouched }, 1.0);
+        }
+    }
+    assert_taps_scaled(&single[..at(FIRST)], &untouched[..at(FIRST)], 1.0);
+    assert_taps_scaled(&retrigger[..at(SECOND)], &single[..at(SECOND)], 1.0);
+    let fall = 1.0 - dsp::coef(RATE as f32, 0.12);
+    for (audio, onset) in [(&single, FIRST), (&retrigger, SECOND)] {
+        for offset in [0, 127, 1_440, 2_880, 5_760] {
+            let i = at(onset + offset);
+            let gain = 1.0 - 0.6 * fall.powi(offset as i32);
+            assert_taps_scaled(&audio[i..i + 6], &untouched[i..i + 6], gain);
+        }
+    }
+    assert!(
+        retrigger[at(SECOND)..at(SECOND + 80)]
+            .iter()
+            .zip(&single[at(SECOND)..at(SECOND + 80)])
+            .any(|(a, b)| (a - b).abs() > 0.02)
+    );
+}
+
 /// C1. An effect muted in a dry song (it sits on a cycle) drives nothing:
 /// a modulation edge from it into a mix stage's gain is gone with it, so the
 /// dry song is the dry song of the same graph without that edge.
