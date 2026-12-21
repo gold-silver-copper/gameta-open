@@ -24,6 +24,95 @@ pub const PIGMENT_SMOKE: u32 = 0xcfd5d8;
 pub const PIGMENT_TRACER: u32 = 0xffbb52;
 pub const PIGMENT_FLASH: u32 = 0xffe488;
 
+/// Per-vertex binding to up to 3 nearest live XPBD chassis nodes recorded at
+/// `Vehicle::spawn` time so `Look::Skinned` body panels deform smoothly with
+/// BeamNG crumple zones without drifting from the vehicle frame.
+#[derive(Clone, Copy)]
+struct SkinVert {
+    nodes: [usize; 3],
+    weights: [f32; 3],
+    local: [Vec3; 3],
+}
+
+#[derive(Clone)]
+struct SkinnedEntry {
+    look_index: usize,
+    verts: Vec<SkinVert>,
+}
+
+/// Precomputed rest-pose skin bindings for all `Look::Skinned` panels on a vehicle.
+#[derive(Clone, Default)]
+pub struct VehicleSkins {
+    entries: Vec<SkinnedEntry>,
+}
+
+impl VehicleSkins {
+    /// Must be called immediately after `Vehicle::spawn` (while nodes sit at the
+    /// exact spawn coordinates used to place `Look::Skinned` meshes).
+    pub fn bind(vehicle: &Vehicle, sim: &Sim) -> Self {
+        let mut entries = Vec::new();
+        for (look_index, look) in vehicle.looks().iter().enumerate() {
+            let Look::Skinned { nodes, mesh } = look else {
+                continue;
+            };
+            let rest: Vec<(Vec3, Quat)> = nodes
+                .iter()
+                .map(|&nid| {
+                    sim.body(nid).map_or((Vec3::ZERO, Quat::IDENTITY), |b| {
+                        (b.position.as_vec3(), b.rotation.as_quat())
+                    })
+                })
+                .collect();
+            if rest.is_empty() {
+                continue;
+            }
+            let mut verts = Vec::with_capacity(mesh.vertices.len());
+            for v in &mesh.vertices {
+                // Pick the 3 nearest chassis nodes at spawn and bind in each node's local frame
+                let mut ranked: Vec<(usize, f32)> = rest
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &(rp, _))| (i, v.p.distance_squared(rp)))
+                    .collect();
+                ranked.sort_by(|a, b| a.1.total_cmp(&b.1));
+                let mut n_idx = [0usize; 3];
+                let mut w_raw = [0.0f32; 3];
+                let mut local = [Vec3::ZERO; 3];
+                let mut w_sum = 0.0f32;
+                for (slot, ((ni_out, w_out), loc_out)) in n_idx
+                    .iter_mut()
+                    .zip(w_raw.iter_mut())
+                    .zip(local.iter_mut())
+                    .enumerate()
+                {
+                    if let Some(&(ni, d2)) = ranked.get(slot)
+                        && let Some(&(rp, rr)) = rest.get(ni)
+                    {
+                        let w = 1.0 / (d2 + 0.04);
+                        *ni_out = ni;
+                        *w_out = w;
+                        *loc_out = rr.inverse() * (v.p - rp);
+                        w_sum += w;
+                    }
+                }
+                let inv = if w_sum > 1e-6 { 1.0 / w_sum } else { 1.0 };
+                let [w0, w1, w2] = w_raw;
+                verts.push(SkinVert {
+                    nodes: n_idx,
+                    weights: [w0 * inv, w1 * inv, w2 * inv],
+                    local,
+                });
+            }
+            entries.push(SkinnedEntry { look_index, verts });
+        }
+        Self { entries }
+    }
+
+    fn entry(&self, look_index: usize) -> Option<&SkinnedEntry> {
+        self.entries.iter().find(|e| e.look_index == look_index)
+    }
+}
+
 #[derive(Default)]
 pub struct Mesh(pub Vec<[f32; 4]>);
 
@@ -444,7 +533,13 @@ impl Mesh {
     }
 
     /// Render the live soft-body deforming `vehicles::Vehicle` directly from `xpbd::Sim`!
-    pub fn vehicle(&mut self, vehicle: &Vehicle, sim: &Sim, hide_rider: bool) {
+    pub fn vehicle(
+        &mut self,
+        vehicle: &Vehicle,
+        skins: &VehicleSkins,
+        sim: &Sim,
+        hide_rider: bool,
+    ) {
         let body_frame = |id| -> Option<VehFrame> {
             let b = sim.body(id)?;
             Some(VehFrame {
@@ -453,7 +548,7 @@ impl Mesh {
             })
         };
 
-        for look in vehicle.looks() {
+        for (look_idx, look) in vehicle.looks().iter().enumerate() {
             match look {
                 Look::Rigid { body, mesh } => {
                     let Some(b) = sim.body(*body) else { continue };
@@ -462,20 +557,34 @@ impl Mesh {
                     self.emit_painted_mesh(mesh, |_, v| at + rot * v.p);
                 }
                 Look::Skinned { nodes, mesh } => {
-                    // Skin each panel vertex smoothly to its nearest live chassis node displacement
-                    let mut pts = Vec::with_capacity(nodes.len());
-                    for &nid in nodes {
-                        if let Some(b) = sim.body(nid) {
-                            pts.push((b.position.as_vec3(), b.rotation.as_quat()));
+                    let Some(binding) = skins.entry(look_idx) else {
+                        continue;
+                    };
+                    let live: Vec<Option<(Vec3, Quat)>> = nodes
+                        .iter()
+                        .map(|&nid| {
+                            sim.body(nid)
+                                .map(|b| (b.position.as_vec3(), b.rotation.as_quat()))
+                        })
+                        .collect();
+                    self.emit_painted_mesh(mesh, |idx, v| {
+                        let Some(sv) = binding.verts.get(idx) else {
+                            return v.p;
+                        };
+                        let mut acc = Vec3::ZERO;
+                        let mut w_tot = 0.0f32;
+                        for ((&ni, &w), &loc) in
+                            sv.nodes.iter().zip(sv.weights.iter()).zip(sv.local.iter())
+                        {
+                            if w > 0.0
+                                && let Some(Some((lp, lr))) = live.get(ni)
+                            {
+                                acc += (*lp + *lr * loc) * w;
+                                w_tot += w;
+                            }
                         }
-                    }
-                    if let Some(&(at, rot)) = pts.first() {
-                        // Compute centroid of live nodes for smooth panel riding
-                        let sum: Vec3 = pts.iter().map(|(p, _)| *p).sum();
-                        let center = sum / pts.len() as f32;
-                        let _ = at;
-                        self.emit_painted_mesh(mesh, |_, v| center + rot * (v.p - center));
-                    }
+                        if w_tot > 1e-5 { acc / w_tot } else { v.p }
+                    });
                 }
                 Look::Rods {
                     beams,

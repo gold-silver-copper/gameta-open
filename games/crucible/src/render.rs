@@ -359,7 +359,12 @@ impl Draw {
         let mut dyn_opaque = Mesh::default();
         let mut dyn_trans = Mesh::default();
         dyn_opaque.voxphys_scene(&mut dyn_trans, &g.combat, &g.sector, false);
-        dyn_opaque.vehicle(&g.vehicle, &g.xpbd, g.in_vehicle && g.cockpit_view);
+        dyn_opaque.vehicle(
+            &g.vehicle,
+            &g.vehicle_skins,
+            &g.xpbd,
+            g.in_vehicle && g.cockpit_view,
+        );
         dyn_opaque.combatants(&mut dyn_trans, &g.combat, &g.sector, !g.in_vehicle);
         // Heavy armored steel bunker CRT kiosk housing behind the live textured screen
         dyn_opaque.block(g.crt_pos, vec3(1.98, 1.54, 0.42), 0x363c3a);
@@ -543,6 +548,12 @@ fn draw_overlay(p: &mut Paint, g: &Game, snap: &PdaSnapshot, w: f32, h: f32) {
     let amber = rgb(0xf2b84b);
     let green = rgb(0x88ef8e);
 
+    if g.pda_open {
+        // Ruggedized dark tactical tablet backing so `engine/tui` renders at full contrast
+        let pad = Rect::new(30.0, 38.0, (w - 60.0).max(260.0), (h - 76.0).max(200.0));
+        p.rect(pad, rgb(0x050b07).with_alpha(0.95));
+        p.outline(pad, 2.0, rgb(0x4e8c58).with_alpha(0.92));
+    }
     if !g.in_vehicle && !g.pda_open {
         p.disc((cx, cy), 1.8, rgb(0xfff1c4).with_alpha(0.7));
     }

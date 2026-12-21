@@ -18,13 +18,14 @@ use audio::AudioHub;
 use bridge::{MilsimSolid, RadioNet, SectorFrame, TerrainField, couple_vehicle_with_voxphys};
 use glam::{DVec3, Vec2, Vec3, vec3};
 use gunfight_sim::{
-    World as CombatWorld,
+    Event as CombatEvent, World as CombatWorld,
     intent::{Act, Intent as CombatIntent, Pace, Stance as CombatStance},
 };
 use pda::PdaSnapshot;
 use std::sync::Arc;
 use surf::body::{Body as SurfBody, Convars, Intent as SurfIntent, metres, units};
 use vehicles::{Controls, Kind as VehicleKind, Vehicle};
+use voxmesh::VehicleSkins;
 use voxphys::Owner;
 use voxphys_matter::scene::world_box;
 use window::{Button, Capture, Ctx, Input, KeyCode as Key, MouseButton};
@@ -43,6 +44,7 @@ pub struct Game {
     pub combat: CombatWorld,
     pub xpbd: Sim,
     pub vehicle: Vehicle,
+    pub vehicle_skins: VehicleSkins,
     pub surf: SurfBody,
     pub convars: Convars,
     pub in_vehicle: bool,
@@ -56,6 +58,7 @@ pub struct Game {
     pub vox_version: u64,
     pub broken_beams: usize,
     pub total_voxels_breached: usize,
+    pub shots_fired: usize,
     pub radio_net: RadioNet,
     pub crt_pos: Vec3,
     pub rpm_history: Vec<u64>,
@@ -117,12 +120,13 @@ impl Game {
             1,
         )
         .map_err(|e| format!("vehicle spawn: {e:?}"))?;
+        let vehicle_skins = VehicleSkins::bind(&vehicle, &xpbd);
         vehicle.place(&mut xpbd, &terrain, (spawn_x, spawn_z), 0.0);
         vehicle.in_gear(&xpbd);
 
         // Let suspension settle cleanly for 0.25 s on the road
         for _ in 0..75 {
-            vehicle.drive(&mut xpbd, &terrain, &Controls::default(), VEH_DT);
+            let _ = vehicle.drive(&mut xpbd, &terrain, &Controls::default(), VEH_DT);
             let _ = xpbd.step(VEH_DT, Some(&terrain));
         }
 
@@ -147,6 +151,7 @@ impl Game {
             combat,
             xpbd,
             vehicle,
+            vehicle_skins,
             surf,
             convars,
             in_vehicle: true,
@@ -160,6 +165,7 @@ impl Game {
             vox_version: 1,
             broken_beams: 0,
             total_voxels_breached: 0,
+            shots_fired: 0,
             radio_net: RadioNet::iron_valley(),
             crt_pos: vec3(crt_x, crt_y, crt_z),
             rpm_history: vec![12; 32],
@@ -332,7 +338,8 @@ impl Game {
                 0.0
             });
         for _ in 0..VEH_SUBSTEPS {
-            self.vehicle
+            let _ = self
+                .vehicle
                 .drive(&mut self.xpbd, &self.terrain, &self.veh_controls, VEH_DT);
             let _ = self.xpbd.step(VEH_DT, Some(&self.terrain));
             let snapped = self.vehicle.telemetry().broken;
@@ -366,7 +373,9 @@ impl Game {
                 a.crash((breach.impact_speed as f32 / 14.0).clamp(0.3, 1.0));
             }
             self.log(format!(
-                "BREACH: {} VOXPHYS BRICKS SHATTERED @ {:.0} KM/H!",
+                "BREACH ({:.0},{:.0}): {} VOXPHYS BRICKS SHATTERED @ {:.0} KM/H!",
+                breach.world_pos.x,
+                breach.world_pos.z,
                 breach.voxels_crushed,
                 breach.impact_speed * 3.6
             ));
@@ -434,7 +443,16 @@ impl Game {
 
         let rounds_before = self.combat.rounds.len();
         self.combat.step();
-        if self.combat.rounds.len() > rounds_before && trigger && !self.in_vehicle {
+        let shot_events = self
+            .combat
+            .events
+            .iter()
+            .filter(
+                |e| matches!(e, CombatEvent::Shot { by, .. } if Some(*by) == self.combat.player),
+            )
+            .count();
+        if (shot_events > 0 || self.combat.rounds.len() > rounds_before) && !self.in_vehicle {
+            self.shots_fired += shot_events.max(1);
             self.muzzle_flash = 1.0;
             self.recoil_kick = (self.recoil_kick + 0.45).min(1.4);
         }
@@ -619,7 +637,7 @@ impl window::Game for Game {
         let p = self.player_world_pos();
         let tel = self.vehicle.telemetry();
         format!(
-            "pos=[{:.1},{:.1},{:.1}] in_veh={} speed={:.1}kmh rpm={:.0} beams={} breached={} pda={} rounds={}",
+            "pos=[{:.1},{:.1},{:.1}] in_veh={} speed={:.1}kmh rpm={:.0} beams={} breached={} shots={} pda={} rounds={}",
             p.x,
             p.y,
             p.z,
@@ -628,6 +646,7 @@ impl window::Game for Game {
             tel.rpm,
             self.broken_beams,
             self.total_voxels_breached,
+            self.shots_fired,
             self.pda_open,
             self.combat.rounds.len()
         )
@@ -674,7 +693,7 @@ mod tests {
             lean: 0.0,
             start: true,
         };
-        for _ in 0..240 {
+        for _ in 0..320 {
             g.step_world(SurfIntent::default(), false);
         }
         let after_z = g.vehicle_pos().z;
@@ -682,8 +701,26 @@ mod tests {
             after_z < start_z - 25.0,
             "300 Hz xpbd buggy must accelerate north down the alpine road (start_z={start_z:.1}, after_z={after_z:.1})"
         );
+        assert!(
+            g.total_voxels_breached > 0,
+            "300 Hz xpbd buggy must breach voxphys compound masonry on impact"
+        );
 
-        // 2. Dismount into CS:S `engine/surf` movement driving `gunfight-sim` (`external_motion = true`)
+        // 2. Verify soft-body VehicleSkins stay co-located with the moved chassis (zero spawn drift)
+        let mut veh_mesh = voxmesh::Mesh::default();
+        veh_mesh.vehicle(&g.vehicle, &g.vehicle_skins, &g.xpbd, false);
+        let vp = g.vehicle_pos().as_vec3();
+        let max_dist = veh_mesh
+            .0
+            .iter()
+            .map(|v| vec3(v[0], v[1], v[2]).distance(vp))
+            .fold(0.0f32, f32::max);
+        assert!(
+            max_dist < 6.5,
+            "skinned vehicle body panels must stay within 6.5m of live chassis (max_dist={max_dist:.2})"
+        );
+
+        // 3. Dismount into CS:S `engine/surf` movement driving `gunfight-sim` (`external_motion = true`)
         g.toggle_vehicle_mount();
         assert!(!g.in_vehicle);
         let p0 = g.player_world_pos();
@@ -701,17 +738,15 @@ mod tests {
             "CS:S surf movement must carry dismounted player forward (p0={p0}, p1={p1})"
         );
 
-        // 3. Fire real `gunfight-sim` weapon on foot
-        let mut saw_round = false;
+        // 4. Fire real `gunfight-sim` weapon on foot
         for _ in 0..15 {
             g.step_world(SurfIntent::default(), true);
-            if !g.combat.rounds.is_empty() {
-                saw_round = true;
+            if g.shots_fired > 0 {
                 break;
             }
         }
         assert!(
-            saw_round,
+            g.shots_fired > 0,
             "dismounted player must fire real gunfight-sim ballistic rounds"
         );
     }
