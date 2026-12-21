@@ -1813,8 +1813,10 @@ fn strip_taps(mut s: SongBuilder, strip: crate::desk::Strip, frames: usize) -> (
     s.output_pair(strip.send(Bus::Echo).unwrap().pair(), [6, 7]);
     let song = s.build().unwrap();
     let out = render(&song, frames, 8).unwrap();
-    let taps = out
-        .chunks_exact(8)
+    let (frames, tail) = out.as_chunks::<8>();
+    assert!(tail.is_empty());
+    let taps = frames
+        .iter()
         .flat_map(|frame| frame[2..].iter().copied())
         .collect();
     (song.latency() as usize, taps)
