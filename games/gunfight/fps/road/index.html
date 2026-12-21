@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Ten Days Out — Gunfight FPS</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#111;font-family:Georgia,serif;color:#efe6cf}
+canvas{position:fixed;inset:0;width:100%;height:100%}#hud{pointer-events:none}
+#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(#2a2620ee,#0d0c0bf5);padding:2em;box-sizing:border-box;text-align:center;overflow:auto}
+h1{font-size:3em;letter-spacing:.15em;margin:.2em;color:#e8c37a;font-weight:normal}h2{font-weight:normal;color:#e8c37a}
+p{max-width:44em;line-height:1.4}.log p{color:#d9b9a0}.st{background:#0006;padding:.6em 1em;margin:.6em;border-left:3px solid #c9a24a;text-align:left;max-width:50em}
+button{font:inherit;background:#3b3226;color:#efe6cf;border:1px solid #c9a24a;padding:.7em 1.2em;margin:.4em;cursor:pointer;max-width:22em;text-align:left;vertical-align:top}
+button:hover{background:#5a4a33}.opts{display:flex;flex-wrap:wrap;justify-content:center}a{color:#e8c37a}.help{font-size:.85em;color:#aaa}
+</style></head><body>
+<canvas id="gl"></canvas><canvas id="hud"></canvas><div id="ov"></div>
+<script src="sim.js"></script><script src="render.js"></script><script src="game.js"></script>
+</body></html>

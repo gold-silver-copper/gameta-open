@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>BREACH — Gunfight FPS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#120f10;overflow:hidden;color:#efe3c8;font:15px ui-monospace,Menlo,Consolas,monospace}
+#game{display:block;width:100vw;height:100vh;image-rendering:pixelated;cursor:crosshair}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;
+ background:radial-gradient(ellipse at 50% 40%,rgba(60,30,20,.55),rgba(8,6,8,.92));padding:20px}
+h1{font-size:72px;letter-spacing:14px;margin:0;color:#f2c46a;text-shadow:0 4px 0 #5a2c16,0 0 30px rgba(255,140,40,.4)}
+h1.red{color:#ff5a40}h1.gold{color:#ffd77a}.sub{max-width:640px;opacity:.9}.keys{max-width:760px;opacity:.75;line-height:1.6}.stats{font-size:18px}
+button{font:bold 18px ui-monospace,monospace;letter-spacing:3px;padding:12px 26px;margin:8px;background:#c9772f;color:#170c06;border:0;border-bottom:4px solid #6c3a13;cursor:pointer}
+button:hover{background:#f09a44}a{color:#e8b870}
+</style></head>
+<body><canvas id="game"></canvas><div id="menu"></div>
+<script src="core.js"></script><script src="client.js"></script>
+</body></html>

@@ -1,0 +1,143 @@
+<!doctype html> <meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width, initial-scale=1"
+/>
+<title>Gunfight — First Person Jam</title>
+<style>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    padding: 5vh 5vw;
+    background: #101312;
+    color: #eceadd;
+    font: 14px monospace;
+  }
+  header,
+  footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 1em;
+    flex-wrap: wrap;
+  }
+  header {
+    border-top: 2px solid;
+    padding-top: 14px;
+    letter-spacing: 0.13em;
+  }
+  h1 {
+    font: 1000 italic 11vw/0.85 sans-serif;
+    letter-spacing: -0.08em;
+    margin: 0.24em 0;
+  }
+  nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  a {
+    background: var(--ink);
+    color: #131616;
+    display: flex;
+    flex-direction: column;
+    text-decoration: none;
+    transition: transform 0.16s;
+  }
+  a:hover,
+  a:focus {
+    transform: translateY(-7px);
+    outline: 2px solid ivory;
+  }
+  strong,
+  span,
+  small {
+    padding: 12px;
+  }
+  strong {
+    font: 900 clamp(16px, 2vw, 42px)/1 sans-serif;
+    letter-spacing: -0.05em;
+  }
+  small {
+    font: bold 14px monospace;
+    border-bottom: 1px solid;
+  }
+  span {
+    line-height: 1.4;
+    font-weight: bold;
+    font-size: clamp(12px, 1vw, 18px);
+    padding-top: 0;
+  }
+  svg {
+    width: 100%;
+    fill: currentColor;
+  }
+  footer {
+    margin-top: 24px;
+    color: #bec4b5;
+  }
+  @media (max-width: 720px) {
+    nav {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+</style>
+<header><b>FIELD TEST / 01—05</b>FIRST PERSON JAM</header>
+<h1>GUNFIGHT</h1>
+<nav>
+  <a style="--ink: #ff703f" href="breach/index.html"
+    ><small>01 / CQB</small
+    ><svg viewBox="0 0 160 170">
+      <path d="M18 160V14H142V160H122V29H39V160ZM44 32L107 50V137L44 158Z" />
+      <path
+        fill="#ff703f"
+        d="M160 47L86 86L103 57L70 86L50 73L60 101L0 131L73 112L67 131L88 110L119 123L98 97Z"
+      /></svg
+    ><strong>BREACH</strong><span>Make your own sightlines.</span></a
+  >
+  <a style="--ink: #d4c193" href="road/index.html"
+    ><small>02 / SURVIVAL</small
+    ><svg viewBox="0 0 160 170">
+      <circle cx="80" cy="55" r="39" />
+      <path d="M0 55L63 91L160 46V103H98L152 170H8L62 103H0Z" />
+      <path
+        fill="#d4c193"
+        d="M76 170L79 138H81L84 170ZM79 127V110H81V127Z"
+      /></svg
+    ><strong>ROAD</strong><span>Live with yesterday’s wounds.</span></a
+  >
+  <a style="--ink: #8cc3e4" href="night/index.html"
+    ><small>03 / STEALTH</small
+    ><svg viewBox="0 0 160 170">
+      <path
+        d="M89 16A69 69 0 1 0 148 103A59 59 0 0 1 89 16ZM99 63L126 55L133 30L139 55L159 63L139 69L133 95L126 69Z"
+      /></svg
+    ><strong>NIGHT</strong><span>Control what they hear.</span></a
+  >
+  <a style="--ink: #ccf863" href="relay/index.html"
+    ><small>04 / ARENA</small
+    ><svg viewBox="0 0 160 170">
+      <path
+        d="M5 74L60 18H110L55 74ZM55 152L108 96H157L104 152ZM4 144L110 33L157 33L50 144Z"
+      /></svg
+    ><strong>RELAY</strong><span>Take the next gun on the run.</span></a
+  >
+  <a style="--ink: #ffa558" href="rail/index.html"
+    ><small>05 / RAIL</small
+    ><svg viewBox="0 0 160 170">
+      <path
+        d="M74 22H86L149 170H121L83 22L39 170H11ZM57 38H103V42H57ZM48 56H112V62H48ZM33 81H127V90H33ZM16 117H144V132H16Z"
+      /></svg
+    ><strong>JUNCTION</strong><span>Find a gap between trains.</span></a
+  >
+</nav>
+<footer>
+  <b>CLICK A POSTER OR PRESS 1–5</b
+  ><span>Desktop · WASD + mouse · Esc to release</span>
+</footer>
+<script>
+  onkeydown = (e) => {
+    if (!e.repeat && /^[1-5]$/.test(e.key))
+      document.links[Number(e.key) - 1].click();
+  };
+</script>

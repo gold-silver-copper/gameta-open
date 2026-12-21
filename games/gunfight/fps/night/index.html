@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>NIGHT SHIFT — Gunfight FPS</title>
+<style>
+html,body{margin:0;height:100%;background:#05060a;overflow:hidden;font-family:ui-monospace,Menlo,Consolas,monospace;color:#d8d2c0}
+canvas{display:block;width:100vw;height:100vh;cursor:crosshair}
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(4,6,12,.82);text-align:center;gap:12px}
+.ov.hidden{display:none}
+h1{font-size:64px;letter-spacing:.3em;margin:0;color:#f0c870;text-shadow:0 0 24px #a06818}
+h2{margin:0;color:#f0c870;letter-spacing:.2em}
+p{max-width:720px;line-height:1.5;margin:4px}
+button,a.b{background:#1a2030;border:1px solid #f0c870;color:#f0c870;padding:10px 26px;font:inherit;font-size:16px;cursor:pointer;text-decoration:none}
+button:hover,a.b:hover{background:#2c3448}
+kbd{border:1px solid #6a6450;padding:0 5px;border-radius:3px}
+.small{font-size:13px;color:#8f8a7a}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="title" class="ov"><h1>NIGHT SHIFT</h1>
+<p>A Gunfight heist after hours. Lift the vault keycard from the night supervisor, take the ledger, and get back to the van. Guards see only as far as the light lets them, and they hear every step through the doorways.</p>
+<p class="small"><kbd>WASD</kbd> move · <kbd>Mouse</kbd> look · <kbd>Shift</kbd> sprint · <kbd>C</kbd> crouch (slide out of a sprint) · <kbd>E</kbd> use / pickpocket / choke-out from behind · <kbd>Right-click</kbd> or <kbd>G</kbd> throw a coin · <kbd>Left-click</kbd> suppressed pistol (it shoots out lamps too) · <kbd>R</kbd> reload · <kbd>Esc</kbd> pause</p>
+<button id="start">Click to break in</button><a class="b" href="../index.html">Lobby</a></div>
+<div id="pause" class="ov hidden"><h2>PAUSED</h2><button id="resume">Resume</button><button id="restart1">Restart</button><a class="b" href="../index.html">Lobby</a></div>
+<div id="end" class="ov hidden"><h2 id="endT"></h2><p id="endS"></p><button id="restart2">Play again (R)</button><a class="b" href="../index.html">Lobby</a></div>
+<script src="core.js"></script><script src="render.js"></script><script src="main.js"></script>
+</body></html>
