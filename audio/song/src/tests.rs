@@ -1625,7 +1625,19 @@ fn a_phase_rounded_up_to_one_does_not_move_a_square_edge() {
     // cycle later is that same fraction of a frame after 60_000_001.
     for (at, offset) in [(b(4, 5), 0.3), (b(7, 10), 0.2)] {
         let marked = lfo.clone().retrigger(at).phase(offset);
-        for clock in [marked.clone(), marked.restart()] {
+        // The same edge after a rate change, with or without a coincident trigger.
+        let changed = Lfo::new(
+            Wave::Square,
+            [(Beat::ZERO, Beat::whole(2)), (at, Beat::whole(1))],
+        )
+        .restart()
+        .phase(offset);
+        for clock in [
+            marked.clone(),
+            marked.restart(),
+            changed.clone(),
+            changed.retrigger(at),
+        ] {
             let osc = source::compile_osc(&map, &clock).unwrap();
             assert!(osc.at(60_000_001) > 0.0 && osc.at(60_000_002) < 0.0);
         }

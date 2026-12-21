@@ -526,11 +526,10 @@ pub(crate) fn compile_osc(map: &TempoMap, lfo: &Lfo) -> Result<Osc, Option<TimeE
             }
         }
         let trigger = lfo.triggers.range(..=b).next_back().copied();
-        // One constant span since a trigger in either mode. Keep the
-        // original rounding order for a rate change alone.
+        // Reduce the span before adding the offset for either kind of restart.
+        // Adding it first could move a square edge a frame early.
         let spun = match changed.max(trigger) {
-            Some(at) if trigger == Some(at) => integral(&[(at, period)], at, b),
-            Some(at) if lfo.restart => cycles(b, period) - cycles(at, period),
+            Some(at) if lfo.restart || trigger == Some(at) => integral(&[(at, period)], at, b),
             _ => integral(periods, trigger.unwrap_or(Beat::ZERO), b),
         };
         let i = segs.partition_point(|s| s.at <= b).saturating_sub(1);
