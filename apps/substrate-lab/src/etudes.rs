@@ -452,6 +452,7 @@ pub const ETUDES: &[Etude] = &[
     crate::trap::ETUDE,
     crate::drop::ETUDE,
     crate::breakcore::ETUDE,
+    crate::breakcore_two::ETUDE,
     crate::kick_riser::ETUDE,
     crate::dark_band::ETUDE,
     crate::witch_band::ETUDE,

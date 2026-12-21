@@ -13,6 +13,7 @@
 mod barrage;
 mod black_metal;
 mod breakcore;
+mod breakcore_two;
 mod cost;
 mod dark_band;
 mod drop;
