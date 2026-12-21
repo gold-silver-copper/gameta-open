@@ -12,17 +12,17 @@
 //! the sea's surface meets the city by depth. The music is the four scores'
 //! own sections laid end to end on one tempo map, each under its layer.
 
-use abyss::Abyss;
+use crate::abyss::Abyss;
 use engine::clock::Clock;
 use engine::gfx::{Card, Frame, Glyph, Gpu, Mix, PostU, Renderer, Scene, Stage, View, Views};
 use engine::hud::{self, Hud};
 use engine::music::{Levels, Score, Section, Sections};
 use engine::world::{self, Camera, Geodetic, Space, lerp, smooth};
 use engine::{Demo, Layer as _};
-use ephemeris::Ephemeris;
+use crate::ephemeris::{self, Ephemeris};
 use glam::DVec3;
-use mapdemo::Meridian;
-use metropolis::Metropolis;
+use crate::mapdemo::Meridian;
+use crate::metropolis::Metropolis;
 
 /// Seconds the journey lasts.
 const LENGTH: f64 = 70.0;

@@ -10,13 +10,13 @@ zero.clock                 | 4    | clock   | steel | 0.6   | fade     |        
 # I. Darkness
 nightline.berlin_blackout  | 5    | elegy   | steel | 0.4   | fade     | 1939        | Berlin, 1. September   | the lights go out
 # II. The advance
-eyrie.battle_of_britain    | 4    | march   | sepia | 0.35  | fade     | 1940        | Über dem Kanal         | bombers over the Channel
+land.atlantic_wall        | 4    | march   | sepia | 0.35  | fade     | 1940        | Über dem Kanal         | bombers over the Channel
 borrego.afrika             | 4    | march   | ember | 0.2   | dissolve | 1941        | Afrika                 | far from home, the column halts for the night
 # III. The turn
 borrego.retreat            | 4    | elegy   | ash   | 0.4   | fade     | 1942        | Die Küstenstraße       | November: what the retreat left behind
 fractal_surf.moehne        | 4    | battle  | steel | 0.35  | dissolve | 1943        | Möhnetalsperre         | the dam breaks before dawn
 # IV. The firestorm
-eyrie.bomber_stream        | 4    | battle  | ember | 0.3   | fade     | 1943        | Gomorrha               | the bombers over Hamburg
+land.town_burning          | 4    | battle  | ember | 0.3   | fade     | 1943        | Gomorrha               | the bombers over Hamburg
 nightline.hamburg          | 5    | battle  | ember | 0.25  | dissolve | 1943        | Hamburg                | the firestorm: 35,000 dead in a week
 cathedra.dresden           | 4    | requiem | ember | 0.3   | dissolve | 1945        | Dresden                | 13. Februar
 # V. The fall

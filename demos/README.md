@@ -6,54 +6,54 @@ gameta's instruments. One binary plays them all from a menu, in one window.
 | Demo | Folder | What it is |
 |---|---|---|
 | SKYWATCH | `../apps/skywatch/` | live aircraft, weather, airspace and the sky over San Diego and the world: an app, not a timed demo |
-| MERIDIAN | `mapdemo/` | every map projection and overlay on the real Earth |
-| ABYSS | `abyss/` | from the ocean surface to Challenger Deep |
-| EPHEMERIS | `ephemeris/` | the night sky, computed, out to the black hole at the galaxy's centre |
-| METROPOLIS | `metropolis/` | four cities from OpenStreetMap, alive for a day |
-| DEEP TIME | `deeptime/` | 250 million years of the planet, and the sea rising tomorrow |
-| INSIDE | `inside/` | down through the crust, mantle and core on seismic models, and out along the magnetic field |
-| LIVE | `live/` | the planet right now from live feeds (flights, quakes, fires, the ISS), and it stays live |
-| WATERSHED | `watershed/` | every river on Earth draining to the sea, from one raindrop to all of them |
-| VOYAGERS | `voyagers/` | Polynesian canoes, Magellan, ships' logbooks, Apollo 11 and the Voyager probes |
-| SIGNAL | `signal/` | the submarine cables, the internet's day, Starlink, and one packet London to Sydney |
-| WEATHER | `weather/` | one real week of the atmosphere, inside Hurricane Ian's eye, a storm over Manhattan |
+| MERIDIAN | `src/mapdemo/` | every map projection and overlay on the real Earth |
+| ABYSS | `src/abyss/` | from the ocean surface to Challenger Deep |
+| EPHEMERIS | `src/ephemeris/` | the night sky, computed, out to the black hole at the galaxy's centre |
+| METROPOLIS | `src/metropolis/` | four cities from OpenStreetMap, alive for a day |
+| DEEP TIME | `src/deeptime/` | 250 million years of the planet, and the sea rising tomorrow |
+| INSIDE | `src/inside/` | down through the crust, mantle and core on seismic models, and out along the magnetic field |
+| LIVE | `src/live/` | the planet right now from live feeds (flights, quakes, fires, the ISS), and it stays live |
+| WATERSHED | `src/watershed/` | every river on Earth draining to the sea, from one raindrop to all of them |
+| VOYAGERS | `src/voyagers/` | Polynesian canoes, Magellan, ships' logbooks, Apollo 11 and the Voyager probes |
+| SIGNAL | `src/signal/` | the submarine cables, the internet's day, Starlink, and one packet London to Sydney |
+| WEATHER | `src/weather/` | one real week of the atmosphere, inside Hurricane Ian's eye, a storm over Manhattan |
 | JOURNEY | `src/journey.rs` | one camera from the Moon to under New York harbour, through all of them |
-| PYSANKA | `pysanka/` | wax-resist Carpathian pysanka egg ornamentation, dye baths, and 40-wedge sorokoklyn |
-| RUSHNYK | `rushnyk/` | macro homespun linen cross-stitch, wallpaper symmetries, Tree of Life, and kylym loom |
-| TSERKVA | `tserkva/` | nail-less Carpathian wooden churches, sun-crosses, gilded iconostasis, and bell tower |
-| FUTHARK | `futhark/` | 3-bounce Monte Carlo path-traced Old Norse Elder Futhark runestones, forge, ice & aurora |
-| GALDR | `galdr/` | 4-bounce Monte Carlo path-traced Vegvísir, Ægishjálmur, Bifrost dispersion, and eclipse |
-| SRI YANTRA | `sanskrit/` | nine interlocking triangles in bronze, gold and lotus petals |
-| AKSHARA | `sanskrit/` | devanagari calligraphy from palm leaf to firelit sandstone |
-| NAKSHATRA | `sanskrit/` | twenty-seven lunar mansions on a siddhantic brass armillary |
-| LAPIDARIA | `latin/` | trajan v-cut roman capitals chiselled in carrara marble |
-| TESSERA | `latin/` | pompeiian opus tessellatum guilloche and compass mosaic |
-| OCULUS | `latin/` | the pantheon coffered dome under a sweeping roman sunbeam |
-| MEANDER | `greek/` | attic red-figure amphorae, greek key friezes and palmettes |
-| ANTIKYTHERA | `greek/` | bronze astronomical gear trains on metonic and saros ratios |
-| ACROPOLIS | `greek/` | doric pentelic marble colonnade from aegean dawn to stars |
-| CUNEIFORM | `sumerian/` | wet euphrates clay impressed with reed stylus wedge signs |
-| ZIGGURAT | `sumerian/` | the great ziggurat of ur under crescent moon and braziers |
-| URUK SEAL | `sumerian/` | lapis and carnelian cylinder seal stamping sacred friezes |
-| HAMMURABI | `akkadian/` | black diorite stele of legal columns and solar crown |
-| ISHTAR GATE | `akkadian/` | glazed cobalt-lapis brick reliefs along the processional way |
-| MUL.APIN | `akkadian/` | babylonian clay planisphere of enlil, anu and ea |
-| CARTOUCHE | `egyptian/` | sunken-relief royal hieroglyphs in gold, lapis and faience |
-| KARNAK | `egyptian/` | the great hypostyle hall and volumetric desert light shafts |
-| DUAT | `egyptian/` | twelve hours of the night: solar barque on the obsidian nile |
-| KELLS KNOT | `celtic/` | insular illuminated over-under knotwork and triple spirals |
-| OGHAM | `celtic/` | mossy granite standing stones notched with ogham strokes |
-| NEWGRANGE | `celtic/` | winter solstice passage tomb lit by the dawn roof-box beam |
-| SHAN SHUI | `chinese/` | song dynasty ink-wash karst peaks, mist and cinnabar seals |
-| ORACLE BONE | `chinese/` | shang ritual bronze ding and heat-cracked oracle pictographs |
-| DOUGONG | `chinese/` | nail-less crimson and gilded pagoda brackets at lantern dusk |
-| KINTSUGI | `japanese/` | matte black raku bowl mended with flowing 24k gold urushi |
-| KUMIKO | `japanese/` | asanoha and seigaiha cedar latticework over backlit washi |
-| UKIYO | `japanese/` | prussian-blue woodblock waves, mount fuji and sakura petals |
-| SUN DAGGER | `native/` | chaco canyon solstice spiral petroglyphs and sandstone slabs |
-| WAMPUM | `native/` | haudenosaunee quahog shell beadwork and treaty belt motifs |
-| FORMLINE | `native/` | carved pacific northwest red cedar ovoids in firelight |
-| SOLSTICE | `solstice/` | 4-bounce path-traced sanctuary uniting ogham, newgrange, shan shui, kintsugi, galdr, futhark & tserkva |
+| PYSANKA | `culture/src/pysanka/` | wax-resist Carpathian pysanka egg ornamentation, dye baths, and 40-wedge sorokoklyn |
+| RUSHNYK | `culture/src/rushnyk/` | macro homespun linen cross-stitch, wallpaper symmetries, Tree of Life, and kylym loom |
+| TSERKVA | `culture/src/tserkva/` | nail-less Carpathian wooden churches, sun-crosses, gilded iconostasis, and bell tower |
+| FUTHARK | `culture/src/futhark/` | 3-bounce Monte Carlo path-traced Old Norse Elder Futhark runestones, forge, ice & aurora |
+| GALDR | `culture/src/galdr/` | 4-bounce Monte Carlo path-traced Vegvísir, Ægishjálmur, Bifrost dispersion, and eclipse |
+| SRI YANTRA | `culture/src/sanskrit/` | nine interlocking triangles in bronze, gold and lotus petals |
+| AKSHARA | `culture/src/sanskrit/` | devanagari calligraphy from palm leaf to firelit sandstone |
+| NAKSHATRA | `culture/src/sanskrit/` | twenty-seven lunar mansions on a siddhantic brass armillary |
+| LAPIDARIA | `culture/src/latin/` | trajan v-cut roman capitals chiselled in carrara marble |
+| TESSERA | `culture/src/latin/` | pompeiian opus tessellatum guilloche and compass mosaic |
+| OCULUS | `culture/src/latin/` | the pantheon coffered dome under a sweeping roman sunbeam |
+| MEANDER | `culture/src/greek/` | attic red-figure amphorae, greek key friezes and palmettes |
+| ANTIKYTHERA | `culture/src/greek/` | bronze astronomical gear trains on metonic and saros ratios |
+| ACROPOLIS | `culture/src/greek/` | doric pentelic marble colonnade from aegean dawn to stars |
+| CUNEIFORM | `culture/src/sumerian/` | wet euphrates clay impressed with reed stylus wedge signs |
+| ZIGGURAT | `culture/src/sumerian/` | the great ziggurat of ur under crescent moon and braziers |
+| URUK SEAL | `culture/src/sumerian/` | lapis and carnelian cylinder seal stamping sacred friezes |
+| HAMMURABI | `culture/src/akkadian/` | black diorite stele of legal columns and solar crown |
+| ISHTAR GATE | `culture/src/akkadian/` | glazed cobalt-lapis brick reliefs along the processional way |
+| MUL.APIN | `culture/src/akkadian/` | babylonian clay planisphere of enlil, anu and ea |
+| CARTOUCHE | `culture/src/egyptian/` | sunken-relief royal hieroglyphs in gold, lapis and faience |
+| KARNAK | `culture/src/egyptian/` | the great hypostyle hall and volumetric desert light shafts |
+| DUAT | `culture/src/egyptian/` | twelve hours of the night: solar barque on the obsidian nile |
+| KELLS KNOT | `culture/src/celtic/` | insular illuminated over-under knotwork and triple spirals |
+| OGHAM | `culture/src/celtic/` | mossy granite standing stones notched with ogham strokes |
+| NEWGRANGE | `culture/src/celtic/` | winter solstice passage tomb lit by the dawn roof-box beam |
+| SHAN SHUI | `culture/src/chinese/` | song dynasty ink-wash karst peaks, mist and cinnabar seals |
+| ORACLE BONE | `culture/src/chinese/` | shang ritual bronze ding and heat-cracked oracle pictographs |
+| DOUGONG | `culture/src/chinese/` | nail-less crimson and gilded pagoda brackets at lantern dusk |
+| KINTSUGI | `culture/src/japanese/` | matte black raku bowl mended with flowing 24k gold urushi |
+| KUMIKO | `culture/src/japanese/` | asanoha and seigaiha cedar latticework over backlit washi |
+| UKIYO | `culture/src/japanese/` | prussian-blue woodblock waves, mount fuji and sakura petals |
+| SUN DAGGER | `culture/src/native/` | chaco canyon solstice spiral petroglyphs and sandstone slabs |
+| WAMPUM | `culture/src/native/` | haudenosaunee quahog shell beadwork and treaty belt motifs |
+| FORMLINE | `culture/src/native/` | carved pacific northwest red cedar ovoids in firelight |
+| SOLSTICE | `culture/src/solstice/` | 4-bounce path-traced sanctuary uniting ogham, newgrange, shan shui, kintsugi, galdr, futhark & tserkva |
 
 ```sh
 cargo run --release -p demos                 # the menu

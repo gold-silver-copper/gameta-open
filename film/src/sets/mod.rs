@@ -2,7 +2,6 @@
 //! and the shots they can play, by name (`eyrie.channel`, `zero.clock`).
 //! A film names its shots from this list.
 //!
-//! - `eyrie`: the sky. Cumulus, a sea of cloud, coast and sea; aircraft in flight.
 //! - `fjell`: snow and mountains. Aurora, storms, fjords; figures on skis.
 //! - `nightline`: the city at night. Lit or blacked out, burning, ruined.
 //! - `cathedra`: stone. A gothic town and its great church, at war or after.
@@ -15,7 +14,6 @@
 
 pub mod borrego;
 pub mod cathedra;
-pub mod eyrie;
 pub mod fjell;
 pub mod fractal_surf;
 pub mod maschine;
@@ -64,8 +62,6 @@ impl Shot {
 }
 
 const FIXED: &[(&str, Make)] = &[
-    ("eyrie.battle_of_britain", eyrie::battle_of_britain),
-    ("eyrie.bomber_stream", eyrie::bomber_stream),
     ("fjell.narvik", fjell::narvik),
     ("fjell.heavy_water", fjell::heavy_water),
     ("nightline.blitz", nightline::blitz),

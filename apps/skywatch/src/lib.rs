@@ -862,7 +862,7 @@ impl engine::Demo for Tour {
     const NAME: &'static str = "skywatch";
     const EXPLORE_KEYS: &'static str =
         "the interactive app is `demos skywatch`; this is its scripted tour";
-    const SCORE: &'static dyn engine::music::Score = <mapdemo::Meridian as engine::Demo>::SCORE;
+    const SCORE: &'static dyn engine::music::Score = &engine::music::Silent { bpm: 120.0, bars: 98.0 };
     type Scene = SkyScene;
     type Explore = NoExplore;
 

@@ -4,43 +4,27 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Unified launcher for the 49 demoscene demos and SKYWATCH"
+description = "Unified demoscene suite and launcher for all 49 worlds and SKYWATCH"
 
 [dependencies]
-abyss = { path = "abyss" }
 bytemuck.workspace = true
-deeptime = { path = "deeptime" }
+culture = { path = "culture" }
 engine = { package = "stage", path = "../engine/stage" }
-ephemeris = { path = "ephemeris" }
+exr.workspace = true
 glam.workspace = true
-inside = { path = "inside" }
-live = { path = "live" }
-mapdemo = { path = "mapdemo" }
-metropolis = { path = "metropolis" }
+miniz_oxide.workspace = true
+play.workspace = true
 png.workspace = true
-signal = { path = "signal" }
+score.workspace = true
+serde_json.workspace = true
+sgp4.workspace = true
+skyfeeds.workspace = true
 skywatch.workspace = true
-voyagers = { path = "voyagers" }
-watershed = { path = "watershed" }
-weather = { path = "weather" }
-pysanka = { path = "pysanka" }
-rushnyk = { path = "rushnyk" }
-tserkva = { path = "tserkva" }
-futhark = { path = "futhark" }
-galdr = { path = "galdr" }
-sanskrit = { path = "sanskrit" }
-latin = { path = "latin" }
-greek = { path = "greek" }
-sumerian = { path = "sumerian" }
-akkadian = { path = "akkadian" }
-egyptian = { path = "egyptian" }
-celtic = { path = "celtic" }
-chinese = { path = "chinese" }
-japanese = { path = "japanese" }
-native = { path = "native" }
-solstice = { path = "solstice" }
+tiff.workspace = true
+ureq.workspace = true
 wgpu.workspace = true
 winit.workspace = true
+zune-jpeg.workspace = true
 
 [lints]
 workspace = true

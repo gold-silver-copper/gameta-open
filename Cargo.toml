@@ -21,33 +21,7 @@ members = [
     "games/*",
     "games/*/crates/*",
     "demos",
-    "demos/abyss",
-    "demos/deeptime",
-    "demos/ephemeris",
-    "demos/inside",
-    "demos/live",
-    "demos/mapdemo",
-    "demos/metropolis",
-    "demos/signal",
-    "demos/voyagers",
-    "demos/watershed",
-    "demos/weather",
-    "demos/pysanka",
-    "demos/rushnyk",
-    "demos/tserkva",
-    "demos/futhark",
-    "demos/galdr",
-    "demos/sanskrit",
-    "demos/latin",
-    "demos/greek",
-    "demos/sumerian",
-    "demos/akkadian",
-    "demos/egyptian",
-    "demos/celtic",
-    "demos/chinese",
-    "demos/japanese",
-    "demos/native",
-    "demos/solstice",
+    "demos/culture",
     "film",
     "film/crates/*",
     "shapes/*",
@@ -75,7 +49,6 @@ atlas-text = { path = "engine/text" }
 arena = { path = "games/gunfight/crates/arena" }
 architecture = { path = "shapes/architecture" }
 surf = { path = "engine/surf" }
-aviary = { path = "games/eyrie/crates/aviary" }
 gunfight-sim = { path = "games/gunfight/crates/sim" }
 gunfight-draw = { path = "games/gunfight/crates/draw" }
 gunfight-sound = { path = "games/gunfight/crates/sound" }
@@ -119,7 +92,6 @@ universe-psychology = { path = "apps/universe/crates/universe-psychology" }
 universe-sociology = { path = "apps/universe/crates/universe-sociology" }
 borrego-world = { path = "film/crates/borrego-world" }
 cathedra = { path = "games/cathedra" }
-eyrie = { path = "games/eyrie" }
 fjell = { path = "games/fjell" }
 fractal-surf = { path = "games/fractal-surf" }
 world_gen = { path = "games/fractal-surf/crates/world_gen" }
