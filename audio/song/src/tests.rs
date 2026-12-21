@@ -1695,3 +1695,73 @@ fn r2_g9_a_removal_with_a_port_key_of_the_wrong_unit_is_refused() {
         })
     ));
 }
+
+#[test]
+fn oscillator_phase_policy_uses_pre_origin_history_and_not_tempo_boundaries() {
+    let hold = Tempo::hold(120_000).unwrap();
+    let start = Beat::whole(-2);
+    let map = TempoMap::anchored(
+        48_000,
+        (start, SongFrame(22)),
+        &[(start, hold), (Beat::whole(-1), hold)],
+    )
+    .unwrap();
+    let periods =
+        [(-6, 2), (-5, 3), (-3, 3)].map(|(at, period)| (Beat::whole(at), Beat::whole(period)));
+    let lfo = Lfo::new(Wave::Sine, periods);
+    let rate = source::compile_osc(&map, &lfo.clone().retrigger().restart()).unwrap();
+    let boundary = source::compile_osc(&map, &lfo.restart().retrigger()).unwrap();
+    for beat in [-1, -2, 0, -2] {
+        let f = map.frame(Beat::whole(beat)).unwrap().0;
+        let angle = |anchor| (f64::from(beat - anchor) / 3.0 * std::f64::consts::TAU).sin();
+        assert!((rate.at(f) - angle(-5)).abs() < 1e-12);
+        assert!((boundary.at(f) - angle(-3)).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn oscillator_retrigger_changes_phase_not_rate_at_first_reached_frame() {
+    let hold = Tempo::hold(120_000).unwrap();
+    let map = TempoMap::anchored(48_000, origin(), &[(Beat::ZERO, hold)]).unwrap();
+    // Exactly halfway between frames, while the old square is high.
+    let at = b(48_001, 48_000);
+    let period = Beat::whole(2);
+    let plain = Lfo::new(Wave::Square, [(Beat::ZERO, period)]).phase(0.75);
+    let stated = Lfo::new(Wave::Square, [(Beat::ZERO, period), (at, period)]).phase(0.75);
+    let original = source::compile_osc(&map, &plain).unwrap();
+    let continuous = source::compile_osc(&map, &stated).unwrap();
+    let rate = source::compile_osc(&map, &stated.clone().restart()).unwrap();
+    let boundary = source::compile_osc(&map, &stated.retrigger()).unwrap();
+    for f in [24_001, 23_999, 24_000, 36_000, 36_001, 24_001] {
+        assert_eq!(original.at(f), rate.at(f));
+        assert_eq!(original.at(f), continuous.at(f));
+        assert_eq!(
+            boundary.at(f),
+            if (24_001..36_001).contains(&f) {
+                -1.0
+            } else {
+                1.0
+            }
+        );
+    }
+}
+
+#[test]
+fn continuous_oscillator_before_zero_integrates_across_future_rate_changes() {
+    let start = Beat::whole(-3);
+    let hold = Tempo::hold(120_000).unwrap();
+    let map = TempoMap::anchored(48_000, (start, SongFrame(0)), &[(start, hold)]).unwrap();
+    // The first period holds before its nominal declaration. At -3 the
+    // integral back from zero crosses -1 even though that event is in the future.
+    let periods =
+        [(-2, 3), (-1, 4), (1, 2)].map(|(at, period)| (Beat::whole(at), Beat::whole(period)));
+    for mode in [
+        Lfo::new(Wave::Sine, periods),
+        Lfo::new(Wave::Sine, periods).restart(),
+        Lfo::new(Wave::Sine, periods).retrigger(),
+    ] {
+        let osc = source::compile_osc(&map, &mode).unwrap();
+        let analytic = (-(2.0 / 3.0 + 1.0 / 4.0) * std::f64::consts::TAU).sin();
+        assert!((osc.at(0) - analytic).abs() < 1e-12);
+    }
+}
