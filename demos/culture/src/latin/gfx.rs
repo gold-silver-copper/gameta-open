@@ -170,9 +170,9 @@ mod tests {
                     &Levels::default(),
                     Some(&controls),
                 );
-                let [x, y, zoom, _] = frame.settings.lens;
+                let [x, y, zoom, _] = frame.uniform.lens;
                 assert!(x < 0. && y < 0. && zoom < 1.);
-                assert_eq!(frame.settings.time[0], (i - 1) as f32);
+                assert_eq!(frame.uniform.time[0], (i - 1) as f32);
                 assert!(frame.stage.views[0].camera.view_proj(1.6).is_finite());
             }
         }
@@ -192,11 +192,11 @@ mod tests {
                 None,
             );
             let codes = frame
-                .settings
+                .uniform
                 .letters
                 .into_iter()
                 .flatten()
-                .take(frame.settings.design[0] as usize);
+                .take(frame.uniform.design[0] as usize);
             assert!(codes.eq(word.bytes().map(u32::from)));
             assert!(!word.is_empty() && word.len() <= 8);
             assert!(word.chars().all(|c| "AEIMNOPRTVX".contains(c)));

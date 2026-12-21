@@ -114,13 +114,13 @@ fn explore_reframes_each_movement_after_the_score_ends() {
         for movement in 1..=5 {
             e.key(&movement.to_string(), clock.t as f32);
             let picture = frame(art, clock, &[0.; BANDS], Some(&e));
-            let [[_, scene, _, _], [x, y, z, _]] = picture.settings;
+            let [[_, scene, _, _], [x, y, z, _]] = picture.uniform;
             assert_eq!(scene, (movement - 1) as f32);
             assert_eq!((x, y, z), (0., 0., 1.));
             assert!(picture.post.a[0] > 0.);
             e.drag(20., -15., 400.);
             e.wheel(1.);
-            let [_, [x, y, z, _]] = frame(art, clock, &[0.; BANDS], Some(&e)).settings;
+            let [_, [x, y, z, _]] = frame(art, clock, &[0.; BANDS], Some(&e)).uniform;
             assert!(x < 0. && y < 0. && z > 1.);
         }
     }

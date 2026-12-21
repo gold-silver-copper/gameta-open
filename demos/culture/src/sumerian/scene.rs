@@ -171,7 +171,7 @@ fn explore_moves_the_camera_and_selects_each_act() {
             &Levels::default(),
             Some(&lens),
         );
-        let [x, y, zoom, bar] = pic.params[0];
+        let [x, y, zoom, bar] = pic.uniform[0];
         assert!(x < 0. && y < 0. && zoom > 1.);
         assert!((bar - 12. * i as f32).abs() < 1e-4);
     }
