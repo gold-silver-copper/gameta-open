@@ -2,13 +2,15 @@ frames 2
 status
 shot 01_approach.png
 key down KeyW
-frames 190
+frames 215
 status
 shot 02_breach.png
 key up KeyW
+key down KeyS
 key down Space
-frames 35
+frames 55
 key up Space
+key up KeyS
 key tap KeyF
 frames 8
 status
@@ -28,7 +30,7 @@ status
 shot 05_field_pda.png
 key tap Tab
 key down KeyW
-frames 290
+frames 310
 key up KeyW
 frames 4
 status

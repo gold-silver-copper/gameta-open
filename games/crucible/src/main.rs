@@ -150,9 +150,9 @@ impl Game {
             shots_fired: 0,
             radio_net: RadioNet::outpost_kestrel(),
             log_lines: vec![
-                "04:12 OVERWATCH: RECON-01 ON FINAL APPROACH TO KESTREL.".to_owned(),
-                "04:12 INTEL: TIMBER ROADBLOCK AT SOUTH GATE — PUNCH THROUGH.".to_owned(),
-                "04:12 TASK: CLEAR COURTYARD & ACCESS COMMAND BUNKER CONSOLE.".to_owned(),
+                "04:12 RECON-01 ON APPROACH TO KESTREL.".to_owned(),
+                "04:12 TIMBER ROADBLOCK AT SOUTH GATE.".to_owned(),
+                "04:12 TASK: BREACH & ACCESS BUNKER CRT.".to_owned(),
             ],
             time: 0.0,
             solar_unix,
@@ -276,17 +276,17 @@ impl Game {
             // Step out toward courtyard centerline so the operator has an immediate,
             // unobstructed firing lane and direct path into the Command Bunker doorway.
             let side_sign = if vpos.x >= 0.0 { -1.0 } else { 1.0 };
-            let ex = (vpos.x + side_sign * 1.55).clamp(-16.0, 16.0);
-            let ez = vpos.z;
+            let ex = (vpos.x + side_sign * 2.05).clamp(-16.0, 16.0);
+            let ez = vpos.z - 0.65;
             let ey = self.terrain.height_f32(ex, ez) + 0.05;
             self.vehicle.dismount(&mut self.xpbd);
             self.surf = SurfBody::at(units(vec3(ex, ey, ez)));
-            let to_bunker = (vec3(0.0, 1.55, BUNKER_FRONT_Z - 4.0) - vec3(ex, ey + 1.64, ez))
+            let to_bunker = (vec3(0.0, 1.52, CRT_WORLD_POS.z) - vec3(ex, ey + 1.64, ez))
                 .normalize_or(Vec3::NEG_Z);
             self.eye = view::Eye::looking(vec3(ex, ey + 1.64, ez), to_bunker);
             self.in_vehicle = false;
             self.veh_controls = Controls::default();
-            self.log("RECON-01: DISMOUNTED INSIDE CHECKPOINT COURTYARD.".to_owned());
+            self.log("RECON-01: DISMOUNTED IN COURTYARD.".to_owned());
         } else {
             let dist = self
                 .player_world_pos()
@@ -338,7 +338,7 @@ impl Game {
             if !self.gate_breached && breach.world_pos.z <= (GATE_Z as f64 + 1.5) {
                 self.gate_breached = true;
                 self.log(format!(
-                    "BREACH: SOUTH CHECKPOINT BARRICADE CLEARED ({:.0} KM/H).",
+                    "BREACH: SOUTH GATE CLEARED ({:.0} KM/H).",
                     breach.impact_speed * 3.6
                 ));
             }
@@ -373,7 +373,7 @@ impl Game {
         let p_world = self.player_world_pos();
         if !self.bunker_reached && p_world.z < (BUNKER_FRONT_Z - 2.0) && p_world.x.abs() < 6.5 {
             self.bunker_reached = true;
-            self.log("BUNKER: INSIDE COMMAND ROOM — SIGNAL CONSOLE LIVE.".to_owned());
+            self.log("BUNKER: COMMAND CONSOLE ACCESSED.".to_owned());
         }
 
         // 4. Synchronize `gunfight-sim` player pose & intent -> 60 Hz combat step

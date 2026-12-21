@@ -638,7 +638,7 @@ fn draw_overlay(p: &mut Paint, g: &Game, snap: &PdaSnapshot, w: f32, h: f32) {
     p.text(cx - tw * 0.5, 17.0, &txt, bone);
 
     // Compact bottom-left tactical status pill (zero debug spam!)
-    let pill = Rect::new(16.0, h - 56.0, 296.0, 42.0);
+    let pill = Rect::new(16.0, h - 56.0, 326.0, 42.0);
     p.rect(pill, bg);
     p.outline(pill, 1.0, edge);
     let primary = if g.in_vehicle {

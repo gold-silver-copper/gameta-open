@@ -634,7 +634,15 @@ impl Mesh {
             self.box_bounds(rx - 0.46, rx + 0.10, 1.18, 1.24, rz + 0.47, rz + 0.51, 0xdba048, MAT_EMISSIVE, 1.0, 0.1);
         }
 
-        // Overhead bunker ceiling tungsten light bars (`y = 3.16`)
+        // Bunker entrance steel threshold plate & interior concrete structural ribs
+        self.box_bounds(-1.75, 1.75, 0.0, 0.035, BUNKER_FRONT_Z - 0.55, BUNKER_FRONT_Z + 0.15, dark_steel, MAT_METAL, 0.86, 0.42);
+        for rib_z in [-10.4f32, -14.6, -17.8] {
+            self.box_bounds(-7.05, -6.72, 0.0, 3.22, rib_z - 0.18, rib_z + 0.18, dark_concrete, MAT_CONCRETE, 0.78, 0.88);
+            self.box_bounds(6.72, 7.05, 0.0, 3.22, rib_z - 0.18, rib_z + 0.18, dark_concrete, MAT_CONCRETE, 0.78, 0.88);
+            self.box_bounds(-7.05, 7.05, 3.04, 3.22, rib_z - 0.18, rib_z + 0.18, dark_concrete, MAT_CONCRETE, 0.82, 0.88);
+        }
+
+        // Overhead bunker ceiling tungsten light bars (`y = 3.12`)
         for lz in [-10.8f32, -14.4] {
             self.block_mat(vec3(0.0, 3.18, lz), vec3(1.85, 0.09, 0.24), dark_steel, MAT_METAL, 0.88, 0.4);
             self.block_mat(vec3(0.0, 3.12, lz), vec3(1.65, 0.04, 0.14), 0xffe0a6, MAT_EMISSIVE, 1.0, 0.1);
@@ -1108,23 +1116,25 @@ impl Mesh {
             }
         }
 
-        // Emissive twin headlights & taillights anchored cleanly to live vehicle chassis frame
+        // Emissive twin headlights & taillights tucked snugly onto live buggy chassis frame
         if let Some((vp, vq)) = vehicle.frame(sim) {
             let vf = Affine3A::from_rotation_translation(vq.as_quat(), vp.as_vec3());
-            for side in [-0.52f32, 0.52] {
+            for side in [-0.36f32, 0.36] {
                 self.cuboid_mat(
                     vf,
-                    vec3(side, 0.72, -1.48),
-                    vec3(0.18, 0.11, 0.06),
+                    vec3(side, 0.56, -1.32),
+                    vec3(0.14, 0.09, 0.05),
                     0xfff2cc,
                     MAT_EMISSIVE,
                     1.0,
                     0.1,
                 );
+            }
+            for side in [-0.38f32, 0.38] {
                 self.cuboid_mat(
                     vf,
-                    vec3(side, 0.78, 1.38),
-                    vec3(0.20, 0.09, 0.05),
+                    vec3(side, 0.74, 1.14),
+                    vec3(0.15, 0.075, 0.04),
                     0xdc2e24,
                     MAT_EMISSIVE,
                     1.0,
@@ -1152,7 +1162,7 @@ impl Mesh {
             let (uniform, vest, helmet, pants) = if is_player {
                 (0x45523d, 0x6d654d, 0x3f4a39, 0x3b4236)
             } else {
-                (0x2a3034, 0x5c5749, 0x24292d, 0x252a2e)
+                (0x2e353a, 0x7a725e, 0x30373c, 0x282d32)
             };
             let skin = 0xb88668;
             let to_world_rot = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
@@ -1241,7 +1251,7 @@ impl Mesh {
     /// reflex optic, glowing red dot reticle, and compact star muzzle flash.
     pub fn viewmodel(&mut self, eye_pos: Vec3, eye_rot: Quat, ads: f32, recoil: f32, flash: f32) {
         let hip = vec3(0.19, -0.175, -0.44);
-        let aim = vec3(0.0, -0.096, -0.34);
+        let aim = vec3(0.0, -0.068, -0.33);
         let local = hip.lerp(aim, ads) + vec3(0.0, recoil * 0.015, recoil * 0.085);
         let rot = eye_rot * Quat::from_rotation_x(recoil * 0.16);
         let frame = Affine3A::from_rotation_translation(rot, eye_pos + eye_rot * local);

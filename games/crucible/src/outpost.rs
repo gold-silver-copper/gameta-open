@@ -266,12 +266,18 @@ pub fn layout() -> Laid {
         entries: vec![vec2(0.0, -14.0), vec2(0.0, 8.0)],
         theme: "compound".to_owned(),
         spots: vec![
-            spot_world(-5.2, 6.2, 0.0, 16.0),
-            spot_world(4.8, 4.4, 0.0, 16.0),
-            spot_world(-4.6, -3.4, 0.0, 10.0),
-            spot_world(4.8, -3.8, 0.0, 10.0),
-            spot_world(0.4, -6.2, 0.0, 8.0),
-            spot_world(-2.4, -10.8, 0.0, -6.0),
+            // Left-center courtyard guard beside sandbag breastwork (clearly visible from gate)
+            spot_world(-2.5, 5.4, 0.0, 16.0),
+            // Right-center courtyard guard beside concrete barrier
+            spot_world(2.8, 2.6, 0.0, 16.0),
+            // Bunker entrance apron sentinel framed by warm doorway light
+            spot_world(-1.2, -5.2, 0.0, 10.0),
+            // East bunker flank defender
+            spot_world(4.6, -3.4, 0.0, 10.0),
+            // West-mid flank defender
+            spot_world(-5.4, 5.8, 0.0, 16.0),
+            // Inner bunker guard
+            spot_world(-2.6, -10.8, 0.0, -6.0),
         ],
         beats: vec![
             (vec2(-5.2, -6.2), vec2(4.8, -4.4)),

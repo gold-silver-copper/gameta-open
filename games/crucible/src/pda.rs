@@ -139,11 +139,11 @@ pub fn draw_pda(f: &mut Frame<'_>, snap: &PdaSnapshot) {
     let Some(&bot_r) = rows.get(2) else { return };
 
     let hq_link = match snap.radio_net.latency_ms(0, 4) {
-        Some(ms) => format!("LINK OK ({ms:.1}ms)"),
-        None => "RELAY SEVERED".to_owned(),
+        Some(ms) => format!("HQ {ms:.1}ms"),
+        None => "HQ OFFLINE".to_owned(),
     };
     let header = Paragraph::new(format!(
-        "GRID {}   |   STATE: {}   |   OVERWATCH: {}",
+        "GRID {}  |  {}  |  {}",
         snap.grid,
         if snap.in_vehicle { "MOUNTED" } else { "ON FOOT" },
         hq_link
