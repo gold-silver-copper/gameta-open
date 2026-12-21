@@ -270,7 +270,7 @@ fn song() -> Result<Song, Refused> {
             ..Track::LOW
         },
         Group::Hats => Track {
-            level: -6.0,
+            level: 0.0,
             pan: 0.15,
             room: Some(-20.0),
             ..Track::PLAIN

@@ -63,6 +63,25 @@ pub const YOI: Patch = Patch {
     level: 0.5,
 };
 
+/// A harsher one for a change of sound: the tone bent by a sine three
+/// times the note (odd, hollow), more saw, the mouth higher and narrower,
+/// from "eh" to "ee".
+pub const RASP: Patch = Patch {
+    ratio: 3.0,
+    feedback: 0.7,
+    index: (2.0, 4.5),
+    saw: 0.55,
+    drive: 7.0,
+    press: 2.2,
+    shut: (520.0, 1_500.0),
+    open: (1_250.0, 3_300.0),
+    q: 9.0,
+    beside: 0.05,
+    notch: 4.0,
+    sub: 0.5,
+    level: 0.5,
+};
+
 /// The voice: [`Growl::note`] starts it, [`Growl::mouth`] moves it,
 /// [`Growl::off`] lets it go.
 #[derive(Clone, Copy, Debug)]

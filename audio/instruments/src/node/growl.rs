@@ -56,6 +56,16 @@ pub const YOI_SUB: GrowlPreset = GrowlPreset {
     },
 };
 
+/// The rasp ([`dsp::growl::RASP`]) with no sub under it.
+pub const RASP_TOP: GrowlPreset = GrowlPreset {
+    name: "rasp bass, no sub",
+    says: "a harsher talking tone, hollow, its mouth from eh to ee; cut off under 130 Hz",
+    patch: Patch {
+        sub: 0.0,
+        ..dsp::growl::RASP
+    },
+};
+
 /// A note of a growl: a pitch (MIDI).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Growled {

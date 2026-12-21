@@ -9,7 +9,8 @@
 //!   call and its answer a bar each, every note's mouth written (wubs by
 //!   the count, a "yoi", a close, a rise); a fill every fourth bar.
 //! - **Second drop** (8 bars): short barks with gaps between them, sixteenth
-//!   hats, runs of fast wubs; the last note closing slowly.
+//!   hats, runs of fast wubs, said by a harsher voice (the rasp); the last
+//!   note closing slowly.
 
 use crate::etudes::{Etude, Refused, map};
 use dsp::MasterSettings;
@@ -181,6 +182,7 @@ fn song() -> Result<Song, Refused> {
     s.bind(desk.room(), fx::Room::LOW_CUT, Curve::constant(300.0));
     let k = s.add(Kit::new(kit::DUB));
     let top = s.add(Growl::new(growl::YOI_TOP));
+    let rasp = s.add(Growl::new(growl::RASP_TOP));
     let sub = s.add(Growl::new(growl::YOI_SUB));
     let press = s.add(fx::Ott::new());
     let (p, chorus) = pad::ensembled(&mut s, Pad::with(DARK));
@@ -212,6 +214,7 @@ fn song() -> Result<Song, Refused> {
     s.bind(press, fx::Ott::DEPTH, Curve::constant(0.8));
     s.bind(press, fx::Ott::OUT, Curve::constant(9.0));
     let pressed = s.chain(top.pair(), press);
+    s.wire(rasp.pair(), press.pair());
     let pump = |depth: f32| Pump {
         depth,
         release: 0.08,
@@ -264,7 +267,9 @@ fn song() -> Result<Song, Refused> {
     // The drops.
     for (bar, tick, len, pitch, says) in BASS {
         let at = pos(DROP + bar, *tick);
-        for voice in [top, sub] {
+        // (The second drop is said by the harsher voice.)
+        let said = if DROP + bar >= SECOND { rasp } else { top };
+        for voice in [said, sub] {
             let n = Note::new(at, ticks(*len), Growled::at(*pitch)).velocity(1.0);
             s.note(voice, n.curve(Growl::MOUTH, says.curve(*len)));
         }

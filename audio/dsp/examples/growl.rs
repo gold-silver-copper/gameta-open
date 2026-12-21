@@ -6,7 +6,7 @@
 //!
 //! Run: `cargo run --release -p dsp --example growl -- OUT_DIR`
 
-use dsp::growl::{Growl, YOI};
+use dsp::growl::{Growl, Patch, RASP, YOI};
 use dsp::{Biquad, Ott, Part as _};
 use std::f32::consts::TAU;
 use std::io::Write as _;
@@ -18,6 +18,14 @@ const WAVE: usize = 980;
 const NOTE: f32 = RATE / WAVE as f32;
 /// Waves read at once: the note's harmonic `h` is then bin `h * WAVES`.
 const WAVES: usize = 16;
+
+/// The patch on the bench: the second argument's (`rasp`), else the first.
+fn patch() -> Patch {
+    match std::env::args().nth(2).as_deref() {
+        Some("rasp") => RASP,
+        _ => YOI,
+    }
+}
 
 fn db(x: f32) -> f32 {
     20.0 * x.max(1e-9).log10()
@@ -50,7 +58,7 @@ fn spectrum(x: &[f32], bins: usize) -> Vec<f64> {
 
 /// The sub and the growl, held with the mouth at `mouth`, once settled.
 fn held(mouth: f32) -> (Vec<f32>, Vec<f32>) {
-    let mut g = Growl::new(RATE, YOI);
+    let mut g = Growl::new(RATE, patch());
     g.mouth(mouth);
     g.settle();
     g.note(NOTE, 1.0);
@@ -174,7 +182,7 @@ const LINE: &[(f32, f32, f32)] = &[
 
 fn wubs() -> Vec<f32> {
     let beat = 60.0 / 140.0 * RATE;
-    let mut g = Growl::new(RATE, YOI);
+    let mut g = Growl::new(RATE, patch());
     let mut out = Vec::new();
     for (beats, ratio, cycles) in LINE {
         g.note(NOTE * ratio, 1.0);
@@ -215,7 +223,7 @@ fn write(path: &Path, mono: &[f32]) -> std::io::Result<()> {
 
 fn main() -> std::process::ExitCode {
     let Some(dir) = std::env::args().nth(1) else {
-        eprintln!("usage: growl OUT_DIR");
+        eprintln!("usage: growl OUT_DIR [rasp]");
         return std::process::ExitCode::FAILURE;
     };
     let dir = Path::new(&dir);
@@ -234,7 +242,7 @@ fn main() -> std::process::ExitCode {
     );
 
     // The mouth on a 4 Hz triangle: how far the 1-4 kHz band swings.
-    let mut g = Growl::new(RATE, YOI);
+    let mut g = Growl::new(RATE, patch());
     g.note(NOTE, 1.0);
     let mut hp = [Biquad::highpass(RATE, 1_000.0, 0.707); 2];
     let mut lp = [Biquad::lowpass(RATE, 4_000.0, 0.707); 2];
@@ -253,7 +261,7 @@ fn main() -> std::process::ExitCode {
     println!("the mouth on a 4 Hz triangle: the 1-4 kHz band swings {swing:.1} dB");
 
     // A slow sweep of the mouth, shut to open and back.
-    let mut g = Growl::new(RATE, YOI);
+    let mut g = Growl::new(RATE, patch());
     g.note(NOTE, 1.0);
     let n = 4 * RATE as usize;
     let sweep: Vec<f32> = (0..n)
