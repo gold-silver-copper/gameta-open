@@ -76,6 +76,18 @@ fn error(e: impl fmt::Display) -> DrawError {
     DrawError(e.to_string())
 }
 
+/// Gunfight coordinates (metres, +Z up), vertical field of view in radians.
+#[derive(Clone, Copy)]
+pub struct FirstPerson {
+    pub eye: glam::Vec3,
+    pub forward: glam::Vec3,
+    pub vertical_fov: f32,
+}
+
+impl FirstPerson {
+    pub const RANGE_M: f32 = 48.0;
+}
+
 pub struct Renderer {
     gpu: gpu::Gpu,
     /// Headless: the picture every frame is drawn into.
@@ -98,6 +110,11 @@ pub struct Renderer {
 }
 
 impl Renderer {
+    /// Select the eye for subsequent frames; None returns to the map.
+    pub fn first_person(&mut self, eye: Option<FirstPerson>) {
+        self.bricks.first = eye;
+    }
+
     /// The device the renderer needs: every limit the adapter has (the
     /// bricks' passes bind nineteen storage buffers), and its timestamps
     /// where it has them.

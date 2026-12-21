@@ -231,6 +231,11 @@ pub struct ViewGpu {
     pub fall_tick: u32,
     pub fall_seed: u32,
     pub outline_owner: u32,
+    pub dir_x: f32,
+    pub dir_y: f32,
+    pub dir_z: f32,
+    pub half_tan: f32,
+    pub far_m: f32,
 }
 
 /// A thing's paint (the shader's `Paint`; none drawn yet: the moving things are toned as the still voxels are): its tone's code, whether

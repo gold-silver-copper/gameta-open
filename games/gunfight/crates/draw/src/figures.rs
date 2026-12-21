@@ -90,7 +90,7 @@ pub fn posed(models: &Models, figures: &[Figure]) -> Vec<Placed> {
     assemble(models, figures, &[], 0.)
 }
 
-fn assemble(models: &Models, figures: &[Figure], props: &[Prop], hand_lift: f32) -> Vec<Placed> {
+pub(crate) fn assemble(models: &Models, figures: &[Figure], props: &[Prop], hand_lift: f32) -> Vec<Placed> {
     let mut out = Vec::new();
     for (of, f) in figures.iter().enumerate() {
         let at = |p: Part| {

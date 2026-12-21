@@ -161,6 +161,11 @@ struct View {
     fall_tick: u32,
     fall_seed: u32,
     outline_owner: u32,
+    dir_x: f32,
+    dir_y: f32,
+    dir_z: f32,
+    half_tan: f32,
+    far_m: f32,
 }
 
 // A thing's paint (06's `Paint`): its palette tone's code, whether it

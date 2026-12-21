@@ -42,7 +42,8 @@ const _: () = assert!(R_SKY == 14);
 const SHADER: &str = include_str!(concat!(env!("OUT_DIR"), "/bricks.wgsl"));
 
 /// The passes, in the order they run.
-const ENTRIES: [&str; 8] = [
+const ENTRIES: [&str; 9] = [
+    "first_pass",
     "sight_cols_pass",
     "sight_pass",
     "air_pass",
@@ -376,6 +377,7 @@ struct WorldImage {
 
 /// The GPU's side of the bricks.
 pub struct Bricks {
+    pub first: Option<crate::FirstPerson>,
     look: Look,
     models: Models,
     /// Whether the content has been checked against the models.
@@ -516,6 +518,7 @@ impl Bricks {
             look,
             models,
             checked: false,
+            first: None,
             lineup: (Vec::new(), Vec::new()),
             layout,
             args_layout,
@@ -634,7 +637,17 @@ impl Bricks {
             .min(255.0);
         let light = CLEAR;
         let climb = light.to_sun * light.shadow_len;
-        let region = build_region(canvas, (eye, hv), zcap, climb);
+        let region = if let Some(camera) = self.first {
+            // Include off-axis occluders for sun shadows, independent of resolution.
+            let centre = camera.eye.truncate() * d;
+            let pad = Vec2::splat(crate::FirstPerson::RANGE_M * d + 3.0) + climb.abs() * zcap;
+            Region {
+                min: ((centre - pad) / 16.0).floor().as_ivec2(),
+                max: ((centre + pad) / 16.0).floor().as_ivec2(),
+            }
+        } else {
+            build_region(canvas, (eye, hv), zcap, climb)
+        };
         let (paints, player_owner) = self.moving_things(world, (region, blend));
         // The still pool, then the moving columns after it.
         self.pool.keep(&self.still, region);
@@ -756,7 +769,15 @@ impl Bricks {
         }
         let mut v = self.view_gpu(canvas, (eye, hv, zcap), &light);
         atmosphere(&mut v, world, sky);
-        self.sight_words(&mut v, canvas, world, player_owner);
+        if let Some(camera) = self.first {
+            (v.eye_x, v.eye_y, v.hv) = (camera.eye * d).into();
+            (v.dir_x, v.dir_y, v.dir_z) = camera.forward.into();
+            v.half_tan = (camera.vertical_fov * 0.5).tan();
+            v.far_m = crate::FirstPerson::RANGE_M;
+            v.player_owner = player_owner;
+        } else {
+            self.sight_words(&mut v, canvas, world, player_owner);
+        }
         let cell_m = crate::map::SIDE as f32 / DENSITY;
         let reg_min = region.min.as_vec2() * cell_m;
         let reg_max = (region.max + IVec2::ONE).as_vec2() * cell_m;
@@ -1020,7 +1041,11 @@ impl Bricks {
         let groups = |n: u32, by: u32| n.div_ceil(by).max(1);
         let image = (groups(work.image.x, 8), groups(work.image.y, 8));
         for (entry, pipeline) in ENTRIES.iter().zip(&self.pipelines) {
+            if self.first.is_some() != (*entry == "first_pass") {
+                continue;
+            }
             let run = match *entry {
+                "first_pass" => Some(image),
                 "tiles_pass" | "ground_pass" => Some(image),
                 "ground_air_pass" => work.ground_air.map(|g| (groups(g.x, 16), groups(g.y, 16))),
                 "ray_args" => Some((1, 1)),
@@ -1078,7 +1103,11 @@ impl Bricks {
                 visible_figures.push(fig);
             }
         }
-        let placed = placed(&self.models, &visible_figures, props);
+        let placed = if self.first.is_some() {
+            crate::figures::assemble(&self.models, &visible_figures, props, 0.0)
+        } else {
+            placed(&self.models, &visible_figures, props)
+        };
         // Keep a 2 m (4 chunk) margin around `region` so `blend` already holds
         // previous poses before any body enters the rendered region.
         let body_region = Region {
@@ -1119,6 +1148,13 @@ impl Bricks {
         things.append(&mut bundles);
         self.orchard.draw(world, &mut groups, &mut things);
         things.extend(placed.iter().filter_map(|p| {
+            // The eye sits inside the skull. Omit only its own head and
+            // headwear. Keep the hands, held model and body on the same tick.
+            let own = self.first.is_some() && visible_figures.get(p.of)
+                .is_some_and(|f| f.owner == groups.player_owner && f.owner != 0);
+            if own && p.part == Some(crate::Part::Head) {
+                return None;
+            }
             let group = if let Some(&orig) = visible_indices.get(p.of) {
                 of_model.get(orig).copied()
             } else {
@@ -1128,7 +1164,7 @@ impl Bricks {
             };
             Some(Sampled {
                 object: &self.models.get(p.model)?.object,
-                pose: self.blend.at(p.key, p.pose, blend),
+                pose: if own { p.pose } else { self.blend.at(p.key, p.pose, blend) },
                 key: p.key,
                 group,
             })

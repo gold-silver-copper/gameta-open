@@ -17,6 +17,15 @@ import package::shaders::bricks::pixel::{daylight, draw_ground, draw_pixel, shri
 import package::shaders::bricks::sight::{eye_v, sight_col, sight_ray, view_share};
 import package::shaders::bricks::smoke::{transmit};
 import package::shaders::bricks::world::{c_top, d_col, pbyte, s_col};
+import package::shaders::bricks::first::{first_pixel};
+
+@compute @workgroup_size(8, 8, 1)
+fn first_pass(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if gid.x < view.size_x && gid.y < view.size_y {
+        textureStore(out_image, vec2<i32>(gid.xy), vec4<f32>(first_pixel(gid.xy), 1.0));
+    }
+}
+
 // 0. What the player's eyes see, all the way round, in 3D (sight.wesl):
 // what each column holds, then the rays.
 @compute @workgroup_size(64, 1, 1)
