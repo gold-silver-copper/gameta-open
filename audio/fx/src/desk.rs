@@ -35,7 +35,7 @@ use crate::{
 };
 use dsp::MasterSettings;
 use dsp::space::{MOST_SOURCES, Mic, Room as Walls};
-use song::{Curve, Db, Kind, NodeRef, Pair, Seconds, SongBuilder};
+use song::{Curve, Db, Kind, NodeRef, Pair, Seconds, SongBuilder, Source};
 
 /// The corner under which a strip's low-mono leaves no side (Hz).
 pub const LOW_MONO: f32 = 120.0;
@@ -240,6 +240,14 @@ pub enum Ridden {
     Return(Bus),
     /// The room's decay.
     Decay,
+}
+
+impl Ridden {
+    /// Claim a ride slot before changing any bindings or routing.
+    fn claim(self, slot: Option<&mut bool>) -> Result<(), Self> {
+        *slot.filter(|ridden| !**ridden).ok_or(self)? = true;
+        Ok(())
+    }
 }
 
 impl std::fmt::Display for Ridden {
@@ -526,7 +534,7 @@ impl Desk {
     /// `strip`'s send into `bus` driven by `level` (dB), made where the
     /// strip has none: the send a track asked for at a level, or one a ride
     /// opens. One that is there is driven by `level` from now on.
-    fn send(&self, s: &mut SongBuilder, strip: &mut Strip, bus: Bus, level: Curve<Db>) {
+    fn send(&self, s: &mut SongBuilder, strip: &mut Strip, bus: Bus, level: impl Into<Source<Db>>) {
         let slot = match bus {
             Bus::Room => &mut strip.room,
             Bus::Echo => &mut strip.echo,
@@ -559,21 +567,15 @@ impl Desk {
     /// echo, a pad swelling into the room. The send is made where the strip
     /// has none (no level is needed to ride one), and a level the track gave
     /// it gives way to the ride. A second ride of the same send is refused.
+    /// Like [`SongBuilder::bind`], this takes a curve or a composed source.
     pub fn ride_send(
         &self,
         s: &mut SongBuilder,
         strip: &mut Strip,
         bus: Bus,
-        level: Curve<Db>,
+        level: impl Into<Source<Db>>,
     ) -> Result<(), Ridden> {
-        let ridden = strip
-            .ridden
-            .get_mut(slot(bus))
-            .ok_or(Ridden::Send(bus, strip.fader.id()))?;
-        if *ridden {
-            return Err(Ridden::Send(bus, strip.fader.id()));
-        }
-        *ridden = true;
+        Ridden::Send(bus, strip.fader.id()).claim(strip.ridden.get_mut(slot(bus)))?;
         self.send(s, strip, bus, level);
         Ok(())
     }
@@ -584,18 +586,10 @@ impl Desk {
         &mut self,
         s: &mut SongBuilder,
         bus: Bus,
-        level: Curve<Db>,
+        level: impl Into<Source<Db>>,
     ) -> Result<(), Ridden> {
-        let ridden = self.returns.get_mut(slot(bus)).ok_or(Ridden::Return(bus))?;
-        if *ridden {
-            return Err(Ridden::Return(bus));
-        }
-        *ridden = true;
-        let fader = match bus {
-            Bus::Room => self.room_return,
-            Bus::Echo => self.echo_return,
-        };
-        s.bind(fader, Utility::GAIN, level);
+        Ridden::Return(bus).claim(self.returns.get_mut(slot(bus)))?;
+        s.bind(self.back(bus), Utility::GAIN, level);
         Ok(())
     }
 
@@ -604,12 +598,9 @@ impl Desk {
     pub fn ride_decay(
         &mut self,
         s: &mut SongBuilder,
-        seconds: Curve<Seconds>,
+        seconds: impl Into<Source<Seconds>>,
     ) -> Result<(), Ridden> {
-        if self.decay {
-            return Err(Ridden::Decay);
-        }
-        self.decay = true;
+        Ridden::Decay.claim(Some(&mut self.decay))?;
         s.unbind(self.room, Room::DECAY);
         s.bind(self.room, Room::DECAY, seconds);
         Ok(())
