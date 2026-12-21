@@ -29,7 +29,7 @@
 //! [`Drawn::staccato`], as short however long it is held), and where the
 //! bow is drawn ([`Drawn::ponticello`] near the bridge, [`Drawn::tasto`]
 //! over the fingerboard: the bow's place and nothing else, where the
-//! `TIMBRE` port moves the place a little and tilts the sound as well). A
+//! `TIMBRE` port moves the place and tilts the sound as well). A
 //! plucked note has no warning of its
 //! start, so its string is free a little after it: the time a finger
 //! takes to draw it aside and let go ([`Pizzicato::time`]: a period and a

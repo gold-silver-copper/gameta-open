@@ -1045,8 +1045,8 @@ fn stac(b: &Bench) {
 }
 
 fn place(b: &Bench) {
-    const SHARES: [f32; 5] = [PONTICELLO, 0.65, 1.0, 1.35, TASTO];
-    println!("17. The bow's place: every open string under a steady stroke at {PONTICELLO} (sul ponticello), 0.65, 1, 1.35 and {TASTO} (sul tasto) of the player's place, the bow as much slower or faster, its weight the same (the share of the string the bow is asked to be at, and is: no nearer the bridge than 3 samples and half its ribbon; where the weight of the note's partials lies in what is heard, Hz; cents from the same string's note at 1; level against it, dB; lettings-go a period)");
+    const SHARES: [f32; 5] = [PONTICELLO, 0.85, 1.0, 1.35, TASTO];
+    println!("17. The bow's place: every open string under a steady stroke at {PONTICELLO} (sul ponticello), 0.85, 1, 1.35 and {TASTO} (sul tasto) of the player's place, the bow as much slower or faster, its weight the same (the share of the string the bow is asked to be at, and is: no nearer the bridge than 3 samples and half its ribbon; where the weight of the note's partials lies in what is heard, Hz; cents from the same string's note at 1; level against it, dB; lettings-go a period)");
     println!("   string        place  asked    had  centroid Hz  cents  level dB  lettings-go");
     let (mut bright, mut dull, mut ordered, mut tuned, mut level, mut well) = (0, 0, 0, 0, 0, 0);
     for string in 0..STRINGS {

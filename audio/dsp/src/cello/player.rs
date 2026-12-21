@@ -289,11 +289,11 @@ impl Ask {
 }
 
 /// Where a bow is drawn sul ponticello and sul tasto, as shares of where
-/// the player draws a plain note ([`Ask::place`]): about 4 and 19
+/// the player draws a plain note ([`Ask::place`]): about 7 and 19
 /// hundredths of the string for a player whose plain place is 10.5. And
 /// how near the bridge and how far from it a bow so placed may be, as
 /// shares of the string.
-pub const PONTICELLO: f32 = 0.4;
+pub const PONTICELLO: f32 = 0.7;
 pub const TASTO: f32 = 1.8;
 const PLACED: (f32, f32) = (0.02, 0.25);
 

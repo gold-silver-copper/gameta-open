@@ -27,7 +27,7 @@
 //! `place`: three bars a size at 90 bpm, eight notes of 0.8 s. A note of
 //! the third string drawn plain, near the bridge (sul ponticello), over
 //! the fingerboard (sul tasto); the same note plain with the `TIMBRE`
-//! port at 1, and at -1 (the port moves the bow less far and tilts the
+//! port at 1, and at -1 (the port moves the bow and tilts the
 //! sound as well); then the lowest string open, plain, sul ponticello,
 //! sul tasto.
 
