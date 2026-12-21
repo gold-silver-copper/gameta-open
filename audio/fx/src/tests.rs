@@ -2270,3 +2270,69 @@ fn a_port_a_muted_effect_drove_is_held_at_its_dry_default() {
     s.modulate(drive, Tap::Audio(0), n, Level::LEVEL, Map::onto(0.0, 1.0));
     assert_eq!(dry_level(s.build().unwrap()), 0.25, "a muted driver");
 }
+
+#[test]
+fn desk_rides_composed_sources_without_rebuilding_or_double_binding_the_lane() {
+    use crate::desk::{Bus, Desk, Ridden, Space, Track};
+
+    let mix = |ride: bool, existing_send: bool| {
+        let mut s = SongBuilder::new(map());
+        let input = s.add(Hiss);
+        let mut desk = Desk::new(&mut s, Space::PLAIN);
+        let mut strip = desk.track(
+            &mut s,
+            input.pair(),
+            Track {
+                room: Some(-3.0),
+                echo: existing_send.then_some(-10.0),
+                ..Track::PLAIN
+            },
+        );
+        let lfo = Lfo::new(Wave::Sine, [(Beat::ZERO, Beat::whole(1))])
+            .phase(0.75)
+            .retrigger(frames(15_001));
+        let echo = || {
+            Source::from(Curve::constant(-4.0)) + Source::lfo(lfo.clone(), Map::onto(-16.0, 0.0))
+        };
+        let room = || Source::lfo(lfo.clone(), Map::onto(-15.0, 0.0));
+        let decay = || Source::lfo(lfo.clone(), Map::onto(1.0, 2.5));
+        if ride {
+            assert_eq!(
+                desk.ride_send(&mut s, &mut strip, Bus::Echo, echo()),
+                Ok(())
+            );
+            assert_eq!(desk.ride_return(&mut s, Bus::Room, room()), Ok(()));
+            assert_eq!(desk.ride_decay(&mut s, decay()), Ok(()));
+            assert_eq!(
+                desk.ride_send(&mut s, &mut strip, Bus::Echo, echo()),
+                Err(Ridden::Send(Bus::Echo, strip.fader().id()))
+            );
+            assert_eq!(
+                desk.ride_return(&mut s, Bus::Room, room()),
+                Err(Ridden::Return(Bus::Room))
+            );
+            assert_eq!(desk.ride_decay(&mut s, decay()), Err(Ridden::Decay));
+        } else {
+            desk.ride_send(&mut s, &mut strip, Bus::Echo, Curve::constant(-4.0))
+                .unwrap();
+            let send = strip.send(Bus::Echo).unwrap();
+            s.unbind(send, Send::GAIN);
+            s.bind(send, Send::GAIN, echo());
+            s.bind(desk.back(Bus::Room), Utility::GAIN, room());
+            s.unbind(desk.room(), Room::DECAY);
+            s.bind(desk.room(), Room::DECAY, decay());
+        }
+        s.output(desk.back(Bus::Echo), 0, 2);
+        s.output(desk.back(Bus::Room), 0, 3);
+        render(&s.build().unwrap(), 640 * Q, 4).unwrap()
+    };
+    for existing_send in [false, true] {
+        let (direct, manual) = (mix(true, existing_send), mix(false, existing_send));
+        for channel in [2, 3] {
+            let a: Vec<_> = direct.chunks_exact(4).map(|frame| frame[channel]).collect();
+            let b = manual.chunks_exact(4).map(|frame| frame[channel]);
+            assert!(rms(&a) > 1e-4, "silent return {channel}");
+            assert!(a.iter().zip(b).all(|(lhs, rhs)| (lhs - rhs).abs() < 1e-5));
+        }
+    }
+}
