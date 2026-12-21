@@ -507,7 +507,7 @@ impl Draw {
         // 2. Shadow Pass + Main Reversed-Z 3D Pass
         for (idx, (pipeline, group)) in self.passes.iter().enumerate() {
             let sun = idx == 0;
-            let color = (!sun).then_some(w::RenderPassColorAttachment {
+            let colors = [(!sun).then_some(w::RenderPassColorAttachment {
                 view: &image.view,
                 depth_slice: None,
                 resolve_target: None,
@@ -515,10 +515,10 @@ impl Draw {
                     load: w::LoadOp::Clear(w::Color::BLACK),
                     store: w::StoreOp::Store,
                 },
-            });
+            })];
             let mut pass = enc.begin_render_pass(&w::RenderPassDescriptor {
                 label: Some(if sun { "shadow_pass" } else { "world_pass" }),
-                color_attachments: if sun { &[] } else { &[color] },
+                color_attachments: if sun { &[] } else { &colors },
                 depth_stencil_attachment: Some(if sun {
                     depth::cleared_to(&self.shadow, 1.0)
                 } else {
