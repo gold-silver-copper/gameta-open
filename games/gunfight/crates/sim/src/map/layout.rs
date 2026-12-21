@@ -541,7 +541,8 @@ pub fn score_layout(laid: &Laid) -> f32 {
     let mut tall_walls = 0u32;
     let mut destructible = 0u32;
     for p in &laid.pieces {
-        if p.form == Form::Mound {
+        // A gable may have dozens of timber courses, none usable as cover.
+        if p.form == Form::Mound || p.z.0 >= 2.0 {
             continue;
         }
         let h = p.z.1 - p.z.0;
@@ -687,5 +688,13 @@ mod tests {
             ..Laid::default()
         };
         assert!(score_layout(&rich) > score_layout(&bare));
+        let mut trimmed = rich.clone();
+        trimmed.pieces.push(Piece {
+            bounds: Bounds::around(Vec2::ZERO, Vec2::new(4.0, 0.3)),
+            z: (2.4, 2.6),
+            material: "wood".into(),
+            form: Form::Solid,
+        });
+        assert_eq!(score_layout(&rich), score_layout(&trimmed));
     }
 }

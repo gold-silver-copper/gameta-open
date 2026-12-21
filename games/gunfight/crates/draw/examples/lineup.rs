@@ -4,13 +4,13 @@
 //! holding each gun, walking, down, and every model alone.
 //!
 //! `cargo run --example lineup -- <folder> [SEED]` writes
-//! `<folder>/{group,guns,models}-z{3,4}.png`; `$ASSETS` names another copy
+//! overhead studies and `operator.png` and `hostile.png` at eye height; `$ASSETS` names another copy
 //! of the assets.
 
 use std::{error::Error, path::PathBuf, sync::Arc};
 
 use glam::{Affine3A, Quat, Vec2, Vec3, vec2, vec3};
-use gunfight_draw::{Figure, Frame, Models, PARTS, Prop, Renderer, View};
+use gunfight_draw::{Figure, FirstPerson, Frame, Models, PARTS, Prop, Renderer, View};
 use gunfight_sim::body::rig::{Stand, pose};
 use gunfight_sim::content::items::Category;
 use gunfight_sim::content::people::RigDef;
@@ -352,6 +352,30 @@ fn main() -> Result<(), Box<dyn Error>> {
             .collect();
         renderer.lineup(figures, Vec::new());
         pictures(&mut renderer, &world, (centre, name, *look_at), &out)?;
+        if *name == "group" {
+            // See the same rig and equipment at conversation distance from both sides.
+            for (file, offset, forward) in [
+                ("operator.png", vec2(-1.4, 0.7), vec3(-1.0, 0.31, -0.18)),
+                ("hostile.png", vec2(0.6, 1.1), vec3(1.0, 0.31, -0.18)),
+            ] {
+                let eye = (centre + offset).extend(1.56);
+                renderer.first_person(Some(FirstPerson {
+                    eye,
+                    forward: forward.normalize(),
+                    vertical_fov: 46.0_f32.to_radians(),
+                }));
+                let frame = Frame {
+                    world: &world,
+                    blend: 1.0,
+                    view: View { centre: eye.truncate(), pixels_per_m: 64.0 },
+                    quads: &[],
+                    sky: None,
+                    outline: None,
+                };
+                renderer.picture(&frame, &out.join(file))?;
+            }
+            renderer.first_person(None);
+        }
     }
     let props = props(renderer.models(), centre, 1000);
     renderer.lineup(Vec::new(), props);
