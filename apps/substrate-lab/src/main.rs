@@ -27,6 +27,7 @@ mod metal_hits;
 mod sheet;
 mod thall;
 mod tour;
+mod trap;
 mod treatments;
 mod war_band;
 mod witch_band;
