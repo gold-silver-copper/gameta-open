@@ -438,9 +438,9 @@ impl Game {
             self.muzzle_flash = 1.0;
             self.recoil_kick = (self.recoil_kick + 0.45).min(1.4);
         }
-        let gen = self.combat.changes.generation();
-        if gen != self.last_combat_gen {
-            self.last_combat_gen = gen;
+        let change_gen = self.combat.changes.generation();
+        if change_gen != self.last_combat_gen {
+            self.last_combat_gen = change_gen;
             self.vox_version = self.vox_version.wrapping_add(1);
         }
 
