@@ -228,15 +228,12 @@ impl Player for CelloPlayer {
                     0.0
                 };
                 asks.push(Ask {
-                    at,
-                    len,
-                    pitch,
                     slur: intent.joined && had_prev,
                     loud,
                     tone,
                     accent,
                     vibrato,
-                    string: None,
+                    ..Ask::new(at, len, pitch)
                 });
                 had_prev = true;
                 seated_notes.push(Placed {

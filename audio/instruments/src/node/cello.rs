@@ -19,7 +19,13 @@
 //!
 //! **Hit (`Cello`):** a [`Drawn`]: a pitch (MIDI), whether it is slurred
 //! on from the note before, tone weight (`0.3..=2.5`, 1 plain), attack
-//! bite (`0..=2`), vibrato (`0..=2`), and optional forced string (`0..=3`).
+//! bite (`0..=2`), vibrato (`0..=2`), optional forced string (`0..=3`),
+//! and what the bow hand does ([`Stroke`]: the bow drawn, or a finger
+//! plucking, [`Drawn::pizzicato`]). A plucked note has no warning of its
+//! start, so its string is free a little after it: the time a finger
+//! takes to draw it aside and let go ([`Pizzicato::time`]: a period and a
+//! half of the instrument's lowest string, 8 ms on a violin, 36 ms on a
+//! bass).
 //!
 //! **Ownership (`Cello`):** monophonic bow (`mono == true`): one bow at a
 //! time. A new note takes over the bow (slurred: same stroke direction, no
@@ -36,7 +42,9 @@
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tilt};
 use super::{Listed, Outs, gain};
 use crate::{Family as Group, Kind as Role};
-use dsp::cello::{Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, STOPS, STRINGS, Size, Stop};
+use dsp::cello::{
+    Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, Pizzicato, STOPS, STRINGS, Size, Stop, Stroke,
+};
 use dsp::{Resampler, Restore};
 use song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
@@ -137,6 +145,8 @@ pub struct Drawn {
     pub vibrato: f32,
     /// Optional forced string index (0 = lowest .. 3 = highest).
     pub string: Option<u8>,
+    /// What the bow hand does: draws the bow, or plucks.
+    pub how: Stroke,
 }
 
 impl Drawn {
@@ -149,6 +159,16 @@ impl Drawn {
             accent: 0.0,
             vibrato: 0.0,
             string: None,
+            how: Stroke::Drawn,
+        }
+    }
+
+    /// Plucked with a finger, no bow: louder with its velocity and its
+    /// accent, and ringing for as long as the string does.
+    pub const fn pizzicato(self) -> Drawn {
+        Drawn {
+            how: Stroke::Plucked,
+            ..self
         }
     }
 
@@ -260,6 +280,7 @@ impl Listed for Cello {
             ("airy", d.tone(0.6)),
             ("pressed", d.tone(1.5)),
             ("vibrato", d.vibrato(1.0)),
+            ("pizzicato", d.pizzicato()),
         ]
     }
 
@@ -272,7 +293,7 @@ impl Listed for Cello {
     }
 
     fn legato(&self, hit: &Drawn) -> bool {
-        hit.slur
+        hit.slur && hit.how != Stroke::Plucked
     }
 
     fn string(&self, hit: &Drawn) -> Option<i32> {
@@ -295,6 +316,7 @@ struct ActiveNote {
     tone: f32,
     accent: f32,
     vibrato: f32,
+    how: Stroke,
     held_secs: f32,
     bite_secs: f32,
 }
@@ -338,6 +360,9 @@ pub struct CelloNode {
     active_slot: [usize; STRINGS],
     /// Currently held note (mono bow), plus frozen expression for release.
     active: Option<ActiveNote>,
+    /// A pizzicato under way, and how long since its finger touched the
+    /// string (seconds).
+    pluck: Option<(Pizzicato, f32)>,
     vib_phase: f32,
     expr_pitch: f32,
     expr_gain: f32,
@@ -373,6 +398,7 @@ impl CelloNode {
             fingers: [[FingerState::OFF; STOPS]; STRINGS],
             active_slot: [0; STRINGS],
             active: None,
+            pluck: None,
             vib_phase: 0.0,
             expr_pitch: 0.0,
             expr_gain: 1.0,
@@ -395,6 +421,7 @@ impl CelloNode {
         self.fingers = [[FingerState::OFF; STOPS]; STRINGS];
         self.active_slot = [0; STRINGS];
         self.active = None;
+        self.pluck = None;
         self.vib_phase = 0.0;
         self.expr_pitch = 0.0;
         self.expr_gain = 1.0;
@@ -436,8 +463,9 @@ impl CelloNode {
         let size = &self.preset.size;
         let string = self.preset.string_of(hit.pitch, hit.string);
         let was_held = self.active.is_some();
-        let slurred = hit.slur && was_held;
-        if !slurred {
+        let plucked = hit.how == Stroke::Plucked;
+        let slurred = hit.slur && was_held && !plucked;
+        if !slurred && !plucked {
             self.bow_dir = -self.bow_dir;
         }
         // Lift fingers on other strings; leave their strings ringing freely
@@ -504,16 +532,25 @@ impl CelloNode {
             self.bow_angle = size.on(string as f32);
         }
         let held_secs = elapsed as f32 / self.rate.max(1.0);
-        let bite_secs = if slurred || elapsed > 0 { 0.0 } else { 0.06 };
+        let bite_secs = if slurred || plucked || elapsed > 0 { 0.0 } else { 0.06 };
+        let vel = velocity.clamp(0.05, 1.25);
+        if plucked && elapsed == 0 {
+            // (As loud as a bowed note of its velocity is, an accent 3 dB
+            // more.)
+            let loud = 20.0 * (0.28 + 0.72 * vel).log10() + 3.0 * hit.accent.clamp(0.0, 2.0);
+            let sounding = if stopped { 2f32.powf(-(pitch_now - open) / 12.0) } else { 1.0 };
+            self.pluck = Some((Pizzicato::of(size, string, sounding, loud, Pizzicato::time(size)), 0.0));
+        }
         self.active = Some(ActiveNote {
             owner,
             string,
             slot,
             pitch: hit.pitch,
-            vel: velocity.clamp(0.05, 1.25),
+            vel,
             tone: hit.tone.clamp(0.3, 2.5),
             accent: hit.accent.clamp(0.0, 2.0),
             vibrato: hit.vibrato.clamp(0.0, 2.0),
+            how: hit.how,
             held_secs,
             bite_secs,
         });
@@ -574,12 +611,17 @@ impl CelloNode {
                     f.target_firm = 0.0;
                 }
                 self.active = Some(note);
-                (
-                    self.bow_dir * v,
-                    base_press * bite_mul,
-                    near * size.length,
-                    size.on(s as f32),
-                )
+                if note.how == Stroke::Plucked {
+                    // (No bow: it is off the strings, where it was.)
+                    (0.0, 0.0, self.bow_place, self.bow_angle)
+                } else {
+                    (
+                        self.bow_dir * v,
+                        base_press * bite_mul,
+                        near * size.length,
+                        size.on(s as f32),
+                    )
+                }
             } else {
                 (0.0, 0.0, self.bow_place, self.bow_angle)
             };
@@ -619,6 +661,11 @@ impl CelloNode {
                     firm: f.firm,
                 };
             }
+        }
+
+        if let Some((gesture, t)) = self.pluck {
+            hand.pluck = gesture.finger(t);
+            self.pluck = (t + dt < gesture.takes()).then_some((gesture, t + dt));
         }
 
         let bow = Bow {
@@ -692,6 +739,7 @@ impl Node for CelloNode {
             };
             if !self.settled {
                 let quiet = self.active.is_none()
+                    && self.pluck.is_none()
                     && self.bow_force == 0.0
                     && l.abs() < SETTLE_LEVEL
                     && r.abs() < SETTLE_LEVEL;

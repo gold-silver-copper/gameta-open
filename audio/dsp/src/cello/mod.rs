@@ -33,10 +33,10 @@ pub mod size;
 pub mod string;
 
 pub use body::{Body, EARS, STRINGS};
-pub use player::{Ask, Cellist, Ear, Lies};
+pub use player::{Ask, Cellist, Ear, Lies, Pizzicato, Stroke};
 pub use size::{Playing, Size, Wood};
 pub use string::{STOPS, Stop, Strung};
-use string::{Hair, Str};
+use string::{Hair, Pull, Str};
 
 /// The cello's own figures ([`Size::CELLO`]): its strings' sounding
 /// length, nut to bridge (m); the angle from one string to the next over
@@ -87,16 +87,43 @@ impl Bow {
     }
 }
 
-/// The left hand this sample: the fingers on each string.
+/// A finger of the bow hand on one string, plucking it (pizzicato): which
+/// string (lowest 0), how far from the bridge (m), how fast the finger
+/// moves across the string (m/s) and how firmly it holds it, 0 (off the
+/// string) to 1. Laid on and moved, it draws the string aside; its hold
+/// let go, the string is plucked. Nothing else is done for a plucked
+/// note: it is the string, the finger gone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Finger {
+    pub string: usize,
+    pub place: f32,
+    pub speed: f32,
+    pub firm: f32,
+}
+
+impl Finger {
+    /// No finger on any string.
+    pub const OFF: Finger = Finger {
+        string: 0,
+        place: 0.1,
+        speed: 0.0,
+        firm: 0.0,
+    };
+}
+
+/// The fingers this sample: the left hand's on each string, and one of
+/// the bow hand's, where it plucks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hand {
     pub stops: [[Stop; STOPS]; STRINGS],
+    pub pluck: Finger,
 }
 
 impl Hand {
     /// A hand off the strings.
     pub const OFF: Hand = Hand {
         stops: [[Stop::OFF; STOPS]; STRINGS],
+        pluck: Finger::OFF,
     };
 }
 
@@ -180,7 +207,10 @@ impl Cello {
     pub fn run(&mut self, bow: &Bow, hand: &Hand) -> [f32; EARS] {
         // (A bow that is nowhere is off the strings; one that asks for
         // more than an arm has is held to an arm's most.)
-        if bow.force <= 0.0 && !self.sounds() {
+        let pluck = hand.pluck;
+        let plucks = pluck.firm > 0.0
+            && [pluck.place, pluck.speed, pluck.firm].iter().all(|v| v.is_finite());
+        if bow.force <= 0.0 && !plucks && !self.sounds() {
             return [0.0; EARS];
         }
         let whole = [bow.speed, bow.force, bow.place, bow.angle, bow.along, bow.flat];
@@ -205,11 +235,14 @@ impl Cello {
             self.in_flight = self.in_flight.saturating_sub(1);
             [0.0; STRINGS]
         };
+        if plucks {
+            self.in_flight = (self.rate / 20.0) as u32 + 16;
+        }
         let a = bow.along.clamp(0.03, size.hair - 0.03);
         let spring = size.hair_ea * (1.0 / a + 1.0 / (size.hair - a));
         let mut arriving = [0.0f32; STRINGS];
         let played = hand.stops.iter().zip(&weight).zip(&mut arriving);
-        for (s, ((stops, force), out)) in self.strings.iter_mut().zip(played) {
+        for (k, (s, ((stops, force), out))) in self.strings.iter_mut().zip(played).enumerate() {
             let hair = (*force > 0.0).then(|| Hair {
                 speed: bow.speed,
                 force: *force,
@@ -217,7 +250,12 @@ impl Cello {
                 wide: size.ribbon * bow.flat.clamp(0.05, 1.0) / size.length * s.open(),
                 spring,
             });
-            *out = s.arrive(stops, hair);
+            let pull = (plucks && k == pluck.string).then(|| Pull {
+                at: s.along(pluck.place.clamp(0.01, 0.45 * size.length) / size.length),
+                speed: pluck.speed.clamp(-4.0, 4.0),
+                firm: pluck.firm,
+            });
+            *out = s.arrive(stops, hair, pull);
         }
         let (bridge, heard) = self.body.run(arriving);
         for (s, v) in self.strings.iter_mut().zip(&bridge) {
@@ -226,9 +264,9 @@ impl Cello {
         heard
     }
 
-    /// For whoever measures: the bow's force along string `string` now
-    /// (N), how fast that string slides under the hair (m/s; 0 stuck), and
-    /// the string's pull on the bridge (N).
+    /// For whoever measures: the bow's force along string `string` now,
+    /// or a plucking finger's (N), how fast that string slides under the
+    /// hair (m/s; 0 stuck), and the string's pull on the bridge (N).
     pub fn felt(&self, string: usize) -> (f32, f32, f32) {
         self.strings
             .get(string)

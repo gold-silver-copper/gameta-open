@@ -13,7 +13,8 @@
 //! period), `--clean` (steady notes by weight), `--laws` (what the tests
 //! ask), `--tuning` (how far from its note each semitone of each string
 //! sounds), `--scale` (a player's scale after one rehearsal), `--weights`,
-//! `--attacks`, `--spectrum`. `--rows` prints every start of `--start`;
+//! `--attacks`, `--spectrum`, `--pizz` (every string plucked, open and
+//! stopped). `--rows` prints every start of `--start`;
 //! `--seed N,M,..` is other instruments of the same size, each in turn.
 //!
 //! `--with` tries a player's figure at other values (`plain`, `place`,
@@ -30,7 +31,7 @@
 
 use std::process::ExitCode;
 
-use dsp::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, one_slip, player};
+use dsp::cello::{Ask, Bow, Cellist, Cello, Hand, Pizzicato, STRINGS, Size, Stop, one_slip, player};
 
 const RATE: f32 = 88_200.0;
 
@@ -142,6 +143,9 @@ struct Lab {
     episodes: bool,
     long: f32,
     only: Option<usize>,
+    /// How long a plucking finger draws (periods of the lowest string;
+    /// none: the player's own).
+    draws: Option<f32>,
 }
 
 /// A size on the bench: its figures, and how its player's stand to the
@@ -622,6 +626,155 @@ fn tuning(b: &Bench, lab: &Lab) {
     }
 }
 
+/// How much of `x` is at `hz` (a power), under a window that falls to
+/// nothing at both ends.
+fn power(x: &[f32], hz: f32) -> f32 {
+    let w = std::f32::consts::TAU * hz / RATE;
+    let (mut re, mut im) = (0.0f32, 0.0f32);
+    for (i, v) in x.iter().enumerate() {
+        let hann = 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / x.len().max(1) as f32).cos();
+        re += v * hann * (w * i as f32).cos();
+        im += v * hann * (w * i as f32).sin();
+    }
+    (re * re + im * im) / (x.len().max(1) as f32).powi(2)
+}
+
+/// Where the weight of `x` lies among the partials of `hz` (Hz), up to
+/// 10 kHz.
+fn centroid(x: &[f32], hz: f32) -> f32 {
+    let (mut all, mut weighed) = (1e-30f32, 0.0f32);
+    for n in 1..=((10_000.0 / hz) as usize).clamp(1, 60) {
+        let p = power(x, hz * n as f32);
+        all += p;
+        weighed += p * hz * n as f32;
+    }
+    weighed / all
+}
+
+/// How loud `x` is through time: its rms over `over` samples, every 0.5 ms.
+fn envelope(x: &[f32], over: usize) -> Vec<f32> {
+    let hop = (0.0005 * RATE) as usize;
+    (0..x.len().saturating_sub(over) / hop).map(|k| rms(x.get(k * hop..k * hop + over).unwrap_or(&[]))).collect()
+}
+
+/// A pizzicato on the bench: what a microphone hears, the string's pull
+/// on the bridge and the finger's force on the string, a sample each; and
+/// the sample from which the string is free.
+struct Pizz {
+    heard: Vec<f32>,
+    pull: Vec<f32>,
+    finger: Vec<f32>,
+    free: usize,
+}
+
+impl Pizz {
+    /// What is heard from the string's being free on, `from` to `to`
+    /// seconds after.
+    fn after(&self, from: f32, to: f32) -> &[f32] {
+        let at = |s: f32| (self.free + (s * RATE) as usize).min(self.heard.len());
+        self.heard.get(at(from)..at(to)).unwrap_or(&[])
+    }
+
+    fn peak(&self) -> f32 {
+        self.after(0.0, 0.5).iter().fold(1e-30f32, |m, v| m.max(v.abs()))
+    }
+}
+
+/// `string` stopped at `hz` and plucked, `loud` dB from a plain pizzicato,
+/// the string drawn aside over `draws` seconds; `seconds` of it once it
+/// is free.
+fn pluck(b: &Bench, string: usize, hz: f32, (loud, draws): (f32, f32), seconds: f32) -> Pizz {
+    let mut cello = b.cello();
+    let mut hand = stopped(&cello, string, hz);
+    let gesture = Pizzicato::of(&b.size, string, (b.size.hz(string) / hz).min(1.0), loud, draws);
+    let free = (gesture.takes() * RATE) as usize + 1;
+    let n = free + (seconds * RATE) as usize;
+    let mut take = Pizz { heard: Vec::with_capacity(n), pull: Vec::with_capacity(n), finger: Vec::with_capacity(n), free };
+    for i in 0..n {
+        hand.pluck = gesture.finger(i as f32 / RATE);
+        take.heard.push(cello.run(&Bow::UP, &hand)[0]);
+        let (finger, _, pull) = cello.felt(string);
+        take.pull.push(pull);
+        take.finger.push(finger);
+    }
+    take
+}
+
+fn pizz(b: &Bench, lab: &Lab) {
+    let draws = lab.draws.map_or(Pizzicato::time(&b.size), |periods| periods / b.size.hz(0));
+    let pluck = |b: &Bench, string: usize, hz: f32, loud: f32, seconds: f32| pluck(b, string, hz, (loud, draws), seconds);
+    println!("14. Pizzicato: each string plucked a fifth of its length from the bridge, drawn aside over {:.1} ms, open and stopped a fourth up (ms for what is heard to fall 20 dB from its peak, and 40; cents; ms from free to nine tenths of the peak; the most that is heard while the finger draws, dB under the peak; where the weight of its partials lies after it has fallen 10 dB against at first; the finger's most force, N, and its force once the string is free; the most a fifth of a second grows on the one before; its peak against a plain bowed note's, dB)", 1000.0 * draws);
+    println!("   string      fall20 ms  fall40  cents  rise ms  draw dB  centroid Hz        ratio  finger N  after N  grows  on bowed dB  peak dB");
+    let (mut faster, mut tuned, mut duller) = (0, 0, 0);
+    for string in 0..STRINGS {
+        let mut open_fall = 0.0;
+        // (A plain bowed note on the open string, for its level.)
+        let (v, beta) = (0.25 * b.fast, 0.105 * b.far);
+        let mut cello = b.cello();
+        let bowed = stroke(&mut cello, string, b.hz(string, 0.0), b.bow(string as f32, 1.1 * b.heavy() * b.z(string) * v / beta, v, beta), 1.0);
+        let bowed = left(tail(&bowed.heard, 0.3)).iter().fold(1e-30f32, |m, v| m.max(v.abs()));
+        for up in [0.0f32, 5.0] {
+            let hz = b.hz(string, up);
+            let take = pluck(b, string, hz, 0.0, if up == 0.0 { 4.0 } else { 2.5 });
+            let period = (RATE / hz) as usize;
+            let env = envelope(take.heard.get(take.free..).unwrap_or(&[]), 2 * period);
+            let top = env.iter().copied().fold(1e-30f32, f32::max);
+            let last_over = |share: f32| env.iter().rposition(|e| *e > share * top).map_or(0.0, |k| 0.5 * k as f32);
+            let (fall20, fall10) = (last_over(0.1), last_over(0.316));
+            let one = envelope(take.heard.get(take.free..).unwrap_or(&[]), period);
+            let top_one = one.iter().copied().fold(1e-30f32, f32::max);
+            let rise = one.iter().position(|e| *e > 0.9 * top_one).map_or(f32::NAN, |k| 0.5 * k as f32);
+            // (While it draws: until the hold begins to let go, which is
+            // when the finger's force is at its most.)
+            let held = take.finger.iter().enumerate().max_by(|a, c| a.1.abs().total_cmp(&c.1.abs())).map_or(0, |m| m.0);
+            let draw = take.heard.iter().take(held).fold(1e-30f32, |m, v| m.max(v.abs()));
+            let got = pitch(take.pull.get(take.free + (0.03 * RATE) as usize..take.free + (0.23 * RATE) as usize).unwrap_or(&[]), hz);
+            let span = 0.05f32.max(4.0 / hz);
+            let (first, later) = (centroid(take.after(0.0, span), hz), centroid(take.after(0.001 * fall10, 0.001 * fall10 + span), hz));
+            let most = take.finger.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            let after = take.finger.iter().skip(take.free).fold(0.0f32, |m, v| m.max(v.abs()));
+            let levels: Vec<f32> = take.heard.get(take.free..).unwrap_or(&[]).chunks((0.2 * RATE) as usize).map(rms).collect();
+            let grows = levels.iter().skip(1).zip(levels.iter().skip(2)).filter(|(a, _)| **a > 1e-9).map(|(a, c)| c / a).fold(0.0f32, f32::max);
+            if up == 0.0 {
+                open_fall = fall20;
+            } else {
+                faster += usize::from(fall20 <= 0.7 * open_fall);
+            }
+            tuned += usize::from(cents(got, hz).abs() <= 10.0);
+            duller += usize::from(later <= 0.85 * first);
+            println!(
+                "   {string} +{up:.0} ({hz:6.1})  {fall20:7.0}  {:6.0}  {:+5.1}  {rise:7.1}  {:7.1}  {first:6.0} -> {later:6.0}  {:5.2}  {most:8.2}  {after:7.1e}  {grows:5.3}  {:+6.1}       {:+6.1}",
+                last_over(0.01),
+                cents(got, hz),
+                20.0 * (draw / take.peak()).log10(),
+                later / first,
+                20.0 * (take.peak() / bowed).log10(),
+                20.0 * take.peak().log10(),
+            );
+        }
+    }
+    println!("   stopped falls in 0.7 of its open string's time or less on {faster} of {STRINGS} strings; within 10 cents {tuned} of {}; duller later (0.85 or less) {duller} of {}", 2 * STRINGS, 2 * STRINGS);
+    // The finger's place: the partial with a node under it is missing.
+    print!("   plucked a fifth of the way along, the open string's fifth partial against its fourth and sixth (the pull on the bridge, dB):");
+    for string in 0..STRINGS {
+        let hz = b.hz(string, 0.0);
+        let take = pluck(b, string, hz, 0.0, 0.3);
+        let pull = take.pull.get(take.free..take.free + (0.1f32.max(8.0 / hz) * RATE) as usize).unwrap_or(&[]);
+        let got = pitch(pull, hz);
+        let part = |n: f32| power(pull, got * n);
+        print!(" {:+.1}", 10.0 * (part(5.0) / (0.5 * (part(4.0) + part(6.0)))).log10());
+    }
+    println!();
+    // Soft against hard.
+    for (string, up) in [(2usize, 0.0f32), (2, 5.0), (0, 0.0), (3, 5.0)] {
+        let hz = b.hz(string, up);
+        let (soft, hard) = (pluck(b, string, hz, -9.0, 0.5), pluck(b, string, hz, 6.0, 0.5));
+        let span = 0.05f32.max(4.0 / hz);
+        let (dull, bright) = (centroid(soft.after(0.0, span), hz), centroid(hard.after(0.0, span), hz));
+        println!("   string {string} +{up:.0}, 6 dB over plain against 9 dB under: {:+.1} dB louder at its peak; its partials' weight at {bright:.0} Hz against {dull:.0} ({:.2})", 20.0 * (hard.peak() / soft.peak()).log10(), bright / dull);
+    }
+}
+
 fn bridge(b: &Bench) {
     println!("3. The bridge under the second string: how readily it moves (mm/s a newton)");
     let cello = b.cello();
@@ -729,8 +882,9 @@ fn main() -> ExitCode {
         episodes: std::env::var("EPISODES").is_ok(),
         long: after("--long").and_then(|a| a.parse().ok()).unwrap_or(0.6),
         only: after("--only").and_then(|a| a.parse().ok()),
+        draws: after("--draws").and_then(|a| a.parse().ok()),
     };
-    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--laws"];
+    let sections = ["--weights", "--attacks", "--spectrum", "--scale", "--start", "--clean", "--tuning", "--settle", "--pizz", "--laws"];
     let seeds: Vec<u32> = after("--seed").map_or(vec![1], |a| a.split(',').filter_map(|s| s.parse().ok()).collect());
     let asked: Vec<&str> = sections.into_iter().filter(|s| has(s)).collect();
     for size in sizes {
@@ -744,6 +898,7 @@ fn main() -> ExitCode {
                     "weight" => p.weight = *value,
                     "bite" => p.bite = *value,
                     "rise" => p.rise = f64::from(*value),
+                    "own" => size.strings.iter_mut().for_each(|s| s.ring.0 *= *value),
                     "ring" => size.strings.iter_mut().for_each(|s| s.ring.1 *= *value),
                     "top" => size.strings.iter_mut().for_each(|s| s.top *= *value),
                     "ring3" => size.strings.iter_mut().skip(3).for_each(|s| s.ring.1 *= *value),
@@ -752,15 +907,15 @@ fn main() -> ExitCode {
                     "ribbon" => size.ribbon *= *value,
                     "stretch" => size.hair_ea *= *value,
                     _ => {
-                        eprintln!("--with {key}: plain, place, weight, bite, rise, ring, top, ring3, top3, twist, ribbon or stretch");
+                        eprintln!("--with {key}: plain, place, weight, bite, rise, own, ring, top, ring3, top3, twist, ribbon or stretch");
                         return ExitCode::FAILURE;
                     }
                 }
             }
             let p = size.player;
             println!("== {} (plain {}, place {}, weight {}, bite {}, rise {})", size.name, p.plain, p.place, p.weight, p.bite, p.rise);
-            if with.iter().any(|w| w.0.starts_with("ring") || w.0.starts_with("top")) {
-                println!("   strings' ring at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.1, s.top)));
+            if with.iter().any(|w| w.0 == "own" || w.0.starts_with("ring") || w.0.starts_with("top")) {
+                println!("   strings' ring at their own pitch and at 2 kHz (s) and top (Hz): {:?}", size.strings.map(|s| (s.ring.0, s.ring.1, s.top)));
             }
             if with.iter().any(|w| ["twist", "ribbon", "stretch"].contains(&w.0.as_str())) {
                 println!("   the hair {} m wide, {} N stiff; the strings' twist {:?}", size.ribbon, size.hair_ea, size.strings.map(|s| s.twist));
@@ -788,6 +943,7 @@ fn main() -> ExitCode {
                         "--clean" => clean(&b, &lab),
                         "--tuning" => tuning(&b, &lab),
                         "--settle" => settle(&b, &lab),
+                        "--pizz" => pizz(&b, &lab),
                         _ => laws(&b),
                     }
                 }

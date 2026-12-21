@@ -7,7 +7,7 @@
 //! --laws --seed 1,2,4`, run 50480405913).
 
 use super::*;
-use crate::cello::{Ask, Bow, Cellist, Cello, Hand, STRINGS, Size, Stop, one_slip, player};
+use crate::cello::{Ask, Bow, Cellist, Cello, Finger, Hand, Pizzicato, STRINGS, Size, Stop, Stroke, one_slip, player};
 
 /// The instrument's own rate: twice what is listened to.
 const R: f32 = 88_200.0;
@@ -428,6 +428,22 @@ fn it_is_its_seed_allocates_nothing_and_takes_any_hands(of: &Of) {
     }
     assert!(runs.contains(&0), "it allocated while it ran: {runs:?}");
     assert!(sum.is_finite());
+    // (Nor while a finger plucks it.)
+    let gesture = Pizzicato::of(&of.size, 2, of.size.hz(2) / hz, 0.0, Pizzicato::time(&of.size));
+    let mut plucking = hand;
+    let mut runs = Vec::new();
+    for _ in 0..2 {
+        let before = assert_no_alloc::violation_count();
+        assert_no_alloc::assert_no_alloc(|| {
+            for i in 0..4000 {
+                plucking.pluck = gesture.finger(i as f32 / R);
+                sum += cello.run(&Bow::UP, &plucking)[0];
+            }
+        });
+        runs.push(assert_no_alloc::violation_count() - before);
+    }
+    assert!(runs.contains(&0), "it allocated while it was plucked: {runs:?}");
+    assert!(sum.is_finite());
 
     let wild = [f32::NAN, f32::INFINITY, -f32::INFINITY, 1e30, -1e30, 0.0];
     let mut cello = of.cello(1);
@@ -444,6 +460,12 @@ fn it_is_its_seed_allocates_nothing_and_takes_any_hands(of: &Of) {
             let mut hand = Hand::OFF;
             hand.stops[1][0] = Stop { at: *a, firm: b };
             hand.stops[2][1] = Stop { at: b, firm: 1.0 };
+            hand.pluck = Finger {
+                string: i,
+                place: b,
+                speed: *a,
+                firm: wild[(i + 3) % wild.len()],
+            };
             for _ in 0..200 {
                 let heard = cello.run(&bow, &hand);
                 assert!(heard.iter().all(|v| v.is_finite()), "{bow:?}");
@@ -527,6 +549,115 @@ fn a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune(of: &Of) {
     }
 }
 
+/// A pizzicato on `string` stopped `up` semitones, as a player's finger
+/// makes it ([`Pizzicato`]: laid on, drawn aside, let go), and `seconds`
+/// more once the string is free: what one microphone heard, the string's
+/// pull on the bridge and the finger's force on the string, a sample
+/// each; and the sample from which the string is free.
+fn plucked(of: &Of, cello: &mut Cello, string: usize, up: f32, seconds: f32) -> (Vec<f32>, Vec<f32>, Vec<f32>, usize) {
+    let mut hand = stopped(cello, string, of.size.hz(string) * 2f32.powf(up / 12.0));
+    let gesture = Pizzicato::of(&of.size, string, 2f32.powf(-up / 12.0), 0.0, Pizzicato::time(&of.size));
+    let free = (gesture.takes() * R) as usize + 1;
+    let (mut heard, mut pull, mut finger) = (Vec::new(), Vec::new(), Vec::new());
+    for i in 0..free + (seconds * R) as usize {
+        hand.pluck = gesture.finger(i as f32 / R);
+        heard.push(cello.run(&Bow::UP, &hand)[0]);
+        let (pushed, _, at_bridge) = cello.felt(string);
+        pull.push(at_bridge);
+        finger.push(pushed);
+    }
+    (heard, pull, finger, free)
+}
+
+/// A plucked string is a string let go: a finger draws it aside (and is
+/// felt to: it pulls back), and from the moment the finger's hold is gone
+/// nothing pushes on it at all, whatever is written for the note. It
+/// sounds its note (within 25 cents: no bow drags it), and what is heard
+/// only dies away, each fifth of a second no louder than the one before.
+/// Every string, open and stopped a fourth up, on every instrument.
+fn a_plucked_string_sounds_its_note_and_nothing_pushes_it_once_it_is_let_go(of: &Of) {
+    for seed in SEEDS {
+        for string in 0..STRINGS {
+            for up in [0.0f32, 5.0] {
+                let hz = of.size.hz(string) * 2f32.powf(up / 12.0);
+                let mut cello = of.cello(seed);
+                let (heard, pull, finger, free) = plucked(of, &mut cello, string, up, 1.2);
+                let what = format!("seed {seed} string {string} +{up}");
+                let most = finger[..free].iter().fold(0.0f32, |m, f| m.max(f.abs()));
+                assert!(most > 0.1 * of.size.z(string), "{what}: drawn with {most} N");
+                assert!(finger[free..].iter().all(|f| *f == 0.0), "{what}: pushed when free");
+                let ring = &pull[free + (0.03 * R) as usize..free + (0.23 * R) as usize];
+                let got = pitch(ring, hz);
+                assert!(cents(got, hz).abs() < 25.0, "{what}: {got} Hz for {hz}");
+                let levels: Vec<f32> = heard[free..].chunks((0.2 * R) as usize).map(rms).collect();
+                assert!(levels[0] > 0.0, "{what}: nothing heard");
+                for pair in levels.windows(2) {
+                    assert!(pair[1] <= 1.02 * pair[0], "{what}: it grew: {levels:?}");
+                }
+            }
+        }
+    }
+}
+
+/// The finger that stops a string damps it: plucked, a stopped string has
+/// died further a quarter to a half of a second on, against its first
+/// twentieth of a second, than the same string open. Every string, on
+/// every instrument.
+fn a_stopped_string_plucked_dies_sooner_than_the_open_one(of: &Of) {
+    for seed in SEEDS {
+        for string in 0..STRINGS {
+            let left_of = |up: f32| {
+                let mut cello = of.cello(seed);
+                let (heard, _, _, free) = plucked(of, &mut cello, string, up, 0.5);
+                let from = |s: f32| free + (s * R) as usize;
+                rms(&heard[from(0.25)..from(0.45)]) / rms(&heard[free..from(0.05)])
+            };
+            let (open, stopped) = (left_of(0.0), left_of(5.0));
+            assert!(stopped < open, "seed {seed} string {string}: stopped {stopped}, open {open}");
+        }
+    }
+}
+
+/// A player asked for plucked notes keeps the bow off the strings, has
+/// each string free as its note starts (the finger drew it aside before),
+/// and each note at its pitch. (The second string open, then two notes up
+/// it and the third string open.)
+fn a_player_plucks_on_the_beat_with_the_bow_off_the_strings(of: &Of) {
+    let size = &of.size;
+    let asks: Vec<Ask> = [(1usize, 0.0f32), (1, 2.0), (1, 4.0), (2, 0.0)]
+        .iter()
+        .enumerate()
+        .map(|(i, (string, up))| Ask {
+            how: Stroke::Plucked,
+            string: Some(*string as u8),
+            ..Ask::new(0.4 * i as f64 + 0.2, 0.4, size.midi(*string) + up)
+        })
+        .collect();
+    for seed in SEEDS {
+        let mut cellist = Cellist::of(size, R, seed, &asks);
+        let frames = (cellist.ends() * f64::from(R)) as usize;
+        let mut felt = vec![Vec::new(); STRINGS];
+        for _ in 0..frames {
+            assert!(cellist.run().iter().all(|v| v.is_finite()));
+            assert_eq!(cellist.bow().force, 0.0, "seed {seed}: the bow is on the strings");
+            for (s, f) in felt.iter_mut().enumerate() {
+                let (finger, _, pull) = cellist.cello().felt(s);
+                f.push((finger, pull));
+            }
+        }
+        for (a, l) in asks.iter().zip(cellist.lies()) {
+            let at = |s: f64| ((a.at + s) * f64::from(R)) as usize;
+            let string = &felt[usize::from(l.string)];
+            let what = format!("seed {seed}, {}", a.pitch);
+            assert!(string[at(-0.1)..at(0.0)].iter().any(|f| f.0 != 0.0), "{what}: not drawn");
+            assert!(string[at(0.001)..at(0.3)].iter().all(|f| f.0 == 0.0), "{what}: not free");
+            let ring: Vec<f32> = string[at(0.03)..at(0.23)].iter().map(|f| f.1).collect();
+            let (want, got) = (crate::hz(a.pitch), pitch(&ring, crate::hz(a.pitch)));
+            assert!(cents(got, want).abs() < 25.0, "{what}: {got} Hz");
+        }
+    }
+}
+
 /// Every law, on every size: a module a size, a test a law.
 macro_rules! family {
     ($($name:ident: $of:expr, [$($law:ident),* $(,)?];)*) => {
@@ -550,6 +681,9 @@ macro_rules! laws {
                 the_bow_presses_the_strings_it_leans_on,
                 it_is_its_seed_allocates_nothing_and_takes_any_hands,
                 a_player_puts_the_notes_where_a_hand_would_and_plays_them_in_tune,
+                a_plucked_string_sounds_its_note_and_nothing_pushes_it_once_it_is_let_go,
+                a_stopped_string_plucked_dies_sooner_than_the_open_one,
+                a_player_plucks_on_the_beat_with_the_bow_off_the_strings,
             ];)*
         }
     };

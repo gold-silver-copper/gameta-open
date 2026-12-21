@@ -36,7 +36,7 @@ pub const STOPS: usize = 2;
 const NUT: f32 = 0.998;
 /// A finger pressed as hard as a finger presses: its damping over twice
 /// the string's impedance. (A wave comes back from it 97 parts in 100.)
-const FIRM: f32 = 32.0;
+pub(super) const FIRM: f32 = 32.0;
 /// How wide a fingertip is, in samples of travel at the model's rate, and
 /// what the far side of it damps (over twice the impedance: 1 takes the
 /// most a damper takes).
@@ -170,6 +170,21 @@ pub struct Hair {
     pub spring: f32,
 }
 
+/// A finger of the other hand drawing the string aside, to pluck it: where
+/// it is (samples of travel from the bridge), how fast it moves across the
+/// string (m/s), and how firmly it holds it, 0 (off the string) to 1. It
+/// is the damper a stopping finger is ([`Stop`]), to the finger's own
+/// speed where that one is to the fingerboard's stillness: held firmly,
+/// the string goes where the finger goes, and pulls back the harder the
+/// further it is drawn; as the hold lets go the string slides out from
+/// under it, and is on its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pull {
+    pub at: f32,
+    pub speed: f32,
+    pub firm: f32,
+}
+
 /// What a string is: its open pitch (Hz), its wave impedance (kg/s), how
 /// long it rings open at its own pitch and at 2 kHz (seconds to -60 dB,
 /// its own losses alone, the body's apart), its stiffness (the B of its
@@ -226,8 +241,8 @@ pub struct Str {
     /// of a step.
     from_nut: f32,
     arrived: f32,
-    /// The bow's last force on it (N) and how fast the string slid under
-    /// the hair (m/s): for whoever measures.
+    /// The bow's last force on it, or a plucking finger's (N), and how
+    /// fast the string slid under the hair (m/s): for whoever measures.
     pub pull: f32,
     pub slip: f32,
     /// A follower of how much it moves.
@@ -335,6 +350,17 @@ impl Str {
         self.made.z
     }
 
+    /// Where a point `share` of the open string's length from the bridge
+    /// is, in samples of travel from the bridge. (The string's losses and
+    /// its stiffness hold a wave back at the bridge: the string is that
+    /// much longer than its samples, all of it at that end. A finger a
+    /// fifth of the way along lies on the fifth partial's node only if
+    /// that is counted.)
+    pub fn along(&self, share: f32) -> f32 {
+        let whole = 0.5 * self.rate / self.made.hz;
+        share * whole - (whole - self.nut)
+    }
+
     fn point(&self, at: f32) -> Point {
         let at = at.clamp(2.0, self.nut - 2.0);
         let plus = Tap::at(at - 1.0);
@@ -367,10 +393,23 @@ impl Str {
         self.push(p, wave);
     }
 
+    /// A finger drawing the string aside ([`Pull`]): [`Str::damp`]'s
+    /// damper, to the finger's speed.
+    fn draw(&mut self, pull: Pull) {
+        let firm = pull.firm.min(1.0);
+        let damp = FIRM * firm * firm;
+        let p = self.point(pull.at);
+        // (F = R (u - v), v = v_h + own F / 2Z: the wave it sends, F / 2Z.)
+        let wave = damp * (pull.speed - self.speed(p)) / (1.0 + p.own * damp);
+        self.push(p, wave);
+        self.pull += 2.0 * self.made.z * wave;
+    }
+
     /// The first half of a sample: the fingers and the bow act, and the
     /// wave that reaches the bridge is given (m/s). `stops` are its
-    /// fingers; `hair` the bow, where it is on this string.
-    pub fn arrive(&mut self, stops: &[Stop; STOPS], hair: Option<Hair>) -> f32 {
+    /// fingers; `hair` the bow, where it is on this string; `pull` a
+    /// finger plucking it.
+    pub fn arrive(&mut self, stops: &[Stop; STOPS], hair: Option<Hair>, pull: Option<Pull>) -> f32 {
         let end = Tap::at(self.nut - 1.0);
         let back = end.read(&self.minus);
         self.from_nut = -NUT * end.read(&self.plus);
@@ -396,6 +435,9 @@ impl Str {
                 self.held = [0.0; HAIRS];
                 (self.pull, self.slip) = (0.0, 0.0);
             }
+        }
+        if let Some(pull) = pull {
+            self.draw(pull);
         }
         // What a string loses going its length and back, then its stiffness.
         self.lp += self.a * (back - self.lp);

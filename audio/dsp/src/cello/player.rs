@@ -26,9 +26,109 @@
 //! settle; and nothing is ever quite still: speed, weight and place
 //! wander, and every finger lands a few cents from true.
 
-use super::string::{STOPS, Stop};
-use super::{Bow, Cello, Hand, STRINGS, Size};
+use super::string::{FIRM, STOPS, Stop};
+use super::{Bow, Cello, Finger, Hand, STRINGS, Size};
 use crate::noise::White;
+
+/// What the bow hand does for a note.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stroke {
+    /// The bow drawn for as long as the note lasts.
+    #[default]
+    Drawn,
+    /// No bow: a finger draws the string aside and lets it go
+    /// (pizzicato, [`Pizzicato`]). The note then lasts as long as the
+    /// string rings under its stopping finger, whatever is written.
+    Plucked,
+}
+
+/// Where a finger plucks: this share of the string's whole length from
+/// the bridge (over the end of the fingerboard), and never past four
+/// tenths of what sounds. How far aside a plain pizzicato draws the
+/// string there: this share of its length (3 mm on a cello). How long a
+/// finger takes to settle on a string (seconds), and how long to draw it
+/// aside: this many periods of the instrument's lowest string (drawn
+/// quicker, the drawing itself is heard: it is a push on the bridge as
+/// the letting go is). And how deep in the fingertip the string lies (m):
+/// the hold lets go over the time the string, free at once, would take to
+/// move that far.
+const PLUCKS: f32 = 0.2;
+const ASIDE: f32 = 0.004;
+const LAYS: f32 = 0.002;
+const DRAWS: f32 = 1.5;
+const PAD: f32 = 0.001;
+
+/// A pizzicato, as a finger makes it: laid on the string, drawn aside,
+/// its hold let go. On which string, how far from the bridge (m), how
+/// fast the finger moves across (m/s), for how long it draws and how
+/// long its letting go takes (seconds).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pizzicato {
+    pub string: usize,
+    pub place: f32,
+    pub speed: f32,
+    pub draws: f32,
+    pub lets: f32,
+}
+
+impl Pizzicato {
+    /// How long a finger takes to draw a string of an instrument of
+    /// `size` aside (seconds): what a player who has no warning of a note
+    /// is late by, and one who has starts early by.
+    pub fn time(size: &Size) -> f32 {
+        DRAWS / size.hz(0).max(20.0)
+    }
+
+    /// A pizzicato on `string` of an instrument of `size`, `sounding` of
+    /// the string's length left to sound by the finger that stops it (1:
+    /// open), `loud` dB from a plain one, the string drawn aside over
+    /// `draws` seconds ([`Pizzicato::time`]). (A louder one is also let go
+    /// more sharply: a string pulled harder slides out from under the
+    /// finger sooner.)
+    pub fn of(size: &Size, string: usize, sounding: f32, loud: f32, draws: f32) -> Pizzicato {
+        let sounding = sounding.clamp(0.05, 1.0) * size.length;
+        let place = (PLUCKS * size.length).min(0.4 * sounding);
+        let far = ASIDE * size.length * 10f32.powf(loud.clamp(-40.0, 20.0) / 20.0);
+        // The string pulls back as a spring does (its tension, over the
+        // lengths either side of the finger) and slides under the finger
+        // as under a damper: it has slid back a little by the time it is
+        // let go, which a hand allows for. (The finger's speed swells and
+        // falls over the draw: half its most, on average.)
+        let z = size.z(string);
+        let spring = 2.0 * size.length * size.hz(string) * z * (1.0 / place + 1.0 / (sounding - place));
+        let slides = 2.0 * FIRM * z / spring;
+        let draws = draws.max(1e-3);
+        Pizzicato {
+            string,
+            place,
+            speed: 2.0 * far / draws * (0.5 * draws / slides).exp(),
+            draws,
+            // (Free at once under a pull F, the string moves off at
+            // F / 2Z.)
+            lets: PAD * 2.0 * z / (spring * far),
+        }
+    }
+
+    /// How long all of it takes, from the finger's first touch to the
+    /// string's being free (seconds).
+    pub fn takes(&self) -> f32 {
+        LAYS + self.draws + self.lets
+    }
+
+    /// The finger, `t` seconds after it first touches the string.
+    pub fn finger(&self, t: f32) -> Finger {
+        let held = LAYS + self.draws;
+        let firm = if t < held { t / LAYS } else { 1.0 - (t - held) / self.lets.max(1e-5) };
+        let s = ((t - LAYS) / self.draws).clamp(0.0, 1.0);
+        let swell = (std::f32::consts::PI * s).sin();
+        Finger {
+            string: self.string,
+            place: self.place,
+            speed: self.speed * swell * swell,
+            firm: firm.clamp(0.0, 1.0),
+        }
+    }
+}
 
 /// A note as the score has it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,6 +152,8 @@ pub struct Ask {
     /// The string it is to be played on (lowest 0), where the player is
     /// not to choose.
     pub string: Option<u8>,
+    /// What the bow hand does for it.
+    pub how: Stroke,
 }
 
 impl Ask {
@@ -66,6 +168,7 @@ impl Ask {
             accent: 0.0,
             vibrato: 0.0,
             string: None,
+            how: Stroke::Drawn,
         }
     }
 }
@@ -258,6 +361,10 @@ pub struct Cellist {
     slots: Vec<[Slot; STOPS]>,
     rocked: Vec<Rocked>,
     rocking: usize,
+    /// The pizzicatos, each with when its finger first touches the string
+    /// (seconds), and the one that is next or under way.
+    plucks: Vec<(f64, Pizzicato)>,
+    plucking: usize,
     phase: f32,
     wander: [Wander; 4],
     lies: Vec<Lies>,
@@ -449,7 +556,11 @@ impl Cellist {
                     let over = a.pitch - open.get(s).copied().unwrap_or(a.pitch);
                     let missed = player.missed.get(note).copied().unwrap_or(0.0);
                     let key = s * Ear::PLACES + over.round().clamp(0.0, 24.0) as usize;
-                    if let (Some(c), Some(h)) = (cents_off(&pull, rate, crate::hz(a.pitch)), heard.get_mut(key)) {
+                    // (What is learned is where the bow puts a note: a
+                    // plucked one teaches nothing of that.)
+                    if a.how != Stroke::Plucked
+                        && let (Some(c), Some(h)) = (cents_off(&pull, rate, crate::hz(a.pitch)), heard.get_mut(key))
+                    {
                         h.push(c - missed);
                     }
                     pull.clear();
@@ -500,6 +611,7 @@ impl Cellist {
         };
         let mut slots: Vec<[Slot; STOPS]> = (0..STRINGS).map(|_| [slot(), slot()]).collect();
         let mut rocked = Vec::new();
+        let mut plucks = Vec::new();
         let mut missed = vec![0.0f32; asks.len()];
         // Which slot of each string holds its finger now, and which finger
         // that is (0: none down).
@@ -509,14 +621,19 @@ impl Cellist {
         let (mut along, mut way, mut last_end) = (0.5 * how.hair, -1.0f32, f64::NEG_INFINITY);
         let mut i = 0;
         while let Some(ask) = asks.get(i) {
-            // The stroke: this note and every note slurred on from it.
+            // The stroke: this note and every note slurred on from it. (A
+            // plucked note is no stroke of the bow: it is by itself, and
+            // the bow goes the way it would have gone.)
+            let plucked = ask.how == Stroke::Plucked;
             let mut n = 1;
-            while asks.get(i + n).is_some_and(|a| a.slur) {
+            while !plucked && asks.get(i + n).is_some_and(|a| a.slur && a.how != Stroke::Plucked) {
                 n += 1;
             }
             let stroke = asks.get(i..i + n).unwrap_or(&[]);
             let where_ = lies.get(i..i + n).unwrap_or(&[]);
-            way = -way;
+            if !plucked {
+                way = -way;
+            }
             let rested = ask.at > last_end + 0.08;
             // What each note of it wants of the bow.
             let wants: Vec<(f32, f32)> = (stroke.iter().zip(where_))
@@ -550,7 +667,18 @@ impl Cellist {
                 };
                 let press = how.weight * a.tone.clamp(0.3, 2.5) * z * v * sounding / near;
                 let on = a.at;
-                if k == 0 {
+                // How long before the note its finger is down.
+                let mut ahead = AHEAD;
+                if plucked {
+                    // (The string is drawn aside in half the time since
+                    // the note before at most, and is free as the note
+                    // starts.)
+                    let since = (i.checked_sub(1).and_then(|j| asks.get(j))).map_or(on, |b| on - b.at);
+                    let draws = Pizzicato::time(size).min(0.5 * since as f32).max(0.004);
+                    let pluck = Pizzicato::of(size, s, sounding, a.loud, draws);
+                    ahead += f64::from(pluck.takes());
+                    plucks.push((on - f64::from(pluck.takes()), pluck));
+                } else if k == 0 {
                     let bite = press * (how.bite + 0.3 * a.accent);
                     if rested {
                         // (From rest: the hair laid on the string, then
@@ -581,8 +709,10 @@ impl Cellist {
                     speed.key(on - 0.02, way * v, 0.05);
                     force.key(on - 0.02, press, 0.05);
                 }
-                place.key(on - 0.05, near * size.length, 0.12);
-                t_bow += way * v * a.len as f32;
+                if !plucked {
+                    place.key(on - 0.05, near * size.length, 0.12);
+                    t_bow += way * v * a.len as f32;
+                }
                 // The lean: to this note's string, ahead of it.
                 let was = if k == 0 { i.checked_sub(1) } else { Some(i + k - 1) };
                 let from = was.and_then(|j| lies.get(j)).map_or(l.string, |p| p.string);
@@ -610,9 +740,12 @@ impl Cellist {
                         *m = off;
                     }
                     let over = a.pitch - open.get(s).copied().unwrap_or(a.pitch);
-                    let hz = crate::hz(a.pitch) * 2f32.powf((off - ear.at(s, over)) / 1200.0);
+                    // (What the ear has learned is how far the bow pulls
+                    // a note: a plucked string sounds its length.)
+                    let learned = if plucked { 0.0 } else { ear.at(s, over) };
+                    let hz = crate::hz(a.pitch) * 2f32.powf((off - learned) / 1200.0);
                     let at = cello.stop(s, hz);
-                    let lands = if slurred { on - 0.6 * LAND } else { on - AHEAD };
+                    let lands = if slurred { on - 0.6 * LAND } else { on - ahead };
                     if finger != 0 {
                         // (The other slot: this finger lands as that one
                         // lifts. Going down the string the new one is
@@ -659,9 +792,18 @@ impl Cellist {
             last_end = stroke.last().map_or(ask.at, |a| a.at + a.len);
             // (A rest after it: the bow comes off the string.)
             let next = asks.get(i + n).map_or(f64::INFINITY, |a| a.at);
-            if next > last_end + 0.08 {
+            if plucked {
+                // (The bow is off the string already, and the next bowed
+                // note starts from rest.)
+                last_end = f64::NEG_INFINITY;
+            } else if next > last_end + 0.08 {
                 force.key(last_end - 0.03, 0.0, 0.09);
                 speed.key(last_end + 0.02, 0.0, 0.1);
+            } else if asks.get(i + n).is_some_and(|a| a.how == Stroke::Plucked) {
+                // (A plucked note straight after: the bow is off the
+                // string before the finger is on it.)
+                force.key(last_end - 0.1, 0.0, 0.05);
+                speed.key(last_end - 0.05, 0.0, 0.05);
             }
             i += n;
         }
@@ -683,6 +825,8 @@ impl Cellist {
             slots,
             rocked,
             rocking: 0,
+            plucks,
+            plucking: 0,
             phase: 0.0,
             wander: [
                 Wander::new(rate, 2.5, seed ^ 0x1111),
@@ -721,6 +865,15 @@ impl Cellist {
     pub fn quiet(&self) -> bool {
         let t = self.frame as f64 / f64::from(self.cello.rate());
         t > self.ends + 0.15 && !self.cello.sounds()
+    }
+
+    /// The plucking finger at `t` seconds: on the string for the
+    /// pizzicato that is under way, off it between them.
+    fn pluck(&mut self, t: f64) -> Finger {
+        while (self.plucks.get(self.plucking)).is_some_and(|(at, p)| at + f64::from(p.takes()) <= t) {
+            self.plucking += 1;
+        }
+        (self.plucks.get(self.plucking).filter(|p| p.0 <= t)).map_or(Finger::OFF, |(at, p)| p.finger((t - at) as f32))
     }
 
     /// Two consecutive oversampled steps sharing one control-rate bow/hand evaluation.
@@ -769,6 +922,7 @@ impl Cellist {
                 };
             }
         }
+        hand.pluck = self.pluck(t);
         self.bow = bow;
         let a = self.cello.run(&bow, &hand);
         let b = self.cello.run(&bow, &hand);
@@ -821,6 +975,7 @@ impl Cellist {
                 };
             }
         }
+        hand.pluck = self.pluck(t);
         self.bow = bow;
         self.cello.run(&bow, &hand)
     }
@@ -856,6 +1011,7 @@ impl crate::Restore for Cellist {
             a.restore(b);
         }
         self.rocking = made.rocking;
+        self.plucking = made.plucking;
         self.phase = made.phase;
         self.wander.restore(&made.wander);
         self.bow = made.bow;
