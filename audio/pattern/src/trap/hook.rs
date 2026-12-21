@@ -6,7 +6,7 @@ use super::harmony::{Chord, Pcs};
 use seed::Rng;
 
 /// Ticks in a beat, in a bar of four and in a sixteenth.
-pub(super) const BEAT: u32 = 48;
+pub(super) const BEAT: u32 = 240;
 pub(super) const BAR: u32 = 4 * BEAT;
 pub(super) const STEP: u32 = BEAT / 4;
 
@@ -61,6 +61,19 @@ pub(super) struct Motif {
     pub tails: [Vec<Cell>; 3],
 }
 
+/// What a hook is made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Shape {
+    /// A semitone lean on the downbeat that falls home, then a leap.
+    Lean,
+    /// The chord broken upward or downward in eighths.
+    Arp,
+    /// Two high notes a bar, far apart, left to ring in the room.
+    Bell,
+    /// Long notes, sung.
+    Chant,
+}
+
 /// The tail each of a phrase's four cells ends on: `A A A' B`.
 pub(super) const PHRASE: [usize; 4] = [0, 0, 1, 2];
 
@@ -74,6 +87,31 @@ const HEADS: [Rhythm; 5] = [
     &[(0, 3), (6, 2), (8, 2)],
     &[(0, 1), (3, 2), (6, 3)],
 ];
+/// The heads of a broken chord, of bells and of a chant, and the
+/// semitones from home each of their notes is nearest.
+const ARP_HEADS: [Rhythm; 4] = [
+    &[(0, 2), (2, 2), (4, 2), (6, 2)],
+    &[(0, 3), (3, 3), (6, 2), (8, 2)],
+    &[(0, 2), (3, 2), (6, 2), (9, 2)],
+    &[(0, 2), (2, 2), (4, 2), (7, 2)],
+];
+const ARP_LINES: [[i32; 4]; 5] = [
+    [0, 3, 7, 12],
+    [12, 7, 3, 0],
+    [0, 7, 3, 7],
+    [-5, 0, 3, 7],
+    [7, 12, 7, 3],
+];
+const BELL_HEADS: [Rhythm; 4] = [
+    &[(0, 2), (6, 2)],
+    &[(0, 3), (4, 2)],
+    &[(2, 2), (8, 2)],
+    &[(0, 2), (3, 2), (6, 2)],
+];
+const BELL_LINES: [[i32; 4]; 4] = [[12, 7, 12, 0], [7, 12, 3, 0], [0, 12, 7, 0], [12, 8, 7, 0]];
+const CHANT_HEADS: [Rhythm; 4] = [&[(0, 6), (8, 4)], &[(0, 4), (6, 6)], &[(0, 8)], &[(0, 5), (6, 3)]];
+const CHANT_LINES: [[i32; 4]; 4] = [[0, -2, 0, 0], [3, 0, 0, 0], [7, 3, 0, 0], [0, 5, 0, 0]];
+
 /// A one-bar cell's tails and answers.
 const TAILS: [Rhythm; 4] = [
     &[(12, 2)],
@@ -104,20 +142,43 @@ fn cell((at, len): (u32, u32), pitch: Pitch, loud: f32) -> Cell {
 }
 
 impl Motif {
-    /// A motif of `bars` bars (one or two) a cell.
-    pub(super) fn write(rng: &mut Rng, bars: u32) -> Motif {
+    /// A motif of `shape`, of `bars` bars (one or two) a cell.
+    pub(super) fn write(rng: &mut Rng, bars: u32, shape: Shape) -> Motif {
         let long = bars >= 2;
         let cell_ticks = BAR * if long { 2 } else { 1 };
         let tails: &[Rhythm] = if long { &LONG_TAILS } else { &TAILS };
         let answers: &[Rhythm] = if long { &LONG_ANSWERS } else { &ANSWERS };
-        let rhythm = picked(rng, &HEADS, &[(0, 2)]);
         let tail = picked(rng, tails, &[]);
         let answer = picked(rng, answers, &[]);
-        // The head: the lean on the downbeat, accented, falls home; then
-        // a leap to a tone of the chord.
-        let leap = picked(rng, &[-5, -4, -2, 3, 4, 5, 7], 3);
-        let pitches = [Pitch::Lean, Pitch::Home, Pitch::Tone(leap)];
-        let louds = [0.95, 0.7, 0.8];
+        let toned = |line: [i32; 4]| line.map(Pitch::Tone);
+        let (rhythm, pitches) = match shape {
+            // The lean on the downbeat, accented, falls home; then a leap
+            // to a tone of the chord.
+            Shape::Lean => {
+                let leap = picked(rng, &[-5, -4, -2, 3, 4, 5, 7], 3);
+                (
+                    picked(rng, &HEADS, &[(0, 2)]),
+                    [Pitch::Lean, Pitch::Home, Pitch::Tone(leap), Pitch::Home],
+                )
+            }
+            Shape::Arp => (
+                picked(rng, &ARP_HEADS, &[(0, 2)]),
+                toned(picked(rng, &ARP_LINES, [0, 3, 7, 12])),
+            ),
+            Shape::Bell => (
+                picked(rng, &BELL_HEADS, &[(0, 2)]),
+                toned(picked(rng, &BELL_LINES, [12, 7, 12, 0])),
+            ),
+            Shape::Chant => {
+                let line = picked(rng, &CHANT_LINES, [0, -2, 0, 0]);
+                let [first, second, ..] = toned(line);
+                (
+                    picked(rng, &CHANT_HEADS, &[(0, 8)]),
+                    [first, second, Pitch::Home, Pitch::Home],
+                )
+            }
+        };
+        let louds = [0.95, 0.7, 0.8, 0.72];
         let head: Vec<Cell> = (rhythm.iter().zip(pitches).zip(louds))
             .map(|((r, pitch), loud)| cell(*r, pitch, loud))
             .collect();
@@ -223,7 +284,7 @@ pub(super) fn seat(to: i32, centre: i32) -> (i32, (i32, i32)) {
         .filter(|n| (n - to).rem_euclid(12) == 0)
         .min_by_key(|n| ((n - centre).abs(), *n))
         .unwrap_or(centre);
-    (home, ((home - 9).max(FLOOR), (home + 10).min(CEIL)))
+    (home, ((home - 9).max(FLOOR), (home + 14).min(CEIL)))
 }
 
 impl Tuning<'_> {
