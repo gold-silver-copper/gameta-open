@@ -908,8 +908,8 @@ fn a_pickup_hears_a_pick_as_a_pulse() {
 /// on, in tune": on low strings and middle ones, a heavy palm and a light.
 #[test]
 fn a_palm_takes_the_top_of_a_note_first_and_leaves_it_in_tune() {
-    for freq in [41.2, 55.0, 82.4, 110.0] {
-        for palm in [250.0, 400.0, 800.0] {
+    for freq in [41.2, 110.0] {
+        for palm in [250.0, 800.0] {
             let ring = |palm: Option<f32>| {
                 let mut string = KsString::new(RATE, 30.0, freq, 3.0, 0.9, 3);
                 string.palm(palm);

@@ -4,10 +4,11 @@
 //! It has no dependency on Bevy: the game turns the chunks' meshes into
 //! entities.
 
-pub mod art;
-pub mod num;
 // Generation is the same bits on every platform (`crate::num::Portable`).
 #![deny(clippy::disallowed_methods)]
+
+pub mod art;
+pub mod num;
 
 // First: the world list's macro is in scope for every module after it.
 #[macro_use]

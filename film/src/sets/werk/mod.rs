@@ -140,10 +140,7 @@ impl crate::stage::Scene for Shot {
     fn open(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, _size: [u32; 2]) -> Result<(), String> {
         let b = source(&self.name).ok_or("no such shot")?;
         let a = self.prev.as_deref().and_then(source);
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("werk"),
-            entries: &[gpu::post::uniform(0)],
-        });
+        let layout = gpu::post::layout(&gpu.device, "werk", &[gpu::post::uniform(0)]);
         let make = |a| {
             let module = gpu::wgsl::module(&gpu.device, "werk", &[&shader(a, b)]);
             let pipeline = gpu::post::pipeline(&gpu.device, "werk", &layout, &module, "fs", format.into());

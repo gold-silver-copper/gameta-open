@@ -94,10 +94,7 @@ impl Game for Dub {
     fn open(&mut self, ctx: &mut Ctx) -> Result<(), String> {
         let (gpu, surface) = Surface::open(ctx, &Options { label: "dubstep", ..Options::default() }).map_err(|e| e.0)?;
         let module = gpu::wgsl::module(&gpu.device, "dubstep", &[SHADER]);
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("dubstep"),
-            entries: &[gpu::post::uniform(0)],
-        });
+        let layout = gpu::post::layout(&gpu.device, "dubstep", &[gpu::post::uniform(0)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "dubstep", &layout, &module, "fs", surface.format().into());
         let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("dubstep"),

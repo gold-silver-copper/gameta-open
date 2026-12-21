@@ -105,16 +105,13 @@ impl Chunks {
                 attributes: &corner,
             }),
         ];
-        let shadow_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("shadow map"),
-            entries: &[
+        let shadow_bgl = gpu::post::layout(device, "shadow map", &[
                 gpu::post::depth(0),
                 wgpu::BindGroupLayoutEntry {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                     ..gpu::post::sampler(1)
                 },
-            ],
-        });
+            ]);
         let lit_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("chunks lit"),
             bind_group_layouts: &[Some(layout), Some(&shadow_bgl)],

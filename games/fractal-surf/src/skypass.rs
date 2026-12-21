@@ -30,10 +30,7 @@ impl SkyPass {
         format: wgpu::TextureFormat,
     ) -> SkyPass {
         let module = |label: &str, src: &str| gpu::wgsl::module(device, label, &[src]);
-        let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("sky"),
-            entries: &[gpu::post::uniform(0)],
-        });
+        let bgl = gpu::post::layout(device, "sky", &[gpu::post::uniform(0)]);
         let ubuf = gpu::post::uniform_buffer(device, "sky", std::mem::size_of::<SkyU>() as u64);
         let bind = gpu::post::bind(device, "sky", &bgl, &[ubuf.as_entire_binding()]);
         let map = gpu::texture(
@@ -44,15 +41,12 @@ impl SkyPass {
             format,
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         );
-        let fill_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("sky fill"),
-            entries: &[
+        let fill_bgl = gpu::post::layout(device, "sky fill", &[
                 gpu::post::picture(0, true),
                 gpu::post::picture(1, true),
                 gpu::post::sampler(2),
                 gpu::post::sampler(3),
-            ],
-        });
+            ]);
         let clamp = gpu::post::sampler_linear(device, "far");
         let source = format!(
             "const SKY_SIZE: vec2<f32> = vec2<f32>({}.0, {}.0);\n{}",

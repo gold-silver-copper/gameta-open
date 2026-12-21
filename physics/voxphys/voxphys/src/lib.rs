@@ -30,10 +30,11 @@
 //! pairs, patches and points go in creation or sorted order, never a hash
 //! map's.
 
-pub mod matter;
 // One lint beyond the workspace's table, as this crate has always had: no
 // call is made for a default that may not be needed.
 #![deny(clippy::or_fun_call)]
+
+pub mod matter;
 
 mod body;
 #[cfg(test)]

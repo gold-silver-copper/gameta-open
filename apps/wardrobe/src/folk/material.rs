@@ -323,17 +323,6 @@ impl Material {
         self.traits.contains(traits)
     }
 
-    /// Where it comes from, in words: "bear", "flax", "metal".
-    pub fn source(&self) -> &'static str {
-        match self.origin {
-            Animal(beast) => beast,
-            Plant(plant) => plant,
-            Origin::Metal => "metal",
-            Origin::Wood => "wood",
-            Origin::Stone => "stone",
-            Origin::Bone => "bone",
-        }
-    }
 }
 
 /// The materials that have every trait in `required`, in the catalogue's

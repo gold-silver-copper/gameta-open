@@ -478,10 +478,7 @@ impl Bricks {
             label: Some("bricks"),
             entries: &entries,
         });
-        let args_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("bricks dispatches"),
-            entries: &[storage(0, true)],
-        });
+        let args_layout = gpu::post::layout(device, "bricks dispatches", &[storage(0, true)]);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("bricks"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),

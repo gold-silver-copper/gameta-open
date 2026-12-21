@@ -313,10 +313,7 @@ fn upscale_pipeline(
     format: wgpu::TextureFormat,
 ) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout) {
     let module = gpu::wgsl::module(device, "upscale", &[UPSCALE]);
-    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("upscale"),
-        entries: &[gpu::post::picture(0, false), gpu::post::uniform(1)],
-    });
+    let layout = gpu::post::layout(device, "upscale", &[gpu::post::picture(0, false), gpu::post::uniform(1)]);
     let pipeline = gpu::post::pipeline(device, "upscale", &layout, &module, "fs", format.into());
     (pipeline, layout)
 }

@@ -321,10 +321,7 @@ impl Game for Show {
         let (gpu, surface) = Surface::open(ctx, &options()).map_err(|e| e.0)?;
         let size = surface.size();
         let module = gpu::wgsl::module(&gpu.device, "grade", &[GRADE]);
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("grade"),
-            entries: &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2), gpu::post::picture(3, true)],
-        });
+        let layout = gpu::post::layout(&gpu.device, "grade", &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2), gpu::post::picture(3, true)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "grade", &layout, &module, "fs", surface.format().into());
         let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,

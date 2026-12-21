@@ -181,10 +181,7 @@ impl HalfBlit {
     pub(crate) fn new(gpu: &Gpu, label: &'static str, format: wgpu::TextureFormat) -> Self {
         let blit_label = format!("{label} blit");
         let bmod = gpu::wgsl::module(&gpu.device, &blit_label, &[BLIT]);
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some(&blit_label),
-            entries: &[gpu::post::picture(0, true), gpu::post::sampler(1)],
-        });
+        let layout = gpu::post::layout(&gpu.device, &blit_label, &[gpu::post::picture(0, true), gpu::post::sampler(1)]);
         let blit = gpu::post::pipeline(&gpu.device, &blit_label, &layout, &bmod, "fs", format.into());
         let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
@@ -258,10 +255,7 @@ impl crate::stage::Scene for Shader {
     fn open(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, _size: [u32; 2]) -> Result<(), String> {
         let name = self.film.name;
         let module = gpu::wgsl::module(&gpu.device, name, self.film.parts);
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some(name),
-            entries: &[gpu::post::uniform(0)],
-        });
+        let layout = gpu::post::layout(&gpu.device, name, &[gpu::post::uniform(0)]);
         let pipeline = gpu::post::pipeline(&gpu.device, name, &layout, &module, "fs", format.into());
         let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(name),

@@ -208,10 +208,7 @@ pub(crate) fn interlude(shader: &'static str, which: u32) -> Box<dyn Scene> {
 impl Scene for Interlude {
     fn open(&mut self, gpu: &Gpu, format: wgpu::TextureFormat, _size: [u32; 2]) -> Result<(), String> {
         let module = gpu::wgsl::module(&gpu.device, "interlude", &[self.shader]);
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("interlude"),
-            entries: &[gpu::post::uniform(0)],
-        });
+        let layout = gpu::post::layout(&gpu.device, "interlude", &[gpu::post::uniform(0)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "interlude", &layout, &module, "fs", format.into());
         let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("interlude"),

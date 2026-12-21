@@ -220,9 +220,7 @@ impl Renderer {
         let lighting = light::Lighting::new(gpu, &vertex_layout);
 
         // The frame's own numbers and the pixel art, bound once.
-        let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("frame"),
-            entries: &[
+        let frame_layout = gpu::post::layout(device, "frame", &[
                 gpu::post::uniform_in(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
@@ -235,12 +233,8 @@ impl Renderer {
                     count: None,
                 },
                 gpu::post::sampler(2),
-            ],
-        });
-        let depth_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("depth"),
-            entries: &[gpu::post::depth(0)],
-        });
+            ]);
+        let depth_layout = gpu::post::layout(device, "depth", &[gpu::post::depth(0)]);
         let frame_buf = gpu::post::uniform_buffer(device, "frame", size_of::<FrameU>() as u64);
         // Texels are sharp squares; far away a smaller copy is used whole.
         let nearest = device.create_sampler(&wgpu::SamplerDescriptor {

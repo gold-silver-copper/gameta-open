@@ -440,10 +440,7 @@ impl Game for Fly {
         let (gpu, surface) = Surface::open(ctx, &crate::stage::options()).map_err(|e| e.0)?;
         let size = surface.size();
         let module = gpu::wgsl::module(&gpu.device, "fly grade", &[grade::SHADER]);
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("fly grade"),
-            entries: &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2)],
-        });
+        let layout = gpu::post::layout(&gpu.device, "fly grade", &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "fly grade", &layout, &module, "fs", surface.format().into());
         let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {

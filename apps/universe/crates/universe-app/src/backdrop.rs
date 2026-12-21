@@ -40,10 +40,7 @@ impl Backdrop {
                 ),
             ],
         );
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("atlas backdrop"),
-            entries: &[gpu::post::uniform(0)],
-        });
+        let layout = gpu::post::layout(device, "atlas backdrop", &[gpu::post::uniform(0)]);
         let pipeline = gpu::post::pipeline(
             device,
             "atlas backdrop",

@@ -6,17 +6,17 @@
 //! draws of it beside what the engine plays.
 
 use synth::instruments::node::kit::Drum;
-use compose::pattern::breakcore::{self, BcGroup, BcSettings};
-use compose::pattern::draw::{Group, Takes};
-use compose::pattern::dubstep::{self, DubGroup, DubSettings};
-use compose::pattern::lane::{Cue, Gesture};
-use compose::pattern::lower::{self, RATE, Seen, Tapes};
-use compose::pattern::score::{Edit, Fit, Mark, Part, Role, Score};
-use compose::pattern::settings::{self, Kind, Length, Settings, Spec, Value};
-use compose::pattern::thall::{self, ThallGroup, ThallSettings};
-use compose::pattern::time::Refused;
-use compose::pattern::tower::{self, Band, TowerLock, catalog, compose, genre::GenreSpec};
-use compose::pattern::trap::{TrapGroup, TrapSettings, trap};
+use ::compose::pattern::breakcore::{self, BcGroup, BcSettings};
+use ::compose::pattern::draw::{Group, Takes};
+use ::compose::pattern::dubstep::{self, DubGroup, DubSettings};
+use ::compose::pattern::lane::{Cue, Gesture};
+use ::compose::pattern::lower::{self, RATE, Seen, Tapes};
+use ::compose::pattern::score::{Edit, Fit, Mark, Part, Role, Score};
+use ::compose::pattern::settings::{self, Kind, Length, Settings, Spec, Value};
+use ::compose::pattern::thall::{self, ThallGroup, ThallSettings};
+use ::compose::pattern::time::Refused;
+use ::compose::pattern::tower::{self, Band, TowerLock, catalog, compose, genre::GenreSpec};
+use ::compose::pattern::trap::{TrapGroup, TrapSettings, trap};
 
 /// Universal band choice available on every genre (in the picker, settings,
 /// and `--band` CLI flag). `Default` keeps the genre's own band; every other
@@ -643,7 +643,7 @@ pub struct StepView {
 pub const COLUMNS: usize = 2048;
 
 impl TapeView {
-    fn of(seen: &Seen, tape: &compose::pattern::score::Tape, song_bpm: f64) -> TapeView {
+    fn of(seen: &Seen, tape: &::compose::pattern::score::Tape, song_bpm: f64) -> TapeView {
         let [l, r] = seen.reel.channels();
         let n = l.len().max(1);
         let peaks = (0..COLUMNS)
@@ -1359,7 +1359,7 @@ impl Sheet {
 
 /// A part's notes as a tracker names them: where (bars), how long, what.
 fn cells(part: &Part) -> Vec<(f64, f64, Tone)> {
-    let at = |at: compose::pattern::time::Q, len: compose::pattern::time::Q| (at.to_f64(), len.to_f64());
+    let at = |at: ::compose::pattern::time::Q, len: ::compose::pattern::time::Q| (at.to_f64(), len.to_f64());
     match part {
         Part::Guitars(g) => (g.notes.iter())
             .map(|n| {

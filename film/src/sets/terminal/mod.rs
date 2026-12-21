@@ -242,14 +242,8 @@ impl crate::stage::Scene for Shader {
         let which = self.which as usize;
         let march_mod = module(gpu, "terminal march", &parts(which, SHADE));
         let post_mod = module(gpu, "terminal post", &parts(which, POST));
-        let march_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("terminal march"),
-            entries: &[gpu::post::uniform(0), storage(1)],
-        });
-        let post_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("terminal post"),
-            entries: &[gpu::post::uniform(0), storage(1), gpu::post::picture(2, true), gpu::post::sampler(3), gpu::post::picture(4, true)],
-        });
+        let march_layout = gpu::post::layout(&gpu.device, "terminal march", &[gpu::post::uniform(0), storage(1)]);
+        let post_layout = gpu::post::layout(&gpu.device, "terminal post", &[gpu::post::uniform(0), storage(1), gpu::post::picture(2, true), gpu::post::sampler(3), gpu::post::picture(4, true)]);
         let march = gpu::post::pipeline(&gpu.device, "terminal march", &march_layout, &march_mod, "fs", hdr_target());
         let glow = gpu::post::pipeline(&gpu.device, "terminal glow", &post_layout, &post_mod, "fs_glow", hdr_target());
         let finish = gpu::post::pipeline(&gpu.device, "terminal final", &post_layout, &post_mod, "fs_final", format.into());
