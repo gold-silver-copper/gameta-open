@@ -825,12 +825,13 @@ fn a_short_stroke_stops_on_the_string_and_the_still_hair_stops_its_sound(of: &Of
 /// bridge than the same note plain, one asked sul tasto further from it,
 /// the bow as much slower or faster and its weight the same within a
 /// tenth (the arm's unsteadiness apart); all three are the same note, within 30 cents
-/// of one another. (The third string a tone up, a second long.)
+/// of one another. (The third string a tone up, half a second long, so even the fastest
+/// stroke fits on half a bow without the player bringing it in.)
 fn a_bow_drawn_near_the_bridge_or_over_the_fingerboard_is_the_same_bow_elsewhere(of: &Of) {
     let size = &of.size;
     assert_eq!(placed(0.1, 1.0), 0.1);
     assert!(placed(0.1, PONTICELLO) < 0.1 && placed(0.1, TASTO) > 0.1);
-    let (string, at, len) = (2usize, 0.3f64, 1.0f64);
+    let (string, at, len) = (2usize, 0.3f64, 0.5f64);
     let hz = crate::hz(size.midi(string) + 2.0);
     for seed in SEEDS {
         let play = |place| {
@@ -847,7 +848,7 @@ fn a_bow_drawn_near_the_bridge_or_over_the_fingerboard_is_the_same_bow_elsewhere
                 assert!(cellist.run().into_iter().all(f32::is_finite));
                 pull.push(cellist.cello().felt(string).2);
                 let t = i as f64 / f64::from(R);
-                if t > at + 0.4 && t < at + 0.9 {
+                if t > at + 0.15 && t < at + 0.45 {
                     let b = cellist.bow();
                     for (sum, v) in bow.iter_mut().zip([b.place, b.speed.abs(), b.force]) {
                         *sum += f64::from(v);
@@ -855,7 +856,7 @@ fn a_bow_drawn_near_the_bridge_or_over_the_fingerboard_is_the_same_bow_elsewhere
                     n += 1.0;
                 }
             }
-            let note = pitch(&pull[((at + 0.4) * f64::from(R)) as usize..((at + 0.9) * f64::from(R)) as usize], hz);
+            let note = pitch(&pull[((at + 0.15) * f64::from(R)) as usize..((at + 0.45) * f64::from(R)) as usize], hz);
             (bow.map(|v| (v / n) as f32), note)
         };
         let ([place, speed, force], plain) = play(1.0);
