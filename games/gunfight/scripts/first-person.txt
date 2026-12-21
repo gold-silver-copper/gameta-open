@@ -1,0 +1,22 @@
+frames 2
+shot start.png
+move -430 130
+key down KeyW
+frames 4
+key up KeyW
+shot turn.png
+move 370 300
+key tap KeyC
+frames 4
+shot body.png
+move 60 -430
+mouse down right
+frames 4
+mouse tap left
+frames 2
+shot fire.png
+mouse up right
+key tap Tab
+frames 2
+shot kit.png
+quit

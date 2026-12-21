@@ -29,9 +29,10 @@ pub fn run(
     content: Arc<Content>,
     start: Start,
     launch: &window::Launch,
-    (days, blind): (bool, bool),
+    chosen: &crate::Chosen,
     (day, column): (Option<usize>, bool),
 ) -> Result<(), String> {
+    let (days, blind, fps) = (chosen.days, chosen.blind, chosen.fps);
     let clock = Clock::new(gunfight_sim::STEPS_PER_S, 2);
     let config = Config {
         fixed: Some(clock),
@@ -48,7 +49,7 @@ pub fn run(
         };
         // One world made, the one asked for.
         let kept = profile.then(Kept::load);
-        let play = if days {
+        let mut play = if days {
             let route = if column {
                 gunfight_sim::campaign::Route::Column
             } else {
@@ -60,6 +61,9 @@ pub fn run(
         } else {
             Play::new(content, start, false, kept)?
         };
+        if fps {
+            play.eyes = Some(crate::first::Eyes::new(&play.world));
+        }
         Ok(Game {
             play,
             fly: view::Flyer::level(),
@@ -72,7 +76,10 @@ pub fn run(
     // `--script WxH --blind`: the same commands and the same steps with no
     // picture drawn and no GPU asked for (a `shot` is answered with an
     // error): for a program playing many runs by the status line.
-    if let (true, Some(pixels)) = (blind, launch.script) {
+    if chosen.preview && let Some(pixels) = launch.script {
+        let commands = include_bytes!("../scripts/first-person.txt");
+        window::script(&config, make, pixels, commands.as_slice(), std::io::stdout())
+    } else if let (true, Some(pixels)) = (blind, launch.script) {
         window::Script::stdio(&config, make, pixels, false)
     } else {
         window::launch(config, launch, make)
@@ -153,6 +160,7 @@ impl window::Game for Game {
     }
 
     fn frame(&mut self, ctx: &mut Ctx, input: &mut Input, dt: f32) {
+        ctx.capture(if self.play.looking() { Capture::Locked } else { Capture::Confined });
         // The profile's level, as the settings screen last left it.
         self.sound.volume(self.play.prefs().volume);
         if self.play.at_title() {
@@ -182,7 +190,10 @@ impl window::Game for Game {
             return;
         }
         let size = self.size(ctx);
-        if !self.play.wheel(input.wheel[1], size) {
+        if self.play.looking() && let Some(eyes) = &mut self.play.eyes {
+            eyes.turn(input, dt);
+        }
+        if !self.play.wheel(input.wheel[1], size) && self.play.eyes.is_none() {
             self.wheel += input.wheel[1];
             let notches = self.wheel.trunc();
             self.wheel -= notches;
@@ -292,6 +303,15 @@ impl window::Game for Game {
             view.centre = glam::Vec2::new(e.pos.x, -e.pos.z);
             view.pixels_per_m *= FLY_HEIGHT / e.pos.y.max(view::CLEARANCE);
         }
+        let camera = self.play.eyes
+            .filter(|_| !self.play.at_title() && self.fly.eye().is_none())
+            .and_then(|eyes| eyes.camera(&self.play.world));
+        if let Some(eye) = camera {
+            view.centre = eye.eye.truncate();
+            // Keep the ray budget bounded on high-DPI screens.
+            view.pixels_per_m = 32.0 * size[0].div_ceil(960) as f32;
+        }
+        renderer.first_person(camera);
         let quads = self.play.quads(size);
         let frame = Frame {
             world: &self.play.world,

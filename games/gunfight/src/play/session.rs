@@ -162,6 +162,7 @@ impl Play {
 
     /// What the screen kept of the world it showed, let go for another.
     pub(super) fn reset_view(&mut self) {
+        self.eyes = self.eyes.map(|_| crate::first::Eyes::new(&self.world));
         self.atlas = Default::default();
         self.camera = super::opening_view(&self.world, self.factor, self.prefs.steady);
         self.inventory = Default::default();

@@ -58,6 +58,7 @@
 mod atlas;
 mod bindings;
 mod camera;
+mod first;
 mod hud;
 mod input;
 mod kept;
@@ -100,7 +101,7 @@ const PICTURE: [u32; 2] = [1280, 800];
 const SETTLE: u32 = 180;
 /// A headless click's press, and the pause after it (steps).
 const CLICK_STEPS: u32 = 6;
-const USAGE: &str = "usage: gunfight [--world] [--seed N] [--column] [--day N [--storey K]] [--room N] [--theme NAME] [--map FILE] [--sim [SECONDS] [--bot]] [--script WxH [--blind]]";
+const USAGE: &str = "usage: gunfight [--fps] [--world] [--seed N] [--column] [--day N [--storey K]] [--room N] [--theme NAME] [--map FILE] [--sim [SECONDS] [--bot]] [--script WxH [--blind]]";
 
 enum Mode {
     Window,
@@ -173,7 +174,7 @@ fn run() -> Result<(), String> {
             content,
             start,
             &launch,
-            (chosen.days, chosen.blind),
+            &chosen,
             (chosen.day.map(|d| d - 1), chosen.column),
         ),
         Mode::Headless => headless(content, start),
@@ -229,6 +230,8 @@ fn run() -> Result<(), String> {
 /// out or the older games, a run with no picture, one day as practice (from
 /// 1) and a storey of it (from 1, for `--map`).
 struct Chosen {
+    fps: bool,
+    preview: bool,
     days: bool,
     blind: bool,
     day: Option<usize>,
@@ -241,6 +244,12 @@ impl Chosen {
     /// Refuses what would be silently ignored.
     fn check(&self, mode: &Mode, scripted: bool) -> Result<(), String> {
         let refuse = |why: &str| Err(format!("{why} ({USAGE})"));
+        if self.preview && (!scripted || self.blind || self.days) {
+            return refuse("--fps-preview: use --script WxH --theme NAME");
+        }
+        if self.fps && !matches!(mode, Mode::Window) {
+            return refuse("--fps needs a window or --script");
+        }
         if self.blind && !(scripted && matches!(mode, Mode::Window)) {
             return refuse("--blind: only with --script WxH, played in a window's place");
         }
@@ -273,6 +282,8 @@ fn args(args: impl Iterator<Item = String>) -> Result<(Mode, Start, Chosen), Str
     let (mut room, mut theme) = (None, None);
     let (mut world, mut blind) = (false, false);
     let (mut day, mut storey) = (None, None);
+    let mut fps = false;
+    let mut preview = false;
     let mut column = false;
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
@@ -303,6 +314,11 @@ fn args(args: impl Iterator<Item = String>) -> Result<(Mode, Start, Chosen), Str
             }
             "--map" => mode = Mode::Map(PathBuf::from(value(&mut args, "--map", "a file")?)),
             "--theme" => theme = Some(value(&mut args, "--theme", "a name")?),
+            "--fps" => fps = true,
+            "--fps-preview" => {
+                fps = true;
+                preview = true;
+            }
             "--world" => world = true,
             "--blind" => blind = true,
             "--column" => column = true,
@@ -330,6 +346,8 @@ fn args(args: impl Iterator<Item = String>) -> Result<(Mode, Start, Chosen), Str
             theme,
         },
         Chosen {
+            fps,
+            preview,
             days,
             blind,
             day,

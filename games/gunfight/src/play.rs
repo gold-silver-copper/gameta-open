@@ -76,6 +76,7 @@ pub struct Play {
     /// The cursor over the window as the last frame saw it.
     pub cursor: Option<Vec2>,
     pub camera: Camera,
+    pub eyes: Option<crate::first::Eyes>,
     /// How many of the window's pixels an interface pixel takes: the
     /// interface is laid out on a picture this many times smaller and
     /// enlarged by it, a whole number, so it stays on the pixel grid.
@@ -184,6 +185,7 @@ impl Play {
             start,
             cursor: None,
             camera,
+            eyes: None,
             ui: 1.0,
             factor: 1.0,
             prefs,
@@ -276,6 +278,10 @@ impl Play {
         } else {
             Reads::All
         }
+    }
+
+    pub fn looking(&self) -> bool {
+        self.eyes.is_some() && !self.at_title() && self.reads() == Reads::All
     }
 
     /// Whether a page is shown over the fight.
@@ -396,7 +402,7 @@ impl Play {
         let view = self.view();
         let lead = self
             .cursor
-            .filter(|_| !self.inventory.open && !self.atlas.open());
+            .filter(|_| self.eyes.is_none() && !self.inventory.open && !self.atlas.open());
         let body = player_at(&self.world);
         let mut shown = self.camera.shown(body, size);
         if self.in_days() {
@@ -411,9 +417,20 @@ impl Play {
             shown.centre = (min + max) * 0.5;
             shown.half = (max - min) * 0.5;
         }
-        self.world.bots.shown = Some(shown);
+        self.world.bots.shown = Some(if self.eyes.is_some() {
+            gunfight_sim::bots::Shown {
+                centre: body,
+                half: Vec2::splat(gunfight_draw::FirstPerson::RANGE_M),
+            }
+        } else {
+            shown
+        });
         let playing = self.ending.is_none() && !self.bot;
-        let picked = lead.filter(|_| playing).and_then(|c| cursor_pick(&self.world, view, c, size));
+        let picked = if self.looking() && playing {
+            self.eyes.and_then(|eyes| eyes.aim(&self.world))
+        } else {
+            lead.filter(|_| playing).and_then(|c| cursor_pick(&self.world, view, c, size))
+        };
         let aim = picked.map(|p| p.truncate()).or_else(|| lead.map(|c| camera::on_map(&view, c, size)));
         let aim_z = picked.zip(self.world.me()).map(|(p, me)| p.z - me.at.z);
         let busy = self
@@ -446,6 +463,9 @@ impl Play {
                     aim: person.intent.aim,
                     ..gunfight_sim::Intent::default()
                 };
+            }
+            if playing && let Some(eyes) = self.eyes {
+                person.intent.walk = eyes.walk(person.intent.walk);
             }
         }
         let asleep = gunfight_sim::needs::sleeping(&self.world);
@@ -636,16 +656,26 @@ impl Play {
             }
             return quads;
         }
-        let crosshair = cursor.filter(|_| !on_page && !self.inventory.open);
+        let crosshair = cursor.filter(|_| self.eyes.is_none() && !on_page && !self.inventory.open);
         // Where a point of the map is on the interface's picture.
         let view = self.view();
         let ui = self.ui;
-        let project = move |point: Vec2| camera::on_picture(&view, point, window) / ui;
+        let first = self.eyes.is_some();
+        let middle = Vec2::new(size[0] as f32, size[1] as f32) * 0.5;
+        let project = move |point: Vec2| if first {
+            middle + Vec2::Y * 48.0
+        } else {
+            camera::on_picture(&view, point, window) / ui
+        };
         // The inventory open shows the kit itself, to the screen's foot.
         let kit = !self.inventory.open;
         let run = !self.in_days();
         let offer = !self.days_pockets();
         let mut quads = Vec::new();
+        if self.looking() {
+            quads.push(Quad::rect(middle - Vec2::splat(2.0), Vec2::splat(4.0), [0., 0., 0., 0.7]));
+            quads.push(Quad::rect(middle - Vec2::ONE, Vec2::splat(2.0), [1.; 4]));
+        }
         if kit && !on_page {
             crate::hud::senses(
                 &mut quads, &self.world, size, self.prefs.steady || self.prefs.contrast,
