@@ -70,6 +70,8 @@ pub use item::{
 pub use material::MaterialId;
 pub use palette::Ramp;
 pub use raster::{
-    Elevation, FIRST_PERSON_SIZE, Pose, SPRITE_SIZE, SpriteSurface, ViewDir,
+    Pose, SPRITE_SIZE, SpriteSurface, ViewDir,
     render_first_person,
 };
+#[cfg(test)]
+pub use raster::{Elevation, FIRST_PERSON_SIZE};
