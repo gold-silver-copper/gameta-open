@@ -1,0 +1,24 @@
+frames 1
+shot ridge.png
+move 0 140
+key down KeyW
+frames 217
+key up KeyW
+status
+shot porch.png
+key tap KeyE
+frames 1
+key down KeyW
+frames 72
+key up KeyW
+status
+move -235 20
+frames 1
+shot kitchen.png
+key tap Digit1
+frames 1
+mouse tap left
+frames 16
+status
+shot impact.png
+quit
