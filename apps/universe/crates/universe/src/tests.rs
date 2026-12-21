@@ -158,9 +158,9 @@ fn every_lens_runs_finite_and_the_same_twice() {
     for l in lenses() {
         let go = || {
             let mut m = l.start(7);
-            run(m.as_mut(), 40);
+            run(m.as_mut(), 200);
             m.poke();
-            run(m.as_mut(), 20);
+            run(m.as_mut(), 100);
             let mut stage = Stage::default();
             m.draw(&mut stage);
             (m.observables(), stage, m.plot())
