@@ -9,48 +9,52 @@ use crate::pattern::draw::Key;
 use crate::pattern::score::Chain;
 use dsp::MasterSettings;
 
-/// A world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum World {
+/// One declaration fixes the public choice, and editor label together.
+/// Append only: editor indices and the corresponding one-based draw keys
+/// are part of saved settings and seeded songs respectively.
+macro_rules! worlds {
+    ($($(#[$doc:meta])* $world:ident($name:literal),)+) => {
+        /// A world.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum World { $($(#[$doc])* $world,)+ }
+
+        impl World {
+            /// In editor order. The separate "drawn" choice selects from these.
+            pub const ALL: [Self; [$(stringify!($world)),+].len()] = [$(Self::$world),+];
+            pub(super) const NAMES: &'static [&'static str] = &["drawn", $($name),+];
+        }
+    };
+}
+
+worlds! {
     /// Dark, industrial: bowed strings, gabber, 185 to 205.
-    Dark,
+    Dark("dark"),
     /// Witch house: glass and the witch voice over dark pads, the 808,
     /// slower (160 to 176), the breaks dark and worn.
-    Witch,
+    Witch("witch house"),
     /// Metal: the thall writer's riff, attacked by the breaks (125 to
     /// 145): the stomp leading, slams where everything hits together.
-    Metal,
+    Metal("metal"),
     /// Melodic, IDM: a music box, vibes or an electric piano over keys
     /// comping and air pads (185 to 200), the amen leading, smeared and
     /// reversed more than crushed.
-    Melodic,
+    Melodic("melodic"),
     /// Blackgaze: a wall of tremolo-picked guitars high up in a major key,
     /// a bass under it, a line on top, a long room (160 to 180), the blast
     /// leading the breaks.
-    Gaze,
+    Gaze("blackgaze"),
     /// War metal: tremolo-picked power chords crawling by semitones in a
     /// phrygian or locrian key, the blast leading, fast (215 to 245).
-    War,
-    Mashcore,
-    Lolicore,
-    Neurofunk,
-    Raggacore,
+    War("war metal"),
+    Mashcore("mashcore"),
+    Lolicore("lolicore"),
+    Neurofunk("neurofunk"),
+    Raggacore("raggacore"),
 }
 
 impl Key for World {
     fn key(self) -> u64 {
-        match self {
-            World::Dark => 1,
-            World::Witch => 2,
-            World::Metal => 3,
-            World::Melodic => 4,
-            World::Gaze => 5,
-            World::Mashcore => 7,
-            World::Lolicore => 8,
-            World::Neurofunk => 9,
-            World::Raggacore => 10,
-            World::War => 6,
-        }
+        self as u64 + 1
     }
 }
 
@@ -63,20 +67,6 @@ pub(super) struct Recording {
 }
 
 impl World {
-    /// In editor order. The separate "drawn" choice selects from these.
-    pub const ALL: [Self; 10] = [
-        Self::Dark,
-        Self::Witch,
-        Self::Metal,
-        Self::Melodic,
-        Self::Gaze,
-        Self::War,
-        Self::Mashcore,
-        Self::Lolicore,
-        Self::Neurofunk,
-        Self::Raggacore,
-    ];
-
     /// The song's tempo, from and to.
     pub(super) fn tempo(self) -> (u32, u32) {
         match self {
