@@ -428,9 +428,13 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
         for n in 0..40 {
             let s = shape(&piece(genre, n).unwrap().page);
             assert!((5..=30).contains(&s.len()), "{genre} {n}: {}", s.len());
-            // Every switch changes the band, or there was none.
+            // Every switch changes the band, unless all of it plays.
+            let mut all: Vec<String> = s.iter().flat_map(|x| x.1.clone()).collect();
+            all.sort();
+            all.dedup();
+            let everyone = |b: &[String]| (all.iter()).all(|p| b.contains(p));
             for w in s.windows(2) {
-                assert_ne!(w[0].1, w[1].1, "{genre} {n}");
+                assert!(w[0].1 != w[1].1 || everyone(&w[0].1), "{genre} {n}");
             }
             // The Fibonacci word: never two short ones running.
             let short: Vec<bool> = s.iter().map(|x| x.0 == "4").collect();
@@ -571,18 +575,32 @@ fn the_page_says_what_is_heard() {
         "(lead (after 1 (tune 1 2)))",
         "(at 2 (lead (loop (tune 1 (2 1/2)))))",
         "(lead (loop (wander 1 (tune (1 2) (4 2)))))",
+        "(lead (skip 1/2 (chords (1 1) (5 1))))",
+        "(lead (pulse \"x-x.\" (tune (1 4))))",
+        "(lead (roots (seq (chords (1 1)) (tune (5 2)))))",
+        "(lead (arp 1/2 (chords (1 1))))",
+        "(lead (recoil 2 1 (grid (kick \"x-x-\")) (tune 1 2 (3 1/4) (4 1/4) 5 (6 1/4) 7)))",
     ] {
         let text = format!(
             "(song t (bpm 120) (key d minor) (players (lead cello)) (section 4 full {body}))"
         );
         let (song, told) = told("t", &text, books).unwrap();
         let mut heard: Vec<(Q, Q, u32)> = (song.music.events.iter())
-            .filter(|e| matches!(e.what, What::Note { .. }))
+            .filter(|e| matches!(e.what, What::Note { .. }) && &*e.by.file == "t")
             .map(|e| (e.at, e.len, e.by.col))
             .collect();
-        let notes: Vec<u32> = heard.iter().map(|h| h.2).collect();
+        // (Every note written on the page, heard or not.)
+        let mut written = Vec::new();
+        let mut todo = read("t", &text).unwrap();
+        while let Some(n) = todo.pop() {
+            let Some(l) = n.list() else { continue };
+            if matches!(n.head(), Some("tune" | "chords")) {
+                written.extend(l[1..].iter().map(|x| x.at.col));
+            }
+            todo.extend(l.iter().cloned());
+        }
         let mut lit: Vec<(Q, Q, u32)> = (told.iter())
-            .filter(|t| t.wrote.is_none() && notes.contains(&t.site.col))
+            .filter(|t| t.wrote.is_none() && written.contains(&t.site.col))
             .map(|t| (t.at, t.len, t.site.col))
             .collect();
         heard.sort();
@@ -1076,8 +1094,8 @@ fn the_turns_of_a_heptagon_are_a_group_acting_on_the_degrees() {
         let plain = eval::World::default();
         for d in -9..12 {
             let x = Turn::new(t, flip).apply(d - 1);
-            let p = w.degree(d) - plain.degree(x + 1);
-            assert_eq!(p.rem_euclid(12.0), 0.0, "{t} {flip} {d}");
+            let p = w.degree(d).unwrap() - plain.degree(x + 1).unwrap();
+            assert_eq!(p.rem_euclid(12), 0, "{t} {flip} {d}");
         }
     }
 }
@@ -1249,4 +1267,201 @@ fn two_drummers_never_play_at_once() {
         traded += order.windows(2).filter(|w| w[0] != w[1]).count();
     }
     assert!(traded > 200, "they do answer each other: {traded}");
+}
+
+/// What one expression comes to, the word book known.
+fn value(text: &str) -> Result<eval::Value, read::Fault> {
+    let here = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    let mut ev = Eval::new(Box::new(|_| None));
+    ev.learn(WORDS, &here)?;
+    let node = read("t", text)?.remove(0);
+    ev.eval(&node, &here)
+}
+
+#[test]
+fn what_would_be_written_out_for_ever_is_refused_where_it_is_asked() {
+    for body in [
+        "(lead (take 1 (tune (1 1/1000000000))))",
+        "(lead (arp 1/1000000000 (tune (1 4))))",
+        "(drums (with (bars 1000000000) (mangle 1 (grid (kick \"x---\")))))",
+        "(lead (pulse \"x\" (rest 400000000)))",
+        "(lead (with (bars 1000000000000) (every 1)))",
+    ] {
+        let began = std::time::Instant::now();
+        let f = write(4, "", body).unwrap_err();
+        assert!(began.elapsed().as_secs() < 5, "{body}");
+        assert!(f.said.contains("more than a song"), "{body}: {f}");
+        assert_eq!(f.at.line, 4, "{body}: {f}");
+    }
+}
+
+#[test]
+fn a_pitch_out_of_all_reason_is_refused() {
+    for body in [
+        "(lead (with (shift 9223372036854775807) (tune 2)))",
+        "(lead (with (flip 1) (tune -9223372036854775808)))",
+        "(lead (with (octave 9223372036854775807) (tune 1)))",
+        "(lead (with (octave 20) (tune 1)))",
+        "(lead (chords (9223372036854775806 1)))",
+        "(lead (with (octave 9) (chords (7 1 open))))",
+        "(lead (tune c2147483647))",
+    ] {
+        let f = write(1, "", body).unwrap_err();
+        assert!(f.said.contains("pitch"), "{body}: {f}");
+    }
+}
+
+#[test]
+fn a_form_of_sections_longer_than_any_song_is_refused() {
+    let f =
+        value("(unfold 8 9223372036854775807 9223372036854775807 (walk (1 0)) (0 lead (tune 1)))");
+    assert!(f.is_err());
+}
+
+#[test]
+fn a_tape_brake_cropped_away_stops_nothing() {
+    let text = "(phrase b (grid (kick \"X---\") (snare \"--------X-------\")))
+        (song t (bpm 120) (key d minor) (players (drums tight-kit) (sub 808-bass))
+        (section 1 full (drums (take 1/2 (chop b \"abcdefghijkl>___\"))) (sub (tune (d2 4)))))";
+    let (s, _) = score("t", text, books).unwrap();
+    let sub = s.parts().iter().find(|p| p.0 == "sub").unwrap();
+    let crate::pattern::score::Part::Voiced { voice, .. } = &sub.1 else {
+        panic!()
+    };
+    let end = voice.placed().iter().map(|n| n.0.plus(n.1).unwrap()).max();
+    assert!(end.unwrap() > Q::sixteenths(12), "{end:?}");
+}
+
+#[test]
+fn songs_far_along_still_draw_apart() {
+    let at = |number: u64| {
+        let mut ev = Eval::new(Box::new(|_| None));
+        ev.number = number;
+        (0..4).map(|_| ev.draw_as("x")).collect::<Vec<f64>>()
+    };
+    let far = 1u64 << 55;
+    let all: Vec<Vec<f64>> = (far..far + 6).map(at).collect();
+    for w in all.windows(2) {
+        assert!((w[0][0] - w[1][0]).abs() > 1e-6, "{all:?}");
+    }
+}
+
+#[test]
+fn a_walk_is_found_however_long_the_form_and_never_from_nothing() {
+    use super::walk::Turn;
+    let voices = [unfold::Voice {
+        from: 0.0,
+        name: "lead".into(),
+        ways: vec!["(tune 1)".into()],
+    }];
+    let s = unfold::unfold(60, (1, 1), &voices, 0.3, 1, &[Turn::new(1, false)]).unwrap();
+    assert!(s.iter().any(|x| x.contains("(with (shift")), "{s:?}");
+    assert!(unfold::unfold(60, (4, 8), &voices, 0.3, 1, &[Turn::HOME]).is_err());
+    let f = value("(unfold 60 4 8 (walk (0 0)) (0 lead (tune 1)))");
+    assert!(f.is_err());
+}
+
+#[test]
+fn a_line_is_never_said_twice_running_the_same_way() {
+    use super::walk::Turn;
+    let voices = [
+        unfold::Voice {
+            from: 0.0,
+            name: "lead".into(),
+            ways: vec!["(tune 1)".into(), "(tune 2)".into(), "(tune 3)".into()],
+        },
+        unfold::Voice {
+            from: 0.0,
+            name: "pad".into(),
+            ways: vec!["(rest 1)".into()],
+        },
+    ];
+    for k in 0..40 {
+        let turn = f64::from(k) / 40.0;
+        let gens = [Turn::new(1, false), Turn::new(0, true)];
+        let s = unfold::unfold(88, (4, 8), &voices, turn, 3, &gens).unwrap();
+        let ways: Vec<usize> = (s.iter())
+            .filter_map(|x| voices[0].ways.iter().position(|w| x.contains(w.as_str())))
+            .collect();
+        assert!(ways.windows(2).all(|w| w[0] != w[1]), "{k}: {ways:?}");
+    }
+}
+
+#[test]
+fn when_everyone_is_wanted_everyone_plays() {
+    let voices: Vec<unfold::Voice> = ["a", "b", "c"]
+        .map(|n| unfold::Voice {
+            from: 0.0,
+            name: n.into(),
+            ways: vec!["(rest 1)".into()],
+        })
+        .into();
+    for k in 0..10 {
+        let s = unfold::unfold(88, (4, 8), &voices, f64::from(k) / 10.0, 5, &[]).unwrap();
+        for x in &s {
+            assert!(["(a ", "(b ", "(c "].iter().all(|v| x.contains(v)), "{x}");
+        }
+    }
+}
+
+#[test]
+fn huge_whole_numbers_wander_as_small_ones_do() {
+    assert_eq!(
+        chance::euclid(3, 7, i64::MAX),
+        chance::euclid(3, 7, i64::MAX.rem_euclid(7))
+    );
+    let Ok(eval::Value::List(l)) = value("(each k 8 (between 0 9223372036854775807))") else {
+        panic!()
+    };
+    let n: Vec<Q> = (l.iter())
+        .map(|v| match v {
+            eval::Value::Num(q) => *q,
+            _ => panic!(),
+        })
+        .collect();
+    assert!(n.iter().all(|q| *q >= Q::ZERO), "{n:?}");
+    assert!(n.iter().any(|q| *q > Q::bars(1 << 40)), "{n:?}");
+}
+
+#[test]
+fn a_cue_is_heard_only_near_it() {
+    use super::recoil::cue_drive;
+    let cues: Vec<(f64, f64)> = (0..300u32)
+        .map(|i| {
+            (
+                f64::from(i) * 0.75,
+                0.2 + 0.6 * chance::dice(9, u64::from(i)),
+            )
+        })
+        .collect();
+    for k in 0..900 {
+        let t = f64::from(k) * 0.25 - 3.0;
+        let mut plain = 0.0;
+        for &(tc, ac) in &cues {
+            let d = t - tc;
+            if (-1e-6..=8.0).contains(&d) {
+                plain += if d < 1e-6 {
+                    -0.30 * ac
+                } else {
+                    ac * d / 1.5 * (1.0 - d / 1.5).exp()
+                };
+            }
+        }
+        assert!(
+            (cue_drive(&cues, t) - plain.clamp(-0.45, 1.20)).abs() < 1e-12,
+            "{t}"
+        );
+    }
+}
+
+#[test]
+fn a_walk_home_at_the_end_is_not_a_repeat() {
+    use super::walk::{Turn, repeats};
+    let (a, b) = (Turn::new(1, false), Turn::new(2, false));
+    assert_eq!(repeats(&[Turn::HOME, a, b, Turn::HOME]), 0);
+    assert_eq!(repeats(&[Turn::HOME, a, b, a, Turn::HOME]), 1);
+    assert_eq!(repeats(&[Turn::HOME, a, Turn::HOME, b]), 1);
 }

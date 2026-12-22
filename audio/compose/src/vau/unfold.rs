@@ -7,8 +7,9 @@
 //! - Who plays: a walk over the corners of a cube, a side for each line. A
 //!   step to the next section turns as many lines on or off as the heat
 //!   asks, always at least one, those longest unturned first: no two
-//!   sections have the same band, and how big a switch is is how far the
-//!   heat jumped.
+//!   sections running have the same band, unless every line is wanted and
+//!   all of them play, when all of them stay; and how big a switch is is
+//!   how far the heat jumped.
 //! - What they play: each time a line comes back it is said another way,
 //!   its ways gone round by golden steps.
 
@@ -31,7 +32,8 @@ fn long(n: usize) -> bool {
 }
 
 /// The sections of a song of about `bars` bars over `voices`, each written
-/// out. `turn` (0..1) and `seed` make it this song's.
+/// out. `turn` (0..1) and `seed` make it this song's. Refused if `gens`
+/// make no closed walk.
 pub fn unfold(
     bars: i64,
     (short, longer): (i64, i64),
@@ -39,7 +41,7 @@ pub fn unfold(
     turn: f64,
     seed: u64,
     gens: &[Turn],
-) -> Vec<String> {
+) -> Result<Vec<String>, String> {
     // The lengths.
     let start = (turn * 89.0) as usize;
     let length = |k: usize| if long(start + k) { longer } else { short };
@@ -50,21 +52,23 @@ pub fn unfold(
             break;
         }
         lengths.push(length(k));
-        sum += length(k);
+        sum = length(k).saturating_add(sum);
     }
     // Where each section is in the group: a closed walk as near as long as
     // the sections, which then are as many as the walk.
-    let path = (!gens.is_empty())
-        .then(|| {
+    let path = match gens {
+        [] => Vec::new(),
+        _ => {
             let steps = lengths.len().saturating_sub(1);
-            nearest(gens, steps, (turn * 1000.0) as u64)
-        })
-        .flatten()
-        .unwrap_or_default();
+            nearest(gens, steps, (turn * 1000.0) as u64).ok_or_else(|| {
+                format!("these switch-ups make no walk home of 4 to 20 steps: {gens:?}")
+            })?
+        }
+    };
     if !path.is_empty() {
         lengths = (0..path.len()).map(length).collect();
     }
-    let total = lengths.iter().sum::<i64>() as f64;
+    let total = lengths.iter().fold(0i64, |a, n| a.saturating_add(*n)) as f64;
     // The heat of each, from 0 to 1, taken at its middle.
     let peak = 0.55 + 0.3 * golden(1.0 + 34.0 * turn);
     let mut at = 0;
@@ -95,6 +99,8 @@ pub fn unfold(
     let mut on = vec![false; voices.len()];
     let mut turned = vec![0usize; voices.len()];
     let mut said = vec![0usize; voices.len()];
+    // (Which way each was said last.)
+    let mut was: Vec<Option<usize>> = vec![None; voices.len()];
     let mut out = Vec::new();
     let last = heat.len().saturating_sub(1);
     for (k, (n, h)) in lengths.iter().zip(&heat).enumerate() {
@@ -119,11 +125,14 @@ pub fn unfold(
             let place = golden(count as f64 + turn * (i + 3) as f64);
             let mut way = (place * ways as f64) as usize % ways;
             // (Never as it was said last time, if there is another way.)
-            if count > 0 && ways > 1 && way == (said_last(&out, &v.name, &v.ways)).unwrap_or(ways) {
+            if ways > 1 && was.get(i).copied().flatten() == Some(way) {
                 way = (way + 1) % ways;
             }
             if let Some(s) = said.get_mut(i) {
                 *s += 1;
+            }
+            if let Some(w) = was.get_mut(i) {
+                *w = Some(way);
             }
             let way = v.ways.get(way).map_or("", String::as_str);
             let way = match path.get(k) {
@@ -163,20 +172,12 @@ pub fn unfold(
         }
         out.push(format!("(section {n} {role} {h:.2} {})", lines.join(" ")));
     }
-    out
-}
-
-/// Which way a line was last said, if it was.
-fn said_last(out: &[String], name: &str, ways: &[String]) -> Option<usize> {
-    let find = |s: &String| {
-        ways.iter()
-            .position(|w| s.contains(&format!("({name} {w})")))
-    };
-    out.iter().rev().find_map(find)
+    Ok(out)
 }
 
 /// The next corner of the cube: turn on or off until as many play as the
-/// heat asks, and at least one line in any case.
+/// heat asks, and at least one line in any case; a corner other than the
+/// last, unless every line is wanted and all of them play already.
 fn walk(
     on: &mut [bool],
     turned: &mut [usize],
@@ -186,6 +187,9 @@ fn walk(
 ) {
     let wants = |v: &Voice| v.from <= heat;
     let wanted = voices.iter().filter(|v| wants(v)).count().max(2);
+    if wanted >= voices.len() && on.iter().all(|x| *x) {
+        return;
+    }
     for changed in 0..voices.len() * 2 {
         let playing = on.iter().filter(|x| **x).count();
         let up = playing < wanted;
