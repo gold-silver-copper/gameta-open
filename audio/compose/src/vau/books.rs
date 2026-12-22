@@ -28,6 +28,7 @@ pub fn write(genre: &str, number: u64) -> Result<String, String> {
     let mut ev = Eval::new(Box::new(shelf));
     ev.song.seed = seed::mix(seed::from_text(genre), number);
     ev.number = number;
+    ev.book = seed::from_text(genre);
     let here = Here {
         names: Rc::new(Names::default()),
         world: Rc::new(World::default()),

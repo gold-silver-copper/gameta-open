@@ -665,3 +665,62 @@ fn no_two_songs_near_each_other_share_a_name() {
         assert_eq!(names.len(), 60, "{genre}");
     }
 }
+
+/// Who plays in song `n` of a genre, by instrument.
+fn instruments_of(genre: &str, n: u64) -> Vec<(String, String)> {
+    let trees = read("page", &piece(genre, n).unwrap().page).unwrap();
+    let song = trees.iter().find(|x| x.head() == Some("song")).unwrap();
+    let part = song.list().unwrap().iter();
+    let players = part.clone().find(|x| x.head() == Some("players")).unwrap();
+    (players.list().unwrap()[1..].iter())
+        .map(|p| {
+            (
+                p.list().unwrap()[0].to_string(),
+                p.list().unwrap()[1].to_string(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn two_genres_do_not_share_a_band_because_they_share_a_number() {
+    // Chairs filled from the same list in these four.
+    let genres = ["breakcore", "trap", "dubstep", "thall"];
+    for chair in ["held", "keys"] {
+        let who = |g: &str, n: u64| {
+            let all = instruments_of(g, n);
+            all.into_iter().find(|p| p.0 == chair).unwrap().1
+        };
+        let alike = (0..40).filter(|n| {
+            let first = who(genres[0], *n);
+            genres.iter().all(|g| who(g, *n) == first)
+        });
+        assert!(alike.count() <= 3, "{chair}");
+    }
+}
+
+#[test]
+fn a_choice_does_not_come_round_again_a_few_songs_on() {
+    for dice in 0..128 {
+        let step = chance::noble(dice);
+        for n in 1..60 {
+            let round = f64::from(n) * step;
+            let off = (round - round.round()).abs();
+            assert!(off * 4.0 * f64::from(n) > 1.0, "{dice}: {step} after {n}");
+        }
+    }
+}
+
+#[test]
+fn nobody_sits_in_two_chairs() {
+    for genre in GENRES {
+        for n in 0..40 {
+            let mut who: Vec<String> = instruments_of(genre, n).into_iter().map(|p| p.1).collect();
+            who.retain(|w| !matches!(&**w, "kit" | "tight-kit" | "tr808" | "tr909"));
+            let all = who.len();
+            who.sort();
+            who.dedup();
+            assert_eq!(who.len(), all, "{genre} {n}: {who:?}");
+        }
+    }
+}

@@ -35,6 +35,7 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     ("between", between),
     ("pick", pick),
+    ("hire", hire),
     ("golden", |ev, c, x, h| {
         Ok(number(chance::fine(chance::golden(
             one(ev, c, x, h)?.to_f64(),
@@ -457,6 +458,30 @@ fn pick(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some(n) => ev.eval(n, here),
         None => call.fault("a pick of nothing"),
     }
+}
+
+/// `(hire 'cello 'horn)`: one of them who is not in the band yet (any, if
+/// all are).
+fn hire(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let mut free = Vec::new();
+    for n in x {
+        let who = ev.eval(n, here)?;
+        let name = match &who {
+            Value::Code(n) => n.to_string(),
+            _ => return n.fault("only a player can be hired"),
+        };
+        free.push((name, who));
+    }
+    if free.iter().any(|f| !ev.hired.contains(&f.0)) {
+        free.retain(|f| !ev.hired.contains(&f.0));
+    }
+    let k = (ev.draw(call) * free.len() as f64) as usize;
+    if k >= free.len() {
+        return call.fault("nobody to hire");
+    }
+    let (name, who) = free.swap_remove(k);
+    ev.hired.push(name);
+    Ok(who)
 }
 
 /// `(euclid 5 16 2)`: 5 strokes over 16 steps as evenly as they go, turned

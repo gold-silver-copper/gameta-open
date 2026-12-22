@@ -132,3 +132,11 @@ pub fn infinity(n: u64) -> i64 {
     }
     x
 }
+
+/// A step round the circle that comes near no simple fraction of it: its
+/// continued fraction is ones and twos, and ones for ever (a noble number).
+/// Songs a few apart, each this much further round, never land together:
+/// after n steps it is more than 1/(4n) from where it was.
+pub fn noble(dice: u64) -> f64 {
+    (0..7).fold(golden(1.0), |x, k| 1.0 / ((1 + (dice >> k & 1)) as f64 + x))
+}

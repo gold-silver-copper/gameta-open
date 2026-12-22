@@ -218,6 +218,10 @@ pub struct Eval {
     pub said: Vec<String>,
     /// Which of its book's songs is being written.
     pub number: u64,
+    /// Which book is writing: no two draw alike.
+    pub book: u64,
+    /// Who is in the band already.
+    pub hired: Vec<String>,
     /// How many things have been drawn by chance.
     pub drawn: BTreeMap<Rc<str>, u64>,
     pub books: Books,
@@ -254,6 +258,8 @@ impl Eval {
             defined: Vec::new(),
             said: Vec::new(),
             number: 0,
+            book: 0,
+            hired: Vec::new(),
             drawn: BTreeMap::new(),
             books,
         }
@@ -426,12 +432,13 @@ impl Eval {
         // (Each choice draws from its own, known by how it is written: a
         // choice added to a book moves none of the others.)
         let by: Rc<str> = call.to_string().into();
-        let place = seed::from_text(&by);
+        let place = seed::mix(self.book, seed::from_text(&by));
         let nth = self.drawn.entry(by).or_insert(0);
         *nth += 1;
         let which = seed::mix(place, *nth);
         let own = |k: u64| super::chance::dice(0x5EED ^ k << 32, which);
-        (own(1) + self.number as f64 * (0.38 + 0.24 * own(2))).rem_euclid(1.0)
+        (own(1) + self.number as f64 * super::chance::noble(seed::mix(which, 2) >> 9))
+            .rem_euclid(1.0)
     }
 
     /// What `m` says of a note written on the page, sounding in it.

@@ -24,7 +24,7 @@
         ,(a-drummer break bpm)
         ,(a-drummer other bpm)
         (sub ,(pick 'long-808 'long-808 '808-bass) (level 5))
-        (growl ,(pick 'reese-bass 'double-bass 'bassgtr 'deep-bass) (level 4) (cut 70) (room -20))
+        (growl ,(hire 'reese-bass 'double-bass 'bassgtr 'deep-bass) (level 4) (cut 70) (room -20))
         (lead ,(a-lead) (level 3) (room ,(between -14 -7)) (echo ,(between -22 -14)))
         (upper ,(another) (level 1) (pan 0.35) (room -9))
         (held ,(a-bed) (level 2) (room -8))
