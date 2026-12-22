@@ -14,7 +14,7 @@
         "X-------------x-|X---------------|X-----x-----x---|--x-------x-x-x-"
         (euclid 5 32 0) (euclid 7 64 0) (euclid 11 64 0)))
 (op write () here
-  (let way (a-way))
+  (let way (progress))
   (let bpm (between 124 152))
   (let falls (some-falls))
   ; The hands on the hats: how easily they are roused, how soon rested.

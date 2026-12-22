@@ -4,7 +4,7 @@
   (title (drowned salt iron hollow black broken velvet burnt winter red glass low last)
          (signal cathedral teeth harbour mercy engine garden halo ribs letter orchard)))
 (op write () here
-  (let way (a-way))
+  (let way (progress))
   (let bpm (pick (between 172 186) (between 150 166) (between 190 212) (between 164 178)))
   '(page
     (phrase way ,way)

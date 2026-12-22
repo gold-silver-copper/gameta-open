@@ -68,6 +68,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("unfold", unfold),
     ("title", title),
     ("invent", invent),
+    ("progress", progress),
     // Expressions, taken apart unplayed.
     ("source", source),
     ("head", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(..1))),
@@ -636,6 +637,28 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
     }
     Ok(Value::List(Rc::new(out)))
+}
+
+/// `(progress)`: eight bars of chords of this song's own, written down;
+/// `(progress slow open)` long ones from home, open fifths.
+fn progress(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
+    let (mut slow, mut kind) = (false, "");
+    for w in x {
+        match w.word() {
+            Some("slow") => slow = true,
+            Some("open") => kind = " open",
+            _ => return w.fault("chords are slow, or open"),
+        }
+    }
+    let chords: Vec<String> = super::tunes::progress(slow, &mut || ev.draw_as("progress"))
+        .into_iter()
+        .map(|(d, n)| format!("({d} {n}{kind})"))
+        .collect();
+    let text = format!("(chords {})", chords.join(" "));
+    match super::read::read(&call.at.file, &text)?.into_iter().next() {
+        Some(n) => Ok(Value::Code(n)),
+        None => call.fault("no chords"),
+    }
 }
 
 /// `(invent '(chords ...))`: a tune over those chords, written down: a cell
