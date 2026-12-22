@@ -1076,16 +1076,8 @@ fn thall_seeds(style: &str) -> impl Iterator<Item = u64> + '_ {
     (1..256).filter(move |&n| entry.styles[Genre::Thall.variation(n).unwrap()].name == style)
 }
 
-const THALL_STYLES: [&str; 8] = [
-    "thall",
-    "black",
-    "deathcore",
-    "melodeath",
-    "doom",
-    "ambient-thall",
-    "polymetric",
-    "doom-thall",
-];
+/// The styles a song's number draws; the rest are reachable by name only.
+const THALL_STYLES: [&str; 5] = ["thall", "black", "deathcore", "melodeath", "doom"];
 
 fn dubstep_seeds(style: &str) -> impl Iterator<Item = u64> + '_ {
     let entry = genre_entry("dubstep").unwrap();

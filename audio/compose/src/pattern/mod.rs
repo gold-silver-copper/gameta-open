@@ -97,7 +97,7 @@ fn tower_style(genre: Genre, number: u64) -> Option<(&'static tower::styles::Gen
         .styles
         .iter()
         .enumerate()
-        .filter(|(_, lens)| !lens.manual);
+        .filter(|(_, lens)| !lens.by_name);
     let choice = draw::Draw(number).stream("style") % (styles.clone().count() as u64).max(1);
     styles.nth(choice as usize).map(|(index, _)| (entry, index))
 }

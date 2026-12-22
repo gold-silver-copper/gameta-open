@@ -18,8 +18,6 @@ use seed::Rng;
 #[derive(Clone, Copy, Debug)]
 pub struct StyleLens {
     pub name: &'static str,
-    /// Available to the catalog without changing the numbered radio series.
-    pub manual: bool,
     pub bass: Option<super::genre::PartSpec>,
     pub tempo: Option<(f32, f32)>,
     pub tempo_scale: f32,
@@ -50,12 +48,13 @@ pub struct StyleLens {
     pub production: Option<&'static [ProductionLens]>,
     pub decay_scale: f32,
     pub drive_delta: f32,
+    /// Reachable by name only, never drawn by a song's number.
+    pub by_name: bool,
 }
 
 impl StyleLens {
     pub const IDENTITY: Self = Self {
         name: "default",
-        manual: false,
         bass: None,
         tempo: None,
         tempo_scale: 1.0,
@@ -86,6 +85,7 @@ impl StyleLens {
         production: None,
         decay_scale: 1.0,
         drive_delta: 0.0,
+        by_name: false,
     };
 }
 
