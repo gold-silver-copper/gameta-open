@@ -558,11 +558,13 @@ mod tests {
 
     #[test]
     fn breakcore_thall_and_breakcore_trap_chop_and_render() {
-        let thall_arr = crate::pattern::thall::thall(1).unwrap().lift().unwrap();
+        let thall_arr = crate::pattern::write(crate::pattern::Genre::Thall, 1)
+            .unwrap()
+            .lift()
+            .unwrap();
         verify_breakcore_cross("breakcore thall", &thall_arr, 11);
 
-        let trap_arr = crate::pattern::tower::catalog::TRAP
-            .score(301)
+        let trap_arr = crate::pattern::write(crate::pattern::Genre::Trap, 1)
             .unwrap()
             .lift()
             .unwrap();
