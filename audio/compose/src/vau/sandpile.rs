@@ -41,18 +41,6 @@ pub struct Bar {
     pub mass: u32,
 }
 
-/// A note or rest emitted for a bass voice, in exact sixteenths of a bar.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BassNote {
-    /// Scale degree (`None` for a rest).
-    pub degree: Option<i64>,
-    /// Length in sixteenths (`4` = one beat, `16` = one full bar).
-    pub sixteenths: i64,
-    pub hard: bool,
-    /// Semitone glide over the note's second half (`0` = none).
-    pub bend: i64,
-}
-
 /// Relax `heights` using a caller-specified sweep order; returns `(topples, drained)`.
 /// Because the metrical sandpile is Abelian, any permutation of `0..STEPS`
 /// produces identical final `heights`, `topples`, and `drained`.
@@ -379,7 +367,8 @@ mod tests {
         let mut first = std::collections::BTreeSet::new();
         for seed in 0..60 {
             let place = (0..60).find_map(|k| match tremor(seed, 3, k) {
-                Tremor::Break(p) => p.first().map(|p| p.0),
+                // (Where it gives way the most.)
+                Tremor::Break(p) => p.iter().max_by_key(|p| p.1).map(|p| p.0),
                 _ => None,
             });
             first.insert(place);
