@@ -76,6 +76,10 @@ impl Reel {
         self.rate
     }
 
+    pub(crate) fn channels_mut(&mut self) -> [&mut [f32]; 2] {
+        [&mut self.left, &mut self.right]
+    }
+
     /// Its two channels.
     pub fn channels(&self) -> [&[f32]; 2] {
         [&self.left, &self.right]

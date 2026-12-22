@@ -55,6 +55,7 @@ use dsp::read::{Sinc, cubic};
 use crate::song::{
     Activity, Class, Db, Event, Node, Occurrence, Prepare, Q, Run, Seconds, Semitones, Shape, What,
 };
+use dsp::transport::{Drive, Flaws, Format, Head as Pickup, Motor, Transport};
 use std::cell::Cell;
 use std::sync::Arc;
 
@@ -221,9 +222,63 @@ struct Grains {
     decided: Option<(u16, u64, u64)>,
 }
 
+struct Machine {
+    transport: Transport,
+    pickups: [Pickup; 2],
+    scale: f64,
+}
+
+impl Machine {
+    fn new(path: &Path, rate: f32, restart: bool) -> Self {
+        let mut drive = Drive::CASSETTE;
+        let brake = matches!(path.cut().speed, Speed::Brake(_));
+        if let Speed::Brake(b) = path.cut().speed {
+            // Viscous drag shapes the fall. Solve I dv/dt = -drag*v - brake
+            // for rest with the last 5% of the gesture free for coupling decay.
+            let seconds = 0.95 * path.gesture as f32 / rate;
+            let shape = (b.power() - 1.0).max(0.01) * 2.0;
+            drive.friction = 0.0;
+            drive.drag = drive.inertia * shape / seconds;
+            drive.brake = drive.turn * drive.drag / shape.exp_m1();
+        }
+        let mut transport = Transport::new(rate, drive, Flaws::CASSETTE, path.play.seed as u32);
+        if !restart || brake {
+            transport = transport.rolling();
+        }
+        transport.motor(if brake { Motor::Brake } else { Motor::Run });
+        let pickup = Pickup::new(rate, Format::CASSETTE, path.play.seed as u32).quiet();
+        Self {
+            transport,
+            pickups: [pickup.clone(), pickup],
+            scale: path.rate(0),
+        }
+    }
+
+    fn read(&mut self, heads: &Heads<'_>, path: &Path, g: u64, scrub: f64, moved: f64) -> [f32; 2] {
+        // Feed the gap filter its lookahead from the immutable take. Prime it
+        // on the first frame, then feed one sample per frame, including rests.
+        let end = g.saturating_add(Pickup::LATENCY as u64);
+        let mut out = [0.0; 2];
+        for t in (if g == 0 { 0 } else { end })..=end {
+            if t == path.stroke(t).1 {
+                self.transport.seek(0.0);
+            }
+            let target = path.speed(t).abs() / self.scale;
+            self.transport.pitch(target as f32);
+            let r = self.transport.run();
+            let pos = path.start() + path.sign() * self.scale * r.at + scrub;
+            let speed = (path.sign() * self.scale * f64::from(r.speed) + moved).abs();
+            let [l, r] = heads.read(path.cut().reader, pos, speed);
+            let [left, right] = &mut self.pickups;
+            out = [left.run(l, speed as f32), right.run(r, speed as f32)];
+        }
+        out
+    }
+}
+
 /// One sounding play.
-#[derive(Clone, Copy)]
 struct Head {
+    machine: Option<Machine>,
     occ: Occurrence,
     /// Its order of striking on this node (later: newer, at one age).
     seq: u64,
@@ -489,7 +544,9 @@ impl Head {
         w *= cut.gate.at(g, self.path.gesture, 0.001 * rate);
         let mut over = weight == 0.0;
         if let Speed::Brake(_) = cut.speed {
-            w *= rise((1.0 - x) / 0.35);
+            if self.machine.is_none() {
+                w *= rise((1.0 - x) / 0.35);
+            }
             over |= x >= 1.0;
         }
         let out = match self.life {
@@ -536,15 +593,16 @@ impl Head {
         let moved = scrub - self.scrub_was.unwrap_or(scrub);
         self.scrub_was = Some(scrub);
         let gain = w * f64::from(gain) * f64::from(self.velocity);
-        if gain == 0.0 {
+        if gain == 0.0 && self.machine.is_none() {
             return ([0.0; 2], over);
         }
-        let sound = match cut.motion {
-            Motion::Tape => {
+        let sound = match (cut.motion, &mut self.machine) {
+            (Motion::Tape, Some(m)) => m.read(heads, &self.path, g, scrub, moved),
+            (Motion::Tape, None) => {
                 let speed = self.path.speed(g) + moved;
                 heads.read(cut.reader, head, speed.abs())
             }
-            Motion::Grains(c) => {
+            (Motion::Grains(c), _) => {
                 let size = f64::from(c.size()) * rate;
                 let hop = rate / f64::from(c.density());
                 let lo = (((a - size) / hop).floor() + 1.0).max(0.0) as u64;
@@ -617,6 +675,8 @@ impl Head {
 }
 
 pub(crate) struct DeckNode {
+    physical: bool,
+    restart: bool,
     tape: Tape,
     rate: f64,
     sinc: Sinc,
@@ -652,6 +712,8 @@ impl DeckNode {
         };
         let room = prep.pool.max(1);
         DeckNode {
+            physical: matches!(std::env::var("TAPE").as_deref(), Ok("deck" | "both")),
+            restart: false,
             tape,
             rate: f64::from(prep.rate.max(1)),
             sinc: Sinc::new(),
@@ -692,10 +754,15 @@ impl DeckNode {
         };
         let port = cx.note_value(occ, Deck::PITCH).at(at);
         self.seq += 1;
+        let path = Path::new(play, gesture, port);
+        let machine = (self.physical && cut.motion == Motion::Tape && e == 0)
+            .then(|| Machine::new(&path, self.rate as f32, self.restart));
+        self.restart = matches!(cut.speed, Speed::Brake(_));
         let head = Head {
+            machine,
             occ,
             seq: self.seq,
-            path: Path::new(play, gesture, port),
+            path,
             velocity: v,
             age: e,
             life: Life::Held,
@@ -899,6 +966,7 @@ impl Node for DeckNode {
         self.ghosts.clear();
         self.rec = None;
         self.seq = 0;
+        self.restart = false;
         // (The take forgotten, its frames left as they are: nothing reads
         // outside a take.)
         if let Tape::Own { lo, hi, .. } = &mut self.tape {

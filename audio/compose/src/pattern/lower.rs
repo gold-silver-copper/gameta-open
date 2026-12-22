@@ -964,7 +964,15 @@ fn record(t: &Take) -> Result<Captured, Refused> {
         tail: beat(t.tail)?,
         tap: Tap::Node(out),
     };
-    synth::tape::capture(&song, what).map_err(taped)
+    let mut take = synth::tape::capture(&song, what).map_err(taped)?;
+    if oxide() {
+        take.oxide(t.chain.wear);
+    }
+    Ok(take)
+}
+
+fn oxide() -> bool {
+    matches!(std::env::var("TAPE").as_deref(), Ok("record" | "both"))
 }
 
 /// The way to tape as a chain declares it: the take and a send of it into
@@ -998,6 +1006,9 @@ fn chain(s: &mut SongBuilder, take: Pair, c: &Chain) -> Pair {
     let tone = s.add(LowPass::new());
     s.bind(tone, LowPass::CUTOFF, Curve::constant(c.tone));
     let toned = s.chain(driven, tone);
+    if oxide() {
+        return toned;
+    }
     let worn = s.add(Both::<synth::fx::Tape>::new());
     s.bind(worn, Both::port(synth::fx::Tape::AMOUNT), Curve::constant(c.wear));
     s.chain(toned, worn)

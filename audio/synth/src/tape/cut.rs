@@ -162,6 +162,23 @@ pub struct Captured {
 }
 
 impl Captured {
+    /// Record the capture offline, removing the oversampler delay before slicing.
+    pub fn oxide(&mut self, wear: f32) {
+        use dsp::transport::{Format, Oxide};
+        let drive = 1.0 + 2.5 * wear;
+        let reel = Arc::make_mut(&mut self.reel);
+        let rate = reel.rate() as f32;
+        for ch in reel.channels_mut() {
+            let mut oxide = Oxide::new(rate, Format::CASSETTE.speed, 20.0 * drive.log10(), 1.0);
+            for i in 0..ch.len() + Oxide::LATENCY {
+                let y = oxide.run(ch.get(i).copied().unwrap_or(0.0));
+                if let Some(to) = i.checked_sub(Oxide::LATENCY).and_then(|k| ch.get_mut(k)) {
+                    *to = y * drive.sqrt();
+                }
+            }
+        }
+    }
+
     pub fn reel(&self) -> &Arc<Reel> {
         &self.reel
     }
