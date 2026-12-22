@@ -164,6 +164,8 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     StyleLens {
         name: "deep",
         palette: Some(Palette {
+            lead: &[Pluck, SawLead, Violin],
+            colour: &[Bars(&struck::MARIMBA), Bars(&struck::VIBES)],
             bass: &[Wub(&wobble::WOBBLE)],
             ..DUBSTEP.band.palette
         }),
@@ -192,6 +194,8 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     StyleLens {
         name: "colorbass",
         palette: Some(Palette {
+            pad: &[Cloud(&pad::WARM), Choir(&sung::CHOIR_PADS)],
+            colour: &[Bars(&struck::MUSIC_BOX), Bars(&struck::GLOCKENSPIEL)],
             bass: &[Wub(&wobble::WOBBLE)],
             ..DUBSTEP.band.palette
         }),
@@ -205,6 +209,10 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "futuregarage",
+        palette: Some(Palette {
+            lead: &[Acid, Pluck, SawLead],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((128.0, 138.0)),
         scales: Some(&[Dorian, Aeolian]),
         swing: Some((0.18, 0.30)),

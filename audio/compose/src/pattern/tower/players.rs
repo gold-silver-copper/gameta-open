@@ -345,6 +345,9 @@ impl Vowels {
         for (pass, section) in super::compose::occurrences(plan) {
             let beats = section.span.len()?.times(4)?.floor();
             let mut minimum = 4;
+            let mut syncopation = seed::Rng::stream(
+                plan.bpm.get().to_bits(), seed::from_text("vowels"), pass as u64,
+            );
             for i in 0..beats {
                 let at = section.span.from().plus(beat.times(i)?)?;
                 let end = at.plus(beat)?;
@@ -360,10 +363,11 @@ impl Vowels {
                     SectionRole::Lift if i * 4 >= beats * 3 => 12,
                     SectionRole::Lift if i * 2 >= beats => 8,
                     SectionRole::Hard => match (answer, i % 4) {
-                        (false, 0 | 1) | (true, 2) => 4,
+                        (false, 0) | (true, 2) => 4,
+                        (false, 1) => if syncopation.chance(0.5) { 4 } else { 8 },
                         (false, 3) | (true, 1) => 12,
                         (true, 3) => 16,
-                        _ => 8,
+                        _ => if syncopation.chance(0.5) { 8 } else { 16 },
                     },
                     _ => 4,
                 };

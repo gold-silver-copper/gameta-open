@@ -350,8 +350,9 @@ pub struct BandSpec {
     /// The authored house line-up, used for seed zero.
     pub players: fn() -> Band,
     pub palette: Palette,
-    /// Nominal integrated loudness at the house desk (not peak level).
-    pub target_lufs: f32,
+    /// Desired loudness change in LU from the unpressed house mix.
+    /// Relative: a held organ and a sparse lute need not meter alike.
+    pub loudness_lu: f32,
     /// When both low chairs are guitars, gate them as one through this amp.
     pub low_pair: Option<synth::fx::desk::DriveBus>,
     pub decay: f32,
@@ -389,10 +390,9 @@ impl BandSpec {
         band.low_pair = self.low_pair;
         band.desk.space.decay = decay;
         band.desk.master.drive = drive;
-        // The house balance with BAND glue measures about -16 LUFS. Above
-        // that, allow another dB of makeup per four LU for peaks rounded
-        // by the clip. This is a calibration, not a second render.
-        let lift = self.target_lufs + 16.0;
+        // Pushing into the clip costs about one dB of makeup per four
+        // LU above unity. Attenuation needs no such compensation.
+        let lift = self.loudness_lu;
         band.desk.master.makeup_db = (lift + 0.25 * lift.max(0.0)).clamp(-24.0, 24.0);
         if seed > 0
             && !self.production.is_empty()

@@ -132,7 +132,7 @@ const SUBS: Palette = Palette {
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
     chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
-    lead: &[SawLead, Acid, Pluck, Tone(band::SQUARE_LEAD)],
+    lead: &[SawLead, Tone(band::SAW_LEAD), Pluck, Tone(band::SQUARE_LEAD)],
     pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
     colour: &[
         Bars(&struck::VIBES),
@@ -365,7 +365,7 @@ pub const TRAP: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        target_lufs: -10.0,
+        loudness_lu: 6.0,
         palette: Palette {
             bass: &[
                 Tone(band::EIGHT_SPINZ),
@@ -505,7 +505,9 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         bass: PartSpec {
             masks: [0x1101, 0x1011],
             range: (24, 47),
-            joined: 0.72,
+            density: 0.78,
+            short: 0.2,
+            joined: 0.35,
             glide: 0.12,
             octave: 0.16,
             ..ROOT
@@ -515,7 +517,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
             range: (46, 67),
             masks: [0x0001, 0x0400],
             short: 0.16,
-            density: 0.4,
+            density: 0.65,
             glide: 0.0,
             joined: 0.25,
             ..ROOT
@@ -538,7 +540,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        target_lufs: -16.0,
+        loudness_lu: 0.0,
         palette: SUBS,
         players: electronic,
         decay: 3.0,
@@ -695,7 +697,7 @@ pub const THALL: GenreSpec = GenreSpec {
             drive: 0.7,
             crossover: 600.0,
         }),
-        target_lufs: -16.0,
+        loudness_lu: -1.0,
         palette: Palette {
             bass: &[Guitar(&guitar::BASSGTR)],
             ..HEAVY
@@ -993,7 +995,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        target_lufs: -16.0,
+        loudness_lu: 0.0,
         palette: Palette {
             name: "keep",
             chords: &[Tone(band::HARPSICHORD), Wheels, Lute(struck::OUD), Pipes],
@@ -1178,7 +1180,7 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        target_lufs: -16.0,
+        loudness_lu: 0.0,
         palette: Palette {
             name: "frost",
             chords: &[
@@ -1343,7 +1345,7 @@ pub const BAROQUE: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        target_lufs: -16.0,
+        loudness_lu: 0.0,
         palette: COURT_PALETTE,
         players: court,
         decay: 1.9,
@@ -1525,7 +1527,7 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        target_lufs: -16.0,
+        loudness_lu: 0.0,
         palette: CUT_UP,
         players: || with_riser(chopped()),
         decay: 2.6,
