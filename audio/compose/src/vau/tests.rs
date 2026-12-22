@@ -1260,24 +1260,45 @@ fn a_drummer_holds_back_where_the_song_does() {
 
 #[test]
 fn two_drummers_never_play_at_once() {
+    use super::play::Player;
     let mut traded = 0;
-    for n in 0..40 {
-        let page = piece("breakcore", n).unwrap().page;
-        let (song, _) = told("page", &page, books::shelf).unwrap();
-        let mut who: std::collections::BTreeMap<i64, Vec<String>> = Default::default();
-        for e in &song.music.events {
-            if let (What::Cut { word, .. }, Some(part)) = (&e.what, &e.part) {
-                for h in 0..2 {
-                    if word.chars().skip(8 * h).take(8).any(|c| c != '-') {
-                        let at = 2 * e.at.floor() + h as i64;
-                        who.entry(at).or_default().push(part.to_string());
+    for genre in GENRES {
+        for n in 0..40 {
+            let page = piece(genre, n).unwrap().page;
+            let (song, _) = told("page", &page, books::shelf).unwrap();
+            let people: Vec<&Player> = (song.players.iter())
+                .filter(|p| p.sits_at_a_kit())
+                .collect();
+            let mut who: std::collections::BTreeMap<i64, std::collections::BTreeSet<&str>> =
+                Default::default();
+            let mut kicks = who.clone();
+            for e in &song.music.events {
+                let Some(p) = people.iter().find(|p| Some(&p.name) == e.part.as_ref()) else {
+                    continue;
+                };
+                let half = |k: i64| (2.0 * e.at.to_f64() + 1e-6) as i64 + k;
+                match &e.what {
+                    What::Cut { word, .. } => {
+                        for h in 0..2 {
+                            if word.chars().skip(8 * h).take(8).any(|c| c != '-') {
+                                who.entry(half(h as i64)).or_default().insert(&p.name);
+                                kicks.entry(half(h as i64)).or_default().insert(&p.name);
+                            }
+                        }
                     }
+                    What::Hit { drum, .. } => {
+                        who.entry(half(0)).or_default().insert(&p.name);
+                        if *drum == synth::instruments::node::Drum::Kick {
+                            kicks.entry(half(0)).or_default().insert(&p.name);
+                        }
+                    }
+                    _ => {}
                 }
             }
+            assert!(kicks.values().all(|w| w.len() <= 1), "{genre} {n}");
+            let order: Vec<_> = kicks.values().collect();
+            traded += order.windows(2).filter(|w| w[0] != w[1]).count();
         }
-        assert!(who.values().all(|w| w.len() == 1), "breakcore {n}");
-        let order: Vec<&String> = who.values().map(|w| &w[0]).collect();
-        traded += order.windows(2).filter(|w| w[0] != w[1]).count();
     }
     assert!(traded > 200, "they do answer each other: {traded}");
 }
@@ -1414,7 +1435,8 @@ fn when_everyone_is_wanted_everyone_plays() {
         .into();
     for k in 0..10 {
         let s = unfold::unfold(88, (4, 8), &voices, f64::from(k) / 10.0, 5, &[]).unwrap();
-        for x in &s {
+        // (A song may begin, or end, with one of them alone.)
+        for x in &s[1..s.len() - 1] {
             assert!(["(a ", "(b ", "(c "].iter().all(|v| x.contains(v)), "{x}");
         }
     }
@@ -1536,4 +1558,104 @@ fn a_loop_of_chords_moves_and_comes_home() {
         famous += usize::from(l == [(1, 2), (6, 2), (3, 2), (7, 2)]);
     }
     assert!(famous > 0, "the loop everyone knows is one of them");
+}
+
+/// Each `(drum "pattern")` written in a song's phrases.
+fn patterns(genre: &str, n: u64, drum: &str) -> Vec<String> {
+    let page = piece(genre, n).unwrap().page;
+    let key = format!("({drum} \"");
+    let head = page.split("(song ").next().unwrap();
+    head.split(&key)
+        .skip(1)
+        .map(|p| p.split('"').next().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn songs_have_beats_of_their_own() {
+    for (genre, drum, least) in [
+        ("breakcore", "kick", 60),
+        ("breakcore", "snare", 24),
+        ("dubstep", "kick", 55),
+        ("dubstep", "snare", 20),
+        ("thall", "kick", 60),
+    ] {
+        let mut all: Vec<String> = (0..40).flat_map(|n| patterns(genre, n, drum)).collect();
+        let of = all.len();
+        all.sort();
+        all.dedup();
+        println!("{genre} {drum}: {} different of {of}", all.len());
+        assert!(all.len() >= least, "{genre} {drum}: {} of {of}", all.len());
+    }
+}
+
+#[test]
+fn a_beat_is_a_beat() {
+    use super::beats::{Feel, kicks, snares, ticks};
+    for seed in 0..2_000u64 {
+        let mut k = 0;
+        let mut dice = || {
+            k += 1;
+            chance::dice(seed, k)
+        };
+        for feel in [Feel::Back, Feel::Half] {
+            let (k, s) = (kicks(3, feel, &mut dice), snares(feel, &mut dice));
+            let hits = |t: &str| -> Vec<usize> {
+                let t: Vec<char> = t.chars().filter(|c| *c != '|').collect();
+                (0..t.len()).filter(|i| t[*i] != '-').collect()
+            };
+            let (kick, snare) = (hits(&k), hits(&s));
+            assert!((5..=8).contains(&kick.len()), "{k}");
+            // The first bar's backbeat is where it is looked for, and no
+            // kick is under it.
+            let home: &[usize] = if feel == Feel::Back { &[4, 12] } else { &[8] };
+            assert!(home.iter().all(|h| snare.contains(h)), "{s}");
+            assert!(home.iter().all(|h| !kick.contains(h)), "{k} {s}");
+            assert_ne!(k.split('|').next(), k.split('|').nth(1), "{k}");
+        }
+        let t = ticks(&mut dice);
+        assert!(t.chars().filter(|c| *c != '-').count() >= 4, "{t}");
+    }
+}
+
+#[test]
+fn songs_begin_and_end_in_ways_of_their_own() {
+    for genre in GENRES {
+        let mut first = Vec::new();
+        let mut last = Vec::new();
+        for n in 0..40 {
+            let page = piece(genre, n).unwrap().page;
+            let trees = read("page", &page).unwrap();
+            let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+            let of: Vec<_> = (song.list().unwrap().iter())
+                .filter(|t| t.head() == Some("section"))
+                .collect();
+            let end = |s: &super::read::Node| {
+                let l = s.list().unwrap();
+                let heat: f64 = l[3].to_string().parse().unwrap();
+                // (A held breath is nobody.)
+                let who = l[4..].iter().filter(|x| {
+                    let text = x.to_string();
+                    !text.starts_with("(breath") && !text.contains("(silence")
+                });
+                ((heat * 100.0) as i64, who.count())
+            };
+            first.push(end(of[0]));
+            last.push(end(of[of.len() - 1]));
+        }
+        for (what, ends) in [("begin", first), ("end", last)] {
+            let hot = ends.iter().filter(|e| e.0 >= 62).count();
+            let alone = ends.iter().filter(|e| e.1 == 1).count();
+            let mut heats: Vec<i64> = ends.iter().map(|e| e.0).collect();
+            heats.sort_unstable();
+            heats.dedup();
+            println!(
+                "{genre} {what}: hot {hot}, alone {alone}, {} heats",
+                heats.len()
+            );
+            assert!((3..=18).contains(&hot), "{genre} {what}: {hot} hot");
+            assert!((3..=22).contains(&alone), "{genre} {what}: {alone} alone");
+            assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
+        }
+    }
 }

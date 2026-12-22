@@ -13,6 +13,7 @@
 //! Two songs are equal where their scores are. Their texts are never
 //! compared: an operator may look at how its operand was written.
 
+mod beats;
 mod books;
 mod chance;
 pub mod eval;

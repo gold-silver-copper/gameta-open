@@ -52,9 +52,12 @@ pub struct Player {
 }
 
 impl Player {
-    /// Whether it is somebody at a kit who is recorded and cut up.
-    pub fn records(&self) -> bool {
-        self.tape.is_some() && matches!(self.instrument, Instrument::Kit(_))
+    /// Whether it is somebody at a kit, and not a machine.
+    pub fn sits_at_a_kit(&self) -> bool {
+        match self.instrument {
+            Instrument::Kit(kit) => node::KitAir::of(&Kit::new(kit)).shares(),
+            _ => false,
+        }
     }
 
     /// How far this kit's drum is tuned from its make's.
