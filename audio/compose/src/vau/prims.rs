@@ -85,6 +85,22 @@ const PRIMS: &[(&str, Prim)] = &[
         let text = super::beats::snares(f, &mut || ev.draw(c));
         Ok(Value::Text(text.into()))
     }),
+    ("low-riff", |ev, c, x, _| {
+        let second = match x.first().and_then(Node::word) {
+            Some("call") => false,
+            Some("answer") => true,
+            _ => return c.fault("(low-riff call) or (low-riff answer)"),
+        };
+        let text = super::beats::low_riff(second, &mut || ev.draw(c));
+        match super::read::read(&c.at.file, &text)?.into_iter().next() {
+            Some(n) => Ok(Value::Code(n)),
+            None => c.fault("no riff"),
+        }
+    }),
+    ("picked", |ev, c, _, _| {
+        let text = super::beats::picked(&mut || ev.draw(c));
+        Ok(Value::Text(text.into()))
+    }),
     ("own-riff", |ev, c, _, _| {
         let text = super::beats::chug(&mut || ev.draw(c));
         Ok(Value::Text(text.into()))
@@ -173,6 +189,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("pulse", pulse),
     ("bend", bend),
     ("roots", roots),
+    ("walked", walked),
     ("arp", arp),
     ("recoil", recoil),
     ("chop", chop),
@@ -613,7 +630,7 @@ const WAYS: usize = 3;
 /// `(unfold 88 4 8 (0.2 lead way way...) ...)`: about so many bars of
 /// sections, short and long ones of these lengths, over those lines, each
 /// with the heat it comes in at and the ways it can be said, of which a song
-/// takes three, the first always among them. A first line
+/// takes three (the first always among them, in what a song is known by). A first line
 /// `(walk (shift flip)...)` gives the song switch-ups: each section is the
 /// one before moved by one of them, and the last is home again.
 fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
@@ -650,10 +667,13 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         for w in ways {
             said.push(filled(ev, w, here)?.to_string());
         }
-        // (A song has its own few of them: the first, which makes the line
-        // what it is, and others the next song has not.)
+        // (A song has its own few of them, and others the next song has not.
+        // What makes a line what it is comes first, in the drums, the low
+        // end and the tune, and stays.)
+        let keeps = usize::from(super::unfold::has_a_name_to_keep(&name.to_string()));
         while said.len() > WAYS {
-            let k = 1 + (ev.draw_as(&name.to_string()) * (said.len() - 1) as f64) as usize;
+            let draw = ev.draw_as(&name.to_string());
+            let k = keeps + (draw * (said.len() - keeps) as f64) as usize;
             said.remove(k.min(said.len() - 1));
         }
         voices.push(super::unfold::Voice {
@@ -1786,6 +1806,63 @@ fn roots(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
     for t in starts {
         out.events
             .extend(sounding(&m, t).first().map(|e| (*e).clone()));
+    }
+    music(out)
+}
+
+/// `(walked (roots way))`: a bass that knows where it is going: some of its
+/// notes give up their end to a step into the next, or to the fifth, or to
+/// the octave. The same note goes the same way each time round.
+fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let m = ev.in_turn(x, here)?;
+    let bar = Q::BAR;
+    let mut notes: Vec<Event> = m.events.clone();
+    notes.sort_by_key(|e| e.at);
+    let mut out = Music::rest(m.len.0);
+    out.told.clone_from(&m.told);
+    let fault = |e| refused(call, e);
+    let tones = here.world.mode.pitch_classes(0);
+    let in_key = |p: f32| tones & (1 << (p as i32 - here.world.key).rem_euclid(12)) != 0;
+    for (i, e) in notes.iter().enumerate() {
+        let What::Note { pitch, bend, .. } = e.what else {
+            out.events.push(e.clone());
+            continue;
+        };
+        let next = (notes.get(i + 1).or_else(|| notes.first())).and_then(|n| match n.what {
+            What::Note { pitch, .. } => Some(pitch),
+            _ => None,
+        });
+        let place = (e.at.to_f64() * 16.0) as u64;
+        let way = chance::dice(ev.song.seed ^ 0xBA55, place);
+        let last = Q::ratio::<1, 4>();
+        let to = match (way, next) {
+            _ if e.len < bar || bend != 0.0 => None,
+            (w, Some(n)) if w < 0.24 && n != pitch => {
+                // (From the side it comes from, by a step of the key.)
+                let side = if pitch < n { -1.0 } else { 1.0 };
+                let step = [2.0, 1.0].into_iter().find(|s| in_key(n + side * s));
+                step.map(|s| n + side * s)
+            }
+            (w, _) if (0.24..0.38).contains(&w) && in_key(pitch + 7.0) => Some(pitch + 7.0),
+            (w, _) if (0.38..0.48).contains(&w) => Some(pitch + 12.0),
+            _ => None,
+        };
+        let Some(to) = to else {
+            out.events.push(e.clone());
+            continue;
+        };
+        let (mut held, mut step) = (e.clone(), e.clone());
+        held.len = e.len.minus(last).map_err(fault)?;
+        step.at = e.at.plus(held.len).map_err(fault)?;
+        step.len = last;
+        if let What::Note {
+            pitch, vel, accent, ..
+        } = &mut step.what
+        {
+            (*pitch, *vel, *accent) = (to, *vel * 0.9, false);
+        }
+        out.events.push(held);
+        out.events.push(step);
     }
     music(out)
 }

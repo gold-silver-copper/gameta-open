@@ -288,6 +288,12 @@ fn is_low(name: &str) -> bool {
     matches!(name, "sub" | "growl" | "wub" | "low808" | "bass")
 }
 
+/// The lines a genre, or a song, is known by.
+pub fn has_a_name_to_keep(name: &str) -> bool {
+    let sings = matches!(name, "lead" | "bow" | "guitars" | "organ");
+    is_drums(name) || is_low(name) || sings
+}
+
 /// Who of those there plays a peak: all of them; or the drums, the low end
 /// and one or two of the rest, `who` (0..1) of them.
 fn scene(on: &[bool], voices: &[Voice], size: f64, who: f64) -> Vec<bool> {

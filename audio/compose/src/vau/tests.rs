@@ -1766,3 +1766,47 @@ fn a_guitar_sings_in_black_metal() {
     };
     assert_eq!((0..40).filter(sings).count(), 40);
 }
+
+#[test]
+fn a_drop_is_not_the_last_songs() {
+    for (genre, name) in [
+        ("dubstep", "call"),
+        ("dubstep", "answer"),
+        ("breakcore", "snarl"),
+        ("black metal", "tremolo"),
+    ] {
+        let mut all: Vec<String> = (0..40)
+            .map(|n| {
+                let page = piece(genre, n).unwrap().page;
+                let of = page.split(&format!("(phrase {name}")).nth(1).unwrap();
+                of.split("(phrase").next().unwrap().to_owned()
+            })
+            .collect();
+        all.sort();
+        all.dedup();
+        assert!(all.len() >= 30, "{genre} {name}: {} of 40", all.len());
+    }
+}
+
+#[test]
+fn a_bass_goes_somewhere_and_stays_in_its_key() {
+    let text = |m: &str| {
+        format!(
+            "(phrase way (chords (1 1) (4 1) (6 1) (5 1) (3 1) (7 1) (1 1) (6 1)))
+(song t (bpm 120) (key d minor) (seed 5) (players (lead cello)) (section 8 full (lead ({m} (low (low way))))))"
+        )
+    };
+    let of = |m: &str| notes(&song("t", &text(m), books).unwrap());
+    let (plain, walks) = (of("roots"), of("bottom"));
+    assert_eq!(plain.len(), 8);
+    assert!(walks.len() > 9 && walks.len() < 15, "{}", walks.len());
+    // Every chord still begins on its root.
+    assert!(
+        plain
+            .iter()
+            .all(|p| walks.iter().any(|w| w.0 == p.0 && w.1 == p.1))
+    );
+    let key = [2, 4, 5, 7, 9, 10, 0];
+    let inside = |p: f32| key.contains(&(p as i32).rem_euclid(12));
+    assert!(walks.iter().all(|w| inside(w.1)), "{walks:?}");
+}

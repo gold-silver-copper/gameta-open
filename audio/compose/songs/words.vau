@@ -72,6 +72,8 @@
 (op alive (rule from 'm) here
   (become '(alive ,rule ,(+ from 7) ,m))
   (step '(pulse ,(cells rule 16 4 from) ,m) here))
+; The bottom of its chords, on its way from each to the next.
+(op bottom ('m) here (walked (roots (eval m here))))
 ; ---- A living hand ----
 ; Excitable readiness, fast recoil, slow satiation: alone it breathes in
 ; waves; listening to a cue, it ducks on impact and answers in the pocket.
