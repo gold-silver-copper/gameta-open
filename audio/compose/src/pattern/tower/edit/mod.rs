@@ -254,3 +254,59 @@ pub fn breakcore(seed: u64) -> Result<Score, Refused> {
     let (spec, e) = world.spec();
     write(&spec, Some(&e), seed)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every move that clears the tape is answered: a kick where the tape
+    /// comes back, and no pitched note starting inside it.
+    #[test]
+    fn clearing_moves_are_answered_by_kick_and_silence() {
+        for seed in 1..4 {
+            let (spec, e) = WORLDS[seed as usize].spec();
+            let plan = plan(&spec, seed, None).unwrap();
+            let mut arr = arrange(&spec, &plan, seed).unwrap();
+            let i = arr
+                .tracks
+                .iter()
+                .position(|t| t.role == Kind::Drums)
+                .unwrap();
+            let kit = arr.tracks.remove(i);
+            let edited = edit(&kit.music, &plan, &e, seed).unwrap();
+            let kick = answer::answer(&mut arr, &edited.cues).unwrap().unwrap();
+            let Line::Drums(kicks) = &kick.music else {
+                panic!("kicks are drums")
+            };
+            let clears: Vec<_> = edited.cues.iter().filter(|c| c.what.clears()).collect();
+            assert!(!clears.is_empty(), "seed {seed}: no clearing move");
+            for c in clears.iter().filter(|c| c.span.to() < plan.end) {
+                assert!(
+                    kicks.iter().any(|k| k.at == c.span.to()),
+                    "{c:?} unanswered"
+                );
+                for t in &arr.tracks {
+                    if let Line::Notes(_, voices) = &t.music {
+                        let inside = voices.iter().flatten().any(|n| c.span.holds(n.at));
+                        assert!(!inside, "{}: a note inside {c:?}", t.name);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn same_seed_same_edit() {
+        let (spec, e) = WORLDS[0].spec();
+        let cut = || {
+            let plan = plan(&spec, 7, None).unwrap();
+            let arr = arrange(&spec, &plan, 7).unwrap();
+            let kit = arr.tracks.iter().find(|t| t.role == Kind::Drums).unwrap();
+            edit(&kit.music, &plan, &e, 7).unwrap()
+        };
+        let (a, b) = (cut(), cut());
+        assert_eq!(a.cues, b.cues);
+        assert_eq!(a.tape.phrases, b.tape.phrases);
+        assert!(breakcore(7).is_ok());
+    }
+}
