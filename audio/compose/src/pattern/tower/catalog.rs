@@ -1750,6 +1750,13 @@ mod tests {
             ..TRAP
         };
         let [harmonic, classical, metal] = HYBRIDS;
+        // Compare the rhythm streams before the intentional kit/chord
+        // coupling: a harmony or voicing swap may open a different rest.
+        // The drummer's response to those rests has its own direct law.
+        let uncoupled = |mut spec: GenreSpec| {
+            spec.voices.cymbal_rest = None;
+            spec
+        };
         let mut changes = [0; 3];
         for seed in 1..=6 {
             let make = |spec: &GenreSpec| compose(spec, seed, None).unwrap();
@@ -1773,7 +1780,10 @@ mod tests {
             let old = make(&THALL);
             let h = make(&harmonic);
             assert_eq!(old.plan.sections, h.plan.sections);
-            assert_eq!(kit_line(&old), kit_line(&h));
+            assert_eq!(
+                kit_line(&make(&uncoupled(THALL))),
+                kit_line(&make(&uncoupled(harmonic)))
+            );
             assert_eq!(h.plan.scale, c.plan.scale);
             let mask = c.plan.scale.pitch_classes(h.plan.key);
             let bins = histogram(&h);
@@ -1788,7 +1798,10 @@ mod tests {
             let original = make(&BLACK_METAL);
             assert_eq!(m.plan.sections, original.plan.sections);
             assert_eq!(m.plan.chords, original.plan.chords);
-            assert_eq!(kit_line(&m), kit_line(&original));
+            assert_eq!(
+                kit_line(&make(&uncoupled(metal))),
+                kit_line(&make(&uncoupled(BLACK_METAL)))
+            );
             assert_ne!(m.tracks, original.tracks);
             changes[2] += 1;
         }

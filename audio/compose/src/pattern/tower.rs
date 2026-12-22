@@ -2,7 +2,7 @@
 //! A composer stops at [`Arrangement`]. Players receive an entire part;
 //! only the resulting score knows recipes, curves and signal routing.
 use crate::pattern::line::Line;
-use crate::pattern::score::{Bpm, Chart, Desk, Part, Role, Score, Section};
+use crate::pattern::score::{Bpm, Chart, Desk, Role, Section};
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use synth::instruments::Kind;
 
@@ -56,24 +56,6 @@ impl Scale {
         self.steps().iter().fold(0, |bits, step| {
             bits | 1 << ((key.rem_euclid(12) + step) % 12)
         })
-    }
-
-    fn from_mask(key: i32, mask: u16) -> Self {
-        use Scale::*;
-        [
-            Aeolian,
-            Phrygian,
-            Dorian,
-            HarmonicMinor,
-            Major,
-            Pentatonic,
-            Locrian,
-            PhrygianDominant,
-            Lydian,
-        ]
-        .into_iter()
-        .find(|s| s.pitch_classes(key) == mask)
-        .unwrap_or(Chromatic)
     }
 }
 
@@ -240,76 +222,4 @@ impl Track {
 pub struct Arrangement {
     pub plan: Plan,
     pub tracks: Vec<Track>,
-}
-
-impl Score {
-    /// Tape is already audio. Lift the written players, keeping the exact
-    /// chord masks when published. A chart has no timed theme or target
-    /// energy: leave the motif empty and estimate energy from section role.
-    pub fn lift(&self) -> Result<Arrangement, Refused> {
-        let c = &self.chart;
-        let mut tracks = Vec::new();
-        for (name, part) in self.parts() {
-            if !matches!(part, Part::Tape { .. }) {
-                tracks.push(Track::new(name, part.line(c.bpm.get())?));
-            }
-        }
-        let key = c.key.rem_euclid(12);
-        let harmony = self.harmony();
-        let scale = harmony.map_or(Scale::Chromatic, |h| Scale::from_mask(key, h.scale));
-        let steps = scale.steps();
-        let chords = (0..c.end.floor())
-            .map(|bar| {
-                let pitch_classes = harmony
-                    .and_then(|h| h.bars.get(bar as usize))
-                    .copied()
-                    .unwrap_or(0);
-                // A mask records no inversion. Recover a diatonic triad by
-                // stacking thirds; keep the mask even where no triad fits.
-                let root_degree = (0..steps.len())
-                    .find(|&d| {
-                        let triad = steps
-                            .iter()
-                            .cycle()
-                            .skip(d)
-                            .step_by(2)
-                            .take(3)
-                            .fold(0u16, |bits, p| bits | 1 << ((key + p) % 12));
-                        triad == pitch_classes
-                    })
-                    .unwrap_or(0) as i32;
-                BarChord {
-                    root_degree,
-                    pitch_classes,
-                    key_shift: 0,
-                    mode: None,
-                }
-            })
-            .collect();
-        let mut sections = Vec::new();
-        for s in &c.sections {
-            let energy = match s.role {
-                Role::Gap => 0.0,
-                Role::Open | Role::Close => 0.3,
-                Role::Quiet => 0.45,
-                Role::Lift => 0.75,
-                Role::Hard => 1.0,
-            };
-            let mut active = RoleMask::NONE;
-            for t in &tracks {
-                if t.music.overlaps(s.span)? {
-                    active = active.with(t.role);
-                }
-            }
-            sections.push(PlannedSection {
-                name: s.name,
-                role: s.role,
-                span: s.span,
-                energy,
-                active,
-            });
-        }
-        let plan = Plan::new(c.bpm, key, scale, c.end, sections, chords, Vec::new())?;
-        Ok(Arrangement { plan, tracks })
-    }
 }
