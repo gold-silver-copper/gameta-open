@@ -85,6 +85,21 @@ const PRIMS: &[(&str, Prim)] = &[
         let text = super::beats::snares(f, &mut || ev.draw(c));
         Ok(Value::Text(text.into()))
     }),
+    ("own-riff", |ev, c, _, _| {
+        let text = super::beats::chug(&mut || ev.draw(c));
+        Ok(Value::Text(text.into()))
+    }),
+    ("kicked", |ev, c, x, h| match x {
+        [riff, bars] => {
+            let Value::Text(t) = ev.eval(riff, h)? else {
+                return riff.fault("a riff is a text");
+            };
+            let bars = ev.whole(bars, h)?.clamp(1, 16) as usize;
+            let text = super::beats::feet(&t, bars, &mut || ev.draw(c));
+            Ok(Value::Text(text.into()))
+        }
+        _ => c.fault("(kicked riff bars)"),
+    }),
     ("ticks", |ev, c, _, _| {
         let text = super::beats::ticks(&mut || ev.draw(c));
         Ok(Value::Text(text.into()))
@@ -122,6 +137,7 @@ const PRIMS: &[(&str, Prim)] = &[
         music(Music::rest(bars(c, beats)?))
     }),
     ("silence", silence),
+    ("out", out),
     ("rise", |ev, c, x, h| sweep(ev, c, x, h, true)),
     ("fall", |ev, c, x, h| sweep(ev, c, x, h, false)),
     ("seq", |ev, _, x, h| music(ev.in_turn(x, h)?)),
@@ -671,17 +687,27 @@ fn feel(ev: &mut Eval, n: &Node, here: &Here) -> R<super::beats::Feel> {
 /// `(progress)`: eight bars of chords of this song's own, written down;
 /// `(progress slow open)` long ones from home, open fifths.
 fn progress(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
-    let (mut slow, mut kind) = (false, "");
+    let (mut slow, mut kind, mut rich) = (false, "", false);
     for w in x {
         match w.word() {
             Some("slow") => slow = true,
             Some("open") => kind = " open",
-            _ => return w.fault("chords are slow, or open"),
+            Some("rich") => rich = true,
+            _ => return w.fault("chords are slow, open or rich"),
         }
     }
-    let chords: Vec<String> = super::tunes::progress(slow, &mut || ev.draw_as("progress"))
-        .into_iter()
-        .map(|(d, n)| format!("({d} {n}{kind})"))
+    let loop_ = super::tunes::progress(slow, &mut || ev.draw_as("progress"));
+    // (Some songs have a seventh on every chord, some on every other one.)
+    let every = match ev.draw_as("sevenths") {
+        d if !rich || d < 0.45 => 0,
+        d if d < 0.72 => 1,
+        _ => 2,
+    };
+    let chords: Vec<String> = (loop_.into_iter().enumerate())
+        .map(|(i, (d, n))| {
+            let seventh = every > 0 && (i + 1) % every == 0;
+            format!("({d} {n}{kind}{})", if seventh { " seven" } else { "" })
+        })
         .collect();
     let text = format!("(chords {})", chords.join(" "));
     match super::read::read(&call.at.file, &text)?.into_iter().next() {
@@ -1367,6 +1393,65 @@ fn silence(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     single(call, bars(call, len)?, What::Hush)
 }
 
+/// `(out 4 drums bass)`: the last four beats without them.
+fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [n, who @ ..] = x else {
+        return call.fault("(out beats players...)");
+    };
+    let n = ev.num(n, here)?;
+    let len = bars(call, n)?.min(here.world.bars);
+    let mut names: Vec<Rc<str>> = Vec::new();
+    for w in who {
+        match w.word() {
+            Some(name) if ev.song.players.iter().any(|p| &*p.name == name) => {
+                names.push(name.into());
+            }
+            _ => return w.fault(format!("no such player {w}")),
+        }
+    }
+    let mut m = Music::rest(here.world.bars);
+    m.events.push(Event {
+        at: here.world.bars.minus(len).map_err(|e| refused(call, e))?,
+        len,
+        part: None,
+        what: What::Out(names.into()),
+        by: call.at.clone(),
+        light: None,
+    });
+    music(m)
+}
+
+/// The players told to be out are, for as long as they were told.
+fn leave(all: &mut Music) -> Result<(), crate::pattern::time::Refused> {
+    let mut outs = Vec::new();
+    for e in &all.events {
+        if let What::Out(who) = &e.what {
+            outs.push((who.clone(), e.at, e.at.plus(e.len)?));
+        }
+    }
+    all.events.retain(|e| !matches!(e.what, What::Out(_)));
+    for (who, from, to) in outs {
+        let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
+        let cut = |e: &Event| matches!(e.what, What::Cut { .. });
+        all.events
+            .retain(|e| !theirs(e) || cut(e) || e.at < from || e.at >= to);
+        for e in all.events.iter_mut().filter(|e| theirs(e)) {
+            let at = e.at;
+            if let What::Cut { word, .. } = &mut e.what {
+                let mut letters = Vec::new();
+                for (i, c) in word.chars().enumerate() {
+                    let t = at.plus(Q::sixteenths(i as i64))?;
+                    letters.push(if t >= from && t < to { '-' } else { c });
+                }
+                *word = letters.into_iter().collect::<String>().as_str().into();
+            } else if at < from && at.plus(e.len)? > from {
+                e.len = from.minus(at)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn sweep(ev: &mut Eval, call: &Node, x: &[Node], here: &Here, up: bool) -> R<Value> {
     let len = one(ev, call, x, here)?;
     let vel = here.world.vel(0.8);
@@ -1393,7 +1478,7 @@ pub fn given(ev: &mut Eval, _: &Node, name: &Rc<str>, x: &[Node], here: &Here) -
     let theirs = changed(here, |w| w.who = Some(name.clone()));
     let mut m = ev.in_turn(x, &theirs)?;
     for e in &mut m.events {
-        let anyones = matches!(e.what, What::Hush | What::Section { .. });
+        let anyones = matches!(e.what, What::Hush | What::Out(_) | What::Section { .. });
         if e.part.is_none() && !anyones {
             e.part = Some(name.clone());
         }
@@ -1985,6 +2070,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     let mut all = ev.together(lines, &there)?;
     all = all.slice(Q::ZERO, len).map_err(|e| refused(call, e))?;
+    leave(&mut all).map_err(|e| refused(call, e))?;
     trade(&mut all, &ev.song.players, there.world.now);
     all.events.insert(
         0,
