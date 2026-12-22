@@ -24,7 +24,7 @@ pub struct Voice {
 
 /// The nth letter of the Fibonacci word: whether it is a long one.
 fn long(n: usize) -> bool {
-    const PHI: f64 = 1.618_033_988_749_895;
+    const PHI: f64 = std::f64::consts::GOLDEN_RATIO;
     let floor = |k: usize| (k as f64 / PHI).floor();
     floor(n + 2) - floor(n + 1) > 0.5
 }
@@ -164,8 +164,7 @@ fn walk(
 ) {
     let wants = |v: &Voice| v.from <= heat;
     let wanted = voices.iter().filter(|v| wants(v)).count().max(2);
-    let mut changed = 0;
-    for _ in 0..voices.len() * 2 {
+    for changed in 0..voices.len() * 2 {
         let playing = on.iter().filter(|x| **x).count();
         let up = playing < wanted;
         if playing == wanted && changed > 0 {
@@ -191,6 +190,5 @@ fn walk(
         if let (Some(x), Some(t)) = (on.get_mut(i), turned.get_mut(i)) {
             (*x, *t) = (up, now);
         }
-        changed += 1;
     }
 }

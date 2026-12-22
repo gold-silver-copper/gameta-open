@@ -1044,6 +1044,9 @@ fn taped(
     Ok(out)
 }
 
+/// A kit's part as it was played, and what was struck when.
+type Drummed = (Voiced<Kit>, Vec<(Q, Mark)>);
+
 /// Strokes as they are really played, in bars: by a drummer with two arms
 /// and two feet where the kit has skins, by a machine where it has none.
 fn drummed(
@@ -1052,7 +1055,7 @@ fn drummed(
     events: &[Event],
     clock: Clock,
     seed: u64,
-) -> Result<(Voiced<Kit>, Vec<(Q, Mark)>), Refused> {
+) -> Result<Drummed, Refused> {
     let mut strokes: Vec<(Struck, f32)> = Vec::new();
     for e in events {
         let What::Hit {
