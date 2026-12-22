@@ -1,7 +1,6 @@
 //! Instrument catalogue and zero-allocation `crate::song::Node` voice runner backed by
 //! gameta's latest `audio/instruments/src/node`.
 
-use dsp::SR;
 use crate::instruments::node::{
     AcidSynth, Band, BandPreset, Bars, Blow, Bow, BowedPreset, Brass, BrassPreset, ChoirPreset,
     Choirs, FmSynth, Grand, Guitar, GuitarPreset, Key, Keyed, Kit, KitPreset, LutePreset, Lutes,
@@ -16,6 +15,7 @@ use crate::song::{
     Context, EngineFrame, Event, HitRef, Kind, Node, NodeId, Occurrence, Plain, PortSpec, Prepare,
     Q, Run, Value, What,
 };
+use dsp::SR;
 use std::any::Any;
 
 /// What a note asks an instrument to play.
@@ -352,7 +352,11 @@ impl Instrument {
             I::SubBass => Entry("subbass", HOLDS, R::Wave(synth::SUBBASS, 8)),
             I::Sub | I::SineSub => Entry("sub", HOLDS, R::Wave(synth::SUB, 8)),
             I::SynthBass => Entry("picked bass", STRIKES, R::Band(band::PICKED_BASS, 8)),
-            I::BassGuitar => Entry("bass guitar", STRIKES, R::Guitar(guitar::BASSGTR, "bass guitar")),
+            I::BassGuitar => Entry(
+                "bass guitar",
+                STRIKES,
+                R::Guitar(guitar::BASSGTR, "bass guitar"),
+            ),
             I::Acid | I::AcidLine => Entry("acid", STRIKES, R::Acid(synth::ACID)),
             I::Reese => Entry("reese bass", HOLDS, R::Band(band::REESE, 8)),
             I::Lead => Entry("saw lead", STRIKES, R::Band(band::SAW_LEAD, 12)),
@@ -362,7 +366,11 @@ impl Instrument {
             I::Guitar | I::Riff => Entry("guitar", STRIKES, R::Guitar(guitar::GUITAR, "guitar")),
             I::Thall => Entry("thall", STRIKES, R::Guitar(guitar::THALL, "thall")),
             I::Clean => Entry("clean", STRIKES, R::Guitar(guitar::CLEAN, "clean")),
-            I::LeadGuitar => Entry("lead guitar", STRIKES, R::Guitar(guitar::LEAD_GUITAR, "lead guitar")),
+            I::LeadGuitar => Entry(
+                "lead guitar",
+                STRIKES,
+                R::Guitar(guitar::LEAD_GUITAR, "lead guitar"),
+            ),
             I::Tremolo => Entry("lead guitar", STRIKES, R::Supersaws(band::SUPERSAW_LEAD)),
             I::Drums | I::Kit => Entry("stage kit", STRIKES, R::Kit(kit::STAGE)),
             I::TightKit => Entry("tight kit", STRIKES, R::Kit(kit::TIGHT)),
@@ -453,21 +461,29 @@ impl Recipe {
     fn build(self) -> BuiltNode {
         match self {
             Recipe::Pad(p, level) => make_node(Pad::of(p), 16, Adapter::Swell, level_gain(level)),
-            Recipe::Wave(p, n) => make_node(WaveSynth::new(p), n, Adapter::Tone, level_gain(p.name)),
+            Recipe::Wave(p, n) => {
+                make_node(WaveSynth::new(p), n, Adapter::Tone, level_gain(p.name))
+            }
             Recipe::Fm(p, n) => make_node(FmSynth::new(p), n, Adapter::Tone, level_gain(p.name)),
             Recipe::Acid(p) => make_node(AcidSynth::new(p), 8, Adapter::Tone, level_gain(p.name)),
             Recipe::Band(p, n) => make_node(Band::new(p), n, Adapter::Tone, level_gain(p.name)),
-            Recipe::Supersaws(p) => make_node(Supersaws::new(p), 12, Adapter::Tone, level_gain(p.name)),
+            Recipe::Supersaws(p) => {
+                make_node(Supersaws::new(p), 12, Adapter::Tone, level_gain(p.name))
+            }
             Recipe::Bowed(p) => make_node(Strings::new(p), 8, Adapter::Bow, level_gain(p.name)),
             Recipe::Brass(p) => make_node(Brass::new(p), 8, Adapter::Brass, level_gain(p.name)),
             Recipe::Wood(p) => make_node(Woodwind::new(p), 8, Adapter::Wind, level_gain(p.name)),
             Recipe::Pipes => make_node(Pipes::new(), 12, Adapter::Key, level_gain("organ")),
-            Recipe::PipePedal => make_node(PipePedal::new(), 8, Adapter::Key, level_gain("organ pedal")),
+            Recipe::PipePedal => {
+                make_node(PipePedal::new(), 8, Adapter::Key, level_gain("organ pedal"))
+            }
             Recipe::Choir(p) => make_node(Choirs::new(p), 12, Adapter::Sung, level_gain(p.name)),
             Recipe::Grand => make_node(Grand::new(), 16, Adapter::Keyed, level_gain("grand piano")),
             Recipe::Bars(p, n) => make_node(Bars::new(p), n, Adapter::Struck, level_gain(p.name)),
             Recipe::Lute(p, n) => make_node(Lutes::new(p), n, Adapter::Plucked, level_gain(p.name)),
-            Recipe::Guitar(p, level) => make_node(Guitar::with(p.patch), 8, Adapter::Pick, level_gain(level)),
+            Recipe::Guitar(p, level) => {
+                make_node(Guitar::with(p.patch), 8, Adapter::Pick, level_gain(level))
+            }
             Recipe::Kit(p) => make_node(Kit::new(p), 16, Adapter::Kit, 1.0),
             Recipe::Machine(p) => make_node(Machine::new(p), 16, Adapter::Word, 1.0),
             Recipe::Model(Model::Kit) => Recipe::Machine(machine::MACHINE).build(),
@@ -888,7 +904,12 @@ impl Voice for NodeVoice {
                 for (i, [dl, dr]) in dst.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                     let (mut l, mut r) = (0.0f32, 0.0f32);
                     if self.audio_out == 1 {
-                        let s = self.outs.first().and_then(|c| c.get(i)).copied().unwrap_or(0.0);
+                        let s = self
+                            .outs
+                            .first()
+                            .and_then(|c| c.get(i))
+                            .copied()
+                            .unwrap_or(0.0);
                         l = s;
                         r = s;
                     } else {
@@ -935,7 +956,7 @@ impl Voice for NodeVoice {
 mod tests {
     use super::*;
 
-// Absolute frame, occurrence, and (gate, pitch, velocity) or None for Off.
+    // Absolute frame, occurrence, and (gate, pitch, velocity) or None for Off.
     // Consume a trace at the Node boundary; hush checks for missing events.
     type Edge = (u64, u64, Option<(u64, f32, f32)>);
 
