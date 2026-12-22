@@ -1404,57 +1404,74 @@ fn tether_law_mathematics_and_black_metal_integration() {
     );
     assert!(fresh.theta[0] < tired.theta[0] && tired.theta[0] < 0.6);
 
-    // 4. Black metal book wires `(tether 0.65 0.24)` into every song, removing that
-    //    single line yields the exact same written notes/pitches, never deletes notes,
-    //    never brightens `air.dark`, and keeps still/quiet sections at unity gain.
-    for n in 1..=6u64 {
+    // 4. Black metal book wires each song's own `(tether coupling lock)` into every
+    //    song, removing that single line yields the exact same written notes/pitches,
+    //    never deletes notes, never brightens `air.dark`, and keeps still/quiet
+    //    sections at unity gain.
+    let mut tether_lines = Vec::new();
+    for n in 1..=12u64 {
         let page = piece("black metal", n).unwrap().page;
-        assert!(page.contains("(tether 0.65 0.24)"), "song {n} missing tether");
-        let stripped = page.replace("  (tether 0.65 0.24)\n", "");
+        let line = page
+            .lines()
+            .find(|l| l.trim_start().starts_with("(tether "))
+            .unwrap_or_else(|| panic!("song {n} missing tether"));
+        tether_lines.push(line.trim().to_owned());
+        let stripped: String = page
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("(tether "))
+            .map(|l| format!("{l}\n"))
+            .collect();
         assert_ne!(page, stripped);
-        let s_on = song("on", &page, books::shelf).unwrap();
-        let s_off = song("off", &stripped, books::shelf).unwrap();
-        assert_eq!(s_on.music.events.len(), s_off.music.events.len());
-        let trace = trace_half_bars(&s_off.music, params);
-        assert!(trace.len() >= 160);
-        // No note deleted or pitch altered, and `air.dark` never drops below baseline.
-        for (a, b) in s_on.music.events.iter().zip(&s_off.music.events) {
-            assert_eq!(a.part, b.part);
-            if let (
-                What::Note {
-                    pitch: p1,
-                    air: a1,
-                    ..
-                },
-                What::Note {
-                    pitch: p2,
-                    air: a2,
-                    ..
-                },
-            ) = (&a.what, &b.what)
-            {
-                assert_eq!(p1, p2);
-                assert!(a1.dark + 1e-5 >= a2.dark, "song {n} brightened a note");
+        if n <= 6 {
+            let s_on = song("on", &page, books::shelf).unwrap();
+            let s_off = song("off", &stripped, books::shelf).unwrap();
+            assert_eq!(s_on.music.events.len(), s_off.music.events.len());
+            let params_n = s_on.tether.unwrap();
+            let trace = trace_half_bars(&s_off.music, params_n);
+            assert!(trace.len() >= 160);
+            for (a, b) in s_on.music.events.iter().zip(&s_off.music.events) {
+                assert_eq!(a.part, b.part);
+                if let (
+                    What::Note {
+                        pitch: p1,
+                        air: a1,
+                        ..
+                    },
+                    What::Note {
+                        pitch: p2,
+                        air: a2,
+                        ..
+                    },
+                ) = (&a.what, &b.what)
+                {
+                    assert_eq!(p1, p2);
+                    assert!(a1.dark + 1e-5 >= a2.dark, "song {n} brightened a note");
+                }
             }
-        }
-        // Still/close sections (heat <= 0.38) stay at exact 0 dB gain ride.
-        let rides = s_on.tether_rides.as_ref().unwrap();
-        for ev in &s_off.music.events {
-            if let What::Section { heat, .. } = ev.what
-                && f64::from(heat) <= 0.38
-            {
-                let end = ev.at.plus(ev.len).unwrap();
-                for h in 0..3 {
-                    for &(t, g, d) in &rides.hands[h] {
-                        if t >= ev.at && t < end {
-                            assert_eq!(g, 0.0, "song {n} moved quiet gain");
-                            assert_eq!(d, 0.0, "song {n} moved quiet dark");
+            let rides = s_on.tether_rides.as_ref().unwrap();
+            for ev in &s_off.music.events {
+                if let What::Section { heat, .. } = ev.what
+                    && f64::from(heat) <= 0.38
+                {
+                    let end = ev.at.plus(ev.len).unwrap();
+                    for h in 0..3 {
+                        for &(t, g, d) in &rides.hands[h] {
+                            if t >= ev.at && t < end {
+                                assert_eq!(g, 0.0, "song {n} moved quiet gain");
+                                assert_eq!(d, 0.0, "song {n} moved quiet dark");
+                            }
                         }
                     }
                 }
             }
         }
     }
+    tether_lines.sort();
+    tether_lines.dedup();
+    assert!(
+        tether_lines.len() >= 5,
+        "songs should pick varied tether parameters: {tether_lines:?}"
+    );
 }
 
 /// What one expression comes to, the word book known.
@@ -1782,4 +1799,91 @@ fn a_loop_of_chords_moves_and_comes_home() {
         famous += usize::from(l == [(1, 2), (6, 2), (3, 2), (7, 2)]);
     }
     assert!(famous > 0, "the loop everyone knows is one of them");
+}
+
+#[test]
+fn tether_gives_equal_turns_varied_song_speeds_and_never_chokes_sustains() {
+    use super::tether::{Params, State, advance, drum_lock, strike};
+
+    // 1. Different song `(coupling, lock)` settings yield distinct swell speeds.
+    let flips_for = |coupling: f64, lock: f64| -> (usize, f64, f64) {
+        let mut st = State::default();
+        let mut g_pos = 0usize;
+        let mut w_pos = 0usize;
+        let mut prev_sign = 0i8;
+        let mut flips = 0usize;
+        for s in 0..1024 {
+            st = advance(st, 0.25, coupling);
+            if s % 2 == 0 {
+                st = drum_lock(st, 0.85, lock);
+            }
+            st = strike(st, 0, 0.8);
+            if s % 16 == 0 {
+                st = strike(st, 1, 0.8);
+            }
+            if s % 2 == 0 {
+                st = strike(st, 2, 0.8);
+            }
+            if s % 8 == 7 {
+                let c0 = st.theta[0].cos();
+                let c1 = st.theta[1].cos();
+                if c0 > 0.0 {
+                    g_pos += 1;
+                }
+                if c1 > 0.0 {
+                    w_pos += 1;
+                }
+                let sign = if c0 >= c1 { 1 } else { -1 };
+                if prev_sign != 0 && sign != prev_sign {
+                    flips += 1;
+                }
+                prev_sign = sign;
+            }
+        }
+        (flips, g_pos as f64 / 128.0, w_pos as f64 / 128.0)
+    };
+    let (flips_slow, g_slow, w_slow) = flips_for(0.48, 0.20);
+    let (flips_fast, g_fast, w_fast) = flips_for(1.00, 0.20);
+    assert!(
+        flips_fast > flips_slow + 4,
+        "higher coupling must swell faster: slow={flips_slow} fast={flips_fast}"
+    );
+    // Equal turns: both guitars spend ~42-58% of half-bars in the forward half-cycle.
+    for (g, w) in [(g_slow, w_slow), (g_fast, w_fast)] {
+        assert!((0.40..=0.60).contains(&g), "guitars forward share {g:.2}");
+        assert!((0.40..=0.60).contains(&w), "wall forward share {w:.2}");
+    }
+
+    // 2. Across songs 7..=12, held chords (`len > 1/16`) and bass are never newly
+    //    choked to `short = true`, and bass gain ride is identically 0.0 dB.
+    for n in 7..=12u64 {
+        let page = piece("black metal", n).unwrap().page;
+        let bare: String = page
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("(tether "))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let s_on = song("on", &page, books::shelf).unwrap();
+        let s_off = song("off", &bare, books::shelf).unwrap();
+        let rides = s_on.tether_rides.as_ref().unwrap();
+        assert!(
+            rides.hands[2].iter().all(|&(_, g, _)| g == 0.0),
+            "song {n} bass gain ride must stay 0 dB"
+        );
+        for (a, b) in s_on.music.events.iter().zip(&s_off.music.events) {
+            if let (What::Note { short: s1, .. }, What::Note { short: s0, .. }) =
+                (&a.what, &b.what)
+            {
+                if b.part.as_deref() == Some("bass") {
+                    assert_eq!(s1, s0, "song {n} altered bass short flag");
+                } else if b.len > Q::sixteenths(1) {
+                    assert!(!(*s1 && !*s0), "song {n} choked a held note {:?}", b.part);
+                }
+            }
+        }
+    }
+    let _ = Params {
+        coupling: 0.6,
+        lock: 0.24,
+    };
 }

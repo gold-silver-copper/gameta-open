@@ -222,7 +222,17 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault(format!("a song of more than {LONGEST} bars"));
     }
     if let Some(params) = ev.song.tether {
-        let rides = super::tether::perform(&mut music, params).map_err(|e| refused(call, e))?;
+        let mut touches = super::tether::DEFAULT_TOUCHES;
+        for p in &ev.song.players {
+            if let Some(h) = super::tether::hand_of(Some(&p.name))
+                && let Instrument::Sound(Sound::Guitar(g)) = p.instrument
+                && let Some(slot) = touches.get_mut(h)
+            {
+                *slot = f64::from(g.patch.touch);
+            }
+        }
+        let rides =
+            super::tether::perform(&mut music, params, touches).map_err(|e| refused(call, e))?;
         ev.song.tether_rides = Some(rides);
     }
     ev.song.music = music;

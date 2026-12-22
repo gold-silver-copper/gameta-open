@@ -4,18 +4,18 @@
 //!
 //! Each hand carries two continuous state variables `(theta, fatigue)`:
 //! - `theta` (radians, mod 2pi): phase of the hand's picking cycle. Near `0`
-//!   (`cos(theta) = +1`) the hand locks to the drums and surges forward; near
-//!   `pi` (`cos(theta) = -1`) it recedes dark and palm-muted to recover; on
-//!   `sin(theta) > 0` it slips behind the beat.
+//!   (`cos(theta) = +1`) the hand locks to the drums, opens up into ringing
+//!   tremolo/downstrokes, and digs in; near `pi` (`cos(theta) = -1`) it tires,
+//!   muting short strokes and easing into softer upstrokes to recover; on
+//!   `sin(theta) > 0` it drags behind the drums before snapping back to lock.
 //! - `fatigue` (`0..=1`): wrist load that builds on rapid picking strokes
 //!   (faster when digging in) and decays exponentially across rests and gaps.
 //!
 //! Frustrated phase coupling (`alpha = pi` between `guitars` and `wall`,
 //! `±2pi/3` with `bass`) makes the in-phase state ("both guitars as one") an
-//! unstable repeller and drives anti-phase swells across the stereo field,
-//! while pulsed Adler locking `-K_d * v_d * (1 - 0.55 f) * sin(theta)` holds
-//! fresh hands tight to the drums until fatigue pushes them past bifurcation
-//! into a phase slip.
+//! unstable repeller while keeping `guitars` and `wall` symmetric so they take
+//! equal turns. Each song's `(coupling, lock)` sets both coupling/swell speed
+//! and pulsed Adler drum-locking strength.
 
 use super::music::{Music, What};
 use crate::pattern::time::{Q, Refused};
@@ -23,10 +23,10 @@ use std::collections::BTreeMap;
 use std::f64::consts::{PI, TAU};
 use synth::instruments::node::Drum;
 
-/// Natural base wrist drift (rad/beat): light lead strings > heavy wall > bass.
-const W_BASE: [f64; 3] = [0.12, 0.09, 0.06];
+/// Symmetric base wrist drift (rad/beat): equal for both guitars, slower bass.
+const W_BASE: [f64; 3] = [0.11, 0.11, 0.07];
 /// Fatigue-to-drift slope (rad/beat).
-const BETA: f64 = 0.65;
+const BETA: f64 = 0.62;
 /// Exponential wrist fatigue recovery constant (beats).
 const TAU_F: f64 = 4.5;
 /// Wrist fatigue added per full-velocity stroke.
@@ -39,11 +39,13 @@ const THIRD_TURN: f64 = TAU / 3.0;
 const BASS_WEIGHT: f64 = 0.45;
 /// Hand names in order `[guitars, wall, bass]`.
 const HANDS: [&str; 3] = ["guitars", "wall", "bass"];
+/// Default guitar `touch` sensitivities (dB over vel 0..1) if unknown.
+pub const DEFAULT_TOUCHES: [f64; 3] = [60.0, 90.0, 40.0];
 
 /// Song-level parameters of the coupled picking-hand law.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Params {
-    /// Frustrated phase coupling strength between the three string hands (`0..=2`).
+    /// Frustrated phase coupling and wrist-cycle tension (`0.2..=2.0`).
     pub coupling: f64,
     /// Pulsed Adler drum-locking strength (`0..=1.5`).
     pub lock: f64,
@@ -57,7 +59,7 @@ pub struct State {
 }
 
 /// Continuous post-amp gain (dB) and warmth (`dark`, `0..=0.85`) rides for
-/// the three tethered hands `[guitars, wall, bass]`, sampled once per beat.
+/// the three tethered hands `[guitars, wall, bass]`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StripRides {
     /// `(time_bars, gain_db, dark)` points for each hand.
@@ -78,14 +80,17 @@ fn wrap(x: f64) -> f64 {
 }
 
 /// Phase velocity `d(theta)/dt` (rad/beat) of the three frustrated oscillators.
+/// `coupling` scales both frustrated repulsion and natural wrist-cycle speed so
+/// different songs swell at their own rates.
 pub fn deriv(theta: [f64; 3], fatigue: [f64; 3], coupling: f64) -> [f64; 3] {
     let [t0, t1, t2] = theta;
     let [f0, f1, f2] = fatigue;
     let kp = coupling.clamp(0.0, 2.0);
     let kb = BASS_WEIGHT * kp;
-    let w0 = W_BASE[0] + BETA * f0.clamp(0.0, 1.0);
-    let w1 = W_BASE[1] + BETA * f1.clamp(0.0, 1.0);
-    let w2 = W_BASE[2] + BETA * f2.clamp(0.0, 1.0);
+    let speed = 0.58 + 0.72 * kp;
+    let w0 = speed * (W_BASE[0] + BETA * f0.clamp(0.0, 1.0));
+    let w1 = speed * (W_BASE[1] + BETA * f1.clamp(0.0, 1.0));
+    let w2 = speed * (W_BASE[2] + BETA * f2.clamp(0.0, 1.0));
     [
         w0 + kp * (t1 - t0 - PI).sin() + kb * (t2 - t0 - THIRD_TURN).sin(),
         w1 + kp * (t0 - t1 - PI).sin() + kb * (t2 - t1 + THIRD_TURN).sin(),
@@ -173,26 +178,24 @@ fn drum_weight(d: Drum) -> f64 {
     }
 }
 
-/// Post-amp swell gain (dB) and warmth (`dark`, 0..0.85) for hand `h` at
-/// phase `th`, fatigue `fat`, and section `depth`.
+/// Modest, symmetric, zero-bias post-amp gain ride (dB) and warm bridge-damping
+/// lowpass (`dark`, 0..0.65) for hand `h` at phase `th`, fatigue `fat`, and
+/// section `depth`.
 fn post_amp(h: usize, th: f64, fat: f64, depth: f64) -> (f32, f32) {
     let swell = th.cos();
     let fg = 0.5 * (1.0 + swell);
     if h == 2 {
-        // Bass: unity post-amp gain keeps 30-110 Hz sub-bass constant; dark breathes upper-mid growl.
-        let dark = (depth * (0.16 + 0.54 * (1.0 - fg))).clamp(0.0, 0.85) as f32;
+        // Bass: unity gain ride and very gentle top rounding keep every bar within < 1 dB.
+        let dark = (depth * 0.14 * (1.0 - fg)).clamp(0.0, 0.16) as f32;
         (0.0, dark)
     } else {
-        // Guitars (L) & Wall (R): power-conserving anti-phase swell (+4.6 dB peak / -8.0 dB trough,
-        // +0.6 dB midpoint compensating the warm lowpass rolloff) paired with a warm post-amp
-        // lowpass ceiling (dark >= 0.39 -> ~3.9 kHz) so >5 kHz never rises above baseline.
-        let base_db = if swell >= 0.0 {
-            0.6 + 4.0 * swell
-        } else {
-            0.6 + 8.6 * swell
-        };
-        let gain_db = depth * base_db;
-        let dark = (depth * (0.39 + 0.45 * (1.0 - fg) + 0.05 * fat)).clamp(0.0, 0.85) as f32;
+        // Guitars (L) & Wall (R): symmetric +-1.3 dB breath centered at +0.9 dB
+        // (offsetting the warm-filter rolloff so both guitars stay within +-0.5 dB mean
+        // and >= -3.5 dB worst bar; >75% of the full-mix change comes from playing).
+        let gain_db = depth * (0.9 + 1.3 * swell);
+        // Warm tone sweep (0.25 ~ 6.7 kHz open down to 0.59 ~ 1.8 kHz tired/muted):
+        // strong mid/upper-mid tone shift without burying broadband RMS or raising >5 kHz.
+        let dark = (depth * (0.25 + 0.31 * (1.0 - fg) + 0.03 * fat)).clamp(0.0, 0.59) as f32;
         (gain_db as f32, dark)
     }
 }
@@ -207,7 +210,11 @@ struct Group {
 
 /// Perform `guitars`, `wall`, and `bass` in `music` through the coupled
 /// picking-hand law, returning continuous per-beat post-amp strip rides.
-pub fn perform(music: &mut Music, params: Params) -> Result<StripRides, Refused> {
+pub fn perform(
+    music: &mut Music,
+    params: Params,
+    touches: [f64; 3],
+) -> Result<StripRides, Refused> {
     let mut sections: Vec<(Q, Q, f64)> = Vec::new();
     let mut hushes: Vec<(Q, Q)> = Vec::new();
     let mut drums: BTreeMap<Q, f64> = BTreeMap::new();
@@ -247,7 +254,6 @@ pub fn perform(music: &mut Music, params: Params) -> Result<StripRides, Refused>
         return Ok(StripRides::default());
     }
 
-    // Build onset groups with next-onset bounds for each hand.
     let mut groups: [Vec<Group>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     let mut timeline: BTreeMap<Q, bool> = BTreeMap::new();
     for &t in drums.keys() {
@@ -276,7 +282,6 @@ pub fn perform(music: &mut Music, params: Params) -> Result<StripRides, Refused>
         }
     }
 
-    // Add quarter-bar (1-beat) sample points so sustained chords swell smoothly.
     let beat = Q::ratio::<1, 4>();
     let total_beats = (music.len.0.to_f64() * 4.0).ceil().max(0.0) as i64;
     for k in 0..=total_beats {
@@ -341,6 +346,9 @@ pub fn perform(music: &mut Music, params: Params) -> Result<StripRides, Refused>
 
     let tick = Q::ratio::<1, 192>();
     let fast_gap = Q::ratio::<1, 8>();
+    // Only 16th-note rapid strokes (`<= 1/16`, already palm-muted in bare `pulse`) toggle
+    // between open `Touch::Tremolo` and `Touch::Muted`; longer notes (`>= 2/16`) keep sustain.
+    let short_span = Q::sixteenths(1);
     let mut state = State::default();
     let mut prev_t = Q::ZERO;
     let mut prev_hand_at: [Option<Q>; 3] = [None; 3];
@@ -386,7 +394,6 @@ pub fn perform(music: &mut Music, params: Params) -> Result<StripRides, Refused>
                 continue;
             };
 
-            // Alternate down/up parity across consecutive rapid strokes.
             let is_fast = prev_hand_at
                 .get(h)
                 .and_then(|&p| p)
@@ -404,10 +411,17 @@ pub fn perform(music: &mut Music, params: Params) -> Result<StripRides, Refused>
             let swell = th.cos();
             let fg = 0.5 * (1.0 + swell);
             let slip = th.sin().max(0.0);
+            let touch_norm = (60.0 / touches.get(h).copied().unwrap_or(60.0).max(30.0)).clamp(0.55, 1.0);
 
-            // Microtiming drag during a phase slip (0 when locked).
-            let max_ticks = if h == 2 { 2.0 } else { 4.0 };
-            let raw_ticks = (depth * slip * (0.35 + 0.65 * fat) * max_ticks).round() as i64;
+            // Microtiming drag during a phase slip (up to 6/192 bar on guitars, 2/192 on bass);
+            // keep bar-1 downbeats of bass anchored so no bar loses its downbeat across an edge.
+            let is_bar_downbeat = t.minus(Q::bars(t.floor())).is_ok_and(|r| r == Q::ZERO);
+            let max_ticks = if h == 2 {
+                if is_bar_downbeat { 0.0 } else { 2.0 }
+            } else {
+                6.0
+            };
+            let raw_ticks = (depth * slip * (0.40 + 0.60 * fat) * max_ticks).round() as i64;
             let lag = if raw_ticks > 0 {
                 let want = tick.times(raw_ticks)?;
                 let mut bound = sec_end;
@@ -428,21 +442,22 @@ pub fn perform(music: &mut Music, params: Params) -> Result<StripRides, Refused>
             };
 
             let up_f = if up { 1.0 } else { 0.0 };
-            // Record zero-mean stroke-level post-amp drum-lock / down-up picking breath on rapid strokes.
             if h < 2 && is_fast && depth > 0.1 {
                 let (base_g, base_d) = post_amp(h, th, fat, depth);
-                let stroke_g = (depth * fg * (0.9 * (drum_hit - 0.35) - 1.2 * (up_f - 0.5))) as f32;
-                let stroke_d = (depth * fg * 0.09 * up_f) as f32;
+                let stroke_g =
+                    (depth * fg * (0.35 * (drum_hit - 0.40) - 0.50 * (up_f - 0.5))) as f32;
+                let stroke_d = (depth * fg * 0.06 * up_f) as f32;
                 if let Some(m) = ride_maps.get_mut(h) {
                     m.insert(
                         t,
                         (
-                            (base_g + stroke_g).clamp(-12.0, 5.2),
-                            (base_d + stroke_d).clamp(0.0, 0.85),
+                            (base_g + stroke_g).clamp(-0.6, 2.5),
+                            (base_d + stroke_d).clamp(0.0, 0.62),
                         ),
                     );
                 }
             }
+
             for &idx in &group.indices {
                 let Some(ev) = music.events.get_mut(idx) else {
                     continue;
@@ -451,6 +466,7 @@ pub fn perform(music: &mut Music, params: Params) -> Result<StripRides, Refused>
                     ev.at = ev.at.plus(lag)?;
                     ev.len = ev.len.minus(lag)?;
                 }
+                let is_short_note = ev.len <= short_span;
                 if let What::Note {
                     vel,
                     joined,
@@ -461,44 +477,74 @@ pub fn perform(music: &mut Music, params: Params) -> Result<StripRides, Refused>
                 } = &mut ev.what
                 {
                     if h == 2 {
-                        let scale = 1.0 + depth * (0.03 * swell + 0.05 * fg * (drum_hit - 0.35));
-                        *vel = (f64::from(*vel) * scale).clamp(0.30, 0.96) as f32;
-                        let target_dark = (depth * (0.14 + 0.52 * (1.0 - fg))) as f32;
+                        // Bass: preserve written sustain (`short`), soft ghosts, and downstroke
+                        // weight so every bar stays < 1 dB while force and pocket follow the drums.
+                        let dv = depth * (0.03 * swell + 0.02 * fg * (drum_hit - 0.75));
+                        *vel = (f64::from(*vel) + dv).clamp(0.10, 0.96) as f32;
+                        let target_dark = (depth * 0.14 * (1.0 - fg)).clamp(0.0, 0.16) as f32;
                         air.dark = air.dark.max(target_dark).clamp(0.0, 0.85);
-                        if depth >= 0.4 && fg > 0.65 && drum_hit >= 0.5 {
+                        if depth >= 0.4 && !*short && fg > 0.65 && drum_hit >= 0.75 {
                             *accent = true;
-                            *short = false;
-                        } else if depth >= 0.4 && swell < -0.35 && ev.len <= Q::sixteenths(4) {
-                            *short = true;
-                            *accent = false;
                         }
                     } else {
-                        // Pre-amp picking texture: drum-locked downstrokes vs softer upstrokes & muted recovery.
-                        // Kept gentle so high-gain amps never clip into >5 kHz fizz or drop below noise gate.
-                        let scale = 1.0
-                            + depth
-                                * (0.04 * swell + 0.08 * fg * (drum_hit - 0.5)
-                                    - 0.14 * up_f * fg
-                                    - 0.14 * (1.0 - fg));
-                        *vel = (f64::from(*vel) * scale).clamp(0.45, 0.96) as f32;
+                        // Guitars (L) & Wall (R): playing-first performance.
+                        // Open ringing Touch::Tremolo on beat-aligned downstrokes during a surge
+                        // crest (4/bar) so rapid picking shifts from open bloom to palm-muted chugs
+                        // without pushing guitars' song mean above +0.5 dB.
+                        let is_quarter = t
+                            .times(4)
+                            .is_ok_and(|q| q.den() == 1);
+                        let open_accent = depth >= 0.35
+                            && is_short_note
+                            && swell > 0.45
+                            && !up
+                            && is_quarter
+                            && drum_hit >= 0.65;
+                        let muted_short = depth >= 0.35 && is_short_note && swell < -0.15;
+                        let dv = if open_accent {
+                            depth * touch_norm * (-0.38 + 0.06 * swell)
+                        } else if muted_short {
+                            depth * touch_norm * (-0.06 + 0.03 * swell)
+                        } else if !is_short_note {
+                            // Sustained chords stay full-sustain downstrokes; picking force
+                            // drives tone from crisp crunch to saturated roar.
+                            depth * touch_norm * (0.16 * swell + 0.05 * fg * (drum_hit - 0.45))
+                        } else {
+                            depth
+                                * touch_norm
+                                * (0.10 * swell + 0.06 * fg * (drum_hit - 0.45)
+                                    - 0.09 * (up_f - 0.5) * fg)
+                        };
+                        *vel = (f64::from(*vel) + dv).clamp(0.15, 0.96) as f32;
                         let target_dark = (depth
-                            * (0.39 + 0.45 * (1.0 - fg) + 0.05 * fat + 0.10 * up_f * fg))
-                            as f32;
+                            * (0.25 + 0.31 * (1.0 - fg) + 0.03 * fat + 0.06 * up_f * fg))
+                            .clamp(0.0, 0.62) as f32;
                         air.dark = air.dark.max(target_dark).clamp(0.0, 0.85);
-                        air.room += (depth * (4.0 * (1.0 - fg) - 2.5 * fg)) as f32;
-                        if depth >= 0.4 {
-                            if swell < -0.15 {
-                                *short = true;
-                                *accent = false;
-                                *joined = false;
-                            } else if up && drum_hit < 0.5 {
-                                *joined = true;
-                                *accent = false;
+                        air.room += (depth * (2.0 * (1.0 - fg) - 1.2 * fg)) as f32;
+                        if depth >= 0.35 {
+                            if is_short_note {
+                                if open_accent {
+                                    *accent = true;
+                                    *joined = true;
+                                    *short = false;
+                                } else if muted_short {
+                                    *short = true;
+                                    *accent = false;
+                                    *joined = false;
+                                } else if up && drum_hit < 0.5 {
+                                    *joined = true;
+                                    *accent = false;
+                                    *short = false;
+                                } else {
+                                    *accent = true;
+                                    *joined = false;
+                                    *short = false;
+                                }
+                            } else {
+                                // Sustained chords keep full ring; accent when surging forward.
                                 *short = false;
-                            } else if swell > 0.35 && drum_hit >= 0.5 {
-                                *accent = true;
-                                *short = false;
                                 *joined = false;
+                                *accent = swell > 0.15;
                             }
                         }
                     }
