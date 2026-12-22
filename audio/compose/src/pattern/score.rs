@@ -901,24 +901,6 @@ impl<G: Group> Score<G> {
         self.push(name, reads, Part::Kit(Box::new(k)))
     }
 
-    /// A kit written from what part `from` publishes: it reads `own`
-    /// and every group `from` reads.
-    pub fn kit_following(
-        &mut self,
-        name: &'static str,
-        own: &[G],
-        from: PartId<Guitars>,
-        k: Kit,
-    ) -> Result<PartId<Kit>, Refused> {
-        let mut reads = self.part(from)?.1.clone();
-        for g in own {
-            if !reads.contains(g) {
-                reads.push(*g);
-            }
-        }
-        self.push(name, &reads, Part::Kit(Box::new(k)))
-    }
-
     pub fn wobble(
         &mut self,
         name: &'static str,
@@ -1015,16 +997,6 @@ impl<G: Group> Score<G> {
     /// Where its kick and its sub meet, if they do.
     pub fn met(&self) -> Option<Meet> {
         self.met
-    }
-
-    /// The score with `cure` and `lift` where its kick and its sub meet
-    /// (the same score where none do): what a reading of the cures hears.
-    pub fn cured(&self, cure: Cure, lift: f32) -> Score<G> {
-        let mut s = self.clone();
-        if let Some(m) = &mut s.met {
-            (m.cure, m.lift) = (cure, lift);
-        }
-        s
     }
 
     /// The groups the chart reads.

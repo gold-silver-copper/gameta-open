@@ -282,20 +282,6 @@ pub struct Song {
 }
 
 impl Song {
-    pub fn lay_chords(&mut self) {
-        let n = self.progressions.len().max(1);
-        let mut chords = Vec::new();
-        for sec in &self.form {
-            let prog = self.progressions.get(sec.prog % n);
-            let prog = prog.map_or(&[0][..], |p| p.as_slice());
-            for bar in 0..sec.bars {
-                let i = (bar / self.chord_bars.max(1)) as usize % prog.len().max(1);
-                chords.push(prog.get(i).copied().unwrap_or(0));
-            }
-        }
-        self.chords = chords;
-    }
-
     pub fn member(&self, by: By, role: &str) -> Option<&Member> {
         self.band.iter().find(|m| m.by == by && m.role == role)
     }
@@ -358,18 +344,7 @@ impl Song {
         format!("{name}{kind}")
     }
 
-    pub fn key_name(&self) -> String {
-        let mut one = self.clone();
-        one.chords = vec![0];
-        one.tracks.clear();
-        one.chord_name(0)
-    }
-
     pub fn track(&self, id: u64) -> Option<&Track> {
         self.tracks.iter().find(|t| t.id == id)
-    }
-
-    pub fn track_mut(&mut self, id: u64) -> Option<&mut Track> {
-        self.tracks.iter_mut().find(|t| t.id == id)
     }
 }
