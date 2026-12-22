@@ -665,3 +665,374 @@ fn no_two_songs_near_each_other_share_a_name() {
         assert_eq!(names.len(), 60, "{genre}");
     }
 }
+
+/// Checks whether a 48-bar sequence of chords and bass obeys the Tonnetz
+/// parsimonious harmony law (and rejects constant chords, fixed diatonic loops,
+/// and plain random chord picks).
+fn obeys_tonnetz_law(
+    bars: &[harmony::BarState],
+    home_scale: crate::pattern::tower::Scale,
+) -> Result<(), &'static str> {
+    if bars.len() < 32 {
+        return Err("too short");
+    }
+    let home_mask = home_scale.pitch_classes(0);
+    let mut distinct = std::collections::BTreeSet::new();
+    let mut chromatic_bars = 0usize;
+    let mut chord_changes = 0usize;
+    let mut held_inversions = 0usize;
+    let mut returns_home = 0usize;
+    let mut away_run = 0usize;
+    let mut max_away = 0usize;
+
+    for (i, b) in bars.iter().enumerate() {
+        distinct.insert((b.triad.root_pc(), b.triad.major));
+        if (b.triad.mask() & !home_mask) != 0 {
+            chromatic_bars += 1;
+        }
+        if b.dist == 0 {
+            if away_run > 0 {
+                returns_home += 1;
+                away_run = 0;
+            }
+        } else {
+            away_run += 1;
+            max_away = max_away.max(away_run);
+        }
+        if !b.bass_attack && !b.triad.contains_pc(b.bass) {
+            return Err("held bass clashes with triad");
+        }
+        if i > 0 {
+            let prev = bars[i - 1];
+            if prev.triad != b.triad {
+                chord_changes += 1;
+                let a = prev.triad.sorted();
+                let c = b.triad.sorted();
+                let shared = a.iter().filter(|p| c.contains(p)).count();
+                if shared != 2 {
+                    return Err("chord change is not parsimonious (must keep 2 exact voices)");
+                }
+                let diff: i32 = a.iter().sum::<i32>() - c.iter().sum::<i32>();
+                if !matches!(diff.abs(), 1 | 2) {
+                    return Err("moving voice shifted by more than 2 semitones");
+                }
+                if !b.bass_attack && b.bass.rem_euclid(12) != i32::from(b.triad.root_pc()) {
+                    held_inversions += 1;
+                }
+            }
+        }
+    }
+    if distinct.len() < 6 {
+        return Err("too few distinct triads (constant or tiny cycle)");
+    }
+    if chromatic_bars == 0 {
+        return Err("never leaves the home diatonic scale");
+    }
+    if chord_changes < 12 {
+        return Err("too few chord changes");
+    }
+    if returns_home < 2 || max_away > 16 {
+        return Err("fails periodic geodesic homing");
+    }
+    if held_inversions < 3 || held_inversions * 8 < chord_changes {
+        return Err("no emergent inertial bass inversions");
+    }
+    Ok(())
+}
+
+#[test]
+fn tonnetz_involutions_and_closed_stars() {
+    use harmony::{Op, Triad};
+    for pc in 0..12i32 {
+        for major in [false, true] {
+            let t = Triad {
+                pitches: if major {
+                    [pc, pc + 4, pc + 7]
+                } else {
+                    [pc, pc + 3, pc + 7]
+                },
+                major,
+            };
+            for op in Op::ALL {
+                let next = t.apply(op);
+                assert_eq!(next.apply(op), t, "exact pitch-space involution failed");
+                let [r, th, fi] = next.pitches;
+                assert_eq!(
+                    (th - r).rem_euclid(12),
+                    if next.major { 4 } else { 3 },
+                    "invalid third"
+                );
+                assert_eq!((fi - r).rem_euclid(12), 7, "invalid fifth");
+                let s = next.sorted();
+                assert!((7..=9).contains(&(s[2] - s[0])), "not closed position: {s:?}");
+                let shared = t.pitches.iter().filter(|p| next.pitches.contains(p)).count();
+                assert_eq!(shared, 2);
+                assert_eq!((next.sum() - t.sum()).abs(), op.cost());
+            }
+        }
+    }
+    // Zero-drift closed 6-cycles: hexatonic (LP)^3 and vertex stars (LRP)^2, (RLP)^2, (LPR)^2.
+    let dm = Triad::home(false);
+    for cycle in [
+        [Op::L, Op::P, Op::L, Op::P, Op::L, Op::P],
+        [Op::L, Op::R, Op::P, Op::L, Op::R, Op::P],
+        [Op::R, Op::L, Op::P, Op::R, Op::L, Op::P],
+        [Op::L, Op::P, Op::R, Op::L, Op::P, Op::R],
+    ] {
+        let mut cur = dm;
+        for op in cycle {
+            cur = cur.apply(op);
+        }
+        assert_eq!(cur, dm, "cycle {cycle:?} drifted in pitch space");
+    }
+}
+
+#[test]
+fn tonnetz_walk_mathematical_laws_hold_for_every_state() {
+    use crate::pattern::tower::Scale;
+    use harmony::{Params, walk};
+    for major in [false, true] {
+        for orbit in 2..=3 {
+            for reach in 2..=4 {
+                for wing in 0..12 {
+                    let params = Params {
+                        orbit,
+                        reach,
+                        wing,
+                        major,
+                    };
+                    let bars = walk(params, 80);
+                    assert_eq!(bars.len(), 80);
+                    let mut last_move = None;
+                    let mut max_dist = 0u8;
+                    let mut bass_attacks = 0usize;
+                    let mut inversions = 0usize;
+                    let mut excursion_firsts = Vec::new();
+                    for (i, b) in bars.iter().enumerate() {
+                        let s = b.triad.sorted();
+                        assert!(
+                            s[0] >= -14 && s[2] <= 22,
+                            "register creep for {params:?} at bar {i}: {s:?}"
+                        );
+                        max_dist = max_dist.max(b.dist);
+                        if b.bass_attack {
+                            bass_attacks += 1;
+                        } else {
+                            assert!(b.triad.contains_pc(b.bass), "held bass clashed");
+                            if b.bass.rem_euclid(12) != i32::from(b.triad.root_pc()) {
+                                inversions += 1;
+                            }
+                        }
+                        if let Some(op) = b.op {
+                            assert_ne!(last_move, Some(op), "backtracked on {params:?} bar {i}");
+                            if i > 0 && bars[i - 1].dist == 0 {
+                                excursion_firsts.push((op, b.triad.root_pc(), b.pivot));
+                            }
+                            last_move = Some(op);
+                        }
+                    }
+                    assert!(max_dist >= reach, "{params:?} never reached {reach}");
+                    assert!(
+                        excursion_firsts.len() >= 3,
+                        "{params:?} had too few excursions: {excursion_firsts:?}"
+                    );
+                    assert!(
+                        excursion_firsts.windows(2).all(|w| w[0] != w[1]),
+                        "{params:?} repeated consecutive excursions: {excursion_firsts:?}"
+                    );
+                    assert!(
+                        inversions >= 4,
+                        "{params:?} produced too few inversions ({inversions})"
+                    );
+                    let avg_bass_len = 80.0 / bass_attacks.max(1) as f64;
+                    assert!(
+                        avg_bass_len > 1.5,
+                        "{params:?} bass too choppy: {avg_bass_len:.2} bars"
+                    );
+                    if reach >= 3 {
+                        let scale = if major { Scale::Major } else { Scale::Aeolian };
+                        assert_eq!(
+                            obeys_tonnetz_law(&bars[..48], scale),
+                            Ok(()),
+                            "law check failed for {params:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn tonnetz_law_rejects_constant_fixed_loop_and_random_picks() {
+    use crate::pattern::tower::Scale;
+    use harmony::{BarState, Params, Triad, walk};
+
+    // 1. Real Tonnetz law passes.
+    let real = walk(
+        Params {
+            orbit: 2,
+            reach: 3,
+            wing: 0,
+            major: false,
+        },
+        48,
+    );
+    assert_eq!(obeys_tonnetz_law(&real, Scale::Aeolian), Ok(()));
+
+    // 2. Constant tonic chord fails.
+    let dm = Triad::home(false);
+    let constant: Vec<BarState> = (0..48)
+        .map(|i| BarState {
+            triad: dm,
+            op: None,
+            dist: 0,
+            pivot: 0,
+            bass: 0,
+            bass_attack: i == 0,
+        })
+        .collect();
+    assert!(
+        obeys_tonnetz_law(&constant, Scale::Aeolian).is_err(),
+        "constant chord must fail"
+    );
+
+    // 3. Fixed 8-bar diatonic `a-way` loop (root-position triads, root bass) fails.
+    let loop_specs = [
+        (0, false),
+        (0, false),
+        (8, true),
+        (8, true),
+        (5, false),
+        (5, false),
+        (7, false),
+        (7, false),
+    ];
+    let fixed_loop: Vec<BarState> = (0..48)
+        .map(|i| {
+            let (r, maj) = loop_specs[i % 8];
+            let triad = Triad {
+                pitches: if maj { [r, r + 4, r + 7] } else { [r, r + 3, r + 7] },
+                major: maj,
+            };
+            BarState {
+                triad,
+                op: None,
+                dist: u8::from(r != 0),
+                pivot: r,
+                bass: if r > 6 { r - 12 } else { r },
+                bass_attack: i % 2 == 0,
+            }
+        })
+        .collect();
+    assert!(
+        obeys_tonnetz_law(&fixed_loop, Scale::Aeolian).is_err(),
+        "fixed diatonic loop must fail"
+    );
+
+    // 4. Plain random triad picks (20 seeds) all fail.
+    for seed in 1..=20u64 {
+        let mut random_bars = Vec::with_capacity(48);
+        for i in 0..48u64 {
+            let r = (chance::dice(seed, i * 3) * 12.0) as i32;
+            let maj = chance::dice(seed, i * 3 + 1) >= 0.5;
+            let triad = Triad {
+                pitches: if maj { [r, r + 4, r + 7] } else { [r, r + 3, r + 7] },
+                major: maj,
+            };
+            let bass = if r > 6 { r - 12 } else { r };
+            random_bars.push(BarState {
+                triad,
+                op: None,
+                dist: u8::from(!(r == 0 && !maj)),
+                pivot: r,
+                bass,
+                bass_attack: true,
+            });
+        }
+        assert!(
+            obeys_tonnetz_law(&random_bars, Scale::Aeolian).is_err(),
+            "random picks (seed {seed}) must fail"
+        );
+    }
+}
+
+#[test]
+fn tonnetz_primitives_tie_common_tones_and_attune_melody() {
+    let text = "(phrase way (tonnetz 2 3 0))
+(phrase hook (tune (1 2) (3 1) (4 1) (5 2) (3 1) (2 1)))
+(song t (bpm 72) (key d minor)
+  (players (organ pipes) (bass double-bass) (lead viola))
+  (section 16 full
+    (organ way)
+    (bass (low (low (pedal way))))
+    (lead (attune way (loop hook)))))";
+    let s = song("t", text, books).unwrap();
+    let states = harmony::walk(
+        harmony::Params {
+            orbit: 2,
+            reach: 3,
+            wing: 0,
+            major: false,
+        },
+        16,
+    );
+    let organ_notes: Vec<_> = s
+        .music
+        .events
+        .iter()
+        .filter(|e| e.part.as_deref() == Some("organ"))
+        .collect();
+    // Tied common tones mean organ notes sustain strictly longer than 1 bar on average.
+    let avg_organ_len: f64 =
+        organ_notes.iter().map(|e| e.len.to_f64()).sum::<f64>() / organ_notes.len().max(1) as f64;
+    assert!(avg_organ_len > 1.5, "organ voices not tied: {avg_organ_len:.2}");
+
+    let bass_notes: Vec<_> = s
+        .music
+        .events
+        .iter()
+        .filter(|e| e.part.as_deref() == Some("bass"))
+        .collect();
+    let avg_bass_len: f64 =
+        bass_notes.iter().map(|e| e.len.to_f64()).sum::<f64>() / bass_notes.len().max(1) as f64;
+    assert!(avg_bass_len > 1.5, "bass not sustained: {avg_bass_len:.2}");
+
+    // Every strong note of lead lands on the live Tonnetz triad pitch classes.
+    let mut chromatic_lead_notes = 0usize;
+    let home_mask = crate::pattern::tower::Scale::Aeolian.pitch_classes(0);
+    for e in s
+        .music
+        .events
+        .iter()
+        .filter(|e| e.part.as_deref() == Some("lead"))
+    {
+        if let What::Note { pitch, .. } = e.what {
+            let bar = e.at.floor() as usize;
+            let rel_pc = (pitch.round() as i32 - s.key).rem_euclid(12);
+            let in_bar = e.at.minus(Q::bars(e.at.floor())).unwrap();
+            let strong = in_bar == Q::ZERO || in_bar == Q::ratio::<1, 2>() || e.len >= Q::ratio::<1, 2>();
+            if strong {
+                assert!(
+                    states[bar].triad.contains_pc(rel_pc),
+                    "strong lead note at bar {bar} (pc {rel_pc}) not in triad {:?}",
+                    states[bar].triad
+                );
+            } else {
+                let scale_mask = harmony::local_scale_mask(states[bar].triad, s.mode);
+                assert_ne!(
+                    scale_mask & (1u16 << rel_pc),
+                    0,
+                    "passing lead note at bar {bar} (pc {rel_pc}) not in local scale"
+                );
+            }
+            if (home_mask & (1u16 << rel_pc)) == 0 {
+                chromatic_lead_notes += 1;
+            }
+        }
+    }
+    assert!(
+        chromatic_lead_notes > 0,
+        "attuned hook never followed the chromatic Tonnetz excursion"
+    );
+}

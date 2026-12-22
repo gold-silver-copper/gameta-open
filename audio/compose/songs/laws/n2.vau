@@ -1,0 +1,81 @@
+; The Tonnetz braid as dungeon synth: parsimonious single-voice steps,
+; inertial pedal bass, and a hook recolored by the moving harmony.
+(phrase way (tonnetz 2 3 0))
+
+(phrase hook-call
+  (tune
+    (1 1.5) (2 1/2) (3 2) (5 3) 4 (3 1.5) (4 1/2) (5 2) (3 2) (2 2)))
+
+(phrase hook-reply
+  (tune
+    (3 1.5) (5 1/2) (6 2) (8 2 hard) (7 1.5) (6 1/2) (5 2) (4 1) (3 1) (2 2) (1 2)))
+
+(phrase hook (seq hook-call hook-reply))
+
+(phrase march
+  (grid
+    (timpani "X-----------x---|X-------x-x-x---")
+    (tom3 "--------o-------|--------o---o-o-")))
+
+(song braided-vault
+  (bpm 72)
+  (key d minor)
+  (seed 23)
+  (hall 5.5 1.7)
+  (press 1.5 0.05)
+  (world (varied 0.65) (loose 0.35) (moving 0.4))
+  (players
+    (organ pipes (level 1.5) (room -6))
+    (bass double-bass (level 7) (room -12))
+    (lead viola (level 6.5) (room -6))
+    (cello cello (level -2.5) (pan -0.25) (room -8))
+    (harp harpsichord (level -2) (pan 0.3) (room -9))
+    (pad pipe-pad (level -4) (room -4))
+    (bell temple-bell (level 0) (room -4))
+    (drum kit (level 4) (skins -3 0 -4 -2) (room -6)))
+  (section 6 open 0.35
+    (organ way)
+    (bass (low (low (pedal way))))
+    (bell (attune way (loop (tune (1 8) (5 8)))))
+    (last 2 (cello (far (attune way (take 2 hook))))))
+  (section 6 quiet 0.48
+    (organ (low way))
+    (bass (low (low (pedal way))))
+    (harp (arp 1/2 way))
+    (lead (attune way (loop hook))))
+  (section 6 rise 0.68
+    (organ (moving 0.5 way))
+    (pad (low (low way)))
+    (bass (low (low (pedal way))))
+    (lead (attune way (loop hook)))
+    (cello (attune way (loop (low (canon 1 -5 hook)))))
+    (drum (loop march)))
+  (section 6 full 0.88
+    (organ way)
+    (pad (low (low way)))
+    (bass (low (low (pedal way))))
+    (lead (attune way (loop (high hook))))
+    (cello (attune way (loop (low hook))))
+    (harp (arp 1/2 way))
+    (drum (loop march))
+    (breath 2))
+  (section 6 still 0.32
+    (organ (far way))
+    (pad (low (low way)))
+    (bass (low (low (pedal way))))
+    (harp (arp 1 way))
+    (bell (attune way (loop (tune (1 12) (5 12))))))
+  (section 6 full 0.90
+    (organ way)
+    (pad (low (low way)))
+    (bass (low (low (pedal way))))
+    (lead (attune way (loop (high hook))))
+    (cello (attune way (loop (low (canon 1/2 -5 hook)))))
+    (harp (arp 1/2 way))
+    (drum (loop march)))
+  (section 4 close 0.25
+    (organ (leave 2 way))
+    (pad (far (low (low way))))
+    (bass (low (low (pedal way))))
+    (lead (far (attune way (tease hook-call))))
+    (last 2 (bell (attune way (tune (1 8)))))))

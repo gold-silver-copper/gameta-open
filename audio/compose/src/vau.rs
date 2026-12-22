@@ -16,6 +16,7 @@
 mod books;
 mod chance;
 pub mod eval;
+pub mod harmony;
 pub mod music;
 pub mod play;
 mod prims;
