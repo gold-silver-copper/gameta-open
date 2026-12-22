@@ -2797,3 +2797,122 @@ fn a_risers_centre_follows_its_sweep() {
         }
     }
 }
+
+// ---- One note on five instruments -----------------------------------------
+
+/// One line of tones (a note, a legato on from it, a note again), each bent
+/// and set down by role, played through the erased handles of the 808, a
+/// guitar, a cello, a choir and a wobble with no match on which is which:
+/// every one builds, and every one sounds, finite.
+#[test]
+fn one_line_plays_on_all_five() {
+    type Add = fn(&mut SongBuilder) -> Toned;
+    fn heard<K: Kind<Hit = Tone>>(s: &mut SongBuilder, recipe: K) -> Toned {
+        let n = s.add(recipe);
+        s.output_pair(n.pair(), [0, 1]);
+        n.into()
+    }
+    let five: [(&str, Add); 5] = [
+        ("808", |s| heard(s, Band::new(band::SUB_808))),
+        ("guitar", |s| heard(s, Guitar::with(guitar::CLEAN.patch))),
+        ("cello", |s| heard(s, Cello::cello())),
+        ("choir", |s| heard(s, Choirs::new(sung::CHOIR))),
+        ("wobble", |s| heard(s, wobble())),
+    ];
+    let line = [Tone::at(45.0), Tone::at(48.0).legato(), Tone::at(50.0)];
+    for (name, add) in five {
+        let mut s = SongBuilder::new(map());
+        let node = add(&mut s);
+        for (k, tone) in line.into_iter().enumerate() {
+            let from = 12_000 * k as i64;
+            let bend = Curve::new([(at(0), 0.0), (at(6_000), 0.5)]);
+            let n = Note::new(at(from), at(12_000), tone).id(NoteId(k as u32 + 1));
+            s.tone(node, n.pitch(bend).gain(Curve::constant(-3.0)));
+        }
+        let song = s.build().unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let out = play(&song, RATE as usize);
+        assert!(out.iter().all(|v| v.is_finite()), "{name}");
+        assert!(peak(&out) > 1e-3, "{name}: silent");
+    }
+}
+
+/// What each of the five does nothing with is refused when the song is
+/// built, saying why, never played plain: legato on the 808's keyboard
+/// cousin (the harpsichord, which slides nowhere), an accent on a guitar, a
+/// swell on a cello, a turn on a wobble, a dead stroke sung; and a note out
+/// of a range, a string that cannot sound its note, a curve asked by a role
+/// an instrument has no port for. The same hits played are built.
+#[test]
+fn what_an_instrument_does_nothing_with_is_refused_saying_why() {
+    use crate::song::{BuildError, Cannot, Ratio, Role};
+    fn built<K: Kind<Hit = Tone> + Clone>(
+        recipe: K,
+        with: impl FnOnce(Note<K>) -> Note<K>,
+        tone: Tone,
+    ) -> Result<Song, BuildError> {
+        let mut s = SongBuilder::new(map());
+        let n = s.add_as(NodeId(1), recipe);
+        s.output(n, 0, 0);
+        s.note(n, with(note(1, 0, 12_000, tone)));
+        s.build()
+    }
+    fn same<K: Kind>(n: Note<K>) -> Note<K> {
+        n
+    }
+    let refused = |why| Some(BuildError::Unplayable(NoteId(1), why));
+    let keys = Band::new(band::HARPSICHORD);
+    assert_eq!(built(keys, same, Tone::at(60.0).legato()).err(), refused(Cannot::Art));
+    assert!(built(keys, same, Tone::at(60.0)).is_ok());
+    assert!(built(Band::new(band::SUB_808), same, Tone::at(40.0).legato()).is_ok());
+    let gtr = guitar();
+    assert_eq!(built(gtr, same, Tone::at(45.0).art(Art::Accent)).err(), refused(Cannot::Art));
+    assert!(built(gtr, same, Tone::at(45.0).art(Art::Short)).is_ok());
+    let cello = Cello::cello();
+    assert_eq!(built(cello, same, Tone::at(50.0).art(Art::Swell)).err(), refused(Cannot::Art));
+    assert!(built(cello, same, Tone::at(50.0).art(Art::Accent)).is_ok());
+    assert_eq!(built(wobble(), same, Tone::at(30.0).art(Art::Turn)).err(), refused(Cannot::Art));
+    let choir = Choirs::new(sung::CHOIR);
+    assert_eq!(built(choir, same, Tone::at(57.0).art(Art::Dead)).err(), refused(Cannot::Art));
+    assert!(built(choir, same, Tone::at(57.0).art(Art::Turn)).is_ok());
+    // (Out of its range: a range's refusal, whatever the articulation.)
+    let low = Tone::at(20.0).art(Art::Swell);
+    assert_eq!(built(cello, same, low).err(), refused(Cannot::Range));
+    // (A string asked of the cello: the G string sounds a D3, the A string
+    // cannot reach down to it.)
+    let on = |string: f32| move |n: Note<Cello>| n.curve(Cello::STRING, Curve::constant(string));
+    assert!(built(cello, on(1.0), Tone::at(50.0)).is_ok());
+    assert_eq!(built(cello, on(3.0), Tone::at(50.0)).err(), refused(Cannot::String));
+    // (A curve by a role where there is no port of it: refused by name.)
+    let bright = |n: Note<Guitar>| n.timbre(Curve::<Ratio>::constant(0.5));
+    assert_eq!(
+        built(gtr, bright, Tone::at(45.0)).err(),
+        Some(BuildError::NoRole { node: NodeId(1), role: Role::Timbre })
+    );
+    let mouth = |n: Note<Cello>| n.mouth(Curve::<Ratio>::constant(0.5));
+    assert_eq!(
+        built(cello, mouth, Tone::at(50.0)).err(),
+        Some(BuildError::NoRole { node: NodeId(1), role: Role::Mouth })
+    );
+}
+
+/// A note injected into a playing song is refused as `build` refuses it,
+/// on the host's thread, saying why: a legato on the harpsichord, a note
+/// under the cello's range; a plain one is sent.
+#[test]
+fn an_injected_note_is_refused_as_a_written_one_is() {
+    use crate::mixer::{Ev, Refusal};
+    use crate::song::Cannot;
+    let mut s = SongBuilder::new(map());
+    let keys = s.add_as(NodeId(1), Band::new(band::HARPSICHORD));
+    let cello = s.add_as(NodeId(2), Cello::cello());
+    s.output(keys, 0, 0);
+    s.output(cello, 0, 0);
+    let song = s.build().unwrap();
+    let (mut host, _engine) = Host::new(&crate::mixer::Config::default()).unwrap();
+    host.seek_at(&song, EngineFrame(0), SongFrame(0)).unwrap();
+    let legato = host.inject(keys, Ev::on(Tone::at(60.0).legato(), 0.8));
+    assert_eq!(legato.err().map(|b| b.why), Some(Refusal::Unplayable(Cannot::Art)));
+    let low = host.inject(cello, Ev::on(Tone::at(10.0), 0.8));
+    assert_eq!(low.err().map(|b| b.why), Some(Refusal::Unplayable(Cannot::Range)));
+    assert!(host.inject(keys, Ev::on(Tone::at(60.0), 0.8)).is_ok());
+}
