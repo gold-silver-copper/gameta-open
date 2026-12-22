@@ -33,12 +33,18 @@ impl Reel {
     }
 }
 
-/// The written groove of the first hard section, `bars` long, from zero.
-fn groove(kit: &Line, plan: &Plan, bars: i64) -> Result<Vec<Placed<Struck>>, Refused> {
+/// The written groove of the `nth` hard section (round again when there
+/// are fewer), `bars` long, from zero: each drop its own break.
+fn groove(kit: &Line, plan: &Plan, nth: usize, bars: i64) -> Result<Vec<Placed<Struck>>, Refused> {
     let Line::Drums(strokes) = kit else {
         return refuse("takes need drums");
     };
-    let Some(drop) = plan.sections.iter().find(|s| s.role == Role::Hard) else {
+    let drops: Vec<_> = plan
+        .sections
+        .iter()
+        .filter(|s| s.role == Role::Hard)
+        .collect();
+    let Some(drop) = drops.get(nth % drops.len().max(1)) else {
         return refuse("no hard section to record");
     };
     let from = drop.span.from();
@@ -75,7 +81,9 @@ fn played(
         let Some(n) = hit.from.and_then(|i| written.get(i)) else {
             continue;
         };
-        let late = hit.parts(8).clamp(-3, 3);
+        // a slice is read from its grid line on: a stroke ahead of it would
+        // lose its head, so the body is late or on time, never early
+        let late = hit.parts(8).clamp(0, 3);
         let at =
             n.at.plus(Q::sixteenths(late).over(Q::bars(8))?)?
                 .max(Q::ZERO);
@@ -92,14 +100,17 @@ fn played(
 }
 
 /// Record `spec.takes` takes of the drop groove onto one reel.
+/// Each take is another drop's groove, another drummer and another kit,
+/// four bars long, one after another on the reel.
 pub fn record(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Reel, Refused> {
-    let bars = 2;
-    let written = groove(kit, plan, bars)?;
+    let bars = 4;
     let takes = usize::from(spec.takes.clamp(1, 3));
-    let mut notes = Vec::new();
+    let mut players: Vec<Box<dyn crate::pattern::score::Voice>> = Vec::new();
     let mut marks = Vec::new();
     let mut struck = Vec::new();
     for k in 0..takes {
+        let written = groove(kit, plan, k, bars)?;
+        let mut notes = Vec::new();
         let key = seed::from_text("take").wrapping_add(k as u64);
         let drummer = Drummer::new(seed::mix(seed, key));
         let offset = Q::bars(bars * k as i64);
@@ -108,9 +119,10 @@ pub fn record(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Ree
         for n in &take {
             let mark = mark_of(n.v.drum);
             marks.push((n.at, mark));
-            let step = (n.at.minus(offset)?.to_f64() * 16.0).round() as usize;
-            if matches!(mark, Mark::Kick | Mark::Snare) && step < SLICES * 2 {
-                mine.push((k * SLICES * 2 + step, mark));
+            let step = (n.at.minus(offset)?.to_f64() * 16.0).floor() as usize;
+            let per = SLICES * bars as usize;
+            if matches!(mark, Mark::Kick | Mark::Snare) && step < per {
+                mine.push((k * per + step, mark));
             }
             notes.push(Placed {
                 at: n.at,
@@ -128,26 +140,27 @@ pub fn record(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Ree
         }
         mine.dedup_by_key(|x| x.0);
         struck.push(mine);
+        let kit = spec.kits.get(k).copied().unwrap_or(spec.kit);
+        players.push(Box::new(Voiced {
+            recipe: Kit::new(kit),
+            notes,
+            pitch: None,
+            levels: Vec::new(),
+        }));
     }
     let mut onsets = vec![false; SLICES * usize::try_from(bars).unwrap_or(1) * takes];
     for (at, _) in marks
         .iter()
         .filter(|m| matches!(m.1, Mark::Kick | Mark::Snare))
     {
-        let i = (at.to_f64() * SLICES as f64).round() as usize;
+        let i = (at.to_f64() * SLICES as f64).floor() as usize;
         if let Some(o) = onsets.get_mut(i) {
             *o = true;
         }
     }
-    let voice = Voiced {
-        recipe: Kit::new(spec.kit),
-        notes,
-        pitch: None,
-        levels: Vec::new(),
-    };
     let take = Take {
         bpm: plan.bpm,
-        players: vec![Box::new(voice)],
+        players,
         chain: spec.chain,
         length: Q::bars(bars * takes as i64),
         tail: Q::BAR,

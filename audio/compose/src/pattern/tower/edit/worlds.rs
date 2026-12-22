@@ -51,7 +51,19 @@ const WUB: Sound = Sound::Wub(&wobble::GROWL);
 const GUITAR: Sound = Sound::Guitar(&guitar::SCOOPED);
 const MURK: Sound = Sound::Cloud(&pad::DARK);
 
+const KITS: [KitPreset; 4] = [TIGHT, STAGE, TR909, TR808];
+
 impl World {
+    /// The world's kit for the first take, the next kits round for the rest.
+    fn kits(&self) -> [KitPreset; 3] {
+        let at = KITS
+            .iter()
+            .position(|k| k.name == self.kit.name)
+            .unwrap_or(0);
+        let nth = |i: usize| KITS.get((at + i) % KITS.len()).copied().unwrap_or(self.kit);
+        [nth(0), nth(1), nth(2)]
+    }
+
     /// The genre and its editing for this world.
     pub fn spec(&self) -> (GenreSpec, EditSpec) {
         let mut g = BREAKCORE;
@@ -87,6 +99,7 @@ impl World {
         }
         let e = EditSpec {
             kit: self.kit,
+            kits: self.kits(),
             chain: self.chain,
             takes: 3,
             per_bar: self.per_bar,

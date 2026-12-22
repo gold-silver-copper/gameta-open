@@ -35,6 +35,8 @@ use take::{Reel, SLICES};
 #[derive(Clone, Copy, Debug)]
 pub struct EditSpec {
     pub kit: KitPreset,
+    /// The kit of each take in turn.
+    pub kits: [KitPreset; 3],
     pub chain: Chain,
     /// Takes recorded (1 to 3).
     pub takes: u8,
@@ -51,6 +53,10 @@ pub struct EditSpec {
 pub struct Edited {
     pub tape: Tape,
     pub cues: Vec<Cue>,
+    /// The bars the tape is silent through.
+    pub rests: Vec<Span>,
+    /// The handovers, where each begins.
+    pub said: Vec<(Q, &'static str)>,
 }
 
 /// The bars (from zero) the written kit plays in.
@@ -69,14 +75,43 @@ fn sounding(kit: &Line, bars: usize) -> Vec<bool> {
     on
 }
 
+/// Where a bar stands: its heat, its place in its section, its role, the
+/// next section's role on its last bar, and which take leads it.
+struct Here {
+    heat: f32,
+    nth: i64,
+    role: Role,
+    next: Option<Role>,
+    lead: usize,
+}
+
 /// How hot bar `bar` of its section is, and where in its sentence it is.
-fn heat(plan: &Plan, bar: i64) -> (f32, i64, Role, Option<Role>) {
+/// The nth drop is led by the nth take.
+fn heat(plan: &Plan, bar: i64, takes: usize) -> Here {
     let at = Q::bars(bar);
+    let gap = Here {
+        heat: 0.0,
+        nth: 0,
+        role: Role::Gap,
+        next: None,
+        lead: 0,
+    };
     let Some(i) = plan.sections.iter().position(|s| s.span.holds(at)) else {
-        return (0.0, 0, Role::Gap, None);
+        return gap;
     };
     let Some(s) = plan.sections.get(i) else {
-        return (0.0, 0, Role::Gap, None);
+        return gap;
+    };
+    let drops = plan
+        .sections
+        .iter()
+        .take(i)
+        .filter(|s| s.role == Role::Hard)
+        .count();
+    let lead = if s.role == Role::Hard {
+        drops % takes.max(1)
+    } else {
+        0
     };
     let from = s.span.from().floor();
     let bars = (s.span.to().floor() - from).max(1);
@@ -89,7 +124,13 @@ fn heat(plan: &Plan, bar: i64) -> (f32, i64, Role, Option<Role>) {
         Role::Lift => s.energy * progress * 0.6,
         _ => 0.0,
     };
-    (h, bar - from, s.role, next)
+    Here {
+        heat: h,
+        nth: bar - from,
+        role: s.role,
+        next,
+        lead,
+    }
 }
 
 /// The plays and gestures of one sounding bar.
@@ -97,10 +138,12 @@ fn bar_moves(
     spec: &EditSpec,
     (h, role, next): (f32, Role, Option<Role>),
     rng: &mut Rng,
+    said: &mut Option<(u32, &'static str)>,
 ) -> Vec<moves::Placed> {
     let mut out = moves::bar(h, spec.per_bar, h * h * 0.5, spec.weights, rng);
     if let Some(next) = next {
-        let hand = handover::moves(role, next);
+        let (name, hand) = handover::moves(role, next);
+        *said = hand.first().map(|x| (x.0, name));
         if let Some(first) = hand.first().map(|x| x.0) {
             out.retain(|m| m.play.step + m.play.steps <= first);
         }
@@ -176,10 +219,18 @@ pub fn edit(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Edite
     let mut rng = Rng::stream(seed, seed::from_text("editor"), 0);
     let mut phrases = Vec::with_capacity(bars);
     let mut cues = Vec::new();
+    let mut rests = Vec::new();
+    let mut said = Vec::new();
     for (b, sounds) in on.iter().enumerate() {
         let bar = b as i64;
         let at = Q::bars(bar);
-        let (h, nth, role, next) = heat(plan, bar);
+        let Here {
+            heat: h,
+            nth,
+            role,
+            next,
+            lead,
+        } = heat(plan, bar, reel.takes);
         let clause = if h > 0.0 {
             Clause::of(nth)
         } else if nth % 2 == 0 {
@@ -187,10 +238,15 @@ pub fn edit(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Edite
         } else {
             Clause::Borrowed
         };
-        let ground = chop::sentence(&reel, clause, h, &mut rng);
+        let ground = chop::sentence(&reel, (clause, nth, lead), h, &mut rng);
         let mut plays = Vec::new();
         if *sounds {
-            for m in bar_moves(spec, (h, role, next), &mut rng) {
+            let mut hand = None;
+            let moves = bar_moves(spec, (h, role, next), &mut rng, &mut hand);
+            if let Some((step, name)) = hand {
+                said.push((at.plus(Q::sixteenths(i64::from(step)))?, name));
+            }
+            for m in moves {
                 if !matches!(m.play.edits.as_slice(), [Edit::Velocity(_)]) {
                     let from = at.plus(Q::sixteenths(i64::from(m.play.step)))?;
                     let to = from.plus(Q::sixteenths(i64::from(m.play.steps)))?;
@@ -205,6 +261,7 @@ pub fn edit(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Edite
                 choke(&mut plays, &ground, &reel, 0.5 * h, &mut rng);
             }
         } else {
+            rests.push(Span::new(at, Q::bars(bar + 1))?);
             plays.push(Play {
                 step: 0,
                 steps: SLICES as u32,
@@ -228,6 +285,8 @@ pub fn edit(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Edite
             inside: true,
         },
         cues,
+        rests,
+        said,
     })
 }
 
@@ -251,7 +310,7 @@ pub fn write(spec: &GenreSpec, editing: Option<&EditSpec>, seed: u64) -> Result<
     };
     let kit = arr.tracks.remove(i);
     let edited = edit(&kit.music, &plan, e, seed)?;
-    let kick = answer::answer(&mut arr, &edited.cues)?;
+    let kick = answer::answer(&mut arr, &edited.cues, &edited.rests)?;
     answer::room(&mut band.desk, &edited.cues)?;
     answer::arc(&mut band.desk, &plan, e.under)?;
     let (mut score, _) = band.perform(&arr)?;
@@ -262,6 +321,8 @@ pub fn write(spec: &GenreSpec, editing: Option<&EditSpec>, seed: u64) -> Result<
             out: Out::Strip(strip(-3.0)),
         },
     )?;
+    score.publish_moves(edited.cues);
+    score.publish_said(edited.said);
     if let Some(k) = kick {
         let kicks = Arrangement {
             plan: plan.clone(),
@@ -306,15 +367,24 @@ mod tests {
                 .unwrap();
             let kit = arr.tracks.remove(i);
             let edited = edit(&kit.music, &plan, &e, seed).unwrap();
-            let kick = answer::answer(&mut arr, &edited.cues).unwrap().unwrap();
+            let kick = answer::answer(&mut arr, &edited.cues, &edited.rests)
+                .unwrap()
+                .unwrap();
             let Line::Drums(kicks) = &kick.music else {
                 panic!("kicks are drums")
             };
             let clears: Vec<_> = edited.cues.iter().filter(|c| c.what.clears()).collect();
             assert!(!clears.is_empty(), "seed {seed}: no clearing move");
-            for c in clears.iter().filter(|c| c.span.to() < plan.end) {
+            for c in &clears {
+                let to = c.span.to();
+                let back = to < plan.end
+                    && !clears.iter().any(|d| d.span.holds(to))
+                    && !edited.rests.iter().any(|r| r.holds(to));
+                let barrage = c.what == crate::pattern::lane::Gesture::Barrage;
+                let landed = kicks.iter().any(|k| c.span.holds(k.at));
+                assert!(barrage || !landed, "a kick in {c:?}");
                 assert!(
-                    kicks.iter().any(|k| k.at == c.span.to()),
+                    !back || kicks.iter().any(|k| k.at == to),
                     "{c:?} unanswered"
                 );
                 for t in &arr.tracks {

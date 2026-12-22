@@ -27,10 +27,11 @@ fn kick(at: Q, vel: f64) -> Result<Placed<Struck>, Refused> {
     })
 }
 
-/// The kicks answering one cue.
-fn kicks(c: &Cue, end: Q, out: &mut Vec<Placed<Struck>>) -> Result<(), Refused> {
+/// The kicks answering one cue; `back` says whether the tape sounds at a
+/// time, so an answer never lands in a cut, a stop or a silent bar.
+fn kicks(c: &Cue, back: &dyn Fn(Q) -> bool, out: &mut Vec<Placed<Struck>>) -> Result<(), Refused> {
     let to = c.span.to();
-    if c.what.clears() && to < end {
+    if c.what.clears() && back(to) {
         out.push(kick(to, 1.0)?);
     }
     if c.what == Gesture::Barrage {
@@ -43,7 +44,7 @@ fn kicks(c: &Cue, end: Q, out: &mut Vec<Placed<Struck>>) -> Result<(), Refused> 
             at = at.plus(Q::sixteenths(if at < half { 2 } else { 1 }))?;
         }
     }
-    if matches!(c.what, Gesture::Roll { .. }) && to < end {
+    if matches!(c.what, Gesture::Roll { .. }) && back(to) {
         out.push(kick(to, 0.95)?);
     }
     Ok(())
@@ -119,7 +120,7 @@ pub fn arc(desk: &mut Desk, plan: &Plan, under: f32) -> Result<(), Refused> {
             Role::Hard => {
                 let k = nth as f32 / (drops.max(2) - 1) as f32;
                 nth += 1;
-                1.5 * k
+                2.0 * k
             }
             Role::Lift => -0.6 * under,
             _ => -under,
@@ -139,10 +140,20 @@ pub fn arc(desk: &mut Desk, plan: &Plan, under: f32) -> Result<(), Refused> {
 
 /// Change the arrangement's lines to answer `cues`; returns the answering
 /// kick as a track of its own (none when nothing asks for one).
-pub fn answer(arr: &mut Arrangement, cues: &[Cue]) -> Result<Option<Track>, Refused> {
+pub fn answer(
+    arr: &mut Arrangement,
+    cues: &[Cue],
+    rests: &[Span],
+) -> Result<Option<Track>, Refused> {
+    let end = arr.plan.end;
+    let back = |t: Q| {
+        t < end
+            && !cues.iter().any(|c| c.what.clears() && c.span.holds(t))
+            && !rests.iter().any(|r| r.holds(t))
+    };
     let mut hits = Vec::new();
     for c in cues {
-        kicks(c, arr.plan.end, &mut hits)?;
+        kicks(c, &back, &mut hits)?;
     }
     for t in &mut arr.tracks {
         let bass = t.role == synth::instruments::Kind::Bass;

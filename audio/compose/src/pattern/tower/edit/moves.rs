@@ -104,7 +104,13 @@ pub fn bar(
             && let Some(inner) = rng.weighted(&w).and_then(|i| weights.get(i))
         {
             let (_, more, _) = inner.0.shape();
-            if open(&more) && more != edits {
+            // a nest composes moves of different kinds; a second strike
+            // or gate would only replace the first
+            let kind = std::mem::discriminant::<Edit>;
+            let apart = more
+                .iter()
+                .all(|m| edits.iter().all(|e| kind(e) != kind(m)));
+            if open(&more) && apart {
                 edits.extend(more);
             }
         }

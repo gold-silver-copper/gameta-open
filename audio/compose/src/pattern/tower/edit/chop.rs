@@ -39,15 +39,22 @@ fn struck(reel: &Reel, take: usize, mark: Mark) -> Vec<usize> {
 }
 
 /// The ground of one bar: `heat` (0 to 1) sets how far it is recut.
-pub fn sentence(reel: &Reel, clause: Clause, heat: f32, rng: &mut Rng) -> Vec<usize> {
-    let call = rng.below(reel.takes);
-    let other = (call + 1 + rng.below(reel.takes.max(2) - 1)) % reel.takes;
+/// The bar `nth` of its section is read from the take that leads the
+/// section, `lead`, bar for bar; the borrowed beat from another take.
+pub fn sentence(
+    reel: &Reel,
+    (clause, nth, lead): (Clause, i64, usize),
+    heat: f32,
+    rng: &mut Rng,
+) -> Vec<usize> {
+    let call = lead % reel.takes.max(1);
+    let other = (call + 1 + rng.below(reel.takes.max(2) - 1)) % reel.takes.max(1);
     let kicks = struck(reel, call, Mark::Kick);
     let snares = struck(reel, call, Mark::Snare);
     match clause {
-        Clause::Call => straight(reel, call, 0),
+        Clause::Call => straight(reel, call, nth),
         Clause::Answer => {
-            let mut g = straight(reel, call, 1);
+            let mut g = straight(reel, call, nth);
             // the answer recuts its second half onto struck slices
             for i in (SLICES / 2..SLICES).step_by(2) {
                 if rng.chance(heat * 0.6)
@@ -58,9 +65,9 @@ pub fn sentence(reel: &Reel, clause: Clause, heat: f32, rng: &mut Rng) -> Vec<us
             }
             g
         }
-        Clause::Borrowed => straight(reel, other, 0),
+        Clause::Borrowed => straight(reel, other, nth),
         Clause::Ending => {
-            let mut g = straight(reel, call, 1);
+            let mut g = straight(reel, call, nth);
             let fill = SLICES - if heat > 0.7 { 8 } else { 4 };
             for i in fill..SLICES {
                 if let (Some(slot), Some(&s)) = (g.get_mut(i), rng.pick(&snares)) {
