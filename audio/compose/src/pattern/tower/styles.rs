@@ -8,7 +8,7 @@ use super::genre::{Palette, Sound::*};
 use super::lens::{HybridMode, StyleLens};
 use synth::instruments::{
     Played,
-    node::{band, blown, guitar, pad, struck, sung, wobble},
+    node::{band, blown, guitar, kit, pad, struck, sung, wobble},
 };
 
 pub struct GenreStyles {
@@ -40,6 +40,8 @@ const TRAP_STYLES: &[StyleLens] = &[
                 Bars(&struck::VIBES),
                 Wood(blown::FLUTE),
             ],
+            chords: &[Bars(&struck::EPIANO)],
+            colour: &[Bars(&struck::MUSIC_BOX)],
             pad: &[Cloud(&pad::AIR_PADS)],
             ..TRAP.band.palette
         }),
@@ -129,6 +131,8 @@ const TRAP_STYLES: &[StyleLens] = &[
                 Hand(Played::Shakuhachi),
                 Wood(blown::BANSURI),
             ],
+            colour: &[Bars(&struck::MUSIC_BOX)],
+            pad: &[Cloud(&pad::DARK)],
             ..TRAP.band.palette
         }),
         tempo: Some((118.0, 134.0)),
@@ -188,6 +192,9 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     StyleLens {
         name: "tearout",
         palette: Some(Palette {
+            drums: &[Kit(kit::TR909)],
+            lead: &[SawLead, Tone(band::SAW_LEAD), Tone(band::SQUARE_LEAD)],
+            pad: &[Cloud(&pad::DARK), Choir(&sung::DARK_CHOIR), SawPad],
             bass: &[Wub(&wobble::GROWL)],
             ..DUBSTEP.band.palette
         }),
@@ -236,6 +243,18 @@ const THALL_STYLES: &[StyleLens] = &[
         name: "thall",
         palette: Some(Palette {
             chords: &[Guitar(&guitar::THALL)],
+            lead: &[
+                Guitar(&guitar::LEAD),
+                Guitar(&guitar::PICKED_LEAD),
+                Violin,
+                Viola,
+            ],
+            colour: &[
+                Bars(&struck::BELL),
+                Bars(&struck::MARIMBA),
+                Bars(&struck::VIBES),
+                Bars(&struck::GLOCKENSPIEL),
+            ],
             ..THALL.band.palette
         }),
         idioms: Some(&[Idiom::Chug, Idiom::ModalDrone]),
@@ -652,13 +671,11 @@ pub fn resolve(
     if let Some(style_name) = style {
         let want = style_name.trim();
         if !want.is_empty() && want != "auto" && want != "default" {
-            if let Some(lens) = entry
+            let lens = entry
                 .styles
                 .iter()
-                .find(|l| l.name.eq_ignore_ascii_case(want))
-            {
-                spec = spec.apply(lens);
-            }
+                .find(|l| l.name.eq_ignore_ascii_case(want))?;
+            spec = spec.apply(lens);
         } else if want == "auto" && !entry.styles.is_empty() {
             let mut rng = seed::Rng::stream(seed, seed::from_text("style"), 0);
             if let Some(lens) = rng.pick(entry.styles) {
