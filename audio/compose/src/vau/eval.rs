@@ -49,6 +49,8 @@ pub struct World {
     pub pass: i64,
     /// The player being given this, if one is.
     pub who: Option<Rc<str>>,
+    /// The chords this is heard over, if the section says.
+    pub ground: Option<Rc<super::ground::Ground>>,
 }
 
 impl Default for World {
@@ -71,6 +73,7 @@ impl Default for World {
             now: Q::ZERO,
             pass: 0,
             who: None,
+            ground: None,
         }
     }
 }

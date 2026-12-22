@@ -310,6 +310,18 @@ pub fn unfold(
                 ));
             }
         }
+        // (Every section says what it stands on.)
+        let mut stands = "way".to_owned();
+        if bridge.contains(&k) {
+            stands = other(&stands, instead);
+        }
+        if let Some(g) = path.get(k.div_ceil(held)).filter(|g| **g != Turn::HOME) {
+            let flip = u8::from(g.flip);
+            stands = format!("(with (shift {}) (flip {flip}) {stands})", g.shift());
+        }
+        if instead.iter().any(|i| i.0 == "way") {
+            lines.insert(0, format!("(over {stands})"));
+        }
         out.push(format!("(section {n} {role} {h:.2} {})", lines.join(" ")));
     }
     Ok(out)

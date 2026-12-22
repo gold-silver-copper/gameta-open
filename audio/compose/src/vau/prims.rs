@@ -163,6 +163,10 @@ const PRIMS: &[(&str, Prim)] = &[
     ("share", share),
     ("at", at),
     ("enters", enters),
+    ("over", |_, c, _, _| {
+        c.fault("(over chords) says what a section stands on, and is a line of it")
+    }),
+    ("free", |ev, _, x, h| music(ev.in_turn(x, h)?)),
     ("last", last),
     ("every", every),
     ("after", after),
@@ -887,7 +891,8 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [name, there] = x else {
         return call.fault("(the setting place)");
     };
-    let w = place(ev, there, here)?.world;
+    let there_ = place(ev, there, here)?;
+    let w = there_.world.clone();
     let fine = |v: f64| {
         Q::bars((v * 10_000.0).round() as i64)
             .over(Q::bars(10_000))
@@ -901,6 +906,7 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("flip") => Q::bars(i64::from(w.flip)),
         Some("bars") => w.bars,
         Some("now") => w.now,
+        Some("chord") => Q::bars(root(&there_, w.now)),
         Some("heat") => fine(w.heat)?,
         Some("loud") => fine(w.loud)?,
         Some("room") => fine(w.room)?,
@@ -1189,9 +1195,18 @@ pub fn mode(w: &str) -> Option<Scale> {
 }
 
 /// The pitches of one word of a tune: a note by name (`eb5`), a degree of
-/// the key (`3`, `-1`), several at once (`1+3+5`), or none (`-`).
-fn pitches(node: &Node, here: &Here) -> R<Vec<f32>> {
+/// the key (`3`, `-1`), of the chord sounding at bar `at` (`^1` its root,
+/// `^3` its third), several at once (`1+3+5`), or none (`-`).
+fn pitches(node: &Node, here: &Here, at: Q) -> R<Vec<f32>> {
     let one = |w: &str| -> R<f32> {
+        if let Some(k) = w.strip_prefix('^') {
+            let Ok(k) = k.parse::<i64>() else {
+                return node.fault(format!("`{w}` is not a note of a chord"));
+            };
+            // (The chord sounding is turned already: not again.)
+            let plain = changed(here, |w| (w.shift, w.flip) = (0, false));
+            return degree(node, &plain, root(here, at), k.saturating_sub(1));
+        }
         if let Ok(d) = w.parse::<i64>() {
             return degree(node, here, d, 0);
         }
@@ -1213,6 +1228,21 @@ fn pitches(node: &Node, here: &Here) -> R<Vec<f32>> {
         Form::Word(w) => w.split('+').map(one).collect(),
         _ => node.fault(format!("{node} is not a note")),
     }
+}
+
+/// The degree of the key the chord sounding at bar `at` is built on: home,
+/// where nobody said.
+fn root(here: &Here, at: Q) -> i64 {
+    let w = &here.world;
+    let Some(chord) = w.ground.as_ref().and_then(|g| g.at(at)) else {
+        return 1;
+    };
+    let steps = w.mode.steps().iter().zip(1..);
+    let near = steps.min_by_key(|(s, _)| {
+        let d = (chord.root - w.key - **s).rem_euclid(12);
+        d.min(12 - d)
+    });
+    near.map_or(1, |x| x.1)
 }
 
 /// The pitch `up` degrees above degree `d` here.
@@ -1265,7 +1295,8 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 _ => return m.fault(format!("a note is not `{m}`")),
             }
         }
-        for pitch in pitches(what, here)? {
+        let at = (here.world.now.plus(out.len.0)).map_err(|e| refused(n, e))?;
+        for pitch in pitches(what, here, at)? {
             out.events.push(Event {
                 at: out.len.0,
                 len,
@@ -1533,9 +1564,15 @@ fn single(call: &Node, len: Q, what: What) -> R<Value> {
 // ---- Placing -----------------------------------------------------------
 
 /// A player given music: what has no player yet is theirs.
-pub fn given(ev: &mut Eval, _: &Node, name: &Rc<str>, x: &[Node], here: &Here) -> R<Value> {
+pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here) -> R<Value> {
     let theirs = changed(here, |w| w.who = Some(name.clone()));
     let mut m = ev.in_turn(x, &theirs)?;
+    // (Settled last: see `ground`.)
+    if let Some(ground) = &here.world.ground
+        && !x.iter().any(is_free)
+    {
+        (ground.settle(&mut m, here.world.now)).map_err(|e| refused(call, e))?;
+    }
     for e in &mut m.events {
         let anyones = matches!(e.what, What::Hush | What::Out(_) | What::Section { .. });
         if e.part.is_none() && !anyones {
@@ -1543,6 +1580,16 @@ pub fn given(ev: &mut Eval, _: &Node, name: &Rc<str>, x: &[Node], here: &Here) -
         }
     }
     music(m)
+}
+
+/// Whether a line was written `(free ...)`: a riff that stands on its own
+/// feet, whatever the others play.
+fn is_free(line: &Node) -> bool {
+    match (line.head(), line.list()) {
+        (Some("free"), _) => true,
+        (Some("with" | "loop" | "enters"), Some([.., last])) => is_free(last),
+        _ => false,
+    }
 }
 
 /// `(hold 1)`: a note (or chord) for all the bars there are.
@@ -2199,6 +2246,25 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         _ => (there, lines, heat),
     };
+    // (What it stands on is worked out before anyone plays.)
+    let (stands, lines): (Vec<Node>, Vec<Node>) =
+        (lines.iter().cloned()).partition(|l| l.head() == Some("over"));
+    let there = match &*stands {
+        [] => there,
+        [over] => {
+            let [_, chords @ ..] = over.list().unwrap_or_default() else {
+                return over.fault("(over chords)");
+            };
+            let Value::Music(m) = looped(ev, over, chords, &there)? else {
+                return over.fault("a section stands on chords");
+            };
+            let w = &there.world;
+            let ground = super::ground::Ground::of(&m, w.now, w.key, w.mode);
+            changed(&there, |w| w.ground = Some(Rc::new(ground)))
+        }
+        [_, two, ..] => return two.fault("a section stands on one thing"),
+    };
+    let lines = lines.as_slice();
     let mut all = ev.together(lines, &there)?;
     all = all.slice(Q::ZERO, len).map_err(|e| refused(call, e))?;
     leave(&mut all).map_err(|e| refused(call, e))?;

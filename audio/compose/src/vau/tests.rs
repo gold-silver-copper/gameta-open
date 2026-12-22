@@ -426,7 +426,7 @@ fn shape(page: &str) -> Vec<(String, Vec<String>)> {
                 h => h.unwrap_or("").to_owned(),
             });
             let mut who: Vec<String> = who
-                .filter(|w| !matches!(&**w, "breath" | "silence" | "out"))
+                .filter(|w| !matches!(&**w, "breath" | "silence" | "out" | "over"))
                 .collect();
             who.sort();
             (l[1].to_string(), who)
@@ -1657,6 +1657,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                     let text = x.to_string();
                     !text.starts_with("(breath")
                         && !text.starts_with("(out")
+                        && !text.starts_with("(over")
                         && !text.contains("(silence")
                 });
                 ((heat * 100.0) as i64, who.count())
@@ -2264,7 +2265,12 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
         ("dungeon synth", "lead", "theme"),
     ] {
         for n in 0..40 {
-            let all = sections(genre, n);
+            let mut all = sections(genre, n);
+            // (Thall's stands on its own feet: that is as it is, too.)
+            for l in all.iter_mut().flat_map(|s| &mut s.1) {
+                *l = l.replace("(free line)", "line");
+                *l = l.replace("(free other-line)", "other-line");
+            }
             let full: Vec<_> = all.iter().filter(|s| s.0 == "full").collect();
             let plain = format!("({who} (loop {tune}))");
             let away = format!("({who} (loop other-{tune}))");
@@ -2372,4 +2378,142 @@ fn some_songs_are_not_in_four() {
         let odd = odd.count();
         assert!((least..=most).contains(&odd), "{genre}: {odd}");
     }
+}
+
+#[test]
+fn whatever_is_done_to_a_tune_it_is_on_its_chord() {
+    use super::ground::Ground;
+    let way = "(chords (1 1) (4 1) (6 1) (5 1) (3 1) (7 1) (1 1) (6 1))";
+    let hook = "(tune (5 2) (4 1) (3 1) (6 1.5) (5 0.5) (4 2) (8 3) (7 1) (5 4) (3 1) 4 5 6 (7 3) (6 1) (1 4) (3 4))";
+    for how in [
+        "hook",
+        "(mirror hook)",
+        "(backwards hook)",
+        "(half-time hook)",
+        "(canon 1 7 hook)",
+        "(canon 3/2 -5 hook)",
+        "(dream 21 1)",
+        "(answered hook)",
+        "(after 3/2 hook)",
+        "(transpose 1 hook)",
+    ] {
+        let text = format!(
+            "(phrase way {way})\n(phrase hook {hook})
+(song t (bpm 120) (key d minor) (players (lead cello)) (section 8 full (over way) (lead (loop {how}))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        // (The chords by themselves, to look the notes up in.)
+        let alone = text.replace(&format!("(lead (loop {how}))"), "(lead way)");
+        let chords = song("t", &alone, books).unwrap().music;
+        let ground = Ground::of(&chords, Q::ZERO, 2, crate::pattern::tower::Scale::Aeolian);
+        let mut leant = 0;
+        for e in &s.music.events {
+            let What::Note { pitch, .. } = e.what else {
+                continue;
+            };
+            let class = (pitch as i32).rem_euclid(12);
+            let chord = ground.at(e.at).unwrap();
+            if Ground::leans(e.at, e) {
+                leant += 1;
+                assert!(chord.tones & 1 << class != 0, "{how}: {e:?}");
+            } else {
+                assert!((ground.key | chord.tones) & 1 << class != 0, "{how}: {e:?}");
+            }
+        }
+        assert!(leant >= 5, "{how}");
+    }
+    // What stands on its own feet is let be; and without a ground nothing moves.
+    let of = |line: &str, over: &str| {
+        let text = format!(
+            "(phrase way {way})\n(song t (bpm 120) (key d minor) (players (lead cello)) (section 8 full {over} (lead {line})))"
+        );
+        notes(&song("t", &text, books).unwrap())
+    };
+    assert_eq!(
+        of("(free (loop (tune (2 4))))", "(over way)"),
+        of("(loop (tune (2 4)))", "")
+    );
+    assert_ne!(
+        of("(loop (tune (2 4)))", "(over way)"),
+        of("(loop (tune (2 4)))", "")
+    );
+    // A note can be the chord's own.
+    let roots: Vec<f32> = of("(loop (tune (^1 4)))", "(over way)")
+        .iter()
+        .map(|n| n.1)
+        .collect();
+    let written: Vec<f32> = of("(loop (roots way))", "").iter().map(|n| n.1).collect();
+    // (And stays so where the section is turned: its chords are already.)
+    let turned = "(with (shift 2) (flip 1) way)";
+    let low = of(
+        "(with (shift 2) (flip 1) (loop (tune (^1 4))))",
+        &format!("(over {turned})"),
+    );
+    let sounding = of(&format!("(loop {turned})"), "");
+    assert_eq!(low.len(), 8);
+    for (at, p, _) in low {
+        let bass = (sounding.iter().filter(|n| n.0 == at))
+            .map(|n| n.1)
+            .fold(f32::MAX, f32::min);
+        assert_eq!(
+            (p as i32).rem_euclid(12),
+            (bass as i32).rem_euclid(12),
+            "bar {at:?}"
+        );
+    }
+    let class = |v: &[f32]| {
+        v.iter()
+            .map(|p| (*p as i32).rem_euclid(12))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(class(&roots), class(&written));
+}
+
+#[test]
+fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
+    let (mut plain, mut moved) = (0, 0);
+    for n in 0..16 {
+        let page = piece("thall", n).unwrap().page;
+        // (Where bars are cut short, sections are not where they are written.)
+        if !page.contains("(meter 1)") {
+            continue;
+        }
+        let trees = read("page", &page).unwrap();
+        let tree = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+        let mut bare = page.clone();
+        let mut free = Vec::new();
+        let mut from = 0i64;
+        for s in tree
+            .list()
+            .unwrap()
+            .iter()
+            .filter(|t| t.head() == Some("section"))
+        {
+            let l = s.list().unwrap();
+            let len: i64 = l[1].to_string().parse().unwrap();
+            for x in &l[4..] {
+                let text = x.to_string();
+                if x.head() == Some("over") {
+                    bare = bare.replace(&text, "");
+                } else if x.head() == Some("lead") && text.contains("(free") {
+                    free.push((from, from + len));
+                }
+            }
+            from += len;
+        }
+        assert!(!bare.contains("(over"), "{n}");
+        let of = |t: &str| song("page", t, books::shelf).unwrap().music.events;
+        let (a, b) = (of(&bare), of(&page));
+        assert_eq!(a.len(), b.len(), "{n}");
+        for (x, y) in a.iter().zip(&b) {
+            let here = free.iter().any(|s| (s.0..s.1).contains(&x.at.floor()));
+            if x.part.as_deref() == Some("lead") && here {
+                assert_eq!(x.what, y.what, "{n} at {:?}", x.at);
+                plain += 1;
+            } else {
+                moved += usize::from(x.what != y.what);
+            }
+        }
+    }
+    assert!(plain > 50 && moved > 50, "{plain} {moved}");
 }

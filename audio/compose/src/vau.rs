@@ -20,6 +20,7 @@ mod chance;
 pub mod eval;
 pub mod music;
 pub mod play;
+pub mod ground;
 mod prims;
 pub mod read;
 pub mod recoil;
