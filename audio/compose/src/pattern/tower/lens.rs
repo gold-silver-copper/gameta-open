@@ -18,7 +18,7 @@ use seed::Rng;
 #[derive(Clone, Copy, Debug)]
 pub struct StyleLens {
     pub name: &'static str,
-    /// Explicit-only lenses come after the numbered styles in a registry.
+    /// Available to the catalog without changing the numbered radio series.
     pub manual: bool,
     pub bass: Option<super::genre::PartSpec>,
     pub tempo: Option<(f32, f32)>,

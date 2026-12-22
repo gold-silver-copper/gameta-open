@@ -253,7 +253,9 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
             bass: &[Formant(
                 &wobble::WobblePreset {
                     patch: dsp::wobble::Patch {
+                        // A tight pair keeps the fifth from beating through a rate change.
                         ratio: 1.5,
+                        detune: 5.0,
                         ..dsp::wobble::Patch::GROWL
                     },
                     ..wobble::GROWL

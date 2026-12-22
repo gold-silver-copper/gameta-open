@@ -422,8 +422,8 @@ impl Vowels {
                 if let Some(&(_, last)) = self.depth.points().last() {
                     self.depth.to(at, last)?;
                 }
-                // A faster first upswing can bark. Reopen from shut over
-                // the first half-sixteenth instead of snapping into it.
+                // Even a slower reply can bark after a fast pulse. Ease
+                // out of the closed phase over its first sixteenth.
                 if change {
                     self.depth.reach(at, 0.0, Q::ratio::<1, 2048>())?;
                     self.depth.to(at.plus(Q::sixteenths(1))?, depth)?;
