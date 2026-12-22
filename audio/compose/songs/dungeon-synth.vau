@@ -4,7 +4,7 @@
   (title (sunken forgotten moss candle ashen grey winter owl stone last hollow)
          (keep chapel procession stair crown well oath lantern barrow gate ledger)))
 (op write () here
-  (let way (a-way))
+  (let way (progress))
   '(page
     (phrase way ,way)
     (phrase theme ,(invent way))
