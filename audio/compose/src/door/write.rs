@@ -17,9 +17,11 @@ use crate::door::{CHAIRS, chair};
 use crate::pattern::form::{Line, Placed};
 use crate::pattern::line::Line as MusicLine;
 use crate::pattern::lower::{Tapes, lower_for_door};
-use crate::pattern::score::{Desk, Harmonized, Out, Part, Score, Sounding, Strip, Vel, Voiced};
+use crate::pattern::score::{
+    Desk, Harmonized, Out, Part, Score, Sounding, Strip, Struck, Vel, Voiced,
+};
 use crate::pattern::time::{Q, Refused};
-use crate::pattern::tower::genre::{Feel, FormSpec, GenreSpec, HarmonySpec, Modulation};
+use crate::pattern::tower::genre::{FormSpec, GenreSpec, HarmonySpec, Modulation};
 use crate::pattern::tower::{
     Arrangement, Band as TowerBand, GuitarPlayer, ListedPlayer, PadPlayer, Plan as TowerPlan,
     Player as TowerPlayer, Report, Scale as TowerScale, catalog, compose,
@@ -336,7 +338,11 @@ impl Band {
             }
         };
         let mut voices = base.voices;
-        if self.composer == Composer::DungeonSynth {
+        if self
+            .players
+            .get(chair::BASS)
+            .is_some_and(|p| p.hand == Hand::Pedal)
+        {
             voices.bass.masks = [0x0001, 0x0001];
             voices.lock_bass = true;
         }
@@ -361,7 +367,7 @@ impl Band {
         let natural_secs = natural_bars as f32 * 240.0 / prelim.bpm.get() as f32;
         let plan = compose::plan(&spec, seed, Some(natural_secs))?;
         let mut arr = compose::arrange(&spec, &plan, seed)?;
-        shape_arrangement(&mut arr, base)?;
+        shape_arrangement(&mut arr, &self.players)?;
         let scale = self.setting.scale.unwrap_or_else(|| door_scale(plan.scale));
 
         let desk = Desk {
@@ -383,7 +389,7 @@ impl Band {
             band = seat_hand(band, list, p.hand, c, seed);
         }
         let (mut score, _) = band.perform(&arr)?;
-        let strikes = collect_strikes(&arr, &score, &self.players);
+        let strikes = collect_strikes(&arr, &self.players);
         let bars: Vec<u16> = plan.chords.iter().map(|c| c.pitch_classes).collect();
         let scale_mask = scale
             .steps
@@ -599,8 +605,8 @@ fn track_chair(name: &str) -> Option<usize> {
         .position(|t| *t == name)
 }
 
-fn drum_stroke(hand: Hand, drum: Drum) -> &'static str {
-    match (hand, drum) {
+fn drum_stroke(hand: Hand, drum: Drum) -> Option<&'static str> {
+    Some(match (hand, drum) {
         (Hand::Blast, Drum::Kick) => "kick",
         (Hand::Blast, Drum::Snare | Drum::Clap) => "snare",
         (Hand::Blast, Drum::Ghost) => "ghost",
@@ -610,31 +616,61 @@ fn drum_stroke(hand: Hand, drum: Drum) -> &'static str {
         (Hand::Blast, Drum::Crash) => "crash",
         (Hand::Blast, Drum::China) => "china",
         (Hand::Blast, _) => "tom",
-        (_, Drum::Timpani) => "kettle drum",
-        _ => "war drum",
-    }
+        (Hand::Kettle, Drum::Timpani) => "kettle drum",
+        (Hand::Kettle, Drum::Kick | Drum::HighTom | Drum::MidTom | Drum::FloorTom) => "war drum",
+        _ => return None,
+    })
 }
 
-fn shape_arrangement(arr: &mut Arrangement, base: &GenreSpec) -> Result<(), Refused> {
+fn shape_arrangement(arr: &mut Arrangement, players: &[Player; CHAIRS]) -> Result<(), Refused> {
     let secs = &arr.plan.sections;
     let (e8, e16) = (Q::ratio::<1, 8>(), Q::ratio::<1, 16>());
+    let drum_hand = players.get(chair::DRUMS).map_or(Hand::Silent, |p| p.hand);
+    let bass_hand = players.get(chair::BASS).map_or(Hand::Silent, |p| p.hand);
     for tr in &mut arr.tracks {
-        if let MusicLine::Drums(notes) = &mut tr.music
-            && base.rhythm.feel == Feel::Double
-        {
+        if let MusicLine::Drums(notes) = &mut tr.music {
             notes.retain(|n| {
+                if drum_stroke(drum_hand, n.v.drum).is_none() {
+                    return false;
+                }
                 let Some(s) = secs.iter().find(|s| s.span.holds(n.at)) else {
                     return true;
                 };
                 let step = (n.at.to_f64().fract() * 16.0).round() as i32;
-                Q::bars(n.at.floor() + 1) >= s.span.to()
-                    || s.energy >= 0.9
-                    || (s.energy >= 0.5 && step % 2 == 0)
-                    || step % 4 == 0
+                let closing = Q::bars(n.at.floor() + 1) >= s.span.to();
+                match drum_hand {
+                    Hand::Blast => {
+                        closing
+                            || s.energy >= 0.9
+                            || (s.energy >= 0.5 && step % 2 == 0)
+                            || step % 4 == 0
+                    }
+                    Hand::Kettle => !closing || step < 12,
+                    _ => false,
+                }
             });
+            if drum_hand == Hand::Kettle {
+                for s in secs.iter().filter(|s| s.active.contains(RoleKind::Drums)) {
+                    let base = Q::bars((s.span.to().floor() - 1).max(0));
+                    let hard = 0.6 + 0.4 * s.energy;
+                    for k in 0..4i64 {
+                        let at = base.plus(Q::sixteenths(12 + k))?;
+                        let vel =
+                            Vel::new(f64::from(((0.4 + 0.12 * k as f32) * hard).clamp(0.05, 1.0)))?;
+                        let v = Struck {
+                            drum: Drum::Timpani,
+                            vel,
+                            tune: 0.0,
+                            roll: None,
+                        };
+                        notes.push(Placed { at, len: e16, v });
+                    }
+                }
+                notes.sort_by_key(|n| n.at);
+            }
         }
         if let MusicLine::Notes(RoleKind::Bass, voices) = &mut tr.music
-            && base.voices.bass.masks == [0x5555, 0x5555]
+            && bass_hand == Hand::Picked
         {
             for v in voices {
                 let mut out = Vec::with_capacity(v.len() * 2);
@@ -654,8 +690,8 @@ fn shape_arrangement(arr: &mut Arrangement, base: &GenreSpec) -> Result<(), Refu
     Ok(())
 }
 
-fn collect_strikes(arr: &Arrangement, score: &Score, players: &[Player; CHAIRS]) -> Vec<Strike> {
-    let (mut out, bpm) = (Vec::new(), arr.plan.bpm.get());
+fn collect_strikes(arr: &Arrangement, players: &[Player; CHAIRS]) -> Vec<Strike> {
+    let mut out = Vec::new();
     let mut push = |chair, pitch, stroke, loud, at: Q| {
         out.push(Strike {
             chair,
@@ -665,22 +701,28 @@ fn collect_strikes(arr: &Arrangement, score: &Score, players: &[Player; CHAIRS])
             beat: at.to_f64() * 4.0,
         });
     };
-    for (name, p) in score.parts() {
-        let Some(c) = track_chair(name) else {
+    for tr in &arr.tracks {
+        let Some(c) = track_chair(tr.name) else {
             continue;
         };
-        if c == chair::DRUMS {
-            let hand = players.get(c).map_or(Hand::Silent, |p| p.hand);
-            if let Some(MusicLine::Drums(ns)) = arr.tracks.first().map(|t| &t.music) {
+        let hand = players.get(c).map_or(Hand::Silent, |p| p.hand);
+        if hand == Hand::Silent {
+            continue;
+        }
+        match &tr.music {
+            MusicLine::Drums(ns) => {
                 for n in ns {
-                    let s = Some(drum_stroke(hand, n.v.drum));
-                    push(c, None, s, n.v.vel.get(), n.at);
+                    if let Some(s) = drum_stroke(hand, n.v.drum) {
+                        push(c, None, Some(s), n.v.vel.get(), n.at);
+                    }
                 }
             }
-        } else if let Ok(MusicLine::Notes(_, vs)) = p.line(bpm) {
-            for n in vs.iter().flatten() {
-                push(c, Some(n.v.pitch.round() as i32), None, n.v.vel.get(), n.at);
+            MusicLine::Notes(_, vs) => {
+                for n in vs.iter().flatten() {
+                    push(c, Some(n.v.pitch.round() as i32), None, n.v.vel.get(), n.at);
+                }
             }
+            _ => {}
         }
     }
     out.sort_by(|a, b| a.beat.total_cmp(&b.beat));
@@ -732,7 +774,7 @@ impl TowerPlayer for KitSeat {
         let notes = strokes
             .iter()
             .filter_map(|n| {
-                let mut hit = kit.piece(drum_stroke(self.0, n.v.drum))?;
+                let mut hit = drum_stroke(self.0, n.v.drum).and_then(|s| kit.piece(s))?;
                 hit.tune = n.v.tune;
                 let v = Sounding {
                     hit,

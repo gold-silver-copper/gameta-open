@@ -633,3 +633,60 @@ fn every_bars_chord_fits_the_sheets_scale_and_unsupported_scale_is_refused() {
     };
     assert!(custom.write(1).is_err());
 }
+
+#[test]
+fn kettle_drops_ride_ostinato_adds_last_bar_fill_and_hands_travel_when_borrowed() {
+    let mut tapes = crate::pattern::lower::Tapes::default();
+    let ds = Band::of(&DUNGEON_SYNTH)
+        .song(1, &write::Asked::default(), &mut tapes)
+        .unwrap();
+    let mut bar = 0u32;
+    for sec in &ds.sheet.sections {
+        if sec.plays[chair::DRUMS] {
+            let lo = f64::from(bar) * 4.0;
+            let hi = f64::from(bar + sec.bars) * 4.0;
+            let war = ds
+                .strikes
+                .iter()
+                .filter(|s| {
+                    s.chair == chair::DRUMS
+                        && s.beat >= lo
+                        && s.beat < hi
+                        && s.stroke == Some("war drum")
+                })
+                .count();
+            assert!(
+                war < sec.bars as usize * 4,
+                "ride turned into war-drum ostinato: {war} war hits in {} bars",
+                sec.bars
+            );
+            let fill_lo = f64::from(bar + sec.bars - 1) * 4.0 + 3.0;
+            let fill = ds
+                .strikes
+                .iter()
+                .filter(|s| {
+                    s.chair == chair::DRUMS
+                        && s.beat >= fill_lo - 1e-4
+                        && s.beat < hi - 1e-4
+                        && s.stroke == Some("kettle drum")
+                })
+                .count();
+            assert_eq!(fill, 4, "expected 4-sixteenth kettle fill on closing bar");
+        }
+        bar += sec.bars;
+    }
+    let borrowed = Band::of(&BLACK_METAL)
+        .borrow(&DUNGEON_SYNTH, &[chair::BASS])
+        .song(1, &write::Asked::default(), &mut tapes)
+        .unwrap();
+    let bass_hits = borrowed
+        .strikes
+        .iter()
+        .filter(|s| s.chair == chair::BASS)
+        .count();
+    assert!(
+        bass_hits <= borrowed.sheet.bars() as usize * 2,
+        "borrowed organ pedal should hold whole bars, got {bass_hits} hits in {} bars",
+        borrowed.sheet.bars()
+    );
+}
