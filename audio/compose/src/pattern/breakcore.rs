@@ -33,16 +33,13 @@ mod world;
 pub use world::World;
 use world::{Rewrite, Writer};
 
-use crate::pattern::draw::{Group, Key, Takes};
+use crate::pattern::draw::{Draw, Key};
 use crate::pattern::form::{Line, Placed, Section, sections};
 use crate::pattern::lane::{self, Cue, Gesture};
 use crate::pattern::lower;
 use crate::pattern::score::{
     Bpm, Chain, Chart, Cuts, Desk, Edit, Fit, Glide, Mark, Out, Pads, Pitch, Play, Score,
     Section as Marked, Sounding, Strip, Swelled, Take, Tape, Vel, Voice, Voiced,
-};
-use crate::pattern::settings::{
-    self, Kind as Field, Length, Settings, Spec, Unit, Value, choice, number, unit,
 };
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use act::{Act, Again, Bounds, Each};
@@ -52,46 +49,10 @@ use synth::instruments::node::band::Band;
 use synth::instruments::node::kit::{self, Drum, Kit, KitPreset, Stroke};
 use synth::instruments::node::{Boom, Gabber, Riser, Sweep, Tone, gabber, pad, riser};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum BcGroup {
-    /// The drummers' performances and how they went to tape, and which
-    /// leads.
-    Breaks,
-    /// What the song is a song of: its tempo band, band, breaks, form
-    /// and sound together.
-    World,
-    /// The key, the mode and the theme the breaks attack.
-    Contrast,
-    /// The chops cut from the takes, the editor's hand and moves.
-    Edits,
-    /// The tempo, the opening and the sections, the set-ups, the low end's
-    /// shape.
-    Form,
-}
-
-impl Group for BcGroup {
-    const ALL: &'static [BcGroup] = &[
-        BcGroup::World,
-        BcGroup::Breaks,
-        BcGroup::Contrast,
-        BcGroup::Form,
-        BcGroup::Edits,
-    ];
-    fn name(self) -> &'static str {
-        match self {
-            BcGroup::Breaks => "breaks",
-            BcGroup::World => "world",
-            BcGroup::Contrast => "contrast",
-            BcGroup::Edits => "edits",
-            BcGroup::Form => "form",
-        }
-    }
-}
-
 crate::pattern::draw::decisions! {
-    pub enum D (BcGroup) {
-        World => { World => "world" },
-        Breaks => {
+    pub enum D {
+        "world" => { World => "world" },
+        "breaks" => {
             TakeTempo => "take tempo", Swing => "swing", Kit => "kit", Tune => "tune",
             Ghosts => "ghosts", GhostKept => "ghost kept", GhostAdded => "ghost added",
             ExtraKick => "extra kick", ExtraKickAt => "extra kick at", ExtraKickBar => "extra kick bar",
@@ -99,7 +60,7 @@ crate::pattern::draw::decisions! {
             Drive => "drive", Wear => "wear", Lead => "lead", Other => "other", Third => "third",
             Habit => "habit", Body => "body",
         },
-        Contrast => {
+        "contrast" => {
             Key => "key", Scale => "scale", Fours => "fours", Twos => "twos", Cell => "cell",
             Melody => "melody", Plan => "plan", Home => "home", Swell => "swell", Close => "close",
             LeadVoice => "lead voice", Order => "order", Every => "every", Accents => "accents",
@@ -107,7 +68,7 @@ crate::pattern::draw::decisions! {
             Comp => "comp", Counter => "counter", Bell => "bell", BassCell => "bass cell",
             BassAway => "bass away",
         },
-        Edits => {
+        "edits" => {
             Origin => "origin", Ops => "ops", Motif => "motif", Op => "op", Swap => "swap",
             Put => "put", PutWhat => "put what", Double => "double", Borrow => "borrow",
             BorrowFrom => "borrow from", Source => "source", OwnFill => "own fill", Shape => "shape",
@@ -116,194 +77,17 @@ crate::pattern::draw::decisions! {
             Mask => "mask", Power => "power", Answer => "answer", Handover => "handover",
             Way => "way", Stab => "stab", Quiet => "quiet",
         },
-        Form => {
+        "form" => {
             Tempo => "tempo", Opening => "opening", Tease => "tease", KickSound => "kick sound",
             KickMode => "kick mode", KickEnding => "kick ending", KickClose => "kick close",
             Finale => "finale", Form => "form", Ending => "ending", Length => "length",
-            More => "more", Odd => "odd", FalseEnds => "false ends", Recast => "recast",
+            More => "more", Odd => "odd", Recast => "recast",
             Bars => "bars",
             Fights => "fights", Builds => "builds", Hooks => "hooks", Treat => "treat",
             BassLine => "bass line",
         },
     }
 }
-
-/// Which break leads the song (the other has the switch).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lead {
-    /// As the song's world draws its breaks.
-    Drawn,
-    Amen,
-    Machine,
-    Doom,
-    Trap,
-    HalfTime,
-    Noise,
-    Gravity,
-    Stomp,
-}
-
-const LEADS: [Lead; 9] = [
-    Lead::Drawn,
-    Lead::Amen,
-    Lead::Machine,
-    Lead::Doom,
-    Lead::Trap,
-    Lead::HalfTime,
-    Lead::Noise,
-    Lead::Gravity,
-    Lead::Stomp,
-];
-
-impl Lead {
-    fn family(self) -> Option<Family> {
-        match self {
-            Lead::Drawn => None,
-            Lead::Amen => Some(Family::Amen),
-            Lead::Machine => Some(Family::Machine),
-            Lead::Doom => Some(Family::Doom),
-            Lead::Trap => Some(Family::Trap),
-            Lead::HalfTime => Some(Family::HalfTime),
-            Lead::Noise => Some(Family::Noise),
-            Lead::Gravity => Some(Family::Gravity),
-            Lead::Stomp => Some(Family::Stomp),
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct BcSettings {
-    /// How far the editor goes: more moves, longer stutters, faster rolls.
-    pub mayhem: Unit,
-    /// How many moves a bar.
-    pub density: Unit,
-    /// Which break leads.
-    pub lead: Lead,
-    /// Which world the song is of (none: as drawn).
-    pub world: Option<World>,
-    /// The song with the newest mechanism (true), or before it: the
-    /// owner's A/B of one change at a time, as many gestures either way.
-    /// (Now: the edit cells; before them, their bars drawn fresh.)
-    pub newest: bool,
-    /// How long the song is asked to be.
-    pub length: Length,
-}
-
-impl Default for BcSettings {
-    fn default() -> BcSettings {
-        BcSettings {
-            mayhem: Unit::half(),
-            density: Unit::half(),
-            lead: Lead::Drawn,
-            world: None,
-            newest: true,
-            length: Length::default(),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BcField {
-    Mayhem,
-    Density,
-    Lead,
-    World,
-    Relate,
-    Length,
-}
-
-impl Settings for BcSettings {
-    type Field = BcField;
-    const FIELDS: &'static [(BcField, Spec)] = &[
-        (
-            BcField::Mayhem,
-            unit(
-                "breakcore.mayhem",
-                "edits",
-                "how far the editor goes: more moves, longer stutters, faster rolls",
-            ),
-        ),
-        (
-            BcField::Density,
-            unit("breakcore.density", "edits", "how many moves a bar"),
-        ),
-        (
-            BcField::Lead,
-            Spec {
-                path: "breakcore.lead",
-                group: "breaks",
-                says: "which break leads the song (the other has the switch)",
-                kind: Field::Choice {
-                    names: &[
-                        "drawn",
-                        "amen",
-                        "machine",
-                        "doom",
-                        "trap",
-                        "half time",
-                        "noise",
-                        "gravity",
-                        "stomp",
-                    ],
-                },
-            },
-        ),
-        (
-            BcField::World,
-            Spec {
-                path: "breakcore.world",
-                group: "contrast",
-                says: "the world the song is of: its tempo, band, breaks, form and sound together",
-                kind: Field::Choice {
-                    names: World::NAMES,
-                },
-            },
-        ),
-        (
-            BcField::Relate,
-            Spec {
-                path: "breakcore.relate",
-                group: "edits",
-                says: "the song as it is, or before the newest mechanism (now: the edit cells with their bars beside thinned, the nest and falling fragments)",
-                kind: Field::Choice {
-                    names: &["after", "before"],
-                },
-            },
-        ),
-        (BcField::Length, settings::length("breakcore.length")),
-    ];
-    fn get(&self, f: BcField) -> Value {
-        match f {
-            BcField::Mayhem => Value::Number(self.mayhem.get()),
-            BcField::Density => Value::Number(self.density.get()),
-            BcField::Lead => Value::Choice(LEADS.iter().position(|l| *l == self.lead).unwrap_or(0)),
-            BcField::World => Value::Choice(self.world.map_or(0, |w| w as usize + 1)),
-            BcField::Relate => Value::Choice(usize::from(!self.newest)),
-            BcField::Length => Value::Number(self.length.seconds()),
-        }
-    }
-    fn set(&mut self, f: BcField, v: Value) -> Result<(), Refused> {
-        match f {
-            BcField::Mayhem => self.mayhem = number(v)?,
-            BcField::Density => self.density = number(v)?,
-            BcField::Lead => self.lead = choice(v, &LEADS)?,
-            BcField::World => {
-                self.world = match v {
-                    Value::Choice(0) => None,
-                    Value::Choice(i) => {
-                        Some(choice(Value::Choice(i.saturating_sub(1)), &World::ALL)?)
-                    }
-                    Value::Number(_) => return refuse("expected a world"),
-                }
-            }
-            BcField::Relate => self.newest = choice(v, &[true, false])?,
-            BcField::Length => self.length = settings::seconds(v)?,
-        }
-        Ok(())
-    }
-}
-
-// ---- The breaks, as the drummers play them --------------------------------
 
 /// A bar of a break as the record has it, by sixteenth: kicks and snares
 /// accented, snares struck lightly, ghosts, claps, hats, open hats, the
@@ -660,7 +444,7 @@ impl Key for Fill {
 /// One performance of a break: the record's bars as this drummer plays
 /// them, or the groove he writes; maybe a crash on its first beat, each
 /// stroke a little louder or softer than written.
-fn perform(t: &Takes<BcGroup>, f: Family) -> Result<Vec<Hit>, Refused> {
+fn perform(t: &Draw, f: Family) -> Result<Vec<Hit>, Refused> {
     let salt = f.salt();
     let mut hits = match f.written() {
         Some(w) => grooves::write(t, w, salt)?,
@@ -685,7 +469,7 @@ fn perform(t: &Takes<BcGroup>, f: Family) -> Result<Vec<Hit>, Refused> {
 /// A record's bars as this drummer plays them: his ghosts (kept or left
 /// out, a few of his own), maybe a kick pushed, the fill that ends the
 /// take.
-fn copied(t: &Takes<BcGroup>, f: Family, salt: i64) -> Result<Vec<Hit>, Refused> {
+fn copied(t: &Draw, f: Family, salt: i64) -> Result<Vec<Hit>, Refused> {
     let mut hits: Vec<Hit> = Vec::new();
     for (b, bar) in (0i64..).zip(f.table().iter()) {
         let mut put = |steps: &[i64], piece: Drum, loud: f64| {
@@ -813,7 +597,7 @@ fn labels(hits: &[Hit], steps: i64) -> Vec<Option<Mark>> {
 /// loud one. With the loudest put at the head and the softer after it,
 /// the strokes still landed worse than the page's.)
 fn embodied(
-    t: &Takes<BcGroup>,
+    t: &Draw,
     f: Family,
     hits: &[Hit],
     (bpm, swing): (u32, i64),
@@ -895,7 +679,7 @@ fn embodied(
 /// chain, with what each stroke is; and the strokes heard, and what the
 /// body did.
 fn take(
-    t: &Takes<BcGroup>,
+    t: &Draw,
     (f, world): (Family, World),
     hits: &[Hit],
     song_bpm: u32,
@@ -1039,7 +823,7 @@ struct Break {
     body: String,
 }
 
-fn performed(t: &Takes<BcGroup>, f: Family, world: World, song_bpm: u32) -> Result<Break, Refused> {
+fn performed(t: &Draw, f: Family, world: World, song_bpm: u32) -> Result<Break, Refused> {
     let hits = perform(t, f)?;
     let (take, fit, heard, body) = take(t, (f, world), &hits, song_bpm)?;
     // (A slice is what was played on it, not what was written and left
@@ -1116,7 +900,7 @@ impl Key for Mark {
 /// What a chop is cut from: the take's labels and bars, the bar it starts
 /// on.
 struct Cutter<'a> {
-    t: &'a Takes<BcGroup>,
+    t: &'a Draw,
     labels: &'a [Option<Mark>],
     bars: usize,
     origin: usize,
@@ -1308,7 +1092,7 @@ impl Cutter<'_> {
 /// A chop of a break from one of its bars (never `not`): the call with
 /// two or three things done to it, the answer with two more, the third
 /// with one, the endings.
-fn chop(t: &Takes<BcGroup>, b: &Break, salt: i64, not: Option<usize>) -> Result<Chop, Refused> {
+fn chop(t: &Draw, b: &Break, salt: i64, not: Option<usize>) -> Result<Chop, Refused> {
     let n = b.family.length();
     let bars: Vec<(usize, u32)> = (0..n)
         .filter(|x| Some(*x) != not || n == 1)
@@ -1362,7 +1146,7 @@ fn chop(t: &Takes<BcGroup>, b: &Break, salt: i64, not: Option<usize>) -> Result<
 /// `again`): the same chop with one thing more done to its call, its
 /// answer and its third (two from its second return), what is done
 /// turning from return to return, its call never the same as before.
-fn again(t: &Takes<BcGroup>, b: &Break, chop: &Chop, nth: u32) -> Result<Chop, Refused> {
+fn again(t: &Draw, b: &Break, chop: &Chop, nth: u32) -> Result<Chop, Refused> {
     use Op::*;
     let ways = [
         [Swap, Swap, Push],
@@ -1652,7 +1436,7 @@ fn w(x: f64) -> u32 {
 /// The song's hand: how much its editor likes each kind of move, as its
 /// world leans, every kind leaned on or away from, and three all but never
 /// made.
-fn hand(t: &Takes<BcGroup>, world: World) -> Result<Vec<(Kind, u32)>, Refused> {
+fn hand(t: &Draw, world: World) -> Result<Vec<(Kind, u32)>, Refused> {
     let base = [
         3.0, 3.0, 1.5, 1.2, 1.2, 0.8, 1.0, 0.7, 0.9, 0.8, 0.8, 0.9, 0.9, 1.0,
     ];
@@ -2019,7 +1803,7 @@ struct Cells {
 
 impl Cells {
     /// Its cells and its order of developments.
-    fn draw(t: &Takes<BcGroup>, editor: &Editor) -> Result<Cells, Refused> {
+    fn draw(t: &Draw, editor: &Editor) -> Result<Cells, Refused> {
         let n = *t.pick(D::Motif, 0, &[(1usize, 1), (2, 1)])?;
         let mut cells = Vec::new();
         for c in 0..n as i64 {
@@ -2086,7 +1870,7 @@ impl Cells {
 
 /// What a bar's moves are drawn from.
 struct Editor<'a> {
-    t: &'a Takes<BcGroup>,
+    t: &'a Draw,
     hand: &'a [(Kind, u32)],
     mayhem: f64,
     density: f64,
@@ -2515,7 +2299,7 @@ fn ways(here: Sec, next: Sec) -> &'static [Way] {
 /// The moves of a handover's bar (none for the rush and the fill, which
 /// are bars of their own); its numbers drawn at `at`.
 fn handover(
-    t: &Takes<BcGroup>,
+    t: &Draw,
     way: Way,
     hard: bool,
     (at, r): (i64, u32),
@@ -3109,7 +2893,7 @@ type RiffNote = (u32, u32, i32, bool, bool);
 /// by two drawn ways (the seventh below, the step above, the third, the
 /// fourth, the fifth below), walking back to it in its turnaround, its
 /// strong notes on the half bars, sliding where it leaves.
-fn bass_riff(t: &Takes<BcGroup>) -> Result<Vec<RiffNote>, Refused> {
+fn bass_riff(t: &Draw) -> Result<Vec<RiffNote>, Refused> {
     const CELLS: [&str; 6] = [
         "x..x----x.x.--x.x..x----x.--x.x.",
         "x.x.----x..x--x.x.x.--x.x.--x.x.",
@@ -3389,12 +3173,7 @@ fn here(world: World, k: i64) -> i64 {
 ///
 /// The rows draw at `from` on: a cycle put in later draws at places of its
 /// own, whatever the song already holds.
-fn vary(
-    t: &Takes<BcGroup>,
-    world: World,
-    rows: &mut [(Sec, i64)],
-    from: i64,
-) -> Result<(), Refused> {
+fn vary(t: &Draw, world: World, rows: &mut [(Sec, i64)], from: i64) -> Result<(), Refused> {
     let hard = |s: Sec| s.heat().is_some();
     let mut seen: Vec<Sec> = Vec::new();
     for (k, row) in (from..).zip(rows.iter_mut()) {
@@ -3436,24 +3215,9 @@ fn vary(
 /// draw is the world's own ([`here`]); every section's bars are drawn
 /// ([`vary`]); a song too short is given more before its finale
 /// ([`MORE`]), never a longer finale.
-fn form(
-    t: &Takes<BcGroup>,
-    world: World,
-    bpm: u32,
-    mayhem: f64,
-    length: Length,
-) -> Result<(&'static str, Rows, Option<u32>), Refused> {
+fn form(t: &Draw, world: World, bpm: u32) -> Result<(&'static str, Rows, Option<u32>), Refused> {
     let total = |rows: &[(Sec, i64)]| rows.iter().map(|r| r.1).sum::<i64>();
-    // (Every length the form is held to is written for the usual song, and
-    // is as many times it as the song asked for is. They are written as
-    // of a 200 s song whose forms come out round 170: the usual length.)
-    let times = length.of_usual();
-    let bars_of = |seconds: f64| (seconds * times * f64::from(bpm) / 240.0) as i64;
-    // (A short song's sections may be halved down to four bars to fit it;
-    // a long one may have as many more builds, teases and breakdowns.)
-    let short = times < 1.0;
-    let least = if short { 8 } else { 16 };
-    let more_of = (times.ceil() as i32).max(1);
+    let bars_of = |seconds: f64| (seconds * f64::from(bpm) / 240.0) as i64;
     let hard = |s: Sec| s.heat().is_some();
     let opening = *t.pick(D::Opening, 0, world.spec().openings)?;
     // (The `j`th thing put in: one the song has not had, while there is
@@ -3501,7 +3265,7 @@ fn form(
         as_played(&mut rows);
         let extra = i64::from(t.chance(D::Finale, here(world, 0), 0.3));
         let mut put = 0;
-        for j in 0..8 * i64::from(more_of) {
+        for j in 0..8 {
             let enough = total(&rows) > bars_of(156.0);
             if enough && put >= extra {
                 break;
@@ -3544,7 +3308,7 @@ fn form(
         // is halved.)
         while total(&rows) + 4 > bars_of(238.0) {
             let long = (rows.iter_mut().skip(1))
-                .filter(|r| r.1 >= least.min(12) && r.0 != Sec::Finale)
+                .filter(|r| r.1 >= 12 && r.0 != Sec::Finale)
                 .last();
             let Some(long) = long else {
                 break;
@@ -3554,24 +3318,10 @@ fn form(
         return Ok((world.spec().norm_name, rows, None));
     };
     let mut rows: Vec<(Sec, i64)> = table.to_vec();
-    // A song that distrusts endings gets one more of them; a tame one
-    // loses its false end, more often than not.
-    if mayhem > 0.6
-        && t.chance(D::FalseEnds, 0, mayhem - 0.3)
-        && !rows.iter().any(|r| r.0 == Sec::FalseEnd)
-    {
-        let at = (rows.iter())
-            .rposition(|r| r.0 == Sec::Finale)
-            .unwrap_or(rows.len());
-        rows.insert(at, (Sec::FalseEnd, 2));
-    }
-    if mayhem < 0.4 && t.chance(D::FalseEnds, 1, 0.6) {
-        rows.retain(|r| r.0 != Sec::FalseEnd);
-    }
     // (Its length drawn from 165 to 235 s: the old app's reached 285, the
     // song law's ceiling is 245.)
     let want = bars_of(t.range(D::Length, here(world, 0), 165.0, 235.0));
-    for j in 0..6 * i64::from(more_of) {
+    for j in 0..6 {
         if total(&rows) + 20 >= want {
             break;
         }
@@ -3589,16 +3339,6 @@ fn form(
         };
         long.1 /= 2;
     }
-    // (A song asked shorter than its archetype is loses what stands last
-    // before its finale and what leads into it, a section at a time: it
-    // keeps how it opens, its first hard section and its ending.)
-    while short && total(&rows) > want + 8 {
-        let at = before_finale(&rows);
-        if at <= 3 {
-            break;
-        }
-        rows.remove(at - 1);
-    }
     // What is left out: a build that leads nowhere hard, more than two
     // builds, more than two teases or three breakdowns, a rise with no
     // hole after it or a hole with no rise before, a section after one of
@@ -3611,15 +3351,15 @@ fn form(
         let over = match row.0 {
             Sec::Build => {
                 builds += 1;
-                builds > 2 * more_of || !next.is_some_and(hard)
+                builds > 2 || !next.is_some_and(hard)
             }
             Sec::Tease => {
                 teases += 1;
-                teases > 2 * more_of
+                teases > 2
             }
             Sec::Breakdown => {
                 breakdowns += 1;
-                breakdowns > 3 * more_of
+                breakdowns > 3
             }
             Sec::Rise => next != Some(Sec::Hole),
             Sec::Hole => kept.last().map(|r| r.0) != Some(Sec::Rise),
@@ -3663,7 +3403,7 @@ fn form(
     }
     while total(&kept) + 4 > bars_of(238.0) {
         let long = (kept.iter_mut().skip(1))
-            .filter(|r| r.1 >= least && r.0 != Sec::Finale)
+            .filter(|r| r.1 >= 16 && r.0 != Sec::Finale)
             .last();
         let Some(long) = long else {
             break;
@@ -3710,17 +3450,11 @@ fn form(
     Ok((name, kept, cut))
 }
 
-fn plan(
-    t: &Takes<BcGroup>,
-    h: &Harmony,
-    world: World,
-    mayhem: f64,
-    length: Length,
-) -> Result<Plan, Refused> {
+fn plan(t: &Draw, h: &Harmony, world: World) -> Result<Plan, Refused> {
     let (lo, hi) = world.spec().tempo;
     let bpm = (lo + (t.unit(D::Tempo, 0) * f64::from(hi - lo + 1)).floor() as u32).min(hi);
     let tease = *t.pick(D::Tease, 0, &[(Tease::Filtered, 1), (Tease::Half, 1)])?;
-    let (form_name, rows, cut) = form(t, world, bpm, mayhem, length)?;
+    let (form_name, rows, cut) = form(t, world, bpm)?;
     // (No hard section runs past 24 bars as one: a longer one is two, the
     // second a return of the first, which comes back changed.)
     let mut rows: Rows = (rows.into_iter())
@@ -3913,7 +3647,7 @@ fn span_of(at: Q, m: &Mv) -> Result<Span, Refused> {
 
 /// What the low end is written from.
 struct Low<'a> {
-    t: &'a Takes<BcGroup>,
+    t: &'a Draw,
     p: &'a Plan,
     h: &'a Harmony,
 }
@@ -4138,7 +3872,7 @@ impl Low<'_> {
 /// some an octave up), nothing between, and nothing where a move stops the
 /// band.
 fn stabs(
-    t: &Takes<BcGroup>,
+    t: &Draw,
     (ground, labels, on): (&Bar, &[Option<Mark>], &[Mark]),
     (i, bar): (i64, i64),
     moves: &[Mv],
@@ -4430,10 +4164,9 @@ impl Parts {
 /// published; the form; the hook cut from the theme; and the kick, the sub,
 /// the pad and the riser on the harmony and the arrivals, answering the
 /// moves.
-pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>, Refused> {
-    use BcGroup::{Breaks, Contrast, Edits, Form};
-    let whole = BcGroup::World;
-    let world = match set.world {
+pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
+    let t = &Draw(seed);
+    let world = match world {
         Some(w) => w,
         None => *t.pick(D::World, 0, &World::ALL.map(|w| (w, 1)))?,
     };
@@ -4446,19 +4179,12 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         Writer::Band(band) => (contrast::harmony(t, band)?, None),
         Writer::Wall { harmony, .. } => (harmony(t)?, None),
         Writer::Thall => {
-            let takes = Takes::of(seed::mix(t.seed, u64::from(t.take(Contrast))));
-            let riff = crate::pattern::thall::published(
-                &takes,
-                &crate::pattern::thall::ThallSettings::default(),
-            )?;
+            let riff = crate::pattern::thall::published(seed::mix(seed, 0))?;
             (contrast::drone(riff.key), Some(riff))
         }
     };
-    let mut p = plan(t, &h, world, set.mayhem.get(), set.length)?;
-    let lf = match set.lead.family() {
-        Some(f) => f,
-        None => *t.pick(D::Lead, 0, spec.leads)?,
-    };
+    let mut p = plan(t, &h, world)?;
+    let lf = *t.pick(D::Lead, 0, spec.leads)?;
     let others: Vec<(Family, u32)> = (spec.others.iter())
         .copied()
         .filter(|x| x.0 != lf)
@@ -4582,8 +4308,8 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     let editor = Editor {
         t,
         hand: &hand,
-        mayhem: set.mayhem.get(),
-        density: set.density.get(),
+        mayhem: 0.5,
+        density: 0.5,
         bounds: Bounds::at(f64::from(p.bpm)),
     };
 
@@ -4591,12 +4317,12 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // The song's nest, or none, dealt by a Weyl walk over the seeds (the
     // panel's deal: drawn at random, one nest clumped into five songs of
     // forty): each drawable form in about seven songs of a hundred, four
-    // in ten or more with none. A redraw of the edits deals again.
+    // in ten or more with none.
     let nest: Option<Nest> = {
         let bpm = f64::from(p.bpm);
         let able: Vec<Nest> = NESTS.into_iter().filter(|n| n.act(bpm).is_some()).collect();
         let phi = 0.618_033_988_749_894_9;
-        let walk = t.seed as f64 * phi + f64::from(t.take(BcGroup::Edits)) * phi * phi;
+        let walk = t.0 as f64 * phi;
         let x = walk.fract();
         let each = 0.07;
         match x < (each * able.len() as f64).min(0.6) {
@@ -4615,8 +4341,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // (a walk of the plastic ratio dealt it to every fourth seed).
     let falls: Option<usize> = {
         let phi = 0.618_033_988_749_894_9;
-        let walk =
-            (t.seed as f64 * phi + f64::from(t.take(BcGroup::Edits)) * phi * phi + 0.63).fract();
+        let walk = (t.0 as f64 * phi + 0.63).fract();
         let sixteen: Vec<usize> = (p.secs.iter().enumerate())
             .filter(|(k, s)| {
                 matches!(s.kind, Sec::Drop | Sec::Switch | Sec::Assault)
@@ -4625,7 +4350,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             })
             .map(|(k, _)| k)
             .collect();
-        match walk < 0.2 && set.newest {
+        match walk < 0.2 {
             true => sixteen.get(1).or(sixteen.first()).copied(),
             false => None,
         }
@@ -4862,11 +4587,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         left.retain(|x| x.0 != r);
         order.push(r);
     }
-    // (With the newest mechanism, a statement of the theme is heard as it
-    // was written twice, then turned by one of the cells' operations more
-    // each time, in their order: fragment, retrograde, displace, and the
-    // octave stem for a sequence. Before it, each return recast another
-    // way, round.)
+    // The theme is stated twice before the cells' operations turn it.
     let mut nth = 0usize;
     let mut turns: Vec<(Turn, usize)> = Vec::new();
     // (How each kind of section has stated the theme so far: a return is
@@ -4901,28 +4622,15 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                     0
                 },
             };
-            let r = match (set.newest, nth) {
-                // (The finale states it as it was written, the octave
-                // over it where it has one: the return home, after its
-                // developments.)
-                (true, _) if s.kind == Sec::Finale => {
-                    turns.push((Turn::default(), 0));
+            let r = if s.kind == Sec::Finale {
+                turns.push((Turn::default(), 0));
+                Recast::Octaves
+            } else {
+                turns.push((turn, devs));
+                if ops.contains(&CellOp::Sequence) {
                     Recast::Octaves
-                }
-                (true, _) => {
-                    turns.push((turn, devs));
-                    match ops.contains(&CellOp::Sequence) {
-                        true => Recast::Octaves,
-                        false => Recast::Plain,
-                    }
-                }
-                (false, 1) => {
-                    turns.push((Turn::default(), 0));
+                } else {
                     Recast::Plain
-                }
-                (false, n) => {
-                    turns.push((Turn::default(), 0));
-                    order.get((n - 2) % 4).copied().unwrap_or(Recast::Plain)
                 }
             };
             // (Thinned to the lead and a pad it has not, the band would go,
@@ -4985,8 +4693,8 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                 .take(k)
                 .filter(|x| **x == BassLine::Riff)
                 .count();
-            let devs = match (*l, set.newest) {
-                (BassLine::Riff, true) => heard.saturating_sub(1).min(cells.order.len()),
+            let devs = match *l {
+                BassLine::Riff => heard.saturating_sub(1).min(cells.order.len()),
                 _ => 0,
             };
             let developed =
@@ -5135,14 +4843,10 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             }
             let quiet = match (s.kind, last) {
                 (_, true) => None,
-                (Sec::Mislead, _)
-                    if n >= 12 && i == 5 && t.chance(D::Quiet, bar, 0.6 * set.mayhem.get()) =>
-                {
+                (Sec::Mislead, _) if n >= 12 && i == 5 && t.chance(D::Quiet, bar, 0.3) => {
                     Some(QuietMove::Burst(0))
                 }
-                (Sec::Breakdown, _)
-                    if i % 2 == 1 && t.chance(D::Quiet, bar, 0.1 + 0.4 * set.mayhem.get()) =>
-                {
+                (Sec::Breakdown, _) if i % 2 == 1 && t.chance(D::Quiet, bar, 0.3) => {
                     Some(*t.pick(
                         D::Quiet,
                         bar + 1,
@@ -5331,8 +5035,8 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                         _ if i < clean || cadence => Vec::new(),
                         // (A nest is one gesture and its bar is its own;
                         // before it, the bar holds one move drawn fresh.)
-                        _ if i == 7 && n > 8 && nest_at.is_some() => match (nest_at, set.newest) {
-                            (Some((x, a, r)), true) => {
+                        _ if i == 7 && n > 8 && nest_at.is_some() => match nest_at {
+                            Some((x, a, r)) => {
                                 // (A staircase come round again reads its
                                 // material two slices further on each time.)
                                 let on = match x {
@@ -5371,14 +5075,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                         // already the panel's 1.5 to 2: thinned to 0.8,
                         // metal's returns, carried by its edits, read 0.73
                         // where they read 0.45.)
-                        // (Before them, as many moves drawn fresh: the same
-                        // number of gestures, unrelated.)
                         _ => match cells.at(i) {
-                            Some((moves, _)) if !set.newest => {
-                                let mut fresh = editor.bar(0.8, 2, bar, &before)?;
-                                fresh.truncate(moves.len());
-                                fresh
-                            }
                             Some((moves, devs)) => {
                                 cell_said.push(format!(
                                     "{} bar {}: {}",
@@ -5397,7 +5094,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                             // (The bars either side of a cell's carry one
                             // move at most, so the cell stands out from them:
                             // relation reads where it replaces busyness.)
-                            None if cells.beside(i) && set.newest => {
+                            None if cells.beside(i) => {
                                 let mut one = editor.bar(heat, i, bar, &before)?;
                                 one.truncate(1);
                                 one
@@ -5406,12 +5103,10 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                         },
                     };
                     // (A roll into a pitch lands on the bar's bass note.)
-                    let moves: Vec<Mv> = match set.newest {
-                        true => (moves.into_iter())
-                            .map(|m| tuned(m, p.root(&h, bar), bounds))
-                            .collect(),
-                        false => moves,
-                    };
+                    let moves: Vec<Mv> = moves
+                        .into_iter()
+                        .map(|m| tuned(m, p.root(&h, bar), bounds))
+                        .collect();
                     let mut plays = Vec::new();
                     // (Its moves come round again with the section.)
                     let again = round
@@ -6197,7 +5892,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             level,
         },
     };
-    let mut score = Score::new(chart, &[whole, Form, Contrast, Edits]);
+    let mut score = Score::new(chart);
     let crushed = if w.crush.is_empty() {
         None
     } else {
@@ -6300,7 +5995,6 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     let mut publish_deck = |name, take, phrases, fit, level, lp, hp| -> Result<(), Refused> {
         score.tape(
             name,
-            &[whole, Breaks, Contrast, Edits, Form],
             // (A break's plays are kept inside their slices: chopped, a
             // play read on into the next drum on the reel, a click after
             // the sixteenth, and a swung slice struck the next drum early.)
@@ -6386,20 +6080,41 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             })
         })
     };
-    let theme_groups = &[whole, Contrast, Edits, Form];
-    let all_groups = &[whole, Breaks, Contrast, Edits, Form];
     // (The lead's octave 4 dB under it; the pad at the band's level.)
-    for (name, groups, take, phrases, level, lp) in [
-        ("theme lead", &theme_groups[..], lead_take, w.theme_lead, levels.lead + theme.lift, Line::new()),
-        ("theme band", &theme_groups[..], band_take, w.theme_band, levels.band, Line::new()),
-        ("theme octave", &theme_groups[..], octave_take, w.theme_octave, levels.lead - 4.0 + theme.lift, Line::new()),
-        ("theme pad", &theme_groups[..], pad_take, w.theme_pad, levels.band, Line::new()),
-        ("hook", &all_groups[..], hook_take, w.hook, levels.hook, w.hook_lp),
+    for (name, take, phrases, level, lp) in [
+        (
+            "theme lead",
+            lead_take,
+            w.theme_lead,
+            levels.lead + theme.lift,
+            Line::new(),
+        ),
+        (
+            "theme band",
+            band_take,
+            w.theme_band,
+            levels.band,
+            Line::new(),
+        ),
+        (
+            "theme octave",
+            octave_take,
+            w.theme_octave,
+            levels.lead - 4.0 + theme.lift,
+            Line::new(),
+        ),
+        ("theme pad", pad_take, w.theme_pad, levels.band, Line::new()),
+        ("hook", hook_take, w.hook, levels.hook, w.hook_lp),
     ] {
         score.tape(
             name,
-            groups,
-            Tape { take, fit: Fit::Record, grid: Q::sixteenths(1), phrases, inside: false },
+            Tape {
+                take,
+                fit: Fit::Record,
+                grid: Q::sixteenths(1),
+                phrases,
+                inside: false,
+            },
             played(name, level, lp),
         )?;
     }
@@ -6424,7 +6139,6 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         (w.kick.into_iter()).partition(|n| n.len < Q::sixteenths(1));
     score.cut_kick(
         "barrage",
-        &[whole, Breaks, Contrast, Edits, Form],
         Voiced {
             recipe: Gabber::new(sound),
             notes: barrage,
@@ -6435,7 +6149,6 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     )?;
     let kick = score.voiced(
         "kick",
-        &[whole, Breaks, Contrast, Edits, Form],
         Voiced {
             recipe: Gabber::new(sound),
             notes: kicks,
@@ -6448,8 +6161,6 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     )?;
     let sub = score.voiced(
         "sub",
-        // (It follows the break's kick slices where its line does.)
-        &[whole, Breaks, Contrast, Edits, Form],
         Voiced {
             recipe: Band::new(treatment.sound),
             notes: w.sub,
@@ -6471,7 +6182,6 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     score.meet(kick, sub, cure, lift)?;
     score.pads(
         "pad",
-        &[whole, Contrast, Edits, Form],
         Pads {
             setting: pad::DARK.pad,
             notes: w.pad,
@@ -6489,9 +6199,6 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     )?;
     score.voiced(
         "riser",
-        // (It falls silent through the lane's stops and cuts: it reads what
-        // makes them.)
-        &[whole, Breaks, Edits, Form],
         Voiced {
             recipe: Riser::new(riser::NOISE),
             notes: w.rise,
@@ -6522,42 +6229,29 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     if let Some(hz) = score_harmony {
         score.harmonized(hz);
     }
-    score.drew("world", format!("{world:?}"));
+    score.drew("world", spec.name.to_owned());
     score.drew("form", p.form.to_string());
-    let theme_played: Vec<String> = (p.secs.iter().zip(&recasts).zip(&fights))
-        .filter(|((s, _), fight)| {
+    let theme_played: Vec<String> = (p.secs.iter().zip(&turns).zip(&recasts))
+        .zip(&fights)
+        .filter(|(((s, _), _), fight)| {
             **fight
                 || matches!(
                     s.kind,
                     Sec::Mislead | Sec::Breakdown | Sec::Outro | Sec::Slam
                 )
         })
-        .map(|((s, r), _)| format!("{} {r:?}", s.kind.name()))
+        .map(|(((s, (_, devs)), r), _)| match devs {
+            0 => format!("{} {r:?}", s.kind.name()),
+            n => format!(
+                "{} {}",
+                s.kind.name(),
+                (cells.order.iter().take(*n))
+                    .map(|o| format!("{o:?}"))
+                    .collect::<Vec<_>>()
+                    .join("+")
+            ),
+        })
         .collect();
-    let theme_played: Vec<String> = match set.newest {
-        false => theme_played,
-        true => (p.secs.iter().zip(&turns).zip(&recasts))
-            .zip(&fights)
-            .filter(|(((s, _), _), fight)| {
-                **fight
-                    || matches!(
-                        s.kind,
-                        Sec::Mislead | Sec::Breakdown | Sec::Outro | Sec::Slam
-                    )
-            })
-            .map(|(((s, (_, devs)), r), _)| match devs {
-                0 => format!("{} {r:?}", s.kind.name()),
-                n => format!(
-                    "{} {}",
-                    s.kind.name(),
-                    (cells.order.iter().take(*n))
-                        .map(|o| format!("{o:?}"))
-                        .collect::<Vec<_>>()
-                        .join("+")
-                ),
-            })
-            .collect(),
-    };
     score.drew("theme", theme_played.join(", "));
     let bass: Vec<String> = (p.secs.iter().zip(&lines).zip(&riffs))
         .filter(|((s, _), _)| s.kind.heat().is_some())
@@ -6608,9 +6302,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             }
             // (The theme as the cells' operations turned it here, for a
             // view: each operation in words.)
-            if set.newest
-                && let Some((_, n)) = turns.get(k)
-            {
+            if let Some((_, n)) = turns.get(k) {
                 let turned = (cells.order.iter().take(*n)).map(|o| match o {
                     CellOp::Fragment => "theme: its first two bars",
                     CellOp::Retrograde => "theme: bars reversed",
@@ -6791,13 +6483,9 @@ mod tests {
         use crate::pattern::score::Part;
         for world in World::ALL {
             for seed in [1u64, 2, 3, 101, 202, 303, 529_442, 75_741, 530_080] {
-                let set = BcSettings {
-                    world: Some(world),
-                    ..BcSettings::default()
-                };
-                let s = breakcore(&Takes::of(seed), &set).unwrap();
+                let s = breakcore(seed, Some(world)).unwrap();
                 let b = Bounds::at(s.chart.bpm.get());
-                for (name, _, part) in s.parts() {
+                for (name, part) in s.parts() {
                     let Part::Tape { tape, .. } = part else {
                         continue;
                     };
@@ -6894,14 +6582,10 @@ mod tests {
     fn no_nest_is_a_stamp() {
         use std::collections::BTreeMap;
         for world in World::ALL {
-            let set = BcSettings {
-                world: Some(world),
-                ..BcSettings::default()
-            };
             let mut seen: BTreeMap<String, usize> = BTreeMap::new();
             let mut falls = 0;
             for seed in 1..=40u64 {
-                let s = breakcore(&Takes::of(seed), &set).unwrap();
+                let s = breakcore(seed, Some(world)).unwrap();
                 falls += usize::from(s.drawn().iter().any(|d| d.0 == "falls" && d.1 != "none"));
                 let nest = (s.drawn().iter())
                     .find(|d| d.0 == "nest")
@@ -6932,7 +6616,7 @@ mod tests {
     fn a_cell_is_heard_intact_twice_then_developed_one_operation_at_a_time() {
         let hand: Vec<(Kind, u32)> = KINDS.iter().map(|k| (*k, 1)).collect();
         for seed in 1..=20u64 {
-            let t = Takes::<BcGroup>::of(seed);
+            let t = Draw(seed);
             let editor = Editor {
                 t: &t,
                 hand: &hand,

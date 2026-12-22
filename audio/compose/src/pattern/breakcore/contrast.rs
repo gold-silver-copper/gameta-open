@@ -8,12 +8,11 @@
 //! ostinato on the chord's tones, a pad voice-led bar to bar, now and then
 //! a counter-line moving against the lead, and a bell on accented bars.
 
-use super::{BcGroup, D};
-use crate::pattern::draw::{Key, Takes};
+use super::D;
+use crate::pattern::draw::{Draw, Key};
 use crate::pattern::form::Placed;
 use crate::pattern::score::{Fretted, Mark, Pitch, Rigged, Sounding, Vel, Voice, Voiced};
 use crate::pattern::time::{Q, Refused, refuse};
-use dsp::{Bowing, Touch};
 use ::synth::instruments::Played;
 use ::synth::instruments::node::bowed::{self, Bow, BowedPreset, Strings};
 use ::synth::instruments::node::guitar::{self, Guitar};
@@ -24,6 +23,7 @@ use ::synth::instruments::node::{
     Choirs, Grand, Hands, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell, Tone, WaveSynth,
     band, pad,
 };
+use dsp::{Bowing, Touch};
 
 /// The modes a contrast may be in, by place: phrygian, locrian, harmonic
 /// minor, hijaz, minor, major, dorian, lydian.
@@ -497,7 +497,7 @@ fn step_chord_tone(chord: i32, mut anchor: i32, rise: i32) -> i32 {
     anchor
 }
 
-pub(super) fn harmony(t: &Takes<BcGroup>, band: &Band) -> Result<Harmony, Refused> {
+pub(super) fn harmony(t: &Draw, band: &Band) -> Result<Harmony, Refused> {
     let scale = *t.pick(D::Scale, 0, band.scales)?;
     let scale = SCALES.get(scale).copied().unwrap_or([0, 1, 3, 5, 7, 8, 10]);
     let fours: Vec<(usize, u32)> = (0..band.fours.len()).map(|i| (i, 1)).collect();
@@ -569,7 +569,7 @@ struct Note {
 /// A contour: scale steps from the bar's anchor, one for each note, shaped
 /// by one of five archetypes (stepwise lyrical, wide arpeggiated leaps,
 /// narrow brooding oscillation, descending sigh or ascending fanfare).
-fn contour(t: &Takes<BcGroup>, n: usize, salt: i64) -> Result<Vec<i32>, Refused> {
+fn contour(t: &Draw, n: usize, salt: i64) -> Result<Vec<i32>, Refused> {
     if n == 0 {
         return Ok(Vec::new());
     }
@@ -658,7 +658,7 @@ type LeadBar<'a> = (&'a [(u32, u32)], &'a [i32], i32);
 /// The lead's eight bars from contrasting motifs, shaped by one of seven
 /// phrase plans and closed one of six ways. All pitches stay strictly on
 /// degrees of `h.scale` and all notes are monophonic within `[0, 8 bars)`.
-fn lead(t: &Takes<BcGroup>, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Refused> {
+fn lead(t: &Draw, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Refused> {
     let keyed: Vec<(usize, u32)> = (0..cells.len()).map(|i| (i, 1)).collect();
     let ra_idx = *t.pick(D::Cell, 0, &keyed)?;
     let ra: Cell = cells.get(ra_idx).copied().unwrap_or(&[]);
@@ -674,12 +674,7 @@ fn lead(t: &Takes<BcGroup>, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Re
 
     // Sparse response cell (deliberate negative space for call-and-response),
     // sustained hold cell, and urgent burst cell (for fragmented motifs).
-    let sparse_pool: [Cell; 4] = [
-        &[(8, 8)],
-        &[(6, 8)],
-        &[(4, 10)],
-        &[(2, 4), (10, 6)],
-    ];
+    let sparse_pool: [Cell; 4] = [&[(8, 8)], &[(6, 8)], &[(4, 10)], &[(2, 4), (10, 6)]];
     let sparse: Cell = sparse_pool
         .get(*t.pick(D::Cell, 2, &[(0usize, 1), (1, 1), (2, 1), (3, 1)])?)
         .copied()
@@ -828,10 +823,7 @@ fn lead(t: &Takes<BcGroup>, h: &Harmony, cells: &[Cell]) -> Result<Vec<Note>, Re
             at = d;
         }
         // Optional pickup into the third bar when the second leaves room.
-        if bar == 1
-            && t.chance(D::Melody, 900, 0.5)
-            && bar_cells.iter().all(|(s, l)| s + l <= 14)
-        {
+        if bar == 1 && t.chance(D::Melody, 900, 0.5) && bar_cells.iter().all(|(s, l)| s + l <= 14) {
             let next = chord_tone(h.chord(2), at, true);
             out.push(Note {
                 bar,
@@ -1196,7 +1188,7 @@ fn sung(preset: ChoirPreset, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn
 /// The theme: the lead, the figure, the chords, the counter-line (always,
 /// or now and then), the bell, each of the world's band; what is struck on
 /// each slice is the lead's and the band's notes.
-pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Theme, Refused> {
+pub(super) fn theme(t: &Draw, h: &Harmony, band: &Band) -> Result<Theme, Refused> {
     let mut players: Vec<Box<dyn Voice>> = Vec::new();
     let mut marks: Vec<(Q, Mark)> = Vec::new();
     let mut pitched: Vec<(u32, i32)> = Vec::new();
@@ -1373,14 +1365,14 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
         // Spacious quarter-note chime ostinato with late pickup.
         _ => &[(0, 4), (4, 4), (8, 4), (12, 2), (14, 2)],
     };
-    let accents: &[u32] = match *t.pick(D::Accents, 0, &[(0u8, 1), (1, 1), (2, 1), (3, 1), (4, 1)])?
-    {
-        0 => &[0, 3, 6, 8, 11, 14],
-        1 => &[0, 4, 8, 12],
-        2 => &[2, 6, 10, 14],
-        3 => &[0, 6, 12],
-        _ => &[0, 2, 8, 10, 14],
-    };
+    let accents: &[u32] =
+        match *t.pick(D::Accents, 0, &[(0u8, 1), (1, 1), (2, 1), (3, 1), (4, 1)])? {
+            0 => &[0, 3, 6, 8, 11, 14],
+            1 => &[0, 4, 8, 12],
+            2 => &[2, 6, 10, 14],
+            3 => &[0, 6, 12],
+            _ => &[0, 2, 8, 10, 14],
+        };
     let figure = *t.pick(D::FigureVoice, 0, band.figures)?;
     let mut fig: Vec<(Q, u32, i32, f64, ())> = Vec::new();
     for bar in 0..8u32 {
@@ -1388,10 +1380,7 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
         let ladder = [c, c + 2, c + 4, c + 6, c + 7, c + 9, c + 11];
         for (k, &(step, len)) in fig_pattern.iter().enumerate() {
             let which = order.get(k % 4).copied().unwrap_or(0);
-            let d = ladder
-                .get(which + (k / 4) % 2)
-                .copied()
-                .unwrap_or(c);
+            let d = ladder.get(which + (k / 4) % 2).copied().unwrap_or(c);
             let loud = if accents.contains(&step) { 0.68 } else { 0.5 };
             fig.push((when(bar, step), len, h.pitch(d), loud, ()));
             marks.push((when(bar, step), Mark::Tone));
@@ -1436,10 +1425,12 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
         [] => None,
         pads => Some(*t.pick(D::PadVoice, 0, pads)?),
     };
-    let (lo, hi) = pad_voice.map(chord_compass).into_iter().fold(
-        chord_compass(chord_voice),
-        |(lo, hi), (l, h)| (lo.max(l), hi.min(h)),
-    );
+    let (lo, hi) = pad_voice
+        .map(chord_compass)
+        .into_iter()
+        .fold(chord_compass(chord_voice), |(lo, hi), (l, h)| {
+            (lo.max(l), hi.min(h))
+        });
     let kept = |p: i32| {
         if hi - lo < 11 {
             p
@@ -1647,7 +1638,7 @@ pub(super) fn theme(t: &Takes<BcGroup>, h: &Harmony, band: &Band) -> Result<Them
 
 /// Blackgaze's harmony: a major key, its eight bars one of three
 /// progressions of the lab's `gaze-band` kind (I vi IV V), a chord a bar.
-pub(super) fn gaze_harmony(t: &Takes<BcGroup>) -> Result<Harmony, Refused> {
+pub(super) fn gaze_harmony(t: &Draw) -> Result<Harmony, Refused> {
     let keys: Vec<(i64, u32)> = (0..12).map(|k| (k, 1)).collect();
     let key = *t.pick(D::Key, 0, &keys)? as i32;
     let ways = [
@@ -1677,7 +1668,7 @@ pub(super) fn gaze_harmony(t: &Takes<BcGroup>) -> Result<Harmony, Refused> {
 /// War metal's harmony: a phrygian or locrian key, its chords crawling a
 /// step of the mode at a time (in phrygian and locrian the step above the
 /// tonic a semitone), one of three walks; the sub and the kick follow it.
-pub(super) fn war_harmony(t: &Takes<BcGroup>) -> Result<Harmony, Refused> {
+pub(super) fn war_harmony(t: &Draw) -> Result<Harmony, Refused> {
     let keys: Vec<(i64, u32)> = (0..12).map(|k| (k, 1)).collect();
     let key = *t.pick(D::Key, 0, &keys)? as i32;
     let scale = *t.pick(D::Scale, 0, &[(0usize, 1), (1, 1)])?;

@@ -8,38 +8,24 @@
 use super::harmony::Chord;
 use super::hats::{Groove, Mode as Hats};
 use super::hook::{
-    BAR, BEAT, FLOOR, HookNote, Motif, PHRASE, STEP, Shape, Tuning, breaths, chord_at, seat,
-    shadow,
+    BAR, BEAT, FLOOR, HookNote, Motif, PHRASE, STEP, Shape, Tuning, breaths, chord_at, seat, shadow,
 };
 use super::mood::{Cast, Colour, MOODS, Mode, Mood, Step, chord};
 use super::pocket::{Pocket, Region, glide, strike_pitch};
 use crate::pattern::score::Role;
 use crate::pattern::time::{Refused, refuse};
-use synth::instruments::node::Drum;
 use seed::Rng;
+use synth::instruments::node::Drum;
 
-/// The seeds a beat is written from, each its own lock group's.
+/// The seeds for the beat's independent musical streams.
 pub(super) struct Seeds {
-    /// The song's own number, moved on by each redraw of its form: songs
-    /// next to each other take the moods, the regions and the hats in
+    /// The song's own number: neighbouring songs take moods, regions and hats in
     /// turn, so no two neighbours share all three.
     pub turn: u64,
     pub form: u64,
     pub harmony: u64,
     pub drums: u64,
     pub bass: u64,
-}
-
-/// What is asked of a beat.
-pub(super) struct Ask {
-    /// The mood and the region, or the form seed's own.
-    pub mood: Option<usize>,
-    pub region: Option<usize>,
-    pub seconds: f64,
-    /// 0..1: how busy the hats are, and how many of the pocket's slides
-    /// the 808 keeps.
-    pub rolls: f32,
-    pub slides: f32,
 }
 
 /// How much of the hook a part of the form says.
@@ -325,7 +311,12 @@ impl Rhythm<'_> {
                 strike.slide = Some((wait, span, by));
             }
             if blow.kick || blow.at == 0 {
-                self.hit(Drum::Kick, tick, if blow.at == 0 { 0.95 } else { 0.82 }, 0.0);
+                self.hit(
+                    Drum::Kick,
+                    tick,
+                    if blow.at == 0 { 0.95 } else { 0.82 },
+                    0.0,
+                );
             }
         }
     }
@@ -374,7 +365,10 @@ impl Rhythm<'_> {
                 }
                 self.hit(Drum::Clap, at + 2 * BEAT, 0.9, 0.0);
                 if full {
-                    let lean = self.grooves.get(usize::from(hook)).map_or(0, |g| g.snare_lean);
+                    let lean = self
+                        .grooves
+                        .get(usize::from(hook))
+                        .map_or(0, |g| g.snare_lean);
                     let late = u32::try_from(lean.max(0)).unwrap_or(0);
                     self.hit(Drum::Snare, at + 2 * BEAT + late, 0.66, 0.0);
                 }
@@ -389,12 +383,17 @@ fn bed_bar(chord: &Chord, at: u32, heat: f32, stabs: bool, out: &mut Vec<HookNot
     let hits: &[(u32, u32)] = if stabs { &[(0, 2), (6, 2)] } else { &[(0, 16)] };
     for (step, len) in hits {
         // (Rootless: the root is the 808's.)
-        out.extend(chord.rootless(FLOOR + 2, 4).into_iter().map(|midi| HookNote {
-            at: at + step * STEP,
-            len: len * STEP,
-            midi,
-            loud: 0.4 + 0.18 * heat,
-        }));
+        out.extend(
+            chord
+                .rootless(FLOOR + 2, 4)
+                .into_iter()
+                .map(|midi| HookNote {
+                    at: at + step * STEP,
+                    len: len * STEP,
+                    midi,
+                    loud: 0.4 + 0.18 * heat,
+                }),
+        );
     }
 }
 
@@ -445,8 +444,8 @@ fn muted(notes: &mut Vec<HookNote>, mutes: &[(u32, u32)]) {
     }
 }
 
-/// The beat of `seeds`, as `ask` asks: the same of both, the same beat.
-pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
+/// The beat written from these seeds.
+pub(super) fn compose(seeds: &Seeds) -> Result<Beat, Refused> {
     let table: &'static [Mood] = &MOODS;
     let mut shape = Rng::stream(seeds.form, 0xa1c4, 0);
     // (Six moods against five regions: thirty songs in a row before a
@@ -455,11 +454,10 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     let turn = seeds.turn;
     let mood_at = (turn % table.len().max(1) as u64) as usize;
     let region_at = (turn % Region::ALL.len() as u64) as usize;
-    let hats_at = ((2 * turn + turn / 5) % Hats::ALL.len() as u64) as usize;
-    let index = ask.mood.unwrap_or(mood_at) % table.len().max(1);
-    let region_at = ask.region.unwrap_or(region_at) % Region::ALL.len();
+    let hats_count = Hats::ALL.len() as u64;
+    let hats_at = ((2 * (turn % hats_count) + turn / 5) % hats_count) as usize;
     let (Some(mood), Some(region), Some(hats)) = (
-        table.get(index).copied(),
+        table.get(mood_at).copied(),
         Region::ALL.get(region_at).copied(),
         Hats::ALL.get(hats_at).copied(),
     ) else {
@@ -467,22 +465,20 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     };
     let (slow, fast) = region.tempo();
     let bpm = shape.range(slow, fast + 1.0).floor() as u32;
-    let mut parts = form(ask.seconds, bpm);
+    let mut parts = form(170.0, bpm);
     let bare = shape.chance(0.4);
     for part in &mut parts {
         part.bare = bare && part.place == Place::Bridge;
     }
     let total = parts.iter().map(|p| p.bars).sum::<u32>() * BAR;
 
-    let mut rng = Rng::stream(seeds.harmony, 0xa1c4, 1 + index as u64);
+    let mut rng = Rng::stream(seeds.harmony, 0xa1c4, 1 + mood_at as u64);
     let key = rng.below(12) as i32;
     let mode = rng.pick(mood.modes).copied().unwrap_or(Mode::Natural);
     let plain: &[Step] = &[(0, Colour::M9)];
     let turn = rng.pick(mood.turns).copied().unwrap_or(plain);
-    let (Some(lead), Some(reply)) = (
-        rng.pick(mood.lead).copied(),
-        rng.pick(mood.reply).copied(),
-    ) else {
+    let (Some(lead), Some(reply)) = (rng.pick(mood.lead).copied(), rng.pick(mood.reply).copied())
+    else {
         return refuse("a mood with no one to play its hook");
     };
     let hook_shape = rng.pick(mood.hooks).copied().unwrap_or(Shape::Lean);
@@ -526,14 +522,19 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
             bars: part.bars,
             heat: part.heat,
         });
-        let into_hook = parts.get(i + 1).is_some_and(|next| next.place == Place::Hook);
+        let into_hook = parts
+            .get(i + 1)
+            .is_some_and(|next| next.place == Place::Hook);
         // The breath before the drop: half a beat of nothing after a
         // bridge; after a verse, often, the drums and the 808 cut out
         // and the hook's last notes hang alone.
         if part.place == Place::Bridge {
             mutes.push((to - BEAT / 2, to));
         } else if part.place == Place::Verse && into_hook && shape.chance(0.65) {
-            let gap = shape.pick(&[BEAT, 2 * BEAT, 2 * BEAT, BAR]).copied().unwrap_or(BEAT);
+            let gap = shape
+                .pick(&[BEAT, 2 * BEAT, 2 * BEAT, BAR])
+                .copied()
+                .unwrap_or(BEAT);
             cuts.push((to - gap, to));
         }
         start_bar += part.bars;
@@ -548,7 +549,7 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
     let mut drums = Rng::stream(seeds.drums, 0xa1c4, 2);
     let mut bass = Rng::stream(seeds.bass, 0xa1c4, 3);
     let pocket = Pocket::write(region, &mut drums);
-    let busy = ask.rolls.clamp(0.0, 1.0);
+    let busy = 0.5;
     let verse = Groove::drawn(hats, bpm, &mut drums, false);
     let dense = drums.chance(0.2 + 0.7 * busy);
     let chorus = Groove::drawn(hats, bpm, &mut drums, dense);
@@ -559,7 +560,7 @@ pub(super) fn compose(seeds: &Seeds, ask: &Ask) -> Result<Beat, Refused> {
         grooves: [verse, chorus],
         bass,
         lifted,
-        slides: 0.35 + 0.65 * ask.slides.clamp(0.0, 1.0),
+        slides: 0.675,
         touch: 0.85 + 0.3 * busy,
         sub: Vec::new(),
         kit: Vec::new(),

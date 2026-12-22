@@ -16,24 +16,22 @@
 //! speed, a tempo to keep): written again, it is the same song.
 
 use crate::door::{CHAIRS, chair};
-use synth::fx::desk::{Space, Track};
-use synth::instruments::Kind as RoleKind;
-use synth::instruments::node::{
-    Band as Keys, Bow, Guitar, Key, ModelKit, Pick, Piece, PipePads, PipePedal, Strings, Tone,
-    band, bowed, levels, pad,
-};
-use crate::pattern::breakcore::{BcGroup, BcSettings};
-use crate::pattern::draw::{Group, Takes};
 use crate::pattern::form::{Line, Placed};
-use crate::pattern::lower::{Tapes, lower_seen};
+use crate::pattern::lower::{Tapes, lower_for_door};
 use crate::pattern::score::{
     Desk, Fretted, Guitars, Harmonized, Out, Pads, Part, Pitch, Score, Sounding, Strip, Swelled,
     Vel, Voiced,
 };
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::genre::{FormSpec, GenreSpec, HarmonySpec, Modulation};
-use crate::pattern::tower::{Plan as TowerPlan, Scale as TowerScale, TowerLock, catalog, compose};
+use crate::pattern::tower::{Plan as TowerPlan, Scale as TowerScale, catalog, compose};
 use seed::Rng;
+use synth::fx::desk::{Space, Track};
+use synth::instruments::Kind as RoleKind;
+use synth::instruments::node::{
+    Band as Keys, Bow, Guitar, Key, ModelKit, Pick, Piece, PipePads, PipePedal, Strings, Tone,
+    band, bowed, levels, pad,
+};
 
 pub use crate::pattern::breakcore::World;
 
@@ -349,11 +347,7 @@ impl Band {
 
     /// A song of one of the door's own composers, planned by `crate::pattern::tower`
     /// and realised by the band's five players.
-    fn own(
-        &self,
-        seed: u64,
-        asked: &Asked,
-    ) -> Result<(Score<TowerLock>, Sheet, Vec<Strike>), Refused> {
+    fn own(&self, seed: u64, asked: &Asked) -> Result<(Score, Sheet, Vec<Strike>), Refused> {
         let base = catalog_spec(self.composer);
         let (lo, hi) = self.setting.tempo.unwrap_or(base.form.tempo);
         let speed = if asked.speed.is_finite() {
@@ -421,7 +415,7 @@ impl Band {
             room_decay: Line::new(),
             level: Line::new(),
         };
-        let mut score = Score::new(plan.chart(desk), &[TowerLock::All]);
+        let mut score = Score::new(plan.chart(desk));
         let mut plays = vec![[false; CHAIRS]; plan.sections.len()];
         let mut names: [Vec<&'static str>; CHAIRS] = Default::default();
         let mut strikes = Vec::new();
@@ -641,22 +635,14 @@ fn breakcore_chair(name: &str) -> Option<usize> {
 
 /// A breakcore song: song `seed` as drawn, or (a tempo wanted) the one of
 /// the four songs from `seed` on whose tempo is nearest it.
-fn breakcore(
-    world: Option<World>,
-    seed: u64,
-    want: Option<f32>,
-) -> Result<Score<BcGroup>, Refused> {
-    let set = BcSettings {
-        world,
-        ..BcSettings::default()
-    };
-    let write = |k: u64| crate::pattern::breakcore::breakcore(&Takes::of(seed::mix(seed, k)), &set);
+fn breakcore(world: Option<World>, seed: u64, want: Option<f32>) -> Result<Score, Refused> {
+    let write = |k: u64| crate::pattern::breakcore::breakcore(seed::mix(seed, k), world);
     let Some(want) = want else {
         return write(0);
     };
     let mut best = write(0)?;
     for k in 1..4 {
-        let off = |s: &Score<BcGroup>| {
+        let off = |s: &Score| {
             let own = s.chart.bpm.get() as f32;
             (fold(want, own) / own).ln().abs()
         };
@@ -673,10 +659,10 @@ fn breakcore(
 
 /// The sheet of a score whose writer the door is not: what its chart and
 /// its harmony say.
-fn sheet_of<G: Group>(score: &Score<G>, genre: &'static str) -> Sheet {
+fn sheet_of(score: &Score, genre: &'static str) -> Sheet {
     let chart = &score.chart;
     let mut chairs: [Vec<&'static str>; CHAIRS] = Default::default();
-    for (name, _, _) in score.parts() {
+    for (name, _) in score.parts() {
         if let Some(names) = breakcore_chair(name).and_then(|c| chairs.get_mut(c)) {
             names.push(name);
         }
@@ -705,8 +691,8 @@ fn sheet_of<G: Group>(score: &Score<G>, genre: &'static str) -> Sheet {
 /// chairs `silent` left out. Its notes are `written`, or (none said) what
 /// the score's parts show of theirs: a pitch where a part's notes are
 /// pitches, and nothing of a tape's cuts.
-fn finish<G: Group>(
-    score: &Score<G>,
+fn finish(
+    score: &Score,
     sheet: Sheet,
     written: Option<Vec<Strike>>,
     chair_of: &dyn Fn(&str) -> Option<usize>,
@@ -716,7 +702,7 @@ fn finish<G: Group>(
     let mut parts = Vec::new();
     let mut muted = Vec::new();
     let mut strikes = Vec::new();
-    for (i, (name, _, p)) in score.parts().iter().enumerate() {
+    for (i, (name, p)) in score.parts().iter().enumerate() {
         let c = chair_of(name).unwrap_or(chair::PAD);
         // (A kit's groups fall 60 dB over their word, every other part 90.)
         parts.push((
@@ -761,7 +747,7 @@ fn finish<G: Group>(
     // pitch.)
     let mut strikes = written.unwrap_or(strikes);
     strikes.sort_by(|a, b| a.beat.total_cmp(&b.beat));
-    let (song, _) = lower_seen(score, &muted, true, None, tapes)?;
+    let song = lower_for_door(score, &muted, tapes)?;
     Ok(Written {
         song,
         sheet,
@@ -811,14 +797,21 @@ fn chair_role(chair: usize) -> RoleKind {
 
 /// The pitch (MIDI) of scale degree `degree`, `octave` octaves over the key's lowest (C2..B2).
 fn pitch(key: i32, scale: Scale, degree: i32, octave: i32) -> i32 {
-    let step = scale.steps.get(degree.rem_euclid(7) as usize).copied().unwrap_or(0);
+    let step = scale
+        .steps
+        .get(degree.rem_euclid(7) as usize)
+        .copied()
+        .unwrap_or(0);
     36 + key + 12 * (octave + degree.div_euclid(7)) + step
 }
 
 /// The motif's degree at sixteenth `at` of its two-bar cycle.
 fn theme_at(plan: &TowerPlan, at: i64) -> i32 {
     let q = Q::sixteenths(at.rem_euclid(32));
-    plan.motif.iter().rfind(|m| m.at <= q).map_or(0, |m| m.degree)
+    plan.motif
+        .iter()
+        .rfind(|m| m.at <= q)
+        .map_or(0, |m| m.degree)
 }
 
 /// A note a player writes: its sixteenth from the song's start, its length
@@ -1021,7 +1014,12 @@ fn write_bar(
                 let len = m.len.times(16).map_or(1, |q| q.floor().max(1));
                 if (half..half + 16).contains(&at) {
                     let len = len.min(half + 16 - at);
-                    put(at - half, len, pitch(plan.key, scale, d + m.degree, octave), 0.75);
+                    put(
+                        at - half,
+                        len,
+                        pitch(plan.key, scale, d + m.degree, octave),
+                        0.75,
+                    );
                 }
             }
         }
@@ -1049,7 +1047,7 @@ fn track(row: &str, chair: usize) -> Track {
 
 /// A part of any instrument, its notes `notes` as `hit` makes them.
 fn voiced<K: synth::song::Kind + Clone>(
-    score: &mut Score<TowerLock>,
+    score: &mut Score,
     (name, row, chair): (&'static str, &'static str, usize),
     recipe: K,
     notes: &[N],
@@ -1078,14 +1076,14 @@ where
         levels: Vec::new(),
     };
     let out = Out::Strip(Strip::plain(track(row, chair)));
-    score.voiced(name, &[TowerLock::All], v, out)?;
+    score.voiced(name, v, out)?;
     Ok(Some(row))
 }
 
 /// The part `hand` plays in chair `chair`, added to `score`; the row of the
 /// instruments' catalogue it plays on (none: it plays nothing).
 fn part(
-    score: &mut Score<TowerLock>,
+    score: &mut Score,
     name: &'static str,
     chair: usize,
     hand: Hand,
@@ -1160,7 +1158,7 @@ fn part(
                 notes: placed,
                 out: strip("guitar"),
             };
-            score.guitars(name, &[TowerLock::All], guitars)?;
+            score.guitars(name, guitars)?;
             Ok(Some("guitar"))
         }
         Hand::DarkPad | Hand::AirPad => {
@@ -1183,7 +1181,7 @@ fn part(
                 notes: placed,
                 out: strip(row),
             };
-            score.pads(name, &[TowerLock::All], pads)?;
+            score.pads(name, pads)?;
             Ok(Some(row))
         }
     }

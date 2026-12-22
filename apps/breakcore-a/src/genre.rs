@@ -1,7 +1,6 @@
 //! A song number and genre identify a written song and its visual score.
 
 use ::compose::pattern::breakcore;
-use ::compose::pattern::draw::{Group, Takes};
 use ::compose::pattern::dubstep;
 use ::compose::pattern::lane::{Cue, Gesture};
 use ::compose::pattern::lower::{self, RATE, Seen, Tapes};
@@ -36,19 +35,16 @@ macro_rules! genres {
 }
 
 genres! {
-    Breakcore: "breakcore" => |n| breakcore::breakcore(&Takes::of(n), &Default::default()),
-    Thall: "thall" => |n| thall::thall(&Takes::of(n), &Default::default()),
-    Dubstep: "dubstep" => |n| dubstep::dubstep(&Takes::of(n), &Default::default()),
-    Trap: "trap" => |n| trap::trap(&Takes::of(n), &Default::default()),
+    Breakcore: "breakcore" => |n| breakcore::breakcore(n, None),
+    Thall: "thall" => thall::thall,
+    Dubstep: "dubstep" => dubstep::dubstep,
+    Trap: "trap" => trap::trap,
     DungeonSynth: "dungeon synth" => |n| catalog_score(&catalog::DUNGEON_SYNTH, n),
     BlackMetal: "black metal" => |n| catalog_score(&catalog::BLACK_METAL, n),
     Baroque: "baroque" => |n| catalog_score(&catalog::BAROQUE, n),
 }
 
-fn catalog_score(
-    spec: &GenreSpec,
-    seed: u64,
-) -> Result<Score<::compose::pattern::tower::TowerLock>, ::compose::pattern::time::Refused> {
+fn catalog_score(spec: &GenreSpec, seed: u64) -> Result<Score, ::compose::pattern::time::Refused> {
     let band = spec.band.build_seeded(seed);
     let (mut score, _) = compose::perform(spec, &band, seed, Some(170.0))?;
     score.drew("band", band.name.to_owned());
@@ -127,10 +123,10 @@ impl std::fmt::Display for Tune {
     }
 }
 
-fn finish_written<G: Group>(
+fn finish_written(
     genre: &'static str,
     seed: u64,
-    score: &Score<G>,
+    score: &Score,
     live: bool,
     tapes: &mut Tapes,
     c: &mut std::time::Instant,
@@ -141,9 +137,8 @@ fn finish_written<G: Group>(
         t
     };
     let scored = ms(c);
-    let (song, seen) =
-        lower::lower_seen(score, &[], false, live.then_some(&crate::scope::tap), tapes)
-            .map_err(|e| e.to_string())?;
+    let (song, seen) = lower::lower_seen(score, live.then_some(&crate::scope::tap), tapes)
+        .map_err(|e| e.to_string())?;
     let lowered = ms(c);
     let sheet = Sheet::of(genre, seed, score, &seen);
     Ok(Written {
@@ -806,7 +801,7 @@ impl PartView {
 }
 
 impl Sheet {
-    fn of<G: Group>(genre: &'static str, seed: u64, score: &Score<G>, seen: &[Seen]) -> Sheet {
+    fn of(genre: &'static str, seed: u64, score: &Score, seen: &[Seen]) -> Sheet {
         let chart = &score.chart;
         let mut sections: Vec<SectionView> = chart
             .sections
@@ -826,7 +821,7 @@ impl Sheet {
         let parts: Vec<PartView> = score
             .parts()
             .iter()
-            .map(|(name, _, part)| {
+            .map(|(name, part)| {
                 let mut cells = cells(part);
                 cells.sort_by(|a, b| a.0.total_cmp(&b.0));
                 let mut notes = notes(part);
@@ -865,7 +860,7 @@ impl Sheet {
         let bpm = chart.bpm.get();
         let tapes: Vec<TapeView> = (seen.iter())
             .filter_map(|s| match score.parts().get(s.part) {
-                Some((_, _, Part::Tape { tape, .. })) => Some(TapeView::of(s, tape, bpm)),
+                Some((_, Part::Tape { tape, .. })) => Some(TapeView::of(s, tape, bpm)),
                 _ => None,
             })
             .collect();

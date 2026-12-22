@@ -4,24 +4,22 @@
 //! lowering reads these and decides nothing musical.
 //!
 //! Parts are added through the score and named by the typed handle that
-//! returns ([`PartId`]): a pump names a kit that exists. Each part says
-//! which lock groups it reads, so the locality law can hold a genre to it.
+//! returns ([`PartId`]): a pump names a kit that exists.
 
-use crate::pattern::draw::Group;
 use crate::pattern::form::{Line, Placed, Points};
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use dsp::lowend::Cure;
 use dsp::{MasterSettings, Touch};
+use std::any::Any;
+use std::fmt;
+use std::marker::PhantomData;
+use std::sync::atomic::{AtomicU64, Ordering};
 use synth::fx::desk::{Bus as Send, DriveBus, Space, Staged, Track};
 use synth::instruments::node::guitar::Guitar;
 use synth::instruments::node::kit::{Drum, KitPreset};
 use synth::instruments::node::pad;
 use synth::instruments::node::wobble::WobblePreset;
 use synth::song::{Db, Kind, Pair, Port, Semitones, SongBuilder};
-use std::any::Any;
-use std::fmt;
-use std::marker::PhantomData;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// How hard, `0..=1`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -787,18 +785,15 @@ pub struct Meet {
 /// Where each score's handles come from: a score's own number.
 static SCORES: AtomicU64 = AtomicU64::new(1);
 
-/// A part as a score holds it: its name, the lock groups it reads, what it
-/// is.
-pub type Held<G> = (&'static str, Vec<G>, Part);
+/// A part as a score holds it: its name and what it is.
+pub type Held = (&'static str, Part);
 
-/// A written song: its chart (and the lock groups it reads), its parts and
-/// its buses (each named, with the groups it reads).
+/// A written song: its chart, named parts and named buses.
 #[derive(Clone, Debug)]
-pub struct Score<G: Group> {
+pub struct Score {
     pub chart: Chart,
-    chart_reads: Vec<G>,
-    parts: Vec<Held<G>>,
-    buses: Vec<(&'static str, Vec<G>, BusDecl)>,
+    parts: Vec<Held>,
+    buses: Vec<(&'static str, BusDecl)>,
     /// The lane of edit moves its tapes make, as the band answers them.
     moves: Vec<crate::pattern::lane::Cue>,
     /// What the writer says happens where, in words (a section's handover
@@ -819,10 +814,9 @@ pub struct Score<G: Group> {
 }
 
 /// Two scores are equal where what they hold is (their numbers aside).
-impl<G: Group> PartialEq for Score<G> {
-    fn eq(&self, o: &Score<G>) -> bool {
+impl PartialEq for Score {
+    fn eq(&self, o: &Score) -> bool {
         self.chart == o.chart
-            && self.chart_reads == o.chart_reads
             && self.parts == o.parts
             && self.buses == o.buses
             && self.moves == o.moves
@@ -831,12 +825,11 @@ impl<G: Group> PartialEq for Score<G> {
     }
 }
 
-impl<G: Group> Score<G> {
-    /// A score of `chart`, which reads the groups `reads`.
-    pub fn new(chart: Chart, reads: &[G]) -> Score<G> {
+impl Score {
+    /// A score of `chart`.
+    pub fn new(chart: Chart) -> Score {
         Score {
             chart,
-            chart_reads: reads.to_vec(),
             parts: Vec::new(),
             buses: Vec::new(),
             moves: Vec::new(),
@@ -851,15 +844,15 @@ impl<G: Group> Score<G> {
 
     /// Change the players without reordering the original parts: a pump
     /// must still find its kit. New seats are named by the usual push.
-    pub(crate) fn parts_mut(&mut self) -> &mut [Held<G>] {
+    pub(crate) fn parts_mut(&mut self) -> &mut [Held] {
         &mut self.parts
     }
 
-    pub(crate) fn push<P>(&mut self, name: &'static str, reads: &[G], p: Part) -> Result<PartId<P>, Refused> {
-        if self.parts.iter().any(|(n, _, _)| *n == name) {
+    pub(crate) fn push<P>(&mut self, name: &'static str, p: Part) -> Result<PartId<P>, Refused> {
+        if self.parts.iter().any(|(n, _)| *n == name) {
             return refuse(format!("two parts named {name}"));
         }
-        self.parts.push((name, reads.to_vec(), p));
+        self.parts.push((name, p));
         Ok(PartId {
             index: self.parts.len() - 1,
             score: self.id,
@@ -868,7 +861,7 @@ impl<G: Group> Score<G> {
     }
 
     /// The part a handle names, refused where it is another score's.
-    pub fn part<P>(&self, id: PartId<P>) -> Result<&Held<G>, Refused> {
+    pub fn part<P>(&self, id: PartId<P>) -> Result<&Held, Refused> {
         if id.score != self.id {
             return refuse("a handle of another score");
         }
@@ -884,45 +877,29 @@ impl<G: Group> Score<G> {
         }
         self.buses
             .get(id.index)
-            .map(|b| &b.2)
+            .map(|b| &b.1)
             .ok_or_else(|| Refused("a handle past the buses".into()))
     }
 
-    pub fn guitars(
-        &mut self,
-        name: &'static str,
-        reads: &[G],
-        g: Guitars,
-    ) -> Result<PartId<Guitars>, Refused> {
-        self.push(name, reads, Part::Guitars(g))
+    pub fn guitars(&mut self, name: &'static str, g: Guitars) -> Result<PartId<Guitars>, Refused> {
+        self.push(name, Part::Guitars(g))
     }
 
-    pub fn kit(&mut self, name: &'static str, reads: &[G], k: Kit) -> Result<PartId<Kit>, Refused> {
-        self.push(name, reads, Part::Kit(Box::new(k)))
+    pub fn kit(&mut self, name: &'static str, k: Kit) -> Result<PartId<Kit>, Refused> {
+        self.push(name, Part::Kit(Box::new(k)))
     }
 
-    pub fn wobble(
-        &mut self,
-        name: &'static str,
-        reads: &[G],
-        w: Wobble,
-    ) -> Result<PartId<Wobble>, Refused> {
-        self.push(name, reads, Part::Wobble(w))
+    pub fn wobble(&mut self, name: &'static str, w: Wobble) -> Result<PartId<Wobble>, Refused> {
+        self.push(name, Part::Wobble(w))
     }
 
-    pub fn pads(
-        &mut self,
-        name: &'static str,
-        reads: &[G],
-        p: Pads,
-    ) -> Result<PartId<Pads>, Refused> {
-        self.push(name, reads, Part::Pads(p))
+    pub fn pads(&mut self, name: &'static str, p: Pads) -> Result<PartId<Pads>, Refused> {
+        self.push(name, Part::Pads(p))
     }
 
     pub fn voiced<K: Kind + Clone>(
         &mut self,
         name: &'static str,
-        reads: &[G],
         v: Voiced<K>,
         out: Out,
     ) -> Result<PartId<Voiced<K>>, Refused>
@@ -930,37 +907,35 @@ impl<G: Group> Score<G> {
         K::Hit: Clone,
     {
         let voice: Box<dyn Voice> = Box::new(v);
-        self.push(name, reads, Part::Voiced { voice, out })
+        self.push(name, Part::Voiced { voice, out })
     }
 
     /// A gabber cut at each note's end (barrages), and where it goes.
     pub fn cut_kick(
         &mut self,
         name: &'static str,
-        reads: &[G],
         v: Voiced<synth::instruments::node::Gabber>,
         out: Out,
     ) -> Result<PartId<CutKick>, Refused> {
         let voice: Box<dyn Voice> = Box::new(CutKick(v));
-        self.push(name, reads, Part::Voiced { voice, out })
+        self.push(name, Part::Voiced { voice, out })
     }
 
     pub fn tape(
         &mut self,
         name: &'static str,
-        reads: &[G],
         tape: Tape,
         out: Out,
     ) -> Result<PartId<Tape>, Refused> {
         let tape = Box::new(tape);
-        self.push(name, reads, Part::Tape { tape, out })
+        self.push(name, Part::Tape { tape, out })
     }
 
-    pub fn bus(&mut self, name: &'static str, reads: &[G], b: BusDecl) -> Result<BusId, Refused> {
-        if self.buses.iter().any(|(n, _, _)| *n == name) {
+    pub fn bus(&mut self, name: &'static str, b: BusDecl) -> Result<BusId, Refused> {
+        if self.buses.iter().any(|(n, _)| *n == name) {
             return refuse(format!("two buses named {name}"));
         }
-        self.buses.push((name, reads.to_vec(), b));
+        self.buses.push((name, b));
         Ok(BusId {
             index: self.buses.len() - 1,
             score: self.id,
@@ -977,7 +952,7 @@ impl<G: Group> Score<G> {
         cure: Cure,
         lift: f32,
     ) -> Result<(), Refused> {
-        let voiced = |p: &Held<G>| matches!(p.2, Part::Voiced { .. });
+        let voiced = |p: &Held| matches!(p.1, Part::Voiced { .. });
         let both = voiced(self.part(kick)?) && voiced(self.part(sub)?);
         if !both || kick.index == sub.index {
             return refuse("a meeting that is not of two voiced parts");
@@ -997,11 +972,6 @@ impl<G: Group> Score<G> {
     /// Where its kick and its sub meet, if they do.
     pub fn met(&self) -> Option<Meet> {
         self.met
-    }
-
-    /// The groups the chart reads.
-    pub fn chart_reads(&self) -> &[G] {
-        &self.chart_reads
     }
 
     /// The lane of edit moves, published by the writer that made them
@@ -1040,10 +1010,10 @@ impl<G: Group> Score<G> {
     /// The score with part `name` silent throughout, where it plays out
     /// through a strip of its own: what a reading of the rest hears (how
     /// much of a band a part carries).
-    pub fn silenced(&self, name: &str) -> Result<Score<G>, Refused> {
+    pub fn silenced(&self, name: &str) -> Result<Score, Refused> {
         let mut s = self.clone();
         let whole = Span::new(Q::ZERO, s.chart.end.plus(Q::bars(8))?)?;
-        for (n, _, p) in &mut s.parts {
+        for (n, p) in &mut s.parts {
             // (A silent tape's take is not recorded: it plays nothing.)
             if let (true, Part::Tape { tape, .. }) = (*n == name, &mut *p) {
                 tape.take.players.clear();
@@ -1081,20 +1051,20 @@ impl<G: Group> Score<G> {
         &self.moves
     }
 
-    /// Every part: its name, the groups it reads, what it is.
-    pub fn parts(&self) -> &[Held<G>] {
+    /// Every part: its name and what it is.
+    pub fn parts(&self) -> &[Held] {
         &self.parts
     }
 
-    /// Every bus: its name, the groups it reads, what it is.
-    pub fn buses(&self) -> &[(&'static str, Vec<G>, BusDecl)] {
+    /// Every bus: its name and what it is.
+    pub fn buses(&self) -> &[(&'static str, BusDecl)] {
         &self.buses
     }
 
     /// Whether a pump's kit is this score's kit.
     pub(crate) fn kit_index(&self, id: PartId<Kit>) -> Result<usize, Refused> {
         match self.part(id)? {
-            (_, _, Part::Kit(_)) => Ok(id.index),
+            (_, Part::Kit(_)) => Ok(id.index),
             _ => refuse("a pump by a part that is not a kit"),
         }
     }
@@ -1107,7 +1077,7 @@ impl<G: Group> Score<G> {
     /// What a guitar part publishes: its onsets (one a time, the loudest of
     /// those struck together) and their accents.
     pub fn onsets(&self, id: PartId<Guitars>) -> Result<Vec<(Q, Vel)>, Refused> {
-        let (_, _, Part::Guitars(g)) = self.part(id)? else {
+        let (_, Part::Guitars(g)) = self.part(id)? else {
             return refuse("onsets of a part that is not guitars");
         };
         let mut out: Vec<(Q, Vel)> = Vec::new();

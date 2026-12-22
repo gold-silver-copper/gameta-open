@@ -10,205 +10,21 @@ mod hook;
 mod mood;
 mod pocket;
 
-use crate::pattern::draw::{Group, Takes};
+use crate::pattern::draw::Draw;
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note};
 use crate::pattern::score::{Bpm, Glide, Out, Part, Pump, Score, Struck, Vel};
-use crate::pattern::settings::{
-    self, Kind as SettingKind, Length, Settings, Spec, Unit, Value, choice, number, unit,
-};
 use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::genre::Sound;
 use crate::pattern::tower::{
     Arrangement, Band, BarChord, KitPlayer, Plan, PlannedSection, RoleMask, plain_desk,
 };
-use beat::{Ask, Beat, Hit, Seeds, Strike};
+use beat::{Beat, Hit, Seeds, Strike};
 use dsp::MasterSettings;
-use synth::fx::desk::Track;
 use hook::HookNote;
-use synth::instruments::Kind;
 use seed::Rng;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TrapGroup {
-    Form,
-    Harmony,
-    Drums,
-    Bass,
-    Mix,
-}
-impl Group for TrapGroup {
-    const ALL: &'static [Self] = &[
-        Self::Form,
-        Self::Harmony,
-        Self::Drums,
-        Self::Bass,
-        Self::Mix,
-    ];
-    fn name(self) -> &'static str {
-        match self {
-            Self::Form => "form",
-            Self::Harmony => "harmony",
-            Self::Drums => "drums",
-            Self::Bass => "bass",
-            Self::Mix => "mix",
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Style {
-    /// The seed's own mood.
-    Auto,
-    Haunted,
-    Plugg,
-    Rage,
-    Noir,
-    Sacred,
-    Cloud,
-}
-const STYLES: &[Style] = &[
-    Style::Auto,
-    Style::Haunted,
-    Style::Plugg,
-    Style::Rage,
-    Style::Noir,
-    Style::Sacred,
-    Style::Cloud,
-];
-
-impl Style {
-    /// Its row of the moods, if it is one.
-    fn mood(self) -> Option<usize> {
-        match self {
-            Style::Auto => None,
-            Style::Haunted => Some(0),
-            Style::Plugg => Some(1),
-            Style::Rage => Some(2),
-            Style::Noir => Some(3),
-            Style::Sacred => Some(4),
-            Style::Cloud => Some(5),
-        }
-    }
-}
-
-/// Where a beat's low end comes from: its 808's way with the bar, its
-/// kicks, its tempo and its drum machine.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pocket {
-    /// The seed's own.
-    Auto,
-    Atlanta,
-    Drill,
-    Memphis,
-    Rage,
-    Houston,
-}
-const POCKETS: &[Pocket] = &[
-    Pocket::Auto,
-    Pocket::Atlanta,
-    Pocket::Drill,
-    Pocket::Memphis,
-    Pocket::Rage,
-    Pocket::Houston,
-];
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct TrapSettings {
-    pub style: Style,
-    pub pocket: Pocket,
-    pub hats: Unit,
-    pub slides: Unit,
-    pub length: Length,
-}
-impl Default for TrapSettings {
-    fn default() -> Self {
-        Self {
-            style: Style::Auto,
-            pocket: Pocket::Auto,
-            hats: Unit::half(),
-            slides: Unit::half(),
-            length: Length::default(),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TrapField {
-    Style,
-    Pocket,
-    Hats,
-    Slides,
-    Length,
-}
-impl Settings for TrapSettings {
-    type Field = TrapField;
-    const FIELDS: &'static [(TrapField, Spec)] = &[
-        (
-            TrapField::Style,
-            Spec {
-                path: "trap.style",
-                group: "form",
-                says: "the mood: its instruments, tempo, mode, chords and 808",
-                kind: SettingKind::Choice {
-                    names: &[
-                        "auto", "haunted", "plugg", "rage", "noir", "sacred", "cloud",
-                    ],
-                },
-            },
-        ),
-        (
-            TrapField::Pocket,
-            Spec {
-                path: "trap.pocket",
-                group: "form",
-                says: "the region: its 808's way with the bar, its kicks and its tempo",
-                kind: SettingKind::Choice {
-                    names: &["auto", "atlanta", "drill", "memphis", "rage", "houston"],
-                },
-            },
-        ),
-        (
-            TrapField::Hats,
-            unit("trap.hats", "drums", "how busy the hats are"),
-        ),
-        (
-            TrapField::Slides,
-            unit(
-                "trap.slides",
-                "bass",
-                "how many of its pocket's slides the 808 keeps",
-            ),
-        ),
-        (TrapField::Length, settings::length("trap.length")),
-    ];
-    fn get(&self, f: TrapField) -> Value {
-        match f {
-            TrapField::Style => Value::Choice(self.style as usize),
-            TrapField::Pocket => Value::Choice(self.pocket as usize),
-            TrapField::Hats => Value::Number(self.hats.get()),
-            TrapField::Slides => Value::Number(self.slides.get()),
-            TrapField::Length => Value::Number(self.length.seconds()),
-        }
-    }
-    fn set(&mut self, f: TrapField, v: Value) -> Result<(), Refused> {
-        match f {
-            TrapField::Style => self.style = choice(v, STYLES)?,
-            TrapField::Pocket => self.pocket = choice(v, POCKETS)?,
-            TrapField::Hats => self.hats = number(v)?,
-            TrapField::Slides => self.slides = number(v)?,
-            TrapField::Length => self.length = settings::seconds(v)?,
-        }
-        Ok(())
-    }
-}
-
-fn group_seed(takes: &Takes<TrapGroup>, g: TrapGroup) -> u64 {
-    seed::mix(
-        takes.seed,
-        seed::mix(seed::from_text(g.name()), u64::from(takes.take(g))),
-    )
-}
+use synth::fx::desk::Track;
+use synth::instruments::Kind;
 
 // (A beat's ticks are 960ths of a bar.)
 const _: () = assert!(hook::BAR == 960);
@@ -375,26 +191,17 @@ const MASTER: MasterSettings = MasterSettings {
 };
 
 /// Write a trap beat from independently redrawable takes.
-pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGroup>, Refused> {
-    use TrapGroup::{Bass, Drums, Form, Harmony, Mix};
+pub fn trap(seed: u64) -> Result<Score, Refused> {
+    let t = Draw(seed);
     let seeds = Seeds {
-        turn: takes.seed.wrapping_add(7 * u64::from(takes.take(Form))),
-        form: group_seed(takes, Form),
-        harmony: group_seed(takes, Harmony),
-        drums: group_seed(takes, Drums),
-        bass: group_seed(takes, Bass),
+        turn: seed,
+        form: t.stream("form"),
+        harmony: t.stream("harmony"),
+        drums: t.stream("drums"),
+        bass: t.stream("bass"),
     };
-    let mix_seed = group_seed(takes, Mix);
-    let beat = beat::compose(
-        &seeds,
-        &Ask {
-            mood: s.style.mood(),
-            region: (s.pocket as usize).checked_sub(1),
-            seconds: s.length.seconds(),
-            rolls: s.hats.get() as f32,
-            slides: s.slides.get() as f32,
-        },
-    )?;
+    let mix_seed = t.stream("mix");
+    let beat = beat::compose(&seeds)?;
     let plan = plan(&beat)?;
     let mood = beat.mood;
 
@@ -449,7 +256,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
     band = (mood.comp.unwrap_or(beat.lead.sound)).seat(band, Kind::Chords, dark, seat_seed);
     let (performed, _) = band.perform(&arr)?;
 
-    let mut score = Score::new(performed.chart.clone(), &[Form, Harmony, Mix]);
+    let mut score = Score::new(performed.chart.clone());
     score.drew("style", mood.name.to_owned());
     score.drew("world", mood.name.to_owned());
     score.drew("scale", beat.mode.name().to_owned());
@@ -460,7 +267,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
     let form: Vec<&str> = beat.sections.iter().map(|s| s.name).collect();
     score.drew("form", form.join(" "));
     let mut kit_id = None;
-    for (name, _, part) in performed.parts() {
+    for (name, part) in performed.parts() {
         match (*name, part) {
             ("kit", Part::Kit(k)) => {
                 let mut kit = (**k).clone();
@@ -493,7 +300,7 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
                     room: Some(-12.0),
                     ..Track::PLAIN
                 };
-                kit_id = Some(score.kit("kit", &[Form, Drums, Mix], kit)?);
+                kit_id = Some(score.kit("kit", kit)?);
             }
             ("808", part) => {
                 let mut cloned = part.clone();
@@ -512,10 +319,10 @@ pub fn trap(takes: &Takes<TrapGroup>, s: &TrapSettings) -> Result<Score<TrapGrou
                         release: 0.06,
                     });
                 }
-                score.push::<Part>("808", &[Form, Harmony, Drums, Bass, Mix], cloned)?;
+                score.push::<Part>("808", cloned)?;
             }
             (other, part) => {
-                score.push::<Part>(other, &[Form, Harmony, Mix], part.clone())?;
+                score.push::<Part>(other, part.clone())?;
             }
         }
     }

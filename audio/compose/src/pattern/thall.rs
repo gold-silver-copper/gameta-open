@@ -2,11 +2,12 @@
 //! share a gated bus: the guitar's written rests stop the bass and both amps.
 //! The score also supplies the eight-bar riff another writer records.
 
-use crate::pattern::draw::{Group, Takes};
+use crate::pattern::draw::Draw;
 use crate::pattern::form::{Placed, Points};
 use crate::pattern::line::Line as Music;
-use crate::pattern::score::{Bpm, BusDecl, Fretted, Glide, Out, Part, Rigged, Role, Score, Strip, Vel};
-use crate::pattern::settings::{self, Kind, Length, Settings, Spec, Unit, Value, choice, number, unit};
+use crate::pattern::score::{
+    Bpm, BusDecl, Fretted, Glide, Out, Part, Rigged, Role, Score, Strip, Vel,
+};
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use crate::pattern::tower::catalog::{BLACK_METAL, THALL};
 use crate::pattern::tower::genre::{
@@ -23,53 +24,13 @@ use synth::instruments::node::guitar::{self, Guitar};
 use synth::instruments::node::kit::{self, Drum};
 use synth::instruments::node::{pad, struck, sung};
 
-/// What a user keeps or redraws together.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ThallGroup {
-    /// The tuning, the cell, its frets, chords, accents, the lead.
-    Riff,
-    /// The tempo and the sections.
-    Form,
-    /// The kit's own figures: cymbals, ghosts, fills, tuning.
-    Drums,
-    /// The room, the breakdown's stutter, and the upper chairs' palette.
-    Mix,
-}
-
-impl Group for ThallGroup {
-    const ALL: &'static [ThallGroup] = &[
-        ThallGroup::Riff,
-        ThallGroup::Form,
-        ThallGroup::Drums,
-        ThallGroup::Mix,
-    ];
-    fn name(self) -> &'static str {
-        match self {
-            ThallGroup::Riff => "riff",
-            ThallGroup::Form => "form",
-            ThallGroup::Drums => "drums",
-            ThallGroup::Mix => "mix",
-        }
-    }
-}
-
 crate::pattern::draw::decisions! {
-    pub enum D (ThallGroup) {
-        Riff => { Cell => "cell", Tuning => "tuning" },
-        Form => { Band => "band", Tempo => "tempo", Order => "order" },
-        Drums => { Time => "time", SnareTune => "snare tune" },
-        Mix => { Room => "room", Stutter => "stutter" },
+    pub enum D {
+        "riff" => { Cell => "cell", Tuning => "tuning" },
+        "form" => { Band => "band", Tempo => "tempo", Order => "order" },
+        "drums" => { Time => "time", SnareTune => "snare tune" },
+        "mix" => { Room => "room", Stutter => "stutter" },
     }
-}
-
-/// Which tempo a song takes: drawn, or one of two bands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TempoBand {
-    Drawn,
-    /// The old record's half-time weight (84 to 112).
-    Slow,
-    /// Near the approved etude's 125 (120 to 130).
-    Etude,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,102 +48,6 @@ const STYLES: &[Style] = &[
     Style::Melodeath,
     Style::Doom,
 ];
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ThallSettings {
-    pub style: Style,
-    pub density: Unit,
-    pub chaos: Unit,
-    pub tempo: TempoBand,
-    pub length: Length,
-}
-
-impl Default for ThallSettings {
-    fn default() -> ThallSettings {
-        ThallSettings {
-            style: Style::Thall,
-            density: Unit::half(),
-            chaos: Unit::half(),
-            tempo: TempoBand::Drawn,
-            length: Length::default(),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThallField {
-    Style,
-    Density,
-    Chaos,
-    Tempo,
-    Length,
-}
-
-const BANDS: [TempoBand; 3] = [TempoBand::Drawn, TempoBand::Slow, TempoBand::Etude];
-
-impl Settings for ThallSettings {
-    type Field = ThallField;
-    const FIELDS: &'static [(ThallField, Spec)] = &[
-        (
-            ThallField::Style,
-            Spec {
-                path: "thall.style",
-                group: "form",
-                says: "tempo, phrasing and sound of the band",
-                kind: Kind::Choice {
-                    names: &["thall", "black", "deathcore", "melodeath", "doom"],
-                },
-            },
-        ),
-        (
-            ThallField::Density,
-            unit(
-                "thall.density",
-                "riff",
-                "how many sixteenths of the riff cell are struck",
-            ),
-        ),
-        (
-            ThallField::Chaos,
-            unit(
-                "thall.chaos",
-                "drums",
-                "drum fills and the breakdown gate stutter",
-            ),
-        ),
-        (
-            ThallField::Tempo,
-            Spec {
-                path: "thall.tempo",
-                group: "form",
-                says: "the tempo band",
-                kind: Kind::Choice {
-                    names: &["drawn", "slow", "etude"],
-                },
-            },
-        ),
-        (ThallField::Length, settings::length("thall.length")),
-    ];
-    fn get(&self, f: ThallField) -> Value {
-        match f {
-            ThallField::Style => Value::Choice(self.style as usize),
-            ThallField::Density => Value::Number(self.density.get()),
-            ThallField::Chaos => Value::Number(self.chaos.get()),
-            ThallField::Tempo => Value::Choice(self.tempo as usize),
-            ThallField::Length => Value::Number(self.length.seconds()),
-        }
-    }
-    fn set(&mut self, f: ThallField, v: Value) -> Result<(), Refused> {
-        match f {
-            ThallField::Style => self.style = choice(v, STYLES)?,
-            ThallField::Density => self.density = number(v)?,
-            ThallField::Chaos => self.chaos = number(v)?,
-            ThallField::Tempo => self.tempo = choice(v, &BANDS)?,
-            ThallField::Length => self.length = settings::seconds(v)?,
-        }
-        Ok(())
-    }
-}
 
 const LOW: RoleMask = RoleMask::NONE.with(Percussion).with(Bass);
 const AIR: RoleMask = RoleMask::NONE.with(Pad).with(Lead).with(Colour);
@@ -307,7 +172,7 @@ const STANDARD: GenreSpec = GenreSpec {
         sections: FULL_ARC,
         archetypes: &[],
         pass_evolution: false,
-        target_secs: Length::USUAL as f32,
+        target_secs: 170.0,
         ..THALL.form
     },
     harmony: HarmonySpec {
@@ -488,61 +353,45 @@ const DOOM: GenreSpec = GenreSpec {
     },
 };
 
-fn group_seed(t: &Takes<ThallGroup>, g: ThallGroup) -> u64 {
-    seed::mix(
-        t.seed,
-        seed::mix(seed::from_text(g.name()), u64::from(t.take(g))),
-    )
-}
-
-fn spec(t: &Takes<ThallGroup>, set: &ThallSettings) -> GenreSpec {
-    let mut spec = match set.style {
+fn spec(t: &Draw, style: Style) -> GenreSpec {
+    let mut spec = match style {
         Style::Thall => STANDARD,
         Style::Black => BLACK,
         Style::Deathcore => DEATHCORE,
         Style::Melodeath => MELODEATH,
         Style::Doom => DOOM,
     };
-    let (lo, hi) = match set.tempo {
-        TempoBand::Slow => (84.0, 112.0),
-        TempoBand::Etude => (120.0, 130.0),
-        TempoBand::Drawn if set.style == Style::Thall => {
-            if t.chance(D::Band, 0, 0.5) {
-                (84.0, 112.0)
-            } else {
-                (120.0, 130.0)
-            }
+    let (lo, hi) = if style == Style::Thall {
+        if t.chance(D::Band, 0, 0.5) {
+            (84.0, 112.0)
+        } else {
+            (120.0, 130.0)
         }
-        TempoBand::Drawn => spec.form.tempo,
+    } else {
+        spec.form.tempo
     };
     let bpm = t.range(D::Tempo, 0, lo.into(), hi.into()).round() as f32;
     spec.form.tempo = (bpm, bpm);
     let tuning = t.range(D::Tuning, 0, 3.0, 8.0) as i32;
     spec.form.key = (tuning, tuning);
-    spec.form.target_secs = set.length.seconds() as f32;
-    if set.length.seconds() >= 220.0 || (set.length.seconds() >= 150.0 && t.chance(D::Order, 0, 0.45))
-    {
+    spec.form.target_secs = 170.0;
+    if t.chance(D::Order, 0, 0.45) {
         spec.form.sections = EXTENDED_ARC;
     }
-    if set.style == Style::Thall {
-        let masks = match set.density.get() {
-            x if x < 0.3 => [0x0411, 0x1101],
-            x if x > 0.7 => [0x1c77, 0x7733],
-            _ if t.chance(D::Cell, 0, 0.5) => [0x0c13, 0x3103],
-            _ => CELL.masks,
+    if style == Style::Thall {
+        let masks = if t.chance(D::Cell, 0, 0.5) {
+            [0x0c13, 0x3103]
+        } else {
+            CELL.masks
         };
         spec.voices.chords.masks = masks;
         spec.voices.bass.masks = masks;
     } else {
-        spec.voices.chords.density = set.density.lerp(0.7, 1.0) as f32;
+        spec.voices.chords.density = 0.85;
     }
     // The tom run needs four returning hand strokes inside one beat.
     // Above this tempo the drummer stays on the cymbal instead.
-    spec.rhythm.fill = if bpm > 155.0 {
-        0.0
-    } else {
-        set.chaos.lerp(0.0, 0.75) as f32
-    };
+    spec.rhythm.fill = if bpm > 155.0 { 0.0 } else { 0.375 };
     spec
 }
 
@@ -563,13 +412,10 @@ fn rests(notes: &[Placed<Fretted>], end: Q) -> Result<Vec<Span>, Refused> {
     Ok(out)
 }
 
-fn arrangement(
-    t: &Takes<ThallGroup>,
-    spec: &GenreSpec,
-) -> Result<crate::pattern::tower::Arrangement, Refused> {
-    let form_seed = group_seed(t, ThallGroup::Form);
-    let riff_seed = group_seed(t, ThallGroup::Riff);
-    let drums_seed = group_seed(t, ThallGroup::Drums);
+fn arrangement(t: &Draw, spec: &GenreSpec) -> Result<crate::pattern::tower::Arrangement, Refused> {
+    let form_seed = t.stream("form");
+    let riff_seed = t.stream("riff");
+    let drums_seed = t.stream("drums");
     let target = Some(spec.form.target_secs);
 
     let form_plan = compose::plan(spec, form_seed, target)?;
@@ -666,7 +512,7 @@ fn arrangement(
     Ok(crate::pattern::tower::Arrangement { plan, tracks })
 }
 
-fn core_band(t: &Takes<ThallGroup>, style: Style, key: i32, bpm: f64) -> Band {
+fn core_band(t: &Draw, style: Style, key: i32, bpm: f64) -> Band {
     let mut desk = plain_desk();
     desk.room_low_cut = Some(300.0);
     desk.space = Space {
@@ -708,7 +554,7 @@ fn core_band(t: &Takes<ThallGroup>, style: Style, key: i32, bpm: f64) -> Band {
             Strip::plain(Track::LOW),
         )
         .seat(
-            KitPlayer::new(preset, group_seed(t, ThallGroup::Drums)),
+            KitPlayer::new(preset, t.stream("drums")),
             Strip::plain(Track {
                 level: -4.0,
                 ..Track::PLAIN
@@ -716,12 +562,12 @@ fn core_band(t: &Takes<ThallGroup>, style: Style, key: i32, bpm: f64) -> Band {
         )
 }
 
-fn stutter(t: &Takes<ThallGroup>, spans: &[Span], chaos: Unit) -> Result<Points, Refused> {
+fn stutter(t: &Draw, spans: &[Span]) -> Result<Points, Refused> {
     let mut gate = vec![(Q::ZERO, -96.0)];
     let mut step = 0i64;
     for &span in spans {
         for i in 0..span.len()?.times(16)?.floor() {
-            if i % 4 == 3 || (i % 4 != 0 && t.chance(D::Stutter, step, chaos.lerp(0.15, 0.65))) {
+            if i % 4 == 3 || (i % 4 != 0 && t.chance(D::Stutter, step, 0.4)) {
                 let at = span.from().plus(Q::sixteenths(i))?;
                 gate.push((at, 6.0));
                 let len = if i % 4 == 3 || i % 4 == 2 {
@@ -765,9 +611,19 @@ fn mute_breakdowns(out: &mut Out, breakdowns: &[Span], level: f32) {
     }
 }
 
-pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGroup>, Refused> {
-    use ThallGroup::{Drums, Form, Mix, Riff};
-    let spec = spec(t, set);
+pub(super) fn style(seed: u64) -> Style {
+    let index = (Draw(seed).stream("style") % STYLES.len() as u64) as usize;
+    STYLES.get(index).copied().unwrap_or(Style::Thall)
+}
+
+pub fn thall(seed: u64) -> Result<Score, Refused> {
+    let t = Draw(seed);
+    let style = style(seed);
+    write(&t, style)
+}
+
+fn write(t: &Draw, style: Style) -> Result<Score, Refused> {
+    let spec = spec(t, style);
     let arr = arrangement(t, &spec)?;
     let key = arr.plan.key + 24;
 
@@ -792,8 +648,8 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
             .collect(),
     };
     let (played_core, core_reports) =
-        core_band(t, set.style, key, arr.plan.bpm.get()).perform(&core_arr)?;
-    let mix_seed = group_seed(t, Mix) | 1;
+        core_band(t, style, key, arr.plan.bpm.get()).perform(&core_arr)?;
+    let mix_seed = t.stream("mix") | 1;
     let (played_upper, upper_reports) = spec.band.build_seeded(mix_seed).perform(&upper_arr)?;
 
     for report in core_reports.into_iter().chain(upper_reports) {
@@ -818,23 +674,22 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
         return refuse("missing breakdown");
     }
 
-    let mut score = Score::new(chart, &[Riff, Form, Mix]);
+    let mut score = Score::new(chart);
     score.drew("style", spec.name.into());
     score.drew("tuning", key.to_string());
 
-    let Some((_, _, Part::Guitars(chords))) = played_core.parts().iter().find(|p| p.0 == "guitars")
+    let Some((_, Part::Guitars(chords))) = played_core.parts().iter().find(|p| p.0 == "guitars")
     else {
         return refuse("missing rhythm guitar");
     };
     let bus = score.bus(
         "band",
-        &[Riff, Form, Mix],
         BusDecl {
             drive: Some(DriveBus {
                 drive: 0.7,
                 crossover: 600.0,
             }),
-            gate: stutter(t, &breakdowns, set.chaos)?,
+            gate: stutter(t, &breakdowns)?,
             strip: Strip {
                 silent: rests(&chords.notes, end)?,
                 ..Strip::plain(Track {
@@ -844,7 +699,7 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
                         q: 1.0,
                         db: -1.5,
                     }),
-                    room: Some(match set.style {
+                    room: Some(match style {
                         Style::Black => -11.0,
                         Style::Doom => -14.0,
                         Style::Deathcore => -28.0,
@@ -857,18 +712,17 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
         },
     )?;
 
-    for &(name, _, ref part) in played_core.parts() {
+    for &(name, ref part) in played_core.parts() {
         let mut part = part.clone();
-        let reads: &[_] = match &mut part {
+        match &mut part {
             Part::Guitars(g) => {
                 let rhythm = name == "guitars";
-                picking(&mut g.notes, set.style)?;
+                picking(&mut g.notes, style)?;
                 g.out = Out::Bus {
                     bus,
                     gain: if rhythm { 0.0 } else { 1.9 },
                     driven: rhythm,
                 };
-                &[Riff, Form]
             }
             Part::Kit(k) => {
                 k.groups.kick.track = Track::LOW;
@@ -882,14 +736,13 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
                     room: Some(-20.0),
                     ..Track::PLAIN
                 };
-                &[Form, Drums]
             }
-            _ => &[Riff, Form],
+            _ => {}
         };
-        score.push::<Part>(name, reads, part)?;
+        score.push::<Part>(name, part)?;
     }
 
-    for &(name, _, ref part) in played_upper.parts() {
+    for &(name, ref part) in played_upper.parts() {
         let mut part = part.clone();
         let cap = match name {
             "lead" => -14.0,
@@ -903,7 +756,7 @@ pub fn thall(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Score<ThallGr
             Part::Wobble(w) => mute_breakdowns(&mut w.out, &breakdowns, cap),
             Part::Kit(_) | Part::Tape { .. } => {}
         }
-        score.push::<Part>(name, &[Riff, Form, Mix], part)?;
+        score.push::<Part>(name, part)?;
     }
     Ok(score)
 }
@@ -920,9 +773,9 @@ pub struct Published {
     pub key: i32,
 }
 
-/// The riff of the song `t` and `set` write.
-pub fn published(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Published, Refused> {
-    let score = thall(t, set)?;
+/// A thall riff for another writer, in the core style.
+pub fn published(seed: u64) -> Result<Published, Refused> {
+    let score = write(&Draw(seed), Style::Thall)?;
     let riffs: Vec<Span> = (score.chart.sections.iter())
         .filter(|x| x.name == "riff")
         .map(|x| x.span)
@@ -936,7 +789,7 @@ pub fn published(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Published
     let len = span.len()?;
     let eight = Q::bars(8);
     let part = |name: &str| -> Result<Rigged, Refused> {
-        let Some((_, _, Part::Guitars(g))) = score.parts().iter().find(|p| p.0 == name) else {
+        let Some((_, Part::Guitars(g))) = score.parts().iter().find(|p| p.0 == name) else {
             return refuse(format!("a thall song with no {name}"));
         };
         let mut notes = Vec::new();
@@ -974,24 +827,17 @@ pub fn published(t: &Takes<ThallGroup>, set: &ThallSettings) -> Result<Published
 /// when the chosen riff has to repeat or its last attack must be cut.
 #[test]
 fn the_published_players_keep_the_tuning_and_fit_the_reel() {
-    for &style in STYLES {
-        let set = ThallSettings {
-            style,
-            ..ThallSettings::default()
-        };
-        for seed in 1..=4 {
-            let t = Takes::of(seed);
-            let song = thall(&t, &set).unwrap();
-            let riff = published(&t, &set).unwrap();
-            assert_eq!(riff.bpm, song.chart.bpm);
-            assert_eq!(riff.key, song.chart.key);
-            for rig in [&riff.guitars, &riff.bass] {
-                assert!(!rig.notes.is_empty());
-                assert!(rig.notes.windows(2).all(|pair| pair[0].at <= pair[1].at));
-                assert!(rig.notes.iter().all(|n| n.at >= Q::ZERO
-                    && n.len > Q::ZERO
-                    && n.at.plus(n.len).unwrap() <= Q::bars(8)));
-            }
+    for seed in 1..=16 {
+        let song = write(&Draw(seed), Style::Thall).unwrap();
+        let riff = published(seed).unwrap();
+        assert_eq!(riff.bpm, song.chart.bpm);
+        assert_eq!(riff.key, song.chart.key);
+        for rig in [&riff.guitars, &riff.bass] {
+            assert!(!rig.notes.is_empty());
+            assert!(rig.notes.windows(2).all(|pair| pair[0].at <= pair[1].at));
+            assert!(rig.notes.iter().all(|n| n.at >= Q::ZERO
+                && n.len > Q::ZERO
+                && n.at.plus(n.len).unwrap() <= Q::bars(8)));
         }
     }
 }
