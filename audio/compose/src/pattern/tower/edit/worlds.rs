@@ -188,6 +188,7 @@ impl World {
             weights: self.moves,
             quiet: 0.45,
             under: 3.5,
+            choke: 0.35 + 0.3 * self.heat,
         };
         (g, e)
     }

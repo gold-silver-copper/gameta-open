@@ -66,6 +66,7 @@ fn played(
     drummer: &Drummer,
     bpm: f64,
     offset: Q,
+    swing: i64,
 ) -> Result<Vec<Placed<Struck>>, Refused> {
     let strokes: Vec<Stroke> = written
         .iter()
@@ -83,7 +84,9 @@ fn played(
         };
         // a slice is read from its grid line on: a stroke ahead of it would
         // lose its head, so the body is late or on time, never early
-        let late = hit.parts(8).clamp(0, 3);
+        // the off sixteenths `swing` eighths of a sixteenth late
+        let odd = (n.at.to_f64() * 16.0).round() as i64 % 2 == 1;
+        let late = (hit.parts(8) + if odd { swing } else { 0 }).clamp(0, 4);
         let at =
             n.at.plus(Q::sixteenths(late).over(Q::bars(8))?)?
                 .max(Q::ZERO);
@@ -114,7 +117,8 @@ pub fn record(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Ree
         let key = seed::from_text("take").wrapping_add(k as u64);
         let drummer = Drummer::new(seed::mix(seed, key));
         let offset = Q::bars(bars * k as i64);
-        let take = played(&written, &drummer, plan.bpm.get(), offset)?;
+        let swing = seed::Rng::stream(seed, seed::from_text("swing"), k as u64).below(4) as i64;
+        let take = played(&written, &drummer, plan.bpm.get(), offset, swing)?;
         let mut mine = Vec::new();
         for n in &take {
             let mark = mark_of(n.v.drum);

@@ -53,6 +53,8 @@ pub struct EditSpec {
     pub quiet: f32,
     /// How far (dB) the mix sits under the drops where nothing is hot.
     pub under: f32,
+    /// How much of a hot bar's unstruck slices the chop silences.
+    pub choke: f32,
 }
 
 /// What the edit stage hands on: the tape, and the moves it published.
@@ -264,7 +266,7 @@ pub fn edit(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Edite
                 plays.push(m.play);
             }
             if h > 0.0 {
-                choke(&mut plays, &ground, &reel, 0.5 * h, &mut rng);
+                choke(&mut plays, &ground, &reel, spec.choke * h, &mut rng);
             }
         } else {
             rests.push(Span::new(at, Q::bars(bar + 1))?);
