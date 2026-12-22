@@ -47,6 +47,8 @@ pub struct StyleLens {
     pub production: Option<&'static [ProductionLens]>,
     pub decay_scale: f32,
     pub drive_delta: f32,
+    /// Reachable by name only, never drawn by a song's number.
+    pub by_name: bool,
 }
 
 impl StyleLens {
@@ -81,6 +83,7 @@ impl StyleLens {
         production: None,
         decay_scale: 1.0,
         drive_delta: 0.0,
+        by_name: false,
     };
 }
 
