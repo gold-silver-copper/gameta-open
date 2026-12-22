@@ -5,6 +5,7 @@
          (machine ceiling orbit gate weight mirror spine tide room swarm column)))
 (op write () here
   (let way (progress slow open))
+  (let way2 (progress slow open other))
   (let bpm (pick (between 80 104) (between 112 132)))
   ; A riff in a length of its own, and the feet that go with it.
   (let chug (own-riff))
@@ -13,9 +14,13 @@
   (let ease (pick 0.75 0.9 1.05 1.2 1.35))
   '(page
     (phrase way ,way)
-    (phrase line ,(invent way))
+    (phrase line ,(invent way (pick 'plain 'broad)))
+    (phrase other-way ,way2)
+    (phrase other-line ,(invent way2 (pick 'plain 'broad)))
     (phrase riff (pulse ,chug (low (low way))))
+    (phrase other-riff (pulse ,chug (low (low other-way))))
     (phrase deep (pulse ,chug (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,chug (roots (low (low (low other-way))))))
     (phrase stomp (grid (kick ,(kicked chug 8)) ,@(some-hands)))
     (phrase groove ,(a-groove))
     (song ,(a-name)
@@ -34,6 +39,7 @@
         (held ,(a-bed) (level -5) (room -6))
         (keys ,(hire 'clean 'grand 'tonewheels 'clean-keys 'guitar) (level 0) (pan ,(pick 0.3 -0.3 0.5 -0.15)) (room -7)))
       ,@(unfold (pick 48 56 64) 4 8
+        (bridge (way other-way) (line other-line) (riff other-riff) (deep other-deep))
         (0.36 drums (hand ,gain ,ease (loop stomp)) (hand ,gain ,ease (half-time (loop stomp))) (hand ,gain ,ease (loop groove)) (hand ,gain ,ease (loop (seq (take 3 stomp) (grid (kick ,(euclid 13 16 0)) (snare "--------X-------"))))))
         (0.44 guitars (loop riff) (loop (phase 7 16 0 (low (low way)))) (loop (seq (take 3 riff) (rest 4))) (loop (alive ,(pick 30 110) ,(between 1 900) (low (low way)))))
         (0.5 sub (loop deep) (loop (bottom (low (low (low way))))) (loop (pulse ,(euclid 3 16 0) (roots (low (low (low way)))))))

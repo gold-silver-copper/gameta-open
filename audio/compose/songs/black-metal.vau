@@ -7,17 +7,23 @@
   '(grid (kick ,(pick "x-x-x-x-x-x-x-x-" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-xxx-xx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-")) (,(pick 'ride 'china 'hats) ,(pick "X-o-x-o-X-o-x-o-" "X---x---X---x---")) (crash "X---------------|----------------|----------------|----------------")))
 (op write () here
   (let way (progress))
+  (let way2 (progress other))
+  (let size (pick 4 4 4 6))
   (let bpm (pick (between 150 172) (between 172 192)))
   (let wide (pick 0.25 0.4 0.55 0.7))
   '(page
     (phrase way ,way)
-    (phrase theme ,(invent way))
+    (phrase theme ,(invent way (pick 'plain 'broad)))
+    (phrase other-way ,way2)
+    (phrase other-theme ,(invent way2 (pick 'plain 'broad)))
     (phrase blast ,(a-blast))
     (phrase march ,(a-stomp))
     (phrase groove ,(a-groove))
     ; The tune itself, picked as fast as a wrist goes.
     (phrase sung (pulse "xxxxxxxxxxxxxxxx" theme))
+    (phrase other-sung (pulse "xxxxxxxxxxxxxxxx" other-theme))
     (phrase tremolo (pulse ,(picked) way))
+    (phrase other-tremolo (pulse ,(picked) other-way))
     (song ,(a-name)
       (bpm ,bpm)
       (key ,(pick 'e 'f 'd 'f# 'g 'c#) ,(pick 'minor 'harmonic 'phrygian 'dorian))
@@ -33,10 +39,11 @@
         (bow ,(hire 'cello 'viola 'cello 'horn 'violin) (level 3) (room -7))
         (upper ,(hire 'violin 'viola 'lead-guitar 'clarinet) (level 1) (pan ,(pick 0.2 -0.2 0)) (room -7))
         (held ,(hire 'pipe-pad 'horn 'trombone 'choir-pads 'viola 'dark-pads 'pipes) (level -4) (room -6)))
-      ,@(unfold (pick 88 96 104) 4 8
+      ,@(unfold (pick 88 96 104) size (* 2 size)
         ; Two different ways to move, so that every song switches in its own.
         (walk ,@(pick '(moves (1 0) (2 1)) '(moves (2 0) (1 1)) '(moves (3 0) (1 1)) '(moves (0 1) (3 1)) '(moves (1 0) (3 0))
                       '(moves (2 0) (3 1)) '(moves (0 1) (2 1)) '(moves (2 0) (3 0)) '(moves (1 0) (3 1)) '(moves (3 0) (2 1)) '(moves (1 0) (2 0))))
+        (bridge (way other-way) (theme other-theme) (sung other-sung) (tremolo other-tremolo))
         (0.34 drums (loop blast) (loop march) (half-time (loop blast)) (loop groove) (loop (seq (take 3 blast) (take 1 march))))
         (0.3 guitars (loop sung) (loop (par sung (pulse "X-x-x-x-X-x-x-x-" (low (roots way))))) (loop (seq (take 4 sung) (take 4 tremolo))) (loop tremolo) (loop (arp 1/2 way)) (loop (arp 1/4 way)) (loop (high tremolo)) (loop (seq (take 2 tremolo) (take 2 (high tremolo)))) (loop (canon 1 7 (arp 1/2 way))) (loop (pulse ,(euclid (pick 9 11 13) 16 0) way)) (loop (phase ,(pick 11 13) 16 0 way)) (moving 0.6 (loop tremolo)))
         (0.55 wall (loop (low tremolo)) (loop (low sung)) (loop (mirror sung)) (loop (seq (rest 16) (take 4 sung))) (loop (pulse "X---------------" (low way))) (loop (pulse ,(euclid 5 16 0) (low way))) (loop (pulse "X-----x-X---x-x-" (low way))) (loop (low way)) (loop (pulse ,(euclid (pick 3 7 9) 16 0) (low way))) (loop (phase ,(pick 5 7) 16 0 (low way))) (loop (low tremolo)))

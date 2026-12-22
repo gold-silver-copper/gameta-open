@@ -652,6 +652,20 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
         _ => lines,
     };
+    // (`(bridge (way other-way) ...)`: what is said there in place of what.)
+    let mut instead: Vec<(String, String)> = Vec::new();
+    let lines = match lines.split_first() {
+        Some((b, rest)) if b.head() == Some("bridge") => {
+            for p in b.list().unwrap_or_default().iter().skip(1) {
+                let Some([a, b]) = p.list() else {
+                    return p.fault("(name other-name)");
+                };
+                instead.push((a.to_string(), b.to_string()));
+            }
+            rest
+        }
+        _ => lines,
+    };
     let bars = ev.whole(bars, here)?.clamp(8, 1_000);
     let (short, long) = (ev.whole(short, here)?.max(1), ev.whole(long, here)?.max(1));
     if short.max(long) > super::play::LONGEST {
@@ -686,7 +700,7 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let turn = ev.draw_as("unfold");
     let seed = ev.song.seed;
     let mut out = Vec::new();
-    let form = super::unfold::unfold(bars, (short, long), &voices, turn, seed, &gens);
+    let form = super::unfold::unfold(bars, (short, long), &voices, turn, seed, &gens, &instead);
     for s in form.or_else(|e| call.fault(e))? {
         for n in super::read::read(&call.at.file, &s)? {
             out.push(Value::Code(n));
@@ -713,10 +727,12 @@ fn progress(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
             Some("slow") => slow = true,
             Some("open") => kind = " open",
             Some("rich") => rich = true,
-            _ => return w.fault("chords are slow, open or rich"),
+            // (Another loop than the first: only its draws are its own.)
+            Some("other") => {}
+            _ => return w.fault("chords are slow, open, rich or other"),
         }
     }
-    let loop_ = super::tunes::progress(slow, &mut || ev.draw_as("progress"));
+    let loop_ = super::tunes::progress(slow, &mut || ev.draw(call));
     // (Some songs have a seventh on every chord, some on every other one.)
     let every = match ev.draw_as("sevenths") {
         d if !rich || d < 0.45 => 0,
@@ -740,8 +756,18 @@ fn progress(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
 /// of two bars, said, said again on the next chords, broken off, and
 /// brought home.
 fn invent(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [c] = x else {
-        return call.fault("(invent chords)");
+    let (c, hand) = match x {
+        [c] => (c, super::tunes::Hand::Plain),
+        [c, how] => (
+            c,
+            match ev.eval(how, here)? {
+                Value::Code(w) if w.word() == Some("quick") => super::tunes::Hand::Quick,
+                Value::Code(w) if w.word() == Some("broad") => super::tunes::Hand::Broad,
+                Value::Code(w) if w.word() == Some("plain") => super::tunes::Hand::Plain,
+                _ => return how.fault("a tune is 'plain, 'quick or 'broad"),
+            },
+        ),
+        _ => return call.fault("(invent chords) or (invent chords 'quick)"),
     };
     let Value::Code(c) = ev.eval(c, here)? else {
         return c.fault("a tune is invented over written chords");
@@ -757,7 +783,7 @@ fn invent(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             roots.push(ev.whole(d, here)?);
         }
     }
-    let text = super::tunes::invent(&roots, &mut || ev.draw(call));
+    let text = super::tunes::invent(&roots, hand, &mut || ev.draw(call));
     let node = super::read::read(&call.at.file, &text)?;
     match node.into_iter().next() {
         Some(n) => Ok(Value::Code(n)),

@@ -5,9 +5,12 @@
          (keep chapel procession stair crown well oath lantern barrow gate ledger)))
 (op write () here
   (let way (progress rich))
+  (let way2 (progress rich other))
   '(page
     (phrase way ,way)
-    (phrase theme ,(invent way))
+    (phrase theme ,(invent way (pick 'plain 'broad 'broad)))
+    (phrase other-way ,way2)
+    (phrase other-theme ,(invent way2 (pick 'plain 'broad)))
     (phrase march (grid (timpani ,(euclid (pick 3 5) 32 0)) (,(pick 'tom3 'snare 'tom2) ,(pick (euclid 5 16 2) "--------o-------|--------o---o-o-" (cells 18 16 4 (between 1 900))))))
     (song ,(a-name)
       (bpm ,(between 58 92))
@@ -25,7 +28,8 @@
         (monks ,(hire 'trombone 'monks 'cello 'dark-pads 'viola) (level -5) (room -5))
         (bell ,(hire 'bell 'temple-bell 'gong) (level 0) (room -4))
         (drum kit (level 5) ,(some-skins) (room -6)))
-      ,@(unfold (pick 36 40 44) 4 6
+      ,@(unfold (pick 36 40 44) (pick 4 4 6) (pick 6 8 8)
+        (bridge (way other-way) (theme other-theme))
         (0.4 organ (loop way) (loop (low way)) (moving 0.5 (loop way)) (loop way) (moving ,(pick 0.3 0.5 0.9) (loop (low way))) (loop (pulse ,(euclid (pick 3 5 7) 16 0) (low way))) (loop (pulse ,(pick "X---------------|--------X-------" "X-------X---X---" "X-----------X---") way)) (loop (half-time (low way))) (loop (phase ,(pick 3 7 9) 16 0 (low way))))
         (0.5 bass (loop (bottom (low (low way)))) (loop (pulse "X-------x-------" (roots (low (low way))))))
         (0.3 lead (loop theme) (loop (high theme)) (loop (half-time (take 4 theme))) (loop (wander 1 (take 4 theme))) (loop (high (half-time (take 4 theme)))) (loop (mirror theme)) (loop (canon ,(pick 1/2 1 3/2) ,(pick -5 7 12) theme)) (loop (backwards (take 4 theme))) (loop (wander ,(pick 2 3) (take ,(pick 2 4) theme))) (loop (seq (take ,(pick 2 3) theme) (rest ,(pick 4 8)))))
