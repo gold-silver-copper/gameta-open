@@ -1010,6 +1010,7 @@ impl Score {
     /// The score with part `name` silent throughout, where it plays out
     /// through a strip of its own: what a reading of the rest hears (how
     /// much of a band a part carries).
+    #[cfg(test)]
     pub fn silenced(&self, name: &str) -> Result<Score, Refused> {
         let mut s = self.clone();
         let whole = Span::new(Q::ZERO, s.chart.end.plus(Q::bars(8))?)?;
