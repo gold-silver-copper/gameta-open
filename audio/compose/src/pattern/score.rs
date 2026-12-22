@@ -168,6 +168,8 @@ pub struct Strip {
     pub lowpass: Line,
     /// A high-pass before it, its corner (Hz) ridden (none: no filter).
     pub highpass: Line,
+    /// A post-instrument gain ride in dB before the desk fader (none: unity).
+    pub gain: Option<Box<Line>>,
     /// A bit-crusher before it, its bits and its rate (Hz) ridden (none:
     /// no crusher).
     pub crush: Option<Box<(Line, Line)>>,
@@ -182,6 +184,7 @@ impl Strip {
             silent: Vec::new(),
             lowpass: Line::new(),
             highpass: Line::new(),
+            gain: None,
             crush: None,
         }
     }
