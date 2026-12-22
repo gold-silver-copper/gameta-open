@@ -224,17 +224,19 @@ impl View {
         }
     }
 
-    /// The row the eye should be on: the start of the deepest expression
-    /// sounding (the latest begun of those), a third of the way down.
+    /// The row the eye should be on, a third of the way down: the start of
+    /// the busiest expression sounding (below the song's own), the one
+    /// with the most sounding inside it; of those, the latest begun.
     fn target(&self, height: u16) -> f64 {
         let page = &self.page;
-        let now = page
-            .lits
-            .iter()
-            .filter(|l| l.from <= self.bar && self.bar < l.to);
-        let focus = now.max_by(|a, b| {
-            (a.depth, a.from)
-                .partial_cmp(&(b.depth, b.from))
+        let bar = self.bar;
+        let now = || {
+            (page.lits.iter()).filter(move |l| l.from <= bar && bar < l.to && l.depth > 0)
+        };
+        let busy = |o: &crate::page::Lit| now().filter(|l| o.holds(l.start)).count();
+        let focus = now().max_by(|a, b| {
+            (busy(a), a.from)
+                .partial_cmp(&(busy(b), b.from))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
         let line = focus.map_or(0, |l| l.start.line);
@@ -319,15 +321,8 @@ impl View {
                 continue;
             };
             let sixteenths = ((bar - lit.from) * 16.0).floor() as i64;
-            if let Some(col) = steps.at(sixteenths) {
-                self.lit.push((
-                    Pos {
-                        line: steps.line,
-                        col,
-                    },
-                    0,
-                    lit.ink,
-                ));
+            if let Some(at) = steps.at(sixteenths) {
+                self.lit.push((at, 0, lit.ink));
             }
         }
         for (k, s) in page.shifts.iter().enumerate() {
@@ -336,9 +331,9 @@ impl View {
             }
             let sixteenths = ((bar - s.from) * 16.0).floor() as i64;
             for steps in &s.steps {
-                if let Some(col) = steps.at(sixteenths) {
-                    let line = page.lines.len() as u32 + 1000 * k as u32 + steps.line;
-                    self.lit.push((Pos { line, col }, 0, s.ink));
+                if let Some(at) = steps.at(sixteenths) {
+                    let line = page.lines.len() as u32 + 1000 * k as u32 + at.line;
+                    self.lit.push((Pos { line, col: at.col }, 0, s.ink));
                 }
             }
         }
@@ -430,7 +425,7 @@ impl View {
         x = put(buf, x, r.y, title, ink::TITLE, true, r.right());
         if let Some(t) = page.tune {
             let said = format!("   {} · {}", t.genre, t.number);
-            put(buf, x, r.y, &said, ink::QUIET, false, r.right());
+            x = put(buf, x, r.y, &said, ink::QUIET, false, r.right());
         }
         let right = match page.section(self.bar.max(0.0)) {
             Some(s) if page.bars > 0.0 => {
@@ -444,6 +439,10 @@ impl View {
             _ => String::new(),
         };
         let w = right.chars().count() as u16;
+        if !self.note.is_empty() {
+            let end = r.right().saturating_sub(w + 4);
+            put(buf, x + 4, r.y, &self.note, ink::PASSED, false, end);
+        }
         put(
             buf,
             r.right().saturating_sub(w + 2),
@@ -455,8 +454,7 @@ impl View {
         );
     }
 
-    /// The stations, Next, pause and the volume; what went wrong, if
-    /// anything did.
+    /// The stations; pause, the volume and Next.
     fn foot(&mut self, buf: &mut Buffer, r: Rect) {
         let mut x = r.x + 2;
         for s in Selection::all() {
@@ -466,43 +464,25 @@ impl View {
             x = put(buf, x, r.y, s.name(), c, on, r.right());
             self.hits
                 .push((Rect::new(start, r.y, x - start, 1), Act::Pick(s)));
-            x += 3;
+            x += 2;
         }
-        if !self.note.is_empty() {
-            put(
-                buf,
-                x + 2,
-                r.y,
-                &self.note,
-                ink::PASSED,
-                false,
-                r.right().saturating_sub(34),
-            );
-        }
-        let pause = if self.playing {
-            "space pause"
-        } else {
-            "space play"
-        };
+        let pause = if self.playing { "" } else { "paused" };
         let vol = format!("vol {:.0}", self.volume * 100.0);
-        let parts: [(&str, Option<Act>); 3] = [
-            ("N next", Some(Act::Next)),
-            (pause, Some(Act::Toggle)),
-            (&vol, None),
+        let parts: [(&str, u32, Option<Act>); 3] = [
+            (pause, ink::TITLE, Some(Act::Toggle)),
+            (&vol, ink::QUIET, None),
+            ("N next", ink::TITLE, Some(Act::Next)),
         ];
-        let width: u16 = parts
-            .iter()
-            .map(|(t, _)| t.chars().count() as u16 + 3)
+        let width: u16 = (parts.iter())
+            .map(|(t, ..)| t.chars().count() as u16 + 3)
             .sum();
-        let mut x = r.right().saturating_sub(width);
-        for (text, act) in parts {
+        let mut x = r.right().saturating_sub(width).max(x + 1);
+        for (text, color, act) in parts {
+            if text.is_empty() {
+                continue;
+            }
             let start = x;
-            let c = if act == Some(Act::Next) {
-                ink::TITLE
-            } else {
-                ink::QUIET
-            };
-            x = put(buf, x, r.y, text, c, false, r.right());
+            x = put(buf, x, r.y, text, color, false, r.right());
             if let Some(act) = act {
                 self.hits.push((Rect::new(start, r.y, x - start, 1), act));
             }

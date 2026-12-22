@@ -150,21 +150,23 @@ impl Read {
         }
     }
 
-    /// The strings that open and close on one line: their line, opening
-    /// and closing quotes' columns.
-    pub fn strings(&self) -> Vec<(u32, u32, u32)> {
+    /// The strings: their opening and closing quotes, a string on one
+    /// line or several.
+    pub fn strings(&self) -> Vec<(Pos, Pos)> {
         let mut out = Vec::new();
+        let mut open = None;
         for (l, line) in self.class.iter().enumerate() {
-            let quotes = line
-                .iter()
-                .enumerate()
-                .filter(|(_, k)| **k == Class::Quote)
-                .map(|(c, _)| c as u32);
-            let mut open = None;
-            for q in quotes {
+            for (c, k) in line.iter().enumerate() {
+                if *k != Class::Quote {
+                    continue;
+                }
+                let at = Pos {
+                    line: l as u32,
+                    col: c as u32,
+                };
                 match open.take() {
-                    None => open = Some(q),
-                    Some(o) => out.push((l as u32, o, q)),
+                    None => open = Some(at),
+                    Some(o) => out.push((o, at)),
                 }
             }
         }

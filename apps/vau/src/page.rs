@@ -7,7 +7,7 @@
 use crate::band::Tune;
 use crate::read::{Class, Pos, Read};
 use compose::vau::Piece;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// How long before it sounds a section's lines are written, and a step's
 /// (bars); how long the opening takes to write at the most.
@@ -15,6 +15,8 @@ pub const LEAD: f64 = 1.0;
 pub const OPENING: f64 = 2.0;
 /// The fewest letters written in a bar.
 pub const PACE: f64 = 48.0;
+/// The widest a row a step wrote is, past its indent.
+pub const WIDTH: usize = 72;
 
 /// An expression sounding: the characters from `start` to `end` (both
 /// in), from bar `from` to `to`, `depth` brackets deep, given to player
@@ -76,46 +78,53 @@ impl Line {
     }
 }
 
-/// A string whose letters are steps: its line, the columns of its steps
-/// in order (bars' marks and spaces are not steps).
+/// A string whose letters are steps: where it opens, and the places of
+/// its steps in order (bars' marks and spaces are not steps; it may run
+/// over several lines).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Steps {
-    pub line: u32,
-    pub open: u32,
-    pub close: u32,
-    pub cols: Vec<u32>,
+    pub open: Pos,
+    pub cells: Vec<Pos>,
     /// How deep the deepest expression that sounds around it is: its
     /// letters are played while one as deep sounds.
     pub depth: Option<u16>,
 }
 
 impl Steps {
-    pub fn of(chars: &[char], line: u32, open: u32, close: u32) -> Steps {
-        let inside = (open + 1..close).filter(|c| {
-            let ch = chars.get(*c as usize).copied().unwrap_or(' ');
-            !matches!(ch, '|' | ' ' | '\n')
-        });
+    /// The string of `lines` between the quotes at `open` and `close`.
+    pub fn of(lines: &[Vec<char>], read: &Read, open: Pos, close: Pos) -> Steps {
+        let mut cells = Vec::new();
+        for l in open.line..=close.line {
+            let Some(line) = lines.get(l as usize) else {
+                continue;
+            };
+            for (c, ch) in line.iter().enumerate() {
+                let at = Pos {
+                    line: l,
+                    col: c as u32,
+                };
+                let letter = read.class(at) == Some(Class::Letter);
+                if open < at && at < close && letter && !matches!(ch, '|' | ' ') {
+                    cells.push(at);
+                }
+            }
+        }
         Steps {
-            line,
             open,
-            close,
-            cols: inside.collect(),
+            cells,
             depth: None,
         }
     }
 
     pub fn pos(&self) -> Pos {
-        Pos {
-            line: self.line,
-            col: self.open,
-        }
+        self.open
     }
 
-    /// The column played `sixteenths` after it began.
-    pub fn at(&self, sixteenths: i64) -> Option<u32> {
-        let n = self.cols.len() as i64;
+    /// The place played `sixteenths` after it began.
+    pub fn at(&self, sixteenths: i64) -> Option<Pos> {
+        let n = self.cells.len() as i64;
         let k = sixteenths.rem_euclid(n.max(1));
-        self.cols.get(k as usize).copied()
+        self.cells.get(k as usize).copied()
     }
 }
 
@@ -214,19 +223,23 @@ impl Page {
                 ink,
             });
         }
-        let lits = heard_within(lits);
-        let shifts = piece
-            .steps
-            .iter()
-            .filter_map(|s| shift(&read, &mut players, s))
+        // (Until none is left out: one left out may leave out more.)
+        let mut lits = lits;
+        loop {
+            let was = lits.len();
+            lits = heard_within(lits);
+            if lits.len() == was {
+                break;
+            }
+        }
+        let known: HashSet<&str> = piece.page.lines().map(str::trim).collect();
+        let mut shifts: Vec<Shift> = (piece.steps.iter())
+            .filter_map(|s| shift(&read, &mut players, &known, s))
             .collect();
-        let mut steps: Vec<Steps> = read
-            .strings()
-            .into_iter()
-            .filter_map(|(l, o, c)| {
-                let line = chars.get(l as usize)?;
-                Some(Steps::of(line, l, o, c)).filter(|s| !s.cols.is_empty())
-            })
+        nest(&mut shifts);
+        let mut steps: Vec<Steps> = (read.strings().into_iter())
+            .map(|(o, c)| Steps::of(&chars, &read, o, c))
+            .filter(|s| !s.cells.is_empty())
             .collect();
         for s in &mut steps {
             let around = lits.iter().filter(|l| l.holds(s.pos()));
@@ -288,24 +301,24 @@ fn depth_at(read: &Read, p: Pos) -> u16 {
 
 /// A step as the screen shows it: what it wrote broken into rows that fit
 /// beside its indent.
-fn shift(read: &Read, players: &mut Vec<String>, s: &compose::vau::Step) -> Option<Shift> {
+fn shift(
+    read: &Read,
+    players: &mut Vec<String>,
+    known: &HashSet<&str>,
+    s: &compose::vau::Step,
+) -> Option<Shift> {
     let start = Pos {
         line: s.line.saturating_sub(1),
         col: s.col.saturating_sub(1),
     };
     let end = read.end(start).unwrap_or(start);
-    let rows: Vec<Vec<char>> = s
-        .wrote
-        .lines()
-        .filter(|r| !r.trim().is_empty())
-        .map(|r| r.chars().collect())
+    let rows: Vec<Vec<char>> = (differs(&s.wrote, known).iter())
+        .flat_map(|r| wrap(r, WIDTH))
         .collect();
     let wrote_read = Read::of(&rows);
-    let steps = wrote_read
-        .strings()
-        .into_iter()
-        .filter_map(|(l, o, c)| Some(Steps::of(rows.get(l as usize)?, l, o, c)))
-        .filter(|s| !s.cols.is_empty())
+    let steps = (wrote_read.strings().into_iter())
+        .map(|(o, c)| Steps::of(&rows, &wrote_read, o, c))
+        .filter(|s| !s.cells.is_empty())
         .collect();
     Some(Shift {
         from: s.from,
@@ -372,7 +385,11 @@ fn lines(chars: Vec<Vec<char>>, read: &Read, lits: &[Lit]) -> Vec<Line> {
     // (A line first sounds when an expression on it does: one that opens
     // on it, or one it is inside, below the song's own.)
     for lit in lits {
-        let last = if lit.depth == 0 { lit.start.line } else { lit.end.line };
+        let last = if lit.depth == 0 {
+            lit.start.line
+        } else {
+            lit.end.line
+        };
         for l in lit.start.line..=last {
             if let Some(line) = lines.get_mut(l as usize) {
                 line.first = Some(line.first.map_or(lit.from, |f| f.min(lit.from)));
@@ -475,4 +492,85 @@ fn heard_within(lits: Vec<Lit>) -> Vec<Lit> {
         .zip(keep)
         .filter_map(|(l, k)| k.then_some(l))
         .collect()
+}
+
+/// What a step wrote, a row a line, but only what differs from the page:
+/// a run of lines the page already has (a section written out whole) is
+/// one row of `…`, at the run's indent.
+fn differs(wrote: &str, known: &HashSet<&str>) -> Vec<Vec<char>> {
+    let lines: Vec<&str> = wrote.lines().filter(|r| !r.trim().is_empty()).collect();
+    if lines.len() <= 2 {
+        return lines.iter().map(|r| r.chars().collect()).collect();
+    }
+    let mut rows: Vec<Vec<char>> = Vec::new();
+    let mut skipping = false;
+    for (k, line) in lines.iter().enumerate() {
+        // (The first and last lines are kept: what it is, and its end.)
+        let same = k > 0 && k + 1 < lines.len() && known.contains(line.trim());
+        if same && !skipping {
+            let indent = line.len() - line.trim_start().len();
+            rows.push(
+                " ".repeat(indent)
+                    .chars()
+                    .chain(std::iter::once('…'))
+                    .collect(),
+            );
+        }
+        if !same {
+            rows.push(line.chars().collect());
+        }
+        skipping = same;
+    }
+    rows
+}
+
+/// Steps at one place, one inside another (the outer first): each a
+/// little further in than the one it is inside.
+fn nest(shifts: &mut [Shift]) {
+    for k in 0..shifts.len() {
+        let Some(s) = shifts.get(k) else { continue };
+        let (start, from) = (s.start, s.from);
+        let around = (shifts.iter().take(k))
+            .filter(|o| o.start == start && o.from <= from && from < o.to)
+            .count() as u32;
+        if let Some(s) = shifts.get_mut(k) {
+            s.indent += 2 * around;
+        }
+    }
+}
+
+/// A row cut into rows of at most `width`: after a bar's mark `|` where
+/// there is one, else at a space; what follows inside a string goes on
+/// under the string's first letter, and otherwise a little further in.
+pub fn wrap(row: &[char], width: usize) -> Vec<Vec<char>> {
+    let mut out = Vec::new();
+    let mut rest: Vec<char> = row.to_vec();
+    let indent = row.iter().take_while(|c| c.is_whitespace()).count();
+    let (mut inside, mut quote) = (false, indent + 2);
+    while rest.len() > width.max(indent + 8) {
+        let head = rest.get(..width).unwrap_or(&rest);
+        let cut = (head.iter().rposition(|c| *c == '|').map(|k| k + 1))
+            .filter(|k| *k > indent + 1)
+            .or_else(|| head.iter().rposition(|c| *c == ' ').filter(|k| *k > indent))
+            .unwrap_or(width);
+        for (k, c) in rest.iter().enumerate().take(cut) {
+            if *c == '"' {
+                inside = !inside;
+                quote = k + 1;
+            }
+        }
+        let under = if inside { quote } else { indent + 2 };
+        let tail: Vec<char> = rest.get(cut..).unwrap_or(&[]).to_vec();
+        let mut line: Vec<char> = rest.get(..cut).unwrap_or(&[]).to_vec();
+        while line.last() == Some(&' ') {
+            line.pop();
+        }
+        out.push(line);
+        let tail = tail.iter().skip_while(|c| **c == ' ');
+        rest = std::iter::repeat_n(' ', under)
+            .chain(tail.copied())
+            .collect();
+    }
+    out.push(rest);
+    out
 }

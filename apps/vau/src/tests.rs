@@ -44,7 +44,7 @@ fn an_expression_ends_where_its_brackets_close() {
     assert_eq!(read.end(at(0, 1)), Some(at(0, 1)), "a word of one letter");
     assert_eq!(read.class(at(0, 15)), Some(Class::Remark));
     assert_eq!(read.end(at(0, 2)), None, "nothing opens at a space");
-    assert_eq!(read.strings(), vec![(0, 6, 10)]);
+    assert_eq!(read.strings(), vec![(at(0, 6), at(0, 10))]);
 }
 
 fn piece(genre: &str) -> Piece {
@@ -55,11 +55,12 @@ fn page(genre: &'static str) -> Page {
     Page::of(Tune { genre, number: 1 }, &piece(genre))
 }
 
-/// Two steps faked into a page (the books write none yet): one at an
-/// expression of several lines, one at an expression inside it, the
-/// outer writing a grid of steps.
+/// Two steps faked into a page in place of the book's own, at known
+/// places: one at an expression of several lines, one at an expression
+/// inside it, the outer writing a grid of steps.
 fn stepped(genre: &'static str) -> Page {
     let mut p = piece(genre);
+    p.steps.clear();
     let plain = Page::of(Tune { genre, number: 1 }, &p);
     let lits = &plain.lits;
     let nests = |o: &&crate::page::Lit| lits.iter().any(|l| o.holds(l.start) && l.depth > o.depth);
@@ -155,11 +156,44 @@ fn lines_are_written_before_they_sound() {
 
 #[test]
 fn a_string_s_steps_go_round_skipping_bars_and_spaces() {
-    let s = Steps::of(&"\"ab|c d\"".chars().collect::<Vec<_>>(), 0, 0, 7);
-    assert_eq!(
-        [0, 1, 2, 3, 4, -1].map(|k| s.at(k).unwrap()),
-        [1, 2, 4, 6, 1, 6]
+    let lines = chars("(\"ab|c d\n  ef\")");
+    let read = Read::of(&lines);
+    let [(open, close)] = read.strings()[..] else {
+        panic!()
+    };
+    let s = Steps::of(&lines, &read, open, close);
+    let cols = [0, 1, 2, 3, 4, 5, 6, -1].map(|k| s.at(k).map(|p| (p.line, p.col)).unwrap());
+    let want = [
+        (0, 2),
+        (0, 3),
+        (0, 5),
+        (0, 7),
+        (1, 2),
+        (1, 3),
+        (0, 2),
+        (1, 3),
+    ];
+    assert_eq!(cols, want, "over two lines");
+}
+
+#[test]
+fn a_long_row_is_cut_after_a_bar_and_goes_on_under_its_string() {
+    let row: Vec<char> = "  (chop amen \"abcdefghijklmnop|abcdefghijklmnop|abcdefghijklmnop\")"
+        .chars()
+        .collect();
+    let rows = crate::page::wrap(&row, 40);
+    assert!(rows.len() > 1 && rows.iter().all(|r| r.len() <= 40));
+    let text = |r: &Vec<char>| r.iter().collect::<String>();
+    assert!(text(&rows[0]).ends_with('|'));
+    let quote = row.iter().position(|c| *c == '"').unwrap();
+    assert!(
+        rows[1].iter().take(quote + 1).all(|c| *c == ' '),
+        "{}",
+        text(&rows[1])
     );
+    let letters = |r: &[Vec<char>]| r.iter().flatten().filter(|c| !c.is_whitespace()).count();
+    assert_eq!(letters(&rows), letters(std::slice::from_ref(&row)), "nothing lost");
+    assert_eq!(crate::page::wrap(&row, 200), vec![row]);
 }
 
 /// The letter of a string lit at a moment is the one the sixteenths since
@@ -192,15 +226,10 @@ fn a_string_s_letters_light_one_sixteenth_at_a_time() {
             let want = steps
                 .at(((view.bar - lit.from) * 16.0).floor() as i64)
                 .unwrap();
-            let on_line = view
-                .lit_letters()
-                .iter()
-                .filter(|(p, ..)| p.line == steps.line);
-            let cols: Vec<u32> = on_line.map(|(p, ..)| p.col).collect();
+            let lit: Vec<Pos> = view.lit_letters().iter().map(|(p, ..)| *p).collect();
             assert!(
-                cols.contains(&want),
-                "line {} at {}: {want} lit, not {cols:?}",
-                steps.line,
+                lit.contains(&want),
+                "{want:?} at {}: not in {lit:?}",
                 view.bar
             );
             checked += 1;
@@ -233,19 +262,59 @@ fn steps_are_written_under_their_expression_and_fold_away() {
     let mut view = View::new(Selection::Any, Arc::new(page));
     view.bar = view.page.shifts[0].from + 0.5;
     view.listen(0.0);
-    let under = Row::Line(view.page.shifts[0].under);
     let rows = view.rows();
-    let line = rows.iter().position(|r| *r == under).unwrap();
-    let after: Vec<_> = rows.iter().skip(line + 1).take(3).copied().collect();
-    assert_eq!(
-        after,
-        [Row::Shift(0, 0), Row::Shift(0, 1), Row::Shift(1, 0)]
-    );
+    for (k, s) in view.page.shifts.iter().enumerate() {
+        let line = rows.iter().position(|r| *r == Row::Line(s.under)).unwrap();
+        let after = rows
+            .iter()
+            .skip(line + 1)
+            .take_while(|r| matches!(r, Row::Shift(..)));
+        let own: Vec<_> = after
+            .filter(|r| matches!(r, Row::Shift(j, _) if *j == k as u32))
+            .collect();
+        assert_eq!(
+            own.len(),
+            s.rows.len(),
+            "step {k}: its rows right under its line"
+        );
+    }
     let shifted = view.page.lines.len() as u32;
     assert!(
         view.lit_letters().iter().any(|(p, ..)| p.line >= shifted),
         "its steps light"
     );
+}
+
+/// The books' own steps: each written under the line its expression ends
+/// on, one at a place inside another further in, gone once folded.
+#[test]
+fn every_genre_s_steps_are_shown_under_their_place() {
+    let mut any = 0;
+    for genre in GENRES {
+        for number in [1, 6] {
+            let p = compose::vau::piece(genre, number).unwrap();
+            let page = Page::of(Tune { genre, number }, &p);
+            assert_eq!(page.shifts.len(), p.steps.len(), "{genre} {number}");
+            for (k, s) in page.shifts.iter().enumerate() {
+                any += 1;
+                assert!(
+                    !s.rows.is_empty() && s.from < s.to,
+                    "{genre} {number}: {s:?}"
+                );
+                assert!(page.lines.get(s.under as usize).is_some());
+                assert!(s.under >= s.start.line);
+                let inside = page.shifts[..k]
+                    .iter()
+                    .filter(|o| o.start == s.start && o.from <= s.from && s.from < o.to);
+                assert!(
+                    inside.clone().all(|o| o.indent < s.indent),
+                    "{genre} {number}: nested further in"
+                );
+                assert_eq!(shown_rows(s, s.to + FOLD), 0);
+            }
+        }
+    }
+    assert!(any > 0, "the books write steps");
 }
 
 fn drawn(view: &mut View, [w, h]: [u16; 2]) {
@@ -336,7 +405,8 @@ fn the_audio_paths_allocate_nothing_across_a_song_change() {
     let begun = Arc::new(AtomicBool::new(true));
     let (mut feeder, mut tap) = split(deck, stats.clone(), rate, begun);
     let mut tapes = compose::pattern::lower::Tapes::default();
-    let [a, b] = GENRES.map(|g| Selection::Genre(g).tune(1).write(&mut tapes).unwrap());
+    let [a, b] =
+        [GENRES[0], GENRES[1]].map(|g| Selection::Genre(g).tune(1).write(&mut tapes).unwrap());
     host.seek_at(&a.song, EngineFrame(0), SongFrame(0)).unwrap();
     let bar = radio::Sheet::frames_per_bar(&a.sheet) as u64;
     host.seek_at(&b.song, EngineFrame(bar), SongFrame(0))
@@ -364,8 +434,8 @@ fn the_audio_paths_allocate_nothing_across_a_song_change() {
     assert_eq!(stats.underruns.load(Ordering::Relaxed), 0);
 }
 
-/// Not a check: a picture of a page with steps faked into it (the books
-/// write none yet), to look at. `VAU_SHOT=steps.png cargo test -p vau --
+/// Not a check: a picture of a page with steps faked into it, to look
+/// at. `VAU_SHOT=steps.png cargo test -p vau --
 /// --ignored a_picture_of_steps`; `VAU_BAR` bars after the first step
 /// begins to sound (0.3 by default).
 #[test]
