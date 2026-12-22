@@ -1,0 +1,70 @@
+; The book of black metal: (write) writes a song.
+(op a-name () here
+  (join (pick 'frost 'night 'wolf 'ember 'pale 'northern 'starless 'grave 'funeral 'raven)
+        (pick 'cathedral 'winds 'moon 'forest 'throne 'ashes 'hymn 'mountain 'dawn 'oath)))
+(op a-way () here
+  (pick '(chords (1 2) (6 2) (4 2) (5 2))
+        '(chords (1 1) (6 1) (3 1) (7 1) (1 1) (6 1) (4 1) (5 1 major))
+        '(chords (1 2) (2 2) (6 2) (7 2))
+        '(chords (1 2) (1 1 major) (6 1) (4 2) (1 2))))
+(op a-blast () here
+  (pick '(grid (kick "x-x-x-x-x-x-x-x-") (snare "-x-x-x-x-x-x-x-x") (ride "X-o-x-o-X-o-x-o-") (crash "X---------------|----------------|----------------|----------------"))
+        '(grid (kick "x-xxx-xxx-xxx-xx") (snare "x-x-x-x-x-x-x-x-") (china "X---x---X---x---"))
+        '(grid (kick "x-x-x-x-x-x-x-xx") (snare "x-x-x-x-x-x-x-x-") (hats "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------"))))
+(op a-march () here
+  (pick '(grid (kick "X-xxX---x-xxX---") (snare "----X-------X---|----X--,----X-,,") (ride "x---x---x---x---"))
+        '(grid (kick "X-----x-X-----x-") (snare "----X-------X-,,") (china "X---x---x---x---"))
+        '(grid (kick "X---xx--X---xx--") (snare "--------X-------|--------X---x-xx") (crash "X-------x-------"))))
+(op a-second () here
+  (pick
+    '(vary blasting (choir way) (bow (high theme)) (lead (canon 1 -5 (take 7 theme))))
+    '(vary blasting (drums (loop march)) (wall (loop (pulse "X-----X-----X---" (low way)))) (choir (high way)) (bow (loop (wander 1 (take 4 theme)))))
+    '(vary blasting (lead (high theme)) (men (low (low way))) (at 13 (drums (build 4 blast))))))
+(op write () here
+  (let way (a-way))
+  '(page
+    (phrase way ,way)
+    (phrase theme ,(invent way))
+    (phrase blast ,(a-blast))
+    (phrase march ,(a-march))
+    (phrase tremolo (pulse "xxxxxxxxxxxxxxxx" way))
+    (phrase blasting
+      (section 16 full 0.9
+        (drums (loop blast))
+        (guitars (loop tremolo))
+        (wall (loop (pulse "X---------------" (low way))))
+        (bass (loop (pulse "x-x-x-x-x-x-x-x-" (roots (low (low way))))))
+        (bow (loop theme))))
+    (song ,(a-name)
+      (bpm ,(between 152 184))
+      (key ,(pick 'e 'f 'd 'f# 'g) ,(pick 'minor 'harmonic 'phrygian 'minor))
+      (seed ,(between 1 9999))
+      (hall ,(pick 3.5 4.5 5.5) 1.6)
+      (press 2 0.3)
+      (world (varied 0.5) (loose 0.35) (moving 0.2))
+      (players
+        (drums ,(pick 'tight-kit 'kit) (level 2) (room -10))
+        (guitars scooped (level 0) (pan -0.4) (room -11))
+        (wall ,(pick 'thall 'sludge) (level 0) (pan 0.4) (room -14))
+        (bass bassgtr (level 3))
+        (bow cello (level 5) (room -7))
+        (lead ,(pick 'viola 'violin 'lead-guitar) (level 3) (pan 0.2) (room -7))
+        (choir ,(pick 'choir-pads 'dark-choir) (level -1) (room -5))
+        (men ,(pick 'monks 'chant) (level -2) (room -5)))
+      ,(pick '(section 8 open (men (hold 1)) (bow (far theme)) (last 2 (drums (build 2 march))))
+             '(section 8 open (guitars (far (arp 1/2 way))) (bow (at 5 (far (take 4 theme)))) (breath 1))
+             '(section 4 open (guitars (build 4 (take 1 tremolo))) (drums (build 2 blast))))
+      blasting
+      ,(pick '(section 8 quiet (guitars (arp 1/2 way)) (bow (low theme)) (choir (far way)))
+             '(section 8 quiet (men (low way)) (lead (far theme)) (drums (far (loop march)))))
+      (section 8 full 0.75
+        (drums (loop march))
+        (wall (pulse "X-----x-X---x-x-" (low way)))
+        (bass (pulse "X-----x-X---x-x-" (roots (low (low way)))))
+        (men (low way))
+        (breath 1))
+      ,(a-second)
+      ,(pick '(section 8 still (choir way) (bow (far theme)) (breath 1))
+             '(section 8 quiet (men (low (low way))) (guitars (moving 0.6 (arp 1/2 way))) (last 2 (drums (build 2 march)))))
+      ,(a-second)
+      (section 8 close (guitars (leave 4 (take 2 tremolo))) (bow (far theme)) (men (far (low way)))))))

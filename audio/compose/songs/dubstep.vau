@@ -1,0 +1,62 @@
+; The book of dubstep: (write) writes a song.
+(op a-name () here
+  (join (pick 'deep 'sub 'iron 'dread 'low 'heavy 'dark 'concrete 'midnight 'sunken)
+        (pick 'pressure 'tongue 'engine 'council 'ritual 'levels 'jaw 'cavern 'warning 'current)))
+(op a-way () here
+  (pick '(chords (1 4) (6 2) (5 2)) '(chords (1 2) (3 2) (6 2) (7 2)) '(chords (1 4) (2 2) (1 2))))
+(op a-beat () here
+  (pick '(grid (kick "X---------x-----|--x---X---------") (snare "--------X-------") (hats "x-o-x-o-x-o-x-2-"))
+        '(grid (kick "X-----x---------|X---------x--x--") (snare "--------X-------") (hats "--x---x---x---x-"))
+        '(grid (kick "X--x------x-----|X-----x---x-----") (snare "--------X-------|--------X-----x-") (hats "x--x--x-x--x--3-"))))
+; A call on one mouth, the answer on another.
+(op a-call () here
+  (pick '(seq (tune (1 4 hard)) (rest 4)) '(seq (tune (1 3) (1 1 (bend 7))) (rest 4)) '(seq (tune (1 2 hard) (3 2)) (rest 4))))
+(op an-answer () here
+  (pick '(seq (rest 4) (tune (1 1 hard) (1 1/2 short) (2 1/2) (1 2 (bend -12)))) '(seq (rest 4) (tune (8 1/2 hard) (1 1/2) (- 1/2) (1 1/2 hard) (2 2))) '(seq (rest 4) (tune (1 3/2 hard) (4 1/2) (3 1) (1 1)))))
+(op write () here
+  (let way (a-way))
+  '(page
+    (phrase way ,way)
+    (phrase voice ,(invent way))
+    (phrase beat ,(a-beat))
+    (phrase call ,(a-call))
+    (phrase answer ,(an-answer))
+    (phrase drop
+      (section 16 full 0.9
+        (drums (loop beat))
+        (sub (loop (roots (low (low (low way))))))
+        (wub (loop (low (low (low call)))))
+        (growl (loop (low (low answer))))
+        (air (loop (far (low way))))
+        (at 8 (tape (chop break "abcdefgh!-!!#___")))
+        (at 8.5 (silence 1))
+        (breath 2)))
+    (phrase break (grid (kick "X-X-------xx----") (snare "----X--,-,--X--,") (ride "x-x-x-x-x-x-x-x-")))
+    (song ,(a-name)
+      (bpm ,(between 138 150))
+      (key ,(pick 'f 'e 'g 'd 'eb) ,(pick 'minor 'phrygian 'harmonic))
+      (seed ,(between 1 9999))
+      (hall ,(pick 2.6 3.4 4.2) 1.2)
+      (press 3 0.35)
+      (world (varied 0.25) (loose 0.15) (moving 0.3))
+      (players
+        (drums ,(pick 'tr909 'kit 'tight-kit) (level 3) (room -15))
+        (sub 808-bass (level 5))
+        (wub wobble (level 0))
+        (growl growl (level -1) (room -22))
+        (lead ,(pick 'choir 'witch-voice 'violin 'cello) (level 2) (room -7) (echo -12))
+        (air ,(pick 'dark-pads 'dark-choir 'air-pads) (level -1) (room -7))
+        (keys ,(pick 'epiano 'vibes 'grand) (level 1) (pan 0.25) (room -9) (echo -14))
+        (tape tight-kit (level 2) (room -14) (tape 118 0.6))
+        (wind noise (level -15) (room -12)))
+      ,(pick '(section 8 open (air way) (lead (far voice)) (keys (at 5 (far (arp 1 way)))))
+             '(section 8 open (keys (far (arp 1/2 way))) (drums (at 5 (far (loop beat)))) (lead (at 5 (far (take 4 voice))))))
+      (section 8 rise (drums (build 4 beat)) (lead voice) (air way) (wind (rise 8)) (breath 4))
+      drop
+      ,(pick '(section 8 quiet (lead voice) (air way) (keys (arp 1 way)))
+             '(section 8 quiet (keys (loop (wander 0 (take 4 voice)))) (sub (roots (low (low (low way)))))))
+      (section 4 rise (tape (build 4 (mangle 1 break))) (wind (rise 4)) (breath 4))
+      ,(pick '(vary drop (wub (loop (low (low (low (phase 5 16 0 (tune (1 4)))))))) (lead (loop (far voice))))
+             '(vary drop (growl (loop (wander 1 (low (low answer))))) (drums (loop (double-time beat))))
+             '(vary drop (tape (mangle 0.7 break)) (no drums) (keys (loop (arp 1/2 way)))))
+      (section 8 close (air (leave 2 way)) (lead (far voice))))))

@@ -125,6 +125,8 @@ fn a_fault_names_the_expression_and_the_word_meant() {
         let f = write(4, "", body).unwrap_err();
         assert!(f.said.contains(said), "{body}: {f}");
     }
+    let f = write(1, "(phrase low (tune 1))", "(lead low)").unwrap_err();
+    assert!(f.said.contains("a word already"), "{f}");
     let f = write(1, "(op again () here (again))", "(lead (again))").unwrap_err();
     assert!(f.said.contains("forever"), "{f}");
     let f = write(1, "", "(lead (tune 1)").unwrap_err();
@@ -239,9 +241,10 @@ fn an_edit_is_heard_where_it_was_made_and_nowhere_before() {
 #[test]
 fn a_piece_says_which_expressions_sound_and_when() {
     fn sent<T: Send + 'static>(_: &T) {}
-    for genre in GENRES {
-        let p = piece(genre, 1).unwrap();
+    for (genre, number) in GENRES.into_iter().flat_map(|g| (0..40).map(move |n| (g, n))) {
+        let p = piece(genre, number).unwrap();
         sent(&p);
+        assert!(p.score == piece(genre, number).unwrap().score, "{genre} {number}");
         let end = p.score.chart.end.to_f64();
         let lines: Vec<&str> = p.page.lines().collect();
         assert!(p.lit.iter().any(|l| l.who.is_some()));
@@ -251,5 +254,40 @@ fn a_piece_says_which_expressions_sound_and_when() {
             let c = line.chars().nth(l.col as usize - 1).unwrap();
             assert!(!c.is_whitespace(), "{l:?}: {line}");
         }
+    }
+}
+
+#[test]
+fn a_loop_can_become_something_else() {
+    let s = write(4, "", "(lead (loop (wander 0 (tune (1 4)))))").unwrap();
+    let whole: Vec<Q> = notes(&s).iter().map(|n| n.0).collect();
+    assert!(whole.len() >= 4, "{whole:?}");
+    let up = "(op once (k) here (become '(once ,(+ k 1))) (step '(tune (,k 4)) here))";
+    let s = write(4, up, "(lead (loop (once 1)))").unwrap();
+    let pitches: Vec<f32> = notes(&s).iter().map(|n| n.1).collect();
+    assert_eq!(pitches, [62.0, 64.0, 65.0, 67.0]);
+}
+
+#[test]
+fn the_ways_of_wandering_are_what_they_say() {
+    for (k, n) in [(3, 8), (5, 16), (7, 16), (5, 12)] {
+        let e = chance::euclid(k, n, 0);
+        assert_eq!(e.chars().filter(|c| *c == 'x').count() as i64, k);
+        // As even as it goes: two gaps at most, one step apart.
+        let on: Vec<usize> = e.char_indices().filter(|c| c.1 == 'x').map(|c| c.0).collect();
+        let mut gaps: Vec<usize> = on.windows(2).map(|w| w[1] - w[0]).collect();
+        gaps.push(on[0] + n as usize - on[on.len() - 1]);
+        let (lo, hi) = (gaps.iter().min().unwrap(), gaps.iter().max().unwrap());
+        assert!(hi - lo <= 1, "{e}");
+    }
+    let golden: Vec<f64> = (0..8).map(|k| chance::golden(f64::from(k))).collect();
+    let mut fifths: Vec<usize> = golden.iter().map(|g| (g * 5.0) as usize).collect();
+    assert!(fifths.windows(2).all(|w| w[0] != w[1]), "never twice running");
+    fifths.sort_unstable();
+    fifths.dedup();
+    assert_eq!(fifths.len(), 5);
+    for x in 0..200 {
+        let (a, b) = (chance::drift(3, f64::from(x) / 20.0), chance::drift(3, f64::from(x + 1) / 20.0));
+        assert!(a.abs() <= 1.0 && (a - b).abs() < 0.2);
     }
 }

@@ -37,13 +37,13 @@
     (sub long-808 (level 5))
     (growl reese-bass (level -4) (room -20))
     (lead cello (level 3) (room -10) (echo -17))
-    (high viola (level 4) (pan 0.3) (room -8))
+    (upper viola (level 4) (pan 0.3) (room -8))
     (choir dark-choir (level -3) (room -7))
     (keys grand (level 3) (pan -0.2) (room -10))
     (wind noise (level -15) (room -12)))
   (section 8 open
     (keys (far (arp 1/2 hymn-chords)))
-    (at 5 (lead (far (tease hymn-reply))))
+    (at 5 (lead (far (take 3 hymn-reply))))
     (last 4
       (break
         (far
@@ -67,10 +67,10 @@
     (other (mangle 1/2 stomp))
     (growl (loop (pulse "x-x-..x-x-..x-x-" (roots (low (low hymn-chords))))))
     (no lead)
-    (at 1 (high (loop (canon 1/2 -5 hymn)))))
+    (at 1 (upper (loop (canon 1/2 -5 hymn)))))
   (section 8 still (choir hymn-chords) (lead (far hymn)) (breath 1))
   (vary drop
-    (high (loop (high hymn)))
+    (upper (loop (high hymn)))
     (keys (loop (arp 1/2 hymn-chords)))
     (at 9 (other (mangle 1 stomp))))
   (section 8 close

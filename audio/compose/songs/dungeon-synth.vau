@@ -1,0 +1,74 @@
+; The book of dungeon synth: (write) writes a song.
+(op a-name () here
+  (join (pick 'sunken 'forgotten 'moss 'candle 'ashen 'grey 'winter 'owl 'stone 'last)
+        (pick 'keep 'chapel 'procession 'stair 'crown 'well 'oath 'lantern 'barrow 'gate)))
+(op a-way () here
+  (pick '(chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (5 1))
+        '(chords (1 2) (7 2) (6 2) (5 1) (5 1 major))
+        '(chords (1 1) (4 1) (7 1) (3 1) (6 1) (4 1) (5 2))
+        '(chords (1 1) (7 1) (6 1) (7 1) (1 1) (3 1) (4 1) (1 1))))
+(op a-march () here
+  (pick '(grid (timpani "X-----------x---|X-------x-x-x---") (tom3 "--------o-------|--------o---o-o-"))
+        '(grid (timpani "X-------X-------|X-------X---x-x-") (snare "----o-------o-oo|----o-------oooo"))
+        '(grid (timpani "X---------x-----|X---------x-x-x-") (tom2 "------o-------o-|------o---o---oo"))))
+(op a-band () here
+  (pick
+    '(band (organ pipes (level 1) (room -6)) (lead viola (level 5) (room -6)) (cello cello (level -2) (pan -0.2) (room -8)) (harp harpsichord (level -3) (pan 0.3) (room -9)) (monks monks (level -4) (room -5)))
+    '(band (organ pipe-pad (level -1) (room -6)) (lead cello (level 4) (room -7)) (cello double-bass (level -1) (pan -0.2) (room -9)) (harp vibes (level 0) (pan 0.3) (room -7)) (monks choir (level -3) (room -5)))
+    '(band (organ dark-pads (level 0) (room -7)) (lead choir (level 3) (room -6)) (cello cello (level 0) (pan -0.2) (room -8)) (harp music-box (level -1) (pan 0.3) (room -6)) (monks dark-choir (level -4) (room -5)))
+    '(band (organ pipes (level 1) (room -5)) (lead violin (level 3) (room -7)) (cello viola (level 1) (pan -0.25) (room -8)) (harp grand (level 1) (pan 0.3) (room -8)) (monks chant (level -4) (room -5)))))
+(op a-gate () here
+  (pick
+    '(these (section 4 open (monks (hold 1)) (bell (tune (1 8) (1 8))) (last 2 (cello (far (low (take 2 theme)))))))
+    '(these (section 4 open (organ (far (low way))) (bell (tune (- 8) (5 8)))))
+    '(these (section 4 open (harp (far (arp 1 way))) (monks (hold 1))))))
+(op a-telling () here
+  (pick
+    '(these (section 8 quiet (harp (arp 1/2 way)) (cello (low theme))))
+    '(these (section 8 quiet (monks (low way)) (lead (far theme)) (last 4 (drum (far (build 2 march))))))
+    '(these (section 8 quiet (cello (low (canon 1 7 (take 7 theme)))) (organ (far way))))))
+(op a-dark () here
+  (pick
+    '(these (section 4 still (monks (low (low (chords (6 2) (5 2))))) (last 2 (bell (tune (1 4) (5 4))))))
+    '(these (section 4 still (harp (loop (wander 1 (take 2 theme)))) (breath 2)))
+    '(these (section 4 rise (drum (build 2 march)) (organ (build 2 (take 2 way))) (breath 1)))))
+(op a-return () here
+  (pick
+    '(vary procession (lead (high theme)) (cello (low (canon 1 -5 theme))) (monks (low (low way))) (harp (arp 1/2 way)))
+    '(vary procession (lead (canon 2 12 theme)) (monks (low way)) (bell (loop (tune (1 4) (5 4) (8 8)))))
+    '(vary procession (lead (high (loop (wander 0 (take 4 theme))))) (cello (low theme)) (monks (low (low way))))))
+(op a-leaving () here
+  (pick
+    '(these (section 6 close (organ (leave 3 (take 2 way))) (cello (far (low (take 4 theme)))) (last 1 (bell (tune (1 4))))))
+    '(these (section 4 close (monks (far (hold 1))) (lead (far (take 4 theme))) (bell (tune (1 16)))))
+    '(these (section 8 close (harp (leave 4 (arp 1 (take 2 way)))) (cello (low theme))))))
+(op write () here
+  (let way (a-way))
+  '(page
+    (phrase way ,way)
+    (phrase theme ,(invent way))
+    (phrase march ,(a-march))
+    (phrase procession
+      (section 8 full 0.75
+        (organ way)
+        (bass (roots (low (low way))))
+        (lead theme)
+        (drum (loop march))))
+    (song ,(a-name)
+      (bpm ,(between 62 88))
+      (key ,(pick 'd 'e 'c 'g 'a 'f) ,(pick 'dorian 'minor 'phrygian 'harmonic))
+      (seed ,(between 1 9999))
+      (hall ,(pick 4.5 5.5 6.5) ,(pick 1.4 1.7 2))
+      (press 1 0)
+      (world (varied 0.3) (loose 0.35) (moving 0.2))
+      (players
+        (bass double-bass (level 0) (room -12))
+        ,@(a-band)
+        (bell ,(pick 'bell 'temple-bell 'tam-tam) (level 0) (room -4))
+        (drum kit (level 2) (room -6)))
+      ,@(a-gate)
+      ,@(a-telling)
+      procession
+      ,@(a-dark)
+      ,(a-return)
+      ,@(a-leaving))))

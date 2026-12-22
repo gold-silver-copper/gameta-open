@@ -172,19 +172,24 @@ impl Reader<'_> {
                 }
                 Form::Text(text.into())
             }
-            Some('\'') => {
+            Some(mark @ ('\'' | ',')) => {
+                let mut word = if *mark == ',' { "unquote" } else { "quote" };
                 self.next();
+                if word == "unquote" && self.left.peek() == Some(&'@') {
+                    self.next();
+                    word = "splice";
+                }
                 let Some(node) = self.node()? else {
                     return Err(Fault {
                         at,
-                        said: "a ' with nothing after it".into(),
+                        said: "a mark with nothing after it".into(),
                     });
                 };
-                let quote = Node {
+                let head = Node {
                     at: at.clone(),
-                    form: Form::Word("quote".into()),
+                    form: Form::Word(word.into()),
                 };
-                Form::List([quote, node].into())
+                Form::List([head, node].into())
             }
             Some('(') => {
                 self.next();
@@ -220,9 +225,9 @@ impl fmt::Display for Node {
             Form::Remark(_) => Ok(()),
             Form::List(l) => {
                 if let [q, x] = &l[..]
-                    && q.word() == Some("quote")
+                    && let Some(m) = mark(q)
                 {
-                    return write!(f, "'{x}");
+                    return write!(f, "{m}{x}");
                 }
                 f.write_str("(")?;
                 for (i, x) in l.iter().enumerate() {
@@ -234,6 +239,16 @@ impl fmt::Display for Node {
                 f.write_str(")")
             }
         }
+    }
+}
+
+/// The mark a word is written as before one expression.
+fn mark(n: &Node) -> Option<&'static str> {
+    match n.word()? {
+        "quote" => Some("'"),
+        "unquote" => Some(","),
+        "splice" => Some(",@"),
+        _ => None,
     }
 }
 
@@ -279,10 +294,10 @@ fn lay(n: &Node, indent: usize, out: &mut String) {
         return;
     };
     if let [q, x] = items
-        && q.word() == Some("quote")
+        && let Some(m) = mark(q)
     {
-        out.push('\'');
-        return lay(x, indent + 1, out);
+        out.push_str(m);
+        return lay(x, indent + m.len(), out);
     }
     out.push('(');
     // The atoms at its head stay on its first line.
