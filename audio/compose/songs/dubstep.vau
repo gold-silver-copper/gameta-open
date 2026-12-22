@@ -18,7 +18,7 @@
         '(seq (rest 8) (tune (1 1 hard) - (1 1/2) (8 1/2) (7 1) (5 1/2) (4 1/2) (3 1/2) (2 1/2) (1 2 (bend -12))))
         '(seq (rest 4) (pulse ,(euclid 7 16 0) (tune (1 4))))))
 (op write () here
-  (let way (a-way))
+  (let way (progress))
   (let bpm (between 136 150))
   '(page
     (phrase way ,way)

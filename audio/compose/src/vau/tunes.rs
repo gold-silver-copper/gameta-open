@@ -19,6 +19,88 @@ const RUNS: [&[f64]; 4] = [
     &[1.0, 1.0, 0.5, 0.5, 1.0],
 ];
 
+/// How long the chords of half a loop are (bars): the slow ones first.
+const HALVES: [&[i64]; 8] = [
+    &[4],
+    &[2, 2],
+    &[3, 1],
+    &[1, 3],
+    &[2, 1, 1],
+    &[1, 1, 2],
+    &[1, 2, 1],
+    &[1, 1, 1, 1],
+];
+/// Where a chord goes, in degrees up, and how often: a fourth up, a third
+/// down, the steps, a fifth up, a third up.
+const MOVES: [(i64, f64); 6] = [
+    (3, 0.26),
+    (5, 0.22),
+    (1, 0.16),
+    (6, 0.14),
+    (4, 0.14),
+    (2, 0.08),
+];
+/// Where a loop begins, and how often.
+const FROM: [(i64, f64); 6] = [
+    (1, 0.38),
+    (6, 0.2),
+    (4, 0.16),
+    (3, 0.1),
+    (5, 0.08),
+    (7, 0.08),
+];
+
+/// The one of these a draw falls on.
+fn dealt(of: &[(i64, f64)], mut at: f64) -> i64 {
+    for (x, share) in of {
+        if at < *share {
+            return *x;
+        }
+        at -= share;
+    }
+    of.first().map_or(1, |x| x.0)
+}
+
+/// Eight bars of chords nobody has listed: (degree, bars) each. Three to
+/// five different ones, home among them, wherever it falls; each moves to
+/// the next, and the last to the first. `slow` ones begin at home and stay.
+pub fn progress(slow: bool, dice: &mut dyn FnMut() -> f64) -> Vec<(i64, i64)> {
+    for _ in 0..64 {
+        let kinds = if slow { 4 } else { HALVES.len() };
+        let half = |dice: &mut dyn FnMut() -> f64| {
+            HALVES
+                .get((dice() * kinds as f64) as usize)
+                .copied()
+                .unwrap_or(&[2, 2])
+        };
+        let first = half(dice);
+        let second = if dice() < 0.45 { first } else { half(dice) };
+        let lengths: Vec<i64> = first.iter().chain(second).copied().collect();
+        let mut at = if slow { 1 } else { dealt(&FROM, dice()) };
+        let mut out = Vec::new();
+        for n in &lengths {
+            out.push((at, *n));
+            at = (at - 1 + dealt(&MOVES, dice())).rem_euclid(7) + 1;
+        }
+        if sings(&out) {
+            return out;
+        }
+    }
+    vec![(1, 2), (6, 2), (4, 2), (5, 2)]
+}
+
+/// Whether a loop is one to sing over.
+fn sings(loop_: &[(i64, i64)]) -> bool {
+    let mut seen: Vec<i64> = loop_.iter().map(|c| c.0).collect();
+    let ends = seen.first() != seen.last();
+    // (The second and the seventh lean: they pass, and are not stayed on.)
+    let passes = loop_.iter().all(|c| !matches!(c.0, 2 | 7) || c.1 <= 2)
+        && loop_.iter().filter(|c| c.0 == 2).count() <= 1;
+    seen.sort_unstable();
+    seen.dedup();
+    ends && passes && seen.contains(&1) && (3..=5).contains(&seen.len())
+}
+
 /// A note of a tune: its degree and its beats.
 type Sung = (i64, f64);
 

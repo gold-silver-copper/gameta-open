@@ -1465,3 +1465,62 @@ fn a_walk_home_at_the_end_is_not_a_repeat() {
     assert_eq!(repeats(&[Turn::HOME, a, b, a, Turn::HOME]), 1);
     assert_eq!(repeats(&[Turn::HOME, a, Turn::HOME, b]), 1);
 }
+
+/// The chord (its degree) in each of a song's eight bars.
+fn loop_of(genre: &str, n: u64) -> Vec<String> {
+    let trees = read("page", &piece(genre, n).unwrap().page).unwrap();
+    let phrase = |t: &&super::read::Node| t.list().unwrap()[1].word() == Some("way");
+    let way = trees.iter().find(phrase).unwrap().list().unwrap()[2].clone();
+    let mut out = Vec::new();
+    for c in &way.list().unwrap()[1..] {
+        let c = c.list().unwrap();
+        let bars: usize = c[1].to_string().parse().unwrap();
+        out.extend(std::iter::repeat_n(c[0].to_string(), bars));
+    }
+    out
+}
+
+#[test]
+fn songs_have_chords_of_their_own() {
+    for genre in GENRES {
+        let loops: Vec<Vec<String>> = (0..40).map(|n| loop_of(genre, n)).collect();
+        assert!(loops.iter().all(|l| l.len() == 8), "{genre}");
+        let mut all = loops.clone();
+        all.sort();
+        all.dedup();
+        assert!(all.len() >= 30, "{genre}: {} loops in 40 songs", all.len());
+        // Bars in which two songs are on the same chord, over all pairs.
+        let mut same = 0;
+        let mut of = 0;
+        for (i, a) in loops.iter().enumerate() {
+            for b in &loops[..i] {
+                same += a.iter().zip(b).filter(|(x, y)| x == y).count();
+                of += 8;
+            }
+        }
+        // (Eight loops for every song made this 0.32; thall stays at home.)
+        let most = if genre == "thall" { 0.42 } else { 0.24 };
+        let share = f64::from(same as u32) / f64::from(of);
+        println!("{genre}: {share:.3}, {} loops", all.len());
+        assert!(share < most, "{genre}: {share:.3}");
+    }
+}
+
+#[test]
+fn a_loop_of_chords_moves_and_comes_home() {
+    let mut famous = 0;
+    for seed in 0..20_000u64 {
+        let mut k = 0;
+        let mut dice = || {
+            k += 1;
+            chance::dice(seed, k)
+        };
+        let l = super::tunes::progress(false, &mut dice);
+        assert_eq!(l.iter().map(|c| c.1).sum::<i64>(), 8);
+        assert!(l.iter().any(|c| c.0 == 1), "{l:?}");
+        assert!(l.windows(2).all(|w| w[0].0 != w[1].0), "{l:?}");
+        assert_ne!(l[0].0, l[l.len() - 1].0, "{l:?}");
+        famous += usize::from(l == [(1, 2), (6, 2), (3, 2), (7, 2)]);
+    }
+    assert!(famous > 0, "the loop everyone knows is one of them");
+}

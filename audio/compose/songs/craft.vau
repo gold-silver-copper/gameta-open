@@ -34,16 +34,6 @@
   (hire 'viola 'dark-pads 'pipe-pad 'cello 'tonewheels 'horn 'darkpad 'trombone 'pad 'dark-choir 'violin))
 (op some-keys () here
   (hire 'grand 'epiano 'clean-keys 'clean 'pipes 'grand 'tonewheels 'guitar))
-; ---- Harmony ----
-(op a-way () here
-  (pick '(chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (5 1))
-        '(chords (1 2) (6 2) (4 2) (5 2))
-        '(chords (1 2) (2 1) (7 1) (1 2) (4 1) (2 1))
-        '(chords (6 1) (7 1) (1 2) (6 1) (7 1) (3 1) (1 1))
-        '(chords (1 3) (6 1) (4 3) (7 1))
-        '(chords (1 1) (5 1) (6 1) (3 1) (4 1) (1 1) (4 1) (5 1))
-        '(chords (1 4) (2 2) (7 2))
-        '(chords (4 2) (1 2) (6 1) (7 1) (1 2))))
 ; The ways a tune can be said, and the ways of the low end.
 (op a-world () here
   '(world (varied ,(pick 0.5 0.65 0.8 0.95)) (loose ,(pick 0.2 0.35 0.5 0.7)) (moving ,(pick 0.2 0.4 0.6))))
