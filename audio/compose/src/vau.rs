@@ -20,6 +20,7 @@ pub mod music;
 pub mod play;
 mod prims;
 pub mod read;
+pub mod recoil;
 mod tunes;
 mod unfold;
 
