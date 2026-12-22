@@ -29,7 +29,7 @@ fn note(
 
 use super::span;
 
-use super::level;
+use super::span_level as level;
 
 fn cents(x: &[f32], near: f32) -> f32 { super::cents_within(x, near, 0.75, 1.33) }
 

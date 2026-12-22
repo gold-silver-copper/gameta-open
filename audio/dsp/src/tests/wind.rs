@@ -25,7 +25,7 @@ fn note(patch: WindPatch, how: Blowing, note: f32, vel: f32, held: f32, seconds:
 
 use super::span;
 
-use super::level;
+use super::span_level as level;
 
 fn cents(x: &[f32], f: f32) -> f32 { super::cents_within(x, f, 0.8, 1.25) }
 

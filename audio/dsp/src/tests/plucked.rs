@@ -20,7 +20,7 @@ fn note(lute: Lute, pluck: Pluck, n: f32, vel: f32, held: f32, seconds: f32) -> 
 
 use super::span;
 
-use super::level;
+use super::span_level as level;
 
 /// `x` under a window that rises and falls (a raised cosine), so that
 /// what is read at one pitch is not what a strong partial nearby

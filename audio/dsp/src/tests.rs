@@ -50,7 +50,7 @@ pub fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
 }
 
 /// RMS level in dBFS of `span(x, from, to)`.
-pub fn level(x: &[f32], from: f32, to: f32) -> f32 {
+pub fn span_level(x: &[f32], from: f32, to: f32) -> f32 {
     crate::measure::amp_db(rms(span(x, from, to)))
 }
 
@@ -61,6 +61,7 @@ pub fn db_floor(x: f32) -> f32 {
 
 /// Share of RMS energy in `x` passing a 2nd-order high-pass at `freq` Hz (at [`RATE`]).
 pub fn share_above(x: &[f32], freq: f32) -> f32 {
+    use crate::Part as _;
     let mut hp = crate::Biquad::highpass(RATE, freq, 0.7);
     rms(&x.iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(x)
 }

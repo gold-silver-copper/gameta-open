@@ -26,7 +26,7 @@ fn mono(stereo: &(Vec<f32>, Vec<f32>)) -> Vec<f32> {
 
 use super::span;
 
-use super::level;
+use super::span_level as level;
 
 /// The inharmonicity B that fits partials (k, Hz): f_k² = a k² + c k⁴,
 /// B = c / a.

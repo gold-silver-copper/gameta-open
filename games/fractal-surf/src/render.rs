@@ -2604,7 +2604,7 @@ mod tests {
             return Ok(());
         };
         let device = &gpu.device;
-        let mut pass = super::WorldPass::new(device);
+        let mut pass = super::WorldPass::new(device, None);
         let kit = Some(BiomeKit::Planets);
         let map = WorldMap::chosen(43, Chosen { kit, grow: None });
         let view = std::sync::Arc::new(View::new(&map, DVec3::ZERO, Table::NEAR)?);
@@ -2719,7 +2719,7 @@ mod tests {
             return Ok(None);
         };
         let device = &gpu.device;
-        let mut pass = super::WorldPass::new(device);
+        let mut pass = super::WorldPass::new(device, None);
         let camera = gpu::post::layout(
             device,
             "camera",

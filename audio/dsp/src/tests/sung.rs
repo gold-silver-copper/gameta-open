@@ -25,7 +25,7 @@ fn note(choir: Choir, sing: Sing, note: f32, vel: f32, held: f32, seconds: f32) 
 
 use super::span;
 
-use super::level;
+use super::span_level as level;
 
 /// The formants of a ringing tract: the peaks of its spectrum from 150
 /// Hz to 4 kHz, lowest first.
