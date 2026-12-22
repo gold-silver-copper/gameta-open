@@ -4,7 +4,7 @@
 //! quiet seconds) and its crest, and each section's loudness.
 //!
 //! ```text
-//! cargo run -p compose --example song -- GENRE[:STYLE] SEED OUT.wav
+//! cargo run -p compose --example song -- GENRE SEED OUT.wav
 //! cargo run -p compose --example song -- trap 2 trap.wav
 //! ```
 //!
@@ -13,7 +13,7 @@
 use compose::pattern::lower::RATE;
 use compose::pattern::measure;
 use compose::pattern::score::{Part, Score};
-use compose::pattern::{breakcore, dubstep, thall, trap};
+use compose::pattern::{self, Genre};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -128,43 +128,11 @@ fn measures(score: &Score, audio: &[f32]) -> Vec<String> {
 
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let [genre, seed, out] = args else {
-        return Err("usage: song GENRE[:STYLE] SEED OUT.wav".into());
+        return Err("usage: song GENRE SEED OUT.wav".into());
     };
     let seed: u64 = seed.parse().map_err(|_| format!("{seed}: not a seed"))?;
-    let (name, style) = genre
-        .split_once(':')
-        .map_or((genre.as_str(), None), |(n, s)| (n, Some(s)));
-    if style.is_some() && matches!(name, "breakcore" | "dubstep" | "thall" | "metal" | "trap") {
-        return Err(format!("{name}: the song number determines its style"));
-    }
-    match name {
-        "breakcore" => write(genre, seed, out, breakcore::breakcore(seed, None)),
-        "dubstep" => write(genre, seed, out, dubstep::dubstep(seed)),
-        "thall" | "metal" => write(genre, seed, out, thall::thall(seed)),
-        "trap" => write(genre, seed, out, trap::trap(seed)),
-        "baroque" | "blackmetal" | "black-metal" | "dungeonsynth" | "dungeon-synth" => {
-            let canonical = match name {
-                "blackmetal" => "black metal",
-                "dungeonsynth" => "dungeon synth",
-                other => other,
-            };
-            let spec = compose::pattern::tower::styles::resolve(
-                canonical,
-                style,
-                None,
-                compose::pattern::tower::lens::HybridMode::None,
-                None,
-                seed,
-            )
-            .ok_or_else(|| format!("{name}: unknown genre"))?;
-            let arr = compose::pattern::tower::compose::compose(&spec, seed, None)
-                .map_err(|e| e.to_string())?;
-            let band = spec.band.build_for(&arr.plan, seed);
-            let (score, _) = band.perform(&arr).map_err(|e| e.to_string())?;
-            write(genre, seed, out, Ok(score))
-        }
-        other => Err(format!("{other}: no such genre here")),
-    }
+    let kind = Genre::named(genre).ok_or_else(|| format!("{genre}: no such genre here"))?;
+    write(genre, seed, out, pattern::write(kind, seed))
 }
 
 fn write(

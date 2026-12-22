@@ -354,9 +354,6 @@ pub trait Voice: fmt::Debug + std::marker::Send + Sync + 'static {
     /// Its notes as a view draws them: where each starts and how long it
     /// is (bars), and how hard it is played.
     fn placed(&self) -> Vec<(Q, Q, f32)>;
-    fn music(&self, bpm: f64) -> Result<crate::pattern::line::Line, Refused>;
-    /// Leave this slot resting when no player takes it.
-    fn rest(&mut self);
 }
 
 impl<K: Kind + Clone> Voice for Voiced<K>
@@ -377,14 +374,6 @@ where
 
     fn same(&self, o: &dyn Voice) -> bool {
         o.any().downcast_ref::<Voiced<K>>() == Some(self)
-    }
-
-    fn rest(&mut self) {
-        self.notes.clear();
-    }
-
-    fn music(&self, _: f64) -> Result<crate::pattern::line::Line, Refused> {
-        crate::pattern::line::voiced(self)
     }
 
     fn placed(&self) -> Vec<(Q, Q, f32)> {
@@ -423,14 +412,6 @@ impl Voice for Rigged {
         o.any().downcast_ref::<Rigged>() == Some(self)
     }
 
-    fn rest(&mut self) {
-        self.notes.clear();
-    }
-
-    fn music(&self, bpm: f64) -> Result<crate::pattern::line::Line, Refused> {
-        crate::pattern::line::strings(self.guitar, &self.notes, bpm)
-    }
-
     fn placed(&self) -> Vec<(Q, Q, f32)> {
         (self.notes.iter())
             .map(|n| (n.at, n.len, n.v.vel.get()))
@@ -458,14 +439,6 @@ impl Voice for CutKick {
 
     fn same(&self, o: &dyn Voice) -> bool {
         o.any().downcast_ref::<CutKick>() == Some(self)
-    }
-
-    fn rest(&mut self) {
-        self.0.notes.clear();
-    }
-
-    fn music(&self, bpm: f64) -> Result<crate::pattern::line::Line, Refused> {
-        self.0.music(bpm)
     }
 
     fn placed(&self) -> Vec<(Q, Q, f32)> {
@@ -1010,6 +983,7 @@ impl Score {
     /// The score with part `name` silent throughout, where it plays out
     /// through a strip of its own: what a reading of the rest hears (how
     /// much of a band a part carries).
+    #[cfg(test)]
     pub fn silenced(&self, name: &str) -> Result<Score, Refused> {
         let mut s = self.clone();
         let whole = Span::new(Q::ZERO, s.chart.end.plus(Q::bars(8))?)?;

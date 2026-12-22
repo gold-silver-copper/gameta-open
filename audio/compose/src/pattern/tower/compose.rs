@@ -96,6 +96,18 @@ fn build_motif(idiom: Idiom, lengths: &[u8], rng: &mut Rng) -> Result<Vec<MotifN
     };
 
     match idiom {
+        Idiom::Lean => {
+            let lift = *pick(rng, &[2, 4, 7], "answer")?;
+            for bar in 0..4 {
+                let at = bar * 16;
+                push_note(&mut motif, at, 3, 0);
+                push_note(&mut motif, at + 4, 2, 1);
+                push_note(&mut motif, at + 6, 4, 0);
+                if bar % 2 == 0 {
+                    push_note(&mut motif, at + 12, 3, lift);
+                }
+            }
+        }
         Idiom::Lyric => {
             // Expressive 2-bar call + 2-bar answering period with breathing rests.
             let mut deg = *pick(rng, &[0, 0, 2, 4], "start")?;
@@ -910,6 +922,9 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
                 r.feel
             };
 
+            // Only a phrase-ending fill can displace beat three in half time.
+            let anchor = s.role == Role::Hard && feel == Feel::Half;
+            let long = long && (!anchor || pos.turn());
             let rising = s.role == Role::Lift && r.feel != Feel::None;
             let roll_rate = f32::from(r.roll_rate) * p.bpm.get() as f32 / 60.0;
 
@@ -1037,7 +1052,7 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
                     Feel::Straight => step % (2 * beat) == beat,
                     Feel::Double => step % beat == beat / 2,
                 };
-                if backbeat && !rising && rng.chance(density) {
+                if backbeat && !rising && (rng.chance(density) || anchor) {
                     strike(Drum::Snare, 0.94, false)?;
                 }
 
@@ -1070,7 +1085,8 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
                             hit = true;
                         }
                     }
-                    if !hit || (step != 0 && !rng.chance(density)) {
+                    let clap = anchor && backbeat && lane.drum == Drum::Clap;
+                    if !hit || (step != 0 && !rng.chance(density) && !clap) {
                         continue;
                     }
                     let roll = lane.drum == Drum::Hat
@@ -1169,18 +1185,29 @@ fn events(
     let origin = Q::bars(b as i64);
     let mut events = Vec::new();
     match v.figure {
-        Figure::Motif => {
+        Figure::Motif | Figure::Hook { .. } => {
             let cycle = p.motif.iter().map(|m| m.at.floor()).max().unwrap_or(0) + 1;
             for m in &p.motif {
                 if m.at.floor() == local as i64 % cycle {
                     let at = origin.plus(m.at.minus(Q::bars(m.at.floor()))?)?;
+                    let mut len = m.len;
+                    if let Figure::Hook { gate, .. } = v.figure {
+                        len = len.scale(gate)?;
+                        let stop = origin.plus(Q::sixteenths(if local.is_multiple_of(2) {
+                            28
+                        } else {
+                            12
+                        }))?;
+                        if at >= stop {
+                            continue;
+                        }
+                        len = len.min(stop.minus(at)?);
+                    }
                     // On returns subtly ornament a held note into a neighbor + resolution.
-                    let ornament = pos.answer() && local % 2 == 1 && m.len >= Q::sixteenths(4);
-                    let len = if ornament {
-                        m.len.minus(Q::sixteenths(2))?
-                    } else {
-                        m.len
-                    };
+                    let ornament = pos.answer() && local % 2 == 1 && len >= Q::sixteenths(4);
+                    if ornament {
+                        len = len.minus(Q::sixteenths(2))?;
+                    }
                     events.push(MotifNote {
                         at,
                         len,
@@ -1214,7 +1241,12 @@ fn events(
             }
         }
         _ => {
-            let mask = pos.rhythm(role, v.masks, lock_bass);
+            let mask = if v.figure == Figure::Stabs {
+                let [call, reply] = v.masks;
+                if local.is_multiple_of(2) { call } else { reply }
+            } else {
+                pos.rhythm(role, v.masks, lock_bass)
+            };
             let hit_steps: Vec<i64> = if let Some(cyc) = voice_cycle
                 && matches!(role, Kind::Bass | Kind::Chords)
             {
@@ -1257,7 +1289,7 @@ struct PendingNote {
     bar_turn: bool,
 }
 
-fn part(
+pub(in crate::pattern) fn part(
     v: PartSpec,
     role: Kind,
     p: &Plan,
@@ -1279,7 +1311,7 @@ fn part(
 
     let home_midi = (lo + hi) / 2;
     let is_mono_role = matches!(role, Kind::Bass | Kind::Lead | Kind::Colour)
-        && !matches!(v.figure, Figure::Stack | Figure::Sustain);
+        && !matches!(v.figure, Figure::Stack | Figure::Stabs | Figure::Sustain);
     let mut pending: Vec<PendingNote> = Vec::new();
     let mut prev_voicing: Option<Vec<i32>> = None;
 
@@ -1426,7 +1458,9 @@ fn part(
                 let jump = rng.chance(v.octave);
                 let want_glide = rng.chance(v.glide);
                 let len = m.len.min(s.span.to().minus(m.at)?);
-                let len = if short {
+                let len = if v.figure == Figure::Stabs {
+                    len.min(Q::sixteenths(2))
+                } else if short {
                     len.min(Q::ratio::<3, 64>())
                 } else {
                     len
@@ -1455,11 +1489,18 @@ fn part(
                             bar_turn: pos.turn(),
                         });
                     }
-                    Figure::Stack | Figure::Sustain => {
+                    Figure::Stack | Figure::Stabs | Figure::Sustain => {
                         let voiced =
                             voice_lead_chord(&tones, prev_voicing.as_deref(), lo, hi, pos.answer());
                         prev_voicing = Some(voiced.clone());
-                        for &p_midi in &voiced {
+                        // A staccato chug strikes one string, but a ringing
+                        // answer can still open into the full voicing.
+                        let strings = if short && v.short > 0.7 {
+                            1
+                        } else {
+                            voiced.len()
+                        };
+                        for &p_midi in voiced.iter().take(strings) {
                             let mut pitch = p_midi;
                             if jump && pitch + 12 <= hi {
                                 pitch += 12;
@@ -1504,7 +1545,7 @@ fn part(
                             });
                         }
                     }
-                    Figure::Motif => {
+                    Figure::Motif | Figure::Hook { .. } => {
                         // Continuous diatonic pitch space — ZERO mod-12 octave teleportation!
                         let transformed = if pos.answer() && !pos.turn() {
                             if pass > 0 {
@@ -1647,6 +1688,102 @@ fn part(
     Line::pitched(role, notes)
 }
 
+/// Keep the written bends. Once per two-bar call the bass can also
+/// answer a hole in the actual performance, including a dropped lead note.
+fn answer_hook(bass: &mut Line, lead: &Line, plan: &Plan) -> Result<(), Refused> {
+    let (Line::Notes(_, voices), Line::Notes(_, hook)) = (bass, lead) else {
+        return refuse("hook answer needs pitched lines");
+    };
+    let mut answered = None;
+    for n in voices.iter_mut().flatten() {
+        if n.v.intent.glide.is_some() {
+            continue;
+        }
+        let Some(s) = plan.sections.iter().find(|s| s.span.holds(n.at)) else {
+            continue;
+        };
+        let call = (s.span.from(), n.at.minus(s.span.from())?.floor() / 2);
+        if s.role != Role::Hard || answered == Some(call) {
+            continue;
+        }
+        let end = n.at.plus(n.len)?;
+        let mut start = n.at.max(end.minus(Q::ratio::<1, 4>())?);
+        for voice in hook {
+            let played = voice.partition_point(|m| m.at < end);
+            if let Some(m) = voice.get(..played).and_then(|v| v.last()) {
+                start = start.max(m.at.plus(m.len)?);
+            }
+        }
+        if end.minus(start)? < Q::sixteenths(1) {
+            continue;
+        }
+        let fraction = start.minus(n.at)?.over(n.len)?;
+        let by = if n.v.pitch < 36.0 { 12.0 } else { -12.0 };
+        n.v.intent.glide = Some(Glide::new(0.0, by, fraction, Q::BAR)?);
+        answered = Some(call);
+    }
+    Ok(())
+}
+
+/// The drummer hears the union of the rhythm player's voices. Leave a
+/// long breath open without choking cymbals that are already ringing.
+fn leave_rests(kit: &mut Line, rhythm: &Line, plan: &Plan, limit: Q) -> Result<(), Refused> {
+    use synth::instruments::storm::Group;
+    let (Line::Drums(drums), Line::Notes(_, voices)) = (kit, rhythm) else {
+        return refuse("expected drums and a pitched rhythm part");
+    };
+    let mut notes: Vec<_> = voices.iter().flatten().collect();
+    notes.sort_by_key(|n| n.at);
+    let mut rests = Vec::new();
+    let mut until = Q::ZERO;
+    for note in notes {
+        if note.at.minus(until)? > limit {
+            rests.push(Span::new(until, note.at)?);
+        }
+        until = until.max(note.at.plus(note.len)?);
+    }
+    if plan.end.minus(until)? > limit {
+        rests.push(Span::new(until, plan.end)?);
+    }
+    drums.retain(|n| {
+        if !matches!(n.v.drum.group(), Group::Hats | Group::Cymbals) {
+            return true;
+        }
+        let next = rests.partition_point(|r| r.to() <= n.at);
+        !rests.get(next).is_some_and(|r| r.holds(n.at))
+            || !plan
+                .sections
+                .iter()
+                .any(|s| s.role == Role::Hard && s.span.holds(n.at))
+    });
+    Ok(())
+}
+
+/// The keys play under the singer. A chord that rings across a hook
+/// attack is struck half as hard; the gaps keep the full accompaniment.
+fn under_hook(tracks: &mut [Track]) -> Result<(), Refused> {
+    let Some(hook) = tracks
+        .iter()
+        .rfind(|t| t.role == Kind::Lead)
+        .map(|t| t.music.clone())
+    else {
+        return Ok(());
+    };
+    for t in tracks
+        .iter_mut()
+        .filter(|t| matches!(t.role, Kind::Pad | Kind::Chords))
+    {
+        if let Line::Notes(_, voices) = &mut t.music {
+            for n in voices.iter_mut().flatten() {
+                if hook.overlaps(Span::new(n.at, n.at.plus(n.len)?)?)? {
+                    n.v.vel = Vel::new(f64::from(n.v.vel.get()) * 0.5)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A plan owns time and harmony. A new rhythm or set of voices can be
 /// auditioned against exactly the same chart, without rereading form data.
 pub fn arrange(spec: &GenreSpec, plan: &Plan, seed: u64) -> Result<Arrangement, Refused> {
@@ -1677,9 +1814,36 @@ pub fn arrange(spec: &GenreSpec, plan: &Plan, seed: u64) -> Result<Arrangement, 
             v.lock_bass,
             voice_cycle,
         )?;
+        if let Figure::Hook { octaves, .. } = line.figure {
+            if v.bass.glide > 0.0
+                && let Some(bass) = tracks.iter_mut().find(|t| t.role == Kind::Bass)
+            {
+                answer_hook(&mut bass.music, &music, plan)?;
+            }
+            // A second take, so even a monophonic player can double the hook.
+            if octaves
+                && music.count() > 0
+                && let Line::Notes(_, mut voices) = music.clone()
+            {
+                for n in voices.iter_mut().flatten() {
+                    n.v.pitch = (n.v.pitch + 12.0).min(108.0);
+                    n.v.vel = Vel::new(f64::from(n.v.vel.get()) * 0.7)?;
+                }
+                tracks.push(Track::new("octave", Line::Notes(role, voices)));
+            }
+        }
+        if role == Kind::Chords
+            && let Some(limit) = v.cymbal_rest
+            && let Some(kit) = tracks.first_mut()
+        {
+            leave_rests(&mut kit.music, &music, plan, limit)?;
+        }
         if music.count() > 0 {
             tracks.push(Track::new(name, music));
         }
+    }
+    if matches!(v.lead.figure, Figure::Hook { .. }) {
+        under_hook(&mut tracks)?;
     }
     if v.riser {
         let mut sweeps = Vec::new();
@@ -1723,4 +1887,47 @@ pub fn perform(
     target_secs: Option<f32>,
 ) -> Result<(Score, Vec<Report>), Refused> {
     band.perform(&compose(spec, seed, target_secs)?)
+}
+
+impl GenreSpec {
+    fn with_pocket(mut self, seed: u64) -> Self {
+        let mut rng = Rng::stream(seed, seed::from_text("pocket"), 0);
+        if let Some(p) = rng.pick(self.band.pockets) {
+            self.form.tempo = p.tempo;
+            self.rhythm.groove = p.groove;
+            self.rhythm.grooves = &[];
+            self.rhythm.swing = p.swing;
+            self.voices.bass.masks = p.strikes;
+            self.band.palette.bass = p.bass;
+            self.band.palette.drums = p.drums;
+        }
+        self
+    }
+
+    pub(in crate::pattern) fn arrangement(&self, seed: u64) -> Result<(Self, Arrangement), Refused> {
+        let spec = self.with_pocket(seed);
+        let arrangement = compose(&spec, seed, None)?;
+        Ok((spec, arrangement))
+    }
+
+    /// Write the record on its own players, with the desk following this
+    /// plan. Use `perform` instead to give the page to another band.
+    pub fn score(&self, seed: u64) -> Result<Score, Refused> {
+        let (spec, arr) = self.arrangement(seed)?;
+        let house = self.band.pockets.is_empty();
+        let mut band = spec
+            .band
+            .build_for(&arr.plan, if house { seed } else { seed.max(1) });
+        if matches!(spec.voices.lead.figure, Figure::Hook { .. }) {
+            band.feature_lead();
+        }
+        let (mut score, reports) = band.perform(&arr)?;
+        for report in reports {
+            if let Some(seat) = report.voices.iter().flatten().next() {
+                score.drew(report.name, seat.seat.to_owned());
+            }
+        }
+        score.drew("band", band.name.to_owned());
+        Ok(score)
+    }
 }

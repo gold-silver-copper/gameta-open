@@ -7,30 +7,25 @@ directly through the same output.
 
 ## Play a song
 
-Run these commands from the workspace root. Choose a fresh path for each
-file. In the window, **C** opens the genre and settings picker. Type to
-filter, then press Enter to choose. **G** cycles genres and **Tab** moves
-between views.
+Choose a genre (or **Any**) with **C**, then move with **Up/Down** and
+confirm with **Enter**. **G** cycles genres. **N** plays the next song,
+normally skipping repeated styles (or genres under **Any**). **Space**
+pauses or resumes, and **− / =** adjust master volume.
+**Tab / Shift+Tab** and **V** change the visual layout, **F11** toggles
+fullscreen, and **Esc** closes the picker or quits. The score, tracker,
+decks and scopes are read-only.
+
+Use the displayed genre and song number (`--seed`) to reopen a song.
+Run from the workspace root and use fresh paths for offline artifacts:
 
 ```sh
-cargo run --release -p breakcore-a -- --genre trap --set style=ukdrill --seed 3
-cargo run --release -p breakcore-a -- --genre trap --set style=ukdrill --seed 3 --score drill.txt
-cargo run --release -p breakcore-a -- --genre trap --set style=ukdrill --seed 3 --export drill.wav --seconds 10
-cargo run --release -p breakcore-a -- --genre breakcore --set 'world=witch house' --screenshot witch.png --at 6
+cargo run --release -p breakcore-a -- --genre any --seed 3
+cargo run --release -p breakcore-a -- --genre trap --seed 3 --score trap.txt
+cargo run --release -p breakcore-a -- --genre trap --seed 3 --export trap.wav --seconds 10
+cargo run --release -p breakcore-a -- --genre breakcore --seed 3 --screenshot radio.png --at 6
 ```
 
-The score prints the flags needed to replay a song, including each lock
-group's take. The picker and `--set` read the same settings from each generator.
-
-| `--genre` | Setting | Available names |
-|---|---|---|
-| `trap` | `style` | atlanta, rage, ukdrill, phonk, pluggnb |
-| `dubstep` | `style` | brostep, riddim, tearout, deep, colorbass |
-| `thall` | `style` | thall, black, deathcore, melodeath, doom |
-| `breakcore` | `world` | dark, witch house, metal, melodic, blackgaze, war metal, mashcore, lolicore, neurofunk, raggacore |
-
-Leave the breakcore world at `drawn` to let the seed choose it. For a list
-of standalone instrument and mix studies, run
+For standalone instrument and mix studies, run
 `cargo run --release -p substrate-lab -- --list`.
 
 ## Crates
@@ -43,7 +38,7 @@ of standalone instrument and mix studies, run
 | [fx](fx/README.md) | Adapts DSP parts to song nodes and builds mixer strips, sends, returns and mastering chains. |
 | [instruments](instruments/src/lib.rs) | Playable voices and typed instrument nodes for a song. |
 | [tape](tape/src/lib.rs) | Records or captures reels, slices them and schedules plays on deck nodes. |
-| [pattern](pattern/src/lib.rs) | Seeded draws, settings, genre writers, score construction and lowering. |
+| [pattern](pattern/src/lib.rs) | Seeded draws, genre writers, score construction and lowering. |
 | [play](play/src/lib.rs) | Owns device output and WAV I/O. Mixes rendered music, clips and live sources. |
 | [door](door/src/lib.rs) | Lets a game select a band, steer the music, schedule hits and read back the beat. |
 | [sfx](sfx/src/lib.rs) | Supplies wind and engine sources and footstep clips to games through `play`. |

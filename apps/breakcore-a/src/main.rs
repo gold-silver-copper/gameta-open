@@ -8,6 +8,7 @@
 mod conductor;
 mod genre;
 mod live;
+mod route;
 mod scope;
 mod sound;
 mod text;
@@ -16,8 +17,8 @@ mod view;
 #[cfg(test)]
 mod tests;
 
-use genre::{GenreId, Selection, Tune};
-use live::App;
+use genre::{Genre, Selection, Tune};
+use live::{App, Radio};
 use sound::Device;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -67,7 +68,7 @@ fn amount(flag: &str, text: &str) -> Result<f64, String> {
 fn parse(args: &[String]) -> Result<Asked, String> {
     let mut asked = Asked {
         job: Job::Window,
-        selection: Selection::Genre(GenreId::Breakcore),
+        selection: Selection::Genre(Genre::Breakcore),
         seconds: None,
         at: 0.0,
         view: None,
@@ -293,14 +294,16 @@ fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
         ..Config::new(NAME)
     };
     let at = asked.at;
+    let selection = asked.selection;
     let make = move || {
         let mut view = live::pictured(tune, at)?;
         view.layout = layout;
+        view.selection = selection;
         let mut app = App::pictured(view);
         for event in &keys {
             tui::App::event(&mut app, event);
         }
-        Ok(tui::Shell::new(app))
+        Ok(Radio::new(app))
     };
     let mut run = Script::new(&config, make, pixels, true)?;
     for line in ["frames 2".to_owned(), format!("shot {}", path.display())] {
@@ -317,7 +320,7 @@ fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
 /// Every genre in every layout as PNGs under `dir` (`{genre}-{layout}.png`).
 fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for genre in GenreId::ALL {
+    for genre in Genre::ALL {
         for layout in Layout::ALL {
             let path = dir.join(format!(
                 "{}-{}.png",
@@ -338,7 +341,7 @@ fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
         ..Config::new(NAME)
     };
     let at = asked.at;
-    for &genre in GenreId::ALL {
+    for &genre in Genre::ALL {
         let tune = Selection::Genre(genre).tune(seed);
         let keys = keys.clone();
         let make = move || {
@@ -348,7 +351,7 @@ fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
             for event in &keys {
                 tui::App::event(&mut app, event);
             }
-            Ok(tui::Shell::new(app))
+            Ok(Radio::new(app))
         };
         let mut run = Script::new(&config, make, pixels, true)?;
         for (i, layout) in Layout::ALL.iter().enumerate() {
@@ -444,7 +447,7 @@ fn main() -> Result<(), String> {
             };
             window::launch(config, &launch, || {
                 let tune = asked.selection.tune(seed);
-                live::start(tune, &opening(&asked), &asked.device, layout).map(tui::Shell::new)
+                live::start(tune, &opening(&asked), &asked.device, layout).map(Radio::new)
             })
         }
     }

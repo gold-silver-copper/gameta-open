@@ -164,11 +164,9 @@ pub struct View {
     pub volume: f32,
     pub mode: Mode,
     pub asked: Vec<Ask>,
-    /// The last thing that happened, what is being done, and how the audio
-    /// threads are doing.
+    /// The last error and what is being done.
     pub note: String,
     pub busy: String,
-    pub audio: String,
     pub layout: Layout,
     /// The pane the cockpit shows where its panes do not all fit.
     pub tab: Tab,
@@ -192,7 +190,6 @@ impl View {
             asked: Vec::new(),
             note: String::new(),
             busy: String::new(),
-            audio: String::new(),
             layout: Layout::default(),
             tab: Tab::default(),
             closed: false,
@@ -257,8 +254,6 @@ impl View {
         self.sheet.bars.ceil().max(0.0) as u32
     }
 
-    /// Every genre, and every choice each of the song's choice settings
-    /// has, in the order the list shows them.
     fn step_view(&mut self, back: bool) {
         let mut stops: Vec<(Layout, Option<Tab>)> = match self.laid.panes.as_slice() {
             [] => vec![(Layout::Cockpit, None)],
@@ -459,6 +454,7 @@ impl View {
             ("c/g", "choose/cycle genre"),
             ("- =", "volume"),
             ("tab/v", "view"),
+            ("F11", "fullscreen"),
             ("esc", "quit"),
         ]
     }
