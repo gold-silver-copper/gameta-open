@@ -49,7 +49,7 @@
 ; golden ratio: never the same way twice running.
 (op wander (k 'm) here
   (become '(wander ,(+ k 1) ,m))
-  (step (nth '(ways ,m (high ,m) (answered ,m) (canon 1/2 -5 ,m) (far ,m)) (+ 1 (floor (* 5 (golden k))))) here))
+  (step (nth '(ways ,m (high ,m) (tide ,m) (canon 1/2 12 ,m) (far ,m)) (+ 1 (floor (* 5 (golden k))))) here))
 ; The same strokes, turned a step further each time round: they phase
 ; against anything that stands still.
 (op phase (k n turn 'm) here

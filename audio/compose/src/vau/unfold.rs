@@ -87,14 +87,27 @@ pub fn unfold(
     let path = match gens {
         [] => Vec::new(),
         _ => {
-            let steps = lengths.len().saturating_sub(1);
+            // (Each place is held for two sections: a riff has to sink in.)
+            let steps = (lengths.len() / 2).max(4);
             nearest(gens, steps, (turn * 1000.0) as u64).ok_or_else(|| {
                 format!("these switch-ups make no walk home of 4 to 20 steps: {gens:?}")
             })?
         }
     };
+    let mut held = 2;
     if !path.is_empty() {
-        lengths = (0..path.len()).map(length).collect();
+        // (Home once at either end; and the longest way round is not made
+        // twice as long.)
+        if 2 * path.len() > lengths.len() + 6 {
+            held = 1;
+        }
+        lengths = (0..if held == 2 {
+            2 * path.len() - 2
+        } else {
+            path.len()
+        })
+            .map(length)
+            .collect();
     }
     let total = lengths.iter().fold(0i64, |a, n| a.saturating_add(*n)) as f64;
     // The heat of each, from 0 to 1, taken at its middle.
@@ -185,7 +198,8 @@ pub fn unfold(
         let mut plays = on.clone();
         if role == "full" {
             for more in 0..4 {
-                plays = scene(&on, voices, own(k, 1) + 0.29 * f64::from(more), own(k, 2));
+                let size = own(k, 1) + 0.29 * f64::from(more);
+                plays = scene(&on, voices, size, own(k, 2), peaks > 0);
                 if plays != before {
                     break;
                 }
@@ -214,6 +228,12 @@ pub fn unfold(
                 (Some(w), _) if ways > 1 && w == way => way = (way + 1) % ways,
                 _ => {}
             }
+            // (The tune is heard as it is in the first of the peaks, and in
+            // every other one after it at least.)
+            let plainly = peaks % 2 == 1 || own(k, 6) < 0.25;
+            if role == "full" && is_tune(&v.name) && plainly {
+                way = 0;
+            }
             if role == "full"
                 && let Some(r) = refrain.get_mut(i)
             {
@@ -231,7 +251,7 @@ pub fn unfold(
             } else {
                 way.to_owned()
             };
-            let way = match path.get(k) {
+            let way = match path.get(k.div_ceil(held)) {
                 Some(g) if *g != Turn::HOME => format!(
                     "(with (shift {}) (flip {}) {way})",
                     g.shift(),
@@ -239,17 +259,14 @@ pub fn unfold(
                 ),
                 _ => way,
             };
-            // One of the newcomers waits for the golden place in the section.
+            // One of the newcomers waits for half of the section.
             let late = (*n >= 8 && k > 0 && turned.get(i) == Some(&(k + 1)))
                 && golden((k * 7 + i * 3) as f64 + turn) < 0.4;
             lines.push(if late {
-                format!(
-                    "(at {} ({} {way}))",
-                    (*n as f64 * 0.382).round() as i64 + 1,
-                    v.name
-                )
+                let half = n / 2 + 1;
+                together(&v.name, |name| format!("(enters {half} ({name} {way}))"))
             } else {
-                format!("({} {way})", v.name)
+                together(&v.name, |name| format!("({name} {way})"))
             });
         }
         // What it does before a rise: everyone holds their breath, or only
@@ -263,13 +280,21 @@ pub fn unfold(
                 };
                 theirs && plays.get(*i).copied().unwrap_or(false)
             });
-            of.map(|(_, v)| format!(" {}", v.name)).collect()
+            of.map(|(_, v)| format!(" {}", v.name.replace('+', " ")))
+                .collect()
         };
         if jump > 0.12 && k != last {
             let (drums, low) = (names(false), names(true));
             let beats = if jump > 0.4 { 4 } else { 2 };
             match own(k, 4) {
-                d if d < 0.22 => lines.push(format!("(breath {})", 1 + (jump * 3.0) as i64)),
+                d if d < 0.22 => {
+                    // (Everyone: what they left ringing goes on.)
+                    let all: String = (voices.iter().enumerate())
+                        .filter(|(i, _)| plays.get(*i).copied().unwrap_or(false))
+                        .map(|(_, v)| format!(" {}", v.name.replace('+', " ")))
+                        .collect();
+                    lines.push(format!("(out {}{all})", 1 + (jump * 3.0) as i64));
+                }
                 d if d < 0.5 && !drums.is_empty() => lines.push(format!("(out {beats}{drums})")),
                 d if d < 0.75 && !low.is_empty() => lines.push(format!("(out {beats}{low})")),
                 _ => {}
@@ -298,7 +323,20 @@ fn is_drums(name: &str) -> bool {
 }
 
 fn is_low(name: &str) -> bool {
-    matches!(name, "sub" | "growl" | "wub" | "low808" | "bass")
+    matches!(
+        name,
+        "sub" | "growl" | "wub" | "low808" | "bass" | "bass+sub"
+    )
+}
+
+fn is_tune(name: &str) -> bool {
+    matches!(name, "lead" | "bow")
+}
+
+/// A line that some play as one (`bass+sub`), written out for each.
+fn together(name: &str, line: impl Fn(&str) -> String) -> String {
+    let all: Vec<String> = name.split('+').map(line).collect();
+    all.join(" ")
 }
 
 /// A line with some of its words others.
@@ -329,12 +367,16 @@ pub fn has_a_name_to_keep(name: &str) -> bool {
 }
 
 /// Who of those there plays a peak: all of them; or the drums, the low end
-/// and one or two of the rest, `who` (0..1) of them.
-fn scene(on: &[bool], voices: &[Voice], size: f64, who: f64) -> Vec<bool> {
+/// the tune and one or two of the rest, `who` (0..1) of them.
+fn scene(on: &[bool], voices: &[Voice], size: f64, who: f64, heard: bool) -> Vec<bool> {
     let rest: Vec<usize> = (voices.iter().enumerate())
         .filter(|(i, v)| {
             let there = on.get(*i).copied().unwrap_or(false);
-            there && !is_drums(&v.name) && !is_low(&v.name) && v.name != "wind"
+            // (What the genre is made of stays; and so does the tune, but
+            // now and then, once it has been heard.)
+            let rests = heard && size.fract() > 0.86;
+            let stays = v.name == "guitars" || v.name == "wind" || (is_tune(&v.name) && !rests);
+            there && !is_drums(&v.name) && !is_low(&v.name) && !stays
         })
         .map(|(i, _)| i)
         .collect();
@@ -343,9 +385,10 @@ fn scene(on: &[bool], voices: &[Voice], size: f64, who: f64) -> Vec<bool> {
         d if d < 0.68 => 2,
         _ => 1,
     };
-    if rest.len() < 3 {
+    if rest.len() < 2 {
         return on.to_vec();
     }
+    let most = most.min(rest.len() - 1);
     let from = (who * rest.len() as f64) as usize;
     let keep: Vec<usize> = (0..most)
         .filter_map(|k| rest.get((from + k) % rest.len()).copied())

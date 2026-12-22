@@ -422,7 +422,7 @@ fn shape(page: &str) -> Vec<(String, Vec<String>)> {
         .map(|n| {
             let l = n.list().unwrap();
             let who = l[4..].iter().map(|x| match x.head() {
-                Some("at") => x.list().unwrap()[2].head().unwrap_or("").to_owned(),
+                Some("at" | "enters") => x.list().unwrap()[2].head().unwrap_or("").to_owned(),
                 h => h.unwrap_or("").to_owned(),
             });
             let mut who: Vec<String> = who
@@ -446,9 +446,11 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
             all.sort();
             all.dedup();
             let everyone = |b: &[String]| (all.iter()).all(|p| b.contains(p));
-            for w in s.windows(2) {
-                assert!(w[0].1 != w[1].1 || everyone(&w[0].1), "{genre} {n}");
-            }
+            // (Now and then it goes on as it was.)
+            let same = s
+                .windows(2)
+                .filter(|w| w[0].1 == w[1].1 && !everyone(&w[0].1));
+            assert!(same.count() * 5 <= s.len(), "{genre} {n}");
             // The Fibonacci word: never two short ones running.
             let long = |x: &String| x.parse::<i64>().unwrap();
             let least = s.iter().map(|x| long(&x.0)).min().unwrap();
@@ -1166,7 +1168,7 @@ fn turns(page: &str) -> Vec<Option<super::walk::Turn>> {
             } else {
                 let pitched = n.list().unwrap()[4..].iter().any(|x| {
                     let h = match x.head() {
-                        Some("at") => x.list().unwrap()[2].head(),
+                        Some("at" | "enters") => x.list().unwrap()[2].head(),
                         h => h,
                     };
                     !matches!(h, Some("drums" | "breath" | "silence"))
@@ -1197,8 +1199,8 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
         for w in t.windows(2) {
             if let [Some(a), Some(b)] = w {
                 let s = a.inverse().then(*b);
-                assert_ne!(a, b, "{n}: every section turns");
-                if !steps.contains(&s) {
+                // (A place is held for two sections.)
+                if a != b && !steps.contains(&s) {
                     steps.push(s);
                 }
             }
@@ -1709,7 +1711,10 @@ fn peaks_and_the_way_into_them_are_not_all_alike() {
         println!(
             "{genre}: {full} peaks, {whole} whole, {small} small; into {into}, {stopped} stop, {partly} partly"
         );
-        assert!(10 * whole < 7 * full && 10 * small > 2 * full, "{genre}");
+        // (Without its guitars, its low end and its drums thall is not thall:
+        // there is little to leave out.)
+        let some = genre == "thall" || 10 * small > 2 * full;
+        assert!(10 * whole < 7 * full && some, "{genre}");
         assert!(3 * stopped < into && 10 * partly > into, "{genre}");
     }
 }
@@ -2227,4 +2232,92 @@ fn passes_tether_law(g_cos: &[f64], w_cos: &[f64], g_sin: &[f64], lag: &[f64]) -
     }
     let lag_contrast = mean(&slip_lags) - mean(&lock_lags);
     swell >= 0.70 && anti <= -0.70 && lag_contrast >= 0.05
+}
+
+/// The sections of a song: their kind, and each line's words.
+fn sections(genre: &str, n: u64) -> Vec<(String, Vec<String>)> {
+    let page = piece(genre, n).unwrap().page;
+    let trees = read("page", &page).unwrap();
+    let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+    (song.list().unwrap().iter())
+        .filter(|t| t.head() == Some("section"))
+        .map(|t| {
+            let l = t.list().unwrap();
+            let lines = l[4..].iter().map(ToString::to_string).collect();
+            (l[2].to_string(), lines)
+        })
+        .collect()
+}
+
+#[test]
+fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
+    for (genre, who, tune) in [
+        ("breakcore", "lead", "hook"),
+        ("trap", "lead", "hook"),
+        ("dubstep", "lead", "voice"),
+        ("thall", "lead", "line"),
+        ("black metal", "bow", "theme"),
+        ("dungeon synth", "lead", "theme"),
+    ] {
+        for n in 0..40 {
+            let all = sections(genre, n);
+            let full: Vec<_> = all.iter().filter(|s| s.0 == "full").collect();
+            let plain = format!("({who} (loop {tune}))");
+            let away = format!("({who} (loop other-{tune}))");
+            let turned = |l: &String| {
+                l.contains(&format!("({who} (with"))
+                    && (l.contains(&format!("(loop {tune})"))
+                        || l.contains(&format!("(loop other-{tune})")))
+            };
+            let heard = (full.iter()).filter(|s| {
+                (s.1.iter()).any(|l| l.contains(&plain) || l.contains(&away) || turned(l))
+            });
+            let heard = heard.count();
+            assert!(
+                heard >= 1 && 4 * heard >= full.len(),
+                "{genre} {n}: {heard} of {}",
+                full.len()
+            );
+            if matches!(genre, "thall" | "black metal") {
+                let with =
+                    |s: &&&(String, Vec<String>)| s.1.iter().any(|l| l.contains("(guitars "));
+                assert!(
+                    full.iter().filter(with).count() + 1 >= full.len(),
+                    "{genre} {n}"
+                );
+            }
+            if genre == "thall" {
+                // The low end is one.
+                for s in &all {
+                    let of = |who: &str| {
+                        let line = s.1.iter().find(|l| l.contains(who));
+                        line.map(|l| l.replace(who, ""))
+                    };
+                    assert_eq!(of("(bass "), of("(sub "), "{n}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn who_comes_in_late_is_on_the_others_chord() {
+    let text = |x: &str| {
+        format!(
+            "(phrase way (chords (1 1) (4 1) (6 1) (5 1) (3 1) (7 1) (1 1) (6 1)))
+(song t (bpm 120) (key d minor) (players (lead cello)) (section 8 full {x}))"
+        )
+    };
+    let of = |x: &str| notes(&song("t", &text(x), books).unwrap());
+    let all = of("(lead (loop (roots way)))");
+    let late = of("(enters 5 (lead (loop (roots way))))");
+    assert_eq!(late, all[4..]);
+}
+
+#[test]
+fn a_rise_rises() {
+    let text = "(song t (bpm 120) (key d minor) (players (lead cello)) (section 4 rise (lead (loop (tune 1)))))";
+    let n = notes(&song("t", text, books).unwrap());
+    assert!(n.windows(2).all(|w| w[1].2 > w[0].2));
+    assert!(n[0].2 < 0.5 * n[n.len() - 1].2);
 }
