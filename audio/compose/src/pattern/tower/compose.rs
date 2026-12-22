@@ -523,10 +523,6 @@ pub fn plan(spec: &GenreSpec, seed: u64, target_secs: Option<f32>) -> Result<Pla
         let nearest = 2 * ((written * total + weight) / (2 * weight));
         let to = if left == 0 {
             total
-        } else if s.role == Role::Gap {
-            // A one-bar breath must not double when its neighbours round
-            // to even phrases, nor stretch to fit a longer song.
-            (from + i64::from(s.bars)).clamp(from + 1, total - left)
         } else {
             nearest.clamp(from + 1, total - left)
         };
@@ -875,21 +871,6 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
 
     for (pass, s) in occurrences(p) {
         if !s.active.contains(Kind::Drums) {
-            continue;
-        }
-        // A gap with the drummer left in is a throw, not another bar
-        // of groove. Keep the stroke on the page for every interpretation.
-        if s.throw() {
-            notes.push(Placed {
-                at: s.span.from(),
-                len: unit.min(s.span.len()?),
-                v: Struck {
-                    drum: Drum::Snare,
-                    vel: Vel::pct::<100>(),
-                    tune: -2.0,
-                    roll: None,
-                },
-            });
             continue;
         }
         let active_groove = if pass > 0 && s.role == Role::Hard {

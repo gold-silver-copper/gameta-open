@@ -132,12 +132,7 @@ const SUBS: Palette = Palette {
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
     chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
-    lead: &[
-        SawLead,
-        Tone(band::SAW_LEAD),
-        Pluck,
-        Tone(band::SQUARE_LEAD),
-    ],
+    lead: &[SawLead, Acid, Pluck, Tone(band::SQUARE_LEAD)],
     pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
     colour: &[
         Bars(&struck::VIBES),
@@ -400,34 +395,32 @@ pub const TRAP: GenreSpec = GenreSpec {
 const DUB_SEC_DUAL: &[SectionSpec] = &[
     section("intro", Open, 8, 0.35, AIR_KEYS.with(Drums)),
     section("build", Lift, 8, 0.82, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE),
     section("drop", Hard, 24, 0.94, FULL),
     section("breakdown", Quiet, 12, 0.43, AIR_KEYS),
     section("build", Lift, 8, 0.86, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE),
     section("drop", Hard, 24, 1.0, FULL),
     section("outro", Close, 8, 0.37, AIR),
 ];
 const DUB_SEC_HEAVY: &[SectionSpec] = &[
     section("intro", Open, 6, 0.36, AIR_KEYS),
     section("build", Lift, 6, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE),
     section("drop", Hard, 16, 0.95, FULL),
     section("switch", Hard, 12, 0.98, FULL),
     section("breakdown", Quiet, 8, 0.40, AIR_KEYS),
     section("build", Lift, 6, 0.88, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 1.0, FULL),
     section("outro", Close, 6, 0.35, AIR),
 ];
 const DUB_SEC_DEEP: &[SectionSpec] = &[
     section("intro", Open, 8, 0.32, AIR_KEYS.with(Drums)),
     section("build", Lift, 4, 0.78, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 0.90, FULL),
     section("breakdown", Quiet, 10, 0.38, AIR_KEYS),
     section("build", Lift, 4, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE),
     section("drop", Hard, 20, 0.98, FULL),
     section("outro", Close, 8, 0.34, AIR),
 ];
@@ -505,21 +498,13 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         roll: 0.08,
         roll_rate: 8,
         fill: 0.55,
-        density: &[
-            (Open, 0.35),
-            (Quiet, 0.42),
-            (Lift, 0.7),
-            (Hard, 0.76),
-            (Close, 0.45),
-        ],
+        density: SPACE,
     },
     voices: VoiceSpec {
         bass: PartSpec {
             masks: [0x1101, 0x1011],
             range: (24, 47),
-            density: 0.78,
-            short: 0.2,
-            joined: 0.35,
+            joined: 0.72,
             glide: 0.12,
             octave: 0.16,
             ..ROOT
@@ -535,14 +520,10 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
             ..ROOT
         },
         lead: PartSpec {
-            density: 0.94,
-            accent: 0.85,
+            density: 0.55,
             ..THEME
         },
-        pad: PartSpec {
-            density: 0.65,
-            ..HELD
-        },
+        pad: HELD,
         colour: PartSpec {
             density: 0.42,
             ..SPARK
@@ -556,7 +537,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        loudness_lu: 1.25,
+        loudness_lu: 0.0,
         palette: SUBS,
         players: electronic,
         decay: 3.0,

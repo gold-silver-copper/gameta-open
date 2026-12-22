@@ -100,13 +100,6 @@ pub struct PlannedSection {
     pub active: RoleMask,
 }
 
-impl PlannedSection {
-    /// An empty gap is a rest. Leave the drummer in for one snare throw.
-    fn throw(&self) -> bool {
-        self.role == Role::Gap && self.active.contains(Kind::Drums)
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BarChord {
     pub root_degree: i32,
