@@ -956,7 +956,7 @@ fn take(
         levels: Vec::new(),
     });
     let press = t.range(D::Press, salt, sheet.press.0, sheet.press.1) as f32;
-    let r = world.spec().recording;
+    let r = world.spec();
     // (A world's own darkness caps the family's tone.)
     let tone = (sheet.tone.0.min(r.tone), sheet.tone.1.min(r.tone));
     let chain = Chain {
@@ -1665,7 +1665,12 @@ fn hand(t: &Takes<BcGroup>, world: World) -> Result<Vec<(Kind, u32)>, Refused> {
     Ok((0i64..)
         .zip(KINDS.iter().zip(base))
         .map(|(i, (k, b))| {
-            let lean = world.spec().lean.iter().find(|x| x.0 == *k).map_or(1.0, |x| x.1);
+            let lean = world
+                .spec()
+                .lean
+                .iter()
+                .find(|x| x.0 == *k)
+                .map_or(1.0, |x| x.1);
             let mut x = b * lean * t.range(D::Hand, i, 0.35, 1.9);
             if struck.contains(k) {
                 x *= 0.08;
@@ -4437,17 +4442,16 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     let under = !matches!(spec.writer, Writer::Band(_));
     // Keep harmony before the form and the theme after the breaks. Only
     // thall needs to carry its published riff from one draw to the other.
-    let riff;
-    let (h, writer) = match spec.writer {
-        Writer::Band(band) => (contrast::harmony(t, band)?, Writer::Band(band)),
-        Writer::Wall { harmony, theme } => (harmony(t)?, Writer::Wall { harmony, theme }),
-        Writer::Thall(()) => {
+    let (h, riff) = match spec.writer {
+        Writer::Band(band) => (contrast::harmony(t, band)?, None),
+        Writer::Wall { harmony, .. } => (harmony(t)?, None),
+        Writer::Thall => {
             let takes = Takes::of(seed::mix(t.seed, u64::from(t.take(Contrast))));
-            riff = crate::pattern::thall::published(
+            let riff = crate::pattern::thall::published(
                 &takes,
                 &crate::pattern::thall::ThallSettings::default(),
             )?;
-            (contrast::drone(riff.key), Writer::Thall(&riff))
+            (contrast::drone(riff.key), Some(riff))
         }
     };
     let mut p = plan(t, &h, world, set.mayhem.get(), set.length)?;
@@ -4462,10 +4466,11 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     let of = *t.pick(D::Other, 0, &others)?;
     let lead = performed(t, lf, world, p.bpm)?;
     let other = performed(t, of, world, p.bpm)?;
-    let theme = match writer {
-        Writer::Thall(r) => contrast::riffed(r)?,
-        Writer::Wall { theme, .. } => theme(&h)?,
-        Writer::Band(band) => contrast::theme(t, &h, band)?,
+    let theme = match (spec.writer, &riff) {
+        (Writer::Thall, Some(r)) => contrast::riffed(r)?,
+        (Writer::Thall, None) => return refuse("thall did not publish its riff"),
+        (Writer::Wall { theme, .. }, _) => theme(&h)?,
+        (Writer::Band(band), _) => contrast::theme(t, &h, band)?,
     };
     // (Where the riff falls in each of its bars: what a slam hits on.)
     let accents: Vec<(Q, f32)> = (theme.lead.placed().into_iter())
