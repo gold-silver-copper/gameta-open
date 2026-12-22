@@ -353,7 +353,7 @@ const DOOM: GenreSpec = GenreSpec {
     },
 };
 
-fn spec(t: &Draw, style: Style) -> GenreSpec {
+pub(super) fn spec(t: &Draw, style: Style) -> GenreSpec {
     let mut spec = match style {
         Style::Thall => STANDARD,
         Style::Black => BLACK,
@@ -412,7 +412,7 @@ fn rests(notes: &[Placed<Fretted>], end: Q) -> Result<Vec<Span>, Refused> {
     Ok(out)
 }
 
-fn arrangement(t: &Draw, spec: &GenreSpec) -> Result<crate::pattern::tower::Arrangement, Refused> {
+pub(super) fn arrangement(t: &Draw, spec: &GenreSpec) -> Result<crate::pattern::tower::Arrangement, Refused> {
     let form_seed = t.stream("form");
     let riff_seed = t.stream("riff");
     let drums_seed = t.stream("drums");

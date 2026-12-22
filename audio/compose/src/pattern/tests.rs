@@ -1,6 +1,7 @@
 //! The laws: few, and none a snapshot. Bounds hold over several seeds; a
 //! seed's own output is compared only with itself in the same run.
 
+pub(super) mod audit;
 mod measure;
 
 use crate::pattern::breakcore::breakcore;
@@ -872,6 +873,17 @@ fn every_world_plays_in_its_key() {
         for seed in [1, 2u64] {
             let s = breakcore(seed, Some(world)).unwrap();
             let h = s.harmony().unwrap();
+            assert_eq!(
+                h.bars.len(),
+                s.chart.end.floor() as usize,
+                "{world:?} {seed}"
+            );
+            assert!(h.bars.iter().all(|mask| *mask <= 0xfff), "{world:?} {seed}");
+            assert_ne!(
+                h.scale & (1 << s.chart.key.rem_euclid(12)),
+                0,
+                "{world:?} {seed}"
+            );
             let held = |p: i32| h.scale & (1 << p.rem_euclid(12)) != 0;
             for (b, ps) in h.theme_notes.iter().enumerate() {
                 if let Some(p) = ps.iter().find(|p| h.keyed && !held(**p)) {
@@ -1094,7 +1106,7 @@ fn numbered_trap_reaches_each_mood_and_its_players() {
 
 #[test]
 fn rage_doubles_the_hook_and_stabs_under_it() {
-    use crate::pattern::line::Line;
+    use audit::{Heard, events};
     for seed in (1..128)
         .filter(|&n| {
             let entry = genre_entry("trap").unwrap();
@@ -1103,24 +1115,25 @@ fn rage_doubles_the_hook_and_stabs_under_it() {
         .take(4)
     {
         let song = write(Genre::Trap, seed).unwrap();
-        let arr = song.lift().unwrap();
         let notes = |name| {
-            let Line::Notes(_, v) = &arr.tracks.iter().find(|t| t.name == name).unwrap().music
-            else {
-                panic!()
-            };
-            v.iter().flatten().collect::<Vec<_>>()
+            let mut heard = events(&song.parts().iter().find(|p| p.0 == name).unwrap().1);
+            heard.sort_unstable();
+            heard
         };
         let lead = notes("lead");
         let doubled = notes("octave");
+        assert!(!lead.is_empty());
         assert_eq!(lead.len(), doubled.len());
-        for (a, b) in lead.iter().zip(doubled) {
-            assert_eq!((a.at, a.len), (b.at, b.len));
-            assert!((b.v.pitch - a.v.pitch - 12.0).abs() < 0.01);
+        for ((at, len, a), (d_at, d_len, b)) in lead.iter().zip(doubled) {
+            assert_eq!((*at, *len), (d_at, d_len));
+            let (Heard::Pitch(a), Heard::Pitch(b)) = (a, b) else {
+                panic!("unpitched hook")
+            };
+            assert!((f32::from_bits(b) - f32::from_bits(*a) - 12.0).abs() < 0.01);
         }
         let stabs = notes("chords");
         assert!(!stabs.is_empty());
-        assert!(stabs.iter().all(|n| n.len <= Q::sixteenths(2)));
+        assert!(stabs.iter().all(|(_, len, _)| *len <= Q::sixteenths(2)));
     }
 }
 
@@ -1199,12 +1212,12 @@ fn trap_leaves_space_for_the_hook_and_the_808_slides() {
             }),
             "{style} {seed}: no played triplet roll"
         );
-        let arr = s.lift().unwrap();
-        let hook = arr.tracks.iter().find(|t| t.name == "lead").unwrap();
-        let crate::pattern::line::Line::Notes(_, voices) = &hook.music else {
-            panic!("no hook")
+        let (_, Part::Voiced { voice, .. }) = s.parts().iter().find(|p| p.0 == "lead").unwrap()
+        else {
+            panic!("no hook");
         };
-        let line = voices.first().unwrap();
+        let line = voice.placed();
+        assert!(!line.is_empty());
         assert!(slide, "{style} {seed}: no 808 slide");
         for n in &sub.notes {
             written |= n.v.glide.is_some_and(|g| g.end() < Q::BAR);
@@ -1216,7 +1229,7 @@ fn trap_leaves_space_for_the_hook_and_the_808_slides() {
                 answer |= end.den() != 1;
                 assert!(
                     line.iter()
-                        .all(|x| x.at >= end || x.at.plus(x.len).unwrap() <= start)
+                        .all(|(at, len, _)| *at >= end || at.plus(*len).unwrap() <= start)
                 );
             }
         }
@@ -1246,9 +1259,8 @@ fn trap_leaves_space_for_the_hook_and_the_808_slides() {
                 if (bar - from) % 2 == 1 {
                     let breath = Q::sixteenths(bar * 16 + 12);
                     assert!(
-                        line.iter().all(
-                            |n| n.at >= Q::bars(bar + 1) || n.at.plus(n.len).unwrap() <= breath
-                        ),
+                        line.iter().all(|(at, len, _)| *at >= Q::bars(bar + 1)
+                            || at.plus(*len).unwrap() <= breath),
                         "{style} seed {seed} bar {bar}: no breath"
                     );
                 }
@@ -1257,8 +1269,8 @@ fn trap_leaves_space_for_the_hook_and_the_808_slides() {
             let space = section.span.len().unwrap().to_f64();
             let sounded = line
                 .iter()
-                .filter(|n| section.span.holds(n.at))
-                .map(|n| n.len.to_f64())
+                .filter(|(at, _, _)| section.span.holds(*at))
+                .map(|(_, len, _)| len.to_f64())
                 .sum::<f64>();
             assert!(
                 sounded > 0.0 && sounded <= 0.8 * space,
@@ -1723,112 +1735,91 @@ fn a_play_does_not_sound_the_drum_after_its_slice_at_a_join() {
     );
 }
 
-/// Count a multiset of (when, how long, what), not just its size: two
-/// copies of one note cannot make good a silently discarded second note.
-fn check_assignment(s: &Score, band: crate::pattern::band::Band, own: bool) {
-    use crate::pattern::line::Line;
-    let (new, reports) = s.given_to(&band).unwrap();
-    assert_eq!((new.clone(), reports.clone()), s.given_to(&band).unwrap());
-    assert_eq!(s.parts().len(), reports.len());
-    let bpm = s.chart.bpm.get();
-    assert_eq!(s.chart, new.chart);
-    let mut want = Vec::new();
-    let mut got = Vec::new();
-    for (before, report) in s.parts().iter().zip(reports) {
-        assert_eq!(before.0, report.name);
-        if own {
-            assert!(report.missed.is_empty(), "{report:?}");
-            assert!(
-                report
-                    .voices
-                    .iter()
-                    .all(|v| v.as_ref().unwrap().octaves == 0)
-            );
-        }
-        let mut missed = std::collections::BTreeSet::new();
-        for (i, _) in &report.missed {
-            assert!(*i < report.given && missed.insert(*i));
-        }
-        match before.1.line(bpm).unwrap() {
-            Line::Notes(_, voices) => {
-                assert_eq!(voices.len(), report.voices.len());
-                let mut i = 0;
-                for (voice, seat) in voices.iter().zip(&report.voices) {
-                    for n in voice {
-                        if !missed.contains(&i) {
-                            let seat = seat.as_ref().unwrap();
-                            let shift = (seat.octaves * 12) as f32;
-                            want.push((seat.part, n.at, n.len, (n.v.pitch + shift).to_bits()));
-                        }
-                        i += 1;
-                    }
-                }
-                assert_eq!(i, report.given);
-            }
-            Line::Sweeps(_) => panic!("unexpected sweep in round trip"),
-            Line::Drums(a) => {
-                assert_eq!(a.len(), report.given);
-                assert!(missed.is_empty());
-                let after = new.parts().iter().find(|p| p.0 == report.name).unwrap();
-                assert_eq!(Line::Drums(a), after.1.line(bpm).unwrap());
-            }
-        }
-    }
-    for (name, part) in new.parts() {
-        if let Line::Notes(_, voices) = part.line(bpm).unwrap() {
-            got.extend(
-                voices
-                    .iter()
-                    .flatten()
-                    .map(|n| (*name, n.at, n.len, n.v.pitch.to_bits())),
-            );
-        }
-    }
-    want.sort();
-    got.sort();
-    assert_eq!(want, got);
-}
-
-fn own_players(s: &Score) -> crate::pattern::band::Band {
-    use synth::instruments::node;
-    let kit = s
-        .parts()
-        .iter()
-        .find_map(|(_, p)| match p {
-            Part::Kit(k) => Some(k.preset),
-            _ => None,
-        })
-        .unwrap();
-    let mut band = crate::pattern::band::Band::new(kit);
-    for (_, part) in s.parts() {
-        let role = part.line(s.chart.bpm.get()).unwrap().role();
-        band = match part {
-            Part::Guitars(g) => band.guitar(role, "strings", g.guitar, g.takes),
-            Part::Pads(p) => band.pad(role, "pad", p.setting),
-            Part::Wobble(w) => band.listed(
-                role,
-                "wobble",
-                node::Wobble::new(w.preset),
-                Some(node::Wobble::PITCH),
-            ),
-            Part::Kit(k) => {
-                assert_eq!(k.preset, kit);
-                band
-            }
-            Part::Voiced { .. } => band.listed(role, "voiced", node::Grand::new(), None),
-            _ => panic!("no player for this part"),
-        };
-    }
-    band
-}
-
 #[test]
-fn a_line_back_to_its_player_keeps_every_pitch_and_time() {
-    for seed in 1..=8 {
-        let a = thall(seed).unwrap();
-        check_assignment(&a, own_players(&a), true);
-        let b = dubstep(seed).unwrap();
-        check_assignment(&b, own_players(&b), true);
+fn each_native_seat_keeps_every_playable_pitch_and_time_without_transposition() {
+    use crate::pattern::form::Placed;
+    use crate::pattern::line::{Intent, Line, Note};
+    use crate::pattern::score::{Struck, Vel};
+    use crate::pattern::tower::{Arrangement, Band, Track};
+    use synth::instruments::{Kind as Role, node};
+    let band = Band::new(node::kit::TR909)
+        .guitar(
+            Role::Chords,
+            "guitar",
+            node::Guitar::with(node::guitar::GUITAR.patch),
+            1,
+        )
+        .listed(
+            Role::Bass,
+            "wobble",
+            node::Wobble::new(node::wobble::GROWL),
+            Some(node::Wobble::PITCH),
+        )
+        .listed(Role::Lead, "keys", node::Grand::new(), None)
+        .pad(Role::Pad, "pad", node::pad::DARK.pad);
+    let plan = audit::trap_page(301).plan;
+    for step in 0..8 {
+        let at = Q::sixteenths(step);
+        let len = Q::sixteenths(2);
+        let vel = Vel::pct::<75>();
+        let mut tracks = vec![Track::new(
+            "kit",
+            Line::Drums(vec![Placed {
+                at,
+                len,
+                v: Struck {
+                    drum: Drum::Kick,
+                    vel,
+                    tune: -1.0,
+                    roll: None,
+                },
+            }]),
+        )];
+        for (name, role, root) in [
+            ("guitar", Role::Chords, 52),
+            ("bass", Role::Bass, 36),
+            ("keys", Role::Lead, 67),
+            ("pad", Role::Pad, 55),
+        ] {
+            let notes = [0, 2, 5]
+                .into_iter()
+                .enumerate()
+                .map(|(i, offset)| Placed {
+                    at: at.plus(Q::sixteenths(2 * i as i64)).unwrap(),
+                    len,
+                    v: Note {
+                        pitch: (root + offset + (step % 5) as i32) as f32,
+                        vel,
+                        intent: Intent::default(),
+                    },
+                })
+                .collect();
+            tracks.push(Track::new(name, Line::pitched(role, notes).unwrap()));
+        }
+        let arr = Arrangement {
+            plan: plan.clone(),
+            tracks,
+        };
+        let (score, reports) = band.perform(&arr).unwrap();
+        assert_eq!(score.chart.desk, band.desk);
+        assert_eq!(
+            (score.clone(), reports.clone()),
+            band.perform(&arr).unwrap()
+        );
+        assert!(
+            reports
+                .iter()
+                .flat_map(|r| &r.voices)
+                .all(|v| v.as_ref().is_some_and(|seat| seat.octaves == 0))
+        );
+        assert_eq!(audit::account(&arr, &score, &reports), (13, 0));
+        let Part::Kit(kit) = &score.parts()[0].1 else {
+            panic!("missing kit")
+        };
+        let Line::Drums(written) = &arr.tracks[0].music else {
+            panic!("missing drum track")
+        };
+        assert_eq!(&kit.notes, written);
     }
 }
 
@@ -1836,7 +1827,7 @@ fn a_line_back_to_its_player_keeps_every_pitch_and_time() {
 fn every_note_is_given_or_reported_even_on_a_single_voice() {
     use synth::instruments::{Kind as Role, node};
     for seed in 1..=6 {
-        let s = thall(seed).unwrap();
+        let arr = audit::thall_page(seed);
         let mut band = crate::pattern::band::Band::new(node::kit::TR909);
         for role in [Role::Chords, Role::Bass, Role::Lead, Role::Pad] {
             band = band.listed(
@@ -1846,7 +1837,9 @@ fn every_note_is_given_or_reported_even_on_a_single_voice() {
                 Some(node::Wobble::PITCH),
             );
         }
-        check_assignment(&s, band, false);
+        let (score, reports) = band.perform(&arr).unwrap();
+        let (played, missed) = audit::account(&arr, &score, &reports);
+        assert!(played > 0 && missed > 0);
     }
 }
 
@@ -1880,7 +1873,7 @@ fn held_voices_stay_put_and_released_voices_take_the_next_chord_from_below() {
 fn a_full_seat_spills_whole_voices_before_refusing_any() {
     use crate::pattern::band::{Band, Reason};
     use synth::instruments::{Kind as Role, node};
-    let s = thall(1).unwrap();
+    let arr = audit::thall_page(1);
     let mut band = Band::new(node::kit::TR909);
     for role in [Role::Chords, Role::Bass, Role::Lead, Role::Pad] {
         band = band.listed(
@@ -1890,11 +1883,11 @@ fn a_full_seat_spills_whole_voices_before_refusing_any() {
             Some(node::Wobble::PITCH),
         );
     }
-    let (_, reports) = s.given_to(&band).unwrap();
+    let (_, reports) = band.perform(&arr).unwrap();
     let report = reports.iter().find(|p| p.role == Role::Chords).unwrap();
     assert!(report.missed.iter().any(|(_, r)| *r == Reason::NoSeat));
     let band = band.pad(Role::Chords, "upper", node::pad::DARK.pad);
-    let (new, reports) = s.given_to(&band).unwrap();
+    let (new, reports) = band.perform(&arr).unwrap();
     let report = reports.iter().find(|p| p.role == Role::Chords).unwrap();
     assert!(report.missed.is_empty());
     assert_eq!(report.voices[0].as_ref().unwrap().seat, "one");
@@ -1907,41 +1900,39 @@ fn a_full_seat_spills_whole_voices_before_refusing_any() {
             .all(|v| v.as_ref().unwrap().seat == "upper")
     );
     lower(&new).unwrap();
-    check_assignment(&s, band, false);
+    audit::account(&arr, &new, &reports);
 }
 
 #[test]
 fn one_seat_can_move_voices_in_opposite_octaves_but_never_split_one() {
     use crate::pattern::band::{Band, Reason};
     use crate::pattern::form::Placed;
-    use crate::pattern::score::{Out, Pads, Pitch, Strip, Swelled, Vel};
+    use crate::pattern::line::{Intent, Line, Note};
+    use crate::pattern::score::Vel;
+    use crate::pattern::tower::{Arrangement, Track};
     use synth::instruments::{Kind as Role, node};
-    let original = dubstep(1).unwrap();
-    let mut s = Score::new(original.chart);
-    let mut notes = Vec::new();
-    for (bar, low, high) in [(0, 12, 115), (1, 24, 103)] {
-        for pitch in [low, high] {
-            notes.push(Placed {
-                at: Q::bars(bar),
+    let notes = [(12.0, 24.0), (115.0, 103.0)].map(|(a, b)| {
+        [a, b]
+            .into_iter()
+            .enumerate()
+            .map(|(bar, pitch)| Placed {
+                at: Q::bars(bar as i64),
                 len: Q::BAR,
-                v: Swelled {
-                    pitch: Pitch::new(pitch).unwrap(),
+                v: Note {
+                    pitch,
                     vel: Vel::pct::<75>(),
+                    intent: Intent::default(),
                 },
-            });
-        }
-    }
-    s.pads(
-        "pair",
-        Pads {
-            setting: node::pad::DARK.pad,
-            notes,
-            out: Out::Strip(Strip::plain(synth::fx::desk::Track::PLAIN)),
-        },
-    )
-    .unwrap();
+            })
+            .collect()
+    });
+    let arr = Arrangement {
+        plan: audit::dubstep_page(1).plan,
+        tracks: vec![Track::new("pair", Line::Notes(Role::Pad, notes.into()))],
+    };
     let empty = Band::new(node::kit::TIGHT);
-    let (_, reports) = s.given_to(&empty).unwrap();
+    let (silent, reports) = empty.perform(&arr).unwrap();
+    assert_eq!(audit::account(&arr, &silent, &reports), (0, 4));
     assert_eq!(reports[0].missed.len(), 4);
     assert!(
         reports[0]
@@ -1950,12 +1941,12 @@ fn one_seat_can_move_voices_in_opposite_octaves_but_never_split_one() {
             .all(|(_, why)| *why == Reason::NoSeat)
     );
     let band = empty.listed(Role::Pad, "keys", node::Grand::new(), None);
-    let (_, reports) = s.given_to(&band).unwrap();
+    let (score, reports) = band.perform(&arr).unwrap();
     let seats = &reports[0].voices;
     assert_eq!(seats[0].as_ref().unwrap().octaves, 1);
     assert_eq!(seats[1].as_ref().unwrap().octaves, -1);
     assert!(reports[0].missed.is_empty());
-    check_assignment(&s, band, false);
+    assert_eq!(audit::account(&arr, &score, &reports), (4, 0));
 }
 
 /// Every acoustic kit part written by `thall` across all five styles, seeds
@@ -2191,30 +2182,35 @@ fn trap_thall_and_dubstep_are_full_length_six_role_and_develop() {
             "{name} length off: {mid:.1}s"
         );
 
-        let arr = s_mid.lift().unwrap();
-        let active_tracks = arr
-            .tracks
+        let played: Vec<_> = s_mid
+            .parts()
             .iter()
-            .filter(|t| {
-                t.music.count() > 0 && !matches!(t.music, crate::pattern::line::Line::Sweeps(_))
+            .map(|(name, part)| (*name, audit::events(part)))
+            .collect();
+        let active_tracks = played
+            .iter()
+            .filter(|(_, notes)| {
+                notes
+                    .iter()
+                    .any(|(_, _, event)| !matches!(event, audit::Heard::Sweep(..)))
             })
             .count();
-        assert_eq!(
-            active_tracks, 6,
-            "{name}: expected six active tracks, got {active_tracks}"
-        );
-        // (What a lifted part's role is called follows its instrument: a
-        // hook on a piano reads as chords. Four are always told apart.)
-        let roles: std::collections::BTreeSet<_> = arr
-            .tracks
-            .iter()
-            .filter(|t| t.music.count() > 0)
-            .map(|t| t.role as u8)
-            .collect();
-        assert!(
-            roles.len() >= 4,
-            "{name}: expected at least four lifted roles, got {roles:?}"
-        );
+        assert_eq!(active_tracks, 6, "{name}: expected six active tracks");
+        for role in [
+            "kit",
+            "bass",
+            if name == "thall" { "guitars" } else { "chords" },
+            "lead",
+            "pad",
+            "colour",
+        ] {
+            assert!(
+                played
+                    .iter()
+                    .any(|(track, notes)| *track == role && !notes.is_empty()),
+                "{name}: missing {role}"
+            );
+        }
 
         let hard: Vec<_> = s_mid
             .chart
@@ -2225,38 +2221,22 @@ fn trap_thall_and_dubstep_are_full_length_six_role_and_develop() {
         assert!(hard.len() >= 2, "{name}: expected >= 2 hard sections");
         let first_bar = hard[0].span.from().floor();
         let last_bar = hard[hard.len() - 1].span.from().floor();
-        let window_sig = |bar: i64| -> Vec<String> {
-            arr.tracks
+        let window_sig = |bar: i64| {
+            played
                 .iter()
-                .map(|tr| match &tr.music {
-                    crate::pattern::line::Line::Notes(_, voices) => {
-                        let ns: Vec<_> = voices
-                            .iter()
-                            .flatten()
-                            .filter(|n| (bar..bar + 4).contains(&n.at.floor()))
-                            .map(|n| {
-                                format!(
-                                    "{:?}:{}",
-                                    n.at.minus(Q::bars(bar)).unwrap(),
-                                    n.v.pitch as i32
-                                )
-                            })
-                            .collect();
-                        format!("{}:{ns:?}", tr.name)
-                    }
-                    crate::pattern::line::Line::Drums(notes) => {
-                        let ns: Vec<_> = notes
-                            .iter()
-                            .filter(|n| (bar..bar + 4).contains(&n.at.floor()))
-                            .map(|n| {
-                                format!("{:?}:{:?}", n.at.minus(Q::bars(bar)).unwrap(), n.v.drum)
-                            })
-                            .collect();
-                        format!("{}:{ns:?}", tr.name)
-                    }
-                    crate::pattern::line::Line::Sweeps(_) => String::new(),
+                .map(|(_, events)| {
+                    let mut events = events
+                        .iter()
+                        .filter(|(at, _, event)| {
+                            (bar..bar + 4).contains(&at.floor())
+                                && !matches!(event, audit::Heard::Sweep(..))
+                        })
+                        .map(|(at, _, event)| (at.minus(Q::bars(bar)).unwrap(), *event))
+                        .collect::<Vec<_>>();
+                    events.sort_unstable();
+                    events
                 })
-                .collect()
+                .collect::<Vec<_>>()
         };
         assert_ne!(
             window_sig(first_bar),

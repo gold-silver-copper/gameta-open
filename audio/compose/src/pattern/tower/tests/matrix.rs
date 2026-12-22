@@ -4,6 +4,7 @@ use super::listen::{Critique, listen};
 use crate::pattern::line::Line;
 use crate::pattern::score::Part;
 use crate::pattern::score::Score;
+use crate::pattern::tests::audit::account;
 use crate::pattern::time::Q;
 use crate::pattern::tower::catalog::{ALL_BANDS, ALL_GENRES};
 use crate::pattern::tower::catalog::{BAROQUE, BLACK_METAL, DUBSTEP, THALL, TRAP};
@@ -51,109 +52,27 @@ const FLAGSHIPS: [Piece; 4] = [
     },
 ];
 
-// Independently recover the performed lines. A lost note cannot be
-// covered by a second copy of another at a different time or pitch.
 fn accounting(arr: &Arrangement, score: &Score, reports: &[Report]) -> (usize, usize) {
-    let mut expected = Vec::new();
-    let mut actual = Vec::new();
-    let mut given = 0;
-    let mut missed = 0;
-    assert_eq!(arr.tracks.len(), reports.len());
-    for (track, r) in arr.tracks.iter().zip(reports) {
-        assert_eq!(
-            (r.name, r.role, r.given),
-            (track.name, track.role, track.music.count())
-        );
-        let lost: BTreeSet<_> = r.missed.iter().map(|x| x.0).collect();
-        assert_eq!(r.missed.len(), lost.len());
-        assert!(lost.iter().all(|i| *i < r.given));
-        given += r.given;
-        missed += lost.len();
-        match &track.music {
-            Line::Notes(_, voices) => {
-                assert_eq!(voices.len(), r.voices.len());
-                let mut i = 0;
-                for (voice, seat) in voices.iter().zip(&r.voices) {
-                    let mut until = Q::ZERO;
-                    for n in voice {
-                        assert!(n.at >= until && n.len > Q::ZERO);
-                        until = n.at.plus(n.len).unwrap();
-                        let section = arr
-                            .plan
-                            .sections
-                            .iter()
-                            .find(|s| s.span.holds(n.at))
-                            .unwrap();
-                        assert!(section.active.contains(track.role) && until <= section.span.to());
-                        if !lost.contains(&i) {
-                            let seat = seat.as_ref().unwrap();
-                            let pitch = n.v.pitch + (12 * seat.octaves) as f32;
-                            expected.push((seat.part, n.at, n.len, pitch.to_bits(), "note"));
-                        }
-                        i += 1;
-                    }
-                }
-            }
-            Line::Drums(ns) => {
-                for (i, n) in ns.iter().enumerate() {
-                    if !lost.contains(&i) {
-                        expected.push((track.name, n.at, n.len, 0, n.v.drum.word()));
-                    }
-                }
-            }
-            Line::Sweeps(ns) => {
-                for (i, n) in ns.iter().enumerate() {
-                    if !lost.contains(&i) {
-                        expected.push((track.name, n.at, n.len, 0, "sweep"));
-                    }
+    for track in &arr.tracks {
+        if let Line::Notes(_, voices) = &track.music {
+            for voice in voices {
+                let mut until = Q::ZERO;
+                for n in voice {
+                    assert!(n.at >= until && n.len > Q::ZERO);
+                    until = n.at.plus(n.len).unwrap();
+                    let section = arr
+                        .plan
+                        .sections
+                        .iter()
+                        .find(|s| s.span.holds(n.at))
+                        .unwrap();
+                    assert!(section.active.contains(track.role) && until <= section.span.to());
                 }
             }
         }
     }
-    for (name, part) in score.parts() {
-        // Tape is an edit of a performance. Account for the original
-        // hits at the recording boundary, not the repeated and reversed
-        // slices in playback. Check that the edit addresses this reel.
-        if let Part::Tape { tape, .. } = part {
-            let slices = tape.take.length.over(tape.grid).unwrap().floor() as usize;
-            assert!(!tape.phrases.is_empty());
-            assert!(tape.phrases.iter().any(|p| !p.plays.is_empty()));
-            for phrase in &tape.phrases {
-                assert!(phrase.ground.iter().all(|i| *i < slices));
-            }
-            for player in &tape.take.players {
-                let Line::Drums(ns) = player.music(tape.take.bpm.get()).unwrap() else {
-                    panic!("not a drum reel")
-                };
-                for n in ns {
-                    actual.push((*name, n.at, n.len, 0, n.v.drum.word()));
-                }
-            }
-            continue;
-        }
-        match part.line(score.chart.bpm.get()).unwrap() {
-            Line::Notes(_, voices) => {
-                for n in voices.iter().flatten() {
-                    actual.push((*name, n.at, n.len, n.v.pitch.to_bits(), "note"));
-                }
-            }
-            Line::Drums(ns) => {
-                for n in ns {
-                    actual.push((*name, n.at, n.len, 0, n.v.drum.word()));
-                }
-            }
-            Line::Sweeps(ns) => {
-                for n in ns {
-                    actual.push((*name, n.at, n.len, 0, "sweep"));
-                }
-            }
-        }
-    }
-    expected.sort();
-    actual.sort();
-    assert_eq!(actual, expected);
-    assert_eq!(given, actual.len() + missed);
-    (given, missed)
+    let (played, missed) = account(arr, score, reports);
+    (played + missed, missed)
 }
 
 fn check_structural(
