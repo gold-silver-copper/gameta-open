@@ -20,8 +20,10 @@ pub mod music;
 pub mod play;
 mod prims;
 pub mod read;
+pub mod recoil;
 mod tunes;
 mod unfold;
+mod walk;
 
 use crate::pattern::score::Score;
 use eval::{Eval, Here, Names, World};

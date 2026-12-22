@@ -731,3 +731,459 @@ fn a_take_longer_than_the_phrase_goes_round_again() {
     let on: Vec<Q> = notes(&s).iter().map(|n| n.0).collect();
     assert_eq!(on, [Q::ZERO, Q::bars(1), Q::bars(2)]);
 }
+
+/// Discriminator for the refractory-pocket law: requires non-trivial peak
+/// eruptions, a sharp post-peak energy shadow, and a post-peak laid-back
+/// microtiming shift.
+fn passes_refractory_pocket_law(energy: &[f64], micro: &[f64], is_peak: &[bool]) -> bool {
+    let peaks: Vec<usize> = is_peak
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &p)| p.then_some(i))
+        .collect();
+    if peaks.len() < 10 || peaks.len() > 96 {
+        return false;
+    }
+    let mut pre_e = Vec::new();
+    let mut post_e = Vec::new();
+    let mut pre_dt = Vec::new();
+    let mut post_dt = Vec::new();
+    for i in peaks {
+        for k in 1..=2 {
+            if let Some(j) = i.checked_sub(k) {
+                pre_e.push(energy[j]);
+                pre_dt.push(micro[j]);
+            }
+            if i + k < energy.len() {
+                post_e.push(energy[i + k]);
+                post_dt.push(micro[i + k]);
+            }
+        }
+    }
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
+    let energy_drop = mean(&pre_e) - mean(&post_e);
+    let timing_lag = mean(&post_dt) - mean(&pre_dt);
+    energy_drop >= 0.20 && timing_lag >= 0.04
+}
+
+#[test]
+fn recoil_law_keeps_its_dynamical_properties() {
+    use super::recoil::{Params, Response, State, cue_drive, perform, step};
+
+    // 1. Alpha-synapse cue kernel: inhibitory at coincidence, positive rebound
+    //    peaking at d = 1.5 sixteenths.
+    let cues = [(0.0, 1.0)];
+    assert!(cue_drive(&cues, 0.0) < -0.2);
+    let peak = cue_drive(&cues, 1.5);
+    assert!(peak > 0.9 && peak > cue_drive(&cues, 0.5) && peak > cue_drive(&cues, 3.5));
+    assert_eq!(cue_drive(&cues, 10.0), 0.0);
+
+    // 2. Timescale separation: w decays faster than u during rest.
+    let hot = State {
+        v: 0.2,
+        w: 1.0,
+        u: 1.0,
+    };
+    let after = step(
+        hot,
+        4.0,
+        0.5,
+        0.0,
+        Params {
+            gain: 1.0,
+            rest: 1.0,
+            heat: 0.5,
+        },
+    )
+    .next;
+    assert!(after.w < after.u, "w={:.3} u={:.3}", after.w, after.u);
+
+    // 3. Flat 16-bar pulse + Euclidean 7/64 cue produces non-repeating bars,
+    //    emergent bursts/open-hats/breaths, refractory drop and heat bifurcation.
+    let make = |heat: f64, cue_pat: &str| {
+        let text = format!(
+            "(song t (bpm 138) (key f minor) (seed 7)
+               (players (hats tr808))
+               (section 16 full {heat:.2}
+                 (hats (pocket 1.05 1 (loop (grid (kick \"{cue_pat}\")))
+                               (loop (grid (hats \"xxxxxxxxxxxxxxxx\")))))))"
+        );
+        song("t", &text, books).unwrap()
+    };
+    let cue_a = chance::euclid(7, 64, 0);
+    let cue_b = chance::euclid(5, 32, 0);
+    let cool = make(0.22, &cue_a);
+    let hot_a = make(0.85, &cue_a);
+    let hot_b = make(0.85, &cue_b);
+
+    let hits = |s: &Song| -> Vec<(Q, synth::instruments::node::Drum, f32, f32)> {
+        s.music
+            .events
+            .iter()
+            .filter_map(|e| match e.what {
+                What::Hit {
+                    drum, vel, tune, ..
+                } => Some((e.at, drum, vel, tune)),
+                _ => None,
+            })
+            .collect()
+    };
+    let ha = hits(&hot_a);
+    let hb = hits(&hot_b);
+    let hc = hits(&cool);
+    // Bounds: every hit strictly inside [0, 16 bars).
+    assert!(ha.iter().all(|h| h.0 >= Q::ZERO && h.0 < Q::bars(16)));
+    // Emergent open hats and multi-stroke bursts (multiple hits in one sixteenth).
+    assert!(
+        ha.iter()
+            .any(|h| h.1 == synth::instruments::node::Drum::OpenHat)
+    );
+    let bursts_in = |v: &[(Q, synth::instruments::node::Drum, f32, f32)]| -> usize {
+        let mut counts = std::collections::BTreeMap::<i64, usize>::new();
+        for h in v {
+            *counts.entry(h.0.times(16).unwrap().floor()).or_insert(0) += 1;
+        }
+        counts.values().filter(|&&c| c >= 2).count()
+    };
+    assert!(bursts_in(&ha) >= 6, "expected emergent ratchets");
+    // Cue sensitivity: changing only the kick cue changes the performed hats.
+    assert_ne!(ha, hb);
+    // Heat bifurcation: higher heat drives more open/accented peak releases.
+    let opens = |v: &[(Q, synth::instruments::node::Drum, f32, f32)]| {
+        v.iter()
+            .filter(|h| h.1 == synth::instruments::node::Drum::OpenHat)
+            .count()
+    };
+    assert!(
+        opens(&ha) > opens(&hc),
+        "hot={} cool={}",
+        opens(&ha),
+        opens(&hc)
+    );
+    // Non-repetition: at least 12 of 16 bars differ in stroke signature.
+    let mut bar_sigs: Vec<Vec<(i64, u8)>> = vec![Vec::new(); 16];
+    for h in &ha {
+        let b = h.0.floor() as usize;
+        let step16 = h.0.times(16).unwrap().floor() % 16;
+        let tag = match h.1 {
+            synth::instruments::node::Drum::OpenHat => 2,
+            _ if h.2 < 0.45 => 0,
+            _ => 1,
+        };
+        bar_sigs[b].push((step16, tag));
+    }
+    bar_sigs.sort();
+    bar_sigs.dedup();
+    assert!(bar_sigs.len() >= 12, "only {} unique bars", bar_sigs.len());
+
+    // 4. Structural anchors (kick/snare/clap) are never dropped.
+    let anchor_song = write(
+        8,
+        "",
+        "(drums (hand 1.2 1.2 (loop (grid (kick \"X---\") (clap \"--------X-------\")))))",
+    )
+    .unwrap();
+    let kicks = anchor_song
+        .music
+        .events
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.what,
+                What::Hit {
+                    drum: synth::instruments::node::Drum::Kick,
+                    ..
+                }
+            )
+        })
+        .count();
+    let claps = anchor_song
+        .music
+        .events
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.what,
+                What::Hit {
+                    drum: synth::instruments::node::Drum::Clap,
+                    ..
+                }
+            )
+        })
+        .count();
+    assert!(kicks >= 32 && claps >= 8, "kicks={kicks} claps={claps}");
+
+    // 5. Empty music passes through safely.
+    let empty = perform(
+        &music::Music::rest(Q::ZERO),
+        &music::Music::rest(Q::ZERO),
+        Params {
+            gain: 1.0,
+            rest: 1.0,
+            heat: 0.5,
+        },
+    )
+    .unwrap();
+    assert!(empty.events.is_empty());
+
+    // 6. Trap book wires `answer` / `hand` into every song with distinct results.
+    let mut pages = Vec::new();
+    for n in 0..20u64 {
+        let p = piece("trap", n).unwrap();
+        assert!(
+            p.page.contains("(pocket ") || p.page.contains("(hand "),
+            "trap {n} missing law"
+        );
+        pages.push(p.page);
+    }
+    pages.sort();
+    pages.dedup();
+    assert_eq!(pages.len(), 20);
+
+    // 7. Showcase song songs/laws/n1.vau parses, scores cleanly and is 90..180 s.
+    let n1 = include_str!("../../songs/laws/n1.vau");
+    let (sc, said) = score("n1.vau", n1, books::shelf).unwrap();
+    assert!(said.is_empty(), "n1 warnings: {said:?}");
+    let secs = sc.chart.end.to_f64() * 4.0 * 60.0 / sc.chart.bpm.get();
+    assert!((90.0..=180.0).contains(&secs), "n1 duration={secs:.1}s");
+
+    // 8. Pure step trace satisfies the refractory-pocket law directly.
+    let cue_str = chance::euclid(7, 64, 0);
+    let cue_pts: Vec<(f64, f64)> = (0..256)
+        .filter(|&i| cue_str.as_bytes()[i % 64] == b'x')
+        .map(|i| (i as f64, 0.85))
+        .collect();
+    let mut st = State::default();
+    let params = Params {
+        gain: 1.05,
+        rest: 1.0,
+        heat: 0.85,
+    };
+    let (mut energy, mut micro, mut is_peak) = (Vec::new(), Vec::new(), Vec::new());
+    for i in 0..256 {
+        let dt = if i == 0 { 0.0 } else { 1.0 };
+        let ic = cue_drive(&cue_pts, i as f64);
+        let s = step(st, dt, 0.8, ic, params);
+        st = s.next;
+        energy.push(if s.kind == Response::Drop {
+            0.0
+        } else {
+            0.8 * s.vel_scale
+        });
+        micro.push(s.micro_six);
+        is_peak.push(matches!(s.kind, Response::Burst(_) | Response::Open));
+    }
+    assert!(passes_refractory_pocket_law(&energy, &micro, &is_peak));
+}
+
+#[test]
+fn recoil_fails_if_replaced_by_constant_or_random_picks() {
+    use super::recoil::{Params, Response, State, cue_drive, step};
+
+    // Real law passes.
+    let cue_str = chance::euclid(7, 64, 0);
+    let cue_pts: Vec<(f64, f64)> = (0..256)
+        .filter(|&i| cue_str.as_bytes()[i % 64] == b'x')
+        .map(|i| (i as f64, 0.85))
+        .collect();
+    let mut st = State::default();
+    let params = Params {
+        gain: 1.05,
+        rest: 1.0,
+        heat: 0.85,
+    };
+    let (mut energy, mut micro, mut is_peak) = (Vec::new(), Vec::new(), Vec::new());
+    for i in 0..256 {
+        let dt = if i == 0 { 0.0 } else { 1.0 };
+        let s = step(st, dt, 0.8, cue_drive(&cue_pts, i as f64), params);
+        st = s.next;
+        energy.push(if s.kind == Response::Drop {
+            0.0
+        } else {
+            0.8 * s.vel_scale
+        });
+        micro.push(s.micro_six);
+        is_peak.push(matches!(s.kind, Response::Burst(_) | Response::Open));
+    }
+    assert!(
+        passes_refractory_pocket_law(&energy, &micro, &is_peak),
+        "real law must pass"
+    );
+
+    // Constant replacement (flat or always-peak) fails.
+    assert!(!passes_refractory_pocket_law(
+        &[0.64; 256],
+        &[0.0; 256],
+        &[false; 256]
+    ));
+    assert!(!passes_refractory_pocket_law(
+        &[0.8; 256],
+        &[0.05; 256],
+        &[true; 256]
+    ));
+
+    // Plain i.i.d. random replacement with matched peak/drop rates fails across 20 seeds.
+    let peak_rate = is_peak.iter().filter(|&&p| p).count() as f64 / 256.0;
+    let drop_rate = energy.iter().filter(|&&e| e == 0.0).count() as f64 / 256.0;
+    for seed in 1..=20u64 {
+        let mut r_e = Vec::with_capacity(256);
+        let mut r_dt = Vec::with_capacity(256);
+        let mut r_pk = Vec::with_capacity(256);
+        for i in 0..256u64 {
+            let u1 = chance::dice(seed, i * 4);
+            let u2 = chance::dice(seed, i * 4 + 1);
+            let u3 = chance::dice(seed, i * 4 + 2);
+            let pk = u1 < peak_rate;
+            let drop = !pk && u1 < peak_rate + drop_rate;
+            r_pk.push(pk);
+            r_e.push(if drop { 0.0 } else { 0.20 + 0.65 * u2 });
+            r_dt.push(-0.08 + 0.30 * u3);
+        }
+        assert!(
+            !passes_refractory_pocket_law(&r_e, &r_dt, &r_pk),
+            "random seed {seed} unexpectedly passed refractory pocket law"
+        );
+    }
+}
+
+#[test]
+fn the_turns_of_a_heptagon_are_a_group_acting_on_the_degrees() {
+    use super::walk::Turn;
+    let all: Vec<Turn> = (0..14).map(|i| Turn::new(i % 7, i >= 7)).collect();
+    for a in &all {
+        assert_eq!(a.then(Turn::HOME), *a);
+        assert_eq!(Turn::HOME.then(*a), *a);
+        assert_eq!(a.then(a.inverse()), Turn::HOME);
+        for b in &all {
+            for x in 0..7 {
+                assert_eq!(a.then(*b).apply(x), b.apply(a.apply(x)));
+            }
+            for c in &all {
+                assert_eq!(a.then(*b).then(*c), a.then(b.then(*c)));
+            }
+        }
+    }
+    // Two mirrors make a turn: the song moves though it only ever flips.
+    let (m, n) = (Turn::new(0, true), Turn::new(1, true));
+    assert!(!m.then(n).flip && m.then(n).t != 0);
+    // The world plays it: a mirrored, shifted degree is the turned degree.
+    for (t, flip) in [(3, false), (-2, true), (0, true)] {
+        let w = eval::World {
+            shift: t,
+            flip,
+            ..Default::default()
+        };
+        let plain = eval::World::default();
+        for d in -9..12 {
+            let x = Turn::new(t, flip).apply(d - 1);
+            let p = w.degree(d) - plain.degree(x + 1);
+            assert_eq!(p.rem_euclid(12.0), 0.0, "{t} {flip} {d}");
+        }
+    }
+}
+
+#[test]
+fn a_walk_goes_out_by_its_switch_ups_and_comes_home_only_at_the_end() {
+    use super::walk::{Turn, closed, nearest, symmetric};
+    let sets = [
+        [Turn::new(3, false), Turn::new(0, true)],
+        [Turn::new(0, true), Turn::new(1, true)],
+        [Turn::new(2, false), Turn::new(3, false)],
+        [Turn::new(1, false), Turn::new(3, true)],
+        [Turn::new(2, false), Turn::new(2, false)],
+    ];
+    for gens in sets {
+        let steps = symmetric(&gens);
+        for (len, order) in (4..18).zip(0..) {
+            let Some(p) = nearest(&gens, len, order) else {
+                panic!("{gens:?} has no walk near {len}");
+            };
+            assert_eq!(p.first(), Some(&Turn::HOME));
+            assert_eq!(p.last(), Some(&Turn::HOME));
+            assert!(p[1..p.len() - 1].iter().all(|g| *g != Turn::HOME));
+            for w in p.windows(2) {
+                assert!(steps.contains(&w[0].inverse().then(w[1])), "{gens:?} {p:?}");
+            }
+            for w in p.windows(3) {
+                assert_ne!(w[0], w[2], "never straight back");
+            }
+        }
+    }
+    // Two mirrors only go round: no closed walk shorter than the 14-gon.
+    let m = [Turn::new(0, true), Turn::new(1, true)];
+    assert!(closed(&m, 12, 0).is_none());
+    assert_eq!(closed(&m, 14, 0).map(|p| p.len()), Some(15));
+}
+
+/// Each section of a page as a turn, if it has pitched lines to say it.
+fn turns(page: &str) -> Vec<Option<super::walk::Turn>> {
+    let trees = read("page", page).unwrap();
+    let song = trees.iter().find(|n| n.head() == Some("song")).unwrap();
+    (song.list().unwrap().iter())
+        .filter(|n| n.head() == Some("section"))
+        .map(|n| {
+            let s = n.to_string();
+            if let Some(at) = s.find("(with (shift ") {
+                let rest = &s[at + 13..];
+                let close = rest.find(')').unwrap();
+                let t: i64 = rest[..close].parse().unwrap();
+                let f = rest[close..].starts_with(") (flip 1)");
+                Some(super::walk::Turn::new(t, f))
+            } else {
+                let pitched = n.list().unwrap()[4..].iter().any(|x| {
+                    let h = match x.head() {
+                        Some("at") => x.list().unwrap()[2].head(),
+                        h => h,
+                    };
+                    !matches!(h, Some("drums" | "breath" | "silence"))
+                });
+                pitched.then_some(super::walk::Turn::HOME)
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn black_metal_is_a_closed_walk_by_few_switch_ups() {
+    let mut forms = Vec::new();
+    for n in 0..30 {
+        let page = piece("black metal", n).unwrap().page;
+        let t = turns(&page);
+        let home = Some(super::walk::Turn::HOME);
+        assert_eq!(t.first(), Some(&home), "{n}: starts home");
+        assert_eq!(t.last(), Some(&home), "{n}: comes home");
+        let mid = &t[1..t.len() - 1];
+        assert!(!mid.contains(&home), "{n}: home only at the ends {t:?}");
+        let mut seen: Vec<_> = t.iter().flatten().collect();
+        seen.sort_by_key(|g| g.index());
+        seen.dedup();
+        assert!(seen.len() >= 4, "{n}: it goes somewhere");
+        // Every switch-up is one of a few, and their undoings.
+        let mut steps = Vec::new();
+        for w in t.windows(2) {
+            if let [Some(a), Some(b)] = w {
+                let s = a.inverse().then(*b);
+                assert_ne!(a, b, "{n}: every section turns");
+                if !steps.contains(&s) {
+                    steps.push(s);
+                }
+            }
+        }
+        assert!(steps.len() <= 4, "{n}: {steps:?}");
+        forms.push(steps);
+    }
+    forms.sort_by_key(|s| s.iter().map(|g| g.index()).collect::<Vec<_>>());
+    forms.dedup();
+    assert!(forms.len() >= 5, "songs switch up in ways of their own");
+}
+
+#[test]
+fn no_song_is_cut_short() {
+    for genre in GENRES {
+        for n in 0..40 {
+            let p = piece(genre, n).unwrap();
+            let seconds = p.score.chart.end.to_f64() * 240.0 / p.score.chart.bpm.get();
+            assert!((85.0..=230.0).contains(&seconds), "{genre} {n}: {seconds:.0} s");
+        }
+    }
+}

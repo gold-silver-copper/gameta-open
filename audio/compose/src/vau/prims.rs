@@ -139,6 +139,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("bend", bend),
     ("roots", roots),
     ("arp", arp),
+    ("recoil", recoil),
     ("chop", chop),
     ("mangle", mangle),
     // The song.
@@ -573,10 +574,27 @@ const WAYS: usize = 3;
 /// `(unfold 88 4 8 (0.2 lead way way...) ...)`: about so many bars of
 /// sections, short and long ones of these lengths, over those lines, each
 /// with the heat it comes in at and the ways it can be said, of which a song
-/// takes three, the first always among them.
+/// takes three, the first always among them. A first line
+/// `(walk (shift flip)...)` gives the song switch-ups: each section is the
+/// one before moved by one of them, and the last is home again.
 fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [bars, short, long, lines @ ..] = x else {
         return call.fault("(unfold bars short long lines...)");
+    };
+    let mut gens = Vec::new();
+    let lines = match lines.split_first() {
+        Some((w, rest)) if w.head() == Some("walk") => {
+            let w = filled(ev, w, here)?;
+            for g in w.list().unwrap_or_default().iter().skip(1) {
+                let Some([t, f]) = g.list() else {
+                    return g.fault("a switch-up is (shift flip)");
+                };
+                let (t, f) = (ev.whole(t, here)?, ev.whole(f, here)?);
+                gens.push(super::walk::Turn::new(t, f != 0));
+            }
+            rest
+        }
+        _ => lines,
     };
     let bars = ev.whole(bars, here)?.clamp(8, 1_000);
     let (short, long) = (ev.whole(short, here)?.max(1), ev.whole(long, here)?.max(1));
@@ -606,7 +624,7 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let turn = ev.draw_as("unfold");
     let seed = ev.song.seed;
     let mut out = Vec::new();
-    for s in super::unfold::unfold(bars, (short, long), &voices, turn, seed) {
+    for s in super::unfold::unfold(bars, (short, long), &voices, turn, seed, &gens) {
         for n in super::read::read(&call.at.file, &s)? {
             out.push(Value::Code(n));
         }
@@ -673,6 +691,14 @@ pub fn settled(ev: &mut Eval, x: &[Node], here: &Here, there: &Here) -> R<Here> 
                 let n = ev.whole(v, here)?;
                 changed(&out, |w| w.pass = n)
             }
+            "shift" => {
+                let n = ev.whole(v, here)?;
+                changed(&out, |w| w.shift = n)
+            }
+            "flip" => {
+                let n = ev.whole(v, here)?;
+                changed(&out, |w| w.flip = n != 0)
+            }
             "bars" => {
                 let n = ev.num(v, here)?;
                 changed(&out, |w| w.bars = n)
@@ -738,6 +764,8 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("key") => Q::bars(i64::from(w.key)),
         Some("octave") => Q::bars(w.octave),
         Some("pass") => Q::bars(w.pass),
+        Some("shift") => Q::bars(w.shift),
+        Some("flip") => Q::bars(i64::from(w.flip)),
         Some("bars") => w.bars,
         Some("now") => w.now,
         Some("heat") => fine(w.heat)?,
@@ -1608,6 +1636,24 @@ fn arp(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         t = t.plus(step).map_err(|e| refused(call, e))?;
     }
     music(out)
+}
+
+/// `(recoil gain rest cue music...)`: perform `music` through the adaptive
+/// excitable hand, listening to `cue`.
+fn recoil(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [gain, rest, cue, x @ ..] = x else {
+        return call.fault("(recoil gain rest cue music)");
+    };
+    let gain = ev.num(gain, here)?.to_f64();
+    let rest = ev.num(rest, here)?.to_f64();
+    let cue = ev.music(cue, here)?;
+    let m = ev.in_turn(x, here)?;
+    let params = super::recoil::Params {
+        gain,
+        rest,
+        heat: here.world.heat,
+    };
+    music(super::recoil::perform(&m, &cue, params).map_err(|e| refused(call, e))?)
 }
 
 // ---- Tape --------------------------------------------------------------
