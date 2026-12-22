@@ -5,9 +5,10 @@
          (signal cathedral teeth harbour mercy engine garden halo ribs letter orchard)))
 (op write () here
   (let way (progress))
+  (let meter (pick 1 1 1 1 1 1 7/8))
   (let way2 (progress other))
   ; How long its sections are.
-  (let size (pick 4 4 4 8))
+  (let size (if (= meter 1) (pick 4 4 4 8) 8))
   (let bpm (pick (between 172 186) (between 150 166) (between 190 212) (between 164 178)))
   '(page
     (phrase way ,way)
@@ -26,15 +27,16 @@
       (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4))
       (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
+      (meter ,meter)
       ,(a-world)
       (players
         ,(a-drummer break bpm 6)
         ,(a-drummer other bpm 6)
         (sub ,(pick 'long-808 'long-808 '808-bass) (level 5))
         (growl ,(hire 'reese-bass 'double-bass 'bassgtr 'deep-bass) (level 4) (cut 70) (room -20))
-        (lead ,(hire 'violin 'cello 'clarinet 'epiano 'viola 'trumpet 'grand) (level 3) (room ,(between -14 -7)) (echo ,(between -22 -14)))
-        (upper ,(another) (level ,(between -1 3)) (pan ,(pick 0.35 -0.35 0.55 -0.2)) (room -9))
-        (held ,(a-bed) (level ,(between 0 4)) (room -8))
+        (lead ,(hire 'violin 'cello 'epiano 'picked-lead 'viola 'clean 'lead-guitar) (level 3) (room ,(between -14 -7)) (echo ,(between -22 -14)))
+        (upper ,(hire 'violin 'viola 'clean 'air-pads 'epiano 'cello) (level ,(between -1 3)) (pan ,(pick 0.35 -0.35 0.55 -0.2)) (room -9))
+        (held ,(hire 'dark-pads 'pad 'darkpad 'air-pads 'cello 'viola 'dark-choir 'pipe-pad) (level ,(between 0 4)) (room -8))
         (keys ,(hire 'grand 'epiano 'harpsichord 'pipes 'clean-keys) (level ,(between -1 3)) (pan ,(pick -0.3 0.3 -0.55 0.15)) (room -10))
         (wind noise (level -6) (room -12)))
       ,@(unfold (pick 88 96 104) size (* 2 size)

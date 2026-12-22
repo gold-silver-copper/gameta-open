@@ -246,6 +246,12 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
         _ => 1.0,
     };
     let split = rhythm[0].len();
+    // (And it leaves room at its end, or runs on.)
+    let gap = match dice() {
+        d if d < 0.4 => 0.0,
+        d if d < 0.75 => 0.5,
+        _ => 1.0,
+    };
     // (Turned over about its own middle, it stays where it was sung.)
     let upside: Vec<Sung> = {
         let of = || cell.iter().map(|n| n.0);
@@ -265,7 +271,7 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
         let here = [root(bar), root(bar + 1)];
         let last = out.iter().rev().find_map(|n| n.0);
         let last = last.map_or_else(|| nearest(4, here[0]), |d| d.clamp(0, 8));
-        let mut sing = |notes: Vec<Sung>, late: f64| {
+        let mut sing = |notes: Vec<Sung>, late: f64, gap: f64| {
             for (i, (d, len)) in notes.into_iter().enumerate() {
                 if i == 0 && late > 0.0 && len > late {
                     out.push((None, late));
@@ -273,6 +279,14 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
                 } else {
                     out.push((Some(d), len));
                 }
+            }
+            // (Whoever sings has to breathe.)
+            if gap > 0.0
+                && let Some(last) = out.last_mut()
+                && last.1 >= 1.0 + gap
+            {
+                last.1 -= gap;
+                out.push((None, gap));
             }
         };
         let run = |way: i64| -> Vec<Sung> {
@@ -283,23 +297,23 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
         };
         bar += match what {
             Say => {
-                sing(moved(&cell, split, here), late);
+                sing(moved(&cell, split, here), late, gap);
                 2
             }
             Turn => {
-                sing(moved(&upside, split, here), late);
+                sing(moved(&upside, split, here), late, gap);
                 2
             }
             Half => {
-                sing(moved(&first, split, [here[0]; 2]), late);
+                sing(moved(&first, split, [here[0]; 2]), late, 0.0);
                 1
             }
             Climb => {
-                sing(run(1), 0.0);
+                sing(run(1), 0.0, 0.0);
                 1
             }
             Fall => {
-                sing(run(-1), 0.0);
+                sing(run(-1), 0.0, 0.0);
                 1
             }
             Top => {
@@ -310,7 +324,7 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
                 1
             }
             Hold => {
-                sing(vec![(nearest(last, here[0]), 4.0)], 0.0);
+                sing(vec![(nearest(last, here[0]), 4.0)], 0.0, gap);
                 1
             }
             Breathe => {
@@ -320,7 +334,7 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
             }
             Home => {
                 let home = if last > 4 { 8 } else { 1 };
-                sing(vec![(nearest(home, here[0]), 4.0)], 0.0);
+                sing(vec![(nearest(home, here[0]), 4.0)], 0.0, gap);
                 1
             }
         };

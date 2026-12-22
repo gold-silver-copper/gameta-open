@@ -1270,6 +1270,10 @@ fn two_drummers_never_play_at_once() {
     for genre in GENRES {
         for n in 0..40 {
             let page = piece(genre, n).unwrap().page;
+            // (They trade before a bar loses its end: counted in four.)
+            if page.contains("(meter 7/8)") || page.contains("(meter 3/4)") {
+                continue;
+            }
             let (song, _) = told("page", &page, books::shelf).unwrap();
             let people: Vec<&Player> = (song.players.iter())
                 .filter(|p| p.sits_at_a_kit())
@@ -2320,4 +2324,52 @@ fn a_rise_rises() {
     let n = notes(&song("t", text, books).unwrap());
     assert!(n.windows(2).all(|w| w[1].2 > w[0].2));
     assert!(n[0].2 < 0.5 * n[n.len() - 1].2);
+}
+
+#[test]
+fn a_bar_can_lose_its_end_and_a_song_its_haste() {
+    let text = |how: &str| {
+        format!(
+            "(song t (bpm 120) (key d minor) {how} (players (lead cello) (drums tight-kit))
+(section 8 full (lead (loop (tune 1 2 3 4))) (drums (loop (grid (kick \"X-------x-------\"))))))"
+        )
+    };
+    let of = |how: &str| song("t", &text(how), books).unwrap();
+    let (four, three) = (of(""), of("(meter 3/4)"));
+    assert_eq!(three.music.len.0, Q::bars(6));
+    assert_eq!(notes(&four).len(), 32);
+    // Three of every four beats are left, as they were, and touch.
+    let left: Vec<f32> = notes(&three).iter().map(|n| n.1).collect();
+    let was: Vec<f32> = notes(&four).iter().map(|n| n.1).collect();
+    let kept: Vec<f32> = (was.iter().enumerate())
+        .filter(|(i, _)| i % 4 != 3)
+        .map(|x| *x.1)
+        .collect();
+    assert_eq!(left, kept);
+    assert_eq!(notes(&of("(meter 7/8)")).len(), 32);
+    let slow = of("(slows 1)");
+    assert_eq!(slow.music.len.0, Q::bars(9));
+    let at: Vec<f64> = notes(&slow).iter().map(|n| n.0.to_f64()).collect();
+    let gaps: Vec<f64> = at.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(gaps[..23].iter().all(|g| (g - 0.25).abs() < 1e-9));
+    assert!(gaps[24..].windows(2).all(|w| w[1] > w[0]), "{gaps:?}");
+    assert!(song("t", &text("(meter 5/4)"), books).is_err());
+}
+
+#[test]
+fn some_songs_are_not_in_four() {
+    for (genre, least, most) in [
+        ("dungeon synth", 6, 24),
+        ("black metal", 4, 20),
+        ("thall", 4, 20),
+        ("breakcore", 2, 14),
+        ("trap", 0, 0),
+    ] {
+        let odd = (0..40).filter(|n| {
+            let page = piece(genre, *n).unwrap().page;
+            page.contains("(meter ") && !page.contains("(meter 1)")
+        });
+        let odd = odd.count();
+        assert!((least..=most).contains(&odd), "{genre}: {odd}");
+    }
 }

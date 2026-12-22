@@ -7,8 +7,9 @@
   '(grid (kick ,(pick "x-x-x-x-x-x-x-x-" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-xxx-xx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-")) (,(pick 'ride 'china 'hats) ,(pick "X-o-x-o-X-o-x-o-" "X---x---X---x---")) (crash "X---------------|----------------|----------------|----------------")))
 (op write () here
   (let way (progress))
+  (let meter (pick 1 1 1 3/4))
   (let way2 (progress other))
-  (let size (pick 4 4 4 6))
+  (let size 4)
   (let bpm (pick (between 150 172) (between 172 192)))
   (let wide (pick 0.25 0.4 0.55 0.7))
   '(page
@@ -31,6 +32,8 @@
       (hall ,(pick 2.6 3.5 4.5 5.5) 1.6)
       (press ,(pick 2 1.0 2.5) ,(pick 0.3 0.15 0.42))
       (tether ,(/ (between 48 100) 100) ,(/ (between 12 28) 100))
+      (meter ,meter)
+      (slows ,(pick 0 0 1))
       ,(a-world)
       (players
         (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (feet 2) (room ,(between -14 -7)))
@@ -40,7 +43,7 @@
         (bow ,(hire 'cello 'viola 'cello 'horn 'violin) (level 3) (room -7))
         (upper ,(hire 'violin 'viola 'lead-guitar 'clarinet) (level ,(between -1 3)) (pan ,(pick 0.2 -0.2 0)) (room -7))
         (held ,(hire 'pipe-pad 'horn 'trombone 'choir-pads 'viola 'dark-pads 'pipes) (level ,(between -6 -2)) (room -6)))
-      ,@(unfold (pick 88 96 104) size (* 2 size)
+      ,@(unfold (floor (/ (pick 88 96 104) meter)) size (* 2 size)
         ; Two different ways to move, so that every song switches in its own.
         (walk ,@(pick '(moves (1 0) (2 1)) '(moves (2 0) (1 1)) '(moves (3 0) (1 1)) '(moves (0 1) (3 1)) '(moves (1 0) (3 0))
                       '(moves (2 0) (3 1)) '(moves (0 1) (2 1)) '(moves (2 0) (3 0)) '(moves (1 0) (3 1)) '(moves (3 0) (2 1)) '(moves (1 0) (2 0))))
