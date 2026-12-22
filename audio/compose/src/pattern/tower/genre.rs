@@ -311,6 +311,18 @@ impl ProductionLens {
     }
 }
 
+/// Beat-rate bias, vowel and spectral ceiling of a modulated bass.
+#[derive(Clone, Copy, Debug)]
+pub struct Vowel {
+    pub fast: f32,
+    pub depth: f32,
+    pub fold: f32,
+    pub throat: f32,
+    pub drive_db: f32,
+    pub ceiling_hz: f32,
+    pub width: f32,
+}
+
 /// A seat recipe, not a source/target conversion. Typed references keep
 /// patches out of the copied spec and permit mixing independent catalogues.
 #[derive(Clone, Copy, Debug)]
@@ -320,6 +332,7 @@ pub enum Sound {
     Tone(node::BandPreset),
     Guitar(&'static node::GuitarPreset),
     Wub(&'static node::WobblePreset),
+    Formant(&'static node::WobblePreset, &'static Vowel),
     Cloud(&'static node::PadPreset),
     Lute(node::LutePreset),
     Bars(&'static node::StruckPreset),

@@ -583,7 +583,10 @@ fn genre_blind_cross_band_listening() {
         .unwrap()
         .lift()
         .unwrap();
-    let dubstep_arr = crate::pattern::dubstep::dubstep(1).unwrap().lift().unwrap();
+    let dubstep_arr = crate::pattern::write(crate::pattern::Genre::Dubstep, 1)
+        .unwrap()
+        .lift()
+        .unwrap();
     let trap_arr = crate::pattern::write(crate::pattern::Genre::Trap, 1)
         .unwrap()
         .lift()

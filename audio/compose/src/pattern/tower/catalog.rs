@@ -485,26 +485,26 @@ const DUB_SEC_DEEP: &[SectionSpec] = &[
     section("drop", Hard, 20, 0.98, FULL),
     section("outro", Close, 8, 0.34, AIR),
 ];
-const DUB_GROOVE_BRO: &[Pulse] = &[
+pub(super) const DUB_GROOVE_BRO: &[Pulse] = &[
     lane(Kick, 0x0401, 0x0481, 1.0),
     lane(Clap, 0x0100, 0x0100, 0.78),
     lane(Hat, 0x5555, 0x1555, 0.44),
     lane(OpenHat, 0, 0x4000, 0.42),
     lane(Crash, 1, 0, 0.56),
 ];
-const DUB_GROOVE_RIDDIM: &[Pulse] = &[
+pub(super) const DUB_GROOVE_RIDDIM: &[Pulse] = &[
     lane(Kick, 0x0101, 0x0101, 1.0),
     lane(Clap, 0x0100, 0x0100, 0.86),
     lane(Hat, 0x5555, 0x5555, 0.44),
     lane(Crash, 1, 0, 0.52),
 ];
-const DUB_GROOVE_TEAROUT: &[Pulse] = &[
+pub(super) const DUB_GROOVE_TEAROUT: &[Pulse] = &[
     lane(Kick, 0x0421, 0x2481, 1.0),
     lane(Clap, 0x0100, 0x0100, 0.86),
     lane(Hat, 0x5555, 0x5d55, 0.46),
     lane(Crash, 0x0101, 0x0001, 0.55),
 ];
-const DUB_GROOVE_DEEP: &[Pulse] = &[
+pub(super) const DUB_GROOVE_DEEP: &[Pulse] = &[
     lane(Kick, 0x0001, 0x0401, 0.98),
     lane(Ghost, 0x4040, 0x2040, 0.42),
     lane(Hat, 0x4444, 0x4544, 0.38),
@@ -515,7 +515,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
     name: "dubstep",
     form: FormSpec {
         tempo: (136.0, 154.0),
-        key: (0, 11),
+        key: (2, 7),
         target_secs: TIME,
         sections: DUB_SEC_DUAL,
         archetypes: &[DUB_SEC_DUAL, DUB_SEC_HEAVY, DUB_SEC_DEEP],
@@ -606,7 +606,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         counterpoint: Counterpoint::CallAnswer,
         riff_cycles: &[],
         cymbal_rest: None,
-        lock_bass: true,
+        lock_bass: false,
         riser: true,
     },
     band: BandSpec {
@@ -619,8 +619,8 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         players: electronic,
         decay: 3.0,
         drive: 0.36,
-        decay_range: (1.2, 4.2),
-        drive_range: (0.22, 0.56),
+        decay_range: (3.0, 4.0),
+        drive_range: (0.30, 0.46),
         production: &[
             ProductionLens::ClubSlam,
             ProductionLens::ModernClean,

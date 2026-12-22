@@ -334,7 +334,12 @@ impl Vowels {
     // The mouth never restarts mid-cycle. Every period divides a beat,
     // including the triplet. Split beats fall back to the subdivision
     // shared by the attacks, so a pickup also finds the mouth closed.
-    fn phrase<H>(&mut self, plan: &Plan, hits: &Attacks<H>) -> Result<(), Refused> {
+    fn phrase<H>(
+        &mut self,
+        plan: &Plan,
+        hits: &Attacks<H>,
+        vowel: Option<&super::genre::Vowel>,
+    ) -> Result<(), Refused> {
         let beat = Q::ratio::<1, 4>();
         let mut next = 0;
         for (pass, section) in super::compose::occurrences(plan) {
@@ -360,10 +365,12 @@ impl Vowels {
                     SectionRole::Lift if i >= beats - 2 => 16,
                     SectionRole::Lift if i * 4 >= beats * 3 => 12,
                     SectionRole::Lift if i * 2 >= beats => 8,
+                    // Land on a full beat before subdividing the response.
+                    SectionRole::Hard if i == 0 => 4,
                     SectionRole::Hard => match (answer, i % 4) {
                         (false, 0) | (true, 2) => 4,
                         (false, 1) => {
-                            if syncopation.chance(0.5) {
+                            if syncopation.chance(vowel.map_or(0.5, |v| 1.0 - v.fast)) {
                                 4
                             } else {
                                 8
@@ -372,7 +379,7 @@ impl Vowels {
                         (false, 3) | (true, 1) => 12,
                         (true, 3) => 16,
                         _ => {
-                            if syncopation.chance(0.5) {
+                            if syncopation.chance(vowel.map_or(0.5, |v| 1.0 - v.fast)) {
                                 8
                             } else {
                                 16
@@ -408,24 +415,34 @@ impl Vowels {
                 let reply = if answer { 1.0 } else { -1.0 };
                 let edge = Q::ratio::<1, 32>();
                 let period = Q::BAR.over(Q::bars(rate))?;
-                let quicken = self.periods.last().is_some_and(|&(_, last)| period < last);
+                let change = self.periods.last().is_some_and(|&(_, last)| period != last);
                 self.periods.push((at, period));
-                let depth = (0.20 + 0.68 * heat + 0.12 * speed).min(1.0);
+                let depth =
+                    (0.20 + 0.68 * heat + 0.12 * speed).min(1.0) * vowel.map_or(1.0, |v| v.depth);
                 if let Some(&(_, last)) = self.depth.points().last() {
                     self.depth.to(at, last)?;
                 }
                 // A faster first upswing can bark. Reopen from shut over
                 // the first half-sixteenth instead of snapping into it.
-                if quicken {
+                if change {
                     self.depth.reach(at, 0.0, Q::ratio::<1, 2048>())?;
-                    self.depth.to(at.plus(edge)?, depth)?;
+                    self.depth.to(at.plus(Q::sixteenths(1))?, depth)?;
                 } else {
                     self.depth.reach(at, depth, edge)?;
                 }
                 for (line, target) in [
-                    (&mut self.fold, 0.14 * heat + 0.08 * speed + 0.05 * reply),
-                    (&mut self.throat, 0.32 * heat - 0.16 * speed + 0.13 * reply),
-                    (&mut self.drive, 4.0 * heat + 1.5 * speed + bite),
+                    (
+                        &mut self.fold,
+                        vowel.map_or(0.14, |v| v.fold) * heat + 0.08 * speed + 0.05 * reply,
+                    ),
+                    (
+                        &mut self.throat,
+                        vowel.map_or(0.32, |v| v.throat) * heat - 0.16 * speed + 0.13 * reply,
+                    ),
+                    (
+                        &mut self.drive,
+                        vowel.map_or(4.0, |v| v.drive_db) * heat + 1.5 * speed + bite,
+                    ),
                 ] {
                     if let Some(&(_, last)) = line.points().last() {
                         line.to(at, last)?;
@@ -442,6 +459,7 @@ pub struct WobblePlayer {
     pub name: &'static str,
     pub role: Role,
     pub preset: node::WobblePreset,
+    pub vowel: Option<&'static super::genre::Vowel>,
 }
 
 impl Player for WobblePlayer {
@@ -460,11 +478,17 @@ impl Player for WobblePlayer {
         if let Out::Strip(strip) = &mut out
             && strip.lowpass.points().is_empty()
         {
+            if let Some(v) = self.vowel {
+                strip.track.width = v.width;
+                strip.track.crossover = 150.0;
+                strip.track.low_mono = true;
+            }
             // Keep the formants, roll off the fold's upper partials.
             for s in &plan.sections {
-                strip
-                    .lowpass
-                    .to(s.span.from(), 1500.0 + 4500.0 * s.energy)?;
+                strip.lowpass.to(
+                    s.span.from(),
+                    1500.0 + (self.vowel.map_or(6000.0, |v| v.ceiling_hz) - 1500.0) * s.energy,
+                )?;
             }
         }
         let hits = play(
@@ -477,7 +501,7 @@ impl Player for WobblePlayer {
         let mut notes = Vec::new();
         let mut rides = Vowels::default();
         if !hits.is_empty() {
-            rides.phrase(plan, &hits)?;
+            rides.phrase(plan, &hits, self.vowel)?;
         }
         for (n, _) in hits {
             notes.push(Placed {

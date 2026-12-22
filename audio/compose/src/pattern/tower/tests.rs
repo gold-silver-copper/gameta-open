@@ -123,6 +123,8 @@ fn account(arr: &Arrangement, score: &Score, reports: &[Report]) -> (usize, usiz
     let mut got = Vec::new();
     let mut drums = Vec::new();
     let mut struck = Vec::new();
+    let mut sweeps = Vec::new();
+    let mut played_sweeps = Vec::new();
     let mut lost = 0;
     assert_eq!(arr.tracks.len(), reports.len());
     for (track, r) in arr.tracks.iter().zip(reports) {
@@ -153,7 +155,19 @@ fn account(arr: &Arrangement, score: &Score, reports: &[Report]) -> (usize, usiz
                     }
                 }
             }
-            Line::Sweeps(notes) => assert_eq!(notes.len(), missed.len()),
+            Line::Sweeps(notes) => {
+                for (i, n) in notes.iter().enumerate() {
+                    if !missed.contains(&i) {
+                        sweeps.push((
+                            track.name,
+                            n.at,
+                            n.len,
+                            n.v.from_hz.to_bits(),
+                            n.v.to_hz.to_bits(),
+                        ));
+                    }
+                }
+            }
             Line::Drums(notes) => {
                 for (i, n) in notes.iter().enumerate() {
                     if !missed.contains(&i) {
@@ -170,7 +184,17 @@ fn account(arr: &Arrangement, score: &Score, reports: &[Report]) -> (usize, usiz
                     got.push((*name, n.at, n.len, n.v.pitch.to_bits()));
                 }
             }
-            Line::Sweeps(_) => panic!("unexpected sweep"),
+            Line::Sweeps(notes) => {
+                for n in notes {
+                    played_sweeps.push((
+                        *name,
+                        n.at,
+                        n.len,
+                        n.v.from_hz.to_bits(),
+                        n.v.to_hz.to_bits(),
+                    ));
+                }
+            }
             Line::Drums(notes) => {
                 for n in notes {
                     struck.push((*name, n.at, n.len, n.v.drum.word()));
@@ -184,7 +208,10 @@ fn account(arr: &Arrangement, score: &Score, reports: &[Report]) -> (usize, usiz
     struck.sort();
     assert_eq!(want, got);
     assert_eq!(drums, struck);
-    (want.len() + drums.len(), lost)
+    sweeps.sort();
+    played_sweeps.sort();
+    assert_eq!(sweeps, played_sweeps);
+    (want.len() + drums.len() + sweeps.len(), lost)
 }
 
 fn cpu() -> Option<u64> {
@@ -245,7 +272,7 @@ fn lift_and_perform_cross_band_matrix() {
     lift_check(
         "dubstep",
         1,
-        crate::pattern::dubstep::dubstep(1).unwrap(),
+        crate::pattern::write(crate::pattern::Genre::Dubstep, 1).unwrap(),
         0,
     );
 }
@@ -281,6 +308,7 @@ fn the_mouth_follows_the_plan_and_the_next_attack() {
         name: "bass",
         role: Kind::Bass,
         preset: synth::instruments::node::wobble::GROWL,
+        vowel: None,
     };
     let note = |at| Placed {
         at,

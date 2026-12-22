@@ -18,6 +18,9 @@ use seed::Rng;
 #[derive(Clone, Copy, Debug)]
 pub struct StyleLens {
     pub name: &'static str,
+    /// Explicit-only lenses come after the numbered styles in a registry.
+    pub manual: bool,
+    pub bass: Option<super::genre::PartSpec>,
     pub tempo: Option<(f32, f32)>,
     pub tempo_scale: f32,
     pub pocket: Option<&'static super::genre::Pocket>,
@@ -52,6 +55,8 @@ pub struct StyleLens {
 impl StyleLens {
     pub const IDENTITY: Self = Self {
         name: "default",
+        manual: false,
+        bass: None,
         tempo: None,
         tempo_scale: 1.0,
         pocket: None,
@@ -132,6 +137,9 @@ impl GenreSpec {
     /// Applies a declarative [`StyleLens`] to this genre without mutating the parent.
     pub fn apply(&self, lens: &StyleLens) -> GenreSpec {
         let mut out = *self;
+        if let Some(bass) = lens.bass {
+            out.voices.bass = bass;
+        }
         if let Some(t) = lens.tempo {
             out.form.tempo = t;
         } else if (lens.tempo_scale - 1.0).abs() > 1e-4 {

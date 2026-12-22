@@ -192,82 +192,211 @@ const TRAP_STYLES: &[StyleLens] = &[
     },
 ];
 
-const DUBSTEP_STYLES: &[StyleLens] = &[
-    StyleLens {
-        name: "brostep",
-        palette: Some(Palette {
-            bass: &[Wub(&wobble::GROWL)],
-            ..DUBSTEP.band.palette
-        }),
-        tempo: Some((140.0, 152.0)),
-        idioms: Some(&[Idiom::CallResponse, Idiom::ArpCascade]),
-        production: Some(&[ProductionLens::ClubSlam, ProductionLens::ModernClean]),
-        ..StyleLens::IDENTITY
+const BUILD_PAD: pad::PadPreset = pad::PadPreset {
+    name: "build pad",
+    pad: pad::Setting {
+        amp: pad::adsr(2.0, 1.2, 0.85, 0.06),
+        bright: 0.13,
+        spread: 24.0,
+        ..pad::DARK.pad
     },
+    ..pad::DARK
+};
+
+const BROSTEP_BASS: super::genre::Vowel = super::genre::Vowel {
+    fast: 0.5,
+    depth: 1.0,
+    fold: 0.17,
+    throat: 0.28,
+    drive_db: 6.0,
+    ceiling_hz: 6600.0,
+    width: 1.35,
+};
+const DUB_BASS: super::genre::PartSpec = super::genre::PartSpec {
+    glide: 0.0,
+    octave: 0.2,
+    accent: 0.45,
+    ..DUBSTEP.voices.bass
+};
+const BROSTEP: StyleLens = StyleLens {
+    name: "brostep",
+    tempo: Some((138.0, 150.0)),
+    scales: Some(&[Aeolian, Phrygian]),
+    progressions: Some(&[&[0, 5, 3, 0], &[0, 0, 6, 5], &[0, 1, 0, 6], &[0, 5, 6, 4]]),
+    shapes: Some(&[Shape::Degrees(&[0, 2, 4, 6])]),
+    rhythm_bars: Some(&[2]),
+    borrow: Some(0.15),
+    grooves: Some(&[super::catalog::DUB_GROOVE_BRO]),
+    bass: Some(DUB_BASS),
+    idioms: Some(&[Idiom::CallResponse, Idiom::Ostinato]),
+    production: Some(&[ProductionLens::ModernClean]),
+    palette: Some(Palette {
+        bass: &[Formant(&wobble::GROWL, &BROSTEP_BASS)],
+        pad: &[Cloud(&BUILD_PAD), SawPad, Choir(&sung::DUB_VOCAL)],
+        ..DUBSTEP.band.palette
+    }),
+    ..StyleLens::IDENTITY
+};
+const DUBSTEP_STYLES: &[StyleLens] = &[
+    BROSTEP,
     StyleLens {
         name: "riddim",
+        tempo: Some((140.0, 145.0)),
+        grooves: Some(&[super::catalog::DUB_GROOVE_RIDDIM]),
+        bass: Some(super::genre::PartSpec {
+            masks: [0x1111, 0x1111],
+            short: 0.65,
+            glide: 0.12,
+            ..DUB_BASS
+        }),
         palette: Some(Palette {
-            bass: &[Wub(&wobble::GROWL)],
+            bass: &[Formant(
+                &wobble::WobblePreset {
+                    patch: dsp::wobble::Patch {
+                        ratio: 1.5,
+                        ..dsp::wobble::Patch::GROWL
+                    },
+                    ..wobble::GROWL
+                },
+                &super::genre::Vowel {
+                    fast: 0.325,
+                    depth: 0.88,
+                    fold: 0.08,
+                    throat: 0.46,
+                    drive_db: 4.0,
+                    ceiling_hz: 4800.0,
+                    ..BROSTEP_BASS
+                },
+            )],
+            pad: &[Cloud(&BUILD_PAD), SawPad, Choir(&sung::DUB_VOCAL)],
             ..DUBSTEP.band.palette
         }),
-        tempo: Some((140.0, 146.0)),
-        scales: Some(&[Phrygian, Locrian]),
-        swing: Some((0.10, 0.22)),
-        idioms: Some(&[Idiom::Ostinato, Idiom::Chug]),
-        production: Some(&[ProductionLens::ClubSlam, ProductionLens::IntimateDry]),
-        decay_scale: 0.65,
-        ..StyleLens::IDENTITY
-    },
-    StyleLens {
-        name: "deep",
-        palette: Some(Palette {
-            lead: &[Pluck, SawLead, Violin],
-            colour: &[Bars(&struck::MARIMBA), Bars(&struck::VIBES)],
-            bass: &[Wub(&wobble::WOBBLE)],
-            ..DUBSTEP.band.palette
-        }),
-        tempo: Some((134.0, 141.0)),
-        scales: Some(&[Aeolian, Dorian, Phrygian]),
-        swing: Some((0.08, 0.18)),
-        idioms: Some(&[Idiom::ModalDrone, Idiom::Ostinato]),
-        production: Some(&[ProductionLens::WarmTape, ProductionLens::Cathedral]),
-        decay_scale: 1.35,
-        drive_delta: -0.10,
-        ..StyleLens::IDENTITY
+        ..BROSTEP
     },
     StyleLens {
         name: "tearout",
+        tempo: Some((150.0, 158.0)),
+        scales: Some(&[Phrygian]),
+        progressions: Some(&[&[0, 1, 0, 6], &[0, 0, 1, 5]]),
+        grooves: Some(&[super::catalog::DUB_GROOVE_TEAROUT]),
+        bass: Some(super::genre::PartSpec {
+            masks: [0x1111, 0x1111],
+            short: 0.45,
+            glide: 0.45,
+            octave: 0.3,
+            ..DUB_BASS
+        }),
         palette: Some(Palette {
             drums: &[Kit(kit::TR909)],
             lead: &[SawLead, Tone(band::SAW_LEAD), Tone(band::SQUARE_LEAD)],
-            pad: &[Cloud(&pad::DARK), Choir(&sung::DARK_CHOIR), SawPad],
-            bass: &[Wub(&wobble::GROWL)],
+            pad: &[Cloud(&BUILD_PAD), Choir(&sung::DARK_CHOIR), SawPad],
+            bass: &[Formant(
+                &wobble::WobblePreset {
+                    patch: dsp::wobble::Patch {
+                        feedback: 1.25,
+                        ..dsp::wobble::Patch::GROWL
+                    },
+                    ..wobble::GROWL
+                },
+                &super::genre::Vowel {
+                    fast: 0.75,
+                    depth: 1.0,
+                    fold: 0.37,
+                    throat: 0.12,
+                    drive_db: 10.0,
+                    ceiling_hz: 7100.0,
+                    ..BROSTEP_BASS
+                },
+            )],
             ..DUBSTEP.band.palette
         }),
-        tempo: Some((148.0, 158.0)),
-        scales: Some(&[Phrygian, Chromatic, Locrian]),
-        idioms: Some(&[Idiom::Chug, Idiom::CallResponse]),
-        production: Some(&[ProductionLens::ClubSlam, ProductionLens::RawRoom]),
-        drive_delta: 0.18,
-        ..StyleLens::IDENTITY
+        ..BROSTEP
+    },
+    StyleLens {
+        name: "deep",
+        tempo: Some((134.0, 140.0)),
+        grooves: Some(&[super::catalog::DUB_GROOVE_DEEP]),
+        roll: Some(0.0),
+        drive_delta: -0.13,
+        bass: Some(super::genre::PartSpec {
+            masks: [0x0101, 0x1101],
+            short: 0.0,
+            glide: 0.15,
+            octave: 0.1,
+            ..DUB_BASS
+        }),
+        palette: Some(Palette {
+            lead: &[Pluck, SawLead, Violin],
+            pad: &[
+                Cloud(&BUILD_PAD),
+                Choir(&sung::DUB_VOCAL),
+                Cloud(&pad::WARM),
+            ],
+            colour: &[
+                Bars(&struck::VIBES),
+                Bars(&struck::MARIMBA),
+                Bars(&struck::BELL),
+            ],
+            bass: &[Formant(
+                &wobble::WOBBLE,
+                &super::genre::Vowel {
+                    fast: 0.25,
+                    depth: 0.56,
+                    fold: -0.12,
+                    throat: -0.15,
+                    drive_db: -2.0,
+                    ceiling_hz: 2300.0,
+                    width: 0.65,
+                },
+            )],
+            ..DUBSTEP.band.palette
+        }),
+        ..BROSTEP
     },
     StyleLens {
         name: "colorbass",
+        tempo: Some((146.0, 150.0)),
+        scales: Some(&[Aeolian]),
+        progressions: Some(&[&[0, 5, 2, 6], &[0, 3, 5, 4]]),
+        bass: Some(super::genre::PartSpec {
+            masks: [0x1111, 0x1111],
+            short: 0.15,
+            glide: 0.3,
+            ..DUB_BASS
+        }),
         palette: Some(Palette {
-            pad: &[Cloud(&pad::WARM), Choir(&sung::CHOIR_PADS)],
-            colour: &[Bars(&struck::MUSIC_BOX), Bars(&struck::GLOCKENSPIEL)],
-            bass: &[Wub(&wobble::WOBBLE)],
+            lead: &[SawLead, Pluck, Violin, Tone(band::SAW_LEAD)],
+            pad: &[Cloud(&pad::WARM), Choir(&sung::CHOIR_PADS), SawPad],
+            colour: &[
+                Bars(&struck::VIBES),
+                Bars(&struck::MUSIC_BOX),
+                Bars(&struck::GLOCKENSPIEL),
+                Tone(band::SAW_PLUCK),
+            ],
+            bass: &[Formant(
+                &wobble::WobblePreset {
+                    patch: dsp::wobble::Patch {
+                        detune: 23.0,
+                        ..dsp::wobble::Patch::WOBBLE
+                    },
+                    ..wobble::WOBBLE
+                },
+                &super::genre::Vowel {
+                    fast: 0.5,
+                    depth: 0.86,
+                    fold: 0.04,
+                    throat: 0.21,
+                    drive_db: 3.0,
+                    ceiling_hz: 6300.0,
+                    ..BROSTEP_BASS
+                },
+            )],
             ..DUBSTEP.band.palette
         }),
-        tempo: Some((144.0, 152.0)),
-        scales: Some(&[Major, Lydian, Dorian]),
-        modulation: Some(Modulation::LiftHalfStep),
-        idioms: Some(&[Idiom::ArpCascade, Idiom::Lyric]),
-        counterpoint: Some(Counterpoint::ParallelThirds),
-        production: Some(&[ProductionLens::ModernClean]),
-        ..StyleLens::IDENTITY
+        ..BROSTEP
     },
     StyleLens {
+        manual: true,
         name: "futuregarage",
         palette: Some(Palette {
             lead: &[Acid, Pluck, SawLead],

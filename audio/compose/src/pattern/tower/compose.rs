@@ -1928,7 +1928,13 @@ impl GenreSpec {
     pub fn score(&self, seed: u64) -> Result<Score, Refused> {
         let spec = self.with_pocket(seed);
         let arr = compose(&spec, seed, None)?;
-        let house = self.band.pockets.is_empty();
+        let house = self.band.pockets.is_empty()
+            && !self
+                .band
+                .palette
+                .bass
+                .iter()
+                .any(|s| matches!(s, super::genre::Sound::Formant(..)));
         let mut band = spec
             .band
             .build_for(&arr.plan, if house { seed } else { seed.max(1) });

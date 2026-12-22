@@ -4,7 +4,6 @@
 mod measure;
 
 use crate::pattern::breakcore::breakcore;
-use crate::pattern::dubstep::dubstep;
 use crate::pattern::lower::{RATE, lower};
 use crate::pattern::pat::{Pat, every, onsets, seq, shift};
 use crate::pattern::score::{Part, Score, Wobble};
@@ -61,8 +60,8 @@ fn one_song_twice_is_the_same() {
     assert_eq!(Genre::named("metal"), Some(Genre::Thall));
     let t = write(Genre::Thall, 3).unwrap();
     assert_eq!(t, write(Genre::Thall, 3).unwrap());
-    let d = dubstep(3).unwrap();
-    assert_eq!(d, dubstep(3).unwrap());
+    let d = write(Genre::Dubstep, 3).unwrap();
+    assert_eq!(d, write(Genre::Dubstep, 3).unwrap());
     assert!(render(&d) == render(&d), "dubstep renders differ");
     let b = breakcore(3, None).unwrap();
     assert_eq!(b, breakcore(3, None).unwrap());
@@ -74,7 +73,7 @@ fn seeded_songs_lower() {
     for seed in 1..=12 {
         for (genre, score) in [
             ("thall", write(Genre::Thall, seed)),
-            ("dubstep", dubstep(seed)),
+            ("dubstep", write(Genre::Dubstep, seed)),
             ("trap", write(Genre::Trap, seed)),
         ] {
             lower(&score.unwrap()).unwrap_or_else(|e| panic!("{genre} {seed}: {e}"));
@@ -132,7 +131,7 @@ fn every_genres_form_says_what_its_sections_are_for() {
     for seed in 1..=8u64 {
         let s = breakcore(seed, None).unwrap();
         law("breakcore", seed, &s.chart.sections);
-        let s = dubstep(seed).unwrap();
+        let s = write(Genre::Dubstep, seed).unwrap();
         law("dubstep", seed, &s.chart.sections);
         let s = write(Genre::Thall, seed).unwrap();
         law("thall", seed, &s.chart.sections);
@@ -190,7 +189,10 @@ fn two_seeds_differ_in_at_least_two_ways() {
             differ(identity(&a, 116.0), identity(&b, 116.0)) >= 2,
             "thall {seed}"
         );
-        let (a, b) = (dubstep(seed).unwrap(), dubstep(seed + 100).unwrap());
+        let (a, b) = (
+            write(Genre::Dubstep, seed).unwrap(),
+            write(Genre::Dubstep, seed + 100).unwrap(),
+        );
         assert!(
             differ(identity(&a, 144.0), identity(&b, 144.0)) >= 2,
             "dubstep {seed}"
@@ -327,8 +329,8 @@ fn dry_low_pair_closes_inside_the_written_rests() {
 #[test]
 fn dubstep_returns_and_develops() {
     for seed in 1..=6 {
-        let s = dubstep(seed).unwrap();
-        assert_eq!(s, dubstep(seed).unwrap());
+        let s = write(Genre::Dubstep, seed).unwrap();
+        assert_eq!(s, write(Genre::Dubstep, seed).unwrap());
         let actual = s.chart.end.to_f64() * 240.0 / s.chart.bpm.get();
         assert!((actual / 170.0 - 1.0).abs() <= 0.04, "{actual}s");
         let drops: Vec<_> = s
@@ -376,89 +378,87 @@ fn dubstep_returns_and_develops() {
 #[test]
 fn the_build_arrives_and_the_gap_is_held() {
     for seed in 1..=16u64 {
-        let s = dubstep(seed).unwrap();
-        let build = s
+        let s = write(Genre::Dubstep, seed).unwrap();
+        let gaps: Vec<_> = s
             .chart
             .sections
-            .iter()
-            .find(|x| x.name == "build")
-            .unwrap()
-            .span;
-        let gap = s
-            .chart
-            .sections
-            .iter()
-            .find(|x| x.name == "gap")
-            .unwrap()
-            .span;
-        let last = build.to().minus(Q::ratio::<1, 2>()).unwrap();
-        let sounds = |at: Q, len: Q| at < gap.to() && at.plus(len).unwrap() > gap.from();
-        for (name, p) in s.parts() {
-            match p {
-                Part::Wobble(w) => {
-                    assert!(
-                        w.notes.iter().all(|n| !sounds(n.at, n.len)),
-                        "seed {seed}: {name} in the gap"
-                    );
-                    assert!(
-                        silent_through(&w.out, gap),
-                        "seed {seed}: {name}'s strip sounds in the gap"
-                    );
-                    let m = w.mouth.as_ref().unwrap();
-                    let in_build: Vec<Q> = m
-                        .periods
-                        .iter()
-                        .filter(|(t, _)| build.holds(*t))
-                        .map(|x| x.1)
-                        .collect();
-                    assert!(
-                        in_build.windows(2).all(|w| w[1] <= w[0]),
-                        "seed {seed}: the wub slows in the build"
-                    );
-                    let at_last = m.periods.iter().rev().find(|(t, _)| *t <= last).unwrap();
-                    assert_eq!(*at_last, (last, Q::ratio::<1, 16>()), "seed {seed}");
-                }
-                Part::Kit(k) => {
-                    let inside: Vec<_> = k.notes.iter().filter(|n| sounds(n.at, n.len)).collect();
-                    assert!(
-                        inside
+            .windows(3)
+            .filter(|rows| rows[1].name == "gap")
+            .collect();
+        assert_eq!(gaps.len(), 2);
+        for rows in gaps {
+            assert_eq!((rows[0].name, rows[2].name), ("build", "drop"));
+            let (build, gap) = (rows[0].span, rows[1].span);
+            let last = build.to().minus(Q::ratio::<1, 2>()).unwrap();
+            let sounds = |at: Q, len: Q| at < gap.to() && at.plus(len).unwrap() > gap.from();
+            for (name, p) in s.parts() {
+                match p {
+                    Part::Wobble(w) => {
+                        assert!(
+                            w.notes.iter().all(|n| !sounds(n.at, n.len)),
+                            "seed {seed}: {name} in the gap"
+                        );
+                        assert!(
+                            silent_through(&w.out, gap),
+                            "seed {seed}: {name}'s strip sounds in the gap"
+                        );
+                        let m = w.mouth.as_ref().unwrap();
+                        let in_build: Vec<Q> = m
+                            .periods
                             .iter()
-                            .all(|n| n.at == gap.from()
-                                && matches!(n.v.drum, Drum::Snare | Drum::Clap)),
-                        "seed {seed}: the kit strikes in the gap: {inside:?}"
-                    );
-                }
-                Part::Pads(x) => {
-                    assert!(
-                        x.notes.iter().all(|n| !sounds(n.at, n.len)),
-                        "seed {seed}: {name} in the gap"
-                    );
-                    assert!(
-                        silent_through(&x.out, gap),
-                        "seed {seed}: {name}'s strip sounds in the gap"
-                    );
-                }
-                Part::Guitars(g) => {
-                    assert!(
-                        g.notes.iter().all(|n| !sounds(n.at, n.len)),
-                        "seed {seed}: {name} in the gap"
-                    );
-                }
-                Part::Voiced { voice, out } => {
-                    assert!(
-                        voice
-                            .placed()
-                            .into_iter()
-                            .all(|(at, len, _)| !sounds(at, len)),
-                        "seed {seed}: {name} in the gap"
-                    );
-                    assert!(
-                        silent_through(out, gap),
-                        "seed {seed}: {name}'s strip sounds in the gap"
-                    );
-                }
-                Part::Tape { .. } => {
-                    panic!("seed {seed}: {name}, a part this law does not judge")
+                            .filter(|(t, _)| build.holds(*t))
+                            .map(|x| x.1)
+                            .collect();
+                        assert!(
+                            in_build.windows(2).all(|w| w[1] <= w[0]),
+                            "seed {seed}: the wub slows in the build"
+                        );
+                        let at_last = m.periods.iter().rev().find(|(t, _)| *t <= last).unwrap();
+                        assert_eq!(*at_last, (last, Q::ratio::<1, 16>()), "seed {seed}");
+                    }
+                    Part::Kit(k) => {
+                        let inside: Vec<_> =
+                            k.notes.iter().filter(|n| sounds(n.at, n.len)).collect();
+                        assert_eq!(inside.len(), 1, "seed {seed}: {inside:?}");
+                        assert_eq!((inside[0].at, inside[0].v.drum), (gap.from(), Drum::Snare));
+                        assert!(k.groups.snare.rides.iter().any(|(send, ride)| matches!(
+                            send,
+                            synth::fx::desk::Bus::Echo
+                        )
+                            && ride.points().contains(&(gap.from(), 0.0))));
+                    }
+                    Part::Pads(x) => {
+                        assert!(
+                            x.notes.iter().all(|n| !sounds(n.at, n.len)),
+                            "seed {seed}: {name} in the gap"
+                        );
+                        assert!(
+                            silent_through(&x.out, gap),
+                            "seed {seed}: {name}'s strip sounds in the gap"
+                        );
+                    }
+                    Part::Guitars(g) => {
+                        assert!(
+                            g.notes.iter().all(|n| !sounds(n.at, n.len)),
+                            "seed {seed}: {name} in the gap"
+                        );
+                    }
+                    Part::Voiced { voice, out } => {
+                        assert!(
+                            voice
+                                .placed()
+                                .into_iter()
+                                .all(|(at, len, _)| !sounds(at, len)),
+                            "seed {seed}: {name} in the gap"
+                        );
+                        assert!(
+                            silent_through(out, gap),
+                            "seed {seed}: {name}'s strip sounds in the gap"
+                        );
+                    }
+                    Part::Tape { .. } => {
+                        panic!("seed {seed}: {name}, a part this law does not judge")
+                    }
                 }
             }
         }
@@ -500,7 +500,7 @@ fn restarted(periods: &[(Q, Q)], t: Q) -> (Q, Q) {
 #[test]
 fn the_wub_steps_on_whole_cycles() {
     for seed in 1..=16u64 {
-        let s = dubstep(seed).unwrap();
+        let s = write(Genre::Dubstep, seed).unwrap();
         for (_, p) in s.parts() {
             if let Part::Wobble(w) = p {
                 let periods = &w.mouth.as_ref().unwrap().periods;
@@ -544,7 +544,7 @@ fn the_wub_steps_on_whole_cycles() {
 fn the_drop_lands_and_the_wub_does_not_jump() {
     let rate = RATE as f32;
     for seed in 1..=2u64 {
-        let s = dubstep(seed).unwrap();
+        let s = write(Genre::Dubstep, seed).unwrap();
         let bpm = s.chart.bpm.get();
         let audio = render(&s);
         let (b, d) = (span_of(&s, "build").unwrap(), span_of(&s, "drop").unwrap());
@@ -633,7 +633,7 @@ fn control(s: &Score, w: &Wobble, from: Q) -> Result<Score, crate::pattern::time
         at: from,
         len,
         v: crate::pattern::score::Growled {
-            pitch: crate::pattern::score::Pitch::new(s.chart.key)?,
+            pitch: crate::pattern::score::Pitch::new(24 + s.chart.key.rem_euclid(12))?,
             vel: crate::pattern::score::Vel::pct::<90>(),
             glide: None,
             gain: 0.0,
@@ -1075,24 +1075,73 @@ const THALL_STYLES: [&str; 8] = [
     "doom-thall",
 ];
 
-fn dubstep_seeds(style: crate::pattern::dubstep::Style) -> impl Iterator<Item = u64> {
-    (0..128).filter(move |seed| crate::pattern::dubstep::style(*seed) == style)
+fn dubstep_seeds(style: &str) -> impl Iterator<Item = u64> + '_ {
+    let entry = genre_entry("dubstep").unwrap();
+    (0..128)
+        .filter(move |&seed| entry.styles[Genre::Dubstep.variation(seed).unwrap()].name == style)
 }
-
-const DUBSTEP_STYLES: [crate::pattern::dubstep::Style; 5] = {
-    use crate::pattern::dubstep::Style::*;
-    [Brostep, Riddim, Tearout, Deep, Colorbass]
-};
+const DUBSTEP_STYLES: [&str; 5] = ["brostep", "riddim", "tearout", "deep", "colorbass"];
 const TRAP_STYLES: [&str; 6] = ["haunted", "plugg", "rage", "noir", "sacred", "cloud"];
 
 #[test]
 fn numbered_trap_reaches_each_mood_and_its_players() {
+    numbered_players(Genre::Trap, &TRAP_STYLES);
+}
+
+#[test]
+fn numbered_dubstep_reaches_each_style_and_its_players() {
+    numbered_players(Genre::Dubstep, &DUBSTEP_STYLES);
+    let entry = genre_entry("dubstep").unwrap();
+    for number in 0..128 {
+        let s = write(Genre::Dubstep, number).unwrap();
+        let index = Genre::Dubstep.variation(number).unwrap();
+        let lens = &entry.styles[index];
+        assert_eq!(lens.name, DUBSTEP_STYLES[index]);
+        let (lo, hi) = lens.tempo.unwrap();
+        assert!((lo..=hi).contains(&(s.chart.bpm.get() as f32)));
+        let (_, Part::Wobble(w)) = s.parts().iter().find(|(name, _)| *name == "bass").unwrap()
+        else {
+            panic!("no wobble")
+        };
+        let [crate::pattern::tower::genre::Sound::Formant(preset, voice)] =
+            lens.palette.unwrap().bass
+        else {
+            panic!("missing vowel")
+        };
+        assert_eq!(w.preset.name, preset.name);
+        assert_eq!(w.preset.patch.noise, 0.0);
+        let crate::pattern::score::Out::Strip(out) = &w.out else {
+            panic!()
+        };
+        assert!(out.track.low_mono && out.track.crossover >= 150.0);
+        assert!(
+            out.lowpass
+                .points()
+                .iter()
+                .all(|(_, hz)| *hz <= voice.ceiling_hz)
+        );
+        for drop in s.chart.sections.iter().filter(|sec| sec.name == "drop") {
+            assert!(w.notes.iter().any(|n| drop.span.holds(n.at)));
+            assert!(
+                w.mouth
+                    .as_ref()
+                    .unwrap()
+                    .depth
+                    .points()
+                    .iter()
+                    .any(|(at, v)| drop.span.holds(*at) && *v > 0.4)
+            );
+        }
+    }
+}
+
+fn numbered_players(genre: Genre, styles: &[&str]) {
     use std::collections::{HashMap, HashSet};
-    let entry = genre_entry("trap").unwrap();
+    let entry = genre_entry(genre.name()).unwrap();
     let mut heard = HashMap::new();
     for number in 0..384 {
-        let s = write(Genre::Trap, number).unwrap();
-        let index = Genre::Trap.variation(number).unwrap();
+        let s = write(genre, number).unwrap();
+        let index = genre.variation(number).unwrap();
         let style = entry.styles[index].name;
         assert!(s.drawn().iter().any(|(k, v)| *k == "style" && v == style));
         for (role, seat) in s.drawn() {
@@ -1109,7 +1158,7 @@ fn numbered_trap_reaches_each_mood_and_its_players() {
             .or_default()
             .insert(k.preset.name.to_owned());
     }
-    for style in TRAP_STYLES {
+    for &style in styles {
         let pal = entry
             .styles
             .iter()
@@ -1398,7 +1447,7 @@ fn trap_sub_is_centered_and_clear() {
 fn dubstep_styles_move_on_the_beat_and_leave_room_for_the_sub() {
     for style in DUBSTEP_STYLES {
         let seed = dubstep_seeds(style).next().unwrap();
-        let score = dubstep(seed).unwrap();
+        let score = write(Genre::Dubstep, seed).unwrap();
         let drop = score
             .chart
             .sections
@@ -1885,7 +1934,7 @@ fn a_line_back_to_its_player_keeps_every_pitch_and_time() {
     for seed in 1..=8 {
         let a = write(Genre::Thall, seed).unwrap();
         check_assignment(&a, own_players(&a), true);
-        let b = dubstep(seed).unwrap();
+        let b = write(Genre::Dubstep, seed).unwrap();
         check_assignment(&b, own_players(&b), true);
     }
 }
@@ -1974,7 +2023,7 @@ fn one_seat_can_move_voices_in_opposite_octaves_but_never_split_one() {
     use crate::pattern::form::Placed;
     use crate::pattern::score::{Out, Pads, Pitch, Strip, Swelled, Vel};
     use synth::instruments::{Kind as Role, node};
-    let original = dubstep(1).unwrap();
+    let original = write(Genre::Dubstep, 1).unwrap();
     let mut s = Score::new(original.chart);
     let mut notes = Vec::new();
     for (bar, low, high) in [(0, 12, 115), (1, 24, 103)] {
@@ -2148,7 +2197,7 @@ fn acoustic_kit_parts_stand_in_kit_air_and_machines_do_not() {
         );
     }
     for style in DUBSTEP_STYLES {
-        let s = dubstep(dubstep_seeds(style).next().unwrap()).unwrap();
+        let s = write(Genre::Dubstep, dubstep_seeds(style).next().unwrap()).unwrap();
         assert_eq!(
             air_nodes(&lower(&s).unwrap()),
             0,
@@ -2339,5 +2388,9 @@ fn trap_thall_and_dubstep_are_full_length_six_role_and_develop() {
         &write(Genre::Thall, 1).unwrap(),
         &write(Genre::Thall, 2).unwrap(),
     );
-    check("dubstep", &dubstep(1).unwrap(), &dubstep(2).unwrap());
+    check(
+        "dubstep",
+        &write(Genre::Dubstep, 1).unwrap(),
+        &write(Genre::Dubstep, 2).unwrap(),
+    );
 }
