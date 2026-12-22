@@ -579,12 +579,12 @@ impl Gpu {
         bytes: &[u8],
         min: u64,
     ) -> wgpu::Buffer {
-        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
-            size: (bytes.len() as u64).max(min).next_multiple_of(4),
-            usage: usage | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let buf = gpu::post::buffer(
+            &self.device,
+            label,
+            (bytes.len() as u64).max(min).next_multiple_of(4),
+            usage | wgpu::BufferUsages::COPY_DST,
+        );
         if !bytes.is_empty() {
             self.queue.write_buffer(&buf, 0, bytes);
         }
@@ -593,12 +593,7 @@ impl Gpu {
 
     /// An empty buffer of `size` bytes, written later.
     pub fn empty(&self, label: &str, usage: wgpu::BufferUsages, size: u64) -> wgpu::Buffer {
-        self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
-            size,
-            usage: usage | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        gpu::post::buffer(&self.device, label, size, usage | wgpu::BufferUsages::COPY_DST)
     }
 
     /// A render pipeline into the scene pass.
@@ -1748,11 +1743,7 @@ impl LogoPass {
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let layout = gpu::post::layout(&gpu.device, "logo", &[uniform_entry(0, vf, false, std::mem::size_of::<LogoU>() as u64)]);
         let buf = gpu.empty("logo", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<LogoU>() as u64);
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("logo"),
-            layout: &layout,
-            entries: &entries(&[buf.as_entire_binding()]),
-        });
+        let group = gpu::post::bind(&gpu.device, "logo", &layout, &[buf.as_entire_binding()]);
         let lo = gpu.layout("logo", &[&layout]);
         let mut desc = PipeDesc::scene(gpu, "logo", &lo, module, "vs_logo", "fs_logo");
         desc.blend = blend;

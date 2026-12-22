@@ -14,7 +14,7 @@
 use super::city::triangulate;
 use super::lines::{Line, Polylines};
 use super::{Feed, GeoGpu, GeoLayer, Prepare};
-use crate::gfx::{DynBuf, Gpu, PipeDesc, entries, uniform_entry};
+use crate::gfx::{DynBuf, Gpu, PipeDesc};
 use bytemuck::{Pod, Zeroable};
 use std::any::Any;
 use std::sync::Arc;
@@ -293,20 +293,8 @@ struct Mesh {
 
 impl Mesh {
     fn new(gpu: &Gpu, geo: &GeoGpu, label: &'static str, fs: &str, depth_test: bool) -> Mesh {
-        let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let size = std::mem::size_of::<ShapeU>() as u64;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some(label),
-                entries: &[uniform_entry(0, vf, false, size)],
-            });
-        let ubuf = gpu.empty(label, wgpu::BufferUsages::UNIFORM, size);
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(label),
-            layout: &layout,
-            entries: &entries(&[ubuf.as_entire_binding()]),
-        });
+        let (layout, ubuf, group) =
+            super::uniform_bind(gpu, label, std::mem::size_of::<ShapeU>() as u64);
         let pl = geo.pipeline_layout(gpu, label, &[&layout]);
         let module = super::shaders().module(gpu, "geo::shapes");
         let vb = [Some(wgpu::VertexBufferLayout {

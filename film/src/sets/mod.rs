@@ -210,17 +210,12 @@ impl Scene for Interlude {
         let module = gpu::wgsl::module(&gpu.device, "interlude", &[self.shader]);
         let layout = gpu::post::layout(&gpu.device, "interlude", &[gpu::post::uniform(0)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "interlude", &layout, &module, "fs", format.into());
-        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("interlude"),
-            size: std::mem::size_of::<InterludeUniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("interlude"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
-        });
+        let buffer = gpu::post::uniform_buffer(
+            &gpu.device,
+            "interlude",
+            std::mem::size_of::<InterludeUniform>() as u64,
+        );
+        let bind = gpu::post::bind(&gpu.device, "interlude", &layout, &[buffer.as_entire_binding()]);
         self.gfx = Some(InterludeGfx { pipeline, buffer, bind });
         Ok(())
     }

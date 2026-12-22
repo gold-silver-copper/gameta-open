@@ -22,7 +22,6 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use wgpu::util::DeviceExt;
 
 /// Quads along each side of a chunk.
 const QUADS: u32 = 32;
@@ -380,12 +379,7 @@ impl Stream {
     fn send(&mut self, gpu: &gpu::Gpu, budget: usize) {
         for built in self.slots.send(gpu, budget) {
             let water = built.water.as_deref().map(|w| {
-                gpu.device
-                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("water chunk"),
-                        contents: bytemuck::cast_slice(w),
-                        usage: wgpu::BufferUsages::VERTEX,
-                    })
+                gpu::post::buffer_init(&gpu.device, "water chunk", bytemuck::cast_slice(w), wgpu::BufferUsages::VERTEX)
             });
             let (lo, hi) = (built.lo, built.hi);
             self.chunks.insert(built.key, Chunk { water, lo, hi });

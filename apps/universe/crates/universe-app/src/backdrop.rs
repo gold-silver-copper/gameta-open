@@ -53,12 +53,7 @@ impl Backdrop {
                 write_mask: wgpu::ColorWrites::ALL,
             },
         );
-        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("atlas backdrop"),
-            size: 48,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let uniform = gpu::post::uniform_buffer(device, "atlas backdrop", 48);
         let group = gpu::post::bind(
             device,
             "atlas backdrop",

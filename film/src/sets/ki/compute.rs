@@ -53,12 +53,12 @@ pub fn pipeline(gpu: &Gpu, label: &str, src: &str, entry: &str) -> wgpu::Compute
 
 /// A storage buffer of `floats` floats, zeroed, for compute and drawing.
 pub fn storage(gpu: &Gpu, label: &str, floats: usize) -> wgpu::Buffer {
-    gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: (floats.max(4) * 4) as u64,
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
-        mapped_at_creation: false,
-    })
+    gpu::post::storage_buffer(
+        &gpu.device,
+        label,
+        (floats.max(4) * 4) as u64,
+        wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+    )
 }
 
 /// A storage buffer of `floats` floats initialized with `init` (if non-empty).
@@ -136,10 +136,7 @@ pub fn passes_rw(gpu: &Gpu, label: &str, src: &str, entries: &[&str], bufs: &[&w
             count: None,
         })
         .collect();
-    let bgl = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some(label),
-        entries: &le,
-    });
+    let bgl = gpu::post::layout(&gpu.device, label, &le);
     let pl = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some(label),
         bind_group_layouts: &[Some(&bgl)],

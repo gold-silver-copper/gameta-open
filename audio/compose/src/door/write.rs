@@ -275,6 +275,26 @@ impl Band {
         self
     }
 
+    /// Borrow players for `chairs` from `genre`.
+    pub fn borrow(mut self, genre: &Genre, chairs: &[usize]) -> Band {
+        for &chair in chairs {
+            if let Some(player) = genre.players.get(chair) {
+                self = self.with(chair, *player);
+            }
+        }
+        self
+    }
+
+    /// Silence every chair not listed in `chairs`.
+    pub fn only_chairs(mut self, chairs: &[usize]) -> Band {
+        for (chair, seat) in self.players.iter_mut().enumerate() {
+            if !chairs.contains(&chair) {
+                *seat = Player::silent("nobody", seat.strikes);
+            }
+        }
+        self
+    }
+
     /// Whether `other` writes the same songs: the same composer, players
     /// and setting (the joins are how a song is played, not what it is).
     pub fn writes_as(&self, other: &Band) -> bool {

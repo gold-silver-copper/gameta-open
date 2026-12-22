@@ -16,7 +16,6 @@ use crate::borrego_world::{Block, Building, Covering, DRUM_ROOF, Finish, Shape, 
 use glam::{Mat3, Vec2, Vec3, Vec3Swizzles};
 use std::ops::Range;
 use vehicles::look::Surface;
-use wgpu::util::DeviceExt;
 
 /// Edge of a chunk, metres.
 const CHUNK: f32 = 120.0;
@@ -256,11 +255,7 @@ impl TownDraw {
         );
         if !verts.is_empty() {
             self.buildings = Some(
-                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("town"),
-                    contents: bytemuck::cast_slice(&verts),
-                    usage: wgpu::BufferUsages::VERTEX,
-                }),
+                gpu::post::buffer_init(device, "town", bytemuck::cast_slice(&verts), wgpu::BufferUsages::VERTEX),
             );
         }
     }
@@ -419,11 +414,7 @@ fn furniture(
     let coarse = runs(false, &mut verts);
     let fine = runs(true, &mut verts);
     let buffer = (!verts.is_empty()).then(|| {
-        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("town furniture"),
-            contents: bytemuck::cast_slice(&verts),
-            usage: wgpu::BufferUsages::VERTEX,
-        })
+        gpu::post::buffer_init(device, "town furniture", bytemuck::cast_slice(&verts), wgpu::BufferUsages::VERTEX)
     });
     let mut f = Furniture {
         buffer,

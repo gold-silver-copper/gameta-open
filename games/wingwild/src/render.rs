@@ -648,10 +648,7 @@ impl Canvas {
         let fragment = Some(("fragment", surface.format()));
         let main = pipeline("vertex", fragment, 1, &bindings)?;
         let full = pipeline("vertex", fragment, 4, &bindings)?;
-        let layout = d.create_bind_group_layout(&BindGroupLayoutDescriptor {
-            label: Some("upscale"),
-            entries: &[post::picture(0, true), post::sampler(1)],
-        });
+        let layout = post::layout(d, "upscale", &[post::picture(0, true), post::sampler(1)]);
         let upscale = post::pipeline(
             d,
             "upscale",

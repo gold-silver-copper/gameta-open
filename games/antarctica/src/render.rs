@@ -386,13 +386,7 @@ impl Renderer {
             [tracks::SIZE; 2],
             wgpu::TextureFormat::R8Unorm,
         );
-        let wrap = device.create_sampler(&wgpu::SamplerDescriptor {
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let wrap = gpu::post::sampler_repeat(device, "wrap");
         let frame_group = gpu::post::bind(
             device,
             "frame",

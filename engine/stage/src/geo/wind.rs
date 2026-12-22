@@ -6,7 +6,7 @@
 use super::surface::Grid;
 use super::{Feed, GeoGpu, GeoLayer, Prepare};
 use crate::gfx::{
-    Gpu, PipeDesc, additive, entries, halves, linear_sampler, sampler_entry, storage_entry,
+    Gpu, PipeDesc, additive, halves, linear_sampler, sampler_entry, storage_entry,
     texture_entry, uniform_entry,
 };
 use bytemuck::{Pod, Zeroable};
@@ -52,16 +52,12 @@ impl Wind {
         let d2 = wgpu::TextureViewDimension::D2;
         let size = std::mem::size_of::<WindU>() as u64;
         let layout = |label, vis: wgpu::ShaderStages, rw: bool| {
-            gpu.device
-                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                    label: Some(label),
-                    entries: &[
+            gpu::post::layout(&gpu.device, label, &[
                         uniform_entry(0, vis | wgpu::ShaderStages::FRAGMENT, false, size),
                         texture_entry(1, vis, d2),
                         sampler_entry(2, vis, wgpu::SamplerBindingType::Filtering),
                         storage_entry(3, vis, !rw),
-                    ],
-                })
+                    ])
         };
         let cs_layout = layout("wind step", c, true);
         let draw_layout = layout("wind", v, false);
@@ -142,16 +138,12 @@ impl Wind {
         );
         let view = tex.create_view(&Default::default());
         let group = |layout: &wgpu::BindGroupLayout| {
-            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("wind"),
-                layout,
-                entries: &entries(&[
+            gpu::post::bind(&gpu.device, "wind", layout, &[
                     self.ubuf.as_entire_binding(),
                     wgpu::BindingResource::TextureView(&view),
                     wgpu::BindingResource::Sampler(&self.sampler),
                     self.parts.as_entire_binding(),
-                ]),
-            })
+                ])
         };
         self.groups = Some((group(&self.cs_layout), group(&self.draw_layout)));
         self.bounds = grid.bounds;

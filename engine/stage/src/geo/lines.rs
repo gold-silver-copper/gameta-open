@@ -4,7 +4,7 @@
 //! bend with every projection.
 
 use super::{Feed, GeoGpu, GeoLayer, Prepare, depth};
-use crate::gfx::{DynBuf, Gpu, PipeDesc, entries, uniform_entry};
+use crate::gfx::{DynBuf, Gpu, PipeDesc};
 use bytemuck::{Pod, Zeroable};
 use glam::DVec3;
 use std::any::Any;
@@ -121,19 +121,7 @@ pub struct Polylines {
 
 impl Polylines {
     pub fn new(gpu: &Gpu, geo: &GeoGpu, lines: &[Line]) -> Polylines {
-        let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("lines"),
-                entries: &[uniform_entry(0, vf, false, 16)],
-            });
-        let ubuf = gpu.empty("lines", wgpu::BufferUsages::UNIFORM, 16);
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("lines"),
-            layout: &layout,
-            entries: &entries(&[ubuf.as_entire_binding()]),
-        });
+        let (layout, ubuf, group) = super::uniform_bind(gpu, "lines", 16);
         let pl = geo.pipeline_layout(gpu, "lines", &[&layout]);
         let module = super::shaders().module(gpu, "geo::lines");
         let vb = [Some(wgpu::VertexBufferLayout {

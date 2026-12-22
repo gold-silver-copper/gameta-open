@@ -2,7 +2,6 @@
 //! CPU's evaluation of the same form.
 
 use universe::algebra::{At, Form};
-use wgpu::util::DeviceExt;
 
 /// The value and gradient of `form`'s root at each point, from the GPU.
 fn on_gpu(
@@ -51,28 +50,12 @@ fn dispatch(
         .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32, 0.])
         .collect();
     use wgpu::BufferUsages as B;
-    let buf = |label: &str, bytes: &[u8]| {
-        dev.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(label),
-            contents: bytes,
-            usage: B::STORAGE,
-        })
-    };
+    let buf = |label: &str, bytes: &[u8]| gpu::post::storage_init(dev, label, bytes, B::empty());
     let data_b = buf("data", bytemuck::cast_slice(data));
     let pts_b = buf("points", bytemuck::cast_slice(&pts));
     let size = (points.len() * 16) as u64;
-    let out = dev.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("out"),
-        size,
-        usage: B::STORAGE | B::COPY_SRC,
-        mapped_at_creation: false,
-    });
-    let read = dev.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("read"),
-        size,
-        usage: B::MAP_READ | B::COPY_DST,
-        mapped_at_creation: false,
-    });
+    let out = gpu::post::storage_buffer(dev, "out", size, B::COPY_SRC);
+    let read = gpu::post::buffer(dev, "read", size, B::MAP_READ | B::COPY_DST);
     let pipeline = dev.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
         label: Some("form"),
         layout: None,
@@ -82,24 +65,16 @@ fn dispatch(
         cache: None,
     });
     let layout = pipeline.get_bind_group_layout(0);
-    let bind = dev.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("form"),
-        layout: &layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: data_b.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: pts_b.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: out.as_entire_binding(),
-            },
+    let bind = gpu::post::bind(
+        dev,
+        "form",
+        &layout,
+        &[
+            data_b.as_entire_binding(),
+            pts_b.as_entire_binding(),
+            out.as_entire_binding(),
         ],
-    });
+    );
     let mut enc = dev.create_command_encoder(&Default::default());
     {
         let mut pass = enc.begin_compute_pass(&Default::default());

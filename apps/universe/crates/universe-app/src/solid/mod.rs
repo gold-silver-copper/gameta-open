@@ -288,12 +288,7 @@ fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 }
 
 fn buffer(gpu: &Gpu, label: &str, size: usize, usage: wgpu::BufferUsages) -> wgpu::Buffer {
-    gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: size as u64,
-        usage,
-        mapped_at_creation: false,
-    })
+    gpu::post::buffer(&gpu.device, label, size as u64, usage)
 }
 
 fn clear_pass<'a>(
@@ -316,12 +311,11 @@ impl Renderer {
         let sources: Vec<Option<String>> = (0..scenes.len())
             .filter_map(|i| shader(palette, scenes, i).map(Some))
             .collect();
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("solid"),
-                entries: &[gpu::post::uniform(0), storage_entry(1)],
-            });
+        let layout = gpu::post::layout(
+            &gpu.device,
+            "solid",
+            &[gpu::post::uniform(0), storage_entry(1)],
+        );
         let uniform = buffer(
             gpu,
             "solid",
@@ -329,32 +323,23 @@ impl Renderer {
             B::UNIFORM | B::COPY_DST,
         );
         let data = buffer(gpu, "solid state", DATA * 4, B::STORAGE | B::COPY_DST);
-        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("solid"),
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: data.as_entire_binding(),
-                },
-            ],
-        });
+        let bind = gpu::post::bind(
+            &gpu.device,
+            "solid",
+            &layout,
+            &[uniform.as_entire_binding(), data.as_entire_binding()],
+        );
         let pmod = gpu::wgsl::module(&gpu.device, "solid post", &[POST]);
-        let post_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("solid post"),
-                entries: &[
-                    gpu::post::uniform(0),
-                    gpu::post::picture(1, true),
-                    gpu::post::sampler(2),
-                    gpu::post::picture(3, true),
-                ],
-            });
+        let post_layout = gpu::post::layout(
+            &gpu.device,
+            "solid post",
+            &[
+                gpu::post::uniform(0),
+                gpu::post::picture(1, true),
+                gpu::post::sampler(2),
+                gpu::post::picture(3, true),
+            ],
+        );
         let post = buffer(
             gpu,
             "solid post",
@@ -377,11 +362,7 @@ impl Renderer {
             "finish",
             format.into(),
         );
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let sampler = gpu::post::sampler_linear(&gpu.device, "solid");
         Self {
             pipelines: sources.iter().map(|_| None).collect(),
             sources,
@@ -565,28 +546,17 @@ impl Renderer {
         let march = tex("solid march");
         let (h0, h1) = (tex("solid history"), tex("solid history"));
         let group = |hist: &wgpu::TextureView| {
-            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("solid post"),
-                layout: &self.post_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: self.post.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&march),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(hist),
-                    },
+            gpu::post::bind(
+                &gpu.device,
+                "solid post",
+                &self.post_layout,
+                &[
+                    self.post.as_entire_binding(),
+                    wgpu::BindingResource::TextureView(&march),
+                    wgpu::BindingResource::Sampler(&self.sampler),
+                    wgpu::BindingResource::TextureView(hist),
                 ],
-            })
+            )
         };
         // Resolving into h0 reads h1, and the other way; the finish reads the one resolved into.
         let (r0, f0, r1, f1) = (group(&h1), group(&h0), group(&h0), group(&h1));

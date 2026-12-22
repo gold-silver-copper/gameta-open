@@ -977,6 +977,22 @@ impl Music {
         self.cur.as_ref().map_or(&self.nothing, |c| &c.song.sheet)
     }
 
+    /// The name of the section currently playing, or empty before the first.
+    pub fn section_name(&self) -> &str {
+        let at = self.beat().section;
+        self.song().sections.get(at).map_or("", |s| s.name)
+    }
+
+    /// Strike the first drum from `names` present on `chair`'s kit.
+    pub fn hit_drum(&mut self, chair: usize, names: &[&str], loud: f32, when: When) -> bool {
+        let drum = self
+            .voice(chair)
+            .and_then(|kit| names.iter().find_map(|name| kit.drum(name)));
+        let Some(drum) = drum else { return false };
+        self.hit(chair, Hit { loud, drum, ..Hit::default() }, when);
+        true
+    }
+
     /// Whether the worker is making a song now (the next, or one for a
     /// band the game expects).
     pub fn making(&self) -> bool {

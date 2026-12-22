@@ -440,28 +440,26 @@ impl crate::stage::Scene for Shader {
         let data = buffer(gpu, &self.label("data"), DATA * 4, B::STORAGE | B::COPY_DST);
         let pipeline = gpu::post::pipeline(&gpu.device, name, &layout, &module, "fs", format.into());
         let uniform = buffer(gpu, name, std::mem::size_of::<Uniform>(), B::UNIFORM | B::COPY_DST);
-        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(name),
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: data.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: self.compute.as_ref().and_then(|c| c.state()).unwrap_or(&empty).as_entire_binding() },
+        let bind = gpu::post::bind(
+            &gpu.device,
+            name,
+            &layout,
+            &[
+                uniform.as_entire_binding(),
+                data.as_entire_binding(),
+                self.compute.as_ref().and_then(|c| c.state()).unwrap_or(&empty).as_entire_binding(),
             ],
-        });
+        );
         let pmod = gpu::wgsl::module(&gpu.device, &self.label("post"), &[POST]);
-        let post_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some(&self.label("post")),
-            entries: &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2), gpu::post::picture(3, true)],
-        });
+        let post_layout = gpu::post::layout(
+            &gpu.device,
+            &self.label("post"),
+            &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2), gpu::post::picture(3, true)],
+        );
         let post = buffer(gpu, &self.label("post"), std::mem::size_of::<Post>(), B::UNIFORM | B::COPY_DST);
         let resolve = gpu::post::pipeline(&gpu.device, &self.label("resolve"), &post_layout, &pmod, "resolve", HIST.into());
         let finish = gpu::post::pipeline(&gpu.device, &self.label("finish"), &post_layout, &pmod, "finish", format.into());
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let sampler = gpu::post::sampler_linear(&gpu.device, &self.label("sampler"));
         self.gfx = Some(Gfx {
             _empty: empty,
             readback,
@@ -516,16 +514,17 @@ impl crate::stage::Scene for Shader {
             let march = tex("film march", g.format);
             let (h0, h1) = (tex("film history", HIST), tex("film history", HIST));
             let group = |hist: &wgpu::TextureView| {
-                gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("film post"),
-                    layout: &g.post_layout,
-                    entries: &[
-                        wgpu::BindGroupEntry { binding: 0, resource: g.post.as_entire_binding() },
-                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&march) },
-                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&g.sampler) },
-                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(hist) },
+                gpu::post::bind(
+                    &gpu.device,
+                    "film post",
+                    &g.post_layout,
+                    &[
+                        g.post.as_entire_binding(),
+                        wgpu::BindingResource::TextureView(&march),
+                        wgpu::BindingResource::Sampler(&g.sampler),
+                        wgpu::BindingResource::TextureView(hist),
                     ],
-                })
+                )
             };
             let hist = [(group(&h1), group(&h0)), (group(&h0), group(&h1))];
             let [(r0, f0), (r1, f1)] = hist;

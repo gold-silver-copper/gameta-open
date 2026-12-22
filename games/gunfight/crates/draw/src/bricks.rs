@@ -270,12 +270,12 @@ impl Grow {
             .next_power_of_two()
             .min(device.limits().max_storage_buffer_binding_size)
             .max(want);
-        self.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(label),
+        self.buffer = Some(gpu::post::storage_buffer(
+            device,
+            label,
             size,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | extra,
-            mapped_at_creation: false,
-        }));
+            wgpu::BufferUsages::COPY_DST | extra,
+        ));
         self.size = size;
         self.epoch += 1;
         true
@@ -474,10 +474,7 @@ impl Bricks {
             },
             count: None,
         });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("bricks"),
-            entries: &entries,
-        });
+        let layout = gpu::post::layout(device, "bricks", &entries);
         let args_layout = gpu::post::layout(device, "bricks dispatches", &[storage(0, true)]);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("bricks"),

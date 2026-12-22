@@ -91,6 +91,7 @@ fn line_accent(color: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_cover(in: VOut) -> @location(0) vec4<f32> {
+    if HAS_CLIP && clip_sdf(in.at) > 0.0 { discard; }
     let t = distance(in.at, u.eye.xyz);
     return vec4<f32>(0.0, 0.0, 0.0, t * DEPTH);
 }
@@ -133,6 +134,7 @@ fn nacre(world: vec3<f32>, footprint: f32) -> vec2<f32> {
 
 @fragment
 fn fs_lit(in: VOut) -> @location(0) vec4<f32> {
+    if HAS_CLIP && clip_sdf(in.at) > 0.0 { discard; }
     let eye = u.eye.xyz;
     let v = in.at - eye;
     let t = length(v);

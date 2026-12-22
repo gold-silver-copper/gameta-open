@@ -157,17 +157,9 @@ impl crate::stage::Scene for Shot {
             }
             Err(e) => return Err(format!("werk {}: {}", self.name, e.0)),
         };
-        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("werk"),
-            size: std::mem::size_of::<Uniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("werk"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
-        });
+        let buffer =
+            gpu::post::uniform_buffer(&gpu.device, "werk", std::mem::size_of::<Uniform>() as u64);
+        let bind = gpu::post::bind(&gpu.device, "werk", &layout, &[buffer.as_entire_binding()]);
         self.gfx = Some(Gfx { pipeline, buffer, bind, half: crate::sets::maschine::HalfBlit::new(gpu, "werk", format) });
         Ok(())
     }

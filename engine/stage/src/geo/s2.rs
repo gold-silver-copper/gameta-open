@@ -15,7 +15,7 @@ use super::tiles::{Cascade, LevelU, TILE, Want};
 use super::{GeoGpu, GeoLayer, Prepare, depth};
 use crate::assets::{BLACK_MARBLE, Pyramid, SENTINEL2, imagery_source};
 use crate::data::Image;
-use crate::gfx::{Gpu, PipeDesc, entries, sampler_entry, uniform_entry};
+use crate::gfx::{Gpu, PipeDesc, sampler_entry, uniform_entry};
 use bytemuck::{Pod, Zeroable};
 use std::any::Any;
 
@@ -130,11 +130,7 @@ impl Streamed {
         exposure: f32,
     ) -> Streamed {
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("s2"),
-                entries: &[
+        let layout = gpu::post::layout(&gpu.device, "s2", &[
                     uniform_entry(0, vf, false, std::mem::size_of::<S2U>() as u64),
                     wgpu::BindGroupLayoutEntry {
                         binding: 1,
@@ -147,8 +143,7 @@ impl Streamed {
                         count: None,
                     },
                     sampler_entry(2, vf, wgpu::SamplerBindingType::Filtering),
-                ],
-            });
+                ]);
         let tiles = Cascade::new(
             gpu,
             "s2 tiles",
@@ -170,15 +165,11 @@ impl Streamed {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<S2U>() as u64,
         );
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("s2"),
-            layout: &layout,
-            entries: &entries(&[
+        let group = gpu::post::bind(&gpu.device, "s2", &layout, &[
                 buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&tiles.view),
                 wgpu::BindingResource::Sampler(&sampler),
-            ]),
-        });
+            ]);
         let pl = geo.pipeline_layout(gpu, "s2", &[&layout]);
         let module = super::shaders().module(gpu, "geo::s2");
         let pipe = gpu.pipeline(PipeDesc {

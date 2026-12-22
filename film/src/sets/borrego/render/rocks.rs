@@ -8,7 +8,6 @@ use crate::borrego_world::{Bed, Rock, SHAPES, World, shape_points};
 use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Vec2, Vec3};
 use std::ops::Range;
-use wgpu::util::DeviceExt;
 use xpbd::Hull;
 
 /// Boulders are gathered out to here, stones nearer; a rock is drawn while
@@ -109,12 +108,7 @@ impl Rocks {
             parts.push(start..indices.len() as u32);
         }
         let buffer = |label, contents: &[u8], usage| {
-            kit.device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(label),
-                    contents,
-                    usage,
-                })
+            gpu::post::buffer_init(kit.device, label, contents, usage)
         };
         Self {
             vertices: buffer(

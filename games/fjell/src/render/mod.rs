@@ -12,7 +12,6 @@ use glam::{Mat4, Vec2, Vec3};
 use gpu::wgpu;
 use gpu::{Gpu, GpuError, Paint, Painter, Surface};
 use std::collections::{HashMap, HashSet};
-use wgpu::util::DeviceExt;
 
 pub use meshes::MeshVertex;
 
@@ -1020,11 +1019,7 @@ fn make_targets(
 /// A mesh made in code, on the GPU.
 fn upload<V: bytemuck::Pod>(device: &wgpu::Device, made: ::mesh::Mesh<V>, label: &str) -> Mesh {
     let buffer = |contents: &[u8], usage| {
-        device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(label),
-            contents,
-            usage,
-        })
+        gpu::post::buffer_init(device, label, contents, usage)
     };
     Mesh {
         vb: buffer(
@@ -1096,12 +1091,11 @@ mod tests {
         let samp = dev.create_sampler(&Default::default());
         let draw = |fmt: wgpu::TextureFormat| {
             let out = Picture::with_format(&gpu, [4, 4], fmt);
-            let ubuf = dev.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("fjell-post-u"),
-                size: std::mem::size_of::<super::PostU>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
+            let ubuf = gpu::post::uniform_buffer(
+                dev,
+                "fjell-post-u",
+                std::mem::size_of::<super::PostU>() as u64,
+            );
             let enc_flag = if fmt.is_srgb() { 0.0 } else { 1.0 };
             let uniform = super::PostU {
                 params: [1.0, 0.0, 0.0, 0.0],

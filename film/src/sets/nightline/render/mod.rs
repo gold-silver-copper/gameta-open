@@ -14,7 +14,6 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 use gpu::{Gpu, texture, wgpu};
 use mesh::Instance;
-use wgpu::util::DeviceExt;
 
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SAMPLES: u32 = 4;
@@ -206,22 +205,14 @@ impl Renderer {
         );
         // The sky is at the far plane: drawn only where nothing is yet.
         let sky = pipeline("sky_vs", "sky_fs", &[], false, wgpu::CompareFunction::GreaterEqual);
-        let buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("frame"),
-            size: size_of::<FrameU>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("frame"),
-            layout: &frame_layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buf.as_entire_binding() }],
-        });
-        let instances = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("instances"),
-            contents: bytemuck::bytes_of(&Instance::at(Mat4::IDENTITY)),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
+        let buf = gpu::post::uniform_buffer(device, "frame", size_of::<FrameU>() as u64);
+        let bind = gpu::post::bind(device, "frame", &frame_layout, &[buf.as_entire_binding()]);
+        let instances = gpu::post::buffer_init(
+            device,
+            "instances",
+            bytemuck::bytes_of(&Instance::at(Mat4::IDENTITY)),
+            wgpu::BufferUsages::VERTEX,
+        );
         Renderer {
             scene,
             far,

@@ -22,7 +22,6 @@ use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::ops::Range;
 use std::sync::Arc;
-use wgpu::util::DeviceExt;
 
 /// Plants are drawn out to this distance, in metres.
 pub const REACH: f32 = 600.0;
@@ -191,12 +190,7 @@ impl Plants {
             }
         }
         let buffer = |label, contents: &[u8], usage| {
-            kit.device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(label),
-                    contents,
-                    usage,
-                })
+            gpu::post::buffer_init(kit.device, label, contents, usage)
         };
         Self {
             keep: |_| true,

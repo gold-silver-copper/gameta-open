@@ -8,7 +8,7 @@
 use super::aircraft::{Category, Glow, Light, TAIL};
 use super::proj::{EARTH_M, east_north, geo_dir};
 use super::{GeoGpu, GeoLayer, Prepare, depth};
-use crate::gfx::{Gpu, PipeDesc, entries, uniform_entry};
+use crate::gfx::{Gpu, PipeDesc};
 use bytemuck::{Pod, Zeroable};
 use glam::{DMat3, DMat4, DVec3};
 use std::any::Any;
@@ -320,20 +320,8 @@ impl Model {
     }
 
     fn with_lights(gpu: &Gpu, geo: &GeoGpu, verts: &[Vertex], lights: &[Light]) -> Model {
-        let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let size = std::mem::size_of::<ModelU>() as u64;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("model"),
-                entries: &[uniform_entry(0, vf, false, size)],
-            });
-        let ubuf = gpu.empty("model", wgpu::BufferUsages::UNIFORM, size);
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("model"),
-            layout: &layout,
-            entries: &entries(&[ubuf.as_entire_binding()]),
-        });
+        let (layout, ubuf, group) =
+            super::uniform_bind(gpu, "model", std::mem::size_of::<ModelU>() as u64);
         let pl = geo.pipeline_layout(gpu, "model", &[&layout]);
         let module = super::shaders().module(gpu, "geo::model");
         let vb = [Some(wgpu::VertexBufferLayout {
