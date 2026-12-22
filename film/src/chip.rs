@@ -506,8 +506,8 @@ impl Chip {
             song.tracks.push(track);
         }
         // notes, the pulse's width, vibrato and crush, pan, room, level
-        type Chip = (Vec<Note>, (f32, f32, bool), f32, f32, f32);
-        let chips: [Chip; 4] = [
+        type Voiced = (Vec<Note>, (f32, f32, bool), f32, f32, f32);
+        let chips: [Voiced; 4] = [
             (std::mem::take(&mut parts.lead), (0.3, 0.18, false), -0.1, 0.4, 0.42),
             (std::mem::take(&mut parts.harm), (0.18, 0.12, false), 0.2, 0.4, 0.26),
             (std::mem::take(&mut parts.arp), (0.25, 0.0, false), 0.3, 0.25, 0.2),
