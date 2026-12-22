@@ -350,6 +350,8 @@ pub struct BandSpec {
     /// The authored house line-up, used for seed zero.
     pub players: fn() -> Band,
     pub palette: Palette,
+    /// Nominal integrated loudness at the house desk (not peak level).
+    pub target_lufs: f32,
     pub decay: f32,
     pub drive: f32,
     /// Optional continuous per-seed decay range `(lo, hi)`. When `hi > lo`, overrides fixed `decay`.
@@ -384,6 +386,11 @@ impl BandSpec {
         };
         band.desk.space.decay = decay;
         band.desk.master.drive = drive;
+        // The house balance with BAND glue measures about -16 LUFS. Above
+        // that, allow another dB of makeup per four LU for peaks rounded
+        // by the clip. This is a calibration, not a second render.
+        let lift = self.target_lufs + 16.0;
+        band.desk.master.makeup_db = (lift + 0.25 * lift.max(0.0)).clamp(-24.0, 24.0);
         if seed > 0
             && !self.production.is_empty()
             && let Some(&lens) = rng.pick(self.production)

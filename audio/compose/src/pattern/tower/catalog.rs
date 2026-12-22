@@ -349,6 +349,7 @@ pub const TRAP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        target_lufs: -10.0,
         palette: MACHINE,
         players: bells,
         decay: 1.55,
@@ -505,6 +506,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        target_lufs: -16.0,
         palette: SUBS,
         players: electronic,
         decay: 3.0,
@@ -657,6 +659,7 @@ pub const THALL: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        target_lufs: -16.0,
         palette: HEAVY,
         players: electric,
         decay: 1.15,
@@ -945,6 +948,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        target_lufs: -16.0,
         palette: Palette {
             name: "keep",
             chords: &[Tone(band::HARPSICHORD), Wheels, Lute(struck::OUD), Pipes],
@@ -1128,6 +1132,7 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        target_lufs: -16.0,
         palette: Palette {
             name: "frost",
             chords: &[
@@ -1297,6 +1302,7 @@ pub const BAROQUE: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        target_lufs: -16.0,
         palette: COURT_PALETTE,
         players: court,
         decay: 1.9,
@@ -1477,6 +1483,7 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        target_lufs: -16.0,
         palette: CUT_UP,
         players: || with_riser(chopped()),
         decay: 2.6,
