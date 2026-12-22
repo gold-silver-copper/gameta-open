@@ -12,7 +12,7 @@
 //! - [`score`]: the chart and the written parts, with typed mix
 //!   declarations and typed part handles.
 //! - [`lower`]: the one lowering, which decides nothing musical.
-//! - [`tower::catalog`], [`breakcore`], [`dubstep`], [`thall`]: the genres.
+//! - [`tower::catalog`], [`breakcore`], [`dubstep`]: the genres.
 //! - [`measure`]: the measures the laws and the contact sheet read.
 //! - [`body`]: a drummer's body (two arms, two feet) planning and playing a kit.
 
@@ -85,7 +85,6 @@ impl Genre {
     pub fn variation(self, number: u64) -> Option<usize> {
         match self {
             Self::Breakcore => breakcore::world_at(number).ok().map(|world| world as usize),
-            Self::Thall => Some(thall::style(number) as usize),
             Self::Dubstep => Some(dubstep::style(number) as usize),
             _ => tower_style(self, number).map(|(_, style)| style),
         }
@@ -104,9 +103,8 @@ fn tower_style(genre: Genre, number: u64) -> Option<(&'static tower::styles::Gen
 pub fn write(genre: Genre, number: u64) -> Result<score::Score, time::Refused> {
     match genre {
         Genre::Breakcore => breakcore::breakcore(number, None),
-        Genre::Thall => thall::thall(number),
         Genre::Dubstep => dubstep::dubstep(number),
-        Genre::Trap | Genre::DungeonSynth | Genre::BlackMetal | Genre::Baroque => {
+        Genre::Thall | Genre::Trap | Genre::DungeonSynth | Genre::BlackMetal | Genre::Baroque => {
             let (entry, index) = tower_style(genre, number)
                 .ok_or_else(|| time::Refused(format!("no catalog entry for {}", genre.name())))?;
             let lens = entry.styles.get(index);

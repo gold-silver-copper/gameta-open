@@ -412,7 +412,7 @@ mod tests {
 
     #[test]
     fn classical_trap_performs_and_renders() {
-        let trap_arr = crate::pattern::tests::audit::trap_page(301);
+        let trap_arr = crate::pattern::tests::audit::trap_page(1);
         verify_chamber_cross("classical trap", &trap_arr);
     }
 

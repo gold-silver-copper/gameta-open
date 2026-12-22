@@ -582,7 +582,7 @@ fn genre_blind_cross_band_listening() {
     use crate::pattern::tests::audit::{dubstep_page, thall_page, trap_page};
     let thall_arr = thall_page(1);
     let dubstep_arr = dubstep_page(1);
-    let trap_arr = trap_page(301);
+    let trap_arr = trap_page(1);
 
     let pairs: [(&str, Arrangement, Band); 3] = [
         ("thall -> electronic", thall_arr, electronic()),

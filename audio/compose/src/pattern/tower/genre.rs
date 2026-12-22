@@ -222,6 +222,8 @@ pub struct VoiceSpec {
     pub riff_cycles: &'static [u8],
     /// When true, bass keeps its written pocket mask on answer bars (kick-locked).
     pub lock_bass: bool,
+    /// In hard sections, leave new cymbal attacks out of chord rests longer than this.
+    pub cymbal_rest: Option<crate::pattern::time::Q>,
     pub riser: bool,
 }
 

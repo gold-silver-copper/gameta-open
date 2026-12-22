@@ -37,7 +37,7 @@ const SPACE: &[(Role, f32)] = &[(Open, 0.35), (Quiet, 0.42), (Lift, 0.7), (Close
 const MARCH: &[(Role, f32)] = &[(Open, 0.6), (Quiet, 0.55), (Lift, 0.85), (Close, 0.5)];
 const COURT_DENSITY: &[(Role, f32)] = &[(Open, 0.35), (Quiet, 0.0), (Lift, 0.5), (Close, 0.55)];
 
-const fn section(
+pub(in crate::pattern) const fn section(
     name: &'static str,
     role: Role,
     bars: u16,
@@ -411,6 +411,7 @@ pub const TRAP: GenreSpec = GenreSpec {
         idioms: &[Idiom::Ostinato, Idiom::CallResponse, Idiom::Lyric],
         counterpoint: Counterpoint::CallAnswer,
         riff_cycles: &[],
+        cymbal_rest: None,
         lock_bass: true,
         riser: true,
     },
@@ -585,6 +586,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         idioms: &[Idiom::CallResponse, Idiom::Ostinato, Idiom::ArpCascade],
         counterpoint: Counterpoint::CallAnswer,
         riff_cycles: &[],
+        cymbal_rest: None,
         lock_bass: true,
         riser: true,
     },
@@ -742,6 +744,7 @@ pub const THALL: GenreSpec = GenreSpec {
         idioms: &[Idiom::Chug, Idiom::Ostinato, Idiom::ModalDrone],
         counterpoint: Counterpoint::PedalCounter,
         riff_cycles: &[7, 9, 11, 13, 16],
+        cymbal_rest: Some(crate::pattern::time::Q::ratio::<1, 8>()),
         lock_bass: true,
         riser: true,
     },
@@ -1059,6 +1062,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         ],
         counterpoint: Counterpoint::CanonFifth,
         riff_cycles: &[],
+        cymbal_rest: None,
         lock_bass: false,
         riser: false,
     },
@@ -1247,6 +1251,7 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
         ],
         counterpoint: Counterpoint::OctaveDouble,
         riff_cycles: &[],
+        cymbal_rest: None,
         lock_bass: false,
         riser: false,
     },
@@ -1415,6 +1420,7 @@ pub const BAROQUE: GenreSpec = GenreSpec {
         idioms: &[Idiom::Fugue, Idiom::ArpCascade, Idiom::Lyric],
         counterpoint: Counterpoint::CanonFifth,
         riff_cycles: &[],
+        cymbal_rest: None,
         lock_bass: false,
         riser: false,
     },
@@ -1600,6 +1606,7 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
         ],
         counterpoint: Counterpoint::CallAnswer,
         riff_cycles: &[],
+        cymbal_rest: None,
         lock_bass: false,
         riser: true,
     },

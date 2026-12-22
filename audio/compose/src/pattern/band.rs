@@ -411,7 +411,9 @@ fn couple(
         // written dynamics and articulations of every other guitar intact.
         let mut next = None;
         for n in g.notes.iter_mut().filter(|n| n.len < Q::sixteenths(1)) {
-            n.v.touch = if next == Some(n.at) {
+            // A new section starts a fresh stroke, even across a pickup.
+            let first = plan.sections.iter().any(|s| s.span.from() == n.at);
+            n.v.touch = if !first && next == Some(n.at) {
                 n.v.vel =
                     crate::pattern::score::Vel::new(f64::from(n.v.vel.get() * pair.upstroke))?;
                 dsp::Touch::Up

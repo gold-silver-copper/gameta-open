@@ -1289,7 +1289,7 @@ struct PendingNote {
     bar_turn: bool,
 }
 
-fn part(
+pub(in crate::pattern) fn part(
     v: PartSpec,
     role: Kind,
     p: &Plan,
@@ -1725,6 +1725,40 @@ fn answer_hook(bass: &mut Line, lead: &Line, plan: &Plan) -> Result<(), Refused>
     Ok(())
 }
 
+/// The drummer hears the union of the rhythm player's voices. Leave a
+/// long breath open without choking cymbals that are already ringing.
+fn leave_rests(kit: &mut Line, rhythm: &Line, plan: &Plan, limit: Q) -> Result<(), Refused> {
+    use synth::instruments::storm::Group;
+    let (Line::Drums(drums), Line::Notes(_, voices)) = (kit, rhythm) else {
+        return refuse("expected drums and a pitched rhythm part");
+    };
+    let mut notes: Vec<_> = voices.iter().flatten().collect();
+    notes.sort_by_key(|n| n.at);
+    let mut rests = Vec::new();
+    let mut until = Q::ZERO;
+    for note in notes {
+        if note.at.minus(until)? > limit {
+            rests.push(Span::new(until, note.at)?);
+        }
+        until = until.max(note.at.plus(note.len)?);
+    }
+    if plan.end.minus(until)? > limit {
+        rests.push(Span::new(until, plan.end)?);
+    }
+    drums.retain(|n| {
+        if !matches!(n.v.drum.group(), Group::Hats | Group::Cymbals) {
+            return true;
+        }
+        let next = rests.partition_point(|r| r.to() <= n.at);
+        !rests.get(next).is_some_and(|r| r.holds(n.at))
+            || !plan
+                .sections
+                .iter()
+                .any(|s| s.role == Role::Hard && s.span.holds(n.at))
+    });
+    Ok(())
+}
+
 /// The keys play under the singer. A chord that rings across a hook
 /// attack is struck half as hard; the gaps keep the full accompaniment.
 fn under_hook(tracks: &mut [Track]) -> Result<(), Refused> {
@@ -1797,6 +1831,12 @@ pub fn arrange(spec: &GenreSpec, plan: &Plan, seed: u64) -> Result<Arrangement, 
                 }
                 tracks.push(Track::new("octave", Line::Notes(role, voices)));
             }
+        }
+        if role == Kind::Chords
+            && let Some(limit) = v.cymbal_rest
+            && let Some(kit) = tracks.first_mut()
+        {
+            leave_rests(&mut kit.music, &music, plan, limit)?;
         }
         if music.count() > 0 {
             tracks.push(Track::new(name, music));

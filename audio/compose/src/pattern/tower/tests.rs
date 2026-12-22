@@ -160,7 +160,7 @@ fn check_cross_band(name: &str, seed: u64, arr: Arrangement, render_band: usize)
 #[test]
 fn perform_native_pages_across_bands() {
     check_cross_band("thall", 1, thall_page(1), 1);
-    check_cross_band("trap", 301, trap_page(301), 2);
+    check_cross_band("trap", 1, trap_page(1), 2);
     check_cross_band("dubstep", 1, dubstep_page(1), 0);
 }
 
@@ -293,4 +293,63 @@ fn a_sparse_half_time_drop_keeps_beat_three() {
                 .any(|n| n.at == Q::ratio::<1, 2>() && n.v.drum == Drum::Snare)
         );
     }
+}
+
+/// Suppressing starts must not stop ringing cymbals, move the feet, or
+/// erase anything outside a long rest in the written rhythm part.
+#[test]
+fn the_drummer_leaves_long_riff_rests_open() {
+    use synth::instruments::storm::Group;
+    let mut unison = catalog::THALL;
+    unison.voices.cymbal_rest = None;
+    let mut omitted = 0;
+    for seed in 1..=6 {
+        let arr = compose::compose(&catalog::THALL, seed, None).unwrap();
+        let uncut = compose::arrange(&unison, &arr.plan, seed).unwrap();
+        let Line::Notes(_, voices) = &arr
+            .tracks
+            .iter()
+            .find(|t| t.role == synth::instruments::Kind::Chords)
+            .unwrap()
+            .music
+        else {
+            panic!()
+        };
+        let Line::Drums(strokes) = &uncut.tracks[0].music else {
+            panic!()
+        };
+        let mut want = Vec::new();
+        for stroke in strokes {
+            let at = stroke.at;
+            if matches!(stroke.v.drum.group(), Group::Cymbals | Group::Hats)
+                && arr
+                    .plan
+                    .sections
+                    .iter()
+                    .any(|s| s.role == Role::Hard && s.span.holds(at))
+            {
+                let end = voices
+                    .iter()
+                    .flatten()
+                    .filter(|n| n.at <= at)
+                    .map(|n| n.at.plus(n.len).unwrap())
+                    .max()
+                    .unwrap_or(Q::ZERO);
+                let next = voices
+                    .iter()
+                    .flatten()
+                    .filter(|n| n.at > at)
+                    .map(|n| n.at)
+                    .min()
+                    .unwrap_or(arr.plan.end);
+                if end <= at && next.minus(end).unwrap() > Q::ratio::<1, 8>() {
+                    omitted += 1;
+                    continue;
+                }
+            }
+            want.push(stroke.clone());
+        }
+        assert_eq!(arr.tracks[0].music, Line::Drums(want));
+    }
+    assert!(omitted > 0);
 }

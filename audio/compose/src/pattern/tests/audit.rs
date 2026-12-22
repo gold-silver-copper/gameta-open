@@ -5,8 +5,8 @@ use super::super::form::Placed;
 use super::super::line::Line;
 use super::super::score::{Part, Score, Voice, Voiced};
 use super::super::time::Q;
-use super::super::tower::{Arrangement, Report, catalog};
-use super::super::{draw::Draw, dubstep, thall};
+use super::super::tower::{Arrangement, Report};
+use super::super::{Genre, dubstep, tower_style};
 use std::collections::BTreeSet;
 use synth::instruments::node;
 use synth::song::Kind;
@@ -185,9 +185,17 @@ pub(in crate::pattern) fn account(
     (actual.len(), missed)
 }
 
+fn catalog_page(genre: Genre, seed: u64) -> Arrangement {
+    let (entry, index) = tower_style(genre, seed).unwrap();
+    let spec = entry
+        .styles
+        .get(index)
+        .map_or(*entry.base, |style| entry.base.apply(style));
+    spec.arrangement(seed).unwrap().1
+}
+
 pub(in crate::pattern) fn thall_page(seed: u64) -> Arrangement {
-    let t = Draw(seed);
-    thall::arrangement(&t, &thall::spec(&t, thall::style(seed))).unwrap()
+    catalog_page(Genre::Thall, seed)
 }
 
 pub(in crate::pattern) fn dubstep_page(seed: u64) -> Arrangement {
@@ -195,5 +203,5 @@ pub(in crate::pattern) fn dubstep_page(seed: u64) -> Arrangement {
 }
 
 pub(in crate::pattern) fn trap_page(seed: u64) -> Arrangement {
-    catalog::TRAP.arrangement(seed).unwrap().1
+    catalog_page(Genre::Trap, seed)
 }
