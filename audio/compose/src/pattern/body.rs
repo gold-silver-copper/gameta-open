@@ -376,6 +376,113 @@ fn key(s: &Stroke) -> u64 {
         .wrapping_add(rank(s.piece))
 }
 
+/// How a drummer listens to itself: it expects each stroke as often as it
+/// has heard that piece on that sixteenth of the bar, a bar heard
+/// `memory` bars ago counting half. What it expects it plays easier: a
+/// little softer, steadier, and with the weak hand free to add ghosts;
+/// what it does not, it strikes harder, looser, and bare.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Listening {
+    /// After how many bars a bar heard counts half (bars).
+    pub memory: f64,
+    /// How far its force follows surprise (0 not at all, 1 at most).
+    pub depth: f64,
+}
+
+/// A stroke expected at this familiarity is played as written.
+pub const EVEN: f64 = 0.6;
+
+/// What a drummer listening to itself expected: of each written stroke
+/// (in the order given) and of each bar (by its number, the mean of its
+/// strokes' slots), 0 (never heard there) to 1 (always).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Heard {
+    pub known: Vec<f64>,
+    pub bars: BTreeMap<i64, f64>,
+}
+
+impl Heard {
+    /// How well the bar holding `step` was known (a half where it held
+    /// nothing: neither expected nor not).
+    pub fn bar(&self, step: i64) -> f64 {
+        self.bars.get(&step.div_euclid(16)).copied().unwrap_or(0.5)
+    }
+
+    /// How well the stroke given `index`th was known.
+    pub fn of(&self, index: usize) -> f64 {
+        self.known.get(index).copied().unwrap_or(0.5)
+    }
+}
+
+/// How many phrases' worth of doubt a drummer brings to a slot before he
+/// has heard it: the strength of his Beta(PRIOR, PRIOR) prior.
+pub const PRIOR: f64 = 1.0;
+
+/// How long a phrase he listens in is (sixteenths): two bars, the length
+/// of most breaks, so a groove that turns over every other bar is heard
+/// as one thing and a one-bar groove as itself twice.
+pub const PHRASE: i64 = 32;
+
+/// The law of listening: for each two-bar phrase in turn, each slot (a
+/// piece on a sixteenth of the phrase) is expected with the Beta-prior
+/// estimate (c + PRIOR) / (n + 2 PRIOR), where c is how many phrases
+/// struck it and n how many were heard, every phrase weighed
+/// 2^(-age / memory), its age counted in bars. A phrase is heard (n
+/// grows) only if something is struck in it; a silent one still ages what
+/// came before, so a groove away long enough is new again. A bar is as
+/// well known as the mean of the slots struck in it.
+pub fn familiarity(strokes: &[Stroke], memory: f64) -> Heard {
+    let slot = |s: &Stroke| (rank(s.piece), s.step.rem_euclid(PHRASE));
+    let mut phrases: BTreeMap<i64, Vec<(u64, i64)>> = BTreeMap::new();
+    for s in strokes {
+        let heard = phrases.entry(s.step.div_euclid(PHRASE)).or_default();
+        if !heard.contains(&slot(s)) {
+            heard.push(slot(s));
+        }
+    }
+    let keep = 0.5f64.powf(PHRASE as f64 / 16.0 / memory.max(0.01));
+    let mut counts: BTreeMap<(u64, i64), f64> = BTreeMap::new();
+    let mut heard = 0.0;
+    let mut at: Option<i64> = None;
+    let mut expected: BTreeMap<(i64, (u64, i64)), f64> = BTreeMap::new();
+    for (phrase, struck) in &phrases {
+        // (Every phrase since the last one heard ages the memory.)
+        let aged = at.map_or(0, |a| phrase - a - 1).clamp(0, 10_000) as i32;
+        let fade = keep.powi(aged);
+        heard *= fade;
+        counts.values_mut().for_each(|c| *c *= fade);
+        for slot in struck {
+            let c = counts.get(slot).copied().unwrap_or(0.0);
+            expected.insert((*phrase, *slot), (c + PRIOR) / (heard + 2.0 * PRIOR));
+        }
+        heard = heard * keep + 1.0;
+        counts.values_mut().for_each(|c| *c *= keep);
+        for slot in struck {
+            *counts.entry(*slot).or_insert(0.0) += 1.0;
+        }
+        at = Some(*phrase);
+    }
+    let known: Vec<f64> = (strokes.iter())
+        .map(|s| {
+            (expected.get(&(s.step.div_euclid(PHRASE), slot(s))).copied()).unwrap_or(0.5)
+        })
+        .collect();
+    // (Each slot of a bar once, however many strokes fell in it.)
+    let mut seen: BTreeMap<(i64, (u64, i64)), f64> = BTreeMap::new();
+    for (s, k) in strokes.iter().zip(&known) {
+        seen.insert((s.step.div_euclid(16), slot(s)), *k);
+    }
+    let mut sums: BTreeMap<i64, (f64, f64)> = BTreeMap::new();
+    for ((bar, _), k) in seen {
+        let sum = sums.entry(bar).or_insert((0.0, 0.0));
+        *sum = (sum.0 + k, sum.1 + 1.0);
+    }
+    let bars = (sums.into_iter())
+        .map(|(bar, (sum, n))| (bar, sum / n.max(1.0)))
+        .collect();
+    Heard { known, bars }
+}
+
 /// A drummer: a body, a hand of its own, and what it likes to add.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drummer {
@@ -434,6 +541,8 @@ pub struct Drummer {
     /// as they are written, every one of them, all given to the leading
     /// hand and foot: what the break was before this module.
     pub body: bool,
+    /// Whether it listens to itself, and how ([`familiarity`]).
+    pub listens: Option<Listening>,
 }
 
 impl Drummer {
@@ -470,6 +579,7 @@ impl Drummer {
             doubles: draw(18),
             slow: [1.0; 4],
             body: true,
+            listens: None,
         }
     }
 
@@ -610,9 +720,31 @@ impl Drummer {
     /// then played. The strokes may be in any order.
     pub fn perform(&self, strokes: &[Stroke], clock: Clock) -> Performance {
         let mut out = Performance::default();
+        let heard = (self.listens.filter(|_| self.body))
+            .map(|l| (l, familiarity(strokes, l.memory)));
+        // (What it expects it plays easier, what it does not harder.)
+        let given: Vec<Stroke>;
+        let strokes = match &heard {
+            Some((l, h)) => {
+                given = (strokes.iter().enumerate())
+                    .map(|(i, s)| Stroke {
+                        loud: (sane(s.loud) * (1.0 + l.depth * (EVEN - h.of(i)))).clamp(0.0, 1.0),
+                        ..*s
+                    })
+                    .collect();
+                &given[..]
+            }
+            None => strokes,
+        };
+        let heard = heard.map(|(_, h)| h);
         if self.body {
             for feet in [false, true] {
-                let notes = self.notes(strokes, clock, feet);
+                let mut notes = self.notes(strokes, clock, feet);
+                if let Some(h) = &heard {
+                    for n in &mut notes {
+                        n.loose = 0.5 + (1.0 - h.of(n.index));
+                    }
+                }
                 let limbs = [self.limb(feet, true), self.limb(feet, false)];
                 let did = self.plan(&notes, limbs);
                 self.play(&notes, &did, limbs, clock, &mut out);
@@ -620,7 +752,7 @@ impl Drummer {
                     *t = n.tired;
                 }
             }
-            self.adorn(strokes, clock, &mut out);
+            self.adorn(strokes, clock, heard.as_ref(), &mut out);
         } else {
             out.played = (strokes.iter().enumerate())
                 .map(|(index, s)| Played {
@@ -657,6 +789,7 @@ impl Drummer {
                 at: clock.at(s.step, s.late),
                 loud: sane(s.loud),
                 tired: 0.0,
+                loose: 1.0,
                 shut: false,
                 worth: worth(s),
                 wrote: *s,
@@ -941,7 +1074,7 @@ impl Drummer {
                 .unwrap_or(0.0);
             let beat = (n.wrote.step as u64).wrapping_mul(4096).wrapping_add(77);
             let mut off = self.wander(n.at)
-                + self.steady * (unit(self.seed, beat, 2) + unit(self.seed, beat, 3) - 1.0)
+                + self.steady * n.loose * (unit(self.seed, beat, 2) + unit(self.seed, beat, 3) - 1.0)
                 + 0.0015 * (2.0 * unit(self.seed, k, 4) - 1.0)
                 + lean
                 + TIRED_LATE * n.tired;
@@ -1057,12 +1190,15 @@ impl Drummer {
     /// What the weak hand adds where it has time and the drummer likes to:
     /// ghosts on sixteenths the snare is not written on, some of them
     /// doubled into a drag (the stroke and its rebound).
-    fn adorn(&self, strokes: &[Stroke], clock: Clock, out: &mut Performance) {
+    fn adorn(&self, strokes: &[Stroke], clock: Clock, heard: Option<&Heard>, out: &mut Performance) {
         let first = strokes.iter().map(|s| s.step).min();
         let end = strokes.iter().map(|s| s.step).max();
         let (Some(first), Some(end)) = (first, end) else {
             return;
         };
+        if let Some(h) = heard {
+            self.answer(strokes, clock, h, (first, end), out);
+        }
         if self.ghosts <= 0.0 {
             return;
         }
@@ -1081,6 +1217,9 @@ impl Drummer {
             let k = (step as u64).wrapping_mul(4096).wrapping_add(15);
             // (A ghost falls between the beats more than on them.)
             let liking = self.ghosts * if step.rem_euclid(2) == 1 { 1.0 } else { 0.3 };
+            // (Only a hand with nothing new to mind is free to add: none
+            // until the bar is more expected than not.)
+            let liking = liking * heard.map_or(1.0, |h| (2.0 * h.bar(step) - 1.0).clamp(0.0, 1.0));
             let written = (strokes.iter())
                 .any(|s| s.step == step && together(s.piece, Drum::Snare));
             if written || unit(self.seed, k, 7) >= liking {
@@ -1121,6 +1260,69 @@ impl Drummer {
     }
 }
 
+impl Drummer {
+    /// The leading foot's own kicks in a bar it knows: each sixteenth of
+    /// the bar has a threshold of this drummer's, the same in every bar,
+    /// and a kick is added where the bar is better known than that and the
+    /// foot is free. So what he adds grows as he learns the groove, in the
+    /// same places each time, and is gone the moment the groove changes.
+    fn answer(
+        &self,
+        strokes: &[Stroke],
+        clock: Clock,
+        heard: &Heard,
+        (first, end): (i64, i64),
+        out: &mut Performance,
+    ) {
+        let foot = self.limb(true, true);
+        let mut line: Vec<Spot> = (out.played.iter())
+            .filter(|p| p.limb == foot)
+            .map(|p| Spot {
+                at: p.at,
+                piece: p.piece,
+                loud: p.loud,
+            })
+            .collect();
+        for step in first..=end {
+            let place = step.rem_euclid(16);
+            let k = (place as u64).wrapping_mul(4096).wrapping_add(31);
+            // (Known past a half, and past his own mark for this place.)
+            let known = 2.0 * heard.bar(step) - 1.0;
+            let mark = ANSWER_FROM + (1.0 - ANSWER_FROM) * unit(self.seed, k, 11);
+            let written = (strokes.iter()).any(|s| s.step == step && s.piece == Drum::Kick);
+            if written || known < mark {
+                continue;
+            }
+            let due = clock.at(step, 0);
+            let at = due + self.wander(due) + self.push;
+            if !self.free(&line, foot, (at, at), Drum::Kick) {
+                continue;
+            }
+            let loud = 0.45 + 0.25 * unit(self.seed, k, 12);
+            line.push(Spot {
+                at,
+                piece: Drum::Kick,
+                loud,
+            });
+            out.played.push(Played {
+                step,
+                piece: Drum::Kick,
+                loud,
+                late: (at - due) / clock.sixteenth(),
+                off: at - due,
+                at,
+                limb: foot,
+                rebound: false,
+                from: None,
+            });
+        }
+    }
+}
+
+/// How well known a bar must be (past a half, from 0 to 1) before the
+/// foot adds its first kick of its own.
+pub const ANSWER_FROM: f64 = 0.3;
+
 /// How far past the leading hand the weak hand is, with the one on one
 /// piece and the other on another (metres to the leading side).
 fn crossed(leading: Drum, weak: Drum) -> f64 {
@@ -1138,6 +1340,9 @@ struct Note {
     loud: f64,
     /// How tired its limbs are by then (0 to 1).
     tired: f64,
+    /// How far its scatter is the drummer's own (1) or wider, for a stroke
+    /// it did not expect.
+    loose: f64,
     /// A kick with a closed hat written near it: the weak foot is on the
     /// hat's pedal.
     shut: bool,
@@ -2367,4 +2572,140 @@ mod tests {
         assert!((clock.at(1, 0) - 0.112).abs() < 1e-12);
         assert!((clock.at(4, -2) - 0.375).abs() < 1e-12);
     }
+
+    /// `strokes` moved on by `bars` bars.
+    fn later(strokes: &[Stroke], bars: i64) -> Vec<Stroke> {
+        (strokes.iter())
+            .map(|x| Stroke {
+                step: x.step + 16 * bars,
+                ..*x
+            })
+            .collect()
+    }
+
+    fn bars_of(h: &Heard) -> Vec<f64> {
+        h.bars.values().copied().collect()
+    }
+
+    #[test]
+    fn listening_learns_what_repeats_and_doubts_what_is_new() {
+        for memory in [2.0, 6.0, 16.0] {
+            let h = familiarity(&rock(16), memory);
+            let known = bars_of(&h);
+            // A first bar is neither expected nor not.
+            assert!((known.first().copied().unwrap_or(0.0) - 0.5).abs() < 1e-12);
+            // Every phrase of a groove played on is better known than the
+            // last, and never certain; the two bars of a phrase alike.
+            for w in known.chunks(2).collect::<Vec<_>>().windows(2) {
+                assert!(w[1][0] > w[0][0] && w[1][0] < 1.0, "{memory}: {known:?}");
+                assert!((w[1][0] - w[1][1]).abs() < 1e-12, "{memory}: {known:?}");
+            }
+            // A stroke never heard in a groove long known is little expected.
+            let mut odd = rock(16);
+            odd.push(s(15 * 16 + 3, Drum::FloorTom, 1.0));
+            let h = familiarity(&odd, memory);
+            let tom = h.of(odd.len() - 1);
+            assert!(tom < 0.5 * h.bar(15 * 16), "{memory}: {tom}");
+        }
+    }
+
+    #[test]
+    fn listening_forgets_with_time_and_with_other_grooves() {
+        let memory = 6.0;
+        // The same groove back after a gap: the longer away, the less known.
+        let back = |gap: i64| {
+            let mut x = rock(8);
+            x.extend(later(&rock(1), 8 + gap));
+            let h = familiarity(&x, memory);
+            h.bar(16 * (8 + gap))
+        };
+        let gaps: Vec<f64> = [0, 2, 4, 8, 16, 64].map(back).to_vec();
+        for w in gaps.windows(2) {
+            assert!(w[1] < w[0], "{gaps:?}");
+        }
+        // Long enough away it is as good as new.
+        assert!((gaps.last().copied().unwrap_or(0.0) - 0.5).abs() < 0.01);
+        // Eight bars of another groove in between unlearn more than eight
+        // bars of silence: what was heard there was not this.
+        let other: Vec<Stroke> = (0..8)
+            .flat_map(|bar| {
+                let o = 16 * bar;
+                let hats = (1..16).step_by(2).map(move |k| s(o + k, Drum::Hat, 0.5));
+                let rest = [(3, Drum::Kick), (11, Drum::Kick), (6, Drum::Snare), (14, Drum::Snare)];
+                hats.chain(rest.map(move |(k, d)| s(o + k, d, 1.0)))
+            })
+            .collect();
+        let mut x = rock(8);
+        x.extend(later(&other, 8));
+        x.extend(later(&rock(1), 16));
+        let over = familiarity(&x, memory).bar(16 * 16);
+        assert!(over < back(8), "{over} {}", back(8));
+    }
+
+    #[test]
+    fn listening_hears_bars_not_lists() {
+        let x = busy(6);
+        let h = familiarity(&x, 5.0);
+        // Moved on by whole phrases it is heard the same.
+        let moved = familiarity(&later(&x, 6), 5.0);
+        assert_eq!(bars_of(&h), bars_of(&moved));
+        assert_eq!(h.known, moved.known);
+        // In any order it is heard the same.
+        let mut turned = x.clone();
+        turned.reverse();
+        let t = familiarity(&turned, 5.0);
+        assert_eq!(bars_of(&h), bars_of(&t));
+        let mut back = t.known.clone();
+        back.reverse();
+        assert_eq!(h.known, back);
+        // Everything heard is between never and always.
+        assert!(h.known.iter().all(|k| *k > 0.0 && *k < 1.0));
+    }
+
+    /// The strokes the drummer added (ghosts) in bars `from..to`, and the
+    /// mean loudness of what was written there.
+    fn added_and_loud(p: &Performance, from: i64, to: i64) -> (usize, f64) {
+        let inside = |x: &&Played| (16 * from..16 * to).contains(&x.step);
+        let added = p.played.iter().filter(inside).filter(|x| x.from.is_none()).count();
+        let written: Vec<f64> = (p.played.iter().filter(inside))
+            .filter(|x| x.from.is_some())
+            .map(|x| x.loud)
+            .collect();
+        (added, written.iter().sum::<f64>() / written.len().max(1) as f64)
+    }
+
+    #[test]
+    fn a_listening_drummer_settles_into_a_groove_and_is_jolted_by_a_new_one() {
+        let clock = Clock::straight(174.0);
+        // Sixteen bars of a rock beat, then sixteen of another.
+        let mut x = rock(16);
+        x.extend(later(&busy(16), 16));
+        let (mut early, mut late, mut jolt, mut loud) = (0, 0, 0, 0);
+        for seed in 0..12 {
+            let d = Drummer {
+                ghosts: 0.6,
+                listens: Some(Listening {
+                    memory: 6.0,
+                    depth: 0.8,
+                }),
+                ..Drummer::new(seed)
+            };
+            let p = d.perform(&x, clock);
+            let first = added_and_loud(&p, 0, 2);
+            let settled = added_and_loud(&p, 12, 16);
+            let changed = added_and_loud(&p, 16, 18);
+            early += first.0;
+            late += settled.0 / 2;
+            jolt += changed.0;
+            // Struck harder when new than when long known.
+            if first.1 > settled.1 && changed.1 > settled.1 {
+                loud += 1;
+            }
+        }
+        // Ghosts come as the groove is learnt and go when it changes.
+        assert!(late > 2 * early, "{early} {late}");
+        assert!(late > 2 * jolt, "{jolt} {late}");
+        assert_eq!(loud, 12);
+    }
+
 }
