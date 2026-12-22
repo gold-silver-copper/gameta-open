@@ -182,3 +182,97 @@ pub fn feet(riff: &str, bars: usize, dice: &mut dyn FnMut() -> f64) -> String {
     let bars: Vec<String> = all.chunks(16).map(|b| b.iter().collect()).collect();
     bars.join("|")
 }
+
+/// How the notes of a bass riff share its bar (beats).
+const SHARES: [&[&str]; 12] = [
+    &["4"],
+    &["3", "1"],
+    &["3/2", "3/2", "1"],
+    &["1", "1", "2"],
+    &["1/2", "1/2", "1", "2"],
+    &["2", "1/2", "1/2", "1"],
+    &["3/4", "3/4", "1/2", "2"],
+    &["1/3", "1/3", "1/3", "1", "2"],
+    &["1", "1/2", "1/2", "1", "1"],
+    &["5/2", "1/2", "1"],
+    &["1/2", "3/2", "1/2", "3/2"],
+    &["2/3", "2/3", "2/3", "2"],
+];
+/// The degrees it goes to: home, mostly.
+const TO: [i64; 14] = [1, 1, 1, 1, 1, 1, 8, 8, 5, 4, 2, 3, 7, -1];
+const FALLS: [i64; 6] = [-12, -12, -5, 7, -4, 12];
+
+/// A bass riff, two bars or four: a bar of it and a bar left for whoever
+/// answers (or, `second`, the other way about). Said twice, it ends another
+/// way the second time.
+pub fn low_riff(second: bool, dice: &mut dyn FnMut() -> f64) -> String {
+    // (A call is broad; an answer has more to say.)
+    let from = if second { 3 } else { 0 };
+    let to = if second { SHARES.len() } else { 7 };
+    let share = |dice: &mut dyn FnMut() -> f64| {
+        let k = from + (dice() * (to - from) as f64) as usize;
+        SHARES.get(k).copied().unwrap_or(&["4"])
+    };
+    let bar = |lens: &[&str], first: &[i64], dice: &mut dyn FnMut() -> f64| {
+        let mut degrees: Vec<i64> = first.to_vec();
+        while degrees.len() < lens.len() {
+            let k = (dice() * TO.len() as f64) as usize;
+            let home = degrees.is_empty() && dice() < 0.8;
+            degrees.push(if home {
+                1
+            } else {
+                TO.get(k).copied().unwrap_or(1)
+            });
+        }
+        let bend = (dice() < 0.6)
+            .then(|| FALLS.get((dice() * 6.0) as usize).copied())
+            .flatten();
+        let notes: Vec<String> = (lens.iter().zip(&degrees).enumerate())
+            .map(|(i, (len, d))| {
+                let hard = if i == 0 { " hard" } else { "" };
+                let bend = match bend {
+                    Some(b) if i + 1 == lens.len() => format!(" (bend {b})"),
+                    _ => String::new(),
+                };
+                format!("({d} {len}{hard}{bend})")
+            })
+            .collect();
+        (format!("(tune {})", notes.join(" ")), degrees)
+    };
+    let lens = share(dice);
+    let (one, degrees) = bar(lens, &[], dice);
+    let mut bars = vec![one];
+    if dice() < 0.6 {
+        let kept = degrees.get(..degrees.len() / 2).unwrap_or(&[]);
+        let lens = if dice() < 0.5 { lens } else { share(dice) };
+        let kept = kept.get(..kept.len().min(lens.len())).unwrap_or(&[]);
+        bars.push(bar(lens, kept, dice).0);
+    }
+    let said: Vec<String> = (bars.iter())
+        .map(|b| {
+            if second {
+                format!("(rest 4) {b}")
+            } else {
+                format!("{b} (rest 4)")
+            }
+        })
+        .collect();
+    format!("(seq {})", said.join(" "))
+}
+
+/// A bar of tremolo: every sixteenth, leant on in threes, fours and fives,
+/// now and then with the hand lifted.
+pub fn picked(dice: &mut dyn FnMut() -> f64) -> String {
+    let lifts = dice() < 0.35;
+    let mut bar = ['x'; 16];
+    let mut at = 0;
+    while at < 16 {
+        set(&mut bar, at, 'X');
+        let group = 3 + (dice() * 4.0) as usize;
+        if lifts && at + 1 < 16 {
+            set(&mut bar, at + 1, '-');
+        }
+        at += group;
+    }
+    text(&[bar])
+}

@@ -5,16 +5,16 @@
 (op some-mics () here
   '(mics ,(between -20 -6) ,(pick 0.25 0.4 0.6 0.9 1.4) ,(pick 6000 8000 10000 12500 15000) ,(pick 0.1 0.25 0.4 0.6 0.8)))
 ; Someone at a kit, recorded at a speed of their own and played up to ours.
-(op a-drummer ('name bpm) here
-  '(,name ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -26 -12))
+(op a-drummer ('name bpm level) here
+  '(,name ,(pick 'tight-kit 'kit) (level ,level) ,(some-skins) ,(some-mics) (room ,(between -26 -12))
     (tape ,(floor (/ bpm (pick 1 1.07 1.15 1.24 1.33))) ,(pick 0.05 0.2 0.35 0.5 0.7))))
 ; A machine, tuned.
 (op a-machine ('name level) here
   '(,name ,(pick 'tr808 'tr909) (level ,level) ,(some-skins) (room ,(between -28 -16))))
 ; Two bars nobody wrote: kicks and snares where they belong, each song's own
 ; choice of the places, and an automaton's ghosts between.
-(op a-groove () here
-  (let feel (pick 'back 'back 'back 'half))
+(op a-groove () here (groove-of (pick 'back 'back 'back 'half)))
+(op groove-of (feel) here
   '(grid
     (kick ,(kicks (pick 2 3 3 4) feel))
     (snare ,(snares feel))
@@ -32,14 +32,10 @@
   '(hands (snare ,(pick "--------X-------" "--------X-------" "--------X-------|--------X---x---" "----X-------X---"))
     (,(pick 'china 'ride 'open 'crash) ,(pick "X---X---X---X---" "X-------X-------" "--X---X---X---X-" "X---x---X---x---"))))
 ; ---- Everyone else, one from each chair ----
-(op a-lead () here
-  (hire 'cello 'viola 'violin 'lead-guitar 'clarinet 'horn 'picked-lead 'trombone 'epiano 'oboe 'double-bass 'trumpet))
 (op another () here
   (hire 'violin 'cello 'trumpet 'viola 'clean 'horn 'flute 'cello 'tonewheels 'viola 'clarinet))
 (op a-bed () here
   (hire 'viola 'dark-pads 'pipe-pad 'cello 'tonewheels 'horn 'darkpad 'trombone 'pad 'dark-choir 'violin))
-(op some-keys () here
-  (hire 'grand 'epiano 'clean-keys 'clean 'pipes 'grand 'tonewheels 'guitar))
 ; The ways a tune can be said, and the ways of the low end.
 (op a-world () here
   '(world (varied ,(pick 0.5 0.65 0.8 0.95)) (loose ,(pick 0.2 0.35 0.5 0.7)) (moving ,(pick 0.2 0.4 0.6))))

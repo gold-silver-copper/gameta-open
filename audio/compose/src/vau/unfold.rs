@@ -68,6 +68,7 @@ pub fn unfold(
     turn: f64,
     seed: u64,
     gens: &[Turn],
+    instead: &[(String, String)],
 ) -> Result<Vec<String>, String> {
     // The lengths.
     let start = (turn * 89.0) as usize;
@@ -146,6 +147,13 @@ pub fn unfold(
     let mut before: Vec<bool> = Vec::new();
     let mut refrain: Vec<Option<usize>> = vec![None; voices.len()];
     let mut peaks = 0;
+    // One to three sections past the middle have chords and a tune of their
+    // own; then what was there before is home.
+    let bridge = {
+        let from = (lengths.len() as f64 * (0.45 + 0.2 * dice(seed, 904))) as usize;
+        let n = 1 + (dice(seed, 905) * 3.0) as usize;
+        from.max(1)..(from.max(1) + n).min(lengths.len().saturating_sub(1))
+    };
     let mut out = Vec::new();
     let last = heat.len().saturating_sub(1);
     for (k, (n, h)) in lengths.iter().zip(&heat).enumerate() {
@@ -218,13 +226,18 @@ pub fn unfold(
                 *w = Some(way);
             }
             let way = v.ways.get(way).map_or("", String::as_str);
+            let way = if bridge.contains(&k) {
+                other(way, instead)
+            } else {
+                way.to_owned()
+            };
             let way = match path.get(k) {
                 Some(g) if *g != Turn::HOME => format!(
                     "(with (shift {}) (flip {}) {way})",
                     g.shift(),
                     u8::from(g.flip)
                 ),
-                _ => way.to_owned(),
+                _ => way,
             };
             // One of the newcomers waits for the golden place in the section.
             let late = (*n >= 8 && k > 0 && turned.get(i) == Some(&(k + 1)))
@@ -286,6 +299,33 @@ fn is_drums(name: &str) -> bool {
 
 fn is_low(name: &str) -> bool {
     matches!(name, "sub" | "growl" | "wub" | "low808" | "bass")
+}
+
+/// A line with some of its words others.
+fn other(way: &str, instead: &[(String, String)]) -> String {
+    let mut out = String::new();
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        let to = instead.iter().find(|i| i.0 == *word).map(|i| &i.1);
+        out.push_str(to.unwrap_or(word));
+        word.clear();
+    };
+    for c in way.chars() {
+        if matches!(c, '(' | ')' | ' ' | '"' | '\n') {
+            flush(&mut word, &mut out);
+            out.push(c);
+        } else {
+            word.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
+/// The lines a genre, or a song, is known by.
+pub fn has_a_name_to_keep(name: &str) -> bool {
+    let sings = matches!(name, "lead" | "bow" | "guitars" | "organ");
+    is_drums(name) || is_low(name) || sings
 }
 
 /// Who of those there plays a peak: all of them; or the drums, the low end

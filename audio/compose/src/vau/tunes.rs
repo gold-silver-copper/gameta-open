@@ -17,6 +17,26 @@ const CALLS: [&[f64]; 14] = [
     &[2.5, 0.5, 1.0],
     &[0.5, 0.5, 1.0, 2.0],
 ];
+/// Rhythms for a quick hand, and for one that takes its time.
+const QUICK: [&[f64]; 9] = [
+    &[0.25, 0.25, 0.5, 1.0, 2.0],
+    &[0.5, 0.25, 0.25, 1.0, 2.0],
+    &[0.75, 0.25, 1.0, 2.0],
+    &[0.75, 0.75, 0.5, 2.0],
+    &[1.5, 0.25, 0.25, 2.0],
+    &[0.5, 0.5, 0.25, 0.25, 0.5, 2.0],
+    &[2.0, 0.75, 0.75, 0.5],
+    &[0.75, 0.75, 0.75, 0.75, 1.0],
+    &[1.0, 0.25, 0.25, 0.5, 2.0],
+];
+const BROAD: [&[f64]; 6] = [
+    &[4.0],
+    &[3.0, 1.0],
+    &[2.0, 2.0],
+    &[4.0],
+    &[2.0, 1.0, 1.0],
+    &[1.0, 3.0],
+];
 /// And that climb, or come down.
 const RUNS: [&[f64]; 4] = [
     &[1.0, 1.0, 1.0, 1.0],
@@ -117,6 +137,8 @@ fn dealt(of: &[(i64, f64)], mut at: f64) -> i64 {
 /// five different ones, home among them, wherever it falls; each moves to
 /// the next, and the last to the first. `slow` ones begin at home and stay.
 pub fn progress(slow: bool, dice: &mut dyn FnMut() -> f64) -> Vec<(i64, i64)> {
+    // (Some go round in four bars, and it is said twice.)
+    let short = !slow && dice() < 0.22;
     for _ in 0..64 {
         let kinds = if slow { 4 } else { HALVES.len() };
         let half = |dice: &mut dyn FnMut() -> f64| {
@@ -134,7 +156,11 @@ pub fn progress(slow: bool, dice: &mut dyn FnMut() -> f64) -> Vec<(i64, i64)> {
             out.push((at, *n));
             at = (at - 1 + dealt(&MOVES, dice())).rem_euclid(7) + 1;
         }
-        if sings(&out) {
+        if short {
+            out.truncate(first.len());
+            out.extend(out.clone());
+        }
+        if sings(&out, if short { 2 } else { 3 }) {
             return out;
         }
     }
@@ -142,15 +168,15 @@ pub fn progress(slow: bool, dice: &mut dyn FnMut() -> f64) -> Vec<(i64, i64)> {
 }
 
 /// Whether a loop is one to sing over.
-fn sings(loop_: &[(i64, i64)]) -> bool {
+fn sings(loop_: &[(i64, i64)], least: usize) -> bool {
     let mut seen: Vec<i64> = loop_.iter().map(|c| c.0).collect();
     let ends = seen.first() != seen.last();
     // (The second and the seventh lean: they pass, and are not stayed on.)
     let passes = loop_.iter().all(|c| !matches!(c.0, 2 | 7) || c.1 <= 2)
-        && loop_.iter().filter(|c| c.0 == 2).count() <= 1;
+        && loop_.iter().filter(|c| c.0 == 2).count() <= 2;
     seen.sort_unstable();
     seen.dedup();
-    ends && passes && seen.contains(&1) && (3..=5).contains(&seen.len())
+    ends && passes && seen.contains(&1) && (least..=5).contains(&seen.len())
 }
 
 /// A note of a tune: its degree and its beats.
@@ -172,17 +198,25 @@ fn plan(dice: &mut dyn FnMut() -> f64) -> Vec<Do> {
     vec![Say, Say, Climb, Top, Half, Home]
 }
 
+/// The hand a tune is written in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hand {
+    Plain,
+    Quick,
+    Broad,
+}
+
 /// A tune over chords (a root's degree for each bar), as an expression: an
 /// idea of two bars, and a plan of what becomes of it. It moves by step,
 /// leaps where it matters, and has long notes to land on.
-pub fn invent(roots: &[i64], dice: &mut dyn FnMut() -> f64) -> String {
+pub fn invent(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> String {
     // (A draft too wide for one voice is thrown away.)
-    let mut best = draft(roots, dice);
+    let mut best = draft(roots, hand, dice);
     for _ in 0..24 {
         if best.1 <= 12 {
             break;
         }
-        let next = draft(roots, dice);
+        let next = draft(roots, hand, dice);
         if next.1 < best.1 {
             best = next;
         }
@@ -191,12 +225,17 @@ pub fn invent(roots: &[i64], dice: &mut dyn FnMut() -> f64) -> String {
 }
 
 /// One try at it, and how many degrees it spans.
-fn draft(roots: &[i64], dice: &mut dyn FnMut() -> f64) -> (String, i64) {
+fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i64) {
     let mut one_of = |of: &[&'static [f64]]| -> &'static [f64] {
         let k = (dice() * of.len() as f64) as usize;
         of.get(k).copied().unwrap_or(&[4.0])
     };
-    let rhythm = [one_of(&CALLS), one_of(&CALLS)];
+    // (A quick hand still lands: one bar of its idea is plain.)
+    let rhythm = match hand {
+        Hand::Plain => [one_of(&CALLS), one_of(&CALLS)],
+        Hand::Quick => [one_of(&QUICK), one_of(&CALLS)],
+        Hand::Broad => [one_of(&BROAD), one_of(&BROAD)],
+    };
     let climb = one_of(&RUNS);
     let root = |bar: usize| roots.get(bar % roots.len().max(1)).copied().unwrap_or(1);
     let cell = cell(rhythm, [root(0), root(1)], dice);
@@ -385,11 +424,8 @@ fn moved(cell: &[Sung], split: usize, roots: [i64; 2]) -> Vec<Sung> {
 }
 
 fn beats_as(x: f64) -> String {
-    if x.fract() == 0.0 {
-        format!("{x:.0}")
-    } else {
-        format!("{x:.1}")
-    }
+    let text = format!("{x:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 fn in_chord(d: i64, root: i64) -> bool {
