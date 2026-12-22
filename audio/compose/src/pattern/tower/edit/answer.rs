@@ -119,9 +119,9 @@ pub fn arc(desk: &mut Desk, plan: &Plan, under: f32) -> Result<(), Refused> {
             Role::Hard => {
                 let k = nth as f32 / (drops.max(2) - 1) as f32;
                 nth += 1;
-                -0.6 + 1.8 * k
+                1.5 * k
             }
-            Role::Lift => -0.4 * under,
+            Role::Lift => -0.6 * under,
             _ => -under,
         };
         match level.points().last().copied() {
@@ -146,6 +146,11 @@ pub fn answer(arr: &mut Arrangement, cues: &[Cue]) -> Result<Option<Track>, Refu
     }
     for t in &mut arr.tracks {
         let bass = t.role == synth::instruments::Kind::Bass;
+        if let Line::Sweeps(sweeps) = &mut t.music {
+            for c in cues.iter().filter(|c| c.what.clears()) {
+                punch(sweeps, c.span, false)?;
+            }
+        }
         if let Line::Notes(_, voices) = &mut t.music {
             // everything falls silent through a clearing move; the bass
             // alone through a retrigger, struck again after either

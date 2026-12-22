@@ -10,7 +10,7 @@ use crate::pattern::score::Chain;
 use crate::pattern::tower::Scale::{self, Aeolian, Dorian, HarmonicMinor, Lydian, Major, Phrygian};
 use crate::pattern::tower::catalog::BREAKCORE;
 use crate::pattern::tower::genre::GenreSpec;
-use crate::pattern::tower::genre::{Feel, Pulse, SectionSpec, Sound};
+use crate::pattern::tower::genre::{Feel, PartSpec, Pulse, SectionSpec, Sound};
 use crate::pattern::tower::tape::TAPE_CHAIN;
 use synth::instruments::node::KitPreset;
 use synth::instruments::node::kit::{STAGE, TIGHT, TR808, TR909};
@@ -65,6 +65,16 @@ impl World {
             g.rhythm.grooves = self.grooves;
         }
         g.rhythm.feel = self.feel;
+        // the bottom: long held roots that dive into the next
+        g.voices.bass = PartSpec {
+            masks: [0x0101, 0x0901],
+            short: 0.0,
+            octave: 0.0,
+            joined: 0.9,
+            glide: 0.25,
+            density: 1.0,
+            ..g.voices.bass
+        };
         let p = &mut g.band.palette;
         for (seat, sounds) in [
             (&mut p.bass, self.seats.bass),
