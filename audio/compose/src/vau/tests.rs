@@ -678,100 +678,6 @@ fn instruments_of(genre: &str, n: u64) -> Vec<(String, String)> {
                 p.list().unwrap()[0].to_string(),
                 p.list().unwrap()[1].to_string(),
             )
-
-#[test]
-fn the_turns_of_a_heptagon_are_a_group_acting_on_the_degrees() {
-    use super::walk::Turn;
-    let all: Vec<Turn> = (0..14).map(|i| Turn::new(i % 7, i >= 7)).collect();
-    for a in &all {
-        assert_eq!(a.then(Turn::HOME), *a);
-        assert_eq!(Turn::HOME.then(*a), *a);
-        assert_eq!(a.then(a.inverse()), Turn::HOME);
-        for b in &all {
-            for x in 0..7 {
-                assert_eq!(a.then(*b).apply(x), b.apply(a.apply(x)));
-            }
-            for c in &all {
-                assert_eq!(a.then(*b).then(*c), a.then(b.then(*c)));
-            }
-        }
-    }
-    // Two mirrors make a turn: the song moves though it only ever flips.
-    let (m, n) = (Turn::new(0, true), Turn::new(1, true));
-    assert!(!m.then(n).flip && m.then(n).t != 0);
-    // The world plays it: a mirrored, shifted degree is the turned degree.
-    for (t, flip) in [(3, false), (-2, true), (0, true)] {
-        let w = eval::World {
-            shift: t,
-            flip,
-            ..Default::default()
-        };
-        let plain = eval::World::default();
-        for d in -9..12 {
-            let x = Turn::new(t, flip).apply(d - 1);
-            let p = w.degree(d) - plain.degree(x + 1);
-            assert_eq!(p.rem_euclid(12.0), 0.0, "{t} {flip} {d}");
-        }
-    }
-}
-
-#[test]
-fn a_walk_goes_out_by_its_switch_ups_and_comes_home_only_at_the_end() {
-    use super::walk::{Turn, closed, nearest, symmetric};
-    let sets = [
-        [Turn::new(3, false), Turn::new(0, true)],
-        [Turn::new(0, true), Turn::new(1, true)],
-        [Turn::new(2, false), Turn::new(3, false)],
-        [Turn::new(1, false), Turn::new(3, true)],
-        [Turn::new(2, false), Turn::new(2, false)],
-    ];
-    for gens in sets {
-        let steps = symmetric(&gens);
-        for (len, order) in (4..18).zip(0..) {
-            let Some(p) = nearest(&gens, len, order) else {
-                panic!("{gens:?} has no walk near {len}");
-            };
-            assert_eq!(p.first(), Some(&Turn::HOME));
-            assert_eq!(p.last(), Some(&Turn::HOME));
-            assert!(p[1..p.len() - 1].iter().all(|g| *g != Turn::HOME));
-            for w in p.windows(2) {
-                assert!(steps.contains(&w[0].inverse().then(w[1])), "{gens:?} {p:?}");
-            }
-            for w in p.windows(3) {
-                assert_ne!(w[0], w[2], "never straight back");
-            }
-        }
-    }
-    // Two mirrors only go round: no closed walk shorter than the 14-gon.
-    let m = [Turn::new(0, true), Turn::new(1, true)];
-    assert!(closed(&m, 12, 0).is_none());
-    assert_eq!(closed(&m, 14, 0).map(|p| p.len()), Some(15));
-}
-
-/// Each section of a page as a turn, if it has pitched lines to say it.
-fn turns(page: &str) -> Vec<Option<super::walk::Turn>> {
-    let trees = read("page", page).unwrap();
-    let song = trees.iter().find(|n| n.head() == Some("song")).unwrap();
-    (song.list().unwrap().iter())
-        .filter(|n| n.head() == Some("section"))
-        .map(|n| {
-            let s = n.to_string();
-            if let Some(at) = s.find("(with (shift ") {
-                let rest = &s[at + 13..];
-                let close = rest.find(')').unwrap();
-                let t: i64 = rest[..close].parse().unwrap();
-                let f = rest[close..].starts_with(") (flip 1)");
-                Some(super::walk::Turn::new(t, f))
-            } else {
-                let pitched = n.list().unwrap()[4..].iter().any(|x| {
-                    let h = match x.head() {
-                        Some("at") => x.list().unwrap()[2].head(),
-                        h => h,
-                    };
-                    !matches!(h, Some("drums" | "breath" | "silence"))
-                });
-                pitched.then_some(super::walk::Turn::HOME)
-            }
         })
         .collect()
 }
@@ -948,7 +854,12 @@ fn recoil_law_keeps_its_dynamical_properties() {
             .filter(|h| h.1 == synth::instruments::node::Drum::OpenHat)
             .count()
     };
-    assert!(opens(&ha) > opens(&hc), "hot={} cool={}", opens(&ha), opens(&hc));
+    assert!(
+        opens(&ha) > opens(&hc),
+        "hot={} cool={}",
+        opens(&ha),
+        opens(&hc)
+    );
     // Non-repetition: at least 12 of 16 bars differ in stroke signature.
     let mut bar_sigs: Vec<Vec<(i64, u8)>> = vec![Vec::new(); 16];
     for h in &ha {
@@ -976,13 +887,29 @@ fn recoil_law_keeps_its_dynamical_properties() {
         .music
         .events
         .iter()
-        .filter(|e| matches!(e.what, What::Hit { drum: synth::instruments::node::Drum::Kick, .. }))
+        .filter(|e| {
+            matches!(
+                e.what,
+                What::Hit {
+                    drum: synth::instruments::node::Drum::Kick,
+                    ..
+                }
+            )
+        })
         .count();
     let claps = anchor_song
         .music
         .events
         .iter()
-        .filter(|e| matches!(e.what, What::Hit { drum: synth::instruments::node::Drum::Clap, .. }))
+        .filter(|e| {
+            matches!(
+                e.what,
+                What::Hit {
+                    drum: synth::instruments::node::Drum::Clap,
+                    ..
+                }
+            )
+        })
         .count();
     assert!(kicks >= 32 && claps >= 8, "kicks={kicks} claps={claps}");
 
@@ -1117,7 +1044,106 @@ fn recoil_fails_if_replaced_by_constant_or_random_picks() {
             "random seed {seed} unexpectedly passed refractory pocket law"
         );
     }
+}
 
+#[test]
+fn the_turns_of_a_heptagon_are_a_group_acting_on_the_degrees() {
+    use super::walk::Turn;
+    let all: Vec<Turn> = (0..14).map(|i| Turn::new(i % 7, i >= 7)).collect();
+    for a in &all {
+        assert_eq!(a.then(Turn::HOME), *a);
+        assert_eq!(Turn::HOME.then(*a), *a);
+        assert_eq!(a.then(a.inverse()), Turn::HOME);
+        for b in &all {
+            for x in 0..7 {
+                assert_eq!(a.then(*b).apply(x), b.apply(a.apply(x)));
+            }
+            for c in &all {
+                assert_eq!(a.then(*b).then(*c), a.then(b.then(*c)));
+            }
+        }
+    }
+    // Two mirrors make a turn: the song moves though it only ever flips.
+    let (m, n) = (Turn::new(0, true), Turn::new(1, true));
+    assert!(!m.then(n).flip && m.then(n).t != 0);
+    // The world plays it: a mirrored, shifted degree is the turned degree.
+    for (t, flip) in [(3, false), (-2, true), (0, true)] {
+        let w = eval::World {
+            shift: t,
+            flip,
+            ..Default::default()
+        };
+        let plain = eval::World::default();
+        for d in -9..12 {
+            let x = Turn::new(t, flip).apply(d - 1);
+            let p = w.degree(d) - plain.degree(x + 1);
+            assert_eq!(p.rem_euclid(12.0), 0.0, "{t} {flip} {d}");
+        }
+    }
+}
+
+#[test]
+fn a_walk_goes_out_by_its_switch_ups_and_comes_home_only_at_the_end() {
+    use super::walk::{Turn, closed, nearest, symmetric};
+    let sets = [
+        [Turn::new(3, false), Turn::new(0, true)],
+        [Turn::new(0, true), Turn::new(1, true)],
+        [Turn::new(2, false), Turn::new(3, false)],
+        [Turn::new(1, false), Turn::new(3, true)],
+        [Turn::new(2, false), Turn::new(2, false)],
+    ];
+    for gens in sets {
+        let steps = symmetric(&gens);
+        for (len, order) in (4..18).zip(0..) {
+            let Some(p) = nearest(&gens, len, order) else {
+                panic!("{gens:?} has no walk near {len}");
+            };
+            assert_eq!(p.first(), Some(&Turn::HOME));
+            assert_eq!(p.last(), Some(&Turn::HOME));
+            assert!(p[1..p.len() - 1].iter().all(|g| *g != Turn::HOME));
+            for w in p.windows(2) {
+                assert!(steps.contains(&w[0].inverse().then(w[1])), "{gens:?} {p:?}");
+            }
+            for w in p.windows(3) {
+                assert_ne!(w[0], w[2], "never straight back");
+            }
+        }
+    }
+    // Two mirrors only go round: no closed walk shorter than the 14-gon.
+    let m = [Turn::new(0, true), Turn::new(1, true)];
+    assert!(closed(&m, 12, 0).is_none());
+    assert_eq!(closed(&m, 14, 0).map(|p| p.len()), Some(15));
+}
+
+/// Each section of a page as a turn, if it has pitched lines to say it.
+fn turns(page: &str) -> Vec<Option<super::walk::Turn>> {
+    let trees = read("page", page).unwrap();
+    let song = trees.iter().find(|n| n.head() == Some("song")).unwrap();
+    (song.list().unwrap().iter())
+        .filter(|n| n.head() == Some("section"))
+        .map(|n| {
+            let s = n.to_string();
+            if let Some(at) = s.find("(with (shift ") {
+                let rest = &s[at + 13..];
+                let close = rest.find(')').unwrap();
+                let t: i64 = rest[..close].parse().unwrap();
+                let f = rest[close..].starts_with(") (flip 1)");
+                Some(super::walk::Turn::new(t, f))
+            } else {
+                let pitched = n.list().unwrap()[4..].iter().any(|x| {
+                    let h = match x.head() {
+                        Some("at") => x.list().unwrap()[2].head(),
+                        h => h,
+                    };
+                    !matches!(h, Some("drums" | "breath" | "silence"))
+                });
+                pitched.then_some(super::walk::Turn::HOME)
+            }
+        })
+        .collect()
+}
+
+#[test]
 fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     let mut forms = Vec::new();
     for n in 0..30 {
@@ -1149,4 +1175,15 @@ fn black_metal_is_a_closed_walk_by_few_switch_ups() {
     forms.sort_by_key(|s| s.iter().map(|g| g.index()).collect::<Vec<_>>());
     forms.dedup();
     assert!(forms.len() >= 5, "songs switch up in ways of their own");
+}
+
+#[test]
+fn no_song_is_cut_short() {
+    for genre in GENRES {
+        for n in 0..40 {
+            let p = piece(genre, n).unwrap();
+            let seconds = p.score.chart.end.to_f64() * 240.0 / p.score.chart.bpm.get();
+            assert!((85.0..=230.0).contains(&seconds), "{genre} {n}: {seconds:.0} s");
+        }
+    }
 }

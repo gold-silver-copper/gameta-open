@@ -21,14 +21,6 @@ pub enum Op {
 
 impl Op {
     pub const ALL: [Op; 3] = [Op::P, Op::L, Op::R];
-
-    const fn index(self) -> usize {
-        match self {
-            Op::P => 0,
-            Op::L => 1,
-            Op::R => 2,
-        }
-    }
 }
 
 /// A consonant triad voiced in concrete semitones relative to tonic (`0` at
