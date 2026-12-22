@@ -31,7 +31,6 @@ const LOUDEST: f32 = 8.0;
 /// dB up at most: four times as loud).
 const EXTREME: f32 = 4.0 * LOUDEST;
 
-/// 120 bpm from the song's first frame.
 use crate::test_support::{frames as at, map, peak, rms};
 
 /// Note `id` from frame `from` for `len` frames.

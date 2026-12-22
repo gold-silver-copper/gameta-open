@@ -482,9 +482,6 @@ fn bass_at(f: usize) -> f32 {
     0.5 * (std::f32::consts::TAU * inc * f as f32).sin()
 }
 
-/// RMS of `x`.
-
-
 /// The band renders finite; its bass (channel 1, ducked by the kick's onsets,
 /// heard the song's latency late, as every output is) is the bass itself
 /// until a kick's own frame, and on that frame it is down by the ducker's
