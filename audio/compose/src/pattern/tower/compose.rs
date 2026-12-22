@@ -523,6 +523,10 @@ pub fn plan(spec: &GenreSpec, seed: u64, target_secs: Option<f32>) -> Result<Pla
         let nearest = 2 * ((written * total + weight) / (2 * weight));
         let to = if left == 0 {
             total
+        } else if s.role == Role::Gap {
+            // A one-bar breath must not double when its neighbours round
+            // to even phrases, nor stretch to fit a longer song.
+            (from + i64::from(s.bars)).clamp(from + 1, total - left)
         } else {
             nearest.clamp(from + 1, total - left)
         };
@@ -871,6 +875,21 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
 
     for (pass, s) in occurrences(p) {
         if !s.active.contains(Kind::Drums) {
+            continue;
+        }
+        // A gap with the drummer left in is a throw, not another bar
+        // of groove. Keep the stroke on the page for every interpretation.
+        if s.throw() {
+            notes.push(Placed {
+                at: s.span.from(),
+                len: unit.min(s.span.len()?),
+                v: Struck {
+                    drum: Drum::Snare,
+                    vel: Vel::pct::<100>(),
+                    tune: -2.0,
+                    roll: None,
+                },
+            });
             continue;
         }
         let active_groove = if pass > 0 && s.role == Role::Hard {
@@ -1459,7 +1478,14 @@ fn part(
                         let voiced =
                             voice_lead_chord(&tones, prev_voicing.as_deref(), lo, hi, pos.answer());
                         prev_voicing = Some(voiced.clone());
-                        for &p_midi in &voiced {
+                        // A staccato chug strikes one string, but a ringing
+                        // answer can still open into the full voicing.
+                        let strings = if short && v.short > 0.7 {
+                            1
+                        } else {
+                            voiced.len()
+                        };
+                        for &p_midi in voiced.iter().take(strings) {
                             let mut pitch = p_midi;
                             if jump && pitch + 12 <= hi {
                                 pitch += 12;
@@ -1723,4 +1749,16 @@ pub fn perform(
     target_secs: Option<f32>,
 ) -> Result<(Score, Vec<Report>), Refused> {
     band.perform(&compose(spec, seed, target_secs)?)
+}
+
+impl GenreSpec {
+    /// Write the record on its own players, with the desk following this
+    /// plan. Use `perform` instead to give the page to another band.
+    pub fn score(&self, seed: u64) -> Result<Score, Refused> {
+        let arr = compose(self, seed, None)?;
+        let band = self.band.build_for(&arr.plan, seed);
+        let (mut score, _) = band.perform(&arr)?;
+        score.drew("band", band.name.to_owned());
+        Ok(score)
+    }
 }

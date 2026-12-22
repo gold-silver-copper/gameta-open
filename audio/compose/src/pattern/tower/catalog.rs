@@ -132,7 +132,12 @@ const SUBS: Palette = Palette {
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
     chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
-    lead: &[SawLead, Acid, Pluck, Tone(band::SQUARE_LEAD)],
+    lead: &[
+        SawLead,
+        Tone(band::SAW_LEAD),
+        Pluck,
+        Tone(band::SQUARE_LEAD),
+    ],
     pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
     colour: &[
         Bars(&struck::VIBES),
@@ -364,7 +369,18 @@ pub const TRAP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
-        palette: MACHINE,
+        low_pair: None,
+        loudness_lu: 3.6,
+        palette: Palette {
+            bass: &[
+                Tone(band::EIGHT_SPINZ),
+                Tone(band::EIGHT_GLIDE),
+                Tone(band::EIGHT_ZAY),
+                Tone(band::EIGHT_BLOWN),
+                Tone(band::EIGHT_SCREW),
+            ],
+            ..MACHINE
+        },
         players: bells,
         decay: 1.55,
         drive: 0.24,
@@ -383,32 +399,34 @@ pub const TRAP: GenreSpec = GenreSpec {
 const DUB_SEC_DUAL: &[SectionSpec] = &[
     section("intro", Open, 8, 0.35, AIR_KEYS.with(Drums)),
     section("build", Lift, 8, 0.82, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 24, 0.94, FULL),
     section("breakdown", Quiet, 12, 0.43, AIR_KEYS),
     section("build", Lift, 8, 0.86, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 24, 1.0, FULL),
     section("outro", Close, 8, 0.37, AIR),
 ];
 const DUB_SEC_HEAVY: &[SectionSpec] = &[
     section("intro", Open, 6, 0.36, AIR_KEYS),
     section("build", Lift, 6, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 16, 0.95, FULL),
     section("switch", Hard, 12, 0.98, FULL),
     section("breakdown", Quiet, 8, 0.40, AIR_KEYS),
     section("build", Lift, 6, 0.88, FULL),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 1.0, FULL),
     section("outro", Close, 6, 0.35, AIR),
 ];
 const DUB_SEC_DEEP: &[SectionSpec] = &[
     section("intro", Open, 8, 0.32, AIR_KEYS.with(Drums)),
     section("build", Lift, 4, 0.78, FULL),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 0.90, FULL),
     section("breakdown", Quiet, 10, 0.38, AIR_KEYS),
     section("build", Lift, 4, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 0.98, FULL),
     section("outro", Close, 8, 0.34, AIR),
 ];
@@ -486,13 +504,21 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         roll: 0.08,
         roll_rate: 8,
         fill: 0.55,
-        density: SPACE,
+        density: &[
+            (Open, 0.35),
+            (Quiet, 0.42),
+            (Lift, 0.7),
+            (Hard, 0.76),
+            (Close, 0.45),
+        ],
     },
     voices: VoiceSpec {
         bass: PartSpec {
             masks: [0x1101, 0x1011],
             range: (24, 47),
-            joined: 0.72,
+            density: 0.78,
+            short: 0.2,
+            joined: 0.35,
             glide: 0.12,
             octave: 0.16,
             ..ROOT
@@ -508,10 +534,14 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
             ..ROOT
         },
         lead: PartSpec {
-            density: 0.55,
+            density: 0.94,
+            accent: 0.85,
             ..THEME
         },
-        pad: HELD,
+        pad: PartSpec {
+            density: 0.65,
+            ..HELD
+        },
         colour: PartSpec {
             density: 0.42,
             ..SPARK
@@ -524,6 +554,8 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        low_pair: None,
+        loudness_lu: 1.25,
         palette: SUBS,
         players: electronic,
         decay: 3.0,
@@ -546,7 +578,7 @@ const THALL_SEC_CLASSIC: &[SectionSpec] = &[
     section("riff", Hard, 8, 0.95, RIFF.with(Lead)),
     section("void", Quiet, 4, 0.35, AIR),
     section("climb", Lift, 2, 0.76, FULL),
-    section("breakdown", Hard, 8, 1.0, FULL),
+    section("breakdown", Hard, 8, 1.0, RIFF),
     section("riff", Hard, 8, 0.95, RIFF),
     section("end", Close, 2, 0.55, TRIO),
 ];
@@ -555,7 +587,7 @@ const THALL_SEC_VOIDFIRST: &[SectionSpec] = &[
     section("climb", Lift, 2, 0.78, AIR.with(Drums).with(Bass)),
     section("riff", Hard, 10, 0.96, RIFF.with(Lead)),
     section("abyss", Quiet, 4, 0.36, AIR.with(Chords)),
-    section("breakdown", Hard, 10, 1.0, FULL),
+    section("breakdown", Hard, 10, 1.0, RIFF),
     section("end", Close, 2, 0.52, TRIO),
 ];
 const THALL_SEC_ASSAULT: &[SectionSpec] = &[
@@ -636,7 +668,7 @@ pub const THALL: GenreSpec = GenreSpec {
             THALL_GROOVE_DOOM,
             THALL_GROOVE_DOUBLE,
         ],
-        swing: (0.0, 0.04),
+        swing: (0.05, 0.10),
         riff_cycles: &[7, 9, 11, 13, 15, 16],
         fills: &[
             FillStyle::DoubleKick,
@@ -676,7 +708,15 @@ pub const THALL: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
-        palette: HEAVY,
+        low_pair: Some(synth::fx::desk::DriveBus {
+            drive: 0.7,
+            crossover: 600.0,
+        }),
+        loudness_lu: -1.0,
+        palette: Palette {
+            bass: &[Guitar(&guitar::BASSGTR)],
+            ..HEAVY
+        },
         players: electric,
         decay: 1.15,
         drive: 0.33,
@@ -969,6 +1009,8 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        low_pair: None,
+        loudness_lu: 0.0,
         palette: Palette {
             name: "keep",
             chords: &[Tone(band::HARPSICHORD), Wheels, Lute(struck::OUD), Pipes],
@@ -1152,6 +1194,8 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        low_pair: None,
+        loudness_lu: 0.0,
         palette: Palette {
             name: "frost",
             chords: &[
@@ -1315,6 +1359,8 @@ pub const BAROQUE: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        low_pair: None,
+        loudness_lu: 0.0,
         palette: COURT_PALETTE,
         players: court,
         decay: 1.9,
@@ -1495,6 +1541,8 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        low_pair: None,
+        loudness_lu: 0.0,
         palette: CUT_UP,
         players: || with_riser(chopped()),
         decay: 2.6,

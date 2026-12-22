@@ -1,14 +1,15 @@
 //! Public subgenre / dialect registry built purely from composable [`StyleLens`]
 //! transformations over the 7 parent genres in [`super::catalog`].
 
-use super::catalog::{
-    BAROQUE, BLACK_METAL, BREAKCORE, DUBSTEP, DUNGEON_SYNTH, THALL, TRAP,
-};
-use super::genre::{
-    Counterpoint, Feel, FillStyle, GenreSpec, Idiom, Modulation, ProductionLens,
-};
-use super::lens::{HybridMode, StyleLens};
 use super::Scale::*;
+use super::catalog::{BAROQUE, BLACK_METAL, BREAKCORE, DUBSTEP, DUNGEON_SYNTH, THALL, TRAP};
+use super::genre::{Counterpoint, Feel, FillStyle, GenreSpec, Idiom, Modulation, ProductionLens};
+use super::genre::{Palette, Sound::*};
+use super::lens::{HybridMode, StyleLens};
+use synth::instruments::{
+    Played,
+    node::{band, blown, guitar, pad, struck, sung, wobble},
+};
 
 pub struct GenreStyles {
     pub genre: &'static str,
@@ -17,6 +18,55 @@ pub struct GenreStyles {
 }
 
 const TRAP_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "haunted",
+        scales: Some(&[Phrygian, HarmonicMinor]),
+        palette: Some(Palette {
+            lead: &[Grand, Choir(&sung::CHOIR), Cello],
+            colour: &[Bars(&struck::MUSIC_BOX), Bars(&struck::GLOCKENSPIEL)],
+            pad: &[Cloud(&pad::DARK)],
+            ..TRAP.band.palette
+        }),
+        decay_scale: 1.6,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "plugg",
+        scales: Some(&[Aeolian]),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::Lyric]),
+        palette: Some(Palette {
+            lead: &[
+                Bars(&struck::EPIANO),
+                Bars(&struck::VIBES),
+                Wood(blown::FLUTE),
+            ],
+            pad: &[Cloud(&pad::AIR_PADS)],
+            ..TRAP.band.palette
+        }),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "noir",
+        scales: Some(&[Phrygian, HarmonicMinor]),
+        palette: Some(Palette {
+            lead: &[Nylon, Lute(struck::OUD), Violin],
+            colour: &[Hand(Played::Kora), Lute(struck::KANUN)],
+            ..TRAP.band.palette
+        }),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "sacred",
+        scales: Some(&[Aeolian, HarmonicMinor]),
+        palette: Some(Palette {
+            lead: &[Choir(&sung::DARK_CHOIR)],
+            colour: &[Violin, Viola],
+            pad: &[Choir(&sung::CHOIR_PADS)],
+            ..TRAP.band.palette
+        }),
+        production: Some(&[ProductionLens::Cathedral]),
+        ..StyleLens::IDENTITY
+    },
     StyleLens {
         name: "atlanta",
         idioms: Some(&[Idiom::Ostinato, Idiom::CallResponse]),
@@ -58,6 +108,12 @@ const TRAP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "rage",
+        palette: Some(Palette {
+            lead: &[SawLead, Tone(band::SAW_LEAD)],
+            colour: &[SawLead, Tone(band::SAW_PLUCK)],
+            pad: &[SawPad],
+            ..TRAP.band.palette
+        }),
         tempo: Some((144.0, 162.0)),
         scales: Some(&[Aeolian, Phrygian]),
         idioms: Some(&[Idiom::ArpCascade, Idiom::CallResponse]),
@@ -67,6 +123,14 @@ const TRAP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "cloud",
+        palette: Some(Palette {
+            lead: &[
+                Wood(blown::FLUTE),
+                Hand(Played::Shakuhachi),
+                Wood(blown::BANSURI),
+            ],
+            ..TRAP.band.palette
+        }),
         tempo: Some((118.0, 134.0)),
         scales: Some(&[Dorian, Aeolian, Lydian]),
         swing: Some((0.05, 0.14)),
@@ -81,6 +145,10 @@ const TRAP_STYLES: &[StyleLens] = &[
 const DUBSTEP_STYLES: &[StyleLens] = &[
     StyleLens {
         name: "brostep",
+        palette: Some(Palette {
+            bass: &[Wub(&wobble::GROWL)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((140.0, 152.0)),
         idioms: Some(&[Idiom::CallResponse, Idiom::ArpCascade]),
         production: Some(&[ProductionLens::ClubSlam, ProductionLens::ModernClean]),
@@ -88,6 +156,10 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "riddim",
+        palette: Some(Palette {
+            bass: &[Wub(&wobble::GROWL)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((140.0, 146.0)),
         scales: Some(&[Phrygian, Locrian]),
         swing: Some((0.10, 0.22)),
@@ -98,6 +170,12 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "deep",
+        palette: Some(Palette {
+            lead: &[Pluck, SawLead, Violin],
+            colour: &[Bars(&struck::MARIMBA), Bars(&struck::VIBES)],
+            bass: &[Wub(&wobble::WOBBLE)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((134.0, 141.0)),
         scales: Some(&[Aeolian, Dorian, Phrygian]),
         swing: Some((0.08, 0.18)),
@@ -109,6 +187,10 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "tearout",
+        palette: Some(Palette {
+            bass: &[Wub(&wobble::GROWL)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((148.0, 158.0)),
         scales: Some(&[Phrygian, Chromatic, Locrian]),
         idioms: Some(&[Idiom::Chug, Idiom::CallResponse]),
@@ -118,6 +200,12 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "colorbass",
+        palette: Some(Palette {
+            pad: &[Cloud(&pad::WARM), Choir(&sung::CHOIR_PADS)],
+            colour: &[Bars(&struck::MUSIC_BOX), Bars(&struck::GLOCKENSPIEL)],
+            bass: &[Wub(&wobble::WOBBLE)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((144.0, 152.0)),
         scales: Some(&[Major, Lydian, Dorian]),
         modulation: Some(Modulation::LiftHalfStep),
@@ -128,6 +216,10 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "futuregarage",
+        palette: Some(Palette {
+            lead: &[Acid, Pluck, SawLead],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((128.0, 138.0)),
         scales: Some(&[Dorian, Aeolian]),
         swing: Some((0.18, 0.30)),
@@ -140,6 +232,39 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
 ];
 
 const THALL_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "thall",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::THALL)],
+            ..THALL.band.palette
+        }),
+        idioms: Some(&[Idiom::Chug, Idiom::ModalDrone]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "black",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::SCOOPED)],
+            ..THALL.band.palette
+        }),
+        tempo: Some((145.0, 175.0)),
+        feel: Some(Feel::Double),
+        idioms: Some(&[Idiom::Tremolo, Idiom::ModalDrone]),
+        production: Some(&[ProductionLens::RawRoom]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "doom",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::SLUDGE)],
+            ..THALL.band.palette
+        }),
+        tempo: Some((68.0, 88.0)),
+        feel: Some(Feel::Half),
+        idioms: Some(&[Idiom::ModalDrone, Idiom::Chug]),
+        decay_scale: 1.9,
+        ..StyleLens::IDENTITY
+    },
     StyleLens {
         name: "ambient-thall",
         tempo: Some((88.0, 118.0)),
@@ -173,6 +298,10 @@ const THALL_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "deathcore",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::DJENT)],
+            ..THALL.band.palette
+        }),
         tempo: Some((128.0, 154.0)),
         feel: Some(Feel::Double),
         fills: Some(&[FillStyle::DoubleKick, FillStyle::DropOut, FillStyle::TomRun]),
@@ -183,6 +312,10 @@ const THALL_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "melodeath",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::GUITAR)],
+            ..THALL.band.palette
+        }),
         tempo: Some((135.0, 165.0)),
         scales: Some(&[Aeolian, HarmonicMinor]),
         feel: Some(Feel::Straight),
@@ -501,9 +634,7 @@ fn normalize_name(name: &str) -> String {
 /// Finds the registry entry for a parent genre (accepting hyphenated or spaced names).
 pub fn genre_entry(name: &str) -> Option<&'static GenreStyles> {
     let want = normalize_name(name);
-    REGISTRY
-        .iter()
-        .find(|e| normalize_name(e.genre) == want)
+    REGISTRY.iter().find(|e| normalize_name(e.genre) == want)
 }
 
 /// Resolves a parent genre + optional subgenre style + optional cross-genre hybrid

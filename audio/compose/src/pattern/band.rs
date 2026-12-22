@@ -1,11 +1,12 @@
 //! Give each part to the player in its chair. The chart, arrangement,
 //! routing, lock dependencies and part order belong to the song.
 use crate::pattern::line::Line;
-use crate::pattern::score::{Desk, Out, Part, Score, Strip};
+use crate::pattern::score::{BusDecl, Desk, Out, Part, Score, Strip};
 use crate::pattern::time::{Refused, refuse};
 use crate::pattern::tower::{
     Arrangement, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, Plan, Track,
 };
+use synth::fx::desk::{DriveBus, Track as Channel};
 use synth::instruments::Kind as Role;
 use synth::instruments::node::{self, KitPreset, Listed};
 use synth::song::{Port, Semitones};
@@ -128,6 +129,7 @@ pub struct Band {
     pub name: &'static str,
     pub desk: Desk,
     seats: Vec<Seat>,
+    pub(crate) low_pair: Option<DriveBus>,
 }
 
 type Parts = Vec<(&'static str, Part)>;
@@ -138,6 +140,7 @@ impl Band {
             name,
             desk,
             seats: Vec::new(),
+            low_pair: None,
         }
     }
 
@@ -202,12 +205,23 @@ impl Band {
         arr.plan.validate()?;
         let mut score = Score::new(arr.plan.chart(self.desk.clone()));
         let mut reports = Vec::new();
+        let (mut bass, mut rhythm) = (None, None);
         for t in &arr.tracks {
             let (parts, report) = self.assign(t, &arr.plan, None)?;
             for (name, part) in parts {
+                if matches!(part, Part::Guitars(_)) {
+                    match t.role {
+                        Role::Bass => bass = Some(score.parts().len()),
+                        Role::Chords => rhythm = Some(score.parts().len()),
+                        _ => {}
+                    }
+                }
                 score.push::<Part>(name, part)?;
             }
             reports.push(report);
+        }
+        if let (Some(drive), Some(bass), Some(rhythm)) = (self.low_pair, bass, rhythm) {
+            couple(&mut score, drive, bass, rhythm, &arr.plan)?;
         }
         Ok((score, reports))
     }
@@ -229,9 +243,17 @@ impl Band {
             .iter()
             .filter(|s| s.player.role() == t.role && s.player.accepts(&t.music));
         let out = |s: &Seat| {
-            source
-                .and_then(output)
-                .unwrap_or_else(|| Out::Strip(s.strip.clone()))
+            source.and_then(output).unwrap_or_else(|| {
+                let mut strip = s.strip.clone();
+                strip
+                    .silent
+                    .extend(plan.sections.iter().filter_map(|section| {
+                        (section.role == crate::pattern::score::Role::Gap
+                            && !section.active.contains(t.role))
+                        .then_some(section.span)
+                    }));
+                Out::Strip(strip)
+            })
         };
         if let Line::Notes(_, voices) = &t.music {
             let mut ends = vec![0];
@@ -319,6 +341,70 @@ impl Band {
         }
         Ok((parts, report))
     }
+}
+
+/// The rhythm player's hand shuts the whole low pair, amp tails and all.
+/// In a full-energy breakdown the gate also bites on the last sixteenth
+/// of every beat, with a shorter answer on alternate beats.
+fn couple(
+    score: &mut Score,
+    drive: DriveBus,
+    bass: usize,
+    rhythm: usize,
+    plan: &Plan,
+) -> Result<(), Refused> {
+    use crate::pattern::time::{Q, Span};
+    let Some((_, Part::Guitars(g))) = score.parts().get(rhythm) else {
+        return refuse("missing rhythm guitar");
+    };
+    let mut strip = Strip::plain(Channel {
+        level: -4.0,
+        room: Some(-16.0),
+        ..Channel::LOW
+    });
+    let mut until = Q::ZERO;
+    for n in &g.notes {
+        if n.at > until {
+            strip.silent.push(Span::new(until, n.at)?);
+        }
+        until = until.max(n.at.plus(n.len)?);
+    }
+    if until < plan.end {
+        strip.silent.push(Span::new(until, plan.end)?);
+    }
+    let mut gate = vec![(Q::ZERO, -96.0)];
+    for s in &plan.sections {
+        if s.role != crate::pattern::score::Role::Hard || s.energy < 1.0 {
+            continue;
+        }
+        for i in 0..s.span.len()?.times(16)?.floor() {
+            if i % 4 == 3 || i % 8 == 5 {
+                let at = s.span.from().plus(Q::sixteenths(i))?;
+                let len = if i % 4 == 3 {
+                    Q::sixteenths(1)
+                } else {
+                    Q::ratio::<1, 32>()
+                };
+                gate.push((at, 6.0));
+                gate.push((at.plus(len)?, -96.0));
+            }
+        }
+    }
+    let bus = score.bus(
+        "low pair",
+        BusDecl {
+            drive: Some(drive),
+            gate,
+            strip,
+        },
+    )?;
+    for (i, gain, driven) in [(rhythm, 0.0, true), (bass, 1.9, false)] {
+        let Some((_, Part::Guitars(g))) = score.parts_mut().get_mut(i) else {
+            return refuse("missing low guitar");
+        };
+        g.out = Out::Bus { bus, gain, driven };
+    }
+    Ok(())
 }
 
 fn plain() -> Strip {

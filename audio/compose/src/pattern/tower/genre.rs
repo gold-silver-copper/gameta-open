@@ -350,6 +350,11 @@ pub struct BandSpec {
     /// The authored house line-up, used for seed zero.
     pub players: fn() -> Band,
     pub palette: Palette,
+    /// Desired loudness change in LU from the unpressed house mix.
+    /// Relative: a held organ and a sparse lute need not meter alike.
+    pub loudness_lu: f32,
+    /// When both low chairs are guitars, gate them as one through this amp.
+    pub low_pair: Option<synth::fx::desk::DriveBus>,
     pub decay: f32,
     pub drive: f32,
     /// Optional continuous per-seed decay range `(lo, hi)`. When `hi > lo`, overrides fixed `decay`.
@@ -382,8 +387,13 @@ impl BandSpec {
         } else {
             self.drive
         };
+        band.low_pair = self.low_pair;
         band.desk.space.decay = decay;
         band.desk.master.drive = drive;
+        // Pushing into the clip costs about one dB of makeup per four
+        // LU above unity. Attenuation needs no such compensation.
+        let lift = self.loudness_lu;
+        band.desk.master.makeup_db = (lift + 0.25 * lift.max(0.0)).clamp(-24.0, 24.0);
         if seed > 0
             && !self.production.is_empty()
             && let Some(&lens) = rng.pick(self.production)
@@ -396,7 +406,12 @@ impl BandSpec {
     /// Builds a seeded band and writes section-responsive desk automation for `plan`.
     pub fn build_for(&self, plan: &super::Plan, seed: u64) -> Band {
         let mut band = self.build_seeded(seed);
-        if seed > 0 {
+        let gaps = plan.sections.iter().any(super::PlannedSection::throw);
+        if gaps {
+            band.desk.space.echo = (45.0 / plan.bpm.get()) as f32;
+            band.desk.space.feedback = 0.25;
+        }
+        if seed > 0 || gaps {
             self.production_for(seed)
                 .automate_desk(&mut band.desk, plan);
         }
