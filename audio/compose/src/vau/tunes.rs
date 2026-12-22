@@ -91,6 +91,40 @@ const GO_ON: [&[Do]; 9] = [
     &[Say, Half, Home],
 ];
 
+/// A bar at the top of a tune: degrees from the highest, and beats. It is
+/// held, fallen from, reached for, turned about, or left hanging.
+const PEAKS: [&[(Option<i64>, f64)]; 8] = [
+    &[(Some(0), 3.0), (Some(-1), 1.0)],
+    &[(Some(0), 4.0)],
+    &[(Some(0), 2.0), (Some(-2), 2.0)],
+    &[(Some(-2), 0.5), (Some(0), 3.5)],
+    &[(Some(0), 1.5), (Some(-1), 0.5), (Some(0), 2.0)],
+    &[(Some(0), 2.5), (None, 1.5)],
+    &[(Some(-1), 1.0), (Some(0), 3.0)],
+    &[(Some(0), 1.0), (Some(-1), 1.0), (Some(-2), 2.0)],
+];
+
+/// The first bar of a line of strokes as a rhythm one can sing: from each
+/// stroke to the next, none shorter than half a beat, five at most. None if
+/// it has only one.
+fn strokes(line: &str) -> Option<Vec<f64>> {
+    let bar = line.chars().filter(|c| *c != '|').take(16);
+    let mut at: Vec<usize> = vec![0];
+    for (i, c) in bar.enumerate() {
+        let apart = at.last().is_none_or(|last| i >= last + 2);
+        if matches!(c, 'x' | 'X') && apart && at.len() < 5 {
+            at.push(i);
+        }
+    }
+    let ends = at.iter().skip(1).chain(&[16]);
+    let long: Vec<f64> = at
+        .iter()
+        .zip(ends)
+        .map(|(a, b)| (b - a) as f64 / 4.0)
+        .collect();
+    (long.len() > 1).then_some(long)
+}
+
 /// How long the chords of half a loop are (bars): the slow ones first.
 const HALVES: [&[i64]; 8] = [
     &[4],
@@ -209,14 +243,23 @@ pub enum Hand {
 /// A tune over chords (a root's degree for each bar), as an expression: an
 /// idea of two bars, and a plan of what becomes of it. It moves by step,
 /// leaps where it matters, and has long notes to land on.
-pub fn invent(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> String {
+/// Its idea may have the rhythm of what the others play (`beat`, a line of
+/// strokes): then they are one band.
+pub fn invent(
+    roots: &[i64],
+    hand: Hand,
+    beat: Option<&str>,
+    dice: &mut dyn FnMut() -> f64,
+) -> String {
+    let shared = beat.and_then(strokes).filter(|_| dice() < 0.65);
+    let shared = shared.as_deref();
     // (A draft too wide for one voice is thrown away.)
-    let mut best = draft(roots, hand, dice);
+    let mut best = draft(roots, hand, shared, dice);
     for _ in 0..24 {
         if best.1 <= 12 {
             break;
         }
-        let next = draft(roots, hand, dice);
+        let next = draft(roots, hand, shared, dice);
         if next.1 < best.1 {
             best = next;
         }
@@ -225,7 +268,12 @@ pub fn invent(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> Strin
 }
 
 /// One try at it, and how many degrees it spans.
-fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i64) {
+fn draft(
+    roots: &[i64],
+    hand: Hand,
+    shared: Option<&[f64]>,
+    dice: &mut dyn FnMut() -> f64,
+) -> (String, i64) {
     let mut one_of = |of: &[&'static [f64]]| -> &'static [f64] {
         let k = (dice() * of.len() as f64) as usize;
         of.get(k).copied().unwrap_or(&[4.0])
@@ -237,10 +285,12 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
         Hand::Broad => [one_of(&BROAD), one_of(&BROAD)],
     };
     let climb = one_of(&RUNS);
+    let rhythm: [&[f64]; 2] = [shared.unwrap_or(rhythm[0]), rhythm[1]];
     let root = |bar: usize| roots.get(bar % roots.len().max(1)).copied().unwrap_or(1);
     let cell = cell(rhythm, [root(0), root(1)], dice);
     // (An idea may come in late, and does so every time it is said.)
     let late = match dice() {
+        _ if shared.is_some() => 0.0,
         d if d < 0.45 => 0.0,
         d if d < 0.75 => 0.5,
         _ => 1.0,
@@ -260,6 +310,9 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
     };
     let first: Vec<Sung> = cell.iter().take(split).copied().collect();
     let plan = plan(dice);
+    let peak = PEAKS.get((dice() * PEAKS.len() as f64) as usize);
+    let peak = peak.copied().unwrap_or(&[(Some(0), 4.0)]);
+    let marked = dice() < 0.55;
     let bars = roots.len();
     let mut out: Vec<(Option<i64>, f64)> = Vec::new();
     let mut top = None;
@@ -319,8 +372,7 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
             Top => {
                 let high = nearest(last.max(5) + 2, here[0]);
                 top = Some((out.len(), here[0]));
-                out.push((Some(high), 3.0));
-                out.push((Some(high - 1), 1.0));
+                out.extend(peak.iter().map(|(by, len)| (by.map(|by| high + by), *len)));
                 1
             }
             Hold => {
@@ -342,24 +394,25 @@ fn draft(roots: &[i64], hand: Hand, dice: &mut dyn FnMut() -> f64) -> (String, i
     // (The top is the next note of its chord above all the others: no more
     // of a leap than that.)
     if let Some((t, root)) = top {
-        let others = (out.iter().enumerate()).filter(|(i, _)| *i != t && *i != t + 1);
+        let others = (out.iter().enumerate()).filter(|(i, _)| !(t..t + peak.len()).contains(i));
         let most = others.filter_map(|(_, n)| n.0).max().unwrap_or(4);
         let high = (most + 1..most + 8).find(|d| in_chord(*d, root));
         let high = high.unwrap_or(most + 1);
-        for (at, d) in [(t, high), (t + 1, high - 1)] {
-            if let Some(n) = out.get_mut(at) {
-                n.0 = Some(d);
-            }
+        for (n, (by, _)) in out.iter_mut().skip(t).zip(peak) {
+            n.0 = by.map(|by| high + by);
         }
     }
     let heights = || out.iter().filter_map(|n| n.0);
     let (low, high) = (heights().min().unwrap_or(1), heights().max().unwrap_or(1));
     let by = 7 * ((9 - low - high) as f64 / 14.0).round() as i64;
     // (Where nothing was called the top, the highest held note is.)
-    let hard = top.map(|t| t.0).or_else(|| {
+    let summit = peak.iter().position(|p| p.0 == Some(0)).unwrap_or(0);
+    let hard = top.map(|t| t.0 + summit).or_else(|| {
         let held = (out.iter().enumerate()).filter(|(_, n)| n.0.is_some() && n.1 >= 1.5);
         held.max_by_key(|(i, n)| (n.0, *i)).map(|x| x.0)
     });
+    // (And as often as not nobody leans on it.)
+    let hard = hard.filter(|_| marked);
     let mut beats = 0.0;
     let mut words = Vec::new();
     for (i, (d, len)) in out.iter().enumerate() {

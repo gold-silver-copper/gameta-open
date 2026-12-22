@@ -36,7 +36,11 @@ fn run(args: &[String]) -> Result<(), String> {
             print!("{}", vau::read::page(&trees));
         }
         [facts, file] if facts == "--facts" => {
-            print!("{}", vau::facts::facts(file, &read(file)?, shelf(file))?);
+            let facts = vau::facts::facts(file, &read(file)?, shelf(file))?;
+            print!("{facts}");
+            for c in vau::facts::judge(vau::CLAIMS, facts)? {
+                println!("{}  {}", if c.holds { "holds" } else { "FAILS" }, c.said);
+            }
         }
         [judge, genre, from, to] if judge == "--judge" => {
             let whole = |s: &String| s.parse::<u64>().map_err(|e| format!("{s}: {e}"));
