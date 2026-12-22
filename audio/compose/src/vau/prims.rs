@@ -65,6 +65,7 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     ("infinity", infinity),
     ("unfold", unfold),
+    ("title", title),
     ("invent", invent),
     // Expressions, taken apart unplayed.
     ("source", source),
@@ -511,9 +512,43 @@ fn infinity(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     Ok(Value::Code(list(out)))
 }
 
+/// `(title (cold night) (water signal))`: a name of one of each, and no name
+/// again until every pair has been one.
+fn title(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
+    let [Some(first), Some(second)] = [x.first(), x.get(1)].map(|l| l.and_then(Node::list)) else {
+        return call.fault("(title (words...) (words...))");
+    };
+    let all = (first.len() * second.len()) as u64;
+    if all == 0 {
+        return call.fault("a title of no words");
+    }
+    let coprime = |k: u64| {
+        let (mut a, mut b) = (k, all);
+        while b > 0 {
+            (a, b) = (b, a % b);
+        }
+        a == 1
+    };
+    let golden = (all as f64 / std::f64::consts::GOLDEN_RATIO) as u64;
+    let step = (golden.max(1)..=all).find(|k| coprime(*k)).unwrap_or(1);
+    let from = seed::from_text(&call.to_string()) % all;
+    let k = ((from + ev.number % all * step) % all) as usize;
+    match (first.get(k % first.len()), second.get(k / first.len())) {
+        (Some(a), Some(b)) => Ok(Value::Code(Node {
+            at: call.at.clone(),
+            form: Form::Word(format!("{a}-{b}").into()),
+        })),
+        _ => call.fault("a title of no words"),
+    }
+}
+
+/// How many ways a line has of being said in one song.
+const WAYS: usize = 3;
+
 /// `(unfold 88 4 8 (0.2 lead way way...) ...)`: about so many bars of
 /// sections, short and long ones of these lengths, over those lines, each
-/// with the heat it comes in at and the ways it can be said.
+/// with the heat it comes in at and the ways it can be said, of which a song
+/// takes three, the first always among them.
 fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [bars, short, long, lines @ ..] = x else {
         return call.fault("(unfold bars short long lines...)");
@@ -529,6 +564,12 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let mut said = Vec::new();
         for w in ways {
             said.push(filled(ev, w, here)?.to_string());
+        }
+        // (A song has its own few of them: the first, which makes the line
+        // what it is, and others the next song has not.)
+        while said.len() > WAYS {
+            let k = 1 + (ev.draw(l) * (said.len() - 1) as f64) as usize;
+            said.remove(k.min(said.len() - 1));
         }
         voices.push(super::unfold::Voice {
             from,
@@ -1555,7 +1596,6 @@ fn taken(ev: &mut Eval, node: &Node, here: &Here) -> R<Rc<Taken>> {
         (w.now, w.pass, w.heat, w.bars) = (Q::ZERO, 0, 0.85, Q::bars(4));
         (w.loud, w.room, w.echo, w.dark) = (0.0, 0.0, 0.0, 0.0);
     });
-    // (Recorded before the song begins: nothing of it sounds yet.)
     // (Four bars of it at least: a drummer does not play one bar.)
     let became = std::mem::take(&mut ev.became);
     let mut m = Music::default();
@@ -1571,6 +1611,7 @@ fn taken(ev: &mut Eval, node: &Node, here: &Here) -> R<Rc<Taken>> {
     }
     ev.became = became;
     played?;
+    // (A take is what was played, wherever on the page it was written.)
     m.told.clear();
     if m.len.0.den() != 1 || m.len.0 <= Q::ZERO {
         return node.fault("a take is a whole number of bars");
