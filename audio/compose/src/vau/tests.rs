@@ -248,6 +248,10 @@ fn a_piece_says_which_expressions_sound_and_when() {
         let end = p.score.chart.end.to_f64();
         let lines: Vec<&str> = p.page.lines().collect();
         assert!(p.lit.iter().any(|l| l.who.is_some()));
+        // (What sounds is in a section, or is a phrase one called.)
+        let grid = lines.iter().position(|l| l.contains("(grid")).map(|l| l as u32 + 1);
+        let taped = p.page.contains("(mangle") && genre == "breakcore";
+        assert!(!taped || p.lit.iter().all(|l| Some(l.line) != grid || l.from > 0.0), "{genre} {number}");
         for l in &p.lit {
             assert!(l.from >= 0.0 && l.to <= end + 1e-9, "{l:?}");
             let line = lines[l.line as usize - 1];
