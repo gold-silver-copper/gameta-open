@@ -8,8 +8,9 @@ directly through the same output.
 ## Play a song
 
 Choose a genre (or **Any**) with **C**, then move with **Up/Down** and
-confirm with **Enter**. **G** cycles genres. **N** plays the next song (skipping repeated styles, or genres under **Any**),
-**Space** pauses or resumes, and **− / =** adjust master volume.
+confirm with **Enter**. **G** cycles genres. **N** plays the next song,
+normally skipping repeated styles (or genres under **Any**). **Space**
+pauses or resumes, and **− / =** adjust master volume.
 **Tab / Shift+Tab** and **V** change the visual layout, **F11** toggles
 fullscreen, and **Esc** closes the picker or quits. The score, tracker,
 decks and scopes are read-only.

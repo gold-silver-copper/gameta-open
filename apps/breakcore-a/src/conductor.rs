@@ -189,17 +189,7 @@ impl Conductor {
     /// Retain at most one work item per identity, shared by a manual ask
     /// and the fallback. Cancel queued work before handing out new jobs.
     fn refresh(&mut self) {
-        let now = Instant::now();
-        let asked = self
-            .route
-            .wanted()
-            .filter(|r| r.due(now))
-            .map(|r| r.station.tune);
-        let ahead = self
-            .route
-            .successor()
-            .filter(|r| r.due(now))
-            .map(|r| r.station.tune);
+        let [asked, ahead] = self.route.jobs(Instant::now());
         self.work.retain(|work| {
             let keep = Some(work.job.tune) == asked || Some(work.job.tune) == ahead;
             if !keep {

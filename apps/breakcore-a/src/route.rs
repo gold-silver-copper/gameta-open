@@ -82,7 +82,7 @@ impl Target {
         }
     }
 
-    pub fn due(self, now: Instant) -> bool {
+    fn due(self, now: Instant) -> bool {
         self.retry_at.is_none_or(|at| now >= at)
     }
 
@@ -184,6 +184,12 @@ impl Route {
 
     pub fn successor(&self) -> Option<Target> {
         self.successor
+    }
+
+    /// Only jobs whose retry delay has elapsed may reach the writer.
+    pub fn jobs(&self, now: Instant) -> [Option<Tune>; 2] {
+        [self.wanted(), self.successor()]
+            .map(|target| target.filter(|t| t.due(now)).map(|t| t.station.tune))
     }
 
     /// Compare the real frame dates. An automatic change is not final
@@ -374,11 +380,17 @@ mod tests {
         for seed in 0..4 {
             let wanted = opening.wanted().unwrap();
             assert_eq!(wanted.station.tune.seed, seed);
-            assert!(wanted.due(now));
+            assert_eq!(opening.jobs(now), [Some(wanted.station.tune), None]);
             opening.fail(wanted.station.tune, now);
             let retry = opening.wanted().unwrap();
-            assert!(!retry.due(now));
-            now = retry.retry_at.unwrap();
+            let delay = Duration::from_millis(120 << seed);
+            assert_eq!(retry.retry_at, Some(now + delay));
+            assert_eq!(
+                opening.jobs(now + delay - Duration::from_millis(1)),
+                [None, None]
+            );
+            now += delay;
+            assert_eq!(opening.jobs(now), [Some(retry.station.tune), None]);
         }
         let first = pick(&opening, false, false, |_| true).unwrap();
         assert_eq!(first.station.tune.seed, 4);
@@ -390,13 +402,17 @@ mod tests {
         for offset in 0..10 {
             let wanted = opening.successor().unwrap();
             assert_eq!(wanted.station.tune.seed, first_retry + offset);
-            assert!(wanted.due(now));
+            assert_eq!(opening.jobs(now), [None, Some(wanted.station.tune)]);
             opening.fail(wanted.station.tune, now);
             let retry = opening.successor().unwrap();
-            assert!(!retry.due(now));
-            let again = retry.retry_at.unwrap();
-            assert!(again - now <= Duration::from_millis(RETRY_MS << MAX_BACKOFF));
-            now = again;
+            let delay = Duration::from_millis(120 << offset.min(4));
+            assert_eq!(retry.retry_at, Some(now + delay));
+            assert_eq!(
+                opening.jobs(now + delay - Duration::from_millis(1)),
+                [None, None]
+            );
+            now += delay;
+            assert_eq!(opening.jobs(now), [None, Some(retry.station.tune)]);
         }
         let recovered = pick(&opening, false, true, |_| true).unwrap();
         assert_eq!(recovered.station.tune.seed, first_retry + 10);
