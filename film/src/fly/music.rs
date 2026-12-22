@@ -90,13 +90,11 @@ impl Score {
         let Some((_, send)) = &self.deck else { return };
         let send = send.clone();
         let _ = std::thread::Builder::new().name("fly score".into()).spawn(move || {
-            if let Ok(song) = score::song(&[(48, mood)], false) {
-                if let Ok(mut deck) = synth::score::Deck::of(&song) {
-                    let beats = deck.bars() * f64::from(synth::score::BAR);
-                    if deck.looping(Some((0.0, beats))).is_ok() {
-                        let _ = send.send(deck);
-                    }
-                }
+            if let Ok(song) = score::song(&[(48, mood)], false)
+                && let Ok(mut deck) = synth::score::Deck::of(&song)
+                && deck.looping(Some((0.0, deck.bars() * f64::from(synth::score::BAR)))).is_ok()
+            {
+                let _ = send.send(deck);
             }
         });
     }
