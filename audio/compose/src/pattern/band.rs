@@ -1,5 +1,5 @@
 //! Give each part to the player in its chair. The chart, arrangement,
-//! routing, lock dependencies and part order belong to the song.
+//! routing and part order belong to the song.
 use crate::pattern::line::Line;
 use crate::pattern::score::{BusDecl, Desk, Out, Part, Score, Strip};
 use crate::pattern::time::{Refused, refuse};
@@ -404,8 +404,8 @@ fn plain() -> Strip {
 }
 
 impl Score {
-    /// Reassign a score while preserving existing strips, buses, lock
-    /// metadata and part handles. Additional players go after the originals.
+    /// Reassign a score while preserving its strips, buses and part handles.
+    /// Additional players go after the originals.
     pub fn given_to(&self, band: &Band) -> Result<(Self, Vec<Report>), Refused> {
         let arr = self.lift()?;
         let mut score = self.clone();

@@ -1,64 +1,20 @@
 //! A song number and genre identify a written song and its visual score.
 
-use ::compose::pattern::breakcore;
-use ::compose::pattern::dubstep;
+pub use ::compose::pattern::Genre;
 use ::compose::pattern::lane::{Cue, Gesture};
 use ::compose::pattern::lower::{self, RATE, Seen, Tapes};
 use ::compose::pattern::score::{Edit, Fit, Mark, Part, Role, Score};
-use ::compose::pattern::thall;
-use ::compose::pattern::tower::{catalog, compose, genre::GenreSpec};
 use synth::instruments::node::kit::Drum;
-
-macro_rules! genres {
-    ($($id:ident: $name:literal => $write:expr,)*) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum GenreId { $($id,)* }
-
-        impl GenreId {
-            pub const ALL: &'static [GenreId] = &[$(GenreId::$id,)*];
-
-            pub fn name(self) -> &'static str {
-                match self { $(GenreId::$id => $name,)* }
-            }
-
-            fn write(self, seed: u64, scopes: bool, tapes: &mut Tapes) -> Result<Written, String> {
-                let mut began = std::time::Instant::now();
-                match self {
-                    $(GenreId::$id => finish_written(
-                        $name, seed, &($write)(seed).map_err(|e| e.to_string())?, scopes, tapes, &mut began,
-                    ),)*
-                }
-            }
-        }
-    };
-}
-
-genres! {
-    Breakcore: "breakcore" => |n| breakcore::breakcore(n, None),
-    Thall: "thall" => thall::thall,
-    Dubstep: "dubstep" => dubstep::dubstep,
-    Trap: "trap" => |n| catalog::TRAP.score(n),
-    DungeonSynth: "dungeon synth" => |n| catalog_score(&catalog::DUNGEON_SYNTH, n),
-    BlackMetal: "black metal" => |n| catalog_score(&catalog::BLACK_METAL, n),
-    Baroque: "baroque" => |n| catalog_score(&catalog::BAROQUE, n),
-}
-
-fn catalog_score(spec: &GenreSpec, seed: u64) -> Result<Score, ::compose::pattern::time::Refused> {
-    let band = spec.band.build_seeded(seed);
-    let (mut score, _) = compose::perform(spec, &band, seed, Some(170.0))?;
-    score.drew("band", band.name.to_owned());
-    Ok(score)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Selection {
     Any,
-    Genre(GenreId),
+    Genre(Genre),
 }
 
 impl Selection {
     pub fn all() -> impl Iterator<Item = Self> {
-        std::iter::once(Self::Any).chain(GenreId::ALL.iter().copied().map(Self::Genre))
+        std::iter::once(Self::Any).chain(Genre::ALL.iter().copied().map(Self::Genre))
     }
 
     pub fn name(self) -> &'static str {
@@ -69,8 +25,11 @@ impl Selection {
     }
 
     pub fn named(name: &str) -> Option<Self> {
-        let name = name.replace('-', " ");
-        Self::all().find(|choice| choice.name() == name)
+        if name.eq_ignore_ascii_case("any") {
+            Some(Self::Any)
+        } else {
+            Genre::named(name).map(Self::Genre)
+        }
     }
 
     pub fn next(self) -> Self {
@@ -88,11 +47,8 @@ impl Selection {
                 let mut k = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
                 k = (k ^ (k >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
                 k = (k ^ (k >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-                let index = ((k ^ (k >> 31)) % GenreId::ALL.len() as u64) as usize;
-                GenreId::ALL
-                    .get(index)
-                    .copied()
-                    .unwrap_or(GenreId::Breakcore)
+                let index = ((k ^ (k >> 31)) % Genre::ALL.len() as u64) as usize;
+                Genre::ALL.get(index).copied().unwrap_or(Genre::Breakcore)
             }
         };
         Tune { genre, seed }
@@ -101,13 +57,22 @@ impl Selection {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tune {
-    pub genre: GenreId,
+    pub genre: Genre,
     pub seed: u64,
 }
 
 impl Tune {
     pub fn write(self, scopes: bool, tapes: &mut Tapes) -> Result<Written, String> {
-        self.genre.write(self.seed, scopes, tapes)
+        let mut began = std::time::Instant::now();
+        let score = ::compose::pattern::write(self.genre, self.seed).map_err(|e| e.to_string())?;
+        finish_written(
+            self.genre.name(),
+            self.seed,
+            &score,
+            scopes,
+            tapes,
+            &mut began,
+        )
     }
 }
 
@@ -126,7 +91,7 @@ fn finish_written(
     genre: &'static str,
     seed: u64,
     score: &Score,
-    live: bool,
+    scopes: bool,
     tapes: &mut Tapes,
     c: &mut std::time::Instant,
 ) -> Result<Written, String> {
@@ -136,7 +101,7 @@ fn finish_written(
         t
     };
     let scored = ms(c);
-    let (song, seen) = lower::lower_seen(score, live.then_some(&crate::scope::tap), tapes)
+    let (song, seen) = lower::lower_seen(score, scopes.then_some(&crate::scope::tap), tapes)
         .map_err(|e| e.to_string())?;
     let lowered = ms(c);
     let sheet = Sheet::of(genre, seed, score, &seen);
@@ -749,7 +714,7 @@ pub struct PartView {
     /// What plays it, in a word or two.
     pub patch: String,
     /// It is the band's (a pitched or played part), not the drums' or a
-    /// tape's: what killing the band mutes.
+    /// tape's.
     pub band: bool,
     /// Each note, in order of its start: where (bars), how long (bars), its
     /// height in the row (0 low .. 1 high), its loudness (0..1).

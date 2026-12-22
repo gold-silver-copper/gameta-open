@@ -102,6 +102,11 @@ fn every_worlds_takes_can_be_played() {
     for world in World::ALL {
         for seed in 0..4u64 {
             let score = breakcore(seed, Some(world)).unwrap();
+            let seconds = score.chart.end.to_f64() * 240.0 / score.chart.bpm.get();
+            assert!(
+                (145.0..=250.0).contains(&seconds),
+                "{world:?} {seed}: {seconds:.1}s"
+            );
             if let Err(e) = crate::pattern::lower::takes_play(&score) {
                 panic!("{world:?} seed {seed}: {e}");
             }
@@ -205,7 +210,7 @@ fn two_seeds_differ_in_at_least_two_ways() {
 #[test]
 fn thall_rests_spread_and_accents_are_the_etude_s() {
     let rate = RATE as f32;
-    for seed in 1..=2u64 {
+    for seed in thall_seeds(crate::pattern::thall::Style::Thall).take(2) {
         let s = thall(seed).unwrap();
         if let Some((_, Part::Guitars(g))) = s.parts().iter().find(|(n, _)| *n == "guitars") {
             let chugs: Vec<_> = g
@@ -267,7 +272,7 @@ fn thall_rests_spread_and_accents_are_the_etude_s() {
     }
 }
 
-/// Thall's riff range within 3 dB of the etude's, every riff of seeds 1-8.
+/// The core thall style's riff range stays within 3 dB of the etude's.
 #[test]
 fn thall_riff_range_is_the_etude_s() {
     let rate = RATE as f32;
@@ -1021,8 +1026,9 @@ fn a_build_rises() {
     );
 }
 
+/// A bounded seed sample for exercising the individual styles.
 fn thall_seeds(style: crate::pattern::thall::Style) -> impl Iterator<Item = u64> {
-    (0..).filter(move |seed| crate::pattern::thall::style(*seed) == style)
+    (0..128).filter(move |seed| crate::pattern::thall::style(*seed) == style)
 }
 
 const THALL_STYLES: [crate::pattern::thall::Style; 5] = {
@@ -1030,7 +1036,7 @@ const THALL_STYLES: [crate::pattern::thall::Style; 5] = {
     [Thall, Black, Deathcore, Melodeath, Doom]
 };
 fn dubstep_seeds(style: crate::pattern::dubstep::Style) -> impl Iterator<Item = u64> {
-    (0..).filter(move |seed| crate::pattern::dubstep::style(*seed) == style)
+    (0..128).filter(move |seed| crate::pattern::dubstep::style(*seed) == style)
 }
 
 const DUBSTEP_STYLES: [crate::pattern::dubstep::Style; 5] = {

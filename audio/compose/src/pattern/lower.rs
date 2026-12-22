@@ -324,10 +324,8 @@ fn scope(base: u32, k: usize) -> Result<u32, Refused> {
         .ok_or_else(|| Refused(format!("more parts or buses than a song names ({k})")))
 }
 
-/// The voices every voiced part and pad keeps, whatever its notes need (but
-/// more where they need more): a redraw that changes how many of them
-/// overlap (a sub answering other edits) leaves its pool as it was, and a
-/// host keeps the part, and a note it holds, through the swap.
+/// A stable voice pool lets the game music door preserve voices across
+/// compatible plans, even when the number of overlapping notes changes.
 const VOICES: u32 = 64;
 
 /// A score as a mixed song.

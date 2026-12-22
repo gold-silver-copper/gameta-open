@@ -114,32 +114,21 @@ const MACHINE: Palette = Palette {
     bass: &[Tone(band::SUB_808), Tone(band::REESE), Acid],
     chords: &[Grand, Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS)],
     lead: &[Pluck, SawLead, Tone(band::SAW_LEAD), Violin],
-    pad: &[
-        Cloud(&pad::WARM),
-        Cloud(&pad::DARK),
-        SawPad,
-        Choir(&sung::CHOIR_PADS),
-    ],
-    colour: &[
-        Bars(&struck::BELL),
-        Bars(&struck::MUSIC_BOX),
-        Bars(&struck::VIBES),
-        Tone(band::SAW_PLUCK),
-    ],
+    pad: &[Cloud(&pad::WARM), Cloud(&pad::DARK), SawPad, Choir(&sung::CHOIR_PADS)],
+    colour: &[Bars(&struck::BELL), Bars(&struck::MUSIC_BOX), Bars(&struck::VIBES), Tone(band::SAW_PLUCK)],
 };
 const SUBS: Palette = Palette {
     name: "sub pressure",
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
-    chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
+    chords: &[
+        Bars(&struck::EPIANO),
+        Tone(band::CLEAN_KEYS),
+        Grand,
+    ],
     lead: &[SawLead, Acid, Pluck, Tone(band::SQUARE_LEAD)],
     pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
-    colour: &[
-        Bars(&struck::VIBES),
-        Bars(&struck::BELL),
-        Tone(band::SAW_PLUCK),
-        Bars(&struck::MUSIC_BOX),
-    ],
+    colour: &[Bars(&struck::VIBES), Bars(&struck::BELL), Tone(band::SAW_PLUCK), Bars(&struck::MUSIC_BOX)],
 };
 const HEAVY: Palette = Palette {
     name: "low strings",
@@ -321,11 +310,7 @@ pub const TRAP: GenreSpec = GenreSpec {
         ],
         swing: (0.0, 0.14),
         riff_cycles: &[],
-        fills: &[
-            FillStyle::DropOut,
-            FillStyle::SnareRush,
-            FillStyle::GhostBreak,
-        ],
+        fills: &[FillStyle::DropOut, FillStyle::SnareRush, FillStyle::GhostBreak],
         roll: 0.48,
         roll_rate: 12,
         fill: 0.35,
@@ -490,11 +475,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         ],
         swing: (0.0, 0.08),
         riff_cycles: &[],
-        fills: &[
-            FillStyle::DropOut,
-            FillStyle::SnareRush,
-            FillStyle::DoubleKick,
-        ],
+        fills: &[FillStyle::DropOut, FillStyle::SnareRush, FillStyle::DoubleKick],
         roll: 0.08,
         roll_rate: 8,
         fill: 0.55,
@@ -979,12 +960,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
             ..SPARK
         },
         lengths: &[4, 6, 8, 12],
-        idioms: &[
-            Idiom::ModalDrone,
-            Idiom::Lyric,
-            Idiom::ArpCascade,
-            Idiom::Fugue,
-        ],
+        idioms: &[Idiom::ModalDrone, Idiom::Lyric, Idiom::ArpCascade, Idiom::Fugue],
         counterpoint: Counterpoint::CanonFifth,
         riff_cycles: &[],
         lock_bass: false,
@@ -1244,9 +1220,15 @@ const BAR_SEC_PASSACAGLIA: &[SectionSpec] = &[
     section("cadence", Close, 4, 0.56, QUARTET.with(Pad)),
 ];
 // Subtle orchestral timpani on strong cadential beats only (zero snare/rock kit).
-const BAR_GROOVE_TIMPANI: &[Pulse] = &[lane(Timpani, 0x01, 0x11, 0.36)];
-const BAR_GROOVE_CEREMONIAL: &[Pulse] = &[lane(Timpani, 0x11, 0x15, 0.40)];
-const BAR_GROOVE_MARCH: &[Pulse] = &[lane(Timpani, 0x01, 0x51, 0.38)];
+const BAR_GROOVE_TIMPANI: &[Pulse] = &[
+    lane(Timpani, 0x01, 0x11, 0.36),
+];
+const BAR_GROOVE_CEREMONIAL: &[Pulse] = &[
+    lane(Timpani, 0x11, 0x15, 0.40),
+];
+const BAR_GROOVE_MARCH: &[Pulse] = &[
+    lane(Timpani, 0x01, 0x51, 0.38),
+];
 
 pub const BAROQUE: GenreSpec = GenreSpec {
     name: "baroque",
@@ -1580,13 +1562,7 @@ mod tests {
 
     #[test]
     fn breakcore_with_its_authored_band() {
-        check(
-            &BREAKCORE,
-            BREAKCORE.band.build_seeded(0),
-            1,
-            "house",
-            Some(26.0),
-        );
+        check(&BREAKCORE, BREAKCORE.band.build_seeded(0), 1, "house", Some(26.0));
     }
 
     #[test]
