@@ -456,11 +456,12 @@ impl BandSpec {
     /// Builds a seeded band and writes section-responsive desk automation for `plan`.
     pub fn build_for(&self, plan: &super::Plan, seed: u64) -> Band {
         let mut band = self.build_seeded(seed);
-        if self.lead_echo_db.is_some() {
+        let gaps = plan.sections.iter().any(super::PlannedSection::throw);
+        if gaps || self.lead_echo_db.is_some() {
             band.desk.space.echo = (45.0 / plan.bpm.get()) as f32;
-            band.desk.space.feedback = 0.3;
+            band.desk.space.feedback = if gaps { 0.25 } else { 0.3 };
         }
-        if seed > 0 {
+        if seed > 0 || gaps {
             self.production_for(seed)
                 .automate_desk(&mut band.desk, plan);
         }
