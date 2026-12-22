@@ -79,12 +79,12 @@ pub fn cents_within(x: &[f32], near: f32, lo: f32, hi: f32) -> f32 {
     1200.0 * (loudest(x, CD_RATE, near * lo, near * hi) / near).log2()
 }
 
-/// Share of harmonic power in `x` above the fundamental `f` (harmonics `2..=top`, `top <= 20`).
+/// Harmonic brightness of `x` at `f`: power-weighted mean harmonic number (`1` for a sine).
 pub fn harmonic_bright(x: &[f32], f: f32) -> f32 {
     let power = |k: usize| tone(x, CD_RATE, f * k as f32).powi(2);
     let top = ((0.45 * CD_RATE / f) as usize).clamp(2, 20);
     let all: f32 = (1..=top).map(power).sum();
-    (2..=top).map(power).sum::<f32>() / all.max(1e-20)
+    (1..=top).map(|k| k as f32 * power(k)).sum::<f32>() / all
 }
 
 pub fn mean(x: &[f32]) -> f32 {
