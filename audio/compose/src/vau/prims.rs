@@ -140,6 +140,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("roots", roots),
     ("arp", arp),
     ("recoil", recoil),
+    ("quake", quake),
     ("tonnetz", tonnetz),
     ("pedal", pedal),
     ("attune", attune),
@@ -1656,6 +1657,20 @@ fn arp(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         t = t.plus(step).map_err(|e| refused(call, e))?;
     }
     music(out)
+}
+
+/// `(quake 87 3 (loop call))`: the music shaken by the song's sandpile, its
+/// 87th, a grain a bar dropped on its fourth place. Whoever shares a pile
+/// breaks and rests together.
+fn quake(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [seed, drive, x @ ..] = x else {
+        return call.fault("(quake pile place music)");
+    };
+    let seed = ev.whole(seed, here)?.unsigned_abs();
+    let drive = ev.whole(drive, here)?.rem_euclid(16) as usize;
+    let m = ev.in_turn(x, here)?;
+    let first = here.world.now.floor().max(0) as u64;
+    music(super::sandpile::shake(&m, first, seed, drive).map_err(|e| refused(call, e))?)
 }
 
 /// `(recoil gain rest cue music...)`: perform `music` through the adaptive

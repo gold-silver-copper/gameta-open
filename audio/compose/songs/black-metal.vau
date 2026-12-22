@@ -23,7 +23,7 @@
       (press 2 0.3)
       ,(a-world)
       (players
-        (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (feet 2) (room ,(between -14 -7)))
+        (drums ,(pick 'tight-kit 'kit) (level 6) (listens ,(between 4 12) ,(/ (between 40 85) 100)) ,(some-skins) (feet 2) (room ,(between -14 -7)))
         (guitars ,(hire 'scooped 'guitar 'baritone) (level 4) (pan -0.4) (room -11))
         (wall ,(hire 'thall 'sludge 'scooped) (level -1) (pan 0.4) (room -14))
         (bass bassgtr (level 4))
