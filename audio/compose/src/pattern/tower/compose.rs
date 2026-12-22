@@ -1478,7 +1478,10 @@ fn part(
                         let voiced =
                             voice_lead_chord(&tones, prev_voicing.as_deref(), lo, hi, pos.answer());
                         prev_voicing = Some(voiced.clone());
-                        for &p_midi in &voiced {
+                        // A staccato chug strikes one string, but a ringing
+                        // answer can still open into the full voicing.
+                        let strings = if short && v.short > 0.7 { 1 } else { voiced.len() };
+                        for &p_midi in voiced.iter().take(strings) {
                             let mut pitch = p_midi;
                             if jump && pitch + 12 <= hi {
                                 pitch += 12;

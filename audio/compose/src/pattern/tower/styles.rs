@@ -10,7 +10,7 @@ use super::genre::{
 use super::lens::{HybridMode, StyleLens};
 use super::Scale::*;
 use super::genre::{Palette, Sound::*};
-use synth::instruments::{Played, node::{band, blown, pad, struck, sung, wobble}};
+use synth::instruments::{Played, node::{band, blown, guitar, pad, struck, sung, wobble}};
 
 pub struct GenreStyles {
     pub genre: &'static str,
@@ -218,6 +218,39 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
 
 const THALL_STYLES: &[StyleLens] = &[
     StyleLens {
+        name: "thall",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::THALL)],
+            ..THALL.band.palette
+        }),
+        idioms: Some(&[Idiom::Chug, Idiom::ModalDrone]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "black",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::SCOOPED)],
+            ..THALL.band.palette
+        }),
+        tempo: Some((145.0, 175.0)),
+        feel: Some(Feel::Double),
+        idioms: Some(&[Idiom::Tremolo, Idiom::ModalDrone]),
+        production: Some(&[ProductionLens::RawRoom]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "doom",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::SLUDGE)],
+            ..THALL.band.palette
+        }),
+        tempo: Some((68.0, 88.0)),
+        feel: Some(Feel::Half),
+        idioms: Some(&[Idiom::ModalDrone, Idiom::Chug]),
+        decay_scale: 1.9,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
         name: "ambient-thall",
         tempo: Some((88.0, 118.0)),
         riff_cycles: Some(&[7, 9, 11, 13]),
@@ -250,6 +283,10 @@ const THALL_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "deathcore",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::DJENT)],
+            ..THALL.band.palette
+        }),
         tempo: Some((128.0, 154.0)),
         feel: Some(Feel::Double),
         fills: Some(&[FillStyle::DoubleKick, FillStyle::DropOut, FillStyle::TomRun]),
@@ -260,6 +297,10 @@ const THALL_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "melodeath",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::GUITAR)],
+            ..THALL.band.palette
+        }),
         tempo: Some((135.0, 165.0)),
         scales: Some(&[Aeolian, HarmonicMinor]),
         feel: Some(Feel::Straight),

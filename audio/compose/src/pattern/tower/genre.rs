@@ -352,6 +352,8 @@ pub struct BandSpec {
     pub palette: Palette,
     /// Nominal integrated loudness at the house desk (not peak level).
     pub target_lufs: f32,
+    /// When both low chairs are guitars, gate them as one through this amp.
+    pub low_pair: Option<synth::fx::desk::DriveBus>,
     pub decay: f32,
     pub drive: f32,
     /// Optional continuous per-seed decay range `(lo, hi)`. When `hi > lo`, overrides fixed `decay`.
@@ -384,6 +386,7 @@ impl BandSpec {
         } else {
             self.drive
         };
+        band.low_pair = self.low_pair;
         band.desk.space.decay = decay;
         band.desk.master.drive = drive;
         // The house balance with BAND glue measures about -16 LUFS. Above

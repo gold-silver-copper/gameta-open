@@ -364,6 +364,7 @@ pub const TRAP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        low_pair: None,
         target_lufs: -10.0,
         palette: Palette {
             bass: &[
@@ -536,6 +537,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        low_pair: None,
         target_lufs: -16.0,
         palette: SUBS,
         players: electronic,
@@ -559,7 +561,7 @@ const THALL_SEC_CLASSIC: &[SectionSpec] = &[
     section("riff", Hard, 8, 0.95, RIFF.with(Lead)),
     section("void", Quiet, 4, 0.35, AIR),
     section("climb", Lift, 2, 0.76, FULL),
-    section("breakdown", Hard, 8, 1.0, FULL),
+    section("breakdown", Hard, 8, 1.0, RIFF),
     section("riff", Hard, 8, 0.95, RIFF),
     section("end", Close, 2, 0.55, TRIO),
 ];
@@ -568,7 +570,7 @@ const THALL_SEC_VOIDFIRST: &[SectionSpec] = &[
     section("climb", Lift, 2, 0.78, AIR.with(Drums).with(Bass)),
     section("riff", Hard, 10, 0.96, RIFF.with(Lead)),
     section("abyss", Quiet, 4, 0.36, AIR.with(Chords)),
-    section("breakdown", Hard, 10, 1.0, FULL),
+    section("breakdown", Hard, 10, 1.0, RIFF),
     section("end", Close, 2, 0.52, TRIO),
 ];
 const THALL_SEC_ASSAULT: &[SectionSpec] = &[
@@ -689,8 +691,15 @@ pub const THALL: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        low_pair: Some(synth::fx::desk::DriveBus {
+            drive: 0.7,
+            crossover: 600.0,
+        }),
         target_lufs: -16.0,
-        palette: HEAVY,
+        palette: Palette {
+            bass: &[Guitar(&guitar::BASSGTR)],
+            ..HEAVY
+        },
         players: electric,
         decay: 1.15,
         drive: 0.33,
@@ -983,6 +992,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        low_pair: None,
         target_lufs: -16.0,
         palette: Palette {
             name: "keep",
@@ -1167,6 +1177,7 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        low_pair: None,
         target_lufs: -16.0,
         palette: Palette {
             name: "frost",
@@ -1331,6 +1342,7 @@ pub const BAROQUE: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        low_pair: None,
         target_lufs: -16.0,
         palette: COURT_PALETTE,
         players: court,
@@ -1512,6 +1524,7 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        low_pair: None,
         target_lufs: -16.0,
         palette: CUT_UP,
         players: || with_riser(chopped()),
