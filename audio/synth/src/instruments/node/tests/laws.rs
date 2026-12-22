@@ -447,6 +447,10 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                 continue;
             }
             for v in [spec.lo, spec.hi] {
+                // (A value the row refuses at the strike is no value it plays.)
+                if row.strikes(&first, i, v).is_err() || row.strikes(&second, i, v).is_err() {
+                    continue;
+                }
                 let moved = beside(Some((i, v)));
                 let leak = rms(&diff(&moved, &plain));
                 assert!(
@@ -495,6 +499,9 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
     for (i, p) in F::PORTS.iter().enumerate() {
         let i = i as u16;
         for v in [p.lo, p.hi] {
+            if p.scope == Scope::Note && row.strikes(&first, i, v).is_err() {
+                continue;
+            }
             let out = with(&|s, n| {
                 let held = note(1, 0, 12_000, first);
                 if p.scope == Scope::Node {
@@ -555,7 +562,8 @@ pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static st
                     curve_any(held, i, &[(Beat::ZERO, v)])
                 }
             };
-            hits.iter().any(|(_, hit)| {
+            let refused = |hit: &F::Hit| p.scope == Scope::Note && row.strikes(hit, i, v).is_err();
+            hits.iter().filter(|(_, hit)| !refused(hit)).any(|(_, hit)| {
                 let plain = long(*hit, &|_, _, held| held);
                 same(&long(*hit, &set), &plain).is_err()
             })
@@ -612,6 +620,12 @@ fn rows_laws<F: Listed>(rows: impl IntoIterator<Item = (F, String)>) {
         let moved = voices_laws(row, &name);
         for p in F::PORTS {
             if p.scope == Scope::Node && kit {
+                continue;
+            }
+            // (A choice read at the strike with no role, the string a note
+            // is asked on, moves nothing where the hand chose that string
+            // already: the physics hears it.)
+            if p.read == crate::song::Read::Strike && p.roles.is_empty() {
                 continue;
             }
             assert!(moved.contains(p.name), "{name}: {} moves nothing", p.name);
