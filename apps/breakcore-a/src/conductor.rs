@@ -189,8 +189,17 @@ impl Conductor {
     /// Retain at most one work item per identity, shared by a manual ask
     /// and the fallback. Cancel queued work before handing out new jobs.
     fn refresh(&mut self) {
-        let asked = self.route.wanted().map(|r| r.station.tune);
-        let ahead = self.route.successor().map(|r| r.station.tune);
+        let now = Instant::now();
+        let asked = self
+            .route
+            .wanted()
+            .filter(|r| r.due(now))
+            .map(|r| r.station.tune);
+        let ahead = self
+            .route
+            .successor()
+            .filter(|r| r.due(now))
+            .map(|r| r.station.tune);
         self.work.retain(|work| {
             let keep = Some(work.job.tune) == asked || Some(work.job.tune) == ahead;
             if !keep {
@@ -251,7 +260,7 @@ impl Conductor {
 
     fn failed(&mut self, tune: Tune, why: String) {
         self.work.retain(|w| w.job.tune != tune);
-        if let Some(fallback) = self.route.fail(tune) {
+        if let Some(fallback) = self.route.fail(tune, Instant::now()) {
             self.asked_at = None;
             self.say(Told::Selection(fallback));
         }
@@ -292,18 +301,16 @@ impl Conductor {
             let end = p.end + (TAIL * f64::from(self.rate)) as u64;
             Some(end.saturating_sub(latency))
         });
-        // Commit the fallback only within one conductor tick of the latest
-        // safe scheduling time, leaving the prewritten song available to Next.
-        let ending = when_ending.is_some_and(|at| at <= soon + u64::from(self.rate) / 50);
         let paused = self.stats.paused.load(Ordering::Relaxed);
-        if let Some(target) = self
-            .route
-            .choose(paused, ending, |tune| ready(tune).is_some())
+        let manual_at = self.next_bar(soon);
+        let ending_at = when_ending.map(|at| at.max(soon));
+        let commit_by = soon + u64::from(self.rate) / 50;
+        if let Some((target, at)) =
+            self.route
+                .choose(paused, manual_at, ending_at, commit_by, |tune| {
+                    ready(tune).is_some()
+                })
         {
-            let at = match target.reason {
-                Reason::Ending => when_ending.unwrap_or(soon).max(soon),
-                _ => self.next_bar(soon),
-            };
             if let Some(w) = self
                 .work
                 .iter_mut()
