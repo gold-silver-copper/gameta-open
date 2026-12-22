@@ -104,15 +104,23 @@ pub fn room(desk: &mut Desk, cues: &[Cue]) -> Result<(), Refused> {
 }
 
 /// The mix's level ridden so a section of no heat sits `under` dB below
-/// the drops, the last drop a little over them.
+/// the drops, and the drops climb from the first to the last.
 pub fn arc(desk: &mut Desk, plan: &Plan, under: f32) -> Result<(), Refused> {
     let edge = Q::sixteenths(2);
-    let last = plan.sections.iter().rposition(|s| s.role == Role::Hard);
+    let drops = plan
+        .sections
+        .iter()
+        .filter(|s| s.role == Role::Hard)
+        .count();
+    let mut nth = 0;
     let mut level = Ride::new();
-    for (i, s) in plan.sections.iter().enumerate() {
+    for s in &plan.sections {
         let db = match s.role {
-            Role::Hard if Some(i) == last => 0.8,
-            Role::Hard => 0.0,
+            Role::Hard => {
+                let k = nth as f32 / (drops.max(2) - 1) as f32;
+                nth += 1;
+                -0.6 + 1.8 * k
+            }
             Role::Lift => -0.4 * under,
             _ => -under,
         };

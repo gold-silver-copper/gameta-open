@@ -11,7 +11,7 @@ use crate::pattern::tower::genre::Sound;
 use crate::pattern::tower::tape::TAPE_CHAIN;
 use synth::instruments::node::KitPreset;
 use synth::instruments::node::kit::{STAGE, TIGHT, TR808, TR909};
-use synth::instruments::node::{band, guitar, pad, struck, wobble};
+use synth::instruments::node::{band, guitar, pad, wobble};
 
 /// A world: everything a breakcore song of it changes.
 #[derive(Clone, Copy, Debug)]
@@ -42,7 +42,6 @@ const fn seats(bass: &'static [Sound], chords: &'static [Sound], lead: &'static 
 const REESE: Sound = Sound::Tone(band::REESE);
 const WUB: Sound = Sound::Wub(&wobble::GROWL);
 const GUITAR: Sound = Sound::Guitar(&guitar::SCOOPED);
-const GLASS: Sound = Sound::Bars(&struck::GLOCKENSPIEL);
 const MURK: Sound = Sound::Cloud(&pad::DARK);
 
 impl World {
@@ -142,7 +141,7 @@ pub const WORLDS: [World; 10] = [
         chain: WORN,
         per_bar: 1.8,
         moves: LYRIC,
-        seats: seats(&[REESE], &[MURK], &[GLASS]),
+        seats: seats(&[REESE], &[MURK], &[Sound::Pluck]),
     },
     World {
         name: "metal",
@@ -162,7 +161,7 @@ pub const WORLDS: [World; 10] = [
         chain: TAPE_CHAIN,
         per_bar: 2.2,
         moves: LYRIC,
-        seats: seats(&[REESE], &[Sound::Wheels, Sound::Grand], &[GLASS]),
+        seats: seats(&[REESE], &[Sound::Grand], &[Sound::Wheels]),
     },
     World {
         name: "gaze",
@@ -202,7 +201,7 @@ pub const WORLDS: [World; 10] = [
         chain: WORN,
         per_bar: 3.0,
         moves: EVEN,
-        seats: seats(&[Sound::Acid], &[Sound::Pluck], &[GLASS]),
+        seats: seats(&[Sound::Acid], &[Sound::Grand], &[Sound::Pluck]),
     },
     World {
         name: "neurofunk",

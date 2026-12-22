@@ -255,7 +255,9 @@ pub fn breakcore(seed: u64) -> Result<Score, Refused> {
         return refuse("no worlds");
     };
     let (spec, e) = world.spec();
-    write(&spec, Some(&e), seed)
+    let mut score = write(&spec, Some(&e), seed)?;
+    score.drew("world", world.name.to_string());
+    Ok(score)
 }
 
 #[cfg(test)]
