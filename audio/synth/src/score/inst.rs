@@ -3,11 +3,14 @@
 
 use dsp::SR;
 use crate::instruments::node::{
-    AcidSynth, Band, Bars, Blow, Bow, Brass, Choirs, FmSynth, Grand, Guitar, Key, Keyed, Kit,
-    Lutes, Machine, ModelKit, Modelled, Pad, Pick, PipePads, PipePedal, Pipes, Plucked, Sounded,
-    Strings, Stroke as KitStroke, Struck, Sung, Supersaws, Swell, Tone, WaveSynth, Woodwind, Word,
-    band, blown, bowed, guitar, kit, machine, organ, pad, struck, sung, synth,
+    AcidSynth, Band, BandPreset, Bars, Blow, Bow, BowedPreset, Brass, BrassPreset, ChoirPreset,
+    Choirs, FmSynth, Grand, Guitar, GuitarPreset, Key, Keyed, Kit, KitPreset, LutePreset, Lutes,
+    Machine, MachinePreset, ModelKit, Modelled, Pad, PadPreset, Pick, PipePedal, Pipes, Plucked,
+    Sounded, Strings, Stroke as KitStroke, Struck, StruckPreset, Sung, Supersaws, Swell,
+    SynthPreset, Tone, WaveSynth, WoodPreset, Woodwind, Word, band, blown, bowed, guitar, kit,
+    machine, modelled, pad, struck, sung, synth,
 };
+use crate::instruments::rack::{fm::Fm, patch::Acid as AcidPatch, wavetable::Wave};
 use crate::instruments::{KIT_PIECES, Model};
 use crate::song::{
     Context, EngineFrame, Event, HitRef, Kind, Node, NodeId, Occurrence, Plain, PortSpec, Prepare,
@@ -266,200 +269,135 @@ impl Instrument {
 
     /// Canonical display name.
     pub fn name(self) -> &'static str {
-        match self {
-            Instrument::Pad | Instrument::WarmPad => "warm pad",
-            Instrument::DarkPad => "dark pad",
-            Instrument::GlassPad => "glass pad",
-            Instrument::Strings => "strings",
-            Instrument::Fiddle => "fiddle",
-            Instrument::Brass => "brass",
-            Instrument::Horn => "horn",
-            Instrument::Flute => "flute",
-            Instrument::Bansuri => "bansuri",
-            Instrument::Ney => "ney",
-            Instrument::Gaida => "gaida",
-            Instrument::Reed => "oboe",
-            Instrument::Organ | Instrument::ChurchOrgan => "organ",
-            Instrument::OrganPedal => "organ pedal",
-            Instrument::Choir => "choir",
-            Instrument::DarkChoir => "dark choir",
-            Instrument::Chant => "chant",
-            Instrument::Piano => "grand piano",
-            Instrument::Harpsichord | Instrument::CourtHarpsichord => "harpsichord",
-            Instrument::Epiano => "epiano",
-            Instrument::MusicBox => "music box",
-            Instrument::Keys => "clean keys",
-            Instrument::Glass => "glass",
-            Instrument::Marimba | Instrument::SoftMarimba => "marimba",
-            Instrument::Vibes => "vibes",
-            Instrument::Balafon => "balafon",
-            Instrument::Saron | Instrument::BrightSaron => "saron",
-            Instrument::Bonang | Instrument::BrightBonang => "bonang",
-            Instrument::Kenong => "kenong",
-            Instrument::Kempul => "kempul",
-            Instrument::Gong => "gong",
-            Instrument::BigGong => "tam-tam",
-            Instrument::Bell => "bell",
-            Instrument::TempleBell => "temple bell",
-            Instrument::Bowl => "bowl",
-            Instrument::Timpani => "timpani",
-            Instrument::Oud => "oud",
-            Instrument::Kanun => "kanun",
-            Instrument::Tres => "tres",
-            Instrument::Tambura => "tambura",
-            Instrument::Sitar | Instrument::RingSitar => "sitar",
-            Instrument::Tanpura | Instrument::DroneTanpura => "tanpura",
-            Instrument::Harmonica => "harmonica",
-            Instrument::Upright => "upright",
-            Instrument::Bass => "bass",
-            Instrument::SubBass => "subbass",
-            Instrument::Sub | Instrument::SineSub => "sub",
-            Instrument::SynthBass => "picked bass",
-            Instrument::BassGuitar => "bass guitar",
-            Instrument::Acid | Instrument::AcidLine => "acid",
-            Instrument::Reese => "reese bass",
-            Instrument::Lead => "saw lead",
-            Instrument::Mono => "square lead",
-            Instrument::Pluck => "pluck",
-            Instrument::Stab => "stab",
-            Instrument::Guitar | Instrument::Riff => "guitar",
-            Instrument::Thall => "thall",
-            Instrument::Clean => "clean",
-            Instrument::LeadGuitar | Instrument::Tremolo => "lead guitar",
-            Instrument::Drums | Instrument::Kit => "stage kit",
-            Instrument::TightKit => "tight kit",
-            Instrument::Bodhran => "bodhran",
-            Instrument::Conga => "conga",
-            Instrument::Bongo => "bongo",
-            Instrument::Cowbell => "cowbell",
-            Instrument::Clave => "clave",
-            Instrument::Guiro => "guiro",
-            Instrument::Tabla => "tabla",
-            Instrument::Kethuk => "kethuk",
-            Instrument::Kendang => "kendang",
-            Instrument::Gankogui => "gankogui",
-            Instrument::Axatse => "axatse",
-            Instrument::Kagan => "kagan",
-            Instrument::Kidi => "kidi",
-            Instrument::Sogo => "sogo",
-            Instrument::Atsimevu => "atsimevu",
-            Instrument::Kick => "kick",
-            Instrument::Clap => "clap",
-            Instrument::Hat => "hat",
-            Instrument::OpenHat => "open hat",
-            Instrument::Tapan => "tapan",
-            Instrument::Darbuka => "darbuka",
-            Instrument::Cajon => "cajon",
-            Instrument::Palmas => "palmas",
-            Instrument::Surdo => "surdo",
-            Instrument::Caixa => "caixa",
-            Instrument::Tamborim => "tamborim",
-            Instrument::Agogo => "agogo",
-            Instrument::Chocalho => "chocalho",
-            Instrument::Repinique => "repinique",
-            Instrument::Woodblock => "woodblock",
-            Instrument::Mokugyo => "mokugyo",
-            Instrument::Model(m) => m.name(),
-        }
+        self.entry().0
     }
 
     /// Whether this instrument sustains notes over their duration.
     pub fn holds(self) -> bool {
-        matches!(
-            self,
-            Instrument::Pad
-                | Instrument::WarmPad
-                | Instrument::DarkPad
-                | Instrument::GlassPad
-                | Instrument::Strings
-                | Instrument::Fiddle
-                | Instrument::Brass
-                | Instrument::Horn
-                | Instrument::Flute
-                | Instrument::Bansuri
-                | Instrument::Ney
-                | Instrument::Gaida
-                | Instrument::Reed
-                | Instrument::Organ
-                | Instrument::ChurchOrgan
-                | Instrument::OrganPedal
-                | Instrument::Choir
-                | Instrument::DarkChoir
-                | Instrument::Chant
-                | Instrument::Tanpura
-                | Instrument::DroneTanpura
-                | Instrument::Harmonica
-                | Instrument::Reese
-                | Instrument::Sub
-                | Instrument::SineSub
-                | Instrument::SubBass
-        )
-    }
-
-    fn to_model(self) -> Option<Model> {
-        let m = match self {
-            Instrument::Conga => Model::Conga,
-            Instrument::Bongo => Model::Bongo,
-            Instrument::Cowbell => Model::Cowbell,
-            Instrument::Clave => Model::Clave,
-            Instrument::Guiro => Model::Guiro,
-            Instrument::Tabla => Model::Tabla,
-            Instrument::Kethuk => Model::Kethuk,
-            Instrument::Kendang => Model::Kendang,
-            Instrument::Gankogui => Model::Gankogui,
-            Instrument::Axatse => Model::Axatse,
-            Instrument::Kagan => Model::Kagan,
-            Instrument::Kidi => Model::Kidi,
-            Instrument::Sogo => Model::Sogo,
-            Instrument::Atsimevu => Model::Atsimevu,
-            Instrument::Kick => Model::Kick,
-            Instrument::Clap => Model::Clap,
-            Instrument::Hat => Model::Hat,
-            Instrument::OpenHat => Model::OpenHat,
-            Instrument::Tapan => Model::Tapan,
-            Instrument::Darbuka => Model::Darbuka,
-            Instrument::Cajon => Model::Cajon,
-            Instrument::Palmas => Model::Palmas,
-            Instrument::Surdo => Model::Surdo,
-            Instrument::Caixa => Model::Caixa,
-            Instrument::Tamborim => Model::Tamborim,
-            Instrument::Agogo => Model::Agogo,
-            Instrument::Chocalho => Model::Chocalho,
-            Instrument::Repinique => Model::Repinique,
-            Instrument::Woodblock => Model::Woodblock,
-            Instrument::Mokugyo => Model::Mokugyo,
-            Instrument::Timpani => Model::Timpani,
-            Instrument::Model(m) => m,
-            _ => return None,
-        };
-        Some(m)
+        self.entry().1
     }
 
     /// Resolves a stroke or piece word for this instrument to its index.
     pub fn drum(self, word: &str) -> Option<u8> {
-        match self {
-            Instrument::Drums | Instrument::Kit | Instrument::TightKit | Instrument::Bodhran => {
-                let idx = KIT_PIECES
-                    .iter()
-                    .position(|(w, name)| {
-                        w.eq_ignore_ascii_case(word) || name.eq_ignore_ascii_case(word)
-                    })?;
+        match self.entry().2 {
+            Recipe::Kit(_) | Recipe::Machine(_) => {
+                let idx = KIT_PIECES.iter().position(|(w, name)| {
+                    w.eq_ignore_ascii_case(word) || name.eq_ignore_ascii_case(word)
+                })?;
                 u8::try_from(idx).ok()
             }
-            Instrument::Gong | Instrument::BigGong => {
+            Recipe::Model(model) => (0..model.stroke_count())
+                .filter_map(|i| u8::try_from(i).ok())
+                .find(|&i| model.stroke_word(i).eq_ignore_ascii_case(word)),
+            _ if matches!(self, Instrument::Gong | Instrument::BigGong) => {
                 word.eq_ignore_ascii_case("hit").then_some(0)
             }
-            other => {
-                let model = other.to_model()?;
-                for i in 0..model.stroke_count() {
-                    if let Ok(idx) = u8::try_from(i)
-                        && model.stroke_word(idx).eq_ignore_ascii_case(word)
-                    {
-                        return Some(idx);
-                    }
-                }
-                None
+            _ => None,
+        }
+    }
+
+    /// This instrument's one row: its display name, whether it holds its
+    /// notes, and what sounds it.
+    fn entry(self) -> Entry {
+        use Instrument as I;
+        use Recipe as R;
+        match self {
+            I::Pad | I::WarmPad => Entry("warm pad", HOLDS, R::Pad(pad::WARM, "warm pad")),
+            I::DarkPad => Entry("dark pad", HOLDS, R::Pad(pad::DARK, "dark pad")),
+            I::GlassPad => Entry("glass pad", HOLDS, R::Pad(pad::AIR_PADS, "air pads")),
+            I::Strings => Entry("strings", HOLDS, R::Wave(synth::STRINGS, 16)),
+            I::Fiddle => Entry("fiddle", HOLDS, R::Bowed(bowed::FIDDLE)),
+            I::Brass => Entry("brass", HOLDS, R::Brass(blown::TRUMPET)),
+            I::Horn => Entry("horn", HOLDS, R::Brass(blown::HORN)),
+            I::Flute => Entry("flute", HOLDS, R::Wood(blown::FLUTE)),
+            I::Bansuri => Entry("bansuri", HOLDS, R::Wood(blown::BANSURI)),
+            I::Ney => Entry("ney", HOLDS, R::Wood(blown::NEY)),
+            I::Gaida => Entry("gaida", HOLDS, R::Wood(blown::GAIDA)),
+            I::Reed => Entry("oboe", HOLDS, R::Wood(blown::OBOE)),
+            I::Organ | I::ChurchOrgan => Entry("organ", HOLDS, R::Pipes),
+            I::OrganPedal => Entry("organ pedal", HOLDS, R::PipePedal),
+            I::Choir => Entry("choir", HOLDS, R::Choir(sung::CHOIR)),
+            I::DarkChoir => Entry("dark choir", HOLDS, R::Choir(sung::DARK_CHOIR)),
+            I::Chant => Entry("chant", HOLDS, R::Choir(sung::CHANT)),
+            I::Piano => Entry("grand piano", STRIKES, R::Grand),
+            I::Harpsichord | I::CourtHarpsichord => {
+                Entry("harpsichord", STRIKES, R::Band(band::HARPSICHORD, 16))
             }
+            I::Epiano => Entry("epiano", STRIKES, R::Bars(struck::EPIANO, 16)),
+            I::MusicBox => Entry("music box", STRIKES, R::Bars(struck::MUSIC_BOX, 16)),
+            I::Keys => Entry("clean keys", STRIKES, R::Band(band::CLEAN_KEYS, 16)),
+            I::Glass => Entry("glass", STRIKES, R::Wave(synth::GLASS, 16)),
+            I::Marimba | I::SoftMarimba => Entry("marimba", STRIKES, R::Bars(struck::MARIMBA, 16)),
+            I::Vibes => Entry("vibes", STRIKES, R::Bars(struck::VIBES, 16)),
+            I::Balafon => Entry("balafon", STRIKES, R::Bars(struck::BALAFON, 16)),
+            I::Saron | I::BrightSaron => Entry("saron", STRIKES, R::Bars(struck::SARON, 16)),
+            I::Bonang | I::BrightBonang => Entry("bonang", STRIKES, R::Bars(struck::BONANG, 16)),
+            I::Kenong => Entry("kenong", STRIKES, R::Bars(struck::KENONG, 12)),
+            I::Kempul => Entry("kempul", STRIKES, R::Bars(struck::KEMPUL, 12)),
+            I::Gong => Entry("gong", STRIKES, R::Bars(struck::GONG, 8)),
+            I::BigGong => Entry("tam-tam", STRIKES, R::Bars(struck::TAM_TAM, 8)),
+            I::Bell => Entry("bell", STRIKES, R::Bars(struck::BELL, 12)),
+            I::TempleBell => Entry("temple bell", STRIKES, R::Bars(struck::TEMPLE_BELL, 12)),
+            I::Bowl => Entry("bowl", STRIKES, R::Bars(struck::BOWL, 12)),
+            I::Timpani => Entry("timpani", STRIKES, R::Model(Model::Timpani)),
+            I::Oud => Entry("oud", STRIKES, R::Lute(struck::OUD, 12)),
+            I::Kanun => Entry("kanun", STRIKES, R::Lute(struck::KANUN, 16)),
+            I::Tres => Entry("tres", STRIKES, R::Lute(struck::TRES, 12)),
+            I::Tambura => Entry("tambura", STRIKES, R::Lute(struck::TAMBURA, 8)),
+            I::Sitar | I::RingSitar => Entry("sitar", STRIKES, R::Fm(synth::SITAR, 12)),
+            I::Tanpura | I::DroneTanpura => Entry("tanpura", HOLDS, R::Fm(synth::TANPURA, 8)),
+            I::Harmonica => Entry("harmonica", HOLDS, R::Fm(synth::HARMONICA, 8)),
+            I::Upright => Entry("upright", STRIKES, R::Fm(synth::UPRIGHT, 8)),
+            I::Bass => Entry("bass", STRIKES, R::Fm(synth::BASS, 8)),
+            I::SubBass => Entry("subbass", HOLDS, R::Wave(synth::SUBBASS, 8)),
+            I::Sub | I::SineSub => Entry("sub", HOLDS, R::Wave(synth::SUB, 8)),
+            I::SynthBass => Entry("picked bass", STRIKES, R::Band(band::PICKED_BASS, 8)),
+            I::BassGuitar => Entry("bass guitar", STRIKES, R::Guitar(guitar::BASSGTR, "bass guitar")),
+            I::Acid | I::AcidLine => Entry("acid", STRIKES, R::Acid(synth::ACID)),
+            I::Reese => Entry("reese bass", HOLDS, R::Band(band::REESE, 8)),
+            I::Lead => Entry("saw lead", STRIKES, R::Band(band::SAW_LEAD, 12)),
+            I::Mono => Entry("square lead", STRIKES, R::Band(band::SQUARE_LEAD, 8)),
+            I::Pluck => Entry("pluck", STRIKES, R::Fm(synth::PLUCK, 12)),
+            I::Stab => Entry("stab", STRIKES, R::Pitched(Model::Stab)),
+            I::Guitar | I::Riff => Entry("guitar", STRIKES, R::Guitar(guitar::GUITAR, "guitar")),
+            I::Thall => Entry("thall", STRIKES, R::Guitar(guitar::THALL, "thall")),
+            I::Clean => Entry("clean", STRIKES, R::Guitar(guitar::CLEAN, "clean")),
+            I::LeadGuitar => Entry("lead guitar", STRIKES, R::Guitar(guitar::LEAD_GUITAR, "lead guitar")),
+            I::Tremolo => Entry("lead guitar", STRIKES, R::Supersaws(band::SUPERSAW_LEAD)),
+            I::Drums | I::Kit => Entry("stage kit", STRIKES, R::Kit(kit::STAGE)),
+            I::TightKit => Entry("tight kit", STRIKES, R::Kit(kit::TIGHT)),
+            I::Bodhran => Entry("bodhran", STRIKES, R::Machine(machine::BODHRAN)),
+            I::Conga => Entry("conga", STRIKES, R::Model(Model::Conga)),
+            I::Bongo => Entry("bongo", STRIKES, R::Model(Model::Bongo)),
+            I::Cowbell => Entry("cowbell", STRIKES, R::Model(Model::Cowbell)),
+            I::Clave => Entry("clave", STRIKES, R::Model(Model::Clave)),
+            I::Guiro => Entry("guiro", STRIKES, R::Model(Model::Guiro)),
+            I::Tabla => Entry("tabla", STRIKES, R::Model(Model::Tabla)),
+            I::Kethuk => Entry("kethuk", STRIKES, R::Model(Model::Kethuk)),
+            I::Kendang => Entry("kendang", STRIKES, R::Model(Model::Kendang)),
+            I::Gankogui => Entry("gankogui", STRIKES, R::Model(Model::Gankogui)),
+            I::Axatse => Entry("axatse", STRIKES, R::Model(Model::Axatse)),
+            I::Kagan => Entry("kagan", STRIKES, R::Model(Model::Kagan)),
+            I::Kidi => Entry("kidi", STRIKES, R::Model(Model::Kidi)),
+            I::Sogo => Entry("sogo", STRIKES, R::Model(Model::Sogo)),
+            I::Atsimevu => Entry("atsimevu", STRIKES, R::Model(Model::Atsimevu)),
+            I::Kick => Entry("kick", STRIKES, R::Model(Model::Kick)),
+            I::Clap => Entry("clap", STRIKES, R::Model(Model::Clap)),
+            I::Hat => Entry("hat", STRIKES, R::Model(Model::Hat)),
+            I::OpenHat => Entry("open hat", STRIKES, R::Model(Model::OpenHat)),
+            I::Tapan => Entry("tapan", STRIKES, R::Model(Model::Tapan)),
+            I::Darbuka => Entry("darbuka", STRIKES, R::Model(Model::Darbuka)),
+            I::Cajon => Entry("cajon", STRIKES, R::Model(Model::Cajon)),
+            I::Palmas => Entry("palmas", STRIKES, R::Model(Model::Palmas)),
+            I::Surdo => Entry("surdo", STRIKES, R::Model(Model::Surdo)),
+            I::Caixa => Entry("caixa", STRIKES, R::Model(Model::Caixa)),
+            I::Tamborim => Entry("tamborim", STRIKES, R::Model(Model::Tamborim)),
+            I::Agogo => Entry("agogo", STRIKES, R::Model(Model::Agogo)),
+            I::Chocalho => Entry("chocalho", STRIKES, R::Model(Model::Chocalho)),
+            I::Repinique => Entry("repinique", STRIKES, R::Model(Model::Repinique)),
+            I::Woodblock => Entry("woodblock", STRIKES, R::Model(Model::Woodblock)),
+            I::Mokugyo => Entry("mokugyo", STRIKES, R::Model(Model::Mokugyo)),
+            I::Model(m) => Entry(m.name(), STRIKES, R::Model(m)),
         }
     }
 
@@ -475,6 +413,77 @@ impl Instrument {
     }
 }
 
+const HOLDS: bool = true;
+const STRIKES: bool = false;
+
+/// An instrument's row: display name, whether it holds its notes, and what
+/// sounds it.
+struct Entry(&'static str, bool, Recipe);
+
+/// The node an [`Instrument`] sounds through: a family's preset, with the
+/// voices it keeps where the family varies them.
+enum Recipe {
+    /// A pad, and the level row it reads (not always its preset's name).
+    Pad(PadPreset, &'static str),
+    Wave(SynthPreset<Wave>, usize),
+    Fm(SynthPreset<Fm>, usize),
+    Acid(SynthPreset<AcidPatch>),
+    Band(BandPreset, usize),
+    Supersaws(BandPreset),
+    Bowed(BowedPreset),
+    Brass(BrassPreset),
+    Wood(WoodPreset),
+    Pipes,
+    PipePedal,
+    Choir(ChoirPreset),
+    Grand,
+    Bars(StruckPreset, usize),
+    Lute(LutePreset, usize),
+    /// A guitar, and the level row it reads (not always its preset's name).
+    Guitar(GuitarPreset, &'static str),
+    Kit(KitPreset),
+    Machine(MachinePreset),
+    /// A pitched model that names no strokes of its own.
+    Pitched(Model),
+    /// A model: a pitched one is a row of [`Modelled`], the rest kits.
+    Model(Model),
+}
+
+impl Recipe {
+    fn build(self) -> BuiltNode {
+        match self {
+            Recipe::Pad(p, level) => make_node(Pad::of(p), 16, Adapter::Swell, level_gain(level)),
+            Recipe::Wave(p, n) => make_node(WaveSynth::new(p), n, Adapter::Tone, level_gain(p.name)),
+            Recipe::Fm(p, n) => make_node(FmSynth::new(p), n, Adapter::Tone, level_gain(p.name)),
+            Recipe::Acid(p) => make_node(AcidSynth::new(p), 8, Adapter::Tone, level_gain(p.name)),
+            Recipe::Band(p, n) => make_node(Band::new(p), n, Adapter::Tone, level_gain(p.name)),
+            Recipe::Supersaws(p) => make_node(Supersaws::new(p), 12, Adapter::Tone, level_gain(p.name)),
+            Recipe::Bowed(p) => make_node(Strings::new(p), 8, Adapter::Bow, level_gain(p.name)),
+            Recipe::Brass(p) => make_node(Brass::new(p), 8, Adapter::Brass, level_gain(p.name)),
+            Recipe::Wood(p) => make_node(Woodwind::new(p), 8, Adapter::Wind, level_gain(p.name)),
+            Recipe::Pipes => make_node(Pipes::new(), 12, Adapter::Key, level_gain("organ")),
+            Recipe::PipePedal => make_node(PipePedal::new(), 8, Adapter::Key, level_gain("organ pedal")),
+            Recipe::Choir(p) => make_node(Choirs::new(p), 12, Adapter::Sung, level_gain(p.name)),
+            Recipe::Grand => make_node(Grand::new(), 16, Adapter::Keyed, level_gain("grand piano")),
+            Recipe::Bars(p, n) => make_node(Bars::new(p), n, Adapter::Struck, level_gain(p.name)),
+            Recipe::Lute(p, n) => make_node(Lutes::new(p), n, Adapter::Plucked, level_gain(p.name)),
+            Recipe::Guitar(p, level) => make_node(Guitar::with(p.patch), 8, Adapter::Pick, level_gain(level)),
+            Recipe::Kit(p) => make_node(Kit::new(p), 16, Adapter::Kit, 1.0),
+            Recipe::Machine(p) => make_node(Machine::new(p), 16, Adapter::Word, 1.0),
+            Recipe::Model(Model::Kit) => Recipe::Machine(machine::MACHINE).build(),
+            Recipe::Pitched(m) | Recipe::Model(m) if modelled::PITCHED.contains(&m) => {
+                let row = Modelled::new(m);
+                make_node(row, 12, Adapter::Sounded, level_gain(row.name()))
+            }
+            Recipe::Pitched(m) | Recipe::Model(m) => {
+                let kit_node = ModelKit::new(m);
+                let pieces = u8::try_from(m.stroke_count().max(1)).unwrap_or(1);
+                let g = level_gain(kit_node.name);
+                make_node(kit_node, 16, Adapter::Piece { pieces }, g)
+            }
+        }
+    }
+}
 /// Typed hit payload stored inline so audio rendering never allocates.
 #[derive(Clone, Copy)]
 enum HitPayload {
@@ -747,7 +756,7 @@ fn level_gain(name: &str) -> f32 {
 
 impl NodeVoice {
     fn new(inst: Instrument) -> NodeVoice {
-        let holds = inst.holds();
+        let Entry(_, holds, recipe) = inst.entry();
         let BuiltNode {
             node,
             audio_out,
@@ -755,247 +764,7 @@ impl NodeVoice {
             ports,
             range,
             gain,
-        } = match inst {
-            Instrument::Pad | Instrument::WarmPad => {
-                make_node(Pad::of(pad::WARM), 16, Adapter::Swell, level_gain("warm pad"))
-            }
-            Instrument::DarkPad => {
-                make_node(Pad::of(pad::DARK), 16, Adapter::Swell, level_gain("dark pad"))
-            }
-            Instrument::GlassPad => {
-                make_node(Pad::of(pad::AIR_PADS), 16, Adapter::Swell, level_gain("air pads"))
-            }
-            Instrument::Strings => {
-                make_node(WaveSynth::new(synth::STRINGS), 16, Adapter::Tone, level_gain("strings"))
-            }
-            Instrument::Fiddle => {
-                make_node(Strings::new(bowed::FIDDLE), 8, Adapter::Bow, level_gain("fiddle"))
-            }
-            Instrument::Brass => {
-                make_node(Brass::new(blown::TRUMPET), 8, Adapter::Brass, level_gain("trumpet"))
-            }
-            Instrument::Horn => {
-                make_node(Brass::new(blown::HORN), 8, Adapter::Brass, level_gain("horn"))
-            }
-            Instrument::Flute => {
-                make_node(Woodwind::new(blown::FLUTE), 8, Adapter::Wind, level_gain("flute"))
-            }
-            Instrument::Bansuri => {
-                make_node(Woodwind::new(blown::BANSURI), 8, Adapter::Wind, level_gain("bansuri"))
-            }
-            Instrument::Ney => {
-                make_node(Woodwind::new(blown::NEY), 8, Adapter::Wind, level_gain("ney"))
-            }
-            Instrument::Gaida => {
-                make_node(Woodwind::new(blown::GAIDA), 8, Adapter::Wind, level_gain("gaida"))
-            }
-            Instrument::Reed => {
-                make_node(Woodwind::new(blown::OBOE), 8, Adapter::Wind, level_gain("oboe"))
-            }
-            Instrument::Organ | Instrument::ChurchOrgan => {
-                make_node(Pipes::new(), 12, Adapter::Key, level_gain("organ"))
-            }
-            Instrument::OrganPedal => {
-                make_node(PipePedal::new(), 8, Adapter::Key, level_gain("organ pedal"))
-            }
-            Instrument::Choir => {
-                make_node(Choirs::new(sung::CHOIR), 12, Adapter::Sung, level_gain("choir"))
-            }
-            Instrument::DarkChoir => {
-                make_node(Choirs::new(sung::DARK_CHOIR), 12, Adapter::Sung, level_gain("dark choir"))
-            }
-            Instrument::Chant => {
-                make_node(Choirs::new(sung::CHANT), 12, Adapter::Sung, level_gain("chant"))
-            }
-            Instrument::Piano => {
-                make_node(Grand::new(), 16, Adapter::Keyed, level_gain("grand piano"))
-            }
-            Instrument::Harpsichord | Instrument::CourtHarpsichord => {
-                make_node(Band::new(band::HARPSICHORD), 16, Adapter::Tone, level_gain("harpsichord"))
-            }
-            Instrument::Epiano => {
-                make_node(Bars::new(struck::EPIANO), 16, Adapter::Struck, level_gain("epiano"))
-            }
-            Instrument::MusicBox => {
-                make_node(Bars::new(struck::MUSIC_BOX), 16, Adapter::Struck, level_gain("music box"))
-            }
-            Instrument::Keys => {
-                make_node(Band::new(band::CLEAN_KEYS), 16, Adapter::Tone, level_gain("clean keys"))
-            }
-            Instrument::Glass => {
-                make_node(WaveSynth::new(synth::GLASS), 16, Adapter::Tone, level_gain("glass"))
-            }
-            Instrument::Marimba | Instrument::SoftMarimba => {
-                make_node(Bars::new(struck::MARIMBA), 16, Adapter::Struck, level_gain("marimba"))
-            }
-            Instrument::Vibes => {
-                make_node(Bars::new(struck::VIBES), 16, Adapter::Struck, level_gain("vibes"))
-            }
-            Instrument::Balafon => {
-                make_node(Bars::new(struck::BALAFON), 16, Adapter::Struck, level_gain("balafon"))
-            }
-            Instrument::Saron | Instrument::BrightSaron => {
-                make_node(Bars::new(struck::SARON), 16, Adapter::Struck, level_gain("saron"))
-            }
-            Instrument::Bonang | Instrument::BrightBonang => {
-                make_node(Bars::new(struck::BONANG), 16, Adapter::Struck, level_gain("bonang"))
-            }
-            Instrument::Kenong => {
-                make_node(Bars::new(struck::KENONG), 12, Adapter::Struck, level_gain("kenong"))
-            }
-            Instrument::Kempul => {
-                make_node(Bars::new(struck::KEMPUL), 12, Adapter::Struck, level_gain("kempul"))
-            }
-            Instrument::Gong => {
-                make_node(Bars::new(struck::GONG), 8, Adapter::Struck, level_gain("gong"))
-            }
-            Instrument::BigGong => {
-                make_node(Bars::new(struck::TAM_TAM), 8, Adapter::Struck, level_gain("tam-tam"))
-            }
-            Instrument::Bell => {
-                make_node(Bars::new(struck::BELL), 12, Adapter::Struck, level_gain("bell"))
-            }
-            Instrument::TempleBell => {
-                make_node(Bars::new(struck::TEMPLE_BELL), 12, Adapter::Struck, level_gain("temple bell"))
-            }
-            Instrument::Bowl => {
-                make_node(Bars::new(struck::BOWL), 12, Adapter::Struck, level_gain("bowl"))
-            }
-            Instrument::Timpani => {
-                make_node(Modelled::new(Model::Timpani), 12, Adapter::Sounded, level_gain("timpani"))
-            }
-            Instrument::Oud => {
-                make_node(Lutes::new(struck::OUD), 12, Adapter::Plucked, level_gain("oud"))
-            }
-            Instrument::Kanun => {
-                make_node(Lutes::new(struck::KANUN), 16, Adapter::Plucked, level_gain("kanun"))
-            }
-            Instrument::Tres => {
-                make_node(Lutes::new(struck::TRES), 12, Adapter::Plucked, level_gain("tres"))
-            }
-            Instrument::Tambura => {
-                make_node(Lutes::new(struck::TAMBURA), 8, Adapter::Plucked, level_gain("tambura"))
-            }
-            Instrument::Sitar | Instrument::RingSitar => {
-                make_node(FmSynth::new(synth::SITAR), 12, Adapter::Tone, level_gain("sitar"))
-            }
-            Instrument::Tanpura | Instrument::DroneTanpura => {
-                make_node(FmSynth::new(synth::TANPURA), 8, Adapter::Tone, level_gain("tanpura"))
-            }
-            Instrument::Harmonica => {
-                make_node(FmSynth::new(synth::HARMONICA), 8, Adapter::Tone, level_gain("harmonica"))
-            }
-            Instrument::Upright => {
-                make_node(FmSynth::new(synth::UPRIGHT), 8, Adapter::Tone, level_gain("upright"))
-            }
-            Instrument::Bass => {
-                make_node(FmSynth::new(synth::BASS), 8, Adapter::Tone, level_gain("bass"))
-            }
-            Instrument::SubBass => {
-                make_node(WaveSynth::new(synth::SUBBASS), 8, Adapter::Tone, level_gain("subbass"))
-            }
-            Instrument::Sub | Instrument::SineSub => {
-                make_node(WaveSynth::new(synth::SUB), 8, Adapter::Tone, level_gain("sub"))
-            }
-            Instrument::SynthBass => {
-                make_node(Band::new(band::PICKED_BASS), 8, Adapter::Tone, level_gain("picked bass"))
-            }
-            Instrument::BassGuitar => {
-                make_node(Guitar::with(guitar::BASSGTR.patch), 8, Adapter::Pick, level_gain("bass guitar"))
-            }
-            Instrument::Acid | Instrument::AcidLine => {
-                make_node(AcidSynth::new(synth::ACID), 8, Adapter::Tone, level_gain("acid"))
-            }
-            Instrument::Reese => {
-                make_node(Band::new(band::REESE), 8, Adapter::Tone, level_gain("reese bass"))
-            }
-            Instrument::Lead => {
-                make_node(Band::new(band::SAW_LEAD), 12, Adapter::Tone, level_gain("saw lead"))
-            }
-            Instrument::Mono => {
-                make_node(Band::new(band::SQUARE_LEAD), 8, Adapter::Tone, level_gain("square lead"))
-            }
-            Instrument::Pluck => {
-                make_node(FmSynth::new(synth::PLUCK), 12, Adapter::Tone, level_gain("pluck"))
-            }
-            Instrument::Stab => {
-                make_node(Modelled::new(Model::Stab), 12, Adapter::Sounded, level_gain("stab"))
-            }
-            Instrument::Guitar | Instrument::Riff => {
-                make_node(Guitar::with(guitar::GUITAR.patch), 8, Adapter::Pick, level_gain("guitar"))
-            }
-            Instrument::Thall => {
-                make_node(Guitar::with(guitar::THALL.patch), 8, Adapter::Pick, level_gain("thall"))
-            }
-            Instrument::Clean => {
-                make_node(Guitar::with(guitar::CLEAN.patch), 8, Adapter::Pick, level_gain("clean"))
-            }
-            Instrument::LeadGuitar => {
-                make_node(Guitar::with(guitar::LEAD_GUITAR.patch), 8, Adapter::Pick, level_gain("lead guitar"))
-            }
-            Instrument::Tremolo => {
-                make_node(Supersaws::new(band::SUPERSAW_LEAD), 12, Adapter::Tone, level_gain("supersaw lead"))
-            }
-            Instrument::Drums | Instrument::Kit => {
-                make_node(Kit::new(kit::STAGE), 16, Adapter::Kit, 1.0)
-            }
-            Instrument::TightKit => {
-                make_node(Kit::new(kit::TIGHT), 16, Adapter::Kit, 1.0)
-            }
-            Instrument::Bodhran => {
-                make_node(Machine::new(machine::BODHRAN), 16, Adapter::Word, 1.0)
-            }
-            other => {
-                let model = match other {
-                    Instrument::Conga => Model::Conga,
-                    Instrument::Bongo => Model::Bongo,
-                    Instrument::Cowbell => Model::Cowbell,
-                    Instrument::Clave => Model::Clave,
-                    Instrument::Guiro => Model::Guiro,
-                    Instrument::Tabla => Model::Tabla,
-                    Instrument::Kethuk => Model::Kethuk,
-                    Instrument::Kendang => Model::Kendang,
-                    Instrument::Gankogui => Model::Gankogui,
-                    Instrument::Axatse => Model::Axatse,
-                    Instrument::Kagan => Model::Kagan,
-                    Instrument::Kidi => Model::Kidi,
-                    Instrument::Sogo => Model::Sogo,
-                    Instrument::Atsimevu => Model::Atsimevu,
-                    Instrument::Kick => Model::Kick,
-                    Instrument::Clap => Model::Clap,
-                    Instrument::Hat => Model::Hat,
-                    Instrument::OpenHat => Model::OpenHat,
-                    Instrument::Tapan => Model::Tapan,
-                    Instrument::Darbuka => Model::Darbuka,
-                    Instrument::Cajon => Model::Cajon,
-                    Instrument::Palmas => Model::Palmas,
-                    Instrument::Surdo => Model::Surdo,
-                    Instrument::Caixa => Model::Caixa,
-                    Instrument::Tamborim => Model::Tamborim,
-                    Instrument::Agogo => Model::Agogo,
-                    Instrument::Chocalho => Model::Chocalho,
-                    Instrument::Repinique => Model::Repinique,
-                    Instrument::Woodblock => Model::Woodblock,
-                    Instrument::Mokugyo => Model::Mokugyo,
-                    Instrument::Model(m) => m,
-                    _ => Model::Kit,
-                };
-                if model == Model::Kit {
-                    make_node(Machine::new(machine::MACHINE), 16, Adapter::Word, 1.0)
-                } else if crate::instruments::node::modelled::PITCHED.contains(&model) {
-                    let row = Modelled::new(model);
-                    let g = level_gain(row.name());
-                    make_node(row, 12, Adapter::Sounded, g)
-                } else {
-                    let kit_node = ModelKit::new(model);
-                    let pieces = u8::try_from(model.stroke_count().max(1)).unwrap_or(1);
-                    let g = level_gain(kit_node.name);
-                    make_node(kit_node, 16, Adapter::Piece { pieces }, g)
-                }
-            }
-        };
-
-        let _ = (organ::ORGAN, PipePads::new());
+        } = recipe.build();
         NodeVoice {
             node,
             adapter,
