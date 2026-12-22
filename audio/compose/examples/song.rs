@@ -13,7 +13,7 @@
 use compose::pattern::lower::RATE;
 use compose::pattern::measure;
 use compose::pattern::score::{Part, Score};
-use compose::pattern::{breakcore, dubstep, thall, trap};
+use compose::pattern::{breakcore, dubstep, thall};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -134,15 +134,16 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let (name, style) = genre
         .split_once(':')
         .map_or((genre.as_str(), None), |(n, s)| (n, Some(s)));
-    if style.is_some() && matches!(name, "breakcore" | "dubstep" | "thall" | "metal" | "trap") {
+    let name = name.trim().to_ascii_lowercase();
+    let name = name.as_str();
+    if style.is_some() && matches!(name, "breakcore" | "dubstep" | "thall" | "metal") {
         return Err(format!("{name}: the song number determines its style"));
     }
     match name {
         "breakcore" => write(genre, seed, out, breakcore::breakcore(seed, None)),
         "dubstep" => write(genre, seed, out, dubstep::dubstep(seed)),
         "thall" | "metal" => write(genre, seed, out, thall::thall(seed)),
-        "trap" => write(genre, seed, out, trap::trap(seed)),
-        "baroque" | "blackmetal" | "black-metal" | "dungeonsynth" | "dungeon-synth" => {
+        _ => {
             let canonical = match name {
                 "blackmetal" => "black metal",
                 "dungeonsynth" => "dungeon synth",
@@ -156,14 +157,9 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 None,
                 seed,
             )
-            .ok_or_else(|| format!("{name}: unknown genre"))?;
-            let arr = compose::pattern::tower::compose::compose(&spec, seed, None)
-                .map_err(|e| e.to_string())?;
-            let band = spec.band.build_for(&arr.plan, seed);
-            let (score, _) = band.perform(&arr).map_err(|e| e.to_string())?;
-            write(genre, seed, out, Ok(score))
+            .ok_or_else(|| format!("{genre}: unknown genre or style"))?;
+            write(genre, seed, out, spec.score(seed))
         }
-        other => Err(format!("{other}: no such genre here")),
     }
 }
 

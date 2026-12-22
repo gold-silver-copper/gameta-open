@@ -7,7 +7,6 @@ use ::compose::pattern::lower::{self, RATE, Seen, Tapes};
 use ::compose::pattern::score::{Edit, Fit, Mark, Part, Role, Score};
 use ::compose::pattern::thall;
 use ::compose::pattern::tower::{catalog, compose, genre::GenreSpec};
-use ::compose::pattern::trap;
 use synth::instruments::node::kit::Drum;
 
 macro_rules! genres {
@@ -38,7 +37,7 @@ genres! {
     Breakcore: "breakcore" => |n| breakcore::breakcore(n, None),
     Thall: "thall" => thall::thall,
     Dubstep: "dubstep" => dubstep::dubstep,
-    Trap: "trap" => trap::trap,
+    Trap: "trap" => |n| catalog::TRAP.score(n),
     DungeonSynth: "dungeon synth" => |n| catalog_score(&catalog::DUNGEON_SYNTH, n),
     BlackMetal: "black metal" => |n| catalog_score(&catalog::BLACK_METAL, n),
     Baroque: "baroque" => |n| catalog_score(&catalog::BAROQUE, n),

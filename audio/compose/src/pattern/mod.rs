@@ -12,7 +12,7 @@
 //! - [`score`]: the chart and the written parts, with typed mix
 //!   declarations and typed part handles.
 //! - [`lower`]: the one lowering, which decides nothing musical.
-//! - [`thall`], [`dubstep`], [`breakcore`], [`trap`]: the genres.
+//! - [`tower::catalog`], [`breakcore`], [`dubstep`], [`thall`]: the genres.
 //! - [`measure`]: the measures the laws and the contact sheet read.
 //! - [`body`]: a drummer's body (two arms, two feet) planning and playing a kit.
 
@@ -31,7 +31,6 @@ pub mod score;
 pub mod thall;
 pub mod time;
 pub mod tower;
-pub mod trap;
 
 #[cfg(test)]
 mod tests;
