@@ -1733,3 +1733,36 @@ fn whoever_is_out_is_out_and_the_others_go_on() {
         "(song t (bpm 120) (key d minor) (players (lead cello)) (section 1 full (out 2 nobody)))";
     assert!(song("t", none, books).is_err());
 }
+
+#[test]
+fn the_feet_follow_the_riff() {
+    let mut riffs = std::collections::BTreeSet::new();
+    for n in 0..40 {
+        let page = piece("thall", n).unwrap().page;
+        let of = |key: &str| -> Vec<char> {
+            let t = page.split(key).nth(1).unwrap();
+            let t = t.split('"').nth(1).unwrap();
+            t.chars().filter(|c| *c != '|').collect()
+        };
+        let (riff, kick) = (of("(phrase riff"), of("(phrase stomp"));
+        assert_ne!(16 % riff.len(), 0, "{n}");
+        assert_eq!(kick.len(), 128, "{n}");
+        for (i, k) in kick.iter().enumerate() {
+            let r = riff[i % riff.len()];
+            assert!(*k == '-' || r != '.', "{n}: a kick at {i} the riff has not");
+            assert!(r != 'X' || *k == 'X', "{n}: the lean at {i} is missed");
+        }
+        riffs.insert(riff);
+    }
+    assert!(riffs.len() >= 36, "{} riffs", riffs.len());
+}
+
+#[test]
+fn a_guitar_sings_in_black_metal() {
+    let sings = |n: &u64| {
+        let page = piece("black metal", *n).unwrap().page;
+        let song = page.split("(song ").nth(1).unwrap().to_owned();
+        song.contains("sung")
+    };
+    assert_eq!((0..40).filter(sings).count(), 40);
+}

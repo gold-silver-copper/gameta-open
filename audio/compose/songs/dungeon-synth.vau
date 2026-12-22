@@ -4,7 +4,7 @@
   (title (sunken forgotten moss candle ashen grey winter owl stone last hollow)
          (keep chapel procession stair crown well oath lantern barrow gate ledger)))
 (op write () here
-  (let way (progress))
+  (let way (progress rich))
   '(page
     (phrase way ,way)
     (phrase theme ,(invent way))
@@ -20,8 +20,8 @@
         (organ ,(hire 'pipes 'pipe-pad 'tonewheels 'pipes) (level -3) (room -6))
         (bass ,(hire 'double-bass 'tuba 'cello) (level 4) (room -12))
         (lead ,(hire 'viola 'oboe 'violin 'horn 'cello 'clarinet 'flute 'trumpet) (level 4) (room -6))
-        (second ,(hire 'cello 'clarinet 'viola 'horn 'trombone) (level -1) (pan -0.25) (room -8))
-        (harp ,(hire 'harpsichord 'grand 'clean 'epiano 'harpsichord) (level -2) (pan 0.3) (room -9))
+        (second ,(hire 'cello 'clarinet 'viola 'horn 'trombone) (level -1) (pan ,(pick -0.25 0.25 -0.45)) (room -8))
+        (harp ,(hire 'harpsichord 'grand 'clean 'epiano 'harpsichord) (level -2) (pan ,(pick 0.3 -0.3 0.5)) (room -9))
         (monks ,(hire 'trombone 'monks 'cello 'dark-pads 'viola) (level -5) (room -5))
         (bell ,(hire 'bell 'temple-bell 'gong) (level 0) (room -4))
         (drum kit (level 5) ,(some-skins) (room -6)))

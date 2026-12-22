@@ -85,6 +85,21 @@ const PRIMS: &[(&str, Prim)] = &[
         let text = super::beats::snares(f, &mut || ev.draw(c));
         Ok(Value::Text(text.into()))
     }),
+    ("own-riff", |ev, c, _, _| {
+        let text = super::beats::chug(&mut || ev.draw(c));
+        Ok(Value::Text(text.into()))
+    }),
+    ("kicked", |ev, c, x, h| match x {
+        [riff, bars] => {
+            let Value::Text(t) = ev.eval(riff, h)? else {
+                return riff.fault("a riff is a text");
+            };
+            let bars = ev.whole(bars, h)?.clamp(1, 16) as usize;
+            let text = super::beats::feet(&t, bars, &mut || ev.draw(c));
+            Ok(Value::Text(text.into()))
+        }
+        _ => c.fault("(kicked riff bars)"),
+    }),
     ("ticks", |ev, c, _, _| {
         let text = super::beats::ticks(&mut || ev.draw(c));
         Ok(Value::Text(text.into()))
@@ -672,17 +687,27 @@ fn feel(ev: &mut Eval, n: &Node, here: &Here) -> R<super::beats::Feel> {
 /// `(progress)`: eight bars of chords of this song's own, written down;
 /// `(progress slow open)` long ones from home, open fifths.
 fn progress(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
-    let (mut slow, mut kind) = (false, "");
+    let (mut slow, mut kind, mut rich) = (false, "", false);
     for w in x {
         match w.word() {
             Some("slow") => slow = true,
             Some("open") => kind = " open",
-            _ => return w.fault("chords are slow, or open"),
+            Some("rich") => rich = true,
+            _ => return w.fault("chords are slow, open or rich"),
         }
     }
-    let chords: Vec<String> = super::tunes::progress(slow, &mut || ev.draw_as("progress"))
-        .into_iter()
-        .map(|(d, n)| format!("({d} {n}{kind})"))
+    let loop_ = super::tunes::progress(slow, &mut || ev.draw_as("progress"));
+    // (Some songs have a seventh on every chord, some on every other one.)
+    let every = match ev.draw_as("sevenths") {
+        d if !rich || d < 0.45 => 0,
+        d if d < 0.72 => 1,
+        _ => 2,
+    };
+    let chords: Vec<String> = (loop_.into_iter().enumerate())
+        .map(|(i, (d, n))| {
+            let seventh = every > 0 && (i + 1) % every == 0;
+            format!("({d} {n}{kind}{})", if seventh { " seven" } else { "" })
+        })
         .collect();
     let text = format!("(chords {})", chords.join(" "));
     match super::read::read(&call.at.file, &text)?.into_iter().next() {
