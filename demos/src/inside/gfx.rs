@@ -10,7 +10,7 @@ use bytemuck::{Pod, Zeroable};
 use engine::assets;
 pub use engine::gfx::LogoU;
 use engine::gfx::{
-    Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, linear_sampler,
+    Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, linear_sampler,
     sampler_entry, storage_entry, texture_entry, uniform_entry, view_of,
 };
 use engine::layers::{SkyU, Stars};
@@ -183,11 +183,7 @@ impl Gfx {
         let tested = Some((false, wgpu::CompareFunction::GreaterEqual));
 
         // The planet.
-        let planet_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("planet"),
-                entries: &[
+        let planet_layout = engine::gpu::post::layout(&gpu.device, "planet", &[
                     uniform_entry(0, fs, false, std::mem::size_of::<PlanetU>() as u64),
                     texture_entry(1, fs, d2),
                     texture_entry(2, fs, d2),
@@ -196,8 +192,7 @@ impl Gfx {
                     texture_entry(5, fs, d2),
                     texture_entry(6, fs, d3),
                     sampler_entry(7, fs, filt),
-                ],
-            });
+                ]);
         let day = assets::blue_marble_texture(gpu, 3840)?;
         let night = assets::night_lights_texture(gpu)?;
         let crust_flat: Vec<f32> = data.crust.iter().flatten().copied().collect();
@@ -227,10 +222,7 @@ impl Gfx {
             view_of(&aurora, d2),
             view_of(&tomo, d3),
         );
-        let planet_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("planet"),
-            layout: &planet_layout,
-            entries: &entries(&[
+        let planet_group = engine::gpu::post::bind(&gpu.device, "planet", &planet_layout, &[
                 planet_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&day.view),
                 wgpu::BindingResource::TextureView(&night.view),
@@ -239,8 +231,7 @@ impl Gfx {
                 wgpu::BindingResource::TextureView(&av),
                 wgpu::BindingResource::TextureView(&tv),
                 wgpu::BindingResource::Sampler(&smp),
-            ]),
-        });
+            ]);
         let pl = gpu.layout("planet", &[&planet_layout]);
         let module = shaders.module(gpu, "planet");
         let planet_pipe = gpu.pipeline(PipeDesc {
@@ -251,14 +242,10 @@ impl Gfx {
 
         // Lines and dots: a storage buffer of points and a uniform each.
         let pair_layout = |label: &str, size: u64| {
-            gpu.device
-                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                    label: Some(label),
-                    entries: &[
+            engine::gpu::post::layout(&gpu.device, label, &[
                         storage_entry(0, vf, true),
                         uniform_entry(1, vf, false, size),
-                    ],
-                })
+                    ])
         };
         let lines_layout = pair_layout("lines", std::mem::size_of::<LinesU>() as u64);
         let line_bytes: &[u8] = bytemuck::cast_slice(data.lines);
@@ -268,11 +255,7 @@ impl Gfx {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<LinesU>() as u64,
         );
-        let lines_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("lines"),
-            layout: &lines_layout,
-            entries: &entries(&[line_pts.as_entire_binding(), lines_buf.as_entire_binding()]),
-        });
+        let lines_group = engine::gpu::post::bind(&gpu.device, "lines", &lines_layout, &[line_pts.as_entire_binding(), lines_buf.as_entire_binding()]);
         let ll = gpu.layout("lines", &[&lines_layout]);
         let module = shaders.module(gpu, "lines");
         let lines_pipe = gpu.pipeline(PipeDesc {
@@ -289,11 +272,7 @@ impl Gfx {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<DotsU>() as u64,
         );
-        let dots_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("dots"),
-            layout: &dots_layout,
-            entries: &entries(&[dot_pts.as_entire_binding(), dots_buf.as_entire_binding()]),
-        });
+        let dots_group = engine::gpu::post::bind(&gpu.device, "dots", &dots_layout, &[dot_pts.as_entire_binding(), dots_buf.as_entire_binding()]);
         let dl = gpu.layout("dots", &[&dots_layout]);
         let module = shaders.module(gpu, "dots");
         let dots_pipe = gpu.pipeline(PipeDesc {

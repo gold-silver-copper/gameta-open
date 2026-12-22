@@ -10,7 +10,7 @@ use crate::mapdemo::poly::PolyU;
 use bytemuck::{Pod, Zeroable};
 use engine::clock::Clock;
 use engine::gfx::{
-    Glyph, Gpu, HDR, PipeDesc, PostU, Scene, Stage, View, Views, additive, dynamic_binding, entries, halves,
+    Glyph, Gpu, HDR, PipeDesc, PostU, Scene, Stage, View, Views, additive, dynamic_binding, halves,
     linear_sampler, sampler_entry, storage_entry, texture_entry, uniform_entry,
 };
 use engine::layers::{SkyU, Stars};
@@ -250,9 +250,7 @@ impl Gfx {
         let detail_view = upload("detail", [earth::DETAIL_N, earth::DETAIL_N], wgpu::TextureFormat::R16Float, &halves(&earth.detail));
 
         // ---- scene (group 1)
-        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("scene"),
-            entries: &[
+        let scene_layout = engine::gpu::post::layout(device, "scene", &[
                 uniform_entry(0, frag_vert, true, view_size),
                 uniform_entry(1, frag_vert, false, globals_size),
                 texture_entry(2, frag_vert, d2),
@@ -265,23 +263,15 @@ impl Gfx {
                 storage_entry(9, wgpu::ShaderStages::VERTEX, true),
                 texture_entry(10, frag_vert, wgpu::TextureViewDimension::D2Array),
                 texture_entry(11, frag_vert, d2),
-            ],
-        });
+            ]);
         let poly_buf = gpu.empty("poly", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<PolyU>() as u64);
         let part_buf = gpu.empty("particles", wgpu::BufferUsages::STORAGE, u64::from(N_PART * (PART_H + 1)) * 16);
         let sim_buf = gpu.empty("sim", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<SimU>() as u64);
-        let sim_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("sim"),
-            entries: &[
+        let sim_layout = engine::gpu::post::layout(device, "sim", &[
                 storage_entry(0, wgpu::ShaderStages::COMPUTE, false),
                 uniform_entry(1, wgpu::ShaderStages::COMPUTE, false, std::mem::size_of::<SimU>() as u64),
-            ],
-        });
-        let sim_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("sim"),
-            layout: &sim_layout,
-            entries: &entries(&[part_buf.as_entire_binding(), sim_buf.as_entire_binding()]),
-        });
+            ]);
+        let sim_bg = engine::gpu::post::bind(device, "sim", &sim_layout, &[part_buf.as_entire_binding(), sim_buf.as_entire_binding()]);
         let sim_mod = lib.module(gpu, "sim");
         let sim_pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("sim"),
@@ -299,10 +289,7 @@ impl Gfx {
             address_mode_v: wgpu::AddressMode::ClampToEdge,
             ..Default::default()
         });
-        let scene_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("scene"),
-            layout: &scene_layout,
-            entries: &entries(&[
+        let scene_bg = engine::gpu::post::bind(device, "scene", &scene_layout, &[
                 dynamic_binding(&view_buf, view_size),
                 globals_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&world_view),
@@ -315,8 +302,7 @@ impl Gfx {
                 route_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&pyr_view),
                 wgpu::BindingResource::TextureView(&drape_view),
-            ]),
-        });
+            ]);
         let scene_pl = gpu.layout("scene", &[&scene_layout]);
         let [scene_mod, map_mod, lines_mod, terrain_mod, city_mod, fx_mod] =
             ["scene", "map", "lines", "terrain", "city", "fx"].map(|m| lib.module(gpu, m));

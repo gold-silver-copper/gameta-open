@@ -97,14 +97,12 @@ impl Renderer {
             view_formats: &[],
         });
         let view = texture.create_view(&Default::default());
-        let group = device.create_bind_group(&w::BindGroupDescriptor {
-            label: Some("glyph masks"),
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[w::BindGroupEntry {
-                binding: 0,
-                resource: w::BindingResource::TextureView(&view),
-            }],
-        });
+        let group = gpu::post::bind(
+            device,
+            "glyph masks",
+            &pipeline.get_bind_group_layout(0),
+            &[w::BindingResource::TextureView(&view)],
+        );
         upload(queue, &texture, [0, 0], [1, 1], &[255]);
         let fonts = crate::atlas_text::TEXT_FACES
             .into_iter()
@@ -322,12 +320,12 @@ impl Renderer {
             let bytes = bytemuck::cast_slice(&quads);
             let need = bytes.len() as u64;
             if self.buffer.as_ref().is_none_or(|b| b.size() < need) {
-                self.buffer = Some(device.create_buffer(&w::BufferDescriptor {
-                    label: Some("page quads"),
-                    size: need.next_power_of_two().max(4096),
-                    usage: w::BufferUsages::VERTEX | w::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
+                self.buffer = Some(gpu::post::buffer(
+                    device,
+                    "page quads",
+                    need.next_power_of_two().max(4096),
+                    w::BufferUsages::VERTEX | w::BufferUsages::COPY_DST,
+                ));
             }
             if let Some(buf) = &self.buffer {
                 queue.write_buffer(buf, 0, bytes);

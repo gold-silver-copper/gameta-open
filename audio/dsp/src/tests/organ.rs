@@ -28,32 +28,15 @@ fn note(registration: Registration, press: Press, note: f32, held: f32, seconds:
     take((seconds * R) as usize, || organ.run())
 }
 
-fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * R) as usize..((to * R) as usize).min(x.len())]
-}
+use super::span;
 
-fn level(x: &[f32], from: f32, to: f32) -> f32 {
-    amp_db(rms(span(x, from, to)))
-}
+use super::span_level as level;
 
-/// How far what sounds is from `f`, in cents: read near `f`.
-fn cents(x: &[f32], f: f32) -> f32 {
-    1200.0 * (loudest(x, R, f * 0.8, f * 1.25) / f).log2()
-}
+fn cents(x: &[f32], f: f32) -> f32 { super::cents_within(x, f, 0.8, 1.25) }
 
-/// How bright a note is: where the middle of its power lies, in
-/// harmonics of the note (1 for a sine).
-fn bright(x: &[f32], f: f32) -> f32 {
-    let power = |k: usize| tone(x, R, f * k as f32).powi(2);
-    let top = ((0.45 * R / f) as usize).clamp(2, 20);
-    let all: f32 = (1..=top).map(power).sum();
-    (1..=top).map(|k| k as f32 * power(k)).sum::<f32>() / all
-}
+use super::harmonic_bright as bright;
 
-/// The level of harmonic `k` of `f`, in dB.
-fn harmonic(x: &[f32], f: f32, k: f32) -> f32 {
-    amp_db(tone(x, R, f * k))
-}
+use super::harmonic_db as harmonic;
 
 /// The periods of `f` a note takes to come within 6 dB of the level it
 /// is held at (in steps of two).

@@ -44,6 +44,49 @@ pub const RATE: f32 = 48_000.0;
 /// The rates the README names.
 pub const RATES: [f32; 3] = [44_100.0, 48_000.0, 96_000.0];
 
+/// CD sample rate used by the acoustic instrument test modules (`const R`).
+pub const CD_RATE: f32 = 44_100.0;
+
+/// Slice of `x` from `from` to `to` seconds at [`CD_RATE`], clamped to `x.len()`.
+pub fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
+    &x[(from * CD_RATE) as usize..((to * CD_RATE) as usize).min(x.len())]
+}
+
+/// RMS level in dBFS of `span(x, from, to)`.
+pub fn span_level(x: &[f32], from: f32, to: f32) -> f32 {
+    crate::measure::amp_db(rms(span(x, from, to)))
+}
+
+/// Amplitude ratio in dB, floored at `1e-12` (`-240 dB`).
+pub fn db_floor(x: f32) -> f32 {
+    20.0 * x.max(1e-12).log10()
+}
+
+/// Share of RMS energy in `x` passing a 2nd-order high-pass at `freq` Hz (at `rate`).
+pub fn share_above_at(x: &[f32], rate: f32, freq: f32) -> f32 {
+    use crate::Part as _;
+    let mut hp = crate::Biquad::highpass(rate, freq, 0.7);
+    rms(&x.iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(x)
+}
+
+/// Amplitude in dBFS of harmonic `k` of `f` Hz in `x` (at [`CD_RATE`]).
+pub fn harmonic_db(x: &[f32], f: f32, k: f32) -> f32 {
+    crate::measure::amp_db(tone(x, CD_RATE, f * k))
+}
+
+/// Pitch error in cents of `loudest(x, CD_RATE, near * lo, near * hi)` relative to `near`.
+pub fn cents_within(x: &[f32], near: f32, lo: f32, hi: f32) -> f32 {
+    1200.0 * (loudest(x, CD_RATE, near * lo, near * hi) / near).log2()
+}
+
+/// Harmonic brightness of `x` at `f`: power-weighted mean harmonic number (`1` for a sine).
+pub fn harmonic_bright(x: &[f32], f: f32) -> f32 {
+    let power = |k: usize| tone(x, CD_RATE, f * k as f32).powi(2);
+    let top = ((0.45 * CD_RATE / f) as usize).clamp(2, 20);
+    let all: f32 = (1..=top).map(power).sum();
+    (1..=top).map(|k| k as f32 * power(k)).sum::<f32>() / all
+}
+
 pub fn mean(x: &[f32]) -> f32 {
     (x.iter().map(|v| f64::from(*v)).sum::<f64>() / x.len().max(1) as f64) as f32
 }

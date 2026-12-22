@@ -41,13 +41,10 @@ pub fn calm() -> compose::door::Band {
 /// it grows, the drums when the walker walks in it.
 pub fn storm() -> compose::door::Band {
     use compose::door::chair;
-    let mut band = compose::door::Band::of(&compose::door::BLACK_METAL);
-    for chair in [chair::PAD, chair::LEAD] {
-        if let Some(player) = compose::door::DUNGEON_SYNTH.players.get(chair) {
-            band = band.with(chair, *player);
-        }
-    }
-    band.joining(chair::LEAD, 0.6).joining(chair::DRUMS, 0.75)
+    compose::door::Band::of(&compose::door::BLACK_METAL)
+        .borrow(&compose::door::DUNGEON_SYNTH, &[chair::PAD, chair::LEAD])
+        .joining(chair::LEAD, 0.6)
+        .joining(chair::DRUMS, 0.75)
 }
 
 /// How much of a storm it must be for the storm's band to take the music

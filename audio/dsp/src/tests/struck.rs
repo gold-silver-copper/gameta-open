@@ -30,9 +30,7 @@ fn stroke(body: Idiophone, how: Stroke, note: f32, vel: f32, seconds: f32) -> Ve
     take((RATE * seconds) as usize, || s.run())
 }
 
-fn db(x: f32) -> f32 {
-    20.0 * x.max(1e-12).log10()
-}
+use super::db_floor as db;
 
 /// How bright `x` is: how fast it changes against how big it is (the
 /// higher its power lies, the more).

@@ -8,7 +8,7 @@
 use super::{Feed, GeoGpu, GeoLayer, Prepare, depth};
 use crate::assets::{self, Texture};
 use crate::gfx::{
-    Gpu, PipeDesc, entries, halves, linear_sampler, sampler_entry, texture_entry, uniform_entry,
+    Gpu, PipeDesc, halves, linear_sampler, sampler_entry, texture_entry, uniform_entry,
 };
 use bytemuck::{Pod, Zeroable};
 use std::any::Any;
@@ -271,17 +271,12 @@ impl Surface {
     ) -> Surface {
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let d2 = wgpu::TextureViewDimension::D2;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("surface"),
-                entries: &[
+        let layout = gpu::post::layout(&gpu.device, "surface", &[
                     uniform_entry(0, vf, false, std::mem::size_of::<SurfaceU>() as u64),
                     texture_entry(1, vf, d2),
                     texture_entry(2, vf, d2),
                     sampler_entry(3, vf, wgpu::SamplerBindingType::Filtering),
-                ],
-            });
+                ]);
         let buf = gpu.empty(
             "surface",
             wgpu::BufferUsages::UNIFORM,
@@ -319,16 +314,12 @@ impl Surface {
         t1: &Texture,
         s: &wgpu::Sampler,
     ) -> wgpu::BindGroup {
-        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("surface"),
-            layout,
-            entries: &entries(&[
+        gpu::post::bind(&gpu.device, "surface", layout, &[
                 buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&t0.view),
                 wgpu::BindingResource::TextureView(&t1.view),
                 wgpu::BindingResource::Sampler(s),
-            ]),
-        })
+            ])
     }
 
     fn look(lift: f32, exposure: f32, height_m: f32) -> SurfaceU {

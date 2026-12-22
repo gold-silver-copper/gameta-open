@@ -14,7 +14,8 @@ use voxphys::matter::{Material, MaterialId, Materials, Object, Pose, Voxel};
 type Physics = voxphys::Physics<Owner>;
 
 const S: f32 = 1.0 / 32.0;
-const STEP: f32 = 1.0 / 120.0;
+mod common;
+use common::STEP;
 /// The world's gravity (m/s²).
 const G: f32 = 9.80665;
 
@@ -28,15 +29,7 @@ fn each_start<T: Send>(n: usize, start: impl Fn(usize) -> T + Sync + Send) -> Ve
 
 /// A box of `n` voxels of material `m` (0 the ground's concrete, 1 wood).
 fn block(n: IVec3, m: u8) -> Object {
-    let mut o = Object::new(S);
-    for z in 0..n.z {
-        for y in 0..n.y {
-            for x in 0..n.x {
-                o.set(IVec3::new(x, y, z), Some(Voxel::new(MaterialId(m), 0)));
-            }
-        }
-    }
-    o
+    common::box_object(n, S, MaterialId(m))
 }
 
 /// A concrete slab 4 m round, its top at nought.

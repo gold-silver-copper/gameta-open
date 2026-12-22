@@ -157,14 +157,12 @@ impl Moves {
         if self.buffer.write(gpu, bytemuck::cast_slice(data))
             && let Some(buffer) = self.buffer.buffer()
         {
-            self.bind = Some(gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("moves"),
+            self.bind = Some(gpu::post::bind(
+                &gpu.device,
+                "moves",
                 layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: buffer.as_entire_binding(),
-                }],
-            }));
+                &[buffer.as_entire_binding()],
+            ));
         }
     }
 }
@@ -334,12 +332,12 @@ impl Carrying {
         }
         self.holes.clear();
         self.end = all.len() as u32;
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("carried meshes"),
-            size: Self::offset(self.capacity),
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let buffer = gpu::post::buffer(
+            device,
+            "carried meshes",
+            Self::offset(self.capacity),
+            wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        );
         if !all.is_empty() {
             queue.write_buffer(&buffer, 0, bytemuck::cast_slice(&all));
         }

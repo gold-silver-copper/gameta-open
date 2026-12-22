@@ -13,7 +13,6 @@ use glam::{Mat4, Vec2, Vec3};
 use gpu::wgpu;
 use gpu::{Gpu, GpuError};
 use std::collections::{HashMap, HashSet};
-use wgpu::util::DeviceExt;
 
 pub use fjell::render::{Instance, MeshVertex, Particle};
 
@@ -602,67 +601,34 @@ impl Renderer {
             ),
         };
 
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("globals"),
-            size: std::mem::size_of::<Globals>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let globals =
+            gpu::post::uniform_buffer(device, "globals", std::mem::size_of::<Globals>() as u64);
         let gpu::shadow::Map {
             all: shadow_all,
             layers: shadow_views,
         } = gpu::shadow::map(device, "shadow", SHADOW_SIZE, 2);
-        let compare = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("shadow"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            compare: Some(wgpu::CompareFunction::LessEqual),
-            ..Default::default()
-        });
-        let globals_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("world"),
-            layout: &world_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: globals.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&shadow_all),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&compare),
-                },
+        let compare =
+            gpu::post::sampler_compare(device, "shadow", wgpu::CompareFunction::LessEqual);
+        let globals_bg = gpu::post::bind(
+            device,
+            "world",
+            &world_layout,
+            &[
+                globals.as_entire_binding(),
+                wgpu::BindingResource::TextureView(&shadow_all),
+                wgpu::BindingResource::Sampler(&compare),
             ],
-        });
+        );
         let make_shadow_buf = || {
-            device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("shadow u"),
-                size: std::mem::size_of::<ShadowU>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            })
+            gpu::post::uniform_buffer(device, "shadow u", std::mem::size_of::<ShadowU>() as u64)
         };
         let shadow_bufs = [make_shadow_buf(), make_shadow_buf()];
         let sbg = |b: &wgpu::Buffer| {
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("shadow"),
-                layout: &shadow_layout,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: b.as_entire_binding(),
-                }],
-            })
+            gpu::post::bind(device, "shadow", &shadow_layout, &[b.as_entire_binding()])
         };
         let shadow_bgs = [sbg(&shadow_bufs[0]), sbg(&shadow_bufs[1])];
-        let post_buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("post u"),
-            size: std::mem::size_of::<PostU>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let post_buf =
+            gpu::post::uniform_buffer(device, "post u", std::mem::size_of::<PostU>() as u64);
         // The palette's own bytes come out of the table as they went in.
         let press_format = if format.is_srgb() {
             wgpu::TextureFormat::Rgba8UnormSrgb
@@ -680,33 +646,20 @@ impl Renderer {
             CHUNK_SLOTS,
         )?;
         let upload = |m: ::mesh::Mesh<MeshVertex>, label: &str| Mesh {
-            vb: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents: bytemuck::cast_slice(&m.vertices),
-                usage: wgpu::BufferUsages::VERTEX,
-            }),
-            ib: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents: bytemuck::cast_slice(&m.indices),
-                usage: wgpu::BufferUsages::INDEX,
-            }),
+            vb: gpu::post::buffer_init(device, label, bytemuck::cast_slice(&m.vertices), wgpu::BufferUsages::VERTEX),
+            ib: gpu::post::buffer_init(device, label, bytemuck::cast_slice(&m.indices), wgpu::BufferUsages::INDEX),
             count: m.indices.len() as u32,
         };
         let library = library
             .iter()
             .enumerate()
-            .map(|(k, m)| Mesh {
-                vb: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(&format!("prop {k}")),
-                    contents: bytemuck::cast_slice(&m.v),
-                    usage: wgpu::BufferUsages::VERTEX,
-                }),
-                ib: device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(&format!("prop {k}")),
-                    contents: bytemuck::cast_slice(&m.i),
-                    usage: wgpu::BufferUsages::INDEX,
-                }),
-                count: m.i.len() as u32,
+            .map(|(k, m)| {
+                let lbl = format!("prop {k}");
+                Mesh {
+                    vb: gpu::post::buffer_init(device, &lbl, bytemuck::cast_slice(&m.v), wgpu::BufferUsages::VERTEX),
+                    ib: gpu::post::buffer_init(device, &lbl, bytemuck::cast_slice(&m.i), wgpu::BufferUsages::INDEX),
+                    count: m.i.len() as u32,
+                }
             })
             .collect();
         let tree_mesh = upload(fjell::render::meshes::spruce(), "spruce");
@@ -1165,15 +1118,16 @@ fn make_targets(
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
     );
     let depth = gpu::depth::texture(device, size, 1, wgpu::TextureUsages::empty());
-    let post_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("pixel"),
+    let post_bg = gpu::post::bind(
+        device,
+        "pixel",
         layout,
-        entries: &[
-            wgpu::BindGroupEntry { binding: 0, resource: post.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&hdr) },
-            wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(press) },
+        &[
+            post.as_entire_binding(),
+            wgpu::BindingResource::TextureView(&hdr),
+            wgpu::BindingResource::TextureView(press),
         ],
-    });
+    );
     Targets { hdr, depth, post_bg }
 }
 

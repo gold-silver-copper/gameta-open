@@ -183,11 +183,7 @@ impl HalfBlit {
         let bmod = gpu::wgsl::module(&gpu.device, &blit_label, &[BLIT]);
         let layout = gpu::post::layout(&gpu.device, &blit_label, &[gpu::post::picture(0, true), gpu::post::sampler(1)]);
         let blit = gpu::post::pipeline(&gpu.device, &blit_label, &layout, &bmod, "fs", format.into());
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
+        let sampler = gpu::post::sampler_linear(&gpu.device, label);
         Self { label, format, blit, layout, sampler, small: None }
     }
 
@@ -215,14 +211,15 @@ impl HalfBlit {
                 self.format,
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             );
-            let blit_bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(&blit_label),
-                layout: &self.layout,
-                entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+            let blit_bind = gpu::post::bind(
+                &gpu.device,
+                &blit_label,
+                &self.layout,
+                &[
+                    wgpu::BindingResource::TextureView(&view),
+                    wgpu::BindingResource::Sampler(&self.sampler),
                 ],
-            });
+            );
             self.small = Some((view, want, blit_bind));
         }
         let Some((small, _, blit_bind)) = &self.small else { return };
@@ -257,17 +254,9 @@ impl crate::stage::Scene for Shader {
         let module = gpu::wgsl::module(&gpu.device, name, self.film.parts);
         let layout = gpu::post::layout(&gpu.device, name, &[gpu::post::uniform(0)]);
         let pipeline = gpu::post::pipeline(&gpu.device, name, &layout, &module, "fs", format.into());
-        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(name),
-            size: std::mem::size_of::<Uniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(name),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
-        });
+        let buffer =
+            gpu::post::uniform_buffer(&gpu.device, name, std::mem::size_of::<Uniform>() as u64);
+        let bind = gpu::post::bind(&gpu.device, name, &layout, &[buffer.as_entire_binding()]);
         self.gfx = Some(Gfx { pipeline, buffer, bind, half: HalfBlit::new(gpu, name, format) });
         Ok(())
     }

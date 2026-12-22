@@ -154,12 +154,7 @@ pub(crate) fn base() -> Vec<u32> {
 }
 
 pub(crate) fn uniform_buffer(gpu: &Gpu, label: &str, size: usize) -> wgpu::Buffer {
-    gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: size as u64,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
+    gpu::post::uniform_buffer(&gpu.device, label, size as u64)
 }
 
 pub(crate) fn storage(binding: u32) -> wgpu::BindGroupLayoutEntry {
@@ -207,17 +202,18 @@ pub(crate) fn pass(encoder: &mut wgpu::CommandEncoder, label: &str, views: &[&wg
 impl Gfx {
 
     fn post_bind(&self, gpu: &Gpu, uniform: &wgpu::Buffer, hdr: &wgpu::TextureView, glow: &wgpu::TextureView) -> wgpu::BindGroup {
-        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("terminal post"),
-            layout: &self.post_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: self.text.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(hdr) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(glow) },
+        gpu::post::bind(
+            &gpu.device,
+            "terminal post",
+            &self.post_layout,
+            &[
+                uniform.as_entire_binding(),
+                self.text.as_entire_binding(),
+                wgpu::BindingResource::TextureView(hdr),
+                wgpu::BindingResource::Sampler(&self.sampler),
+                wgpu::BindingResource::TextureView(glow),
             ],
-        })
+        )
     }
 
     fn resize(&mut self, gpu: &Gpu, out: [u32; 2]) {
@@ -249,28 +245,20 @@ impl crate::stage::Scene for Shader {
         let finish = gpu::post::pipeline(&gpu.device, "terminal final", &post_layout, &post_mod, "fs_final", format.into());
         let usize_u = std::mem::size_of::<Uniform>();
         let uniform = [uniform_buffer(gpu, "terminal", usize_u), uniform_buffer(gpu, "terminal", usize_u), uniform_buffer(gpu, "terminal", usize_u)];
-        let text = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("terminal text"),
-            size: (tty::WORDS * 4) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let text = gpu::post::storage_buffer(
+            &gpu.device,
+            "terminal text",
+            (tty::WORDS * 4) as u64,
+            wgpu::BufferUsages::COPY_DST,
+        );
         let [u0, _, _] = &uniform;
-        let march_bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("terminal march"),
-            layout: &march_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: u0.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: text.as_entire_binding() },
-            ],
-        });
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            ..Default::default()
-        });
+        let march_bind = gpu::post::bind(
+            &gpu.device,
+            "terminal march",
+            &march_layout,
+            &[u0.as_entire_binding(), text.as_entire_binding()],
+        );
+        let sampler = gpu::post::sampler_linear(&gpu.device, "terminal");
         let dummy = gpu::texture(&gpu.device, "terminal dummy", [1, 1], 1, HDR, wgpu::TextureUsages::TEXTURE_BINDING);
         self.gfx = Some(Gfx { march, glow, finish, march_bind, post_layout, uniform, text, sampler, dummy, sized: None });
         Ok(())

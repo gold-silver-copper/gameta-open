@@ -262,3 +262,154 @@ pub fn sampler_nearest(device: &wgpu::Device, label: &str) -> wgpu::Sampler {
         ..Default::default()
     })
 }
+
+/// A bind group of `(binding, resource)` pairs (for non-contiguous bindings).
+pub fn bind_at(
+    device: &wgpu::Device,
+    label: &str,
+    layout: &wgpu::BindGroupLayout,
+    entries: &[(u32, wgpu::BindingResource<'_>)],
+) -> wgpu::BindGroup {
+    let list: Vec<_> = entries
+        .iter()
+        .map(|(binding, resource)| wgpu::BindGroupEntry {
+            binding: *binding,
+            resource: resource.clone(),
+        })
+        .collect();
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some(label),
+        layout,
+        entries: &list,
+    })
+}
+
+/// A buffer of `size` bytes with `usage`, unmapped at creation.
+pub fn buffer(
+    device: &wgpu::Device,
+    label: &str,
+    size: u64,
+    usage: wgpu::BufferUsages,
+) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some(label),
+        size,
+        usage,
+        mapped_at_creation: false,
+    })
+}
+
+/// A buffer initialised with `contents` and `usage`.
+pub fn buffer_init(
+    device: &wgpu::Device,
+    label: &str,
+    contents: &[u8],
+    usage: wgpu::BufferUsages,
+) -> wgpu::Buffer {
+    use wgpu::util::DeviceExt;
+    device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(label),
+        contents,
+        usage,
+    })
+}
+
+/// A uniform buffer initialised with `contents`, updatable from the CPU (`COPY_DST`).
+pub fn uniform_init(device: &wgpu::Device, label: &str, contents: &[u8]) -> wgpu::Buffer {
+    buffer_init(
+        device,
+        label,
+        contents,
+        wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+    )
+}
+
+/// A storage buffer of `size` bytes (`STORAGE | extra`), unmapped at creation.
+pub fn storage_buffer(
+    device: &wgpu::Device,
+    label: &str,
+    size: u64,
+    extra: wgpu::BufferUsages,
+) -> wgpu::Buffer {
+    buffer(device, label, size, wgpu::BufferUsages::STORAGE | extra)
+}
+
+/// A storage buffer initialised with `contents` (`STORAGE | extra`).
+pub fn storage_init(
+    device: &wgpu::Device,
+    label: &str,
+    contents: &[u8],
+    extra: wgpu::BufferUsages,
+) -> wgpu::Buffer {
+    buffer_init(device, label, contents, wgpu::BufferUsages::STORAGE | extra)
+}
+
+/// A linear filtering sampler wrapping on both axes.
+pub fn sampler_repeat(device: &wgpu::Device, label: &str) -> wgpu::Sampler {
+    let repeat = wgpu::AddressMode::Repeat;
+    let linear = wgpu::FilterMode::Linear;
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some(label),
+        address_mode_u: repeat,
+        address_mode_v: repeat,
+        mag_filter: linear,
+        min_filter: linear,
+        ..Default::default()
+    })
+}
+
+/// A nearest-neighbour sampler wrapping on both axes.
+pub fn sampler_repeat_nearest(device: &wgpu::Device, label: &str) -> wgpu::Sampler {
+    let repeat = wgpu::AddressMode::Repeat;
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some(label),
+        address_mode_u: repeat,
+        address_mode_v: repeat,
+        mag_filter: wgpu::FilterMode::Nearest,
+        min_filter: wgpu::FilterMode::Nearest,
+        ..Default::default()
+    })
+}
+
+/// A linear comparison sampler clamped to the texture's edge (for shadow maps).
+pub fn sampler_compare(
+    device: &wgpu::Device,
+    label: &str,
+    compare: wgpu::CompareFunction,
+) -> wgpu::Sampler {
+    let clamp = wgpu::AddressMode::ClampToEdge;
+    let linear = wgpu::FilterMode::Linear;
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some(label),
+        address_mode_u: clamp,
+        address_mode_v: clamp,
+        mag_filter: linear,
+        min_filter: linear,
+        compare: Some(compare),
+        ..Default::default()
+    })
+}
+
+/// A compute pipeline reading `layouts` with entry point `entry`.
+pub fn compute_pipeline(
+    device: &wgpu::Device,
+    label: &str,
+    layouts: &[&wgpu::BindGroupLayout],
+    module: &wgpu::ShaderModule,
+    entry: &str,
+) -> wgpu::ComputePipeline {
+    let bgls: Vec<Option<&wgpu::BindGroupLayout>> = layouts.iter().copied().map(Some).collect();
+    let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(label),
+        bind_group_layouts: &bgls,
+        immediate_size: 0,
+    });
+    device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        label: Some(label),
+        layout: Some(&pl),
+        module,
+        entry_point: Some(entry),
+        compilation_options: Default::default(),
+        cache: None,
+    })
+}

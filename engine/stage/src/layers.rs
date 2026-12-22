@@ -7,7 +7,7 @@
 
 use crate::assets::{self, Texture};
 use crate::gfx::{
-    self, Gpu, PipeDesc, Views, entries, sampler_entry, texture_entry, uniform_entry,
+    self, Gpu, PipeDesc, Views, sampler_entry, texture_entry, uniform_entry,
 };
 use crate::shader::Shaders;
 use bytemuck::{Pod, Zeroable};
@@ -47,11 +47,7 @@ fn uniform_group(
     let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
     let mut list = vec![uniform_entry(0, vf, false, size)];
     list.extend_from_slice(extra);
-    gpu.device
-        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some(label),
-            entries: &list,
-        })
+    gpu::post::layout(&gpu.device, label, &list)
 }
 
 fn mat(m: glam::Mat4) -> [[f32; 4]; 4] {
@@ -131,16 +127,12 @@ impl Globe {
             std::mem::size_of::<GlobeU>() as u64,
         );
         let sampler = gfx::linear_sampler(gpu, true);
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("globe"),
-            layout: &layout,
-            entries: &entries(&[
+        let group = gpu::post::bind(&gpu.device, "globe", &layout, &[
                 buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&day.view),
                 wgpu::BindingResource::TextureView(&night.view),
                 wgpu::BindingResource::Sampler(&sampler),
-            ]),
-        });
+            ]);
         let pl = gpu.layout("globe", &[&layout]);
         let module = shaders().module(gpu, "layers::globe");
         let pipe = gpu.pipeline(PipeDesc {
@@ -208,11 +200,7 @@ impl Stars {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<SkyU>() as u64,
         );
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("stars"),
-            layout: &layout,
-            entries: &entries(&[buf.as_entire_binding()]),
-        });
+        let group = gpu::post::bind(&gpu.device, "stars", &layout, &[buf.as_entire_binding()]);
         let pl = gpu.layout("stars", &[&layout]);
         let module = shaders().module(gpu, "layers::stars");
         let pipe = gpu.pipeline(PipeDesc {
@@ -332,16 +320,12 @@ impl Terrain {
         let sampler = gfx::linear_sampler(gpu, false);
         let hv = height.create_view(&Default::default());
         let dv = drape_tex.create_view(&Default::default());
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("terrain"),
-            layout: &layout,
-            entries: &entries(&[
+        let group = gpu::post::bind(&gpu.device, "terrain", &layout, &[
                 buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&hv),
                 wgpu::BindingResource::TextureView(&dv),
                 wgpu::BindingResource::Sampler(&sampler),
-            ]),
-        });
+            ]);
         let pl = gpu.layout("terrain", &[&layout]);
         let module = shaders().module(gpu, "layers::terrain");
         let pipe = gpu.pipeline(PipeDesc {

@@ -46,9 +46,7 @@ fn speeds(t: &mut Transport, seconds: f32, rate: f32) -> Vec<f32> {
     })
 }
 
-fn db(x: f32) -> f32 {
-    20.0 * x.max(1e-12).log10()
-}
+use super::db_floor as db;
 
 /// The frequency of each cycle of `x` (Hz): between the places it rises
 /// through zero, each found on the line between two samples.

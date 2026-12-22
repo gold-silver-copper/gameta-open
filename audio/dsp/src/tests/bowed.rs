@@ -40,13 +40,9 @@ fn note(
     (take(n, || at_bridge.strings()), take(n, || whole.run()))
 }
 
-fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * R) as usize..((to * R) as usize).min(x.len())]
-}
+use super::span;
 
-fn cents(x: &[f32], near: f32) -> f32 {
-    1200.0 * (loudest(x, R, near * 0.9, near * 1.1) / near).log2()
-}
+fn cents(x: &[f32], near: f32) -> f32 { super::cents_within(x, near, 0.9, 1.1) }
 
 /// How far harmonic `k` of `f` in `x` is from a sawtooth's (1/k of the
 /// first), in dB.
@@ -554,11 +550,7 @@ fn a_tremolo_is_the_bow_back_and_forth_for_as_long_as_the_note() {
     }
 }
 
-/// How much of `x` is above `freq`.
-fn share_above(x: &[f32], freq: f32) -> f32 {
-    let mut hp = Biquad::highpass(R, freq, 0.7);
-    rms(&x.iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(x)
-}
+fn share_above(x: &[f32], freq: f32) -> f32 { super::share_above_at(x, R, freq) }
 
 #[test]
 fn the_bow_by_the_bridge_is_brighter_and_over_the_fingerboard_duller() {

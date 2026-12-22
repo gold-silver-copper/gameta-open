@@ -442,13 +442,12 @@ impl Game for Fly {
         let module = gpu::wgsl::module(&gpu.device, "fly grade", &[grade::SHADER]);
         let layout = gpu::post::layout(&gpu.device, "fly grade", &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "fly grade", &layout, &module, "fs", surface.format().into());
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
-        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("fly grade"),
-            size: std::mem::size_of::<grade::Grade>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let sampler = gpu::post::sampler_linear(&gpu.device, "fly grade");
+        let buffer = gpu::post::uniform_buffer(
+            &gpu.device,
+            "fly grade",
+            std::mem::size_of::<grade::Grade>() as u64,
+        );
         let painter = Painter::new(&gpu.device, surface.format());
         let pic = picture(&gpu, size);
         let grade_bind = grade_bind(&gpu, &layout, &buffer, &pic, &sampler);

@@ -6,7 +6,7 @@
 
 use crate::abyss::ocean::{self, Ocean};
 use bytemuck::{Pod, Zeroable};
-use engine::gfx::{Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, entries, f16, halves, linear_sampler, sampler_entry, storage_entry, texture_entry, uniform_entry, view_of};
+use engine::gfx::{Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, f16, halves, linear_sampler, sampler_entry, storage_entry, texture_entry, uniform_entry, view_of};
 use engine::shader::Shaders;
 
 // Kept in step with base.wgsl.
@@ -163,9 +163,7 @@ impl Gfx {
         // ---- the scene: group 1 of every scene pipeline
         let d2 = wgpu::TextureViewDimension::D2;
         let filtering = wgpu::SamplerBindingType::Filtering;
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("abyss"),
-            entries: &[
+        let layout = engine::gpu::post::layout(&gpu.device, "abyss", &[
                 uniform_entry(0, vf, false, params_size),
                 texture_entry(1, vf, wgpu::TextureViewDimension::D2Array),
                 texture_entry(2, vf, d2),
@@ -174,14 +172,10 @@ impl Gfx {
                 sampler_entry(5, vf, filtering),
                 storage_entry(6, wgpu::ShaderStages::VERTEX, true),
                 storage_entry(7, wgpu::ShaderStages::VERTEX, true),
-            ],
-        });
+            ]);
         let tv = wgpu::BindingResource::TextureView;
         let sm = wgpu::BindingResource::Sampler;
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("abyss"),
-            layout: &layout,
-            entries: &entries(&[
+        let group = engine::gpu::post::bind(&gpu.device, "abyss", &layout, &[
                 params_buf.as_entire_binding(),
                 tv(&site_view),
                 tv(&world_view),
@@ -190,8 +184,7 @@ impl Gfx {
                 sm(&wrap),
                 swarm_buf.as_entire_binding(),
                 float_buf.as_entire_binding(),
-            ]),
-        });
+            ]);
         let pl = gpu.layout("abyss", &[&layout]);
         let shaders = shaders();
         let module = |main: &str| shaders.module(gpu, main);
@@ -222,18 +215,11 @@ impl Gfx {
         let hud_pipe = mk("hud", &hud, "vs_full", "fs_hud", premul, over);
 
         // ---- the swarm
-        let sim_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("sim"),
-            entries: &[
+        let sim_layout = engine::gpu::post::layout(&gpu.device, "sim", &[
                 storage_entry(0, wgpu::ShaderStages::COMPUTE, false),
                 uniform_entry(1, wgpu::ShaderStages::COMPUTE, false, sim_size),
-            ],
-        });
-        let sim_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("sim"),
-            layout: &sim_layout,
-            entries: &entries(&[swarm_buf.as_entire_binding(), sim_buf.as_entire_binding()]),
-        });
+            ]);
+        let sim_group = engine::gpu::post::bind(&gpu.device, "sim", &sim_layout, &[swarm_buf.as_entire_binding(), sim_buf.as_entire_binding()]);
         let sim_module = shaders.module(gpu, "sim");
         let sim_pipe = gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("sim"),

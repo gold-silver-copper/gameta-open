@@ -177,29 +177,24 @@ impl Stage {
         let uniform = [uniform_buffer(gpu, "dub", size), uniform_buffer(gpu, "dub", size), uniform_buffer(gpu, "dub", size)];
         let au = uniform_buffer(gpu, "dub audio", AU_FLOATS * 4);
         let comp_buf = uniform_buffer(gpu, "dub comp", std::mem::size_of::<Comp>());
-        let text = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("dub text"),
-            size: (tty::WORDS * 4) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let text = gpu::post::storage_buffer(
+            &gpu.device,
+            "dub text",
+            (tty::WORDS * 4) as u64,
+            wgpu::BufferUsages::COPY_DST,
+        );
         let [u0, _, _] = &uniform;
-        let march_bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("dub march"),
-            layout: &march_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: u0.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: text.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 5, resource: au.as_entire_binding() },
+        let march_bind = gpu::post::bind_at(
+            &gpu.device,
+            "dub march",
+            &march_layout,
+            &[
+                (0, u0.as_entire_binding()),
+                (1, text.as_entire_binding()),
+                (5, au.as_entire_binding()),
             ],
-        });
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            address_mode_u: wgpu::AddressMode::ClampToEdge,
-            address_mode_v: wgpu::AddressMode::ClampToEdge,
-            ..Default::default()
-        });
+        );
+        let sampler = gpu::post::sampler_linear(&gpu.device, "dub");
         let dummy = gpu::texture(&gpu.device, "dub dummy", [1, 1], 1, HDR, wgpu::TextureUsages::TEXTURE_BINDING);
         Stage {
             march,
@@ -233,32 +228,34 @@ impl Stage {
     }
 
     fn post_bind(&self, gpu: &Gpu, uniform: &wgpu::Buffer, hdr: &wgpu::TextureView, glow: &wgpu::TextureView) -> wgpu::BindGroup {
-        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("dub post"),
-            layout: &self.post_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: self.text.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(hdr) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(glow) },
-                wgpu::BindGroupEntry { binding: 5, resource: self.au.as_entire_binding() },
+        gpu::post::bind(
+            &gpu.device,
+            "dub post",
+            &self.post_layout,
+            &[
+                uniform.as_entire_binding(),
+                self.text.as_entire_binding(),
+                wgpu::BindingResource::TextureView(hdr),
+                wgpu::BindingResource::Sampler(&self.sampler),
+                wgpu::BindingResource::TextureView(glow),
+                self.au.as_entire_binding(),
             ],
-        })
+        )
     }
 
     fn comp_bind(&self, gpu: &Gpu, ldr: &wgpu::TextureView, before: &wgpu::TextureView, glow: &wgpu::TextureView) -> wgpu::BindGroup {
-        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("dub comp"),
-            layout: &self.comp_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: self.comp_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(ldr) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(before) },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(glow) },
+        gpu::post::bind(
+            &gpu.device,
+            "dub comp",
+            &self.comp_layout,
+            &[
+                self.comp_buf.as_entire_binding(),
+                wgpu::BindingResource::Sampler(&self.sampler),
+                wgpu::BindingResource::TextureView(ldr),
+                wgpu::BindingResource::TextureView(before),
+                wgpu::BindingResource::TextureView(glow),
             ],
-        })
+        )
     }
 
     fn resize(&mut self, gpu: &Gpu, out: [u32; 2]) {

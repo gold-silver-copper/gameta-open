@@ -259,12 +259,12 @@ impl Chunks {
             data.extend_from_slice(c);
         }
         let make = |label: &str, bytes: &[u8], usage| {
-            let b = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size: bytes.len().max(4) as u64,
-                usage: usage | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
+            let b = gpu::post::buffer(
+                &gpu.device,
+                label,
+                bytes.len().max(4) as u64,
+                usage | wgpu::BufferUsages::COPY_DST,
+            );
             gpu.queue.write_buffer(&b, 0, bytes);
             b
         };

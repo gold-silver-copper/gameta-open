@@ -10,7 +10,7 @@ use bytemuck::{Pod, Zeroable};
 use engine::assets;
 pub use engine::gfx::LogoU;
 use engine::gfx::{
-    Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, linear_sampler,
+    Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, linear_sampler,
     sampler_entry, texture_entry, uniform_entry, view_of,
 };
 use engine::layers::{SkyU, Stars, Terrain, TerrainU};
@@ -173,17 +173,12 @@ impl Gfx {
 
 
         // The globe.
-        let globe_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("globe"),
-                entries: &[
+        let globe_layout = engine::gpu::post::layout(&gpu.device, "globe", &[
                     uniform_entry(0, fs, false, std::mem::size_of::<GlobeU>() as u64),
                     texture_entry(1, fs, d2),
                     texture_entry(2, fs, d2),
                     sampler_entry(3, fs, filt),
-                ],
-            });
+                ]);
         let (elev, esize) = d.elevation;
         let elev = gpu.upload("elevation", *esize, r16, &engine::gfx::halves(elev));
         let day = assets::blue_marble_texture(gpu, 3840)?;
@@ -194,16 +189,12 @@ impl Gfx {
         );
         let ev = view_of(&elev, d2);
         let wrap = linear_sampler(gpu, true);
-        let globe_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("globe"),
-            layout: &globe_layout,
-            entries: &entries(&[
+        let globe_group = engine::gpu::post::bind(&gpu.device, "globe", &globe_layout, &[
                 globe_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&ev),
                 wgpu::BindingResource::TextureView(&day.view),
                 wgpu::BindingResource::Sampler(&wrap),
-            ]),
-        });
+            ]);
         let gl = gpu.layout("globe", &[&globe_layout]);
         let module = shaders.module(gpu, "globe");
         let globe_pipe = gpu.pipeline(PipeDesc {
@@ -213,16 +204,11 @@ impl Gfx {
         });
 
         // The rivers.
-        let line_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("rivers"),
-                entries: &[
+        let line_layout = engine::gpu::post::layout(&gpu.device, "rivers", &[
                     uniform_entry(0, vf, false, std::mem::size_of::<LinesU>() as u64),
                     texture_entry(1, vf, d2),
                     sampler_entry(2, vf, filt),
-                ],
-            });
+                ]);
         let r = d.region;
         let heights = gpu.upload(
             "close-up heights",
@@ -240,15 +226,11 @@ impl Gfx {
                 wgpu::BufferUsages::UNIFORM,
                 std::mem::size_of::<LinesU>() as u64,
             );
-            let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(label),
-                layout: &line_layout,
-                entries: &entries(&[
+            let group = engine::gpu::post::bind(&gpu.device, label, &line_layout, &[
                     buf.as_entire_binding(),
                     wgpu::BindingResource::TextureView(&hv),
                     wgpu::BindingResource::Sampler(&clamp),
-                ]),
-            });
+                ]);
             LinesGpu {
                 segs: seg_buf,
                 count: segs.len() as u32,

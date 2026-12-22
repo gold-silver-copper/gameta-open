@@ -1995,7 +1995,118 @@ fn a_swung_slice_does_not_strike_the_next_drum_early() {
 /// would read on into a snare, no more than one in ten clicks.
 #[test]
 fn a_play_does_not_sound_the_drum_after_its_slice_at_a_join() {
-    use crate::pattern::breakcore::rehearse;
+
+mod join_click {
+    const NEAR_MS: f32 = 3.0;
+    const CLICK_FLOOR: f32 = 0.003;
+    const CLICK_OVER: f64 = 12.0;
+    const STARTS: f64 = 6.0;
+    const START_OVER: f64 = 6.0;
+
+    fn db(power: f64) -> f64 {
+        10.0 * power.max(1e-12).log10()
+    }
+
+    fn level(x: &[f32], from: usize, to: usize) -> f64 {
+        let a = from.min(x.len());
+        let b = to.min(x.len()).max(a);
+        let s = &x[a..b];
+        let p = s.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / s.len().max(1) as f64;
+        db(p)
+    }
+
+    fn quantile(v: &[f64], p: f64) -> f64 {
+        let mut s = v.to_vec();
+        s.sort_by(f64::total_cmp);
+        let i = ((s.len().max(1) - 1) as f64 * p.clamp(0.0, 1.0)).round() as usize;
+        s.get(i).copied().unwrap_or(0.0)
+    }
+
+    fn bend(x: &[f32], i: usize) -> f32 {
+        match (i.checked_sub(1).and_then(|j| x.get(j)), x.get(i), x.get(i + 1)) {
+            (Some(a), Some(b), Some(c)) => (c - 2.0 * b + a).abs(),
+            _ => 0.0,
+        }
+    }
+
+    struct Bent {
+        at: usize,
+        top: f32,
+        after: f64,
+        before: f64,
+    }
+
+    impl Bent {
+        fn starts(&self) -> bool {
+            self.after - self.before >= STARTS
+        }
+        fn sharp(&self) -> f64 {
+            2.0 * db(f64::from(self.top)) - self.after
+        }
+    }
+
+    fn bent(x: &[f32], rate: f32, edge: usize) -> Bent {
+        let ms = |t: f32| ((t * rate / 1000.0) as usize).max(1);
+        let (near, guard, ten) = (ms(NEAR_MS), ms(1.0), ms(10.0));
+        let (mut at, mut top) = (edge, 0.0f32);
+        for i in edge.saturating_sub(near)..=edge + near {
+            let b = bend(x, i);
+            if b > top {
+                (at, top) = (i, b);
+            }
+        }
+        Bent {
+            at,
+            top,
+            after: level(x, at + guard, at + guard + ten),
+            before: level(x, at.saturating_sub(guard + ten), at.saturating_sub(guard)),
+        }
+    }
+
+    pub fn starts(x: &[f32], rate: f32, sixteenth: f64, edges: &[usize]) -> Option<f64> {
+        let far = (2.0 * NEAR_MS * rate / 1000.0) as usize;
+        let mut edges = edges.to_vec();
+        edges.sort_unstable();
+        let own = |f: usize| {
+            let k = edges.partition_point(|e| *e + far < f);
+            edges.get(k).is_some_and(|e| e.abs_diff(f) <= far)
+        };
+        let sharp: Vec<f64> = (0..)
+            .map(|k| (f64::from(k) * sixteenth.max(1.0)).round() as usize)
+            .take_while(|f| *f < x.len())
+            .filter(|f| !own(*f))
+            .map(|f| bent(x, rate, f))
+            .filter(|b| b.top > 0.0 && b.starts())
+            .map(|b| b.sharp())
+            .collect();
+        (sharp.len() >= 8).then(|| quantile(&sharp, 0.95))
+    }
+
+    pub fn click(x: &[f32], rate: f32, edge: usize, own: Option<f64>) -> Option<(usize, f64, f64)> {
+        let ms = |t: f32| ((t * rate / 1000.0) as usize).max(1);
+        let (reach, guard) = (ms(40.0), ms(1.0));
+        let b = bent(x, rate, edge);
+        if b.top < CLICK_FLOOR {
+            return None;
+        }
+        let over = if b.starts() {
+            b.sharp() - own? - START_OVER + CLICK_OVER
+        } else {
+            let mut around: Vec<f32> = (b.at.saturating_sub(reach)..=b.at + reach)
+                .filter(|i| i.abs_diff(b.at) > guard)
+                .map(|i| bend(x, i))
+                .collect();
+            around.sort_by(f32::total_cmp);
+            let most = (around.get(around.len().saturating_sub(1) * 49 / 50))
+                .copied()
+                .unwrap_or(0.0);
+            2.0 * (db(f64::from(b.top)) - db(f64::from(most)))
+        };
+        (over >= CLICK_OVER).then_some((b.at, f64::from(b.top), over))
+    }
+}
+
+    use join_click as rehearse;
     use crate::pattern::lower::{Tapes, lower_seen};
     use crate::pattern::score::{Edit, Mark};
     let (s, deck) = swung_deck("lead break", 24);

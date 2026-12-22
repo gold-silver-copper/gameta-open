@@ -9,7 +9,7 @@ use crate::rushnyk::weave::Pattern;
 use bytemuck::{Pod, Zeroable};
 pub use engine::gfx::LogoU;
 use engine::gfx::{
-    Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, additive, entries,
+    Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, additive,
     texture_entry, uniform_entry, view_of,
 };
 use engine::shader::Shaders;
@@ -220,34 +220,25 @@ impl Gfx {
         let v_tree = view_of(&tex_tree, d2);
         let v_kylym = view_of(&tex_kylym, d2);
 
-        let cloth_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("cloth"),
-                entries: &[
+        let cloth_layout = engine::gpu::post::layout(&gpu.device, "cloth", &[
                     uniform_entry(0, fs, false, std::mem::size_of::<RushnykU>() as u64),
                     texture_entry(1, fs, d2),
                     texture_entry(2, fs, d2a),
                     texture_entry(3, fs, d2),
                     texture_entry(4, fs, d2),
-                ],
-            });
+                ]);
         let cloth_buf = gpu.empty(
             "cloth_u",
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<RushnykU>() as u64,
         );
-        let cloth_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("cloth"),
-            layout: &cloth_layout,
-            entries: &entries(&[
+        let cloth_group = engine::gpu::post::bind(&gpu.device, "cloth", &cloth_layout, &[
                 cloth_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&v_kryvulka),
                 wgpu::BindingResource::TextureView(&v_wall),
                 wgpu::BindingResource::TextureView(&v_tree),
                 wgpu::BindingResource::TextureView(&v_kylym),
-            ]),
-        });
+            ]);
         let cloth_pl = gpu.layout("cloth", &[&cloth_layout]);
         let cloth_mod = shaders.module(gpu, "cloth");
         let cloth_pipe = gpu.pipeline(PipeDesc::scene(
@@ -259,27 +250,18 @@ impl Gfx {
             "fs_cloth",
         ));
 
-        let motes_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("motes"),
-                entries: &[uniform_entry(
+        let motes_layout = engine::gpu::post::layout(&gpu.device, "motes", &[uniform_entry(
                     0,
                     vf,
                     false,
                     std::mem::size_of::<MotesU>() as u64,
-                )],
-            });
+                )]);
         let motes_buf = gpu.empty(
             "motes_u",
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<MotesU>() as u64,
         );
-        let motes_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("motes"),
-            layout: &motes_layout,
-            entries: &entries(&[motes_buf.as_entire_binding()]),
-        });
+        let motes_group = engine::gpu::post::bind(&gpu.device, "motes", &motes_layout, &[motes_buf.as_entire_binding()]);
         let motes_pl = gpu.layout("motes", &[&motes_layout]);
         let motes_mod = shaders.module(gpu, "motes");
         let motes_pipe = gpu.pipeline(PipeDesc {

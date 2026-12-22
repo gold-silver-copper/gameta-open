@@ -1,6 +1,6 @@
 //! Shared GPU bind-group and `engine::gfx::Frame` helpers across demos.
 
-use engine::gfx::{self, Gpu};
+use engine::gfx::Gpu;
 
 /// Implement [`engine::gfx::Frame`] for a frame struct with `stage`, `post`, and `glyphs` fields.
 #[macro_export]
@@ -27,16 +27,7 @@ pub fn bind_group(
     layout_entries: &[wgpu::BindGroupLayoutEntry],
     resources: &[wgpu::BindingResource<'_>],
 ) -> (wgpu::BindGroupLayout, wgpu::BindGroup) {
-    let layout = gpu
-        .device
-        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some(label),
-            entries: layout_entries,
-        });
-    let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(label),
-        layout: &layout,
-        entries: &gfx::entries(resources),
-    });
+    let layout = engine::gpu::post::layout(&gpu.device, label, layout_entries);
+    let group = engine::gpu::post::bind(&gpu.device, label, &layout, resources);
     (layout, group)
 }

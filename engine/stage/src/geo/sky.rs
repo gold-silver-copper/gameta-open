@@ -5,7 +5,7 @@
 //! set, dimmed by daylight where a local camera is.
 
 use super::{GeoGpu, GeoLayer, Prepare, depth};
-use crate::gfx::{Gpu, PipeDesc, entries, uniform_entry};
+use crate::gfx::{Gpu, PipeDesc};
 use bytemuck::{Pod, Zeroable};
 use glam::{DMat3, DMat4, DVec3};
 use std::any::Any;
@@ -186,20 +186,7 @@ fn group(
     label: &str,
     size: u64,
 ) -> (wgpu::BindGroupLayout, wgpu::Buffer, wgpu::BindGroup) {
-    let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
-    let layout = gpu
-        .device
-        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some(label),
-            entries: &[uniform_entry(0, vf, false, size)],
-        });
-    let buf = gpu.empty(label, wgpu::BufferUsages::UNIFORM, size);
-    let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(label),
-        layout: &layout,
-        entries: &entries(&[buf.as_entire_binding()]),
-    });
-    (layout, buf, group)
+    super::uniform_bind(gpu, label, size)
 }
 
 const ATTRS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];

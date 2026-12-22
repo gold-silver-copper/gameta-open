@@ -350,12 +350,11 @@ impl Renderer {
         } else {
             MSAA
         };
-        let frame_buf = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("frame"),
-            size: std::mem::size_of::<FrameUniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let frame_buf = gpu::post::uniform_buffer(
+            &device,
+            "frame",
+            std::mem::size_of::<FrameUniform>() as u64,
+        );
         let all = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let frame_bgl = gpu::post::layout(&device, "frame", &[
                 uniform_entry(0, all),
@@ -401,33 +400,15 @@ impl Renderer {
         let bufs: Vec<wgpu::Buffer> = SPLITS
             .iter()
             .map(|_| {
-                device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("cascade"),
-                    contents: bytemuck::bytes_of(&CascadeUniform::zeroed()),
-                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                })
+                gpu::post::uniform_init(&device, "cascade", bytemuck::bytes_of(&CascadeUniform::zeroed()))
             })
             .collect();
         let bgs = bufs
             .iter()
-            .map(|buf| {
-                device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("cascade"),
-                    layout: &cascade_bgl,
-                    entries: &[wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: buf.as_entire_binding(),
-                    }],
-                })
-            })
+            .map(|buf| gpu::post::bind(&device, "cascade", &cascade_bgl, &[buf.as_entire_binding()]))
             .collect();
-        let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("shadow"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            compare: Some(wgpu::CompareFunction::LessEqual),
-            ..Default::default()
-        });
+        let shadow_sampler =
+            gpu::post::sampler_compare(&device, "shadow", wgpu::CompareFunction::LessEqual);
         let light = Light::of(&sun);
         let sky_table = device.create_texture_with_data(
             &queue,
@@ -449,38 +430,19 @@ impl Renderer {
             bytemuck::cast_slice(&light.air.table),
         );
         let sky_view = sky_table.create_view(&Default::default());
-        let sky_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("sky"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let frame_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("frame"),
-            layout: &frame_bgl,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: frame_buf.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&shadow_all),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&shadow_sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&sky_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(&sky_sampler),
-                },
+        let sky_sampler = gpu::post::sampler_linear(&device, "sky");
+        let frame_bg = gpu::post::bind(
+            &device,
+            "frame",
+            &frame_bgl,
+            &[
+                frame_buf.as_entire_binding(),
+                wgpu::BindingResource::TextureView(&shadow_all),
+                wgpu::BindingResource::Sampler(&shadow_sampler),
+                wgpu::BindingResource::TextureView(&sky_view),
+                wgpu::BindingResource::Sampler(&sky_sampler),
             ],
-        });
+        );
 
         let kit = Kit {
             device: &device,

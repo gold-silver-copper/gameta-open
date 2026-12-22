@@ -96,17 +96,9 @@ impl Game for Dub {
         let module = gpu::wgsl::module(&gpu.device, "dubstep", &[SHADER]);
         let layout = gpu::post::layout(&gpu.device, "dubstep", &[gpu::post::uniform(0)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "dubstep", &layout, &module, "fs", surface.format().into());
-        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("dubstep"),
-            size: std::mem::size_of::<Uniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("dubstep"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
-        });
+        let buffer =
+            gpu::post::uniform_buffer(&gpu.device, "dubstep", std::mem::size_of::<Uniform>() as u64);
+        let bind = gpu::post::bind(&gpu.device, "dubstep", &layout, &[buffer.as_entire_binding()]);
         let painter = Painter::new(&gpu.device, surface.format());
         let stage = stage::Stage::new(&gpu, surface.format());
         self.gfx = Some(Gfx { gpu, surface, pipeline, buffer, bind, painter, stage });

@@ -237,12 +237,7 @@ impl Renderer {
         let depth_layout = gpu::post::layout(device, "depth", &[gpu::post::depth(0)]);
         let frame_buf = gpu::post::uniform_buffer(device, "frame", size_of::<FrameU>() as u64);
         // Texels are sharp squares; far away a smaller copy is used whole.
-        let nearest = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("nearest"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            ..Default::default()
-        });
+        let nearest = gpu::post::sampler_repeat_nearest(device, "nearest");
         let frame_bound = [
             frame_buf.as_entire_binding(),
             wgpu::BindingResource::TextureView(&pixel::upload(gpu)),

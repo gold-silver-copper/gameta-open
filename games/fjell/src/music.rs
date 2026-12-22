@@ -12,7 +12,7 @@
 //! fall through the air, an avalanche) is heard at once as a crash of the
 //! kit; the band then fills toward it.
 
-use compose::door::{Hit, Music, Param, When, chair};
+use compose::door::{Music, Param, When, chair};
 use synth::play::Out;
 
 /// How gradually the music follows the run: the bars a parameter takes
@@ -35,11 +35,9 @@ const ALARM: [&str; 3] = ["crash", "war drum", "kettle drum"];
 /// bass and the drums below ordinary fast skiing (the middle), the lead
 /// above it.
 pub fn band() -> compose::door::Band {
-    let mut band = compose::door::Band::of(&compose::door::BLACK_METAL);
-    if let Some(pad) = compose::door::DUNGEON_SYNTH.players.get(chair::PAD) {
-        band = band.with(chair::PAD, *pad);
-    }
-    band.joining(chair::BASS, 0.3)
+    compose::door::Band::of(&compose::door::BLACK_METAL)
+        .borrow(&compose::door::DUNGEON_SYNTH, &[chair::PAD])
+        .joining(chair::BASS, 0.3)
         .joining(chair::DRUMS, 0.4)
         .joining(chair::LEAD, 0.6)
 }
@@ -77,13 +75,7 @@ impl Band {
     /// own tests, which listen to nothing.
     #[cfg(test)]
     pub fn of_chairs(out: &Out, seed: u32, chairs: &[usize]) -> Band {
-        let mut few = band();
-        for (chair, seat) in few.players.iter_mut().enumerate() {
-            if !chairs.contains(&chair) {
-                *seat = compose::door::Player::silent("nobody", seat.strikes);
-            }
-        }
-        Band::of(out, &few, seed)
+        Band::of(out, &band().only_chairs(chairs), seed)
     }
 
     fn of(out: &Out, band: &compose::door::Band, seed: u32) -> Band {
@@ -118,16 +110,7 @@ impl Band {
         self.music.set(Param::Intensity, self.intensity.max(danger));
         if danger >= 0.5 && !self.alarmed {
             self.alarmed = true;
-            let kit = self.music.voice(chair::DRUMS);
-            let drum = kit.and_then(|kit| ALARM.iter().find_map(|name| kit.drum(name)));
-            if let Some(drum) = drum {
-                let crash = Hit {
-                    loud: danger,
-                    drum,
-                    ..Hit::default()
-                };
-                self.music.hit(chair::DRUMS, crash, When::Now);
-            }
+            self.music.hit_drum(chair::DRUMS, &ALARM, danger, When::Now);
         } else if danger < 0.25 {
             self.alarmed = false;
         }
@@ -143,9 +126,7 @@ impl Band {
 
     /// The section of the song heard now.
     pub fn section(&self) -> String {
-        let at = self.music.beat().section;
-        let form = &self.music.song().sections;
-        form.get(at).map_or(String::new(), |s| s.name.to_string())
+        self.music.section_name().to_string()
     }
 
     /// The tempo the music is played at now, beats a minute.

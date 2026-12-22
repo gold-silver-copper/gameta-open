@@ -74,13 +74,13 @@ fn open(kind: &Kind, gpu: &Gpu, format: wgpu::TextureFormat, size: [u32; 2]) -> 
         .ok_or("no place to stand near where this world starts")?;
     let origin = (spawn.at / 256.0).round() * 256.0;
     let home = (spawn.at - origin).as_vec3();
-    let mut renderer = Renderer::new(gpu, format, size);
-    renderer.shape = Shape {
+    let shape = Shape {
         cut: [0.0, 0.0, 1.0, home.z + kind.wall],
         top: home.y + kind.water + kind.top,
         breach: [home.x + kind.breach[0], kind.breach[1], kind.breach[2], kind.breach[3]],
     };
-    renderer.seen = Some(Arc::new(WorldView::new(&map, origin, Table::NEAR)?));
+    let mut renderer = Renderer::new(gpu, format, size, shape);
+    renderer.set_seen(Arc::new(WorldView::new(&map, origin, Table::NEAR)?));
     // The chunks of the wall's face the camera sees.
     let mut seen_keys = std::collections::HashSet::new();
     let mut keys = Vec::new();
@@ -114,7 +114,7 @@ fn open(kind: &Kind, gpu: &Gpu, format: wgpu::TextureFormat, size: [u32; 2]) -> 
     let region = map.region_at(spawn.at);
     let mut light = WorldLight::of(&region.look());
     (kind.light)(&mut light);
-    renderer.light = Some(light);
+    renderer.set_light(light);
     Ok(World {
         renderer,
         home,
@@ -163,7 +163,7 @@ impl crate::stage::Scene for Scene {
         fx[8][1] += w.home.z;
         fx[12][0] += w.home.x;
         fx[12][1] += w.home.z;
-        if let Some(l) = w.renderer.light {
+        if let Some(l) = w.renderer.light() {
             fx[4] = l.haze.extend(fx[4][3]).to_array();
         }
         w.renderer.fx = fx;

@@ -9,7 +9,7 @@ use crate::ephemeris::data::Data;
 use crate::ephemeris::sky;
 use bytemuck::{Pod, Zeroable};
 use engine::gfx::{
-    Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, dynamic_binding, entries, linear_sampler,
+    Glyph, Gpu, PipeDesc, PostU, Scene, Stage, Views, additive, dynamic_binding, linear_sampler,
     sampler_entry, storage_entry, texture_entry, uniform_entry,
 };
 use engine::layers::{Globe, GlobeU};
@@ -234,9 +234,7 @@ impl Gfx {
         let sphere_buf = gpu.empty("spheres", storage, (MAX_SPHERES * 64) as u64);
         let look_buf = gpu.empty("looks", wgpu::BufferUsages::UNIFORM, LOOK_STRIDE * MAX_VIEWS as u64);
         let lin = linear_sampler(gpu, true);
-        let scene_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("ephemeris"),
-            entries: &[
+        let scene_layout = engine::gpu::post::layout(device, "ephemeris", &[
                 uniform_entry(0, fv, true, look_size),
                 texture_entry(1, fv, d2),
                 sampler_entry(2, fv, wgpu::SamplerBindingType::Filtering),
@@ -247,13 +245,9 @@ impl Gfx {
                 storage_entry(7, fv, true),
                 texture_entry(8, fv, d2),
                 texture_entry(9, fv, d2),
-            ],
-        });
+            ]);
         let tv = wgpu::BindingResource::TextureView;
-        let scene_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("ephemeris"),
-            layout: &scene_layout,
-            entries: &entries(&[
+        let scene_bg = engine::gpu::post::bind(device, "ephemeris", &scene_layout, &[
                 dynamic_binding(&look_buf, look_size),
                 tv(&milky),
                 wgpu::BindingResource::Sampler(&lin),
@@ -264,8 +258,7 @@ impl Gfx {
                 sphere_buf.as_entire_binding(),
                 tv(&jupiter),
                 tv(&cmb),
-            ]),
-        });
+            ]);
         let layout = gpu.layout("ephemeris", &[&scene_layout]);
         let lib = shaders();
         let modules = ["sky", "stars", "lines", "spheres", "hole", "galaxy", "logo"].map(|m| (m, lib.module(gpu, m)));

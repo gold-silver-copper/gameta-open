@@ -10,22 +10,8 @@ use crate::song::{
 };
 
 const RATE: u32 = 48_000;
-/// Frames in one beat at 120 bpm.
-const BEAT: i64 = 24_000;
 
-fn map() -> TempoMap {
-    TempoMap::anchored(
-        RATE,
-        (Beat::ZERO, SongFrame(0)),
-        &[(Beat::ZERO, Tempo::hold(120_000).unwrap())],
-    )
-    .unwrap()
-}
-
-/// `n` frames as beats.
-fn frames(n: i64) -> Beat {
-    Beat::ratio(n, BEAT as u32).unwrap()
-}
+use crate::test_support::{frames, map, rms};
 
 /// Noise on two outputs, a function of the engine frame alone (so a part
 /// driven directly can be given the same).
@@ -494,11 +480,6 @@ fn a_gate_chopped_by_a_step_curve_closes_and_opens_on_its_frames() {
 fn bass_at(f: usize) -> f32 {
     let inc = 55.0f32 / 48_000.0;
     0.5 * (std::f32::consts::TAU * inc * f as f32).sin()
-}
-
-/// RMS of `x`.
-fn rms(x: &[f32]) -> f32 {
-    (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
 }
 
 /// The band renders finite; its bass (channel 1, ducked by the kick's onsets,

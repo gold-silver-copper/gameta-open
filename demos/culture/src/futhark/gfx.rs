@@ -69,16 +69,11 @@ pub struct Tracer {
 }
 impl Tracer {
     pub fn new(gpu: &Gpu) -> Result<Self, String> {
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("stones"),
-                entries: &[
+        let layout = engine::gpu::post::layout(&gpu.device, "stones", &[
                     gfx::uniform_entry(0, ShaderStages::FRAGMENT, false, 32),
                     gfx::storage_entry(1, ShaderStages::FRAGMENT, true),
                     gfx::texture_entry(2, ShaderStages::FRAGMENT, D2),
-                ],
-            });
+                ]);
         let lo = gpu.layout("stones", &[&layout]);
         let s = shaders();
         let module = |name: &str| s.wgsl(name).map(|src| gpu.module(name, &src));
@@ -119,15 +114,11 @@ impl Tracer {
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         );
         let view = tex.create_view(&Default::default());
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("history"),
-            layout: &self.layout,
-            entries: &gfx::entries(&[
+        let group = engine::gpu::post::bind(&gpu.device, "history", &self.layout, &[
                 self.params.as_entire_binding(),
                 self.row.as_entire_binding(),
                 Binding(&view),
-            ]),
-        });
+            ]);
         Surface { view, group }
     }
 }

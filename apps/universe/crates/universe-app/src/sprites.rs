@@ -321,12 +321,12 @@ impl Renderer {
         }
         let need = self.bytes.len() as u64;
         if self.buffer.as_ref().is_none_or(|b| b.size() < need) {
-            self.buffer = Some(gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("atlas stage"),
-                size: need.next_power_of_two().max(1 << 16),
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }));
+            self.buffer = Some(gpu::post::buffer(
+                &gpu.device,
+                "atlas stage",
+                need.next_power_of_two().max(1 << 16),
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            ));
         }
         if let Some(buffer) = &self.buffer {
             gpu.queue.write_buffer(buffer, 0, &self.bytes);

@@ -72,7 +72,8 @@ fn fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         } else {
             q = p + n * cell * 0.6 * f32(phase - 4);
         }
-        let w = world_at(q, cell);
+        var w = world_at(q, cell);
+        if HAS_CLIP { w.s.d = max(w.s.d, clip_sdf(q)); }
         if phase == 0 {
             // In the Chasm even a very wide pixel mustn't turn the
             // guaranteed clearance between two galleries into a hit.

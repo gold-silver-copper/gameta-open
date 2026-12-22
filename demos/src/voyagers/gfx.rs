@@ -7,7 +7,7 @@
 use bytemuck::{Pod, Zeroable};
 pub use engine::gfx::LogoU;
 use engine::gfx::{
-    Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, linear_sampler,
+    Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, linear_sampler,
     sampler_entry, storage_entry, texture_entry, uniform_entry,
 };
 use engine::layers::{Globe, GlobeU, SkyU, Stars};
@@ -245,15 +245,10 @@ impl Gfx {
         let reversed = Some((false, wgpu::CompareFunction::GreaterEqual));
 
         // Tracks.
-        let trail_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("trails"),
-                entries: &[
+        let trail_layout = engine::gpu::post::layout(&gpu.device, "trails", &[
                     uniform_entry(0, vf, false, std::mem::size_of::<TrailU>() as u64),
                     storage_entry(1, vf, true),
-                ],
-            });
+                ]);
         let trails = groups
             .iter()
             .map(|pts| {
@@ -268,11 +263,7 @@ impl Gfx {
                     bytemuck::cast_slice(pts),
                     64,
                 );
-                let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("trail"),
-                    layout: &trail_layout,
-                    entries: &entries(&[buf.as_entire_binding(), points.as_entire_binding()]),
-                });
+                let group = engine::gpu::post::bind(&gpu.device, "trail", &trail_layout, &[buf.as_entire_binding(), points.as_entire_binding()]);
                 TrailGpu {
                     buf,
                     group,
@@ -289,22 +280,13 @@ impl Gfx {
         });
 
         // Points of light.
-        let sprite_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("sprites"),
-                entries: &[storage_entry(0, vf, true)],
-            });
+        let sprite_layout = engine::gpu::post::layout(&gpu.device, "sprites", &[storage_entry(0, vf, true)]);
         let sprite_buf = gpu.empty(
             "sprites",
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             (std::mem::size_of::<Sprite>() * MAX_SPRITES) as u64,
         );
-        let sprite_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("sprites"),
-            layout: &sprite_layout,
-            entries: &entries(&[sprite_buf.as_entire_binding()]),
-        });
+        let sprite_group = engine::gpu::post::bind(&gpu.device, "sprites", &sprite_layout, &[sprite_buf.as_entire_binding()]);
         let sl = gpu.layout("sprites", &[&sprite_layout]);
         let module = shaders.module(gpu, "sprites");
         let sprite_pipe = gpu.pipeline(PipeDesc {
@@ -315,17 +297,12 @@ impl Gfx {
 
         // Moons and planets.
         let d2 = wgpu::TextureViewDimension::D2;
-        let body_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("bodies"),
-                entries: &[
+        let body_layout = engine::gpu::post::layout(&gpu.device, "bodies", &[
                     storage_entry(0, vf, true),
                     texture_entry(1, fs, d2),
                     texture_entry(2, fs, d2),
                     sampler_entry(3, fs, wgpu::SamplerBindingType::Filtering),
-                ],
-            });
+                ]);
         let body_buf = gpu.empty(
             "bodies",
             wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
@@ -339,16 +316,12 @@ impl Gfx {
             jupiter.create_view(&Default::default()),
         );
         let sampler = linear_sampler(gpu, true);
-        let body_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("bodies"),
-            layout: &body_layout,
-            entries: &entries(&[
+        let body_group = engine::gpu::post::bind(&gpu.device, "bodies", &body_layout, &[
                 body_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&mv),
                 wgpu::BindingResource::TextureView(&jv),
                 wgpu::BindingResource::Sampler(&sampler),
-            ]),
-        });
+            ]);
         let bl = gpu.layout("bodies", &[&body_layout]);
         let module = shaders.module(gpu, "bodies");
         let body_pipe = gpu.pipeline(PipeDesc {

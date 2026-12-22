@@ -302,16 +302,17 @@ fn grade_binds(
     held: &wgpu::TextureView,
 ) -> (wgpu::BindGroup, wgpu::BindGroup) {
     let make = |a: &wgpu::TextureView, b: &wgpu::TextureView| {
-        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("grade"),
+        gpu::post::bind(
+            &gpu.device,
+            "grade",
             layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(a) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(sampler) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(b) },
+            &[
+                buffer.as_entire_binding(),
+                wgpu::BindingResource::TextureView(a),
+                wgpu::BindingResource::Sampler(sampler),
+                wgpu::BindingResource::TextureView(b),
             ],
-        })
+        )
     };
     (make(picture, held), make(held, picture))
 }
@@ -323,17 +324,9 @@ impl Game for Show {
         let module = gpu::wgsl::module(&gpu.device, "grade", &[GRADE]);
         let layout = gpu::post::layout(&gpu.device, "grade", &[gpu::post::uniform(0), gpu::post::picture(1, true), gpu::post::sampler(2), gpu::post::picture(3, true)]);
         let pipeline = gpu::post::pipeline(&gpu.device, "grade", &layout, &module, "fs", surface.format().into());
-        let sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("grade"),
-            size: std::mem::size_of::<Grade>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let sampler = gpu::post::sampler_linear(&gpu.device, "grade");
+        let buffer =
+            gpu::post::uniform_buffer(&gpu.device, "grade", std::mem::size_of::<Grade>() as u64);
         let painter = Painter::new(&gpu.device, surface.format());
         let picture = picture(&gpu, size);
         let held = self::picture(&gpu, size);

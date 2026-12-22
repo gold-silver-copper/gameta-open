@@ -23,29 +23,55 @@ pub fn shader() -> String {
         include_str!("march.wgsl")
     )
 }
+const NO_CLIP: &str = "const HAS_CLIP: bool = false;\nfn clip_sdf(p: vec3<f32>) -> f32 { return -1.0; }\n";
+
+fn clip_prefix(clip: Option<&str>) -> String {
+    match clip {
+        Some(src) => format!("const HAS_CLIP: bool = true;\n{src}\n"),
+        None => NO_CLIP.to_string(),
+    }
+}
+
 /// A single field on a dedicated ride; the whole library in a mixed atlas.
-fn world_shader(kit: Option<BiomeKit>) -> String {
+fn world_shader_with(kit: Option<BiomeKit>, clip: Option<&str>) -> String {
     use world_gen::explore::gpu::{Fields, library};
     format!(
-        "const PLANETS: bool = {};\nconst ISLAND_AIR: bool = {};\n{}{}{}{}",
+        "const PLANETS: bool = {};\nconst ISLAND_AIR: bool = {};\n{}{}{}{}{}",
         kit == Some(BiomeKit::Planets),
         kit.is_some_and(BiomeKit::is_archipelago),
         depth_const(),
+        clip_prefix(clip),
         include_str!("air.wgsl"),
         include_str!("world.wgsl"),
         library(kit.map_or(Fields::All, Fields::Only))
     )
 }
 
-/// The chunks' shader: the same camera, air and light, then the triangles.
-pub fn chunk_shader() -> String {
+#[cfg(test)]
+fn world_shader(kit: Option<BiomeKit>) -> String {
+    world_shader_with(kit, None)
+}
+
+/// Full-atlas world march shader with a custom `clip_sdf(p)` cut.
+pub fn world_shader_clipped(clip: &str) -> String {
+    world_shader_with(None, Some(clip))
+}
+
+/// The chunks' shader with an optional custom `clip_sdf(p)` cut.
+pub fn chunk_shader_clipped(clip: Option<&str>) -> String {
     format!(
-        "{}const NEAR: f32 = {:?};\n{}{}",
+        "{}{}\nconst NEAR: f32 = {:?};\n{}{}",
         depth_const(),
+        clip_prefix(clip),
         crate::chunkpass::NEAR,
         include_str!("air.wgsl"),
         include_str!("chunks.wgsl")
     )
+}
+
+/// The chunks' shader: the same camera, air and light, then the triangles.
+pub fn chunk_shader() -> String {
+    chunk_shader_clipped(None)
 }
 const POST: &str = include_str!("post.wgsl");
 /// The temporal resolve, with the march's depth scale.
@@ -58,7 +84,7 @@ fn resolve_shader() -> String {
 /// scale it had when the picture counted in units, so the sky's distance
 /// (the fog's end and a fifth, up to about 2,600 m) stays in range at the
 /// same precision it had.
-const DEPTH: f32 = 0.05 / crate::body::U2M;
+pub const DEPTH: f32 = 0.05 / crate::body::U2M;
 
 /// The sky is this far past the fog's end.
 const FAR: f32 = 1.2;
@@ -166,10 +192,11 @@ fn shadow_due(frame: u32, drawn_from: Option<glam::DVec3>, origin: glam::DVec3) 
 fn world_passes<'a>(
     world: &'a mut Option<work::Later<WorldPass>>,
     gpu: &Gpu,
+    clip: Option<String>,
 ) -> &'a mut work::Later<WorldPass> {
     world.get_or_insert_with(|| {
         let device = gpu.device.clone();
-        work::Later::new("world passes", move || WorldPass::new(&device))
+        work::Later::new("world passes", move || WorldPass::new(&device, clip))
     })
 }
 
@@ -386,6 +413,7 @@ struct WorldU {
 /// plus a lazy full-atlas fallback), the chunks, and the buffers of the
 /// view last seen.
 struct WorldPass {
+    clip: Option<String>,
     marches: std::collections::HashMap<Option<BiomeKit>, wgpu::RenderPipeline>,
     /// Whether the sun's map is drawn this frame, the view it was last
     /// drawn from, and the origin that view counts from.
@@ -420,7 +448,7 @@ struct Held {
 }
 
 impl WorldPass {
-    fn new(device: &wgpu::Device) -> WorldPass {
+    fn new(device: &wgpu::Device, clip: Option<String>) -> WorldPass {
         let storage = |binding| wgpu::BindGroupLayoutEntry {
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Storage { read_only: true },
@@ -441,7 +469,7 @@ impl WorldPass {
             &cam_bgl,
             &[ubuf.as_entire_binding()],
         );
-        let chunks = crate::chunkpass::Chunks::new(device, &cam_bgl, &chunk_shader(), HDR);
+        let chunks = crate::chunkpass::Chunks::new(device, &cam_bgl, &chunk_shader_clipped(clip.as_deref()), HDR);
         let sky = crate::skypass::SkyPass::new(
             device,
             &cam_bgl,
@@ -454,6 +482,7 @@ impl WorldPass {
             HDR,
         );
         WorldPass {
+            clip,
             shadow_now: true,
             shadow_view: None,
             shadow_from: None,
@@ -474,7 +503,7 @@ impl WorldPass {
     fn prepare_march(&mut self, device: &wgpu::Device, kit: Option<BiomeKit>) {
         self.marches.entry(kit).or_insert_with(|| {
             let label = kit.map_or("fractal surf world march", |k| k.def().name);
-            let module = gpu::wgsl::module(device, label, &[&world_shader(kit)]);
+            let module = gpu::wgsl::module(device, label, &[&world_shader_with(kit, self.clip.as_deref())]);
             fullscreen(
                 device,
                 label,
@@ -506,14 +535,12 @@ impl WorldPass {
             }
         }
         let make = |label: &str, words: &[u32], usage| {
-            let b = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(label),
-                size: (words.len() * 4) as u64,
-                usage: usage | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            gpu.queue.write_buffer(&b, 0, bytemuck::cast_slice(words));
-            b
+            gpu::post::buffer_init(
+                &gpu.device,
+                label,
+                bytemuck::cast_slice(words),
+                usage | wgpu::BufferUsages::COPY_DST,
+            )
         };
         let (st, un) = (wgpu::BufferUsages::STORAGE, wgpu::BufferUsages::UNIFORM);
         let uniform = make("world", &view.uniform, un);
@@ -646,6 +673,8 @@ pub struct Renderer {
     blit_ubuf: wgpu::Buffer,
     encoded: bool,
     sampler: wgpu::Sampler,
+    /// Optional WGSL `clip_sdf(p)` snippet for scenes that cut the world.
+    clip: Option<String>,
     /// The world's passes, made on a thread of their own the first time
     /// they are wanted (their shaders take seconds the first time a machine
     /// sees them; the menu goes on drawing meanwhile).
@@ -797,9 +826,15 @@ impl Renderer {
         }
     }
 
+    /// Install a custom WGSL `clip_sdf(p)` cut before building world passes.
+    pub fn set_clip(&mut self, clip: String) {
+        self.clip = Some(clip);
+        self.world = None;
+    }
+
     /// The world's passes, begun on their thread if they are not yet.
     fn world_passes(&mut self, gpu: &Gpu) -> &mut work::Later<WorldPass> {
-        world_passes(&mut self.world, gpu)
+        world_passes(&mut self.world, gpu, self.clip.clone())
     }
 
     /// Whether the world's passes are made (never waits).
@@ -890,6 +925,7 @@ impl Renderer {
             blit_ubuf,
             encoded: !format.is_srgb(),
             sampler,
+            clip: None,
             world: None,
             seen: None,
             creatures: None,
@@ -1035,6 +1071,28 @@ impl Renderer {
         target: &wgpu::TextureView,
         v: &View,
     ) {
+        self.draw_inner(gpu, encoder, Some(target), v);
+    }
+
+    /// Draw the world into its internal HDR scene texture (with `t * DEPTH`
+    /// in alpha) and return that view so a caller can run its own finish pass.
+    pub fn draw_scene(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        v: &View,
+    ) -> Option<&wgpu::TextureView> {
+        self.draw_inner(gpu, encoder, None, v);
+        self.targets.as_ref().map(|t| &t.scene)
+    }
+
+    fn draw_inner(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        target: Option<&wgpu::TextureView>,
+        v: &View,
+    ) {
         // Set the picture size before asking for this frame's ray budget.
         let backdrop = self.seen.is_some() && (!self.far || (self.open_sky && self.near));
         if self.seen.is_some() {
@@ -1111,7 +1169,7 @@ impl Renderer {
         if let Some(seen) = self.seen.clone() {
             // (A world seen has its passes: the game waits for them, and a
             // picture of a world wants them.)
-            let Some(world) = world_passes(&mut self.world, gpu).wait() else {
+            let Some(world) = world_passes(&mut self.world, gpu, self.clip.clone()).wait() else {
                 return;
             };
             world.see(gpu, &seen);
@@ -1467,7 +1525,7 @@ impl Renderer {
         } else {
             t.post.get(new)
         };
-        if let Some(bind) = finish {
+        if let (Some(target), Some(bind)) = (target, finish) {
             let mut p = pass(encoder, &mut self.clock, "finish", target, BLACK, None);
             p.set_pipeline(&self.blit);
             p.set_bind_group(0, bind, &[]);
@@ -2546,7 +2604,7 @@ mod tests {
             return Ok(());
         };
         let device = &gpu.device;
-        let mut pass = super::WorldPass::new(device);
+        let mut pass = super::WorldPass::new(device, None);
         let kit = Some(BiomeKit::Planets);
         let map = WorldMap::chosen(43, Chosen { kit, grow: None });
         let view = std::sync::Arc::new(View::new(&map, DVec3::ZERO, Table::NEAR)?);
@@ -2661,14 +2719,12 @@ mod tests {
             return Ok(None);
         };
         let device = &gpu.device;
-        let mut pass = super::WorldPass::new(device);
-        let camera = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: None,
-            entries: &[gpu::post::uniform_in(
-                0,
-                wgpu::ShaderStages::VERTEX_FRAGMENT,
-            )],
-        });
+        let mut pass = super::WorldPass::new(device, None);
+        let camera = gpu::post::layout(
+            device,
+            "camera",
+            &[gpu::post::uniform_in(0, wgpu::ShaderStages::VERTEX_FRAGMENT)],
+        );
         // Three texels per probe: position + distance, the far pass's
         // paint, and the shared engraving at three pixel footprints.
         let marker = if kit == BiomeKit::Planets {

@@ -16,7 +16,7 @@
 use super::proj::{EARTH_M, east_north, geo_latlon};
 use super::surface::Grid;
 use super::{Feed, GeoGpu, GeoLayer, Prepare, depth};
-use crate::gfx::{Gpu, PipeDesc, entries, halves, sampler_entry, texture_entry, uniform_entry};
+use crate::gfx::{Gpu, PipeDesc, halves, sampler_entry, texture_entry, uniform_entry};
 use bytemuck::{Pod, Zeroable};
 use glam::{DMat4, DVec3};
 use std::any::Any;
@@ -219,17 +219,12 @@ pub fn deck(cover: f32) -> f32 {
 impl Clouds {
     pub fn new(gpu: &Gpu, geo: &GeoGpu) -> Result<Clouds, String> {
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("clouds"),
-                entries: &[
+        let layout = gpu::post::layout(&gpu.device, "clouds", &[
                     uniform_entry(0, vf, false, std::mem::size_of::<CloudU>() as u64),
                     texture_entry(1, vf, wgpu::TextureViewDimension::D3),
                     texture_entry(2, vf, wgpu::TextureViewDimension::D2),
                     sampler_entry(3, vf, wgpu::SamplerBindingType::Filtering),
-                ],
-            });
+                ]);
         let shape = crate::assets::shared("cloud noise", || Ok(bake()))?;
         let size = NOISE as u32;
         let tex = gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -324,16 +319,12 @@ impl Clouds {
         sampler: &wgpu::Sampler,
     ) -> wgpu::BindGroup {
         let fv = field.create_view(&Default::default());
-        gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("clouds"),
-            layout,
-            entries: &entries(&[
+        gpu::post::bind(&gpu.device, "clouds", layout, &[
                 buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(noise),
                 wgpu::BindingResource::TextureView(&fv),
                 wgpu::BindingResource::Sampler(sampler),
-            ]),
-        })
+            ])
     }
 
     /// The cloud field: cover (one channel), or cover, base and top (four).

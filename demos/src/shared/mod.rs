@@ -4,3 +4,4 @@
 pub mod cache;
 pub mod gfx;
 pub mod timeline;
+pub mod music;

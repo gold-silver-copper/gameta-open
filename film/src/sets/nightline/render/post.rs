@@ -78,12 +78,7 @@ impl Post {
                 pipeline("up", hdr, true),
             ],
             compose: pipeline("compose", out, false),
-            sampler: device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("post"),
-                mag_filter: wgpu::FilterMode::Linear,
-                min_filter: wgpu::FilterMode::Linear,
-                ..Default::default()
-            }),
+            sampler: gpu::post::sampler_linear(device, "post"),
             layout,
             sized: None,
         }
@@ -118,38 +113,20 @@ impl Post {
                     0.0,
                 ],
             };
-            wgpu::util::DeviceExt::create_buffer_init(
-                device,
-                &wgpu::util::BufferInitDescriptor {
-                    label: Some("post"),
-                    contents: bytemuck::bytes_of(&u),
-                    usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                },
-            )
+            gpu::post::uniform_init(device, "post", bytemuck::bytes_of(&u))
         };
         let bind = |buf: &wgpu::Buffer, first: &wgpu::TextureView, second: &wgpu::TextureView| {
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("post"),
-                layout: &self.layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: buf.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(first),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(second),
-                    },
+            gpu::post::bind(
+                device,
+                "post",
+                &self.layout,
+                &[
+                    buf.as_entire_binding(),
+                    wgpu::BindingResource::Sampler(&self.sampler),
+                    wgpu::BindingResource::TextureView(first),
+                    wgpu::BindingResource::TextureView(second),
                 ],
-            })
+            )
         };
         // Down the chain (the first step takes the scene's lights), then back up.
         let mut steps = Vec::with_capacity(LEVELS * 2 - 1);

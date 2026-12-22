@@ -25,7 +25,7 @@ use super::proj::{EARTH_M, east_north};
 use super::tiles::{Cascade, LevelU, Want, merc};
 use super::{GeoGpu, GeoLayer, Prepare, depth};
 use crate::assets::{self, BLACK_MARBLE, TERRARIUM, imagery_source};
-use crate::gfx::{Gpu, PipeDesc, entries, sampler_entry, texture_entry, uniform_entry};
+use crate::gfx::{Gpu, PipeDesc, sampler_entry, texture_entry, uniform_entry};
 use bytemuck::{Pod, Zeroable};
 use glam::DVec3;
 use std::any::Any;
@@ -110,11 +110,7 @@ impl Terrain {
     pub fn new(gpu: &Gpu, geo: &GeoGpu) -> Result<Terrain, String> {
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let d2a = wgpu::TextureViewDimension::D2Array;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("terrain"),
-                entries: &[
+        let layout = gpu::post::layout(&gpu.device, "terrain", &[
                     uniform_entry(0, vf, false, std::mem::size_of::<TerrainU>() as u64),
                     wgpu::BindGroupLayoutEntry {
                         binding: 1,
@@ -131,8 +127,7 @@ impl Terrain {
                     texture_entry(4, vf, wgpu::TextureViewDimension::D2),
                     texture_entry(5, vf, wgpu::TextureViewDimension::D2),
                     texture_entry(6, vf, d2a),
-                ],
-            });
+                ]);
         let heights = Cascade::new(
             gpu,
             "terrain heights",
@@ -175,10 +170,7 @@ impl Terrain {
             wgpu::BufferUsages::UNIFORM,
             std::mem::size_of::<TerrainU>() as u64,
         );
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("terrain"),
-            layout: &layout,
-            entries: &entries(&[
+        let group = gpu::post::bind(&gpu.device, "terrain", &layout, &[
                 buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&heights.view),
                 wgpu::BindingResource::TextureView(&imagery.view),
@@ -186,8 +178,7 @@ impl Terrain {
                 wgpu::BindingResource::TextureView(&marble.view),
                 wgpu::BindingResource::TextureView(&lights.view),
                 wgpu::BindingResource::TextureView(&night.view),
-            ]),
-        });
+            ]);
         let pl = geo.pipeline_layout(gpu, "terrain", &[&layout]);
         let module = super::shaders().module(gpu, "geo::terrain");
         let pipe = gpu.pipeline(PipeDesc {

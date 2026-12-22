@@ -171,27 +171,16 @@ impl Menu {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("menu uniform"),
-            size: 16,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let quads = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("quads"),
-            size: (std::mem::size_of::<Quad>() * MAX_QUADS) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let sampler = engine::gpu::post::sampler_linear(device, "menu");
+        let uniform = engine::gpu::post::uniform_buffer(device, "menu uniform", 16);
+        let quads = engine::gpu::post::buffer(
+            device,
+            "quads",
+            (std::mem::size_of::<Quad>() * MAX_QUADS) as u64,
+            wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        );
         let fs = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("menu"),
-            entries: &[
+        let layout = engine::gpu::post::layout(device, "menu", &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: fs,
@@ -218,26 +207,17 @@ impl Menu {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+            ]);
+        let group = engine::gpu::post::bind(
+            device,
+            "menu",
+            &layout,
+            &[
+                uniform.as_entire_binding(),
+                wgpu::BindingResource::TextureView(&view),
+                wgpu::BindingResource::Sampler(&sampler),
             ],
-        });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("menu"),
-            layout: &layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
+        );
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("menu"),
             source: wgpu::ShaderSource::Wgsl(include_str!("menu.wgsl").into()),

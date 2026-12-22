@@ -168,29 +168,37 @@ pub struct GeoGpu {
     group: wgpu::BindGroup,
 }
 
+/// Single-uniform bind group layout, buffer and bind group (binding 0, VERTEX_FRAGMENT).
+pub(crate) fn uniform_bind(
+    gpu: &Gpu,
+    label: &str,
+    size: u64,
+) -> (wgpu::BindGroupLayout, wgpu::Buffer, wgpu::BindGroup) {
+    let layout = gpu::post::layout(
+        &gpu.device,
+        label,
+        &[uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT, false, size)],
+    );
+    let buf = gpu.empty(label, wgpu::BufferUsages::UNIFORM, size);
+    let group = gpu::post::bind(&gpu.device, label, &layout, &[buf.as_entire_binding()]);
+    (layout, buf, group)
+}
+
 impl GeoGpu {
     pub fn new(gpu: &Gpu) -> GeoGpu {
         let size = std::mem::size_of::<GeoU>() as u64;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("geo"),
-                entries: &[uniform_entry(
-                    0,
-                    wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
-                    false,
-                    size,
-                )],
-            });
+        let layout = gpu::post::layout(
+            &gpu.device,
+            "geo",
+            &[uniform_entry(
+                0,
+                wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
+                false,
+                size,
+            )],
+        );
         let buf = gpu.empty("geo", wgpu::BufferUsages::UNIFORM, size);
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("geo"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: buf.as_entire_binding(),
-            }],
-        });
+        let group = gpu::post::bind(&gpu.device, "geo", &layout, &[buf.as_entire_binding()]);
         GeoGpu { layout, buf, group }
     }
 

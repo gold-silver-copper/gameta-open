@@ -1,7 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 use engine::Demo;
 use engine::gfx::{
-    Frame, Glyph, Gpu, LogoPass, LogoU, PipeDesc, PostU, Scene, Stage, Views, entries,
+    Frame, Glyph, Gpu, LogoPass, LogoU, PipeDesc, PostU, Scene, Stage, Views,
     uniform_entry,
 };
 use engine::shader::Shaders;
@@ -54,17 +54,8 @@ impl Gfx {
         let shaders = shaders();
         let len = size_of::<Settings>() as u64;
         let buf = gpu.empty("wax", wgpu::BufferUsages::UNIFORM, len);
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("wax"),
-                entries: &[uniform_entry(0, wgpu::ShaderStages::FRAGMENT, false, len)],
-            });
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("wax"),
-            layout: &layout,
-            entries: &entries(&[buf.as_entire_binding()]),
-        });
+        let layout = engine::gpu::post::layout(&gpu.device, "wax", &[uniform_entry(0, wgpu::ShaderStages::FRAGMENT, false, len)]);
+        let group = engine::gpu::post::bind(&gpu.device, "wax", &layout, &[buf.as_entire_binding()]);
         let pipe = gpu.pipeline(PipeDesc::scene(
             gpu,
             "shell",

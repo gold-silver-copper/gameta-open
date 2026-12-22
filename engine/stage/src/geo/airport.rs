@@ -27,7 +27,7 @@ use super::city::{self, Ground, area2, triangulate};
 use super::model::{Mesh, Pose};
 use super::proj::{EARTH_M, geo_dir};
 use super::{GeoGpu, GeoLayer, Prepare, depth};
-use crate::gfx::{Gpu, PipeDesc, entries, uniform_entry};
+use crate::gfx::{Gpu, PipeDesc};
 use bytemuck::{Pod, Zeroable};
 use glam::{DMat4, DVec3};
 use std::any::Any;
@@ -1459,20 +1459,8 @@ pub struct Airport {
 impl Airport {
     /// An empty airport layer.
     pub fn new(gpu: &Gpu, geo: &GeoGpu) -> Airport {
-        let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let size = std::mem::size_of::<AirU>() as u64;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("airport"),
-                entries: &[uniform_entry(0, vf, false, size)],
-            });
-        let ubuf = gpu.empty("airport", wgpu::BufferUsages::UNIFORM, size);
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("airport"),
-            layout: &layout,
-            entries: &entries(&[ubuf.as_entire_binding()]),
-        });
+        let (layout, ubuf, group) =
+            super::uniform_bind(gpu, "airport", std::mem::size_of::<AirU>() as u64);
         let pl = geo.pipeline_layout(gpu, "airport", &[&layout]);
         let module = super::shaders().module(gpu, "geo::airport");
         let gb = [Some(wgpu::VertexBufferLayout {

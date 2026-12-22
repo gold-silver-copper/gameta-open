@@ -7,7 +7,7 @@
 
 use bytemuck::{Pod, Zeroable};
 pub use engine::gfx::LogoU;
-use engine::gfx::{Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, storage_entry, uniform_entry};
+use engine::gfx::{Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, storage_entry, uniform_entry};
 use engine::layers::{Globe, GlobeU, SkyU, Stars};
 use engine::shader::Shaders;
 
@@ -173,24 +173,17 @@ impl Gfx {
         let uniform = wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST;
 
         // Lines.
-        let line_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("lines"),
-            entries: &[
+        let line_layout = engine::gpu::post::layout(&gpu.device, "lines", &[
                 uniform_entry(0, vf, false, size_of(std::mem::size_of::<LineU>())),
                 storage_entry(1, vf, true),
                 storage_entry(2, vf, true),
-            ],
-        });
+            ]);
         let set = |label: &str, segs: &[Seg], cables: usize| -> LineSet {
             let buf = gpu.empty(label, uniform, std::mem::size_of::<LineU>() as u64);
             let seg_buf = gpu.buffer(label, storage, bytemuck::cast_slice(segs), std::mem::size_of::<Seg>() as u64);
             let ones = vec![1.0f32; cables.max(1)];
             let gains = gpu.buffer(label, storage, bytemuck::cast_slice(&ones), 4);
-            let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(label),
-                layout: &line_layout,
-                entries: &entries(&[buf.as_entire_binding(), seg_buf.as_entire_binding(), gains.as_entire_binding()]),
-            });
+            let group = engine::gpu::post::bind(&gpu.device, label, &line_layout, &[buf.as_entire_binding(), seg_buf.as_entire_binding(), gains.as_entire_binding()]);
             LineSet {
                 buf,
                 gains,
@@ -210,16 +203,9 @@ impl Gfx {
         });
 
         // Points.
-        let point_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("points"),
-            entries: &[storage_entry(0, vf, true)],
-        });
+        let point_layout = engine::gpu::post::layout(&gpu.device, "points", &[storage_entry(0, vf, true)]);
         let point_buf = gpu.empty("points", storage, (MAX_POINTS * std::mem::size_of::<Point>()) as u64);
-        let point_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("points"),
-            layout: &point_layout,
-            entries: &entries(&[point_buf.as_entire_binding()]),
-        });
+        let point_group = engine::gpu::post::bind(&gpu.device, "points", &point_layout, &[point_buf.as_entire_binding()]);
         let pl = gpu.layout("points", &[&point_layout]);
         let module = shaders.module(gpu, "points");
         let point_pipe = gpu.pipeline(PipeDesc {
@@ -229,26 +215,19 @@ impl Gfx {
         });
 
         // The seafloor and the water.
-        let floor_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("floor"),
-            entries: &[
+        let floor_layout = engine::gpu::post::layout(&gpu.device, "floor", &[
                 uniform_entry(0, vf, false, std::mem::size_of::<FloorU>() as u64),
                 storage_entry(1, vf, true),
-            ],
-        });
+            ]);
         // Full precision: half floats step by 4 m at abyssal depths, and
         // the cable is placed on the CPU's own reading of these heights.
         let (heights, fsize) = data.floor;
         let height_buf = gpu.buffer("seafloor", storage, bytemuck::cast_slice(heights), 4);
         let floor_buf = gpu.empty("floor", uniform, std::mem::size_of::<FloorU>() as u64);
-        let floor_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("floor"),
-            layout: &floor_layout,
-            entries: &entries(&[
+        let floor_group = engine::gpu::post::bind(&gpu.device, "floor", &floor_layout, &[
                 floor_buf.as_entire_binding(),
                 height_buf.as_entire_binding(),
-            ]),
-        });
+            ]);
         let fl = gpu.layout("floor", &[&floor_layout]);
         let module = shaders.module(gpu, "floor");
         let floor_pipe = gpu.pipeline(PipeDesc {

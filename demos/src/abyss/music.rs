@@ -14,8 +14,8 @@
 //! The mixer has no sidechain, so [`Music::ride`] ducks the pads and
 //! basses on every kick by riding their strip levels.
 
-use engine::music::{BAR, S16, Score, T, hit, humanize, make_track, pitch, ride_strips, seconds, since};
-use synth::score as song;
+use crate::shared::music as sm;
+use engine::music::{BAR, S16, Score, hit, humanize, make_track, pitch, ride_strips, seconds, since};
 use synth::score::seq as mixer;
 use synth::score::{Note, Song, Sound};
 
@@ -572,39 +572,20 @@ fn write_bar(p: &mut Parts, bar: u32) {
             p.kick.extend(hit(at16(10), "k", 0.7));
         }
         Kick::Four | Kick::Heavy => {
-            for i in [0, 4, 8, 12] {
-                p.kick.extend(hit(at16(i), "k", 0.95));
-            }
+            sm::hit_steps(&mut p.kick, b0, &[0, 4, 8, 12], "k", 0.95);
             if s.kick == Kick::Heavy {
-                for i in [7, 14, 15] {
-                    p.kick.extend(hit(at16(i), "k", 0.6));
-                }
+                sm::hit_steps(&mut p.kick, b0, &[7, 14, 15], "k", 0.6);
             }
         }
     }
     if s.clap {
-        for i in [4, 12] {
-            p.snare.extend(hit(at16(i), "cl", 0.85));
-            p.snare.extend(hit(at16(i), "s", 0.45));
-        }
+        sm::clap_snare(&mut p.snare, b0, 0.45);
     }
     match s.hats {
-        1 => {
-            for i in [2, 6, 10, 14] {
-                p.hats.extend(hit(at16(i), "h", 0.7));
-            }
-        }
-        2 => {
-            for i in 0..16 {
-                let open = s.open && i % 4 == 2;
-                let loud = if i % 2 == 0 { 0.45 } else { 0.7 };
-                p.hats.extend(hit(at16(i), if open { "o" } else { "h" }, if open { 0.6 } else { loud }));
-            }
-        }
+        1 => sm::hit_steps(&mut p.hats, b0, &[2, 6, 10, 14], "h", 0.7),
+        2 => sm::hats_16(&mut p.hats, b0, s.open, 0.45, 0.7),
         3 => {
-            for i in [3, 7, 11, 13, 15] {
-                p.hats.extend(hit(at16(i), "h", 0.3));
-            }
+            sm::hit_steps(&mut p.hats, b0, &[3, 7, 11, 13, 15], "h", 0.3);
             p.hats.extend(hit(at16(6), "rim", 0.35));
         }
         _ => {}
@@ -617,23 +598,13 @@ fn write_bar(p: &mut Parts, bar: u32) {
         }
     }
     if s.crash {
-        p.perc.extend(hit(at16(0), "cr", 0.9));
-        p.perc.extend(hit(at16(0), "boom", 0.8));
+        sm::crash_boom(&mut p.perc, b0, 0.8);
     }
     if s.toms {
-        for (i, w) in [(12, "t1"), (13, "t1"), (14, "t2"), (15, "t3")] {
-            p.perc.extend(hit(at16(i), w, 0.8));
-        }
+        sm::toms_fill(&mut p.perc, b0);
     }
     if s.roll {
-        // A snare roll that tightens and swells into the next bar.
-        for i in 0..16 {
-            let loud = 0.3 + 0.6 * i as f32 / 15.0;
-            p.snare.extend(hit(at16(i), "s", loud));
-            if i >= 8 {
-                p.snare.extend(hit(at16(i) + S16 / 2, "s", loud * 0.9));
-            }
-        }
+        sm::snare_roll(&mut p.snare, b0, 0.3, 0.6);
     }
     // Bass.
     if s.sub {
@@ -766,17 +737,8 @@ fn compose() -> Parts {
     for bar in 0..SONG_BARS as u32 {
         write_bar(&mut p, bar);
     }
-    // Breaths: the last beat of those bars falls silent, held notes cut.
     for bar in (0..SONG_BARS as u32).filter(|&b| sec(b).breath) {
-        let (lo, hi) = (bar * BAR + 3 * T, (bar + 1) * BAR);
-        for part in p.all() {
-            part.retain(|n| n.at < lo || n.at >= hi);
-            for n in part.iter_mut() {
-                if n.at < lo && n.at + n.len > lo {
-                    n.len = lo - n.at;
-                }
-            }
-        }
+        sm::cut_breath(p.all(), bar);
     }
     p
 }
@@ -848,17 +810,7 @@ pub fn song() -> Song {
             make_track((id, name, inst, pan, room, level, mono), std::mem::take(notes))
         })
         .collect();
-    Song {
-        bpm: BPM,
-        bus: song::Bus {
-            lofi: 0.04,
-            echo: 0.3,
-            level: 1.0,
-        },
-        chords: vec![0; bars as usize],
-        tracks,
-        ..Song::default()
-    }
+    sm::build_song(BPM, bars, 0.04, 0.3, 1.0, tracks)
 }
 
 // ---------------------------------------------------------------- the mix
