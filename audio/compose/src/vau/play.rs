@@ -42,6 +42,8 @@ pub struct Player {
     pub mics: [f32; 4],
     /// Pedals under the drummer's feet.
     pub feet: u32,
+    /// Fraction of the cymbal accent remembered one bar later.
+    pub afterimage: Option<f64>,
     /// Nothing of it under this (Hz), where something else has the bottom.
     pub cut: Option<f32>,
     /// The takes it records: at this tempo, this worn (0..1).
@@ -229,6 +231,7 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         skins: [0.0; 4],
         mics: [-11.0, 0.7, 12_000.0, 0.45],
         feet: 1,
+        afterimage: None,
         cut: None,
         tape: None,
         at: p.at.clone(),
@@ -259,12 +262,13 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
                     press.clamp(0.0, 1.0),
                 ];
             }
+            ("afterimage", [r]) => out.afterimage = Some(f64::from(r.clamp(0.0, 0.98))),
             ("feet", [n]) => out.feet = *n as u32,
             ("cut", [hz]) => out.cut = Some(hz.clamp(20.0, 2_000.0)),
             ("tape", [bpm, worn]) => out.tape = Some((*bpm as u32, *worn)),
             _ => {
                 return s.fault(format!(
-                    "a player has no setting {s}; there are level, pan, wide, room, echo, cut, tape, skins, mics, feet"
+                    "a player has no setting {s}; there are level, pan, wide, room, echo, cut, tape, skins, mics, feet, afterimage"
                 ));
             }
         }
@@ -1077,7 +1081,10 @@ fn drummed(
         ));
     }
     strokes.sort_by_key(|s| (s.0.step, s.0.late));
-    let written: Vec<Struck> = strokes.iter().map(|s| s.0).collect();
+    let mut written: Vec<Struck> = strokes.iter().map(|s| s.0).collect();
+    if let Some(retain) = p.afterimage {
+        afterimage(&mut written, retain);
+    }
     let drummer = p.drummer(seed).unwrap_or(Drummer {
         body: false,
         ..Drummer::new(seed)
@@ -1259,4 +1266,116 @@ fn phrases(bars: &[Event], moves: &mut Vec<Cue>) -> Result<Vec<Cuts>, Refused> {
         });
     }
     Ok(out)
+}
+
+/// Inhibition of return. Read a bar ahead, after all the cuts and loops
+/// have been written but before the body chooses which hand to send.
+fn afterimage(strokes: &mut [Struck], retain: f64) {
+    let mut shadow = [0.0_f64; 16];
+    let mut last = 0;
+    let bar = |s: &Struck| s.step.div_euclid(16);
+    let place = |s: &Struck| s.step.rem_euclid(16) as usize;
+    let metal = |s: &Struck| matches!(s.piece, Drum::Hat | Drum::OpenHat | Drum::Ride);
+    for line in strokes.chunk_by_mut(|a, b| bar(a) == bar(b)) {
+        let Some(now) = line.first().map(bar) else {
+            continue;
+        };
+        let fade = retain.powf((now - last) as f64);
+        last = now;
+        for x in &mut shadow {
+            *x *= fade;
+        }
+        let cost = |s: &Struck| shadow.get(place(s)).copied().unwrap_or_default() - 0.32 * s.loud;
+        let Some((winner, hit)) = line
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| metal(s))
+            .min_by(|(_, a), (_, b)| cost(a).total_cmp(&cost(b)))
+        else {
+            continue;
+        };
+        let at = place(hit);
+        for (i, x) in shadow.iter_mut().enumerate() {
+            let d = i.abs_diff(at);
+            *x += 1.0 / (1 + d.min(16 - d)) as f64;
+        }
+        for (i, s) in line.iter_mut().enumerate().filter(|(_, s)| metal(s)) {
+            if i == winner {
+                if s.piece == Drum::Hat {
+                    s.piece = Drum::OpenHat;
+                }
+                s.loud = (1.5 * s.loud).min(1.0);
+                s.late += (7 - s.late).clamp(0, 2);
+            } else {
+                s.loud *= 0.58;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod attention {
+    use super::*;
+
+    fn hat(step: i64) -> Struck {
+        Struck {
+            step,
+            piece: Drum::Hat,
+            loud: 0.8,
+            late: 0,
+        }
+    }
+
+    #[test]
+    fn the_next_equal_accent_is_as_far_away_as_possible() {
+        for start in 0..16 {
+            for mask in 1..256 {
+                let options = (0..8).filter(|k| mask & (1 << k) != 0).map(|k| k * 2);
+                let distance = |k: i64| (8 - (k - start).abs()).abs(); // distance to antipode
+                let mut line = vec![hat(start)];
+                line.extend(options.clone().map(|k| hat(16 + k)));
+                afterimage(&mut line, 0.75);
+                let accents: Vec<_> = line.iter().filter(|s| s.piece == Drum::OpenHat).collect();
+                assert_eq!(accents.len(), 2);
+                assert_eq!(
+                    distance(accents[1].step - 16),
+                    options.map(distance).min().unwrap()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn silence_returns_the_accent_to_the_stronger_stroke() {
+        for gap in [1, 16] {
+            let strong = hat(16 * gap);
+            let weak = Struck {
+                loud: 0.55,
+                ..hat(strong.step + 8)
+            };
+            let snare = Struck {
+                piece: Drum::Snare,
+                ..hat(8)
+            };
+            let mut line = [hat(0), snare, strong, weak];
+            afterimage(&mut line, 0.75);
+            assert_eq!(line[1], snare);
+            assert_eq!(line[2].piece == Drum::OpenHat, gap == 16);
+            assert_eq!(line[3].piece == Drum::OpenHat, gap == 1);
+        }
+    }
+
+    #[test]
+    fn a_level_bar_repeated_fills_the_circle_before_reusing_a_place() {
+        let mut line: Vec<_> = (0..128).step_by(2).map(hat).collect();
+        afterimage(&mut line, 0.75);
+        let mut used = BTreeSet::new();
+        for bar in line.as_chunks::<8>().0 {
+            let mut accents = bar.iter().filter(|s| s.piece == Drum::OpenHat);
+            let hit = accents.next().unwrap();
+            assert!(accents.next().is_none());
+            assert!(hit.loud > 0.8 && hit.late > 0);
+            assert!(used.insert(hit.step % 16), "reused a place in {used:?}");
+        }
+    }
 }

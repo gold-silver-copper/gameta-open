@@ -1,0 +1,28 @@
+; Blue ash. Eight even eighths, one long pedal under them.
+(phrase wheel (grid (hats "x-x-x-x-x-x-x-x-")))
+(phrase shells (grid (kick "X-----x---------|X---------x--x--") (snare "--------X-------")))
+(phrase beat (par (loop wheel) (loop shells)))
+(phrase broken (grid (kick "X--------x----x-|---x--X---------") (snare "--------X-------")
+  (ghost "-----o---------o|-------o----o---") (hats "x--o-x-x--x-x-o-|x-x--o-x-x-x--2-")))
+(phrase tideway (chords (1 2) (6 2) (3 2) (2 1) (7 1)))
+(phrase keel (roots (low (low (low tideway)))))
+(phrase hook (tune (5 3) (4 1/2) (2 1/2) (1 3) (- 1) (5 3) (4 1/2) (2 1/2) (6 2) (5 2)))
+(phrase mouth (low (low (low (tune (1 5 hard) (- 1) (2 1) (1 1) (6 6) (5 2 (bend -5)))))))
+(phrase weight (section 16 full
+  (drums beat) (sub (loop keel)) (wub (loop mouth))
+  (lead (loop (seq (rest 16) hook))) (breath 1)))
+(song blue-ash
+  (bpm 140) (key f minor) (seed 537) (hall 2.8 1.2) (press 3 0.35)
+  (players
+    (drums tight-kit (level 9) (afterimage 0.75) (skins -3 2 -2 -1) (room -18))
+    (sub long-808 (level 7))
+    (wub wobble (level 8) (cut 80))
+    (lead cello (level 3) (room -9) (echo -16))
+    (keys grand (level 1) (room -10))
+    (held dark-pads (level -2) (room -9)))
+  (section 8 open (drums (loop wheel)) (sub (hold f1)))
+  (section 8 rise (drums beat) (sub keel) (keys (loop hook)) (held (low tideway)) (breath 2))
+  weight
+  (section 8 quiet (keys (arp 1 tideway)) (lead (answered hook)) (held (low tideway)))
+  (vary weight (drums (loop broken)) (keys (loop (high hook))) (lead (loop (half-time hook))))
+  (section 8 close (drums (loop wheel)) (sub keel) (keys (far hook)) (held (low tideway))))
