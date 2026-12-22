@@ -144,6 +144,14 @@ impl Band {
         }
     }
 
+    pub(crate) fn lead_echo(&mut self, db: f32) {
+        for s in &mut self.seats {
+            if matches!(s.player.role(), Role::Lead | Role::Colour) {
+                s.strip.track.echo = Some(db);
+            }
+        }
+    }
+
     /// A band for reassigning existing performances. Its strokes already
     /// have a player's timing, so do not put a second drummer over them.
     pub fn new(kit: KitPreset) -> Self {

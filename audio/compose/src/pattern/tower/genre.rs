@@ -154,6 +154,8 @@ pub enum Idiom {
     /// Balanced stepwise motion with occasional 3rd/5th leaps and breathing rests.
     #[default]
     Lyric,
+    /// A neighbouring tone resolving to a steady anchor.
+    Lean,
     /// Hypnotic sparse 2–4 note minor-2nd/minor-3rd/octave ostinato with wide rests.
     Ostinato,
     /// Low-register syncopated palm-mute chug: repeated roots + b2/tritone stabs.
@@ -174,6 +176,7 @@ impl Idiom {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Lyric => "lyric",
+            Self::Lean => "lean",
             Self::Ostinato => "ostinato",
             Self::Chug => "chug",
             Self::Tremolo => "tremolo",
@@ -229,7 +232,7 @@ pub enum Figure {
     Arpeggio,
     Motif,
     /// Leave the last beat of every two-bar call to the answering voice.
-    Hook,
+    Hook(crate::pattern::time::Q),
     Sustain,
 }
 
@@ -362,7 +365,20 @@ pub struct LowPair {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct Pocket {
+    pub tempo: (f32, f32),
+    pub swing: (f32, f32),
+    pub groove: &'static [Pulse],
+    pub strikes: [u16; 2],
+    pub drums: &'static [Sound],
+    pub bass: &'static [Sound],
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct BandSpec {
+    /// Optional linked choices: draw a rhythm section, not independent chairs.
+    pub pockets: &'static [Pocket],
+    pub lead_echo_db: Option<f32>,
     /// The authored house line-up, used for seed zero.
     pub players: fn() -> Band,
     pub palette: Palette,
@@ -404,6 +420,9 @@ impl BandSpec {
             self.drive
         };
         band.low_pair = self.low_pair;
+        if let Some(db) = self.lead_echo_db {
+            band.lead_echo(db);
+        }
         band.desk.space.decay = decay;
         band.desk.master.drive = drive;
         // Pushing into the clip costs about one dB of makeup per four
@@ -422,6 +441,10 @@ impl BandSpec {
     /// Builds a seeded band and writes section-responsive desk automation for `plan`.
     pub fn build_for(&self, plan: &super::Plan, seed: u64) -> Band {
         let mut band = self.build_seeded(seed);
+        if self.lead_echo_db.is_some() {
+            band.desk.space.echo = (45.0 / plan.bpm.get()) as f32;
+            band.desk.space.feedback = 0.3;
+        }
         if seed > 0 {
             self.production_for(seed)
                 .automate_desk(&mut band.desk, plan);

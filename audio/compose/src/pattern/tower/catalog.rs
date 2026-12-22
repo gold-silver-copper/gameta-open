@@ -274,6 +274,55 @@ const TRAP_GROOVE_BOUNCE: &[Pulse] = &[
     lane(Cowbell, 0x0400, 0x0040, 0.38),
 ];
 
+const TRAP_GROOVE_SLOW: &[Pulse] = &[
+    lane(Kick, 0x0001, 0x0101, 1.0),
+    lane(Clap, 0x0100, 0x0100, 0.84),
+    lane(Hat, 0x5555, 0x4555, 0.5),
+];
+
+const POCKETS: &[super::genre::Pocket] = &[
+    super::genre::Pocket {
+        tempo: (134.0, 148.0),
+        swing: (0.0, 0.0),
+        groove: TRAP_GROOVE_ATL,
+        strikes: [0x1441, 0x3041],
+        drums: &[Kit(kit::TR808)],
+        bass: &[Tone(band::EIGHT_SPINZ)],
+    },
+    super::genre::Pocket {
+        tempo: (138.0, 146.0),
+        swing: (0.0, 0.0),
+        groove: TRAP_GROOVE_DRILL,
+        strikes: [0x0821, 0x2881],
+        drums: &[Kit(kit::TR909)],
+        bass: &[Tone(band::EIGHT_GLIDE)],
+    },
+    super::genre::Pocket {
+        tempo: (122.0, 134.0),
+        swing: (0.3, 0.35),
+        groove: TRAP_GROOVE_DARK,
+        strikes: [0x0909, 0x4909],
+        drums: &[Kit(kit::TR808)],
+        bass: &[Tone(band::EIGHT_ZAY)],
+    },
+    super::genre::Pocket {
+        tempo: (144.0, 158.0),
+        swing: (0.0, 0.0),
+        groove: TRAP_GROOVE_BOUNCE,
+        strikes: [0x2341, 0x4949],
+        drums: &[Kit(kit::TR909)],
+        bass: &[Tone(band::EIGHT_BLOWN)],
+    },
+    super::genre::Pocket {
+        tempo: (108.0, 120.0),
+        swing: (0.1, 0.2),
+        groove: TRAP_GROOVE_SLOW,
+        strikes: [0x0001, 0x0101],
+        drums: &[Kit(kit::TR808)],
+        bass: &[Tone(band::EIGHT_SCREW)],
+    },
+];
+
 pub const TRAP: GenreSpec = GenreSpec {
     name: "trap",
     form: FormSpec {
@@ -346,7 +395,7 @@ pub const TRAP: GenreSpec = GenreSpec {
             ..KEYS
         },
         lead: PartSpec {
-            figure: Hook,
+            figure: Hook(crate::pattern::time::Q::ratio::<4, 5>()),
             density: 0.72,
             joined: 0.55,
             ..THEME
@@ -365,6 +414,8 @@ pub const TRAP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        pockets: POCKETS,
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 3.6,
         palette: Palette {
@@ -536,6 +587,8 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: SUBS,
@@ -690,6 +743,8 @@ pub const THALL: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: Some(super::genre::LowPair {
             amp: synth::fx::desk::DriveBus {
                 drive: 0.7,
@@ -1004,6 +1059,8 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: Palette {
@@ -1189,6 +1246,8 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: Palette {
@@ -1354,6 +1413,8 @@ pub const BAROQUE: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: COURT_PALETTE,
@@ -1536,6 +1597,8 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: CUT_UP,

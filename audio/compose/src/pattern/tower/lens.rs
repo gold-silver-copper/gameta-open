@@ -20,6 +20,10 @@ pub struct StyleLens {
     pub name: &'static str,
     pub tempo: Option<(f32, f32)>,
     pub tempo_scale: f32,
+    pub hook_gate: Option<Q>,
+    pub lead_range: Option<(u8, u8)>,
+    pub echo_db: Option<f32>,
+    pub room_secs: Option<f32>,
     pub archetypes: Option<&'static [&'static [SectionSpec]]>,
     pub scales: Option<&'static [super::Scale]>,
     pub progressions: Option<&'static [&'static [i32]]>,
@@ -48,6 +52,10 @@ impl StyleLens {
         name: "default",
         tempo: None,
         tempo_scale: 1.0,
+        hook_gate: None,
+        lead_range: None,
+        echo_db: None,
+        room_secs: None,
         archetypes: None,
         scales: None,
         progressions: None,
@@ -183,6 +191,19 @@ impl GenreSpec {
         }
         if let Some(vc) = lens.voice_cycles {
             out.voices.riff_cycles = vc;
+        }
+        if let Some(gate) = lens.hook_gate {
+            out.voices.lead.figure = super::genre::Figure::Hook(gate);
+        }
+        if let Some(range) = lens.lead_range {
+            out.voices.lead.range = range;
+        }
+        if let Some(echo) = lens.echo_db {
+            out.band.lead_echo_db = Some(echo);
+        }
+        if let Some(room) = lens.room_secs {
+            out.band.decay = room;
+            out.band.decay_range = (0.9 * room, 1.1 * room);
         }
         if let Some(pal) = lens.palette {
             out.band.palette = pal;
