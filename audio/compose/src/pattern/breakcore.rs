@@ -26,6 +26,7 @@
 
 mod act;
 mod form;
+mod mix;
 use crate::pattern::body;
 use form::plan;
 mod contrast;
@@ -39,13 +40,18 @@ use crate::pattern::draw::{Draw, Key};
 use crate::pattern::form::{Line, Placed, Section, sections};
 use crate::pattern::lane::{self, Cue, Gesture};
 use crate::pattern::lower;
+use crate::pattern::score::Harmonized;
 use crate::pattern::score::{
     Bpm, Chain, Chart, Cuts, Desk, Edit, Fit, Glide, Mark, Out, Pads, Pitch, Play, Score,
     Section as Marked, Sounding, Strip, Swelled, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use act::{Act, Again, Bounds, Each};
-use contrast::Harmony;
+use contrast::{Harmony, Theme};
+use world::WorldSpec;
+
+const EDGE: Q = Q::ratio::<1, 512>();
+const TICK: Q = Q::ratio::<1, 256>();
 use synth::fx::desk::Track;
 use synth::instruments::node::band::Band;
 use synth::instruments::node::kit::{self, Drum, Kit, KitPreset, Stroke};
@@ -3619,32 +3625,37 @@ fn joined(mut spans: Vec<Span>, gap: Q) -> Result<Vec<Span>, Refused> {
     Ok(out)
 }
 
-/// What every part of the song is written into.
 #[derive(Default)]
-struct Parts {
+struct Drums {
     lead: Vec<Cuts>,
     other: Vec<Cuts>,
     third: Vec<Cuts>,
-    theme_lead: Vec<Cuts>,
-    theme_octave: Vec<Cuts>,
-    theme_band: Vec<Cuts>,
-    theme_pad: Vec<Cuts>,
-    hook: Vec<Cuts>,
-    kick: Vec<Placed<Sounding<Boom>>>,
-    sub: Vec<Placed<Sounding<Tone>>>,
-    pad: Vec<Placed<Swelled>>,
-    rise: Vec<Placed<Sounding<Sweep>>>,
     cues: Vec<Cue>,
-    /// Where everything is silent.
-    quiet: Vec<Span>,
     /// Where the break decks are crushed: to so many bits, held so many
     /// samples.
     crush: Vec<(Span, f32, f32)>,
     lead_lp: Line,
+}
+#[derive(Default)]
+struct Stems {
+    lead: Vec<Cuts>,
+    octave: Vec<Cuts>,
+    band: Vec<Cuts>,
+    pad: Vec<Cuts>,
+    hook: Vec<Cuts>,
     hook_lp: Line,
 }
 
-impl Parts {
+#[derive(Default)]
+struct Live {
+    kick: Vec<Placed<Sounding<Boom>>>,
+    sub: Vec<Placed<Sounding<Tone>>>,
+    pad: Vec<Placed<Swelled>>,
+    rise: Vec<Placed<Sounding<Sweep>>>,
+    /// Where everything is silent.
+    quiet: Vec<Span>,
+}
+impl Stems {
     /// Bar `i` of the theme from `at` as `recast` plays it, the lead's
     /// plays `lead` (the octave's too), the band's and the pad's `band`.
     fn theme(&mut self, recast: Recast, (at, i): (Q, i64), lead: Vec<Play>, band: Vec<Play>) {
@@ -3654,15 +3665,16 @@ impl Parts {
         };
         let g = straight(bar, 8);
         if recast == Recast::Octaves {
-            self.theme_octave.push(phrase(at, g.clone(), lead.clone()));
+            self.octave.push(phrase(at, g.clone(), lead.clone()));
         }
         if recast != Recast::Thin {
-            self.theme_band.push(phrase(at, g.clone(), band.clone()));
+            self.band.push(phrase(at, g.clone(), band.clone()));
         }
-        self.theme_pad.push(phrase(at, g.clone(), band));
-        self.theme_lead.push(phrase(at, g, lead));
+        self.pad.push(phrase(at, g.clone(), band));
+        self.lead.push(phrase(at, g, lead));
     }
-
+}
+impl Live {
     fn rise(&mut self, at: Q, len: Q, sweep: Sweep, v: f64) -> Result<(), Refused> {
         self.rise.push(Placed {
             at,
@@ -3676,7 +3688,131 @@ impl Parts {
         Ok(())
     }
 }
+impl Live {
+    /// The sub under the theme's low notes (the morning check): where the
+    /// theme plays under MIDI 45 in a bar, the sub stands a unison, fourth or
+    /// fifth from every one of them, on its most-played low note if it must
+    /// move, or rests; and it never sits on the pitch a tritone from the key
+    /// (lydian's raised fourth, locrian's fifth) but on the key.
+    /// (A riff's flat second at MIDI 30 to 42 over the sub's root beat about
+    /// three times a second: mud.)
+    fn tune(&mut self, h: &Harmony, theme: &Theme, stems: &Stems) {
+        let pitched = &theme.pitched;
+        let mut over: Vec<(i64, usize)> = Vec::new();
+        for c in stems.lead.iter().chain(&stems.band).chain(&stems.hook) {
+            over.extend(c.ground.iter().map(|s| (c.at.floor(), s / 16 % 8)));
+        }
+        over.sort_unstable();
+        over.dedup();
+        let low = |bar: i64| -> Vec<i32> {
+            (over.iter())
+                .filter(|x| x.0 == bar)
+                .flat_map(|x| pitched.iter().filter(move |n| n.0 as usize == x.1))
+                .map(|n| n.1)
+                .filter(|p| *p < LOW_REGISTER)
+                .collect()
+        };
+        self.sub.retain_mut(|n| {
+            let was = n.v.hit.pitch.round() as i32;
+            let mut to = if (was - h.key).rem_euclid(12) == 6 {
+                was - 6
+            } else {
+                was
+            };
+            let lows = low(n.at.floor());
+            if !lows.iter().all(|l| bass_agrees(*l, to)) {
+                let most = (lows.iter()).max_by_key(|l| {
+                    lows.iter()
+                        .filter(|m| (**m - **l).rem_euclid(12) == 0)
+                        .count()
+                });
+                match most {
+                    Some(m) if lows.iter().all(|l| bass_agrees(*l, *m)) => {
+                        to = fold(*m, to - 6);
+                    }
+                    // (A dive answers a stop: it never rests, but falls
+                    // from the most-played low note.)
+                    Some(m) if n.v.glide.is_some() => to = fold(*m, to - 6),
+                    _ => return false,
+                }
+            }
+            n.v.hit = Tone::at(to as f32);
+            true
+        });
+    }
+    /// What the harmony is, for the laws: the scale, each bar's chord, each
+    /// theme bar's, the theme's pitches, and the sub's, the pad's and the
+    /// kick's notes (the kick's pitch on the bar's bass note or climbing the
+    /// mode).
+    fn harmony(&self, p: &Plan, h: &Harmony, theme: &Theme) -> Harmonized {
+        let pcs = |pitches: &[i32]| -> u16 {
+            pitches
+                .iter()
+                .fold(0u16, |m, p| m | (1 << p.rem_euclid(12)))
+        };
+        let triad = |d: i32| pcs(&[0, 2, 4].map(|k| h.key + h.degree(d + k)));
 
+        let mut notes: Vec<(&'static str, i64, i32, bool)> = Vec::new();
+        notes.extend(
+            self.sub
+                .iter()
+                // (A dive, an octave's fall, is a passing note.)
+                .map(|n| {
+                    let pitch = n.v.hit.pitch.round() as i32;
+                    ("sub", n.at.floor(), pitch, n.v.glide.is_some())
+                }),
+        );
+        notes.extend(
+            self.pad
+                .iter()
+                .map(|n| ("pad", n.at.floor(), n.v.pitch.get(), false)),
+        );
+        notes.extend(
+            self.kick
+                .iter()
+                .map(|n| ("kick", n.at.floor(), n.v.hit.pitch.round() as i32, false)),
+        );
+        Harmonized {
+            scale: pcs(&(0..7).map(|d| h.key + h.degree(d)).collect::<Vec<_>>()),
+            bars: p.chords.iter().map(|d| triad(*d)).collect(),
+            theme: (0..8i64).map(|b| triad(h.chord(b))).collect(),
+            theme_notes: (0..8u32)
+                .map(|b| {
+                    (theme.pitched.iter())
+                        .filter(|x| x.0 == b)
+                        .map(|x| x.1)
+                        .collect()
+                })
+                .collect(),
+            keyed: theme.keyed,
+            notes,
+        }
+    }
+    fn finish(&mut self, cues: &[Cue]) -> Result<(), Refused> {
+        self.kick.sort_by_key(|k| k.at);
+        self.sub.sort_by_key(|k| k.at);
+        // (The 808 is one voice: each note ends where the next begins, so how
+        // many voices it needs is one in every song, whatever its answers to
+        // the moves; a host keeps it through a redraw of the edits.)
+        for i in 0..self.sub.len().saturating_sub(1) {
+            if let Some(next_at) = self.sub.get(i + 1).map(|n| n.at)
+                && let Some(n) = self.sub.get_mut(i)
+            {
+                let room = next_at.minus(n.at)?;
+                if room < n.len && room > Q::ZERO {
+                    n.len = room;
+                }
+            }
+        }
+        self.pad.sort_by_key(|k| k.at);
+        // (A kick struck before a stop or a cut is cut at its start: its tail
+        // does not come back where the strip opens again.)
+        for c in cues.iter().filter(|c| c.what.stops()) {
+            lane::punch(&mut self.kick, c.span, false)?;
+        }
+        Ok(())
+    }
+}
 pub(super) fn world_at(seed: u64) -> Result<World, Refused> {
     Draw(seed)
         .pick(D::World, 0, &World::ALL.map(|w| (w, 1)))
@@ -3890,8 +4026,10 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
         inside: None,
     };
     let mut cell_said: Vec<String> = Vec::new();
-    let mut w = Parts::default();
-    let mut marked = Vec::new();
+    let mut drums = Drums::default();
+    let mut stems = Stems::default();
+    let mut live = Live::default();
+
     // (The breaks' top rolled off from 7.5 kHz: played up a record's
     // speed, their air is brittle, and his exports fall away above it.)
     let open = spec.open;
@@ -4248,11 +4386,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
             })
             .flatten();
         let prev = k.checked_sub(1).and_then(|j| p.secs.get(j)).map(|x| x.kind);
-        marked.push(Marked {
-            name: s.kind.name(),
-            role: s.kind.role(),
-            span: s.span,
-        });
+
         let bars = bars_of(s)?;
         let n = bars.len() as i64;
         // Every arrival is risen into: two bars into a drop after a tease,
@@ -4275,10 +4409,10 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
         };
         if let Some(len) = into {
             let from = s.span.from().minus(len)?.max(Q::ZERO);
-            w.rise(from, s.span.from().minus(from)?, Sweep::RISE, 0.8)?;
+            live.rise(from, s.span.from().minus(from)?, Sweep::RISE, 0.8)?;
         }
         if matches!(s.kind, Sec::Drop | Sec::Finale) {
-            w.rise(s.span.from(), Q::bars(2), Sweep::FALL, 0.7)?;
+            live.rise(s.span.from(), Q::bars(2), Sweep::FALL, 0.7)?;
         }
         // The bar before an arrival sets it up, on the section's own deck.
         let handing = handovers.get(k).copied().flatten();
@@ -4309,7 +4443,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
             if padded && i % 2 == 0 {
                 let d = p.chord(bar);
                 for k in [0, 2, 4, 6] {
-                    w.pad.push(Placed {
+                    live.pad.push(Placed {
                         at,
                         len: Q::bars(2).min(end.minus(at)?),
                         v: Swelled {
@@ -4339,7 +4473,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                             snared(&mut g, m, lead_snare, lead.family.steps() as usize);
                             plays.extend(m.apply(&mut g, lead.family.steps() as usize));
                             if m.kind() == Kind::Swap {
-                                w.other.push(phrase(
+                                drums.other.push(phrase(
                                     at,
                                     straight(i, other_bars),
                                     only(m.from, m.to()),
@@ -4355,10 +4489,10 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                 let from = moves.iter().map(|m| m.from).min().unwrap_or(8);
                 let mut notes = Vec::new();
                 low.sub_answers(at, bar, &moves, &mut notes)?;
-                w.sub.extend(notes);
-                low.answer(at, bar, &moves, Vec::new(), &mut w.kick)?;
+                live.sub.extend(notes);
+                low.answer(at, bar, &moves, Vec::new(), &mut live.kick)?;
                 for m in &moves {
-                    w.cues.push(Cue {
+                    drums.cues.push(Cue {
                         span: span_of(at, m)?,
                         what: m.gesture(),
                     });
@@ -4382,7 +4516,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
             };
             match s.kind {
                 Sec::Mislead => {
-                    w.theme(recast, (at, tbar(i)), Vec::new(), Vec::new());
+                    stems.theme(recast, (at, tbar(i)), Vec::new(), Vec::new());
                 }
                 Sec::Tease => {
                     // (A tease come back is the other one: a return is not
@@ -4397,55 +4531,61 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                     };
                     match tease {
                         Tease::Filtered => {
-                            w.lead.push(phrase(at, straight(i, lead_bars), Vec::new()));
+                            drums
+                                .lead
+                                .push(phrase(at, straight(i, lead_bars), Vec::new()));
                             if i == 0 {
-                                step(&mut w.lead_lp, at, 350.0, edge)?;
+                                step(&mut drums.lead_lp, at, 350.0, edge)?;
                             }
                             if i == n - 2 {
-                                w.lead_lp.to(at.plus(Q::BAR)?, 3_000.0)?;
+                                drums.lead_lp.to(at.plus(Q::BAR)?, 3_000.0)?;
                             }
                         }
                         Tease::Half => {
                             let (g, plays) = halved(i, lead_bars);
-                            w.lead.push(phrase(at, g, plays));
+                            drums.lead.push(phrase(at, g, plays));
                             if i == 0 {
-                                step(&mut w.lead_lp, at, 1_200.0, edge)?;
+                                step(&mut drums.lead_lp, at, 1_200.0, edge)?;
                             }
                             if i == n - 2 {
-                                w.lead_lp.to(at.plus(Q::BAR)?, 6_000.0)?;
+                                drums.lead_lp.to(at.plus(Q::BAR)?, 6_000.0)?;
                             }
                         }
                     }
                     // Its second half rises into the drop.
                     if i == n / 2 {
-                        w.rise(at, Q::bars(n - i), Sweep::RISE, 0.8)?;
+                        live.rise(at, Q::bars(n - i), Sweep::RISE, 0.8)?;
                     }
                     // (The hook under it at 0.45: at 0.7, all the way through,
                     // the tease read as loud as the drop it sets up.)
-                    w.hook.push(phrase(at, straight(i, 8), at_velocity(0.45)));
+                    stems
+                        .hook
+                        .push(phrase(at, straight(i, 8), at_velocity(0.45)));
                     if i >= n / 2 {
-                        w.sub.push(tone(at, Q::BAR, root, 0.6, None)?);
+                        live.sub.push(tone(at, Q::BAR, root, 0.6, None)?);
                     }
                 }
                 Sec::Pickup => {
                     let (g, plays) = own_bar(Way::Fill, lead_snare, lead_bars);
-                    w.lead.push(phrase(at, g, plays));
-                    step(&mut w.lead_lp, at, open, edge)?;
+                    drums.lead.push(phrase(at, g, plays));
+                    step(&mut drums.lead_lp, at, open, edge)?;
                 }
                 Sec::Rise => {
                     if i == 0 {
-                        w.rise(at, Q::bars(n), Sweep::RISE, 0.85)?;
-                        step(&mut w.hook_lp, at, 400.0, edge)?;
+                        live.rise(at, Q::bars(n), Sweep::RISE, 0.85)?;
+                        step(&mut stems.hook_lp, at, 400.0, edge)?;
                     }
                     if i == n - 1 {
-                        w.hook_lp.to(at.plus(Q::BAR)?, 6_000.0)?;
+                        stems.hook_lp.to(at.plus(Q::BAR)?, 6_000.0)?;
                     }
-                    w.hook.push(phrase(at, straight(i, 8), at_velocity(0.75)));
-                    w.sub.push(tone(at, Q::BAR, root, 0.6, None)?);
+                    stems
+                        .hook
+                        .push(phrase(at, straight(i, 8), at_velocity(0.75)));
+                    live.sub.push(tone(at, Q::BAR, root, 0.6, None)?);
                 }
                 Sec::Hole => {
-                    w.quiet.push(Span::new(at, at.plus(Q::BAR)?)?);
-                    step(&mut w.hook_lp, at, open, edge)?;
+                    live.quiet.push(Span::new(at, at.plus(Q::BAR)?)?);
+                    step(&mut stems.hook_lp, at, open, edge)?;
                 }
                 Sec::Drop | Sec::Switch | Sec::Assault | Sec::Finale => {
                     let deck = decks.get(k).copied().unwrap_or(DeckOf::Lead);
@@ -4494,8 +4634,8 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                             each: None,
                             inside: None,
                         };
-                        w.crush.extend(crushed.degrades(at, Q::BAR)?);
-                        w.cues.push(Cue {
+                        drums.crush.extend(crushed.degrades(at, Q::BAR)?);
+                        drums.cues.push(Cue {
                             span: Span::new(at, at.plus(Q::bars(4))?.min(s.span.to()))?,
                             what: Gesture::Loop,
                         });
@@ -4519,7 +4659,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                             inside: None,
                         }
                         .again(r, AGAIN, bounds);
-                        w.crush.extend(whole.degrades(s.span.from(), Q::BAR)?);
+                        drums.crush.extend(whole.degrades(s.span.from(), Q::BAR)?);
                     }
                     let heat = s.kind.heat().unwrap_or(0.0) * spec.heat;
                     let (snare, bars, slices) = match (deck, &third) {
@@ -4570,8 +4710,8 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                                 let mut g: Bar =
                                     (ground.iter()).map(|x| (x + on) % slices.max(1)).collect();
                                 let nested = a.on_bar(&mut g, slices);
-                                w.crush.extend(a.degrades(at, Q::sixteenths(1))?);
-                                w.cues.push(Cue {
+                                drums.crush.extend(a.degrades(at, Q::sixteenths(1))?);
+                                drums.cues.push(Cue {
                                     span: Span::new(sx(at, a.from)?, sx(at, a.from + a.len)?)?,
                                     what: x.gesture(),
                                 });
@@ -4651,7 +4791,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                         &ground,
                         (at, bar, i),
                         (&moves, &before),
-                        &mut w.kick,
+                        &mut live.kick,
                     )?;
                     // The hook as the section uses it: stabbed on the chop's
                     // snares (and kicks in the finale), its eighths chopped
@@ -4670,7 +4810,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                                 _ => &[Mark::Snare],
                             };
                             let (g, plays) = stabs(t, (&ground, labels, on), (tb, bar), &moves)?;
-                            w.hook.push(phrase(at, g, plays));
+                            stems.hook.push(phrase(at, g, plays));
                         }
                         Hook::Chopped(order) => {
                             let from = tb.rem_euclid(8) as usize * 16;
@@ -4683,7 +4823,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                             let rests = held(&moves, |k| {
                                 k.stops() || k.retriggers() || k == Kind::Barrage
                             });
-                            w.hook.push(phrase(at, g, muted(&rests, 0.55)));
+                            stems.hook.push(phrase(at, g, muted(&rests, 0.55)));
                         }
                         Hook::Out => {}
                     }
@@ -4695,7 +4835,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                         let band_rests = held(&moves, |k| {
                             k.stops() || k.retriggers() || k == Kind::Barrage
                         });
-                        w.theme(
+                        stems.theme(
                             recast,
                             (at, tbar(i)),
                             muted(&lead_rests, 0.8),
@@ -4708,13 +4848,13 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                         match m.what {
                             What::Swap => {
                                 let (tape, g) = match deck {
-                                    DeckOf::Lead => (&mut w.other, switch.bar(i).clone()),
-                                    _ => (&mut w.lead, first.bar(i).clone()),
+                                    DeckOf::Lead => (&mut drums.other, switch.bar(i).clone()),
+                                    _ => (&mut drums.lead, first.bar(i).clone()),
                                 };
                                 tape.push(phrase(at, g, only(m.from, m.to())));
                             }
                             What::Crush { bits, hold } => {
-                                w.crush.push((span_of(at, m)?, bits, hold))
+                                drums.crush.push((span_of(at, m)?, bits, hold))
                             }
                             _ => {}
                         }
@@ -4737,15 +4877,15 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                             })
                             .map(|x| play(x, 1, vec![Edit::Rest]))
                             .collect();
-                        w.other.push(phrase(at, hats, plays));
+                        drums.other.push(phrase(at, hats, plays));
                     }
                     match deck {
-                        DeckOf::Lead => w.lead.push(phrase(at, ground.clone(), plays)),
-                        DeckOf::Other => w.other.push(phrase(at, ground.clone(), plays)),
-                        DeckOf::Third => w.third.push(phrase(at, ground.clone(), plays)),
+                        DeckOf::Lead => drums.lead.push(phrase(at, ground.clone(), plays)),
+                        DeckOf::Other => drums.other.push(phrase(at, ground.clone(), plays)),
+                        DeckOf::Third => drums.third.push(phrase(at, ground.clone(), plays)),
                     }
                     if i == 0 {
-                        step(&mut w.lead_lp, at, open, edge)?;
+                        step(&mut drums.lead_lp, at, open, edge)?;
                     }
                     // The bass as the section's line plays it; the sub holds
                     // the bar and turns at a phrase's end.
@@ -4837,7 +4977,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                                     .map_or(0, |r| r.2)
                             };
                             let end = at.plus(Q::BAR)?;
-                            let mut steps: Vec<u32> = (w.kick.iter())
+                            let mut steps: Vec<u32> = (live.kick.iter())
                                 .filter(|k| k.at >= at && k.at < end)
                                 .filter_map(|k| {
                                     let off = k.at.minus(at).ok()?;
@@ -4894,9 +5034,9 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                     }
                     notes.sort_by_key(|n| n.at);
                     low.sub_answers(at, bar, &moves, &mut notes)?;
-                    w.sub.extend(notes);
+                    live.sub.extend(notes);
                     for m in &moves {
-                        w.cues.push(Cue {
+                        drums.cues.push(Cue {
                             span: span_of(at, m)?,
                             what: m.gesture(),
                         });
@@ -4908,7 +5048,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                     // The riff through the whole band, and on its accents
                     // everything at once: the break struck, the kick, the
                     // sub to the next.
-                    w.theme(recast, (at, tbar(i)), at_velocity(0.9), at_velocity(0.9));
+                    stems.theme(recast, (at, tbar(i)), at_velocity(0.9), at_velocity(0.9));
                     let from = Q::bars(i.rem_euclid(8));
                     let mut hits: Vec<u32> = (accents.iter())
                         .filter(|(a, _)| *a >= from && *a < from.plus(Q::BAR).unwrap_or(from))
@@ -4946,99 +5086,101 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                         }
                         plays.push(play(*h16, 1, Vec::new()));
                         let next = hits.get(k + 1).copied().unwrap_or(16);
-                        w.kick.push(boom(
+                        live.kick.push(boom(
                             sx(at, *h16)?,
                             Q::sixteenths(1),
                             p.kick(&h, bar, 0),
                             0.95,
                         )?);
                         let len = Q::sixteenths(i64::from(next - h16));
-                        w.sub.push(tone(sx(at, *h16)?, len, root, 0.85, None)?);
+                        live.sub.push(tone(sx(at, *h16)?, len, root, 0.85, None)?);
                         s16 = h16 + 1;
                     }
                     if s16 < 16 {
                         plays.push(play(s16, 16 - s16, vec![Edit::Rest]));
                     }
-                    w.lead.push(phrase(at, ground, plays));
-                    step(&mut w.lead_lp, at, open, edge)?;
+                    drums.lead.push(phrase(at, ground, plays));
+                    step(&mut drums.lead_lp, at, open, edge)?;
                     before.clear();
                 }
                 Sec::BassFirst => {
                     // The sub and the kick on one and three under the pad.
                     for s16 in [0u32, 8] {
-                        w.kick.push(boom(
+                        live.kick.push(boom(
                             sx(at, s16)?,
                             Q::sixteenths(2),
                             p.kick(&h, bar, 0),
                             0.85,
                         )?);
                     }
-                    w.sub.push(tone(at, Q::BAR, root, 0.75, None)?);
+                    live.sub.push(tone(at, Q::BAR, root, 0.75, None)?);
                 }
                 Sec::HookFirst => {
                     // The hook alone from behind a low-pass opening.
                     if i == 0 {
-                        step(&mut w.hook_lp, at, 500.0, edge)?;
+                        step(&mut stems.hook_lp, at, 500.0, edge)?;
                     }
                     if i == n - 2 {
-                        w.hook_lp.to(at.plus(Q::BAR)?, 6_000.0)?;
+                        stems.hook_lp.to(at.plus(Q::BAR)?, 6_000.0)?;
                     }
-                    w.hook.push(phrase(at, straight(i, 8), at_velocity(0.85)));
+                    stems
+                        .hook
+                        .push(phrase(at, straight(i, 8), at_velocity(0.85)));
                     if i >= n / 2 {
-                        w.sub.push(tone(at, Q::BAR, root, 0.6, None)?);
+                        live.sub.push(tone(at, Q::BAR, root, 0.6, None)?);
                     }
                 }
                 Sec::Half => {
                     // The lead break at half speed, the kick on one and
                     // three, the sub held.
                     let (g, plays) = halved(i, lead_bars);
-                    w.lead.push(phrase(at, g, plays));
+                    drums.lead.push(phrase(at, g, plays));
                     if i == 0 {
-                        step(&mut w.lead_lp, at, open, edge)?;
+                        step(&mut drums.lead_lp, at, open, edge)?;
                     }
                     for s16 in [0u32, 8] {
-                        w.kick.push(boom(
+                        live.kick.push(boom(
                             sx(at, s16)?,
                             Q::sixteenths(2),
                             p.kick(&h, bar, 0),
                             0.9,
                         )?);
                     }
-                    w.sub.push(tone(at, Q::BAR, root, 0.8, None)?);
+                    live.sub.push(tone(at, Q::BAR, root, 0.8, None)?);
                     before.clear();
                 }
                 Sec::Outro => {
                     // The theme over the break at half speed, fading.
-                    w.theme(recast, (at, tbar(i)), at_velocity(0.8), at_velocity(0.8));
+                    stems.theme(recast, (at, tbar(i)), at_velocity(0.8), at_velocity(0.8));
                     let fade = (0.8 - 0.6 * i as f32 / n.max(1) as f32).max(0.1);
                     let (g, mut plays) = halved(i, lead_bars);
                     for pl in &mut plays {
                         pl.edits.push(Edit::Velocity(fade));
                     }
-                    w.lead.push(phrase(at, g, plays));
+                    drums.lead.push(phrase(at, g, plays));
                     if i % 4 == 0 {
                         let len = Q::bars(4.min(n - i));
-                        w.sub.push(tone(at, len, root, 0.5, None)?);
+                        live.sub.push(tone(at, len, root, 0.5, None)?);
                     }
                     before.clear();
                 }
                 Sec::Breakdown => {
                     // The theme alone, the whole band, twice; the break
                     // coming back under it at half speed behind a low-pass.
-                    w.theme(recast, (at, tbar(i)), at_velocity(0.75), at_velocity(0.75));
+                    stems.theme(recast, (at, tbar(i)), at_velocity(0.75), at_velocity(0.75));
                     if i >= n / 2 {
                         let (g, mut plays) = halved(i, lead_bars);
                         for pl in &mut plays {
                             pl.edits.push(Edit::Velocity(0.7));
                         }
-                        w.lead.push(phrase(at, g, plays));
+                        drums.lead.push(phrase(at, g, plays));
                         if i == n / 2 {
-                            step(&mut w.lead_lp, at, 900.0, edge)?;
+                            step(&mut drums.lead_lp, at, 900.0, edge)?;
                         }
                     }
                     if i % 4 == 0 {
                         let len = Q::bars(4.min(n - i));
-                        w.sub.push(tone(at, len, root, 0.55, None)?);
+                        live.sub.push(tone(at, len, root, 0.55, None)?);
                     }
                     before.clear();
                 }
@@ -5047,8 +5189,8 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                     // (each of its builds another way), something more in
                     // every bar; the riser over all of it.
                     if i == 0 {
-                        w.rise(at, Q::bars(n), Sweep::RISE, 0.9)?;
-                        step(&mut w.lead_lp, at, open, edge)?;
+                        live.rise(at, Q::bars(n), Sweep::RISE, 0.9)?;
+                        step(&mut drums.lead_lp, at, open, edge)?;
                     }
                     let kind = builds.get(k).copied().flatten().unwrap_or(Build::SnareRoll);
                     let moves = build_moves(kind, n - 1 - i);
@@ -5063,14 +5205,14 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                         &ground,
                         (at, bar, i),
                         (&moves, &before),
-                        &mut w.kick,
+                        &mut live.kick,
                     )?;
-                    w.lead.push(phrase(at, ground, plays));
+                    drums.lead.push(phrase(at, ground, plays));
                     let mut notes = vec![tone(at, Q::BAR, root, 0.7, None)?];
                     low.sub_answers(at, bar, &moves, &mut notes)?;
-                    w.sub.extend(notes);
+                    live.sub.extend(notes);
                     for m in &moves {
-                        w.cues.push(Cue {
+                        drums.cues.push(Cue {
                             span: span_of(at, m)?,
                             what: m.gesture(),
                         });
@@ -5082,15 +5224,16 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                     // then a bar of nothing.
                     if i == 0 {
                         let plays = vec![play(8, 8, vec![Edit::Brake(1.4)])];
-                        w.lead.push(phrase(at, straight(0, lead_bars), plays));
-                        w.sub.push(tone(at, Q::ratio::<1, 2>(), root, 0.8, None)?);
+                        drums.lead.push(phrase(at, straight(0, lead_bars), plays));
+                        live.sub
+                            .push(tone(at, Q::ratio::<1, 2>(), root, 0.8, None)?);
                         let dive = Glide::new(0.0, -12.0, Q::ZERO, Q::BAR)?;
-                        w.sub
+                        live.sub
                             .push(tone(half, Q::ratio::<1, 2>(), root, 0.8, Some(dive))?);
-                        w.kick
+                        live.kick
                             .push(boom(at, Q::sixteenths(2), p.kick(&h, bar, 0), 1.0)?);
                     } else {
-                        w.quiet.push(Span::new(at, at.plus(Q::BAR)?)?);
+                        live.quiet.push(Span::new(at, at.plus(Q::BAR)?)?);
                     }
                     before.clear();
                 }
@@ -5098,24 +5241,24 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                     // The break alone looped in halves, shorter and
                     // shorter, to a dead stop.
                     if i == 0 {
-                        step(&mut w.lead_lp, at, open, edge)?;
+                        step(&mut drums.lead_lp, at, open, edge)?;
                     }
                     let moves = unwound(build_moves(Build::Halving, n - 1 - i));
                     let mut ground = first.bar(i).clone();
                     let mut plays = Vec::new();
                     for m in &moves {
                         plays.extend(m.apply(&mut ground, lead.family.steps() as usize));
-                        w.cues.push(Cue {
+                        drums.cues.push(Cue {
                             span: span_of(at, m)?,
                             what: m.gesture(),
                         });
                     }
-                    w.lead.push(phrase(at, ground, plays));
+                    drums.lead.push(phrase(at, ground, plays));
                     before = moves;
                 }
                 Sec::Cadence => {
                     // The theme's last two bars, its lead and its pad alone.
-                    w.theme(Recast::Thin, (at, 6 + i.min(1)), Vec::new(), Vec::new());
+                    stems.theme(Recast::Thin, (at, 6 + i.min(1)), Vec::new(), Vec::new());
                     before.clear();
                 }
                 Sec::End => {
@@ -5123,15 +5266,15 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                     // kick, the sub, a chord; under it the theme's last bar.
                     if i == 0 {
                         let plays = vec![play(0, 4, Vec::new()), play(4, 12, vec![Edit::Rest])];
-                        w.lead.push(phrase(at, straight(0, lead_bars), plays));
+                        drums.lead.push(phrase(at, straight(0, lead_bars), plays));
                         let tonic = (0..8i64).rev().find(|t| h.chord(*t) == 0).unwrap_or(0);
-                        w.theme(Recast::Plain, (at, tonic), Vec::new(), Vec::new());
-                        w.kick
+                        stems.theme(Recast::Plain, (at, tonic), Vec::new(), Vec::new());
+                        live.kick
                             .push(boom(at, Q::ratio::<1, 4>(), p.kick(&h, 0, 0), 1.0)?);
-                        w.sub
+                        live.sub
                             .push(tone(at, Q::bars(2), fold(24 + p.key, 28), 0.9, None)?);
                         for k in [0, 2, 4, 7] {
-                            w.pad.push(Placed {
+                            live.pad.push(Placed {
                                 at,
                                 len: Q::bars(2),
                                 v: Swelled {
@@ -5179,7 +5322,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                     };
                     snared(&mut ground, &m, lead_snare, slices);
                     plays.extend(m.apply(&mut ground, slices));
-                    w.cues.push(Cue {
+                    drums.cues.push(Cue {
                         span: span_of(at, &m)?,
                         what: m.gesture(),
                     });
@@ -5187,14 +5330,14 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                 // (A reverse behind the tease's 350 Hz low-pass was a hole:
                 // the deck opens over it.)
                 if q == QuietMove::Reverse {
-                    step(&mut w.lead_lp, sx(at, from)?, open, edge)?;
+                    step(&mut drums.lead_lp, sx(at, from)?, open, edge)?;
                 }
-                match w.lead.iter_mut().rev().find(|c| c.at == at) {
+                match drums.lead.iter_mut().rev().find(|c| c.at == at) {
                     Some(c) => overlay(c, (from, to), &ground, plays),
                     None => {
                         let mut c = phrase(at, ground.clone(), only(from, to));
                         overlay(&mut c, (from, to), &ground, plays);
-                        w.lead.push(c);
+                        drums.lead.push(c);
                     }
                 }
             }
@@ -5202,575 +5345,39 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                 // (What the section played in its last bar stops where the
                 // handover starts; the deck opens there.)
                 for tape in [
-                    &mut w.theme_lead,
-                    &mut w.theme_octave,
-                    &mut w.theme_band,
-                    &mut w.theme_pad,
-                    &mut w.hook,
+                    &mut stems.lead,
+                    &mut stems.octave,
+                    &mut stems.band,
+                    &mut stems.pad,
+                    &mut stems.hook,
                 ] {
                     if let Some(c) = tape.iter_mut().rev().find(|c| c.at == at) {
                         rest_from(c, from);
                     }
                 }
-                match w.lead.iter_mut().rev().find(|c| c.at == at) {
+                match drums.lead.iter_mut().rev().find(|c| c.at == at) {
                     Some(c) => spliced(c, from, ground, plays),
                     None => {
                         let mut c =
                             phrase(at, ground.clone(), vec![play(0, from, vec![Edit::Rest])]);
                         spliced(&mut c, from, ground, plays);
-                        w.lead.push(c);
+                        drums.lead.push(c);
                     }
                 }
-                step(&mut w.lead_lp, sx(at, from)?, open, edge)?;
+                step(&mut drums.lead_lp, sx(at, from)?, open, edge)?;
                 before.clear();
             }
         }
     }
-    // The sub under the theme's low notes (the morning check): where the
-    // theme plays under MIDI 45 in a bar, the sub stands a unison, fourth or
-    // fifth from every one of them, on its most-played low note if it must
-    // move, or rests; and it never sits on the pitch a tritone from the key
-    // (lydian's raised fourth, locrian's fifth) but on the key.
-    // (A riff's flat second at MIDI 30 to 42 over the sub's root beat about
-    // three times a second: mud.)
-    {
-        let pitched = &theme.pitched;
-        let mut over: Vec<(i64, usize)> = Vec::new();
-        for c in w.theme_lead.iter().chain(&w.theme_band).chain(&w.hook) {
-            over.extend(c.ground.iter().map(|s| (c.at.floor(), s / 16 % 8)));
-        }
-        over.sort_unstable();
-        over.dedup();
-        let low = |bar: i64| -> Vec<i32> {
-            (over.iter())
-                .filter(|x| x.0 == bar)
-                .flat_map(|x| pitched.iter().filter(move |n| n.0 as usize == x.1))
-                .map(|n| n.1)
-                .filter(|p| *p < LOW_REGISTER)
-                .collect()
-        };
-        w.sub.retain_mut(|n| {
-            let was = n.v.hit.pitch.round() as i32;
-            let mut to = if (was - h.key).rem_euclid(12) == 6 {
-                was - 6
-            } else {
-                was
-            };
-            let lows = low(n.at.floor());
-            if !lows.iter().all(|l| bass_agrees(*l, to)) {
-                let most = (lows.iter()).max_by_key(|l| {
-                    lows.iter()
-                        .filter(|m| (**m - **l).rem_euclid(12) == 0)
-                        .count()
-                });
-                match most {
-                    Some(m) if lows.iter().all(|l| bass_agrees(*l, *m)) => {
-                        to = fold(*m, to - 6);
-                    }
-                    // (A dive answers a stop: it never rests, but falls
-                    // from the most-played low note.)
-                    Some(m) if n.v.glide.is_some() => to = fold(*m, to - 6),
-                    _ => return false,
-                }
-            }
-            n.v.hit = Tone::at(to as f32);
-            true
-        });
-    }
-    // What the harmony is, for the laws: the scale, each bar's chord, each
-    // theme bar's, the theme's pitches, and the sub's, the pad's and the
-    // kick's notes (the kick's pitch on the bar's bass note or climbing the
-    // mode).
-    let pcs = |pitches: &[i32]| -> u16 {
-        pitches
-            .iter()
-            .fold(0u16, |m, p| m | (1 << p.rem_euclid(12)))
-    };
-    let triad = |d: i32| pcs(&[0, 2, 4].map(|k| h.key + h.degree(d + k)));
-    let bar_of = |at: Q| at.floor();
-    let mut notes: Vec<(&'static str, i64, i32, bool)> = Vec::new();
-    notes.extend(
-        w.sub
-            .iter()
-            // (A dive, an octave's fall, is a passing note.)
-            .map(|n| {
-                let pitch = n.v.hit.pitch.round() as i32;
-                ("sub", bar_of(n.at), pitch, n.v.glide.is_some())
-            }),
-    );
-    notes.extend(
-        w.pad
-            .iter()
-            .map(|n| ("pad", bar_of(n.at), n.v.pitch.get(), false)),
-    );
-    notes.extend(
-        w.kick
-            .iter()
-            .map(|n| ("kick", bar_of(n.at), n.v.hit.pitch.round() as i32, false)),
-    );
-    let score_harmony = Some(crate::pattern::score::Harmonized {
-        scale: pcs(&(0..7).map(|d| h.key + h.degree(d)).collect::<Vec<_>>()),
-        bars: p.chords.iter().map(|d| triad(*d)).collect(),
-        theme: (0..8i64).map(|b| triad(h.chord(b))).collect(),
-        theme_notes: (0..8u32)
-            .map(|b| {
-                (theme.pitched.iter())
-                    .filter(|x| x.0 == b)
-                    .map(|x| x.1)
-                    .collect()
-            })
-            .collect(),
-        keyed: theme.keyed,
-        notes,
-    });
-    // The pad answers the lane: cut with a cut or a stop, struck again
-    // after it.
-    // (The pad's notes are not punched by the lane: struck again after
-    // each cut, they changed how many voices the pad needs across the song,
-    // and a host swapping two songs whose edits differ could not keep the
-    // pad, so a held chord restarted. Its fader closes through the moves
-    // that clear the band instead, and the chord rings on under it.)
-    w.kick.sort_by_key(|k| k.at);
-    w.sub.sort_by_key(|k| k.at);
-    // (The 808 is one voice: each note ends where the next begins, so how
-    // many voices it needs is one in every song, whatever its answers to
-    // the moves; a host keeps it through a redraw of the edits.)
-    for i in 0..w.sub.len().saturating_sub(1) {
-        if let Some(next_at) = w.sub.get(i + 1).map(|n| n.at)
-            && let Some(n) = w.sub.get_mut(i)
-        {
-            let room = next_at.minus(n.at)?;
-            if room < n.len && room > Q::ZERO {
-                n.len = room;
-            }
-        }
-    }
-    w.pad.sort_by_key(|k| k.at);
-    let tick = Q::ratio::<1, 256>();
-    // (A kick struck before a stop or a cut is cut at its start: its tail
-    // does not come back where the strip opens again.)
-    for c in w.cues.iter().filter(|c| c.what.stops()) {
-        lane::punch(&mut w.kick, c.span, false)?;
-    }
-    let cut = lane::spans(&w.cues, |g| g == Gesture::Cut);
-    let stopped = lane::spans(&w.cues, Gesture::stops);
-    let sub_quiet = joined([w.quiet.clone(), cut].concat(), tick)?;
-    let cleared = lane::spans(&w.cues, Gesture::clears);
-    let pad_quiet = joined([w.quiet.clone(), cleared].concat(), tick)?;
-    // (The kick and the riser fall silent through every stop and cut: a
-    // riser over a handover's cut is not dead air.)
-    let kick_quiet = joined([w.quiet.clone(), stopped.clone()].concat(), tick)?;
-
-    // Each section's own level into the master: the hard sections at 0 dB,
-    // the quiet ones under them by their own (the world's share of it), so
-    // the master's glue meets them quiet and leaves them so. (Set against
-    // his exports by `examples/ears.rs`: his quiet sections sit 5 to 7 LU
-    // under his drops.)
-    let mut level = Line::new();
-    let arc = arc(&p.secs, spec.levels.quiet, treatment.arc);
-    for (s, (from, to)) in p.secs.iter().zip(arc) {
-        step(
-            &mut level,
-            s.span.from(),
-            from + treatment.trim,
-            Q::ratio::<1, 64>(),
-        )?;
-        // (A build rises through its bars: held at its own level it lost 3
-        // to 4 dB bar by bar as its barrages took the break away.)
-        if to.to_bits() != from.to_bits() {
-            level.to(s.span.to().minus(Q::ratio::<1, 64>())?, to + treatment.trim)?;
-        }
-    }
-    // (A cut is dead silence: the room's return is shut through it too, so
-    // nothing played before rings on in the hole.)
-    let mut ducked = Line::new();
-    ducked.to(Q::ZERO, 0.0)?;
-    for c in &joined(lane::spans(&w.cues, |g| g == Gesture::Cut), tick)? {
-        step(&mut ducked, c.from().minus(edge)?.max(Q::ZERO), -96.0, edge)?;
-        // (A cut that ends the song never lets the room back.)
-        if c.to() < end {
-            step(&mut ducked, c.to(), 0.0, edge)?;
-        } else {
-            // Keep the entire mix closed, including any dry release
-            // still in a strip when its last silent span expires.
-            step(&mut level, c.from().minus(edge)?, -96.0, edge)?;
-        }
-    }
-    let (space, room_cut, stage) = treatment.room();
-    let chart = Chart {
-        bpm: Bpm::whole(p.bpm)?,
-        end,
-        key: 24 + p.key,
-        sections: marked,
-        desk: Desk {
-            // (The dark profile five decibels less into its clip: at its own
-            // make-up a song's crest fell under 7 dB and its drops did not
-            // arrive; three more decibels of low shelf, for the weight under
-            // 60 Hz his heaviest exports carry.)
-            master: treatment.master,
-            space,
-            stage,
-            room_low_cut: Some(room_cut),
-            echo_return: Line::new(),
-            room_return: ducked,
-            room_decay: Line::new(),
-            level,
-        },
-    };
-    let mut score = Score::new(chart);
-    let crushed = if w.crush.is_empty() {
-        None
-    } else {
-        let (mut bits, mut rate) = (Line::new(), Line::new());
-        bits.to(Q::ZERO, 16.0)?;
-        rate.to(Q::ZERO, lower::RATE as f32)?;
-        // (Crushes that meet are one run: the later's numbers from where it
-        // starts, as a crush of crushes steps deeper lap by lap.)
-        let mut runs: Vec<(Span, Vec<Crushed>)> = Vec::new();
-        for (span, b, hold) in &w.crush {
-            match runs.last_mut() {
-                Some(last) if span.from() <= last.0.to().plus(edge)?.plus(edge)? => {
-                    last.0 = Span::new(last.0.from(), last.0.to().max(span.to()))?;
-                    let differs = (last.1.last()).is_none_or(|x| x.1 != *b || x.2 != *hold);
-                    if differs && span.from() > last.0.from() {
-                        last.1.push((span.from(), *b, *hold));
-                    }
-                }
-                _ => runs.push((*span, vec![(span.from(), *b, *hold)])),
-            }
-        }
-        for (span, steps) in &runs {
-            for (at, b, hold) in steps {
-                step(&mut bits, *at, *b, edge)?;
-                step(&mut rate, *at, lower::RATE as f32 / hold, edge)?;
-            }
-            step(&mut bits, span.to(), 16.0, edge)?;
-            step(&mut rate, span.to(), lower::RATE as f32, edge)?;
-        }
-        Some(Box::new((bits, rate)))
-    };
-    let floor = {
-        let mut l = Line::new();
-        if let Some(hz) = spec.break_floor {
-            l.to(Q::ZERO, hz)?;
-        }
-        l
-    };
-    // (The other break's top rolled off as the lead's is, where it is
-    // played up three semitones or more: a record sped up is brittle; one
-    // near its own speed keeps its air.)
-    let mut other_lp = Line::new();
-    let up = match other.fit {
-        Fit::Record => 12.0 * (f64::from(p.bpm) / other.take.bpm.get()).log2(),
-        Fit::Hybrid { semis } => f64::from(semis),
-    };
-    if up >= 3.0 {
-        other_lp.to(Q::ZERO, open)?;
-    }
-    let levels = spec.levels;
-    // (A noise break's own floor at 150 Hz: its distorted kick doubled the
-    // sub, and at half speed it thudded at 34 Hz.)
-    let noise_floor = {
-        let mut l = Line::new();
-        l.to(Q::ZERO, spec.break_floor.unwrap_or(0.0).max(150.0))?;
-        l
-    };
-    let floor_of = |f: Family| match f {
-        Family::Noise => noise_floor.clone(),
-        _ => floor.clone(),
-    };
-    // Where each part stands in the world's room (m across, away from the
-    // wall behind the pair, and up; the pair is at 3, 1, 1.6): the two
-    // drummers either side with the third break behind them, the lead in
-    // front, the band and the pads at the back. None where the world has
-    // no such room. The kick, the barrage and the sub stand nowhere: dry.
-    let stand = |name: &str| -> Option<[f32; 3]> {
-        stage?;
-        match name {
-            "lead break" => Some([2.2, 3.2, 1.0]),
-            "other break" => Some([3.8, 3.2, 1.0]),
-            "third break" => Some([3.0, 3.8, 1.0]),
-            "theme lead" | "theme octave" => Some([3.0, 2.2, 1.4]),
-            "hook" => Some([3.6, 2.4, 1.4]),
-            "theme band" => Some([1.4, 3.6, 1.2]),
-            "theme pad" => Some([4.8, 4.2, 1.2]),
-            "pad" => Some([1.0, 4.4, 1.5]),
-            "riser" => Some([3.0, 4.6, 2.0]),
-            _ => None,
-        }
-    };
-    let deck = |name: &str, level: f32, lowpass: Line, highpass: Line| {
-        Out::Strip(Strip {
-            lowpass,
-            highpass,
-            crush: crushed.clone(),
-            ..Strip::plain(Track {
-                level,
-                place: stand(name),
-                room: Some(-20.0),
-                bell: Some(synth::fx::desk::Bell {
-                    hz: 205.0,
-                    q: 1.2,
-                    db: 1.6,
-                }),
-                ..Track::LOW
-            })
-        })
-    };
-    let mut publish_deck = |name, take, phrases, fit, level, lp, hp| -> Result<(), Refused> {
-        score.tape(
-            name,
-            // (A break's plays are kept inside their slices: chopped, a
-            // play read on into the next drum on the reel, a click after
-            // the sixteenth, and a swung slice struck the next drum early.)
-            Tape {
-                take,
-                grid: Q::sixteenths(1),
-                phrases,
-                fit,
-                inside: true,
-            },
-            deck(name, level + levels.decks, lp, hp),
-        )?;
-        Ok(())
-    };
-    publish_deck(
-        "lead break",
-        lead.take,
-        w.lead,
-        lead.fit,
-        lead.family.level(),
-        w.lead_lp,
-        floor_of(lead.family),
-    )?;
-    publish_deck(
-        "other break",
-        other.take,
-        w.other,
-        other.fit,
-        other.family.level(),
-        other_lp,
-        floor_of(other.family),
-    )?;
-    // (Every song has the part: where it has no third break, its take is
-    // silent and it plays nothing.)
-    let third_part = match third {
-        Some(b) => (b.take, b.fit, b.family.level(), floor_of(b.family)),
-        None => {
-            w.third.clear();
-            (
-                Take {
-                    bpm: Bpm::whole(p.bpm)?,
-                    players: Vec::new(),
-                    chain: treatment.theme_chain,
-                    length: Q::BAR,
-                    tail: Q::ZERO,
-                    marks: Vec::new(),
-                },
-                Fit::Record,
-                0.0,
-                floor.clone(),
-            )
-        }
-    };
-    let mut third_lp = Line::new();
-    third_lp.to(Q::ZERO, open)?;
-    publish_deck(
-        "third break",
-        third_part.0,
-        w.third,
-        third_part.1,
-        third_part.2,
-        third_lp,
-        third_part.3,
-    )?;
-    let take = |players: Vec<Box<dyn Voice>>, marks: Vec<(Q, Mark)>| -> Result<Take, Refused> {
-        Ok(Take {
-            bpm: Bpm::whole(p.bpm)?,
-            players,
-            chain: treatment.theme_chain,
-            length: Q::bars(8),
-            tail: Q::BAR,
-            marks,
-        })
-    };
-    let mut all = vec![theme.lead.clone()];
-    all.extend(theme.band.iter().cloned());
-    all.extend(theme.pad.iter().cloned());
-    let mut all_marks = [
-        theme.lead_marks.clone(),
-        theme.band_marks.clone(),
-        theme.pad_marks.clone(),
-    ]
-    .concat();
-    all_marks.sort_by_key(|m| m.0);
-    let hook_take = take(all, all_marks)?;
-    // (Every song has both parts: where the world has no octave or no pad,
-    // the part's take is silent and it plays nothing.)
-    let octave_take = match theme.octave {
-        Some(o) => take(vec![o], theme.lead_marks.clone())?,
-        None => {
-            w.theme_octave.clear();
-            take(Vec::new(), Vec::new())?
-        }
-    };
-    let pad_take = match theme.pad {
-        Some(o) => take(vec![o], theme.pad_marks)?,
-        None => {
-            w.theme_pad.clear();
-            take(Vec::new(), Vec::new())?
-        }
-    };
-    let lead_take = take(vec![theme.lead], theme.lead_marks)?;
-    let band_take = take(theme.band, theme.band_marks)?;
-    let played = |name: &str, level: f32, lowpass: Line| {
-        Out::Strip(Strip {
-            lowpass,
-            ..Strip::plain(Track {
-                level,
-                place: stand(name),
-                room: Some(levels.room),
-                width: 1.2,
-                ..Track::PLAIN
-            })
-        })
-    };
-    // (The lead's octave 4 dB under it; the pad at the band's level.)
-    for (name, take, phrases, level, lp) in [
-        (
-            "theme lead",
-            lead_take,
-            w.theme_lead,
-            levels.lead + theme.lift,
-            Line::new(),
-        ),
-        (
-            "theme band",
-            band_take,
-            w.theme_band,
-            levels.band,
-            Line::new(),
-        ),
-        (
-            "theme octave",
-            octave_take,
-            w.theme_octave,
-            levels.lead - 4.0 + theme.lift,
-            Line::new(),
-        ),
-        ("theme pad", pad_take, w.theme_pad, levels.band, Line::new()),
-        ("hook", hook_take, w.hook, levels.hook, w.hook_lp),
-    ] {
-        score.tape(
-            name,
-            Tape {
-                take,
-                fit: Fit::Record,
-                grid: Q::sixteenths(1),
-                phrases,
-                inside: false,
-            },
-            played(name, level, lp),
-        )?;
-    }
-    let silent = |level: f32, plain: Track, spans: &[Span]| {
-        Out::Strip(Strip {
-            silent: spans.to_vec(),
-            ..Strip::plain(Track { level, ..plain })
-        })
-    };
-    let sound = match p.kick {
-        KickSound::Gabber => gabber::GABBER,
-        KickSound::Hard => gabber::HARDKICK,
-        KickSound::Boom => gabber::BOOM,
-        KickSound::Punch => gabber::PUNCH,
-        KickSound::DistortedPunch => gabber::DISTORTED_PUNCH,
-        KickSound::Speedcore => gabber::SPEEDCORE,
-        KickSound::Terror => gabber::TERROR,
-    };
-    // (A barrage's hits, each shorter than a sixteenth, on a kick of their
-    // own cut at each note's end; the kick's other hits ring as they did.)
-    let (barrage, kicks): (Vec<_>, Vec<_>) =
-        (w.kick.into_iter()).partition(|n| n.len < Q::sixteenths(1));
-    score.cut_kick(
-        "barrage",
-        Voiced {
-            recipe: Gabber::new(sound),
-            notes: barrage,
-            pitch: Some(Gabber::PITCH),
-            levels: vec![(Gabber::SUB, -30.0)],
-        },
-        silent(-9.0, Track::LOW, &kick_quiet),
-    )?;
-    let kick = score.voiced(
-        "kick",
-        Voiced {
-            recipe: Gabber::new(sound),
-            notes: kicks,
-            pitch: Some(Gabber::PITCH),
-            // (Its own clean sub out: the 808 is the sub, and the two on one
-            // pitch cancel or boom beat to beat.)
-            levels: vec![(Gabber::SUB, -30.0)],
-        },
-        silent(-9.0, Track::LOW, &kick_quiet),
-    )?;
-    let sub = score.voiced(
-        "sub",
-        Voiced {
-            recipe: Band::new(treatment.sound),
-            notes: w.sub,
-            pitch: Some(Band::PITCH),
-            levels: Vec::new(),
-        },
-        silent(spec.sub, Track::LOW, &sub_quiet),
-    )?;
-    // (The two are on one note and know nothing of each other's phase.
-    // Where the kick is the louder of them in the bottom (a gabber or a
-    // hard kick over the 808, the witch's boom) the sub ducks under its
-    // body, and both get back the bottom that costs: by the `lowpair`
-    // example, the pair's level from stroke to stroke spreads 0.8 to 1.5
-    // dB for 2.0 to 2.2 untreated, at the same bottom. Where the sub is
-    // the louder (the other worlds' punches and booms) a duck takes the
-    // louder away, and where they hardly coincide (metal) there is
-    // nothing to cure: there they pass as they come.)
-    let (cure, lift) = treatment.low_pair;
-    score.meet(kick, sub, cure, lift)?;
-    score.pads(
-        "pad",
-        Pads {
-            setting: pad::DARK.pad,
-            notes: w.pad,
-            out: silent(
-                levels.pad,
-                Track {
-                    place: stand("pad"),
-                    room: Some(-8.0),
-                    width: 1.4,
-                    ..Track::PLAIN
-                },
-                &pad_quiet,
-            ),
-        },
-    )?;
-    score.voiced(
-        "riser",
-        Voiced {
-            recipe: Riser::new(riser::NOISE),
-            notes: w.rise,
-            pitch: Some(Riser::PITCH),
-            levels: Vec::new(),
-        },
-        silent(
-            -14.0,
-            Track {
-                place: stand("riser"),
-                room: Some(-10.0),
-                ..Track::PLAIN
-            },
-            &kick_quiet,
-        ),
-    )?;
-    let mut cues = w.cues;
+    live.tune(&h, &theme, &stems);
+    let harmony = live.harmony(&p, &h, &theme);
+    live.finish(&drums.cues)?;
+    let mut score = Score::new(mix::chart(&p, spec, &drums.cues)?);
+    let voice = theme.voice;
+    let mut cues = std::mem::take(&mut drums.cues);
+    mix::decks(&mut score, spec, (lead, other, third), drums)?;
+    mix::theme(&mut score, spec, theme, stems)?;
+    mix::live(&mut score, spec, p.kick, live, &cues)?;
     cues.sort_by_key(|c| c.span.from());
     score.publish_moves(cues);
     // Each handover, named on its section's last bar.
@@ -5781,9 +5388,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
         }
     }
     score.publish_said(said);
-    if let Some(hz) = score_harmony {
-        score.harmonized(hz);
-    }
+    score.harmonized(harmony);
     score.drew("world", spec.name.to_owned());
     score.drew("form", p.form.to_string());
     let theme_played: Vec<String> = (p.secs.iter().zip(&turns).zip(&recasts))
@@ -5941,7 +5546,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
         third_family.map_or("none".to_string(), |f| format!("{f:?}")),
     );
     score.drew("kick", format!("{:?}", p.kick));
-    score.drew("lead", theme.voice.to_string());
+    score.drew("lead", voice.to_string());
     Ok(score)
 }
 
