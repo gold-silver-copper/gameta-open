@@ -8,8 +8,9 @@
 use crate::pattern::form::Placed;
 use crate::pattern::lane::{Cue, Gesture, punch};
 use crate::pattern::line::Line;
-use crate::pattern::score::{Struck, Vel};
-use crate::pattern::time::{Q, Refused};
+use crate::pattern::form::Line as Ride;
+use crate::pattern::score::{Desk, Struck, Vel};
+use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::{Arrangement, Track};
 use synth::instruments::node::Drum;
 
@@ -45,6 +46,60 @@ fn kicks(c: &Cue, end: Q, out: &mut Vec<Placed<Struck>>) -> Result<(), Refused> 
     if matches!(c.what, Gesture::Roll { .. }) && to < end {
         out.push(kick(to, 0.95)?);
     }
+    Ok(())
+}
+
+/// The line's value at `t`, held from its last point at or before it.
+fn held(line: &Ride, t: Q) -> f32 {
+    line.points()
+        .iter()
+        .rev()
+        .find(|p| p.0 <= t)
+        .or(line.points().first())
+        .map_or(0.0, |p| p.1)
+}
+
+/// `line` pulled to `floor` through each span, and back after it.
+fn shut(line: &Ride, spans: &[Span], floor: f32) -> Result<Ride, Refused> {
+    let edge = Q::sixteenths(1).over(Q::bars(4))?;
+    let mut points: Vec<(Q, f32)> = Vec::new();
+    for p in line.points() {
+        let inside = spans
+            .iter()
+            .any(|s| p.0 >= s.from() && p.0 <= s.to().plus(edge).unwrap_or(p.0));
+        if !inside {
+            points.push(*p);
+        }
+    }
+    for s in spans {
+        let back = s.to().plus(edge)?;
+        points.push((s.from(), held(line, s.from())));
+        points.push((s.from().plus(edge)?, floor));
+        points.push((s.to(), floor));
+        points.push((back, held(line, back)));
+    }
+    points.sort_by_key(|p| p.0);
+    let mut out = Ride::new();
+    for (t, v) in points {
+        if out.points().last().is_none_or(|l| l.0 < t) {
+            out.to(t, v)?;
+        }
+    }
+    Ok(out)
+}
+
+/// The room and the echo shut through every move that stops the tape.
+pub fn room(desk: &mut Desk, cues: &[Cue]) -> Result<(), Refused> {
+    let spans: Vec<Span> = cues
+        .iter()
+        .filter(|c| c.what.stops())
+        .map(|c| c.span)
+        .collect();
+    if spans.is_empty() {
+        return Ok(());
+    }
+    desk.room_return = shut(&desk.room_return, &spans, -60.0)?;
+    desk.echo_return = shut(&desk.echo_return, &spans, -60.0)?;
     Ok(())
 }
 

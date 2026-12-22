@@ -217,7 +217,7 @@ pub fn write(
 ) -> Result<Score<TowerLock>, Refused> {
     let plan = plan(spec, seed, None)?;
     let mut arr = arrange(spec, &plan, seed)?;
-    let band = spec.band.build_for(&plan, seed);
+    let mut band = spec.band.build_for(&plan, seed);
     let Some(e) = editing else {
         return Ok(band.perform(&arr)?.0);
     };
@@ -227,6 +227,7 @@ pub fn write(
     let kit = arr.tracks.remove(i);
     let edited = edit(&kit.music, &plan, e, seed)?;
     let kick = answer::answer(&mut arr, &edited.cues)?;
+    answer::room(&mut band.desk, &edited.cues)?;
     let (mut score, _) = band.perform(&arr)?;
     let reads = &[TowerLock::All];
     score.push::<Part>(
