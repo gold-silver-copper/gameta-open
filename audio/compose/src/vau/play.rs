@@ -86,6 +86,15 @@ impl Player {
         })
     }
 
+    /// Seconds it can play on one breath, if it plays on its breath.
+    pub fn air(&self) -> Option<f64> {
+        match self.instrument {
+            Instrument::Brass(b) => super::breathe::lungs(b.name),
+            Instrument::Sound(Sound::Wood(w)) => super::breathe::lungs(w.name),
+            _ => None,
+        }
+    }
+
     fn strip(&self) -> Result<Strip, Refused> {
         let mut strip = Strip::plain(self.channel);
         if let Some(hz) = self.cut {
@@ -210,6 +219,12 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     if music.len.0 > Q::bars(LONGEST) {
         return call.fault(format!("a song of more than {LONGEST} bars"));
+    }
+    for p in &ev.song.players {
+        if let Some(air) = p.air() {
+            super::breathe::breathe(&mut music.events, &p.name, air, ev.song.bpm)
+                .map_err(|e| refused(call, e))?;
+        }
     }
     ev.song.music = music;
     Ok(Value::Nothing)
