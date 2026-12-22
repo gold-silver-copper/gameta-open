@@ -579,15 +579,10 @@ fn planted_faults_are_detected_by_critique() {
 
 #[test]
 fn genre_blind_cross_band_listening() {
-    let thall_arr = crate::pattern::write(crate::pattern::Genre::Thall, 1)
-        .unwrap()
-        .lift()
-        .unwrap();
-    let dubstep_arr = crate::pattern::dubstep::dubstep(1).unwrap().lift().unwrap();
-    let trap_arr = crate::pattern::write(crate::pattern::Genre::Trap, 1)
-        .unwrap()
-        .lift()
-        .unwrap();
+    use crate::pattern::tests::audit::{dubstep_page, thall_page, trap_page};
+    let thall_arr = thall_page(1);
+    let dubstep_arr = dubstep_page(1);
+    let trap_arr = trap_page(1);
 
     let pairs: [(&str, Arrangement, Band); 3] = [
         ("thall -> electronic", thall_arr, electronic()),

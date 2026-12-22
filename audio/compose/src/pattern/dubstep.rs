@@ -618,16 +618,14 @@ pub(super) fn style(seed: u64) -> Style {
     STYLES.get(index).copied().unwrap_or(Style::Brostep)
 }
 
-pub fn dubstep(seed: u64) -> Result<Score, Refused> {
+pub(super) fn composition(seed: u64) -> Result<(GenreSpec, Arrangement), Refused> {
     let t = Draw(seed);
-    let style = style(seed);
-    let mut spec = style.spec();
+    let mut spec = style(seed).spec();
     spec.voices.bass.density = 0.78;
 
     let form_seed = t.stream("form");
     let bass_seed = t.stream("bass");
     let drums_seed = t.stream("drums");
-    let mix_seed = t.stream("mix");
 
     let form_plan = compose::plan(&spec, form_seed, Some(170.0))?;
     let bpm_f = form_plan.bpm.get() as f32;
@@ -659,6 +657,40 @@ pub fn dubstep(seed: u64) -> Result<Score, Refused> {
             .into_iter()
             .filter(|tr| tr.role != Kind::Drums),
     );
+    for track in &mut tracks {
+        let is_bass = track.role == Kind::Bass;
+        match &mut track.music {
+            Music::Notes(_, voices) => {
+                for voice in voices {
+                    voice.retain(|n| !overlaps_gap(&plan, n.at, n.len));
+                    if is_bass {
+                        // Keep every bass onset on a quarter-note beat so every
+                        // note after a rest starts on a whole mouth cycle.
+                        voice.retain(|n| n.at.over(QUARTER).is_ok_and(|q| q.den() == 1));
+                    }
+                }
+            }
+            Music::Drums(notes) => notes.retain(|n| !overlaps_gap(&plan, n.at, n.len)),
+            Music::Sweeps(notes) => notes.retain(|n| !overlaps_gap(&plan, n.at, n.len)),
+        }
+    }
+    Ok((spec, Arrangement { plan, tracks }))
+}
+
+fn overlaps_gap(plan: &Plan, at: Q, len: Q) -> bool {
+    plan.sections.iter().any(|s| {
+        s.role == Role::Gap && at < s.span.to() && at.plus(len).is_ok_and(|end| end > s.span.from())
+    })
+}
+
+pub fn dubstep(seed: u64) -> Result<Score, Refused> {
+    let t = Draw(seed);
+    let style = style(seed);
+    let (spec, arr) = composition(seed)?;
+    let plan = &arr.plan;
+    let bass_seed = t.stream("bass");
+    let drums_seed = t.stream("drums");
+    let mix_seed = t.stream("mix");
     let mut mix_rng = Rng::stream(mix_seed, seed::from_text("mix"), 0);
     let decay = mix_rng.range(3.0, 4.0);
     let drive_amt = if style == Style::Deep {
@@ -667,31 +699,9 @@ pub fn dubstep(seed: u64) -> Result<Score, Refused> {
         mix_rng.range(0.30, 0.46)
     };
     let snare_tune = Rng::stream(drums_seed, seed::from_text("snare"), 0).range(-3.0, -1.5);
-    let shaped = shape_dubstep(&plan, style, bass_seed, decay)?;
+    let shaped = shape_dubstep(plan, style, bass_seed, decay)?;
 
-    let overlaps_gap = |at: Q, len: Q| {
-        shaped.gaps.iter().any(|g| {
-            at < g.to() && at.plus(len).is_ok_and(|end| end > g.from())
-        })
-    };
-    for track in &mut tracks {
-        let is_bass = track.role == Kind::Bass;
-        match &mut track.music {
-            Music::Notes(_, voices) => {
-                for voice in voices {
-                    voice.retain(|n| !overlaps_gap(n.at, n.len));
-                    if is_bass {
-                        // Keep every bass onset on a quarter-note beat so every
-                        // note after a rest starts on a whole mouth cycle.
-                        voice.retain(|n| n.at.over(QUARTER).is_ok_and(|q| q.den() == 1));
-                    }
-                }
-            }
-            Music::Drums(notes) => notes.retain(|n| !overlaps_gap(n.at, n.len)),
-            Music::Sweeps(notes) => notes.retain(|n| !overlaps_gap(n.at, n.len)),
-        }
-    }
-    let arr = Arrangement { plan: plan.clone(), tracks };
+    let overlaps_gap = |at, len| overlaps_gap(plan, at, len);
 
     let mut band = spec.band.build_seeded(mix_seed | 1);
     band.desk.master.drive = drive_amt;

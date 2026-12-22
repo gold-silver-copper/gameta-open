@@ -74,7 +74,6 @@ impl CelloPlayer {
 /// into `Part::Voiced` with exact note placement and 100% note accounting.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PerformedCello {
-    role: Role,
     part: CellistPart,
     /// Seated notes actually realized into `part.asks` (1:1 with `asks`).
     notes: Vec<Placed<Note>>,
@@ -83,6 +82,11 @@ pub struct PerformedCello {
 impl PerformedCello {
     pub fn part(&self) -> &CellistPart {
         &self.part
+    }
+
+    #[cfg(test)]
+    pub(in crate::pattern) fn notes(&self) -> &[Placed<Note>] {
+        &self.notes
     }
 
     pub fn asks(&self) -> &[Ask] {
@@ -115,14 +119,7 @@ impl Voice for PerformedCello {
             .collect()
     }
 
-    fn music(&self, _: f64) -> Result<Line, Refused> {
-        Line::pitched(self.role, self.notes.clone())
-    }
 
-    fn rest(&mut self) {
-        self.notes.clear();
-        self.part.asks = std::sync::Arc::from([]);
-    }
 }
 
 impl Player for CelloPlayer {
@@ -244,7 +241,6 @@ impl Player for CelloPlayer {
             .seed(self.seed)
             .rehearse(self.rehearse);
         let performed = PerformedCello {
-            role: self.role,
             part,
             notes: seated_notes,
         };
@@ -410,19 +406,13 @@ mod tests {
 
     #[test]
     fn chamber_thall_performs_and_renders() {
-        let thall_arr = crate::pattern::write(crate::pattern::Genre::Thall, 1)
-            .unwrap()
-            .lift()
-            .unwrap();
+        let thall_arr = crate::pattern::tests::audit::thall_page(1);
         verify_chamber_cross("chamber thall", &thall_arr);
     }
 
     #[test]
     fn classical_trap_performs_and_renders() {
-        let trap_arr = crate::pattern::write(crate::pattern::Genre::Trap, 1)
-            .unwrap()
-            .lift()
-            .unwrap();
+        let trap_arr = crate::pattern::tests::audit::trap_page(1);
         verify_chamber_cross("classical trap", &trap_arr);
     }
 

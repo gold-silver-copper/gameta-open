@@ -1904,11 +1904,16 @@ impl GenreSpec {
         self
     }
 
+    pub(in crate::pattern) fn arrangement(&self, seed: u64) -> Result<(Self, Arrangement), Refused> {
+        let spec = self.with_pocket(seed);
+        let arrangement = compose(&spec, seed, None)?;
+        Ok((spec, arrangement))
+    }
+
     /// Write the record on its own players, with the desk following this
     /// plan. Use `perform` instead to give the page to another band.
     pub fn score(&self, seed: u64) -> Result<Score, Refused> {
-        let spec = self.with_pocket(seed);
-        let arr = compose(&spec, seed, None)?;
+        let (spec, arr) = self.arrangement(seed)?;
         let house = self.band.pockets.is_empty();
         let mut band = spec
             .band

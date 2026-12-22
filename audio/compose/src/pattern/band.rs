@@ -232,7 +232,7 @@ impl Band {
         let mut reports = Vec::new();
         let (mut bass, mut rhythm) = (None, None);
         for t in &arr.tracks {
-            let (parts, report) = self.assign(t, &arr.plan, None)?;
+            let (parts, report) = self.assign(t, &arr.plan)?;
             for (name, part) in parts {
                 if matches!(part, Part::Guitars(_)) {
                     match t.role {
@@ -251,12 +251,7 @@ impl Band {
         Ok((score, reports))
     }
 
-    fn assign(
-        &self,
-        t: &Track,
-        plan: &Plan,
-        source: Option<&Part>,
-    ) -> Result<(Parts, Report), Refused> {
+    fn assign(&self, t: &Track, plan: &Plan) -> Result<(Parts, Report), Refused> {
         if t.role != t.music.role() {
             return refuse(format!("{} has two roles", t.name));
         }
@@ -267,11 +262,6 @@ impl Band {
             .seats
             .iter()
             .filter(|s| s.player.role() == t.role && s.player.accepts(&t.music));
-        let out = |s: &Seat| {
-            source
-                .and_then(output)
-                .unwrap_or_else(|| Out::Strip(s.strip.clone()))
-        };
         if let Line::Notes(_, voices) = &t.music {
             let mut ends = vec![0];
             let mut total = 0;
@@ -320,7 +310,9 @@ impl Band {
                 } else {
                     seat.player.name()
                 };
-                let (part, mut local) = seat.player.perform(&music, plan, out(seat))?;
+                let (part, mut local) =
+                    seat.player
+                        .perform(&music, plan, Out::Strip(seat.strip.clone()))?;
                 if local.voices.len() != n {
                     return refuse(format!(
                         "{} did not account for {n} voices",
@@ -345,11 +337,10 @@ impl Band {
                 }
             }
         } else if let Some(seat) = seats.next() {
-            let (mut part, local) = seat.player.perform(&t.music, plan, out(seat))?;
+            let (part, local) =
+                seat.player
+                    .perform(&t.music, plan, Out::Strip(seat.strip.clone()))?;
             report.absorb(local, 0, t.music.count(), &part)?;
-            if let (Some(Part::Kit(old)), Part::Kit(new)) = (source, &mut part) {
-                new.groups = old.groups.clone();
-            }
             parts.push((t.name, part));
         } else {
             report
@@ -438,52 +429,4 @@ fn couple(
 
 fn plain() -> Strip {
     Strip::plain(synth::fx::desk::Track::PLAIN)
-}
-
-impl Score {
-    /// Reassign a score while preserving its strips, buses and part handles.
-    /// Additional players go after the originals.
-    pub fn given_to(&self, band: &Band) -> Result<(Self, Vec<Report>), Refused> {
-        let arr = self.lift()?;
-        let mut score = self.clone();
-        let mut reports = Vec::new();
-        let mut extra = Vec::new();
-        for ((_, part), track) in score
-            .parts_mut()
-            .iter_mut()
-            .filter(|p| !matches!(p.1, Part::Tape { .. }))
-            .zip(&arr.tracks)
-        {
-            let (parts, report) = band.assign(track, &arr.plan, Some(part))?;
-            let mut players = parts.into_iter();
-            if let Some((_, played)) = players.next() {
-                *part = played;
-            } else {
-                match part {
-                    Part::Guitars(g) => g.notes.clear(),
-                    Part::Pads(p) => p.notes.clear(),
-                    Part::Wobble(w) => w.notes.clear(),
-                    Part::Voiced { voice, .. } => voice.rest(),
-                    Part::Kit(k) => k.notes.clear(),
-                    Part::Tape { .. } => return refuse("cannot reseat tape"),
-                }
-            }
-            extra.extend(players);
-            reports.push(report);
-        }
-        for (name, part) in extra {
-            score.push::<Part>(name, part)?;
-        }
-        Ok((score, reports))
-    }
-}
-
-fn output(part: &Part) -> Option<Out> {
-    Some(match part {
-        Part::Guitars(g) => g.out.clone(),
-        Part::Wobble(w) => w.out.clone(),
-        Part::Pads(p) => p.out.clone(),
-        Part::Voiced { out, .. } => out.clone(),
-        _ => return None,
-    })
 }
