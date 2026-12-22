@@ -174,6 +174,14 @@ fn strip(
         }
         None => sound,
     };
+    let sound = match st.gain.as_deref().map(curve).transpose()?.flatten() {
+        Some(c) => {
+            let g = s.add(Utility::new());
+            s.bind(g, Utility::GAIN, c);
+            s.chain(sound, g)
+        }
+        None => sound,
+    };
     let sound = match st.crush.as_deref() {
         Some((bits, rate)) => {
             let c = s.add(Both::<Crush>::new());

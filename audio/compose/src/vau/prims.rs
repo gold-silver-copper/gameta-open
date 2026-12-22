@@ -162,6 +162,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("loop", looped),
     ("share", share),
     ("at", at),
+    ("enters", enters),
     ("last", last),
     ("every", every),
     ("after", after),
@@ -1467,6 +1468,18 @@ fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     music(m)
 }
 
+/// A rise rises: everything in it is played harder and harder.
+fn swell(all: &mut Music) {
+    let len = all.len.0.to_f64().max(1e-6);
+    for e in &mut all.events {
+        let done = (e.at.to_f64() / len).clamp(0.0, 1.0);
+        let by = 10f64.powf(-9.0 * (1.0 - done) / 20.0) as f32;
+        if let What::Note { vel, .. } | What::Hit { vel, .. } = &mut e.what {
+            *vel *= by;
+        }
+    }
+}
+
 /// The players told to be out are, for as long as they were told.
 fn leave(all: &mut Music) -> Result<(), crate::pattern::time::Refused> {
     let mut outs = Vec::new();
@@ -1650,6 +1663,21 @@ fn at(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let bar = ev.num(bar, here)?;
     let from = bar.minus(Q::BAR).map_err(|e| refused(call, e))?;
     music(placed(ev, call, x, here, from)?)
+}
+
+/// `(enters 5 music)`: the music of these bars, heard from the fifth on:
+/// who comes in late comes in where the others are.
+fn enters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [bar, x @ ..] = x else {
+        return call.fault("(enters bar music)");
+    };
+    let bar = ev.num(bar, here)?;
+    let from = bar.minus(Q::BAR).map_err(|e| refused(call, e))?;
+    let mut m = ev.together(x, here)?;
+    m.events.retain(|e| e.at >= from);
+    m.told
+        .retain(|t| t.at.plus(t.len).is_ok_and(|end| end > from));
+    music(m)
 }
 
 /// `(last 2 music)`: over the last 2 bars.
@@ -1863,14 +1891,14 @@ fn walked(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let last = Q::ratio::<1, 4>();
         let to = match (way, next) {
             _ if e.len < bar || bend != 0.0 => None,
-            (w, Some(n)) if w < 0.24 && n != pitch => {
+            (w, Some(n)) if w < 0.14 && n != pitch => {
                 // (From the side it comes from, by a step of the key.)
                 let side = if pitch < n { -1.0 } else { 1.0 };
                 let step = [2.0, 1.0].into_iter().find(|s| in_key(n + side * s));
                 step.map(|s| n + side * s)
             }
-            (w, _) if (0.24..0.38).contains(&w) && in_key(pitch + 7.0) => Some(pitch + 7.0),
-            (w, _) if (0.38..0.48).contains(&w) => Some(pitch + 12.0),
+            (w, _) if (0.14..0.2).contains(&w) && in_key(pitch + 7.0) => Some(pitch + 7.0),
+            (w, _) if (0.2..0.26).contains(&w) => Some(pitch + 12.0),
             _ => None,
         };
         let Some(to) = to else {
@@ -2174,6 +2202,9 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut all = ev.together(lines, &there)?;
     all = all.slice(Q::ZERO, len).map_err(|e| refused(call, e))?;
     leave(&mut all).map_err(|e| refused(call, e))?;
+    if role.word() == Some("rise") {
+        swell(&mut all);
+    }
     trade(&mut all, &ev.song.players, there.world.now);
     all.events.insert(
         0,
