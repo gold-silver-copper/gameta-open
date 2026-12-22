@@ -1064,52 +1064,73 @@ fn drummed(
     clock: Clock,
     seed: u64,
 ) -> Result<Drummed, Refused> {
-    let mut strokes: Vec<(Struck, f32)> = Vec::new();
-    for e in events {
-        let What::Hit {
-            drum, vel, tune, ..
-        } = e.what
-        else {
-            continue;
-        };
-        let step = e.at.times(16)?;
-        let late = step.minus(Q::bars(step.floor()))?.to_f64();
-        strokes.push((
-            Struck {
-                step: step.floor(),
-                piece: drum,
-                loud: f64::from(vel),
-                late: (8.0 * late).round() as i64,
-            },
-            tune,
-        ));
-    }
-    strokes.sort_by_key(|s| (s.0.step, s.0.late));
-    let written: Vec<Struck> = strokes.iter().map(|s| s.0).collect();
-    let drummer = p.drummer(seed).unwrap_or(Drummer {
-        body: false,
-        ..Drummer::new(seed)
-    });
     let mut notes = Vec::new();
     let mut marks = Vec::new();
-    let sixteenth = clock.sixteenth();
-    for h in drummer.perform(&written, clock).played {
-        // (Never before its sixteenth: a tape is cut there.)
-        let step = h.step.max(0);
-        let late = (h.at / sixteenth - step as f64).clamp(0.0, 0.9);
-        let fine = Q::sixteenths((late * 256.0).round() as i64).over(Q::bars(256))?;
-        let at = Q::sixteenths(step).plus(fine)?;
-        let own = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.1);
-        notes.push(Placed {
-            at,
-            len: Q::sixteenths(1),
-            v: Sounding {
-                hit: Stroke::of(h.piece).tuned(p.skin(h.piece) + own),
-                vel: Vel::new(h.loud.clamp(0.0, 1.0))?,
-                glide: None,
-            },
-        });
-        marks.push((at, mark(h.piece)));
+    if let Some(drummer) = p.drummer(seed) {
+        let mut strokes: Vec<(Struck, f32)> = Vec::new();
+        for e in events {
+            let What::Hit {
+                drum, vel, tune, ..
+            } = e.what
+            else {
+                continue;
+            };
+            let step = e.at.times(16)?;
+            let late = step.minus(Q::bars(step.floor()))?.to_f64();
+            strokes.push((
+                Struck {
+                    step: step.floor(),
+                    piece: drum,
+                    loud: f64::from(vel),
+                    late: (8.0 * late).round() as i64,
+                },
+                tune,
+            ));
+        }
+        strokes.sort_by_key(|s| (s.0.step, s.0.late));
+        let written: Vec<Struck> = strokes.iter().map(|s| s.0).collect();
+        let sixteenth = clock.sixteenth();
+        for h in drummer.perform(&written, clock).played {
+            // (Never before its sixteenth: a tape is cut there.)
+            let step = h.step.max(0);
+            let late = (h.at / sixteenth - step as f64).clamp(0.0, 0.9);
+            let fine = Q::sixteenths((late * 256.0).round() as i64).over(Q::bars(256))?;
+            let at = Q::sixteenths(step).plus(fine)?;
+            let own = h.from.and_then(|i| strokes.get(i)).map_or(0.0, |s| s.1);
+            notes.push(Placed {
+                at,
+                len: Q::sixteenths(1),
+                v: Sounding {
+                    hit: Stroke::of(h.piece).tuned(p.skin(h.piece) + own),
+                    vel: Vel::new(h.loud.clamp(0.0, 1.0))?,
+                    glide: None,
+                },
+            });
+            marks.push((at, mark(h.piece)));
+        }
+    } else {
+        let mut hits: Vec<(Q, Drum, f32, f32)> = events
+            .iter()
+            .filter_map(|e| match e.what {
+                What::Hit {
+                    drum, vel, tune, ..
+                } => Some((e.at.max(Q::ZERO), drum, vel, tune)),
+                _ => None,
+            })
+            .collect();
+        hits.sort_by_key(|h| h.0);
+        for (at, drum, vel, tune) in hits {
+            notes.push(Placed {
+                at,
+                len: Q::sixteenths(1),
+                v: Sounding {
+                    hit: Stroke::of(drum).tuned(p.skin(drum) + tune),
+                    vel: Vel::new(f64::from(vel).clamp(0.0, 1.0))?,
+                    glide: None,
+                },
+            });
+            marks.push((at, mark(drum)));
+        }
     }
     let voice = Voiced {
         recipe: Kit::new(kit).seed(seed as u32 | 1),

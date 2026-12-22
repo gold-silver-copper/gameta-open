@@ -139,6 +139,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("bend", bend),
     ("roots", roots),
     ("arp", arp),
+    ("recoil", recoil),
     ("chop", chop),
     ("mangle", mangle),
     // The song.
@@ -1608,6 +1609,24 @@ fn arp(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         t = t.plus(step).map_err(|e| refused(call, e))?;
     }
     music(out)
+}
+
+/// `(recoil gain rest cue music...)`: perform `music` through the adaptive
+/// excitable hand, listening to `cue`.
+fn recoil(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [gain, rest, cue, x @ ..] = x else {
+        return call.fault("(recoil gain rest cue music)");
+    };
+    let gain = ev.num(gain, here)?.to_f64();
+    let rest = ev.num(rest, here)?.to_f64();
+    let cue = ev.music(cue, here)?;
+    let m = ev.in_turn(x, here)?;
+    let params = super::recoil::Params {
+        gain,
+        rest,
+        heat: here.world.heat,
+    };
+    music(super::recoil::perform(&m, &cue, params).map_err(|e| refused(call, e))?)
 }
 
 // ---- Tape --------------------------------------------------------------
