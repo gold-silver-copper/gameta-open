@@ -113,7 +113,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("every", every),
     ("after", after),
     ("take", |ev, c, x, h| {
-        cut_at(ev, c, x, h, |m, n| m.slice(Q::ZERO, n))
+        cut_at(ev, c, x, h, |m, n| m.lasting(n)?.slice(Q::ZERO, n))
     }),
     ("skip", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, n| m.slice(n, m.len.0))
@@ -593,7 +593,7 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         // (A song has its own few of them: the first, which makes the line
         // what it is, and others the next song has not.)
         while said.len() > WAYS {
-            let k = 1 + (ev.draw(l) * (said.len() - 1) as f64) as usize;
+            let k = 1 + (ev.draw_as(&name.to_string()) * (said.len() - 1) as f64) as usize;
             said.remove(k.min(said.len() - 1));
         }
         voices.push(super::unfold::Voice {
@@ -602,7 +602,8 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             ways: said,
         });
     }
-    let turn = ev.draw(call);
+    // (The form is not drawn again because a line of it is rewritten.)
+    let turn = ev.draw_as("unfold");
     let seed = ev.song.seed;
     let mut out = Vec::new();
     for s in super::unfold::unfold(bars, (short, long), &voices, turn, seed) {

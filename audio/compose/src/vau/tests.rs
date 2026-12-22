@@ -724,3 +724,10 @@ fn nobody_sits_in_two_chairs() {
         }
     }
 }
+
+#[test]
+fn a_take_longer_than_the_phrase_goes_round_again() {
+    let s = write(4, "", "(lead (take 3 (tune (1 4))))").unwrap();
+    let on: Vec<Q> = notes(&s).iter().map(|n| n.0).collect();
+    assert_eq!(on, [Q::ZERO, Q::bars(1), Q::bars(2)]);
+}

@@ -431,7 +431,12 @@ impl Eval {
     pub fn draw(&mut self, call: &Node) -> f64 {
         // (Each choice draws from its own, known by how it is written: a
         // choice added to a book moves none of the others.)
-        let by: Rc<str> = call.to_string().into();
+        self.draw_as(&call.to_string())
+    }
+
+    /// The next draw of the choice known by `name`.
+    pub fn draw_as(&mut self, name: &str) -> f64 {
+        let by: Rc<str> = name.into();
         let place = seed::mix(self.book, seed::from_text(&by));
         let nth = self.drawn.entry(by).or_insert(0);
         *nth += 1;

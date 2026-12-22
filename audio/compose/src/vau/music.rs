@@ -139,6 +139,16 @@ impl Music {
         Ok(())
     }
 
+    /// Itself round again until it is at least `len` long (nothing stays
+    /// nothing).
+    pub fn lasting(&self, len: Q) -> R<Music> {
+        let mut out = self.clone();
+        while self.len.0 > Q::ZERO && out.len.0 < len {
+            out.then(self)?;
+        }
+        Ok(out)
+    }
+
     /// What sounds in bars `from..to`, starting at 0; what is sounding over
     /// an edge is cut there, and what began before `from` is not heard.
     pub fn slice(&self, from: Q, to: Q) -> R<Music> {
