@@ -9,9 +9,9 @@ use crate::pattern::form::Line as Ride;
 use crate::pattern::form::Placed;
 use crate::pattern::lane::{Cue, Gesture, punch};
 use crate::pattern::line::Line;
-use crate::pattern::score::{Desk, Struck, Vel};
+use crate::pattern::score::{Desk, Role, Struck, Vel};
 use crate::pattern::time::{Q, Refused, Span};
-use crate::pattern::tower::{Arrangement, Track};
+use crate::pattern::tower::{Arrangement, Plan, Track};
 use synth::instruments::node::Drum;
 
 fn kick(at: Q, vel: f64) -> Result<Placed<Struck>, Refused> {
@@ -100,6 +100,32 @@ pub fn room(desk: &mut Desk, cues: &[Cue]) -> Result<(), Refused> {
     }
     desk.room_return = shut(&desk.room_return, &spans, -60.0)?;
     desk.echo_return = shut(&desk.echo_return, &spans, -60.0)?;
+    Ok(())
+}
+
+/// The mix's level ridden so a section of no heat sits `under` dB below
+/// the drops, the last drop a little over them.
+pub fn arc(desk: &mut Desk, plan: &Plan, under: f32) -> Result<(), Refused> {
+    let edge = Q::sixteenths(2);
+    let last = plan.sections.iter().rposition(|s| s.role == Role::Hard);
+    let mut level = Ride::new();
+    for (i, s) in plan.sections.iter().enumerate() {
+        let db = match s.role {
+            Role::Hard if Some(i) == last => 0.8,
+            Role::Hard => 0.0,
+            Role::Lift => -0.4 * under,
+            _ => -under,
+        };
+        match level.points().last().copied() {
+            None => level.to(s.span.from(), db)?,
+            Some((_, was)) if was.to_bits() == db.to_bits() => {}
+            Some((_, was)) => {
+                level.to(s.span.from(), was)?;
+                level.to(s.span.from().plus(edge)?, db)?;
+            }
+        }
+    }
+    desk.level = level;
     Ok(())
 }
 

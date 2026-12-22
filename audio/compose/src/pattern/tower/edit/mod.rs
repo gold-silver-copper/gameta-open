@@ -42,6 +42,8 @@ pub struct EditSpec {
     pub weights: &'static [(Move, f32)],
     /// How hard the tape plays in a quiet section (0 to 1).
     pub quiet: f32,
+    /// How far (dB) the mix sits under the drops where nothing is hot.
+    pub under: f32,
 }
 
 /// What the edit stage hands on: the tape, and the moves it published.
@@ -224,6 +226,7 @@ pub fn write(spec: &GenreSpec, editing: Option<&EditSpec>, seed: u64) -> Result<
     let edited = edit(&kit.music, &plan, e, seed)?;
     let kick = answer::answer(&mut arr, &edited.cues)?;
     answer::room(&mut band.desk, &edited.cues)?;
+    answer::arc(&mut band.desk, &plan, e.under)?;
     let (mut score, _) = band.perform(&arr)?;
     score.push::<Part>(
         "breaks",

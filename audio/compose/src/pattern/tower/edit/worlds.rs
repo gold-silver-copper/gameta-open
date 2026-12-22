@@ -69,6 +69,7 @@ impl World {
             per_bar: self.per_bar,
             weights: self.moves,
             quiet: 0.45,
+            under: 3.5,
         };
         (g, e)
     }
