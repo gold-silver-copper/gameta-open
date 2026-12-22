@@ -328,3 +328,7 @@ pub fn trap(seed: u64) -> Result<Score, Refused> {
     }
     Ok(score)
 }
+
+pub(super) fn style_index(seed: u64) -> usize {
+    (seed % (mood::MOODS.len() as u64).max(1)) as usize
+}

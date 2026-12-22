@@ -1,62 +1,20 @@
 //! A song number and genre identify a written song and its visual score.
 
-use ::compose::pattern::breakcore;
-use ::compose::pattern::dubstep;
+pub use ::compose::pattern::Genre;
 use ::compose::pattern::lane::{Cue, Gesture};
 use ::compose::pattern::lower::{self, RATE, Seen, Tapes};
 use ::compose::pattern::score::{Edit, Fit, Mark, Part, Role, Score};
-use ::compose::pattern::thall;
-use ::compose::pattern::time::Refused;
-use ::compose::pattern::tower::{catalog, compose, genre::GenreSpec};
-use ::compose::pattern::trap;
 use synth::instruments::node::kit::Drum;
-
-macro_rules! genres {
-    ($($id:ident: $name:literal => $write:expr,)*) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum GenreId { $($id,)* }
-
-        impl GenreId {
-            pub const ALL: &'static [GenreId] = &[$(GenreId::$id,)*];
-
-            pub fn name(self) -> &'static str {
-                match self { $(GenreId::$id => $name,)* }
-            }
-
-            fn score(self, seed: u64) -> Result<Score, Refused> {
-                match self { $(GenreId::$id => ($write)(seed),)* }
-            }
-
-        }
-    };
-}
-
-genres! {
-    Breakcore: "breakcore" => |n| breakcore::breakcore(n, None),
-    Thall: "thall" => thall::thall,
-    Dubstep: "dubstep" => dubstep::dubstep,
-    Trap: "trap" => trap::trap,
-    DungeonSynth: "dungeon synth" => |n| catalog_score(&catalog::DUNGEON_SYNTH, n),
-    BlackMetal: "black metal" => |n| catalog_score(&catalog::BLACK_METAL, n),
-    Baroque: "baroque" => |n| catalog_score(&catalog::BAROQUE, n),
-}
-
-fn catalog_score(spec: &GenreSpec, seed: u64) -> Result<Score, Refused> {
-    let band = spec.band.build_seeded(seed);
-    let (mut score, _) = compose::perform(spec, &band, seed, Some(170.0))?;
-    score.drew("band", band.name.to_owned());
-    Ok(score)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Selection {
     Any,
-    Genre(GenreId),
+    Genre(Genre),
 }
 
 impl Selection {
     pub fn all() -> impl Iterator<Item = Self> {
-        std::iter::once(Self::Any).chain(GenreId::ALL.iter().copied().map(Self::Genre))
+        std::iter::once(Self::Any).chain(Genre::ALL.iter().copied().map(Self::Genre))
     }
 
     pub fn name(self) -> &'static str {
@@ -67,8 +25,11 @@ impl Selection {
     }
 
     pub fn named(name: &str) -> Option<Self> {
-        let name = name.replace('-', " ");
-        Self::all().find(|choice| choice.name() == name)
+        if name.eq_ignore_ascii_case("any") {
+            Some(Self::Any)
+        } else {
+            Genre::named(name).map(Self::Genre)
+        }
     }
 
     pub fn next(self) -> Self {
@@ -86,11 +47,8 @@ impl Selection {
                 let mut k = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
                 k = (k ^ (k >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
                 k = (k ^ (k >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-                let index = ((k ^ (k >> 31)) % GenreId::ALL.len() as u64) as usize;
-                GenreId::ALL
-                    .get(index)
-                    .copied()
-                    .unwrap_or(GenreId::Breakcore)
+                let index = ((k ^ (k >> 31)) % Genre::ALL.len() as u64) as usize;
+                Genre::ALL.get(index).copied().unwrap_or(Genre::Breakcore)
             }
         };
         Tune { genre, seed }
@@ -99,14 +57,14 @@ impl Selection {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tune {
-    pub genre: GenreId,
+    pub genre: Genre,
     pub seed: u64,
 }
 
 impl Tune {
     pub fn write(self, scopes: bool, tapes: &mut Tapes) -> Result<Written, String> {
         let mut began = std::time::Instant::now();
-        let score = self.genre.score(self.seed).map_err(|e| e.to_string())?;
+        let score = ::compose::pattern::write(self.genre, self.seed).map_err(|e| e.to_string())?;
         finish_written(
             self.genre.name(),
             self.seed,

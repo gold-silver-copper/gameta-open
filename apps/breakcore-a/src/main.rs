@@ -8,6 +8,7 @@
 mod conductor;
 mod genre;
 mod live;
+mod route;
 mod scope;
 mod sound;
 mod text;
@@ -16,7 +17,7 @@ mod view;
 #[cfg(test)]
 mod tests;
 
-use genre::{GenreId, Selection, Tune};
+use genre::{Genre, Selection, Tune};
 use live::{App, Radio};
 use sound::Device;
 use std::path::{Path, PathBuf};
@@ -67,7 +68,7 @@ fn amount(flag: &str, text: &str) -> Result<f64, String> {
 fn parse(args: &[String]) -> Result<Asked, String> {
     let mut asked = Asked {
         job: Job::Window,
-        selection: Selection::Genre(GenreId::Breakcore),
+        selection: Selection::Genre(Genre::Breakcore),
         seconds: None,
         at: 0.0,
         view: None,
@@ -319,7 +320,7 @@ fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
 /// Every genre in every layout as PNGs under `dir` (`{genre}-{layout}.png`).
 fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for genre in GenreId::ALL {
+    for genre in Genre::ALL {
         for layout in Layout::ALL {
             let path = dir.join(format!(
                 "{}-{}.png",
@@ -340,7 +341,7 @@ fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
         ..Config::new(NAME)
     };
     let at = asked.at;
-    for &genre in GenreId::ALL {
+    for &genre in Genre::ALL {
         let tune = Selection::Genre(genre).tune(seed);
         let keys = keys.clone();
         let make = move || {

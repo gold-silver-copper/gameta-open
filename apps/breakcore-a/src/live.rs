@@ -4,8 +4,9 @@
 //! out and what the conductor said is taken in; a picture has a screen and
 //! no music behind it.
 
-use crate::conductor::{Ask, Conductor, Told};
+use crate::conductor::{Conductor, Told};
 use crate::genre::{Selection, Sheet, Tune};
+use crate::route::Ask;
 use crate::sound::{self, Deck, Device, Stats};
 use crate::view::{self, Layout, View};
 use std::sync::Arc;
@@ -27,8 +28,7 @@ pub struct Opening {
 /// A song landing or landed.
 struct Shown {
     sheet: Arc<Sheet>,
-    at: u64,
-    zero: i64,
+    zero: u64,
     asked_at: Option<Instant>,
 }
 
@@ -273,11 +273,17 @@ impl Live {
         for ask in std::mem::take(&mut v.asked) {
             self.serve(v, ask);
         }
+        let late = self
+            .output
+            .as_ref()
+            .and_then(|o| o.latency())
+            .map_or(0, |l| (l.as_secs_f64() * f64::from(self.rate)) as u64);
+        self.stats.output_lag.store(late, Ordering::Relaxed);
         self.hear(v);
         v.playing = !self.stats.paused.load(Ordering::Relaxed);
         v.volume = f32::from_bits(self.stats.gain.load(Ordering::Relaxed));
         if let Some(s) = &self.shown {
-            let into = self.audible() as f64 - s.zero as f64;
+            let into = self.stats.audible() as f64 - s.zero as f64;
             v.bar = (into / s.sheet.frames_per_bar().max(1.0)).max(0.0);
             if !Arc::ptr_eq(&v.sheet, &s.sheet) {
                 v.sheet = s.sheet.clone();
@@ -308,7 +314,6 @@ impl Live {
             match t {
                 Told::Landing {
                     view,
-                    at,
                     zero,
                     asked_at,
                 } => {
@@ -316,11 +321,11 @@ impl Live {
                     v.note.clear();
                     self.landing.push(Shown {
                         sheet: view,
-                        at,
                         zero,
                         asked_at,
                     });
                 }
+                Told::Selection(selection) => v.selection = selection,
                 Told::Busy(b) => v.busy = b,
                 Told::Said(s) => {
                     v.busy.clear();
@@ -328,8 +333,8 @@ impl Live {
                 }
             }
         }
-        let now = self.audible();
-        while let Some(k) = self.landing.iter().position(|s| s.at <= now) {
+        let now = self.stats.audible();
+        while let Some(k) = self.landing.iter().position(|s| s.zero <= now) {
             let s = self.landing.remove(k);
             if let Some(when) = s.asked_at {
                 let ms = when.elapsed().as_millis() as u64;
@@ -341,15 +346,6 @@ impl Live {
         if self.shown.is_none() && !self.landing.is_empty() {
             self.shown = Some(self.landing.remove(0));
         }
-    }
-
-    /// The engine frame heard now: the last one handed to the device, less
-    /// the device's latency (pause padding is no engine frame: it never
-    /// moves it).
-    fn audible(&self) -> u64 {
-        let late = (self.output.as_ref().and_then(|o| o.latency()))
-            .map_or(0, |l| (l.as_secs_f64() * f64::from(self.rate)) as u64);
-        self.stats.heard().saturating_sub(late)
     }
 
     /// The audio threads, in a line for the screen.

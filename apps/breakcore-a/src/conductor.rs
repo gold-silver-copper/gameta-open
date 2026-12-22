@@ -2,80 +2,55 @@
 //! The successor is written ahead, for both Next and natural song endings.
 
 use crate::genre::{Selection, Sheet, Tune, Written};
+use crate::route::{Ask, Reason, Route, Station, Target};
 use crate::sound::Stats;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
-use synth::mixer::{Host, Refusal};
+use synth::mixer::Host;
 use synth::song::{EngineFrame, SongFrame};
 
-/// How far ahead of the engine a song may land: the device's buffer and the
-/// readout's lag, with room.
+/// Leave room for the engine, device and a little scheduling jitter.
 const MARGIN: f64 = 0.15;
-/// How long before a song ends its successor is landed.
-const AHEAD: f64 = 2.0;
-/// How long a song's ending rings on, after its last bar, before the next
-/// song begins (its rooms, its end hit's tail): an ending is never cut.
+/// Let the last hit and room finish; do not commit the automatic change
+/// until it is about to land, since an accepted engine plan can't be recalled.
 const TAIL: f64 = 2.5;
 
-/// What the window asks of the conductor.
-pub enum Ask {
-    Genre(Selection),
-    Next,
-}
-
-/// What the conductor tells the window.
 pub enum Told {
-    /// A song starts at engine frame `at`, with its audio heard from `zero`.
     Landing {
         view: Arc<Sheet>,
-        at: u64,
-        zero: i64,
+        zero: u64,
         asked_at: Option<Instant>,
     },
+    Selection(Selection),
     Busy(String),
     Said(String),
 }
 
-/// Why a song is being written.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Purpose {
-    Asked,
-    /// The successor of the song playing.
-    Next,
-}
-
+#[derive(Clone)]
 struct Job {
     rev: u64,
-    purpose: Purpose,
     tune: Tune,
+    active: Arc<AtomicBool>,
 }
 
 struct Done {
-    rev: u64,
-    purpose: Purpose,
-    tune: Tune,
+    job: Job,
     written: Result<Written, String>,
 }
 
-/// The song in force: when its bar 0 was, its length.
-struct Playing {
-    view: Arc<Sheet>,
-    /// Engine frame at song frame 0.
-    origin: i64,
-    /// Engine frame where its last bar is heard to end.
-    end: i64,
-    /// The end passed with no successor ready (said once).
-    starved: bool,
+struct Work {
+    job: Job,
+    ready: Option<Written>,
 }
 
-/// The revisions the writer is to write: the latest ask's, and the latest
-/// successor's. A job of another is skipped.
-#[derive(Default)]
-struct Wanted {
-    asked: AtomicU64,
-    next: AtomicU64,
+struct Playing {
+    view: Arc<Sheet>,
+    start: u64,
+    zero: u64,
+    end: u64,
+    starved: bool,
 }
 
 pub struct Conductor {
@@ -87,16 +62,10 @@ pub struct Conductor {
     jobs: Sender<Job>,
     done: Receiver<Done>,
     rev: u64,
-    revs: Arc<Wanted>,
-    wanted: Option<(u64, Tune)>,
-    asked_at: Option<(Tune, Instant)>,
-    next: Option<(Tune, Written)>,
-    writing_next: Option<(u64, Tune)>,
+    work: Vec<Work>,
+    route: Route,
     playing: Option<Playing>,
-    pending: Option<(Tune, Written)>,
-    last_at: u64,
-    current: Tune,
-    selection: Selection,
+    asked_at: Option<Instant>,
 }
 
 impl Conductor {
@@ -107,52 +76,38 @@ impl Conductor {
         asks: Receiver<Ask>,
         tell: Sender<Told>,
         selection: Selection,
-        current: Tune,
-    ) -> Result<Conductor, String> {
+        initial: Tune,
+    ) -> Result<Self, String> {
         let (jobs, todo) = mpsc::channel::<Job>();
         let (finished, done) = mpsc::channel::<Done>();
         let timed = stats.clone();
-        let revs = Arc::new(Wanted::default());
-        let wanted = revs.clone();
         std::thread::Builder::new()
             .name("writer".into())
             .spawn(move || {
                 yields();
-                // Reuse tape captures across songs when their performances match.
                 let mut tapes = compose::pattern::lower::Tapes::default();
                 while let Ok(job) = todo.recv() {
-                    // (Replaced before it began: nobody wants it.)
-                    let latest = match job.purpose {
-                        Purpose::Asked => &wanted.asked,
-                        Purpose::Next => &wanted.next,
-                    };
-                    if latest.load(Ordering::Acquire) != job.rev {
+                    if !job.active.load(Ordering::Acquire) {
                         continue;
                     }
-                    let began = std::time::Instant::now();
+                    let began = Instant::now();
                     let written = job.tune.write(true, &mut tapes);
                     let ms = began.elapsed().as_millis() as u64;
                     timed.writes.fetch_add(1, Ordering::Relaxed);
                     timed.write_worst_ms.fetch_max(ms, Ordering::Relaxed);
                     timed.write_total_ms.fetch_add(ms, Ordering::Relaxed);
-                    if let Ok(w) = &written {
-                        for (sum, t) in timed.write_phase_ms.iter().zip(w.took) {
+                    if let Ok(written) = &written {
+                        for (sum, t) in timed.write_phase_ms.iter().zip(written.took) {
                             sum.fetch_add(t, Ordering::Relaxed);
                         }
                     }
-                    let d = Done {
-                        rev: job.rev,
-                        purpose: job.purpose,
-                        tune: job.tune,
-                        written,
-                    };
-                    if finished.send(d).is_err() {
+                    if finished.send(Done { job, written }).is_err() {
                         return;
                     }
                 }
             })
             .map_err(|e| format!("the writer's thread: {e}"))?;
-        Ok(Conductor {
+        Ok(Self {
             host,
             stats,
             rate,
@@ -161,271 +116,244 @@ impl Conductor {
             jobs,
             done,
             rev: 0,
-            revs,
-            wanted: None,
-            asked_at: None,
-            next: None,
-            current,
-            selection,
-            writing_next: None,
+            work: Vec::with_capacity(2),
+            route: Route::new(Station {
+                selection,
+                tune: initial,
+            }),
             playing: None,
-            pending: None,
-            last_at: 0,
+            asked_at: None,
         })
     }
 
-    /// Runs until the window is gone (its end of the channel dropped), and
-    /// then stops the producer.
     pub fn run(mut self) {
-        self.request(self.current);
+        self.refresh();
         loop {
-            match self.asks.recv_timeout(Duration::from_millis(20)) {
-                Ok(ask) => self.ask(ask),
-                Err(RecvTimeoutError::Timeout) => {}
+            let first = match self.asks.recv_timeout(Duration::from_millis(10)) {
+                Ok(ask) => Some(ask),
+                Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => {
                     self.stats.stop.store(true, Ordering::Relaxed);
                     return;
                 }
+            };
+            self.host.drain();
+            if self
+                .playing
+                .as_ref()
+                .is_some_and(|p| self.stats.audible() >= p.zero)
+            {
+                self.route.hear();
             }
+            if let Some(ask) = first {
+                self.route.ask(ask);
+                while let Ok(ask) = self.asks.try_recv() {
+                    self.route.ask(ask);
+                }
+                self.asked_at = Some(Instant::now());
+                self.say(Told::Selection(self.route.selection()));
+                if let Some(target) = self.route.wanted() {
+                    let tune = target.station.tune;
+                    if self.stats.paused.load(Ordering::Relaxed)
+                        && self
+                            .work
+                            .iter()
+                            .any(|w| w.job.tune == tune && w.ready.is_some())
+                    {
+                        self.ready(tune);
+                    } else {
+                        self.say(Told::Busy(format!(
+                            "next: {} {}",
+                            tune.genre.name(),
+                            tune.seed
+                        )));
+                    }
+                } else {
+                    self.asked_at = None;
+                    self.say(Told::Said(String::new()));
+                }
+            }
+            self.refresh();
             while let Ok(d) = self.done.try_recv() {
                 self.finished(d);
             }
-            self.host.drain();
-            if !self.paused()
-                && let Some((t, w)) = self.pending.take()
-            {
-                let at = self.next_bar();
-                self.land(t, w, at);
-            }
-            self.keep_going();
+            self.land_if_ready();
+            self.refresh();
         }
-    }
-
-    fn paused(&self) -> bool {
-        self.stats.paused.load(Ordering::Relaxed)
     }
 
     fn say(&self, t: Told) {
         let _ = self.tell.send(t);
     }
 
-    fn write(&mut self, purpose: Purpose, tune: Tune) -> u64 {
-        self.rev += 1;
-        let rev = self.rev;
-        match purpose {
-            Purpose::Asked => {
-                self.revs.asked.store(rev, Ordering::Release);
-                self.say(Told::Busy(format!(
-                    "writing {} {}",
-                    tune.genre.name(),
-                    tune.seed
-                )));
+    /// Retain at most one work item per identity, shared by a manual ask
+    /// and the fallback. Cancel queued work before handing out new jobs.
+    fn refresh(&mut self) {
+        let asked = self.route.wanted().map(|r| r.station.tune);
+        let ahead = self.route.successor().map(|r| r.station.tune);
+        self.work.retain(|work| {
+            let keep = Some(work.job.tune) == asked || Some(work.job.tune) == ahead;
+            if !keep {
+                work.job.active.store(false, Ordering::Release);
             }
-            Purpose::Next => self.revs.next.store(rev, Ordering::Release),
-        }
-        if self.jobs.send(Job { rev, purpose, tune }).is_err() {
-            self.say(Told::Said("the writer has stopped".into()));
-        }
-        rev
-    }
-
-    /// The engine frame now and a margin, never before the last landing:
-    /// the soonest a song may land.
-    fn soon(&self) -> u64 {
-        let now = self
-            .stats
-            .frame()
-            .max(self.host.read().map_or(0, |r| r.frame));
-        (now + (MARGIN * f64::from(self.rate)) as u64).max(self.last_at)
-    }
-
-    /// The next bar of the song playing, from the soonest frame on (that
-    /// frame, with none playing).
-    fn next_bar(&self) -> u64 {
-        let soon = self.soon();
-        match &self.playing {
-            Some(p) => {
-                let bar = p.view.frames_per_bar().max(1.0);
-                let into = (soon as i64 - p.origin).max(0) as f64;
-                let at = p.origin + ((into / bar).ceil() * bar).round() as i64;
-                at.max(soon as i64) as u64
+            keep
+        });
+        for tune in [asked, ahead].into_iter().flatten() {
+            if self.work.iter().any(|work| work.job.tune == tune) {
+                continue;
             }
-            None => soon,
-        }
-    }
-
-    fn ask(&mut self, ask: Ask) {
-        let seed = match ask {
-            Ask::Genre(selection) => {
-                self.selection = selection;
-                let next = selection.tune(self.current.seed.wrapping_add(1));
-                if self.next.as_ref().is_some_and(|(t, _)| *t != next) {
-                    self.next = None;
-                }
-                if self.writing_next.is_some_and(|(_, t)| t != next) {
-                    self.revs.next.store(0, Ordering::Release);
-                    self.writing_next = None;
-                }
-                self.current.seed
-            }
-            Ask::Next => self.current.seed.wrapping_add(1),
-        };
-        let tune = self.selection.tune(seed);
-        if self.playing.is_some() && tune == self.current {
-            self.asked_at = None;
-            self.wanted = None;
-            self.pending = None;
-            self.revs.asked.store(0, Ordering::Release);
-            self.say(Told::Said(String::new()));
-            self.prefetch();
-            return;
-        }
-        if self.asked_at.is_none_or(|(asked, _)| asked != tune) {
-            self.asked_at = Some((tune, Instant::now()));
-        }
-        self.request(tune);
-    }
-
-    fn request(&mut self, tune: Tune) {
-        if self.wanted.is_some_and(|(_, t)| t == tune)
-            || self.pending.as_ref().is_some_and(|(t, _)| *t == tune)
-        {
-            return;
-        }
-        self.pending = None;
-        self.revs.asked.store(0, Ordering::Release);
-        if let Some((t, written)) = self.next.take_if(|(t, _)| *t == tune) {
-            self.wanted = None;
-            self.land(t, written, self.next_bar());
-        } else if let Some((rev, _)) = self.writing_next.filter(|(_, t)| *t == tune) {
-            self.wanted = Some((rev, tune));
-        } else {
-            self.wanted = Some((self.write(Purpose::Asked, tune), tune));
-        }
-    }
-
-    fn prefetch(&mut self) {
-        let next = self.selection.tune(self.current.seed.wrapping_add(1));
-        if self.next.as_ref().is_some_and(|(t, _)| *t == next)
-            || self.writing_next.is_some_and(|(_, t)| t == next)
-        {
-            return;
-        }
-        self.next = None;
-        let rev = self.write(Purpose::Next, next);
-        self.writing_next = Some((rev, next));
-    }
-
-    /// `song` handed to the engine to start at `at`,
-    /// waiting out the engine's backpressure a while.
-    fn send(&mut self, song: &synth::song::Song, at: u64) -> Result<(), Refusal> {
-        let mut sent = Err(Refusal::Backpressure);
-        for _ in 0..50 {
-            sent = self.host.seek_at(song, EngineFrame(at), SongFrame(0));
-            if sent != Err(Refusal::Backpressure) {
+            self.rev += 1;
+            let job = Job {
+                rev: self.rev,
+                tune,
+                active: Arc::new(AtomicBool::new(true)),
+            };
+            let work = Work {
+                job: job.clone(),
+                ready: None,
+            };
+            if self.jobs.send(job).is_err() {
+                self.say(Told::Said("the writer has stopped".into()));
                 break;
             }
-            std::thread::sleep(Duration::from_millis(5));
-            self.host.drain();
+            self.work.push(work);
         }
-        sent
     }
 
-    fn finished(&mut self, d: Done) {
-        let asked = self.wanted == Some((d.rev, d.tune));
-        let ahead = d.purpose == Purpose::Next && self.writing_next == Some((d.rev, d.tune));
-        if !asked && !ahead {
+    fn ready(&self, tune: Tune) {
+        self.say(Told::Busy(format!(
+            "ready: {} {} (space plays it)",
+            tune.genre.name(),
+            tune.seed
+        )));
+    }
+
+    fn finished(&mut self, done: Done) {
+        let Some(work) = self.work.iter_mut().find(|w| w.job.rev == done.job.rev) else {
             return;
-        }
-        if asked {
-            self.wanted = None;
-        }
-        if ahead {
-            self.writing_next = None;
-        }
-        match d.written {
-            Ok(written) if asked => self.land(d.tune, written, self.next_bar()),
-            Ok(written) => self.next = Some((d.tune, written)),
-            Err(e) => {
-                self.asked_at.take_if(|(tune, _)| *tune == d.tune);
-                self.say(Told::Said(format!(
-                    "{} {}: {e}",
-                    d.tune.genre.name(),
-                    d.tune.seed
-                )));
+        };
+        let tune = done.job.tune;
+        match done.written {
+            Ok(written) => {
+                work.ready = Some(written);
+                if self.stats.paused.load(Ordering::Relaxed)
+                    && self
+                        .route
+                        .wanted()
+                        .is_some_and(|target| target.station.tune == tune)
+                {
+                    self.ready(tune);
+                }
             }
+            Err(why) => self.failed(tune, why),
         }
     }
 
-    /// Start the song, with a dip to avoid a discontinuity at the swap.
-    /// While paused, hold it for resume.
-    fn land(&mut self, tune: Tune, written: Written, at: u64) {
-        if self.playing.is_some() && self.paused() {
-            self.say(Told::Busy(format!(
-                "ready: {} {} (space plays it)",
-                tune.genre.name(),
-                tune.seed
-            )));
-            self.pending = Some((tune, written));
+    fn failed(&mut self, tune: Tune, why: String) {
+        self.work.retain(|w| w.job.tune != tune);
+        if let Some(fallback) = self.route.fail(tune) {
+            self.asked_at = None;
+            self.say(Told::Selection(fallback));
+        }
+        self.say(Told::Said(format!(
+            "{} {}: {why}",
+            tune.genre.name(),
+            tune.seed
+        )));
+    }
+
+    fn soon(&self) -> u64 {
+        self.stats
+            .frame()
+            .max(self.host.read().map_or(0, |r| r.frame))
+            + (MARGIN * f64::from(self.rate)) as u64
+    }
+
+    fn next_bar(&self, soon: u64) -> u64 {
+        self.playing.as_ref().map_or(soon, |p| {
+            let bar = p.view.frames_per_bar().max(1.0);
+            let into = soon.saturating_sub(p.start) as f64;
+            let at = p.start + ((into / bar).ceil() * bar).round() as u64;
+            at.max(soon)
+        })
+    }
+
+    fn land_if_ready(&mut self) {
+        let soon = self.soon();
+        let ready = |tune| {
+            self.work
+                .iter()
+                .find(|w| w.job.tune == tune)
+                .and_then(|w| w.ready.as_ref())
+        };
+        let when_ending = self.playing.as_ref().and_then(|p| {
+            let successor = self.route.successor()?;
+            let latency = ready(successor.station.tune)?.song.latency();
+            let end = p.end + (TAIL * f64::from(self.rate)) as u64;
+            Some(end.saturating_sub(latency))
+        });
+        // Commit the fallback only within one conductor tick of the latest
+        // safe scheduling time, leaving the prewritten song available to Next.
+        let ending = when_ending.is_some_and(|at| at <= soon + u64::from(self.rate) / 50);
+        let paused = self.stats.paused.load(Ordering::Relaxed);
+        if let Some(target) = self
+            .route
+            .choose(paused, ending, |tune| ready(tune).is_some())
+        {
+            let at = match target.reason {
+                Reason::Ending => when_ending.unwrap_or(soon).max(soon),
+                _ => self.next_bar(soon),
+            };
+            if let Some(w) = self
+                .work
+                .iter_mut()
+                .find(|w| w.job.tune == target.station.tune)
+                && let Some(written) = w.ready.take()
+            {
+                self.land(target, written, at);
+            }
+        } else if let Some(p) = &mut self.playing
+            && soon > p.end + (TAIL * f64::from(self.rate)) as u64
+            && !p.starved
+        {
+            p.starved = true;
+            self.say(Told::Said("the next song was not ready at the end".into()));
+        }
+    }
+
+    fn land(&mut self, target: Target, written: Written, at: u64) {
+        let tune = target.station.tune;
+        if let Err(why) = self
+            .host
+            .seek_at(&written.song, EngineFrame(at), SongFrame(0))
+        {
+            self.failed(tune, format!("the engine refused the song: {why:?}"));
             return;
         }
-        let at = at.max(self.soon());
-        if let Err(why) = self.send(&written.song, at) {
-            self.say(Told::Said(format!("the engine refused the song: {why:?}")));
-            return;
-        }
-        self.last_at = at;
+        // Point of no return: this seek is in the engine's FIFO. No further
+        // plan can be sent until its first audio is heard.
+        self.route.commit(target);
         self.stats.duck(at);
         let view = Arc::new(written.sheet);
-        let origin = at as i64;
-        let zero = origin + written.song.latency() as i64;
-        let length = (view.bars * view.frames_per_bar()).round() as i64;
-        self.current = tune;
+        let zero = at + written.song.latency();
+        let length = (view.bars * view.frames_per_bar()).round() as u64;
         self.playing = Some(Playing {
             view: view.clone(),
-            origin,
+            start: at,
+            zero,
             end: zero + length,
             starved: false,
         });
-        let asked_at = self
-            .asked_at
-            .take_if(|(t, _)| *t == tune)
-            .map(|(_, when)| when);
+        let asked_at = if target.reason == Reason::Ending {
+            None
+        } else {
+            self.asked_at.take()
+        };
         self.say(Told::Landing {
             view,
-            at,
             zero,
             asked_at,
         });
-        self.prefetch();
-    }
-
-    /// At the song's end, its successor: landed so its bar 0 is heard
-    /// [`TAIL`] after the last bar of this one ends, its ending rung out.
-    fn keep_going(&mut self) {
-        let Some(p) = &self.playing else { return };
-        let now = self.stats.frame() as i64;
-        let ahead = (AHEAD * f64::from(self.rate)) as i64;
-        if self.paused() || now + ahead < p.end || self.wanted.is_some() || self.pending.is_some() {
-            return;
-        }
-        let end = p.end + (TAIL * f64::from(self.rate)) as i64;
-        match self.next.take() {
-            // (Its own lookahead taken off.)
-            Some((t, w)) => {
-                let at = (end - w.song.latency() as i64).max(0) as u64;
-                self.land(t, w, at);
-            }
-            None => {
-                if now > end
-                    && let Some(p) = &mut self.playing
-                    && !p.starved
-                {
-                    p.starved = true;
-                    self.say(Told::Said("the next song was not ready at the end".into()));
-                }
-            }
-        }
     }
 }
 

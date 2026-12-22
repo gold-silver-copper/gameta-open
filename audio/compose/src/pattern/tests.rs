@@ -102,6 +102,11 @@ fn every_worlds_takes_can_be_played() {
     for world in World::ALL {
         for seed in 0..4u64 {
             let score = breakcore(seed, Some(world)).unwrap();
+            let seconds = score.chart.end.to_f64() * 240.0 / score.chart.bpm.get();
+            assert!(
+                (145.0..=250.0).contains(&seconds),
+                "{world:?} {seed}: {seconds:.1}s"
+            );
             if let Err(e) = crate::pattern::lower::takes_play(&score) {
                 panic!("{world:?} seed {seed}: {e}");
             }
@@ -814,9 +819,7 @@ fn every_held_move_sounds_through_its_span() {
         if !name.ends_with("break") {
             continue;
         }
-        breaks
-            .tape(name, (**tape).clone(), out.clone())
-            .unwrap();
+        breaks.tape(name, (**tape).clone(), out.clone()).unwrap();
         for c in &tape.phrases {
             for pl in c.plays.iter().filter(|pl| pl.steps > 1) {
                 let at = |k: u32| c.at.plus(c.step.times(i64::from(k)).unwrap()).unwrap();
@@ -1023,13 +1026,13 @@ fn a_build_rises() {
     );
 }
 
-/// Exercise the public editor path, including refusal beyond the last choice.
+/// A bounded seed sample for exercising the individual styles.
 fn thall_seeds(style: crate::pattern::thall::Style) -> impl Iterator<Item = u64> {
-    (0..).filter(move |seed| crate::pattern::thall::style(*seed) == style)
+    (0..128).filter(move |seed| crate::pattern::thall::style(*seed) == style)
 }
 
 fn dubstep_seeds(style: crate::pattern::dubstep::Style) -> impl Iterator<Item = u64> {
-    (0..).filter(move |seed| crate::pattern::dubstep::style(*seed) == style)
+    (0..128).filter(move |seed| crate::pattern::dubstep::style(*seed) == style)
 }
 
 const THALL_STYLES: [crate::pattern::thall::Style; 5] = {

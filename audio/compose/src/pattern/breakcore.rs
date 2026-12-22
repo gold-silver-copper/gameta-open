@@ -4157,6 +4157,12 @@ impl Parts {
     }
 }
 
+pub(super) fn world_at(seed: u64) -> Result<World, Refused> {
+    Draw(seed)
+        .pick(D::World, 0, &World::ALL.map(|w| (w, 1)))
+        .copied()
+}
+
 /// The song: the contrast's harmony and theme recorded; the breaks
 /// performed and taped, the chops cut from them, the moves made on them and
 /// published; the form; the hook cut from the theme; and the kick, the sub,
@@ -4166,7 +4172,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
     let t = &Draw(seed);
     let world = match world {
         Some(w) => w,
-        None => *t.pick(D::World, 0, &World::ALL.map(|w| (w, 1)))?,
+        None => world_at(seed)?,
     };
     let spec = world.spec();
     let treatment = &spec.play;

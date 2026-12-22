@@ -440,7 +440,7 @@ pub(super) fn compose(seeds: &Seeds) -> Result<Beat, Refused> {
     // pair comes round again; the hats step by two, and by one more
     // every fifth song.)
     let turn = seeds.turn;
-    let mood_at = (turn % table.len().max(1) as u64) as usize;
+    let mood_at = super::style_index(turn);
     let region_at = (turn % Region::ALL.len() as u64) as usize;
     let hats_count = Hats::ALL.len() as u64;
     let hats_at = ((2 * (turn % hats_count) + turn / 5) % hats_count) as usize;
