@@ -139,7 +139,11 @@ const TRAP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "rage",
-        hook_gate: Some(crate::pattern::time::Q::ratio::<3, 5>()),
+        hook: Some(super::genre::Figure::Hook {
+            gate: crate::pattern::time::Q::ratio::<3, 5>(),
+            octaves: true,
+        }),
+        stabs: Some([0x0041; 2]),
         progressions: Some(&[&[0, 0, 5, 6], &[0, 2, 5, 4]]),
         shapes: Some(&[MINOR, M7, MAJ7, SUS4]),
         idioms: Some(&[Idiom::ArpCascade, Idiom::Lean, Idiom::ModalDrone]),

@@ -393,7 +393,10 @@ pub const TRAP: GenreSpec = GenreSpec {
             ..KEYS
         },
         lead: PartSpec {
-            figure: Hook(crate::pattern::time::Q::ratio::<4, 5>()),
+            figure: Hook {
+                gate: crate::pattern::time::Q::ratio::<4, 5>(),
+                octaves: false,
+            },
             density: 0.72,
             joined: 0.55,
             ..THEME
@@ -414,6 +417,7 @@ pub const TRAP: GenreSpec = GenreSpec {
     band: BandSpec {
         pockets: &[ATLANTA, DRILL, MEMPHIS, RAGE, HOUSTON],
         lead_echo_db: None,
+        room_secs: None,
         low_pair: None,
         loudness_lu: 3.6,
         palette: Palette {
@@ -587,6 +591,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
     band: BandSpec {
         pockets: &[],
         lead_echo_db: None,
+        room_secs: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: SUBS,
@@ -743,6 +748,7 @@ pub const THALL: GenreSpec = GenreSpec {
     band: BandSpec {
         pockets: &[],
         lead_echo_db: None,
+        room_secs: None,
         low_pair: Some(super::genre::LowPair {
             amp: synth::fx::desk::DriveBus {
                 drive: 0.7,
@@ -1059,6 +1065,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
     band: BandSpec {
         pockets: &[],
         lead_echo_db: None,
+        room_secs: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: Palette {
@@ -1246,6 +1253,7 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
     band: BandSpec {
         pockets: &[],
         lead_echo_db: None,
+        room_secs: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: Palette {
@@ -1413,6 +1421,7 @@ pub const BAROQUE: GenreSpec = GenreSpec {
     band: BandSpec {
         pockets: &[],
         lead_echo_db: None,
+        room_secs: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: COURT_PALETTE,
@@ -1597,6 +1606,7 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
     band: BandSpec {
         pockets: &[],
         lead_echo_db: None,
+        room_secs: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: CUT_UP,

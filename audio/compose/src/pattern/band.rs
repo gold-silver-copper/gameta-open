@@ -153,6 +153,14 @@ impl Band {
         }
     }
 
+    pub(crate) fn feature_lead(&mut self) {
+        for seat in &mut self.seats {
+            if seat.player.role() == Role::Lead {
+                seat.strip.track.level = -1.0;
+            }
+        }
+    }
+
     pub(crate) fn lead_echo(&mut self, db: f32) {
         for s in &mut self.seats {
             if matches!(s.player.role(), Role::Lead | Role::Colour) {

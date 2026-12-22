@@ -1092,6 +1092,38 @@ fn numbered_trap_reaches_each_mood_and_its_players() {
     }
 }
 
+#[test]
+fn rage_doubles_the_hook_and_stabs_under_it() {
+    use crate::pattern::line::Line;
+    for seed in (1..128)
+        .filter(|&n| {
+            let entry = genre_entry("trap").unwrap();
+            entry.styles[Genre::Trap.variation(n).unwrap()].name == "rage"
+        })
+        .take(4)
+    {
+        let song = write(Genre::Trap, seed).unwrap();
+        let arr = song.lift().unwrap();
+        let notes = |name| {
+            let Line::Notes(_, v) = &arr.tracks.iter().find(|t| t.name == name).unwrap().music
+            else {
+                panic!()
+            };
+            v.iter().flatten().collect::<Vec<_>>()
+        };
+        let lead = notes("lead");
+        let doubled = notes("octave");
+        assert_eq!(lead.len(), doubled.len());
+        for (a, b) in lead.iter().zip(doubled) {
+            assert_eq!((a.at, a.len), (b.at, b.len));
+            assert!((b.v.pitch - a.v.pitch - 12.0).abs() < 0.01);
+        }
+        let stabs = notes("chords");
+        assert!(!stabs.is_empty());
+        assert!(stabs.iter().all(|n| n.len <= Q::sixteenths(2)));
+    }
+}
+
 /// The sub plays alone down the middle. A triplet roll subdivides
 /// one sixteenth into three hits, independently of tempo.
 #[test]
@@ -1099,6 +1131,7 @@ fn trap_leaves_space_for_the_hook_and_the_808_slides() {
     use crate::pattern::score::{Out, Voiced};
     use synth::instruments::node::Band;
     let mut counts = std::collections::HashMap::new();
+    let (mut written, mut answer) = (false, false);
     for seed in 0..384 {
         let index = Genre::Trap.variation(seed).unwrap();
         let count = counts.entry(index).or_insert(0);
@@ -1108,6 +1141,11 @@ fn trap_leaves_space_for_the_hook_and_the_808_slides() {
         *count += 1;
         let s = write(Genre::Trap, seed).unwrap();
         assert_eq!(s, write(Genre::Trap, seed).unwrap());
+        assert!(
+            s.parts()
+                .iter()
+                .all(|(_, p)| !matches!(p, Part::Tape { .. }))
+        );
         let style = s
             .drawn()
             .iter()
@@ -1169,9 +1207,13 @@ fn trap_leaves_space_for_the_hook_and_the_808_slides() {
         let line = voices.first().unwrap();
         assert!(slide, "{style} {seed}: no 808 slide");
         for n in &sub.notes {
-            if let Some(g) = n.v.glide {
+            written |= n.v.glide.is_some_and(|g| g.end() < Q::BAR);
+            if let Some(g) = n.v.glide
+                && g.end() == Q::BAR
+            {
                 let start = n.at.plus(n.len.scale(g.start()).unwrap()).unwrap();
                 let end = n.at.plus(n.len.scale(g.end()).unwrap()).unwrap();
+                answer |= end.den() != 1;
                 assert!(
                     line.iter()
                         .all(|x| x.at >= end || x.at.plus(x.len).unwrap() <= start)
@@ -1225,6 +1267,7 @@ fn trap_leaves_space_for_the_hook_and_the_808_slides() {
         }
         assert!(statements >= 2, "{style} {seed}: one statement");
     }
+    assert!(written && answer, "missing written bend or mid-bar answer");
     assert_eq!(counts.len(), genre_entry("trap").unwrap().styles.len());
     assert!(counts.values().all(|&n| n >= 12));
 }

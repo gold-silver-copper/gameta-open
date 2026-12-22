@@ -232,7 +232,12 @@ pub enum Figure {
     Arpeggio,
     Motif,
     /// Leave the last beat of every two-bar call to the answering voice.
-    Hook(crate::pattern::time::Q),
+    Hook {
+        gate: crate::pattern::time::Q,
+        octaves: bool,
+    },
+    /// Strike on the written mask and release after at most an eighth.
+    Stabs,
     Sustain,
 }
 
@@ -379,6 +384,7 @@ pub struct BandSpec {
     /// Optional linked choices: draw a rhythm section, not independent chairs.
     pub pockets: &'static [Pocket],
     pub lead_echo_db: Option<f32>,
+    pub room_secs: Option<f32>,
     /// The authored house line-up, used for seed zero.
     pub players: fn() -> Band,
     pub palette: Palette,
@@ -437,6 +443,10 @@ impl BandSpec {
             && let Some(&lens) = rng.pick(self.production)
         {
             lens.apply_space(&mut band.desk, seed);
+        }
+        if let Some(room) = self.room_secs {
+            let mut take = seed::Rng::stream(seed, seed::from_text("room"), 0);
+            band.desk.space.decay = (room * take.range(1.15, 1.5)).min(6.0);
         }
         band
     }
