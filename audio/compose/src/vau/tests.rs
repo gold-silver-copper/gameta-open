@@ -426,7 +426,7 @@ fn shape(page: &str) -> Vec<(String, Vec<String>)> {
                 h => h.unwrap_or("").to_owned(),
             });
             let mut who: Vec<String> = who
-                .filter(|w| !matches!(&**w, "breath" | "silence"))
+                .filter(|w| !matches!(&**w, "breath" | "silence" | "out"))
                 .collect();
             who.sort();
             (l[1].to_string(), who)
@@ -1399,7 +1399,7 @@ fn a_walk_is_found_however_long_the_form_and_never_from_nothing() {
 }
 
 #[test]
-fn a_line_is_never_said_twice_running_the_same_way() {
+fn a_line_goes_on_or_moves_on() {
     use super::walk::Turn;
     let voices = [
         unfold::Voice {
@@ -1413,20 +1413,25 @@ fn a_line_is_never_said_twice_running_the_same_way() {
             ways: vec!["(rest 1)".into()],
         },
     ];
+    let (mut stays, mut of) = (0, 0);
     for k in 0..40 {
         let turn = f64::from(k) / 40.0;
         let gens = [Turn::new(1, false), Turn::new(0, true)];
-        let s = unfold::unfold(88, (4, 8), &voices, turn, 3, &gens).unwrap();
+        let s = unfold::unfold(88, (4, 8), &voices, turn, 3 + k as u64, &gens).unwrap();
         let ways: Vec<usize> = (s.iter())
             .filter_map(|x| voices[0].ways.iter().position(|w| x.contains(w.as_str())))
             .collect();
-        assert!(ways.windows(2).all(|w| w[0] != w[1]), "{k}: {ways:?}");
+        stays += ways.windows(2).filter(|w| w[0] == w[1]).count();
+        of += ways.len() - 1;
     }
+    println!("stays {stays} of {of}");
+    assert!(4 * stays > of, "it may go on: {stays} of {of}");
+    assert!(3 * stays < 2 * of, "and does not always: {stays} of {of}");
 }
 
 #[test]
 fn when_everyone_is_wanted_everyone_plays() {
-    let voices: Vec<unfold::Voice> = ["a", "b", "c"]
+    let voices: Vec<unfold::Voice> = ["drums", "bass", "lead"]
         .map(|n| unfold::Voice {
             from: 0.0,
             name: n.into(),
@@ -1437,7 +1442,12 @@ fn when_everyone_is_wanted_everyone_plays() {
         let s = unfold::unfold(88, (4, 8), &voices, f64::from(k) / 10.0, 5, &[]).unwrap();
         // (A song may begin, or end, with one of them alone.)
         for x in &s[1..s.len() - 1] {
-            assert!(["(a ", "(b ", "(c "].iter().all(|v| x.contains(v)), "{x}");
+            assert!(
+                ["(drums ", "(bass ", "(lead "]
+                    .iter()
+                    .all(|v| x.contains(v)),
+                "{x}"
+            );
         }
     }
 }
@@ -1636,7 +1646,9 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                 // (A held breath is nobody.)
                 let who = l[4..].iter().filter(|x| {
                     let text = x.to_string();
-                    !text.starts_with("(breath") && !text.contains("(silence")
+                    !text.starts_with("(breath")
+                        && !text.starts_with("(out")
+                        && !text.contains("(silence")
                 });
                 ((heat * 100.0) as i64, who.count())
             };
@@ -1658,4 +1670,66 @@ fn songs_begin_and_end_in_ways_of_their_own() {
             assert!(heats.len() >= 12, "{genre} {what}: {heats:?}");
         }
     }
+}
+
+#[test]
+fn peaks_and_the_way_into_them_are_not_all_alike() {
+    for genre in GENRES {
+        let (mut full, mut whole, mut small) = (0, 0, 0);
+        let (mut into, mut stopped, mut partly) = (0, 0, 0);
+        for n in 0..40 {
+            let page = piece(genre, n).unwrap().page;
+            let s = shape(&page);
+            let most = s.iter().map(|x| x.1.len()).max().unwrap();
+            let trees = read("page", &page).unwrap();
+            let song = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+            let all: Vec<_> = (song.list().unwrap().iter())
+                .filter(|t| t.head() == Some("section"))
+                .collect();
+            for (k, x) in all.iter().enumerate() {
+                let l = x.list().unwrap();
+                let heat = |x: &super::read::Node| -> f64 {
+                    x.list().unwrap()[3].to_string().parse().unwrap()
+                };
+                if l[2].to_string() == "full" {
+                    full += 1;
+                    whole += usize::from(s[k].1.len() == most);
+                    small += usize::from(s[k].1.len() + 2 <= most);
+                }
+                if all.get(k + 1).is_some_and(|y| heat(y) - heat(x) > 0.12) {
+                    into += 1;
+                    stopped += usize::from(l.iter().any(|y| y.head() == Some("breath")));
+                    partly += usize::from(l.iter().any(|y| y.head() == Some("out")));
+                }
+            }
+        }
+        println!(
+            "{genre}: {full} peaks, {whole} whole, {small} small; into {into}, {stopped} stop, {partly} partly"
+        );
+        assert!(10 * whole < 7 * full && 10 * small > 2 * full, "{genre}");
+        assert!(3 * stopped < into && 10 * partly > into, "{genre}");
+    }
+}
+
+#[test]
+fn whoever_is_out_is_out_and_the_others_go_on() {
+    let text = "(phrase b (grid (kick \"X---x---\")))
+(song t (bpm 120) (key d minor) (players (drums tight-kit (tape 120 0.2)) (lead cello) (bass double-bass))
+(section 2 full (drums (chop b \"abcdefghijklmnop|abcdefghijklmnop\")) (lead (tune (1 8))) (bass (loop (tune (1 1)))) (out 2 drums bass)))";
+    let s = song("t", text, books).unwrap();
+    let edge = Q::sixteenths(24);
+    for e in &s.music.events {
+        let end = e.at.plus(e.len).unwrap();
+        match (e.part.as_deref(), &e.what) {
+            (Some("lead"), _) => assert_eq!(end, Q::bars(2)),
+            (Some("bass"), _) => assert!(end <= edge),
+            (Some("drums"), What::Cut { word, .. }) if e.at == Q::bars(1) => {
+                assert_eq!(&**word, "abcdefgh--------");
+            }
+            _ => {}
+        }
+    }
+    let none =
+        "(song t (bpm 120) (key d minor) (players (lead cello)) (section 1 full (out 2 nobody)))";
+    assert!(song("t", none, books).is_err());
 }

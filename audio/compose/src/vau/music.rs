@@ -47,6 +47,8 @@ pub enum What {
     Sweep { up: bool, vel: f32 },
     /// Everyone stops.
     Hush,
+    /// These of the players silent, the others going on.
+    Out(Rc<[Rc<str>]>),
     /// A section of the song, `heat` its energy.
     Section { role: Rc<str>, heat: f32 },
 }

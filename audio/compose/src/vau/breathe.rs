@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 /// Seconds a breath takes where there is time for it, and the sip of one a
 /// player snatches between quick notes.
 const REFILL: f64 = 0.25;
-const SIP: f64 = 0.09;
+const SIP: f64 = 0.06;
 
 /// What of a note so long (seconds) is given up for a breath after it.
 fn given(length: f64) -> f64 {

@@ -824,7 +824,7 @@ fn played(
                     vel: Vel::new(f64::from(*vel))?,
                 },
             }),
-            What::Cut { .. } | What::Hush | What::Section { .. } => {}
+            What::Cut { .. } | What::Hush | What::Out(_) | What::Section { .. } => {}
         }
     }
     let seed = seed::from_text(&p.name);
