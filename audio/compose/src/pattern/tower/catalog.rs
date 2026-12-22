@@ -4,8 +4,8 @@
 //! counterpoint, modulation, and production lenses — is pure data.
 use super::genre::{
     BandSpec, Counterpoint, Feel, Figure::*, FillStyle, FormSpec, GenreSpec, HarmonySpec, Idiom,
-    Modulation, Palette, PartSpec, ProductionLens, Pulse, RhythmSpec, SectionSpec, Shape::*,
-    Sound::*, VoiceSpec,
+    Modulation, Palette, PartSpec, Pocket, ProductionLens, Pulse, RhythmSpec, SectionSpec,
+    Shape::*, Sound::*, VoiceSpec,
 };
 use super::tape::{ChopSpec, breakcore_chopped};
 use super::{
@@ -114,21 +114,32 @@ const MACHINE: Palette = Palette {
     bass: &[Tone(band::SUB_808), Tone(band::REESE), Acid],
     chords: &[Grand, Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS)],
     lead: &[Pluck, SawLead, Tone(band::SAW_LEAD), Violin],
-    pad: &[Cloud(&pad::WARM), Cloud(&pad::DARK), SawPad, Choir(&sung::CHOIR_PADS)],
-    colour: &[Bars(&struck::BELL), Bars(&struck::MUSIC_BOX), Bars(&struck::VIBES), Tone(band::SAW_PLUCK)],
+    pad: &[
+        Cloud(&pad::WARM),
+        Cloud(&pad::DARK),
+        SawPad,
+        Choir(&sung::CHOIR_PADS),
+    ],
+    colour: &[
+        Bars(&struck::BELL),
+        Bars(&struck::MUSIC_BOX),
+        Bars(&struck::VIBES),
+        Tone(band::SAW_PLUCK),
+    ],
 };
 const SUBS: Palette = Palette {
     name: "sub pressure",
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
-    chords: &[
-        Bars(&struck::EPIANO),
-        Tone(band::CLEAN_KEYS),
-        Grand,
-    ],
+    chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
     lead: &[SawLead, Acid, Pluck, Tone(band::SQUARE_LEAD)],
     pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
-    colour: &[Bars(&struck::VIBES), Bars(&struck::BELL), Tone(band::SAW_PLUCK), Bars(&struck::MUSIC_BOX)],
+    colour: &[
+        Bars(&struck::VIBES),
+        Bars(&struck::BELL),
+        Tone(band::SAW_PLUCK),
+        Bars(&struck::MUSIC_BOX),
+    ],
 };
 const HEAVY: Palette = Palette {
     name: "low strings",
@@ -263,6 +274,53 @@ const TRAP_GROOVE_BOUNCE: &[Pulse] = &[
     lane(Cowbell, 0x0400, 0x0040, 0.38),
 ];
 
+const TRAP_GROOVE_SLOW: &[Pulse] = &[
+    lane(Kick, 0x0001, 0x0101, 1.0),
+    lane(Clap, 0x0100, 0x0100, 0.84),
+    lane(Hat, 0x5555, 0x4555, 0.5),
+];
+
+pub(super) const ATLANTA: Pocket = Pocket {
+    tempo: (134.0, 148.0),
+    swing: (0.0, 0.0),
+    groove: TRAP_GROOVE_ATL,
+    strikes: [0x1441, 0x3041],
+    drums: &[Kit(kit::TR808)],
+    bass: &[Tone(band::EIGHT_SPINZ)],
+};
+pub(super) const DRILL: Pocket = Pocket {
+    tempo: (138.0, 146.0),
+    swing: (0.0, 0.0),
+    groove: TRAP_GROOVE_DRILL,
+    strikes: [0x0821, 0x2881],
+    drums: &[Kit(kit::TR909)],
+    bass: &[Tone(band::EIGHT_GLIDE)],
+};
+pub(super) const MEMPHIS: Pocket = Pocket {
+    tempo: (122.0, 134.0),
+    swing: (0.3, 0.35),
+    groove: TRAP_GROOVE_DARK,
+    strikes: [0x0909, 0x4909],
+    drums: &[Kit(kit::TR808)],
+    bass: &[Tone(band::EIGHT_ZAY)],
+};
+pub(super) const RAGE: Pocket = Pocket {
+    tempo: (144.0, 158.0),
+    swing: (0.0, 0.0),
+    groove: TRAP_GROOVE_BOUNCE,
+    strikes: [0x2341, 0x4949],
+    drums: &[Kit(kit::TR909)],
+    bass: &[Tone(band::EIGHT_BLOWN)],
+};
+pub(super) const HOUSTON: Pocket = Pocket {
+    tempo: (108.0, 120.0),
+    swing: (0.1, 0.2),
+    groove: TRAP_GROOVE_SLOW,
+    strikes: [0x0001, 0x0101],
+    drums: &[Kit(kit::TR808)],
+    bass: &[Tone(band::EIGHT_SCREW)],
+};
+
 pub const TRAP: GenreSpec = GenreSpec {
     name: "trap",
     form: FormSpec {
@@ -310,7 +368,11 @@ pub const TRAP: GenreSpec = GenreSpec {
         ],
         swing: (0.0, 0.14),
         riff_cycles: &[],
-        fills: &[FillStyle::DropOut, FillStyle::SnareRush, FillStyle::GhostBreak],
+        fills: &[
+            FillStyle::DropOut,
+            FillStyle::SnareRush,
+            FillStyle::GhostBreak,
+        ],
         roll: 0.48,
         roll_rate: 12,
         fill: 0.35,
@@ -331,6 +393,10 @@ pub const TRAP: GenreSpec = GenreSpec {
             ..KEYS
         },
         lead: PartSpec {
+            figure: Hook {
+                gate: crate::pattern::time::Q::ratio::<4, 5>(),
+                octaves: false,
+            },
             density: 0.72,
             joined: 0.55,
             ..THEME
@@ -349,7 +415,21 @@ pub const TRAP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
-        palette: MACHINE,
+        pockets: &[ATLANTA, DRILL, MEMPHIS, RAGE, HOUSTON],
+        lead_echo_db: None,
+        room_secs: None,
+        low_pair: None,
+        loudness_lu: 3.6,
+        palette: Palette {
+            bass: &[
+                Tone(band::EIGHT_SPINZ),
+                Tone(band::EIGHT_GLIDE),
+                Tone(band::EIGHT_ZAY),
+                Tone(band::EIGHT_BLOWN),
+                Tone(band::EIGHT_SCREW),
+            ],
+            ..MACHINE
+        },
         players: bells,
         decay: 1.55,
         drive: 0.24,
@@ -463,7 +543,11 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         ],
         swing: (0.0, 0.08),
         riff_cycles: &[],
-        fills: &[FillStyle::DropOut, FillStyle::SnareRush, FillStyle::DoubleKick],
+        fills: &[
+            FillStyle::DropOut,
+            FillStyle::SnareRush,
+            FillStyle::DoubleKick,
+        ],
         roll: 0.08,
         roll_rate: 8,
         fill: 0.55,
@@ -505,6 +589,11 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
+        room_secs: None,
+        low_pair: None,
+        loudness_lu: 0.0,
         palette: SUBS,
         players: electronic,
         decay: 3.0,
@@ -527,7 +616,7 @@ const THALL_SEC_CLASSIC: &[SectionSpec] = &[
     section("riff", Hard, 8, 0.95, RIFF.with(Lead)),
     section("void", Quiet, 4, 0.35, AIR),
     section("climb", Lift, 2, 0.76, FULL),
-    section("breakdown", Hard, 8, 1.0, FULL),
+    section("breakdown", Hard, 8, 1.0, RIFF),
     section("riff", Hard, 8, 0.95, RIFF),
     section("end", Close, 2, 0.55, TRIO),
 ];
@@ -536,7 +625,7 @@ const THALL_SEC_VOIDFIRST: &[SectionSpec] = &[
     section("climb", Lift, 2, 0.78, AIR.with(Drums).with(Bass)),
     section("riff", Hard, 10, 0.96, RIFF.with(Lead)),
     section("abyss", Quiet, 4, 0.36, AIR.with(Chords)),
-    section("breakdown", Hard, 10, 1.0, FULL),
+    section("breakdown", Hard, 10, 1.0, RIFF),
     section("end", Close, 2, 0.52, TRIO),
 ];
 const THALL_SEC_ASSAULT: &[SectionSpec] = &[
@@ -617,7 +706,7 @@ pub const THALL: GenreSpec = GenreSpec {
             THALL_GROOVE_DOOM,
             THALL_GROOVE_DOUBLE,
         ],
-        swing: (0.0, 0.04),
+        swing: (0.05, 0.10),
         riff_cycles: &[7, 9, 11, 13, 15, 16],
         fills: &[
             FillStyle::DoubleKick,
@@ -657,7 +746,31 @@ pub const THALL: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
-        palette: HEAVY,
+        pockets: &[],
+        lead_echo_db: None,
+        room_secs: None,
+        low_pair: Some(super::genre::LowPair {
+            amp: synth::fx::desk::DriveBus {
+                drive: 0.7,
+                crossover: 600.0,
+            },
+            strip: Track {
+                level: -4.0,
+                room: Some(-16.0),
+                ..Track::LOW
+            },
+            rhythm_db: 0.0,
+            bass_db: 1.9,
+            upstroke: 0.7,
+            gate: 0xc4c0_c4c0,
+            threshold_db: (-96.0, 6.0),
+            min_energy: 1.0,
+        }),
+        loudness_lu: -3.1,
+        palette: Palette {
+            bass: &[Guitar(&guitar::BASSGTR)],
+            ..HEAVY
+        },
         players: electric,
         decay: 1.15,
         drive: 0.33,
@@ -938,13 +1051,23 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
             ..SPARK
         },
         lengths: &[4, 6, 8, 12],
-        idioms: &[Idiom::ModalDrone, Idiom::Lyric, Idiom::ArpCascade, Idiom::Fugue],
+        idioms: &[
+            Idiom::ModalDrone,
+            Idiom::Lyric,
+            Idiom::ArpCascade,
+            Idiom::Fugue,
+        ],
         counterpoint: Counterpoint::CanonFifth,
         riff_cycles: &[],
         lock_bass: false,
         riser: false,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
+        room_secs: None,
+        low_pair: None,
+        loudness_lu: 0.0,
         palette: Palette {
             name: "keep",
             chords: &[Tone(band::HARPSICHORD), Wheels, Lute(struck::OUD), Pipes],
@@ -1128,6 +1251,11 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
+        room_secs: None,
+        low_pair: None,
+        loudness_lu: 0.0,
         palette: Palette {
             name: "frost",
             chords: &[
@@ -1194,15 +1322,9 @@ const BAR_SEC_PASSACAGLIA: &[SectionSpec] = &[
     section("cadence", Close, 4, 0.56, QUARTET.with(Pad)),
 ];
 // Subtle orchestral timpani on strong cadential beats only (zero snare/rock kit).
-const BAR_GROOVE_TIMPANI: &[Pulse] = &[
-    lane(Timpani, 0x01, 0x11, 0.36),
-];
-const BAR_GROOVE_CEREMONIAL: &[Pulse] = &[
-    lane(Timpani, 0x11, 0x15, 0.40),
-];
-const BAR_GROOVE_MARCH: &[Pulse] = &[
-    lane(Timpani, 0x01, 0x51, 0.38),
-];
+const BAR_GROOVE_TIMPANI: &[Pulse] = &[lane(Timpani, 0x01, 0x11, 0.36)];
+const BAR_GROOVE_CEREMONIAL: &[Pulse] = &[lane(Timpani, 0x11, 0x15, 0.40)];
+const BAR_GROOVE_MARCH: &[Pulse] = &[lane(Timpani, 0x01, 0x51, 0.38)];
 
 pub const BAROQUE: GenreSpec = GenreSpec {
     name: "baroque",
@@ -1297,6 +1419,11 @@ pub const BAROQUE: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
+        room_secs: None,
+        low_pair: None,
+        loudness_lu: 0.0,
         palette: COURT_PALETTE,
         players: court,
         decay: 1.9,
@@ -1477,6 +1604,11 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
+        room_secs: None,
+        low_pair: None,
+        loudness_lu: 0.0,
         palette: CUT_UP,
         players: || with_riser(chopped()),
         decay: 2.6,
@@ -1532,7 +1664,13 @@ mod tests {
 
     #[test]
     fn breakcore_with_its_authored_band() {
-        check(&BREAKCORE, BREAKCORE.band.build_seeded(0), 1, "house", Some(26.0));
+        check(
+            &BREAKCORE,
+            BREAKCORE.band.build_seeded(0),
+            1,
+            "house",
+            Some(26.0),
+        );
     }
 
     #[test]

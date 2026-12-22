@@ -20,6 +20,12 @@ pub struct StyleLens {
     pub name: &'static str,
     pub tempo: Option<(f32, f32)>,
     pub tempo_scale: f32,
+    pub pocket: Option<&'static super::genre::Pocket>,
+    pub hook: Option<super::genre::Figure>,
+    pub stabs: Option<[u16; 2]>,
+    pub lead_range: Option<(u8, u8)>,
+    pub echo_db: Option<f32>,
+    pub room_secs: Option<f32>,
     pub archetypes: Option<&'static [&'static [SectionSpec]]>,
     pub scales: Option<&'static [super::Scale]>,
     pub progressions: Option<&'static [&'static [i32]]>,
@@ -48,6 +54,12 @@ impl StyleLens {
         name: "default",
         tempo: None,
         tempo_scale: 1.0,
+        pocket: None,
+        hook: None,
+        stabs: None,
+        lead_range: None,
+        echo_db: None,
+        room_secs: None,
         archetypes: None,
         scales: None,
         progressions: None,
@@ -184,6 +196,27 @@ impl GenreSpec {
         if let Some(vc) = lens.voice_cycles {
             out.voices.riff_cycles = vc;
         }
+        if let Some(pocket) = lens.pocket {
+            out.band.pockets = std::slice::from_ref(pocket);
+        }
+        if let Some(hook) = lens.hook {
+            out.voices.lead.figure = hook;
+        }
+        if let Some(masks) = lens.stabs {
+            out.voices.chords.figure = super::genre::Figure::Stabs;
+            out.voices.chords.masks = masks;
+            out.voices.chords.short = 0.0;
+            out.voices.chords.density = 1.0;
+        }
+        if let Some(range) = lens.lead_range {
+            out.voices.lead.range = range;
+        }
+        if let Some(echo) = lens.echo_db {
+            out.band.lead_echo_db = Some(echo);
+        }
+        if let Some(room) = lens.room_secs {
+            out.band.room_secs = Some(room);
+        }
         if let Some(pal) = lens.palette {
             out.band.palette = pal;
         }
@@ -212,7 +245,12 @@ impl GenreSpec {
     }
 
     /// Combines two traditions orthogonally according to `mode`.
-    pub fn hybrid(primary: &GenreSpec, secondary: &GenreSpec, mode: HybridMode, seed: u64) -> GenreSpec {
+    pub fn hybrid(
+        primary: &GenreSpec,
+        secondary: &GenreSpec,
+        mode: HybridMode,
+        seed: u64,
+    ) -> GenreSpec {
         match mode {
             HybridMode::None => *primary,
             HybridMode::HarmonyAndVoices => GenreSpec {

@@ -416,7 +416,11 @@ mod tests {
 
     #[test]
     fn classical_trap_performs_and_renders() {
-        let trap_arr = crate::pattern::trap::trap(1).unwrap().lift().unwrap();
+        let trap_arr = crate::pattern::tower::catalog::TRAP
+            .score(301)
+            .unwrap()
+            .lift()
+            .unwrap();
         verify_chamber_cross("classical trap", &trap_arr);
     }
 

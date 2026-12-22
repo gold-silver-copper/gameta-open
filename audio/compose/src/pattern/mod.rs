@@ -12,7 +12,7 @@
 //! - [`score`]: the chart and the written parts, with typed mix
 //!   declarations and typed part handles.
 //! - [`lower`]: the one lowering, which decides nothing musical.
-//! - [`thall`], [`dubstep`], [`breakcore`], [`trap`]: the genres.
+//! - [`tower::catalog`], [`breakcore`], [`dubstep`], [`thall`]: the genres.
 //! - [`measure`]: the measures the laws and the contact sheet read.
 //! - [`body`]: a drummer's body (two arms, two feet) planning and playing a kit.
 
@@ -31,7 +31,6 @@ pub mod score;
 pub mod thall;
 pub mod time;
 pub mod tower;
-pub mod trap;
 
 #[cfg(test)]
 mod tests;
@@ -88,7 +87,6 @@ impl Genre {
             Self::Breakcore => breakcore::world_at(number).ok().map(|world| world as usize),
             Self::Thall => Some(thall::style(number) as usize),
             Self::Dubstep => Some(dubstep::style(number) as usize),
-            Self::Trap => Some(trap::style_index(number)),
             _ => tower_style(self, number).map(|(_, style)| style),
         }
     }
@@ -108,19 +106,15 @@ pub fn write(genre: Genre, number: u64) -> Result<score::Score, time::Refused> {
         Genre::Breakcore => breakcore::breakcore(number, None),
         Genre::Thall => thall::thall(number),
         Genre::Dubstep => dubstep::dubstep(number),
-        Genre::Trap => trap::trap(number),
-        Genre::DungeonSynth | Genre::BlackMetal | Genre::Baroque => {
+        Genre::Trap | Genre::DungeonSynth | Genre::BlackMetal | Genre::Baroque => {
             let (entry, index) = tower_style(genre, number)
                 .ok_or_else(|| time::Refused(format!("no catalog entry for {}", genre.name())))?;
             let lens = entry.styles.get(index);
             let spec = lens.map_or(*entry.base, |style| entry.base.apply(style));
-            let arr = tower::compose::compose(&spec, number, None)?;
-            let band = spec.band.build_for(&arr.plan, number);
-            let (mut score, _) = band.perform(&arr)?;
+            let mut score = spec.score(number)?;
             if let Some(lens) = lens {
                 score.drew("style", lens.name.to_owned());
             }
-            score.drew("band", band.name.to_owned());
             Ok(score)
         }
     }
