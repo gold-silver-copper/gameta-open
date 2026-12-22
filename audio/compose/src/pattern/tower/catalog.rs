@@ -1542,7 +1542,7 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        loudness_lu: 2.5,
+        loudness_lu: 0.0,
         palette: CUT_UP,
         players: || with_riser(chopped()),
         decay: 2.6,

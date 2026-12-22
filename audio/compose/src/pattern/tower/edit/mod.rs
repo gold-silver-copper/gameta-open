@@ -202,7 +202,7 @@ pub fn edit(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Edite
                 plays.push(m.play);
             }
             if h > 0.0 {
-                choke(&mut plays, &ground, &reel, 0.7 * h, &mut rng);
+                choke(&mut plays, &ground, &reel, 0.5 * h, &mut rng);
             }
         } else {
             plays.push(Play {
