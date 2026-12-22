@@ -177,6 +177,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     ev.song.name = name.to_string().into();
     let mut there = here.clone();
     let mut music = Music::default();
+    let (mut meter, mut slows) = (Q::BAR, false);
     for l in lines {
         let known = l.list().and_then(|i| Some((l.head()?, i.get(1..)?)));
         match known {
@@ -210,6 +211,14 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                     lock: l.to_f64(),
                 });
             }
+            Some(("meter", [keep])) => {
+                meter = ev.num(keep, &there)?;
+                if meter <= Q::ZERO || meter > Q::BAR || meter.times(16).is_ok_and(|m| m.den() != 1)
+                {
+                    return keep.fault("of a bar some whole sixteenths are kept");
+                }
+            }
+            Some(("slows", [how])) => slows = ev.whole(how, &there)? > 0,
             Some(("world", settings)) => {
                 there = super::prims::settled(ev, settings, &there, &there)?;
             }
@@ -232,6 +241,18 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     if music.len.0 > Q::bars(LONGEST) {
         return call.fault(format!("a song of more than {LONGEST} bars"));
+    }
+    if meter < Q::BAR {
+        music = music.metered(meter).map_err(|e| refused(call, e))?;
+    }
+    // (A tape cannot be played slower and slower: it is cut in sixteenths.)
+    let end = music.len.0;
+    let taped = music.events.iter().any(|e| {
+        let late = e.at.plus(Q::bars(3)).is_ok_and(|t| t > end);
+        late && matches!(e.what, What::Cut { .. })
+    });
+    if slows && !taped && end > Q::bars(4) {
+        music = music.slowed().map_err(|e| refused(call, e))?;
     }
     for p in &ev.song.players {
         if let Some(air) = p.air() {
@@ -434,7 +455,7 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
-        Instrument::Sound(Sound::Tone(p)) if p.name == "epiano" => 3.0,
+        Instrument::Sound(Sound::Tone(p)) if p.name == "epiano" => 6.0,
         _ => 0.0,
     };
     node::levels::of(row).unwrap_or(0.0) + held
