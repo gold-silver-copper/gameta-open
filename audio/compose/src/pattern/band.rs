@@ -3,10 +3,10 @@
 use crate::pattern::line::Line;
 use crate::pattern::score::{BusDecl, Desk, Out, Part, Score, Strip};
 use crate::pattern::time::{Refused, refuse};
+use crate::pattern::tower::genre::LowPair;
 use crate::pattern::tower::{
     Arrangement, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, Plan, Track,
 };
-use synth::fx::desk::{DriveBus, Track as Channel};
 use synth::instruments::Kind as Role;
 use synth::instruments::node::{self, KitPreset, Listed};
 use synth::song::{Port, Semitones};
@@ -129,7 +129,7 @@ pub struct Band {
     pub name: &'static str,
     pub desk: Desk,
     seats: Vec<Seat>,
-    pub(crate) low_pair: Option<DriveBus>,
+    pub(crate) low_pair: Option<LowPair>,
 }
 
 type Parts = Vec<(&'static str, Part)>;
@@ -340,7 +340,7 @@ impl Band {
 /// of every beat, with a shorter answer on alternate beats.
 fn couple(
     score: &mut Score,
-    drive: DriveBus,
+    pair: LowPair,
     bass: usize,
     rhythm: usize,
     plan: &Plan,
@@ -349,11 +349,7 @@ fn couple(
     let Some((_, Part::Guitars(g))) = score.parts().get(rhythm) else {
         return refuse("missing rhythm guitar");
     };
-    let mut strip = Strip::plain(Channel {
-        level: -4.0,
-        room: Some(-16.0),
-        ..Channel::LOW
-    });
+    let mut strip = Strip::plain(pair.strip);
     let mut until = Q::ZERO;
     for n in &g.notes {
         if n.at > until {
@@ -364,36 +360,50 @@ fn couple(
     if until < plan.end {
         strip.silent.push(Span::new(until, plan.end)?);
     }
-    let mut gate = vec![(Q::ZERO, -96.0)];
+    let (open, shut) = pair.threshold_db;
+    let mut gate = vec![(Q::ZERO, open)];
     for s in &plan.sections {
-        if s.role != crate::pattern::score::Role::Hard || s.energy < 1.0 {
+        if s.role != crate::pattern::score::Role::Hard || s.energy < pair.min_energy {
             continue;
         }
-        for i in 0..s.span.len()?.times(16)?.floor() {
-            if i % 4 == 3 || i % 8 == 5 {
-                let at = s.span.from().plus(Q::sixteenths(i))?;
-                let len = if i % 4 == 3 {
-                    Q::sixteenths(1)
-                } else {
-                    Q::ratio::<1, 32>()
-                };
-                gate.push((at, 6.0));
-                gate.push((at.plus(len)?, -96.0));
+        let mut closed = false;
+        for i in 0..s.span.len()?.times(32)?.floor() {
+            let next = pair.gate & (1 << (i % 32)) != 0;
+            if closed != next {
+                let at = s.span.from().plus(Q::ratio::<1, 32>().times(i)?)?;
+                gate.push((at, if next { shut } else { open }));
+                closed = next;
             }
+        }
+        if closed {
+            gate.push((s.span.to(), open));
         }
     }
     let bus = score.bus(
         "low pair",
         BusDecl {
-            drive: Some(drive),
+            drive: Some(pair.amp),
             gate,
             strip,
         },
     )?;
-    for (i, gain, driven) in [(rhythm, 0.0, true), (bass, 1.9, false)] {
+    for (i, gain, driven) in [(rhythm, pair.rhythm_db, true), (bass, pair.bass_db, false)] {
         let Some((_, Part::Guitars(g))) = score.parts_mut().get_mut(i) else {
             return refuse("missing low guitar");
         };
+        // Only the coupled players alternate the hand on a run. Keep the
+        // written dynamics and articulations of every other guitar intact.
+        let mut next = None;
+        for n in g.notes.iter_mut().filter(|n| n.len < Q::sixteenths(1)) {
+            n.v.touch = if next == Some(n.at) {
+                n.v.vel =
+                    crate::pattern::score::Vel::new(f64::from(n.v.vel.get() * pair.upstroke))?;
+                dsp::Touch::Up
+            } else {
+                dsp::Touch::Picked
+            };
+            next = Some(n.at.plus(Q::sixteenths(1))?);
+        }
         g.out = Out::Bus { bus, gain, driven };
     }
     Ok(())

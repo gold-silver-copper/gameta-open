@@ -347,6 +347,20 @@ pub struct Palette {
     pub colour: &'static [Sound],
 }
 
+/// The driven guitar and clean bass share a fader. In a breakdown the
+/// threshold alternates by thirty-second, low bit first, repeating each bar.
+#[derive(Clone, Copy, Debug)]
+pub struct LowPair {
+    pub amp: synth::fx::desk::DriveBus,
+    pub strip: synth::fx::desk::Track,
+    pub rhythm_db: f32,
+    pub bass_db: f32,
+    pub upstroke: f32,
+    pub gate: u32,
+    pub threshold_db: (f32, f32),
+    pub min_energy: f32,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct BandSpec {
     /// The authored house line-up, used for seed zero.
@@ -356,7 +370,7 @@ pub struct BandSpec {
     /// Relative: a held organ and a sparse lute need not meter alike.
     pub loudness_lu: f32,
     /// When both low chairs are guitars, gate them as one through this amp.
-    pub low_pair: Option<synth::fx::desk::DriveBus>,
+    pub low_pair: Option<LowPair>,
     pub decay: f32,
     pub drive: f32,
     /// Optional continuous per-seed decay range `(lo, hi)`. When `hi > lo`, overrides fixed `decay`.
