@@ -410,14 +410,16 @@ mod tests {
 
     #[test]
     fn chamber_thall_performs_and_renders() {
-        let thall_arr = crate::pattern::thall::thall(1).unwrap().lift().unwrap();
+        let thall_arr = crate::pattern::write(crate::pattern::Genre::Thall, 1)
+            .unwrap()
+            .lift()
+            .unwrap();
         verify_chamber_cross("chamber thall", &thall_arr);
     }
 
     #[test]
     fn classical_trap_performs_and_renders() {
-        let trap_arr = crate::pattern::tower::catalog::TRAP
-            .score(301)
+        let trap_arr = crate::pattern::write(crate::pattern::Genre::Trap, 1)
             .unwrap()
             .lift()
             .unwrap();
