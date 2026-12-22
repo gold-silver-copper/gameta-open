@@ -3,9 +3,7 @@
 use crate::song::*;
 use std::sync::Arc;
 
-fn b(n: i64, d: u32) -> Beat {
-    Beat::ratio(n, d).unwrap()
-}
+use crate::test_support::b;
 
 fn origin() -> (Beat, SongFrame) {
     (Beat::ZERO, SongFrame(0))

@@ -922,11 +922,7 @@ fn s_logo(k: &Ctx, out: &mut Out, hud: &mut Hud) {
 fn s_first_light(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     let u = k.u;
     // 18:00 to 20:00 UT in the first half, then on to 05:00 with trails.
-    let hour = if u < 0.5 {
-        lerp(17.9, 20.2, smooth(0.0, 0.5, u))
-    } else {
-        lerp(20.2, 28.0, smooth(0.5, 1.0, u))
-    };
+    let hour = crate::shared::timeline::track_smooth(u, &[(0.0, 17.9), (0.5, 20.2), (1.0, 28.0)]);
     let jd = tonight(hour);
     let mut l = Look::default();
     l.on_earth(LA_PALMA, jd, 1.0);
@@ -1443,11 +1439,7 @@ fn s_eclipse(k: &Ctx, out: &mut Out, hud: &mut Hud) {
 fn s_precession(k: &Ctx, out: &mut Out, hud: &mut Hud) {
     // From 2026 back to 3000 BC, then forward to AD 14000.
     let u = k.u;
-    let year = if u < 0.35 {
-        lerp(2026.0, -3000.0, smooth(0.0, 0.35, u))
-    } else {
-        lerp(-3000.0, 14000.0, smooth(0.35, 0.95, u))
-    };
+    let year = crate::shared::timeline::track_smooth(u, &[(0.0, 2026.0), (0.35, -3000.0), (0.95, 14000.0)]);
     let years = year - 2000.0;
     let pole = astro::precession(years).transpose() * DVec3::Z;
     let ecl_pole = astro::ecl_to_eq(DVec3::Z);

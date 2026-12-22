@@ -812,11 +812,10 @@ fn shot(w: &World, kind: Kind, u: f64, local: f64, p: &Pulse) -> Shot {
                 ),
                 Kind::East => {
                     // The long pause flies by, then the crossings.
-                    let y = if u < 0.22 {
-                        lerp(-760.0, 1000.0, smooth(0.0, 0.22, u))
-                    } else {
-                        lerp(1000.0, 1300.0, smooth(0.22, 0.95, u))
-                    };
+                    let y = crate::shared::timeline::track_smooth(
+                        u,
+                        &[(0.0, -760.0), (0.22, 1000.0), (0.95, 1300.0)],
+                    );
                     (
                         y,
                         lerp(-16.0, -10.0, u),

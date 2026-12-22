@@ -142,10 +142,7 @@ const POSE: Pose = Pose {
     focus: (0.0, 0.0),
 };
 
-fn lerp_angle(a: f32, b: f32, t: f32) -> f32 {
-    let d = (b - a + 540.0).rem_euclid(360.0) - 180.0;
-    a + d * t
-}
+use crate::shared::timeline::lerp_angle;
 
 impl Pose {
     fn mix(&self, o: &Pose, t: f32) -> Pose {

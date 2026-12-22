@@ -24,13 +24,9 @@ fn mono(stereo: &(Vec<f32>, Vec<f32>)) -> Vec<f32> {
         .collect()
 }
 
-fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * R) as usize..((to * R) as usize).min(x.len())]
-}
+use super::span;
 
-fn level(x: &[f32], from: f32, to: f32) -> f32 {
-    amp_db(rms(span(x, from, to)))
-}
+use super::level;
 
 /// The inharmonicity B that fits partials (k, Hz): f_k² = a k² + c k⁴,
 /// B = c / a.

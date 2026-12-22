@@ -190,19 +190,7 @@ impl Node for Times {
         }
     }
 }
-fn b(n: i64, d: u32) -> Beat {
-    Beat::ratio(n, d).unwrap()
-}
-
-/// 120 bpm, with the song's frame 0 at song frame `shift`.
-fn map(shift: u64) -> TempoMap {
-    TempoMap::anchored(
-        RATE,
-        (Beat::ZERO, SongFrame(shift)),
-        &[(Beat::ZERO, Tempo::hold(120_000).unwrap())],
-    )
-    .unwrap()
-}
+use crate::test_support::{b, frames, map_at as map, peak};
 
 fn tone() -> Tone {
     Tone {
@@ -279,9 +267,7 @@ fn at(f: u64) -> EngineFrame {
     EngineFrame(f)
 }
 
-fn peak(x: &[f32]) -> f32 {
-    x.iter().fold(0.0, |m, v| m.max(v.abs()))
-}
+
 
 #[test]
 fn twice_in_one_run_is_bit_equal_and_finite() {
@@ -1786,9 +1772,7 @@ fn t3_two_channels_pull_interleaved() {
 // Round 2 review: each test failed at 5f04388b6.
 
 /// `n` frames as beats at 120 bpm (24,000 frames a beat), exactly.
-fn frames(n: i64) -> Beat {
-    b(n, 24_000)
-}
+
 
 #[test]
 fn f1_a_note_kept_across_every_turn_is_counted_through_the_loop() {

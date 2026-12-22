@@ -153,8 +153,8 @@ impl Renderer {
         gpu: &Gpu,
         key: world_gen::explore::ChunkKey,
         corner: glam::DVec3,
-        mesh: &world_gen::explore::ChunkMesh,
-        family: world_gen::content::Family,
+        mesh: &world_gen::art::ColoredMesh,
+        family: world_gen::art::MaterialFamily,
     ) {
         self.inner.chunk_put(gpu, key, corner, mesh, family);
     }

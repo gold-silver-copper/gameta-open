@@ -18,13 +18,9 @@ fn note(lute: Lute, pluck: Pluck, n: f32, vel: f32, held: f32, seconds: f32) -> 
     take((seconds * R) as usize, || p.run())
 }
 
-fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * R) as usize..((to * R) as usize).min(x.len())]
-}
+use super::span;
 
-fn level(x: &[f32], from: f32, to: f32) -> f32 {
-    amp_db(rms(span(x, from, to)))
-}
+use super::level;
 
 /// `x` under a window that rises and falls (a raised cosine), so that
 /// what is read at one pitch is not what a strong partial nearby

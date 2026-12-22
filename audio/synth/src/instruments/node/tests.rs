@@ -25,8 +25,6 @@ mod record;
 /// nothing allocates where the engine steps); elsewhere it passes straight
 /// on.
 const RATE: u32 = 48_000;
-/// Frames in one beat at 120 bpm.
-const BEAT: i64 = 24_000;
 /// What no family's output passes at its ports' defaults (full scale is 1).
 const LOUDEST: f32 = 8.0;
 /// What none passes with its ports at their extremes (a kit's levels are 12
@@ -34,16 +32,7 @@ const LOUDEST: f32 = 8.0;
 const EXTREME: f32 = 4.0 * LOUDEST;
 
 /// 120 bpm from the song's first frame.
-fn map() -> TempoMap {
-    let beat = Tempo::hold(120_000).unwrap();
-    let origin = (Beat::ZERO, SongFrame(0));
-    TempoMap::anchored(RATE, origin, &[(Beat::ZERO, beat)]).unwrap()
-}
-
-/// `n` frames as beats.
-fn at(n: i64) -> Beat {
-    Beat::ratio(n, BEAT as u32).unwrap()
-}
+use crate::test_support::{frames as at, map, peak, rms};
 
 /// Note `id` from frame `from` for `len` frames.
 fn note<K: Kind>(id: u32, from: i64, len: i64, hit: K::Hit) -> Note<K> {
@@ -78,13 +67,7 @@ fn play(song: &Song, frames: usize) -> Vec<f32> {
     render(song, frames, 2).unwrap()
 }
 
-fn peak(x: &[f32]) -> f32 {
-    x.iter().fold(0.0f32, |m, v| m.max(v.abs()))
-}
 
-fn rms(x: &[f32]) -> f32 {
-    (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
-}
 
 /// Whether `a` and `b` are the same bit for bit; where not, what differs
 /// first (frame and side) and how much, for the message.

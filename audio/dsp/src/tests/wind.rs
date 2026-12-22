@@ -23,19 +23,11 @@ fn note(patch: WindPatch, how: Blowing, note: f32, vel: f32, held: f32, seconds:
     take((seconds * R) as usize, || wind.run())
 }
 
-fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * R) as usize..((to * R) as usize).min(x.len())]
-}
+use super::span;
 
-fn level(x: &[f32], from: f32, to: f32) -> f32 {
-    amp_db(rms(span(x, from, to)))
-}
+use super::level;
 
-/// How far what sounds is from `f`, in cents: read near `f`, as an ear
-/// follows the note it expects.
-fn cents(x: &[f32], f: f32) -> f32 {
-    1200.0 * (loudest(x, R, f * 0.8, f * 1.25) / f).log2()
-}
+fn cents(x: &[f32], f: f32) -> f32 { super::cents_within(x, f, 0.8, 1.25) }
 
 /// The notes of a patch's range, every `step`th.
 fn notes(patch: &WindPatch, step: usize) -> impl Iterator<Item = f32> {
@@ -49,19 +41,9 @@ fn middle(patch: &WindPatch) -> f32 {
     ((low + top) / 2.0).round()
 }
 
-/// How bright a note is: where the middle of its power lies, in
-/// harmonics of the note (1 for a sine).
-fn bright(x: &[f32], f: f32) -> f32 {
-    let power = |k: usize| tone(x, R, f * k as f32).powi(2);
-    let top = ((0.45 * R / f) as usize).clamp(2, 20);
-    let all: f32 = (1..=top).map(power).sum();
-    (1..=top).map(|k| k as f32 * power(k)).sum::<f32>() / all
-}
+use super::harmonic_bright as bright;
 
-/// The level of harmonic `k` of `f`, in dB.
-fn harmonic(x: &[f32], f: f32, k: f32) -> f32 {
-    amp_db(tone(x, R, f * k))
-}
+use super::harmonic_db as harmonic;
 
 /// What of `x` is at `f` and nowhere else: read through a window that
 /// falls to nothing at both ends, so that a strong harmonic near by

@@ -23,13 +23,9 @@ fn note(choir: Choir, sing: Sing, note: f32, vel: f32, held: f32, seconds: f32) 
     take((seconds * R) as usize, || singers.run())
 }
 
-fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * R) as usize..((to * R) as usize).min(x.len())]
-}
+use super::span;
 
-fn level(x: &[f32], from: f32, to: f32) -> f32 {
-    amp_db(rms(span(x, from, to)))
-}
+use super::level;
 
 /// The formants of a ringing tract: the peaks of its spectrum from 150
 /// Hz to 4 kHz, lowest first.

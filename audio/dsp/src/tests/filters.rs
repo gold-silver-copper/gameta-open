@@ -293,9 +293,7 @@ fn small_gain(mut f: impl FnMut(f32) -> f32, freq: f32) -> f32 {
     tone(&y[24_000..], RATE, freq) / 0.01
 }
 
-fn db(x: f32) -> f32 {
-    20.0 * x.max(1e-12).log10()
-}
+use super::db_floor as db;
 
 /// Both ladders resonate at their cutoff (at a resonance of 0.8, 6 dB and
 /// more over their passband an octave and more under it), are low-passes

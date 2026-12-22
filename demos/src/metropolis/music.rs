@@ -577,16 +577,14 @@ fn write_bar(p: &mut Parts, bar: u32) {
     }
     // Pads and strings: the chord across the bar.
     let held = BAR - S16 / 2;
-    for &n in &voicing {
-        match s.pad {
-            Pad::Dark => p.pad.push(pitch(b0, held, n, 0.55)),
-            Pad::Air => p.air.push(pitch(b0, held, n + 12, 0.5)),
-            Pad::Choir => p.choir.push(pitch(b0, held, n, 0.6)),
-            Pad::None => {}
-        }
-        if s.strings {
-            p.strings.push(pitch(b0, held, n + 12, 0.45));
-        }
+    match s.pad {
+        Pad::Dark => sm::chord_voicing(&mut p.pad, b0, held, &voicing, 0, 0.55),
+        Pad::Air => sm::chord_voicing(&mut p.air, b0, held, &voicing, 12, 0.5),
+        Pad::Choir => sm::chord_voicing(&mut p.choir, b0, held, &voicing, 0, 0.6),
+        Pad::None => {}
+    }
+    if s.strings {
+        sm::chord_voicing(&mut p.strings, b0, held, &voicing, 12, 0.45);
     }
     if s.strings {
         p.strings.push(pitch(b0, held, root + 24, 0.5));

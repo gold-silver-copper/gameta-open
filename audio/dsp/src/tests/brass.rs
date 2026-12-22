@@ -27,17 +27,11 @@ fn note(
     take((seconds * R) as usize, || b.run())
 }
 
-fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * R) as usize..((to * R) as usize).min(x.len())]
-}
+use super::span;
 
-fn level(x: &[f32], from: f32, to: f32) -> f32 {
-    amp_db(rms(span(x, from, to)))
-}
+use super::level;
 
-fn cents(x: &[f32], near: f32) -> f32 {
-    1200.0 * (loudest(x, R, near * 0.75, near * 1.33) / near).log2()
-}
+fn cents(x: &[f32], near: f32) -> f32 { super::cents_within(x, near, 0.75, 1.33) }
 
 /// The notes of a patch's range, every `step`th.
 fn notes(patch: &BrassPatch, step: usize) -> impl Iterator<Item = f32> {

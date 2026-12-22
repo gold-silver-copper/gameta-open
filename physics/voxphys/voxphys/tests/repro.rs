@@ -11,28 +11,8 @@ use voxphys::{BodyId, Frame, Holds, Joining, JointId, Kind, Owner, Surface, Surf
 use voxphys::matter::{Material, MaterialId, Materials, Object, Pose, Voxel};
 
 type Physics = voxphys::Physics<Owner>;
-const STEP: f32 = 1.0 / 120.0;
-
-fn surface(friction: f32, restitution: f32) -> Surface {
-    Surface {
-        friction,
-        restitution,
-        rolling: 0.0,
-    }
-}
-
-/// A box of `n` voxels of `voxel_m` of material `m`, its corner at nought.
-fn block(n: IVec3, voxel_m: f32, m: MaterialId) -> Object {
-    let mut o = Object::new(voxel_m);
-    for z in 0..n.z {
-        for y in 0..n.y {
-            for x in 0..n.x {
-                o.set(IVec3::new(x, y, z), Some(Voxel::new(m, 0)));
-            }
-        }
-    }
-    o
-}
+mod common;
+use common::{STEP, box_object as block, surface};
 
 // ---- A sled onto a deck of plates (met in the bridge game) ----
 

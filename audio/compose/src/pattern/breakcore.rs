@@ -28,7 +28,6 @@ mod act;
 use crate::pattern::body;
 mod contrast;
 mod grooves;
-pub mod rehearse;
 mod world;
 
 pub use world::World;
