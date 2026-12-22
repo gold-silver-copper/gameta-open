@@ -17,7 +17,7 @@ mod view;
 mod tests;
 
 use genre::{GenreId, Selection, Tune};
-use live::App;
+use live::{App, Radio};
 use sound::Device;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -293,14 +293,16 @@ fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
         ..Config::new(NAME)
     };
     let at = asked.at;
+    let selection = asked.selection;
     let make = move || {
         let mut view = live::pictured(tune, at)?;
         view.layout = layout;
+        view.selection = selection;
         let mut app = App::pictured(view);
         for event in &keys {
             tui::App::event(&mut app, event);
         }
-        Ok(tui::Shell::new(app))
+        Ok(Radio::new(app))
     };
     let mut run = Script::new(&config, make, pixels, true)?;
     for line in ["frames 2".to_owned(), format!("shot {}", path.display())] {
@@ -348,7 +350,7 @@ fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
             for event in &keys {
                 tui::App::event(&mut app, event);
             }
-            Ok(tui::Shell::new(app))
+            Ok(Radio::new(app))
         };
         let mut run = Script::new(&config, make, pixels, true)?;
         for (i, layout) in Layout::ALL.iter().enumerate() {
@@ -444,7 +446,7 @@ fn main() -> Result<(), String> {
             };
             window::launch(config, &launch, || {
                 let tune = asked.selection.tune(seed);
-                live::start(tune, &opening(&asked), &asked.device, layout).map(tui::Shell::new)
+                live::start(tune, &opening(&asked), &asked.device, layout).map(Radio::new)
             })
         }
     }

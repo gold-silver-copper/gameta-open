@@ -215,7 +215,6 @@ fn has_shapes_in(paint: &gpu::Paint, pr: gpu::Rect) -> bool {
     })
 }
 
-/// Each setting offered by the writer can be picked under its own name.
 /// Taking the row and asking for it on the command line agree.
 #[test]
 fn the_list_offers_every_genre_and_any() {
@@ -241,9 +240,22 @@ fn the_list_offers_every_genre_and_any() {
     assert_eq!(view.sheet.seed, 3, "the screen still shows the song heard");
 }
 
+#[test]
+fn the_old_music_controls_make_no_requests() {
+    let mut view = View::new(Selection::Any, Arc::default());
+    for c in [
+        'p', 'r', 's', '0', '1', '9', 'm', 'b', ',', '.', 'k', 'x', 'd', 'e', '[', ']', ';', '\'',
+    ] {
+        view.key(KeyCode::Char(c), false);
+    }
+    assert!(view.asked.is_empty());
+    view.key(KeyCode::Char('n'), false);
+    assert!(matches!(view.asked.as_slice(), [Ask::Next]));
+}
+
 /// Every layout lays out every genre's song, wide and at the least size:
 /// the tracker's middle row is the step playing; the big layout draws every tape; every shape drawn
-/// in pixels is finite; a click on any place does not panic.
+/// in pixels is finite.
 #[test]
 fn every_layout_lays_out_every_genre() {
     for genre in GenreId::ALL {

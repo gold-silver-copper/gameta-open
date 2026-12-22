@@ -6,6 +6,7 @@ use ::compose::pattern::lane::{Cue, Gesture};
 use ::compose::pattern::lower::{self, RATE, Seen, Tapes};
 use ::compose::pattern::score::{Edit, Fit, Mark, Part, Role, Score};
 use ::compose::pattern::thall;
+use ::compose::pattern::time::Refused;
 use ::compose::pattern::tower::{catalog, compose, genre::GenreSpec};
 use ::compose::pattern::trap;
 use synth::instruments::node::kit::Drum;
@@ -22,14 +23,10 @@ macro_rules! genres {
                 match self { $(GenreId::$id => $name,)* }
             }
 
-            fn write(self, seed: u64, scopes: bool, tapes: &mut Tapes) -> Result<Written, String> {
-                let mut began = std::time::Instant::now();
-                match self {
-                    $(GenreId::$id => finish_written(
-                        $name, seed, &($write)(seed).map_err(|e| e.to_string())?, scopes, tapes, &mut began,
-                    ),)*
-                }
+            fn score(self, seed: u64) -> Result<Score, Refused> {
+                match self { $(GenreId::$id => ($write)(seed),)* }
             }
+
         }
     };
 }
@@ -44,7 +41,7 @@ genres! {
     Baroque: "baroque" => |n| catalog_score(&catalog::BAROQUE, n),
 }
 
-fn catalog_score(spec: &GenreSpec, seed: u64) -> Result<Score, ::compose::pattern::time::Refused> {
+fn catalog_score(spec: &GenreSpec, seed: u64) -> Result<Score, Refused> {
     let band = spec.band.build_seeded(seed);
     let (mut score, _) = compose::perform(spec, &band, seed, Some(170.0))?;
     score.drew("band", band.name.to_owned());
@@ -108,7 +105,16 @@ pub struct Tune {
 
 impl Tune {
     pub fn write(self, scopes: bool, tapes: &mut Tapes) -> Result<Written, String> {
-        self.genre.write(self.seed, scopes, tapes)
+        let mut began = std::time::Instant::now();
+        let score = self.genre.score(self.seed).map_err(|e| e.to_string())?;
+        finish_written(
+            self.genre.name(),
+            self.seed,
+            &score,
+            scopes,
+            tapes,
+            &mut began,
+        )
     }
 }
 
@@ -127,7 +133,7 @@ fn finish_written(
     genre: &'static str,
     seed: u64,
     score: &Score,
-    live: bool,
+    scopes: bool,
     tapes: &mut Tapes,
     c: &mut std::time::Instant,
 ) -> Result<Written, String> {
@@ -137,7 +143,7 @@ fn finish_written(
         t
     };
     let scored = ms(c);
-    let (song, seen) = lower::lower_seen(score, live.then_some(&crate::scope::tap), tapes)
+    let (song, seen) = lower::lower_seen(score, scopes.then_some(&crate::scope::tap), tapes)
         .map_err(|e| e.to_string())?;
     let lowered = ms(c);
     let sheet = Sheet::of(genre, seed, score, &seen);
@@ -750,7 +756,7 @@ pub struct PartView {
     /// What plays it, in a word or two.
     pub patch: String,
     /// It is the band's (a pitched or played part), not the drums' or a
-    /// tape's: what killing the band mutes.
+    /// tape's.
     pub band: bool,
     /// Each note, in order of its start: where (bars), how long (bars), its
     /// height in the row (0 low .. 1 high), its loudness (0..1).

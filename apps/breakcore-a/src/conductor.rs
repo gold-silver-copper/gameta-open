@@ -6,7 +6,7 @@ use crate::sound::Stats;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use synth::mixer::{Host, Refusal};
 use synth::song::{EngineFrame, SongFrame};
 
@@ -29,10 +29,10 @@ pub enum Ask {
 pub enum Told {
     /// A song starts at engine frame `at`, with its audio heard from `zero`.
     Landing {
-        tune: Tune,
         view: Arc<Sheet>,
         at: u64,
         zero: i64,
+        asked_at: Option<Instant>,
     },
     Busy(String),
     Said(String),
@@ -88,7 +88,8 @@ pub struct Conductor {
     done: Receiver<Done>,
     rev: u64,
     revs: Arc<Wanted>,
-    wanted: Option<u64>,
+    wanted: Option<(u64, Tune)>,
+    asked_at: Option<(Tune, Instant)>,
     next: Option<(Tune, Written)>,
     writing_next: Option<(u64, Tune)>,
     playing: Option<Playing>,
@@ -117,8 +118,7 @@ impl Conductor {
             .name("writer".into())
             .spawn(move || {
                 yields();
-                // (Takes captured for songs written before: a redraw that
-                // keeps a take records nothing again.)
+                // Reuse tape captures across songs when their performances match.
                 let mut tapes = compose::pattern::lower::Tapes::default();
                 while let Ok(job) = todo.recv() {
                     // (Replaced before it began: nobody wants it.)
@@ -163,6 +163,7 @@ impl Conductor {
             rev: 0,
             revs,
             wanted: None,
+            asked_at: None,
             next: None,
             current,
             selection,
@@ -257,12 +258,21 @@ impl Conductor {
         let seed = match ask {
             Ask::Genre(selection) => {
                 self.selection = selection;
+                let next = selection.tune(self.current.seed.wrapping_add(1));
+                if self.next.as_ref().is_some_and(|(t, _)| *t != next) {
+                    self.next = None;
+                }
+                if self.writing_next.is_some_and(|(_, t)| t != next) {
+                    self.revs.next.store(0, Ordering::Release);
+                    self.writing_next = None;
+                }
                 self.current.seed
             }
             Ask::Next => self.current.seed.wrapping_add(1),
         };
         let tune = self.selection.tune(seed);
         if self.playing.is_some() && tune == self.current {
+            self.asked_at = None;
             self.wanted = None;
             self.pending = None;
             self.revs.asked.store(0, Ordering::Release);
@@ -270,19 +280,27 @@ impl Conductor {
             self.prefetch();
             return;
         }
+        if self.asked_at.is_none_or(|(asked, _)| asked != tune) {
+            self.asked_at = Some((tune, Instant::now()));
+        }
         self.request(tune);
     }
 
     fn request(&mut self, tune: Tune) {
+        if self.wanted.is_some_and(|(_, t)| t == tune)
+            || self.pending.as_ref().is_some_and(|(t, _)| *t == tune)
+        {
+            return;
+        }
         self.pending = None;
         self.revs.asked.store(0, Ordering::Release);
         if let Some((t, written)) = self.next.take_if(|(t, _)| *t == tune) {
             self.wanted = None;
             self.land(t, written, self.next_bar());
         } else if let Some((rev, _)) = self.writing_next.filter(|(_, t)| *t == tune) {
-            self.wanted = Some(rev);
+            self.wanted = Some((rev, tune));
         } else {
-            self.wanted = Some(self.write(Purpose::Asked, tune));
+            self.wanted = Some((self.write(Purpose::Asked, tune), tune));
         }
     }
 
@@ -313,42 +331,29 @@ impl Conductor {
         sent
     }
 
-    /// A song written: landed if it is still wanted, kept if it is the
-    /// successor still wanted, else dropped.
     fn finished(&mut self, d: Done) {
-        let written = match d.written {
-            Ok(w) => w,
+        let asked = self.wanted == Some((d.rev, d.tune));
+        let ahead = d.purpose == Purpose::Next && self.writing_next == Some((d.rev, d.tune));
+        if !asked && !ahead {
+            return;
+        }
+        if asked {
+            self.wanted = None;
+        }
+        if ahead {
+            self.writing_next = None;
+        }
+        match d.written {
+            Ok(written) if asked => self.land(d.tune, written, self.next_bar()),
+            Ok(written) => self.next = Some((d.tune, written)),
             Err(e) => {
-                let what = format!("{} {}", d.tune.genre.name(), d.tune.seed);
-                self.say(Told::Said(format!("{what}: {e}")));
-                if self.wanted == Some(d.rev) {
-                    self.wanted = None;
-                }
-                if self.writing_next.is_some_and(|(rev, _)| rev == d.rev) {
-                    self.writing_next = None;
-                }
-                return;
+                self.asked_at.take_if(|(tune, _)| *tune == d.tune);
+                self.say(Told::Said(format!(
+                    "{} {}: {e}",
+                    d.tune.genre.name(),
+                    d.tune.seed
+                )));
             }
-        };
-        match d.purpose {
-            // (The successor, asked for while it was being written.)
-            Purpose::Next if self.wanted == Some(d.rev) => {
-                self.wanted = None;
-                self.writing_next = None;
-                let at = self.next_bar();
-                self.land(d.tune, written, at);
-            }
-            Purpose::Next if self.revs.next.load(Ordering::Acquire) == d.rev => {
-                self.writing_next = None;
-                self.next = Some((d.tune, written));
-            }
-            Purpose::Asked if self.wanted == Some(d.rev) => {
-                self.wanted = None;
-                let at = self.next_bar();
-                self.land(d.tune, written, at);
-            }
-            // (A later ask replaced it.)
-            _ => {}
         }
     }
 
@@ -382,11 +387,15 @@ impl Conductor {
             end: zero + length,
             starved: false,
         });
+        let asked_at = self
+            .asked_at
+            .take_if(|(t, _)| *t == tune)
+            .map(|(_, when)| when);
         self.say(Told::Landing {
-            tune,
             view,
             at,
             zero,
+            asked_at,
         });
         self.prefetch();
     }
@@ -397,7 +406,7 @@ impl Conductor {
         let Some(p) = &self.playing else { return };
         let now = self.stats.frame() as i64;
         let ahead = (AHEAD * f64::from(self.rate)) as i64;
-        if now + ahead < p.end || self.wanted.is_some() || self.pending.is_some() {
+        if self.paused() || now + ahead < p.end || self.wanted.is_some() || self.pending.is_some() {
             return;
         }
         let end = p.end + (TAIL * f64::from(self.rate)) as i64;

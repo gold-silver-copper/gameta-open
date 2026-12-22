@@ -523,8 +523,14 @@ impl View {
         if width >= WIDE {
             song.push(item("BREAKCORE-A", bold(ACCENT)));
         }
+        let number = if sheet.genre.is_empty() {
+            "—".to_owned()
+        } else {
+            sheet.seed.to_string()
+        };
         song.extend([
             item(sheet.genre, bold(TEXT)),
+            tile("song #", number),
             tile("band", band_label),
             tile("key", genre::pc_name(sheet.key)),
             item(format!("{:.0} bpm", sheet.bpm), ink(TEXT)),
@@ -533,7 +539,6 @@ impl View {
                 format!("{} / {}", clock(seconds), clock(sheet.seconds())),
                 ink(TEXT),
             ),
-            tile("song #", sheet.seed.to_string()),
             tile("parts", sheet.parts.len().to_string()),
             tile("sections", sheet.sections.len().to_string()),
         ]);
@@ -551,8 +556,13 @@ impl View {
         if !self.playing {
             song.push(item("PAUSED", bold(AMBER)));
         }
-        if !self.busy.is_empty() {
-            song.push(item(self.busy.clone(), bold(AMBER)));
+        let status = if self.busy.is_empty() {
+            &self.note
+        } else {
+            &self.busy
+        };
+        if !status.is_empty() {
+            song.push(item(status.clone(), bold(AMBER)));
         }
         flow(song, width)
     }
@@ -573,7 +583,7 @@ impl View {
         r.x + (f64::from(r.width) * (bar / bars).clamp(0.0, 1.0)) as u16
     }
 
-    /// The form: a block a section (a click goes there) with its name as
+    /// The form: a block per section with its name as
     /// far as it fits, and under them the bars numbered every sixteen.
     fn form(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
         for s in &self.sheet.sections {
@@ -882,7 +892,7 @@ impl View {
         }
     }
 
-    /// Running account for songs without tape edit scripts: clickable section
+    /// Running account for songs without tape edit scripts: section
     /// list (current lit) over a bar-by-bar ledger of what enters and leaves,
     /// chords, and each bar's multi-part note strip.
     fn arrangement(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
@@ -1019,9 +1029,7 @@ impl View {
         }
     }
 
-    /// The controls in `r`: shared controls first in the same order for every
-    /// genre (transport, genre, seed, volume, locks), then canonically ordered
-    /// settings, then the status/deal footer.
+    /// Transport and genre selection, shared by every visual layout.
     fn controls(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
         let [play, next, genre, volume] = Layout::horizontal([
             Constraint::Length(16),
@@ -1037,7 +1045,7 @@ impl View {
             "play [space]"
         };
         button(buf, play, play_label, !self.playing, Act::Play, laid);
-        button(buf, next, "Next [n]", false, Act::Next, laid);
+        button(buf, next, "Next [n]", true, Act::Next, laid);
         let label = format!(" {} ▼ [c/g]", self.selection.name());
         button(
             buf,

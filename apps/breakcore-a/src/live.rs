@@ -26,10 +26,10 @@ pub struct Opening {
 
 /// A song landing or landed.
 struct Shown {
-    tune: Tune,
     sheet: Arc<Sheet>,
     at: u64,
     zero: i64,
+    asked_at: Option<Instant>,
 }
 
 /// What plays the music, and what the screen is told of it.
@@ -42,9 +42,7 @@ pub struct Live {
     rate: u32,
     shown: Option<Shown>,
     landing: Vec<Shown>,
-    /// A new song asked for and when; how long new songs took from the ask
-    /// to being heard (count, total and worst ms).
-    asked_at: Option<(Tune, Instant)>,
+    /// How long new songs took from the ask to being heard (count, total, worst ms).
     to_heard: (u64, u64, u64),
 }
 
@@ -52,6 +50,47 @@ pub struct Live {
 pub struct App {
     pub view: View,
     live: Option<Live>,
+}
+
+/// The app's window, with F11 reserved for borderless fullscreen.
+pub struct Radio(tui::Shell<App>);
+
+impl Radio {
+    pub fn new(app: App) -> Self {
+        Self(tui::Shell::new(app))
+    }
+}
+
+impl window::Game for Radio {
+    fn open(&mut self, ctx: &mut window::Ctx) -> Result<(), String> {
+        self.0.open(ctx)
+    }
+
+    fn resized(&mut self, ctx: &mut window::Ctx, size: [u32; 2]) {
+        self.0.resized(ctx, size);
+    }
+
+    fn frame(&mut self, ctx: &mut window::Ctx, input: &mut window::Input, dt: f32) {
+        if input.take(window::Button::Key(window::KeyCode::F11))
+            && let Some(w) = ctx.window()
+        {
+            use window::winit::window::Fullscreen;
+            let fullscreen = w
+                .fullscreen()
+                .is_none()
+                .then_some(Fullscreen::Borderless(None));
+            w.set_fullscreen(fullscreen);
+        }
+        self.0.frame(ctx, input, dt);
+    }
+
+    fn render(&mut self, ctx: &mut window::Ctx, blend: f32) -> Result<(), String> {
+        self.0.render(ctx, blend)
+    }
+
+    fn status(&self) -> String {
+        self.0.status()
+    }
 }
 
 /// The engine, its sound, its conductor and the window's state, started on
@@ -104,7 +143,6 @@ pub fn start(
         rate,
         shown: None,
         landing: Vec::new(),
-        asked_at: None,
         to_heard: (0, 0, 0),
     };
     Ok(App {
@@ -152,9 +190,9 @@ impl App {
 
     /// Exercise the surviving playback controls in a headless soak.
     pub fn exercise(&mut self, k: u64) {
-        let keys: &[char] = match k % 5 {
+        let keys: &[char] = match k % 7 {
             1 => &['g'],
-            3 => &[' ', ' '],
+            3 | 5 => &[' '],
             _ => &['n'],
         };
         for key in keys {
@@ -167,8 +205,10 @@ impl App {
         let mem = window::memory().map_or("?".into(), |m| format!("{m:.0} MB"));
         let live = self.live.as_ref().map_or(String::new(), Live::report);
         format!(
-            "{live}  rss {mem}  [{}]  {}  {}",
+            "{live}  rss {mem}  [{}: {} #{}]  {}  {}",
             self.view.selection.name(),
+            self.view.sheet.genre,
+            self.view.sheet.seed,
             self.view.busy,
             self.view.note
         )
@@ -236,7 +276,6 @@ impl Live {
         self.hear(v);
         v.playing = !self.stats.paused.load(Ordering::Relaxed);
         v.volume = f32::from_bits(self.stats.gain.load(Ordering::Relaxed));
-        v.audio = self.status();
         if let Some(s) = &self.shown {
             let into = self.audible() as f64 - s.zero as f64;
             v.bar = (into / s.sheet.frames_per_bar().max(1.0)).max(0.0);
@@ -256,11 +295,9 @@ impl Live {
                 self.stats.gain.store(to.to_bits(), Ordering::Relaxed);
             }
             view::Ask::Next => {
-                self.asked_at = None;
                 self.ask(v, Ask::Next);
             }
             view::Ask::Genre(selection) => {
-                self.asked_at = Some((selection.tune(v.sheet.seed), Instant::now()));
                 self.ask(v, Ask::Genre(selection));
             }
         }
@@ -270,17 +307,18 @@ impl Live {
         while let Ok(t) = self.told.try_recv() {
             match t {
                 Told::Landing {
-                    tune,
                     view,
                     at,
                     zero,
+                    asked_at,
                 } => {
                     v.busy.clear();
+                    v.note.clear();
                     self.landing.push(Shown {
-                        tune,
                         sheet: view,
                         at,
                         zero,
+                        asked_at,
                     });
                 }
                 Told::Busy(b) => v.busy = b,
@@ -293,13 +331,10 @@ impl Live {
         let now = self.audible();
         while let Some(k) = self.landing.iter().position(|s| s.at <= now) {
             let s = self.landing.remove(k);
-            if let Some((id, when)) = &self.asked_at
-                && s.tune == *id
-            {
+            if let Some(when) = s.asked_at {
                 let ms = when.elapsed().as_millis() as u64;
                 let (n, total, worst) = self.to_heard;
                 self.to_heard = (n + 1, total + ms, worst.max(ms));
-                self.asked_at = None;
             }
             self.shown = Some(s);
         }
