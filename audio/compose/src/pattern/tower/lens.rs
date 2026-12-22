@@ -18,7 +18,8 @@ use seed::Rng;
 #[derive(Clone, Copy, Debug)]
 pub struct StyleLens {
     pub name: &'static str,
-    pub bass: Option<super::genre::PartSpec>,
+    pub voices: Option<&'static super::genre::VoiceSpec>,
+    pub fill: Option<f32>,
     pub tempo: Option<(f32, f32)>,
     pub tempo_scale: f32,
     pub pocket: Option<&'static super::genre::Pocket>,
@@ -55,7 +56,8 @@ pub struct StyleLens {
 impl StyleLens {
     pub const IDENTITY: Self = Self {
         name: "default",
-        bass: None,
+        voices: None,
+        fill: None,
         tempo: None,
         tempo_scale: 1.0,
         pocket: None,
@@ -137,8 +139,11 @@ impl GenreSpec {
     /// Applies a declarative [`StyleLens`] to this genre without mutating the parent.
     pub fn apply(&self, lens: &StyleLens) -> GenreSpec {
         let mut out = *self;
-        if let Some(bass) = lens.bass {
-            out.voices.bass = bass;
+        if let Some(voices) = lens.voices {
+            out.voices = *voices;
+        }
+        if let Some(fill) = lens.fill {
+            out.rhythm.fill = fill;
         }
         if let Some(t) = lens.tempo {
             out.form.tempo = t;
@@ -411,15 +416,40 @@ impl ProductionLens {
                 Role::Hard => (hard_room, 0.88, echo_lift - 4.0, 0.0),
                 Role::Close => (quiet_room + 1.5, 1.35, echo_lift + 1.0, -2.2),
             };
-            if fill_room {
+            if throwing {
+                let tick = Q::ratio::<1, 2048>();
+                let cut = t0.plus(Q::sixteenths(1)).unwrap_or(t1);
+                let last = t1.minus(tick).unwrap_or(t1);
+                for (ride, write, open, shut) in [
+                    (&mut desk.room_return, fill_room, 0.0, -96.0),
+                    (&mut desk.room_decay, fill_decay, base_decay, 0.1),
+                ] {
+                    if write {
+                        let _ = ride.to(cut, open);
+                        let _ = ride.to(cut.plus(tick).unwrap_or(t1), shut);
+                        let _ = ride.to(last, shut);
+                    }
+                }
+                if fill_echo {
+                    let _ = desk.echo_return.reach(t0, 0.0, edge);
+                    let _ = desk
+                        .echo_return
+                        .to(t0.plus(Q::sixteenths(5)).unwrap_or(t1), 0.0);
+                    let _ = desk
+                        .echo_return
+                        .to(t0.plus(Q::sixteenths(6)).unwrap_or(t1), -96.0);
+                    let _ = desk.echo_return.to(last, -96.0);
+                }
+            }
+            if fill_room && !throwing {
                 let _ = desk.room_return.reach(t0, rm_db, edge);
             }
-            if fill_decay {
+            if fill_decay && !throwing {
                 let _ = desk
                     .room_decay
                     .reach(t0, (base_decay * dec_mul).clamp(0.3, 8.0), edge);
             }
-            if fill_echo {
+            if fill_echo && !throwing {
                 let _ = desk.echo_return.reach(t0, ec_db, edge);
             }
             if fill_level {

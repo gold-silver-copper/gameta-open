@@ -374,7 +374,7 @@ fn dubstep_returns_and_develops() {
 
 /// The dubstep build arrives: whatever its length, its last half bar has
 /// the fastest wub (a sixteenth), its rates only quicken; in the gap nothing
-/// is struck but the one snare thrown into the echo at its start, and every
+/// is struck but the snare and clap at its start (snare alone thrown into echo), and every
 /// other part's strip is silent through it (its release too).
 #[test]
 fn the_build_arrives_and_the_gap_is_held() {
@@ -420,8 +420,21 @@ fn the_build_arrives_and_the_gap_is_held() {
                     Part::Kit(k) => {
                         let inside: Vec<_> =
                             k.notes.iter().filter(|n| sounds(n.at, n.len)).collect();
-                        assert_eq!(inside.len(), 1, "seed {seed}: {inside:?}");
-                        assert_eq!((inside[0].at, inside[0].v.drum), (gap.from(), Drum::Snare));
+                        assert_eq!(inside.len(), 2, "seed {seed}: {inside:?}");
+                        for drum in [Drum::Snare, Drum::Clap] {
+                            assert!(
+                                inside
+                                    .iter()
+                                    .any(|n| n.at == gap.from() && n.v.drum == drum)
+                            );
+                        }
+                        assert!(k.groups.hands.rides.is_empty());
+                        for ride in [&s.chart.desk.room_return, &s.chart.desk.echo_return] {
+                            assert!(ride.points().contains(&(
+                                gap.to().minus(Q::ratio::<1, 2048>()).unwrap(),
+                                -96.0
+                            )));
+                        }
                         assert!(k.groups.snare.rides.iter().any(|(send, ride)| matches!(
                             send,
                             synth::fx::desk::Bus::Echo

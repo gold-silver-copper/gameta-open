@@ -892,16 +892,21 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
         // A gap with the drummer left in is a throw, not another bar
         // of groove. Keep the stroke on the page for every interpretation.
         if s.throw() {
-            notes.push(Placed {
-                at: s.span.from(),
-                len: unit.min(s.span.len()?),
-                v: Struck {
-                    drum: Drum::Snare,
-                    vel: Vel::pct::<100>(),
-                    tune: -2.0,
-                    roll: None,
-                },
-            });
+            for (drum, vel, tune) in [
+                (Drum::Snare, Vel::pct::<100>(), -2.0),
+                (Drum::Clap, Vel::pct::<85>(), 0.0),
+            ] {
+                notes.push(Placed {
+                    at: s.span.from(),
+                    len: unit.min(s.span.len()?),
+                    v: Struck {
+                        drum,
+                        vel,
+                        tune,
+                        roll: None,
+                    },
+                });
+            }
             continue;
         }
         let active_groove = if pass > 0 && s.role == Role::Hard {

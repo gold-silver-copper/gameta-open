@@ -239,12 +239,14 @@ impl Sound {
             }
             Wub(p) | Formant(p, _) => {
                 let vowel = match self {
-                    Formant(_, v) => Some(v),
+                    Formant(_, v) => Some((v, seed)),
                     _ => None,
                 };
                 let mut preset = *p;
                 if role == Bass {
-                    preset.patch.sub = 1.05;
+                    if vowel.is_none() {
+                        preset.patch.sub = 1.05;
+                    }
                     preset.patch.noise = 0.0;
                 }
                 let band = band.seat(

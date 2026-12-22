@@ -451,17 +451,20 @@ pub const TRAP: GenreSpec = GenreSpec {
 };
 
 // --- DUBSTEP ---
-const DUB_SEC_DUAL: &[SectionSpec] = &[
-    section("intro", Open, 8, 0.35, AIR_KEYS.with(Drums)),
-    section("build", Lift, 8, 0.82, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
-    section("drop", Hard, 24, 0.94, FULL),
-    section("breakdown", Quiet, 12, 0.43, AIR_KEYS),
-    section("build", Lift, 8, 0.86, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
-    section("drop", Hard, 24, 1.0, FULL),
-    section("outro", Close, 8, 0.37, AIR),
-];
+pub(super) const fn dub_arc(drop: RoleMask) -> [SectionSpec; 9] {
+    [
+        section("intro", Open, 8, 0.35, AIR_KEYS.with(Drums)),
+        section("build", Lift, 8, 0.82, FULL),
+        section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+        section("drop", Hard, 24, 0.94, drop),
+        section("breakdown", Quiet, 12, 0.43, AIR),
+        section("build", Lift, 8, 0.86, FULL),
+        section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+        section("drop", Hard, 24, 1.0, drop),
+        section("outro", Close, 8, 0.37, AIR),
+    ]
+}
+const DUB_SEC_DUAL: &[SectionSpec] = &dub_arc(FULL);
 const DUB_SEC_HEAVY: &[SectionSpec] = &[
     section("intro", Open, 6, 0.36, AIR_KEYS),
     section("build", Lift, 6, 0.84, FULL),

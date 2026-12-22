@@ -4,11 +4,11 @@
 use super::Scale::*;
 use super::catalog::{BAROQUE, BLACK_METAL, BREAKCORE, DUBSTEP, DUNGEON_SYNTH, THALL, TRAP};
 use super::genre::{Counterpoint, Feel, FillStyle, GenreSpec, Idiom, Modulation, ProductionLens};
-use super::genre::{Palette, Pulse, Shape, Sound::*};
+use super::genre::{Palette, PartSpec, Pulse, Shape, Sound::*, VoiceSpec};
 use super::lens::{HybridMode, StyleLens};
 use synth::instruments::node::Drum;
 use synth::instruments::{
-    Played,
+    Kind, Played,
     node::{band, blown, guitar, kit, pad, struck, sung, wobble},
 };
 
@@ -219,6 +219,34 @@ const DUB_BASS: super::genre::PartSpec = super::genre::PartSpec {
     accent: 0.45,
     ..DUBSTEP.voices.bass
 };
+const DROP: super::RoleMask = super::RoleMask::NONE
+    .with(Kind::Drums)
+    .with(Kind::Bass)
+    .with(Kind::Chords)
+    .with(Kind::Lead);
+const DUB_VOICES: VoiceSpec = VoiceSpec {
+    bass: DUB_BASS,
+    chords: PartSpec {
+        range: (46, 69),
+        density: 0.78,
+        ..DUBSTEP.voices.chords
+    },
+    lead: PartSpec {
+        density: 0.75,
+        ..DUBSTEP.voices.lead
+    },
+    pad: PartSpec {
+        range: (48, 71),
+        density: 1.0,
+        ..DUBSTEP.voices.pad
+    },
+    colour: PartSpec {
+        density: 0.55,
+        ..DUBSTEP.voices.colour
+    },
+    riser: false,
+    ..DUBSTEP.voices
+};
 const BROSTEP: StyleLens = StyleLens {
     name: "brostep",
     tempo: Some((138.0, 150.0)),
@@ -228,7 +256,10 @@ const BROSTEP: StyleLens = StyleLens {
     rhythm_bars: Some(&[2]),
     borrow: Some(0.15),
     grooves: Some(&[super::catalog::DUB_GROOVE_BRO]),
-    bass: Some(DUB_BASS),
+    archetypes: Some(&[&super::catalog::dub_arc(DROP)]),
+    swing: Some((0.0, 0.0)),
+    fill: Some(0.55),
+    voices: Some(&DUB_VOICES),
     idioms: Some(&[Idiom::CallResponse, Idiom::Ostinato]),
     production: Some(&[ProductionLens::ModernClean]),
     palette: Some(Palette {
@@ -241,14 +272,18 @@ const BROSTEP: StyleLens = StyleLens {
 const DUBSTEP_STYLES: &[StyleLens] = &[
     BROSTEP,
     StyleLens {
+        fill: Some(0.35),
         name: "riddim",
         tempo: Some((140.0, 145.0)),
         grooves: Some(&[super::catalog::DUB_GROOVE_RIDDIM]),
-        bass: Some(super::genre::PartSpec {
-            masks: [0x1111, 0x1111],
-            short: 0.65,
-            glide: 0.12,
-            ..DUB_BASS
+        voices: Some(&VoiceSpec {
+            bass: PartSpec {
+                masks: [0x1111, 0x1111],
+                short: 0.65,
+                glide: 0.12,
+                ..DUB_BASS
+            },
+            ..DUB_VOICES
         }),
         palette: Some(Palette {
             bass: &[Formant(
@@ -277,17 +312,21 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
         ..BROSTEP
     },
     StyleLens {
+        fill: Some(0.8),
         name: "tearout",
         tempo: Some((150.0, 158.0)),
         scales: Some(&[Phrygian]),
         progressions: Some(&[&[0, 1, 0, 6], &[0, 0, 1, 5]]),
         grooves: Some(&[super::catalog::DUB_GROOVE_TEAROUT]),
-        bass: Some(super::genre::PartSpec {
-            masks: [0x1111, 0x1111],
-            short: 0.45,
-            glide: 0.45,
-            octave: 0.3,
-            ..DUB_BASS
+        voices: Some(&VoiceSpec {
+            bass: PartSpec {
+                masks: [0x1111, 0x1111],
+                short: 0.45,
+                glide: 0.45,
+                octave: 0.3,
+                ..DUB_BASS
+            },
+            ..DUB_VOICES
         }),
         palette: Some(Palette {
             drums: &[Kit(kit::TR909)],
@@ -316,17 +355,29 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
         ..BROSTEP
     },
     StyleLens {
+        fill: Some(0.25),
         name: "deep",
         tempo: Some((134.0, 140.0)),
         grooves: Some(&[super::catalog::DUB_GROOVE_DEEP]),
         roll: Some(0.0),
         drive_delta: -0.13,
-        bass: Some(super::genre::PartSpec {
-            masks: [0x0101, 0x1101],
-            short: 0.0,
-            glide: 0.15,
-            octave: 0.1,
-            ..DUB_BASS
+        voices: Some(&VoiceSpec {
+            bass: PartSpec {
+                masks: [0x0101, 0x1101],
+                short: 0.0,
+                glide: 0.15,
+                octave: 0.1,
+                ..DUB_BASS
+            },
+            chords: PartSpec {
+                density: 0.52,
+                ..DUB_VOICES.chords
+            },
+            lead: PartSpec {
+                density: 0.50,
+                ..DUB_VOICES.lead
+            },
+            ..DUB_VOICES
         }),
         palette: Some(Palette {
             lead: &[Pluck, SawLead, Violin],
@@ -341,7 +392,13 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
                 Bars(&struck::BELL),
             ],
             bass: &[Formant(
-                &wobble::WOBBLE,
+                &wobble::WobblePreset {
+                    patch: dsp::wobble::Patch {
+                        sub: 1.05,
+                        ..dsp::wobble::Patch::WOBBLE
+                    },
+                    ..wobble::WOBBLE
+                },
                 &super::genre::Vowel {
                     fast: 0.25,
                     depth: 0.56,
@@ -357,15 +414,27 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
         ..BROSTEP
     },
     StyleLens {
+        archetypes: Some(&[&super::catalog::dub_arc(DROP.with(Kind::Pad))]),
         name: "colorbass",
         tempo: Some((146.0, 150.0)),
         scales: Some(&[Aeolian]),
         progressions: Some(&[&[0, 5, 2, 6], &[0, 3, 5, 4]]),
-        bass: Some(super::genre::PartSpec {
-            masks: [0x1111, 0x1111],
-            short: 0.15,
-            glide: 0.3,
-            ..DUB_BASS
+        voices: Some(&VoiceSpec {
+            bass: PartSpec {
+                masks: [0x1111, 0x1111],
+                short: 0.15,
+                glide: 0.3,
+                ..DUB_BASS
+            },
+            chords: PartSpec {
+                density: 0.90,
+                ..DUB_VOICES.chords
+            },
+            colour: PartSpec {
+                density: 0.72,
+                ..DUB_VOICES.colour
+            },
+            ..DUB_VOICES
         }),
         palette: Some(Palette {
             lead: &[SawLead, Pluck, Violin, Tone(band::SAW_LEAD)],

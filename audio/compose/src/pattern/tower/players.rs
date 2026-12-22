@@ -330,6 +330,31 @@ struct Vowels {
     drive: Curve,
 }
 
+/// Draw a bar of whole-beat subdivisions. The first downbeat continues
+/// the quarter-note pulse across the gap, and every bar has a reply.
+fn rates(rng: &mut seed::Rng, fast: f32, first: bool) -> [i64; 4] {
+    let mut rates = std::array::from_fn(|_| {
+        let x = rng.unit();
+        if x < 0.2 + 0.35 * (1.0 - fast) {
+            4
+        } else if x < 0.55 + 0.15 * (1.0 - fast) {
+            8
+        } else if x < 0.82 {
+            12
+        } else {
+            16
+        }
+    });
+    let [a, b, c, d] = &mut rates;
+    if first {
+        *a = 4;
+    }
+    if *a == *b && *b == *c && *c == *d {
+        *c = if *a == 4 { 8 } else { 4 };
+    }
+    rates
+}
+
 impl Vowels {
     // The mouth never restarts mid-cycle. Every period divides a beat,
     // including the triplet. Split beats fall back to the subdivision
@@ -338,18 +363,20 @@ impl Vowels {
         &mut self,
         plan: &Plan,
         hits: &Attacks<H>,
-        vowel: Option<&super::genre::Vowel>,
+        voice: Option<(&super::genre::Vowel, u64)>,
     ) -> Result<(), Refused> {
+        let vowel = voice.map(|(v, _)| v);
         let beat = Q::ratio::<1, 4>();
         let mut next = 0;
         for (pass, section) in super::compose::occurrences(plan) {
             let beats = section.span.len()?.times(4)?.floor();
             let mut minimum = 4;
             let mut syncopation = seed::Rng::stream(
-                plan.bpm.get().to_bits(),
+                voice.map_or(plan.bpm.get().to_bits(), |(_, seed)| seed),
                 seed::from_text("vowels"),
                 pass as u64,
             );
+            let mut bar = [4; 4].into_iter();
             for i in 0..beats {
                 let at = section.span.from().plus(beat.times(i)?)?;
                 let end = at.plus(beat)?;
@@ -365,27 +392,14 @@ impl Vowels {
                     SectionRole::Lift if i >= beats - 2 => 16,
                     SectionRole::Lift if i * 4 >= beats * 3 => 12,
                     SectionRole::Lift if i * 2 >= beats => 8,
-                    // Land on a full beat before subdividing the response.
-                    SectionRole::Hard if i == 0 => 4,
-                    SectionRole::Hard => match (answer, i % 4) {
-                        (false, 0) | (true, 2) => 4,
-                        (false, 1) => {
-                            if syncopation.chance(vowel.map_or(0.5, |v| 1.0 - v.fast)) {
-                                4
-                            } else {
-                                8
-                            }
+                    SectionRole::Hard => {
+                        if i % 4 == 0 {
+                            bar = rates(&mut syncopation, vowel.map_or(0.5, |v| v.fast), i == 0)
+                                .into_iter();
                         }
-                        (false, 3) | (true, 1) => 12,
-                        (true, 3) => 16,
-                        _ => {
-                            if syncopation.chance(vowel.map_or(0.5, |v| 1.0 - v.fast)) {
-                                8
-                            } else {
-                                16
-                            }
-                        }
-                    },
+                        bar.next()
+                            .ok_or_else(|| Refused("missing wobble beat".into()))?
+                    }
                     _ => 4,
                 };
                 if lift {
@@ -459,7 +473,7 @@ pub struct WobblePlayer {
     pub name: &'static str,
     pub role: Role,
     pub preset: node::WobblePreset,
-    pub vowel: Option<&'static super::genre::Vowel>,
+    pub vowel: Option<(&'static super::genre::Vowel, u64)>,
 }
 
 impl Player for WobblePlayer {
@@ -478,7 +492,7 @@ impl Player for WobblePlayer {
         if let Out::Strip(strip) = &mut out
             && strip.lowpass.points().is_empty()
         {
-            if let Some(v) = self.vowel {
+            if let Some((v, _)) = self.vowel {
                 strip.track.width = v.width;
                 strip.track.crossover = 150.0;
                 strip.track.low_mono = true;
@@ -487,7 +501,7 @@ impl Player for WobblePlayer {
             for s in &plan.sections {
                 strip.lowpass.to(
                     s.span.from(),
-                    1500.0 + (self.vowel.map_or(6000.0, |v| v.ceiling_hz) - 1500.0) * s.energy,
+                    1500.0 + (self.vowel.map_or(6000.0, |(v, _)| v.ceiling_hz) - 1500.0) * s.energy,
                 )?;
             }
         }
@@ -648,11 +662,14 @@ impl Player for KitPlayer {
             if s.throw() {
                 let at = s.span.from();
                 if at > Q::sixteenths(1) {
-                    echo.to(at.minus(Q::sixteenths(1))?, -60.0)?;
+                    echo.to(at.minus(Q::ratio::<1, 1024>())?, -60.0)?;
                 }
                 echo.to(at, 0.0)?;
                 echo.to(at.plus(Q::sixteenths(4))?, 0.0)?;
-                echo.to(at.plus(Q::sixteenths(5))?, -60.0)?;
+                echo.to(
+                    at.plus(Q::sixteenths(4))?.plus(Q::ratio::<1, 2048>())?,
+                    -60.0,
+                )?;
             }
         }
         if !echo.points().is_empty() {
