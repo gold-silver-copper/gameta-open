@@ -98,6 +98,13 @@ impl World {
         (vel * lean * 10f64.powf(self.loud / 20.0)).clamp(0.02, 1.0) as f32
     }
 
+    /// How hard a drum meant at `vel` is struck here: a drummer in a cool
+    /// section holds back more than a singer does.
+    pub fn strike(&self, vel: f64) -> f32 {
+        let back = 8.0 * (0.85 - self.heat).clamp(0.0, 0.85);
+        (f64::from(self.vel(vel)) * 10f64.powf(-back / 20.0)).clamp(0.02, 1.0) as f32
+    }
+
     /// The pitch of a degree of the scale (1 the tonic, 8 an octave up).
     pub fn degree(&self, d: i64) -> f32 {
         let steps = self.mode.steps();

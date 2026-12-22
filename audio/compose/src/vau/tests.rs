@@ -1183,7 +1183,70 @@ fn no_song_is_cut_short() {
         for n in 0..40 {
             let p = piece(genre, n).unwrap();
             let seconds = p.score.chart.end.to_f64() * 240.0 / p.score.chart.bpm.get();
-            assert!((85.0..=230.0).contains(&seconds), "{genre} {n}: {seconds:.0} s");
+            assert!(
+                (85.0..=230.0).contains(&seconds),
+                "{genre} {n}: {seconds:.0} s"
+            );
         }
     }
+}
+
+#[test]
+fn a_drummer_holds_back_where_the_song_does() {
+    let text = "(phrase b (grid (kick \"X---x---\") (snare \"----X---\") (hats \"x-x-x-x-\")))
+(song t (bpm 120) (key d minor) (players (drums tight-kit) (tape tight-kit (tape 120 0.2)))
+(section 4 quiet 0.2 (drums (loop b)))
+(section 4 full 1.0 (drums (loop b)))
+(section 4 quiet 0.2 (tape (mangle 0.5 b)))
+(section 4 full 1.0 (tape (mangle 0.5 b))))";
+    let s = song("t", text, books).unwrap();
+    let mean = |v: Vec<f32>| v.iter().sum::<f32>() / v.len() as f32;
+    let force = |from: i64| {
+        let mut all = Vec::new();
+        for e in &s.music.events {
+            if e.at < Q::bars(from) || e.at >= Q::bars(from + 4) {
+                continue;
+            }
+            let hits = |e: &super::music::Event| match e.what {
+                What::Hit { vel, .. } => Some(vel),
+                _ => None,
+            };
+            match &e.what {
+                What::Cut { take, .. } => all.extend(take.music.events.iter().filter_map(hits)),
+                _ => all.extend(hits(e)),
+            }
+        }
+        mean(all)
+    };
+    assert!(force(0) < 0.6 * force(4), "live: {} {}", force(0), force(4));
+    assert!(
+        force(8) < 0.7 * force(12),
+        "tape: {} {}",
+        force(8),
+        force(12)
+    );
+}
+
+#[test]
+fn two_drummers_never_play_at_once() {
+    let mut traded = 0;
+    for n in 0..40 {
+        let page = piece("breakcore", n).unwrap().page;
+        let (song, _) = told("page", &page, books::shelf).unwrap();
+        let mut who: std::collections::BTreeMap<i64, Vec<String>> = Default::default();
+        for e in &song.music.events {
+            if let (What::Cut { word, .. }, Some(part)) = (&e.what, &e.part) {
+                for h in 0..2 {
+                    if word.chars().skip(8 * h).take(8).any(|c| c != '-') {
+                        let at = 2 * e.at.floor() + h as i64;
+                        who.entry(at).or_default().push(part.to_string());
+                    }
+                }
+            }
+        }
+        assert!(who.values().all(|w| w.len() == 1), "breakcore {n}");
+        let order: Vec<&String> = who.values().map(|w| &w[0]).collect();
+        traded += order.windows(2).filter(|w| w[0] != w[1]).count();
+    }
+    assert!(traded > 200, "they do answer each other: {traded}");
 }

@@ -1244,7 +1244,7 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     part: None,
                     what: What::Hit {
                         drum,
-                        vel: w.vel(vel * hand * (0.7 + 0.3 * swell)),
+                        vel: w.strike(vel * hand * (0.7 + 0.3 * swell)),
                         tune: (2.4 * w.varied * (own(3) - 0.5)) as f32,
                         air: w.air(),
                     },
@@ -1660,12 +1660,20 @@ fn recoil(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 /// The take an expression names: played once, cold, and kept.
 fn taken(ev: &mut Eval, node: &Node, here: &Here) -> R<Rc<Taken>> {
-    let name: Rc<str> = node.to_string().into();
+    // (Played as hard as the section asks: gently, well, or flat out. Each
+    // is its own take, for a drum struck softly is not a loud one turned
+    // down.)
+    let force = match here.world.heat {
+        h if h < 0.4 => 0.25,
+        h if h < 0.65 => 0.55,
+        _ => 0.85,
+    };
+    let name: Rc<str> = format!("{node} at {force}").into();
     if let Some(t) = ev.takes.get(&name) {
         return Ok(t.clone());
     }
     let there = changed(here, |w| {
-        (w.now, w.pass, w.heat, w.bars) = (Q::ZERO, 0, 0.85, Q::bars(4));
+        (w.now, w.pass, w.heat, w.bars) = (Q::ZERO, 0, force, Q::bars(4));
         (w.loud, w.room, w.echo, w.dark) = (0.0, 0.0, 0.0, 0.0);
     });
     // (Four bars of it at least: a drummer does not play one bar.)
@@ -1871,6 +1879,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     let mut all = ev.together(lines, &there)?;
     all = all.slice(Q::ZERO, len).map_err(|e| refused(call, e))?;
+    trade(&mut all, &ev.song.players, there.world.now);
     all.events.insert(
         0,
         Event {
@@ -1885,4 +1894,70 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         },
     );
     music(all)
+}
+
+/// Two drummers do not play at once: they trade half bars, by the fairest
+/// taking of turns there is (Thue and Morse's), which never goes three times
+/// round the same way. One alone plays on.
+fn trade(all: &mut Music, players: &[super::play::Player], now: Q) {
+    let kits: Vec<Rc<str>> = (players.iter())
+        .filter(|p| p.records())
+        .map(|p| p.name.clone())
+        .collect();
+    let half = |at: Q| (at.to_f64() * 2.0 + 1e-6).floor() as i64;
+    let begun = half(now);
+    let plays = |e: &Event| {
+        e.part
+            .as_ref()
+            .and_then(|p| kits.iter().position(|k| k == p))
+    };
+    let sounds = |e: &Event| match &e.what {
+        What::Hit { .. } => vec![half(e.at)],
+        What::Cut { word, .. } => (0..2)
+            .filter(|h| word.chars().skip(8 * h).take(8).any(|c| c != '-'))
+            .map(|h| half(e.at) + h as i64)
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut there: std::collections::BTreeMap<i64, std::collections::BTreeSet<usize>> =
+        std::collections::BTreeMap::new();
+    for e in &all.events {
+        if let Some(k) = plays(e) {
+            for h in sounds(e) {
+                there.entry(h).or_default().insert(k);
+            }
+        }
+    }
+    // (Whose turn a half bar is, where more than one would play it.)
+    let turn = |h: i64| {
+        let who = there.get(&h)?;
+        let nth = (h + begun).unsigned_abs().count_ones() as usize % who.len().max(1);
+        (who.len() > 1)
+            .then(|| who.iter().nth(nth).copied())
+            .flatten()
+    };
+    let yields = |h: i64, k: usize| turn(h).is_some_and(|t| t != k);
+    all.events.retain(|e| match (&e.what, plays(e)) {
+        (What::Hit { .. }, Some(k)) => !yields(half(e.at), k),
+        _ => true,
+    });
+    for e in &mut all.events {
+        let (Some(k), at) = (plays(e), e.at) else {
+            continue;
+        };
+        if let What::Cut { word, .. } = &mut e.what {
+            let mut out: Vec<char> = Vec::new();
+            for (i, c) in word.chars().enumerate() {
+                let rests = yields(half(at) + i as i64 / 8, k);
+                let held = i == 8 && c == '_' && out.last() == Some(&'-');
+                out.push(match c {
+                    _ if rests => '-',
+                    // (Coming in on what was being held: from its place.)
+                    _ if held => char::from(b'a' + i as u8),
+                    c => c,
+                });
+            }
+            *word = out.into_iter().collect::<String>().as_str().into();
+        }
+    }
 }

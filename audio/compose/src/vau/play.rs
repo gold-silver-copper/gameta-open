@@ -52,6 +52,11 @@ pub struct Player {
 }
 
 impl Player {
+    /// Whether it is somebody at a kit who is recorded and cut up.
+    pub fn records(&self) -> bool {
+        self.tape.is_some() && matches!(self.instrument, Instrument::Kit(_))
+    }
+
     /// How far this kit's drum is tuned from its make's.
     fn skin(&self, d: Drum) -> f32 {
         let [kick, snare, toms, metal] = self.skins;
