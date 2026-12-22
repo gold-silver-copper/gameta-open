@@ -1,0 +1,40 @@
+; Thall. A riff of twenty-three sixteenths against drums in four: it takes
+; eight bars to come home. The tune is slow, and does not know it is there.
+(phrase way (chords (1 4 open) (2 2 open) (1 2 open)))
+(phrase line
+  (tune (5 4) (6 2) (5 2) (3 4) (- 4) (6 4) (4 2) (6 2) (5 4) (- 4)))
+(phrase far-way (chords (6 2) (3 2) (7 2) (5 2)))
+(phrase far-line
+  (tune (3 2) (1 2) (6 4) (5 2) (3 2) (7 4) (4 2) (2 2) (7 4) (5 6) (- 2)))
+(phrase riff (pulse "X--X--X-XX--X--X-X-----" (low (low way))))
+(phrase deep (pulse "X--X--X-XX--X--X-X-----" (roots (low (low (low way))))))
+(phrase feet
+  (grid (kick "X--X--X-XX--X--X|-X-----X--X--X-X|X--X--X-X-----X-|-X--X-XX--X--X-X|-----X--X--X-XX-|-X--X-X-----X--X|--X-XX--X--X-X--|---X--X--X-XX--X")
+        (snare "--------X-------") (china "X---X---X---X---")))
+(phrase wide (grid (kick "X---------------|----------X-----") (snare "--------X-------") (crash "X-------X-------")))
+(song event-horizon
+  (bpm 96) (key c# phrygian) (seed 41) (hall 2.8 1.2) (press 3.5 0.25)
+  (world (varied 0.5) (loose 0.2) (moving 0.4))
+  (players
+    (drums tight-kit (level 9) (feet 2) (room -18))
+    (guitars thall (level 5) (room -26))
+    (bass bassgtr (level 11))
+    (sub 808-bass (level 7))
+    (lead lead-guitar (level 2) (room -7) (echo -13))
+    (held air-pads (level -4) (room -6))
+    (keys clean (level 0) (pan 0.3) (room -7) (echo -15)))
+  (section 8 open 0.3 (over far-way) (keys (arp 1 far-way)) (held (low far-way)))
+  (section 8 full 0.95 (over way)
+    (drums (hand 1.05 1 feet)) (guitars riff) (bass deep) (sub deep))
+  (section 8 full 0.9 (over way)
+    (drums (hand 1.05 1 feet)) (guitars riff) (bass deep) (sub deep) (lead (free line)) (breath 2))
+  (section 8 quiet 0.4 (over far-way)
+    (keys (arp 1 far-way)) (lead far-line) (held (low far-way)))
+  (section 4 rise 0.55 (over far-way)
+    (drums (build 4 (grid (tom3 "X---X---X-X-X-X-")))) (keys (arp 1/2 far-way)) (held (low far-way)) (breath 4))
+  (section 8 full 1 (over way)
+    (drums (hand 1.05 1 (loop wide))) (guitars (half-time riff)) (bass (half-time deep)) (sub (half-time deep))
+    (held (low way)))
+  (section 8 full 0.95 (over way)
+    (drums (hand 1.05 1 feet)) (guitars riff) (bass deep) (sub deep) (lead (answered line)) (held (low way)))
+  (section 8 close 0.25 (over far-way) (keys (arp 1 far-way)) (lead (far far-line))))
