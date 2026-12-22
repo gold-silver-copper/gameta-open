@@ -254,16 +254,6 @@ fn a_piece_says_which_expressions_sound_and_when() {
         let end = p.score.chart.end.to_f64();
         let lines: Vec<&str> = p.page.lines().collect();
         assert!(p.lit.iter().any(|l| l.who.is_some()));
-        // (What sounds is in a section, or is a phrase one called.)
-        let grid = lines
-            .iter()
-            .position(|l| l.contains("(grid"))
-            .map(|l| l as u32 + 1);
-        let taped = p.page.contains("(mangle") && genre == "breakcore";
-        assert!(
-            !taped || p.lit.iter().all(|l| Some(l.line) != grid || l.from > 0.0),
-            "{genre} {number}"
-        );
         for l in &p.lit {
             assert!(l.from >= 0.0 && l.to <= end + 1e-9, "{l:?}");
             let line = lines[l.line as usize - 1];
@@ -544,5 +534,134 @@ fn bells_and_cells_and_the_series_keep_their_laws() {
         for i in 0..16 {
             assert_eq!(w[1][i], w[0][(i + 15) % 16] != w[0][(i + 1) % 16]);
         }
+    }
+}
+
+#[test]
+fn a_quiet_song_is_a_song() {
+    let text =
+        "(song t (bpm 60) (key d minor) (players (lead cello)) (section 2 quiet (lead (hold 1))))";
+    assert!(score("t", text, books).is_ok());
+}
+
+#[test]
+fn the_low_end_stops_with_the_tape() {
+    let text = "(phrase b (grid (kick \"X---\") (snare \"--------X-------\")))
+        (song t (bpm 120) (key d minor) (players (drums tight-kit) (sub 808-bass))
+        (section 1 full (drums (chop b \"abcdefghijkl>___\")) (sub (tune (d2 1) (d2 1) (d2 1) (d2 1)))))";
+    let (s, _) = score("t", text, books).unwrap();
+    let sub = s.parts().iter().find(|p| p.0 == "sub").unwrap();
+    let crate::pattern::score::Part::Voiced { voice, .. } = &sub.1 else {
+        panic!()
+    };
+    let last = voice.placed().iter().map(|n| n.0).max().unwrap();
+    assert!(last < Q::sixteenths(12), "{last:?}");
+}
+
+#[test]
+fn the_page_says_what_is_heard() {
+    // Each note's light starts and ends with the note, whatever was done to
+    // the music it is in.
+    for body in [
+        "(lead (take 1/2 (tune 1 2 3 4)))",
+        "(lead (skip 1 (tune (1 4) (5 4))))",
+        "(lead (backwards (tune 1 (2 2))))",
+        "(lead (half-time (tune 1 2)))",
+        "(lead (tune - 1 - 3))",
+        "(lead (after 1 (tune 1 2)))",
+        "(at 2 (lead (loop (tune 1 (2 1/2)))))",
+        "(lead (loop (wander 1 (tune (1 2) (4 2)))))",
+    ] {
+        let text = format!(
+            "(song t (bpm 120) (key d minor) (players (lead cello)) (section 4 full {body}))"
+        );
+        let (song, told) = told("t", &text, books).unwrap();
+        let mut heard: Vec<(Q, Q, u32)> = (song.music.events.iter())
+            .filter(|e| matches!(e.what, What::Note { .. }))
+            .map(|e| (e.at, e.len, e.by.col))
+            .collect();
+        let notes: Vec<u32> = heard.iter().map(|h| h.2).collect();
+        let mut lit: Vec<(Q, Q, u32)> = (told.iter())
+            .filter(|t| t.wrote.is_none() && notes.contains(&t.site.col))
+            .map(|t| (t.at, t.len, t.site.col))
+            .collect();
+        heard.sort();
+        lit.sort();
+        lit.dedup();
+        heard.dedup();
+        assert_eq!(heard, lit, "{body}");
+    }
+}
+
+#[test]
+fn no_page_hangs_or_falls_over() {
+    let deep = "(seq ".repeat(5_000);
+    for body in [
+        "(lead (transpose 1073741824 (tune 1)))",
+        "(lead (tune c1 c1) (transpose 60 (tune 1)))",
+        "(section 9223372036854775807 full)",
+        "(lead (for k 9000000000 (seq)))",
+        "(lead (stretch 1/9000000000000 (tune 1)))",
+        "(lead (loop (tune (1 1/100000000))))",
+        "(lead (every 9223372036854775807 (tune 1)))",
+        "(at -3 (lead (tune 1)))",
+        "(lead (build 0 (tune 1)))",
+        "(lead (euclid 3 8))",
+        "(drums (loop (mangle 1 (grid (kick \"9\")))))",
+        &deep,
+    ] {
+        // Refused or played: either way it comes back, and soon.
+        let began = std::time::Instant::now();
+        if let Ok(s) = write(2, "", body) {
+            let _ = play::score(&s);
+        }
+        assert!(began.elapsed().as_secs() < 5, "{body:.40}");
+    }
+}
+
+#[test]
+fn neighbours_are_not_alike() {
+    for genre in GENRES {
+        let lines = |n: u64| -> Vec<String> {
+            let page = piece(genre, n).unwrap().page;
+            page.lines()
+                .map(|l| l.trim().to_owned())
+                .filter(|l| l.len() > 12)
+                .collect()
+        };
+        for n in 0..12 {
+            let (a, b) = (lines(n), lines(n + 1));
+            let same = a.iter().filter(|l| b.contains(l)).count();
+            assert!(
+                same * 100 < a.len() * 62,
+                "{genre} {n}: {same} of {} lines",
+                a.len()
+            );
+        }
+    }
+}
+
+#[test]
+fn what_is_on_tape_is_not_lit_as_if_it_were_played() {
+    let text = "(phrase b (grid (kick \"X---\")))
+(song t (bpm 120) (key d minor) (players (drums tight-kit) (lead cello))
+(section 2 quiet (lead (hold 1)))
+(section 4 full (drums (mangle 1 b))))";
+    let (_, told) = told("t", text, books).unwrap();
+    assert!(told.iter().any(|t| t.site.line == 4), "the cutting is");
+    let taped: Vec<_> = (told.iter())
+        .filter(|t| t.site.line == 1)
+        .map(|t| (t.at, t.site.col))
+        .collect();
+    assert!(taped.is_empty(), "{taped:?}");
+}
+
+#[test]
+fn no_two_songs_near_each_other_share_a_name() {
+    for genre in GENRES {
+        let mut names: Vec<String> = (0..60).map(|n| piece(genre, n).unwrap().name).collect();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 60, "{genre}");
     }
 }

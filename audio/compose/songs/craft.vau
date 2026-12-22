@@ -9,8 +9,8 @@
   '(,name ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -26 -12))
     (tape ,(floor (/ bpm (pick 1 1.07 1.15 1.24 1.33))) ,(pick 0.05 0.2 0.35 0.5 0.7))))
 ; A machine, tuned.
-(op a-machine ('name) here
-  '(,name ,(pick 'tr808 'tr909) (level 6) ,(some-skins) (room ,(between -28 -16))))
+(op a-machine ('name level) here
+  '(,name ,(pick 'tr808 'tr909) (level ,level) ,(some-skins) (room ,(between -28 -16))))
 ; Two or four bars nobody wrote: kicks spread as evenly as an odd number can
 ; be, the backbeat, and an automaton's ghosts between.
 (op a-groove () here
