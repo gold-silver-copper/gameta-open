@@ -6,7 +6,7 @@ use crate::door::*;
 use assert_no_alloc::assert_no_alloc;
 use dsp::measure;
 
-const GENRES: [Genre; 4] = [DUNGEON_SYNTH, BLACK_METAL, BAROQUE, BREAKCORE];
+const GENRES: [Genre; 3] = [DUNGEON_SYNTH, BLACK_METAL, BAROQUE];
 
 /// A door of `band` on an output with no sound card, its first song handed
 /// over.
@@ -406,7 +406,8 @@ fn the_music_keeps_the_games_time() {
         run(&mut music, 25.0);
         let beat = music.beat();
         assert!((beat.bpm - bpm).abs() < 1.5, "{bpm}: heard at {}", beat.bpm);
-        let beats = (out.heard().unwrap() - 5000.0) * f64::from(bpm) / (60.0 * f64::from(synth::play::SR));
+        let beats =
+            (out.heard().unwrap() - 5000.0) * f64::from(bpm) / (60.0 * f64::from(synth::play::SR));
         let off = (f64::from(beat.phase) - beats.fract() + 0.5).rem_euclid(1.0) - 0.5;
         assert!(off.abs() < 0.08, "{bpm}: {off} of a beat off the game's");
     }
@@ -501,4 +502,65 @@ fn stopped_the_music_is_silent_and_the_hits_still_sound() {
     assert!(measure::peak(&run(&mut music, 0.5)) > 0.01);
     music.play(true);
     assert!(measure::level(&run(&mut music, 2.0)) > -60.0);
+}
+
+#[test]
+fn every_chair_sounds_alone_and_falls_silent_when_muted() {
+    let bands = [
+        Band::of(&DUNGEON_SYNTH),
+        Band::of(&BLACK_METAL),
+        Band::of(&BAROQUE),
+        Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD]),
+        Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD, chair::LEAD]),
+    ];
+    let mut tapes = crate::pattern::lower::Tapes::default();
+    let cfg = Config {
+        rate: synth::play::SR as u32,
+        channels: 2,
+        plans: 16,
+        garbage: 4096,
+        live: LEVELS,
+        ..Config::default()
+    };
+    for band in &bands {
+        let written = band.song(3, &write::Asked::default(), &mut tapes).unwrap();
+        let pull = |levels: [f32; CHAIRS], bar: u32, secs: f32| {
+            let (mut host, engine) = Host::new(&cfg).unwrap();
+            let mut render = synth::mixer::Render::new(engine);
+            let words = host.words();
+            for (k, (ch, range)) in written.parts.iter().enumerate() {
+                if let Some(lw) = words.get(k) {
+                    lw.set(word(levels[*ch], *range));
+                }
+            }
+            host.seek_at(
+                &written.song,
+                EngineFrame(0),
+                SongFrame(written.bar_frame(bar)),
+            )
+            .unwrap();
+            let late = written.song.latency() as usize;
+            let frames = (secs * synth::play::SR).round() as usize;
+            let mut buf = vec![0.0f32; (frames + late) * 2];
+            render.pull(&mut buf, 2);
+            buf.split_off(late * 2)
+        };
+        for c in 0..CHAIRS {
+            let mut bar = 0;
+            let start = written.sheet.sections.iter().find_map(|s| {
+                let at = bar;
+                bar += s.bars;
+                s.plays[c].then_some(at)
+            });
+            let start = start.unwrap_or_else(|| panic!("chair {c} never plays"));
+            let mut lv = [0.0; CHAIRS];
+            lv[c] = 1.0;
+            let solo = pull(lv, start, 3.0);
+            let db = measure::amp_db(measure::rms(&solo));
+            assert!(db > -50.0, "chair {c} too quiet solo: {db:.1} dB");
+        }
+        let muted = pull([0.0; CHAIRS], 0, 2.0);
+        let peak = measure::amp_db(measure::true_peak(&muted));
+        assert!(peak < -55.0, "muted band not silent: {peak:.1} dBTP");
+    }
 }
