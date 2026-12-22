@@ -1746,3 +1746,15 @@ pub fn perform(
 ) -> Result<(Score, Vec<Report>), Refused> {
     band.perform(&compose(spec, seed, target_secs)?)
 }
+
+impl GenreSpec {
+    /// Write the record on its own players, with the desk following this
+    /// plan. Use `perform` instead to give the page to another band.
+    pub fn score(&self, seed: u64) -> Result<Score, Refused> {
+        let arr = compose(self, seed, None)?;
+        let band = self.band.build_for(&arr.plan, seed);
+        let (mut score, _) = band.perform(&arr)?;
+        score.drew("band", band.name.to_owned());
+        Ok(score)
+    }
+}
