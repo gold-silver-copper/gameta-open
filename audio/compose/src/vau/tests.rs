@@ -2624,3 +2624,38 @@ fn whatever_is_done_to_a_tune_is_heard_in_four_bars() {
         assert!(all[0].touch > 0.0, "{how}: {all:?}");
     }
 }
+
+#[test]
+fn songs_written_by_hand_are_judged_as_any_other() {
+    for (name, text) in [
+        (
+            "glass-apartment",
+            include_str!("../../songs/hand/glass-apartment.vau"),
+        ),
+        (
+            "paper-lungs",
+            include_str!("../../songs/hand/paper-lungs.vau"),
+        ),
+        (
+            "debt-collector",
+            include_str!("../../songs/hand/debt-collector.vau"),
+        ),
+        (
+            "event-horizon",
+            include_str!("../../songs/hand/event-horizon.vau"),
+        ),
+        (
+            "nine-winters",
+            include_str!("../../songs/hand/nine-winters.vau"),
+        ),
+        (
+            "the-toll-road",
+            include_str!("../../songs/hand/the-toll-road.vau"),
+        ),
+    ] {
+        let facts = super::facts::facts(name, text, books).unwrap();
+        for c in super::facts::judge(super::CLAIMS, facts).unwrap() {
+            assert!(c.holds, "{name}: {}", c.said);
+        }
+    }
+}
