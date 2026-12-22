@@ -25,7 +25,9 @@
 //! sentence started from elsewhere on the take; one hit to end.
 
 mod act;
+mod form;
 use crate::pattern::body;
+use form::plan;
 mod contrast;
 mod grooves;
 mod world;
@@ -190,14 +192,14 @@ const MACHINE: [BreakBar; 2] = [
 /// drummer writes in its manner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Family {
-    Amen,
-    Machine,
-    Doom,
-    Trap,
-    HalfTime,
-    Noise,
-    Gravity,
-    Stomp,
+    Amen = 1,
+    Machine = 2,
+    Doom = 3,
+    Trap = 4,
+    HalfTime = 5,
+    Noise = 6,
+    Gravity = 7,
+    Stomp = 8,
 }
 
 /// What a family is recorded through: ranges of the room's decay (s), the
@@ -424,20 +426,15 @@ pub(super) struct Hit {
 /// The drummer's fill at the end of the take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fill {
-    None,
-    Toms,
-    Rush,
-    Open,
+    None = 1,
+    Toms = 2,
+    Rush = 3,
+    Open = 4,
 }
 
 impl Key for Fill {
     fn key(self) -> u64 {
-        match self {
-            Fill::None => 1,
-            Fill::Toms => 2,
-            Fill::Rush => 3,
-            Fill::Open => 4,
-        }
+        self as u64
     }
 }
 
@@ -604,7 +601,10 @@ fn embodied(
 ) -> (Vec<(Hit, i64)>, String) {
     if matches!(f, Family::Machine | Family::Trap | Family::Noise) {
         let heard = hits.iter().map(|h| (*h, 32 * h.late)).collect();
-        return (heard, format!("a machine, {} strokes as written", hits.len()));
+        return (
+            heard,
+            format!("a machine, {} strokes as written", hits.len()),
+        );
     }
     let drawn = (t.unit(D::Body, f.salt()) * 9_007_199_254_740_992.0) as u64;
     let drummer = body::Drummer {
@@ -635,8 +635,7 @@ fn embodied(
     // after its ghost an added rebound is, in sixteenths.)
     let wrote = |x: &body::Played| x.from.and_then(|i| hits.get(i)).map_or(0, |h| h.late);
     let after = |x: &body::Played| {
-        let ghost = (p.played.iter())
-            .find(|y| y.step == x.step && y.from.is_none() && !y.rebound);
+        let ghost = (p.played.iter()).find(|y| y.step == x.step && y.from.is_none() && !y.rebound);
         match ghost {
             Some(g) if x.from.is_none() && x.rebound => (x.late - g.late).max(0.0),
             _ => 0.0,
@@ -668,7 +667,11 @@ fn embodied(
         p.played.iter().filter(|x| x.rebound).count(),
         drummer.lead,
         if drummer.double { 2 } else { 1 },
-        if drummer.gravity { ", the gravity roll" } else { "" },
+        if drummer.gravity {
+            ", the gravity roll"
+        } else {
+            ""
+        },
     );
     (heard, said)
 }
@@ -768,26 +771,17 @@ fn take(
 
 impl Key for Family {
     fn key(self) -> u64 {
-        match self {
-            Family::Amen => 1,
-            Family::Machine => 2,
-            Family::Doom => 3,
-            Family::Trap => 4,
-            Family::HalfTime => 5,
-            Family::Noise => 6,
-            Family::Gravity => 7,
-            Family::Stomp => 8,
-        }
+        self as u64
     }
 }
 
 /// A drummer's kit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kits {
-    Stage,
-    Tight,
-    Tr909,
-    Tr808,
+    Stage = 1,
+    Tight = 2,
+    Tr909 = 3,
+    Tr808 = 4,
 }
 
 impl Kits {
@@ -803,12 +797,7 @@ impl Kits {
 
 impl Key for Kits {
     fn key(self) -> u64 {
-        match self {
-            Kits::Stage => 1,
-            Kits::Tight => 2,
-            Kits::Tr909 => 3,
-            Kits::Tr808 => 4,
-        }
+        self as u64
     }
 }
 
@@ -861,26 +850,20 @@ struct Chop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Op {
     /// Two beats change places.
-    Swap,
+    Swap = 1,
     /// A kick, a ghost or a snare of the take put where none was.
-    Put,
+    Put = 2,
     /// The last snare pushed an eighth late.
-    Push,
+    Push = 3,
     /// A drum struck again on the sixteenth after it.
-    Double,
+    Double = 4,
     /// A beat taken from another bar of the take.
-    Borrow,
+    Borrow = 5,
 }
 
 impl Key for Op {
     fn key(self) -> u64 {
-        match self {
-            Op::Swap => 1,
-            Op::Put => 2,
-            Op::Push => 3,
-            Op::Double => 4,
-            Op::Borrow => 5,
-        }
+        self as u64
     }
 }
 
@@ -1201,40 +1184,25 @@ impl Chop {
 /// The kinds of move the editor makes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
-    Stutter,
-    Roll,
-    Threes,
-    Loop,
-    Reverse,
-    Staircase,
-    Repitch,
-    Smear,
-    Stop,
-    Gate,
-    Crush,
-    Cut,
-    Swap,
-    Barrage,
+    Stutter = 1,
+    Roll = 2,
+    Threes = 3,
+    Loop = 4,
+    Reverse = 5,
+    Staircase = 6,
+    Repitch = 7,
+    Smear = 8,
+    Stop = 9,
+    Gate = 10,
+    Crush = 11,
+    Cut = 12,
+    Swap = 13,
+    Barrage = 14,
 }
 
 impl Key for Kind {
     fn key(self) -> u64 {
-        match self {
-            Kind::Stutter => 1,
-            Kind::Roll => 2,
-            Kind::Threes => 3,
-            Kind::Loop => 4,
-            Kind::Reverse => 5,
-            Kind::Staircase => 6,
-            Kind::Repitch => 7,
-            Kind::Smear => 8,
-            Kind::Stop => 9,
-            Kind::Gate => 10,
-            Kind::Crush => 11,
-            Kind::Cut => 12,
-            Kind::Swap => 13,
-            Kind::Barrage => 14,
-        }
+        self as u64
     }
 }
 
@@ -1492,24 +1460,19 @@ fn place(i: i64) -> Place {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CellOp {
     /// Moved two sixteenths later (earlier where it would run off the bar).
-    Displace,
+    Displace = 1,
     /// Its pitched moves two semitones on (a loop's step, a staircase's,
     /// a repitch).
-    Sequence,
+    Sequence = 2,
     /// Its moves mirrored in the bar: what ended it begins it.
-    Retrograde,
+    Retrograde = 3,
     /// Cut to its first move.
-    Fragment,
+    Fragment = 4,
 }
 
 impl Key for CellOp {
     fn key(self) -> u64 {
-        match self {
-            CellOp::Displace => 1,
-            CellOp::Sequence => 2,
-            CellOp::Retrograde => 3,
-            CellOp::Fragment => 4,
-        }
+        self as u64
     }
 }
 
@@ -1979,58 +1942,68 @@ impl Editor<'_> {
         } else {
             *t.pick(D::Place, at, &places)?
         };
-        let pick = |what: D, among: &[(f64, f64)]| -> Result<f64, Refused> {
-            let keyed: Vec<(usize, u32)> = (0..among.len())
-                .filter_map(|i| among.get(i).map(|x| (i, w(x.1))))
-                .filter(|x| x.1 > 0)
-                .collect();
-            Ok(among.get(*t.pick(what, at, &keyed)?).map_or(0.0, |x| x.0))
+        let what = self.shape(kind, len, at)?;
+        let m = Mv { from, len, what };
+        // Where the ear's bounds refuse it, another kind is drawn.
+        Ok(m.act().fits(self.bounds).then_some(m))
+    }
+
+    fn strikes(&self, kind: Kind, len: u32, at: i64) -> Result<What, Refused> {
+        let t = self.t;
+        if kind == Kind::Stutter {
+            // (Strokes a beat; six only where they come out whole.)
+            let divs: &[(u32, f64)] = match len {
+                1 => &[(8, 3.0), (16, 1.5), (12, 1.0)],
+                2 => &[(8, 3.0), (16, 1.5), (12, 1.0), (6, 1.0)],
+                4 | 6 | 8 => &[(8, 3.0), (6, 1.0), (12, 1.0)],
+                _ => &[(8, 3.0), (12, 1.0)],
+            };
+            let divs: Vec<(u32, u32)> = divs.iter().map(|(d, x)| (*d, w(*x))).collect();
+            let div = *t.pick(D::Div, at, &divs)?;
+            let strokes = (div * len / 4).clamp(2, 64) as u16;
+            // A long stutter has a shape: it falls, it rises.
+            let contour = if len > 4 {
+                *t.pick(D::Contour, at, &[(1i64, 1), (-1, 1), (0, 1)])? as f32
+            } else {
+                0.0
+            };
+            let fall = contour * (12.0 / f32::from(strokes - 1)).min(1.0);
+            return Ok(What::Stutter { strokes, fall });
+        }
+        // Strokes a beat from and to; how far it falls (the song's
+        // rolls all fall).
+        let rates: &[((u32, u32), f64)] = match len {
+            2 | 3 => &[((16, 16), 2.0), ((12, 12), 1.0), ((8, 16), 1.0)],
+            _ => &[
+                ((8, 16), 3.0),
+                ((8, 32), 1.5),
+                ((6, 12), 1.0),
+                ((16, 32), 0.5),
+            ],
         };
-        let what = match kind {
-            Kind::Stutter => {
-                // (Strokes a beat; six only where they come out whole.)
-                let divs: &[(u32, f64)] = match len {
-                    1 => &[(8, 3.0), (16, 1.5), (12, 1.0)],
-                    2 => &[(8, 3.0), (16, 1.5), (12, 1.0), (6, 1.0)],
-                    4 | 6 | 8 => &[(8, 3.0), (6, 1.0), (12, 1.0)],
-                    _ => &[(8, 3.0), (12, 1.0)],
-                };
-                let divs: Vec<(u32, u32)> = divs.iter().map(|(d, x)| (*d, w(*x))).collect();
-                let div = *t.pick(D::Div, at, &divs)?;
-                let strokes = (div * len / 4).clamp(2, 64) as u16;
-                // A long stutter has a shape: it falls, it rises.
-                let contour = if len > 4 {
-                    *t.pick(D::Contour, at, &[(1i64, 1), (-1, 1), (0, 1)])? as f32
-                } else {
-                    0.0
-                };
-                let fall = contour * (12.0 / f32::from(strokes - 1)).min(1.0);
-                What::Stutter { strokes, fall }
-            }
-            Kind::Roll => {
-                // Strokes a beat from and to; how far it falls (the song's
-                // rolls all fall).
-                let rates: &[((u32, u32), f64)] = match len {
-                    2 | 3 => &[((16, 16), 2.0), ((12, 12), 1.0), ((8, 16), 1.0)],
-                    _ => &[
-                        ((8, 16), 3.0),
-                        ((8, 32), 1.5),
-                        ((6, 12), 1.0),
-                        ((16, 32), 0.5),
-                    ],
-                };
-                let keyed: Vec<(usize, u32)> = (0..rates.len())
-                    .filter_map(|i| rates.get(i).map(|r| (i, w(r.1))))
-                    .filter(|x| x.1 > 0)
-                    .collect();
-                let ((a, b), _) = rates
-                    .get(*t.pick(D::Rate, at, &keyed)?)
-                    .copied()
-                    .unwrap_or(((8, 16), 1.0));
-                let bends = [(0u32, w(3.0)), (12, w(2.0)), (7, w(1.0)), (5, w(1.4))];
-                let bend = *t.pick(D::Bend, at, &bends)? as f32;
-                roll(a, b, len, bend)
-            }
+        let (a, b) = self.weighted(D::Rate, at, rates)?;
+        let bends = [(0u32, w(3.0)), (12, w(2.0)), (7, w(1.0)), (5, w(1.4))];
+        let bend = *t.pick(D::Bend, at, &bends)? as f32;
+        Ok(roll(a, b, len, bend))
+    }
+
+    fn weighted<T: Copy>(&self, what: D, at: i64, among: &[(T, f64)]) -> Result<T, Refused> {
+        let keyed: Vec<_> = among
+            .iter()
+            .enumerate()
+            .map(|(i, (_, weight))| (i, w(*weight)))
+            .collect();
+        let i = *self.t.pick(what, at, &keyed)?;
+        match among.get(i) {
+            Some((value, _)) => Ok(*value),
+            None => refuse("missing move choice"),
+        }
+    }
+    fn shape(&self, kind: Kind, len: u32, at: i64) -> Result<What, Refused> {
+        let t = self.t;
+        let pick = |d, choices: &[(f32, f64)]| self.weighted(d, at, choices);
+        Ok(match kind {
+            Kind::Stutter | Kind::Roll => self.strikes(kind, len, at)?,
             Kind::Threes => What::Threes,
             Kind::Loop => What::Loop {
                 len: if len == 10 {
@@ -2038,7 +2011,7 @@ impl Editor<'_> {
                 } else {
                     *t.pick(D::Div, at, &[(2u32, 1), (3, 2)])?
                 },
-                step: pick(D::Bend, &[(0.0, 2.0), (1.0, 1.5), (2.0, 1.0), (-1.0, 1.0)])? as f32,
+                step: pick(D::Bend, &[(0.0, 2.0), (1.0, 1.5), (2.0, 1.0), (-1.0, 1.0)])?,
             },
             Kind::Reverse => What::Reverse,
             Kind::Staircase => What::Staircase {
@@ -2052,7 +2025,7 @@ impl Editor<'_> {
                         (3.0, 1.0),
                         (-3.0, 1.0),
                     ],
-                )? as f32,
+                )?,
             },
             Kind::Repitch => What::Repitch {
                 by: pick(
@@ -2066,7 +2039,7 @@ impl Editor<'_> {
                         (12.0, 2.0),
                         (3.0, 0.7),
                     ],
-                )? as f32,
+                )?,
             },
             Kind::Smear => What::Smear,
             Kind::Stop => What::Stop {
@@ -2084,10 +2057,7 @@ impl Editor<'_> {
                 }
             }
             Kind::Crush => What::Crush {
-                bits: pick(
-                    D::Mask,
-                    &[(4.0, 1.5), (5.0, 1.0), (6.0, 1.5), (8.0, 1.0)],
-                )? as f32,
+                bits: pick(D::Mask, &[(4.0, 1.5), (5.0, 1.0), (6.0, 1.5), (8.0, 1.0)])?,
                 hold: pick(
                     D::Power,
                     &[
@@ -2098,20 +2068,14 @@ impl Editor<'_> {
                         (8.0, 1.0),
                         (12.0, 0.5),
                     ],
-                )? as f32,
+                )?,
             },
             Kind::Cut => What::Cut,
             Kind::Swap => What::Swap,
             Kind::Barrage => What::Barrage {
                 step: *t.pick(D::Bend, at, &[(1i32, 2), (-1, 2), (2, 1)])?,
             },
-        };
-        // (Where the ear's bounds refuse it, another kind is drawn.)
-        let m = Mv { from, len, what };
-        match !m.act().fits(self.bounds) {
-            true => Ok(None),
-            false => Ok(Some(m)),
-        }
+        })
     }
 }
 
@@ -2190,40 +2154,40 @@ fn roll(a: u32, b: u32, len: u32, bend: f32) -> What {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Way {
     /// A pickup roll into the bar line.
-    Roll,
+    Roll = 1,
     /// A roll falling out of it.
-    FallingRoll,
+    FallingRoll = 2,
     /// Threes, then a roll.
-    ThreesRoll,
+    ThreesRoll = 3,
     /// The bar halving: a loop of a beat, of half a beat rising, a rising
     /// stutter, a cut.
-    Halving,
+    Halving = 4,
     /// A cut, then the snare sucked backwards into the line.
-    CutReverse,
+    CutReverse = 5,
     /// The last beat smeared.
-    Smear,
+    Smear = 6,
     /// The kick alone in a barrage.
-    Barrage,
+    Barrage = 7,
     /// The tape braked to a stop.
-    Stop,
+    Stop = 8,
     /// A falling stutter, then a cut.
-    FallingStutter,
+    FallingStutter = 9,
     /// The other break for the last beats.
-    Swap,
+    Swap = 10,
     /// The other break cut short.
-    SwapCut,
+    SwapCut = 11,
     /// Threes into the line.
-    Threes,
+    Threes = 12,
     /// The bar's end silent.
-    Silence,
+    Silence = 13,
     /// The snare backwards into the line.
-    Reverse,
+    Reverse = 14,
     /// A staircase falling, then a rising stutter.
-    Staircase,
+    Staircase = 15,
     /// A snare struck in sixteenths, then thirty-seconds, rising.
-    Rush,
+    Rush = 16,
     /// The drummer's own last bar, his fill.
-    Fill,
+    Fill = 17,
 }
 
 impl Way {
@@ -2253,7 +2217,7 @@ impl Way {
 
 impl Key for Way {
     fn key(self) -> u64 {
-        self as u64 + 1
+        self as u64
     }
 }
 
@@ -2391,26 +2355,20 @@ fn handover(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Opening {
     /// The contrast alone, the whole band, then a tease of the break.
-    Mislead,
+    Mislead = 1,
     /// The break's own fill, and the drop.
-    Cold,
+    Cold = 2,
     /// A riser over the hook, a bar of nothing, the drop.
-    Rise,
+    Rise = 3,
     /// The sub, the kick and the pad alone, then the drop.
-    BassFirst,
+    BassFirst = 4,
     /// The hook tape alone, opening from behind a low-pass, then the drop.
-    HookFirst,
+    HookFirst = 5,
 }
 
 impl Key for Opening {
     fn key(self) -> u64 {
-        match self {
-            Opening::Mislead => 1,
-            Opening::Cold => 2,
-            Opening::Rise => 3,
-            Opening::BassFirst => 4,
-            Opening::HookFirst => 5,
-        }
+        self as u64
     }
 }
 
@@ -2418,17 +2376,14 @@ impl Key for Opening {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tease {
     /// As it was played, from behind a low-pass opening slowly.
-    Filtered,
+    Filtered = 1,
     /// At half speed, an octave down.
-    Half,
+    Half = 2,
 }
 
 impl Key for Tease {
     fn key(self) -> u64 {
-        match self {
-            Tease::Filtered => 1,
-            Tease::Half => 2,
-        }
+        self as u64
     }
 }
 
@@ -2436,47 +2391,35 @@ impl Key for Tease {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum KickMode {
     /// On every beat.
-    Four,
+    Four = 1,
     /// A gallop of a beat's shape.
-    Gallop,
+    Gallop = 2,
     /// Where the chop plays a kick.
-    Layer,
+    Layer = 3,
 }
 
 impl Key for KickMode {
     fn key(self) -> u64 {
-        match self {
-            KickMode::Four => 1,
-            KickMode::Gallop => 2,
-            KickMode::Layer => 3,
-        }
+        self as u64
     }
 }
 
 /// The synthetic kick's sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum KickSound {
-    Gabber,
-    Hard,
+    Gabber = 1,
+    Hard = 2,
     /// The 808's long boom (witch house's).
-    Boom,
-    Punch,
-    DistortedPunch,
-    Speedcore,
-    Terror,
+    Boom = 3,
+    Punch = 4,
+    DistortedPunch = 5,
+    Speedcore = 6,
+    Terror = 7,
 }
 
 impl Key for KickSound {
     fn key(self) -> u64 {
-        match self {
-            KickSound::Gabber => 1,
-            KickSound::Hard => 2,
-            KickSound::Boom => 3,
-            KickSound::Punch => 4,
-            KickSound::DistortedPunch => 5,
-            KickSound::Speedcore => 6,
-            KickSound::Terror => 7,
-        }
+        self as u64
     }
 }
 
@@ -2633,10 +2576,7 @@ fn arc(secs: &[Section<Sec>], quiet: f32, deep: world::Arc) -> Vec<(f32, f32)> {
         .map(|(k, s)| match (s.kind, secs.get(k + 1)) {
             (Sec::Build, Some(next)) => {
                 let to = own(next);
-                (
-                    to + Sec::Build.level() * quiet - BUILD.0,
-                    to - BUILD.1,
-                )
+                (to + Sec::Build.level() * quiet - BUILD.0, to - BUILD.1)
             }
             (Sec::Build, None) => (own(s), under(bar(s))),
             _ => (own(s), own(s)),
@@ -2864,20 +2804,15 @@ const MORE: [&[(Sec, i64)]; 7] = [
 /// synthetic kick strikes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BassLine {
-    Sub,
-    Follow,
-    Riff,
-    Locked,
+    Sub = 1,
+    Follow = 2,
+    Riff = 3,
+    Locked = 4,
 }
 
 impl Key for BassLine {
     fn key(self) -> u64 {
-        match self {
-            BassLine::Sub => 1,
-            BassLine::Follow => 2,
-            BassLine::Riff => 3,
-            BassLine::Locked => 4,
-        }
+        self as u64
     }
 }
 
@@ -2936,20 +2871,15 @@ fn bass_riff(t: &Draw) -> Result<Vec<RiffNote>, Refused> {
 /// silence, then the arrival.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Build {
-    SnareRoll,
-    Halving,
-    Kicks,
-    Slam,
+    SnareRoll = 1,
+    Halving = 2,
+    Kicks = 3,
+    Slam = 4,
 }
 
 impl Key for Build {
     fn key(self) -> u64 {
-        match self {
-            Build::SnareRoll => 1,
-            Build::Halving => 2,
-            Build::Kicks => 3,
-            Build::Slam => 4,
-        }
+        self as u64
     }
 }
 
@@ -3085,20 +3015,15 @@ fn unwound(moves: Vec<Mv>) -> Vec<Mv> {
 /// pad, or its first two bars round and round.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Recast {
-    Plain,
-    Octaves,
-    Thin,
-    LoopTwo,
+    Plain = 1,
+    Octaves = 2,
+    Thin = 3,
+    LoopTwo = 4,
 }
 
 impl Key for Recast {
     fn key(self) -> u64 {
-        match self {
-            Recast::Plain => 1,
-            Recast::Octaves => 2,
-            Recast::Thin => 3,
-            Recast::LoopTwo => 4,
-        }
+        self as u64
     }
 }
 
@@ -3107,421 +3032,16 @@ impl Key for Recast {
 /// hit, or the theme's cadence alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ending {
-    Hit,
-    Cut,
-    Loop,
-    Cadence,
+    Hit = 1,
+    Cut = 2,
+    Loop = 3,
+    Cadence = 4,
 }
 
 impl Key for Ending {
     fn key(self) -> u64 {
-        match self {
-            Ending::Hit => 1,
-            Ending::Cut => 2,
-            Ending::Loop => 3,
-            Ending::Cadence => 4,
-        }
+        self as u64
     }
-}
-
-/// A form's rows: each section and its bars.
-type Rows = Vec<(Sec, i64)>;
-
-/// Where a section goes in before the finale (before a false end that
-/// leads into it).
-fn before_finale(rows: &[(Sec, i64)]) -> usize {
-    let at = (rows.iter())
-        .rposition(|r| r.0 == Sec::Finale)
-        .unwrap_or(rows.len());
-    match at.checked_sub(1).and_then(|k| rows.get(k)) {
-        Some((Sec::FalseEnd, _)) => at - 1,
-        _ => at,
-    }
-}
-
-/// Where a section goes in before the finale and all that sets it up: a
-/// false end, a build, a slam, a tease, a rise and its hole stay next to
-/// what they lead into.
-fn before_the_way_in(rows: &[(Sec, i64)]) -> usize {
-    let mut at = before_finale(rows);
-    let leads = |s: Sec| {
-        matches!(
-            s,
-            Sec::Build | Sec::Slam | Sec::Tease | Sec::Rise | Sec::Hole | Sec::FalseEnd
-        )
-    };
-    while at > 0 && at.checked_sub(1).and_then(|k| rows.get(k)).is_some_and(|r| leads(r.0)) {
-        at -= 1;
-    }
-    at
-}
-
-/// A draw of the form's at `k`, in `world`: the world is in every draw of
-/// the form, so one seed is not one form in every world.
-fn here(world: World, k: i64) -> i64 {
-    world.key() as i64 * 4096 + k
-}
-
-/// Each section's bars drawn, as records' are: a tease of 4, 8 or 12, a
-/// build of 2, 4 or 8, a hard section of 8, 12, 16 or 24 (a third time
-/// round, of 8 or 12), a breakdown of 4 to 16, a finale of 12 to 24; and
-/// where the world is the kind to (its odd bars), a hard section a bar or
-/// a few short or over, so what follows comes early or late. A section's
-/// nominal length says which of its ranges it draws from.
-///
-/// The rows draw at `from` on: a cycle put in later draws at places of its
-/// own, whatever the song already holds.
-fn vary(t: &Draw, world: World, rows: &mut [(Sec, i64)], from: i64) -> Result<(), Refused> {
-    let hard = |s: Sec| s.heat().is_some();
-    let mut seen: Vec<Sec> = Vec::new();
-    for (k, row) in (from..).zip(rows.iter_mut()) {
-        seen.push(row.0);
-        let nth = seen.iter().filter(|s| **s == row.0).count();
-        let odd = *t.pick(D::Odd, here(world, k), world.spec().odd)?;
-        let among: &[(i64, u32)] = match (row.0, row.1) {
-            (Sec::Finale, 16..) => &[(12, 1), (16, 3), (20, 1), (24, 2)],
-            (Sec::Finale, _) => &[(8, 2), (12, 1)],
-            (s, 24..) if hard(s) => &[(12, 1), (16, 2), (24, 2)],
-            (s, 16..) if hard(s) && nth >= 3 => &[(8, 2), (12, 1)],
-            (s, 16..) if hard(s) => &[(8, 1), (12, 2), (16, 3), (24, 1)],
-            (s, _) if hard(s) => &[(4, 1), (8, 3), (12, 1)],
-            (Sec::Tease, _) => &[(4, 1), (8, 2), (12, 1)],
-            (Sec::Build, _) => &[(2, 1), (4, 2), (8, 1)],
-            (Sec::Breakdown, 16..) => &[(8, 1), (12, 1), (16, 2)],
-            (Sec::Breakdown, _) => &[(4, 1), (8, 3), (12, 1)],
-            (Sec::Mislead, 16..) => &[(8, 1), (12, 1), (16, 2)],
-            (Sec::Mislead, _) => &[(8, 2), (12, 1)],
-            (Sec::BassFirst | Sec::HookFirst, _) => &[(4, 1), (8, 2)],
-            (Sec::Rise, _) => &[(2, 1), (4, 2)],
-            (Sec::Outro, 16..) => &[(8, 1), (16, 1)],
-            (Sec::FalseEnd, _) => &[(1, 1), (2, 1)],
-            _ => continue,
-        };
-        let bars = *t.pick(D::Bars, here(world, k), among)?;
-        row.1 = match row.0 {
-            s if hard(s) && bars >= 12 => bars - odd,
-            s if hard(s) => bars + odd,
-            _ => bars,
-        };
-    }
-    Ok(())
-}
-
-/// The song's form: its name and its rows. One of the archetypes fitted
-/// to a length (`breakcore-a/src/form.rs` `rows`, with its numbers) and
-/// played as the world plays its sections; or the world's own norm. Every
-/// draw is the world's own ([`here`]); every section's bars are drawn
-/// ([`vary`]); a song too short is given more before its finale
-/// ([`MORE`]), never a longer finale.
-fn form(t: &Draw, world: World, bpm: u32) -> Result<(&'static str, Rows, Option<u32>), Refused> {
-    let total = |rows: &[(Sec, i64)]| rows.iter().map(|r| r.1).sum::<i64>();
-    let bars_of = |seconds: f64| (seconds * f64::from(bpm) / 240.0) as i64;
-    let hard = |s: Sec| s.heat().is_some();
-    let opening = *t.pick(D::Opening, 0, world.spec().openings)?;
-    // (The `j`th thing put in: one the song has not had, while there is
-    // one.)
-    let keyed: Vec<(usize, u32)> = (0..MORE.len()).map(|k| (k, 1)).collect();
-    let more = |j: i64, had: &mut Vec<usize>| -> Result<&'static [(Sec, i64)], Refused> {
-        let drawn = *t.pick(D::More, here(world, j), &keyed)?;
-        let k = (0..MORE.len())
-            .map(|step| (drawn + step) % MORE.len())
-            .find(|k| !had.contains(k))
-            .unwrap_or(drawn);
-        had.push(k);
-        Ok(MORE.get(k).copied().unwrap_or(&[]))
-    };
-    let mut had = Vec::new();
-    // Each section as the world plays it: metal's build is a slam, witch
-    // house's assault its half time.
-    let rewrite = world.spec().play.rewrite;
-    let as_played = |rows: &mut Rows| {
-        for row in rows {
-            *row = match (rewrite, row.0) {
-                (Rewrite::SlamBuilds, Sec::Build) => (Sec::Slam, row.1.min(4)),
-                (Rewrite::HalfAssaults, Sec::Assault) => (Sec::Half, 8),
-                _ => *row,
-            };
-        }
-    };
-    let mut forms: Vec<(usize, u32)> = (0..ARCHETYPES.len()).map(|k| (k, 1)).collect();
-    forms.push((ARCHETYPES.len(), 2));
-    let drawn = *t.pick(D::Form, here(world, 0), &forms)?;
-    let Some((name, table)) = ARCHETYPES.get(drawn).copied() else {
-        // The world's own norm, after its opening. What the song is short
-        // of goes in before its finale and what leads into it, as other
-        // things (now and then one more than it needs); a section that
-        // would follow one of its own kind is left out.
-        let mut rows: Vec<(Sec, i64)> = match opening {
-            Opening::Mislead => vec![(Sec::Mislead, 8), (Sec::Tease, 8)],
-            Opening::Cold => vec![(Sec::Pickup, 1)],
-            Opening::Rise => vec![(Sec::Rise, 4), (Sec::Hole, 1)],
-            Opening::BassFirst => vec![(Sec::BassFirst, 8)],
-            Opening::HookFirst => vec![(Sec::HookFirst, 8)],
-        };
-        rows.extend(world.spec().norm.iter().copied());
-        vary(t, world, &mut rows, 0)?;
-        as_played(&mut rows);
-        let extra = i64::from(t.chance(D::Finale, here(world, 0), 0.3));
-        let mut put = 0;
-        for j in 0..8 {
-            let enough = total(&rows) > bars_of(156.0);
-            if enough && put >= extra {
-                break;
-            }
-            let at = before_the_way_in(&rows);
-            let before = at.checked_sub(1).and_then(|k| rows.get(k)).map(|r| r.0);
-            let after = rows.get(at).map(|r| r.0);
-            let mut cycle: Vec<(Sec, i64)> = more(j, &mut had)?.to_vec();
-            if cycle.first().map(|r| r.0) == before {
-                cycle.remove(0);
-            }
-            if cycle.last().map(|r| r.0) == after {
-                cycle.pop();
-            }
-            // (A build left last would lead nowhere hard.)
-            while cycle.last().is_some_and(|r| r.0 == Sec::Build) && !after.is_some_and(hard) {
-                cycle.pop();
-            }
-            vary(t, world, &mut cycle, 64 * (j + 1))?;
-            as_played(&mut cycle);
-            // (One that would take the song past three and three quarter
-            // minutes is passed over: the next may be shorter.)
-            if total(&rows) + total(&cycle) + 10 > bars_of(225.0) {
-                continue;
-            }
-            put += i64::from(enough);
-            rows.splice(at..at, cycle);
-        }
-        while total(&rows) + 1 < bars_of(152.0) {
-            let at = before_the_way_in(&rows);
-            let before = at.checked_sub(1).and_then(|k| rows.get(k)).map(|r| r.0);
-            let s = if before == Some(Sec::Switch) {
-                Sec::Drop
-            } else {
-                Sec::Switch
-            };
-            rows.insert(at, (s, 8));
-        }
-        // (Too long for the song law, a long section before the finale
-        // is halved.)
-        while total(&rows) + 4 > bars_of(238.0) {
-            let long = (rows.iter_mut().skip(1))
-                .filter(|r| r.1 >= 12 && r.0 != Sec::Finale)
-                .last();
-            let Some(long) = long else {
-                break;
-            };
-            long.1 /= 2;
-        }
-        return Ok((world.spec().norm_name, rows, None));
-    };
-    let mut rows: Vec<(Sec, i64)> = table.to_vec();
-    // (Its length drawn from 165 to 235 s: the old app's reached 285, the
-    // song law's ceiling is 245.)
-    let want = bars_of(t.range(D::Length, here(world, 0), 165.0, 235.0));
-    for j in 0..6 {
-        if total(&rows) + 20 >= want {
-            break;
-        }
-        let at = before_finale(&rows);
-        for (k, row) in more(j, &mut had)?.iter().enumerate() {
-            rows.insert(at + k, *row);
-        }
-    }
-    while total(&rows) > want + 24 {
-        let long = (rows.iter_mut().skip(1))
-            .filter(|r| r.1 >= 16 && r.0 != Sec::Finale)
-            .last();
-        let Some(long) = long else {
-            break;
-        };
-        long.1 /= 2;
-    }
-    // What is left out: a build that leads nowhere hard, more than two
-    // builds, more than two teases or three breakdowns, a rise with no
-    // hole after it or a hole with no rise before, a section after one of
-    // its own kind (but a mislead), and the archetype's outro (the ending
-    // decides what follows the finale).
-    let mut kept: Vec<(Sec, i64)> = Vec::new();
-    let (mut builds, mut teases, mut breakdowns) = (0, 0, 0);
-    let after: Vec<Option<Sec>> = (1..=rows.len()).map(|k| rows.get(k).map(|r| r.0)).collect();
-    for (row, next) in rows.into_iter().zip(after) {
-        let over = match row.0 {
-            Sec::Build => {
-                builds += 1;
-                builds > 2 || !next.is_some_and(hard)
-            }
-            Sec::Tease => {
-                teases += 1;
-                teases > 2
-            }
-            Sec::Breakdown => {
-                breakdowns += 1;
-                breakdowns > 3
-            }
-            Sec::Rise => next != Some(Sec::Hole),
-            Sec::Hole => kept.last().map(|r| r.0) != Some(Sec::Rise),
-            Sec::Outro => true,
-            _ => false,
-        };
-        let twice = kept.last().map(|r| r.0) == Some(row.0) && row.0 != Sec::Mislead;
-        if !(over || twice) {
-            kept.push(row);
-        }
-    }
-    // A song with no build is given one before the first hard section
-    // after a breakdown.
-    let quiet_then_hard = |w: &[(Sec, i64)]| matches!(w, [(Sec::Breakdown, _), (s, _)] if hard(*s));
-    if builds == 0
-        && let Some(k) = kept.windows(2).position(quiet_then_hard)
-    {
-        kept.insert(k + 1, (Sec::Build, 4));
-    }
-    // Lengths: each section's bars drawn; then each section as the world
-    // plays it, so what follows fits the song it is.
-    vary(t, world, &mut kept, 0)?;
-    as_played(&mut kept);
-    // Cut too short, it is given more before its finale (a hard section
-    // where a cycle would leave it over); too long for the song law (245
-    // s), its long sections are halved.
-    while total(&kept) + 1 < bars_of(152.0) {
-        let at = before_finale(&kept);
-        let before = at.checked_sub(1).and_then(|k| kept.get(k)).map(|r| r.0);
-        let s = if before == Some(Sec::Switch) {
-            Sec::Drop
-        } else {
-            Sec::Switch
-        };
-        let bars = *t.pick(
-            D::Bars,
-            here(world, 1000 + kept.len() as i64),
-            &[(8i64, 1), (12, 2), (16, 1)],
-        )?;
-        kept.insert(at, (s, bars));
-    }
-    while total(&kept) + 4 > bars_of(238.0) {
-        let long = (kept.iter_mut().skip(1))
-            .filter(|r| r.1 >= 16 && r.0 != Sec::Finale)
-            .last();
-        let Some(long) = long else {
-            break;
-        };
-        long.1 /= 2;
-    }
-    // How it opens: an archetype that opens quietly opens as the world
-    // does; one that opens hard is counted in by a pickup.
-    match kept.first().map(|r| r.0) {
-        Some(Sec::Mislead) => {
-            let head: Vec<(Sec, i64)> = match opening {
-                Opening::Mislead => vec![],
-                Opening::Cold => vec![(Sec::Pickup, 1)],
-                Opening::Rise => vec![(Sec::Rise, 4), (Sec::Hole, 1)],
-                Opening::BassFirst => vec![(Sec::BassFirst, 8)],
-                Opening::HookFirst => vec![(Sec::HookFirst, 8)],
-            };
-            if !head.is_empty() {
-                kept.splice(0..1, head);
-            }
-        }
-        Some(s) if hard(s) => kept.insert(0, (Sec::Pickup, 1)),
-        _ => {}
-    }
-    // After the finale.
-    let mut cut = None;
-    let endings = [
-        (Ending::Hit, 2),
-        (Ending::Cut, 1),
-        (Ending::Loop, 1),
-        (Ending::Cadence, 1),
-    ];
-    match *t.pick(D::Ending, 0, &endings)? {
-        Ending::Hit if t.chance(D::Ending, 1, 0.4) => {
-            let outro = *t.pick(D::Ending, 2, &[(2i64, 1), (4, 1)])?;
-            kept.extend([(Sec::Outro, outro), (Sec::End, 2)]);
-        }
-        Ending::Hit => kept.push((Sec::End, 2)),
-        // (A dead stop on an off sixteenth of the finale's last bar.)
-        Ending::Cut => cut = Some(*t.pick(D::Ending, 3, &[(11u32, 1), (14, 1)])?),
-        Ending::Loop => kept.push((Sec::Unwind, 4)),
-        Ending::Cadence => kept.push((Sec::Cadence, 2)),
-    }
-    Ok((name, kept, cut))
-}
-
-fn plan(t: &Draw, h: &Harmony, world: World) -> Result<Plan, Refused> {
-    let (lo, hi) = world.spec().tempo;
-    let bpm = (lo + (t.unit(D::Tempo, 0) * f64::from(hi - lo + 1)).floor() as u32).min(hi);
-    let tease = *t.pick(D::Tease, 0, &[(Tease::Filtered, 1), (Tease::Half, 1)])?;
-    let (form_name, rows, cut) = form(t, world, bpm)?;
-    // (No hard section runs past 24 bars as one: a longer one is two, the
-    // second a return of the first, which comes back changed.)
-    let mut rows: Rows = (rows.into_iter())
-        .flat_map(|(s, b)| match s.heat().is_some() && b > 24 {
-            true => vec![(s, 16), (s, b - 16)],
-            false => vec![(s, b)],
-        })
-        .collect();
-    // A breath before 80 seconds: where no quiet section starts between bar
-    // 16 and then, an eight-bar breakdown follows the first hard section
-    // that runs past bar 16 (his songs breathe by a minute and a half; one
-    // of ours ran 82 s hard).
-    let by = (80.0 * f64::from(bpm) / 240.0) as i64;
-    let mut at = 0;
-    let mut breathes = false;
-    let mut after = None;
-    for (k, (s, b)) in rows.iter().enumerate() {
-        if (16..by).contains(&at) && s.heat().is_none() && *s != Sec::Pickup {
-            breathes = true;
-        }
-        if after.is_none() && s.heat().is_some() && at + b > 16 && at < by {
-            after = Some(k + 1);
-        }
-        at += b;
-    }
-    if let (false, Some(k)) = (breathes, after) {
-        rows.insert(k.min(rows.len()), (Sec::Breakdown, 8));
-    }
-    let plan: Vec<(Sec, Q)> = rows.iter().map(|(s, b)| (*s, Q::bars(*b))).collect();
-    let secs = sections(&plan)?;
-    let mut chords = Vec::new();
-    for s in &secs {
-        for i in 0..s.len()?.floor() {
-            chords.push(h.chord(i));
-        }
-    }
-    let modes = [
-        (KickMode::Four, 1),
-        (KickMode::Gallop, 1),
-        (KickMode::Layer, 1),
-    ];
-    let machine = [
-        (KickMode::Four, 2),
-        (KickMode::Gallop, 1),
-        (KickMode::Layer, 1),
-    ];
-    let kicks = [
-        *t.pick(D::KickMode, 0, &modes)?,
-        *t.pick(D::KickMode, 1, &machine)?,
-        *t.pick(D::KickMode, 2, &modes)?,
-        // (The finale hits hardest: never the sparse layered kick.)
-        *t.pick(
-            D::KickMode,
-            3,
-            &[(KickMode::Four, 2), (KickMode::Gallop, 1)],
-        )?,
-    ];
-    let kick = *t.pick(D::KickSound, 0, world.spec().kicks)?;
-    Ok(Plan {
-        bpm,
-        form: form_name,
-        cut,
-        key: h.key,
-        tease,
-        secs,
-        chords,
-        kick,
-        kicks,
-    })
 }
 
 // ---- The parts --------------------------------------------------------------
@@ -4233,7 +3753,9 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
     let bodies = [
         lead.body.clone(),
         other.body.clone(),
-        third.as_ref().map_or("none".to_string(), |b| b.body.clone()),
+        third
+            .as_ref()
+            .map_or("none".to_string(), |b| b.body.clone()),
     ];
     let (lead_bars, other_bars) = (lead.family.length() as i64, other.family.length() as i64);
     let struck = |b: &Break, mark: Mark| {
@@ -5208,7 +4730,8 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
                         let plays: Vec<Play> = (0u32..16)
                             .filter(|x| {
                                 let slice = hats.get(*x as usize).copied();
-                                out.iter().any(|(from, len)| (*from..from + len).contains(x))
+                                out.iter()
+                                    .any(|(from, len)| (*from..from + len).contains(x))
                                     || slice.and_then(|v| other.labels.get(v).copied().flatten())
                                         != Some(Mark::Hat)
                             })
@@ -6000,13 +5523,35 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
             // (A break's plays are kept inside their slices: chopped, a
             // play read on into the next drum on the reel, a click after
             // the sixteenth, and a swung slice struck the next drum early.)
-            Tape { take, grid: Q::sixteenths(1), phrases, fit, inside: true },
+            Tape {
+                take,
+                grid: Q::sixteenths(1),
+                phrases,
+                fit,
+                inside: true,
+            },
             deck(name, level + levels.decks, lp, hp),
         )?;
         Ok(())
     };
-    publish_deck("lead break", lead.take, w.lead, lead.fit, lead.family.level(), w.lead_lp, floor_of(lead.family))?;
-    publish_deck("other break", other.take, w.other, other.fit, other.family.level(), other_lp, floor_of(other.family))?;
+    publish_deck(
+        "lead break",
+        lead.take,
+        w.lead,
+        lead.fit,
+        lead.family.level(),
+        w.lead_lp,
+        floor_of(lead.family),
+    )?;
+    publish_deck(
+        "other break",
+        other.take,
+        w.other,
+        other.fit,
+        other.family.level(),
+        other_lp,
+        floor_of(other.family),
+    )?;
     // (Every song has the part: where it has no third break, its take is
     // silent and it plays nothing.)
     let third_part = match third {
@@ -6030,7 +5575,15 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
     };
     let mut third_lp = Line::new();
     third_lp.to(Q::ZERO, open)?;
-    publish_deck("third break", third_part.0, w.third, third_part.1, third_part.2, third_lp, third_part.3)?;
+    publish_deck(
+        "third break",
+        third_part.0,
+        w.third,
+        third_part.1,
+        third_part.2,
+        third_lp,
+        third_part.3,
+    )?;
     let take = |players: Vec<Box<dyn Voice>>, marks: Vec<(Q, Mark)>| -> Result<Take, Refused> {
         Ok(Take {
             bpm: Bpm::whole(p.bpm)?,
