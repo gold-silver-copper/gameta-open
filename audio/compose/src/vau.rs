@@ -29,6 +29,7 @@ pub mod tether;
 mod tunes;
 mod unfold;
 mod walk;
+pub mod weigh;
 
 use crate::pattern::score::Score;
 use eval::{Eval, Here, Names, World};
@@ -48,7 +49,17 @@ pub fn song(
     text: &str,
     books: impl Fn(&str) -> Option<String> + 'static,
 ) -> Result<Song, read::Fault> {
-    told(file, text, books).map(|t| t.0)
+    told(file, text, books, false).map(|t| t.0)
+}
+
+/// The song a text writes before anyone's hands or breath are in it, and
+/// at one pace to its end: for whoever reads it.
+fn as_written(
+    file: &str,
+    text: &str,
+    books: impl Fn(&str) -> Option<String> + 'static,
+) -> Result<Song, read::Fault> {
+    told(file, text, books, true).map(|t| t.0)
 }
 
 /// The song, and what every expression of the text did.
@@ -56,8 +67,10 @@ fn told(
     file: &str,
     text: &str,
     books: impl Fn(&str) -> Option<String> + 'static,
+    as_written: bool,
 ) -> Result<(Song, Vec<Told>), read::Fault> {
     let mut ev = Eval::new(Box::new(books));
+    ev.as_written = as_written;
     ev.page = file.into();
     let words = Here {
         names: Rc::new(Names::default()),
@@ -150,7 +163,7 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
     let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
     let page = books::write(genre, number)?;
     let (song, told) =
-        told("page", &page, books::shelf).map_err(|f| format!("{genre} {number}: {f}"))?;
+        told("page", &page, books::shelf, false).map_err(|f| format!("{genre} {number}: {f}"))?;
     let (score, _) = play::score(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
     let mut lit = Vec::new();
     let mut steps = Vec::new();

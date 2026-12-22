@@ -110,7 +110,7 @@ pub fn facts(
     text: &str,
     books: impl Fn(&str) -> Option<String> + 'static,
 ) -> Result<Facts, String> {
-    let song = super::song(file, text, books).map_err(|f| f.to_string())?;
+    let song = super::as_written(file, text, books).map_err(|f| f.to_string())?;
     let trees = read(file, text).map_err(|f| f.to_string())?;
     let names = |head: &str| -> BTreeSet<&str> {
         (trees.iter().filter(|t| t.head() == Some(head)))
@@ -174,10 +174,8 @@ pub fn facts(
                     continue;
                 }
                 line.notes += 1;
-                // (Where the end slows, no beat is where it was.)
-                let slow = song.slows.is_some_and(|from| x.at >= from);
                 let chord = chords.iter().rev().find(|c| c.at <= x.at);
-                let Some(over) = chord.filter(|_| !slow) else {
+                let Some(over) = chord else {
                     continue;
                 };
                 if Ground::leans(written(x.at)?, x) {
@@ -196,11 +194,7 @@ pub fn facts(
         }
         out.push(Section {
             from: written(e.at)?.floor(),
-            to: if song.slows.is_some() && end == song.music.len.0 {
-                written(end.minus(Q::BAR).map_err(|e| e.0)?)?.floor()
-            } else {
-                written(end)?.floor()
-            },
+            to: written(end)?.floor(),
             role: role.to_string(),
             heat: *heat,
             chords,

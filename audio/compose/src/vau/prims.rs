@@ -1880,18 +1880,23 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     music(out)
 }
 
-/// `(bend -12 music)`: its last note (or chord) moves so far as it ends.
+/// `(bend -12 music)`: its last note (or chord) moves so far as it ends; of
+/// a long one, the last of every four bars.
 fn bend(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [by, x @ ..] = x else {
         return call.fault("(bend semitones music)");
     };
     let by = ev.num(by, here)?.to_f64() as f32;
     let mut m = ev.in_turn(x, here)?;
-    let last = (m.events.iter())
-        .filter(|e| matches!(e.what, What::Note { .. }))
-        .map(|e| e.at)
-        .max();
-    for e in m.events.iter_mut().filter(|e| Some(e.at) == last) {
+    let four = |t: Q| t.floor().div_euclid(4);
+    let mut last: std::collections::BTreeMap<i64, Q> = Default::default();
+    for e in &m.events {
+        if matches!(e.what, What::Note { .. }) {
+            let end = last.entry(four(e.at)).or_insert(e.at);
+            *end = (*end).max(e.at);
+        }
+    }
+    for e in (m.events.iter_mut()).filter(|e| last.get(&four(e.at)) == Some(&e.at)) {
         if let What::Note { bend, .. } = &mut e.what {
             *bend = by;
         }

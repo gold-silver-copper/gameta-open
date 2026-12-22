@@ -156,10 +156,13 @@ pub fn unfold(
     let mut said = vec![0usize; voices.len()];
     // (Which way each was said last.)
     let mut was: Vec<Option<usize>> = vec![None; voices.len()];
+    // (And how many times in a row.)
+    let mut row = vec![0usize; voices.len()];
     // (Who played last, and how the first of the peaks was played.)
     let mut before: Vec<bool> = Vec::new();
     let mut refrain: Vec<Option<usize>> = vec![None; voices.len()];
     let mut peaks = 0;
+    let mut owed = false;
     // One to three sections past the middle have chords and a tune of their
     // own; then what was there before is home.
     let bridge = {
@@ -230,9 +233,22 @@ pub fn unfold(
             }
             // (The tune is heard as it is in the first of the peaks, and in
             // every other one after it at least.)
-            let plainly = peaks % 2 == 1 || own(k, 6) < 0.25;
+            let plainly = peaks % 2 == 1 || own(k, 6) < 0.25 || owed;
             if role == "full" && is_tune(&v.name) && plainly {
                 way = 0;
+            }
+            // (But nobody says it the same way three times running.)
+            let running = row.get(i).copied().unwrap_or(0);
+            if is_tune(&v.name) && ways > 1 && running >= 2 && last_way == Some(way) {
+                let else_ = 1 + (place * (ways - 1) as f64) as usize % (ways - 1);
+                way = if way == 0 { else_ } else { 0 };
+            }
+            // (What a peak was to hear and did not, the next one does.)
+            if role == "full" && is_tune(&v.name) {
+                owed = way != 0 && (plainly || owed);
+            }
+            if let Some(r) = row.get_mut(i) {
+                *r = if last_way == Some(way) { *r + 1 } else { 1 };
             }
             if role == "full"
                 && let Some(r) = refrain.get_mut(i)
@@ -252,7 +268,7 @@ pub fn unfold(
                 way.to_owned()
             };
             let way = match path.get(k.div_ceil(held)) {
-                Some(g) if *g != Turn::HOME => format!(
+                Some(g) if *g != Turn::HOME && !matches!(&*v.name, "drums" | "drum") => format!(
                     "(with (shift {}) (flip {}) {way})",
                     g.shift(),
                     u8::from(g.flip)

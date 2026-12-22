@@ -254,6 +254,8 @@ pub struct Eval {
     pub drawn: BTreeMap<Rc<str>, u64>,
     /// The song claims are being made of, if any are.
     pub case: Option<super::facts::Case>,
+    /// Nobody plays it: no hands, no breath, no slowing at the end.
+    pub as_written: bool,
     pub books: Books,
 }
 
@@ -293,6 +295,7 @@ impl Eval {
             hired: Vec::new(),
             drawn: BTreeMap::new(),
             case: None,
+            as_written: false,
             books,
         }
     }

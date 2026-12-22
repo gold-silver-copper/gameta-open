@@ -602,7 +602,7 @@ fn the_page_says_what_is_heard() {
         let text = format!(
             "(song t (bpm 120) (key d minor) (players (lead cello)) (section 4 full {body}))"
         );
-        let (song, told) = told("t", &text, books).unwrap();
+        let (song, told) = told("t", &text, books, false).unwrap();
         let mut heard: Vec<(Q, Q, u32)> = (song.music.events.iter())
             .filter(|e| matches!(e.what, What::Note { .. }) && &*e.by.file == "t")
             .map(|e| (e.at, e.len, e.by.col))
@@ -683,7 +683,7 @@ fn what_is_on_tape_is_not_lit_as_if_it_were_played() {
 (song t (bpm 120) (key d minor) (players (drums tight-kit) (lead cello))
 (section 2 quiet (lead (hold 1)))
 (section 4 full (drums (mangle 1 b))))";
-    let (_, told) = told("t", text, books).unwrap();
+    let (_, told) = told("t", text, books, false).unwrap();
     assert!(told.iter().any(|t| t.site.line == 4), "the cutting is");
     let taped: Vec<_> = (told.iter())
         .filter(|t| t.site.line == 1)
@@ -1274,7 +1274,7 @@ fn two_drummers_never_play_at_once() {
             if page.contains("(meter 7/8)") || page.contains("(meter 3/4)") {
                 continue;
             }
-            let (song, _) = told("page", &page, books::shelf).unwrap();
+            let (song, _) = told("page", &page, books::shelf, false).unwrap();
             let people: Vec<&Player> = (song.players.iter())
                 .filter(|p| p.sits_at_a_kit())
                 .collect();
@@ -2571,4 +2571,56 @@ fn a_song_is_read_without_playing_it_and_planted_faults_are_found() {
     );
     // The words of a judge are no song's.
     assert!(song("t", "(song t (often full 1))", books).is_err());
+}
+
+#[test]
+fn what_is_known_and_what_does_nothing_is_told_from_what_is_not() {
+    use super::weigh::{known, worth};
+    let page = |g: &str, n: u64| super::page(g, n).unwrap();
+    let trap: Vec<String> = (1..=6).map(|n| page("trap", n)).collect();
+    // The same again, another of its kind, and another kind.
+    let again = known(&trap[2], &trap);
+    let kin = known(&page("trap", 30), &trap);
+    let other = known(&page("black metal", 30), &trap);
+    assert!(
+        again > 0.95 && again > kin && kin > other,
+        "{again} {kin} {other}"
+    );
+    assert!(known(&trap[0], &[]).abs() < 1e-9);
+    let text = "(phrase hook (tune (1 4) (3 4)))
+(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 2 full (lead (loop (half-time hook))))
+  (section 2 full (lead (loop (transpose 0 hook))))
+  (section 2 full (lead (loop (far hook)))))";
+    let all = worth(text, |_| None).unwrap();
+    let of = |head: &str| {
+        let w = all.iter().find(|w| w.head == head).unwrap();
+        (w.notes > 0.0, w.touch > 0.0)
+    };
+    assert_eq!(of("half-time"), (true, true));
+    assert_eq!(of("transpose"), (false, false));
+    assert_eq!(of("far"), (false, true));
+}
+
+#[test]
+fn whatever_is_done_to_a_tune_is_heard_in_four_bars() {
+    use super::weigh::worth;
+    for how in [
+        "(answered hook)",
+        "(bend -12 hook)",
+        "(mirror hook)",
+        "(backwards hook)",
+        "(half-time hook)",
+        "(far hook)",
+        "(tide hook)",
+        "(canon 1 7 hook)",
+        "(pulse \"X--X--X-X--X-X--\" hook)",
+    ] {
+        let text = format!(
+            "(phrase hook (tune (5 2) (4 1) (3 1) (6 1.5) (5 0.5) (4 2) (8 3) (7 1) (5 4) (3 1) 4 5 6 (7 3) (6 1) (1 4) (3 4)))
+(song t (bpm 120) (key d minor) (players (lead cello)) (section 4 full (lead (loop {how}))))"
+        );
+        let all = worth(&text, |_| None).unwrap();
+        assert!(all[0].touch > 0.0, "{how}: {all:?}");
+    }
 }

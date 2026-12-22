@@ -476,7 +476,7 @@ mod tests {
         for genre in GENRES {
             for n in 0..40 {
                 let page = books::write(genre, n).unwrap();
-                let (song, _) = told("page", &page, books::shelf).unwrap();
+                let (song, _) = told("page", &page, books::shelf, false).unwrap();
                 let spb = 60.0 / f64::from(song.bpm);
                 for p in &song.players {
                     let Some(air) = p.air() else { continue };
