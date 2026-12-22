@@ -8,8 +8,8 @@
 use crate::pattern::form::Line as Ride;
 use crate::pattern::form::Placed;
 use crate::pattern::lane::{Cue, Gesture, punch};
-use crate::pattern::line::Line;
-use crate::pattern::score::{Desk, Role, Struck, Vel};
+use crate::pattern::line::{Intent, Line, Note};
+use crate::pattern::score::{Desk, Glide, Role, Struck, Vel};
 use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::{Arrangement, Plan, Track};
 use synth::instruments::node::Drum;
@@ -48,6 +48,22 @@ fn kicks(c: &Cue, back: &dyn Fn(Q) -> bool, out: &mut Vec<Placed<Struck>>) -> Re
         out.push(kick(to, 0.95)?);
     }
     Ok(())
+}
+
+/// A held bass note falling an octave over a stop's span.
+fn dive(n: Note, span: Span) -> Result<Placed<Note>, Refused> {
+    let glide = Glide::new(0.0, -12.0, Q::ZERO, Q::BAR)?;
+    Ok(Placed {
+        at: span.from(),
+        len: span.len()?,
+        v: Note {
+            intent: Intent {
+                glide: Some(glide),
+                ..n.intent
+            },
+            ..n
+        },
+    })
 }
 
 /// The line's value at `t`, held from its last point at or before it.
@@ -168,7 +184,19 @@ pub fn answer(
             let heard = |g: Gesture| g.clears() || (bass && g.retriggers());
             for c in cues.iter().filter(|c| heard(c.what)) {
                 for v in voices.iter_mut() {
+                    let held = v
+                        .iter()
+                        .find(|n| {
+                            n.at <= c.span.from()
+                                && n.at.plus(n.len).is_ok_and(|e| e > c.span.from())
+                        })
+                        .map(|n| n.v);
                     punch(v, c.span, true)?;
+                    // the bass dives an octave with a tape stop
+                    if let (true, Gesture::Stop, Some(n)) = (bass, c.what, held) {
+                        v.push(dive(n, c.span)?);
+                        v.sort_by_key(|n| n.at);
+                    }
                 }
             }
         }

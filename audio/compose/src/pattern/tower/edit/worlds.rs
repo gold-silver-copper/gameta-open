@@ -16,11 +16,15 @@ use crate::pattern::tower::Scale::{
 };
 use crate::pattern::tower::catalog::BREAKCORE;
 use crate::pattern::tower::genre::GenreSpec;
-use crate::pattern::tower::genre::{Feel, PartSpec, Pulse, SectionSpec, Sound};
+use crate::pattern::tower::genre::{Feel, LowPair, PartSpec, Pulse, SectionSpec, Sound};
 use crate::pattern::tower::tape::TAPE_CHAIN;
+use synth::fx::desk::{DriveBus, Track};
 use synth::instruments::Played;
-use synth::instruments::node::KitPreset;
+use synth::instruments::node::gabber::{
+    BOOM, DISTORTED_PUNCH, GABBER as GABBER_KICK, HARDKICK, PUNCH, SPEEDCORE, TERROR,
+};
 use synth::instruments::node::kit::{STAGE, TIGHT, TR808, TR909};
+use synth::instruments::node::{GabberPreset, KitPreset};
 use synth::instruments::node::{band, guitar, pad, struck, sung, wobble};
 
 /// How the bass sits under a world's drops.
@@ -40,6 +44,8 @@ pub struct World {
     pub scales: &'static [Scale],
     /// The kit of each take in turn.
     pub kits: [KitPreset; 3],
+    /// The pitched kicks drawn from.
+    pub kicks: &'static [&'static GabberPreset],
     /// The take's chain, and its room (dB) and tone (Hz).
     pub chain: Chain,
     pub room: f32,
@@ -49,6 +55,8 @@ pub struct World {
     pub moves: &'static [(Move, f32)],
     pub seats: Seats,
     pub low: Low,
+    /// Whether a line sings over the drops (war metal crawls without one).
+    pub melody: bool,
     /// Forms and grooves drawn from; empty keeps the genre's.
     pub forms: &'static [&'static [SectionSpec]],
     pub grooves: &'static [&'static [Pulse]],
@@ -67,7 +75,7 @@ pub struct Seats {
 
 const REESE: Sound = Sound::Tone(band::REESE);
 const SUB: Sound = Sound::Tone(band::SUB_808);
-const PICKED: Sound = Sound::Tone(band::PICKED_BASS);
+const PICKED: Sound = Sound::Guitar(&guitar::BASSGTR);
 const WUB: Sound = Sound::Wub(&wobble::GROWL);
 const SQUARE: Sound = Sound::Tone(band::SQUARE_LEAD);
 const HARPSICHORD: Sound = Sound::Tone(band::HARPSICHORD);
@@ -92,6 +100,25 @@ const GONG: Sound = Sound::Bars(&struck::GONG);
 const TEMPLE_BELL: Sound = Sound::Bars(&struck::TEMPLE_BELL);
 const BELL: Sound = Sound::Bars(&struck::BELL);
 const BOWL: Sound = Sound::Bars(&struck::BOWL);
+
+/// The guitar low pair: one amp, the rests gated, the bass a little up.
+const PAIR: LowPair = LowPair {
+    amp: DriveBus {
+        drive: 0.7,
+        crossover: 600.0,
+    },
+    strip: Track {
+        level: -4.0,
+        room: Some(-16.0),
+        ..Track::LOW
+    },
+    rhythm_db: 0.0,
+    bass_db: 1.9,
+    upstroke: 0.7,
+    gate: 0xc4c0_c4c0,
+    threshold_db: (-96.0, 6.0),
+    min_energy: 1.0,
+};
 
 impl World {
     /// The genre and its editing for this world.
@@ -128,6 +155,13 @@ impl World {
             },
         };
         g.voices.lock_bass = self.low == Low::Riff;
+        if self.low == Low::Riff {
+            // both low chairs guitars, gated as one through one amp
+            g.band.low_pair = Some(PAIR);
+        }
+        if !self.melody {
+            g.voices.lead.density = 0.0;
+        }
         let p = &mut g.band.palette;
         for (seat, sounds) in [
             (&mut p.bass, self.seats.bass),
@@ -143,6 +177,7 @@ impl World {
         let e = EditSpec {
             kit: self.kits[0],
             kits: self.kits,
+            kicks: self.kicks,
             chain: Chain {
                 room: self.room,
                 tone: self.tone,
@@ -219,6 +254,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (185.0, 205.0),
         scales: DARK_MODES,
         kits: [TIGHT, STAGE, TR909],
+        kicks: &[&GABBER_KICK, &DISTORTED_PUNCH, &TERROR],
         chain: DRIVEN,
         room: -11.0,
         tone: 13_000.0,
@@ -229,9 +265,17 @@ pub const WORLDS: [World; 10] = [
             chords: &[DARK_PADS],
             lead: &[Sound::Violin, Sound::Viola, Sound::Cello],
             pad: &[DARK_PADS],
-            colour: &[TAM_TAM, GONG, TEMPLE_BELL, KENONG, HARPSICHORD],
+            colour: &[
+                TAM_TAM,
+                GONG,
+                TEMPLE_BELL,
+                KENONG,
+                HARPSICHORD,
+                Sound::Upright,
+            ],
         },
         low: Low::Held,
+        melody: true,
         forms: &[SWITCHES, FALSE_START],
         grooves: &[GABBER],
         feel: Feel::Straight,
@@ -241,6 +285,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (160.0, 176.0),
         scales: &[Aeolian, Aeolian, Phrygian, Phrygian, HarmonicMinor],
         kits: [TR808, TR808, TR808],
+        kicks: &[&BOOM, &PUNCH],
         chain: WORN,
         room: -7.0,
         tone: 6_000.0,
@@ -249,11 +294,12 @@ pub const WORLDS: [World; 10] = [
         seats: Seats {
             bass: &[SUB],
             chords: &[DARK_PADS, Sound::Pipes, CHOIR_PADS],
-            lead: &[THEREMIN],
+            lead: &[Sound::Glass, Sound::Glass, THEREMIN],
             pad: &[WITCH],
             colour: &[MUSIC_BOX, BELL, TEMPLE_BELL],
         },
         low: Low::Held,
+        melody: true,
         forms: &[LONG_BUILD, THREE_PEAKS],
         grooves: &[HALF],
         feel: Feel::Half,
@@ -263,6 +309,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (125.0, 145.0),
         scales: &[Phrygian, Locrian, Aeolian],
         kits: [STAGE, TIGHT, STAGE],
+        kicks: &[&HARDKICK, &DISTORTED_PUNCH, &GABBER_KICK],
         chain: DRIVEN,
         room: -10.0,
         tone: 10_000.0,
@@ -276,6 +323,7 @@ pub const WORLDS: [World; 10] = [
             colour: &[GONG],
         },
         low: Low::Riff,
+        melody: true,
         forms: &[SWITCHES, SHORT_FUSE],
         grooves: &[HALF, GABBER],
         feel: Feel::Half,
@@ -285,6 +333,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (185.0, 200.0),
         scales: LIGHT_MODES,
         kits: [TIGHT, TR909, STAGE],
+        kicks: &[&BOOM, &PUNCH],
         chain: TAPE_CHAIN,
         room: -12.0,
         tone: 12_000.0,
@@ -294,10 +343,11 @@ pub const WORLDS: [World; 10] = [
             bass: &[REESE],
             chords: &[EPIANO, KEYS, Sound::Grand],
             lead: &[MUSIC_BOX, VIBES, EPIANO, SQUARE],
-            pad: &[AIR_PADS],
+            pad: &[AIR_PADS, AIR_PADS, Sound::Strings],
             colour: &[MARIMBA, BELL, BOWL, GLOCK],
         },
         low: Low::Held,
+        melody: true,
         forms: &[THREE_PEAKS, LONG_BUILD],
         grooves: &[],
         feel: Feel::Straight,
@@ -307,6 +357,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (160.0, 180.0),
         scales: &[Major, Lydian],
         kits: [STAGE, STAGE, STAGE],
+        kicks: &[&PUNCH, &HARDKICK],
         chain: ROOM,
         room: -7.0,
         tone: 12_000.0,
@@ -320,6 +371,7 @@ pub const WORLDS: [World; 10] = [
             colour: &[BOWL],
         },
         low: Low::Riff,
+        melody: true,
         forms: &[LONG_BUILD],
         grooves: &[HALF],
         feel: Feel::Half,
@@ -329,6 +381,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (215.0, 245.0),
         scales: &[Phrygian, Locrian],
         kits: [STAGE, STAGE, TIGHT],
+        kicks: &[&HARDKICK, &DISTORTED_PUNCH, &SPEEDCORE],
         chain: DRIVEN,
         room: -12.0,
         tone: 9_000.0,
@@ -342,6 +395,7 @@ pub const WORLDS: [World; 10] = [
             colour: &[TAM_TAM],
         },
         low: Low::Riff,
+        melody: false,
         forms: &[SHORT_FUSE, FALSE_START],
         grooves: &[GABBER],
         feel: Feel::Straight,
@@ -351,6 +405,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (198.0, 215.0),
         scales: DARK_MODES,
         kits: [TIGHT, TR909, STAGE],
+        kicks: &[&GABBER_KICK, &SPEEDCORE, &TERROR],
         chain: TAPE_CHAIN,
         room: -14.0,
         tone: 11_500.0,
@@ -364,6 +419,7 @@ pub const WORLDS: [World; 10] = [
             colour: &[HARPSICHORD, KENONG, TAM_TAM],
         },
         low: Low::Held,
+        melody: true,
         forms: &[],
         grooves: &[],
         feel: Feel::Straight,
@@ -373,6 +429,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (202.0, 215.0),
         scales: &[Major, Major, Lydian],
         kits: [TR909, TIGHT, TR909],
+        kicks: &[&HARDKICK, &GABBER_KICK],
         chain: WORN,
         room: -13.0,
         tone: 13_000.0,
@@ -386,6 +443,7 @@ pub const WORLDS: [World; 10] = [
             colour: &[MUSIC_BOX, BELL, BOWL],
         },
         low: Low::Held,
+        melody: true,
         forms: &[FALSE_START, THREE_PEAKS],
         grooves: &[],
         feel: Feel::Straight,
@@ -395,6 +453,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (172.0, 176.0),
         scales: &[Phrygian, Phrygian, Aeolian],
         kits: [TIGHT, TIGHT, TR909],
+        kicks: &[&PUNCH, &HARDKICK],
         chain: DRIVEN,
         room: -20.0,
         tone: 14_000.0,
@@ -403,11 +462,12 @@ pub const WORLDS: [World; 10] = [
         seats: Seats {
             bass: &[WUB, REESE],
             chords: &[DARK_PADS],
-            lead: &[THEREMIN],
+            lead: &[Sound::Glass, Sound::Glass, THEREMIN],
             pad: &[DARK_PADS],
             colour: &[KEYS],
         },
         low: Low::Held,
+        melody: true,
         forms: &[THREE_PEAKS, SWITCHES],
         grooves: &[TWO_STEP],
         feel: Feel::Straight,
@@ -417,6 +477,7 @@ pub const WORLDS: [World; 10] = [
         tempo: (185.0, 198.0),
         scales: &[Dorian, Dorian, Aeolian],
         kits: [STAGE, STAGE, TR808],
+        kicks: &[&BOOM, &PUNCH],
         chain: WORN,
         room: -10.0,
         tone: 9_500.0,
@@ -430,8 +491,76 @@ pub const WORLDS: [World; 10] = [
             colour: &[MARIMBA, BELL],
         },
         low: Low::Held,
+        melody: true,
         forms: &[SHORT_FUSE, SWITCHES],
         grooves: &[TUMBLE],
         feel: Feel::Straight,
     },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every instrument the old breakcore writer could play is one some
+    /// world can seat.
+    #[test]
+    fn every_old_preset_is_reachable() {
+        let mut seated: Vec<String> = Vec::new();
+        for w in &WORLDS {
+            let s = w.seats;
+            for x in [s.bass, s.chords, s.lead, s.pad, s.colour].concat() {
+                seated.push(format!("{x:?}"));
+            }
+            for k in w.kicks {
+                seated.push(format!("{:?}", Sound::Thump(k)));
+            }
+        }
+        let gabbers: [&'static GabberPreset; 7] = [
+            &BOOM,
+            &DISTORTED_PUNCH,
+            &GABBER_KICK,
+            &HARDKICK,
+            &PUNCH,
+            &SPEEDCORE,
+            &TERROR,
+        ];
+        let mut old: Vec<Sound> = gabbers.iter().map(|g| Sound::Thump(g)).collect();
+        old.extend([
+            SUB,
+            Sound::Glass,
+            Sound::Strings,
+            THEREMIN,
+            DARK_PADS,
+            AIR_PADS,
+            CHOIR_PADS,
+            CHANT,
+            WITCH,
+            KENONG,
+            TAM_TAM,
+            GONG,
+            TEMPLE_BELL,
+            BELL,
+            BOWL,
+            LEAD_GUITAR,
+            MUSIC_BOX,
+            VIBES,
+            MARIMBA,
+            EPIANO,
+            GLOCK,
+            SQUARE,
+            HARPSICHORD,
+            KEYS,
+            Sound::Pipes,
+            Sound::Grand,
+            Sound::Violin,
+            Sound::Viola,
+            Sound::Cello,
+            Sound::Upright,
+        ]);
+        for o in old {
+            let name = format!("{o:?}");
+            assert!(seated.contains(&name), "no world seats {name}");
+        }
+    }
+}

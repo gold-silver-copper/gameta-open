@@ -146,10 +146,38 @@ impl Palette {
         for (role, choices, level, base_pan, width, room) in [
             (Drums, self.drums, -3.0, 0.0, 1.0, None),
             (Bass, self.bass, -3.0, 0.0, 0.9, None),
-            (Chords, self.chords, -6.0, -0.25 * flip * spread, 1.18, Some(-16.0)),
-            (Lead, self.lead, -6.0, 0.20 * flip * spread, 1.14, Some(-12.0)),
-            (Pad, self.pad, -12.0, -0.12 * flip * spread, 1.35, Some(-9.0)),
-            (Colour, self.colour, -10.0, 0.36 * flip * spread, 1.24, Some(-10.0)),
+            (
+                Chords,
+                self.chords,
+                -6.0,
+                -0.25 * flip * spread,
+                1.18,
+                Some(-16.0),
+            ),
+            (
+                Lead,
+                self.lead,
+                -6.0,
+                0.20 * flip * spread,
+                1.14,
+                Some(-12.0),
+            ),
+            (
+                Pad,
+                self.pad,
+                -12.0,
+                -0.12 * flip * spread,
+                1.35,
+                Some(-9.0),
+            ),
+            (
+                Colour,
+                self.colour,
+                -10.0,
+                0.36 * flip * spread,
+                1.24,
+                Some(-10.0),
+            ),
         ] {
             if choices.is_empty() {
                 continue;
@@ -183,8 +211,8 @@ impl Palette {
 
 impl Sound {
     pub(crate) fn seat(self, band: Band, role: Kind, out: Strip, seed: u64) -> Band {
-        use Sound::*;
         use ::synth::instruments::node::synth;
+        use Sound::*;
         macro_rules! row {
             ($name:expr,$recipe:expr,$pitch:expr) => {
                 band.seat(
@@ -265,6 +293,17 @@ impl Sound {
                 CelloPlayer::bass(role, "double bass").seed(seed as u32),
                 out,
             ),
+            Thump(p) => row!(p.name, node::Gabber::new(*p), Some(node::Gabber::PITCH)),
+            Glass => row!(
+                "glass",
+                node::WaveSynth::new(synth::GLASS),
+                Some(node::WaveSynth::PITCH)
+            ),
+            Strings => row!(
+                "strings",
+                node::WaveSynth::new(synth::STRINGS),
+                Some(node::WaveSynth::PITCH)
+            ),
             Lute(p) => row!(p.name, node::Lutes::new(p), Some(node::Lutes::PITCH)),
             Bars(p) => row!(p.name, node::Bars::new(*p), Some(node::Bars::PITCH)),
             Choir(p) => row!(p.name, node::Choirs::new(*p), Some(node::Choirs::PITCH)),
@@ -297,11 +336,7 @@ impl Sound {
                 node::Hands::new(::synth::instruments::Played::Koto),
                 Some(node::Hands::PITCH)
             ),
-            Wood(p) => row!(
-                p.name,
-                node::Woodwind::new(p),
-                Some(node::Woodwind::PITCH)
-            ),
+            Wood(p) => row!(p.name, node::Woodwind::new(p), Some(node::Woodwind::PITCH)),
             Nylon => row!("nylon guitar", node::Nylon::new(), Some(node::Nylon::PITCH)),
             Hand(p) => row!(p.name(), node::Hands::new(p), Some(node::Hands::PITCH)),
             Sitar => row!(

@@ -337,6 +337,11 @@ pub enum Sound {
     Viola,
     Cello,
     Upright,
+    /// A pitched kick (gabber, boom, punch, terror and the rest).
+    Thump(&'static node::GabberPreset),
+    /// The wave synth's glass and strings.
+    Glass,
+    Strings,
 }
 
 #[derive(Clone, Copy, Debug)]

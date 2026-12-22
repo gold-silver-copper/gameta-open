@@ -10,6 +10,7 @@
 mod answer;
 mod chop;
 mod handover;
+mod hook;
 mod moves;
 mod shapes;
 mod take;
@@ -20,9 +21,11 @@ pub use worlds::{WORLDS, World};
 
 use super::compose::{arrange, plan};
 use super::genre::GenreSpec;
-use super::{Arrangement, Band, Plan};
+use super::{Arrangement, Band, Plan, Track};
+use crate::pattern::form::Placed;
 use crate::pattern::lane::Cue;
 use crate::pattern::line::Line;
+use crate::pattern::line::{Intent, Note};
 use crate::pattern::score::{Chain, Cuts, Edit, Fit, Out, Part, Play, Role, Score, Strip, Tape};
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use chop::Clause;
@@ -37,6 +40,9 @@ pub struct EditSpec {
     pub kit: KitPreset,
     /// The kit of each take in turn.
     pub kits: [KitPreset; 3],
+    /// The pitched kicks that answer the editor, one drawn a song (none:
+    /// the kit's own kick answers).
+    pub kicks: &'static [&'static synth::instruments::node::GabberPreset],
     pub chain: Chain,
     /// Takes recorded (1 to 3).
     pub takes: u8,
@@ -310,6 +316,7 @@ pub fn write(spec: &GenreSpec, editing: Option<&EditSpec>, seed: u64) -> Result<
     };
     let kit = arr.tracks.remove(i);
     let edited = edit(&kit.music, &plan, e, seed)?;
+    let hooked = hook::hook(&mut arr)?;
     let kick = answer::answer(&mut arr, &edited.cues, &edited.rests)?;
     answer::room(&mut band.desk, &edited.cues)?;
     answer::arc(&mut band.desk, &plan, e.under)?;
@@ -321,19 +328,63 @@ pub fn write(spec: &GenreSpec, editing: Option<&EditSpec>, seed: u64) -> Result<
             out: Out::Strip(strip(-3.0)),
         },
     )?;
+    if let Some(h) = hooked {
+        score.push::<Part>("hook", h)?;
+    }
     score.publish_moves(edited.cues);
     score.publish_said(edited.said);
     if let Some(k) = kick {
-        let kicks = Arrangement {
-            plan: plan.clone(),
-            tracks: vec![k],
-        };
-        let (played, _) = Band::new(e.kit).perform(&kicks)?;
-        for (name, part) in played.parts() {
+        for (name, part) in kicked(k, &plan, e, seed)?.parts() {
             score.push::<Part>(name, part.clone())?;
         }
     }
     Ok(score)
+}
+
+/// The answering kicks played: on a pitched kick tuned to the tonic when
+/// the genre has them (never a semitone or a tritone from the key), else
+/// on the kit.
+fn kicked(k: Track, plan: &Plan, e: &EditSpec, seed: u64) -> Result<Score, Refused> {
+    let mut rng = Rng::stream(seed, seed::from_text("kick"), 0);
+    let (Some(preset), Line::Drums(hits)) = (rng.pick(e.kicks), &k.music) else {
+        let kicks = Arrangement {
+            plan: plan.clone(),
+            tracks: vec![k],
+        };
+        return Ok(Band::new(e.kit).perform(&kicks)?.0);
+    };
+    let pitch = (36 + plan.key) as f32;
+    let mut notes: Vec<Placed<Note>> = Vec::new();
+    for (i, h) in hits.iter().enumerate() {
+        let next = hits.get(i + 1).map_or(plan.end, |n| n.at);
+        let len = next.minus(h.at)?.min(Q::sixteenths(4));
+        if len > Q::ZERO {
+            notes.push(Placed {
+                at: h.at,
+                len,
+                v: Note {
+                    pitch,
+                    vel: h.v.vel,
+                    intent: Intent::default(),
+                },
+            });
+        }
+    }
+    let track = Track::new("answer kick", Line::Notes(Kind::Bass, vec![notes]));
+    let band = Band::with_desk("kick", super::plain_desk()).seat(
+        super::ListedPlayer {
+            name: preset.name,
+            role: Kind::Bass,
+            recipe: synth::instruments::node::Gabber::new(**preset),
+            pitch: Some(synth::instruments::node::Gabber::PITCH),
+        },
+        strip(-4.0),
+    );
+    let arr = Arrangement {
+        plan: plan.clone(),
+        tracks: vec![track],
+    };
+    Ok(band.perform(&arr)?.0)
 }
 
 /// A breakcore song of `seed`: its world drawn, then the one writer.
@@ -389,7 +440,11 @@ mod tests {
                 );
                 for t in &arr.tracks {
                     if let Line::Notes(_, voices) = &t.music {
-                        let inside = voices.iter().flatten().any(|n| c.span.holds(n.at));
+                        let inside = voices
+                            .iter()
+                            .flatten()
+                            .filter(|n| n.v.intent.glide.is_none() || n.at != c.span.from())
+                            .any(|n| c.span.holds(n.at));
                         assert!(!inside, "{}: a note inside {c:?}", t.name);
                     }
                 }
