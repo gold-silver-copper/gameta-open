@@ -341,10 +341,9 @@ impl ProductionLens {
             .count();
 
         for (i, s) in plan.sections.iter().enumerate() {
-            let throwing = s.role == Role::Gap && s.active.contains(synth::instruments::Kind::Drums);
-            let to_throw = s.role == Role::Lift && plan.sections.get(i + 1).is_some_and(|next| {
-                next.role == Role::Gap && next.active.contains(synth::instruments::Kind::Drums)
-            });
+            let throwing = s.throw();
+            let to_throw = s.role == Role::Lift
+                && plan.sections.get(i + 1).is_some_and(super::PlannedSection::throw);
             let t0 = s.span.from();
             let t1 = s.span.to();
             let is_hard = s.role == Role::Hard;
@@ -355,8 +354,8 @@ impl ProductionLens {
             let (rm_db, dec_mul, ec_db, lvl_db) = match s.role {
                 Role::Open => (quiet_room, 1.15, echo_lift - 2.0, -2.0),
                 Role::Quiet => (quiet_room + 1.2, 1.32, echo_lift + 1.5, -2.4),
-                Role::Gap if throwing => (-24.0, 0.35, 0.0, -6.0),
-                Role::Lift if to_throw => (quiet_room, 1.10, echo_lift, -10.0),
+                Role::Gap if throwing => (-24.0, 0.35, 0.0, -11.0),
+                Role::Lift if to_throw => (quiet_room, 1.10, echo_lift, -12.0),
                 Role::Gap => (quiet_room + 2.0, 1.40, echo_lift + 3.0, -3.5),
                 Role::Lift => (quiet_room * 0.5, 1.10, echo_lift + 2.0, -1.0),
                 Role::Hard if climax => (hard_room + 0.8, 1.05, echo_lift - 2.5, 0.8),

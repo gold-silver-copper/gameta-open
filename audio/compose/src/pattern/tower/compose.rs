@@ -879,7 +879,7 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
         }
         // A gap with the drummer left in is a throw, not another bar
         // of groove. Keep the stroke on the page for every interpretation.
-        if s.role == Role::Gap {
+        if s.throw() {
             notes.push(Placed {
                 at: s.span.from(),
                 len: unit.min(s.span.len()?),

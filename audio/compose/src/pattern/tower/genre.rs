@@ -406,7 +406,7 @@ impl BandSpec {
     /// Builds a seeded band and writes section-responsive desk automation for `plan`.
     pub fn build_for(&self, plan: &super::Plan, seed: u64) -> Band {
         let mut band = self.build_seeded(seed);
-        let gaps = plan.sections.iter().any(|s| s.role == crate::pattern::score::Role::Gap);
+        let gaps = plan.sections.iter().any(super::PlannedSection::throw);
         if gaps {
             band.desk.space.echo = (45.0 / plan.bpm.get()) as f32;
             band.desk.space.feedback = 0.25;

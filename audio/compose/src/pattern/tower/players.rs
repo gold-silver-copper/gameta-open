@@ -603,7 +603,7 @@ impl Player for KitPlayer {
         };
         let mut echo = Curve::new();
         for s in &plan.sections {
-            if s.role == SectionRole::Gap && s.active.contains(Role::Drums) {
+            if s.throw() {
                 let at = s.span.from();
                 if at > Q::sixteenths(1) {
                     echo.to(at.minus(Q::sixteenths(1))?, -60.0)?;

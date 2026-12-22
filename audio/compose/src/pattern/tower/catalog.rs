@@ -499,7 +499,13 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         roll: 0.08,
         roll_rate: 8,
         fill: 0.55,
-        density: SPACE,
+        density: &[
+            (Open, 0.35),
+            (Quiet, 0.42),
+            (Lift, 0.7),
+            (Hard, 0.76),
+            (Close, 0.45),
+        ],
     },
     voices: VoiceSpec {
         bass: PartSpec {
@@ -523,10 +529,14 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
             ..ROOT
         },
         lead: PartSpec {
-            density: 0.82,
+            density: 0.94,
+            accent: 0.85,
             ..THEME
         },
-        pad: HELD,
+        pad: PartSpec {
+            density: 0.65,
+            ..HELD
+        },
         colour: PartSpec {
             density: 0.42,
             ..SPARK
@@ -540,7 +550,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        loudness_lu: 0.0,
+        loudness_lu: 1.25,
         palette: SUBS,
         players: electronic,
         decay: 3.0,
