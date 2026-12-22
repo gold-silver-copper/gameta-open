@@ -33,7 +33,7 @@
         (sub long-808 (level 6))
         (wub ,(pick 'deep-bass 'wobble 'riddim-bass) (level 9) (cut 80))
         (growl ,(pick 'tearout-bass 'brostep-bass 'colorbass-bass) (level 7) (cut 100) (room -22))
-        (lead ,(hire 'picked-lead 'cello 'lead-guitar 'clean 'epiano 'violin 'tonewheels) (level 1) (room -8) (echo ,(between -18 -12)))
+        (lead ,(hire 'picked-lead 'cello 'lead-guitar 'clean 'epiano 'violin 'viola) (level 1) (room -8) (echo ,(between -18 -12)))
         (held ,(hire 'dark-pads 'darkpad 'pad 'air-pads 'pipe-pad 'tonewheels 'cello) (level ,(between -6 -2)) (room -7))
         (keys ,(hire 'tonewheels 'pipes 'grand 'clean-keys) (level ,(between -5 -1)) (pan ,(pick 0.25 -0.25 0.5 -0.45)) (room -9) (echo -14))
         (wind noise (level -6) (room -12)))

@@ -455,7 +455,7 @@ fn own_level(i: Instrument) -> f32 {
         Instrument::Sound(Sound::Pipes) => 4.5,
         // (Struck, and gone: quieter than what is held.)
         Instrument::Sound(Sound::Grand) => 3.0,
-        Instrument::Sound(Sound::Tone(p)) if p.name == "epiano" => 3.0,
+        Instrument::Sound(Sound::Tone(p)) if p.name == "epiano" => 6.0,
         _ => 0.0,
     };
     node::levels::of(row).unwrap_or(0.0) + held
