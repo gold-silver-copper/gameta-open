@@ -35,7 +35,7 @@
       (press 3 0.35)
       ,(a-world)
       (players
-        (drums ,(pick 'tight-kit 'kit 'tr909) (level 9) ,(some-skins) (room -16))
+        (drums ,(pick 'tight-kit 'kit 'tr909) (level 9) (afterimage ,(/ (between 38 94) 100)) ,(some-skins) (room -16))
         ,(a-drummer tape bpm)
         (sub long-808 (level 7))
         (wub ,(pick 'deep-bass 'wobble 'riddim-bass) (level 9) (cut 80))
