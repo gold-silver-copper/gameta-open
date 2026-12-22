@@ -13,7 +13,7 @@
 //! - What they play: each time a line comes back it is said another way,
 //!   its ways gone round by golden steps.
 
-use super::chance::{drift, golden};
+use super::chance::{dice, drift, golden};
 use super::walk::{Turn, nearest};
 
 /// One line of the band: how hot it has to be before it is wanted, and the
@@ -22,6 +22,32 @@ pub struct Voice {
     pub from: f64,
     pub name: String,
     pub ways: Vec<String>,
+}
+
+/// How a song begins, or ends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    Cool,
+    Burning,
+    Alone,
+}
+
+impl End {
+    fn of(draw: f64) -> Self {
+        match draw {
+            d if d < 0.5 => End::Cool,
+            d if d < 0.72 => End::Burning,
+            _ => End::Alone,
+        }
+    }
+
+    fn heat(self, was: f64, shade: f64) -> f64 {
+        match self {
+            End::Cool => 0.2 + 0.3 * shade,
+            End::Burning => was.max(0.66 + 0.3 * shade),
+            End::Alone => 0.18 + 0.12 * shade,
+        }
+    }
 }
 
 /// The nth letter of the Fibonacci word: whether it is a long one.
@@ -89,13 +115,27 @@ pub fn unfold(
     for h in &mut heat {
         *h = 0.18 + 0.82 * (*h - lo) / (hi - lo).max(1e-6);
     }
-    // It opens and closes cooler than it burns.
+    // How it begins and how it ends is its own: cool; or already burning;
+    // or with one of them alone.
+    let begins = End::of(dice(seed, 901));
+    let ends = End::of(dice(seed, 902));
+    let shade = dice(seed, 903);
     if let Some(h) = heat.first_mut() {
-        *h = h.min(0.42);
+        *h = begins.heat(*h, shade);
     }
     if let Some(h) = heat.last_mut() {
-        *h = h.min(0.38);
+        *h = ends.heat(*h, 1.0 - shade);
     }
+    // When each is wanted is this song's own too, a little: they come in in
+    // another order than in the last one.
+    let voices: Vec<Voice> = (voices.iter().enumerate())
+        .map(|(i, v)| Voice {
+            from: v.from + 0.14 * (golden(i as f64 * 5.0 + turn * 61.0) - 0.5),
+            name: v.name.clone(),
+            ways: v.ways.clone(),
+        })
+        .collect();
+    let voices = voices.as_slice();
     let mut on = vec![false; voices.len()];
     let mut turned = vec![0usize; voices.len()];
     let mut said = vec![0usize; voices.len()];
@@ -105,11 +145,22 @@ pub fn unfold(
     let last = heat.len().saturating_sub(1);
     for (k, (n, h)) in lengths.iter().zip(&heat).enumerate() {
         walk(&mut on, &mut turned, voices, (*h, turn), k + 1);
+        let alone = (k == 0 && begins == End::Alone) || (k == last && ends == End::Alone);
+        if alone {
+            // (Somebody who can hold a room: one of those who come in first.)
+            let mut first: Vec<usize> = (0..voices.len()).collect();
+            let from = |i: &usize| voices.get(*i).map_or(1.0, |v| v.from);
+            first.sort_by(|a, b| from(a).total_cmp(&from(b)));
+            let who = first.get((shade * 3.0) as usize).copied();
+            for (i, x) in on.iter_mut().enumerate() {
+                *x = Some(i) == who;
+            }
+        }
         let next = heat.get(k + 1).copied().unwrap_or(0.0);
         let jump = next - h;
         let role = match h {
-            _ if k == 0 => "open",
-            _ if k == last => "close",
+            h if k == 0 && *h < 0.62 => "open",
+            h if k == last && *h < 0.62 => "close",
             _ if jump > 0.3 => "rise",
             h if *h >= 0.62 => "full",
             h if *h < 0.32 => "still",

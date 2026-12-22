@@ -11,20 +11,22 @@
 ; A machine, tuned.
 (op a-machine ('name level) here
   '(,name ,(pick 'tr808 'tr909) (level ,level) ,(some-skins) (room ,(between -28 -16))))
-; Two or four bars nobody wrote: kicks spread as evenly as an odd number can
-; be, the backbeat, and an automaton's ghosts between.
+; Two bars nobody wrote: kicks and snares where they belong, each song's own
+; choice of the places, and an automaton's ghosts between.
 (op a-groove () here
+  (let feel (pick 'back 'back 'back 'half))
   '(grid
-    (kick ,(euclid (pick 5 7 9 11) 32 0))
-    (snare ,(pick "----X-------X---" "----X-------X---|----X-----X-----" "----X--x----X---|----X-------X-x-" "--------X-------|----X-------X---" "----X-----x-X---|--x-X-------X---"))
+    (kick ,(kicks (pick 2 3 3 4) feel))
+    (snare ,(snares feel))
     (ghost ,(cells (pick 18 26 90 146) 16 4 (between 1 4000)))
-    (,(pick 'ride 'hats 'hats) ,(pick "x-x-x-x-x-x-x-x-" "X-xox-xoX-xox-xo" "x--x--x--x--x-x-" "X---x---X---x---" "x-xxx-xxx-xxx-xx"))))
+    (,(pick 'ride 'hats 'hats) ,(ticks))))
 (op a-stomp () here
+  (let feel (pick 'half 'half 'back))
   '(grid
-    (kick ,(euclid (pick 4 5 6 7) 16 0))
-    (snare ,(pick "--------X-------" "----X-------X---" "--------X-------|--------X---x-x-"))
-    (,(pick 'china 'ride 'open 'crash) ,(pick "X---x---X---x---" "--x---x---x---x-" "X-------x-------"))
-    (,(pick 'tom3 'tom2) ,(pick "--------------x-" "----------x---x-|--------------xx" "-----x-----x----"))))
+    (kick ,(kicks (pick 3 4 5 6) feel))
+    (snare ,(snares feel))
+    (,(pick 'china 'ride 'open 'crash) ,(pick "X---x---X---x---" "--x---x---x---x-" "X-------x-------" "X-----x-----x---"))
+    (,(pick 'tom3 'tom2) ,(pick "--------------x-" "----------x---x-|--------------xx" "-----x-----x----" "----------------|----------x-xx--"))))
 ; ---- Everyone else, one from each chair ----
 (op a-lead () here
   (hire 'cello 'viola 'violin 'lead-guitar 'clarinet 'horn 'picked-lead 'trombone 'epiano 'oboe 'double-bass 'trumpet))
