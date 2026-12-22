@@ -425,7 +425,7 @@ pub const TRAP: GenreSpec = GenreSpec {
         lead_echo_db: None,
         room_secs: None,
         low_pair: None,
-        loudness_lu: 3.6,
+        loudness_lu: 1.6,
         palette: Palette {
             bass: &[
                 Tone(band::EIGHT_SPINZ),
@@ -791,9 +791,21 @@ pub const THALL: GenreSpec = GenreSpec {
             threshold_db: (-96.0, 6.0),
             min_energy: 1.0,
         }),
-        loudness_lu: -3.1,
+        loudness_lu: -1.1,
         palette: Palette {
             bass: &[Guitar(&guitar::BASSGTR)],
+            lead: &[
+                Guitar(&guitar::LEAD),
+                Guitar(&guitar::PICKED_LEAD),
+                Violin,
+                Viola,
+            ],
+            colour: &[
+                Bars(&struck::BELL),
+                Bars(&struck::MARIMBA),
+                Bars(&struck::VIBES),
+                Bars(&struck::GLOCKENSPIEL),
+            ],
             ..HEAVY
         },
         players: electric,
@@ -1093,7 +1105,7 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         lead_echo_db: None,
         room_secs: None,
         low_pair: None,
-        loudness_lu: 0.0,
+        loudness_lu: 2.5,
         palette: Palette {
             name: "keep",
             chords: &[Tone(band::HARPSICHORD), Wheels, Lute(struck::OUD), Pipes],
@@ -1451,7 +1463,7 @@ pub const BAROQUE: GenreSpec = GenreSpec {
         lead_echo_db: None,
         room_secs: None,
         low_pair: None,
-        loudness_lu: 0.0,
+        loudness_lu: 5.0,
         palette: COURT_PALETTE,
         players: court,
         decay: 1.9,
