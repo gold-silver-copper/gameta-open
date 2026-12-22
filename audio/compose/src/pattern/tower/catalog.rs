@@ -7,7 +7,7 @@ use super::genre::{
     Modulation, Palette, PartSpec, ProductionLens, Pulse, RhythmSpec, SectionSpec, Shape::*,
     Sound::*, VoiceSpec,
 };
-use super::tape::{ChopSpec, TapePlayer, breakcore_chopped};
+use super::tape::{ChopSpec, breakcore_chopped};
 use super::{
     Band, KitPlayer, ListedPlayer, PadPlayer, RoleMask, Scale::*, electric, electronic, plain_desk,
 };
@@ -1342,29 +1342,6 @@ fn with_riser(band: Band) -> Band {
     )
 }
 
-fn reel(kit: node::KitPreset, spec: ChopSpec) -> Band {
-    with_riser(Band::with_desk("cut reel", plain_desk()).seat(
-        TapePlayer::new(kit, spec),
-        Strip::plain(Track {
-            level: -4.0,
-            ..Track::LOW
-        }),
-    ))
-    .listed(
-        Bass,
-        "sub",
-        node::Band::new(band::SUB_808),
-        Some(node::Band::PITCH),
-    )
-    .pad(Pad, "wash", pad::AIR_PADS.pad)
-    .listed(
-        Colour,
-        "chimes",
-        node::Bars::new(struck::GLOCKENSPIEL),
-        None,
-    )
-}
-
 const CUTS: ChopSpec = ChopSpec::new(1);
 
 // --- BREAKCORE ---
@@ -1516,154 +1493,6 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
     },
 };
 
-pub const BREAKCORE_DARK: GenreSpec = GenreSpec {
-    name: "dark breakcore",
-    harmony: HarmonySpec {
-        scales: &[Locrian, Phrygian, PhrygianDominant],
-        rows: &[[0, 1, 0, 4], [0, 5, 1, 0]],
-        progressions: &[&[0, 1, 0, 4], &[0, 5, 1, 0], &[0, 1, 5, 1]],
-        shapes: &[Degrees(&[0, 1, 4]), Degrees(&[0, 2, 6])],
-        bars_per_chord: 2,
-        rhythm_bars: &[2],
-        borrow: 0.2,
-        modulation: Modulation::ModalShift,
-    },
-    voices: VoiceSpec {
-        bass: PartSpec {
-            range: (25, 48),
-            masks: [0x0101, 0x2141],
-            glide: 0.22,
-            ..ROOT
-        },
-        lead: PartSpec {
-            range: (49, 72),
-            density: 0.58,
-            ..THEME
-        },
-        colour: PartSpec {
-            density: 0.30,
-            ..SPARK
-        },
-        idioms: &[Idiom::Ostinato, Idiom::Chug, Idiom::ModalDrone],
-        ..BREAKCORE.voices
-    },
-    band: BandSpec {
-        palette: Palette {
-            name: "dark reel",
-            pad: &[PipePad, Choir(&sung::DARK_CHOIR), Cloud(&pad::DARK)],
-            ..CUT_UP
-        },
-        players: || with_riser(breakcore_chopped(2)),
-        decay: 3.6,
-        drive: 0.42,
-        ..BREAKCORE.band
-    },
-    ..BREAKCORE
-};
-
-pub const BREAKCORE_METAL: GenreSpec = GenreSpec {
-    name: "metal breakcore",
-    harmony: THALL.harmony,
-    voices: VoiceSpec {
-        riser: true,
-        lead: PartSpec {
-            glide: 0.24,
-            density: 0.77,
-            ..THEME
-        },
-        ..THALL.voices
-    },
-    band: BandSpec {
-        palette: Palette {
-            name: "metal reel",
-            drums: CUT_UP.drums,
-            ..HEAVY
-        },
-        players: || {
-            reel(
-                kit::TIGHT,
-                ChopSpec {
-                    density: 0.93,
-                    stutter_rate: 0.7,
-                    reverse_rate: 0.1,
-                    ..CUTS
-                },
-            )
-            .guitar(
-                Chords,
-                "wall",
-                node::Guitar::with(node::guitar::THALL.patch).tuned(26.0),
-                2,
-            )
-            .guitar(
-                Lead,
-                "scream",
-                node::Guitar::with(node::guitar::LEAD.patch),
-                1,
-            )
-        },
-        decay: 1.4,
-        drive: 0.35,
-        ..BREAKCORE.band
-    },
-    ..BREAKCORE
-};
-
-pub const BREAKCORE_MELODIC: GenreSpec = GenreSpec {
-    name: "melodic breakcore",
-    harmony: HarmonySpec {
-        scales: &[Major, Dorian, Lydian],
-        rows: &[[0, 4, 5, 3], [0, 2, 3, 4]],
-        progressions: &[&[0, 4, 5, 3], &[0, 2, 3, 4], &[0, 5, 3, 4]],
-        ..BREAKCORE.harmony
-    },
-    voices: VoiceSpec {
-        chords: PartSpec {
-            figure: Arpeggio,
-            masks: [0x5555, 0x5155],
-            density: 1.0,
-            ..KEYS
-        },
-        lead: PartSpec {
-            density: 1.0,
-            joined: 0.72,
-            ..THEME
-        },
-        lengths: &[2, 2, 4, 4, 6],
-        idioms: &[Idiom::ArpCascade, Idiom::Lyric, Idiom::Fugue],
-        ..BREAKCORE.voices
-    },
-    band: BandSpec {
-        palette: Palette {
-            name: "melodic reel",
-            drums: CUT_UP.drums,
-            ..KEYS_AND_STRINGS
-        },
-        players: || {
-            reel(
-                kit::STAGE,
-                ChopSpec {
-                    density: 0.58,
-                    reverse_rate: 0.34,
-                    stop_rate: 0.08,
-                    ..CUTS
-                },
-            )
-            .listed(Chords, "piano", node::Grand::new(), None)
-            .listed(
-                Lead,
-                "violin",
-                node::Strings::new(bowed::VIOLIN),
-                Some(node::Strings::PITCH),
-            )
-        },
-        decay: 2.9,
-        drive: 0.15,
-        ..BREAKCORE.band
-    },
-    ..BREAKCORE
-};
-
 pub const ALL_GENRES: [&GenreSpec; 7] = [
     &TRAP,
     &DUBSTEP,
@@ -1702,10 +1531,8 @@ mod tests {
     ];
 
     #[test]
-    fn breakcore_worlds() {
-        for spec in [BREAKCORE_DARK, BREAKCORE_METAL, BREAKCORE_MELODIC] {
-            check(&spec, spec.band.build(), 1, "world", Some(26.0));
-        }
+    fn breakcore_with_its_authored_band() {
+        check(&BREAKCORE, BREAKCORE.band.build_seeded(0), 1, "house", Some(26.0));
     }
 
     #[test]

@@ -347,7 +347,7 @@ pub struct Palette {
 
 #[derive(Clone, Copy, Debug)]
 pub struct BandSpec {
-    /// The authored house line-up, also available via build().
+    /// The authored house line-up, used for seed zero.
     pub players: fn() -> Band,
     pub palette: Palette,
     pub decay: f32,
@@ -361,10 +361,6 @@ pub struct BandSpec {
 }
 
 impl BandSpec {
-    pub fn build(&self) -> Band {
-        self.build_seeded(0)
-    }
-
     pub fn build_seeded(&self, seed: u64) -> Band {
         let mut band = if seed == 0 {
             (self.players)()
