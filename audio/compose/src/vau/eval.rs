@@ -8,7 +8,7 @@
 //! key, the heat, the room and where in the song it is are the caller's, so
 //! a phrase is performed anew wherever it is called.
 
-use super::music::{Air, Music, Taken, Told};
+use super::music::{Air, Light, Music, Taken, Told};
 use super::prims;
 use super::read::{At, Fault, Form, Node, read};
 use crate::pattern::time::{Q, Refused};
@@ -98,14 +98,28 @@ impl World {
         (vel * lean * 10f64.powf(self.loud / 20.0)).clamp(0.02, 1.0) as f32
     }
 
-    /// The pitch of a degree of the scale (1 the tonic, 8 an octave up).
-    pub fn degree(&self, d: i64) -> f32 {
+    /// How hard a drum meant at `vel` is struck here: a drummer in a cool
+    /// section holds back more than a singer does.
+    pub fn strike(&self, vel: f64) -> f32 {
+        let back = 8.0 * (0.85 - self.heat).clamp(0.0, 0.85);
+        (f64::from(self.vel(vel)) * 10f64.powf(-back / 20.0)).clamp(0.02, 1.0) as f32
+    }
+
+    /// The pitch of a degree of the scale (1 the tonic, 8 an octave up), as
+    /// a MIDI number; none if it is past what a number holds.
+    pub fn degree(&self, d: i64) -> Option<i64> {
         let steps = self.mode.steps();
-        let n = steps.len() as i64;
-        let x = if self.flip { 1 - d } else { d - 1 } + self.shift;
-        let step = steps.get(x.rem_euclid(n) as usize).copied();
-        let octave = self.octave + 1 + x.div_euclid(n);
-        (self.key + 12 * octave as i32 + step.unwrap_or(0)) as f32
+        let n = i64::try_from(steps.len()).ok().filter(|n| *n > 0)?;
+        let x = if self.flip {
+            1i64.checked_sub(d)?
+        } else {
+            d.checked_sub(1)?
+        };
+        let x = x.checked_add(self.shift)?;
+        let step = steps.get(usize::try_from(x.rem_euclid(n)).ok()?).copied();
+        let octave = self.octave.checked_add(1)?.checked_add(x.div_euclid(n))?;
+        let at = i64::from(self.key).checked_add(octave.checked_mul(12)?)?;
+        at.checked_add(i64::from(step.unwrap_or(0)))
     }
 }
 
@@ -199,6 +213,9 @@ pub struct Op {
 /// The most expressions one song may evaluate, and how deep.
 const MOST: u32 = 400_000;
 const DEEPEST: u32 = 160;
+/// The most one song may write out by going round: copies of events, bars
+/// of tape, steps of a pattern or an arpeggio.
+const MOST_MADE: u64 = 1_000_000;
 
 /// Finds the text a `(use "name")` names.
 pub type Books = Box<dyn Fn(&str) -> Option<String>>;
@@ -206,6 +223,7 @@ pub type Books = Box<dyn Fn(&str) -> Option<String>>;
 pub struct Eval {
     steps: u32,
     depth: u32,
+    made: u64,
     pub song: super::play::Song,
     pub takes: BTreeMap<Rc<str>, Rc<Taken>>,
     /// The page's own name: what is evaluated on it is told.
@@ -255,6 +273,7 @@ impl Eval {
         Self {
             steps: 0,
             depth: 0,
+            made: 0,
             song: super::play::Song::default(),
             takes: BTreeMap::new(),
             page: "".into(),
@@ -276,6 +295,18 @@ impl Eval {
     pub fn text(&mut self, file: &str, text: &str, here: &Here) -> R<()> {
         for node in read(file, text)? {
             self.eval(&node, here)?;
+        }
+        Ok(())
+    }
+
+    /// That `node` is about to write out `n` more things: refused, before
+    /// any is made, past what a song may.
+    pub fn making(&mut self, node: &Node, n: u64) -> R<()> {
+        self.made = self.made.saturating_add(n);
+        if self.made > MOST_MADE {
+            return node.fault(format!(
+                "this writes out more than a song may ({MOST_MADE} notes, bars and steps)"
+            ));
         }
         Ok(())
     }
@@ -448,22 +479,20 @@ impl Eval {
         let nth = self.drawn.entry(by).or_insert(0);
         *nth += 1;
         let which = seed::mix(place, *nth);
-        let own = |k: u64| super::chance::dice(0x5EED ^ k << 32, which);
-        (own(1) + self.number as f64 * super::chance::noble(seed::mix(which, 2) >> 9))
-            .rem_euclid(1.0)
+        // (Round the circle in 64-bit fixed point, which wraps as a circle
+        // does: a song far along goes as far round as a near one.)
+        const WHOLE: f64 = 18_446_744_073_709_551_616.0;
+        let step = (super::chance::noble(seed::mix(which, 2) >> 9) * WHOLE) as u64;
+        let own = seed::mix(0x5EED ^ 1 << 32, which);
+        let phase = own.wrapping_add(self.number.wrapping_mul(step));
+        (phase >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// What `m` says of a note written on the page, sounding in it.
-    pub fn sounds(&self, m: &mut Music, node: &Node, len: Q, here: &Here) {
-        if node.at.file == self.page {
-            m.told.push(Told {
-                site: node.at.clone(),
-                at: m.len.0,
-                len,
-                who: here.world.who.clone(),
-                wrote: None,
-            });
-        }
+    /// The light of a note `node` writes, if it is on the page.
+    pub fn light(&self, node: &Node, here: &Here) -> Option<Light> {
+        (node.at.file == self.page).then(|| Light {
+            who: here.world.who.clone(),
+        })
     }
 
     /// That `said` was rewritten, for as long as from `at` in a music.

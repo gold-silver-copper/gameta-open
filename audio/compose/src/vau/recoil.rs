@@ -93,15 +93,12 @@ pub struct StepOut {
 /// instantaneous inhibitory ducking at coincidence (`d == 0`) followed by a
 /// delayed alpha-synapse rebound peaking `TAU_S` sixteenths later.
 pub fn cue_drive(cues: &[(f64, f64)], t: f64) -> f64 {
+    // (Only those within the horizon, found by halving: the cues are sorted.)
+    let from = cues.partition_point(|c| t - c.0 > CUE_HORIZON);
+    let to = cues.partition_point(|c| t - c.0 >= -1e-6);
     let mut drive = 0.0;
-    for &(tc, ac) in cues {
+    for &(tc, ac) in cues.get(from..to).unwrap_or_default() {
         let d = t - tc;
-        if d < -1e-6 {
-            break;
-        }
-        if d > CUE_HORIZON {
-            continue;
-        }
         if d < 1e-6 {
             drive -= 0.30 * ac;
         } else {
