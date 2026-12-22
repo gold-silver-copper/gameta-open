@@ -151,6 +151,61 @@ impl Music {
         Ok(())
     }
 
+    /// The time of every event `to` says, starts and ends both; what starts
+    /// where there is no time left is gone.
+    fn retimed(&self, to: impl Fn(Q) -> R<(Q, bool)>) -> R<Music> {
+        let mut out = Music::rest(to(self.len.0)?.0);
+        for e in &self.events {
+            let ((at, there), end) = (to(e.at)?, to(e.at.plus(e.len)?)?.0);
+            let marks = matches!(e.what, What::Section { .. });
+            if (there && end > at) || marks {
+                out.events.push(Event {
+                    at,
+                    len: end.minus(at)?,
+                    ..e.clone()
+                });
+            }
+        }
+        for t in &self.told {
+            let (at, end) = (to(t.at)?.0, to(t.at.plus(t.len)?)?.0);
+            if end > at {
+                out.told.push(Told {
+                    at,
+                    len: end.minus(at)?,
+                    ..t.clone()
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Every bar without its end: `keep` of it is left (3/4 makes a waltz of
+    /// it, 7/8 a limp).
+    pub fn metered(&self, keep: Q) -> R<Music> {
+        self.retimed(|t| {
+            let bar = t.floor();
+            let within = t.minus(Q::bars(bar))?;
+            let at = keep.scale(Q::bars(bar))?.plus(within.min(keep))?;
+            Ok((at, within < keep))
+        })
+    }
+
+    /// The last two bars take three, slower and slower.
+    pub fn slowed(&self) -> R<Music> {
+        let from = self.len.0.minus(Q::bars(2))?;
+        self.retimed(|t| {
+            if t <= from {
+                return Ok((t, true));
+            }
+            let u = t.minus(from)?;
+            // (u + u²/4: at the pace it had, and half of it at the end.)
+            let more = u.scale(u)?.over(Q::bars(4))?;
+            // (To a fine enough grain for whole numbers.)
+            let more = Q::sixteenths((more.to_f64() * 960.0).round() as i64).over(Q::bars(60))?;
+            Ok((t.plus(more)?, true))
+        })
+    }
+
     /// How many times round [`Music::lasting`] plays it to last `len`.
     pub fn rounds(&self, len: Q) -> R<i64> {
         if self.len.0 <= Q::ZERO || len <= self.len.0 {
