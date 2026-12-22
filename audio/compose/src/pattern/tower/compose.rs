@@ -1242,7 +1242,8 @@ fn events(
         }
         _ => {
             let mask = if v.figure == Figure::Stabs {
-                v.masks[local % 2]
+                let [call, reply] = v.masks;
+                if local.is_multiple_of(2) { call } else { reply }
             } else {
                 pos.rhythm(role, v.masks, lock_bass)
             };
