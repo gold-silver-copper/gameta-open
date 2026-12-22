@@ -32,10 +32,10 @@
   (hall 2.4 1)
   (press 3 0.45)
   (players
-    (break tight-kit (level 3) (room -17) (tape 140 0.35))
-    (other kit (level 2) (room -14) (tape 126 0.7))
+    (break tight-kit (level 6) (room -17) (tape 140 0.35))
+    (other kit (level 5) (room -14) (tape 126 0.7))
     (sub long-808 (level 5))
-    (growl reese-bass (level -4) (room -20))
+    (growl reese-bass (level 2) (room -20))
     (lead cello (level 3) (room -10) (echo -17))
     (upper viola (level 4) (pan 0.3) (room -8))
     (choir dark-choir (level -3) (room -7))

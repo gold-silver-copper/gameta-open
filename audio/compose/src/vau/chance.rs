@@ -37,7 +37,13 @@ pub fn euclid(k: i64, n: i64, turn: i64) -> String {
     let n = n.clamp(1, 64);
     let k = k.clamp(0, n);
     (0..n)
-        .map(|i| if (k * (i + turn)).rem_euclid(n) < k { 'x' } else { '-' })
+        .map(|i| {
+            if (k * (i + turn)).rem_euclid(n) < k {
+                'x'
+            } else {
+                '-'
+            }
+        })
         .collect()
 }
 
@@ -57,4 +63,72 @@ pub fn spelt(q: Q) -> String {
         return s.trim_end_matches('0').to_owned();
     }
     format!("{}/{}", q.num(), q.den())
+}
+
+/// `rows` generations of an elementary cellular automaton on a ring of
+/// `steps` cells, from one living cell (or as `start`'s bits say), a pattern
+/// a bar: a cell alive with both neighbours is hard, alone a light one.
+pub fn cells(rule: u8, steps: usize, rows: usize, start: u64) -> String {
+    let steps = steps.clamp(3, 64);
+    let mut now: Vec<bool> = (0..steps).map(|i| start >> (i % 64) & 1 == 1).collect();
+    if !now.iter().any(|x| *x)
+        && let Some(c) = now.get_mut(steps / 2)
+    {
+        *c = true;
+    }
+    let at = |v: &[bool], i: usize| v.get(i % steps).copied().unwrap_or(false);
+    let around = |v: &[bool], i: usize| {
+        let three = [at(v, i + steps - 1), at(v, i), at(v, i + 1)];
+        three.iter().fold(0u8, |n, x| n << 1 | u8::from(*x))
+    };
+    let mut out = Vec::new();
+    for _ in 0..rows.clamp(1, 32) {
+        let row = (0..steps).map(|i| match (at(&now, i), around(&now, i)) {
+            (false, _) => '-',
+            (true, 7) => 'X',
+            (true, 2) => 'o',
+            _ => 'x',
+        });
+        out.push(row.collect::<String>());
+        now = (0..steps)
+            .map(|i| rule >> around(&now, i) & 1 == 1)
+            .collect();
+    }
+    out.join("|")
+}
+
+/// Change ringing on a bar of tape: its eight eighths are bells, and each
+/// bar rings the next row of the plain hunt, in which every bell moves one
+/// place at a time and no row comes twice before the first comes back. The
+/// first eighth stays: it is the downbeat.
+pub fn changes(from: usize, rows: usize) -> String {
+    let mut bells: Vec<usize> = (1..8).collect();
+    let mut out = Vec::new();
+    for k in 0..from % 14 + rows.clamp(1, 16) {
+        if k >= from % 14 {
+            let bar = std::iter::once(0).chain(bells.iter().copied());
+            let letters = bar.flat_map(|b| [2 * b, 2 * b + 1]);
+            out.push(
+                letters
+                    .map(|l| char::from(b'a' + l as u8))
+                    .collect::<String>(),
+            );
+        }
+        let first = k % 2;
+        for pair in (first..bells.len().saturating_sub(1)).step_by(2) {
+            bells.swap(pair, pair + 1);
+        }
+    }
+    out.join("|")
+}
+
+/// Per Nørgård's infinity series: a melody that holds itself at every speed
+/// (every second note of it is the whole of it upside down, every fourth
+/// the whole of it).
+pub fn infinity(n: u64) -> i64 {
+    let mut x = 0;
+    for k in (0..64 - n.leading_zeros()).rev() {
+        x = if n >> k & 1 == 1 { x + 1 } else { -x };
+    }
+    x
 }

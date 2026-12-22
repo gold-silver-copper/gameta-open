@@ -24,7 +24,6 @@
   (step '(share ,@(each k n '(nearer ,(/ k n) ,m))) here))
 (op leave (n 'm) here
   (step '(share ,@(each k n '(nearer ,(- 1 (/ (- k 1) n)) ,m))) here))
-(op twice ('m) here (for k 2 (eval m (under here (pass (- k 1))))))
 (op half-time ('m) here
   (stretch 2 (eval m (under here (bars (/ (the bars here) 2))))))
 (op double-time ('m) here
@@ -59,4 +58,17 @@
 ; Cut up as much as a chaotic orbit's next place says.
 (op unravel (k 'take) here
   (become '(unravel ,(+ k 1) ,take))
-  (step '(mangle ,(orbit 3.8 k) ,take) here))
+  (step '(mangle ,(orbit 3.8 k) ,take) (under here (bars 4))))
+; The break rung like bells: its eighths change places by the plain hunt,
+; four bars at a time, and no order comes back until all have been.
+(op ring (k 'take) here
+  (become '(ring ,(+ k 4) ,take))
+  (step '(chop ,take ,(changes k 4)) here))
+; The infinity series, on from where it was: it holds itself at every speed.
+(op dream (n beats) here
+  (become '(dream ,(+ n (/ 16 beats)) ,beats))
+  (step (infinity n (/ 16 beats) beats) here))
+; A cellular automaton strikes it: four generations, then the next four.
+(op alive (rule from 'm) here
+  (become '(alive ,rule ,(+ from 7) ,m))
+  (step '(pulse ,(cells rule 16 4 from) ,m) here))

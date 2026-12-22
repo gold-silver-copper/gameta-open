@@ -8,6 +8,7 @@ use std::rc::Rc;
 pub fn shelf(name: &str) -> Option<String> {
     let text = match name {
         "hymn" => include_str!("../../songs/hymn.vau"),
+        "craft" => include_str!("../../songs/craft.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
         "dungeon-synth" => include_str!("../../songs/dungeon-synth.vau"),
         "trap" => include_str!("../../songs/trap.vau"),
@@ -26,6 +27,7 @@ pub fn write(genre: &str, number: u64) -> Result<String, String> {
     let told = |f: Fault| format!("{genre} {number}: {f}");
     let mut ev = Eval::new(Box::new(shelf));
     ev.song.seed = seed::mix(seed::from_text(genre), number);
+    ev.number = number;
     let here = Here {
         names: Rc::new(Names::default()),
         world: Rc::new(World::default()),
@@ -37,7 +39,9 @@ pub fn write(genre: &str, number: u64) -> Result<String, String> {
         return Err("no call to write".into());
     };
     match ev.eval(call, &here).map_err(told)? {
-        Value::Code(c) => Ok(page(c.list().unwrap_or_default().get(1..).unwrap_or_default())),
+        Value::Code(c) => Ok(page(
+            c.list().unwrap_or_default().get(1..).unwrap_or_default(),
+        )),
         other => Err(format!("{genre} {number}: its book wrote {}", other.kind())),
     }
 }

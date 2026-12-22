@@ -21,9 +21,11 @@ pub mod play;
 mod prims;
 pub mod read;
 mod tunes;
+mod unfold;
 
 use crate::pattern::score::Score;
-use eval::{Eval, Here, Names, Told, World};
+use eval::{Eval, Here, Names, World};
+use music::Told;
 use play::Song;
 use std::rc::Rc;
 
@@ -57,7 +59,10 @@ fn told(
         ..words
     };
     ev.text(file, text, &here)?;
-    Ok((ev.song, ev.told))
+    // (An evaluator lets go of its names when it is dropped.)
+    let mut song = std::mem::take(&mut ev.song);
+    let told = std::mem::take(&mut song.music.told);
+    Ok((song, told))
 }
 
 /// The song a text writes as the engine plays it, and what its players
@@ -127,18 +132,33 @@ pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
     let known = GENRES.iter().find(|g| **g == genre);
     let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
     let page = books::write(genre, number)?;
-    let (song, told) = told("page", &page, books::shelf).map_err(|f| format!("{genre} {number}: {f}"))?;
+    let (song, told) =
+        told("page", &page, books::shelf).map_err(|f| format!("{genre} {number}: {f}"))?;
     let (score, _) = play::score(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
     let mut lit = Vec::new();
     let mut steps = Vec::new();
     for t in told {
-        let from = t.from.to_f64();
+        let from = t.at.to_f64();
         let to = from + t.len.to_f64();
         let who = t.who.map(|w| w.to_string());
-        let (line, col) = (t.at.line, t.at.col);
+        let (line, col) = (t.site.line, t.site.col);
         match t.wrote {
-            None => lit.push(Lit { line, col, from, to, who }),
-            Some((said, wrote)) => steps.push(Step { from, to, who, line, col, said, wrote }),
+            None => lit.push(Lit {
+                line,
+                col,
+                from,
+                to,
+                who,
+            }),
+            Some((said, wrote)) => steps.push(Step {
+                from,
+                to,
+                who,
+                line,
+                col,
+                said: said.to_string(),
+                wrote: wrote.to_string(),
+            }),
         }
     }
     lit.sort_by(|a, b| a.from.total_cmp(&b.from));
