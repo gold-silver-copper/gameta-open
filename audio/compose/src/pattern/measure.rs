@@ -3,7 +3,6 @@
 use crate::pattern::draw::Group;
 use crate::pattern::score::Score;
 use crate::pattern::time::Refused;
-use dsp::Part as _;
 
 /// A score lowered and rendered whole, and `tail` seconds past its end:
 /// interleaved stereo at the engine's rate, the song's latency taken off.
