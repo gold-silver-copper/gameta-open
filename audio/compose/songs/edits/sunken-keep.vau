@@ -1,0 +1,48 @@
+; The hymn as dungeon synth.
+(use "hymn")
+
+(phrase march
+  (grid
+    (timpani "X-----------x---|X-------x-x-x---")
+    (tom3 "--------o-------|--------o---o-o-")))
+
+(phrase procession
+  (section 8 full
+    (organ hymn-chords)
+    (bass (roots (low (low hymn-chords))))
+    (lead hymn)
+    (drum (loop march))))
+
+(song sunken-keep
+  (bpm 72)
+  (key d phrygian)
+  (seed 3)
+  (hall 5.5 1.7)
+  (press 4 0.05)
+  (players
+    (organ pipes (level 1) (room -6))
+    (bass double-bass (level -1) (room -12))
+    (lead viola (level 5) (room -6))
+    (cello cello (level -3) (pan -0.2) (room -8))
+    (harp harpsichord (level -3) (pan 0.3) (room -9))
+    (monks monks (level -4) (room -5))
+    (bell bell (level 0) (room -4))
+    (drum kit (level 2) (room -6)))
+  (section 4 open
+    (monks (hold 1))
+    (bell (tune (1 8) (1 8)))
+    (last 2 (cello (far (tune (5 4) (4 2) (2 2))))))
+  (section 8 quiet (harp (arp 1/2 hymn-chords)) (cello (low hymn)))
+  procession
+  (section 4 still
+    (monks (low (low (chords (6 2) (5 2)))))
+    (last 2 (bell (tune (1 4) (5 4)))))
+  (vary procession
+    (lead (high (canon 1/2 12 hymn)))
+    (cello (low (canon 1 -5 hymn)))
+    (monks (low (low hymn-chords)))
+    (harp (arp 1/2 hymn-chords)))
+  (section 6 close
+    (organ (leave 3 (chords (1 1) (6 1/2) (5 1/2 major))))
+    (cello (far (tease hymn-call)))
+    (last 1 (bell (tune (1 4))))))

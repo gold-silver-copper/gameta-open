@@ -1,0 +1,81 @@
+; The word book. An operand marked ' arrives as it was written, unplayed;
+; any other is played first. `here` is where the word was said: its key,
+; heat, room, how many bars there are and which one this is.
+; ---- Air ----
+(op heat (n 'm) here (eval m (under here (heat n))))
+
+(op loud (n 'm) here (eval m (under here (loud (+ n (the loud here))))))
+
+(op dark (n 'm) here (eval m (under here (dark n))))
+
+; Heard from another room.
+(op far ('m) here
+  (eval m
+    (under here
+      (loud (- (the loud here) 4))
+      (room (+ (the room here) 10))
+      (echo (+ (the echo here) 8))
+      (dark 0.35))))
+
+(op high ('m) here (eval m (under here (octave (+ (the octave here) 1)))))
+
+(op low ('m) here (eval m (under here (octave (- (the octave here) 1)))))
+
+; ---- Time ----
+; Performed n times in the bars there are, each time hotter and nearer.
+(op build (n 'm) here
+  (for k n
+    (eval m
+      (under here
+        (bars (/ (the bars here) n))
+        (pass (- k 1))
+        (heat (/ k n))
+        (room (* 8 (- 1 (/ k n))))
+        (dark (* 0.5 (- 1 (/ k n))))))))
+
+; The same, going away.
+(op leave (n 'm) here
+  (for k n
+    (eval m
+      (under here
+        (bars (/ (the bars here) n))
+        (pass (- k 1))
+        (heat (- 1 (/ k n)))
+        (room (* 10 (/ k n)))
+        (dark (* 0.6 (/ k n)))))))
+
+(op twice ('m) here (for k 2 (eval m (under here (pass (- k 1))))))
+
+; Half as fast, in the same bars.
+(op half-time ('m) here
+  (stretch 2 (eval m (under here (bars (/ (the bars here) 2))))))
+
+(op double-time ('m) here
+  (stretch 1/2 (eval m (under here (bars (* (the bars here) 2))))))
+
+; The last beats of these bars, everyone silent.
+(op breath (beats) here
+  (at (- (+ (the bars here) 1) (/ beats 4)) (silence beats)))
+
+; ---- Phrases, read before they are played ----
+; All of it but its end.
+(op tease ('m) here (eval (but-last (source m here)) here))
+
+; A different one each time round.
+(op turns ('...ms) here (eval (nth ms (+ 1 (the pass here))) here))
+
+; Every fourth time round, the other.
+(op fill ('usual 'other) here
+  (if (= 3 (mod (the pass here) 4)) (eval other here) (eval usual here)))
+
+; A section said again with some of its lines changed.
+(op vary ('base '...lines) here
+  (eval (override (source base here) lines) here))
+
+; Said, then answered upside down from further off.
+(op answered ('m) here
+  (seq (eval m here) (mirror (eval m (under here (room 8) (loud -3))))))
+
+; A second voice, late and moved.
+(op canon (late by 'm) here
+  (par (eval m here) (after late (transpose by (eval m here)))))

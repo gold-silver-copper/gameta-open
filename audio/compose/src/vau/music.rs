@@ -1,0 +1,193 @@
+//! Music as a value: how long it is, and what sounds in it. Everything an
+//! operator returns is one of these, so operators nest.
+
+use super::read::At;
+use crate::pattern::time::{Q, Refused, refuse};
+use std::rc::Rc;
+use synth::instruments::node::Drum;
+
+/// The air a note is heard through, taken from the world it was played in.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Air {
+    /// dB on its player's room and echo sends.
+    pub room: f32,
+    pub echo: f32,
+    /// How much of its top is gone, 0..1.
+    pub dark: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum What {
+    Note {
+        pitch: f32,
+        vel: f32,
+        joined: bool,
+        short: bool,
+        accent: bool,
+        /// Semitones it moves to over its second half.
+        bend: f32,
+        air: Air,
+    },
+    Hit {
+        drum: Drum,
+        vel: f32,
+        air: Air,
+    },
+    /// A bar of a take on tape, cut as its sixteen letters say.
+    Cut {
+        take: Rc<Taken>,
+        /// Which of the take's bars its letters are of.
+        bar: usize,
+        word: Rc<str>,
+        air: Air,
+    },
+    /// Noise swept up or down.
+    Sweep {
+        up: bool,
+        vel: f32,
+    },
+    /// Everyone stops.
+    Hush,
+    /// A section of the song, `heat` its energy.
+    Section {
+        role: Rc<str>,
+        heat: f32,
+    },
+}
+
+/// What is on a reel: told from another by its own text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Taken {
+    pub name: Rc<str>,
+    pub music: Music,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Event {
+    /// Bars from the music's start.
+    pub at: Q,
+    pub len: Q,
+    /// Who plays it, once a player has been given it.
+    pub part: Option<Rc<str>>,
+    pub what: What,
+    /// The expression that wrote it.
+    pub by: At,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Music {
+    /// Bars.
+    pub len: Length,
+    pub events: Vec<Event>,
+}
+
+/// A length in bars (none by default).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Length(pub Q);
+
+impl Default for Length {
+    fn default() -> Self {
+        Self(Q::ZERO)
+    }
+}
+
+type R<T> = Result<T, Refused>;
+
+impl Music {
+    pub fn rest(len: Q) -> Self {
+        Self {
+            len: Length(len),
+            events: Vec::new(),
+        }
+    }
+
+    /// `other` after this.
+    pub fn then(&mut self, other: &Music) -> R<()> {
+        let from = self.len.0;
+        self.over(other, from)?;
+        self.len = Length(from.plus(other.len.0)?);
+        Ok(())
+    }
+
+    /// `other` over this, from bar `at`; as long as the longer.
+    pub fn over(&mut self, other: &Music, at: Q) -> R<()> {
+        for e in &other.events {
+            self.events.push(Event {
+                at: e.at.plus(at)?,
+                ..e.clone()
+            });
+        }
+        self.len = self.len.max(Length(at.plus(other.len.0)?));
+        Ok(())
+    }
+
+    /// What sounds in bars `from..to`, starting at 0; what is sounding over
+    /// an edge is cut there, and what began before `from` is not heard.
+    pub fn slice(&self, from: Q, to: Q) -> R<Music> {
+        let mut out = Music::rest(to.minus(from)?);
+        for e in &self.events {
+            if e.at < from || e.at >= to {
+                continue;
+            }
+            let end = e.at.plus(e.len)?.min(to);
+            out.events.push(Event {
+                at: e.at.minus(from)?,
+                len: end.minus(e.at)?,
+                ..e.clone()
+            });
+        }
+        Ok(out)
+    }
+
+    /// Every time in it `by` times as long.
+    pub fn stretch(&self, by: Q) -> R<Music> {
+        if (self.events.iter()).any(|e| matches!(e.what, What::Cut { .. })) {
+            return refuse("a cut tape cannot be stretched: stretch what is played onto it");
+        }
+        let mut out = Music::rest(self.len.0.scale(by)?);
+        for e in &self.events {
+            out.events.push(Event {
+                at: e.at.scale(by)?,
+                len: e.len.scale(by)?,
+                ..e.clone()
+            });
+        }
+        Ok(out)
+    }
+
+    /// Last note first.
+    pub fn backwards(&self) -> R<Music> {
+        let mut out = Music::rest(self.len.0);
+        for e in &self.events {
+            let end = e.at.plus(e.len)?.min(self.len.0);
+            out.events.push(Event {
+                at: self.len.0.minus(end)?,
+                ..e.clone()
+            });
+        }
+        out.events.sort_by_key(|e| e.at);
+        Ok(out)
+    }
+
+    /// The pitches moved, note by note.
+    pub fn pitched(&self, to: impl Fn(f32) -> f32) -> Music {
+        let mut out = self.clone();
+        for e in &mut out.events {
+            if let What::Note { pitch, .. } = &mut e.what {
+                *pitch = to(*pitch);
+            }
+        }
+        out
+    }
+
+    /// The first pitch in time (the lowest of a chord).
+    pub fn first_pitch(&self) -> Option<f32> {
+        let notes = self.events.iter().filter_map(|e| match e.what {
+            What::Note { pitch, .. } => Some((e.at, pitch)),
+            _ => None,
+        });
+        notes
+            .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)))
+            .map(|n| n.1)
+    }
+}
