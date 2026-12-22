@@ -1341,10 +1341,6 @@ impl Mv {
         }
     }
 
-    fn apply(&self, ground: &mut Bar, slices: usize) -> Vec<Play> {
-        self.applied(ground, slices, None)
-    }
-
     /// What it does to its bar, the `r`th time its section comes round
     /// again (`again`: none, its first time): its loop's laps shorter, its
     /// staircase's steps higher, inside the ear's bounds.
@@ -3344,6 +3340,11 @@ impl Kind {
         matches!(self, Kind::Stop | Kind::Cut)
     }
 
+    /// The lead and layered hats get out of the way of the kick's barrage.
+    fn clears_lead(self) -> bool {
+        self.stops() || self == Kind::Barrage
+    }
+
     /// Whether it strikes the drums again and again.
     fn retriggers(self) -> bool {
         matches!(
@@ -3481,6 +3482,7 @@ struct Drums {
     crush: Vec<(Span, f32, f32)>,
     lead_lp: Line,
 }
+
 #[derive(Default)]
 struct Stems {
     lead: Vec<Cuts>,
@@ -3511,29 +3513,30 @@ struct Position<'a> {
     bar: i64,
 }
 
+/// One performance, before the mix. The editor's account of the
+/// moves travels with the same performance that made them.
+struct Performance<'a> {
+    drums: Drums,
+    stems: Stems,
+    live: Live,
+    edits: Edits<'a>,
+}
+
 /// The editor plays the bar first. The recorded theme and the live band
 /// answer what actually sounded, never each other's work in progress.
-fn play_bars(
+fn play_bars<'a>(
     passes: &[Pass],
     breaks: &Breaks,
-    theme: &Theme,
-    edits: &mut Edits,
+    mut edits: Edits<'a>,
     song: &Song,
     spec: &WorldSpec,
-) -> Result<(Drums, Stems, Live), Refused> {
+) -> Result<Performance<'a>, Refused> {
     let mut drums = Drums::default();
     let mut stems = Stems::default();
     let mut live = Live::default();
     let mut before = Vec::new();
     let mut previous = None;
     let end = passes.last().map_or(Q::ZERO, |s| s.span.to());
-    let accents: Vec<_> = theme
-        .lead
-        .placed()
-        .into_iter()
-        .filter(|(_, _, v)| *v >= 0.9)
-        .map(|(at, _, _)| at)
-        .collect();
     for s in passes {
         live.arrival(s, previous)?;
         previous = Some(s.kind);
@@ -3542,42 +3545,18 @@ fn play_bars(
             let bar = s.span.from().floor() + i;
             let at = Q::bars(bar);
             let pos = Position { s, i, n, at, bar };
-            let beat = if s.hard() {
-                drums.hard(pos, edits, song, spec, breaks, &before)?
-            } else {
-                let backing = drums.backing(pos, breaks, &accents, song.plan.tease, spec.open)?;
-                if let (true, Some(way)) = (i == n - 1, s.way) {
-                    drums.pickup(pos, way, &edits.editor, &breaks.other, spec.open)?
-                } else {
-                    drums.quiet(pos, song.t, spec.open, &mut edits.quiets)?;
-                    backing
-                }
-            };
-            for m in &beat.moves {
-                drums.cues.push(Cue {
-                    span: span_of(at, m)?,
-                    what: m.gesture(),
-                });
-            }
+            let beat = drums.bar(pos, &mut edits, song, spec, breaks, &before)?;
             stems.bar(pos, &beat, song, spec.open)?;
             live.bar(pos, &beat, &before, song, spec, end)?;
-            match s.kind {
-                // An unedited introduction leaves the previous bar's answer alone.
-                Sec::Mislead
-                | Sec::Tease
-                | Sec::Pickup
-                | Sec::Rise
-                | Sec::Hole
-                | Sec::BassFirst
-                | Sec::HookFirst
-                | Sec::End
-                    if beat.handed.is_none() => {}
-                _ if beat.handed.is_some() => before.clear(),
-                _ => before = beat.moves,
-            }
+            before = beat.following(s.kind, before);
         }
     }
-    Ok((drums, stems, live))
+    Ok(Performance {
+        drums,
+        stems,
+        live,
+        edits,
+    })
 }
 
 pub(super) fn world_at(seed: u64) -> Result<World, Refused> {
@@ -3616,8 +3595,8 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
     let breaks = arrange::cut(t, world, p.bpm, pair)?;
     let hand = hand(t, world)?;
     let (nest, falls) = arrange::ornaments(t, &p);
-    let mut edits = Edits::new(t, &hand, p.bpm, nest)?;
-    let passes = arrange::sections(t, &p, spec, &breaks, &theme, &edits.cells.order, falls)?;
+    let edits = Edits::new(t, &hand, p.bpm, nest, &theme)?;
+    let passes = arrange::sections(t, &p, spec, &breaks, &theme, edits.operations(), falls)?;
     let song = Song {
         t,
         plan: &p,
@@ -3625,19 +3604,19 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
         chords: arrange::chords(&h, &passes)?,
     };
 
-    let (mut drums, stems, mut live) =
-        play_bars(&passes, &breaks, &theme, &mut edits, &song, spec)?;
-    live.tune(&h, &theme, &stems);
-    let harmony = live.harmony(&song, &theme);
+    let Performance {
+        mut drums,
+        stems,
+        mut live,
+        edits,
+    } = play_bars(&passes, &breaks, edits, &song, spec)?;
     let mut cues = std::mem::take(&mut drums.cues);
-    live.finish(&cues)?;
+    let harmony = live.finish(&song, &theme, &stems, &cues)?;
 
     let mut score = Score::new(mix::chart(&song, spec, &cues)?);
     score.harmonized(harmony);
     score.drew("world", spec.name.to_owned());
-    score.drew("form", p.form.to_string());
-    notes::sections(&mut score, &passes, &edits)?;
-    notes::song(&mut score, &passes, &edits, &h, &p, &breaks, theme.voice);
+    notes::publish(&mut score, &passes, edits, &song, &breaks, theme.voice)?;
 
     mix::decks(&mut score, spec, breaks, drums)?;
     mix::theme(&mut score, spec, theme, stems)?;

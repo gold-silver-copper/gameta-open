@@ -26,7 +26,7 @@ impl Stems {
         let Position { s, i, n, at, bar } = pos;
         let tb = s.theme_bar(i);
         let moves = &beat.moves;
-        let band_out = |k: Kind| k.stops() || k.retriggers() || k == Kind::Barrage;
+        let band_out = |k: Kind| k.clears_lead() || k.retriggers();
         if let Some(st) = &s.singing {
             let (lead, band) = match s.kind {
                 Sec::Mislead => (Vec::new(), Vec::new()),
@@ -39,7 +39,7 @@ impl Stems {
                     (at_velocity(v), at_velocity(v))
                 }
                 _ => (
-                    muted(&held(moves, |k| k.stops() || k == Kind::Barrage), 0.8),
+                    muted(&held(moves, Kind::clears_lead), 0.8),
                     muted(&held(moves, band_out), 0.7),
                 ),
             };

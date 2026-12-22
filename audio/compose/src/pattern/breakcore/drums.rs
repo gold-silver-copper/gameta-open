@@ -11,9 +11,28 @@ pub(super) struct Beat {
     pub hits: Vec<u32>,
 }
 
+impl Beat {
+    /// An unedited intro keeps the last answer. A pickup clears it.
+    pub(super) fn following(self, kind: Sec, before: Vec<Mv>) -> Vec<Mv> {
+        match kind {
+            _ if self.handed.is_some() => Vec::new(),
+            Sec::Mislead
+            | Sec::Tease
+            | Sec::Pickup
+            | Sec::Rise
+            | Sec::Hole
+            | Sec::BassFirst
+            | Sec::HookFirst
+            | Sec::End => before,
+            _ => self.moves,
+        }
+    }
+}
+
 /// What the editor remembers across bars.
 pub(super) struct Edits<'a> {
-    pub editor: Editor<'a>,
+    editor: Editor<'a>,
+    accents: Vec<Q>,
     pub cells: Cells,
     pub nest: Option<Nest>,
     pub nests: Vec<String>,
@@ -27,6 +46,7 @@ impl<'a> Edits<'a> {
         hand: &'a [(Kind, u32)],
         bpm: u32,
         nest: Option<Nest>,
+        theme: &Theme,
     ) -> Result<Self, Refused> {
         let editor = Editor {
             t,
@@ -35,12 +55,24 @@ impl<'a> Edits<'a> {
         };
         Ok(Self {
             cells: Cells::draw(t, &editor)?,
+            // A slam strikes on the recorded riff's accents.
+            accents: theme
+                .lead
+                .placed()
+                .into_iter()
+                .filter(|(_, _, v)| *v >= 0.9)
+                .map(|(at, _, _)| at)
+                .collect(),
             editor,
             nest,
             nests: Vec::new(),
             motifs: Vec::new(),
             quiets: Vec::new(),
         })
+    }
+
+    pub(super) fn operations(&self) -> &[CellOp] {
+        &self.cells.order
     }
 
     fn moves(&mut self, pos: Position, heat: f64, before: &[Mv]) -> Result<Vec<Mv>, Refused> {
@@ -86,6 +118,40 @@ fn crush(len: u32, bits: f32, hold: f32) -> Act {
 }
 
 impl Drums {
+    pub(super) fn bar(
+        &mut self,
+        pos: Position,
+        edits: &mut Edits,
+        song: &Song,
+        spec: &WorldSpec,
+        breaks: &Breaks,
+        before: &[Mv],
+    ) -> Result<Beat, Refused> {
+        let beat = if pos.s.hard() {
+            self.hard(pos, edits, song, spec, breaks, before)?
+        } else {
+            let backing = self.backing(pos, breaks, &edits.accents, song.plan.tease, spec.open)?;
+            if let (true, Some(way)) = (pos.i == pos.n - 1, pos.s.way) {
+                self.pickup(pos, way, &edits.editor, &breaks.other, spec.open)?
+            } else {
+                self.quiet(pos, song.t, spec.open, &mut edits.quiets)?;
+                backing
+            }
+        };
+        for m in &beat.moves {
+            self.cue(pos.at, m)?;
+        }
+        Ok(beat)
+    }
+
+    fn cue(&mut self, at: Q, m: &Mv) -> Result<(), Refused> {
+        self.cues.push(Cue {
+            span: span_of(at, m)?,
+            what: m.gesture(),
+        });
+        Ok(())
+    }
+
     /// The falling section reads four bars, two twice, one four times,
     /// then half bars. Double time reads every other slice of that ground.
     fn ground(&mut self, pos: Position, bounds: Bounds) -> Result<Bar, Refused> {
@@ -164,7 +230,7 @@ impl Drums {
         Ok(plays)
     }
 
-    pub(super) fn hard(
+    fn hard(
         &mut self,
         pos: Position,
         edits: &mut Edits,
@@ -226,6 +292,7 @@ impl Drums {
             .collect();
         let again = (s.round > 0).then_some((s.round, bounds));
         let plays = own.unwrap_or_else(|| deck.play(&mut ground, &moves, again));
+        // Even a nest or a drummer's own fill can have the other hats under it.
         self.layers(pos, breaks, &moves)?;
         self.track(deck.which)
             .push(phrase(at, ground.clone(), plays));
@@ -273,7 +340,7 @@ impl Drums {
         if s.layered && deck != DeckOf::Other && !moves.iter().any(|m| m.what == What::Swap) {
             let hats = breaks.other.chop.bar(i).clone();
             let other = &breaks.other.record;
-            let out = held(moves, |k| k.stops() || k == Kind::Barrage);
+            let out = held(moves, Kind::clears_lead);
             let plays: Vec<Play> = (0u32..16)
                 .filter(|x| {
                     let slice = hats.get(*x as usize).copied();
@@ -336,7 +403,7 @@ impl Drums {
     }
 
     /// The break in the quieter sections, before any handover or fill.
-    pub(super) fn backing(
+    fn backing(
         &mut self,
         pos: Position,
         breaks: &Breaks,
@@ -390,16 +457,11 @@ impl Drums {
             Sec::Build | Sec::Unwind => {
                 let left = n - 1 - i;
                 beat.ground = s.chop.bar(i).clone();
-                let plays = if let Some(kind) = s.build {
-                    beat.moves = build_moves(kind, left);
-                    deck.play(&mut beat.ground, &beat.moves, None)
-                } else {
-                    beat.moves = unwound(build_moves(Build::Halving, left));
-                    beat.moves
-                        .iter()
-                        .flat_map(|m| m.apply(&mut beat.ground, deck.slices()))
-                        .collect()
+                beat.moves = match s.build {
+                    Some(kind) => build_moves(kind, left),
+                    None => unwound(build_moves(Build::Halving, left)),
                 };
+                let plays = deck.play(&mut beat.ground, &beat.moves, None);
                 self.lead.push(phrase(at, beat.ground.clone(), plays));
             }
             Sec::FalseEnd | Sec::End if i == 0 => {
@@ -436,7 +498,7 @@ impl Drums {
         }
     }
 
-    pub(super) fn pickup(
+    fn pickup(
         &mut self,
         pos: Position,
         (way, r): (Way, u32),
@@ -474,7 +536,7 @@ impl Drums {
         })
     }
 
-    pub(super) fn quiet(
+    fn quiet(
         &mut self,
         pos: Position,
         t: &Draw,
@@ -496,56 +558,40 @@ impl Drums {
             (Sec::Tease | Sec::Outro, _) if i % 4 == 3 => Some(QuietMove::Reverse),
             _ => None,
         };
-        if let Some(q) = quiet {
-            quiets.push(format!("{} bar {bar} {q:?}", s.kind.name()));
-            let slices = s.deck.slices();
-            let lead_snare = s.deck.snare;
-            let first = &s.chop;
-            let (from, to, what) = match q {
-                QuietMove::Burst(from) => (from, 16, None),
-                QuietMove::Roll => (
-                    12,
-                    16,
-                    Some(What::Roll {
+        let Some(q) = quiet else { return Ok(()) };
+        quiets.push(format!("{} bar {bar} {q:?}", s.kind.name()));
+        let (from, ground, plays) = match q {
+            QuietMove::Burst(from) => {
+                // Full level stood 10.5 dB out of a quiet breakdown.
+                let plays = (from..16)
+                    .map(|k| play(k, 1, vec![Edit::Velocity(0.55)]))
+                    .collect();
+                (from, s.chop.bar(i).clone(), plays)
+            }
+            QuietMove::Roll | QuietMove::Reverse => {
+                let what = if q == QuietMove::Reverse {
+                    // A reverse behind the tease's low-pass was a hole.
+                    step(&mut self.lead_lp, sx(at, 12)?, open, EDGE)?;
+                    What::Reverse
+                } else {
+                    What::Roll {
                         strokes: 12,
                         ratio: 0.94,
                         fall: -1.0,
-                    }),
-                ),
-                QuietMove::Reverse => (12, 16, Some(What::Reverse)),
-            };
-            let mut ground = match q {
-                QuietMove::Burst(_) => first.bar(i).clone(),
-                _ => vec![lead_snare; 16],
-            };
-            // (A burst tears in at 0.55: at full it stood 10.5 dB out of
-            // a quiet breakdown.)
-            let mut plays: Vec<Play> = match q {
-                QuietMove::Burst(_) => (from..to)
-                    .map(|k| play(k, 1, vec![Edit::Velocity(0.55)]))
-                    .collect(),
-                _ => Vec::new(),
-            };
-            if let Some(what) = what {
+                    }
+                };
                 let m = Mv {
-                    from,
-                    len: to - from,
+                    from: 12,
+                    len: 4,
                     what,
                 };
-                snared(&mut ground, &m, lead_snare, slices);
-                plays.extend(m.apply(&mut ground, slices));
-                self.cues.push(Cue {
-                    span: span_of(at, &m)?,
-                    what: m.gesture(),
-                });
+                self.cue(at, &m)?;
+                let mut ground = vec![s.deck.snare; 16];
+                let plays = s.deck.play(&mut ground, &[m], None);
+                (12, ground, plays)
             }
-            // (A reverse behind the tease's 350 Hz low-pass was a hole:
-            // the deck opens over it.)
-            if q == QuietMove::Reverse {
-                step(&mut self.lead_lp, sx(at, from)?, open, EDGE)?;
-            }
-            self.replace(at, from, ground, plays);
-        }
+        };
+        self.replace(at, from, ground, plays);
         Ok(())
     }
 }

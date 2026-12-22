@@ -13,110 +13,17 @@ impl Cells {
     }
 }
 
-pub(super) fn sections(score: &mut Score, passes: &[Pass], edits: &Edits) -> Result<(), Refused> {
-    let mut said = Vec::new();
-    let mut theme = Vec::new();
-    let mut bass = Vec::new();
-    let mut hook = Vec::new();
-    let mut builds = Vec::new();
-    let mut treats = Vec::new();
-    let mut treated = Vec::new();
-    let mut again = Vec::new();
-    let mut handovers = Vec::new();
-    for (k, s) in passes.iter().enumerate() {
-        let name = s.kind.name();
-        let at = s.span.from();
-        if let Some((way, r)) = s.way {
-            said.push((s.span.to().minus(Q::BAR)?, way.said()));
-            if r > 0
-                && let Some(next) = passes.get(k + 1)
-            {
-                handovers.push(format!(
-                    "{way:?} from the {name} into the {}, {} times",
-                    next.kind.name(),
-                    r + 1
-                ));
-            }
-        }
-        if s.hard() {
-            let mut line = format!("{name} {:?}", s.line);
-            if s.devs > 0 {
-                line.push(' ');
-                line.push_str(&edits.cells.describe(s.devs));
-            }
-            bass.push(line);
-            hook.push(format!("{name} {:?}", s.hook));
-            if s.round > 0 {
-                again.push(format!("{name} {}", s.round + 1));
-            }
-        }
-        if let Some(build) = s.build {
-            builds.push(format!("{build:?}"));
-        }
-        let mut t = Vec::new();
-        if let Some(r) = s.crushed {
-            t.push(if r == 0 { "crushed" } else { "crushed deeper" });
-        }
-        for (on, what) in [
-            (s.pedal, "pedal"),
-            (s.doubled, "doubled"),
-            (s.layered, "hats layered"),
-            (s.kind == Sec::Slam && s.round % 2 == 1, "turned round"),
-        ] {
-            if on {
-                t.push(what);
-            }
-        }
-        if !t.is_empty() {
-            treated.push(format!("{name} {}", t.join("+")));
-        }
-        treats.extend(t.into_iter().map(|w| (at, w)));
-        if s.falls {
-            treats.push((at, "falling fragments"));
-        }
-        if let Some(st) = &s.singing {
-            let what = match st.devs {
-                0 => format!("{:?}", st.recast),
-                n => edits.cells.describe(n),
-            };
-            theme.push(format!("{name} {what}"));
-            for op in edits.cells.order.iter().take(st.devs) {
-                let what = match op {
-                    CellOp::Fragment => "theme: its first two bars",
-                    CellOp::Retrograde => "theme: bars reversed",
-                    CellOp::Displace => "theme: answer first",
-                    CellOp::Sequence => "theme: up an octave",
-                };
-                treats.push((at, what));
-            }
-        }
-    }
-    score.publish_said(said);
-    score.publish_treated(treats);
-    again.extend(handovers);
-    for (key, items) in [
-        ("theme", theme),
-        ("bass", bass),
-        ("hook", hook),
-        ("builds", builds),
-        ("quiet moves", edits.quiets.clone()),
-        ("treated", treated),
-        ("each time", again),
-    ] {
-        score.drew(key, items.join(", "));
-    }
-    Ok(())
-}
-
-pub(super) fn song(
+pub(super) fn publish(
     score: &mut Score,
     passes: &[Pass],
-    edits: &Edits,
-    h: &Harmony,
-    p: &Plan,
+    edits: Edits,
+    song: &Song,
     breaks: &Breaks,
     voice: &str,
-) {
+) -> Result<(), Refused> {
+    score.drew("form", song.plan.form.to_string());
+    sections(score, passes, &edits.cells, edits.quiets)?;
+    let h = song.h;
     let cells = &edits.cells;
     let drawn_cells: Vec<String> = (cells.cells.iter())
         .map(|c| {
@@ -172,6 +79,107 @@ pub(super) fn song(
         "third break",
         third.map_or_else(|| "none".into(), |b| format!("{:?}", b.family)),
     );
-    score.drew("kick", format!("{:?}", p.kick));
+    score.drew("kick", format!("{:?}", song.plan.kick));
     score.drew("lead", voice.to_string());
+    Ok(())
+}
+
+fn sections(
+    score: &mut Score,
+    passes: &[Pass],
+    cells: &Cells,
+    quiets: Vec<String>,
+) -> Result<(), Refused> {
+    let mut said = Vec::new();
+    let mut theme = Vec::new();
+    let mut bass = Vec::new();
+    let mut hook = Vec::new();
+    let mut builds = Vec::new();
+    let mut treats = Vec::new();
+    let mut treated = Vec::new();
+    let mut again = Vec::new();
+    let mut handovers = Vec::new();
+    for (k, s) in passes.iter().enumerate() {
+        let name = s.kind.name();
+        let at = s.span.from();
+        if let Some((way, r)) = s.way {
+            said.push((s.span.to().minus(Q::BAR)?, way.said()));
+            if r > 0
+                && let Some(next) = passes.get(k + 1)
+            {
+                handovers.push(format!(
+                    "{way:?} from the {name} into the {}, {} times",
+                    next.kind.name(),
+                    r + 1
+                ));
+            }
+        }
+        if s.hard() {
+            let mut line = format!("{name} {:?}", s.line);
+            if s.devs > 0 {
+                line.push(' ');
+                line.push_str(&cells.describe(s.devs));
+            }
+            bass.push(line);
+            hook.push(format!("{name} {:?}", s.hook));
+            if s.round > 0 {
+                again.push(format!("{name} {}", s.round + 1));
+            }
+        }
+        if let Some(build) = s.build {
+            builds.push(format!("{build:?}"));
+        }
+        let mut t = Vec::new();
+        if let Some(r) = s.crushed {
+            t.push(if r == 0 { "crushed" } else { "crushed deeper" });
+        }
+        for (on, what) in [
+            (s.pedal, "pedal"),
+            (s.doubled, "doubled"),
+            (s.layered, "hats layered"),
+            (s.kind == Sec::Slam && s.round % 2 == 1, "turned round"),
+        ] {
+            if on {
+                t.push(what);
+            }
+        }
+        if !t.is_empty() {
+            treated.push(format!("{name} {}", t.join("+")));
+        }
+        treats.extend(t.into_iter().map(|w| (at, w)));
+        if s.falls {
+            treats.push((at, "falling fragments"));
+        }
+        if let Some(st) = &s.singing {
+            let what = match st.devs {
+                0 => format!("{:?}", st.recast),
+                n => cells.describe(n),
+            };
+            theme.push(format!("{name} {what}"));
+            for op in cells.order.iter().take(st.devs) {
+                let what = match op {
+                    CellOp::Fragment => "theme: its first two bars",
+                    CellOp::Retrograde => "theme: bars reversed",
+                    CellOp::Displace => "theme: answer first",
+                    CellOp::Sequence => "theme: up an octave",
+                };
+                treats.push((at, what));
+            }
+        }
+    }
+    score.publish_said(said);
+    score.publish_treated(treats);
+    again.extend(handovers);
+    for (key, items) in [
+        ("theme", theme),
+        ("bass", bass),
+        ("hook", hook),
+        ("builds", builds),
+        ("quiet moves", quiets),
+        ("treated", treated),
+        ("each time", again),
+    ] {
+        score.drew(key, items.join(", "));
+    }
+    Ok(())
 }

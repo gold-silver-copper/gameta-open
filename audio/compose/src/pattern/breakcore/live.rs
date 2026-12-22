@@ -349,7 +349,7 @@ impl Live {
     /// (lydian's raised fourth, locrian's fifth) but on the key.
     /// (A riff's flat second at MIDI 30 to 42 over the sub's root beat about
     /// three times a second: mud.)
-    pub(super) fn tune(&mut self, h: &Harmony, theme: &Theme, stems: &Stems) {
+    fn tune(&mut self, h: &Harmony, theme: &Theme, stems: &Stems) {
         let pitched = &theme.pitched;
         let mut over: Vec<(i64, usize)> = Vec::new();
         for c in stems.lead.iter().chain(&stems.band).chain(&stems.hook) {
@@ -393,11 +393,12 @@ impl Live {
             true
         });
     }
+
     /// What the harmony is, for the laws: the scale, each bar's chord, each
     /// theme bar's, the theme's pitches, and the sub's, the pad's and the
     /// kick's notes (the kick's pitch on the bar's bass note or climbing the
     /// mode).
-    pub(super) fn harmony(&self, song: &Song, theme: &Theme) -> Harmonized {
+    fn harmony(&self, song: &Song, theme: &Theme) -> Harmonized {
         let h = song.h;
         let pcs = |pitches: &[i32]| -> u16 {
             pitches
@@ -442,7 +443,18 @@ impl Live {
             notes,
         }
     }
-    pub(super) fn finish(&mut self, cues: &[Cue]) -> Result<(), Refused> {
+
+    /// Publish pitches after retuning the sub but before sorting and
+    /// punching notes. The harmony records the written notes in order.
+    pub(super) fn finish(
+        &mut self,
+        song: &Song,
+        theme: &Theme,
+        stems: &Stems,
+        cues: &[Cue],
+    ) -> Result<Harmonized, Refused> {
+        self.tune(song.h, theme, stems);
+        let harmony = self.harmony(song, theme);
         self.kick.sort_by_key(|k| k.at);
         self.sub.sort_by_key(|k| k.at);
         // (The 808 is one voice: each note ends where the next begins, so how
@@ -464,6 +476,6 @@ impl Live {
         for c in cues.iter().filter(|c| c.what.stops()) {
             lane::punch(&mut self.kick, c.span, false)?;
         }
-        Ok(())
+        Ok(harmony)
     }
 }
