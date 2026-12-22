@@ -225,6 +225,8 @@ impl Player for GuitarPlayer {
         for (n, ask) in play(&self.guitar, music, true, false, &mut report)? {
             let touch = if ask.short {
                 dsp::Touch::Muted
+            } else if ask.accent && ask.joined {
+                dsp::Touch::Tremolo
             } else if ask.accent {
                 dsp::Touch::Picked
             } else if ask.joined {

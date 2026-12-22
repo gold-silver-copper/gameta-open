@@ -23,6 +23,7 @@ pub mod play;
 mod prims;
 pub mod read;
 pub mod recoil;
+pub mod tether;
 mod tunes;
 mod unfold;
 mod walk;

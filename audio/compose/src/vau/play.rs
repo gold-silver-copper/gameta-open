@@ -126,6 +126,10 @@ pub struct Song {
     pub hall: (f32, f32),
     /// dB of make-up into the master, and how hard it is driven (0..1).
     pub press: (f32, f32),
+    /// Coupled picking-hand tethering (`coupling`, `lock`), if enabled.
+    pub tether: Option<super::tether::Params>,
+    /// Continuous post-amp strip rides produced by `tether`.
+    pub tether_rides: Option<super::tether::StripRides>,
     pub players: Vec<Player>,
     pub music: Music,
 }
@@ -141,6 +145,8 @@ impl Default for Song {
             mode: Scale::Aeolian,
             hall: (2.2, 1.0),
             press: (0.0, 0.0),
+            tether: None,
+            tether_rides: None,
             players: Vec::new(),
             music: Music::default(),
         }
@@ -197,6 +203,13 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 let (a, b) = (ev.num(db, &there)?, ev.num(drive, &there)?);
                 ev.song.press = (a.to_f64() as f32, b.to_f64() as f32);
             }
+            Some(("tether", [coupling, lock])) => {
+                let (c, l) = (ev.num(coupling, &there)?, ev.num(lock, &there)?);
+                ev.song.tether = Some(super::tether::Params {
+                    coupling: c.to_f64(),
+                    lock: l.to_f64(),
+                });
+            }
             Some(("world", settings)) => {
                 there = super::prims::settled(ev, settings, &there, &there)?;
             }
@@ -225,6 +238,20 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             super::breathe::breathe(&mut music.events, &p.name, air, ev.song.bpm)
                 .map_err(|e| refused(call, e))?;
         }
+    }
+    if let Some(params) = ev.song.tether {
+        let mut touches = super::tether::DEFAULT_TOUCHES;
+        for p in &ev.song.players {
+            if let Some(h) = super::tether::hand_of(Some(&p.name))
+                && let Instrument::Sound(Sound::Guitar(g)) = p.instrument
+                && let Some(slot) = touches.get_mut(h)
+            {
+                *slot = f64::from(g.patch.touch);
+            }
+        }
+        let rides =
+            super::tether::perform(&mut music, params, touches).map_err(|e| refused(call, e))?;
+        ev.song.tether_rides = Some(rides);
     }
     ev.song.music = music;
     Ok(Value::Nothing)
@@ -758,6 +785,48 @@ fn rides(strip: &mut Strip, events: &[Event]) -> Result<(), Refused> {
     Ok(())
 }
 
+/// Evaluate a piecewise-linear [`Curve`] at `t`, defaulting to `fallback` if empty.
+fn sample_curve(c: &Curve, t: Q, fallback: f32) -> f32 {
+    let pts = c.points();
+    let Some(&(t0, v0)) = pts.first() else {
+        return fallback;
+    };
+    if t <= t0 {
+        return v0;
+    }
+    let idx = pts.partition_point(|&(pt, _)| pt <= t);
+    let Some(&(ta, va)) = pts.get(idx.saturating_sub(1)) else {
+        return v0;
+    };
+    let Some(&(tb, vb)) = pts.get(idx) else {
+        return va;
+    };
+    let span = (tb.to_f64() - ta.to_f64()).max(1e-9);
+    let u = ((t.to_f64() - ta.to_f64()) / span).clamp(0.0, 1.0) as f32;
+    va + u * (vb - va)
+}
+
+/// Apply continuous post-amp gain (dB) and lowpass warmth rides from `tether`.
+fn apply_tether_rides(strip: &mut Strip, pts: &[(Q, f32, f32)]) -> Result<(), Refused> {
+    if pts.iter().any(|&(_, g, _)| g.abs() > 1e-4) {
+        let mut gain = Curve::new();
+        for &(t, g, _) in pts {
+            gain.to(t, g)?;
+        }
+        strip.gain = Some(Box::new(gain));
+    }
+    if pts.iter().any(|&(_, _, d)| d > 1e-4) {
+        let mut hz = Curve::new();
+        for &(t, _, d) in pts {
+            let tether_hz = 18_000.0 * (350.0f32 / 18_000.0).powf(d);
+            let cur_hz = sample_curve(&strip.lowpass, t, 18_000.0);
+            hz.to(t, cur_hz.min(tether_hz))?;
+        }
+        strip.lowpass = hz;
+    }
+    Ok(())
+}
+
 type Parts = Vec<(&'static str, Part)>;
 
 /// Notes and strokes, through the engine's own player of the instrument.
@@ -771,6 +840,11 @@ fn played(
 ) -> Result<Parts, Refused> {
     let mut strip = p.strip()?;
     rides(&mut strip, events)?;
+    if let Some(pts) = song.tether_rides.as_ref().and_then(|r| r.for_part(&p.name))
+        && !pts.is_empty()
+    {
+        apply_tether_rides(&mut strip, pts)?;
+    }
     let mut notes = Vec::new();
     let mut hits = Vec::new();
     let mut sweeps = Vec::new();
