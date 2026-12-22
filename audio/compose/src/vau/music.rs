@@ -68,10 +68,20 @@ pub struct Event {
     pub what: What,
     /// The expression that wrote it.
     pub by: At,
+    /// A note written on the page is lit at `by` for as long as it sounds,
+    /// wherever it is moved, and not once it is gone.
+    pub light: Option<Light>,
+}
+
+/// That a note is lit on the page, and for whom it was written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Light {
+    pub who: Option<Rc<str>>,
 }
 
 /// An expression of the page heard in a music, for whoever is watching. It
 /// goes where the music goes: cropped, stretched and turned round with it.
+/// (A note's own is its event's [`Light`]: see [`Music::lights`].)
 #[derive(Clone, Debug, PartialEq)]
 pub struct Told {
     pub site: At,
@@ -139,14 +149,47 @@ impl Music {
         Ok(())
     }
 
+    /// How many times round [`Music::lasting`] plays it to last `len`.
+    pub fn rounds(&self, len: Q) -> R<i64> {
+        if self.len.0 <= Q::ZERO || len <= self.len.0 {
+            return Ok(1);
+        }
+        let n = len.over(self.len.0)?;
+        Ok(n.floor() + i64::from(n.den() != 1))
+    }
+
     /// Itself round again until it is at least `len` long (nothing stays
     /// nothing).
     pub fn lasting(&self, len: Q) -> R<Music> {
         let mut out = self.clone();
-        while self.len.0 > Q::ZERO && out.len.0 < len {
+        for _ in 1..self.rounds(len)? {
             out.then(self)?;
         }
         Ok(out)
+    }
+
+    /// The lights of the notes in it, each as long as its note sounds.
+    pub fn lights(&self) -> Vec<Told> {
+        let mut out: Vec<Told> = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for e in &self.events {
+            let Some(l) = &e.light else {
+                continue;
+            };
+            // (A chord is one light.)
+            let at = (&e.by.file, e.by.line, e.by.col, e.at, e.len, &l.who);
+            if !seen.insert(at) {
+                continue;
+            }
+            out.push(Told {
+                site: e.by.clone(),
+                at: e.at,
+                len: e.len,
+                who: l.who.clone(),
+                wrote: None,
+            });
+        }
+        out
     }
 
     /// What sounds in bars `from..to`, starting at 0; what is sounding over
