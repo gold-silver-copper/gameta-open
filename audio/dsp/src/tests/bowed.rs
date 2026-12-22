@@ -550,7 +550,7 @@ fn a_tremolo_is_the_bow_back_and_forth_for_as_long_as_the_note() {
     }
 }
 
-use super::share_above;
+fn share_above(x: &[f32], freq: f32) -> f32 { super::share_above_at(x, R, freq) }
 
 #[test]
 fn the_bow_by_the_bridge_is_brighter_and_over_the_fingerboard_duller() {

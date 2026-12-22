@@ -44,9 +44,12 @@ pub const RATE: f32 = 48_000.0;
 /// The rates the README names.
 pub const RATES: [f32; 3] = [44_100.0, 48_000.0, 96_000.0];
 
-/// Slice of `x` from `from` to `to` seconds at [`RATE`], clamped to `x.len()`.
+/// CD sample rate used by the acoustic instrument test modules (`const R`).
+pub const CD_RATE: f32 = 44_100.0;
+
+/// Slice of `x` from `from` to `to` seconds at [`CD_RATE`], clamped to `x.len()`.
 pub fn span(x: &[f32], from: f32, to: f32) -> &[f32] {
-    &x[(from * RATE) as usize..((to * RATE) as usize).min(x.len())]
+    &x[(from * CD_RATE) as usize..((to * CD_RATE) as usize).min(x.len())]
 }
 
 /// RMS level in dBFS of `span(x, from, to)`.
@@ -59,27 +62,27 @@ pub fn db_floor(x: f32) -> f32 {
     20.0 * x.max(1e-12).log10()
 }
 
-/// Share of RMS energy in `x` passing a 2nd-order high-pass at `freq` Hz (at [`RATE`]).
-pub fn share_above(x: &[f32], freq: f32) -> f32 {
+/// Share of RMS energy in `x` passing a 2nd-order high-pass at `freq` Hz (at `rate`).
+pub fn share_above_at(x: &[f32], rate: f32, freq: f32) -> f32 {
     use crate::Part as _;
-    let mut hp = crate::Biquad::highpass(RATE, freq, 0.7);
+    let mut hp = crate::Biquad::highpass(rate, freq, 0.7);
     rms(&x.iter().map(|v| hp.run(*v)).collect::<Vec<_>>()) / rms(x)
 }
 
-/// Amplitude in dBFS of harmonic `k` of `f` Hz in `x` (at [`RATE`]).
+/// Amplitude in dBFS of harmonic `k` of `f` Hz in `x` (at [`CD_RATE`]).
 pub fn harmonic_db(x: &[f32], f: f32, k: f32) -> f32 {
-    crate::measure::amp_db(tone(x, RATE, f * k))
+    crate::measure::amp_db(tone(x, CD_RATE, f * k))
 }
 
-/// Pitch error in cents of `loudest(x, RATE, near * lo, near * hi)` relative to `near`.
+/// Pitch error in cents of `loudest(x, CD_RATE, near * lo, near * hi)` relative to `near`.
 pub fn cents_within(x: &[f32], near: f32, lo: f32, hi: f32) -> f32 {
-    1200.0 * (loudest(x, RATE, near * lo, near * hi) / near).log2()
+    1200.0 * (loudest(x, CD_RATE, near * lo, near * hi) / near).log2()
 }
 
 /// Share of harmonic power in `x` above the fundamental `f` (harmonics `2..=top`, `top <= 20`).
 pub fn harmonic_bright(x: &[f32], f: f32) -> f32 {
-    let power = |k: usize| tone(x, RATE, f * k as f32).powi(2);
-    let top = ((0.45 * RATE / f) as usize).clamp(2, 20);
+    let power = |k: usize| tone(x, CD_RATE, f * k as f32).powi(2);
+    let top = ((0.45 * CD_RATE / f) as usize).clamp(2, 20);
     let all: f32 = (1..=top).map(power).sum();
     (2..=top).map(power).sum::<f32>() / all.max(1e-20)
 }

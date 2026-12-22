@@ -5,7 +5,7 @@ use super::*;
 use crate::measure::spectra;
 use crate::*;
 
-use super::share_above;
+fn share_above(x: &[f32], freq: f32) -> f32 { super::share_above_at(x, RATE, freq) }
 
 /// How much of `x` sits on the harmonics of `freq` rather than between them.
 fn on_pitch(x: &[f32], rate: f32, freq: f32) -> f32 {
