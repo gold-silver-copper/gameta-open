@@ -1,0 +1,420 @@
+//! What a song is, read off it without playing it: who plays which phrase
+//! in each section, what was done to it, whether it was heard before, and
+//! what leans on a chord it is not in. And claims about that, written in
+//! the language itself (`songs/claims.vau`).
+
+use super::eval::{Eval, Here, R, Value};
+use super::ground::{Chord, Ground};
+use super::music::What;
+use super::prims::{Prim, truth};
+use super::read::{At, Node, read};
+use crate::pattern::time::Q;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::rc::Rc;
+
+/// A note that leans on a chord it is not in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Off {
+    /// The song's bar, from 0.
+    pub at: f64,
+    pub pitch: f32,
+    pub over: Chord,
+    /// The expression that wrote it.
+    pub by: At,
+}
+
+/// What one player does in a section.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub who: String,
+    /// As the page says it.
+    pub said: String,
+    /// The phrase it is made of, and what was done to that.
+    pub phrase: Option<String>,
+    pub how: Vec<String>,
+    /// It stands on its own feet.
+    pub free: bool,
+    /// The earlier section this phrase was first heard in, and the one
+    /// where this player last had this very line.
+    pub heard: Option<usize>,
+    pub same: Option<usize>,
+    pub notes: usize,
+    pub leans: usize,
+    pub off: Vec<Off>,
+}
+
+impl Line {
+    pub fn plain(&self) -> bool {
+        self.phrase.is_some() && self.how.is_empty()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Section {
+    /// The song's bars, from 0, and as they are written.
+    pub from: i64,
+    pub to: i64,
+    pub role: String,
+    pub heat: f32,
+    pub chords: Vec<Chord>,
+    pub lines: Vec<Line>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Facts {
+    pub name: String,
+    pub sections: Vec<Section>,
+}
+
+/// Operators that leave a phrase what it is: only where, and for how long.
+const ASIDE: [&str; 6] = ["loop", "free", "low", "high", "with", "enters"];
+
+fn find<'a>(trees: &'a [Node], at: &At) -> Option<&'a Node> {
+    trees.iter().find_map(|t| {
+        if t.at == *at && t.list().is_some() {
+            return Some(t);
+        }
+        find(t.list()?, at)
+    })
+}
+
+/// The player's own line in a line of a section (`(enters 5 (lead ...))`).
+fn given<'a>(line: &'a Node, players: &BTreeSet<&str>) -> Option<&'a Node> {
+    if line.head().is_some_and(|h| players.contains(h)) {
+        return Some(line);
+    }
+    given(line.list()?.last()?, players)
+}
+
+/// The first phrase said in `n`, and the operators round it, outermost
+/// first.
+fn phrase(n: &Node, known: &BTreeSet<&str>) -> Option<(String, Vec<String>)> {
+    if let Some(w) = n.word() {
+        return known.contains(w).then(|| (w.to_owned(), Vec::new()));
+    }
+    let (p, mut how) = n.list()?.iter().find_map(|x| phrase(x, known))?;
+    if let Some(h) = n.head().filter(|h| !ASIDE.contains(h)) {
+        how.insert(0, h.to_owned());
+    }
+    Some((p, how))
+}
+
+fn free(n: &Node) -> bool {
+    n.head() == Some("free") || n.list().is_some_and(|l| l.iter().any(free))
+}
+
+/// What the song of a text is.
+pub fn facts(
+    file: &str,
+    text: &str,
+    books: impl Fn(&str) -> Option<String> + 'static,
+) -> Result<Facts, String> {
+    let song = super::as_written(file, text, books).map_err(|f| f.to_string())?;
+    let trees = read(file, text).map_err(|f| f.to_string())?;
+    let names = |head: &str| -> BTreeSet<&str> {
+        (trees.iter().filter(|t| t.head() == Some(head)))
+            .filter_map(|t| t.list()?.get(1)?.word())
+            .collect()
+    };
+    let phrases = names("phrase");
+    let players: BTreeSet<&str> = song.players.iter().map(|p| &*p.name).collect();
+    // (Where bars are cut short, a strong beat is where the cut bar has it.)
+    let keep = song.meter;
+    let written = |t: Q| -> Result<Q, String> {
+        let bar = t.over(keep).map_err(|e| e.0)?.floor();
+        let from = keep.times(bar).map_err(|e| e.0)?;
+        Q::bars(bar)
+            .plus(t.minus(from).map_err(|e| e.0)?)
+            .map_err(|e| e.0)
+    };
+    let events = &song.music.events;
+    let mut out: Vec<Section> = Vec::new();
+    for e in events {
+        let What::Section { role, heat } = &e.what else {
+            continue;
+        };
+        let end = e.at.plus(e.len).map_err(|e| e.0)?;
+        let inside = |t: Q| e.at <= t && t < end;
+        let chords: Vec<Chord> = (events.iter().filter(|x| inside(x.at)))
+            .filter_map(|x| match x.what {
+                What::Stands(chord) => Some(Chord { at: x.at, ..chord }),
+                _ => None,
+            })
+            .collect();
+        let mut lines = Vec::new();
+        let said = find(&trees, &e.by).and_then(Node::list).unwrap_or_default();
+        for own in said.iter().skip(3).filter_map(|l| given(l, &players)) {
+            let who = own.head().unwrap_or_default().to_owned();
+            let inner = own.list().and_then(|l| l.get(1..)).unwrap_or_default();
+            let made = inner.iter().find_map(|x| phrase(x, &phrases));
+            let (phrase, how) = made.map_or((None, Vec::new()), |(p, h)| (Some(p), h));
+            let said = own.to_string();
+            let before = |f: &dyn Fn(&Line) -> bool| out.iter().position(|s| s.lines.iter().any(f));
+            let same = out
+                .iter()
+                .rposition(|s| s.lines.iter().any(|l| l.said == said));
+            let mut line = Line {
+                heard: before(&|l| phrase.is_some() && l.phrase == phrase),
+                same,
+                free: inner.iter().any(free),
+                who,
+                said,
+                phrase,
+                how,
+                notes: 0,
+                leans: 0,
+                off: Vec::new(),
+            };
+            for x in events.iter().filter(|x| inside(x.at)) {
+                let What::Note { pitch, .. } = x.what else {
+                    continue;
+                };
+                if x.part.as_deref() != Some(&line.who) {
+                    continue;
+                }
+                line.notes += 1;
+                let chord = chords.iter().rev().find(|c| c.at <= x.at);
+                let Some(over) = chord else {
+                    continue;
+                };
+                if Ground::leans(written(x.at)?, x) {
+                    line.leans += 1;
+                    if !over.has(pitch) {
+                        line.off.push(Off {
+                            at: written(x.at)?.to_f64(),
+                            pitch,
+                            over: *over,
+                            by: x.by.clone(),
+                        });
+                    }
+                }
+            }
+            lines.push(line);
+        }
+        out.push(Section {
+            from: written(e.at)?.floor(),
+            to: written(end)?.floor(),
+            role: role.to_string(),
+            heat: *heat,
+            chords,
+            lines,
+        });
+    }
+    Ok(Facts {
+        name: song.name.to_string(),
+        sections: out,
+    })
+}
+
+impl fmt::Display for Facts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(f, "{}", self.name)?;
+        for s in &self.sections {
+            let chords: Vec<String> = s.chords.iter().map(ToString::to_string).collect();
+            let (from, to) = (s.from + 1, s.to);
+            writeln!(
+                f,
+                "bars {from}-{to}  {} {:.2}  {}",
+                s.role,
+                s.heat,
+                chords.join(" ")
+            )?;
+            for l in &s.lines {
+                let what = l.phrase.as_deref().unwrap_or("its own");
+                let how = if l.how.is_empty() {
+                    String::new()
+                } else {
+                    format!(" [{}]", l.how.join(" "))
+                };
+                let bar = |k: usize| self.sections.get(k).map_or(0, |s| s.from + 1);
+                let heard = match (l.same, l.heard) {
+                    (Some(k), _) => format!("as in bar {}", bar(k)),
+                    (_, Some(k)) => format!("phrase from bar {}", bar(k)),
+                    _ => "new".to_owned(),
+                };
+                let free = if l.free { ", free" } else { "" };
+                writeln!(f, "  {:<9} {what}{how}: {heard}{free}", l.who)?;
+                for o in l.off.iter().filter(|_| !l.free) {
+                    writeln!(
+                        f,
+                        "    ! bar {:.2}: {} over {}, written at {}",
+                        o.at + 1.0,
+                        super::ground::name(o.pitch as i32),
+                        o.over,
+                        o.by
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A claim about a song, and whether it holds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Claim {
+    pub said: String,
+    pub holds: bool,
+}
+
+/// What claims are made about.
+pub struct Case {
+    facts: Rc<Facts>,
+    /// The section being asked about, if one is.
+    section: Option<usize>,
+    claims: Vec<Claim>,
+}
+
+/// Whether what `claims` says holds of the song `facts` are of.
+pub fn judge(claims: &str, facts: Facts) -> Result<Vec<Claim>, String> {
+    let mut ev = Eval::new(Box::new(|_| None));
+    ev.case = Some(Case {
+        facts: Rc::new(facts),
+        section: None,
+        claims: Vec::new(),
+    });
+    let here = Here {
+        names: Rc::default(),
+        world: Rc::default(),
+    };
+    (ev.text("claims", claims, &here)).map_err(|f| f.to_string())?;
+    Ok(ev.case.take().map(|c| c.claims).unwrap_or_default())
+}
+
+/// The words claims are made in: only a judge has them.
+const WORDS: &[(&str, Prim)] = &[
+    ("claim", |ev, c, x, h| {
+        let [said, test] = x else {
+            return c.fault("(claim \"what\" test)");
+        };
+        let Value::Text(said) = ev.eval(said, h)? else {
+            return said.fault("a claim is named by a text");
+        };
+        let holds = truth(&ev.eval(test, h)?);
+        if let Some(case) = &mut ev.case {
+            let said = said.to_string();
+            case.claims.push(Claim { said, holds });
+        }
+        Ok(Value::Nothing)
+    }),
+    // The share of a kind's sections a test is true of (all, of none).
+    ("often", |ev, c, x, h| {
+        let [kind, test] = x else {
+            return c.fault("(often kind test)");
+        };
+        let (facts, outer) = case(ev, c)?;
+        let (mut yes, mut all) = (0, 0);
+        for (k, s) in facts.sections.iter().enumerate() {
+            if !is(kind, &s.role) {
+                continue;
+            }
+            ask(ev, Some(k));
+            let holds = ev.eval(test, h).map(|v| truth(&v));
+            ask(ev, outer);
+            all += 1;
+            yes += usize::from(holds?);
+        }
+        Ok(share(yes, all, 1.0))
+    }),
+    ("how-many", |ev, c, x, _| {
+        let [kind] = x else {
+            return c.fault("(how-many kind)");
+        };
+        let facts = case(ev, c)?.0;
+        Ok(whole(
+            facts.sections.iter().filter(|s| is(kind, &s.role)).count(),
+        ))
+    }),
+    ("plays", |ev, c, x, _| Ok(whole(lines(ev, c, x)?.len()))),
+    ("plain", |ev, c, x, _| {
+        let all = lines(ev, c, x)?;
+        Ok(whole(all.iter().filter(|l| l.plain()).count()))
+    }),
+    // The share of leaning notes that are not in their chord.
+    ("off", |ev, c, x, _| {
+        let all = lines(ev, c, x)?;
+        let own = || all.iter().filter(|l| !l.free);
+        let off = own().map(|l| l.off.len()).sum();
+        Ok(share(off, own().map(|l| l.leans).sum(), 0.0))
+    }),
+    // How many ways there are of saying how many phrases.
+    ("sayings", |ev, c, x, _| {
+        let all = lines(ev, c, x)?;
+        let ways: BTreeSet<_> = all.iter().map(|l| (&l.phrase, &l.how)).collect();
+        Ok(whole(ways.len()))
+    }),
+    // The most sections in a row in which one of them has the same line.
+    ("run", |ev, c, x, _| {
+        let facts = case(ev, c)?.0;
+        let mut most = 0;
+        let mut now: BTreeMap<&str, usize> = BTreeMap::new();
+        for s in &facts.sections {
+            now = (s.lines.iter())
+                .filter(|l| x.iter().any(|w| is(w, &l.who)))
+                .map(|l| (&*l.said, 1 + now.get(&*l.said).copied().unwrap_or(0)))
+                .collect();
+            most = now.values().copied().fold(most, usize::max);
+        }
+        Ok(whole(most))
+    }),
+    // The share of a kind's sections that are each unlike the others.
+    ("kinds", |ev, c, x, _| {
+        let [kind] = x else {
+            return c.fault("(kinds kind)");
+        };
+        let facts = case(ev, c)?.0;
+        let all: Vec<Vec<&str>> = (facts.sections.iter())
+            .filter(|s| is(kind, &s.role))
+            .map(|s| s.lines.iter().map(|l| &*l.said).collect())
+            .collect();
+        let unlike: BTreeSet<_> = all.iter().collect();
+        Ok(share(unlike.len(), all.len(), 1.0))
+    }),
+];
+
+pub fn named(w: &str) -> Option<Prim> {
+    WORDS.iter().find(|(n, _)| *n == w).map(|(_, p)| *p)
+}
+
+fn whole(n: usize) -> Value {
+    Value::Num(Q::bars(i64::try_from(n).unwrap_or(i64::MAX)))
+}
+
+fn share(n: usize, of: usize, none: f64) -> Value {
+    Value::Num(super::chance::fine(if of == 0 {
+        none
+    } else {
+        n as f64 / of as f64
+    }))
+}
+
+/// Whether `word` names this one, or any.
+fn is(word: &Node, name: &str) -> bool {
+    word.word().is_some_and(|w| w == name || w == "any")
+}
+
+fn case(ev: &Eval, call: &Node) -> R<(Rc<Facts>, Option<usize>)> {
+    match &ev.case {
+        Some(c) => Ok((c.facts.clone(), c.section)),
+        None => call.fault("there is no song to ask this of"),
+    }
+}
+
+fn ask(ev: &mut Eval, section: Option<usize>) {
+    if let Some(c) = &mut ev.case {
+        c.section = section;
+    }
+}
+
+/// What these players do in the section asked about, or in the song.
+fn lines(ev: &Eval, call: &Node, who: &[Node]) -> R<Vec<Line>> {
+    let (facts, section) = case(ev, call)?;
+    let here = |k: usize| section.is_none_or(|s| s == k);
+    Ok((facts.sections.iter().enumerate())
+        .filter(|(k, _)| here(*k))
+        .flat_map(|(_, s)| &s.lines)
+        .filter(|l| who.iter().any(|w| is(w, &l.who)))
+        .cloned()
+        .collect())
+}

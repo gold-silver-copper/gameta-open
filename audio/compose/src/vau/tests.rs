@@ -426,7 +426,7 @@ fn shape(page: &str) -> Vec<(String, Vec<String>)> {
                 h => h.unwrap_or("").to_owned(),
             });
             let mut who: Vec<String> = who
-                .filter(|w| !matches!(&**w, "breath" | "silence" | "out"))
+                .filter(|w| !matches!(&**w, "breath" | "silence" | "out" | "over"))
                 .collect();
             who.sort();
             (l[1].to_string(), who)
@@ -602,7 +602,7 @@ fn the_page_says_what_is_heard() {
         let text = format!(
             "(song t (bpm 120) (key d minor) (players (lead cello)) (section 4 full {body}))"
         );
-        let (song, told) = told("t", &text, books).unwrap();
+        let (song, told) = told("t", &text, books, false).unwrap();
         let mut heard: Vec<(Q, Q, u32)> = (song.music.events.iter())
             .filter(|e| matches!(e.what, What::Note { .. }) && &*e.by.file == "t")
             .map(|e| (e.at, e.len, e.by.col))
@@ -683,7 +683,7 @@ fn what_is_on_tape_is_not_lit_as_if_it_were_played() {
 (song t (bpm 120) (key d minor) (players (drums tight-kit) (lead cello))
 (section 2 quiet (lead (hold 1)))
 (section 4 full (drums (mangle 1 b))))";
-    let (_, told) = told("t", text, books).unwrap();
+    let (_, told) = told("t", text, books, false).unwrap();
     assert!(told.iter().any(|t| t.site.line == 4), "the cutting is");
     let taped: Vec<_> = (told.iter())
         .filter(|t| t.site.line == 1)
@@ -1274,7 +1274,7 @@ fn two_drummers_never_play_at_once() {
             if page.contains("(meter 7/8)") || page.contains("(meter 3/4)") {
                 continue;
             }
-            let (song, _) = told("page", &page, books::shelf).unwrap();
+            let (song, _) = told("page", &page, books::shelf, false).unwrap();
             let people: Vec<&Player> = (song.players.iter())
                 .filter(|p| p.sits_at_a_kit())
                 .collect();
@@ -1657,6 +1657,7 @@ fn songs_begin_and_end_in_ways_of_their_own() {
                     let text = x.to_string();
                     !text.starts_with("(breath")
                         && !text.starts_with("(out")
+                        && !text.starts_with("(over")
                         && !text.contains("(silence")
                 });
                 ((heat * 100.0) as i64, who.count())
@@ -2264,7 +2265,12 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
         ("dungeon synth", "lead", "theme"),
     ] {
         for n in 0..40 {
-            let all = sections(genre, n);
+            let mut all = sections(genre, n);
+            // (Thall's stands on its own feet: that is as it is, too.)
+            for l in all.iter_mut().flat_map(|s| &mut s.1) {
+                *l = l.replace("(free line)", "line");
+                *l = l.replace("(free other-line)", "other-line");
+            }
             let full: Vec<_> = all.iter().filter(|s| s.0 == "full").collect();
             let plain = format!("({who} (loop {tune}))");
             let away = format!("({who} (loop other-{tune}))");
@@ -2371,5 +2377,250 @@ fn some_songs_are_not_in_four() {
         });
         let odd = odd.count();
         assert!((least..=most).contains(&odd), "{genre}: {odd}");
+    }
+}
+
+#[test]
+fn whatever_is_done_to_a_tune_it_is_on_its_chord() {
+    use super::ground::Ground;
+    let way = "(chords (1 1) (4 1) (6 1) (5 1) (3 1) (7 1) (1 1) (6 1))";
+    let hook = "(tune (5 2) (4 1) (3 1) (6 1.5) (5 0.5) (4 2) (8 3) (7 1) (5 4) (3 1) 4 5 6 (7 3) (6 1) (1 4) (3 4))";
+    for how in [
+        "hook",
+        "(mirror hook)",
+        "(backwards hook)",
+        "(half-time hook)",
+        "(canon 1 7 hook)",
+        "(canon 3/2 -5 hook)",
+        "(dream 21 1)",
+        "(answered hook)",
+        "(after 3/2 hook)",
+        "(transpose 1 hook)",
+    ] {
+        let text = format!(
+            "(phrase way {way})\n(phrase hook {hook})
+(song t (bpm 120) (key d minor) (players (lead cello)) (section 8 full (over way) (lead (loop {how}))))"
+        );
+        let s = song("t", &text, books).unwrap();
+        // (The chords by themselves, to look the notes up in.)
+        let alone = text.replace(&format!("(lead (loop {how}))"), "(lead way)");
+        let chords = song("t", &alone, books).unwrap().music;
+        let ground = Ground::of(&chords, Q::ZERO, 2, crate::pattern::tower::Scale::Aeolian);
+        let mut leant = 0;
+        for e in &s.music.events {
+            let What::Note { pitch, .. } = e.what else {
+                continue;
+            };
+            let class = (pitch as i32).rem_euclid(12);
+            let chord = ground.at(e.at).unwrap();
+            if Ground::leans(e.at, e) {
+                leant += 1;
+                assert!(chord.tones & 1 << class != 0, "{how}: {e:?}");
+            } else {
+                assert!((ground.key | chord.tones) & 1 << class != 0, "{how}: {e:?}");
+            }
+        }
+        assert!(leant >= 5, "{how}");
+    }
+    // What stands on its own feet is let be; and without a ground nothing moves.
+    let of = |line: &str, over: &str| {
+        let text = format!(
+            "(phrase way {way})\n(song t (bpm 120) (key d minor) (players (lead cello)) (section 8 full {over} (lead {line})))"
+        );
+        notes(&song("t", &text, books).unwrap())
+    };
+    assert_eq!(
+        of("(free (loop (tune (2 4))))", "(over way)"),
+        of("(loop (tune (2 4)))", "")
+    );
+    assert_ne!(
+        of("(loop (tune (2 4)))", "(over way)"),
+        of("(loop (tune (2 4)))", "")
+    );
+    // A note can be the chord's own.
+    let roots: Vec<f32> = of("(loop (tune (^1 4)))", "(over way)")
+        .iter()
+        .map(|n| n.1)
+        .collect();
+    let written: Vec<f32> = of("(loop (roots way))", "").iter().map(|n| n.1).collect();
+    // (And stays so where the section is turned: its chords are already.)
+    let turned = "(with (shift 2) (flip 1) way)";
+    let low = of(
+        "(with (shift 2) (flip 1) (loop (tune (^1 4))))",
+        &format!("(over {turned})"),
+    );
+    let sounding = of(&format!("(loop {turned})"), "");
+    assert_eq!(low.len(), 8);
+    for (at, p, _) in low {
+        let bass = (sounding.iter().filter(|n| n.0 == at))
+            .map(|n| n.1)
+            .fold(f32::MAX, f32::min);
+        assert_eq!(
+            (p as i32).rem_euclid(12),
+            (bass as i32).rem_euclid(12),
+            "bar {at:?}"
+        );
+    }
+    let class = |v: &[f32]| {
+        v.iter()
+            .map(|p| (*p as i32).rem_euclid(12))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(class(&roots), class(&written));
+}
+
+#[test]
+fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
+    let (mut plain, mut moved) = (0, 0);
+    for n in 0..16 {
+        let page = piece("thall", n).unwrap().page;
+        // (Where bars are cut short, sections are not where they are written.)
+        if !page.contains("(meter 1)") {
+            continue;
+        }
+        let trees = read("page", &page).unwrap();
+        let tree = trees.iter().find(|t| t.head() == Some("song")).unwrap();
+        let mut bare = page.clone();
+        let mut free = Vec::new();
+        let mut from = 0i64;
+        for s in tree
+            .list()
+            .unwrap()
+            .iter()
+            .filter(|t| t.head() == Some("section"))
+        {
+            let l = s.list().unwrap();
+            let len: i64 = l[1].to_string().parse().unwrap();
+            for x in &l[4..] {
+                let text = x.to_string();
+                if x.head() == Some("over") {
+                    bare = bare.replace(&text, "");
+                } else if x.head() == Some("lead") && text.contains("(free") {
+                    free.push((from, from + len));
+                }
+            }
+            from += len;
+        }
+        assert!(!bare.contains("(over"), "{n}");
+        let of = |t: &str| {
+            let mut all = song("page", t, books::shelf).unwrap().music.events;
+            all.retain(|e| !matches!(e.what, What::Stands(_)));
+            all
+        };
+        let (a, b) = (of(&bare), of(&page));
+        assert_eq!(a.len(), b.len(), "{n}");
+        for (x, y) in a.iter().zip(&b) {
+            let here = free.iter().any(|s| (s.0..s.1).contains(&x.at.floor()));
+            if x.part.as_deref() == Some("lead") && here {
+                assert_eq!(x.what, y.what, "{n} at {:?}", x.at);
+                plain += 1;
+            } else {
+                moved += usize::from(x.what != y.what);
+            }
+        }
+    }
+    assert!(plain > 50 && moved > 50, "{plain} {moved}");
+}
+
+#[test]
+fn a_song_is_read_without_playing_it_and_planted_faults_are_found() {
+    use super::facts::{facts, judge};
+    let page = |over: &str, second: &str, meter: &str| {
+        format!(
+            "(phrase way (chords (1 1) (4 1) (6 1) (5 1)))
+(phrase hook (tune (5 2) (3 2) (4 2) (6 2) (8 2) (6 2) (5 2) (7 2)))
+(song t (bpm 120) (key d minor) {meter} (players (lead cello) (bass bassgtr))
+  (section 4 full (over way) (lead (loop hook)) (bass (loop (roots (low way)))))
+  (section 4 full {over} (lead {second}) (enters 3 (bass (loop (roots (low way)))))))"
+        )
+    };
+    let of = |t: &str| facts("t", t, books).unwrap();
+    let held = |t: &str| -> Vec<bool> {
+        (judge(super::CLAIMS, of(t)).unwrap().iter())
+            .map(|c| c.holds)
+            .collect()
+    };
+    for meter in ["", "(meter 7/8)", "(meter 3/4)"] {
+        let good = page("(over way)", "(loop (mirror hook))", meter);
+        let f = of(&good);
+        assert_eq!(f.sections.len(), 2);
+        let (a, b) = (&f.sections[0], &f.sections[1]);
+        assert_eq!((a.from, a.to, b.from, b.to), (0, 4, 4, 8));
+        assert_eq!(b.chords.len(), 4, "{meter}");
+        let (first, then) = (&a.lines[0], &b.lines[0]);
+        assert!(first.plain() && first.heard.is_none() && first.notes > 0);
+        assert_eq!(then.how, ["mirror"]);
+        assert_eq!((then.heard, then.same), (Some(0), None));
+        assert_eq!(b.lines[1].who, "bass");
+        assert_eq!(b.lines[1].same, Some(0));
+        assert!(held(&good).iter().all(|h| *h), "{meter} {f}");
+    }
+    // The chords are not the ones it says it stands on: it is seen, and
+    // where it was written.
+    let astray = page("(over (chords (2 4)))", "(loop (free hook))", "");
+    let l = of(&astray).sections[1].lines[0].clone();
+    assert!(l.free && !l.off.is_empty());
+    assert_eq!(l.off[0].by.line, 2);
+    // Nothing is ever done to the tune.
+    let dull = page("(over way)", "(loop hook)", "");
+    assert_eq!(
+        held(&dull).iter().filter(|h| !**h).count(),
+        2,
+        "{:?}",
+        held(&dull)
+    );
+    // The words of a judge are no song's.
+    assert!(song("t", "(song t (often full 1))", books).is_err());
+}
+
+#[test]
+fn what_is_known_and_what_does_nothing_is_told_from_what_is_not() {
+    use super::weigh::{known, worth};
+    let page = |g: &str, n: u64| super::page(g, n).unwrap();
+    let trap: Vec<String> = (1..=6).map(|n| page("trap", n)).collect();
+    // The same again, another of its kind, and another kind.
+    let again = known(&trap[2], &trap);
+    let kin = known(&page("trap", 30), &trap);
+    let other = known(&page("black metal", 30), &trap);
+    assert!(
+        again > 0.95 && again > kin && kin > other,
+        "{again} {kin} {other}"
+    );
+    assert!(known(&trap[0], &[]).abs() < 1e-9);
+    let text = "(phrase hook (tune (1 4) (3 4)))
+(song t (bpm 120) (key d minor) (players (lead cello))
+  (section 2 full (lead (loop (half-time hook))))
+  (section 2 full (lead (loop (transpose 0 hook))))
+  (section 2 full (lead (loop (far hook)))))";
+    let all = worth(text, |_| None).unwrap();
+    let of = |head: &str| {
+        let w = all.iter().find(|w| w.head == head).unwrap();
+        (w.notes > 0.0, w.touch > 0.0)
+    };
+    assert_eq!(of("half-time"), (true, true));
+    assert_eq!(of("transpose"), (false, false));
+    assert_eq!(of("far"), (false, true));
+}
+
+#[test]
+fn whatever_is_done_to_a_tune_is_heard_in_four_bars() {
+    use super::weigh::worth;
+    for how in [
+        "(answered hook)",
+        "(bend -12 hook)",
+        "(mirror hook)",
+        "(backwards hook)",
+        "(half-time hook)",
+        "(far hook)",
+        "(tide hook)",
+        "(canon 1 7 hook)",
+        "(pulse \"X--X--X-X--X-X--\" hook)",
+    ] {
+        let text = format!(
+            "(phrase hook (tune (5 2) (4 1) (3 1) (6 1.5) (5 0.5) (4 2) (8 3) (7 1) (5 4) (3 1) 4 5 6 (7 3) (6 1) (1 4) (3 4)))
+(song t (bpm 120) (key d minor) (players (lead cello)) (section 4 full (lead (loop {how}))))"
+        );
+        let all = worth(&text, |_| None).unwrap();
+        assert!(all[0].touch > 0.0, "{how}: {all:?}");
     }
 }

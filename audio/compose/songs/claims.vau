@@ -1,0 +1,9 @@
+; What must be true of a song here, asked of what it is and not of how it
+; sounds. A claim is a name and a test; inside `often` a test is asked of
+; each section of a kind (`any` is every kind, or every player).
+(claim "whoever leans, leans on the chord" (< (off any) 0.03))
+(claim "a quarter of the big sections say the tune plainly" (< 0.24 (often full (plain lead bow))))
+(claim "there is a second tune, or the first is changed" (< 1 (sayings lead bow)))
+(claim "nobody says one tune the same way three sections running" (< (run lead bow) 3))
+(claim "two big sections in three are unlike the others" (< 0.6 (kinds full)))
+(claim "somebody plays in every section" (= 1 (often any (plays any))))
