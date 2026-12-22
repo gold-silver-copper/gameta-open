@@ -31,6 +31,15 @@ fn run(args: &[String]) -> Result<(), String> {
             let trees = vau::read::read(file, &read(file)?).map_err(|e| e.to_string())?;
             print!("{}", vau::read::page(&trees));
         }
+        [write, genre, number, out] if write == "--write" => {
+            let number = number.parse().map_err(|e| format!("{number}: {e}"))?;
+            let piece = vau::piece(genre, number)?;
+            std::fs::write(out, piece.page).map_err(|e| e.to_string())?;
+            println!("{genre} {number}: {}", piece.name);
+            for s in piece.steps {
+                println!("  bar {:>5.1}  {}\n          -> {}", s.from + 1.0, s.said, s.wrote);
+            }
+        }
         [mix, file] if mix == "--mix" => {
             let song = vau::song(file, &read(file)?, shelf(file)).map_err(|e| e.to_string())?;
             let rate = compose::pattern::lower::RATE as f32;
@@ -77,7 +86,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 .and_then(|()| w.finish())
                 .map_err(|e| e.to_string())?;
         }
-        _ => return Err("vau SONG.vau OUT.wav | --mix SONG.vau | --page SONG.vau | --who".into()),
+        _ => return Err("vau SONG.vau OUT.wav | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --who".into()),
     }
     Ok(())
 }

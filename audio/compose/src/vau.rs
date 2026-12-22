@@ -14,11 +14,13 @@
 //! compared: an operator may look at how its operand was written.
 
 mod books;
+mod chance;
 pub mod eval;
 pub mod music;
 pub mod play;
 mod prims;
 pub mod read;
+mod tunes;
 
 use crate::pattern::score::Score;
 use eval::{Eval, Here, Names, Told, World};
@@ -49,7 +51,7 @@ fn told(
         names: Rc::new(Names::default()),
         world: Rc::new(World::default()),
     };
-    ev.text("words.vau", WORDS, &words)?;
+    ev.learn(WORDS, &words)?;
     let here = Here {
         names: Names::under(&words.names),
         ..words
@@ -70,7 +72,14 @@ pub fn score(
 }
 
 /// The genres there is a book for, as a listener reads them.
-pub const GENRES: [&str; 2] = ["breakcore", "dungeon synth"];
+pub const GENRES: [&str; 6] = [
+    "breakcore",
+    "trap",
+    "dubstep",
+    "thall",
+    "black metal",
+    "dungeon synth",
+];
 
 /// An expression of a page that sounds: from its opening character (line
 /// and column, from 1), in bars from the song's start.

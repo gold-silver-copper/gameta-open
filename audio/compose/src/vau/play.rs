@@ -5,6 +5,7 @@ use super::eval::{Eval, Here, R, Value, changed, refused};
 use super::music::{Air, Event, Music, Taken, What};
 use super::prims::{mode, tonic};
 use super::read::{At, Node};
+use crate::pattern::band::Reason;
 use crate::pattern::body::{Clock, Drummer, Stroke as Struck};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::lane::{Cue, Gesture};
@@ -127,9 +128,13 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 let (a, b) = (ev.num(db, &there)?, ev.num(drive, &there)?);
                 ev.song.press = (a.to_f64() as f32, b.to_f64() as f32);
             }
+            Some(("world", settings)) => {
+                there = super::prims::settled(ev, settings, &there, &there)?;
+            }
             Some(("players", all)) => {
-                for p in all.iter().filter(|p| p.list().is_some()) {
-                    let p = player(ev, p, &there)?;
+                for node in all.iter().filter(|p| p.list().is_some()) {
+                    let p = player(ev, node, &there)?;
+                    ev.fresh(node, &p.name)?;
                     there
                         .names
                         .set(p.name.clone(), Value::Player(p.name.clone()));
@@ -205,7 +210,13 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if word == "noise" {
         return Some((I::Noise, Kind::Colour));
     }
-    let name = word.replace('-', " ");
+    // (A name that is a number would be read as one.)
+    let word = match word {
+        "tr808" => "808",
+        "tr909" => "909",
+        _ => word,
+    };
+    let is = |name: &str| name.replace(' ', "-") == word;
     let fixed = match word {
         "cello" => Some((Sound::Cello, Kind::Lead)),
         "viola" => Some((Sound::Viola, Kind::Lead)),
@@ -215,6 +226,8 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "pipes" => Some((Sound::Pipes, Kind::Chords)),
         "pipe-pad" => Some((Sound::PipePad, Kind::Pad)),
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
+        "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
+        "growl" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
         "long-808" => Some((Sound::Tone(band::split_808(5200, 420, 80)), Kind::Bass)),
         _ => None,
     };
@@ -222,31 +235,31 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         return Some((I::Sound(s), k));
     }
     let sound = |s, k| Some((I::Sound(s), k));
-    if let Some(k) = kit::PRESETS.iter().find(|k| k.name == name) {
+    if let Some(k) = kit::PRESETS.iter().find(|k| is(k.name)) {
         return Some((I::Kit(*k), Kind::Drums));
     }
-    if let Some(g) = gabber::PRESETS.iter().find(|g| g.name == name) {
+    if let Some(g) = gabber::PRESETS.iter().find(|g| is(g.name)) {
         return Some((I::Gabber(*g), Kind::Bass));
     }
-    if let Some(b) = band::PRESETS.iter().find(|b| b.name == name) {
+    if let Some(b) = band::PRESETS.iter().find(|b| is(b.name)) {
         return sound(Sound::Tone(*b), b.kind);
     }
-    if let Some(g) = guitar::PRESETS.iter().find(|g| g.name == name) {
+    if let Some(g) = guitar::PRESETS.iter().find(|g| is(g.name)) {
         return sound(Sound::Guitar(g), g.kind);
     }
-    if let Some(p) = pad::PRESETS.iter().find(|p| p.name == name) {
+    if let Some(p) = pad::PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Cloud(p), Kind::Pad);
     }
-    if let Some(p) = sung::PRESETS.iter().find(|p| p.name == name) {
+    if let Some(p) = sung::PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Choir(p), p.kind());
     }
-    if let Some(p) = struck::STRUCK_PRESETS.iter().find(|p| p.name == name) {
+    if let Some(p) = struck::STRUCK_PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Bars(p), Kind::Colour);
     }
-    if let Some(p) = struck::LUTE_PRESETS.iter().find(|p| p.name == name) {
+    if let Some(p) = struck::LUTE_PRESETS.iter().find(|p| is(p.name)) {
         return sound(Sound::Lute(*p), Kind::Colour);
     }
-    let p = blown::WOOD_PRESETS.iter().find(|p| p.name == name)?;
+    let p = blown::WOOD_PRESETS.iter().find(|p| is(p.name))?;
     sound(Sound::Wood(*p), Kind::Lead)
 }
 
@@ -280,10 +293,13 @@ pub fn instruments() -> Vec<String> {
         "tonewheels",
         "long-808",
         "noise",
+        "wobble",
+        "growl",
     ];
     let mut all: Vec<String> = fixed.map(str::to_owned).to_vec();
     let mut add = |names: Vec<&str>| all.extend(names.iter().map(|n| n.replace(' ', "-")));
-    add(kit::PRESETS.iter().map(|p| p.name).collect());
+    add(kit::PRESETS.iter().map(|p| p.name).filter(|n| n.parse::<u32>().is_err()).collect());
+    add(vec!["tr808", "tr909"]);
     add(gabber::PRESETS.iter().map(|p| p.name).collect());
     add(band::PRESETS.iter().map(|p| p.name).collect());
     add(guitar::PRESETS.iter().map(|p| p.name).collect());
@@ -365,6 +381,9 @@ pub fn score(song: &Song) -> Result<(Score, Vec<String>), Refused> {
 }
 
 fn plan(song: &Song) -> Result<Plan, Refused> {
+    let pitched = [Kind::Bass, Kind::Chords, Kind::Lead, Kind::Pad, Kind::Colour]
+        .into_iter()
+        .fold(RoleMask::NONE, RoleMask::with);
     let mut sections = Vec::new();
     let mut names = BTreeMap::new();
     let mut at = Q::ZERO;
@@ -390,7 +409,8 @@ fn plan(song: &Song) -> Result<Plan, Refused> {
             },
             span: Span::new(e.at, at)?,
             energy: *heat,
-            active: RoleMask::ALL,
+            // (Drums in a gap would be taken for its one snare throw.)
+            active: if &**role == "still" { pitched } else { RoleMask::ALL },
         });
     }
     if at != song.music.len.0 {
@@ -584,13 +604,15 @@ fn played(
                     },
                 },
             }),
-            What::Hit { drum, vel, .. } => hits.push(Placed {
+            What::Hit {
+                drum, vel, tune, ..
+            } => hits.push(Placed {
                 at: e.at,
                 len: e.len,
                 v: Hit {
                     drum: *drum,
                     vel: Vel::new(f64::from(*vel))?,
-                    tune: 0.0,
+                    tune: *tune,
                     roll: None,
                 },
             }),
@@ -678,10 +700,17 @@ fn played(
         } else {
             lasting(&format!("{name} {}", i + out.len() + 1))
         };
-        let (made, reports) = band.perform(&Arrangement {
-            plan: plan.clone(),
-            tracks: vec![Track::new(name, music)],
-        })?;
+        let mut music = music;
+        let (made, reports) = loop {
+            let (made, reports) = band.perform(&Arrangement {
+                plan: plan.clone(),
+                tracks: vec![Track::new(name, music.clone())],
+            })?;
+            // (A note out of reach is played where the player can.)
+            if !reports.iter().any(|r| fold(&mut music, &r.missed)) {
+                break (made, reports);
+            }
+        };
         for r in &reports {
             if !r.missed.is_empty() {
                 let why = r.missed.first().map(|m| m.1);
@@ -704,6 +733,30 @@ fn played(
         }
     }
     Ok(out)
+}
+
+/// Moves the notes a player could not reach an octave towards the rest;
+/// whether any was moved (none is moved more than twice).
+fn fold(music: &mut Line, missed: &[(usize, Reason)]) -> bool {
+    let Line::Notes(_, voices) = music else {
+        return false;
+    };
+    let mut pitches: Vec<f32> = voices.iter().flatten().map(|n| n.v.pitch).collect();
+    pitches.sort_by(f32::total_cmp);
+    let middle = pitches.get(pitches.len() / 2).copied().unwrap_or(60.0);
+    let mut moved = false;
+    for (i, why) in missed {
+        if *why != Reason::Compass {
+            continue;
+        }
+        if let Some(n) = voices.iter_mut().flatten().nth(*i)
+            && (n.v.pitch - middle).abs() >= 7.0
+        {
+            n.v.pitch += 12.0 * (middle - n.v.pitch).signum();
+            moved = true;
+        }
+    }
+    moved
 }
 
 /// A gabber kick's notes: it has no player of its own in the band.

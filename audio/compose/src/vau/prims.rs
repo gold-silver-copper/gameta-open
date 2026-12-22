@@ -1,6 +1,7 @@
 //! The operators that cannot be written in the language itself. Each gets
 //! its operands unplayed, as the language's own operators may.
 
+use super::chance;
 use super::eval::{Eval, Here, Names, Op, Param, R, SETTINGS, Value, changed, later, refused};
 use super::music::{Event, Length, Music, Taken, What};
 use super::read::{Form, Node};
@@ -24,6 +25,33 @@ const PRIMS: &[(&str, Prim)] = &[
     ("if", choose),
     ("for", each),
     ("use", book),
+    ("step", step),
+    ("become", becomes),
+    ("each", drafted),
+    // Chance, and the mathematics of wandering.
+    ("dice", |ev, c, x, _| {
+        none(c, x)?;
+        Ok(number(chance::fine(ev.draw())))
+    }),
+    ("between", between),
+    ("pick", pick),
+    ("golden", |ev, c, x, h| {
+        Ok(number(chance::fine(chance::golden(one(ev, c, x, h)?.to_f64()))))
+    }),
+    ("drift", |ev, c, x, h| {
+        let x = one(ev, c, x, h)?.to_f64();
+        Ok(number(chance::fine(chance::drift(ev.song.seed, x))))
+    }),
+    ("orbit", |ev, c, x, h| match x {
+        [r, k] => {
+            let (r, k) = (ev.num(r, h)?.to_f64(), ev.whole(k, h)?);
+            let k = u32::try_from(k.max(0)).unwrap_or(0);
+            Ok(number(chance::fine(chance::orbit(ev.song.seed, r, k))))
+        }
+        _ => c.fault("(orbit r k)"),
+    }),
+    ("euclid", euclid),
+    ("invent", invent),
     // Expressions, taken apart unplayed.
     ("source", source),
     ("head", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(..1))),
@@ -42,6 +70,10 @@ const PRIMS: &[(&str, Prim)] = &[
     ("mod", |ev, c, x, h| {
         fold(ev, c, x, h, |a, b| a.minus(b.times(a.over(b)?.floor())?))
     }),
+    ("floor", |ev, c, x, h| {
+        Ok(number(Q::bars(one(ev, c, x, h)?.floor())))
+    }),
+    ("join", join),
     ("=", |ev, c, x, h| test(ev, c, x, h, |a, b| a == b)),
     ("<", |ev, c, x, h| test(ev, c, x, h, |a, b| a < b)),
     // Music.
@@ -59,6 +91,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("par", |ev, _, x, h| music(ev.together(x, h)?)),
     ("hold", hold),
     ("loop", looped),
+    ("share", share),
     ("at", at),
     ("last", last),
     ("every", every),
@@ -87,6 +120,7 @@ const PRIMS: &[(&str, Prim)] = &[
         music(m.pitched(|p| 2.0 * axis - p))
     }),
     ("pulse", pulse),
+    ("bend", bend),
     ("roots", roots),
     ("arp", arp),
     ("chop", chop),
@@ -123,13 +157,14 @@ fn one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Q> {
 // ---- The language ------------------------------------------------------
 
 /// `(op name (played 'unplayed ...rest) here body...)`
-fn op(_: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+fn op(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [name, params, place, body @ ..] = x else {
         return call.fault("(op name (operands) here body...)");
     };
     let (Some(name), Some(params), Some(place)) = (name.word(), params.list(), place.word()) else {
         return call.fault("(op name (operands) here body...)");
     };
+    ev.fresh(call, name)?;
     let mut rest = false;
     let mut all = Vec::new();
     for p in params {
@@ -168,13 +203,14 @@ fn op(_: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// `(phrase name music...)`: played anew wherever its name is said.
-fn phrase(_: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+fn phrase(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [name, body @ ..] = x else {
         return call.fault("(phrase name music...)");
     };
     let (Some(name), false) = (name.word(), body.is_empty()) else {
         return call.fault("(phrase name music...)");
     };
+    ev.fresh(call, name)?;
     let node = match body {
         [only] => only.clone(),
         _ => {
@@ -239,16 +275,213 @@ fn played(ev: &mut Eval, v: Value, there: &Here) -> R<Value> {
     }
 }
 
-fn quote(_: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
+/// `'(seq a ,b ,@more)`: the expression, `,x` in it filled in with what x
+/// comes to, `,@x` with all of a list's.
+fn quote(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     match x {
-        [n] => Ok(Value::Code(n.clone())),
+        [n] => Ok(Value::Code(filled(ev, n, here)?)),
         _ => call.fault("' takes one expression"),
+    }
+}
+
+fn filled(ev: &mut Eval, n: &Node, here: &Here) -> R<Node> {
+    let Some(items) = n.list() else {
+        return Ok(n.clone());
+    };
+    if let ("unquote", [_, x]) = (n.head().unwrap_or(""), items) {
+        let v = ev.eval(x, here)?;
+        return written(x, v);
+    }
+    let mut out = Vec::new();
+    for i in items {
+        if let ("splice", Some([_, x])) = (i.head().unwrap_or(""), i.list()) {
+            match ev.eval(x, here)? {
+                Value::List(l) => {
+                    for v in l.iter() {
+                        out.push(written(x, v.clone())?);
+                    }
+                }
+                // (What a written list has after its own word.)
+                Value::Code(c) if c.list().is_some() => {
+                    out.extend(c.list().unwrap_or_default().iter().skip(1).cloned());
+                }
+                other => return x.fault(format!("{x} is {}, not a list", other.kind())),
+            }
+        } else {
+            out.push(filled(ev, i, here)?);
+        }
+    }
+    Ok(Node {
+        at: n.at.clone(),
+        form: Form::List(out.into()),
+    })
+}
+
+/// A value as it would be written.
+fn written(at: &Node, v: Value) -> R<Node> {
+    let form = match v {
+        Value::Code(n) => return Ok(n),
+        Value::Num(q) => Form::Num(q, chance::spelt(q).into()),
+        Value::Text(t) => Form::Text(t),
+        Value::Player(p) => Form::Word(p),
+        other => {
+            return at.fault(format!("{} cannot be written down", other.kind()));
+        }
+    };
+    Ok(Node {
+        at: at.at.clone(),
+        form,
+    })
+}
+
+/// `(step code place)`: what an operator has just written, played there,
+/// and the page told.
+fn step(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [code, there] = x else {
+        return call.fault("(step code place)");
+    };
+    let there = place(ev, there, here)?;
+    let Value::Code(code) = ev.eval(code, here)? else {
+        return code.fault("a step is to an expression");
+    };
+    let said = ev.said.last().cloned().unwrap_or_default();
+    let at = ev.told.len();
+    ev.said.push(code.to_string());
+    let v = ev.eval(&code, &there);
+    ev.said.pop();
+    let v = v?;
+    if let Value::Music(m) = &v {
+        let inner = ev.told.split_off(at.min(ev.told.len()));
+        ev.wrote(said, code.to_string(), there.world.now, m.len.0, &there);
+        ev.told.extend(inner);
+    }
+    Ok(v)
+}
+
+/// `(become code)`: next time round, the loop plays that instead.
+fn becomes(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [code] = x else {
+        return call.fault("(become code)");
+    };
+    match ev.eval(code, here)? {
+        Value::Code(n) => {
+            ev.became = Some(n);
+            Ok(Value::Nothing)
+        }
+        other => code.fault(format!("a loop cannot become {}", other.kind())),
+    }
+}
+
+/// `(each k 4 '(far ,k))`: that written with k at 1, 2, 3, 4: a list.
+fn drafted(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [name, n, what] = x else {
+        return call.fault("(each name count code)");
+    };
+    let Some(name) = name.word() else {
+        return name.fault(format!("{name} is not a name"));
+    };
+    let mut out = Vec::new();
+    for k in 1..=ev.whole(n, here)? {
+        let names = Names::under(&here.names);
+        names.set(name.into(), Value::Num(Q::bars(k)));
+        let there = Here {
+            names,
+            world: here.world.clone(),
+        };
+        out.push(ev.eval(what, &there)?);
+    }
+    Ok(Value::List(Rc::new(out)))
+}
+
+/// `(join 'drowned 'signal)`: `drowned-signal`.
+fn join(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let mut all = Vec::new();
+    for n in x {
+        match ev.eval(n, here)? {
+            Value::Code(c) => all.push(c.to_string()),
+            other => return n.fault(format!("{n} is {}, not a word", other.kind())),
+        }
+    }
+    Ok(Value::Code(Node {
+        at: call.at.clone(),
+        form: Form::Word(all.join("-").into()),
+    }))
+}
+
+// ---- Chance ------------------------------------------------------------
+
+fn number(q: Q) -> Value {
+    Value::Num(q)
+}
+
+fn none(call: &Node, x: &[Node]) -> R<()> {
+    if x.is_empty() {
+        Ok(())
+    } else {
+        call.fault("this takes nothing")
+    }
+}
+
+/// `(between 3 7)`: a whole number, either end among them.
+fn between(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [a, b] = x else {
+        return call.fault("(between least most)");
+    };
+    let (a, b) = (ev.whole(a, here)?, ev.whole(b, here)?);
+    let n = (b - a + 1).max(1);
+    Ok(number(Q::bars(a + (ev.draw() * n as f64) as i64)))
+}
+
+/// `(pick a b c)`: one of them; only that one is looked at.
+fn pick(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let k = (ev.draw() * x.len() as f64) as usize;
+    match x.get(k) {
+        Some(n) => ev.eval(n, here),
+        None => call.fault("a pick of nothing"),
+    }
+}
+
+/// `(euclid 5 16 2)`: 5 strokes over 16 steps as evenly as they go, turned
+/// by 2, as a pattern.
+fn euclid(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let (k, n, turn) = match x {
+        [k, n] => (ev.whole(k, here)?, ev.whole(n, here)?, 0),
+        [k, n, t] => (ev.whole(k, here)?, ev.whole(n, here)?, ev.whole(t, here)?),
+        _ => return call.fault("(euclid strokes steps turn)"),
+    };
+    Ok(Value::Text(chance::euclid(k, n, turn).into()))
+}
+
+/// `(invent '(chords ...))`: a tune over those chords, written down: a cell
+/// of two bars, said, said again on the next chords, broken off, and
+/// brought home.
+fn invent(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [c] = x else {
+        return call.fault("(invent chords)");
+    };
+    let Value::Code(c) = ev.eval(c, here)? else {
+        return c.fault("a tune is invented over written chords");
+    };
+    let mut roots = Vec::new();
+    for ch in c.list().unwrap_or_default().iter().skip(1) {
+        let Some([d, n, ..]) = ch.list() else {
+            return ch.fault("a chord is (degree bars)");
+        };
+        for _ in 0..ev.num(n, here)?.floor().max(1) {
+            roots.push(ev.whole(d, here)?);
+        }
+    }
+    let text = super::tunes::invent(&roots, &mut || ev.draw());
+    let node = super::read::read(&call.at.file, &text)?;
+    match node.into_iter().next() {
+        Some(n) => Ok(Value::Code(n)),
+        None => call.fault("no tune"),
     }
 }
 
 /// `there` with the settings `x` made (each `(name value)`, its value
 /// worked out `here`).
-fn settled(ev: &mut Eval, x: &[Node], here: &Here, there: &Here) -> R<Here> {
+pub fn settled(ev: &mut Eval, x: &[Node], here: &Here, there: &Here) -> R<Here> {
     let mut out = there.clone();
     for s in x {
         let Some([name, v]) = s.list() else {
@@ -286,13 +519,16 @@ fn settled(ev: &mut Eval, x: &[Node], here: &Here, there: &Here) -> R<Here> {
                 let n = ev.num(v, here)?;
                 changed(&out, |w| w.now = n)
             }
-            "heat" | "loud" | "room" | "echo" | "dark" => {
+            "heat" | "loud" | "room" | "echo" | "dark" | "loose" | "varied" | "moving" => {
                 let n = ev.num(v, here)?.to_f64();
                 changed(&out, |w| match name_ {
                     "heat" => w.heat = n.clamp(0.0, 1.0),
                     "loud" => w.loud = n,
                     "room" => w.room = n,
                     "echo" => w.echo = n,
+                    "loose" => w.loose = n.clamp(0.0, 1.0),
+                    "varied" => w.varied = n.clamp(0.0, 1.0),
+                    "moving" => w.moving = n.clamp(0.0, 1.0),
                     _ => w.dark = n,
                 })
             }
@@ -347,6 +583,9 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         Some("room") => fine(w.room)?,
         Some("echo") => fine(w.echo)?,
         Some("dark") => fine(w.dark)?,
+        Some("loose") => fine(w.loose)?,
+        Some("varied") => fine(w.varied)?,
+        Some("moving") => fine(w.moving)?,
         _ => return name.fault(format!("no setting `{name}` to read")),
     }))
 }
@@ -453,8 +692,12 @@ fn part_of(
     let Some((word, operands)) = c.list().and_then(<[Node]>::split_first) else {
         return call.fault("an empty list has no parts");
     };
+    let kept = which(operands).unwrap_or_default();
+    if kept.is_empty() {
+        return call.fault(format!("that would leave nothing of {c}"));
+    }
     let mut out = vec![word.clone()];
-    out.extend(which(operands).unwrap_or_default().iter().cloned());
+    out.extend(kept.iter().cloned());
     Ok(Value::Code(Node {
         at: c.at.clone(),
         form: Form::List(out.into()),
@@ -662,6 +905,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 _ => return m.fault(format!("a note is not `{m}`")),
             }
         }
+        ev.sounds(n, out.len.0, len, here);
         for pitch in pitches(what, here)? {
             out.events.push(Event {
                 at: out.len.0,
@@ -693,6 +937,7 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
             return n.fault("a chord is (degree bars)");
         };
         let (d, len) = (ev.whole(degree, here)?, ev.num(len, here)?);
+        ev.sounds(n, out.len.0, len, here);
         let root = here.world.degree(d);
         let third = here.world.degree(d + 2);
         let mut all = vec![root, third, here.world.degree(d + 4)];
@@ -728,7 +973,7 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
 }
 
 /// `(grid (kick "X--- x---") (hats "x-x-"))`: a sixteenth a letter, `X` hard,
-/// `x`, `o` lighter, `,` a ghost; `|` and spaces say nothing. As long as its
+/// `x`, `o` lighter, `,` a ghost, `3` a roll of three; `|` and spaces say nothing. As long as its
 /// longest line, the others round and round. A cool drummer leaves the
 /// ghosts out.
 fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
@@ -762,19 +1007,37 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 'o' => 0.55,
                 ',' if here.world.heat > 0.35 => 0.3,
                 ',' | '-' => continue,
+                // (A digit: so many strokes in the time of one.)
+                '2'..='8' => 0.6,
                 _ => return node.fault(format!("a grid has no `{c}`")),
             };
-            out.events.push(Event {
-                at: Q::sixteenths(i as i64),
-                len: Q::sixteenths(1),
-                part: None,
-                what: What::Hit {
-                    drum,
-                    vel: here.world.vel(vel),
-                    air: here.world.air(),
-                },
-                by: node.at.clone(),
-            });
+            let at = Q::sixteenths(i as i64);
+            let w = &here.world;
+            let own = |k: u64| {
+                let place = (w.now.to_f64() * 16.0) as u64 + i as u64;
+                chance::dice(ev.song.seed ^ (drum as u64) << 40, place << 3 | k)
+            };
+            // (Never two strokes alike: how hard, and where on the head.)
+            let hand = 1.0 - 0.4 * w.varied * own(1);
+            let strokes = c.to_digit(10).map_or(1, i64::from);
+            let one = Q::sixteenths(1).over(Q::bars(strokes)).map_err(|e| refused(node, e))?;
+            for k in 0..strokes {
+                let into = one.times(k).and_then(|t| at.plus(t)?.plus(behind(w.loose, own(2))));
+                // (A roll swells into what it runs to.)
+                let swell = (k + 1) as f64 / strokes as f64;
+                out.events.push(Event {
+                    at: into.map_err(|e| refused(node, e))?,
+                    len: one,
+                    part: None,
+                    what: What::Hit {
+                        drum,
+                        vel: w.vel(vel * hand * (0.7 + 0.3 * swell)),
+                        tune: (2.4 * w.varied * (own(3) - 0.5)) as f32,
+                        air: w.air(),
+                    },
+                    by: node.at.clone(),
+                });
+            }
         }
     }
     music(out)
@@ -797,6 +1060,12 @@ fn drum_named(w: &str) -> Option<Drum> {
         "timpani" => Drum::Timpani,
         _ => return None,
     })
+}
+
+/// How far behind its place something falls (bars): a 48th at the most.
+fn behind(loose: f64, x: f64) -> Q {
+    let n = Q::bars((loose * x * 128.0).round() as i64);
+    n.over(Q::bars(6144)).unwrap_or(Q::ZERO)
 }
 
 /// `(silence beats)`: everyone stops, tails and all.
@@ -865,6 +1134,8 @@ fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let full = here.world.bars;
     let mut all = Music::default();
     let mut pass = 0;
+    let mut now: Vec<Node> = x.to_vec();
+    let outer = ev.became.take();
     while all.len.0 < full {
         let from = all.len.0;
         let left = full.minus(from).map_err(|e| refused(call, e))?;
@@ -872,14 +1143,40 @@ fn looped(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             w.pass = pass;
             w.bars = left;
         });
-        let m = ev.in_turn(x, &there)?;
+        let m = ev.in_turn(&now, &there)?;
         if m.len.0 <= Q::ZERO {
             return call.fault("a loop of nothing never fills the bars");
         }
         all.then(&m).map_err(|e| refused(call, e))?;
         pass += 1;
+        if let Some(next) = ev.became.take() {
+            if all.len.0 < full {
+                let said: Vec<String> = now.iter().map(Node::to_string).collect();
+                let at = later(call, here, all.len.0)?.world.now;
+                ev.wrote(said.join(" "), next.to_string(), at, m.len.0, here);
+            }
+            now = vec![next];
+        }
     }
+    ev.became = outer;
     music(all.slice(Q::ZERO, full).map_err(|e| refused(call, e))?)
+}
+
+/// `(share a b c d)`: the bars there are, shared out evenly.
+fn share(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let n = Q::bars(x.len().max(1) as i64);
+    let each = here.world.bars.over(n).map_err(|e| refused(call, e))?;
+    let mut all = Music::default();
+    for (k, node) in x.iter().enumerate() {
+        let from = all.len.0;
+        let there = changed(&later(call, here, from)?, |w| {
+            (w.bars, w.pass) = (each, k as i64);
+        });
+        let m = ev.music(node, &there)?;
+        let m = m.slice(Q::ZERO, each).map_err(|e| refused(call, e))?;
+        all.then(&m).map_err(|e| refused(call, e))?;
+    }
+    music(all)
 }
 
 /// What `x` plays from `from` bars in, over whatever else is going on.
@@ -1033,6 +1330,25 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
     }
     music(out)
+}
+
+/// `(bend -12 music)`: its last note (or chord) moves so far as it ends.
+fn bend(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [by, x @ ..] = x else {
+        return call.fault("(bend semitones music)");
+    };
+    let by = ev.num(by, here)?.to_f64() as f32;
+    let mut m = ev.in_turn(x, here)?;
+    let last = (m.events.iter())
+        .filter(|e| matches!(e.what, What::Note { .. }))
+        .map(|e| e.at)
+        .max();
+    for e in m.events.iter_mut().filter(|e| Some(e.at) == last) {
+        if let What::Note { bend, .. } = &mut e.what {
+            *bend = by;
+        }
+    }
+    music(m)
 }
 
 /// `(roots music)`: the lowest note of each chord.
@@ -1229,6 +1545,18 @@ fn mangle(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             }
         })
         .collect();
+    // (Written out as the chop it is, four bars at a time.)
+    let mut done = 0;
+    while done < words.len() {
+        let to_next = 4 - (from + done as i64).rem_euclid(4) as usize;
+        let four = words.iter().skip(done).take(to_next);
+        let text: Vec<&str> = four.map(String::as_str).collect();
+        let at = here.world.now.plus(Q::bars(done as i64));
+        let at = at.map_err(|e| refused(call, e))?;
+        let wrote = format!("(chop {what} \"{}\")", text.join("|"));
+        ev.wrote(call.to_string(), wrote, at, Q::bars(text.len() as i64), here);
+        done += text.len();
+    }
     tape_bars(call, &take, &words, here)
 }
 
@@ -1252,7 +1580,27 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         (w.bars, w.pass) = (len, 0);
         w.heat = heat;
     });
+    // (`(section 16 full 0.8 ...)`: as hot as it says.)
+    let (there, lines, heat) = match lines {
+        [Node {
+            form: Form::Num(q, _),
+            ..
+        }, rest @ ..] => {
+            let heat = q.to_f64().clamp(0.0, 1.0);
+            (changed(&there, |w| w.heat = heat), rest, heat)
+        }
+        _ => (there, lines, heat),
+    };
+    let before = ev.told.len();
     let mut all = ev.together(lines, &there)?;
+    // (What runs past the section is cut with it.)
+    let end = here.world.now.plus(len).map_err(|e| refused(call, e))?;
+    let mut inside = ev.told.split_off(before);
+    inside.retain(|t| t.from < end);
+    for t in &mut inside {
+        t.len = t.len.min(end.minus(t.from).map_err(|e| refused(call, e))?);
+    }
+    ev.told.extend(inside);
     all = all.slice(Q::ZERO, len).map_err(|e| refused(call, e))?;
     all.events.insert(
         0,

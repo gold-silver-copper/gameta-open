@@ -1,0 +1,75 @@
+; The book of trap: (write) writes a song.
+(op a-name () here
+  (join (pick 'cold 'night 'chrome 'velvet 'ghost 'lowlight 'black 'silent 'wet 'north)
+        (pick 'concrete 'choir 'signal 'money 'window 'station 'mirror 'water 'flowers 'hours)))
+(op a-way () here
+  (pick '(chords (1 2) (6 2) (1 2) (5 2))
+        '(chords (1 4) (6 2) (7 2))
+        '(chords (1 2) (2 2) (1 2) (7 2))
+        '(chords (6 2) (5 2) (1 2) (3 2))))
+(op some-hats () here
+  (pick "x-x-x-x-x-x-x-2-|x-x-3-x-x-x-x-x-|x-x-x-x-x-2-x-x-|x-x-4-4-6---x-x-"
+        "x--x--x-x--x--2-|x--x--x-x-3-x---|x--x--x-x--x--x-|x--x--x-4-6-8---"
+        "xoxxxoxxxoxxxo3o|xoxxxoxx4-xxxoxo|xoxxxoxxxo2xxoxo|xoxx3-xx6-4-3-2-"
+        "x-x-2-x-x-x-x-3-|x-x-x-x-2-x-x-x-|x-x-3-x-x-x-x-x-|x-2-x-4-x-6-8---"))
+; Where the 808 and its kick fall: long notes, holes, a slide home.
+(op a-low () here
+  (pick '(seq (pulse "X----------x--x-|X---------------" (roots (low (low (low (take 2 way)))))) (bend -5 (pulse "X-------x-------|X---------x-----" (roots (low (low (low (take 2 way))))))))
+        '(seq (pulse "X-----x---------|....x-----------" (roots (low (low (low (take 2 way)))))) (bend 7 (pulse "X--x--x---------|X-----------x---" (roots (low (low (low (take 2 way))))))))
+        '(seq (bend -12 (pulse "X-------------x-|X---------------" (roots (low (low (low (take 2 way))))))) (pulse "X--x--x---x-----|X-------..x---x-" (roots (low (low (low (take 2 way)))))))))
+(op a-band () here
+  (pick
+    '(band (lead grand (level 5) (room -9) (echo -16)) (held dark-choir (level -4) (room -7)) (other cello (level -3) (pan 0.25) (room -9)))
+    '(band (lead flute (level 3) (room -9) (echo -15)) (held air-pads (level -1) (room -8)) (other epiano (level -3) (pan -0.25) (room -10)))
+    '(band (lead music-box (level 2) (room -7) (echo -14)) (held choir (level -4) (room -7)) (other violin (level -3) (pan 0.25) (room -9)))
+    '(band (lead vibes (level 5) (room -8) (echo -15)) (held dark-pads (level -1) (room -8)) (other choir (level -4) (pan -0.2) (room -8)))
+    '(band (lead cello (level 4) (room -9) (echo -17)) (held monks (level -4) (room -6)) (other grand (level -2) (pan 0.25) (room -10)))))
+(op a-second () here
+  (pick
+    '(vary verse (lead (loop (answered (take 4 hook)))) (other (loop (arp 1/2 way))) (at 5 (low808 (loop (half-time line)))))
+    '(vary verse (lead (loop (wander 1 (take 4 hook)))) (hats (loop (grid (hats "x---x---x---x---|x---x-2-x---3---")))) (at 5 (silence 2)))
+    '(vary verse (no hats) (tape (mangle 0.8 amen)) (other (loop hook)) (lead (loop (high (far hook)))))))
+(op a-turn () here
+  (pick
+    '(these (section 4 quiet (lead (far hook)) (held (low way)) (breath 2)))
+    '(these (section 8 quiet (other (loop hook)) (tape (far (build 4 (mangle 0.7 amen)))) (breath 2)))
+    '(these (section 4 rise (snare (build 4 (loop (grid (snare "x-x-x-x-x-x-4-6-"))))) (lead (canon 1/2 12 (take 4 hook))) (breath 1)))))
+(op write () here
+  (let way (a-way))
+  (let bpm (between 128 150))
+  '(page
+    (phrase way ,way)
+    (phrase hook ,(invent way))
+    (phrase line ,(a-low))
+    (phrase amen (grid (kick "X-x-------xx----") (snare "----X--,-,--X--,") (hats "x-x-x-x-x-x-x-x-")))
+    (phrase verse
+      (section 16 full 0.8
+        (low808 (loop line))
+        (clap (loop (grid (clap "--------X-------") (snare "--------o-------"))))
+        (hats (loop (grid (hats ,(some-hats)))))
+        (lead (loop hook))
+        (held (loop (low way)))
+        (at 8.5 (silence 2))
+        (at 9 (other (loop (canon 1/2 12 (take 4 hook)))))
+        (breath 1)))
+    (song ,(a-name)
+      (bpm ,bpm)
+      (key ,(pick 'e 'f 'd 'eb 'g 'c) ,(pick 'minor 'phrygian 'harmonic 'minor))
+      (seed ,(between 1 9999))
+      (hall ,(pick 2.6 3.4 4.2) 1.2)
+      (press 3 0.35)
+      (world (varied 0.25) (loose 0.15) (moving 0.4))
+      (players
+        (low808 ,(pick 'long-808 '808-bass) (level 7))
+        (clap tr808 (level 3) (room -14))
+        (snare tr808 (level 0) (room -12))
+        (hats tr808 (level 6) (pan 0.15) (room -24))
+        (tape ,(pick 'tight-kit 'kit) (level 1) (room -13) (tape ,(floor (* bpm 0.8)) 0.8))
+        ,@(a-band))
+      (section 4 open (lead (far hook)) (held (far (low way))) (breath 1))
+      verse
+      ,@(a-turn)
+      ,(a-second)
+      ,@(a-turn)
+      (vary verse (other (loop (high (arp 1/2 way)))) (at 9 (tape (mangle 0.6 amen))))
+      (section 4 close (lead (far hook)) (held (far (low way)))))))

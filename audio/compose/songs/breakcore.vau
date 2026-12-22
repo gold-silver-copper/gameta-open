@@ -1,0 +1,115 @@
+; The book of breakcore: (write) writes a song.
+(op a-name () here
+  (join (pick 'drowned 'salt 'iron 'hollow 'black 'broken 'velvet 'burnt 'winter 'red)
+        (pick 'signal 'cathedral 'teeth 'harbour 'mercy 'engine 'garden 'halo 'ribs 'letter)))
+; Eight bars of harmony.
+(op a-way () here
+  (pick '(chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (5 1))
+        '(chords (1 2) (6 2) (4 2) (5 2))
+        '(chords (1 1) (1 1) (6 1) (6 1) (4 1) (4 1) (7 1) (5 1))
+        '(chords (6 1) (7 1) (1 2) (6 1) (7 1) (3 1) (1 1))
+        '(chords (1 2) (2 1) (7 1) (1 2) (4 1) (2 1))))
+; Two bars a drummer would know.
+(op a-break () here
+  (pick
+    '(grid (kick "X-X-------xx----|X-X-------X-----") (snare "----X--,-,--X--,|----X--,-,---,X-") (ride "x-x-x-x-x-x-x-x-"))
+    '(grid (kick "X--X------x-X---|X--X--x---X-----") (snare "----X--,-X,---X-|----X--,-,--X-,X") (hats "x-x-x-x-x-x-x-x-"))
+    '(grid (kick "X-----x---X--X--|X-X-------X---x-") (snare "----X--,-,--X-,-|--,-X--X-,--X--X") (ride "X---x---x---x---"))
+    '(grid (kick "X-x---X---x-----|X-x---X-x---X---") (snare "----X--,,---X--,|----X-,,--X-X-XX") (hats "xoxoxoxoxoxoxoxo"))))
+(op a-stomp () here
+  (pick
+    '(grid (kick "X--x--X---x-X---") (snare "--------X-----,,") (china "X---x---X---x---"))
+    '(grid (kick "X---X---X---X---") (snare "----X-------X--,") (open "--x---x---x---x-"))
+    '(grid (kick "X-xX-xX-xX-xX-xx") (snare "--------X-------") (crash "X---------------"))))
+; Who is in the band: a lead that sings, one above it, something held, something struck.
+(op a-band () here
+  (pick
+    '(band (lead cello (level 3) (room -10) (echo -17)) (upper viola (level 4) (pan 0.3) (room -8)) (choir dark-choir (level -3) (room -7)) (keys grand (level 3) (pan -0.2) (room -10)))
+    '(band (lead viola (level 4) (room -9) (echo -16)) (upper violin (level 2) (pan 0.3) (room -8)) (choir monks (level -3) (room -6)) (keys pipes (level -1) (pan -0.2) (room -9)))
+    '(band (lead choir (level 3) (room -8) (echo -15)) (upper cello (level 4) (pan 0.3) (room -9)) (choir dark-pads (level 0) (room -8)) (keys vibes (level 2) (pan -0.3) (room -9)))
+    '(band (lead lead-guitar (level 1) (room -10) (echo -16)) (upper cello (level 4) (pan 0.3) (room -8)) (choir choir-pads (level -3) (room -7)) (keys epiano (level 3) (pan -0.2) (room -10)))
+    '(band (lead witch-voice (level 3) (room -7) (echo -13)) (upper viola (level 4) (pan 0.3) (room -8)) (choir dark-choir (level -2) (room -6)) (keys music-box (level 1) (pan -0.3) (room -8)))))
+; What the low end does under the chords (three octaves down).
+(op a-low () here
+  (pick
+    '(pulse "X--x--x---x-x---" (roots (low (low (low way)))))
+    '(pulse "X-----x-X-------" (roots (low (low (low way)))))
+    '(pulse "X---------x---x-" (roots (low (low (low way)))))
+    '(pulse ,(euclid 5 16 0) (roots (low (low (low way)))))))
+; ---- Form: each of these is a list of sections ----
+(op an-opening () here
+  (pick
+    '(these (section 8 open (keys (far (arp 1/2 way))) (at 5 (lead (far (take 3 hook)))) (last 4 (break (far (mangle 0.2 amen)))) (breath 2)))
+    '(these (section 8 open (choir (far (low way))) (break (build 4 (mangle 0.3 amen))) (last 4 (lead (far hook))) (breath 1)))
+    '(these (section 4 open (lead (far hook))) (section 4 rise (lead (far (skip 4 hook))) (break (build 2 (mangle 0.8 amen))) (wind (rise 4)) (breath 2)))))
+(op a-rest () here
+  (pick
+    '(these (section 8 quiet (keys (arp 1 way)) (lead (take 8 (answered (take 4 hook)))) (choir (far (low way)))))
+    '(these (section 8 quiet (choir (low way)) (upper (moving 0.7 (far hook))) (sub (roots (low (low (low way)))))))
+    '(these (section 8 quiet (keys (loop (wander 0 (take 4 hook)))) (choir (far way)) (other (far (loop stomp)))))))
+(op a-rise () here
+  (pick
+    '(these (section 8 rise (break (build 4 (mangle 1 amen))) (keys (build 4 (arp 1/2 (take 2 way)))) (wind (rise 8)) (breath 2)))
+    '(these (section 8 rise (choir (build 2 way)) (break (at 5 (build 4 (mangle 1 amen)))) (sub (hold d1)) (wind (rise 8)) (breath 3)))
+    '(these (section 4 rise (other (build 4 stomp)) (lead (canon 1/4 12 (take 4 hook))) (wind (rise 4)) (breath 1)))))
+(op a-second () here
+  (pick
+    '(vary drop (break (loop (unravel 1 amen))) (other (mangle 0.5 stomp)) (growl (loop (phase 7 16 0 (roots (low (low way)))))) (no lead) (upper (loop (canon 1/2 -5 hook))))
+    '(vary drop (break (mangle 0.5 (half-time amen))) (other (loop (at 1 stomp))) (sub (loop (roots (low (low (low way)))))) (lead (loop (low hook))) (upper (loop (high (arp 1/2 way)))))
+    '(vary drop (break (loop (chop amen "abcdefgh!-mnmnop|abcdefghijkl#___|abcdabcdeeeem!mp|abcdIJKL#___>___"))) (growl (loop (pulse "x-x-..x-x-..x-x-" (roots (low (low way)))))) (lead (loop (wander 1 hook))))))
+(op a-still () here
+  (pick
+    '(these (section 8 still (choir way) (lead (far hook)) (breath 1)))
+    '(these (section 4 still (keys (arp 1 way)) (choir (far way)) (breath 2)))
+    '(these (section 8 still (sub (roots (low (low (low way))))) (keys (arp 1 way)) (last 4 (break (far (build 4 (mangle 0.6 amen))))) (breath 2)))))
+(op a-last () here
+  (pick
+    '(vary drop (upper (loop (high hook))) (keys (loop (arp 1/2 way))) (at 9 (other (mangle 1 stomp))))
+    '(vary drop (break (loop (unravel 5 amen))) (upper (loop (canon 1 12 hook))) (growl (loop (phase 5 16 0 (roots (low (low way)))))))
+    '(vary drop (at 9 (upper (loop (high hook)))) (other (mangle 0.7 stomp)) (choir (loop way)) (keys (loop (arp 1/4 way))))))
+(op a-close () here
+  (pick
+    '(these (section 8 close (break (leave 4 (mangle 0.5 amen))) (choir (low way)) (lead (far (take 4 hook)))))
+    '(these (section 8 close (lead hook) (choir (leave 2 (low way)))))
+    '(these (section 4 close (keys (far (arp 1 way))) (sub (roots (low (low (low way)))))))))
+
+(op write () here
+  (let way (a-way))
+  (let bpm (between 164 184))
+  '(page
+    (phrase way ,way)
+    (phrase hook ,(invent way))
+    (phrase amen ,(a-break))
+    (phrase stomp ,(a-stomp))
+    (phrase drop
+      (section 16 full 0.8
+        (break (mangle ,(pick 0.6 0.75 0.9) amen))
+        (sub (loop ,(a-low)))
+        (choir (loop (low way)))
+        (lead (loop hook))
+        (wind (fall 2))
+        (at 8.75 (silence 1))
+        (breath 1)))
+    (song ,(a-name)
+      (bpm ,bpm)
+      (key ,(pick 'd 'e 'f 'c 'g 'eb 'a 'f#) ,(pick 'minor 'minor 'phrygian 'harmonic 'dorian))
+      (swing ,(between 50 56))
+      (seed ,(between 1 9999))
+      (hall ,(pick 1.8 2.4 3.2) 1)
+      (press 3 0.45)
+      (world (varied ,(pick 0.2 0.4 0.6)) (loose ,(pick 0.1 0.25 0.4)) (moving 0.3))
+      (players
+        (break ,(pick 'tight-kit 'kit 'tr909) (level 3) (room -17) (tape ,(floor (/ bpm (pick 1.15 1.25 1.35))) ,(pick 0.2 0.4 0.7)))
+        (other ,(pick 'kit 'tight-kit 'tr808) (level 2) (room -14) (tape ,(floor (/ bpm (pick 1.1 1.3))) 0.6))
+        (sub ,(pick 'long-808 '808-bass 'long-808) (level 5))
+        (growl reese-bass (level -2) (room -20))
+        ,@(a-band)
+        (wind noise (level -15) (room -12)))
+      ,@(an-opening)
+      drop
+      ,@(a-rest)
+      ,@(a-rise)
+      ,(a-second)
+      ,@(a-still)
+      ,(a-last)
+      ,@(a-close))))

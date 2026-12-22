@@ -33,6 +33,11 @@ pub struct World {
     pub room: f64,
     pub echo: f64,
     pub dark: f64,
+    /// How far behind the beat things may fall, how unlike each other a
+    /// drum's strokes are, and how much the air moves on its own (0..1).
+    pub loose: f64,
+    pub varied: f64,
+    pub moving: f64,
     /// How many bars there are to fill, where in the song they start, and
     /// how many times round this is.
     pub bars: Q,
@@ -53,6 +58,9 @@ impl Default for World {
             room: 0.0,
             echo: 0.0,
             dark: 0.0,
+            loose: 0.0,
+            varied: 0.0,
+            moving: 0.0,
             bars: Q::BAR,
             now: Q::ZERO,
             pass: 0,
@@ -61,16 +69,20 @@ impl Default for World {
     }
 }
 
-pub const SETTINGS: [&str; 11] = [
-    "key", "mode", "octave", "heat", "loud", "room", "echo", "dark", "bars", "now", "pass",
+pub const SETTINGS: [&str; 14] = [
+    "key", "mode", "octave", "heat", "loud", "room", "echo", "dark", "loose", "varied", "moving",
+    "bars", "now", "pass",
 ];
 
 impl World {
     pub fn air(&self) -> Air {
+        // (Three slow noises, a golden ratio apart: they never line up.)
+        let now = self.now.to_f64() / 3.0;
+        let sway = |k: f64| self.moving * super::chance::drift(k as u64, now * k);
         Air {
-            room: self.room as f32,
+            room: (self.room + 5.0 * sway(1.0)) as f32,
             echo: self.echo as f32,
-            dark: self.dark.clamp(0.0, 1.0) as f32,
+            dark: (self.dark + 0.45 * sway(1.618).abs()).clamp(0.0, 1.0) as f32,
         }
     }
 
@@ -205,6 +217,16 @@ pub struct Eval {
     /// The page's own name: what is evaluated on it is told.
     pub page: Rc<str>,
     pub told: Vec<Told>,
+    /// The innermost expression of the page being evaluated.
+    pub site: Option<At>,
+    /// What the loop being played is to play next, where that was said.
+    pub became: Option<Node>,
+    /// The word book's words: a song may not call something else by one.
+    pub words: std::collections::BTreeSet<Rc<str>>,
+    /// The calls being evaluated, as they were said.
+    pub said: Vec<String>,
+    /// How many things have been drawn by chance.
+    pub drawn: u64,
     pub books: Books,
 }
 
@@ -217,6 +239,11 @@ impl Eval {
             takes: BTreeMap::new(),
             page: "".into(),
             told: Vec::new(),
+            site: None,
+            became: None,
+            words: Default::default(),
+            said: Vec::new(),
+            drawn: 0,
             books,
         }
     }
@@ -241,9 +268,15 @@ impl Eval {
         }
         self.depth += 1;
         let at = self.told.len();
+        let mine = node.at.file == self.page;
+        let outer = self.site.clone();
+        if mine {
+            self.site = Some(node.at.clone());
+        }
         let v = self.step(node, here);
+        self.site = outer;
         self.depth -= 1;
-        if let (Ok(Value::Music(m)), true) = (&v, node.at.file == self.page) {
+        if let (Ok(Value::Music(m)), true) = (&v, mine) {
             // (Before what it said inside itself: the outer first.)
             self.told.insert(
                 at.min(self.told.len()),
@@ -272,6 +305,10 @@ impl Eval {
                         world: here.world.clone(),
                     },
                 ),
+                // (A place is where it was said, but time has gone on.)
+                Some(Value::Here(h)) => Ok(Value::Here(changed(&h, |w| {
+                    w.now = here.world.now;
+                }))),
                 Some(v) => Ok(v),
                 None => node.fault(unknown(w, here)),
             },
@@ -340,11 +377,64 @@ impl Eval {
             names,
             world: here.world.clone(),
         };
-        let mut last = Value::Nothing;
+        self.said.push(call.to_string());
+        let mut last = Ok(Value::Nothing);
         for b in &op.body {
-            last = self.eval(b, &inside)?;
+            last = self.eval(b, &inside);
+            if last.is_err() {
+                break;
+            }
         }
-        Ok(last)
+        self.said.pop();
+        last
+    }
+
+    /// The word book, its words from now on taken.
+    pub fn learn(&mut self, words: &str, here: &Here) -> R<()> {
+        self.text("words.vau", words, here)?;
+        self.words = here.names.own.borrow().keys().cloned().collect();
+        self.words.extend(prims::words().map(Rc::from));
+        Ok(())
+    }
+
+    /// Refuses a name that already means something.
+    pub fn fresh(&self, node: &Node, name: &str) -> R<()> {
+        if self.words.contains(name) {
+            return node.fault(format!("`{name}` is a word already: call it something else"));
+        }
+        Ok(())
+    }
+
+    /// The next number by chance, 0..1.
+    pub fn draw(&mut self) -> f64 {
+        self.drawn += 1;
+        super::chance::dice(self.song.seed ^ 0x5EED, self.drawn)
+    }
+
+    /// Tell the page that a note written on it sounds, `at` bars from here.
+    pub fn sounds(&mut self, node: &Node, at: Q, len: Q, here: &Here) {
+        if let (true, Ok(from)) = (node.at.file == self.page, here.world.now.plus(at)) {
+            self.told.push(Told {
+                at: node.at.clone(),
+                from,
+                len,
+                who: here.world.who.clone(),
+                wrote: None,
+            });
+        }
+    }
+
+    /// Tell the page that `said` has been rewritten.
+    pub fn wrote(&mut self, said: String, wrote: String, from: Q, len: Q, here: &Here) {
+        if let Some(at) = self.site.clone() {
+            self.told.push(Told {
+                at,
+                from,
+                len,
+                who: here.world.who.clone(),
+                wrote: Some((said, wrote)),
+            });
+        }
     }
 
     // ---- What an operand must come to ----------------------------------

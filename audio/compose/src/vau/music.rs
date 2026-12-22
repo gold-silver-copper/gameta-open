@@ -31,6 +31,8 @@ pub enum What {
     Hit {
         drum: Drum,
         vel: f32,
+        /// Semitones off its own tuning.
+        tune: f32,
         air: Air,
     },
     /// A bar of a take on tape, cut as its sixteen letters say.

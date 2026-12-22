@@ -1,0 +1,55 @@
+; The book of thall: (write) writes a song.
+(op a-name () here
+  (join (pick 'rust 'pressure 'bone 'null 'slow 'grey 'fault 'marrow 'blind 'heavy)
+        (pick 'machine 'ceiling 'orbit 'gate 'weight 'mirror 'spine 'tide 'room 'swarm)))
+(op a-way () here
+  (pick '(chords (1 4 open) (2 2 open) (1 2 open))
+        '(chords (1 2 open) (1 2 open) (6 2 open) (2 2 open))
+        '(chords (1 4 open) (3 2 open) (2 2 open))))
+; A chug in a length of its own: it leans on the bar somewhere new each time.
+(op a-chug () here
+  (pick "X.xX..x.X.x..X." "X..X.x.X..X.xx." "XX..x.X..X.xX....x." "X.x..X.x..X..x.X.xx.." "X...x.X.x.X..xx...X.x."))
+(op write () here
+  (let way (a-way))
+  (let chug (a-chug))
+  '(page
+    (phrase way ,way)
+    (phrase line ,(invent way))
+    (phrase riff (pulse ,chug (low way)))
+    (phrase stomp ,(pick '(grid (kick "X--x--X---x-X---") (snare "--------X-------|--------X-----,,") (china "X---x---X---x---"))
+                         '(grid (kick "X-xX--x-X--X--x-") (snare "--------X-------") (china "X---X---X---X---"))
+                         '(grid (kick "X---x-X--x--X-x-") (snare "----X-------X--,") (ride "x-x-x-x-x-x-x-x-"))))
+    (phrase groove
+      (section 16 full 0.9
+        (drums (loop stomp))
+        (guitars (loop riff))
+        (bass (loop (pulse ,chug (roots (low (low way))))))
+        (air (loop (far way)))
+        (at 9 (lead (moving 0.5 line)))
+        (breath 1)))
+    (song ,(a-name)
+      (bpm ,(pick (between 84 112) (between 116 130)))
+      (key ,(pick 'd 'c 'eb 'b 'c#) ,(pick 'phrygian 'locrian 'minor))
+      (seed ,(between 1 9999))
+      (hall ,(pick 2 3 4) 1.2)
+      (press 3 0.3)
+      (world (varied 0.3) (loose 0.1) (moving 0.3))
+      (players
+        (drums tight-kit (level 3) (room -15))
+        (guitars ,(pick 'thall 'djent 'thall) (level 3) (room -26))
+        (bass bassgtr (level 3))
+        (lead ,(pick 'lead-guitar 'violin 'viola) (level 3) (room -7) (echo -14))
+        (air ,(pick 'dark-pads 'choir-pads 'pipe-pad) (level 0) (room -6))
+        (keys ,(pick 'vibes 'grand 'bell) (level 1) (pan 0.3) (room -7)))
+      ,(pick '(section 4 open (air (far way)) (keys (far (arp 1 way))) (breath 1))
+             '(section 4 open (guitars (far (loop riff))) (last 2 (drums (build 2 stomp))) (breath 1)))
+      groove
+      ,(pick '(section 8 quiet (keys (arp 1/2 way)) (air way) (lead (far line)))
+             '(section 8 quiet (keys (loop (wander 0 (take 4 line)))) (air (far way)) (last 2 (drums (far (loop stomp)))) (breath 2)))
+      ,(pick '(vary groove (guitars (loop (phase 7 16 0 (low way)))) (bass (loop (phase 7 16 0 (roots (low (low way)))))) (keys (loop (high (arp 1/4 way)))))
+             '(vary groove (drums (half-time (loop stomp))) (lead (loop (wander 1 (take 4 line)))))
+             '(vary groove (at 5 (silence 4)) (keys (loop line))))
+      ,(pick '(section 4 still (air way) (keys (far (arp 1 way))) (breath 2))
+             '(section 4 rise (drums (build 4 stomp)) (lead (canon 1/2 12 (take 3 line))) (breath 2)))
+      (vary groove (drums (half-time (loop stomp))) (air (loop way)) (lead (loop (high line))))
+      (section 4 close (guitars (leave 2 (loop riff))) (air (far way))))))
