@@ -929,6 +929,9 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
                 r.feel
             };
 
+            // Only a phrase-ending fill can displace beat three in half time.
+            let anchor = s.role == Role::Hard && feel == Feel::Half;
+            let long = long && (!anchor || pos.turn());
             let rising = s.role == Role::Lift && r.feel != Feel::None;
             let roll_rate = f32::from(r.roll_rate) * p.bpm.get() as f32 / 60.0;
 
@@ -1056,7 +1059,7 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
                     Feel::Straight => step % (2 * beat) == beat,
                     Feel::Double => step % beat == beat / 2,
                 };
-                if backbeat && !rising && rng.chance(density) {
+                if backbeat && !rising && (rng.chance(density) || anchor) {
                     strike(Drum::Snare, 0.94, false)?;
                 }
 
@@ -1089,7 +1092,8 @@ fn drums(r: RhythmSpec, p: &Plan, seed: u64) -> Result<Line, Refused> {
                             hit = true;
                         }
                     }
-                    if !hit || (step != 0 && !rng.chance(density)) {
+                    let clap = anchor && backbeat && lane.drum == Drum::Clap;
+                    if !hit || (step != 0 && !rng.chance(density) && !clap) {
                         continue;
                     }
                     let roll = lane.drum == Drum::Hat
@@ -1188,18 +1192,28 @@ fn events(
     let origin = Q::bars(b as i64);
     let mut events = Vec::new();
     match v.figure {
-        Figure::Motif => {
+        Figure::Motif | Figure::Hook => {
             let cycle = p.motif.iter().map(|m| m.at.floor()).max().unwrap_or(0) + 1;
             for m in &p.motif {
                 if m.at.floor() == local as i64 % cycle {
                     let at = origin.plus(m.at.minus(Q::bars(m.at.floor()))?)?;
+                    let mut len = m.len;
+                    if v.figure == Figure::Hook {
+                        let stop = origin.plus(Q::sixteenths(if local.is_multiple_of(2) {
+                            28
+                        } else {
+                            12
+                        }))?;
+                        if at >= stop {
+                            continue;
+                        }
+                        len = len.min(stop.minus(at)?);
+                    }
                     // On returns subtly ornament a held note into a neighbor + resolution.
-                    let ornament = pos.answer() && local % 2 == 1 && m.len >= Q::sixteenths(4);
-                    let len = if ornament {
-                        m.len.minus(Q::sixteenths(2))?
-                    } else {
-                        m.len
-                    };
+                    let ornament = pos.answer() && local % 2 == 1 && len >= Q::sixteenths(4);
+                    if ornament {
+                        len = len.minus(Q::sixteenths(2))?;
+                    }
                     events.push(MotifNote {
                         at,
                         len,
@@ -1530,7 +1544,7 @@ fn part(
                             });
                         }
                     }
-                    Figure::Motif => {
+                    Figure::Motif | Figure::Hook => {
                         // Continuous diatonic pitch space — ZERO mod-12 octave teleportation!
                         let transformed = if pos.answer() && !pos.turn() {
                             if pass > 0 {

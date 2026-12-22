@@ -351,6 +351,7 @@ pub const TRAP: GenreSpec = GenreSpec {
             ..KEYS
         },
         lead: PartSpec {
+            figure: Hook,
             density: 0.72,
             joined: 0.55,
             ..THEME

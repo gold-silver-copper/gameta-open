@@ -228,6 +228,8 @@ pub enum Figure {
     Stack,
     Arpeggio,
     Motif,
+    /// Leave the last beat of every two-bar call to the answering voice.
+    Hook,
     Sustain,
 }
 
