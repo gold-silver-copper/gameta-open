@@ -697,7 +697,11 @@ fn track(row: &str, chair: usize) -> Track {
         chair::PAD => (-9.0, 0.0, -10.0, false),
         _ => (-6.0, 0.2, -12.0, false),
     };
-    let adjust = if row == "guitar" { -2.0 } else { 0.0 };
+    let adjust = match row {
+        "guitar" => -4.0,
+        "drum kit" => -2.0,
+        _ => 0.0,
+    };
     Track {
         level: levels::of(row).unwrap_or(0.0) + trim + adjust,
         pan,
@@ -762,7 +766,7 @@ fn seat_hand(
     seed: u64,
 ) -> TowerBand {
     let role = chair_role(c);
-    let (kp, sp, gp) = (Some(Keys::PITCH), Some(Strings::PITCH), Some(Guitar::PITCH));
+    let (kp, sp) = (Some(Keys::PITCH), Some(Strings::PITCH));
     macro_rules! put {
         ($p:expr) => {{
             let p = $p;
@@ -784,7 +788,6 @@ fn seat_hand(
         role,
         setting,
     };
-    let gt = Guitar::with;
     match hand {
         Hand::Silent => b,
         Hand::Kettle => put!(KitSeat(hand, "kettle drums")),
@@ -796,14 +799,18 @@ fn seat_hand(
         Hand::Continuo => put!("cello", Strings::new(bowed::CELLO), sp),
         Hand::Consort => put!("viola", Strings::new(bowed::VIOLA), sp),
         Hand::Violin => put!("violin", Strings::new(bowed::VIOLIN), sp),
-        Hand::LeadGuitar => put!("lead guitar", gt(guitar::LEAD_GUITAR.patch), gp),
-        Hand::Tremolo => {
-            let guitar = gt(guitar::GUITAR.patch).seed(seed as u32);
+        Hand::Tremolo | Hand::LeadGuitar => {
+            let (name, patch, takes) = if hand == Hand::Tremolo {
+                ("guitar", guitar::GUITAR.patch, 2)
+            } else {
+                ("lead guitar", guitar::LEAD_GUITAR.patch, 1)
+            };
+            let guitar = Guitar::with(patch).seed(seed as u32);
             put!(GuitarPlayer {
-                name: "guitar",
+                name,
                 role,
                 guitar,
-                takes: 2
+                takes
             })
         }
         Hand::DarkPad => put!(pad("dark pads", pad::DARK_PADS.pad)),
