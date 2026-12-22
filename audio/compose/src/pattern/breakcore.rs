@@ -31,6 +31,7 @@ mod grooves;
 mod world;
 
 pub use world::World;
+use world::{Rewrite, Writer};
 
 use crate::pattern::draw::{Group, Key, Takes};
 use crate::pattern::form::{Line, Placed, Section, sections};
@@ -47,9 +48,8 @@ use crate::pattern::time::{Q, Refused, Span, refuse};
 use act::{Act, Again, Bounds, Each};
 use contrast::Harmony;
 use synth::fx::desk::Track;
-use synth::instruments::node::band::{self, Band};
+use synth::instruments::node::band::Band;
 use synth::instruments::node::kit::{self, Drum, Kit, KitPreset, Stroke};
-use dsp::lowend::Cure;
 use synth::instruments::node::{Boom, Gabber, Riser, Sweep, Tone, gabber, pad, riser};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -255,19 +255,7 @@ impl Settings for BcSettings {
                 group: "contrast",
                 says: "the world the song is of: its tempo, band, breaks, form and sound together",
                 kind: Field::Choice {
-                    names: &[
-                        "drawn",
-                        "dark",
-                        "witch house",
-                        "metal",
-                        "melodic",
-                        "blackgaze",
-                        "war metal",
-                        "mashcore",
-                        "lolicore",
-                        "neurofunk",
-                        "raggacore",
-                    ],
+                    names: World::NAMES,
                 },
             },
         ),
@@ -936,7 +924,8 @@ fn take(
     let (s0, s1) = f.swing();
     let swing = s0 + (t.unit(D::Swing, salt) * (s1 - s0 + 1) as f64).floor() as i64;
     let late = Q::sixteenths(2 * (swing.min(s1) - 50)).over(Q::bars(100))?;
-    let preset: KitPreset = *t.pick(D::Kit, salt, world.kits(f))?.preset();
+    let kits = world.spec().kits.unwrap_or_else(|| f.kits());
+    let preset: KitPreset = *t.pick(D::Kit, salt, kits)?.preset();
     let sheet = f.sheet();
     let (low, high) = sheet.tune;
     let tune = t.range(D::Tune, salt, low, high).floor() as f32;
@@ -967,7 +956,7 @@ fn take(
         levels: Vec::new(),
     });
     let press = t.range(D::Press, salt, sheet.press.0, sheet.press.1) as f32;
-    let r = world.recording();
+    let r = world.spec();
     // (A world's own darkness caps the family's tone.)
     let tone = (sheet.tone.0.min(r.tone), sheet.tone.1.min(r.tone));
     let chain = Chain {
@@ -1676,7 +1665,12 @@ fn hand(t: &Takes<BcGroup>, world: World) -> Result<Vec<(Kind, u32)>, Refused> {
     Ok((0i64..)
         .zip(KINDS.iter().zip(base))
         .map(|(i, (k, b))| {
-            let lean = world.lean().iter().find(|x| x.0 == *k).map_or(1.0, |x| x.1);
+            let lean = world
+                .spec()
+                .lean
+                .iter()
+                .find(|x| x.0 == *k)
+                .map_or(1.0, |x| x.1);
             let mut x = b * lean * t.range(D::Hand, i, 0.35, 1.9);
             if struck.contains(k) {
                 x *= 0.08;
@@ -2821,7 +2815,7 @@ const BREATH: f32 = 2.5;
 const BUILD: (f32, f32) = (2.5, 2.0);
 
 /// Each section's level into the master where it starts and where it ends
-/// (dB): the song's arc, as deep as the world's ([`World::arc`]). The
+/// (dB): the song's arc, as deep as the world's (its master arc). The
 /// finale (the last hard section, where a form has none) goes in at 0 and
 /// every hard section before it under that, the first by the most and the
 /// rest climbing to it by where they start, so the first drop is not the
@@ -3406,7 +3400,7 @@ fn vary(
     for (k, row) in (from..).zip(rows.iter_mut()) {
         seen.push(row.0);
         let nth = seen.iter().filter(|s| **s == row.0).count();
-        let odd = *t.pick(D::Odd, here(world, k), world.odd())?;
+        let odd = *t.pick(D::Odd, here(world, k), world.spec().odd)?;
         let among: &[(i64, u32)] = match (row.0, row.1) {
             (Sec::Finale, 16..) => &[(12, 1), (16, 3), (20, 1), (24, 2)],
             (Sec::Finale, _) => &[(8, 2), (12, 1)],
@@ -3461,7 +3455,7 @@ fn form(
     let least = if short { 8 } else { 16 };
     let more_of = (times.ceil() as i32).max(1);
     let hard = |s: Sec| s.heat().is_some();
-    let opening = *t.pick(D::Opening, 0, world.openings())?;
+    let opening = *t.pick(D::Opening, 0, world.spec().openings)?;
     // (The `j`th thing put in: one the song has not had, while there is
     // one.)
     let keyed: Vec<(usize, u32)> = (0..MORE.len()).map(|k| (k, 1)).collect();
@@ -3477,11 +3471,12 @@ fn form(
     let mut had = Vec::new();
     // Each section as the world plays it: metal's build is a slam, witch
     // house's assault its half time.
+    let rewrite = world.spec().play.rewrite;
     let as_played = |rows: &mut Rows| {
         for row in rows {
-            *row = match (world, row.0) {
-                (World::Metal, Sec::Build) => (Sec::Slam, row.1.min(4)),
-                (World::Witch, Sec::Assault) => (Sec::Half, 8),
+            *row = match (rewrite, row.0) {
+                (Rewrite::SlamBuilds, Sec::Build) => (Sec::Slam, row.1.min(4)),
+                (Rewrite::HalfAssaults, Sec::Assault) => (Sec::Half, 8),
                 _ => *row,
             };
         }
@@ -3501,7 +3496,7 @@ fn form(
             Opening::BassFirst => vec![(Sec::BassFirst, 8)],
             Opening::HookFirst => vec![(Sec::HookFirst, 8)],
         };
-        rows.extend(world.norm().iter().copied());
+        rows.extend(world.spec().norm.iter().copied());
         vary(t, world, &mut rows, 0)?;
         as_played(&mut rows);
         let extra = i64::from(t.chance(D::Finale, here(world, 0), 0.3));
@@ -3556,7 +3551,7 @@ fn form(
             };
             long.1 /= 2;
         }
-        return Ok((world.norm_name(), rows, None));
+        return Ok((world.spec().norm_name, rows, None));
     };
     let mut rows: Vec<(Sec, i64)> = table.to_vec();
     // A song that distrusts endings gets one more of them; a tame one
@@ -3722,7 +3717,7 @@ fn plan(
     mayhem: f64,
     length: Length,
 ) -> Result<Plan, Refused> {
-    let (lo, hi) = world.tempo();
+    let (lo, hi) = world.spec().tempo;
     let bpm = (lo + (t.unit(D::Tempo, 0) * f64::from(hi - lo + 1)).floor() as u32).min(hi);
     let tease = *t.pick(D::Tease, 0, &[(Tease::Filtered, 1), (Tease::Half, 1)])?;
     let (form_name, rows, cut) = form(t, world, bpm, mayhem, length)?;
@@ -3783,7 +3778,7 @@ fn plan(
             &[(KickMode::Four, 2), (KickMode::Gallop, 1)],
         )?,
     ];
-    let kick = *t.pick(D::KickSound, 0, world.kicks())?;
+    let kick = *t.pick(D::KickSound, 0, world.spec().kicks)?;
     Ok(Plan {
         bpm,
         form: form_name,
@@ -4442,41 +4437,40 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         Some(w) => w,
         None => *t.pick(D::World, 0, &World::ALL.map(|w| (w, 1)))?,
     };
-    let band = world.band();
-    // (Metal's contrast is another writer's: the thall writer's riff, of
-    // its own takes drawn from this song's contrast take.)
-    let riff = if world == World::Metal {
-        let takes = Takes::of(seed::mix(t.seed, u64::from(t.take(Contrast))));
-        Some(crate::pattern::thall::published(
-            &takes,
-            &crate::pattern::thall::ThallSettings::default(),
-        )?)
-    } else {
-        None
-    };
-    let h = match &riff {
-        Some(r) => contrast::drone(r.key),
-        None if world == World::Gaze => contrast::gaze_harmony(t)?,
-        None if world == World::War => contrast::war_harmony(t)?,
-        None => contrast::harmony(t, band)?,
+    let spec = world.spec();
+    let treatment = &spec.play;
+    let under = !matches!(spec.writer, Writer::Band(_));
+    // Keep harmony before the form and the theme after the breaks. Only
+    // thall needs to carry its published riff from one draw to the other.
+    let (h, riff) = match spec.writer {
+        Writer::Band(band) => (contrast::harmony(t, band)?, None),
+        Writer::Wall { harmony, .. } => (harmony(t)?, None),
+        Writer::Thall => {
+            let takes = Takes::of(seed::mix(t.seed, u64::from(t.take(Contrast))));
+            let riff = crate::pattern::thall::published(
+                &takes,
+                &crate::pattern::thall::ThallSettings::default(),
+            )?;
+            (contrast::drone(riff.key), Some(riff))
+        }
     };
     let mut p = plan(t, &h, world, set.mayhem.get(), set.length)?;
     let lf = match set.lead.family() {
         Some(f) => f,
-        None => *t.pick(D::Lead, 0, world.leads())?,
+        None => *t.pick(D::Lead, 0, spec.leads)?,
     };
-    let others: Vec<(Family, u32)> = (world.others().iter())
+    let others: Vec<(Family, u32)> = (spec.others.iter())
         .copied()
         .filter(|x| x.0 != lf)
         .collect();
     let of = *t.pick(D::Other, 0, &others)?;
     let lead = performed(t, lf, world, p.bpm)?;
     let other = performed(t, of, world, p.bpm)?;
-    let theme = match &riff {
-        Some(r) => contrast::riffed(r)?,
-        None if world == World::Gaze => contrast::gaze(&h)?,
-        None if world == World::War => contrast::war(&h)?,
-        None => contrast::theme(t, &h, band)?,
+    let theme = match (spec.writer, &riff) {
+        (Writer::Thall, Some(r)) => contrast::riffed(r)?,
+        (Writer::Thall, None) => return refuse("thall did not publish its riff"),
+        (Writer::Wall { theme, .. }, _) => theme(&h)?,
+        (Writer::Band(band), _) => contrast::theme(t, &h, band)?,
     };
     // (Where the riff falls in each of its bars: what a slam hits on.)
     let accents: Vec<(Q, f32)> = (theme.lead.placed().into_iter())
@@ -4489,7 +4483,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // A third break in nearly half the songs (the liked build's 45 in a
     // hundred), of the world's other families: it leads the assault and
     // every second switch.
-    let rest: Vec<(Family, u32)> = (world.others().iter())
+    let rest: Vec<(Family, u32)> = (spec.others.iter())
         .copied()
         .filter(|x| x.0 != lf && x.0 != of)
         .collect();
@@ -4651,7 +4645,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     let mut marked = Vec::new();
     // (The breaks' top rolled off from 7.5 kHz: played up a record's
     // speed, their air is brittle, and his exports fall away above it.)
-    let open = world.open();
+    let open = spec.open;
     let edge = Q::ratio::<1, 512>();
     let end = p.secs.last().map_or(Q::ZERO, |s| s.span.to());
     let [drop_kick, switch_kick, assault_kick, finale_kick] = p.kicks;
@@ -4674,16 +4668,15 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         true => None,
         false => Some(*t.pick(D::Fights, 0, &later)?),
     };
-    let melodic = matches!(world, World::Melodic | World::Lolicore | World::Raggacore);
     // (The finale always: a climax with no theme was the second ears
     // review's "finale with no theme".)
     let finale_fights = true;
     let fights: Vec<bool> = (p.secs.iter().enumerate())
         .map(|(k, s)| {
             s.kind.heat().is_some()
-                && (world.under()
+                && (under
                     || Some(k) == drawn
-                    || (melodic && s.kind == Sec::Drop)
+                    || (treatment.sing_drops && s.kind == Sec::Drop)
                     || (s.kind == Sec::Finale && finale_fights))
         })
         .collect();
@@ -4790,11 +4783,10 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     let later: Vec<(usize, u32)> = (hard.get(1..).unwrap_or(&[]).iter())
         .map(|k| (*k, 1))
         .collect();
-    let crushed_at =
-        match matches!(world, World::Dark | World::War | World::Metal) && !later.is_empty() {
-            true => Some(*t.pick(D::Treat, 0, &later)?),
-            false => None,
-        };
+    let crushed_at = match treatment.crush && !later.is_empty() {
+        true => Some(*t.pick(D::Treat, 0, &later)?),
+        false => None,
+    };
     // How many times each section's kind came before it: its return.
     let round: Vec<u32> = (p.secs.iter().enumerate())
         .map(|(k, s)| p.secs.iter().take(k).filter(|x| x.kind == s.kind).count() as u32)
@@ -4842,19 +4834,16 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     let riff = bass_riff(t)?;
     let mut lines = Vec::new();
     for (k, s) in (0i64..).zip(p.secs.iter()) {
+        // (Witch house's 808 holds and glides: never under the break's
+        // kicks, where a trap break's few left it coming and going.)
         let pair = match s.kind {
-            Sec::Drop | Sec::Switch => Some((BassLine::Riff, BassLine::Follow)),
+            Sec::Drop | Sec::Switch => Some((BassLine::Riff, treatment.drop_bass)),
             Sec::Assault => Some((BassLine::Locked, BassLine::Riff)),
             Sec::Finale => Some((BassLine::Riff, BassLine::Locked)),
             _ => None,
         };
-        // (Witch house's 808 holds and glides: never under the break's
-        // kicks, where a trap break's few left it coming and going.)
-        let line = match (world, pair) {
-            (World::Metal | World::Gaze | World::War, _) | (_, None) => BassLine::Sub,
-            (World::Witch, Some((a, BassLine::Follow))) => {
-                *t.pick(D::BassLine, k, &[(a, 1), (BassLine::Sub, 1)])?
-            }
+        let line = match (under, pair) {
+            (true, _) | (_, None) => BassLine::Sub,
             (_, Some((a, b))) => *t.pick(D::BassLine, k, &[(a, 1), (b, 1)])?,
         };
         lines.push(line);
@@ -5072,7 +5061,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             // The live pad: a chord two bars, where the theme's own is not
             // playing.
             // (None under metal's riff: the thall book's own rule.)
-            let padded = !matches!(world, World::Metal | World::Gaze | World::War)
+            let padded = !under
                 && !fights.get(k).copied().unwrap_or(false)
                 && !matches!(s.kind, Sec::Unwind | Sec::Cadence)
                 && !matches!(
@@ -5304,7 +5293,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                         .again(r, AGAIN, bounds);
                         w.crush.extend(whole.degrades(s.span.from(), Q::BAR)?);
                     }
-                    let heat = s.kind.heat().unwrap_or(0.0) * world.heat();
+                    let heat = s.kind.heat().unwrap_or(0.0) * spec.heat;
                     let (snare, bars, slices) = match (deck, &third) {
                         (DeckOf::Third, Some(b)) => (
                             third_snare,
@@ -5670,7 +5659,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                         BassLine::Sub => {
                             // (The witch 808 glides into the next bar's note.)
                             let next = p.root(&h, bar + 1);
-                            let glide = if world.glides() && next != root {
+                            let glide = if treatment.glides && next != root {
                                 Some(Glide::new(
                                     0.0,
                                     (next - root) as f32,
@@ -6158,18 +6147,18 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // his exports by `examples/ears.rs`: his quiet sections sit 5 to 7 LU
     // under his drops.)
     let mut level = Line::new();
-    let arc = arc(&p.secs, world.levels().quiet, world.arc());
+    let arc = arc(&p.secs, spec.levels.quiet, treatment.arc);
     for (s, (from, to)) in p.secs.iter().zip(arc) {
         step(
             &mut level,
             s.span.from(),
-            from + world.trim(),
+            from + treatment.trim,
             Q::ratio::<1, 64>(),
         )?;
         // (A build rises through its bars: held at its own level it lost 3
         // to 4 dB bar by bar as its barrages took the break away.)
         if to.to_bits() != from.to_bits() {
-            level.to(s.span.to().minus(Q::ratio::<1, 64>())?, to + world.trim())?;
+            level.to(s.span.to().minus(Q::ratio::<1, 64>())?, to + treatment.trim)?;
         }
     }
     // (A cut is dead silence: the room's return is shut through it too, so
@@ -6187,6 +6176,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             step(&mut level, c.from().minus(edge)?, -96.0, edge)?;
         }
     }
+    let (space, room_cut, stage) = treatment.room();
     let chart = Chart {
         bpm: Bpm::whole(p.bpm)?,
         end,
@@ -6197,10 +6187,10 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
             // make-up a song's crest fell under 7 dB and its drops did not
             // arrive; three more decibels of low shelf, for the weight under
             // 60 Hz his heaviest exports carry.)
-            master: world.master(),
-            space: world.space().0,
-            stage: world.stage(),
-            room_low_cut: Some(world.space().1),
+            master: treatment.master,
+            space,
+            stage,
+            room_low_cut: Some(room_cut),
             echo_return: Line::new(),
             room_return: ducked,
             room_decay: Line::new(),
@@ -6241,7 +6231,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     };
     let floor = {
         let mut l = Line::new();
-        if let Some(hz) = world.break_floor() {
+        if let Some(hz) = spec.break_floor {
             l.to(Q::ZERO, hz)?;
         }
         l
@@ -6257,12 +6247,12 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     if up >= 3.0 {
         other_lp.to(Q::ZERO, open)?;
     }
-    let levels = world.levels();
+    let levels = spec.levels;
     // (A noise break's own floor at 150 Hz: its distorted kick doubled the
     // sub, and at half speed it thudded at 34 Hz.)
     let noise_floor = {
         let mut l = Line::new();
-        l.to(Q::ZERO, world.break_floor().unwrap_or(0.0).max(150.0))?;
+        l.to(Q::ZERO, spec.break_floor.unwrap_or(0.0).max(150.0))?;
         l
     };
     let floor_of = |f: Family| match f {
@@ -6275,7 +6265,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // front, the band and the pads at the back. None where the world has
     // no such room. The kick, the barrage and the sub stand nowhere: dry.
     let stand = |name: &str| -> Option<[f32; 3]> {
-        world.stage()?;
+        stage?;
         match name {
             "lead break" => Some([2.2, 3.2, 1.0]),
             "other break" => Some([3.8, 3.2, 1.0]),
@@ -6331,7 +6321,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
                 Take {
                     bpm: Bpm::whole(p.bpm)?,
                     players: Vec::new(),
-                    chain: world.theme_chain(),
+                    chain: treatment.theme_chain,
                     length: Q::BAR,
                     tail: Q::ZERO,
                     marks: Vec::new(),
@@ -6349,7 +6339,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         Ok(Take {
             bpm: Bpm::whole(p.bpm)?,
             players,
-            chain: world.theme_chain(),
+            chain: treatment.theme_chain,
             length: Q::bars(8),
             tail: Q::BAR,
             marks,
@@ -6461,16 +6451,12 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
         // (It follows the break's kick slices where its line does.)
         &[whole, Breaks, Contrast, Edits, Form],
         Voiced {
-            recipe: Band::new(if world == World::Neurofunk {
-                band::REESE
-            } else {
-                band::SUB_808
-            }),
+            recipe: Band::new(treatment.sound),
             notes: w.sub,
             pitch: Some(Band::PITCH),
             levels: Vec::new(),
         },
-        silent(world.sub(), Track::LOW, &sub_quiet),
+        silent(spec.sub, Track::LOW, &sub_quiet),
     )?;
     // (The two are on one note and know nothing of each other's phase.
     // Where the kick is the louder of them in the bottom (a gabber or a
@@ -6481,12 +6467,7 @@ pub fn breakcore(t: &Takes<BcGroup>, set: &BcSettings) -> Result<Score<BcGroup>,
     // the louder (the other worlds' punches and booms) a duck takes the
     // louder away, and where they hardly coincide (metal) there is
     // nothing to cure: there they pass as they come.)
-    let (cure, lift) = match world {
-        World::Dark => (Cure::Duck, 2.0),
-        World::Neurofunk => (Cure::Duck, 1.5),
-        World::Mashcore | World::Witch => (Cure::Duck, 2.5),
-        _ => (Cure::Off, 0.0),
-    };
+    let (cure, lift) = treatment.low_pair;
     score.meet(kick, sub, cure, lift)?;
     score.pads(
         "pad",
