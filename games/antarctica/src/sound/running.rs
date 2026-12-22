@@ -4,8 +4,8 @@
 
 use crate::{cat, cockpit::Cab, flight, rover};
 use dsp::{OnePole, Part, Smoother, White};
-use play::{Knob, SR, Source};
-use door::sfx::EngineNote;
+use synth::play::{Knob, SR, Source};
+use compose::door::sfx::EngineNote;
 
 #[derive(Clone, Default)]
 pub(super) struct Motion {

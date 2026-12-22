@@ -1872,7 +1872,7 @@ pub fn build(root: &Path) -> Result<(Pack, Dropped)> {
             equation,
             conditions: Vec::new(),
             symbols: symbols.collect(),
-            model: atlas_model::model(key).map(|m| m.key.to_string()),
+            model: crate::model::model(key).map(|m| m.key.to_string()),
         });
     }
 

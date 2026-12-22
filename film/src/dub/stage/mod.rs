@@ -152,31 +152,22 @@ impl Stage {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Stage {
         let march_mod = gpu::wgsl::module(&gpu.device, "dub march", &parts(film::SHADE));
         let post_mod = gpu::wgsl::module(&gpu.device, "dub post", &parts(film::POST));
-        let march_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("dub march"),
-            entries: &[gpu::post::uniform(0), storage(1), gpu::post::uniform(5)],
-        });
-        let post_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("dub post"),
-            entries: &[
+        let march_layout = gpu::post::layout(&gpu.device, "dub march", &[gpu::post::uniform(0), storage(1), gpu::post::uniform(5)]);
+        let post_layout = gpu::post::layout(&gpu.device, "dub post", &[
                 gpu::post::uniform(0),
                 storage(1),
                 gpu::post::picture(2, true),
                 gpu::post::sampler(3),
                 gpu::post::picture(4, true),
                 gpu::post::uniform(5),
-            ],
-        });
-        let comp_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("dub comp"),
-            entries: &[
+            ]);
+        let comp_layout = gpu::post::layout(&gpu.device, "dub comp", &[
                 gpu::post::uniform(0),
                 gpu::post::sampler(1),
                 gpu::post::picture(2, true),
                 gpu::post::picture(3, true),
                 gpu::post::picture(4, true),
-            ],
-        });
+            ]);
         let march = pipeline(gpu, "dub march", &march_layout, &march_mod, &[Some(hdr_target())], &[("SHADOWS", if shadows() { 1.0 } else { 0.0 })]);
         let glow = gpu::post::pipeline(&gpu.device, "dub glow", &post_layout, &post_mod, "fs_glow", hdr_target());
         let finish = gpu::post::pipeline(&gpu.device, "dub final", &post_layout, &post_mod, "fs_final", hdr_target());

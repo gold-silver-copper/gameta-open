@@ -1,0 +1,17 @@
+[package]
+name = "compose"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+dsp.workspace = true
+seed.workspace = true
+synth.workspace = true
+
+[dev-dependencies]
+assert_no_alloc.workspace = true

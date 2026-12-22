@@ -300,9 +300,7 @@ impl Renderer {
         let shadow = gpu::wgsl::module(device, "shadow", &SHADOW);
         let post = gpu::wgsl::module(device, "post", &POST);
 
-        let world_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world"),
-            entries: &[
+        let world_layout = gpu::post::layout(device, "world", &[
                 gpu::post::uniform_in(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
                 wgpu::BindGroupLayoutEntry {
                     ty: wgpu::BindingType::Texture {
@@ -316,20 +314,13 @@ impl Renderer {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                     ..gpu::post::sampler(2)
                 },
-            ],
-        });
-        let shadow_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("shadow"),
-            entries: &[gpu::post::uniform_in(0, wgpu::ShaderStages::VERTEX)],
-        });
-        let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("post"),
-            entries: &[
+            ]);
+        let shadow_layout = gpu::post::layout(device, "shadow", &[gpu::post::uniform_in(0, wgpu::ShaderStages::VERTEX)]);
+        let post_layout = gpu::post::layout(device, "post", &[
                 gpu::post::uniform(0),
                 gpu::post::picture(1, true),
                 gpu::post::sampler(2),
-            ],
-        });
+            ]);
         let layout = |l: &wgpu::BindGroupLayout| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: None,
@@ -1076,14 +1067,11 @@ mod tests {
         };
         let dev = &gpu.device;
         let shader = gpu::wgsl::module(dev, "fjell-post", &super::POST);
-        let bgl = dev.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("fjell-post"),
-            entries: &[
+        let bgl = gpu::post::layout(dev, "fjell-post", &[
                 gpu::post::uniform(0),
                 gpu::post::picture(1, true),
                 gpu::post::sampler(2),
-            ],
-        });
+            ]);
         let hdr = gpu::texture(
             dev,
             "fjell-hdr",

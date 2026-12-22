@@ -22,3 +22,8 @@ failure-output = "immediate-final"
 [[profile.ci.overrides]]
 filter = "package(gpu) | package(tui) | package(gunfight-draw) | package(fractal-surf) | package(wardrobe) | package(universe-app)"
 test-group = "gpu-serial"
+
+[[profile.ci.overrides]]
+filter = "package(universe)"
+test-group = "gpu-serial"
+slow-timeout = { period = "60s", terminate-after = 10 }

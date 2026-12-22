@@ -26,9 +26,9 @@
 
 use engine::clock::{Tempo, TempoMap};
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, pick, ride_strips, since, stroke, tick};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 
 /// The length of the soundtrack in seconds.
 pub const SONG_SECONDS: f64 = 220.0;

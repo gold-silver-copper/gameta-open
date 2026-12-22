@@ -63,7 +63,7 @@ fn hoops(visit: &Visit, origin: DVec3) -> GpuParams {
     // its size -- `1 / (1 - child)`.
     let extent = (1.0 / (1.0 - child)).max(1.0 + tube);
     let period = HOOP_PERIOD * f64::from(visit.layout());
-    let reach = world_num::narrow(period) * HOOP_REACH;
+    let reach = crate::num::narrow(period) * HOOP_REACH;
     HoopsBlock {
         reach,
         radius: reach / extent,
@@ -71,9 +71,9 @@ fn hoops(visit: &Visit, origin: DVec3) -> GpuParams {
         child,
         turn: roll(4) * std::f32::consts::PI,
         extent,
-        count: world_num::floor_u32(count + 3.0 * roll(2)),
+        count: crate::num::floor_u32(count + 3.0 * roll(2)),
         lit: visit.sub == SubStyle::Third,
-        salt: world_num::low32(visit.seed) ^ 0x400B,
+        salt: crate::num::low32(visit.seed) ^ 0x400B,
         most: MOST,
         grow: visit.grow,
         grid: GpuFrame::bcc(origin, period),

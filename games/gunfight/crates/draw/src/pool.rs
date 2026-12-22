@@ -252,7 +252,7 @@ mod tests {
     use crate::still::DENSITY;
     use glam::IVec3;
     use gunfight_sim::world::Changes;
-    use voxphys_matter::{MaterialId, Object, Voxel};
+    use voxphys::matter::{MaterialId, Object, Voxel};
 
     #[test]
     fn sliding_window_preserves_overlapping_columns_and_coalesces_uploads() {

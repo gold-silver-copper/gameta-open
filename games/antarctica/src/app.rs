@@ -18,7 +18,7 @@ use crate::terrain::{Sampler, Store};
 use crate::traverse::Traverse;
 use crate::walker::{Intent, Walker};
 use crate::yard::{Machine, Vehicle, Yard};
-use antarctica_tiles::{Level, proj};
+use antarctica::tiles::{Level, proj};
 use glam::Vec3;
 use gpu::{Paint, Painter, Rect, Surface, rgb};
 use seed::num::smoothstep;
@@ -152,7 +152,7 @@ pub struct App {
     /// Seconds since the last frame was drawn.
     frame_dt: f32,
     /// The sound card (none in a scripted run), the wind and steps on it, and the music.
-    out: Option<play::Out>,
+    out: Option<synth::play::Out>,
     sounds: Option<crate::sound::Sounds>,
     music: Option<crate::sound::Score>,
     /// The ground around the walker as the wind and the music hear it, read
@@ -303,7 +303,7 @@ fn theme() -> ui::Theme {
 }
 
 impl App {
-    pub fn new(store: Arc<Store>, names: Names, clock: Clock, out: Option<play::Out>) -> App {
+    pub fn new(store: Arc<Store>, names: Names, clock: Clock, out: Option<synth::play::Out>) -> App {
         App {
             stations: crate::stations::Stations::new(&names),
             store,
@@ -3107,8 +3107,8 @@ mod tests {
             ));
         }
         // The barrier at 170 W crosses half its height 6477 m north of 78.46 S.
-        let (x0, y0) = antarctica_tiles::proj::to_map(-78.46, -170.0);
-        let (xn, yn) = antarctica_tiles::proj::north(x0, y0);
+        let (x0, y0) = antarctica::tiles::proj::to_map(-78.46, -170.0);
+        let (xn, yn) = antarctica::tiles::proj::north(x0, y0);
         for m in 0..16 {
             let d = 6465.0 + f64::from(m);
             a.set_down(x0 + xn * d, y0 + yn * d);

@@ -28,7 +28,7 @@ use crate::place::{units_from, world_of};
 use glam::{DVec3, IVec3, Vec3};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use world_art::ColoredMesh;
+use world_gen::art::ColoredMesh;
 use world_cpu::Cpu;
 use world_gen::content::{ALL_BIOME_KITS, BiomeKit};
 use world_gen::explore::{Chosen, ChunkKey, Lens, WorldMap, WorldService, spawn_near};

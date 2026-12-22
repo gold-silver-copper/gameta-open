@@ -122,7 +122,7 @@ pub struct Sun {
     pub haze: f32,
     pub exposure: f32,
     /// The plants kept: a burnt-out town has no green trees.
-    pub plants: fn(borrego_world::Form) -> bool,
+    pub plants: fn(crate::borrego_world::Form) -> bool,
 }
 
 impl Default for Sun {
@@ -357,9 +357,7 @@ impl Renderer {
             mapped_at_creation: false,
         });
         let all = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let frame_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("frame"),
-            entries: &[
+        let frame_bgl = gpu::post::layout(&device, "frame", &[
                 uniform_entry(0, all),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
@@ -393,12 +391,8 @@ impl Renderer {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
-            ],
-        });
-        let cascade_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("cascade"),
-            entries: &[uniform_entry(0, wgpu::ShaderStages::VERTEX)],
-        });
+            ]);
+        let cascade_bgl = gpu::post::layout(&device, "cascade", &[uniform_entry(0, wgpu::ShaderStages::VERTEX)]);
 
         let gpu::shadow::Map {
             all: shadow_all,
@@ -495,9 +489,7 @@ impl Renderer {
             samples,
         };
         let sky = kit.pipeline("sky", shaders::SKY, "vs_main", Pass::Sky, &[]);
-        let tonemap_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("tonemap"),
-            entries: &[
+        let tonemap_bgl = gpu::post::layout(&device, "tonemap", &[
                 uniform_entry(0, wgpu::ShaderStages::FRAGMENT),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
@@ -521,8 +513,7 @@ impl Renderer {
                     },
                     count: None,
                 },
-            ],
-        });
+            ]);
         let tonemap = tonemap_pipeline(&device, &tonemap_bgl, out_format, samples);
         let terrain = terrain::Terrain::new(&kit, gpu, &world)?;
         let mut plants = plants::Plants::new(&kit);

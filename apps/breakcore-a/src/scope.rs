@@ -7,8 +7,8 @@
 //! alone), so the meters show what is playing. [`MASTER`] is the same for
 //! the whole mix, written by the producer as it fills the ring.
 
-use pattern::lower::LEVELS;
-use song::{Activity, Node, Run, Shape};
+use compose::pattern::lower::LEVELS;
+use synth::song::{Activity, Node, Run, Shape};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 /// Points of waveform a scope keeps, and the samples a point stands for.
@@ -85,7 +85,7 @@ pub struct Scope {
     pub slot: u16,
 }
 
-song::kind!(Scope {
+synth::song::kind!(Scope {
     hit: (),
     ports: {},
     shape: |_| stereo_through(),
@@ -99,7 +99,7 @@ song::kind!(Scope {
 fn stereo_through() -> Shape {
     let mut shape = Shape::default();
     (shape.audio_in, shape.audio_out) = (2, 2);
-    shape.class = song::Class::Effect;
+    shape.class = synth::song::Class::Effect;
     shape
 }
 
@@ -126,7 +126,7 @@ impl Node for Scoping {
 
 /// What the live song puts on part `k`'s sound: its scope (a part past the
 /// meters goes on as it is).
-pub fn tap(s: &mut song::SongBuilder, sound: song::Pair, k: usize) -> song::Pair {
+pub fn tap(s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize) -> synth::song::Pair {
     match u16::try_from(k).ok().filter(|_| k < LEVELS) {
         Some(slot) => {
             let node = s.add(Scope { slot });

@@ -431,15 +431,12 @@ impl Gpu {
             Some("1") => 1,
             _ => max_samples,
         };
-        let view_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("view"),
-            entries: &[uniform_entry(
+        let view_layout = gpu::post::layout(&device, "view", &[uniform_entry(
                 0,
                 wgpu::ShaderStages::VERTEX_FRAGMENT | wgpu::ShaderStages::COMPUTE,
                 true,
                 std::mem::size_of::<ViewU>() as u64,
-            )],
-        });
+            )]);
         Gpu {
             device,
             queue,
@@ -1129,16 +1126,13 @@ impl Renderer {
         // ---- post
         let fs = wgpu::ShaderStages::FRAGMENT;
         let d2 = wgpu::TextureViewDimension::D2;
-        let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("post"),
-            entries: &[
+        let post_layout = gpu::post::layout(device, "post", &[
                 uniform_entry(0, fs, false, std::mem::size_of::<PostU>() as u64),
                 gpu::post::picture(1, true),
                 gpu::post::picture(2, true),
                 gpu::post::sampler(3),
                 gpu::post::picture(4, true),
-            ],
-        });
+            ]);
         let post_pl = gpu.layout("post", &[&post_layout]);
         let post_mod = lib.module(&gpu, "post");
         let post_pipe = |label, fs, format| {
@@ -1170,16 +1164,13 @@ impl Renderer {
             },
             count: None,
         };
-        let mix_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("mix"),
-            entries: &[
+        let mix_layout = gpu::post::layout(device, "mix", &[
                 uniform_entry(0, fs, false, std::mem::size_of::<MixU>() as u64),
                 gpu::post::picture(1, false),
                 gpu::post::picture(2, false),
                 depth_entry(3),
                 depth_entry(4),
-            ],
-        });
+            ]);
         let mix_pl = gpu.layout("mix", &[&mix_layout]);
         let mix_mod = lib.module(&gpu, "compose");
         let mix_pipe = gpu.pipeline(PipeDesc::scene(
@@ -1755,10 +1746,7 @@ impl LogoPass {
 
     pub fn with_blend(gpu: &Gpu, module: &wgpu::ShaderModule, blend: Option<wgpu::BlendState>) -> LogoPass {
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("logo"),
-            entries: &[uniform_entry(0, vf, false, std::mem::size_of::<LogoU>() as u64)],
-        });
+        let layout = gpu::post::layout(&gpu.device, "logo", &[uniform_entry(0, vf, false, std::mem::size_of::<LogoU>() as u64)]);
         let buf = gpu.empty("logo", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<LogoU>() as u64);
         let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("logo"),

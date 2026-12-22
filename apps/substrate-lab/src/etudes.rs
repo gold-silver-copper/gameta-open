@@ -15,14 +15,14 @@
 
 use dsp::Touch;
 use dsp::wobble::Mouth;
-use fx::desk::{Bus, Desk, DriveBus, Space, Strip, Track};
-use fx::{Gate, Utility};
-use instruments::node::guitar::{self, Guitar, Pick};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::node::pad::{self, Pad, Swell};
-use instruments::node::wobble::{self, Wobble, Wub};
-use instruments::storm::Group;
-use song::{Beat, Curve, Edge, NodeRef, Note, Pair, Song, SongBuilder, SongFrame, Tempo, TempoMap};
+use synth::fx::desk::{Bus, Desk, DriveBus, Space, Strip, Track};
+use synth::fx::{Gate, Utility};
+use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use synth::instruments::node::pad::{self, Pad, Swell};
+use synth::instruments::node::wobble::{self, Wobble, Wub};
+use synth::instruments::storm::Group;
+use synth::song::{Beat, Curve, Edge, NodeRef, Note, Pair, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 
 /// The rate every etude is made at: the WAV writer's.
 pub const RATE: u32 = dsp::SR as u32;
@@ -276,7 +276,7 @@ pub struct Effects {
 /// contact sheet starts on (from 0) and how many it plays, what makes its
 /// song, and the measure its dry and wet must differ by (none: an etude
 /// that shows the band as it is). Its clock is its song's: every bar is
-/// cut where the song it makes puts it ([`song::Song::map`]).
+/// cut where the song it makes puts it ([`synth::song::Song::map`]).
 #[derive(Clone, Copy)]
 pub struct Etude {
     pub name: &'static str,

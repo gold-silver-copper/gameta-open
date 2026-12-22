@@ -8,7 +8,7 @@
 use super::def::prelude::*;
 use super::menger_slice::spanning;
 use glam::Vec4;
-use world_num::Portable;
+use crate::num::Portable;
 
 gpu_block! {
     /// What Penta Slices' field reads of a visit (`penta_slice.wgsl`):
@@ -83,7 +83,7 @@ fn pentas(visit: &Visit, origin: DVec3) -> GpuParams {
         ),
     };
     PentaBlock {
-        radius: world_num::narrow(period) * 0.47,
+        radius: crate::num::narrow(period) * 0.47,
         grow: visit.grow,
         scale,
         tip,
@@ -91,7 +91,7 @@ fn pentas(visit: &Visit, origin: DVec3) -> GpuParams {
         at: normal * along,
         four,
         glows: visit.sub == SubStyle::Third,
-        salt: world_num::low32(visit.seed) ^ 0x9E57,
+        salt: crate::num::low32(visit.seed) ^ 0x9E57,
         grid: GpuFrame::bcc(origin, period),
     }
     .pack()

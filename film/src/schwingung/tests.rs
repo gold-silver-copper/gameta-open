@@ -1,5 +1,5 @@
 use super::*;
-use play::Render;
+use synth::play::Render;
 
 /// Each scene's length in the film (bars of 2 s), from movies/schwingung.film.
 const BARS: [u32; 12] = [8, 10, 8, 12, 10, 10, 10, 10, 10, 10, 12, 14];
@@ -40,8 +40,8 @@ fn schwingung_voices_are_finite_and_their_phase_never_jumps() {
 #[test]
 fn schwingung_every_scene_sounds_within_full_scale() {
     for (scene, bars) in BARS.iter().enumerate() {
-        let mut score = score::Score::new(120.0, &[(*bars, set(scene))]);
-        let mut out = vec![0.0f32; 2 * 4 * play::SR as usize];
+        let mut score = super::score::Score::new(120.0, &[(*bars, set(scene))]);
+        let mut out = vec![0.0f32; 2 * 4 * synth::play::SR as usize];
         score.render(&mut out);
         assert!(out.iter().all(|x| x.is_finite() && x.abs() <= 1.0), "scene {scene}: a sample past full scale");
         let rms = (out.iter().map(|x| x * x).sum::<f32>() / out.len() as f32).sqrt();
@@ -91,11 +91,11 @@ fn schwingung_chladni_plays_the_plates_modes() {
 #[ignore]
 fn schwingung_score_to_wav() {
     let shots: Vec<(u32, String)> = BARS.iter().enumerate().map(|(i, b)| (*b, set(i))).collect();
-    let mut score = score::Score::new(120.0, &shots);
+    let mut score = super::score::Score::new(120.0, &shots);
     let seconds = BARS.iter().sum::<u32>() as usize * 2 + 2;
-    let mut out = vec![0.0f32; 2 * seconds * play::SR as usize];
+    let mut out = vec![0.0f32; 2 * seconds * synth::play::SR as usize];
     score.render(&mut out);
     let dir = std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".cache/gameta/film/schwingung");
     std::fs::create_dir_all(&dir).ok();
-    play::wav::write(&dir.join("score.wav"), &out).ok();
+    synth::play::wav::write(&dir.join("score.wav"), &out).ok();
 }

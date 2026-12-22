@@ -3,7 +3,7 @@
 
 use super::def::prelude::*;
 use glam::{Vec2, Vec3};
-use world_num::Portable;
+use crate::num::Portable;
 
 /// The ropes' grid, metres, before the visit's layout scale
 /// (`Visit::layout`): how far apart the ropes of a layer lie, and how far
@@ -52,11 +52,11 @@ fn ropes(visit: &Visit, origin: DVec3) -> GpuParams {
     // - **Fibre**: three strands, the cores alight.
     let (strands, pitch) = visit.sub.pick([(3, 14.0), (6, 11.0), (3, 12.0)]);
     let strands = if roll(1) < 0.25 { 9 - strands } else { strands };
-    let s = (std::f32::consts::PI / world_num::count32(strands)).psin();
+    let s = (std::f32::consts::PI / crate::num::count32(strands)).psin();
     let at = 1.0 / (1.0 + s);
     let split = |v: f64| {
-        let whole = world_num::narrow(v);
-        Vec2::new(whole, world_num::narrow(v - f64::from(whole)))
+        let whole = crate::num::narrow(v);
+        Vec2::new(whole, crate::num::narrow(v - f64::from(whole)))
     };
     let size = (Vec3::new(SPACING, LAYER, SPACING) * visit.layout()).as_dvec3();
     RopesBlock {
@@ -67,7 +67,7 @@ fn ropes(visit: &Visit, origin: DVec3) -> GpuParams {
         z: split(origin.z),
         strands,
         grow: visit.grow,
-        salt: world_num::low32(visit.seed) ^ 0xCAB1,
+        salt: crate::num::low32(visit.seed) ^ 0xCAB1,
         glows: visit.sub == SubStyle::Third,
         grid: GpuFrame::new(origin, DVec3::new(size.x, size.y, size.x)),
     }

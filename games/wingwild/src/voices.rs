@@ -209,7 +209,7 @@ impl Voice {
     }
 
     fn formant(&mut self, x: f32, hz: f32, damp: f32) -> f32 {
-        let f = (TAU * hz / play::SR).clamp(0.004, 0.72);
+        let f = (TAU * hz / synth::play::SR).clamp(0.004, 0.72);
         let q = damp.clamp(0.20, 1.6);
         let hp = x - self.f_lp - q * self.f_bp;
         self.f_bp = (self.f_bp + f * hp).clamp(-3.5, 3.5);
@@ -221,7 +221,7 @@ impl Voice {
         let (_, peak, duration) = kind.profile();
         if self.restart {
             // At most 4 ms even at full level. The new onset uses the normal gain ramp.
-            self.gain = (self.gain - peak * 250. / play::SR).max(0.);
+            self.gain = (self.gain - peak * 250. / synth::play::SR).max(0.);
             if self.gain == 0. || self.time >= duration {
                 self.restart = false;
                 self.gain = 0.;
@@ -234,7 +234,7 @@ impl Voice {
             // air noise once rather than advancing any random stream.
             self.register = 1. + 0.042 * noise;
         }
-        self.time += 1. / play::SR;
+        self.time += 1. / synth::play::SR;
         if duration == 0. {
             // Bed modulation rates have an integer number of cycles in 4 s.
             if self.time >= 4. {
@@ -246,7 +246,7 @@ impl Voice {
         }
         let slew = if duration == 0. { 38. } else { 520. };
         if !self.restart {
-            self.gain += (slew / play::SR) * (self.target - self.gain);
+            self.gain += (slew / synth::play::SR) * (self.target - self.gain);
         }
         if self.target == 0. && self.gain < 0.000001 {
             self.stop();
@@ -264,7 +264,7 @@ impl Voice {
             Raven => {
                 let rasp = vibrato(32.);
                 let hz = 172. + 114. * tail + 22. * rasp + 65. * self.body;
-                self.phase = (self.phase + reg * hz / play::SR).fract();
+                self.phase = (self.phase + reg * hz / synth::play::SR).fract();
                 let p = TAU * self.phase;
                 let throat = 0.44 * p.sin()
                     + 0.30 * (2. * p).sin()
@@ -277,7 +277,7 @@ impl Voice {
             Martin => {
                 let s = (2. * u).fract();
                 let hz = 3050. + 1020. * s - 1180. * u + 125. * vibrato(42.);
-                self.phase = (self.phase + reg * hz / play::SR).fract();
+                self.phase = (self.phase + reg * hz / synth::play::SR).fract();
                 let p = TAU * self.phase;
                 pulse(s) * (0.80 * p.sin() + 0.16 * (2. * p).sin() + 0.05 * (noise - self.body))
             }
@@ -286,7 +286,7 @@ impl Voice {
                 let s = note.fract();
                 let idx = note.floor() as i32;
                 let hz = 1480. + 860. * s + 520. * vibrato(10.5);
-                self.phase = (self.phase + reg * hz / play::SR).fract();
+                self.phase = (self.phase + reg * hz / synth::play::SR).fract();
                 let p = TAU * self.phase;
                 let src = if idx & 1 == 0 {
                     0.62 * p.sin() + 0.26 * (2. * p).sin() + 0.16 * noise
@@ -303,7 +303,7 @@ impl Voice {
             }
             Hoof => {
                 let hz = 88. + 162. * tail.powi(5);
-                self.phase = (self.phase + reg * hz / play::SR).fract();
+                self.phase = (self.phase + reg * hz / synth::play::SR).fract();
                 let p = TAU * self.phase;
                 let click = tail.powi(10) * 0.46 * (noise - self.body);
                 tail.powi(3) * (0.68 * p.sin() + 0.92 * self.body) + click
@@ -311,7 +311,7 @@ impl Voice {
             Splash => {
                 let s = (4. * u).fract();
                 let hz = 460. + 1220. * s + 360. * u;
-                self.phase = (self.phase + reg * hz / play::SR).fract();
+                self.phase = (self.phase + reg * hz / synth::play::SR).fract();
                 let p = TAU * self.phase;
                 let bubble = self.formant(pulse(s) * p.sin() + 0.35 * noise, 920. + 640. * s, 0.32);
                 tail * tail * (0.58 * self.body + 0.40 * noise + 0.36 * bubble)
@@ -319,7 +319,7 @@ impl Voice {
             Goose => {
                 // Brassy nasal honk with pitch break into a resonant 920 Hz formant.
                 let hz = 328. + 116. * (u * 5.5).min(1.) - 132. * u + 14. * vibrato(12.);
-                self.phase = (self.phase + reg * hz / play::SR).fract();
+                self.phase = (self.phase + reg * hz / synth::play::SR).fract();
                 let p = TAU * self.phase;
                 let src = 0.30 * p.sin() + 0.42 * (2. * p).sin() + 0.28 * (3. * p).sin();
                 let nasal = self.formant(src, 910. + 180. * (1. - u), 0.36);
@@ -328,7 +328,7 @@ impl Voice {
             Frog => {
                 let trill = 0.58 + 0.42 * vibrato(23.);
                 let hz = 242. + 98. * tail + 48. * trill;
-                self.phase = (self.phase + reg * hz / play::SR).fract();
+                self.phase = (self.phase + reg * hz / synth::play::SR).fract();
                 let p = TAU * self.phase;
                 let src = 0.40 * p.sin() + 0.32 * (2. * p).sin() + 0.42 * (4. * p).sin();
                 let sac = self.formant(src, 740. + 140. * trill, 0.34);
@@ -336,7 +336,7 @@ impl Voice {
             }
             Marmot => {
                 let hz = 2520. + 420. * (u * 9.).min(1.) - 860. * u * u + 28. * vibrato(16.);
-                self.phase = (self.phase + reg * hz / play::SR).fract();
+                self.phase = (self.phase + reg * hz / synth::play::SR).fract();
                 let p = TAU * self.phase;
                 let breath = (1. - (u * 6.).min(1.)) * 0.22 * (noise - self.body);
                 pulse(u) * (0.86 * p.sin() + 0.10 * (2. * p).sin() + breath)
@@ -356,13 +356,13 @@ impl Voice {
                 } else {
                     2990. - step_hz
                 };
-                self.phase = (self.phase + reg * (hz + 66. * vibrato(24.)) / play::SR).fract();
+                self.phase = (self.phase + reg * (hz + 66. * vibrato(24.)) / synth::play::SR).fract();
                 let p = TAU * self.phase;
                 pulse(s) * (0.88 * p.sin() + 0.12 * (2. * p).sin())
             }
             Insects => {
                 let hz = 4260. + 44. * vibrato(3.25);
-                self.phase = (self.phase + reg * hz / play::SR).fract();
+                self.phase = (self.phase + reg * hz / synth::play::SR).fract();
                 let buzz = TAU * self.phase;
                 let rasp = (0.52 + 0.48 * vibrato(46.)) * (0.68 + 0.32 * vibrato(4.5));
                 rasp * (0.52 * buzz.sin() + 0.32 * (buzz + TAU * 214. * t).sin() + 0.14 * noise)
@@ -379,7 +379,7 @@ impl Voice {
 mod tests {
     use super::*;
     use crate::chorus::{Air, Mix};
-    use play::Source;
+    use synth::play::Source;
 
     fn energy(air: &mut Air) -> [f32; 2] {
         let mut out = [0.; 4096];

@@ -23,7 +23,7 @@ use glam::{IVec3, Quat, Vec2, Vec3};
 use gunfight_sim::{
     BreakKind, Event, PersonId, World, content::ballistics::ShapeFamily, event::break_kind,
 };
-use voxphys_matter::{MaterialId, Object, Pose, Voxel};
+use voxphys::matter::{MaterialId, Object, Pose, Voxel};
 
 use crate::look::{Look, Ramp, Tone};
 

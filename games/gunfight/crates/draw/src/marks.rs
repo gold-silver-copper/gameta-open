@@ -1,5 +1,5 @@
 //! What lies on the still matter, as the engine and the damage stage hold
-//! it, laid out for the GPU: what coats a voxel (`voxphys_matter::Coat`:
+//! it, laid out for the GPU: what coats a voxel (`voxphys::matter::Coat`:
 //! blood where a drop landed), drawn in its material's tone, and the
 //! strain a struck voxel has taken (`gunfight_sim::matter::Strain`), one that took a
 //! quarter of what knocks it out drawn a step darker (cracked). What
@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use glam::{IVec2, IVec3};
 use gunfight_sim::World;
 use voxphys::Owner;
-use voxphys_matter::{MaterialId, Object};
+use voxphys::matter::{MaterialId, Object};
 
 use crate::look::{Ramp, Tone};
 use crate::streetscape::{GroundChunk, Paint as StreetPaint};

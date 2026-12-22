@@ -39,7 +39,7 @@ fn storm(visit: &Visit, origin: DVec3) -> GpuParams {
         period,
         share: visit.vary(0x5EA5_0002, share, 0.35, 0.92),
         wrecks: visit.vary(0x5EA5_0003, wrecks, 0.0, 0.45),
-        salt: world_num::low32(visit.seed) ^ 0x5EA5,
+        salt: crate::num::low32(visit.seed) ^ 0x5EA5,
         columns: GpuFrame::columns(origin, period),
     }
     .pack()

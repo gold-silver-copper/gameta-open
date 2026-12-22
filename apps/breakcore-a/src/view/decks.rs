@@ -11,7 +11,7 @@ use super::cells::{
 };
 use super::{Act, View, Voice};
 use crate::genre::{self, PartKind, StepView, TapeView, Tone};
-use pattern::score::Edit;
+use compose::pattern::score::Edit;
 use tui::ratatui::buffer::Buffer;
 use tui::ratatui::layout::Rect;
 

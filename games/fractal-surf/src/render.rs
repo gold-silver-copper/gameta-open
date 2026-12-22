@@ -430,18 +430,9 @@ impl WorldPass {
             ..gpu::post::uniform(binding)
         };
         let camera = gpu::post::uniform_in(0, wgpu::ShaderStages::VERTEX_FRAGMENT);
-        let cam_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world camera"),
-            entries: &[camera],
-        });
-        let march_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world march"),
-            entries: &[camera, gpu::post::picture(1, true)],
-        });
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world"),
-            entries: &[gpu::post::uniform(0), storage(1), storage(2), storage(3)],
-        });
+        let cam_bgl = gpu::post::layout(device, "world camera", &[camera]);
+        let march_bgl = gpu::post::layout(device, "world march", &[camera, gpu::post::picture(1, true)]);
+        let layout = gpu::post::layout(device, "world", &[gpu::post::uniform(0), storage(1), storage(2), storage(3)]);
         let size = std::mem::size_of::<WorldU>() as u64;
         let ubuf = gpu::post::uniform_buffer(device, "world camera", size);
         let cam_bind = gpu::post::bind(
@@ -780,10 +771,10 @@ impl Renderer {
         gpu: &Gpu,
         key: world_gen::explore::ChunkKey,
         corner: glam::DVec3,
-        mesh: &world_art::ColoredMesh,
-        family: world_art::MaterialFamily,
+        mesh: &world_gen::art::ColoredMesh,
+        family: world_gen::art::MaterialFamily,
     ) {
-        use world_art::MaterialFamily as F;
+        use world_gen::art::MaterialFamily as F;
         let code = match family {
             F::Rock => 0.0,
             F::Built => 1.0,
@@ -848,10 +839,7 @@ impl Renderer {
         let (texture, sampler_entry) = (|b| gpu::post::picture(b, true), gpu::post::sampler);
         let module = |label: &str, src: &str| gpu::wgsl::module(device, label, &[src]);
         let buffer = |label: &str, size: u64| gpu::post::uniform_buffer(device, label, size);
-        let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("march"),
-            entries: &[uniform(0)],
-        });
+        let bgl = gpu::post::layout(device, "march", &[uniform(0)]);
         let ubuf = buffer("march", std::mem::size_of::<Uniform>() as u64);
         let bind = gpu::post::bind(device, "march", &bgl, &[ubuf.as_entire_binding()]);
         let pipeline = fullscreen(
@@ -862,16 +850,13 @@ impl Renderer {
             HDR,
             None,
         );
-        let resolve_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("resolve"),
-            entries: &[
+        let resolve_bgl = gpu::post::layout(device, "resolve", &[
                 uniform(0),
                 texture(1),
                 texture(2),
                 sampler_entry(3),
                 texture(4),
-            ],
-        });
+            ]);
         let resolve = fullscreen_into(
             device,
             "fractal surf resolve",
@@ -881,10 +866,7 @@ impl Renderer {
             None,
         );
         let resolve_ubuf = buffer("resolve", std::mem::size_of::<ResolveU>() as u64);
-        let blit_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("finish"),
-            entries: &[uniform(0), texture(1), sampler_entry(2)],
-        });
+        let blit_bgl = gpu::post::layout(device, "finish", &[uniform(0), texture(1), sampler_entry(2)]);
         let blit = fullscreen(
             device,
             "fractal surf finish",

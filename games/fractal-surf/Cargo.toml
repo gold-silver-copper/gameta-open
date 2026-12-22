@@ -10,7 +10,7 @@ surf.workspace = true
 view.workspace = true
 window = { workspace = true, default-features = false, features = ["pads"] }
 gpu.workspace = true
-play.workspace = true
+synth.workspace = true
 work.workspace = true
 # Its chunks built on the pool, a build that fails built again.
 world.workspace = true
@@ -19,7 +19,6 @@ walk = { workspace = true }
 bytemuck.workspace = true
 seed.workspace = true
 world_gen = { path = "crates/world_gen" }
-world_art = { path = "crates/world_art" }
 world_cpu = { path = "crates/world_cpu" }
 
 [lints]

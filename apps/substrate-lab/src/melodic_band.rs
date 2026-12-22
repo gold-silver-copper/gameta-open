@@ -9,12 +9,12 @@
 use crate::breakcore::{self, CUT, TAKE, pos, refused};
 use crate::etudes::{Etude, GRID, Refused, sixteenths};
 use dsp::MasterSettings;
-use fx::desk::{Desk, Space, Track};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::node::{Bars, Struck, Tone, WaveSynth, struck, synth};
-use instruments::storm::Group;
-use song::{Beat, NodeRef, Note, Song, SongBuilder};
-use tape::{Material, TapeBeat};
+use ::synth::fx::desk::{Desk, Space, Track};
+use ::synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use ::synth::instruments::node::{Bars, Struck, Tone, WaveSynth, struck, synth};
+use ::synth::instruments::storm::Group;
+use ::synth::song::{Beat, NodeRef, Note, Song, SongBuilder};
+use ::synth::tape::{Material, TapeBeat};
 
 pub const ETUDE: Etude = Etude {
     name: "melodic-band",

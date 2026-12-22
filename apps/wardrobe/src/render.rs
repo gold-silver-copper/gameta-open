@@ -5,7 +5,7 @@
 //! file knows nothing of characters or props.
 
 use bytemuck::{Pod, Zeroable};
-use folk::SpriteSurface;
+use crate::folk::SpriteSurface;
 use glam::{Mat4, Vec3};
 use gpu::{Dynamic, Gpu, post, wgpu};
 use std::sync::Arc;
@@ -380,7 +380,7 @@ impl Renderer {
             lamp_at: lights.lamps.map(|l| w(l.at, l.reach.max(0.01))),
             lamp: lights.lamps.map(|l| w(l.colour, 0.0)),
             blob: scene.blob,
-            palette: folk::palette::table(),
+            palette: crate::folk::palette::table(),
         };
         gpu.queue
             .write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));

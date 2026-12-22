@@ -1,7 +1,7 @@
 //! The mountain's one-shot clips. Wind, steps and continuous snow contact
 //! are shared with Antarctica through `audio/sfx`.
 use dsp::{OnePole, Part, Svf};
-use play::{Clip, SR};
+use synth::play::{Clip, SR};
 use seed::Rng;
 
 /// The one-shot sounds, rendered once at start.
@@ -119,8 +119,8 @@ impl Clips {
 
 #[cfg(test)]
 mod tests {
-    use play::Source;
-    use door::sfx::snow::{Foley, FoleyKnobs};
+    use synth::play::Source;
+    use compose::door::sfx::snow::{Foley, FoleyKnobs};
 
     /// The foley synth runs on the audio callback: it must not allocate.
     #[test]

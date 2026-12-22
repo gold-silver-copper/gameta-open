@@ -1,6 +1,6 @@
 //! Quiet synthesized cues through gameta's one sound output: a zoom in rises, a zoom out
 //! falls, an ingredient taken away drops low. No device is not an error: nothing is heard.
-use play::{Knob, Out, SR, Source};
+use synth::play::{Knob, Out, SR, Source};
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,7 +77,7 @@ impl Source for Clips {
 struct Device {
     _out: Out,
     starts: Vec<Knob>,
-    _clips: play::Sound,
+    _clips: synth::play::Sound,
 }
 
 pub struct Sound {

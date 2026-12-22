@@ -11,12 +11,12 @@
 use crate::breakcore::{self, CUT, TAKE, pos, refused};
 use crate::etudes::{Etude, Refused, sixteenths};
 use dsp::MasterSettings;
-use fx::Utility;
-use fx::desk::{Desk, DriveBus, Space, Track};
-use instruments::node::guitar::{self, Guitar, Pick};
-use instruments::node::{Gabber, gabber};
-use song::{Beat, Curve, Note, Song, SongBuilder};
-use tape::{Material, TapeBeat};
+use synth::fx::Utility;
+use synth::fx::desk::{Desk, DriveBus, Space, Track};
+use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::{Gabber, gabber};
+use synth::song::{Beat, Curve, Note, Song, SongBuilder};
+use synth::tape::{Material, TapeBeat};
 
 pub const ETUDE: Etude = Etude {
     name: "metal-break",
@@ -72,8 +72,8 @@ fn song() -> Result<Song, Refused> {
     };
     // (The break gives its lows to the gabber and the riff: under 300 Hz
     // its own kick only muddies theirs.)
-    let hp = s.add(fx::HighPass::new());
-    s.bind(hp, fx::HighPass::CUTOFF, Curve::constant(300.0));
+    let hp = s.add(synth::fx::HighPass::new());
+    s.bind(hp, synth::fx::HighPass::CUTOFF, Curve::constant(300.0));
     let thin = s.chain(drums.deck().pair(), hp);
     desk.track(&mut s, thin, cut);
 

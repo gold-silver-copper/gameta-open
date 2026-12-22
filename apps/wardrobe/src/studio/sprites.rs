@@ -1,8 +1,8 @@
 //! Keep enough recent pictures for one full walk cycle. Only the contact
 //! sheet asks for every view. Changing the light never invalidates a pose.
 use super::{Studio, room};
-use folk::raster::Model;
-use folk::{Character, Pose, SpriteSurface, ViewDir, palette};
+use crate::folk::raster::Model;
+use crate::folk::{Character, Pose, SpriteSurface, ViewDir, palette};
 use glam::{Mat3, Vec3};
 use gpu::Rect;
 use std::sync::Arc;
@@ -105,9 +105,9 @@ fn sheet(draw: impl Fn(ViewDir) -> SpriteSurface) -> SpriteSurface {
         .map(|(_, _, _, h)| *h)
         .max()
         .unwrap_or_default()
-        .max(folk::SPRITE_SIZE[1])
+        .max(crate::folk::SPRITE_SIZE[1])
         + 6;
-    let width = folk::SPRITE_SIZE[0] * 8;
+    let width = crate::folk::SPRITE_SIZE[0] * 8;
     let height = cell * 5;
     let mut atlas = SpriteSurface {
         width,

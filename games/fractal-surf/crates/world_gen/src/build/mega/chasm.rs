@@ -18,8 +18,8 @@ const ENAMEL: &[(f32, [f32; 3])] = &[
     (1.00, [0.78, 1.00, 0.67]),
 ];
 
-pub(crate) fn colours() -> world_art::field::Palette {
-    world_art::field::Palette::new(ENAMEL.to_vec())
+pub(crate) fn colours() -> crate::art::field::Palette {
+    crate::art::field::Palette::new(ENAMEL.to_vec())
 }
 
 gpu_block! {

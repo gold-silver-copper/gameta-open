@@ -1,5 +1,5 @@
 //! A short piece for string quintet in D minor, written as data and played
-//! on the bowed-string models (`instruments::node::Strings`: two violins, a
+//! on the bowed-string models (`synth::instruments::node::Strings`: two violins, a
 //! viola, a cello and a double bass), each through a strip of one desk into
 //! a hall and a master.
 //!
@@ -19,9 +19,9 @@
 use std::process::ExitCode;
 
 use dsp::{Bowing, MasterSettings};
-use fx::desk::{Desk, Track};
-use instruments::node::{Bow, Strings, bowed};
-use song::{NodeRef, Note, Song, SongBuilder};
+use synth::fx::desk::{Desk, Track};
+use synth::instruments::node::{Bow, Strings, bowed};
+use synth::song::{NodeRef, Note, Song, SongBuilder};
 use string_songs::{ANSWER, GRID, HALL, ROUND, TUNE, asked, broken, finish, seconds, sixteenths, swell, tempo};
 
 /// Thousandths of a beat a minute.

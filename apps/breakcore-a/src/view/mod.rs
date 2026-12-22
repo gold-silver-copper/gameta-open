@@ -28,7 +28,7 @@ mod why;
 #[cfg(test)]
 pub use cells::Panels;
 use crate::genre::{self, GenreId, PartKind, Sheet, Tune};
-use pattern::settings::{Kind, Value};
+use compose::pattern::settings::{Kind, Value};
 use pick::{Choice, Picker, Row};
 use std::sync::Arc;
 use tui::crossterm::event::{

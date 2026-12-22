@@ -17,7 +17,7 @@ use std::{
 use glam::{IVec3, Vec2};
 use rayon::prelude::*;
 use voxphys::Owner;
-use voxphys_matter::Object;
+use voxphys::matter::Object;
 
 use crate::{map::VOXEL_M, world::World};
 

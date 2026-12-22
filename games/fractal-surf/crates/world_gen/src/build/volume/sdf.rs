@@ -5,7 +5,7 @@
 //! fold, are `sdf.wgsl`'s (`docs/gpu-fields.md`).
 
 use glam::{IVec3, Vec3, Vec4};
-use world_num::Portable;
+use crate::num::Portable;
 
 /// A stable turn for a cell: about a hashed axis by a hashed angle (a
 /// rotation keeps distances).
@@ -21,16 +21,16 @@ pub fn turn_of(cell: IVec3, salt: u32) -> glam::Quat {
 
 /// A stable hash of a cell to `[0, 1)`, salted.
 pub fn hash_cell(cell: IVec3, salt: u32) -> f32 {
-    world_num::count32(hash_bits(cell, salt) >> 8) / world_num::count32(1u32 << 24)
+    crate::num::count32(hash_bits(cell, salt) >> 8) / crate::num::count32(1u32 << 24)
 }
 
 /// A stable hash of a cell, salted: the bits [`hash_cell`] rolls from, and
 /// a salt for what the cell holds.
 /// `sdf.wgsl`'s `hash_bits` is its twin, bit for bit.
 pub fn hash_bits(cell: IVec3, salt: u32) -> u32 {
-    let mut h = world_num::bits32(cell.x).wrapping_mul(0x8DA6_B343)
-        ^ world_num::bits32(cell.y).wrapping_mul(0xD816_3841)
-        ^ world_num::bits32(cell.z).wrapping_mul(0xCB1A_B31F)
+    let mut h = crate::num::bits32(cell.x).wrapping_mul(0x8DA6_B343)
+        ^ crate::num::bits32(cell.y).wrapping_mul(0xD816_3841)
+        ^ crate::num::bits32(cell.z).wrapping_mul(0xCB1A_B31F)
         ^ salt.wrapping_mul(0x27D4_EB2F);
     h ^= h >> 15;
     h = h.wrapping_mul(0x2C1B_3C6D);

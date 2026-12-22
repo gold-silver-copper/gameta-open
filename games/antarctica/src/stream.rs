@@ -16,11 +16,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use antarctica_bake::fine::{self, Baked};
-use antarctica_bake::geoid::Geoid;
-use antarctica_bake::geotiff::Raster;
-use antarctica_bake::rock::{self, Polygon};
-use antarctica_tiles::{Level, Tile, quantise};
+use antarctica::bake::fine::{self, Baked};
+use antarctica::bake::geoid::Geoid;
+use antarctica::bake::geotiff::Raster;
+use antarctica::bake::rock::{self, Polygon};
+use antarctica::tiles::{Level, Tile, quantise};
 use sha2::{Digest, Sha256};
 
 use crate::terrain::{Store, locked};
@@ -149,11 +149,11 @@ pub struct Tools {
 impl Tools {
     /// From the game's data folder (`sources/`).
     pub fn open(data: &Path) -> Result<Tools, String> {
-        let p = data.join(antarctica_bake::GEOID_SOUTH);
+        let p = data.join(antarctica::bake::GEOID_SOUTH);
         let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
         Ok(Tools {
             geoid: Geoid::decode(&bytes).map_err(|e| format!("{}: {e}", p.display()))?,
-            polys: rock::read(&data.join(antarctica_bake::RINGS))?,
+            polys: rock::read(&data.join(antarctica::bake::RINGS))?,
         })
     }
 }
@@ -441,7 +441,7 @@ fn land_under(store: &Store, key: (i32, i32)) -> bool {
             c0 + (s % n) as f64 * coarse.cell(),
             c1 + (s / n) as f64 * coarse.cell(),
         );
-        q != antarctica_tiles::SEA && x >= x0 && x < x0 + span && y >= y0 && y < y0 + span
+        q != antarctica::tiles::SEA && x >= x0 && x < x0 + span && y >= y0 && y < y0 + span
     })
 }
 

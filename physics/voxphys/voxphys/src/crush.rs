@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use glam::{IVec3, Quat, Vec3};
 use rayon::prelude::*;
-use voxphys_matter::{FACES, MaterialId, Object, Voxel};
+use crate::matter::{FACES, MaterialId, Object, Voxel};
 
 use crate::contact::{Patch, Touch};
 use crate::sheet::{self, Goes, Sheets};
@@ -192,7 +192,7 @@ const AT_ONCE: usize = 32;
 impl<K: Key> Physics<K> {
     /// Knocks `voxels` out of `owner`'s matter (what took the work that
     /// knocks them out, `yields`), and makes a body of each piece that left
-    /// cut free (`voxphys_matter::Object::loose`): of the still matter, each no
+    /// cut free (`crate::matter::Object::loose`): of the still matter, each no
     /// longer joined face to face to its lowest layer of bricks (the bottom
     /// of the world); of a body, each but the largest, going on as it went
     /// there, each known by the key `fresh` makes of its id. A body with

@@ -15,7 +15,7 @@ use super::tint::Tint;
 use super::volume::Vary;
 use super::world::WorldGrade;
 use crate::rng::unit_hash;
-use world_num::Portable;
+use crate::num::Portable;
 
 /// The time of day a region is seen at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

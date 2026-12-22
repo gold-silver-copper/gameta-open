@@ -16,8 +16,8 @@
 use crate::voices::{Bass, BassKind, BassTone, Pulse, Snare, Supersaw, Sweep, bass_sound};
 use super::bass::{self, Ending};
 use super::drums::{self, Lane};
-use score::seq::{Duck, Glue, Group, Inserts, Seq, Sounding, Track as SeqTrack};
-use score::{BAR, Bus, Instrument, Note, Section, Song, Sound, Strip, TICKS, Track, Voice};
+use synth::score::seq::{Duck, Glue, Group, Inserts, Seq, Sounding, Track as SeqTrack};
+use synth::score::{BAR, Bus, Instrument, Note, Section, Song, Sound, Strip, TICKS, Track, Voice};
 use std::sync::Arc;
 use super::styles::{Dice, Style, sub_seed};
 
@@ -285,7 +285,7 @@ fn beat_of(t: u32) -> f32 {
 impl Parts {
     /// A drum hit at `at` (ticks) on its lane's track.
     fn drum(&mut self, cues: &mut Cues, at: u32, d: drums::Drum) {
-        let Some(sound) = score::drum(d.word) else { return };
+        let Some(sound) = synth::score::drum(d.word) else { return };
         let note = Note { at: at + d.at, len: S, sound, loud: d.loud.min(1.0) };
         match d.lane {
             Lane::Kick => {
@@ -639,7 +639,7 @@ fn tension(groove: &drums::Groove, pad: &str, bpm: f32, bass_root: i32, first: C
         ..Cues::default()
     };
     let (mut kick, mut snare, mut big, mut pads) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    let (Some(k), Some(s)) = (score::drum("k"), score::drum("s")) else {
+    let (Some(k), Some(s)) = (synth::score::drum("k"), synth::score::drum("s")) else {
         return Err("no kick or snare".into());
     };
     let chord = [first.0, first.0 + if first.1 { 4 } else { 3 }, first.0 + 7];

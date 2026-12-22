@@ -174,9 +174,9 @@ fn field() -> Form {
     let right = f.sum(&[x, two]);
     let angle = f.atan2(y, right);
     let tenth = f.c(0.1);
-    // A remainder away from its jumps (x + 20 less one 10), a binomial coefficient of a
+    // A remainder away from its jumps (x + 25 in [23.5, 26.5]), a binomial coefficient of a
     // fractional r, a factorial and a whole part (of the given q₁, the same at every point).
-    let twenty = f.c(20.);
+    let twenty = f.c(25.);
     let far = f.sum(&[x, twenty]);
     let ten = f.c(10.);
     let left = f.remainder(far, ten);

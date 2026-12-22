@@ -510,10 +510,7 @@ impl Lighting {
         let light_size = size_of::<LightU>() as u64;
 
         // The maps' own pipelines: one buffer of views, a slot to each map.
-        let map_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("map"),
-            entries: &[uniform(0, wgpu::ShaderStages::VERTEX, 64, true)],
-        });
+        let map_layout = gpu::post::layout(device, "map", &[uniform(0, wgpu::ShaderStages::VERTEX, 64, true)]);
         let map_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("map"),
             bind_group_layouts: &[Some(&map_layout)],
@@ -599,17 +596,14 @@ impl Lighting {
         });
 
         // The probes' relighting.
-        let relight_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("relight"),
-            entries: &[
+        let relight_layout = gpu::post::layout(device, "relight", &[
                 uniform(0, fragment, light_size, false),
                 picture(1, depth, d2),
                 sampler(2, wgpu::SamplerBindingType::Comparison),
                 picture(3, float, d2),
                 picture(4, depth, d2),
                 picture(5, float, array),
-            ],
-        });
+            ]);
         let relight = gpu::post::pipeline(
             device,
             "relight",
@@ -620,9 +614,7 @@ impl Lighting {
         );
 
         // What the scene reads.
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("light"),
-            entries: &[
+        let layout = gpu::post::layout(device, "light", &[
                 uniform(0, fragment, light_size, false),
                 uniform(
                     1,
@@ -637,8 +629,7 @@ impl Lighting {
                 picture(6, float, d3),
                 sampler(7, wgpu::SamplerBindingType::Filtering),
                 picture(8, depth, d2),
-            ],
-        });
+            ]);
         let maps = [
             map_pipeline("depth map", false),
             map_pipeline("glass map", true),

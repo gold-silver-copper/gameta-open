@@ -1,7 +1,7 @@
 //! The contact sheet: each etude from its drop, dry then wet, matched in
 //! loudness, laid end to end, with a table of what was done to each clip.
 //!
-//! Per etude: the dry clip ([`song::Song::dry`]), 0.7 s of silence, the wet
+//! Per etude: the dry clip ([`synth::song::Song::dry`]), 0.7 s of silence, the wet
 //! clip, 1.5 s of silence. The two clips of a pair are each turned to
 //! [`TARGET`] LUFS; where that would put either over [`CEILING`] dBTP, both
 //! are lowered together, by the same amount, and the pair is flagged
@@ -110,7 +110,7 @@ pub(crate) fn new_file(path: &Path) -> Result<std::fs::File, String> {
 
 /// An etude's song as it makes it, and that song made dry: one pair, one
 /// clock.
-pub fn pair(etude: &Etude) -> Result<(song::Song, song::Song), String> {
+pub fn pair(etude: &Etude) -> Result<(synth::song::Song, synth::song::Song), String> {
     let wet = etudes::song(etude)?;
     let dry = wet
         .dry()
@@ -120,10 +120,10 @@ pub fn pair(etude: &Etude) -> Result<(song::Song, song::Song), String> {
 
 /// Frames `from..to` of `song`, past its latency: interleaved stereo (its
 /// channels 0 and 1).
-fn cut(song: &song::Song, from: usize, to: usize, name: &str) -> Result<Vec<f32>, String> {
+fn cut(song: &synth::song::Song, from: usize, to: usize, name: &str) -> Result<Vec<f32>, String> {
     let late = song.latency() as usize;
     let end = to + late;
-    let all = mixer::render(song, end, 2).map_err(|e| format!("{name}: {e:?}"))?;
+    let all = synth::mixer::render(song, end, 2).map_err(|e| format!("{name}: {e:?}"))?;
     let channels = all.len() / end.max(1);
     Ok(all
         .chunks(channels.max(1))
@@ -138,7 +138,7 @@ fn cut(song: &song::Song, from: usize, to: usize, name: &str) -> Result<Vec<f32>
 }
 
 /// `song`'s clip of `etude`: its window's bars, where `song` puts them.
-fn window(etude: &Etude, song: &song::Song) -> Result<Vec<f32>, String> {
+fn window(etude: &Etude, song: &synth::song::Song) -> Result<Vec<f32>, String> {
     let (first, end) = etude.window()?;
     let (from, to) = (
         etudes::bar_frame(song, first)?,
@@ -158,7 +158,7 @@ pub fn whole(etude: &Etude, dry: bool) -> Result<Vec<f32>, String> {
 
 /// Beats a minute in `song` where bar `bar` starts (a clip's tempo, where
 /// a song changes tempo before it).
-fn bpm(song: &song::Song, bar: usize) -> Result<f64, String> {
+fn bpm(song: &synth::song::Song, bar: usize) -> Result<f64, String> {
     let at = crate::etudes::sixteenths(bar * crate::etudes::GRID);
     let per = song
         .map()
@@ -171,13 +171,13 @@ fn bpm(song: &song::Song, bar: usize) -> Result<f64, String> {
 /// writing: whatever is written goes into this file and no other, even if
 /// another puts a file at that name meanwhile (the name is never opened
 /// again).
-pub fn reserve_wav(path: &Path) -> Result<play::wav::Writer, String> {
-    play::wav::Writer::create_new(path)
+pub fn reserve_wav(path: &Path) -> Result<synth::play::wav::Writer, String> {
+    synth::play::wav::Writer::create_new(path)
         .map_err(|e| format!("{}: {e} (the lab never overwrites a file)", path.display()))
 }
 
 /// `samples` written whole into a WAV the lab made ([`reserve_wav`]).
-pub fn fill_wav(mut wav: play::wav::Writer, samples: &[f32]) -> Result<(), String> {
+pub fn fill_wav(mut wav: synth::play::wav::Writer, samples: &[f32]) -> Result<(), String> {
     wav.push(samples)
         .and_then(|()| wav.finish())
         .map_err(|e| format!("writing a WAV: {e}"))
@@ -437,15 +437,15 @@ mod tests {
 
     /// `song`'s first `frames` frames pulled `size` frames at a time, as a
     /// caller with that buffer does: its channels 0 and 1, interleaved.
-    fn pulled(song: &song::Song, frames: usize, size: usize) -> Vec<f32> {
-        let config = mixer::Config {
+    fn pulled(song: &synth::song::Song, frames: usize, size: usize) -> Vec<f32> {
+        let config = synth::mixer::Config {
             rate: RATE,
-            ..mixer::Config::default()
+            ..synth::mixer::Config::default()
         };
-        let (mut host, engine) = mixer::Host::new(&config).unwrap();
-        host.seek_at(song, song::EngineFrame(0), song::SongFrame(0))
+        let (mut host, engine) = synth::mixer::Host::new(&config).unwrap();
+        host.seek_at(song, synth::song::EngineFrame(0), synth::song::SongFrame(0))
             .unwrap();
-        let mut r = mixer::Render::new(engine);
+        let mut r = synth::mixer::Render::new(engine);
         let mut out = vec![0.0; frames * 2];
         for chunk in out.chunks_mut(size * 2) {
             r.pull(chunk, 2);
@@ -695,12 +695,12 @@ mod tests {
         assert!(lane(RESERVED, whole).hits(2).is_err(), "a mark signed '-'");
         assert!(lane(TWICE, whole).hits(2).is_err(), "a sign twice");
         // (An empty song at `rate`.)
-        fn empty(rate: u32) -> Result<song::Song, etudes::Refused> {
-            let tempo = song::Tempo::hold(120_000).map_err(|e| format!("{e:?}"))?;
-            let origin = (song::Beat::ZERO, song::SongFrame(0));
-            let map = song::TempoMap::anchored(rate, origin, &[(song::Beat::ZERO, tempo)])
+        fn empty(rate: u32) -> Result<synth::song::Song, etudes::Refused> {
+            let tempo = synth::song::Tempo::hold(120_000).map_err(|e| format!("{e:?}"))?;
+            let origin = (synth::song::Beat::ZERO, synth::song::SongFrame(0));
+            let map = synth::song::TempoMap::anchored(rate, origin, &[(synth::song::Beat::ZERO, tempo)])
                 .map_err(|e| format!("{e:?}"))?;
-            song::SongBuilder::new(map)
+            synth::song::SongBuilder::new(map)
                 .build()
                 .map_err(|e| format!("{e:?}"))
         }

@@ -1,7 +1,7 @@
 //! The map screen's picture: the continent from the 4 km data, shaded as
 //! relief under a light from the upper left, rock dark, the sea ink.
 
-use antarctica_tiles::{Level, Tile};
+use antarctica::tiles::{Level, Tile};
 
 /// The part of the map the picture shows: a square of the 4 km tile, metres.
 pub const SHOWN: f64 = 2_900_000.0;

@@ -29,8 +29,8 @@ impl Default for Engine {
 }
 
 impl Engine {
-    pub fn note(&self, throttle: f32) -> door::sfx::EngineNote {
-        door::sfx::EngineNote {
+    pub fn note(&self, throttle: f32) -> compose::door::sfx::EngineNote {
+        compose::door::sfx::EngineNote {
             revs: self.crank * RPM,
             limit: LIMIT,
             cylinders: 4.,

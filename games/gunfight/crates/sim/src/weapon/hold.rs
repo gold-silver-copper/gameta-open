@@ -398,7 +398,7 @@ mod tests {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::Content::load(&data).unwrap());
-        let still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         let physics = voxphys::Physics::new(
             content.materials.clone(),
             content.surfaces.clone(),

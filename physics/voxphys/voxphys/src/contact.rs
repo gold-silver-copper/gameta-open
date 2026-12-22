@@ -5,8 +5,8 @@
 //! other's voxels; and each patch that touches reduced to a few points.
 
 use glam::{IVec3, Mat3, Vec3};
-use voxphys_matter::scene::box_of;
-use voxphys_matter::{BRICK, FACES, MaterialId, Object, Pose};
+use crate::matter::scene::box_of;
+use crate::matter::{BRICK, FACES, MaterialId, Object, Pose};
 
 use rayon::prelude::*;
 

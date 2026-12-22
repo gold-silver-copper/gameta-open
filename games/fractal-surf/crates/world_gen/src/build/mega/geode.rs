@@ -74,8 +74,8 @@ fn block(visit: &Visit, origin: DVec3) -> ChambersBlock {
     // Always past half the way to the eight nearest, short of the six next.
     let reach = visit.vary(0x6E0D_0001, CHAMBER, 0.442, 0.49);
     ChambersBlock {
-        radius: world_num::narrow(period) * reach,
-        size: world_num::narrow(CHAMBER_PERIOD * f64::from(visit.scale)) * reach,
+        radius: crate::num::narrow(period) * reach,
+        size: crate::num::narrow(CHAMBER_PERIOD * f64::from(visit.scale)) * reach,
         habit: Vec2::new(
             visit.vary(0x6E0D_0002, 1.0, 0.7, 1.5),
             visit.vary(0x6E0D_0003, 1.0, 0.7, 1.4),
@@ -88,7 +88,7 @@ fn block(visit: &Visit, origin: DVec3) -> ChambersBlock {
         },
         shapes: CRYSTALS.map(|([x, y, z], length, _)| Vec4::new(x, y, z, length)),
         thicks: CRYSTALS.map(|(_, _, thick)| thick),
-        salt: world_num::low32(visit.seed) ^ 0x6E0D,
+        salt: crate::num::low32(visit.seed) ^ 0x6E0D,
         grid: GpuFrame::bcc(origin, period),
     }
 }

@@ -209,7 +209,7 @@ pub fn sound(world: &World, event: &Event) -> Option<Sound> {
 }
 
 /// Sound level at 1 m (dB) of `voxels` breaking out of `material`.
-fn break_db(world: &World, material: voxphys_matter::MaterialId, voxels: u32) -> f32 {
+fn break_db(world: &World, material: voxphys::matter::MaterialId, voxels: u32) -> f32 {
     let base = match break_kind(world, material) {
         BreakKind::Glass => 84.0,
         BreakKind::Metal => 78.0,
@@ -278,7 +278,7 @@ fn through_doors(
     from: Vec3,
     dir: Vec3,
     reach: f32,
-    mut visit: impl FnMut(f32, f32, voxphys_matter::MaterialId) -> bool,
+    mut visit: impl FnMut(f32, f32, voxphys::matter::MaterialId) -> bool,
 ) {
     let delta = dir.truncate();
     let inv_len_sq = delta.length_squared().max(1e-8).recip();
@@ -326,7 +326,7 @@ pub fn acoustic_room(world: &World, at: Vec3) -> AcousticRoom {
     let mut refl_sum = 0.0f32;
     let mut hits = 0u32;
     for (idx, dir) in DIRS.into_iter().enumerate() {
-        let mut hit: Option<(f32, voxphys_matter::MaterialId)> = None;
+        let mut hit: Option<(f32, voxphys::matter::MaterialId)> = None;
         still.walk_with(at, dir.extend(0.0), REACH_M, |c| {
             if c.t_in > 0.15 {
                 hit = Some((c.t_in, c.matter.material));
@@ -672,13 +672,13 @@ mod tests {
         let content = Arc::new(Content::load(&data).unwrap());
         let concrete = content.materials.id("concrete").unwrap();
         // Build a concrete partition wall at x = 0 between caller (-3, 0) and listener (+3, 0).
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         for y in -40..=40 {
             for z in 0..50 {
                 for x in -2..=2 {
                     still.set(
                         glam::IVec3::new(x, y, z),
-                        Some(voxphys_matter::Voxel::new(concrete, 0)),
+                        Some(voxphys::matter::Voxel::new(concrete, 0)),
                     );
                 }
             }
@@ -714,13 +714,13 @@ mod tests {
         let concrete = content.materials.id("concrete").unwrap();
         let glass = content.materials.id("glass").unwrap();
         let earth = content.materials.id("earth").unwrap();
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         for y in -40..=40 {
             for z in 0..50 {
                 for x in -2..=2 {
                     still.set(
                         glam::IVec3::new(x, y, z),
-                        Some(voxphys_matter::Voxel::new(concrete, 0)),
+                        Some(voxphys::matter::Voxel::new(concrete, 0)),
                     );
                 }
             }
@@ -760,7 +760,7 @@ mod tests {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
-        let still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         let physics = voxphys::Physics::new(
             content.materials.clone(),
             content.surfaces.clone(),
@@ -813,16 +813,16 @@ mod tests {
         let build_floor_room = |floor_name: &str| -> AcousticRoom {
             let floor_mat = content.materials.id(floor_name).expect("floor material");
             let drywall = content.materials.id("drywall").expect("drywall");
-            let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+            let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
             // Floor at z = -1 under (0, 0) plus a small drywall room wall at x = +3 m.
             for y in -16..=16 {
                 for x in -16..=16 {
-                    still.set(glam::IVec3::new(x, y, -1), Some(voxphys_matter::Voxel::new(floor_mat, 0)));
+                    still.set(glam::IVec3::new(x, y, -1), Some(voxphys::matter::Voxel::new(floor_mat, 0)));
                 }
             }
             for z in 0..80 {
                 for y in -32..=32 {
-                    still.set(glam::IVec3::new(96, y, z), Some(voxphys_matter::Voxel::new(drywall, 0)));
+                    still.set(glam::IVec3::new(96, y, z), Some(voxphys::matter::Voxel::new(drywall, 0)));
                 }
             }
             let physics = voxphys::Physics::new(
@@ -850,7 +850,7 @@ mod tests {
         let content = Arc::new(Content::load(&data).unwrap());
         let concrete = content.materials.id("concrete").expect("concrete");
         let build = |with_doorway: bool| -> World {
-            let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+            let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
             // 25 cm concrete wall along Y at x = 0 (voxels -4..=3), y = -96..=96 (-3..+3 m).
             for z in 0..80 {
                 for y in -96..=96 {
@@ -861,7 +861,7 @@ mod tests {
                     for x in -4..=3 {
                         still.set(
                             glam::IVec3::new(x, y, z),
-                            Some(voxphys_matter::Voxel::new(concrete, 0)),
+                            Some(voxphys::matter::Voxel::new(concrete, 0)),
                         );
                     }
                 }
@@ -909,7 +909,7 @@ mod tests {
         let content = Arc::new(Content::load(&data).unwrap());
         let physics = voxphys::Physics::new(
             content.materials.clone(), content.surfaces.clone(),
-            (Owner::Still, voxphys_matter::Object::new(crate::map::VOXEL_M)),
+            (Owner::Still, voxphys::matter::Object::new(crate::map::VOXEL_M)),
         );
         let mut world = World::new(content, physics);
         crate::doors::hang(&mut world, &[crate::doors::Doorway {
@@ -921,7 +921,7 @@ mod tests {
         let shut = diffracted_wall_path(&world, source, ear).0;
         assert!(shut > 6.0 && acoustic_room(&world, ear).rays[2].reflect > 0.0);
         let door = world.doors[0];
-        world.physics.set_pose(door.body, voxphys_matter::Pose::new(
+        world.physics.set_pose(door.body, voxphys::matter::Pose::new(
             (door.hinge + Vec2::Y * door.length * 0.5).extend(1.02),
             glam::Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
         ));
@@ -934,11 +934,11 @@ mod tests {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         let concrete = content.materials.id("concrete").unwrap();
         let outside = Vec3::new(3.0, 0.0, 1.4);
         let inside = Vec3::new(-3.0, 0.0, 1.4);
-        still.set(still.voxel_at(inside + Vec3::Z * 1.5), Some(voxphys_matter::Voxel::new(concrete, 0)));
+        still.set(still.voxel_at(inside + Vec3::Z * 1.5), Some(voxphys::matter::Voxel::new(concrete, 0)));
         let physics = voxphys::Physics::new(
             content.materials.clone(), content.surfaces.clone(), (Owner::Still, still),
         );
@@ -969,7 +969,7 @@ mod tests {
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
-        let still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         let physics = voxphys::Physics::new(
             content.materials.clone(),
             content.surfaces.clone(),

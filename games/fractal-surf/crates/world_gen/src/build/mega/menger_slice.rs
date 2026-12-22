@@ -96,7 +96,7 @@ fn slice(visit: &Visit, origin: DVec3) -> GpuParams {
         landscape: super::landscape(visit, origin, 608.0, 548.0, 642.0),
         unit,
         grow: visit.grow,
-        holes: world_num::index32(holes),
+        holes: crate::num::index32(holes),
         basis,
         at: at.as_vec4(),
         glows: visit.sub == SubStyle::Third,

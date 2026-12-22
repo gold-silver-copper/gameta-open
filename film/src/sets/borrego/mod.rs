@@ -9,7 +9,7 @@ mod render;
 mod scenes;
 mod war;
 
-pub use borrego_world::World;
+pub use crate::borrego_world::World;
 pub use scenes::{afrika, alamein, retreat, tobruk};
 
 /// Seed 7's lookout above the dry lake. The town is founded within reach of it.

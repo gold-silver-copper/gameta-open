@@ -195,7 +195,7 @@ fn from_oklab_v(c: Vec3) -> Vec3 {
 /// look the content's), every ground's recipe, then `ground` (`ground_map`).
 pub fn look_tables(
     look: &Look,
-    (materials, content): (&voxphys_matter::Materials, &gunfight_sim::Content),
+    (materials, content): (&voxphys::matter::Materials, &gunfight_sim::Content),
     ground: &[u32],
     shade: ShadeLut,
 ) -> Vec<u32> {
@@ -332,7 +332,7 @@ const CELL: i32 = 8;
 /// sixteenth of a metre), a byte each; first the cells' first (x, y), how
 /// many across and along, and the material past them (the first cell's).
 /// The ground's top is the still matter's voxel just under nought.
-pub fn ground_map(still: &voxphys_matter::Object) -> Vec<u32> {
+pub fn ground_map(still: &voxphys::matter::Object) -> Vec<u32> {
     let s = still.voxel_m();
     let cell_m = CELL as f32 / GROUND_PER_M;
     let (lo, hi) = still
@@ -360,7 +360,7 @@ pub fn ground_map(still: &voxphys_matter::Object) -> Vec<u32> {
                     let b10 = still.brick_reader(IVec3::new(cx * 2 + 1, cy * 2, -1));
                     let b01 = still.brick_reader(IVec3::new(cx * 2, cy * 2 + 1, -1));
                     let b11 = still.brick_reader(IVec3::new(cx * 2 + 1, cy * 2 + 1, -1));
-                    let uni = |r: Option<voxphys_matter::BrickRead<'_>>| -> Option<u32> {
+                    let uni = |r: Option<voxphys::matter::BrickRead<'_>>| -> Option<u32> {
                         match r {
                             None => Some(0),
                             Some(r) => r.uniform().map(|v| u32::from(v.material.0)),
@@ -482,8 +482,8 @@ pub fn owner_words(lo: glam::IVec2, across: u32, voxel_m: f32) -> Vec<u32> {
 /// with no look.
 pub fn material_code(
     look: &Look,
-    (materials, content): (&voxphys_matter::Materials, &gunfight_sim::Content),
-    id: voxphys_matter::MaterialId,
+    (materials, content): (&voxphys::matter::Materials, &gunfight_sim::Content),
+    id: voxphys::matter::MaterialId,
     tone: u8,
 ) -> Option<u8> {
     let tones = &content.material_look(materials, id)?.tones;
@@ -500,7 +500,7 @@ pub fn item_rgb(
     code: u16,
     item: gunfight_sim::ItemId,
 ) -> Option<[f32; 3]> {
-    let (m, t) = (voxphys_matter::MaterialId((code >> 8) as u8), code as u8);
+    let (m, t) = (voxphys::matter::MaterialId((code >> 8) as u8), code as u8);
     let material = world.content.material_look(world.physics.materials(), m)?;
     let base = Vec3::from(material.tones.first()?.map(|x| f32::from(x) / 255.0));
     let paint = gunfight_sim::items::model::colour(&world.content, &world.items, item, t)?;
@@ -510,7 +510,7 @@ pub fn item_rgb(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use voxphys_matter::{MaterialId, Object, Voxel};
+    use voxphys::matter::{MaterialId, Object, Voxel};
 
     #[test]
     fn ground_map_fast_path_matches_naive_on_mixed_and_negative_coords() {

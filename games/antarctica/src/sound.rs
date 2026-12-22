@@ -12,23 +12,23 @@
 mod running;
 
 use crate::cockpit::Cab;
-use play::{Out, Sound};
-pub use door::sfx::steps::Ground;
-use door::sfx::{Wind, WindKnobs, steps::Steps};
+use synth::play::{Out, Sound};
+pub use compose::door::sfx::steps::Ground;
+use compose::door::sfx::{Wind, WindKnobs, steps::Steps};
 
 /// Who writes and plays the music of calm weather: dungeon synth's band
 /// at its slowest (60 to 72 beats a minute), with no drums and no
 /// harpsichord, ever. Standing, the pad and the consort's theme; the organ's
 /// pedal comes in when the walker walks.
-pub fn calm() -> door::Band {
-    use door::chair;
+pub fn calm() -> compose::door::Band {
+    use compose::door::chair;
     let never = 2.0;
-    door::Band {
-        setting: door::Setting {
+    compose::door::Band {
+        setting: compose::door::Setting {
             tempo: Some((60.0, 72.0)),
-            ..door::Setting::default()
+            ..compose::door::Setting::default()
         },
-        ..door::Band::of(&door::DUNGEON_SYNTH)
+        ..compose::door::Band::of(&compose::door::DUNGEON_SYNTH)
     }
     .joining(chair::BASS, 0.4)
     .joining(chair::RIFF, never)
@@ -39,11 +39,11 @@ pub fn calm() -> door::Band {
 /// and drums over dungeon synth's pad and lead. The guitars, the bass and
 /// the pad play as soon as the storm has the music; the lead comes in as
 /// it grows, the drums when the walker walks in it.
-pub fn storm() -> door::Band {
-    use door::chair;
-    let mut band = door::Band::of(&door::BLACK_METAL);
+pub fn storm() -> compose::door::Band {
+    use compose::door::chair;
+    let mut band = compose::door::Band::of(&compose::door::BLACK_METAL);
     for chair in [chair::PAD, chair::LEAD] {
-        if let Some(player) = door::DUNGEON_SYNTH.players.get(chair) {
+        if let Some(player) = compose::door::DUNGEON_SYNTH.players.get(chair) {
             band = band.with(chair, *player);
         }
     }
@@ -85,22 +85,22 @@ impl Weather {
     /// follows the light: in the dark the song is as slow as it goes,
     /// with the sun up it is at its own tempo and over, and walking lifts
     /// it a little.
-    pub fn params(&self) -> [(door::Param, f32); 3] {
+    pub fn params(&self) -> [(compose::door::Param, f32); 3] {
         let dark = self.dark.clamp(0.0, 1.0);
         [
             (
-                door::Param::Intensity,
+                compose::door::Param::Intensity,
                 0.2 + 0.3 * self.moving + 0.5 * self.storm(),
             ),
-            (door::Param::Place, 0.3 + 0.7 * self.open),
-            (door::Param::Speed, 0.6 * (1.0 - dark) + 0.25 * self.moving),
+            (compose::door::Param::Place, 0.3 + 0.7 * self.open),
+            (compose::door::Param::Speed, 0.6 * (1.0 - dark) + 0.25 * self.moving),
         ]
     }
 }
 
 /// The walk's music: the calm band's songs, the storm's when one rises.
 pub struct Score {
-    pub music: door::Music,
+    pub music: compose::door::Music,
     /// The storm's band has the music.
     stormy: bool,
     /// Seconds it has played.
@@ -110,7 +110,7 @@ pub struct Score {
 impl Score {
     /// Songs from `seed` on `out`, in calm weather until told otherwise.
     pub fn start(out: &Out, seed: u64) -> Score {
-        let mut music = door::Music::start(out, &calm(), seed);
+        let mut music = compose::door::Music::start(out, &calm(), seed);
         music.pace(pace(0.0));
         // The other band's song is made ahead: a storm has its song when
         // it rises, and the calm when it falls.
@@ -146,7 +146,7 @@ impl Score {
             self.music.set(p, v);
         }
         let light = 1.0 - weather.dark.clamp(0.0, 1.0);
-        self.music.hold(door::chair::LEAD, 0.33 + 0.67 * light, 4.0);
+        self.music.hold(compose::door::chair::LEAD, 0.33 + 0.67 * light, 4.0);
         self.age += dt.max(0.0);
         self.music.pace(pace(self.age));
         self.music.frame(dt);
@@ -233,8 +233,8 @@ pub struct Sounds {
     steps: Steps,
     /// The wind's dials.
     pub wind: WindKnobs,
-    pub snow: door::sfx::snow::FoleyKnobs,
-    engine: door::sfx::EngineKnobs,
+    pub snow: compose::door::sfx::snow::FoleyKnobs,
+    engine: compose::door::sfx::EngineKnobs,
     motion: running::Motion,
     _running: Sound,
     _snow: Sound,
@@ -246,9 +246,9 @@ impl Sounds {
     pub fn start(out: Out) -> Sounds {
         let wind = WindKnobs::default();
         let sound = out.add(Wind::new(wind.clone()));
-        let snow = door::sfx::snow::FoleyKnobs::default();
+        let snow = compose::door::sfx::snow::FoleyKnobs::default();
         snow.volume.set(0.75);
-        let engine = door::sfx::EngineKnobs::default();
+        let engine = compose::door::sfx::EngineKnobs::default();
         let motion = running::Motion::default();
         // A storm's roar and a step stand out of the music a little.
         out.duck(0.3);
@@ -256,8 +256,8 @@ impl Sounds {
             steps: Steps::new(&out),
             wind,
             _wind: sound,
-            _snow: out.add(door::sfx::snow::Foley::new(snow.clone())),
-            _engine: out.add(door::sfx::Engine::new(engine.clone(), 1.7, 29)),
+            _snow: out.add(compose::door::sfx::snow::Foley::new(snow.clone())),
+            _engine: out.add(compose::door::sfx::Engine::new(engine.clone(), 1.7, 29)),
             _running: out.add(running::Running::new(motion.clone())),
             motion,
             snow,
@@ -267,7 +267,7 @@ impl Sounds {
 
     /// Update the exhaust and the motion heard through the cab together.
     /// Speed in m/s along the tread, or through the air for aircraft.
-    pub fn running(&self, cab: Cab, note: door::sfx::EngineNote, speed: f32, level: f32) {
+    pub fn running(&self, cab: Cab, note: compose::door::sfx::EngineNote, speed: f32, level: f32) {
         self.engine.set(Some(note), level);
         self.motion.set(cab, note, speed, level);
     }
@@ -293,7 +293,7 @@ mod tests {
 
     #[test]
     fn the_ground_underfoot_is_the_real_surface() -> Result<(), String> {
-        use antarctica_tiles::{Level, proj};
+        use antarctica::tiles::{Level, proj};
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
         let store = crate::terrain::Store::open(&dir)?;
         let mut s = crate::terrain::Sampler::new(&store);

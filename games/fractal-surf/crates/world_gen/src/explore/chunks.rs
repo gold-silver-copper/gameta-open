@@ -8,7 +8,7 @@
 //! chunks of one level, or of two whose cells nest, meet without a crack.
 
 use glam::{DVec3, IVec3};
-use world_art::ColoredMesh;
+use crate::art::ColoredMesh;
 
 /// The finest cell, metres: level `k`'s is this times `2^k`.
 pub const FINEST_CELL: f32 = 2.0;
@@ -149,7 +149,7 @@ pub fn wanted(player: DVec3) -> Vec<ChunkKey> {
         at: IVec3::ZERO,
     }
     .side();
-    let reach = world_num::floor_i32_f64((VIEW / side).ceil()) + 1;
+    let reach = crate::num::floor_i32_f64((VIEW / side).ceil()) + 1;
     let home = (player / side).floor().as_ivec3();
     let mut out = Vec::new();
     let mut stack: Vec<ChunkKey> = Vec::new();

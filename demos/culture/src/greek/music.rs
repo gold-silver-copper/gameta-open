@@ -2,7 +2,7 @@
 //! separated by a tone. Different rhythmic feet set off each procession.
 use super::{Study, Study::*};
 use engine::music::{Parts, Score, build_song, stroke};
-use score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Song, seq::Seq};
 pub(super) struct Ode(pub Study);
 const BARS: usize = 60;
 impl Ode {
@@ -164,7 +164,7 @@ fn scores_are_playable() {
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= engine::music::BAR * BARS as u32);
                 assert!(n.loud > 0. && n.loud <= 1.);
-                if let score::Sound::Pitch(v) = n.sound {
+                if let synth::score::Sound::Pitch(v) = n.sound {
                     assert!((24.0..=96.).contains(&v));
                 }
             }

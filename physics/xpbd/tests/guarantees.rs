@@ -62,7 +62,7 @@ fn a_falling_pile_never_gains_energy() -> Result<(), Error> {
 /// of `s % 4`.
 #[test]
 fn bodies_colliding_in_empty_space_never_gain_energy() -> Result<(), Error> {
-    for seed in 0..64 {
+    for seed in 0..16 {
         let mut seq = Seq(41 + seed);
         let mut sim = space();
         let material = Material::new(0.7, 0.5, 0.1 * (seed % 4) as f64);

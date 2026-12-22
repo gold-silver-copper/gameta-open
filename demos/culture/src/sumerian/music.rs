@@ -1,7 +1,7 @@
 //! Modern modal variations, not reconstructions of ancient performances.
 use crate::sumerian::Work;
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Song, seq::Seq};
 
 pub const BPM: f32 = 68.;
 pub const BARS: u32 = 48;

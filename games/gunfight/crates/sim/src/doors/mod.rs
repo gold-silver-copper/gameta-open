@@ -12,7 +12,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use glam::{Quat, Vec2, Vec3};
 use voxphys::{BodyId, Filter, Frame, Joining, JointId, Kind, Owner};
-use voxphys_matter::Pose;
+use voxphys::matter::Pose;
 
 use crate::{
     body::{LOOSE, model::block},
@@ -419,7 +419,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use voxphys::Physics;
-    use voxphys_matter::Object;
+    use voxphys::matter::Object;
 
     #[test]
     fn blast_unhinges_close_door_and_slams_midrange_door() {
@@ -570,7 +570,7 @@ mod tests {
 
     #[test]
     fn blast_doors_shields_door_behind_solid_wall_and_scatters_splinters() {
-        use voxphys_matter::Voxel;
+        use voxphys::matter::Voxel;
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::Content::load(&data).expect("load content"));

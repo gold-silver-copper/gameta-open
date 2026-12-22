@@ -6,7 +6,7 @@
 //! world (whiteout).
 
 use crate::terrain::Sampler;
-use antarctica_tiles::{Level, proj};
+use antarctica::tiles::{Level, proj};
 use seed::Noise;
 use seed::num::smoothstep;
 

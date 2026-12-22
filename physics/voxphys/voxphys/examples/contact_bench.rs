@@ -55,7 +55,7 @@ use std::time::Instant;
 
 use glam::{IVec2, IVec3, Quat, Vec3};
 use voxphys::{Body, BodyId, Kind, Owner, Surface, Surfaces};
-use voxphys_matter::{Material, MaterialId, Materials, Object, Pose, Voxel};
+use voxphys::matter::{Material, MaterialId, Materials, Object, Pose, Voxel};
 
 type Physics = voxphys::Physics<Owner>;
 type Res<T> = Result<T, String>;

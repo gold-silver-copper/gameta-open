@@ -6,7 +6,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-folk.workspace = true
+seed.workspace = true
 window = { workspace = true, default-features = false }
 gpu.workspace = true
 ui.workspace = true

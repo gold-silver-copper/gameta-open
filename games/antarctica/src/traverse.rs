@@ -295,10 +295,10 @@ impl Traverse {
 
     /// The cab hears the two belts working, including a pivot at rest.
     /// Parked, the motor idles until its sound falls away behind the skier.
-    pub fn motor(&self, w: Walker) -> (door::sfx::EngineNote, f32) {
+    pub fn motor(&self, w: Walker) -> (compose::door::sfx::EngineNote, f32) {
         let c = self.cat;
         let throttle = if self.aboard { c.throttle } else { 0.0 };
-        let note = door::sfx::EngineNote {
+        let note = compose::door::sfx::EngineNote {
             revs: c.rpm(),
             limit: 3200.,
             cylinders: 6.,
@@ -422,7 +422,7 @@ impl Traverse {
         let mut s = Sampler::new(store);
         let p = self.line().mast();
         let h = f64::from(s.ground(p.x, p.y, FOOTING).h);
-        let (lat, lon) = antarctica_tiles::proj::to_geo(p.x, p.y);
+        let (lat, lon) = antarctica::tiles::proj::to_geo(p.x, p.y);
         let t = time + 180.;
         let sun = crate::sky::sun(t, lat, lon).elevation;
         let air = crate::weather::air(&mut s, p.x, p.y, h, t, sun);

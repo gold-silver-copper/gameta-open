@@ -57,14 +57,11 @@ impl Post {
     ) -> Result<Post, GpuError> {
         let device = &gpu.device;
         let shader = gpu::wgsl::module(device, "compose", &[SHADER]);
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("compose"),
-            entries: &[
+        let layout = gpu::post::layout(device, "compose", &[
                 gpu::post::uniform(0),
                 gpu::post::picture(1, false),
                 gpu::post::picture(2, false),
-            ],
-        });
+            ]);
         let pipeline =
             gpu::post::pipeline(device, "compose", &layout, &shader, "compose", out.into());
         // The palette's own bytes come out of the table as they went in,

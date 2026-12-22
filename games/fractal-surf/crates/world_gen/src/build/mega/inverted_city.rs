@@ -50,11 +50,11 @@ fn hanging(visit: &Visit, origin: DVec3) -> GpuParams {
         holes: visit.vary(0x1C17_0003, 0.25, 0.12, 0.4),
         broad: visit.vary(0x1C17_0004, 0.38, 0.28, 0.42),
         deep: visit.vary(0x1C17_0005, 0.4, 0.25, 0.5),
-        salt: world_num::low32(visit.seed) ^ 0x1C17,
-        kit: world_num::index32(
+        salt: crate::num::low32(visit.seed) ^ 0x1C17,
+        kit: crate::num::index32(
             SubStyle::at(visit.choose(0x1C17_0002, visit.sub.index(), 3)).index(),
         ),
-        tiers: world_num::index32(visit.choose(0x1C17_0006, 1, 3) + 2),
+        tiers: crate::num::index32(visit.choose(0x1C17_0006, 1, 3) + 2),
         blocks: GpuFrame::new(origin, (HANG * drop * visit.layout()).as_dvec3()),
     }
     .pack()

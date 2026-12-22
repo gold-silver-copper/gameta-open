@@ -69,7 +69,7 @@ fn gallery(visit: &Visit, origin: DVec3) -> GpuParams {
         angle: visit.vary(0x6A11_0007, ESCHER_TURN, 0.3, ESCHER_TURN),
         wall: visit.vary(0x6A11_0008, 0.07, 0.05, 0.1),
         window: visit.vary(0x6A11_0009, 0.55, 0.4, 0.7),
-        windows: world_num::index32(windows),
+        windows: crate::num::index32(windows),
         glows: visit.sub == SubStyle::Third,
         cells: GpuFrame::cubes(origin, f64::from(unit) * 2.0),
     }

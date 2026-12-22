@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 
 use glam::{IVec3, Vec3};
 use serde::Deserialize;
-use voxphys_matter::{MaterialId, Object, Voxel};
+use voxphys::matter::{MaterialId, Object, Voxel};
 
 use crate::DrawError;
 use crate::look::{Ramp, Tone};

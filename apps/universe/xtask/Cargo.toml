@@ -7,7 +7,6 @@ publish.workspace = true
 
 [dependencies]
 atlas-format = { workspace = true }
-atlas-model = { workspace = true }
 universe = { workspace = true }
 quick-xml = { workspace = true }
 serde = { workspace = true }

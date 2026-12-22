@@ -634,7 +634,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use voxphys::{Owner, Physics};
-    use voxphys_matter::Object;
+    use voxphys::matter::Object;
 
     #[test]
     fn dry_fire_emits_once_per_trigger_pull_until_released() {

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use fx::desk::Space;
-use song::{Beat, Song, SongFrame, Tempo, TempoMap};
+use synth::fx::desk::Space;
+use synth::song::{Beat, Song, SongFrame, Tempo, TempoMap};
 
 pub const RATE: u32 = dsp::SR as u32;
 /// Sixteenths a bar.
@@ -136,7 +136,7 @@ struct Playback {
     at: usize,
 }
 
-impl play::Source for Playback {
+impl synth::play::Source for Playback {
     fn add(&mut self, out: &mut [f32]) {
         let rest = self.samples.get(self.at..).unwrap_or(&[]);
         for (o, s) in out.iter_mut().zip(rest) {
@@ -151,12 +151,12 @@ impl play::Source for Playback {
 pub fn finish(song: &Song, length: f64, out: &Path, listen: bool) -> Result<(), String> {
     let whole = length + TAIL_S;
     let frames = (whole * f64::from(RATE)) as usize;
-    let samples = mixer::render(song, frames, 2).map_err(|e| format!("{e:?}"))?;
+    let samples = synth::mixer::render(song, frames, 2).map_err(|e| format!("{e:?}"))?;
     let peak = samples.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    play::wav::write(out, &samples).map_err(|e| format!("{}: {e}", out.display()))?;
+    synth::play::wav::write(out, &samples).map_err(|e| format!("{}: {e}", out.display()))?;
     println!("{}: {whole:.1} s, peak {peak:.3}", out.display());
     if listen {
-        let speakers = play::Out::start();
+        let speakers = synth::play::Out::start();
         let sound = speakers.add_music(Playback {
             samples: samples.into(),
             at: 0,

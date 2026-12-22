@@ -16,8 +16,8 @@
 //! All they share with each other and the window is the ring and [`Stats`]:
 //! numbers read and written whole.
 
-use mixer::{Engine, LiveWord, Render};
-use pattern::lower::LEVELS;
+use synth::mixer::{Engine, LiveWord, Render};
+use compose::pattern::lower::LEVELS;
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -343,7 +343,7 @@ impl Deck {
         s.frames.store(start + frames as u64, Ordering::Release);
         let took = began.elapsed().as_nanos() as f64;
         let cpu = thread_cpu().saturating_sub(cpu0);
-        let quanta = (frames as f64 / song::Q as f64).max(1.0);
+        let quanta = (frames as f64 / synth::song::Q as f64).max(1.0);
         let per = (took / quanta) as u64;
         s.worst_ns.fetch_max(per, Ordering::Relaxed);
         count(&s.spread, per);
@@ -438,12 +438,12 @@ impl Tap {
         while frames > 0 {
             if self.left == 0 {
                 let Ok(tag) = self.tags.pop() else { break };
-                (self.tag, self.left) = (tag, song::Q);
+                (self.tag, self.left) = (tag, synth::song::Q);
             }
             let k = frames.min(self.left);
             (frames, self.left) = (frames - k, self.left - k);
             if self.tag != PADDING {
-                at = Some(self.tag + (song::Q - self.left) as u64);
+                at = Some(self.tag + (synth::song::Q - self.left) as u64);
             }
         }
         if let Some(at) = at {
@@ -485,7 +485,7 @@ impl Tap {
 /// callback's, told by `begun` when a stream begins.
 pub fn split(deck: Deck, stats: Arc<Stats>, rate: u32, begun: Arc<AtomicBool>) -> (Feeder, Tap) {
     let (put, ring) = RingBuffer::new(2 * MOST);
-    let (tag, tags) = RingBuffer::new(MOST / song::Q + 1);
+    let (tag, tags) = RingBuffer::new(MOST / synth::song::Q + 1);
     let fade = (FADE_SECS * f64::from(rate)).max(1.0);
     let tap = Tap {
         ring,
@@ -534,9 +534,9 @@ impl Feeder {
     /// A quantum rendered into the ring if it is under its target and has
     /// room for one; whether it had.
     pub fn feed(&mut self) -> bool {
-        let n = 2 * song::Q;
+        let n = 2 * synth::song::Q;
         let held = 2 * MOST - self.ring.slots();
-        if held / 2 + song::Q > self.target() || self.tags.slots() == 0 {
+        if held / 2 + synth::song::Q > self.target() || self.tags.slots() == 0 {
             return false;
         }
         let Ok(mut chunk) = self.ring.write_chunk(n) else {
@@ -546,7 +546,7 @@ impl Feeder {
         let tag = if b.is_empty() {
             self.deck.fill(a)
         } else {
-            let mut block = [0.0f32; 2 * song::Q];
+            let mut block = [0.0f32; 2 * synth::song::Q];
             let tag = self.deck.fill(&mut block);
             let (x, y) = block.split_at(a.len().min(n));
             a.copy_from_slice(x);
@@ -572,14 +572,14 @@ impl Feeder {
 
 /// The engine's sizes: room for a whole song's nodes to retire at once (a
 /// seek to another song hands every one back), and a few plans in flight.
-pub fn engine_config(rate: u32) -> mixer::Config {
-    mixer::Config {
+pub fn engine_config(rate: u32) -> synth::mixer::Config {
+    synth::mixer::Config {
         rate,
         channels: 2,
         plans: 16,
         garbage: 4096,
         live: LEVELS,
-        ..mixer::Config::default()
+        ..synth::mixer::Config::default()
     }
 }
 
@@ -604,7 +604,7 @@ pub fn start(
     rate: u32,
     deck: Deck,
     stats: Arc<Stats>,
-) -> Result<play::Output, String> {
+) -> Result<synth::play::Output, String> {
     let begun = Arc::new(AtomicBool::new(false));
     let (mut feeder, mut tap) = split(deck, stats.clone(), rate, begun.clone());
     while feeder.feed() {}
@@ -614,13 +614,13 @@ pub fn start(
         .map_err(|e| format!("the producer's thread: {e}"))?;
     let source = move |out: &mut [f32]| tap.fill(out);
     let opened = match device {
-        Device::Null(to) => play::null(rate, 512, *to, begun, source)
+        Device::Null(to) => synth::play::null(rate, 512, *to, begun, source)
             .ok_or("the null device did not start".to_owned()),
-        Device::Default => play::stream_to(None, rate, begun, source)
+        Device::Default => synth::play::stream_to(None, rate, begun, source)
             .ok_or("no output device would play (GAMETA_MUTE set, or none)".to_owned()),
-        Device::Named(name) => play::stream_to(Some(name), rate, begun, source).ok_or(format!(
+        Device::Named(name) => synth::play::stream_to(Some(name), rate, begun, source).ok_or(format!(
             "no output device named {name:?} would play; there are: {}",
-            play::devices().join(", ")
+            synth::play::devices().join(", ")
         )),
     };
     if opened.is_err() {

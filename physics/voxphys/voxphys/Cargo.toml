@@ -12,7 +12,6 @@ serde = { workspace = true }
 # Its caches' hasher, looked up and never walked for an order: fast, and
 # the same in every run.
 foldhash = { workspace = true }
-voxphys-matter = { workspace = true }
 # The islands solved at once (`solver::step`).
 rayon = { workspace = true }
 
@@ -29,3 +28,6 @@ test = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

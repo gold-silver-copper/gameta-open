@@ -107,9 +107,9 @@ fn short_quotes(pack: &Pack) -> (usize, Vec<usize>) {
 /// pack's own constants; and those constants are the SI's defining products
 /// (R = N_A·k, F = N_A·e), which no table of ours typed in.
 fn models(pack: &Pack) -> Result<()> {
-    use atlas_model::{F_NAME, FARADAY_CONSTANT, GAS_CONSTANT, Quantity, R_NAME};
+    use crate::model::{F_NAME, FARADAY_CONSTANT, GAS_CONSTANT, Quantity, R_NAME};
     let (avogadro, boltzmann, charge) = (6.022_140_76e23, 1.380_649e-23, 1.602_176_634e-19);
-    let mut constants = atlas_model::Constants::new();
+    let mut constants = crate::model::Constants::new();
     for (name, dimension, si) in
         [(R_NAME, GAS_CONSTANT, avogadro * boltzmann), (F_NAME, FARADAY_CONSTANT, avogadro * charge)]
     {
@@ -125,7 +125,7 @@ fn models(pack: &Pack) -> Result<()> {
     }
     for f in &pack.formulas {
         let Some(key) = &f.model else { continue };
-        let model = atlas_model::model(key).ok_or_else(|| format!("{}: no model {key} in atlas-model", f.key))?;
+        let model = crate::model::model(key).ok_or_else(|| format!("{}: no model {key} in atlas-model", f.key))?;
         let printed = pack.passage(f.passage).map(|p| p.key.as_str()).unwrap_or_default();
         if model.source.passage_key != printed {
             return Err(format!(

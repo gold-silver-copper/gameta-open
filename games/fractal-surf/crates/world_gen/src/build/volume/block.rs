@@ -174,7 +174,7 @@ impl Elem for i32 {
     const KIND: Kind = Kind::Word;
     const WGSL: &'static str = "i32";
     fn put(&self, at: usize, block: &mut GpuParams) {
-        world_num::bits32(*self).put(at, block);
+        crate::num::bits32(*self).put(at, block);
     }
     fn read(at: &str) -> String {
         format!("bitcast<i32>(word(r, {at}))")

@@ -17,10 +17,10 @@ use crate::sky::{Sky, sky};
 use crate::world::{CAIRN_CELL, STONE_CELL, Terrain};
 use glam::{Mat4, Quat, Vec2, Vec3};
 use gpu::{Color, Paint, Rect, rgb};
-use play::{Hear, Out, Sound};
+use synth::play::{Hear, Out, Sound};
 use seed::num::{angle_delta, smoothstep};
 use seed::{Rng, cell, cell3};
-use door::sfx::snow::{Foley, FoleyKnobs};
+use compose::door::sfx::snow::{Foley, FoleyKnobs};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write as _};
 use std::sync::Arc;
@@ -264,9 +264,9 @@ struct Audio {
     foley: FoleyKnobs,
     _foley: Sound,
     /// The wind past the ears, and the steps (`audio/sfx`'s).
-    wind: door::sfx::WindKnobs,
+    wind: compose::door::sfx::WindKnobs,
     _wind: Sound,
-    steps: door::sfx::steps::Steps,
+    steps: compose::door::sfx::steps::Steps,
     clips: Clips,
 }
 
@@ -461,9 +461,9 @@ impl Fjell {
         let sound = out.add(Foley::new(foley.clone()));
         // An avalanche's roar, a hard landing: the music gives way a little.
         out.duck(0.4);
-        let wind = door::sfx::WindKnobs::default();
-        let blowing = out.add(door::sfx::Wind::new(wind.clone()));
-        let steps = door::sfx::steps::Steps::new(&out);
+        let wind = compose::door::sfx::WindKnobs::default();
+        let blowing = out.add(compose::door::sfx::Wind::new(wind.clone()));
+        let steps = compose::door::sfx::steps::Steps::new(&out);
         let audio = Audio {
             out,
             music,
@@ -660,7 +660,7 @@ impl Fjell {
         self.audio.wind.level.set(s.effects);
     }
 
-    fn play(&self, clip: &play::Clip, gain: f32, pitch: f32) {
+    fn play(&self, clip: &synth::play::Clip, gain: f32, pitch: f32) {
         self.audio.out.play(
             clip,
             Hear {
@@ -672,7 +672,7 @@ impl Fjell {
         );
     }
 
-    fn play_at(&self, clip: &play::Clip, at: Vec3, gain: f32, pitch: f32) {
+    fn play_at(&self, clip: &synth::play::Clip, at: Vec3, gain: f32, pitch: f32) {
         let d = at - self.player.eye();
         let right = Vec3::new(self.player.yaw.cos(), 0.0, self.player.yaw.sin());
         let pan = d.normalize_or_zero().dot(right).clamp(-1.0, 1.0) * 0.8;
@@ -1271,9 +1271,9 @@ impl Fjell {
             Event::Step { snow } => {
                 let side = if self.rng.unit() < 0.5 { -1.0 } else { 1.0 };
                 let ground = if snow > 0.3 {
-                    door::sfx::steps::Ground::Snow
+                    compose::door::sfx::steps::Ground::Snow
                 } else {
-                    door::sfx::steps::Ground::Rock
+                    compose::door::sfx::steps::Ground::Rock
                 };
                 let effects = self.save.settings.effects;
                 self.audio
@@ -1335,7 +1335,7 @@ impl Fjell {
                 let effects = self.save.settings.effects;
                 self.audio
                     .steps
-                    .step(door::sfx::steps::Ground::Snow, 0.25 * effects, 0.0);
+                    .step(compose::door::sfx::steps::Ground::Snow, 0.25 * effects, 0.0);
                 self.play(
                     &self.audio.clips.click,
                     if good { 0.35 } else { 0.15 },

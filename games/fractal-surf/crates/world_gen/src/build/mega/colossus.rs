@@ -42,10 +42,10 @@ fn colossi(visit: &Visit, origin: DVec3) -> GpuParams {
         broken: visit.vary(0xC0A5_0003, 0.33, 0.15, 0.55),
         head: visit.vary(0xC0A5_0004, 0.2, 0.16, 0.21),
         girth: visit.vary(0xC0A5_0005, 1.0, 0.75, 1.3),
-        kit: world_num::index32(
+        kit: crate::num::index32(
             SubStyle::at(visit.choose(0xC0A5_0002, visit.sub.index(), 3)).index(),
         ),
-        salt: world_num::low32(visit.seed) ^ 0xC0A5,
+        salt: crate::num::low32(visit.seed) ^ 0xC0A5,
         cells: GpuFrame::new(origin, size.as_dvec3()),
     }
     .pack()

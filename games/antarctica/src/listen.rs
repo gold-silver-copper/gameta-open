@@ -9,10 +9,10 @@ use crate::sky;
 use crate::sound::{Ground, Sounds, Weather};
 use crate::terrain::{Sampler, Store};
 use crate::walker::{Intent, Walker};
-use antarctica_tiles::proj;
-use play::{Out, SR};
+use antarctica::tiles::proj;
+use synth::play::{Out, SR};
 use seed::num::smoothstep;
-use door::sfx::Wind;
+use compose::door::sfx::Wind;
 use std::path::Path;
 
 /// Renders `secs` seconds of a walk from `x`, `y` starting at `t` into `path`,
@@ -96,7 +96,7 @@ pub fn walk(
         }
         all.extend_from_slice(&buf);
     }
-    play::wav::write(path, &all).map_err(|e| format!("{}: {e}", path.display()))?;
+    synth::play::wav::write(path, &all).map_err(|e| format!("{}: {e}", path.display()))?;
     let n = all.len().max(1) as f64;
     let db = |sq: f64| dsp::measure::db((sq / n) as f32);
     let total: f64 = all.iter().map(|v| f64::from(*v).powi(2)).sum();

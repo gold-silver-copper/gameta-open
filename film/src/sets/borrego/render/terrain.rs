@@ -17,7 +17,7 @@ use super::jobs::Jobs;
 use super::{Done, Kit, Pass, shaders};
 use crate::sets::borrego::World;
 use ::mesh::Frustum;
-use borrego_world::{FINEST, Ground, WORLD_SIZE};
+use crate::borrego_world::{FINEST, Ground, WORLD_SIZE};
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec2, Vec3};
 use std::collections::{HashMap, HashSet};

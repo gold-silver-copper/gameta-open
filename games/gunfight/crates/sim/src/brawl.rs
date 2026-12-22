@@ -253,14 +253,14 @@ mod tests {
     fn setup(wall: bool) -> (World, PersonId, PersonId) {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
-        let mut still = voxphys_matter::Object::new(0.1);
+        let mut still = voxphys::matter::Object::new(0.1);
         if wall {
             let m = content.materials.id("plastic").unwrap();
             for y in -2..=2 {
                 for z in 0..20 {
                     still.set(
                         glam::IVec3::new(4, y, z),
-                        Some(voxphys_matter::Voxel::new(m, 0)),
+                        Some(voxphys::matter::Voxel::new(m, 0)),
                     );
                 }
             }
@@ -369,13 +369,13 @@ mod tests {
     fn swing_into_glass_pane_shatters_matter_and_emits_material_contact() {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
         let content = Arc::new(Content::load(&data).unwrap());
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         let glass = content.materials.id("glass").unwrap();
         for y in -4..=4 {
             for z in 16..48 {
                 still.set(
                     glam::IVec3::new(20, y, z),
-                    Some(voxphys_matter::Voxel::new(glass, 0)),
+                    Some(voxphys::matter::Voxel::new(glass, 0)),
                 );
             }
         }

@@ -39,7 +39,7 @@ fn belt(visit: &Visit, origin: DVec3) -> GpuParams {
         hills,
         share: share * visit.density.clamp(0.5, 1.5),
         veins: visit.vary(0xA57E_0004, 0.8, 0.25, 1.0),
-        salt: world_num::low32(visit.seed) ^ 0xA57E,
+        salt: crate::num::low32(visit.seed) ^ 0xA57E,
         rock_grid: GpuFrame::bcc(origin, f64::from(rocks)),
         hill_grid: GpuFrame::bcc(origin, f64::from(hills)),
     }

@@ -3,7 +3,7 @@
 
 use super::def::prelude::*;
 use glam::{Quat, Vec3};
-use world_num::Portable;
+use crate::num::Portable;
 
 /// How far apart the flakes hang, metres, before the visit's layout scale
 /// (`Visit::layout`): one to a cell of each grid of a body-centred lattice.
@@ -35,12 +35,12 @@ impl Crown {
         let rise = (0.6 + 0.4 * roll(2)) * std::f32::consts::FRAC_PI_4 + 0.25;
         let spin = roll(3) * std::f32::consts::TAU;
         let children = std::array::from_fn(|i| {
-            let i = world_num::index32(i);
+            let i = crate::num::index32(i);
             let (azimuth, elevation) = if i < 6 {
-                (world_num::count32(i) * std::f32::consts::FRAC_PI_3, 0.0)
+                (crate::num::count32(i) * std::f32::consts::FRAC_PI_3, 0.0)
             } else {
                 (
-                    world_num::count32(i - 6) * std::f32::consts::TAU / 3.0
+                    crate::num::count32(i - 6) * std::f32::consts::TAU / 3.0
                         + std::f32::consts::FRAC_PI_6,
                     rise,
                 )
@@ -96,13 +96,13 @@ fn flakes(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = FLAKE_PERIOD * f64::from(visit.layout());
     let crown = Crown::of(visit);
     FlakesBlock {
-        reach: world_num::narrow(period) * FLAKE_REACH,
+        reach: crate::num::narrow(period) * FLAKE_REACH,
         grow: visit.grow,
         size: crown.size,
         extent: crown.extent(),
         turns: crown.children.map(|(_, into)| into),
         lit: visit.sub == SubStyle::Third,
-        salt: world_num::low32(visit.seed) ^ 0x9EA1,
+        salt: crate::num::low32(visit.seed) ^ 0x9EA1,
         grid: GpuFrame::bcc(origin, period),
     }
     .pack()

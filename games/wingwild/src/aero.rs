@@ -7,7 +7,7 @@
 use crate::flight::{Bird, Kind, TUCK};
 use crate::range::CLOUD_BASE;
 use glam::Vec3;
-use play::Knob;
+use synth::play::Knob;
 use std::f32::consts::TAU;
 
 /// Per-species aeroacoustic parameters.
@@ -251,7 +251,7 @@ struct Svf {
 
 impl Svf {
     fn band(&mut self, x: f32, hz: f32, damp: f32) -> f32 {
-        let f = (TAU * hz / play::SR).clamp(0.002, 0.72);
+        let f = (TAU * hz / synth::play::SR).clamp(0.002, 0.72);
         let q = damp.clamp(0.18, 2.0);
         let hp = x - self.lp - q * self.bp;
         self.bp = (self.bp + f * hp).clamp(-4., 4.);
@@ -339,7 +339,7 @@ impl Slipstream {
         // Thermal updraft shimmer: buoyant slow eddy modulation in rising air.
         let lift = self.thermal.max(0.);
         if lift > 0.02 {
-            self.eddy_phase = (self.eddy_phase + (2.3 + 1.8 * lift) / play::SR).fract();
+            self.eddy_phase = (self.eddy_phase + (2.3 + 1.8 * lift) / synth::play::SR).fract();
             let swell = 0.65 + 0.35 * (TAU * self.eddy_phase).sin();
             mono += 0.085 * self.wind * lift * swell * (0.65 * mid_band + 0.35 * high_band);
         }
@@ -456,7 +456,7 @@ impl WingVoice {
         let flutter = shared_flutter.max(self.stall);
         if flutter > 0.001 {
             let rate = prof.chatter_hz * drive.detune * (0.78 + 0.42 * flutter + 0.15 * body_band);
-            self.chatter_phase = (self.chatter_phase + rate / play::SR).fract();
+            self.chatter_phase = (self.chatter_phase + rate / synth::play::SR).fract();
             let pulse = 0.48 + 0.52 * (TAU * self.chatter_phase).sin().max(0.).powf(0.75);
             out += flutter
                 * (0.44 * self.low * (0.65 + 0.55 * pulse) + (0.055 + 0.085 * pulse) * crisp_band);
@@ -497,7 +497,7 @@ impl Touchdown {
             self.env = 0.;
             return (0., 0.);
         }
-        self.env = (self.env - 6.2 / play::SR).max(0.);
+        self.env = (self.env - 6.2 / synth::play::SR).max(0.);
         let t = 1. - self.env;
         let hit = (1. - (t * 6.5).min(1.)).powi(2);
         let fold = (t * 14.).min(1.) * self.env * self.env * (1. - 0.65 * prof.velvet);
@@ -510,7 +510,7 @@ impl Touchdown {
                     + 0.24 * (a_noise - self.lp))
             }
             _ => {
-                self.phase = (self.phase + (92. + 68. * hit) / play::SR).fract();
+                self.phase = (self.phase + (92. + 68. * hit) / synth::play::SR).fract();
                 hit * (0.42 * (TAU * self.phase).sin() + 0.22 * self.lp)
             }
         };
@@ -563,7 +563,7 @@ impl Syrinx {
     }
 
     fn step(&mut self, hz: f32) -> f32 {
-        self.phase = (self.phase + hz / play::SR).fract();
+        self.phase = (self.phase + hz / synth::play::SR).fract();
         TAU * self.phase
     }
 
@@ -582,7 +582,7 @@ impl Syrinx {
             }
             Kind::Hawk => {
                 let p = self.step((1120. + 780. * v * v + 52. * (v * 68.).sin()) * self.pitch);
-                self.mod_phase = (self.mod_phase + 54. / play::SR).fract();
+                self.mod_phase = (self.mod_phase + 54. / synth::play::SR).fract();
                 let src = 0.58 * (p + 0.42 * (TAU * self.mod_phase).sin()).sin()
                     + 0.28 * (2. * p).sin()
                     + 0.14 * (3. * p).sin()
@@ -645,9 +645,9 @@ impl Syrinx {
             }
         };
         let env = self.envelope();
-        self.voice = (self.voice - decay / play::SR).max(0.);
+        self.voice = (self.voice - decay / synth::play::SR).max(0.);
         if let Some((kind, pitch)) = self.pending {
-            self.gain = (self.gain - 280. / play::SR).max(0.);
+            self.gain = (self.gain - 280. / synth::play::SR).max(0.);
             if self.gain == 0. || self.voice == 0. {
                 self.start(kind, pitch);
             }
@@ -665,7 +665,7 @@ fn interrupted_call_releases_before_a_clean_species_change() {
     call.sample(0., 1.);
     call.trigger(Kind::Hawk, 1., 1.);
     assert!(call.envelope() > 0.24);
-    for _ in 0..(0.004 * play::SR) as usize {
+    for _ in 0..(0.004 * synth::play::SR) as usize {
         call.sample(0., 1.);
         if call.pending.is_none() {
             break;

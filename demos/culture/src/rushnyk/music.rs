@@ -7,9 +7,9 @@
 //! D Major sunset resolution.
 
 use engine::music::{Parts as NoteMap, Score, TrackSpec, build_song, envelope, onsets, stroke};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 use std::sync::OnceLock;
 
 pub const BPM: f32 = 120.0;

@@ -120,9 +120,7 @@ impl Renderer {
             wgpu::TextureFormat::Rgba16Float
         };
         let shader = gpu::wgsl::module(device, "scene", &[SHADER]);
-        let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("frame"),
-            entries: &[wgpu::BindGroupLayoutEntry {
+        let frame_layout = gpu::post::layout(device, "frame", &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
                 visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
@@ -131,8 +129,7 @@ impl Renderer {
                     min_binding_size: None,
                 },
                 count: None,
-            }],
-        });
+            }]);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene"),
             bind_group_layouts: &[Some(&frame_layout)],

@@ -69,7 +69,7 @@ fn inverted(visit: &Visit, origin: DVec3) -> GpuParams {
     let unit = 380.0 * f64::from(visit.layout());
     let half = offset.length() * 0.6;
     InvertedBlock {
-        unit: world_num::narrow(unit),
+        unit: crate::num::narrow(unit),
         half,
         grow: visit.grow,
         scale: scale + visit.vary(0x1E7E_0006, 0.0, -0.15, 0.15),

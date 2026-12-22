@@ -8,7 +8,7 @@
 //! oscillator whose rate steps through each bar as written, under a
 //! half-time kit that pumps it on every kick.
 //!
-//! **Dry** ([`song::Song::dry`] by rule): the same notes (their pitch dives,
+//! **Dry** ([`synth::song::Song::dry`] by rule): the same notes (their pitch dives,
 //! their levels and the kit's tunings are writing, and stay), the bass's
 //! mouth shut and still (nothing bound to its `MOUTH`, `FOLD`, `THROAT` and
 //! `DRIVE`: the growl preset as it is, a dark held tone over its sub), no
@@ -17,12 +17,12 @@
 
 use crate::etudes::{Etude, GRID, Hit, Lane, Mark, Measure, RATE, Refused, map, sixteenths};
 use dsp::MasterSettings;
-use fx::desk::{Bus, Desk, Pump, Space, Strip, Track};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::node::pad::{self, Pad, Swell};
-use instruments::node::wobble::{self, Wobble, Wub};
-use instruments::storm::Group;
-use song::{Beat, Curve, Lfo, Map, NodeRef, Note, Ratio, Song, SongBuilder, Source, Wave};
+use synth::fx::desk::{Bus, Desk, Pump, Space, Strip, Track};
+use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use synth::instruments::node::pad::{self, Pad, Swell};
+use synth::instruments::node::wobble::{self, Wobble, Wub};
+use synth::instruments::storm::Group;
+use synth::song::{Beat, Curve, Lfo, Map, NodeRef, Note, Ratio, Song, SongBuilder, Source, Wave};
 
 /// 140 bpm.
 const MBPM: u32 = 140_000;

@@ -12,10 +12,10 @@
 use crate::breakcore::{self, TAKE, pos, refused};
 use crate::etudes::{Etude, Refused, sixteenths};
 use dsp::MasterSettings;
-use fx::desk::{Desk, Space, Track};
-use fx::{BandPass, Both, Crush, LowPass, Utility};
-use song::{Beat, Curve, Song, SongBuilder, Unit};
-use tape::{Bends, Cloud, Material, Reach, TapeBeat};
+use synth::fx::desk::{Desk, Space, Track};
+use synth::fx::{BandPass, Both, Crush, LowPass, Utility};
+use synth::song::{Beat, Curve, Song, SongBuilder, Unit};
+use synth::tape::{Bends, Cloud, Material, Reach, TapeBeat};
 
 pub const ETUDE: Etude = Etude {
     name: "treatments",

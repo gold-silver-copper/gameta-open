@@ -428,10 +428,7 @@ impl crate::stage::Scene for Shader {
             label: Some(name),
             source: wgpu::ShaderSource::Wgsl(self.film.shader().into()),
         });
-        let layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some(name),
-            entries: &[gpu::post::uniform(0), storage_entry(1), storage_entry(2)],
-        });
+        let layout = gpu::post::layout(&gpu.device, name, &[gpu::post::uniform(0), storage_entry(1), storage_entry(2)]);
         // The GPU Compute, if this scene runs on the GPU; else a stand-in
         // for its state binding.
         if let Some(c) = self.compute.as_mut() {

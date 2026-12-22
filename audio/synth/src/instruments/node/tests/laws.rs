@@ -1,0 +1,1533 @@
+//! The laws every family on the voices shape keeps, written once
+//! ([`voices_laws`]) and run over every row of every family. A family that
+//! breaks one of its shape's promises fails here, whatever it is.
+
+use super::*;
+use crate::instruments::Kind as Role;
+use crate::instruments::node::Listed;
+use crate::song::{Cents, Db, Gain, Hz, Port, Ratio, Scope, Seconds, Semitones};
+use std::collections::BTreeSet;
+
+/// A second of sound.
+pub(super) const SECOND: usize = RATE as usize;
+
+/// A pitch inside a row's range, `along` of the way up it (whole).
+pub(super) fn pitch_of<F: Listed>(row: &F, along: f32) -> f32 {
+    let (lo, hi) = row.range();
+    (lo + (hi - lo) * along).round().clamp(lo, hi)
+}
+
+/// A curve through `points` in unit `U` (one point: that value for ever).
+fn typed<U: crate::song::Unit>(points: &[(Beat, f32)]) -> Curve<U> {
+    match points {
+        [(_, v)] => Curve::constant(*v),
+        _ => Curve::new(points.iter().copied()),
+    }
+}
+
+/// Binds port `i` of `n` to a curve through `c` (a node port, or a note
+/// port for every note), in the port's own unit.
+pub(super) fn bind_any<K: Kind>(s: &mut SongBuilder, n: NodeRef<K>, i: u16, c: &[(Beat, f32)]) {
+    let unit = K::PORTS.get(usize::from(i)).map_or("", |p| p.unit);
+    match unit {
+        "Db" => s.bind(n, Port::<K, Db>::new(i), typed(c)),
+        "Hz" => s.bind(n, Port::<K, Hz>::new(i), typed(c)),
+        "Semitones" => s.bind(n, Port::<K, Semitones>::new(i), typed(c)),
+        "Seconds" => s.bind(n, Port::<K, Seconds>::new(i), typed(c)),
+        "Cents" => s.bind(n, Port::<K, Cents>::new(i), typed(c)),
+        "Gain" => s.bind(n, Port::<K, Gain>::new(i), typed(c)),
+        _ => s.bind(n, Port::<K, Ratio>::new(i), typed(c)),
+    }
+}
+
+/// `n` with note port `i` following a curve through `c`, in the port's own
+/// unit.
+pub(super) fn curve_any<K: Kind>(n: Note<K>, i: u16, c: &[(Beat, f32)]) -> Note<K> {
+    let unit = K::PORTS.get(usize::from(i)).map_or("", |p| p.unit);
+    match unit {
+        "Db" => n.curve(Port::<K, Db>::new(i), typed(c)),
+        "Hz" => n.curve(Port::<K, Hz>::new(i), typed(c)),
+        "Semitones" => n.curve(Port::<K, Semitones>::new(i), typed(c)),
+        "Seconds" => n.curve(Port::<K, Seconds>::new(i), typed(c)),
+        "Cents" => n.curve(Port::<K, Cents>::new(i), typed(c)),
+        "Gain" => n.curve(Port::<K, Gain>::new(i), typed(c)),
+        _ => n.curve(Port::<K, Ratio>::new(i), typed(c)),
+    }
+}
+
+/// Each note port of `K` is heard where its kind says it is read
+/// ([`crate::song::Read`]) and nowhere else. A source bound to it that steps while
+/// a note is held moves that note where it is read while held or through
+/// its release; one that steps a millisecond after the note's `Off` moves it
+/// where it is read through its release, and leaves it bit for bit where it
+/// is read while held. A port read at the strike refuses, at `build`, a
+/// source that moves, and the note's own value stepping while held leaves
+/// it bit for bit. (Each port to either end of its range; it moves where one
+/// hit at one end moves, and is left where every hit at both ends is.)
+pub(super) fn reads_as_declared<K: Kind<Hit: Copy> + Clone>(row: &K, hits: &[K::Hit], name: &str) {
+    const LEN: i64 = 12_000;
+    let (held, let_go) = (LEN / 2, LEN + 48);
+    let step = |from: i64, d: f32, v: f32| [(at(from), d), (at(from + 1), v)];
+    type Points<'a> = Option<&'a [(Beat, f32)]>;
+    let build = |hit: K::Hit, i: u16, bound: Points<'_>, own: Points<'_>| {
+        let mut s = SongBuilder::new(map());
+        let n = s.add_as(NodeId(1), row.clone());
+        for o in 0..row.shape().audio_out {
+            s.output(n, o, o % 2);
+        }
+        if let Some(c) = bound {
+            bind_any(&mut s, n, i, c);
+        }
+        let mut struck = note(1, 0, LEN, hit);
+        if let Some(c) = own {
+            struck = curve_any(struck, i, c);
+        }
+        s.note(n, struck);
+        s.build()
+    };
+    let heard = |hit: K::Hit, i: u16, bound: Points<'_>, own: Points<'_>| {
+        let song = build(hit, i, bound, own).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        play(&song, SECOND)
+    };
+    for (i, p) in K::PORTS.iter().enumerate() {
+        if p.scope != Scope::Note {
+            continue;
+        }
+        let i = i as u16;
+        let ends: Vec<f32> = [p.lo, p.hi]
+            .into_iter()
+            .filter(|v| *v != p.default)
+            .collect();
+        let cases = || hits.iter().flat_map(|h| ends.iter().map(move |v| (*h, *v)));
+        let moves = |from: i64| {
+            cases().any(|(hit, v)| {
+                let bare = heard(hit, i, None, None);
+                same(&heard(hit, i, Some(&step(from, p.default, v)), None), &bare).is_err()
+            })
+        };
+        let leaves = |from: i64, bound: bool| {
+            cases().all(|(hit, v)| {
+                let c = step(from, p.default, v);
+                let (bound, own) = if bound {
+                    (Some(&c[..]), None)
+                } else {
+                    (None, Some(&c[..]))
+                };
+                same(&heard(hit, i, bound, own), &heard(hit, i, None, None)).is_ok()
+            })
+        };
+        match p.read {
+            crate::song::Read::Strike => {
+                for (hit, v) in cases() {
+                    assert_eq!(
+                        build(hit, i, Some(&step(held, p.default, v)), None).err(),
+                        Some(crate::song::BuildError::ReadAtStrike {
+                            node: NodeId(1),
+                            port: i,
+                            name: p.name,
+                        }),
+                        "{name}: a moving source on {}, read at the strike",
+                        p.name
+                    );
+                }
+                assert!(
+                    leaves(held, false),
+                    "{name}: {} moves after the strike",
+                    p.name
+                );
+            }
+            crate::song::Read::Held => {
+                assert!(moves(held), "{name}: {} moves nothing while held", p.name);
+                assert!(leaves(let_go, true), "{name}: {} moves the release", p.name);
+            }
+            crate::song::Read::Release => {
+                assert!(moves(held), "{name}: {} moves nothing while held", p.name);
+                assert!(
+                    moves(let_go),
+                    "{name}: {} moves nothing in the release",
+                    p.name
+                );
+            }
+            crate::song::Read::Always => panic!("{name}: note port {} read always", p.name),
+        }
+    }
+}
+
+/// The ports of `F` of one scope, by index.
+fn ports_of<F: Listed>(scope: Scope) -> Vec<(u16, crate::song::PortSpec)> {
+    F::PORTS
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.scope == scope)
+        .map(|(i, p)| (i as u16, *p))
+        .collect()
+}
+
+/// A dense written passage: every hit kind in turn, then three notes at
+/// once over a fourth, each overlapping the next, then the notes of a line
+/// one after another, some released inside others' tails.
+/// Three pitches inside `row`'s range, on distinct strings where the
+/// instrument declares physical strings and can hold three at once.
+fn chord_pitches<F: Listed>(row: &F) -> (f32, f32, f32) {
+    let (low, mid, high) = (pitch_of(row, 0.3), pitch_of(row, 0.5), pitch_of(row, 0.7));
+    let string_of = |p: f32| row.hits(p).first().and_then(|(_, h)| row.string(h));
+    let (sl, sm, sh) = (string_of(low), string_of(mid), string_of(high));
+    if sl.is_none() || (sl != sm && sm != sh && sl != sh) {
+        return (low, mid, high);
+    }
+    let (lo, hi) = row.range();
+    let mut picked: Vec<(i32, f32)> = Vec::new();
+    let mut p = lo.ceil();
+    while p <= hi && picked.len() < 3 {
+        if let Some(st) = string_of(p)
+            && !picked.iter().any(|(s, _)| *s == st)
+        {
+            picked.push((st, p));
+        }
+        p += 1.0;
+    }
+    if let [(_, a), (_, b), (_, c)] = picked.as_slice() {
+        (*a, *b, *c)
+    } else {
+        (low, mid, high)
+    }
+}
+
+fn passage<F: Listed>(row: &F, s: &mut SongBuilder, n: NodeRef<F>) {
+    let (low, mid, high) = chord_pitches(row);
+    let mut id = 0u32;
+    let mut next = || {
+        id += 1;
+        id
+    };
+    for (k, (_, hit)) in row.hits(mid).into_iter().enumerate() {
+        s.note(n, note(next(), 4_000 * k as i64, 3_000, hit));
+    }
+    let start = 4_000 * row.hits(mid).len() as i64;
+    for (k, p) in [low, mid, high].into_iter().enumerate() {
+        if let Some((_, hit)) = row.hits(p).into_iter().next() {
+            s.note(n, note(next(), start + 500 * k as i64, 9_000, hit));
+        }
+    }
+    for k in 0..6 {
+        let p = [low, high, mid][k % 3];
+        if let Some((_, hit)) = row.hits(p).into_iter().next() {
+            s.note(
+                n,
+                note(next(), start + 12_000 + 2_500 * k as i64, 1_800, hit),
+            );
+        }
+    }
+}
+
+/// What a law does to a held note before it is written: binds node ports
+/// or gives it curves.
+type Holding<'a, F> = dyn Fn(&mut SongBuilder, NodeRef<F>, Note<F>) -> Note<F> + 'a;
+
+/// Every law of the voices shape for one row: `name` names it in failures.
+pub(super) fn voices_laws<F: Listed>(row: F, name: &str) -> BTreeSet<&'static str> {
+    let mid = pitch_of(&row, 0.5);
+    let hits = row.hits(mid);
+    let first = hits.first().map(|h| h.1);
+    let Some(first) = first else {
+        panic!("{name}: no hit");
+    };
+    let tail = (row.shape().tail as usize / 2).min(45 * SECOND);
+    // (A note's own level, wherever its kind has it.)
+    let Some(gain) = F::PORTS
+        .iter()
+        .position(|p| p.name == "GAIN" && p.scope == Scope::Note)
+    else {
+        panic!("{name}: no GAIN");
+    };
+    let gain = gain as u16;
+
+    // Each kind of hit plays: it sounds, finite, under the stated peak.
+    for (kind, hit) in &hits {
+        let song = solo(row.clone(), |s, n| s.note(n, note(1, 0, 12_000, *hit)));
+        let out = play(&song, SECOND);
+        assert!(out.iter().all(|v| v.is_finite()), "{name} {kind}: finite");
+        assert!(peak(&out) > 1e-4, "{name} {kind}: sounds");
+        assert!(
+            peak(&out) < LOUDEST,
+            "{name} {kind}: {} under {LOUDEST}",
+            peak(&out)
+        );
+    }
+
+    // Heard alone at its softest (velocity 32 of 127), its plain note (a
+    // kit: every piece):
+    // over what is heard at a normal volume (-72 dB at its loudest tenth of
+    // a second, at the row's own level), no louder than struck as hard as
+    // can be (but for a decibel: what is as loud either way, a blown pipe),
+    // and at most 26 dB under that (the 24 of a keyboard's usual curve, and
+    // 2 for a voice darker played softly).
+    let level = crate::instruments::node::levels::of(name).unwrap_or(0.0);
+    let (lo, hi) = row.range();
+    let plain = if lo == hi { hits.len() } else { 1 };
+    for (kind, hit) in hits.iter().take(plain) {
+        let at = |v: f32| {
+            let song = solo(row.clone(), |s, n| {
+                s.note(n, note(1, 0, 12_000, *hit).velocity(v))
+            });
+            loudest(&side(&play(&song, SECOND), 0, SECOND)) + level
+        };
+        let (soft, hard) = (at(32.0 / 127.0), at(1.0));
+        assert!(
+            soft > -72.0 && soft <= hard + 1.0 && soft >= hard - 26.0,
+            "{name} {kind}: {soft:.1} dB at its softest, {hard:.1} at its loudest"
+        );
+    }
+
+    // The engine's laws (twice, buffer sizes, offset, seek, swap, no
+    // allocation, the compiled pool never steals) on a dense passage.
+    let dense = solo(row.clone(), |s, n| passage(&row, s, n));
+    every_law(name, &dense, 2 * SECOND);
+    // Its dry song (no effect to leave out) is the song, bit for bit.
+    let dry = dense.dry().unwrap_or_else(|e| panic!("{name}: dry: {e:?}"));
+    assert_same(
+        &play(&dry, 2 * SECOND),
+        &play(&dense, 2 * SECOND),
+        &format!("{name}: its dry song"),
+    );
+
+    // A note sounds, and ends: dormant within its tail, silence from there.
+    let ends = Bench::new(row.clone(), 4, vec![first])
+        .at(64, Ev::On(1, 0, 1.0, 12_000))
+        .at(12_064, Ev::Off(1));
+    // (And says so once it has been silent long enough to settle.)
+    let settle = crate::instruments::node::voices::SETTLE_FRAMES as usize;
+    let heard = ends.hear(12_064 + tail + settle + 2 * Q, false);
+    assert!(rms(span(&heard.out, 64, 12_064)) > 1e-5, "{name}: sounds");
+    let n = heard.out.len() / 2;
+    assert!(
+        span(&heard.out, n - Q, n).iter().all(|v| *v == 0.0),
+        "{name}: ends within its tail"
+    );
+    assert!(heard.asleep, "{name}: says it is dormant within its tail");
+    // Skipping it while it says it is dormant is not heard; nor is where a
+    // slice ends.
+    let twice = Bench::new(row.clone(), 4, vec![first])
+        .at(64, Ev::On(1, 0, 1.0, 12_000))
+        .at(12_064, Ev::Off(1))
+        .at(
+            12_064 + tail as u64 + 4 * Q as u64,
+            Ev::On(2, 0, 1.0, 9_000),
+        )
+        .at(21_064 + tail as u64 + 4 * Q as u64, Ev::Off(2));
+    let long = 21_064 + 2 * tail + 8 * Q;
+    dormancy_is_honest(name, &twice, long);
+    slicing_is_unheard(name, &twice, 24_000);
+
+    // A stale `Off` and value after the note's voice was taken (stolen from
+    // a pool of one, or taken over on a mono row) change nothing; a pool of
+    // one steals by the rule and counts it (where the note still sounds), a
+    // mono row takes over.
+    // (The second note another pitch, where the row has pitches: the same
+    // one again is the same strings on some instruments, no steal.)
+    // (And on another string, where the row has strings: a string sounds
+    // one note, so two on one are not two notes sounding.)
+    let second = [0.75, 0.95, 0.25, 0.05]
+        .into_iter()
+        .filter_map(|along| row.hits(pitch_of(&row, along)).first().map(|h| h.1))
+        .find(|h| row.string(h).is_none() || row.string(h) != row.string(&first))
+        .unwrap_or(first);
+    let taken = |stale: bool| {
+        let mut b = Bench::new(row.clone(), 1, vec![first, second])
+            .at(0, Ev::On(1, 0, 1.0, 96_000))
+            .at(9_600, Ev::On(2, 1, 1.0, 96_000))
+            .at(30_000, Ev::Off(2));
+        if stale {
+            b = b.at(19_200, Ev::Off(1));
+            b.notes.push((1, gain, -30.0, 9_664));
+        }
+        b.hear(SECOND, false)
+    };
+    let plain = taken(false);
+    // (A steal is taking a voice a note still sounds on: a short stroke
+    // rung out before the next leaves its voice free.)
+    let alone = Bench::new(row.clone(), 1, vec![first])
+        .at(0, Ev::On(1, 0, 1.0, 96_000))
+        .hear(9_600, false);
+    let n = alone.out.len() / 2;
+    let sounding = span(&alone.out, n - 64, n).iter().any(|v| *v != 0.0);
+    // (Nor is a note on the string the first still sounds on: it takes
+    // that string over.)
+    let strung = row.string(&first).is_some() && row.string(&first) == row.string(&second);
+    let want = u32::from(!row.mono() && sounding && !strung);
+    assert_eq!(plain.steals, want, "{name}: steals from a pool of one");
+    assert_same(
+        &taken(true).out,
+        &plain.out,
+        &format!("{name}: a taken note's Off and gain"),
+    );
+
+    // Legato, where a hit says so: the note it takes over is no one's.
+    if let Some((_, slur)) = hits.iter().find(|(_, h)| row.legato(h)) {
+        let slurred = |stale: bool| {
+            let mut b = Bench::new(row.clone(), 4, vec![first, *slur])
+                .at(0, Ev::On(1, 0, 1.0, 96_000))
+                .at(9_600, Ev::On(2, 1, 1.0, 96_000))
+                .at(30_000, Ev::Off(2));
+            if stale {
+                b = b.at(19_200, Ev::Off(1));
+                b.notes.push((1, gain, -30.0, 9_664));
+            }
+            b.hear(SECOND, false)
+        };
+        let plain = slurred(false);
+        assert_eq!(plain.steals, 0, "{name}: a legato hand-over is no steal");
+        assert_same(
+            &slurred(true).out,
+            &plain.out,
+            &format!("{name}: the old note after legato"),
+        );
+    }
+
+    // An `Off` and a new note on one frame: the `Off` first (written order),
+    // so a pool of one takes the let-go voice: no steal.
+    let order = Bench::new(row.clone(), 1, vec![first])
+        .at(0, Ev::On(1, 0, 1.0, 96_000))
+        .at(9_600, Ev::Off(1))
+        .at(9_600, Ev::On(2, 0, 1.0, 96_000))
+        .hear(SECOND / 2, false);
+    assert_eq!(order.steals, 0, "{name}: an Off and an On on one frame");
+    // ...and heard in that order: as the Off a frame before the On sounds
+    // (within 1 dB), the new note not let go by the Off.
+    let before = Bench::new(row.clone(), 1, vec![first])
+        .at(0, Ev::On(1, 0, 1.0, 96_000))
+        .at(9_599, Ev::Off(1))
+        .at(9_600, Ev::On(2, 0, 1.0, 96_000))
+        .hear(SECOND / 2, false);
+    let after = |x: &[f32]| rms(span(x, 9_600 + 2 * Q, SECOND / 2));
+    let (heard, stated) = (after(&order.out), after(&before.out));
+    assert!(
+        heard > 0.89 * stated && heard < 1.12 * stated,
+        "{name}: after an Off and an On on one frame {heard}, the Off a frame before {stated}"
+    );
+
+    // Each per-note value is its own note's: a second note (of another
+    // pitch, where the row has pitches), 60 dB down,
+    // with one of its own values at an end of its range, leaves the first
+    // as it sounds beside that note with its values at their defaults
+    // (within what is left of the second: the instrument's own rules, a
+    // closed hat damping an open one, are the same either way).
+    if !row.mono() {
+        let beside = |port: Option<(u16, f32)>| {
+            let song = solo(row.clone(), |s, n| {
+                s.note(n, note(1, 0, 24_000, first));
+                let other = curve_any(note(2, 0, 24_000, second), gain, &[(Beat::ZERO, -60.0)]);
+                let other = match port {
+                    Some((i, v)) => curve_any(other, i, &[(Beat::ZERO, v)]),
+                    None => other,
+                };
+                s.note(n, other);
+            });
+            play(&song, SECOND)
+        };
+        let plain = beside(None);
+        let level = rms(&plain).max(1e-6);
+        // (The other note alone, as it is and with its value: where that
+        // moves it alone, it moves it beside this one too, in the same
+        // render: the positive control.)
+        let other_alone = |port: Option<(u16, f32)>| {
+            let song = solo(row.clone(), |s, n| {
+                let other = curve_any(note(2, 0, 24_000, second), gain, &[(Beat::ZERO, -60.0)]);
+                let other = match port {
+                    Some((i, v)) => curve_any(other, i, &[(Beat::ZERO, v)]),
+                    None => other,
+                };
+                s.note(n, other);
+            });
+            play(&song, SECOND)
+        };
+        let alone = other_alone(None);
+        for (i, spec) in ports_of::<F>(Scope::Note) {
+            if i == gain {
+                continue;
+            }
+            for v in [spec.lo, spec.hi] {
+                let moved = beside(Some((i, v)));
+                let leak = rms(&diff(&moved, &plain));
+                assert!(
+                    leak < 0.02 * level,
+                    "{name}: port {} at {v} on another note moved this one: {leak} of {level}",
+                    spec.name
+                );
+                if same(&other_alone(Some((i, v))), &alone).is_err() {
+                    assert!(
+                        same(&moved, &plain).is_err(),
+                        "{name}: port {} at {v} moves a note alone and not beside another",
+                        spec.name
+                    );
+                }
+            }
+        }
+    }
+
+    // A port held at its default is the port left alone, bit for bit; at
+    // either end of its range, finite and bounded.
+    let with = |set: &dyn Fn(&mut SongBuilder, NodeRef<F>) -> Note<F>| {
+        play(
+            &solo(row.clone(), |s, n| {
+                let held = set(s, n);
+                s.note(n, held);
+            }),
+            SECOND,
+        )
+    };
+    let bare = with(&|_, _| note(1, 0, 12_000, first));
+    let defaults = with(&|s, n| {
+        for (i, p) in ports_of::<F>(Scope::Node) {
+            bind_any(s, n, i, &[(Beat::ZERO, p.default)]);
+        }
+        let mut held = note(1, 0, 12_000, first);
+        for (i, p) in ports_of::<F>(Scope::Note) {
+            held = curve_any(held, i, &[(Beat::ZERO, p.default)]);
+        }
+        held
+    });
+    assert_same(
+        &defaults,
+        &bare,
+        &format!("{name}: every port at its default"),
+    );
+    for (i, p) in F::PORTS.iter().enumerate() {
+        let i = i as u16;
+        for v in [p.lo, p.hi] {
+            let out = with(&|s, n| {
+                let held = note(1, 0, 12_000, first);
+                if p.scope == Scope::Node {
+                    bind_any(s, n, i, &[(Beat::ZERO, v)]);
+                    held
+                } else {
+                    curve_any(held, i, &[(Beat::ZERO, v)])
+                }
+            });
+            assert!(
+                out.iter().all(|x| x.is_finite()),
+                "{name}: {} at {v}",
+                p.name
+            );
+            assert!(
+                peak(&out) < EXTREME,
+                "{name}: {} at {v}: {}",
+                p.name,
+                peak(&out)
+            );
+        }
+    }
+
+    // Which of its ports move its sound (each at the end of its range
+    // farther from its default): a kind's rows together move every one
+    // ([`rows_laws`]).
+    let (lo, hi) = row.range();
+    let long = |hit: F::Hit, set: &Holding<'_, F>| {
+        play(
+            &solo(row.clone(), |s, n| {
+                let held = set(s, n, note(1, 0, 36_000, hit));
+                s.note(n, held);
+            }),
+            3 * SECOND / 2,
+        )
+    };
+    let mut moved = BTreeSet::new();
+    for (i, p) in F::PORTS.iter().enumerate() {
+        if p.scope == Scope::Node && lo == hi {
+            continue;
+        }
+        let i = i as u16;
+        let ends = if (p.hi - p.default).abs() >= (p.lo - p.default).abs() {
+            [p.hi, p.lo]
+        } else {
+            [p.lo, p.hi]
+        };
+        // (Each kind of hit in turn, until one is moved: a vibrato is sung
+        // on a sung note only.)
+        // (Either end of its range: the one farther from its default
+        // first; a filter already open does not open further.)
+        let moves = ends.iter().any(|&v| {
+            let set = |s: &mut SongBuilder, n: NodeRef<F>, held: Note<F>| {
+                if p.scope == Scope::Node {
+                    bind_any(s, n, i, &[(Beat::ZERO, v)]);
+                    held
+                } else {
+                    curve_any(held, i, &[(Beat::ZERO, v)])
+                }
+            };
+            hits.iter().any(|(_, hit)| {
+                let plain = long(*hit, &|_, _, held| held);
+                same(&long(*hit, &set), &plain).is_err()
+            })
+        });
+        let v = ends[0];
+        // (A node port that answers held chords, a Leslie's automatic
+        // mode: three notes held together.)
+        let moves = moves
+            || (p.scope == Scope::Node && {
+                let chord = |bound: bool| {
+                    play(
+                        &solo(row.clone(), |s, n| {
+                            if bound {
+                                bind_any(s, n, i, &[(Beat::ZERO, v)]);
+                            }
+                            for (k, along) in [0.4, 0.5, 0.6].into_iter().enumerate() {
+                                let pitch = pitch_of(&row, along);
+                                if let Some((_, hit)) = row.hits(pitch).first() {
+                                    s.note(n, note(10 + k as u32, 0, 72_000, *hit));
+                                }
+                            }
+                        }),
+                        2 * SECOND,
+                    )
+                };
+                same(&chord(true), &chord(false)).is_err()
+            });
+        if moves {
+            moved.insert(p.name);
+        }
+    }
+    moved
+}
+
+/// The voices laws over rows of one kind (by name), and each row's promise
+/// for its ports: every per-note port in its table moves its note, and on a
+/// row with pitches every node port moves its sound (a kit's group ports
+/// move their own group: their own law). A port no row could hear is no
+/// port of the row. Each note port is heard where its kind says it is read
+/// ([`reads_as_declared`], on its first row: a kind's reading is its code's).
+fn rows_laws<F: Listed>(rows: impl IntoIterator<Item = (F, String)>) {
+    for (k, (row, name)) in rows.into_iter().enumerate() {
+        let (lo, hi) = row.range();
+        let kit = lo == hi;
+        // (When a port is read is its kind's: its first row says it.)
+        if k == 0 {
+            let hits: Vec<F::Hit> = row
+                .hits(pitch_of(&row, 0.5))
+                .into_iter()
+                .map(|h| h.1)
+                .collect();
+            reads_as_declared(&row, &hits, &name);
+        }
+        let moved = voices_laws(row, &name);
+        for p in F::PORTS {
+            if p.scope == Scope::Node && kit {
+                continue;
+            }
+            assert!(moved.contains(p.name), "{name}: {} moves nothing", p.name);
+        }
+    }
+}
+
+// ---- The families --------------------------------------------------------
+
+#[test]
+fn every_gabber_and_riser_row_keeps_the_voices_laws() {
+    use crate::instruments::node::{Gabber, Riser, gabber, riser};
+    rows_laws(
+        gabber::PRESETS
+            .iter()
+            .map(|p| (Gabber::new(*p), p.name.to_string())),
+    );
+    rows_laws(
+        riser::PRESETS
+            .iter()
+            .map(|p| (Riser::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
+fn every_synth_row_keeps_the_voices_laws() {
+    use crate::instruments::node::{AcidSynth, FmSynth, WaveSynth, synth};
+    rows_laws(
+        synth::FM_PRESETS
+            .iter()
+            .map(|p| (FmSynth::new(*p), p.name.to_string())),
+    );
+    rows_laws(
+        synth::WAVE_PRESETS
+            .iter()
+            .map(|p| (WaveSynth::new(*p), p.name.to_string())),
+    );
+    rows_laws(
+        synth::ACID_PRESETS
+            .iter()
+            .map(|p| (AcidSynth::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
+fn every_band_row_keeps_the_voices_laws() {
+    use crate::instruments::node::{Band, Supersaws, band};
+    rows_laws(
+        band::PRESETS
+            .iter()
+            .map(|p| (Band::new(*p), p.name.to_string())),
+    );
+    rows_laws(
+        band::SUPERSAWS
+            .iter()
+            .map(|p| (Supersaws::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
+fn every_bowed_row_keeps_the_voices_laws() {
+    rows_laws(
+        crate::instruments::node::bowed::PRESETS
+            .iter()
+            .map(|p| (crate::instruments::node::Strings::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
+fn every_cello_row_keeps_the_voices_laws() {
+    rows_laws(
+        crate::instruments::node::cello::PRESETS
+            .iter()
+            .map(|p| (crate::instruments::node::Cello::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
+fn every_brass_row_keeps_the_voices_laws() {
+    rows_laws(
+        crate::instruments::node::blown::BRASS_PRESETS
+            .iter()
+            .map(|p| (crate::instruments::node::Brass::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
+fn every_woodwind_row_keeps_the_voices_laws() {
+    rows_laws(
+        crate::instruments::node::blown::WOOD_PRESETS
+            .iter()
+            .map(|p| (crate::instruments::node::Woodwind::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
+fn every_organ_row_keeps_the_voices_laws() {
+    use crate::instruments::node::{PipePads, PipePedal, Pipes};
+    rows_laws([(Pipes::new(), "organ".to_string())]);
+    rows_laws([(PipePads::new(), "organ pads".to_string())]);
+    rows_laws([(PipePedal::new(), "organ pedal".to_string())]);
+    // (A stop port a stop: as many as each registration draws.)
+    let stops =
+        |ports: &[crate::song::PortSpec]| ports.iter().filter(|p| p.name.starts_with("STOP_")).count();
+    assert_eq!(stops(Pipes::PORTS), dsp::Registration::ORGAN.stops.len());
+    assert_eq!(stops(PipePads::PORTS), dsp::Registration::PADS.stops.len());
+    assert_eq!(
+        stops(PipePedal::PORTS),
+        dsp::Registration::PEDAL.stops.len()
+    );
+}
+
+/// The choir rows `chunk` of six (each test well under the gate's two
+/// minutes).
+fn choir_rows(chunk: usize) {
+    let rows = crate::instruments::node::sung::PRESETS;
+    rows_laws(
+        rows.iter()
+            .skip(chunk)
+            .step_by(6)
+            .map(|p| (crate::instruments::node::Choirs::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
+fn every_choir_row_keeps_the_voices_laws_0() {
+    choir_rows(0);
+}
+
+#[test]
+fn every_choir_row_keeps_the_voices_laws_1() {
+    choir_rows(1);
+}
+
+#[test]
+fn every_choir_row_keeps_the_voices_laws_2() {
+    choir_rows(2);
+}
+
+#[test]
+fn every_choir_row_keeps_the_voices_laws_3() {
+    choir_rows(3);
+}
+
+#[test]
+fn every_choir_row_keeps_the_voices_laws_4() {
+    choir_rows(4);
+}
+
+#[test]
+fn every_choir_row_keeps_the_voices_laws_5() {
+    choir_rows(5);
+}
+
+#[test]
+fn every_chip_row_keeps_the_voices_laws() {
+    rows_laws(
+        crate::instruments::node::chip::PRESETS
+            .iter()
+            .map(|p| (crate::instruments::node::Chip::new(*p), p.name.to_string())),
+    );
+}
+
+/// The lutes, and the nylon guitar: six strings on one body.
+#[test]
+fn every_lute_row_keeps_the_voices_laws() {
+    rows_laws(
+        crate::instruments::node::struck::LUTE_PRESETS
+            .iter()
+            .map(|p| (crate::instruments::node::Lutes::new(*p), p.name.to_string())),
+    );
+    rows_laws([(crate::instruments::node::Nylon::new(), "nylon guitar".to_string())]);
+}
+
+/// The struck rows `chunk` of three (each test well under the gate's two
+/// minutes: a bell rings long).
+fn struck_rows(chunk: usize) {
+    rows_laws(
+        crate::instruments::node::struck::STRUCK_PRESETS
+            .iter()
+            .skip(chunk)
+            .step_by(3)
+            .map(|p| (crate::instruments::node::Bars::new(*p), p.name.to_string())),
+    );
+}
+
+#[test]
+fn every_struck_row_keeps_the_voices_laws_0() {
+    struck_rows(0);
+}
+
+#[test]
+fn every_struck_row_keeps_the_voices_laws_1() {
+    struck_rows(1);
+}
+
+#[test]
+fn every_struck_row_keeps_the_voices_laws_2() {
+    struck_rows(2);
+}
+
+/// The catalogue lists every row once by its own name, each with at least
+/// one hit kind and its three per-note ports first where it is pitched;
+/// and every row plays its tour phrase through a strip: built, finite,
+/// sounding, under the stated peak.
+/// Every kind the catalogue has rows of.
+const KINDS: &[&str] = &[
+    "FmSynth",
+    "WaveSynth",
+    "AcidSynth",
+    "Band",
+    "Supersaws",
+    "Strings",
+    "Cello",
+    "Brass",
+    "Woodwind",
+    "Pipes",
+    "PipePads",
+    "PipePedal",
+    "Choirs",
+    "Chip",
+    "Lutes",
+    "Bars",
+    "Hands",
+    "Tonewheels",
+    "Modelled",
+    "Grand",
+    "Nylon",
+    "ChipDrums",
+    "ModelKit",
+    "Machine",
+    "Guitar",
+    "Pad",
+    "Wobble",
+    "Kit",
+];
+
+/// The catalogue: unique names, at least a hundred rows, a row of every
+/// kind; every row plays (finite, heard, under the stated peak) through a
+/// strip of the desk at its own authored level, and the rows of a role are
+/// within 6 dB of each other's loudness there (a bass's phrase in a bass's
+/// register). Half the rows a test (each plays two seconds).
+fn catalogue_law(half: usize) -> Vec<(Role, &'static str, f32)> {
+    let all = crate::instruments::node::catalogue();
+    let mut names: Vec<&str> = all.iter().map(|e| e.name()).collect();
+    names.sort_unstable();
+    let before = names.len();
+    names.dedup();
+    assert_eq!(names.len(), before, "a name twice");
+    assert!(before >= 100, "{before} rows");
+    let kinds: std::collections::BTreeSet<&str> = all.iter().map(|e| e.kind()).collect();
+    for kind in KINDS {
+        assert!(kinds.contains(kind), "no row of {kind}: {kinds:?}");
+    }
+    assert!(
+        crate::instruments::node::catalogue::root((0.0, 127.0), Role::Bass) <= 43.0,
+        "a full-range bass plays its phrase above a bass's register"
+    );
+    let mut heard = Vec::new();
+    for e in all.iter().skip(half).step_by(2) {
+        assert!(!e.hits().is_empty(), "{}: no hit", e.name());
+        assert!(
+            crate::instruments::node::levels::of(e.name()).is_some(),
+            "{}: no level authored",
+            e.name()
+        );
+        let mut s = SongBuilder::new(map());
+        let mut desk = crate::fx::desk::Desk::new(&mut s, crate::fx::desk::Space::default());
+        if let Err(err) = e.tour(&mut s, &mut desk, 0) {
+            panic!("{}: {err}", e.name());
+        }
+        let song = s
+            .build()
+            .unwrap_or_else(|err| panic!("{}: {err:?}", e.name()));
+        let out = play(&song, 2 * SECOND);
+        assert!(out.iter().all(|v| v.is_finite()), "{}", e.name());
+        assert!(peak(&out) > 1e-4, "{}: silent", e.name());
+        assert!(peak(&out) < LOUDEST, "{}: {}", e.name(), peak(&out));
+        heard.push((
+            e.role(),
+            e.name(),
+            dsp::measure::loudness(&out, RATE as f32),
+        ));
+    }
+    heard
+}
+
+/// Every row within 3 dB of the loudness the levels were authored to
+/// ([`crate::instruments::node::levels::TARGET`]): one interval for every row of every
+/// role, so two rows of a role are within 6 dB whichever half of the
+/// catalogue measured them.
+fn within_a_role(heard: &[(Role, &'static str, f32)]) {
+    let target = crate::instruments::node::levels::TARGET;
+    let off: Vec<String> = (heard.iter())
+        .filter(|(_, _, lufs)| (lufs - target).abs() > 3.0)
+        .map(|(role, name, lufs)| format!("{role:?} {name}: {lufs} LUFS"))
+        .collect();
+    assert!(
+        off.is_empty(),
+        "more than 3 dB from {target} LUFS: {off:#?}"
+    );
+}
+
+#[test]
+fn the_catalogue_lists_and_plays_every_row_0() {
+    within_a_role(&catalogue_law(0));
+}
+
+#[test]
+fn the_catalogue_lists_and_plays_every_row_1() {
+    within_a_role(&catalogue_law(1));
+}
+
+#[test]
+fn every_drum_machine_row_keeps_the_voices_laws() {
+    rows_laws(
+        crate::instruments::node::machine::PRESETS
+            .iter()
+            .map(|p| (crate::instruments::node::Machine::new(*p), p.name.to_string())),
+    );
+}
+
+/// Each group's level and tuning move that group's strokes and no other's:
+/// a stroke of every group, each alone, with one group's port moved, is the
+/// same bit for bit where it is another group's, and not where it is its
+/// own. `strokes`: a row and a hit of each group, and its group.
+fn group_ports_move_their_own_group<F: Listed>(strokes: &[(F, F::Hit, usize)], what: &str) {
+    let at = |name: &str| F::PORTS.iter().position(|p| p.name == name);
+    let (Some(levels), Some(tunes)) = (at("KICK_LEVEL"), at("KICK_TUNE")) else {
+        panic!("{what}: no group ports");
+    };
+    let groups = F::PORTS
+        .iter()
+        .filter(|p| p.name.ends_with("_LEVEL"))
+        .count() as u16;
+    for g in 0..groups {
+        for (port, v) in [(levels as u16 + g, -12.0), (tunes as u16 + g, 7.0)] {
+            for (row, hit, group) in strokes {
+                let hear = |moved: bool| {
+                    let song = solo(row.clone(), |s, n| {
+                        if moved {
+                            bind_any(s, n, port, &[(Beat::ZERO, v)]);
+                        }
+                        s.note(n, note(1, 0, 100, *hit));
+                    });
+                    play(&song, SECOND / 2)
+                };
+                let (plain, moved) = (hear(false), hear(true));
+                let said = format!("{what}: port {port} on a stroke of group {group}");
+                if *group == usize::from(g) {
+                    assert_differ(&moved, &plain, &said);
+                } else {
+                    assert_same(&moved, &plain, &said);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn every_drum_machine_group_port_moves_its_own_group_and_only_it() {
+    use crate::instruments::node::machine::{MACHINE, TABLA};
+    use crate::instruments::node::{Machine, Word};
+    // (Each word's group as a drummer has it, not as the code says.)
+    let strokes: Vec<_> = [
+        ("k", 0),
+        ("s", 1),
+        ("h", 2),
+        ("t1", 3),
+        ("cr", 4),
+        ("dha", 5),
+    ]
+    .iter()
+    .filter_map(|(w, g)| {
+        let hit = Word::named(w)?;
+        let row = Machine::new(if *w == "dha" { TABLA } else { MACHINE });
+        Some((row, hit, *g))
+    })
+    .collect();
+    assert_eq!(strokes.len(), 6);
+    group_ports_move_their_own_group(&strokes, "drum machine");
+}
+
+#[test]
+fn every_modelled_kit_group_port_moves_its_own_group_and_only_it() {
+    use crate::instruments::node::ModelKit;
+    let Some(kit) = ModelKit::named("drum kit") else {
+        panic!("drum kit")
+    };
+    let Some(conga) = ModelKit::named("conga") else {
+        panic!("conga")
+    };
+    let pieces = [
+        ("kick", 0),
+        ("snare", 1),
+        ("hat", 2),
+        ("high tom", 3),
+        ("ride", 4),
+    ];
+    let mut strokes: Vec<_> = pieces
+        .iter()
+        .filter_map(|(p, g)| Some((kit, kit.piece(p)?, *g)))
+        .collect();
+    let open = conga.pieces().first().copied().unwrap_or("");
+    strokes.extend(conga.piece(open).map(|h| (conga, h, 5)));
+    assert_eq!(strokes.len(), 6);
+    group_ports_move_their_own_group(&strokes, "modelled kit");
+}
+
+#[test]
+fn every_chip_kit_group_port_moves_its_own_group_and_only_it() {
+    use crate::instruments::node::{ChipDrums, Word};
+    let strokes: Vec<_> = [("k", 0), ("s", 1), ("h", 2), ("t1", 3), ("cr", 4)]
+        .iter()
+        .filter_map(|(w, g)| Some((ChipDrums::new(), Word::named(w)?, *g)))
+        .collect();
+    assert_eq!(strokes.len(), 5);
+    group_ports_move_their_own_group(&strokes, "chip kit");
+}
+
+fn played_rows(part: usize) {
+    rows_laws(
+        crate::instruments::node::played::HANDS
+            .iter()
+            .skip(part * 4)
+            .take(4)
+            .map(|p| (crate::instruments::node::Hands::new(*p), p.name().to_string())),
+    );
+}
+
+#[test]
+fn every_played_row_keeps_the_voices_laws_0() {
+    played_rows(0);
+}
+
+#[test]
+fn every_played_row_keeps_the_voices_laws_1() {
+    played_rows(1);
+}
+
+#[test]
+fn every_played_row_keeps_the_voices_laws_2() {
+    played_rows(2);
+}
+
+#[test]
+fn the_hammond_keeps_the_voices_laws() {
+    rows_laws([(crate::instruments::node::Tonewheels::new(), "hammond".to_string())]);
+}
+
+/// The strongest pitch (Hz) of one side of `x` between `lo` and `hi` Hz: the
+/// lag of greatest normalised autocorrelation.
+pub(super) fn pitch_between(x: &[f32], lo: f32, hi: f32) -> f32 {
+    let rate = RATE as f32;
+    let (short, long) = ((rate / hi) as usize, (rate / lo) as usize + 1);
+    let mut best = (0.0f32, short.max(1));
+    for lag in short.max(1)..=long {
+        let (mut xy, mut xx, mut yy) = (0.0f32, 0.0f32, 0.0f32);
+        for (a, b) in x.iter().zip(x.iter().skip(lag)) {
+            xy += a * b;
+            xx += a * a;
+            yy += b * b;
+        }
+        let r = xy / (xx * yy).sqrt().max(1e-12);
+        if r > best.0 {
+            best = (r, lag);
+        }
+    }
+    rate / best.1 as f32
+}
+
+/// How loud `x` is at its loudest tenth of a second (dB of its power).
+fn loudest(x: &[f32]) -> f32 {
+    let tenth = SECOND / 10;
+    let windows = x.windows(tenth).step_by(tenth / 4);
+    let most = windows.map(|w| w.iter().map(|v| v * v).sum::<f32>() / tenth as f32);
+    10.0 * most.fold(0.0, f32::max).max(1e-20).log10()
+}
+
+/// One side of a stereo render, frames `from..to`.
+pub(super) fn side(x: &[f32], from: usize, to: usize) -> Vec<f32> {
+    x.as_chunks::<2>()
+        .0
+        .iter()
+        .skip(from)
+        .take(to.saturating_sub(from))
+        .map(|[l, _]| *l)
+        .collect()
+}
+
+/// What makes each played instrument what it is, measured: the clavinet's
+/// yarn damps a string as its key comes up, where the kora, the koto and
+/// the steel pan ring on; a Hammond's percussion sounds on a key struck
+/// alone and not under one held; the theremin and the erhu reach a slurred
+/// note by gliding through the pitches between.
+#[test]
+fn each_played_instrument_keeps_its_own_habit() {
+    use crate::instruments::Played;
+    use crate::instruments::node::voices::Tone;
+    use crate::instruments::node::{Hands, Tonewheels};
+    let ms = |t: f32| (t * RATE as f32) as usize;
+    // (What is left 0.1 s after a 0.1 s note ends, of what it was at 0.05 s.)
+    let after = |p: Played| {
+        let row = Hands::new(p);
+        let pitch = pitch_of(&row, 0.4);
+        let song = solo(row, |s, n| {
+            s.note(n, note(1, 0, ms(0.1) as i64, Tone::at(pitch)));
+        });
+        let x = play(&song, ms(0.25));
+        rms(&side(&x, ms(0.2), ms(0.25))) / rms(&side(&x, ms(0.05), ms(0.1))).max(1e-9)
+    };
+    let clav = after(Played::Clavinet);
+    assert!(clav < 0.05, "the clavinet rings on past its key: {clav}");
+    for p in [Played::Kora, Played::Koto, Played::SteelPan] {
+        let ring = after(p);
+        assert!(ring > 0.2, "{p:?} is damped: {ring}");
+    }
+
+    // Percussion: a third harmonic, at the start of a key struck alone.
+    let third = |alone: bool| {
+        let song = solo(Tonewheels::new(), |s, n| {
+            if !alone {
+                s.note(n, note(1, 0, ms(2.0) as i64, Tone::at(48.0)));
+            }
+            s.note(n, note(2, ms(0.3) as i64, ms(1.0) as i64, Tone::at(60.0)));
+        });
+        let x = play(&song, ms(0.45));
+        let heard = side(&x, ms(0.3), ms(0.45));
+        let at = 3.0 * dsp::hz(60.0);
+        let band = [(at * 0.97, at * 1.03)];
+        dsp::measure::band_power(&heard, RATE as f32, 4096, 512, &band)
+            .first()
+            .copied()
+            .unwrap_or(0.0)
+    };
+    let (alone, under) = (third(true), third(false));
+    assert!(
+        alone > 4.0 * under,
+        "the percussion sounds under a held key: {alone} alone, {under} under"
+    );
+
+    // A slur glides: just after it, a pitch between the two.
+    for p in [Played::Theremin, Played::Erhu] {
+        let song = solo(Hands::new(p), |s, n| {
+            s.note(n, note(1, 0, ms(2.0) as i64, Tone::at(64.0)));
+            let slur = Tone::at(76.0).legato();
+            s.note(n, note(2, ms(0.6) as i64, ms(1.0) as i64, slur));
+        });
+        let x = play(&song, ms(0.66));
+        let (from, to) = (dsp::hz(64.0), dsp::hz(76.0));
+        let moving = side(&x, ms(0.6), ms(0.63));
+        let rises = pitch_between(&moving, from * 0.9, to * 1.1);
+        assert!(
+            rises > from * 1.08 && rises < to * 0.95,
+            "{p:?} jumps: {rises} Hz between {from} and {to}"
+        );
+    }
+}
+
+/// A slurred bow takes over the note still held, on the same bow: on every
+/// bowed row, a step wider than an octave and one down onto the open
+/// string below land on their note (within half a semitone, as near as a
+/// period is counted) with the sound never dropping out through the
+/// change (no 20 ms of it under a quarter of the softer note); slurred to
+/// nothing, it is the note begun afresh, sample for sample.
+#[test]
+fn a_slurred_bow_goes_on_to_any_note() {
+    use crate::instruments::node::{Bow, Strings, bowed};
+    let ms = |seconds: f32| (seconds * SECOND as f32) as usize;
+    for preset in bowed::PRESETS {
+        let row = Strings::new(*preset);
+        let a = Listed::range(&row).0 + 7.0;
+        for b in [a + 16.0, a - 7.0] {
+            let song = solo(row, |s, n| {
+                s.note(n, note(1, 0, ms(0.62) as i64, Bow::at(a)));
+                let slur = Bow::at(b).slurred();
+                s.note(n, note(2, ms(0.6) as i64, ms(0.8) as i64, slur));
+            });
+            let x = play(&song, ms(1.4));
+            let name = preset.name;
+            let hz = pitch_between(&side(&x, ms(1.0), ms(1.3)), dsp::hz(b) * 0.9, dsp::hz(b) * 1.1);
+            let cents = 1200.0 * (hz / dsp::hz(b)).log2();
+            assert!(cents.abs() < 50.0, "{name} {a} to {b}: {cents:.0} cents off");
+            let level = |from: f32, to: f32| rms(&side(&x, ms(from), ms(to)));
+            let steady = level(0.3, 0.58).min(level(1.0, 1.3));
+            let least = (0..11)
+                .map(|k| level(0.58 + 0.02 * k as f32, 0.6 + 0.02 * k as f32))
+                .fold(f32::MAX, f32::min);
+            assert!(least > 0.25 * steady, "{name} {a} to {b}: {least} under {steady}");
+        }
+        let alone = |hit: Bow| {
+            let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, hit)));
+            play(&song, ms(0.6))
+        };
+        assert_same(
+            &alone(Bow::at(a).slurred()),
+            &alone(Bow::at(a)),
+            &format!("{}: slurred to nothing", preset.name),
+        );
+    }
+}
+
+#[test]
+fn every_pitched_modelled_row_keeps_the_laws() {
+    rows_laws(crate::instruments::node::modelled::PITCHED.iter().map(|m| {
+        let row = crate::instruments::node::Modelled::new(*m);
+        (row, row.name().to_string())
+    }));
+}
+
+fn model_kit_rows(part: usize) {
+    let all = crate::instruments::node::ModelKit::all();
+    let n = all.len().div_ceil(4);
+    rows_laws(
+        all.into_iter()
+            .skip(part * n)
+            .take(n)
+            .map(|row| (row, row.name.to_string())),
+    );
+}
+
+#[test]
+fn every_modelled_kit_row_keeps_the_laws_0() {
+    model_kit_rows(0);
+}
+
+#[test]
+fn every_modelled_kit_row_keeps_the_laws_1() {
+    model_kit_rows(1);
+}
+
+#[test]
+fn every_modelled_kit_row_keeps_the_laws_2() {
+    model_kit_rows(2);
+}
+
+#[test]
+fn every_modelled_kit_row_keeps_the_laws_3() {
+    model_kit_rows(3);
+}
+
+#[test]
+fn the_grand_keeps_the_laws() {
+    rows_laws([(crate::instruments::node::Grand::new(), "grand piano".to_string())]);
+}
+
+#[test]
+fn the_chip_kit_keeps_the_laws() {
+    rows_laws([(crate::instruments::node::ChipDrums::new(), "chip kit".to_string())]);
+}
+
+/// A custom kit: every piece plays on its source when placed in a song; it
+/// is refused in words where it cannot be played; two made of one
+/// definition are two values (trimming one leaves the other); and dropping
+/// one frees what it holds (nothing of it is kept anywhere else).
+#[test]
+fn a_custom_kit_plays_its_pieces_owns_itself_and_frees_on_drop() {
+    use crate::instruments::node::custom::{CustomKit, Source};
+    use crate::instruments::node::{ChipDrums, Kit, Machine, ModelKit, kit, machine};
+    let machine = Source::Machine(Machine::new(machine::MACHINE));
+    let deep = Source::Model(Box::new(
+        ModelKit::named("deep kit").unwrap_or_else(|| panic!("deep kit")),
+    ));
+    let pieces = [
+        ("kick", deep.clone(), "kick"),
+        ("snare", Source::Kit(Kit::new(kit::TIGHT)), "snare"),
+        ("hat", Source::Chip(ChipDrums::new()), "hat"),
+        ("cowbell", machine.clone(), "cowbell"),
+        ("boom", machine.clone(), "kick"),
+    ];
+    let made = CustomKit::new("five kits", &pieces);
+    let Ok(mut mine) = made else {
+        panic!("{made:?}")
+    };
+    assert_eq!(mine.sources().len(), 4);
+    let twin = mine.clone();
+    assert_eq!(mine, twin);
+    assert!(mine.trim("snare", -6.0, 2.0).is_ok());
+    assert_ne!(mine, twin, "a trim moved the other kit");
+    assert_eq!(
+        twin.pieces().get(1).map(|p| (p.level, p.tune)),
+        Some((0.0, 0.0))
+    );
+
+    // Each piece, alone, sounds; its level moves it.
+    let strike = |kit: &CustomKit, piece: usize| {
+        let mut s = SongBuilder::new(map());
+        let Ok(placed) = kit.place(&mut s, NodeId(10)) else {
+            panic!("placed")
+        };
+        assert!(placed.strike(&mut s, piece, (NoteId(1), at(0), at(12_000)), 0.9));
+        placed.output(&mut s);
+        let song = s.build().unwrap_or_else(|e| panic!("{e:?}"));
+        play(&song, SECOND / 2)
+    };
+    for (k, p) in mine.pieces().iter().enumerate() {
+        let out = strike(&mine, k);
+        assert!(out.iter().all(|v| v.is_finite()), "{}", p.name);
+        assert!(peak(&out) > 1e-4, "{} sounds", p.name);
+    }
+    // (A storm kit's piece takes its level as how hard it is struck; the
+    // others as their note's GAIN.)
+    assert!(mine.trim("cowbell", -12.0, 0.0).is_ok());
+    for (k, what) in [(1, "snare"), (3, "cowbell")] {
+        let trimmed = rms(&strike(&mine, k));
+        let plain = rms(&strike(&twin, k));
+        assert!(
+            trimmed < 0.9 * plain,
+            "{what}'s level: {trimmed} against {plain}"
+        );
+    }
+
+    // Refused in words.
+    let refused = |name: &str, pieces: &[(&str, Source, &str)]| match CustomKit::new(name, pieces) {
+        Ok(_) => String::new(),
+        Err(why) => why,
+    };
+    let kick = ("kick", machine.clone(), "kick");
+    assert!(refused("  ", std::slice::from_ref(&kick)).contains("name"));
+    assert!(refused("empty", &[]).contains("0 pieces"));
+    assert!(refused("twice", &[kick.clone(), kick.clone()]).contains("two pieces called \"kick\""));
+    let missing = refused("missing", &[("bell", deep.clone(), "cowbell")]);
+    assert!(
+        missing.contains("deep kit") && missing.contains("cowbell"),
+        "{missing}"
+    );
+    let many: Vec<_> = (0..=crate::instruments::node::custom::PIECES)
+        .map(|k| (["a", "b"][k % 2], machine.clone(), "kick"))
+        .collect();
+    assert!(refused("many", &many).contains("65 pieces"));
+    assert!(mine.trim("nothing", 0.0, 0.0).is_err());
+    assert!(mine.trim("kick", 40.0, 0.0).is_err());
+
+    // Dropped, it frees what it holds: nothing of it was kept elsewhere.
+    let before = assert_no_alloc::violation_count();
+    assert_no_alloc::assert_no_alloc(|| drop(mine));
+    assert!(
+        assert_no_alloc::violation_count() > before,
+        "a dropped kit freed nothing"
+    );
+}
+
+/// A hit a row cannot play is refused when the song is built: a pitch
+/// outside its range, a word it has not, a piece past its last.
+#[test]
+fn an_unplayable_hit_is_refused_at_build() {
+    use crate::instruments::Played;
+    use crate::instruments::node::voices::Tone;
+    use crate::instruments::node::{
+        ChipDrums, Grand, Hands, Keyed, Machine, ModelKit, Modelled, Piece, Sounded, Word, machine,
+    };
+    fn refused<K: Kind + Clone>(row: K, hit: K::Hit) -> bool {
+        let mut s = SongBuilder::new(map());
+        let n = s.add_as(NodeId(1), row);
+        s.note(n, note(1, 0, 1_000, hit));
+        s.output(n, 0, 0);
+        matches!(s.build(), Err(crate::song::BuildError::Unplayable(_)))
+    }
+    assert!(refused(Hands::new(Played::SteelPan), Tone::at(30.0)));
+    assert!(!refused(Hands::new(Played::SteelPan), Tone::at(70.0)));
+    let key = |pitch| Keyed {
+        pitch,
+        touch: dsp::piano::Touch::Note,
+    };
+    assert!(refused(Grand::new(), key(10.0)));
+    assert!(!refused(Grand::new(), key(60.0)));
+    let timpani = Modelled::new(crate::instruments::Model::Timpani);
+    assert!(refused(
+        timpani,
+        Sounded {
+            pitch: 80.0,
+            stroke: 0
+        }
+    ));
+    assert!(refused(
+        timpani,
+        Sounded {
+            pitch: 50.0,
+            stroke: 40
+        }
+    ));
+    let Some(kit) = ModelKit::named("drum kit") else {
+        panic!("drum kit")
+    };
+    assert!(refused(
+        kit,
+        Piece {
+            piece: 200,
+            tune: 0.0
+        }
+    ));
+    let Some(dha) = Word::named("dha") else {
+        panic!("dha")
+    };
+    assert!(refused(Machine::new(machine::MACHINE), dha));
+    assert!(!refused(Machine::new(machine::TABLA), dha));
+    assert!(refused(ChipDrums::new(), dha));
+}
+
+/// A roll is its note's: struck on until the note's `Off`, then rung out (a
+/// timpani's roll, and the kettles'), whatever note comes on another kettle
+/// meanwhile.
+#[test]
+fn a_roll_ends_with_its_note() {
+    use crate::instruments::node::{ModelKit, Modelled, Piece, Sounded};
+    let rolled = |song: &Song| {
+        let x = play(song, 4 * SECOND);
+        let during = rms(&x[2 * SECOND / 4..2 * SECOND / 2]);
+        let after = rms(&x[2 * 3 * SECOND..]);
+        (during, after)
+    };
+    let timpani = solo(Modelled::new(crate::instruments::Model::Timpani), |s, n| {
+        s.note(
+            n,
+            note(
+                1,
+                0,
+                24_000,
+                Sounded {
+                    pitch: 45.0,
+                    stroke: 1,
+                },
+            ),
+        );
+        s.note(
+            n,
+            note(
+                2,
+                6_000,
+                2_000,
+                Sounded {
+                    pitch: 50.0,
+                    stroke: 0,
+                },
+            ),
+        );
+    });
+    let (during, after) = rolled(&timpani);
+    assert!(
+        during > 1e-3 && after < 0.05 * during,
+        "timpani: {during} then {after}"
+    );
+    let Some(kettles) = ModelKit::named("kettle drums") else {
+        panic!("kettle drums")
+    };
+    let roll = Piece {
+        piece: 1,
+        tune: 0.0,
+    };
+    let kettles = solo(kettles, |s, n| s.note(n, note(1, 0, 24_000, roll)));
+    let (during, after) = rolled(&kettles);
+    assert!(
+        during > 1e-3 && after < 0.05 * during,
+        "kettles: {during} then {after}"
+    );
+}
+
+/// The grand's keys: one let up is damped (its damper falls), one held
+/// rings on; and the sustain pedal, down, holds a key let up as if held.
+#[test]
+fn the_grands_dampers_fall_on_a_key_let_up_unless_the_pedal_holds_it() {
+    use crate::instruments::node::{Grand, Keyed};
+    let key = Keyed {
+        pitch: 60.0,
+        touch: dsp::piano::Touch::Note,
+    };
+    let after = |len: i64, pedal: bool| {
+        let song = solo(Grand::new(), |s, n| {
+            if pedal {
+                s.bind(n, Grand::PEDAL, Curve::constant(1.0));
+            }
+            s.note(n, note(1, 0, len, key));
+        });
+        let x = play(&song, 2 * SECOND);
+        rms(&x[2 * SECOND..3 * SECOND])
+    };
+    let (up, held, pedalled) = (
+        after(24_000, false),
+        after(96_000, false),
+        after(24_000, true),
+    );
+    assert!(
+        up < 0.2 * held,
+        "a key let up rings on: {up} against {held}"
+    );
+    assert!(
+        pedalled > 0.5 * held,
+        "the pedal does not hold it: {pedalled} against {held}"
+    );
+}
+
+/// A pad's or a drone's note dies away after its `Off` (over its own
+/// release), where the note held still sounds.
+#[test]
+fn a_held_modelled_note_dies_away_at_its_off() {
+    use crate::instruments::node::{Modelled, Sounded};
+    for model in [crate::instruments::Model::Pad, crate::instruments::Model::Tanpura] {
+        let after = |len: i64| {
+            let song = solo(Modelled::new(model), |s, n| {
+                s.note(
+                    n,
+                    note(
+                        1,
+                        0,
+                        len,
+                        Sounded {
+                            pitch: 50.0,
+                            stroke: 0,
+                        },
+                    ),
+                );
+            });
+            let x = play(&song, 4 * SECOND);
+            rms(&x[2 * 3 * SECOND..2 * 7 * SECOND / 2])
+        };
+        let (gone, held) = (after(24_000), after(4 * 48_000));
+        assert!(gone < 0.1 * held, "{model:?}: {gone} against {held}");
+    }
+}

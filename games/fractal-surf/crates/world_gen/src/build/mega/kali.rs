@@ -56,7 +56,7 @@ fn folds(visit: &Visit) -> Folds {
         scale: kit.scale + visit.vary(0x4A11_0006, 0.0, -0.15, 0.15),
         shift: kit.shift + Vec3::new(nudge(0x4A11_0007), nudge(0x4A11_0008), nudge(0x4A11_0009)),
         least: kit.least + visit.vary(0x4A11_000A, 0.0, 0.0, 0.08),
-        iterations: kit.iterations + world_num::index32(visit.choose(0x4A11_000B, 1, 3)) - 1,
+        iterations: kit.iterations + crate::num::index32(visit.choose(0x4A11_000B, 1, 3)) - 1,
         ..kit
     }
 }
@@ -131,7 +131,7 @@ gpu_block! {
 }
 
 fn wilds(visit: &Visit, origin: DVec3) -> GpuParams {
-    let salt = world_num::low32(visit.seed) ^ 0x4A11;
+    let salt = crate::num::low32(visit.seed) ^ 0x4A11;
     let unit = UNIT * f64::from(visit.scale);
     let folds = folds(visit);
     let twist = Mat3::from_quat(Quat::IDENTITY.slerp(
@@ -139,7 +139,7 @@ fn wilds(visit: &Visit, origin: DVec3) -> GpuParams {
         0.04 + 0.1 * visit.roll(0x4A11_0004),
     ));
     WildsBlock {
-        unit: world_num::narrow(unit),
+        unit: crate::num::narrow(unit),
         scale: folds.scale,
         least: folds.least,
         shift: folds.shift,

@@ -366,7 +366,7 @@ pub fn voices(scene: usize, t: f32, len: f32) -> [Voice; VOICES] {
 /// The score: each shot's voices synthesised with their own timbre, a
 /// quiet accompaniment under them, a room, and a cross-fade at every cut.
 /// `shots` are each shot's bars and set name.
-pub fn play(out: &play::Out, bpm: f32, shots: Vec<(u32, String)>) -> Box<dyn std::any::Any> {
+pub fn play(out: &synth::play::Out, bpm: f32, shots: Vec<(u32, String)>) -> Box<dyn std::any::Any> {
     Box::new(out.music(score::Score::new(bpm, &shots)))
 }
 

@@ -83,7 +83,7 @@ fn ranges(visit: &Visit, origin: DVec3) -> GpuParams {
     let scale = visit.scale;
     let grow = visit.grow;
     let period = RANGE_PERIOD * f64::from(visit.layout());
-    let reach = world_num::narrow(period) * RANGE_REACH;
+    let reach = crate::num::narrow(period) * RANGE_REACH;
     let ridged = Octaves {
         wavelength: RIDGES.wavelength
             * f64::from(visit.vary(0x41D6_0004, 1.0, 0.6, 1.3))
@@ -91,7 +91,7 @@ fn ranges(visit: &Visit, origin: DVec3) -> GpuParams {
         gain: visit.vary(0x41D6_0005, RIDGES.gain, 0.32, 0.55),
         ..RIDGES
     };
-    let salt = world_num::low32(visit.seed) ^ 0x41D6_E11E;
+    let salt = crate::num::low32(visit.seed) ^ 0x41D6_E11E;
     let octaves = GpuFrame::octaves(
         origin / f64::from(scale),
         &Octaves {
@@ -110,7 +110,7 @@ fn ranges(visit: &Visit, origin: DVec3) -> GpuParams {
         // of the reach, unscaled metres.
         long: reach * 0.98 / scale,
         wide: reach * visit.vary(0x41D6_0006, 0.42, 0.3, 0.6) / scale,
-        wavelength: world_num::narrow(ridged.wavelength),
+        wavelength: crate::num::narrow(ridged.wavelength),
         gain: ridged.gain,
         salt,
         basalt: visit.sub == SubStyle::Second,

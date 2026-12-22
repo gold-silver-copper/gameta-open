@@ -50,16 +50,16 @@ gpu_block! {
 fn dream(visit: &Visit, origin: DVec3) -> GpuParams {
     let vary = visit.vary(0x1A90_0001, 1.0, 0.85, 1.3);
     let size = ROOM * visit.layout() * vary;
-    let steps = world_num::count(visit.choose(0x1A90_0004, 2, 7) + 6) * visit.grow;
+    let steps = crate::num::count(visit.choose(0x1A90_0004, 2, 7) + 6) * visit.grow;
     DreamBlock {
         empty: visit.vary(0x1A90_0003, 0.12, 0.0, 0.3),
         arch: visit.vary(0x1A90_0005, 0.55, 0.4, 0.62),
         stout: visit.vary(0x1A90_0006, 0.16, 0.1, 0.22),
-        salt: world_num::low32(visit.seed) ^ 0x1A90,
-        kit: world_num::index32(
+        salt: crate::num::low32(visit.seed) ^ 0x1A90,
+        kit: crate::num::index32(
             SubStyle::at(visit.choose(0x1A90_0002, visit.sub.index(), 3)).index(),
         ),
-        steps: world_num::index32(world_num::round_usize(steps)),
+        steps: crate::num::index32(crate::num::round_usize(steps)),
         room: ROOM * visit.scale * vary,
         rooms: GpuFrame::new(origin, size.as_dvec3()),
     }

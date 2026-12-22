@@ -5,7 +5,7 @@
 
 use glam::{IVec3, Quat};
 use gunfight_sim::{World, content::items::Category, items::Place};
-use voxphys_matter::{MaterialId, Object, Pose, Voxel};
+use voxphys::matter::{MaterialId, Object, Pose, Voxel};
 
 use crate::{
     look::{Ramp::*, Tone},

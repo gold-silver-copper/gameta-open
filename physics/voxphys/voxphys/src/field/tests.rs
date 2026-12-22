@@ -1,5 +1,5 @@
 use super::*;
-use voxphys_matter::Voxel;
+use crate::matter::Voxel;
 
 fn slab(lo: IVec3, hi: IVec3) -> Object {
     let mut o = Object::new(0.03125);

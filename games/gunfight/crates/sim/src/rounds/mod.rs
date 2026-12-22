@@ -15,7 +15,7 @@ use std::collections::HashSet;
 
 use glam::{IVec3, Vec2, Vec3};
 use voxphys::Owner;
-use voxphys_matter::Hit;
+use voxphys::matter::Hit;
 
 use crate::{
     body::{Condition, health},
@@ -117,7 +117,7 @@ struct Run {
     t_in: f32,
     t_out: f32,
     normal: Vec3,
-    material: voxphys_matter::MaterialId,
+    material: voxphys::matter::MaterialId,
     voxels: Vec<(IVec3, f32)>,
 }
 
@@ -704,7 +704,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use voxphys::Physics;
-    use voxphys_matter::Object;
+    use voxphys::matter::Object;
 
     #[test]
     fn supersonic_pass_emits_single_near_miss_without_duplication() {
@@ -766,7 +766,7 @@ mod tests {
         thick_vox: i32,
         height_vox: i32,
     ) -> (World, PersonId) {
-        use voxphys_matter::Voxel;
+        use voxphys::matter::Voxel;
         let mat = content.materials.id(material_name).expect("material");
         let mut still = Object::new(crate::map::VOXEL_M);
         // Wall centred at x = 3.0 m (voxel x0 = 96), spanning y = -1.5..1.5 m (-48..48).
@@ -859,7 +859,7 @@ mod tests {
         let tile = content.materials.id("tile").unwrap();
         for x in 48..96 {
             for y in -12..12 {
-                ground.set(IVec3::new(x, y, -1), Some(voxphys_matter::Voxel::new(tile, 0)));
+                ground.set(IVec3::new(x, y, -1), Some(voxphys::matter::Voxel::new(tile, 0)));
             }
         }
         world.physics.edited(Owner::Still);
@@ -901,7 +901,7 @@ mod tests {
         let cabinet = world.physics.object_mut(Owner::Still).unwrap();
         for y in -12..12 {
             for z in 0..32 {
-                cabinet.set(IVec3::new(80, y, z), Some(voxphys_matter::Voxel::new(wood, 0)));
+                cabinet.set(IVec3::new(80, y, z), Some(voxphys::matter::Voxel::new(wood, 0)));
             }
         }
         world.physics.edited(Owner::Still);
@@ -1201,7 +1201,7 @@ mod tests {
 
     #[test]
     fn shattering_glazed_window_preserves_solid_lintel_and_doorway_header() {
-        use voxphys_matter::Voxel;
+        use voxphys::matter::Voxel;
         let content = test_content();
         let a556 = ammo_for(&content, "5.56x45");
         let brick_id = content.materials.id("brick").expect("brick");

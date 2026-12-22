@@ -349,7 +349,7 @@ mod tests {
     fn sweeping_enemy_torch_beam_alerts_bot_around_corner() {
         let content = load_content();
         let concrete = content.materials.id("concrete").unwrap();
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         // Floor covering -10..10 m.
         box_fill(&mut still, concrete, (-160, -160, -1), (160, 160, -1));
         // Partition wall blocking direct LOS between player (-2, -1) and bot (2, 1.5),
@@ -614,12 +614,12 @@ mod tests {
     }
 
     pub(super) fn box_fill(
-        still: &mut voxphys_matter::Object,
-        mat: voxphys_matter::MaterialId,
+        still: &mut voxphys::matter::Object,
+        mat: voxphys::matter::MaterialId,
         lo: (i32, i32, i32),
         hi: (i32, i32, i32),
     ) {
-        let v = Some(voxphys_matter::Voxel::new(mat, 0));
+        let v = Some(voxphys::matter::Voxel::new(mat, 0));
         for z in lo.2..=hi.2 {
             for y in lo.1..=hi.1 {
                 for x in lo.0..=hi.0 {
@@ -629,7 +629,7 @@ mod tests {
         }
     }
 
-    pub(super) fn world_with(content: Arc<Content>, still: voxphys_matter::Object) -> World {
+    pub(super) fn world_with(content: Arc<Content>, still: voxphys::matter::Object) -> World {
         let physics = voxphys::Physics::new(
             content.materials.clone(),
             content.surfaces.clone(),
@@ -643,7 +643,7 @@ mod tests {
         let content = load_content();
         let drywall = content.materials.id("drywall").unwrap();
         let concrete = content.materials.id("concrete").unwrap();
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         // Thin drywall partition at x = 0 (2 voxels = 0.1 m) at y near 0.
         box_fill(&mut still, drywall, (0, -20, 0), (1, 20, 40));
         // Thick concrete wall at x = 0 (12 voxels = 0.6 m) at y near +5 m (y = 80..120).
@@ -680,7 +680,7 @@ mod tests {
     fn bot_flees_live_grenade() {
         let content = load_content();
         let floor = content.materials.id("concrete").unwrap();
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         box_fill(&mut still, floor, (-100, -100, -1), (100, 100, -1));
         let mut world = world_with(content, still);
         crate::nav::build(&mut world, Vec2::splat(15.0));
@@ -711,7 +711,7 @@ mod tests {
         let obj = crate::body::model::block(glam::Vec3::splat(0.1), steel);
         let body = world.physics.add(
             obj,
-            voxphys_matter::Pose::new(gpos, glam::Quat::IDENTITY),
+            voxphys::matter::Pose::new(gpos, glam::Quat::IDENTITY),
             voxphys::Kind::Dynamic,
         );
         if let Some(it) = world.items.get_mut(g) {
@@ -737,7 +737,7 @@ mod tests {
     fn bot_crouches_behind_low_cover_and_leans_to_open_corner_side() {
         let content = load_content();
         let concrete = content.materials.id("concrete").unwrap();
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         // Floor
         box_fill(&mut still, concrete, (-120, -120, -1), (120, 120, -1));
         // Low wall (0.85 m = 17 voxels) at x = 0..5 across y = -20..20
@@ -788,7 +788,7 @@ mod tests {
         );
 
         // Now test a tall solid corner wall (2.2 m = 44 voxels) covering y >= 0, open to the RIGHT (-Y) when facing +X.
-        let mut still2 = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still2 = voxphys::matter::Object::new(crate::map::VOXEL_M);
         box_fill(&mut still2, concrete, (-120, -120, -1), (120, 120, -1));
         box_fill(&mut still2, concrete, (0, 0, 0), (5, 40, 44));
         let mut world2 = world_with(content, still2);
@@ -837,7 +837,7 @@ mod tests {
     fn shattered_lamp_prompts_alert_bot_to_activate_torch() {
         let content = load_content();
         let concrete = content.materials.id("concrete").unwrap();
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         box_fill(&mut still, concrete, (-120, -120, -1), (120, 120, -1));
         let mut world = world_with(content.clone(), still);
         crate::nav::build(&mut world, Vec2::splat(15.0));
@@ -889,7 +889,7 @@ mod tests {
         let content = load_content();
         let floor = content.materials.id("concrete").unwrap();
         let drywall = content.materials.id("drywall").unwrap();
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         box_fill(&mut still, floor, (-160, -160, -1), (160, 160, -1));
         box_fill(&mut still, drywall, (0, -160, 0), (2, 160, 75));
         let mut world = world_with(content.clone(), still);

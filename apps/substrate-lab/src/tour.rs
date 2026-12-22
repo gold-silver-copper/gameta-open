@@ -9,9 +9,9 @@
 
 use crate::etudes::RATE;
 use crate::sheet;
-use fx::desk::{Desk, Space};
-use instruments::node::catalogue::{Entry, PHRASE, catalogue};
-use song::{Beat, Song, SongBuilder, SongFrame, Tempo, TempoMap};
+use synth::fx::desk::{Desk, Space};
+use synth::instruments::node::catalogue::{Entry, PHRASE, catalogue};
+use synth::song::{Beat, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 use std::io::Write;
 use std::path::Path;
 
@@ -84,7 +84,7 @@ pub fn song(rows: &[Box<dyn Entry>]) -> Result<(Song, Vec<Line>, usize), String>
 pub fn tour() -> Result<(Vec<f32>, Vec<Line>), String> {
     let (song, lines, frames) = song(&rows())?;
     let late = song.latency() as usize;
-    let all = mixer::render(&song, frames, 2).map_err(|e| format!("the tour: {e:?}"))?;
+    let all = synth::mixer::render(&song, frames, 2).map_err(|e| format!("the tour: {e:?}"))?;
     let channels = (all.len() / frames.max(1)).max(1);
     let out = all
         .chunks(channels)

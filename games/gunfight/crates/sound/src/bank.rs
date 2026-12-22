@@ -1829,10 +1829,10 @@ mod tests {
     fn friedlander_wave_has_asymmetric_positive_shock_and_negative_rarefaction() {
         let t_plus = 0.001;
         let peak_pos = (0..200)
-            .map(|i| friedlander(i as f32 / play::SR, t_plus, 1.5, 0.000_1))
+            .map(|i| friedlander(i as f32 / synth::play::SR, t_plus, 1.5, 0.000_1))
             .fold(0.0f32, f32::max);
         let peak_neg = (0..400)
-            .map(|i| friedlander(i as f32 / play::SR, t_plus, 1.5, 0.000_1))
+            .map(|i| friedlander(i as f32 / synth::play::SR, t_plus, 1.5, 0.000_1))
             .fold(0.0f32, f32::min);
         assert!(peak_pos > 0.75, "expected steep positive shock peak, got {peak_pos}");
         assert!(peak_neg < -0.05 && peak_neg > -peak_pos, "expected negative rarefaction trough, got {peak_neg}");
@@ -1840,11 +1840,11 @@ mod tests {
 
     #[test]
     fn gunshots_differ_by_caliber_and_variants_eliminate_machine_gunning() {
-        let pistol0 = friedlander_shot(play::SR, &PISTOL, 0x1234_5678, 0);
-        let pistol1 = friedlander_shot(play::SR, &PISTOL, 0x1234_5678u32.wrapping_add(0x9e37_79b9), 1);
-        let shotgun = friedlander_shot(play::SR, &SHOTGUN, 0x5234_5678, 0);
-        let rifle = friedlander_shot(play::SR, &RIFLE, 0x4234_5678, 0);
-        let supp = suppressed_shot(play::SR, false, 0x7234_5678, 0);
+        let pistol0 = friedlander_shot(synth::play::SR, &PISTOL, 0x1234_5678, 0);
+        let pistol1 = friedlander_shot(synth::play::SR, &PISTOL, 0x1234_5678u32.wrapping_add(0x9e37_79b9), 1);
+        let shotgun = friedlander_shot(synth::play::SR, &SHOTGUN, 0x5234_5678, 0);
+        let rifle = friedlander_shot(synth::play::SR, &RIFLE, 0x4234_5678, 0);
+        let supp = suppressed_shot(synth::play::SR, false, 0x7234_5678, 0);
 
         for clip in [&pistol0, &pistol1, &shotgun, &rifle, &supp] {
             assert!(!clip.is_empty() && clip.iter().all(|s| s.is_finite() && s.abs() <= 1.001));
@@ -1859,15 +1859,15 @@ mod tests {
         assert!(diff > 0.01, "shot variants must differ measurably (mean abs diff={diff})");
 
         // Shotgun carries substantially more sub-250 Hz acoustic bass energy than 9 mm pistol.
-        let low_pistol = band_rms(&pistol0, play::SR, None, Some(250.0));
-        let low_shotgun = band_rms(&shotgun, play::SR, None, Some(250.0));
+        let low_pistol = band_rms(&pistol0, synth::play::SR, None, Some(250.0));
+        let low_shotgun = band_rms(&shotgun, synth::play::SR, None, Some(250.0));
         assert!(
             low_shotgun > low_pistol * 1.35,
             "shotgun should have heavier low-end than pistol (shotgun={low_shotgun:.4}, pistol={low_pistol:.4})"
         );
         // Suppressed pistol is shorter and carries less low-end blast energy than unsuppressed rifle.
-        let low_rifle = band_rms(&rifle, play::SR, None, Some(250.0));
-        let low_supp = band_rms(&supp, play::SR, None, Some(250.0));
+        let low_rifle = band_rms(&rifle, synth::play::SR, None, Some(250.0));
+        let low_supp = band_rms(&supp, synth::play::SR, None, Some(250.0));
         assert!(
             low_rifle > low_supp * 1.15,
             "unsuppressed rifle should have stronger low blast than suppressed pistol ({low_rifle:.4} vs {low_supp:.4})"
@@ -1876,28 +1876,28 @@ mod tests {
 
     #[test]
     fn supersonic_nwave_and_all_modal_clips_are_finite_and_bounded() {
-        let nwave = supersonic_nwave(play::SR, 0.36, 0x1111);
+        let nwave = supersonic_nwave(synth::play::SR, 0.36, 0x1111);
         let max_v = nwave.iter().copied().fold(0.0f32, f32::max);
         let min_v = nwave.iter().copied().fold(0.0f32, f32::min);
         assert!(max_v > 0.8 && min_v < -0.6, "supersonic N-wave must swing sharply positive and negative ({max_v:.2}, {min_v:.2})");
 
         for clip in [
             nwave,
-            blast_friedlander(play::SR, false, 0x2222),
-            blast_friedlander(play::SR, true, 0x2223),
-            metal_strike_modal(play::SR, 0x3333, 1.0),
-            armor_plate_clip(play::SR, 0x4444),
-            armor_vest_clip(play::SR, 0x5555),
-            body_fall_clip(play::SR, 0x6666),
-            casing_clink_modal(play::SR, 0x7777, 1.0),
-            shotshell_clatter(play::SR, 0x8888),
-            glass_shatter(play::SR, 0x9999, 1.0),
-            wood_snap(play::SR, 0xaaaa, 1.0),
-            plaster_break(play::SR, 0xaaab, 1.0),
-            masonry_break(play::SR, 0xbbbb, 1.0),
-            metal_break(play::SR, 0xcccc),
-            ricochet_zing(play::SR, 3200.0, 1200.0, 0xdddd),
-            modal_handling(play::SR, &[(0.0, 1960.0, 0.9, 0.025)], 0xeeee),
+            blast_friedlander(synth::play::SR, false, 0x2222),
+            blast_friedlander(synth::play::SR, true, 0x2223),
+            metal_strike_modal(synth::play::SR, 0x3333, 1.0),
+            armor_plate_clip(synth::play::SR, 0x4444),
+            armor_vest_clip(synth::play::SR, 0x5555),
+            body_fall_clip(synth::play::SR, 0x6666),
+            casing_clink_modal(synth::play::SR, 0x7777, 1.0),
+            shotshell_clatter(synth::play::SR, 0x8888),
+            glass_shatter(synth::play::SR, 0x9999, 1.0),
+            wood_snap(synth::play::SR, 0xaaaa, 1.0),
+            plaster_break(synth::play::SR, 0xaaab, 1.0),
+            masonry_break(synth::play::SR, 0xbbbb, 1.0),
+            metal_break(synth::play::SR, 0xcccc),
+            ricochet_zing(synth::play::SR, 3200.0, 1200.0, 0xdddd),
+            modal_handling(synth::play::SR, &[(0.0, 1960.0, 0.9, 0.025)], 0xeeee),
         ] {
             assert!(!clip.is_empty() && clip.iter().all(|s| s.is_finite() && s.abs() <= 1.001));
         }
@@ -1905,7 +1905,7 @@ mod tests {
 
     #[test]
     fn wall_breakage_pools_have_distinct_variants_and_material_spectra() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         for kind in [BreakKind::Glass, BreakKind::Wood, BreakKind::Plaster, BreakKind::Masonry] {
             let a = bank.samples(bank.broke(kind, 0));
             let b = bank.samples(bank.broke(kind, 1));
@@ -1915,8 +1915,8 @@ mod tests {
         // Glass shatter carries substantially more high-frequency energy (>3 kHz) than masonry.
         let glass = bank.samples(bank.broke(BreakKind::Glass, 0));
         let masonry = bank.samples(bank.broke(BreakKind::Masonry, 0));
-        let hi_glass = band_rms(glass, play::SR, Some(3000.0), None);
-        let hi_masonry = band_rms(masonry, play::SR, Some(3000.0), None);
+        let hi_glass = band_rms(glass, synth::play::SR, Some(3000.0), None);
+        let hi_masonry = band_rms(masonry, synth::play::SR, Some(3000.0), None);
         assert!(
             hi_glass > hi_masonry * 1.8,
             "glass shatter HF ({hi_glass:.4}) must strongly exceed masonry ({hi_masonry:.4})"
@@ -1925,7 +1925,7 @@ mod tests {
 
     #[test]
     fn gunshot_crest_factors_and_spectral_profiles_stay_realistic() {
-        let bank = Bank::new(play::SR);
+        let bank = Bank::new(synth::play::SR);
         let classes = [
             ("Pistol", bank.report(GunClass::Pistol, 0)),
             ("Revolver", bank.report(GunClass::Revolver, 0)),
@@ -1942,13 +1942,13 @@ mod tests {
         for (name, id) in classes {
             let s = bank.samples(id);
             let peak = s.iter().fold(0.0f32, |m, x| m.max(x.abs()));
-            let rms = band_rms(s, play::SR, None, None);
+            let rms = band_rms(s, synth::play::SR, None, None);
             let crest_db = 20.0 * (peak / rms.max(1e-6)).log10();
-            let sub = band_rms(s, play::SR, Some(30.0), Some(160.0));
-            let punch = band_rms(s, play::SR, Some(160.0), Some(600.0));
-            let mid = band_rms(s, play::SR, Some(600.0), Some(2500.0));
-            let bite = band_rms(s, play::SR, Some(2500.0), Some(8000.0));
-            let air = band_rms(s, play::SR, Some(8000.0), Some(16000.0));
+            let sub = band_rms(s, synth::play::SR, Some(30.0), Some(160.0));
+            let punch = band_rms(s, synth::play::SR, Some(160.0), Some(600.0));
+            let mid = band_rms(s, synth::play::SR, Some(600.0), Some(2500.0));
+            let bite = band_rms(s, synth::play::SR, Some(2500.0), Some(8000.0));
+            let air = band_rms(s, synth::play::SR, Some(8000.0), Some(16000.0));
             eprintln!(
                 "{name:11} crest={crest_db:5.1}dB rms={rms:.3} | sub={sub:.3} punch={punch:.3} mid={mid:.3} bite={bite:.3} air={air:.3}"
             );
@@ -1959,23 +1959,23 @@ mod tests {
             );
         }
         // Pistol vs SMG must be acoustically distinct (pistol snappier high-end crack, SMG tighter bolt chug).
-        let pistol_bite = band_rms(bank.samples(bank.report(GunClass::Pistol, 0)), play::SR, Some(2500.0), Some(8000.0));
-        let smg_bite = band_rms(bank.samples(bank.report(GunClass::Smg, 0)), play::SR, Some(2500.0), Some(8000.0));
+        let pistol_bite = band_rms(bank.samples(bank.report(GunClass::Pistol, 0)), synth::play::SR, Some(2500.0), Some(8000.0));
+        let smg_bite = band_rms(bank.samples(bank.report(GunClass::Smg, 0)), synth::play::SR, Some(2500.0), Some(8000.0));
         assert!(
             pistol_bite > smg_bite * 1.18,
             "Pistol should carry snappier HF crack than deeper bolt-heavy SMG ({pistol_bite:.4} vs {smg_bite:.4})"
         );
         // Suppressed shots must tame harsh 2.5-8 kHz bite relative to unsuppressed rifle cracks.
-        let rifle_bite = band_rms(bank.samples(bank.report(GunClass::Rifle, 0)), play::SR, Some(2500.0), Some(8000.0));
-        let supp_bite = band_rms(bank.samples(bank.suppressed_report(GunClass::Pistol, 0)), play::SR, Some(2500.0), Some(8000.0));
+        let rifle_bite = band_rms(bank.samples(bank.report(GunClass::Rifle, 0)), synth::play::SR, Some(2500.0), Some(8000.0));
+        let supp_bite = band_rms(bank.samples(bank.suppressed_report(GunClass::Pistol, 0)), synth::play::SR, Some(2500.0), Some(8000.0));
         assert!(
             supp_bite < rifle_bite * 0.92,
             "Suppressed pistol HF bite ({supp_bite:.4}) should be calmer than unsuppressed rifle ({rifle_bite:.4})"
         );
         // Sub-bass authority hierarchy: Shotgun > Rifle > Pistol.
-        let sub_pistol = band_rms(bank.samples(bank.report(GunClass::Pistol, 0)), play::SR, Some(30.0), Some(160.0));
-        let sub_rifle = band_rms(bank.samples(bank.report(GunClass::Rifle, 0)), play::SR, Some(30.0), Some(160.0));
-        let sub_shotgun = band_rms(bank.samples(bank.report(GunClass::Shotgun, 0)), play::SR, Some(30.0), Some(160.0));
+        let sub_pistol = band_rms(bank.samples(bank.report(GunClass::Pistol, 0)), synth::play::SR, Some(30.0), Some(160.0));
+        let sub_rifle = band_rms(bank.samples(bank.report(GunClass::Rifle, 0)), synth::play::SR, Some(30.0), Some(160.0));
+        let sub_shotgun = band_rms(bank.samples(bank.report(GunClass::Shotgun, 0)), synth::play::SR, Some(30.0), Some(160.0));
         assert!(
             sub_shotgun > sub_rifle && sub_rifle > sub_pistol * 1.2,
             "Sub-bass hierarchy expected Shotgun ({sub_shotgun:.4}) > Rifle ({sub_rifle:.4}) > Pistol ({sub_pistol:.4})"
@@ -1997,9 +1997,9 @@ mod tests {
         }
         // Two-phase heel-to-toe footsteps carry clear secondary roll energy past 36 ms.
         let step = bank.samples(bank.footstep(StepSurface::Hard, 0));
-        let toe_lo = (play::SR * 0.036) as usize;
-        let toe_hi = (play::SR * 0.085) as usize;
-        let toe_rms = band_rms(&step[toe_lo..toe_hi.min(step.len())], play::SR, None, None);
+        let toe_lo = (synth::play::SR * 0.036) as usize;
+        let toe_hi = (synth::play::SR * 0.085) as usize;
+        let toe_rms = band_rms(&step[toe_lo..toe_hi.min(step.len())], synth::play::SR, None, None);
         assert!(toe_rms > 0.04, "heel-to-toe footstep must carry clear secondary roll energy ({toe_rms:.4})");
         // Squad callout voice pools have distinct variants.
         let c0 = bank.callout(CalloutKind::Spotted, 0);

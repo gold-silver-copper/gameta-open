@@ -352,7 +352,7 @@ fn main() -> ExitCode {
     for s in &mut samples {
         *s *= 0.7 / peak;
     }
-    match play::wav::write(std::path::Path::new(&out), &samples) {
+    match synth::play::wav::write(std::path::Path::new(&out), &samples) {
         Ok(()) => {
             println!("{out}: {seconds:.1} s, peak {peak:.4} before it was set to 0.7");
             ExitCode::SUCCESS

@@ -1,5 +1,5 @@
 use engine::music::{Parts, Score, build_song};
-use score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Song, seq::Seq};
 
 pub enum Music {
     Ink,
@@ -158,7 +158,7 @@ fn parts_and_phrases() {
             assert!(notes.windows(2).all(|p| p[0].at <= p[1].at));
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= 60 * BAR && (0.0..=1.0).contains(&n.loud));
-                let score::Sound::Pitch(key) = n.sound else {
+                let synth::score::Sound::Pitch(key) = n.sound else {
                     panic!("unpitched voice")
                 };
                 assert!([0., 2., 4., 7., 9.].contains(&(key % 12.)));

@@ -15,9 +15,9 @@
 //! basses on every kick by riding their strip levels.
 
 use engine::music::{BAR, S16, Score, T, hit, humanize, make_track, pitch, ride_strips, seconds, since};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 104.0;
@@ -899,7 +899,7 @@ impl Score for Music {
 mod tests {
     use super::*;
     use engine::music::{render_slice, render_spectrum, rms, silent_parts};
-    use score::inst as instruments;
+    use synth::score::inst as instruments;
 
     /// Every instrument the score names exists.
     #[test]

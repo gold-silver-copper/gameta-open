@@ -12,7 +12,7 @@ fn doorway(dry: bool) -> (World, PersonId, PersonId) {
     kit.carried.clear();
     kit.armour.rig = 1.0;
     let concrete = content.materials.id("concrete").unwrap();
-    let mut slab = voxphys_matter::Object::new(crate::map::VOXEL_M);
+    let mut slab = voxphys::matter::Object::new(crate::map::VOXEL_M);
     box_fill(&mut slab, concrete, (-128,-128,-1), (400,128,-1));
     box_fill(&mut slab, concrete, (-3,16,0), (1,128,75));
     box_fill(&mut slab, concrete, (-3,-128,0), (1,-32,75));

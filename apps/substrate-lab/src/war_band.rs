@@ -9,13 +9,13 @@
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
 use dsp::{MasterSettings, Touch};
-use fx::Utility;
-use fx::desk::{Desk, Space, Track};
-use instruments::node::guitar::{self, Guitar, Pick};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::node::{Choirs, Sung, sung};
-use instruments::storm::Group;
-use song::{Beat, Curve, Note, Song, SongBuilder};
+use synth::fx::Utility;
+use synth::fx::desk::{Desk, Space, Track};
+use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use synth::instruments::node::{Choirs, Sung, sung};
+use synth::instruments::storm::Group;
+use synth::song::{Beat, Curve, Note, Song, SongBuilder};
 
 pub const ETUDE: Etude = Etude {
     name: "war-band",

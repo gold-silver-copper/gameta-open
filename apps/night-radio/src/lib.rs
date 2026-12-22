@@ -10,7 +10,7 @@ struct Tape {
     cursor: usize,
 }
 
-impl play::Source for Tape {
+impl synth::play::Source for Tape {
     fn add(&mut self, out: &mut [f32]) {
         for (mix, sample) in out.iter_mut().zip(self.samples.iter().skip(self.cursor)) {
             *mix += sample;
@@ -19,7 +19,7 @@ impl play::Source for Tape {
     }
 }
 
-fn audition(out: &play::Out, samples: &Arc<[f32]>) -> Result<play::Sound, String> {
+fn audition(out: &synth::play::Out, samples: &Arc<[f32]>) -> Result<synth::play::Sound, String> {
     let sound = out.add_music(Tape {
         samples: Arc::clone(samples),
         cursor: 0,
@@ -32,7 +32,7 @@ fn audition(out: &play::Out, samples: &Arc<[f32]>) -> Result<play::Sound, String
 }
 
 fn save(path: &Path, samples: &[f32]) -> Result<(), String> {
-    play::wav::write(path, samples).map_err(|e| format!("{}: {e}", path.display()))?;
+    synth::play::wav::write(path, samples).map_err(|e| format!("{}: {e}", path.display()))?;
     println!("Saved {}", path.display());
     Ok(())
 }
@@ -64,7 +64,7 @@ pub fn run(name: &str, song: fn(u64) -> Vec<f32>) -> Result<(), String> {
         println!("{name} / {seed}");
         return save(Path::new(&path), &song(seed));
     }
-    let out = play::Out::start();
+    let out = synth::play::Out::start();
     if out.state().is_none() {
         return Err("no audio output; use --export FILE.wav".into());
     }
@@ -114,7 +114,7 @@ static ALLOC: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
 
 #[test]
 fn playback_adds_once_across_buffers_without_allocating() {
-    use play::Source;
+    use synth::play::Source;
     let mut tape = Tape {
         samples: Arc::from([0.2, -0.2, 0.3, -0.3]),
         cursor: 0,

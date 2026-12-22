@@ -57,10 +57,10 @@ fn rooms(visit: &Visit, origin: DVec3) -> GpuParams {
     RoomsBlock {
         unit,
         grow: visit.grow,
-        power: world_num::count(visit.choose(0x4B1D_0001, power - 3, 6) + 3),
+        power: crate::num::count(visit.choose(0x4B1D_0001, power - 3, 6) + 3),
         scale: visit.vary(0x4B1D_0002, scale, -1.75, -1.25),
         thick: 10.0,
-        salt: world_num::low32(visit.seed) ^ 0x4B1D,
+        salt: crate::num::low32(visit.seed) ^ 0x4B1D,
         glows: visit.sub == SubStyle::Third,
         rooms: GpuFrame::cubes(origin, f64::from(unit * ROOM_HALF * 2.0)),
     }

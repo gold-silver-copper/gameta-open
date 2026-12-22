@@ -58,14 +58,14 @@ fn bulbs(visit: &Visit, origin: DVec3) -> GpuParams {
     let spread = visit.choose(0xB0B5_0002, authored.1 - 1, 3) + 1;
     BulbsBlock {
         landscape: super::landscape(visit, origin, 300.0, 282.0, 322.0),
-        radius: world_num::narrow(period) * visit.vary(0xB0B5_0003, BULB_REACH, 0.4, BULB_REACH),
+        radius: crate::num::narrow(period) * visit.vary(0xB0B5_0003, BULB_REACH, 0.4, BULB_REACH),
         grow: visit.grow,
-        least: world_num::count(least),
-        spread: world_num::count(spread),
+        least: crate::num::count(least),
+        spread: crate::num::count(spread),
         sizes: visit.vary(0xB0B5_0004, 0.15, 0.05, 0.3),
         deep: visit.vary(0xB0B5_0005, 0.5, 0.3, 0.65),
         thick: 10.0,
-        salt: world_num::low32(visit.seed) ^ 0xB0B5,
+        salt: crate::num::low32(visit.seed) ^ 0xB0B5,
         grid: GpuFrame::bcc(origin, period),
     }
     .pack()

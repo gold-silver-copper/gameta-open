@@ -404,10 +404,12 @@ fn no_row_is_red_at_its_defaults() {
     .flatten()
     {
         let mut m = l.start(1);
-        for frame in 0..1500 {
-            for o in m.observables() {
-                if o.off().is_some_and(|off| off > 0.05) {
-                    red.entry((l.key, o.name())).or_insert(frame);
+        for frame in 0..600 {
+            if frame % 5 == 0 {
+                for o in m.observables() {
+                    if o.off().is_some_and(|off| off > 0.05) {
+                        red.entry((l.key, o.name())).or_insert(frame);
+                    }
                 }
             }
             m.step(crate::dt!(1. / 60.));

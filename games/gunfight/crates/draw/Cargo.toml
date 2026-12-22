@@ -17,7 +17,6 @@ rayon = { workspace = true }
 serde = { workspace = true }
 ron = { workspace = true }
 voxphys = { workspace = true }
-voxphys-matter = { workspace = true }
 
 # The shaders compiled from `assets/shaders` (WESL) to one WGSL module, and
 # checked, as the crate builds.

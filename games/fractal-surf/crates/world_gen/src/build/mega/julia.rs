@@ -84,18 +84,18 @@ fn reef(visit: &Visit, origin: DVec3) -> GpuParams {
     });
     ReefBlock {
         islands: super::atlas::islands(origin, visit),
-        radius: world_num::narrow(period) * visit.vary(0x7E1F_0001, REEF_REACH, 0.38, REEF_REACH),
+        radius: crate::num::narrow(period) * visit.vary(0x7E1F_0001, REEF_REACH, 0.38, REEF_REACH),
         grow: visit.grow,
         sizes: visit.vary(0x7E1F_0008, 0.2, 0.05, 0.35),
         tips: visit.vary(0x7E1F_0009, 0.6, 0.4, 0.8),
         slice: visit.slice,
         tilt: visit.tilt,
-        height: world_num::narrow(origin.y),
+        height: crate::num::narrow(origin.y),
         constants,
-        habits: world_num::index32(habits),
+        habits: crate::num::index32(habits),
         thick: 10.0,
         glows: visit.sub == SubStyle::Third,
-        salt: world_num::low32(visit.seed),
+        salt: crate::num::low32(visit.seed),
         grid: GpuFrame::bcc(origin, period),
     }
     .pack()

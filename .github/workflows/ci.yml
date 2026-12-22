@@ -68,6 +68,9 @@ jobs:
               "universe-1",
               "universe-2",
               "universe-3",
+              "universe-4",
+              "universe-5",
+              "universe-6",
               "film",
           ]
 
@@ -107,7 +110,7 @@ jobs:
                       picked.update(["engine", "gunfight-sim", "gunfight-app"])
                   elif f.startswith("engine/"):
                       picked.add("engine")
-                  elif f.startswith("audio/pattern/"):
+                  elif f.startswith("audio/compose/"):
                       picked.add("audio-pattern")
                   elif f.startswith("audio/"):
                       picked.add("audio")
@@ -126,7 +129,7 @@ jobs:
                   elif f.startswith(("demos/", "apps/skywatch/", "apps/skyfeeds/")):
                       picked.add("demos-skywatch")
                   elif f.startswith("apps/universe/"):
-                      picked.update(["universe-1", "universe-2", "universe-3"])
+                      picked.update(["universe-1", "universe-2", "universe-3", "universe-4", "universe-5", "universe-6"])
                   elif f.startswith("apps/"):
                       picked.add("apps")
                   elif f.startswith("film/"):
@@ -242,30 +245,30 @@ jobs:
           case "${{ matrix.shard }}" in
             engine)
               cargo nextest run --profile ci \
-                -p seed -p stage -p surf -p atlas-text -p ui -p view -p window -p work -p gpu -p tui
+                -p seed -p stage -p surf -p ui -p view -p window -p work -p gpu -p tui
               ;;
             audio)
               cargo nextest run --profile ci \
-                -p door -p dsp -p fx -p instruments -p mixer -p play -p score -p song -p tape
+                -p dsp -p synth
               ;;
             audio-pattern)
-              cargo nextest run --profile ci -p pattern
+              cargo nextest run --profile ci -p compose
               ;;
             physics-shapes-world)
               cargo nextest run --profile ci \
-                -p vehicles -p voxphys-matter -p voxphys -p walk -p xpbd \
-                -p architecture -p folk -p gothic -p mesh -p world
+                -p vehicles -p voxphys -p walk -p xpbd \
+                -p architecture -p gothic -p mesh -p world
               ;;
             gunfight-sim)
               cargo nextest run --profile ci -p gunfight-sim
               ;;
             gunfight-app)
               cargo nextest run --profile ci \
-                -p arena -p gunfight-sound -p gunfight -p gunfight-draw
+                -p gunfight-sound -p gunfight -p gunfight-draw
               ;;
             games-a)
               cargo nextest run --profile ci \
-                -p antarctica -p antarctica-bake -p antarctica-tiles \
+                -p antarctica \
                 -p fjell
               ;;
             cathedra-1)
@@ -276,7 +279,7 @@ jobs:
               ;;
             games-b)
               cargo nextest run --profile ci \
-                -p wgsl2rs -p world_art -p world_cpu -p world_gen -p world_num \
+                -p wgsl2rs -p world_cpu -p world_gen \
                 -p wingwild -p fractal-surf
               ;;
             demos-skywatch)
@@ -288,19 +291,19 @@ jobs:
               cargo nextest run --profile ci \
                 -p breakcore-a -p desk -p night-radio -p substrate-lab -p wardrobe
               ;;
-            universe-1|universe-2|universe-3)
+            universe-1|universe-2|universe-3|universe-4|universe-5|universe-6)
               part="${{ matrix.shard }}"
               idx="${part#universe-}"
               cargo nextest run --profile ci \
-                -p atlas-format -p atlas-model -p atlas-solid \
+                -p atlas-format \
                 -p universe -p universe-biology -p universe-chemistry \
                 -p universe-core -p universe-math -p universe-physics -p universe-psychology \
                 -p universe-sociology -p xtask -p universe-app \
-                --partition "hash:${idx}/3"
+                --partition "hash:${idx}/6"
               ;;
             film)
               cargo nextest run --profile ci \
-                -p borrego-world -p film \
+                -p film \
                 -E 'not (package(film) & test(gpu_tests))'
               ;;
             *)

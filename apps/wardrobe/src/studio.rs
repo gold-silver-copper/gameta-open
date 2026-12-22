@@ -8,7 +8,7 @@ mod sprites;
 
 use crate::render::{self, Lamp, Lights, Place, Scene, SpriteDraw, Style, Vertex};
 use crate::room::{self, Room, Target};
-use folk::{
+use crate::folk::{
     ActionKind, Character, CraftedTool, Face, GarmentKind, ItemKind, MaterialId, Pose, Ramp, Slot,
     SpriteSurface, ViewDir, palette,
 };
@@ -35,7 +35,7 @@ const ZOOM: (f32, f32) = (2.0, 4.4);
 const ZOOM_AT_FIRST: f32 = 3.2;
 /// How far the wheel takes the eye for one whole size of texel.
 const ZOOM_STEP: f32 = 0.6;
-const WAIST: f32 = (folk::SPRITE_SIZE[1] as f32 / 2.0 - UNDER_SOLES) / TEXELS_PER_METRE;
+const WAIST: f32 = (crate::folk::SPRITE_SIZE[1] as f32 / 2.0 - UNDER_SOLES) / TEXELS_PER_METRE;
 const TURNTABLE_FOV: f32 = 0.85;
 
 /// The nearest thing that is drawn, metres from the eye.
@@ -231,7 +231,7 @@ pub struct Studio {
 /// wardrobe opens it is the most at which the whole sprite is in the
 /// picture; the wheel steps it up (nearer) and down from there.
 pub fn texel_pixels(zoom: f32, rows: u32) -> u32 {
-    let fits = (rows / folk::SPRITE_SIZE[1]).max(1);
+    let fits = (rows / crate::folk::SPRITE_SIZE[1]).max(1);
     let zoom = if zoom.is_finite() {
         zoom
     } else {
@@ -286,11 +286,11 @@ pub fn beside(size: [u32; 2], panel: f32) -> (u32, [u32; 2]) {
 /// How many of a small picture's pixels one texel of the figure is in a
 /// close-up, when `open` columns and rows of the picture are seen beside
 /// the panel: the most at which all that a head can reach to either side
-/// of its middle, over it and under it ([`folk::raster::Model::head_reach`]) is among
+/// of its middle, over it and under it ([`crate::folk::raster::Model::head_reach`]) is among
 /// them both across and down, and whole, as ever. Only where not even a pixel
 /// to the texel has room is it a part of one, so that the head is in the
 /// picture still.
-pub fn close_pixels(open: [u32; 2], model: folk::raster::Model) -> f32 {
+pub fn close_pixels(open: [u32; 2], model: crate::folk::raster::Model) -> f32 {
     let [wide, high] = open.map(|side| side.max(1) as f32);
     let [across, down] = model.head_reach().map(|reach| 2.0 * reach as f32);
     match (wide / across).min(high / down) {
@@ -563,7 +563,7 @@ impl Studio {
     /// Puts `made` in the slot shown, and says so: also when it took the
     /// off hand's thing away (it takes both hands), or was not taken (the
     /// off hand is kept empty).
-    fn take(&mut self, made: folk::Item) {
+    fn take(&mut self, made: crate::folk::Item) {
         let had_off = self.who.wardrobe.off_hand().is_some();
         if !self.who.wardrobe.put(self.slot, made) {
             self.message = match self.both_hands() {
@@ -864,7 +864,7 @@ impl Studio {
                     Some(phase) => (phase, true),
                     None => ((self.time * 0.45 + self.stride * 0.6).fract(), false),
                 };
-                let sprite = Arc::new(folk::render_first_person(&self.who, phase, active));
+                let sprite = Arc::new(crate::folk::render_first_person(&self.who, phase, active));
                 let place = Place::Screen {
                     rect: hands_rect([sprite.width, sprite.height], [small_wide, small_high]),
                     right: eye.right(),

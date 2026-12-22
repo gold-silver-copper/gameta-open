@@ -22,9 +22,9 @@
 
 use engine::clock::{Tempo, TempoMap};
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, stroke, tick};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song, Sound};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song, Sound};
 
 /// The demo's tempo, its bar (3/4) in seconds, and its length in bars.
 pub const BPM: f64 = 72.0;

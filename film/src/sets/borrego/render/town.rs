@@ -12,7 +12,7 @@ use crate::sets::borrego::furniture::Design;
 use crate::sets::borrego::look::Mesh;
 use crate::sets::borrego::mesh;
 use ::mesh::Frustum;
-use borrego_world::{Block, Building, Covering, DRUM_ROOF, Finish, Shape, Town, Use, World};
+use crate::borrego_world::{Block, Building, Covering, DRUM_ROOF, Finish, Shape, Town, Use, World};
 use glam::{Mat3, Vec2, Vec3, Vec3Swizzles};
 use std::ops::Range;
 use vehicles::look::Surface;

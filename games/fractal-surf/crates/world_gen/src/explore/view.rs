@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use glam::{DVec3, IVec3};
-use world_art::MaterialFamily;
+use crate::art::MaterialFamily;
 
 use super::gpu::{self, NO_WORLD, REGION_WORDS, Table, WORLD_WORDS};
 use super::map::{Region, WorldMap};
@@ -134,7 +134,7 @@ impl View {
         if slot == NO_WORLD {
             return None;
         }
-        self.regions.get(world_num::usize32(slot))?.as_ref()
+        self.regions.get(crate::num::usize32(slot))?.as_ref()
     }
 }
 
@@ -182,7 +182,7 @@ mod tests {
         let course_id = gpu::course_region(origin);
         let slot = Table::NEAR.slot(course_id);
         assert_eq!(
-            view.region(world_num::index32(slot)).map(|r| r.id),
+            view.region(crate::num::index32(slot)).map(|r| r.id),
             Some(course_id)
         );
         // Moving within the same course cell reuses the view; crossing into

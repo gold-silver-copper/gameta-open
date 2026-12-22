@@ -3,7 +3,7 @@
 
 use crate::sets::borrego::look::{Mesh, Pose};
 use crate::sets::borrego::mesh;
-use borrego_world::{Fence, Prop, Sign, Town};
+use crate::borrego_world::{Fence, Prop, Sign, Town};
 use glam::{DQuat, DVec3, Mat3, Vec2, Vec3};
 
 /// A rigid piece: where it stands in the design's frame and its look (in its own frame).

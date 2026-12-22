@@ -3,7 +3,7 @@
 //! body's surface put back true to size, and the thin parts' distances.
 
 use super::*;
-use voxphys_matter::FACES;
+use crate::matter::FACES;
 
 impl Field {
     /// A brick's field with no matter averaged into it, no thin part in

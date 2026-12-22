@@ -18,6 +18,8 @@
 //!   --seed N                     what Randomize starts from
 //! ```
 
+#[allow(dead_code)]
+mod folk;
 mod app;
 mod panel;
 mod render;

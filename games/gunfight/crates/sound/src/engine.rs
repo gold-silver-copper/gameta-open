@@ -1,4 +1,4 @@
-//! Real-time, zero-allocation stereo acoustic engine (`play::Source`) for Gunfight.
+//! Real-time, zero-allocation stereo acoustic engine (`synth::play::Source`) for Gunfight.
 //!
 //! All sound effects, frequency-dependent propagation filters (ISO 9613-1 air
 //! absorption + mass-law wall transmission low-pass), geometry-driven 8-tap
@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use dsp::{AdaaSoftClip, Part, Reverb, Svf, White, equal_power};
-use play::{Knob, Source};
+use synth::play::{Knob, Source};
 use rtrb::Consumer;
 
 use crate::bank::{Bank, ClipId};
@@ -545,7 +545,7 @@ impl AmbienceDsp {
     }
 }
 
-/// Complete real-time stereo acoustic engine running inside `play::Out`.
+/// Complete real-time stereo acoustic engine running inside `synth::play::Out`.
 pub struct AcousticEngine {
     rate: f32,
     bank: Arc<Bank>,

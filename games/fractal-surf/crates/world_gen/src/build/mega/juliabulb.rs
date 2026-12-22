@@ -43,13 +43,13 @@ fn julias(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = 860.0 * f64::from(visit.layout());
     let power = visit.choose(0x7B1B_0001, visit.sub.pick([5, 2, 0]), 6) + 3;
     JuliasBlock {
-        radius: world_num::narrow(period) * 0.47,
+        radius: crate::num::narrow(period) * 0.47,
         grow: visit.grow,
-        power: world_num::count(power),
+        power: crate::num::count(power),
         reach: visit.vary(0x7B1B_0002, 0.75, 0.55, 0.95),
         spread: visit.vary(0x7B1B_0003, 0.15, 0.05, 0.3),
         thick: STRAND,
-        salt: world_num::low32(visit.seed) ^ 0x7B1B,
+        salt: crate::num::low32(visit.seed) ^ 0x7B1B,
         glows: visit.sub == SubStyle::Third,
         grid: GpuFrame::bcc(origin, period),
     }

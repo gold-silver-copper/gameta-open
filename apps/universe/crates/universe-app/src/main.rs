@@ -4,6 +4,8 @@
 //! the same form across the sciences. There is no home: the way in is a search and the order
 //! of everything, from mathematics up.
 
+mod atlas_text;
+mod solid;
 mod backdrop;
 mod cam;
 mod doors;
@@ -481,9 +483,9 @@ pub struct Graphics {
     gpu: Gpu,
     surface: Surface,
     sprites: sprites::Renderer,
-    text: atlas_text::draw::Renderer,
+    text: crate::atlas_text::draw::Renderer,
     backdrop: backdrop::Backdrop,
-    solid: atlas_solid::Renderer,
+    solid: crate::solid::Renderer,
     /// With `UNIVERSE_SOLID_MS`: the 3D picture's GPU time, summed, and the frames summed.
     timing: Option<(f64, u32)>,
 }
@@ -1025,11 +1027,11 @@ impl App {
     }
 
     /// The camera on a scene: its own view, turned by the student; the film turns it slowly.
-    pub fn camera(&self, v: &universe::solid::View) -> atlas_solid::Camera {
+    pub fn camera(&self, v: &universe::solid::View) -> crate::solid::Camera {
         let [yaw, near] = self.film_camera();
         // Just opened or zoomed to: the camera comes in from farther out.
         let arrive = 1. + 0.9 * (1. - view::ease(self.zoom));
-        atlas_solid::Camera::orbit(
+        crate::solid::Camera::orbit(
             v.at,
             v.distance * self.orbit[2] * arrive * near / self.cam.k.clamp(0.05, cam::MOST),
             v.yaw + self.orbit[0] + yaw,
@@ -2316,9 +2318,9 @@ impl App {
         }
         g.sprites.shapes(&composed.over, k, screen);
         g.sprites.send(&g.gpu);
-        let view = atlas_text::page::View::new(
+        let view = crate::atlas_text::page::View::new(
             &self.words.page,
-            atlas_text::equation::Rect {
+            crate::atlas_text::equation::Rect {
                 x: 0.,
                 y: 0.,
                 width: self.size[0],
@@ -2340,7 +2342,7 @@ impl App {
             let r = px(r);
             let at = [r.x.round(), r.y.round()];
             let wh = [r.w.round().max(1.) as u32, r.h.round().max(1.) as u32];
-            let frame = atlas_solid::Frame {
+            let frame = crate::solid::Frame {
                 scene: solid.scene,
                 data: &solid.data,
                 camera: *camera,
@@ -2405,8 +2407,8 @@ impl Game for App {
         let format = surface.format();
         let sprites = sprites::Renderer::new(&gpu, format);
         let backdrop = backdrop::Backdrop::new(&gpu, format);
-        let text = atlas_text::draw::Renderer::new(&gpu.device, &gpu.queue, format)?;
-        let solid = atlas_solid::Renderer::new(
+        let text = crate::atlas_text::draw::Renderer::new(&gpu.device, &gpu.queue, format)?;
+        let solid = crate::solid::Renderer::new(
             &gpu,
             format,
             &universe::solid::palette(),
@@ -2775,7 +2777,7 @@ mod tests {
     fn every_picture_in_three_dimensions_is_drawable() -> Result<(), String> {
         for i in 0..universe::solid::SCENES.len() {
             let source =
-                atlas_solid::shader(&universe::solid::palette(), universe::solid::SCENES, i)
+                crate::solid::shader(&universe::solid::palette(), universe::solid::SCENES, i)
                     .ok_or("no scene")?;
             gpu::wgsl::check(&source)?;
         }
@@ -2792,11 +2794,11 @@ mod tests {
                 "{}",
                 l.key
             );
-            assert!(s.data.len() <= atlas_solid::DATA, "{}", l.key);
+            assert!(s.data.len() <= crate::solid::DATA, "{}", l.key);
             assert!(s.data.iter().all(|v| v.is_finite()), "{}", l.key);
             assert_eq!(s.spots.len(), m.parts().len(), "{}", l.key);
             let camera =
-                atlas_solid::Camera::orbit(s.view.at, s.view.distance, s.view.yaw, s.view.pitch);
+                crate::solid::Camera::orbit(s.view.at, s.view.distance, s.view.yaw, s.view.pitch);
             for spot in s.spots.iter().flatten() {
                 let at = camera.project(*spot, universe::WIDTH / universe::HEIGHT);
                 assert!(

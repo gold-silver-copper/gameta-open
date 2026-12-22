@@ -10,7 +10,7 @@
 
 use crate::build::WorldGrade;
 use crate::content::{Archetype, BiomeKit, BiomeLighting, SubStyle};
-use world_art::MaterialFamily;
+use crate::art::MaterialFamily;
 
 /// What every world's file is written with: the definition's parts and the
 /// field's, so a world's file opens with this one line and what is its own.
@@ -22,7 +22,7 @@ pub(crate) mod prelude {
     pub(crate) use crate::build::volume::{Interior, Visit};
     pub(crate) use crate::content::{Archetype, BiomeKit, BiomeLighting, SubStyle};
     pub(crate) use glam::DVec3;
-    pub(crate) use world_art::MaterialFamily;
+    pub(crate) use crate::art::MaterialFamily;
 }
 
 /// What every kit has, a world's or a canyon's: its name, a sentence for

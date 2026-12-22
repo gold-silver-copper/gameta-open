@@ -50,7 +50,7 @@ fn halls(visit: &Visit, origin: DVec3) -> GpuParams {
     let heart = 1.8 * (s + 1.0) / (s - 1.0);
     HallsBlock {
         s,
-        unit: world_num::narrow(unit),
+        unit: crate::num::narrow(unit),
         heart,
         grow: visit.grow,
         thick: 12.0,

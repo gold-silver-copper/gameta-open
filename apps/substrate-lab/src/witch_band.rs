@@ -9,11 +9,11 @@
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
 use dsp::MasterSettings;
-use fx::desk::{Desk, Space, Track};
-use instruments::node::kit::{self, Drum, Kit, Stroke};
-use instruments::node::{Bars, Pad, Struck, Swell, Tone, WaveSynth, pad, struck, synth};
-use instruments::storm::Group;
-use song::{Beat, Curve, Note, Song, SongBuilder};
+use ::synth::fx::desk::{Desk, Space, Track};
+use ::synth::instruments::node::kit::{self, Drum, Kit, Stroke};
+use ::synth::instruments::node::{Bars, Pad, Struck, Swell, Tone, WaveSynth, pad, struck, synth};
+use ::synth::instruments::storm::Group;
+use ::synth::song::{Beat, Curve, Note, Song, SongBuilder};
 
 pub const ETUDE: Etude = Etude {
     name: "witch-band",
@@ -76,10 +76,10 @@ fn song() -> Result<Song, Refused> {
     };
     desk.track(&mut s, cloud, place(-5.0, 0.0, -8.0));
     for (b, pan) in boxes.iter().zip([-0.3, 0.3]) {
-        let chorus = s.add(fx::Chorus::new());
-        s.bind(chorus, fx::Chorus::RATE, Curve::constant(0.35));
-        s.bind(chorus, fx::Chorus::DEPTH, Curve::constant(0.5));
-        s.bind(chorus, fx::Chorus::MIX, Curve::constant(0.4));
+        let chorus = s.add(::synth::fx::Chorus::new());
+        s.bind(chorus, ::synth::fx::Chorus::RATE, Curve::constant(0.35));
+        s.bind(chorus, ::synth::fx::Chorus::DEPTH, Curve::constant(0.5));
+        s.bind(chorus, ::synth::fx::Chorus::MIX, Curve::constant(0.4));
         let wet = s.chain(b.pair(), chorus);
         desk.track(&mut s, wet, place(-9.0, pan, -4.0));
     }

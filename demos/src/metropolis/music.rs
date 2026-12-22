@@ -10,9 +10,9 @@
 //! basses on every kick by riding their strip levels.
 
 use engine::music::{BAR, S16, Score, T, envelope, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song};
 
 pub const BPM: f32 = 124.0;
 pub const BAR_SECONDS: f64 = 240.0 / 124.0;
@@ -880,7 +880,7 @@ impl Score for Music {
 mod tests {
     use super::*;
     use engine::music::{SR, render_spectrum, rms, silent_parts};
-    use score::Sound;
+    use synth::score::Sound;
 
     /// Each part, soloed in a bar where the score has it play, is heard.
     #[test]
@@ -914,11 +914,11 @@ mod tests {
             seq.warm();
             seq.seek(f64::from(bar) * 4.0 + 3.3);
             let mut buf = vec![0.0f32; (SR * 0.25) as usize * 2];
-            play::Render::render(&mut seq, &mut buf);
+            synth::play::Render::render(&mut seq, &mut buf);
             let quiet = rms(&buf);
             let mut loud = vec![0.0f32; (SR * 0.5) as usize * 2];
             seq.seek(f64::from(bar + 1) * 4.0);
-            play::Render::render(&mut seq, &mut loud);
+            synth::play::Render::render(&mut seq, &mut loud);
             let back = rms(&loud);
             assert!(
                 quiet < back * 0.5,

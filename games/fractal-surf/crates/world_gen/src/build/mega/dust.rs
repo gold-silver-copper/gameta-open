@@ -37,7 +37,7 @@ gpu_block! {
 fn dust(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = DUST_PERIOD * visit.layout();
     let kinds = (0..8u64).rev().fold(0, |bits, level| {
-        bits << 2 | world_num::index32(visit.choose(0xD057_0000 + level, visit.sub.index(), 3))
+        bits << 2 | crate::num::index32(visit.choose(0xD057_0000 + level, visit.sub.index(), 3))
     });
     DustBlock {
         period,

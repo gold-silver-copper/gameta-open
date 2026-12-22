@@ -1,6 +1,6 @@
 //! Contemporary modal settings, not reconstructions of ancient music.
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Song, seq::Seq};
 #[derive(Clone, Copy)]
 pub enum Rite {
     Cartouche,
@@ -182,7 +182,7 @@ fn every_voice_has_playable_notes() {
             for n in notes {
                 assert!(n.len > 0 && n.at + n.len <= 48 * engine::music::BAR);
                 assert!(n.loud > 0. && n.loud <= 1.);
-                if let score::Sound::Pitch(midi) = n.sound {
+                if let synth::score::Sound::Pitch(midi) = n.sound {
                     assert!((24.0..=96.0).contains(&midi));
                     let degree = (midi as i32 - 2).rem_euclid(12);
                     assert!(matches!(degree, 0 | 1 | 3 | 4 | 5 | 7 | 8 | 10));

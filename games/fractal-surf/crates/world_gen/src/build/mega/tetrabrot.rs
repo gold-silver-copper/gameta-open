@@ -39,12 +39,12 @@ gpu_block! {
 fn tetras(visit: &Visit, origin: DVec3) -> GpuParams {
     let period = 860.0 * f64::from(visit.layout());
     TetraBlock {
-        radius: world_num::narrow(period) * 0.47,
+        radius: crate::num::narrow(period) * 0.47,
         grow: visit.grow,
         slice: visit.vary(0x7E7B_0001, 0.0, -0.6, 0.6),
-        power: world_num::count(visit.choose(0x7E7B_0002, 0, 2) + 2),
+        power: crate::num::count(visit.choose(0x7E7B_0002, 0, 2) + 2),
         thick: 10.0,
-        salt: world_num::low32(visit.seed) ^ 0x7E7B,
+        salt: crate::num::low32(visit.seed) ^ 0x7E7B,
         glows: visit.sub == SubStyle::Third,
         grid: GpuFrame::bcc(origin, period),
     }

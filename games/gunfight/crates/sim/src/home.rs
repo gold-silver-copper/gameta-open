@@ -16,7 +16,7 @@
 
 use glam::{IVec3, Vec2, Vec3};
 use voxphys::BodyId;
-use voxphys_matter::{Materials, Object, Pose, Voxel};
+use voxphys::matter::{Materials, Object, Pose, Voxel};
 
 use crate::{
     body::Condition,

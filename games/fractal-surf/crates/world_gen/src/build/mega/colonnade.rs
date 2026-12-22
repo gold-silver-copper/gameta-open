@@ -62,7 +62,7 @@ fn folds(visit: &Visit, origin: DVec3) -> GpuParams {
         sphere: sphere + 0.12 * (roll(2) - 0.5),
         column: column * (0.9 + 0.2 * roll(6)),
         thick: THICK,
-        unit: world_num::narrow(unit),
+        unit: crate::num::narrow(unit),
         grow: visit.grow,
         shift: Vec3::new(roll(3) - 0.5, roll(4) - 0.5, roll(5) - 0.5) * 0.08,
         glows: visit.sub == SubStyle::Third,

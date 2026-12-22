@@ -28,9 +28,9 @@
 //! gates the master on a breath and fades the end.
 
 use engine::music::{BAR, S16, Score, T, envelope, humanize, make_track, pitch};
-use score as song;
-use score::seq as mixer;
-use score::{Note, Song};
+use synth::score as song;
+use synth::score::seq as mixer;
+use synth::score::{Note, Song};
 
 pub const BAR_SECONDS: f64 = 2.0;
 pub const SONG_BARS: f64 = 118.0;
@@ -1341,7 +1341,7 @@ impl Score for Music {
 mod tests {
     use super::*;
     use engine::music::{SR, render_slice, render_spectrum, rms, silent_parts};
-    use score::Sound;
+    use synth::score::Sound;
 
     /// Each part, soloed in a bar where the score has it play, is heard.
     #[test]

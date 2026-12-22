@@ -6,27 +6,26 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+tiff.workspace = true
+miniz_oxide.workspace = true
 world.workspace = true
 view.workspace = true
 window = { workspace = true, default-features = false }
 gpu.workspace = true
 work.workspace = true
 ui.workspace = true
-play.workspace = true
+synth.workspace = true
 dsp.workspace = true
-door.workspace = true
+compose.workspace = true
 seed.workspace = true
 glam = { workspace = true, features = ["bytemuck"] }
 walk = { workspace = true }
 bytemuck.workspace = true
-antarctica-tiles = { path = "crates/tiles" }
-antarctica-bake = { path = "crates/bake" }
 flate2.workspace = true
 sha2.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]
-tiff.workspace = true
 png.workspace = true
 
 [lints]

@@ -86,7 +86,7 @@ impl Coords {
     /// Map metres.
     pub fn map(self) -> (f64, f64) {
         let (lat, lon) = self.degrees();
-        antarctica_tiles::proj::to_map(lat, lon)
+        antarctica::tiles::proj::to_map(lat, lon)
     }
 
     /// Like 77°36' S.

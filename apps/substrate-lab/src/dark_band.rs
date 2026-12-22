@@ -7,11 +7,11 @@
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
 use dsp::MasterSettings;
-use fx::desk::{Desk, Space, Track};
-use instruments::node::{
+use synth::fx::desk::{Desk, Space, Track};
+use synth::instruments::node::{
     Bars, Bow, Key, Pad, PipePedal, Strings, Struck, Swell, bowed, pad, struck,
 };
-use song::{Beat, Note, Song, SongBuilder};
+use synth::song::{Beat, Note, Song, SongBuilder};
 
 pub const ETUDE: Etude = Etude {
     name: "dark-band",

@@ -45,7 +45,7 @@ fn packing(visit: &Visit, origin: DVec3) -> GpuParams {
     PackingBlock {
         landscape: super::landscape(visit, origin, 520.0, 490.0, 550.0),
         inversion: visit.vary(0x6C31_0001, inversion, 1.0, 1.35),
-        scale: world_num::narrow(scale),
+        scale: crate::num::narrow(scale),
         grow: visit.grow,
         reach: visit.vary(0x6C31_0003, 0.12, 0.07, 0.2),
         thick: SHEET,

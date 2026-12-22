@@ -6,7 +6,7 @@ use super::*;
 use crate::render::{Place, Renderer, Style, small};
 use crate::room::{BLOWS, CHOPS, PINS, ROWS_TILLED};
 use crate::studio::{MOODS, NEAR, Tab, beside, close_pixels, hands_rect, texel_pixels};
-use folk::{Item, ItemKind, Slot, ToolKind, palette};
+use crate::folk::{Item, ItemKind, Slot, ToolKind, palette};
 use gpu::Picture;
 use std::time::Duration;
 use window::{Config, Headless, Pixels, Script};
@@ -83,7 +83,7 @@ fn a_script_turns_the_figure_changes_the_light_and_walks_the_yard() {
     say(&mut run, "key down KeyD");
     say(&mut run, "frames 30");
     say(&mut run, "key up KeyD");
-    assert_ne!(run.game().studio.dir(), folk::ViewDir::new(1));
+    assert_ne!(run.game().studio.dir(), crate::folk::ViewDir::new(1));
     say(&mut run, "key tap KeyW");
     say(&mut run, "wait pose=walk 5");
     say(&mut run, "key tap Space");
@@ -185,18 +185,18 @@ type Stepper = (&'static str, fn(i32) -> Action, usize);
 
 /// The steppers of a face, in the panel's order.
 const FACE: [Stepper; 12] = [
-    ("skull", Action::Skull, folk::Skull::ALL.len()),
-    ("jaw", Action::Jaw, folk::Jaw::ALL.len()),
-    ("nose", Action::Nose, folk::Nose::ALL.len()),
-    ("brow", Action::Brow, folk::Brow::ALL.len()),
-    ("eyes", Action::Eyes, folk::EyeShape::ALL.len()),
-    ("eye colour", Action::EyeColor, folk::EyeColor::ALL.len()),
-    ("eye set", Action::EyeSet, folk::EyeSpacing::ALL.len()),
-    ("cheeks", Action::Cheeks, folk::Cheeks::ALL.len()),
-    ("mouth", Action::Mouth, folk::Mouth::ALL.len()),
-    ("ears", Action::Ears, folk::Ears::ALL.len()),
-    ("mark", Action::Mark, folk::Mark::ALL.len()),
-    ("eyewear", Action::Eyewear, folk::Eyewear::ALL.len()),
+    ("skull", Action::Skull, crate::folk::Skull::ALL.len()),
+    ("jaw", Action::Jaw, crate::folk::Jaw::ALL.len()),
+    ("nose", Action::Nose, crate::folk::Nose::ALL.len()),
+    ("brow", Action::Brow, crate::folk::Brow::ALL.len()),
+    ("eyes", Action::Eyes, crate::folk::EyeShape::ALL.len()),
+    ("eye colour", Action::EyeColor, crate::folk::EyeColor::ALL.len()),
+    ("eye set", Action::EyeSet, crate::folk::EyeSpacing::ALL.len()),
+    ("cheeks", Action::Cheeks, crate::folk::Cheeks::ALL.len()),
+    ("mouth", Action::Mouth, crate::folk::Mouth::ALL.len()),
+    ("ears", Action::Ears, crate::folk::Ears::ALL.len()),
+    ("mark", Action::Mark, crate::folk::Mark::ALL.len()),
+    ("eyewear", Action::Eyewear, crate::folk::Eyewear::ALL.len()),
 ];
 
 /// The steppers of a body, in the panel's order.
@@ -556,7 +556,7 @@ fn the_face_s_steppers_and_its_button_change_the_face_and_nothing_else() {
     studio.orbit = std::f32::consts::FRAC_PI_4;
     studio.who.wardrobe.clear(Slot::Head);
     studio.who.wardrobe.clear(Slot::Cloak);
-    (studio.who.hair, studio.who.beard) = (folk::HairStyle::Bald, folk::BeardStyle::None);
+    (studio.who.hair, studio.who.beard) = (crate::folk::HairStyle::Bald, crate::folk::BeardStyle::None);
     for (k, (part, step, shapes)) in FACE.into_iter().enumerate() {
         for by in [1, -1] {
             let before = h.game().studio.who.clone();
@@ -584,16 +584,16 @@ fn the_face_s_steppers_and_its_button_change_the_face_and_nothing_else() {
         }
     }
     // Another face, keeping Age (edited on Body) and the rest as it was.
-    h.game_mut().studio.who.face.age = folk::Age::Old;
+    h.game_mut().studio.who.face.age = crate::folk::Age::Old;
     let mut faces = vec![h.game().studio.who.face];
     for _ in 0..12 {
         let before = h.game().studio.who.clone();
         click(&mut h, Action::RandomFace);
         let who = h.game().studio.who.clone();
-        assert_eq!(who.face.age, folk::Age::Old, "RandomFace preserves Age");
+        assert_eq!(who.face.age, crate::folk::Age::Old, "RandomFace preserves Age");
         faces.push(who.face);
         assert_eq!(
-            folk::Character {
+            crate::folk::Character {
                 face: before.face,
                 ..who
             },
@@ -605,7 +605,7 @@ fn the_face_s_steppers_and_its_button_change_the_face_and_nothing_else() {
     assert!(different.len() >= 12, "{} faces in 13", different.len());
     // The same clicks from the same seed are the same faces.
     let mut again = open();
-    again.game_mut().studio.who.face.age = folk::Age::Old;
+    again.game_mut().studio.who.face.age = crate::folk::Age::Old;
     let theirs: Vec<_> = (0..12)
         .map(|_| {
             click(&mut again, Action::RandomFace);
@@ -615,7 +615,7 @@ fn the_face_s_steppers_and_its_button_change_the_face_and_nothing_else() {
     assert_eq!(theirs[..], faces[1..]);
 }
 
-fn named_of(who: &folk::Character) -> [(&'static str, &'static str); 12] {
+fn named_of(who: &crate::folk::Character) -> [(&'static str, &'static str); 12] {
     crate::studio::features(&who.face).map(|(name, shown, _)| (name, shown))
 }
 
@@ -630,7 +630,7 @@ fn named_of(who: &folk::Character) -> [(&'static str, &'static str); 12] {
 /// The button and F go there, and back to exactly where it was.
 #[test]
 fn a_close_up_frames_the_head_in_whole_texels() {
-    let [tw, th] = folk::SPRITE_SIZE.map(|v| v as f32);
+    let [tw, th] = crate::folk::SPRITE_SIZE.map(|v| v as f32);
     let sizes = [
         [1280u32, 720],
         [1600, 900],
@@ -815,7 +815,7 @@ fn a_close_up_frames_the_head_in_whole_texels() {
     // fewer pixels to a texel where there is more room, never more than
     // the room across or the room down allows, and whole wherever a
     // texel has a pixel.
-    for model in [folk::raster::Model::Classic, folk::raster::Model::Anime] {
+    for model in [crate::folk::raster::Model::Classic, crate::folk::raster::Model::Anime] {
         let fit = |open| close_pixels(open, model);
         let sides = [0u32, 1, 45, 46, 50, 96, 144, 300, 540, u32::MAX];
         for (k, wide) in sides.into_iter().enumerate() {
@@ -836,7 +836,7 @@ fn a_close_up_frames_the_head_in_whole_texels() {
                 }
             }
         }
-        assert!(fit([300, 300]) > (300 / folk::SPRITE_SIZE[1]) as f32);
+        assert!(fit([300, 300]) > (300 / crate::folk::SPRITE_SIZE[1]) as f32);
     }
 }
 
@@ -971,7 +971,7 @@ fn the_greatest_and_the_least_step_of_every_stepper_is_taken() {
         for by in [1, -1, i32::MAX, i32::MIN] {
             let mut studio = start();
             studio.orbit = extreme;
-            studio.who.body = folk::Body {
+            studio.who.body = crate::folk::Body {
                 height: extreme,
                 build: extreme,
                 shoulders: extreme,
@@ -1194,7 +1194,7 @@ fn the_figure_moves_however_late_it_is() {
         let mut flames = Vec::new();
         for _ in 0..16 {
             studio.tick(1.0 / 8.0, Walk::default());
-            assert_eq!(studio.pose(), folk::Pose::Idle);
+            assert_eq!(studio.pose(), crate::folk::Pose::Idle);
             let shot = studio.shot([640, 400], 0.0);
             let sprite = shot.scene().sprite.unwrap().surface.clone();
             if !flames.contains(&sprite) {
@@ -1207,7 +1207,7 @@ fn the_figure_moves_however_late_it_is() {
         for _ in 0..16 {
             studio.tick(1.0 / 16.0, Walk::default());
             match studio.pose() {
-                folk::Pose::Walk(step) => steps.insert(step),
+                crate::folk::Pose::Walk(step) => steps.insert(step),
                 other => panic!("{late} s: walking is {other:?}"),
             };
         }
@@ -1453,7 +1453,7 @@ fn the_picture_is_palette_colours_in_whole_squares() {
             assert!(seen.len() >= 4, "ink, paper and midtones");
             assert!(
                 seen.iter()
-                    .all(|c| palette::nearest(*c).0 == folk::Ramp::Stone)
+                    .all(|c| palette::nearest(*c).0 == crate::folk::Ramp::Stone)
             );
         } else {
             assert!(
@@ -1636,7 +1636,7 @@ fn the_off_hand_is_locked_by_what_takes_both_hands() {
 /// wherever one fits at all.
 #[test]
 fn the_turntable_s_figure_is_whole_texels_and_fills_the_view() {
-    let [tw, th] = folk::SPRITE_SIZE.map(|v| v as f32);
+    let [tw, th] = crate::folk::SPRITE_SIZE.map(|v| v as f32);
     let mut sizes = std::collections::BTreeSet::new();
     for size in [
         [1280u32, 720],
@@ -1704,7 +1704,7 @@ fn the_turntable_s_figure_is_whole_texels_and_fills_the_view() {
                     low >= -half - 0.01 && top <= half + 0.01,
                     "{what}: {low}..{top}"
                 );
-                assert!(sh >= folk::SPRITE_SIZE[1], "{what}: a texel has a pixel");
+                assert!(sh >= crate::folk::SPRITE_SIZE[1], "{what}: a texel has a pixel");
                 assert!(high.y >= 0.5 * sh as f32, "{what}: {} of {sh} rows", high.y);
             }
         }
@@ -1723,7 +1723,7 @@ fn the_turntable_s_figure_is_whole_texels_and_fills_the_view() {
 /// the whole width, so no hand is cut off at the side.
 #[test]
 fn the_first_person_hands_are_whole_in_any_window() {
-    let [tw, th] = folk::FIRST_PERSON_SIZE;
+    let [tw, th] = crate::folk::FIRST_PERSON_SIZE;
     let wide = [[1280u32, 720], [1600, 900], [1920, 1080], [960, 540]];
     let square = [[1024u32, 768], [640, 480]];
     let tall = [[640u32, 1080], [640, 600], [450, 900]];
@@ -1804,7 +1804,7 @@ fn a_texel_s_pixels_are_counted_for_any_zoom_asked() {
         1.0e30,
     ];
     for rows in [0u32, 1, 143, 144, 287, 288, 300, 540, u32::MAX] {
-        let fits = (rows / folk::SPRITE_SIZE[1]).max(1);
+        let fits = (rows / crate::folk::SPRITE_SIZE[1]).max(1);
         let at_first = texel_pixels(Studio::new(1).zoom, rows);
         assert_eq!(at_first, fits, "{rows} rows");
         for zoom in zooms {
@@ -1856,7 +1856,7 @@ fn a_bow_is_drawn_and_loosed_in_its_own_time() {
     }
     let loosed_at = loosed_at.unwrap();
     assert!((0.6..0.66).contains(&loosed_at), "loosed at {loosed_at}");
-    let moments: Vec<_> = [0, 1, 2, 0].map(folk::Pose::Use).into();
+    let moments: Vec<_> = [0, 1, 2, 0].map(crate::folk::Pose::Use).into();
     assert_eq!(poses, moments, "nocked, drawn, let go, nocked again");
 }
 
@@ -1878,7 +1878,7 @@ fn turntable_views_share_only_matching_rasters_and_keep_the_ground_anchor() {
     let a = first.scene().sprite.unwrap();
     let b = next.scene().sprite.unwrap();
     assert!(std::sync::Arc::ptr_eq(a.surface, b.surface));
-    for elevation in folk::Elevation::ALL {
+    for elevation in crate::folk::Elevation::ALL {
         studio.elevation = elevation.radians();
         let shot = studio.shot(size, 0.0);
         let scene = shot.scene();

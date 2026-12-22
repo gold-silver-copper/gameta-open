@@ -83,7 +83,7 @@ fn curtains(visit: &Visit, origin: DVec3) -> GpuParams {
         radius,
         shift,
         reach,
-        generations: world_num::index32(visit.choose(0xC0A7_0008, generations - 4, 5) + 4),
+        generations: crate::num::index32(visit.choose(0xC0A7_0008, generations - 4, 5) + 4),
         glows: visit.sub == SubStyle::Third,
         cells: GpuFrame::new(
             origin,

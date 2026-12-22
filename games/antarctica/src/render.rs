@@ -373,14 +373,11 @@ impl Renderer {
                 immediate_size: 0,
             })
         };
-        let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("frame"),
-            entries: &[
+        let frame_layout = gpu::post::layout(device, "frame", &[
                 uniform(wgpu::ShaderStages::VERTEX_FRAGMENT),
                 gpu::post::picture(1, true),
                 gpu::post::sampler(2),
-            ],
-        });
+            ]);
         let frame_size = std::mem::size_of::<FrameUniform>() as u64;
         let frame = gpu::post::uniform_buffer(device, "frame", frame_size);
         let pressure = gpu::Texture::new(
@@ -407,14 +404,11 @@ impl Renderer {
             ],
         );
         let layout = pipeline_layout("land", &frame_layout);
-        let map_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("map"),
-            entries: &[
+        let map_layout = gpu::post::layout(device, "map", &[
                 uniform(wgpu::ShaderStages::VERTEX),
                 gpu::post::picture(1, true),
                 gpu::post::sampler(2),
-            ],
-        });
+            ]);
         let map_pl = pipeline_layout("map", &map_layout);
         // One pipeline: the stages `vs_NAME` and `fs_NAME` of its shader,
         // into the window's format.
@@ -618,7 +612,7 @@ impl Renderer {
         // The mesh a node had stays drawn, and faded from, until its new one is whole.
         for mesh in self.slots.send(gpu, budget) {
             let fine =
-                crate::terrain::level_for(mesh.node.spacing()) == antarctica_tiles::Level::Fine;
+                crate::terrain::level_for(mesh.node.spacing()) == antarctica::tiles::Level::Fine;
             self.resident.insert(
                 mesh.node,
                 Resident {
@@ -1091,7 +1085,7 @@ mod tests {
             return Ok(());
         };
         let mut node = Node::ROOT;
-        while crate::terrain::level_for(node.spacing()) != antarctica_tiles::Level::Fine {
+        while crate::terrain::level_for(node.spacing()) != antarctica::tiles::Level::Fine {
             node = node.children()[0];
         }
         // Flat land `height` metres up, faded in already.

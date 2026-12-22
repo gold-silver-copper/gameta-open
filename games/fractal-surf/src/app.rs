@@ -192,7 +192,7 @@ impl App {
         }
     }
 
-    pub fn with_sound(mut self, out: play::Out) -> Self {
+    pub fn with_sound(mut self, out: synth::play::Out) -> Self {
         self.run.sound = Some(crate::sound::Wake::new(out));
         self
     }
@@ -1480,7 +1480,7 @@ mod tests {
 
     #[test]
     fn focus_cannot_restart_an_occluded_voice() {
-        let out = play::Out::manual();
+        let out = synth::play::Out::manual();
         let mut app = App::new(None).with_sound(out.clone());
         app.run.intent.throw = true;
         app.run.step();
@@ -1501,7 +1501,7 @@ mod tests {
     /// attached explicitly; a scripted run normally has no output.
     #[test]
     fn mute_keeps_the_level_and_silences_play() -> Result<(), String> {
-        let out = play::Out::manual();
+        let out = synth::play::Out::manual();
         let mut s = window::Script::new(
             &crate::config(),
             || Ok(App::new(None).unseen().with_sound(out.clone())),

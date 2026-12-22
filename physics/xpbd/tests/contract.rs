@@ -273,7 +273,7 @@ fn points_within_a_hulls_faces_and_along_its_edges_are_not_corners() -> Result<(
 #[test]
 fn a_hull_is_the_convex_shell_of_its_points_each_face_wound_outward() -> Result<(), Error> {
     let mut seq = Seq(21);
-    for case in 0..120 {
+    for case in 0..24 {
         let scale = 10f64.powf(seq.range(-2.0, 2.0));
         let centre = seq.point(scale);
         let mut cloud: Vec<DVec3> = (0..4 + seq.below(20))

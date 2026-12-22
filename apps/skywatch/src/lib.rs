@@ -142,8 +142,8 @@ fn config(s: &Settings) -> Config {
 // ---------------------------------------------------------------- the chime
 
 /// A soft two-note chime (sounded once for each new emergency).
-fn chime() -> play::Clip {
-    play::Clip::render(1.6, |t| {
+fn chime() -> synth::play::Clip {
+    synth::play::Clip::render(1.6, |t| {
         let note = |f: f32, at: f32| {
             let s = t - at;
             if s < 0.0 {
@@ -185,8 +185,8 @@ pub struct Sky {
     paint: Option<Paint>,
     started: Instant,
     last: Instant,
-    out: play::Out,
-    clip: play::Clip,
+    out: synth::play::Out,
+    clip: synth::play::Clip,
     fullscreen: Option<bool>,
     /// The pointer, window pixels (the wheel zooms towards it).
     cursor: Option<[f32; 2]>,
@@ -290,9 +290,9 @@ impl Sky {
             started: Instant::now(),
             last: Instant::now(),
             out: if mute {
-                play::Out::silent()
+                synth::play::Out::silent()
             } else {
-                play::Out::start()
+                synth::play::Out::start()
             },
             clip: chime(),
             fullscreen: None,
@@ -514,7 +514,7 @@ impl Screen for Sky {
             });
         }
         if std::mem::take(&mut app.watch.chime) && app.settings.alerts.chime {
-            self.out.play(&self.clip, play::Hear::default());
+            self.out.play(&self.clip, synth::play::Hear::default());
         }
         Step::Stay
     }

@@ -314,9 +314,7 @@ impl Renderer {
             count: None,
         };
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let world_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world"),
-            entries: &[
+        let world_layout = gpu::post::layout(device, "world", &[
                 uniform_entry(0, vf),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
@@ -334,16 +332,9 @@ impl Renderer {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
                     count: None,
                 },
-            ],
-        });
-        let shadow_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("shadow"),
-            entries: &[uniform_entry(0, wgpu::ShaderStages::VERTEX)],
-        });
-        let post_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("pixel"),
-            entries: &[gpu::post::uniform(0), gpu::post::picture(1, false), gpu::post::picture(2, false)],
-        });
+            ]);
+        let shadow_layout = gpu::post::layout(device, "shadow", &[uniform_entry(0, wgpu::ShaderStages::VERTEX)]);
+        let post_layout = gpu::post::layout(device, "pixel", &[gpu::post::uniform(0), gpu::post::picture(1, false), gpu::post::picture(2, false)]);
         let layout = |l: &wgpu::BindGroupLayout| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: None,

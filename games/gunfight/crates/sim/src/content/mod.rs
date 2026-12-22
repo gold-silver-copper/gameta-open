@@ -17,7 +17,7 @@ use std::{collections::BTreeMap, fmt, path::Path};
 
 use serde::{Deserialize, de::DeserializeOwned};
 use voxphys::Surfaces;
-use voxphys_matter::{MaterialId, Materials};
+use voxphys::matter::{MaterialId, Materials};
 
 pub use self::{
     ballistics::Ballistics,

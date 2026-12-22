@@ -5,7 +5,7 @@ use crate::sets::borrego::look::Placed;
 use crate::sets::borrego::render::{FxVertex, Renderer, Sun, View};
 use crate::sets::borrego::war::{self, Plume, Puff, dice};
 use crate::sets::borrego::World;
-use borrego_world::Form;
+use crate::borrego_world::Form;
 
 /// Trees of a wetter country than the Western Desert.
 fn tree(f: Form) -> bool {

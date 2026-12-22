@@ -7,6 +7,8 @@
 // call is made for a default that may not be needed.
 #![deny(clippy::or_fun_call)]
 
+pub mod arena;
+
 pub mod atlas;
 pub mod body;
 pub mod bots;

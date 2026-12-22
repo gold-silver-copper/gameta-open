@@ -8,7 +8,7 @@
 //! - Act V  (40-50, Eclipse Sanctuary): D Aeolian -> D open fifth — full mythic ensemble & gong
 
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, stroke};
-use score::{Song, Sound};
+use synth::score::{Song, Sound};
 use std::sync::OnceLock;
 
 pub const BPM: f32 = 60.0;
@@ -325,7 +325,7 @@ pub struct Music;
 impl Score for Music {
     fn song(&self) -> Song {
         let p = compose();
-        let bus = score::Bus {
+        let bus = synth::score::Bus {
             level: 0.80,
             echo: 0.16,
             lofi: 0.0,
@@ -342,7 +342,7 @@ impl Score for Music {
         (36.0, 44.0)
     }
 
-    fn ride(&self, _beat: f64, _seq: &mut score::seq::Seq) {}
+    fn ride(&self, _beat: f64, _seq: &mut synth::score::seq::Seq) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let fade_in = (beat / 2.0).clamp(0.0, 1.0);
@@ -359,7 +359,7 @@ mod tests {
     fn all_instruments_and_strokes_resolve() {
         for &(_, _, inst, _, _, _, _) in &TRACKS {
             assert!(
-                score::Instrument::named(inst).is_some(),
+                synth::score::Instrument::named(inst).is_some(),
                 "unknown instrument: {inst}"
             );
         }

@@ -56,13 +56,13 @@ fn sea(visit: &Visit, origin: DVec3) -> GpuParams {
     let swell = SWELL * f64::from(visit.layout() * visit.vary(0xF2E2_0004, 1.0, 0.8, 1.25));
     let fine = 1.0 / visit.grow;
     let peel = visit.vary(0xF2E2_0003, 0.9, 0.9, 1.5);
-    let size = world_num::narrow(swell);
+    let size = crate::num::narrow(swell);
     let tau = std::f64::consts::TAU;
     let peel_period = f64::from(size * peel) * tau;
     let wrap = |period: f64| {
         Vec2::new(
-            world_num::narrow(origin.x.rem_euclid(period)),
-            world_num::narrow(origin.z.rem_euclid(period)),
+            crate::num::narrow(origin.x.rem_euclid(period)),
+            crate::num::narrow(origin.z.rem_euclid(period)),
         )
     };
     SeaBlock {
@@ -72,7 +72,7 @@ fn sea(visit: &Visit, origin: DVec3) -> GpuParams {
         size,
         fine,
         peel_at: wrap(peel_period),
-        salt: world_num::low32(visit.seed) ^ 0xF2E2,
+        salt: crate::num::low32(visit.seed) ^ 0xF2E2,
         lit: visit.sub == SubStyle::Second,
         swells: GpuFrame::cubes(origin, swell),
         slots: GpuFrame::cubes(origin, f64::from(size * (SLOT * fine))),

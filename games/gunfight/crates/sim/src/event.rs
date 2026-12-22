@@ -4,7 +4,7 @@
 //! `World::events` is cleared as each step begins.
 
 use glam::{Vec2, Vec3};
-use voxphys_matter::MaterialId;
+use voxphys::matter::MaterialId;
 
 use crate::{ids::{ItemId, PersonId}, world::World};
 

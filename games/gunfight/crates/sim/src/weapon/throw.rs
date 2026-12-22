@@ -84,7 +84,7 @@ pub fn throw(world: &mut World, person: PersonId, item: ItemId) {
     let Some(material) = material else { return };
     let size = def.size_m.0.max(g.blast.casing_m).max(crate::map::VOXEL_M);
     let object = crate::body::model::block(Vec3::splat(size), material);
-    let pose = voxphys_matter::Pose::new(from, glam::Quat::IDENTITY);
+    let pose = voxphys::matter::Pose::new(from, glam::Quat::IDENTITY);
     let body = world.physics.add(object, pose, Kind::Dynamic);
     world.physics.set_filter(
         body,
@@ -224,7 +224,7 @@ fn shatter_glass_in_blast(world: &mut World, at: Vec3, radius_m: f32) {
     };
     let (knocked, clusters, bounds) = {
         let materials = world.physics.materials();
-        let is_glass = |m: voxphys_matter::MaterialId| {
+        let is_glass = |m: voxphys::matter::MaterialId| {
             m == glass_id
                 || world
                     .content
@@ -595,7 +595,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use voxphys::Physics;
-    use voxphys_matter::{Object, Pose, Voxel};
+    use voxphys::matter::{Object, Pose, Voxel};
 
     #[test]
     fn smoke_grenade_deploys_non_destructive_cloud_that_blocks_sight() {
@@ -677,7 +677,7 @@ mod tests {
     fn fuel_blast_overpressure_breaches_adjacent_brick_wall_and_opens_sight() {
         use std::sync::Arc;
         use voxphys::Physics;
-        use voxphys_matter::{Object, Voxel};
+        use voxphys::matter::{Object, Voxel};
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
@@ -716,7 +716,7 @@ mod tests {
     fn blast_overpressure_blows_out_exposed_glass_but_shields_windows_behind_concrete() {
         use std::sync::Arc;
         use voxphys::Physics;
-        use voxphys_matter::{Object, Voxel};
+        use voxphys::matter::{Object, Voxel};
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::content::Content::load(&data).expect("load content"));
@@ -875,7 +875,7 @@ mod tests {
     fn blast_knockback_and_lamp_shatter_respect_solid_wall_shielding() {
         use std::sync::Arc;
         use voxphys::Physics;
-        use voxphys_matter::{Object, Voxel};
+        use voxphys::matter::{Object, Voxel};
         let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../assets/data");
         let content = Arc::new(crate::content::Content::load(&data).expect("load content"));

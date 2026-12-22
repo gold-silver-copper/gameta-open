@@ -217,7 +217,7 @@ impl BiomeKit {
 
     /// The uninterrupted world's lightness progression, from deep folds
     /// to exposed tips. The same kit in the atlas rolls its own palette.
-    pub(crate) fn fractal_palette(self) -> Option<world_art::field::Palette> {
+    pub(crate) fn fractal_palette(self) -> Option<crate::art::field::Palette> {
         let stops = match self {
             Self::Planets => return Some(crate::build::mega::planets::colours()),
             Self::Atlas => return Some(crate::build::mega::atlas::colours()),
@@ -273,7 +273,7 @@ impl BiomeKit {
             _ => return None,
         };
         let own =
-            world_art::field::Palette::new([0.0, 0.35, 0.7, 1.0].into_iter().zip(stops).collect());
+            crate::art::field::Palette::new([0.0, 0.35, 0.7, 1.0].into_iter().zip(stops).collect());
         Some(own)
     }
 

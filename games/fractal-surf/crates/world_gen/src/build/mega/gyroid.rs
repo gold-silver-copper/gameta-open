@@ -55,14 +55,14 @@ fn labyrinth(visit: &Visit, origin: DVec3) -> GpuParams {
     // The period as authored, which the walls are sized to.
     let authored = (PERIOD * visit.scale * stretch).max(PERIOD * 0.7);
     let (wall, pierce) = visit.sub.pick([(0.07, 0.6), (0.14, 0.55), (0.06, 0.7)]);
-    let finer = world_num::count(visit.choose(0x6720_0006, 1, 3) + 3);
+    let finer = crate::num::count(visit.choose(0x6720_0006, 1, 3) + 3);
     LabyrinthBlock {
         islands: super::atlas::islands(origin, visit),
         period,
         wall: authored * visit.vary(0x6720_0001, wall, 0.05, 0.16),
         pierce: visit.vary(0x6720_0002, pierce, 0.5, 0.75),
         level: visit.vary(0x6720_0004, 0.0, -0.35, 0.35),
-        fine: period / world_num::count(world_num::round_usize(finer * visit.grow).max(1)),
+        fine: period / crate::num::count(crate::num::round_usize(finer * visit.grow).max(1)),
         kind: SURFACES
             .get(visit.choose(0x6720_0003, 0, SURFACES.len()))
             .copied()

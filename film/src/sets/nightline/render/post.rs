@@ -48,15 +48,12 @@ impl Post {
     pub fn new(gpu: &Gpu, hdr: wgpu::TextureFormat, out: wgpu::TextureFormat) -> Post {
         let device = &gpu.device;
         let shader = gpu::wgsl::module(device, "post", &[SHADER]);
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("post"),
-            entries: &[
+        let layout = gpu::post::layout(device, "post", &[
                 gpu::post::uniform(0),
                 gpu::post::sampler(1),
                 gpu::post::picture(2, true),
                 gpu::post::picture(3, true),
-            ],
-        });
+            ]);
         let pipeline = |fs: &str, format: wgpu::TextureFormat, add: bool| {
             let target = wgpu::ColorTargetState {
                 format,

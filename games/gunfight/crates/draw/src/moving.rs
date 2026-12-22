@@ -21,7 +21,7 @@ use std::collections::HashMap;
 
 use glam::{IVec2, IVec3, Vec3};
 use rayon::prelude::*;
-use voxphys_matter::{Object, Pose};
+use voxphys::matter::{Object, Pose};
 
 use crate::constants::THING;
 use crate::map::{Builder, Column, Entry, SIDE};
@@ -156,7 +156,7 @@ impl Dense {
             let q = p.div_euclid(IVec3::splat(k)) - lo;
             (q.x + size.x * (q.y + size.y * q.z)) as usize
         };
-        let entry = |v: voxphys_matter::Voxel| THING | crate::still::entry(THING_SLOT, v);
+        let entry = |v: voxphys::matter::Voxel| THING | crate::still::entry(THING_SLOT, v);
         let mut entries = vec![0; (size.x * size.y * size.z).max(0) as usize];
         let mut each: Vec<(usize, Entry)> = o.voxels().map(|(p, v)| (index(p), entry(v))).collect();
         each.sort_unstable();
@@ -178,7 +178,7 @@ impl Dense {
                 && o.get(p).is_some()
                 && let Some(slot) = entries.get_mut(index(p))
             {
-                *slot = entry(voxphys_matter::Voxel::new(material, 0));
+                *slot = entry(voxphys::matter::Voxel::new(material, 0));
             }
         }
         let mut codes: Vec<u16> = entries
@@ -881,7 +881,7 @@ fn through_box(o: Vec3, dir: Vec3, (lo, hi): (Vec3, Vec3)) -> Option<(f32, f32)>
 mod tests {
     use super::*;
     use glam::Quat;
-    use voxphys_matter::{MaterialId, Voxel};
+    use voxphys::matter::{MaterialId, Voxel};
 
     fn cube(tone: u8) -> Object {
         let mut o = Object::new(1.0 / 32.0);

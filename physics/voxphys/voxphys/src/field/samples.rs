@@ -95,7 +95,7 @@ impl Shape {
                 continue;
             };
             let voxel = key * BRICK + cell;
-            let Some(voxphys_matter::Voxel { material, tone }) = object.get(voxel) else {
+            let Some(crate::matter::Voxel { material, tone }) = object.get(voxel) else {
                 continue;
             };
             let sum: IVec3 = group.iter().map(|(_, n)| *n).sum();

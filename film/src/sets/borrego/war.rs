@@ -4,7 +4,7 @@
 use crate::sets::borrego::look::{Carried, Mesh, Placed};
 use crate::sets::borrego::mesh;
 use crate::sets::borrego::render::FxVertex;
-use borrego_world::World;
+use crate::borrego_world::World;
 use glam::{Mat3, Quat, Vec2, Vec3};
 use std::sync::Arc;
 

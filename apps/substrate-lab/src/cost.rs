@@ -4,12 +4,12 @@
 //! held to anything.
 
 use crate::etudes::{self, ETUDES, RATE, sixteenths};
-use instruments::node::guitar::{Guitar, Pick};
-use instruments::node::kit::{Drum, Kit, Stroke};
-use instruments::node::pad::{Pad, Swell};
-use instruments::node::wobble::{Wobble, Wub};
-use instruments::node::{guitar, kit, pad, wobble};
-use song::{Beat, Kind, NodeRef, Note, Song, SongBuilder};
+use synth::instruments::node::guitar::{Guitar, Pick};
+use synth::instruments::node::kit::{Drum, Kit, Stroke};
+use synth::instruments::node::pad::{Pad, Swell};
+use synth::instruments::node::wobble::{Wobble, Wub};
+use synth::instruments::node::{guitar, kit, pad, wobble};
+use synth::song::{Beat, Kind, NodeRef, Note, Song, SongBuilder};
 use std::time::Instant;
 
 /// Seconds of sound each is rendered for, and how many times (the best kept).
@@ -23,7 +23,7 @@ fn time(song: &Song) -> Result<f64, String> {
     let mut best = f64::INFINITY;
     for _ in 0..ROUNDS {
         let t = Instant::now();
-        let out = mixer::render(song, frames, 2).map_err(|e| format!("{e:?}"))?;
+        let out = synth::mixer::render(song, frames, 2).map_err(|e| format!("{e:?}"))?;
         let took = t.elapsed().as_secs_f64();
         std::hint::black_box(out);
         best = best.min(took);
@@ -112,7 +112,7 @@ pub fn report() -> Result<Vec<String>, String> {
     // Each kind of the catalogue: its first row's tour phrase (two bars and
     // a bar's rest) through a strip of the desk and its master.
     let mut kinds: Vec<&str> = Vec::new();
-    for e in instruments::node::catalogue() {
+    for e in synth::instruments::node::catalogue() {
         if kinds.contains(&e.kind()) {
             continue;
         }

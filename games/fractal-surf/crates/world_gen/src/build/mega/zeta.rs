@@ -4,7 +4,7 @@
 //! equation's growth to the west and the flat of the Euler product to the
 //! east (Edwards, *Riemann's Zeta Function*, 6.4; Borwein 2000).
 
-use world_num::Portable;
+use crate::num::Portable;
 
 use super::def::prelude::*;
 

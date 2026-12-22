@@ -1,7 +1,7 @@
 use crate::flight::{Bird, Kind};
 use crate::range::{Range, Surface, TREE_CELL, WIND, point};
 use glam::{Vec2, Vec3, Vec3Swizzles, vec2};
-use play::{Knob, Out, Sound, Source};
+use synth::play::{Knob, Out, Sound, Source};
 use std::f32::consts::TAU;
 
 #[path = "aero.rs"]
@@ -367,7 +367,7 @@ impl Mix {
                 0.
             });
             let heavy = ((here - 0.55) / 0.45).max(0.).powi(2);
-            drops.set(heavy * (1. - 0.65 * b.fold) * (29. / play::SR));
+            drops.set(heavy * (1. - 0.65 * b.fold) * (29. / synth::play::SR));
         } else {
             for control in &self.rain {
                 control.set(0.);
@@ -757,7 +757,7 @@ impl Layer {
             1 => 1.6 * self.low + 0.19 * noise,
             SPRAY => 0.9 * self.low + 0.10 * (noise - self.low),
             _ => {
-                self.phase += TAU * hz / play::SR;
+                self.phase += TAU * hz / synth::play::SR;
                 if self.phase >= TAU {
                     self.phase -= TAU;
                 }
@@ -789,7 +789,7 @@ impl Ears {
         }
         // Fractional far-ear delay and a soft high-frequency head shadow.
         let far = pan.abs().min(1.);
-        let delay = (play::SR * 0.00053 * far).min(30.);
+        let delay = (synth::play::SR * 0.00053 * far).min(30.);
         let i = delay as usize;
         let tap = |n: usize| {
             self.delay
@@ -846,7 +846,7 @@ impl Torrent {
 
         // Fleeting, differently sized air pockets ring upward as they collapse.
         self.splash *= 0.9987;
-        if x.abs() > 1. - 23. / play::SR {
+        if x.abs() > 1. - 23. / synth::play::SR {
             self.splash = 1.;
             self.pitch = 0.08 + 0.24 * self.foam.abs();
             self.velocity += 0.11 * x;
@@ -883,11 +883,11 @@ impl Rustle {
         }
         let [gain, pan, tone] = self.ctrl;
         // Sporadic leaf ticks with a short rise and a longer, noisy decay.
-        self.burst *= 1. - 34. / play::SR;
-        if level > 0. && noise > 1. - 18. / play::SR {
+        self.burst *= 1. - 34. / synth::play::SR;
+        if level > 0. && noise > 1. - 18. / synth::play::SR {
             self.burst = 1.;
         }
-        self.envelope += (310. / play::SR) * (self.burst - self.envelope);
+        self.envelope += (310. / synth::play::SR) * (self.burst - self.envelope);
         self.low += tone * (noise - self.low);
         let wave = 0.85 * self.low + 0.12 * (noise - self.low);
         self.ears.sample(gain * self.envelope * wave, pan)
@@ -928,8 +928,8 @@ impl Rain {
         let water = self.surface.max(0.);
         let stone = (-self.surface).max(0.);
         // Excite only the velocity: even overlapping drops leave displacement continuous.
-        if water > 0.2 && wash > 0.02 && x.abs() > 1. - 36. / play::SR {
-            self.rotation = (TAU * (1350. + 1250. * b_noise.abs()) / play::SR).sin_cos();
+        if water > 0.2 && wash > 0.02 && x.abs() > 1. - 36. / synth::play::SR {
+            self.rotation = (TAU * (1350. + 1250. * b_noise.abs()) / synth::play::SR).sin_cos();
             let [[_, vl], [_, vr]] = &mut self.ping;
             *vl += 0.22 * x * (0.85 - 0.35 * a_noise);
             *vr += 0.22 * x * (0.85 + 0.35 * a_noise);
@@ -984,7 +984,7 @@ impl Vario {
                 680. + 580. * t,
                 level,
                 (0.155 - 0.09 * t) / period,
-                1. / (period * play::SR),
+                1. / (period * synth::play::SR),
             )
         } else if rate < 0. {
             (190., 0.022 * (-rate - 2.) / 4., 1., 0.)
@@ -998,14 +998,14 @@ impl Vario {
             let target = if self.beat < duty { level } else { 0. };
             self.beat = (self.beat + step).fract();
             // Slew both pulse edges and control changes; keep carrier phase continuous.
-            self.gain += (target - self.gain).clamp(-4. / play::SR, 4. / play::SR);
+            self.gain += (target - self.gain).clamp(-4. / synth::play::SR, 4. / synth::play::SR);
             if self.gain == 0. && rate == 0. {
                 *self = Self::default();
                 break;
             }
             if self.gain > 0. {
                 self.hz += 0.002 * (hz - self.hz);
-                self.phase = (self.phase + self.hz / play::SR).fract();
+                self.phase = (self.phase + self.hz / synth::play::SR).fract();
                 let x = self.gain * (TAU * self.phase).sin();
                 *l += x;
                 *r += x;
@@ -1015,7 +1015,7 @@ impl Vario {
 }
 
 fn echo_delay(metres: f32) -> f32 {
-    2. * metres / 343. * play::SR
+    2. * metres / 343. * synth::play::SR
 }
 
 const TAIL_LEN: usize = 4096;
@@ -1072,7 +1072,7 @@ impl Echo {
                 .copied()
                 .unwrap_or(0.)
         };
-        self.reply = (self.reply - 1. / play::SR).max(0.);
+        self.reply = (self.reply - 1. / synth::play::SR).max(0.);
         let note = 10. * (self.reply - 2.);
         let u = 1. - note.fract();
         let answer = if (0. ..2.).contains(&note) {
@@ -1118,9 +1118,9 @@ impl Echo {
             let mut x = tap(*lag);
             if *fade > 0. {
                 x += *fade * (tap(*old) - x);
-                *fade = (*fade - 100. / play::SR).max(0.);
+                *fade = (*fade - 100. / synth::play::SR).max(0.);
             }
-            *low += (0.33 / (1. + 2.4 * *lag / play::SR)) * (x - *low);
+            *low += (0.33 / (1. + 2.4 * *lag / synth::play::SR)) * (x - *low);
             let wet_out = *wet * (*low + reply);
             total_wet += *wet;
             l += wet_out * (0.67 - 0.33 * *side);
@@ -1314,7 +1314,7 @@ impl Source for Air {
             let (bl, br) = body_stereo(body.right_wing, b_pan, 17. / 32., 15. / 32.);
             let (wl, wr) = body.wind;
             let (tl, tr) = body.touch;
-            self.mute += (pause - self.mute).clamp(-24. / play::SR, 24. / play::SR);
+            self.mute += (pause - self.mute).clamp(-24. / synth::play::SR, 24. / synth::play::SR);
             let mut habitat = (0_f32, 0_f32);
             let mut wild_echo = 0_f32;
             if self.mute < 1. {
@@ -1623,9 +1623,9 @@ mod tests {
             [0.; 3],
         ];
         let (mut before, mut near, mut far) = (0., [0.; 2], [0.; 2]);
-        for i in 0..(0.27 * play::SR) as usize {
+        for i in 0..(0.27 * synth::play::SR) as usize {
             let (l, r) = echo.sample(f32::from(i == 0), walls, true);
-            let t = i as f32 / play::SR;
+            let t = i as f32 / synth::play::SR;
             if t < 0.095 {
                 before += l * l + r * r;
             }

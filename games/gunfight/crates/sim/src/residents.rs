@@ -1160,14 +1160,14 @@ mod tests {
     fn scene(wall: bool) -> World {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
         let content = Arc::new(crate::Content::load(&data).unwrap());
-        let mut still = voxphys_matter::Object::new(crate::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(crate::map::VOXEL_M);
         if wall {
             let concrete = content.materials.id("concrete").unwrap();
             for z in 0..72 {
                 for y in -40..40 {
                     still.set(
                         glam::IVec3::new(0, y, z),
-                        Some(voxphys_matter::Voxel::new(concrete, 0)),
+                        Some(voxphys::matter::Voxel::new(concrete, 0)),
                     );
                 }
             }

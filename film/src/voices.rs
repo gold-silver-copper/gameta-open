@@ -1,9 +1,9 @@
 //! Voices of the film's own, played by gameta's sequencer beside its
 //! instruments: a chip pulse lead, a dubstep wub, and a noise sweep for
-//! risers and impacts. Each is an [`instruments::Voice`].
+//! risers and impacts. Each is an [`synth::instruments::Voice`].
 
 use dsp::{Crush, FmPair, Formant, Osc, Part, Plate, SR, Svf, Wave, White};
-use score::{Sound, Voice};
+use synth::score::{Sound, Voice};
 
 /// A chip voice: a pulse wave with its width swept, a glide between
 /// notes, vibrato that comes in on a held note; crushed to 6 bits at 11

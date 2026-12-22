@@ -683,7 +683,7 @@ mod tests {
             content.surfaces.clone(),
             (
                 voxphys::Owner::Still,
-                voxphys_matter::Object::new(crate::map::VOXEL_M),
+                voxphys::matter::Object::new(crate::map::VOXEL_M),
             ),
         );
         let mut world = World::new(content, physics);

@@ -313,10 +313,7 @@ fn upscale_pipeline(
     format: wgpu::TextureFormat,
 ) -> (wgpu::RenderPipeline, wgpu::BindGroupLayout) {
     let module = gpu::wgsl::module(device, "upscale", &[UPSCALE]);
-    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("upscale"),
-        entries: &[gpu::post::picture(0, false), gpu::post::uniform(1)],
-    });
+    let layout = gpu::post::layout(device, "upscale", &[gpu::post::picture(0, false), gpu::post::uniform(1)]);
     let pipeline = gpu::post::pipeline(device, "upscale", &layout, &module, "fs", format.into());
     (pipeline, layout)
 }
@@ -464,12 +461,12 @@ mod tests {
         let content = std::sync::Arc::new(gunfight_sim::Content::load(&data).expect("content"));
         let make_world = |mat_name: &str| {
             let mat = content.materials.id(mat_name).expect("material");
-            let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+            let mut still = voxphys::matter::Object::new(gunfight_sim::map::VOXEL_M);
             for x in -32..32 {
                 for y in -32..32 {
                     still.set(
                         glam::IVec3::new(x, y, -1),
-                        Some(voxphys_matter::Voxel::new(mat, 0)),
+                        Some(voxphys::matter::Voxel::new(mat, 0)),
                     );
                 }
             }
@@ -477,7 +474,7 @@ mod tests {
                 for x in -8..8 {
                     still.set(
                         glam::IVec3::new(x, 0, z),
-                        Some(voxphys_matter::Voxel::new(mat, 0)),
+                        Some(voxphys::matter::Voxel::new(mat, 0)),
                     );
                 }
             }
@@ -532,12 +529,12 @@ mod tests {
         let content = std::sync::Arc::new(gunfight_sim::Content::load(&data).expect("content"));
         let concrete = content.materials.id("concrete").expect("concrete");
         let drywall = content.materials.id("drywall").expect("drywall");
-        let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(gunfight_sim::map::VOXEL_M);
         for x in -96..96 {
             for y in -96..96 {
                 still.set(
                     glam::IVec3::new(x, y, -1),
-                    Some(voxphys_matter::Voxel::new(concrete, 0)),
+                    Some(voxphys::matter::Voxel::new(concrete, 0)),
                 );
             }
         }
@@ -627,10 +624,10 @@ mod tests {
         );
         let concrete = content.materials.id("concrete").expect("concrete");
         let brick = content.materials.id("brick").expect("brick");
-        let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(gunfight_sim::map::VOXEL_M);
         for y in -160..160 {
             for x in -160..160 {
-                still.set(glam::IVec3::new(x, y, -1), Some(voxphys_matter::Voxel::new(concrete, 0)));
+                still.set(glam::IVec3::new(x, y, -1), Some(voxphys::matter::Voxel::new(concrete, 0)));
             }
         }
         let physics = voxphys::Physics::new(
@@ -724,7 +721,7 @@ mod tests {
         // 2. Baked sky occlusion: enclosing walls darken floor ambient light.
         let open_luma = luma(off);
         if let Some(obj) = world.physics.object_mut(gunfight_sim::Owner::Still) {
-            let v = voxphys_matter::Voxel::new(brick, 0);
+            let v = voxphys::matter::Voxel::new(brick, 0);
             for z in 0..76 {
                 for x in -56..=56 {
                     for dy in 0..4 {
@@ -756,10 +753,10 @@ mod tests {
             gunfight_sim::Content::load(&data).expect("load content"),
         );
         let concrete = content.materials.id("concrete").expect("concrete");
-        let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(gunfight_sim::map::VOXEL_M);
         for y in -192..192 {
             for x in -192..192 {
-                still.set(glam::IVec3::new(x, y, -1), Some(voxphys_matter::Voxel::new(concrete, 0)));
+                still.set(glam::IVec3::new(x, y, -1), Some(voxphys::matter::Voxel::new(concrete, 0)));
             }
         }
         let physics = voxphys::Physics::new(
@@ -838,11 +835,11 @@ mod tests {
         let asphalt = content.materials.id("asphalt").expect("asphalt");
         let blood = content.materials.id("blood").expect("blood");
         let concrete = content.materials.id("concrete").expect("concrete");
-        let mut still = voxphys_matter::Object::new(gunfight_sim::map::VOXEL_M);
+        let mut still = voxphys::matter::Object::new(gunfight_sim::map::VOXEL_M);
         for y in -96..96 {
             for x in -96..96 {
                 let p = glam::IVec3::new(x, y, -1);
-                still.set(p, Some(voxphys_matter::Voxel::new(asphalt, 0)));
+                still.set(p, Some(voxphys::matter::Voxel::new(asphalt, 0)));
                 if x * x + y * y <= 256 {
                     still.lay_coat(p, blood, 0.03);
                 }
@@ -851,7 +848,7 @@ mod tests {
         for z in 0..48 {
             for y in -16..16 {
                 let p = glam::IVec3::new(40, y, z);
-                still.set(p, Some(voxphys_matter::Voxel::new(concrete, 0)));
+                still.set(p, Some(voxphys::matter::Voxel::new(concrete, 0)));
                 if (12..28).contains(&z) && (-4..4).contains(&y) {
                     still.lay_coat(p, blood, 0.03);
                 }

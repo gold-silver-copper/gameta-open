@@ -18,7 +18,7 @@ use std::f32::consts::PI;
 
 use glam::{Vec2, Vec3};
 use seed::num::smoothstep;
-use voxphys_matter::Object;
+use voxphys::matter::Object;
 
 use super::{
     Person,

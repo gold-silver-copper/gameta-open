@@ -2,7 +2,6 @@
 resolver = "3"
 members = [
     "audio/*",
-    "physics/voxphys/matter",
     "physics/voxphys/voxphys",
     "physics/xpbd",
     "physics/vehicles",
@@ -23,7 +22,6 @@ members = [
     "demos",
     "demos/culture",
     "film",
-    "film/crates/*",
     "shapes/*",
     "tools/*",
     "world",
@@ -44,9 +42,6 @@ gpu = { path = "engine/gpu" }
 ui = { path = "engine/ui" }
 tui = { path = "engine/tui" }
 view = { path = "engine/view" }
-stage = { path = "engine/stage" }
-atlas-text = { path = "engine/text" }
-arena = { path = "games/gunfight/crates/arena" }
 architecture = { path = "shapes/architecture" }
 surf = { path = "engine/surf" }
 gunfight-sim = { path = "games/gunfight/crates/sim" }
@@ -55,23 +50,14 @@ gunfight-sound = { path = "games/gunfight/crates/sound" }
 
 # Audio stack
 dsp = { path = "audio/dsp" }
-play = { path = "audio/play" }
-song = { path = "audio/song" }
-mixer = { path = "audio/mixer" }
-fx = { path = "audio/fx" }
-tape = { path = "audio/tape" }
-instruments = { path = "audio/instruments" }
-pattern = { path = "audio/pattern" }
-door = { path = "audio/door" }
-score = { path = "audio/score" }
+synth = { path = "audio/synth" }
+compose = { path = "audio/compose" }
 
 # Physics, shapes, and procedural worlds
 voxphys = { path = "physics/voxphys/voxphys" }
-voxphys-matter = { path = "physics/voxphys/matter" }
 xpbd = { path = "physics/xpbd" }
 vehicles = { path = "physics/vehicles" }
 walk = { path = "physics/walk" }
-folk = { path = "shapes/folk" }
 gothic = { path = "shapes/gothic" }
 mesh = { path = "shapes/mesh" }
 world = { path = "world" }
@@ -80,8 +66,6 @@ world = { path = "world" }
 skyfeeds = { path = "apps/skyfeeds" }
 skywatch = { path = "apps/skywatch" }
 atlas-format = { path = "apps/universe/crates/atlas-format" }
-atlas-model = { path = "apps/universe/crates/atlas-model" }
-atlas-solid = { path = "apps/universe/crates/atlas-solid" }
 universe = { path = "apps/universe/crates/universe" }
 universe-core = { path = "apps/universe/crates/universe-core" }
 universe-math = { path = "apps/universe/crates/universe-math" }
@@ -90,15 +74,11 @@ universe-chemistry = { path = "apps/universe/crates/universe-chemistry" }
 universe-biology = { path = "apps/universe/crates/universe-biology" }
 universe-psychology = { path = "apps/universe/crates/universe-psychology" }
 universe-sociology = { path = "apps/universe/crates/universe-sociology" }
-borrego-world = { path = "film/crates/borrego-world" }
 cathedra = { path = "games/cathedra" }
 fjell = { path = "games/fjell" }
 fractal-surf = { path = "games/fractal-surf" }
 world_gen = { path = "games/fractal-surf/crates/world_gen" }
-world_art = { path = "games/fractal-surf/crates/world_art" }
 world_cpu = { path = "games/fractal-surf/crates/world_cpu" }
-world_num = { path = "games/fractal-surf/crates/world_num" }
-wgsl2rs = { path = "games/fractal-surf/crates/wgsl2rs" }
 
 # Outside crates: one version for the whole workspace. Members write
 # `name = { workspace = true }`.
@@ -188,9 +168,6 @@ debug = false
 [profile.dev.package.voxphys]
 opt-level = 3
 
-[profile.dev.package.voxphys-matter]
-opt-level = 3
-
 
 # gunfight: its simulation (voxphys underneath), renderer and mixer run
 # at full speed in dev and test builds too.
@@ -214,15 +191,47 @@ opt-level = 3
 [profile.dev.package.vehicles]
 opt-level = 3
 
-[profile.dev.package.borrego-world]
-opt-level = 3
-
 [profile.dev.package.glam]
 opt-level = 3
 
 # cathedra: its tests build its cathedrals and render its music for
 # seconds; they ran optimised in its own workspace and still do.
 [profile.test.package.cathedra]
+opt-level = 3
+
+# audio and universe tests run full synthesis / multi-hundred-lens physics
+# simulations; keep them at opt-level = 3 in test builds alongside cathedra.
+[profile.test.package.dsp]
+opt-level = 3
+
+[profile.test.package.synth]
+opt-level = 3
+
+[profile.test.package.compose]
+opt-level = 3
+
+[profile.test.package.universe-core]
+opt-level = 3
+
+[profile.test.package.universe-math]
+opt-level = 3
+
+[profile.test.package.universe-physics]
+opt-level = 3
+
+[profile.test.package.universe-chemistry]
+opt-level = 3
+
+[profile.test.package.universe-biology]
+opt-level = 3
+
+[profile.test.package.universe-psychology]
+opt-level = 3
+
+[profile.test.package.universe-sociology]
+opt-level = 3
+
+[profile.test.package.universe]
 opt-level = 3
 
 [profile.release]

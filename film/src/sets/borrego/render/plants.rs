@@ -13,7 +13,7 @@ use super::terrain::TRIES;
 use super::{Done, Kit, Pass, VERTEX_LAYOUT, Vertex, shaders};
 use crate::sets::borrego::World;
 use ::mesh::Frustum;
-use borrego_world::{Form, Plant, leaning};
+use crate::borrego_world::{Form, Plant, leaning};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat3, Vec2, Vec3};
 use seed::Rng;
@@ -98,7 +98,7 @@ pub struct Gathered {
     at: Vec3,
     plants: Vec<Plant>,
     scrub: Vec<Plant>,
-    pub rocks: Vec<borrego_world::Rock>,
+    pub rocks: Vec<crate::borrego_world::Rock>,
 }
 
 /// A gathered plant ready to draw: its form's slot, its instance and the box
@@ -779,7 +779,7 @@ fn heading(d: Vec3) -> f32 {
 
 /// Stem `i` of `form`, laid out as `stem`, in the plant's frame: what it carries round its
 /// line. Colours are the plants' own as seen in the Colorado Desert in the dry season.
-fn stem_piece(m: &mut Mesh, form: Form, i: usize, stem: &borrego_world::Stem, near: bool) {
+fn stem_piece(m: &mut Mesh, form: Form, i: usize, stem: &crate::borrego_world::Stem, near: bool) {
     let mut rng = Rng::stream(STEM_LEAVES, form as u64, i as u64);
     let detail = u32::from(near);
     let (root, tip) = (stem.root, stem.tip);
