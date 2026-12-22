@@ -69,9 +69,24 @@ pub struct Placed {
     pub what: Gesture,
 }
 
+/// Whether a move's edits leave the tape sounding, so another can work
+/// inside it.
+fn open(edits: &[Edit]) -> bool {
+    !edits
+        .iter()
+        .any(|e| matches!(e, Edit::Rest | Edit::Brake(_)))
+}
+
 /// The moves of one bar: about `heat * per_bar` of them, drawn by
-/// `weights`, never overlapping, kept off the downbeat.
-pub fn bar(heat: f32, per_bar: f32, weights: &[(Move, f32)], rng: &mut Rng) -> Vec<Placed> {
+/// `weights`, never overlapping, kept off the downbeat; with chance
+/// `nest` each sounding move takes a second sounding one inside it.
+pub fn bar(
+    heat: f32,
+    per_bar: f32,
+    nest: f32,
+    weights: &[(Move, f32)],
+    rng: &mut Rng,
+) -> Vec<Placed> {
     let want = (heat * per_bar + rng.range(-0.5, 0.5)).round().max(0.0) as usize;
     let w: Vec<f32> = weights.iter().map(|x| x.1).collect();
     let mut taken = [false; SLICES];
@@ -83,7 +98,16 @@ pub fn bar(heat: f32, per_bar: f32, weights: &[(Move, f32)], rng: &mut Rng) -> V
         let Some(m) = rng.weighted(&w).and_then(|i| weights.get(i)).map(|x| x.0) else {
             break;
         };
-        let (steps, edits, what) = m.shape();
+        let (steps, mut edits, what) = m.shape();
+        if open(&edits)
+            && rng.chance(nest)
+            && let Some(inner) = rng.weighted(&w).and_then(|i| weights.get(i))
+        {
+            let (_, more, _) = inner.0.shape();
+            if open(&more) && more != edits {
+                edits.extend(more);
+            }
+        }
         let at = 2 * (1 + rng.below(SLICES / 2 - 1)) as u32;
         let Some(cells) = taken.get_mut(at as usize..(at + steps) as usize) else {
             continue;

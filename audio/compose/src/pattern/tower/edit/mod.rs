@@ -19,7 +19,7 @@ pub use worlds::{WORLDS, World};
 
 use super::compose::{arrange, plan};
 use super::genre::GenreSpec;
-use super::{Arrangement, Band, Plan, TowerLock};
+use super::{Arrangement, Band, Plan};
 use crate::pattern::lane::Cue;
 use crate::pattern::line::Line;
 use crate::pattern::score::{Chain, Cuts, Edit, Fit, Out, Part, Play, Role, Score, Strip, Tape};
@@ -82,7 +82,7 @@ fn heat(plan: &Plan, bar: i64) -> (f32, i64, Role, Option<Role>) {
         .flatten();
     let progress = (bar - from) as f32 / bars as f32;
     let h = match s.role {
-        Role::Hard => s.energy,
+        Role::Hard => s.energy * (0.7 + 0.5 * progress),
         Role::Lift => s.energy * progress * 0.6,
         _ => 0.0,
     };
@@ -95,7 +95,7 @@ fn bar_moves(
     (h, role, next): (f32, Role, Option<Role>),
     rng: &mut Rng,
 ) -> Vec<moves::Placed> {
-    let mut out = moves::bar(h, spec.per_bar, spec.weights, rng);
+    let mut out = moves::bar(h, spec.per_bar, h * h * 0.5, spec.weights, rng);
     if let Some(next) = next {
         let hand = handover::moves(role, next);
         if let Some(first) = hand.first().map(|x| x.0) {
@@ -210,11 +210,7 @@ fn strip(level: f32) -> Strip {
 }
 
 /// The one writer: plan, arrange, edit when the genre edits, answer, play.
-pub fn write(
-    spec: &GenreSpec,
-    editing: Option<&EditSpec>,
-    seed: u64,
-) -> Result<Score<TowerLock>, Refused> {
+pub fn write(spec: &GenreSpec, editing: Option<&EditSpec>, seed: u64) -> Result<Score, Refused> {
     let plan = plan(spec, seed, None)?;
     let mut arr = arrange(spec, &plan, seed)?;
     let mut band = spec.band.build_for(&plan, seed);
@@ -229,10 +225,8 @@ pub fn write(
     let kick = answer::answer(&mut arr, &edited.cues)?;
     answer::room(&mut band.desk, &edited.cues)?;
     let (mut score, _) = band.perform(&arr)?;
-    let reads = &[TowerLock::All];
     score.push::<Part>(
         "breaks",
-        reads,
         Part::Tape {
             tape: Box::new(edited.tape),
             out: Out::Strip(strip(-3.0)),
@@ -244,15 +238,15 @@ pub fn write(
             tracks: vec![k],
         };
         let (played, _) = Band::new(e.kit).perform(&kicks)?;
-        for (name, _, part) in played.parts() {
-            score.push::<Part>(name, reads, part.clone())?;
+        for (name, part) in played.parts() {
+            score.push::<Part>(name, part.clone())?;
         }
     }
     Ok(score)
 }
 
 /// A breakcore song of `seed`: its world drawn, then the one writer.
-pub fn breakcore(seed: u64) -> Result<Score<TowerLock>, Refused> {
+pub fn breakcore(seed: u64) -> Result<Score, Refused> {
     let mut rng = Rng::stream(seed, seed::from_text("world"), 0);
     let Some(world) = rng.pick(&WORLDS) else {
         return refuse("no worlds");

@@ -5,10 +5,10 @@
 //! barrage is kicks doubling under it; a hard roll gets a kick on its
 //! last stroke. No player knows.
 
+use crate::pattern::form::Line as Ride;
 use crate::pattern::form::Placed;
 use crate::pattern::lane::{Cue, Gesture, punch};
 use crate::pattern::line::Line;
-use crate::pattern::form::Line as Ride;
 use crate::pattern::score::{Desk, Struck, Vel};
 use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::{Arrangement, Track};
@@ -111,8 +111,12 @@ pub fn answer(arr: &mut Arrangement, cues: &[Cue]) -> Result<Option<Track>, Refu
         kicks(c, arr.plan.end, &mut hits)?;
     }
     for t in &mut arr.tracks {
+        let bass = t.role == synth::instruments::Kind::Bass;
         if let Line::Notes(_, voices) = &mut t.music {
-            for c in cues.iter().filter(|c| c.what.clears()) {
+            // everything falls silent through a clearing move; the bass
+            // alone through a retrigger, struck again after either
+            let heard = |g: Gesture| g.clears() || (bass && g.retriggers());
+            for c in cues.iter().filter(|c| heard(c.what)) {
                 for v in voices.iter_mut() {
                     punch(v, c.span, true)?;
                 }

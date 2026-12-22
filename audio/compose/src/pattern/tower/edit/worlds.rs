@@ -7,9 +7,11 @@ use crate::pattern::score::Chain;
 use crate::pattern::tower::Scale::{self, Aeolian, Dorian, HarmonicMinor, Lydian, Major, Phrygian};
 use crate::pattern::tower::catalog::BREAKCORE;
 use crate::pattern::tower::genre::GenreSpec;
+use crate::pattern::tower::genre::Sound;
 use crate::pattern::tower::tape::TAPE_CHAIN;
 use synth::instruments::node::KitPreset;
 use synth::instruments::node::kit::{STAGE, TIGHT, TR808, TR909};
+use synth::instruments::node::{band, guitar, pad, struck, wobble};
 
 /// A world: everything a breakcore song of it changes.
 #[derive(Clone, Copy, Debug)]
@@ -21,7 +23,27 @@ pub struct World {
     pub chain: Chain,
     pub per_bar: f32,
     pub moves: &'static [(Move, f32)],
+    /// The bass, chords and lead seats drawn from.
+    pub seats: Seats,
 }
+
+/// Sounds for the pitched seats; empty keeps the genre's.
+#[derive(Clone, Copy, Debug)]
+pub struct Seats {
+    pub bass: &'static [Sound],
+    pub chords: &'static [Sound],
+    pub lead: &'static [Sound],
+}
+
+const fn seats(bass: &'static [Sound], chords: &'static [Sound], lead: &'static [Sound]) -> Seats {
+    Seats { bass, chords, lead }
+}
+
+const REESE: Sound = Sound::Tone(band::REESE);
+const WUB: Sound = Sound::Wub(&wobble::GROWL);
+const GUITAR: Sound = Sound::Guitar(&guitar::SCOOPED);
+const GLASS: Sound = Sound::Bars(&struck::GLOCKENSPIEL);
+const MURK: Sound = Sound::Cloud(&pad::DARK);
 
 impl World {
     /// The genre and its editing for this world.
@@ -30,6 +52,16 @@ impl World {
         g.name = self.name;
         g.form.tempo = self.tempo;
         g.harmony.scales = self.scales;
+        let p = &mut g.band.palette;
+        for (seat, sounds) in [
+            (&mut p.bass, self.seats.bass),
+            (&mut p.chords, self.seats.chords),
+            (&mut p.lead, self.seats.lead),
+        ] {
+            if !sounds.is_empty() {
+                *seat = sounds;
+            }
+        }
         let e = EditSpec {
             kit: self.kit,
             chain: self.chain,
@@ -99,6 +131,7 @@ pub const WORLDS: [World; 10] = [
         chain: DRIVEN,
         per_bar: 2.5,
         moves: EVEN,
+        seats: seats(&[WUB], &[Sound::Cello], &[Sound::Violin]),
     },
     World {
         name: "witch",
@@ -108,6 +141,7 @@ pub const WORLDS: [World; 10] = [
         chain: WORN,
         per_bar: 1.8,
         moves: LYRIC,
+        seats: seats(&[REESE], &[MURK], &[GLASS]),
     },
     World {
         name: "metal",
@@ -117,6 +151,7 @@ pub const WORLDS: [World; 10] = [
         chain: DRIVEN,
         per_bar: 2.0,
         moves: VIOLENT,
+        seats: seats(&[REESE], &[GUITAR], &[Sound::SawLead]),
     },
     World {
         name: "melodic",
@@ -126,6 +161,7 @@ pub const WORLDS: [World; 10] = [
         chain: TAPE_CHAIN,
         per_bar: 2.2,
         moves: LYRIC,
+        seats: seats(&[REESE], &[Sound::Wheels, Sound::Grand], &[GLASS]),
     },
     World {
         name: "gaze",
@@ -135,6 +171,7 @@ pub const WORLDS: [World; 10] = [
         chain: ROOM,
         per_bar: 1.6,
         moves: LYRIC,
+        seats: seats(&[REESE], &[GUITAR], &[Sound::SawLead]),
     },
     World {
         name: "war",
@@ -144,6 +181,7 @@ pub const WORLDS: [World; 10] = [
         chain: DRIVEN,
         per_bar: 3.0,
         moves: VIOLENT,
+        seats: seats(&[Sound::Acid], &[GUITAR], &[Sound::Violin]),
     },
     World {
         name: "mashcore",
@@ -153,6 +191,7 @@ pub const WORLDS: [World; 10] = [
         chain: TAPE_CHAIN,
         per_bar: 3.2,
         moves: EVEN,
+        seats: seats(&[WUB], &[Sound::Grand], &[Sound::Pluck]),
     },
     World {
         name: "lolicore",
@@ -162,6 +201,7 @@ pub const WORLDS: [World; 10] = [
         chain: WORN,
         per_bar: 3.0,
         moves: EVEN,
+        seats: seats(&[Sound::Acid], &[Sound::Pluck], &[GLASS]),
     },
     World {
         name: "neurofunk",
@@ -171,6 +211,7 @@ pub const WORLDS: [World; 10] = [
         chain: DRIVEN,
         per_bar: 2.0,
         moves: EVEN,
+        seats: seats(&[WUB, REESE], &[WUB], &[Sound::SawLead]),
     },
     World {
         name: "raggacore",
@@ -180,5 +221,6 @@ pub const WORLDS: [World; 10] = [
         chain: WORN,
         per_bar: 2.6,
         moves: VIOLENT,
+        seats: seats(&[REESE], &[Sound::Wheels], &[Sound::Pluck]),
     },
 ];
