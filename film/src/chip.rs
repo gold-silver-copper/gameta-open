@@ -17,8 +17,7 @@
 
 use dsp::{Biquad, Osc, Part as DspPart, SR, Wave, White};
 use crate::voices::{Pulse, Wub};
-use synth::score::seq::{Sounding, Track as SeqTrack};
-use synth::score::{BAR, Bus, Instrument, Note, Section, Seq, Song, Sound, Strip, TICKS, Track};
+use synth::score::{BAR, Bus, Deck, Instrument, Note, Own, Section, Song, Sound, Sounding, Strip, TICKS, Track};
 
 /// What a stretch of the film plays.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -440,7 +439,7 @@ type Member<'a> = (&'a str, &'a str, Vec<Note>, f32, f32, bool);
 
 /// The score: the band's sequencer and the machines beside it.
 pub struct Chip {
-    seq: Seq,
+    seq: Deck,
     machines: Machines,
     seconds: f32,
     scratch: Vec<f32>,
@@ -506,31 +505,34 @@ impl Chip {
             track.set_notes(notes);
             song.tracks.push(track);
         }
-        let mut seq = Seq::of(&song);
-        let chips: [(Vec<Note>, Pulse, f32, f32, f32); 4] = [
-            (std::mem::take(&mut parts.lead), Pulse::new(0.3, 0.18, false), -0.1, 0.4, 0.42),
-            (std::mem::take(&mut parts.harm), Pulse::new(0.18, 0.12, false), 0.2, 0.4, 0.26),
-            (std::mem::take(&mut parts.arp), Pulse::new(0.25, 0.0, false), 0.3, 0.25, 0.2),
-            (std::mem::take(&mut parts.crushed), Pulse::new(0.12, 0.15, true), -0.2, 0.35, 0.36),
+        // notes, the pulse's width, vibrato and crush, pan, room, level
+        let chips: [(Vec<Note>, (f32, f32, bool), f32, f32, f32); 4] = [
+            (std::mem::take(&mut parts.lead), (0.3, 0.18, false), -0.1, 0.4, 0.42),
+            (std::mem::take(&mut parts.harm), (0.18, 0.12, false), 0.2, 0.4, 0.26),
+            (std::mem::take(&mut parts.arp), (0.25, 0.0, false), 0.3, 0.25, 0.2),
+            (std::mem::take(&mut parts.crushed), (0.12, 0.15, true), -0.2, 0.35, 0.36),
         ];
-        for (i, (mut notes, voice, pan, room, level)) in chips.into_iter().enumerate() {
+        for (i, (mut notes, (width, vibrato, crush), pan, room, level)) in chips.into_iter().enumerate() {
             notes.sort_by_key(|n| n.at);
-            let strip = Strip { level, ..Strip::default() };
-            let mut track = SeqTrack::new(100 + i as u64, Sounding::Own(Box::new(voice)), strip, notes.into());
+            let mut track = Track::sounding(100 + i as u64, "chip", Sounding::Own(Own::new(move || Box::new(Pulse::new(width, vibrato, crush)))));
+            track.strip = Strip { level, ..Strip::default() };
             track.pan = pan;
             track.room = room;
-            seq.add(seq.tracks.len(), track);
+            track.set_notes(notes);
+            song.tracks.push(track);
         }
         for (i, notes) in parts.wub.iter_mut().enumerate() {
             let mut notes = std::mem::take(notes);
             notes.sort_by_key(|n| n.at);
-            let strip = Strip { level: 0.95, ..Strip::default() };
-            let voice = Wub::new((i + 1) as f32, bpm, crate::voices::Timbre::FILM);
-            let mut track = SeqTrack::new(200 + i as u64, Sounding::Own(Box::new(voice)), strip, notes.into());
+            let rate = (i + 1) as f32;
+            let voice = Own::new(move || Box::new(Wub::new(rate, bpm, crate::voices::Timbre::FILM)));
+            let mut track = Track::sounding(200 + i as u64, "wub", Sounding::Own(voice));
+            track.strip = Strip { level: 0.95, ..Strip::default() };
             track.room = 0.05;
-            seq.add(seq.tracks.len(), track);
+            track.set_notes(notes);
+            song.tracks.push(track);
         }
-        seq.warm();
+        let seq = Deck::of(&song)?;
         let seconds = bars as f32 * 240.0 / bpm + 3.0;
         let machines = Machines {
             bpm,

@@ -1,5 +1,5 @@
 use engine::music::{Parts, Score, build_song};
-use synth::score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Deck, Song};
 
 pub enum Music {
     Ink,
@@ -140,7 +140,7 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (24., 48.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
     fn gain(&self, beat: f64) -> f32 {
         2.4 * beat.min((240. - beat) / 8.).clamp(0., 1.) as f32
     }

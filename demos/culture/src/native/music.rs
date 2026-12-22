@@ -2,7 +2,7 @@
 //! breath and a hand drum; these are arrangements, not field recordings.
 use crate::native::Study;
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Seq, Song};
+use synth::score::{Bus, Deck, Song};
 
 pub const BARS: usize = 50;
 impl Study {
@@ -56,7 +56,7 @@ impl Score for Study {
     fn groove(&self) -> (f64, f64) {
         (20., 30.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
     fn gain(&self, beat: f64) -> f32 {
         ((self.bars() * 4. - beat) / 8.).clamp(0., 1.) as f32
     }

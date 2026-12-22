@@ -4,13 +4,12 @@
 //! loops the explore mode's groove; the [`Player`] on the sound card; WAV
 //! export; and the small helpers every score is written with.
 //!
-//! The mixer has no sidechain, so a score ducks its pads and basses on the
-//! kick by riding their strip levels in [`Score::ride`].
+//! A score ducks its pads and basses on the kick by riding their strip
+//! levels in [`Score::ride`].
 
 use synth::score as song;
 use synth::score::inst as instruments;
-use synth::score::seq as mixer;
-use synth::score::{Note, Song, Sound};
+use synth::score::{Deck, Note, Song, Sound};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -33,8 +32,8 @@ pub trait Score: Sync {
     /// The bars the explore mode loops between.
     fn groove(&self) -> (f64, f64);
     /// Sets the strips' levels for the moment at `beat` (kick ducking,
-    /// swells); called every 128 frames.
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq);
+    /// swells); called every 64 frames.
+    fn ride(&self, beat: f64, deck: &Deck);
     /// The master's gain at `beat` (breaths, fades).
     fn gain(&self, _beat: f64) -> f32 {
         1.0
@@ -64,7 +63,7 @@ impl Score for Silent {
     fn groove(&self) -> (f64, f64) {
         (0.0, self.bars)
     }
-    fn ride(&self, _: f64, _: &mut mixer::Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
 }
 
 /// Seconds of a bar at `bpm`.
@@ -190,9 +189,9 @@ impl Score for Sections {
         self.groove
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
+    fn ride(&self, beat: f64, deck: &Deck) {
         if let Some((p, own)) = self.at(beat) {
-            p.score.ride(own, seq);
+            p.score.ride(own, deck);
         }
     }
 
@@ -341,16 +340,9 @@ pub fn build_song(
 }
 
 /// Applies kick `duck` and build `swell` multipliers to a table of ridden strips.
-pub fn ride_strips(
-    seq: &mut mixer::Seq,
-    ridden: &[(u64, f32, bool, bool)],
-    duck: f32,
-    swell: f32,
-) {
+pub fn ride_strips(deck: &Deck, ridden: &[(u64, f32, bool, bool)], duck: f32, swell: f32) {
     for &(id, level, ducks, swells) in ridden {
-        if let Some(st) = seq.strip(id) {
-            st.level = level * if ducks { duck } else { 1.0 } * if swells { swell } else { 1.0 };
-        }
+        deck.level(id, level * if ducks { duck } else { 1.0 } * if swells { swell } else { 1.0 });
     }
 }
 
@@ -463,24 +455,31 @@ pub const TEMPLATE_INSTRUMENTS: [&str; 7] = [
 ];
 
 /// Renders `score` (with ride and gain) from `from_seconds` for `duration_seconds`.
+/// (Nothing where the score does not compile, said on stderr.)
 pub fn render_slice(score: &'static dyn Score, from_seconds: f64, duration_seconds: f64) -> Vec<f32> {
-    let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
-    pump.seek_seconds(from_seconds);
     let mut buf = vec![0.0f32; (duration_seconds * f64::from(SR)) as usize * 2];
-    synth::play::Render::render(&mut pump, &mut buf);
+    match Pump::new(score, Arc::new(Spectrum::default())) {
+        Ok(mut pump) => {
+            pump.seek_seconds(from_seconds);
+            synth::play::Render::render(&mut pump, &mut buf);
+        }
+        Err(e) => eprintln!("music: {e}"),
+    }
     buf
 }
 
-/// Renders track `id` of `song` soloed from `seek_beats` for `duration_seconds`.
+/// Renders track `id` of `song` soloed from `seek_beats` for `duration_seconds`
+/// (silence where it does not compile, said on stderr).
 pub fn solo_render(song: &Song, id: u64, seek_beats: f64, duration_seconds: f64) -> Vec<f32> {
-    let mut seq = mixer::Seq::of(song);
-    seq.warm();
-    for tr in &mut seq.tracks {
+    let mut solo = song.clone();
+    for tr in &mut solo.tracks {
         tr.strip.mute = tr.id != id;
     }
-    seq.seek(seek_beats);
     let mut buf = vec![0.0f32; (duration_seconds * f64::from(SR)) as usize * 2];
-    synth::play::Render::render(&mut seq, &mut buf);
+    match Deck::of(&solo).and_then(|mut deck| deck.seek(seek_beats).map(|()| deck)) {
+        Ok(mut deck) => synth::play::Render::render(&mut deck, &mut buf),
+        Err(e) => eprintln!("music: {e}"),
+    }
     buf
 }
 
@@ -525,7 +524,9 @@ pub fn render_spectrum(
     duration_seconds: f64,
 ) -> Spectrum {
     let spectrum = Arc::new(Spectrum::default());
-    let mut pump = Pump::new(score, spectrum.clone());
+    let Ok(mut pump) = Pump::new(score, spectrum.clone()) else {
+        return Spectrum::default();
+    };
     pump.seek_seconds(seek_seconds);
     let mut buf = [0.0f32; 512];
     let mut rem = (duration_seconds * f64::from(SR)) as usize * 2;
@@ -648,61 +649,60 @@ impl Spectrum {
 
 // ---------------------------------------------------------------- the mix
 
-/// The sequencer, ridden by its score, plus the band meter.
+/// The score's deck, ridden by its score, plus the band meter.
 pub struct Pump {
     score: &'static dyn Score,
-    seq: mixer::Seq,
+    deck: Deck,
     bpm: f32,
     frames_per_beat: f64,
     beats_per_sec: f64,
-    /// Beats to loop between, in the explore mode.
-    looped: Option<(f64, f64)>,
+    /// Paused: silent, the song held where it is.
+    paused: bool,
     bands: Bands,
     spectrum: Arc<Spectrum>,
 }
 
 impl Pump {
-    pub fn new(score: &'static dyn Score, spectrum: Arc<Spectrum>) -> Pump {
+    pub fn new(score: &'static dyn Score, spectrum: Arc<Spectrum>) -> Result<Pump, String> {
         let song = score.song();
-        let mut seq = mixer::Seq::of(&song);
-        seq.looping = false;
-        seq.warm();
+        let deck = Deck::of(&song)?;
         let bpm = f64::from(song.bpm);
-        Pump {
+        Ok(Pump {
             score,
-            seq,
+            deck,
             bpm: song.bpm,
             frames_per_beat: 60.0 / bpm * f64::from(SR),
             beats_per_sec: bpm / 60.0,
-            looped: None,
+            paused: false,
             bands: Bands::new(),
             spectrum,
-        }
+        })
     }
 
     fn frame(&self) -> u64 {
-        (self.seq.beat * self.frames_per_beat).max(0.0) as u64
+        (self.deck.beat() * self.frames_per_beat).max(0.0) as u64
     }
 
-    /// Moves the song to `seconds`.
+    /// Moves the song to `seconds` (it makes a plan: off the music thread).
     pub fn seek_seconds(&mut self, seconds: f64) {
-        self.seq.seek(seconds.max(0.0) * self.beats_per_sec);
+        if let Err(e) = self.deck.seek(seconds.max(0.0) * self.beats_per_sec) {
+            eprintln!("music: {e}");
+        }
     }
 }
 
 impl synth::play::Render for Pump {
     fn render(&mut self, out: &mut [f32]) {
+        if self.paused {
+            out.fill(0.0);
+            return;
+        }
         for chunk in out.chunks_mut(128) {
-            if let Some((a, b)) = self.looped
-                && self.seq.beat >= b
-            {
-                self.seq.seek(a);
-            }
-            self.score.ride(self.seq.beat, &mut self.seq);
-            let g0 = self.score.gain(self.seq.beat);
+            self.score.ride(self.deck.beat(), &self.deck);
+            let g0 = self.score.gain(self.deck.beat());
             let before = self.frame();
-            synth::play::Render::render(&mut self.seq, chunk);
-            let g1 = self.score.gain(self.seq.beat);
+            synth::play::Render::render(&mut self.deck, chunk);
+            let g1 = self.score.gain(self.deck.beat());
             let step = (g1 - g0) / (chunk.len() / 2).max(1) as f32;
             for (j, fr) in chunk.chunks_mut(2).enumerate() {
                 let g = g0 + step * j as f32;
@@ -761,9 +761,13 @@ impl Player {
 
     /// Plays `score` from `start_at` seconds.
     pub fn start(&mut self, score: &'static dyn Score, start_at: f64) {
-        let mut pump = Pump::new(score, self.spectrum());
-        pump.seek_seconds(start_at);
-        self.play(pump);
+        match Pump::new(score, self.spectrum()) {
+            Ok(mut pump) => {
+                pump.seek_seconds(start_at);
+                self.play(pump);
+            }
+            Err(e) => eprintln!("music: {e}"),
+        }
     }
 
     /// Silence.
@@ -774,7 +778,7 @@ impl Player {
     /// Seconds of song now coming out of the speakers, if known.
     pub fn seconds(&self) -> Option<f64> {
         let (music, bpm) = self.music.as_ref()?;
-        let beat = music.try_with(|p| p.seq.beat)?;
+        let beat = music.try_with(|p| p.deck.beat())?;
         let behind = music.lag().unwrap_or(0.0) + self.out.latency().unwrap_or(0.0);
         Some(beat * 60.0 / f64::from(*bpm) - f64::from(behind))
     }
@@ -792,25 +796,31 @@ impl Player {
     /// Loop bars `from..to` from now on (the explore mode's groove).
     pub fn loop_bars(&self, from: f64, to: f64) {
         self.with(move |p| {
-            p.looped = Some((from * 4.0, to * 4.0));
-            p.seq.seek(from * 4.0);
-            p.seq.playing = true;
+            if let Err(e) = p.deck.looping(Some((from * 4.0, to * 4.0))) {
+                eprintln!("music: {e}");
+            }
         });
     }
 
     pub fn unloop(&self) {
-        self.with(|p| p.looped = None);
+        self.with(|p| {
+            if let Err(e) = p.deck.looping(None) {
+                eprintln!("music: {e}");
+            }
+        });
     }
 
     pub fn pause(&self, paused: bool) {
-        self.with(move |p| p.seq.playing = !paused);
+        self.with(move |p| p.paused = paused);
     }
 }
 
 /// Band levels at `seconds`, rendered offline (for screenshots, which have
 /// no audio device).
 pub fn offline_levels(score: &'static dyn Score, seconds: f64) -> Levels {
-    let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
+    let Ok(mut pump) = Pump::new(score, Arc::new(Spectrum::default())) else {
+        return [0.0; BANDS];
+    };
     pump.seek_seconds(seconds - 0.3);
     let mut buf = [0.0f32; 512];
     for mut rem in [(0.3 * SR) as usize * 2, (0.05 * SR) as usize * 2] {
@@ -833,7 +843,7 @@ const WAV_TAIL: f64 = 4.0;
 /// The whole soundtrack as the speakers hear it (the ride, the master's
 /// gain and the output's curve), to a 44.1 kHz stereo WAV file.
 pub fn write_wav(score: &'static dyn Score, path: &str) -> Result<(), String> {
-    let mut pump = Pump::new(score, Arc::new(Spectrum::default()));
+    let mut pump = Pump::new(score, Arc::new(Spectrum::default()))?;
     let frames = ((length(score) + WAV_TAIL) * f64::from(SR)) as usize;
     let mut samples = vec![0.0f32; frames * 2];
     for chunk in samples.chunks_mut(4096) {
@@ -875,7 +885,7 @@ mod tests {
         fn groove(&self) -> (f64, f64) {
             (0.0, 4.0)
         }
-        fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
+        fn ride(&self, _beat: f64, _deck: &Deck) {}
     }
 
     /// What the render thread renders reaches the pictures' analyser at

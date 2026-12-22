@@ -1,7 +1,7 @@
 //! A call from one ridge answered by the next. D Dorian with a raised
 //! fourth, falling back to natural minor when the colour darkens.
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Deck, Song};
 
 pub struct Music;
 pub const BPM: f32 = 80.;
@@ -113,7 +113,7 @@ impl Score for Music {
     fn groove(&self) -> (f64, f64) {
         (40., 48.)
     }
-    fn ride(&self, _beat: f64, _seq: &mut Seq) {}
+    fn ride(&self, _beat: f64, _deck: &Deck) {}
     fn gain(&self, beat: f64) -> f32 {
         2.8 * beat.min((self.bars() * 4. - beat) / 6.).clamp(0., 1.) as f32
     }

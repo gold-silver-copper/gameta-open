@@ -1,6 +1,6 @@
 //! D in-sen (lacquer and sea), F hirajoshi (cedar).
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Seq, Song};
+use synth::score::{Bus, Deck, Song};
 #[derive(Clone, Copy)]
 pub enum Suite {
     Kintsugi,
@@ -37,7 +37,7 @@ impl Score for Suite {
     fn groove(&self) -> (f64, f64) {
         (30., 40.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
     fn gain(&self, beat: f64) -> f32 {
         ((200. - beat) / 6.).clamp(0., 1.) as f32
     }

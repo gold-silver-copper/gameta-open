@@ -11,7 +11,7 @@
 
 use crate::shared::music as sm;
 use engine::music::{BAR, S16, Score, envelope, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song};
 
 pub const BPM: f32 = 124.0;
@@ -790,7 +790,7 @@ impl Score for Music {
         (88.0, 96.0)
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
+    fn ride(&self, beat: f64, seq: &Deck) {
         let bar = (beat / 4.0).floor().max(0.0) as u32;
         let phase = beat.fract() as f32;
         let s = sec(bar);

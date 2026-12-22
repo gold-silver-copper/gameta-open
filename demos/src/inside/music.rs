@@ -23,7 +23,7 @@
 use crate::inside::prem;
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, stroke};
 use synth::score as song;
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song, Sound};
 
 pub const BPM: f32 = 50.0;
@@ -555,7 +555,7 @@ impl Score for Music {
         (36.0, 40.0)
     }
 
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
+    fn ride(&self, _beat: f64, _deck: &Deck) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let bar = beat / 4.0;

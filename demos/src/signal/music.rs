@@ -21,7 +21,7 @@
 use engine::clock::{Tempo, TempoMap};
 use engine::music::{Parts as NoteMap, Score, T, build_song, envelope, humanize, tick};
 use synth::score as song;
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song, Sound};
 use std::sync::OnceLock;
 
@@ -573,7 +573,7 @@ impl Score for Music {
         (b(84), b(92))
     }
 
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
+    fn ride(&self, _beat: f64, _deck: &Deck) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let t = beat * 60.0 / f64::from(BPM);

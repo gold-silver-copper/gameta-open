@@ -369,7 +369,7 @@ impl<D: Demo> Loading<D> {
                 let mut demo = D::load()?;
                 let scene = demo.scene(&gpu)?;
                 let renderer = Renderer::new(&gpu, format, D::LOOK);
-                let mut pump = Pump::new(D::SCORE, spectrum);
+                let mut pump = Pump::new(D::SCORE, spectrum)?;
                 pump.seek_seconds(play.start);
                 eprintln!("{} ready in {:.2}s", D::NAME, t0.elapsed().as_secs_f32());
                 Ok((demo, scene, renderer, pump))

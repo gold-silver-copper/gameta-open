@@ -1,4 +1,4 @@
-//! The orchestra's parts (gameta's instruments, played by mixer's Seq):
+//! The orchestra's parts (gameta's instruments, compiled into the song graph):
 //! the war and the return.
 
 use synth::score::{Instrument, Note, Section, Song, Sound, TICKS, Track};

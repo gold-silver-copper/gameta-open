@@ -124,7 +124,7 @@ impl Deck {
     }
 
     fn beat(&self) -> f64 {
-        self.made.seq.beat
+        self.made.seq.beat()
     }
 }
 
@@ -292,7 +292,7 @@ impl Player {
         if let Some(made) = self.jump.take() {
             let mut deck = Deck::new(made);
             // in where the beat comes in
-            deck.made.seq.seek(32.0);
+            seek(&mut deck.made.seq, 32.0);
             let old = std::mem::replace(&mut self.a, deck);
             self.retire(old.made);
             if let Some(b) = self.b.take() {
@@ -320,9 +320,7 @@ impl Player {
             self.retire(made);
         }
         if self.hold == Hold::Asked {
-            let t = &mut self.a.made.tension;
-            t.seek(0.0);
-            t.playing = true;
+            seek(&mut self.a.made.tension, 0.0);
             self.hold = Hold::On(0);
         }
         // the outro: the next song comes in
@@ -344,14 +342,13 @@ impl Player {
             let beat = self.a.beat() as f32;
             let drops = self.a.made.cues.drops();
             let to = drops.iter().copied().find(|&d| d > beat).or(drops.first().copied()).unwrap_or(0.0);
-            self.a.made.seq.seek(f64::from(to));
-            self.a.made.tension.playing = false;
-            self.a.made.tension.seek(0.0);
+            seek(&mut self.a.made.seq, f64::from(to));
+            seek(&mut self.a.made.tension, 0.0);
             self.hold = Hold::Off;
             self.riser.cut();
-        } else if self.a.made.tension.beat >= 31.9 {
+        } else if self.a.made.tension.beat() >= 31.9 {
             // hold the last two bars for as long as it is held
-            self.a.made.tension.seek(24.0);
+            seek(&mut self.a.made.tension, 24.0);
         }
     }
 
@@ -361,11 +358,11 @@ impl Player {
         let mut n = most.min(SPAN);
         match self.hold {
             Hold::On(_) | Hold::Letting(_) => {
-                let (into, until) = bar_place(self.a.made.tension.beat, bpm);
+                let (into, until) = bar_place(self.a.made.tension.beat(), bpm);
                 if into < 1.0 {
                     self.on_build_bar();
                 }
-                let (_, until2) = bar_place(self.a.made.tension.beat, bpm);
+                let (_, until2) = bar_place(self.a.made.tension.beat(), bpm);
                 n = n.min(until.max(1)).min(until2);
             }
             _ => {
@@ -392,14 +389,13 @@ impl Player {
             self.retire(old.made);
             self.riser = Riser::new(self.a.made.root as f32 + 24.0, self.a.made.seed as u32 | 1);
         }
-        if self.set && self.b.is_none() && !self.a.made.seq.playing && self.hold == Hold::Off {
+        if self.set && self.b.is_none() && !self.a.made.seq.playing() && self.hold == Hold::Off {
             if let Some(next) = self.queued.take() {
                 let old = std::mem::replace(&mut self.a, Deck::new(next));
                 self.retire(old.made);
             } else {
                 let from = f64::from(self.a.made.mix_out);
-                self.a.made.seq.seek(from);
-                self.a.made.seq.playing = true;
+                seek(&mut self.a.made.seq, from);
             }
         }
     }
@@ -493,7 +489,7 @@ impl Player {
         self.meters.id = m.id;
         self.meters.seeds = m.seeds;
         self.meters.holding = holding;
-        self.meters.beat = seq.beat as f32;
+        self.meters.beat = seq.beat() as f32;
         if !holding {
             // through a build of the song's own, and the drop's first beat
             let beat = self.meters.beat;
@@ -507,6 +503,12 @@ impl Player {
             };
         }
     }
+}
+
+/// `deck` from `beat` on, every node reset (it makes a plan: allocates).
+/// A song that compiled plays from any beat, so nothing is refused here.
+fn seek(deck: &mut synth::score::Deck, beat: f64) {
+    let _ = deck.seek(beat);
 }
 
 /// `dry` (a deck's sound) into `out`, its lows and highs at gains gliding
@@ -534,13 +536,18 @@ fn mix_into(out: &mut [f32], dry: &[f32], deck: &mut Deck, aim: (f32, f32)) {
 /// track out and putting one in allocates nothing.
 fn swap_part(old: &mut Made, new: &mut Made, part: Part) {
     for id in part.tracks() {
-        let (Some(at_old), Some(at_new)) = (old.seq.tracks.iter().position(|t| t.id == id), new.seq.tracks.iter().position(|t| t.id == id)) else {
-            continue;
-        };
-        if let (Some((was, _)), Some((comes, _))) = (old.seq.remove(id), new.seq.remove(id)) {
-            old.seq.add(at_old, comes);
-            new.seq.add(at_new, was);
+        let was = old.song.tracks.iter_mut().find(|t| t.id == id);
+        let comes = new.song.tracks.iter_mut().find(|t| t.id == id);
+        if let (Some(was), Some(comes)) = (was, comes) {
+            std::mem::swap(was, comes);
         }
+    }
+    let beat = old.seq.beat();
+    if let Ok(mut deck) = synth::score::Deck::of(&old.song)
+        && deck.seek(beat).is_ok()
+    {
+        std::mem::swap(&mut old.seq, &mut deck);
+        new.seq = deck;
     }
     std::mem::swap(&mut old.cues, &mut new.cues);
     std::mem::swap(&mut old.seeds, &mut new.seeds);
@@ -869,7 +876,7 @@ mod tests {
         next.id = 2;
         let from = f64::from(first.mix_out) - 4.0;
         let mut p = Player::new(first);
-        p.a.made.seq.seek(from);
+        seek(&mut p.a.made.seq, from);
         p.queue(next);
         // a bar before the mix to a bar after it ends, a quarter second at a time
         let seconds = (MIX_BARS * 4.0 + 8.0) * 60.0 / f64::from(p.a.made.bpm);

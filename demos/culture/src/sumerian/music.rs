@@ -1,7 +1,7 @@
 //! Modern modal variations, not reconstructions of ancient performances.
 use crate::sumerian::Work;
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Deck, Song};
 
 pub const BPM: f32 = 68.;
 pub const BARS: u32 = 48;
@@ -161,7 +161,7 @@ impl Score for Work {
     fn groove(&self) -> (f64, f64) {
         (24., 32.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
     fn gain(&self, beat: f64) -> f32 {
         2.4 * beat.min((self.bars() * 4. - beat) / 5.).clamp(0., 1.) as f32
     }

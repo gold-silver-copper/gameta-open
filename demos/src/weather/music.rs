@@ -26,7 +26,7 @@ use crate::weather::story::{self, ASHORE, CITY, END, EYE, FLASHES, IAN, JET, LAN
 use engine::clock::{Tempo, TempoMap};
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, stroke};
 use synth::score as song;
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song, Sound};
 
 const SONG_BPM: f32 = 60.0;
@@ -805,7 +805,7 @@ impl Score for Music {
         (at(1), at(9))
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
+    fn ride(&self, beat: f64, seq: &Deck) {
         let t = beat;
         // The storm's swell: the pad and kanun rise with Ian's wind.
         let storm = if (IAN..CITY).contains(&t) {

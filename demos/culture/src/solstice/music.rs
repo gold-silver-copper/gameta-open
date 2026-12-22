@@ -342,7 +342,7 @@ impl Score for Music {
         (36.0, 44.0)
     }
 
-    fn ride(&self, _beat: f64, _seq: &mut synth::score::seq::Seq) {}
+    fn ride(&self, _beat: f64, _seq: &synth::score::Deck) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let fade_in = (beat / 2.0).clamp(0.0, 1.0);

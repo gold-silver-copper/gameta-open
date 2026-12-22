@@ -23,7 +23,7 @@
 use engine::clock::{Tempo, TempoMap};
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, stroke, tick};
 use synth::score as song;
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song, Sound};
 
 /// The demo's tempo, its bar (3/4) in seconds, and its length in bars.
@@ -654,7 +654,7 @@ impl Score for Music {
         (at(EVERY, 0.0) / 4.0, at(EVERY + 8.0, 0.0) / 4.0)
     }
 
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
+    fn ride(&self, _beat: f64, _deck: &Deck) {}
 
     /// A fade in, and out over the last two bars.
     fn gain(&self, beat: f64) -> f32 {

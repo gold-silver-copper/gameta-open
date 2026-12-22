@@ -27,7 +27,7 @@
 use engine::clock::{Tempo, TempoMap};
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, pick, ride_strips, since, stroke, tick};
 use synth::score as song;
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song, Sound};
 
 /// The length of the soundtrack in seconds.
@@ -977,7 +977,7 @@ impl Score for Music {
         (at(30), at(34))
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
+    fn ride(&self, beat: f64, seq: &Deck) {
         // At the song's 60 BPM a beat is a second.
         let t = beat;
         let duck = match since(&events().heart, t) {

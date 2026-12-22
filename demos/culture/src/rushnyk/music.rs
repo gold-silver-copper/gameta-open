@@ -8,7 +8,7 @@
 
 use engine::music::{Parts as NoteMap, Score, TrackSpec, build_song, envelope, onsets, stroke};
 use synth::score as song;
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song, Sound};
 use std::sync::OnceLock;
 
@@ -597,7 +597,7 @@ impl Score for Music {
         (20.0, 28.0)
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
+    fn ride(&self, beat: f64, seq: &Deck) {
         let bar = beat / 4.0;
         // Subtle rhythmic breath on sustained pads during Kolomyika dances
         let in_dance = (S2_BAR..S3_BAR).contains(&bar) || (S4_BAR..S5_BAR).contains(&bar);
@@ -607,14 +607,12 @@ impl Score for Music {
         } else {
             1.0
         };
-        for tr in &mut seq.tracks {
-            if let Some(&(_, _, _, _, _, base, _)) = TRACKS.iter().find(|s| s.0 == tr.id) {
-                let scale = match tr.id {
-                    STRINGS | CHOIR | CELLO => duck,
-                    _ => 1.0,
-                };
-                tr.strip.level = base * scale;
-            }
+        for &(id, _, _, _, _, base, _) in &TRACKS {
+            let scale = match id {
+                STRINGS | CHOIR | CELLO => duck,
+                _ => 1.0,
+            };
+            seq.level(id, base * scale);
         }
     }
 

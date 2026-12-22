@@ -1,6 +1,6 @@
 use crate::celtic::scene::Study;
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Deck, Song};
 
 const REEL: &[TrackSpec] = &[
     (1, "Bow", "fiddle", -0.28, 0.32, 0.53, true),
@@ -172,7 +172,7 @@ impl Score for Study {
     fn groove(&self) -> (f64, f64) {
         (self.bars() / 2., self.bars() / 2. + 8.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
     fn gain(&self, beat: f64) -> f32 {
         ((self.bars() * 4. - beat) / 6.).clamp(0., 1.) as f32
     }

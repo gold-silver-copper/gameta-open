@@ -23,7 +23,7 @@
 use engine::clock::{Tempo, TempoMap};
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, pick, stroke, tick};
 use synth::score as song;
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song, Sound};
 
 pub const SONG_SECONDS: f64 = 232.0;
@@ -604,7 +604,7 @@ impl Score for Music {
         (at(14 + 8), at(14 + 16))
     }
 
-    fn ride(&self, _beat: f64, _seq: &mut mixer::Seq) {}
+    fn ride(&self, _beat: f64, _deck: &Deck) {}
 
     fn gain(&self, beat: f64) -> f32 {
         let t = beat;

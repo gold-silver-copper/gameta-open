@@ -16,7 +16,7 @@
 
 use crate::shared::music as sm;
 use engine::music::{BAR, S16, Score, hit, humanize, make_track, pitch, ride_strips, seconds, since};
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song, Sound};
 
 pub const BAR_SECONDS: f64 = 2.0;
@@ -831,7 +831,7 @@ impl Score for Music {
         LOOP_BARS
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
+    fn ride(&self, beat: f64, seq: &Deck) {
         let bar = (beat / 4.0).floor().max(0.0) as u32;
         let phase = beat.fract() as f32;
         let s = sec(bar);

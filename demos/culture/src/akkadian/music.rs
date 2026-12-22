@@ -1,7 +1,7 @@
 //! Original responses to the seven-string tuning tradition, not transcriptions.
 use crate::akkadian::Panel;
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Deck, Song};
 
 const LAW: &[TrackSpec] = &[
     (1, "decree", "horn", -0.2, 0.55, 0.51, true),
@@ -180,7 +180,7 @@ impl Score for Panel {
     fn groove(&self) -> (f64, f64) {
         (36., 44.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
     fn gain(&self, beat: f64) -> f32 {
         2.55 * beat.min((240. - beat) / 7.).clamp(0., 1.) as f32
     }

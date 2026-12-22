@@ -2,7 +2,7 @@
 //! separated by a tone. Different rhythmic feet set off each procession.
 use super::{Study, Study::*};
 use engine::music::{Parts, Score, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Deck, Song};
 pub(super) struct Ode(pub Study);
 const BARS: usize = 60;
 impl Ode {
@@ -23,7 +23,7 @@ impl Score for Ode {
     fn groove(&self) -> (f64, f64) {
         (24., 36.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
     fn gain(&self, b: f64) -> f32 {
         ((self.bars() * 4. - b) / 7.).clamp(0., 1.) as f32
     }

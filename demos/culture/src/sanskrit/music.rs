@@ -1,6 +1,6 @@
 use crate::sanskrit::Art;
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Deck, Song};
 
 // Five movements, each three cycles of tintal (or six of kaharva).
 // Pitches relative to sa; each phrase spans eight beats including breath.
@@ -158,7 +158,7 @@ impl Score for Art {
     fn groove(&self) -> (f64, f64) {
         (36., 48.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
     fn gain(&self, b: f64) -> f32 {
         2.4 * b.min((240. - b) / 6.).clamp(0., 1.) as f32
     }

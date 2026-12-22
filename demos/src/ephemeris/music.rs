@@ -29,7 +29,7 @@
 
 use engine::music::{BAR, S16, Score, T, envelope, humanize, make_track, pitch};
 use synth::score as song;
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Song};
 
 pub const BAR_SECONDS: f64 = 2.0;
@@ -1313,7 +1313,7 @@ impl Score for Music {
         (86.0, 94.0)
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
+    fn ride(&self, beat: f64, seq: &Deck) {
         let bar = (beat / 4.0).floor().max(0.0) as u32;
         let phase = beat.fract() as f32;
         let s = sec(bar);

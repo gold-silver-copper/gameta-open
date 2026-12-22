@@ -1181,7 +1181,7 @@ fn compose(shots: &[Shot]) -> (Vec<Ev>, orchestra::Parts, u32) {
 /// The whole score, rendering.
 pub struct Werk {
     synth: Synth,
-    orch: Option<::synth::score::Seq>,
+    orch: Option<::synth::score::Deck>,
     buf: Vec<f32>,
 }
 
@@ -1197,11 +1197,13 @@ impl Werk {
             None
         } else {
             match parts.song(bpm, bars.max(1) + 2) {
-                Ok(song) => {
-                    let mut seq = ::synth::score::Seq::of(&song);
-                    seq.warm();
-                    Some(seq)
-                }
+                Ok(song) => match ::synth::score::Deck::of(&song) {
+                    Ok(deck) => Some(deck),
+                    Err(e) => {
+                        eprintln!("das werk: no orchestra: {e}");
+                        None
+                    }
+                },
                 Err(e) => {
                     eprintln!("das werk: no orchestra: {e}");
                     None
@@ -1221,7 +1223,7 @@ impl ::synth::play::Render for Werk {
         out.fill(0.0);
         if let Some(seq) = &mut self.orch {
             self.buf.resize(out.len(), 0.0);
-            seq.render(&mut self.buf);
+            ::synth::play::Render::render(seq, &mut self.buf);
             for (o, x) in out.iter_mut().zip(&self.buf) {
                 *o += x * ORCH;
             }

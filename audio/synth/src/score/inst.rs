@@ -1,18 +1,15 @@
-//! Instrument catalogue and zero-allocation `crate::song::Node` voice runner backed by
-//! gameta's latest `audio/instruments/src/node`.
+//! Instrument catalogue: every built-in instrument a score names, laid into a
+//! song as gameta's `audio/instruments/src/node` node it is.
 
-use dsp::SR;
 use crate::instruments::node::{
     AcidSynth, Band, Bars, Blow, Bow, Brass, Choirs, FmSynth, Grand, Guitar, Key, Keyed, Kit,
-    Lutes, Machine, ModelKit, Modelled, Pad, Pick, PipePads, PipePedal, Pipes, Plucked, Sounded,
-    Strings, Stroke as KitStroke, Struck, Sung, Supersaws, Swell, Tone, WaveSynth, Woodwind, Word,
-    band, blown, bowed, guitar, kit, machine, organ, pad, struck, sung, synth,
+    Lutes, Machine, ModelKit, Modelled, Pad, Pick, PipePedal, Pipes, Plucked, Sounded, Strings,
+    Stroke as KitStroke, Struck, Sung, Supersaws, Swell, Tone, WaveSynth, Woodwind, Word, band,
+    blown, bowed, guitar, kit, machine, pad, struck, sung, synth,
 };
 use crate::instruments::{KIT_PIECES, Model};
-use crate::song::{
-    Context, EngineFrame, Event, HitRef, Kind, Node, NodeId, Occurrence, Plain, PortSpec, Prepare,
-    Q, Run, Value, What,
-};
+use crate::score::mix::Channel;
+use crate::song::{Beat, Kind, Note, NodeRef, SongBuilder};
 use std::any::Any;
 
 /// What a note asks an instrument to play.
@@ -32,7 +29,7 @@ pub fn drum(word: &str) -> Option<Sound> {
     u8::try_from(idx).ok().map(Sound::Drum)
 }
 
-/// A real-time stereo instrument voice driven by [`crate::score::seq::Seq`].
+/// A custom real-time stereo voice: a track plays one through [`crate::score::Own`].
 pub trait Voice: Send {
     /// Starts `sound` at `loud` (0..1), lasting `frames` samples.
     fn strike(&mut self, sound: Sound, loud: f32, frames: u64);
@@ -363,39 +360,6 @@ impl Instrument {
         }
     }
 
-    /// Whether this instrument sustains notes over their duration.
-    pub fn holds(self) -> bool {
-        matches!(
-            self,
-            Instrument::Pad
-                | Instrument::WarmPad
-                | Instrument::DarkPad
-                | Instrument::GlassPad
-                | Instrument::Strings
-                | Instrument::Fiddle
-                | Instrument::Brass
-                | Instrument::Horn
-                | Instrument::Flute
-                | Instrument::Bansuri
-                | Instrument::Ney
-                | Instrument::Gaida
-                | Instrument::Reed
-                | Instrument::Organ
-                | Instrument::ChurchOrgan
-                | Instrument::OrganPedal
-                | Instrument::Choir
-                | Instrument::DarkChoir
-                | Instrument::Chant
-                | Instrument::Tanpura
-                | Instrument::DroneTanpura
-                | Instrument::Harmonica
-                | Instrument::Reese
-                | Instrument::Sub
-                | Instrument::SineSub
-                | Instrument::SubBass
-        )
-    }
-
     fn to_model(self) -> Option<Model> {
         let m = match self {
             Instrument::Conga => Model::Conga,
@@ -463,15 +427,248 @@ impl Instrument {
         }
     }
 
-    /// Builds a real-time [`Voice`] backed by gameta's `audio/instruments/src/node`.
-    ///
-    /// Between nonempty stereo pulls the first 32 valid strikes are queued.
-    /// Expired gates don't count toward the 64 concurrent gates. If full,
-    /// close the oldest remaining gates to admit new strikes. At each frame
-    /// all releases run in occurrence order before any new attacks.
-    /// The instrument itself can have fewer voices and its own stealing rules.
-    pub fn voice(self) -> Box<dyn Voice> {
-        Box::new(NodeVoice::new(self))
+    /// Lays this instrument into a song: its node, `lay`'s notes on it and
+    /// its outputs summed in pairs into the track's channel.
+    pub(crate) fn lay(self, lay: &mut Lay<'_>) -> Laid {
+        match self {
+            Instrument::Pad | Instrument::WarmPad => {
+                lay.node(Pad::of(pad::WARM), 16, Adapter::Swell, level_gain("warm pad"))
+            }
+            Instrument::DarkPad => {
+                lay.node(Pad::of(pad::DARK), 16, Adapter::Swell, level_gain("dark pad"))
+            }
+            Instrument::GlassPad => {
+                lay.node(Pad::of(pad::AIR_PADS), 16, Adapter::Swell, level_gain("air pads"))
+            }
+            Instrument::Strings => {
+                lay.node(WaveSynth::new(synth::STRINGS), 16, Adapter::Tone, level_gain("strings"))
+            }
+            Instrument::Fiddle => {
+                lay.node(Strings::new(bowed::FIDDLE), 8, Adapter::Bow, level_gain("fiddle"))
+            }
+            Instrument::Brass => {
+                lay.node(Brass::new(blown::TRUMPET), 8, Adapter::Brass, level_gain("trumpet"))
+            }
+            Instrument::Horn => {
+                lay.node(Brass::new(blown::HORN), 8, Adapter::Brass, level_gain("horn"))
+            }
+            Instrument::Flute => {
+                lay.node(Woodwind::new(blown::FLUTE), 8, Adapter::Wind, level_gain("flute"))
+            }
+            Instrument::Bansuri => {
+                lay.node(Woodwind::new(blown::BANSURI), 8, Adapter::Wind, level_gain("bansuri"))
+            }
+            Instrument::Ney => {
+                lay.node(Woodwind::new(blown::NEY), 8, Adapter::Wind, level_gain("ney"))
+            }
+            Instrument::Gaida => {
+                lay.node(Woodwind::new(blown::GAIDA), 8, Adapter::Wind, level_gain("gaida"))
+            }
+            Instrument::Reed => {
+                lay.node(Woodwind::new(blown::OBOE), 8, Adapter::Wind, level_gain("oboe"))
+            }
+            Instrument::Organ | Instrument::ChurchOrgan => {
+                lay.node(Pipes::new(), 12, Adapter::Key, level_gain("organ"))
+            }
+            Instrument::OrganPedal => {
+                lay.node(PipePedal::new(), 8, Adapter::Key, level_gain("organ pedal"))
+            }
+            Instrument::Choir => {
+                lay.node(Choirs::new(sung::CHOIR), 12, Adapter::Sung, level_gain("choir"))
+            }
+            Instrument::DarkChoir => {
+                lay.node(Choirs::new(sung::DARK_CHOIR), 12, Adapter::Sung, level_gain("dark choir"))
+            }
+            Instrument::Chant => {
+                lay.node(Choirs::new(sung::CHANT), 12, Adapter::Sung, level_gain("chant"))
+            }
+            Instrument::Piano => {
+                lay.node(Grand::new(), 16, Adapter::Keyed, level_gain("grand piano"))
+            }
+            Instrument::Harpsichord | Instrument::CourtHarpsichord => {
+                lay.node(Band::new(band::HARPSICHORD), 16, Adapter::Tone, level_gain("harpsichord"))
+            }
+            Instrument::Epiano => {
+                lay.node(Bars::new(struck::EPIANO), 16, Adapter::Struck, level_gain("epiano"))
+            }
+            Instrument::MusicBox => {
+                lay.node(Bars::new(struck::MUSIC_BOX), 16, Adapter::Struck, level_gain("music box"))
+            }
+            Instrument::Keys => {
+                lay.node(Band::new(band::CLEAN_KEYS), 16, Adapter::Tone, level_gain("clean keys"))
+            }
+            Instrument::Glass => {
+                lay.node(WaveSynth::new(synth::GLASS), 16, Adapter::Tone, level_gain("glass"))
+            }
+            Instrument::Marimba | Instrument::SoftMarimba => {
+                lay.node(Bars::new(struck::MARIMBA), 16, Adapter::Struck, level_gain("marimba"))
+            }
+            Instrument::Vibes => {
+                lay.node(Bars::new(struck::VIBES), 16, Adapter::Struck, level_gain("vibes"))
+            }
+            Instrument::Balafon => {
+                lay.node(Bars::new(struck::BALAFON), 16, Adapter::Struck, level_gain("balafon"))
+            }
+            Instrument::Saron | Instrument::BrightSaron => {
+                lay.node(Bars::new(struck::SARON), 16, Adapter::Struck, level_gain("saron"))
+            }
+            Instrument::Bonang | Instrument::BrightBonang => {
+                lay.node(Bars::new(struck::BONANG), 16, Adapter::Struck, level_gain("bonang"))
+            }
+            Instrument::Kenong => {
+                lay.node(Bars::new(struck::KENONG), 12, Adapter::Struck, level_gain("kenong"))
+            }
+            Instrument::Kempul => {
+                lay.node(Bars::new(struck::KEMPUL), 12, Adapter::Struck, level_gain("kempul"))
+            }
+            Instrument::Gong => {
+                lay.node(Bars::new(struck::GONG), 8, Adapter::Struck, level_gain("gong"))
+            }
+            Instrument::BigGong => {
+                lay.node(Bars::new(struck::TAM_TAM), 8, Adapter::Struck, level_gain("tam-tam"))
+            }
+            Instrument::Bell => {
+                lay.node(Bars::new(struck::BELL), 12, Adapter::Struck, level_gain("bell"))
+            }
+            Instrument::TempleBell => {
+                lay.node(Bars::new(struck::TEMPLE_BELL), 12, Adapter::Struck, level_gain("temple bell"))
+            }
+            Instrument::Bowl => {
+                lay.node(Bars::new(struck::BOWL), 12, Adapter::Struck, level_gain("bowl"))
+            }
+            Instrument::Timpani => {
+                lay.node(Modelled::new(Model::Timpani), 12, Adapter::Sounded, level_gain("timpani"))
+            }
+            Instrument::Oud => {
+                lay.node(Lutes::new(struck::OUD), 12, Adapter::Plucked, level_gain("oud"))
+            }
+            Instrument::Kanun => {
+                lay.node(Lutes::new(struck::KANUN), 16, Adapter::Plucked, level_gain("kanun"))
+            }
+            Instrument::Tres => {
+                lay.node(Lutes::new(struck::TRES), 12, Adapter::Plucked, level_gain("tres"))
+            }
+            Instrument::Tambura => {
+                lay.node(Lutes::new(struck::TAMBURA), 8, Adapter::Plucked, level_gain("tambura"))
+            }
+            Instrument::Sitar | Instrument::RingSitar => {
+                lay.node(FmSynth::new(synth::SITAR), 12, Adapter::Tone, level_gain("sitar"))
+            }
+            Instrument::Tanpura | Instrument::DroneTanpura => {
+                lay.node(FmSynth::new(synth::TANPURA), 8, Adapter::Tone, level_gain("tanpura"))
+            }
+            Instrument::Harmonica => {
+                lay.node(FmSynth::new(synth::HARMONICA), 8, Adapter::Tone, level_gain("harmonica"))
+            }
+            Instrument::Upright => {
+                lay.node(FmSynth::new(synth::UPRIGHT), 8, Adapter::Tone, level_gain("upright"))
+            }
+            Instrument::Bass => {
+                lay.node(FmSynth::new(synth::BASS), 8, Adapter::Tone, level_gain("bass"))
+            }
+            Instrument::SubBass => {
+                lay.node(WaveSynth::new(synth::SUBBASS), 8, Adapter::Tone, level_gain("subbass"))
+            }
+            Instrument::Sub | Instrument::SineSub => {
+                lay.node(WaveSynth::new(synth::SUB), 8, Adapter::Tone, level_gain("sub"))
+            }
+            Instrument::SynthBass => {
+                lay.node(Band::new(band::PICKED_BASS), 8, Adapter::Tone, level_gain("picked bass"))
+            }
+            Instrument::BassGuitar => {
+                lay.node(Guitar::with(guitar::BASSGTR.patch), 8, Adapter::Pick, level_gain("bass guitar"))
+            }
+            Instrument::Acid | Instrument::AcidLine => {
+                lay.node(AcidSynth::new(synth::ACID), 8, Adapter::Tone, level_gain("acid"))
+            }
+            Instrument::Reese => {
+                lay.node(Band::new(band::REESE), 8, Adapter::Tone, level_gain("reese bass"))
+            }
+            Instrument::Lead => {
+                lay.node(Band::new(band::SAW_LEAD), 12, Adapter::Tone, level_gain("saw lead"))
+            }
+            Instrument::Mono => {
+                lay.node(Band::new(band::SQUARE_LEAD), 8, Adapter::Tone, level_gain("square lead"))
+            }
+            Instrument::Pluck => {
+                lay.node(FmSynth::new(synth::PLUCK), 12, Adapter::Tone, level_gain("pluck"))
+            }
+            Instrument::Stab => {
+                lay.node(Modelled::new(Model::Stab), 12, Adapter::Sounded, level_gain("stab"))
+            }
+            Instrument::Guitar | Instrument::Riff => {
+                lay.node(Guitar::with(guitar::GUITAR.patch), 8, Adapter::Pick, level_gain("guitar"))
+            }
+            Instrument::Thall => {
+                lay.node(Guitar::with(guitar::THALL.patch), 8, Adapter::Pick, level_gain("thall"))
+            }
+            Instrument::Clean => {
+                lay.node(Guitar::with(guitar::CLEAN.patch), 8, Adapter::Pick, level_gain("clean"))
+            }
+            Instrument::LeadGuitar => {
+                lay.node(Guitar::with(guitar::LEAD_GUITAR.patch), 8, Adapter::Pick, level_gain("lead guitar"))
+            }
+            Instrument::Tremolo => {
+                lay.node(Supersaws::new(band::SUPERSAW_LEAD), 12, Adapter::Tone, level_gain("supersaw lead"))
+            }
+            Instrument::Drums | Instrument::Kit => {
+                lay.node(Kit::new(kit::STAGE), 16, Adapter::Kit, 1.0)
+            }
+            Instrument::TightKit => {
+                lay.node(Kit::new(kit::TIGHT), 16, Adapter::Kit, 1.0)
+            }
+            Instrument::Bodhran => {
+                lay.node(Machine::new(machine::BODHRAN), 16, Adapter::Word, 1.0)
+            }
+            other => {
+                let model = match other {
+                    Instrument::Conga => Model::Conga,
+                    Instrument::Bongo => Model::Bongo,
+                    Instrument::Cowbell => Model::Cowbell,
+                    Instrument::Clave => Model::Clave,
+                    Instrument::Guiro => Model::Guiro,
+                    Instrument::Tabla => Model::Tabla,
+                    Instrument::Kethuk => Model::Kethuk,
+                    Instrument::Kendang => Model::Kendang,
+                    Instrument::Gankogui => Model::Gankogui,
+                    Instrument::Axatse => Model::Axatse,
+                    Instrument::Kagan => Model::Kagan,
+                    Instrument::Kidi => Model::Kidi,
+                    Instrument::Sogo => Model::Sogo,
+                    Instrument::Atsimevu => Model::Atsimevu,
+                    Instrument::Kick => Model::Kick,
+                    Instrument::Clap => Model::Clap,
+                    Instrument::Hat => Model::Hat,
+                    Instrument::OpenHat => Model::OpenHat,
+                    Instrument::Tapan => Model::Tapan,
+                    Instrument::Darbuka => Model::Darbuka,
+                    Instrument::Cajon => Model::Cajon,
+                    Instrument::Palmas => Model::Palmas,
+                    Instrument::Surdo => Model::Surdo,
+                    Instrument::Caixa => Model::Caixa,
+                    Instrument::Tamborim => Model::Tamborim,
+                    Instrument::Agogo => Model::Agogo,
+                    Instrument::Chocalho => Model::Chocalho,
+                    Instrument::Repinique => Model::Repinique,
+                    Instrument::Woodblock => Model::Woodblock,
+                    Instrument::Mokugyo => Model::Mokugyo,
+                    Instrument::Model(m) => m,
+                    _ => Model::Kit,
+                };
+                if model == Model::Kit {
+                    lay.node(Machine::new(machine::MACHINE), 16, Adapter::Word, 1.0)
+                } else if crate::instruments::node::modelled::PITCHED.contains(&model) {
+                    let row = Modelled::new(model);
+                    let g = level_gain(row.name());
+                    lay.node(row, 12, Adapter::Sounded, g)
+                } else {
+                    let kit_node = ModelKit::new(model);
+                    let pieces = u8::try_from(model.stroke_count().max(1)).unwrap_or(1);
+                    let g = level_gain(kit_node.name);
+                    lay.node(kit_node, 16, Adapter::Piece { pieces }, g)
+                }
+            }
+        }
     }
 }
 
@@ -637,105 +834,91 @@ impl Adapter {
         Some(payload)
     }
 }
+/// A note as the song plays it: where it strikes and how long it lasts,
+/// already on the frames the score has always played it on.
+pub(crate) struct Timed {
+    pub at: Beat,
+    pub len: Beat,
+    pub sound: Sound,
+    /// 0..1.
+    pub loud: f32,
+}
 
-const MAX_PENDING: usize = 32;
-const MAX_ACTIVE: usize = 64;
+/// One track's instrument being laid into a song: the builder and its notes.
+pub(crate) struct Lay<'a> {
+    pub s: &'a mut SongBuilder,
+    pub notes: &'a [Timed],
+}
+
+/// A way to connect a track's instrument node to a channel.
+pub(crate) type Plug = Box<dyn Fn(&mut SongBuilder, NodeRef<Channel>)>;
+
+/// What laying an instrument leaves for its channel: the catalogue gain,
+/// how to wire its outputs into the channel, and how to send its onsets to
+/// a channel its notes duck.
+pub(crate) struct Laid {
+    pub gain: f32,
+    pub wire: Plug,
+    pub onsets: Plug,
+}
+
+/// The most output channels an instrument's node is heard on.
 const MAX_OUTS: usize = 12;
 
-struct Release {
-    occ: Occurrence,
-    remaining: u64,
-}
-
-struct SliceContext {
-    ports: &'static [PortSpec],
-    hits: Vec<HitPayload>,
-}
-
-impl Context for SliceContext {
-    fn value(&self, port: u16) -> Option<Value<'_>> {
-        self.ports
-            .get(usize::from(port))
-            .map(|spec| Value::One(Plain::Static(spec.default)))
-    }
-
-    fn note_value(&self, _occ: Occurrence, port: u16) -> Option<Value<'_>> {
-        self.ports
-            .get(usize::from(port))
-            .map(|spec| Value::One(Plain::Static(spec.default)))
-    }
-
-    fn note_overrides(&self, _occ: Occurrence, _port: u16) -> bool {
-        false
-    }
-
-    fn hit(&self, hit: HitRef) -> Option<&(dyn Any + Send + Sync)> {
-        let idx = match hit {
-            HitRef::Written(i) | HitRef::Injected(i) => i as usize,
-        };
-        self.hits.get(idx).map(HitPayload::as_any)
-    }
-}
-
-/// Zero-allocation wrapper driving any `crate::instruments::node` [`crate::song::Node`].
-struct NodeVoice {
-    node: Box<dyn Node>,
-    adapter: Adapter,
-    ctx: SliceContext,
-    range: Option<(f32, f32)>,
-    audio_out: usize,
-    gain: f32,
-    holds: bool,
-    frame: u64,
-    next_occ: u64,
-    releases: Vec<Release>,
-    events: Vec<Event>,
-    outs: [[f32; Q]; MAX_OUTS],
-}
-
-fn prep(pool: usize) -> Prepare {
-    Prepare {
-        rate: SR as u32,
-        pool,
-    }
-}
-
-struct BuiltNode {
-    node: Box<dyn Node>,
-    audio_out: usize,
-    adapter: Adapter,
-    ports: &'static [PortSpec],
-    range: Option<(f32, f32)>,
-    gain: f32,
-}
-
-fn make_node<K: Kind>(recipe: K, pool: usize, adapter: Adapter, gain: f32) -> BuiltNode {
-    let shape = recipe.shape();
-    let audio_out = usize::from(shape.audio_out).clamp(1, MAX_OUTS);
-    let mut lo = None;
-    let mut hi = None;
-    if adapter.is_pitched() {
-        for midi in 0u8..=127 {
-            let p = f32::from(midi);
-            if let Some(payload) = adapter.make_hit(Sound::Pitch(p), None)
-                && let Some(hit) = payload.as_any().downcast_ref::<K::Hit>()
-                && K::playable(hit)
-                && recipe.plays(hit)
-            {
-                if lo.is_none() {
-                    lo = Some(p);
+impl Lay<'_> {
+    /// `recipe` as a node of `pool` voices, each note's sound made its hit
+    /// by `adapter` (a pitch folded by octaves into what it plays; a note it
+    /// cannot play left out), its outputs in pairs into the channel it is wired to.
+    fn node<K: Kind>(&mut self, recipe: K, pool: usize, adapter: Adapter, gain: f32) -> Laid
+    where
+        K::Hit: Clone,
+    {
+        let shape = recipe.shape();
+        let audio_out = usize::from(shape.audio_out).clamp(1, MAX_OUTS);
+        let typed = |payload: HitPayload| payload.as_any().downcast_ref::<K::Hit>().cloned();
+        let mut lo = None;
+        let mut hi = None;
+        if adapter.is_pitched() {
+            for midi in 0u8..=127 {
+                let p = f32::from(midi);
+                if let Some(hit) = adapter.make_hit(Sound::Pitch(p), None).and_then(typed)
+                    && K::playable(&hit)
+                    && recipe.plays(&hit)
+                {
+                    if lo.is_none() {
+                        lo = Some(p);
+                    }
+                    hi = Some(p);
                 }
-                hi = Some(p);
             }
         }
-    }
-    BuiltNode {
-        node: recipe.make(prep(pool)),
-        audio_out,
-        adapter,
-        ports: K::PORTS,
-        range: lo.zip(hi),
-        gain,
+        let range = lo.zip(hi);
+        let notes: Vec<(&Timed, K::Hit)> = self
+            .notes
+            .iter()
+            .filter_map(|n| Some((n, adapter.make_hit(n.sound, range).and_then(typed)?)))
+            .filter(|(_, hit)| recipe.plays(hit))
+            .collect();
+        let node = self.s.add(recipe);
+        self.s.voices(node, u32::try_from(pool).unwrap_or(u32::MAX));
+        for (n, hit) in notes {
+            self.s.note(node, Note::new(n.at, n.len, hit).velocity(n.loud));
+        }
+        Laid {
+            gain,
+            wire: Box::new(move |s: &mut SongBuilder, to: NodeRef<Channel>| {
+                let pairs = (audio_out / 2).max(1);
+                for g in 0..pairs {
+                    let (l, r) = if audio_out == 1 { (0, 0) } else { (2 * g, 2 * g + 1) };
+                    for (out, input) in [(l, 0), (r, 1)] {
+                        s.audio(node, u16::try_from(out).unwrap_or(0), to, input);
+                    }
+                }
+            }),
+            onsets: Box::new(move |s: &mut SongBuilder, to: NodeRef<Channel>| {
+                s.onsets(node, to, |_| true);
+            }),
+        }
     }
 }
 
@@ -743,587 +926,4 @@ fn level_gain(name: &str) -> f32 {
     let db = crate::instruments::node::levels::of(name).unwrap_or(0.0);
     // Keep catalogue levels reasonable inside composed scores.
     10.0f32.powf((db.clamp(-12.0, 12.0)) / 20.0)
-}
-
-impl NodeVoice {
-    fn new(inst: Instrument) -> NodeVoice {
-        let holds = inst.holds();
-        let BuiltNode {
-            node,
-            audio_out,
-            adapter,
-            ports,
-            range,
-            gain,
-        } = match inst {
-            Instrument::Pad | Instrument::WarmPad => {
-                make_node(Pad::of(pad::WARM), 16, Adapter::Swell, level_gain("warm pad"))
-            }
-            Instrument::DarkPad => {
-                make_node(Pad::of(pad::DARK), 16, Adapter::Swell, level_gain("dark pad"))
-            }
-            Instrument::GlassPad => {
-                make_node(Pad::of(pad::AIR_PADS), 16, Adapter::Swell, level_gain("air pads"))
-            }
-            Instrument::Strings => {
-                make_node(WaveSynth::new(synth::STRINGS), 16, Adapter::Tone, level_gain("strings"))
-            }
-            Instrument::Fiddle => {
-                make_node(Strings::new(bowed::FIDDLE), 8, Adapter::Bow, level_gain("fiddle"))
-            }
-            Instrument::Brass => {
-                make_node(Brass::new(blown::TRUMPET), 8, Adapter::Brass, level_gain("trumpet"))
-            }
-            Instrument::Horn => {
-                make_node(Brass::new(blown::HORN), 8, Adapter::Brass, level_gain("horn"))
-            }
-            Instrument::Flute => {
-                make_node(Woodwind::new(blown::FLUTE), 8, Adapter::Wind, level_gain("flute"))
-            }
-            Instrument::Bansuri => {
-                make_node(Woodwind::new(blown::BANSURI), 8, Adapter::Wind, level_gain("bansuri"))
-            }
-            Instrument::Ney => {
-                make_node(Woodwind::new(blown::NEY), 8, Adapter::Wind, level_gain("ney"))
-            }
-            Instrument::Gaida => {
-                make_node(Woodwind::new(blown::GAIDA), 8, Adapter::Wind, level_gain("gaida"))
-            }
-            Instrument::Reed => {
-                make_node(Woodwind::new(blown::OBOE), 8, Adapter::Wind, level_gain("oboe"))
-            }
-            Instrument::Organ | Instrument::ChurchOrgan => {
-                make_node(Pipes::new(), 12, Adapter::Key, level_gain("organ"))
-            }
-            Instrument::OrganPedal => {
-                make_node(PipePedal::new(), 8, Adapter::Key, level_gain("organ pedal"))
-            }
-            Instrument::Choir => {
-                make_node(Choirs::new(sung::CHOIR), 12, Adapter::Sung, level_gain("choir"))
-            }
-            Instrument::DarkChoir => {
-                make_node(Choirs::new(sung::DARK_CHOIR), 12, Adapter::Sung, level_gain("dark choir"))
-            }
-            Instrument::Chant => {
-                make_node(Choirs::new(sung::CHANT), 12, Adapter::Sung, level_gain("chant"))
-            }
-            Instrument::Piano => {
-                make_node(Grand::new(), 16, Adapter::Keyed, level_gain("grand piano"))
-            }
-            Instrument::Harpsichord | Instrument::CourtHarpsichord => {
-                make_node(Band::new(band::HARPSICHORD), 16, Adapter::Tone, level_gain("harpsichord"))
-            }
-            Instrument::Epiano => {
-                make_node(Bars::new(struck::EPIANO), 16, Adapter::Struck, level_gain("epiano"))
-            }
-            Instrument::MusicBox => {
-                make_node(Bars::new(struck::MUSIC_BOX), 16, Adapter::Struck, level_gain("music box"))
-            }
-            Instrument::Keys => {
-                make_node(Band::new(band::CLEAN_KEYS), 16, Adapter::Tone, level_gain("clean keys"))
-            }
-            Instrument::Glass => {
-                make_node(WaveSynth::new(synth::GLASS), 16, Adapter::Tone, level_gain("glass"))
-            }
-            Instrument::Marimba | Instrument::SoftMarimba => {
-                make_node(Bars::new(struck::MARIMBA), 16, Adapter::Struck, level_gain("marimba"))
-            }
-            Instrument::Vibes => {
-                make_node(Bars::new(struck::VIBES), 16, Adapter::Struck, level_gain("vibes"))
-            }
-            Instrument::Balafon => {
-                make_node(Bars::new(struck::BALAFON), 16, Adapter::Struck, level_gain("balafon"))
-            }
-            Instrument::Saron | Instrument::BrightSaron => {
-                make_node(Bars::new(struck::SARON), 16, Adapter::Struck, level_gain("saron"))
-            }
-            Instrument::Bonang | Instrument::BrightBonang => {
-                make_node(Bars::new(struck::BONANG), 16, Adapter::Struck, level_gain("bonang"))
-            }
-            Instrument::Kenong => {
-                make_node(Bars::new(struck::KENONG), 12, Adapter::Struck, level_gain("kenong"))
-            }
-            Instrument::Kempul => {
-                make_node(Bars::new(struck::KEMPUL), 12, Adapter::Struck, level_gain("kempul"))
-            }
-            Instrument::Gong => {
-                make_node(Bars::new(struck::GONG), 8, Adapter::Struck, level_gain("gong"))
-            }
-            Instrument::BigGong => {
-                make_node(Bars::new(struck::TAM_TAM), 8, Adapter::Struck, level_gain("tam-tam"))
-            }
-            Instrument::Bell => {
-                make_node(Bars::new(struck::BELL), 12, Adapter::Struck, level_gain("bell"))
-            }
-            Instrument::TempleBell => {
-                make_node(Bars::new(struck::TEMPLE_BELL), 12, Adapter::Struck, level_gain("temple bell"))
-            }
-            Instrument::Bowl => {
-                make_node(Bars::new(struck::BOWL), 12, Adapter::Struck, level_gain("bowl"))
-            }
-            Instrument::Timpani => {
-                make_node(Modelled::new(Model::Timpani), 12, Adapter::Sounded, level_gain("timpani"))
-            }
-            Instrument::Oud => {
-                make_node(Lutes::new(struck::OUD), 12, Adapter::Plucked, level_gain("oud"))
-            }
-            Instrument::Kanun => {
-                make_node(Lutes::new(struck::KANUN), 16, Adapter::Plucked, level_gain("kanun"))
-            }
-            Instrument::Tres => {
-                make_node(Lutes::new(struck::TRES), 12, Adapter::Plucked, level_gain("tres"))
-            }
-            Instrument::Tambura => {
-                make_node(Lutes::new(struck::TAMBURA), 8, Adapter::Plucked, level_gain("tambura"))
-            }
-            Instrument::Sitar | Instrument::RingSitar => {
-                make_node(FmSynth::new(synth::SITAR), 12, Adapter::Tone, level_gain("sitar"))
-            }
-            Instrument::Tanpura | Instrument::DroneTanpura => {
-                make_node(FmSynth::new(synth::TANPURA), 8, Adapter::Tone, level_gain("tanpura"))
-            }
-            Instrument::Harmonica => {
-                make_node(FmSynth::new(synth::HARMONICA), 8, Adapter::Tone, level_gain("harmonica"))
-            }
-            Instrument::Upright => {
-                make_node(FmSynth::new(synth::UPRIGHT), 8, Adapter::Tone, level_gain("upright"))
-            }
-            Instrument::Bass => {
-                make_node(FmSynth::new(synth::BASS), 8, Adapter::Tone, level_gain("bass"))
-            }
-            Instrument::SubBass => {
-                make_node(WaveSynth::new(synth::SUBBASS), 8, Adapter::Tone, level_gain("subbass"))
-            }
-            Instrument::Sub | Instrument::SineSub => {
-                make_node(WaveSynth::new(synth::SUB), 8, Adapter::Tone, level_gain("sub"))
-            }
-            Instrument::SynthBass => {
-                make_node(Band::new(band::PICKED_BASS), 8, Adapter::Tone, level_gain("picked bass"))
-            }
-            Instrument::BassGuitar => {
-                make_node(Guitar::with(guitar::BASSGTR.patch), 8, Adapter::Pick, level_gain("bass guitar"))
-            }
-            Instrument::Acid | Instrument::AcidLine => {
-                make_node(AcidSynth::new(synth::ACID), 8, Adapter::Tone, level_gain("acid"))
-            }
-            Instrument::Reese => {
-                make_node(Band::new(band::REESE), 8, Adapter::Tone, level_gain("reese bass"))
-            }
-            Instrument::Lead => {
-                make_node(Band::new(band::SAW_LEAD), 12, Adapter::Tone, level_gain("saw lead"))
-            }
-            Instrument::Mono => {
-                make_node(Band::new(band::SQUARE_LEAD), 8, Adapter::Tone, level_gain("square lead"))
-            }
-            Instrument::Pluck => {
-                make_node(FmSynth::new(synth::PLUCK), 12, Adapter::Tone, level_gain("pluck"))
-            }
-            Instrument::Stab => {
-                make_node(Modelled::new(Model::Stab), 12, Adapter::Sounded, level_gain("stab"))
-            }
-            Instrument::Guitar | Instrument::Riff => {
-                make_node(Guitar::with(guitar::GUITAR.patch), 8, Adapter::Pick, level_gain("guitar"))
-            }
-            Instrument::Thall => {
-                make_node(Guitar::with(guitar::THALL.patch), 8, Adapter::Pick, level_gain("thall"))
-            }
-            Instrument::Clean => {
-                make_node(Guitar::with(guitar::CLEAN.patch), 8, Adapter::Pick, level_gain("clean"))
-            }
-            Instrument::LeadGuitar => {
-                make_node(Guitar::with(guitar::LEAD_GUITAR.patch), 8, Adapter::Pick, level_gain("lead guitar"))
-            }
-            Instrument::Tremolo => {
-                make_node(Supersaws::new(band::SUPERSAW_LEAD), 12, Adapter::Tone, level_gain("supersaw lead"))
-            }
-            Instrument::Drums | Instrument::Kit => {
-                make_node(Kit::new(kit::STAGE), 16, Adapter::Kit, 1.0)
-            }
-            Instrument::TightKit => {
-                make_node(Kit::new(kit::TIGHT), 16, Adapter::Kit, 1.0)
-            }
-            Instrument::Bodhran => {
-                make_node(Machine::new(machine::BODHRAN), 16, Adapter::Word, 1.0)
-            }
-            other => {
-                let model = match other {
-                    Instrument::Conga => Model::Conga,
-                    Instrument::Bongo => Model::Bongo,
-                    Instrument::Cowbell => Model::Cowbell,
-                    Instrument::Clave => Model::Clave,
-                    Instrument::Guiro => Model::Guiro,
-                    Instrument::Tabla => Model::Tabla,
-                    Instrument::Kethuk => Model::Kethuk,
-                    Instrument::Kendang => Model::Kendang,
-                    Instrument::Gankogui => Model::Gankogui,
-                    Instrument::Axatse => Model::Axatse,
-                    Instrument::Kagan => Model::Kagan,
-                    Instrument::Kidi => Model::Kidi,
-                    Instrument::Sogo => Model::Sogo,
-                    Instrument::Atsimevu => Model::Atsimevu,
-                    Instrument::Kick => Model::Kick,
-                    Instrument::Clap => Model::Clap,
-                    Instrument::Hat => Model::Hat,
-                    Instrument::OpenHat => Model::OpenHat,
-                    Instrument::Tapan => Model::Tapan,
-                    Instrument::Darbuka => Model::Darbuka,
-                    Instrument::Cajon => Model::Cajon,
-                    Instrument::Palmas => Model::Palmas,
-                    Instrument::Surdo => Model::Surdo,
-                    Instrument::Caixa => Model::Caixa,
-                    Instrument::Tamborim => Model::Tamborim,
-                    Instrument::Agogo => Model::Agogo,
-                    Instrument::Chocalho => Model::Chocalho,
-                    Instrument::Repinique => Model::Repinique,
-                    Instrument::Woodblock => Model::Woodblock,
-                    Instrument::Mokugyo => Model::Mokugyo,
-                    Instrument::Model(m) => m,
-                    _ => Model::Kit,
-                };
-                if model == Model::Kit {
-                    make_node(Machine::new(machine::MACHINE), 16, Adapter::Word, 1.0)
-                } else if crate::instruments::node::modelled::PITCHED.contains(&model) {
-                    let row = Modelled::new(model);
-                    let g = level_gain(row.name());
-                    make_node(row, 12, Adapter::Sounded, g)
-                } else {
-                    let kit_node = ModelKit::new(model);
-                    let pieces = u8::try_from(model.stroke_count().max(1)).unwrap_or(1);
-                    let g = level_gain(kit_node.name);
-                    make_node(kit_node, 16, Adapter::Piece { pieces }, g)
-                }
-            }
-        };
-
-        let _ = (organ::ORGAN, PipePads::new());
-        NodeVoice {
-            node,
-            adapter,
-            ctx: SliceContext {
-                ports,
-                hits: Vec::with_capacity(MAX_PENDING),
-            },
-            range,
-            audio_out,
-            gain,
-            holds,
-            frame: 0,
-            next_occ: 1,
-            // At most one On and one release per pending hit, plus one
-            // release per carried note. Even if all fire, no Vec can grow.
-            releases: Vec::with_capacity(MAX_ACTIVE + MAX_PENDING),
-            events: Vec::with_capacity(MAX_ACTIVE + 2 * MAX_PENDING),
-            outs: [[0.0; Q]; MAX_OUTS],
-        }
-    }
-}
-
-impl Voice for NodeVoice {
-    fn strike(&mut self, sound: Sound, loud: f32, frames: u64) {
-        let i = self.ctx.hits.len();
-        if i >= MAX_PENDING {
-            return;
-        }
-        let Some(hit) = self.adapter.make_hit(sound, self.range) else {
-            return;
-        };
-        let loud = if loud.is_finite() {
-            loud.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let occ = Occurrence(self.next_occ);
-        self.next_occ = self.next_occ.saturating_add(1);
-        let span = frames.max(1);
-        self.ctx.hits.push(hit);
-        self.events.push(Event {
-            node: NodeId(1),
-            at: 0,
-            occ,
-            what: What::On {
-                hit: HitRef::Written(i as u32),
-                velocity: loud,
-                elapsed: 0,
-                span,
-            },
-        });
-        self.releases.push(Release {
-            occ,
-            remaining: span,
-        });
-    }
-
-    fn render(&mut self, out: &mut [f32]) {
-        let total_frames = out.len() / 2;
-        let mut done = 0usize;
-        while done < total_frames {
-            let chunk = (total_frames - done).min(Q);
-            // Enforce polyphony at the strike, not the end of this arbitrary
-            // chunk. Natural Offs at zero free their slots first; steal the
-            // oldest still sounding notes in admission order, never orphan them.
-            let mut steals = if self.releases.len() > MAX_ACTIVE {
-                self.releases
-                    .iter()
-                    .filter(|r| r.remaining != 0)
-                    .count()
-                    .saturating_sub(MAX_ACTIVE)
-            } else {
-                0
-            };
-            // New and carried notes share the same half-open interval.
-            // Exactly `chunk` frames left means Off at zero next time.
-            self.releases.retain_mut(|release| {
-                if steals > 0 && release.remaining != 0 {
-                    steals -= 1;
-                    release.remaining = 0;
-                }
-                if release.remaining >= chunk as u64 {
-                    release.remaining -= chunk as u64;
-                    return true;
-                }
-                self.events.push(Event {
-                    node: NodeId(1),
-                    at: release.remaining as u32,
-                    occ: release.occ,
-                    what: What::Off,
-                });
-                false
-            });
-            self.events
-                .sort_unstable_by_key(|e| (e.at, matches!(e.what, What::On { .. }), e.occ));
-
-            // Zero output channels before running the node.
-            for ch in self.outs.iter_mut().take(self.audio_out) {
-                if let Some(s) = ch.get_mut(..chunk) {
-                    s.fill(0.0);
-                }
-            }
-
-            if let Some(outs_slice) = self.outs.get_mut(..self.audio_out) {
-                let mut run = Run::new(
-                    EngineFrame(self.frame),
-                    0,
-                    chunk,
-                    &self.events,
-                    &[],
-                    outs_slice,
-                    self.audio_out,
-                    &self.ctx,
-                );
-                let _ = self.node.run(&mut run);
-            }
-
-            let pairs = (self.audio_out / 2).max(1);
-            let gain = self.gain;
-            if let Some(dst) = out.get_mut(done * 2..(done + chunk) * 2) {
-                for (i, [dl, dr]) in dst.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                    let (mut l, mut r) = (0.0f32, 0.0f32);
-                    if self.audio_out == 1 {
-                        let s = self.outs.first().and_then(|c| c.get(i)).copied().unwrap_or(0.0);
-                        l = s;
-                        r = s;
-                    } else {
-                        for g in 0..pairs {
-                            l += self
-                                .outs
-                                .get(g * 2)
-                                .and_then(|c| c.get(i))
-                                .copied()
-                                .unwrap_or(0.0);
-                            r += self
-                                .outs
-                                .get(g * 2 + 1)
-                                .and_then(|c| c.get(i))
-                                .copied()
-                                .unwrap_or(0.0);
-                        }
-                    }
-                    *dl += l * gain;
-                    *dr += r * gain;
-                }
-            }
-
-            self.events.clear();
-            self.ctx.hits.clear();
-            self.frame = self.frame.saturating_add(chunk as u64);
-            done += chunk;
-        }
-    }
-
-    fn hush(&mut self) {
-        self.events.clear();
-        self.ctx.hits.clear();
-        self.releases.clear();
-        self.node.reset();
-    }
-
-    fn holds(&self) -> bool {
-        self.holds
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-// Absolute frame, occurrence, and (gate, pitch, velocity) or None for Off.
-    // Consume a trace at the Node boundary; hush checks for missing events.
-    type Edge = (u64, u64, Option<(u64, f32, f32)>);
-
-    fn on(span: u64) -> Option<(u64, f32, f32)> {
-        Some((span, 60.0, 0.8))
-    }
-
-    struct Check(std::collections::VecDeque<Edge>);
-
-    impl Node for Check {
-        fn run(&mut self, cx: &mut Run<'_>) -> crate::song::Activity {
-            for event in cx.events() {
-                assert!((event.at as usize) < cx.frames());
-                let attack = match event.what {
-                    What::On {
-                        hit,
-                        span,
-                        velocity,
-                        ..
-                    } => {
-                        let payload = cx.hit::<Swell>(hit);
-                        assert!(payload.is_some());
-                        payload.map(|p| (span, p.pitch, velocity))
-                    }
-                    What::Off => None,
-                    What::Onset { .. } => panic!("unexpected onset"),
-                };
-                let frame = cx.now().0 + u64::from(event.at);
-                assert_eq!(self.0.pop_front(), Some((frame, event.occ.0, attack)));
-            }
-            crate::song::Activity::Advance
-        }
-
-        fn reset(&mut self) {
-            assert!(self.0.is_empty(), "missing events: {:?}", self.0);
-        }
-    }
-
-    fn checking(edges: impl IntoIterator<Item = Edge>) -> NodeVoice {
-        let mut voice = NodeVoice::new(Instrument::Pad);
-        voice.node = Box::new(Check(edges.into_iter().collect()));
-        voice
-    }
-
-    #[test]
-    fn release_frame_is_independent_of_render_partitions() {
-        for duration in 0..=2 * Q as u64 + 1 {
-            let span = duration.max(1);
-            for block in [1, Q - 1, Q, 3 * Q] {
-                let mut v = checking([(0, 1, on(span)), (span, 1, None)]);
-                v.strike(Sound::Pitch(60.0), 0.8, duration);
-                v.render(&mut []);
-                for out in [0.0; 6 * Q].chunks_mut(2 * block) {
-                    v.render(out);
-                }
-                v.hush();
-            }
-        }
-    }
-
-    #[test]
-    fn an_off_before_a_chord_does_not_reassign_its_hits() {
-        let mut v = checking([
-            (0, 1, on(1)),
-            (1, 1, None),
-            (1, 2, Some((3, 62.0, 0.25))),
-            (1, 3, Some((1, 67.0, 0.75))),
-            (2, 3, None),
-            (4, 2, None),
-        ]);
-        v.strike(Sound::Pitch(60.0), 0.8, 1);
-        v.render(&mut [0.0; 2]);
-        v.strike(Sound::Pitch(62.0), 0.25, 3);
-        v.strike(Sound::Pitch(67.0), 0.75, 1);
-        v.render(&mut [0.0; 8]);
-        v.hush();
-    }
-
-    #[test]
-    fn full_chunk_of_old_offs_new_ons_and_new_offs_never_grows_buffers() {
-        // Two batches fill the 64 slots, all due when batch three arrives.
-        let mut edges = Vec::new();
-        edges.extend((1..=32).map(|id| (0, id, on(2))));
-        edges.extend((33..=64).map(|id| (1, id, on(1))));
-        edges.extend((1..=64).map(|id| (2, id, None)));
-        edges.extend((65..=96).map(|id| (2, id, on(1))));
-        edges.extend((65..=96).map(|id| (3, id, None)));
-        let mut v = checking(edges);
-        let before = assert_no_alloc::violation_count();
-        assert_no_alloc::assert_no_alloc(|| {
-            for (span, frames) in [(2, 1), (1, 1), (1, Q)] {
-                for _ in 0..33 {
-                    v.strike(Sound::Pitch(60.0), 0.8, span);
-                }
-                v.render(&mut [0.0; 2 * Q][..2 * frames]);
-            }
-            v.hush();
-        });
-        assert_eq!(assert_no_alloc::violation_count(), before);
-    }
-
-    #[test]
-    fn overflow_releases_only_the_oldest_excess_after_natural_offs() {
-        // #2 expires at the strike; only #1 needs stealing. The other
-        // carried notes end one frame later, even in a single large render.
-        for block in [1, Q] {
-            let mut edges = Vec::new();
-            edges.extend((1..=32).map(|id| (0, id, on(if id == 2 { 2 } else { 3 }))));
-            edges.extend((33..=64).map(|id| (1, id, on(2))));
-            edges.extend([(2, 1, None), (2, 2, None), (2, 65, on(1)), (2, 66, on(1))]);
-            edges.extend((3..=66).map(|id| (3, id, None)));
-            let mut v = checking(edges);
-            for id in 1..=32 {
-                v.strike(Sound::Pitch(60.0), 0.8, if id == 2 { 2 } else { 3 });
-            }
-            v.render(&mut [0.0; 2]);
-            for _ in 0..32 {
-                v.strike(Sound::Pitch(60.0), 0.8, 2);
-            }
-            v.render(&mut [0.0; 2]);
-            for _ in 0..2 {
-                v.strike(Sound::Pitch(60.0), 0.8, 1);
-            }
-            for out in [0.0; 2 * Q].chunks_mut(2 * block) {
-                v.render(out);
-            }
-            v.hush();
-        }
-    }
-
-    #[test]
-    fn physical_instruments_and_out_of_range_pitches_sound_audibly() {
-        let cases = [
-            (Instrument::ChurchOrgan, Sound::Pitch(48.0)),
-            (Instrument::OrganPedal, Sound::Pitch(36.0)),
-            (Instrument::Horn, Sound::Pitch(55.0)),
-            (Instrument::Brass, Sound::Pitch(62.0)),
-            (Instrument::Flute, Sound::Pitch(72.0)),
-            (Instrument::Ney, Sound::Pitch(64.0)),
-            (Instrument::Choir, Sound::Pitch(88.0)),
-            (Instrument::Strings, Sound::Pitch(60.0)),
-            (Instrument::Glass, Sound::Pitch(72.0)),
-            (Instrument::Bowl, Sound::Pitch(38.0)),
-            (Instrument::Kempul, Sound::Pitch(35.0)),
-            (Instrument::Gong, Sound::Pitch(60.0)),
-            (Instrument::TempleBell, Sound::Pitch(80.0)),
-            (Instrument::MusicBox, Sound::Pitch(72.0)),
-            (Instrument::Bodhran, Sound::Drum(38)),
-        ];
-        for (inst, sound) in cases {
-            let mut v = inst.voice();
-            v.strike(sound, 0.85, (SR * 0.5) as u64);
-            let mut buf = vec![0.0f32; (SR as usize) * 2];
-            v.render(&mut buf);
-            assert!(buf.iter().all(|x| x.is_finite()), "{inst:?} non-finite");
-            let peak = buf.iter().fold(0.0f32, |m, x| m.max(x.abs()));
-            assert!(peak > 0.01, "{inst:?} ({sound:?}) too quiet: peak={peak}");
-        }
-    }
 }

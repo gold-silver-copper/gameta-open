@@ -16,8 +16,7 @@
 use crate::voices::{Bass, BassKind, BassTone, Pulse, Snare, Supersaw, Sweep, bass_sound};
 use super::bass::{self, Ending};
 use super::drums::{self, Lane};
-use synth::score::seq::{Duck, Glue, Group, Inserts, Seq, Sounding, Track as SeqTrack};
-use synth::score::{BAR, Bus, Instrument, Note, Section, Song, Sound, Strip, TICKS, Track, Voice};
+use synth::score::{BAR, Bus, Deck, Duck, Glue, Group, Inserts, Instrument, Note, Own, Section, Song, Sound, Sounding, Strip, TICKS, Track, Voice};
 use std::sync::Arc;
 use super::styles::{Dice, Style, sub_seed};
 
@@ -153,11 +152,13 @@ impl Plan {
 /// A song ready to play: its sequencer, the held build it plays on
 /// [`crate::dub::player::Control::Build`], their cues, and what it is.
 pub struct Made {
-    pub seq: Seq,
+    /// The song's score, and its deck.
+    pub song: Song,
+    pub seq: Deck,
     /// Eight bars of build (a snare roll from quarters to thirty-seconds,
     /// the kick coming in, the first chord held): the player holds its
     /// last two bars for as long as the build is held.
-    pub tension: Seq,
+    pub tension: Deck,
     pub cues: Arc<Cues>,
     pub tension_cues: Arc<Cues>,
     pub bpm: f32,
@@ -502,11 +503,13 @@ pub fn make_with(plan: Plan) -> Result<Made, String> {
     cues.snares.sort_by(f32::total_cmp);
 
     let duck = style.duck();
-    let seq = band(&p, &groove, &bass.bank, &tunes, pad, bpm, bars, duck, seeds.song)?;
+    let song = band(&p, &groove, &bass.bank, &tunes, pad, bpm, bars, duck, seeds.song)?;
+    let seq = Deck::of(&song)?;
     let (tension, tension_cues) = tension(&groove, pad, bpm, bass_root, prog[0], seeds.song)?;
     let seconds = bars as f32 * 240.0 / bpm;
     let name = format!("{}  {} minor  {} bpm", style.name(), NAMES.get(key as usize).copied().unwrap_or("A"), bpm as u32);
     Ok(Made {
+        song,
         seq,
         tension,
         cues: Arc::new(cues),
@@ -528,18 +531,34 @@ type Member<'a> = (u64, &'a str, &'a str, &'a [Note], f32, f32);
 
 /// The groups the band is mixed in: the drums glued hard, the bass held
 /// together, the pads and tunes gently.
-fn groups(seq: &mut Seq) {
+fn groups() -> Vec<(String, Group)> {
     let glue = |threshold: f32, ratio: f32, attack: f32, release: f32, makeup: f32| Some(Glue { threshold, ratio, attack, release, makeup });
-    seq.group("drums", Group { level: 1.0, glue: glue(0.25, 4.0, 0.003, 0.1, 1.5), room: 0.0, echo: 0.0 });
-    seq.group("bass", Group { level: 1.0, glue: glue(0.3, 3.0, 0.005, 0.12, 1.3), room: 0.0, echo: 0.0 });
-    seq.group("music", Group { level: 1.0, glue: glue(0.25, 2.0, 0.01, 0.2, 1.2), room: 0.0, echo: 0.0 });
+    vec![
+        ("drums".into(), Group { level: 1.0, glue: glue(0.25, 4.0, 0.003, 0.1, 1.5), room: 0.0, echo: 0.0 }),
+        ("bass".into(), Group { level: 1.0, glue: glue(0.3, 3.0, 0.005, 0.12, 1.3), room: 0.0, echo: 0.0 }),
+        ("music".into(), Group { level: 1.0, glue: glue(0.25, 2.0, 0.01, 0.2, 1.2), room: 0.0, echo: 0.0 }),
+    ]
 }
 
-/// The song's tracks on one sequencer: the kit's and the pads' on gameta's
-/// instruments, the bass, the snare, the leads and the sweeps on the
-/// film's own voices; grouped, the kick ducking the bass and the pads.
+/// A track on one of the film's own voices, made by `voice`.
+fn own(id: u64, voice: impl Fn() -> Box<dyn Voice> + Send + Sync + 'static, notes: &[Note], level: f32, room: f32) -> Track {
+    let mut track = Track::sounding(id, "", Sounding::Own(Own::new(voice)));
+    track.strip = Strip { level, ..Strip::default() };
+    track.room = room;
+    track.set_notes(notes.to_vec());
+    track
+}
+
+/// The track `id` of `song`, if it has it.
+fn track(song: &mut Song, id: u64) -> Option<&mut Track> {
+    song.tracks.iter_mut().find(|t| t.id == id)
+}
+
+/// The song's tracks: the kit's and the pads' on gameta's instruments, the
+/// bass, the snare, the leads and the sweeps on the film's own voices;
+/// grouped, the kick ducking the bass and the pads.
 #[allow(clippy::too_many_arguments)]
-fn band(p: &Parts, groove: &drums::Groove, bank: &[BassTone], tunes: &Tunes, pad: &str, bpm: f32, bars: u32, duck: (f32, f32, f32), seed: u64) -> Result<Seq, String> {
+fn band(p: &Parts, groove: &drums::Groove, bank: &[BassTone], tunes: &Tunes, pad: &str, bpm: f32, bars: u32, duck: (f32, f32, f32), seed: u64) -> Result<Song, String> {
     let mut song = Song {
         bpm,
         key: 0,
@@ -568,69 +587,64 @@ fn band(p: &Parts, groove: &drums::Groove, bank: &[BassTone], tunes: &Tunes, pad
         track.set_notes(notes.to_vec());
         song.tracks.push(track);
     }
-    let mut seq = Seq::of(&song);
-    let own = |seq: &mut Seq, id: u64, voice: Box<dyn Voice>, notes: &[Note], level: f32, room: f32| {
-        let mut notes = notes.to_vec();
-        notes.sort_by_key(|n| n.at);
-        let strip = Strip { level, ..Strip::default() };
-        let mut track = SeqTrack::new(id, Sounding::Own(voice), strip, notes.into());
-        track.room = room;
-        seq.add(seq.tracks.len(), track);
-    };
-    own(&mut seq, BIG_SNARE, Box::new(Snare::new(groove.snare, (seed as u32) | 3)), &p.big, 0.8, 0.15);
+    let snare = groove.snare;
+    song.tracks.push(own(BIG_SNARE, move || Box::new(Snare::new(snare, (seed as u32) | 3)), &p.big, 0.8, 0.15));
     for (i, lane) in p.bank.iter().enumerate() {
         let tone = bank.get(i).copied().unwrap_or(BassTone::plain(BassKind::Wub));
-        own(&mut seq, BANK + i as u64, Box::new(Bass::new(tone, bpm)), lane, 0.9, 0.03);
+        song.tracks.push(own(BANK + i as u64, move || Box::new(Bass::new(tone, bpm)), lane, 0.9, 0.03));
     }
     let mut sub = BassTone::plain(BassKind::Sub);
     sub.sub = 0.6;
-    own(&mut seq, SUB, Box::new(Bass::new(sub, bpm)), &p.sub, 0.85, 0.0);
-    let lead: Box<dyn Voice> = match tunes.lead {
-        Lead::Chip(w, v, crush) => Box::new(Pulse::new(w, v, crush)),
-        Lead::Saw(spread, bright) => Box::new(Supersaw::new(spread, bright)),
+    song.tracks.push(own(SUB, move || Box::new(Bass::new(sub, bpm)), &p.sub, 0.85, 0.0));
+    let lead = tunes.lead;
+    let lead_voice = move || -> Box<dyn Voice> {
+        match lead {
+            Lead::Chip(w, v, crush) => Box::new(Pulse::new(w, v, crush)),
+            Lead::Saw(spread, bright) => Box::new(Supersaw::new(spread, bright)),
+        }
     };
     let lead_level = if matches!(tunes.lead, Lead::Saw(..)) { 0.7 } else { 0.4 };
-    own(&mut seq, LEAD, lead, &p.lead, lead_level, 0.4);
-    own(&mut seq, CHORDS, Box::new(Supersaw::new(0.012, 3500.0)), &p.chords, 0.55, 0.5);
-    own(&mut seq, RISER, Box::new(Sweep::new(true, (seed as u32) | 1)), &p.riser, 0.6, 0.5);
-    own(&mut seq, IMPACT, Box::new(Sweep::new(false, (seed as u32) ^ 0x55)), &p.impact, 0.8, 0.4);
+    song.tracks.push(own(LEAD, lead_voice, &p.lead, lead_level, 0.4));
+    song.tracks.push(own(CHORDS, || Box::new(Supersaw::new(0.012, 3500.0)), &p.chords, 0.55, 0.5));
+    song.tracks.push(own(RISER, move || Box::new(Sweep::new(true, (seed as u32) | 1)), &p.riser, 0.6, 0.5));
+    song.tracks.push(own(IMPACT, move || Box::new(Sweep::new(false, (seed as u32) ^ 0x55)), &p.impact, 0.8, 0.4));
 
-    groups(&mut seq);
-    for id in [KICK, SNARE, BIG_SNARE, HATS, FX] {
-        seq.route(id, Some("drums"));
-    }
-    for id in BANK..=SUB {
-        seq.route(id, Some("bass"));
-    }
-    for id in [PAD, LEAD, CHORDS, BELL, PLUCK] {
-        seq.route(id, Some("music"));
+    song.groups = groups();
+    let routes = [("drums", &[KICK, SNARE, BIG_SNARE, HATS, FX][..]), ("music", &[PAD, LEAD, CHORDS, BELL, PLUCK])];
+    for (group, ids) in routes {
+        for &id in ids {
+            if let Some(t) = track(&mut song, id) {
+                t.group = Some(group.into());
+            }
+        }
     }
     // the kick pushes the bass and the pads down, the tunes a little
     let (bass_depth, pad_depth, release) = duck;
     for id in BANK..=SUB {
-        seq.duck(id, Some(Duck::by(KICK, bass_depth, release).above(0.5)));
+        if let Some(t) = track(&mut song, id) {
+            t.group = Some("bass".into());
+            t.duck = Some(Duck::by(KICK, bass_depth, release).above(0.5));
+        }
     }
-    seq.duck(PAD, Some(Duck::by(KICK, pad_depth, release * 1.3).above(0.5)));
+    if let Some(t) = track(&mut song, PAD) {
+        t.duck = Some(Duck::by(KICK, pad_depth, release * 1.3).above(0.5));
+    }
     for id in [LEAD, CHORDS, PLUCK] {
-        seq.duck(id, Some(Duck::by(KICK, 0.25, release).above(0.5)));
+        if let Some(t) = track(&mut song, id) {
+            t.duck = Some(Duck::by(KICK, 0.25, release).above(0.5));
+        }
     }
     // nothing but the bass and the kick under 200 Hz
-    let cut = |low_cut: f32| Inserts { low_cut, ..Inserts::default() };
-    seq.inserts(PAD, cut(220.0));
-    seq.inserts(BELL, cut(300.0));
-    seq.inserts(PLUCK, cut(180.0));
-    seq.inserts(LEAD, cut(160.0));
-    seq.inserts(CHORDS, cut(200.0));
-    seq.inserts(HATS, cut(300.0));
-    seq.inserts(BIG_SNARE, cut(110.0));
-    seq.inserts(SNARE, cut(90.0));
-    seq.inserts(RISER, cut(200.0));
-    seq.warm();
-    Ok(seq)
+    for (id, low_cut) in [(PAD, 220.0), (BELL, 300.0), (PLUCK, 180.0), (LEAD, 160.0), (CHORDS, 200.0), (HATS, 300.0), (BIG_SNARE, 110.0), (SNARE, 90.0), (RISER, 200.0)] {
+        if let Some(t) = track(&mut song, id) {
+            t.inserts = Inserts { low_cut, ..Inserts::default() };
+        }
+    }
+    Ok(song)
 }
 
 /// The held build: eight bars of the song's kit and its first chord.
-fn tension(groove: &drums::Groove, pad: &str, bpm: f32, bass_root: i32, first: Chord, seed: u64) -> Result<(Seq, Cues), String> {
+fn tension(groove: &drums::Groove, pad: &str, bpm: f32, bass_root: i32, first: Chord, seed: u64) -> Result<(Deck, Cues), String> {
     let bars = 8u32;
     let mut cues = Cues {
         sections: vec![(0.0, Kind::Build)],
@@ -690,15 +704,14 @@ fn tension(groove: &drums::Groove, pad: &str, bpm: f32, bass_root: i32, first: C
         track.set_notes(notes.to_vec());
         song.tracks.push(track);
     }
-    let mut seq = Seq::of(&song);
-    let strip = Strip { level: 0.75, ..Strip::default() };
-    let mut track = SeqTrack::new(BIG_SNARE, Sounding::Own(Box::new(Snare::new(groove.snare, (seed as u32) | 5))), strip, big.into());
-    track.room = 0.2;
-    seq.add(seq.tracks.len(), track);
-    seq.inserts(PAD, Inserts { low_cut: 220.0, ..Inserts::default() });
-    seq.inserts(BIG_SNARE, Inserts { low_cut: 110.0, ..Inserts::default() });
-    seq.warm();
-    Ok((seq, cues))
+    let snare = groove.snare;
+    let mut big = own(BIG_SNARE, move || Box::new(Snare::new(snare, (seed as u32) | 5)), &big, 0.75, 0.2);
+    big.inserts = Inserts { low_cut: 110.0, ..Inserts::default() };
+    song.tracks.push(big);
+    if let Some(t) = track(&mut song, PAD) {
+        t.inserts = Inserts { low_cut: 220.0, ..Inserts::default() };
+    }
+    Ok((Deck::of(&song)?, cues))
 }
 
 #[cfg(test)]

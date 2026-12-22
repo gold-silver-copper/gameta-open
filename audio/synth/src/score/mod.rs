@@ -1,16 +1,19 @@
-//! Declarative composed scores played on gameta's latest `audio/instruments`,
-//! `audio/song`, `audio/dsp` and `audio/play` crates.
+//! Declarative composed scores, compiled into the song graph and played by
+//! its mixer.
 //!
 //! Scores describe notes at tick offsets across named tracks with strips,
-//! sends, inserts, bus groups and kick-triggered ducking. Every built-in
-//! instrument runs as a real [`crate::song::Node`] instantiated from
-//! `crate::instruments::node`, and custom voices implement [`Voice`].
+//! sends, inserts, bus groups and track-triggered ducking. [`graph::compile`]
+//! makes a [`crate::song::Song`] of one: every built-in instrument a real
+//! [`crate::song::Node`] from `crate::instruments::node`, a custom [`Voice`]
+//! a node of its own ([`Own`]), the mix nodes of [`mix`]; a [`Deck`] plays it.
 
+pub mod graph;
 pub mod inst;
-pub mod seq;
+pub mod mix;
 
+pub use graph::{Compiled, Deck, compile};
 pub use inst::{Instrument, Sound, Voice, drum};
-pub use seq::{Duck, Glue, Group, Inserts, Seq, Sounding, Track as SeqTrack, export};
+pub use mix::{Duck, Glue, Group, Inserts, Meter, Own};
 
 use std::sync::{Arc, Mutex};
 
@@ -178,12 +181,19 @@ pub struct Clip {
     pub frozen: bool,
 }
 
+/// What plays a track's notes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Sounding {
+    Built(Instrument),
+    Own(Own),
+}
+
 /// A track: one instrument instance with its strip and clips.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Track {
     pub id: u64,
     pub name: String,
-    pub instrument: Instrument,
+    pub sound: Sounding,
     /// -1 left .. 1 right.
     pub pan: f32,
     /// Reverb send, 0..1.
@@ -191,6 +201,10 @@ pub struct Track {
     /// Monophonic phrasing hint.
     pub mono: bool,
     pub strip: Strip,
+    pub inserts: Inserts,
+    pub duck: Option<Duck>,
+    /// The bus group (of [`Song::groups`]) it is mixed in, else the mix itself.
+    pub group: Option<String>,
     pub clips: Vec<Clip>,
     pub writer: Option<(usize, usize)>,
 }
@@ -198,14 +212,22 @@ pub struct Track {
 impl Track {
     /// A new track on `instrument` with default strip settings.
     pub fn new(id: u64, name: impl Into<String>, instrument: Instrument) -> Track {
+        Track::sounding(id, name, Sounding::Built(instrument))
+    }
+
+    /// A new track played by `sound` with default strip settings.
+    pub fn sounding(id: u64, name: impl Into<String>, sound: Sounding) -> Track {
         Track {
             id,
             name: name.into(),
-            instrument,
+            sound,
             pan: 0.0,
             room: 0.0,
             mono: false,
             strip: Strip::default(),
+            inserts: Inserts::default(),
+            duck: None,
+            group: None,
             clips: Vec::new(),
             writer: None,
         }
@@ -279,6 +301,8 @@ pub struct Song {
     pub chords: Vec<i32>,
     pub band: Vec<Member>,
     pub tracks: Vec<Track>,
+    /// Named bus groups tracks are mixed in.
+    pub groups: Vec<(String, Group)>,
 }
 
 impl Song {

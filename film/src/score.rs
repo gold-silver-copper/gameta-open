@@ -4,7 +4,7 @@
 //! a lament; at zero hour it turns to D major. 72 bpm, D minor, every scene
 //! a whole number of bars.
 
-use synth::score::{BAR, Instrument, Note, Section, Seq, Song, Sound, TICKS, Track};
+use synth::score::{BAR, Deck, Instrument, Note, Section, Song, Sound, TICKS, Track};
 
 pub const BPM: f32 = 72.0;
 /// Seconds in a bar of 4/4.
@@ -293,11 +293,13 @@ pub fn song(order: &[(u32, Mood)], tick: bool) -> Result<Song, String> {
 /// Starts the score on `out`; what it returns keeps it playing.
 pub fn play(out: &synth::play::Out, order: &[(u32, Mood)], tick: bool) -> Box<dyn std::any::Any> {
     match song(order, tick) {
-        Ok(song) => {
-            let mut seq = Seq::of(&song);
-            seq.warm();
-            Box::new(out.music(seq))
-        }
+        Ok(song) => match Deck::of(&song) {
+            Ok(deck) => Box::new(out.music(deck)),
+            Err(e) => {
+                eprintln!("ww2demo: no score: {e}");
+                Box::new(())
+            }
+        },
         Err(e) => {
             eprintln!("ww2demo: no score: {e}");
             Box::new(())
@@ -313,14 +315,7 @@ mod tests {
     fn the_score_renders_loud_and_finite() {
         let order = [(2, Mood::Clock), (2, Mood::Battle), (2, Mood::Lament), (2, Mood::Morning)];
         let song = song(&order, true).unwrap_or_else(|e| panic!("{e}"));
-        let mut seq = Seq::of(&song);
-        seq.warm();
-        let dir = std::env::var("SCORE_WAV").unwrap_or_default();
-        if !dir.is_empty() {
-            synth::score::export(&mut seq, 8.0 * BAR_SECONDS as f64, std::path::Path::new(&dir)).unwrap_or_else(|e| panic!("{e}"));
-        }
-        let mut seq = Seq::of(&song);
-        seq.warm();
+        let mut seq = Deck::of(&song).unwrap_or_else(|e| panic!("{e}"));
         let mut buf = vec![0.0f32; 2 * 4410];
         let mut peaks = vec![];
         for _ in 0..(8.0 * BAR_SECONDS * 10.0) as usize {

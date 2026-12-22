@@ -1,6 +1,6 @@
 //! Contemporary modal settings, not reconstructions of ancient music.
 use engine::music::{Parts, Score, TrackSpec, build_song, stroke};
-use synth::score::{Bus, Song, seq::Seq};
+use synth::score::{Bus, Deck, Song};
 #[derive(Clone, Copy)]
 pub enum Rite {
     Cartouche,
@@ -53,7 +53,7 @@ impl Score for Rite {
     fn groove(&self) -> (f64, f64) {
         (24., 36.)
     }
-    fn ride(&self, _: f64, _: &mut Seq) {}
+    fn ride(&self, _: f64, _: &Deck) {}
     fn gain(&self, b: f64) -> f32 {
         ((192. - b) / 6.).clamp(0., 1.) as f32
     }

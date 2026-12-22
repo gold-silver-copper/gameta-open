@@ -33,7 +33,7 @@ use crate::live::timeline::{self, LENGTH, QUAKE_LEN, QUAKE_START};
 use engine::clock::TempoMap;
 use engine::music::{Parts as NoteMap, Score, build_song, envelope, humanize, pick, stroke, tick};
 use synth::score as song;
-use synth::score::seq as mixer;
+use synth::score::Deck;
 use synth::score::{Note, Sound};
 use std::sync::{Arc, Mutex};
 
@@ -543,7 +543,7 @@ fn quake_voice(mag: f32, lon: f32) -> (u64, f32, f32) {
 }
 
 /// On the music thread: the rewrites and strikes waiting, applied.
-fn apply_live(beat: f64, seq: &mut mixer::Seq) {
+fn apply_live(beat: f64, seq: &Deck) {
     let Ok(mut g) = LIVE.try_lock() else { return };
     let Some(l) = g.as_mut() else { return };
     for (id, notes) in l.rewrite.drain(..) {
@@ -594,7 +594,7 @@ impl Score for Music {
         (60.0 / 4.0, 100.0 / 4.0)
     }
 
-    fn ride(&self, beat: f64, seq: &mut mixer::Seq) {
+    fn ride(&self, beat: f64, seq: &Deck) {
         apply_live(beat, seq);
     }
 
