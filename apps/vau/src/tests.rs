@@ -96,22 +96,29 @@ fn every_genre_s_page_sounds_where_its_text_is() {
         let p = piece(genre);
         let page = Page::of(Tune { genre, number: 1 }, &p);
         assert_eq!(page.lines.len(), p.page.lines().count());
-        let found = page.lits.len();
-        assert!(
-            found <= p.lit.len() && found * 10 >= p.lit.len() * 8,
-            "{genre}: {found} of {}",
-            p.lit.len()
+        assert_eq!(
+            page.lits.len(),
+            p.lit.len(),
+            "{genre}: every expression is found"
         );
-        // (Each is heard while the nearest expression around it that
-        // sounds is.)
+        // (Each is heard while some expression around it sounds, or is
+        // stepped into something else: nothing is told that is not heard.)
         for l in &page.lits {
-            let around = (page.lits.iter())
-                .filter(|o| o.depth < l.depth && o.start <= l.start && l.end <= o.end)
-                .max_by_key(|o| o.depth);
-            if let Some(o) = around {
-                let times = page.lits.iter().filter(|x| x.start == o.start);
+            let holds = |start: Pos, end: Pos| start <= l.start && l.end <= end && start != l.start;
+            let lit = (page.lits.iter())
+                .filter(|o| o.depth < l.depth && holds(o.start, o.end))
+                .map(|o| (o.from, o.to));
+            let stepped = (page.shifts.iter())
+                .filter(|s| {
+                    page.lits
+                        .iter()
+                        .any(|o| o.start == s.start && holds(o.start, o.end))
+                })
+                .map(|s| (s.from, s.to));
+            let mut times = lit.chain(stepped).peekable();
+            if times.peek().is_some() {
                 assert!(
-                    times.into_iter().any(|x| x.from <= l.from && l.from < x.to),
+                    times.any(|(f, t)| f <= l.from && l.from < t),
                     "{genre}: {l:?}"
                 );
             }
@@ -192,7 +199,11 @@ fn a_long_row_is_cut_after_a_bar_and_goes_on_under_its_string() {
         text(&rows[1])
     );
     let letters = |r: &[Vec<char>]| r.iter().flatten().filter(|c| !c.is_whitespace()).count();
-    assert_eq!(letters(&rows), letters(std::slice::from_ref(&row)), "nothing lost");
+    assert_eq!(
+        letters(&rows),
+        letters(std::slice::from_ref(&row)),
+        "nothing lost"
+    );
     assert_eq!(crate::page::wrap(&row, 200), vec![row]);
 }
 
@@ -462,4 +473,31 @@ fn a_picture_of_steps() {
     for line in ["frames 3".to_owned(), format!("shot {path}")] {
         run.command(&line, &|| false).unwrap();
     }
+}
+
+/// Not a check: the screen as text, to read. `VAU_TEXT="genre number bar
+/// WxH" cargo test -p vau -- --ignored --nocapture the_screen_as_text`.
+#[test]
+#[ignore = "prints a screen to read"]
+fn the_screen_as_text() {
+    let Ok(asked) = std::env::var("VAU_TEXT") else {
+        return;
+    };
+    let words: Vec<&str> = asked.split_whitespace().collect();
+    let genre = Selection::named(words[0])
+        .unwrap()
+        .tune(words[1].parse().unwrap());
+    let bar: f64 = words[2].parse().unwrap();
+    let (w, h) = words[3].split_once('x').unwrap();
+    let mut tapes = compose::pattern::lower::Tapes::default();
+    let page = Arc::new(genre.write(&mut tapes).unwrap().sheet);
+    let mut view = View::new(Selection::Any, page);
+    view.bar = bar;
+    let mut terminal =
+        Terminal::new(TestBackend::new(w.parse().unwrap(), h.parse().unwrap())).unwrap();
+    for _ in 0..2 {
+        terminal.draw(|f| view.draw(f)).unwrap();
+        view.listen(0.0);
+    }
+    println!("{}", tui::text(terminal.backend().buffer()));
 }

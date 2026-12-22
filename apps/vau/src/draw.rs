@@ -118,7 +118,8 @@ fn letter(view: &View, line: &Line, at: Pos) -> (u32, Option<u32>, bool) {
         _ => base,
     };
     if let Some((_, _, who)) = view.lit_letters().iter().find(|(p, ..)| *p == at) {
-        return (ink::PAPER, Some(ink::player(*who)), true);
+        let ch = line.chars.get(c).copied().unwrap_or(' ');
+        return played(ch, ink::player(*who));
     }
     let g = view.glow(at);
     if g.heat <= 0.0 || class == Class::Remark {
@@ -176,11 +177,20 @@ fn shift(
             col: c as u32,
         };
         let played = view.lit_letters().iter().any(|(p, ..)| *p == at);
-        let (fg, bg) = match played {
-            true => (ink::PAPER, Some(who)),
-            false => (ink::mix(ink::TO_COME, who, 0.2 + 0.8 * state), None),
+        let (fg, bg, bold) = match played {
+            true => self::played(*ch, who),
+            false => (ink::mix(ink::TO_COME, who, 0.2 + 0.8 * state), None, false),
         };
-        set(buf, (cx, y), *ch, fg, bg, state >= 1.0 && played);
+        set(buf, (cx, y), *ch, fg, bg, bold);
+    }
+}
+
+/// A letter of steps as it is played, in `who`'s ink: a hit stands out
+/// whole, a rest or a held step is only tinted.
+fn played(ch: char, who: u32) -> (u32, Option<u32>, bool) {
+    match ch {
+        '-' | '.' | ',' | '_' => (who, Some(ink::mix(ink::PAPER, who, 0.3)), false),
+        _ => (ink::PAPER, Some(who), true),
     }
 }
 

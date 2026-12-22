@@ -7,7 +7,7 @@
 use crate::band::Tune;
 use crate::read::{Class, Pos, Read};
 use compose::vau::Piece;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 /// How long before it sounds a section's lines are written, and a step's
 /// (bars); how long the opening takes to write at the most.
@@ -222,15 +222,6 @@ impl Page {
                 depth,
                 ink,
             });
-        }
-        // (Until none is left out: one left out may leave out more.)
-        let mut lits = lits;
-        loop {
-            let was = lits.len();
-            lits = heard_within(lits);
-            if lits.len() == was {
-                break;
-            }
         }
         let known: HashSet<&str> = piece.page.lines().map(str::trim).collect();
         let mut shifts: Vec<Shift> = (piece.steps.iter())
@@ -459,39 +450,6 @@ fn names(line: &Line, players: &[String]) -> Vec<(u32, u32, u8)> {
         }
     }
     out
-}
-
-/// The expressions heard within the expression around them: one told at
-/// a time when the nearest expression around it that ever sounds does
-/// not (a take, played once at the song's start to be cut up later) is
-/// not heard then, and is left out.
-/// Where an expression ends, how deep it is, and when it sounds.
-type Told = (Pos, u16, Vec<(f64, f64)>);
-
-fn heard_within(lits: Vec<Lit>) -> Vec<Lit> {
-    let mut at: HashMap<Pos, Told> = HashMap::new();
-    for l in &lits {
-        let e = at.entry(l.start).or_insert((l.end, l.depth, Vec::new()));
-        e.2.push((l.from, l.to));
-    }
-    let around = |l: &Lit| {
-        let holding = at
-            .iter()
-            .filter(|(s, (e, d, _))| **s <= l.start && l.end <= *e && *d < l.depth);
-        holding
-            .max_by_key(|(_, (_, d, _))| *d)
-            .map(|(_, (_, _, times))| times)
-    };
-    let keep: Vec<bool> = lits
-        .iter()
-        .map(|l| {
-            around(l).is_none_or(|times| times.iter().any(|(f, t)| *f <= l.from && l.from < *t))
-        })
-        .collect();
-    lits.into_iter()
-        .zip(keep)
-        .filter_map(|(l, k)| k.then_some(l))
-        .collect()
 }
 
 /// What a step wrote, a row a line, but only what differs from the page:

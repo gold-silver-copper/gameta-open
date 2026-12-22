@@ -230,9 +230,7 @@ impl View {
     fn target(&self, height: u16) -> f64 {
         let page = &self.page;
         let bar = self.bar;
-        let now = || {
-            (page.lits.iter()).filter(move |l| l.from <= bar && bar < l.to && l.depth > 0)
-        };
+        let now = || (page.lits.iter()).filter(move |l| l.from <= bar && bar < l.to && l.depth > 0);
         let busy = |o: &crate::page::Lit| now().filter(|l| o.holds(l.start)).count();
         let focus = now().max_by(|a, b| {
             (busy(a), a.from)
