@@ -1,231 +1,34 @@
-//! The genres the app plays, each the generator's own typed function, and
-//! one way to hold any of them: a [`Tune`] is a song as a user steers it (a
-//! genre, its seed and lock-group takes, its typed settings). Its controls
-//! are read from the genre's types ([`Group::ALL`], [`Settings::FIELDS`]),
-//! never written per genre, and a [`Written`] song carries what the window
-//! draws of it beside what the engine plays.
+//! A song number and genre identify a written song and its visual score.
 
-use synth::instruments::node::kit::Drum;
-use ::compose::pattern::breakcore::{self, BcGroup, BcSettings};
+use ::compose::pattern::breakcore;
 use ::compose::pattern::draw::{Group, Takes};
-use ::compose::pattern::dubstep::{self, DubGroup, DubSettings};
+use ::compose::pattern::dubstep;
 use ::compose::pattern::lane::{Cue, Gesture};
 use ::compose::pattern::lower::{self, RATE, Seen, Tapes};
 use ::compose::pattern::score::{Edit, Fit, Mark, Part, Role, Score};
-use ::compose::pattern::settings::{self, Kind, Length, Settings, Spec, Value};
-use ::compose::pattern::thall::{self, ThallGroup, ThallSettings};
-use ::compose::pattern::time::Refused;
-use ::compose::pattern::tower::{self, Band, TowerLock, catalog, compose, genre::GenreSpec};
-use ::compose::pattern::trap::{TrapGroup, TrapSettings, trap};
+use ::compose::pattern::thall;
+use ::compose::pattern::tower::{catalog, compose, genre::GenreSpec};
+use ::compose::pattern::trap;
+use synth::instruments::node::kit::Drum;
 
-/// Universal band choice available on every genre (in the picker, settings,
-/// and `--band` CLI flag). `Default` keeps the genre's own band; every other
-/// choice re-performs the lifted arrangement via `Score::lift()` -> `Band::perform()`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum BandChoice {
-    #[default]
-    Default,
-    Electric,
-    Electronic,
-    EightOhEight,
-    Chamber,
-    Chopped,
-}
-
-impl BandChoice {
-    pub const ALL: &'static [BandChoice] = &[
-        BandChoice::Default,
-        BandChoice::Electric,
-        BandChoice::Electronic,
-        BandChoice::EightOhEight,
-        BandChoice::Chamber,
-        BandChoice::Chopped,
-    ];
-    pub const NAMES: &'static [&'static str] = &[
-        "default",
-        "electric",
-        "electronic",
-        "808",
-        "chamber",
-        "chopped",
-    ];
-    pub const SPEC: Spec = Spec {
-        path: "tower.band",
-        group: "band",
-        says: "band performing the score",
-        kind: Kind::Choice { names: Self::NAMES },
-    };
-
-    pub fn name(self) -> &'static str {
-        match self {
-            BandChoice::Default => "default",
-            BandChoice::Electric => "electric",
-            BandChoice::Electronic => "electronic",
-            BandChoice::EightOhEight => "808",
-            BandChoice::Chamber => "chamber",
-            BandChoice::Chopped => "chopped",
-        }
-    }
-
-    pub fn named(name: &str) -> Option<BandChoice> {
-        BandChoice::ALL.iter().copied().find(|b| b.name() == name)
-    }
-
-    pub fn from_index(i: usize) -> Result<BandChoice, String> {
-        BandChoice::ALL
-            .get(i)
-            .copied()
-            .ok_or_else(|| format!("band choice {i} out of range"))
-    }
-
-    pub fn build(self, seed: u64) -> Option<Band> {
-        match self {
-            BandChoice::Default => None,
-            BandChoice::Electric => Some(tower::electric()),
-            BandChoice::Electronic => Some(tower::electronic()),
-            BandChoice::EightOhEight => Some(tower::eight_oh_eight()),
-            BandChoice::Chamber => Some(tower::cello::chamber()),
-            BandChoice::Chopped => Some(tower::tape::breakcore_chopped(seed)),
-        }
-    }
-}
-
-/// Settings for tower catalog genres (`DungeonSynth`, `BlackMetal`, `Baroque`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct TowerSettings {
-    pub length: Length,
-}
-
-impl Default for TowerSettings {
-    fn default() -> Self {
-        Self {
-            length: Length::new(170.0).unwrap_or_default(),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TowerField {
-    Length,
-}
-
-impl Settings for TowerSettings {
-    type Field = TowerField;
-    const FIELDS: &'static [(TowerField, Spec)] =
-        &[(TowerField::Length, settings::length("tower.length"))];
-
-    fn get(&self, f: TowerField) -> Value {
-        match f {
-            TowerField::Length => Value::Number(self.length.seconds()),
-        }
-    }
-
-    fn set(&mut self, f: TowerField, v: Value) -> Result<(), Refused> {
-        match f {
-            TowerField::Length => self.length = settings::seconds(v)?,
-        }
-        Ok(())
-    }
-}
-
-fn mix_seed(seed: u64, take: u32) -> u64 {
-    if take == 0 {
-        return seed;
-    }
-    let mut x = seed.wrapping_add(u64::from(take).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    x ^ (x >> 31)
-}
-
-fn default_band(spec: &GenreSpec, seed: u64) -> Band {
-    spec.band.build_seeded(seed)
-}
-
-fn write_catalog(
-    spec: &GenreSpec,
-    t: &Takes<TowerLock>,
-    s: &TowerSettings,
-) -> Result<Score<TowerLock>, Refused> {
-    let seed = mix_seed(t.seed, t.take(TowerLock::All));
-    let band = default_band(spec, seed);
-    let band_name = band.name;
-    let (mut score, _) = compose::perform(spec, &band, seed, Some(s.length.seconds() as f32))?;
-    score.drew("band", band_name.to_owned());
-    Ok(score)
-}
-
-fn write_dungeon_synth(
-    t: &Takes<TowerLock>,
-    s: &TowerSettings,
-) -> Result<Score<TowerLock>, Refused> {
-    write_catalog(&catalog::DUNGEON_SYNTH, t, s)
-}
-
-fn write_black_metal(
-    t: &Takes<TowerLock>,
-    s: &TowerSettings,
-) -> Result<Score<TowerLock>, Refused> {
-    write_catalog(&catalog::BLACK_METAL, t, s)
-}
-
-fn write_baroque(t: &Takes<TowerLock>, s: &TowerSettings) -> Result<Score<TowerLock>, Refused> {
-    write_catalog(&catalog::BAROQUE, t, s)
-}
-
-/// A genre of the generator: its lock groups, its settings and what writes
-/// a score from them.
-pub trait Genre: 'static {
-    type Group: Group + Send + Sync;
-    type Settings: Settings + Send + Sync;
-    /// What the window calls it, and which it is.
-    const NAME: &'static str;
-    const ID: GenreId;
-    fn write(t: &Takes<Self::Group>, s: &Self::Settings) -> Result<Score<Self::Group>, Refused>;
-}
-
-/// The genres a user chooses among, each one row: its name, its lock
-/// groups, its settings and the generator's function that writes it. A
-/// genre the generator gains is one more row here; the window's lists, its
-/// controls and the command line read the rest from the genre's own types.
 macro_rules! genres {
-    ($($id:ident: $name:literal, $group:ty, $settings:ty, $write:path;)*) => {
-        $(
-            pub struct $id;
-
-            impl Genre for $id {
-                type Group = $group;
-                type Settings = $settings;
-                const NAME: &'static str = $name;
-                const ID: GenreId = GenreId::$id;
-                fn write(
-                    t: &Takes<$group>,
-                    s: &$settings,
-                ) -> Result<Score<$group>, Refused> {
-                    $write(t, s)
-                }
-            }
-        )*
-
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-        pub enum GenreId {
-            $($id,)*
-        }
+    ($($id:ident: $name:literal => $write:expr,)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum GenreId { $($id,)* }
 
         impl GenreId {
             pub const ALL: &'static [GenreId] = &[$(GenreId::$id,)*];
 
             pub fn name(self) -> &'static str {
-                match self {
-                    $(GenreId::$id => $name,)*
-                }
+                match self { $(GenreId::$id => $name,)* }
             }
 
-            /// Its song at `seed`, every group at its first take, its
-            /// settings as the genre has them by default.
-            pub fn tune(self, seed: u64) -> Box<dyn Tune> {
+            fn write(self, seed: u64, scopes: bool, tapes: &mut Tapes) -> Result<Written, String> {
+                let mut began = std::time::Instant::now();
                 match self {
-                    $(GenreId::$id => Box::new(Pick::<$id>::new(seed)),)*
+                    $(GenreId::$id => finish_written(
+                        $name, seed, &($write)(seed).map_err(|e| e.to_string())?, scopes, tapes, &mut began,
+                    ),)*
                 }
             }
         }
@@ -233,300 +36,94 @@ macro_rules! genres {
 }
 
 genres! {
-    Breakcore: "breakcore", BcGroup, BcSettings, breakcore::breakcore;
-    Thall: "thall", ThallGroup, ThallSettings, thall::thall;
-    Dubstep: "dubstep", DubGroup, DubSettings, dubstep::dubstep;
-    Trap: "trap", TrapGroup, TrapSettings, trap;
-    DungeonSynth: "dungeon synth", TowerLock, TowerSettings, write_dungeon_synth;
-    BlackMetal: "black metal", TowerLock, TowerSettings, write_black_metal;
-    Baroque: "baroque", TowerLock, TowerSettings, write_baroque;
+    Breakcore: "breakcore" => |n| breakcore::breakcore(&Takes::of(n), &Default::default()),
+    Thall: "thall" => |n| thall::thall(&Takes::of(n), &Default::default()),
+    Dubstep: "dubstep" => |n| dubstep::dubstep(&Takes::of(n), &Default::default()),
+    Trap: "trap" => |n| trap::trap(&Takes::of(n), &Default::default()),
+    DungeonSynth: "dungeon synth" => |n| catalog_score(&catalog::DUNGEON_SYNTH, n),
+    BlackMetal: "black metal" => |n| catalog_score(&catalog::BLACK_METAL, n),
+    Baroque: "baroque" => |n| catalog_score(&catalog::BAROQUE, n),
 }
 
-impl GenreId {
-    /// The genre named `name`, if there is one (accepts space or hyphenated names).
-    pub fn named(name: &str) -> Option<GenreId> {
-        match name {
-            "dungeon-synth" => Some(GenreId::DungeonSynth),
-            "black-metal" => Some(GenreId::BlackMetal),
-            other => GenreId::ALL.iter().copied().find(|g| g.name() == other),
+fn catalog_score(
+    spec: &GenreSpec,
+    seed: u64,
+) -> Result<Score<::compose::pattern::tower::TowerLock>, ::compose::pattern::time::Refused> {
+    let band = spec.band.build_seeded(seed);
+    let (mut score, _) = compose::perform(spec, &band, seed, Some(170.0))?;
+    score.drew("band", band.name.to_owned());
+    Ok(score)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Selection {
+    Any,
+    Genre(GenreId),
+}
+
+impl Selection {
+    pub fn all() -> impl Iterator<Item = Self> {
+        std::iter::once(Self::Any).chain(GenreId::ALL.iter().copied().map(Self::Genre))
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::Genre(genre) => genre.name(),
         }
     }
 
-    /// The genre after this one (the first after the last).
-    pub fn next(self) -> GenreId {
-        let at = GenreId::ALL.iter().position(|g| *g == self).unwrap_or(0);
-        let all = GenreId::ALL;
-        all.get((at + 1) % all.len().max(1))
-            .copied()
-            .unwrap_or(self)
+    pub fn named(name: &str) -> Option<Self> {
+        let name = name.replace('-', " ");
+        Self::all().find(|choice| choice.name() == name)
+    }
+
+    pub fn next(self) -> Self {
+        Self::all()
+            .skip_while(|choice| *choice != self)
+            .nth(1)
+            .unwrap_or(Self::Any)
+    }
+
+    pub fn tune(self, seed: u64) -> Tune {
+        let genre = match self {
+            Self::Genre(genre) => genre,
+            Self::Any => {
+                // A stable, mixed choice for each song number, independent of play history.
+                let mut k = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                k = (k ^ (k >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                k = (k ^ (k >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                let index = ((k ^ (k >> 31)) % GenreId::ALL.len() as u64) as usize;
+                GenreId::ALL
+                    .get(index)
+                    .copied()
+                    .unwrap_or(GenreId::Breakcore)
+            }
+        };
+        Tune { genre, seed }
     }
 }
 
-/// A song's tempo and what its writer says it drew.
-pub type Drew = (f64, Vec<(&'static str, String)>);
-
-/// A song as the user steers it, whatever its genre.
-pub trait Tune: Send + Sync {
-    fn genre(&self) -> GenreId;
-    fn seed(&self) -> u64;
-    /// Its own copy.
-    fn copy(&self) -> Box<dyn Tune>;
-    /// What makes it the song it is: two tunes with one identity write the
-    /// same song.
-    fn identity(&self) -> Identity;
-    /// The same seed with every group at its first take and the genre's
-    /// own settings: all from the seed.
-    fn anew(&self) -> Box<dyn Tune>;
-    /// The same genre and settings at another seed, every group at its
-    /// first take.
-    fn reseeded(&self, seed: u64) -> Box<dyn Tune>;
-    /// The genre's lock groups, by name, and each one's take.
-    fn groups(&self) -> Vec<(&'static str, u32)>;
-    /// The same song with group `k` drawn again.
-    fn redrawn(&self, k: usize) -> Box<dyn Tune>;
-    /// The same song with group `k` at its take `n`.
-    fn taken(&self, k: usize, n: u32) -> Box<dyn Tune>;
-    /// What the writer draws for it (its tempo, and the world, form,
-    /// breaks, kick, lead ...), from its score alone: nothing recorded.
-    fn drawn(&self) -> Result<Drew, String>;
-    /// The genre's settings as an editor shows them, each with its value.
-    fn fields(&self) -> Vec<(Spec, Value)>;
-    /// The same song with setting `k` at `v` (refused out of its range).
-    fn set(&self, k: usize, v: Value) -> Result<Box<dyn Tune>, String>;
-    /// Which band performs the score (`Default` keeps the genre's own).
-    fn band(&self) -> BandChoice;
-    /// The same song performed by `band`.
-    fn with_band(&self, band: BandChoice) -> Box<dyn Tune>;
-    /// The song, written and lowered with the parts named in `muted` left
-    /// out, each other part's level on its live word if `live`; takes
-    /// captured before taken from `tapes`.
-    fn write(
-        &self,
-        muted: &[&'static str],
-        live: bool,
-        tapes: &mut Tapes,
-    ) -> Result<Written, String>;
-}
-
-/// A song's identity: its genre, seed, each group's take and each setting.
-/// Printed, it is the song's value: the program's own flags that come back
-/// to it exactly (`--genre G --seed N --takes g=n,... --set name=value ...`,
-/// numbers as they are, a choice by its name, quoted for a shell where it
-/// has a space).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Identity {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tune {
     pub genre: GenreId,
     pub seed: u64,
-    pub takes: Vec<(&'static str, u32)>,
-    pub settings: Vec<(Spec, Value)>,
-    pub band: BandChoice,
 }
 
-impl std::fmt::Display for Identity {
+impl Tune {
+    pub fn write(self, scopes: bool, tapes: &mut Tapes) -> Result<Written, String> {
+        self.genre.write(self.seed, scopes, tapes)
+    }
+}
+
+impl std::fmt::Display for Tune {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let genre = self.genre.name();
         if genre.contains(' ') {
-            write!(f, "--genre '{genre}' --seed {}", self.seed)?;
+            write!(f, "--genre '{genre}' --seed {}", self.seed)
         } else {
-            write!(f, "--genre {genre} --seed {}", self.seed)?;
+            write!(f, "--genre {genre} --seed {}", self.seed)
         }
-        if self.band != BandChoice::Default {
-            write!(f, " --band {}", self.band.name())?;
-        }
-        let takes: Vec<String> = (self.takes.iter())
-            .map(|(g, t)| format!("{g}={t}"))
-            .collect();
-        if !takes.is_empty() {
-            write!(f, " --takes {}", takes.join(","))?;
-        }
-        for (spec, v) in &self.settings {
-            if spec.path == BandChoice::SPEC.path {
-                continue;
-            }
-            let name = spec.path.rsplit('.').next().unwrap_or(spec.path);
-            let set = match v {
-                Value::Number(x) => format!("{name}={x}"),
-                Value::Choice(_) => format!("{name}={}", shown(spec, *v)),
-            };
-            if set.contains(' ') {
-                write!(f, " --set '{set}'")?;
-            } else {
-                write!(f, " --set {set}")?;
-            }
-        }
-        Ok(())
-    }
-}
-
-/// A genre's song as held: its takes, settings and optional band override.
-pub struct Pick<G: Genre> {
-    takes: Takes<G::Group>,
-    settings: G::Settings,
-    band: BandChoice,
-}
-
-impl<G: Genre> Pick<G> {
-    pub fn new(seed: u64) -> Pick<G> {
-        Pick {
-            takes: Takes::of(seed),
-            settings: G::Settings::default(),
-            band: BandChoice::Default,
-        }
-    }
-}
-
-impl<G: Genre> Clone for Pick<G> {
-    fn clone(&self) -> Pick<G> {
-        Pick {
-            takes: self.takes.clone(),
-            settings: self.settings.clone(),
-            band: self.band,
-        }
-    }
-}
-
-impl<G: Genre> Pick<G> {
-    pub fn score(&self) -> Result<Score<G::Group>, String> {
-        G::write(&self.takes, &self.settings).map_err(|e| e.to_string())
-    }
-}
-
-impl<G: Genre> Tune for Pick<G> {
-    fn genre(&self) -> GenreId {
-        G::ID
-    }
-
-    fn seed(&self) -> u64 {
-        self.takes.seed
-    }
-
-    fn copy(&self) -> Box<dyn Tune> {
-        Box::new(self.clone())
-    }
-
-    fn identity(&self) -> Identity {
-        Identity {
-            genre: G::ID,
-            seed: self.takes.seed,
-            takes: self.groups(),
-            settings: self.fields(),
-            band: self.band,
-        }
-    }
-
-    fn anew(&self) -> Box<dyn Tune> {
-        Box::new(Pick::<G>::new(self.takes.seed))
-    }
-
-    fn reseeded(&self, seed: u64) -> Box<dyn Tune> {
-        Box::new(Pick::<G> {
-            takes: Takes::of(seed),
-            settings: self.settings.clone(),
-            band: self.band,
-        })
-    }
-
-    fn groups(&self) -> Vec<(&'static str, u32)> {
-        let all = <G::Group as Group>::ALL;
-        all.iter()
-            .map(|g| (g.name(), self.takes.take(*g)))
-            .collect()
-    }
-
-    fn redrawn(&self, k: usize) -> Box<dyn Tune> {
-        let mut p = self.clone();
-        // (A group drawn past its last take stays as it is.)
-        if let Some(Ok(t)) = <G::Group as Group>::ALL.get(k).map(|g| p.takes.redraw(*g)) {
-            p.takes = t;
-        }
-        Box::new(p)
-    }
-
-    fn drawn(&self) -> Result<Drew, String> {
-        let score = self.score()?;
-        Ok((score.chart.bpm.get(), score.drawn().to_vec()))
-    }
-
-    fn taken(&self, k: usize, n: u32) -> Box<dyn Tune> {
-        let mut p = self.clone();
-        if let Some(g) = <G::Group as Group>::ALL.get(k) {
-            p.takes = p.takes.with(*g, n);
-        }
-        Box::new(p)
-    }
-
-    fn fields(&self) -> Vec<(Spec, Value)> {
-        let all = <G::Settings as Settings>::FIELDS;
-        let mut combined: Vec<(Option<<G::Settings as Settings>::Field>, Spec)> =
-            all.iter().map(|(f, spec)| (Some(*f), *spec)).collect();
-        combined.push((None, BandChoice::SPEC));
-        field_order(&combined)
-            .into_iter()
-            .filter_map(|i| combined.get(i))
-            .map(|(f, spec)| {
-                let v = match f {
-                    Some(field) => self.settings.get(*field),
-                    None => Value::Choice(self.band as usize),
-                };
-                (*spec, v)
-            })
-            .collect()
-    }
-
-    fn set(&self, k: usize, v: Value) -> Result<Box<dyn Tune>, String> {
-        let all = <G::Settings as Settings>::FIELDS;
-        let mut combined: Vec<(Option<<G::Settings as Settings>::Field>, Spec)> =
-            all.iter().map(|(f, spec)| (Some(*f), *spec)).collect();
-        combined.push((None, BandChoice::SPEC));
-        let orig = field_order(&combined)
-            .get(k)
-            .copied()
-            .ok_or_else(|| format!("no setting {k}"))?;
-        let (f, _) = combined.get(orig).ok_or_else(|| format!("no setting {k}"))?;
-        let mut p = self.clone();
-        match f {
-            Some(field) => p.settings.set(*field, v).map_err(|e| e.to_string())?,
-            None => match v {
-                Value::Choice(i) => p.band = BandChoice::from_index(i)?,
-                _ => return Err("band must be a choice".into()),
-            },
-        }
-        Ok(Box::new(p))
-    }
-
-    fn band(&self) -> BandChoice {
-        self.band
-    }
-
-    fn with_band(&self, band: BandChoice) -> Box<dyn Tune> {
-        let mut p = self.clone();
-        p.band = band;
-        Box::new(p)
-    }
-
-    fn write(
-        &self,
-        muted: &[&'static str],
-        live: bool,
-        tapes: &mut Tapes,
-    ) -> Result<Written, String> {
-        let mut c = std::time::Instant::now();
-        let score = self.score()?;
-        if let Some(band) = self.band.build(self.takes.seed) {
-            let arr = score.lift().map_err(|e| e.to_string())?;
-            let (mut rebanded, _) = band.perform(&arr).map_err(|e| e.to_string())?;
-            if let Some(h) = score.harmony() {
-                rebanded.harmonized(h.clone());
-            }
-            for (k, v) in score.drawn() {
-                if *k != "band" {
-                    rebanded.drew(k, v.clone());
-                }
-            }
-            rebanded.drew("band", self.band.name().to_owned());
-            return finish_written(G::NAME, self.takes.seed, &rebanded, muted, live, tapes, &mut c);
-        }
-        finish_written(G::NAME, self.takes.seed, &score, muted, live, tapes, &mut c)
     }
 }
 
@@ -534,7 +131,6 @@ fn finish_written<G: Group>(
     genre: &'static str,
     seed: u64,
     score: &Score<G>,
-    muted: &[&'static str],
     live: bool,
     tapes: &mut Tapes,
     c: &mut std::time::Instant,
@@ -545,18 +141,9 @@ fn finish_written<G: Group>(
         t
     };
     let scored = ms(c);
-    let off: Vec<usize> = (score.parts().iter().enumerate())
-        .filter(|(_, (name, _, _))| muted.contains(name))
-        .map(|(k, _)| k)
-        .collect();
-    let (song, seen) = lower::lower_seen(
-        score,
-        &off,
-        live,
-        live.then_some(&crate::scope::tap),
-        tapes,
-    )
-    .map_err(|e| e.to_string())?;
+    let (song, seen) =
+        lower::lower_seen(score, &[], false, live.then_some(&crate::scope::tap), tapes)
+            .map_err(|e| e.to_string())?;
     let lowered = ms(c);
     let sheet = Sheet::of(genre, seed, score, &seen);
     Ok(Written {
@@ -1053,7 +640,9 @@ fn script(
         let arrives = next.is_some_and(|n| n.role == Role::Hard);
         // (A handover the writer named on this bar: said as it is, with the
         // moves it makes.)
-        let handover = handovers.iter().find(|(at, _)| (bar..bar + 1.0).contains(at));
+        let handover = handovers
+            .iter()
+            .find(|(at, _)| (bar..bar + 1.0).contains(at));
         if let Some((_, h)) = handover {
             words.push((*h).to_owned());
         }
@@ -1359,7 +948,9 @@ impl Sheet {
 
 /// A part's notes as a tracker names them: where (bars), how long, what.
 fn cells(part: &Part) -> Vec<(f64, f64, Tone)> {
-    let at = |at: ::compose::pattern::time::Q, len: ::compose::pattern::time::Q| (at.to_f64(), len.to_f64());
+    let at = |at: ::compose::pattern::time::Q, len: ::compose::pattern::time::Q| {
+        (at.to_f64(), len.to_f64())
+    };
     match part {
         Part::Guitars(g) => (g.notes.iter())
             .map(|n| {
@@ -1486,52 +1077,5 @@ fn notes(part: &Part) -> Vec<[f32; 4]> {
                 })
                 .collect()
         }
-    }
-}
-
-/// Canonical order for a genre's settings: shared `length` first, then
-/// style/world choices, then other choices, then numeric faders (preserving
-/// each genre's declaration order within each tier).
-fn field_order<F>(all: &[(F, Spec)]) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..all.len()).collect();
-    order.sort_by_key(|&i| {
-        let Some((_, spec)) = all.get(i) else {
-            return 4u8;
-        };
-        let name = last(spec.path);
-        match spec.kind {
-            _ if name == "length" => 0,
-            Kind::Choice { .. } if matches!(name, "style" | "world") => 1,
-            Kind::Choice { .. } if name == "band" => 2,
-            Kind::Choice { .. } => 3,
-            Kind::Number { .. } => 4,
-        }
-    });
-    order
-}
-
-/// A setting's own name: the last word of its path.
-pub fn last(path: &str) -> &str {
-    path.rsplit('.').next().unwrap_or(path)
-}
-
-/// A setting's value as the window shows it.
-pub fn shown(spec: &Spec, v: Value) -> String {
-    match (spec.kind, v) {
-        (Kind::Number { step, .. }, Value::Number(x)) => {
-            if step >= 1.0 && x.fract().abs() < 1e-6 {
-                if last(spec.path) == "length" {
-                    format!("{x:.0}s")
-                } else {
-                    format!("{x:.0}")
-                }
-            } else {
-                format!("{x:.2}")
-            }
-        }
-        (Kind::Choice { names }, Value::Choice(i)) => {
-            names.get(i).copied().unwrap_or("?").to_owned()
-        }
-        _ => "?".to_owned(),
     }
 }

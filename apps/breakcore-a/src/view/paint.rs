@@ -12,8 +12,8 @@ use super::decks::{LaneAt, TapeAt};
 use super::tracker::{Grid, Shows};
 use super::{STEPS, View, listen};
 use crate::genre::{PartKind, Tone};
-use synth::instruments::node::kit::Drum;
 use gpu::{Color, Paint, Rect, rgb};
+use synth::instruments::node::kit::Drum;
 use tui::ratatui::layout::Rect as Cells;
 
 /// Pixels of any area of cells.
@@ -127,12 +127,6 @@ impl View {
         let Some(tape) = self.sheet.tapes.get(at.d) else {
             return;
         };
-        let name = self.sheet.parts.get(tape.part).map_or("", |p| p.name);
-        let loud = if self.muted.contains(&name) {
-            0.35
-        } else {
-            1.0
-        };
         let deck = rgb(super::cells::deck_rgb(at.d));
         paint.rect(r, rgb(WELL));
         paint.push_clip(r);
@@ -140,11 +134,11 @@ impl View {
             let (colour, _, _) = mark_look(*mark);
             let region = stretch(r, *a, *b);
             let shade = if k % 2 == 0 { 0.13 } else { 0.07 };
-            paint.rect(region, tint(colour, shade * loud));
+            paint.rect(region, tint(colour, shade));
             // (What was struck there, as a band along the top.)
             let band = if at.big { 4.0 } else { 2.0 };
             let top = Rect::new(region.x, r.y, (region.w - 1.0).max(1.0), band);
-            paint.rect(top, tint(colour, 0.9 * loud));
+            paint.rect(top, tint(colour, 0.9));
             paint.rect(Rect::new(region.x, r.y, 1.0, r.h), tint(LINE, 0.9));
         }
         let n = ((r.w / 2.0) as usize).clamp(1, 1024);
@@ -156,7 +150,7 @@ impl View {
                 slice += 1;
             }
             let mark = tape.slices.get(slice).and_then(|s| s.2);
-            let colour = rgb(mark_look(mark).0).mix(deck, 0.4).with_alpha(loud);
+            let colour = rgb(mark_look(mark).0).mix(deck, 0.4);
             let [l0, l1, r0, r1] = tape.column(j, n);
             let px = r.x + w * j as f32;
             let mut lane = |centre: f32, half: f32, lo: f32, hi: f32| {
@@ -185,8 +179,8 @@ impl View {
                 .unwrap_or((0.0, 0.0, None));
             let colour = mark_look(mark).0;
             let lit = stretch(r, a, b);
-            paint.adding(|p| p.rect(lit, tint(colour, 0.2 * loud)));
-            paint.outline(lit, 2.0, tint(colour, loud));
+            paint.adding(|p| p.rect(lit, tint(colour, 0.2)));
+            paint.outline(lit, 2.0, rgb(colour));
             // The trail: from where the play began to the head, fading
             // back from it.
             const TRAIL: usize = 12;
@@ -198,7 +192,7 @@ impl View {
                     false => t1,
                 };
                 let part = stretch(r, lo + (hi - lo) * t0, lo + (hi - lo) * t1);
-                paint.adding(|p| p.rect(part, tint(WHITE, 0.3 * near * near * loud)));
+                paint.adding(|p| p.rect(part, tint(WHITE, 0.3 * near * near)));
             }
             let x = r.x + r.w * head.at.clamp(0.0, 1.0);
             paint.rect(Rect::new(x - 1.0, r.y, 2.0, r.h), rgb(WHITE));
@@ -216,8 +210,6 @@ impl View {
         let Some(part) = self.sheet.parts.get(at.part) else {
             return;
         };
-        let muted = self.muted.contains(&part.name);
-        let loud = if muted { 0.3 } else { 1.0 };
         let span = (at.to - at.from).max(1e-6);
         paint.push_clip(r);
         paint.rect(r, rgb(WELL));
@@ -229,11 +221,11 @@ impl View {
             let e = (((b + 1) as f64 - at.from) / span) as f32;
             let region = stretch(r, a, e);
             let shade = if b % 2 == 0 { 0.09 } else { 0.03 };
-            paint.rect(region, tint(at.colour, shade * loud));
+            paint.rect(region, tint(at.colour, shade));
             if b == bar_now && self.playing {
                 let band = if at.big { 3.0 } else { 2.0 };
                 let top = Rect::new(region.x, r.y, (region.w - 1.0).max(1.0), band);
-                paint.rect(top, tint(at.colour, 0.85 * loud));
+                paint.rect(top, tint(at.colour, 0.85));
             }
             paint.rect(Rect::new(region.x, r.y, 1.0, r.h), tint(LINE, 0.9));
             for beat in 1..4 {
@@ -257,13 +249,16 @@ impl View {
                 let row_h = r.h / n_rows as f32;
                 let max_thick = (r.h * 0.55).max(2.5);
                 let thick = (row_h * 0.72).clamp(2.5, max_thick);
-                for (idx, (n_at, n_len, tone)) in window.iter().enumerate()
-                {
+                for (idx, (n_at, n_len, tone)) in window.iter().enumerate() {
                     let Tone::Drum(d) = *tone else { continue };
                     let (_, col) = drum_look(d);
                     let row = used.iter().position(|x| *x == d).unwrap_or(0);
                     let slot = n_rows.saturating_sub(1 + row);
-                    let vel = part.notes.get(a + idx).map_or(0.8, |n| n[3]).clamp(0.0, 1.0);
+                    let vel = part
+                        .notes
+                        .get(a + idx)
+                        .map_or(0.8, |n| n[3])
+                        .clamp(0.0, 1.0);
                     let dur = n_len.max(1.0 / 16.0);
                     let mut box_r = stretch(
                         r,
@@ -274,7 +269,7 @@ impl View {
                     let y = r.y + slot as f32 * row_h + (row_h - thick) * 0.5;
                     let hit = Rect::new(box_r.x, y, box_r.w, thick);
                     let lit = self.playing && *n_at <= now && now < n_at + dur;
-                    let shade = if lit { 1.0 } else { (0.4 + 0.6 * vel) * loud };
+                    let shade = if lit { 1.0 } else { 0.4 + 0.6 * vel };
                     paint.rect(hit, tint(col, shade));
                     if lit {
                         paint.outline(hit, 1.5, rgb(WHITE));
@@ -297,21 +292,24 @@ impl View {
                     if *n_at + *n_len <= from_f + 1e-4 {
                         continue;
                     }
-                    let mut note = stretch(r, (n_at - from_f) / span_f, (n_at + n_len - from_f) / span_f);
+                    let mut note = stretch(
+                        r,
+                        (n_at - from_f) / span_f,
+                        (n_at + n_len - from_f) / span_f,
+                    );
                     note.w = (note.w - 1.0).max(3.0);
                     let y = r.bottom() - thick - (r.h - thick) * height.clamp(0.0, 1.0);
                     let box_r = Rect::new(note.x, y, note.w, thick);
-                    let lit = self.playing
-                        && f64::from(*n_at) <= now
-                        && now < f64::from(*n_at + *n_len);
+                    let lit =
+                        self.playing && f64::from(*n_at) <= now && now < f64::from(*n_at + *n_len);
                     let shade = if lit {
                         1.0
                     } else {
-                        (0.38 + 0.62 * vel.clamp(0.0, 1.0)) * loud
+                        0.38 + 0.62 * vel.clamp(0.0, 1.0)
                     };
                     paint.rect(box_r, tint(at.colour, shade));
                     if lit {
-                        paint.adding(|p| p.rect(box_r, tint(WHITE, 0.25 * loud)));
+                        paint.adding(|p| p.rect(box_r, tint(WHITE, 0.25)));
                         paint.outline(box_r, 1.5, rgb(WHITE));
                     }
                 }
@@ -326,17 +324,17 @@ impl View {
                 paint.rect(Rect::new(r.x, mid, r.w, 1.0), tint(LINE, 0.5));
                 for [n_at, n_len, _, vel] in part.notes.get(a..b).unwrap_or(&[]) {
                     let dur = n_len.max(1.0 / 16.0);
-                    let mut note = stretch(r, (n_at - from_f) / span_f, (n_at + dur - from_f) / span_f);
+                    let mut note =
+                        stretch(r, (n_at - from_f) / span_f, (n_at + dur - from_f) / span_f);
                     note.w = (note.w - 1.0).max(3.0);
                     let h = (r.h * (0.28 + 0.64 * vel.clamp(0.0, 1.0))).max(3.0);
                     let box_r = Rect::new(note.x, mid - h / 2.0, note.w, h);
-                    let lit = self.playing
-                        && f64::from(*n_at) <= now
-                        && now < f64::from(*n_at + dur);
+                    let lit =
+                        self.playing && f64::from(*n_at) <= now && now < f64::from(*n_at + dur);
                     let shade = if lit {
                         1.0
                     } else {
-                        (0.42 + 0.58 * vel.clamp(0.0, 1.0)) * loud
+                        0.42 + 0.58 * vel.clamp(0.0, 1.0)
                     };
                     paint.rect(box_r, tint(at.colour, shade));
                     if lit {
@@ -352,7 +350,7 @@ impl View {
             for k in 0..TRAIL {
                 let (t0, t1) = (k as f32 / TRAIL as f32, (k + 1) as f32 / TRAIL as f32);
                 let part_r = stretch(r, lo + (pos - lo) * t0, lo + (pos - lo) * t1);
-                paint.adding(|p| p.rect(part_r, tint(WHITE, 0.25 * t1 * t1 * loud)));
+                paint.adding(|p| p.rect(part_r, tint(WHITE, 0.25 * t1 * t1)));
             }
             let x = r.x + r.w * pos;
             paint.rect(Rect::new(x - 1.0, r.y, 2.0, r.h), rgb(WHITE));
@@ -543,9 +541,7 @@ impl View {
     /// A part's row: its scope's trace, its meter (a tick where its peak
     /// is held), and this bar and the next of what it plays.
     fn voice_shapes(&self, at: &VoiceAt, px: Px, paint: &mut Paint) {
-        let name = self.sheet.parts.get(at.part).map_or("", |p| p.name);
-        let muted = self.muted.contains(&name);
-        let colour = if muted { LINE } else { at.colour };
+        let colour = at.colour;
         let scope = px(at.scope);
         let well = Rect::new(scope.x, scope.y + 1.0, scope.w, (scope.h - 2.0).max(1.0));
         paint.rect(well, rgb(WELL));
