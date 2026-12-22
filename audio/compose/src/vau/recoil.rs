@@ -22,6 +22,8 @@ use synth::instruments::node::Drum;
 const TAU_V: f64 = 3.2;
 /// Alpha-synapse cue rebound peak time (sixteenths after a cue onset).
 const TAU_S: f64 = 1.5;
+/// What brings its hats back to the loudness of the written ones.
+const AS_WRITTEN: f32 = 0.7;
 /// Cue influence horizon (sixteenths).
 const CUE_HORIZON: f64 = 8.0;
 
@@ -112,13 +114,7 @@ pub fn cue_drive(cues: &[(f64, f64)], t: f64) -> f64 {
 
 /// Advance the three-timescale excitable performer by one onset separated by
 /// `dt_sixteenths` from the previous onset.
-pub fn step(
-    state: State,
-    dt_sixteenths: f64,
-    written_vel: f64,
-    i_cue: f64,
-    p: Params,
-) -> StepOut {
+pub fn step(state: State, dt_sixteenths: f64, written_vel: f64, i_cue: f64, p: Params) -> StepOut {
     let dt = dt_sixteenths.max(0.0);
     let gain = p.gain.clamp(0.2, 2.5);
     let rest = p.rest.clamp(0.2, 3.0);
@@ -284,6 +280,14 @@ pub fn perform(music: &Music, cue: &Music, p: Params) -> Result<Music, Refused> 
         }
     }
 
+    // (Its bursts and lifts add up: it is as loud as what was written.)
+    for e in &mut out.events {
+        if let What::Hit { drum, vel, .. } = &mut e.what
+            && !matches!(drum, Drum::Kick | Drum::Snare | Drum::Clap)
+        {
+            *vel *= AS_WRITTEN;
+        }
+    }
     out.events.sort_by_key(|e| e.at);
     Ok(out)
 }

@@ -16,13 +16,11 @@
 mod books;
 mod chance;
 pub mod eval;
-pub mod harmony;
 pub mod music;
 pub mod play;
 mod prims;
 pub mod read;
 pub mod recoil;
-mod sandpile;
 mod tunes;
 mod unfold;
 mod walk;

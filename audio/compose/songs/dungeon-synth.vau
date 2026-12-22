@@ -4,7 +4,7 @@
   (title (sunken forgotten moss candle ashen grey winter owl stone last hollow)
          (keep chapel procession stair crown well oath lantern barrow gate ledger)))
 (op write () here
-  (let way '(tonnetz ,(pick 4 6 6 8) ,(pick 2 3 3) ,(between 0 9999)))
+  (let way (a-way))
   '(page
     (phrase way ,way)
     (phrase theme ,(invent way))
@@ -26,11 +26,11 @@
         (bell ,(hire 'bell 'temple-bell 'gong) (level 0) (room -4))
         (drum kit (level 5) ,(some-skins) (room -6)))
       ,@(unfold (pick 36 40 44) 4 6
-        (0.4 organ way (low way) (moving 0.5 way) (moving ,(pick 0.3 0.5 0.9) (low way)) (pulse ,(euclid (pick 3 5 7) 16 0) (low way)) (pulse ,(pick "X---------------|--------X-------" "X-------X---X---" "X-----------X---") way) (far way) (tide (low way)))
-        (0.5 bass (low (low (pedal way))) (pulse "X-------x-------" (low (low (pedal way)))) (moving 0.3 (low (low (pedal way)))))
-        (0.3 lead (attune way (loop theme)) (attune way (loop (high theme))) (attune way (loop (half-time (take 4 theme)))) (attune way (loop (wander 1 (take 4 theme)))) (attune way (loop (high (half-time (take 4 theme))))) (attune way (loop (mirror theme))) (attune way (loop (canon ,(pick 1/2 1 3/2) ,(pick -5 7 12) theme))) (attune way (loop (backwards (take 4 theme)))) (attune way (loop (wander ,(pick 2 3) (take ,(pick 2 4) theme)))) (attune way (loop (seq (take ,(pick 2 3) theme) (rest ,(pick 4 8))))))
-        (0.62 second (attune way (loop (low (canon 1 7 theme)))) (attune way (loop (low (mirror theme)))) (attune way (loop (dream ,(between 1 200) 2))))
-        (0.16 harp (arp 1/2 way) (arp 1 way) (arp ,(pick 1/4 3/4 3/2 2) way) (pulse ,(euclid (pick 3 5 7) 16 0) way) (high (arp 1/2 way)) (canon 1/2 12 (arp 1 way)) (attune way (loop (dream ,(between 1 400) ,(pick 1/2 1 2)))))
-        (0.7 monks (low (low way)) (low way))
-        (0.2 bell (attune way (loop (tune (1 8) (5 8)))) (attune way (loop (tune (1 12) (4 4)))) (attune way (loop (tune (1 ,(pick 6 10 14)) (,(pick 3 5 6) ,(pick 6 10))))) (attune way (loop (dream ,(between 1 200) 8))))
+        (0.4 organ (loop way) (loop (low way)) (moving 0.5 (loop way)) (loop way) (moving ,(pick 0.3 0.5 0.9) (loop (low way))) (loop (pulse ,(euclid (pick 3 5 7) 16 0) (low way))) (loop (pulse ,(pick "X---------------|--------X-------" "X-------X---X---" "X-----------X---") way)) (loop (half-time (low way))) (loop (phase ,(pick 3 7 9) 16 0 (low way))))
+        (0.5 bass (loop (roots (low (low way)))) (loop (pulse "X-------x-------" (roots (low (low way))))))
+        (0.3 lead (loop theme) (loop (high theme)) (loop (half-time (take 4 theme))) (loop (wander 1 (take 4 theme))) (loop (high (half-time (take 4 theme)))) (loop (mirror theme)) (loop (canon ,(pick 1/2 1 3/2) ,(pick -5 7 12) theme)) (loop (backwards (take 4 theme))) (loop (wander ,(pick 2 3) (take ,(pick 2 4) theme))) (loop (seq (take ,(pick 2 3) theme) (rest ,(pick 4 8)))))
+        (0.62 second (loop (low (canon 1 7 theme))) (loop (low (mirror theme))) (loop (dream ,(between 1 200) 2)))
+        (0.16 harp (loop (arp 1/2 way)) (loop (arp 1 way)) (loop (arp ,(pick 1/4 3/4 3/2 2) way)) (loop (phase ,(pick 7 9 11) 16 0 way)) (loop (pulse ,(euclid (pick 3 5 7) 16 0) way)) (loop (high (arp 1/2 way))) (loop (canon 1/2 12 (arp 1 way))) (loop (dream ,(between 1 400) ,(pick 1/2 1 2))))
+        (0.7 monks (loop (low (low way))) (loop (low way)))
+        (0.2 bell (loop (tune (1 8) (5 8))) (loop (tune (1 12) (4 4))) (loop (tune (1 ,(pick 6 10 14)) (,(pick 3 5 6) ,(pick 6 10)))) (loop (dream ,(between 1 200) 8)))
         (0.56 drum (loop march) (loop (half-time march)))))))

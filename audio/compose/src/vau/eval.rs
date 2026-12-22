@@ -46,8 +46,6 @@ pub struct World {
     /// how many times round this is.
     pub bars: Q,
     pub now: Q,
-    /// The bar this section began at.
-    pub section: Q,
     pub pass: i64,
     /// The player being given this, if one is.
     pub who: Option<Rc<str>>,
@@ -71,7 +69,6 @@ impl Default for World {
             moving: 0.0,
             bars: Q::BAR,
             now: Q::ZERO,
-            section: Q::ZERO,
             pass: 0,
             who: None,
         }

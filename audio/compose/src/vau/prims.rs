@@ -140,10 +140,6 @@ const PRIMS: &[(&str, Prim)] = &[
     ("roots", roots),
     ("arp", arp),
     ("recoil", recoil),
-    ("quake", quake),
-    ("tonnetz", tonnetz),
-    ("pedal", pedal),
-    ("attune", attune),
     ("chop", chop),
     ("mangle", mangle),
     // The song.
@@ -647,29 +643,12 @@ fn invent(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return c.fault("a tune is invented over written chords");
     };
     let mut roots = Vec::new();
-    if c.head() == Some("tonnetz") {
-        let params = tonnetz_params_from_node(ev, &c, here)?;
-        let steps = here.world.mode.steps();
-        for bar in super::harmony::bars(params, 8) {
-            let pc = i32::from(bar.triad.root_pc());
-            let deg = steps
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, s)| {
-                    let d = (pc - **s).rem_euclid(12);
-                    d.min(12 - d)
-                })
-                .map_or(1, |(i, _)| i as i64 + 1);
-            roots.push(deg);
-        }
-    } else {
-        for ch in c.list().unwrap_or_default().iter().skip(1) {
-            let Some([d, n, ..]) = ch.list() else {
-                return ch.fault("a chord is (degree bars)");
-            };
-            for _ in 0..ev.num(n, here)?.floor().max(1) {
-                roots.push(ev.whole(d, here)?);
-            }
+    for ch in c.list().unwrap_or_default().iter().skip(1) {
+        let Some([d, n, ..]) = ch.list() else {
+            return ch.fault("a chord is (degree bars)");
+        };
+        for _ in 0..ev.num(n, here)?.floor().max(1) {
+            roots.push(ev.whole(d, here)?);
         }
     }
     let text = super::tunes::invent(&roots, &mut || ev.draw(call));
@@ -1659,20 +1638,6 @@ fn arp(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     music(out)
 }
 
-/// `(quake 87 3 (loop call))`: the music shaken by the song's sandpile, its
-/// 87th, a grain a bar dropped on its fourth place. Whoever shares a pile
-/// breaks and rests together.
-fn quake(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [seed, drive, x @ ..] = x else {
-        return call.fault("(quake pile place music)");
-    };
-    let seed = ev.whole(seed, here)?.unsigned_abs();
-    let drive = ev.whole(drive, here)?.rem_euclid(16) as usize;
-    let m = ev.in_turn(x, here)?;
-    let first = here.world.now.floor().max(0) as u64;
-    music(super::sandpile::shake(&m, first, seed, drive).map_err(|e| refused(call, e))?)
-}
-
 /// `(recoil gain rest cue music...)`: perform `music` through the adaptive
 /// excitable hand, listening to `cue`.
 fn recoil(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
@@ -1888,7 +1853,6 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     let there = changed(here, |w| {
         (w.bars, w.pass) = (len, 0);
-        w.section = w.now;
         w.heat = heat;
     });
     // (`(section 16 full 0.8 ...)`: as hot as it says.)
@@ -1921,261 +1885,4 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         },
     );
     music(all)
-}
-
-// ---- Tonnetz Harmony ---------------------------------------------------
-
-fn ceil_bars(q: Q) -> i64 {
-    if q.den() == 1 { q.num() } else { q.floor() + 1 }
-}
-
-fn tonnetz_params_from_args(
-    ev: &mut Eval,
-    call: &Node,
-    x: &[Node],
-    here: &Here,
-) -> R<super::harmony::Params> {
-    let [changes, reach, which] = x else {
-        return call.fault("(tonnetz changes reach which)");
-    };
-    let changes = ev.whole(changes, here)?.clamp(4, 8) as usize;
-    let reach = ev.whole(reach, here)?.clamp(2, 4) as u8;
-    let which = ev.whole(which, here)?.max(0) as usize;
-    let major = here.world.mode.steps().contains(&4);
-    Ok(super::harmony::Params {
-        changes,
-        reach,
-        which,
-        major,
-    })
-}
-
-fn tonnetz_params_from_node(ev: &mut Eval, node: &Node, here: &Here) -> R<super::harmony::Params> {
-    let mut curr = node.clone();
-    let mut names = here.names.clone();
-    let mut far = 0;
-    while let Some(Value::Phrase(p)) = curr.word().and_then(|w| names.get(w)) {
-        far += 1;
-        if far > 64 {
-            return node.fault(format!("`{curr}` is only ever another name for itself"));
-        }
-        (curr, names) = (p.0.clone(), p.1.clone());
-    }
-    let Some([head, rest @ ..]) = curr.list() else {
-        return node.fault("expected a (tonnetz changes reach which) phrase");
-    };
-    if head.word() != Some("tonnetz") {
-        return node.fault(format!("expected `tonnetz`, found `{head}`"));
-    }
-    let there = Here {
-        names,
-        world: here.world.clone(),
-    };
-    tonnetz_params_from_args(ev, &curr, rest, &there)
-}
-
-fn bar_window(call: &Node, here: &Here, len: Q) -> R<(usize, usize, Q)> {
-    let now = (here.world.now.minus(here.world.section)).map_err(|e| refused(call, e))?;
-    let start_i = now.floor().max(0);
-    let end_q = now.plus(len).map_err(|e| refused(call, e))?;
-    let end_i = ceil_bars(end_q).max(start_i + 1);
-    if end_i > super::play::LONGEST + 16 {
-        return call.fault("harmony past the longest song");
-    }
-    let offset = now
-        .minus(Q::bars(start_i))
-        .map_err(|e| refused(call, e))?
-        .max(Q::ZERO);
-    Ok((start_i as usize, end_i as usize, offset))
-}
-
-/// `(tonnetz changes reach which)`: parsimonious voice-led triads unfolding over
-/// the whole song, with common tones tied across chord changes.
-fn tonnetz(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let params = tonnetz_params_from_args(ev, call, x, here)?;
-    let full = here.world.bars;
-    if full <= Q::ZERO {
-        return music(Music::default());
-    }
-    let (start_bar, end_bar, offset) = bar_window(call, here, full)?;
-    let states = super::harmony::bars(params, end_bar);
-    let tonic = here.world.degree(1);
-    let span = Q::bars((end_bar - start_bar) as i64);
-    let mut out = Music::default();
-    ev.sounds(&mut out, call, span, here);
-    out.len = Length(span);
-
-    let mut active: Vec<(i32, usize)> = Vec::new();
-    let emit = |out: &mut Music, pitch: i32, from: usize, to: usize| {
-        if to <= from {
-            return;
-        }
-        out.events.push(Event {
-            at: Q::bars((from - start_bar) as i64),
-            len: Q::bars((to - from) as i64),
-            part: None,
-            what: What::Note {
-                pitch: tonic + pitch as f32,
-                vel: here.world.vel(0.75),
-                joined: false,
-                short: false,
-                accent: false,
-                bend: 0.0,
-                air: here.world.air(),
-            },
-            by: call.at.clone(),
-        });
-    };
-
-    for bar in start_bar..end_bar {
-        let Some(state) = states.get(bar) else {
-            break;
-        };
-        let next_p = state.triad.pitches;
-        let mut kept = Vec::with_capacity(3);
-        for (old_p, started) in active {
-            if next_p.contains(&old_p) {
-                kept.push((old_p, started));
-            } else {
-                emit(&mut out, old_p, started, bar);
-            }
-        }
-        for p in next_p {
-            if !kept.iter().any(|(kp, _)| *kp == p) {
-                kept.push((p, bar));
-            }
-        }
-        active = kept;
-    }
-    for (p, started) in active {
-        emit(&mut out, p, started, end_bar);
-    }
-    out.events.sort_by_key(|e| e.at);
-    let end_slice = offset.plus(full).map_err(|e| refused(call, e))?;
-    music(out.slice(offset, end_slice).map_err(|e| refused(call, e))?)
-}
-
-/// `(pedal way)` or `(pedal changes reach which)`: the inertial bass of a
-/// Tonnetz walk, holding across chord changes while its pitch class remains
-/// inside the moving triad.
-fn pedal(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let params = match x {
-        [way] => tonnetz_params_from_node(ev, way, here)?,
-        [_, _, _] => tonnetz_params_from_args(ev, call, x, here)?,
-        _ => return call.fault("(pedal way) or (pedal changes reach which)"),
-    };
-    let full = here.world.bars;
-    if full <= Q::ZERO {
-        return music(Music::default());
-    }
-    let (start_bar, end_bar, offset) = bar_window(call, here, full)?;
-    let states = super::harmony::bars(params, end_bar);
-    let tonic = here.world.degree(1);
-    let span = Q::bars((end_bar - start_bar) as i64);
-    let mut out = Music::default();
-    ev.sounds(&mut out, call, span, here);
-    out.len = Length(span);
-
-    let emit = |out: &mut Music, pitch: i32, from: usize, to: usize| {
-        if to <= from {
-            return;
-        }
-        out.events.push(Event {
-            at: Q::bars((from - start_bar) as i64),
-            len: Q::bars((to - from) as i64),
-            part: None,
-            what: What::Note {
-                pitch: tonic + pitch as f32,
-                vel: here.world.vel(0.82),
-                joined: true,
-                short: false,
-                accent: false,
-                bend: 0.0,
-                air: here.world.air(),
-            },
-            by: call.at.clone(),
-        });
-    };
-
-    if let Some(first) = states.get(start_bar) {
-        let mut cur_pitch = first.bass;
-        let mut cur_start = start_bar;
-        for bar in (start_bar + 1)..end_bar {
-            let Some(state) = states.get(bar) else {
-                break;
-            };
-            if state.bass_attack || state.bass != cur_pitch {
-                emit(&mut out, cur_pitch, cur_start, bar);
-                cur_pitch = state.bass;
-                cur_start = bar;
-            }
-        }
-        emit(&mut out, cur_pitch, cur_start, end_bar);
-    }
-
-    let end_slice = offset.plus(full).map_err(|e| refused(call, e))?;
-    music(out.slice(offset, end_slice).map_err(|e| refused(call, e))?)
-}
-
-/// `(attune way music...)`: projects a melody's notes onto the live Tonnetz
-/// triad (for strong/long notes) and local modal scale (for passing notes).
-fn attune(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [way, body @ ..] = x else {
-        return call.fault("(attune way music...)");
-    };
-    let params = tonnetz_params_from_node(ev, way, here)?;
-    let mut m = ev.in_turn(body, here)?;
-    if m.len.0 <= Q::ZERO {
-        return music(m);
-    }
-    let (_, end_bar, _) = bar_window(call, here, m.len.0)?;
-    let states = super::harmony::bars(params, end_bar);
-
-    let mut order: Vec<usize> = (0..m.events.len()).collect();
-    order.sort_by_key(|&i| m.events.get(i).map_or(Q::ZERO, |e| e.at));
-
-    let mut prev: Option<(f32, f32)> = None;
-    let mut last_at: Option<Q> = None;
-    let mut next_prev: Option<(f32, f32)> = None;
-
-    for idx in order {
-        let Some(e) = m.events.get_mut(idx) else {
-            continue;
-        };
-        let What::Note { pitch, accent, .. } = &mut e.what else {
-            continue;
-        };
-        if last_at != Some(e.at) {
-            if next_prev.is_some() {
-                prev = next_prev;
-            }
-            last_at = Some(e.at);
-        }
-        let global_t = (here.world.now.minus(here.world.section))
-            .and_then(|t| t.plus(e.at))
-            .map_err(|err| refused(call, err))?;
-        let bar = global_t.floor().max(0) as usize;
-        let Some(state) = states.get(bar) else {
-            continue;
-        };
-        let in_bar = global_t
-            .minus(Q::bars(global_t.floor()))
-            .map_err(|err| refused(call, err))?;
-        let strong = in_bar == Q::ZERO
-            || in_bar == Q::ratio::<1, 2>()
-            || e.len >= Q::ratio::<1, 2>()
-            || *accent;
-        let raw = *pitch;
-        let mapped = super::harmony::attune_pitch(
-            raw,
-            state.triad,
-            here.world.key,
-            here.world.mode,
-            strong,
-            prev,
-        );
-        *pitch = mapped;
-        next_prev = Some((raw, mapped));
-    }
-    music(m)
 }
