@@ -257,11 +257,11 @@ impl DuckState {
     }
 }
 
-/// A track's strip in the graph: what its instrument plays (inputs 0 and
-/// 1) times its catalogue gain, through its inserts and ducker, at its
-/// fader's level and pan; out dry (outputs 0 and 1, to its group or the
-/// mix), to the room (2 and 3) and to the echo (4 and 5). Onsets reaching
-/// it press its ducker down.
+/// A track's strip in the graph: what its instrument plays (inputs 0
+/// and 1) times its catalogue gain, through its inserts and ducker, at
+/// its fader's level and pan; out dry (outputs 0 and 1, to its group or
+/// the mix), to the room (2 and 3) and to the echo (4 and 5). Onsets
+/// reaching it press its ducker down.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Channel {
     /// The instrument's catalogue gain, before the inserts.
