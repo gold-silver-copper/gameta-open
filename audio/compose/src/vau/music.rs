@@ -44,17 +44,11 @@ pub enum What {
         air: Air,
     },
     /// Noise swept up or down.
-    Sweep {
-        up: bool,
-        vel: f32,
-    },
+    Sweep { up: bool, vel: f32 },
     /// Everyone stops.
     Hush,
     /// A section of the song, `heat` its energy.
-    Section {
-        role: Rc<str>,
-        heat: f32,
-    },
+    Section { role: Rc<str>, heat: f32 },
 }
 
 /// What is on a reel: told from another by its own text.
@@ -76,11 +70,26 @@ pub struct Event {
     pub by: At,
 }
 
+/// An expression of the page heard in a music, for whoever is watching. It
+/// goes where the music goes: cropped, stretched and turned round with it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Told {
+    pub site: At,
+    /// Bars from the music's start.
+    pub at: Q,
+    pub len: Q,
+    pub who: Option<Rc<str>>,
+    /// What was said and what it was rewritten to, where it was.
+    pub wrote: Option<(Rc<str>, Rc<str>)>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Music {
     /// Bars.
     pub len: Length,
     pub events: Vec<Event>,
+    /// Outer expressions before the ones in them.
+    pub told: Vec<Told>,
 }
 
 /// A length in bars (none by default).
@@ -100,6 +109,7 @@ impl Music {
         Self {
             len: Length(len),
             events: Vec::new(),
+            told: Vec::new(),
         }
     }
 
@@ -117,6 +127,12 @@ impl Music {
             self.events.push(Event {
                 at: e.at.plus(at)?,
                 ..e.clone()
+            });
+        }
+        for t in &other.told {
+            self.told.push(Told {
+                at: t.at.plus(at)?,
+                ..t.clone()
             });
         }
         self.len = self.len.max(Length(at.plus(other.len.0)?));
@@ -138,6 +154,17 @@ impl Music {
                 ..e.clone()
             });
         }
+        for t in &self.told {
+            let (a, b) = (t.at.max(from), t.at.plus(t.len)?.min(to));
+            // (A step that was heard before this is not one here.)
+            if a < b && (t.wrote.is_none() || t.at >= from) {
+                out.told.push(Told {
+                    at: a.minus(from)?,
+                    len: b.minus(a)?,
+                    ..t.clone()
+                });
+            }
+        }
         Ok(out)
     }
 
@@ -146,12 +173,22 @@ impl Music {
         if (self.events.iter()).any(|e| matches!(e.what, What::Cut { .. })) {
             return refuse("a cut tape cannot be stretched: stretch what is played onto it");
         }
+        if by <= Q::ZERO {
+            return refuse("time stretched to nothing, or backwards");
+        }
         let mut out = Music::rest(self.len.0.scale(by)?);
         for e in &self.events {
             out.events.push(Event {
                 at: e.at.scale(by)?,
                 len: e.len.scale(by)?,
                 ..e.clone()
+            });
+        }
+        for t in &self.told {
+            out.told.push(Told {
+                at: t.at.scale(by)?,
+                len: t.len.scale(by)?,
+                ..t.clone()
             });
         }
         Ok(out)
@@ -168,6 +205,13 @@ impl Music {
             });
         }
         out.events.sort_by_key(|e| e.at);
+        for t in &self.told {
+            let end = t.at.plus(t.len)?.min(self.len.0);
+            out.told.push(Told {
+                at: self.len.0.minus(end)?,
+                ..t.clone()
+            });
+        }
         Ok(out)
     }
 

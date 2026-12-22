@@ -27,7 +27,7 @@
     (harp harpsichord (level -3) (pan 0.3) (room -9))
     (monks monks (level -4) (room -5))
     (bell bell (level 0) (room -4))
-    (drum kit (level 2) (room -6)))
+    (drum kit (level 5) (room -6)))
   (section 4 open
     (monks (hold 1))
     (bell (tune (1 8) (1 8)))

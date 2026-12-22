@@ -101,7 +101,11 @@ struct Reader<'a> {
     left: std::iter::Peekable<std::str::Chars<'a>>,
     line: u32,
     col: u32,
+    depth: u32,
 }
+
+/// The deepest a tree may go.
+const DEEPEST: u32 = 100;
 
 /// Every tree of `text`, in order; remarks among them.
 pub fn read(file: &str, text: &str) -> Result<Vec<Node>, Fault> {
@@ -110,6 +114,7 @@ pub fn read(file: &str, text: &str) -> Result<Vec<Node>, Fault> {
         left: text.chars().peekable(),
         line: 1,
         col: 1,
+        depth: 0,
     };
     let mut out = Vec::new();
     while let Some(node) = r.node()? {
@@ -156,6 +161,20 @@ impl Reader<'_> {
 
     /// The next tree, or none before a `)` or the end.
     fn node(&mut self) -> Result<Option<Node>, Fault> {
+        self.depth += 1;
+        let node = if self.depth > DEEPEST {
+            Err(Fault {
+                at: self.at(),
+                said: format!("more than {DEEPEST} deep"),
+            })
+        } else {
+            self.tree()
+        };
+        self.depth -= 1;
+        node
+    }
+
+    fn tree(&mut self) -> Result<Option<Node>, Fault> {
         self.run(char::is_whitespace);
         let at = self.at();
         let form = match self.left.peek() {

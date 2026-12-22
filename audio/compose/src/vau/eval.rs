@@ -8,7 +8,7 @@
 //! key, the heat, the room and where in the song it is are the caller's, so
 //! a phrase is performed anew wherever it is called.
 
-use super::music::{Air, Music, Taken};
+use super::music::{Air, Music, Taken, Told};
 use super::prims;
 use super::read::{At, Fault, Form, Node, read};
 use crate::pattern::time::{Q, Refused};
@@ -189,19 +189,6 @@ pub struct Op {
     pub names: Rc<Names>,
 }
 
-/// Something an expression did, for whoever is watching.
-#[derive(Clone, Debug)]
-pub struct Told {
-    /// The expression, on the page.
-    pub at: At,
-    /// Where in the song (bars), and how long.
-    pub from: Q,
-    pub len: Q,
-    pub who: Option<Rc<str>>,
-    /// What was said and what it was rewritten to, where it was.
-    pub wrote: Option<(String, String)>,
-}
-
 /// The most expressions one song may evaluate, and how deep.
 const MOST: u32 = 400_000;
 const DEEPEST: u32 = 160;
@@ -216,21 +203,43 @@ pub struct Eval {
     pub takes: BTreeMap<Rc<str>, Rc<Taken>>,
     /// The page's own name: what is evaluated on it is told.
     pub page: Rc<str>,
-    pub told: Vec<Told>,
     /// The innermost expression of the page being evaluated.
     pub site: Option<At>,
-    /// What the loop being played is to play next, where that was said.
-    pub became: Option<Node>,
+    /// The calls that are something else next time round, and what.
+    pub became: Vec<(Node, Node)>,
+    /// The calls being evaluated.
+    pub calls: Vec<Node>,
     /// The word book's words: a song may not call something else by one.
     pub words: std::collections::BTreeSet<Rc<str>>,
+    /// Where operators and phrases were defined: each holds its names and
+    /// is held by them, so they are let go together.
+    pub defined: Vec<Rc<Names>>,
     /// The calls being evaluated, as they were said.
     pub said: Vec<String>,
+    /// Which of its book's songs is being written.
+    pub number: u64,
     /// How many things have been drawn by chance.
-    pub drawn: u64,
+    pub drawn: BTreeMap<Rc<str>, u64>,
     pub books: Books,
 }
 
+impl Drop for Eval {
+    fn drop(&mut self) {
+        for names in &self.defined {
+            names.own.borrow_mut().clear();
+        }
+    }
+}
+
 impl Eval {
+    /// Defines an operator or a phrase where `here` is.
+    pub fn define(&mut self, name: &str, v: Value, here: &Here) {
+        here.names.set(name.into(), v);
+        if !self.defined.iter().any(|n| Rc::ptr_eq(n, &here.names)) {
+            self.defined.push(here.names.clone());
+        }
+    }
+
     pub fn new(books: Books) -> Self {
         Self {
             steps: 0,
@@ -238,12 +247,14 @@ impl Eval {
             song: super::play::Song::default(),
             takes: BTreeMap::new(),
             page: "".into(),
-            told: Vec::new(),
             site: None,
-            became: None,
+            became: Vec::new(),
+            calls: Vec::new(),
             words: Default::default(),
+            defined: Vec::new(),
             said: Vec::new(),
-            drawn: 0,
+            number: 0,
+            drawn: BTreeMap::new(),
             books,
         }
     }
@@ -267,7 +278,6 @@ impl Eval {
             return node.fault(format!("{DEEPEST} deep: does this call itself forever?"));
         }
         self.depth += 1;
-        let at = self.told.len();
         let mine = node.at.file == self.page;
         let outer = self.site.clone();
         if mine {
@@ -276,20 +286,20 @@ impl Eval {
         let v = self.step(node, here);
         self.site = outer;
         self.depth -= 1;
-        if let (Ok(Value::Music(m)), true) = (&v, mine) {
-            // (Before what it said inside itself: the outer first.)
-            self.told.insert(
-                at.min(self.told.len()),
-                Told {
-                    at: node.at.clone(),
-                    from: here.world.now,
+        match v? {
+            Value::Music(mut m) if mine => {
+                let told = Told {
+                    site: node.at.clone(),
+                    at: Q::ZERO,
                     len: m.len.0,
                     who: here.world.who.clone(),
                     wrote: None,
-                },
-            );
+                };
+                Rc::make_mut(&mut m).told.insert(0, told);
+                Ok(Value::Music(m))
+            }
+            v => Ok(v),
         }
-        v
     }
 
     fn step(&mut self, node: &Node, here: &Here) -> R<Value> {
@@ -378,6 +388,7 @@ impl Eval {
             world: here.world.clone(),
         };
         self.said.push(call.to_string());
+        self.calls.push(call.clone());
         let mut last = Ok(Value::Nothing);
         for b in &op.body {
             last = self.eval(b, &inside);
@@ -386,6 +397,7 @@ impl Eval {
             }
         }
         self.said.pop();
+        self.calls.pop();
         last
     }
 
@@ -400,23 +412,34 @@ impl Eval {
     /// Refuses a name that already means something.
     pub fn fresh(&self, node: &Node, name: &str) -> R<()> {
         if self.words.contains(name) {
-            return node.fault(format!("`{name}` is a word already: call it something else"));
+            return node.fault(format!(
+                "`{name}` is a word already: call it something else"
+            ));
         }
         Ok(())
     }
 
     /// The next number by chance, 0..1.
-    pub fn draw(&mut self) -> f64 {
-        self.drawn += 1;
-        super::chance::dice(self.song.seed ^ 0x5EED, self.drawn)
+    /// Each thing drawn goes round by its own share from one number to the
+    /// next, between two and three fifths: neighbours are never alike.
+    pub fn draw(&mut self, call: &Node) -> f64 {
+        // (Each choice draws from its own, known by how it is written: a
+        // choice added to a book moves none of the others.)
+        let by: Rc<str> = call.to_string().into();
+        let place = seed::from_text(&by);
+        let nth = self.drawn.entry(by).or_insert(0);
+        *nth += 1;
+        let which = seed::mix(place, *nth);
+        let own = |k: u64| super::chance::dice(0x5EED ^ k << 32, which);
+        (own(1) + self.number as f64 * (0.38 + 0.24 * own(2))).rem_euclid(1.0)
     }
 
-    /// Tell the page that a note written on it sounds, `at` bars from here.
-    pub fn sounds(&mut self, node: &Node, at: Q, len: Q, here: &Here) {
-        if let (true, Ok(from)) = (node.at.file == self.page, here.world.now.plus(at)) {
-            self.told.push(Told {
-                at: node.at.clone(),
-                from,
+    /// What `m` says of a note written on the page, sounding in it.
+    pub fn sounds(&self, m: &mut Music, node: &Node, len: Q, here: &Here) {
+        if node.at.file == self.page {
+            m.told.push(Told {
+                site: node.at.clone(),
+                at: m.len.0,
                 len,
                 who: here.world.who.clone(),
                 wrote: None,
@@ -424,17 +447,15 @@ impl Eval {
         }
     }
 
-    /// Tell the page that `said` has been rewritten.
-    pub fn wrote(&mut self, said: String, wrote: String, from: Q, len: Q, here: &Here) {
-        if let Some(at) = self.site.clone() {
-            self.told.push(Told {
-                at,
-                from,
-                len,
-                who: here.world.who.clone(),
-                wrote: Some((said, wrote)),
-            });
-        }
+    /// That `said` was rewritten, for as long as from `at` in a music.
+    pub fn wrote(&self, said: &str, wrote: &str, at: Q, len: Q, here: &Here) -> Option<Told> {
+        Some(Told {
+            site: self.site.clone()?,
+            at,
+            len,
+            who: here.world.who.clone(),
+            wrote: Some((said.into(), wrote.into())),
+        })
     }
 
     // ---- What an operand must come to ----------------------------------

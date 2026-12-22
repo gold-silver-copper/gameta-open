@@ -241,17 +241,29 @@ fn an_edit_is_heard_where_it_was_made_and_nowhere_before() {
 #[test]
 fn a_piece_says_which_expressions_sound_and_when() {
     fn sent<T: Send + 'static>(_: &T) {}
-    for (genre, number) in GENRES.into_iter().flat_map(|g| (0..40).map(move |n| (g, n))) {
+    for (genre, number) in GENRES
+        .into_iter()
+        .flat_map(|g| (0..40).map(move |n| (g, n)))
+    {
         let p = piece(genre, number).unwrap();
         sent(&p);
-        assert!(p.score == piece(genre, number).unwrap().score, "{genre} {number}");
+        assert!(
+            p.score == piece(genre, number).unwrap().score,
+            "{genre} {number}"
+        );
         let end = p.score.chart.end.to_f64();
         let lines: Vec<&str> = p.page.lines().collect();
         assert!(p.lit.iter().any(|l| l.who.is_some()));
         // (What sounds is in a section, or is a phrase one called.)
-        let grid = lines.iter().position(|l| l.contains("(grid")).map(|l| l as u32 + 1);
+        let grid = lines
+            .iter()
+            .position(|l| l.contains("(grid"))
+            .map(|l| l as u32 + 1);
         let taped = p.page.contains("(mangle") && genre == "breakcore";
-        assert!(!taped || p.lit.iter().all(|l| Some(l.line) != grid || l.from > 0.0), "{genre} {number}");
+        assert!(
+            !taped || p.lit.iter().all(|l| Some(l.line) != grid || l.from > 0.0),
+            "{genre} {number}"
+        );
         for l in &p.lit {
             assert!(l.from >= 0.0 && l.to <= end + 1e-9, "{l:?}");
             let line = lines[l.line as usize - 1];
@@ -278,7 +290,11 @@ fn the_ways_of_wandering_are_what_they_say() {
         let e = chance::euclid(k, n, 0);
         assert_eq!(e.chars().filter(|c| *c == 'x').count() as i64, k);
         // As even as it goes: two gaps at most, one step apart.
-        let on: Vec<usize> = e.char_indices().filter(|c| c.1 == 'x').map(|c| c.0).collect();
+        let on: Vec<usize> = e
+            .char_indices()
+            .filter(|c| c.1 == 'x')
+            .map(|c| c.0)
+            .collect();
         let mut gaps: Vec<usize> = on.windows(2).map(|w| w[1] - w[0]).collect();
         gaps.push(on[0] + n as usize - on[on.len() - 1]);
         let (lo, hi) = (gaps.iter().min().unwrap(), gaps.iter().max().unwrap());
@@ -286,12 +302,247 @@ fn the_ways_of_wandering_are_what_they_say() {
     }
     let golden: Vec<f64> = (0..8).map(|k| chance::golden(f64::from(k))).collect();
     let mut fifths: Vec<usize> = golden.iter().map(|g| (g * 5.0) as usize).collect();
-    assert!(fifths.windows(2).all(|w| w[0] != w[1]), "never twice running");
+    assert!(
+        fifths.windows(2).all(|w| w[0] != w[1]),
+        "never twice running"
+    );
     fifths.sort_unstable();
     fifths.dedup();
     assert_eq!(fifths.len(), 5);
     for x in 0..200 {
-        let (a, b) = (chance::drift(3, f64::from(x) / 20.0), chance::drift(3, f64::from(x + 1) / 20.0));
+        let (a, b) = (
+            chance::drift(3, f64::from(x) / 20.0),
+            chance::drift(3, f64::from(x + 1) / 20.0),
+        );
         assert!(a.abs() <= 1.0 && (a - b).abs() < 0.2);
+    }
+}
+
+#[test]
+fn a_name_for_itself_is_a_fault_and_an_evaluator_lets_go_of_its_names() {
+    let f = write(1, "(phrase a a)", "(lead (tease a))").unwrap_err();
+    assert!(f.said.contains("name for itself"), "{f}");
+    let here = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    let held = Rc::downgrade(&here.names);
+    let mut ev = Eval::new(Box::new(|_| None));
+    ev.learn(WORDS, &here).unwrap();
+    ev.text(
+        "t",
+        "(phrase a (tune 1)) (op b (n) here (phrase c (tune 2)) c)",
+        &here,
+    )
+    .unwrap();
+    drop(here);
+    drop(ev);
+    assert!(held.upgrade().is_none(), "the word book outlived its song");
+}
+
+/// Every note of a written tune: its degree and beats.
+fn sung(text: &str) -> Vec<(i64, f64)> {
+    let node = read("t", text).unwrap().remove(0);
+    (node.list().unwrap().iter().skip(1))
+        .map(|n| match n.list() {
+            Some(l) => (
+                l[0].to_string().parse().unwrap(),
+                l[1].to_string().parse().unwrap(),
+            ),
+            None => (n.to_string().parse().unwrap(), 1.0),
+        })
+        .collect()
+}
+
+#[test]
+fn an_invented_tune_says_its_idea_twice_climbs_and_comes_home() {
+    for number in 0..300u64 {
+        let mut k = 0;
+        let mut dice = || {
+            k += 1;
+            chance::dice(number, k)
+        };
+        let roots = [[1, 3, 6, 7, 1, 6, 3, 5], [1, 1, 6, 6, 4, 4, 5, 5]][number as usize % 2];
+        let tune = sung(&tunes::invent(&roots, &mut dice));
+        let total: f64 = tune.iter().map(|n| n.1).sum();
+        assert_eq!(total, 32.0, "{number}: {tune:?}");
+        let bars = |from: f64, to: f64| -> Vec<(i64, f64)> {
+            let mut at = 0.0;
+            let mut out = Vec::new();
+            for n in &tune {
+                if at >= 4.0 * from && at < 4.0 * to {
+                    out.push(*n);
+                }
+                at += n.1;
+            }
+            out
+        };
+        let (call, again) = (bars(0.0, 2.0), bars(2.0, 4.0));
+        assert_eq!(call.len(), again.len());
+        let by = again[0].0 - call[0].0;
+        assert!(
+            call.iter()
+                .zip(&again)
+                .all(|(a, b)| b.0 == a.0 + by && a.1 == b.1)
+        );
+        let climb = bars(4.0, 6.0);
+        assert!(
+            climb
+                .windows(2)
+                .take(climb.len() - 2)
+                .all(|w| w[1].0 > w[0].0),
+            "{climb:?}"
+        );
+        assert_eq!(tune.last().unwrap().1, 4.0);
+        assert!(
+            tune.iter().all(|n| (-5..=14).contains(&n.0)),
+            "{number}: {tune:?}"
+        );
+    }
+}
+
+#[test]
+fn what_becomes_keeps_its_place() {
+    // The bass is low the first time round and every time after.
+    let up = "(op round (k) here (become '(round ,(+ k 1))) (tune (1 4)))";
+    let s = write(4, up, "(lead (loop (low (low (round 1)))))").unwrap();
+    let pitches: Vec<f32> = notes(&s).iter().map(|n| n.1).collect();
+    assert_eq!(pitches, [38.0; 4]);
+}
+
+/// A page's sections: bars, kind, and the lines that play.
+fn shape(page: &str) -> Vec<(String, Vec<String>)> {
+    let trees = read("page", page).unwrap();
+    let song = trees.iter().find(|n| n.head() == Some("song")).unwrap();
+    (song.list().unwrap().iter())
+        .filter(|n| n.head() == Some("section"))
+        .map(|n| {
+            let l = n.list().unwrap();
+            let who = l[4..].iter().map(|x| match x.head() {
+                Some("at") => x.list().unwrap()[2].head().unwrap_or("").to_owned(),
+                h => h.unwrap_or("").to_owned(),
+            });
+            let mut who: Vec<String> = who
+                .filter(|w| !matches!(&**w, "breath" | "silence"))
+                .collect();
+            who.sort();
+            (l[1].to_string(), who)
+        })
+        .collect()
+}
+
+#[test]
+fn a_form_is_unfolded_and_never_dealt_twice() {
+    for genre in GENRES {
+        let mut shapes = Vec::new();
+        for n in 0..40 {
+            let s = shape(&piece(genre, n).unwrap().page);
+            assert!((5..=30).contains(&s.len()), "{genre} {n}: {}", s.len());
+            // Every switch changes the band, or there was none.
+            for w in s.windows(2) {
+                assert_ne!(w[0].1, w[1].1, "{genre} {n}");
+            }
+            // The Fibonacci word: never two short ones running.
+            let short: Vec<bool> = s.iter().map(|x| x.0 == "4").collect();
+            assert!(!short.windows(2).any(|w| w[0] && w[1]), "{genre} {n}");
+            shapes.push(s);
+        }
+        let all = shapes.len();
+        shapes.sort();
+        shapes.dedup();
+        assert_eq!(shapes.len(), all, "{genre}");
+    }
+}
+
+#[test]
+fn a_band_is_not_the_last_one_and_rarely_sings() {
+    const VOICES: [&str; 8] = [
+        "dark-choir",
+        "choir",
+        "choir-pads",
+        "monks",
+        "chant",
+        "witch-voice",
+        "howl",
+        "diva",
+    ];
+    for genre in GENRES {
+        let band = |n: u64| -> Vec<String> {
+            let page = piece(genre, n).unwrap().page;
+            let trees = read("page", &page).unwrap();
+            let song = trees.iter().find(|x| x.head() == Some("song")).unwrap();
+            let players = song
+                .list()
+                .unwrap()
+                .iter()
+                .find(|x| x.head() == Some("players"))
+                .unwrap();
+            // (Name, instrument and tuning.)
+            let who = players.list().unwrap()[1..].iter();
+            who.map(|p| {
+                p.list().unwrap()[..]
+                    .iter()
+                    .map(|x| x.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect()
+        };
+        let bands: Vec<Vec<String>> = (0..40).map(band).collect();
+        for w in bands.windows(2) {
+            let same = w[0].iter().filter(|p| w[1].contains(p)).count();
+            assert!(same * 2 <= w[0].len(), "{genre}: {:?} {:?}", w[0], w[1]);
+        }
+        let sings = |b: &Vec<String>| {
+            b.iter()
+                .any(|p| VOICES.iter().any(|v| p.split(' ').nth(1) == Some(v)))
+        };
+        let sung = bands.iter().filter(|b| sings(b)).count();
+        assert!(sung <= 12, "{genre}: {sung} of 40 sing");
+    }
+}
+
+#[test]
+fn nothing_much_is_left_unplayed() {
+    for genre in GENRES {
+        for n in 0..12 {
+            let page = piece(genre, n).unwrap().page;
+            let (_, said) = score("page", &page, books::shelf).unwrap();
+            for s in said.iter().filter(|s| s.contains("could not play")) {
+                let numbers: Vec<usize> = s.split(' ').filter_map(|w| w.parse().ok()).collect();
+                assert!(numbers[0] * 12 <= numbers[1], "{genre} {n}: {s}");
+            }
+        }
+    }
+}
+
+#[test]
+fn bells_and_cells_and_the_series_keep_their_laws() {
+    // The hunt: fourteen rows of eight bells, the first fixed, none twice.
+    let rows = chance::changes(0, 14);
+    let mut all: Vec<&str> = rows.split('|').collect();
+    assert!(all.iter().all(|r| {
+        let mut l: Vec<char> = r.chars().collect();
+        l.sort_unstable();
+        r.starts_with("ab") && l == ('a'..='p').collect::<Vec<_>>()
+    }));
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!(all.len(), 14);
+    // Every second of the infinity series is all of it upside down.
+    for n in 0..500 {
+        assert_eq!(chance::infinity(2 * n), -chance::infinity(n));
+        assert_eq!(chance::infinity(2 * n + 1), chance::infinity(n) + 1);
+    }
+    // Rule 90 from one cell: each row is what its neighbours were not both.
+    let rows = chance::cells(90, 16, 6, 1 << 8);
+    let rows: Vec<Vec<bool>> = rows
+        .split('|')
+        .map(|r| r.chars().map(|c| c != '-').collect())
+        .collect();
+    for w in rows.windows(2) {
+        for i in 0..16 {
+            assert_eq!(w[1][i], w[0][(i + 15) % 16] != w[0][(i + 1) % 16]);
+        }
     }
 }

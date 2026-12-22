@@ -1,0 +1,49 @@
+; What the books share: how a band is put together, so that no two are.
+; ---- Drums: a kit of their own, a room of their own ----
+(op some-skins () here
+  '(skins ,(between -5 3) ,(between -4 5) ,(between -5 3) ,(between -3 2)))
+(op some-mics () here
+  '(mics ,(between -20 -6) ,(pick 0.25 0.4 0.6 0.9 1.4) ,(pick 6000 8000 10000 12500 15000) ,(pick 0.1 0.25 0.4 0.6 0.8)))
+; Someone at a kit, recorded at a speed of their own and played up to ours.
+(op a-drummer ('name bpm) here
+  '(,name ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -26 -12))
+    (tape ,(floor (/ bpm (pick 1 1.07 1.15 1.24 1.33))) ,(pick 0.05 0.2 0.35 0.5 0.7))))
+; A machine, tuned.
+(op a-machine ('name) here
+  '(,name ,(pick 'tr808 'tr909) (level 6) ,(some-skins) (room ,(between -28 -16))))
+; Two or four bars nobody wrote: kicks spread as evenly as an odd number can
+; be, the backbeat, and an automaton's ghosts between.
+(op a-groove () here
+  '(grid
+    (kick ,(euclid (pick 5 7 9 11) 32 0))
+    (snare ,(pick "----X-------X---" "----X-------X---|----X-----X-----" "----X--x----X---|----X-------X-x-" "--------X-------|----X-------X---" "----X-----x-X---|--x-X-------X---"))
+    (ghost ,(cells (pick 18 26 90 146) 16 4 (between 1 4000)))
+    (,(pick 'ride 'hats 'hats) ,(pick "x-x-x-x-x-x-x-x-" "X-xox-xoX-xox-xo" "x--x--x--x--x-x-" "X---x---X---x---" "x-xxx-xxx-xxx-xx"))))
+(op a-stomp () here
+  '(grid
+    (kick ,(euclid (pick 4 5 6 7) 16 0))
+    (snare ,(pick "--------X-------" "----X-------X---" "--------X-------|--------X---x-x-"))
+    (,(pick 'china 'ride 'open 'crash) ,(pick "X---x---X---x---" "--x---x---x---x-" "X-------x-------"))
+    (,(pick 'tom3 'tom2) ,(pick "--------------x-" "----------x---x-|--------------xx" "-----x-----x----"))))
+; ---- Everyone else, one from each chair ----
+(op a-lead () here
+  (pick 'cello 'viola 'violin 'lead-guitar 'clarinet 'horn 'picked-lead 'trombone 'epiano 'oboe 'double-bass 'trumpet))
+(op another () here
+  (pick 'violin 'cello 'trumpet 'viola 'clean 'horn 'flute 'cello 'tonewheels 'viola 'clarinet))
+(op a-bed () here
+  (pick 'viola 'dark-pads 'pipe-pad 'cello 'tonewheels 'horn 'darkpad 'trombone 'pad 'dark-choir 'violin))
+(op some-keys () here
+  (pick 'grand 'epiano 'clean-keys 'clean 'pipes 'grand 'tonewheels 'guitar))
+; ---- Harmony ----
+(op a-way () here
+  (pick '(chords (1 1) (3 1) (6 1) (7 1) (1 1) (6 1) (3 1) (5 1))
+        '(chords (1 2) (6 2) (4 2) (5 2))
+        '(chords (1 2) (2 1) (7 1) (1 2) (4 1) (2 1))
+        '(chords (6 1) (7 1) (1 2) (6 1) (7 1) (3 1) (1 1))
+        '(chords (1 3) (6 1) (4 3) (7 1))
+        '(chords (1 1) (5 1) (6 1) (3 1) (4 1) (1 1) (4 1) (5 1))
+        '(chords (1 4) (2 2) (7 2))
+        '(chords (4 2) (1 2) (6 1) (7 1) (1 2))))
+; The ways a tune can be said, and the ways of the low end.
+(op a-world () here
+  '(world (varied ,(pick 0.5 0.65 0.8 0.95)) (loose ,(pick 0.2 0.35 0.5 0.7)) (moving ,(pick 0.2 0.4 0.6))))
