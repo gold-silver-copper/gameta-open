@@ -243,6 +243,16 @@ pub fn unfold(
                 let else_ = 1 + (place * (ways - 1) as f64) as usize % (ways - 1);
                 way = if way == 0 { else_ } else { 0 };
             }
+            // (Who is left with the room to themselves, or nearly, does not
+            // fall silent in it.)
+            let few = plays.iter().filter(|p| **p).count() <= 2;
+            let rests = |w: usize| v.ways.get(w).is_some_and(|w| w.contains("(rest "));
+            if few && rests(way) {
+                way = (1..ways)
+                    .map(|d| (way + d) % ways)
+                    .find(|w| !rests(*w))
+                    .unwrap_or(way);
+            }
             // (What a peak was to hear and did not, the next one does.)
             if role == "full" && is_tune(&v.name) {
                 owed = way != 0 && (plainly || owed);

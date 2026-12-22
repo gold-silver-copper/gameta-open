@@ -2659,3 +2659,28 @@ fn songs_written_by_hand_are_judged_as_any_other() {
         }
     }
 }
+
+#[test]
+fn a_rise_lands_and_nobody_leaves_the_room_empty() {
+    for genre in GENRES {
+        for n in 0..60 {
+            for (role, lines) in sections(genre, n) {
+                let sound: Vec<_> = (lines.iter())
+                    .filter(|l| {
+                        !l.starts_with("(over")
+                            && !l.starts_with("(out")
+                            && !l.starts_with("(breath")
+                    })
+                    .collect();
+                if sound.len() <= 2 {
+                    let rests = sound.iter().all(|l| l.contains("(rest "));
+                    assert!(sound.is_empty() || !rests, "{genre} {n} {role}: {sound:?}");
+                }
+                for l in lines.iter().filter(|l| l.contains("(rise ")) {
+                    let whole = (1..=8).any(|k| l.contains(&format!("(last {k} (rise {k}))")));
+                    assert!(whole, "{genre} {n}: {l}");
+                }
+            }
+        }
+    }
+}
