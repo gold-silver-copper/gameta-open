@@ -36,6 +36,8 @@ pub fn orbit(seed: u64, r: f64, k: u32) -> f64 {
 pub fn euclid(k: i64, n: i64, turn: i64) -> String {
     let n = n.clamp(1, 64);
     let k = k.clamp(0, n);
+    // (A whole turn is none: only what is left of one can be multiplied.)
+    let turn = turn.rem_euclid(n);
     (0..n)
         .map(|i| {
             if (k * (i + turn)).rem_euclid(n) < k {
