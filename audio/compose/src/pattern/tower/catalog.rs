@@ -4,8 +4,8 @@
 //! counterpoint, modulation, and production lenses — is pure data.
 use super::genre::{
     BandSpec, Counterpoint, Feel, Figure::*, FillStyle, FormSpec, GenreSpec, HarmonySpec, Idiom,
-    Modulation, Palette, PartSpec, ProductionLens, Pulse, RhythmSpec, SectionSpec, Shape::*,
-    Sound::*, VoiceSpec,
+    Modulation, Palette, PartSpec, Pocket, ProductionLens, Pulse, RhythmSpec, SectionSpec,
+    Shape::*, Sound::*, VoiceSpec,
 };
 use super::tape::{ChopSpec, breakcore_chopped};
 use super::{
@@ -132,12 +132,7 @@ const SUBS: Palette = Palette {
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
     chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
-    lead: &[
-        SawLead,
-        Tone(band::SAW_LEAD),
-        Pluck,
-        Tone(band::SQUARE_LEAD),
-    ],
+    lead: &[SawLead, Acid, Pluck, Tone(band::SQUARE_LEAD)],
     pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
     colour: &[
         Bars(&struck::VIBES),
@@ -279,6 +274,53 @@ const TRAP_GROOVE_BOUNCE: &[Pulse] = &[
     lane(Cowbell, 0x0400, 0x0040, 0.38),
 ];
 
+const TRAP_GROOVE_SLOW: &[Pulse] = &[
+    lane(Kick, 0x0001, 0x0101, 1.0),
+    lane(Clap, 0x0100, 0x0100, 0.84),
+    lane(Hat, 0x5555, 0x4555, 0.5),
+];
+
+pub(super) const ATLANTA: Pocket = Pocket {
+    tempo: (134.0, 148.0),
+    swing: (0.0, 0.0),
+    groove: TRAP_GROOVE_ATL,
+    strikes: [0x1441, 0x3041],
+    drums: &[Kit(kit::TR808)],
+    bass: &[Tone(band::EIGHT_SPINZ)],
+};
+pub(super) const DRILL: Pocket = Pocket {
+    tempo: (138.0, 146.0),
+    swing: (0.0, 0.0),
+    groove: TRAP_GROOVE_DRILL,
+    strikes: [0x0821, 0x2881],
+    drums: &[Kit(kit::TR909)],
+    bass: &[Tone(band::EIGHT_GLIDE)],
+};
+pub(super) const MEMPHIS: Pocket = Pocket {
+    tempo: (122.0, 134.0),
+    swing: (0.3, 0.35),
+    groove: TRAP_GROOVE_DARK,
+    strikes: [0x0909, 0x4909],
+    drums: &[Kit(kit::TR808)],
+    bass: &[Tone(band::EIGHT_ZAY)],
+};
+pub(super) const RAGE: Pocket = Pocket {
+    tempo: (144.0, 158.0),
+    swing: (0.0, 0.0),
+    groove: TRAP_GROOVE_BOUNCE,
+    strikes: [0x2341, 0x4949],
+    drums: &[Kit(kit::TR909)],
+    bass: &[Tone(band::EIGHT_BLOWN)],
+};
+pub(super) const HOUSTON: Pocket = Pocket {
+    tempo: (108.0, 120.0),
+    swing: (0.1, 0.2),
+    groove: TRAP_GROOVE_SLOW,
+    strikes: [0x0001, 0x0101],
+    drums: &[Kit(kit::TR808)],
+    bass: &[Tone(band::EIGHT_SCREW)],
+};
+
 pub const TRAP: GenreSpec = GenreSpec {
     name: "trap",
     form: FormSpec {
@@ -351,6 +393,7 @@ pub const TRAP: GenreSpec = GenreSpec {
             ..KEYS
         },
         lead: PartSpec {
+            figure: Hook(crate::pattern::time::Q::ratio::<4, 5>()),
             density: 0.72,
             joined: 0.55,
             ..THEME
@@ -369,6 +412,8 @@ pub const TRAP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        pockets: &[ATLANTA, DRILL, MEMPHIS, RAGE, HOUSTON],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 3.6,
         palette: Palette {
@@ -399,34 +444,32 @@ pub const TRAP: GenreSpec = GenreSpec {
 const DUB_SEC_DUAL: &[SectionSpec] = &[
     section("intro", Open, 8, 0.35, AIR_KEYS.with(Drums)),
     section("build", Lift, 8, 0.82, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE),
     section("drop", Hard, 24, 0.94, FULL),
     section("breakdown", Quiet, 12, 0.43, AIR_KEYS),
     section("build", Lift, 8, 0.86, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE),
     section("drop", Hard, 24, 1.0, FULL),
     section("outro", Close, 8, 0.37, AIR),
 ];
 const DUB_SEC_HEAVY: &[SectionSpec] = &[
     section("intro", Open, 6, 0.36, AIR_KEYS),
     section("build", Lift, 6, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE),
     section("drop", Hard, 16, 0.95, FULL),
     section("switch", Hard, 12, 0.98, FULL),
     section("breakdown", Quiet, 8, 0.40, AIR_KEYS),
     section("build", Lift, 6, 0.88, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 1.0, FULL),
     section("outro", Close, 6, 0.35, AIR),
 ];
 const DUB_SEC_DEEP: &[SectionSpec] = &[
     section("intro", Open, 8, 0.32, AIR_KEYS.with(Drums)),
     section("build", Lift, 4, 0.78, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 0.90, FULL),
     section("breakdown", Quiet, 10, 0.38, AIR_KEYS),
     section("build", Lift, 4, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE),
     section("drop", Hard, 20, 0.98, FULL),
     section("outro", Close, 8, 0.34, AIR),
 ];
@@ -504,21 +547,13 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         roll: 0.08,
         roll_rate: 8,
         fill: 0.55,
-        density: &[
-            (Open, 0.35),
-            (Quiet, 0.42),
-            (Lift, 0.7),
-            (Hard, 0.76),
-            (Close, 0.45),
-        ],
+        density: SPACE,
     },
     voices: VoiceSpec {
         bass: PartSpec {
             masks: [0x1101, 0x1011],
             range: (24, 47),
-            density: 0.78,
-            short: 0.2,
-            joined: 0.35,
+            joined: 0.72,
             glide: 0.12,
             octave: 0.16,
             ..ROOT
@@ -534,14 +569,10 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
             ..ROOT
         },
         lead: PartSpec {
-            density: 0.94,
-            accent: 0.85,
+            density: 0.55,
             ..THEME
         },
-        pad: PartSpec {
-            density: 0.65,
-            ..HELD
-        },
+        pad: HELD,
         colour: PartSpec {
             density: 0.42,
             ..SPARK
@@ -554,8 +585,10 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
-        loudness_lu: 1.25,
+        loudness_lu: 0.0,
         palette: SUBS,
         players: electronic,
         decay: 3.0,
@@ -708,11 +741,26 @@ pub const THALL: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
-        low_pair: Some(synth::fx::desk::DriveBus {
-            drive: 0.7,
-            crossover: 600.0,
+        pockets: &[],
+        lead_echo_db: None,
+        low_pair: Some(super::genre::LowPair {
+            amp: synth::fx::desk::DriveBus {
+                drive: 0.7,
+                crossover: 600.0,
+            },
+            strip: Track {
+                level: -4.0,
+                room: Some(-16.0),
+                ..Track::LOW
+            },
+            rhythm_db: 0.0,
+            bass_db: 1.9,
+            upstroke: 0.7,
+            gate: 0xc4c0_c4c0,
+            threshold_db: (-96.0, 6.0),
+            min_energy: 1.0,
         }),
-        loudness_lu: -1.0,
+        loudness_lu: -3.1,
         palette: Palette {
             bass: &[Guitar(&guitar::BASSGTR)],
             ..HEAVY
@@ -1009,6 +1057,8 @@ pub const DUNGEON_SYNTH: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: Palette {
@@ -1194,6 +1244,8 @@ pub const BLACK_METAL: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: Palette {
@@ -1359,6 +1411,8 @@ pub const BAROQUE: GenreSpec = GenreSpec {
         riser: false,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: COURT_PALETTE,
@@ -1541,6 +1595,8 @@ pub const BREAKCORE: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
+        pockets: &[],
+        lead_echo_db: None,
         low_pair: None,
         loudness_lu: 0.0,
         palette: CUT_UP,

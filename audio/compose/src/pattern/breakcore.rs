@@ -12,7 +12,7 @@
 //! ends a beat early, a phrase two beats early. Over it the song's editor
 //! makes moves (stutter, roll, reverse, tape stop, gate, cut) with a hand
 //! of their own: some leaned on, two all but never made; how many a bar by
-//! the section's heat, the density and the mayhem. Every move is published
+//! the section's heat. Every move is published
 //! on a lane, and the band answers it: the gabber kick, on the bar's bass
 //! note, stops with a stop or a cut, runs a barrage climbing the mode under
 //! a roll and hits the downbeat after; the sub stops with a cut, dives an
@@ -1872,19 +1872,17 @@ impl Cells {
 struct Editor<'a> {
     t: &'a Draw,
     hand: &'a [(Kind, u32)],
-    mayhem: f64,
-    density: f64,
     bounds: Bounds,
 }
 
 impl Editor<'_> {
     /// The moves of bar `i` of a section of `heat` (bar `bar` of the
-    /// song): how many by the heat, the density and the mayhem; each of a
+    /// song): how many by the heat; each of a
     /// kind the hand draws (none twice), placed by where the bar is in its
     /// sentence; none where the bar before made the same at the same place.
     fn bar(&self, heat: f64, i: i64, bar: i64, before: &[Mv]) -> Result<Vec<Mv>, Refused> {
         let t = self.t;
-        let budget = (0.4 + 3.2 * heat) * (0.35 + 1.1 * self.density) * (0.6 + 0.8 * self.mayhem);
+        let budget = (0.4 + 3.2 * heat) * 0.9;
         let least = usize::from(heat >= 0.85);
         let n = ((budget + t.unit(D::Count, bar) - 0.5).round().max(0.0) as usize).clamp(least, 5);
         let mut weights: Vec<(Kind, u32)> = self.hand.to_vec();
@@ -1916,7 +1914,7 @@ impl Editor<'_> {
 
     /// One move of `kind` in steps `lo..hi` of a bar (at the latest place
     /// that ends by the bar line, for a fill): a length that suits the
-    /// kind, a place that suits the length, its numbers by the mayhem.
+    /// kind and a place that suits the length.
     fn draw(
         &self,
         kind: Kind,
@@ -1925,11 +1923,11 @@ impl Editor<'_> {
         before: &[Mv],
         at: i64,
     ) -> Result<Option<Mv>, Refused> {
-        let (t, m) = (self.t, self.mayhem);
+        let t = self.t;
         let lens: &[(u32, f64)] = match kind {
-            Kind::Stutter => &[(1, 2.0), (2, 3.0), (3, 2.0), (4, 2.0), (6, m), (8, m)],
+            Kind::Stutter => &[(1, 2.0), (2, 3.0), (3, 2.0), (4, 2.0), (6, 0.5), (8, 0.5)],
             Kind::Roll => &[(2, 1.0), (3, 1.0), (4, 3.0), (6, 1.5), (8, 2.0)],
-            Kind::Threes => &[(6, 1.0), (8, 3.0), (12, 1.0), (16, m)],
+            Kind::Threes => &[(6, 1.0), (8, 3.0), (12, 1.0), (16, 0.5)],
             Kind::Loop => &[(6, 2.0), (8, 3.0), (10, 1.0)],
             Kind::Reverse => &[(2, 2.0), (3, 1.0), (4, 2.0)],
             Kind::Staircase => &[(6, 1.0), (8, 3.0)],
@@ -1992,8 +1990,8 @@ impl Editor<'_> {
             Kind::Stutter => {
                 // (Strokes a beat; six only where they come out whole.)
                 let divs: &[(u32, f64)] = match len {
-                    1 => &[(8, 3.0), (16, 1.0 + m), (12, 1.0)],
-                    2 => &[(8, 3.0), (16, 1.0 + m), (12, 1.0), (6, 1.0)],
+                    1 => &[(8, 3.0), (16, 1.5), (12, 1.0)],
+                    2 => &[(8, 3.0), (16, 1.5), (12, 1.0), (6, 1.0)],
                     4 | 6 | 8 => &[(8, 3.0), (6, 1.0), (12, 1.0)],
                     _ => &[(8, 3.0), (12, 1.0)],
                 };
@@ -2016,9 +2014,9 @@ impl Editor<'_> {
                     2 | 3 => &[((16, 16), 2.0), ((12, 12), 1.0), ((8, 16), 1.0)],
                     _ => &[
                         ((8, 16), 3.0),
-                        ((8, 32), 1.0 + m),
+                        ((8, 32), 1.5),
                         ((6, 12), 1.0),
-                        ((16, 32), m),
+                        ((16, 32), 0.5),
                     ],
                 };
                 let keyed: Vec<(usize, u32)> = (0..rates.len())
@@ -2088,7 +2086,7 @@ impl Editor<'_> {
             Kind::Crush => What::Crush {
                 bits: pick(
                     D::Mask,
-                    &[(4.0, 1.0 + m), (5.0, 1.0), (6.0, 1.5), (8.0, 1.0)],
+                    &[(4.0, 1.5), (5.0, 1.0), (6.0, 1.5), (8.0, 1.0)],
                 )? as f32,
                 hold: pick(
                     D::Power,
@@ -2098,7 +2096,7 @@ impl Editor<'_> {
                         (4.0, 1.5),
                         (6.0, 1.0),
                         (8.0, 1.0),
-                        (12.0, m),
+                        (12.0, 0.5),
                     ],
                 )? as f32,
             },
@@ -4159,6 +4157,12 @@ impl Parts {
     }
 }
 
+pub(super) fn world_at(seed: u64) -> Result<World, Refused> {
+    Draw(seed)
+        .pick(D::World, 0, &World::ALL.map(|w| (w, 1)))
+        .copied()
+}
+
 /// The song: the contrast's harmony and theme recorded; the breaks
 /// performed and taped, the chops cut from them, the moves made on them and
 /// published; the form; the hook cut from the theme; and the kick, the sub,
@@ -4168,7 +4172,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
     let t = &Draw(seed);
     let world = match world {
         Some(w) => w,
-        None => *t.pick(D::World, 0, &World::ALL.map(|w| (w, 1)))?,
+        None => world_at(seed)?,
     };
     let spec = world.spec();
     let treatment = &spec.play;
@@ -4308,8 +4312,6 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
     let editor = Editor {
         t,
         hand: &hand,
-        mayhem: 0.5,
-        density: 0.5,
         bounds: Bounds::at(f64::from(p.bpm)),
     };
 
@@ -6620,8 +6622,6 @@ mod tests {
             let editor = Editor {
                 t: &t,
                 hand: &hand,
-                mayhem: 0.5,
-                density: 0.5,
                 bounds: Bounds::at(180.0),
             };
             let mut cells = Cells::draw(&t, &editor).unwrap();

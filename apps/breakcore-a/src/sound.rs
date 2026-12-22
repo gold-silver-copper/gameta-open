@@ -39,6 +39,8 @@ pub struct Stats {
     /// The engine frame of the last frame the device was given that was
     /// the engine's (pause padding is not): what has been played.
     pub heard: AtomicU64,
+    /// The estimated number of frames queued by the device after its callback.
+    pub output_lag: AtomicU64,
     pub callbacks: AtomicU64,
     /// Callbacks that found the ring short: the device was given silence.
     pub underruns: AtomicU64,
@@ -109,6 +111,7 @@ impl Stats {
         Arc::new(Stats {
             frames: AtomicU64::new(0),
             heard: AtomicU64::new(0),
+            output_lag: AtomicU64::new(0),
             callbacks: AtomicU64::new(0),
             underruns: AtomicU64::new(0),
             gaps: AtomicU64::new(0),
@@ -146,6 +149,11 @@ impl Stats {
     /// (less the device's latency, which the window takes off).
     pub fn heard(&self) -> u64 {
         self.heard.load(Ordering::Acquire)
+    }
+
+    pub fn audible(&self) -> u64 {
+        self.heard()
+            .saturating_sub(self.output_lag.load(Ordering::Relaxed))
     }
 
     pub fn load(&self) -> f32 {

@@ -561,7 +561,11 @@ mod tests {
         let thall_arr = crate::pattern::thall::thall(1).unwrap().lift().unwrap();
         verify_breakcore_cross("breakcore thall", &thall_arr, 11);
 
-        let trap_arr = crate::pattern::trap::trap(1).unwrap().lift().unwrap();
+        let trap_arr = crate::pattern::tower::catalog::TRAP
+            .score(301)
+            .unwrap()
+            .lift()
+            .unwrap();
         verify_breakcore_cross("breakcore trap", &trap_arr, 23);
     }
 }

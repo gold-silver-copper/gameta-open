@@ -20,6 +20,11 @@ pub struct StyleLens {
     pub name: &'static str,
     pub tempo: Option<(f32, f32)>,
     pub tempo_scale: f32,
+    pub pocket: Option<&'static super::genre::Pocket>,
+    pub hook_gate: Option<Q>,
+    pub lead_range: Option<(u8, u8)>,
+    pub echo_db: Option<f32>,
+    pub room_secs: Option<f32>,
     pub archetypes: Option<&'static [&'static [SectionSpec]]>,
     pub scales: Option<&'static [super::Scale]>,
     pub progressions: Option<&'static [&'static [i32]]>,
@@ -48,6 +53,11 @@ impl StyleLens {
         name: "default",
         tempo: None,
         tempo_scale: 1.0,
+        pocket: None,
+        hook_gate: None,
+        lead_range: None,
+        echo_db: None,
+        room_secs: None,
         archetypes: None,
         scales: None,
         progressions: None,
@@ -184,6 +194,22 @@ impl GenreSpec {
         if let Some(vc) = lens.voice_cycles {
             out.voices.riff_cycles = vc;
         }
+        if let Some(pocket) = lens.pocket {
+            out.band.pockets = std::slice::from_ref(pocket);
+        }
+        if let Some(gate) = lens.hook_gate {
+            out.voices.lead.figure = super::genre::Figure::Hook(gate);
+        }
+        if let Some(range) = lens.lead_range {
+            out.voices.lead.range = range;
+        }
+        if let Some(echo) = lens.echo_db {
+            out.band.lead_echo_db = Some(echo);
+        }
+        if let Some(room) = lens.room_secs {
+            out.band.decay = room;
+            out.band.decay_range = (0.9 * room, 1.1 * room);
+        }
         if let Some(pal) = lens.palette {
             out.band.palette = pal;
         }
@@ -212,12 +238,7 @@ impl GenreSpec {
     }
 
     /// Combines two traditions orthogonally according to `mode`.
-    pub fn hybrid(
-        primary: &GenreSpec,
-        secondary: &GenreSpec,
-        mode: HybridMode,
-        seed: u64,
-    ) -> GenreSpec {
+    pub fn hybrid(primary: &GenreSpec, secondary: &GenreSpec, mode: HybridMode, seed: u64) -> GenreSpec {
         match mode {
             HybridMode::None => *primary,
             HybridMode::HarmonyAndVoices => GenreSpec {
@@ -345,13 +366,7 @@ impl ProductionLens {
             .filter(|s| s.role == Role::Hard)
             .count();
 
-        for (i, s) in plan.sections.iter().enumerate() {
-            let throwing = s.throw();
-            let to_throw = s.role == Role::Lift
-                && plan
-                    .sections
-                    .get(i + 1)
-                    .is_some_and(super::PlannedSection::throw);
+        for s in &plan.sections {
             let t0 = s.span.from();
             let t1 = s.span.to();
             let is_hard = s.role == Role::Hard;
@@ -362,8 +377,6 @@ impl ProductionLens {
             let (rm_db, dec_mul, ec_db, lvl_db) = match s.role {
                 Role::Open => (quiet_room, 1.15, echo_lift - 2.0, -2.0),
                 Role::Quiet => (quiet_room + 1.2, 1.32, echo_lift + 1.5, -2.4),
-                Role::Gap if throwing => (-24.0, 0.35, 0.0, -11.0),
-                Role::Lift if to_throw => (quiet_room, 1.10, echo_lift, -12.0),
                 Role::Gap => (quiet_room + 2.0, 1.40, echo_lift + 3.0, -3.5),
                 Role::Lift => (quiet_room * 0.5, 1.10, echo_lift + 2.0, -1.0),
                 Role::Hard if climax => (hard_room + 0.8, 1.05, echo_lift - 2.5, 0.8),
@@ -383,18 +396,7 @@ impl ProductionLens {
             }
             if fill_level {
                 let _ = desk.level.reach(t0, lvl_db, edge);
-                if throwing {
-                    // Let one dotted eighth through, then shut even the returns.
-                    let _ = desk
-                        .level
-                        .reach(t0.plus(Q::ratio::<1, 3>()).unwrap_or(t1), -6.0, edge);
-                    let _ =
-                        desk.level
-                            .reach(t0.plus(Q::ratio::<1, 2>()).unwrap_or(t1), -96.0, edge);
-                    let _ =
-                        desk.level
-                            .reach(t1.minus(Q::ratio::<1, 128>()).unwrap_or(t1), -96.0, edge);
-                } else if s.role == Role::Lift && !to_throw {
+                if s.role == Role::Lift {
                     let _ = desk.level.reach(t1, 0.0, edge);
                 }
             }

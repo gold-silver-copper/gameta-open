@@ -222,20 +222,8 @@ impl Player for GuitarPlayer {
         // A rigged part has no hammer flag. Record that concession, and
         // keep the hand moving on connected strokes instead of restarting
         // every one with a heavy downstroke. Bends have their own curve.
-        let mut follow = None;
         for (n, ask) in play(&self.guitar, music, true, false, &mut report)? {
-            let mut vel = n.v.vel;
-            let touch = if ask.short && matches!(self.role, Role::Bass | Role::Chords) {
-                let up = follow == Some(n.at);
-                follow = Some(n.at.plus(Q::sixteenths(1))?);
-                if up {
-                    vel = Vel::pct::<70>();
-                    dsp::Touch::Up
-                } else {
-                    vel = Vel::pct::<97>();
-                    dsp::Touch::Picked
-                }
-            } else if ask.short {
+            let touch = if ask.short {
                 dsp::Touch::Muted
             } else if ask.accent {
                 dsp::Touch::Picked
@@ -249,7 +237,7 @@ impl Player for GuitarPlayer {
                 len: n.len,
                 v: Fretted {
                     pitch: integer(n.v.hit.pitch)?,
-                    vel,
+                    vel: n.v.vel,
                     touch,
                     glide: n.v.glide,
                 },
@@ -333,123 +321,6 @@ impl Player for PadPlayer {
     }
 }
 
-#[derive(Default)]
-struct Vowels {
-    periods: Vec<(Q, Q)>,
-    depth: Curve,
-    fold: Curve,
-    throat: Curve,
-    drive: Curve,
-}
-
-impl Vowels {
-    // The mouth never restarts mid-cycle. Every period divides a beat,
-    // including the triplet. Split beats fall back to the subdivision
-    // shared by the attacks, so a pickup also finds the mouth closed.
-    fn phrase<H>(&mut self, plan: &Plan, hits: &Attacks<H>) -> Result<(), Refused> {
-        let beat = Q::ratio::<1, 4>();
-        let mut next = 0;
-        for (pass, section) in super::compose::occurrences(plan) {
-            let beats = section.span.len()?.times(4)?.floor();
-            let mut minimum = 4;
-            let mut syncopation = seed::Rng::stream(
-                plan.bpm.get().to_bits(),
-                seed::from_text("vowels"),
-                pass as u64,
-            );
-            for i in 0..beats {
-                let at = section.span.from().plus(beat.times(i)?)?;
-                let end = at.plus(beat)?;
-                let answer = (i / 4 + pass as i64) % 2 == 1;
-                let lift = section.role == SectionRole::Lift;
-                let heat = section.energy
-                    * if lift {
-                        0.35 + 0.65 * i as f32 / beats as f32
-                    } else {
-                        1.0
-                    };
-                let mut rate: i64 = match section.role {
-                    SectionRole::Lift if i >= beats - 2 => 16,
-                    SectionRole::Lift if i * 4 >= beats * 3 => 12,
-                    SectionRole::Lift if i * 2 >= beats => 8,
-                    SectionRole::Hard => match (answer, i % 4) {
-                        (false, 0) | (true, 2) => 4,
-                        (false, 1) => {
-                            if syncopation.chance(0.5) {
-                                4
-                            } else {
-                                8
-                            }
-                        }
-                        (false, 3) | (true, 1) => 12,
-                        (true, 3) => 16,
-                        _ => {
-                            if syncopation.chance(0.5) {
-                                8
-                            } else {
-                                16
-                            }
-                        }
-                    },
-                    _ => 4,
-                };
-                if lift {
-                    rate = rate.max(minimum);
-                }
-                let mut bite = 0.0;
-                while let Some((note, intent)) = hits.get(next) {
-                    if note.at >= end {
-                        break;
-                    }
-                    if intent.accent {
-                        bite = 1.0;
-                    }
-                    if note.at > at {
-                        rate = if note.at.minus(at)? == Q::ratio::<1, 8>() && rate <= 8 {
-                            8
-                        } else {
-                            16
-                        };
-                    }
-                    next += 1;
-                }
-                if lift {
-                    minimum = rate;
-                }
-                let speed = (rate - 4) as f32 / 12.0;
-                let reply = if answer { 1.0 } else { -1.0 };
-                let edge = Q::ratio::<1, 32>();
-                let period = Q::BAR.over(Q::bars(rate))?;
-                let quicken = self.periods.last().is_some_and(|&(_, last)| period < last);
-                self.periods.push((at, period));
-                let depth = (0.20 + 0.68 * heat + 0.12 * speed).min(1.0);
-                if let Some(&(_, last)) = self.depth.points().last() {
-                    self.depth.to(at, last)?;
-                }
-                // A faster first upswing can bark. Reopen from shut over
-                // the first half-sixteenth instead of snapping into it.
-                if quicken {
-                    self.depth.reach(at, 0.0, Q::ratio::<1, 2048>())?;
-                    self.depth.to(at.plus(edge)?, depth)?;
-                } else {
-                    self.depth.reach(at, depth, edge)?;
-                }
-                for (line, target) in [
-                    (&mut self.fold, 0.14 * heat + 0.08 * speed + 0.05 * reply),
-                    (&mut self.throat, 0.32 * heat - 0.16 * speed + 0.13 * reply),
-                    (&mut self.drive, 4.0 * heat + 1.5 * speed + bite),
-                ] {
-                    if let Some(&(_, last)) = line.points().last() {
-                        line.to(at, last)?;
-                    }
-                    line.reach(at, target, edge)?;
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
 pub struct WobblePlayer {
     pub name: &'static str,
     pub role: Role,
@@ -468,17 +339,6 @@ impl Player for WobblePlayer {
     }
     fn perform(&self, music: &Line, plan: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::new(self.name, self.role);
-        let mut out = out;
-        if let Out::Strip(strip) = &mut out
-            && strip.lowpass.points().is_empty()
-        {
-            // Keep the formants, roll off the fold's upper partials.
-            for s in &plan.sections {
-                strip
-                    .lowpass
-                    .to(s.span.from(), 1500.0 + 4500.0 * s.energy)?;
-            }
-        }
         let hits = play(
             &node::Wobble::new(self.preset),
             music,
@@ -487,11 +347,69 @@ impl Player for WobblePlayer {
             &mut report,
         )?;
         let mut notes = Vec::new();
-        let mut rides = Vowels::default();
-        if !hits.is_empty() {
-            rides.phrase(plan, &hits)?;
-        }
-        for (n, _) in hits {
+        let mut periods = Vec::new();
+        let (mut depth, mut fold, mut throat, mut drive) =
+            (Curve::new(), Curve::new(), Curve::new(), Curve::new());
+        // The first attack owns the question. Replies tighten the pulse,
+        // and the last bar trades triplets against straight sixteenths.
+        let sections: Vec<_> = super::compose::occurrences(plan).collect();
+        for (i, (n, ask)) in hits.iter().enumerate() {
+            let until = hits.get(i + 1).map_or(plan.end, |x| x.0.at);
+            let dense = until.minus(n.at)? <= Q::ratio::<1, 4>();
+            let release = n.at.plus(n.len)?.min(until);
+            for &(pass, s) in &sections {
+                if s.span.to() <= n.at || s.span.from() >= release {
+                    continue;
+                }
+                let mut at = n.at.max(s.span.from());
+                // Also articulate long tones at bar lines, not only on
+                // retrigger. Lift has an actual ramp even on a pedal tone.
+                while at < release.min(s.span.to()) {
+                    let local = at.minus(s.span.from())?;
+                    let bar = local.floor();
+                    let turn = bar % 4 == 3;
+                    let answer = (bar / 4 + pass as i64) % 2 == 1;
+                    let progress = (local.to_f64() / s.span.len()?.to_f64()) as f32;
+                    let lift = s.role == SectionRole::Lift;
+                    let heat = if lift {
+                        s.energy * (0.38 + 0.62 * progress)
+                    } else {
+                        s.energy
+                    };
+                    let tight = turn || (s.role == SectionRole::Hard && pass > 0 && dense);
+                    let rate = if lift {
+                        if progress < 0.35 {
+                            2
+                        } else if progress < 0.6 {
+                            4
+                        } else if progress < 0.8 {
+                            8
+                        } else {
+                            16
+                        }
+                    } else if tight {
+                        if answer || ask.short { 16 } else { 12 }
+                    } else if dense || ask.short {
+                        8
+                    } else if answer || ask.accent || n.len < Q::ratio::<1, 2>() {
+                        4
+                    } else {
+                        2
+                    };
+                    periods.push((at, Q::BAR.over(Q::bars(rate))?));
+                    let colour = if answer { 1.0 } else { -1.0 };
+                    let bite = if ask.accent { 1.0 } else { 0.0 };
+                    let open = if ask.short { 0.48 } else { 1.0 };
+                    depth.to(at, open * (0.24 + 0.68 * heat + 0.08 * bite))?;
+                    fold.to(at, 0.23 * heat + 0.07 * colour + 0.08 * bite)?;
+                    throat.to(
+                        at,
+                        0.28 * heat - 0.16 * colour + if ask.joined { 0.08 } else { 0.0 },
+                    )?;
+                    drive.to(at, 5.0 * heat + 2.0 * bite + if tight { 1.25 } else { 0.0 })?;
+                    at = s.span.from().plus(Q::bars(bar + 1))?;
+                }
+            }
             notes.push(Placed {
                 at: n.at,
                 len: n.len,
@@ -503,17 +421,15 @@ impl Player for WobblePlayer {
                 },
             });
         }
+        let mouth = (!periods.is_empty()).then_some(Mouth { periods, depth });
         Ok((
             Part::Wobble(Wobble {
                 preset: self.preset,
                 notes,
-                mouth: (!rides.periods.is_empty()).then_some(Mouth {
-                    periods: rides.periods,
-                    depth: rides.depth,
-                }),
-                fold: rides.fold,
-                throat: rides.throat,
-                drive: rides.drive,
+                mouth,
+                fold,
+                throat,
+                drive,
                 out,
             }),
             report,
@@ -623,7 +539,7 @@ impl Player for KitPlayer {
             track: strip.track,
             rides: strip.rides.clone(),
         };
-        let mut groups = KitStrips {
+        let groups = KitStrips {
             kick: group(),
             snare: group(),
             hands: group(),
@@ -631,21 +547,6 @@ impl Player for KitPlayer {
             toms: group(),
             cymbals: group(),
         };
-        let mut echo = Curve::new();
-        for s in &plan.sections {
-            if s.throw() {
-                let at = s.span.from();
-                if at > Q::sixteenths(1) {
-                    echo.to(at.minus(Q::sixteenths(1))?, -60.0)?;
-                }
-                echo.to(at, 0.0)?;
-                echo.to(at.plus(Q::sixteenths(4))?, 0.0)?;
-                echo.to(at.plus(Q::sixteenths(5))?, -60.0)?;
-            }
-        }
-        if !echo.points().is_empty() {
-            groups.snare.rides.push((synth::fx::desk::Bus::Echo, echo));
-        }
         Ok((
             Part::Kit(Box::new(Kit {
                 preset: self.preset,

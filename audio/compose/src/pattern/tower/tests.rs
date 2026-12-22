@@ -231,7 +231,12 @@ fn lift_check(name: &str, seed: u64, source: Score, render_band: usize) {
 #[test]
 fn lift_and_perform_cross_band_matrix() {
     lift_check("thall", 1, crate::pattern::thall::thall(1).unwrap(), 1);
-    lift_check("trap", 1, crate::pattern::trap::trap(1).unwrap(), 2);
+    lift_check(
+        "trap",
+        301,
+        crate::pattern::tower::catalog::TRAP.score(301).unwrap(),
+        2,
+    );
     lift_check(
         "dubstep",
         1,
@@ -339,4 +344,44 @@ fn sweeps_keep_both_endpoints_and_direction_or_are_reported() {
         reports[0].missed,
         vec![(0, Reason::NoSeat), (1, Reason::NoSeat)]
     );
+}
+
+#[test]
+fn loudness_changes_the_press_not_the_performance() {
+    for genre in catalog::ALL_GENRES {
+        let mut band = genre.band;
+        let press = |band: genre::BandSpec| band.build_seeded(301).desk.master;
+        band.loudness_lu = 0.0;
+        let reference = press(band);
+        for lift in [-3.0, 3.0] {
+            band.loudness_lu = lift;
+            let master = press(band);
+            assert!((master.makeup_db - reference.makeup_db) * lift > 0.0);
+            assert_eq!(master.ceiling_db, reference.ceiling_db);
+            assert_eq!(master.drive, reference.drive);
+        }
+    }
+}
+
+/// Density can thin the ornaments, never the half-time backbeat. Even a
+/// one-bar drop (also a closing bar) has to establish the pocket.
+#[test]
+fn a_sparse_half_time_drop_keeps_beat_three() {
+    for mut spec in [catalog::TRAP, catalog::DUBSTEP] {
+        spec.rhythm.density = &[(Role::Hard, 0.0)];
+        spec.rhythm.fill = 1.0;
+        let mut p = compose::plan(&spec, 17, Some(45.0)).unwrap();
+        p.sections = plan(&[Role::Hard], 1).unwrap().sections;
+        p.end = Q::BAR;
+        p.chords.truncate(1);
+        let arr = compose::arrange(&spec, &p, 17).unwrap();
+        let Line::Drums(notes) = &arr.tracks[0].music else {
+            panic!("missing drum track")
+        };
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.at == Q::ratio::<1, 2>() && n.v.drum == Drum::Snare)
+        );
+    }
 }

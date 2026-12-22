@@ -73,14 +73,7 @@ const fn lane(drum: Drum, call: u32, answer: u32, velocity: f32) -> Pulse {
     Pulse { drum, masks: [call, answer], velocity }
 }
 
-const SECTIONS_1: &[SectionSpec] = &[
-    sec("intro", Role::Open, 8, 0.35, AIR_DRUMS),
-    sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
-    sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
-    sec("drop", Role::Hard, 24, 1.0, DROP_MASK),
-    sec("outro", Role::Close, 4, 0.35, AIR),
-];
-const SECTIONS_2: &[SectionSpec] = &[
+const SECTIONS: &[SectionSpec] = &[
     sec("intro", Role::Open, 8, 0.35, AIR_DRUMS),
     sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
@@ -91,50 +84,13 @@ const SECTIONS_2: &[SectionSpec] = &[
     sec("drop", Role::Hard, 24, 1.0, DROP_MASK),
     sec("outro", Role::Close, 8, 0.37, AIR),
 ];
-const SECTIONS_3: &[SectionSpec] = &[
-    sec("intro", Role::Open, 8, 0.35, AIR_DRUMS),
-    sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
-    sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
-    sec("drop", Role::Hard, 24, 0.92, DROP_MASK),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
-    sec("build", Role::Lift, 8, 0.86, BUILD_MASK),
-    sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
-    sec("drop", Role::Hard, 24, 0.96, DROP_MASK),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
-    sec("build", Role::Lift, 8, 0.88, BUILD_MASK),
-    sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
-    sec("drop", Role::Hard, 24, 1.0, DROP_MASK),
-    sec("outro", Role::Close, 8, 0.37, AIR),
-];
-const COLOR_1: &[SectionSpec] = &[
-    sec("intro", Role::Open, 8, 0.35, AIR_DRUMS),
-    sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
-    sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
-    sec("drop", Role::Hard, 24, 1.0, DROP_COLOR),
-    sec("outro", Role::Close, 4, 0.35, AIR),
-];
-const COLOR_2: &[SectionSpec] = &[
+const COLOR_SECTIONS: &[SectionSpec] = &[
     sec("intro", Role::Open, 8, 0.35, AIR_DRUMS),
     sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 0.94, DROP_COLOR),
     sec("breakdown", Role::Quiet, 12, 0.43, AIR),
     sec("build", Role::Lift, 8, 0.86, BUILD_MASK),
-    sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
-    sec("drop", Role::Hard, 24, 1.0, DROP_COLOR),
-    sec("outro", Role::Close, 8, 0.37, AIR),
-];
-const COLOR_3: &[SectionSpec] = &[
-    sec("intro", Role::Open, 8, 0.35, AIR_DRUMS),
-    sec("build", Role::Lift, 8, 0.82, BUILD_MASK),
-    sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
-    sec("drop", Role::Hard, 24, 0.92, DROP_COLOR),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
-    sec("build", Role::Lift, 8, 0.86, BUILD_MASK),
-    sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
-    sec("drop", Role::Hard, 24, 0.96, DROP_COLOR),
-    sec("breakdown", Role::Quiet, 12, 0.43, AIR),
-    sec("build", Role::Lift, 8, 0.88, BUILD_MASK),
     sec("gap", Role::Gap, 1, 0.0, RoleMask::NONE),
     sec("drop", Role::Hard, 24, 1.0, DROP_COLOR),
     sec("outro", Role::Close, 8, 0.37, AIR),
@@ -224,7 +180,7 @@ const BROSTEP: GenreSpec = GenreSpec {
     form: FormSpec {
         tempo: (138.0, 150.0),
         key: (2, 7),
-        sections: SECTIONS_2,
+        sections: SECTIONS,
         archetypes: &[],
         pass_evolution: false,
         ..DUBSTEP.form
@@ -347,7 +303,7 @@ const DEEP: GenreSpec = GenreSpec {
 
 const COLORBASS: GenreSpec = GenreSpec {
     name: "colorbass",
-    form: FormSpec { tempo: (146.0, 150.0), sections: COLOR_2, ..BROSTEP.form },
+    form: FormSpec { tempo: (146.0, 150.0), sections: COLOR_SECTIONS, ..BROSTEP.form },
     harmony: HarmonySpec {
         scales: &[Scale::Aeolian],
         rows: &[[0, 5, 2, 6], [0, 3, 5, 4]],
@@ -403,21 +359,14 @@ impl Style {
         preset
     }
 
-    fn spec(self, seconds: f64) -> GenreSpec {
-        let mut spec = match self {
+    fn spec(self) -> GenreSpec {
+        match self {
             Self::Brostep => BROSTEP,
             Self::Riddim => RIDDIM,
             Self::Tearout => TEAROUT,
             Self::Deep => DEEP,
             Self::Colorbass => COLORBASS,
-        };
-        let color = self == Self::Colorbass;
-        spec.form.sections = match seconds {
-            x if x < 120.0 => if color { COLOR_1 } else { SECTIONS_1 },
-            x if x < 260.0 => if color { COLOR_2 } else { SECTIONS_2 },
-            _ => if color { COLOR_3 } else { SECTIONS_3 },
-        };
-        spec
+        }
     }
 }
 
@@ -428,12 +377,12 @@ const EIGHTH: Q = Q::ratio::<1, 8>();
 const TRIPLET: Q = Q::ratio::<1, 12>();
 const SIXTEENTH: Q = Q::ratio::<1, 16>();
 
-fn pick_rate(style: Style, speed: f64, rng: &mut Rng) -> Q {
+fn pick_rate(style: Style, rng: &mut Rng) -> Q {
     let fast = match style {
-        Style::Tearout => (speed + 0.25).clamp(0.0, 1.0),
-        Style::Deep => (speed * 0.5).clamp(0.0, 1.0),
-        Style::Riddim => (speed * 0.65).clamp(0.0, 1.0),
-        _ => speed,
+        Style::Tearout => 0.75,
+        Style::Deep => 0.25,
+        Style::Riddim => 0.325,
+        _ => 0.5,
     };
     let x = f64::from(rng.unit());
     if x < 0.2 + 0.35 * (1.0 - fast) {
@@ -502,7 +451,6 @@ fn articulate(
 fn shape_dubstep(
     plan: &Plan,
     style: Style,
-    speed: f64,
     bass_seed: u64,
     decay: f32,
 ) -> Result<Shaped, Refused> {
@@ -607,7 +555,7 @@ fn shape_dubstep(
                     let mut rng = Rng::stream(bass_seed, seed::from_text("wub"), b as u64);
                     let mut bar_rates = [QUARTER; 4];
                     for slot in &mut bar_rates {
-                        *slot = pick_rate(style, speed, &mut rng);
+                        *slot = pick_rate(style, &mut rng);
                     }
                     // Anchor the drop downbeat on a fat quarter-note wub matching the gap's rate,
                     // and guarantee genuine wub rate motion inside every drop bar.
@@ -673,7 +621,7 @@ pub(super) fn style(seed: u64) -> Style {
 pub fn dubstep(seed: u64) -> Result<Score, Refused> {
     let t = Draw(seed);
     let style = style(seed);
-    let mut spec = style.spec(170.0);
+    let mut spec = style.spec();
     spec.voices.bass.density = 0.78;
 
     let form_seed = t.stream("form");
@@ -719,7 +667,7 @@ pub fn dubstep(seed: u64) -> Result<Score, Refused> {
         mix_rng.range(0.30, 0.46)
     };
     let snare_tune = Rng::stream(drums_seed, seed::from_text("snare"), 0).range(-3.0, -1.5);
-    let shaped = shape_dubstep(&plan, style, 0.5, bass_seed, decay)?;
+    let shaped = shape_dubstep(&plan, style, bass_seed, decay)?;
 
     let overlaps_gap = |at: Q, len: Q| {
         shaped.gaps.iter().any(|g| {
