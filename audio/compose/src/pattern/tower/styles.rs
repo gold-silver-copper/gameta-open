@@ -10,7 +10,7 @@ use super::genre::{
 use super::lens::{HybridMode, StyleLens};
 use super::Scale::*;
 use super::genre::{Palette, Sound::*};
-use synth::instruments::{Played, node::{band, blown, pad, struck, sung}};
+use synth::instruments::{Played, node::{band, blown, pad, struck, sung, wobble}};
 
 pub struct GenreStyles {
     pub genre: &'static str,
@@ -138,6 +138,10 @@ const TRAP_STYLES: &[StyleLens] = &[
 const DUBSTEP_STYLES: &[StyleLens] = &[
     StyleLens {
         name: "brostep",
+        palette: Some(Palette {
+            bass: &[Wub(&wobble::GROWL)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((140.0, 152.0)),
         idioms: Some(&[Idiom::CallResponse, Idiom::ArpCascade]),
         production: Some(&[ProductionLens::ClubSlam, ProductionLens::ModernClean]),
@@ -145,6 +149,10 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "riddim",
+        palette: Some(Palette {
+            bass: &[Wub(&wobble::GROWL)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((140.0, 146.0)),
         scales: Some(&[Phrygian, Locrian]),
         swing: Some((0.10, 0.22)),
@@ -155,6 +163,10 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "deep",
+        palette: Some(Palette {
+            bass: &[Wub(&wobble::WOBBLE)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((134.0, 141.0)),
         scales: Some(&[Aeolian, Dorian, Phrygian]),
         swing: Some((0.08, 0.18)),
@@ -166,6 +178,10 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "tearout",
+        palette: Some(Palette {
+            bass: &[Wub(&wobble::GROWL)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((148.0, 158.0)),
         scales: Some(&[Phrygian, Chromatic, Locrian]),
         idioms: Some(&[Idiom::Chug, Idiom::CallResponse]),
@@ -175,6 +191,10 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "colorbass",
+        palette: Some(Palette {
+            bass: &[Wub(&wobble::WOBBLE)],
+            ..DUBSTEP.band.palette
+        }),
         tempo: Some((144.0, 152.0)),
         scales: Some(&[Major, Lydian, Dorian]),
         modulation: Some(Modulation::LiftHalfStep),

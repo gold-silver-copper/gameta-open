@@ -229,9 +229,15 @@ impl Band {
             .iter()
             .filter(|s| s.player.role() == t.role && s.player.accepts(&t.music));
         let out = |s: &Seat| {
-            source
-                .and_then(output)
-                .unwrap_or_else(|| Out::Strip(s.strip.clone()))
+            source.and_then(output).unwrap_or_else(|| {
+                let mut strip = s.strip.clone();
+                strip.silent.extend(plan.sections.iter().filter_map(|section| {
+                    (section.role == crate::pattern::score::Role::Gap
+                        && !section.active.contains(t.role))
+                    .then_some(section.span)
+                }));
+                Out::Strip(strip)
+            })
         };
         if let Line::Notes(_, voices) = &t.music {
             let mut ends = vec![0];
