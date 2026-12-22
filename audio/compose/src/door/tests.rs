@@ -564,3 +564,72 @@ fn every_chair_sounds_alone_and_falls_silent_when_muted() {
         assert!(peak < -55.0, "muted band not silent: {peak:.1} dBTP");
     }
 }
+
+#[test]
+fn drum_chair_and_hit_drum_share_the_same_instrument() {
+    let bands = [
+        Band::of(&DUNGEON_SYNTH),
+        Band::of(&BLACK_METAL),
+        Band::of(&BAROQUE),
+        Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD]),
+        Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD, chair::LEAD]),
+    ];
+    let mut tapes = crate::pattern::lower::Tapes::default();
+    for band in &bands {
+        let written = band.song(3, &write::Asked::default(), &mut tapes).unwrap();
+        let hit_voice = band.players[chair::DRUMS].strikes;
+        assert_eq!(written.sheet.chairs[chair::DRUMS], [hit_voice.name()]);
+        let drums = hit_voice.drums();
+        let drum_strikes: Vec<_> = written
+            .strikes
+            .iter()
+            .filter(|s| s.chair == chair::DRUMS)
+            .collect();
+        assert!(!drum_strikes.is_empty());
+        for s in drum_strikes {
+            let stroke = s.stroke.expect("drum strike must name its drum");
+            assert!(drums.contains(&stroke), "{stroke} not in {drums:?}");
+        }
+    }
+}
+
+#[test]
+fn every_bars_chord_fits_the_sheets_scale_and_unsupported_scale_is_refused() {
+    let mask_of = |key: i32, name: &str| -> u16 {
+        let steps: &[i32] = match name {
+            "aeolian" => &Scale::AEOLIAN.steps,
+            "dorian" => &Scale::DORIAN.steps,
+            "phrygian" => &Scale::PHRYGIAN.steps,
+            "harmonic minor" => &Scale::HARMONIC_MINOR.steps,
+            "major" => &Scale::MAJOR.steps,
+            "lydian" => &[0, 2, 4, 6, 7, 9, 11],
+            "locrian" => &[0, 1, 3, 5, 6, 8, 10],
+            other => panic!("unexpected scale {other}"),
+        };
+        steps
+            .iter()
+            .fold(0u16, |m, s| m | (1 << (key + s).rem_euclid(12)))
+    };
+    for genre in GENRES {
+        let band = Band::of(&genre);
+        for seed in 1..=8 {
+            let sheet = band.write(seed).unwrap();
+            let scale = mask_of(sheet.key, sheet.scale);
+            assert!(
+                sheet.chords.iter().all(|c| *c != 0 && c & !scale == 0),
+                "{} seed {seed}: chord outside {} in key {}",
+                genre.name,
+                sheet.scale,
+                sheet.key
+            );
+        }
+    }
+    let custom = Band {
+        setting: Setting {
+            scale: Some(Scale::of("whole tone", [0, 2, 4, 6, 8, 10, 12])),
+            ..Setting::default()
+        },
+        ..Band::of(&DUNGEON_SYNTH)
+    };
+    assert!(custom.write(1).is_err());
+}
