@@ -37,7 +37,7 @@
         (low808 long-808 (level 5))
         ,(a-machine kick 8)
         ,(a-machine clap 6)
-        (hats ,(pick 'tr808 'tr909 'tight-kit) (level 8) ,(some-skins) (pan 0.15) (room -24))
+        (hats ,(pick 'tr808 'tr909 'tight-kit) (level 7) (afterimage ,(/ (between 38 94) 100)) ,(some-skins) (pan 0.15) (room -24))
         ,(a-drummer tape bpm)
         (lead ,(a-lead) (level 3) (room ,(between -13 -7)) (echo ,(between -20 -13)))
         (other ,(another) (level 0) (pan 0.3) (room -9))

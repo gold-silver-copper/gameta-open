@@ -6,7 +6,7 @@ use super::music::{Air, Event, Music, Taken, What};
 use super::prims::{mode, tonic};
 use super::read::{At, Node};
 use crate::pattern::band::Reason;
-use crate::pattern::body::{Clock, Drummer, Listening, Stroke as Struck};
+use crate::pattern::body::{Clock, Drummer, Stroke as Struck};
 use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::lane::{Cue, Gesture};
 use crate::pattern::line::{Intent, Line, Note, Sweep};
@@ -48,9 +48,6 @@ pub struct Player {
     pub cut: Option<f32>,
     /// The takes it records: at this tempo, this worn (0..1).
     pub tape: Option<(u32, f32)>,
-    /// How its drummer listens to itself: after how many bars a bar heard
-    /// counts half, and how far its force follows surprise.
-    pub listens: Option<(f32, f32)>,
     pub at: At,
 }
 
@@ -75,15 +72,8 @@ impl Player {
         let by = Drummer::new(seed::mix(seed, seed::from_text(&self.name)));
         body.then_some(Drummer {
             double: self.feet > 1,
-            // (Someone who listens: ghosts, but no showing off; more of
-            // them in one who listens to himself, once he knows the bar.)
-            ghosts: by
-                .ghosts
-                .max(if self.listens.is_some() { 0.5 } else { 0.25 }),
-            listens: self.listens.map(|(memory, depth)| Listening {
-                memory: f64::from(memory),
-                depth: f64::from(depth),
-            }),
+            // (Someone who listens: ghosts, but no showing off.)
+            ghosts: by.ghosts.max(0.25),
             ..by
         })
     }
@@ -244,7 +234,6 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
         afterimage: None,
         cut: None,
         tape: None,
-        listens: None,
         at: p.at.clone(),
     };
     for s in settings {
@@ -277,12 +266,9 @@ fn player(ev: &mut Eval, p: &Node, here: &Here) -> R<Player> {
             ("feet", [n]) => out.feet = *n as u32,
             ("cut", [hz]) => out.cut = Some(hz.clamp(20.0, 2_000.0)),
             ("tape", [bpm, worn]) => out.tape = Some((*bpm as u32, *worn)),
-            ("listens", [memory, depth]) => {
-                out.listens = Some((memory.clamp(0.25, 256.0), depth.clamp(0.0, 1.0)));
-            }
             _ => {
                 return s.fault(format!(
-                    "a player has no setting {s}; there are level, pan, wide, room, echo, cut, tape, skins, mics, feet, afterimage, listens"
+                    "a player has no setting {s}; there are level, pan, wide, room, echo, cut, tape, skins, mics, feet, afterimage"
                 ));
             }
         }
