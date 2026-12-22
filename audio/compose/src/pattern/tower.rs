@@ -10,6 +10,7 @@ use synth::instruments::Kind;
 pub use crate::pattern::band::{Band, Player, Reason, Report, Seating};
 pub mod catalog;
 pub mod compose;
+pub mod edit;
 pub mod genre;
 mod players;
 pub use players::{GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, WobblePlayer};

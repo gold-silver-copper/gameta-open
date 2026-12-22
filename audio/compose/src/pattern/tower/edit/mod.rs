@@ -1,0 +1,261 @@
+//! The edit stage of the one writer: for a genre that edits its drums,
+//! the arrangement's groove is recorded in takes, cut into chop sentences
+//! and worked by an editor's moves; the moves are published as cues, the
+//! band's lines answer them, and only then does the band play.
+//!
+//! ```text
+//! plan -> arrange -> edit (takes, chops, moves, handovers) -> answer -> perform
+//! ```
+
+mod answer;
+mod chop;
+mod handover;
+mod moves;
+mod take;
+mod worlds;
+
+pub use moves::Move;
+pub use worlds::{WORLDS, World};
+
+use super::compose::{arrange, plan};
+use super::genre::GenreSpec;
+use super::{Arrangement, Band, Plan, TowerLock};
+use crate::pattern::lane::Cue;
+use crate::pattern::line::Line;
+use crate::pattern::score::{Chain, Cuts, Edit, Fit, Out, Part, Play, Role, Score, Strip, Tape};
+use crate::pattern::time::{Q, Refused, Span, refuse};
+use chop::Clause;
+use seed::Rng;
+use synth::instruments::Kind;
+use synth::instruments::node::KitPreset;
+use take::{Reel, SLICES};
+
+/// How a genre edits its drums: the reel, and how hard the editor works.
+#[derive(Clone, Copy, Debug)]
+pub struct EditSpec {
+    pub kit: KitPreset,
+    pub chain: Chain,
+    /// Takes recorded (1 to 3).
+    pub takes: u8,
+    /// Moves a bar at full heat.
+    pub per_bar: f32,
+    pub weights: &'static [(Move, f32)],
+    /// How hard the tape plays in a quiet section (0 to 1).
+    pub quiet: f32,
+}
+
+/// What the edit stage hands on: the tape, and the moves it published.
+pub struct Edited {
+    pub tape: Tape,
+    pub cues: Vec<Cue>,
+}
+
+/// The bars (from zero) the written kit plays in.
+fn sounding(kit: &Line, bars: usize) -> Vec<bool> {
+    let mut on = vec![false; bars];
+    if let Line::Drums(strokes) = kit {
+        for s in strokes {
+            if let Some(b) = usize::try_from(s.at.floor())
+                .ok()
+                .and_then(|b| on.get_mut(b))
+            {
+                *b = true;
+            }
+        }
+    }
+    on
+}
+
+/// How hot bar `bar` of its section is, and where in its sentence it is.
+fn heat(plan: &Plan, bar: i64) -> (f32, i64, Role, Option<Role>) {
+    let at = Q::bars(bar);
+    let Some(i) = plan.sections.iter().position(|s| s.span.holds(at)) else {
+        return (0.0, 0, Role::Gap, None);
+    };
+    let Some(s) = plan.sections.get(i) else {
+        return (0.0, 0, Role::Gap, None);
+    };
+    let from = s.span.from().floor();
+    let bars = (s.span.to().floor() - from).max(1);
+    let next = (bar + 1 == s.span.to().floor())
+        .then(|| plan.sections.get(i + 1).map(|n| n.role))
+        .flatten();
+    let progress = (bar - from) as f32 / bars as f32;
+    let h = match s.role {
+        Role::Hard => s.energy,
+        Role::Lift => s.energy * progress * 0.6,
+        _ => 0.0,
+    };
+    (h, bar - from, s.role, next)
+}
+
+/// The plays and gestures of one sounding bar.
+fn bar_moves(
+    spec: &EditSpec,
+    (h, role, next): (f32, Role, Option<Role>),
+    rng: &mut Rng,
+) -> Vec<moves::Placed> {
+    let mut out = moves::bar(h, spec.per_bar, spec.weights, rng);
+    if let Some(next) = next {
+        let hand = handover::moves(role, next);
+        if let Some(first) = hand.first().map(|x| x.0) {
+            out.retain(|m| m.play.step + m.play.steps <= first);
+        }
+        for &(step, m) in hand {
+            let (steps, edits, what) = m.shape();
+            out.push(moves::Placed {
+                play: Play { step, steps, edits },
+                what,
+            });
+        }
+    }
+    if role == Role::Quiet || role == Role::Open || role == Role::Close {
+        quieten(&mut out, spec.quiet);
+    }
+    out
+}
+
+/// Every free pair of sixteenths of a quiet bar played softly.
+fn quieten(out: &mut Vec<moves::Placed>, v: f32) {
+    let mut free = [true; SLICES];
+    for m in out.iter() {
+        for i in m.play.step..m.play.step + m.play.steps {
+            if let Some(f) = free.get_mut(i as usize) {
+                *f = false;
+            }
+        }
+    }
+    for step in (0..SLICES as u32).step_by(2) {
+        if free
+            .get(step as usize..step as usize + 2)
+            .is_some_and(|f| f.iter().all(|x| *x))
+        {
+            out.push(moves::Placed {
+                play: Play {
+                    step,
+                    steps: 2,
+                    edits: vec![Edit::Velocity(v)],
+                },
+                what: crate::pattern::lane::Gesture::Repitch { by: 0.0 },
+            });
+        }
+    }
+}
+
+/// Record, chop and edit the kit line; publish every move as a cue.
+pub fn edit(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Edited, Refused> {
+    let reel: Reel = take::record(kit, plan, spec, seed)?;
+    let bars = usize::try_from(plan.end.floor()).unwrap_or(0);
+    let on = sounding(kit, bars);
+    let mut rng = Rng::stream(seed, seed::from_text("editor"), 0);
+    let mut phrases = Vec::with_capacity(bars);
+    let mut cues = Vec::new();
+    for (b, sounds) in on.iter().enumerate() {
+        let bar = b as i64;
+        let at = Q::bars(bar);
+        let (h, nth, role, next) = heat(plan, bar);
+        let clause = if h > 0.0 {
+            Clause::of(nth)
+        } else if nth % 2 == 0 {
+            Clause::Call
+        } else {
+            Clause::Borrowed
+        };
+        let ground = chop::sentence(&reel, clause, h, &mut rng);
+        let mut plays = Vec::new();
+        if *sounds {
+            for m in bar_moves(spec, (h, role, next), &mut rng) {
+                if !matches!(m.play.edits.as_slice(), [Edit::Velocity(_)]) {
+                    let from = at.plus(Q::sixteenths(i64::from(m.play.step)))?;
+                    let to = from.plus(Q::sixteenths(i64::from(m.play.steps)))?;
+                    cues.push(Cue {
+                        span: Span::new(from, to)?,
+                        what: m.what,
+                    });
+                }
+                plays.push(m.play);
+            }
+        } else {
+            plays.push(Play {
+                step: 0,
+                steps: SLICES as u32,
+                edits: vec![Edit::Rest],
+            });
+        }
+        plays.sort_by_key(|p| p.step);
+        phrases.push(Cuts {
+            at,
+            step: Q::sixteenths(1),
+            ground,
+            plays,
+        });
+    }
+    Ok(Edited {
+        tape: Tape {
+            take: reel.take,
+            grid: Q::sixteenths(1),
+            phrases,
+            fit: Fit::Record,
+            inside: true,
+        },
+        cues,
+    })
+}
+
+fn strip(level: f32) -> Strip {
+    Strip::plain(synth::fx::desk::Track {
+        level,
+        ..synth::fx::desk::Track::LOW
+    })
+}
+
+/// The one writer: plan, arrange, edit when the genre edits, answer, play.
+pub fn write(
+    spec: &GenreSpec,
+    editing: Option<&EditSpec>,
+    seed: u64,
+) -> Result<Score<TowerLock>, Refused> {
+    let plan = plan(spec, seed, None)?;
+    let mut arr = arrange(spec, &plan, seed)?;
+    let band = spec.band.build_for(&plan, seed);
+    let Some(e) = editing else {
+        return Ok(band.perform(&arr)?.0);
+    };
+    let Some(i) = arr.tracks.iter().position(|t| t.role == Kind::Drums) else {
+        return refuse("an edited genre needs drums");
+    };
+    let kit = arr.tracks.remove(i);
+    let edited = edit(&kit.music, &plan, e, seed)?;
+    let kick = answer::answer(&mut arr, &edited.cues)?;
+    let (mut score, _) = band.perform(&arr)?;
+    let reads = &[TowerLock::All];
+    score.push::<Part>(
+        "breaks",
+        reads,
+        Part::Tape {
+            tape: Box::new(edited.tape),
+            out: Out::Strip(strip(-3.0)),
+        },
+    )?;
+    if let Some(k) = kick {
+        let kicks = Arrangement {
+            plan: plan.clone(),
+            tracks: vec![k],
+        };
+        let (played, _) = Band::new(e.kit).perform(&kicks)?;
+        for (name, _, part) in played.parts() {
+            score.push::<Part>(name, reads, part.clone())?;
+        }
+    }
+    Ok(score)
+}
+
+/// A breakcore song of `seed`: its world drawn, then the one writer.
+pub fn breakcore(seed: u64) -> Result<Score<TowerLock>, Refused> {
+    let mut rng = Rng::stream(seed, seed::from_text("world"), 0);
+    let Some(world) = rng.pick(&WORLDS) else {
+        return refuse("no worlds");
+    };
+    let (spec, e) = world.spec();
+    write(&spec, Some(&e), seed)
+}

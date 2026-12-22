@@ -96,7 +96,7 @@ impl TapePlayer {
     }
 }
 
-fn mark_of(drum: Drum) -> Mark {
+pub(crate) fn mark_of(drum: Drum) -> Mark {
     match drum {
         Drum::Kick => Mark::Kick,
         Drum::Snare | Drum::Clap => Mark::Snare,
