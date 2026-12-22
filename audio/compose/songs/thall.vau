@@ -27,9 +27,9 @@
       ,(a-world)
       (players
         (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -20 -12)))
-        (guitars ,(pick 'thall 'djent 'eight-string 'sludge) (level 5) (room -26))
+        (guitars ,(hire 'thall 'djent 'eight-string 'sludge) (level 5) (room -26))
         (bass bassgtr (level 7))
-        (lead ,(pick 'lead-guitar 'violin 'viola 'picked-lead 'horn 'cello) (level 1) (room -7) (echo -14))
+        (lead ,(hire 'lead-guitar 'violin 'viola 'picked-lead 'horn 'cello) (level 1) (room -7) (echo -14))
         (held ,(a-bed) (level -1) (room -6))
         (keys ,(some-keys) (level 0) (pan 0.3) (room -7)))
       ,@(unfold (pick 48 56 64) 4 8

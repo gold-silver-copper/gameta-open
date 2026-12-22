@@ -372,7 +372,15 @@ fn own_level(i: Instrument) -> f32 {
             _ => "",
         },
     };
-    node::levels::of(row).unwrap_or(0.0)
+    // (Measured on held chords, which these are far quieter on than on the
+    // phrases the catalogue levels them by.)
+    let held = match i {
+        Instrument::Sound(Sound::Wheels) => 14.0,
+        Instrument::Sound(Sound::Viola) => 6.5,
+        Instrument::Sound(Sound::Pipes) => 4.5,
+        _ => 0.0,
+    };
+    node::levels::of(row).unwrap_or(0.0) + held
 }
 
 /// Every instrument there is, as a song writes it.
@@ -936,22 +944,22 @@ fn played(
     Ok(out)
 }
 
-/// Moves the notes a player could not reach an octave towards the rest;
-/// whether any was moved (none is moved more than twice).
+/// Moves the notes a player could not reach an octave towards those it
+/// could; whether any was moved.
 fn fold(music: &mut Line, missed: &[(usize, Reason)]) -> bool {
     let Line::Notes(_, voices) = music else {
         return false;
     };
-    let mut pitches: Vec<f32> = voices.iter().flatten().map(|n| n.v.pitch).collect();
-    pitches.sort_by(f32::total_cmp);
-    let middle = pitches.get(pitches.len() / 2).copied().unwrap_or(60.0);
+    let mut reached: Vec<f32> = (voices.iter().flatten().enumerate())
+        .filter(|(i, _)| missed.iter().all(|m| m.0 != *i))
+        .map(|(_, n)| n.v.pitch)
+        .collect();
+    reached.sort_by(f32::total_cmp);
+    let middle = reached.get(reached.len() / 2).copied().unwrap_or(60.0);
     let mut moved = false;
     for (i, why) in missed {
-        if *why != Reason::Compass {
-            continue;
-        }
-        if let Some(n) = voices.iter_mut().flatten().nth(*i)
-            && (n.v.pitch - middle).abs() >= 7.0
+        if *why == Reason::Compass
+            && let Some(n) = voices.iter_mut().flatten().nth(*i)
         {
             n.v.pitch += 12.0 * (middle - n.v.pitch).signum();
             moved = true;
