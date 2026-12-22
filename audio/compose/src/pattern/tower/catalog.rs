@@ -365,7 +365,7 @@ pub const TRAP: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         low_pair: None,
-        loudness_lu: 6.0,
+        loudness_lu: 3.6,
         palette: Palette {
             bass: &[
                 Tone(band::EIGHT_SPINZ),
@@ -653,7 +653,7 @@ pub const THALL: GenreSpec = GenreSpec {
             THALL_GROOVE_DOOM,
             THALL_GROOVE_DOUBLE,
         ],
-        swing: (0.0, 0.04),
+        swing: (0.05, 0.10),
         riff_cycles: &[7, 9, 11, 13, 15, 16],
         fills: &[
             FillStyle::DoubleKick,

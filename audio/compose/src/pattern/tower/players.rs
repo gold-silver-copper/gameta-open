@@ -222,12 +222,19 @@ impl Player for GuitarPlayer {
         // A rigged part has no hammer flag. Record that concession, and
         // keep the hand moving on connected strokes instead of restarting
         // every one with a heavy downstroke. Bends have their own curve.
-        let mut up = None;
+        let mut follow = None;
         for (n, ask) in play(&self.guitar, music, true, false, &mut report)? {
+            let mut vel = n.v.vel;
             let touch = if ask.short && matches!(self.role, Role::Bass | Role::Chords) {
-                let alternate = up == Some(n.at);
-                up = if alternate { None } else { Some(n.at.plus(Q::sixteenths(1))?) };
-                if alternate { dsp::Touch::Up } else { dsp::Touch::Muted }
+                let up = follow == Some(n.at);
+                follow = Some(n.at.plus(Q::sixteenths(1))?);
+                if up {
+                    vel = Vel::pct::<70>();
+                    dsp::Touch::Up
+                } else {
+                    vel = Vel::pct::<97>();
+                    dsp::Touch::Picked
+                }
             } else if ask.short {
                 dsp::Touch::Muted
             } else if ask.accent {
@@ -242,7 +249,7 @@ impl Player for GuitarPlayer {
                 len: n.len,
                 v: Fretted {
                     pitch: integer(n.v.hit.pitch)?,
-                    vel: n.v.vel,
+                    vel,
                     touch,
                     glide: n.v.glide,
                 },
@@ -358,7 +365,7 @@ impl Vowels {
                 } else {
                     1.0
                 };
-                let mut rate = match section.role {
+                let mut rate: i64 = match section.role {
                     SectionRole::Lift if i >= beats - 2 => 16,
                     SectionRole::Lift if i * 4 >= beats * 3 => 12,
                     SectionRole::Lift if i * 2 >= beats => 8,
@@ -371,6 +378,9 @@ impl Vowels {
                     },
                     _ => 4,
                 };
+                if lift {
+                    rate = rate.max(minimum);
+                }
                 let mut bite = 0.0;
                 while let Some((note, intent)) = hits.get(next) {
                     if note.at >= end {
@@ -380,7 +390,7 @@ impl Vowels {
                         bite = 1.0;
                     }
                     if note.at > at {
-                        rate = if note.at.minus(at)? == Q::ratio::<1, 8>() && rate != 16 {
+                        rate = if note.at.minus(at)? == Q::ratio::<1, 8>() && rate <= 8 {
                             8
                         } else {
                             16
@@ -389,7 +399,6 @@ impl Vowels {
                     next += 1;
                 }
                 if lift {
-                    rate = minimum.max(rate);
                     minimum = rate;
                 }
                 let speed = (rate - 4) as f32 / 12.0;
