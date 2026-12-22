@@ -68,6 +68,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("unfold", unfold),
     ("title", title),
     ("invent", invent),
+    ("progress", progress),
     // Expressions, taken apart unplayed.
     ("source", source),
     ("head", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(..1))),
@@ -112,9 +113,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("last", last),
     ("every", every),
     ("after", after),
-    ("take", |ev, c, x, h| {
-        cut_at(ev, c, x, h, |m, n| m.lasting(n)?.slice(Q::ZERO, n))
-    }),
+    ("take", take),
     ("skip", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, n| m.slice(n, m.len.0))
     }),
@@ -448,8 +447,12 @@ fn between(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault("(between least most)");
     };
     let (a, b) = (ev.whole(a, here)?, ev.whole(b, here)?);
-    let n = (b - a + 1).max(1);
-    Ok(number(Q::bars(a + (ev.draw(call) * n as f64) as i64)))
+    // (Wide enough for any two whole numbers.)
+    let n = (i128::from(b) - i128::from(a) + 1).max(1);
+    let k = ((ev.draw(call) * n as f64) as i128).clamp(0, n - 1);
+    Ok(number(Q::bars(
+        i64::try_from(i128::from(a) + k).unwrap_or(a),
+    )))
 }
 
 /// `(pick a b c)`: one of them; only that one is looked at.
@@ -598,6 +601,9 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     let bars = ev.whole(bars, here)?.clamp(8, 1_000);
     let (short, long) = (ev.whole(short, here)?.max(1), ev.whole(long, here)?.max(1));
+    if short.max(long) > super::play::LONGEST {
+        return call.fault("a section has from 1 bar to the longest song's");
+    }
     let mut voices = Vec::new();
     for l in lines {
         let Some([from, name, ways @ ..]) = l.list() else {
@@ -624,12 +630,35 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let turn = ev.draw_as("unfold");
     let seed = ev.song.seed;
     let mut out = Vec::new();
-    for s in super::unfold::unfold(bars, (short, long), &voices, turn, seed, &gens) {
+    let form = super::unfold::unfold(bars, (short, long), &voices, turn, seed, &gens);
+    for s in form.or_else(|e| call.fault(e))? {
         for n in super::read::read(&call.at.file, &s)? {
             out.push(Value::Code(n));
         }
     }
     Ok(Value::List(Rc::new(out)))
+}
+
+/// `(progress)`: eight bars of chords of this song's own, written down;
+/// `(progress slow open)` long ones from home, open fifths.
+fn progress(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
+    let (mut slow, mut kind) = (false, "");
+    for w in x {
+        match w.word() {
+            Some("slow") => slow = true,
+            Some("open") => kind = " open",
+            _ => return w.fault("chords are slow, or open"),
+        }
+    }
+    let chords: Vec<String> = super::tunes::progress(slow, &mut || ev.draw_as("progress"))
+        .into_iter()
+        .map(|(d, n)| format!("({d} {n}{kind})"))
+        .collect();
+    let text = format!("(chords {})", chords.join(" "));
+    match super::read::read(&call.at.file, &text)?.into_iter().next() {
+        Some(n) => Ok(Value::Code(n)),
+        None => call.fault("no chords"),
+    }
 }
 
 /// `(invent '(chords ...))`: a tune over those chords, written down: a cell
@@ -647,7 +676,9 @@ fn invent(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         let Some([d, n, ..]) = ch.list() else {
             return ch.fault("a chord is (degree bars)");
         };
-        for _ in 0..ev.num(n, here)?.floor().max(1) {
+        let bars = ev.num(n, here)?.floor().max(1);
+        ev.making(ch, bars.unsigned_abs())?;
+        for _ in 0..bars {
             roots.push(ev.whole(d, here)?);
         }
     }
@@ -1058,23 +1089,44 @@ pub fn mode(w: &str) -> Option<Scale> {
 /// The pitches of one word of a tune: a note by name (`eb5`), a degree of
 /// the key (`3`, `-1`), several at once (`1+3+5`), or none (`-`).
 fn pitches(node: &Node, here: &Here) -> R<Vec<f32>> {
-    let one = |w: &str| -> Option<f32> {
+    let one = |w: &str| -> R<f32> {
         if let Ok(d) = w.parse::<i64>() {
-            return Some(here.world.degree(d));
+            return degree(node, here, d, 0);
         }
-        let cut = w.find(|c: char| c.is_ascii_digit() || c == '-')?;
-        let (name, octave) = w.split_at_checked(cut)?;
-        let octave: i32 = octave.parse().ok()?;
-        Some((tonic(name)? + 12 * (octave + 1)) as f32)
+        let named = || -> Option<i64> {
+            let cut = w.find(|c: char| c.is_ascii_digit() || c == '-')?;
+            let (name, octave) = w.split_at_checked(cut)?;
+            let octave: i64 = octave.parse().ok()?;
+            let at = octave.checked_add(1)?.checked_mul(12)?;
+            i64::from(tonic(name)?).checked_add(at)
+        };
+        match named() {
+            Some(p) => playable(node, p),
+            None => node.fault(format!("`{w}` is not a note")),
+        }
     };
     match &node.form {
-        Form::Num(q, _) if q.den() == 1 => Ok(vec![here.world.degree(q.num())]),
+        Form::Num(q, _) if q.den() == 1 => Ok(vec![degree(node, here, q.num(), 0)?]),
         Form::Word(w) if &**w == "-" => Ok(Vec::new()),
-        Form::Word(w) => match w.split('+').map(one).collect() {
-            Some(all) => Ok(all),
-            None => node.fault(format!("`{w}` is not a note")),
-        },
+        Form::Word(w) => w.split('+').map(one).collect(),
         _ => node.fault(format!("{node} is not a note")),
+    }
+}
+
+/// The pitch `up` degrees above degree `d` here.
+fn degree(node: &Node, here: &Here, d: i64, up: i64) -> R<f32> {
+    match d.checked_add(up).and_then(|d| here.world.degree(d)) {
+        Some(p) => playable(node, p),
+        None => node.fault(format!("degree {d} is no pitch: it is out of all reason")),
+    }
+}
+
+/// A MIDI pitch, if it is one.
+fn playable(node: &Node, p: i64) -> R<f32> {
+    if (0..=127).contains(&p) {
+        Ok(p as f32)
+    } else {
+        node.fault(format!("{p} is no pitch: notes go from c-1 to g9"))
     }
 }
 
@@ -1111,11 +1163,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 _ => return m.fault(format!("a note is not `{m}`")),
             }
         }
-        let all = pitches(what, here)?;
-        if !all.is_empty() {
-            ev.sounds(&mut out, n, len, here);
-        }
-        for pitch in all {
+        for pitch in pitches(what, here)? {
             out.events.push(Event {
                 at: out.len.0,
                 len,
@@ -1130,6 +1178,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     air: here.world.air(),
                 },
                 by: n.at.clone(),
+                light: ev.light(n, here),
             });
         }
         out.len = Length(out.len.0.plus(len).map_err(|e| refused(n, e))?);
@@ -1146,16 +1195,16 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
             return n.fault("a chord is (degree bars)");
         };
         let (d, len) = (ev.whole(degree, here)?, ev.num(len, here)?);
-        ev.sounds(&mut out, n, len, here);
-        let root = here.world.degree(d);
-        let third = here.world.degree(d + 2);
-        let mut all = vec![root, third, here.world.degree(d + 4)];
+        let up = |k: i64| self::degree(n, here, d, k);
+        let root = up(0)?;
+        let mut all = vec![root, up(2)?, up(4)?];
+        let above = |k: i64| playable(n, root as i64 + k);
         for m in more {
             match m.word() {
-                Some("major") => all = vec![root, root + 4.0, root + 7.0],
-                Some("minor") => all = vec![root, root + 3.0, root + 7.0],
-                Some("open") => all = vec![root, root + 7.0, root + 12.0],
-                Some("seven") => all.push(here.world.degree(d + 6)),
+                Some("major") => all = vec![root, above(4)?, above(7)?],
+                Some("minor") => all = vec![root, above(3)?, above(7)?],
+                Some("open") => all = vec![root, above(7)?, above(12)?],
+                Some("seven") => all.push(up(6)?),
                 _ => return m.fault(format!("a chord is not `{m}`")),
             }
         }
@@ -1174,6 +1223,7 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     air: here.world.air(),
                 },
                 by: n.at.clone(),
+                light: ev.light(n, here),
             });
         }
         out.len = Length(out.len.0.plus(len).map_err(|e| refused(n, e))?);
@@ -1249,6 +1299,7 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                         air: w.air(),
                     },
                     by: node.at.clone(),
+                    light: None,
                 });
             }
         }
@@ -1301,6 +1352,7 @@ fn single(call: &Node, len: Q, what: What) -> R<Value> {
         part: None,
         what,
         by: call.at.clone(),
+        light: None,
     });
     music(m)
 }
@@ -1461,6 +1513,7 @@ fn every(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     let mut out = Music::default();
     let times = here.world.bars.floor() / n;
+    ev.making(call, times.max(0).unsigned_abs())?;
     for k in 1..=times {
         let there = changed(here, |w| {
             (w.pass, w.bars) = (k - 1, Q::bars(k * n));
@@ -1484,6 +1537,26 @@ fn after(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut out = Music::rest(n);
     out.then(&m).map_err(|e| refused(call, e))?;
     music(out)
+}
+
+/// `(take 3 music)`: 3 bars of it, round again if it is shorter.
+fn take(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [n, x @ ..] = x else {
+        return call.fault("a number, then music");
+    };
+    let n = ev.num(n, here)?;
+    let m = ev.in_turn(x, here)?;
+    let rounds = m.rounds(n).map_err(|e| refused(call, e))?;
+    let each = (m.events.len() + m.told.len()).max(1) as u64;
+    ev.making(call, rounds.unsigned_abs().saturating_mul(each))?;
+    let m = m.lasting(n).and_then(|m| m.slice(Q::ZERO, n));
+    music(m.map_err(|e| refused(call, e))?)
+}
+
+/// How many `step`s fill `len`, at least none.
+fn steps_in(call: &Node, len: Q, step: Q) -> R<u64> {
+    let n = len.over(step).map_err(|e| refused(call, e))?;
+    Ok(n.floor().max(0).unsigned_abs().saturating_add(1))
 }
 
 fn cut_at(
@@ -1533,6 +1606,7 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     let m = ev.in_turn(x, here)?;
     let n = m.len.0.times(16).map_err(|e| refused(call, e))?.floor();
+    ev.making(call, n.max(0).unsigned_abs())?;
     let step = |i: i64| steps.get((i as usize) % steps.len()).copied();
     let mut out = Music::rest(m.len.0);
     out.told.clone_from(&m.told);
@@ -1614,6 +1688,7 @@ fn arp(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault("an arpeggio of no time");
     }
     let m = ev.in_turn(x, here)?;
+    ev.making(call, steps_in(call, m.len.0, step)?)?;
     let mut out = Music::rest(m.len.0);
     out.told.clone_from(&m.told);
     let (mut t, mut k, mut was) = (Q::ZERO, 0usize, Q::ZERO);
@@ -1722,6 +1797,7 @@ fn tape_bars(call: &Node, take: &Rc<Taken>, words: &[String], here: &Here) -> R<
                 air: here.world.air(),
             },
             by: call.at.clone(),
+            light: None,
         });
     }
     music(out)
@@ -1765,6 +1841,7 @@ fn mangle(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let take = taken(ev, what, here)?;
     let heat = amount * (0.35 + 0.75 * here.world.heat);
     let n = here.world.bars.floor().max(1);
+    ev.making(call, n.unsigned_abs())?;
     let from = here.world.now.floor();
     let song = ev.song.seed;
     let dice = |bar: i64, beat: i64, what: u64| {
@@ -1891,6 +1968,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 heat: heat as f32,
             },
             by: call.at.clone(),
+            light: None,
         },
     );
     music(all)

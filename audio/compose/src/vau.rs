@@ -64,7 +64,8 @@ fn told(
     ev.text(file, text, &here)?;
     // (An evaluator lets go of its names when it is dropped.)
     let mut song = std::mem::take(&mut ev.song);
-    let told = std::mem::take(&mut song.music.told);
+    let mut told = std::mem::take(&mut song.music.told);
+    told.extend(song.music.lights());
     Ok((song, told))
 }
 

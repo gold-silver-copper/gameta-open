@@ -166,6 +166,10 @@ fn search(
 /// How many sections are somewhere it has already been (home at the end
 /// not counted).
 pub fn repeats(path: &[Turn]) -> usize {
+    let path = match path {
+        [between @ .., Turn::HOME] if !between.is_empty() => between,
+        _ => path,
+    };
     let mut seen = Vec::new();
     let mut n = 0;
     for p in path {
@@ -178,16 +182,10 @@ pub fn repeats(path: &[Turn]) -> usize {
     n
 }
 
-/// The walk nearest to `steps` long the graph allows, 4..=20.
+/// The walk nearest to `steps` long the graph allows, 4..=20 (the longer
+/// of two as near); none if it allows none of them.
 pub fn nearest(gens: &[Turn], steps: usize, order: u64) -> Option<Vec<Turn>> {
-    let mut tries = vec![steps];
-    for d in 1..20 {
-        tries.push(steps + d);
-        if let Some(s) = steps.checked_sub(d) {
-            tries.push(s);
-        }
-    }
-    (tries.into_iter())
-        .filter(|s| (4..=20).contains(s))
-        .find_map(|s| closed(gens, s, order))
+    let mut tries: Vec<usize> = (4..=20).collect();
+    tries.sort_by_key(|s| (s.abs_diff(steps), std::cmp::Reverse(*s)));
+    (tries.into_iter()).find_map(|s| closed(gens, s, order))
 }

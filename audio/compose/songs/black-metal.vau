@@ -6,7 +6,7 @@
 (op a-blast () here
   '(grid (kick ,(pick "x-x-x-x-x-x-x-x-" "x-xxx-xxx-xxx-xx" "x-x-x-x-x-xxx-xx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-")) (,(pick 'ride 'china 'hats) ,(pick "X-o-x-o-X-o-x-o-" "X---x---X---x---")) (crash "X---------------|----------------|----------------|----------------")))
 (op write () here
-  (let way (a-way))
+  (let way (progress))
   (let bpm (pick (between 150 172) (between 172 192)))
   '(page
     (phrase way ,way)

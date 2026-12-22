@@ -1,7 +1,7 @@
 //! Tunes nobody has written yet.
 
-/// Rhythms (beats) that sing: a long note somewhere in every bar.
-const CALLS: [&[f64]; 8] = [
+/// Rhythms of a bar (beats) that sing: a long note somewhere in each.
+const CALLS: [&[f64]; 14] = [
     &[1.5, 0.5, 2.0],
     &[3.0, 1.0],
     &[1.0, 1.0, 2.0],
@@ -10,8 +10,14 @@ const CALLS: [&[f64]; 8] = [
     &[2.0, 1.5, 0.5],
     &[0.5, 1.0, 0.5, 2.0],
     &[2.0, 2.0],
+    &[2.0, 1.0, 1.0],
+    &[1.0, 2.0, 1.0],
+    &[0.5, 1.5, 2.0],
+    &[1.0, 0.5, 2.5],
+    &[2.5, 0.5, 1.0],
+    &[0.5, 0.5, 1.0, 2.0],
 ];
-/// And that climb.
+/// And that climb, or come down.
 const RUNS: [&[f64]; 4] = [
     &[1.0, 1.0, 1.0, 1.0],
     &[1.5, 0.5, 1.0, 1.0],
@@ -19,14 +25,173 @@ const RUNS: [&[f64]; 4] = [
     &[1.0, 1.0, 0.5, 0.5, 1.0],
 ];
 
+/// What a phrase does next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Do {
+    /// Its idea: two bars, or only the first of them.
+    Say,
+    Half,
+    /// The idea upside down.
+    Turn,
+    /// By step to somewhere, a bar.
+    Climb,
+    Fall,
+    /// The one note it is all about, held.
+    Top,
+    /// A long note, or one and a silence, before going on.
+    Hold,
+    Breathe,
+    /// Home, and stay.
+    Home,
+}
+use Do::*;
+
+/// Half a tune, four bars: how one begins, and how one goes on. Any of the
+/// first with any of the second, if the idea is in it twice and one top.
+const BEGIN: [&[Do]; 9] = [
+    &[Say, Say],
+    &[Say, Turn],
+    &[Say, Half, Hold],
+    &[Half, Half, Say],
+    &[Half, Breathe, Half, Hold],
+    &[Say, Climb, Top],
+    &[Half, Top, Fall, Breathe],
+    &[Hold, Half, Say],
+    &[Half, Climb, Half, Breathe],
+];
+const GO_ON: [&[Do]; 9] = [
+    &[Climb, Top, Half, Home],
+    &[Say, Top, Home],
+    &[Half, Half, Top, Home],
+    &[Turn, Half, Home],
+    &[Say, Fall, Home],
+    &[Top, Fall, Half, Home],
+    &[Half, Breathe, Say],
+    &[Climb, Climb, Top, Home],
+    &[Say, Half, Home],
+];
+
+/// How long the chords of half a loop are (bars): the slow ones first.
+const HALVES: [&[i64]; 8] = [
+    &[4],
+    &[2, 2],
+    &[3, 1],
+    &[1, 3],
+    &[2, 1, 1],
+    &[1, 1, 2],
+    &[1, 2, 1],
+    &[1, 1, 1, 1],
+];
+/// Where a chord goes, in degrees up, and how often: a fourth up, a third
+/// down, the steps, a fifth up, a third up.
+const MOVES: [(i64, f64); 6] = [
+    (3, 0.26),
+    (5, 0.22),
+    (1, 0.16),
+    (6, 0.14),
+    (4, 0.14),
+    (2, 0.08),
+];
+/// Where a loop begins, and how often.
+const FROM: [(i64, f64); 6] = [
+    (1, 0.38),
+    (6, 0.2),
+    (4, 0.16),
+    (3, 0.1),
+    (5, 0.08),
+    (7, 0.08),
+];
+
+/// The one of these a draw falls on.
+fn dealt(of: &[(i64, f64)], mut at: f64) -> i64 {
+    for (x, share) in of {
+        if at < *share {
+            return *x;
+        }
+        at -= share;
+    }
+    of.first().map_or(1, |x| x.0)
+}
+
+/// Eight bars of chords nobody has listed: (degree, bars) each. Three to
+/// five different ones, home among them, wherever it falls; each moves to
+/// the next, and the last to the first. `slow` ones begin at home and stay.
+pub fn progress(slow: bool, dice: &mut dyn FnMut() -> f64) -> Vec<(i64, i64)> {
+    for _ in 0..64 {
+        let kinds = if slow { 4 } else { HALVES.len() };
+        let half = |dice: &mut dyn FnMut() -> f64| {
+            HALVES
+                .get((dice() * kinds as f64) as usize)
+                .copied()
+                .unwrap_or(&[2, 2])
+        };
+        let first = half(dice);
+        let second = if dice() < 0.45 { first } else { half(dice) };
+        let lengths: Vec<i64> = first.iter().chain(second).copied().collect();
+        let mut at = if slow { 1 } else { dealt(&FROM, dice()) };
+        let mut out = Vec::new();
+        for n in &lengths {
+            out.push((at, *n));
+            at = (at - 1 + dealt(&MOVES, dice())).rem_euclid(7) + 1;
+        }
+        if sings(&out) {
+            return out;
+        }
+    }
+    vec![(1, 2), (6, 2), (4, 2), (5, 2)]
+}
+
+/// Whether a loop is one to sing over.
+fn sings(loop_: &[(i64, i64)]) -> bool {
+    let mut seen: Vec<i64> = loop_.iter().map(|c| c.0).collect();
+    let ends = seen.first() != seen.last();
+    // (The second and the seventh lean: they pass, and are not stayed on.)
+    let passes = loop_.iter().all(|c| !matches!(c.0, 2 | 7) || c.1 <= 2)
+        && loop_.iter().filter(|c| c.0 == 2).count() <= 1;
+    seen.sort_unstable();
+    seen.dedup();
+    ends && passes && seen.contains(&1) && (3..=5).contains(&seen.len())
+}
+
 /// A note of a tune: its degree and its beats.
 type Sung = (i64, f64);
 
-/// A tune over chords (a root's degree for each bar), as an expression. In
-/// eights: two bars nobody forgets; the same two moved to the next chords,
-/// note for note; two that climb and hold the top; and the first bar again,
-/// home on a long note.
+/// The plan of eight bars: the idea in it twice or more, one top at most.
+fn plan(dice: &mut dyn FnMut() -> f64) -> Vec<Do> {
+    let one = |of: &[&'static [Do]], at: f64| of.get((at * of.len() as f64) as usize).copied();
+    for _ in 0..64 {
+        let begin = one(&BEGIN, dice()).unwrap_or(&[Say, Say]);
+        let on = one(&GO_ON, dice()).unwrap_or(&[Say, Half, Home]);
+        let all: Vec<Do> = begin.iter().chain(on).copied().collect();
+        let said = all.iter().filter(|d| matches!(d, Say | Half)).count();
+        let tops = all.iter().filter(|d| **d == Top).count();
+        if said >= 2 && tops <= 1 {
+            return all;
+        }
+    }
+    vec![Say, Say, Climb, Top, Half, Home]
+}
+
+/// A tune over chords (a root's degree for each bar), as an expression: an
+/// idea of two bars, and a plan of what becomes of it. It moves by step,
+/// leaps where it matters, and has long notes to land on.
 pub fn invent(roots: &[i64], dice: &mut dyn FnMut() -> f64) -> String {
+    // (A draft too wide for one voice is thrown away.)
+    let mut best = draft(roots, dice);
+    for _ in 0..24 {
+        if best.1 <= 12 {
+            break;
+        }
+        let next = draft(roots, dice);
+        if next.1 < best.1 {
+            best = next;
+        }
+    }
+    best.0
+}
+
+/// One try at it, and how many degrees it spans.
+fn draft(roots: &[i64], dice: &mut dyn FnMut() -> f64) -> (String, i64) {
     let mut one_of = |of: &[&'static [f64]]| -> &'static [f64] {
         let k = (dice() * of.len() as f64) as usize;
         of.get(k).copied().unwrap_or(&[4.0])
@@ -35,53 +200,132 @@ pub fn invent(roots: &[i64], dice: &mut dyn FnMut() -> f64) -> String {
     let climb = one_of(&RUNS);
     let root = |bar: usize| roots.get(bar % roots.len().max(1)).copied().unwrap_or(1);
     let cell = cell(rhythm, [root(0), root(1)], dice);
+    // (An idea may come in late, and does so every time it is said.)
+    let late = match dice() {
+        d if d < 0.45 => 0.0,
+        d if d < 0.75 => 0.5,
+        _ => 1.0,
+    };
     let split = rhythm[0].len();
-    let mut out: Vec<Sung> = Vec::new();
-    let mut hard = Vec::new();
+    // (Turned over about its own middle, it stays where it was sung.)
+    let upside: Vec<Sung> = {
+        let of = || cell.iter().map(|n| n.0);
+        let about = of().min().unwrap_or(1) + of().max().unwrap_or(5);
+        cell.iter().map(|n| (about - n.0, n.1)).collect()
+    };
+    let first: Vec<Sung> = cell.iter().take(split).copied().collect();
+    let plan = plan(dice);
     let bars = roots.len();
-    for eight in 0..bars.div_ceil(8) {
-        let at = 8 * eight;
-        out.extend(moved(&cell, split, [root(at), root(at + 1)]));
-        out.extend(moved(&cell, split, [root(at + 2), root(at + 3)]));
-        // Up by step from the middle of the call, and stay there.
-        let middle = cell.iter().map(|n| n.0).sum::<i64>() / cell.len().max(1) as i64;
-        let mut d = nearest(middle, root(at + 4));
-        for len in climb {
-            out.push((d, *len));
-            d += 1;
+    let mut out: Vec<(Option<i64>, f64)> = Vec::new();
+    let mut top = None;
+    let mut bar = 0;
+    for what in plan.iter().cycle() {
+        if bar >= bars {
+            break;
         }
-        let top = nearest(d + 1, root(at + 5)).max(d);
-        hard.push(out.len());
-        out.push((top, 3.0));
-        out.push((nearest(top - 1, root(at + 5)).min(top - 1), 1.0));
-        let first: Vec<Sung> = cell.iter().take(split).copied().collect();
-        out.extend(moved(&first, split, [root(at + 6), root(at + 6)]));
-        let last = out.last().map_or(3, |n| n.0);
-        let home = if last > 4 { 8 } else { 1 };
-        out.push((nearest(home, root(at + 7)), 4.0));
+        let here = [root(bar), root(bar + 1)];
+        let last = out.iter().rev().find_map(|n| n.0);
+        let last = last.map_or_else(|| nearest(4, here[0]), |d| d.clamp(0, 8));
+        let mut sing = |notes: Vec<Sung>, late: f64| {
+            for (i, (d, len)) in notes.into_iter().enumerate() {
+                if i == 0 && late > 0.0 && len > late {
+                    out.push((None, late));
+                    out.push((Some(d), len - late));
+                } else {
+                    out.push((Some(d), len));
+                }
+            }
+        };
+        let run = |way: i64| -> Vec<Sung> {
+            let from = nearest(last + way, here[0]);
+            (climb.iter().zip(0..))
+                .map(|(len, k)| (from + way * k, *len))
+                .collect()
+        };
+        bar += match what {
+            Say => {
+                sing(moved(&cell, split, here), late);
+                2
+            }
+            Turn => {
+                sing(moved(&upside, split, here), late);
+                2
+            }
+            Half => {
+                sing(moved(&first, split, [here[0]; 2]), late);
+                1
+            }
+            Climb => {
+                sing(run(1), 0.0);
+                1
+            }
+            Fall => {
+                sing(run(-1), 0.0);
+                1
+            }
+            Top => {
+                let high = nearest(last.max(5) + 2, here[0]);
+                top = Some((out.len(), here[0]));
+                out.push((Some(high), 3.0));
+                out.push((Some(high - 1), 1.0));
+                1
+            }
+            Hold => {
+                sing(vec![(nearest(last, here[0]), 4.0)], 0.0);
+                1
+            }
+            Breathe => {
+                out.push((Some(nearest(last, here[0])), 2.0));
+                out.push((None, 2.0));
+                1
+            }
+            Home => {
+                let home = if last > 4 { 8 } else { 1 };
+                sing(vec![(nearest(home, here[0]), 4.0)], 0.0);
+                1
+            }
+        };
     }
-    // (Too high to sing, the whole of it comes down.)
-    if out.iter().any(|n| n.0 > 14) {
-        for n in &mut out {
-            n.0 -= 7;
+    // (The top is the next note of its chord above all the others: no more
+    // of a leap than that.)
+    if let Some((t, root)) = top {
+        let others = (out.iter().enumerate()).filter(|(i, _)| *i != t && *i != t + 1);
+        let most = others.filter_map(|(_, n)| n.0).max().unwrap_or(4);
+        let high = (most + 1..most + 8).find(|d| in_chord(*d, root));
+        let high = high.unwrap_or(most + 1);
+        for (at, d) in [(t, high), (t + 1, high - 1)] {
+            if let Some(n) = out.get_mut(at) {
+                n.0 = Some(d);
+            }
         }
     }
+    let heights = || out.iter().filter_map(|n| n.0);
+    let (low, high) = (heights().min().unwrap_or(1), heights().max().unwrap_or(1));
+    let by = 7 * ((9 - low - high) as f64 / 14.0).round() as i64;
+    // (Where nothing was called the top, the highest held note is.)
+    let hard = top.map(|t| t.0).or_else(|| {
+        let held = (out.iter().enumerate()).filter(|(_, n)| n.0.is_some() && n.1 >= 1.5);
+        held.max_by_key(|(i, n)| (n.0, *i)).map(|x| x.0)
+    });
     let mut beats = 0.0;
     let mut words = Vec::new();
     for (i, (d, len)) in out.iter().enumerate() {
-        if beats >= 4.0 * bars as f64 {
+        let left = 4.0 * bars as f64 - beats;
+        if left <= 0.0 {
             break;
         }
+        let len = len.min(left);
         beats += len;
-        words.push(if hard.contains(&i) {
-            format!("({d} {} hard)", beats_as(*len))
-        } else if (*len - 1.0).abs() < 1e-9 {
-            d.to_string()
+        let d = d.map_or("-".to_owned(), |d| (d + by).to_string());
+        words.push(if hard == Some(i) {
+            format!("({d} {} hard)", beats_as(len))
+        } else if (len - 1.0).abs() < 1e-9 {
+            d
         } else {
-            format!("({d} {})", beats_as(*len))
+            format!("({d} {})", beats_as(len))
         });
     }
-    format!("(tune {})", words.join(" "))
+    (format!("(tune {})", words.join(" ")), high - low)
 }
 
 /// Two bars: steps, one leap where it is noticed, turned back after it.

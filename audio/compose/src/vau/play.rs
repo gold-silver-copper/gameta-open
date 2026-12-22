@@ -611,13 +611,23 @@ fn stops(m: &Music) -> Result<Vec<Span>, Refused> {
         let What::Cut { word, .. } = &e.what else {
             continue;
         };
-        for (i, _) in word.char_indices().filter(|c| c.1 == '>') {
-            let held = 1 + word.chars().skip(i + 1).take_while(|c| *c == '_').count();
+        let word = heard(e, word)?;
+        for (i, _) in word.iter().enumerate().filter(|c| *c.1 == '>') {
+            let held = 1 + word.iter().skip(i + 1).take_while(|c| **c == '_').count();
             let from = e.at.plus(Q::sixteenths(i as i64))?;
             out.push(Span::new(from, from.plus(Q::sixteenths(held as i64))?)?);
         }
     }
     Ok(out)
+}
+
+/// A cut bar's sixteen letters as they are heard: none past where it was
+/// cut short.
+fn heard(e: &Event, word: &str) -> Result<Vec<char>, Refused> {
+    let whole = e.len.times(16)?.floor().clamp(0, 16) as usize;
+    let mut letters: Vec<char> = word.chars().take(whole).collect();
+    letters.resize(16, '-');
+    Ok(letters)
 }
 
 /// What sounds in a hush gone, and what sounds into it stopped.
@@ -1320,9 +1330,7 @@ fn phrases(bars: &[Event], moves: &mut Vec<Cue>) -> Result<Vec<Cuts>, Refused> {
         };
         let base = 16 * bar;
         // (A bar cut short is silent from there.)
-        let whole = e.len.times(16)?.floor().clamp(0, 16) as usize;
-        let mut letters: Vec<char> = word.chars().take(whole).collect();
-        letters.resize(16, '-');
+        let letters = heard(e, word)?;
         let snare = snare(take, *bar)?;
         let mut ground: Vec<usize> = (0..16).map(|i| base + i).collect();
         let mut plays = Vec::new();
