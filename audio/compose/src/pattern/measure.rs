@@ -1,12 +1,11 @@
 //! Shared score render and measurements used by the song example and the laws.
 
-use crate::pattern::draw::Group;
 use crate::pattern::score::Score;
 use crate::pattern::time::Refused;
 
 /// A score lowered and rendered whole, and `tail` seconds past its end:
 /// interleaved stereo at the engine's rate, the song's latency taken off.
-pub fn render<G: Group>(score: &Score<G>, tail: f32) -> Result<Vec<f32>, Refused> {
+pub fn render(score: &Score, tail: f32) -> Result<Vec<f32>, Refused> {
     let song = crate::pattern::lower::lower(score)?;
     let rate = crate::pattern::lower::RATE as f32;
     let end = frame(score.chart.end.to_f64(), score.chart.bpm.get(), rate)

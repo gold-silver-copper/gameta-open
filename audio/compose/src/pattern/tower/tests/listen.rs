@@ -5,8 +5,6 @@
 //! strictly by [`Role`] (`Open`, `Quiet`, `Lift`, `Gap`, `Hard`, `Close`),
 //! [`Critique::of`] diagnoses typed faults against numeric bounds.
 
-use crate::pattern::draw::Group;
-use crate::pattern::draw::Takes;
 use crate::pattern::form::{Line as CurveLine, Placed};
 use crate::pattern::line::{Intent, Line, Note};
 use crate::pattern::measure::{frame, render};
@@ -228,7 +226,7 @@ impl Critique {
 }
 
 /// Lowers and renders `score` offline and computes its genre-blind [`Hearing`].
-pub fn listen<G: Group>(score: &Score<G>) -> Result<Hearing, Refused> {
+pub fn listen(score: &Score) -> Result<Hearing, Refused> {
     let started = Instant::now();
     let stereo = render(score, 0.0)?;
     let elapsed = started.elapsed().as_secs_f32();
@@ -581,25 +579,9 @@ fn planted_faults_are_detected_by_critique() {
 
 #[test]
 fn genre_blind_cross_band_listening() {
-    let thall_arr = crate::pattern::thall::thall(&Takes::of(1), &Default::default())
-        .unwrap()
-        .lift()
-        .unwrap();
-    let dubstep_arr = crate::pattern::dubstep::dubstep(&Takes::of(1), &Default::default())
-        .unwrap()
-        .lift()
-        .unwrap();
-    let trap_arr = crate::pattern::trap::trap(
-        &Takes::of(1),
-        &crate::pattern::trap::TrapSettings {
-            length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO)
-                .unwrap(),
-            ..Default::default()
-        },
-    )
-    .unwrap()
-    .lift()
-    .unwrap();
+    let thall_arr = crate::pattern::thall::thall(1).unwrap().lift().unwrap();
+    let dubstep_arr = crate::pattern::dubstep::dubstep(1).unwrap().lift().unwrap();
+    let trap_arr = crate::pattern::trap::trap(1).unwrap().lift().unwrap();
 
     let pairs: [(&str, Arrangement, Band); 3] = [
         ("thall -> electronic", thall_arr, electronic()),

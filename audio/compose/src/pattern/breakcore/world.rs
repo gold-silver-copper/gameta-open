@@ -4,8 +4,8 @@
 //! the form's norm and its openings, how hard the editor works, the master.
 
 use super::contrast::{self, Band};
-use super::{BassLine, BcGroup, Family, KickSound, Kind, Kits, Opening, Sec};
-use crate::pattern::draw::{Key, Takes};
+use super::{BassLine, Family, KickSound, Kind, Kits, Opening, Sec};
+use crate::pattern::draw::{Draw, Key};
 use crate::pattern::score::Chain;
 use crate::pattern::time::Refused;
 use Family::{Amen, Doom, Gravity, HalfTime, Machine, Noise, Stomp, Trap};
@@ -51,7 +51,7 @@ pub enum World {
 }
 
 impl World {
-    /// In editor order. The separate "drawn" choice selects from these.
+    /// The worlds a song can draw.
     pub const ALL: [Self; 10] = [
         Self::Dark,
         Self::Witch,
@@ -64,20 +64,6 @@ impl World {
         Self::Neurofunk,
         Self::Raggacore,
     ];
-
-    pub(super) const NAMES: &'static [&'static str] = &{
-        let mut names = ["drawn"; Self::ALL.len() + 1];
-        // Fill from the end so the first slot stays "drawn".
-        let mut worlds = Self::ALL.as_slice();
-        let mut slots = names.as_mut_slice();
-        while let ([more @ .., world], [rest @ .., name]) = (worlds, slots) {
-            assert!(*world as usize == more.len());
-            *name = world.spec().name;
-            worlds = more;
-            slots = rest;
-        }
-        names
-    };
 }
 
 impl Key for World {
@@ -95,7 +81,7 @@ pub(super) enum Writer {
     Band(&'static Band),
     Thall,
     Wall {
-        harmony: fn(&Takes<BcGroup>) -> Result<contrast::Harmony, Refused>,
+        harmony: fn(&Draw) -> Result<contrast::Harmony, Refused>,
         theme: fn(&contrast::Harmony) -> Result<contrast::Theme, Refused>,
     },
 }
@@ -108,7 +94,7 @@ pub(super) enum Rewrite {
 }
 
 pub(super) struct WorldSpec {
-    name: &'static str,
+    pub name: &'static str,
     key: u64,
     /// The song's tempo, from and to.
     pub tempo: (u32, u32),

@@ -10,7 +10,7 @@ use crate::pattern::tower::catalog::{BAROQUE, BLACK_METAL, DUBSTEP, THALL, TRAP}
 use crate::pattern::tower::compose::{compose, perform};
 use crate::pattern::tower::genre::GenreSpec;
 use crate::pattern::tower::{Arrangement, Report};
-use crate::pattern::tower::{Band, TowerLock, cello, tape};
+use crate::pattern::tower::{Band, cello, tape};
 use std::collections::BTreeSet;
 
 /// One complete listening example for the acoustic tests.
@@ -53,7 +53,7 @@ const FLAGSHIPS: [Piece; 4] = [
 
 // Independently recover the performed lines. A lost note cannot be
 // covered by a second copy of another at a different time or pitch.
-fn accounting(arr: &Arrangement, score: &Score<TowerLock>, reports: &[Report]) -> (usize, usize) {
+fn accounting(arr: &Arrangement, score: &Score, reports: &[Report]) -> (usize, usize) {
     let mut expected = Vec::new();
     let mut actual = Vec::new();
     let mut given = 0;
@@ -110,7 +110,7 @@ fn accounting(arr: &Arrangement, score: &Score<TowerLock>, reports: &[Report]) -
             }
         }
     }
-    for (name, _, part) in score.parts() {
+    for (name, part) in score.parts() {
         // Tape is an edit of a performance. Account for the original
         // hits at the recording boundary, not the repeated and reversed
         // slices in playback. Check that the edit addresses this reel.
@@ -161,7 +161,7 @@ fn check_structural(
     band: &Band,
     seed: u64,
     target: Option<f32>,
-) -> (Score<TowerLock>, Vec<Report>, usize, usize) {
+) -> (Score, Vec<Report>, usize, usize) {
     let arr = compose(spec, seed, target).unwrap();
     assert_eq!(arr, compose(spec, seed, target).unwrap());
     arr.plan.validate().unwrap();
@@ -375,7 +375,7 @@ fn the_sub_and_the_band_answer_each_build() {
     for seed in 1..=6 {
         let arr = compose(&DUBSTEP, seed, None).unwrap();
         let (s, reports) = DUBSTEP.band.build_seeded(seed).perform(&arr).unwrap();
-        let (_, _, Part::Wobble(w)) = s.parts().iter().find(|t| t.0 == "bass").unwrap() else {
+        let (_, Part::Wobble(w)) = s.parts().iter().find(|t| t.0 == "bass").unwrap() else {
             panic!("no sub player")
         };
         let mouth = w.mouth.as_ref().unwrap();

@@ -3,8 +3,8 @@
 //! may or may not play, each drawn), in the manner of the doom crawl, trap,
 //! half time, rhythmic noise and the gravity blast.
 
-use super::{BcGroup, D, Hit};
-use crate::pattern::draw::Takes;
+use super::{D, Hit};
+use crate::pattern::draw::Draw;
 use crate::pattern::time::Refused;
 use synth::instruments::node::Drum;
 
@@ -16,7 +16,7 @@ const G: f64 = 0.3;
 
 /// What a groove is written into, and what its draws are salted with.
 struct Groove<'a> {
-    t: &'a Takes<BcGroup>,
+    t: &'a Draw,
     salt: i64,
     hits: Vec<Hit>,
 }
@@ -343,7 +343,7 @@ pub(super) enum Written {
 }
 
 /// The two bars of a written family's groove as this drummer plays them.
-pub(super) fn write(t: &Takes<BcGroup>, w: Written, salt: i64) -> Result<Vec<Hit>, Refused> {
+pub(super) fn write(t: &Draw, w: Written, salt: i64) -> Result<Vec<Hit>, Refused> {
     let mut g = Groove {
         t,
         salt,

@@ -1,53 +1,23 @@
 //! Five dubstep sub-styles expressed as `GenreSpec` variations of
 //! [`crate::pattern::tower::catalog::DUBSTEP`] and composed through the tower pipeline.
-use crate::pattern::draw::{Group, Takes};
+use crate::pattern::draw::Draw;
 use crate::pattern::form::{Line, Placed};
+use crate::pattern::line::Line as Music;
 use crate::pattern::score::{
     GroupStrip, KitStrips, Mouth, Out, Part, Pump, Role, Score, Strip, Struck, Vel,
 };
-use crate::pattern::settings::{self, Kind as SettingKind, Length, Settings, Spec, Unit, Value, choice, number, unit};
 use crate::pattern::time::{Q, Refused, Span};
 use crate::pattern::tower::catalog::DUBSTEP;
 use crate::pattern::tower::compose;
-use crate::pattern::line::Line as Music;
 use crate::pattern::tower::genre::{
     BandSpec, Counterpoint, Feel, Figure, FillStyle, FormSpec, GenreSpec, HarmonySpec, Idiom,
     Modulation, Palette, PartSpec, Pulse, RhythmSpec, SectionSpec, Shape, Sound::*, VoiceSpec,
 };
 use crate::pattern::tower::{Arrangement, Plan, RoleMask, Scale};
+use seed::Rng;
 use synth::fx::desk::{Bell, Bus as Send, Track};
 use synth::instruments::Kind;
 use synth::instruments::node::{Drum, band, kit, pad, struck, sung, wobble};
-use seed::Rng;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum DubGroup {
-    /// The key and the bass's figures and wub rates.
-    Bass,
-    /// The tempo and the sections' lengths.
-    Form,
-    /// The kit's own figures.
-    Drums,
-    /// The room, the throw, the master's drive.
-    Mix,
-}
-
-impl Group for DubGroup {
-    const ALL: &'static [DubGroup] = &[
-        DubGroup::Bass,
-        DubGroup::Form,
-        DubGroup::Drums,
-        DubGroup::Mix,
-    ];
-    fn name(self) -> &'static str {
-        match self {
-            DubGroup::Bass => "bass",
-            DubGroup::Form => "form",
-            DubGroup::Drums => "drums",
-            DubGroup::Mix => "mix",
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Style {
@@ -64,78 +34,6 @@ const STYLES: &[Style] = &[
     Style::Deep,
     Style::Colorbass,
 ];
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DubSettings {
-    pub style: Style,
-    /// How busy the bass's figures are.
-    pub talk: Unit,
-    /// How fast the drop's wub tends to be.
-    pub speed: Unit,
-    pub length: Length,
-}
-
-impl Default for DubSettings {
-    fn default() -> DubSettings {
-        DubSettings {
-            style: Style::Brostep,
-            talk: Unit::half(),
-            speed: Unit::half(),
-            length: Length::default(),
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DubField {
-    Style,
-    Talk,
-    Speed,
-    Length,
-}
-
-impl Settings for DubSettings {
-    type Field = DubField;
-    const FIELDS: &'static [(DubField, Spec)] = &[
-        (
-            DubField::Style,
-            Spec {
-                path: "dubstep.style",
-                group: "form",
-                says: "tempo, phrasing and sound of the band",
-                kind: SettingKind::Choice {
-                    names: &["brostep", "riddim", "tearout", "deep", "colorbass"],
-                },
-            },
-        ),
-        (
-            DubField::Talk,
-            unit("dubstep.talk", "bass", "how busy the bass's figures are"),
-        ),
-        (
-            DubField::Speed,
-            unit("dubstep.speed", "bass", "how fast the drop's wub tends to move"),
-        ),
-        (DubField::Length, settings::length("dubstep.length")),
-    ];
-    fn get(&self, f: DubField) -> Value {
-        match f {
-            DubField::Style => Value::Choice(self.style as usize),
-            DubField::Talk => Value::Number(self.talk.get()),
-            DubField::Speed => Value::Number(self.speed.get()),
-            DubField::Length => Value::Number(self.length.seconds()),
-        }
-    }
-    fn set(&mut self, f: DubField, v: Value) -> Result<(), Refused> {
-        match f {
-            DubField::Style => self.style = choice(v, STYLES)?,
-            DubField::Talk => self.talk = number(v)?,
-            DubField::Speed => self.speed = number(v)?,
-            DubField::Length => self.length = settings::seconds(v)?,
-        }
-        Ok(())
-    }
-}
 
 /// The edge an automated value steps over where a section hands it on, and
 /// a 512th of a beat.
@@ -523,10 +421,6 @@ impl Style {
     }
 }
 
-fn group_seed(t: &Takes<DubGroup>, g: DubGroup) -> u64 {
-    seed::mix(t.seed, seed::mix(seed::from_text(g.name()), u64::from(t.take(g))))
-}
-
 /// Phase-locked wub periods: every value divides `1/4` bar evenly, so beat
 /// transitions and beat-aligned notes after rests always meet a shut mouth.
 const QUARTER: Q = Q::ratio::<1, 4>();
@@ -771,18 +665,23 @@ struct Shaped {
 }
 
 /// Write a dubstep arrangement from independently redrawable takes via the tower.
-pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>, Refused> {
-    use DubGroup::{Bass, Drums, Form, Mix};
-    let style = set.style;
-    let mut spec = style.spec(set.length.seconds());
-    spec.voices.bass.density = set.talk.lerp(0.62, 0.94) as f32;
+pub(super) fn style(seed: u64) -> Style {
+    let index = (Draw(seed).stream("style") % STYLES.len() as u64) as usize;
+    STYLES.get(index).copied().unwrap_or(Style::Brostep)
+}
 
-    let form_seed = group_seed(t, Form);
-    let bass_seed = group_seed(t, Bass);
-    let drums_seed = group_seed(t, Drums);
-    let mix_seed = group_seed(t, Mix);
+pub fn dubstep(seed: u64) -> Result<Score, Refused> {
+    let t = Draw(seed);
+    let style = style(seed);
+    let mut spec = style.spec(170.0);
+    spec.voices.bass.density = 0.78;
 
-    let form_plan = compose::plan(&spec, form_seed, Some(set.length.seconds() as f32))?;
+    let form_seed = t.stream("form");
+    let bass_seed = t.stream("bass");
+    let drums_seed = t.stream("drums");
+    let mix_seed = t.stream("mix");
+
+    let form_plan = compose::plan(&spec, form_seed, Some(170.0))?;
     let bpm_f = form_plan.bpm.get() as f32;
     let exact_secs = form_plan.end.to_f64() as f32 * 240.0 / bpm_f;
     let mut harm_spec = spec;
@@ -820,7 +719,7 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
         mix_rng.range(0.30, 0.46)
     };
     let snare_tune = Rng::stream(drums_seed, seed::from_text("snare"), 0).range(-3.0, -1.5);
-    let shaped = shape_dubstep(&plan, style, set.speed.get(), bass_seed, decay)?;
+    let shaped = shape_dubstep(&plan, style, 0.5, bass_seed, decay)?;
 
     let overlaps_gap = |at: Q, len: Q| {
         shaped.gaps.iter().any(|g| {
@@ -861,11 +760,11 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
     let mut chart = performed.chart.clone();
     // Publish tonic in the bass octave (D1..G1) for downstream controls and analysis.
     chart.key = 24 + plan.key;
-    let mut score = Score::new(chart, &[Bass, Form, Mix]);
+    let mut score = Score::new(chart);
     score.drew("style", spec.name.to_owned());
 
     let mut kit_id = None;
-    for (name, _, part) in performed.parts() {
+    for (name, part) in performed.parts() {
         match (*name, part) {
             ("kit", Part::Kit(k)) => {
                 let mut kit = (**k).clone();
@@ -909,7 +808,7 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                     toms: plain(-5.0, Some(-14.0)),
                     cymbals: plain(-8.0, Some(-10.0)),
                 };
-                kit_id = Some(score.kit("kit", &[Form, Drums, Mix], kit)?);
+                kit_id = Some(score.kit("kit", kit)?);
             }
             ("bass", Part::Wobble(w)) => {
                 let mut wob = w.clone();
@@ -934,7 +833,7 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                     highpass: Line::new(),
                     crush: None,
                 });
-                score.wobble("bass", &[Bass, Form, Mix], wob)?;
+                score.wobble("bass", wob)?;
             }
             (other, part) => {
                 let mut cloned = part.clone();
@@ -972,7 +871,7 @@ pub fn dubstep(t: &Takes<DubGroup>, set: &DubSettings) -> Result<Score<DubGroup>
                     Part::Wobble(w) => w.out = Out::Strip(strip),
                     Part::Kit(_) | Part::Tape { .. } => {}
                 }
-                score.push::<Part>(other, &[Bass, Form, Mix], cloned)?;
+                score.push::<Part>(other, cloned)?;
             }
         }
     }

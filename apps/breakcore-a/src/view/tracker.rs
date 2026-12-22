@@ -11,7 +11,7 @@ use super::cells::{
     mark_look, move_rgb, put, role_rgb,
 };
 use super::decks::{letter, speed, step_codes};
-use super::{Act, STEPS, View};
+use super::{STEPS, View};
 use crate::genre::{self, PartKind, Tone};
 use compose::pattern::score::Edit;
 use tui::ratatui::buffer::Buffer;
@@ -270,11 +270,13 @@ impl View {
         match col.shows {
             Shows::Place => "BAR:ST".into(),
             Shows::Chord => "CHORD".into(),
-            Shows::Moves => if sheet.moves.is_empty() {
-                "CUE".into()
-            } else {
-                "MOVE".into()
-            },
+            Shows::Moves => {
+                if sheet.moves.is_empty() {
+                    "CUE".into()
+                } else {
+                    "MOVE".into()
+                }
+            }
             Shows::Deck(d) => {
                 let part = sheet.tapes.get(d).map(|t| t.part);
                 let name = part.and_then(|p| sheet.parts.get(p)).map_or("", |p| p.name);
@@ -292,23 +294,9 @@ impl View {
         let cols = self.tracker_cols(r);
         let sheet = &self.sheet;
         for col in &cols {
-            let muted = match col.shows {
-                Shows::Deck(d) => sheet.tapes.get(d).map(|t| t.part),
-                Shows::Part(k) => Some(k),
-                Shows::Place | Shows::Chord | Shows::Moves => None,
-            };
-            let name = muted.and_then(|k| sheet.parts.get(k)).map(|p| p.name);
-            let is_muted = name.is_some_and(|n| self.muted.contains(&n));
-            let style = match is_muted {
-                true => ink(LINE),
-                false => bold(col.colour),
-            };
-            let head = fit(&self.tracker_head(col), col.w);
-            put(buf, (col.x, r.y), col.x + col.w, &head, style);
-            if let Some(part) = muted {
-                laid.hits
-                    .push((Rect::new(col.x, r.y, col.w, 1), Act::Mute(part)));
-            }
+            let style = bold(col.colour);
+            let name = fit(&self.tracker_head(col), col.w);
+            put(buf, (col.x, r.y), col.x + col.w, &name, style);
         }
         let rows = Rect::new(r.x, r.y + 1, r.width, r.height - 1);
         let middle = i64::from(rows.height / 2);
@@ -336,8 +324,6 @@ impl View {
                     x = put(buf, (x, y), col.x + col.w, &said, style);
                 }
             }
-            laid.hits
-                .push((Rect::new(r.x, y, r.width, 1), Act::Jump(step / STEPS)));
         }
         let unseen = (3 + sheet.parts.len()).saturating_sub(cols.len());
         if unseen > 0 {

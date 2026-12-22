@@ -22,7 +22,7 @@ fn struck(mark: Option<compose::pattern::score::Mark>) -> &'static str {
 }
 
 /// `tune`'s song, written as `sheet`, as text.
-pub fn score(tune: &dyn Tune, sheet: &Sheet) -> String {
+pub fn score(tune: Tune, sheet: &Sheet) -> String {
     let mut out = String::new();
     // (Writing into a String never fails.)
     let _ = head(&mut out, tune, sheet);
@@ -30,9 +30,9 @@ pub fn score(tune: &dyn Tune, sheet: &Sheet) -> String {
     out
 }
 
-fn head(out: &mut String, tune: &dyn Tune, sheet: &Sheet) -> std::fmt::Result {
+fn head(out: &mut String, tune: Tune, sheet: &Sheet) -> std::fmt::Result {
     writeln!(out, "{} seed {}", sheet.genre, sheet.seed)?;
-    writeln!(out, "again: {} {}", crate::NAME, tune.identity())?;
+    writeln!(out, "again: {} {tune}", crate::NAME)?;
     writeln!(
         out,
         "{:.2} bpm, key {}, {:.2} bars, {:.1} s",
@@ -43,18 +43,6 @@ fn head(out: &mut String, tune: &dyn Tune, sheet: &Sheet) -> std::fmt::Result {
     )?;
     for (what, drawn) in &sheet.drawn {
         writeln!(out, "drawn  {what}: {drawn}")?;
-    }
-    for (name, take) in tune.groups() {
-        writeln!(out, "group  {name}: take {}", take + 1)?;
-    }
-    for (spec, v) in tune.fields() {
-        let name = genre::last(spec.path);
-        writeln!(
-            out,
-            "set    {name} = {}  ({})",
-            genre::shown(&spec, v),
-            spec.says
-        )?;
     }
     writeln!(out, "\nFORM")?;
     for s in &sheet.sections {

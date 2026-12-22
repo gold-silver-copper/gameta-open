@@ -4,7 +4,6 @@ mod matrix;
 pub(super) use matrix::check;
 
 use super::*;
-use crate::pattern::draw::Takes;
 use crate::pattern::form::Placed;
 use crate::pattern::score::{Out, Strip, Struck, Vel};
 use synth::instruments::node::{Drum, kit};
@@ -119,7 +118,7 @@ fn acoustic_sticking_is_bounded_machines_play_the_page() {
 }
 
 // Compare multisets, not totals. A duplicated note cannot hide an omission.
-fn account(arr: &Arrangement, score: &Score<TowerLock>, reports: &[Report]) -> (usize, usize) {
+fn account(arr: &Arrangement, score: &Score, reports: &[Report]) -> (usize, usize) {
     let mut want = Vec::new();
     let mut got = Vec::new();
     let mut drums = Vec::new();
@@ -164,7 +163,7 @@ fn account(arr: &Arrangement, score: &Score<TowerLock>, reports: &[Report]) -> (
             }
         }
     }
-    for (name, _, part) in score.parts() {
+    for (name, part) in score.parts() {
         match part.line(score.chart.bpm.get()).unwrap() {
             Line::Notes(_, voices) => {
                 for n in voices.iter().flatten() {
@@ -197,10 +196,13 @@ fn cpu() -> Option<u64> {
         .ok()
 }
 
-fn lift_check<G: Group>(name: &str, seed: u64, source: Score<G>, render_band: usize) {
+fn lift_check(name: &str, seed: u64, source: Score, render_band: usize) {
     let arr = source.lift().unwrap();
     assert_eq!(arr.tracks.len(), source.parts().len());
-    for (idx, band) in [electric(), electronic(), eight_oh_eight()].into_iter().enumerate() {
+    for (idx, band) in [electric(), electronic(), eight_oh_eight()]
+        .into_iter()
+        .enumerate()
+    {
         let (score, reports) = band.perform(&arr).unwrap();
         let (again, second) = band.perform(&arr).unwrap();
         assert_eq!(score, again);
@@ -216,7 +218,11 @@ fn lift_check<G: Group>(name: &str, seed: u64, source: Score<G>, render_band: us
                 |(a, b)| b.saturating_sub(a) as f64 * 1e-9,
             );
             let seconds = audio.len() as f64 / (2.0 * f64::from(crate::pattern::lower::RATE));
-            assert!(cost < seconds, "{name} {seed} {}: {cost}/{seconds}", band.name);
+            assert!(
+                cost < seconds,
+                "{name} {seed} {}: {cost}/{seconds}",
+                band.name
+            );
             assert!(audio.iter().all(|x| x.is_finite()) && audio.iter().any(|x| x.abs() > 1e-4));
         }
     }
@@ -224,18 +230,19 @@ fn lift_check<G: Group>(name: &str, seed: u64, source: Score<G>, render_band: us
 
 #[test]
 fn lift_and_perform_cross_band_matrix() {
-    let short_trap = crate::pattern::trap::TrapSettings {
-        length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
-        ..Default::default()
-    };
-    lift_check("thall", 1, crate::pattern::thall::thall(&Takes::of(1), &Default::default()).unwrap(), 1);
-    lift_check("trap", 1, crate::pattern::trap::trap(&Takes::of(1), &short_trap).unwrap(), 2);
-    lift_check("dubstep", 1, crate::pattern::dubstep::dubstep(&Takes::of(1), &Default::default()).unwrap(), 0);
+    lift_check("thall", 1, crate::pattern::thall::thall(1).unwrap(), 1);
+    lift_check("trap", 1, crate::pattern::trap::trap(1).unwrap(), 2);
+    lift_check(
+        "dubstep",
+        1,
+        crate::pattern::dubstep::dubstep(1).unwrap(),
+        0,
+    );
 }
 
 #[test]
 fn lift_keeps_published_harmony_and_every_written_part_beside_tape() {
-    let s = crate::pattern::breakcore::breakcore(&Takes::of(1), &Default::default()).unwrap();
+    let s = crate::pattern::breakcore::breakcore(1, None).unwrap();
     let arr = s.lift().unwrap();
     let harmony = s.harmony().unwrap();
     assert_eq!(arr.plan.scale.pitch_classes(arr.plan.key), harmony.scale);
@@ -251,7 +258,7 @@ fn lift_keeps_published_harmony_and_every_written_part_beside_tape() {
         arr.tracks.len(),
         s.parts()
             .iter()
-            .filter(|p| !matches!(p.2, Part::Tape { .. }))
+            .filter(|p| !matches!(p.1, Part::Tape { .. }))
             .count()
     );
 }
@@ -277,7 +284,11 @@ fn the_mouth_follows_the_plan_and_the_next_attack() {
     let music = Line::pitched(Kind::Bass, vec![note(Q::ZERO), note(Q::sixteenths(2))]).unwrap();
     let play = |p: &Plan| {
         let (Part::Wobble(w), _) = player
-            .perform(&music, p, Out::Strip(Strip::plain(synth::fx::desk::Track::LOW)))
+            .perform(
+                &music,
+                p,
+                Out::Strip(Strip::plain(synth::fx::desk::Track::LOW)),
+            )
             .unwrap()
         else {
             panic!()

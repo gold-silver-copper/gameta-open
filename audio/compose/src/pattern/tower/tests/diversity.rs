@@ -7,7 +7,7 @@ use crate::pattern::tower::compose::compose;
 use crate::pattern::tower::genre::{GenreSpec, ProductionLens};
 use crate::pattern::tower::lens::HybridMode;
 use crate::pattern::tower::styles::{REGISTRY, resolve};
-use crate::pattern::tower::{Arrangement, Plan, TowerLock};
+use crate::pattern::tower::{Arrangement, Plan};
 use std::collections::HashSet;
 use synth::instruments::Kind;
 
@@ -139,7 +139,7 @@ fn onset_window(arr: &Arrangement, start_bar: f64) -> Vec<bool> {
     bits
 }
 
-fn profile_structural(arr: &Arrangement, score: &Score<TowerLock>) -> StructuralProfile {
+fn profile_structural(arr: &Arrangement, score: &Score) -> StructuralProfile {
     let p: &Plan = &arr.plan;
     let form_signature: Vec<(Role, u8)> = p.sections.iter().map(|s| (s.role, s.active.0)).collect();
 

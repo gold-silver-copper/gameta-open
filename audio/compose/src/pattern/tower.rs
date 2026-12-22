@@ -1,7 +1,6 @@
 //! The hand-offs between form, composition, players and the typed score.
 //! A composer stops at [`Arrangement`]. Players receive an entire part;
 //! only the resulting score knows recipes, curves and signal routing.
-use crate::pattern::draw::Group;
 use crate::pattern::line::Line;
 use crate::pattern::score::{Bpm, Chart, Desk, Part, Role, Score, Section};
 use crate::pattern::time::{Q, Refused, Span, refuse};
@@ -236,25 +235,14 @@ pub struct Arrangement {
     pub tracks: Vec<Track>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TowerLock {
-    All,
-}
-impl Group for TowerLock {
-    const ALL: &'static [Self] = &[Self::All];
-    fn name(self) -> &'static str {
-        "all"
-    }
-}
-
-impl<G: Group> Score<G> {
+impl Score {
     /// Tape is already audio. Lift the written players, keeping the exact
     /// chord masks when published. A chart has no timed theme or target
     /// energy: leave the motif empty and estimate energy from section role.
     pub fn lift(&self) -> Result<Arrangement, Refused> {
         let c = &self.chart;
         let mut tracks = Vec::new();
-        for (name, _, part) in self.parts() {
+        for (name, part) in self.parts() {
             if !matches!(part, Part::Tape { .. }) {
                 tracks.push(Track::new(name, part.line(c.bpm.get())?));
             }

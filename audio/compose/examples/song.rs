@@ -4,17 +4,15 @@
 //! quiet seconds) and its crest, and each section's loudness.
 //!
 //! ```text
-//! cargo run -p pattern --example song -- GENRE[:STYLE] SEED OUT.wav
-//! cargo run -p pattern --example song -- trap:haunted 2 haunted.wav
+//! cargo run -p compose --example song -- GENRE[:STYLE] SEED OUT.wav
+//! cargo run -p compose --example song -- trap 2 trap.wav
 //! ```
 //!
 //! Refuses to write over a file that is there.
 
-use compose::pattern::draw::{Group, Takes};
 use compose::pattern::lower::RATE;
 use compose::pattern::measure;
 use compose::pattern::score::{Part, Score};
-use compose::pattern::settings::{Kind, Settings, Value};
 use compose::pattern::{breakcore, dubstep, thall, trap};
 use std::path::Path;
 use std::process::ExitCode;
@@ -24,7 +22,7 @@ fn db(x: f64) -> f64 {
 }
 
 /// What `audio` measures, as lines.
-fn measures<G: Group>(score: &Score<G>, audio: &[f32]) -> Vec<String> {
+fn measures(score: &Score, audio: &[f32]) -> Vec<String> {
     let rate = RATE as f32;
     let bpm = score.chart.bpm.get();
     let mono: Vec<f64> = audio
@@ -57,11 +55,13 @@ fn measures<G: Group>(score: &Score<G>, audio: &[f32]) -> Vec<String> {
         ),
     ];
     for p in score.parts() {
-        if let (name, _, Part::Tape { tape, .. }) = p {
+        if let (name, Part::Tape { tape, .. }) = p {
             let take = tape.take.bpm.get();
             let record = 12.0 * (bpm / take).log2();
             let fit = match tape.fit {
-                compose::pattern::score::Fit::Record => format!("{record:.2} semitones up as a record"),
+                compose::pattern::score::Fit::Record => {
+                    format!("{record:.2} semitones up as a record")
+                }
                 compose::pattern::score::Fit::Hybrid { semis } => {
                     format!("{semis:.2} semitones up, the rest of the way ({record:.2}) in grains")
                 }
@@ -126,24 +126,6 @@ fn measures<G: Group>(score: &Score<G>, audio: &[f32]) -> Vec<String> {
     out
 }
 
-fn settings<S: Settings>(style: Option<&str>) -> Result<S, String> {
-    let mut set = S::default();
-    let Some(style) = style else {
-        return Ok(set);
-    };
-    for (field, spec) in S::FIELDS {
-        if (spec.path.ends_with(".style") || spec.path.ends_with(".world"))
-            && let Kind::Choice { names } = spec.kind
-            && let Some(i) = names.iter().position(|s| s.replace(' ', "") == style)
-        {
-            set.set(*field, Value::Choice(i))
-                .map_err(|e| e.to_string())?;
-            return Ok(set);
-        }
-    }
-    Err(format!("unknown style {style}"))
-}
-
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let [genre, seed, out] = args else {
         return Err("usage: song GENRE[:STYLE] SEED OUT.wav".into());
@@ -152,37 +134,14 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let (name, style) = genre
         .split_once(':')
         .map_or((genre.as_str(), None), |(n, s)| (n, Some(s)));
-    let style = match style {
-        Some("witch") => Some("witchhouse"),
-        Some("gaze") => Some("blackgaze"),
-        Some("war") => Some("warmetal"),
-        other => other,
-    };
+    if style.is_some() && matches!(name, "breakcore" | "dubstep" | "thall" | "metal" | "trap") {
+        return Err(format!("{name}: the song number determines its style"));
+    }
     match name {
-        "breakcore" => write(
-            genre,
-            seed,
-            out,
-            breakcore::breakcore(&Takes::of(seed), &settings(style)?),
-        ),
-        "dubstep" => write(
-            genre,
-            seed,
-            out,
-            dubstep::dubstep(&Takes::of(seed), &settings(style)?),
-        ),
-        "thall" | "metal" => write(
-            genre,
-            seed,
-            out,
-            thall::thall(&Takes::of(seed), &settings(style)?),
-        ),
-        "trap" => write(
-            genre,
-            seed,
-            out,
-            trap::trap(&Takes::of(seed), &settings(style)?),
-        ),
+        "breakcore" => write(genre, seed, out, breakcore::breakcore(seed, None)),
+        "dubstep" => write(genre, seed, out, dubstep::dubstep(seed)),
+        "thall" | "metal" => write(genre, seed, out, thall::thall(seed)),
+        "trap" => write(genre, seed, out, trap::trap(seed)),
         "baroque" | "blackmetal" | "black-metal" | "dungeonsynth" | "dungeon-synth" => {
             let canonical = match name {
                 "blackmetal" => "black metal",
@@ -208,21 +167,24 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
-fn write<G: Group>(
+fn write(
     genre: &str,
     seed: u64,
     out: &str,
-    score: Result<Score<G>, compose::pattern::time::Refused>,
+    score: Result<Score, compose::pattern::time::Refused>,
 ) -> Result<(), String> {
     let score = score.map_err(|e| e.to_string())?;
     let start = std::time::Instant::now();
     let audio = measure::render(&score, 2.0).map_err(|e| e.to_string())?;
     let elapsed = start.elapsed().as_secs_f64();
     let length = audio.len() as f64 / (2.0 * f64::from(RATE));
-    println!("{genre} {seed}: render {elapsed:.3} s ({:.4} s/s)", elapsed / length);
+    println!(
+        "{genre} {seed}: render {elapsed:.3} s ({:.4} s/s)",
+        elapsed / length
+    );
     let path = Path::new(out);
-    let mut w =
-        synth::play::wav::Writer::create_new(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut w = synth::play::wav::Writer::create_new(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     w.push(&audio)
         .and_then(|()| w.finish())
         .map_err(|e| format!("{}: {e}", path.display()))?;
