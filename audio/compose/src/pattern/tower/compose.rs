@@ -1480,7 +1480,11 @@ fn part(
                         prev_voicing = Some(voiced.clone());
                         // A staccato chug strikes one string, but a ringing
                         // answer can still open into the full voicing.
-                        let strings = if short && v.short > 0.7 { 1 } else { voiced.len() };
+                        let strings = if short && v.short > 0.7 {
+                            1
+                        } else {
+                            voiced.len()
+                        };
                         for &p_midi in voiced.iter().take(strings) {
                             let mut pitch = p_midi;
                             if jump && pitch + 12 <= hi {

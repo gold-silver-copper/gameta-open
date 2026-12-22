@@ -132,7 +132,12 @@ const SUBS: Palette = Palette {
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
     chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
-    lead: &[SawLead, Tone(band::SAW_LEAD), Pluck, Tone(band::SQUARE_LEAD)],
+    lead: &[
+        SawLead,
+        Tone(band::SAW_LEAD),
+        Pluck,
+        Tone(band::SQUARE_LEAD),
+    ],
     pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
     colour: &[
         Bars(&struck::VIBES),

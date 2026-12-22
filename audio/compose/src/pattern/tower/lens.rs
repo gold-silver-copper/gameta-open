@@ -212,7 +212,12 @@ impl GenreSpec {
     }
 
     /// Combines two traditions orthogonally according to `mode`.
-    pub fn hybrid(primary: &GenreSpec, secondary: &GenreSpec, mode: HybridMode, seed: u64) -> GenreSpec {
+    pub fn hybrid(
+        primary: &GenreSpec,
+        secondary: &GenreSpec,
+        mode: HybridMode,
+        seed: u64,
+    ) -> GenreSpec {
         match mode {
             HybridMode::None => *primary,
             HybridMode::HarmonyAndVoices => GenreSpec {
@@ -343,7 +348,10 @@ impl ProductionLens {
         for (i, s) in plan.sections.iter().enumerate() {
             let throwing = s.throw();
             let to_throw = s.role == Role::Lift
-                && plan.sections.get(i + 1).is_some_and(super::PlannedSection::throw);
+                && plan
+                    .sections
+                    .get(i + 1)
+                    .is_some_and(super::PlannedSection::throw);
             let t0 = s.span.from();
             let t1 = s.span.to();
             let is_hard = s.role == Role::Hard;
@@ -377,9 +385,15 @@ impl ProductionLens {
                 let _ = desk.level.reach(t0, lvl_db, edge);
                 if throwing {
                     // Let one dotted eighth through, then shut even the returns.
-                    let _ = desk.level.reach(t0.plus(Q::ratio::<1, 3>()).unwrap_or(t1), -6.0, edge);
-                    let _ = desk.level.reach(t0.plus(Q::ratio::<1, 2>()).unwrap_or(t1), -96.0, edge);
-                    let _ = desk.level.reach(t1.minus(Q::ratio::<1, 128>()).unwrap_or(t1), -96.0, edge);
+                    let _ = desk
+                        .level
+                        .reach(t0.plus(Q::ratio::<1, 3>()).unwrap_or(t1), -6.0, edge);
+                    let _ =
+                        desk.level
+                            .reach(t0.plus(Q::ratio::<1, 2>()).unwrap_or(t1), -96.0, edge);
+                    let _ =
+                        desk.level
+                            .reach(t1.minus(Q::ratio::<1, 128>()).unwrap_or(t1), -96.0, edge);
                 } else if s.role == Role::Lift && !to_throw {
                     let _ = desk.level.reach(t1, 0.0, edge);
                 }

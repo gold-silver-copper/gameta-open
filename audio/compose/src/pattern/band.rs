@@ -2,11 +2,11 @@
 //! routing, lock dependencies and part order belong to the song.
 use crate::pattern::line::Line;
 use crate::pattern::score::{BusDecl, Desk, Out, Part, Score, Strip};
-use synth::fx::desk::{DriveBus, Track as Channel};
 use crate::pattern::time::{Refused, refuse};
 use crate::pattern::tower::{
     Arrangement, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, Plan, Track,
 };
+use synth::fx::desk::{DriveBus, Track as Channel};
 use synth::instruments::Kind as Role;
 use synth::instruments::node::{self, KitPreset, Listed};
 use synth::song::{Port, Semitones};
@@ -245,11 +245,13 @@ impl Band {
         let out = |s: &Seat| {
             source.and_then(output).unwrap_or_else(|| {
                 let mut strip = s.strip.clone();
-                strip.silent.extend(plan.sections.iter().filter_map(|section| {
-                    (section.role == crate::pattern::score::Role::Gap
-                        && !section.active.contains(t.role))
-                    .then_some(section.span)
-                }));
+                strip
+                    .silent
+                    .extend(plan.sections.iter().filter_map(|section| {
+                        (section.role == crate::pattern::score::Role::Gap
+                            && !section.active.contains(t.role))
+                        .then_some(section.span)
+                    }));
                 Out::Strip(strip)
             })
         };
@@ -344,7 +346,13 @@ impl Band {
 /// The rhythm player's hand shuts the whole low pair, amp tails and all.
 /// In a full-energy breakdown the gate also bites on the last sixteenth
 /// of every beat, with a shorter answer on alternate beats.
-fn couple(score: &mut Score, drive: DriveBus, bass: usize, rhythm: usize, plan: &Plan) -> Result<(), Refused> {
+fn couple(
+    score: &mut Score,
+    drive: DriveBus,
+    bass: usize,
+    rhythm: usize,
+    plan: &Plan,
+) -> Result<(), Refused> {
     use crate::pattern::time::{Q, Span};
     let Some((_, Part::Guitars(g))) = score.parts().get(rhythm) else {
         return refuse("missing rhythm guitar");
@@ -372,13 +380,24 @@ fn couple(score: &mut Score, drive: DriveBus, bass: usize, rhythm: usize, plan: 
         for i in 0..s.span.len()?.times(16)?.floor() {
             if i % 4 == 3 || i % 8 == 5 {
                 let at = s.span.from().plus(Q::sixteenths(i))?;
-                let len = if i % 4 == 3 { Q::sixteenths(1) } else { Q::ratio::<1, 32>() };
+                let len = if i % 4 == 3 {
+                    Q::sixteenths(1)
+                } else {
+                    Q::ratio::<1, 32>()
+                };
                 gate.push((at, 6.0));
                 gate.push((at.plus(len)?, -96.0));
             }
         }
     }
-    let bus = score.bus("low pair", BusDecl { drive: Some(drive), gate, strip })?;
+    let bus = score.bus(
+        "low pair",
+        BusDecl {
+            drive: Some(drive),
+            gate,
+            strip,
+        },
+    )?;
     for (i, gain, driven) in [(rhythm, 0.0, true), (bass, 1.9, false)] {
         let Some((_, Part::Guitars(g))) = score.parts_mut().get_mut(i) else {
             return refuse("missing low guitar");

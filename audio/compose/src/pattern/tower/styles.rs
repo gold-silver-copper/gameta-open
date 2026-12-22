@@ -1,16 +1,15 @@
 //! Public subgenre / dialect registry built purely from composable [`StyleLens`]
 //! transformations over the 7 parent genres in [`super::catalog`].
 
-use super::catalog::{
-    BAROQUE, BLACK_METAL, BREAKCORE, DUBSTEP, DUNGEON_SYNTH, THALL, TRAP,
-};
-use super::genre::{
-    Counterpoint, Feel, FillStyle, GenreSpec, Idiom, Modulation, ProductionLens,
-};
-use super::lens::{HybridMode, StyleLens};
 use super::Scale::*;
+use super::catalog::{BAROQUE, BLACK_METAL, BREAKCORE, DUBSTEP, DUNGEON_SYNTH, THALL, TRAP};
+use super::genre::{Counterpoint, Feel, FillStyle, GenreSpec, Idiom, Modulation, ProductionLens};
 use super::genre::{Palette, Sound::*};
-use synth::instruments::{Played, node::{band, blown, guitar, pad, struck, sung, wobble}};
+use super::lens::{HybridMode, StyleLens};
+use synth::instruments::{
+    Played,
+    node::{band, blown, guitar, pad, struck, sung, wobble},
+};
 
 pub struct GenreStyles {
     pub genre: &'static str,
@@ -36,7 +35,11 @@ const TRAP_STYLES: &[StyleLens] = &[
         scales: Some(&[Aeolian]),
         idioms: Some(&[Idiom::ArpCascade, Idiom::Lyric]),
         palette: Some(Palette {
-            lead: &[Bars(&struck::EPIANO), Bars(&struck::VIBES), Wood(blown::FLUTE)],
+            lead: &[
+                Bars(&struck::EPIANO),
+                Bars(&struck::VIBES),
+                Wood(blown::FLUTE),
+            ],
             pad: &[Cloud(&pad::AIR_PADS)],
             ..TRAP.band.palette
         }),
@@ -121,7 +124,11 @@ const TRAP_STYLES: &[StyleLens] = &[
     StyleLens {
         name: "cloud",
         palette: Some(Palette {
-            lead: &[Wood(blown::FLUTE), Hand(Played::Shakuhachi), Wood(blown::BANSURI)],
+            lead: &[
+                Wood(blown::FLUTE),
+                Hand(Played::Shakuhachi),
+                Wood(blown::BANSURI),
+            ],
             ..TRAP.band.palette
         }),
         tempo: Some((118.0, 134.0)),
@@ -627,9 +634,7 @@ fn normalize_name(name: &str) -> String {
 /// Finds the registry entry for a parent genre (accepting hyphenated or spaced names).
 pub fn genre_entry(name: &str) -> Option<&'static GenreStyles> {
     let want = normalize_name(name);
-    REGISTRY
-        .iter()
-        .find(|e| normalize_name(e.genre) == want)
+    REGISTRY.iter().find(|e| normalize_name(e.genre) == want)
 }
 
 /// Resolves a parent genre + optional subgenre style + optional cross-genre hybrid

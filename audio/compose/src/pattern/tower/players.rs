@@ -353,28 +353,43 @@ impl Vowels {
             let beats = section.span.len()?.times(4)?.floor();
             let mut minimum = 4;
             let mut syncopation = seed::Rng::stream(
-                plan.bpm.get().to_bits(), seed::from_text("vowels"), pass as u64,
+                plan.bpm.get().to_bits(),
+                seed::from_text("vowels"),
+                pass as u64,
             );
             for i in 0..beats {
                 let at = section.span.from().plus(beat.times(i)?)?;
                 let end = at.plus(beat)?;
                 let answer = (i / 4 + pass as i64) % 2 == 1;
                 let lift = section.role == SectionRole::Lift;
-                let heat = section.energy * if lift {
-                    0.35 + 0.65 * i as f32 / beats as f32
-                } else {
-                    1.0
-                };
+                let heat = section.energy
+                    * if lift {
+                        0.35 + 0.65 * i as f32 / beats as f32
+                    } else {
+                        1.0
+                    };
                 let mut rate: i64 = match section.role {
                     SectionRole::Lift if i >= beats - 2 => 16,
                     SectionRole::Lift if i * 4 >= beats * 3 => 12,
                     SectionRole::Lift if i * 2 >= beats => 8,
                     SectionRole::Hard => match (answer, i % 4) {
                         (false, 0) | (true, 2) => 4,
-                        (false, 1) => if syncopation.chance(0.5) { 4 } else { 8 },
+                        (false, 1) => {
+                            if syncopation.chance(0.5) {
+                                4
+                            } else {
+                                8
+                            }
+                        }
                         (false, 3) | (true, 1) => 12,
                         (true, 3) => 16,
-                        _ => if syncopation.chance(0.5) { 8 } else { 16 },
+                        _ => {
+                            if syncopation.chance(0.5) {
+                                8
+                            } else {
+                                16
+                            }
+                        }
                     },
                     _ => 4,
                 };
@@ -404,9 +419,22 @@ impl Vowels {
                 let speed = (rate - 4) as f32 / 12.0;
                 let reply = if answer { 1.0 } else { -1.0 };
                 let edge = Q::ratio::<1, 32>();
-                self.periods.push((at, Q::BAR.over(Q::bars(rate))?));
+                let period = Q::BAR.over(Q::bars(rate))?;
+                let quicken = self.periods.last().is_some_and(|&(_, last)| period < last);
+                self.periods.push((at, period));
+                let depth = (0.20 + 0.68 * heat + 0.12 * speed).min(1.0);
+                if let Some(&(_, last)) = self.depth.points().last() {
+                    self.depth.to(at, last)?;
+                }
+                // A faster first upswing can bark. Reopen from shut over
+                // the first half-sixteenth instead of snapping into it.
+                if quicken {
+                    self.depth.reach(at, 0.0, Q::ratio::<1, 2048>())?;
+                    self.depth.to(at.plus(edge)?, depth)?;
+                } else {
+                    self.depth.reach(at, depth, edge)?;
+                }
                 for (line, target) in [
-                    (&mut self.depth, (0.20 + 0.68 * heat + 0.12 * speed).min(1.0)),
                     (&mut self.fold, 0.14 * heat + 0.08 * speed + 0.05 * reply),
                     (&mut self.throat, 0.32 * heat - 0.16 * speed + 0.13 * reply),
                     (&mut self.drive, 4.0 * heat + 1.5 * speed + bite),
@@ -446,7 +474,9 @@ impl Player for WobblePlayer {
         {
             // Keep the formants, roll off the fold's upper partials.
             for s in &plan.sections {
-                strip.lowpass.to(s.span.from(), 1500.0 + 4500.0 * s.energy)?;
+                strip
+                    .lowpass
+                    .to(s.span.from(), 1500.0 + 4500.0 * s.energy)?;
             }
         }
         let hits = play(
