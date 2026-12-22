@@ -18,6 +18,14 @@ pub enum Move {
     Barrage,
     /// A stutter of a reversed slice: one move inside another.
     Nest,
+    /// A piece of three sixteenths struck every three.
+    Threes,
+    /// The span's first sixteenths round and round.
+    Loop,
+    /// Played a fourth down.
+    Repitch,
+    /// Stretched in grains.
+    Smear,
 }
 
 impl Move {
@@ -54,6 +62,10 @@ impl Move {
             ),
             Move::Cut => (2, vec![Edit::Rest], Gesture::Cut),
             Move::Barrage => (4, vec![Edit::Rest], Gesture::Barrage),
+            Move::Threes => (6, vec![strike(2, None)], Gesture::Threes),
+            Move::Loop => (4, vec![strike(4, Some(1.0))], Gesture::Loop),
+            Move::Repitch => (2, vec![Edit::Pitch(-5.0)], Gesture::Repitch { by: -5.0 }),
+            Move::Smear => (2, vec![Edit::Smear], Gesture::Smear),
             Move::Nest => (
                 4,
                 vec![Edit::Reverse, strike(3, Some(0.85))],

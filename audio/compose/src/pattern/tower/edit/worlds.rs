@@ -1,20 +1,36 @@
-//! Breakcore's worlds as data over one genre: a tempo band, modes, a kit,
-//! how it went to tape, and how hard and in which moves the editor works.
+//! Breakcore's worlds as data over one genre, taken from the old writer's
+//! world table and bands: a tempo band, modes, the kits of the takes, how
+//! they went to tape, how hard and in which moves the editor works, who
+//! plays each seat, and how the bass sits.
 
 use super::EditSpec;
-use super::moves::Move::{self, Barrage, Cut, Gate, Nest, Reverse, Roll, Stop, Stutter};
+use super::moves::Move::{
+    self, Barrage, Cut, Gate, Loop, Nest, Repitch, Reverse, Roll, Smear, Stop, Stutter, Threes,
+};
 use super::shapes::{
     FALSE_START, GABBER, HALF, LONG_BUILD, SHORT_FUSE, SWITCHES, THREE_PEAKS, TUMBLE, TWO_STEP,
 };
 use crate::pattern::score::Chain;
-use crate::pattern::tower::Scale::{self, Aeolian, Dorian, HarmonicMinor, Lydian, Major, Phrygian};
+use crate::pattern::tower::Scale::{
+    self, Aeolian, Dorian, HarmonicMinor, Locrian, Lydian, Major, Phrygian, PhrygianDominant,
+};
 use crate::pattern::tower::catalog::BREAKCORE;
 use crate::pattern::tower::genre::GenreSpec;
 use crate::pattern::tower::genre::{Feel, PartSpec, Pulse, SectionSpec, Sound};
 use crate::pattern::tower::tape::TAPE_CHAIN;
+use synth::instruments::Played;
 use synth::instruments::node::KitPreset;
 use synth::instruments::node::kit::{STAGE, TIGHT, TR808, TR909};
-use synth::instruments::node::{band, guitar, pad, wobble};
+use synth::instruments::node::{band, guitar, pad, struck, sung, wobble};
+
+/// How the bass sits under a world's drops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Low {
+    /// Long roots held into the next, diving at the change.
+    Held,
+    /// A riff locked to the kick.
+    Riff,
+}
 
 /// A world: everything a breakcore song of it changes.
 #[derive(Clone, Copy, Debug)]
@@ -22,12 +38,17 @@ pub struct World {
     pub name: &'static str,
     pub tempo: (f32, f32),
     pub scales: &'static [Scale],
-    pub kit: KitPreset,
+    /// The kit of each take in turn.
+    pub kits: [KitPreset; 3],
+    /// The take's chain, and its room (dB) and tone (Hz).
     pub chain: Chain,
-    pub per_bar: f32,
+    pub room: f32,
+    pub tone: f32,
+    /// How hard the editor works (the old heat).
+    pub heat: f32,
     pub moves: &'static [(Move, f32)],
-    /// The bass, chords and lead seats drawn from.
     pub seats: Seats,
+    pub low: Low,
     /// Forms and grooves drawn from; empty keeps the genre's.
     pub forms: &'static [&'static [SectionSpec]],
     pub grooves: &'static [&'static [Pulse]],
@@ -40,30 +61,39 @@ pub struct Seats {
     pub bass: &'static [Sound],
     pub chords: &'static [Sound],
     pub lead: &'static [Sound],
-}
-
-const fn seats(bass: &'static [Sound], chords: &'static [Sound], lead: &'static [Sound]) -> Seats {
-    Seats { bass, chords, lead }
+    pub pad: &'static [Sound],
+    pub colour: &'static [Sound],
 }
 
 const REESE: Sound = Sound::Tone(band::REESE);
+const SUB: Sound = Sound::Tone(band::SUB_808);
+const PICKED: Sound = Sound::Tone(band::PICKED_BASS);
 const WUB: Sound = Sound::Wub(&wobble::GROWL);
-const GUITAR: Sound = Sound::Guitar(&guitar::SCOOPED);
-const MURK: Sound = Sound::Cloud(&pad::DARK);
-
-const KITS: [KitPreset; 4] = [TIGHT, STAGE, TR909, TR808];
+const SQUARE: Sound = Sound::Tone(band::SQUARE_LEAD);
+const HARPSICHORD: Sound = Sound::Tone(band::HARPSICHORD);
+const KEYS: Sound = Sound::Tone(band::CLEAN_KEYS);
+const THEREMIN: Sound = Sound::Hand(Played::Theremin);
+const DARK_PADS: Sound = Sound::Cloud(&pad::DARK_PADS);
+const AIR_PADS: Sound = Sound::Cloud(&pad::AIR_PADS);
+const CHOIR_PADS: Sound = Sound::Choir(&sung::CHOIR_PADS);
+const CHANT: Sound = Sound::Choir(&sung::CHANT);
+const WITCH: Sound = Sound::Choir(&sung::WITCH_VOICE);
+const WALL: Sound = Sound::Guitar(&guitar::SCOOPED);
+const THALL: Sound = Sound::Guitar(&guitar::THALL);
+const LEAD_GUITAR: Sound = Sound::Guitar(&guitar::LEAD_GUITAR);
+const MUSIC_BOX: Sound = Sound::Bars(&struck::MUSIC_BOX);
+const VIBES: Sound = Sound::Bars(&struck::VIBES);
+const MARIMBA: Sound = Sound::Bars(&struck::MARIMBA);
+const EPIANO: Sound = Sound::Bars(&struck::EPIANO);
+const GLOCK: Sound = Sound::Bars(&struck::GLOCKENSPIEL);
+const KENONG: Sound = Sound::Bars(&struck::KENONG);
+const TAM_TAM: Sound = Sound::Bars(&struck::TAM_TAM);
+const GONG: Sound = Sound::Bars(&struck::GONG);
+const TEMPLE_BELL: Sound = Sound::Bars(&struck::TEMPLE_BELL);
+const BELL: Sound = Sound::Bars(&struck::BELL);
+const BOWL: Sound = Sound::Bars(&struck::BOWL);
 
 impl World {
-    /// The world's kit for the first take, the next kits round for the rest.
-    fn kits(&self) -> [KitPreset; 3] {
-        let at = KITS
-            .iter()
-            .position(|k| k.name == self.kit.name)
-            .unwrap_or(0);
-        let nth = |i: usize| KITS.get((at + i) % KITS.len()).copied().unwrap_or(self.kit);
-        [nth(0), nth(1), nth(2)]
-    }
-
     /// The genre and its editing for this world.
     pub fn spec(&self) -> (GenreSpec, EditSpec) {
         let mut g = BREAKCORE;
@@ -77,32 +107,49 @@ impl World {
             g.rhythm.grooves = self.grooves;
         }
         g.rhythm.feel = self.feel;
-        // the bottom: long held roots that dive into the next
-        g.voices.bass = PartSpec {
-            masks: [0x0101, 0x0901],
-            short: 0.0,
-            octave: 0.0,
-            joined: 0.9,
-            glide: 0.25,
-            density: 1.0,
-            ..g.voices.bass
+        g.voices.bass = match self.low {
+            Low::Held => PartSpec {
+                masks: [0x0101, 0x0901],
+                short: 0.0,
+                octave: 0.0,
+                joined: 0.9,
+                glide: 0.25,
+                density: 1.0,
+                ..g.voices.bass
+            },
+            Low::Riff => PartSpec {
+                masks: [0x0545, 0x2445],
+                short: 0.35,
+                octave: 0.0,
+                joined: 0.3,
+                glide: 0.0,
+                density: 1.0,
+                ..g.voices.bass
+            },
         };
+        g.voices.lock_bass = self.low == Low::Riff;
         let p = &mut g.band.palette;
         for (seat, sounds) in [
             (&mut p.bass, self.seats.bass),
             (&mut p.chords, self.seats.chords),
             (&mut p.lead, self.seats.lead),
+            (&mut p.pad, self.seats.pad),
+            (&mut p.colour, self.seats.colour),
         ] {
             if !sounds.is_empty() {
                 *seat = sounds;
             }
         }
         let e = EditSpec {
-            kit: self.kit,
-            kits: self.kits(),
-            chain: self.chain,
+            kit: self.kits[0],
+            kits: self.kits,
+            chain: Chain {
+                room: self.room,
+                tone: self.tone,
+                ..self.chain
+            },
             takes: 3,
-            per_bar: self.per_bar,
+            per_bar: 2.4 * self.heat,
             weights: self.moves,
             quiet: 0.45,
             under: 3.5,
@@ -120,6 +167,10 @@ const EVEN: &[(Move, f32)] = &[
     (Cut, 0.8),
     (Barrage, 0.5),
     (Nest, 1.0),
+    (Threes, 0.8),
+    (Loop, 0.6),
+    (Repitch, 0.5),
+    (Smear, 0.4),
 ];
 const VIOLENT: &[(Move, f32)] = &[
     (Stutter, 3.0),
@@ -128,6 +179,8 @@ const VIOLENT: &[(Move, f32)] = &[
     (Barrage, 1.5),
     (Stop, 0.8),
     (Nest, 1.0),
+    (Threes, 1.0),
+    (Loop, 0.8),
 ];
 const LYRIC: &[(Move, f32)] = &[
     (Reverse, 3.0),
@@ -136,52 +189,71 @@ const LYRIC: &[(Move, f32)] = &[
     (Nest, 1.5),
     (Stop, 0.5),
     (Cut, 0.3),
+    (Smear, 1.2),
+    (Repitch, 0.8),
+    (Loop, 0.5),
 ];
 
+const DRIVEN: Chain = Chain {
+    drive: 0.5,
+    ratio: 4.0,
+    ..TAPE_CHAIN
+};
 const WORN: Chain = Chain {
     wear: 0.45,
-    tone: 8_000.0,
     drive: 0.4,
     ..TAPE_CHAIN
 };
-const DRIVEN: Chain = Chain {
-    drive: 0.6,
-    ratio: 6.0,
-    ..TAPE_CHAIN
-};
 const ROOM: Chain = Chain {
-    room: -8.0,
-    decay: 1.2,
+    decay: 1.5,
     size: 0.8,
     ..TAPE_CHAIN
 };
 
-const MINOR: &[Scale] = &[Aeolian, HarmonicMinor, Phrygian];
-const BRIGHT: &[Scale] = &[Major, Lydian, Dorian];
+const DARK_MODES: &[Scale] = &[Phrygian, Phrygian, Locrian, HarmonicMinor, PhrygianDominant];
+const LIGHT_MODES: &[Scale] = &[Aeolian, Aeolian, Dorian, Major, Lydian];
 
 pub const WORLDS: [World; 10] = [
     World {
         name: "dark",
         tempo: (185.0, 205.0),
-        scales: MINOR,
-        kit: TIGHT,
+        scales: DARK_MODES,
+        kits: [TIGHT, STAGE, TR909],
         chain: DRIVEN,
-        per_bar: 2.5,
+        room: -11.0,
+        tone: 13_000.0,
+        heat: 1.0,
         moves: EVEN,
-        seats: seats(&[WUB], &[Sound::Cello], &[Sound::Violin]),
+        seats: Seats {
+            bass: &[REESE, WUB],
+            chords: &[DARK_PADS],
+            lead: &[Sound::Violin, Sound::Viola, Sound::Cello],
+            pad: &[DARK_PADS],
+            colour: &[TAM_TAM, GONG, TEMPLE_BELL, KENONG, HARPSICHORD],
+        },
+        low: Low::Held,
         forms: &[SWITCHES, FALSE_START],
         grooves: &[GABBER],
         feel: Feel::Straight,
     },
     World {
-        name: "witch",
+        name: "witch house",
         tempo: (160.0, 176.0),
-        scales: MINOR,
-        kit: TR808,
+        scales: &[Aeolian, Aeolian, Phrygian, Phrygian, HarmonicMinor],
+        kits: [TR808, TR808, TR808],
         chain: WORN,
-        per_bar: 1.8,
+        room: -7.0,
+        tone: 6_000.0,
+        heat: 0.6,
         moves: LYRIC,
-        seats: seats(&[REESE], &[MURK], &[Sound::Pluck]),
+        seats: Seats {
+            bass: &[SUB],
+            chords: &[DARK_PADS, Sound::Pipes, CHOIR_PADS],
+            lead: &[THEREMIN],
+            pad: &[WITCH],
+            colour: &[MUSIC_BOX, BELL, TEMPLE_BELL],
+        },
+        low: Low::Held,
         forms: &[LONG_BUILD, THREE_PEAKS],
         grooves: &[HALF],
         feel: Feel::Half,
@@ -189,12 +261,21 @@ pub const WORLDS: [World; 10] = [
     World {
         name: "metal",
         tempo: (125.0, 145.0),
-        scales: &[Phrygian, Aeolian],
-        kit: STAGE,
+        scales: &[Phrygian, Locrian, Aeolian],
+        kits: [STAGE, TIGHT, STAGE],
         chain: DRIVEN,
-        per_bar: 2.0,
+        room: -10.0,
+        tone: 10_000.0,
+        heat: 0.9,
         moves: VIOLENT,
-        seats: seats(&[REESE], &[GUITAR], &[Sound::SawLead]),
+        seats: Seats {
+            bass: &[PICKED],
+            chords: &[THALL],
+            lead: &[LEAD_GUITAR],
+            pad: &[DARK_PADS],
+            colour: &[GONG],
+        },
+        low: Low::Riff,
         forms: &[SWITCHES, SHORT_FUSE],
         grooves: &[HALF, GABBER],
         feel: Feel::Half,
@@ -202,64 +283,109 @@ pub const WORLDS: [World; 10] = [
     World {
         name: "melodic",
         tempo: (185.0, 200.0),
-        scales: BRIGHT,
-        kit: TIGHT,
+        scales: LIGHT_MODES,
+        kits: [TIGHT, TR909, STAGE],
         chain: TAPE_CHAIN,
-        per_bar: 2.2,
+        room: -12.0,
+        tone: 12_000.0,
+        heat: 0.8,
         moves: LYRIC,
-        seats: seats(&[REESE], &[Sound::Grand], &[Sound::Wheels]),
+        seats: Seats {
+            bass: &[REESE],
+            chords: &[EPIANO, KEYS, Sound::Grand],
+            lead: &[MUSIC_BOX, VIBES, EPIANO, SQUARE],
+            pad: &[AIR_PADS],
+            colour: &[MARIMBA, BELL, BOWL, GLOCK],
+        },
+        low: Low::Held,
         forms: &[THREE_PEAKS, LONG_BUILD],
         grooves: &[],
         feel: Feel::Straight,
     },
     World {
-        name: "gaze",
+        name: "blackgaze",
         tempo: (160.0, 180.0),
         scales: &[Major, Lydian],
-        kit: STAGE,
+        kits: [STAGE, STAGE, STAGE],
         chain: ROOM,
-        per_bar: 1.6,
+        room: -7.0,
+        tone: 12_000.0,
+        heat: 0.7,
         moves: LYRIC,
-        seats: seats(&[REESE], &[GUITAR], &[Sound::SawLead]),
+        seats: Seats {
+            bass: &[PICKED],
+            chords: &[WALL],
+            lead: &[LEAD_GUITAR],
+            pad: &[AIR_PADS],
+            colour: &[BOWL],
+        },
+        low: Low::Riff,
         forms: &[LONG_BUILD],
         grooves: &[HALF],
         feel: Feel::Half,
     },
     World {
-        name: "war",
+        name: "war metal",
         tempo: (215.0, 245.0),
-        scales: &[Phrygian],
-        kit: STAGE,
+        scales: &[Phrygian, Locrian],
+        kits: [STAGE, STAGE, TIGHT],
         chain: DRIVEN,
-        per_bar: 3.0,
+        room: -12.0,
+        tone: 9_000.0,
+        heat: 0.9,
         moves: VIOLENT,
-        seats: seats(&[Sound::Acid], &[GUITAR], &[Sound::Violin]),
+        seats: Seats {
+            bass: &[PICKED],
+            chords: &[THALL, WALL],
+            lead: &[WALL],
+            pad: &[DARK_PADS],
+            colour: &[TAM_TAM],
+        },
+        low: Low::Riff,
         forms: &[SHORT_FUSE, FALSE_START],
         grooves: &[GABBER],
         feel: Feel::Straight,
     },
     World {
         name: "mashcore",
-        tempo: (180.0, 200.0),
-        scales: BRIGHT,
-        kit: TR909,
+        tempo: (198.0, 215.0),
+        scales: DARK_MODES,
+        kits: [TIGHT, TR909, STAGE],
         chain: TAPE_CHAIN,
-        per_bar: 3.2,
+        room: -14.0,
+        tone: 11_500.0,
+        heat: 1.35,
         moves: EVEN,
-        seats: seats(&[WUB], &[Sound::Grand], &[Sound::Pluck]),
+        seats: Seats {
+            bass: &[REESE, WUB],
+            chords: &[Sound::Pipes],
+            lead: &[SQUARE, Sound::Violin],
+            pad: &[DARK_PADS],
+            colour: &[HARPSICHORD, KENONG, TAM_TAM],
+        },
+        low: Low::Held,
         forms: &[],
         grooves: &[],
         feel: Feel::Straight,
     },
     World {
         name: "lolicore",
-        tempo: (190.0, 220.0),
-        scales: &[Major, Lydian],
-        kit: TR909,
+        tempo: (202.0, 215.0),
+        scales: &[Major, Major, Lydian],
+        kits: [TR909, TIGHT, TR909],
         chain: WORN,
-        per_bar: 3.0,
+        room: -13.0,
+        tone: 13_000.0,
+        heat: 1.18,
         moves: EVEN,
-        seats: seats(&[Sound::Acid], &[Sound::Grand], &[Sound::Pluck]),
+        seats: Seats {
+            bass: &[REESE],
+            chords: &[EPIANO, KEYS, Sound::Grand],
+            lead: &[SQUARE, SQUARE, GLOCK],
+            pad: &[AIR_PADS],
+            colour: &[MUSIC_BOX, BELL, BOWL],
+        },
+        low: Low::Held,
         forms: &[FALSE_START, THREE_PEAKS],
         grooves: &[],
         feel: Feel::Straight,
@@ -267,25 +393,43 @@ pub const WORLDS: [World; 10] = [
     World {
         name: "neurofunk",
         tempo: (172.0, 176.0),
-        scales: &[Aeolian, Dorian],
-        kit: TIGHT,
+        scales: &[Phrygian, Phrygian, Aeolian],
+        kits: [TIGHT, TIGHT, TR909],
         chain: DRIVEN,
-        per_bar: 2.0,
+        room: -20.0,
+        tone: 14_000.0,
+        heat: 0.77,
         moves: EVEN,
-        seats: seats(&[WUB, REESE], &[WUB], &[Sound::SawLead]),
+        seats: Seats {
+            bass: &[WUB, REESE],
+            chords: &[DARK_PADS],
+            lead: &[THEREMIN],
+            pad: &[DARK_PADS],
+            colour: &[KEYS],
+        },
+        low: Low::Held,
         forms: &[THREE_PEAKS, SWITCHES],
         grooves: &[TWO_STEP],
         feel: Feel::Straight,
     },
     World {
         name: "raggacore",
-        tempo: (190.0, 210.0),
-        scales: &[Dorian, Aeolian],
-        kit: TR909,
+        tempo: (185.0, 198.0),
+        scales: &[Dorian, Dorian, Aeolian],
+        kits: [STAGE, STAGE, TR808],
         chain: WORN,
-        per_bar: 2.6,
+        room: -10.0,
+        tone: 9_500.0,
+        heat: 0.95,
         moves: VIOLENT,
-        seats: seats(&[REESE], &[Sound::Wheels], &[Sound::Pluck]),
+        seats: Seats {
+            bass: &[SUB],
+            chords: &[Sound::Pipes, KEYS],
+            lead: &[EPIANO, VIBES],
+            pad: &[CHANT],
+            colour: &[MARIMBA, BELL],
+        },
+        low: Low::Held,
         forms: &[SHORT_FUSE, SWITCHES],
         grooves: &[TUMBLE],
         feel: Feel::Straight,
