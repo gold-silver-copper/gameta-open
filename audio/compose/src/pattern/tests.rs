@@ -10,7 +10,8 @@ use crate::pattern::pat::{Pat, every, onsets, seq, shift};
 use crate::pattern::score::{Part, Score, Wobble};
 use crate::pattern::thall::thall;
 use crate::pattern::time::{Q, Span};
-use crate::pattern::tower::{catalog::TRAP, styles::genre_entry};
+use crate::pattern::tower::styles::genre_entry;
+use crate::pattern::{Genre, write};
 use synth::instruments::node::kit::Drum;
 
 /// The approved thall etude (`checkpoint-1/thall-wet.wav`, its riff in bars
@@ -77,11 +78,11 @@ fn one_song_twice_is_the_same() {
 /// The seeded writers and their lowering agree on playable songs.
 #[test]
 fn seeded_songs_lower() {
-    for seed in 301..=312 {
+    for seed in 1..=12 {
         for (genre, score) in [
             ("thall", thall(seed)),
             ("dubstep", dubstep(seed)),
-            ("trap", TRAP.score(seed)),
+            ("trap", write(Genre::Trap, seed)),
         ] {
             lower(&score.unwrap()).unwrap_or_else(|e| panic!("{genre} {seed}: {e}"));
         }
@@ -142,7 +143,7 @@ fn every_genres_form_says_what_its_sections_are_for() {
         law("dubstep", seed, &s.chart.sections);
         let s = thall(seed).unwrap();
         law("thall", seed, &s.chart.sections);
-        let s = TRAP.score(seed).unwrap();
+        let s = write(Genre::Trap, seed).unwrap();
         law("trap", seed, &s.chart.sections);
     }
 }
@@ -1045,10 +1046,50 @@ const DUBSTEP_STYLES: [crate::pattern::dubstep::Style; 5] = {
 };
 const TRAP_STYLES: [&str; 6] = ["haunted", "plugg", "rage", "noir", "sacred", "cloud"];
 
-fn styled(genre: &str, style: &str, seed: u64) -> Score {
-    let entry = genre_entry(genre).unwrap();
-    let lens = entry.styles.iter().find(|l| l.name == style).unwrap();
-    entry.base.apply(lens).score(seed).unwrap()
+#[test]
+fn numbered_trap_reaches_each_mood_and_its_players() {
+    use std::collections::{HashMap, HashSet};
+    let entry = genre_entry("trap").unwrap();
+    let mut heard = HashMap::new();
+    for number in 0..384 {
+        let s = write(Genre::Trap, number).unwrap();
+        let index = Genre::Trap.variation(number).unwrap();
+        let style = entry.styles[index].name;
+        assert!(s.drawn().iter().any(|(k, v)| *k == "style" && v == style));
+        for (role, seat) in s.drawn() {
+            heard
+                .entry((style, *role))
+                .or_insert_with(HashSet::new)
+                .insert(seat.clone());
+        }
+        let (_, Part::Kit(k)) = s.parts().iter().find(|p| p.0 == "kit").unwrap() else {
+            panic!()
+        };
+        heard
+            .entry((style, "kit"))
+            .or_default()
+            .insert(k.preset.name.to_owned());
+    }
+    for style in TRAP_STYLES {
+        let pal = entry
+            .styles
+            .iter()
+            .find(|l| l.name == style)
+            .unwrap()
+            .palette
+            .unwrap();
+        for (role, sounds) in [
+            ("kit", pal.drums),
+            ("bass", pal.bass),
+            ("chords", pal.chords),
+            ("lead", pal.lead),
+            ("pad", pal.pad),
+            ("colour", pal.colour),
+        ] {
+            let seats = &heard[&(style, role)];
+            assert_eq!(seats.len(), sounds.len(), "{style} {role}: {seats:?}");
+        }
+    }
 }
 
 /// The sub plays alone down the middle. A triplet roll subdivides
@@ -1057,92 +1098,135 @@ fn styled(genre: &str, style: &str, seed: u64) -> Score {
 fn trap_leaves_space_for_the_hook_and_the_808_slides() {
     use crate::pattern::score::{Out, Voiced};
     use synth::instruments::node::Band;
-    for style in TRAP_STYLES {
-        let mut slide = false;
-        for seed in 301..=312 {
-            let s = styled("trap", style, seed);
-            lower(&s).unwrap();
-            let (
-                _,
-                Part::Voiced {
-                    voice,
-                    out: Out::Strip(low),
-                },
-            ) = s.parts().iter().find(|p| p.0 == "bass").unwrap()
-            else {
-                panic!("missing 808")
-            };
-            let sub = voice.any().downcast_ref::<Voiced<Band>>().unwrap();
-            assert!(low.track.low_mono && low.track.pan == 0.0);
-            assert!(
-                sub.notes
-                    .windows(2)
-                    .all(|n| n[0].at.plus(n[0].len).unwrap() <= n[1].at)
-            );
-            slide |= sub
-                .notes
-                .iter()
-                .any(|n| n.v.glide.is_some_and(|g| (g.to() - g.from()).abs() >= 5.0));
-            let (_, Part::Kit(kit)) = s.parts().iter().find(|p| p.0 == "kit").unwrap() else {
-                panic!("no kit")
-            };
-            assert!(kit.notes.iter().any(|n| n.v.drum == Drum::Hat
-                && n.v.roll.is_some_and(
-                    |r| (f64::from(r) * 60.0 / s.chart.bpm.get() - 12.0).abs() < 1e-4
-                )));
-            let arr = s.lift().unwrap();
-            let hook = arr.tracks.iter().find(|t| t.name == "lead").unwrap();
-            let crate::pattern::line::Line::Notes(_, voices) = &hook.music else {
-                panic!("no hook")
-            };
-            let line = voices.first().unwrap();
-            let mut space = 0.0;
-            let mut sounded = 0.0;
-            for section in s
-                .chart
-                .sections
-                .iter()
-                .filter(|s| s.role == crate::pattern::score::Role::Hard)
-            {
-                let from = section.span.from().floor();
-                for bar in from..section.span.to().floor() {
-                    let third = Q::sixteenths(bar * 16 + 8);
-                    let clap = kit
+    let mut counts = std::collections::HashMap::new();
+    for seed in 0..384 {
+        let index = Genre::Trap.variation(seed).unwrap();
+        let count = counts.entry(index).or_insert(0);
+        if seed >= 24 && *count >= 12 {
+            continue;
+        }
+        *count += 1;
+        let s = write(Genre::Trap, seed).unwrap();
+        assert_eq!(s, write(Genre::Trap, seed).unwrap());
+        let style = s
+            .drawn()
+            .iter()
+            .find(|v| v.0 == "style")
+            .unwrap()
+            .1
+            .as_str();
+        lower(&s).unwrap();
+        let (
+            _,
+            Part::Voiced {
+                voice,
+                out: Out::Strip(low),
+            },
+        ) = s.parts().iter().find(|p| p.0 == "bass").unwrap()
+        else {
+            panic!("missing 808")
+        };
+        let sub = voice.any().downcast_ref::<Voiced<Band>>().unwrap();
+        use synth::instruments::node::band;
+        match style {
+            "atlanta" | "pluggnb" => assert_eq!(sub.recipe.preset, band::EIGHT_SPINZ),
+            "ukdrill" => assert_eq!(sub.recipe.preset, band::EIGHT_GLIDE),
+            "phonk" => assert_eq!(sub.recipe.preset, band::EIGHT_ZAY),
+            _ => {}
+        }
+        assert!(low.track.low_mono && low.track.pan == 0.0 && low.track.crossover >= 150.0);
+        assert!(
+            sub.notes
+                .windows(2)
+                .all(|n| n[0].at.plus(n[0].len).unwrap() <= n[1].at)
+        );
+        let slide = sub
+            .notes
+            .iter()
+            .any(|n| n.v.glide.is_some_and(|g| (g.to() - g.from()).abs() >= 5.0));
+        let (_, Part::Kit(kit)) = s.parts().iter().find(|p| p.0 == "kit").unwrap() else {
+            panic!("no kit")
+        };
+        assert!(
+            kit.notes.iter().any(|n| {
+                let Some(hz) = n.v.roll else { return false };
+                let spacing = s.chart.bpm.get() / (240.0 * f64::from(hz));
+                n.v.drum == Drum::Hat
+                    && spacing <= 1.0 / 12.0
+                    && spacing < n.len.to_f64()
+                    && (48.0 * spacing - 1.0).abs() < 1e-4
+                    && s.chart.sections.iter().any(|sec| {
+                        sec.span.holds(n.at) && sec.role == crate::pattern::score::Role::Hard
+                    })
+            }),
+            "{style} {seed}: no played triplet roll"
+        );
+        let arr = s.lift().unwrap();
+        let hook = arr.tracks.iter().find(|t| t.name == "lead").unwrap();
+        let crate::pattern::line::Line::Notes(_, voices) = &hook.music else {
+            panic!("no hook")
+        };
+        let line = voices.first().unwrap();
+        assert!(slide, "{style} {seed}: no 808 slide");
+        for n in &sub.notes {
+            if let Some(g) = n.v.glide {
+                let start = n.at.plus(n.len.scale(g.start()).unwrap()).unwrap();
+                let end = n.at.plus(n.len.scale(g.end()).unwrap()).unwrap();
+                assert!(
+                    line.iter()
+                        .all(|x| x.at >= end || x.at.plus(x.len).unwrap() <= start)
+                );
+            }
+        }
+        let mut statements = 0;
+        for section in s
+            .chart
+            .sections
+            .iter()
+            .filter(|s| s.role == crate::pattern::score::Role::Hard)
+        {
+            let from = section.span.from().floor();
+            for bar in from..section.span.to().floor() {
+                let third = Q::sixteenths(bar * 16 + 8);
+                let clap = kit
+                    .notes
+                    .iter()
+                    .any(|n| n.at == third && n.v.drum == Drum::Clap);
+                let fill = (bar - from) % 4 == 3
+                    && kit
                         .notes
                         .iter()
-                        .any(|n| n.at == third && n.v.drum == Drum::Clap);
-                    let fill = (bar - from) % 4 == 3
-                        && kit.notes.iter().any(|n| {
-                            n.at == third && matches!(n.v.drum, Drum::Ghost | Drum::Snare)
-                        });
+                        .any(|n| n.at == third && matches!(n.v.drum, Drum::Ghost | Drum::Snare));
+                assert!(
+                    clap || fill,
+                    "{style} seed {seed} bar {bar}: no clap or fill"
+                );
+                if (bar - from) % 2 == 1 {
+                    let breath = Q::sixteenths(bar * 16 + 12);
                     assert!(
-                        clap || fill,
-                        "{style} seed {seed} bar {bar}: no clap or fill"
+                        line.iter().all(
+                            |n| n.at >= Q::bars(bar + 1) || n.at.plus(n.len).unwrap() <= breath
+                        ),
+                        "{style} seed {seed} bar {bar}: no breath"
                     );
-                    if (bar - from) % 2 == 1 {
-                        let breath = Q::sixteenths(bar * 16 + 12);
-                        assert!(
-                            line.iter()
-                                .all(|n| n.at >= Q::bars(bar + 1)
-                                    || n.at.plus(n.len).unwrap() <= breath),
-                            "{style} seed {seed} bar {bar}: no breath"
-                        );
-                    }
                 }
-                space += section.span.len().unwrap().to_f64();
-                sounded += line
-                    .iter()
-                    .filter(|n| section.span.holds(n.at))
-                    .map(|n| n.len.to_f64())
-                    .sum::<f64>();
             }
+            statements += 1;
+            let space = section.span.len().unwrap().to_f64();
+            let sounded = line
+                .iter()
+                .filter(|n| section.span.holds(n.at))
+                .map(|n| n.len.to_f64())
+                .sum::<f64>();
             assert!(
                 sounded > 0.0 && sounded <= 0.8 * space,
                 "{style} seed {seed}: {sounded} of {space} bars"
             );
         }
-        assert!(slide, "{style}: no 808 slide");
+        assert!(statements >= 2, "{style} {seed}: one statement");
     }
+    assert_eq!(counts.len(), genre_entry("trap").unwrap().styles.len());
+    assert!(counts.values().all(|&n| n >= 12));
 }
 
 #[test]
@@ -1223,8 +1307,8 @@ fn bass_balance(s: &Score, section: &str) {
 
 #[test]
 fn trap_sub_is_centered_and_clear() {
-    for style in TRAP_STYLES {
-        bass_balance(&styled("trap", style, 301), "verse");
+    for seed in 0..6 {
+        bass_balance(&write(Genre::Trap, seed).unwrap(), "verse");
     }
 }
 
@@ -1268,7 +1352,7 @@ fn dubstep_styles_move_on_the_beat_and_leave_room_for_the_sub() {
 #[test]
 fn a_slide_and_hat_roll_allocate_nothing_in_the_mixer() {
     use assert_no_alloc::{assert_no_alloc, violation_count};
-    let s = TRAP.score(301).unwrap();
+    let s = write(Genre::Trap, 1).unwrap();
     let song = lower(&s).unwrap();
     let (a, _) = span_of(&s, "verse").unwrap();
     let frame = |bar| measure::frame(bar, s.chart.bpm.get(), RATE as f32);
@@ -1969,7 +2053,7 @@ fn acoustic_kit_parts_stand_in_kit_air_and_machines_do_not() {
         );
     }
     for seed in 0..6 {
-        let s = TRAP.score(seed).unwrap();
+        let s = write(Genre::Trap, seed).unwrap();
         assert_eq!(air_nodes(&lower(&s).unwrap()), 0, "trap {seed} is dry");
     }
 
@@ -2142,7 +2226,11 @@ fn trap_thall_and_dubstep_are_full_length_six_role_and_develop() {
         );
     }
 
-    check("trap", &TRAP.score(301).unwrap(), &TRAP.score(302).unwrap());
+    check(
+        "trap",
+        &write(Genre::Trap, 1).unwrap(),
+        &write(Genre::Trap, 2).unwrap(),
+    );
     check("thall", &thall(1).unwrap(), &thall(2).unwrap());
     check("dubstep", &dubstep(1).unwrap(), &dubstep(2).unwrap());
 }

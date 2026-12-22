@@ -1723,7 +1723,12 @@ impl GenreSpec {
         let band = spec
             .band
             .build_for(&arr.plan, if house { seed } else { seed.max(1) });
-        let (mut score, _) = band.perform(&arr)?;
+        let (mut score, reports) = band.perform(&arr)?;
+        for report in reports {
+            if let Some(seat) = report.voices.iter().flatten().next() {
+                score.drew(report.name, seat.seat.to_owned());
+            }
+        }
         score.drew("band", band.name.to_owned());
         Ok(score)
     }

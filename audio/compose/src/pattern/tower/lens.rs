@@ -20,6 +20,7 @@ pub struct StyleLens {
     pub name: &'static str,
     pub tempo: Option<(f32, f32)>,
     pub tempo_scale: f32,
+    pub pocket: Option<&'static super::genre::Pocket>,
     pub hook_gate: Option<Q>,
     pub lead_range: Option<(u8, u8)>,
     pub echo_db: Option<f32>,
@@ -52,6 +53,7 @@ impl StyleLens {
         name: "default",
         tempo: None,
         tempo_scale: 1.0,
+        pocket: None,
         hook_gate: None,
         lead_range: None,
         echo_db: None,
@@ -191,6 +193,9 @@ impl GenreSpec {
         }
         if let Some(vc) = lens.voice_cycles {
             out.voices.riff_cycles = vc;
+        }
+        if let Some(pocket) = lens.pocket {
+            out.band.pockets = std::slice::from_ref(pocket);
         }
         if let Some(gate) = lens.hook_gate {
             out.voices.lead.figure = super::genre::Figure::Hook(gate);

@@ -4,8 +4,8 @@
 //! counterpoint, modulation, and production lenses — is pure data.
 use super::genre::{
     BandSpec, Counterpoint, Feel, Figure::*, FillStyle, FormSpec, GenreSpec, HarmonySpec, Idiom,
-    Modulation, Palette, PartSpec, ProductionLens, Pulse, RhythmSpec, SectionSpec, Shape::*,
-    Sound::*, VoiceSpec,
+    Modulation, Palette, PartSpec, Pocket, ProductionLens, Pulse, RhythmSpec, SectionSpec,
+    Shape::*, Sound::*, VoiceSpec,
 };
 use super::tape::{ChopSpec, breakcore_chopped};
 use super::{
@@ -280,48 +280,46 @@ const TRAP_GROOVE_SLOW: &[Pulse] = &[
     lane(Hat, 0x5555, 0x4555, 0.5),
 ];
 
-const POCKETS: &[super::genre::Pocket] = &[
-    super::genre::Pocket {
-        tempo: (134.0, 148.0),
-        swing: (0.0, 0.0),
-        groove: TRAP_GROOVE_ATL,
-        strikes: [0x1441, 0x3041],
-        drums: &[Kit(kit::TR808)],
-        bass: &[Tone(band::EIGHT_SPINZ)],
-    },
-    super::genre::Pocket {
-        tempo: (138.0, 146.0),
-        swing: (0.0, 0.0),
-        groove: TRAP_GROOVE_DRILL,
-        strikes: [0x0821, 0x2881],
-        drums: &[Kit(kit::TR909)],
-        bass: &[Tone(band::EIGHT_GLIDE)],
-    },
-    super::genre::Pocket {
-        tempo: (122.0, 134.0),
-        swing: (0.3, 0.35),
-        groove: TRAP_GROOVE_DARK,
-        strikes: [0x0909, 0x4909],
-        drums: &[Kit(kit::TR808)],
-        bass: &[Tone(band::EIGHT_ZAY)],
-    },
-    super::genre::Pocket {
-        tempo: (144.0, 158.0),
-        swing: (0.0, 0.0),
-        groove: TRAP_GROOVE_BOUNCE,
-        strikes: [0x2341, 0x4949],
-        drums: &[Kit(kit::TR909)],
-        bass: &[Tone(band::EIGHT_BLOWN)],
-    },
-    super::genre::Pocket {
-        tempo: (108.0, 120.0),
-        swing: (0.1, 0.2),
-        groove: TRAP_GROOVE_SLOW,
-        strikes: [0x0001, 0x0101],
-        drums: &[Kit(kit::TR808)],
-        bass: &[Tone(band::EIGHT_SCREW)],
-    },
-];
+pub(super) const ATLANTA: Pocket = Pocket {
+    tempo: (134.0, 148.0),
+    swing: (0.0, 0.0),
+    groove: TRAP_GROOVE_ATL,
+    strikes: [0x1441, 0x3041],
+    drums: &[Kit(kit::TR808)],
+    bass: &[Tone(band::EIGHT_SPINZ)],
+};
+pub(super) const DRILL: Pocket = Pocket {
+    tempo: (138.0, 146.0),
+    swing: (0.0, 0.0),
+    groove: TRAP_GROOVE_DRILL,
+    strikes: [0x0821, 0x2881],
+    drums: &[Kit(kit::TR909)],
+    bass: &[Tone(band::EIGHT_GLIDE)],
+};
+pub(super) const MEMPHIS: Pocket = Pocket {
+    tempo: (122.0, 134.0),
+    swing: (0.3, 0.35),
+    groove: TRAP_GROOVE_DARK,
+    strikes: [0x0909, 0x4909],
+    drums: &[Kit(kit::TR808)],
+    bass: &[Tone(band::EIGHT_ZAY)],
+};
+pub(super) const RAGE: Pocket = Pocket {
+    tempo: (144.0, 158.0),
+    swing: (0.0, 0.0),
+    groove: TRAP_GROOVE_BOUNCE,
+    strikes: [0x2341, 0x4949],
+    drums: &[Kit(kit::TR909)],
+    bass: &[Tone(band::EIGHT_BLOWN)],
+};
+pub(super) const HOUSTON: Pocket = Pocket {
+    tempo: (108.0, 120.0),
+    swing: (0.1, 0.2),
+    groove: TRAP_GROOVE_SLOW,
+    strikes: [0x0001, 0x0101],
+    drums: &[Kit(kit::TR808)],
+    bass: &[Tone(band::EIGHT_SCREW)],
+};
 
 pub const TRAP: GenreSpec = GenreSpec {
     name: "trap",
@@ -414,7 +412,7 @@ pub const TRAP: GenreSpec = GenreSpec {
         riser: true,
     },
     band: BandSpec {
-        pockets: POCKETS,
+        pockets: &[ATLANTA, DRILL, MEMPHIS, RAGE, HOUSTON],
         lead_echo_db: None,
         low_pair: None,
         loudness_lu: 3.6,

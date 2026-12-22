@@ -144,6 +144,15 @@ impl Band {
         }
     }
 
+    pub(crate) fn low_mono(&mut self, hz: f32) {
+        for seat in &mut self.seats {
+            if seat.player.role() == Role::Bass {
+                seat.strip.track.low_mono = true;
+                seat.strip.track.crossover = hz;
+            }
+        }
+    }
+
     pub(crate) fn lead_echo(&mut self, db: f32) {
         for s in &mut self.seats {
             if matches!(s.player.role(), Role::Lead | Role::Colour) {

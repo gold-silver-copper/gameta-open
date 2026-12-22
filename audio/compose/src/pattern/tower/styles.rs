@@ -103,16 +103,15 @@ const TRAP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "atlanta",
+        pocket: Some(&super::catalog::ATLANTA),
         idioms: Some(&[Idiom::Ostinato, Idiom::CallResponse]),
-        swing: Some((0.02, 0.10)),
         production: Some(&[ProductionLens::ClubSlam, ProductionLens::ModernClean]),
         ..StyleLens::IDENTITY
     },
     StyleLens {
         name: "ukdrill",
-        tempo: Some((138.0, 146.0)),
+        pocket: Some(&super::catalog::DRILL),
         scales: Some(&[Phrygian, HarmonicMinor]),
-        swing: Some((0.12, 0.24)),
         idioms: Some(&[Idiom::Ostinato, Idiom::Chug]),
         production: Some(&[ProductionLens::ClubSlam, ProductionLens::RawRoom]),
         drive_delta: 0.08,
@@ -120,9 +119,8 @@ const TRAP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "phonk",
-        tempo: Some((124.0, 140.0)),
+        pocket: Some(&super::catalog::MEMPHIS),
         scales: Some(&[Phrygian, Aeolian]),
-        swing: Some((0.08, 0.20)),
         idioms: Some(&[Idiom::Ostinato, Idiom::ModalDrone]),
         production: Some(&[ProductionLens::LoFiSampler, ProductionLens::WarmTape]),
         drive_delta: 0.14,
@@ -130,9 +128,8 @@ const TRAP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "pluggnb",
-        tempo: Some((132.0, 148.0)),
+        pocket: Some(&super::catalog::ATLANTA),
         scales: Some(&[Major, Lydian, Dorian]),
-        swing: Some((0.04, 0.12)),
         idioms: Some(&[Idiom::Lyric, Idiom::ArpCascade]),
         counterpoint: Some(Counterpoint::ParallelThirds),
         production: Some(&[ProductionLens::ModernClean, ProductionLens::WarmTape]),

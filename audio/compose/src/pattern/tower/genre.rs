@@ -420,6 +420,9 @@ impl BandSpec {
             self.drive
         };
         band.low_pair = self.low_pair;
+        if !self.pockets.is_empty() {
+            band.low_mono(150.0);
+        }
         if let Some(db) = self.lead_echo_db {
             band.lead_echo(db);
         }
