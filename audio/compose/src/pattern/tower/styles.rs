@@ -4,8 +4,9 @@
 use super::Scale::*;
 use super::catalog::{BAROQUE, BLACK_METAL, BREAKCORE, DUBSTEP, DUNGEON_SYNTH, THALL, TRAP};
 use super::genre::{Counterpoint, Feel, FillStyle, GenreSpec, Idiom, Modulation, ProductionLens};
-use super::genre::{Palette, Shape, Sound::*};
+use super::genre::{Palette, Pulse, Shape, Sound::*};
 use super::lens::{HybridMode, StyleLens};
+use synth::instruments::node::Drum;
 use synth::instruments::{
     Played,
     node::{band, blown, guitar, kit, pad, struck, sung, wobble},
@@ -284,6 +285,26 @@ const DUBSTEP_STYLES: &[StyleLens] = &[
     },
 ];
 
+const fn hit(drum: Drum, masks: [u32; 2], velocity: f32) -> Pulse {
+    Pulse {
+        drum,
+        masks,
+        velocity,
+    }
+}
+const DEATHCORE_GROOVE: &[Pulse] = &[
+    hit(Drum::Kick, [0x0505, 0x2141], 1.0),
+    hit(Drum::China, [0x0101; 2], 0.86),
+];
+const MELODEATH_GROOVE: &[Pulse] = &[
+    hit(Drum::Kick, [0x1111; 2], 0.95),
+    hit(Drum::Ride, [0x5555; 2], 0.7),
+];
+const DOOM_GROOVE: &[Pulse] = &[
+    hit(Drum::Kick, [1, 0x401], 1.0),
+    hit(Drum::China, [0x0101; 2], 0.76),
+];
+
 const THALL_STYLES: &[StyleLens] = &[
     StyleLens {
         name: "thall",
@@ -319,15 +340,55 @@ const THALL_STYLES: &[StyleLens] = &[
         ..StyleLens::IDENTITY
     },
     StyleLens {
+        name: "deathcore",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::DJENT)],
+            ..THALL.band.palette
+        }),
+        tempo: Some((132.0, 158.0)),
+        feel: Some(Feel::Double),
+        fills: Some(&[FillStyle::DoubleKick, FillStyle::DropOut, FillStyle::TomRun]),
+        idioms: Some(&[Idiom::Chug, Idiom::Tremolo]),
+        production: Some(&[ProductionLens::ClubSlam, ProductionLens::ModernClean]),
+        drive_delta: 0.12,
+        shapes: Some(&[Shape::Semitones(&[0, 6, 7])]),
+        scales: Some(&[Locrian, Phrygian]),
+        grooves: Some(&[DEATHCORE_GROOVE]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "melodeath",
+        palette: Some(Palette {
+            chords: &[Guitar(&guitar::GUITAR)],
+            ..THALL.band.palette
+        }),
+        tempo: Some((162.0, 188.0)),
+        scales: Some(&[Aeolian, HarmonicMinor]),
+        feel: Some(Feel::Straight),
+        modulation: Some(Modulation::ModalShift),
+        idioms: Some(&[Idiom::Tremolo, Idiom::ArpCascade]),
+        counterpoint: Some(Counterpoint::ParallelThirds),
+        production: Some(&[ProductionLens::ModernClean]),
+        progressions: Some(&[&[0, 5, 6, 4], &[0, 3, 5, 6]]),
+        shapes: Some(&[Shape::Degrees(&[0, 2, 4])]),
+        grooves: Some(&[MELODEATH_GROOVE]),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
         name: "doom",
         palette: Some(Palette {
             chords: &[Guitar(&guitar::SLUDGE)],
+            lead: &[PipePad, PipePad, Guitar(&guitar::LEAD)],
+            pad: &[PipePad, Cloud(&pad::DARK_PADS)],
             ..THALL.band.palette
         }),
-        tempo: Some((68.0, 88.0)),
+        tempo: Some((64.0, 78.0)),
         feel: Some(Feel::Half),
         idioms: Some(&[Idiom::ModalDrone, Idiom::Chug]),
         decay_scale: 1.9,
+        rhythm_bars: Some(&[2]),
+        shapes: Some(&[Shape::Semitones(&[0, 7])]),
+        grooves: Some(&[DOOM_GROOVE]),
         ..StyleLens::IDENTITY
     },
     StyleLens {
@@ -338,6 +399,7 @@ const THALL_STYLES: &[StyleLens] = &[
         idioms: Some(&[Idiom::Chug, Idiom::ModalDrone]),
         production: Some(&[ProductionLens::Cathedral, ProductionLens::ModernClean]),
         decay_scale: 1.6,
+        by_name: true,
         ..StyleLens::IDENTITY
     },
     StyleLens {
@@ -348,6 +410,7 @@ const THALL_STYLES: &[StyleLens] = &[
         idioms: Some(&[Idiom::Chug, Idiom::Ostinato]),
         production: Some(&[ProductionLens::IntimateDry, ProductionLens::ModernClean]),
         decay_scale: 0.75,
+        by_name: true,
         ..StyleLens::IDENTITY
     },
     StyleLens {
@@ -359,35 +422,7 @@ const THALL_STYLES: &[StyleLens] = &[
         production: Some(&[ProductionLens::RawRoom, ProductionLens::Cathedral]),
         decay_scale: 1.9,
         drive_delta: 0.14,
-        ..StyleLens::IDENTITY
-    },
-    StyleLens {
-        name: "deathcore",
-        palette: Some(Palette {
-            chords: &[Guitar(&guitar::DJENT)],
-            ..THALL.band.palette
-        }),
-        tempo: Some((128.0, 154.0)),
-        feel: Some(Feel::Double),
-        fills: Some(&[FillStyle::DoubleKick, FillStyle::DropOut, FillStyle::TomRun]),
-        idioms: Some(&[Idiom::Chug, Idiom::Tremolo]),
-        production: Some(&[ProductionLens::ClubSlam, ProductionLens::ModernClean]),
-        drive_delta: 0.12,
-        ..StyleLens::IDENTITY
-    },
-    StyleLens {
-        name: "melodeath",
-        palette: Some(Palette {
-            chords: &[Guitar(&guitar::GUITAR)],
-            ..THALL.band.palette
-        }),
-        tempo: Some((135.0, 165.0)),
-        scales: Some(&[Aeolian, HarmonicMinor]),
-        feel: Some(Feel::Straight),
-        modulation: Some(Modulation::ModalShift),
-        idioms: Some(&[Idiom::Tremolo, Idiom::ArpCascade]),
-        counterpoint: Some(Counterpoint::ParallelThirds),
-        production: Some(&[ProductionLens::ModernClean]),
+        by_name: true,
         ..StyleLens::IDENTITY
     },
 ];

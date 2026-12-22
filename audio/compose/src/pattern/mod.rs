@@ -95,8 +95,11 @@ fn tower_style(genre: Genre, number: u64) -> Option<(&'static tower::styles::Gen
     let entry = tower::styles::REGISTRY
         .iter()
         .find(|entry| entry.genre == genre.name())?;
-    let style = draw::Draw(number).stream("style") % (entry.styles.len() as u64).max(1);
-    Some((entry, style as usize))
+    let drawn: Vec<usize> = (0..entry.styles.len())
+        .filter(|i| entry.styles.get(*i).is_some_and(|l| !l.by_name))
+        .collect();
+    let pick = draw::Draw(number).stream("style") % (drawn.len() as u64).max(1);
+    Some((entry, drawn.get(pick as usize).copied()?))
 }
 
 /// Write the same score for the same genre and number in every caller.
