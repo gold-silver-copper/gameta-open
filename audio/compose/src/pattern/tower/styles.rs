@@ -9,6 +9,8 @@ use super::genre::{
 };
 use super::lens::{HybridMode, StyleLens};
 use super::Scale::*;
+use super::genre::{Palette, Sound::*};
+use synth::instruments::{Played, node::{band, blown, pad, struck, sung}};
 
 pub struct GenreStyles {
     pub genre: &'static str,
@@ -17,6 +19,51 @@ pub struct GenreStyles {
 }
 
 const TRAP_STYLES: &[StyleLens] = &[
+    StyleLens {
+        name: "haunted",
+        scales: Some(&[Phrygian, HarmonicMinor]),
+        palette: Some(Palette {
+            lead: &[Grand, Choir(&sung::CHOIR), Cello],
+            colour: &[Bars(&struck::MUSIC_BOX), Bars(&struck::GLOCKENSPIEL)],
+            pad: &[Cloud(&pad::DARK)],
+            ..TRAP.band.palette
+        }),
+        decay_scale: 1.6,
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "plugg",
+        scales: Some(&[Aeolian]),
+        idioms: Some(&[Idiom::ArpCascade, Idiom::Lyric]),
+        palette: Some(Palette {
+            lead: &[Bars(&struck::EPIANO), Bars(&struck::VIBES), Wood(blown::FLUTE)],
+            pad: &[Cloud(&pad::AIR_PADS)],
+            ..TRAP.band.palette
+        }),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "noir",
+        scales: Some(&[Phrygian, HarmonicMinor]),
+        palette: Some(Palette {
+            lead: &[Nylon, Lute(struck::OUD), Violin],
+            colour: &[Hand(Played::Kora), Lute(struck::KANUN)],
+            ..TRAP.band.palette
+        }),
+        ..StyleLens::IDENTITY
+    },
+    StyleLens {
+        name: "sacred",
+        scales: Some(&[Aeolian, HarmonicMinor]),
+        palette: Some(Palette {
+            lead: &[Choir(&sung::DARK_CHOIR)],
+            colour: &[Violin, Viola],
+            pad: &[Choir(&sung::CHOIR_PADS)],
+            ..TRAP.band.palette
+        }),
+        production: Some(&[ProductionLens::Cathedral]),
+        ..StyleLens::IDENTITY
+    },
     StyleLens {
         name: "atlanta",
         idioms: Some(&[Idiom::Ostinato, Idiom::CallResponse]),
@@ -58,6 +105,12 @@ const TRAP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "rage",
+        palette: Some(Palette {
+            lead: &[SawLead, Tone(band::SAW_LEAD)],
+            colour: &[SawLead, Tone(band::SAW_PLUCK)],
+            pad: &[SawPad],
+            ..TRAP.band.palette
+        }),
         tempo: Some((144.0, 162.0)),
         scales: Some(&[Aeolian, Phrygian]),
         idioms: Some(&[Idiom::ArpCascade, Idiom::CallResponse]),
@@ -67,6 +120,10 @@ const TRAP_STYLES: &[StyleLens] = &[
     },
     StyleLens {
         name: "cloud",
+        palette: Some(Palette {
+            lead: &[Wood(blown::FLUTE), Hand(Played::Shakuhachi), Wood(blown::BANSURI)],
+            ..TRAP.band.palette
+        }),
         tempo: Some((118.0, 134.0)),
         scales: Some(&[Dorian, Aeolian, Lydian]),
         swing: Some((0.05, 0.14)),

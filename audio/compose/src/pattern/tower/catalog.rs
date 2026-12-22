@@ -365,7 +365,16 @@ pub const TRAP: GenreSpec = GenreSpec {
     },
     band: BandSpec {
         target_lufs: -10.0,
-        palette: MACHINE,
+        palette: Palette {
+            bass: &[
+                Tone(band::EIGHT_SPINZ),
+                Tone(band::EIGHT_GLIDE),
+                Tone(band::EIGHT_ZAY),
+                Tone(band::EIGHT_BLOWN),
+                Tone(band::EIGHT_SCREW),
+            ],
+            ..MACHINE
+        },
         players: bells,
         decay: 1.55,
         drive: 0.24,
