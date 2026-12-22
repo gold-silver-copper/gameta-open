@@ -422,34 +422,6 @@ pub fn side_over_mid(stereo: &[f32], rate: f32, above: f32) -> Option<f32> {
     (!ratios.is_empty()).then(|| ratios.iter().sum::<f32>() / ratios.len() as f32)
 }
 
-/// Where `mono`'s (at `rate`) power reaches 85 % from the bottom, its mean
-/// power spectrum's rolloff (Hz; whole windows of 2048 samples, 512 apart,
-/// the bins above 0 Hz and under half the rate summed): how wide its band
-/// is. None for silence, a sound shorter than a frame, or one that is
-/// no number.
-pub fn rolloff(mono: &[f32], rate: f32) -> Option<f32> {
-    if !rate.is_finite() || rate <= 0.0 || mono.iter().any(|v| !v.is_finite()) {
-        return None;
-    }
-    let frame = whole(mono, 2048)?;
-    let mut sum = vec![0.0f64; frame / 2];
-    spectra(mono, frame, 512, |bins| {
-        for (s, p) in sum.iter_mut().zip(bins) {
-            *s += f64::from(*p);
-        }
-    });
-    let all: f64 = sum.iter().skip(1).sum();
-    if all <= 0.0 {
-        return None;
-    }
-    let mut below = 0.0;
-    let k = sum.iter().skip(1).position(|p| {
-        below += p;
-        below >= 0.85 * all
-    })?;
-    Some((k + 1) as f32 * rate / frame as f32)
-}
-
 /// How far `stereo`'s (interleaved, at `rate`) top closes down from its
 /// first half to its second, against its bottom. Its middle's mean power
 /// spectrum is read in each half ([`spectra`]: windows of 2048 samples, 512

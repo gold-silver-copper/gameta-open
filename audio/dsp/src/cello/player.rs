@@ -410,16 +410,11 @@ impl Cellist {
         Cellist::with_ear_of(size, rate, seed, asks, &Ear::NEW)
     }
 
-    /// A cellist who has played `asks` through `times` times first,
+    /// A cellist on an instrument of `size` who has played `asks` through `times` times first,
     /// listening: after each time through, every place that sounded off
     /// its note is put that much the other way, and each open string is
     /// put right at its peg. The cellist, ready to play it again, and
     /// what was learned.
-    pub fn rehearsed(rate: f32, seed: u32, asks: &[Ask], times: usize) -> (Cellist, Ear) {
-        Cellist::rehearsed_of(&Size::CELLO, rate, seed, asks, times)
-    }
-
-    /// [`Cellist::rehearsed`], on an instrument of `size`.
     pub fn rehearsed_of(
         size: &Size,
         rate: f32,
