@@ -26,6 +26,10 @@ pub struct World {
     pub key: i32,
     pub mode: Scale,
     pub octave: i64,
+    /// The degrees turned about the tonic: mirrored if `flip`, then moved
+    /// `shift` steps of the mode (x -> ±x + shift, x the degree less one).
+    pub shift: i64,
+    pub flip: bool,
     /// How hard it is meant, 0..1.
     pub heat: f64,
     /// dB on every note.
@@ -53,6 +57,8 @@ impl Default for World {
             key: 0,
             mode: Scale::Aeolian,
             octave: 4,
+            shift: 0,
+            flip: false,
             heat: 0.7,
             loud: 0.0,
             room: 0.0,
@@ -69,9 +75,9 @@ impl Default for World {
     }
 }
 
-pub const SETTINGS: [&str; 14] = [
-    "key", "mode", "octave", "heat", "loud", "room", "echo", "dark", "loose", "varied", "moving",
-    "bars", "now", "pass",
+pub const SETTINGS: [&str; 16] = [
+    "key", "mode", "octave", "shift", "flip", "heat", "loud", "room", "echo", "dark", "loose",
+    "varied", "moving", "bars", "now", "pass",
 ];
 
 impl World {
@@ -96,8 +102,9 @@ impl World {
     pub fn degree(&self, d: i64) -> f32 {
         let steps = self.mode.steps();
         let n = steps.len() as i64;
-        let step = steps.get((d - 1).rem_euclid(n) as usize).copied();
-        let octave = self.octave + 1 + (d - 1).div_euclid(n);
+        let x = if self.flip { 1 - d } else { d - 1 } + self.shift;
+        let step = steps.get(x.rem_euclid(n) as usize).copied();
+        let octave = self.octave + 1 + x.div_euclid(n);
         (self.key + 12 * octave as i32 + step.unwrap_or(0)) as f32
     }
 }

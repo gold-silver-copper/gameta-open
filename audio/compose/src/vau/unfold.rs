@@ -13,6 +13,7 @@
 //!   its ways gone round by golden steps.
 
 use super::chance::{drift, golden};
+use super::walk::{Turn, distances, nearest, symmetric};
 
 /// One line of the band: how hot it has to be before it is wanted, and the
 /// ways it can be said.
@@ -37,20 +38,38 @@ pub fn unfold(
     voices: &[Voice],
     turn: f64,
     seed: u64,
+    gens: &[Turn],
 ) -> Vec<String> {
     // The lengths.
     let start = (turn * 89.0) as usize;
+    let length = |k: usize| if long(start + k) { longer } else { short };
     let mut lengths = Vec::new();
     let mut sum = 0;
     for k in 0.. {
         if sum >= bars || k > 60 {
             break;
         }
-        let n = if long(start + k) { longer } else { short };
-        lengths.push(n);
-        sum += n;
+        lengths.push(length(k));
+        sum += length(k);
     }
-    let total = sum as f64;
+    // Where each section is in the group: a closed walk as near as long as
+    // the sections, which then are as many as the walk.
+    let path = (!gens.is_empty())
+        .then(|| {
+            let steps = lengths.len().saturating_sub(1);
+            nearest(gens, steps, (turn * 1000.0) as u64)
+        })
+        .flatten()
+        .unwrap_or_default();
+    if !path.is_empty() {
+        lengths = (0..path.len()).map(length).collect();
+    }
+    let away = distances(&symmetric(gens));
+    let far: Vec<f64> = (path.iter())
+        .map(|g| away.get(g.index()).copied().unwrap_or(0) as f64)
+        .collect();
+    let farthest = far.iter().copied().fold(1.0, f64::max);
+    let total = lengths.iter().sum::<i64>() as f64;
     // The heat of each, from 0 to 1, taken at its middle.
     let peak = 0.55 + 0.3 * golden(1.0 + 34.0 * turn);
     let mut at = 0;
@@ -68,8 +87,12 @@ pub fn unfold(
         })
         .collect();
     let (lo, hi) = (heat.iter()).fold((f64::MAX, f64::MIN), |r, h| (r.0.min(*h), r.1.max(*h)));
-    for h in &mut heat {
+    for (k, h) in heat.iter_mut().enumerate() {
         *h = 0.18 + 0.82 * (*h - lo) / (hi - lo).max(1e-6);
+        // As hot as it is far from home, half of it.
+        if let Some(d) = far.get(k) {
+            *h = 0.5 * *h + 0.5 * (0.18 + 0.82 * d / farthest);
+        }
     }
     // It opens and closes cooler than it burns.
     if let Some(h) = heat.first_mut() {
@@ -112,6 +135,14 @@ pub fn unfold(
                 *s += 1;
             }
             let way = v.ways.get(way).map_or("", String::as_str);
+            let way = match path.get(k) {
+                Some(g) if *g != Turn::HOME => format!(
+                    "(with (shift {}) (flip {}) {way})",
+                    g.shift(),
+                    u8::from(g.flip)
+                ),
+                _ => way.to_owned(),
+            };
             // One of the newcomers waits for the golden place in the section.
             let late = (*n >= 8 && k > 0 && turned.get(i) == Some(&(k + 1)))
                 && golden((k * 7 + i * 3) as f64 + turn) < 0.4;

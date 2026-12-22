@@ -665,3 +665,134 @@ fn no_two_songs_near_each_other_share_a_name() {
         assert_eq!(names.len(), 60, "{genre}");
     }
 }
+
+#[test]
+fn the_turns_of_a_heptagon_are_a_group_acting_on_the_degrees() {
+    use super::walk::Turn;
+    let all: Vec<Turn> = (0..14).map(|i| Turn::new(i % 7, i >= 7)).collect();
+    for a in &all {
+        assert_eq!(a.then(Turn::HOME), *a);
+        assert_eq!(Turn::HOME.then(*a), *a);
+        assert_eq!(a.then(a.inverse()), Turn::HOME);
+        for b in &all {
+            for x in 0..7 {
+                assert_eq!(a.then(*b).apply(x), b.apply(a.apply(x)));
+            }
+            for c in &all {
+                assert_eq!(a.then(*b).then(*c), a.then(b.then(*c)));
+            }
+        }
+    }
+    // Two mirrors make a turn: the song moves though it only ever flips.
+    let (m, n) = (Turn::new(0, true), Turn::new(1, true));
+    assert!(!m.then(n).flip && m.then(n).t != 0);
+    // The world plays it: a mirrored, shifted degree is the turned degree.
+    for (t, flip) in [(3, false), (-2, true), (0, true)] {
+        let w = eval::World {
+            shift: t,
+            flip,
+            ..Default::default()
+        };
+        let plain = eval::World::default();
+        for d in -9..12 {
+            let x = Turn::new(t, flip).apply(d - 1);
+            let p = w.degree(d) - plain.degree(x + 1);
+            assert_eq!(p.rem_euclid(12.0), 0.0, "{t} {flip} {d}");
+        }
+    }
+}
+
+#[test]
+fn a_walk_goes_out_by_its_switch_ups_and_comes_home_only_at_the_end() {
+    use super::walk::{Turn, closed, nearest, symmetric};
+    let sets = [
+        [Turn::new(3, false), Turn::new(0, true)],
+        [Turn::new(0, true), Turn::new(1, true)],
+        [Turn::new(2, false), Turn::new(3, false)],
+        [Turn::new(1, false), Turn::new(3, true)],
+        [Turn::new(2, false), Turn::new(2, false)],
+    ];
+    for gens in sets {
+        let steps = symmetric(&gens);
+        for (len, order) in (4..18).zip(0..) {
+            let Some(p) = nearest(&gens, len, order) else {
+                panic!("{gens:?} has no walk near {len}");
+            };
+            assert_eq!(p.first(), Some(&Turn::HOME));
+            assert_eq!(p.last(), Some(&Turn::HOME));
+            assert!(p[1..p.len() - 1].iter().all(|g| *g != Turn::HOME));
+            for w in p.windows(2) {
+                assert!(steps.contains(&w[0].inverse().then(w[1])), "{gens:?} {p:?}");
+            }
+            for w in p.windows(3) {
+                assert_ne!(w[0], w[2], "never straight back");
+            }
+        }
+    }
+    // Two mirrors only go round: no closed walk shorter than the 14-gon.
+    let m = [Turn::new(0, true), Turn::new(1, true)];
+    assert!(closed(&m, 12, 0).is_none());
+    assert_eq!(closed(&m, 14, 0).map(|p| p.len()), Some(15));
+}
+
+/// Each section of a page as a turn, if it has pitched lines to say it.
+fn turns(page: &str) -> Vec<Option<super::walk::Turn>> {
+    let trees = read("page", page).unwrap();
+    let song = trees.iter().find(|n| n.head() == Some("song")).unwrap();
+    (song.list().unwrap().iter())
+        .filter(|n| n.head() == Some("section"))
+        .map(|n| {
+            let s = n.to_string();
+            if let Some(at) = s.find("(with (shift ") {
+                let rest = &s[at + 13..];
+                let close = rest.find(')').unwrap();
+                let t: i64 = rest[..close].parse().unwrap();
+                let f = rest[close..].starts_with(") (flip 1)");
+                Some(super::walk::Turn::new(t, f))
+            } else {
+                let pitched = n.list().unwrap()[4..].iter().any(|x| {
+                    let h = match x.head() {
+                        Some("at") => x.list().unwrap()[2].head(),
+                        h => h,
+                    };
+                    !matches!(h, Some("drums" | "breath" | "silence"))
+                });
+                pitched.then_some(super::walk::Turn::HOME)
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn black_metal_is_a_closed_walk_by_few_switch_ups() {
+    let mut forms = Vec::new();
+    for n in 0..30 {
+        let page = piece("black metal", n).unwrap().page;
+        let t = turns(&page);
+        let home = Some(super::walk::Turn::HOME);
+        assert_eq!(t.first(), Some(&home), "{n}: starts home");
+        assert_eq!(t.last(), Some(&home), "{n}: comes home");
+        let mid = &t[1..t.len() - 1];
+        assert!(!mid.contains(&home), "{n}: home only at the ends {t:?}");
+        let mut seen: Vec<_> = t.iter().flatten().collect();
+        seen.sort_by_key(|g| g.index());
+        seen.dedup();
+        assert!(seen.len() >= 4, "{n}: it goes somewhere");
+        // Every switch-up is one of a few, and their undoings.
+        let mut steps = Vec::new();
+        for w in t.windows(2) {
+            if let [Some(a), Some(b)] = w {
+                let s = a.inverse().then(*b);
+                assert_ne!(a, b, "{n}: every section turns");
+                if !steps.contains(&s) {
+                    steps.push(s);
+                }
+            }
+        }
+        assert!(steps.len() <= 4, "{n}: {steps:?}");
+        forms.push(steps);
+    }
+    forms.sort_by_key(|s| s.iter().map(|g| g.index()).collect::<Vec<_>>());
+    forms.dedup();
+    assert!(forms.len() >= 5, "songs switch up in ways of their own");
+}

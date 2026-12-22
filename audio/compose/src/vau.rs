@@ -22,6 +22,7 @@ mod prims;
 pub mod read;
 mod tunes;
 mod unfold;
+mod walk;
 
 use crate::pattern::score::Score;
 use eval::{Eval, Here, Names, World};
