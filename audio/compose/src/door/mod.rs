@@ -70,8 +70,8 @@ mod write;
 mod tests;
 
 pub use write::{
-    BAROQUE, BLACK_METAL, BREAKCORE, Band, Composer, DUNGEON_SYNTH, Genre, Player, SWING, Scale,
-    Section, Setting, Sheet, Strike, Voice, World,
+    BAROQUE, BLACK_METAL, Band, Composer, DUNGEON_SYNTH, Genre, Player, SWING, Scale, Section,
+    Setting, Sheet, Strike, Voice,
 };
 
 /// The chairs of a band, by their numbers: the place each of a genre's

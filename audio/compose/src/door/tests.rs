@@ -6,7 +6,7 @@ use crate::door::*;
 use assert_no_alloc::assert_no_alloc;
 use dsp::measure;
 
-const GENRES: [Genre; 4] = [DUNGEON_SYNTH, BLACK_METAL, BAROQUE, BREAKCORE];
+const GENRES: [Genre; 3] = [DUNGEON_SYNTH, BLACK_METAL, BAROQUE];
 
 /// A door of `band` on an output with no sound card, its first song handed
 /// over.
@@ -406,7 +406,8 @@ fn the_music_keeps_the_games_time() {
         run(&mut music, 25.0);
         let beat = music.beat();
         assert!((beat.bpm - bpm).abs() < 1.5, "{bpm}: heard at {}", beat.bpm);
-        let beats = (out.heard().unwrap() - 5000.0) * f64::from(bpm) / (60.0 * f64::from(synth::play::SR));
+        let beats =
+            (out.heard().unwrap() - 5000.0) * f64::from(bpm) / (60.0 * f64::from(synth::play::SR));
         let off = (f64::from(beat.phase) - beats.fract() + 0.5).rem_euclid(1.0) - 0.5;
         assert!(off.abs() < 0.08, "{bpm}: {off} of a beat off the game's");
     }
@@ -501,4 +502,191 @@ fn stopped_the_music_is_silent_and_the_hits_still_sound() {
     assert!(measure::peak(&run(&mut music, 0.5)) > 0.01);
     music.play(true);
     assert!(measure::level(&run(&mut music, 2.0)) > -60.0);
+}
+
+#[test]
+fn every_chair_sounds_alone_and_falls_silent_when_muted() {
+    let bands = [
+        Band::of(&DUNGEON_SYNTH),
+        Band::of(&BLACK_METAL),
+        Band::of(&BAROQUE),
+        Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD]),
+        Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD, chair::LEAD]),
+    ];
+    let mut tapes = crate::pattern::lower::Tapes::default();
+    let cfg = Config {
+        rate: synth::play::SR as u32,
+        channels: 2,
+        plans: 16,
+        garbage: 4096,
+        live: LEVELS,
+        ..Config::default()
+    };
+    for band in &bands {
+        let written = band.song(3, &write::Asked::default(), &mut tapes).unwrap();
+        let pull = |levels: [f32; CHAIRS], bar: u32, secs: f32| {
+            let (mut host, engine) = Host::new(&cfg).unwrap();
+            let mut render = synth::mixer::Render::new(engine);
+            let words = host.words();
+            for (k, (ch, range)) in written.parts.iter().enumerate() {
+                if let Some(lw) = words.get(k) {
+                    lw.set(word(levels[*ch], *range));
+                }
+            }
+            host.seek_at(
+                &written.song,
+                EngineFrame(0),
+                SongFrame(written.bar_frame(bar)),
+            )
+            .unwrap();
+            let late = written.song.latency() as usize;
+            let frames = (secs * synth::play::SR).round() as usize;
+            let mut buf = vec![0.0f32; (frames + late) * 2];
+            render.pull(&mut buf, 2);
+            buf.split_off(late * 2)
+        };
+        for c in 0..CHAIRS {
+            let mut bar = 0;
+            let start = written.sheet.sections.iter().find_map(|s| {
+                let at = bar;
+                bar += s.bars;
+                s.plays[c].then_some(at)
+            });
+            let start = start.unwrap_or_else(|| panic!("chair {c} never plays"));
+            let mut lv = [0.0; CHAIRS];
+            lv[c] = 1.0;
+            let solo = pull(lv, start, 3.0);
+            let db = measure::amp_db(measure::rms(&solo));
+            assert!(db > -50.0, "chair {c} too quiet solo: {db:.1} dB");
+        }
+        let muted = pull([0.0; CHAIRS], 0, 2.0);
+        let peak = measure::amp_db(measure::true_peak(&muted));
+        assert!(peak < -55.0, "muted band not silent: {peak:.1} dBTP");
+    }
+}
+
+#[test]
+fn drum_chair_and_hit_drum_share_the_same_instrument() {
+    let bands = [
+        Band::of(&DUNGEON_SYNTH),
+        Band::of(&BLACK_METAL),
+        Band::of(&BAROQUE),
+        Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD]),
+        Band::of(&BLACK_METAL).borrow(&DUNGEON_SYNTH, &[chair::PAD, chair::LEAD]),
+    ];
+    let mut tapes = crate::pattern::lower::Tapes::default();
+    for band in &bands {
+        let written = band.song(3, &write::Asked::default(), &mut tapes).unwrap();
+        let hit_voice = band.players[chair::DRUMS].strikes;
+        assert_eq!(written.sheet.chairs[chair::DRUMS], [hit_voice.name()]);
+        let drums = hit_voice.drums();
+        let drum_strikes: Vec<_> = written
+            .strikes
+            .iter()
+            .filter(|s| s.chair == chair::DRUMS)
+            .collect();
+        assert!(!drum_strikes.is_empty());
+        for s in drum_strikes {
+            let stroke = s.stroke.expect("drum strike must name its drum");
+            assert!(drums.contains(&stroke), "{stroke} not in {drums:?}");
+        }
+    }
+}
+
+#[test]
+fn every_bars_chord_fits_the_sheets_scale_and_unsupported_scale_is_refused() {
+    let mask_of = |key: i32, name: &str| -> u16 {
+        let steps: &[i32] = match name {
+            "aeolian" => &Scale::AEOLIAN.steps,
+            "dorian" => &Scale::DORIAN.steps,
+            "phrygian" => &Scale::PHRYGIAN.steps,
+            "harmonic minor" => &Scale::HARMONIC_MINOR.steps,
+            "major" => &Scale::MAJOR.steps,
+            "lydian" => &[0, 2, 4, 6, 7, 9, 11],
+            "locrian" => &[0, 1, 3, 5, 6, 8, 10],
+            other => panic!("unexpected scale {other}"),
+        };
+        steps
+            .iter()
+            .fold(0u16, |m, s| m | (1 << (key + s).rem_euclid(12)))
+    };
+    for genre in GENRES {
+        let band = Band::of(&genre);
+        for seed in 1..=8 {
+            let sheet = band.write(seed).unwrap();
+            let scale = mask_of(sheet.key, sheet.scale);
+            assert!(
+                sheet.chords.iter().all(|c| *c != 0 && c & !scale == 0),
+                "{} seed {seed}: chord outside {} in key {}",
+                genre.name,
+                sheet.scale,
+                sheet.key
+            );
+        }
+    }
+    let custom = Band {
+        setting: Setting {
+            scale: Some(Scale::of("whole tone", [0, 2, 4, 6, 8, 10, 12])),
+            ..Setting::default()
+        },
+        ..Band::of(&DUNGEON_SYNTH)
+    };
+    assert!(custom.write(1).is_err());
+}
+
+#[test]
+fn kettle_drops_ride_ostinato_adds_last_bar_fill_and_hands_travel_when_borrowed() {
+    let mut tapes = crate::pattern::lower::Tapes::default();
+    let ds = Band::of(&DUNGEON_SYNTH)
+        .song(1, &write::Asked::default(), &mut tapes)
+        .unwrap();
+    let mut bar = 0u32;
+    for sec in &ds.sheet.sections {
+        if sec.plays[chair::DRUMS] {
+            let lo = f64::from(bar) * 4.0;
+            let hi = f64::from(bar + sec.bars) * 4.0;
+            let war = ds
+                .strikes
+                .iter()
+                .filter(|s| {
+                    s.chair == chair::DRUMS
+                        && s.beat >= lo
+                        && s.beat < hi
+                        && s.stroke == Some("war drum")
+                })
+                .count();
+            assert!(
+                war < sec.bars as usize * 4,
+                "ride turned into war-drum ostinato: {war} war hits in {} bars",
+                sec.bars
+            );
+            let fill_lo = f64::from(bar + sec.bars - 1) * 4.0 + 3.0;
+            let fill = ds
+                .strikes
+                .iter()
+                .filter(|s| {
+                    s.chair == chair::DRUMS
+                        && s.beat >= fill_lo - 1e-4
+                        && s.beat < hi - 1e-4
+                        && s.stroke == Some("kettle drum")
+                })
+                .count();
+            assert_eq!(fill, 4, "expected 4-sixteenth kettle fill on closing bar");
+        }
+        bar += sec.bars;
+    }
+    let borrowed = Band::of(&BLACK_METAL)
+        .borrow(&DUNGEON_SYNTH, &[chair::BASS])
+        .song(1, &write::Asked::default(), &mut tapes)
+        .unwrap();
+    let bass_hits = borrowed
+        .strikes
+        .iter()
+        .filter(|s| s.chair == chair::BASS)
+        .count();
+    assert!(
+        bass_hits <= borrowed.sheet.bars() as usize * 2,
+        "borrowed organ pedal should hold whole bars, got {bass_hits} hits in {} bars",
+        borrowed.sheet.bars()
+    );
 }

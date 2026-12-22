@@ -2,12 +2,10 @@
 //!
 //! A [`Band`] is a composer and a player for each of the five chairs. Three
 //! composers are the door's own ([`DUNGEON_SYNTH`], [`BLACK_METAL`],
-//! [`BAROQUE`]): each settles what a song is (its tempo, key and scale, its
-//! form, every bar's chord, a two-bar theme), and each chair's player writes
-//! its notes over that, on an instrument of the new engine. Any player plays
-//! any of these composers' songs, so a game may sit one genre's player in
-//! another's band. The fourth ([`BREAKCORE`]) is the pattern generator's
-//! breakcore: it writes the whole song, and its parts are the chairs'.
+//! [`BAROQUE`]): each is planned and arranged by [`crate::pattern::tower`],
+//! and performed by the band's seated chairs on instruments of the new engine.
+//! Any player plays any of these composers' songs, so a game may sit one
+//! genre's player in another's band.
 //!
 //! Every song is written as a `pattern` score and lowered by its one
 //! lowering to a mixed song, each part's level on a live word: the door
@@ -17,23 +15,23 @@
 
 use crate::door::{CHAIRS, chair};
 use crate::pattern::form::{Line, Placed};
+use crate::pattern::line::Line as MusicLine;
 use crate::pattern::lower::{Tapes, lower_for_door};
 use crate::pattern::score::{
-    Desk, Fretted, Guitars, Harmonized, Out, Pads, Part, Pitch, Score, Sounding, Strip, Swelled,
-    Vel, Voiced,
+    Desk, Harmonized, Out, Part, Score, Sounding, Strip, Struck, Vel, Voiced,
 };
 use crate::pattern::time::{Q, Refused};
 use crate::pattern::tower::genre::{FormSpec, GenreSpec, HarmonySpec, Modulation};
-use crate::pattern::tower::{Plan as TowerPlan, Scale as TowerScale, catalog, compose};
-use seed::Rng;
+use crate::pattern::tower::{
+    Arrangement, Band as TowerBand, GuitarPlayer, ListedPlayer, PadPlayer, Plan as TowerPlan,
+    Player as TowerPlayer, Report, Scale as TowerScale, catalog, compose,
+};
 use synth::fx::desk::{Space, Track};
 use synth::instruments::Kind as RoleKind;
 use synth::instruments::node::{
-    Band as Keys, Bow, Guitar, Key, ModelKit, Pick, Piece, PipePads, PipePedal, Strings, Tone,
-    band, bowed, levels, pad,
+    Band as Keys, Drum, Guitar, ModelKit, PipePads, PipePedal, Strings, band, bowed, guitar,
+    levels, pad,
 };
-
-pub use crate::pattern::breakcore::World;
 
 /// How far the tempo goes from the song's own with [`crate::door::Param::Speed`],
 /// as a share of it, either way.
@@ -58,9 +56,7 @@ impl Scale {
     }
 }
 
-/// The little a game settles about every song of a band. The door's own
-/// composers keep all of it; breakcore keeps the tempi as nearly as the
-/// songs it draws come (its key and scale are its world's).
+/// The little a game settles about every song of a band.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Setting {
     /// The tempi its songs are written between, quarter notes a minute.
@@ -120,9 +116,6 @@ enum Hand {
     Consort,
     Violin,
     LeadGuitar,
-    /// One of breakcore's own: it plays what the pattern generator writes
-    /// for its chair, and nothing in another composer's song.
-    Breakcore,
 }
 
 /// Who sits in a chair: what they are called, the instrument their hits
@@ -156,9 +149,6 @@ pub enum Composer {
     DungeonSynth,
     BlackMetal,
     Baroque,
-    /// The pattern generator's breakcore, in this world (none: as each
-    /// song draws it).
-    Breakcore(Option<World>),
 }
 
 /// A genre's own band: its composer and its five players, each in the
@@ -211,20 +201,6 @@ pub const BAROQUE: Genre = Genre {
         Player::new("harpsichord", Voice::Keys("harpsichord"), Hand::Harpsichord),
         Player::new("organ", Voice::Keys("clean keys"), Hand::OrganPad),
         Player::new("violin", Voice::Keys("square lead"), Hand::Violin),
-    ],
-};
-
-/// The pattern generator's breakcore: its breaks and kicks, its sub, its
-/// hook, its pads and its lead.
-pub const BREAKCORE: Genre = Genre {
-    name: "breakcore",
-    composer: Composer::Breakcore(None),
-    players: [
-        Player::new("break chopper", Voice::Kit("break kit"), Hand::Breakcore),
-        Player::new("sub", Voice::Keys("picked bass"), Hand::Breakcore),
-        Player::new("keys", Voice::Keys("saw pluck"), Hand::Breakcore),
-        Player::new("bed", Voice::Keys("clean keys"), Hand::Breakcore),
-        Player::new("lead", Voice::Keys("saw lead"), Hand::Breakcore),
     ],
 };
 
@@ -303,15 +279,7 @@ impl Band {
     /// What song `seed` of this band is, at the song's own tempo: written
     /// and not made ready to play.
     pub fn write(&self, seed: u64) -> Result<Sheet, String> {
-        let asked = Asked::default();
-        let sheet = match self.composer {
-            Composer::Breakcore(world) => {
-                let score = breakcore(world, seed, self.wanted(&asked)).map_err(said)?;
-                sheet_of(&score, "breakcore")
-            }
-            _ => self.own(seed, &asked).map_err(said)?.1,
-        };
-        Ok(sheet)
+        self.own(seed, &Asked::default()).map(|x| x.1).map_err(said)
     }
 
     /// Song `seed` of this band as the door plays it: written, lowered and
@@ -322,31 +290,23 @@ impl Band {
         asked: &Asked,
         tapes: &mut Tapes,
     ) -> Result<Written, String> {
-        let silent = |c: usize| self.players.get(c).is_none_or(|p| p.hand == Hand::Silent);
-        match self.composer {
-            Composer::Breakcore(world) => {
-                let score = breakcore(world, seed, self.wanted(asked)).map_err(said)?;
-                let sheet = sheet_of(&score, "breakcore");
-                finish(&score, sheet, None, &breakcore_chair, &silent, tapes)
-            }
-            _ => {
-                let (score, sheet, strikes) = self.own(seed, asked).map_err(said)?;
-                let chair = |name: &str| PARTS.iter().position(|p| *p == name);
-                finish(&score, sheet, Some(strikes), &chair, &silent, tapes)
-            }
-        }
-        .map_err(said)
+        let (score, sheet, strikes) = self.own(seed, asked).map_err(said)?;
+        let parts = score
+            .parts()
+            .iter()
+            .map(|(n, _)| (track_chair(n).unwrap_or(chair::PAD), 90.0))
+            .collect();
+        let song = lower_for_door(&score, &[], tapes).map_err(said)?;
+        Ok(Written {
+            song,
+            sheet,
+            parts,
+            strikes,
+        })
     }
 
-    /// The tempo a song is wanted at, if any is: the game's own, or the
-    /// middle of the setting's.
-    fn wanted(&self, asked: &Asked) -> Option<f32> {
-        let set = self.setting.tempo.map(|(lo, hi)| 0.5 * (lo + hi));
-        asked.tempo.or(set)
-    }
-
-    /// A song of one of the door's own composers, planned by `crate::pattern::tower`
-    /// and realised by the band's five players.
+    /// A song planned and arranged by `crate::pattern::tower` and performed
+    /// by the band's seated chairs.
     fn own(&self, seed: u64, asked: &Asked) -> Result<(Score, Sheet, Vec<Strike>), Refused> {
         let base = catalog_spec(self.composer);
         let (lo, hi) = self.setting.tempo.unwrap_or(base.form.tempo);
@@ -371,15 +331,21 @@ impl Band {
             let pc = k.rem_euclid(12);
             (pc, pc)
         });
-        let custom_scale = self.setting.scale.filter(|s| tower_scale(*s).is_none());
-        let scales: &[TowerScale] = match self.setting.scale.and_then(tower_scale) {
-            Some(TowerScale::Aeolian) => &[TowerScale::Aeolian],
-            Some(TowerScale::Dorian) => &[TowerScale::Dorian],
-            Some(TowerScale::Phrygian) => &[TowerScale::Phrygian],
-            Some(TowerScale::HarmonicMinor) => &[TowerScale::HarmonicMinor],
-            Some(TowerScale::Major) => &[TowerScale::Major],
-            _ => base.harmony.scales,
+        let scales = match self.setting.scale {
+            None => base.harmony.scales,
+            Some(s) => {
+                tower_scale(s).ok_or_else(|| Refused(format!("unsupported scale: {}", s.name)))?
+            }
         };
+        let mut voices = base.voices;
+        if self
+            .players
+            .get(chair::BASS)
+            .is_some_and(|p| p.hand == Hand::Pedal)
+        {
+            voices.bass.masks = [0x0001, 0x0001];
+            voices.lock_bass = true;
+        }
         let spec = GenreSpec {
             form: FormSpec {
                 tempo,
@@ -393,14 +359,16 @@ impl Band {
                 modulation: Modulation::None,
                 ..base.harmony
             },
+            voices,
             ..*base
         };
         let natural_bars: u32 = base.form.sections.iter().map(|s| u32::from(s.bars)).sum();
         let prelim = compose::plan(&spec, seed, Some(60.0))?;
         let natural_secs = natural_bars as f32 * 240.0 / prelim.bpm.get() as f32;
         let plan = compose::plan(&spec, seed, Some(natural_secs))?;
+        let mut arr = compose::arrange(&spec, &plan, seed)?;
+        shape_arrangement(&mut arr, &self.players)?;
         let scale = self.setting.scale.unwrap_or_else(|| door_scale(plan.scale));
-        let shape = Rng::stream(seed, 0x50_4E_47, 0).below(SHAPES.len());
 
         let desk = Desk {
             master: dsp::MasterSettings::BAND,
@@ -415,49 +383,14 @@ impl Band {
             room_decay: Line::new(),
             level: Line::new(),
         };
-        let mut score = Score::new(plan.chart(desk));
-        let mut plays = vec![[false; CHAIRS]; plan.sections.len()];
+        let mut band = TowerBand::with_desk(base.name, desk);
         let mut names: [Vec<&'static str>; CHAIRS] = Default::default();
-        let mut strikes = Vec::new();
-        for (c, (player, name)) in self.players.iter().zip(PARTS).enumerate() {
-            let mut rng = Rng::stream(seed, 0xD00D, c as u64);
-            let notes = play(player.hand, &plan, scale, shape, c, &mut rng);
-            if notes.is_empty() {
-                continue;
-            }
-            for (s, sect) in plan.sections.iter().enumerate() {
-                let (from, to) = (sect.span.from().floor() * 16, sect.span.to().floor() * 16);
-                let sounds = notes.iter().any(|n| (from..to).contains(&n.at));
-                if let Some(p) = plays.get_mut(s).and_then(|p| p.get_mut(c)) {
-                    *p = sounds;
-                }
-            }
-            if let Some(row) = part(&mut score, name, c, player.hand, &notes)?
-                && let Some(names) = names.get_mut(c)
-            {
-                names.push(row);
-                let drummer = matches!(player.hand, Hand::Kettle | Hand::Blast);
-                strikes.extend(notes.iter().map(|n| Strike {
-                    chair: c,
-                    pitch: (!drummer).then_some(n.pitch),
-                    stroke: (drums(player.hand).get(n.pitch as usize).copied()).filter(|_| drummer),
-                    loud: n.vel,
-                    beat: n.at as f64 / 4.0,
-                }));
-            }
+        for (c, (p, list)) in self.players.iter().zip(&mut names).enumerate() {
+            band = seat_hand(band, list, p.hand, c, seed);
         }
-        let bars: Vec<u16> = if custom_scale.is_some() {
-            plan.chords
-                .iter()
-                .map(|c| {
-                    [0, 2, 4].iter().fold(0u16, |m, k| {
-                        m | (1 << pitch(plan.key, scale, c.root_degree + k, 0).rem_euclid(12))
-                    })
-                })
-                .collect()
-        } else {
-            plan.chords.iter().map(|c| c.pitch_classes).collect()
-        };
+        let (mut score, _) = band.perform(&arr)?;
+        let strikes = collect_strikes(&arr, &self.players);
+        let bars: Vec<u16> = plan.chords.iter().map(|c| c.pitch_classes).collect();
         let scale_mask = scale
             .steps
             .iter()
@@ -475,12 +408,19 @@ impl Band {
             sections: plan
                 .sections
                 .iter()
-                .enumerate()
-                .map(|(s, sect)| Section {
-                    name: sect.name,
-                    bars: sect.span.len().map_or(0, |l| l.floor()) as u32,
-                    energy: sect.energy,
-                    plays: plays.get(s).copied().unwrap_or([true; CHAIRS]),
+                .map(|s| {
+                    let span = s.span.from().to_f64() * 4.0..s.span.to().to_f64() * 4.0;
+                    let plays = std::array::from_fn(|c| {
+                        strikes
+                            .iter()
+                            .any(|st| st.chair == c && span.contains(&st.beat))
+                    });
+                    Section {
+                        name: s.name,
+                        bars: s.span.len().map_or(0, |l| l.floor()) as u32,
+                        energy: s.energy,
+                        plays,
+                    }
                 })
                 .collect(),
             chords: bars,
@@ -618,161 +558,23 @@ fn said(r: Refused) -> String {
     r.to_string()
 }
 
-/// The parts of the door's own songs, by their chair.
-const PARTS: [&str; CHAIRS] = ["drums", "bass", "riff", "pad", "lead"];
-
-/// The chair a part of a breakcore song is of.
-fn breakcore_chair(name: &str) -> Option<usize> {
-    Some(match name {
-        "kick" | "barrage" | "lead break" | "other break" | "third break" => chair::DRUMS,
-        "sub" => chair::BASS,
-        "hook" | "theme band" | "theme octave" => chair::RIFF,
-        "pad" | "theme pad" | "riser" => chair::PAD,
-        "theme lead" => chair::LEAD,
-        _ => return None,
-    })
-}
-
-/// A breakcore song: song `seed` as drawn, or (a tempo wanted) the one of
-/// the four songs from `seed` on whose tempo is nearest it.
-fn breakcore(world: Option<World>, seed: u64, want: Option<f32>) -> Result<Score, Refused> {
-    let write = |k: u64| crate::pattern::breakcore::breakcore(seed::mix(seed, k), world);
-    let Some(want) = want else {
-        return write(0);
-    };
-    let mut best = write(0)?;
-    for k in 1..4 {
-        let off = |s: &Score| {
-            let own = s.chart.bpm.get() as f32;
-            (fold(want, own) / own).ln().abs()
-        };
-        if off(&best) < 0.02 {
-            break;
-        }
-        let other = write(k)?;
-        if off(&other) < off(&best) {
-            best = other;
-        }
-    }
-    Ok(best)
-}
-
-/// The sheet of a score whose writer the door is not: what its chart and
-/// its harmony say.
-fn sheet_of(score: &Score, genre: &'static str) -> Sheet {
-    let chart = &score.chart;
-    let mut chairs: [Vec<&'static str>; CHAIRS] = Default::default();
-    for (name, _) in score.parts() {
-        if let Some(names) = breakcore_chair(name).and_then(|c| chairs.get_mut(c)) {
-            names.push(name);
-        }
-    }
-    Sheet {
-        genre,
-        bpm: chart.bpm.get() as f32,
-        key: chart.key.rem_euclid(12),
-        scale: "its world's",
-        sections: chart
-            .sections
-            .iter()
-            .map(|s| Section {
-                name: s.name,
-                bars: s.span.len().map_or(0.0, |l| l.to_f64()).round().max(0.0) as u32,
-                energy: 0.5,
-                plays: [true; CHAIRS],
-            })
-            .collect(),
-        chords: score.harmony().map_or(Vec::new(), |h| h.bars.clone()),
-        chairs,
-    }
-}
-
-/// `score` lowered, each part's level on its live word; the parts of the
-/// chairs `silent` left out. Its notes are `written`, or (none said) what
-/// the score's parts show of theirs: a pitch where a part's notes are
-/// pitches, and nothing of a tape's cuts.
-fn finish(
-    score: &Score,
-    sheet: Sheet,
-    written: Option<Vec<Strike>>,
-    chair_of: &dyn Fn(&str) -> Option<usize>,
-    silent: &dyn Fn(usize) -> bool,
-    tapes: &mut Tapes,
-) -> Result<Written, Refused> {
-    let mut parts = Vec::new();
-    let mut muted = Vec::new();
-    let mut strikes = Vec::new();
-    for (i, (name, p)) in score.parts().iter().enumerate() {
-        let c = chair_of(name).unwrap_or(chair::PAD);
-        // (A kit's groups fall 60 dB over their word, every other part 90.)
-        parts.push((
-            c,
-            if matches!(p, Part::Kit(_)) {
-                60.0
-            } else {
-                90.0
-            },
-        ));
-        if silent(c) {
-            muted.push(i);
-            continue;
-        }
-        let mut say = |at: Q, pitch: Option<i32>, loud: f32| {
-            strikes.push(Strike {
-                chair: c,
-                pitch,
-                stroke: None,
-                loud,
-                beat: at.to_f64() * 4.0,
-            });
-        };
-        match p {
-            Part::Guitars(g) => {
-                (g.notes.iter()).for_each(|n| say(n.at, Some(n.v.pitch.get()), n.v.vel.get()))
-            }
-            Part::Pads(p) => {
-                (p.notes.iter()).for_each(|n| say(n.at, Some(n.v.pitch.get()), n.v.vel.get()))
-            }
-            Part::Wobble(w) => {
-                (w.notes.iter()).for_each(|n| say(n.at, Some(n.v.pitch.get()), n.v.vel.get()))
-            }
-            Part::Kit(k) => k.notes.iter().for_each(|n| say(n.at, None, n.v.vel.get())),
-            Part::Voiced { voice, .. } => {
-                (voice.placed().iter()).for_each(|(at, _, vel)| say(*at, None, *vel))
-            }
-            Part::Tape { .. } => {}
-        }
-    }
-    // (The door's own songs say their notes themselves: which drum, which
-    // pitch.)
-    let mut strikes = written.unwrap_or(strikes);
-    strikes.sort_by(|a, b| a.beat.total_cmp(&b.beat));
-    let song = lower_for_door(score, &muted, tapes)?;
-    Ok(Written {
-        song,
-        sheet,
-        parts,
-        strikes,
-    })
-}
-
 fn catalog_spec(composer: Composer) -> &'static GenreSpec {
     match composer {
         Composer::BlackMetal => &catalog::BLACK_METAL,
         Composer::Baroque => &catalog::BAROQUE,
-        Composer::DungeonSynth | Composer::Breakcore(_) => &catalog::DUNGEON_SYNTH,
+        Composer::DungeonSynth => &catalog::DUNGEON_SYNTH,
     }
 }
 
-fn tower_scale(s: Scale) -> Option<TowerScale> {
-    match s.steps {
-        [0, 2, 3, 5, 7, 8, 10] => Some(TowerScale::Aeolian),
-        [0, 2, 3, 5, 7, 9, 10] => Some(TowerScale::Dorian),
-        [0, 1, 3, 5, 7, 8, 10] => Some(TowerScale::Phrygian),
-        [0, 2, 3, 5, 7, 8, 11] => Some(TowerScale::HarmonicMinor),
-        [0, 2, 4, 5, 7, 9, 11] => Some(TowerScale::Major),
-        _ => None,
-    }
+fn tower_scale(s: Scale) -> Option<&'static [TowerScale]> {
+    Some(match s.steps {
+        [0, 2, 3, 5, 7, 8, 10] => &[TowerScale::Aeolian],
+        [0, 2, 3, 5, 7, 9, 10] => &[TowerScale::Dorian],
+        [0, 1, 3, 5, 7, 8, 10] => &[TowerScale::Phrygian],
+        [0, 2, 3, 5, 7, 8, 11] => &[TowerScale::HarmonicMinor],
+        [0, 2, 4, 5, 7, 9, 11] => &[TowerScale::Major],
+        _ => return None,
+    })
 }
 
 fn door_scale(s: TowerScale) -> Scale {
@@ -781,6 +583,8 @@ fn door_scale(s: TowerScale) -> Scale {
         TowerScale::Phrygian => Scale::PHRYGIAN,
         TowerScale::HarmonicMinor => Scale::HARMONIC_MINOR,
         TowerScale::Major => Scale::MAJOR,
+        TowerScale::Lydian => Scale::of("lydian", [0, 2, 4, 6, 7, 9, 11]),
+        TowerScale::Locrian => Scale::of("locrian", [0, 1, 3, 5, 6, 8, 10]),
         _ => Scale::AEOLIAN,
     }
 }
@@ -795,235 +599,134 @@ fn chair_role(chair: usize) -> RoleKind {
     }
 }
 
-/// The pitch (MIDI) of scale degree `degree`, `octave` octaves over the key's lowest (C2..B2).
-fn pitch(key: i32, scale: Scale, degree: i32, octave: i32) -> i32 {
-    let step = scale
-        .steps
-        .get(degree.rem_euclid(7) as usize)
-        .copied()
-        .unwrap_or(0);
-    36 + key + 12 * (octave + degree.div_euclid(7)) + step
-}
-
-/// The motif's degree at sixteenth `at` of its two-bar cycle.
-fn theme_at(plan: &TowerPlan, at: i64) -> i32 {
-    let q = Q::sixteenths(at.rem_euclid(32));
-    plan.motif
+fn track_chair(name: &str) -> Option<usize> {
+    ["kit", "bass", "chords", "pad", "lead"]
         .iter()
-        .rfind(|m| m.at <= q)
-        .map_or(0, |m| m.degree)
+        .position(|t| *t == name)
 }
 
-/// A note a player writes: its sixteenth from the song's start, its length
-/// in sixteenths, its pitch (a drummer's: the drum's place among its
-/// hand's drums) and how hard.
-struct N {
-    at: i64,
-    len: i64,
-    pitch: i32,
-    vel: f32,
+fn drum_stroke(hand: Hand, drum: Drum) -> Option<&'static str> {
+    Some(match (hand, drum) {
+        (Hand::Blast, Drum::Kick) => "kick",
+        (Hand::Blast, Drum::Snare | Drum::Clap) => "snare",
+        (Hand::Blast, Drum::Ghost) => "ghost",
+        (Hand::Blast, Drum::Hat) => "hat",
+        (Hand::Blast, Drum::OpenHat) => "open hat",
+        (Hand::Blast, Drum::Ride | Drum::Cowbell | Drum::Agogo) => "ride",
+        (Hand::Blast, Drum::Crash) => "crash",
+        (Hand::Blast, Drum::China) => "china",
+        (Hand::Blast, _) => "tom",
+        (Hand::Kettle, Drum::Timpani) => "kettle drum",
+        (Hand::Kettle, Drum::Kick | Drum::HighTom | Drum::MidTom | Drum::FloorTom) => "war drum",
+        _ => return None,
+    })
 }
 
-/// The shapes an arpeggio takes over a bar's eighths, as the chord's tones
-/// (root, third, fifth, octave).
-const SHAPES: [[i32; 8]; 3] = [
-    [0, 2, 4, 2, 7, 2, 4, 2],
-    [0, 4, 7, 4, 2, 4, 7, 4],
-    [7, 4, 2, 0, 2, 4, 7, 4],
-];
-
-/// The drums a drummer's hand plays, by the numbers its notes carry.
-fn drums(hand: Hand) -> &'static [&'static str] {
-    match hand {
-        Hand::Blast => &["kick", "snare", "hat", "ride", "crash"],
-        _ => &["war drum", "kettle drum"],
+fn shape_arrangement(arr: &mut Arrangement, players: &[Player; CHAIRS]) -> Result<(), Refused> {
+    let secs = &arr.plan.sections;
+    let (e8, e16) = (Q::ratio::<1, 8>(), Q::ratio::<1, 16>());
+    let drum_hand = players.get(chair::DRUMS).map_or(Hand::Silent, |p| p.hand);
+    let bass_hand = players.get(chair::BASS).map_or(Hand::Silent, |p| p.hand);
+    for tr in &mut arr.tracks {
+        if let MusicLine::Drums(notes) = &mut tr.music {
+            notes.retain(|n| {
+                if drum_stroke(drum_hand, n.v.drum).is_none() {
+                    return false;
+                }
+                let Some(s) = secs.iter().find(|s| s.span.holds(n.at)) else {
+                    return true;
+                };
+                let step = (n.at.to_f64().fract() * 16.0).round() as i32;
+                let closing = Q::bars(n.at.floor() + 1) >= s.span.to();
+                match drum_hand {
+                    Hand::Blast => {
+                        closing
+                            || s.energy >= 0.9
+                            || (s.energy >= 0.5 && step % 2 == 0)
+                            || step % 4 == 0
+                    }
+                    Hand::Kettle => !closing || step < 12,
+                    _ => false,
+                }
+            });
+            if drum_hand == Hand::Kettle {
+                for s in secs.iter().filter(|s| s.active.contains(RoleKind::Drums)) {
+                    let base = Q::bars((s.span.to().floor() - 1).max(0));
+                    let hard = 0.6 + 0.4 * s.energy;
+                    for k in 0..4i64 {
+                        let at = base.plus(Q::sixteenths(12 + k))?;
+                        let vel =
+                            Vel::new(f64::from(((0.4 + 0.12 * k as f32) * hard).clamp(0.05, 1.0)))?;
+                        let v = Struck {
+                            drum: Drum::Timpani,
+                            vel,
+                            tune: 0.0,
+                            roll: None,
+                        };
+                        notes.push(Placed { at, len: e16, v });
+                    }
+                }
+                notes.sort_by_key(|n| n.at);
+            }
+        }
+        if let MusicLine::Notes(RoleKind::Bass, voices) = &mut tr.music
+            && bass_hand == Hand::Picked
+        {
+            for v in voices {
+                let mut out = Vec::with_capacity(v.len() * 2);
+                for mut n in v.drain(..) {
+                    if n.len == e8 && secs.iter().any(|s| s.energy >= 0.9 && s.span.holds(n.at)) {
+                        n.len = e16;
+                        out.push(n.clone());
+                        n.at = n.at.plus(e16)?;
+                        n.v.vel = Vel::new((f64::from(n.v.vel.get()) * 0.85).max(0.05))?;
+                    }
+                    out.push(n);
+                }
+                *v = out;
+            }
+        }
     }
+    Ok(())
 }
 
-/// What `hand` writes in chair `chair` of the planned song.
-fn play(
-    hand: Hand,
-    plan: &TowerPlan,
-    scale: Scale,
-    shape: usize,
-    chair: usize,
-    rng: &mut Rng,
-) -> Vec<N> {
+fn collect_strikes(arr: &Arrangement, players: &[Player; CHAIRS]) -> Vec<Strike> {
     let mut out = Vec::new();
-    let role = chair_role(chair);
-    for s in &plan.sections {
-        if !s.active.contains(role) {
-            continue;
-        }
-        let from = s.span.from().floor();
-        let bars = s.span.len().map_or(0, |l| l.floor());
-        for b in 0..bars {
-            let degree = plan
-                .chords
-                .get((from + b) as usize)
-                .map_or(0, |c| c.root_degree);
-            let bar = Bar {
-                at: (from + b) * 16,
-                degree,
-                energy: s.energy,
-                first: b == 0,
-                last: b + 1 == bars,
-            };
-            write_bar(hand, plan, scale, shape, &bar, rng, &mut out);
-        }
-    }
-    out
-}
-
-/// A bar a player writes: its first sixteenth, its chord, how hard its
-/// section is played, and whether it is its section's first or last.
-struct Bar {
-    at: i64,
-    degree: i32,
-    energy: f32,
-    first: bool,
-    last: bool,
-}
-
-fn write_bar(
-    hand: Hand,
-    plan: &TowerPlan,
-    scale: Scale,
-    shape: usize,
-    bar: &Bar,
-    rng: &mut Rng,
-    out: &mut Vec<N>,
-) {
-    let (e, d) = (bar.energy, bar.degree);
-    let hard = 0.6 + 0.4 * e;
-    let mut put = |at: i64, len: i64, pitch: i32, vel: f32| {
-        out.push(N {
-            at: bar.at + at,
-            len,
+    let mut push = |chair, pitch, stroke, loud, at: Q| {
+        out.push(Strike {
+            chair,
             pitch,
-            vel: (vel * hard).clamp(0.05, 1.0),
+            stroke,
+            loud,
+            beat: at.to_f64() * 4.0,
         });
     };
-    match hand {
-        Hand::Silent | Hand::Breakcore => {}
-        Hand::Kettle => {
-            put(0, 2, 0, 0.9);
-            if e >= 0.5 {
-                put(8, 2, 1, 0.6);
-            }
-            if e >= 0.75 {
-                put(6, 1, 1, 0.45);
-                put(14, 1, 1, 0.5);
-            }
-            if bar.last {
-                (12..16).for_each(|k| put(k, 1, 1, 0.4 + 0.12 * (k - 12) as f32));
-            }
+    for tr in &arr.tracks {
+        let Some(c) = track_chair(tr.name) else {
+            continue;
+        };
+        let hand = players.get(c).map_or(Hand::Silent, |p| p.hand);
+        if hand == Hand::Silent {
+            continue;
         }
-        Hand::Blast => {
-            if bar.first && e >= 0.5 {
-                put(0, 4, 4, 0.8);
-            }
-            if e < 0.5 {
-                // Half time: the kick on one, the snare on three.
-                put(0, 2, 0, 0.9);
-                put(8, 2, 1, 0.85);
-                put(10, 2, 0, 0.6);
-                (0..4).for_each(|k| put(4 * k, 1, 2, 0.5));
-            } else if e < 0.9 {
-                // A skank: the kick on the beats, the snare between them.
-                for k in 0..4 {
-                    put(4 * k, 1, 0, 0.9);
-                    put(4 * k + 2, 1, 1, 0.8);
-                    put(4 * k, 1, 3, 0.55);
-                    put(4 * k + 2, 1, 3, 0.4);
-                }
-            } else {
-                // A blast: kick and snare in turn on every sixteenth.
-                for k in 0..16 {
-                    put(k, 1, k as i32 % 2, if k % 2 == 0 { 0.85 } else { 0.7 });
-                }
-                (0..4).for_each(|k| put(4 * k, 1, 3, 0.6));
-            }
-            if bar.last && e >= 0.5 {
-                (12..16).for_each(|k| put(k, 1, 1, 0.6 + 0.1 * (k - 12) as f32));
-            }
-        }
-        Hand::Pedal => put(0, 16, pitch(plan.key, scale, d, 0), 0.75),
-        Hand::Picked => {
-            let step = if e >= 0.9 { 1 } else { 2 };
-            for k in (0..16).step_by(step) {
-                put(
-                    k as i64,
-                    step as i64,
-                    pitch(plan.key, scale, d, 0),
-                    if k % 4 == 0 { 0.85 } else { 0.65 },
-                );
-            }
-        }
-        Hand::Continuo => {
-            // A walking bass: the chord's tones, then a step to the next bar.
-            let walk = [0, 2, 4, if rng.chance(0.5) { 5 } else { 3 }];
-            for (k, over) in walk.iter().enumerate() {
-                put(
-                    4 * k as i64,
-                    3,
-                    pitch(plan.key, scale, d + over, 0),
-                    if k == 0 { 0.8 } else { 0.65 },
-                );
-            }
-        }
-        Hand::Harpsichord => {
-            let shape = SHAPES.get(shape).copied().unwrap_or([0; 8]);
-            for (k, over) in shape.iter().enumerate() {
-                let at = 2 * k as i64;
-                put(
-                    at,
-                    2,
-                    pitch(plan.key, scale, d + over, 2),
-                    if k % 2 == 0 { 0.75 } else { 0.6 },
-                );
-                if e >= 0.75 {
-                    // (Harder: the chord's fifth between every two.)
-                    put(at + 1, 1, pitch(plan.key, scale, d + 4, 1), 0.45);
+        match &tr.music {
+            MusicLine::Drums(ns) => {
+                for n in ns {
+                    if let Some(s) = drum_stroke(hand, n.v.drum) {
+                        push(c, None, Some(s), n.v.vel.get(), n.at);
+                    }
                 }
             }
-        }
-        Hand::Tremolo => {
-            // The theme a beat at a time, tremolo-picked in sixteenths, over
-            // the chord's root an octave under on the beat.
-            for k in 0..16 {
-                let over = theme_at(plan, (bar.at % 32) + k - k % 4);
-                put(
-                    k,
-                    1,
-                    pitch(plan.key, scale, d + over, 2),
-                    if k % 4 == 0 { 0.85 } else { 0.7 },
-                );
-            }
-        }
-        Hand::DarkPad | Hand::AirPad | Hand::OrganPad => {
-            [0, 2, 4]
-                .iter()
-                .for_each(|over| put(0, 16, pitch(plan.key, scale, d + over, 1), 0.6));
-        }
-        Hand::Consort | Hand::Violin | Hand::LeadGuitar => {
-            let octave = if hand == Hand::Consort { 2 } else { 3 };
-            let half = bar.at % 32;
-            for m in &plan.motif {
-                let at = m.at.times(16).map_or(0, |q| q.floor());
-                let len = m.len.times(16).map_or(1, |q| q.floor().max(1));
-                if (half..half + 16).contains(&at) {
-                    let len = len.min(half + 16 - at);
-                    put(
-                        at - half,
-                        len,
-                        pitch(plan.key, scale, d + m.degree, octave),
-                        0.75,
-                    );
+            MusicLine::Notes(_, vs) => {
+                for n in vs.iter().flatten() {
+                    push(c, Some(n.v.pitch.round() as i32), None, n.v.vel.get(), n.at);
                 }
             }
+            _ => {}
         }
     }
+    out.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+    out
 }
 
 /// How a part of the door's own sits in the mix: its row's own level in
@@ -1036,8 +739,13 @@ fn track(row: &str, chair: usize) -> Track {
         chair::PAD => (-9.0, 0.0, -10.0, false),
         _ => (-6.0, 0.2, -12.0, false),
     };
+    let adjust = match row {
+        "guitar" => -4.0,
+        "drum kit" => -2.0,
+        _ => 0.0,
+    };
     Track {
-        level: levels::of(row).unwrap_or(0.0) + trim,
+        level: levels::of(row).unwrap_or(0.0) + trim + adjust,
         pan,
         low_mono: low,
         room: Some(room),
@@ -1045,144 +753,109 @@ fn track(row: &str, chair: usize) -> Track {
     }
 }
 
-/// A part of any instrument, its notes `notes` as `hit` makes them.
-fn voiced<K: synth::song::Kind + Clone>(
-    score: &mut Score,
-    (name, row, chair): (&'static str, &'static str, usize),
-    recipe: K,
-    notes: &[N],
-    hit: impl Fn(&N) -> Option<K::Hit>,
-) -> Result<Option<&'static str>, Refused>
-where
-    K::Hit: Clone,
-{
-    let mut placed = Vec::with_capacity(notes.len());
-    for n in notes {
-        let Some(hit) = hit(n) else { continue };
-        placed.push(Placed {
-            at: Q::sixteenths(n.at),
-            len: Q::sixteenths(n.len),
-            v: Sounding {
-                hit,
-                vel: Vel::new(f64::from(n.vel))?,
-                glide: None,
-            },
-        });
-    }
-    let v = Voiced {
-        recipe,
-        notes: placed,
-        pitch: None,
-        levels: Vec::new(),
-    };
-    let out = Out::Strip(Strip::plain(track(row, chair)));
-    score.voiced(name, v, out)?;
-    Ok(Some(row))
-}
+struct KitSeat(Hand, &'static str);
 
-/// The part `hand` plays in chair `chair`, added to `score`; the row of the
-/// instruments' catalogue it plays on (none: it plays nothing).
-fn part(
-    score: &mut Score,
-    name: &'static str,
-    chair: usize,
-    hand: Hand,
-    notes: &[N],
-) -> Result<Option<&'static str>, Refused> {
-    let at = |row: &'static str| (name, row, chair);
-    let tone = |n: &N| Some(Tone::at(n.pitch as f32));
-    let key = |n: &N| Some(Key::at(n.pitch as f32));
-    let bow = |n: &N| Some(Bow::at(n.pitch as f32));
-    let strip = |row: &str| Out::Strip(Strip::plain(track(row, chair)));
-    let vel = |n: &N| Vel::new(f64::from(n.vel));
-    let span = |n: &N| (Q::sixteenths(n.at), Q::sixteenths(n.len));
-    match hand {
-        Hand::Silent | Hand::Breakcore => Ok(None),
-        Hand::Kettle | Hand::Blast => {
-            let row = if hand == Hand::Blast {
-                "drum kit"
-            } else {
-                "kettle drums"
-            };
-            let Some(kit) = ModelKit::named(row) else {
-                return Ok(None);
-            };
-            let pieces: Vec<Option<Piece>> = drums(hand).iter().map(|d| kit.piece(d)).collect();
-            let hit = |n: &N| pieces.get(n.pitch as usize).copied().flatten();
-            voiced(score, at(row), kit, notes, hit)
-        }
-        Hand::Pedal => voiced(score, at("organ pedal"), PipePedal::new(), notes, key),
-        Hand::OrganPad => voiced(score, at("organ pads"), PipePads::new(), notes, key),
-        Hand::Picked => voiced(
-            score,
-            at("picked bass"),
-            Keys::new(band::PICKED_BASS),
-            notes,
-            tone,
-        ),
-        Hand::Harpsichord => voiced(
-            score,
-            at("harpsichord"),
-            Keys::new(band::HARPSICHORD),
-            notes,
-            tone,
-        ),
-        Hand::Continuo => voiced(score, at("cello"), Strings::new(bowed::CELLO), notes, bow),
-        Hand::Consort => voiced(score, at("viola"), Strings::new(bowed::VIOLA), notes, bow),
-        Hand::Violin => voiced(score, at("violin"), Strings::new(bowed::VIOLIN), notes, bow),
-        Hand::LeadGuitar => {
-            let Some(guitar) = Guitar::named("lead guitar") else {
-                return Ok(None);
-            };
-            let pick = |n: &N| Some(Pick::at(n.pitch as f32));
-            voiced(score, at("lead guitar"), guitar, notes, pick)
-        }
-        Hand::Tremolo => {
-            let Some(guitar) = Guitar::named("guitar") else {
-                return Ok(None);
-            };
-            let mut placed = Vec::with_capacity(notes.len());
-            for n in notes {
-                let (at, len) = span(n);
-                let v = Fretted {
-                    pitch: Pitch::new(n.pitch)?,
-                    vel: vel(n)?,
-                    touch: dsp::Touch::Picked,
+impl TowerPlayer for KitSeat {
+    fn name(&self) -> &'static str {
+        self.1
+    }
+    fn role(&self) -> RoleKind {
+        RoleKind::Drums
+    }
+    fn polyphony(&self) -> Option<usize> {
+        None
+    }
+    fn perform(&self, m: &MusicLine, _: &TowerPlan, out: Out) -> Result<(Part, Report), Refused> {
+        let MusicLine::Drums(strokes) = m else {
+            return Err(Refused("kit needs strokes".into()));
+        };
+        let kit =
+            ModelKit::named(self.1).ok_or_else(|| Refused(format!("unknown kit {}", self.1)))?;
+        let notes = strokes
+            .iter()
+            .filter_map(|n| {
+                let mut hit = drum_stroke(self.0, n.v.drum).and_then(|s| kit.piece(s))?;
+                hit.tune = n.v.tune;
+                let v = Sounding {
+                    hit,
+                    vel: n.v.vel,
                     glide: None,
                 };
-                placed.push(Placed { at, len, v });
-            }
-            let guitars = Guitars {
-                guitar,
-                takes: 2,
-                notes: placed,
-                out: strip("guitar"),
-            };
-            score.guitars(name, guitars)?;
-            Ok(Some("guitar"))
-        }
-        Hand::DarkPad | Hand::AirPad => {
-            let (row, preset) = if hand == Hand::DarkPad {
-                ("dark pads", pad::DARK_PADS)
+                Some(Placed {
+                    at: n.at,
+                    len: n.len,
+                    v,
+                })
+            })
+            .collect();
+        let voice = Box::new(Voiced {
+            recipe: kit,
+            notes,
+            pitch: None,
+            levels: Vec::new(),
+        });
+        let mut rep = Report::new(self.1, RoleKind::Drums);
+        rep.given = strokes.len();
+        Ok((Part::Voiced { voice, out }, rep))
+    }
+}
+
+fn seat_hand(
+    b: TowerBand,
+    ns: &mut Vec<&'static str>,
+    hand: Hand,
+    c: usize,
+    seed: u64,
+) -> TowerBand {
+    let role = chair_role(c);
+    let (kp, sp) = (Some(Keys::PITCH), Some(Strings::PITCH));
+    macro_rules! put {
+        ($p:expr) => {{
+            let p = $p;
+            let row = p.name();
+            ns.push(row);
+            b.seat(p, Strip::plain(track(row, c)))
+        }};
+        ($n:expr, $k:expr, $p:expr) => {
+            put!(ListedPlayer {
+                name: $n,
+                role,
+                recipe: $k,
+                pitch: $p
+            })
+        };
+    }
+    let pad = |name, setting| PadPlayer {
+        name,
+        role,
+        setting,
+    };
+    match hand {
+        Hand::Silent => b,
+        Hand::Kettle => put!(KitSeat(hand, "kettle drums")),
+        Hand::Blast => put!(KitSeat(hand, "drum kit")),
+        Hand::Pedal => put!("organ pedal", PipePedal::new(), None),
+        Hand::OrganPad => put!("organ pads", PipePads::new(), None),
+        Hand::Picked => put!("picked bass", Keys::new(band::PICKED_BASS), kp),
+        Hand::Harpsichord => put!("harpsichord", Keys::new(band::HARPSICHORD), kp),
+        Hand::Continuo => put!("cello", Strings::new(bowed::CELLO), sp),
+        Hand::Consort => put!("viola", Strings::new(bowed::VIOLA), sp),
+        Hand::Violin => put!("violin", Strings::new(bowed::VIOLIN), sp),
+        Hand::Tremolo | Hand::LeadGuitar => {
+            let (name, patch, takes) = if hand == Hand::Tremolo {
+                ("guitar", guitar::GUITAR.patch, 2)
             } else {
-                ("air pads", pad::AIR_PADS)
+                ("lead guitar", guitar::LEAD_GUITAR.patch, 1)
             };
-            let mut placed = Vec::with_capacity(notes.len());
-            for n in notes {
-                let (at, len) = span(n);
-                let v = Swelled {
-                    pitch: Pitch::new(n.pitch)?,
-                    vel: vel(n)?,
-                };
-                placed.push(Placed { at, len, v });
-            }
-            let pads = Pads {
-                setting: preset.pad,
-                notes: placed,
-                out: strip(row),
-            };
-            score.pads(name, pads)?;
-            Ok(Some(row))
+            let guitar = Guitar::with(patch).seed(seed as u32);
+            put!(GuitarPlayer {
+                name,
+                role,
+                guitar,
+                takes
+            })
         }
+        Hand::DarkPad => put!(pad("dark pads", pad::DARK_PADS.pad)),
+        Hand::AirPad => put!(pad("air pads", pad::AIR_PADS.pad)),
     }
 }
