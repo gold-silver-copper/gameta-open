@@ -11,9 +11,9 @@
 use super::{BcGroup, D};
 use crate::pattern::draw::{Key, Takes};
 use crate::pattern::form::Placed;
-use crate::pattern::score::{Fretted, Mark, Pitch, Rigged, Sounding, Vel, Voice, Voiced};
+use crate::pattern::score::{Mark, Pitch, Rigged, Sounding, Vel, Voice, Voiced};
 use crate::pattern::time::{Q, Refused, refuse};
-use dsp::{Bowing, Touch};
+use dsp::Bowing;
 use ::synth::instruments::Played;
 use ::synth::instruments::node::bowed::{self, Bow, BowedPreset, Strings};
 use ::synth::instruments::node::guitar::{self, Guitar};
@@ -21,7 +21,7 @@ use ::synth::instruments::node::struck::{self, Bars, Struck, StruckPreset};
 use ::synth::instruments::node::sung::{self, ChoirPreset};
 use ::synth::instruments::node::synth;
 use ::synth::instruments::node::{
-    Choirs, Grand, Hands, Key as Pressed, Keyed, Listed, Pad, Pipes, Sung, Swell, Tone, WaveSynth,
+    Art, Choirs, Grand, Hands, Key as Pressed, Keyed, Listed, Pad, Pipes, Swell, Tone, WaveSynth,
     band, pad,
 };
 
@@ -1183,7 +1183,7 @@ fn chords(voice: Chords, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn Voi
 /// A choir's voice from notes.
 fn sung(preset: ChoirPreset, notes: &[(Q, u32, i32, f64, ())]) -> Result<Box<dyn Voice>, Refused> {
     let notes = (notes.iter())
-        .map(|(at, len, p, l, ())| sounding(*at, *len, Sung::at(*p as f32), *l))
+        .map(|(at, len, p, l, ())| sounding(*at, *len, Tone::at(*p as f32), *l))
         .collect::<Result<Vec<_>, Refused>>()?;
     Ok(Box::new(Voiced {
         recipe: Choirs::new(preset),
@@ -1706,11 +1706,10 @@ pub(super) fn war_harmony(t: &Takes<BcGroup>) -> Result<Harmony, Refused> {
 /// four takes hard apart, the root crawling by semitones bar by bar; a bass
 /// guitar under it the same; no thirds, no line.
 pub(super) fn war(h: &Harmony) -> Result<Theme, Refused> {
-    let fret = |pitch: i32, touch: Touch| -> Result<Fretted, Refused> {
-        Ok(Fretted {
-            pitch: Pitch::new(pitch)?,
+    let fret = |pitch: i32, art: Art| -> Result<Sounding<Tone>, Refused> {
+        Ok(Sounding {
+            hit: Tone::at(Pitch::new(pitch)?.get() as f32).art(art),
             vel: Vel::new(0.85)?,
-            touch,
             glide: None,
         })
     };
@@ -1728,13 +1727,13 @@ pub(super) fn war(h: &Harmony) -> Result<Theme, Refused> {
                 wall.push(Placed {
                     at,
                     len: Q::sixteenths(1),
-                    v: fret(p, Touch::Tremolo)?,
+                    v: fret(p, Art::Tremolo)?,
                 });
             }
             bass.push(Placed {
                 at,
                 len: Q::sixteenths(1),
-                v: fret(root - 12, Touch::Tremolo)?,
+                v: fret(root - 12, Art::Tremolo)?,
             });
             if step % 4 == 0 {
                 lead_marks.push((at, Mark::Tone));
@@ -1743,7 +1742,7 @@ pub(super) fn war(h: &Harmony) -> Result<Theme, Refused> {
     }
     let band_marks = lead_marks.clone();
     let pitched = (wall.iter().chain(&bass))
-        .map(|n| (n.at.floor().max(0) as u32, n.v.pitch.get()))
+        .map(|n| (n.at.floor().max(0) as u32, n.v.hit.pitch as i32))
         .collect();
     Ok(Theme {
         lead: Box::new(Rigged {
@@ -1777,11 +1776,10 @@ pub(super) fn war(h: &Harmony) -> Result<Theme, Refused> {
 /// tones from MIDI 61, its root again on top), hard apart; a bass guitar
 /// picking the root the same way; a line on top, two half notes a bar.
 pub(super) fn gaze(h: &Harmony) -> Result<Theme, Refused> {
-    let fret = |pitch: i32, vel: f64, touch: Touch| -> Result<Fretted, Refused> {
-        Ok(Fretted {
-            pitch: Pitch::new(pitch)?,
+    let fret = |pitch: i32, vel: f64, art: Art| -> Result<Sounding<Tone>, Refused> {
+        Ok(Sounding {
+            hit: Tone::at(Pitch::new(pitch)?.get() as f32).art(art),
             vel: Vel::new(vel)?,
-            touch,
             glide: None,
         })
     };
@@ -1803,7 +1801,7 @@ pub(super) fn gaze(h: &Harmony) -> Result<Theme, Refused> {
                 wall.push(Placed {
                     at,
                     len: Q::sixteenths(1),
-                    v: fret(p, 0.8, Touch::Tremolo)?,
+                    v: fret(p, 0.8, Art::Tremolo)?,
                 });
             }
             bass.push(Placed {
@@ -1811,7 +1809,7 @@ pub(super) fn gaze(h: &Harmony) -> Result<Theme, Refused> {
                 len: Q::sixteenths(1),
                 // (The bass guitar from MIDI 28, as the recipe has it: an
                 // octave up it filled 120 to 250 Hz where his has 60 to 120.)
-                v: fret(into(tone(0), 28), 0.8, Touch::Tremolo)?,
+                v: fret(into(tone(0), 28), 0.8, Art::Tremolo)?,
             });
             if step % 4 == 0 {
                 lead_marks.push((at, Mark::Tone));
@@ -1822,7 +1820,7 @@ pub(super) fn gaze(h: &Harmony) -> Result<Theme, Refused> {
             line.push(Placed {
                 at,
                 len: Q::sixteenths(8),
-                v: fret(into(tone(k), 72), 0.8, Touch::Picked)?,
+                v: fret(into(tone(k), 72), 0.8, Art::Plain)?,
             });
             band_marks.push((at, Mark::Tone));
         }
@@ -1836,7 +1834,7 @@ pub(super) fn gaze(h: &Harmony) -> Result<Theme, Refused> {
         })
     };
     let pitched = (wall.iter().chain(&bass).chain(&line))
-        .map(|n| (n.at.floor().max(0) as u32, n.v.pitch.get()))
+        .map(|n| (n.at.floor().max(0) as u32, n.v.hit.pitch as i32))
         .collect();
     Ok(Theme {
         // (Its takes 0.65 apart: wider, its 1.2 to 4 kHz side outran all
@@ -1902,7 +1900,7 @@ pub(super) fn riffed(riff: &crate::pattern::thall::Published) -> Result<Theme, R
         // (Its notes published, so the sub keeps off its low ones.)
         pitched: (riff.guitars.notes.iter())
             .chain(&riff.bass.notes)
-            .map(|n| (n.at.floor().clamp(0, 7) as u32, n.v.pitch.get()))
+            .map(|n| (n.at.floor().clamp(0, 7) as u32, n.v.hit.pitch as i32))
             .collect(),
         keyed: false,
     })

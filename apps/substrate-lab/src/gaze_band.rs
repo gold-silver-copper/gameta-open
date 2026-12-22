@@ -9,9 +9,10 @@
 //! wall wide only over 1.2 kHz (the recipe: s5/gaze-recipe.md).
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
-use dsp::{MasterSettings, Touch};
+use dsp::MasterSettings;
 use ::synth::fx::desk::{Desk, Space, Track};
-use ::synth::instruments::node::guitar::{self, Guitar, Pick};
+use ::synth::instruments::node::guitar::{self, Guitar};
+use ::synth::instruments::node::{Art, Tone};
 use ::synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use ::synth::instruments::storm::Group;
 use ::synth::song::{Beat, Curve, NodeRef, Note, Song, SongBuilder};
@@ -106,10 +107,7 @@ fn song() -> Result<Song, Refused> {
         },
     );
     for (b, root) in ROOTS.iter().cycle().take(BARS).enumerate() {
-        let t = ::synth::instruments::node::Tone {
-            pitch: root - 12.0,
-            legato: false,
-        };
+        let t = Tone::at(root - 12.0);
         s.note(sub, Note::new(pos(b, 0), sixteenths(GRID), t).velocity(0.8));
     }
     desk.track(
@@ -130,7 +128,7 @@ fn song() -> Result<Song, Refused> {
         for st in 0..GRID {
             for ((g, _), _) in takes {
                 for p in chord {
-                    let stroke = Pick::at(*p).touch(Touch::Tremolo);
+                    let stroke = Tone::at(*p).art(Art::Tremolo);
                     s.note(
                         g,
                         Note::new(pos(bar, st), sixteenths(1), stroke).velocity(0.8),
@@ -138,7 +136,7 @@ fn song() -> Result<Song, Refused> {
                 }
             }
             if let Some(r) = ROOTS.get(bar % 4) {
-                let stroke = Pick::at(*r).touch(Touch::Tremolo);
+                let stroke = Tone::at(*r).art(Art::Tremolo);
                 s.note(
                     bass.0,
                     Note::new(pos(bar, st), sixteenths(1), stroke).velocity(0.8),
@@ -159,7 +157,7 @@ fn song() -> Result<Song, Refused> {
         hit(&mut s, k, pos(bar, 0), Drum::Crash, 0.8);
         for half in 0..2 {
             if let Some(p) = LINE.get(2 * bar + half) {
-                let n = Note::new(pos(bar, 8 * half), sixteenths(8), Pick::at(*p));
+                let n = Note::new(pos(bar, 8 * half), sixteenths(8), Tone::at(*p));
                 s.note(lead.0, n.velocity(0.8));
             }
         }

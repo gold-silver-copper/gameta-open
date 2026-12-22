@@ -13,14 +13,14 @@
 //! kick on every chug and accent, the snare on three, ghost notes before it,
 //! a china on the quarters; the bass under the riff, then wubbing.
 
-use dsp::Touch;
 use dsp::wobble::Mouth;
 use synth::fx::desk::{Bus, Desk, DriveBus, Space, Strip, Track};
 use synth::fx::{Gate, Utility};
-use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::guitar::{self, Guitar};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
-use synth::instruments::node::wobble::{self, Wobble, Wub};
+use synth::instruments::node::wobble::{self, Wobble};
+use synth::instruments::node::{Art, Tone};
 use synth::instruments::storm::Group;
 use synth::song::{Beat, Curve, Edge, NodeRef, Note, Pair, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 
@@ -711,14 +711,10 @@ fn write_bass(s: &mut SongBuilder, b: NodeRef<Wobble>, score: &Score, bass: &[Hi
             Low::Open => Mouth::Open,
             Low::Wubs => Mouth::TwoWubs,
         };
-        let hit = Wub {
-            pitch: score.root,
-            mouth,
-        };
         // (A note a sixteenth long sounds most of it; held ones to the end.)
         let length = if h.len == 1 { SHORT } else { sixteenths(h.len) };
-        let n = Note::new(sixteenths(h.at), length, hit);
-        s.note(b, n.velocity(0.95));
+        let n = Note::new(sixteenths(h.at), length, Tone::at(score.root));
+        s.note(b, n.velocity(0.95).mouth(wobble::gesture(mouth, length, 0.95)));
     }
 }
 
@@ -729,17 +725,17 @@ fn write_riff(s: &mut SongBuilder, g: NodeRef<Guitar>, score: &Score, riff: &[Hi
         let at = sixteenths(h.at);
         match h.is {
             Riff::Chug => {
-                let n = Note::new(at, SHORT, Pick::at(score.root));
+                let n = Note::new(at, SHORT, Tone::at(score.root));
                 s.note(g, n.velocity(0.9));
             }
             Riff::Harmonic => {
-                let pick = Pick::at(score.root + 24.0).touch(Touch::Harmonic);
+                let pick = Tone::at(score.root + 24.0).art(Art::Harmonic);
                 let n = Note::new(at, sixteenths(h.len.max(4)), pick);
                 s.note(g, n.velocity(0.8));
             }
             Riff::Accent => {
                 for pitch in score.chord {
-                    let n = Note::new(at, sixteenths(h.len), Pick::at(*pitch));
+                    let n = Note::new(at, sixteenths(h.len), Tone::at(*pitch));
                     s.note(g, n.velocity(1.0));
                 }
             }

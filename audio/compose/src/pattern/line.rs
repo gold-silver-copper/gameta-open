@@ -1,9 +1,9 @@
 //! What a part asks for. No recipe, port, signal path or instrument hit.
 //! A join is marked on the arriving note (as in the catalogue phrases).
 use crate::pattern::form::Placed;
-use crate::pattern::score::{Fretted, Glide, Part, Struck, Vel, Voiced};
+use crate::pattern::score::{Glide, Part, Sounding, Struck, Vel, Voiced};
 use crate::pattern::time::{Refused, refuse};
-use dsp::Touch;
+use synth::instruments::node::{Art, Tone};
 use synth::instruments::{Kind as Role, node};
 use std::any::Any;
 
@@ -114,7 +114,7 @@ fn note<T>(n: &Placed<T>, pitch: f32, vel: Vel, intent: Intent) -> Placed<Note> 
 
 pub(crate) fn strings(
     g: node::Guitar,
-    notes: &[Placed<Fretted>],
+    notes: &[Placed<Sounding<Tone>>],
     bpm: f64,
 ) -> Result<Line, Refused> {
     // Taking a second track does not change the chair the player occupies.
@@ -130,17 +130,16 @@ pub(crate) fn strings(
     let line = notes
         .iter()
         .map(|n| {
-            let v = &n.v;
+            let (v, art) = (&n.v, n.v.hit.art);
             let short = n.len.to_f64() * 240.0 / bpm < f64::from(g.patch.palm);
             note(
                 n,
-                v.pitch.get() as f32,
+                v.hit.pitch,
                 v.vel,
                 Intent {
-                    joined: v.touch == Touch::Tremolo,
-                    accent: v.touch == Touch::Picked && v.vel.get() >= 0.9,
-                    short: v.touch == Touch::Muted
-                        || (short && matches!(v.touch, Touch::Picked | Touch::Up)),
+                    joined: art == Art::Tremolo,
+                    accent: art == Art::Plain && v.vel.get() >= 0.9,
+                    short: art == Art::Short || (short && matches!(art, Art::Plain | Art::Up)),
                     glide: v.glide,
                 },
             )
@@ -173,7 +172,7 @@ impl Part {
                         glide: n.v.glide,
                         ..Intent::default()
                     };
-                    line.push(note(n, n.v.pitch.get() as f32, n.v.vel, intent));
+                    line.push(note(n, n.v.hit.pitch, n.v.vel, intent));
                     until = Some(n.at.plus(n.len)?);
                 }
                 Line::pitched(Role::Bass, line)
@@ -232,6 +231,10 @@ pub(crate) fn voiced<K: synth::song::Kind>(v: &Voiced<K>) -> Result<Line, Refuse
     }
     let mut role = if recipe.is::<node::Nylon>() {
         Role::Chords
+    } else if recipe.is::<node::Choirs>() {
+        Role::Pad
+    } else if recipe.is::<node::Wobble>() {
+        Role::Bass
     } else if let Some(row) = recipe.downcast_ref::<node::Lutes>() {
         row.preset.kind()
     } else if let Some(row) = recipe.downcast_ref::<node::Hands>() {
@@ -250,12 +253,10 @@ pub(crate) fn voiced<K: synth::song::Kind>(v: &Voiced<K>) -> Result<Line, Refuse
             ..Intent::default()
         };
         let hit = &n.v.hit as &dyn Any;
-        let pitch = if let Some(h) = hit.downcast_ref::<node::Tone>() {
-            intent.joined = h.legato;
-            h.pitch
-        } else if let Some(h) = hit.downcast_ref::<node::Pick>() {
-            intent.joined = h.legato;
-            intent.short = h.touch == Touch::Muted;
+        let pitch = if let Some(h) = hit.downcast_ref::<Tone>() {
+            intent.joined = h.art == Art::Legato;
+            intent.accent = h.art == Art::Accent;
+            intent.short = h.art == Art::Short;
             h.pitch
         } else if let Some(h) = hit.downcast_ref::<node::Bow>() {
             intent.joined = h.slur;
@@ -269,18 +270,10 @@ pub(crate) fn voiced<K: synth::song::Kind>(v: &Voiced<K>) -> Result<Line, Refuse
             intent.accent = h.stroke == dsp::struck::Stroke::Hard;
             intent.short = h.stroke == dsp::struck::Stroke::Dead;
             h.pitch
-        } else if let Some(h) = hit.downcast_ref::<node::Sung>() {
-            role = Role::Pad;
-            intent.joined = h.sing == dsp::sung::Sing::Legato;
-            intent.short = h.sing == dsp::sung::Sing::Staccato;
-            h.pitch
         } else if let Some(node::Fingered::Note { pitch, .. }) = hit.downcast_ref() {
             *pitch
         } else if let Some(h) = hit.downcast_ref::<node::Swell>() {
             role = Role::Pad;
-            h.pitch
-        } else if let Some(h) = hit.downcast_ref::<node::Wub>() {
-            role = Role::Bass;
             h.pitch
         } else if let Some(h) = hit.downcast_ref::<node::Boom>() {
             role = Role::Bass;

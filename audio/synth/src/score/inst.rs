@@ -4,8 +4,8 @@
 use dsp::SR;
 use crate::instruments::node::{
     AcidSynth, Band, Bars, Blow, Bow, Brass, Choirs, FmSynth, Grand, Guitar, Key, Keyed, Kit,
-    Lutes, Machine, ModelKit, Modelled, Pad, Pick, PipePads, PipePedal, Pipes, Plucked, Sounded,
-    Strings, Stroke as KitStroke, Struck, Sung, Supersaws, Swell, Tone, WaveSynth, Woodwind, Word,
+    Lutes, Machine, ModelKit, Modelled, Pad, PipePads, PipePedal, Pipes, Plucked, Sounded,
+    Strings, Stroke as KitStroke, Struck, Supersaws, Swell, Tone, WaveSynth, Woodwind, Word,
     band, blown, bowed, guitar, kit, machine, organ, pad, struck, sung, synth,
 };
 use crate::instruments::{KIT_PIECES, Model};
@@ -482,11 +482,9 @@ enum HitPayload {
     Bow(Bow),
     Brass(Blow<dsp::Breath>),
     Wind(Blow<dsp::Blowing>),
-    Sung(Sung),
     Plucked(Plucked),
     Struck(Struck),
     Swell(Swell),
-    Pick(Pick),
     Kit(KitStroke),
     Key(Key),
     Keyed(Keyed),
@@ -502,11 +500,9 @@ impl HitPayload {
             HitPayload::Bow(h) => h,
             HitPayload::Brass(h) => h,
             HitPayload::Wind(h) => h,
-            HitPayload::Sung(h) => h,
             HitPayload::Plucked(h) => h,
             HitPayload::Struck(h) => h,
             HitPayload::Swell(h) => h,
-            HitPayload::Pick(h) => h,
             HitPayload::Kit(h) => h,
             HitPayload::Key(h) => h,
             HitPayload::Keyed(h) => h,
@@ -523,11 +519,9 @@ enum Adapter {
     Bow,
     Brass,
     Wind,
-    Sung,
     Plucked,
     Struck,
     Swell,
-    Pick,
     Kit,
     Key,
     Keyed,
@@ -578,7 +572,6 @@ impl Adapter {
                 pitch,
                 breath: dsp::Blowing::Long,
             }),
-            Adapter::Sung => HitPayload::Sung(Sung::at(pitch)),
             Adapter::Plucked => HitPayload::Plucked(Plucked {
                 pitch,
                 pluck: dsp::Pluck::Note,
@@ -588,7 +581,6 @@ impl Adapter {
                 stroke: dsp::Stroke::Note,
             }),
             Adapter::Swell => HitPayload::Swell(Swell { pitch }),
-            Adapter::Pick => HitPayload::Pick(Pick::at(pitch)),
             Adapter::Kit => {
                 let stroke = match sound {
                     Sound::Drum(idx) => KIT_PIECES
@@ -720,7 +712,7 @@ fn make_node<K: Kind>(recipe: K, pool: usize, adapter: Adapter, gain: f32) -> Bu
             if let Some(payload) = adapter.make_hit(Sound::Pitch(p), None)
                 && let Some(hit) = payload.as_any().downcast_ref::<K::Hit>()
                 && K::playable(hit)
-                && recipe.plays(hit)
+                && recipe.plays(hit).is_ok()
             {
                 if lo.is_none() {
                     lo = Some(p);
@@ -799,13 +791,13 @@ impl NodeVoice {
                 make_node(PipePedal::new(), 8, Adapter::Key, level_gain("organ pedal"))
             }
             Instrument::Choir => {
-                make_node(Choirs::new(sung::CHOIR), 12, Adapter::Sung, level_gain("choir"))
+                make_node(Choirs::new(sung::CHOIR), 12, Adapter::Tone, level_gain("choir"))
             }
             Instrument::DarkChoir => {
-                make_node(Choirs::new(sung::DARK_CHOIR), 12, Adapter::Sung, level_gain("dark choir"))
+                make_node(Choirs::new(sung::DARK_CHOIR), 12, Adapter::Tone, level_gain("dark choir"))
             }
             Instrument::Chant => {
-                make_node(Choirs::new(sung::CHANT), 12, Adapter::Sung, level_gain("chant"))
+                make_node(Choirs::new(sung::CHANT), 12, Adapter::Tone, level_gain("chant"))
             }
             Instrument::Piano => {
                 make_node(Grand::new(), 16, Adapter::Keyed, level_gain("grand piano"))
@@ -901,7 +893,7 @@ impl NodeVoice {
                 make_node(Band::new(band::PICKED_BASS), 8, Adapter::Tone, level_gain("picked bass"))
             }
             Instrument::BassGuitar => {
-                make_node(Guitar::with(guitar::BASSGTR.patch), 8, Adapter::Pick, level_gain("bass guitar"))
+                make_node(Guitar::with(guitar::BASSGTR.patch), 8, Adapter::Tone, level_gain("bass guitar"))
             }
             Instrument::Acid | Instrument::AcidLine => {
                 make_node(AcidSynth::new(synth::ACID), 8, Adapter::Tone, level_gain("acid"))
@@ -922,16 +914,16 @@ impl NodeVoice {
                 make_node(Modelled::new(Model::Stab), 12, Adapter::Sounded, level_gain("stab"))
             }
             Instrument::Guitar | Instrument::Riff => {
-                make_node(Guitar::with(guitar::GUITAR.patch), 8, Adapter::Pick, level_gain("guitar"))
+                make_node(Guitar::with(guitar::GUITAR.patch), 8, Adapter::Tone, level_gain("guitar"))
             }
             Instrument::Thall => {
-                make_node(Guitar::with(guitar::THALL.patch), 8, Adapter::Pick, level_gain("thall"))
+                make_node(Guitar::with(guitar::THALL.patch), 8, Adapter::Tone, level_gain("thall"))
             }
             Instrument::Clean => {
-                make_node(Guitar::with(guitar::CLEAN.patch), 8, Adapter::Pick, level_gain("clean"))
+                make_node(Guitar::with(guitar::CLEAN.patch), 8, Adapter::Tone, level_gain("clean"))
             }
             Instrument::LeadGuitar => {
-                make_node(Guitar::with(guitar::LEAD_GUITAR.patch), 8, Adapter::Pick, level_gain("lead guitar"))
+                make_node(Guitar::with(guitar::LEAD_GUITAR.patch), 8, Adapter::Tone, level_gain("lead guitar"))
             }
             Instrument::Tremolo => {
                 make_node(Supersaws::new(band::SUPERSAW_LEAD), 12, Adapter::Tone, level_gain("supersaw lead"))

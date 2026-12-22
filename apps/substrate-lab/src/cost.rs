@@ -4,11 +4,11 @@
 //! held to anything.
 
 use crate::etudes::{self, ETUDES, RATE, sixteenths};
-use synth::instruments::node::guitar::{Guitar, Pick};
+use synth::instruments::node::guitar::Guitar;
 use synth::instruments::node::kit::{Drum, Kit, Stroke};
 use synth::instruments::node::pad::{Pad, Swell};
-use synth::instruments::node::wobble::{Wobble, Wub};
-use synth::instruments::node::{guitar, kit, pad, wobble};
+use synth::instruments::node::wobble::Wobble;
+use synth::instruments::node::{Tone, guitar, kit, pad, wobble};
 use synth::song::{Beat, Kind, NodeRef, Note, Song, SongBuilder};
 use std::time::Instant;
 
@@ -61,7 +61,7 @@ pub fn report() -> Result<Vec<String>, String> {
     };
     let chugs = solo(Guitar::with(guitar::THALL.patch), |s, g| {
         for n in (0..all).step_by(2) {
-            let chug = Note::new(sixteenths(n), Beat::parts::<16>(3), Pick::at(30.0));
+            let chug = Note::new(sixteenths(n), Beat::parts::<16>(3), Tone::at(30.0));
             s.note(g, chug);
         }
         Ok(())
@@ -70,7 +70,7 @@ pub fn report() -> Result<Vec<String>, String> {
     let chords = solo(Guitar::with(guitar::THALL.patch), |s, g| {
         for n in (0..all).step_by(8) {
             for p in [30.0, 37.0, 43.0, 49.0, 54.0, 58.0] {
-                s.note(g, Note::new(sixteenths(n), sixteenths(8), Pick::at(p)));
+                s.note(g, Note::new(sixteenths(n), sixteenths(8), Tone::at(p)));
             }
         }
         Ok(())
@@ -90,11 +90,8 @@ pub fn report() -> Result<Vec<String>, String> {
     row("kit (a stroke a sixteenth)", &kit16)?;
     let wubs = solo(Wobble::new(wobble::GROWL), |s, w| {
         for n in (0..all).step_by(8) {
-            let hit = Wub {
-                pitch: 30.0,
-                mouth: dsp::wobble::Mouth::TwoWubs,
-            };
-            s.note(w, Note::new(sixteenths(n), sixteenths(8), hit));
+            let mouth = wobble::gesture(dsp::wobble::Mouth::TwoWubs, sixteenths(8), 1.0);
+            s.note(w, Note::new(sixteenths(n), sixteenths(8), Tone::at(30.0)).mouth(mouth));
         }
         Ok(())
     })?;

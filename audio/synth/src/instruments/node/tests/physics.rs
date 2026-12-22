@@ -17,7 +17,7 @@
 use super::laws::SECOND;
 use super::*;
 use dsp::cello::Ask;
-use dsp::{Pluck, Press, Sing, Stroke};
+use dsp::{Pluck, Press, Stroke};
 use std::f64::consts::TAU;
 
 /// Hann-windowed narrowband DFT magnitude at `hz` on mono samples `x`.
@@ -412,11 +412,11 @@ fn bars_share_motor_tremolo_and_single_bar_state() {
 #[test]
 fn choirs_conserve_headcount_and_voice_lead() {
     let monks_1 = solo(Choirs::new(sung::MONKS), |s, n| {
-        s.note(n, note(1, 0, 60_000, Sung::at(48.0)));
+        s.note(n, note(1, 0, 60_000, Tone::at(48.0)));
     });
     let monks_3 = solo(Choirs::new(sung::MONKS), |s, n| {
         for (k, p) in [48.0, 52.0, 55.0].into_iter().enumerate() {
-            s.note(n, note(1 + k as u32, 0, 60_000, Sung::at(p)));
+            s.note(n, note(1 + k as u32, 0, 60_000, Tone::at(p)));
         }
     });
     let c1 = mono_left(&play_no_alloc(&monks_1, 60_000));
@@ -425,10 +425,10 @@ fn choirs_conserve_headcount_and_voice_lead() {
 
     // Voice-led 2-note chord transition on CHOIR with legato.
     let led = solo(Choirs::new(sung::CHOIR), |s, n| {
-        s.note(n, note(1, 0, 24_000, Sung::at(60.0)));
-        s.note(n, note(2, 0, 24_000, Sung::at(64.0)));
-        s.note(n, note(3, 24_000, 24_000, Sung::at(62.0).sing(Sing::Legato)));
-        s.note(n, note(4, 24_000, 24_000, Sung::at(65.0).sing(Sing::Legato)));
+        s.note(n, note(1, 0, 24_000, Tone::at(60.0)));
+        s.note(n, note(2, 0, 24_000, Tone::at(64.0)));
+        s.note(n, note(3, 24_000, 24_000, Tone::at(62.0).legato()));
+        s.note(n, note(4, 24_000, 24_000, Tone::at(65.0).legato()));
     });
     let lx = play_no_alloc(&led, 54_000);
     assert!(lx.iter().all(|v| v.is_finite()) && peak(&lx) > 1e-3);
@@ -450,7 +450,7 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
     // STOPPED on the G string (string 1), then lift the bow. The unbowed open
     // D3 string (string 2) must ring sympathetically through the shared bridge.
     let symp = solo(Cello::cello(), |s, n| {
-        s.note(n, note(1, 0, 36_000, Drawn::at(50.0).on(1)));
+        s.note(n, note(1, 0, 36_000, Tone::at(50.0)).curve(Cello::STRING, Curve::constant(1.0)));
     });
     let sx = mono_left(&play_no_alloc(&symp, 72_000));
     let ring_d3 = tone_amp(&sx[42_000..66_000], f64::from(dsp::hz(50.0)));
@@ -458,7 +458,7 @@ fn cello_family_coupled_physics_and_whole_part_cellist() {
     // open string at 49). Its ring at 49 Hz after bow-off should decay faster
     // than the sympathetically coupled D3 open string.
     let ctrl = solo(Cello::cello(), |s, n| {
-        s.note(n, note(1, 0, 36_000, Drawn::at(49.0).on(1)));
+        s.note(n, note(1, 0, 36_000, Tone::at(49.0)).curve(Cello::STRING, Curve::constant(1.0)));
     });
     let cx = mono_left(&play_no_alloc(&ctrl, 72_000));
     let ring_cs3 = tone_amp(&cx[42_000..66_000], f64::from(dsp::hz(49.0)));

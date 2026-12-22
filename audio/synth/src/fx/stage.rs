@@ -36,7 +36,7 @@
 use dsp::space::{LEAST, MOST_SOURCES, Mic, Room, Space};
 use crate::song::{
     Activity, Class, Gain, Kind, ModSpec, NoNotes, Node, Port, PortSpec, Prepare, Q, Rate, Read,
-    Role, Run, Scope, Shape, Unit,
+    Role, Run, Scope, Shape, Takes, Unit,
 };
 
 /// A room, a pair of microphones and where each player stands: the node
@@ -139,8 +139,11 @@ const fn level(name: &'static str) -> PortSpec {
     }
 }
 
-impl Kind for Stage {
+impl Takes for Stage {
     type Hit = NoNotes;
+}
+
+impl Kind for Stage {
     const PORTS: &'static [PortSpec] = &[level("DIRECT"), level("EARLY"), level("LATE")];
     const MODS: &'static [ModSpec] = &[];
 

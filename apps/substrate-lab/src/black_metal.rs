@@ -17,10 +17,10 @@
 use crate::etudes::{
     Etude, GRID, Hit, Lane, Mark, Measure, RATE, Refused, Struck, map, sixteenths,
 };
-use dsp::Touch;
 use synth::fx::desk::{Bus, Desk, Space, Track};
 use synth::fx::{Both, Crush, Filter, Utility};
-use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::guitar::{self, Guitar};
+use synth::instruments::node::{Art, Tone};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::storm::Group;
@@ -306,7 +306,7 @@ fn song() -> Result<Song, Refused> {
     let mut at = HALF * GRID;
     for (beats, pitch, v) in LEAD {
         let len = 4 * beats;
-        let note = Note::new(sixteenths(at), sixteenths(len), Pick::at(*pitch));
+        let note = Note::new(sixteenths(at), sixteenths(len), Tone::at(*pitch));
         s.note(lead.0, note.velocity(*v));
         at += len;
     }
@@ -375,7 +375,7 @@ fn tremolo(s: &mut SongBuilder, g: NodeRef<Guitar>, from: usize, line: &[(usize,
     let mut at = from;
     for (beats, pitch) in line {
         for _ in 0..4 * beats {
-            let stroke = Pick::at(*pitch).touch(Touch::Tremolo);
+            let stroke = Tone::at(*pitch).art(Art::Tremolo);
             s.note(
                 g,
                 Note::new(sixteenths(at), sixteenths(1), stroke).velocity(0.85),

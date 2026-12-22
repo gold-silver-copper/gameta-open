@@ -26,7 +26,7 @@
 //!
 //! **Outputs:** one stereo pair.
 
-use super::voices::{Family, Player, Room, Tilt, Tone, Voices};
+use super::voices::{Art, Family, Player, Room, Tilt, Tone, Voices};
 use crate::instruments::played::{Air, Body, Engine, JAZZ, Played, Sounder};
 use dsp::Restore as _;
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
@@ -78,6 +78,13 @@ fn reaches(played: Played, tone: &Tone) -> bool {
     (lo..=hi).contains(&tone.pitch)
 }
 
+/// Whether it does something with `tone`'s articulation: plain, or legato (a
+/// slur where it plays one at a time, the latest held handed on where it
+/// plays many).
+fn arts(tone: &Tone) -> bool {
+    matches!(tone.art, Art::Plain | Art::Legato)
+}
+
 crate::song::kind!(Hands {
     hit: Tone,
     ports: {
@@ -95,6 +102,7 @@ crate::song::kind!(Hands {
     make: |h, prep| Voices::new(h, prep),
     playable: |t| t.pitch.is_finite() && (0.0..=127.0).contains(&t.pitch),
     plays: |h, t| reaches(h.played, t),
+    arts: |_, t| arts(t),
 });
 
 impl Family for Hands {
@@ -118,10 +126,6 @@ impl Family for Hands {
 
     fn player(&self, rate: f32, index: usize) -> HandsPlayer {
         HandsPlayer::new(self.played, rate, self.seed, index)
-    }
-
-    fn legato(&self, hit: &Tone) -> bool {
-        hit.legato
     }
 
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {
@@ -184,6 +188,7 @@ crate::song::kind!(Tonewheels {
     make: |t, prep| Voices::new(t, prep),
     playable: |t| t.pitch.is_finite() && (0.0..=127.0).contains(&t.pitch),
     plays: |_, t| reaches(Played::Hammond, t),
+    arts: |_, t| arts(t),
 });
 
 impl Family for Tonewheels {
@@ -200,10 +205,6 @@ impl Family for Tonewheels {
 
     fn player(&self, rate: f32, index: usize) -> HandsPlayer {
         HandsPlayer::new(Played::Hammond, rate, self.seed, index)
-    }
-
-    fn legato(&self, hit: &Tone) -> bool {
-        hit.legato
     }
 
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {

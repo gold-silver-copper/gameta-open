@@ -25,8 +25,8 @@
 //! [`Drum`] before the song sees it ([`Stroke::named`]). This plays:
 //!
 //! ```
-//! use instruments::node::{Guitar, Kit, Pick, Stroke, guitar, kit};
-//! use crate::song::{Beat, Curve, Db, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{Guitar, Kit, Stroke, Tone, guitar, kit};
+//! use synth::song::{Beat, Curve, Db, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
@@ -34,30 +34,30 @@
 //! let g = s.add_as(NodeId(2), Guitar::with(guitar::THALL.patch));
 //! let kick = Stroke::named("k").unwrap();
 //! s.note(k, Note::new(Beat::ZERO, Beat::whole(1), kick).id(NoteId(1)));
-//! s.note(g, Note::new(Beat::ZERO, Beat::whole(1), Pick::at(40.0)).id(NoteId(2)));
+//! s.note(g, Note::new(Beat::ZERO, Beat::whole(1), Tone::at(40.0)).id(NoteId(2)));
 //! s.bind(g, Guitar::BRIGHT, Curve::constant(0.2));
 //! s.bind(k, Kit::KICK_LEVEL, Curve::<Db>::constant(-3.0));
 //! assert!(s.build().is_ok());
 //! ```
 //!
-//! A hit the node cannot play does not compile (a guitar's pick given to a
+//! A hit the node cannot play does not compile (a pitched note given to a
 //! kit):
 //!
 //! ```compile_fail,E0271
-//! use instruments::node::{Kit, Pick, kit};
-//! use crate::song::{Beat, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{Kit, Tone, kit};
+//! use synth::song::{Beat, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
 //! let k = s.add_as(NodeId(1), Kit::new(kit::STAGE));
-//! s.note(k, Note::new(Beat::ZERO, Beat::whole(1), Pick::at(40.0)).id(NoteId(1)));
+//! s.note(k, Note::new(Beat::ZERO, Beat::whole(1), Tone::at(40.0)).id(NoteId(1)));
 //! ```
 //!
 //! Nor does a source in the wrong unit (hertz on a gain in decibels):
 //!
 //! ```compile_fail,E0277
-//! use instruments::node::{Kit, kit};
-//! use crate::song::{Beat, Curve, Hz, NodeId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{Kit, kit};
+//! use synth::song::{Beat, Curve, Hz, NodeId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
@@ -69,10 +69,10 @@
 //! hit and each port a source in its unit:
 //!
 //! ```
-//! use instruments::Played;
-//! use instruments::node::{ChipDrums, Grand, Hands, Keyed, ModelKit, Modelled, Sounded,
+//! use synth::instruments::Played;
+//! use synth::instruments::node::{ChipDrums, Grand, Hands, Keyed, ModelKit, Modelled, Sounded,
 //!     Tonewheels, Tone, Word, modelled::PITCHED};
-//! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
@@ -98,20 +98,20 @@
 //! A drum word given to a played instrument does not compile:
 //!
 //! ```compile_fail,E0271
-//! use instruments::node::{Hands, Word};
-//! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{Hands, Word};
+//! use synth::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
-//! let h = s.add_as(NodeId(1), Hands::new(instruments::Played::Kora));
+//! let h = s.add_as(NodeId(1), Hands::new(synth::instruments::Played::Kora));
 //! s.note(h, Note::new(Beat::ZERO, Beat::whole(1), Word::named("k").unwrap()).id(NoteId(1)));
 //! ```
 //!
 //! Nor a plain tone given to the grand (its keys take a touch):
 //!
 //! ```compile_fail,E0271
-//! use instruments::node::{Grand, Tone};
-//! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{Grand, Tone};
+//! use synth::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
@@ -122,8 +122,8 @@
 //! Nor a kit's piece given to a pitched modelled instrument:
 //!
 //! ```compile_fail,E0271
-//! use instruments::node::{Modelled, Piece, modelled::PITCHED};
-//! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{Modelled, Piece, modelled::PITCHED};
+//! use synth::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
@@ -134,8 +134,8 @@
 //! Nor a pitched note given to a modelled kit:
 //!
 //! ```compile_fail,E0271
-//! use instruments::node::{ModelKit, Sounded};
-//! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{ModelKit, Sounded};
+//! use synth::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
@@ -146,20 +146,20 @@
 //! Nor a console channel's bleep given to the chip kit:
 //!
 //! ```compile_fail,E0271
-//! use instruments::node::{ChipDrums, Bleep};
-//! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{ChipDrums, Bleep};
+//! use synth::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
 //! let c = s.add_as(NodeId(1), ChipDrums::new());
-//! s.note(c, Note::new(Beat::ZERO, Beat::whole(1), Bleep { pitch: 60.0, stroke: instruments::node::chip::Stroke::Pulse50 }).id(NoteId(1)));
+//! s.note(c, Note::new(Beat::ZERO, Beat::whole(1), Bleep { pitch: 60.0, stroke: synth::instruments::node::chip::Stroke::Pulse50 }).id(NoteId(1)));
 //! ```
 //!
 //! Nor decibels on the leslie's switch (a ratio):
 //!
 //! ```compile_fail,E0277
-//! use instruments::node::{Tonewheels};
-//! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{Tonewheels};
+//! use synth::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
@@ -170,8 +170,8 @@
 //! Nor hertz on a kit's tuning (semitones):
 //!
 //! ```compile_fail,E0277
-//! use instruments::node::{ModelKit};
-//! use crate::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
+//! use synth::instruments::node::{ModelKit};
+//! use synth::song::{Beat, Curve, Db, Hz, NodeId, Note, NoteId, SongBuilder, SongFrame, Tempo, TempoMap};
 //! let map = TempoMap::anchored(48_000, (Beat::ZERO, SongFrame(0)),
 //!     &[(Beat::ZERO, Tempo::hold(120_000).unwrap())]).unwrap();
 //! let mut s = SongBuilder::new(map);
@@ -210,12 +210,12 @@ pub mod wobble;
 pub use band::{Band, BandPreset, Supersaws};
 pub use blown::{Blow, Brass, BrassPreset, WoodPreset, Woodwind};
 pub use bowed::{Bow, BowedPreset, Strings};
-pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset, Drawn};
+pub use cello::{CellistNode, CellistPart, Cello, CelloNode, CelloPreset};
 pub use catalogue::{Entry, catalogue};
 pub use chip::{Bleep, Chip, ChipDrums, ChipPreset};
 pub use custom::{CustomKit, Placed, Source};
 pub use gabber::{Boom, Gabber, GabberPreset};
-pub use guitar::{Guitar, GuitarPreset, Pick};
+pub use guitar::{Guitar, GuitarPreset};
 pub use kit::{Drum, Kit, KitPreset, Stroke};
 pub use kitbody::KitAir;
 pub use machine::{Machine, MachinePreset, Word};
@@ -227,11 +227,11 @@ pub use piano::{Grand, Keyed};
 pub use played::{Hands, Tonewheels};
 pub use riser::{Riser, RiserPreset, Sweep, Way};
 pub use struck::{Bars, LutePreset, Lutes, Plucked, Struck, StruckPreset};
-pub use sung::{ChoirPreset, Choirs, Sung};
+pub use sung::{ChoirPreset, Choirs};
 pub use synth::{AcidSynth, FmSynth, SynthPreset, WaveSynth};
 pub use trims::PieceTrims;
-pub use voices::{Tilt, Tone};
-pub use wobble::{Wobble, WobblePreset, Wub};
+pub use voices::{Art, Tilt, Tone, Toned};
+pub use wobble::{Wobble, WobblePreset};
 
 use crate::song::{Event, Q, Run};
 
@@ -250,8 +250,8 @@ pub trait Listed:
     fn polyphony(&self) -> Option<usize> {
         self.mono().then_some(1)
     }
-    fn legato(&self, _hit: &Self::Hit) -> bool {
-        false
+    fn legato(&self, hit: &Self::Hit) -> bool {
+        voices::is_legato(hit)
     }
     fn string(&self, _hit: &Self::Hit) -> Option<i32> {
         None

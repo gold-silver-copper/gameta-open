@@ -1368,7 +1368,7 @@ fn an_unplayable_hit_is_refused_at_build() {
         let n = s.add_as(NodeId(1), row);
         s.note(n, note(1, 0, 1_000, hit));
         s.output(n, 0, 0);
-        matches!(s.build(), Err(crate::song::BuildError::Unplayable(_)))
+        matches!(s.build(), Err(crate::song::BuildError::Unplayable(..)))
     }
     assert!(refused(Hands::new(Played::SteelPan), Tone::at(30.0)));
     assert!(!refused(Hands::new(Played::SteelPan), Tone::at(70.0)));

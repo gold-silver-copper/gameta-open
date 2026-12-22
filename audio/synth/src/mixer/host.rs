@@ -12,7 +12,7 @@ use crate::mixer::plan::{Decision, Last, Making, Sizes, Transport, decide, make,
 use rtrb::{Consumer, Producer, RingBuffer};
 use crate::song::resolved::{Binding, Graph};
 use crate::song::{
-    EngineFrame, HORIZON, Kind, NodeId, NodeRef, Occurrence, Port, Q, Scope, Song, SongFrame,
+    Cannot, EngineFrame, HORIZON, Kind, NodeId, NodeRef, Occurrence, Port, Q, Scope, Song, SongFrame,
     TABLE_LIMIT, Unit,
 };
 use std::any::{Any, TypeId};
@@ -65,8 +65,8 @@ pub enum Refusal {
     Rate,
     /// A song with more output channels than the engine's.
     Channels,
-    /// An injected hit the kind does not play.
-    Unplayable,
+    /// An injected hit its node's recipe does not play, and why.
+    Unplayable(Cannot),
     /// An injected velocity that is not finite in 0..=1.
     Velocity,
     /// An injected value for a port the kind lacks, of another scope or unit, or out of range.
@@ -782,8 +782,8 @@ impl Host {
         self.drain();
         let why = match &ev.0 {
             What::On { hit, velocity } => {
-                if !K::playable(hit) {
-                    Some(Refusal::Unplayable)
+                if let Some(why) = self.refuses::<K>(node.id(), hit) {
+                    Some(Refusal::Unplayable(why))
                 } else if !(0.0..=1.0).contains(velocity) {
                     Some(Refusal::Velocity)
                 } else if self.credit().free == 0 {
@@ -854,6 +854,20 @@ impl Host {
 
     /// Which onset edges of `node` the hit passes, in every graph sent and not
     /// settled (the one in force when the event lands is among them).
+    /// Why `hit` is not played by `node`: not a hit of its kind, or one its
+    /// recipe refuses in a graph sent and not settled (as `build` refuses it).
+    fn refuses<K: Kind>(&self, node: NodeId, hit: &K::Hit) -> Option<Cannot> {
+        if !K::playable(hit) {
+            return Some(Cannot::Range);
+        }
+        self.sent.iter().find_map(|s| {
+            let nodes = &s.graph.nodes;
+            let k = nodes.binary_search_by_key(&node, |n| n.id).ok()?;
+            let recipe = nodes.get(k)?.ident.recipe.as_ref().downcast_ref::<K>()?;
+            recipe.plays(hit).err()
+        })
+    }
+
     fn masks(&self, node: NodeId, hit: &dyn Any) -> Result<Vec<(u64, u64)>, Refusal> {
         let mut masks = room(self.sent.len())?;
         for s in &self.sent {

@@ -67,7 +67,7 @@ fn rigged(guitar: crate::instruments::node::Guitar, picks: &[(i64, i64, f32, f32
     let (g, sound) = crate::instruments::node::guitar::rigged(&mut s, guitar);
     s.output_pair(sound, [0, 1]);
     for (k, (at, len, pitch, v)) in picks.iter().enumerate() {
-        let pick = crate::instruments::node::Pick::at(*pitch);
+        let pick = crate::instruments::node::Tone::at(*pitch);
         s.note(g, note(k as u32 + 1, *at, *len, pick).velocity(*v));
     }
     side(&play(&s.build().unwrap(), frames), 0, frames)

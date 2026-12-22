@@ -17,9 +17,10 @@
 //!   closed-loop [`dsp::cello::Ear`] pitch rehearsal happen off the audio
 //!   thread; [`Node::run`] and [`Node::reset`] allocate nothing.
 //!
-//! **Hit (`Cello`):** a [`Drawn`]: a pitch (MIDI), whether it is slurred
-//! on from the note before, tone weight (`0.3..=2.5`, 1 plain), attack
-//! bite (`0..=2`), vibrato (`0..=2`), and optional forced string (`0..=3`).
+//! **Hit (`Cello`):** a [`Tone`]: a pitch (MIDI), plain, slurred on from
+//! the note before ([`Art::Legato`]) or accented (a harder bite); anything
+//! else is refused. Its bow's weight, its vibrato and the string it is
+//! played on are the note's own curves (`FORCE`, `VIBRATO`, `STRING`).
 //!
 //! **Ownership (`Cello`):** monophonic bow (`mono == true`): one bow at a
 //! time. A new note takes over the bow (slurred: same stroke direction, no
@@ -29,17 +30,22 @@
 //!
 //! **Ports (`Cello`):** per note `PITCH` (semitones), `GAIN` (dB),
 //! `TIMBRE` (-1 dark/tasto .. 1 bright/ponticello), `FORCE` (0.4..2.2 bow
-//! weight multiplier), `VIBRATO` (0..4 vibrato depth multiplier).
+//! weight: 1 plain, under it airy, over it pressed), `VIBRATO` (0..4 vibrato
+//! depth: 0, its default, none), and `STRING` (read at the strike: the
+//! string, 0 the lowest .. 3, the note is played on; under 0, the hand's
+//! choice): a string that cannot sound the note is refused when the song is
+//! built.
 //!
 //! **Outputs:** one stereo pair (the body's two microphones).
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tilt};
+use super::voices::{Art, SETTLE_FRAMES, SETTLE_LEVEL, Tilt, Tone};
 use super::{Listed, Outs, gain};
 use crate::instruments::{Family as Group, Kind as Role};
 use dsp::cello::{Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, STOPS, STRINGS, Size, Stop};
 use dsp::{Resampler, Restore};
 use crate::song::{
-    Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
+    Activity, Cannot, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape,
+    What,
 };
 use std::sync::Arc;
 
@@ -105,14 +111,19 @@ impl CelloPreset {
         (lo, hi)
     }
 
+    /// Whether string `s` (`0..STRINGS`) sounds `pitch`.
+    pub fn lies_on(&self, pitch: f32, s: usize) -> bool {
+        let open = self.size.midi(s);
+        s < STRINGS
+            && pitch >= open - 0.01
+            && pitch <= open + f32::from(self.size.player.up) + 0.01
+    }
+
     /// Chooses the physical string (`0..STRINGS`) for `pitch`, respecting
     /// an explicit `asked` string when `pitch` lies on it.
     pub fn string_of(&self, pitch: f32, asked: Option<u8>) -> usize {
-        if let Some(s) = asked.map(usize::from).filter(|&s| s < STRINGS) {
-            let open = self.size.midi(s);
-            if pitch >= open - 0.01 && pitch <= open + f32::from(self.size.player.up) + 0.01 {
-                return s;
-            }
+        if let Some(s) = asked.map(usize::from).filter(|&s| self.lies_on(pitch, s)) {
+            return s;
         }
         let mut chosen = 0;
         for s in 0..STRINGS {
@@ -121,58 +132,6 @@ impl CelloPreset {
             }
         }
         chosen
-    }
-}
-
-/// A note drawn on a coupled bowed-string instrument ([`Cello`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Drawn {
-    pub pitch: f32,
-    pub slur: bool,
-    /// Bow weight scaling: 1.0 plain, <1 airy, >1 pressed (0.3..=2.5).
-    pub tone: f32,
-    /// Attack bite on detached strokes (0.0..=2.0).
-    pub accent: f32,
-    /// Vibrato depth (0.0..=2.0).
-    pub vibrato: f32,
-    /// Optional forced string index (0 = lowest .. 3 = highest).
-    pub string: Option<u8>,
-}
-
-impl Drawn {
-    /// A plain detached bow stroke at `pitch` (MIDI).
-    pub const fn at(pitch: f32) -> Drawn {
-        Drawn {
-            pitch,
-            slur: false,
-            tone: 1.0,
-            accent: 0.0,
-            vibrato: 0.0,
-            string: None,
-        }
-    }
-
-    pub const fn slurred(self) -> Drawn {
-        Drawn { slur: true, ..self }
-    }
-
-    pub const fn tone(self, tone: f32) -> Drawn {
-        Drawn { tone, ..self }
-    }
-
-    pub const fn accent(self, accent: f32) -> Drawn {
-        Drawn { accent, ..self }
-    }
-
-    pub const fn vibrato(self, vibrato: f32) -> Drawn {
-        Drawn { vibrato, ..self }
-    }
-
-    pub const fn on(self, string: u8) -> Drawn {
-        Drawn {
-            string: Some(string),
-            ..self
-        }
     }
 }
 
@@ -218,13 +177,14 @@ impl Cello {
 }
 
 crate::song::kind!(Cello {
-    hit: Drawn,
+    hit: Tone,
     ports: {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
         FORCE: Ratio = Held(0.4, 2.2, 1.0) [Drive, Timbre],
-        VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato],
+        VIBRATO: Ratio = Held(0.0, 4.0, 0.0) [Vibrato],
+        STRING: Ratio = Strike(-1.0, 3.0, -1.0),
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -234,32 +194,29 @@ crate::song::kind!(Cello {
         ..Shape::default()
     },
     make: |c, prep| CelloNode::new(c, prep),
-    playable: |d| {
-        d.pitch.is_finite()
-            && (0.0..=127.0).contains(&d.pitch)
-            && d.tone.is_finite()
-            && (0.3..=2.5).contains(&d.tone)
-            && d.accent.is_finite()
-            && (0.0..=2.0).contains(&d.accent)
-            && d.vibrato.is_finite()
-            && (0.0..=2.0).contains(&d.vibrato)
-    },
+    playable: |d| d.pitch.is_finite() && (0.0..=127.0).contains(&d.pitch),
     plays: |c, d| {
         let (lo, hi) = c.preset.range();
         (lo..=hi).contains(&d.pitch)
     },
+    arts: |_, d| matches!(d.art, Art::Plain | Art::Legato | Art::Accent),
+    strikes: |c, d, port, string| {
+        let asked = port == Cello::STRING.index() && string >= 0.0;
+        if asked && !c.preset.lies_on(d.pitch, string.round() as usize) {
+            Err(Cannot::String)
+        } else {
+            Ok(())
+        }
+    },
 });
 
 impl Listed for Cello {
-    fn hits(&self, pitch: f32) -> Vec<(&'static str, Drawn)> {
-        let d = Drawn::at(pitch);
+    fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {
+        let d = Tone::at(pitch);
         vec![
             ("note", d),
-            ("slurred", d.slurred()),
-            ("accent", d.accent(1.0)),
-            ("airy", d.tone(0.6)),
-            ("pressed", d.tone(1.5)),
-            ("vibrato", d.vibrato(1.0)),
+            ("slurred", d.legato()),
+            ("accent", d.art(Art::Accent)),
         ]
     }
 
@@ -271,12 +228,8 @@ impl Listed for Cello {
         true
     }
 
-    fn legato(&self, hit: &Drawn) -> bool {
-        hit.slur
-    }
-
-    fn string(&self, hit: &Drawn) -> Option<i32> {
-        Some(self.preset.string_of(hit.pitch, hit.string) as i32)
+    fn string(&self, hit: &Tone) -> Option<i32> {
+        Some(self.preset.string_of(hit.pitch, None) as i32)
     }
 
     fn shape_name(&self) -> &'static str {
@@ -292,9 +245,7 @@ struct ActiveNote {
     slot: usize,
     pitch: f32,
     vel: f32,
-    tone: f32,
     accent: f32,
-    vibrato: f32,
     held_secs: f32,
     bite_secs: f32,
 }
@@ -378,7 +329,7 @@ impl CelloNode {
             expr_gain: 1.0,
             expr_timbre: 0.0,
             expr_force: 1.0,
-            expr_vib: 1.0,
+            expr_vib: 0.0,
             silent: 0,
             settled: true,
             out: Outs::new(),
@@ -400,7 +351,7 @@ impl CelloNode {
         self.expr_gain = 1.0;
         self.expr_timbre = 0.0;
         self.expr_force = 1.0;
-        self.expr_vib = 1.0;
+        self.expr_vib = 0.0;
     }
 
     fn read_expr(&mut self, cx: &Run<'_>, occ: Occurrence, at: usize) {
@@ -427,16 +378,23 @@ impl CelloNode {
         self.expr_vib = if v.is_finite() {
             v.clamp(0.0, 4.0)
         } else {
-            1.0
+            0.0
         };
         self.tilt.set(self.expr_timbre);
     }
 
-    fn start_note(&mut self, hit: &Drawn, velocity: f32, owner: u64, elapsed: u64) {
+    fn start_note(
+        &mut self,
+        hit: &Tone,
+        string: Option<u8>,
+        velocity: f32,
+        owner: u64,
+        elapsed: u64,
+    ) {
         let size = &self.preset.size;
-        let string = self.preset.string_of(hit.pitch, hit.string);
+        let string = self.preset.string_of(hit.pitch, string);
         let was_held = self.active.is_some();
-        let slurred = hit.slur && was_held;
+        let slurred = hit.art == Art::Legato && was_held;
         if !slurred {
             self.bow_dir = -self.bow_dir;
         }
@@ -511,9 +469,7 @@ impl CelloNode {
             slot,
             pitch: hit.pitch,
             vel: velocity.clamp(0.05, 1.25),
-            tone: hit.tone.clamp(0.3, 2.5),
-            accent: hit.accent.clamp(0.0, 2.0),
-            vibrato: hit.vibrato.clamp(0.0, 2.0),
+            accent: if hit.art == Art::Accent { 1.0 } else { 0.0 },
             held_secs,
             bite_secs,
         });
@@ -545,8 +501,7 @@ impl CelloNode {
                 } else {
                     2f32.powf(-(pitch_now - open) / 12.0)
                 };
-                let base_press =
-                    how.weight * note.tone * self.expr_force * z * v * sounding / near;
+                let base_press = how.weight * self.expr_force * z * v * sounding / near;
                 let bite_mul = if note.bite_secs > 0.0 {
                     let frac = (note.bite_secs / 0.06).clamp(0.0, 1.0);
                     1.0 + frac * ((how.bite - 1.0) + 0.3 * note.accent)
@@ -555,7 +510,7 @@ impl CelloNode {
                 };
                 // Vibrato: grows smoothly once held past 45 ms.
                 self.vib_phase = (self.vib_phase + how.rock * dt).fract();
-                let vib_amt = note.vibrato * self.expr_vib;
+                let vib_amt = self.expr_vib;
                 let vib_cents = if vib_amt > 0.0 && note.held_secs > 0.045 {
                     let grown = ((note.held_secs - 0.045) / 0.14).clamp(0.0, 1.0);
                     how.wide * vib_amt * grown * (std::f32::consts::TAU * self.vib_phase).sin()
@@ -658,12 +613,15 @@ impl Node for CelloNode {
                         elapsed,
                         ..
                     } => {
-                        let Some(d) = cx.hit::<Drawn>(hit) else {
+                        let Some(d) = cx.hit::<Tone>(hit) else {
                             continue;
                         };
+                        // (A string asked of it, read at the strike: under 0, none.)
+                        let string = cx.note_value(e.occ, Cello::STRING).at(i);
+                        let string = (string >= 0.0).then(|| string.round() as u8);
                         self.settled = false;
                         self.read_expr(cx, e.occ, i);
-                        self.start_note(d, velocity, e.occ.0, elapsed);
+                        self.start_note(d, string, velocity, e.occ.0, elapsed);
                     }
                     What::Off => {
                         if let Some(a) = self.active.filter(|a| a.owner == e.occ.0) {

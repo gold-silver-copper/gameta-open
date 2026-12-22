@@ -20,7 +20,8 @@ use dsp::MasterSettings;
 use synth::fx::desk::{Bus, Desk, Pump, Space, Strip, Track};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
-use synth::instruments::node::wobble::{self, Wobble, Wub};
+use synth::instruments::node::wobble::{self, Wobble};
+use synth::instruments::node::Tone;
 use synth::instruments::storm::Group;
 use synth::song::{Beat, Curve, Lfo, Map, NodeRef, Note, Ratio, Song, SongBuilder, Source, Wave};
 
@@ -486,12 +487,12 @@ fn write_kit(
 /// The bass: held shut through the intro, then each bar's notes, the mouth
 /// shut by their own gesture (what is bound to `MOUTH` opens it).
 fn write_bass(s: &mut SongBuilder, b: NodeRef<Wobble>) {
-    let held = Note::new(pos(0, 0), sixteenths(BUILD * GRID), Wub::at(F1));
+    let held = Note::new(pos(0, 0), sixteenths(BUILD * GRID), Tone::at(F1));
     s.note(b, held.velocity(0.8));
     for (k, (notes, _)) in BASS.iter().enumerate() {
         for g in *notes {
             let len = sixteenths(g.len);
-            let hit = Wub::at(g.pitch);
+            let hit = Tone::at(g.pitch);
             let mut note = Note::new(pos(BUILD + k, g.from), len, hit).velocity(0.95);
             if g.dive != 0.0 {
                 let fall = Curve::new([(Beat::ZERO, 0.0), (len, g.dive)]);

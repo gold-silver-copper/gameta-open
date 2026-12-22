@@ -106,14 +106,14 @@ pub use delay::Delay;
 pub use node::Context;
 pub use node::{
     Activity, Class, Event, HitRef, ModSpec, Node, Occurrence, Plain, PortSpec, Prepare, Q, Rate,
-    Read, Role, Run, Scope, Shape, Value, What,
+    Read, Role, Run, Scope, Shape, Value, What, by_role,
 };
 pub use resolved::{Origin, Song, Turn};
 pub use source::{Curve, Edge, Lfo, Map, SOURCE_DEPTH, Source, Wave};
 pub use time::{Beat, EngineFrame, HORIZON, SongFrame, Tempo, TempoMap, TimeError};
 pub use typed::{
-    Cents, Db, Gain, Hz, Kind, ModOut, NoNotes, NodeId, NodeRef, NoteId, Pair, Port, Ratio,
-    Seconds, Semitones, Tap, Unit,
+    Cannot, Cents, Db, Gain, Hz, Kind, ModOut, NoNotes, NodeId, NodeRef, NoteId, Pair, Port,
+    Ratio, Seconds, Semitones, Takes, Tap, Unit,
 };
 
 #[cfg(test)]

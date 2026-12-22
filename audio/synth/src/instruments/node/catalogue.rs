@@ -14,9 +14,9 @@ use super::{
     PipePedal, Riser, Supersaws, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Chip, Choirs, Drum, Guitar, Kit, Lutes, Machine, Pad, Pick, Pipes, Strings,
-    Stroke, Swell, Wobble, Woodwind, Wub, band, blown, bowed, cello, chip, guitar, kit, machine, pad,
-    played, struck, sung, synth, wobble,
+    Band, Bars, Brass, Cello, Chip, Choirs, Drum, Guitar, Kit, Lutes, Machine, Pad, Pipes, Strings,
+    Stroke, Swell, Tone, Wobble, Woodwind, band, blown, bowed, cello, chip, guitar, kit, machine,
+    pad, played, struck, sung, synth, wobble,
 };
 use crate::instruments::Kind as Role;
 use crate::instruments::Played;
@@ -199,7 +199,7 @@ impl<F: Listed> Entry for Row<F> {
                 .find(|(_, h)| self.recipe.legato(h))
                 .map(|h| h.1);
             let hit = if slur { slid.or(plain) } else { plain };
-            if let Some(hit) = hit.filter(|h| self.recipe.plays(h)) {
+            if let Some(hit) = hit.filter(|h| self.recipe.plays(h).is_ok()) {
                 s.note(n, note(at + from, len, hit).velocity(0.8));
             }
         }
@@ -304,7 +304,7 @@ impl Entry for Own<Guitar> {
             (12, 1, 0.0),
             (16, 8, 12.0),
         ] {
-            s.note(g, note(at + from, len, Pick::at(r + up)).velocity(0.9));
+            s.note(g, note(at + from, len, Tone::at(r + up)).velocity(0.9));
         }
         route(desk, s, sound, self.role, level);
         Ok(24)
@@ -387,7 +387,8 @@ impl Entry for Own<Wobble> {
             (16, 8, 27.0, Mouth::SlowToFast),
             (24, 8, 29.0, Mouth::FastToSlow),
         ] {
-            s.note(w, note(at + from, len, Wub { pitch, mouth }).velocity(0.95));
+            let mouth = wobble::gesture(mouth, self::at(len), 0.95);
+            s.note(w, note(at + from, len, Tone::at(pitch)).velocity(0.95).mouth(mouth));
         }
         route(desk, s, w.pair(), Role::Bass, level);
         Ok(32)

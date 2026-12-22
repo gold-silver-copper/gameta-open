@@ -8,12 +8,12 @@
 //! crest).
 
 use crate::etudes::{Etude, GRID, Refused, map, sixteenths};
-use dsp::{MasterSettings, Touch};
+use dsp::MasterSettings;
 use synth::fx::Utility;
 use synth::fx::desk::{Desk, Space, Track};
-use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::guitar::{self, Guitar};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
-use synth::instruments::node::{Choirs, Sung, sung};
+use synth::instruments::node::{Art, Choirs, Tone, sung};
 use synth::instruments::storm::Group;
 use synth::song::{Beat, Curve, Note, Song, SongBuilder};
 
@@ -94,14 +94,14 @@ fn song() -> Result<Song, Refused> {
         for st in 0..GRID {
             for ((g, _), _) in takes {
                 for p in [root, &(root + 7.0), &(root + 12.0)] {
-                    let stroke = Pick::at(*p).touch(Touch::Tremolo);
+                    let stroke = Tone::at(*p).art(Art::Tremolo);
                     s.note(
                         g,
                         Note::new(pos(b, st), sixteenths(1), stroke).velocity(0.85),
                     );
                 }
             }
-            let bow = Pick::at(root - 12.0).touch(Touch::Tremolo);
+            let bow = Tone::at(root - 12.0).art(Art::Tremolo);
             s.note(
                 bass.0,
                 Note::new(pos(b, st), sixteenths(1), bow).velocity(0.8),
@@ -119,7 +119,7 @@ fn song() -> Result<Song, Refused> {
             }
         }
         for p in [root + 19.0, root + 24.0, root + 31.0] {
-            s.note(choir, Note::new(pos(b, 0), bar, Sung::at(p)).velocity(0.6));
+            s.note(choir, Note::new(pos(b, 0), bar, Tone::at(p)).velocity(0.6));
         }
     }
     s.build().map_err(|e| format!("war-band: {e:?}"))

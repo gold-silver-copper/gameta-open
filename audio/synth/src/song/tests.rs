@@ -380,7 +380,7 @@ fn build_refuses_what_rustc_cannot_see_and_counts_capacities() {
     };
     assert_eq!(
         try_build(unplayable).err(),
-        Some(BuildError::Unplayable(NoteId(3)))
+        Some(BuildError::Unplayable(NoteId(3), Cannot::Range))
     );
     let empty = |s: &mut SongBuilder, a: NodeRef<Fx>, _: NodeRef<Fx>| {
         s.note(
@@ -839,8 +839,10 @@ const NARROW: &[PortSpec] = &[PortSpec {
     dry_default: 0.0,
     roles: &[],
 }];
-impl Kind for Hand {
+impl Takes for Hand {
     type Hit = ();
+}
+impl Kind for Hand {
     const PORTS: &'static [PortSpec] = HAND_PORTS;
     const MODS: &'static [ModSpec] = &[];
     fn shape(&self) -> Shape {

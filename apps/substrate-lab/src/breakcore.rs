@@ -28,7 +28,8 @@ use synth::fx::desk::{Desk, Space, Track};
 use synth::fx::{Compressor, Room, Send, StereoDrive, Utility};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::piano::{Grand, Keyed};
-use synth::instruments::node::wobble::{self, Wobble, Wub};
+use synth::instruments::node::wobble::{self, Wobble};
+use synth::instruments::node::Tone;
 use synth::instruments::storm::Group;
 use synth::song::{Beat, Curve, NodeRef, Note, Pair, Song, SongBuilder, SongFrame, Tempo, TempoMap};
 use synth::tape::{Brake, Capture, Captured, Cloud, Gate, Heard, Material, Phrase, Slice, Strokes};
@@ -474,13 +475,14 @@ fn write_bass(s: &mut SongBuilder, b: NodeRef<Wobble>, heard: &[Heard<Struck>]) 
         let v = if bar == CUT { 1.0 } else { 0.85 };
         s.note(
             b,
-            Note::new(*at, len, Wub::at(*root).mouth(mouth)).velocity(v),
+            Note::new(*at, len, Tone::at(*root)).velocity(v).mouth(wobble::gesture(mouth, len, v)),
         );
     }
     // The tape stop: the root held under it, diving an octave and fading.
     let (_, root) = CHORDS.get(4).copied().unwrap_or(FM9);
     let brake = Beat::whole(2);
-    let dive = Note::new(stop, brake, Wub::at(root).mouth(Mouth::Closing))
+    let dive = Note::new(stop, brake, Tone::at(root))
+        .mouth(wobble::gesture(Mouth::Closing, brake, 0.9))
         .curve(
             Wobble::PITCH,
             Curve::new([(Beat::ZERO, 0.0), (brake, -12.0)]),

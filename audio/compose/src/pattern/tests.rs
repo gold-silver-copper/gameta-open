@@ -317,7 +317,7 @@ fn identity<G: Group>(s: &Score<G>, slow: f64) -> [String; 4] {
                 g.notes
                     .iter()
                     .take(12)
-                    .map(|n| format!("{:?}{}", n.at, n.v.pitch.get()))
+                    .map(|n| format!("{:?}{}", n.at, n.v.hit.pitch))
                     .collect(),
             ),
             Part::Wobble(w) => Some(
@@ -325,7 +325,7 @@ fn identity<G: Group>(s: &Score<G>, slow: f64) -> [String; 4] {
                     .iter()
                     .rev()
                     .take(12)
-                    .map(|n| format!("{:?}{}", n.at, n.v.pitch.get()))
+                    .map(|n| format!("{:?}{}", n.at, n.v.hit.pitch))
                     .collect(),
             ),
             _ => None,
@@ -396,8 +396,8 @@ fn thall_rests_spread_and_accents_are_the_etude_s() {
                     "seed {seed}: a stroke after a head as loud as one"
                 );
                 assert_eq!(
-                    n.v.touch,
-                    dsp::Touch::Up,
+                    n.v.hit.art,
+                    synth::instruments::node::Art::Up,
                     "seed {seed}: a stroke after a head not an upstroke"
                 );
             }
@@ -774,11 +774,10 @@ fn control(
     w.notes = vec![crate::pattern::form::Placed {
         at: from,
         len,
-        v: crate::pattern::score::Growled {
-            pitch: crate::pattern::score::Pitch::new(s.chart.key)?,
+        v: crate::pattern::score::Sounding {
+            hit: synth::instruments::node::Tone::at(s.chart.key as f32),
             vel: crate::pattern::score::Vel::pct::<90>(),
             glide: None,
-            gain: 0.0,
         },
     }];
     w.out = crate::pattern::score::Out::Strip(crate::pattern::score::Strip::plain(synth::fx::desk::Track::LOW));

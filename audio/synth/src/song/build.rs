@@ -7,7 +7,7 @@
 //! changes no node or edge keeps the graph it started from, shared by `Arc`.
 
 use crate::song::delay::Delay;
-use crate::song::node::{Class, Node, PortSpec, Prepare, Q, Rate, Read, Scope, Shape};
+use crate::song::node::{Class, Node, PortSpec, Prepare, Q, Rate, Read, Role, Scope, Shape};
 use crate::song::resolved::{
     AtTurn, Binding, Caps, Expr, Graph, Group, Ident, InEdge, Island, Lane, Looped, Make,
     MasterEdge, NodeEntry, NoteCurve, OnsetOut, Origin, Pred, Same, Song, Target, Turn, Written,
@@ -15,7 +15,9 @@ use crate::song::resolved::{
 };
 use crate::song::source::{Curve, Edge, Line, Map, Source, Src, compile_osc, within};
 use crate::song::time::{Beat, TempoMap, TimeError};
-use crate::song::typed::{Kind, ModOut, NoNotes, NodeId, NodeRef, NoteId, Pair, Port, Tap, Unit};
+use crate::song::typed::{
+    Cannot, Kind, ModOut, NoNotes, NodeId, NodeRef, NoteId, Pair, Port, Takes, Tap, Unit,
+};
 use std::any::{Any, TypeId};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -44,7 +46,11 @@ pub enum BuildError {
     EmptyNote(NoteId),
     /// A velocity that is not finite in 0..=1.
     BadVelocity(NoteId),
-    Unplayable(NoteId),
+    /// A hit its node's recipe does not play, and why.
+    Unplayable(NoteId, Cannot),
+    /// A note's curve asked by its role ([`Note::by_role`]) of a node with no
+    /// per-note port of that role and unit.
+    NoRole { node: NodeId, role: Role },
     /// Empty, unsorted, non-finite or out-of-range points, a port of the wrong
     /// scope or unit, a port driven twice, two curves for one port of a note,
     /// or a note curve past its note.
@@ -130,17 +136,20 @@ type OnPort = (u16, &'static str, Line);
 
 /// A written note for a node of type `K`. Its id is the builder's next
 /// unless it is named ([`Note::id`]).
-pub struct Note<K: Kind> {
+pub struct Note<K: Takes> {
     id: Option<NoteId>,
     at: Beat,
     len: Beat,
     hit: K::Hit,
     velocity: f32,
     curves: Vec<OnPort>,
+    /// Curves asked by role, put on the node's port of that role and unit
+    /// when the note is written ([`SongBuilder::note`]).
+    roles: Vec<(Role, &'static str, Line)>,
     continues: bool,
 }
 
-impl<K: Kind> Note<K> {
+impl<K: Takes> Note<K> {
     pub fn new(at: Beat, len: Beat, hit: K::Hit) -> Note<K> {
         Note {
             id: None,
@@ -149,8 +158,24 @@ impl<K: Kind> Note<K> {
             hit,
             velocity: 1.0,
             curves: Vec::new(),
+            roles: Vec::new(),
             continues: true,
         }
+    }
+
+    /// A per-note curve on the node's first per-note port of `role` in
+    /// `U` ([`by_role`](crate::song::by_role)), whatever its
+    /// kind: refused when it is written for a node with none
+    /// ([`BuildError::NoRole`]).
+    pub fn by_role<U: Unit>(mut self, role: Role, curve: Curve<U>) -> Note<K> {
+        self.roles.push((role, U::NAME, curve.line));
+        self
+    }
+
+    /// The same note for a node of kind `J`, which takes the same hit.
+    pub(crate) fn retyped<J: Takes<Hit = K::Hit>>(self) -> Note<J> {
+        let Note { id, at, len, hit, velocity, curves, roles, continues } = self;
+        Note { id, at, len, hit, velocity, curves, roles, continues }
     }
 
     /// The note named `id`: the same note across songs, where a host keeps
@@ -206,14 +231,21 @@ struct DryMarks {
     drop: Vec<u16>,
 }
 
-/// Whether a recipe plays a hit, erased (none: the recipe is not of the
-/// note's kind, as a dry song's stand-in is not).
-pub(crate) type Plays = fn(&(dyn Any + Send + Sync), &(dyn Any + Send + Sync)) -> Option<bool>;
+/// Whether a recipe plays a hit with these values on its ports read at the
+/// strike, erased (none: the recipe is not of the note's kind, as a dry
+/// song's stand-in is not).
+pub(crate) type Plays = fn(&(dyn Any + Send + Sync), &(dyn Any + Send + Sync), &[(u16, f32)])
+    -> Option<Result<(), Cannot>>;
 
-fn plays<K: Kind>(recipe: &(dyn Any + Send + Sync), hit: &(dyn Any + Send + Sync)) -> Option<bool> {
+fn plays<K: Kind>(
+    recipe: &(dyn Any + Send + Sync),
+    hit: &(dyn Any + Send + Sync),
+    struck: &[(u16, f32)],
+) -> Option<Result<(), Cannot>> {
     let recipe = recipe.downcast_ref::<K>()?;
     let hit = hit.downcast_ref::<K::Hit>()?;
-    Some(recipe.plays(hit))
+    let strikes = || struck.iter().try_for_each(|&(p, v)| recipe.strikes(hit, p, v));
+    Some(recipe.plays(hit).and_then(|()| strikes()))
 }
 
 /// A recipe's dry self, erased.
@@ -659,7 +691,15 @@ impl SongBuilder {
     }
 
     /// Write `note` for `node`; it takes the next note id unless it names one.
-    pub fn note<K: Kind>(&mut self, node: NodeRef<K>, note: Note<K>) {
+    pub fn note<K: Kind>(&mut self, node: NodeRef<K>, mut note: Note<K>) {
+        for (role, unit, line) in std::mem::take(&mut note.roles) {
+            let Some(port) = crate::song::by_role(K::PORTS, role, unit) else {
+                let id = node.id();
+                self.refused.get_or_insert(BuildError::NoRole { node: id, role });
+                return;
+            };
+            note.curves.push((port, unit, line));
+        }
         let scoped = match (&mut self.scope, note.id) {
             (Some(sc), None) if sc.notes < SCOPE_NOTES => {
                 let id = NoteId((sc.n << 20) | sc.notes);
@@ -1780,6 +1820,15 @@ fn authored(line: &Line) -> Vec<(Beat, u32)> {
     }
 }
 
+/// A curve's value at its first beat (none: it overflowed).
+fn first(line: &Line) -> Option<f32> {
+    match line {
+        Line::Constant(v) => Some(*v),
+        Line::Points(p) | Line::Steps { steps: p, .. } => p.first().map(|x| x.1),
+        Line::Overflowed(_) => None,
+    }
+}
+
 /// Every written note to frames, in lanes, with its curves and onset mask.
 fn resolve_notes(
     map: &TempoMap,
@@ -1805,9 +1854,20 @@ fn resolve_notes(
         if !(0.0..=1.0).contains(&n.velocity) {
             return Err(BuildError::BadVelocity(n.id));
         }
-        let refused = (n.plays)(entry.ident.recipe.as_ref(), n.hit.as_ref()) == Some(false);
-        if !n.playable || refused {
-            return Err(BuildError::Unplayable(n.id));
+        // (Its own values on ports read at the strike: what it is struck with.)
+        let strike = |p: &u16| entry.shape.ports.get(usize::from(*p)).map(|s| s.read);
+        let struck: Vec<(u16, f32)> = (n.curves.iter())
+            .filter(|(p, ..)| strike(p) == Some(Read::Strike))
+            .filter_map(|(p, _, line)| Some((*p, first(line)?)))
+            .collect();
+        let recipe = entry.ident.recipe.as_ref();
+        let refused = if n.playable {
+            (n.plays)(recipe, n.hit.as_ref(), &struck).and_then(Result::err)
+        } else {
+            Some(Cannot::Range)
+        };
+        if let Some(why) = refused {
+            return Err(BuildError::Unplayable(n.id, why));
         }
         timed.push((k, entry.shape, start, end, n));
     }

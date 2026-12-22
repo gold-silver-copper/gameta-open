@@ -1497,7 +1497,7 @@ fn b3_inject_refuses_an_unplayable_hit_a_bad_velocity_and_a_bad_value() {
     assert_eq!(
         host.inject(t, Ev::on(Hit(f32::NAN), 0.5))
             .map_err(|b| b.why),
-        Err(Refusal::Unplayable)
+        Err(Refusal::Unplayable(Cannot::Range))
     );
     assert_eq!(
         host.inject(t, Ev::on(Hit(220.0), f32::NAN))

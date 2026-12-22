@@ -106,13 +106,10 @@ fn spanned<K: Kind<Hit: Copy> + Clone>(row: &K, hit: K::Hit, span: u64, off: u64
 /// The written span shapes the gesture: the same note let go at the same
 /// frame, written one second or ten seconds long, is not the same.
 fn d2_a_written_span_shapes_its_gesture() {
-    use crate::instruments::node::{Bow, Choirs, Key, Pipes, Strings, Sung, bowed, sung};
+    use crate::instruments::node::{Art, Bow, Choirs, Key, Pipes, Strings, Tone, bowed, sung};
     let off = SECOND as u64;
     let (short, long) = (SECOND as u64, 10 * SECOND as u64);
-    let turn = Sung {
-        pitch: 57.0,
-        sing: dsp::Sing::Turn,
-    };
+    let turn = Tone::at(57.0).art(Art::Turn);
     let choir = Choirs::new(sung::CHOIR);
     assert_differ(
         &spanned(&choir, turn, short, off),
@@ -752,18 +749,10 @@ fn d5_a_clavinet_struck_again_restrikes_its_string() {
 /// half of a note turned from aah to ooh halfway is not the note left on
 /// aah.
 fn c2_a_held_choir_note_morphs_its_vowel() {
-    use crate::instruments::node::{Choirs, Sung, sung};
+    use crate::instruments::node::{Choirs, Tone, sung};
     let hear = |morph: bool| {
         let song = solo(Choirs::new(sung::CHOIR), |s, n| {
-            let mut held = note(
-                1,
-                0,
-                96_000,
-                Sung {
-                    pitch: 57.0,
-                    sing: dsp::Sing::Note,
-                },
-            );
+            let mut held = note(1, 0, 96_000, Tone::at(57.0));
             if morph {
                 let v =
                     Curve::<crate::song::Ratio>::new([(at(0), 0.0), (at(47_999), 0.0), (at(48_000), 2.0)]);

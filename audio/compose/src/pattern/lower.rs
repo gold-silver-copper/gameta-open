@@ -6,18 +6,18 @@
 use crate::pattern::draw::Group;
 use crate::pattern::form::{Line, Placed, Points};
 use crate::pattern::score::{
-    Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play, Score,
+    Bpm, BusDecl, Chain, Chart, Edit, Fit, Glide, Mark, Meet, Out, Part, Play, Score, Sounding,
     Strip, Take, Voiced,
 };
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::lowend::Cure;
 use synth::fx::desk::{Bus as Send, Desk, Pump as DeskPump, Strip as DeskStrip};
 use synth::fx::{Both, Compressor, Crush, Gate, HighPass, LowPass, Room, StereoDrive, Utility};
-use synth::instruments::node::{Gabber, KitAir};
-use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::{Gabber, KitAir, Tone};
+use synth::instruments::node::guitar::{self, Guitar};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
-use synth::instruments::node::wobble::{Wobble, Wub};
+use synth::instruments::node::wobble::Wobble;
 use synth::song::{
     Beat, Curve, Edge, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder,
     SongFrame, Source, Tempo, TempoMap, Unit, Wave,
@@ -523,13 +523,9 @@ pub fn lower_seen<G: Group>(
                 let node = s.add(Wobble::new(w.preset));
                 for n in &w.notes {
                     let len = beat(n.len)?;
-                    let mut note = Note::new(beat(n.at)?, len, Wub::at(n.v.pitch.get() as f32))
-                        .velocity(n.v.vel.get());
+                    let mut note = Note::new(beat(n.at)?, len, n.v.hit).velocity(n.v.vel.get());
                     if let Some(gl) = n.v.glide {
-                        note = note.curve(Wobble::PITCH, glide(gl, len)?);
-                    }
-                    if n.v.gain != 0.0 {
-                        note = note.curve(Wobble::GAIN, Curve::constant(n.v.gain));
+                        note = note.pitch(glide(gl, len)?);
                     }
                     s.note(node, note);
                 }
@@ -1193,7 +1189,7 @@ fn inside(
 pub(crate) fn guitars(
     s: &mut SongBuilder,
     (guitar, takes, spread): (Guitar, u8, f32),
-    notes: &[Placed<Fretted>],
+    notes: &[Placed<Sounding<Tone>>],
 ) -> Result<Pair, Refused> {
     if takes == 0 {
         return refuse("a guitar part with no take");
@@ -1207,10 +1203,9 @@ pub(crate) fn guitars(
     for n in notes {
         let len = beat(n.len)?;
         for (node, _) in &rigs {
-            let pick = Pick::at(n.v.pitch.get() as f32).touch(n.v.touch);
-            let mut note = Note::new(beat(n.at)?, len, pick).velocity(n.v.vel.get());
+            let mut note = Note::new(beat(n.at)?, len, n.v.hit).velocity(n.v.vel.get());
             if let Some(gl) = n.v.glide {
-                note = note.curve(Guitar::PITCH, glide(gl, len)?);
+                note = note.pitch(glide(gl, len)?);
             }
             s.note(*node, note);
         }

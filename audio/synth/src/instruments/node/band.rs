@@ -19,7 +19,7 @@
 //!
 //! **Outputs:** one stereo pair.
 
-use super::voices::{Family, Player, Tilt, Tone, Voices};
+use super::voices::{Art, Family, Player, Tilt, Tone, Voices};
 use crate::instruments::storm::{self, BassKind, Eight, MonoKind, SupersawKind};
 use crate::instruments::{Family as Group, Kind as Role};
 use dsp::{Biquad, Harpsichord, KsString, Osc, Part as _, Restore, Svf, Wave};
@@ -269,6 +269,12 @@ impl BandPreset {
         hits
     }
 
+    /// Whether it does something with `t`'s articulation: a legato only
+    /// where it slides.
+    fn arts(&self, t: &Tone) -> bool {
+        t.art == Art::Plain || (t.art == Art::Legato && self.sound.slides())
+    }
+
     fn range(&self) -> (f32, f32) {
         match self.sound {
             BandSound::Bass(_) => (24.0, 60.0),
@@ -320,6 +326,7 @@ crate::song::kind!(Band {
     make: |b, prep| Voices::new(b, prep),
     playable: |t| t.pitch.is_finite() && (0.0..=127.0).contains(&t.pitch),
     plays: |b, _| !b.preset.supersaw(),
+    arts: |b, t| b.preset.arts(t),
 });
 
 /// The band's supersaws: a row of [`SUPERSAWS`], its players' phases from
@@ -364,6 +371,7 @@ crate::song::kind!(Supersaws {
     make: |b, prep| Voices::new(b, prep),
     playable: |t| t.pitch.is_finite() && (0.0..=127.0).contains(&t.pitch),
     plays: |b, _| b.preset.supersaw(),
+    arts: |b, t| b.preset.arts(t),
 });
 
 impl Family for Supersaws {
@@ -428,10 +436,6 @@ impl Family for Band {
 
     fn player(&self, rate: f32, index: usize) -> BandPlayer {
         self.preset.player(self.seed, rate, index)
-    }
-
-    fn legato(&self, hit: &Tone) -> bool {
-        hit.legato && self.preset.sound.slides()
     }
 
     fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {

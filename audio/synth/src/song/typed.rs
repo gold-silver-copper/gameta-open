@@ -131,13 +131,31 @@ impl<K> From<ModOut<K>> for Tap<K> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoNotes {}
 
+/// What a node is played with: its hit. Every [`Kind`] says (through
+/// [`kind!`](crate::song::kind)); a handle with its kind left behind may
+/// say it alone, so that a note can be written for it.
+pub trait Takes {
+    type Hit: PartialEq + Debug + Send + Sync + 'static;
+}
+
+/// Why a recipe does not play a hit ([`Kind::plays`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cannot {
+    /// Not a note it has: no number, outside its range, or a sound of
+    /// another of its kind's rows.
+    Range,
+    /// An articulation it does nothing with.
+    Art,
+    /// No string of it sounds the note as asked.
+    String,
+}
+
 /// A node type's recipe and its typed front end; written by [`kind!`](crate::song::kind).
 ///
 /// Identity is declared, not printed: a node keeps its state across a plan
 /// swap only if its recipe is `==` the new one, and a note continues only if
 /// its hit is `==` the new one.
-pub trait Kind: PartialEq + Debug + Send + Sync + 'static {
-    type Hit: PartialEq + Debug + Send + Sync + 'static;
+pub trait Kind: Takes + PartialEq + Debug + Send + Sync + 'static {
     /// The port table, in key order.
     const PORTS: &'static [PortSpec];
     /// The modulation outputs, in key order.
@@ -155,13 +173,21 @@ pub trait Kind: PartialEq + Debug + Send + Sync + 'static {
     fn bypass(&self, _prep: Prepare) -> Option<Box<dyn Node>> {
         None
     }
-    /// Whether a hit is legal (finite, in range); `build` and `Host::inject` refuse one that is not.
+    /// Whether a hit is legal (finite, in range) for every recipe of the kind.
     fn playable(hit: &Self::Hit) -> bool;
-    /// Whether this recipe plays a hit its kind may play: a row of a family
-    /// with a range of its own refuses what is outside it. Checked when the
-    /// song is built (an injected note is checked with [`Kind::playable`]).
-    fn plays(&self, hit: &Self::Hit) -> bool {
-        Self::playable(hit)
+    /// Whether this recipe plays a hit, and why not: a row of a family with
+    /// a range of its own refuses what is outside it, an instrument an
+    /// articulation it does nothing with. Checked when the song is built and
+    /// when a note is injected ([`Host::inject`](crate::mixer::Host::inject)).
+    fn plays(&self, hit: &Self::Hit) -> Result<(), Cannot> {
+        Self::playable(hit).then_some(()).ok_or(Cannot::Range)
+    }
+    /// Whether this recipe plays `hit` with `value` on its port `port`, one
+    /// read at the strike ([`Read::Strike`](crate::song::Read)): a string
+    /// asked of a cello that cannot sound the note. Checked when the song is
+    /// built, for a note's own curve on such a port.
+    fn strikes(&self, _hit: &Self::Hit, _port: u16, _value: f32) -> Result<(), Cannot> {
+        Ok(())
     }
 }
 
@@ -247,7 +273,10 @@ impl<K> NodeRef<K> {
 /// the node at that [`Rate`](crate::song::Rate)), its modulation outputs (optional, one
 /// typed [`ModOut`] key each with its range), its shape, how to make the
 /// running node, which hits are playable, and optionally which this recipe
-/// plays ([`Kind::plays`]). It writes the [`Kind`] impl and the keys.
+/// plays ([`Kind::plays`]: any other is out of its range), which of their
+/// articulations it does something with (any other is refused for its
+/// articulation), and with what on a port read at the strike
+/// ([`Kind::strikes`]). It writes the [`Kind`] impl and the keys.
 ///
 /// ```
 /// # use song::*;
@@ -285,14 +314,16 @@ macro_rules! kind {
         shape: $shape:expr,
         make: $make:expr,
         playable: $playable:expr
-        $(, plays: $plays:expr)? $(,)?
+        $(, plays: $plays:expr)? $(, arts: $arts:expr)? $(, strikes: $strikes:expr)? $(,)?
     }) => {
         impl $kind {
             $crate::kind!(@keys $kind; 0u16; $($name: $unit),*);
             $($crate::kind!(@mods $kind; 0u16; $($mname),*);)?
         }
-        impl $crate::song::Kind for $kind {
+        impl $crate::song::Takes for $kind {
             type Hit = $hit;
+        }
+        impl $crate::song::Kind for $kind {
             const PORTS: &'static [$crate::song::PortSpec] = &[$(
                 $crate::kind!(@port $scope, $name, $unit, $lo, $hi, $default, $crate::kind!(@or [$($dry)?] $default), [$($($role),*)?])
             ),*];
@@ -313,10 +344,23 @@ macro_rules! kind {
                 let playable: fn(&$hit) -> bool = $playable;
                 playable(hit)
             }
+            fn plays(&self, hit: &$hit) -> Result<(), $crate::song::Cannot> {
+                let range = Self::playable(hit);
+                $(let plays: fn(&$kind, &$hit) -> bool = $plays;
+                let range = range && plays(self, hit);)?
+                if !range {
+                    return Err($crate::song::Cannot::Range);
+                }
+                $(let arts: fn(&$kind, &$hit) -> bool = $arts;
+                if !arts(self, hit) {
+                    return Err($crate::song::Cannot::Art);
+                })?
+                Ok(())
+            }
             $(
-                fn plays(&self, hit: &$hit) -> bool {
-                    let plays: fn(&$kind, &$hit) -> bool = $plays;
-                    Self::playable(hit) && plays(self, hit)
+                fn strikes(&self, hit: &$hit, port: u16, value: f32) -> Result<(), $crate::song::Cannot> {
+                    let strikes: fn(&$kind, &$hit, u16, f32) -> Result<(), $crate::song::Cannot> = $strikes;
+                    strikes(self, hit, port, value)
                 }
             )?
         }

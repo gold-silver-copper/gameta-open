@@ -5,12 +5,12 @@ use crate::pattern::form::{Line as Curve, Placed};
 use crate::pattern::line::{Intent, Line, Note};
 use crate::pattern::score::Role as SectionRole;
 use crate::pattern::score::{
-    Fretted, GroupStrip, Growled, Guitars, Kit, KitStrips, Mouth, Out, Pads, Part, Pitch, Sounding,
-    Swelled, Vel, Voiced, Wobble,
+    GroupStrip, Guitars, Kit, KitStrips, Mouth, Out, Pads, Part, Pitch, Sounding, Swelled, Vel,
+    Voiced, Wobble,
 };
 use crate::pattern::time::{Q, Refused, refuse};
 use synth::instruments::Kind as Role;
-use synth::instruments::node::{self, KitPreset, Listed};
+use synth::instruments::node::{self, Art, KitPreset, Listed};
 use synth::song::{Kind, Port, Semitones};
 
 fn integer(p: f32) -> Result<Pitch, Refused> {
@@ -76,7 +76,7 @@ fn play<K: Listed>(
             let choice = row
                 .hits(pitch)
                 .into_iter()
-                .filter(|(_, h)| !unpitched && row.plays(h) && (joins || !row.legato(h)))
+                .filter(|(_, h)| !unpitched && row.plays(h).is_ok() && (joins || !row.legato(h)))
                 .min_by_key(|(word, h)| concessions(intent, word, row.legato(h), bends).count());
             let Some((word, hit)) = choice else {
                 report.missed.push((i, Reason::NoHit));
@@ -151,7 +151,7 @@ impl<K: Listed> Player for ListedPlayer<K> {
                     (b, a, node::Way::Down)
                 };
                 let hit = node::Sweep { low, high, way };
-                if recipe.plays(&hit) {
+                if recipe.plays(&hit).is_ok() {
                     notes.push(Placed {
                         at: n.at,
                         len: n.len,
@@ -219,29 +219,19 @@ impl Player for GuitarPlayer {
     fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::new(self.name, self.role);
         let mut notes = Vec::new();
-        // A rigged part has no hammer flag. Record that concession, and
-        // keep the hand moving on connected strokes instead of restarting
-        // every one with a heavy downstroke. Bends have their own curve.
-        for (n, ask) in play(&self.guitar, music, true, false, &mut report)? {
-            let touch = if ask.short {
-                dsp::Touch::Muted
+        // A rigged part takes no legato from its line: it records that
+        // concession and keeps the hand moving on connected strokes instead
+        // of restarting every one with a heavy downstroke. Bends have their
+        // own curve.
+        for (mut n, ask) in play(&self.guitar, music, true, false, &mut report)? {
+            if ask.short {
+                n.v.hit.art = Art::Short;
             } else if ask.accent {
-                dsp::Touch::Picked
+                n.v.hit.art = Art::Plain;
             } else if ask.joined {
-                dsp::Touch::Up
-            } else {
-                n.v.hit.touch
-            };
-            notes.push(Placed {
-                at: n.at,
-                len: n.len,
-                v: Fretted {
-                    pitch: integer(n.v.hit.pitch)?,
-                    vel: n.v.vel,
-                    touch,
-                    glide: n.v.glide,
-                },
-            });
+                n.v.hit.art = Art::Up;
+            }
+            notes.push(n);
         }
         Ok((
             Part::Guitars(Guitars {
@@ -346,7 +336,6 @@ impl Player for WobblePlayer {
             true,
             &mut report,
         )?;
-        let mut notes = Vec::new();
         let mut periods = Vec::new();
         let (mut depth, mut fold, mut throat, mut drive) =
             (Curve::new(), Curve::new(), Curve::new(), Curve::new());
@@ -410,22 +399,12 @@ impl Player for WobblePlayer {
                     at = s.span.from().plus(Q::bars(bar + 1))?;
                 }
             }
-            notes.push(Placed {
-                at: n.at,
-                len: n.len,
-                v: Growled {
-                    pitch: integer(n.v.hit.pitch)?,
-                    vel: n.v.vel,
-                    glide: n.v.glide,
-                    gain: 0.0,
-                },
-            });
         }
         let mouth = (!periods.is_empty()).then_some(Mouth { periods, depth });
         Ok((
             Part::Wobble(Wobble {
                 preset: self.preset,
-                notes,
+                notes: hits.into_iter().map(|(n, _)| n).collect(),
                 mouth,
                 fold,
                 throat,
@@ -483,7 +462,7 @@ impl Player for KitPlayer {
             let hit = node::Stroke::of(n.v.drum)
                 .tuned(n.v.tune)
                 .roll(n.v.roll.unwrap_or(0.0));
-            if recipe.plays(&hit) {
+            if recipe.plays(&hit).is_ok() {
                 source.push(i);
                 notes.push(n.clone());
             } else {

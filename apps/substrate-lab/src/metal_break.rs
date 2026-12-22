@@ -13,8 +13,8 @@ use crate::etudes::{Etude, Refused, sixteenths};
 use dsp::MasterSettings;
 use synth::fx::Utility;
 use synth::fx::desk::{Desk, DriveBus, Space, Track};
-use synth::instruments::node::guitar::{self, Guitar, Pick};
-use synth::instruments::node::{Gabber, gabber};
+use synth::instruments::node::guitar::{self, Guitar};
+use synth::instruments::node::{Gabber, Tone, gabber};
 use synth::song::{Beat, Curve, Note, Song, SongBuilder};
 use synth::tape::{Material, TapeBeat};
 
@@ -121,14 +121,14 @@ fn song() -> Result<Song, Refused> {
             for (g, _) in takes {
                 s.note(
                     g,
-                    Note::new(pos(bar, at), short, Pick::at(pitch)).velocity(0.92),
+                    Note::new(pos(bar, at), short, Tone::at(pitch)).velocity(0.92),
                 );
             }
         }
         if last {
             for pitch in OPEN {
                 for (g, _) in takes {
-                    let n = Note::new(pos(bar, 12), sixteenths(4), Pick::at(pitch));
+                    let n = Note::new(pos(bar, 12), sixteenths(4), Tone::at(pitch));
                     s.note(g, n.velocity(1.0));
                 }
             }

@@ -1,9 +1,9 @@
 //! The guitar family as a node: the electric and acoustic guitars and the
 //! bass guitar, each a preset of dsp's modelled guitar ([`dsp::Guitar`]).
 //!
-//! **Hit:** a [`Pick`]: a pitch, the hands' [`Touch`] (picked, dead,
-//! harmonic, bent, slid, up, tremolo, fingered, muted) and whether it is
-//! played legato.
+//! **Hit:** a [`Tone`]: a pitch and how the hands play it (picked, legato,
+//! muted, tremolo, up, dead, harmonic, fingered: [`Art`]; anything else is
+//! refused). A bend or a slide is a curve on the note's `PITCH`.
 //!
 //! **Ownership:** a note is a string (a string a take), and the strings are
 //! the one table of who owns what: a note's `Off` and its own values reach
@@ -12,9 +12,7 @@
 //! instrument the hand chooses among the courses that reach the note,
 //! re-picking a repeated pitch and otherwise preferring a free course.
 //! Taking a held string at a different pitch counts a steal. An unstrung
-//! keyboard part has the polyphony of the song. A bend or a
-//! slide struck as a note is a pick of a string of its own (by the same
-//! rule), then that string moved. A preset that chokes ([`dsp::GuitarPatch`]
+//! keyboard part has the polyphony of the song. A preset that chokes ([`dsp::GuitarPatch`]
 //! `choke`) stops every string held when a new note is struck, as one
 //! fretting hand on a riff. A legato note on a preset that glides slides the
 //! latest held string to its pitch and takes it: the string is the new
@@ -37,6 +35,7 @@
 //! it set to the preset's voicing, so a song can share one amp across
 //! guitars, run a clean and a dirty path in parallel, or replace the amp.
 
+use super::voices::{Art, Tone};
 use crate::instruments::{Family, Kind};
 use dsp::{GuitarPatch, Touch, Voicing};
 use crate::fx::StereoRig;
@@ -321,35 +320,20 @@ impl GuitarPreset {
     }
 }
 
-/// The note a guitar is asked to play: a pitch (MIDI, fractional for
-/// microtones) played with `touch`, legato or not.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pick {
-    pub pitch: f32,
-    pub touch: Touch,
-    pub legato: bool,
-}
-
-impl Pick {
-    /// A pitch picked (a downstroke), not legato.
-    pub fn at(pitch: f32) -> Pick {
-        Pick {
-            pitch,
-            touch: Touch::Picked,
-            legato: false,
-        }
-    }
-
-    pub fn touch(self, touch: Touch) -> Pick {
-        Pick { touch, ..self }
-    }
-
-    pub fn legato(self) -> Pick {
-        Pick {
-            legato: true,
-            ..self
-        }
-    }
+/// What the hands do with a note's articulation: the touch it is struck
+/// with, and whether it is legato (none: the guitar does nothing with it).
+fn touch(art: Art) -> Option<(Touch, bool)> {
+    Some(match art {
+        Art::Plain => (Touch::Picked, false),
+        Art::Legato => (Touch::Picked, true),
+        Art::Short => (Touch::Muted, false),
+        Art::Tremolo => (Touch::Tremolo, false),
+        Art::Up => (Touch::Up, false),
+        Art::Dead => (Touch::Dead, false),
+        Art::Harmonic => (Touch::Harmonic, false),
+        Art::Finger => (Touch::Finger, false),
+        Art::Accent | Art::Swell | Art::Turn => return None,
+    })
 }
 
 /// The lowest note the guitars are strung for (Hz): their strings hold a
@@ -434,13 +418,13 @@ impl Guitar {
         })
     }
 
-    /// Whether it plays `pick` as written: it has strings, a patch of one
+    /// Whether it plays `tone` as written: it has strings, a patch of one
     /// course has no second string to it (no octave string, no second
     /// take), and the note is on its strings (at or over its lowest).
-    fn plays_as_written(&self, pick: &Pick) -> bool {
+    fn plays_as_written(&self, tone: &Tone) -> bool {
         let p = self.patch;
         let one_course = !p.single || (p.octave <= 0.0 && p.double == 0.0);
-        one_course && self.strings != Some(0) && dsp::hz(pick.pitch) >= self.lowest
+        one_course && self.strings != Some(0) && dsp::hz(tone.pitch) >= self.lowest
     }
 
     pub fn seed(self, seed: u32) -> Guitar {
@@ -449,7 +433,7 @@ impl Guitar {
 }
 
 crate::song::kind!(Guitar {
-    hit: Pick,
+    hit: Tone,
     ports: {
         PITCH: Semitones = Held(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
@@ -466,6 +450,7 @@ crate::song::kind!(Guitar {
     make: |g, prep| GuitarNode::new(g, prep),
     playable: |p| p.pitch.is_finite() && (0.0..=127.0).contains(&p.pitch),
     plays: |g, p| g.plays_as_written(p),
+    arts: |_, p| touch(p.art).is_some(),
 });
 
 struct GuitarNode {
@@ -539,14 +524,17 @@ impl Node for GuitarNode {
                     span,
                     elapsed,
                 } => {
-                    let Some(p) = cx.hit::<Pick>(hit) else {
+                    let Some(t) = cx.hit::<Tone>(hit) else {
+                        return;
+                    };
+                    let Some((touch, legato)) = touch(t.art) else {
                         return;
                     };
                     let span = if span == 0 { u64::MAX / 4 } else { span };
-                    let hz = dsp::hz(p.pitch);
+                    let hz = dsp::hz(t.pitch);
                     // (A late entry, after a seek, enters as the note is by
                     // now: no onset played again.)
-                    guitar.start(e.occ.0, p.touch, (hz, velocity), span, p.legato, elapsed);
+                    guitar.start(e.occ.0, touch, (hz, velocity), span, legato, elapsed);
                 }
                 What::Off => {
                     guitar.release(e.occ.0);

@@ -1,18 +1,17 @@
 //! The catalogue rows with their own shapes, outside the voices family.
-use super::{Guitar, Listed, Pad, Pick, Swell, Wobble, Wub};
-use dsp::{Touch, Wobbling};
+use super::{Art, Guitar, Listed, Pad, Swell, Tone, Wobble};
 
 impl Listed for Guitar {
-    fn hits(&self, pitch: f32) -> Vec<(&'static str, Pick)> {
-        let pick = Pick::at(pitch);
+    fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {
+        let pick = Tone::at(pitch);
         let mut hits = vec![
             ("picked", pick),
-            ("up", pick.touch(Touch::Up)),
-            ("muted", pick.touch(Touch::Muted)),
-            ("tremolo", pick.touch(Touch::Tremolo)),
-            ("harmonic", pick.touch(Touch::Harmonic)),
-            ("finger", pick.touch(Touch::Finger)),
-            ("dead", pick.touch(Touch::Dead)),
+            ("up", pick.art(Art::Up)),
+            ("muted", pick.art(Art::Short)),
+            ("tremolo", pick.art(Art::Tremolo)),
+            ("harmonic", pick.art(Art::Harmonic)),
+            ("finger", pick.art(Art::Finger)),
+            ("dead", pick.art(Art::Dead)),
         ];
         if self.patch.glide > 0.0 {
             hits.push(("legato", pick.legato()));
@@ -31,23 +30,16 @@ impl Listed for Guitar {
     fn polyphony(&self) -> Option<usize> {
         self.strings.map(usize::from)
     }
-    fn legato(&self, hit: &Pick) -> bool {
-        hit.legato
-    }
     fn shape_name(&self) -> &'static str {
         "strings: a string a note, a rig after it"
     }
 }
 
 impl Listed for Wobble {
-    fn hits(&self, pitch: f32) -> Vec<(&'static str, Wub)> {
-        let note = Wub::at(pitch);
-        vec![
-            ("wub", note.mouth(Wobbling::Wub)),
-            ("shut", note),
-            ("open", note.mouth(Wobbling::Open)),
-            ("two wubs", note.mouth(Wobbling::TwoWubs)),
-        ]
+    /// One note: how its mouth moves is a curve on it
+    /// ([`super::wobble::gesture`]), or what is bound to its `MOUTH`.
+    fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {
+        vec![("shut", Tone::at(pitch))]
     }
     fn range(&self) -> (f32, f32) {
         dsp::WobblePatch::RANGE
@@ -55,7 +47,7 @@ impl Listed for Wobble {
     fn mono(&self) -> bool {
         true
     }
-    fn legato(&self, _: &Wub) -> bool {
+    fn legato(&self, _: &Tone) -> bool {
         true
     }
     fn shape_name(&self) -> &'static str {

@@ -5,7 +5,7 @@
 use crate::pattern::draw::{Group, Takes};
 use crate::pattern::form::{Placed, Points};
 use crate::pattern::line::Line as Music;
-use crate::pattern::score::{Bpm, BusDecl, Fretted, Glide, Out, Part, Rigged, Role, Score, Strip, Vel};
+use crate::pattern::score::{Bpm, BusDecl, Glide, Out, Part, Rigged, Role, Score, Sounding, Strip, Vel};
 use crate::pattern::settings::{self, Kind, Length, Settings, Spec, Unit, Value, choice, number, unit};
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use crate::pattern::tower::catalog::{BLACK_METAL, THALL};
@@ -16,12 +16,11 @@ use crate::pattern::tower::genre::{
 use crate::pattern::tower::{
     Band, GuitarPlayer, KitPlayer, Plan, RoleMask, Scale, compose, plain_desk,
 };
-use dsp::Touch;
 use synth::fx::desk::{DriveBus, Space, Track};
 use synth::instruments::Kind::{Bass, Chords, Colour, Drums as Percussion, Lead, Pad};
 use synth::instruments::node::guitar::{self, Guitar};
 use synth::instruments::node::kit::{self, Drum};
-use synth::instruments::node::{pad, struck, sung};
+use synth::instruments::node::{Art, Tone, pad, struck, sung};
 
 /// What a user keeps or redraws together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -548,7 +547,7 @@ fn spec(t: &Takes<ThallGroup>, set: &ThallSettings) -> GenreSpec {
 
 /// Close the driven bus in the written gaps, including the release of
 /// the bass and the amp. Equal onsets are one chord, never separate cuts.
-fn rests(notes: &[Placed<Fretted>], end: Q) -> Result<Vec<Span>, Refused> {
+fn rests<T>(notes: &[Placed<T>], end: Q) -> Result<Vec<Span>, Refused> {
     let mut out = Vec::new();
     let mut until = Q::ZERO;
     for note in notes {
@@ -739,12 +738,12 @@ fn stutter(t: &Takes<ThallGroup>, spans: &[Span], chaos: Unit) -> Result<Points,
 
 /// Alternate the hand only inside a run. The first stroke after each
 /// breath carries the weight of the arm again.
-fn picking(notes: &mut [Placed<Fretted>], style: Style) -> Result<(), Refused> {
+fn picking(notes: &mut [Placed<Sounding<Tone>>], style: Style) -> Result<(), Refused> {
     let mut next = None;
     for n in notes {
         if n.len < Q::sixteenths(1) {
             let follow = next == Some(n.at);
-            n.v.touch = if follow { Touch::Up } else { Touch::Picked };
+            n.v.hit.art = if follow { Art::Up } else { Art::Plain };
             n.v.vel = if follow {
                 Vel::pct::<70>()
             } else {
@@ -752,7 +751,7 @@ fn picking(notes: &mut [Placed<Fretted>], style: Style) -> Result<(), Refused> {
             };
             next = Some(n.at.plus(Q::sixteenths(1))?);
         } else if style == Style::Black && n.len <= Q::sixteenths(2) {
-            n.v.touch = Touch::Tremolo;
+            n.v.hit.art = Art::Tremolo;
         }
     }
     Ok(())

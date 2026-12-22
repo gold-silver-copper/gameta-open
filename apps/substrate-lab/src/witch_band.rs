@@ -108,10 +108,7 @@ fn song() -> Result<Song, Refused> {
                 Note::new(pos(b, 0), two, Swell { pitch: p }).velocity(0.7),
             );
         }
-        let held = Tone {
-            pitch: root,
-            legato: false,
-        };
+        let held = Tone::at(root);
         s.note(
             sub,
             Note::new(pos(b, 0), sixteenths(2 * GRID - 2), held).velocity(0.8),

@@ -24,7 +24,7 @@ use dsp::{Bowing, Keystroke, MasterSettings, Pluck};
 use ::synth::fx::desk::{Desk, Track};
 use ::synth::instruments::Played;
 use ::synth::instruments::node::{
-    Band, Bow, Fingered, FmSynth, Grand, Guitar, Hands, Keyed, Lutes, Nylon, Pick, Plucked,
+    Band, Bow, Fingered, FmSynth, Grand, Guitar, Hands, Keyed, Lutes, Nylon, Plucked,
     Strings, Tone, band, bowed, guitar, levels, struck, synth,
 };
 use ::synth::song::{Kind, NodeRef, Note, Pair, Song, SongBuilder};
@@ -150,7 +150,7 @@ impl Voice {
             }
             Voice::Band(n) => s.note(n, Note::new(at, len, Tone::at(pitch)).velocity(loud)),
             Voice::Fm(n) => s.note(n, Note::new(at, len, Tone::at(pitch)).velocity(loud)),
-            Voice::Guitar(n) => s.note(n, Note::new(at, len, Pick::at(pitch)).velocity(loud)),
+            Voice::Guitar(n) => s.note(n, Note::new(at, len, Tone::at(pitch)).velocity(loud)),
         }
     }
 }

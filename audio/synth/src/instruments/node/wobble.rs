@@ -1,25 +1,25 @@
 //! The wobble basses as a node: dsp's one model of a synthesiser whose sound
 //! a note moves ([`dsp::Wobble`]), in its settings.
 //!
-//! **Hit:** a [`Wub`]: a pitch and how its mouth moves over the note
-//! ([`Mouth`]: once, opening, closing, open, shut, a swell, two wubs,
-//! speeding up, slowing down).
+//! **Hit:** a [`Tone`], plain or legato (it is legato always). How its
+//! mouth moves over the note is the note's own curve on `MOUTH`, drawn from
+//! a [`Mouth`] gesture ([`gesture`]: once, opening, closing, open, shut, a
+//! swell, two wubs, speeding up, slowing down), or what is bound there.
 //!
 //! **Ownership:** one player, one note at a time. A note struck while another
 //! sounds (held, or still dying away) takes over: its level carries on with
 //! no new attack and its pitch glides there: legato, always. The note it took
 //! over from is no longer this instrument's: its `Off` and values reach
 //! nothing. From silence a note starts on its pitch. A note is held until its
-//! `Off`, and only its `Off` ends it: its written span is a hint, the length
-//! its mouth moves over (a note joined late starts its gesture where it
-//! lands; one held past its span holds the gesture's end). A note let go
+//! `Off`, and only its `Off` ends it: its written span is a hint (a gesture
+//! is drawn over it; one held past its span holds the gesture's end). A note let go
 //! before its attack has spoken still sounds it: a note of one frame is
 //! heard. Pitches the model cannot play (outside [`Patch::RANGE`]) are
 //! refused when the song is built.
 //!
-//! **Ports:** per note `MOUTH` (-1 .. 1, added to the note's own gesture
-//! and held between shut and open: sample-true, so a source on it means what
-//! it says; 0, its default, the gesture alone), `PITCH` (semitones) and
+//! **Ports:** per note `MOUTH` (-1 .. 1, held between shut and open:
+//! sample-true, so a source on it means what it says; 0, its default,
+//! shut), `PITCH` (semitones) and
 //! `GAIN` (dB). A source bound to one of them ([`crate::song::SongBuilder::bind`])
 //! drives it for every note that has no curve of its own on it: a beat
 //! oscillator on `MOUTH` wubs whatever note sounds. A note let go keeps
@@ -32,8 +32,12 @@
 //!
 //! **Outputs:** one stereo pair (mono under its width corner).
 
+use super::voices::{Art, Tone};
 use dsp::wobble::{Mouth, Patch};
-use crate::song::{Activity, Class, Db, Node, Occurrence, Prepare, Ratio, Run, Semitones, Shape, What};
+use crate::song::{
+    Activity, Beat, Class, Curve, Db, Node, Occurrence, Prepare, Ratio, Run, Semitones, Shape,
+    What,
+};
 
 use super::{Outs, Step, gain, steps};
 
@@ -67,29 +71,26 @@ impl WobblePreset {
     }
 }
 
-/// A note of a wobble: a pitch (MIDI) and how its mouth moves over it (its
-/// gesture). The gesture is writing, as the note is: a dry song keeps it.
-/// A mouth a dry song is to hold shut is a shut gesture with its movement
-/// bound to `MOUTH`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Wub {
-    pub pitch: f32,
-    pub mouth: Mouth,
-}
+/// The straight pieces a gesture is drawn in: the quickest of them (the end
+/// of [`Mouth::SlowToFast`], eight turns a note) has thirty a turn.
+const DRAWN: u32 = 256;
 
-impl Wub {
-    /// A note at `pitch` whose mouth is shut but for what drives it.
-    pub fn at(pitch: f32) -> Wub {
-        Wub {
-            pitch,
-            mouth: Mouth::Shut,
-        }
-    }
-
-    /// The same note, its mouth moving as `mouth` says.
-    pub fn mouth(self, mouth: Mouth) -> Wub {
-        Wub { mouth, ..self }
-    }
+/// The mouth `mouth` moves over a note of `len` played as hard as `vel`: the
+/// note's own curve on [`Wobble::MOUTH`] ([`crate::song::Note::mouth`]), its
+/// gesture. As a gesture on the note did, it opens as far as the note is
+/// hard. It is writing, as the note is: a dry song keeps it (a mouth a dry
+/// song is to hold shut is no curve, its movement bound to `MOUTH`). Drawn
+/// in [`DRAWN`] straight pieces, it moves as the model's own gesture moved
+/// but for that one's smoothing of 3 ms (where a note takes over, the
+/// change is crossfaded all the same: [`dsp::wobble::HANDOFF`]); and one of
+/// many turns on a note shorter than 0.6 s moves as written (the model's
+/// own moved once there).
+pub fn gesture(mouth: Mouth, len: Beat, vel: f32) -> Curve<Ratio> {
+    let vel = if vel.is_finite() { vel.clamp(0.0, 1.0) } else { 0.0 };
+    Curve::new((0..=DRAWN).filter_map(|k| {
+        let at = Beat::ratio(i64::from(k), DRAWN).ok()?.checked_mul(len).ok()?;
+        Some((at, mouth.at(k as f32 / DRAWN as f32) * vel))
+    }))
 }
 
 /// A wobble node: a preset of the model.
@@ -113,9 +114,9 @@ impl Wobble {
 const TAIL: u32 = 12_000;
 
 crate::song::kind!(Wobble {
-    hit: Wub,
+    hit: Tone,
     ports: {
-        MOUTH: Ratio = Release(-1.0, 1.0, 0.0) [Timbre],
+        MOUTH: Ratio = Release(-1.0, 1.0, 0.0) [Mouth, Timbre],
         PITCH: Semitones = Release(-24.0, 24.0, 0.0) [Pitch],
         GAIN: Db = Release(-60.0, 12.0, 0.0) [Gain],
         DRIVE: Db = Block(-24.0, 24.0, 0.0) [Drive],
@@ -132,6 +133,7 @@ crate::song::kind!(Wobble {
     // (The pitches the model plays: one it cannot is refused, never played
     // at another.)
     playable: |w| w.pitch.is_finite() && (Patch::RANGE.0..=Patch::RANGE.1).contains(&w.pitch),
+    arts: |_, w| matches!(w.art, Art::Plain | Art::Legato),
 });
 
 struct WobbleNode {
@@ -250,14 +252,14 @@ impl Node for WobbleNode {
                     span,
                     elapsed,
                 } => {
-                    if let Some(w) = cx.hit::<Wub>(hit) {
+                    if let Some(w) = cx.hit::<Tone>(hit) {
                         // (Taking over a sounding voice: what drives the
                         // mouth changes, crossfaded.)
                         if wobble.sounds() {
                             wobble.handoff();
                         }
                         let span = if span == 0 { u64::MAX / 4 } else { span };
-                        wobble.start(w.mouth, dsp::hz(w.pitch), velocity, span, elapsed);
+                        wobble.start(Mouth::Shut, dsp::hz(w.pitch), velocity, span, elapsed);
                         *owner = Some(e.occ);
                         *released = None;
                     }

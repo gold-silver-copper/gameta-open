@@ -11,12 +11,13 @@ use crate::pattern::draw::Group;
 use crate::pattern::form::{Line, Placed, Points};
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use dsp::lowend::Cure;
-use dsp::{MasterSettings, Touch};
+use dsp::MasterSettings;
 use synth::fx::desk::{Bus as Send, DriveBus, Space, Staged, Track};
 use synth::instruments::node::guitar::Guitar;
 use synth::instruments::node::kit::{Drum, KitPreset};
 use synth::instruments::node::pad;
 use synth::instruments::node::wobble::WobblePreset;
+use synth::instruments::node::Tone;
 use synth::song::{Db, Kind, Pair, Port, Semitones, SongBuilder};
 use std::any::Any;
 use std::fmt;
@@ -111,14 +112,6 @@ impl Pitch {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Fretted {
-    pub pitch: Pitch,
-    pub vel: Vel,
-    pub touch: Touch,
-    pub glide: Option<Glide>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Struck {
     pub drum: Drum,
     pub vel: Vel,
@@ -126,15 +119,6 @@ pub struct Struck {
     pub tune: f32,
     /// Strokes a second for as long as it is held (none: one stroke).
     pub roll: Option<f32>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Growled {
-    pub pitch: Pitch,
-    pub vel: Vel,
-    pub glide: Option<Glide>,
-    /// dB on the line's level (a chop a little under it).
-    pub gain: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -210,7 +194,7 @@ pub struct BusDecl {
 pub struct Guitars {
     pub guitar: Guitar,
     pub takes: u8,
-    pub notes: Vec<Placed<Fretted>>,
+    pub notes: Vec<Placed<Sounding<Tone>>>,
     pub out: Out,
 }
 
@@ -261,7 +245,7 @@ pub struct Mouth {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Wobble {
     pub preset: WobblePreset,
-    pub notes: Vec<Placed<Growled>>,
+    pub notes: Vec<Placed<Sounding<Tone>>>,
     pub mouth: Option<Mouth>,
     pub fold: Line,
     pub throat: Line,
@@ -405,7 +389,7 @@ pub struct Rigged {
     pub takes: u8,
     /// How far apart its takes are spread (1: hard left and right).
     pub spread: f32,
-    pub notes: Vec<Placed<Fretted>>,
+    pub notes: Vec<Placed<Sounding<Tone>>>,
 }
 
 impl Voice for Rigged {

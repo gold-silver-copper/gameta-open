@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::instruments::storm::{GROUPS, Group};
-use dsp::Touch;
 use dsp::wobble::Mouth;
 use crate::mixer::{Host, Render, render};
 use crate::song::{
@@ -685,24 +684,24 @@ fn guitar() -> Guitar {
 /// A chug riff with rests, a chord, a legato slide and a bend.
 fn riff(s: &mut SongBuilder, g: NodeRef<Guitar>) {
     for (i, f) in [0i64, 6_000, 9_000, 18_000].iter().enumerate() {
-        s.note(g, note(i as u32, *f, 2_500, Pick::at(40.0)));
+        s.note(g, note(i as u32, *f, 2_500, Tone::at(40.0)));
     }
     for (i, p) in [40.0, 47.0, 52.0].iter().enumerate() {
-        s.note(g, note(10 + i as u32, 24_000, 12_000, Pick::at(*p)));
+        s.note(g, note(10 + i as u32, 24_000, 12_000, Tone::at(*p)));
     }
-    s.note(g, note(20, 40_000, 8_000, Pick::at(52.0)));
-    s.note(g, note(21, 46_000, 8_000, Pick::at(55.0).legato()));
+    s.note(g, note(20, 40_000, 8_000, Tone::at(52.0)));
+    s.note(g, note(21, 46_000, 8_000, Tone::at(55.0).legato()));
     let bend = Curve::new([(at(0), 0.0), (at(6_000), 2.0)]);
     s.note(
         g,
-        note(22, 60_000, 12_000, Pick::at(47.0)).curve(Guitar::PITCH, bend),
+        note(22, 60_000, 12_000, Tone::at(47.0)).curve(Guitar::PITCH, bend),
     );
 }
 
 #[test]
 fn the_guitar_keeps_every_instruments_laws() {
     every_law("guitar", &solo(guitar(), riff), 3 * RATE as usize);
-    let b = Bench::new(guitar(), 4, vec![Pick::at(45.0)])
+    let b = Bench::new(guitar(), 4, vec![Tone::at(45.0)])
         .at(64, Ev::On(1, 0, 1.0, 9_000))
         .at(9_064, Ev::Off(1))
         .at(100_000, Ev::On(2, 0, 1.0, 9_000))
@@ -716,7 +715,7 @@ fn the_guitar_keeps_every_instruments_laws() {
 #[test]
 fn a_guitar_note_sounds_and_ends() {
     let song = solo(guitar(), |s, g| {
-        s.note(g, note(1, 0, 12_000, Pick::at(40.0)))
+        s.note(g, note(1, 0, 12_000, Tone::at(40.0)))
     });
     let out = play(&song, 2 * RATE as usize);
     assert!(rms(span(&out, 0, 12_000)) > 1e-3);
@@ -732,12 +731,12 @@ fn a_guitar_note_sounds_and_ends() {
 fn a_legato_note_takes_the_string_and_a_picked_one_does_not() {
     let hear = |legato: bool, stale: bool| {
         let second = if legato {
-            Pick::at(47.0).legato()
+            Tone::at(47.0).legato()
         } else {
-            Pick::at(47.0)
+            Tone::at(47.0)
         };
         let lead = Guitar::with(guitar::LEAD.patch);
-        let mut b = Bench::new(lead, 4, vec![Pick::at(45.0), second])
+        let mut b = Bench::new(lead, 4, vec![Tone::at(45.0), second])
             .at(0, Ev::On(1, 0, 1.0, 48_000))
             .at(12_000, Ev::On(2, 1, 1.0, 48_000));
         if stale {
@@ -763,7 +762,7 @@ fn a_legato_note_takes_the_string_and_a_picked_one_does_not() {
 /// are nothing, the second's are heard.
 #[test]
 fn a_small_guitar_pool_steals_the_oldest() {
-    let hits = vec![Pick::at(40.0), Pick::at(47.0), Pick::at(52.0)];
+    let hits = vec![Tone::at(40.0), Tone::at(47.0), Tone::at(52.0)];
     let hear = |extra: Option<u64>| {
         let mut b = Bench::new(guitar(), 2, hits.clone())
             .at(0, Ev::On(1, 0, 1.0, 96_000))
@@ -808,8 +807,8 @@ fn a_small_guitar_pool_steals_the_oldest() {
 fn a_guitar_notes_gain_is_its_own() {
     let hear = |quiet: bool| {
         let song = solo(guitar(), |s, g| {
-            s.note(g, note(1, 0, 24_000, Pick::at(40.0)));
-            let n = note(2, 2_000, 24_000, Pick::at(47.0));
+            s.note(g, note(1, 0, 24_000, Tone::at(40.0)));
+            let n = note(2, 2_000, 24_000, Tone::at(47.0));
             let n = if quiet {
                 let fall = Curve::new([(at(0), 0.0), (at(4_000), -18.0)]);
                 n.curve(Guitar::GAIN, fall)
@@ -846,10 +845,10 @@ fn fundamentals<const N: usize>(x: &[f32], from: usize, to: usize, hz: [f32; N])
 /// stays finite and bounded.
 #[test]
 fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
-    laws::reads_as_declared(&guitar(), &[Pick::at(40.0)], "guitar");
+    laws::reads_as_declared(&guitar(), &[Tone::at(40.0)], "guitar");
     let with = |ports: Option<[f32; 5]>| {
         let song = solo(guitar(), |s, g| {
-            let n = note(1, 0, 12_000, Pick::at(40.0));
+            let n = note(1, 0, 12_000, Tone::at(40.0));
             let n = match ports {
                 Some([b, r, m, pitch, gain]) => {
                     s.bind(g, Guitar::BRIGHT, Curve::constant(b));
@@ -861,7 +860,7 @@ fn the_guitars_ports_are_neutral_at_rest_and_bounded() {
                 None => n,
             };
             s.note(g, n);
-            s.note(g, note(2, 13_000, 2_000, Pick::at(47.0)));
+            s.note(g, note(2, 13_000, 2_000, Tone::at(47.0)));
         });
         play(&song, RATE as usize)
     };
@@ -887,24 +886,32 @@ fn wobble() -> Wobble {
     Wobble::new(wobble::WOBBLE)
 }
 
-fn wub(pitch: f32, mouth: Mouth) -> Wub {
-    Wub { pitch, mouth }
+/// Note `id` at `pitch` from frame `from` for `len` frames, its mouth moving
+/// as `mouth` does (its own curve on `MOUTH`; a shut one has none, so what is
+/// bound drives it).
+fn wub(id: u32, from: i64, len: i64, pitch: f32, mouth: Mouth) -> Note<Wobble> {
+    let n = note(id, from, len, Tone::at(pitch));
+    if mouth == Mouth::Shut {
+        n
+    } else {
+        n.mouth(wobble::gesture(mouth, at(len), 1.0))
+    }
 }
 
 fn wubs(s: &mut SongBuilder, w: NodeRef<Wobble>) {
-    s.note(w, note(1, 0, 24_000, wub(28.0, Mouth::TwoWubs)));
-    s.note(w, note(2, 20_000, 12_000, wub(31.0, Mouth::Opening)));
+    s.note(w, wub(1, 0, 24_000, 28.0, Mouth::TwoWubs));
+    s.note(w, wub(2, 20_000, 12_000, 31.0, Mouth::Opening));
     let shut = Curve::new([(at(0), 0.0), (at(6_000), 1.0)]);
     s.note(
         w,
-        note(3, 40_000, 12_000, wub(26.0, Mouth::Wub)).curve(Wobble::MOUTH, shut),
+        note(3, 40_000, 12_000, Tone::at(26.0)).curve(Wobble::MOUTH, shut),
     );
 }
 
 #[test]
 fn the_wobble_keeps_every_instruments_laws() {
     every_law("wobble", &solo(wobble(), wubs), 2 * RATE as usize);
-    let b = Bench::new(wobble(), 1, vec![wub(28.0, Mouth::Wub)])
+    let b = Bench::new(wobble(), 1, vec![Tone::at(28.0)])
         .at(64, Ev::On(1, 0, 1.0, 12_000))
         .at(12_064, Ev::Off(1))
         .at(90_000, Ev::On(2, 0, 1.0, 12_000))
@@ -916,7 +923,7 @@ fn the_wobble_keeps_every_instruments_laws() {
 #[test]
 fn a_wub_sounds_and_ends() {
     let song = solo(wobble(), |s, w| {
-        s.note(w, note(1, 0, 12_000, wub(28.0, Mouth::Open)));
+        s.note(w, wub(1, 0, 12_000, 28.0, Mouth::Open));
     });
     let out = play(&song, 2 * RATE as usize);
     assert!(rms(span(&out, 0, 12_000)) > 1e-3);
@@ -928,7 +935,7 @@ fn a_wub_sounds_and_ends() {
 #[test]
 fn a_wobble_note_struck_over_another_takes_it() {
     let hear = |stale: bool| {
-        let hits = vec![wub(28.0, Mouth::Wub), wub(33.0, Mouth::Open)];
+        let hits = vec![Tone::at(28.0), Tone::at(33.0)];
         let mut b = Bench::new(wobble(), 2, hits)
             .at(0, Ev::On(1, 0, 1.0, 24_000))
             .at(12_000, Ev::On(2, 1, 1.0, 24_000))
@@ -945,8 +952,8 @@ fn a_wobble_note_struck_over_another_takes_it() {
     assert_same(&hear(true).out, &plain.out, "the old note's Off and values");
 }
 
-/// A mouth driven on its port is that mouth, past the note's own gesture:
-/// two notes of different gestures with the same mouth driven sound the same.
+/// A mouth driven on its port is that mouth: a note's own curve and the
+/// same curve bound sound the same, and its own is over what is bound.
 #[test]
 fn a_driven_mouth_is_the_mouth() {
     // (A note from frame 17 for 24 031 frames, off the quantum's grid; its
@@ -955,9 +962,9 @@ fn a_driven_mouth_is_the_mouth() {
     let ramp = || Curve::new([(at(0), 0.1), (at(len), 0.9)]);
     let bound_ramp = || Curve::new([(at(from), 0.1), (at(from + len), 0.9)]);
     let hear =
-        |mouth: Mouth, own: Option<Curve<crate::song::Ratio>>, bound: Option<Curve<crate::song::Ratio>>| {
+        |own: Option<Curve<crate::song::Ratio>>, bound: Option<Curve<crate::song::Ratio>>| {
             let song = solo(wobble(), |s, w| {
-                let n = note(1, from, len, wub(28.0, mouth));
+                let n = note(1, from, len, Tone::at(28.0));
                 let n = match own {
                     Some(c) => n.curve(Wobble::MOUTH, c),
                     None => n,
@@ -972,26 +979,26 @@ fn a_driven_mouth_is_the_mouth() {
     // A shut note's mouth is what drives it, sample by sample: its own
     // curve, or the same curve bound for every note, alike.
     assert_same(
-        &hear(Mouth::Shut, Some(ramp()), None),
-        &hear(Mouth::Shut, None, Some(bound_ramp())),
+        &hear(Some(ramp()), None),
+        &hear(None, Some(bound_ramp())),
         "a note's own mouth and the same mouth bound",
     );
     // A note's own curve is over what is bound.
     assert_same(
-        &hear(Mouth::Shut, Some(ramp()), Some(Curve::constant(-1.0))),
-        &hear(Mouth::Shut, Some(ramp()), None),
+        &hear(Some(ramp()), Some(Curve::constant(-1.0))),
+        &hear(Some(ramp()), None),
         "a note's own mouth over the bound one",
     );
-    // Both ends with no note's own: -1 shuts an open note (as a shut one
-    // sounds), 1 opens a shut one.
+    // Both ends with no note's own: -1 holds it shut (as a shut one sounds),
+    // 1 opens it.
     assert_same(
-        &hear(Mouth::Open, None, Some(Curve::constant(-1.0))),
-        &hear(Mouth::Shut, None, None),
-        "an open note shut",
+        &hear(None, Some(Curve::constant(-1.0))),
+        &hear(None, None),
+        "a note held shut",
     );
     assert_differ(
-        &hear(Mouth::Shut, None, Some(Curve::constant(1.0))),
-        &hear(Mouth::Shut, None, None),
+        &hear(None, Some(Curve::constant(1.0))),
+        &hear(None, None),
         "a shut note opened",
     );
     // Let go, a note whose mouth is bound follows it through its release:
@@ -1006,7 +1013,7 @@ fn a_driven_mouth_is_the_mouth() {
                 Curve::new([(at(0), 0.2), (at(off), 0.5)])
             };
             s.bind(w, Wobble::MOUTH, ride);
-            s.note(w, note(1, from, off - from, wub(28.0, Mouth::Shut)));
+            s.note(w, wub(1, from, off - from, 28.0, Mouth::Shut));
         });
         play(&song, RATE as usize)
     };
@@ -1028,7 +1035,7 @@ fn a_driven_mouth_is_the_mouth() {
                 let ride = Curve::new([(at(0), 0.5), (at(off), 0.5), (at(off + 9_600), 1.0)]);
                 s.bind(w, Wobble::MOUTH, ride);
             }
-            let n = note(1, from, off - from, wub(28.0, Mouth::Shut));
+            let n = wub(1, from, off - from, 28.0, Mouth::Shut);
             s.note(w, n.curve(Wobble::MOUTH, Curve::constant(0.5)));
         });
         play(&song, RATE as usize)
@@ -1042,10 +1049,10 @@ fn a_driven_mouth_is_the_mouth() {
 
 #[test]
 fn the_wobbles_ports_are_neutral_at_rest_and_bounded() {
-    laws::reads_as_declared(&wobble(), &[wub(28.0, Mouth::Wub)], "wobble");
+    laws::reads_as_declared(&wobble(), &[Tone::at(28.0)], "wobble");
     let with = |ports: Option<[f32; 6]>| {
         let song = solo(wobble(), |s, w| {
-            let n = note(1, 0, 24_000, wub(28.0, Mouth::TwoWubs));
+            let n = note(1, 0, 24_000, Tone::at(28.0));
             let n = match ports {
                 Some([m, p, g, d, f, t]) => {
                     s.bind(w, Wobble::DRIVE, Curve::constant(d));
@@ -1257,38 +1264,48 @@ fn every_preset_plays_every_hit_finite_and_bounded() {
         assert!(peak(&out) > 1e-4, "{name}: silent");
         assert!(peak(&out) < LOUDEST, "{name}: {}", peak(&out));
     };
-    // (Every touch there is: a new one is a compile error here until
-    // listed.)
-    let every = |t: Touch| match t {
-        Touch::Picked
-        | Touch::Dead
-        | Touch::Harmonic
-        | Touch::Bend(_)
-        | Touch::Slide(_)
-        | Touch::Up
-        | Touch::Tremolo
-        | Touch::Finger
-        | Touch::Muted => t,
+    // (Every articulation there is: a new one is a compile error here until
+    // listed. A guitar plays all but three, and refuses those.)
+    let every = |a: Art| match a {
+        Art::Plain
+        | Art::Legato
+        | Art::Short
+        | Art::Accent
+        | Art::Tremolo
+        | Art::Up
+        | Art::Dead
+        | Art::Harmonic
+        | Art::Finger
+        | Art::Swell
+        | Art::Turn => a,
     };
-    let touches = [
-        Touch::Picked,
-        Touch::Dead,
-        Touch::Harmonic,
-        Touch::Bend(2),
-        Touch::Slide(-3),
-        Touch::Up,
-        Touch::Tremolo,
-        Touch::Finger,
-        Touch::Muted,
+    let arts = [
+        Art::Plain,
+        Art::Dead,
+        Art::Harmonic,
+        Art::Up,
+        Art::Tremolo,
+        Art::Finger,
+        Art::Short,
     ]
     .map(every);
     for p in guitar::PRESETS {
-        let song = solo(Guitar::with(p.patch), |s, g| {
-            for (i, t) in touches.iter().enumerate() {
+        let recipe = Guitar::with(p.patch);
+        for a in [Art::Accent, Art::Swell, Art::Turn].map(every) {
+            let t = Tone::at(45.0).art(a);
+            assert_eq!(recipe.plays(&t), Err(crate::song::Cannot::Art), "{}", p.name);
+        }
+        let song = solo(recipe, |s, g| {
+            for (i, a) in arts.iter().enumerate() {
                 let f = 8_000 * i as i64;
-                s.note(g, note(i as u32, f, 6_000, Pick::at(45.0).touch(*t)));
+                s.note(g, note(i as u32, f, 6_000, Tone::at(45.0).art(*a)));
             }
-            s.note(g, note(30, 42_000, 6_000, Pick::at(47.0).legato()));
+            // (A bend and a slide: its own pitch moved over the stroke.)
+            for (k, to) in [(7, 2.0), (8, -3.0)] {
+                let bend = Curve::new([(at(0), 0.0), (at(6_000), to)]);
+                s.note(g, note(k, 8_000 * i64::from(k), 6_000, Tone::at(45.0)).pitch(bend));
+            }
+            s.note(g, note(30, 42_000, 6_000, Tone::at(47.0).legato()));
         });
         check(p.name, song, RATE as usize);
     }
@@ -1306,7 +1323,7 @@ fn every_preset_plays_every_hit_finite_and_bounded() {
     for p in wobble::PRESETS {
         let song = solo(Wobble::new(*p), |s, w| {
             for (i, m) in mouths.iter().enumerate() {
-                s.note(w, note(i as u32, 12_000 * i as i64, 10_000, wub(29.0, *m)));
+                s.note(w, wub(i as u32, 12_000 * i as i64, 10_000, 29.0, *m));
             }
         });
         check(p.name, song, 3 * RATE as usize);
@@ -1430,9 +1447,9 @@ fn band(m: Made) -> Song {
             note(20 + i, 3_000 * i as i64, 100, Stroke::of(Drum::Hat)),
         );
     }
-    s.note(w, note(200, 0, 60_000, wub(28.0, Mouth::TwoWubs)));
+    s.note(w, wub(200, 0, 60_000, 28.0, Mouth::TwoWubs));
     for (i, f) in [0i64, 6_000, 12_000, 30_000, 36_000].iter().enumerate() {
-        s.note(g, note(300 + i as u32, *f, 2_500, Pick::at(40.0)));
+        s.note(g, note(300 + i as u32, *f, 2_500, Tone::at(40.0)));
     }
     s.note(p, note(400, 0, 60_000, swell(52.0)));
     s.build().unwrap()
@@ -1606,14 +1623,14 @@ fn onset(x: &[f32], hz: f32) -> usize {
 #[test]
 fn a_repicked_string_leaves_every_other_note_its_own() {
     for (preset, third) in [
-        (guitar::GUITAR, Pick::at(47.0)),
-        (guitar::LEAD, Pick::at(49.0).legato()),
+        (guitar::GUITAR, Tone::at(47.0)),
+        (guitar::LEAD, Tone::at(49.0).legato()),
     ] {
         let hear = |pool: usize| {
             Bench::new(
                 Guitar::with(preset.patch),
                 pool,
-                vec![Pick::at(40.0), Pick::at(47.0), third],
+                vec![Tone::at(40.0), Tone::at(47.0), third],
             )
             .at(0, Ev::On(1, 0, 1.0, 96_000))
             .at(4_000, Ev::On(2, 1, 1.0, 96_000))
@@ -1640,15 +1657,16 @@ fn a_repicked_string_leaves_every_other_note_its_own() {
 }
 
 /// A2. A bend struck as a note of its own at the pitch another note holds
-/// takes that string (the hand picks it again, then bends it): its `Off`
-/// reaches it, and the old note's `Off` after that is nothing.
+/// takes that string (the hand picks it again, then its own pitch bends it):
+/// its `Off` reaches it, and the old note's `Off` after that is nothing.
 #[test]
 fn a_same_pitch_bend_is_a_note_of_its_own() {
-    let hits = vec![Pick::at(40.0), Pick::at(40.0).touch(Touch::Bend(2))];
+    let hits = vec![Tone::at(40.0), Tone::at(40.0)];
     let hear = |off_new: bool, off_old: bool| {
         let mut b = Bench::new(Guitar::with(guitar::GUITAR.patch), 4, hits.clone())
             .at(0, Ev::On(1, 0, 1.0, 96_000))
             .at(12_000, Ev::On(2, 1, 1.0, 12_000));
+        b.notes.push((2, Guitar::PITCH.index(), 2.0, 12_032));
         if off_new {
             b = b.at(24_000, Ev::Off(2));
         }
@@ -1688,7 +1706,7 @@ fn a_downstroke_strums_low_to_high_whatever_the_order_written() {
         for (i, p) in pitches.iter().enumerate() {
             // (Ids from the highest: the engine strikes the lowest last.)
             let id = (pitches.len() - i) as u32;
-            s.note(g, note(id, 0, 48_000, Pick::at(*p)));
+            s.note(g, note(id, 0, 48_000, Tone::at(*p)));
         }
     });
     let out = play(&song, RATE as usize);
@@ -1703,7 +1721,7 @@ fn a_downstroke_strums_low_to_high_whatever_the_order_written() {
 fn forty_nine_guitar_notes_steal_nothing() {
     let song = solo(Guitar::with(guitar::GUITAR.patch), |s, g| {
         for k in 0..49 {
-            s.note(g, note(k + 1, 0, 24_000, Pick::at(30.0 + k as f32)));
+            s.note(g, note(k + 1, 0, 24_000, Tone::at(30.0 + k as f32)));
         }
     });
     assert_eq!(steals_of(&song, RATE as usize / 2), 0);
@@ -1718,8 +1736,8 @@ fn an_outsize_strum_neither_overflows_nor_wraps() {
     let mut wild = guitar::THALL;
     wild.patch.strum = f32::MAX;
     let song = solo(Guitar::with(wild.patch), |s, g| {
-        s.note(g, note(1, 0, 24_000, Pick::at(40.0)));
-        s.note(g, note(2, 0, 24_000, Pick::at(47.0)));
+        s.note(g, note(1, 0, 24_000, Tone::at(40.0)));
+        s.note(g, note(2, 0, 24_000, Tone::at(47.0)));
     });
     let out = play(&song, RATE as usize);
     assert!(out.iter().all(|v| v.is_finite()));
@@ -1738,8 +1756,8 @@ fn an_outsize_strum_neither_overflows_nor_wraps() {
 fn a_guitar_notes_pitch_is_its_own() {
     let hear = |bent: bool| {
         let song = solo(guitar(), |s, g| {
-            s.note(g, note(1, 0, 24_000, Pick::at(40.0)));
-            let n = note(2, 2_000, 24_000, Pick::at(47.0));
+            s.note(g, note(1, 0, 24_000, Tone::at(40.0)));
+            let n = note(2, 2_000, 24_000, Tone::at(47.0));
             let n = if bent {
                 n.curve(Guitar::PITCH, Curve::new([(at(0), 0.0), (at(4_000), 2.0)]))
             } else {
@@ -1766,7 +1784,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
     bare.name = "thall without a pickup";
     // Strung as it comes (its lowest string 28 Hz) and strung down to a
     // low B (MIDI 23): the node is dsp's guitar strung so.
-    let hear = |recipe: Guitar, pick: Pick| {
+    let hear = |recipe: Guitar, pick: Tone| {
         Bench::new(recipe, 4, vec![pick])
             .at(0, Ev::On(1, 0, 1.0, 9_000))
             .at(9_000, Ev::Off(1))
@@ -1778,9 +1796,9 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
             (Guitar::with(preset.patch), 28.0),
             (Guitar::with(preset.patch).tuned(23.0), dsp::hz(23.0)),
         ] {
-            let node = hear(recipe, Pick::at(40.0));
+            let node = hear(recipe, Tone::at(40.0));
             let mut direct = dsp::Guitar::for_node(RATE as f32, preset.patch, lowest, 0x5EED, 4);
-            direct.start(1, Touch::Picked, (dsp::hz(40.0), 1.0), 9_000, false, 0);
+            direct.start(1, dsp::Touch::Picked, (dsp::hz(40.0), 1.0), 9_000, false, 0);
             let mut out = Vec::new();
             for i in 0..RATE as usize / 2 {
                 if i == 9_000 {
@@ -1797,7 +1815,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
     }
     // The tuning is heard: a harmonic on MIDI 40 is touched two octaves under
     // on a guitar strung low enough for it, an octave under on one not.
-    let harmonic = Pick::at(40.0).touch(Touch::Harmonic);
+    let harmonic = Tone::at(40.0).art(Art::Harmonic);
     assert_differ(
         &hear(Guitar::with(guitar::CLEAN.patch).tuned(16.0), harmonic),
         &hear(Guitar::with(guitar::CLEAN.patch), harmonic),
@@ -1810,7 +1828,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         let mut s = SongBuilder::new(map());
         let g = s.add(recipe);
         s.output(g, 0, 0);
-        s.note(g, note(1, 0, 9_600, Pick::at(pitch)));
+        s.note(g, note(1, 0, 9_600, Tone::at(pitch)));
         s.build().is_err()
     };
     let mut octave = guitar::LEAD_GUITAR.patch;
@@ -1847,7 +1865,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
     let mut flat = guitar::GUITAR.patch;
     flat.touch = 0.0;
     let level = |velocity: f32| {
-        let out = Bench::new(Guitar::with(flat), 4, vec![Pick::at(52.0)])
+        let out = Bench::new(Guitar::with(flat), 4, vec![Tone::at(52.0)])
             .at(0, Ev::On(1, 0, velocity, 96_000))
             .hear(9_600, false)
             .out;
@@ -1859,10 +1877,10 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
     // Entered late (a seek into a held note), a note is the note at that
     // age: over the next 200 ms within 3 dB of the same note heard from its
     // start, on a lead and on thall, 0.6 s and 1 s in; and at the pitch its
-    // gesture has reached (a seek 10 ms into a lead's scoop, or halfway
-    // through a bend, starts where the note from its start is by then).
+    // gesture has reached (a seek 10 ms into a lead's scoop starts where the
+    // note from its start is by then).
     let left = |x: &[f32]| x.chunks(2).map(|f| f[0]).collect::<Vec<f32>>();
-    let from = |recipe: Guitar, pick: Pick, late: u64, len: usize| {
+    let from = |recipe: Guitar, pick: Tone, late: u64, len: usize| {
         let at = |ev| {
             Bench::new(recipe, 4, vec![pick])
                 .at(0, ev)
@@ -1879,7 +1897,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
     };
     for preset in [&guitar::LEAD_GUITAR, &guitar::THALL] {
         for late in [28_800, 48_000] {
-            let (whole, entered) = from(Guitar::with(preset.patch), Pick::at(52.0), late, 9_600);
+            let (whole, entered) = from(Guitar::with(preset.patch), Tone::at(52.0), late, 9_600);
             let db = 20.0 * (rms(&entered) / rms(&whole)).log10();
             assert!(
                 db.abs() < 3.0,
@@ -1888,7 +1906,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
             );
         }
     }
-    let at_pitch = |pick: Pick, late: u64| {
+    let at_pitch = |pick: Tone, late: u64| {
         let (whole, entered) = from(Guitar::with(guitar::LEAD_GUITAR.patch), pick, late, 1_200);
         let (a, b) = (
             laws::pitch_between(&whole, 300.0, 2_000.0),
@@ -1896,14 +1914,8 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
         );
         (12.0 * (b / a).log2()).abs()
     };
-    let scoop = at_pitch(Pick::at(76.0), 480);
-    let bend = at_pitch(Pick::at(76.0).touch(Touch::Bend(4)), 48_000);
-    // (Within a tenth of a semitone: a bend entered at its start pitch and
-    // put right at the next retune, 32 frames on, reads a quarter off.)
-    assert!(
-        scoop < 0.1 && bend < 0.1,
-        "a seek into a scoop {scoop}, a bend {bend} semitones off"
-    );
+    let scoop = at_pitch(Tone::at(76.0), 480);
+    assert!(scoop < 0.1, "a seek into a scoop {scoop} semitones off");
     // Raw, as a generator meets it (through its rig, no desk), every row
     // struck hard sits between -14 and -4 LUFS, on every note of its
     // register: no row needs 25 dB more than another to be heard beside it.
@@ -1916,7 +1928,7 @@ fn a_guitar_node_plays_its_presets_patch_as_written() {
                 let mut s = SongBuilder::new(map());
                 let (g, sound) = guitar::rigged(&mut s, Guitar::with(preset.patch));
                 s.output_pair(sound, [0, 1]);
-                s.note(g, note(1, 0, 38_400, Pick::at(pitch)).velocity(velocity));
+                s.note(g, note(1, 0, 38_400, Tone::at(pitch)).velocity(velocity));
                 let song = s.build().unwrap();
                 dsp::measure::loudness(&play(&song, RATE as usize), RATE as f32)
             };
@@ -1948,7 +1960,9 @@ fn a_one_frame_wub_sounds() {
         let song = solo(wobble(), |s, w| {
             s.note(
                 w,
-                Note::new(Beat::ZERO, len, wub(28.0, Mouth::Open)).id(NoteId(1)),
+                Note::new(Beat::ZERO, len, Tone::at(28.0))
+                    .mouth(wobble::gesture(Mouth::Open, len, 1.0))
+                    .id(NoteId(1)),
             );
         });
         peak(span(&play(&song, RATE as usize), 0, 960))
@@ -1961,7 +1975,7 @@ fn a_one_frame_wub_sounds() {
 /// span (a continuation the engine moved), it sounds until its `Off`.
 #[test]
 fn a_wub_held_past_its_span_sounds_until_its_off() {
-    let out = Bench::new(wobble(), 1, vec![wub(28.0, Mouth::Open)])
+    let out = Bench::new(wobble(), 1, vec![Tone::at(28.0)])
         .at(0, Ev::On(1, 0, 1.0, 12_000))
         .at(36_000, Ev::Off(1))
         .hear(RATE as usize, false)
@@ -1977,9 +1991,9 @@ fn a_wub_held_past_its_span_sounds_until_its_off() {
 /// plays it, not played at another pitch.
 #[test]
 fn a_wub_the_bass_cannot_play_is_refused() {
-    assert!(!<Wobble as Kind>::playable(&wub(12.0, Mouth::Open)));
-    assert!(!<Wobble as Kind>::playable(&wub(100.0, Mouth::Open)));
-    assert!(<Wobble as Kind>::playable(&wub(28.0, Mouth::Open)));
+    assert!(!<Wobble as Kind>::playable(&Tone::at(12.0)));
+    assert!(!<Wobble as Kind>::playable(&Tone::at(100.0)));
+    assert!(<Wobble as Kind>::playable(&Tone::at(28.0)));
 }
 
 /// B2. A mouth driven from where it takes over from a note's own gesture
@@ -1992,7 +2006,7 @@ fn a_wub_the_bass_cannot_play_is_refused() {
 fn a_driven_mouth_comes_in_without_a_click() {
     let change = 24_000i64;
     let song = solo(Wobble::new(wobble::GROWL), |s, w| {
-        let n = note(1, 0, 48_000, wub(33.0, Mouth::Shut));
+        let n = wub(1, 0, 48_000, 33.0, Mouth::Shut);
         let step = Curve::new([(at(0), 1.0), (at(change - 1), 1.0), (at(change), 0.0)]);
         s.note(w, n.curve(Wobble::MOUTH, step));
     });
@@ -2019,7 +2033,7 @@ fn a_driven_mouth_comes_in_without_a_click() {
             Wobble::MOUTH,
             Curve::new([(at(0), -1.0), (at(2 * change), 1.0)]),
         );
-        s.note(w, note(1, 0, 48_000, wub(33.0, Mouth::Open)));
+        s.note(w, note(1, 0, 48_000, Tone::at(33.0)));
     });
     clicks(&ramp, "a bound mouth through zero");
 }
@@ -2031,7 +2045,7 @@ fn a_driven_mouth_comes_in_without_a_click() {
 fn a_wubs_pitch_and_gain_are_its_own() {
     let hear = |pitch: f32, gain: f32| {
         let song = solo(wobble(), |s, w| {
-            let n = note(1, 0, 48_000, wub(28.0, Mouth::Open));
+            let n = wub(1, 0, 48_000, 28.0, Mouth::Open);
             s.note(
                 w,
                 n.curve(Wobble::PITCH, Curve::constant(pitch))
@@ -2345,7 +2359,7 @@ fn every_kit_port_moves_its_own_group_and_only_it() {
 fn a_source_of_one_value_stays_in_a_dry_song() {
     let with = |src: Source<crate::song::Db>| {
         let song = solo(wobble(), |s, w| {
-            s.note(w, note(1, 0, 24_000, wub(28.0, Mouth::Open)));
+            s.note(w, wub(1, 0, 24_000, 28.0, Mouth::Open));
             s.bind(w, Wobble::DRIVE, src);
         });
         play(&song.dry().unwrap(), RATE as usize / 2)
@@ -2383,7 +2397,7 @@ fn a_legato_handoff_takes_every_string_of_the_note() {
         let mut b = Bench::new(
             octave_lead(),
             4,
-            vec![Pick::at(45.0), Pick::at(49.0).legato()],
+            vec![Tone::at(45.0), Tone::at(49.0).legato()],
         )
         .at(0, Ev::On(1, 0, 1.0, 96_000))
         .at(12_000, Ev::On(2, 1, 1.0, 96_000));
@@ -2402,25 +2416,25 @@ fn a_legato_handoff_takes_every_string_of_the_note() {
 /// steals nothing.
 #[test]
 fn a_released_string_is_no_ones() {
-    let hear = |second: Pick, pool: usize| {
+    let hear = |second: Tone, pool: usize| {
         Bench::new(
             Guitar::with(guitar::LEAD.patch),
             pool,
-            vec![Pick::at(45.0), second],
+            vec![Tone::at(45.0), second],
         )
         .at(0, Ev::On(1, 0, 1.0, 96_000))
         .at(12_000, Ev::Off(1))
         .at(12_000, Ev::On(2, 1, 1.0, 96_000))
         .hear(RATE as usize, false)
     };
-    let (slid, picked) = (hear(Pick::at(52.0).legato(), 4), hear(Pick::at(52.0), 4));
+    let (slid, picked) = (hear(Tone::at(52.0).legato(), 4), hear(Tone::at(52.0), 4));
     assert_same(
         &slid.out,
         &picked.out,
         "a legato note after an Off on its frame",
     );
     assert_eq!(
-        hear(Pick::at(52.0), 1).steals,
+        hear(Tone::at(52.0), 1).steals,
         0,
         "the released string was stolen"
     );
@@ -2508,7 +2522,9 @@ fn a_wub_continued_across_a_tempo_edit_sounds_to_its_new_end() {
         s.output(w, 1, 1);
         s.note(
             w,
-            Note::new(Beat::ZERO, Beat::whole(2), wub(28.0, Mouth::Open)).id(NoteId(1)),
+            Note::new(Beat::ZERO, Beat::whole(2), Tone::at(28.0))
+                .mouth(wobble::gesture(Mouth::Open, Beat::whole(2), 1.0))
+                .id(NoteId(1)),
         );
         s.build().unwrap()
     };
@@ -2603,10 +2619,7 @@ fn a_mono_take_over_comes_in_without_a_step() {
                         1,
                         0,
                         over,
-                        Tone {
-                            pitch: low,
-                            legato: false,
-                        },
+                        Tone::at(low),
                     ),
                 );
                 s.note(
@@ -2615,10 +2628,7 @@ fn a_mono_take_over_comes_in_without_a_step() {
                         2,
                         over,
                         96_000,
-                        Tone {
-                            pitch: low + 3.0,
-                            legato: false,
-                        },
+                        Tone::at(low + 3.0),
                     ),
                 );
             });

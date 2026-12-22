@@ -70,6 +70,8 @@ pub enum Role {
     Pan,
     /// Its colour: brightness, a mouth's opening, a filter's cutoff.
     Timbre,
+    /// A mouth: how far it opens, the vowel it is shaped to.
+    Mouth,
     /// How hard it is pushed into a nonlinearity (an amp, a drive, a fold).
     Drive,
     /// How a sound starts (attack, a pick's or a bow's force).
@@ -100,6 +102,14 @@ pub struct PortSpec {
     pub default: f32,
     pub dry_default: f32,
     pub roles: &'static [Role],
+}
+
+/// The first per-note port of `ports` with `role`, in `unit`: where a curve
+/// asked by its role lands ([`Note::by_role`](crate::song::Note::by_role)).
+pub fn by_role(ports: &[PortSpec], role: Role, unit: &str) -> Option<u16> {
+    let i = (ports.iter())
+        .position(|p| p.scope == Scope::Note && p.unit == unit && p.roles.contains(&role))?;
+    u16::try_from(i).ok()
 }
 
 /// One modulation output: a per-sample signal the node writes, in a declared

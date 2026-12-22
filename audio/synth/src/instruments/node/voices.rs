@@ -40,8 +40,8 @@
 
 use super::Outs;
 use crate::song::{
-    Activity, Event, Kind, Node, Occurrence, Port, PortSpec, Prepare, Q, Ratio, Role, Run, Scope,
-    Value, What,
+    Activity, Curve, Db, Event, Kind, Node, NodeId, NodeRef, Note, Occurrence, Port, PortSpec,
+    Prepare, Q, Ratio, Role, Run, Scope, Semitones, SongBuilder, Takes, Value, What, by_role,
 };
 use std::fmt::Debug;
 
@@ -62,16 +62,10 @@ struct Own {
 
 impl Own {
     fn of(ports: &[PortSpec]) -> Own {
-        let find = |role: Role, unit: &str| {
-            let i = ports.iter().position(|p| {
-                p.scope == Scope::Note && p.unit == unit && p.roles.contains(&role)
-            })?;
-            u16::try_from(i).ok()
-        };
         Own {
-            pitch: find(Role::Pitch, "Semitones"),
-            gain: find(Role::Gain, "Db"),
-            timbre: find(Role::Timbre, "Ratio"),
+            pitch: by_role(ports, Role::Pitch, "Semitones"),
+            gain: by_role(ports, Role::Gain, "Db"),
+            timbre: by_role(ports, Role::Timbre, "Ratio"),
         }
     }
 
@@ -182,8 +176,8 @@ pub trait Family: Kind<Hit: Copy> + Clone + Debug + PartialEq {
     fn player(&self, rate: f32, index: usize) -> Self::Player;
 
     /// Whether `hit` is played legato: taking over the sounding note.
-    fn legato(&self, _hit: &<Self::Player as Player>::Hit) -> bool {
-        false
+    fn legato(&self, hit: &<Self::Player as Player>::Hit) -> bool {
+        is_legato(hit)
     }
 
     /// The string (bar, course, note area) `hit` sounds on, where the
@@ -673,13 +667,45 @@ impl<F: Family> Node for Voices<F> {
     }
 }
 
-/// What a plain pitched family is asked to play: a pitch (MIDI, fractional
-/// for microtones), legato or not (taking over the sounding note where the
-/// family slides).
+/// What a pitched instrument is asked to play: a pitch (MIDI, fractional
+/// for microtones) and how it is played. What moves over the note (a bend,
+/// a swell of its level, its colour, its mouth) is a curve on it
+/// ([`Note::pitch`], [`Note::gain`], [`Note::timbre`], [`Note::mouth`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tone {
     pub pitch: f32,
-    pub legato: bool,
+    pub art: Art,
+}
+
+/// How a note is played: one way at a time, so none contradicts another (a
+/// note cannot be both legato and muted). What each is is the instrument's
+/// own; one it does nothing with is refused when the song is built
+/// ([`crate::song::Cannot::Art`]), never silently played plain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Art {
+    /// Struck, picked, bowed or sung afresh.
+    #[default]
+    Plain,
+    /// Taking over the note that sounds: glided, slurred, hammered on.
+    Legato,
+    /// Cut short however long it is written: palm-muted, a sung "ha".
+    Short,
+    /// Bitten harder at its start.
+    Accent,
+    /// A stroke of tremolo picking.
+    Tremolo,
+    /// An upstroke.
+    Up,
+    /// A dead stroke: the pick and a thud, no note to speak of.
+    Dead,
+    /// A harmonic, touched on the string.
+    Harmonic,
+    /// Plucked with a fingertip.
+    Finger,
+    /// Begun softly and sung harder as it goes.
+    Swell,
+    /// Begun on one vowel, turned to another halfway.
+    Turn,
 }
 
 impl Tone {
@@ -687,16 +713,79 @@ impl Tone {
     pub const fn at(pitch: f32) -> Tone {
         Tone {
             pitch,
-            legato: false,
+            art: Art::Plain,
         }
     }
 
     /// The same pitch, played legato.
     pub const fn legato(self) -> Tone {
-        Tone {
-            legato: true,
-            ..self
+        self.art(Art::Legato)
+    }
+
+    /// The same pitch, played as `art` says.
+    pub const fn art(self, art: Art) -> Tone {
+        Tone { art, ..self }
+    }
+
+}
+
+/// Whether `hit` is legato: a [`Tone`] says so itself, and a hit of any other
+/// type is not (a family whose own hit is says so: [`Family::legato`]).
+pub(crate) fn is_legato(hit: &dyn std::any::Any) -> bool {
+    hit.downcast_ref::<Tone>().is_some_and(|t| t.art == Art::Legato)
+}
+
+/// The four curves every pitched instrument may move over a note, asked by
+/// role whatever its kind calls them: refused when the song is built where
+/// it has no such port ([`crate::song::BuildError::NoRole`]).
+impl<K: Takes<Hit = Tone>> Note<K> {
+    /// Semitones from the note's pitch: a bend, a glide, a slide.
+    pub fn pitch(self, curve: Curve<Semitones>) -> Note<K> {
+        self.by_role(Role::Pitch, curve)
+    }
+
+    /// Its level (dB).
+    pub fn gain(self, curve: Curve<Db>) -> Note<K> {
+        self.by_role(Role::Gain, curve)
+    }
+
+    /// Its colour: -1 dark .. 1 bright, what the instrument makes of it.
+    pub fn timbre(self, curve: Curve<Ratio>) -> Note<K> {
+        self.by_role(Role::Timbre, curve)
+    }
+
+    /// Its mouth: how far a wobble opens, the vowel a choir is shaped to.
+    pub fn mouth(self, curve: Curve<Ratio>) -> Note<K> {
+        self.by_role(Role::Mouth, curve)
+    }
+}
+
+/// A node whose hit is a [`Tone`], its kind left behind: a mixed list of
+/// instruments is played through these with no match on what each is
+/// ([`SongBuilder::tone`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Toned {
+    id: NodeId,
+    note: fn(&mut SongBuilder, NodeId, Note<Toned>),
+}
+
+impl Takes for Toned {
+    type Hit = Tone;
+}
+
+impl<K: Kind<Hit = Tone>> From<NodeRef<K>> for Toned {
+    fn from(node: NodeRef<K>) -> Toned {
+        Toned {
+            id: node.id(),
+            note: |s, id, note| s.note(NodeRef::<K>::new(id), note.retyped()),
         }
+    }
+}
+
+impl SongBuilder {
+    /// A note for a node whose hit is a [`Tone`], whatever its kind.
+    pub fn tone(&mut self, node: Toned, note: Note<Toned>) {
+        (node.note)(self, node.id, note)
     }
 }
 

@@ -14,7 +14,7 @@ use dsp::MasterSettings;
 use synth::fx::desk::{Desk, Space, Track};
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::{
-    Bars, Bow, Pad, Riser, Strings, Struck, Sweep, Swell, Way, Wobble, Wub, bowed, pad, riser,
+    Bars, Bow, Pad, Riser, Strings, Struck, Sweep, Swell, Tone, Way, Wobble, bowed, pad, riser,
     struck, wobble,
 };
 use synth::instruments::storm::Group;
@@ -91,13 +91,10 @@ fn song() -> Result<Song, Refused> {
         {
             hits(&mut s, k, b);
             for at in (0..GRID).filter(|at| at % 4 != 1) {
-                let wub = Wub {
-                    pitch: root,
-                    mouth: dsp::wobble::Mouth::Open,
-                };
+                let open = wobble::gesture(dsp::wobble::Mouth::Open, sixteenths(1), 0.8);
                 s.note(
                     bass,
-                    Note::new(pos(b, at), sixteenths(1), wub).velocity(0.8),
+                    Note::new(pos(b, at), sixteenths(1), Tone::at(root)).velocity(0.8).mouth(open),
                 );
             }
             for p in chord {

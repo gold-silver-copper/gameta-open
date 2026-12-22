@@ -23,7 +23,8 @@ use crate::etudes::{
 };
 use synth::fx::desk::{Bus, Desk, DriveBus, Space, Track};
 use synth::fx::{Gate, Utility};
-use synth::instruments::node::guitar::{self, Guitar, Pick};
+use synth::instruments::node::guitar::{self, Guitar};
+use synth::instruments::node::Tone;
 use synth::instruments::node::kit::{self, Drum, Kit, Stroke};
 use synth::instruments::node::pad::{self, Pad, Swell};
 use synth::instruments::storm::Group;
@@ -393,11 +394,11 @@ fn write_riff(
         for g in takes {
             match h.is {
                 Riff::Chug(pitch) => {
-                    s.note(g, Note::new(at, short, Pick::at(pitch)).velocity(0.92))
+                    s.note(g, Note::new(at, short, Tone::at(pitch)).velocity(0.92))
                 }
                 Riff::Open | Riff::Dive(_) => {
                     for pitch in OPEN {
-                        let mut n = Note::new(at, len, Pick::at(pitch)).velocity(1.0);
+                        let mut n = Note::new(at, len, Tone::at(pitch)).velocity(1.0);
                         if let Riff::Dive(by) = h.is {
                             n = n.curve(Guitar::PITCH, dive(by));
                         }
@@ -407,10 +408,10 @@ fn write_riff(
             }
         }
         let low = match h.is {
-            Riff::Chug(pitch) => Note::new(at, short, Pick::at(pitch)).velocity(0.9),
-            Riff::Open => Note::new(at, len, Pick::at(ROOT)).velocity(0.95),
+            Riff::Chug(pitch) => Note::new(at, short, Tone::at(pitch)).velocity(0.9),
+            Riff::Open => Note::new(at, len, Tone::at(ROOT)).velocity(0.95),
             Riff::Dive(by) => {
-                let n = Note::new(at, len, Pick::at(ROOT)).velocity(0.95);
+                let n = Note::new(at, len, Tone::at(ROOT)).velocity(0.95);
                 n.curve(Guitar::PITCH, dive(by))
             }
         };
@@ -451,7 +452,7 @@ fn write_kit(
 fn write_sung(s: &mut SongBuilder, g: NodeRef<Guitar>, notes: &[Sung], velocity: f32) {
     for n in notes {
         let len = sixteenths(n.len);
-        let mut note = Note::new(pos(n.bar, n.at), len, Pick::at(n.pitch)).velocity(velocity);
+        let mut note = Note::new(pos(n.bar, n.at), len, Tone::at(n.pitch)).velocity(velocity);
         let (by, from, to) = n.bend;
         if by != 0.0 {
             let bend = Curve::new([(sixteenths(from), 0.0), (sixteenths(to), by)]);

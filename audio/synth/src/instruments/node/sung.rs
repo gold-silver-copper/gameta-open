@@ -3,9 +3,9 @@
 //! (each with vocal folds and a vocal tract) that divide across chord tones
 //! and voice-lead smoothly across legato lines.
 //!
-//! **Hit:** a [`Sung`]: a pitch and how it is sung ([`Sing`]: a note, a
-//! legato, staccato, a swell, a turn, or on a vowel of its own: aah, ooh,
-//! eeh, oh).
+//! **Hit:** a [`Tone`]: a pitch and how it is sung (a note, a legato,
+//! staccato, a swell, a turn: [`Art`]; anything else is refused). A vowel
+//! of its own is a curve on its `VOWEL` ([`crate::song::Note::mouth`]).
 //!
 //! **Ownership:** each note occurrence owns the singers assigned to it.
 //! Simultaneous chord tones share the choir's fixed headcount; a legato
@@ -22,7 +22,7 @@
 //!
 //! **Outputs:** one stereo pair (the choir in the middle).
 
-use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
+use super::voices::{Art, SETTLE_FRAMES, SETTLE_LEVEL, Tone};
 use super::{Listed, Outs, gain};
 use crate::instruments::{Family as Group, Kind as Role};
 use dsp::sung::Part;
@@ -53,24 +53,16 @@ impl ChoirPreset {
     }
 }
 
-/// A note of a choir: a pitch (MIDI) and how it is sung.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Sung {
-    pub pitch: f32,
-    pub sing: Sing,
-}
-
-impl Sung {
-    pub const fn at(pitch: f32) -> Sung {
-        Sung {
-            pitch,
-            sing: Sing::Note,
-        }
-    }
-
-    pub const fn sing(self, sing: Sing) -> Sung {
-        Sung { sing, ..self }
-    }
+/// How a choir sings a note's articulation (none: it does nothing with it).
+fn sing(art: Art) -> Option<Sing> {
+    Some(match art {
+        Art::Plain => Sing::Note,
+        Art::Legato => Sing::Legato,
+        Art::Short => Sing::Staccato,
+        Art::Swell => Sing::Swell,
+        Art::Turn => Sing::Turn,
+        _ => return None,
+    })
 }
 
 /// A choir node: a row, its singers' own wanderings from `seed`.
@@ -101,13 +93,13 @@ impl Choirs {
 const HELD: u64 = u64::MAX / 4;
 
 crate::song::kind!(Choirs {
-    hit: Sung,
+    hit: Tone,
     ports: {
         PITCH: Semitones = Held(-12.0, 12.0, 0.0) [Pitch],
         GAIN: Db = Held(-60.0, 12.0, 0.0) [Gain],
         TIMBRE: Ratio = Held(-1.0, 1.0, 0.0) [Timbre],
         VIBRATO: Ratio = Held(0.0, 4.0, 1.0) [Vibrato],
-        VOWEL: Ratio = Held(-1.0, 3.0, -1.0) [Timbre],
+        VOWEL: Ratio = Held(-1.0, 3.0, -1.0) [Mouth, Timbre],
     },
     shape: |_| Shape {
         audio_out: 2,
@@ -122,21 +114,18 @@ crate::song::kind!(Choirs {
         let (lo, hi) = c.preset.choir.range();
         (lo..=hi).contains(&s.pitch)
     },
+    arts: |_, s| sing(s.art).is_some(),
 });
 
 impl Listed for Choirs {
-    fn hits(&self, pitch: f32) -> Vec<(&'static str, Sung)> {
-        let n = Sung::at(pitch);
+    fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {
+        let n = Tone::at(pitch);
         vec![
             ("note", n),
-            ("legato", n.sing(Sing::Legato)),
-            ("staccato", n.sing(Sing::Staccato)),
-            ("swell", n.sing(Sing::Swell)),
-            ("turn", n.sing(Sing::Turn)),
-            ("aah", n.sing(Sing::On(Vowel::Aah))),
-            ("ooh", n.sing(Sing::On(Vowel::Ooh))),
-            ("eeh", n.sing(Sing::On(Vowel::Eeh))),
-            ("oh", n.sing(Sing::On(Vowel::Oh))),
+            ("legato", n.legato()),
+            ("staccato", n.art(Art::Short)),
+            ("swell", n.art(Art::Swell)),
+            ("turn", n.art(Art::Turn)),
         ]
     }
 
@@ -146,10 +135,6 @@ impl Listed for Choirs {
 
     fn mono(&self) -> bool {
         false
-    }
-
-    fn legato(&self, hit: &Sung) -> bool {
-        hit.sing == Sing::Legato
     }
 
     fn shape_name(&self) -> &'static str {
@@ -212,13 +197,16 @@ impl Node for ChoirsNode {
                         elapsed,
                         ..
                     } => {
-                        let Some(s) = cx.hit::<Sung>(hit) else {
+                        let Some(s) = cx.hit::<Tone>(hit) else {
+                            continue;
+                        };
+                        let Some(sing) = sing(s.art) else {
                             continue;
                         };
                         self.settled = false;
                         let (pitch, level, timbre, vibrato, vowel) = shade(cx, e.occ, i);
                         self.singers.play_owned(
-                            s.sing,
+                            sing,
                             dsp::hz(s.pitch),
                             velocity,
                             (HELD, span, elapsed),

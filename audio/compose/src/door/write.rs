@@ -19,7 +19,7 @@ use crate::door::{CHAIRS, chair};
 use synth::fx::desk::{Space, Track};
 use synth::instruments::Kind as RoleKind;
 use synth::instruments::node::{
-    Band as Keys, Bow, Guitar, Key, ModelKit, Pick, Piece, PipePads, PipePedal, Strings, Tone,
+    Band as Keys, Bow, Guitar, Key, ModelKit, Piece, PipePads, PipePedal, Strings, Tone,
     band, bowed, levels, pad,
 };
 use crate::pattern::breakcore::{BcGroup, BcSettings};
@@ -27,7 +27,7 @@ use crate::pattern::draw::{Group, Takes};
 use crate::pattern::form::{Line, Placed};
 use crate::pattern::lower::{Tapes, lower_seen};
 use crate::pattern::score::{
-    Desk, Fretted, Guitars, Harmonized, Out, Pads, Part, Pitch, Score, Sounding, Strip, Swelled,
+    Desk, Guitars, Harmonized, Out, Pads, Part, Pitch, Score, Sounding, Strip, Swelled,
     Vel, Voiced,
 };
 use crate::pattern::time::{Q, Refused};
@@ -742,13 +742,13 @@ fn finish<G: Group>(
         };
         match p {
             Part::Guitars(g) => {
-                (g.notes.iter()).for_each(|n| say(n.at, Some(n.v.pitch.get()), n.v.vel.get()))
+                (g.notes.iter()).for_each(|n| say(n.at, Some(n.v.hit.pitch as i32), n.v.vel.get()))
             }
             Part::Pads(p) => {
                 (p.notes.iter()).for_each(|n| say(n.at, Some(n.v.pitch.get()), n.v.vel.get()))
             }
             Part::Wobble(w) => {
-                (w.notes.iter()).for_each(|n| say(n.at, Some(n.v.pitch.get()), n.v.vel.get()))
+                (w.notes.iter()).for_each(|n| say(n.at, Some(n.v.hit.pitch as i32), n.v.vel.get()))
             }
             Part::Kit(k) => k.notes.iter().for_each(|n| say(n.at, None, n.v.vel.get())),
             Part::Voiced { voice, .. } => {
@@ -1136,7 +1136,7 @@ fn part(
             let Some(guitar) = Guitar::named("lead guitar") else {
                 return Ok(None);
             };
-            let pick = |n: &N| Some(Pick::at(n.pitch as f32));
+            let pick = |n: &N| Some(Tone::at(n.pitch as f32));
             voiced(score, at("lead guitar"), guitar, notes, pick)
         }
         Hand::Tremolo => {
@@ -1146,10 +1146,9 @@ fn part(
             let mut placed = Vec::with_capacity(notes.len());
             for n in notes {
                 let (at, len) = span(n);
-                let v = Fretted {
-                    pitch: Pitch::new(n.pitch)?,
+                let v = Sounding {
+                    hit: Tone::at(Pitch::new(n.pitch)?.get() as f32),
                     vel: vel(n)?,
-                    touch: dsp::Touch::Picked,
                     glide: None,
                 };
                 placed.push(Placed { at, len, v });

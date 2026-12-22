@@ -22,7 +22,7 @@
 //!
 //! **Outputs:** one stereo pair (the voices sound in the middle).
 
-use super::voices::{Family, Player, Tone, Voices};
+use super::voices::{Art, Family, Player, Tone, Voices};
 use crate::instruments::rack::acid::AcidVoice;
 use crate::instruments::rack::fm::{Fm, FmVoice};
 use crate::instruments::rack::patch::Acid;
@@ -168,6 +168,7 @@ macro_rules! synth_kind {
             },
             make: |s, prep| Voices::new(s, prep),
             playable: |t| t.pitch.is_finite() && (0.0..=127.0).contains(&t.pitch),
+            arts: |_, t| matches!(t.art, Art::Plain | Art::Legato),
         });
 
         impl Family for $kind {
@@ -182,10 +183,6 @@ macro_rules! synth_kind {
 
             fn player(&self, rate: f32, _index: usize) -> SynthPlayer {
                 SynthPlayer::new(rate, self.preset.sound.sound(), Layout::$layout)
-            }
-
-            fn legato(&self, hit: &Tone) -> bool {
-                hit.legato
             }
 
             fn hits(&self, pitch: f32) -> Vec<(&'static str, Tone)> {

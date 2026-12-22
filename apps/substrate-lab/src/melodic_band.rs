@@ -114,10 +114,7 @@ fn song() -> Result<Song, Refused> {
                 },
             );
             s.note(ep, n.velocity(0.6));
-            let t = Tone {
-                pitch: p - 12.0,
-                legato: false,
-            };
+            let t = Tone::at(p - 12.0);
             s.note(pad, Note::new(pos(b, 0), bar, t).velocity(0.6));
         }
         if (b - TAKE).is_multiple_of(2) {

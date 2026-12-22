@@ -4,7 +4,7 @@ pub use dsp::part::unit;
 use dsp::{Control, Driven, Dry, Frame, Io, Key, Onset, Part};
 use crate::song::{
     Activity, Kind, ModSpec, NoNotes, Node, Plain, PortSpec, Prepare, Q, Rate, Read, Run, Scope,
-    Shape, Value, What,
+    Shape, Takes, Value, What,
 };
 pub use crate::song::{Class, ModOut, Port};
 use std::marker::PhantomData;
@@ -312,8 +312,11 @@ impl<R: Effect> Default for Fx<R> {
     }
 }
 
-impl<R: Effect> Kind for Fx<R> {
+impl<R: Effect> Takes for Fx<R> {
     type Hit = NoNotes;
+}
+
+impl<R: Effect> Kind for Fx<R> {
     const PORTS: &'static [PortSpec] = Self::HELD.items.split_at(Self::HELD.len).0;
     const MODS: &'static [ModSpec] = match <R::Part as Part>::SIGNAL {
         Some(_) => Self::SIGNALS_HELD,
