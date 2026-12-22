@@ -3,14 +3,11 @@
 (op a-name () here
   (title (rust pressure bone null slow grey fault marrow blind heavy iron)
          (machine ceiling orbit gate weight mirror spine tide room swarm column)))
-; A chug in a length of its own, prime where it can be: it leans on the bar
-; somewhere new each time.
-(op a-chug () here
-  (pick "X.xX..x.X.x..X." "X..X.x.X..X.xx..x" "XX..x.X..X.xX....x." "X.x..X.x..X..x.X.xx..X." "X...x.X.x.X..xx" "X..x..X.x..X." "X.xx...X..x.X....X.xx.X.x...."))
 (op write () here
   (let way (progress slow open))
   (let bpm (pick (between 80 104) (between 112 132)))
-  (let chug (a-chug))
+  ; A riff in a length of its own, and the feet that go with it.
+  (let chug (own-riff))
   ; The drummer's hands: how easily they are roused, how soon rested.
   (let gain (pick 0.85 0.95 1.05 1.15 1.25))
   (let ease (pick 0.75 0.9 1.05 1.2 1.35))
@@ -19,14 +16,14 @@
     (phrase line ,(invent way))
     (phrase riff (pulse ,chug (low (low way))))
     (phrase deep (pulse ,chug (roots (low (low (low way))))))
-    (phrase stomp ,(a-stomp))
+    (phrase stomp (grid (kick ,(kicked chug 8)) ,@(some-hands)))
     (phrase groove ,(a-groove))
     (song ,(a-name)
       (bpm ,bpm)
       (key ,(pick 'd 'c 'eb 'b 'c# 'bb) ,(pick 'phrygian 'locrian 'minor 'hijaz))
       (seed ,(between 1 9999))
       (hall ,(pick 1.6 2.4 3.4) 1.2)
-      (press 3 0.3)
+      (press ,(pick 3 2.0 3.5) ,(pick 0.3 0.15 0.42))
       ,(a-world)
       (players
         (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -20 -12)))
@@ -34,7 +31,7 @@
         (bass bassgtr (level 7))
         (lead ,(hire 'lead-guitar 'violin 'viola 'picked-lead 'horn 'cello) (level 1) (room -7) (echo -14))
         (held ,(a-bed) (level -1) (room -6))
-        (keys ,(some-keys) (level 0) (pan 0.3) (room -7)))
+        (keys ,(some-keys) (level 0) (pan ,(pick 0.3 -0.3 0.5 -0.15)) (room -7)))
       ,@(unfold (pick 48 56 64) 4 8
         (0.36 drums (hand ,gain ,ease (loop stomp)) (hand ,gain ,ease (half-time (loop stomp))) (hand ,gain ,ease (loop groove)) (hand ,gain ,ease (loop (seq (take 3 stomp) (grid (kick ,(euclid 13 16 0)) (snare "--------X-------"))))))
         (0.44 guitars (loop riff) (loop (phase 7 16 0 (low (low way)))) (loop (seq (take 3 riff) (rest 4))) (loop (alive ,(pick 30 110) ,(between 1 900) (low (low way)))))

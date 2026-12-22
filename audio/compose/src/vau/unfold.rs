@@ -10,8 +10,9 @@
 //!   sections running have the same band, unless every line is wanted and
 //!   all of them play, when all of them stay; and how big a switch is is
 //!   how far the heat jumped.
-//! - What they play: each time a line comes back it is said another way,
-//!   its ways gone round by golden steps.
+//! - What they play: a line stays as it was, or is said another way, its
+//!   ways gone round by golden steps; and a peak may be the first of them
+//!   over again.
 
 use super::chance::{dice, drift, golden};
 use super::walk::{Turn, nearest};
@@ -141,6 +142,10 @@ pub fn unfold(
     let mut said = vec![0usize; voices.len()];
     // (Which way each was said last.)
     let mut was: Vec<Option<usize>> = vec![None; voices.len()];
+    // (Who played last, and how the first of the peaks was played.)
+    let mut before: Vec<bool> = Vec::new();
+    let mut refrain: Vec<Option<usize>> = vec![None; voices.len()];
+    let mut peaks = 0;
     let mut out = Vec::new();
     let last = heat.len().saturating_sub(1);
     for (k, (n, h)) in lengths.iter().zip(&heat).enumerate() {
@@ -166,18 +171,45 @@ pub fn unfold(
             h if *h < 0.32 => "still",
             _ => "quiet",
         };
+        // A peak is not everybody: often it is the drums, the low end and one
+        // or two more.
+        let own = |k: usize, what: u64| dice(seed, (k as u64) << 8 | what);
+        let mut plays = on.clone();
+        if role == "full" {
+            for more in 0..4 {
+                plays = scene(&on, voices, own(k, 1) + 0.29 * f64::from(more), own(k, 2));
+                if plays != before {
+                    break;
+                }
+            }
+        }
+        before.clone_from(&plays);
+        // (And now and then it is the first of them again, to the letter.)
+        let again = role == "full" && peaks > 0 && own(k, 3) < 0.35;
+        peaks += usize::from(role == "full");
         let mut lines = Vec::new();
         for (i, v) in voices.iter().enumerate() {
-            if !on.get(i).copied().unwrap_or(false) {
+            if !plays.get(i).copied().unwrap_or(false) {
                 continue;
             }
             let count = said.get(i).copied().unwrap_or(0);
             let ways = v.ways.len().max(1);
             let place = golden(count as f64 + turn * (i + 3) as f64);
             let mut way = (place * ways as f64) as usize % ways;
-            // (Never as it was said last time, if there is another way.)
-            if ways > 1 && was.get(i).copied().flatten() == Some(way) {
-                way = (way + 1) % ways;
+            // What goes well goes on; else it is said another way than last
+            // time, if there is one.
+            let last_way = was.get(i).copied().flatten();
+            let stays = own(k, 16 + i as u64) < 0.4;
+            match (last_way, refrain.get(i).copied().flatten()) {
+                (_, Some(first)) if again => way = first,
+                (Some(w), _) if stays => way = w,
+                (Some(w), _) if ways > 1 && w == way => way = (way + 1) % ways,
+                _ => {}
+            }
+            if role == "full"
+                && let Some(r) = refrain.get_mut(i)
+            {
+                r.get_or_insert(way);
             }
             if let Some(s) = said.get_mut(i) {
                 *s += 1;
@@ -207,23 +239,80 @@ pub fn unfold(
                 format!("({} {way})", v.name)
             });
         }
-        // The held breath: longer the further there is to fall into.
+        // What it does before a rise: everyone holds their breath, or only
+        // the drums do, or the low end; or nobody, and it runs straight in.
+        let names = |low: bool| -> String {
+            let of = voices.iter().enumerate().filter(|(i, v)| {
+                let theirs = if low {
+                    is_low(&v.name)
+                } else {
+                    is_drums(&v.name)
+                };
+                theirs && plays.get(*i).copied().unwrap_or(false)
+            });
+            of.map(|(_, v)| format!(" {}", v.name)).collect()
+        };
         if jump > 0.12 && k != last {
-            lines.push(format!("(breath {})", 1 + (jump * 5.0) as i64));
-        } else if role == "full" {
+            let (drums, low) = (names(false), names(true));
+            let beats = if jump > 0.4 { 4 } else { 2 };
+            match own(k, 4) {
+                d if d < 0.22 => lines.push(format!("(breath {})", 1 + (jump * 3.0) as i64)),
+                d if d < 0.5 && !drums.is_empty() => lines.push(format!("(out {beats}{drums})")),
+                d if d < 0.75 && !low.is_empty() => lines.push(format!("(out {beats}{low})")),
+                _ => {}
+            }
+        } else if role == "full" && own(k, 5) < 0.3 {
             // A hole in it, at the golden beat.
             let beat = (*n as f64 * 4.0 * golden(1.0 + (k as f64) * 2.0 + turn)).floor();
             let bar = 1.0 + beat / 4.0;
             if beat > 6.0 && beat < *n as f64 * 4.0 - 4.0 {
                 lines.push(format!(
                     "(at {bar} (silence {}))",
-                    1 + (k + (turn * 7.0) as usize) % 3
+                    1 + (k + (turn * 7.0) as usize) % 2
                 ));
             }
         }
         out.push(format!("(section {n} {role} {h:.2} {})", lines.join(" ")));
     }
     Ok(out)
+}
+
+fn is_drums(name: &str) -> bool {
+    matches!(
+        name,
+        "break" | "other" | "drums" | "drum" | "tape" | "kick" | "clap" | "hats"
+    )
+}
+
+fn is_low(name: &str) -> bool {
+    matches!(name, "sub" | "growl" | "wub" | "low808" | "bass")
+}
+
+/// Who of those there plays a peak: all of them; or the drums, the low end
+/// and one or two of the rest, `who` (0..1) of them.
+fn scene(on: &[bool], voices: &[Voice], size: f64, who: f64) -> Vec<bool> {
+    let rest: Vec<usize> = (voices.iter().enumerate())
+        .filter(|(i, v)| {
+            let there = on.get(*i).copied().unwrap_or(false);
+            there && !is_drums(&v.name) && !is_low(&v.name) && v.name != "wind"
+        })
+        .map(|(i, _)| i)
+        .collect();
+    let most = match size.fract() {
+        d if d < 0.3 => return on.to_vec(),
+        d if d < 0.68 => 2,
+        _ => 1,
+    };
+    if rest.len() < 3 {
+        return on.to_vec();
+    }
+    let from = (who * rest.len() as f64) as usize;
+    let keep: Vec<usize> = (0..most)
+        .filter_map(|k| rest.get((from + k) % rest.len()).copied())
+        .collect();
+    (on.iter().enumerate())
+        .map(|(i, x)| *x && (!rest.contains(&i) || keep.contains(&i)))
+        .collect()
 }
 
 /// The next corner of the cube: turn on or off until as many play as the

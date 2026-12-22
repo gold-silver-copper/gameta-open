@@ -27,6 +27,10 @@
     (snare ,(snares feel))
     (,(pick 'china 'ride 'open 'crash) ,(pick "X---x---X---x---" "--x---x---x---x-" "X-------x-------" "X-----x-----x---"))
     (,(pick 'tom3 'tom2) ,(pick "--------------x-" "----------x---x-|--------------xx" "-----x-----x----" "----------------|----------x-xx--"))))
+; The hands of a stomp, for feet that follow something else.
+(op some-hands () here
+  '(hands (snare ,(pick "--------X-------" "--------X-------" "--------X-------|--------X---x---" "----X-------X---"))
+    (,(pick 'china 'ride 'open 'crash) ,(pick "X---X---X---X---" "X-------X-------" "--X---X---X---X-" "X---x---X---x---"))))
 ; ---- Everyone else, one from each chair ----
 (op a-lead () here
   (hire 'cello 'viola 'violin 'lead-guitar 'clarinet 'horn 'picked-lead 'trombone 'epiano 'oboe 'double-bass 'trumpet))

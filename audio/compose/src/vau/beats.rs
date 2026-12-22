@@ -141,3 +141,44 @@ pub fn ticks(dice: &mut dyn FnMut() -> f64) -> String {
     }
     text(&[bar])
 }
+
+/// What a right hand does between two leans on the string.
+const CELLS: [&str; 8] = [
+    "X..", "X.x", "Xx.", "X.xx", "X...", "Xx..x", "X.x..", "XX..",
+];
+/// How long a riff is (sixteenths): never what divides its bars.
+const LONG: [usize; 8] = [11, 13, 15, 17, 19, 21, 23, 29];
+
+/// A riff in a length of its own: it leans on the bar somewhere new each
+/// time round.
+pub fn chug(dice: &mut dyn FnMut() -> f64) -> String {
+    let long = LONG.get((dice() * 8.0) as usize).copied().unwrap_or(17);
+    // (Two or three shapes of the hand, come back to: a riff, not a list.)
+    let kinds = 2 + usize::from(dice() < 0.5);
+    let hand: Vec<&str> = (0..kinds)
+        .filter_map(|_| CELLS.get((dice() * 8.0) as usize).copied())
+        .collect();
+    let mut out = String::new();
+    while out.len() < long {
+        let k = (dice() * hand.len() as f64) as usize;
+        out.push_str(hand.get(k).copied().unwrap_or("X.."));
+    }
+    out.truncate(long);
+    out
+}
+
+/// The feet under a riff, for as many bars: every lean, and what of the
+/// rest a foot would play, the same each time round.
+pub fn feet(riff: &str, bars: usize, dice: &mut dyn FnMut() -> f64) -> String {
+    let kept: Vec<char> = riff
+        .chars()
+        .map(|c| match c {
+            'X' => 'X',
+            'x' if dice() < 0.6 => 'x',
+            _ => '-',
+        })
+        .collect();
+    let all: Vec<char> = kept.iter().copied().cycle().take(16 * bars).collect();
+    let bars: Vec<String> = all.chunks(16).map(|b| b.iter().collect()).collect();
+    bars.join("|")
+}

@@ -4,7 +4,7 @@
   (title (drowned salt iron hollow black broken velvet burnt winter red glass low last)
          (signal cathedral teeth harbour mercy engine garden halo ribs letter orchard)))
 (op write () here
-  (let way (progress))
+  (let way (progress rich))
   (let bpm (pick (between 172 186) (between 150 166) (between 190 212) (between 164 178)))
   '(page
     (phrase way ,way)
@@ -18,7 +18,7 @@
       (swing ,(between 50 57))
       (seed ,(between 1 9999))
       (hall ,(pick 1.2 1.8 2.6 3.4) ,(pick 0.7 1 1.4))
-      (press 3 0.4)
+      (press ,(pick 3 2.0 3.5) ,(pick 0.4 0.2 0.56))
       ,(a-world)
       (players
         ,(a-drummer break bpm)
@@ -26,9 +26,9 @@
         (sub ,(pick 'long-808 'long-808 '808-bass) (level 5))
         (growl ,(hire 'reese-bass 'double-bass 'bassgtr 'deep-bass) (level 4) (cut 70) (room -20))
         (lead ,(a-lead) (level 3) (room ,(between -14 -7)) (echo ,(between -22 -14)))
-        (upper ,(another) (level 1) (pan 0.35) (room -9))
+        (upper ,(another) (level 1) (pan ,(pick 0.35 -0.35 0.55 -0.2)) (room -9))
         (held ,(a-bed) (level 2) (room -8))
-        (keys ,(some-keys) (level 1) (pan -0.3) (room -10))
+        (keys ,(some-keys) (level 1) (pan ,(pick -0.3 0.3 -0.55 0.15)) (room -10))
         (wind noise (level -6) (room -12)))
       ,@(unfold (pick 88 96 104) 4 8
         (0.28 break (mangle ,(pick 0.5 0.7) groove) (loop (ring ,(between 0 9) groove)) (loop (unravel ,(between 1 20) groove)) (mangle 0.6 (half-time groove)) (loop (ring ,(between 3 12) (double-time stomp))) (loop (seq (take 3 groove) (take 1 (double-time groove)))) (mangle ,(pick 0.3 0.9) (seq (take 2 groove) (take 2 stomp))) (loop (seq (take 2 groove) (take 2 (half-time stomp)))))
