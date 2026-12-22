@@ -118,8 +118,6 @@ impl Voice for PerformedCello {
             .map(|n| (n.at, n.len, n.v.vel.get()))
             .collect()
     }
-
-
 }
 
 impl Player for CelloPlayer {

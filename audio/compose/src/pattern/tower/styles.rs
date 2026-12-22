@@ -6,6 +6,7 @@ use super::catalog::{BAROQUE, BLACK_METAL, BREAKCORE, DUBSTEP, DUNGEON_SYNTH, TH
 use super::genre::{Counterpoint, Feel, FillStyle, GenreSpec, Idiom, Modulation, ProductionLens};
 use super::genre::{Palette, PartSpec, Pulse, Shape, Sound::*, VoiceSpec};
 use super::lens::{HybridMode, StyleLens};
+use crate::pattern::draw::Draw;
 use synth::instruments::node::Drum;
 use synth::instruments::{
     Kind, Played,
@@ -932,6 +933,16 @@ fn normalize_name(name: &str) -> String {
 }
 
 /// Finds the registry entry for a parent genre (accepting hyphenated or spaced names).
+impl GenreStyles {
+    /// Which style song `number` draws: any but those reached by name only.
+    pub fn drawn(&self, number: u64) -> Option<usize> {
+        let mut eligible = (self.styles.iter().enumerate()).filter(|(_, lens)| !lens.by_name);
+        let count = (eligible.clone().count() as u64).max(1);
+        let choice = Draw(number).stream("style") % count;
+        eligible.nth(choice as usize).map(|(index, _)| index)
+    }
+}
+
 pub fn genre_entry(name: &str) -> Option<&'static GenreStyles> {
     let want = normalize_name(name);
     REGISTRY.iter().find(|e| normalize_name(e.genre) == want)
@@ -957,11 +968,10 @@ pub fn resolve(
                 .iter()
                 .find(|l| l.name.eq_ignore_ascii_case(want))?;
             spec = spec.apply(lens);
-        } else if want == "auto" && !entry.styles.is_empty() {
-            let mut rng = seed::Rng::stream(seed, seed::from_text("style"), 0);
-            if let Some(lens) = rng.pick(entry.styles) {
-                spec = spec.apply(lens);
-            }
+        } else if want == "auto"
+            && let Some(lens) = entry.drawn(seed).and_then(|i| entry.styles.get(i))
+        {
+            spec = spec.apply(lens);
         }
     }
     if hybrid_mode != HybridMode::None

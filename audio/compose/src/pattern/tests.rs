@@ -1156,10 +1156,12 @@ fn numbered_players(genre: Genre, styles: &[&str]) {
     use std::collections::{HashMap, HashSet};
     let entry = genre_entry(genre.name()).unwrap();
     let mut heard = HashMap::new();
+    let mut drawn = HashSet::new();
     for number in 0..384 {
         let s = write(genre, number).unwrap();
         let index = genre.variation(number).unwrap();
         let style = entry.styles[index].name;
+        drawn.insert(style);
         assert!(s.drawn().iter().any(|(k, v)| *k == "style" && v == style));
         for (role, seat) in s.drawn() {
             heard
@@ -1174,6 +1176,9 @@ fn numbered_players(genre: Genre, styles: &[&str]) {
             .entry((style, "kit"))
             .or_default()
             .insert(k.preset.name.to_owned());
+    }
+    for lens in entry.styles {
+        assert_eq!(drawn.contains(lens.name), !lens.by_name, "{}", lens.name);
     }
     for &style in styles {
         let pal = entry
