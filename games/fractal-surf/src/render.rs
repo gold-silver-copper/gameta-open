@@ -47,6 +47,7 @@ fn world_shader_with(kit: Option<BiomeKit>, clip: Option<&str>) -> String {
     )
 }
 
+#[cfg(test)]
 fn world_shader(kit: Option<BiomeKit>) -> String {
     world_shader_with(kit, None)
 }

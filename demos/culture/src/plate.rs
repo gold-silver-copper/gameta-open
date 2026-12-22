@@ -176,12 +176,7 @@ impl<U: Pod> PlateScene<U> {
             }
         }
 
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some(spec.label),
-                entries: &layout_entries,
-            });
+        let layout = engine::gpu::post::layout(&gpu.device, spec.label, &layout_entries);
         let mut resources: Vec<wgpu::BindingResource<'_>> = vec![buf.as_entire_binding()];
         if let Some(b) = &extra_buf {
             resources.push(b.as_entire_binding());
@@ -192,11 +187,7 @@ impl<U: Pod> PlateScene<U> {
         if let Some(s) = &extra_sampler {
             resources.push(wgpu::BindingResource::Sampler(s));
         }
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some(spec.label),
-            layout: &layout,
-            entries: &gfx::entries(&resources),
-        });
+        let group = engine::gpu::post::bind(&gpu.device, spec.label, &layout, &resources);
 
         let pl = gpu.layout(spec.label, &[&layout]);
         let module = gpu.module(spec.label, &spec.shaders.wgsl(spec.module)?);

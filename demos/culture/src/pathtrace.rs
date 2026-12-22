@@ -6,7 +6,7 @@
 use bytemuck::{Pod, Zeroable};
 pub use engine::gfx::LogoU;
 use engine::gfx::{
-    Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, additive, entries,
+    Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, additive,
     uniform_entry,
 };
 use engine::shader::Shaders;
@@ -224,40 +224,26 @@ impl PathtraceGfx {
             dimension: Some(d2a),
             ..Default::default()
         });
-        let bake_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("bake"),
-                entries: &[
+        let bake_layout = engine::gpu::post::layout(&gpu.device, "bake", &[
                     engine::gfx::storage_entry(0, cs, true),
                     uniform_entry(1, cs, false, ranges_bytes.len() as u64),
                     storage_tex(2, wgpu::TextureFormat::R32Float, d2a),
-                ],
-            });
-        let bake_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("bake"),
-            layout: &bake_layout,
-            entries: &entries(&[
+                ]);
+        let bake_group = engine::gpu::post::bind(&gpu.device, "bake", &bake_layout, &[
                 seg_buf.as_entire_binding(),
                 range_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&glyph_view),
-            ]),
-        });
+            ]);
         let bake_pipe = compute(gpu, "bake", &bake_layout, &shaders.module(gpu, "bake"), "bake");
 
-        let trace_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("trace"),
-                entries: &[
+        let trace_layout = engine::gpu::post::layout(&gpu.device, "trace", &[
                     uniform_entry(0, cs, false, u_size),
                     unfilterable(1, cs, d2a),
                     unfilterable(2, cs, d2),
                     unfilterable(3, cs, d2),
                     storage_tex(4, wgpu::TextureFormat::Rgba32Float, d2),
                     storage_tex(5, wgpu::TextureFormat::R32Float, d2),
-                ],
-            });
+                ]);
         let trace_pipe = compute(
             gpu,
             "trace",
@@ -267,12 +253,7 @@ impl PathtraceGfx {
         );
         let ubuf = gpu.empty("trace u", wgpu::BufferUsages::UNIFORM, u_size);
 
-        let show_layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("show"),
-                entries: &[unfilterable(0, fs, d2), unfilterable(1, fs, d2)],
-            });
+        let show_layout = engine::gpu::post::layout(&gpu.device, "show", &[unfilterable(0, fs, d2), unfilterable(1, fs, d2)]);
         let sl = gpu.layout("show", &[&show_layout]);
         let show_mod = shaders.module(gpu, "show");
         let show_pipe = gpu.pipeline(PipeDesc::scene(
@@ -285,12 +266,7 @@ impl PathtraceGfx {
         ));
 
         let motes = motes_count.map(|count| {
-            let layout = gpu
-                .device
-                .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                    label: Some("motes"),
-                    entries: &[uniform_entry(0, vf, false, u_size), unfilterable(1, fs, d2)],
-                });
+            let layout = engine::gpu::post::layout(&gpu.device, "motes", &[uniform_entry(0, vf, false, u_size), unfilterable(1, fs, d2)]);
             let ml = gpu.layout("motes", &[&layout]);
             let mmod = shaders.module(gpu, "motes");
             let pipe = gpu.pipeline(PipeDesc {
@@ -353,39 +329,27 @@ impl PathtraceGfx {
         let (dv0, dv1) = (view(&d0), view(&d1));
 
         let mk_trace = |rc: &wgpu::TextureView, rd: &wgpu::TextureView, wc: &wgpu::TextureView, wd: &wgpu::TextureView| {
-            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("trace"),
-                layout: &self.trace_layout,
-                entries: &entries(&[
+            engine::gpu::post::bind(&gpu.device, "trace", &self.trace_layout, &[
                     self.ubuf.as_entire_binding(),
                     wgpu::BindingResource::TextureView(&self.glyph_view),
                     wgpu::BindingResource::TextureView(rc),
                     wgpu::BindingResource::TextureView(rd),
                     wgpu::BindingResource::TextureView(wc),
                     wgpu::BindingResource::TextureView(wd),
-                ]),
-            })
+                ])
         };
         let mk_show = |c: &wgpu::TextureView, d: &wgpu::TextureView| {
-            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("show"),
-                layout: &self.show_layout,
-                entries: &entries(&[
+            engine::gpu::post::bind(&gpu.device, "show", &self.show_layout, &[
                     wgpu::BindingResource::TextureView(c),
                     wgpu::BindingResource::TextureView(d),
-                ]),
-            })
+                ])
         };
         let motes = self.motes.as_ref().map(|(_, ml, _)| {
             let mk = |d: &wgpu::TextureView| {
-                gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("motes"),
-                    layout: ml,
-                    entries: &entries(&[
+                engine::gpu::post::bind(&gpu.device, "motes", ml, &[
                         self.ubuf.as_entire_binding(),
                         wgpu::BindingResource::TextureView(d),
-                    ]),
-                })
+                    ])
             };
             [mk(&dv0), mk(&dv1)]
         });

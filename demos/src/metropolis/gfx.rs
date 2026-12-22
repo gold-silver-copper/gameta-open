@@ -12,7 +12,7 @@ use bytemuck::{Pod, Zeroable};
 use engine::clock::Clock;
 use engine::gfx::{
     DEPTH, Glyph, Gpu, HDR, PostU, Scene, Stage, View, ViewU, Views, additive,
-    dynamic_binding, entries, linear_sampler, sampler_entry, set_view, texture_entry, uniform_entry,
+    dynamic_binding, linear_sampler, sampler_entry, set_view, texture_entry, uniform_entry,
 };
 use engine::layers::{Globe, GlobeU};
 use engine::shader::Shaders;
@@ -454,18 +454,14 @@ impl Gfx {
             )
             .create_view(&Default::default());
         let lin = linear_sampler(gpu, true);
-        let cmp = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("shadow"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            compare: Some(wgpu::CompareFunction::LessEqual),
-            ..Default::default()
-        });
+        let cmp = engine::gpu::post::sampler_compare(
+            device,
+            "shadow",
+            wgpu::CompareFunction::LessEqual,
+        );
 
         // ---- layouts and uniforms
-        let frame_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("frame"),
-            entries: &[
+        let frame_layout = engine::gpu::post::layout(device, "frame", &[
                 uniform_entry(0, vf, true, look_size),
                 sampler_entry(1, vf, wgpu::SamplerBindingType::Filtering),
                 sampler_entry(2, vf, wgpu::SamplerBindingType::Comparison),
@@ -481,23 +477,15 @@ impl Gfx {
                 },
                 texture_entry(4, vf, wgpu::TextureViewDimension::D2),
                 uniform_entry(5, vf, false, overlay_size),
-            ],
-        });
-        let city_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("city"),
-            entries: &[texture_entry(0, vf, wgpu::TextureViewDimension::D2)],
-        });
+            ]);
+        let city_layout = engine::gpu::post::layout(device, "city", &[texture_entry(0, vf, wgpu::TextureViewDimension::D2)]);
         let uniform = wgpu::BufferUsages::UNIFORM;
         let look_buf = gpu.empty("looks", uniform, slots);
         let aux_buf = gpu.empty("mirror and sun views", uniform, slots);
-        let aux_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("mirror and sun views"),
-            layout: &gpu.view_layout,
-            entries: &entries(&[dynamic_binding(
+        let aux_bg = engine::gpu::post::bind(device, "mirror and sun views", &gpu.view_layout, &[dynamic_binding(
                 &aux_buf,
                 std::mem::size_of::<ViewU>() as u64,
-            )]),
-        });
+            )]);
         let overlay_buf = gpu.empty("overlay", uniform, overlay_size);
         let refl_bg = frame_group(
             gpu,
@@ -536,11 +524,7 @@ impl Gfx {
                 let mask_view = gpu
                     .upload("ground mask", [n, n], wgpu::TextureFormat::Rgba8Unorm, mask)
                     .create_view(&Default::default());
-                let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("city"),
-                    layout: &city_layout,
-                    entries: &entries(&[wgpu::BindingResource::TextureView(&mask_view)]),
-                });
+                let group = engine::gpu::post::bind(device, "city", &city_layout, &[wgpu::BindingResource::TextureView(&mask_view)]);
                 let (roads, road_idx, trees, lamps): (
                     &[RoadVertex],
                     &[u32],
@@ -881,18 +865,14 @@ fn frame_group(
     refl: &wgpu::TextureView,
     overlay: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
-    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("frame"),
-        layout,
-        entries: &entries(&[
+    engine::gpu::post::bind(&gpu.device, "frame", layout, &[
             dynamic_binding(look, std::mem::size_of::<LookU>() as u64),
             wgpu::BindingResource::Sampler(lin),
             wgpu::BindingResource::Sampler(cmp),
             wgpu::BindingResource::TextureView(shadow),
             wgpu::BindingResource::TextureView(refl),
             overlay.as_entire_binding(),
-        ]),
-    })
+        ])
 }
 
 impl Scene for Gfx {

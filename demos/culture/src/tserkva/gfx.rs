@@ -8,7 +8,7 @@
 use bytemuck::{Pod, Zeroable};
 pub use engine::gfx::LogoU;
 use engine::gfx::{
-    Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, additive, entries,
+    Frame, Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, additive,
     uniform_entry,
 };
 use engine::layers::{SkyU, Stars};
@@ -86,18 +86,9 @@ impl Gfx {
         let shaders = shaders();
         let vf = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let size = std::mem::size_of::<Params>() as u64;
-        let layout = gpu
-            .device
-            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some("tserkva"),
-                entries: &[uniform_entry(0, vf, false, size)],
-            });
+        let layout = engine::gpu::post::layout(&gpu.device, "tserkva", &[uniform_entry(0, vf, false, size)]);
         let params_buf = gpu.empty("tserkva", wgpu::BufferUsages::UNIFORM, size);
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("tserkva"),
-            layout: &layout,
-            entries: &entries(&[params_buf.as_entire_binding()]),
-        });
+        let group = engine::gpu::post::bind(&gpu.device, "tserkva", &layout, &[params_buf.as_entire_binding()]);
         let pl = gpu.layout("tserkva", &[&layout]);
         let world = shaders.module(gpu, "world");
         // Premultiplied: the clear night sky lets the stars under it through.

@@ -9,7 +9,7 @@ use crate::deeptime::data::{Ice, Paleo, Region};
 use bytemuck::{Pod, Zeroable};
 use engine::assets;
 pub use engine::gfx::LogoU;
-use engine::gfx::{Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, linear_sampler, sampler_entry, texture_entry, uniform_entry, view_of};
+use engine::gfx::{Glyph, Gpu, LogoPass, PipeDesc, PostU, Scene, Stage, Views, linear_sampler, sampler_entry, texture_entry, uniform_entry, view_of};
 use engine::layers::{SkyU, Stars};
 use engine::shader::Shaders;
 use std::sync::Arc;
@@ -140,9 +140,7 @@ impl Gfx {
         let reversed = Some((true, wgpu::CompareFunction::GreaterEqual));
 
         // The planet.
-        let globe_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("globe"),
-            entries: &[
+        let globe_layout = engine::gpu::post::layout(&gpu.device, "globe", &[
                 uniform_entry(0, fs, false, std::mem::size_of::<GlobeU>() as u64),
                 texture_entry(1, fs, arr),
                 texture_entry(2, fs, d2),
@@ -150,8 +148,7 @@ impl Gfx {
                 texture_entry(4, fs, d2),
                 texture_entry(5, fs, arr),
                 sampler_entry(6, fs, filt),
-            ],
-        });
+            ]);
         let p = data.paleo;
         let layers = p.ages.len() as u32;
         let paleo = gpu.upload_layers("paleo", p.size, layers, r16, &engine::gfx::halves(&p.elev));
@@ -163,10 +160,7 @@ impl Gfx {
         let globe_buf = gpu.empty("globe", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<GlobeU>() as u64);
         let (pv, iv, ev) = (view_of(&paleo, arr), view_of(&ice, arr), view_of(&elev, d2));
         let wrap = linear_sampler(gpu, true);
-        let globe_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("globe"),
-            layout: &globe_layout,
-            entries: &entries(&[
+        let globe_group = engine::gpu::post::bind(&gpu.device, "globe", &globe_layout, &[
                 globe_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&pv),
                 wgpu::BindingResource::TextureView(&ev),
@@ -174,8 +168,7 @@ impl Gfx {
                 wgpu::BindingResource::TextureView(&night.view),
                 wgpu::BindingResource::TextureView(&iv),
                 wgpu::BindingResource::Sampler(&wrap),
-            ]),
-        });
+            ]);
         let gl = gpu.layout("globe", &[&globe_layout]);
         let module = shaders.module(gpu, "globe");
         let globe_pipe = gpu.pipeline(PipeDesc {
@@ -185,15 +178,12 @@ impl Gfx {
         });
 
         // Regions, and the flood.
-        let land_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("land"),
-            entries: &[
+        let land_layout = engine::gpu::post::layout(&gpu.device, "land", &[
                 uniform_entry(0, vf, false, std::mem::size_of::<LandU>() as u64),
                 texture_entry(1, vf, d2),
                 texture_entry(2, vf, d2),
                 sampler_entry(3, vf, filt),
-            ],
-        });
+            ]);
         let clamp = linear_sampler(gpu, false);
         let make = |label: &str, r: &Region| -> LandGpu {
             let heights = gpu.upload(label, r.size, r16, &engine::gfx::halves(&r.heights));
@@ -205,16 +195,12 @@ impl Gfx {
             let drape = gpu.upload(label, dsize, srgb, bytes);
             let buf = gpu.empty(label, wgpu::BufferUsages::UNIFORM, std::mem::size_of::<LandU>() as u64);
             let (hv, dv) = (view_of(&heights, d2), view_of(&drape, d2));
-            let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(label),
-                layout: &land_layout,
-                entries: &entries(&[
+            let group = engine::gpu::post::bind(&gpu.device, label, &land_layout, &[
                     buf.as_entire_binding(),
                     wgpu::BindingResource::TextureView(&hv),
                     wgpu::BindingResource::TextureView(&dv),
                     wgpu::BindingResource::Sampler(&clamp),
-                ]),
-            });
+                ]);
             LandGpu {
                 buf,
                 group,

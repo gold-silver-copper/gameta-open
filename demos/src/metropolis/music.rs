@@ -9,8 +9,8 @@
 //! The mixer has no sidechain, so [`Music::ride`] ducks the pads and
 //! basses on every kick by riding their strip levels.
 
-use engine::music::{BAR, S16, Score, T, envelope, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
-use synth::score as song;
+use crate::shared::music as sm;
+use engine::music::{BAR, S16, Score, envelope, hit, humanize, make_track, onsets, pitch, ride_strips, seconds};
 use synth::score::seq as mixer;
 use synth::score::{Note, Song};
 
@@ -527,90 +527,43 @@ fn write_bar(p: &mut Parts, bar: u32) {
             p.kick.extend(hit(at16(0), "k", 0.95));
             p.kick.extend(hit(at16(8), "k", 0.85));
         }
-        Kick::Four => {
-            for i in [0, 4, 8, 12] {
-                p.kick.extend(hit(at16(i), "k", 0.95));
-            }
-        }
-        Kick::Break => {
-            for i in [0, 10] {
-                p.kick.extend(hit(at16(i), "ak", 1.0));
-            }
-            p.kick.extend(hit(at16(7), "ak", 0.7));
-            for i in [4, 12] {
-                p.snare.extend(hit(at16(i), "as", 0.95));
-            }
-            for i in [6, 9, 15] {
-                p.snare.extend(hit(at16(i), "ag", 0.45));
-            }
-        }
+        Kick::Four => sm::hit_steps(&mut p.kick, b0, &[0, 4, 8, 12], "k", 0.95),
+        Kick::Break => sm::breakbeat(&mut p.kick, &mut p.snare, b0),
     }
     if s.clap && s.kick != Kick::Break {
-        for i in [4, 12] {
-            p.snare.extend(hit(at16(i), "cl", 0.85));
-            p.snare.extend(hit(at16(i), "s", 0.45));
-        }
+        sm::clap_snare(&mut p.snare, b0, 0.45);
     }
     match s.hats {
-        1 => {
-            for i in [2, 6, 10, 14] {
-                p.hats
-                    .extend(hit(at16(i), if s.open { "o" } else { "h" }, 0.65));
-            }
-        }
+        1 => sm::hit_steps(&mut p.hats, b0, &[2, 6, 10, 14], if s.open { "o" } else { "h" }, 0.65),
         2 => {
-            for i in 0..16 {
-                let open = s.open && i % 4 == 2;
-                let loud = if i % 2 == 0 { 0.4 } else { 0.68 };
-                p.hats.extend(hit(
-                    at16(i),
-                    if open { "o" } else { "h" },
-                    if open { 0.6 } else { loud },
-                ));
-            }
-            // A shaker on the off sixteenths in New York.
+            sm::hats_16(&mut p.hats, b0, s.open, 0.4, 0.68);
             if s.prog == Prog::Deep {
-                for i in [1, 3, 5, 7, 9, 11, 13, 15] {
-                    p.perc.extend(hit(at16(i), "sh", 0.45));
-                }
+                sm::hit_steps(&mut p.perc, b0, &[1, 3, 5, 7, 9, 11, 13, 15], "sh", 0.45);
             }
         }
         _ => {}
     }
     if s.ride {
-        for i in [0, 4, 8, 12] {
-            p.perc.extend(hit(at16(i), "rd", 0.5));
-        }
+        sm::hit_steps(&mut p.perc, b0, &[0, 4, 8, 12], "rd", 0.5);
     }
     if s.crash {
-        p.perc.extend(hit(at16(0), "cr", 0.9));
-        p.perc.extend(hit(at16(0), "boom", 0.8));
+        sm::crash_boom(&mut p.perc, b0, 0.8);
     }
     if s.toms {
-        for (i, w) in [(12, "t1"), (13, "t1"), (14, "t2"), (15, "t3")] {
-            p.perc.extend(hit(at16(i), w, 0.8));
-        }
+        sm::toms_fill(&mut p.perc, b0);
     }
     if s.roll {
-        // A snare roll that tightens and swells into the next bar.
-        for i in 0..16 {
-            let loud = 0.2 + 0.45 * i as f32 / 15.0;
-            p.snare.extend(hit(at16(i), "s", loud));
-            if i >= 8 {
-                p.snare.extend(hit(at16(i) + S16 / 2, "s", loud * 0.9));
-            }
-            if s.kick == Kick::None {
+        sm::snare_roll(&mut p.snare, b0, 0.2, 0.45);
+        if s.kick == Kick::None {
+            for i in 0..16 {
+                let loud = 0.2 + 0.45 * i as f32 / 15.0;
                 p.perc.extend(hit(at16(i), "timp", loud * 0.45));
             }
         }
     }
     // Bass.
     if s.sub {
-        p.sub.push(pitch(b0, 6 * S16, root, 0.95));
-        for i in [6, 10, 14] {
-            let oct = if i == 10 { 12 } else { 0 };
-            p.sub.push(pitch(at16(i), 2 * S16, root + oct, 0.75));
-        }
+        sm::sub_groove(&mut p.sub, b0, root);
     }
     if s.bass {
         // House octaves on the off-beats.
@@ -620,9 +573,7 @@ fn write_bar(p: &mut Parts, bar: u32) {
         p.bass.push(pitch(at16(15), S16 / 2, root + 24, 0.6));
     }
     if s.reese {
-        for i in [2, 6, 10, 14] {
-            p.reese.push(pitch(at16(i), 2 * S16, root + 12, 0.8));
-        }
+        sm::offbeat_reese(&mut p.reese, b0, root);
     }
     // Pads and strings: the chord across the bar.
     let held = BAR - S16 / 2;
@@ -770,17 +721,8 @@ fn compose() -> Parts {
     for bar in 0..SONG_BARS as u32 {
         write_bar(&mut p, bar);
     }
-    // Breaths: the last beat of those bars falls silent, held notes cut.
     for bar in (0..SONG_BARS as u32).filter(|&b| sec(b).breath) {
-        let (lo, hi) = (bar * BAR + 3 * T, (bar + 1) * BAR);
-        for part in p.all_mut() {
-            part.retain(|n| n.at < lo || n.at >= hi);
-            for n in part.iter_mut() {
-                if n.at < lo && n.at + n.len > lo {
-                    n.len = lo - n.at;
-                }
-            }
-        }
+        sm::cut_breath(p.all_mut(), bar);
     }
     p
 }
@@ -829,17 +771,7 @@ pub fn song() -> Song {
         .zip(notes)
         .filter_map(|(&spec, notes)| make_track(spec, notes))
         .collect();
-    Song {
-        bpm: BPM,
-        bus: song::Bus {
-            lofi: 0.05,
-            echo: 0.2,
-            level: 0.92,
-        },
-        chords: vec![0; bars as usize],
-        tracks,
-        ..Song::default()
-    }
+    sm::build_song(BPM, bars, 0.05, 0.2, 0.92, tracks)
 }
 
 // ---------------------------------------------------------------- the mix

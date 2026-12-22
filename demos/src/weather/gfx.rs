@@ -10,7 +10,7 @@ use bytemuck::{Pod, Zeroable};
 use engine::Demo;
 use engine::assets;
 pub use engine::gfx::LogoU;
-use engine::gfx::{Frame, Glyph, Gpu, HDR, LogoPass, PipeDesc, PostU, Scene, Stage, Views, entries, sampler_entry, texture_entry, uniform_entry, view_of};
+use engine::gfx::{Frame, Glyph, Gpu, HDR, LogoPass, PipeDesc, PostU, Scene, Stage, Views, sampler_entry, texture_entry, uniform_entry, view_of};
 use engine::layers::{SkyU, Stars};
 use engine::shader::Shaders;
 use crate::metropolis::Metropolis;
@@ -365,9 +365,7 @@ impl Gfx {
         let test_only = Some((false, wgpu::CompareFunction::GreaterEqual));
 
         // The weather's data and settings.
-        let wx_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("wx"),
-            entries: &[
+        let wx_layout = engine::gpu::post::layout(&gpu.device, "wx", &[
                 uniform_entry(0, all, false, std::mem::size_of::<WxU>() as u64),
                 texture_entry(1, all, arr),
                 texture_entry(2, all, arr),
@@ -376,8 +374,7 @@ impl Gfx {
                 texture_entry(5, all, d2),
                 texture_entry(6, all, d2),
                 sampler_entry(7, all, filt),
-            ],
-        });
+            ]);
         let cover = soften_cover(&data.sky.cells);
         let sky_cells: Vec<[f32; 4]> = data.sky.cells.iter().zip(&cover).map(|(c, k)| [*k, c[1], c[2] - 1000.0, 0.0]).collect();
         // Pressure goes up as hPa above 1000, for half-float precision.
@@ -398,10 +395,7 @@ impl Gfx {
         let noise = view_of(&noise_t, d2);
         let wx_buf = gpu.empty("wx", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<WxU>() as u64);
         let (sv, wv, fv) = (view_of(&sky, arr), view_of(&winds, arr), view_of(&flash, d2));
-        let wx_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("wx"),
-            layout: &wx_layout,
-            entries: &entries(&[
+        let wx_group = engine::gpu::post::bind(&gpu.device, "wx", &wx_layout, &[
                 wx_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&sv),
                 wgpu::BindingResource::TextureView(&wv),
@@ -410,8 +404,7 @@ impl Gfx {
                 wgpu::BindingResource::TextureView(&night.view),
                 wgpu::BindingResource::TextureView(&noise),
                 wgpu::BindingResource::Sampler(&sampler),
-            ]),
-        });
+            ]);
         let gl = gpu.layout("globe", &[&wx_layout]);
         let module = shaders.module(gpu, "globe");
         let globe_pipe = gpu.pipeline(PipeDesc {
@@ -431,21 +424,11 @@ impl Gfx {
             },
             count: None,
         };
-        let rw_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("particles rw"),
-            entries: &[storage(true, wgpu::ShaderStages::COMPUTE)],
-        });
-        let ro_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("particles ro"),
-            entries: &[storage(false, wgpu::ShaderStages::VERTEX)],
-        });
+        let rw_layout = engine::gpu::post::layout(&gpu.device, "particles rw", &[storage(true, wgpu::ShaderStages::COMPUTE)]);
+        let ro_layout = engine::gpu::post::layout(&gpu.device, "particles ro", &[storage(false, wgpu::ShaderStages::VERTEX)]);
         let parts = gpu.empty("particles", wgpu::BufferUsages::STORAGE, u64::from(PARTICLES) * 16);
         let group = |layout: &wgpu::BindGroupLayout| {
-            gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("particles"),
-                layout,
-                entries: &entries(&[parts.as_entire_binding()]),
-            })
+            engine::gpu::post::bind(&gpu.device, "particles", layout, &[parts.as_entire_binding()])
         };
         let (parts_rw, parts_ro) = (group(&rw_layout), group(&ro_layout));
         let cl = gpu.layout("wind cs", &[&wx_layout, &rw_layout]);
@@ -468,28 +451,19 @@ impl Gfx {
         });
 
         // The eye.
-        let eye_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("eye"),
-            entries: &[uniform_entry(0, fs, false, std::mem::size_of::<EyeU>() as u64), texture_entry(1, fs, d2), sampler_entry(2, fs, filt)],
-        });
+        let eye_layout = engine::gpu::post::layout(&gpu.device, "eye", &[uniform_entry(0, fs, false, std::mem::size_of::<EyeU>() as u64), texture_entry(1, fs, d2), sampler_entry(2, fs, filt)]);
         let eye_buf = gpu.empty("eye", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<EyeU>() as u64);
-        let eye_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("eye"),
-            layout: &eye_layout,
-            entries: &entries(&[
+        let eye_group = engine::gpu::post::bind(&gpu.device, "eye", &eye_layout, &[
                 eye_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&noise),
                 wgpu::BindingResource::Sampler(&sampler),
-            ]),
-        });
+            ]);
         let el = gpu.layout("eye", &[&eye_layout]);
         let module = shaders.module(gpu, "eye");
         let eye_pipe = gpu.pipeline(PipeDesc::scene(gpu, "eye", &el, &module, "vs_eye", "fs_eye"));
 
         // The storm over the city, and its bolts.
-        let storm_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("storm"),
-            entries: &[
+        let storm_layout = engine::gpu::post::layout(&gpu.device, "storm", &[
                 uniform_entry(0, fs, false, std::mem::size_of::<StormU>() as u64),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
@@ -513,8 +487,7 @@ impl Gfx {
                 },
                 texture_entry(3, fs, d2),
                 sampler_entry(4, fs, filt),
-            ],
-        });
+            ]);
         let storm_buf = gpu.empty("storm", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<StormU>() as u64);
         let sl = gpu.layout("storm", &[&storm_layout]);
         let module = shaders.module(gpu, "storm");
@@ -522,16 +495,9 @@ impl Gfx {
             depth: Some((true, wgpu::CompareFunction::Always)),
             ..PipeDesc::scene(gpu, "storm", &sl, &module, "vs_storm", "fs_storm")
         });
-        let bolt_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("bolt"),
-            entries: &[uniform_entry(0, vf, false, std::mem::size_of::<BoltU>() as u64)],
-        });
+        let bolt_layout = engine::gpu::post::layout(&gpu.device, "bolt", &[uniform_entry(0, vf, false, std::mem::size_of::<BoltU>() as u64)]);
         let bolt_buf = gpu.empty("bolt", wgpu::BufferUsages::UNIFORM, std::mem::size_of::<BoltU>() as u64);
-        let bolt_group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("bolt"),
-            layout: &bolt_layout,
-            entries: &entries(&[bolt_buf.as_entire_binding()]),
-        });
+        let bolt_group = engine::gpu::post::bind(&gpu.device, "bolt", &bolt_layout, &[bolt_buf.as_entire_binding()]);
         let bl = gpu.layout("bolt", &[&bolt_layout]);
         let module = shaders.module(gpu, "bolt");
         let bolt_pipe = gpu.pipeline(PipeDesc {
@@ -586,17 +552,13 @@ impl Gfx {
         let msaa = (self.samples > 1).then(|| gpu.texture("city msaa", size, HDR, self.samples, rt).create_view(&Default::default()));
         let colour = gpu.texture("city colour", size, HDR, 1, rt | tb).create_view(&Default::default());
         let depth = gpu.texture("city depth", size, engine::gfx::DEPTH, self.samples, rt | tb).create_view(&Default::default());
-        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("storm"),
-            layout: &self.storm_layout,
-            entries: &entries(&[
+        let group = engine::gpu::post::bind(&gpu.device, "storm", &self.storm_layout, &[
                 self.storm_buf.as_entire_binding(),
                 wgpu::BindingResource::TextureView(&colour),
                 wgpu::BindingResource::TextureView(&depth),
                 wgpu::BindingResource::TextureView(&self.noise),
                 wgpu::BindingResource::Sampler(&self.sampler),
-            ]),
-        });
+            ]);
         self.targets = Some(CityTargets {
             size,
             msaa,
