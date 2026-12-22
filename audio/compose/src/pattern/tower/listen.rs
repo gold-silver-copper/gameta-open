@@ -1,18 +1,14 @@
-//! Genre-blind role-driven listening, critique, and closed-loop refinement.
+//! Genre-blind role-driven listening and critique.
 //!
 //! A piece can be heard by the engine as well as made by it: [`listen`]
 //! lowers and renders any [`Score`], measures acoustic observables keyed
 //! strictly by [`Role`] (`Open`, `Quiet`, `Lift`, `Gap`, `Hard`, `Close`),
-//! [`Critique::of`] diagnoses typed faults against numeric bounds, and
-//! [`rehearse_and_refine`] closes the feedback loop back into [`Plan`]
-//! section energy and [`Desk`] headroom/section rides.
+//! [`Critique::of`] diagnoses typed faults against numeric bounds.
 
-use super::{Arrangement, Band, Report, TowerLock};
 use crate::pattern::draw::Group;
-use crate::pattern::form::Line as CurveLine;
 use crate::pattern::measure::{frame, render};
 use crate::pattern::score::{Chart, Role, Score};
-use crate::pattern::time::{Q, Refused, Span};
+use crate::pattern::time::{Refused, Span};
 use dsp::Biquad;
 use dsp::Part as _;
 use dsp::measure::{amp_db, loudness, rms, true_peak};
@@ -240,33 +236,6 @@ impl Critique {
     pub fn is_clean(&self) -> bool {
         self.faults.is_empty()
     }
-
-    /// Whether at least one fault can be addressed by the closed-loop refiner.
-    pub fn has_fixable(&self) -> bool {
-        self.faults.iter().any(|f| {
-            matches!(
-                f,
-                Fault::HotPeak { .. }
-                    | Fault::SilentHardSection { .. }
-                    | Fault::FlatArc { .. }
-                    | Fault::CrushedCrest { .. }
-                    | Fault::SpectralTilt { .. }
-            )
-        })
-    }
-}
-
-/// Output of [`rehearse_and_refine`]: the refined score, note-accounting
-/// reports, initial and final hearings/critiques, and rounds taken.
-#[derive(Clone, Debug)]
-pub struct Refined {
-    pub score: Score<TowerLock>,
-    pub reports: Vec<Report>,
-    pub initial: Hearing,
-    pub final_hearing: Hearing,
-    pub initial_critique: Critique,
-    pub final_critique: Critique,
-    pub rounds: usize,
 }
 
 /// Lowers and renders `score` offline and computes its genre-blind [`Hearing`].
@@ -363,199 +332,6 @@ pub fn listen_audio(stereo: &[f32], chart: &Chart, rate: f32, render_cpu_ratio: 
         sections,
         roles,
     }
-}
-
-/// Performs `(arr, band)`, listens, critiques, and iteratively adjusts
-/// [`Plan`] section energy and [`Desk`] headroom/section rides up to
-/// `max_rounds` until clean or no further fixable fault remains.
-pub fn rehearse_and_refine(
-    arr: &Arrangement,
-    band: &Band,
-    max_rounds: usize,
-) -> Result<Refined, Refused> {
-    rehearse_and_refine_with(arr, band, Targets::DEFAULT, max_rounds)
-}
-
-/// [`rehearse_and_refine`] with caller-supplied acoustic [`Targets`].
-pub fn rehearse_and_refine_with(
-    arr: &Arrangement,
-    band: &Band,
-    targets: Targets,
-    max_rounds: usize,
-) -> Result<Refined, Refused> {
-    let mut working = arr.clone();
-    let mut master = band.desk.master;
-    let base_level = &band.desk.level;
-    let mut section_db: Vec<f32> = working
-        .plan
-        .sections
-        .iter()
-        .map(|s| eval_line(base_level, midpoint(s.span)))
-        .collect();
-    let mut level_modified = false;
-
-    let (mut score, mut reports) = band.perform(&working)?;
-    let initial = listen(&score)?;
-    let initial_critique = Critique::with_targets(&initial, &score.chart, targets);
-
-    let mut current_hearing = initial.clone();
-    let mut current_critique = initial_critique.clone();
-    let mut rounds = 0usize;
-
-    while rounds < max_rounds && current_critique.has_fixable() {
-        rounds += 1;
-        let mut changed = false;
-
-        for fault in &current_critique.faults {
-            match *fault {
-                Fault::HotPeak {
-                    peak_dbtp,
-                    target_dbtp,
-                } => {
-                    let excess = (peak_dbtp - target_dbtp).max(0.0);
-                    let new_ceil = master.ceiling_db.min(target_dbtp - 0.15).clamp(-12.0, -0.5);
-                    if (new_ceil - master.ceiling_db).abs() > 1e-4 {
-                        master.ceiling_db = new_ceil;
-                        changed = true;
-                    }
-                    let new_makeup = (master.makeup_db - (excess * 0.8 + 0.5)).clamp(0.0, 24.0);
-                    if (new_makeup - master.makeup_db).abs() > 1e-4 {
-                        master.makeup_db = new_makeup;
-                        changed = true;
-                    }
-                    let trim = (excess + 0.5).min(6.0);
-                    for db in &mut section_db {
-                        let next = (*db - trim).clamp(-36.0, 12.0);
-                        if (next - *db).abs() > 1e-4 {
-                            *db = next;
-                            level_modified = true;
-                            changed = true;
-                        }
-                    }
-                }
-                Fault::SilentHardSection { .. } => {
-                    for sh in &current_hearing.sections {
-                        if sh.role == Role::Hard && sh.sound.lufs <= SILENT_HARD_LUFS {
-                            if let Some(sec) = working.plan.sections.get_mut(sh.index) {
-                                let next_e = (sec.energy + 0.35).clamp(0.8, 1.0);
-                                if (next_e - sec.energy).abs() > 1e-4 {
-                                    sec.energy = next_e;
-                                    changed = true;
-                                }
-                            }
-                            if let Some(db) = section_db.get_mut(sh.index) {
-                                let next = if *db < -6.0 {
-                                    0.0
-                                } else {
-                                    (*db + 3.0).clamp(-36.0, 6.0)
-                                };
-                                if (next - *db).abs() > 1e-4 {
-                                    *db = next;
-                                    level_modified = true;
-                                    changed = true;
-                                }
-                            }
-                        }
-                    }
-                }
-                Fault::FlatArc {
-                    hard_vs_quiet_lu,
-                    min_lu,
-                } => {
-                    let shortfall = (min_lu - hard_vs_quiet_lu).max(0.0) + 1.25;
-                    let quiet_cut = (0.7 * shortfall).clamp(0.5, 8.0);
-                    let hard_lift = (0.3 * shortfall).clamp(0.0, 3.0);
-                    for (idx, sec) in working.plan.sections.iter_mut().enumerate() {
-                        match sec.role {
-                            Role::Quiet | Role::Open => {
-                                let next_e = (sec.energy - 0.25).clamp(0.15, 0.45);
-                                if (next_e - sec.energy).abs() > 1e-4 {
-                                    sec.energy = next_e;
-                                    changed = true;
-                                }
-                                if let Some(db) = section_db.get_mut(idx) {
-                                    let next = (*db - quiet_cut).clamp(-24.0, 6.0);
-                                    if (next - *db).abs() > 1e-4 {
-                                        *db = next;
-                                        level_modified = true;
-                                        changed = true;
-                                    }
-                                }
-                            }
-                            Role::Hard => {
-                                let next_e = (sec.energy + 0.15).clamp(0.85, 1.0);
-                                if (next_e - sec.energy).abs() > 1e-4 {
-                                    sec.energy = next_e;
-                                    changed = true;
-                                }
-                                if let Some(db) = section_db.get_mut(idx) {
-                                    let next = (*db + hard_lift).clamp(-24.0, 6.0);
-                                    if (next - *db).abs() > 1e-4 {
-                                        *db = next;
-                                        level_modified = true;
-                                        changed = true;
-                                    }
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                Fault::CrushedCrest { .. } => {
-                    let next_drive = (master.drive - 0.3).max(0.0);
-                    let next_makeup = (master.makeup_db - 2.0).max(0.0);
-                    let next_ratio = (master.ratio - 0.5).max(1.5);
-                    if (next_drive - master.drive).abs() > 1e-4
-                        || (next_makeup - master.makeup_db).abs() > 1e-4
-                        || (next_ratio - master.ratio).abs() > 1e-4
-                    {
-                        master.drive = next_drive;
-                        master.makeup_db = next_makeup;
-                        master.ratio = next_ratio;
-                        changed = true;
-                    }
-                }
-                Fault::SpectralTilt { low_share, .. } => {
-                    if low_share > targets.max_low_share {
-                        let next_shelf = (master.shelf_db - 2.5).clamp(-12.0, 12.0);
-                        if (next_shelf - master.shelf_db).abs() > 1e-4 {
-                            master.shelf_db = next_shelf;
-                            changed = true;
-                        }
-                    }
-                }
-                Fault::NonFinite { .. }
-                | Fault::ExcessiveCrest { .. }
-                | Fault::LowEndCancellation { .. } => {}
-            }
-        }
-
-        if !changed {
-            break;
-        }
-
-        let (mut next_score, next_reports) = band.perform(&working)?;
-        next_score.chart.desk.master = master;
-        if level_modified {
-            next_score.chart.desk.level = build_section_line(&working.plan, &section_db)?;
-        }
-        let next_hearing = listen(&next_score)?;
-        let next_critique = Critique::with_targets(&next_hearing, &next_score.chart, targets);
-        score = next_score;
-        reports = next_reports;
-        current_hearing = next_hearing;
-        current_critique = next_critique;
-    }
-
-    Ok(Refined {
-        score,
-        reports,
-        initial,
-        final_hearing: current_hearing,
-        initial_critique,
-        final_critique: current_critique,
-        rounds,
-    })
 }
 
 /// Measures all acoustic properties of an interleaved stereo slice at `rate`.
@@ -704,83 +480,16 @@ fn weighted_lufs(sections: &[SectionHearing], pred: impl Fn(Role) -> bool) -> Op
     (secs > 1e-6).then_some((acc / secs) as f32)
 }
 
-fn midpoint(span: Span) -> f64 {
-    0.5 * (span.from().to_f64() + span.to().to_f64())
-}
-
-/// Evaluates a piecewise-linear [`CurveLine`] at bar time `t` (0.0 if empty).
-fn eval_line(line: &CurveLine, t: f64) -> f32 {
-    let pts = line.points();
-    let Some(&(t0, v0)) = pts.first() else {
-        return 0.0;
-    };
-    if t <= t0.to_f64() {
-        return v0;
-    }
-    for win in pts.windows(2) {
-        let [a, b] = win else {
-            continue;
-        };
-        let (ta, tb) = (a.0.to_f64(), b.0.to_f64());
-        if t <= tb {
-            let frac = ((t - ta) / (tb - ta).max(1e-12)).clamp(0.0, 1.0) as f32;
-            return a.1 + (b.1 - a.1) * frac;
-        }
-    }
-    pts.last().map_or(0.0, |p| p.1)
-}
-
-/// Builds a strictly-increasing [`CurveLine`] holding `section_db[i]` across
-/// each section of `plan`, ramping smoothly across boundaries.
-fn build_section_line(plan: &super::Plan, section_db: &[f32]) -> Result<CurveLine, Refused> {
-    let mut line = CurveLine::new();
-    let Some(first_sec) = plan.sections.first() else {
-        return Ok(line);
-    };
-    let mut prev_db = section_db.first().copied().unwrap_or(0.0).clamp(-96.0, 24.0);
-    let mut last_t = first_sec.span.from();
-    line.to(last_t, prev_db)?;
-
-    let nominal_edge = Q::ratio::<1, 16>();
-    for (sec, &raw_db) in plan.sections.iter().zip(section_db).skip(1) {
-        let db = raw_db.clamp(-96.0, 24.0);
-        if (db - prev_db).abs() <= 1e-4 {
-            continue;
-        }
-        let start = sec.span.from();
-        let end = sec.span.to();
-        if start > last_t {
-            line.to(start, prev_db)?;
-            last_t = start;
-        }
-        let len = end.minus(start)?;
-        let half = len.scale(Q::ratio::<1, 2>())?;
-        let edge = nominal_edge.min(half);
-        let arrive = start.plus(edge)?;
-        if arrive > last_t && arrive < end {
-            line.to(arrive, db)?;
-            last_t = arrive;
-        } else if end > last_t {
-            line.to(end, db)?;
-            last_t = end;
-        }
-        prev_db = db;
-    }
-    if plan.end > last_t {
-        line.to(plan.end, prev_db)?;
-    }
-    Ok(line)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::pattern::draw::Takes;
-    use crate::pattern::form::Placed;
+    use crate::pattern::form::{Line as CurveLine, Placed};
+    use crate::pattern::time::Q;
     use crate::pattern::line::{Intent, Line, Note};
     use crate::pattern::score::{Bpm, Struck, Vel};
     use crate::pattern::tower::{
-        BarChord, Plan, PlannedSection, RoleMask, Scale, Track, eight_oh_eight, electric,
+        Arrangement, Band, BarChord, Plan, PlannedSection, RoleMask, Scale, Track, eight_oh_eight, electric,
         electronic,
     };
     use synth::instruments::Kind;
@@ -788,13 +497,13 @@ mod tests {
 
     /// Builds a compact 8-bar arrangement with Open (2 bars), Quiet (2 bars),
     /// Lift (2 bars), and Hard (2 bars) for fast, deterministic planted-fault
-    /// and closed-loop convergence tests.
-    fn compact_arrangement(flat: bool) -> Arrangement {
+    /// tests.
+    fn compact_arrangement() -> Arrangement {
         let spans = [
-            ("open", Role::Open, 0, 2, if flat { 0.85 } else { 0.30 }),
-            ("quiet", Role::Quiet, 2, 4, if flat { 0.85 } else { 0.35 }),
-            ("lift", Role::Lift, 4, 6, if flat { 0.85 } else { 0.65 }),
-            ("hard", Role::Hard, 6, 8, if flat { 0.85 } else { 1.00 }),
+            ("open", Role::Open, 0, 2, 0.85),
+            ("quiet", Role::Quiet, 2, 4, 0.85),
+            ("lift", Role::Lift, 4, 6, 0.85),
+            ("hard", Role::Hard, 6, 8, 0.85),
         ];
         let sections: Vec<PlannedSection> = spans
             .iter()
@@ -823,12 +532,7 @@ mod tests {
         let mut bass = Vec::new();
         let mut chords = Vec::new();
         for bar in 0..8i64 {
-            let is_hard = bar >= 6;
-            let vel = if flat || is_hard {
-                Vel::pct::<90>()
-            } else {
-                Vel::pct::<55>()
-            };
+            let vel = Vel::pct::<90>();
             for beat in 0..4i64 {
                 let at = Q::bars(bar).plus(Q::sixteenths(beat * 4)).unwrap();
                 let drum = if beat % 2 == 0 {
@@ -880,7 +584,7 @@ mod tests {
 
     #[test]
     fn planted_faults_are_detected_by_critique() {
-        let arr = compact_arrangement(true);
+        let arr = compact_arrangement();
 
         // (a) HotPeak: push ceiling to 0 dB and drive master makeup hard.
         let mut hot_band = eight_oh_eight();
@@ -898,6 +602,8 @@ mod tests {
             hot_h.true_peak_dbtp,
             hot_c.faults
         );
+
+        assert!(hot_c.faults.iter().any(|f| matches!(f, Fault::FlatArc { .. })));
 
         // (b) FlatArc: identical energy and velocity across Open, Quiet, Lift, Hard.
         let plain_band = eight_oh_eight();
@@ -997,91 +703,5 @@ mod tests {
                 h.render_cpu_ratio
             );
         }
-    }
-
-    #[test]
-    fn closed_loop_refinement_converges_and_is_deterministic() {
-        // Deliberately degraded (Arrangement, Band): flat arc AND hot 0 dBTP peak.
-        let arr = compact_arrangement(true);
-        let mut band = eight_oh_eight();
-        band.desk.master.ceiling_db = 0.0;
-        band.desk.master.makeup_db = 16.0;
-
-        let refined = rehearse_and_refine(&arr, &band, 4).unwrap();
-        assert!(
-            refined
-                .initial_critique
-                .faults
-                .iter()
-                .any(|f| matches!(f, Fault::HotPeak { .. })),
-            "initial must detect HotPeak: {:?}",
-            refined.initial_critique.faults
-        );
-        assert!(
-            refined
-                .initial_critique
-                .faults
-                .iter()
-                .any(|f| matches!(f, Fault::FlatArc { .. })),
-            "initial must detect FlatArc: {:?}",
-            refined.initial_critique.faults
-        );
-
-        let init_arc = refined.initial.hard_vs_quiet_lu.unwrap_or(0.0);
-        let final_arc = refined.final_hearing.hard_vs_quiet_lu.unwrap_or(0.0);
-        let arc_gain = final_arc - init_arc;
-        eprintln!(
-            "Closed-loop convergence ({} rounds): peak {:.2} -> {:.2} dBTP; hard_vs_quiet {:+.2} -> {:+.2} LU (gain {:+.2} LU); initial_faults={:?}, final_faults={:?}",
-            refined.rounds,
-            refined.initial.true_peak_dbtp,
-            refined.final_hearing.true_peak_dbtp,
-            init_arc,
-            final_arc,
-            arc_gain,
-            refined.initial_critique.faults,
-            refined.final_critique.faults,
-        );
-
-        assert!(refined.rounds >= 1 && refined.rounds <= 4);
-        assert!(
-            refined.final_hearing.true_peak_dbtp <= Targets::DEFAULT.max_peak_dbtp,
-            "final peak {:.2} dBTP exceeds target {:.2}",
-            refined.final_hearing.true_peak_dbtp,
-            Targets::DEFAULT.max_peak_dbtp
-        );
-        assert!(
-            arc_gain >= 1.5,
-            "hard_vs_quiet_lu must improve by >= 1.5 LU (got {:+.2} LU: {:+.2} -> {:+.2})",
-            arc_gain,
-            init_arc,
-            final_arc
-        );
-        assert!(
-            !refined
-                .final_critique
-                .faults
-                .iter()
-                .any(|f| matches!(f, Fault::HotPeak { .. } | Fault::FlatArc { .. })),
-            "HotPeak and FlatArc must be cleared: {:?}",
-            refined.final_critique.faults
-        );
-
-        // Same-run determinism (ignore wall-clock render_cpu_ratio).
-        let again = rehearse_and_refine(&arr, &band, 4).unwrap();
-        assert_eq!(refined.rounds, again.rounds);
-        assert_eq!(refined.initial_critique, again.initial_critique);
-        assert_eq!(refined.final_critique, again.final_critique);
-        assert_eq!(
-            refined.final_hearing.integrated_lufs.to_bits(),
-            again.final_hearing.integrated_lufs.to_bits()
-        );
-        assert_eq!(
-            refined.final_hearing.true_peak_dbtp.to_bits(),
-            again.final_hearing.true_peak_dbtp.to_bits()
-        );
-        assert_eq!(
-            refined.final_hearing.hard_vs_quiet_lu.map(f32::to_bits),
-            again.final_hearing.hard_vs_quiet_lu.map(f32::to_bits)
-        );
     }
 }
