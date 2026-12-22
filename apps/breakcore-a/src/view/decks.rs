@@ -9,7 +9,7 @@ use super::cells::{
     ACCENT, AMBER, DARK, DIM, Inside, LINE, Laid, TEXT, bold, c, deck_rgb, drum_look, fit, ink,
     mark_look, move_rgb, put,
 };
-use super::{Act, View, Voice};
+use super::{View, Voice};
 use crate::genre::{self, PartKind, StepView, TapeView, Tone};
 use compose::pattern::score::Edit;
 use tui::ratatui::buffer::Buffer;
@@ -181,9 +181,6 @@ impl View {
 
     /// The live badge of a non-tape part lane: what sounds at the playhead now.
     fn part_badge(&self, buf: &mut Buffer, (x, y): (u16, u16), right: u16, voice: &Voice) -> u16 {
-        if self.muted.contains(&voice.name) {
-            return put(buf, (x, y), right, " MUTED ", bold(AMBER));
-        }
         if !self.playing {
             return put(buf, (x, y), right, " paused ", ink(DIM));
         }
@@ -242,7 +239,6 @@ impl View {
                     break;
                 }
                 let name = sheet.parts.get(tape.part).map_or("", |p| p.name);
-                let muted = self.muted.contains(&name);
                 let right = r.x + label_w - 1;
                 let x = put(
                     buf,
@@ -251,13 +247,9 @@ impl View {
                     &format!("{} ", letter(d)),
                     bold(deck_rgb(d)),
                 );
-                put(buf, (x, y), right, name, bold(if muted { AMBER } else { TEXT }));
+                put(buf, (x, y), right, name, bold(TEXT));
                 if each >= 2 {
-                    if muted {
-                        put(buf, (r.x, y + 1), right, " MUTED ", bold(AMBER));
-                    } else {
-                        self.badge(buf, (r.x, y + 1), right, tape);
-                    }
+                    self.badge(buf, (r.x, y + 1), right, tape);
                 }
                 if each >= 3 {
                     let said = format!("{:.0} bpm, {} slices", tape.bpm, tape.slices.len());
@@ -267,8 +259,6 @@ impl View {
                     put(buf, (r.x, y + 3), right, &tape.fit, ink(DIM));
                 }
                 let wave = Rect::new(r.x + label_w, y, r.width.saturating_sub(label_w), each);
-                laid.hits
-                    .push((Rect::new(r.x, y, label_w, each), Act::Mute(tape.part)));
                 laid.tapes.push(TapeAt {
                     d,
                     wave,
@@ -295,7 +285,6 @@ impl View {
             if y + each > r.bottom() {
                 break;
             }
-            let muted = self.muted.contains(&voice.name);
             let right = r.x + label_w - 1;
             let x = put(
                 buf,
@@ -304,13 +293,7 @@ impl View {
                 &format!("{} ", letter(d)),
                 bold(voice.colour),
             );
-            put(
-                buf,
-                (x, y),
-                right,
-                voice.name,
-                bold(if muted { AMBER } else { TEXT }),
-            );
+            put(buf, (x, y), right, voice.name, bold(TEXT));
             if each >= 2 {
                 self.part_badge(buf, (r.x, y + 1), right, voice);
             }
@@ -324,8 +307,6 @@ impl View {
                 put(buf, (r.x, y + 3), right, &said, ink(DIM));
             }
             let wave = Rect::new(r.x + label_w, y, r.width.saturating_sub(label_w), each);
-            laid.hits
-                .push((Rect::new(r.x, y, label_w, each), Act::Mute(voice.part)));
             laid.lanes.push(LaneAt {
                 part: voice.part,
                 colour: voice.colour,
@@ -343,14 +324,10 @@ impl View {
     fn big_tape(&self, buf: &mut Buffer, r: Rect, d: usize, tape: &TapeView, laid: &mut Laid) {
         let sheet = &self.sheet;
         let name = sheet.parts.get(tape.part).map_or("", |p| p.name);
-        let muted = self.muted.contains(&name);
         let said = format!(" DECK {} ", letter(d));
         let style = bold(DARK).bg(c(deck_rgb(d)));
         let mut x = put(buf, (r.x, r.y), r.right(), &said, style);
         x = put(buf, (x + 1, r.y), r.right(), name, bold(TEXT));
-        if muted {
-            x = put(buf, (x + 1, r.y), r.right(), "MUTED", bold(AMBER));
-        }
         x = self.badge(buf, (x + 1, r.y), r.right(), tape);
         if let Some((step, _)) = tape.play_at(self.at()).filter(|_| self.playing) {
             let said = format!("x{:.2}", speed(step));
@@ -366,8 +343,6 @@ impl View {
         let about = fit(&about, room);
         let ax = r.right().saturating_sub(about.chars().count() as u16);
         put(buf, (ax, r.y), r.right(), &about, ink(DIM));
-        laid.hits
-            .push((Rect::new(r.x, r.y, r.width, 1), Act::Mute(tape.part)));
         let letters = r.height >= 4;
         let wave_h = r.height.saturating_sub(1 + u16::from(letters));
         let wave = Rect::new(r.x, r.y + 1, r.width, wave_h);
@@ -405,16 +380,11 @@ impl View {
         laid: &mut Laid,
     ) {
         let sheet = &self.sheet;
-        let muted = self.muted.contains(&voice.name);
         let said = format!(" LANE {} ", letter(d));
         let style = bold(DARK).bg(c(voice.colour));
         let mut x = put(buf, (r.x, r.y), r.right(), &said, style);
         x = put(buf, (x + 1, r.y), r.right(), voice.name, bold(TEXT));
-        if muted {
-            x = put(buf, (x + 1, r.y), r.right(), "MUTED", bold(AMBER));
-        } else {
-            x = self.part_badge(buf, (x + 1, r.y), r.right(), voice);
-        }
+        x = self.part_badge(buf, (x + 1, r.y), r.right(), voice);
         let notes = sheet.parts.get(voice.part).map_or(0, |p| p.notes.len());
         let about = format!(
             "{}  {notes} notes  bars {:.0}-{:.0} ({sec_name})",
@@ -426,8 +396,6 @@ impl View {
         let about = fit(&about, room);
         let ax = r.right().saturating_sub(about.chars().count() as u16);
         put(buf, (ax, r.y), r.right(), &about, ink(DIM));
-        laid.hits
-            .push((Rect::new(r.x, r.y, r.width, 1), Act::Mute(voice.part)));
         let ruler = r.height >= 4;
         let wave_h = r.height.saturating_sub(1 + u16::from(ruler));
         let wave = Rect::new(r.x, r.y + 1, r.width, wave_h);

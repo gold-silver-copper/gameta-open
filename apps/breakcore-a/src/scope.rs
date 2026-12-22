@@ -7,9 +7,8 @@
 //! alone), so the meters show what is playing. [`MASTER`] is the same for
 //! the whole mix, written by the producer as it fills the ring.
 
-use compose::pattern::lower::LEVELS;
-use synth::song::{Activity, Node, Run, Shape};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use synth::song::{Activity, Node, Run, Shape};
 
 /// Points of waveform a scope keeps, and the samples a point stands for.
 pub const WAVE: usize = 256;
@@ -71,9 +70,9 @@ impl Meter {
     }
 }
 
-/// A meter for each part that has a live level (the part at its place in
-/// the song).
-pub static METERS: [Meter; LEVELS] = [const { Meter::new() }; LEVELS];
+/// A meter for each scoped part (by its place in the song).
+const SCOPES: usize = 16;
+pub static METERS: [Meter; SCOPES] = [const { Meter::new() }; SCOPES];
 
 /// What the whole mix sounds like as it leaves for the sound card (after
 /// the volume, the pause fade and a seek's dip): written by the producer.
@@ -126,8 +125,12 @@ impl Node for Scoping {
 
 /// What the live song puts on part `k`'s sound: its scope (a part past the
 /// meters goes on as it is).
-pub fn tap(s: &mut synth::song::SongBuilder, sound: synth::song::Pair, k: usize) -> synth::song::Pair {
-    match u16::try_from(k).ok().filter(|_| k < LEVELS) {
+pub fn tap(
+    s: &mut synth::song::SongBuilder,
+    sound: synth::song::Pair,
+    k: usize,
+) -> synth::song::Pair {
+    match u16::try_from(k).ok().filter(|_| k < SCOPES) {
         Some(slot) => {
             let node = s.add(Scope { slot });
             s.chain(sound, node)

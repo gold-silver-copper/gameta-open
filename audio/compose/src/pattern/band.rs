@@ -1,11 +1,10 @@
 //! Give each part to the player in its chair. The chart, arrangement,
 //! routing, lock dependencies and part order belong to the song.
-use crate::pattern::draw::Group;
 use crate::pattern::line::Line;
 use crate::pattern::score::{Desk, Out, Part, Score, Strip};
 use crate::pattern::time::{Refused, refuse};
 use crate::pattern::tower::{
-    Arrangement, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, Plan, TowerLock, Track,
+    Arrangement, GuitarPlayer, KitPlayer, ListedPlayer, PadPlayer, Plan, Track,
 };
 use synth::instruments::Kind as Role;
 use synth::instruments::node::{self, KitPreset, Listed};
@@ -199,15 +198,14 @@ impl Band {
     }
 
     /// Perform a new arrangement with this band's own desk and routing.
-    pub fn perform(&self, arr: &Arrangement) -> Result<(Score<TowerLock>, Vec<Report>), Refused> {
+    pub fn perform(&self, arr: &Arrangement) -> Result<(Score, Vec<Report>), Refused> {
         arr.plan.validate()?;
-        let reads = &[TowerLock::All];
-        let mut score = Score::new(arr.plan.chart(self.desk.clone()), reads);
+        let mut score = Score::new(arr.plan.chart(self.desk.clone()));
         let mut reports = Vec::new();
         for t in &arr.tracks {
             let (parts, report) = self.assign(t, &arr.plan, None)?;
             for (name, part) in parts {
-                score.push::<Part>(name, reads, part)?;
+                score.push::<Part>(name, part)?;
             }
             reports.push(report);
         }
@@ -327,7 +325,7 @@ fn plain() -> Strip {
     Strip::plain(synth::fx::desk::Track::PLAIN)
 }
 
-impl<G: Group> Score<G> {
+impl Score {
     /// Reassign a score while preserving existing strips, buses, lock
     /// metadata and part handles. Additional players go after the originals.
     pub fn given_to(&self, band: &Band) -> Result<(Self, Vec<Report>), Refused> {
@@ -335,10 +333,10 @@ impl<G: Group> Score<G> {
         let mut score = self.clone();
         let mut reports = Vec::new();
         let mut extra = Vec::new();
-        for ((_, reads, part), track) in score
+        for ((_, part), track) in score
             .parts_mut()
             .iter_mut()
-            .filter(|p| !matches!(p.2, Part::Tape { .. }))
+            .filter(|p| !matches!(p.1, Part::Tape { .. }))
             .zip(&arr.tracks)
         {
             let (parts, report) = band.assign(track, &arr.plan, Some(part))?;
@@ -355,11 +353,11 @@ impl<G: Group> Score<G> {
                     Part::Tape { .. } => return refuse("cannot reseat tape"),
                 }
             }
-            extra.extend(players.map(|(name, p)| (name, reads.clone(), p)));
+            extra.extend(players);
             reports.push(report);
         }
-        for (name, reads, part) in extra {
-            score.push::<Part>(name, &reads, part)?;
+        for (name, part) in extra {
+            score.push::<Part>(name, part)?;
         }
         Ok((score, reports))
     }

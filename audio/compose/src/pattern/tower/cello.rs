@@ -14,11 +14,11 @@ use crate::pattern::line::{Line, Note};
 use crate::pattern::score::{Out, Part, Strip, Voice};
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::cello::Ask;
+use std::any::Any;
 use synth::fx::desk::Track;
 use synth::instruments::Kind as Role;
-use synth::instruments::node::{self, CelloPreset, CellistPart, cello, kit, struck};
+use synth::instruments::node::{self, CellistPart, CelloPreset, cello, kit, struck};
 use synth::song::{Pair, SongBuilder};
-use std::any::Any;
 
 /// Whole-part coupled bowed-string player for any of the four sizes
 /// (`violin`, `viola`, `cello`, `bass`).
@@ -210,12 +210,10 @@ impl Player for CelloPlayer {
                 };
                 let vel = n.v.vel.get().clamp(0.05, 1.0);
                 let accent_db = if intent.accent { 2.5 } else { 0.0 };
-                let loud = (20.0 * (0.25 + 0.75 * vel).log10()
-                    + 3.0 * (energy - 0.5)
-                    + accent_db)
+                let loud = (20.0 * (0.25 + 0.75 * vel).log10() + 3.0 * (energy - 0.5) + accent_db)
                     .clamp(-14.0, 5.0);
-                let tone = (0.85 + 0.35 * energy + if intent.accent { 0.25 } else { 0.0 })
-                    .clamp(0.5, 1.8);
+                let tone =
+                    (0.85 + 0.35 * energy + if intent.accent { 0.25 } else { 0.0 }).clamp(0.5, 1.8);
                 let accent = if intent.accent { 0.8 } else { 0.0 };
                 let vibrato = if raw_len >= 0.35 && !intent.short {
                     (0.35 + 0.45 * energy).clamp(0.0, 1.0)
@@ -329,12 +327,13 @@ pub fn chamber() -> Band {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pattern::draw::Takes;
     use crate::pattern::line::Intent;
     use crate::pattern::measure::render;
     use crate::pattern::score::{Bpm, Role as SectionRole, Vel};
     use crate::pattern::time::Span;
-    use crate::pattern::tower::{Arrangement, BarChord, PlannedSection, RoleMask, Scale, Track as ArrTrack};
+    use crate::pattern::tower::{
+        Arrangement, BarChord, PlannedSection, RoleMask, Scale, Track as ArrTrack,
+    };
     use std::time::Instant;
 
     fn verify_chamber_cross(label: &str, arr: &Arrangement) {
@@ -349,7 +348,7 @@ mod tests {
         let cello_parts: Vec<&PerformedCello> = score
             .parts()
             .iter()
-            .filter_map(|(_, _, p)| match p {
+            .filter_map(|(_, p)| match p {
                 Part::Voiced { voice, .. } => voice.any().downcast_ref::<PerformedCello>(),
                 _ => None,
             })
@@ -411,25 +410,13 @@ mod tests {
 
     #[test]
     fn chamber_thall_performs_and_renders() {
-        let thall_arr = crate::pattern::thall::thall(&Takes::of(1), &Default::default())
-            .unwrap()
-            .lift()
-            .unwrap();
+        let thall_arr = crate::pattern::thall::thall(1).unwrap().lift().unwrap();
         verify_chamber_cross("chamber thall", &thall_arr);
     }
 
     #[test]
     fn classical_trap_performs_and_renders() {
-        let trap_arr = crate::pattern::trap::trap(
-            &Takes::of(1),
-            &crate::pattern::trap::TrapSettings {
-                length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
-                ..Default::default()
-            },
-        )
-            .unwrap()
-            .lift()
-            .unwrap();
+        let trap_arr = crate::pattern::trap::trap(1).unwrap().lift().unwrap();
         verify_chamber_cross("classical trap", &trap_arr);
     }
 
@@ -548,11 +535,14 @@ mod tests {
         assert!(reports[0].missed.is_empty());
         // Native slur support: zero Reason::NoJoin concessions!
         assert!(
-            !reports[0].gestures.iter().any(|(_, r)| *r == Reason::NoJoin),
+            !reports[0]
+                .gestures
+                .iter()
+                .any(|(_, r)| *r == Reason::NoJoin),
             "CelloPlayer must preserve slurs without NoJoin concession: {:?}",
             reports[0].gestures
         );
-        let (_, _, part) = &score.parts()[0];
+        let (_, part) = &score.parts()[0];
         let Part::Voiced { voice, .. } = part else {
             panic!("expected Part::Voiced");
         };

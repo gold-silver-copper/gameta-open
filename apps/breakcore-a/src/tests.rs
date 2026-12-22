@@ -1,20 +1,13 @@
-//! The app's laws: the audio paths (the producer that renders and the
-//! callback that copies) allocate nothing and stay in range through a
-//! song landing, a change at a bar and a seek; a song's printed value
-//! plays the same song again; every genre and every choice it has is in
-//! the list; every layout lays out every genre's song at any size, with
-//! the tracker's playing row in its middle and every shape finite.
+//! Playback, song identity and visual layout laws.
 
-use crate::genre::{GenreId, Tune};
+use crate::genre::{GenreId, Selection, Tune};
 use crate::sound::{Deck, Stats, split};
-use crate::view::pick::Pick;
 use crate::view::tracker::Shows;
 use crate::view::{Act, Ask, Layout, View};
 use compose::pattern::lower::Tapes;
-use compose::pattern::settings::{Kind, Value};
-use synth::song::{EngineFrame, SongFrame};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use synth::song::{EngineFrame, SongFrame};
 use tui::crossterm::event::KeyCode;
 use tui::ratatui::Terminal;
 use tui::ratatui::backend::TestBackend;
@@ -55,7 +48,7 @@ fn words(line: &str) -> Vec<String> {
 }
 
 /// The song a command line asks for, as the program reads it.
-fn asked_for(line: &str) -> Box<dyn Tune> {
+fn asked_for(line: &str) -> Tune {
     let mut args = words(line);
     let seed = match args.iter().position(|a| a == "--seed") {
         Some(k) => {
@@ -66,7 +59,7 @@ fn asked_for(line: &str) -> Box<dyn Tune> {
         None => 1,
     };
     let asked = crate::parse(&args).unwrap();
-    crate::tune_of(&asked, seed).unwrap()
+    asked.selection.tune(seed)
 }
 
 #[test]
@@ -74,18 +67,20 @@ fn the_audio_paths_allocate_nothing_and_stay_in_range() {
     let rate = compose::pattern::lower::RATE;
     let (mut host, engine) = synth::mixer::Host::new(&crate::sound::engine_config(rate)).unwrap();
     let stats = Stats::new(0.8);
-    let deck = Deck::new(engine, host.words(), stats.clone(), rate);
+    let deck = Deck::new(engine, stats.clone(), rate);
     let (mut feeder, mut tap) = split(deck, stats.clone(), rate, Arc::new(AtomicBool::new(true)));
-    let tune = GenreId::Thall.tune(3);
-    let first = tune.write(&[], true, &mut Tapes::default()).unwrap();
-    let changed = (tune.redrawn(0))
-        .write(&[], true, &mut Tapes::default())
+    let tune = Selection::Genre(GenreId::Thall).tune(3);
+    let first = tune.write(true, &mut Tapes::default()).unwrap();
+    let changed = Selection::Genre(GenreId::Thall)
+        .tune(4)
+        .write(true, &mut Tapes::default())
         .unwrap();
     host.seek_at(&first.song, EngineFrame(0), SongFrame(0))
         .unwrap();
     let bar = first.sheet.frames_per_bar() as u64;
-    host.continue_at(&changed.song, EngineFrame(2 * bar))
+    host.seek_at(&changed.song, EngineFrame(2 * bar), SongFrame(0))
         .unwrap();
+    stats.duck(2 * bar);
     let mut out = vec![0.0f32; 2 * 512];
     let before = assert_no_alloc::violation_count();
     let mut heard = 0.0f64;
@@ -95,7 +90,7 @@ fn the_audio_paths_allocate_nothing_and_stay_in_range() {
             host.drain();
             host.seek_at(&first.song, EngineFrame(stats.frame() + 4096), SongFrame(0))
                 .unwrap();
-            stats.duck(stats.frame() + 4096, false);
+            stats.duck(stats.frame() + 4096);
             sought = true;
         }
         // (The sizes devices ask for, an odd one among them.)
@@ -130,60 +125,35 @@ fn the_audio_paths_allocate_nothing_and_stay_in_range() {
     assert_eq!(pad(), still);
 }
 
-/// A song's value, printed (on screen, in the ears log, beside an
-/// export) and given back as flags, is the same song: the same identity
-/// whatever its takes and settings, and the same sound in this run.
+/// The printed genre and number replay the same score and sound in one run.
 #[test]
 fn a_song_s_value_plays_it_again() {
-    let mut tunes: Vec<Box<dyn Tune>> = Vec::new();
-    for (n, g) in GenreId::ALL.iter().enumerate() {
-        let mut t = g.tune(3 + n as u64);
-        for k in 0..t.groups().len() {
-            for _ in 0..k + 1 {
-                t = t.redrawn(k);
-            }
-        }
-        for (k, (spec, _)) in t.fields().into_iter().enumerate() {
-            let v = match spec.kind {
-                Kind::Number { lo, hi, .. } => Value::Number(lo + (hi - lo) * 0.3712),
-                Kind::Choice { names } => Value::Choice(names.len().saturating_sub(1)),
-            };
-            if let Ok(s) = t.set(k, v) {
-                t = s;
-            }
-        }
-        tunes.push(t);
+    for choice in Selection::all() {
+        let tune = choice.tune(3);
+        let args = tune.to_string();
+        assert_eq!(asked_for(&args), tune, "{args}");
     }
-    for t in &tunes {
-        let value = t.identity().to_string();
-        assert_eq!(asked_for(&value).identity(), t.identity(), "{value}");
-    }
-    assert_eq!(
-        asked_for("").reseeded(4242).identity(),
-        asked_for("--seed 4242").identity()
-    );
-    let t = GenreId::Thall.tune(5).redrawn(0);
-    let again = asked_for(&t.identity().to_string());
-    let play = |t: &dyn Tune| {
-        let w = t.write(&[], false, &mut Tapes::default()).unwrap();
-        let text = crate::text::score(t, &w.sheet);
-        let sound = synth::mixer::render(&w.song, 2 * compose::pattern::lower::RATE as usize, 2).unwrap();
+    let tune = asked_for("--genre thall --seed 5");
+    let play = |tune: Tune| {
+        let w = tune.write(false, &mut Tapes::default()).unwrap();
+        let text = crate::text::score(tune, &w.sheet);
+        let sound =
+            synth::mixer::render(&w.song, 2 * compose::pattern::lower::RATE as usize, 2).unwrap();
         (text, sound)
     };
-    let (a, b) = (play(t.as_ref()), play(again.as_ref()));
+    let (a, b) = (play(tune), play(asked_for(&tune.to_string())));
     assert!(rms(&a.1) > 1e-4, "the song is heard");
     assert!(a.1.iter().all(|x| x.is_finite()));
     assert!(a.1 == b.1, "the value plays the song again");
     assert_eq!(a.0, b.0, "and writes the same score");
-    assert!(a.0.contains(&format!("again: {} {}", crate::NAME, t.identity())));
+    assert!(a.0.contains(&format!("again: {} {tune}", crate::NAME)));
 }
 
 #[test]
 fn the_command_line_takes_one_job_and_says_what_is_wrong() {
     let parse = |line: &str| crate::parse(&words(line));
-    let asked = parse("--genre thall --set a=1 --set b=two --export out.wav --seconds 4").unwrap();
-    assert_eq!(asked.genre, GenreId::Thall);
-    assert_eq!(asked.set.len(), 2);
+    let asked = parse("--genre thall --export out.wav --seconds 4").unwrap();
+    assert_eq!(asked.selection, Selection::Genre(GenreId::Thall));
     assert_eq!(asked.job, crate::Job::Export("out.wav".into()));
     assert_eq!(asked.seconds, Some(4.0));
     let shot = parse("--screenshot a.png --view decks --at 12.5 --size 800x600 --scale 2").unwrap();
@@ -203,12 +173,6 @@ fn the_command_line_takes_one_job_and_says_what_is_wrong() {
     ] {
         assert!(parse(bad).is_err(), "{bad}");
     }
-    // A setting no genre has is refused where the song is made, by name.
-    let asked = parse("--set nosuchsetting=1").unwrap();
-    let Err(why) = crate::tune_of(&asked, 1) else {
-        panic!("a setting that is not there was taken");
-    };
-    assert!(why.contains("nosuchsetting"), "{why}");
     for layout in Layout::ALL {
         assert_eq!(Layout::parse(layout.word()), Some(layout));
     }
@@ -216,9 +180,9 @@ fn the_command_line_takes_one_job_and_says_what_is_wrong() {
 
 /// A view of `genre`'s song at `seed`, part of the way in.
 fn view_of(genre: GenreId, seed: u64) -> View {
-    let tune = genre.tune(seed);
-    let w = tune.write(&[], false, &mut Tapes::default()).unwrap();
-    let mut view = View::new(tune, Arc::new(w.sheet));
+    let tune = Selection::Genre(genre).tune(seed);
+    let w = tune.write(false, &mut Tapes::default()).unwrap();
+    let mut view = View::new(Selection::Genre(genre), Arc::new(w.sheet));
     view.bar = view.sheet.bars * 0.4;
     view
 }
@@ -254,73 +218,31 @@ fn has_shapes_in(paint: &gpu::Paint, pr: gpu::Rect) -> bool {
 /// Each setting offered by the writer can be picked under its own name.
 /// Taking the row and asking for it on the command line agree.
 #[test]
-fn the_picker_and_command_line_agree_on_every_choice() {
-    for genre in GenreId::ALL {
-        let mut view = view_of(*genre, 3);
-        let choices = view.choices();
-        let mut seen = GenreId::ALL.len();
-        for (k, (spec, _)) in view.tune.fields().iter().enumerate() {
-            let Kind::Choice { names } = spec.kind else {
-                continue;
-            };
-            let field = crate::genre::last(spec.path);
-            for (i, name) in names.iter().enumerate() {
-                let row = choices
-                    .iter()
-                    .position(|c| c.pick == Pick::Set(k, i))
-                    .unwrap();
-                assert_eq!((choices[row].group, choices[row].name), (field, *name));
-                seen += 1;
-                let already = view.chosen(choices[row].pick);
-                view.key(KeyCode::Char('c'), false);
-                view.act_for_test(Act::Pick(row));
-                assert!(view.picker().is_none());
-                let line = format!("--genre '{}' --seed 3 --set '{field}={name}'", genre.name());
-                let expected = asked_for(&line).identity();
-                assert_eq!(view.tune.identity(), expected, "{line}");
-                if already {
-                    assert!(view.asked.is_empty());
-                } else {
-                    let Some(Ask::Change(tune)) = view.asked.pop() else {
-                        panic!("taking {name} should change the song");
-                    };
-                    assert_eq!(tune.identity(), expected);
-                }
-            }
-            view.tune = genre.tune(3);
-        }
-        assert_eq!(choices.len(), seen);
-    }
-}
-
-#[test]
-fn the_list_offers_every_genre() {
+fn the_list_offers_every_genre_and_any() {
     let mut view = view_of(GenreId::Thall, 3);
-    let choices = view.choices();
-    for g in GenreId::ALL {
-        assert!(choices.iter().any(|c| c.pick == Pick::Genre(*g)), "{g:?}");
-    }
-    // C opens it on the genre playing; typing filters; Enter takes the
-    // row cued: another genre, at the same seed, from its start.
     view.key(KeyCode::Char('c'), false);
-    assert!(view.chosen(choices[view.picker().unwrap().cue].pick));
-    let other = GenreId::Trap;
-    for c in other.name().chars() {
-        view.key(KeyCode::Char(c), false);
-    }
     drawn(&mut view, [140, 44]);
-    assert!(view.asked.is_empty(), "nothing changes until it is taken");
+    let options: Vec<_> = view
+        .hits()
+        .iter()
+        .filter_map(|(_, act)| match act {
+            Act::Pick(selection) => Some(*selection),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(options, Selection::all().collect::<Vec<_>>());
+    view.key(KeyCode::Down, false);
+    assert!(view.asked.is_empty());
     view.key(KeyCode::Enter, false);
-    assert!(view.picker().is_none());
-    let Some(Ask::Start(tune)) = view.asked.pop() else {
-        panic!("a genre taken starts its song");
-    };
-    assert_eq!((tune.genre(), tune.seed()), (other, 3));
+    assert!(matches!(
+        view.asked.pop(),
+        Some(Ask::Genre(Selection::Genre(GenreId::Dubstep)))
+    ));
+    assert_eq!(view.sheet.seed, 3, "the screen still shows the song heard");
 }
 
 /// Every layout lays out every genre's song, wide and at the least size:
-/// the tracker's middle row is the step playing and a click on a row
-/// goes to its bar; the big layout draws every tape; every shape drawn
+/// the tracker's middle row is the step playing; the big layout draws every tape; every shape drawn
 /// in pixels is finite; a click on any place does not panic.
 #[test]
 fn every_layout_lays_out_every_genre() {
@@ -368,8 +290,6 @@ fn every_layout_lays_out_every_genre() {
                         if size[0] >= 200 {
                             assert_eq!(decks.count(), view.sheet.tapes.len());
                         }
-                        let jumps = view.hits().iter().filter(|h| matches!(h.1, Act::Jump(_)));
-                        assert!(jumps.count() >= steps.len());
                     }
                     Layout::Decks => {
                         let tapes = view.tapes_laid();
@@ -378,18 +298,20 @@ fn every_layout_lays_out_every_genre() {
                             assert!(wave.width > 0 && wave.height > 0, "tape {d}");
                         }
                         let decks = view.decks_laid();
-                        assert!(!decks.is_empty(), "{} {size:?}: decks must draw lanes", genre.name());
+                        assert!(
+                            !decks.is_empty(),
+                            "{} {size:?}: decks must draw lanes",
+                            genre.name()
+                        );
                         for wave in decks {
-                            assert!(wave.width > 0 && wave.height > 0, "{} {size:?}", genre.name());
+                            assert!(
+                                wave.width > 0 && wave.height > 0,
+                                "{} {size:?}",
+                                genre.name()
+                            );
                         }
                     }
-                    Layout::Cockpit => {
-                        let locks = view.hits().iter().filter(|h| matches!(h.1, Act::Lock(_)));
-                        let shown = size[0] >= 120 || view.tab == crate::view::Tab::Steer;
-                        if shown {
-                            assert_eq!(locks.count(), view.tune.groups().len());
-                        }
-                    }
+                    Layout::Cockpit => {}
                 }
             }
         }
@@ -410,17 +332,13 @@ fn every_layout_lays_out_every_genre() {
     }
 }
 
-
 /// Law: over every genre × every layout × multiple window sizes (narrow,
 /// wide-short, standard, large), the exact same set of panels is laid out at
 /// the exact same rectangles regardless of genre, and every active panel
 /// draws non-blank content (and shapes where it paints) for every genre.
 #[test]
 fn every_genre_lays_out_the_same_panels_with_content() {
-    let views: Vec<(GenreId, View)> = GenreId::ALL
-        .iter()
-        .map(|&g| (g, view_of(g, 3)))
-        .collect();
+    let views: Vec<(GenreId, View)> = GenreId::ALL.iter().map(|&g| (g, view_of(g, 3))).collect();
     let sizes = [crate::view::LEAST, [130, 34], [160, 48], [200, 60]];
     for size in sizes {
         let whole = gpu::Rect::new(
@@ -442,7 +360,7 @@ fn every_genre_lays_out_the_same_panels_with_content() {
             for &tab in tabs {
                 let mut baseline: Option<(GenreId, crate::view::Panels)> = None;
                 for (genre, orig) in &views {
-                    let mut view = View::new(orig.tune.copy(), Arc::clone(&orig.sheet));
+                    let mut view = View::new(orig.selection, Arc::clone(&orig.sheet));
                     view.bar = orig.bar;
                     view.layout = layout;
                     view.tab = tab;
@@ -469,6 +387,7 @@ fn every_genre_lays_out_the_same_panels_with_content() {
                         ("form", panels.form),
                         ("tabs", panels.tabs),
                         ("foot", panels.foot),
+                        ("controls", panels.controls),
                     ] {
                         assert!(
                             non_blank_cells(&buf, rect) > 0,
@@ -514,16 +433,6 @@ fn every_genre_lays_out_the_same_panels_with_content() {
                             "{} {layout:?} {size:?}: decks drew no shapes",
                             genre.name()
                         );
-                        let mute_hits = view
-                            .hits()
-                            .iter()
-                            .filter(|(r, a)| matches!(a, Act::Mute(_)) && decks_r.intersection(*r) == *r)
-                            .count();
-                        assert!(
-                            mute_hits > 0,
-                            "{} {layout:?} {size:?}: decks panel has no mute hits",
-                            genre.name()
-                        );
                     }
                     if let Some(script_r) = panels.script {
                         assert!(
@@ -534,18 +443,6 @@ fn every_genre_lays_out_the_same_panels_with_content() {
                         assert!(
                             has_shapes_in(&paint, px(script_r)),
                             "{} {layout:?} {size:?}: script drew no shapes",
-                            genre.name()
-                        );
-                    }
-                    if let Some(steer_r) = panels.steer {
-                        assert!(
-                            non_blank_cells(&buf, steer_r) > 0,
-                            "{} {layout:?} {tab:?} {size:?}: steer panel is blank",
-                            genre.name()
-                        );
-                        assert!(
-                            has_shapes_in(&paint, px(steer_r)),
-                            "{} {layout:?} {size:?}: steer drew no faders",
                             genre.name()
                         );
                     }
@@ -579,145 +476,6 @@ fn every_genre_lays_out_the_same_panels_with_content() {
     }
 }
 
-/// Law: settings follow the canonical shared order in every genre (`length`
-/// first if present, then style/world choice, then other choices, then numeric
-/// faders); switching genres preserves layout, keeps the selected control
-/// where the target genre has the same one (or equivalent style/world), keeps
-/// locks for shared group names, and clears mutes only for parts absent in the
-/// new genre.
-#[test]
-fn steer_order_and_genre_switch_continuity() {
-    for &g in GenreId::ALL {
-        let fields = g.tune(3).fields();
-        let tiers: Vec<u8> = fields
-            .iter()
-            .map(|(spec, _)| {
-                let name = crate::genre::last(spec.path);
-                match spec.kind {
-                    _ if name == "length" => 0,
-                    Kind::Choice { .. } if matches!(name, "style" | "world") => 1,
-                    Kind::Choice { .. } if name == "band" => 2,
-                    Kind::Choice { .. } => 3,
-                    Kind::Number { .. } => 4,
-                }
-            })
-            .collect();
-        assert!(
-            tiers.windows(2).all(|w| w[0] <= w[1]),
-            "{}: settings out of canonical order: {tiers:?}",
-            g.name()
-        );
-        if fields.iter().any(|(s, _)| crate::genre::last(s.path) == "length") {
-            assert_eq!(
-                crate::genre::last(fields[0].0.path),
-                "length",
-                "{}: length must be first setting",
-                g.name()
-            );
-        }
-        // The first non-length setting in every current genre is style/world.
-        let first_non_len = fields
-            .iter()
-            .find(|(s, _)| crate::genre::last(s.path) != "length")
-            .map(|(s, _)| crate::genre::last(s.path));
-        assert!(
-            matches!(first_non_len, Some("style" | "world" | "band")),
-            "{}: expected style/world/band first after length, got {first_non_len:?}",
-            g.name()
-        );
-    }
-
-    // Switch breakcore -> thall keeping layout, world->style, and shared mutes.
-    let mut view = view_of(GenreId::Breakcore, 3);
-    view.layout = Layout::Decks;
-    let world_idx = view
-        .tune
-        .fields()
-        .iter()
-        .position(|(s, _)| crate::genre::last(s.path) == "world")
-        .unwrap();
-    view.field = world_idx;
-    // Mute a part shared with thall ("pad") and one unique to breakcore ("riser").
-    let shared_part = view
-        .sheet
-        .parts
-        .iter()
-        .find(|p| p.name == "pad")
-        .map(|p| p.name);
-    let unique_part = view
-        .sheet
-        .parts
-        .iter()
-        .find(|p| p.name == "riser")
-        .map(|p| p.name);
-    if let Some(n) = shared_part {
-        view.muted.push(n);
-    }
-    if let Some(n) = unique_part {
-        view.muted.push(n);
-    }
-    // Lock shared group "form".
-    if let Some(form_k) = view.tune.groups().iter().position(|(n, _)| *n == "form") {
-        view.locks[form_k] = true;
-    }
-
-    // Trigger switch via 'g' (Breakcore -> Thall) and deliver the new sheet.
-    view.key(KeyCode::Char('g'), false);
-    assert_eq!(view.layout, Layout::Decks);
-    assert_eq!(view.tune.genre(), GenreId::Thall);
-    let selected_after = crate::genre::last(view.tune.fields()[view.field].0.path);
-    assert_eq!(selected_after, "style");
-    let thall_form = view.tune.groups().iter().position(|(n, _)| *n == "form").unwrap();
-    assert!(view.locks[thall_form], "shared lock group 'form' stays held");
-
-    let thall = view_of(GenreId::Thall, 3);
-    view.show(thall.tune.copy(), Arc::clone(&thall.sheet));
-    assert_eq!(view.layout, Layout::Decks);
-    if let Some(n) = shared_part {
-        assert!(
-            view.muted.contains(&n),
-            "shared part '{n}' should stay muted across genre switch"
-        );
-    }
-    if let Some(n) = unique_part {
-        assert!(
-            !view.muted.contains(&n),
-            "non-existent part '{n}' should be cleared on genre switch"
-        );
-    }
-
-    // Exact setting name preserved across genres (density: breakcore -> thall).
-    let mut v2 = view_of(GenreId::Breakcore, 3);
-    let d_bc = v2
-        .tune
-        .fields()
-        .iter()
-        .position(|(s, _)| crate::genre::last(s.path) == "density")
-        .unwrap();
-    v2.field = d_bc;
-    v2.key(KeyCode::Char('g'), false);
-    assert_eq!(
-        crate::genre::last(v2.tune.fields()[v2.field].0.path),
-        "density"
-    );
-
-    // Unique setting falls back cleanly to 0 (chaos in thall -> dubstep).
-    let chaos_idx = v2
-        .tune
-        .fields()
-        .iter()
-        .position(|(s, _)| crate::genre::last(s.path) == "chaos")
-        .unwrap();
-    v2.field = chaos_idx;
-    v2.key(KeyCode::Char('g'), false);
-    assert_eq!(v2.tune.genre(), GenreId::Dubstep);
-    assert_eq!(v2.field, 0);
-}
-
-
-/// Law: every derived chord symbol across every genre and multiple seeds is
-/// either empty or parses cleanly as ROOT + one of the known chord suffixes
-/// (never a space-separated pitch-class list and never `?`).
 #[test]
 fn derived_chords_are_valid_symbols() {
     const ROOTS: [&str; 12] = [
@@ -739,8 +497,8 @@ fn derived_chords_are_valid_symbols() {
     let mut saw_derived_chord = false;
     for &genre in GenreId::ALL {
         for seed in 1..=5u64 {
-            let tune = genre.tune(seed);
-            let w = tune.write(&[], false, &mut Tapes::default()).unwrap();
+            let tune = Selection::Genre(genre).tune(seed);
+            let w = tune.write(false, &mut Tapes::default()).unwrap();
             let derived = crate::genre::derived_chords(&w.sheet.parts, w.sheet.bars, w.sheet.key);
             for (bar, chord) in derived.iter().enumerate() {
                 assert!(
@@ -765,63 +523,16 @@ fn derived_chords_are_valid_symbols() {
 }
 
 #[test]
-fn all_seven_genres_and_live_band_switching() {
-    use crate::genre::BandChoice;
-
+fn all_seven_genres_have_reproducible_names_and_any_spans_them() {
     assert_eq!(GenreId::ALL.len(), 7);
-    assert_eq!(GenreId::named("dungeon synth"), Some(GenreId::DungeonSynth));
-    assert_eq!(GenreId::named("dungeon-synth"), Some(GenreId::DungeonSynth));
-    assert_eq!(GenreId::named("black metal"), Some(GenreId::BlackMetal));
-    assert_eq!(GenreId::named("black-metal"), Some(GenreId::BlackMetal));
-    assert_eq!(GenreId::named("baroque"), Some(GenreId::Baroque));
-
-    // --band parses every valid choice and refuses unknown names.
-    assert!(crate::parse(&["--band".into(), "kazoo".into()]).is_err());
-    for &band in BandChoice::ALL {
-        let asked = crate::parse(&[
-            "--genre".into(),
-            "baroque".into(),
-            "--band".into(),
-            band.name().into(),
-        ])
-        .unwrap();
-        assert_eq!(asked.band, band);
+    for choice in Selection::all() {
+        assert_eq!(Selection::named(choice.name()), Some(choice));
+        assert_eq!(
+            Selection::named(&choice.name().replace(' ', "-")),
+            Some(choice)
+        );
     }
-
-    // Trap on Chamber and Baroque on Chopped re-band cleanly and keep identical
-    // panel rectangles across band and genre switches.
-    let trap_chamber = asked_for("--genre trap --seed 1 --band chamber");
-    assert_eq!(trap_chamber.band(), BandChoice::Chamber);
-    let tw = trap_chamber
-        .write(&[], false, &mut Tapes::default())
-        .unwrap();
-    assert!(tw.sheet.tapes.is_empty());
-    let t_audio = synth::mixer::render(&tw.song, 44_100, 2).unwrap();
-    assert!(t_audio.iter().all(|x| x.is_finite()) && rms(&t_audio) > 1e-4);
-
-    let baroque_default = asked_for("--genre baroque --seed 1");
-    let bw0 = baroque_default
-        .write(&[], false, &mut Tapes::default())
-        .unwrap();
-    assert!(bw0.sheet.tapes.is_empty());
-
-    let baroque_chopped = asked_for("--genre baroque --seed 1 --band chopped");
-    assert_eq!(baroque_chopped.band(), BandChoice::Chopped);
-    let bw1 = baroque_chopped
-        .write(&[], false, &mut Tapes::default())
-        .unwrap();
-    assert!(
-        !bw1.sheet.tapes.is_empty(),
-        "Baroque on Chopped must produce a dynamic tape deck"
-    );
-    let b_audio = synth::mixer::render(&bw1.song, 44_100, 2).unwrap();
-    assert!(b_audio.iter().all(|x| x.is_finite()) && rms(&b_audio) > 1e-4);
-
-    // Panel geometry stays identical across default vs chopped and across all 7 genres.
-    let mut v0 = View::new(baroque_default, Arc::new(bw0.sheet));
-    let mut v1 = View::new(baroque_chopped, Arc::new(bw1.sheet));
-    drawn(&mut v0, [160, 48]);
-    drawn(&mut v1, [160, 48]);
-    assert_eq!(v0.panels(), v1.panels());
-    assert!(v0.tapes_laid().is_empty() && !v1.tapes_laid().is_empty());
+    for &genre in GenreId::ALL {
+        assert!((0..100).any(|seed| Selection::Any.tune(seed).genre == genre));
+    }
 }
