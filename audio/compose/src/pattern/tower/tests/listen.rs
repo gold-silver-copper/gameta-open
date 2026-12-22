@@ -6,13 +6,24 @@
 //! [`Critique::of`] diagnoses typed faults against numeric bounds.
 
 use crate::pattern::draw::Group;
+use crate::pattern::draw::Takes;
+use crate::pattern::form::{Line as CurveLine, Placed};
+use crate::pattern::line::{Intent, Line, Note};
 use crate::pattern::measure::{frame, render};
+use crate::pattern::score::{Bpm, Struck, Vel};
 use crate::pattern::score::{Chart, Role, Score};
+use crate::pattern::time::Q;
 use crate::pattern::time::{Refused, Span};
+use crate::pattern::tower::{
+    Arrangement, Band, BarChord, Plan, PlannedSection, RoleMask, Scale, Track, eight_oh_eight,
+    electric, electronic,
+};
 use dsp::Biquad;
 use dsp::Part as _;
 use dsp::measure::{amp_db, loudness, rms, true_peak};
 use std::time::Instant;
+use synth::instruments::Kind;
+use synth::instruments::node::Drum;
 
 /// Loudness threshold (LUFS) below which a `Hard` section is considered silent.
 const SILENT_HARD_LUFS: f32 = -50.0;
@@ -38,12 +49,8 @@ pub struct SpanHearing {
     pub crest_db: f32,
     /// Energy share below 120 Hz (0..1; 0 on silence).
     pub low_share: f32,
-    /// Energy share between 120 Hz and 2 kHz (0..1; 0 on silence).
-    pub mid_share: f32,
     /// Energy share above 2 kHz (0..1; 0 on silence).
     pub high_share: f32,
-    /// Stereo side-to-mid RMS ratio (0 = mono, 1 = equal side and mid).
-    pub side_mid_ratio: f32,
     /// L/R Pearson correlation below 100 Hz (-1..+1; +1 when silent).
     pub sub_correlation: f32,
 }
@@ -51,10 +58,7 @@ pub struct SpanHearing {
 /// Measurements for one section of a [`Chart`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct SectionHearing {
-    pub index: usize,
-    pub name: &'static str,
     pub role: Role,
-    pub span: Span,
     pub seconds: f32,
     pub sound: SpanHearing,
 }
@@ -63,8 +67,6 @@ pub struct SectionHearing {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoleHearing {
     pub role: Role,
-    pub sections: usize,
-    pub seconds: f32,
     pub sound: SpanHearing,
 }
 
@@ -76,9 +78,6 @@ pub struct Hearing {
     pub crest_db: f32,
     /// Duration-weighted mean `Hard` LUFS minus `Quiet`/`Open` LUFS when both exist.
     pub hard_vs_quiet_lu: Option<f32>,
-    /// Duration-weighted mean (second-half LUFS minus first-half LUFS) of `Lift`
-    /// sections when present.
-    pub lift_rise_lu: Option<f32>,
     /// Number of `Hard` sections whose integrated loudness is effectively silent.
     pub silent_hard_sections: usize,
     /// Total count of non-finite (`NaN` or infinite) samples in the render.
@@ -100,7 +99,7 @@ impl Hearing {
 
 /// Genre-blind acoustic target bounds evaluated by [`Critique::of`].
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Targets {
+struct Targets {
     /// Maximum permissible true peak in dBTP.
     pub max_peak_dbtp: f32,
     /// Minimum LU contrast (`Hard` minus `Quiet`/`Open`) when both exist.
@@ -120,7 +119,7 @@ pub struct Targets {
 }
 
 impl Targets {
-    pub const DEFAULT: Targets = Targets {
+    const DEFAULT: Targets = Targets {
         max_peak_dbtp: -0.9,
         min_hard_vs_quiet_lu: 1.5,
         min_crest_db: 4.0,
@@ -130,12 +129,6 @@ impl Targets {
         max_low_share: 0.85,
         max_high_share: 0.70,
     };
-}
-
-impl Default for Targets {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
 }
 
 /// A typed, genre-blind acoustic fault detected from a [`Hearing`].
@@ -160,11 +153,7 @@ pub struct Critique {
 impl Critique {
     /// Evaluates `hearing` against `chart` using [`Targets::DEFAULT`].
     pub fn of(hearing: &Hearing, chart: &Chart) -> Critique {
-        Critique::with_targets(hearing, chart, Targets::DEFAULT)
-    }
-
-    /// Evaluates `hearing` against `chart` using explicit `targets`.
-    pub fn with_targets(hearing: &Hearing, chart: &Chart, targets: Targets) -> Critique {
+        let targets = Targets::DEFAULT;
         let mut faults = Vec::new();
         if hearing.non_finite_samples > 0 {
             faults.push(Fault::NonFinite {
@@ -250,41 +239,21 @@ pub fn listen<G: Group>(score: &Score<G>) -> Result<Hearing, Refused> {
     } else {
         0.0
     };
-    Ok(listen_audio(&stereo, &score.chart, rate, cpu_ratio))
-}
-
-/// Computes a [`Hearing`] from already-rendered interleaved stereo audio
-/// aligned to `chart` at sample rate `rate`.
-pub fn listen_audio(stereo: &[f32], chart: &Chart, rate: f32, render_cpu_ratio: f32) -> Hearing {
+    let chart = &score.chart;
     let non_finite_samples = stereo.iter().filter(|v| !v.is_finite()).count();
     let frames = stereo.len() / 2;
-    let duration_secs = frames as f32 / rate.max(1.0);
-    let whole = measure_span(stereo, rate);
+    let whole = measure_span(&stereo, rate);
 
     let bpm = chart.bpm.get();
     let mut sections = Vec::with_capacity(chart.sections.len());
-    let mut lift_weighted = 0.0f64;
-    let mut lift_secs = 0.0f64;
-
-    for (index, sec) in chart.sections.iter().enumerate() {
+    for sec in &chart.sections {
         let a = frame(sec.span.from().to_f64(), bpm, rate).min(frames);
         let b = frame(sec.span.to().to_f64(), bpm, rate).min(frames).max(a);
         let slice = stereo.get(2 * a..2 * b).unwrap_or(&[]);
         let secs = (b - a) as f32 / rate.max(1.0);
         let sound = measure_span(slice, rate);
-        if sec.role == Role::Lift && b > a + 64 {
-            let mid = a + (b - a) / 2;
-            let first = stereo.get(2 * a..2 * mid).unwrap_or(&[]);
-            let second = stereo.get(2 * mid..2 * b).unwrap_or(&[]);
-            let rise = loudness(second, rate) - loudness(first, rate);
-            lift_weighted += f64::from(rise) * f64::from(secs);
-            lift_secs += f64::from(secs);
-        }
         sections.push(SectionHearing {
-            index,
-            name: sec.name,
             role: sec.role,
-            span: sec.span,
             seconds: secs,
             sound,
         });
@@ -292,19 +261,12 @@ pub fn listen_audio(stereo: &[f32], chart: &Chart, rate: f32, render_cpu_ratio: 
 
     let mut roles = Vec::new();
     for role in ROLE_ORDER {
-        let matching: Vec<&SectionHearing> =
-            sections.iter().filter(|s| s.role == role).collect();
+        let matching: Vec<&SectionHearing> = sections.iter().filter(|s| s.role == role).collect();
         if matching.is_empty() {
             continue;
         }
-        let seconds: f32 = matching.iter().map(|s| s.seconds).sum();
         let sound = aggregate_refs(&matching);
-        roles.push(RoleHearing {
-            role,
-            sections: matching.len(),
-            seconds,
-            sound,
-        });
+        roles.push(RoleHearing { role, sound });
     }
 
     let hard_lufs = weighted_lufs(&sections, |r| r == Role::Hard);
@@ -313,25 +275,23 @@ pub fn listen_audio(stereo: &[f32], chart: &Chart, rate: f32, render_cpu_ratio: 
         (Some(h), Some(q)) => Some(h - q),
         _ => None,
     };
-    let lift_rise_lu = (lift_secs > 1e-6).then_some((lift_weighted / lift_secs) as f32);
     let silent_hard_sections = sections
         .iter()
         .filter(|s| s.role == Role::Hard && s.sound.lufs <= SILENT_HARD_LUFS)
         .count();
 
-    Hearing {
+    Ok(Hearing {
         integrated_lufs: whole.lufs,
         true_peak_dbtp: whole.true_peak_dbtp,
         crest_db: whole.crest_db,
         hard_vs_quiet_lu,
-        lift_rise_lu,
         silent_hard_sections,
         non_finite_samples,
-        render_cpu_ratio,
+        render_cpu_ratio: cpu_ratio,
         duration_secs,
         sections,
         roles,
-    }
+    })
 }
 
 /// Measures all acoustic properties of an interleaved stereo slice at `rate`.
@@ -342,9 +302,7 @@ fn measure_span(stereo: &[f32], rate: f32) -> SpanHearing {
             true_peak_dbtp: -120.0,
             crest_db: 0.0,
             low_share: 0.0,
-            mid_share: 0.0,
             high_share: 0.0,
-            side_mid_ratio: 0.0,
             sub_correlation: 1.0,
         };
     }
@@ -367,7 +325,6 @@ fn measure_span(stereo: &[f32], rate: f32) -> SpanHearing {
     let mut sub_r2 = Biquad::lowpass(rate, 100.0, 0.707);
 
     let (mut p_lo, mut p_mid, mut p_hi) = (0.0f64, 0.0f64, 0.0f64);
-    let (mut mid_e, mut side_e) = (0.0f64, 0.0f64);
     let (mut sum_ll, mut sum_rr, mut sum_lr) = (0.0f64, 0.0f64, 0.0f64);
 
     let (pairs, _) = stereo.as_chunks::<2>();
@@ -375,10 +332,6 @@ fn measure_span(stereo: &[f32], rate: f32) -> SpanHearing {
         let l = if l_raw.is_finite() { l_raw } else { 0.0 };
         let r = if r_raw.is_finite() { r_raw } else { 0.0 };
         let m = 0.5 * (l + r);
-        let s = 0.5 * (l - r);
-        mid_e += f64::from(m) * f64::from(m);
-        side_e += f64::from(s) * f64::from(s);
-
         let lo = lp_low.run(m);
         let lo_mid = lp_mid.run(m);
         let mid = lo_mid - lo;
@@ -395,19 +348,10 @@ fn measure_span(stereo: &[f32], rate: f32) -> SpanHearing {
     }
 
     let total_band = p_lo + p_mid + p_hi;
-    let (low_share, mid_share, high_share) = if total_band > 1e-12 {
-        (
-            (p_lo / total_band) as f32,
-            (p_mid / total_band) as f32,
-            (p_hi / total_band) as f32,
-        )
+    let (low_share, high_share) = if total_band > 1e-12 {
+        ((p_lo / total_band) as f32, (p_hi / total_band) as f32)
     } else {
-        (0.0, 0.0, 0.0)
-    };
-    let side_mid_ratio = if mid_e > 1e-12 {
-        (side_e / mid_e).sqrt() as f32
-    } else {
-        0.0
+        (0.0, 0.0)
     };
     let sub_denom = (sum_ll * sum_rr).sqrt();
     let sub_correlation = if sub_denom > 1e-12 {
@@ -421,9 +365,7 @@ fn measure_span(stereo: &[f32], rate: f32) -> SpanHearing {
         true_peak_dbtp,
         crest_db,
         low_share,
-        mid_share,
         high_share,
-        side_mid_ratio,
         sub_correlation,
     }
 }
@@ -441,9 +383,7 @@ fn aggregate_refs(sections: &[&SectionHearing]) -> SpanHearing {
             true_peak_dbtp: -120.0,
             crest_db: 0.0,
             low_share: 0.0,
-            mid_share: 0.0,
             high_share: 0.0,
-            side_mid_ratio: 0.0,
             sub_correlation: 1.0,
         };
     }
@@ -463,9 +403,7 @@ fn aggregate_refs(sections: &[&SectionHearing]) -> SpanHearing {
         true_peak_dbtp,
         crest_db: wmean(|h| h.crest_db),
         low_share: wmean(|h| h.low_share),
-        mid_share: wmean(|h| h.mid_share),
         high_share: wmean(|h| h.high_share),
-        side_mid_ratio: wmean(|h| h.side_mid_ratio),
         sub_correlation: wmean(|h| h.sub_correlation),
     }
 }
@@ -480,228 +418,214 @@ fn weighted_lufs(sections: &[SectionHearing], pred: impl Fn(Role) -> bool) -> Op
     (secs > 1e-6).then_some((acc / secs) as f32)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::pattern::draw::Takes;
-    use crate::pattern::form::{Line as CurveLine, Placed};
-    use crate::pattern::time::Q;
-    use crate::pattern::line::{Intent, Line, Note};
-    use crate::pattern::score::{Bpm, Struck, Vel};
-    use crate::pattern::tower::{
-        Arrangement, Band, BarChord, Plan, PlannedSection, RoleMask, Scale, Track, eight_oh_eight, electric,
-        electronic,
-    };
-    use synth::instruments::Kind;
-    use synth::instruments::node::Drum;
+/// Builds a compact 8-bar arrangement with Open (2 bars), Quiet (2 bars),
+/// Lift (2 bars), and Hard (2 bars) for fast, deterministic planted-fault
+/// tests.
+fn compact_arrangement() -> Arrangement {
+    let spans = [
+        ("open", Role::Open, 0, 2, 0.85),
+        ("quiet", Role::Quiet, 2, 4, 0.85),
+        ("lift", Role::Lift, 4, 6, 0.85),
+        ("hard", Role::Hard, 6, 8, 0.85),
+    ];
+    let sections: Vec<PlannedSection> = spans
+        .iter()
+        .map(|&(name, role, a, b, energy)| PlannedSection {
+            name,
+            role,
+            span: Span::new(Q::bars(a), Q::bars(b)).unwrap(),
+            energy,
+            active: RoleMask::ALL,
+        })
+        .collect();
+    let plan = Plan::new(
+        Bpm::whole(128).unwrap(),
+        0,
+        Scale::Aeolian,
+        Q::bars(8),
+        sections,
+        vec![BarChord::default(); 8],
+        Vec::new(),
+    )
+    .unwrap();
 
-    /// Builds a compact 8-bar arrangement with Open (2 bars), Quiet (2 bars),
-    /// Lift (2 bars), and Hard (2 bars) for fast, deterministic planted-fault
-    /// tests.
-    fn compact_arrangement() -> Arrangement {
-        let spans = [
-            ("open", Role::Open, 0, 2, 0.85),
-            ("quiet", Role::Quiet, 2, 4, 0.85),
-            ("lift", Role::Lift, 4, 6, 0.85),
-            ("hard", Role::Hard, 6, 8, 0.85),
-        ];
-        let sections: Vec<PlannedSection> = spans
+    // Steady rhythmic drums & bass across all 8 bars so velocity/desk
+    // level cleanly controls the arc.
+    let mut drums = Vec::new();
+    let mut bass = Vec::new();
+    let mut chords = Vec::new();
+    for bar in 0..8i64 {
+        let vel = Vel::pct::<90>();
+        for beat in 0..4i64 {
+            let at = Q::bars(bar).plus(Q::sixteenths(beat * 4)).unwrap();
+            let drum = if beat % 2 == 0 {
+                Drum::Kick
+            } else {
+                Drum::Snare
+            };
+            drums.push(Placed {
+                at,
+                len: Q::sixteenths(2),
+                v: Struck {
+                    drum,
+                    vel,
+                    tune: 0.0,
+                    roll: None,
+                },
+            });
+            bass.push(Placed {
+                at,
+                len: Q::sixteenths(3),
+                v: Note {
+                    pitch: if beat % 2 == 0 { 36.0 } else { 43.0 },
+                    vel,
+                    intent: Intent::default(),
+                },
+            });
+        }
+        for pitch in [48.0, 55.0, 60.0] {
+            chords.push(Placed {
+                at: Q::bars(bar),
+                len: Q::BAR,
+                v: Note {
+                    pitch,
+                    vel,
+                    intent: Intent::default(),
+                },
+            });
+        }
+    }
+    Arrangement {
+        plan,
+        tracks: vec![
+            Track::new("drums", Line::Drums(drums)),
+            Track::new("bass", Line::pitched(Kind::Bass, bass).unwrap()),
+            Track::new("chords", Line::pitched(Kind::Chords, chords).unwrap()),
+        ],
+    }
+}
+
+#[test]
+fn planted_faults_are_detected_by_critique() {
+    let arr = compact_arrangement();
+
+    // (a) HotPeak: push ceiling to 0 dB and drive master makeup hard.
+    let mut hot_band = eight_oh_eight();
+    hot_band.desk.master.ceiling_db = 0.0;
+    hot_band.desk.master.makeup_db = 16.0;
+    let (hot_score, _) = hot_band.perform(&arr).unwrap();
+    let hot_h = listen(&hot_score).unwrap();
+    let hot_c = Critique::of(&hot_h, &hot_score.chart);
+    assert!(
+        hot_c
+            .faults
             .iter()
-            .map(|&(name, role, a, b, energy)| PlannedSection {
-                name,
-                role,
-                span: Span::new(Q::bars(a), Q::bars(b)).unwrap(),
-                energy,
-                active: RoleMask::ALL,
-            })
-            .collect();
-        let plan = Plan::new(
-            Bpm::whole(128).unwrap(),
-            0,
-            Scale::Aeolian,
-            Q::bars(8),
-            sections,
-            vec![BarChord::default(); 8],
-            Vec::new(),
-        )
+            .any(|f| matches!(f, Fault::HotPeak { .. })),
+        "expected HotPeak on boosted 0 dB ceiling mix: peak={:.2} dBTP, faults={:?}",
+        hot_h.true_peak_dbtp,
+        hot_c.faults
+    );
+
+    assert!(
+        hot_c
+            .faults
+            .iter()
+            .any(|f| matches!(f, Fault::FlatArc { .. }))
+    );
+
+    // (b) FlatArc: identical energy and velocity across Open, Quiet, Lift, Hard.
+    let plain_band = eight_oh_eight();
+    let (flat_score, _) = plain_band.perform(&arr).unwrap();
+    let flat_h = listen(&flat_score).unwrap();
+    let flat_c = Critique::of(&flat_h, &flat_score.chart);
+    assert!(
+        flat_c
+            .faults
+            .iter()
+            .any(|f| matches!(f, Fault::FlatArc { .. })),
+        "expected FlatArc on uniform arrangement: hard_vs_quiet={:?}, faults={:?}",
+        flat_h.hard_vs_quiet_lu,
+        flat_c.faults
+    );
+
+    // (c) SilentHardSection: mute the Hard section (bars 6..8) via Desk::level.
+    let mut muted_band = eight_oh_eight();
+    let mut lvl = CurveLine::new();
+    lvl.to(Q::ZERO, 0.0).unwrap();
+    lvl.to(Q::bars(6).minus(Q::ratio::<1, 32>()).unwrap(), 0.0)
         .unwrap();
-
-        // Steady rhythmic drums & bass across all 8 bars so velocity/desk
-        // level cleanly controls the arc.
-        let mut drums = Vec::new();
-        let mut bass = Vec::new();
-        let mut chords = Vec::new();
-        for bar in 0..8i64 {
-            let vel = Vel::pct::<90>();
-            for beat in 0..4i64 {
-                let at = Q::bars(bar).plus(Q::sixteenths(beat * 4)).unwrap();
-                let drum = if beat % 2 == 0 {
-                    Drum::Kick
-                } else {
-                    Drum::Snare
-                };
-                drums.push(Placed {
-                    at,
-                    len: Q::sixteenths(2),
-                    v: Struck {
-                        drum,
-                        vel,
-                        tune: 0.0,
-                        roll: None,
-                    },
-                });
-                bass.push(Placed {
-                    at,
-                    len: Q::sixteenths(3),
-                    v: Note {
-                        pitch: if beat % 2 == 0 { 36.0 } else { 43.0 },
-                        vel,
-                        intent: Intent::default(),
-                    },
-                });
-            }
-            for pitch in [48.0, 55.0, 60.0] {
-                chords.push(Placed {
-                    at: Q::bars(bar),
-                    len: Q::BAR,
-                    v: Note {
-                        pitch,
-                        vel,
-                        intent: Intent::default(),
-                    },
-                });
-            }
-        }
-        Arrangement {
-            plan,
-            tracks: vec![
-                Track::new("drums", Line::Drums(drums)),
-                Track::new("bass", Line::pitched(Kind::Bass, bass).unwrap()),
-                Track::new("chords", Line::pitched(Kind::Chords, chords).unwrap()),
-            ],
-        }
-    }
-
-    #[test]
-    fn planted_faults_are_detected_by_critique() {
-        let arr = compact_arrangement();
-
-        // (a) HotPeak: push ceiling to 0 dB and drive master makeup hard.
-        let mut hot_band = eight_oh_eight();
-        hot_band.desk.master.ceiling_db = 0.0;
-        hot_band.desk.master.makeup_db = 16.0;
-        let (hot_score, _) = hot_band.perform(&arr).unwrap();
-        let hot_h = listen(&hot_score).unwrap();
-        let hot_c = Critique::of(&hot_h, &hot_score.chart);
-        assert!(
-            hot_c
+    lvl.to(Q::bars(6), -96.0).unwrap();
+    lvl.to(Q::bars(8), -96.0).unwrap();
+    muted_band.desk.level = lvl;
+    let (muted_score, _) = muted_band.perform(&arr).unwrap();
+    let muted_h = listen(&muted_score).unwrap();
+    let muted_c = Critique::of(&muted_h, &muted_score.chart);
+    assert!(
+        muted_h.silent_hard_sections >= 1
+            && muted_c
                 .faults
                 .iter()
-                .any(|f| matches!(f, Fault::HotPeak { .. })),
-            "expected HotPeak on boosted 0 dB ceiling mix: peak={:.2} dBTP, faults={:?}",
-            hot_h.true_peak_dbtp,
-            hot_c.faults
+                .any(|f| matches!(f, Fault::SilentHardSection { .. })),
+        "expected SilentHardSection on muted Hard bars: silent={}, faults={:?}",
+        muted_h.silent_hard_sections,
+        muted_c.faults
+    );
+
+    eprintln!(
+        "Planted faults verified: HotPeak={:.2} dBTP; FlatArc hard_vs_quiet={:+.2} LU; SilentHard count={}",
+        hot_h.true_peak_dbtp,
+        flat_h.hard_vs_quiet_lu.unwrap_or(0.0),
+        muted_h.silent_hard_sections
+    );
+}
+
+#[test]
+fn genre_blind_cross_band_listening() {
+    let thall_arr = crate::pattern::thall::thall(&Takes::of(1), &Default::default())
+        .unwrap()
+        .lift()
+        .unwrap();
+    let dubstep_arr = crate::pattern::dubstep::dubstep(&Takes::of(1), &Default::default())
+        .unwrap()
+        .lift()
+        .unwrap();
+    let trap_arr = crate::pattern::trap::trap(
+        &Takes::of(1),
+        &crate::pattern::trap::TrapSettings {
+            length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO)
+                .unwrap(),
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .lift()
+    .unwrap();
+
+    let pairs: [(&str, Arrangement, Band); 3] = [
+        ("thall -> electronic", thall_arr, electronic()),
+        ("dubstep -> electric", dubstep_arr, electric()),
+        ("trap -> eight_oh_eight", trap_arr, eight_oh_eight()),
+    ];
+
+    for (label, arr, band) in pairs {
+        let (score, _) = band.perform(&arr).unwrap();
+        let h = listen(&score).unwrap();
+        assert_eq!(h.non_finite_samples, 0, "{label}: non-finite samples");
+        assert_eq!(
+            h.silent_hard_sections, 0,
+            "{label}: silent hard sections: {:?}",
+            h.sections
         );
-
-        assert!(hot_c.faults.iter().any(|f| matches!(f, Fault::FlatArc { .. })));
-
-        // (b) FlatArc: identical energy and velocity across Open, Quiet, Lift, Hard.
-        let plain_band = eight_oh_eight();
-        let (flat_score, _) = plain_band.perform(&arr).unwrap();
-        let flat_h = listen(&flat_score).unwrap();
-        let flat_c = Critique::of(&flat_h, &flat_score.chart);
         assert!(
-            flat_c
-                .faults
-                .iter()
-                .any(|f| matches!(f, Fault::FlatArc { .. })),
-            "expected FlatArc on uniform arrangement: hard_vs_quiet={:?}, faults={:?}",
-            flat_h.hard_vs_quiet_lu,
-            flat_c.faults
+            h.render_cpu_ratio < 1.0,
+            "{label}: render too slow ({:.3} s/s)",
+            h.render_cpu_ratio
         );
-
-        // (c) SilentHardSection: mute the Hard section (bars 6..8) via Desk::level.
-        let mut muted_band = eight_oh_eight();
-        let mut lvl = CurveLine::new();
-        lvl.to(Q::ZERO, 0.0).unwrap();
-        lvl.to(Q::bars(6).minus(Q::ratio::<1, 32>()).unwrap(), 0.0)
-            .unwrap();
-        lvl.to(Q::bars(6), -96.0).unwrap();
-        lvl.to(Q::bars(8), -96.0).unwrap();
-        muted_band.desk.level = lvl;
-        let (muted_score, _) = muted_band.perform(&arr).unwrap();
-        let muted_h = listen(&muted_score).unwrap();
-        let muted_c = Critique::of(&muted_h, &muted_score.chart);
-        assert!(
-            muted_h.silent_hard_sections >= 1
-                && muted_c
-                    .faults
-                    .iter()
-                    .any(|f| matches!(f, Fault::SilentHardSection { .. })),
-            "expected SilentHardSection on muted Hard bars: silent={}, faults={:?}",
-            muted_h.silent_hard_sections,
-            muted_c.faults
-        );
-
+        assert_eq!(h.sections.len(), score.chart.sections.len());
+        assert!(!h.roles.is_empty(), "{label}: role summary present");
         eprintln!(
-            "Planted faults verified: HotPeak={:.2} dBTP; FlatArc hard_vs_quiet={:+.2} LU; SilentHard count={}",
-            hot_h.true_peak_dbtp,
-            flat_h.hard_vs_quiet_lu.unwrap_or(0.0),
-            muted_h.silent_hard_sections
+            "Cross-band {label}: lufs={:.1}, tp={:.2} dBTP, crest={:.1} dB, hard_vs_quiet={:?}, cpu={:.3} s/s",
+            h.integrated_lufs, h.true_peak_dbtp, h.crest_db, h.hard_vs_quiet_lu, h.render_cpu_ratio
         );
-    }
-
-    #[test]
-    fn genre_blind_cross_band_listening() {
-        let thall_arr = crate::pattern::thall::thall(&Takes::of(1), &Default::default())
-            .unwrap()
-            .lift()
-            .unwrap();
-        let dubstep_arr = crate::pattern::dubstep::dubstep(&Takes::of(1), &Default::default())
-            .unwrap()
-            .lift()
-            .unwrap();
-        let trap_arr = crate::pattern::trap::trap(
-            &Takes::of(1),
-            &crate::pattern::trap::TrapSettings {
-                length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
-                ..Default::default()
-            },
-        )
-            .unwrap()
-            .lift()
-            .unwrap();
-
-        let pairs: [(&str, Arrangement, Band); 3] = [
-            ("thall -> electronic", thall_arr, electronic()),
-            ("dubstep -> electric", dubstep_arr, electric()),
-            ("trap -> eight_oh_eight", trap_arr, eight_oh_eight()),
-        ];
-
-        for (label, arr, band) in pairs {
-            let (score, _) = band.perform(&arr).unwrap();
-            let h = listen(&score).unwrap();
-            assert_eq!(h.non_finite_samples, 0, "{label}: non-finite samples");
-            assert_eq!(
-                h.silent_hard_sections, 0,
-                "{label}: silent hard sections: {:?}",
-                h.sections
-            );
-            assert!(
-                h.render_cpu_ratio < 1.0,
-                "{label}: render too slow ({:.3} s/s)",
-                h.render_cpu_ratio
-            );
-            assert_eq!(h.sections.len(), score.chart.sections.len());
-            assert!(!h.roles.is_empty(), "{label}: role summary present");
-            eprintln!(
-                "Cross-band {label}: lufs={:.1}, tp={:.2} dBTP, crest={:.1} dB, hard_vs_quiet={:?}, cpu={:.3} s/s",
-                h.integrated_lufs,
-                h.true_peak_dbtp,
-                h.crest_db,
-                h.hard_vs_quiet_lu,
-                h.render_cpu_ratio
-            );
-        }
     }
 }

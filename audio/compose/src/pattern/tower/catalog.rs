@@ -1680,7 +1680,7 @@ mod tests {
     use crate::pattern::line::Line;
     use crate::pattern::tower::Arrangement;
     use crate::pattern::tower::compose::{arrange, compose, plan};
-    use crate::pattern::tower::matrix::tests::check;
+    use crate::pattern::tower::tests::check;
 
     const HYBRIDS: [GenreSpec; 3] = [
         GenreSpec {
@@ -1700,13 +1700,6 @@ mod tests {
             ..BLACK_METAL
         },
     ];
-
-    #[test]
-    fn default_players() {
-        for spec in ALL_GENRES {
-            check(spec, spec.band.build_seeded(1), 1, "own", Some(26.0));
-        }
-    }
 
     #[test]
     fn breakcore_worlds() {

@@ -1,3 +1,8 @@
+mod diversity;
+mod listen;
+mod matrix;
+pub(super) use matrix::check;
+
 use super::*;
 use crate::pattern::draw::Takes;
 use crate::pattern::form::Placed;
