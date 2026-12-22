@@ -3,11 +3,14 @@
 
 use super::EditSpec;
 use super::moves::Move::{self, Barrage, Cut, Gate, Nest, Reverse, Roll, Stop, Stutter};
+use super::shapes::{
+    FALSE_START, GABBER, HALF, LONG_BUILD, SHORT_FUSE, SWITCHES, THREE_PEAKS, TUMBLE, TWO_STEP,
+};
 use crate::pattern::score::Chain;
 use crate::pattern::tower::Scale::{self, Aeolian, Dorian, HarmonicMinor, Lydian, Major, Phrygian};
 use crate::pattern::tower::catalog::BREAKCORE;
 use crate::pattern::tower::genre::GenreSpec;
-use crate::pattern::tower::genre::Sound;
+use crate::pattern::tower::genre::{Feel, Pulse, SectionSpec, Sound};
 use crate::pattern::tower::tape::TAPE_CHAIN;
 use synth::instruments::node::KitPreset;
 use synth::instruments::node::kit::{STAGE, TIGHT, TR808, TR909};
@@ -25,6 +28,10 @@ pub struct World {
     pub moves: &'static [(Move, f32)],
     /// The bass, chords and lead seats drawn from.
     pub seats: Seats,
+    /// Forms and grooves drawn from; empty keeps the genre's.
+    pub forms: &'static [&'static [SectionSpec]],
+    pub grooves: &'static [&'static [Pulse]],
+    pub feel: Feel,
 }
 
 /// Sounds for the pitched seats; empty keeps the genre's.
@@ -51,6 +58,13 @@ impl World {
         g.name = self.name;
         g.form.tempo = self.tempo;
         g.harmony.scales = self.scales;
+        if !self.forms.is_empty() {
+            g.form.archetypes = self.forms;
+        }
+        if !self.grooves.is_empty() {
+            g.rhythm.grooves = self.grooves;
+        }
+        g.rhythm.feel = self.feel;
         let p = &mut g.band.palette;
         for (seat, sounds) in [
             (&mut p.bass, self.seats.bass),
@@ -132,6 +146,9 @@ pub const WORLDS: [World; 10] = [
         per_bar: 2.5,
         moves: EVEN,
         seats: seats(&[WUB], &[Sound::Cello], &[Sound::Violin]),
+        forms: &[SWITCHES, FALSE_START],
+        grooves: &[GABBER],
+        feel: Feel::Straight,
     },
     World {
         name: "witch",
@@ -142,6 +159,9 @@ pub const WORLDS: [World; 10] = [
         per_bar: 1.8,
         moves: LYRIC,
         seats: seats(&[REESE], &[MURK], &[Sound::Pluck]),
+        forms: &[LONG_BUILD, THREE_PEAKS],
+        grooves: &[HALF],
+        feel: Feel::Half,
     },
     World {
         name: "metal",
@@ -152,6 +172,9 @@ pub const WORLDS: [World; 10] = [
         per_bar: 2.0,
         moves: VIOLENT,
         seats: seats(&[REESE], &[GUITAR], &[Sound::SawLead]),
+        forms: &[SWITCHES, SHORT_FUSE],
+        grooves: &[HALF, GABBER],
+        feel: Feel::Half,
     },
     World {
         name: "melodic",
@@ -162,6 +185,9 @@ pub const WORLDS: [World; 10] = [
         per_bar: 2.2,
         moves: LYRIC,
         seats: seats(&[REESE], &[Sound::Grand], &[Sound::Wheels]),
+        forms: &[THREE_PEAKS, LONG_BUILD],
+        grooves: &[],
+        feel: Feel::Straight,
     },
     World {
         name: "gaze",
@@ -172,6 +198,9 @@ pub const WORLDS: [World; 10] = [
         per_bar: 1.6,
         moves: LYRIC,
         seats: seats(&[REESE], &[GUITAR], &[Sound::SawLead]),
+        forms: &[LONG_BUILD],
+        grooves: &[HALF],
+        feel: Feel::Half,
     },
     World {
         name: "war",
@@ -182,6 +211,9 @@ pub const WORLDS: [World; 10] = [
         per_bar: 3.0,
         moves: VIOLENT,
         seats: seats(&[Sound::Acid], &[GUITAR], &[Sound::Violin]),
+        forms: &[SHORT_FUSE, FALSE_START],
+        grooves: &[GABBER],
+        feel: Feel::Straight,
     },
     World {
         name: "mashcore",
@@ -192,6 +224,9 @@ pub const WORLDS: [World; 10] = [
         per_bar: 3.2,
         moves: EVEN,
         seats: seats(&[WUB], &[Sound::Grand], &[Sound::Pluck]),
+        forms: &[],
+        grooves: &[],
+        feel: Feel::Straight,
     },
     World {
         name: "lolicore",
@@ -202,6 +237,9 @@ pub const WORLDS: [World; 10] = [
         per_bar: 3.0,
         moves: EVEN,
         seats: seats(&[Sound::Acid], &[Sound::Grand], &[Sound::Pluck]),
+        forms: &[FALSE_START, THREE_PEAKS],
+        grooves: &[],
+        feel: Feel::Straight,
     },
     World {
         name: "neurofunk",
@@ -212,6 +250,9 @@ pub const WORLDS: [World; 10] = [
         per_bar: 2.0,
         moves: EVEN,
         seats: seats(&[WUB, REESE], &[WUB], &[Sound::SawLead]),
+        forms: &[THREE_PEAKS, SWITCHES],
+        grooves: &[TWO_STEP],
+        feel: Feel::Straight,
     },
     World {
         name: "raggacore",
@@ -222,5 +263,8 @@ pub const WORLDS: [World; 10] = [
         per_bar: 2.6,
         moves: VIOLENT,
         seats: seats(&[REESE], &[Sound::Wheels], &[Sound::Pluck]),
+        forms: &[SHORT_FUSE, SWITCHES],
+        grooves: &[TUMBLE],
+        feel: Feel::Straight,
     },
 ];

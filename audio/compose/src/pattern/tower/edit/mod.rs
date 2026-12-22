@@ -11,6 +11,7 @@ mod answer;
 mod chop;
 mod handover;
 mod moves;
+mod shapes;
 mod take;
 mod worlds;
 
@@ -322,6 +323,17 @@ mod tests {
                         assert!(!inside, "{}: a note inside {c:?}", t.name);
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn every_world_writes() {
+        for w in &WORLDS {
+            let (spec, e) = w.spec();
+            for seed in 1..6 {
+                let r = write(&spec, Some(&e), seed);
+                assert!(r.is_ok(), "{} {seed}: {:?}", w.name, r.err());
             }
         }
     }
