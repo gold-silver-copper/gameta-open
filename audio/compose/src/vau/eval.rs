@@ -252,6 +252,8 @@ pub struct Eval {
     pub hired: Vec<String>,
     /// How many things have been drawn by chance.
     pub drawn: BTreeMap<Rc<str>, u64>,
+    /// The song claims are being made of, if any are.
+    pub case: Option<super::facts::Case>,
     pub books: Books,
 }
 
@@ -290,6 +292,7 @@ impl Eval {
             book: 0,
             hired: Vec::new(),
             drawn: BTreeMap::new(),
+            case: None,
             books,
         }
     }
@@ -391,6 +394,10 @@ impl Eval {
         here.names
             .get(w)
             .or_else(|| prims::named(w).map(Value::Prim))
+            .or_else(|| {
+                self.case.as_ref()?;
+                super::facts::named(w).map(Value::Prim)
+            })
     }
 
     /// Bind the operands, played or not as each parameter asks, and

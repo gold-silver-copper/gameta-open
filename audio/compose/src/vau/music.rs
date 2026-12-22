@@ -51,6 +51,8 @@ pub enum What {
     Out(Rc<[Rc<str>]>),
     /// A section of the song, `heat` its energy.
     Section { role: Rc<str>, heat: f32 },
+    /// The chord a section stands on from here (its own time is not used).
+    Stands(super::ground::Chord),
 }
 
 /// What is on a reel: told from another by its own text.
@@ -157,7 +159,8 @@ impl Music {
         let mut out = Music::rest(to(self.len.0)?.0);
         for e in &self.events {
             let ((at, there), end) = (to(e.at)?, to(e.at.plus(e.len)?)?.0);
-            let marks = matches!(e.what, What::Section { .. });
+            // (A chord come where there is no time left is the next bar's.)
+            let marks = matches!(e.what, What::Section { .. } | What::Stands(_));
             if (there && end > at) || marks {
                 out.events.push(Event {
                     at,

@@ -919,7 +919,7 @@ fn the(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }))
 }
 
-fn truth(v: &Value) -> bool {
+pub fn truth(v: &Value) -> bool {
     match v {
         Value::Nothing => false,
         Value::Num(q) => *q != Q::ZERO,
@@ -1574,7 +1574,10 @@ pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here
         (ground.settle(&mut m, here.world.now)).map_err(|e| refused(call, e))?;
     }
     for e in &mut m.events {
-        let anyones = matches!(e.what, What::Hush | What::Out(_) | What::Section { .. });
+        let anyones = matches!(
+            e.what,
+            What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_)
+        );
         if e.part.is_none() && !anyones {
             e.part = Some(name.clone());
         }
@@ -2272,6 +2275,21 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         swell(&mut all);
     }
     trade(&mut all, &ev.song.players, there.world.now);
+    // (And it is written down, for whoever reads the song.)
+    if let Some(ground) = &there.world.ground {
+        let mut chords = ground.chords.iter().peekable();
+        while let Some(c) = chords.next() {
+            let end = chords.peek().map_or(len, |n| n.at);
+            all.events.push(Event {
+                at: c.at,
+                len: end.minus(c.at).map_err(|e| refused(call, e))?,
+                part: None,
+                what: What::Stands(*c),
+                by: call.at.clone(),
+                light: None,
+            });
+        }
+    }
     all.events.insert(
         0,
         Event {

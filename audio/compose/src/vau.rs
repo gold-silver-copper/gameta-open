@@ -18,9 +18,10 @@ mod books;
 mod breathe;
 mod chance;
 pub mod eval;
+pub mod facts;
+pub mod ground;
 pub mod music;
 pub mod play;
-pub mod ground;
 mod prims;
 pub mod read;
 pub mod recoil;
@@ -37,6 +38,9 @@ use std::rc::Rc;
 
 /// The word book every song starts with.
 pub const WORDS: &str = include_str!("../songs/words.vau");
+
+/// What is claimed of every song here (see [`facts::judge`]).
+pub const CLAIMS: &str = include_str!("../songs/claims.vau");
 
 /// The song a text writes. `books` finds what it asks to `use`.
 pub fn song(
@@ -132,6 +136,12 @@ pub struct Piece {
     /// In the order they start, an outer expression before its inner ones.
     pub lit: Vec<Lit>,
     pub steps: Vec<Step>,
+}
+
+/// The page of a genre's song by its number.
+pub fn page(genre: &str, number: u64) -> Result<String, String> {
+    let known = GENRES.iter().find(|g| **g == genre);
+    books::write(known.ok_or_else(|| format!("no genre `{genre}`"))?, number)
 }
 
 /// Song `number` of a genre: the same song every time.

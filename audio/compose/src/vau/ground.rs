@@ -17,6 +17,42 @@ pub struct Chord {
     pub root: i32,
 }
 
+impl Chord {
+    pub const fn has_class(self, class: i32) -> bool {
+        has(self.tones, class)
+    }
+
+    pub fn has(self, pitch: f32) -> bool {
+        self.has_class(class(pitch))
+    }
+}
+
+const NAMES: [&str; 12] = [
+    "c", "c#", "d", "eb", "e", "f", "f#", "g", "ab", "a", "bb", "b",
+];
+
+/// A pitch by its name (`eb5`).
+pub fn name(pitch: i32) -> String {
+    let class = usize::try_from(pitch.rem_euclid(12)).unwrap_or(0);
+    let name = NAMES.get(class).copied().unwrap_or_default();
+    format!("{name}{}", pitch.div_euclid(12) - 1)
+}
+
+impl std::fmt::Display for Chord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let class = usize::try_from(self.root.rem_euclid(12)).unwrap_or(0);
+        let on = |up: i32| self.has_class(self.root + up);
+        let kind = match (on(3), on(4), on(7)) {
+            (_, true, true) => "",
+            (true, false, true) => "m",
+            (true, false, false) => "dim",
+            (false, true, false) => "aug",
+            _ => "?",
+        };
+        write!(f, "{}{kind}", NAMES.get(class).copied().unwrap_or_default())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ground {
     /// The song's bar it begins at.

@@ -226,6 +226,7 @@ pub fn perform(
             What::Section { heat, .. } => {
                 sections.push((ev.at, ev.at.plus(ev.len)?, f64::from(*heat)));
             }
+            What::Stands(_) => {}
             What::Hush => {
                 hushes.push((ev.at, ev.at.plus(ev.len)?));
             }

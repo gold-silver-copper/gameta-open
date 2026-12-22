@@ -2502,7 +2502,11 @@ fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
             from += len;
         }
         assert!(!bare.contains("(over"), "{n}");
-        let of = |t: &str| song("page", t, books::shelf).unwrap().music.events;
+        let of = |t: &str| {
+            let mut all = song("page", t, books::shelf).unwrap().music.events;
+            all.retain(|e| !matches!(e.what, What::Stands(_)));
+            all
+        };
         let (a, b) = (of(&bare), of(&page));
         assert_eq!(a.len(), b.len(), "{n}");
         for (x, y) in a.iter().zip(&b) {
@@ -2516,4 +2520,55 @@ fn a_plain_thall_tune_is_let_be_and_the_rest_is_settled() {
         }
     }
     assert!(plain > 50 && moved > 50, "{plain} {moved}");
+}
+
+#[test]
+fn a_song_is_read_without_playing_it_and_planted_faults_are_found() {
+    use super::facts::{facts, judge};
+    let page = |over: &str, second: &str, meter: &str| {
+        format!(
+            "(phrase way (chords (1 1) (4 1) (6 1) (5 1)))
+(phrase hook (tune (5 2) (3 2) (4 2) (6 2) (8 2) (6 2) (5 2) (7 2)))
+(song t (bpm 120) (key d minor) {meter} (players (lead cello) (bass bassgtr))
+  (section 4 full (over way) (lead (loop hook)) (bass (loop (roots (low way)))))
+  (section 4 full {over} (lead {second}) (enters 3 (bass (loop (roots (low way)))))))"
+        )
+    };
+    let of = |t: &str| facts("t", t, books).unwrap();
+    let held = |t: &str| -> Vec<bool> {
+        (judge(super::CLAIMS, of(t)).unwrap().iter())
+            .map(|c| c.holds)
+            .collect()
+    };
+    for meter in ["", "(meter 7/8)", "(meter 3/4)"] {
+        let good = page("(over way)", "(loop (mirror hook))", meter);
+        let f = of(&good);
+        assert_eq!(f.sections.len(), 2);
+        let (a, b) = (&f.sections[0], &f.sections[1]);
+        assert_eq!((a.from, a.to, b.from, b.to), (0, 4, 4, 8));
+        assert_eq!(b.chords.len(), 4, "{meter}");
+        let (first, then) = (&a.lines[0], &b.lines[0]);
+        assert!(first.plain() && first.heard.is_none() && first.notes > 0);
+        assert_eq!(then.how, ["mirror"]);
+        assert_eq!((then.heard, then.same), (Some(0), None));
+        assert_eq!(b.lines[1].who, "bass");
+        assert_eq!(b.lines[1].same, Some(0));
+        assert!(held(&good).iter().all(|h| *h), "{meter} {f}");
+    }
+    // The chords are not the ones it says it stands on: it is seen, and
+    // where it was written.
+    let astray = page("(over (chords (2 4)))", "(loop (free hook))", "");
+    let l = of(&astray).sections[1].lines[0].clone();
+    assert!(l.free && !l.off.is_empty());
+    assert_eq!(l.off[0].by.line, 2);
+    // Nothing is ever done to the tune.
+    let dull = page("(over way)", "(loop hook)", "");
+    assert_eq!(
+        held(&dull).iter().filter(|h| !**h).count(),
+        2,
+        "{:?}",
+        held(&dull)
+    );
+    // The words of a judge are no song's.
+    assert!(song("t", "(song t (often full 1))", books).is_err());
 }

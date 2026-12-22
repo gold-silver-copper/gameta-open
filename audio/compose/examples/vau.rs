@@ -3,6 +3,8 @@
 //! ```text
 //! cargo run --release -p compose --example vau -- SONG.vau OUT.wav
 //! cargo run --release -p compose --example vau -- --page SONG.vau    ; laid out
+//! cargo run --release -p compose --example vau -- --facts SONG.vau   ; what happens in it
+//! cargo run --release -p compose --example vau -- --judge GENRE 1 20 ; what is claimed of it
 //! cargo run --release -p compose --example vau -- --who              ; the instruments
 //! ```
 
@@ -30,6 +32,35 @@ fn run(args: &[String]) -> Result<(), String> {
         [page, file] if page == "--page" => {
             let trees = vau::read::read(file, &read(file)?).map_err(|e| e.to_string())?;
             print!("{}", vau::read::page(&trees));
+        }
+        [facts, file] if facts == "--facts" => {
+            print!("{}", vau::facts::facts(file, &read(file)?, shelf(file))?);
+        }
+        [judge, genre, from, to] if judge == "--judge" => {
+            let whole = |s: &String| s.parse::<u64>().map_err(|e| format!("{s}: {e}"));
+            let mut all: Vec<(String, Vec<u64>, u64)> = Vec::new();
+            for n in whole(from)?..=whole(to)? {
+                let page = vau::page(genre, n)?;
+                let facts = vau::facts::facts("page", &page, |_| None)?;
+                for c in vau::facts::judge(vau::CLAIMS, facts)? {
+                    let at = all.iter().position(|a| a.0 == c.said);
+                    let at = at.unwrap_or_else(|| {
+                        all.push((c.said.clone(), Vec::new(), 0));
+                        all.len() - 1
+                    });
+                    if let Some(a) = all.get_mut(at) {
+                        a.2 += 1;
+                        if !c.holds {
+                            a.1.push(n);
+                        }
+                    }
+                }
+            }
+            println!("{genre}");
+            for (said, broken, of) in all {
+                let held = of - broken.len() as u64;
+                println!("  {held:>3} of {of}  {said}  {broken:?}");
+            }
         }
         [write, genre, number, out] if write == "--write" => {
             let number = number.parse().map_err(|e| format!("{number}: {e}"))?;
@@ -86,7 +117,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 .and_then(|()| w.finish())
                 .map_err(|e| e.to_string())?;
         }
-        _ => return Err("vau SONG.vau OUT.wav | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --who".into()),
+        _ => return Err("vau SONG.vau OUT.wav | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --facts SONG.vau | --judge GENRE FROM TO | --who".into()),
     }
     Ok(())
 }

@@ -131,6 +131,9 @@ pub struct Song {
     /// Continuous post-amp strip rides produced by `tether`.
     pub tether_rides: Option<super::tether::StripRides>,
     pub players: Vec<Player>,
+    /// How much of each bar is left, and the bar its end slows from.
+    pub meter: Q,
+    pub slows: Option<Q>,
     pub music: Music,
 }
 
@@ -148,6 +151,8 @@ impl Default for Song {
             tether: None,
             tether_rides: None,
             players: Vec::new(),
+            meter: Q::BAR,
+            slows: None,
             music: Music::default(),
         }
     }
@@ -242,6 +247,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if music.len.0 > Q::bars(LONGEST) {
         return call.fault(format!("a song of more than {LONGEST} bars"));
     }
+    ev.song.meter = meter;
     if meter < Q::BAR {
         music = music.metered(meter).map_err(|e| refused(call, e))?;
     }
@@ -252,6 +258,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         late && matches!(e.what, What::Cut { .. })
     });
     if slows && !taped && end > Q::bars(4) {
+        ev.song.slows = end.minus(Q::bars(2)).ok();
         music = music.slowed().map_err(|e| refused(call, e))?;
     }
     for p in &ev.song.players {
@@ -922,7 +929,11 @@ fn played(
                     vel: Vel::new(f64::from(*vel))?,
                 },
             }),
-            What::Cut { .. } | What::Hush | What::Out(_) | What::Section { .. } => {}
+            What::Cut { .. }
+            | What::Hush
+            | What::Out(_)
+            | What::Section { .. }
+            | What::Stands(_) => {}
         }
     }
     let seed = seed::from_text(&p.name);
