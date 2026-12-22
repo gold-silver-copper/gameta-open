@@ -21,6 +21,7 @@
       (seed ,(between 1 9999))
       (hall ,(pick 2.6 3.5 4.5 5.5) 1.6)
       (press 2 0.3)
+      (tether 0.65 0.24)
       ,(a-world)
       (players
         (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (feet 2) (room ,(between -14 -7)))

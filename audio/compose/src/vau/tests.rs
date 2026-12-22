@@ -1250,3 +1250,249 @@ fn two_drummers_never_play_at_once() {
     }
     assert!(traded > 200, "they do answer each other: {traded}");
 }
+
+/// Discriminator for the coupled picking-hands law (`tether`): requires
+/// (1) coherent multi-half-bar stereo swells (`std(L-R) * lag1(L-R) >= 0.70`),
+/// (2) anti-phase opposition between guitars and wall (`corr(L, R) <= -0.70`),
+/// and (3) larger slip drag while guitars are in the slip half-cycle.
+fn passes_tether_law(g_cos: &[f64], w_cos: &[f64], g_sin: &[f64], lag: &[f64]) -> bool {
+    let n = g_cos.len().min(w_cos.len()).min(g_sin.len()).min(lag.len());
+    if n < 16 {
+        return false;
+    }
+    let diff: Vec<f64> = (0..n).map(|i| g_cos[i] - w_cos[i]).collect();
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let std = |v: &[f64], m: f64| {
+        (v.iter().map(|x| (x - m).powi(2)).sum::<f64>() / v.len() as f64).sqrt()
+    };
+    let corr = |a: &[f64], b: &[f64]| {
+        let (ma, mb) = (mean(a), mean(b));
+        let (sa, sb) = (std(a, ma), std(b, mb));
+        if sa < 1e-9 || sb < 1e-9 {
+            return 0.0;
+        }
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| (x - ma) * (y - mb))
+            .sum::<f64>()
+            / (a.len() as f64 * sa * sb)
+    };
+    let md = mean(&diff);
+    let sd = std(&diff, md);
+    let lag1 = corr(&diff[..n - 1], &diff[1..]);
+    let swell = sd * lag1.max(0.0);
+    let anti = corr(&g_cos[..n], &w_cos[..n]);
+    let slip_lags: Vec<f64> = (0..n)
+        .filter(|&i| g_sin[i] > 0.25)
+        .map(|i| lag[i])
+        .collect();
+    let lock_lags: Vec<f64> = (0..n)
+        .filter(|&i| g_sin[i] < -0.25)
+        .map(|i| lag[i])
+        .collect();
+    if slip_lags.is_empty() || lock_lags.is_empty() {
+        return false;
+    }
+    let lag_contrast = mean(&slip_lags) - mean(&lock_lags);
+    swell >= 0.70 && anti <= -0.70 && lag_contrast >= 0.05
+}
+
+#[test]
+fn tether_law_mathematics_and_black_metal_integration() {
+    use super::tether::{Params, State, advance, drum_lock, strike, trace_half_bars};
+
+    // 1. Spontaneous symmetry breaking from identical initial phases (0, 0, 0):
+    //    frustrated coupling repels guitars and wall into anti-phase.
+    let mut st = State::default();
+    let params = Params {
+        coupling: 0.65,
+        lock: 0.24,
+    };
+    let mut g_cos = Vec::new();
+    let mut w_cos = Vec::new();
+    for s in 0..512 {
+        st = advance(st, 0.25, params.coupling);
+        if s % 2 == 0 {
+            st = drum_lock(st, 0.85, params.lock);
+        }
+        st = strike(st, 0, 0.8);
+        if s % 16 == 0 {
+            st = strike(st, 1, 0.8);
+        }
+        if s % 2 == 0 {
+            st = strike(st, 2, 0.8);
+        }
+        if s % 8 == 7 {
+            g_cos.push(st.theta[0].cos());
+            w_cos.push(st.theta[1].cos());
+        }
+    }
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let (mg, mw) = (mean(&g_cos), mean(&w_cos));
+    let cov: f64 = g_cos
+        .iter()
+        .zip(&w_cos)
+        .map(|(a, b)| (a - mg) * (b - mw))
+        .sum();
+    let sg = g_cos.iter().map(|a| (a - mg).powi(2)).sum::<f64>().sqrt();
+    let sw = w_cos.iter().map(|b| (b - mw).powi(2)).sum::<f64>().sqrt();
+    let anti = cov / (sg * sw);
+    assert!(anti < -0.80, "guitars and wall must repel into anti-phase: {anti:.3}");
+
+    // 2. Fatigue rises faster when surging forward (cos=+1) than recessed (cos=-1)
+    //    and decays exponentially across rests.
+    let fwd = strike(State { theta: [0.0; 3], fatigue: [0.0; 3] }, 0, 0.9);
+    let rec = strike(
+        State {
+            theta: [std::f64::consts::PI, 0.0, 0.0],
+            fatigue: [0.0; 3],
+        },
+        0,
+        0.9,
+    );
+    assert!(fwd.fatigue[0] > 3.0 * rec.fatigue[0]);
+    let rested = advance(fwd, 9.0, params.coupling);
+    assert!(rested.fatigue[0] < 0.2 * fwd.fatigue[0]);
+
+    // 3. Adler drum locking pulls a fresh hand closer to 0 than a fatigued hand.
+    let fresh = drum_lock(
+        State {
+            theta: [0.6, 0.0, 0.0],
+            fatigue: [0.0; 3],
+        },
+        1.0,
+        params.lock,
+    );
+    let tired = drum_lock(
+        State {
+            theta: [0.6, 0.0, 0.0],
+            fatigue: [0.9, 0.0, 0.0],
+        },
+        1.0,
+        params.lock,
+    );
+    assert!(fresh.theta[0] < tired.theta[0] && tired.theta[0] < 0.6);
+
+    // 4. Black metal book wires `(tether 0.65 0.24)` into every song, removing that
+    //    single line yields the exact same written notes/pitches, never deletes notes,
+    //    never brightens `air.dark`, and keeps still/quiet sections at unity gain.
+    for n in 1..=6u64 {
+        let page = piece("black metal", n).unwrap().page;
+        assert!(page.contains("(tether 0.65 0.24)"), "song {n} missing tether");
+        let stripped = page.replace("  (tether 0.65 0.24)\n", "");
+        assert_ne!(page, stripped);
+        let s_on = song("on", &page, books::shelf).unwrap();
+        let s_off = song("off", &stripped, books::shelf).unwrap();
+        assert_eq!(s_on.music.events.len(), s_off.music.events.len());
+        let trace = trace_half_bars(&s_off.music, params);
+        assert!(trace.len() >= 160);
+        // No note deleted or pitch altered, and `air.dark` never drops below baseline.
+        for (a, b) in s_on.music.events.iter().zip(&s_off.music.events) {
+            assert_eq!(a.part, b.part);
+            if let (
+                What::Note {
+                    pitch: p1,
+                    air: a1,
+                    ..
+                },
+                What::Note {
+                    pitch: p2,
+                    air: a2,
+                    ..
+                },
+            ) = (&a.what, &b.what)
+            {
+                assert_eq!(p1, p2);
+                assert!(a1.dark + 1e-5 >= a2.dark, "song {n} brightened a note");
+            }
+        }
+        // Still/close sections (heat <= 0.38) stay at exact 0 dB gain ride.
+        let rides = s_on.tether_rides.as_ref().unwrap();
+        for ev in &s_off.music.events {
+            if let What::Section { heat, .. } = ev.what
+                && f64::from(heat) <= 0.38
+            {
+                let end = ev.at.plus(ev.len).unwrap();
+                for h in 0..3 {
+                    for &(t, g, d) in &rides.hands[h] {
+                        if t >= ev.at && t < end {
+                            assert_eq!(g, 0.0, "song {n} moved quiet gain");
+                            assert_eq!(d, 0.0, "song {n} moved quiet dark");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn tether_fails_if_replaced_by_constant_or_random_picks() {
+    use super::tether::{Params, State, advance, drum_lock, strike};
+
+    let params = Params {
+        coupling: 0.65,
+        lock: 0.24,
+    };
+    let mut st = State::default();
+    let (mut g_cos, mut w_cos, mut g_sin, mut lag) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for s in 0..512 {
+        st = advance(st, 0.25, params.coupling);
+        if s % 2 == 0 {
+            st = drum_lock(st, 0.85, params.lock);
+        }
+        st = strike(st, 0, 0.8);
+        if s % 16 == 0 {
+            st = strike(st, 1, 0.8);
+        }
+        if s % 2 == 0 {
+            st = strike(st, 2, 0.8);
+        }
+        if s % 8 == 7 {
+            let th0 = st.theta[0];
+            g_cos.push(th0.cos());
+            w_cos.push(st.theta[1].cos());
+            g_sin.push(th0.sin());
+            lag.push(th0.sin().max(0.0) * (0.35 + 0.65 * st.fatigue[0]));
+        }
+    }
+    assert!(
+        passes_tether_law(&g_cos, &w_cos, &g_sin, &lag),
+        "real tether law must pass"
+    );
+
+    // Constant replacement (even stream, both guitars as one) fails.
+    assert!(!passes_tether_law(
+        &[1.0; 64],
+        &[1.0; 64],
+        &[0.0; 64],
+        &[0.0; 64]
+    ));
+    assert!(!passes_tether_law(
+        &[0.5; 64],
+        &[-0.5; 64],
+        &[0.5; 64],
+        &[0.2; 64]
+    ));
+
+    // Matched-rate IID random picks fail across all 20 seeds.
+    for seed in 1..=20u64 {
+        let mut rg = Vec::with_capacity(64);
+        let mut rw = Vec::with_capacity(64);
+        let mut rs = Vec::with_capacity(64);
+        let mut rl = Vec::with_capacity(64);
+        for k in 0..64u64 {
+            let th_g = chance::dice(seed, k * 4) * std::f64::consts::TAU;
+            let th_w = chance::dice(seed, k * 4 + 1) * std::f64::consts::TAU;
+            let f_g = chance::dice(seed, k * 4 + 2) * 0.55;
+            rg.push(th_g.cos());
+            rw.push(th_w.cos());
+            rs.push(th_g.sin());
+            rl.push(th_g.sin().max(0.0) * (0.35 + 0.65 * f_g));
+        }
+        assert!(
+            !passes_tether_law(&rg, &rw, &rs, &rl),
+            "random seed {seed} unexpectedly passed tether law"
+        );
+    }
+}
