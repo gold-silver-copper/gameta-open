@@ -184,10 +184,10 @@ fn the_mouth_follows_the_plan_and_the_next_attack() {
         },
     };
     let music = Line::pitched(Kind::Bass, vec![note(Q::ZERO), note(Q::sixteenths(2))]).unwrap();
-    let play = |p: &Plan| {
+    let play = |p: &Plan, music: &Line| {
         let (Part::Wobble(w), _) = player
             .perform(
-                &music,
+                music,
                 p,
                 Out::Strip(Strip::plain(synth::fx::desk::Track::LOW)),
             )
@@ -198,11 +198,25 @@ fn the_mouth_follows_the_plan_and_the_next_attack() {
         w
     };
     p.sections[0].energy = 0.1;
-    let quiet = play(&p);
+    let quiet = play(&p, &music);
     p.sections[0].energy = 0.9;
-    let loud = play(&p);
+    let loud = play(&p, &music);
+    // Compare the same beat with and without the offbeat attack. The
+    // following beat draws its own rate; it need not be slower.
+    let downbeat = Line::pitched(Kind::Bass, vec![note(Q::ZERO)]).unwrap();
+    let single = play(&p, &downbeat).mouth.unwrap();
     let mouth = loud.mouth.unwrap();
-    assert!(mouth.periods[0].1 < mouth.periods[1].1);
+    let (start, period) = mouth.periods[0];
+    assert!(period < single.periods[0].1);
+    assert_eq!(
+        Q::sixteenths(2)
+            .minus(start)
+            .unwrap()
+            .over(period)
+            .unwrap()
+            .den(),
+        1
+    );
     assert!(mouth.depth.points()[0].1 > quiet.mouth.unwrap().depth.points()[0].1);
     assert!(loud.fold.points()[0].1 > quiet.fold.points()[0].1);
     assert!(loud.throat.points()[0].1 > quiet.throat.points()[0].1);
