@@ -257,4 +257,3 @@ impl<B: Band> Route<B> {
         None
     }
 }
-

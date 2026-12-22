@@ -1,0 +1,395 @@
+//! Laws of the page, the view and the radio.
+
+use crate::band::{Selection, Tune};
+use crate::page::{LEAD, OPENING, Page, Steps};
+use crate::read::{Class, Pos, Read};
+use crate::view::{Act, Ask, FOLD, LEAST, Row, View, shown_rows};
+use compose::vau::{GENRES, Piece, Step};
+use radio::sound::{Deck, Stats, split};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use synth::song::{EngineFrame, SongFrame};
+use tui::crossterm::event::KeyCode;
+use tui::ratatui::Terminal;
+use tui::ratatui::backend::TestBackend;
+use tui::ratatui::layout::Rect;
+
+/// Allocations are counted inside `assert_no_alloc` scopes (the audio
+/// paths); everywhere else this is the system's allocator.
+#[global_allocator]
+static COUNTED: assert_no_alloc::AllocDisabler = assert_no_alloc::AllocDisabler;
+
+fn chars(text: &str) -> Vec<Vec<char>> {
+    text.lines().map(|l| l.chars().collect()).collect()
+}
+
+fn at(line: u32, col: u32) -> Pos {
+    Pos { line, col }
+}
+
+#[test]
+fn an_expression_ends_where_its_brackets_close() {
+    let text = "(a (b \"x)y\") ; (no\n   'c) (d 'e)\n(f\n  (g))";
+    let read = Read::of(&chars(text));
+    assert_eq!(read.end(at(0, 0)), Some(at(1, 5)));
+    assert_eq!(read.end(at(0, 3)), Some(at(0, 11)));
+    assert_eq!(
+        read.end(at(0, 6)),
+        Some(at(0, 10)),
+        "a string, its bracket inside"
+    );
+    assert_eq!(read.end(at(1, 7)), Some(at(1, 12)));
+    assert_eq!(read.end(at(1, 10)), Some(at(1, 11)), "a quoted word");
+    assert_eq!(read.end(at(2, 0)), Some(at(3, 5)));
+    assert_eq!(read.end(at(0, 1)), Some(at(0, 1)), "a word of one letter");
+    assert_eq!(read.class(at(0, 15)), Some(Class::Remark));
+    assert_eq!(read.end(at(0, 2)), None, "nothing opens at a space");
+    assert_eq!(read.strings(), vec![(0, 6, 10)]);
+}
+
+fn piece(genre: &str) -> Piece {
+    compose::vau::piece(genre, 1).unwrap()
+}
+
+fn page(genre: &'static str) -> Page {
+    Page::of(Tune { genre, number: 1 }, &piece(genre))
+}
+
+/// Two steps faked into a page (the books write none yet): one at an
+/// expression of several lines, one at an expression inside it, the
+/// outer writing a grid of steps.
+fn stepped(genre: &'static str) -> Page {
+    let mut p = piece(genre);
+    let plain = Page::of(Tune { genre, number: 1 }, &p);
+    let lits = &plain.lits;
+    let nests = |o: &&crate::page::Lit| lits.iter().any(|l| o.holds(l.start) && l.depth > o.depth);
+    let outer = (lits.iter().filter(nests))
+        .find(|l| l.end.line > l.start.line && l.depth >= 2)
+        .or_else(|| lits.iter().filter(nests).find(|l| l.depth >= 1))
+        .unwrap();
+    let inner = (lits.iter())
+        .find(|l| outer.holds(l.start) && l.depth > outer.depth)
+        .unwrap();
+    let (from, to) = (outer.from + 2.0, outer.from + 4.0);
+    let wrote = [
+        (outer, "(mangle 1\n  (grid (kick \"X--x\")))"),
+        (inner, "(grid (snare \"--X-\"))"),
+    ];
+    for (l, wrote) in wrote {
+        p.steps.push(Step {
+            from,
+            to,
+            who: None,
+            line: l.start.line + 1,
+            col: l.start.col + 1,
+            said: "(said)".into(),
+            wrote: wrote.into(),
+        });
+    }
+    Page::of(Tune { genre, number: 1 }, &p)
+}
+
+#[test]
+fn every_genre_s_page_sounds_where_its_text_is() {
+    for genre in GENRES {
+        let p = piece(genre);
+        let page = Page::of(Tune { genre, number: 1 }, &p);
+        assert_eq!(page.lines.len(), p.page.lines().count());
+        let found = page.lits.len();
+        assert!(
+            found <= p.lit.len() && found * 10 >= p.lit.len() * 8,
+            "{genre}: {found} of {}",
+            p.lit.len()
+        );
+        // (Each is heard while the nearest expression around it that
+        // sounds is.)
+        for l in &page.lits {
+            let around = (page.lits.iter())
+                .filter(|o| o.depth < l.depth && o.start <= l.start && l.end <= o.end)
+                .max_by_key(|o| o.depth);
+            if let Some(o) = around {
+                let times = page.lits.iter().filter(|x| x.start == o.start);
+                assert!(
+                    times.into_iter().any(|x| x.from <= l.from && l.from < x.to),
+                    "{genre}: {l:?}"
+                );
+            }
+        }
+        for lit in &page.lits {
+            assert!(lit.start <= lit.end, "{genre}: {lit:?}");
+            assert!(page.char(lit.start).is_some_and(|c| !c.is_whitespace()));
+            assert!(page.char(lit.end).is_some(), "{genre}: {lit:?}");
+        }
+        assert!(page.lits.windows(2).all(|w| w[0].from <= w[1].from));
+        assert!(
+            !page.steps.is_empty(),
+            "{genre}: strings of steps are found"
+        );
+        assert!(page.bars > 0.0 && page.bpm > 0.0);
+        assert!(!page.players.is_empty());
+    }
+}
+
+/// A line is written a sixteenth at a time and never unwritten, whole
+/// before it first sounds (or by the opening's end), and not long before.
+#[test]
+fn lines_are_written_before_they_sound() {
+    for genre in GENRES {
+        let page = page(genre);
+        for (k, line) in page.lines.iter().enumerate() {
+            let mut was = 0;
+            for i in 0..(page.bars * 16.0) as usize {
+                let n = line.shown(i as f64 / 16.0);
+                assert!(n >= was, "{genre} line {k}");
+                was = n;
+            }
+            assert_eq!(was, line.chars.len(), "{genre} line {k} is written whole");
+            if let Some(first) = line.first {
+                let by = first.max(OPENING);
+                assert_eq!(line.shown(by), line.chars.len(), "{genre} line {k} by {by}");
+                assert!(line.written >= first - LEAD - 1e-9, "{genre} line {k}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_string_s_steps_go_round_skipping_bars_and_spaces() {
+    let s = Steps::of(&"\"ab|c d\"".chars().collect::<Vec<_>>(), 0, 0, 7);
+    assert_eq!(
+        [0, 1, 2, 3, 4, -1].map(|k| s.at(k).unwrap()),
+        [1, 2, 4, 6, 1, 6]
+    );
+}
+
+/// The letter of a string lit at a moment is the one the sixteenths since
+/// the deepest expression sounding around it began reach.
+#[test]
+fn a_string_s_letters_light_one_sixteenth_at_a_time() {
+    let genre = GENRES[0];
+    let page = Arc::new(page(genre));
+    let mut view = View::new(Selection::Any, page.clone());
+    let mut checked = 0;
+    for steps in &page.steps {
+        let holds = |l: &&crate::page::Lit| l.holds(steps.pos());
+        let Some(deepest) = page.lits.iter().filter(holds).map(|l| l.depth).max() else {
+            continue;
+        };
+        let Some(first) = (page.lits.iter().filter(holds)).find(|l| l.depth == deepest) else {
+            continue;
+        };
+        let n = ((first.to - first.from) * 16.0).floor() as i64;
+        for k in [0, 1, n / 2, n - 1]
+            .into_iter()
+            .filter(|k| (0..n).contains(k))
+        {
+            view.bar = first.from + (k as f64 + 0.5) / 16.0;
+            view.listen(0.0);
+            let around = (page.lits.iter().filter(holds))
+                .filter(|l| l.depth == deepest && l.from <= view.bar && view.bar < l.to)
+                .max_by_key(|l| l.depth);
+            let Some(lit) = around else { continue };
+            let want = steps
+                .at(((view.bar - lit.from) * 16.0).floor() as i64)
+                .unwrap();
+            let on_line = view
+                .lit_letters()
+                .iter()
+                .filter(|(p, ..)| p.line == steps.line);
+            let cols: Vec<u32> = on_line.map(|(p, ..)| p.col).collect();
+            assert!(
+                cols.contains(&want),
+                "line {} at {}: {want} lit, not {cols:?}",
+                steps.line,
+                view.bar
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 4, "strings were checked ({checked})");
+}
+
+/// A step's rows are written in its lead, whole as it sounds, then fold
+/// away; a step inside another is written under the same line, further in.
+#[test]
+fn steps_are_written_under_their_expression_and_fold_away() {
+    let page = stepped(GENRES[0]);
+    let [outer, inner] = [&page.shifts[0], &page.shifts[1]];
+    assert!(inner.indent > outer.indent, "the inner step nests");
+    for s in [outer, inner] {
+        assert_eq!(shown_rows(s, s.written() - 0.01), 0);
+        let (mut was, mut b) = (0, s.written());
+        while b < s.from {
+            let n = shown_rows(s, b);
+            assert!(n >= was && n <= s.rows.len());
+            (was, b) = (n, b + 1.0 / 16.0);
+        }
+        assert_eq!(shown_rows(s, s.from), s.rows.len(), "whole as it sounds");
+        if s.rows.len() > 1 {
+            assert!(shown_rows(s, s.to + FOLD * 0.5) < s.rows.len(), "folding");
+        }
+        assert_eq!(shown_rows(s, s.to + FOLD), 0, "folded away");
+    }
+    let mut view = View::new(Selection::Any, Arc::new(page));
+    view.bar = view.page.shifts[0].from + 0.5;
+    view.listen(0.0);
+    let under = Row::Line(view.page.shifts[0].under);
+    let rows = view.rows();
+    let line = rows.iter().position(|r| *r == under).unwrap();
+    let after: Vec<_> = rows.iter().skip(line + 1).take(3).copied().collect();
+    assert_eq!(
+        after,
+        [Row::Shift(0, 0), Row::Shift(0, 1), Row::Shift(1, 0)]
+    );
+    let shifted = view.page.lines.len() as u32;
+    assert!(
+        view.lit_letters().iter().any(|(p, ..)| p.line >= shifted),
+        "its steps light"
+    );
+}
+
+fn drawn(view: &mut View, [w, h]: [u16; 2]) {
+    let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+    for _ in 0..2 {
+        terminal.draw(|f| view.draw(f)).unwrap();
+        view.listen(0.0);
+    }
+}
+
+/// At every size from the least to 4K's, through the song: what is
+/// clickable is on the screen and offers every station and Next, and the
+/// page never scrolls past its end.
+#[test]
+fn the_page_is_laid_out_at_every_size_through_the_song() {
+    for genre in GENRES {
+        let page = Arc::new(stepped(genre));
+        for size in [LEAST, [128, 39], [200, 60]] {
+            for k in 0..8 {
+                let mut view = View::new(Selection::Any, page.clone());
+                view.bar = page.bars * f64::from(k) / 8.0;
+                drawn(&mut view, size);
+                let screen = Rect::new(0, 0, size[0], size[1]);
+                for (r, _) in view.hits() {
+                    assert_eq!(screen.intersection(*r), *r);
+                }
+                let picks: Vec<_> = (view.hits().iter())
+                    .filter_map(|(_, a)| match a {
+                        Act::Pick(s) => Some(*s),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(picks, Selection::all().collect::<Vec<_>>());
+                assert!(view.hits().iter().any(|(_, a)| *a == Act::Next));
+                let room =
+                    (view.rows().len()).saturating_sub(usize::from(view.body.height) * 3 / 4);
+                assert!(view.top() <= room, "{genre} {size:?}: past the end");
+            }
+        }
+    }
+}
+
+#[test]
+fn only_its_few_keys_ask_anything() {
+    let mut view = View::new(Selection::Any, Arc::default());
+    for c in "abcdefhijklmopqrstuvwxyz,./;'[]".chars() {
+        view.key(KeyCode::Char(c));
+    }
+    assert!(view.asked.is_empty() && !view.closed);
+    for c in ['n', 'n', ' ', 'g'] {
+        view.key(KeyCode::Char(c));
+    }
+    let genre = Ask::Genre(Selection::Genre(GENRES[0]));
+    assert_eq!(view.asked, [Ask::Next, Ask::Next, Ask::Toggle, genre]);
+    view.key(KeyCode::Esc);
+    assert!(view.closed);
+}
+
+#[test]
+fn stations_name_every_genre_and_a_song_is_its_number() {
+    for s in Selection::all() {
+        assert_eq!(Selection::named(s.name()), Some(s));
+        assert_eq!(Selection::named(&s.name().replace(' ', "-")), Some(s));
+    }
+    for genre in GENRES {
+        assert!((0..50).any(|n| Selection::Any.tune(n).genre == genre));
+        let t = Selection::Genre(genre).tune(3);
+        let mut tapes = compose::pattern::lower::Tapes::default();
+        let (a, b) = (t.write(&mut tapes).unwrap(), t.write(&mut tapes).unwrap());
+        let piece = |t: Tune| compose::vau::piece(t.genre, t.number).unwrap();
+        assert!(
+            piece(t).score == piece(t).score,
+            "{genre}: the same song again"
+        );
+        assert_eq!(a.sheet.lits, b.sheet.lits);
+        let text = |p: &Page| p.lines.iter().map(|l| l.chars.clone()).collect::<Vec<_>>();
+        assert_eq!(text(&a.sheet), text(&b.sheet));
+    }
+}
+
+#[test]
+fn the_audio_paths_allocate_nothing_across_a_song_change() {
+    let rate = compose::pattern::lower::RATE;
+    let config = radio::sound::engine_config(rate);
+    let (mut host, engine) = synth::mixer::Host::new(&config).unwrap();
+    let stats = Stats::new(0.8);
+    let deck = Deck::new(engine, stats.clone(), rate, |_| {});
+    let begun = Arc::new(AtomicBool::new(true));
+    let (mut feeder, mut tap) = split(deck, stats.clone(), rate, begun);
+    let mut tapes = compose::pattern::lower::Tapes::default();
+    let [a, b] = GENRES.map(|g| Selection::Genre(g).tune(1).write(&mut tapes).unwrap());
+    host.seek_at(&a.song, EngineFrame(0), SongFrame(0)).unwrap();
+    let bar = radio::Sheet::frames_per_bar(&a.sheet) as u64;
+    host.seek_at(&b.song, EngineFrame(bar), SongFrame(0))
+        .unwrap();
+    stats.duck(bar);
+    let mut out = vec![0.0f32; 2 * 512];
+    let before = assert_no_alloc::violation_count();
+    let mut heard = 0.0f64;
+    while stats.frame() < 2 * bar {
+        for n in [441usize, 512, 64, 7] {
+            assert_no_alloc::assert_no_alloc(|| while feeder.feed() {});
+            let buf = out.get_mut(..2 * n).unwrap();
+            assert_no_alloc::assert_no_alloc(|| tap.fill(buf));
+            heard += buf.iter().map(|x| f64::from(x.abs())).sum::<f64>();
+            assert!(buf.iter().all(|x| x.is_finite() && x.abs() <= 1.0));
+        }
+        host.drain();
+    }
+    assert_eq!(
+        assert_no_alloc::violation_count(),
+        before,
+        "an audio path allocated"
+    );
+    assert!(heard > 1.0, "it played");
+    assert_eq!(stats.underruns.load(Ordering::Relaxed), 0);
+}
+
+/// Not a check: a picture of a page with steps faked into it (the books
+/// write none yet), to look at. `VAU_SHOT=steps.png cargo test -p vau --
+/// --ignored a_picture_of_steps`; `VAU_BAR` bars after the first step
+/// begins to sound (0.3 by default).
+#[test]
+#[ignore = "draws a picture to look at"]
+fn a_picture_of_steps() {
+    let Ok(path) = std::env::var("VAU_SHOT") else {
+        return;
+    };
+    let after: f64 = std::env::var("VAU_BAR").map_or(0.3, |b| b.parse().unwrap());
+    let page = Arc::new(stepped(GENRES[0]));
+    let bar = page.shifts[0].from + after;
+    let make = move || {
+        let mut view = View::new(Selection::Genre(GENRES[0]), page.clone());
+        view.bar = bar;
+        view.listen(0.0);
+        Ok(crate::live::Window::new(crate::live::App::of(view)))
+    };
+    let pixels = window::Pixels::new([1280, 800], 1.0).unwrap();
+    let config = window::Config {
+        size: [1280.0, 800.0],
+        ..window::Config::new(crate::NAME)
+    };
+    let mut run = window::Script::new(&config, make, pixels, true).unwrap();
+    for line in ["frames 3".to_owned(), format!("shot {path}")] {
+        run.command(&line, &|| false).unwrap();
+    }
+}

@@ -167,8 +167,14 @@ impl tui::App for App {
 fn tick(live: &mut Live, v: &mut View) {
     for ask in std::mem::take(&mut v.asked) {
         let asked = match ask {
-            view::Ask::Toggle => Ok(live.toggle()),
-            view::Ask::Volume(to) => Ok(live.set_gain(to)),
+            view::Ask::Toggle => {
+                live.toggle();
+                Ok(())
+            }
+            view::Ask::Volume(to) => {
+                live.set_gain(to);
+                Ok(())
+            }
             view::Ask::Next => live.ask(Ask::Next),
             view::Ask::Genre(selection) => live.ask(Ask::Genre(selection)),
         };

@@ -4363,6 +4363,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "vau"
+version = "0.1.0"
+dependencies = [
+ "assert_no_alloc",
+ "compose",
+ "gpu",
+ "radio",
+ "synth",
+ "tui",
+ "window",
+]
+
+[[package]]
 name = "vcpkg"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"

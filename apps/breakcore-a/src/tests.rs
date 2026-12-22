@@ -1,10 +1,10 @@
 //! Playback, song identity and visual layout laws.
 
 use crate::genre::{Genre, Selection, Tune};
-use radio::sound::{Deck, Stats, split};
 use crate::view::tracker::Shows;
 use crate::view::{Act, Ask, Layout, View};
 use compose::pattern::lower::Tapes;
+use radio::sound::{Deck, Stats, split};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use synth::song::{EngineFrame, SongFrame};

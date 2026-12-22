@@ -8,12 +8,7 @@ type Route = radio::route::Route<Selection>;
 type Station = radio::route::Station<Selection>;
 type Target = radio::route::Target<Selection>;
 
-fn pick(
-    route: &Route,
-    paused: bool,
-    ending: bool,
-    ready: impl Fn(Tune) -> bool,
-) -> Option<Target> {
+fn pick(route: &Route, paused: bool, ending: bool, ready: impl Fn(Tune) -> bool) -> Option<Target> {
     route
         .choose(paused, 10, ending.then_some(20), 100, ready)
         .map(|(t, _)| t)
