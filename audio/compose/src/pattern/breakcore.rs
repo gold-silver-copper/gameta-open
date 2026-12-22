@@ -1,68 +1,48 @@
-//! Breakcore, B1: it fights. Two drummers each play a break at the break's
-//! own tempo, on their own kit and tuning, through a room, a compressor, a
-//! drive and a cassette: four bars in the manner of the amen (130 to 140,
-//! swung, ghosts, a fill) and two of a tight machine (140 to 160, straight).
-//! Each take is captured, cut on its own sixteenths (each slice named by
-//! what was struck on it), and played at the world's tempo as a record
-//! is played faster.
+//! Breakcore. Each drummer plays a break at its own tempo, with its own
+//! kit, tuning and processing. The editor cuts the recorded slices into
+//! four-bar sentences, then varies them on each return. The band answers
+//! the moves that actually landed, not a separate draw of the rhythm.
 //!
-//! What is cut is the four-bar chop sentence: a bar of the take reworked
-//! (the call), the same bar reworked further (the answer), the call with a
-//! beat borrowed from elsewhere on the take, and an ending: half a phrase
-//! ends a beat early, a phrase two beats early. Over it the song's editor
-//! makes moves (stutter, roll, reverse, tape stop, gate, cut) with a hand
-//! of their own: some leaned on, two all but never made; how many a bar by
-//! the section's heat. Every move is published
-//! on a lane, and the band answers it: the gabber kick, on the bar's bass
-//! note, stops with a stop or a cut, runs a barrage climbing the mode under
-//! a roll and hits the downbeat after; the sub stops with a cut, dives an
-//! octave with the tape, strikes the gate's open cells; the pad is cut and
-//! struck again. A noise riser rises into every arrival.
-//!
-//! The form: a tease (one of three, never the same empty one), its last bar
-//! setting up the drop; the drop; the switch, where the machine takes over;
-//! a breakdown set up the same way by another means; the drop again, the
-//! sentence started from elsewhere on the take; one hit to end.
+//! [`breakcore`] is the recipe: form and arrangement, bar performances,
+//! then the score's desk, parts, motion lanes and notes on the draws.
 
 mod act;
 mod arrange;
+mod contrast;
 mod drums;
+mod form;
+mod grooves;
 mod live;
 mod mix;
 mod notes;
 mod stems;
-use arrange::{Breaks, Deck, Pass};
-use drums::{Beat, Edits};
-mod form;
-use crate::pattern::body;
-use form::plan;
-mod contrast;
-mod grooves;
 mod world;
 
 pub use world::World;
-use world::{Rewrite, Writer};
 
+use crate::pattern::body;
 use crate::pattern::draw::{Draw, Key};
 use crate::pattern::form::{Line, Placed, Section, sections};
 use crate::pattern::lane::{self, Cue, Gesture};
 use crate::pattern::lower;
-use crate::pattern::score::Harmonized;
 use crate::pattern::score::{
-    Bpm, Chain, Chart, Cuts, Desk, Edit, Fit, Glide, Mark, Out, Pads, Pitch, Play, Score,
-    Section as Marked, Sounding, Strip, Swelled, Take, Tape, Vel, Voice, Voiced,
+    Bpm, Chain, Chart, Cuts, Desk, Edit, Fit, Glide, Harmonized, Mark, Out, Pads, Pitch, Play,
+    Score, Section as Marked, Sounding, Strip, Swelled, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span, refuse};
 use act::{Act, Again, Bounds, Each};
+use arrange::{Breaks, Deck, Pass};
 use contrast::{Harmony, Theme};
-use world::WorldSpec;
-
-const EDGE: Q = Q::ratio::<1, 512>();
-const TICK: Q = Q::ratio::<1, 256>();
+use drums::{Beat, Edits};
 use synth::fx::desk::Track;
 use synth::instruments::node::band::Band;
 use synth::instruments::node::kit::{self, Drum, Kit, KitPreset, Stroke};
 use synth::instruments::node::{Boom, Gabber, Riser, Sweep, Tone, gabber, pad, riser};
+use world::{Rewrite, WorldSpec, Writer};
+
+// Time for a fader step and the smallest gap between independent steps.
+const EDGE: Q = Q::ratio::<1, 512>();
+const TICK: Q = Q::ratio::<1, 256>();
 
 crate::pattern::draw::decisions! {
     pub enum D {
@@ -103,6 +83,24 @@ crate::pattern::draw::decisions! {
         },
     }
 }
+
+// Each fieldless choice states its stable draw key on the variant.
+// Keep those numbers even when reordering or inserting new choices.
+macro_rules! numbered {
+    ($($choice:ty),* $(,)?) => {
+        $(
+            impl Key for $choice {
+                fn key(self) -> u64 {
+                    self as u64
+                }
+            }
+        )*
+    };
+}
+numbered!(
+    Fill, Family, Kits, Op, Kind, CellOp, Way, Opening, Tease, KickMode, KickSound, BassLine,
+    Build, Recast, Ending
+);
 
 /// A bar of a break as the record has it, by sixteenth: kicks and snares
 /// accented, snares struck lightly, ghosts, claps, hats, open hats, the
@@ -445,12 +443,6 @@ enum Fill {
     Open = 4,
 }
 
-impl Key for Fill {
-    fn key(self) -> u64 {
-        self as u64
-    }
-}
-
 /// One performance of a break: the record's bars as this drummer plays
 /// them, or the groove he writes; maybe a crash on its first beat, each
 /// stroke a little louder or softer than written.
@@ -782,12 +774,6 @@ fn take(
     Ok((take, fit, heard, said))
 }
 
-impl Key for Family {
-    fn key(self) -> u64 {
-        self as u64
-    }
-}
-
 /// A drummer's kit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kits {
@@ -805,12 +791,6 @@ impl Kits {
             Kits::Tr909 => &kit::TR909,
             Kits::Tr808 => &kit::TR808,
         }
-    }
-}
-
-impl Key for Kits {
-    fn key(self) -> u64 {
-        self as u64
     }
 }
 
@@ -872,12 +852,6 @@ enum Op {
     Double = 4,
     /// A beat taken from another bar of the take.
     Borrow = 5,
-}
-
-impl Key for Op {
-    fn key(self) -> u64 {
-        self as u64
-    }
 }
 
 impl Key for Mark {
@@ -1213,12 +1187,6 @@ enum Kind {
     Barrage = 14,
 }
 
-impl Key for Kind {
-    fn key(self) -> u64 {
-        self as u64
-    }
-}
-
 const KINDS: [Kind; 14] = [
     Kind::Stutter,
     Kind::Roll,
@@ -1481,12 +1449,6 @@ enum CellOp {
     Retrograde = 3,
     /// Cut to its first move.
     Fragment = 4,
-}
-
-impl Key for CellOp {
-    fn key(self) -> u64 {
-        self as u64
-    }
 }
 
 impl CellOp {
@@ -2227,12 +2189,6 @@ impl Way {
     }
 }
 
-impl Key for Way {
-    fn key(self) -> u64 {
-        self as u64
-    }
-}
-
 /// The ways a section's last bar may hand over, by what it is and what
 /// follows: into a quiet section a fall or a stop; from a bar with no
 /// break in it only what makes a sound of its own; into a hard section
@@ -2378,12 +2334,6 @@ enum Opening {
     HookFirst = 5,
 }
 
-impl Key for Opening {
-    fn key(self) -> u64 {
-        self as u64
-    }
-}
-
 /// How the tease plays the break.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tease {
@@ -2391,12 +2341,6 @@ enum Tease {
     Filtered = 1,
     /// At half speed, an octave down.
     Half = 2,
-}
-
-impl Key for Tease {
-    fn key(self) -> u64 {
-        self as u64
-    }
 }
 
 /// The kick's figure in a hard section.
@@ -2410,12 +2354,6 @@ enum KickMode {
     Layer = 3,
 }
 
-impl Key for KickMode {
-    fn key(self) -> u64 {
-        self as u64
-    }
-}
-
 /// The synthetic kick's sound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum KickSound {
@@ -2427,12 +2365,6 @@ enum KickSound {
     DistortedPunch = 5,
     Speedcore = 6,
     Terror = 7,
-}
-
-impl Key for KickSound {
-    fn key(self) -> u64 {
-        self as u64
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2596,26 +2528,30 @@ fn arc(secs: &[Section<Sec>], quiet: f32, deep: world::Arc) -> Vec<(f32, f32)> {
         .collect()
 }
 
-/// The song as the form owns it, on the contrast's harmony.
+/// The form and its pulse, before the theme is recast.
 struct Plan {
     bpm: u32,
     /// The form's name.
     form: &'static str,
     /// Where the finale's last bar stops dead, where the song ends so.
     cut: Option<u32>,
-    /// The tonic (a pitch class).
-    key: i32,
     tease: Tease,
     secs: Vec<Section<Sec>>,
-    /// The chord (a degree of the mode) of each bar of the song: the
-    /// theme's eight, again from each section's start.
-    chords: Vec<i32>,
     kick: KickSound,
     /// The kick in the drop, the switch, the assault, the finale.
     kicks: [KickMode; 4],
 }
 
-impl Plan {
+/// The chosen form on the contrast's harmony. Only now are the actual
+/// chords known: a recast can change which theme bar a section plays.
+struct Song<'a> {
+    t: &'a Draw,
+    plan: &'a Plan,
+    h: &'a Harmony,
+    chords: Vec<i32>,
+}
+
+impl Song<'_> {
     /// The degree of the chord bar `bar` of the song is in.
     fn chord(&self, bar: i64) -> i32 {
         usize::try_from(bar)
@@ -2627,20 +2563,21 @@ impl Plan {
 
     /// The bar's bass note in the sub's octave (MIDI 28 to 39: 41 to 78 Hz,
     /// the weight his heaviest exports carry under 60 Hz).
-    fn root(&self, h: &Harmony, bar: i64) -> i32 {
-        fold(24 + self.key + h.degree(self.chord(bar)), 28)
+    fn root(&self, bar: i64) -> i32 {
+        fold(24 + self.h.key + self.h.degree(self.chord(bar)), 28)
     }
 
     /// The note the kick lands on in bar `bar`, `steps` steps of the mode
     /// over the bar's bass note: the tonic between MIDI 30 and 41 (its body
     /// 46 to 87 Hz), moved to the bass note nearest it.
-    fn kick(&self, h: &Harmony, bar: i64, steps: i32) -> f32 {
+    fn kick(&self, bar: i64, steps: i32) -> f32 {
+        let h = self.h;
         let d = self.chord(bar);
         let off = (h.degree(d) + 6).rem_euclid(12) - 6;
         let climb = h.degree(d + steps) - h.degree(d);
         // (Kept where the kick plays, C1 to C4, by octaves: clamped, a note
         // under C1 became a C, out of the key.)
-        let mut x = fold(24 + self.key, 30) + off + climb.min(12);
+        let mut x = fold(24 + h.key, 30) + off + climb.min(12);
         while x < 24 {
             x += 12;
         }
@@ -2651,7 +2588,6 @@ impl Plan {
     }
 }
 
-/// `p` moved by octaves into the octave from `lo`.
 /// Under this MIDI pitch two parts stand only a unison, octave, fourth or
 /// fifth apart: closer, or a third or a tritone, and they beat.
 pub(crate) const LOW_REGISTER: i32 = 45;
@@ -2661,6 +2597,7 @@ pub(crate) fn bass_agrees(a: i32, b: i32) -> bool {
     matches!((a - b).rem_euclid(12), 0 | 5 | 7)
 }
 
+/// `p` moved by octaves into the octave from `lo`.
 fn fold(p: i32, lo: i32) -> i32 {
     lo + (p - lo).rem_euclid(12)
 }
@@ -2822,12 +2759,6 @@ enum BassLine {
     Locked = 4,
 }
 
-impl Key for BassLine {
-    fn key(self) -> u64 {
-        self as u64
-    }
-}
-
 /// A note of the bass riff: its step of the two bars (of 32), its length
 /// (steps), its scale steps from the bar's root, whether it is accented,
 /// whether it slides into the next.
@@ -2887,12 +2818,6 @@ enum Build {
     Halving = 2,
     Kicks = 3,
     Slam = 4,
-}
-
-impl Key for Build {
-    fn key(self) -> u64 {
-        self as u64
-    }
 }
 
 /// A build's bar `left` bars before its last (`breakcore-a/src/edits.rs`
@@ -3033,12 +2958,6 @@ enum Recast {
     LoopTwo = 4,
 }
 
-impl Key for Recast {
-    fn key(self) -> u64 {
-        self as u64
-    }
-}
-
 /// What follows the finale: the last hit (after a short outro, now and
 /// then), nothing at all, the break looped down under the theme to the
 /// hit, or the theme's cadence alone.
@@ -3048,12 +2967,6 @@ enum Ending {
     Cut = 2,
     Loop = 3,
     Cadence = 4,
-}
-
-impl Key for Ending {
-    fn key(self) -> u64 {
-        self as u64
-    }
 }
 
 // ---- The parts --------------------------------------------------------------
@@ -3175,14 +3088,7 @@ fn span_of(at: Q, m: &Mv) -> Result<Span, Refused> {
     Span::new(sx(at, m.from)?, sx(at, m.to())?)
 }
 
-/// What the low end is written from.
-struct Low<'a> {
-    t: &'a Draw,
-    p: &'a Plan,
-    h: &'a Harmony,
-}
-
-impl Low<'_> {
+impl Song<'_> {
     /// The kick's bar `i` of a hard section (bar `bar` of the song) in
     /// mode `mode`: its figure, the two hits that end half a phrase, the
     /// ending of a phrase, all on the bar's bass note; then its answers to
@@ -3197,8 +3103,8 @@ impl Low<'_> {
         (moves, before): (&[Mv], &[Mv]),
         out: &mut Vec<Placed<Sounding<Boom>>>,
     ) -> Result<(), Refused> {
-        let (t, p, h) = (self.t, self.p, self.h);
-        let on = p.kick(h, bar, 0);
+        let t = self.t;
+        let on = self.kick(bar, 0);
         // (Shapes of a beat the gallop takes, one a phrase.)
         let gallop: [&[u32]; 3] = [&[0, 3], &[0, 2, 3], &[0, 1, 3]];
         let mut hits: Vec<(u32, f64, f32)> = match mode {
@@ -3240,16 +3146,16 @@ impl Low<'_> {
                 &[(0u8, 1), (1, 1), (2, 1), (3, 1), (4, 1)],
             )? {
                 0 => hits.extend([
-                    (13, 0.8, p.kick(h, bar, 1)),
-                    (14, 0.8, p.kick(h, bar, 2)),
-                    (15, 0.8, p.kick(h, bar, 4)),
+                    (13, 0.8, self.kick(bar, 1)),
+                    (14, 0.8, self.kick(bar, 2)),
+                    (15, 0.8, self.kick(bar, 4)),
                 ]),
                 1 => hits.extend([
-                    (13, 0.8, p.kick(h, bar, 4)),
-                    (14, 0.8, p.kick(h, bar, 2)),
-                    (15, 0.8, p.kick(h, bar, 1)),
+                    (13, 0.8, self.kick(bar, 4)),
+                    (14, 0.8, self.kick(bar, 2)),
+                    (15, 0.8, self.kick(bar, 1)),
                 ]),
-                2 => hits.extend([(10, 0.8, on), (14, 0.8, p.kick(h, bar, 7))]),
+                2 => hits.extend([(10, 0.8, on), (14, 0.8, self.kick(bar, 7))]),
                 3 => hits.extend([(14, 0.8, on), (15, 0.8, on)]),
                 _ => hits.retain(|x| x.0 < 12),
             },
@@ -3276,7 +3182,6 @@ impl Low<'_> {
         mut hits: Vec<(u32, f64, f32)>,
         out: &mut Vec<Placed<Sounding<Boom>>>,
     ) -> Result<(), Refused> {
-        let (p, h) = (self.p, self.h);
         let mut barrage = Vec::new();
         for m in moves {
             match m.what {
@@ -3284,7 +3189,7 @@ impl Low<'_> {
                 What::Roll { .. } if m.len >= 4 => {
                     hits.retain(|x| x.0 < m.from || x.0 >= m.to());
                     for k in 0..m.len {
-                        let climb = p.kick(h, bar, k as i32);
+                        let climb = self.kick(bar, k as i32);
                         hits.push((m.from + k, (0.7 + 0.03 * f64::from(k)).min(1.0), climb));
                     }
                 }
@@ -3292,7 +3197,7 @@ impl Low<'_> {
                     hits.retain(|x| x.0 < m.from || x.0 >= m.to());
                     // (Doubled to 32nds no faster than 170 bpm: above it the
                     // hits' bodies ran into each other, a buzz.)
-                    let double = m.len >= 8 && self.p.bpm <= 170;
+                    let double = m.len >= 8 && self.plan.bpm <= 170;
                     let mut k = 0i32;
                     for s16 in m.from..m.to() {
                         let parts: &[i64] = if double && s16 + 4 >= m.to() {
@@ -3301,7 +3206,7 @@ impl Low<'_> {
                             &[0]
                         };
                         for late in parts {
-                            let pitch = p.kick(h, bar, (step * k).clamp(-7, 7));
+                            let pitch = self.kick(bar, (step * k).clamp(-7, 7));
                             let loud = (0.7 + 0.03 * f64::from(k)).min(1.0);
                             let when = sx(at, s16)?.plus(Q::sixteenths(*late).over(Q::bars(8))?)?;
                             // (Each hit half its step: the barrage's kick is
@@ -3340,7 +3245,7 @@ impl Low<'_> {
         moves: &[Mv],
         sub: &mut Vec<Placed<Sounding<Tone>>>,
     ) -> Result<(), Refused> {
-        let root = self.p.root(self.h, bar);
+        let root = self.root(bar);
         for (k, m) in (0i64..).zip(moves) {
             let span = span_of(at, m)?;
             let dive = || -> Result<Placed<Sounding<Tone>>, Refused> {
@@ -3613,7 +3518,7 @@ fn play_bars(
     breaks: &Breaks,
     theme: &Theme,
     edits: &mut Edits,
-    low: &Low,
+    song: &Song,
     spec: &WorldSpec,
 ) -> Result<(Drums, Stems, Live), Refused> {
     let mut drums = Drums::default();
@@ -3638,13 +3543,13 @@ fn play_bars(
             let at = Q::bars(bar);
             let pos = Position { s, i, n, at, bar };
             let beat = if s.hard() {
-                drums.hard(pos, edits, low, spec, breaks, &before)?
+                drums.hard(pos, edits, song, spec, breaks, &before)?
             } else {
-                let backing = drums.backing(pos, breaks, &accents, low.p.tease, spec.open)?;
+                let backing = drums.backing(pos, breaks, &accents, song.plan.tease, spec.open)?;
                 if let (true, Some(way)) = (i == n - 1, s.way) {
                     drums.pickup(pos, way, &edits.editor, &breaks.other, spec.open)?
                 } else {
-                    drums.quiet(pos, low.t, spec.open, &mut edits.quiets)?;
+                    drums.quiet(pos, song.t, spec.open, &mut edits.quiets)?;
                     backing
                 }
             };
@@ -3654,24 +3559,21 @@ fn play_bars(
                     what: m.gesture(),
                 });
             }
-            stems.bar(pos, &beat, low, spec.open)?;
-            live.bar(pos, &beat, &before, low, spec, end)?;
-            if beat.handed.is_some() {
-                before.clear();
-            } else if s.hard()
-                || matches!(
-                    s.kind,
-                    Sec::Build
-                        | Sec::Unwind
-                        | Sec::Slam
-                        | Sec::Half
-                        | Sec::Outro
-                        | Sec::Breakdown
-                        | Sec::FalseEnd
-                        | Sec::Cadence
-                )
-            {
-                before = beat.moves;
+            stems.bar(pos, &beat, song, spec.open)?;
+            live.bar(pos, &beat, &before, song, spec, end)?;
+            match s.kind {
+                // An unedited introduction leaves the previous bar's answer alone.
+                Sec::Mislead
+                | Sec::Tease
+                | Sec::Pickup
+                | Sec::Rise
+                | Sec::Hole
+                | Sec::BassFirst
+                | Sec::HookFirst
+                | Sec::End
+                    if beat.handed.is_none() => {}
+                _ if beat.handed.is_some() => before.clear(),
+                _ => before = beat.moves,
             }
         }
     }
@@ -3684,11 +3586,7 @@ pub(super) fn world_at(seed: u64) -> Result<World, Refused> {
         .copied()
 }
 
-/// The song: the contrast's harmony and theme recorded; the breaks
-/// performed and taped, the chops cut from them, the moves made on them and
-/// published; the form; the hook cut from the theme; and the kick, the sub,
-/// the pad and the riser on the harmony and the arrivals, answering the
-/// moves.
+/// Write one song, drawing its world too unless the caller chose one.
 pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
     let t = &Draw(seed);
     let world = match world {
@@ -3706,7 +3604,7 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
             (contrast::drone(riff.key), Some(riff))
         }
     };
-    let mut p = plan(t, &h, world)?;
+    let p = form::plan(t, world)?;
     let pair = arrange::pair(t, world, p.bpm)?;
     let theme = match (spec.writer, &riff) {
         (Writer::Thall, Some(r)) => contrast::riffed(r)?,
@@ -3714,43 +3612,34 @@ pub fn breakcore(seed: u64, world: Option<World>) -> Result<Score, Refused> {
         (Writer::Wall { theme, .. }, _) => theme(&h)?,
         (Writer::Band(band), _) => contrast::theme(t, &h, band)?,
     };
+
     let breaks = arrange::cut(t, world, p.bpm, pair)?;
     let hand = hand(t, world)?;
-    let editor = Editor {
-        t,
-        hand: &hand,
-        bounds: Bounds::at(f64::from(p.bpm)),
-    };
-    let cells = Cells::draw(t, &editor)?;
     let (nest, falls) = arrange::ornaments(t, &p);
-    let passes = arrange::arrange(t, &p, spec, &breaks, &theme, &cells.order, falls)?;
-    arrange::chords(&mut p, &h, &passes)?;
-    let low = Low { t, p: &p, h: &h };
-    let mut edits = Edits {
-        editor,
-        cells,
-        nest,
-        nests: Vec::new(),
-        motifs: Vec::new(),
-        quiets: Vec::new(),
+    let mut edits = Edits::new(t, &hand, p.bpm, nest)?;
+    let passes = arrange::sections(t, &p, spec, &breaks, &theme, &edits.cells.order, falls)?;
+    let song = Song {
+        t,
+        plan: &p,
+        h: &h,
+        chords: arrange::chords(&h, &passes)?,
     };
-    let (mut drums, stems, mut live) = play_bars(&passes, &breaks, &theme, &mut edits, &low, spec)?;
+
+    let (mut drums, stems, mut live) =
+        play_bars(&passes, &breaks, &theme, &mut edits, &song, spec)?;
     live.tune(&h, &theme, &stems);
-    let harmony = live.harmony(&p, &h, &theme);
+    let harmony = live.harmony(&song, &theme);
     let mut cues = std::mem::take(&mut drums.cues);
     live.finish(&cues)?;
-    let mut score = Score::new(mix::chart(&p, spec, &cues)?);
+
+    let mut score = Score::new(mix::chart(&song, spec, &cues)?);
     score.harmonized(harmony);
     score.drew("world", spec.name.to_owned());
     score.drew("form", p.form.to_string());
     notes::sections(&mut score, &passes, &edits)?;
     notes::song(&mut score, &passes, &edits, &h, &p, &breaks, theme.voice);
-    let records = (
-        breaks.lead.record,
-        breaks.other.record,
-        breaks.third.map(|d| d.record),
-    );
-    mix::decks(&mut score, spec, records, drums)?;
+
+    mix::decks(&mut score, spec, breaks, drums)?;
     mix::theme(&mut score, spec, theme, stems)?;
     mix::live(&mut score, spec, p.kick, live, &cues)?;
     cues.sort_by_key(|c| c.span.from());

@@ -1,8 +1,8 @@
 //! Shape a norm or an archetype to fit the song, then put it on the clock.
 
 use super::{
-    ARCHETYPES, D, Draw, Ending, Harmony, Key, KickMode, MORE, Opening, Plan, Q, Refused, Rewrite,
-    Sec, Tease, World, sections,
+    ARCHETYPES, D, Draw, Ending, Key, KickMode, MORE, Opening, Plan, Q, Refused, Rewrite, Sec,
+    Tease, World, sections,
 };
 
 /// A form's rows: each section and its bars.
@@ -339,7 +339,7 @@ fn form(t: &Draw, world: World, bpm: u32) -> Result<(&'static str, Rows, Option<
     Ok((name, kept, cut))
 }
 
-pub(super) fn plan(t: &Draw, h: &Harmony, world: World) -> Result<Plan, Refused> {
+pub(super) fn plan(t: &Draw, world: World) -> Result<Plan, Refused> {
     let (lo, hi) = world.spec().tempo;
     let bpm = (lo + (t.unit(D::Tempo, 0) * f64::from(hi - lo + 1)).floor() as u32).min(hi);
     let tease = *t.pick(D::Tease, 0, &[(Tease::Filtered, 1), (Tease::Half, 1)])?;
@@ -374,12 +374,6 @@ pub(super) fn plan(t: &Draw, h: &Harmony, world: World) -> Result<Plan, Refused>
     }
     let plan: Vec<(Sec, Q)> = rows.iter().map(|(s, b)| (*s, Q::bars(*b))).collect();
     let secs = sections(&plan)?;
-    let mut chords = Vec::new();
-    for s in &secs {
-        for i in 0..s.len()?.floor() {
-            chords.push(h.chord(i));
-        }
-    }
     let modes = [
         (KickMode::Four, 1),
         (KickMode::Gallop, 1),
@@ -406,10 +400,8 @@ pub(super) fn plan(t: &Draw, h: &Harmony, world: World) -> Result<Plan, Refused>
         bpm,
         form: form_name,
         cut,
-        key: h.key,
         tease,
         secs,
-        chords,
         kick,
         kicks,
     })

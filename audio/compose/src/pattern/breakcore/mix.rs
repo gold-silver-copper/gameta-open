@@ -1,7 +1,8 @@
 //! Desk, break decks, theme tapes and live instruments, in score order.
 use super::*;
 
-pub(super) fn chart(p: &Plan, spec: &WorldSpec, cues: &[Cue]) -> Result<Chart, Refused> {
+pub(super) fn chart(song: &Song, spec: &WorldSpec, cues: &[Cue]) -> Result<Chart, Refused> {
+    let p = song.plan;
     let treatment = &spec.play;
     let end = p.secs.last().map_or(Q::ZERO, |s| s.span.to());
     // Each section's own level into the master: the hard sections at 0 dB,
@@ -43,7 +44,7 @@ pub(super) fn chart(p: &Plan, spec: &WorldSpec, cues: &[Cue]) -> Result<Chart, R
     Ok(Chart {
         bpm: Bpm::whole(p.bpm)?,
         end,
-        key: 24 + p.key,
+        key: 24 + song.h.key,
         sections: p
             .secs
             .iter()
@@ -69,6 +70,7 @@ pub(super) fn chart(p: &Plan, spec: &WorldSpec, cues: &[Cue]) -> Result<Chart, R
         },
     })
 }
+
 fn crush(spans: &[(Span, f32, f32)]) -> Result<Option<Box<(Line, Line)>>, Refused> {
     if spans.is_empty() {
         return Ok(None);
@@ -110,6 +112,7 @@ fn corner(hz: Option<f32>) -> Result<Line, Refused> {
     }
     Ok(line)
 }
+
 /// Where each part stands in the world's room (m across, away from the
 /// wall behind the pair, and up; the pair is at 3, 1, 1.6): the two
 /// drummers either side with the third break behind them, the lead in
@@ -134,9 +137,12 @@ fn stand(score: &Score, name: &str) -> Option<[f32; 3]> {
 pub(super) fn decks(
     score: &mut Score,
     spec: &WorldSpec,
-    (lead, other, third): (Break, Break, Option<Break>),
+    breaks: Breaks,
     drums: Drums,
 ) -> Result<(), Refused> {
+    let lead = breaks.lead.record;
+    let other = breaks.other.record;
+    let third = breaks.third.map(|d| d.record);
     let crushed = crush(&drums.crush)?;
     let bpm = score.chart.bpm;
     // (The other break's top rolled off as the lead's is, where it is

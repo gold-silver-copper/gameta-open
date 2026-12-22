@@ -5,8 +5,7 @@ impl Stems {
     /// Bar `i` of the theme from `at` as `recast` plays it, the lead's
     /// plays `lead` (the octave's too), the band's and the pad's `band`.
     fn theme(&mut self, recast: Recast, (at, i): (Q, i64), lead: Vec<Play>, band: Vec<Play>) {
-        let bar = i;
-        let g = straight(bar, 8);
+        let g = straight(i, 8);
         if recast == Recast::Octaves {
             self.octave.push(phrase(at, g.clone(), lead.clone()));
         }
@@ -21,7 +20,7 @@ impl Stems {
         &mut self,
         pos: Position,
         beat: &Beat,
-        low: &Low,
+        song: &Song,
         open: f32,
     ) -> Result<(), Refused> {
         let Position { s, i, n, at, bar } = pos;
@@ -54,7 +53,7 @@ impl Stems {
                     Sec::Finale => &[Mark::Kick, Mark::Snare],
                     _ => &[Mark::Snare],
                 };
-                let (g, plays) = stabs(low.t, (ground, labels, on), (tb, bar), moves)?;
+                let (g, plays) = stabs(song.t, (ground, labels, on), (tb, bar), moves)?;
                 self.hook.push(phrase(at, g, plays));
             }
             Hook::Chopped(order) => {
@@ -95,7 +94,7 @@ impl Stems {
                     self.theme(Recast::Thin, (at, 6 + i.min(1)), Vec::new(), Vec::new())
                 }
                 Sec::End if i == 0 => {
-                    let tonic = (0..8i64).rev().find(|t| low.h.chord(*t) == 0).unwrap_or(0);
+                    let tonic = (0..8i64).rev().find(|t| song.h.chord(*t) == 0).unwrap_or(0);
                     self.theme(Recast::Plain, (at, tonic), Vec::new(), Vec::new());
                 }
                 _ => {}

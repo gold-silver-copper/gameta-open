@@ -10,14 +10,17 @@ pub(super) struct Deck {
     pub chop: Chop,
     pub snare: usize,
 }
+
 impl Deck {
     pub fn bars(&self) -> i64 {
         self.record.family.length() as i64
     }
+
     pub fn slices(&self) -> usize {
         self.record.family.steps() as usize
     }
 }
+
 pub(super) struct Breaks {
     pub lead: Deck,
     pub other: Deck,
@@ -94,15 +97,15 @@ pub(super) fn cut(
 }
 
 /// Each of these picks deals a permutation without replacement.
-pub(super) fn deal<T: Key + Eq>(
+pub(super) fn deal<T: Key + Eq, const N: usize>(
     t: &Draw,
     d: D,
     start: i64,
-    choices: [T; 4],
+    choices: [T; N],
 ) -> Result<Vec<T>, Refused> {
     let mut left = choices.map(|c| (c, 1)).to_vec();
     let mut order = Vec::new();
-    for j in start..start + 4 {
+    for j in start..start + choices.len() as i64 {
         let choice = *t.pick(d, j, &left)?;
         left.retain(|(c, _)| *c != choice);
         order.push(choice);
@@ -223,6 +226,7 @@ pub(super) struct Statement {
     pub turn: Turn,
     pub devs: usize,
 }
+
 /// What the theme plays on its next statement, and the statements
 /// already made, so a returning section can find a different one.
 struct Statements<'a> {
@@ -230,7 +234,25 @@ struct Statements<'a> {
     order: Vec<Recast>,
     stated: Vec<(Sec, Recast, Turn)>,
 }
-impl Statements<'_> {
+impl<'a> Statements<'a> {
+    fn new(t: &Draw, theme: &'a Theme) -> Result<Self, Refused> {
+        Ok(Self {
+            theme,
+            order: deal(
+                t,
+                D::Recast,
+                0,
+                [
+                    Recast::Octaves,
+                    Recast::Thin,
+                    Recast::LoopTwo,
+                    Recast::Plain,
+                ],
+            )?,
+            stated: Vec::new(),
+        })
+    }
+
     fn next(&mut self, kind: Sec, operations: &[CellOp]) -> Statement {
         let nth = self.stated.len() + 1;
         // (Past its sixth statement a new round begins at one
@@ -288,8 +310,8 @@ impl Statements<'_> {
     }
 }
 
-/// All decisions indexed by one section, rather than parallel lists with
-/// a different fallback at each use.
+/// One section as it is played this time. Its ground borrows the original
+/// chop on first hearing and owns its variation on a return.
 pub(super) struct Pass<'a> {
     pub kind: Sec,
     pub span: Span,
@@ -309,12 +331,15 @@ pub(super) struct Pass<'a> {
     pub nest: bool,
     pub line: BassLine,
     pub riff: Vec<RiffNote>,
+    /// Number of cell operations heard on the bass riff.
     pub devs: usize,
 }
+
 impl Pass<'_> {
     pub fn hard(&self) -> bool {
         self.kind.heat().is_some()
     }
+
     pub fn theme_bar(&self, i: i64) -> i64 {
         match &self.singing {
             Some(st) if st.recast == Recast::LoopTwo => i.rem_euclid(2),
@@ -366,7 +391,7 @@ fn sentence<'a>(
     Ok((deck, c))
 }
 
-pub(super) fn arrange<'a>(
+pub(super) fn sections<'a>(
     t: &Draw,
     p: &Plan,
     spec: &WorldSpec,
@@ -400,21 +425,7 @@ pub(super) fn arrange<'a>(
         [Build::SnareRoll, Build::Halving, Build::Kicks, Build::Slam],
     )?;
     let mut builds = builds.into_iter().cycle();
-    let mut statements = Statements {
-        theme,
-        order: deal(
-            t,
-            D::Recast,
-            0,
-            [
-                Recast::Octaves,
-                Recast::Thin,
-                Recast::LoopTwo,
-                Recast::Plain,
-            ],
-        )?,
-        stated: Vec::new(),
-    };
+    let mut statements = Statements::new(t, theme)?;
     let riff = bass_riff(t)?;
     let mut played = 0usize;
     let mut heard = [0; 4];
@@ -496,20 +507,16 @@ pub(super) fn arrange<'a>(
 }
 
 /// Let the sub, pad, hook and kick read the chords of the recast bars.
-pub(super) fn chords(p: &mut Plan, h: &Harmony, passes: &[Pass]) -> Result<(), Refused> {
+pub(super) fn chords(h: &Harmony, passes: &[Pass]) -> Result<Vec<i32>, Refused> {
+    let mut chords = Vec::new();
     for s in passes {
-        let from = s.span.from().floor();
         for i in 0..s.span.len()?.floor() {
-            let chord = match s.kind {
+            chords.push(match s.kind {
                 Sec::Cadence => h.chord(6 + i.min(1)),
                 Sec::End => 0,
-                _ if s.singing.is_some() => h.chord(s.theme_bar(i)),
-                _ => continue,
-            };
-            if let Some(slot) = p.chords.get_mut((from + i) as usize) {
-                *slot = chord;
-            }
+                _ => h.chord(s.theme_bar(i)),
+            });
         }
     }
-    Ok(())
+    Ok(chords)
 }

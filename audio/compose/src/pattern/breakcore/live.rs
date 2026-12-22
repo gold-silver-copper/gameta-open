@@ -42,9 +42,9 @@ impl Live {
         Ok(())
     }
 
-    fn pad(&mut self, pos: Position, low: &Low, end: Q) -> Result<(), Refused> {
+    fn pad(&mut self, pos: Position, song: &Song, end: Q) -> Result<(), Refused> {
         let Position { s, at, bar, i, .. } = pos;
-        let (p, h) = (low.p, low.h);
+        let h = song.h;
         let (len, degree, intervals, v) = match s.kind {
             Sec::End if i == 0 => (Q::bars(2), 0, [0, 2, 4, 7], 0.7),
             Sec::Mislead
@@ -59,7 +59,7 @@ impl Live {
             _ if i % 2 != 0 || (s.hard() && s.singing.is_some()) => return Ok(()),
             _ => (
                 Q::bars(2).min(end.minus(at)?),
-                p.chord(bar),
+                song.chord(bar),
                 [0, 2, 4, 6],
                 0.5,
             ),
@@ -69,7 +69,7 @@ impl Live {
                 at,
                 len,
                 v: Swelled {
-                    pitch: Pitch::new(48 + p.key + h.degree(degree + k))?,
+                    pitch: Pitch::new(48 + h.key + h.degree(degree + k))?,
                     vel: Vel::new(v)?,
                 },
             });
@@ -82,28 +82,28 @@ impl Live {
         pos: Position,
         beat: &Beat,
         before: &[Mv],
-        low: &Low,
+        song: &Song,
         spec: &WorldSpec,
         end: Q,
     ) -> Result<(), Refused> {
         let Position { s, i, n, at, bar } = pos;
-        let (p, h) = (low.p, low.h);
+        let h = song.h;
         let root = if s.pedal {
-            fold(24 + p.key, 28)
+            fold(24 + h.key, 28)
         } else {
-            p.root(h, bar)
+            song.root(bar)
         };
         if matches!(spec.writer, Writer::Band(_)) || s.kind == Sec::End {
-            self.pad(pos, low, end)?;
+            self.pad(pos, song, end)?;
         }
         if beat.handed.is_some() {
             let mut notes = Vec::new();
-            low.sub_answers(at, bar, &beat.moves, &mut notes)?;
+            song.sub_answers(at, bar, &beat.moves, &mut notes)?;
             self.sub.extend(notes);
-            low.answer(at, bar, &beat.moves, Vec::new(), &mut self.kick)?;
+            song.answer(at, bar, &beat.moves, Vec::new(), &mut self.kick)?;
         }
         if s.hard() || s.kind == Sec::Build {
-            low.kick_bar(
+            song.kick_bar(
                 (s.mode, &s.deck.record.labels),
                 &beat.ground,
                 (at, bar, i),
@@ -116,9 +116,9 @@ impl Live {
                 }
                 vec![tone(at, Q::BAR, root, 0.7, None)?]
             } else {
-                self.bass(pos, beat, root, low, spec.play.glides)?
+                self.bass(pos, beat, root, song, spec.play.glides)?
             };
-            low.sub_answers(at, bar, &beat.moves, &mut notes)?;
+            song.sub_answers(at, bar, &beat.moves, &mut notes)?;
             self.sub.extend(notes);
             return Ok(());
         }
@@ -141,7 +141,7 @@ impl Live {
                     self.kick.push(boom(
                         sx(at, *h16)?,
                         Q::sixteenths(1),
-                        p.kick(h, bar, 0),
+                        song.kick(bar, 0),
                         0.95,
                     )?);
                     let len = Q::sixteenths(i64::from(next - h16));
@@ -158,7 +158,7 @@ impl Live {
                     self.kick.push(boom(
                         sx(at, step)?,
                         Q::sixteenths(2),
-                        p.kick(h, bar, 0),
+                        song.kick(bar, 0),
                         kick,
                     )?);
                 }
@@ -177,13 +177,13 @@ impl Live {
                 self.sub
                     .push(tone(half, Q::ratio::<1, 2>(), root, 0.8, Some(dive))?);
                 self.kick
-                    .push(boom(at, Q::sixteenths(2), p.kick(h, bar, 0), 1.0)?);
+                    .push(boom(at, Q::sixteenths(2), song.kick(bar, 0), 1.0)?);
             }
             Sec::End if i == 0 => {
                 self.kick
-                    .push(boom(at, Q::ratio::<1, 4>(), p.kick(h, 0, 0), 1.0)?);
+                    .push(boom(at, Q::ratio::<1, 4>(), song.kick(0, 0), 1.0)?);
                 self.sub
-                    .push(tone(at, Q::bars(2), fold(24 + p.key, 28), 0.9, None)?);
+                    .push(tone(at, Q::bars(2), fold(24 + h.key, 28), 0.9, None)?);
             }
             Sec::Hole | Sec::FalseEnd => self.quiet.push(Span::new(at, at.plus(Q::BAR)?)?),
             _ => {}
@@ -196,14 +196,14 @@ impl Live {
         pos: Position,
         beat: &Beat,
         root: i32,
-        low: &Low,
+        song: &Song,
         glides: bool,
     ) -> Result<Vec<Placed<Sounding<Tone>>>, Refused> {
         let Position { s, i, at, bar, .. } = pos;
-        let (p, h) = (low.p, low.h);
+        let h = song.h;
         let riff = &s.riff;
         let close = place(i) == Place::Close;
-        let d = if s.pedal { 0 } else { p.chord(bar) };
+        let d = if s.pedal { 0 } else { song.chord(bar) };
         let near = |off: i32| {
             let mut x = root + h.degree(d + off) - h.degree(d);
             while x < 26 {
@@ -277,12 +277,12 @@ impl Live {
             BassLine::Locked => notes = self.locked(pos, near)?,
             BassLine::Sub if close => {
                 notes.push(tone(at, Q::ratio::<3, 4>(), root, 0.85, None)?);
-                let turn = fold(24 + p.key + h.degree(p.chord(bar) - 3), 26);
+                let turn = fold(24 + h.key + h.degree(song.chord(bar) - 3), 26);
                 notes.push(tone(sx(at, 12)?, Q::ratio::<1, 4>(), turn, 0.85, None)?);
             }
             BassLine::Sub => {
                 // (The witch 808 glides into the next bar's note.)
-                let next = p.root(h, bar + 1);
+                let next = song.root(bar + 1);
                 let glide = if glides && next != root {
                     Some(Glide::new(
                         0.0,
@@ -397,7 +397,8 @@ impl Live {
     /// theme bar's, the theme's pitches, and the sub's, the pad's and the
     /// kick's notes (the kick's pitch on the bar's bass note or climbing the
     /// mode).
-    pub(super) fn harmony(&self, p: &Plan, h: &Harmony, theme: &Theme) -> Harmonized {
+    pub(super) fn harmony(&self, song: &Song, theme: &Theme) -> Harmonized {
+        let h = song.h;
         let pcs = |pitches: &[i32]| -> u16 {
             pitches
                 .iter()
@@ -427,7 +428,7 @@ impl Live {
         );
         Harmonized {
             scale: pcs(&(0..7).map(|d| h.key + h.degree(d)).collect::<Vec<_>>()),
-            bars: p.chords.iter().map(|d| triad(*d)).collect(),
+            bars: song.chords.iter().map(|d| triad(*d)).collect(),
             theme: (0..8i64).map(|b| triad(h.chord(b))).collect(),
             theme_notes: (0..8u32)
                 .map(|b| {

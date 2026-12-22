@@ -21,7 +21,28 @@ pub(super) struct Edits<'a> {
     pub quiets: Vec<String>,
 }
 
-impl Edits<'_> {
+impl<'a> Edits<'a> {
+    pub(super) fn new(
+        t: &'a Draw,
+        hand: &'a [(Kind, u32)],
+        bpm: u32,
+        nest: Option<Nest>,
+    ) -> Result<Self, Refused> {
+        let editor = Editor {
+            t,
+            hand,
+            bounds: Bounds::at(f64::from(bpm)),
+        };
+        Ok(Self {
+            cells: Cells::draw(t, &editor)?,
+            editor,
+            nest,
+            nests: Vec::new(),
+            motifs: Vec::new(),
+            quiets: Vec::new(),
+        })
+    }
+
     fn moves(&mut self, pos: Position, heat: f64, before: &[Mv]) -> Result<Vec<Mv>, Refused> {
         let Position { s, i, bar, .. } = pos;
         if let Some((moves, n)) = self.cells.at(i) {
@@ -147,7 +168,7 @@ impl Drums {
         &mut self,
         pos: Position,
         edits: &mut Edits,
-        low: &Low,
+        song: &Song,
         spec: &WorldSpec,
         breaks: &Breaks,
         before: &[Mv],
@@ -158,15 +179,15 @@ impl Drums {
         let clean = if s.round > 0 { 1 } else { 2 };
         let cadence = s.kind == Sec::Finale && i.rem_euclid(8) >= 6;
         let last = i == n - 1;
-        let cut = low
-            .p
+        let cut = song
+            .plan
             .cut
-            .filter(|_| last && low.p.secs.last().is_some_and(|end| s.span == end.span));
+            .filter(|_| last && song.plan.secs.last().is_some_and(|end| s.span == end.span));
         let nest = edits
             .nest
             .filter(|_| s.nest && i == 7 && n > 8)
             .and_then(|x| {
-                let bpm = f64::from(low.p.bpm);
+                let bpm = f64::from(song.plan.bpm);
                 let (x, r) = x.again(edits.nests.len() as u32, bpm);
                 x.act(bpm).map(|a| (x, a, r))
             });
@@ -179,7 +200,7 @@ impl Drums {
                 own = Some(plays);
                 Vec::new()
             }
-            (true, Some((way, r))) => handover(low.t, way, true, (bar, r), bounds)?,
+            (true, Some((way, r))) => handover(song.t, way, true, (bar, r), bounds)?,
             _ if cut.is_some() => cut
                 .into_iter()
                 .map(|from| Mv {
@@ -201,7 +222,7 @@ impl Drums {
         // (A roll into a pitch lands on the bar's bass note.)
         let moves: Vec<Mv> = moves
             .into_iter()
-            .map(|m| tuned(m, low.p.root(low.h, bar), bounds))
+            .map(|m| tuned(m, song.root(bar), bounds))
             .collect();
         let again = (s.round > 0).then_some((s.round, bounds));
         let plays = own.unwrap_or_else(|| deck.play(&mut ground, &moves, again));
