@@ -12,7 +12,8 @@
   (pick "X---------x-----|--x-----x-------|X---------x---x-|....x-----x-x---"
         "X-----x---------|....x-----------|X--x--x---------|X-----------x-x-"
         "X-------------x-|X---------------|X-----x-----x---|--x-------x-x-x-"
-        (euclid 5 32 0) (euclid 7 64 0) (euclid 11 64 0)))
+        (euclid 5 32 0) (euclid 7 64 0) (euclid 11 64 0)
+        (kicks 2 'half) (kicks 2 'half) (kicks 3 'half) (kicks 3 'half) (kicks 1 'half) (kicks 4 'half)))
 (op write () here
   (let way (progress))
   (let bpm (between 124 152))

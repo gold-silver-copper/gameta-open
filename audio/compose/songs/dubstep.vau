@@ -23,7 +23,7 @@
   '(page
     (phrase way ,way)
     (phrase voice ,(invent way))
-    (phrase beat (grid (kick ,(pick "X---------x-----|--x---X---------" "X-----x---------|X---------x--x--" (euclid 5 32 0))) (snare ,(pick "--------X-------" "--------X-------|--------X-----x-")) (ghost ,(cells 18 16 2 (between 1 900))) (hats ,(pick "x-o-x-o-x-o-x-2-" (euclid 7 16 1) "x--x--x-x--x--3-"))))
+    (phrase beat (grid (kick ,(kicks (pick 2 2 3) 'half)) (snare ,(snares 'half)) (ghost ,(cells 18 16 2 (between 1 900))) (hats ,(ticks))))
     (phrase groove ,(a-groove))
     (phrase call ,(a-call))
     (phrase answer ,(an-answer))

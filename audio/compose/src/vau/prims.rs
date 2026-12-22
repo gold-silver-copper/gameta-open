@@ -69,6 +69,26 @@ const PRIMS: &[(&str, Prim)] = &[
     ("title", title),
     ("invent", invent),
     ("progress", progress),
+    ("kicks", |ev, c, x, h| match x {
+        [n, f] => {
+            let (n, f) = (ev.whole(n, h)?.clamp(1, 8), feel(ev, f, h)?);
+            let text = super::beats::kicks(n as usize, f, &mut || ev.draw(c));
+            Ok(Value::Text(text.into()))
+        }
+        _ => c.fault("(kicks how-many 'back)"),
+    }),
+    ("snares", |ev, c, x, h| {
+        let [f] = x else {
+            return c.fault("(snares 'back)");
+        };
+        let f = feel(ev, f, h)?;
+        let text = super::beats::snares(f, &mut || ev.draw(c));
+        Ok(Value::Text(text.into()))
+    }),
+    ("ticks", |ev, c, _, _| {
+        let text = super::beats::ticks(&mut || ev.draw(c));
+        Ok(Value::Text(text.into()))
+    }),
     // Expressions, taken apart unplayed.
     ("source", source),
     ("head", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(..1))),
@@ -637,6 +657,15 @@ fn unfold(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         }
     }
     Ok(Value::List(Rc::new(out)))
+}
+
+/// Where a beat's snare falls: `'back` on two and four, `'half` on three.
+fn feel(ev: &mut Eval, n: &Node, here: &Here) -> R<super::beats::Feel> {
+    match ev.eval(n, here)? {
+        Value::Code(c) if c.word() == Some("back") => Ok(super::beats::Feel::Back),
+        Value::Code(c) if c.word() == Some("half") => Ok(super::beats::Feel::Half),
+        _ => n.fault("a beat is 'back or 'half"),
+    }
 }
 
 /// `(progress)`: eight bars of chords of this song's own, written down;
