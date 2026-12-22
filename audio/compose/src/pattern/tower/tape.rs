@@ -419,6 +419,7 @@ pub fn breakcore_chopped(seed: u64) -> Band {
                 role: Role::Chords,
                 name: "growl",
                 preset: wobble::GROWL,
+                vowel: None,
             },
             strip(-6.0, None),
         )

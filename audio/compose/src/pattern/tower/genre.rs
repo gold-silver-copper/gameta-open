@@ -311,6 +311,18 @@ impl ProductionLens {
     }
 }
 
+/// Beat-rate bias, vowel and spectral ceiling of a modulated bass.
+#[derive(Clone, Copy, Debug)]
+pub struct Vowel {
+    pub fast: f32,
+    pub depth: f32,
+    pub fold: f32,
+    pub throat: f32,
+    pub drive_db: f32,
+    pub ceiling_hz: f32,
+    pub width: f32,
+}
+
 /// A seat recipe, not a source/target conversion. Typed references keep
 /// patches out of the copied spec and permit mixing independent catalogues.
 #[derive(Clone, Copy, Debug)]
@@ -320,6 +332,7 @@ pub enum Sound {
     Tone(node::BandPreset),
     Guitar(&'static node::GuitarPreset),
     Wub(&'static node::WobblePreset),
+    Formant(&'static node::WobblePreset, &'static Vowel),
     Cloud(&'static node::PadPreset),
     Lute(node::LutePreset),
     Bars(&'static node::StruckPreset),
@@ -456,11 +469,12 @@ impl BandSpec {
     /// Builds a seeded band and writes section-responsive desk automation for `plan`.
     pub fn build_for(&self, plan: &super::Plan, seed: u64) -> Band {
         let mut band = self.build_seeded(seed);
-        if self.lead_echo_db.is_some() {
+        let gaps = plan.sections.iter().any(super::PlannedSection::throw);
+        if gaps || self.lead_echo_db.is_some() {
             band.desk.space.echo = (45.0 / plan.bpm.get()) as f32;
-            band.desk.space.feedback = 0.3;
+            band.desk.space.feedback = if gaps { 0.25 } else { 0.3 };
         }
-        if seed > 0 {
+        if seed > 0 || gaps {
             self.production_for(seed)
                 .automate_desk(&mut band.desk, plan);
         }

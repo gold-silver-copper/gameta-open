@@ -132,7 +132,12 @@ const SUBS: Palette = Palette {
     drums: &[Kit(kit::TR909), Kit(kit::TR808)],
     bass: &[Wub(&wobble::GROWL), Wub(&wobble::WOBBLE)],
     chords: &[Bars(&struck::EPIANO), Tone(band::CLEAN_KEYS), Grand],
-    lead: &[SawLead, Acid, Pluck, Tone(band::SQUARE_LEAD)],
+    lead: &[
+        SawLead,
+        Tone(band::SAW_LEAD),
+        Pluck,
+        Tone(band::SQUARE_LEAD),
+    ],
     pad: &[Cloud(&pad::DARK), SawPad, Choir(&sung::DUB_VOCAL)],
     colour: &[
         Bars(&struck::VIBES),
@@ -446,58 +451,63 @@ pub const TRAP: GenreSpec = GenreSpec {
 };
 
 // --- DUBSTEP ---
-const DUB_SEC_DUAL: &[SectionSpec] = &[
-    section("intro", Open, 8, 0.35, AIR_KEYS.with(Drums)),
-    section("build", Lift, 8, 0.82, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE),
-    section("drop", Hard, 24, 0.94, FULL),
-    section("breakdown", Quiet, 12, 0.43, AIR_KEYS),
-    section("build", Lift, 8, 0.86, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE),
-    section("drop", Hard, 24, 1.0, FULL),
-    section("outro", Close, 8, 0.37, AIR),
-];
+pub(super) const fn dub_arc(drop: RoleMask) -> [SectionSpec; 9] {
+    [
+        section("intro", Open, 8, 0.35, AIR_KEYS.with(Drums)),
+        section("build", Lift, 8, 0.82, FULL),
+        section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+        section("drop", Hard, 24, 0.94, drop),
+        section("breakdown", Quiet, 12, 0.43, AIR),
+        section("build", Lift, 8, 0.86, FULL),
+        section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
+        section("drop", Hard, 24, 1.0, drop),
+        section("outro", Close, 8, 0.37, AIR),
+    ]
+}
+const DUB_SEC_DUAL: &[SectionSpec] = &dub_arc(FULL);
 const DUB_SEC_HEAVY: &[SectionSpec] = &[
     section("intro", Open, 6, 0.36, AIR_KEYS),
     section("build", Lift, 6, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 16, 0.95, FULL),
     section("switch", Hard, 12, 0.98, FULL),
     section("breakdown", Quiet, 8, 0.40, AIR_KEYS),
     section("build", Lift, 6, 0.88, FULL),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 1.0, FULL),
     section("outro", Close, 6, 0.35, AIR),
 ];
 const DUB_SEC_DEEP: &[SectionSpec] = &[
     section("intro", Open, 8, 0.32, AIR_KEYS.with(Drums)),
     section("build", Lift, 4, 0.78, FULL),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 0.90, FULL),
     section("breakdown", Quiet, 10, 0.38, AIR_KEYS),
     section("build", Lift, 4, 0.84, FULL),
-    section("gap", Gap, 1, 0.0, RoleMask::NONE),
+    section("gap", Gap, 1, 0.0, RoleMask::NONE.with(Drums)),
     section("drop", Hard, 20, 0.98, FULL),
     section("outro", Close, 8, 0.34, AIR),
 ];
-const DUB_GROOVE_BRO: &[Pulse] = &[
+pub(super) const DUB_GROOVE_BRO: &[Pulse] = &[
     lane(Kick, 0x0401, 0x0481, 1.0),
     lane(Clap, 0x0100, 0x0100, 0.78),
     lane(Hat, 0x5555, 0x1555, 0.44),
     lane(OpenHat, 0, 0x4000, 0.42),
     lane(Crash, 1, 0, 0.56),
 ];
-const DUB_GROOVE_RIDDIM: &[Pulse] = &[
+pub(super) const DUB_GROOVE_RIDDIM: &[Pulse] = &[
     lane(Kick, 0x0101, 0x0101, 1.0),
     lane(Clap, 0x0100, 0x0100, 0.86),
     lane(Hat, 0x5555, 0x5555, 0.44),
     lane(Crash, 1, 0, 0.52),
 ];
-const DUB_GROOVE_TEAROUT: &[Pulse] = &[
+pub(super) const DUB_GROOVE_TEAROUT: &[Pulse] = &[
     lane(Kick, 0x0421, 0x2481, 1.0),
     lane(Clap, 0x0100, 0x0100, 0.86),
     lane(Hat, 0x5555, 0x5d55, 0.46),
     lane(Crash, 0x0101, 0x0001, 0.55),
 ];
-const DUB_GROOVE_DEEP: &[Pulse] = &[
+pub(super) const DUB_GROOVE_DEEP: &[Pulse] = &[
     lane(Kick, 0x0001, 0x0401, 0.98),
     lane(Ghost, 0x4040, 0x2040, 0.42),
     lane(Hat, 0x4444, 0x4544, 0.38),
@@ -508,7 +518,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
     name: "dubstep",
     form: FormSpec {
         tempo: (136.0, 154.0),
-        key: (0, 11),
+        key: (2, 7),
         target_secs: TIME,
         sections: DUB_SEC_DUAL,
         archetypes: &[DUB_SEC_DUAL, DUB_SEC_HEAVY, DUB_SEC_DEEP],
@@ -552,13 +562,21 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         roll: 0.08,
         roll_rate: 8,
         fill: 0.55,
-        density: SPACE,
+        density: &[
+            (Open, 0.35),
+            (Quiet, 0.42),
+            (Lift, 0.7),
+            (Hard, 0.76),
+            (Close, 0.45),
+        ],
     },
     voices: VoiceSpec {
         bass: PartSpec {
             masks: [0x1101, 0x1011],
             range: (24, 47),
-            joined: 0.72,
+            density: 0.78,
+            short: 0.2,
+            joined: 0.35,
             glide: 0.12,
             octave: 0.16,
             ..ROOT
@@ -574,10 +592,14 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
             ..ROOT
         },
         lead: PartSpec {
-            density: 0.55,
+            density: 0.94,
+            accent: 0.85,
             ..THEME
         },
-        pad: HELD,
+        pad: PartSpec {
+            density: 0.65,
+            ..HELD
+        },
         colour: PartSpec {
             density: 0.42,
             ..SPARK
@@ -587,7 +609,7 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         counterpoint: Counterpoint::CallAnswer,
         riff_cycles: &[],
         cymbal_rest: None,
-        lock_bass: true,
+        lock_bass: false,
         riser: true,
     },
     band: BandSpec {
@@ -595,13 +617,13 @@ pub const DUBSTEP: GenreSpec = GenreSpec {
         lead_echo_db: None,
         room_secs: None,
         low_pair: None,
-        loudness_lu: 0.0,
+        loudness_lu: 1.25,
         palette: SUBS,
         players: electronic,
         decay: 3.0,
         drive: 0.36,
-        decay_range: (1.2, 4.2),
-        drive_range: (0.22, 0.56),
+        decay_range: (3.0, 4.0),
+        drive_range: (0.30, 0.46),
         production: &[
             ProductionLens::ClubSlam,
             ProductionLens::ModernClean,

@@ -6,7 +6,7 @@ use super::super::line::Line;
 use super::super::score::{Part, Score, Voice, Voiced};
 use super::super::time::Q;
 use super::super::tower::{Arrangement, Report};
-use super::super::{Genre, dubstep, tower_style};
+use super::super::{Genre, tower_style};
 use std::collections::BTreeSet;
 use synth::instruments::node;
 use synth::song::Kind;
@@ -199,7 +199,7 @@ pub(in crate::pattern) fn thall_page(seed: u64) -> Arrangement {
 }
 
 pub(in crate::pattern) fn dubstep_page(seed: u64) -> Arrangement {
-    dubstep::composition(seed).unwrap().1
+    catalog_page(Genre::Dubstep, seed)
 }
 
 pub(in crate::pattern) fn trap_page(seed: u64) -> Arrangement {

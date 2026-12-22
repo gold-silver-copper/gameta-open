@@ -172,6 +172,7 @@ fn the_mouth_follows_the_plan_and_the_next_attack() {
         name: "bass",
         role: Kind::Bass,
         preset: synth::instruments::node::wobble::GROWL,
+        vowel: None,
     };
     let note = |at| Placed {
         at,

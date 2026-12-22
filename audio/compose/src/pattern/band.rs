@@ -262,6 +262,17 @@ impl Band {
             .seats
             .iter()
             .filter(|s| s.player.role() == t.role && s.player.accepts(&t.music));
+        let out = |s: &Seat| {
+            let mut strip = s.strip.clone();
+            strip
+                .silent
+                .extend(plan.sections.iter().filter_map(|section| {
+                    (section.role == crate::pattern::score::Role::Gap
+                        && !section.active.contains(t.role))
+                    .then_some(section.span)
+                }));
+            Out::Strip(strip)
+        };
         if let Line::Notes(_, voices) = &t.music {
             let mut ends = vec![0];
             let mut total = 0;
@@ -310,9 +321,7 @@ impl Band {
                 } else {
                     seat.player.name()
                 };
-                let (part, mut local) =
-                    seat.player
-                        .perform(&music, plan, Out::Strip(seat.strip.clone()))?;
+                let (part, mut local) = seat.player.perform(&music, plan, out(seat))?;
                 if local.voices.len() != n {
                     return refuse(format!(
                         "{} did not account for {n} voices",
@@ -337,9 +346,7 @@ impl Band {
                 }
             }
         } else if let Some(seat) = seats.next() {
-            let (part, local) =
-                seat.player
-                    .perform(&t.music, plan, Out::Strip(seat.strip.clone()))?;
+            let (part, local) = seat.player.perform(&t.music, plan, out(seat))?;
             report.absorb(local, 0, t.music.count(), &part)?;
             parts.push((t.name, part));
         } else {
