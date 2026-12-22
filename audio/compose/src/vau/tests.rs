@@ -1260,24 +1260,45 @@ fn a_drummer_holds_back_where_the_song_does() {
 
 #[test]
 fn two_drummers_never_play_at_once() {
+    use super::play::Player;
     let mut traded = 0;
-    for n in 0..40 {
-        let page = piece("breakcore", n).unwrap().page;
-        let (song, _) = told("page", &page, books::shelf).unwrap();
-        let mut who: std::collections::BTreeMap<i64, Vec<String>> = Default::default();
-        for e in &song.music.events {
-            if let (What::Cut { word, .. }, Some(part)) = (&e.what, &e.part) {
-                for h in 0..2 {
-                    if word.chars().skip(8 * h).take(8).any(|c| c != '-') {
-                        let at = 2 * e.at.floor() + h as i64;
-                        who.entry(at).or_default().push(part.to_string());
+    for genre in GENRES {
+        for n in 0..40 {
+            let page = piece(genre, n).unwrap().page;
+            let (song, _) = told("page", &page, books::shelf).unwrap();
+            let people: Vec<&Player> = (song.players.iter())
+                .filter(|p| p.sits_at_a_kit())
+                .collect();
+            let mut who: std::collections::BTreeMap<i64, std::collections::BTreeSet<&str>> =
+                Default::default();
+            let mut kicks = who.clone();
+            for e in &song.music.events {
+                let Some(p) = people.iter().find(|p| Some(&p.name) == e.part.as_ref()) else {
+                    continue;
+                };
+                let half = |k: i64| (2.0 * e.at.to_f64() + 1e-6) as i64 + k;
+                match &e.what {
+                    What::Cut { word, .. } => {
+                        for h in 0..2 {
+                            if word.chars().skip(8 * h).take(8).any(|c| c != '-') {
+                                who.entry(half(h as i64)).or_default().insert(&p.name);
+                                kicks.entry(half(h as i64)).or_default().insert(&p.name);
+                            }
+                        }
                     }
+                    What::Hit { drum, .. } => {
+                        who.entry(half(0)).or_default().insert(&p.name);
+                        if *drum == synth::instruments::node::Drum::Kick {
+                            kicks.entry(half(0)).or_default().insert(&p.name);
+                        }
+                    }
+                    _ => {}
                 }
             }
+            assert!(kicks.values().all(|w| w.len() <= 1), "{genre} {n}");
+            let order: Vec<_> = kicks.values().collect();
+            traded += order.windows(2).filter(|w| w[0] != w[1]).count();
         }
-        assert!(who.values().all(|w| w.len() == 1), "breakcore {n}");
-        let order: Vec<&String> = who.values().map(|w| &w[0]).collect();
-        traded += order.windows(2).filter(|w| w[0] != w[1]).count();
     }
     assert!(traded > 200, "they do answer each other: {traded}");
 }

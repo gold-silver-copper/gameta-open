@@ -1978,8 +1978,23 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// taking of turns there is (Thue and Morse's), which never goes three times
 /// round the same way. One alone plays on.
 fn trade(all: &mut Music, players: &[super::play::Player], now: Q) {
+    // (Who has the whole kit to play, kick and all: a hand on the hats is
+    // in nobody's way.)
+    let whole = |name: &Rc<str>| {
+        all.events.iter().any(|e| {
+            let kick = matches!(
+                e.what,
+                What::Cut { .. }
+                    | What::Hit {
+                        drum: Drum::Kick,
+                        ..
+                    }
+            );
+            kick && e.part.as_ref() == Some(name)
+        })
+    };
     let kits: Vec<Rc<str>> = (players.iter())
-        .filter(|p| p.records())
+        .filter(|p| p.sits_at_a_kit() && whole(&p.name))
         .map(|p| p.name.clone())
         .collect();
     let half = |at: Q| (at.to_f64() * 2.0 + 1e-6).floor() as i64;
