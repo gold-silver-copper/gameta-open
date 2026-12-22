@@ -150,6 +150,39 @@ pub fn unfold(
             ways: v.ways.clone(),
         })
         .collect();
+    // Nor is it always the whole band: one or two of those it can do
+    // without were never asked.
+    let spare = |v: &Voice| {
+        matches!(
+            &*v.name,
+            "upper"
+                | "held"
+                | "keys"
+                | "other"
+                | "tape"
+                | "second"
+                | "monks"
+                | "bell"
+                | "harp"
+                | "drum"
+        )
+    };
+    let mut absent: Vec<usize> = (0..voices.len())
+        .filter(|i| voices.get(*i).is_some_and(spare))
+        .collect();
+    let lot = |i: &usize| dice(seed, 920 + *i as u64);
+    absent.sort_by(|a, b| lot(a).total_cmp(&lot(b)));
+    // (Half of those at most: a band has to have somebody to send out.)
+    let half = absent.len() / 2;
+    absent.truncate(match dice(seed, 910) {
+        d if d < 0.3 => 0,
+        d if d < 0.7 => half.min(1),
+        _ => half.min(2),
+    });
+    let voices: Vec<Voice> = (voices.into_iter().enumerate())
+        .filter(|(i, _)| !absent.contains(i))
+        .map(|(_, v)| v)
+        .collect();
     let voices = voices.as_slice();
     let mut on = vec![false; voices.len()];
     let mut turned = vec![0usize; voices.len()];
@@ -163,12 +196,21 @@ pub fn unfold(
     let mut refrain: Vec<Option<usize>> = vec![None; voices.len()];
     let mut peaks = 0;
     let mut owed = false;
+    let mut last_role = "";
+    // (Who has said the song's tune, and who the other one.)
+    let mut told = [Vec::new(), Vec::new()];
     // One to three sections past the middle have chords and a tune of their
     // own; then what was there before is home.
     let bridge = {
         let from = (lengths.len() as f64 * (0.45 + 0.2 * dice(seed, 904))) as usize;
         let n = 1 + (dice(seed, 905) * 3.0) as usize;
-        from.max(1)..(from.max(1) + n).min(lengths.len().saturating_sub(1))
+        // (Now and then it is where the song was going, and there is no way
+        // back.)
+        if dice(seed, 906) < 0.25 {
+            from.max(1)..lengths.len()
+        } else {
+            from.max(1)..(from.max(1) + n).min(lengths.len().saturating_sub(1))
+        }
     };
     let mut out = Vec::new();
     let last = heat.len().saturating_sub(1);
@@ -208,6 +250,60 @@ pub fn unfold(
                 }
             }
         }
+        // A quiet place has room in it: not everybody goes on, more softly.
+        if matches!(role, "quiet" | "still") {
+            let most = (voices.len() * 5).div_ceil(9).max(3);
+            let mut leave: Vec<(f64, usize)> = (voices.iter().enumerate())
+                .filter(|(i, v)| plays.get(*i) == Some(&true) && !is_tune(&v.name))
+                .map(|(i, v)| {
+                    (
+                        own(k, 64 + i as u64) - if is_drums(&v.name) { 0.4 } else { 0.0 },
+                        i,
+                    )
+                })
+                .collect();
+            leave.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let over = plays.iter().filter(|p| **p).count().saturating_sub(most);
+            for (_, i) in leave.into_iter().take(over) {
+                if let Some(p) = plays.get_mut(i) {
+                    *p = false;
+                }
+            }
+        }
+        // And if they are the very ones who played before, one of them goes or
+        // another comes.
+        if plays == before && !plays.iter().all(|p| *p) && own(k, 7) > 0.15 {
+            let count = plays.iter().filter(|p| **p).count();
+            let mut who: Vec<usize> = (voices.iter().enumerate())
+                .filter(|(i, v)| {
+                    let there = plays.get(*i) == Some(&true);
+                    spare(v) && !is_drums(&v.name) && (!there || count > 2)
+                })
+                .map(|(i, _)| i)
+                .collect();
+            who.sort_by(|a, b| own(k, 96 + *a as u64).total_cmp(&own(k, 96 + *b as u64)));
+            if let Some(p) = who.first().and_then(|i| plays.get_mut(*i)) {
+                *p = !*p;
+            }
+        }
+        // A tune nobody has heard yet is not given away on the way up: it
+        // comes in where that lands.
+        let away = usize::from(bridge.contains(&k));
+        let new = |i: usize| told.get(away).is_none_or(|t: &Vec<usize>| !t.contains(&i));
+        for (i, v) in voices.iter().enumerate() {
+            let others = plays.iter().filter(|p| **p).count() > 2;
+            if role == "rise"
+                && is_tune(&v.name)
+                && new(i)
+                && others
+                && let Some(p) = plays.get_mut(i)
+            {
+                *p = false;
+            }
+        }
+        if let Some(t) = told.get_mut(away) {
+            t.extend((plays.iter().enumerate()).filter(|p| *p.1).map(|p| p.0));
+        }
         before.clone_from(&plays);
         // (And now and then it is the first of them again, to the letter.)
         let again = role == "full" && peaks > 0 && own(k, 3) < 0.35;
@@ -230,6 +326,11 @@ pub fn unfold(
                 (Some(w), _) if stays => way = w,
                 (Some(w), _) if ways > 1 && w == way => way = (way + 1) % ways,
                 _ => {}
+            }
+            // (Another place, another beat.)
+            let beats = matches!(&*v.name, "break" | "drums");
+            if beats && ways > 1 && last_way == Some(way) && role != last_role {
+                way = (way + 1) % ways;
             }
             // (The tune is heard as it is in the first of the peaks, and in
             // every other one after it at least.)
@@ -295,6 +396,7 @@ pub fn unfold(
                 together(&v.name, |name| format!("({name} {way})"))
             });
         }
+        last_role = role;
         // What it does before a rise: everyone holds their breath, or only
         // the drums do, or the low end; or nobody, and it runs straight in.
         let names = |low: bool| -> String {
@@ -423,7 +525,9 @@ fn scene(on: &[bool], voices: &[Voice], size: f64, who: f64, heard: bool) -> Vec
         d if d < 0.68 => 2,
         _ => 1,
     };
-    if rest.len() < 2 {
+    // (The tune does not rest for want of anybody else who could.)
+    let tune = |i: &usize| voices.get(*i).is_some_and(|v| is_tune(&v.name));
+    if rest.iter().all(tune) {
         return on.to_vec();
     }
     let most = most.min(rest.len() - 1);

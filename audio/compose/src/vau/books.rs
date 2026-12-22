@@ -1,7 +1,7 @@
 //! The shelf: the genres' books, and the songs they write.
 
 use super::eval::{Eval, Here, Names, Value, World};
-use super::read::{Fault, Node, page, read};
+use super::read::{Fault, Form, Node, page, read};
 use std::rc::Rc;
 
 /// A book by its name.
@@ -18,6 +18,32 @@ pub fn shelf(name: &str) -> Option<String> {
         _ => return None,
     };
     Some(text.to_owned())
+}
+
+/// A song without the players that never play in it.
+fn hired(song: &Node) -> Node {
+    let Some(lines) = song.list().filter(|_| song.head() == Some("song")) else {
+        return song.clone();
+    };
+    fn says(n: &Node, who: &str) -> bool {
+        n.word() == Some(who) || n.list().is_some_and(|l| l.iter().any(|x| says(x, who)))
+    }
+    let plays = |p: &Node| {
+        let sections = lines.iter().filter(|l| l.head() == Some("section"));
+        p.head()
+            .is_none_or(|who| sections.clone().any(|s| says(s, who)))
+    };
+    let with = |n: &Node, l: Vec<Node>| Node {
+        at: n.at.clone(),
+        form: Form::List(l.into()),
+    };
+    let kept = |l: &Node| match l.list() {
+        Some(all) if l.head() == Some("players") => {
+            with(l, all.iter().filter(|p| plays(p)).cloned().collect())
+        }
+        _ => l.clone(),
+    };
+    with(song, lines.iter().map(kept).collect())
 }
 
 /// The page of song `number` of a genre, as its book writes it.
@@ -40,9 +66,12 @@ pub fn write(genre: &str, number: u64) -> Result<String, String> {
         return Err("no call to write".into());
     };
     match ev.eval(call, &here).map_err(told)? {
-        Value::Code(c) => Ok(page(
-            c.list().unwrap_or_default().get(1..).unwrap_or_default(),
-        )),
+        Value::Code(c) => {
+            let all: Vec<Node> = (c.list().unwrap_or_default().iter().skip(1))
+                .map(hired)
+                .collect();
+            Ok(page(&all))
+        }
         other => Err(format!("{genre} {number}: its book wrote {}", other.kind())),
     }
 }

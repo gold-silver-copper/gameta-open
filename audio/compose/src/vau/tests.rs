@@ -345,8 +345,9 @@ fn an_invented_tune_can_be_sung_and_remembered() {
         for (d, n) in tunes::progress(false, &mut dice) {
             roots.extend(std::iter::repeat_n(d, n as usize));
         }
-        let text = tunes::invent(&roots, tunes::Hand::Plain, &mut dice);
-        assert_eq!(text.matches("hard").count(), 1, "{text}");
+        let text = tunes::invent(&roots, tunes::Hand::Plain, None, &mut dice);
+        // (Leant on once, or not at all.)
+        assert!(text.matches("hard").count() <= 1, "{text}");
         let trees = read("tune", &text).unwrap();
         let mut at = 0.0;
         let mut tune: Vec<(f64, i64, f64)> = Vec::new();
@@ -725,11 +726,11 @@ fn two_genres_do_not_share_a_band_because_they_share_a_number() {
     for chair in ["held", "keys"] {
         let who = |g: &str, n: u64| {
             let all = instruments_of(g, n);
-            all.into_iter().find(|p| p.0 == chair).unwrap().1
+            all.into_iter().find(|p| p.0 == chair).map(|p| p.1)
         };
         let alike = (0..40).filter(|n| {
             let first = who(genres[0], *n);
-            genres.iter().all(|g| who(g, *n) == first)
+            first.is_some() && genres.iter().all(|g| who(g, *n) == first)
         });
         assert!(alike.count() <= 3, "{chair}");
     }
@@ -1454,7 +1455,8 @@ fn when_everyone_is_wanted_everyone_plays() {
             assert!(
                 ["(drums ", "(bass ", "(lead "]
                     .iter()
-                    .all(|v| x.contains(v)),
+                    // (A tune is not given away on the way up.)
+                    .all(|v| x.contains(v) || (*v == "(lead " && x.contains(" rise "))),
                 "{x}"
             );
         }
@@ -1718,7 +1720,8 @@ fn peaks_and_the_way_into_them_are_not_all_alike() {
         );
         // (Without its guitars, its low end and its drums thall is not thall:
         // there is little to leave out.)
-        let some = genre == "thall" || 10 * small > 2 * full;
+        // (And a band that is small already has fewer to spare.)
+        let some = genre == "thall" || 10 * small > full;
         assert!(10 * whole < 7 * full && some, "{genre}");
         assert!(3 * stopped < into && 10 * partly > into, "{genre}");
     }
@@ -1826,8 +1829,9 @@ fn a_bass_goes_somewhere_and_stays_in_its_key() {
 }
 
 #[test]
-fn a_song_goes_somewhere_else_and_comes_back() {
+fn a_song_goes_somewhere_else_and_mostly_comes_back() {
     for genre in GENRES {
+        let mut back = 0;
         for n in 0..40 {
             let page = piece(genre, n).unwrap().page;
             let trees = read("page", &page).unwrap();
@@ -1839,10 +1843,9 @@ fn a_song_goes_somewhere_else_and_comes_back() {
             let first = away.iter().position(|x| *x);
             let last = away.iter().rposition(|x| *x);
             if let (Some(a), Some(b)) = (first, last) {
-                assert!(
-                    b - a < 3 && a > 0 && b + 1 < away.len(),
-                    "{genre} {n}: {away:?}"
-                );
+                let home = b + 1 < away.len();
+                back += usize::from(home);
+                assert!(a > 0 && (!home || b - a < 3), "{genre} {n}: {away:?}");
             }
             let of = |name: &str| {
                 let phrase = |t: &&super::read::Node| t.list().unwrap()[1].word() == Some(name);
@@ -1855,6 +1858,7 @@ fn a_song_goes_somewhere_else_and_comes_back() {
             page.split("(song ").nth(1).unwrap().contains("other-")
         });
         assert!(there.count() >= 36, "{genre}");
+        assert!(back >= 20, "{genre}: {back} of 40 come back");
     }
 }
 
@@ -1869,7 +1873,7 @@ fn quick_hands_are_quick_and_broad_ones_broad() {
                 k += 1;
                 chance::dice(seed, k)
             };
-            let t = invent(&[1, 1, 6, 6, 4, 4, 5, 5], hand, &mut dice);
+            let t = invent(&[1, 1, 6, 6, 4, 4, 5, 5], hand, None, &mut dice);
             let tree = read("t", &t).unwrap();
             let beats: f64 = (tree[0].list().unwrap()[1..].iter())
                 .map(|n| n.list().map_or(1.0, |l| l[1].to_string().parse().unwrap()))
@@ -2683,4 +2687,56 @@ fn a_rise_lands_and_nobody_leaves_the_room_empty() {
             }
         }
     }
+}
+
+#[test]
+fn what_gave_them_all_away_no_longer_does() {
+    use std::collections::BTreeSet;
+    let mut falls = 0;
+    for genre in GENRES {
+        let (mut bands, mut b_wins) = (BTreeSet::new(), 0);
+        for n in 0..40 {
+            let page = super::page(genre, n).unwrap();
+            // (The top held three beats, leant on, and a step down.)
+            let words: Vec<&str> = page.split_whitespace().collect();
+            falls += usize::from(words.windows(4).any(|w| {
+                let of = |s: &str| s.trim_matches(['(', ')']).parse::<i64>().ok();
+                let high = w[0].starts_with('(') && w[1] == "3" && w[2] == "hard)";
+                high && of(w[0]).zip(of(w[3])).is_some_and(|(a, b)| b == a - 1)
+            }));
+            let facts = super::facts::facts("page", &page, |_| None).unwrap();
+            let who: BTreeSet<String> = (facts.sections.iter().flat_map(|s| &s.lines))
+                .map(|l| l.who.clone())
+                .collect();
+            bands.insert(who);
+            let last = page.rsplit("(over ").next().unwrap_or_default();
+            b_wins += usize::from(last.lines().next().is_some_and(|l| l.contains("other-way")));
+            let mut seen: BTreeSet<String> = BTreeSet::new();
+            for s in &facts.sections {
+                if matches!(s.role.as_str(), "quiet" | "still") {
+                    assert!(
+                        s.lines.len() <= 6,
+                        "{genre} {n}: {} in a quiet place",
+                        s.lines.len()
+                    );
+                }
+                for l in s
+                    .lines
+                    .iter()
+                    .filter(|l| matches!(l.who.as_str(), "lead" | "bow"))
+                {
+                    let new = l.phrase.clone().is_some_and(|p| seen.insert(p));
+                    assert!(
+                        !(new && s.role == "rise" && s.lines.len() > 3),
+                        "{genre} {n} bar {}",
+                        s.from
+                    );
+                }
+            }
+        }
+        println!("{genre}: {} bands, B wins {b_wins}", bands.len());
+        assert!(bands.len() >= 3, "{genre}: {} bands", bands.len());
+        assert!((3..=20).contains(&b_wins), "{genre}: {b_wins}");
+    }
+    assert!(falls < 60, "{falls} of 240 tunes fall from the same top");
 }

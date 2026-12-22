@@ -761,9 +761,16 @@ fn progress(ev: &mut Eval, call: &Node, x: &[Node], _: &Here) -> R<Value> {
 /// of two bars, said, said again on the next chords, broken off, and
 /// brought home.
 fn invent(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let beat = match x.get(2) {
+        Some(b) => match ev.eval(b, here)? {
+            Value::Text(t) => Some(t),
+            _ => return b.fault("a rhythm is a text of strokes"),
+        },
+        None => None,
+    };
     let (c, hand) = match x {
         [c] => (c, super::tunes::Hand::Plain),
-        [c, how] => (
+        [c, how] | [c, how, _] => (
             c,
             match ev.eval(how, here)? {
                 Value::Code(w) if w.word() == Some("quick") => super::tunes::Hand::Quick,
@@ -772,7 +779,10 @@ fn invent(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 _ => return how.fault("a tune is 'plain, 'quick or 'broad"),
             },
         ),
-        _ => return call.fault("(invent chords) or (invent chords 'quick)"),
+        _ => {
+            return call
+                .fault("(invent chords), (invent chords 'quick) or (invent chords 'quick rhythm)");
+        }
     };
     let Value::Code(c) = ev.eval(c, here)? else {
         return c.fault("a tune is invented over written chords");
@@ -788,7 +798,7 @@ fn invent(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             roots.push(ev.whole(d, here)?);
         }
     }
-    let text = super::tunes::invent(&roots, hand, &mut || ev.draw(call));
+    let text = super::tunes::invent(&roots, hand, beat.as_deref(), &mut || ev.draw(call));
     let node = super::read::read(&call.at.file, &text)?;
     match node.into_iter().next() {
         Some(n) => Ok(Value::Code(n)),
