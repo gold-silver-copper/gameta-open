@@ -38,6 +38,8 @@ pub struct World {
     pub bars: Q,
     pub now: Q,
     pub pass: i64,
+    /// The player being given this, if one is.
+    pub who: Option<Rc<str>>,
 }
 
 impl Default for World {
@@ -54,6 +56,7 @@ impl Default for World {
             bars: Q::BAR,
             now: Q::ZERO,
             pass: 0,
+            who: None,
         }
     }
 }
@@ -174,6 +177,19 @@ pub struct Op {
     pub names: Rc<Names>,
 }
 
+/// Something an expression did, for whoever is watching.
+#[derive(Clone, Debug)]
+pub struct Told {
+    /// The expression, on the page.
+    pub at: At,
+    /// Where in the song (bars), and how long.
+    pub from: Q,
+    pub len: Q,
+    pub who: Option<Rc<str>>,
+    /// What was said and what it was rewritten to, where it was.
+    pub wrote: Option<(String, String)>,
+}
+
 /// The most expressions one song may evaluate, and how deep.
 const MOST: u32 = 400_000;
 const DEEPEST: u32 = 160;
@@ -186,6 +202,9 @@ pub struct Eval {
     depth: u32,
     pub song: super::play::Song,
     pub takes: BTreeMap<Rc<str>, Rc<Taken>>,
+    /// The page's own name: what is evaluated on it is told.
+    pub page: Rc<str>,
+    pub told: Vec<Told>,
     pub books: Books,
 }
 
@@ -196,6 +215,8 @@ impl Eval {
             depth: 0,
             song: super::play::Song::default(),
             takes: BTreeMap::new(),
+            page: "".into(),
+            told: Vec::new(),
             books,
         }
     }
@@ -219,8 +240,22 @@ impl Eval {
             return node.fault(format!("{DEEPEST} deep: does this call itself forever?"));
         }
         self.depth += 1;
+        let at = self.told.len();
         let v = self.step(node, here);
         self.depth -= 1;
+        if let (Ok(Value::Music(m)), true) = (&v, node.at.file == self.page) {
+            // (Before what it said inside itself: the outer first.)
+            self.told.insert(
+                at.min(self.told.len()),
+                Told {
+                    at: node.at.clone(),
+                    from: here.world.now,
+                    len: m.len.0,
+                    who: here.world.who.clone(),
+                    wrote: None,
+                },
+            );
+        }
         v
     }
 

@@ -827,7 +827,8 @@ fn single(call: &Node, len: Q, what: What) -> R<Value> {
 
 /// A player given music: what has no player yet is theirs.
 pub fn given(ev: &mut Eval, _: &Node, name: &Rc<str>, x: &[Node], here: &Here) -> R<Value> {
-    let mut m = ev.in_turn(x, here)?;
+    let theirs = changed(here, |w| w.who = Some(name.clone()));
+    let mut m = ev.in_turn(x, &theirs)?;
     for e in &mut m.events {
         let anyones = matches!(e.what, What::Hush | What::Section { .. });
         if e.part.is_none() && !anyones {

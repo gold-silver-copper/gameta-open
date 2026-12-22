@@ -235,3 +235,21 @@ fn an_edit_is_heard_where_it_was_made_and_nowhere_before() {
     };
     assert!(after(text) == after(edit));
 }
+
+#[test]
+fn a_piece_says_which_expressions_sound_and_when() {
+    fn sent<T: Send + 'static>(_: &T) {}
+    for genre in GENRES {
+        let p = piece(genre, 1).unwrap();
+        sent(&p);
+        let end = p.score.chart.end.to_f64();
+        let lines: Vec<&str> = p.page.lines().collect();
+        assert!(p.lit.iter().any(|l| l.who.is_some()));
+        for l in &p.lit {
+            assert!(l.from >= 0.0 && l.to <= end + 1e-9, "{l:?}");
+            let line = lines[l.line as usize - 1];
+            let c = line.chars().nth(l.col as usize - 1).unwrap();
+            assert!(!c.is_whitespace(), "{l:?}: {line}");
+        }
+    }
+}
