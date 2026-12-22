@@ -38,9 +38,13 @@
 (op turns ('...ms) here (eval (nth ms (+ 1 (the pass here))) here))
 ; A section said again with some of its lines changed.
 (op vary ('base '...lines) here (step (override (source base here) lines) here))
-; Said, then answered upside down from further off.
+; Two bars said, then answered upside down from further off; and the next
+; two. (An answer that waits for the end is one nobody hears.)
 (op answered ('m) here
-  (seq (eval m here) (mirror (eval m (under here (room 8) (loud -3))))))
+  (seq (answer-to (take 2 (eval m here)) (take 2 (eval m (off-stage here))))
+       (answer-to (take 2 (skip 4 (take 8 (eval m here)))) (take 2 (skip 4 (take 8 (eval m (off-stage here))))))))
+(op answer-to (said again) here (seq said (mirror again)))
+(op off-stage (there) here (under there (room 8) (loud -3)))
 ; A second voice, late and moved.
 (op canon (late by 'm) here
   (par (eval m here) (after late (transpose by (eval m here)))))

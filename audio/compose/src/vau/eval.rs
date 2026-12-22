@@ -49,6 +49,8 @@ pub struct World {
     pub pass: i64,
     /// The player being given this, if one is.
     pub who: Option<Rc<str>>,
+    /// The chords this is heard over, if the section says.
+    pub ground: Option<Rc<super::ground::Ground>>,
 }
 
 impl Default for World {
@@ -71,6 +73,7 @@ impl Default for World {
             now: Q::ZERO,
             pass: 0,
             who: None,
+            ground: None,
         }
     }
 }
@@ -249,6 +252,10 @@ pub struct Eval {
     pub hired: Vec<String>,
     /// How many things have been drawn by chance.
     pub drawn: BTreeMap<Rc<str>, u64>,
+    /// The song claims are being made of, if any are.
+    pub case: Option<super::facts::Case>,
+    /// Nobody plays it: no hands, no breath, no slowing at the end.
+    pub as_written: bool,
     pub books: Books,
 }
 
@@ -287,6 +294,8 @@ impl Eval {
             book: 0,
             hired: Vec::new(),
             drawn: BTreeMap::new(),
+            case: None,
+            as_written: false,
             books,
         }
     }
@@ -388,6 +397,10 @@ impl Eval {
         here.names
             .get(w)
             .or_else(|| prims::named(w).map(Value::Prim))
+            .or_else(|| {
+                self.case.as_ref()?;
+                super::facts::named(w).map(Value::Prim)
+            })
     }
 
     /// Bind the operands, played or not as each parameter asks, and

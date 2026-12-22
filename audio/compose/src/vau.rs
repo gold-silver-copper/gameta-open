@@ -18,6 +18,8 @@ mod books;
 mod breathe;
 mod chance;
 pub mod eval;
+pub mod facts;
+pub mod ground;
 pub mod music;
 pub mod play;
 mod prims;
@@ -27,6 +29,7 @@ pub mod tether;
 mod tunes;
 mod unfold;
 mod walk;
+pub mod weigh;
 
 use crate::pattern::score::Score;
 use eval::{Eval, Here, Names, World};
@@ -37,13 +40,26 @@ use std::rc::Rc;
 /// The word book every song starts with.
 pub const WORDS: &str = include_str!("../songs/words.vau");
 
+/// What is claimed of every song here (see [`facts::judge`]).
+pub const CLAIMS: &str = include_str!("../songs/claims.vau");
+
 /// The song a text writes. `books` finds what it asks to `use`.
 pub fn song(
     file: &str,
     text: &str,
     books: impl Fn(&str) -> Option<String> + 'static,
 ) -> Result<Song, read::Fault> {
-    told(file, text, books).map(|t| t.0)
+    told(file, text, books, false).map(|t| t.0)
+}
+
+/// The song a text writes before anyone's hands or breath are in it, and
+/// at one pace to its end: for whoever reads it.
+fn as_written(
+    file: &str,
+    text: &str,
+    books: impl Fn(&str) -> Option<String> + 'static,
+) -> Result<Song, read::Fault> {
+    told(file, text, books, true).map(|t| t.0)
 }
 
 /// The song, and what every expression of the text did.
@@ -51,8 +67,10 @@ fn told(
     file: &str,
     text: &str,
     books: impl Fn(&str) -> Option<String> + 'static,
+    as_written: bool,
 ) -> Result<(Song, Vec<Told>), read::Fault> {
     let mut ev = Eval::new(Box::new(books));
+    ev.as_written = as_written;
     ev.page = file.into();
     let words = Here {
         names: Rc::new(Names::default()),
@@ -133,13 +151,19 @@ pub struct Piece {
     pub steps: Vec<Step>,
 }
 
+/// The page of a genre's song by its number.
+pub fn page(genre: &str, number: u64) -> Result<String, String> {
+    let known = GENRES.iter().find(|g| **g == genre);
+    books::write(known.ok_or_else(|| format!("no genre `{genre}`"))?, number)
+}
+
 /// Song `number` of a genre: the same song every time.
 pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
     let known = GENRES.iter().find(|g| **g == genre);
     let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
     let page = books::write(genre, number)?;
     let (song, told) =
-        told("page", &page, books::shelf).map_err(|f| format!("{genre} {number}: {f}"))?;
+        told("page", &page, books::shelf, false).map_err(|f| format!("{genre} {number}: {f}"))?;
     let (score, _) = play::score(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
     let mut lit = Vec::new();
     let mut steps = Vec::new();

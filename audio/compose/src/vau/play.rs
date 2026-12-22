@@ -131,6 +131,8 @@ pub struct Song {
     /// Continuous post-amp strip rides produced by `tether`.
     pub tether_rides: Option<super::tether::StripRides>,
     pub players: Vec<Player>,
+    /// How much of each bar is left.
+    pub meter: Q,
     pub music: Music,
 }
 
@@ -148,6 +150,7 @@ impl Default for Song {
             tether: None,
             tether_rides: None,
             players: Vec::new(),
+            meter: Q::BAR,
             music: Music::default(),
         }
     }
@@ -245,22 +248,23 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if meter < Q::BAR {
         music = music.metered(meter).map_err(|e| refused(call, e))?;
     }
+    ev.song.meter = meter;
     // (A tape cannot be played slower and slower: it is cut in sixteenths.)
     let end = music.len.0;
     let taped = music.events.iter().any(|e| {
         let late = e.at.plus(Q::bars(3)).is_ok_and(|t| t > end);
         late && matches!(e.what, What::Cut { .. })
     });
-    if slows && !taped && end > Q::bars(4) {
+    if slows && !taped && end > Q::bars(4) && !ev.as_written {
         music = music.slowed().map_err(|e| refused(call, e))?;
     }
-    for p in &ev.song.players {
+    for p in ev.song.players.iter().filter(|_| !ev.as_written) {
         if let Some(air) = p.air() {
             super::breathe::breathe(&mut music.events, &p.name, air, ev.song.bpm)
                 .map_err(|e| refused(call, e))?;
         }
     }
-    if let Some(params) = ev.song.tether {
+    if let Some(params) = ev.song.tether.filter(|_| !ev.as_written) {
         let mut touches = super::tether::DEFAULT_TOUCHES;
         for p in &ev.song.players {
             if let Some(h) = super::tether::hand_of(Some(&p.name))
@@ -922,7 +926,11 @@ fn played(
                     vel: Vel::new(f64::from(*vel))?,
                 },
             }),
-            What::Cut { .. } | What::Hush | What::Out(_) | What::Section { .. } => {}
+            What::Cut { .. }
+            | What::Hush
+            | What::Out(_)
+            | What::Section { .. }
+            | What::Stands(_) => {}
         }
     }
     let seed = seed::from_text(&p.name);
