@@ -1,9 +1,9 @@
 //! Writes songs off the playback threads and schedules them at bar boundaries.
 //! The successor is written ahead, for both Next and natural song endings.
 
-use crate::genre::{Selection, Sheet, Tune, Written};
 use crate::route::{Ask, Reason, Route, Station, Target};
 use crate::sound::Stats;
+use crate::{Band, Sheet, Written};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -17,81 +17,104 @@ const MARGIN: f64 = 0.15;
 /// until it is about to land, since an accepted engine plan can't be recalled.
 const TAIL: f64 = 2.5;
 
-pub enum Told {
+pub enum Told<B, S> {
     Landing {
-        view: Arc<Sheet>,
+        view: Arc<S>,
         zero: u64,
         asked_at: Option<Instant>,
     },
-    Selection(Selection),
+    Selection(B),
     Busy(String),
     Said(String),
 }
 
-#[derive(Clone)]
-struct Job {
+struct Job<T> {
     rev: u64,
-    tune: Tune,
+    tune: T,
     active: Arc<AtomicBool>,
 }
 
-struct Done {
-    job: Job,
-    written: Result<Written, String>,
+impl<T: Copy> Clone for Job<T> {
+    fn clone(&self) -> Self {
+        Job {
+            rev: self.rev,
+            tune: self.tune,
+            active: self.active.clone(),
+        }
+    }
 }
 
-struct Work {
-    job: Job,
-    ready: Option<Written>,
+struct Done<T, S> {
+    job: Job<T>,
+    written: Result<Written<S>, String>,
 }
 
-struct Playing {
-    view: Arc<Sheet>,
+struct Work<T, S> {
+    job: Job<T>,
+    ready: Option<Written<S>>,
+}
+
+struct Playing<S> {
+    view: Arc<S>,
     start: u64,
     zero: u64,
     end: u64,
     starved: bool,
 }
 
-pub struct Conductor {
+pub struct Conductor<B: Band, S> {
     host: Host,
     stats: Arc<Stats>,
     rate: u32,
-    asks: Receiver<Ask>,
-    tell: Sender<Told>,
-    jobs: Sender<Job>,
-    done: Receiver<Done>,
+    asks: Receiver<Ask<B>>,
+    tell: Sender<Told<B, S>>,
+    jobs: Sender<Job<B::Tune>>,
+    done: Receiver<Done<B::Tune, S>>,
     rev: u64,
-    work: Vec<Work>,
-    route: Route,
-    playing: Option<Playing>,
+    work: Vec<Work<B::Tune, S>>,
+    route: Route<B>,
+    playing: Option<Playing<S>>,
     asked_at: Option<Instant>,
 }
 
-impl Conductor {
+/// Where a conductor plays and what it is asked and tells.
+pub struct Wired<B: Band, S> {
+    pub host: Host,
+    pub stats: Arc<Stats>,
+    pub rate: u32,
+    pub asks: Receiver<Ask<B>>,
+    pub tell: Sender<Told<B, S>>,
+}
+
+impl<B: Band, S: Sheet> Conductor<B, S> {
+    /// A conductor of `wired`, opening on song `initial` of `selection`,
+    /// its songs written by `write` on a thread of its own.
     pub fn new(
-        host: Host,
-        stats: Arc<Stats>,
-        rate: u32,
-        asks: Receiver<Ask>,
-        tell: Sender<Told>,
-        selection: Selection,
-        initial: Tune,
+        wired: Wired<B, S>,
+        selection: B,
+        initial: B::Tune,
+        mut write: impl FnMut(B::Tune) -> Result<Written<S>, String> + Send + 'static,
     ) -> Result<Self, String> {
-        let (jobs, todo) = mpsc::channel::<Job>();
-        let (finished, done) = mpsc::channel::<Done>();
+        let Wired {
+            host,
+            stats,
+            rate,
+            asks,
+            tell,
+        } = wired;
+        let (jobs, todo) = mpsc::channel::<Job<B::Tune>>();
+        let (finished, done) = mpsc::channel::<Done<B::Tune, S>>();
         let timed = stats.clone();
         std::thread::Builder::new()
             .name("writer".into())
             .spawn(move || {
                 yields();
-                let mut tapes = compose::pattern::lower::Tapes::default();
                 while let Ok(job) = todo.recv() {
                     if !job.active.load(Ordering::Acquire) {
                         continue;
                     }
                     let began = Instant::now();
-                    let written = job.tune.write(true, &mut tapes);
+                    let written = write(job.tune);
                     let ms = began.elapsed().as_millis() as u64;
                     timed.writes.fetch_add(1, Ordering::Relaxed);
                     timed.write_worst_ms.fetch_max(ms, Ordering::Relaxed);
@@ -162,11 +185,7 @@ impl Conductor {
                     {
                         self.ready(tune);
                     } else {
-                        self.say(Told::Busy(format!(
-                            "next: {} {}",
-                            tune.genre.name(),
-                            tune.seed
-                        )));
+                        self.say(Told::Busy(format!("next: {}", B::said(tune))));
                     }
                 } else {
                     self.asked_at = None;
@@ -182,7 +201,7 @@ impl Conductor {
         }
     }
 
-    fn say(&self, t: Told) {
+    fn say(&self, t: Told<B, S>) {
         let _ = self.tell.send(t);
     }
 
@@ -219,15 +238,14 @@ impl Conductor {
         }
     }
 
-    fn ready(&self, tune: Tune) {
+    fn ready(&self, tune: B::Tune) {
         self.say(Told::Busy(format!(
-            "ready: {} {} (space plays it)",
-            tune.genre.name(),
-            tune.seed
+            "ready: {} (space plays it)",
+            B::said(tune)
         )));
     }
 
-    fn finished(&mut self, done: Done) {
+    fn finished(&mut self, done: Done<B::Tune, S>) {
         let Some(work) = self.work.iter_mut().find(|w| w.job.rev == done.job.rev) else {
             return;
         };
@@ -248,17 +266,13 @@ impl Conductor {
         }
     }
 
-    fn failed(&mut self, tune: Tune, why: String) {
+    fn failed(&mut self, tune: B::Tune, why: String) {
         self.work.retain(|w| w.job.tune != tune);
         if let Some(fallback) = self.route.fail(tune, Instant::now()) {
             self.asked_at = None;
             self.say(Told::Selection(fallback));
         }
-        self.say(Told::Said(format!(
-            "{} {}: {why}",
-            tune.genre.name(),
-            tune.seed
-        )));
+        self.say(Told::Said(format!("{}: {why}", B::said(tune))));
     }
 
     fn soon(&self) -> u64 {
@@ -318,7 +332,7 @@ impl Conductor {
         }
     }
 
-    fn land(&mut self, target: Target, written: Written, at: u64) {
+    fn land(&mut self, target: Target<B>, written: Written<S>, at: u64) {
         let tune = target.station.tune;
         if let Err(why) = self
             .host
@@ -333,7 +347,7 @@ impl Conductor {
         self.stats.duck(at);
         let view = Arc::new(written.sheet);
         let zero = at + written.song.latency();
-        let length = (view.bars * view.frames_per_bar()).round() as u64;
+        let length = (view.bars() * view.frames_per_bar()).round() as u64;
         self.playing = Some(Playing {
             view: view.clone(),
             start: at,

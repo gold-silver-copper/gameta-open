@@ -1,0 +1,16 @@
+[package]
+name = "radio"
+description = "A radio that never stops, shared by the music apps: songs written off the audio threads, landed on bars, played through a lock-free ring."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+compose.workspace = true
+synth.workspace = true
+window = { workspace = true, default-features = false }
+tui.workspace = true
+rtrb.workspace = true
+rustix.workspace = true
+
+[lints]
+workspace = true

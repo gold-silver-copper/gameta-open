@@ -112,13 +112,48 @@ fn finish_written(
     })
 }
 
-/// A song written: what the engine plays and what the window draws.
-pub struct Written {
-    pub song: synth::song::Song,
-    pub sheet: Sheet,
-    /// How long writing it took (ms): the score, the lowering (recording
-    /// and capturing its takes), the view.
-    pub took: [u64; 3],
+/// A song written: what the engine plays and what the window draws, and
+/// how long writing it took (ms): the score, the lowering (recording and
+/// capturing its takes), the view.
+pub type Written = radio::Written<Sheet>;
+
+/// The radio's stations are the genres and any; a song is a genre's
+/// number. Two songs in a row of one genre differ in their variation; of
+/// any, in their genre.
+impl radio::Band for Selection {
+    type Tune = Tune;
+    type Kind = (Genre, Option<usize>);
+
+    fn tune(self, seed: u64) -> Tune {
+        Selection::tune(self, seed)
+    }
+
+    fn seed(tune: Tune) -> u64 {
+        tune.seed
+    }
+
+    fn kind(self, t: Tune) -> Self::Kind {
+        let variation = if self == Selection::Any {
+            None
+        } else {
+            t.genre.variation(t.seed)
+        };
+        (t.genre, variation)
+    }
+
+    fn said(tune: Tune) -> String {
+        format!("{} {}", tune.genre.name(), tune.seed)
+    }
+}
+
+impl radio::Sheet for Sheet {
+    fn frames_per_bar(&self) -> f64 {
+        Sheet::frames_per_bar(self)
+    }
+
+    fn bars(&self) -> f64 {
+        self.bars
+    }
 }
 
 /// What the window draws of a song: its sections, its parts' notes, its
