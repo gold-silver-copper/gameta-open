@@ -21,6 +21,8 @@ pub struct Reel {
     pub takes: usize,
     /// For each take, the slices a kick or a snare starts.
     pub struck: Vec<Vec<(usize, Mark)>>,
+    /// Whether a kick or a snare was struck on each slice of the reel.
+    pub onsets: Vec<bool>,
 }
 
 impl Reel {
@@ -127,6 +129,16 @@ pub fn record(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Ree
         mine.dedup_by_key(|x| x.0);
         struck.push(mine);
     }
+    let mut onsets = vec![false; SLICES * usize::try_from(bars).unwrap_or(1) * takes];
+    for (at, _) in marks
+        .iter()
+        .filter(|m| matches!(m.1, Mark::Kick | Mark::Snare))
+    {
+        let i = (at.to_f64() * SLICES as f64).round() as usize;
+        if let Some(o) = onsets.get_mut(i) {
+            *o = true;
+        }
+    }
     let voice = Voiced {
         recipe: Kit::new(spec.kit),
         notes,
@@ -143,6 +155,7 @@ pub fn record(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Ree
     };
     Ok(Reel {
         take,
+        onsets,
         bars,
         takes,
         struck,

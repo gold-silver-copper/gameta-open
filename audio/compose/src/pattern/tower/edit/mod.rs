@@ -117,6 +117,29 @@ fn bar_moves(
     out
 }
 
+/// The steps of a hot bar no move holds whose slice no kick or snare
+/// struck, cut to silence with chance `heat`: the chop speaks where it hit.
+fn choke(plays: &mut Vec<Play>, ground: &[usize], reel: &Reel, heat: f32, rng: &mut Rng) {
+    let mut free = [true; SLICES];
+    for p in plays.iter() {
+        for i in p.step..p.step + p.steps {
+            if let Some(f) = free.get_mut(i as usize) {
+                *f = false;
+            }
+        }
+    }
+    for (step, slice) in ground.iter().enumerate() {
+        let empty = !reel.onsets.get(*slice).copied().unwrap_or(true);
+        if free.get(step).copied().unwrap_or(false) && empty && rng.chance(heat) {
+            plays.push(Play {
+                step: step as u32,
+                steps: 1,
+                edits: vec![Edit::Rest],
+            });
+        }
+    }
+}
+
 /// Every free pair of sixteenths of a quiet bar played softly.
 fn quieten(out: &mut Vec<moves::Placed>, v: f32) {
     let mut free = [true; SLICES];
@@ -176,6 +199,9 @@ pub fn edit(kit: &Line, plan: &Plan, spec: &EditSpec, seed: u64) -> Result<Edite
                     });
                 }
                 plays.push(m.play);
+            }
+            if h > 0.0 {
+                choke(&mut plays, &ground, &reel, h, &mut rng);
             }
         } else {
             plays.push(Play {
