@@ -72,3 +72,12 @@
 (op alive (rule from 'm) here
   (become '(alive ,rule ,(+ from 7) ,m))
   (step '(pulse ,(cells rule 16 4 from) ,m) here))
+; ---- A living hand ----
+; Excitable readiness, fast recoil, slow satiation: alone it breathes in
+; waves; listening to a cue, it ducks on impact and answers in the pocket.
+(op hand (gain ease 'm) here
+  (recoil gain ease (rest 0) (eval m (under here (loose 0) (varied 0)))))
+(op pocket (gain ease 'cue 'm) here
+  (recoil gain ease
+    (eval cue (under here (loose 0) (varied 0)))
+    (eval m (under here (loose 0) (varied 0)))))
