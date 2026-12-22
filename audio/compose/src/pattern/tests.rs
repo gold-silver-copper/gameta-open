@@ -1,11 +1,12 @@
 //! The laws: few, and none a snapshot. Bounds hold over several seeds; a
 //! seed's own output is compared only with itself in the same run.
 
+mod measure;
+
 use crate::pattern::breakcore::{BcField, BcGroup, BcSettings, breakcore};
 use crate::pattern::draw::{Group, Takes};
 use crate::pattern::dubstep::{DubField, DubGroup, DubSettings, dubstep};
 use crate::pattern::lower::{RATE, lower};
-use crate::pattern::measure;
 use crate::pattern::pat::{Pat, every, onsets, seq, shift};
 use crate::pattern::score::{Part, Score, Wobble};
 use crate::pattern::settings::{Kind, Settings, Value};
