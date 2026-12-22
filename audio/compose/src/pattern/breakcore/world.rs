@@ -67,12 +67,14 @@ impl World {
 
     pub(super) const NAMES: &'static [&'static str] = &{
         let mut names = ["drawn"; Self::ALL.len() + 1];
-        let mut i = 0;
-        while i < Self::ALL.len() {
-            let world = Self::ALL[i];
-            assert!(world as usize == i);
-            names[i + 1] = world.spec().name;
-            i += 1;
+        // Fill from the end so the first slot stays "drawn".
+        let mut worlds = Self::ALL.as_slice();
+        let mut slots = names.as_mut_slice();
+        while let ([more @ .., world], [rest @ .., name]) = (worlds, slots) {
+            assert!(*world as usize == more.len());
+            *name = world.spec().name;
+            worlds = more;
+            slots = rest;
         }
         names
     };
