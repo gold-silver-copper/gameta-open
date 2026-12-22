@@ -694,7 +694,7 @@ pub const THALL: GenreSpec = GenreSpec {
             drive: 0.7,
             crossover: 600.0,
         }),
-        loudness_lu: -1.0,
+        loudness_lu: -3.1,
         palette: Palette {
             bass: &[Guitar(&guitar::BASSGTR)],
             ..HEAVY
