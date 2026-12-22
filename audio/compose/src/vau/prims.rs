@@ -1412,7 +1412,10 @@ fn taken(ev: &mut Eval, node: &Node, here: &Here) -> R<Rc<Taken>> {
         (w.now, w.pass, w.heat) = (Q::ZERO, 0, 0.85);
         (w.loud, w.room, w.echo, w.dark) = (0.0, 0.0, 0.0, 0.0);
     });
+    // (Recorded before the song begins: nothing of it sounds yet.)
+    let told = ev.told.len();
     let m = (*ev.music(node, &there)?).clone();
+    ev.told.truncate(told);
     if m.len.0.den() != 1 || m.len.0 <= Q::ZERO {
         return node.fault("a take is a whole number of bars");
     }
