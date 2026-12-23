@@ -2409,7 +2409,8 @@ fn whatever_is_done_to_a_tune_it_is_on_its_chord() {
         // (The chords by themselves, to look the notes up in.)
         let alone = text.replace(&format!("(lead (loop {how}))"), "(lead way)");
         let chords = song("t", &alone, books).unwrap().music;
-        let ground = Ground::of(&chords, Q::ZERO, 2, crate::pattern::tower::Scale::Aeolian);
+        let ground =
+            Ground::of(&chords, Q::ZERO, 2, crate::pattern::tower::Scale::Aeolian).unwrap();
         let mut leant = 0;
         for e in &s.music.events {
             let What::Note { pitch, .. } = e.what else {
@@ -2563,8 +2564,7 @@ fn a_song_is_read_without_playing_it_and_planted_faults_are_found() {
     // where it was written.
     let astray = page("(over (chords (2 4)))", "(loop (free hook))", "");
     let l = of(&astray).sections[1].lines[0].clone();
-    assert!(l.free && !l.off.is_empty());
-    assert_eq!(l.off[0].by.line, 2);
+    assert!(l.free && l.leans == 0 && l.off.is_empty());
     // Nothing is ever done to the tune.
     let dull = page("(over way)", "(loop hook)", "");
     assert_eq!(
@@ -2739,4 +2739,164 @@ fn what_gave_them_all_away_no_longer_does() {
         assert!((3..=20).contains(&b_wins), "{genre}: {b_wins}");
     }
     assert!(falls < 60, "{falls} of 240 tunes fall from the same top");
+}
+
+/// A song of one section with a cello and a bass in it.
+fn small(key: &str, lines: &str) -> String {
+    format!("(song t (bpm 120) (key {key}) (players (lead cello) (bass bassgtr)) {lines})")
+}
+
+fn pitches_of(text: &str) -> Vec<f32> {
+    notes(&song("t", text, books).unwrap())
+        .iter()
+        .map(|n| n.1)
+        .collect()
+}
+
+#[test]
+fn a_note_of_the_chord_is_that_of_the_chord_it_sounds_over() {
+    let two = |line: &str| {
+        let over = "(over (chords (1 1) (4 1)))";
+        let p = pitches_of(&small(
+            "c major",
+            &format!("(section 2 full {over} (lead {line}))"),
+        ));
+        p.iter()
+            .map(|p| (*p as i32).rem_euclid(12))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(two("(half-time (tune (^1 2) (^1 2)))"), [0, 5]);
+    assert_eq!(two("(take 2 (tune (^1 4)))"), [0, 5]);
+    let third = "(section 1 full (over (chords (1 1 minor))) (lead (tune (^3 1/2))))";
+    assert_eq!(pitches_of(&small("c major", third)), [63.0]);
+    assert!(
+        song(
+            "t",
+            &small("c major", "(section 1 full (lead (tune ^2)))"),
+            books
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn free_is_what_is_in_it_and_nothing_else() {
+    let of = |line: &str| {
+        let over = "(over (chords (1 1)))";
+        pitches_of(&small(
+            "c major",
+            &format!("(section 1 full {over} {line})"),
+        ))
+    };
+    let both = of("(lead (free (tune (2 2))) (tune (2 2)))");
+    assert!(both[0] == 62.0 && both[1] != 62.0, "{both:?}");
+    assert_eq!(of("(lead (far (free (hold 2))))"), [62.0]);
+    assert_eq!(of("(lead (bass (free (hold 2))))"), [62.0]);
+    // As high as there are notes, and no higher.
+    let top = small(
+        "ab major",
+        "(section 1 full (over (chords (1 1))) (lead (hold g9)))",
+    );
+    assert!(pitches_of(&top)[0] <= 127.0);
+}
+
+#[test]
+fn a_line_is_told_by_what_is_heard_of_it() {
+    use super::facts::{facts, judge};
+    let of = |line: &str| {
+        let over = "(over (chords (1 1)))";
+        facts(
+            "t",
+            &small("c major", &format!("(section 1 full {over} {line})")),
+            books,
+        )
+        .unwrap()
+    };
+    let two = of("(lead (free (hold 2))) (lead (hold 1))");
+    let lines = &two.sections[0].lines;
+    assert_eq!(lines.iter().map(|l| l.notes).collect::<Vec<_>>(), [1, 1]);
+    assert!(judge(super::CLAIMS, two).unwrap()[0].holds);
+    let plays = |line: &str| of(line).sections[0].lines.len();
+    assert_eq!(plays("(lead (rest 4))"), 0);
+    assert_eq!(plays("(enters 2 (lead (hold 1)))"), 0);
+    assert_eq!(plays("(par (lead (hold 1)) (bass (hold 1)))"), 2);
+    // Chords that are nothing of the kind, and a note on none of them.
+    let text = small(
+        "c major",
+        "(section 1 full (lead (hold 2)) (over (chords (1 1))))",
+    );
+    let settled = facts("t", &text, books).unwrap();
+    assert!(settled.sections[0].lines[0].off.is_empty());
+}
+
+#[test]
+fn a_page_gone_wrong_is_refused_and_not_worked_through() {
+    let bad = |lines: &str| song("t", &small("c major", lines), books).is_err();
+    assert!(bad(
+        "(tether 1 1) (after -1000000000 (bass (tune 1))) (rest 4000000000)"
+    ));
+    assert!(bad(
+        "(section 1 full (over (take 1 (tune (1 1/10000)))) (lead (hold 1)))"
+    ));
+    assert!(bad(
+        "(meter 600000000000000001/600000000000000003) (section 1 full (lead (hold 1)))"
+    ));
+}
+
+#[test]
+fn few_players_neither_fall_silent_nor_repeat_themselves() {
+    let way = |w: &[&str]| unfold::Voice {
+        from: 0.0,
+        name: "lead".into(),
+        ways: w.iter().map(ToString::to_string).collect(),
+    };
+    for seed in 0..60 {
+        let turn = seed as f64 / 60.0;
+        let voices = [way(&["(hold 1)", "(hold 3)", "(seq (hold 2) (rest 1))"])];
+        let s = unfold::unfold(48, (4, 4), &voices, turn, seed, &[], &[]).unwrap();
+        assert!(
+            s.iter()
+                .all(|x| x.contains("(lead ") && !x.contains("(rest")),
+            "{s:?}"
+        );
+        let said: Vec<bool> = s.iter().map(|x| x.contains("(hold 1)")).collect();
+        assert!(
+            !said.windows(3).any(|w| w[0] == w[1] && w[1] == w[2]),
+            "{s:?}"
+        );
+    }
+}
+
+#[test]
+fn whoever_a_section_names_is_heard_in_it() {
+    let mut silent = Vec::new();
+    for genre in GENRES {
+        for n in 0..60 {
+            let page = super::page(genre, n).unwrap();
+            let facts = super::facts::facts("page", &page, |_| None).unwrap();
+            for (s, (role, lines)) in facts.sections.iter().zip(sections(genre, n)) {
+                // (Who is sent out before a rise may have had only that.)
+                let sent = lines
+                    .iter()
+                    .any(|l| l.starts_with("(out") || l.starts_with("(breath"));
+                for l in lines {
+                    let heard = s.lines.iter().any(|h| l.contains(&h.said));
+                    let nobody = ["(over", "(out", "(breath", "(at"]
+                        .iter()
+                        .any(|h| l.starts_with(h));
+                    if !heard && !nobody && !(sent && l.contains("(rest ")) {
+                        silent.push(format!(
+                            "{genre} {n} bar {} {role} {} bars: {l}",
+                            s.from + 1,
+                            s.to - s.from
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    for s in silent.iter().take(25) {
+        println!("SILENT {s}");
+    }
+    assert!(silent.is_empty(), "{}", silent.len());
 }

@@ -5,7 +5,7 @@
 
 use super::eval::{Eval, Here, R, Value};
 use super::ground::{Chord, Ground};
-use super::music::What;
+use super::music::{Event, Pull, What};
 use super::prims::{Prim, truth};
 use super::read::{At, Node, read};
 use crate::pattern::time::Q;
@@ -33,7 +33,7 @@ pub struct Line {
     /// The phrase it is made of, and what was done to that.
     pub phrase: Option<String>,
     pub how: Vec<String>,
-    /// It stands on its own feet.
+    /// Some of it stands on its own feet: that leans on nothing.
     pub free: bool,
     /// The earlier section this phrase was first heard in, and the one
     /// where this player last had this very line.
@@ -79,12 +79,23 @@ fn find<'a>(trees: &'a [Node], at: &At) -> Option<&'a Node> {
     })
 }
 
-/// The player's own line in a line of a section (`(enters 5 (lead ...))`).
-fn given<'a>(line: &'a Node, players: &BTreeSet<&str>) -> Option<&'a Node> {
-    if line.head().is_some_and(|h| players.contains(h)) {
-        return Some(line);
+/// Every line given to a player in `n`, in the order they are written.
+fn given<'a>(n: &'a Node, players: &BTreeSet<&str>, out: &mut Vec<&'a Node>) {
+    if n.head().is_some_and(|h| players.contains(h)) {
+        out.push(n);
     }
-    given(line.list()?.last()?, players)
+    for x in n.list().unwrap_or_default() {
+        given(x, players, out);
+    }
+}
+
+/// Whether it is heard at all.
+fn sounds(e: &Event) -> bool {
+    match &e.what {
+        What::Note { .. } | What::Hit { .. } | What::Sweep { .. } => true,
+        What::Cut { word, .. } => word.chars().any(|c| c != '-'),
+        What::Hush | What::Out(_) | What::Section { .. } | What::Stands(_) => false,
+    }
 }
 
 /// The first phrase said in `n`, and the operators round it, outermost
@@ -98,10 +109,6 @@ fn phrase(n: &Node, known: &BTreeSet<&str>) -> Option<(String, Vec<String>)> {
         how.insert(0, h.to_owned());
     }
     Some((p, how))
-}
-
-fn free(n: &Node) -> bool {
-    n.head() == Some("free") || n.list().is_some_and(|l| l.iter().any(free))
 }
 
 /// What the song of a text is.
@@ -129,27 +136,51 @@ pub fn facts(
             .map_err(|e| e.0)
     };
     let events = &song.music.events;
-    let mut out: Vec<Section> = Vec::new();
+    let starts: Vec<&Event> = (events.iter())
+        .filter(|e| matches!(e.what, What::Section { .. }))
+        .collect();
+    // What is heard of each line, and the chords, section by section.
+    type Place = (String, u32, u32);
+    let place = |at: &At| -> Place { (at.file.to_string(), at.line, at.col) };
+    let mut heard: Vec<BTreeMap<Place, Vec<&Event>>> = vec![BTreeMap::new(); starts.len()];
+    let mut stands: Vec<Vec<Chord>> = vec![Vec::new(); starts.len()];
     for e in events {
+        let k = starts.partition_point(|s| s.at <= e.at).saturating_sub(1);
+        if let What::Stands(chord) = e.what {
+            if let Some(s) = stands.get_mut(k) {
+                s.push(Chord { at: e.at, ..chord });
+            }
+        } else if let (Some(line), true, Some(h)) = (&e.line, sounds(e), heard.get_mut(k)) {
+            h.entry(place(line)).or_default().push(e);
+        }
+    }
+    let mut out: Vec<Section> = Vec::new();
+    for ((e, mut heard), chords) in starts.into_iter().zip(heard).zip(stands) {
         let What::Section { role, heat } = &e.what else {
             continue;
         };
         let end = e.at.plus(e.len).map_err(|e| e.0)?;
-        let inside = |t: Q| e.at <= t && t < end;
-        let chords: Vec<Chord> = (events.iter().filter(|x| inside(x.at)))
-            .filter_map(|x| match x.what {
-                What::Stands(chord) => Some(Chord { at: x.at, ..chord }),
-                _ => None,
-            })
-            .collect();
+        let mut own = Vec::new();
+        for l in (find(&trees, &e.by).and_then(Node::list).unwrap_or_default()).iter() {
+            given(l, &players, &mut own);
+        }
+        // (Who only rests does not play; and what no line of the page gave
+        // out, an operator did.)
+        let mut all: Vec<(Option<&Node>, Vec<&Event>)> = Vec::new();
+        for n in own {
+            if let Some(h) = heard.remove(&place(&n.at)) {
+                all.push((Some(n), h));
+            }
+        }
+        all.extend(heard.into_values().map(|h| (None, h)));
         let mut lines = Vec::new();
-        let said = find(&trees, &e.by).and_then(Node::list).unwrap_or_default();
-        for own in said.iter().skip(3).filter_map(|l| given(l, &players)) {
-            let who = own.head().unwrap_or_default().to_owned();
-            let inner = own.list().and_then(|l| l.get(1..)).unwrap_or_default();
-            let made = inner.iter().find_map(|x| phrase(x, &phrases));
+        for (own, theirs) in all {
+            let who = theirs.first().and_then(|e| e.part.as_deref());
+            let who = who.unwrap_or_default().to_owned();
+            let inner = own.and_then(Node::list).and_then(|l| l.get(1..));
+            let made = (inner.unwrap_or_default().iter()).find_map(|x| phrase(x, &phrases));
             let (phrase, how) = made.map_or((None, Vec::new()), |(p, h)| (Some(p), h));
-            let said = own.to_string();
+            let said = own.map_or_else(|| format!("({who})"), ToString::to_string);
             let before = |f: &dyn Fn(&Line) -> bool| out.iter().position(|s| s.lines.iter().any(f));
             let same = out
                 .iter()
@@ -157,7 +188,7 @@ pub fn facts(
             let mut line = Line {
                 heard: before(&|l| phrase.is_some() && l.phrase == phrase),
                 same,
-                free: inner.iter().any(free),
+                free: theirs.iter().any(|e| e.pull == Pull::Free),
                 who,
                 said,
                 phrase,
@@ -166,19 +197,16 @@ pub fn facts(
                 leans: 0,
                 off: Vec::new(),
             };
-            for x in events.iter().filter(|x| inside(x.at)) {
+            for x in theirs {
                 let What::Note { pitch, .. } = x.what else {
                     continue;
                 };
-                if x.part.as_deref() != Some(&line.who) {
-                    continue;
-                }
                 line.notes += 1;
-                let chord = chords.iter().rev().find(|c| c.at <= x.at);
-                let Some(over) = chord else {
+                let past = chords.partition_point(|c| c.at <= x.at);
+                let Some(over) = past.checked_sub(1).and_then(|c| chords.get(c)) else {
                     continue;
                 };
-                if Ground::leans(written(x.at)?, x) {
+                if x.pull != Pull::Free && Ground::leans(written(x.at)?, x) {
                     line.leans += 1;
                     if !over.has(pitch) {
                         line.off.push(Off {
@@ -235,7 +263,7 @@ impl fmt::Display for Facts {
                 };
                 let free = if l.free { ", free" } else { "" };
                 writeln!(f, "  {:<9} {what}{how}: {heard}{free}", l.who)?;
-                for o in l.off.iter().filter(|_| !l.free) {
+                for o in &l.off {
                     writeln!(
                         f,
                         "    ! bar {:.2}: {} over {}, written at {}",
@@ -334,9 +362,8 @@ const WORDS: &[(&str, Prim)] = &[
     // The share of leaning notes that are not in their chord.
     ("off", |ev, c, x, _| {
         let all = lines(ev, c, x)?;
-        let own = || all.iter().filter(|l| !l.free);
-        let off = own().map(|l| l.off.len()).sum();
-        Ok(share(off, own().map(|l| l.leans).sum(), 0.0))
+        let off = all.iter().map(|l| l.off.len()).sum();
+        Ok(share(off, all.iter().map(|l| l.leans).sum(), 0.0))
     }),
     // How many ways there are of saying how many phrases.
     ("sayings", |ev, c, x, _| {

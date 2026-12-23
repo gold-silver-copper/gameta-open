@@ -459,20 +459,22 @@ pub fn perform(
                     ev.len = ev.len.minus(lag)?;
                 }
                 let is_short_note = ev.len <= short_span;
-                if let What::Note {
-                    vel,
-                    joined,
-                    short,
-                    accent,
-                    air,
-                    ..
-                } = &mut ev.what
+                // (Where it does nothing it does nothing at all.)
+                if depth > 0.0
+                    && let What::Note {
+                        vel,
+                        joined,
+                        short,
+                        accent,
+                        air,
+                        ..
+                    } = &mut ev.what
                 {
                     if h == 2 {
                         // Bass: preserve written sustain (`short`), soft ghosts, and downstroke
                         // weight so every bar stays < 1 dB while force and pocket follow the drums.
                         let dv = depth * (0.03 * swell + 0.02 * fg * (drum_hit - 0.75));
-                        *vel = (f64::from(*vel) + dv).clamp(0.10, 0.96) as f32;
+                        *vel = (f64::from(*vel) + dv).clamp(f64::from(*vel).min(0.10), 0.96) as f32;
                         let target_dark = (depth * 0.14 * (1.0 - fg)).clamp(0.0, 0.16) as f32;
                         air.dark = air.dark.max(target_dark).clamp(0.0, 0.85);
                         if depth >= 0.4 && !*short && fg > 0.65 && drum_hit >= 0.75 {
@@ -505,7 +507,7 @@ pub fn perform(
                                 * (0.10 * swell + 0.06 * fg * (drum_hit - 0.45)
                                     - 0.09 * (up_f - 0.5) * fg)
                         };
-                        *vel = (f64::from(*vel) + dv).clamp(0.15, 0.96) as f32;
+                        *vel = (f64::from(*vel) + dv).clamp(f64::from(*vel).min(0.15), 0.96) as f32;
                         let target_dark = (depth
                             * (0.25 + 0.31 * (1.0 - fg) + 0.03 * fat + 0.06 * up_f * fg))
                             .clamp(0.0, 0.62) as f32;
