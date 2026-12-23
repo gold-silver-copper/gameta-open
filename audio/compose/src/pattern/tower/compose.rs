@@ -1704,6 +1704,7 @@ pub(in crate::pattern) fn part(
                     accent: cur.accent,
                     joined,
                     glide,
+                    tremolo: false,
                 },
             },
         });

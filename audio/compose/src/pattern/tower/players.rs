@@ -199,6 +199,10 @@ impl<K: Listed> Player for ListedPlayer<K> {
     }
 }
 
+/// Seconds a tremolo's pick lies on the ringing string before it lets go
+/// (an estimate).
+const PICK: f32 = 0.003;
+
 pub struct GuitarPlayer {
     pub name: &'static str,
     pub role: Role,
@@ -219,11 +223,15 @@ impl Player for GuitarPlayer {
     fn perform(&self, music: &Line, _: &Plan, out: Out) -> Result<(Part, Report), Refused> {
         let mut report = Report::new(self.name, self.role);
         let mut notes = Vec::new();
+        let mut guitar = self.guitar;
         // A rigged part has no hammer flag. Record that concession, and
         // keep the hand moving on connected strokes instead of restarting
         // every one with a heavy downstroke. Bends have their own curve.
         for (n, ask) in play(&self.guitar, music, true, false, &mut report)? {
-            let touch = if ask.short {
+            let touch = if ask.tremolo {
+                guitar.patch.contact = PICK;
+                dsp::Touch::Tremolo
+            } else if ask.short {
                 dsp::Touch::Muted
             } else if ask.accent {
                 dsp::Touch::Picked
@@ -245,7 +253,7 @@ impl Player for GuitarPlayer {
         }
         Ok((
             Part::Guitars(Guitars {
-                guitar: self.guitar,
+                guitar,
                 takes: self.takes,
                 notes,
                 out,

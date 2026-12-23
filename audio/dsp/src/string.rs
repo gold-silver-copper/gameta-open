@@ -357,7 +357,7 @@ impl KsString {
         // position comb without using the ringing string as scratch.
         let mut delayed = self.noise;
         let (mut lp, mut earlier) = (0.0, 0.0);
-        self.excite(amp, hardness, move |i, noise| {
+        self.excite(amp, dragged(hardness), move |i, noise| {
             lp += soft * (noise.sample() - lp);
             if gap > 0 && i >= gap {
                 earlier += soft * (delayed.sample() - earlier);
@@ -367,14 +367,12 @@ impl KsString {
     }
 
     /// Replay the seeded stroke after finding its centre and peak. Only
-    /// the second pass advances the real noise source. Contact damps the
-    /// old motion, release adds the new wave. A lumped approximation to
-    /// pick drag: 0.7 ms amplitude time constant, a hard stroke slipping
-    /// free in 0.7 ms, a soft one held for 2 ms (estimates, not measured).
+    /// the second pass advances the real noise source. `keep` of the old
+    /// motion is left ([`dragged`]), and release adds the new wave.
     fn excite(
         &mut self,
         amp: f32,
-        hardness: f32,
+        keep: f32,
         mut wave: impl FnMut(usize, &mut White) -> f32 + Clone,
     ) {
         let len = self.whole;
@@ -390,7 +388,6 @@ impl KsString {
         let mean = sum / len.max(1) as f32;
         let peak = (hi - mean).max(mean - lo);
         let scale = if peak > 0.0 && amp.is_finite() { amp / peak } else { 0.0 };
-        let keep = (-(2.0 - 1.3 * hardness) / 0.7).exp();
         for i in 0..len {
             let ago = len.saturating_sub(1 + i);
             let added = (wave(i, &mut self.noise) - mean) * scale;
@@ -418,6 +415,38 @@ impl KsString {
     /// picks are the same). [`KsString::pick`] is the same stroke as a
     /// soundboard gives it to the air: level all the way up.
     pub fn pulse(&mut self, amp: f32, position: f32, hardness: f32) {
+        self.let_go(amp, position, hardness, dragged(crate::unit(hardness)));
+    }
+
+    /// [`KsString::pulse`] by a pick that has lain on the string first
+    /// ([`KsString::brush`]): what it left of the old wave rings on under
+    /// the new one.
+    pub fn release(&mut self, amp: f32, position: f32, hardness: f32) {
+        self.let_go(amp, position, hardness, 1.0);
+    }
+
+    /// One sample of a pick lying on the ringing string at `position`,
+    /// before it lets go; after each [`KsString::run`]. Where it lies, the
+    /// wave going out and the one coming back give each other `grip` of
+    /// their difference, which is the string's speed there: at 0 nothing,
+    /// at 0.5 the pick takes in all that moves it, at 1 it holds the string
+    /// still and its two parts ring apart. Never a gain; a partial with a
+    /// node under the pick rings on, and the others go the faster the more
+    /// they move there. (The damping and the short ringing heard before a
+    /// string is plucked again: Pluta, Tokarczyk and Wiciak 2022.)
+    pub fn brush(&mut self, position: f32, grip: f32) {
+        let out = (0.5 * position.clamp(0.0, 1.0) * self.whole as f32) as usize;
+        let back = self.whole.saturating_sub(1 + out);
+        if back <= out {
+            return;
+        }
+        let (a, b) = (self.ring.back(back), self.ring.back(out));
+        let given = crate::unit(grip) * (a - b);
+        self.ring.put(back, a - given);
+        self.ring.put(out, b + given);
+    }
+
+    fn let_go(&mut self, amp: f32, position: f32, hardness: f32, keep: f32) {
         let hardness = crate::unit(hardness);
         let position = if position.is_finite() {
             position.clamp(0.02, 0.5)
@@ -440,7 +469,7 @@ impl KsString {
         for i in 0..len {
             lp += soft * (shape(i) - lp);
         }
-        self.excite(amp, hardness, move |i, noise| {
+        self.excite(amp, keep, move |i, noise| {
             lp += soft * (shape(i) + scrape * noise.sample() - lp);
             lp
         });
@@ -562,6 +591,14 @@ impl KsString {
         self.ring.push(self.loss * self.back + input);
         self.arrived
     }
+}
+
+/// What a stroke of this hardness leaves of the wave it lands on, all of it
+/// at once. A lumped approximation to pick drag: 0.7 ms amplitude time
+/// constant, a hard stroke slipping free in 0.7 ms, a soft one held for
+/// 2 ms (estimates, not measured).
+fn dragged(hardness: f32) -> f32 {
+    (-(2.0 - 1.3 * hardness) / 0.7).exp()
 }
 
 /// How many samples the allpass (a + z⁻¹) / (1 + a z⁻¹) delays a sine of

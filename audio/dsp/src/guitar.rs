@@ -274,6 +274,11 @@ pub struct Patch {
     /// `vibrato_in.1` more.
     pub vibrato: (f32, f32),
     pub vibrato_in: (f32, f32),
+    /// 0..1, how much of a hand there is in the vibrato. 0: every note's is
+    /// the same, as far under its pitch as over. 1: a fretting finger's,
+    /// which can only stretch the string, so the pitch leans up from its
+    /// note and back; and no two notes' are as fast, as wide or as soon.
+    pub hand: f32,
     /// Seconds a legato note slides from the last (0: no slides).
     pub glide: f32,
     /// A new strike stops what the last left ringing (one fretting hand on
@@ -294,6 +299,10 @@ pub struct Patch {
     /// (no dynamics: every velocity struck full). Velocity 0 strikes
     /// nothing, whatever it is.
     pub touch: f32,
+    /// Under a pickup, the seconds a tremolo's pick lies on the ringing
+    /// string before it lets go ([`KsString::brush`]; at most 10 ms). 0: a
+    /// stroke takes its part of the old wave at once.
+    pub contact: f32,
     pub gain: f32,
 }
 
@@ -316,10 +325,12 @@ impl Patch {
         scoop: false,
         single: false,
         touch: 30.0,
+        contact: 0.0,
         late: 0.007,
         strum: 0.004,
         vibrato: (0.0, 0.0),
         vibrato_in: (0.35, 0.5),
+        hand: 0.0,
         glide: 0.0,
         choke: true,
         gain: 1.0,
@@ -467,6 +478,8 @@ impl Patch {
             palm: held(self.palm, LONGEST_PALM),
             vibrato_in: (held(self.vibrato_in.0, 4.0), held(self.vibrato_in.1, 4.0)),
             touch: held(self.touch, LOUDEST_TOUCH),
+            hand: held(self.hand, 1.0),
+            contact: held(self.contact, LONGEST_CONTACT),
             octave: if self.single { 0.0 } else { self.octave },
             double: if self.single { 0.0 } else { self.double },
             ..self
@@ -506,6 +519,8 @@ struct Slot {
     force: f32,
     /// The hand goes on picking it by itself for as long as it is held.
     tremolo: bool,
+    /// Its next stroke's pick lies on it before it lets go.
+    brushed: bool,
     /// Which of the notes struck in this sample it is, until they are
     /// put in the order a strum strikes them.
     nth: Option<usize>,
@@ -528,6 +543,9 @@ struct Slot {
     /// Samples since it was struck, and the vibrato's phase.
     t: u32,
     vib: f32,
+    /// This note's vibrato against its patch's: how fast, how wide, how
+    /// soon ([`Patch::hand`]).
+    own: [f32; 3],
     /// Entered late (after a seek): the samples of its onset it rings
     /// through unheard as it is struck, so none of the pick is heard again.
     aging: u32,
@@ -563,6 +581,7 @@ impl Slot {
             way,
             force,
             tremolo,
+            brushed,
             nth,
             root,
             over,
@@ -574,6 +593,7 @@ impl Slot {
             age,
             t,
             vib,
+            own,
             aging,
             push,
             pushed,
@@ -595,6 +615,7 @@ impl Slot {
         self.way = *way;
         self.force = *force;
         self.tremolo = *tremolo;
+        self.brushed = *brushed;
         self.nth = *nth;
         self.root = *root;
         self.over = *over;
@@ -606,6 +627,7 @@ impl Slot {
         self.age = *age;
         self.t = *t;
         self.vib = *vib;
+        self.own = *own;
         self.aging = *aging;
         self.push = *push;
         self.pushed = *pushed;
@@ -691,6 +713,10 @@ const LONGEST_STRUM: f32 = 0.25;
 const LONGEST_LATE: f32 = 0.25;
 const LONGEST_GLIDE: f32 = 2.0;
 const LONGEST_PALM: f32 = 2.0;
+const LONGEST_CONTACT: f32 = 0.01;
+/// How firmly a pick lies on the string as it lets go ([`KsString::brush`]):
+/// held in two fingertips, which take in more than they give back.
+const GRIP: f32 = 0.6;
 /// Strings per take.
 pub const STRINGS: usize = 8;
 
@@ -812,6 +838,7 @@ impl Guitar {
                 way: Way::Down,
                 force: 1.0,
                 tremolo: false,
+                brushed: false,
                 nth: None,
                 root: 0.0,
                 over: i % per >= strings,
@@ -823,6 +850,7 @@ impl Guitar {
                 age: 0,
                 t: 0,
                 vib: 0.0,
+                own: [1.0; 3],
                 aging: 0,
                 push: 1.0,
                 pushed: 1.0,
@@ -1089,6 +1117,19 @@ impl Guitar {
         let short = (hold as f32) < p.palm * self.rate;
         let palm =
             !dead && node == 0 && touch != Touch::Tremolo && (touch == Touch::Muted || short);
+        // (Between two players' slowest and fastest; none drawn for a patch
+        // without a hand, which plays as it always has.)
+        let own_vibrato = if p.hand > 0.0 {
+            [0.14, 0.35, 0.45].map(|by| 1.0 + by * p.hand * self.jitter.sample())
+        } else {
+            [1.0; 3]
+        };
+        let brushed = p.pickup && p.contact > 0.0 && touch == Touch::Tremolo;
+        let wait = if brushed {
+            wait.max((p.contact * self.rate) as u32)
+        } else {
+            wait
+        };
         let clock = self.clock;
         // Keyboard notes get the timbre of first position on an independent
         // neck, regardless of how many keys happen to be held.
@@ -1129,6 +1170,7 @@ impl Guitar {
             s.way = way;
             s.force = 1.0;
             s.tremolo = own;
+            s.brushed = brushed;
             s.nth = nth;
             s.root = root;
             s.again = None;
@@ -1137,6 +1179,7 @@ impl Guitar {
             s.hold = HELD;
             s.age = clock;
             (s.t, s.vib, s.aging) = (0, 0.0, 0);
+            s.own = own_vibrato;
             (s.push, s.pushed, s.level) = (1.0, 1.0, 1.0);
         }
     }
@@ -1214,7 +1257,7 @@ impl Guitar {
             s.force *= 10f32.powf(-3.0 * rung);
             (s.wait, s.nth, s.aging) = (Some(0), None, aging);
             s.t = by;
-            s.vib = (vibrato * by as f32 / rate).fract();
+            s.vib = (vibrato * s.own[0] * by as f32 / rate).fract();
             match s.glide.as_mut() {
                 Some(g) => {
                     g.left = g.left.saturating_sub(by);
@@ -1484,7 +1527,9 @@ impl Guitar {
                 s.force = force;
                 // (It rings and is held until the stroke gets to it.)
                 s.again = Some(
-                    ((turn as f32 * step) as u32).saturating_add(late.saturating_mul(take as u32)),
+                    ((turn as f32 * step) as u32)
+                        .saturating_add(late.saturating_mul(take as u32))
+                        .max((p.contact * self.rate) as u32),
                 );
                 any = true;
             }
@@ -1557,6 +1602,7 @@ impl Guitar {
         let stop = (-6.9 / (STOP * self.rate).max(1.0)).exp();
         let sharp_samples = (0.12 * self.rate) as u32;
         let mute_hz = if p.mute > 0.0 { p.mute } else { 650.0 };
+        let contact = p.contact * self.rate;
         let mut jitter = self.jitter;
         // A bright string is picked hard, a dull one round; no two strokes
         // of a pick land in the same place.
@@ -1588,7 +1634,12 @@ impl Guitar {
                 // (How hard the string is driven into the coil and the amp
                 // after it: as a player's hand eases off, and the amp with
                 // it, as a volume knob rolled back does.)
-                s.ks.pulse(stroke(vel, p.touch) * force, at, hardness);
+                let amp = stroke(vel, p.touch) * force;
+                if s.brushed {
+                    s.ks.release(amp, at, hardness);
+                } else {
+                    s.ks.pulse(amp, at, hardness);
+                }
             } else {
                 // (Off a body the burst has no way round: an upstroke is
                 // the softer one. A higher note gives up more of itself to
@@ -1685,10 +1736,16 @@ impl Guitar {
                         Some(_) => s.hz = s.target,
                         None => s.hz += (s.target - s.hz) * slide,
                     }
-                    s.vib = (s.vib + p.vibrato.0 * RETUNE as f32 / self.rate).fract();
+                    let [fast, wide, soon] = s.own;
+                    s.vib = (s.vib + p.vibrato.0 * fast * RETUNE as f32 / self.rate).fract();
                     let (after, rise) = p.vibrato_in;
+                    let after = after * soon;
                     let ramp = ((s.t as f32 / self.rate - after) / rise.max(1e-3)).clamp(0.0, 1.0);
-                    let wobble = p.vibrato.1 * ramp * (std::f32::consts::TAU * s.vib).sin();
+                    let round = std::f32::consts::TAU * s.vib;
+                    // (A finger's: from the note up and back to it.)
+                    let up = 0.5 - 0.5 * round.cos();
+                    let sway = round.sin() + p.hand * (up - round.sin());
+                    let wobble = p.vibrato.1 * wide * ramp * sway;
                     let sharp = if s.palm && s.t < sharp_samples {
                         1.0 + PALM_SHARP * (-(s.t as f32) / (PALM_SHARP_T * self.rate)).exp()
                     } else {
@@ -1714,6 +1771,12 @@ impl Guitar {
                 s.open = if s.open > 1e-6 { s.open * stop } else { 0.0 };
             }
             let y = s.ks.run(0.0);
+            if s.brushed
+                && let Some(left) = s.wait.or(s.again).map(|n| n as f32)
+                && left < contact
+            {
+                s.ks.brush(PICK_AT, GRIP * (1.0 - left / contact));
+            }
             let y = if self.magnetic {
                 s.ks.pickup(p.place)
             } else {

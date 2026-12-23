@@ -208,16 +208,30 @@ const MOST_SEARCH: usize = 4_096;
 pub enum KitSound {
     Stage,
     Tight,
+    /// The two acoustic kits with a kick that is a drum, not a swept tone.
+    StageBeaten,
+    TightBeaten,
     Tr808,
     Tr909,
 }
 
 impl KitSound {
+    /// The acoustic kits with their kicks beaten; a machine as it is.
+    pub fn beaten(self) -> KitSound {
+        match self {
+            KitSound::Stage => KitSound::StageBeaten,
+            KitSound::Tight => KitSound::TightBeaten,
+            other => other,
+        }
+    }
+
     /// The kit, at `rate`, its noise from `seed`.
     fn make(self, rate: f32, seed: u32) -> storm::Kit {
         match self {
             KitSound::Stage => storm::Kit::new(rate, seed),
             KitSound::Tight => storm::Kit::tight(rate, seed),
+            KitSound::StageBeaten => storm::Kit::stage_beaten(rate, seed),
+            KitSound::TightBeaten => storm::Kit::tight_beaten(rate, seed),
             KitSound::Tr808 => storm::Kit::tr808(rate, seed),
             KitSound::Tr909 => storm::Kit::tr909(rate, seed),
         }

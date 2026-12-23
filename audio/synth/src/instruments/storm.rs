@@ -576,6 +576,57 @@ struct Queued {
 
 const QUEUE: usize = 32;
 
+/// The stage kit's beaten kick: big, a pillow against it. As a 22 inch
+/// metal kick is heard inside and out (the CrocellKit's, CC BY 4.0,
+/// measured, not sampled): one low note that hardly falls, nothing much
+/// over 150 Hz, the lows ringing a quarter of a second; and a beater some
+/// 12 dB over the bare drum's, as a mix has it.
+const STAGE_KICK: DrumTone = DrumTone {
+    hz: 48.0,
+    ring: 0.6,
+    damp: 1.3,
+    dull: 1.6,
+    drop: 0.5,
+    stick: 0.5,
+    beater: 0.3,
+    press: 0.6,
+    ..DrumTone::KICK
+};
+
+/// The tight kit's: well damped, a hard beater up front.
+const TIGHT_KICK: DrumTone = DrumTone {
+    hz: 58.0,
+    ring: 0.34,
+    damp: 1.0,
+    dull: 1.3,
+    drop: 0.7,
+    contact: 0.0012,
+    stick: 0.6,
+    knock: 4200.0,
+    beater: 0.55,
+    press: 0.6,
+    ..DrumTone::KICK
+};
+
+/// A snare as the CrocellKit's measures (CC BY 4.0; measured, not sampled):
+/// more head and crack, its wires a rattle under them and not a hiss over
+/// them.
+fn cracked(snare: DrumTone) -> DrumTone {
+    DrumTone {
+        ring: 1.3 * snare.ring,
+        dull: 0.6 * snare.dull,
+        damp: 0.7 * snare.damp,
+        stick: 0.4 * snare.stick,
+        wires: 0.36 * snare.wires,
+        press: 2.0,
+        ..snare
+    }
+}
+
+/// How loud a beaten kick is in the kit: a little more energy in a stroke
+/// than the swept kick it stands in for, which was heard by its middle.
+const BEATEN: f32 = 4.9;
+
 /// The stage kit's snare: warm 185 Hz shell body and full wires.
 const STORM_SNARE: DrumTone = DrumTone {
     hz: 185.0,
@@ -1025,6 +1076,9 @@ pub struct Kit {
     pub level: f32,
     /// The kick's tuning (1 is the kit's own note).
     pub kick_pitch: f32,
+    /// The head its kick is, struck by a beater ([`Kit::beaten`]); none,
+    /// the kit's own kick.
+    beaten: Option<DrumTone>,
     kind: KitKind,
     rate: f32,
     /// Each group's tuning (a ratio) and level, as a song sets them.
@@ -1171,6 +1225,48 @@ impl Kit {
         kit
     }
 
+    /// The stage kit with a kick that is a drum ([`DrumTone::KICK`]): two
+    /// heads, the air between them and a beater, no swept tone; and with
+    /// cymbals that have a body ([`MetalTone::body`]), as real ones measure
+    /// (the CrocellKit's, CC BY 4.0).
+    pub fn stage_beaten(rate: f32, seed: u32) -> Kit {
+        const HAT: MetalTone = MetalTone::HAT;
+        const RIDE: MetalTone = MetalTone::RIDE;
+        const CRASH: MetalTone = MetalTone::CRASH;
+        const CHINA: MetalTone = MetalTone::CHINA;
+        let tones = [
+            HAT.with_body(0.35, 0.28),
+            RIDE.sized(1.1).with_body(0.5, 0.8),
+            CRASH.sized(1.06).with_body(1.2, 0.55),
+            CHINA.with_body(0.55, 0.8),
+        ];
+        Kit::acoustic(rate, seed, KitKind::Storm, tones).beaten(seed, STAGE_KICK)
+    }
+
+    /// The tight kit with such a kick, damped, under a hard beater.
+    pub fn tight_beaten(rate: f32, seed: u32) -> Kit {
+        let tones = [
+            TIGHT_HAT.with_body(0.28, 0.22),
+            TIGHT_RIDE.with_body(0.5, 0.5),
+            TIGHT_CRASH.with_body(1.1, 0.4),
+            TIGHT_CHINA.with_body(0.5, 0.45),
+        ];
+        let mut kit = Kit::acoustic(rate, seed, KitKind::Tight, tones);
+        kit.toms.gain *= 1.25;
+        kit.beaten(seed, TIGHT_KICK)
+    }
+
+    fn beaten(mut self, seed: u32, tone: DrumTone) -> Kit {
+        let rate = self.rate;
+        self.kicks = Pieces::new(rate, BEATEN, KICKS, |i| {
+            Piece::Close(Box::new(Drum::new(rate, seed ^ (i as u32 * 7919 + 1), tone)))
+        });
+        // (Pressed, they ring as loud at less of a peak.)
+        self.toms.gain *= 0.68;
+        self.beaten = Some(tone);
+        self
+    }
+
     fn acoustic(
         rate: f32,
         seed: u32,
@@ -1233,6 +1329,7 @@ impl Kit {
             queue: [None; QUEUE],
             level: 0.8,
             kick_pitch: 1.0,
+            beaten: None,
             kind,
             rate,
             trims: Trims::NONE,
@@ -1419,7 +1516,15 @@ impl Kit {
                 if acoustic {
                     self.kicks.choke();
                 }
-                self.kicks.hit(vel, tune, 1.0);
+                if let Some(tone) = self.beaten {
+                    let Some(k) = self.kicks.next() else { return };
+                    if let Piece::Close(d) = k {
+                        d.set(tone.tuned(tune));
+                    }
+                    k.hit(vel, tune, 1.0);
+                } else {
+                    self.kicks.hit(vel, tune, 1.0);
+                }
             }
             Hit::Tom(f) => {
                 let hz = (f * pitch).clamp(20.0, 2000.0);
@@ -1437,6 +1542,13 @@ impl Kit {
                         sized.stick = 0.8;
                         sized.knock = 2500.0;
                     }
+                    if self.beaten.is_some() {
+                        // (The stick on a real one is heard three times as
+                        // long as a rack of low modes has it.)
+                        (sized.damp, sized.dull) = (0.5 * sized.damp, 0.15);
+                        sized.stick *= 1.6;
+                        sized.press = 0.6;
+                    }
                     d.set(sized);
                 }
                 t.hit(vel, hz.clamp(40.0, 800.0), 1.0);
@@ -1450,6 +1562,11 @@ impl Kit {
                 let snare = match self.kind {
                     KitKind::Tight => TIGHT_SNARE,
                     _ => STORM_SNARE,
+                };
+                let snare = if self.beaten.is_some() {
+                    cracked(snare)
+                } else {
+                    snare
                 };
                 let base = match self.kind {
                     KitKind::Tr808 => 180.0,
@@ -1642,6 +1759,7 @@ impl Kit {
             queue: self.queue,
             level: self.level,
             kick_pitch: self.kick_pitch,
+            beaten: self.beaten,
             kind: self.kind,
             rate: self.rate,
             trims: self.trims,

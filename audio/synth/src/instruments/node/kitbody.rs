@@ -80,8 +80,8 @@ impl KitAir {
     /// shells) nothing is shared, and what goes in comes out.
     pub fn of(kit: &Kit) -> KitAir {
         let air = match kit.preset.sound {
-            KitSound::Stage => KitAir::new(Tuning::STAGE).full(STAGE_FULL),
-            KitSound::Tight => KitAir::new(TIGHT).full(TIGHT_FULL),
+            KitSound::Stage | KitSound::StageBeaten => KitAir::new(Tuning::STAGE).full(STAGE_FULL),
+            KitSound::Tight | KitSound::TightBeaten => KitAir::new(TIGHT).full(TIGHT_FULL),
             KitSound::Tr808 | KitSound::Tr909 => KitAir {
                 couplings: Couplings::NONE,
                 snares: false,

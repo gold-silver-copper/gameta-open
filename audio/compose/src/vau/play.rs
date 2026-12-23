@@ -397,7 +397,11 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         return Some((I::Brass(*b), Kind::Lead));
     }
     if let Some(k) = kit::PRESETS.iter().find(|k| is(k.name)) {
-        return Some((I::Kit(*k), Kind::Drums));
+        let k = kit::KitPreset {
+            sound: k.sound.beaten(),
+            ..*k
+        };
+        return Some((I::Kit(k), Kind::Drums));
     }
     if let Some(g) = gabber::PRESETS.iter().find(|g| is(g.name)) {
         return Some((I::Gabber(*g), Kind::Bass));
@@ -405,7 +409,8 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if let Some(b) = band::PRESETS.iter().find(|b| is(b.name)) {
         return sound(Sound::Tone(*b), b.kind);
     }
-    if let Some(g) = guitar::PRESETS.iter().find(|g| is(g.name)) {
+    let mut guitars = guitar::PLAYED.iter().chain(guitar::PRESETS);
+    if let Some(g) = guitars.find(|g| is(g.name)) {
         return sound(Sound::Guitar(g), g.kind);
     }
     if let Some(p) = pad::PRESETS.iter().find(|p| is(p.name)) {
@@ -882,6 +887,14 @@ pub(super) fn swells(i: Instrument, events: &[Event]) -> Result<Option<Curve>, R
             *v = v.max(vel);
         }
     }
+    follow(missing, hardest)
+}
+
+/// A gain that goes with how hard each note is struck, `missing` of it.
+fn follow(
+    missing: f64,
+    hardest: std::collections::BTreeMap<Q, f32>,
+) -> Result<Option<Curve>, Refused> {
     if missing <= 0.0 || hardest.is_empty() {
         return Ok(None);
     }
@@ -901,6 +914,81 @@ pub(super) fn swells(i: Instrument, events: &[Event]) -> Result<Option<Curve>, R
         last = Some((at, db));
     }
     Ok(Some(gain))
+}
+
+/// The guitars a riff is chugged on: there a hand lies on the strings
+/// however long it goes on.
+const CHUGS: [&str; 4] = ["thall", "eight string", "baritone", "djent"];
+
+/// Eight strokes or more as fast as a wrist goes, none with room after it,
+/// are a tremolo: the strings ring under the pick from one to the next.
+/// (Fewer, or with gaps between them, are what they were: short notes under
+/// a palm.)
+fn tremolos(notes: &mut [Placed<Note>], guitar: &str, bpm: u32) -> Result<(), Refused> {
+    if CHUGS.contains(&guitar) {
+        return Ok(());
+    }
+    notes.sort_by_key(|n| n.at);
+    let bar = 240.0 / f64::from(bpm.max(1));
+    // (A hand lands a little late, never by so much.)
+    let slack = Q::ratio::<1, 64>();
+    let mut from = 0;
+    while let Some(first) = notes.get(from) {
+        let (mut at, mut end) = (first.at, first.at.plus(first.len)?);
+        let (mut to, mut strokes) = (from, 0);
+        while let Some(n) = notes.get(to) {
+            let fast = n.len.to_f64() * bar <= 0.17;
+            if !fast || (n.at != at && n.at > end.plus(slack)?) {
+                break;
+            }
+            strokes += usize::from(to == from || n.at != at);
+            (at, end) = (n.at, end.max(n.at.plus(n.len)?));
+            to += 1;
+        }
+        if strokes >= 8 {
+            for n in notes.get_mut(from..to).unwrap_or_default() {
+                let i = &mut n.v.intent;
+                (i.tremolo, i.short, i.joined, i.accent) = (true, false, false, false);
+            }
+        }
+        from = to.max(from + 1);
+    }
+    Ok(())
+}
+
+/// How much of a tremolo's force an amp driven flat leaves out: picked softly
+/// it is as loud as ever, where a player rolls the volume back.
+const FLATTENED: f64 = 0.8;
+
+/// `gain` with the tremolo strokes' own force in it (and no other note's).
+fn eased(gain: Option<Box<Curve>>, notes: &[Placed<Note>]) -> Result<Option<Box<Curve>>, Refused> {
+    if !notes.iter().any(|n| n.v.intent.tremolo) {
+        return Ok(gain);
+    }
+    let mut hardest: std::collections::BTreeMap<Q, f32> = Default::default();
+    for n in notes {
+        // (0.75: as it is.)
+        let vel = if n.v.intent.tremolo {
+            n.v.vel.get().min(0.75)
+        } else {
+            0.75
+        };
+        let v = hardest.entry(n.at).or_insert(vel);
+        *v = v.max(vel);
+    }
+    let (Some(ride), was) = (follow(FLATTENED, hardest)?, gain.unwrap_or_default()) else {
+        return Ok(None);
+    };
+    let mut at: Vec<Q> = (ride.points().iter().chain(was.points()))
+        .map(|p| p.0)
+        .collect();
+    at.sort();
+    at.dedup();
+    let mut both = Curve::new();
+    for t in at {
+        both.to(t, sample_curve(&ride, t, 0.0) + sample_curve(&was, t, 0.0))?;
+    }
+    Ok(Some(Box::new(both)))
 }
 
 type Parts = Vec<(&'static str, Part)>;
@@ -950,6 +1038,7 @@ fn played(
                         joined: *joined,
                         accent: *accent,
                         short: *short,
+                        tremolo: false,
                         glide: (*bend != 0.0)
                             .then(|| Glide::new(0.0, *bend, Q::ratio::<1, 2>(), Q::BAR))
                             .transpose()?,
@@ -983,6 +1072,10 @@ fn played(
             | What::Section { .. }
             | What::Stands(_) => {}
         }
+    }
+    if let Instrument::Sound(Sound::Guitar(g)) = p.instrument {
+        tremolos(&mut notes, g.name, song.bpm)?;
+        strip.gain = eased(strip.gain, &notes)?;
     }
     let seed = seed::from_text(&p.name);
     let bench = |role: Kind, strip: Strip| -> Band {
@@ -1615,5 +1708,73 @@ mod attention {
             assert!(hit.loud > 0.8 && hit.late == 0);
             assert!(used.insert(hit.step % 16), "reused a place in {used:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wrist_going_on_is_a_tremolo_and_a_chug_is_not() {
+        let line = |gap: bool, n: i64| -> Vec<Placed<Note>> {
+            (0..n)
+                .filter(|k| !gap || k % 4 != 3)
+                .map(|k| Placed {
+                    at: Q::sixteenths(k),
+                    len: Q::sixteenths(1),
+                    v: Note {
+                        pitch: 60.0,
+                        vel: Vel::new(0.8).unwrap(),
+                        intent: Intent {
+                            short: true,
+                            ..Intent::default()
+                        },
+                    },
+                })
+                .collect()
+        };
+        let of = |mut notes: Vec<Placed<Note>>, guitar: &str, bpm: u32| {
+            tremolos(&mut notes, guitar, bpm).unwrap();
+            let open = notes
+                .iter()
+                .filter(|n| n.v.intent.tremolo && !n.v.intent.short);
+            (open.count(), notes.len())
+        };
+        assert_eq!(of(line(false, 16), "scooped", 160), (16, 16));
+        // With gaps, for a moment, slowly, or on a guitar made for chugs.
+        assert_eq!(of(line(true, 32), "scooped", 160), (0, 24));
+        assert_eq!(of(line(false, 7), "scooped", 160), (0, 7));
+        assert_eq!(of(line(false, 16), "scooped", 70), (0, 16));
+        assert_eq!(of(line(false, 16), "thall", 160), (0, 16));
+    }
+
+    #[test]
+    fn a_soft_tremolo_is_softer_and_nothing_else_is() {
+        let line = |vel: f64, tremolo: bool| -> Vec<Placed<Note>> {
+            (0..16)
+                .map(|k| Placed {
+                    at: Q::sixteenths(k),
+                    len: Q::sixteenths(1),
+                    v: Note {
+                        pitch: 60.0,
+                        vel: Vel::new(vel).unwrap(),
+                        intent: Intent {
+                            tremolo,
+                            ..Intent::default()
+                        },
+                    },
+                })
+                .collect()
+        };
+        let mut two = Curve::new();
+        two.to(Q::ZERO, 2.0).unwrap();
+        let of = |vel: f64, tremolo: bool| {
+            let gain = eased(Some(Box::new(two.clone())), &line(vel, tremolo)).unwrap();
+            sample_curve(&gain.unwrap(), Q::ratio::<1, 2>(), 0.0)
+        };
+        assert_eq!(of(0.9, true), 2.0);
+        assert_eq!(of(0.3, false), 2.0);
+        assert!((of(0.375, true) + 2.8).abs() < 0.1, "{}", of(0.375, true));
     }
 }
