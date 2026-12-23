@@ -606,6 +606,19 @@ const TIGHT_KICK: DrumTone = DrumTone {
     ..DrumTone::KICK
 };
 
+/// A snare as the CrocellKit's measures (CC BY 4.0; measured, not sampled):
+/// more head and crack, its wires a rattle under them and not a hiss over
+/// them.
+fn cracked(snare: DrumTone) -> DrumTone {
+    DrumTone {
+        dull: 0.4 * snare.dull,
+        damp: 0.7 * snare.damp,
+        stick: 0.5 * snare.stick,
+        wires: 0.36 * snare.wires,
+        ..snare
+    }
+}
+
 /// How loud a beaten kick is in the kit: as much energy in a stroke as the
 /// swept kick it stands in for.
 const BEATEN: f32 = 4.9;
@@ -1523,6 +1536,12 @@ impl Kit {
                         sized.stick = 0.8;
                         sized.knock = 2500.0;
                     }
+                    if self.beaten.is_some() {
+                        // (The stick on a real one is heard three times as
+                        // long as a rack of low modes has it.)
+                        (sized.damp, sized.dull) = (0.5 * sized.damp, 0.15);
+                        sized.stick *= 1.6;
+                    }
                     d.set(sized);
                 }
                 t.hit(vel, hz.clamp(40.0, 800.0), 1.0);
@@ -1536,6 +1555,11 @@ impl Kit {
                 let snare = match self.kind {
                     KitKind::Tight => TIGHT_SNARE,
                     _ => STORM_SNARE,
+                };
+                let snare = if self.beaten.is_some() {
+                    cracked(snare)
+                } else {
+                    snare
                 };
                 let base = match self.kind {
                     KitKind::Tr808 => 180.0,
