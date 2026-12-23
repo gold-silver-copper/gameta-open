@@ -104,25 +104,26 @@ const PEAKS: [&[(Option<i64>, f64)]; 8] = [
     &[(Some(0), 1.0), (Some(-1), 1.0), (Some(-2), 2.0)],
 ];
 
+/// A bar's rhythm: how long each note is, and how late the first comes in.
+type Beat = (Vec<f64>, f64);
+
 /// The first bar of a line of strokes as a rhythm one can sing: from each
 /// stroke to the next, none shorter than half a beat, five at most. None if
-/// it has only one.
-fn strokes(line: &str) -> Option<Vec<f64>> {
+/// that leaves only one.
+fn strokes(line: &str) -> Option<Beat> {
     let bar = line.chars().filter(|c| *c != '|').take(16);
-    let mut at: Vec<usize> = vec![0];
+    let mut at: Vec<usize> = Vec::new();
     for (i, c) in bar.enumerate() {
         let apart = at.last().is_none_or(|last| i >= last + 2);
-        if matches!(c, 'x' | 'X') && apart && at.len() < 5 {
+        if matches!(c, 'x' | 'X') && apart && i <= 14 && at.len() < 5 {
             at.push(i);
         }
     }
+    let late = *at.first()?;
+    let from = std::iter::once(&0).chain(at.iter().skip(1));
     let ends = at.iter().skip(1).chain(&[16]);
-    let long: Vec<f64> = at
-        .iter()
-        .zip(ends)
-        .map(|(a, b)| (b - a) as f64 / 4.0)
-        .collect();
-    (long.len() > 1).then_some(long)
+    let long: Vec<f64> = from.zip(ends).map(|(a, b)| (b - a) as f64 / 4.0).collect();
+    (long.len() > 1).then_some((long, late as f64 / 4.0))
 }
 
 /// How long the chords of half a loop are (bars): the slow ones first.
@@ -252,7 +253,7 @@ pub fn invent(
     dice: &mut dyn FnMut() -> f64,
 ) -> String {
     let shared = beat.and_then(strokes).filter(|_| dice() < 0.65);
-    let shared = shared.as_deref();
+    let shared = shared.as_ref();
     // (A draft too wide for one voice is thrown away.)
     let mut best = draft(roots, hand, shared, dice);
     for _ in 0..24 {
@@ -271,7 +272,7 @@ pub fn invent(
 fn draft(
     roots: &[i64],
     hand: Hand,
-    shared: Option<&[f64]>,
+    shared: Option<&Beat>,
     dice: &mut dyn FnMut() -> f64,
 ) -> (String, i64) {
     let mut one_of = |of: &[&'static [f64]]| -> &'static [f64] {
@@ -285,16 +286,16 @@ fn draft(
         Hand::Broad => [one_of(&BROAD), one_of(&BROAD)],
     };
     let climb = one_of(&RUNS);
-    let rhythm: [&[f64]; 2] = [shared.unwrap_or(rhythm[0]), rhythm[1]];
+    let rhythm: [&[f64]; 2] = [shared.map_or(rhythm[0], |s| &s.0), rhythm[1]];
     let root = |bar: usize| roots.get(bar % roots.len().max(1)).copied().unwrap_or(1);
     let cell = cell(rhythm, [root(0), root(1)], dice);
     // (An idea may come in late, and does so every time it is said.)
     let late = match dice() {
-        _ if shared.is_some() => 0.0,
         d if d < 0.45 => 0.0,
         d if d < 0.75 => 0.5,
         _ => 1.0,
     };
+    let late = shared.map_or(late, |s| s.1);
     let split = rhythm[0].len();
     // (And it leaves room at its end, or runs on.)
     let gap = match dice() {
@@ -503,4 +504,20 @@ fn in_chord(d: i64, root: i64) -> bool {
 fn nearest(d: i64, root: i64) -> i64 {
     let near = (0..4).flat_map(|k| [d - k, d + k]);
     near.into_iter().find(|x| in_chord(*x, root)).unwrap_or(d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strokes;
+
+    #[test]
+    fn strokes_are_sung_where_they_fall() {
+        let of = |line: &str| strokes(line);
+        assert_eq!(of("X-----x-X-------"), Some((vec![1.5, 0.5, 2.0], 0.0)));
+        assert_eq!(of("--x---x---------"), Some((vec![1.5, 2.5], 0.5)));
+        // Too near the end to be a note, or the only one.
+        assert_eq!(of("x--------------x"), None);
+        assert_eq!(of("----x-----------"), None);
+        assert_eq!(of("----------------"), None);
+    }
 }

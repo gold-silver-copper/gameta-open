@@ -216,8 +216,7 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             }
             Some(("meter", [keep])) => {
                 meter = ev.num(keep, &there)?;
-                if meter <= Q::ZERO || meter > Q::BAR || meter.times(16).is_ok_and(|m| m.den() != 1)
-                {
+                if meter <= Q::ZERO || meter > Q::BAR || 16 % meter.den() != 0 {
                     return keep.fault("of a bar some whole sixteenths are kept");
                 }
             }
@@ -244,6 +243,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     }
     if music.len.0 > Q::bars(LONGEST) {
         return call.fault(format!("a song of more than {LONGEST} bars"));
+    }
+    if let Some(e) = music.events.iter().find(|e| e.at < Q::ZERO) {
+        return call.fault(format!("{}: this is before the song begins", e.by));
     }
     if meter < Q::BAR {
         music = music.metered(meter).map_err(|e| refused(call, e))?;

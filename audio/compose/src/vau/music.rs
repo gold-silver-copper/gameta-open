@@ -75,6 +75,21 @@ pub struct Event {
     /// A note written on the page is lit at `by` for as long as it sounds,
     /// wherever it is moved, and not once it is gone.
     pub light: Option<Light>,
+    /// The call that gave it to its player.
+    pub line: Option<At>,
+    pub pull: Pull,
+}
+
+/// What a note asks of the chord it is heard over, once that is known.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pull {
+    /// It goes to the chord if it leans on it.
+    #[default]
+    Settles,
+    /// Nothing: it stands on its own feet.
+    Free,
+    /// To be this note of it (1 its root, 3 its third).
+    Of(i64),
 }
 
 /// That a note is lit on the page, and for whom it was written.

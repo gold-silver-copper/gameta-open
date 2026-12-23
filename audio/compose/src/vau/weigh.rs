@@ -109,14 +109,21 @@ fn heard(text: &str, books: fn(&str) -> Option<String>) -> Result<(Heard, Heard)
         let what = match &e.what {
             What::Note { pitch, .. } => format!("{pitch}"),
             What::Hit { drum, .. } => format!("{drum:?}"),
-            What::Cut { word, .. } => word.to_string(),
+            What::Cut {
+                take, bar, word, ..
+            } => format!("{} {bar} {word}", take.name),
             What::Sweep { up, .. } => format!("{up}"),
             What::Hush | What::Out(_) => format!("{:?}", e.what),
             What::Section { .. } | What::Stands(_) => continue,
         };
         let place = format!("{:?} {:?} {:?}", e.at, e.len, e.part);
         *notes.entry(format!("{place} {what}")).or_default() += 1;
-        *touch.entry(format!("{place} {:?}", e.what)).or_default() += 1;
+        // (A take is told by its name: it holds a whole kit's playing.)
+        let how = match &e.what {
+            What::Cut { air, .. } => format!("{what} {air:?}"),
+            other => format!("{other:?}"),
+        };
+        *touch.entry(format!("{place} {how}")).or_default() += 1;
     }
     Ok((notes, touch))
 }

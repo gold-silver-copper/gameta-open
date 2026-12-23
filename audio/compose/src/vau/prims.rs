@@ -3,7 +3,7 @@
 
 use super::chance;
 use super::eval::{Eval, Here, Names, Op, Param, R, SETTINGS, Value, changed, later, refused};
-use super::music::{Event, Length, Music, Taken, What};
+use super::music::{Event, Length, Music, Pull, Taken, What};
 use super::read::{Form, Node};
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
@@ -166,7 +166,13 @@ const PRIMS: &[(&str, Prim)] = &[
     ("over", |_, c, _, _| {
         c.fault("(over chords) says what a section stands on, and is a line of it")
     }),
-    ("free", |ev, _, x, h| music(ev.in_turn(x, h)?)),
+    ("free", |ev, _, x, h| {
+        let mut m = ev.in_turn(x, h)?;
+        for e in m.events.iter_mut().filter(|e| e.pull == Pull::Settles) {
+            e.pull = Pull::Free;
+        }
+        music(m)
+    }),
     ("last", last),
     ("every", every),
     ("after", after),
@@ -1207,18 +1213,23 @@ pub fn mode(w: &str) -> Option<Scale> {
 /// The pitches of one word of a tune: a note by name (`eb5`), a degree of
 /// the key (`3`, `-1`), of the chord sounding at bar `at` (`^1` its root,
 /// `^3` its third), several at once (`1+3+5`), or none (`-`).
-fn pitches(node: &Node, here: &Here, at: Q) -> R<Vec<f32>> {
-    let one = |w: &str| -> R<f32> {
+fn pitches(node: &Node, here: &Here, at: Q) -> R<Vec<(f32, Pull)>> {
+    let one = |w: &str| -> R<(f32, Pull)> {
         if let Some(k) = w.strip_prefix('^') {
             let Ok(k) = k.parse::<i64>() else {
                 return node.fault(format!("`{w}` is not a note of a chord"));
             };
             // (The chord sounding is turned already: not again.)
             let plain = changed(here, |w| (w.shift, w.flip) = (0, false));
-            return degree(node, &plain, root(here, at), k.saturating_sub(1));
+            if !matches!(k, 1 | 3 | 5 | 7 | 8) {
+                return node.fault("a chord has ^1, ^3, ^5, ^7 and ^8");
+            }
+            // (About there: which note it is, is settled when it sounds.)
+            let near = degree(node, &plain, root(here, at), k - 1)?;
+            return Ok((near, Pull::Of(k)));
         }
         if let Ok(d) = w.parse::<i64>() {
-            return degree(node, here, d, 0);
+            return Ok((degree(node, here, d, 0)?, Pull::Settles));
         }
         let named = || -> Option<i64> {
             let cut = w.find(|c: char| c.is_ascii_digit() || c == '-')?;
@@ -1228,12 +1239,14 @@ fn pitches(node: &Node, here: &Here, at: Q) -> R<Vec<f32>> {
             i64::from(tonic(name)?).checked_add(at)
         };
         match named() {
-            Some(p) => playable(node, p),
+            Some(p) => Ok((playable(node, p)?, Pull::Settles)),
             None => node.fault(format!("`{w}` is not a note")),
         }
     };
     match &node.form {
-        Form::Num(q, _) if q.den() == 1 => Ok(vec![degree(node, here, q.num(), 0)?]),
+        Form::Num(q, _) if q.den() == 1 => {
+            Ok(vec![(degree(node, here, q.num(), 0)?, Pull::Settles)])
+        }
         Form::Word(w) if &**w == "-" => Ok(Vec::new()),
         Form::Word(w) => w.split('+').map(one).collect(),
         _ => node.fault(format!("{node} is not a note")),
@@ -1306,7 +1319,7 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
             }
         }
         let at = (here.world.now.plus(out.len.0)).map_err(|e| refused(n, e))?;
-        for pitch in pitches(what, here, at)? {
+        for (pitch, pull) in pitches(what, here, at)? {
             out.events.push(Event {
                 at: out.len.0,
                 len,
@@ -1322,6 +1335,8 @@ fn tune(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 },
                 by: n.at.clone(),
                 light: ev.light(n, here),
+                line: None,
+                pull,
             });
         }
         out.len = Length(out.len.0.plus(len).map_err(|e| refused(n, e))?);
@@ -1367,6 +1382,8 @@ fn chords(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                 },
                 by: n.at.clone(),
                 light: ev.light(n, here),
+                line: None,
+                pull: Pull::Settles,
             });
         }
         out.len = Length(out.len.0.plus(len).map_err(|e| refused(n, e))?);
@@ -1443,6 +1460,8 @@ fn grid(ev: &mut Eval, _: &Node, x: &[Node], here: &Here) -> R<Value> {
                     },
                     by: node.at.clone(),
                     light: None,
+                    line: None,
+                    pull: Pull::Settles,
                 });
             }
         }
@@ -1505,6 +1524,8 @@ fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         what: What::Out(names.into()),
         by: call.at.clone(),
         light: None,
+        line: None,
+        pull: Pull::Settles,
     });
     music(m)
 }
@@ -1567,6 +1588,8 @@ fn single(call: &Node, len: Q, what: What) -> R<Value> {
         what,
         by: call.at.clone(),
         light: None,
+        line: None,
+        pull: Pull::Settles,
     });
     music(m)
 }
@@ -1577,10 +1600,8 @@ fn single(call: &Node, len: Q, what: What) -> R<Value> {
 pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here) -> R<Value> {
     let theirs = changed(here, |w| w.who = Some(name.clone()));
     let mut m = ev.in_turn(x, &theirs)?;
-    // (Settled last: see `ground`.)
-    if let Some(ground) = &here.world.ground
-        && !x.iter().any(is_free)
-    {
+    // (Settled last: see `ground`. What was given to somebody already is.)
+    if let Some(ground) = &here.world.ground {
         (ground.settle(&mut m, here.world.now)).map_err(|e| refused(call, e))?;
     }
     for e in &mut m.events {
@@ -1590,19 +1611,10 @@ pub fn given(ev: &mut Eval, call: &Node, name: &Rc<str>, x: &[Node], here: &Here
         );
         if e.part.is_none() && !anyones {
             e.part = Some(name.clone());
+            e.line = Some(call.at.clone());
         }
     }
     music(m)
-}
-
-/// Whether a line was written `(free ...)`: a riff that stands on its own
-/// feet, whatever the others play.
-fn is_free(line: &Node) -> bool {
-    match (line.head(), line.list()) {
-        (Some("free"), _) => true,
-        (Some("with" | "loop" | "enters"), Some([.., last])) => is_free(last),
-        _ => false,
-    }
 }
 
 /// `(hold 1)`: a note (or chord) for all the bars there are.
@@ -1781,6 +1793,9 @@ fn after(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault("(after bars music)");
     };
     let n = ev.num(n, here)?;
+    if n < Q::ZERO {
+        return call.fault("nothing is after what has not begun");
+    }
     let m = ev.in_turn(x, &later(call, here, n)?)?;
     let mut out = Music::rest(n);
     out.then(&m).map_err(|e| refused(call, e))?;
@@ -2108,6 +2123,8 @@ fn tape_bars(call: &Node, take: &Rc<Taken>, words: &[String], here: &Here) -> R<
             },
             by: call.at.clone(),
             light: None,
+            line: None,
+            pull: Pull::Settles,
         });
     }
     music(out)
@@ -2277,7 +2294,8 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 return over.fault("a section stands on chords");
             };
             let w = &there.world;
-            let ground = super::ground::Ground::of(&m, w.now, w.key, w.mode);
+            let ground = super::ground::Ground::of(&m, w.now, w.key, w.mode)
+                .map_err(|e| refused(over, e))?;
             changed(&there, |w| w.ground = Some(Rc::new(ground)))
         }
         [_, two, ..] => return two.fault("a section stands on one thing"),
@@ -2302,6 +2320,8 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
                 what: What::Stands(*c),
                 by: call.at.clone(),
                 light: None,
+                line: None,
+                pull: Pull::Settles,
             });
         }
     }
@@ -2317,6 +2337,8 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             },
             by: call.at.clone(),
             light: None,
+            line: None,
+            pull: Pull::Settles,
         },
     );
     music(all)
