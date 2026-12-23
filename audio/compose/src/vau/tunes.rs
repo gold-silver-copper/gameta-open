@@ -45,6 +45,9 @@ const RUNS: [&[f64]; 4] = [
     &[1.0, 1.0, 0.5, 0.5, 1.0],
 ];
 
+/// And for one that takes its time.
+const STEPS: [&[f64]; 3] = [&[2.0, 2.0], &[2.0, 1.0, 1.0], &[1.0, 1.0, 2.0]];
+
 /// What a phrase does next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Do {
@@ -63,12 +66,18 @@ enum Do {
     Breathe,
     /// Home, and stay.
     Home,
+    /// So many bars of how it all began, to the note.
+    Back(u8),
 }
 use Do::*;
 
 /// Half a tune, four bars: how one begins, and how one goes on. Any of the
 /// first with any of the second, if the idea is in it twice and one top.
-const BEGIN: [&[Do]; 9] = [
+const BEGIN: [&[Do]; 13] = [
+    &[Say, Climb, Hold],
+    &[Say, Fall, Breathe],
+    &[Say, Hold, Climb],
+    &[Half, Fall, Hold, Breathe],
     &[Say, Say],
     &[Say, Turn],
     &[Say, Half, Hold],
@@ -125,6 +134,16 @@ fn strokes(line: &str) -> Option<Beat> {
     let long: Vec<f64> = from.zip(ends).map(|(a, b)| (b - a) as f64 / 4.0).collect();
     (long.len() > 1).then_some((long, late as f64 / 4.0))
 }
+
+/// The second half of a tune that begins as the first did and ends its own
+/// way.
+const RETURNS: [&[Do]; 5] = [
+    &[Back(3), Home],
+    &[Back(2), Climb, Home],
+    &[Back(2), Fall, Home],
+    &[Back(2), Top, Home],
+    &[Back(1), Top, Fall, Home],
+];
 
 /// How long the chords of half a loop are (bars): the slow ones first.
 const HALVES: [&[i64]; 8] = [
@@ -222,9 +241,23 @@ fn plan(dice: &mut dyn FnMut() -> f64) -> Vec<Do> {
     let one = |of: &[&'static [Do]], at: f64| of.get((at * of.len() as f64) as usize).copied();
     for _ in 0..64 {
         let begin = one(&BEGIN, dice()).unwrap_or(&[Say, Say]);
-        let on = one(&GO_ON, dice()).unwrap_or(&[Say, Half, Home]);
+        // (Who has just said a thing seldom says it again at once: they go
+        // somewhere first, and come back to it.)
+        let at_once = matches!(begin, [Say, Say | Turn | Half, ..] | [Half, Half, ..]);
+        if at_once && dice() < 0.75 {
+            continue;
+        }
+        let returns = dice() < 0.1 && !begin.contains(&Top);
+        let on = match returns {
+            true => one(&RETURNS, dice()),
+            false => one(&GO_ON, dice()),
+        };
+        let on = on.unwrap_or(&[Say, Half, Home]);
         let all: Vec<Do> = begin.iter().chain(on).copied().collect();
-        let said = all.iter().filter(|d| matches!(d, Say | Half)).count();
+        let said = all
+            .iter()
+            .filter(|d| matches!(d, Say | Half | Back(_)))
+            .count();
         let tops = all.iter().filter(|d| **d == Top).count();
         if said >= 2 && tops <= 1 {
             return all;
@@ -285,7 +318,10 @@ fn draft(
         Hand::Quick => [one_of(&QUICK), one_of(&CALLS)],
         Hand::Broad => [one_of(&BROAD), one_of(&BROAD)],
     };
-    let climb = one_of(&RUNS);
+    let climb = match hand {
+        Hand::Broad => one_of(&STEPS),
+        _ => one_of(&RUNS),
+    };
     let rhythm: [&[f64]; 2] = [shared.map_or(rhythm[0], |s| &s.0), rhythm[1]];
     let root = |bar: usize| roots.get(bar % roots.len().max(1)).copied().unwrap_or(1);
     let cell = cell(rhythm, [root(0), root(1)], dice);
@@ -376,6 +412,19 @@ fn draft(
                 out.extend(peak.iter().map(|(by, len)| (by.map(|by| high + by), *len)));
                 1
             }
+            Back(n) => {
+                let mut left = f64::from(*n) * 4.0;
+                let mut again = Vec::new();
+                for (d, len) in &out {
+                    if left <= 0.0 {
+                        break;
+                    }
+                    again.push((*d, len.min(left)));
+                    left -= len;
+                }
+                out.extend(again);
+                usize::from(*n)
+            }
             Hold => {
                 sing(vec![(nearest(last, here[0]), 4.0)], 0.0, gap);
                 1
@@ -447,10 +496,13 @@ fn cell(rhythm: [&[f64]; 2], roots: [i64; 2], dice: &mut dyn FnMut() -> f64) -> 
         let mut at = 0.0;
         for len in beats {
             if k > 0 {
-                let step = if k == leap {
-                    3 + (dice() * 2.0) as i64
-                } else {
-                    1
+                // (A note is said again more than one thinks: in 2,700 melodies
+                // people wrote, one move in five goes nowhere, and only one in
+                // six leaps more than a third.)
+                let step = match dice() {
+                    d if k == leap => 2 + (d * 3.0) as i64,
+                    d if d < 0.3 => 0,
+                    _ => 1,
                 };
                 d += if up { step } else { -step };
                 up = if k == leap {
