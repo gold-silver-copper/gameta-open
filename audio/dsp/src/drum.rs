@@ -952,6 +952,12 @@ pub struct MetalTone {
     /// one, so how much the two rattle on each other as they ring (0: one
     /// plate, or a pair held shut).
     pub sizzle: f32,
+    /// How much metal there is between the clang and the shimmer, against
+    /// the shimmer at 1, and the seconds it takes to fall 60 dB at 800 Hz
+    /// (longer above, never past `ring`): a stroke's thickness, soon gone
+    /// while the top rings on. 0: none.
+    pub body: f32,
+    pub body_ring: f32,
 }
 
 impl MetalTone {
@@ -967,6 +973,8 @@ impl MetalTone {
         bloom: 0.0,
         ring: 0.14,
         sizzle: 0.2,
+        body: 0.0,
+        body_ring: 0.5,
     };
     /// A 20 inch ride: the stick's ping on a dry, steady wash.
     pub const RIDE: MetalTone = MetalTone {
@@ -979,6 +987,8 @@ impl MetalTone {
         bloom: 0.004,
         ring: 3.6,
         sizzle: 0.0,
+        body: 0.0,
+        body_ring: 0.5,
     };
     /// A 17 inch crash: opens over tens of ms, wide and long.
     pub const CRASH: MetalTone = MetalTone {
@@ -991,6 +1001,8 @@ impl MetalTone {
         bloom: 0.03,
         ring: 3.6,
         sizzle: 0.0,
+        body: 0.0,
+        body_ring: 0.5,
     };
     /// A 16 inch china: lower, harsh, there at once and soon gone.
     pub const CHINA: MetalTone = MetalTone {
@@ -1003,6 +1015,8 @@ impl MetalTone {
         bloom: 0.006,
         ring: 1.5,
         sizzle: 0.0,
+        body: 0.0,
+        body_ring: 0.5,
     };
     /// The same cymbal `by` times the size (held to 0.25 to 4; a size
     /// that is no number is the cymbal as it is): a bigger plate is lower
@@ -1022,6 +1036,16 @@ impl MetalTone {
             shimmer: self.shimmer / by,
             bloom: self.bloom * by,
             ring: self.ring * by,
+            body_ring: self.body_ring * by,
+            ..self
+        }
+    }
+
+    /// The same cymbal with this much [`MetalTone::body`], this long.
+    pub const fn with_body(self, body: f32, body_ring: f32) -> MetalTone {
+        MetalTone {
+            body,
+            body_ring,
             ..self
         }
     }
@@ -1032,6 +1056,7 @@ impl MetalTone {
         MetalTone {
             ring: self.ring * 8.0,
             sizzle: if self.sizzle > 0.0 { 1.0 } else { 0.0 },
+            body_ring: self.body_ring * 2.3,
             ..self
         }
     }
@@ -1049,6 +1074,8 @@ impl MetalTone {
             bloom: within(self.bloom, 0.0, LONGEST),
             ring: within(self.ring, 0.0, LONGEST),
             sizzle: within(self.sizzle, 0.0, 1.0),
+            body: within(self.body, 0.0, 8.0),
+            body_ring: within(self.body_ring, 1e-3, LONGEST),
         }
     }
 }
@@ -1062,6 +1089,9 @@ const LOW_MODES: [f32; 8] = [1.0, 1.31, 1.737, 2.19, 2.683, 3.413, 4.127, 5.02];
 /// at the bottom, each plate's own a little off those (`ODD`, a part of
 /// the way to the next: no two of them ever meet).
 const HIGH: usize = 28;
+/// How many modes the plate's body has, evenly in pitch from under its low
+/// modes to under its shimmer.
+const BODY: usize = 16;
 const SPAN: (f32, f32) = (0.42, 3.0);
 const TOP: f32 = 19_000.0;
 const ODD: f32 = 0.3;
@@ -1124,6 +1154,10 @@ pub struct Metal {
     tone: MetalTone,
     low: Modal<8>,
     high: Modal<HIGH>,
+    /// The body's modes, and where each lies between its ends (0..1).
+    mid: Modal<BODY>,
+    places: [f32; BODY],
+    leans: [f32; BODY],
     /// Where each high mode lies against the shimmer's centre, and how
     /// far it has wandered.
     ratios: [f32; HIGH],
@@ -1175,6 +1209,11 @@ impl Metal {
             let along = (k as f32 + ODD * cast.sample()).max(0.0) / (HIGH - 1) as f32;
             SPAN.0 + (span - SPAN.0) * along * along.sqrt()
         });
+        // (Its own draws: the plate without a body is as it was.)
+        let mut dents = White::new(plate ^ 0x5EED_B0D7);
+        let places = std::array::from_fn(|k| {
+            ((k as f32 + 0.5 + ODD * dents.sample()) / BODY as f32).clamp(0.0, 1.0)
+        });
         let noise = if plate == seed {
             cast
         } else {
@@ -1190,6 +1229,9 @@ impl Metal {
             tone,
             low: Modal::new(rate, [(0.0, 0.1, 0.0); 8]),
             high: Modal::new(rate, [(0.0, 0.1, 0.0); HIGH]),
+            mid: Modal::new(rate, [(0.0, 0.1, 0.0); BODY]),
+            places,
+            leans: [0.0; BODY],
             ratios,
             wander: [0.0; HIGH],
             every: (rate / 1400.0).max(1.0) as u32,
@@ -1250,6 +1292,19 @@ impl Metal {
                 .set(k, t.low * ratio, 1.15 * ring / (1.0 + 0.06 * above), amp);
         }
         self.low.strike(vel / all);
+        if t.body > 0.0 {
+            let (from, to) = (0.7 * t.low, (SPAN.0 * t.shimmer).max(t.low));
+            let each = PLATE_LEVEL * t.body * (2.0 / BODY as f32).sqrt();
+            for (k, place) in self.places.into_iter().enumerate() {
+                let hz = from * (to / from.max(1.0)).powf(place);
+                let lasts = (t.body_ring * (hz / 800.0).powf(0.8)).min(1.15 * ring.max(t.body_ring));
+                let amp = if hz < 0.45 * self.rate { each } else { 0.0 };
+                // (Every other one turned over: no one push of them all.)
+                let way = if k % 2 == 0 { 1.0 } else { -1.0 };
+                self.mid.set(k, hz, lasts, way * amp);
+            }
+            self.mid.strike(vel);
+        }
         // The shimmer's modes, struck as far up as the stick is hard:
         // above `hard` Hz it leaves less and less. Then set to be rung
         // by what moves up the plate, which favours the top.
@@ -1298,6 +1353,7 @@ impl Metal {
         if !self.choked {
             self.low.damp(GRABBED);
             self.high.damp(GRABBED);
+            self.mid.damp(GRABBED);
         }
         self.choked = true;
     }
@@ -1317,6 +1373,12 @@ impl Metal {
                 *w = 0.9 * *w + 0.44 * WANDER * self.noise.sample();
                 let wide = (WANDER_FROM / (t.shimmer * ratio).max(1.0)).max(1.0);
                 self.high.lean(k, *w * wide);
+            }
+            if t.body > 0.0 {
+                for (k, w) in self.leans.iter_mut().enumerate() {
+                    *w = 0.9 * *w + 0.44 * WANDER * self.noise.sample();
+                    self.mid.lean(k, *w);
+                }
             }
         }
         self.until -= 1;
@@ -1351,7 +1413,12 @@ impl Metal {
         };
         // A plate driven into itself: its swings bent flat, more bands
         // yet (and a soft ring left as it is).
-        let plate = soft((high * held + low * t.clang) * self.drive) * self.drive_inv;
+        let body = if t.body > 0.0 {
+            self.mid.run(0.0)
+        } else {
+            0.0
+        };
+        let plate = soft((high * held + low * t.clang + body) * self.drive) * self.drive_inv;
         let stick = edge * self.tick * t.stick * TICK;
         self.env *= if self.choked {
             self.choke_fall

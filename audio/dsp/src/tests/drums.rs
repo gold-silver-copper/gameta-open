@@ -1420,3 +1420,29 @@ fn a_mode_that_is_no_number_is_silent_and_a_leaned_one_never_grows() {
     take(10 * RATE as usize, || bank.run(0.0));
     assert!(bank.level() <= 1.0, "it grew to {}", bank.level());
 }
+
+/// A cymbal's body is there with the stroke and gone while the top still
+/// rings, and one without is the plate it always was.
+#[test]
+fn a_cymbals_body_is_soon_gone_and_its_top_rings_on() {
+    use crate::drum::{Metal, MetalTone};
+    let ring = |tone: MetalTone| -> Vec<f32> {
+        let mut m = Metal::new(48_000.0, 7, tone);
+        m.hit_tuned(0.9, 1.0);
+        (0..48_000).map(|_| m.run()).collect()
+    };
+    let low = |x: &[f32]| {
+        let mut f = crate::Biquad::lowpass(48_000.0, 1000.0, 0.7);
+        x.iter().map(|x| f.run(*x).powi(2)).sum::<f32>()
+    };
+    let (bare, full) = (
+        ring(MetalTone::CRASH),
+        ring(MetalTone::CRASH.with_body(1.2, 0.55)),
+    );
+    let (early, late) = (0..9_600, 38_400..48_000);
+    assert!(low(&full[early.clone()]) > 4.0 * low(&bare[early.clone()]));
+    let fallen = low(&full[late.clone()]) / low(&full[early.clone()]);
+    let all = |x: &[f32]| x.iter().map(|x| x * x).sum::<f32>();
+    let top = all(&full[late]) / all(&full[early]);
+    assert!(fallen < 0.2 * top, "body {fallen}, all {top}");
+}

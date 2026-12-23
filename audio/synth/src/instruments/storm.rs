@@ -1209,14 +1209,34 @@ impl Kit {
     }
 
     /// The stage kit with a kick that is a drum ([`DrumTone::KICK`]): two
-    /// heads, the air between them and a beater, no swept tone.
+    /// heads, the air between them and a beater, no swept tone; and with
+    /// cymbals that have a body ([`MetalTone::body`]), as real ones measure
+    /// (the CrocellKit's, CC BY 4.0).
     pub fn stage_beaten(rate: f32, seed: u32) -> Kit {
-        Kit::new(rate, seed).beaten(seed, STAGE_KICK)
+        const HAT: MetalTone = MetalTone::HAT;
+        const RIDE: MetalTone = MetalTone::RIDE;
+        const CRASH: MetalTone = MetalTone::CRASH;
+        const CHINA: MetalTone = MetalTone::CHINA;
+        let tones = [
+            HAT.with_body(0.35, 0.28),
+            RIDE.sized(1.1).with_body(0.5, 0.8),
+            CRASH.sized(1.06).with_body(1.2, 0.55),
+            CHINA.with_body(0.55, 0.8),
+        ];
+        Kit::acoustic(rate, seed, KitKind::Storm, tones).beaten(seed, STAGE_KICK)
     }
 
     /// The tight kit with such a kick, damped, under a hard beater.
     pub fn tight_beaten(rate: f32, seed: u32) -> Kit {
-        Kit::tight(rate, seed).beaten(seed, TIGHT_KICK)
+        let tones = [
+            TIGHT_HAT.with_body(0.28, 0.22),
+            TIGHT_RIDE.with_body(0.5, 0.5),
+            TIGHT_CRASH.with_body(1.1, 0.4),
+            TIGHT_CHINA.with_body(0.5, 0.45),
+        ];
+        let mut kit = Kit::acoustic(rate, seed, KitKind::Tight, tones);
+        kit.toms.gain *= 1.25;
+        kit.beaten(seed, TIGHT_KICK)
     }
 
     fn beaten(mut self, seed: u32, tone: DrumTone) -> Kit {
