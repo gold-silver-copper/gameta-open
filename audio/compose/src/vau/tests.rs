@@ -2900,3 +2900,44 @@ fn whoever_a_section_names_is_heard_in_it() {
     }
     assert!(silent.is_empty(), "{}", silent.len());
 }
+
+#[test]
+fn nothing_is_written_where_there_is_no_time_for_it() {
+    let mut odd = 0;
+    for genre in ["breakcore", "thall", "black metal", "dungeon synth"] {
+        for n in 0..60 {
+            let page = super::page(genre, n).unwrap();
+            let keep = match page
+                .split("(meter ")
+                .nth(1)
+                .and_then(|m| m.split(')').next())
+            {
+                Some("3/4") => 3.0,
+                Some("7/8") => 3.5,
+                _ => continue,
+            };
+            odd += 1;
+            for t in read("page", &page)
+                .unwrap()
+                .iter()
+                .filter(|t| t.head() == Some("phrase"))
+            {
+                let tune = &t.list().unwrap()[2];
+                if tune.head() != Some("tune") {
+                    continue;
+                }
+                let mut at = 0.0f64;
+                for x in &tune.list().unwrap()[1..] {
+                    let len: f64 = match x.list() {
+                        Some(l) => l[1].to_string().parse().unwrap(),
+                        None => 1.0,
+                    };
+                    assert!(at % 4.0 < keep - 1e-9, "{genre} {n}: {tune}");
+                    at += len;
+                }
+                assert!((at % 4.0).abs() < 1e-9, "{genre} {n}: {at}");
+            }
+        }
+    }
+    assert!(odd > 20, "{odd}");
+}

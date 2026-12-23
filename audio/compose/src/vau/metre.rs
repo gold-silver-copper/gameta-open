@@ -1,0 +1,209 @@
+//! A page written in the metre it is played in.
+//!
+//! A bar of three, or of seven eighths, is a bar of four that ends early
+//! (`(meter 3/4)`). What a book writes for four would lose whatever falls
+//! where there is no time left: here it is made to fit first, so that every
+//! note on the page is one that is heard.
+
+use super::read::{Form, Node};
+use crate::pattern::time::Q;
+use std::rc::Rc;
+
+/// Beats of a whole bar, and its strokes.
+const BEATS: f64 = 4.0;
+const SLOTS: usize = 16;
+
+/// `page` (its song says its metre) with its tunes and strokes made to fit.
+pub fn fitted(page: Vec<Node>) -> Vec<Node> {
+    let keep = page.iter().find_map(|n| {
+        let song = n.list().filter(|_| n.head() == Some("song"))?;
+        let meter = song.iter().find(|l| l.head() == Some("meter"))?;
+        match meter.list()? {
+            [
+                _,
+                Node {
+                    form: Form::Num(q, _),
+                    ..
+                },
+            ] => Some(q.to_f64()),
+            _ => None,
+        }
+    });
+    match keep.filter(|k| *k > 0.0 && *k < 1.0) {
+        Some(keep) => page.iter().map(|n| fit(n, keep)).collect(),
+        None => page,
+    }
+}
+
+fn fit(n: &Node, keep: f64) -> Node {
+    let Some(l) = n.list() else {
+        return n.clone();
+    };
+    let list = |l: Vec<Node>| Node {
+        at: n.at.clone(),
+        form: Form::List(l.into()),
+    };
+    if let (Some("tune"), Some((head, notes))) = (n.head(), l.split_first()) {
+        let sung = tune(notes, BEATS * (1.0 - keep)).unwrap_or_else(|| notes.to_vec());
+        return list(std::iter::once(head.clone()).chain(sung).collect());
+    }
+    let struck = |x: &Node| match &x.form {
+        Form::Text(t) => Node {
+            at: x.at.clone(),
+            form: Form::Text(strokes(t, keep).into()),
+        },
+        _ => fit(x, keep),
+    };
+    list(l.iter().map(struck).collect())
+}
+
+/// A line of strokes, bars of sixteen: one that falls where there is no time
+/// left comes as much sooner, if nothing is there. (A line in a length of
+/// its own goes its own way.)
+fn strokes(line: &str, keep: f64) -> String {
+    let flat: Vec<char> = line.chars().filter(|c| *c != '|').collect();
+    let strikes = |c: &char| c.is_ascii_alphanumeric() || *c == '#';
+    let known = |c: &char| strikes(c) || matches!(c, '-' | '.' | ',' | '_');
+    if flat.is_empty() || !flat.len().is_multiple_of(SLOTS) || !flat.iter().all(known) {
+        return line.to_owned();
+    }
+    let left = (keep * SLOTS as f64).round() as usize;
+    let by = SLOTS - left;
+    // (Less than a beat is a limp, and all limp alike: feet stay with their
+    // riff. A whole one takes the backbeat with it.)
+    if by < SLOTS / 4 {
+        return line.to_owned();
+    }
+    let bars: Vec<String> = (flat.chunks(SLOTS))
+        .map(|bar| {
+            let mut bar = bar.to_vec();
+            for at in left..SLOTS {
+                let c = bar.get(at).copied().unwrap_or('-');
+                let to = at.checked_sub(by).and_then(|to| bar.get_mut(to));
+                if let Some(to) = to.filter(|to| strikes(&c) && !strikes(to)) {
+                    *to = c;
+                }
+                if let Some(x) = bar.get_mut(at) {
+                    *x = '-';
+                }
+            }
+            bar.into_iter().collect()
+        })
+        .collect();
+    bars.join("|")
+}
+
+/// A note: what it is, its beats, and how it is meant.
+type Sung = (Node, f64, Vec<Node>);
+
+/// A tune whose every bar is `cut` beats shorter; its last note is written
+/// on into what is not played. None if a note goes over a bar's end.
+fn tune(notes: &[Node], cut: f64) -> Option<Vec<Node>> {
+    let mut bars: Vec<Vec<Sung>> = Vec::new();
+    let mut at = 0.0;
+    for n in notes {
+        let (what, len, marks) = match n.list() {
+            None => (n.clone(), 1.0, Vec::new()),
+            Some([what]) => (what.clone(), 1.0, Vec::new()),
+            Some([what, second, marks @ ..]) => match &second.form {
+                Form::Num(q, _) => (what.clone(), q.to_f64(), marks.to_vec()),
+                _ => return None,
+            },
+            Some([]) => return None,
+        };
+        let bar = (at / BEATS + 1e-9) as usize;
+        if at + len > (bar + 1) as f64 * BEATS + 1e-9 {
+            return None;
+        }
+        bars.resize_with(bars.len().max(bar + 1), Vec::new);
+        bars.get_mut(bar)?.push((what, len, marks));
+        at += len;
+    }
+    let mut out = Vec::new();
+    for mut bar in bars {
+        shorten(&mut bar, cut);
+        if let Some(last) = bar.last_mut() {
+            last.1 += cut;
+        }
+        out.extend(bar.into_iter().map(written));
+    }
+    Some(out)
+}
+
+/// `bar`, `cut` beats shorter: the last note long enough gives them up; if
+/// none is, the last goes, and what it leaves over goes to the one before.
+fn shorten(bar: &mut Vec<Sung>, mut cut: f64) {
+    while cut > 1e-9 {
+        if let Some(long) = bar.iter_mut().rev().find(|n| n.1 >= cut + 0.5 - 1e-9) {
+            long.1 -= cut;
+            return;
+        }
+        let Some(gone) = bar.pop() else {
+            return;
+        };
+        cut -= gone.1;
+        if cut < 0.0
+            && let Some(last) = bar.last_mut()
+        {
+            last.1 -= cut;
+        }
+    }
+}
+
+fn written((what, len, marks): Sung) -> Node {
+    if (len - 1.0).abs() < 1e-9 && marks.is_empty() {
+        return what;
+    }
+    let at = what.at.clone();
+    // (To a sixteenth of a beat: everything written here is.)
+    let beats = Q::bars((len * 16.0).round() as i64)
+        .over(Q::bars(16))
+        .unwrap_or(Q::BAR);
+    let spelt: Rc<str> = beats.to_f64().to_string().into();
+    let len = Node {
+        at: at.clone(),
+        form: Form::Num(beats, spelt),
+    };
+    Node {
+        at,
+        form: Form::List([what, len].into_iter().chain(marks).collect()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vau::read::{page, read};
+
+    fn of(meter: &str, line: &str) -> String {
+        let text = format!("(phrase a {line})\n(song t (meter {meter}))");
+        let all = fitted(read("t", &text).unwrap());
+        page(&all[..1]).trim().to_owned()
+    }
+
+    #[test]
+    fn a_tune_fits_its_metre() {
+        let three = of("3/4", "(tune (1 2) (2 2) 1 2 3 4 (5 3 hard) 4 (6 4))");
+        assert_eq!(
+            three,
+            "(phrase a (tune (1 2) (2 2) 1 2 (3 2) (5 2 hard) (4 2) (6 4)))"
+        );
+        let seven = of("7/8", "(tune (1 2) (2 2) 1 2 3 4)");
+        assert_eq!(seven, "(phrase a (tune (1 2) (2 2) 1 2 3 4))");
+        // In four it is let be, and so is what goes over the bar.
+        let long = "(tune (1 6) (5 10))";
+        assert_eq!(of("3/4", long), format!("(phrase a {long})"));
+        let four = "(tune (1 2) (2 2))";
+        assert_eq!(of("1", four), format!("(phrase a {four})"));
+    }
+
+    #[test]
+    fn a_stroke_with_no_time_left_comes_sooner() {
+        let back = of("3/4", "(grid (snare \"----X-------X---\"))");
+        assert_eq!(back, "(phrase a (grid (snare \"----X---X-------\")))");
+        let seven = of("7/8", "(grid (kick \"X-----x-------x-\"))");
+        assert_eq!(seven, "(phrase a (grid (kick \"X-----x-------x-\")))");
+        let own = "(pulse \"X.xx..X\" way)";
+        assert_eq!(of("7/8", own), format!("(phrase a {own})"));
+    }
+}
