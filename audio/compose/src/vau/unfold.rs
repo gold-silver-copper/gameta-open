@@ -195,7 +195,7 @@ pub fn unfold(
     let mut before: Vec<bool> = Vec::new();
     let mut refrain: Vec<Option<usize>> = vec![None; voices.len()];
     let mut peaks = 0;
-    let mut owed = false;
+    let mut owed = vec![false; voices.len()];
     let mut last_role = "";
     // (Who has said the song's tune, and who the other one.)
     let mut told = [Vec::new(), Vec::new()];
@@ -222,7 +222,9 @@ pub fn unfold(
             let mut first: Vec<usize> = (0..voices.len()).collect();
             let from = |i: &usize| voices.get(*i).map_or(1.0, |v| v.from);
             first.sort_by(|a, b| from(a).total_cmp(&from(b)));
-            let who = first.get((shade * 3.0) as usize).copied();
+            let who = first
+                .get((shade * first.len().min(3) as f64) as usize)
+                .copied();
             for (i, x) in on.iter_mut().enumerate() {
                 *x = Some(i) == who;
             }
@@ -334,29 +336,39 @@ pub fn unfold(
             }
             // (The tune is heard as it is in the first of the peaks, and in
             // every other one after it at least.)
-            let plainly = peaks % 2 == 1 || own(k, 6) < 0.25 || owed;
+            let plainly = peaks % 2 == 1 || own(k, 6) < 0.25 || owed.get(i) == Some(&true);
             if role == "full" && is_tune(&v.name) && plainly {
                 way = 0;
-            }
-            // (But nobody says it the same way three times running.)
-            let running = row.get(i).copied().unwrap_or(0);
-            if is_tune(&v.name) && ways > 1 && running >= 2 && last_way == Some(way) {
-                let else_ = 1 + (place * (ways - 1) as f64) as usize % (ways - 1);
-                way = if way == 0 { else_ } else { 0 };
             }
             // (Who is left with the room to themselves, or nearly, does not
             // fall silent in it.)
             let few = plays.iter().filter(|p| **p).count() <= 2;
-            let rests = |w: usize| v.ways.get(w).is_some_and(|w| w.contains("(rest "));
-            if few && rests(way) {
-                way = (1..ways)
-                    .map(|d| (way + d) % ways)
-                    .find(|w| !rests(*w))
-                    .unwrap_or(way);
+            let rests = |w: &usize| v.ways.get(*w).is_some_and(|w| w.contains("(rest "));
+            let mut can: Vec<usize> = (0..ways).filter(|w| !few || !rests(w)).collect();
+            if can.is_empty() {
+                can = (0..ways).collect();
+            }
+            let one = |of: &[usize]| of.get((place * of.len() as f64) as usize).copied();
+            if !can.contains(&way) {
+                way = one(&can).unwrap_or(way);
+            }
+            // (And nobody says a tune the same way three times running,
+            // whoever has played between.)
+            let running = row.get(i).copied().unwrap_or(0);
+            if is_tune(&v.name) && running >= 2 && last_way == Some(way) {
+                let others: Vec<usize> = can.iter().copied().filter(|w| *w != way).collect();
+                way = if way != 0 && can.contains(&0) {
+                    0
+                } else {
+                    one(&others).unwrap_or(way)
+                };
             }
             // (What a peak was to hear and did not, the next one does.)
-            if role == "full" && is_tune(&v.name) {
-                owed = way != 0 && (plainly || owed);
+            if role == "full"
+                && is_tune(&v.name)
+                && let Some(o) = owed.get_mut(i)
+            {
+                *o = way != 0 && plainly;
             }
             if let Some(r) = row.get_mut(i) {
                 *r = if last_way == Some(way) { *r + 1 } else { 1 };
@@ -388,7 +400,10 @@ pub fn unfold(
             };
             // One of the newcomers waits for half of the section.
             let late = (*n >= 8 && k > 0 && turned.get(i) == Some(&(k + 1)))
-                && golden((k * 7 + i * 3) as f64 + turn) < 0.4;
+                && golden((k * 7 + i * 3) as f64 + turn) < 0.4
+                // (Nor where all that is left of it is its silence.)
+                && !way.contains("(rest ")
+                && v.name != "wind";
             lines.push(if late {
                 let half = n / 2 + 1;
                 together(&v.name, |name| format!("(enters {half} ({name} {way}))"))
