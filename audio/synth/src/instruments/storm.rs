@@ -576,6 +576,40 @@ struct Queued {
 
 const QUEUE: usize = 32;
 
+/// The stage kit's beaten kick: big, a pillow against it. As a 22 inch
+/// metal kick is heard inside and out (the CrocellKit's, CC BY 4.0,
+/// measured, not sampled): one low note that hardly falls, nothing much
+/// over 150 Hz, the lows ringing a quarter of a second; and a beater some
+/// 12 dB over the bare drum's, as a mix has it.
+const STAGE_KICK: DrumTone = DrumTone {
+    hz: 48.0,
+    ring: 0.6,
+    damp: 1.3,
+    dull: 1.6,
+    drop: 0.5,
+    stick: 0.5,
+    beater: 0.3,
+    ..DrumTone::KICK
+};
+
+/// The tight kit's: well damped, a hard beater up front.
+const TIGHT_KICK: DrumTone = DrumTone {
+    hz: 58.0,
+    ring: 0.34,
+    damp: 1.0,
+    dull: 1.3,
+    drop: 0.7,
+    contact: 0.0012,
+    stick: 0.6,
+    knock: 4200.0,
+    beater: 0.55,
+    ..DrumTone::KICK
+};
+
+/// How loud a beaten kick is in the kit: as much energy in a stroke as the
+/// swept kick it stands in for.
+const BEATEN: f32 = 4.9;
+
 /// The stage kit's snare: warm 185 Hz shell body and full wires.
 const STORM_SNARE: DrumTone = DrumTone {
     hz: 185.0,
@@ -1025,6 +1059,9 @@ pub struct Kit {
     pub level: f32,
     /// The kick's tuning (1 is the kit's own note).
     pub kick_pitch: f32,
+    /// The head its kick is, struck by a beater ([`Kit::beaten`]); none,
+    /// the kit's own kick.
+    beaten: Option<DrumTone>,
     kind: KitKind,
     rate: f32,
     /// Each group's tuning (a ratio) and level, as a song sets them.
@@ -1171,6 +1208,26 @@ impl Kit {
         kit
     }
 
+    /// The stage kit with a kick that is a drum ([`DrumTone::KICK`]): two
+    /// heads, the air between them and a beater, no swept tone.
+    pub fn stage_beaten(rate: f32, seed: u32) -> Kit {
+        Kit::new(rate, seed).beaten(seed, STAGE_KICK)
+    }
+
+    /// The tight kit with such a kick, damped, under a hard beater.
+    pub fn tight_beaten(rate: f32, seed: u32) -> Kit {
+        Kit::tight(rate, seed).beaten(seed, TIGHT_KICK)
+    }
+
+    fn beaten(mut self, seed: u32, tone: DrumTone) -> Kit {
+        let rate = self.rate;
+        self.kicks = Pieces::new(rate, BEATEN, KICKS, |i| {
+            Piece::Close(Box::new(Drum::new(rate, seed ^ (i as u32 * 7919 + 1), tone)))
+        });
+        self.beaten = Some(tone);
+        self
+    }
+
     fn acoustic(
         rate: f32,
         seed: u32,
@@ -1233,6 +1290,7 @@ impl Kit {
             queue: [None; QUEUE],
             level: 0.8,
             kick_pitch: 1.0,
+            beaten: None,
             kind,
             rate,
             trims: Trims::NONE,
@@ -1419,7 +1477,15 @@ impl Kit {
                 if acoustic {
                     self.kicks.choke();
                 }
-                self.kicks.hit(vel, tune, 1.0);
+                if let Some(tone) = self.beaten {
+                    let Some(k) = self.kicks.next() else { return };
+                    if let Piece::Close(d) = k {
+                        d.set(tone.tuned(tune));
+                    }
+                    k.hit(vel, tune, 1.0);
+                } else {
+                    self.kicks.hit(vel, tune, 1.0);
+                }
             }
             Hit::Tom(f) => {
                 let hz = (f * pitch).clamp(20.0, 2000.0);
@@ -1642,6 +1708,7 @@ impl Kit {
             queue: self.queue,
             level: self.level,
             kick_pitch: self.kick_pitch,
+            beaten: self.beaten,
             kind: self.kind,
             rate: self.rate,
             trims: self.trims,

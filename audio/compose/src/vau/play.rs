@@ -397,7 +397,11 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         return Some((I::Brass(*b), Kind::Lead));
     }
     if let Some(k) = kit::PRESETS.iter().find(|k| is(k.name)) {
-        return Some((I::Kit(*k), Kind::Drums));
+        let k = kit::KitPreset {
+            sound: k.sound.beaten(),
+            ..*k
+        };
+        return Some((I::Kit(k), Kind::Drums));
     }
     if let Some(g) = gabber::PRESETS.iter().find(|g| is(g.name)) {
         return Some((I::Gabber(*g), Kind::Bass));
