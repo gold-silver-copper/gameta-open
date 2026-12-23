@@ -2199,3 +2199,61 @@ fn refingering_and_finger_attacks_need_no_audio_thread_memory() {
     });
     assert_eq!(before, assert_no_alloc::violation_count());
 }
+
+/// A pick laid on a ringing string takes from each partial by how far it
+/// moves there: at the middle the odd ones go and the even, which stand
+/// still there, stay. Held quite still there instead, the string is two
+/// halves, each ringing an octave up, and neither loses anything.
+#[test]
+fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
+    for grip in [0.3, 0.6] {
+        let part = |brushed: bool, n: f32| {
+            let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
+            string.release(0.5, 0.21, 0.8);
+            for _ in 0..4_800 {
+                string.run(0.0);
+                if brushed {
+                    string.brush(0.5, grip);
+                }
+            }
+            let x: Vec<f32> = (0..9_600).map(|_| string.run(0.0)).collect();
+            let turn = std::f32::consts::TAU * 100.0 * n / RATE;
+            let (c, s) = x.iter().enumerate().fold((0.0, 0.0), |(c, s), (i, y)| {
+                let at = turn * i as f32;
+                (c + y * at.cos(), s + y * at.sin())
+            });
+            (c * c + s * s).sqrt()
+        };
+        for n in [2.0, 4.0] {
+            let (with, without) = (part(true, n), part(false, n));
+            assert!(
+                (0.8..1.05).contains(&(with / without)),
+                "grip {grip}, partial {n}: {with} of {without}"
+            );
+        }
+        for n in [1.0, 3.0] {
+            let (with, without) = (part(true, n), part(false, n));
+            assert!(
+                with < 0.1 * without,
+                "grip {grip}, partial {n}: {with} of {without}"
+            );
+        }
+    }
+    let mut string = KsString::new(RATE, 40.0, 100.0, 6.0, 1.0, 3);
+    string.release(0.5, 0.21, 0.8);
+    let mut heard = |n: usize| -> Vec<f32> {
+        let one = |_| {
+            let y = string.run(0.0);
+            string.brush(0.5, 1.0);
+            y
+        };
+        (0..n).map(one).collect()
+    };
+    heard(4_800);
+    let x = heard(9_600);
+    let half = (RATE / 200.0) as usize;
+    let apart: Vec<f32> = x.iter().zip(&x[half..]).map(|(a, b)| a - b).collect();
+    assert!(rms(&x) > 0.05, "it rings: {}", rms(&x));
+    let off = rms(&apart) / rms(&x);
+    assert!(off < 0.35, "an octave up: {off}");
+}
