@@ -224,10 +224,15 @@ fn thread_cpu() -> u64 {
         .wrapping_add(t.tv_nsec as u64)
 }
 
+/// Who hears what the producer rendered, frame by frame, before the ring:
+/// a meter, written with atomics only (no lock, no allocation).
+pub type Ear = fn(&[[f32; 2]]);
+
 /// The producer's own state: the engine, its partial quantum and fade.
 pub struct Deck {
     render: Render,
     stats: Arc<Stats>,
+    ear: Ear,
     rate: f64,
     /// The gain now, moving to its target a sample at a time: all the way in
     /// at most [`FADE_SECS`], whatever the step.
@@ -240,11 +245,12 @@ pub struct Deck {
 }
 
 impl Deck {
-    pub fn new(engine: Engine, stats: Arc<Stats>, rate: u32) -> Deck {
+    pub fn new(engine: Engine, stats: Arc<Stats>, rate: u32, ear: Ear) -> Deck {
         let fade = (FADE_SECS * f64::from(rate)).max(1.0);
         Deck {
             render: Render::new(engine),
             stats,
+            ear,
             rate: f64::from(rate.max(1)),
             level: 0.0,
             step: (1.0 / fade) as f32,
@@ -296,7 +302,7 @@ impl Deck {
                 };
             }
         }
-        crate::scope::MASTER.hear(out.as_chunks::<2>().0.iter().copied());
+        (self.ear)(out.as_chunks::<2>().0);
         s.frames.store(start + frames as u64, Ordering::Release);
         let took = began.elapsed().as_nanos() as f64;
         let cpu = thread_cpu().saturating_sub(cpu0);

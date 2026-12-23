@@ -2,6 +2,7 @@
 
 pub mod pattern;
 pub mod door;
+pub mod vau;
 
 #[cfg(test)]
 #[global_allocator]

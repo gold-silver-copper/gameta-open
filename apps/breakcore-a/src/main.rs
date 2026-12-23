@@ -5,21 +5,20 @@
 //! renders the screen without a sound device; `--view` selects its layout.
 //! `--score PATH` and `--export PATH [--seconds S]` write offline artifacts.
 
-mod conductor;
 mod genre;
 mod live;
-mod route;
 mod scope;
-mod sound;
 mod text;
 mod view;
 
+#[cfg(test)]
+mod route_laws;
 #[cfg(test)]
 mod tests;
 
 use genre::{Genre, Selection, Tune};
 use live::{App, Radio};
-use sound::Device;
+use radio::sound::Device;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tui::crossterm::event::Event;

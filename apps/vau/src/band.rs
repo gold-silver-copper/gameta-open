@@ -1,0 +1,109 @@
+//! The stations: a genre with a book of songs, or any of them; a song is a
+//! genre and a number, written as [`Page`] and the engine's song.
+
+use crate::page::Page;
+use compose::vau::GENRES;
+use std::time::Instant;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Selection {
+    Any,
+    Genre(&'static str),
+}
+
+/// Song `number` of `genre`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tune {
+    pub genre: &'static str,
+    pub number: u64,
+}
+
+impl Selection {
+    pub fn all() -> impl Iterator<Item = Self> {
+        std::iter::once(Self::Any).chain(GENRES.iter().map(|g| Self::Genre(g)))
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::Genre(g) => g,
+        }
+    }
+
+    /// The station called `name` (a dash for a space will do).
+    pub fn named(name: &str) -> Option<Self> {
+        let name = name.replace('-', " ");
+        Self::all().find(|s| s.name().eq_ignore_ascii_case(&name))
+    }
+
+    /// The station after this one, round again to any.
+    pub fn next(self) -> Self {
+        Self::all()
+            .skip_while(|s| *s != self)
+            .nth(1)
+            .unwrap_or(Self::Any)
+    }
+
+    pub fn tune(self, number: u64) -> Tune {
+        let genre = match self {
+            Self::Genre(g) => g,
+            Self::Any => {
+                // (A mixed choice for each number, whatever was played before.)
+                let mut k = number.wrapping_add(0x9e37_79b9_7f4a_7c15);
+                k = (k ^ (k >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                k = (k ^ (k >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                let at = ((k ^ (k >> 31)) % GENRES.len() as u64) as usize;
+                GENRES.get(at).copied().unwrap_or("breakcore")
+            }
+        };
+        Tune { genre, number }
+    }
+}
+
+impl radio::Band for Selection {
+    type Tune = Tune;
+    type Kind = Tune;
+
+    fn tune(self, number: u64) -> Tune {
+        Selection::tune(self, number)
+    }
+
+    fn seed(tune: Tune) -> u64 {
+        tune.number
+    }
+
+    fn kind(self, tune: Tune) -> Tune {
+        tune
+    }
+
+    fn said(tune: Tune) -> String {
+        format!("{} {}", tune.genre, tune.number)
+    }
+}
+
+impl Tune {
+    /// The song: its piece, lowered for the engine, and its page laid out;
+    /// and how long each took (ms).
+    pub fn write(
+        self,
+        tapes: &mut compose::pattern::lower::Tapes,
+    ) -> Result<radio::Written<Page>, String> {
+        let mut clock = Instant::now();
+        let mut took = || {
+            let ms = clock.elapsed().as_millis() as u64;
+            clock = Instant::now();
+            ms
+        };
+        let piece = compose::vau::piece(self.genre, self.number)?;
+        let wrote = took();
+        let (song, _) = compose::pattern::lower::lower_seen(&piece.score, None, tapes)
+            .map_err(|e| format!("{} {}: {e}", self.genre, self.number))?;
+        let lowered = took();
+        let page = Page::of(self, &piece);
+        Ok(radio::Written {
+            song,
+            sheet: page,
+            took: [wrote, lowered, took()],
+        })
+    }
+}

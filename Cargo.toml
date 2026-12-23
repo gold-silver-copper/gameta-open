@@ -9,6 +9,8 @@ members = [
     "engine/*",
     "apps/string-songs",
     "apps/breakcore-a",
+    "apps/radio",
+    "apps/vau",
     "apps/desk",
     "apps/night-radio",
     "apps/skyfeeds",
@@ -52,6 +54,7 @@ gunfight-sound = { path = "games/gunfight/crates/sound" }
 dsp = { path = "audio/dsp" }
 synth = { path = "audio/synth" }
 compose = { path = "audio/compose" }
+radio = { path = "apps/radio" }
 
 # Physics, shapes, and procedural worlds
 voxphys = { path = "physics/voxphys/voxphys" }

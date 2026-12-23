@@ -1,10 +1,10 @@
 //! Playback, song identity and visual layout laws.
 
 use crate::genre::{Genre, Selection, Tune};
-use crate::sound::{Deck, Stats, split};
 use crate::view::tracker::Shows;
 use crate::view::{Act, Ask, Layout, View};
 use compose::pattern::lower::Tapes;
+use radio::sound::{Deck, Stats, split};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use synth::song::{EngineFrame, SongFrame};
@@ -65,9 +65,11 @@ fn asked_for(line: &str) -> Tune {
 #[test]
 fn the_audio_paths_allocate_nothing_and_stay_in_range() {
     let rate = compose::pattern::lower::RATE;
-    let (mut host, engine) = synth::mixer::Host::new(&crate::sound::engine_config(rate)).unwrap();
+    let (mut host, engine) = synth::mixer::Host::new(&radio::sound::engine_config(rate)).unwrap();
     let stats = Stats::new(0.8);
-    let deck = Deck::new(engine, stats.clone(), rate);
+    let deck = Deck::new(engine, stats.clone(), rate, |f| {
+        crate::scope::MASTER.hear(f.iter().copied())
+    });
     let (mut feeder, mut tap) = split(deck, stats.clone(), rate, Arc::new(AtomicBool::new(true)));
     let tune = Selection::Genre(Genre::Thall).tune(3);
     let first = tune.write(true, &mut Tapes::default()).unwrap();

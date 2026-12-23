@@ -1,0 +1,131 @@
+; n1: The Refractory Hand — adaptive excitable trap performance.
+; Every hi-hat line is a flat pulse with no written rolls, accents or rests;
+; `pocket` and `hand` carve the ratchets, open-hat lifts, refractory breaths,
+; head-tuning cascades and push/pull microtiming from three coupled variables.
+
+(phrase way
+  (chords (1 2) (6 2) (4 2) (5 2)))
+
+(phrase hook
+  (tune
+    (5 1.5) (6 0.5) (5 2)
+    (3 1.5) (2 0.5) (1 2)
+    (6 1.5) (7 0.5) (8 2)
+    (5 1) (4 1) (3 2)
+    (1 1) (2 1) (3 1) (5 1)
+    (8 3 hard) (7 1)
+    (5 1.5) (6 0.5) (5 2)
+    (1 4)))
+
+(phrase falls-a
+  (grid (kick "x--------x--------x--------x--------x--------x--------x---------")))
+
+(phrase falls-b
+  (grid (kick "X---------x-----|--x-----x-------|X---------x---x-|....x-----x-x---")))
+
+(phrase bass-a
+  (bend -12
+    (pulse "x--------x--------x--------x--------x--------x--------x---------"
+      (roots (low (low (low way)))))))
+
+(phrase bass-b
+  (bend 7
+    (pulse "X---------x-----|--x-----x-------|X---------x---x-|....x-----x-x---"
+      (roots (low (low (low way)))))))
+
+(phrase flat-hats
+  (grid (hats "xxxxxxxxxxxxxxxx")))
+
+(phrase sparse-hats
+  (grid (hats "x-x-x-x-x-x-x-x-")))
+
+(phrase groove
+  (grid
+    (kick "x----x----x---x-|x----x---x----x-")
+    (snare "--------X-------|--------X-----x-")
+    (ghost "---,-,--,-,--,--|--,-,--,-,-,--,-")
+    (hats "x-x-x-x-x-x-x-x-")))
+
+(song refractory-hand
+  (bpm 138)
+  (key f minor)
+  (seed 4109)
+  (hall 2.8 1.2)
+  (press 3 0.35)
+  (world (varied 0.5) (loose 0.25) (moving 0.35))
+  (players
+    (low808 long-808 (level 5))
+    (kick tr808 (level 8) (skins -2 0 0 0) (room -24))
+    (clap tr808 (level 6) (skins 0 1 0 0) (room -20))
+    (hats tr808 (level 8) (skins 0 0 0 1) (pan 0.14) (room -24))
+    (tape tight-kit (level 4) (skins -1 2 -2 0) (mics -14 0.6 10000 0.4) (room -20) (tape 120 0.35))
+    (lead cello (level 3) (room -10) (echo -16))
+    (other horn (level 0) (pan 0.28) (room -9))
+    (held viola (level -1) (room -7))
+    (keys grand (level 1) (pan -0.26) (room -9)))
+  ; Bars 1..8: low heat — flat 16th hats enter at bar 5 in sparse ghost regime.
+  (section 8 open 0.30
+    (held (loop (low way)))
+    (keys (hand 1.05 1 (loop (arp 1/2 way))))
+    (at 5 (hats (pocket 1.05 1 (loop falls-a) (loop flat-hats))))
+    (breath 1))
+  ; Bars 9..16: rising heat — 808, kick cue and hook enter; excitability builds.
+  (section 8 rise 0.58
+    (low808 (loop bass-a))
+    (kick (loop falls-a))
+    (clap (pocket 1.05 1 (loop falls-a) (loop (grid (clap "--------X-------") (snare "--------o-------")))))
+    (hats (pocket 1.05 1 (loop falls-a) (loop flat-hats)))
+    (lead (loop hook))
+    (held (moving 0.5 (loop (low way))))
+    (breath 2))
+  ; Bars 17..28: full drop 1 — flat 16ths driven by Euclidean 7/64 kick cue.
+  (section 12 full 0.88
+    (low808 (loop bass-a))
+    (kick (loop falls-a))
+    (clap (pocket 1.08 0.95 (loop falls-a) (loop (grid (clap "--------X-------") (snare "--------o-------")))))
+    (hats (pocket 1.08 0.95 (loop falls-a) (loop flat-hats)))
+    (lead (loop hook))
+    (other (loop (canon 1/2 12 (take 4 hook))))
+    (keys (pocket 1.05 1 (loop falls-a) (loop (arp 1/2 way))))
+    (at 9.75 (silence 1)))
+  ; Bars 29..36: quiet — autonomous 8th-note hand pocket with mirrored lead.
+  (section 8 quiet 0.38
+    (low808 (loop (half-time bass-a)))
+    (hats (hand 0.95 1.15 (loop sparse-hats)))
+    (lead (answered (take 4 hook)))
+    (held (loop (low way)))
+    (keys (hand 0.95 1.15 (loop (arp 1/2 way))))
+    (breath 1))
+  ; Bars 37..44: rise 2 — new asymmetric kick cue shifts where ratchets erupt.
+  (section 8 rise 0.64
+    (low808 (loop bass-b))
+    (kick (loop falls-b))
+    (clap (pocket 1.12 0.9 (loop falls-b) (loop (grid (snare "--------X-------|--------X-----x-")))))
+    (hats (pocket 1.12 0.9 (loop falls-b) (loop flat-hats)))
+    (other (loop (high (half-time (take 4 hook)))))
+    (held (moving 0.7 (loop (low way))))
+    (breath 2))
+  ; Bars 45..56: full drop 2 — high-gain agile temperament + chopped break.
+  (section 12 full 0.92
+    (low808 (loop bass-b))
+    (kick (loop falls-b))
+    (clap (pocket 1.16 0.85 (loop falls-b) (loop (grid (clap "--------X-------") (snare "--------o-------")))))
+    (hats (pocket 1.16 0.85 (loop falls-b) (loop flat-hats)))
+    (at 5 (tape (loop (ring 3 groove))))
+    (lead (loop hook))
+    (other (loop (mirror (high hook))))
+    (keys (pocket 1.12 0.9 (loop falls-b) (loop (arp 1/2 way))))
+    (at 7.75 (silence 1)))
+  ; Bars 57..64: quiet — low heat collapses back to whispered ghosts and breaths.
+  (section 8 quiet 0.26
+    (low808 (loop (roots (low (low (low way))))))
+    (hats (pocket 0.88 1.25 (loop falls-a) (loop flat-hats)))
+    (lead (far (loop (high (half-time (take 4 hook))))))
+    (held (loop (low way)))
+    (breath 1))
+  ; Bars 65..72: close — fading autonomous hand and resolving bass.
+  (section 8 close 0.28
+    (low808 (take 4 (roots (low (low (low way))))))
+    (hats (leave 4 (hand 0.88 1.25 (loop sparse-hats))))
+    (held (leave 4 (loop (low way))))
+    (keys (leave 4 (hand 0.9 1.2 (loop (arp 1/2 way)))))))

@@ -1,0 +1,34 @@
+; Dungeon synth. A walking tune, long-short-long, and everyone who joins
+; the road takes it at a pace of their own.
+(phrase way (chords (1 2) (7 2) (4 2) (1 1) (5 1)))
+(phrase theme
+  (tune (1 1.5) (2 0.5) (3 2) (5 3) 3 (2 1.5) (4 0.5) (7 2) (4 4)
+        (6 1.5) (5 0.5) (4 2) (8 3) 6 (5 2) (3 2) (2 4)))
+(phrase far-way (chords (3 2) (7 2) (6 2) (5 2)))
+(phrase far-theme
+  (tune (5 2) (3 2) (7 4) (4 2) (2 2) (7 4) 6 5 (3 2) (1 4) (2 2) (5 2) (- 4)))
+(phrase march (grid (timpani "X-----------x---|X-------x---x---") (snare "----------------|--------o-o-o---")))
+(song the-toll-road
+  (bpm 84) (key g dorian) (seed 67) (hall 4.5 1.6) (press 4 0.08)
+  (world (varied 0.6) (loose 0.6) (moving 0.4))
+  (players
+    (organ pipes (level -1) (room -6))
+    (bass double-bass (level 2) (room -12))
+    (lead viola (level 5) (room -6))
+    (second horn (level 0) (pan -0.25) (room -8))
+    (harp harpsichord (level -3) (pan 0.3) (room -9))
+    (monks monks (level -4) (room -5))
+    (bell bell (level 0) (room -4))
+    (drum kit (level 5) (room -6)))
+  (section 4 open 0.2 (over way) (bell (tune (1 8) (5 8))) (monks (hold 1)))
+  (section 8 quiet 0.4 (over way) (harp (arp 1 way)) (lead theme))
+  (section 8 full 0.75 (over way)
+    (organ way) (bass (roots (low (low way)))) (drum (loop march)) (lead theme) (second (half-time (low theme))))
+  (section 8 quiet 0.45 (over far-way)
+    (second far-theme) (harp (arp 1/2 far-way)) (monks (low far-way)))
+  (section 8 full 0.85 (over far-way)
+    (organ far-way) (bass (bottom (low (low far-way)))) (drum (loop march)) (lead (high far-theme)) (breath 2))
+  (section 8 full 1 (over way)
+    (organ way) (bass (bottom (low (low way)))) (drum (loop march)) (lead (canon 2 -5 theme))
+    (second (half-time (low theme))) (monks (low way)) (bell (tune (1 16) (5 16))))
+  (section 6 close 0.2 (over way) (harp (leave 3 (arp 1 (take 2 way)))) (lead (far (take 6 (half-time theme)))) (last 1 (bell (tune (1 4))))))
