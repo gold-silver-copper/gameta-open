@@ -1263,95 +1263,30 @@ fn the_chip_kit_keeps_the_laws() {
     rows_laws([(crate::instruments::node::ChipDrums::new(), "chip kit".to_string())]);
 }
 
-/// A custom kit: every piece plays on its source when placed in a song; it
-/// is refused in words where it cannot be played; two made of one
-/// definition are two values (trimming one leaves the other); and dropping
-/// one frees what it holds (nothing of it is kept anywhere else).
+/// Each source sounds on its own; trimming the snare or cowbell lowers it.
 #[test]
-fn a_custom_kit_plays_its_pieces_owns_itself_and_frees_on_drop() {
-    use crate::instruments::node::custom::{CustomKit, Source};
-    use crate::instruments::node::{ChipDrums, Kit, Machine, ModelKit, kit, machine};
-    let machine = Source::Machine(Machine::new(machine::MACHINE));
-    let deep = Source::Model(Box::new(
-        ModelKit::named("deep kit").unwrap_or_else(|| panic!("deep kit")),
-    ));
-    let pieces = [
-        ("kick", deep.clone(), "kick"),
-        ("snare", Source::Kit(Kit::new(kit::TIGHT)), "snare"),
-        ("hat", Source::Chip(ChipDrums::new()), "hat"),
-        ("cowbell", machine.clone(), "cowbell"),
-        ("boom", machine.clone(), "kick"),
-    ];
-    let made = CustomKit::new("five kits", &pieces);
-    let Ok(mut mine) = made else {
-        panic!("{made:?}")
-    };
-    assert_eq!(mine.sources().len(), 4);
-    let twin = mine.clone();
-    assert_eq!(mine, twin);
-    assert!(mine.trim("snare", -6.0, 2.0).is_ok());
-    assert_ne!(mine, twin, "a trim moved the other kit");
-    assert_eq!(
-        twin.pieces().get(1).map(|p| (p.level, p.tune)),
-        Some((0.0, 0.0))
-    );
-
-    // Each piece, alone, sounds; its level moves it.
-    let strike = |kit: &CustomKit, piece: usize| {
-        let mut s = SongBuilder::new(map());
-        let Ok(placed) = kit.place(&mut s, NodeId(10)) else {
-            panic!("placed")
-        };
-        assert!(placed.strike(&mut s, piece, (NoteId(1), at(0), at(12_000)), 0.9));
-        placed.output(&mut s);
-        let song = s.build().unwrap_or_else(|e| panic!("{e:?}"));
-        play(&song, SECOND / 2)
-    };
-    for (k, p) in mine.pieces().iter().enumerate() {
-        let out = strike(&mine, k);
-        assert!(out.iter().all(|v| v.is_finite()), "{}", p.name);
-        assert!(peak(&out) > 1e-4, "{} sounds", p.name);
+fn individual_kit_pieces_sound_and_take_their_trims() {
+    fn strike<K: Kind + Clone>(kit: K, hit: K::Hit) -> f32 {
+        let song = solo(kit, |s, n| s.note(n, note(1, 0, 12_000, hit).velocity(0.9)));
+        let out = play(&song, SECOND / 2);
+        assert!(out.iter().all(|v| v.is_finite()));
+        assert!(peak(&out) > 1e-4);
+        rms(&out)
     }
-    // (A storm kit's piece takes its level as how hard it is struck; the
-    // others as their note's GAIN.)
-    assert!(mine.trim("cowbell", -12.0, 0.0).is_ok());
-    for (k, what) in [(1, "snare"), (3, "cowbell")] {
-        let trimmed = rms(&strike(&mine, k));
-        let plain = rms(&strike(&twin, k));
-        assert!(
-            trimmed < 0.9 * plain,
-            "{what}'s level: {trimmed} against {plain}"
-        );
-    }
+    let deep = ModelKit::named("deep kit").unwrap();
+    strike(deep, deep.piece("kick").unwrap());
+    let chip = ChipDrums::new();
+    strike(chip, super::heard::hit_named(&chip, "hat").unwrap());
+    let machine = Machine::new(machine::MACHINE);
+    strike(machine, super::heard::hit_named(&machine, "kick").unwrap());
+    let bell = super::heard::hit_named(&machine, "cowbell").unwrap();
+    let quieter = machine.trim("cowbell", -12.0, 0.0).unwrap();
+    assert!(strike(quieter, bell) < 0.9 * strike(machine, bell));
 
-    // Refused in words.
-    let refused = |name: &str, pieces: &[(&str, Source, &str)]| match CustomKit::new(name, pieces) {
-        Ok(_) => String::new(),
-        Err(why) => why,
-    };
-    let kick = ("kick", machine.clone(), "kick");
-    assert!(refused("  ", std::slice::from_ref(&kick)).contains("name"));
-    assert!(refused("empty", &[]).contains("0 pieces"));
-    assert!(refused("twice", &[kick.clone(), kick.clone()]).contains("two pieces called \"kick\""));
-    let missing = refused("missing", &[("bell", deep.clone(), "cowbell")]);
-    assert!(
-        missing.contains("deep kit") && missing.contains("cowbell"),
-        "{missing}"
-    );
-    let many: Vec<_> = (0..=crate::instruments::node::custom::PIECES)
-        .map(|k| (["a", "b"][k % 2], machine.clone(), "kick"))
-        .collect();
-    assert!(refused("many", &many).contains("65 pieces"));
-    assert!(mine.trim("nothing", 0.0, 0.0).is_err());
-    assert!(mine.trim("kick", 40.0, 0.0).is_err());
-
-    // Dropped, it frees what it holds: nothing of it was kept elsewhere.
-    let before = assert_no_alloc::violation_count();
-    assert_no_alloc::assert_no_alloc(|| drop(mine));
-    assert!(
-        assert_no_alloc::violation_count() > before,
-        "a dropped kit freed nothing"
-    );
+    let tight = Kit::new(kit::TIGHT);
+    let snare = Stroke::of(Drum::Snare);
+    let quieter = tight.trim("snare", -6.0, 2.0).unwrap();
+    assert!(strike(quieter, snare) < 0.9 * strike(tight, snare));
 }
 
 /// A hit a row cannot play is refused when the song is built: a pitch

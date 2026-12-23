@@ -8,7 +8,9 @@
 //! chop/stutter/reverse/stop/gate activity responds purely to [`Plan`]
 //! section [`Role`](crate::pattern::score::Role) and `energy`.
 
-use super::{Band, ListedPlayer, PadPlayer, Plan, Player, Reason, Report, WobblePlayer, plain_desk};
+use super::{
+    Band, ListedPlayer, PadPlayer, Plan, Player, Reason, Report, WobblePlayer, plain_desk,
+};
 use crate::pattern::form::Placed;
 use crate::pattern::line::Line;
 use crate::pattern::score::{
@@ -311,7 +313,11 @@ impl Player for TapePlayer {
                             } else {
                                 1
                             };
-                            let n = if len == 2 { 4 } else { 2 + (next_u64(&mut rng) % 2) as u16 };
+                            let n = if len == 2 {
+                                4
+                            } else {
+                                2 + (next_u64(&mut rng) % 2) as u16
+                            };
                             let ratio = (next_unit(&mut rng) < 0.6).then_some(0.80);
                             let fall = if next_unit(&mut rng) < 0.5 { -1.5 } else { 0.0 };
                             plays.push(Play {
@@ -413,6 +419,7 @@ pub fn breakcore_chopped(seed: u64) -> Band {
                 role: Role::Chords,
                 name: "growl",
                 preset: wobble::GROWL,
+                vowel: None,
             },
             strip(-6.0, None),
         )
@@ -455,7 +462,6 @@ pub fn breakcore_chopped(seed: u64) -> Band {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pattern::draw::Takes;
     use crate::pattern::measure::render;
     use crate::pattern::tower::Arrangement;
     use std::time::Instant;
@@ -481,7 +487,7 @@ mod tests {
         let tape = score
             .parts()
             .iter()
-            .find_map(|(_, _, p)| match p {
+            .find_map(|(_, p)| match p {
                 Part::Tape { tape, .. } => Some(tape.as_ref()),
                 _ => None,
             })
@@ -553,22 +559,10 @@ mod tests {
 
     #[test]
     fn breakcore_thall_and_breakcore_trap_chop_and_render() {
-        let thall_arr = crate::pattern::thall::thall(&Takes::of(1), &Default::default())
-            .unwrap()
-            .lift()
-            .unwrap();
+        let thall_arr = crate::pattern::tests::audit::thall_page(1);
         verify_breakcore_cross("breakcore thall", &thall_arr, 11);
 
-        let trap_arr = crate::pattern::trap::trap(
-            &Takes::of(1),
-            &crate::pattern::trap::TrapSettings {
-                length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
-                ..Default::default()
-            },
-        )
-            .unwrap()
-            .lift()
-            .unwrap();
+        let trap_arr = crate::pattern::tests::audit::trap_page(1);
         verify_breakcore_cross("breakcore trap", &trap_arr, 23);
     }
 }

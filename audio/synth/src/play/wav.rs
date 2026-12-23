@@ -24,31 +24,6 @@ pub fn write(path: &Path, samples: &[f32]) -> io::Result<()> {
     w.finish()
 }
 
-/// Saves interleaved stereo 32-bit float samples at [`SR`] without
-/// clipping to -1..1.
-pub fn write_f32(path: &Path, samples: &[f32]) -> io::Result<()> {
-    let total = samples.len() as u64;
-    if total > MAX_SAMPLES / 2 {
-        return Err(io::Error::other("too many samples for a float WAV file"));
-    }
-    whole(total)?;
-    let data = u32::try_from(total * 4).map_err(|_| io::Error::other("WAV too large"))?;
-    let rate = SR as u32;
-    let mut file = BufWriter::new(File::create(path)?);
-    file.write_all(b"RIFF")?;
-    file.write_all(&(36 + data).to_le_bytes())?;
-    file.write_all(b"WAVEfmt ")?;
-    for field in [16u32, 0x0002_0003, rate, rate * 8, 0x0020_0008] {
-        file.write_all(&field.to_le_bytes())?;
-    }
-    file.write_all(b"data")?;
-    file.write_all(&data.to_le_bytes())?;
-    for &s in samples {
-        file.write_all(&s.to_le_bytes())?;
-    }
-    file.flush()
-}
-
 /// The 44-byte header of a file of `samples` samples (at most [`MAX_SAMPLES`]).
 fn header(samples: u64) -> [u8; 44] {
     let rate = SR as u32;

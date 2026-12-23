@@ -46,7 +46,6 @@ pub mod string;
 pub mod struck;
 pub mod sung;
 pub mod tape;
-pub mod transport;
 pub mod truepeak;
 mod tube;
 pub mod width;

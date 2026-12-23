@@ -1,7 +1,12 @@
+mod diversity;
+mod listen;
+mod matrix;
+pub(super) use matrix::check;
+
 use super::*;
-use crate::pattern::draw::Takes;
 use crate::pattern::form::Placed;
-use crate::pattern::score::{Out, Strip, Struck, Vel};
+use crate::pattern::score::{Out, Part, Strip, Struck, Vel, Voiced};
+use crate::pattern::tests::audit::{account, dubstep_page, thall_page, trap_page};
 use synth::instruments::node::{Drum, kit};
 
 fn plan(roles: &[Role], bars: usize) -> Result<Plan, Refused> {
@@ -113,76 +118,6 @@ fn acoustic_sticking_is_bounded_machines_play_the_page() {
     }
 }
 
-// Compare multisets, not totals. A duplicated note cannot hide an omission.
-fn account(arr: &Arrangement, score: &Score<TowerLock>, reports: &[Report]) -> (usize, usize) {
-    let mut want = Vec::new();
-    let mut got = Vec::new();
-    let mut drums = Vec::new();
-    let mut struck = Vec::new();
-    let mut lost = 0;
-    assert_eq!(arr.tracks.len(), reports.len());
-    for (track, r) in arr.tracks.iter().zip(reports) {
-        assert_eq!(r.name, track.name);
-        assert_eq!(r.role, track.role);
-        assert_eq!(r.given, track.music.count());
-        let mut missed = std::collections::BTreeSet::new();
-        for (i, _) in &r.missed {
-            assert!(*i < r.given && missed.insert(*i));
-        }
-        lost += missed.len();
-        match &track.music {
-            Line::Notes(_, voices) => {
-                assert_eq!(voices.len(), r.voices.len());
-                let mut i = 0;
-                for (voice, v) in voices.iter().zip(&r.voices) {
-                    for n in voice {
-                        if !missed.contains(&i) {
-                            let seat = v.as_ref().unwrap();
-                            want.push((
-                                seat.part,
-                                n.at,
-                                n.len,
-                                (n.v.pitch + (12 * seat.octaves) as f32).to_bits(),
-                            ));
-                        }
-                        i += 1;
-                    }
-                }
-            }
-            Line::Sweeps(notes) => assert_eq!(notes.len(), missed.len()),
-            Line::Drums(notes) => {
-                for (i, n) in notes.iter().enumerate() {
-                    if !missed.contains(&i) {
-                        drums.push((track.name, n.at, n.len, n.v.drum.word()));
-                    }
-                }
-            }
-        }
-    }
-    for (name, _, part) in score.parts() {
-        match part.line(score.chart.bpm.get()).unwrap() {
-            Line::Notes(_, voices) => {
-                for n in voices.iter().flatten() {
-                    got.push((*name, n.at, n.len, n.v.pitch.to_bits()));
-                }
-            }
-            Line::Sweeps(_) => panic!("unexpected sweep"),
-            Line::Drums(notes) => {
-                for n in notes {
-                    struck.push((*name, n.at, n.len, n.v.drum.word()));
-                }
-            }
-        }
-    }
-    want.sort();
-    got.sort();
-    drums.sort();
-    struck.sort();
-    assert_eq!(want, got);
-    assert_eq!(drums, struck);
-    (want.len() + drums.len(), lost)
-}
-
 fn cpu() -> Option<u64> {
     std::fs::read_to_string("/proc/thread-self/schedstat")
         .ok()?
@@ -192,10 +127,11 @@ fn cpu() -> Option<u64> {
         .ok()
 }
 
-fn lift_check<G: Group>(name: &str, seed: u64, source: Score<G>, render_band: usize) {
-    let arr = source.lift().unwrap();
-    assert_eq!(arr.tracks.len(), source.parts().len());
-    for (idx, band) in [electric(), electronic(), eight_oh_eight()].into_iter().enumerate() {
+fn check_cross_band(name: &str, seed: u64, arr: Arrangement, render_band: usize) {
+    for (idx, band) in [electric(), electronic(), eight_oh_eight()]
+        .into_iter()
+        .enumerate()
+    {
         let (score, reports) = band.perform(&arr).unwrap();
         let (again, second) = band.perform(&arr).unwrap();
         assert_eq!(score, again);
@@ -211,44 +147,21 @@ fn lift_check<G: Group>(name: &str, seed: u64, source: Score<G>, render_band: us
                 |(a, b)| b.saturating_sub(a) as f64 * 1e-9,
             );
             let seconds = audio.len() as f64 / (2.0 * f64::from(crate::pattern::lower::RATE));
-            assert!(cost < seconds, "{name} {seed} {}: {cost}/{seconds}", band.name);
+            assert!(
+                cost < seconds,
+                "{name} {seed} {}: {cost}/{seconds}",
+                band.name
+            );
             assert!(audio.iter().all(|x| x.is_finite()) && audio.iter().any(|x| x.abs() > 1e-4));
         }
     }
 }
 
 #[test]
-fn lift_and_perform_cross_band_matrix() {
-    let short_trap = crate::pattern::trap::TrapSettings {
-        length: crate::pattern::settings::Length::new(crate::pattern::settings::Length::LO).unwrap(),
-        ..Default::default()
-    };
-    lift_check("thall", 1, crate::pattern::thall::thall(&Takes::of(1), &Default::default()).unwrap(), 1);
-    lift_check("trap", 1, crate::pattern::trap::trap(&Takes::of(1), &short_trap).unwrap(), 2);
-    lift_check("dubstep", 1, crate::pattern::dubstep::dubstep(&Takes::of(1), &Default::default()).unwrap(), 0);
-}
-
-#[test]
-fn lift_keeps_published_harmony_and_every_written_part_beside_tape() {
-    let s = crate::pattern::breakcore::breakcore(&Takes::of(1), &Default::default()).unwrap();
-    let arr = s.lift().unwrap();
-    let harmony = s.harmony().unwrap();
-    assert_eq!(arr.plan.scale.pitch_classes(arr.plan.key), harmony.scale);
-    assert_eq!(
-        arr.plan
-            .chords
-            .iter()
-            .map(|c| c.pitch_classes)
-            .collect::<Vec<_>>(),
-        harmony.bars
-    );
-    assert_eq!(
-        arr.tracks.len(),
-        s.parts()
-            .iter()
-            .filter(|p| !matches!(p.2, Part::Tape { .. }))
-            .count()
-    );
+fn perform_native_pages_across_bands() {
+    check_cross_band("thall", 1, thall_page(1), 1);
+    check_cross_band("trap", 1, trap_page(1), 2);
+    check_cross_band("dubstep", 1, dubstep_page(1), 0);
 }
 
 #[test]
@@ -259,6 +172,7 @@ fn the_mouth_follows_the_plan_and_the_next_attack() {
         name: "bass",
         role: Kind::Bass,
         preset: synth::instruments::node::wobble::GROWL,
+        vowel: None,
     };
     let note = |at| Placed {
         at,
@@ -270,9 +184,13 @@ fn the_mouth_follows_the_plan_and_the_next_attack() {
         },
     };
     let music = Line::pitched(Kind::Bass, vec![note(Q::ZERO), note(Q::sixteenths(2))]).unwrap();
-    let play = |p: &Plan| {
+    let play = |p: &Plan, music: &Line| {
         let (Part::Wobble(w), _) = player
-            .perform(&music, p, Out::Strip(Strip::plain(synth::fx::desk::Track::LOW)))
+            .perform(
+                music,
+                p,
+                Out::Strip(Strip::plain(synth::fx::desk::Track::LOW)),
+            )
             .unwrap()
         else {
             panic!()
@@ -280,11 +198,25 @@ fn the_mouth_follows_the_plan_and_the_next_attack() {
         w
     };
     p.sections[0].energy = 0.1;
-    let quiet = play(&p);
+    let quiet = play(&p, &music);
     p.sections[0].energy = 0.9;
-    let loud = play(&p);
+    let loud = play(&p, &music);
+    // Compare the same beat with and without the offbeat attack. The
+    // following beat draws its own rate; it need not be slower.
+    let downbeat = Line::pitched(Kind::Bass, vec![note(Q::ZERO)]).unwrap();
+    let single = play(&p, &downbeat).mouth.unwrap();
     let mouth = loud.mouth.unwrap();
-    assert!(mouth.periods[0].1 < mouth.periods[1].1);
+    let (start, period) = mouth.periods[0];
+    assert!(period < single.periods[0].1);
+    assert_eq!(
+        Q::sixteenths(2)
+            .minus(start)
+            .unwrap()
+            .over(period)
+            .unwrap()
+            .den(),
+        1
+    );
     assert!(mouth.depth.points()[0].1 > quiet.mouth.unwrap().depth.points()[0].1);
     assert!(loud.fold.points()[0].1 > quiet.fold.points()[0].1);
     assert!(loud.throat.points()[0].1 > quiet.throat.points()[0].1);
@@ -315,7 +247,20 @@ fn sweeps_keep_both_endpoints_and_direction_or_are_reported() {
     let (score, reports) = electronic().perform(&arr).unwrap();
     assert_eq!(reports[0].given, 2);
     assert!(reports[0].missed.is_empty());
-    assert_eq!(score.lift().unwrap().tracks[0].music, sweeps);
+    assert_eq!(account(&arr, &score, &reports), (2, 0));
+    let [("wash", Part::Voiced { voice, .. })] = score.parts() else {
+        panic!("the wash did not reach its riser");
+    };
+    let riser = voice
+        .any()
+        .downcast_ref::<Voiced<synth::instruments::node::Riser>>()
+        .unwrap();
+    let Line::Sweeps(written) = sweeps else {
+        panic!("not sweeps")
+    };
+    for (input, output) in written.iter().zip(&riser.notes) {
+        assert_eq!(output.v.vel, input.v.vel);
+    }
     let audio = crate::pattern::measure::render(&score, 0.0).unwrap();
     assert!(audio.iter().all(|v| v.is_finite()) && audio.iter().any(|v| v.abs() > 1e-4));
     let (_, reports) = electric().perform(&arr).unwrap();
@@ -323,4 +268,103 @@ fn sweeps_keep_both_endpoints_and_direction_or_are_reported() {
         reports[0].missed,
         vec![(0, Reason::NoSeat), (1, Reason::NoSeat)]
     );
+}
+
+#[test]
+fn loudness_changes_the_press_not_the_performance() {
+    for genre in catalog::ALL_GENRES {
+        let mut band = genre.band;
+        let press = |band: genre::BandSpec| band.build_seeded(301).desk.master;
+        band.loudness_lu = 0.0;
+        let reference = press(band);
+        for lift in [-3.0, 3.0] {
+            band.loudness_lu = lift;
+            let master = press(band);
+            assert!((master.makeup_db - reference.makeup_db) * lift > 0.0);
+            assert_eq!(master.ceiling_db, reference.ceiling_db);
+            assert_eq!(master.drive, reference.drive);
+        }
+    }
+}
+
+/// Density can thin the ornaments, never the half-time backbeat. Even a
+/// one-bar drop (also a closing bar) has to establish the pocket.
+#[test]
+fn a_sparse_half_time_drop_keeps_beat_three() {
+    for mut spec in [catalog::TRAP, catalog::DUBSTEP] {
+        spec.rhythm.density = &[(Role::Hard, 0.0)];
+        spec.rhythm.fill = 1.0;
+        let mut p = compose::plan(&spec, 17, Some(45.0)).unwrap();
+        p.sections = plan(&[Role::Hard], 1).unwrap().sections;
+        p.end = Q::BAR;
+        p.chords.truncate(1);
+        let arr = compose::arrange(&spec, &p, 17).unwrap();
+        let Line::Drums(notes) = &arr.tracks[0].music else {
+            panic!("missing drum track")
+        };
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.at == Q::ratio::<1, 2>() && n.v.drum == Drum::Snare)
+        );
+    }
+}
+
+/// Suppressing starts must not stop ringing cymbals, move the feet, or
+/// erase anything outside a long rest in the written rhythm part.
+#[test]
+fn the_drummer_leaves_long_riff_rests_open() {
+    use synth::instruments::storm::Group;
+    let mut unison = catalog::THALL;
+    unison.voices.cymbal_rest = None;
+    let mut omitted = 0;
+    for seed in 1..=6 {
+        let arr = compose::compose(&catalog::THALL, seed, None).unwrap();
+        let uncut = compose::arrange(&unison, &arr.plan, seed).unwrap();
+        let Line::Notes(_, voices) = &arr
+            .tracks
+            .iter()
+            .find(|t| t.role == synth::instruments::Kind::Chords)
+            .unwrap()
+            .music
+        else {
+            panic!()
+        };
+        let Line::Drums(strokes) = &uncut.tracks[0].music else {
+            panic!()
+        };
+        let mut want = Vec::new();
+        for stroke in strokes {
+            let at = stroke.at;
+            if matches!(stroke.v.drum.group(), Group::Cymbals | Group::Hats)
+                && arr
+                    .plan
+                    .sections
+                    .iter()
+                    .any(|s| s.role == Role::Hard && s.span.holds(at))
+            {
+                let end = voices
+                    .iter()
+                    .flatten()
+                    .filter(|n| n.at <= at)
+                    .map(|n| n.at.plus(n.len).unwrap())
+                    .max()
+                    .unwrap_or(Q::ZERO);
+                let next = voices
+                    .iter()
+                    .flatten()
+                    .filter(|n| n.at > at)
+                    .map(|n| n.at)
+                    .min()
+                    .unwrap_or(arr.plan.end);
+                if end <= at && next.minus(end).unwrap() > Q::ratio::<1, 8>() {
+                    omitted += 1;
+                    continue;
+                }
+            }
+            want.push(stroke.clone());
+        }
+        assert_eq!(arr.tracks[0].music, Line::Drums(want));
+    }
+    assert!(omitted > 0);
 }

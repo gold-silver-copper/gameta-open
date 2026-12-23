@@ -9,7 +9,7 @@
 //!   sinc whose cut-off follows the speed or by the one cubic. See [`deck`]
 //!   for its rules.
 //! - [`Material`] is a reel on a deck with its own clock and strokes: cut
-//!   into [`Slice`]s on its own grid, at its strokes or by hand, worked into
+//!   into [`Slice`]s on its own grid or by hand, worked into
 //!   a [`Phrase`] of plays addressed by the step each starts on, and written
 //!   into a song, fitted to its tempo, saying what each play sounds
 //!   ([`Heard`]).

@@ -8,13 +8,11 @@
 //! shows them a pane at a time.
 
 use super::decks::{LaneAt, TapeAt};
-use super::pick::Row;
 use super::tracker::Grid;
-use super::{Act, Fader, Layout as Shown, Mode, Tab, View, listen};
-use crate::genre::{self, MoveView, PartKind};
-use synth::instruments::node::kit::Drum;
+use super::{Act, Layout as Shown, Mode, Tab, View, listen};
+use crate::genre::{self, MoveView, PartKind, Selection};
 use compose::pattern::score::{Mark, Role};
-use compose::pattern::settings::{Kind, Value};
+use synth::instruments::node::kit::Drum;
 use tui::flat;
 use tui::ratatui::Frame;
 use tui::ratatui::buffer::Buffer;
@@ -38,12 +36,6 @@ pub const KICK: u32 = 0xff5a36;
 
 /// The fewest columns that show the side panel beside the decks.
 pub const WIDE: u16 = 120;
-/// Fixed rows reserved for the steer controls in wide cockpit so voices stay
-/// at the exact same rectangle regardless of how many settings a genre has.
-const STEER_ROWS: u16 = 17;
-/// Minimum body height for showing Steer and Voices stacked in wide cockpit.
-const WIDE_SPLIT_H: u16 = 26;
-
 /// A deck's colour, by its place among the tapes.
 pub fn deck_rgb(d: usize) -> u32 {
     const ALL: [u32; 4] = [0xffd23f, 0xff9a3d, 0xc9e04a, 0xff7ad1];
@@ -225,7 +217,7 @@ pub struct VoiceAt {
 /// laid out first) and what is drawn in pixels.
 /// The screen's main panel rectangles as the last frame laid them out.
 /// Computed purely from `(area, layout, tab, foot_h)` with no access to
-/// genre, tapes, settings, or parts — so every genre gets the exact same
+/// genre, tapes, or parts — so every genre gets the exact same
 /// panels at the exact same rectangles.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Panels {
@@ -237,7 +229,7 @@ pub struct Panels {
     pub decks: Option<Rect>,
     pub legend: Option<Rect>,
     pub script: Option<Rect>,
-    pub steer: Option<Rect>,
+    pub controls: Rect,
     pub voices: Option<Rect>,
     pub tracker: Option<Rect>,
 }
@@ -250,7 +242,7 @@ impl Panels {
         layout: Shown,
         tab: Tab,
         foot_h: u16,
-    ) -> (Panels, Vec<Tab>, Option<Rect>, Option<Rect>) {
+    ) -> (Panels, Vec<Tab>, Option<Rect>) {
         let head_h = if area.height >= 24 { 2 } else { 1 };
         let strip = match area.height {
             0..20 => 0,
@@ -259,19 +251,20 @@ impl Panels {
             30..44 => 3,
             _ => 4,
         };
-        let [head, form, tabs, why, body, foot] = Layout::vertical([
+        let [head, form, tabs, controls, why, body, foot] = Layout::vertical([
             Constraint::Length(head_h),
             Constraint::Length(2),
+            Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(strip),
             Constraint::Min(0),
             Constraint::Length(foot_h),
         ])
         .areas(area);
-        let panes = match (body.width >= WIDE, body.height >= WIDE_SPLIT_H) {
-            (false, _) => Tab::ALL.to_vec(),
-            (true, false) => vec![Tab::Steer, Tab::Voices],
-            (true, true) => Vec::new(),
+        let panes = if body.width < WIDE {
+            Tab::ALL.to_vec()
+        } else {
+            Vec::new()
         };
         let mut p = Panels {
             head,
@@ -282,12 +275,11 @@ impl Panels {
             decks: None,
             legend: None,
             script: None,
-            steer: None,
+            controls,
             voices: None,
             tracker: None,
         };
         let mut side_panel = None;
-        let mut side_tabs = None;
         let split_decks_pane = |r: Rect, p: &mut Panels| {
             let legend_h = if r.height >= 34 { 2 } else { 0 };
             let body_h = r.height.saturating_sub(legend_h);
@@ -315,44 +307,10 @@ impl Panels {
                     .areas(body);
                     split_decks_pane(main, &mut p);
                     side_panel = Some(side);
-                    let inner = side.inner_x(1);
-                    if panes.is_empty() {
-                        let max_steer = inner.height.saturating_sub(10).max(1);
-                        let steer_h = STEER_ROWS.min(max_steer);
-                        let [steer, _, voices] = Layout::vertical([
-                            Constraint::Length(steer_h),
-                            Constraint::Length(1),
-                            Constraint::Min(0),
-                        ])
-                        .areas(inner);
-                        p.steer = Some(steer);
-                        p.voices = Some(voices);
-                    } else {
-                        let [st, sb] = Layout::vertical([
-                            Constraint::Length(1),
-                            Constraint::Min(0),
-                        ])
-                        .areas(inner);
-                        side_tabs = Some(st);
-                        match tab {
-                            Tab::Voices => p.voices = Some(sb),
-                            Tab::Script | Tab::Steer => p.steer = Some(sb),
-                        }
-                    }
+                    p.voices = Some(side.inner_x(1));
                 } else {
                     match tab {
                         Tab::Script => split_decks_pane(body, &mut p),
-                        Tab::Steer => {
-                            let steer_h = STEER_ROWS.min(body.height);
-                            let [steer, rest] = Layout::vertical([
-                                Constraint::Length(steer_h),
-                                Constraint::Min(0),
-                            ])
-                            .areas(body);
-                            p.steer = Some(steer);
-                            let leg = rest.inner_top(1);
-                            p.legend = (leg.height > 0).then_some(leg);
-                        }
                         Tab::Voices => p.voices = Some(body),
                     }
                 }
@@ -374,11 +332,9 @@ impl Panels {
                     false => {
                         let half = body.height / 2;
                         let below = (body.height * 2 / 5).max(8.min(half)).min(half);
-                        let [decks, scopes] = Layout::vertical([
-                            Constraint::Min(0),
-                            Constraint::Length(below),
-                        ])
-                        .areas(body);
+                        let [decks, scopes] =
+                            Layout::vertical([Constraint::Min(0), Constraint::Length(below)])
+                                .areas(body);
                         (decks, scopes)
                     }
                 };
@@ -386,7 +342,7 @@ impl Panels {
                 p.voices = Some(scopes);
             }
         }
-        (p, panes, side_panel, side_tabs)
+        (p, panes, side_panel)
     }
 }
 
@@ -487,7 +443,7 @@ impl View {
         }
         let head = self.head(area.width);
         let help = self.help_lines(area.width);
-        let (panels, panes, side_panel, side_tabs) =
+        let (panels, panes, side_panel) =
             Panels::compute(area, self.layout, self.tab, help.len().min(2) as u16);
         laid.panels_at = panels.clone();
         laid.panes = panes;
@@ -501,7 +457,7 @@ impl View {
         self.form(buf, panels.form, &mut laid);
         self.why_strip(buf, panels.why);
         match self.layout {
-            Shown::Cockpit => self.cockpit(buf, &panels, side_panel, side_tabs, &mut laid),
+            Shown::Cockpit => self.cockpit(buf, &panels, side_panel, &mut laid),
             Shown::Tracker => {
                 if let Some(tr) = panels.tracker {
                     self.tracker(buf, tr, &mut laid);
@@ -514,8 +470,9 @@ impl View {
             }
         }
         self.tabs(buf, panels.tabs, &mut laid);
-        if self.picker().is_some() {
-            self.dialog(buf, area, &mut laid);
+        self.controls(buf, panels.controls, &mut laid);
+        if let Mode::Pick(cue) = self.mode {
+            self.dialog(buf, area, cue, &mut laid);
         }
         laid
     }
@@ -527,7 +484,6 @@ impl View {
         buf: &mut Buffer,
         panels: &Panels,
         side_panel: Option<Rect>,
-        side_tabs: Option<Rect>,
         laid: &mut Laid,
     ) {
         if let Some(decks) = panels.decks {
@@ -542,12 +498,6 @@ impl View {
         if let Some(side) = side_panel {
             laid.panels.push(side);
         }
-        if let Some(tabs) = side_tabs {
-            self.pane_tabs(buf, tabs, laid);
-        }
-        if let Some(steer) = panels.steer {
-            self.controls(buf, steer, laid);
-        }
         if let Some(voices) = panels.voices {
             self.voices(buf, voices, false, laid);
         }
@@ -561,15 +511,11 @@ impl View {
             .map_or(("", Role::Open), |(_, s)| (s.name, s.role));
         let seconds = self.at() * 240.0 / sheet.bpm.max(1.0);
         let clock = |s: f64| format!("{}:{:02}", s as u32 / 60, s as u32 % 60);
-        let band_label = if self.tune.band() != genre::BandChoice::Default {
-            self.tune.band().name().to_owned()
-        } else {
-            sheet
-                .drawn
-                .iter()
-                .find(|(k, _)| *k == "band")
-                .map_or_else(|| "default".to_owned(), |(_, v)| v.to_lowercase())
-        };
+        let band_label = sheet
+            .drawn
+            .iter()
+            .find(|(k, _)| *k == "band")
+            .map_or_else(|| "default".to_owned(), |(_, v)| v.to_lowercase());
         let mut song = vec![item(
             section.to_uppercase(),
             bold(role_rgb(role)).add_modifier(Modifier::REVERSED),
@@ -577,8 +523,14 @@ impl View {
         if width >= WIDE {
             song.push(item("BREAKCORE-A", bold(ACCENT)));
         }
+        let number = if sheet.genre.is_empty() {
+            "—".to_owned()
+        } else {
+            sheet.seed.to_string()
+        };
         song.extend([
             item(sheet.genre, bold(TEXT)),
+            tile("song #", number),
             tile("band", band_label),
             tile("key", genre::pc_name(sheet.key)),
             item(format!("{:.0} bpm", sheet.bpm), ink(TEXT)),
@@ -587,7 +539,6 @@ impl View {
                 format!("{} / {}", clock(seconds), clock(sheet.seconds())),
                 ink(TEXT),
             ),
-            tile("seed", sheet.seed.to_string()),
             tile("parts", sheet.parts.len().to_string()),
             tile("sections", sheet.sections.len().to_string()),
         ]);
@@ -601,23 +552,17 @@ impl View {
             .filter(|(k, v)| *k != "band" && !v.is_empty() && v.len() <= 20)
             .take(3)
             .collect();
-        if !drawn.is_empty() {
-            song.extend(drawn.into_iter().map(|(k, v)| tile(k, v.to_lowercase())));
-        } else {
-            for (spec, v) in self.tune.fields() {
-                if matches!(spec.kind, Kind::Choice { .. })
-                    && spec.path != genre::BandChoice::SPEC.path
-                {
-                    let name = genre::last(spec.path);
-                    song.push(tile(name, genre::shown(&spec, v).to_lowercase()));
-                }
-            }
-        }
+        song.extend(drawn.into_iter().map(|(k, v)| tile(k, v.to_lowercase())));
         if !self.playing {
             song.push(item("PAUSED", bold(AMBER)));
         }
-        if !self.busy.is_empty() {
-            song.push(item(self.busy.clone(), bold(AMBER)));
+        let status = if self.busy.is_empty() {
+            &self.note
+        } else {
+            &self.busy
+        };
+        if !status.is_empty() {
+            song.push(item(status.clone(), bold(AMBER)));
         }
         flow(song, width)
     }
@@ -638,7 +583,7 @@ impl View {
         r.x + (f64::from(r.width) * (bar / bars).clamp(0.0, 1.0)) as u16
     }
 
-    /// The form: a block a section (a click goes there) with its name as
+    /// The form: a block per section with its name as
     /// far as it fits, and under them the bars numbered every sixteen.
     fn form(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
         for s in &self.sheet.sections {
@@ -651,8 +596,6 @@ impl View {
             if let Some(label) = label {
                 put(buf, (x0 + 1, r.y), x1, label, bold(WHITE));
             }
-            let block = Rect::new(x0, r.y, x1.saturating_sub(x0).max(1), r.height);
-            laid.hits.push((block, Act::Jump(s.from.round() as u32)));
         }
         let y = r.y + 1;
         let mut free = r.x;
@@ -789,9 +732,8 @@ impl View {
         if !rows.is_empty() {
             let mut parts = vec![item("PARTS", ink(DIM))];
             for v in &rows {
-                let muted = self.muted.contains(&v.name);
-                let mut style = ink(if muted { LINE } else { v.colour });
-                if v.sounds && !muted {
+                let mut style = ink(v.colour);
+                if v.sounds {
                     style = style.add_modifier(Modifier::REVERSED);
                 }
                 parts.push(item(v.name, style));
@@ -938,7 +880,6 @@ impl View {
                 put(buf, (grid_x + 1, y), r.right(), "silence", ink(text));
             }
             let area = Rect::new(r.x, y, r.width, h);
-            laid.hits.push((area, Act::Jump(bar)));
             laid.script.push(BarAt {
                 bar,
                 area,
@@ -951,7 +892,7 @@ impl View {
         }
     }
 
-    /// Running account for songs without tape edit scripts: clickable section
+    /// Running account for songs without tape edit scripts: section
     /// list (current lit) over a bar-by-bar ledger of what enters and leaves,
     /// chords, and each bar's multi-part note strip.
     fn arrangement(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
@@ -993,9 +934,6 @@ impl View {
                     ink(col)
                 };
                 let drawn_to = put(buf, (sx, sy), r.right(), &tag, style);
-                let hit_w = drawn_to.saturating_sub(sx).max(1);
-                laid.hits
-                    .push((Rect::new(sx, sy, hit_w, 1), Act::Jump(sec.from.round() as u32)));
                 sx = drawn_to + 1;
             }
             y = sy + 1;
@@ -1070,11 +1008,7 @@ impl View {
                     if i > 0 {
                         cx = put(buf, (cx, y), r.right(), "·", ink(LINE)) + 1;
                     }
-                    let style = if now {
-                        ink(colour_of(p))
-                    } else {
-                        ink(text)
-                    };
+                    let style = if now { ink(colour_of(p)) } else { ink(text) };
                     cx = put(buf, (cx, y), r.right(), p, style) + 1;
                 }
             }
@@ -1083,7 +1017,6 @@ impl View {
                 put(buf, (grid_x - 2, y + 1), grid_x, "*", ink(text));
             }
             let area = Rect::new(r.x, y, r.width, h);
-            laid.hits.push((area, Act::Jump(bar)));
             laid.script.push(BarAt {
                 bar,
                 area,
@@ -1096,176 +1029,44 @@ impl View {
         }
     }
 
-    /// The controls in `r`: shared controls first in the same order for every
-    /// genre (transport, genre, seed, volume, locks), then canonically ordered
-    /// settings, then the status/deal footer.
+    /// Transport and genre selection, shared by every visual layout.
     fn controls(&self, buf: &mut Buffer, r: Rect, laid: &mut Laid) {
-        if r.height == 0 || r.width < 12 {
-            return;
-        }
-        let w = r.width;
-        let mut rows = (r.y..r.bottom()).map(|y| Rect::new(r.x, y, w, 1));
-        let mut next = || rows.next().unwrap_or(Rect::new(r.x, r.bottom(), w, 0));
-        // Play, next, export.
-        let row = next();
-        let thirds = Layout::horizontal([Constraint::Ratio(1, 3); 3]).spacing(1);
-        let [play, skip, export] = thirds.areas(row);
-        let said = match self.playing {
-            true => "pause [space]",
-            false => "PLAY [space]",
+        let [play, next, genre, volume] = Layout::horizontal([
+            Constraint::Length(16),
+            Constraint::Length(11),
+            Constraint::Length(29),
+            Constraint::Min(0),
+        ])
+        .spacing(1)
+        .areas(r);
+        let play_label = if self.playing {
+            "pause [space]"
+        } else {
+            "play [space]"
         };
-        button(buf, play, said, !self.playing, Act::Play, laid);
-        let [back, on] = Layout::horizontal([Constraint::Ratio(1, 2); 2])
-            .spacing(1)
-            .areas(skip);
-        button(buf, back, "prev [p]", false, Act::Prev, laid);
-        button(buf, on, "next [n]", false, Act::Next, laid);
-        button(buf, export, "export [e]", false, Act::Export, laid);
-        // The genre first among shared settings.
-        let row = next();
-        put(buf, (row.x, row.y), row.right(), "genre [g] [c]", ink(TEXT));
-        let at = Rect::new(row.x + 14, row.y, w.saturating_sub(14), 1);
-        let said = format!(" {} ▼", self.tune.genre().name());
-        choice_line(buf, at, &said, false, Act::Open(None), laid);
-        // The seed: stepped, or typed (a click on it, or [s]).
-        let row = next();
-        let x = put(buf, (row.x, row.y), row.right(), "seed [s]   ", ink(TEXT));
-        let field_w = row.right().saturating_sub(x + 8);
+        button(buf, play, play_label, !self.playing, Act::Play, laid);
+        button(buf, next, "Next [n]", true, Act::Next, laid);
+        let label = format!(" {} ▼ [c/g]", self.selection.name());
         button(
             buf,
-            Rect::new(x, row.y, 3, 1),
-            "-",
-            false,
-            Act::SeedBy(-1),
+            genre,
+            &label,
+            matches!(self.mode, Mode::Pick(_)),
+            Act::Open,
             laid,
         );
-        let field = Rect::new(x + 4, row.y, field_w, 1);
-        let (said, on) = match &self.mode {
-            Mode::Entry(typed) => (format!("{typed}_  enter plays it, esc leaves"), true),
-            Mode::Idle | Mode::Pick(_) | Mode::Drag(..) => {
-                (format!("{}   (click to type one)", self.tune.seed()), false)
-            }
-        };
-        let (ground, style) = match on {
-            true => (AMBER, bold(DARK).bg(c(AMBER))),
-            false => (DARK, ink(TEXT).bg(c(DARK))),
-        };
-        flat::fill(buf, field, c(ground));
-        put(buf, (field.x + 1, field.y), field.right(), &said, style);
-        laid.hits.push((field, Act::SeedType));
-        let plus = Rect::new(field.right() + 1, row.y, 3, 1);
-        button(buf, plus, "+", false, Act::SeedBy(1), laid);
-        // The volume.
-        let volume = match self.mode {
-            Mode::Drag(Fader::Volume, v) => v as f32,
-            _ => self.volume,
-        };
-        let said = format!("{:.0}%", volume * 100.0);
-        let dragged = matches!(self.mode, Mode::Drag(Fader::Volume, _));
-        let act = Act::Fader(Fader::Volume);
+        let value = format!("{:.0}%", self.volume * 100.0);
         fader(
             buf,
-            next(),
-            ("volume - =", &said),
-            (volume, dragged),
-            act,
+            volume,
+            ("volume [-/=]", &value),
+            (self.volume, self.mode == Mode::Volume),
+            Act::Volume,
             laid,
         );
-        // Locks and takes: a button a group the genre declares.
-        let row = next();
-        let said = "HOLD what you like, then draw the rest again";
-        put(buf, (row.x, row.y), row.right(), said, bold(ACCENT));
-        let row = next();
-        let groups = self.tune.groups();
-        let labels: Vec<String> = (groups.iter().enumerate())
-            .map(|(k, (name, take))| format!("[{}] {name} #{}", k + 1, take + 1))
-            .collect();
-        let widths = (labels.iter()).map(|l| Constraint::Min(l.chars().count() as u16));
-        let at = Layout::horizontal(widths).spacing(1).split(row);
-        for (k, (label, at)) in labels.iter().zip(at.iter()).enumerate() {
-            let on = self.locks.get(k).copied().unwrap_or(false);
-            button(buf, *at, label, on, Act::Lock(k), laid);
-        }
-        let row = next();
-        let [again, anew] = Layout::horizontal([Constraint::Ratio(2, 3), Constraint::Ratio(1, 3)])
-            .spacing(1)
-            .areas(row);
-        let said = "[r] draw again what is not held";
-        button(buf, again, said, false, Act::Regen, laid);
-        button(buf, anew, "[0] from the seed", false, Act::Anew, laid);
-        // The genre's settings in canonical order, keeping the selected one in view.
-        let row = next();
-        let x = put(buf, (row.x, row.y), row.right(), "SETTINGS ", bold(ACCENT));
-        let said = "[;] ['] choose, [[] []] move, enter: its list";
-        put(buf, (x, row.y), row.right(), said, ink(DIM));
-        let fields = self.tune.fields();
-        let footer_rows = if r.height >= 10 { 2usize } else { 0 };
-        let slots = usize::from(r.height).saturating_sub(8 + footer_rows);
-        let start = if fields.len() > slots && slots > 0 {
-            self.field
-                .saturating_sub(slots / 2)
-                .min(fields.len().saturating_sub(slots))
-        } else {
-            0
-        };
-        for (k, (spec, v)) in fields.iter().enumerate().skip(start).take(slots) {
-            let row = next();
-            if row.height == 0 {
-                break;
-            }
-            let name = genre::last(spec.path);
-            let on = k == self.field;
-            let mark = if on { "▶" } else { " " };
-            put(buf, (row.x, row.y), row.right(), mark, bold(TEXT));
-            let row = Rect::new(row.x + 1, row.y, w.saturating_sub(1), 1);
-            laid.hits
-                .push((Rect::new(row.x, row.y, 12.min(row.width), 1), Act::Field(k)));
-            match (spec.kind, *v) {
-                (Kind::Number { lo, hi, .. }, Value::Number(x)) => {
-                    let (x, dragged) = match self.mode {
-                        Mode::Drag(Fader::Field(d), to) if d == k => (to, true),
-                        _ => (x, false),
-                    };
-                    let along = ((x - lo) / (hi - lo).max(1e-9)) as f32;
-                    let said = genre::shown(spec, Value::Number(x));
-                    let act = Act::Fader(Fader::Field(k));
-                    fader(buf, row, (name, &said), (along, dragged), act, laid);
-                }
-                _ => {
-                    put(buf, (row.x, row.y), row.right(), name, ink(TEXT));
-                    let at = Rect::new(row.x + 13, row.y, row.width.saturating_sub(13), 1);
-                    let said = format!(
-                        " {} ▼",
-                        fit(&genre::shown(spec, *v), at.width.saturating_sub(4))
-                    );
-                    choice_line(buf, at, &said, on, Act::Open(Some(k)), laid);
-                }
-            }
-        }
-        if footer_rows == 2 {
-            let note_y = r.bottom().saturating_sub(2);
-            put(buf, (r.x, note_y), r.right(), &self.note, ink(TEXT));
-            let deal_y = r.bottom().saturating_sub(1);
-            let deal = match self.dealing {
-                true => "[d] next: the least like the last six",
-                false => "[d] next: the next seed",
-            };
-            let said = match self.audio.is_empty() {
-                true => deal.to_string(),
-                false => format!("{deal}  {}", self.audio),
-            };
-            put(buf, (r.x, deal_y), r.right(), &said, ink(DIM));
-        }
     }
 
-    /// The voices: the master over them (its scope, and its meter with
-    /// the peak it holds), then one row (more, where there is room) for
-    /// each part: its name (a click, or [m] on the row the arrows chose,
-    /// mutes it), what it is (a deck, the drums, the band: lit while it
-    /// sounds), a live scope of its own audio and a meter, and this bar
-    /// and the next of what it plays. `big`: the scopes take the lanes'
-    /// room. Every part has its row: the title, the moves' row and the
-    /// master go first.
+    /// Read-only scopes, meters, and a two-bar view of each part.
     pub(super) fn voices(&self, buf: &mut Buffer, r: Rect, big: bool, laid: &mut Laid) {
         let rows = self.voice_rows();
         let n = rows.len() as u16;
@@ -1273,7 +1074,7 @@ impl View {
         // (The master before the title, where there is a row for one.)
         if r.height >= n + 2 {
             let x = put(buf, (r.x, r.y), r.right(), "VOICES ", bold(ACCENT));
-            let said = "click or [m] mutes, [b] kills the band; lit: it sounds now";
+            let said = "lit: sounds now";
             put(buf, (x, r.y), r.right(), said, ink(DIM));
             r = r.inner_top(1);
         }
@@ -1397,38 +1198,25 @@ impl View {
                 break;
             }
             let rh = rh.min(r.bottom() - y);
-            let muted = self.muted.contains(&voice.name);
-            if k == self.cursor {
-                put(buf, (r.x, y), r.right(), "▶", bold(TEXT));
-            }
-            let name_ink = if muted { AMBER } else { TEXT };
-            let role = match muted && rh == 1 && patch_w == 0 {
-                true => format!("{} M", fit(voice.name, name_w.saturating_sub(3))),
-                false => fit(voice.name, name_w - 1),
-            };
-            put(buf, (r.x + 1, y), r.right(), &role, bold(name_ink));
+            let name = fit(voice.name, name_w - 1);
+            put(buf, (r.x + 1, y), r.right(), &name, bold(TEXT));
             if tag_w > 0 {
                 let (wired, colour) = (voice.wired.name(), voice.wired.colour());
-                let style = match voice.sounds && !muted {
+                let style = match voice.sounds {
                     true => bold(DARK).bg(c(colour)),
                     false => ink(colour),
                 };
                 let x = r.x + 1 + name_w;
                 put(buf, (x, y), x + tag_w - 1, wired, style);
             }
-            let (patch, patch_ink) = match muted {
-                true => ("MUTED", AMBER),
-                false => (voice.patch.as_str(), DIM),
-            };
+            let patch = voice.patch.as_str();
             if patch_w > 0 {
                 let x = r.x + 1 + name_w + tag_w;
-                put(buf, (x, y), x + patch_w - 1, patch, ink(patch_ink));
+                put(buf, (x, y), x + patch_w - 1, patch, ink(DIM));
             } else if rh >= 2 {
                 let right = scope_x.saturating_sub(1);
-                put(buf, (r.x + 1, y + 1), right, patch, ink(patch_ink));
+                put(buf, (r.x + 1, y + 1), right, patch, ink(DIM));
             }
-            let mute_at = Rect::new(r.x, y, (scope_x + scope_w).saturating_sub(r.x), rh);
-            laid.hits.push((mute_at, Act::Mute(voice.part)));
             laid.voices.push(VoiceAt {
                 part: voice.part,
                 colour: voice.colour,
@@ -1440,82 +1228,52 @@ impl View {
     }
 
     /// The open list, over a dimmed screen.
-    fn dialog(&mut self, buf: &mut Buffer, area: Rect, laid: &mut Laid) {
-        let Some(mut p) = self.picker().cloned() else {
-            return;
-        };
-        let choices = self.choices();
-        let rows = self.rows();
-        let w = area.width.saturating_sub(4).clamp(30, 72);
-        let h = (rows.len() as u16 + 3).min(area.height.saturating_sub(2));
+    fn dialog(&self, buf: &mut Buffer, area: Rect, cue: usize, laid: &mut Laid) {
+        let w = area.width.saturating_sub(4).min(42);
+        let h = (Selection::all().count() as u16 + 2).min(area.height.saturating_sub(2));
         let r = Rect::new(
-            area.x + (area.width.saturating_sub(w)) / 2,
-            area.y + (area.height.saturating_sub(h)) / 2,
-            w.min(area.width),
+            area.x + (area.width - w) / 2,
+            area.y + (area.height - h) / 2,
+            w,
             h,
         );
         flat::raise(buf, r, ink(TEXT).bg(c(DIALOG)));
         let inner = r.inner_x(1);
-        let x = put(buf, (inner.x, r.y), inner.right(), "CHOOSE", bold(ACCENT));
-        let about = "a genre, or what its song is made in: type to filter";
-        put(buf, (x + 2, r.y), inner.right(), about, ink(DIM));
-        let shown = rows.iter().filter(|l| matches!(l, Row::Item(_))).count();
-        let count = format!("{shown} of {}", choices.len());
-        let cx = inner.right().saturating_sub(count.len() as u16);
-        put(buf, (cx, r.y + 1), inner.right(), &count, ink(DIM));
-        let typed = format!("filter: {}_", p.filter);
-        let style = match p.filter.is_empty() {
-            true => ink(DIM),
-            false => bold(TEXT),
-        };
-        put(buf, (inner.x, r.y + 1), cx.saturating_sub(1), &typed, style);
-        let list = Rect::new(inner.x, r.y + 2, inner.width, h.saturating_sub(3));
-        let tall = usize::from(list.height);
-        let offset = p.page(&rows, tall);
-        for (y, row) in (list.y..).zip(rows.iter().skip(offset).take(tall)) {
-            let k = match row {
-                Row::Header(group) => {
-                    let said = group.to_uppercase();
-                    let x = put(buf, (list.x + 1, y), list.right(), &said, bold(DIM));
-                    let says = (choices.iter())
-                        .find(|c| c.group == *group)
-                        .map_or("", |c| c.says);
-                    put(buf, (x + 2, y), list.right(), says, ink(LINE));
-                    continue;
-                }
-                Row::Item(k) => *k,
-            };
-            let Some(choice) = choices.get(k) else {
-                continue;
-            };
-            let at = Rect::new(list.x, y, list.width.saturating_sub(1), 1);
-            let cue = k == p.cue;
-            if cue {
+        put(
+            buf,
+            (inner.x, r.y),
+            inner.right(),
+            "CHOOSE GENRE",
+            bold(ACCENT),
+        );
+        let tall = usize::from(h.saturating_sub(2));
+        let offset = (cue + 1).saturating_sub(tall);
+        for (row, (k, choice)) in Selection::all()
+            .enumerate()
+            .skip(offset)
+            .take(tall)
+            .enumerate()
+        {
+            let at = Rect::new(inner.x, inner.y + 1 + row as u16, inner.width, 1);
+            let selected = choice == self.selection;
+            if k == cue {
                 flat::fill(buf, at, c(CUED));
-                put(buf, (at.x, y), at.right(), "▶", bold(AMBER));
+                put(buf, (at.x, at.y), at.right(), "▶", bold(AMBER));
             }
-            let now = self.chosen(choice.pick);
-            let style = match (cue, now) {
-                (true, _) => bold(AMBER),
-                (_, true) => bold(TEXT),
-                _ => ink(TEXT),
-            };
-            let x = put(buf, (at.x + 3, y), at.right(), choice.name, style);
-            if now {
-                put(buf, (x + 2, y), at.right(), "(now)", ink(DIM));
+            let style = if k == cue { bold(AMBER) } else { ink(TEXT) };
+            let x = put(buf, (at.x + 3, at.y), at.right(), choice.name(), style);
+            if selected {
+                put(buf, (x + 2, at.y), at.right(), "(selected)", ink(DIM));
             }
-            laid.hits.push((at, Act::Pick(k)));
+            laid.hits.push((at, Act::Pick(choice)));
         }
-        if rows.len() > tall {
-            let bar = Rect::new(list.right().saturating_sub(1), list.y, 1, list.height);
-            flat::scrollbar(buf, bar, (rows.len(), tall, offset), (c(DIM), c(DARK)));
-        }
-        let said = "up/down cue  enter or click: take it  esc: cancel  type to filter";
-        let y = r.bottom().saturating_sub(1);
-        put(buf, (inner.x, y), inner.right(), said, ink(DIM));
-        if let Mode::Pick(open) = &mut self.mode {
-            open.offset = p.offset;
-        }
+        put(
+            buf,
+            (inner.x, r.bottom().saturating_sub(1)),
+            inner.right(),
+            "↑/↓ move  enter selects  esc cancels",
+            ink(DIM),
+        );
         laid.dialog = Some(r);
     }
 }
@@ -1533,18 +1291,6 @@ pub(super) fn button(buf: &mut Buffer, r: Rect, label: &str, on: bool, act: Act,
     let label = fit(label, r.width);
     let x = r.x + (r.width - label.chars().count() as u16) / 2;
     put(buf, (x, r.y), r.right(), &label, style);
-    laid.hits.push((r, act));
-}
-
-/// The line a choice among many is shown on: what is chosen, and the
-/// mark that a click opens its list.
-fn choice_line(buf: &mut Buffer, r: Rect, said: &str, on: bool, act: Act, laid: &mut Laid) {
-    let style = match on {
-        true => bold(AMBER).bg(c(BUTTON)),
-        false => ink(TEXT).bg(c(BUTTON)),
-    };
-    flat::fill(buf, r, c(BUTTON));
-    put(buf, (r.x, r.y), r.right(), said, style);
     laid.hits.push((r, act));
 }
 

@@ -319,17 +319,6 @@ impl Room {
             .map(|area| SIXTY as f32 * 4.0 * volume / (SOUND * area))
     }
 
-    /// The same by Sabine's formula (the surfaces' `S a` for Eyring's
-    /// `-S ln(1 - a)`): longer, and far too long for a dead room.
-    pub fn sabine(&self) -> [f32; BANDS] {
-        let (volume, surface) = (self.volume(), self.surface());
-        let mut area = self.absorbs().map(|a| surface * a);
-        for (a, air) in area.iter_mut().zip(self.airs()) {
-            *a += air;
-        }
-        area.map(|area| SIXTY as f32 * 4.0 * volume / (SOUND * area))
-    }
-
     /// The power of all its reflections together against a direct sound's
     /// at one metre, by band, for a microphone that hears all round:
     /// `16 pi (1 - a) / A` (the room's tail from its first reflection on).

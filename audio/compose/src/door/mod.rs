@@ -70,8 +70,8 @@ mod write;
 mod tests;
 
 pub use write::{
-    BAROQUE, BLACK_METAL, BREAKCORE, Band, Composer, DUNGEON_SYNTH, Genre, Player, SWING, Scale,
-    Section, Setting, Sheet, Strike, Voice, World,
+    BAROQUE, BLACK_METAL, Band, Composer, DUNGEON_SYNTH, Genre, Player, SWING, Scale, Section,
+    Setting, Sheet, Strike, Voice,
 };
 
 /// The chairs of a band, by their numbers: the place each of a genre's
@@ -87,17 +87,17 @@ pub mod chair {
 /// The chairs a band has.
 pub const CHAIRS: usize = 5;
 
+use crate::pattern::lower::LEVELS;
 use deck::{Deck, NEVER, Place, Shared};
 use hits::Hits;
-use synth::mixer::{Config, Host};
-use crate::pattern::lower::LEVELS;
-use synth::play::Out;
-use synth::play::time::Clock;
-use synth::song::{EngineFrame, SongFrame};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
+use synth::mixer::{Config, Host};
+use synth::play::Out;
+use synth::play::time::Clock;
+use synth::song::{EngineFrame, SongFrame};
 use write::{Asked, Written, fold};
 
 /// Tests count allocations inside `assert_no_alloc` scopes (the sound
@@ -989,7 +989,15 @@ impl Music {
             .voice(chair)
             .and_then(|kit| names.iter().find_map(|name| kit.drum(name)));
         let Some(drum) = drum else { return false };
-        self.hit(chair, Hit { loud, drum, ..Hit::default() }, when);
+        self.hit(
+            chair,
+            Hit {
+                loud,
+                drum,
+                ..Hit::default()
+            },
+            when,
+        );
         true
     }
 

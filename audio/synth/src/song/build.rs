@@ -518,11 +518,6 @@ impl SongBuilder {
         });
     }
 
-    /// Add with ids of the builder's own again (born apart).
-    pub fn unscope(&mut self) {
-        self.scope = None;
-    }
-
     /// Notes named in the scope from now on take ids from `from` on: a
     /// writer that names a phrase's notes by its place, whatever it wrote
     /// before. Nothing outside a scope.

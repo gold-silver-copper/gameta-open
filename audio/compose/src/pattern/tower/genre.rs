@@ -154,6 +154,8 @@ pub enum Idiom {
     /// Balanced stepwise motion with occasional 3rd/5th leaps and breathing rests.
     #[default]
     Lyric,
+    /// A neighbouring tone resolving to a steady anchor.
+    Lean,
     /// Hypnotic sparse 2–4 note minor-2nd/minor-3rd/octave ostinato with wide rests.
     Ostinato,
     /// Low-register syncopated palm-mute chug: repeated roots + b2/tritone stabs.
@@ -174,6 +176,7 @@ impl Idiom {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Lyric => "lyric",
+            Self::Lean => "lean",
             Self::Ostinato => "ostinato",
             Self::Chug => "chug",
             Self::Tremolo => "tremolo",
@@ -219,6 +222,8 @@ pub struct VoiceSpec {
     pub riff_cycles: &'static [u8],
     /// When true, bass keeps its written pocket mask on answer bars (kick-locked).
     pub lock_bass: bool,
+    /// In hard sections, leave new cymbal attacks out of chord rests longer than this.
+    pub cymbal_rest: Option<crate::pattern::time::Q>,
     pub riser: bool,
 }
 
@@ -228,6 +233,13 @@ pub enum Figure {
     Stack,
     Arpeggio,
     Motif,
+    /// Leave the last beat of every two-bar call to the answering voice.
+    Hook {
+        gate: crate::pattern::time::Q,
+        octaves: bool,
+    },
+    /// Strike on the written mask and release after at most an eighth.
+    Stabs,
     Sustain,
 }
 
@@ -299,6 +311,18 @@ impl ProductionLens {
     }
 }
 
+/// Beat-rate bias, vowel and spectral ceiling of a modulated bass.
+#[derive(Clone, Copy, Debug)]
+pub struct Vowel {
+    pub fast: f32,
+    pub depth: f32,
+    pub fold: f32,
+    pub throat: f32,
+    pub drive_db: f32,
+    pub ceiling_hz: f32,
+    pub width: f32,
+}
+
 /// A seat recipe, not a source/target conversion. Typed references keep
 /// patches out of the copied spec and permit mixing independent catalogues.
 #[derive(Clone, Copy, Debug)]
@@ -308,6 +332,7 @@ pub enum Sound {
     Tone(node::BandPreset),
     Guitar(&'static node::GuitarPreset),
     Wub(&'static node::WobblePreset),
+    Formant(&'static node::WobblePreset, &'static Vowel),
     Cloud(&'static node::PadPreset),
     Lute(node::LutePreset),
     Bars(&'static node::StruckPreset),
@@ -345,11 +370,44 @@ pub struct Palette {
     pub colour: &'static [Sound],
 }
 
+/// The driven guitar and clean bass share a fader. In a breakdown the
+/// threshold alternates by thirty-second, low bit first, repeating each bar.
+#[derive(Clone, Copy, Debug)]
+pub struct LowPair {
+    pub amp: synth::fx::desk::DriveBus,
+    pub strip: synth::fx::desk::Track,
+    pub rhythm_db: f32,
+    pub bass_db: f32,
+    pub upstroke: f32,
+    pub gate: u32,
+    pub threshold_db: (f32, f32),
+    pub min_energy: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Pocket {
+    pub tempo: (f32, f32),
+    pub swing: (f32, f32),
+    pub groove: &'static [Pulse],
+    pub strikes: [u16; 2],
+    pub drums: &'static [Sound],
+    pub bass: &'static [Sound],
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct BandSpec {
-    /// The authored house line-up, also available via build().
+    /// Optional linked choices: draw a rhythm section, not independent chairs.
+    pub pockets: &'static [Pocket],
+    pub lead_echo_db: Option<f32>,
+    pub room_secs: Option<f32>,
+    /// The authored house line-up, used for seed zero.
     pub players: fn() -> Band,
     pub palette: Palette,
+    /// Desired loudness change in LU from the unpressed house mix.
+    /// Relative: a held organ and a sparse lute need not meter alike.
+    pub loudness_lu: f32,
+    /// When both low chairs are guitars, gate them as one through this amp.
+    pub low_pair: Option<LowPair>,
     pub decay: f32,
     pub drive: f32,
     /// Optional continuous per-seed decay range `(lo, hi)`. When `hi > lo`, overrides fixed `decay`.
@@ -361,10 +419,6 @@ pub struct BandSpec {
 }
 
 impl BandSpec {
-    pub fn build(&self) -> Band {
-        self.build_seeded(0)
-    }
-
     pub fn build_seeded(&self, seed: u64) -> Band {
         let mut band = if seed == 0 {
             (self.players)()
@@ -386,13 +440,28 @@ impl BandSpec {
         } else {
             self.drive
         };
+        band.low_pair = self.low_pair;
+        if !self.pockets.is_empty() {
+            band.low_mono(150.0);
+        }
+        if let Some(db) = self.lead_echo_db {
+            band.lead_echo(db);
+        }
         band.desk.space.decay = decay;
         band.desk.master.drive = drive;
+        // Pushing into the clip costs about one dB of makeup per four
+        // LU above unity. Attenuation needs no such compensation.
+        let lift = self.loudness_lu;
+        band.desk.master.makeup_db = (lift + 0.25 * lift.max(0.0)).clamp(-24.0, 24.0);
         if seed > 0
             && !self.production.is_empty()
             && let Some(&lens) = rng.pick(self.production)
         {
             lens.apply_space(&mut band.desk, seed);
+        }
+        if let Some(room) = self.room_secs {
+            let mut take = seed::Rng::stream(seed, seed::from_text("room"), 0);
+            band.desk.space.decay = (room * take.range(1.15, 1.5)).min(6.0);
         }
         band
     }
@@ -400,7 +469,12 @@ impl BandSpec {
     /// Builds a seeded band and writes section-responsive desk automation for `plan`.
     pub fn build_for(&self, plan: &super::Plan, seed: u64) -> Band {
         let mut band = self.build_seeded(seed);
-        if seed > 0 {
+        let gaps = plan.sections.iter().any(super::PlannedSection::throw);
+        if gaps || self.lead_echo_db.is_some() {
+            band.desk.space.echo = (45.0 / plan.bpm.get()) as f32;
+            band.desk.space.feedback = if gaps { 0.25 } else { 0.3 };
+        }
+        if seed > 0 || gaps {
             self.production_for(seed)
                 .automate_desk(&mut band.desk, plan);
         }

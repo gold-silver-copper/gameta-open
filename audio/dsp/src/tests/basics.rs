@@ -4,6 +4,27 @@ use super::*;
 use crate::osc::{blamp, blep, pulse, saw, sin_turns, square, triangle};
 use crate::*;
 
+/// Read a tone while slowing from twice speed to rest. Its phase should
+/// follow the integral of the speed even between frames, without allocating.
+#[test]
+fn the_cubic_reader_follows_a_changing_speed() {
+    for rate in RATES {
+        let n = rate as usize;
+        let reel = sine(rate, 1_000.0, n + 8);
+        let before = assert_no_alloc::violation_count();
+        assert_no_alloc::assert_no_alloc(|| {
+            for i in 0..=n {
+                let t = i as f64 / f64::from(rate);
+                let pos = 3.0 + f64::from(rate) * t * (2.0 - t);
+                let want = (TAU * 1_000.0 * pos / f64::from(rate)).sin() as f32;
+                let heard = read::cubic(&reel, pos);
+                assert!((heard - want).abs() < 5e-5, "at {rate} Hz, frame {pos}");
+            }
+        });
+        assert_eq!(assert_no_alloc::violation_count(), before);
+    }
+}
+
 #[test]
 fn a_note_number_is_a_frequency() {
     assert!((hz(69.0) - 440.0).abs() < 1e-3);

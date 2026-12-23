@@ -521,31 +521,6 @@ fn a4_a_roll_is_its_strokes_each_ringing_out() {
     );
 }
 
-/// A5: a custom kit placed where its ids would run past the last is
-/// refused, and does not panic.
-fn a5_a_custom_kit_placed_at_the_last_id_does_not_panic() {
-    use crate::instruments::node::custom::{CustomKit, Source};
-    use crate::instruments::node::{ChipDrums, Machine, machine};
-    let pieces = [
-        (
-            "kick",
-            Source::Machine(Machine::new(machine::MACHINE)),
-            "kick",
-        ),
-        ("hat", Source::Chip(ChipDrums::new()), "hat"),
-    ];
-    let Ok(kit) = CustomKit::new("two", &pieces) else {
-        panic!("kit")
-    };
-    let placed = std::panic::catch_unwind(|| {
-        let mut s = SongBuilder::new(map());
-        let refused = kit.place(&mut s, NodeId(u32::MAX)).is_err();
-        // (Nothing was added: the song builds, empty.)
-        (refused, s.build().is_ok())
-    });
-    assert_eq!(placed.ok(), Some((true, true)), "placing at the last id");
-}
-
 /// A6: a mono lead's legato step keeps its filter where it is; a note
 /// struck (not slurred) while another is held does not glide.
 fn a6_a_mono_leads_legato_keeps_its_contour_and_a_struck_note_does_not_glide() {
@@ -596,63 +571,19 @@ fn a6_a_mono_leads_legato_keeps_its_contour_and_a_struck_note_does_not_glide() {
     );
 }
 
-/// A8: a custom storm-kit piece's trim is a level: +12 dB is louder at full
-/// velocity.
-fn a8_a_custom_storm_kit_trim_is_a_level() {
-    use crate::instruments::node::custom::{CustomKit, Source};
-    use crate::instruments::node::{Kit, kit};
+/// A8: +12 dB still raises the snare's level at full velocity.
+fn a8_a_storm_kit_trim_is_a_level() {
     let make = |db: f32| {
-        let Ok(mut k) = CustomKit::new(
-            "one",
-            &[("snare", Source::Kit(Kit::new(kit::STAGE)), "snare")],
-        ) else {
-            panic!("kit")
-        };
-        assert!(k.trim("snare", db, 0.0).is_ok());
-        let mut s = SongBuilder::new(map());
-        let Ok(placed) = k.place(&mut s, NodeId(10)) else {
-            panic!("placed")
-        };
-        assert!(placed.strike(&mut s, 0, (NoteId(1), at(0), at(12_000)), 1.0));
-        placed.output(&mut s);
-        let song = s.build().unwrap_or_else(|e| panic!("{e:?}"));
+        let kit = Kit::new(kit::STAGE).trim("snare", db, 0.0).unwrap();
+        let song = solo(kit, |s, n| {
+            s.note(n, note(1, 0, 12_000, Stroke::of(Drum::Snare)).velocity(1.0))
+        });
         rms(&play(&song, SECOND / 2))
     };
     let (flat, up) = (make(0.0), make(12.0));
     assert!(
         up > 3.0 * flat,
         "+12 dB at full velocity: {up} against {flat}"
-    );
-}
-
-/// K6: a custom kit plays each source as one kit: two names for one closed
-/// hat at different trims, beside its open hat, would split the hat from
-/// the open hat it chokes, and are refused in words; at one trim they are
-/// one kit.
-fn k6_a_custom_kit_keeps_a_kit_whole() {
-    use crate::instruments::node::custom::{CustomKit, Source};
-    use crate::instruments::node::{Kit, kit};
-    let stage = || Source::Kit(Kit::new(kit::STAGE));
-    let make = |second: f32| {
-        let Ok(mut k) = CustomKit::new(
-            "hats",
-            &[
-                ("tight", stage(), "hat"),
-                ("loose", stage(), "hat"),
-                ("open", stage(), "open hat"),
-            ],
-        ) else {
-            panic!("kit")
-        };
-        assert!(k.trim("loose", second, 0.0).is_ok());
-        let mut s = SongBuilder::new(map());
-        k.place(&mut s, NodeId(10)).map(|_| ())
-    };
-    assert!(make(0.0).is_ok(), "one trim: one kit");
-    let refused = make(-6.0);
-    assert!(
-        refused.as_ref().is_err_and(|e| e.contains("trim")),
-        "two trims of one hat split it from its open hat: {refused:?}"
     );
 }
 
@@ -1023,13 +954,11 @@ fn a_note_is_its_occurrences_and_no_other() {
     d5_a_clavinet_struck_again_restrikes_its_string();
 }
 
-/// A5, A8, B1, C5: a custom kit is placed without panic and trims a piece as a level; a modelled clap tunes, the sweep is a snare; every kit kind trims a piece alone.
+/// A8, B1, C5: a modelled clap tunes, the sweep is a snare; every kit kind trims a piece alone.
 #[test]
 fn a_kits_pieces_are_placed_trimmed_and_tuned() {
     c5_every_kit_trims_a_piece_alone();
-    a5_a_custom_kit_placed_at_the_last_id_does_not_panic();
-    a8_a_custom_storm_kit_trim_is_a_level();
-    k6_a_custom_kit_keeps_a_kit_whole();
+    a8_a_storm_kit_trim_is_a_level();
     b1_a_modelled_clap_tunes_and_the_sweep_is_a_snare();
 }
 

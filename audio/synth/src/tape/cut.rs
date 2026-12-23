@@ -91,12 +91,10 @@ pub enum Reach {
     Slices(NonZeroU32),
 }
 
-/// One stroke of the material: where it is in the reel and on the
-/// material's clock, and what it is called.
+/// One stroke of the material: its reel frame and what it is called.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Stroke<L> {
     frame: TapeFrame,
-    beat: TapeBeat,
     label: L,
 }
 
@@ -199,7 +197,7 @@ fn laid<L: Copy>(
                 frames,
             });
         }
-        out.push(Stroke { frame, beat, label });
+        out.push(Stroke { frame, label });
     }
     out.sort_by_key(|s| s.frame);
     Ok(out)
@@ -372,19 +370,6 @@ impl<L: Copy + Ord> Material<L> {
             k += 1;
         }
         Ok(self.slices(&lines))
-    }
-
-    /// The material cut at its strokes: a slice each, from its stroke to
-    /// the next's (strokes on one frame are one slice), each standing for
-    /// its stroke's beat.
-    pub fn at_strokes(&self) -> Vec<Slice<L>> {
-        let mut lines: Vec<(TapeFrame, TapeBeat)> = Vec::new();
-        for s in &self.strokes {
-            if lines.last().is_none_or(|(l, _)| *l != s.frame) {
-                lines.push((s.frame, s.beat));
-            }
-        }
-        self.slices(&lines)
     }
 
     /// One slice from beat `from` to beat `to` of the material (material

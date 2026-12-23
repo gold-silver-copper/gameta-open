@@ -1,62 +1,14 @@
-//! breakcore-a: generated music played live and endlessly, shown as a
-//! sampler's face. A genre writes a song from a seed (and a take of each
-//! lock group, and its typed settings); the engine plays it on the sound
-//! card; before it ends the next one is ready and comes in where it ends.
-//! The window has three layouts (the cockpit, the tracker, the big decks
-//! and scopes); with no window it does one job of the contract.
+//! Procedural music radio. Pick a genre (or any), then press Next.
 //!
-//! ```text
-//! cargo run --release -p breakcore-a -- [FLAGS]
-//!
-//!   --genre NAME              the genre (breakcore, thall, dubstep, trap,
-//!                             dungeon synth, black metal, baroque)
-//!   --band NAME               the band (default, electric, electronic, 808,
-//!                             chamber, chopped)
-//!   --seed N                  the seed (the window's own: one from the
-//!                             clock; a headless job's: 1)
-//!   --set NAME=VALUE          a setting of the genre at a value (a number,
-//!                             or a choice's name), e.g. --set world=dark
-//!                             or --genre trap --set style=haunted,
-//!                             as often as there are settings
-//!   --takes G=N,...           lock groups at their takes, e.g. breaks=2
-//!
-//!   --score PATH              no window: the song as text
-//!   --export PATH             no window: the song as a stereo WAV file,
-//!     --seconds N             all of it (and its tail), or its first N
-//!   --screenshot PATH         no window: one picture of it as a PNG,
-//!   --screenshots DIR         no window: every genre in every layout as PNGs,
-//!     --view LAYOUT           cockpit, tracker or decks (else BREAKCORE_VIEW),
-//!     --at N                  N seconds into the song (0),
-//!     --size WxH --scale N    on WxH pixels (1600x900) at a display scale;
-//!                             BREAKCORE_SHOT_KEYS=c,down,... the keys pressed
-//!                             first
-//!   --deal N                  no sound: print the next N songs as dealt
-//!   --headless S              no window: play S seconds and say how the
-//!     --soak                  audio thread did; with --soak, steer itself
-//!
-//!   --device NAME             the output whose name holds NAME (the
-//!                             system's default); `null`: no sound card,
-//!                             the whole engine at a card's pace, unheard
-//!   --null-rate R             the null device takes R frames a second
-//!   --gain G                  the volume, 0..1 (0.8)
-//!   --paused                  start paused (space plays)
-//!   --next varied|plain       what N brings: the next few seeds' least
-//!                             like the last six (D toggles it), or the next
-//!   --ears PATH               where K and X write
-//! ```
-//!
-//! Keys: space play/pause, N next, P previous, S then digits then Enter a
-//! seed, 1-9 lock a group, R redraw the unlocked, 0 all from the seed, G
-//! the next genre, C the list of genres and of every choice the genre has,
-//! `;` `'` choose a setting and `[` `]` move it, up/down and M mute a
-//! voice, B the band, `,` `.` a section back or on, K keep, X bad, D the
-//! deal, E export a WAV, `-` `=` volume, V and Tab the layout, Esc quit.
+//! `--genre NAME --seed N` opens an exact song. `--device null --headless S`
+//! runs audio for S seconds without a window. `--screenshot PATH --at S`
+//! renders the screen without a sound device; `--view` selects its layout.
+//! `--score PATH` and `--export PATH [--seconds S]` write offline artifacts.
 
 mod conductor;
-mod deal;
-mod ears;
 mod genre;
 mod live;
+mod route;
 mod scope;
 mod sound;
 mod text;
@@ -65,8 +17,8 @@ mod view;
 #[cfg(test)]
 mod tests;
 
-use genre::GenreId;
-use live::App;
+use genre::{Genre, Selection, Tune};
+use live::{App, Radio};
 use sound::Device;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -85,7 +37,6 @@ enum Job {
     Export(PathBuf),
     Screenshot(PathBuf),
     Screenshots(PathBuf),
-    Deal(usize),
     Headless(f64),
 }
 
@@ -93,12 +44,7 @@ enum Job {
 #[derive(Clone, Debug)]
 struct Asked {
     job: Job,
-    genre: GenreId,
-    band: genre::BandChoice,
-    /// Settings asked for by name (`NAME=VALUE`), and lock groups at a
-    /// take, by name (`G=N`).
-    set: Vec<(String, String)>,
-    takes: Vec<(String, u32)>,
+    selection: Selection,
     /// An export's length; a picture's moment, size and display scale.
     seconds: Option<f64>,
     at: f64,
@@ -109,21 +55,6 @@ struct Asked {
     gain: f32,
     paused: bool,
     soak: bool,
-    varied: bool,
-    ears: PathBuf,
-}
-
-/// Where K and X write when not told: `ears.log` in the directory above the
-/// program's own.
-fn default_ears() -> PathBuf {
-    std::env::current_exe()
-        .ok()
-        .and_then(|e| {
-            e.parent()
-                .and_then(|d| d.parent())
-                .map(|d| d.join("ears.log"))
-        })
-        .unwrap_or_else(|| PathBuf::from("ears.log"))
 }
 
 /// `text` as a number that is one and is not under zero, for `flag`.
@@ -137,10 +68,7 @@ fn amount(flag: &str, text: &str) -> Result<f64, String> {
 fn parse(args: &[String]) -> Result<Asked, String> {
     let mut asked = Asked {
         job: Job::Window,
-        genre: GenreId::Breakcore,
-        band: genre::BandChoice::Default,
-        set: Vec::new(),
-        takes: Vec::new(),
+        selection: Selection::Genre(Genre::Breakcore),
         seconds: None,
         at: 0.0,
         view: None,
@@ -150,8 +78,6 @@ fn parse(args: &[String]) -> Result<Asked, String> {
         gain: 0.8,
         paused: false,
         soak: false,
-        varied: true,
-        ears: default_ears(),
     };
     let mut null_rate = None;
     let job = |asked: &mut Asked, flag: &str, job: Job| match asked.job {
@@ -167,34 +93,10 @@ fn parse(args: &[String]) -> Result<Asked, String> {
         match flag.as_str() {
             "--genre" => {
                 let v = value()?;
-                asked.genre = GenreId::named(v).ok_or_else(|| {
-                    let all: Vec<_> = GenreId::ALL.iter().map(|g| g.name()).collect();
+                asked.selection = Selection::named(v).ok_or_else(|| {
+                    let all: Vec<_> = Selection::all().map(Selection::name).collect();
                     format!("--genre {}, not {v:?}", all.join(" or "))
                 })?;
-            }
-            "--band" => {
-                let v = value()?;
-                asked.band = genre::BandChoice::named(v).ok_or_else(|| {
-                    format!("--band {}, not {v:?}", genre::BandChoice::NAMES.join(", "))
-                })?;
-            }
-            "--set" => {
-                let v = value()?;
-                let (name, to) = v
-                    .split_once('=')
-                    .ok_or_else(|| format!("--set NAME=VALUE, not {v:?}"))?;
-                asked.set.push((name.to_owned(), to.to_owned()));
-            }
-            "--takes" => {
-                let v = value()?;
-                for one in v.split(',').filter(|s| !s.is_empty()) {
-                    let take = one
-                        .split_once('=')
-                        .and_then(|(g, n)| Some((g.to_owned(), n.parse().ok()?)));
-                    asked
-                        .takes
-                        .push(take.ok_or_else(|| format!("--takes G=N,..., not {one:?}"))?);
-                }
             }
             "--score" => {
                 let path = value()?.into();
@@ -218,11 +120,6 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                     Layout::parse(v)
                         .ok_or_else(|| format!("--view cockpit, tracker or decks, not {v:?}"))?,
                 );
-            }
-            "--deal" => {
-                let v = value()?;
-                let n = v.parse().map_err(|_| format!("--deal N, not {v:?}"))?;
-                job(&mut asked, flag, Job::Deal(n))?;
             }
             "--headless" => {
                 let s = amount(flag, value()?)?;
@@ -266,14 +163,6 @@ fn parse(args: &[String]) -> Result<Asked, String> {
             }
             "--paused" => asked.paused = true,
             "--soak" => asked.soak = true,
-            "--next" => {
-                asked.varied = match value()?.as_str() {
-                    "varied" => true,
-                    "plain" => false,
-                    v => return Err(format!("--next varied or plain, not {v:?}")),
-                }
-            }
-            "--ears" => asked.ears = PathBuf::from(value()?),
             other => {
                 return Err(format!(
                     "unknown argument {other:?} (see the top of main.rs)"
@@ -288,55 +177,6 @@ fn parse(args: &[String]) -> Result<Asked, String> {
         return Err("--seconds goes with --export".into());
     }
     Ok(asked)
-}
-
-/// The song the flags ask for: the genre at `seed`, its groups at the takes
-/// asked, its settings as asked.
-fn tune_of(asked: &Asked, seed: u64) -> Result<Box<dyn genre::Tune>, String> {
-    let mut tune = asked.genre.tune(seed);
-    for (name, n) in &asked.takes {
-        let groups = tune.groups();
-        let k = (groups.iter())
-            .position(|(g, _)| g == name)
-            .ok_or_else(|| {
-                let all: Vec<_> = groups.iter().map(|(g, _)| *g).collect();
-                format!("--takes: no group {name:?} (there are {})", all.join(", "))
-            })?;
-        tune = tune.taken(k, *n);
-    }
-    if asked.band != genre::BandChoice::Default {
-        tune = tune.with_band(asked.band);
-    }
-    for (name, to) in &asked.set {
-        tune = set(tune.as_ref(), name, to)?;
-    }
-    Ok(tune)
-}
-
-/// `tune` with its setting `name` (the last part of its path) at `to`: a
-/// number, or one of a choice's names.
-fn set(tune: &dyn genre::Tune, name: &str, to: &str) -> Result<Box<dyn genre::Tune>, String> {
-    let fields = tune.fields();
-    let k = (fields.iter())
-        .position(|(s, _)| genre::last(s.path) == name)
-        .ok_or_else(|| {
-            let all: Vec<_> = fields.iter().map(|(s, _)| genre::last(s.path)).collect();
-            format!("--set: no setting {name:?} (there are {})", all.join(", "))
-        })?;
-    let v = match fields.get(k).map(|f| f.0.kind) {
-        Some(compose::pattern::settings::Kind::Choice { names }) => {
-            let i = names
-                .iter()
-                .position(|n| *n == to)
-                .ok_or_else(|| format!("--set {name}: one of {}, not {to:?}", names.join(", ")))?;
-            compose::pattern::settings::Value::Choice(i)
-        }
-        _ => compose::pattern::settings::Value::Number(
-            to.parse()
-                .map_err(|_| format!("--set {name}: a number, not {to:?}"))?,
-        ),
-    };
-    tune.set(k, v)
 }
 
 /// The layout the window opens on, and a picture shows: the one
@@ -400,18 +240,18 @@ fn fresh(path: &Path, what: &str) -> Result<(), String> {
 }
 
 /// The song as text at `path`.
-fn score(tune: &dyn genre::Tune, path: &Path) -> Result<(), String> {
+fn score(tune: Tune, path: &Path) -> Result<(), String> {
     fresh(path, "a score")?;
-    let w = tune.write(&[], false, &mut compose::pattern::lower::Tapes::default())?;
+    let w = tune.write(false, &mut compose::pattern::lower::Tapes::default())?;
     let said = text::score(tune, &w.sheet);
     window::data::write_whole(path, said.as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The song rendered offline to a stereo WAV file at `path`: all of it and
 /// two seconds after it for its tails, or its first `seconds`.
-fn export(tune: &dyn genre::Tune, path: &Path, seconds: Option<f64>) -> Result<(), String> {
+fn export(tune: Tune, path: &Path, seconds: Option<f64>) -> Result<(), String> {
     fresh(path, "an export")?;
-    let w = tune.write(&[], false, &mut compose::pattern::lower::Tapes::default())?;
+    let w = tune.write(false, &mut compose::pattern::lower::Tapes::default())?;
     let rate = f64::from(w.song.rate());
     let late = w.song.latency() as usize;
     let whole = w.sheet.seconds() + 2.0;
@@ -430,8 +270,8 @@ fn export(tune: &dyn genre::Tune, path: &Path, seconds: Option<f64>) -> Result<(
         "exported {} ({:.1} s of {} {}, {:.0} bpm)",
         path.display(),
         frames as f64 / rate,
-        tune.genre().name(),
-        tune.seed(),
+        tune.genre.name(),
+        tune.seed,
         w.sheet.bpm
     );
     Ok(())
@@ -440,7 +280,7 @@ fn export(tune: &dyn genre::Tune, path: &Path, seconds: Option<f64>) -> Result<(
 /// One picture of the window as a PNG at `path`, with no window and no
 /// sound card: the song `asked.at` seconds in, the engine played up to
 /// that moment so the scopes show its sound.
-fn screenshot(asked: &Asked, tune: Box<dyn genre::Tune>, path: &Path) -> Result<(), String> {
+fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
     fresh(path, "a screenshot")?;
     let layout = layout_of(asked)?;
     let keys = match std::env::var("BREAKCORE_SHOT_KEYS") {
@@ -454,14 +294,16 @@ fn screenshot(asked: &Asked, tune: Box<dyn genre::Tune>, path: &Path) -> Result<
         ..Config::new(NAME)
     };
     let at = asked.at;
+    let selection = asked.selection;
     let make = move || {
         let mut view = live::pictured(tune, at)?;
         view.layout = layout;
+        view.selection = selection;
         let mut app = App::pictured(view);
         for event in &keys {
             tui::App::event(&mut app, event);
         }
-        Ok(tui::Shell::new(app))
+        Ok(Radio::new(app))
     };
     let mut run = Script::new(&config, make, pixels, true)?;
     for line in ["frames 2".to_owned(), format!("shot {}", path.display())] {
@@ -478,9 +320,13 @@ fn screenshot(asked: &Asked, tune: Box<dyn genre::Tune>, path: &Path) -> Result<
 /// Every genre in every layout as PNGs under `dir` (`{genre}-{layout}.png`).
 fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for genre in GenreId::ALL {
+    for genre in Genre::ALL {
         for layout in Layout::ALL {
-            let path = dir.join(format!("{}-{}.png", genre.name().replace(' ', "-"), layout.word()));
+            let path = dir.join(format!(
+                "{}-{}.png",
+                genre.name().replace(' ', "-"),
+                layout.word()
+            ));
             fresh(&path, "a screenshot")?;
         }
     }
@@ -495,8 +341,8 @@ fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
         ..Config::new(NAME)
     };
     let at = asked.at;
-    for &genre in GenreId::ALL {
-        let tune = genre.tune(seed);
+    for &genre in Genre::ALL {
+        let tune = Selection::Genre(genre).tune(seed);
         let keys = keys.clone();
         let make = move || {
             let mut view = live::pictured(tune, at)?;
@@ -505,11 +351,15 @@ fn screenshots(asked: &Asked, seed: u64, dir: &Path) -> Result<(), String> {
             for event in &keys {
                 tui::App::event(&mut app, event);
             }
-            Ok(tui::Shell::new(app))
+            Ok(Radio::new(app))
         };
         let mut run = Script::new(&config, make, pixels, true)?;
         for (i, layout) in Layout::ALL.iter().enumerate() {
-            let path = dir.join(format!("{}-{}.png", genre.name().replace(' ', "-"), layout.word()));
+            let path = dir.join(format!(
+                "{}-{}.png",
+                genre.name().replace(' ', "-"),
+                layout.word()
+            ));
             let mut cmds = Vec::new();
             if i > 0 {
                 cmds.push("type v".to_owned());
@@ -534,15 +384,14 @@ fn opening(asked: &Asked) -> live::Opening {
     live::Opening {
         gain: asked.gain,
         paused: asked.paused,
-        ears: asked.ears.clone(),
-        varied: asked.varied,
+        selection: asked.selection,
     }
 }
 
-/// Runs with no window for `seconds`, steering itself if `soak`; says how
+/// Runs with no window for `seconds`, exercising its controls if `soak`; says how
 /// the audio thread did each minute and at the end.
 fn headless(asked: &Asked, seed: u64, seconds: f64) -> Result<(), String> {
-    let tune = tune_of(asked, seed)?;
+    let tune = asked.selection.tune(seed);
     let mut app = live::start(tune, &opening(asked), &asked.device, Layout::default())?;
     let began = Instant::now();
     let (mut turn, mut next, mut said) = (0u64, 3.0, 0u64);
@@ -551,7 +400,7 @@ fn headless(asked: &Asked, seed: u64, seconds: f64) -> Result<(), String> {
         tui::App::frame(&mut app, 0.05);
         let t = began.elapsed().as_secs_f64();
         if asked.soak && t >= next {
-            app.steer(turn);
+            app.exercise(turn);
             turn += 1;
             next += 0.5 + 2.5 * ((turn * 7919) % 11) as f64 / 10.0;
         }
@@ -561,25 +410,10 @@ fn headless(asked: &Asked, seed: u64, seconds: f64) -> Result<(), String> {
         }
     }
     println!(
-        "end {:.0}s steers {turn} {}",
+        "end {:.0}s controls {turn} {}",
         began.elapsed().as_secs_f64(),
         app.report()
     );
-    Ok(())
-}
-
-/// The next `n` songs as dealt from the start asked for, one line each, as
-/// N would bring them (nothing is played or recorded).
-fn deal(asked: &Asked, seed: u64, n: usize) -> Result<(), String> {
-    let ears = ears::Ears::at(asked.ears.clone());
-    let mut dealer = deal::Dealer::new(asked.varied);
-    let mut tune = tune_of(asked, seed)?;
-    for k in 0..n {
-        let d = deal::Drawn::written(tune.as_ref()).ok_or("a song could not be written")?;
-        println!("{:>2}  {}", k + 1, d.line());
-        dealer.heard(d, k > 0);
-        tune = dealer.next(tune.as_ref(), &ears);
-    }
     Ok(())
 }
 
@@ -599,11 +433,10 @@ fn main() -> Result<(), String> {
     let asked = parse(&launch.args)?;
     let seed = launch_seed(launch.seed()?, asked.job == Job::Window);
     match &asked.job {
-        Job::Score(path) => score(tune_of(&asked, seed)?.as_ref(), path),
-        Job::Export(path) => export(tune_of(&asked, seed)?.as_ref(), path, asked.seconds),
-        Job::Screenshot(path) => screenshot(&asked, tune_of(&asked, seed)?, path),
+        Job::Score(path) => score(asked.selection.tune(seed), path),
+        Job::Export(path) => export(asked.selection.tune(seed), path, asked.seconds),
+        Job::Screenshot(path) => screenshot(&asked, asked.selection.tune(seed), path),
         Job::Screenshots(dir) => screenshots(&asked, seed, dir),
-        Job::Deal(n) => deal(&asked, seed, *n),
         Job::Headless(s) => headless(&asked, seed, *s),
         Job::Window => {
             let layout = layout_of(&asked)?;
@@ -613,8 +446,8 @@ fn main() -> Result<(), String> {
                 ..Config::new(NAME)
             };
             window::launch(config, &launch, || {
-                let tune = tune_of(&asked, seed)?;
-                live::start(tune, &opening(&asked), &asked.device, layout).map(tui::Shell::new)
+                let tune = asked.selection.tune(seed);
+                live::start(tune, &opening(&asked), &asked.device, layout).map(Radio::new)
             })
         }
     }

@@ -2,7 +2,7 @@
 //!
 //! - **The producer** ([`Deck`], on the thread [`start`] makes) owns the
 //!   engine. It renders it a quantum at a time, fades for pause, dips
-//!   around a song swapped in by a seek, moves the parts' levels, and writes
+//!   around a song swap, and writes
 //!   what it rendered into a bounded lock-free ring, each quantum tagged with
 //!   its engine frame (or as pause padding) in a second one. It keeps the
 //!   ring at [`RING`] frames (about 128 ms), or twice the device's largest
@@ -16,12 +16,11 @@
 //! All they share with each other and the window is the ring and [`Stats`]:
 //! numbers read and written whole.
 
-use synth::mixer::{Engine, LiveWord, Render};
-use compose::pattern::lower::LEVELS;
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+use synth::mixer::{Engine, Render};
 
 /// How long pause and a swapped-in song take to fade: 10 ms.
 pub const FADE_SECS: f64 = 0.010;
@@ -32,10 +31,6 @@ pub const BUCKET_NS: u64 = 10_000;
 pub const BUCKETS: usize = 2_000;
 /// No dip asked for.
 pub const NO_DUCK: u64 = u64::MAX;
-/// A dip marked so (beside its frame) only falls: the sound fades out to
-/// its frame and what lands there comes in whole, its downbeat unsoftened.
-pub const FALL_ONLY: u64 = 1 << 62;
-
 /// What the two threads tell the rest of the program, and are told.
 pub struct Stats {
     /// Engine frames rendered (the engine's clock: it stands still while
@@ -44,6 +39,8 @@ pub struct Stats {
     /// The engine frame of the last frame the device was given that was
     /// the engine's (pause padding is not): what has been played.
     pub heard: AtomicU64,
+    /// The estimated number of frames queued by the device after its callback.
+    pub output_lag: AtomicU64,
     pub callbacks: AtomicU64,
     /// Callbacks that found the ring short: the device was given silence.
     pub underruns: AtomicU64,
@@ -73,10 +70,6 @@ pub struct Stats {
     pub paused: AtomicBool,
     /// Output gain (f32 bits).
     pub gain: AtomicU32,
-    /// Each part's level (f32 bits, 0 silent to 1 as written), the part at
-    /// its place in the song: the producer moves the part's live word to it
-    /// over [`LEVEL_QUANTA`] quanta.
-    pub levels: [AtomicU32; LEVELS],
     /// Set to stop the producer.
     pub stop: AtomicBool,
     /// Songs the writer wrote, and the longest and total time it took
@@ -100,33 +93,25 @@ pub struct Stats {
     pub cpu_worst_ns: AtomicU64,
 }
 
-/// The level at engine frame `n` under the dips `ducks` (each a frame,
-/// marked [`FALL_ONLY`] or not, or [`NO_DUCK`]) over `fade` frames: 0 at a
-/// dip's frame, 1 a fade away; a fall-only one 1 from its frame on.
+/// The level at engine frame `n` under the scheduled dips.
 pub fn dip(n: u64, ducks: &[u64], fade: f32) -> f32 {
-    (ducks.iter())
-        .filter(|d| **d != NO_DUCK)
-        .map(|d| {
-            let at = d & !FALL_ONLY;
-            if d & FALL_ONLY != 0 && n >= at {
-                1.0
-            } else {
-                (n.abs_diff(at) as f32 / fade.max(1.0)).min(1.0)
-            }
-        })
+    ducks
+        .iter()
+        .copied()
+        .filter(|at| *at != NO_DUCK)
+        .map(|at| (n.abs_diff(at) as f32 / fade.max(1.0)).min(1.0))
         .fold(1.0f32, f32::min)
 }
 
-/// Seeks whose dips are kept at once.
+/// Swaps whose dips are kept at once.
 pub const DUCKS: usize = 4;
-/// Quanta a part's level takes to move all the way (about 10 ms).
-pub const LEVEL_QUANTA: f32 = 8.0;
 
 impl Stats {
     pub fn new(gain: f32) -> Arc<Stats> {
         Arc::new(Stats {
             frames: AtomicU64::new(0),
             heard: AtomicU64::new(0),
+            output_lag: AtomicU64::new(0),
             callbacks: AtomicU64::new(0),
             underruns: AtomicU64::new(0),
             gaps: AtomicU64::new(0),
@@ -142,7 +127,6 @@ impl Stats {
             duck_next: AtomicU64::new(0),
             paused: AtomicBool::new(false),
             gain: AtomicU32::new(gain.to_bits()),
-            levels: std::array::from_fn(|_| AtomicU32::new(1.0f32.to_bits())),
             stop: AtomicBool::new(false),
             writes: AtomicU64::new(0),
             write_worst_ms: AtomicU64::new(0),
@@ -165,6 +149,11 @@ impl Stats {
     /// (less the device's latency, which the window takes off).
     pub fn heard(&self) -> u64 {
         self.heard.load(Ordering::Acquire)
+    }
+
+    pub fn audible(&self) -> u64 {
+        self.heard()
+            .saturating_sub(self.output_lag.load(Ordering::Relaxed))
     }
 
     pub fn load(&self) -> f32 {
@@ -196,21 +185,11 @@ impl Stats {
         (quantile(&self.calls, q), all)
     }
 
-    /// Ask for the sound to dip around engine frame `at`, or (`whole`) to
-    /// fade out to it only, what lands there coming in whole (the oldest
-    /// of the [`DUCKS`] kept gives way).
-    pub fn duck(&self, at: u64, whole: bool) {
+    /// Dip the sound around a song swap; the oldest scheduled dip gives way.
+    pub fn duck(&self, at: u64) {
         let k = self.duck_next.fetch_add(1, Ordering::Relaxed) as usize % DUCKS;
         if let Some(d) = self.ducks.get(k) {
-            let mark = if whole { FALL_ONLY } else { 0 };
-            d.store((at & !FALL_ONLY) | mark, Ordering::Release);
-        }
-    }
-
-    /// Part `k` heard at `level` (0..1).
-    pub fn level(&self, k: usize, level: f32) {
-        if let Some(l) = self.levels.get(k) {
-            l.store(level.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+            d.store(at, Ordering::Release);
         }
     }
 }
@@ -245,8 +224,7 @@ fn thread_cpu() -> u64 {
         .wrapping_add(t.tv_nsec as u64)
 }
 
-/// The producer's own state: the engine, its partial quantum, the fade, the
-/// parts' levels.
+/// The producer's own state: the engine, its partial quantum and fade.
 pub struct Deck {
     render: Render,
     stats: Arc<Stats>,
@@ -256,20 +234,14 @@ pub struct Deck {
     level: f32,
     step: f32,
     fade: u64,
-    /// The live words the parts' levels are, and where each is now.
-    words: Arc<[LiveWord]>,
-    levels: [f32; LEVELS],
     /// Rendering time and frames rendered since the load was last said.
     busy: f64,
     done: f64,
 }
 
 impl Deck {
-    pub fn new(engine: Engine, words: Arc<[LiveWord]>, stats: Arc<Stats>, rate: u32) -> Deck {
+    pub fn new(engine: Engine, stats: Arc<Stats>, rate: u32) -> Deck {
         let fade = (FADE_SECS * f64::from(rate)).max(1.0);
-        for w in words.iter().take(LEVELS) {
-            w.set(1.0);
-        }
         Deck {
             render: Render::new(engine),
             stats,
@@ -277,8 +249,6 @@ impl Deck {
             level: 0.0,
             step: (1.0 / fade) as f32,
             fade: fade as u64,
-            words,
-            levels: [1.0; LEVELS],
             busy: 0.0,
             done: 0.0,
         }
@@ -299,19 +269,6 @@ impl Deck {
         if paused && self.level == 0.0 {
             out.fill(0.0);
             return None;
-        }
-        // The parts' levels, a step a quantum toward where they are asked.
-        for ((now, word), want) in self.levels.iter_mut().zip(self.words.iter()).zip(&s.levels) {
-            let want = f32::from_bits(want.load(Ordering::Relaxed));
-            if *now != want {
-                let by = 1.0 / LEVEL_QUANTA;
-                *now = if *now < want {
-                    (*now + by).min(want)
-                } else {
-                    (*now - by).max(want)
-                };
-                word.set(*now);
-            }
         }
         let start = s.frames.load(Ordering::Relaxed);
         self.render.pull(out, 2);
@@ -578,7 +535,7 @@ pub fn engine_config(rate: u32) -> synth::mixer::Config {
         channels: 2,
         plans: 16,
         garbage: 4096,
-        live: LEVELS,
+        live: 0,
         ..synth::mixer::Config::default()
     }
 }
@@ -618,10 +575,12 @@ pub fn start(
             .ok_or("the null device did not start".to_owned()),
         Device::Default => synth::play::stream_to(None, rate, begun, source)
             .ok_or("no output device would play (GAMETA_MUTE set, or none)".to_owned()),
-        Device::Named(name) => synth::play::stream_to(Some(name), rate, begun, source).ok_or(format!(
-            "no output device named {name:?} would play; there are: {}",
-            synth::play::devices().join(", ")
-        )),
+        Device::Named(name) => {
+            synth::play::stream_to(Some(name), rate, begun, source).ok_or(format!(
+                "no output device named {name:?} would play; there are: {}",
+                synth::play::devices().join(", ")
+            ))
+        }
     };
     if opened.is_err() {
         stats.stop.store(true, Ordering::Relaxed);
