@@ -314,6 +314,27 @@ pub const PRESETS: &[GuitarPreset] = &[
     BASSGTR,
 ];
 
+/// The leads as a player's hand plays them ([`GuitarPatch::hand`]): a little
+/// slower and never twice the same.
+pub const PLAYED: &[GuitarPreset] = &[
+    by_hand(LEAD),
+    by_hand(PICKED_LEAD),
+    by_hand(LEAD_GUITAR),
+    by_hand(CLEAN),
+];
+
+const fn by_hand(lead: GuitarPreset) -> GuitarPreset {
+    let (hz, wide) = lead.patch.vibrato;
+    GuitarPreset {
+        patch: GuitarPatch {
+            hand: 1.0,
+            vibrato: (0.88 * hz, 1.2 * wide),
+            ..lead.patch
+        },
+        ..lead
+    }
+}
+
 impl GuitarPreset {
     /// The preset of `name`.
     pub fn named(name: &str) -> Option<&'static GuitarPreset> {

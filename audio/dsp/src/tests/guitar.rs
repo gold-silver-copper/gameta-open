@@ -2257,3 +2257,67 @@ fn a_pick_on_a_ringing_string_dulls_what_moves_under_it() {
     let off = rms(&apart) / rms(&x);
     assert!(off < 0.35, "an octave up: {off}");
 }
+
+/// A finger's vibrato never takes a string under its note, and no two
+/// notes' are alike; without a hand they are, and it does.
+#[test]
+fn a_hands_vibrato_leans_up_and_no_two_are_alike() {
+    // The lowest partial turned back by the note's own pitch: how fast what
+    // is left turns is how far off it is.
+    let sway = |hand: f32| -> Vec<(f32, f32)> {
+        let patch = GuitarPatch {
+            hand,
+            pickup: false,
+            vibrato: (5.0, 0.5),
+            vibrato_in: (0.1, 0.1),
+            ..CLEAN
+        };
+        let mut guitar = Hand::new(RATE, patch, 40.0, 5);
+        (0..5)
+            .map(|_| {
+                guitar.play(Touch::Picked, 220.0, 0.8, 60_000);
+                let out = play(&mut guitar, 60_000).0;
+                play(&mut guitar, 48_000);
+                let turn = std::f32::consts::TAU * 220.0 / RATE;
+                // (Two periods' mean, three times over: no other partial.)
+                let two = (2.0 * RATE / 220.0) as usize;
+                let mean = |x: Vec<f32>| -> Vec<f32> {
+                    let mut sum = 0.0f64;
+                    let sums: Vec<f64> = (x.iter())
+                        .map(|v| {
+                            sum += f64::from(*v);
+                            sum
+                        })
+                        .collect();
+                    let over = |w: &[f64]| ((w[two] - w[0]) / two as f64) as f32;
+                    sums.windows(two + 1).map(over).collect()
+                };
+                let part = |of: fn(f32) -> f32| {
+                    let turned = out.iter().enumerate();
+                    let turned = turned.map(|(i, v)| v * of((turn * i as f32) % std::f32::consts::TAU));
+                    mean(mean(mean(turned.collect())))
+                };
+                let (re, im) = (part(f32::cos), part(|x| -f32::sin(x)));
+                let gap = 240;
+                (2_400..40_000)
+                    .step_by(120)
+                    .map(|i| {
+                        let ((a, b), (c, d)) = ((re[i], im[i]), (re[i + gap], im[i + gap]));
+                        let by = (a * d - b * c).atan2(a * c + b * d) / gap as f32;
+                        1200.0 * (1.0 + by / turn).log2()
+                    })
+                    .fold((f32::MAX, f32::MIN), |(lo, hi), c| (lo.min(c), hi.max(c)))
+            })
+            .collect()
+    };
+    let (machine, hand) = (sway(0.0), sway(1.0));
+    let spread = |v: &[(f32, f32)]| {
+        let highs = v.iter().map(|x| x.1);
+        highs.clone().fold(f32::MIN, f32::max) - highs.fold(f32::MAX, f32::min)
+    };
+    // (Half a semitone each way, as it is set: read to within 7 cents.)
+    let known = |x: &(f32, f32)| (x.0 + 50.0).abs() < 7.0 && (x.1 - 50.0).abs() < 7.0;
+    assert!(machine.iter().all(known), "{machine:?}");
+    assert!(hand.iter().all(|x| x.0 > -8.0 && x.1 > 15.0), "{hand:?}");
+    assert!(spread(&hand) > 5.0 + spread(&machine), "{machine:?} {hand:?}");
+}

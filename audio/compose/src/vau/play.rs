@@ -409,7 +409,8 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
     if let Some(b) = band::PRESETS.iter().find(|b| is(b.name)) {
         return sound(Sound::Tone(*b), b.kind);
     }
-    if let Some(g) = guitar::PRESETS.iter().find(|g| is(g.name)) {
+    let mut guitars = guitar::PLAYED.iter().chain(guitar::PRESETS);
+    if let Some(g) = guitars.find(|g| is(g.name)) {
         return sound(Sound::Guitar(g), g.kind);
     }
     if let Some(p) = pad::PRESETS.iter().find(|p| is(p.name)) {
