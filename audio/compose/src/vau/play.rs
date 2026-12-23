@@ -903,6 +903,46 @@ pub(super) fn swells(i: Instrument, events: &[Event]) -> Result<Option<Curve>, R
     Ok(Some(gain))
 }
 
+/// The guitars a riff is chugged on: there a hand lies on the strings
+/// however long it goes on.
+const CHUGS: [&str; 4] = ["thall", "eight string", "baritone", "djent"];
+
+/// Eight strokes or more as fast as a wrist goes, none with room after it,
+/// are a tremolo: the strings ring under the pick from one to the next.
+/// (Fewer, or with gaps between them, are what they were: short notes under
+/// a palm.)
+fn tremolos(notes: &mut [Placed<Note>], guitar: &str, bpm: u32) -> Result<(), Refused> {
+    if CHUGS.contains(&guitar) {
+        return Ok(());
+    }
+    notes.sort_by_key(|n| n.at);
+    let bar = 240.0 / f64::from(bpm.max(1));
+    // (A hand lands a little late, never by so much.)
+    let slack = Q::ratio::<1, 64>();
+    let mut from = 0;
+    while let Some(first) = notes.get(from) {
+        let (mut at, mut end) = (first.at, first.at.plus(first.len)?);
+        let (mut to, mut strokes) = (from, 0);
+        while let Some(n) = notes.get(to) {
+            let fast = n.len.to_f64() * bar <= 0.17;
+            if !fast || (n.at != at && n.at > end.plus(slack)?) {
+                break;
+            }
+            strokes += usize::from(to == from || n.at != at);
+            (at, end) = (n.at, end.max(n.at.plus(n.len)?));
+            to += 1;
+        }
+        if strokes >= 8 {
+            for n in notes.get_mut(from..to).unwrap_or_default() {
+                let i = &mut n.v.intent;
+                (i.tremolo, i.short, i.joined, i.accent) = (true, false, false, false);
+            }
+        }
+        from = to.max(from + 1);
+    }
+    Ok(())
+}
+
 type Parts = Vec<(&'static str, Part)>;
 
 /// Notes and strokes, through the engine's own player of the instrument.
@@ -950,6 +990,7 @@ fn played(
                         joined: *joined,
                         accent: *accent,
                         short: *short,
+                        tremolo: false,
                         glide: (*bend != 0.0)
                             .then(|| Glide::new(0.0, *bend, Q::ratio::<1, 2>(), Q::BAR))
                             .transpose()?,
@@ -983,6 +1024,9 @@ fn played(
             | What::Section { .. }
             | What::Stands(_) => {}
         }
+    }
+    if let Instrument::Sound(Sound::Guitar(g)) = p.instrument {
+        tremolos(&mut notes, g.name, song.bpm)?;
     }
     let seed = seed::from_text(&p.name);
     let bench = |role: Kind, strip: Strip| -> Band {
@@ -1615,5 +1659,44 @@ mod attention {
             assert!(hit.loud > 0.8 && hit.late == 0);
             assert!(used.insert(hit.step % 16), "reused a place in {used:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wrist_going_on_is_a_tremolo_and_a_chug_is_not() {
+        let line = |gap: bool, n: i64| -> Vec<Placed<Note>> {
+            (0..n)
+                .filter(|k| !gap || k % 4 != 3)
+                .map(|k| Placed {
+                    at: Q::sixteenths(k),
+                    len: Q::sixteenths(1),
+                    v: Note {
+                        pitch: 60.0,
+                        vel: Vel::new(0.8).unwrap(),
+                        intent: Intent {
+                            short: true,
+                            ..Intent::default()
+                        },
+                    },
+                })
+                .collect()
+        };
+        let of = |mut notes: Vec<Placed<Note>>, guitar: &str, bpm: u32| {
+            tremolos(&mut notes, guitar, bpm).unwrap();
+            let open = notes
+                .iter()
+                .filter(|n| n.v.intent.tremolo && !n.v.intent.short);
+            (open.count(), notes.len())
+        };
+        assert_eq!(of(line(false, 16), "scooped", 160), (16, 16));
+        // With gaps, for a moment, slowly, or on a guitar made for chugs.
+        assert_eq!(of(line(true, 32), "scooped", 160), (0, 24));
+        assert_eq!(of(line(false, 7), "scooped", 160), (0, 7));
+        assert_eq!(of(line(false, 16), "scooped", 70), (0, 16));
+        assert_eq!(of(line(false, 16), "thall", 160), (0, 16));
     }
 }

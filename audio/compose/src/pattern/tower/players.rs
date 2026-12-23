@@ -223,7 +223,9 @@ impl Player for GuitarPlayer {
         // keep the hand moving on connected strokes instead of restarting
         // every one with a heavy downstroke. Bends have their own curve.
         for (n, ask) in play(&self.guitar, music, true, false, &mut report)? {
-            let touch = if ask.short {
+            let touch = if ask.tremolo {
+                dsp::Touch::Tremolo
+            } else if ask.short {
                 dsp::Touch::Muted
             } else if ask.accent {
                 dsp::Touch::Picked

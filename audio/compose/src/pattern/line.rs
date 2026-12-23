@@ -10,6 +10,8 @@ pub struct Intent {
     pub joined: bool,
     pub accent: bool,
     pub short: bool,
+    /// One stroke of a tremolo: open, the hand going down and up.
+    pub tremolo: bool,
     pub glide: Option<Glide>,
 }
 
