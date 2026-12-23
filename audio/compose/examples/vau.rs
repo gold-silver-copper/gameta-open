@@ -4,6 +4,7 @@
 //! cargo run --release -p compose --example vau -- SONG.vau OUT.wav
 //! cargo run --release -p compose --example vau -- --page SONG.vau    ; laid out
 //! cargo run --release -p compose --example vau -- --facts SONG.vau   ; what happens in it
+//! cargo run --release -p compose --example vau -- --notes SONG.vau.. ; every note: who, bar, bars, pitch
 //! cargo run --release -p compose --example vau -- --judge GENRE 1 20 ; what is claimed of it
 //! cargo run --release -p compose --example vau -- --same GENRE 1 60 ; how much of one the last 20 told
 //! cargo run --release -p compose --example vau -- --idle GENRE 1 5   ; what does nothing in it
@@ -40,6 +41,36 @@ fn run(args: &[String]) -> Result<(), String> {
             print!("{facts}");
             for c in vau::facts::judge(vau::CLAIMS, facts)? {
                 println!("{}  {}", if c.holds { "holds" } else { "FAILS" }, c.said);
+            }
+        }
+        [notes, files @ ..] if notes == "--notes" && !files.is_empty() => {
+            use std::io::Write;
+            let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+            for file in files {
+                // (One that is refused says why, and the others go on.)
+                let said = match read(file) {
+                    Ok(text) => vau::song(file, &text, shelf(file)).map_err(|e| e.to_string()),
+                    Err(e) => Err(e),
+                };
+                let mut lines = vec![format!("= {file}")];
+                match said {
+                    Ok(song) => lines.extend(song.music.events.iter().filter_map(|e| {
+                        let vau::music::What::Note { pitch, .. } = e.what else {
+                            return None;
+                        };
+                        let who = e.part.as_deref().unwrap_or("-");
+                        let (at, len) = (e.at, e.len);
+                        Some(format!(
+                            "{who} {}/{} {}/{} {pitch}",
+                            at.num(),
+                            at.den(),
+                            len.num(),
+                            len.den()
+                        ))
+                    })),
+                    Err(e) => lines.push(format!("! {e}")),
+                }
+                writeln!(out, "{}", lines.join("\n")).map_err(|e| e.to_string())?;
             }
         }
         [judge, genre, from, to] if judge == "--judge" => {
@@ -176,7 +207,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 .and_then(|()| w.finish())
                 .map_err(|e| e.to_string())?;
         }
-        _ => return Err("vau SONG.vau OUT.wav | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --facts SONG.vau | --judge GENRE FROM TO | --same GENRE FROM TO | --idle GENRE FROM TO | --who".into()),
+        _ => return Err("vau SONG.vau OUT.wav | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --facts SONG.vau | --notes SONG.vau.. | --judge GENRE FROM TO | --same GENRE FROM TO | --idle GENRE FROM TO | --who".into()),
     }
     Ok(())
 }
