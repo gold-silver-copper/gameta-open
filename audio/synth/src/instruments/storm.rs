@@ -589,6 +589,7 @@ const STAGE_KICK: DrumTone = DrumTone {
     drop: 0.5,
     stick: 0.5,
     beater: 0.3,
+    press: 0.6,
     ..DrumTone::KICK
 };
 
@@ -603,6 +604,7 @@ const TIGHT_KICK: DrumTone = DrumTone {
     stick: 0.6,
     knock: 4200.0,
     beater: 0.55,
+    press: 0.6,
     ..DrumTone::KICK
 };
 
@@ -611,16 +613,18 @@ const TIGHT_KICK: DrumTone = DrumTone {
 /// them.
 fn cracked(snare: DrumTone) -> DrumTone {
     DrumTone {
-        dull: 0.4 * snare.dull,
+        ring: 1.3 * snare.ring,
+        dull: 0.6 * snare.dull,
         damp: 0.7 * snare.damp,
-        stick: 0.5 * snare.stick,
+        stick: 0.4 * snare.stick,
         wires: 0.36 * snare.wires,
+        press: 2.0,
         ..snare
     }
 }
 
-/// How loud a beaten kick is in the kit: as much energy in a stroke as the
-/// swept kick it stands in for.
+/// How loud a beaten kick is in the kit: a little more energy in a stroke
+/// than the swept kick it stands in for, which was heard by its middle.
 const BEATEN: f32 = 4.9;
 
 /// The stage kit's snare: warm 185 Hz shell body and full wires.
@@ -1257,6 +1261,8 @@ impl Kit {
         self.kicks = Pieces::new(rate, BEATEN, KICKS, |i| {
             Piece::Close(Box::new(Drum::new(rate, seed ^ (i as u32 * 7919 + 1), tone)))
         });
+        // (Pressed, they ring as loud at less of a peak.)
+        self.toms.gain *= 0.68;
         self.beaten = Some(tone);
         self
     }
@@ -1541,6 +1547,7 @@ impl Kit {
                         // long as a rack of low modes has it.)
                         (sized.damp, sized.dull) = (0.5 * sized.damp, 0.15);
                         sized.stick *= 1.6;
+                        sized.press = 0.6;
                     }
                     d.set(sized);
                 }

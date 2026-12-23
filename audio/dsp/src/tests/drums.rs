@@ -1446,3 +1446,21 @@ fn a_cymbals_body_is_soon_gone_and_its_top_rings_on() {
     let top = all(&full[late]) / all(&full[early]);
     assert!(fallen < 0.2 * top, "body {fallen}, all {top}");
 }
+
+/// Pressed, a full stroke has less of a peak for what it rings, and a ghost
+/// note is still a ghost.
+#[test]
+fn a_pressed_drum_is_thicker_and_its_ghosts_stay_soft() {
+    let hit = |press: f32, vel: f32| {
+        let mut d = Drum::new(48_000.0, 3, DrumTone { press, ..DrumTone::SNARE });
+        d.hit(vel);
+        let x: Vec<f32> = (0..9_600).map(|_| d.run()).collect();
+        let level = (x.iter().map(|x| x * x).sum::<f32>() / x.len() as f32).sqrt();
+        (level, x.iter().fold(0.0f32, |m, x| m.max(x.abs())) / level)
+    };
+    let (bare, pressed) = (hit(0.0, 1.0), hit(2.0, 1.0));
+    assert!(pressed.0 > 1.3 * bare.0, "{pressed:?} {bare:?}");
+    assert!(pressed.1 < 0.9 * bare.1, "{pressed:?} {bare:?}");
+    let (bare, pressed) = (hit(0.0, 0.25), hit(2.0, 0.25));
+    assert!(pressed.0 < 1.2 * bare.0, "{pressed:?} {bare:?}");
+}

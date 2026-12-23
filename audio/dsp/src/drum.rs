@@ -191,6 +191,10 @@ pub struct DrumTone {
     /// click), no noise in it, so every stroke has the same edge. None
     /// for a stick.
     pub beater: f32,
+    /// How hard it is driven into its microphone's amplifier: the peak of a
+    /// full stroke pressed into what rings after it (a soft one hardly: a
+    /// ghost note stays one). 0: not at all.
+    pub press: f32,
 }
 
 impl DrumTone {
@@ -209,6 +213,7 @@ impl DrumTone {
         drop: 0.0,
         drop_time: 0.01,
         beater: 0.0,
+        press: 0.0,
     };
     /// A 12 inch rack tom.
     pub const TOM: DrumTone = DrumTone {
@@ -225,6 +230,7 @@ impl DrumTone {
         drop: 0.0,
         drop_time: 0.01,
         beater: 0.0,
+        press: 0.0,
     };
     /// A 22 inch kick with a pillow in it, under a felt beater.
     pub const KICK: DrumTone = DrumTone {
@@ -241,6 +247,7 @@ impl DrumTone {
         drop: 2.0,
         drop_time: 0.006,
         beater: 1.0,
+        press: 0.0,
     };
 
     /// The same drum with its head tuned to `hz` (one that is no pitch
@@ -286,6 +293,7 @@ impl DrumTone {
             drop: within(self.drop, 0.0, 4.0),
             drop_time: within(self.drop_time, 1e-4, 1.0),
             beater: within(self.beater, 0.0, 8.0),
+            press: within(self.press, 0.0, 8.0),
         }
     }
 }
@@ -737,7 +745,7 @@ impl Drum {
         };
         // (A full stroke of any of the named drums stays under full scale,
         // where nothing is bent: a drum is not an amplifier.)
-        soft((head + stick + wires + beat) * HEADROOM)
+        soft((head + stick + wires + beat) * HEADROOM * (1.0 + t.press * self.vel * self.vel))
     }
 
     /// The same drum as [`Drum::run`] hears it, through three
