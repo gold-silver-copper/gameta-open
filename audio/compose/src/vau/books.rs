@@ -70,7 +70,7 @@ pub fn write(genre: &str, number: u64) -> Result<String, String> {
             let all: Vec<Node> = (c.list().unwrap_or_default().iter().skip(1))
                 .map(hired)
                 .collect();
-            Ok(page(&all))
+            Ok(page(&super::metre::fitted(all)))
         }
         other => Err(format!("{genre} {number}: its book wrote {}", other.kind())),
     }

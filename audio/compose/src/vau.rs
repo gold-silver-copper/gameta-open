@@ -20,6 +20,7 @@ mod chance;
 pub mod eval;
 pub mod facts;
 pub mod ground;
+mod metre;
 pub mod music;
 pub mod play;
 mod prims;
