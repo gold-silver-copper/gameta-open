@@ -2975,3 +2975,33 @@ fn music_breathes_where_it_is_told_to() {
         assert!(of(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn a_bow_and_a_breath_play_softly_when_asked() {
+    use super::play::{Song, swells};
+    let of = |who: &str, line: &str| -> Option<Vec<f32>> {
+        let text = format!(
+            "(song t (bpm 120) (key c major) (players (a {who})) (section 4 full (a {line})))"
+        );
+        let s: Song = song("t", &text, books).unwrap();
+        let ride = swells(s.players[0].instrument, &s.music.events).unwrap()?;
+        let at = |b| ride.points().iter().find(|p| p.0 == Q::bars(b)).unwrap().1;
+        Some((0..4).map(at).collect())
+    };
+    let line = "(dynamics ((0 0) (1 0) (1 -6) (2 -6) (2 -12)) (tune (c4 4) (c4 4) (c4 4) (c4 4)))";
+    let violin = of("violin", line).unwrap();
+    let flute = of("flute", line).unwrap();
+    // As much softer as was asked, less what its own touch gives.
+    let steps = |v: &[f32]| (v[1] - v[0], v[2] - v[0], v[3] - v[2]);
+    let (a, b, c) = steps(&violin);
+    assert!(
+        (a + 4.8).abs() < 0.1 && (b + 9.6).abs() < 0.1 && c.abs() < 0.1,
+        "{violin:?}"
+    );
+    let (a, b, _) = steps(&flute);
+    assert!((a + 2.7).abs() < 0.1 && (b + 5.4).abs() < 0.1, "{flute:?}");
+    // What answers by itself is let be, and an organ has no softer.
+    for who in ["grand", "pipes", "harpsichord", "long-808", "thall"] {
+        assert!(of(who, line).is_none(), "{who}");
+    }
+}
