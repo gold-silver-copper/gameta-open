@@ -2941,3 +2941,67 @@ fn nothing_is_written_where_there_is_no_time_for_it() {
     }
     assert!(odd > 20, "{odd}");
 }
+
+#[test]
+fn music_breathes_where_it_is_told_to() {
+    let of = |line: &str| {
+        let text = small("c major", &format!("(section 8 full (lead {line}))"));
+        song("t", &text, books).map(|s| notes(&s))
+    };
+    let tune = "(tune (c4 4) (d4 4) (e4 4) (f4 4))";
+    // Half as fast from the second bar, and as written again from the third.
+    let slow = of(&format!("(pace ((1 1/2) (2 1)) {tune})")).unwrap();
+    let at: Vec<f64> = slow.iter().map(|n| n.0.to_f64()).collect();
+    assert_eq!(at, [0.0, 1.0, 3.0, 4.0]);
+    // Evenly from one to the next, then a sudden change that stays.
+    let plain = of(tune).unwrap();
+    let loud = of(&format!("(dynamics ((0 -12) (2 0) (2 -6)) {tune})")).unwrap();
+    let db: Vec<f64> = (loud.iter().zip(&plain))
+        .map(|(a, b)| 20.0 * f64::from(a.2 / b.2).log10())
+        .collect();
+    for (got, want) in db.iter().zip([-12.0, -6.0, -6.0, -6.0]) {
+        assert!((got - want).abs() < 0.01, "{db:?}");
+    }
+    assert!(
+        loud.iter()
+            .zip(&plain)
+            .all(|(a, b)| a.0 == b.0 && a.1 == b.1)
+    );
+    for bad in [
+        "(pace ((0 0)) hold)",
+        "(pace ((2 1) (1 1)) (hold 1))",
+        "(dynamics () (hold 1))",
+    ] {
+        assert!(of(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn a_bow_and_a_breath_play_softly_when_asked() {
+    use super::play::{Song, swells};
+    let of = |who: &str, line: &str| -> Option<Vec<f32>> {
+        let text = format!(
+            "(song t (bpm 120) (key c major) (players (a {who})) (section 4 full (a {line})))"
+        );
+        let s: Song = song("t", &text, books).unwrap();
+        let ride = swells(s.players[0].instrument, &s.music.events).unwrap()?;
+        let at = |b| ride.points().iter().find(|p| p.0 == Q::bars(b)).unwrap().1;
+        Some((0..4).map(at).collect())
+    };
+    let line = "(dynamics ((0 0) (1 0) (1 -6) (2 -6) (2 -12)) (tune (c4 4) (c4 4) (c4 4) (c4 4)))";
+    let violin = of("violin", line).unwrap();
+    let flute = of("flute", line).unwrap();
+    // As much softer as was asked, less what its own touch gives.
+    let steps = |v: &[f32]| (v[1] - v[0], v[2] - v[0], v[3] - v[2]);
+    let (a, b, c) = steps(&violin);
+    assert!(
+        (a + 4.8).abs() < 0.1 && (b + 9.6).abs() < 0.1 && c.abs() < 0.1,
+        "{violin:?}"
+    );
+    let (a, b, _) = steps(&flute);
+    assert!((a + 2.7).abs() < 0.1 && (b + 5.4).abs() < 0.1, "{flute:?}");
+    // What answers by itself is let be, and an organ has no softer.
+    for who in ["grand", "pipes", "harpsichord", "long-808", "thall"] {
+        assert!(of(who, line).is_none(), "{who}");
+    }
+}

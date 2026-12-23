@@ -174,6 +174,8 @@ const PRIMS: &[(&str, Prim)] = &[
         music(m)
     }),
     ("last", last),
+    ("pace", pace),
+    ("dynamics", dynamics),
     ("every", every),
     ("after", after),
     ("take", take),
@@ -1527,6 +1529,70 @@ fn out(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         line: None,
         pull: Pull::Settles,
     });
+    music(m)
+}
+
+/// `((0 1) (8 1/2))`: bars, none before the last, and what holds there.
+fn points(ev: &mut Eval, n: &Node, here: &Here) -> R<Vec<(Q, Q)>> {
+    let mut out: Vec<(Q, Q)> = Vec::new();
+    for p in n.list().unwrap_or_default() {
+        let Some([at, what]) = p.list() else {
+            return p.fault("a point is (bar what)");
+        };
+        let (at, what) = (ev.num(at, here)?, ev.num(what, here)?);
+        if at < out.last().map_or(Q::ZERO, |l| l.0) {
+            return p.fault("points go forwards");
+        }
+        out.push((at, what));
+    }
+    if out.is_empty() {
+        return n.fault("points are ((bar what) ...)");
+    }
+    Ok(out)
+}
+
+/// `(pace ((0 1) (8 1/2)) music)`: from each bar on, how fast.
+fn pace(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [at, x @ ..] = x else {
+        return call.fault("(pace ((bar speed) ...) music)");
+    };
+    let points = points(ev, at, here)?;
+    if points
+        .iter()
+        .any(|p| p.1 < Q::ratio::<1, 16>() || p.1 > Q::bars(16))
+    {
+        return at.fault("a speed is from 1/16 to 16");
+    }
+    let m = ev.in_turn(x, here)?;
+    music(m.paced(&points).map_err(|e| refused(call, e))?)
+}
+
+/// `(dynamics ((0 -10) (8 0) (8 -4)) music)`: how loud (dB) at each bar, and
+/// evenly from one to the next; two at one bar are a sudden change.
+fn dynamics(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [at, x @ ..] = x else {
+        return call.fault("(dynamics ((bar dB) ...) music)");
+    };
+    let points: Vec<(f64, f64)> = (points(ev, at, here)?.iter())
+        .map(|p| (p.0.to_f64(), p.1.to_f64().clamp(-60.0, 12.0)))
+        .collect();
+    let mut m = ev.in_turn(x, here)?;
+    for e in &mut m.events {
+        let t = e.at.to_f64() + 1e-9;
+        let past = points.partition_point(|p| p.0 <= t);
+        let (a, b) = (
+            past.checked_sub(1).and_then(|k| points.get(k)),
+            points.get(past),
+        );
+        let db = match (a, b) {
+            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0).max(1e-9),
+            (Some(p), None) | (None, Some(p)) => p.1,
+            (None, None) => 0.0,
+        };
+        if let What::Note { vel, .. } | What::Hit { vel, .. } = &mut e.what {
+            *vel = (f64::from(*vel) * 10f64.powf(db / 20.0)).clamp(0.02, 1.0) as f32;
+        }
+    }
     music(m)
 }
 

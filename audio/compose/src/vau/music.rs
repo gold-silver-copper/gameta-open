@@ -224,6 +224,31 @@ impl Music {
         })
     }
 
+    /// As fast from each bar on as `points` say (a bar, and 1 for as fast as
+    /// it is written), the last of them to the end.
+    pub fn paced(&self, points: &[(Q, Q)]) -> R<Music> {
+        // (To a grain nobody hears, so that a long piece stays in whole
+        // numbers.)
+        let grain = |t: Q| -> R<Q> {
+            let n = (t.to_f64() * 11_520.0).round() as i64;
+            Q::bars(n).over(Q::bars(11_520))
+        };
+        let mut marks: Vec<(Q, Q, Q)> = vec![(Q::ZERO, Q::ZERO, Q::BAR)];
+        for (at, speed) in points {
+            let (from, there, now) = marks.last().copied().unwrap_or((Q::ZERO, Q::ZERO, Q::BAR));
+            let here = grain(there.plus(at.minus(from)?.over(now)?)?)?;
+            marks.push((*at, here, *speed));
+        }
+        self.retimed(|t| {
+            let past = marks.partition_point(|m| m.0 <= t).saturating_sub(1);
+            let (from, there, now) = marks
+                .get(past)
+                .copied()
+                .unwrap_or((Q::ZERO, Q::ZERO, Q::BAR));
+            Ok((grain(there.plus(t.minus(from)?.over(now)?)?)?, true))
+        })
+    }
+
     /// How many times round [`Music::lasting`] plays it to last `len`.
     pub fn rounds(&self, len: Q) -> R<i64> {
         if self.len.0 <= Q::ZERO || len <= self.len.0 {

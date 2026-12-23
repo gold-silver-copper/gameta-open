@@ -857,6 +857,52 @@ fn apply_tether_rides(strip: &mut Strip, pts: &[(Q, f32, f32)]) -> Result<(), Re
     Ok(())
 }
 
+/// How much of what a stroke asks for is missing from what is heard: a bow
+/// and a breath, modelled as they are, get only brighter where a player would
+/// get louder as well. (Measured: a dozen notes at each of four strengths.)
+fn missing(i: Instrument) -> f64 {
+    match i {
+        Instrument::Sound(Sound::Violin | Sound::Viola) => 0.8,
+        Instrument::Sound(Sound::Upright) => 0.7,
+        Instrument::Sound(Sound::Cello) => 0.55,
+        Instrument::Sound(Sound::Wood(w)) if w.name == "clarinet" => 0.7,
+        Instrument::Sound(Sound::Wood(_)) | Instrument::Brass(_) => 0.45,
+        _ => 0.0,
+    }
+}
+
+/// What makes up for it, note by note: a small step is a swell all the way
+/// from one note to the next, a great one comes with the note.
+pub(super) fn swells(i: Instrument, events: &[Event]) -> Result<Option<Curve>, Refused> {
+    let missing = missing(i);
+    let mut hardest: std::collections::BTreeMap<Q, f32> = Default::default();
+    for e in events {
+        if let What::Note { vel, .. } = e.what {
+            let v = hardest.entry(e.at).or_insert(vel);
+            *v = v.max(vel);
+        }
+    }
+    if missing <= 0.0 || hardest.is_empty() {
+        return Ok(None);
+    }
+    let mut gain = Curve::new();
+    let mut last: Option<(Q, f32)> = None;
+    for (at, vel) in hardest {
+        // (0.75 is as hard as a tune is played where nothing is said.)
+        let db = missing * 20.0 * (f64::from(vel).max(0.02) / 0.75).log10();
+        let db = db.clamp(-18.0, 2.0) as f32;
+        if let Some((from, was)) = last
+            && (db - was).abs() > 3.0
+        {
+            let before = at.minus(at.minus(from)?.over(Q::bars(2))?.min(Q::ratio::<1, 64>()))?;
+            gain.to(before, was)?;
+        }
+        gain.to(at, db)?;
+        last = Some((at, db));
+    }
+    Ok(Some(gain))
+}
+
 type Parts = Vec<(&'static str, Part)>;
 
 /// Notes and strokes, through the engine's own player of the instrument.
@@ -874,6 +920,9 @@ fn played(
         && !pts.is_empty()
     {
         apply_tether_rides(&mut strip, pts)?;
+    }
+    if strip.gain.is_none() {
+        strip.gain = swells(p.instrument, events)?.map(Box::new);
     }
     let mut notes = Vec::new();
     let mut hits = Vec::new();
