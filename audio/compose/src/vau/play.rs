@@ -886,6 +886,14 @@ pub(super) fn swells(i: Instrument, events: &[Event]) -> Result<Option<Curve>, R
             *v = v.max(vel);
         }
     }
+    follow(missing, hardest)
+}
+
+/// A gain that goes with how hard each note is struck, `missing` of it.
+fn follow(
+    missing: f64,
+    hardest: std::collections::BTreeMap<Q, f32>,
+) -> Result<Option<Curve>, Refused> {
     if missing <= 0.0 || hardest.is_empty() {
         return Ok(None);
     }
@@ -945,6 +953,41 @@ fn tremolos(notes: &mut [Placed<Note>], guitar: &str, bpm: u32) -> Result<(), Re
         from = to.max(from + 1);
     }
     Ok(())
+}
+
+/// How much of a tremolo's force an amp driven flat leaves out: picked softly
+/// it is as loud as ever, where a player rolls the volume back.
+const FLATTENED: f64 = 0.8;
+
+/// `gain` with the tremolo strokes' own force in it (and no other note's).
+fn eased(gain: Option<Box<Curve>>, notes: &[Placed<Note>]) -> Result<Option<Box<Curve>>, Refused> {
+    if !notes.iter().any(|n| n.v.intent.tremolo) {
+        return Ok(gain);
+    }
+    let mut hardest: std::collections::BTreeMap<Q, f32> = Default::default();
+    for n in notes {
+        // (0.75: as it is.)
+        let vel = if n.v.intent.tremolo {
+            n.v.vel.get().min(0.75)
+        } else {
+            0.75
+        };
+        let v = hardest.entry(n.at).or_insert(vel);
+        *v = v.max(vel);
+    }
+    let (Some(ride), was) = (follow(FLATTENED, hardest)?, gain.unwrap_or_default()) else {
+        return Ok(None);
+    };
+    let mut at: Vec<Q> = (ride.points().iter().chain(was.points()))
+        .map(|p| p.0)
+        .collect();
+    at.sort();
+    at.dedup();
+    let mut both = Curve::new();
+    for t in at {
+        both.to(t, sample_curve(&ride, t, 0.0) + sample_curve(&was, t, 0.0))?;
+    }
+    Ok(Some(Box::new(both)))
 }
 
 type Parts = Vec<(&'static str, Part)>;
@@ -1031,6 +1074,7 @@ fn played(
     }
     if let Instrument::Sound(Sound::Guitar(g)) = p.instrument {
         tremolos(&mut notes, g.name, song.bpm)?;
+        strip.gain = eased(strip.gain, &notes)?;
     }
     let seed = seed::from_text(&p.name);
     let bench = |role: Kind, strip: Strip| -> Band {
@@ -1702,5 +1746,34 @@ mod tests {
         assert_eq!(of(line(false, 7), "scooped", 160), (0, 7));
         assert_eq!(of(line(false, 16), "scooped", 70), (0, 16));
         assert_eq!(of(line(false, 16), "thall", 160), (0, 16));
+    }
+
+    #[test]
+    fn a_soft_tremolo_is_softer_and_nothing_else_is() {
+        let line = |vel: f64, tremolo: bool| -> Vec<Placed<Note>> {
+            (0..16)
+                .map(|k| Placed {
+                    at: Q::sixteenths(k),
+                    len: Q::sixteenths(1),
+                    v: Note {
+                        pitch: 60.0,
+                        vel: Vel::new(vel).unwrap(),
+                        intent: Intent {
+                            tremolo,
+                            ..Intent::default()
+                        },
+                    },
+                })
+                .collect()
+        };
+        let mut two = Curve::new();
+        two.to(Q::ZERO, 2.0).unwrap();
+        let of = |vel: f64, tremolo: bool| {
+            let gain = eased(Some(Box::new(two.clone())), &line(vel, tremolo)).unwrap();
+            sample_curve(&gain.unwrap(), Q::ratio::<1, 2>(), 0.0)
+        };
+        assert_eq!(of(0.9, true), 2.0);
+        assert_eq!(of(0.3, false), 2.0);
+        assert!((of(0.375, true) + 2.8).abs() < 0.1, "{}", of(0.375, true));
     }
 }
