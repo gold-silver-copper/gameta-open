@@ -2941,3 +2941,37 @@ fn nothing_is_written_where_there_is_no_time_for_it() {
     }
     assert!(odd > 20, "{odd}");
 }
+
+#[test]
+fn music_breathes_where_it_is_told_to() {
+    let of = |line: &str| {
+        let text = small("c major", &format!("(section 8 full (lead {line}))"));
+        song("t", &text, books).map(|s| notes(&s))
+    };
+    let tune = "(tune (c4 4) (d4 4) (e4 4) (f4 4))";
+    // Half as fast from the second bar, and as written again from the third.
+    let slow = of(&format!("(pace ((1 1/2) (2 1)) {tune})")).unwrap();
+    let at: Vec<f64> = slow.iter().map(|n| n.0.to_f64()).collect();
+    assert_eq!(at, [0.0, 1.0, 3.0, 4.0]);
+    // Evenly from one to the next, then a sudden change that stays.
+    let plain = of(tune).unwrap();
+    let loud = of(&format!("(dynamics ((0 -12) (2 0) (2 -6)) {tune})")).unwrap();
+    let db: Vec<f64> = (loud.iter().zip(&plain))
+        .map(|(a, b)| 20.0 * f64::from(a.2 / b.2).log10())
+        .collect();
+    for (got, want) in db.iter().zip([-12.0, -6.0, -6.0, -6.0]) {
+        assert!((got - want).abs() < 0.01, "{db:?}");
+    }
+    assert!(
+        loud.iter()
+            .zip(&plain)
+            .all(|(a, b)| a.0 == b.0 && a.1 == b.1)
+    );
+    for bad in [
+        "(pace ((0 0)) hold)",
+        "(pace ((2 1) (1 1)) (hold 1))",
+        "(dynamics () (hold 1))",
+    ] {
+        assert!(of(bad).is_err(), "{bad}");
+    }
+}
