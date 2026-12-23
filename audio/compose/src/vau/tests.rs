@@ -2022,8 +2022,8 @@ fn tether_law_mathematics_and_black_metal_integration() {
                     && f64::from(heat) <= 0.38
                 {
                     let end = ev.at.plus(ev.len).unwrap();
-                    for h in 0..3 {
-                        for &(t, g, d) in &rides.hands[h] {
+                    for hand in &rides.hands {
+                        for &(t, g, d) in hand {
                             if t >= ev.at && t < end {
                                 assert_eq!(g, 0.0, "song {n} moved quiet gain");
                                 assert_eq!(d, 0.0, "song {n} moved quiet dark");
