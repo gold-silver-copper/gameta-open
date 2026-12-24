@@ -284,6 +284,9 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         for p in &mut ev.song.players {
             let c = &mut p.channel;
             c.place = c.place.or(Some(stood(p.chair, c.pan)));
+            // (Whoever stands in the room is heard in it, unless the page
+            // keeps it out.)
+            c.room = c.room.or(Some(STAGED_ROOM));
         }
     }
     // (A tape played slower and slower would sink with it: a song that ends
@@ -319,6 +322,10 @@ pub fn song(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     ev.song.music = music;
     Ok(Value::Nothing)
 }
+
+/// How much of a player standing on a stage reaches its room (dB) unless
+/// it says: the plain hall's own default send.
+const STAGED_ROOM: f32 = -22.0;
 
 /// Where a player stands in a live room unless it says: across as it is
 /// panned, the lead nearest the pair, the band behind it, the drums and the

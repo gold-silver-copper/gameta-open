@@ -642,9 +642,17 @@ fn a_song_is_mastered_with_its_arc_and_a_planted_fault_is_heard() {
     });
     // (The band plays a quiet section quieter itself: what the desk adds is
     // what is over that.)
-    // Pressed twelve decibels harder: too loud.
-    let hot = mastered(&short("(press 15 1)", ""), &|l: Vec<play::Lean>| l);
+    // Planted: the master pressed 24 dB harder, its ceiling at full scale.
+    let mut hot = play::scored(&short("", ""), &|l: Vec<play::Lean>| l)
+        .unwrap()
+        .0;
+    (
+        hot.chart.desk.master.makeup_db,
+        hot.chart.desk.master.ceiling_db,
+    ) = (24.0, 0.0);
+    let hot = hear(&hot, &render(&hot, 0.0).unwrap());
     assert!(faults(&hot).contains(&"too loud"), "{hot:?}");
+    assert!(faults(&hot).contains(&"over the ceiling"), "{hot:?}");
     assert!(as_is.arc >= flat.arc + 3.0, "{as_is:?} {flat:?}");
     // The last hard section over the first, by more than the same two the
     // other way round (the drummer plays them a little otherwise).
@@ -712,7 +720,13 @@ fn a_deck_stands_as_loud_as_its_players_would() {
     };
     let gap = |stabs: &str| {
         let song = crate::vau::song("t", &text(stabs), |_| None).unwrap();
-        let mut score = play::score(&song).unwrap().0;
+        // (Both sections into the master alike: the desk climbs to the
+        // second.)
+        let even = |l: Vec<play::Lean>| -> Vec<play::Lean> {
+            let level = (0.0, 0.0);
+            l.into_iter().map(|x| play::Lean { level, ..x }).collect()
+        };
+        let mut score = play::scored(&song, &even).unwrap().0;
         transparent(&mut score);
         let audio = render(&score, 0.0).unwrap();
         lufs(&audio, 180.0, (4.0, 8.0)) - lufs(&audio, 180.0, (0.0, 4.0))
