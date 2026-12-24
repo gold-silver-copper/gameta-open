@@ -584,12 +584,110 @@ fn worlds_a_are_told_apart_by_what_is_played_and_lose_nothing() {
     assert!(failed.is_empty(), "{}", said.join("\n"));
 }
 
+/// How many different ones of each of a world's 40 songs there are, and
+/// how much of them the commonest is.
+fn variety(w: &'static str) -> Vec<String> {
+    let d = Draw::World(w);
+    let all: Vec<Played> = NUMBERS.filter_map(|n| played(d, n).ok()).collect();
+    let count = |of: Vec<String>| -> String {
+        let n = of.len().max(1);
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        for x in of {
+            *tally.entry(x).or_default() += 1;
+        }
+        let most = tally.values().max().copied().unwrap_or(0);
+        format!(
+            "{} distinct, commonest {:.2}",
+            tally.len(),
+            most as f64 / n as f64
+        )
+    };
+    let trees = |p: &Played| read("page", &p.page).unwrap_or_default();
+    let sections = |p: &Played| -> Vec<(String, String)> {
+        (trees(p).iter())
+            .filter(|t| t.head() == Some("song"))
+            .flat_map(|t| t.list().unwrap_or_default().to_vec())
+            .filter(|t| t.head() == Some("section"))
+            .map(|t| {
+                let l = t.list().unwrap_or_default();
+                let at = |k: usize| l.get(k).map(ToString::to_string).unwrap_or_default();
+                (at(2), at(1))
+            })
+            .collect()
+    };
+    let kinds = all.iter().map(|p| {
+        let s: Vec<String> = sections(p).into_iter().map(|x| x.0).collect();
+        s.join(" ")
+    });
+    let forms = all.iter().map(|p| {
+        let s: Vec<String> = sections(p)
+            .into_iter()
+            .map(|x| format!("{} {}", x.0, x.1))
+            .collect();
+        s.join(" ")
+    });
+    let kicks: Vec<String> = (all.iter())
+        .flat_map(|p| {
+            let head = p.page.split("(song ").next().unwrap_or_default().to_owned();
+            let k: Vec<String> = (head.split("(kick \"").skip(1))
+                .map(|x| x.split('"').next().unwrap_or_default().to_owned())
+                .collect();
+            k
+        })
+        .collect();
+    let loops = all.iter().map(|p| {
+        (trees(p).iter())
+            .find(|t| {
+                t.head() == Some("phrase") && t.list().and_then(|l| l.get(1)?.word()) == Some("way")
+            })
+            .map(ToString::to_string)
+            .unwrap_or_default()
+    });
+    let rhythms = all.iter().map(|p| {
+        let t = theme(p, d).unwrap_or_default();
+        let l: Vec<String> = t
+            .iter()
+            .map(|x| format!("{}", x.1.to_f64() * 4.0))
+            .collect();
+        l.join(" ")
+    });
+    let bass = all.iter().map(|p| {
+        let m = &p.song.music;
+        let full = m
+            .events
+            .iter()
+            .find(|e| matches!(&e.what, What::Section { role, .. } if &**role == "full"));
+        let from = full.map_or(0.0, |e| e.at.to_f64());
+        let mut at: Vec<i64> = (m.events.iter())
+            .filter(|e| e.part.as_deref() == Some("bass") && matches!(e.what, What::Note { .. }))
+            .map(|e| ((e.at.to_f64() - from) * 16.0).round() as i64)
+            .filter(|x| (0..32).contains(x))
+            .collect();
+        at.sort_unstable();
+        at.dedup();
+        format!("{at:?}")
+    });
+    vec![
+        format!("  {w}: {} songs", all.len()),
+        format!("    section kinds in order  {}", count(kinds.collect())),
+        format!("    forms (kinds, bars)     {}", count(forms.collect())),
+        format!("    kick bars written       {}", count(kicks)),
+        format!("    chord loops             {}", count(loops.collect())),
+        format!("    theme rhythms           {}", count(rhythms.collect())),
+        format!("    bass, first full 2 bars {}", count(bass.collect())),
+    ]
+}
+
 /// The marks and a page of each world, for whoever is writing them.
 #[test]
 #[ignore = "a report, run by hand"]
 fn worlds_a_report() {
     let (said, _) = marks();
     let mut out = said;
+    out.push("VARIETY over 40 songs a world".into());
+    for w in MINE {
+        out.extend(variety(w));
+    }
     for w in MINE {
         match played(Draw::World(w), 500) {
             Ok(p) => out.push(format!("==== {w} 500\n{}", p.page)),

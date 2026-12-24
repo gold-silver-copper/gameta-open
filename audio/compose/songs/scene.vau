@@ -17,6 +17,27 @@
   (let steps (floor (+ 1/2 (/ (* secs bpm) (* 240 meter unit)))))
   (let least (if (is kind 'build) (if (= unit 2) 3 1) 1))
   (* unit (if (< steps least) least steps)))
+; ---- A tune that can be sung, from a world's own rhythms and moves ----
+; Eight bars: a cell of four notes said twice, a climb by steps to the one
+; peak, two above the cell's highest, and down by steps. `rhythms` is a
+; written list of rhythms, each four lengths filling eight beats,
+; `(rhythms (r 3 1 2 2) ...)`; `moves` the steps a cell may take,
+; `(w 1 -1 2)`. A world is told by its rhythms and moves.
+(op scene-one-of (l) here (nth l (between 1 (count l))))
+(op scene-higher (x y) here (if (< x y) y x))
+(op scene-line (start rhythms moves) here
+  (let a (scene-one-of rhythms))
+  (let b (scene-one-of rhythms))
+  (let c (scene-one-of rhythms))
+  (let n1 start)
+  (let n2 (+ n1 (eval (scene-one-of moves) here)))
+  (let n3 (+ n2 (eval (scene-one-of moves) here)))
+  (let n4 (+ n3 (eval (scene-one-of moves) here)))
+  (let p (+ 2 (scene-higher (scene-higher n1 n2) (scene-higher n3 n4))))
+  (let cell '(notes (,n1 ,(nth a 1)) (,n2 ,(nth a 2)) (,n3 ,(nth a 3)) (,n4 ,(nth a 4))))
+  '(tune ,@cell ,@cell
+         (,(- p 3) ,(nth b 1)) (,(- p 2) ,(nth b 2)) (,(- p 1) ,(nth b 3)) (,p ,(nth b 4))
+         (,(- p 1) ,(nth c 1)) (,(- p 2) ,(nth c 2)) (,(- p 3) ,(nth c 3)) (,(- p 4) ,(nth c 4))))
 ; ---- What a scene is to the song ----
 (op scene-role (kind how) here
   (if (is kind 'open) 'open

@@ -20,9 +20,8 @@
     (phrase way ,(pick '(chords (1 2) ,b ,c ,d) '(chords ,b ,c ,d (1 2)) '(chords ,c ,d (1 2) ,b) '(chords ,d (1 2) ,b ,c)))
     (phrase other-way (chords (,(pick 6 3) 2) (,(pick 7 2) 2) (,(pick 4 6) 2) (5 2 major)))
     (phrase dark-figure ,figure)
-    ; A turn round the fifth said twice, a climb to the octave once, and down.
-    (phrase theme (tune (5 3) (6 1) (5 2) (4 2) (5 3) (6 1) (5 2) (4 2)
-                        (6 2) (7 2) (8 4) (7 2) (6 2) (5 2) (4 1) (,(pick 3 3 2) 1)))
+    ; A turn said twice, a climb to its one peak, and down.
+    (phrase theme ,(scene-line (pick 5 3 5) '(rhythms (r 3 1 2 2) (r 2 1 1 4) (r 3 1 3 1) (r 1 1 2 4) (r 2 2 1 3)) '(w -1 1 0 -2 1 -1)))
     (phrase other-theme (mirror theme))
     (phrase deep (roots (low (low (low way)))))
     (phrase other-deep (roots (low (low (low other-way)))))
@@ -75,15 +74,21 @@
   (if (is kind 'build) '(roll 4 0.8 0)
   (if (is kind 'assault) (pick '(roll 7 0.85 -1) '(stutter 4) 'backwards)
     '(again 1/8))))
+; The figure first, then the break under it; one or two ways into the hard
+; part either side of the relief and the bridge, and the finale.
 (op form () here
+  (let first-hard (pick '(s (scene build plain ,(between 8 12)) (scene assault plain ,(between 10 16)))
+                        '(s (scene assault plain ,(between 12 16)))
+                        '(s (scene build plain ,(between 8 12)) (scene switch plain ,(between 10 14)))))
+  (let second-hard (pick '(s (scene build plain ,(between 7 11)) (scene switch plain ,(between 10 14)))
+                         '(s (scene build plain ,(between 8 12)))
+                         '(s (scene switch plain ,(between 10 14)))))
   '(scenes
-    (scene open ,(pick 'alone 'alone 'cold 'fade) 12)
-    (scene ride plain 26)
-    (scene build plain 10)
-    (scene assault plain 14)
-    (scene relief plain 14)
-    (scene bridge ,(pick 'back 'gone 'back) 14)
-    (scene build plain 9)
-    (scene switch plain 12)
-    (scene finale plain 26)
-    (scene close ,(pick 'tape 'alone 'cut) 10)))
+    (scene open ,(pick 'alone 'alone 'cold 'fade) ,(between 8 16))
+    (scene ride plain ,(between 18 30))
+    ,@first-hard
+    ,@(pick '(s (scene relief plain ,(between 10 16)) (scene bridge ,(pick 'back 'gone 'back) ,(between 10 16)))
+            '(s (scene bridge ,(pick 'back 'gone 'back) ,(between 12 16)) (scene relief plain ,(between 10 14))))
+    ,@second-hard
+    (scene finale plain ,(between 20 30))
+    (scene close ,(pick 'tape 'alone 'cut) ,(between 8 12))))

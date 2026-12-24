@@ -7,21 +7,23 @@
 (op a-key () here '(key ,(pick 'd 'e 'f 'g 'c#) ,(pick 'harmonic 'hijaz 'phrygian 'harmonic)))
 ; The call: four bars, held notes falling from `a`, a turn, a long last
 ; note. The answer is the call upside down, said lower by another voice.
-(op witch-call (a down) here
-  '(tune (,a 3) (,(- a 1) 1) (,(- a down) 2) (,(+ (- a down) 1) 1) (,(- a down) 1)
-         (,(- a down 1) 6) (- 2)))
+(op witch-call (a down r) here
+  '(tune (,a ,(nth r 1)) (,(- a 1) ,(nth r 2)) (,(- a down) ,(nth r 3)) (,(+ (- a down) 1) ,(nth r 4)) (,(- a down) ,(nth r 5))
+         (,(- a down 1) ,(nth r 6)) (- 2)))
 ; A quarter of a bar of the feet, between their downbeats.
 (op witch-cell () here (pick "x---" "--x-" "x-x-" "----" "-x--"))
 (op themes () here
   (let a (pick 5 5 6 6))
   (let down (pick 2 3))
+  ; (How long each note of the call is held: fourteen beats.)
+  (let r (pick '(r 3 1 2 1 1 6) '(r 2 2 2 1 1 6) '(r 3 1 1 1 2 6) '(r 2 1 1 2 2 6) '(r 4 2 1 1 2 4) '(r 3 1 2 2 2 4)))
   (let b (pick 6 2 4))
   (let c (pick 5 7))
   '(phrases
     (phrase way ,(pick '(chords (1 4) (,b 2) (,c 2 major)) '(chords (,b 2) (,c 2 major) (1 4)) '(chords (,c 2 major) (1 4) (,b 2))))
     (phrase other-way (chords (,(pick 4 6) 4) (5 4 major)))
-    (phrase witch-said ,(witch-call a down))
-    (phrase witch-risen ,(witch-call (+ a 1) down))
+    (phrase witch-said ,(witch-call a down r))
+    (phrase witch-risen ,(witch-call (+ a 1) down r))
     ; Call, answer; the call a step higher, the one peak; the answer again, and home.
     (phrase theme (seq witch-said (low (mirror witch-said)) witch-risen (low (mirror witch-said)) (tune (1 4))))
     (phrase other-theme (low theme))
@@ -74,15 +76,21 @@
   (if (is kind 'build) '(again 1/32)
   (if (is kind 'assault) (pick '(stutter 8) 'backwards '(again 1/16))
     '(stutter 4))))
+; Slow and haunted: the call alone or not, a ride, the half-time relief,
+; one way or another into a cut-up, a bridge, and the call whole at last.
 (op form () here
+  (let into (pick '(s (scene build plain ,(between 8 12)) (scene switch plain ,(between 10 14)))
+                  '(s (scene switch plain ,(between 10 14)))
+                  '(s (scene build plain ,(between 8 12)) (scene assault plain ,(between 8 12)))))
+  (let ending (pick '(s (scene assault plain ,(between 8 12)) (scene finale plain ,(between 18 28)))
+                  '(s (scene build plain ,(between 8 12)) (scene finale plain ,(between 18 28)))
+                  '(s (scene finale plain ,(between 22 30)))))
   '(scenes
-    (scene open ,(pick 'alone 'fade 'alone 'cold) 14)
-    (scene ride plain 24)
-    (scene relief plain 16)
-    (scene build plain 10)
-    (scene switch plain 12)
-    (scene bridge ,(pick 'back 'gone 'back) 16)
-    (scene relief plain 12)
-    (scene assault plain 10)
-    (scene finale plain 24)
-    (scene close ,(pick 'alone 'fade 'tape) 12)))
+    (scene open ,(pick 'alone 'fade 'alone 'cold) ,(between 10 18))
+    (scene ride plain ,(between 18 28))
+    (scene relief plain ,(between 12 20))
+    ,@into
+    (scene bridge ,(pick 'back 'gone 'back) ,(between 12 18))
+    ,@(pick '(s (scene relief plain ,(between 8 14))) '(s))
+    ,@ending
+    (scene close ,(pick 'alone 'fade 'tape) ,(between 8 14))))

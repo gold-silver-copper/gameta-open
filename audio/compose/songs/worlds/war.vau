@@ -67,15 +67,18 @@
   (if (is kind 'assault) (pick '(crush 5 8) '(stutter 4) '(again 1/16))
   (if (is kind 'build) '(stutter 4)
     '(crush 6 6))))
-; Straight in; mostly at war, with marches between.
+; Straight in and mostly at war: assaults with a switch or a march between
+; them, two or three of them, a bridge, and a last charge.
 (op form () here
+  (let between-them (pick '(s (scene switch plain ,(between 10 14))) '(s (scene relief plain ,(between 8 14))) '(s (scene switch plain ,(between 8 12)) (scene relief plain ,(between 8 12)))))
+  (let third (pick '(s (scene switch plain ,(between 8 12))) '(s (scene relief plain ,(between 8 12)) (scene assault plain ,(between 10 16))) '(s (scene switch plain ,(between 8 12)) (scene assault plain ,(between 10 14)))))
   '(scenes
-    (scene open ,(pick 'cold 'cold 'alone) 8)
-    (scene assault plain 18)
-    (scene switch plain 14)
-    (scene relief plain 12)
-    (scene assault plain 16)
-    (scene bridge ,(pick 'gone 'back 'back) 14)
-    (scene build plain 8)
-    (scene finale plain 22)
-    (scene close ,(pick 'cut 'alone 'tape) 6)))
+    (scene open ,(pick 'cold 'cold 'alone) ,(between 6 10))
+    (scene assault plain ,(between 16 22))
+    ,@between-them
+    (scene assault plain ,(between 14 20))
+    ,@third
+    (scene bridge ,(pick 'gone 'back 'back) ,(between 12 16))
+    ,@(pick '(s (scene build plain ,(between 6 10))) '(s))
+    (scene finale plain ,(between 18 26))
+    (scene close ,(pick 'cut 'alone 'tape) ,(between 4 8))))

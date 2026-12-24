@@ -16,12 +16,9 @@
   (let d (metal-cell))
   (let e (metal-cell))
   (join a b a c "|" a b d e))
-; The lead's line: a turn said twice, a climb to the one peak, and home.
-(op metal-line (a) here
-  '(tune (,a 3/2) (,(+ a 1) 1/2) (,a 1) (,(- a 1) 1) (,a 2) (,(+ a 1) 2)
-         (,a 3/2) (,(+ a 1) 1/2) (,a 1) (,(- a 1) 1) (,a 2) (,(+ a 1) 2)
-         (,(+ a 1) 1) (,(+ a 2) 1) (,(+ a 3) 2) (,(+ a 4) 4)
-         (,(+ a 3) 1) (,(+ a 2) 1) (,(+ a 1) 2) (,a 4)))
+; The lead's rhythms: quick pickups into held notes.
+(op metal-rhythms () here
+  '(rhythms (r 3/2 1/2 2 4) (r 1 1 2 4) (r 3/2 1/2 3 3) (r 2 1 1 4) (r 1/2 1/2 3 4) (r 1 1/2 1/2 6)))
 (op themes () here
   (let riff (metal-strokes))
   (let a '(1 2 open))
@@ -34,8 +31,8 @@
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
-    (phrase theme ,(metal-line (pick 3 5 3)))
-    (phrase other-theme ,(metal-line (pick 2 4)))
+    (phrase theme ,(scene-line (pick 3 5 1) (metal-rhythms) '(w 1 -1 0 2 -1 1)))
+    (phrase other-theme ,(scene-line (pick 2 4) (metal-rhythms) '(w 1 -1 0 2 -1 1)))
     (phrase deep (roots (low (low (low way)))))
     (phrase other-deep (roots (low (low (low other-way)))))
     (phrase tape (reel song-bpm 0.3 (lead theme)))
@@ -100,15 +97,20 @@
   (if (is kind 'assault) (pick '(stutter 4) '(roll 6 0.8 0) 'backwards)
   (if (is kind 'finale) '(again 1/8)
     '(stutter 2)))))
+; The form is verses that turn into switches, a relief or none, a bridge
+; before or after the hard part, and the theme standing over the finale.
 (op form () here
+  (let verse (pick '(s (scene ride plain ,(between 24 32)))
+                   '(s (scene ride plain ,(between 14 18)) (scene switch plain ,(between 8 12)))
+                   '(s (scene ride plain ,(between 12 16)) (scene build plain ,(between 6 9)) (scene switch plain ,(between 10 14)))))
+  (let ease (pick '(s (scene relief plain ,(between 10 14))) '(s)))
+  (let hard (pick '(s (scene build plain ,(between 8 11)) (scene assault plain ,(between 10 14)))
+                  '(s (scene build plain ,(between 8 11)) (scene switch plain ,(between 10 14)))
+                  '(s (scene build plain ,(between 6 9)) (scene switch plain ,(between 8 12)) (scene assault plain ,(between 10 14)))))
+  (let bridge '(s (scene bridge ,(pick 'back 'back 'gone) ,(between 10 16))))
   '(scenes
-    (scene open ,(pick 'cold 'fade 'alone) 10)
-    (scene ride plain 28)
-    (scene build plain 10)
-    (scene switch plain 14)
-    (scene relief plain 12)
-    (scene bridge ,(pick 'back 'back 'gone) 14)
-    (scene build plain 9)
-    (scene assault plain 12)
-    (scene finale plain 24)
-    (scene close ,(pick 'cut 'tape 'alone) 8)))
+    (scene open ,(pick 'cold 'fade 'alone) ,(between 8 14))
+    ,@verse
+    ,@(pick '(s ,@ease ,@bridge ,@hard) '(s ,@hard ,@ease ,@bridge))
+    (scene finale plain ,(between 20 28))
+    (scene close ,(pick 'cut 'tape 'alone) ,(between 6 10))))
