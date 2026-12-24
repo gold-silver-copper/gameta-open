@@ -274,19 +274,6 @@ pub struct Renderer {
     pace: (f32, f32),
 }
 
-fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Storage { read_only: true },
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    }
-}
-
 fn buffer(gpu: &Gpu, label: &str, size: usize, usage: wgpu::BufferUsages) -> wgpu::Buffer {
     gpu::post::buffer(&gpu.device, label, size as u64, usage)
 }
@@ -314,7 +301,7 @@ impl Renderer {
         let layout = gpu::post::layout(
             &gpu.device,
             "solid",
-            &[gpu::post::uniform(0), storage_entry(1)],
+            &[gpu::post::uniform(0), gpu::post::uniform(1)],
         );
         let uniform = buffer(
             gpu,
@@ -322,7 +309,7 @@ impl Renderer {
             std::mem::size_of::<Uniform>(),
             B::UNIFORM | B::COPY_DST,
         );
-        let data = buffer(gpu, "solid state", DATA * 4, B::STORAGE | B::COPY_DST);
+        let data = buffer(gpu, "solid state", DATA * 4, B::UNIFORM | B::COPY_DST);
         let bind = gpu::post::bind(
             &gpu.device,
             "solid",
