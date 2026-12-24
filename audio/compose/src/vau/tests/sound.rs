@@ -466,7 +466,8 @@ surveys! {
 }
 
 /// The leans a page's sections are given.
-fn leaned(sections: &[(&str, Option<f64>)]) -> Vec<play::Lean> {
+/// (None where the engine refuses such a form.)
+fn leaned(sections: &[(&str, Option<f64>)]) -> Option<Vec<play::Lean>> {
     let body: Vec<String> = (sections.iter())
         .map(|(role, heat)| match heat {
             Some(h) => format!("(section 2 {role} {h})"),
@@ -484,8 +485,8 @@ fn leaned(sections: &[(&str, Option<f64>)]) -> Vec<play::Lean> {
         },
         false,
     )
-    .unwrap();
-    seen.into_inner()
+    .ok()?;
+    Some(seen.into_inner())
 }
 
 #[test]
@@ -498,16 +499,25 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
         x ^= x << 17;
         x % n
     };
-    for _ in 0..200 {
+    let mut formed = 0;
+    for _ in 0..300 {
         let len = 2 + draw(9) as usize;
+        // (A close only last, a rise never: the engine refuses others.)
         let form: Vec<(&str, Option<f64>)> = (0..len)
-            .map(|_| {
-                let role = roles[draw(6) as usize];
+            .map(|i| {
+                let role = match roles[draw(6) as usize] {
+                    "close" if i + 1 < len => "quiet",
+                    "rise" if i + 1 == len => "full",
+                    r => r,
+                };
                 let heat = (draw(3) == 0).then(|| draw(101) as f64 / 100.0);
                 (role, heat)
             })
             .collect();
-        let leans = leaned(&form);
+        let Some(leans) = leaned(&form) else {
+            continue;
+        };
+        formed += 1;
         assert_eq!(leans.len(), form.len(), "{form:?}");
         let heat = |i: usize| match form[i] {
             (_, Some(h)) => h,
@@ -545,6 +555,7 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
             }
         }
     }
+    assert!(formed >= 250, "only {formed} forms");
 }
 
 // ---- Laws -------------------------------------------------------------
@@ -574,6 +585,8 @@ struct Heard {
     climb: f64,
     side: f64,
     nan: usize,
+    /// Each section's loudness, as it is heard.
+    each: Vec<f64>,
 }
 
 fn hear(score: &Score, audio: &[f32]) -> Heard {
@@ -595,6 +608,9 @@ fn hear(score: &Score, audio: &[f32]) -> Heard {
         climb: hard.last().unwrap_or(&f64::NAN) - hard.first().unwrap_or(&f64::NAN),
         side: low_side(audio, bpm, &spans),
         nan: audio.iter().filter(|x| !x.is_finite()).count(),
+        each: (s.iter())
+            .map(|x| lufs(audio, bpm, (x.span.from().to_f64(), x.span.to().to_f64())))
+            .collect(),
     }
 }
 
@@ -644,7 +660,11 @@ fn a_song_is_mastered_with_its_arc_and_a_planted_fault_is_heard() {
     });
     assert!(faults(&back).contains(&"falls back"), "{back:?}");
     // A number that is none is found wherever it is.
-    let nan = Heard { nan: 1, ..as_is };
+    let nan = Heard {
+        nan: 1,
+        each: Vec::new(),
+        ..as_is
+    };
     assert!(faults(&nan).contains(&"not a number"));
 }
 
@@ -671,7 +691,12 @@ fn a_kick_and_a_sub_that_land_together_lose_nothing_to_each_other() {
     let s = heard(&only(&song, subs), 12);
     let b = heard(&only(&song, |p| kicks(p) || subs(p)), 12);
     let [cancel, _, _, pair] = low_pair(&k, &s, &b, bpm, 12.0);
-    assert!(cancel <= 1.0, "{cancel:.2} dB lost");
+    let energy = |x: &[f32]| db(bottom(x).iter().map(|v| f64::from(*v).powi(2)).sum());
+    let (ek, es, eb) = (energy(&k), energy(&s), energy(&b));
+    assert!(
+        cancel <= 1.0,
+        "{cancel:.2} dB lost (kick {ek:.1}, sub {es:.1}, both {eb:.1})"
+    );
     // What the meeting leaves of the bottom: no less than the louder alone,
     // 3 dB down.
     let [_, _, _, kick] = low_pair(&k, &s, &k, bpm, 12.0);

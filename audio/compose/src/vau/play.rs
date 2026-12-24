@@ -1565,11 +1565,13 @@ fn taped(
     let mut out = Parts::new();
     for (i, (take, reads)) in decks.iter().enumerate() {
         let mut strip = p.strip()?;
-        if matches!(p.instrument, Instrument::Deck) {
-            strip.track.level = deck_level(song, p, take);
-        }
         let (bpm, worn) = take.reel.or(p.tape).unwrap_or((song.bpm, 0.2));
         let recorded = record(song, p, take, (bpm, worn), plan)?;
+        // (What the deck's own compressor makes up is taken back at its
+        // fader: the players come off it as loud as they went on.)
+        if matches!(p.instrument, Instrument::Deck) {
+            strip.track.level = deck_level(song, p, take) - recorded.chain.makeup;
+        }
         let deck = tape::deck(&recorded, reads, song.meter, moves)?;
         rides(&mut strip, &deck.airs)?;
         strip.crush = deck.crush;
