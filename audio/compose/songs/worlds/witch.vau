@@ -70,7 +70,7 @@
   (if (is kind 'assault)
     '(lines (bass (where (edits stutter (their drums)) (transpose 12) (where (edits backwards (their drums)) backwards (loop deep)))) ,answer)
   (if (is kind 'ride)
-    '(lines ,call (held (loop way)) (bass (loop deep)))
+    '(lines (lead (loop (developing changing 1 16 (far theme)))) (held (loop way)) (bass (loop deep)))
   (if (is kind 'build)
     '(lines ,call ,answer (bass (loop deep)))
     '(lines (lead (loop theme)) ,answer (held (loop way)) (bass (loop deep)))))))))))

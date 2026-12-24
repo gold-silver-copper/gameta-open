@@ -57,10 +57,11 @@
   (if (is kind 'switch) 0.85
   (if (is kind 'assault) 1
     0.95)))))))))
-; ---- The editor's stand-ins (one place each, until editor.vau) ----
-; The printed theme chopped up, and struck in short stabs.
-(op scene-chopped ('m) here (step '(mangle 0.6 ,m) here))
-(op scene-stabbed ('m) here (step '(gate 8 1/4 ,m) here))
+; ---- The printed tape, in the editor's words ----
+; The printed theme cut by the song's own hand, and struck where the
+; drums strike (the editor's words).
+(op scene-chopped ('m) here (step '(cuts cutting ,m) here))
+(op scene-stabbed ('m) here (step '(stabs drums ,m) here))
 ; ---- Development: one edit, the same places, whoever it is done to ----
 ; In a build the edits close in on the landing: a bar of it four bars out,
 ; half a bar two out, a quarter, an eighth. A switch is cut at its middle
@@ -86,18 +87,24 @@
   (let n (the bars here))
   (step '(on ,(- n 2) ,n brake ,m) here))
 ; ---- The lines a scene adds to the world's ----
+; The editor cuts the drums as the scene asks: in a build, a switch and a
+; finale the world's own gesture is placed over its ordinary cutting; an
+; assault is the editor's alone, since there the band answers each kind of
+; cut; a relief is let be; a tape ending unwinds.
 (op scene-drums (kind how d edit) here
   (if (is d 0) '(lines)
   (if (is kind 'open)
-    (if (is how 'fade) '(lines (drums (build 4 ,d))) '(lines (drums ,d)))
+    (if (is how 'fade) '(lines (drums (build 4 ,d))) '(lines (drums (cut-up cutting ,d))))
   (if (is kind 'close)
     (if (is how 'fade) '(lines (drums (leave 4 ,d)))
-    (if (is how 'tape) '(lines (drums (scene-stops ,d)))
-      '(lines (drums ,d))))
-    (if (scene-cut-here kind) '(lines (drums (develop ,kind ,edit ,d))) '(lines (drums ,d)))))))
+    (if (is how 'tape) '(lines (drums (unwinding ,d)))
+      '(lines (drums (cut-up cutting ,d)))))
+  (if (is kind 'relief) '(lines (drums ,d))
+  (if (scene-cut-here kind) '(lines (drums (develop ,kind ,edit (cuts cutting ,d))))
+    '(lines (drums (cut-up cutting ,d)))))))))
 ; The kinds of scene the world's own cut is placed in.
 (op scene-cut-here (kind) here
-  (if (is kind 'build) 1 (if (is kind 'switch) 1 (if (is kind 'finale) 1 (is kind 'assault)))))
+  (if (is kind 'build) 1 (if (is kind 'switch) 1 (is kind 'finale))))
 (op scene-deck (kind how edit) here
   (if (is kind 'switch) '(lines (deck (scene-chopped tape)))
   (if (is kind 'assault) '(lines (deck (scene-stabbed tape)))
