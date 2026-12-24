@@ -1,0 +1,209 @@
+; Melodic: lyric mallets or keys, syncopated comping, a long pad under it, a bright mode.
+
+(op a-tempo () here (between 185 200))
+
+(op a-meter () here (pick 1 1 1 1 1 3/4))
+
+(op a-key () here
+  '(key ,(pick 'c 'g 'd 'f 'a 'eb 'bb) ,(pick 'major 'lydian 'major 'dorian 'lydian)))
+
+(op melodic-comp-pat () here
+  (pick "X--x--x---x-x---|--x---x-X---x---"
+        "X-----x---x-----|..x---x---x-x---"
+        "X--x----x---x---|X---x---..x---x-"
+        "X---x---..x---x-|--x---x---X-----"
+        "..x---x-X---x---|X-----x---..x---"
+        (euclid (pick 5 6 7) 16 (pick 1 2 3 5))))
+
+(op melodic-bass-pat () here
+  (pick "X-------x-------|X---------x-----"
+        "X-----x---------|X-------..x-----"
+        "X---------x-----|----x---X-------"
+        "X-------..x-----|X-----x---------"
+        "X---x-------x---|X---------x-----"
+        "X---------x-----|X-----x---..x---"
+        "X-------x---..x-|X-------x-------"
+        "X-----x---..x---|----x---X---..x-"
+        (euclid (pick 3 4 5) 16 (pick 0 1 2 3))
+        (euclid (pick 4 5 6) 16 (pick 1 3 5))))
+
+(op melodic-break () here
+  '(grid
+    (kick ,(kicks (pick 2 3) 'back))
+    (snare ,(snares 'back))
+    (ghost ,(cells (pick 18 26 90 110) 16 2 (between 1 4000)))
+    (ride ,(pick "x---x-x-x---x-x-" "x-o-x-o-x-o-x-o-" "x-x---x-x-x---x-" (ticks)))))
+
+(op melodic-half () here
+  '(grid
+    (kick ,(kicks (pick 2 3) 'half))
+    (snare ,(snares 'half))
+    (hats ,(pick "x---x---x---x---" "x-o-x-o-x-o-x-o-" "x-x-x---x-x-x---" (ticks)))))
+
+; Lyrical singing melody: 5 distinct a-rhythms x 4 distinct b-rhythms x 4 distinct c-rhythms.
+; Every 4-beat bar ends on a note starting at beat <= 2 so 3/4 fitting preserves all cells.
+(op melodic-theme () here
+  (let a (pick '(notes (3 1) (4 1) (5 2) (6 1) (5 1) (3 2))
+               '(notes (5 3/2) (4 1/2) (3 2) (2 1/2) (3 1/2) (4 1) (5 2))
+               '(notes (1 1/2) (2 1/2) (3 1) (4 2) (5 1) (4 1) (3 2))
+               '(notes (5 2) (6 2) (5 1/2) (4 1/2) (3 1) (2 2))
+               '(notes (3 1/2) (4 1/2) (5 1/2) (6 1/2) (5 2) (4 1) (3 1) (2 2))))
+  (let mid (pick 2 3 4))
+  (let b (pick '(notes (4 1) (3 1) (2 2) (1 2) (,mid 2))
+               '(notes (6 3/2) (5 1/2) (4 2) (3 1) (2 1) (,mid 2))
+               '(notes (2 1/2) (3 1/2) (4 1) (5 2) (4 2) (,mid 2))
+               '(notes (4 2) (5 2) (6 1/2) (5 1/2) (4 1) (,mid 2))))
+  (let end (pick 1 3 5))
+  (let c (pick '(notes (5 1) (6 1) (7 2) (9 2 hard) (7 2))
+               '(notes (6 3/2) (7 1/2) (8 2) (10 2 hard) (,end 2))
+               '(notes (5 1/2) (6 1/2) (7 1) (8 2 hard) (6 2) (,end 2))
+               '(notes (4 1) (5 1) (6 2) (9 2 hard) (7 1) (,end 1))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+(op themes () here
+  (let way (progress rich))
+  (let way2 (progress rich other))
+  (let bstyle (pick 'pulse 'root-pulse 'pulse 'root-pulse 'half 'sustain 'walk))
+  (let bpat (melodic-bass-pat))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase theme ,(melodic-theme))
+    (phrase other-theme ,(melodic-theme))
+    (phrase tape (reel song-bpm 0.2 (lead theme)))
+    (phrase deep ,(if (is bstyle 'walk) '(bottom (low (low (low way))))
+                    (if (is bstyle 'sustain) '(pulse "X---------------|X-------x-------" (bottom (low (low (low way)))))
+                    (if (is bstyle 'half) '(pulse "X-------X-------|X-------x---x---" (bottom (low (low (low way)))))
+                    (if (is bstyle 'pulse) '(pulse ,bpat (bottom (low (low (low way)))))
+                      '(pulse ,bpat (roots (low (low (low way))))))))))
+    (phrase other-deep ,(if (is bstyle 'walk) '(bottom (low (low (low other-way))))
+                          (if (is bstyle 'sustain) '(pulse "X---------------|X-------x-------" (bottom (low (low (low other-way)))))
+                          (if (is bstyle 'half) '(pulse "X-------X-------|X-------x---x---" (bottom (low (low (low other-way)))))
+                          (if (is bstyle 'pulse) '(pulse ,bpat (bottom (low (low (low other-way)))))
+                            '(pulse ,bpat (roots (low (low (low other-way))))))))))
+    (phrase melodic-groove (reel ,(pick 140 146 152) 0.2 ,(melodic-break)))
+    (phrase melodic-stomp (reel ,(pick 136 142 148) 0.2 ,(melodic-half)))))
+
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'tight-kit 'kit) (level 5) ,(some-skins) ,(some-mics) (room ,(between -20 -12)))
+    (bass ,(hire '808-bass 'picked-bass 'double-bass) (level ,(between 3 5)) (room ,(between -22 -16)))
+    (deck tape-deck (level 2) (room ,(between -14 -8)) (echo -14))
+    (lead ,(hire 'vibes 'marimba 'glockenspiel 'music-box) (level 4)
+      (pan ,(pick 0 0.1 -0.1)) (room ,(between -12 -6)) (echo ,(between -18 -12)))
+    (keys ,(hire 'epiano 'clean-keys 'grand 'harpsichord) (level 2)
+      (pan ,(pick -0.3 0.3 -0.4 0.4)) (room -10) (echo -16))
+    (pad ,(hire 'air-pads 'pad 'pipe-pad 'viola) (level ,(between 1 3))
+      (wide 1.4) (room -6))))
+
+; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
+(op melodic-cut-drums (amt src) here '(mangle ,amt ,src))
+(op melodic-sub-dodge () here '(dodge (their drums) (loop deep)))
+(op melodic-sub-track () here '(where (edits any (their drums)) (transpose 12) (loop deep)))
+
+(op kit (kind how) here
+  (if (is kind 'open) (if (is how 'alone) 0 '(loop melodic-groove))
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop melodic-groove))
+  (if (is kind 'assault) (melodic-cut-drums 0.45 'melodic-groove)
+  (if (is kind 'relief) '(loop melodic-stomp)
+  (if (is kind 'bridge) '(loop melodic-stomp)
+    '(loop melodic-groove)))))))
+
+(op melodic-comp () here
+  (pick '(loop (pulse ,(melodic-comp-pat) way))
+        '(loop (arp ,(pick 1 3/2) way))))
+
+(op melodic-sing () here
+  (pick '(loop theme)
+        '(loop (answered theme))
+        '(loop (canon 1 12 theme))
+        '(loop (tide theme))))
+
+(op plays (kind how) here
+  (if (is kind 'open)
+    (if (is how 'alone)
+      '(lines (pad (loop (low way))))
+      '(lines (pad (loop (low way))) (keys ,(melodic-comp)) (lead (far (take 4 theme)))))
+  (if (is kind 'ride)
+    '(lines (bass (loop deep)) (pad (moving 0.5 (loop (low way)))) (keys ,(melodic-comp)) (lead (loop theme)))
+  (if (is kind 'build)
+    '(lines (bass (develop build ,(cut 'build) (loop deep))) (pad (moving 0.7 (loop way))) (keys ,(melodic-comp)))
+  (if (is kind 'switch)
+    '(lines (bass ,(melodic-sub-dodge)) (pad (loop (low way))) (lead ,(melodic-sing)))
+  (if (is kind 'assault)
+    '(lines (bass ,(melodic-sub-track)) (keys ,(melodic-comp)))
+  (if (is kind 'relief)
+    '(lines (pad (moving 0.6 (loop (low way)))) (keys ,(melodic-comp)) (lead (far theme)))
+  (if (is kind 'bridge)
+    '(lines (bass (loop deep)) (pad (loop (low way))) (keys (loop (wander 1 (pulse ,(melodic-comp-pat) way)))) (lead (far theme)))
+  (if (is kind 'finale)
+    '(lines (bass ,(melodic-sub-dodge)) (pad (loop (low way))) (keys ,(melodic-comp)) (lead (loop theme)))
+    (if (is how 'alone)
+      '(lines (pad (loop (low way))))
+      '(lines (pad (loop (low way))) (lead (far theme)))))))))))))
+
+(op melodic-cut-of (key opts) here
+  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
+  (nth opts (if (< (count opts) idx) (count opts) idx)))
+
+(op cut (kind) here
+  (if (is kind 'build) (melodic-cut-of 11 '(ways staircase (again 1/8) (roll 5 0.85 0) (roll 6 0.8 0)))
+  (if (is kind 'assault) (melodic-cut-of 23 '(ways staircase cycle (again 1/16) backwards))
+  (if (is kind 'switch) (melodic-cut-of 37 '(ways cycle staircase backwards (again 1/8)))
+    (melodic-cut-of 53 '(ways cycle backwards (again 1/8) staircase))))))
+
+; Compositional form: lush opening, breathing relief, bridge, lyrical climax.
+(op melodic-act1 () here
+  (pick
+    '(part (scene ride plain ,(between 16 22))
+           (scene build plain ,(between 7 9))
+           (scene switch plain ,(between 18 24)))
+    '(part (scene ride plain ,(between 18 22))
+           (scene relief plain ,(between 14 18))
+           (scene build plain ,(between 7 9))
+           (scene switch plain ,(between 18 22)))
+    '(part (scene ride plain ,(between 16 20))
+           (scene switch plain ,(between 18 24)))
+    '(part (scene build plain ,(between 7 9))
+           (scene switch plain ,(between 18 22))
+           (scene ride plain ,(between 16 20)))
+    '(part (scene switch plain ,(between 18 22))
+           (scene relief plain ,(between 14 18))
+           (scene ride plain ,(between 16 20)))))
+
+(op melodic-mid () here
+  (pick
+    '(part (scene relief plain ,(between 14 18)))
+    '(part (scene relief plain ,(between 13 17))
+           (scene assault plain ,(between 14 18)))
+    '(part (scene assault plain ,(between 14 18))
+           (scene relief plain ,(between 13 17)))
+    '(part (scene build plain ,(between 7 9))
+           (scene assault plain ,(between 14 18))
+           (scene relief plain ,(between 13 17)))))
+
+(op melodic-act2 () here
+  (pick
+    '(part (scene build plain ,(between 7 9))
+           (scene finale plain ,(between 20 26)))
+    '(part (scene assault plain ,(between 14 18))
+           (scene finale plain ,(between 20 24)))
+    '(part (scene switch plain ,(between 18 22))
+           (scene relief plain ,(between 12 16))
+           (scene finale plain ,(between 20 24)))
+    '(part (scene ride plain ,(between 15 19))
+           (scene build plain ,(between 7 9))
+           (scene finale plain ,(between 20 24)))
+    '(part (scene finale plain ,(between 22 26)))))
+
+(op form () here
+  (let open-how (pick 'fade 'alone 'fade))
+  (let br-how (pick 'back 'back 'gone))
+  (let end-how (pick 'fade 'alone 'tape))
+  '(scenes
+    (scene open ,open-how ,(between 13 17))
+    ,@(melodic-act1)
+    ,@(melodic-mid)
+    (scene bridge ,br-how ,(between 16 22))
+    ,@(melodic-act2)
+    (scene close ,end-how ,(between 13 17))))

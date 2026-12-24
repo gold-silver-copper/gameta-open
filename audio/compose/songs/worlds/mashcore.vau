@@ -1,0 +1,215 @@
+; Mashcore: angular interrupting organ or square figures, impatient.
+
+(op a-tempo () here (between 198 215))
+
+(op a-meter () here (pick 1 1 7/8 7/8 3/4))
+
+(op a-key () here
+  '(key ,(pick 'e 'f 'f# 'bb 'b 'c# 'd) ,(pick 'harmonic 'hijaz 'locrian 'phrygian)))
+
+(op mashcore-jagged-pat () here
+  (pick "X.x..X..x.X..x.."
+        "X..x.X...x.X.x.."
+        "X.x...X.x..X..x."
+        "..X.x..X..x.X..."
+        "X.X...x..X..x.x."
+        "x..X.x..x..X.x.."
+        (euclid (pick 5 6 7) 16 (pick 0 1 2 3))
+        (cells (pick 30 90 110) 16 1 (between 1 4000))))
+
+(op mashcore-organ-pat () here
+  (pick "X.x..X..x.X..x.."
+        "X..x..X.x...X.x."
+        "..X.x...X.x..X.."
+        "X.X...x..X.X...x"
+        "X..X..x..X..x.x."
+        "x.x..X..x.x..X.."
+        (euclid (pick 5 7 9) 16 (pick 0 1 3))))
+
+(op mashcore-break () here
+  '(grid
+    (kick ,(kicks (pick 4 5 6) 'back))
+    (snare ,(snares 'back))
+    (clap ,(pick "----X-------X---|----X-----x-X-x-" "----X-----X-----|----X-------X-X-" "----X-------X-x-|----X---x---X---"))
+    (china ,(pick "X---x---X---x---|X-x-X---x-X-x---" "X-x-X-x-X-x-X-x-" "X---X-x-X---X-x-"))))
+
+(op mashcore-slam () here
+  '(grid
+    (kick ,(kicks (pick 4 5 6) 'half))
+    (snare ,(snares 'half))
+    (tom2 ,(pick "----------x-xx--|------x---x-x---" "----x-x-------xx" "--------x-x---xx"))
+    (crash ,(pick "X-------X-------" "X---X---X---X---" "X-----X-----X---"))))
+
+; Angular impatient figure: 5 distinct a-rhythms x 4 distinct b-rhythms x 4 distinct c-rhythms.
+; Every 4-beat bar finishes on a note starting at beat <= 2 so 7/8 and 3/4 fitting preserve all cells.
+(op mashcore-theme () here
+  (let a (pick '(notes (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 2)
+                       (5 1/2 short) (4 1/2 short) (3 1) (4 2))
+               '(notes (5 1/2 short) (4 1/2 short) (3 1) (4 2)
+                       (5 1/2 short) (4 1/2 short) (3 1/2 short) (4 1/2 short) (3 2))
+               '(notes (1 1) (2 1/2 short) (1 1/2 short) (2 2)
+                       (3 1/2 short) (4 1/2 short) (3 1) (4 2))
+               '(notes (4 1/2 short) (3 1) (4 1/2 short) (5 2)
+                       (4 1) (3 1/2 short) (4 1/2 short) (5 2))
+               '(notes (5 1/2 short) (6 1/2 short) (5 1/2 short) (4 1/2 short) (3 2)
+                       (4 1) (5 1) (4 2))))
+  (let mid (pick 3 4 5))
+  (let b (pick '(notes (3 1/2 short) (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 2)
+                       (4 1/2 short) (5 1/2 short) (4 1) (,mid 2))
+               '(notes (4 1) (5 1/2 short) (4 1/2 short) (3 2)
+                       (4 1/2 short) (5 1/2 short) (4 1/2 short) (3 1/2 short) (,mid 2))
+               '(notes (5 1/2 short) (4 1) (3 1/2 short) (4 2)
+                       (5 1) (4 1) (,mid 2))
+               '(notes (3 1/2 short) (4 1/2 short) (3 1) (4 2)
+                       (5 1/2 short) (4 1/2 short) (3 1) (,mid 2))))
+  (let end (pick 1 3 5))
+  (let c (pick '(notes (4 1/2 short) (5 1/2 short) (6 1) (8 2 hard)
+                       (6 1/2 short) (5 1/2 short) (4 1) (,end 2))
+               '(notes (5 1) (6 1/2 short) (5 1/2 short) (9 2 hard)
+                       (6 1) (5 1) (,end 2))
+               '(notes (4 1/2 short) (5 1) (6 1/2 short) (7 2 hard)
+                       (6 1/2 short) (5 1/2 short) (4 1/2 short) (5 1/2 short) (,end 2))
+               '(notes (5 1/2 short) (4 1/2 short) (6 1) (8 2 hard)
+                       (5 1) (4 1/2 short) (3 1/2 short) (,end 2))))
+  '(tune ,@a ,@b ,@a ,@c))
+
+(op themes () here
+  (let way (progress))
+  (let way2 (progress other))
+  (let jpat (mashcore-jagged-pat))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,way2)
+    (phrase theme ,(mashcore-theme))
+    (phrase other-theme ,(mashcore-theme))
+    (phrase tape (reel song-bpm 0.4 (lead theme)))
+    (phrase deep (pulse ,jpat (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,jpat (roots (low (low (low other-way))))))
+    (phrase mashcore-groove (reel ,(pick 150 156 162) 0.35 ,(mashcore-break)))
+    (phrase mashcore-stomp (reel ,(pick 146 154 160) 0.45 ,(mashcore-slam)))))
+
+(op a-band (bpm) here
+  '(players
+    (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -14)))
+    (bass ,(hire 'long-808 '808-bass 'reese-bass) (level ,(between 4 6)) (room ,(between -24 -18)))
+    (deck tape-deck (level 3) (room ,(between -18 -12)) (echo -18))
+    (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 4)
+      (pan ,(pick 0.2 -0.2 0.35 -0.35)) (room -16) (echo -22))
+    (keys ,(hire 'tonewheels 'pipes 'harpsichord 'saw-pluck) (level 3)
+      (pan ,(pick -0.4 0.4 -0.25 0.25)) (room -14))
+    (pad ,(hire 'dark-pads 'darkpad 'cello 'violin 'viola) (level ,(between -2 1)) (room -10))))
+
+; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
+(op mashcore-cut-drums (amt src) here '(mangle ,amt ,src))
+(op mashcore-sub-dodge () here '(dodge (their drums) (loop deep)))
+(op mashcore-sub-track () here
+  (pick '(where (edits any (their drums)) (transpose 12) (loop deep))
+        '(where (edits any (their drums)) (stutter 4) (loop deep))))
+
+(op kit (kind how) here
+  (if (is kind 'open) (if (is how 'alone) 0 '(loop mashcore-groove))
+  (if (is kind 'close) (if (is how 'alone) 0 '(loop mashcore-groove))
+  (if (is kind 'assault) (mashcore-cut-drums 0.65 'mashcore-stomp)
+  (if (is kind 'relief) '(loop mashcore-stomp)
+    '(loop mashcore-groove))))))
+
+(op mashcore-angular () here
+  (pick '(loop (seq (take 1 theme) (take 1 (mirror theme)) (take 1 (backwards theme)) (take 1 (high theme))))
+        '(gate 8 1/2 (loop (seq (take 2 (mirror theme)) (take 2 theme))))
+        '(loop (seq (take 1 (high theme)) (take 1 (mirror theme))))))
+
+(op mashcore-organ () here
+  (pick '(loop (pulse ,(mashcore-organ-pat) (high way)))
+        '(gate 8 1/3 (loop (high way)))))
+
+(op plays (kind how) here
+  (if (is kind 'open)
+    (if (is how 'alone)
+      '(lines (lead ,(mashcore-angular)))
+      '(lines (lead ,(mashcore-angular)) (keys ,(mashcore-organ)) (bass (loop deep))))
+  (if (is kind 'ride)
+    '(lines (bass (loop deep)) (lead ,(mashcore-angular)) (keys ,(mashcore-organ)))
+  (if (is kind 'build)
+    '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(mashcore-organ)) (pad (loop (pulse "X..x..X..x..X..." way))))
+  (if (is kind 'switch)
+    '(lines (bass ,(mashcore-sub-dodge)) (lead (loop theme)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
+  (if (is kind 'assault)
+    '(lines (bass ,(mashcore-sub-track)) (keys ,(mashcore-organ)))
+  (if (is kind 'relief)
+    '(lines (bass (loop (roots (low (low (low way)))))) (keys ,(mashcore-organ)))
+  (if (is kind 'bridge)
+    '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(mashcore-organ)))
+  (if (is kind 'finale)
+    '(lines (bass ,(mashcore-sub-dodge)) (lead (loop theme)) (keys ,(mashcore-organ)) (pad (loop (pulse "X.x.X.x.X.x.X.x." way))))
+    (if (is how 'alone)
+      '(lines (keys ,(mashcore-organ)))
+      '(lines (bass (loop deep)) (lead ,(mashcore-angular)))))))))))))
+
+(op mashcore-cut-of (key opts) here
+  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
+  (nth opts (if (< (count opts) idx) (count opts) idx)))
+
+(op cut (kind) here
+  (if (is kind 'build) (mashcore-cut-of 11 '(ways (stutter 8) (roll 7 0.78 0) (again 1/32) (roll 8 0.82 0)))
+  (if (is kind 'assault) (mashcore-cut-of 23 '(ways (again 1/32) (gate 8 1/3) (stutter 8) backwards))
+  (if (is kind 'switch) (mashcore-cut-of 37 '(ways (stutter 8) threes backwards (again 1/16)))
+    (mashcore-cut-of 53 '(ways (again 1/32) (roll 6 0.82 0) backwards (stutter 8)))))))
+
+; Compositional form: impatient, rapid-fire drawn arcs with frequent sharp scene jumps.
+(op mashcore-act1 () here
+  (pick
+    '(part (scene switch plain ,(between 9 11))
+           (scene build plain 6)
+           (scene assault plain ,(between 9 11)))
+    '(part (scene assault plain ,(between 9 11))
+           (scene ride plain ,(between 8 10))
+           (scene switch plain ,(between 9 11)))
+    '(part (scene switch plain ,(between 9 11))
+           (scene assault plain ,(between 9 11))
+           (scene relief plain 6)
+           (scene ride plain ,(between 8 10)))
+    '(part (scene ride plain ,(between 8 10))
+           (scene build plain 6)
+           (scene switch plain ,(between 9 11))
+           (scene assault plain ,(between 9 11)))))
+
+(op mashcore-mid () here
+  (pick
+    '(part (scene relief plain 6)
+           (scene assault plain ,(between 9 11)))
+    '(part (scene build plain 6)
+           (scene switch plain ,(between 9 11))
+           (scene relief plain 6))
+    '(part (scene build plain 6)
+           (scene assault plain ,(between 9 11))
+           (scene ride plain ,(between 8 10)))
+    '(part (scene relief plain 6))))
+
+(op mashcore-act2 () here
+  (pick
+    '(part (scene build plain 6)
+           (scene assault plain ,(between 10 12))
+           (scene finale plain ,(between 10 12)))
+    '(part (scene switch plain ,(between 9 11))
+           (scene build plain 6)
+           (scene assault plain ,(between 9 11))
+           (scene finale plain ,(between 10 12)))
+    '(part (scene assault plain ,(between 9 11))
+           (scene switch plain ,(between 9 11))
+           (scene finale plain ,(between 10 12)))
+    '(part (scene switch plain ,(between 9 11))
+           (scene relief plain 6)
+           (scene assault plain ,(between 10 12))
+           (scene finale plain ,(between 10 12)))))
+
+(op form () here
+  (let open-how (pick 'cold 'cold 'alone))
+  (let br-how (pick 'back 'gone 'back))
+  (let end-how (pick 'cut 'cut 'tape))
+  '(scenes
+    (scene open ,open-how ,(between 5 7))
+    ,@(mashcore-act1)
+    ,@(mashcore-mid)
+    (scene bridge ,br-how ,(between 9 11))
+    ,@(mashcore-act2)
+    (scene close ,end-how ,(between 5 7))))
