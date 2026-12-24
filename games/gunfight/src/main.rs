@@ -160,7 +160,9 @@ fn run() -> Result<(), String> {
     let assets = std::env::var_os("ASSETS").map_or_else(|| PathBuf::from(ASSETS), PathBuf::from);
     let data = assets.join("data");
     let content = Arc::new(Content::load(&data).map_err(|e| e.to_string())?);
-    if matches!(mode, Mode::Window) && !window::scripted() {
+    // (A browser's content is built in, and it keeps no saves to match.)
+    let files = !cfg!(target_family = "wasm");
+    if files && matches!(mode, Mode::Window) && !window::scripted() {
         let _ = DATA_REVISION.set(revision(&data).map_err(|e| e.to_string())?);
     }
     println!(
