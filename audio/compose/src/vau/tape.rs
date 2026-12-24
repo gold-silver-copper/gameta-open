@@ -340,7 +340,7 @@ fn stroke(len: Q, n: i64, ratio: Q, k: i64) -> R<Q> {
 
 /// What the tape does over `m`, a letter a sixteenth: `=` it is running, `.`
 /// it is being cut (or there is none), `X` it runs again after a cut. Round
-/// and round: what ends cut starts with an `X`.
+/// and round: what ends cut starts with an `X`. Bars between `|`.
 pub fn edited(m: &Music) -> R<String> {
     let steps = m.len.0.times(16)?.floor().max(0) as usize;
     let mut runs = vec![false; steps];
@@ -362,13 +362,18 @@ pub fn edited(m: &Music) -> R<String> {
         let of = |v: &[bool]| v.get(i).copied().unwrap_or(false);
         of(&runs) && !of(&cut)
     };
-    Ok((0..steps)
-        .map(|i| match (open(i), open((i + steps - 1) % steps)) {
+    let mut out = String::new();
+    for i in 0..steps {
+        if i > 0 && i % 16 == 0 {
+            out.push('|');
+        }
+        out.push(match (open(i), open((i + steps - 1) % steps)) {
             (false, _) => '.',
             (true, false) => 'X',
             (true, true) => '=',
-        })
-        .collect())
+        });
+    }
+    Ok(out)
 }
 
 // ---- To the deck -------------------------------------------------------

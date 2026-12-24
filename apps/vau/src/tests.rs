@@ -207,6 +207,20 @@ fn a_long_row_is_cut_after_a_bar_and_goes_on_under_its_string() {
     assert_eq!(crate::page::wrap(&row, 200), vec![row]);
 }
 
+/// Whatever is written, its rows end, fit, and lose no letter: a long
+/// string with nowhere to break it, one that opens at the edge.
+#[test]
+fn a_row_with_nowhere_to_break_is_still_broken() {
+    for (before, letters) in [(8, 300), (0, 61), (57, 90), (58, 90), (59, 90), (60, 90), (75, 90)] {
+        let text = format!("{}\"{}\" (loop deep))", "(".repeat(before), "=".repeat(letters));
+        let row: Vec<char> = text.chars().collect();
+        let rows = crate::page::wrap(&row, 60);
+        let said = |r: &[Vec<char>]| r.iter().flatten().filter(|c| !c.is_whitespace()).count();
+        assert_eq!(said(&rows), said(std::slice::from_ref(&row)), "{before} {letters}");
+        assert!(rows.iter().all(|r| r.len() <= 60), "{before} {letters}: {rows:?}");
+    }
+}
+
 /// The letter of a string lit at a moment is the one the sixteenths since
 /// the deepest expression sounding around it began reach.
 #[test]

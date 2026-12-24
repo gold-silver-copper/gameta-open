@@ -507,9 +507,11 @@ pub fn wrap(row: &[char], width: usize) -> Vec<Vec<char>> {
     let (mut inside, mut quote) = (false, indent + 2);
     while rest.len() > width.max(indent + 8) {
         let head = rest.get(..width).unwrap_or(&rest);
+        // (Past what it is set in by: a cut in that would leave it as it was.)
+        let lead = head.iter().take_while(|c| c.is_whitespace()).count();
         let cut = (head.iter().rposition(|c| *c == '|').map(|k| k + 1))
-            .filter(|k| *k > indent + 1)
-            .or_else(|| head.iter().rposition(|c| *c == ' ').filter(|k| *k > indent))
+            .filter(|k| *k > lead + 1)
+            .or_else(|| head.iter().rposition(|c| *c == ' ').filter(|k| *k > lead))
             .unwrap_or(width);
         for (k, c) in rest.iter().enumerate().take(cut) {
             if *c == '"' {
@@ -518,6 +520,8 @@ pub fn wrap(row: &[char], width: usize) -> Vec<Vec<char>> {
             }
         }
         let under = if inside { quote } else { indent + 2 };
+        // (A string that opens at the edge has no room under its first letter.)
+        let under = under.min(width.max(indent + 8) - 4);
         let tail: Vec<char> = rest.get(cut..).unwrap_or(&[]).to_vec();
         let mut line: Vec<char> = rest.get(..cut).unwrap_or(&[]).to_vec();
         while line.last() == Some(&' ') {
