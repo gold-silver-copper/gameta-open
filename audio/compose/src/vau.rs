@@ -33,6 +33,9 @@ mod unfold;
 mod walk;
 pub mod weigh;
 
+/// The shelf the genres' pages find their books on.
+pub use books::shelf;
+
 use crate::pattern::score::Score;
 use eval::{Eval, Here, Names, World};
 use music::Told;

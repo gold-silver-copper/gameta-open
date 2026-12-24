@@ -17,7 +17,7 @@ const SONGS: [(&str, &str); 2] = [
 ];
 
 fn books(name: &str) -> Option<String> {
-    (name == "hymn").then(|| HYMN.to_owned())
+    super::books::shelf(name)
 }
 
 /// The song `body` makes in one full section of `bars`, a cello its lead.
@@ -452,12 +452,17 @@ fn a_form_is_unfolded_and_never_dealt_twice() {
                 .windows(2)
                 .filter(|w| w[0].1 == w[1].1 && !everyone(&w[0].1));
             assert!(same.count() * 5 <= s.len(), "{genre} {n}");
-            // The Fibonacci word: never two short ones running.
+            // The Fibonacci word, where a book unfolds by it: never two short
+            // ones running. (Breakcore's worlds time their scenes by seconds.)
             let long = |x: &String| x.parse::<i64>().unwrap();
             let least = s.iter().map(|x| long(&x.0)).min().unwrap();
             let some = s.iter().any(|x| long(&x.0) > least);
             let short: Vec<bool> = s.iter().map(|x| some && long(&x.0) == least).collect();
-            assert!(!short.windows(2).any(|w| w[0] && w[1]), "{genre} {n}");
+            let unfolds = genre != "breakcore";
+            assert!(
+                !unfolds || !short.windows(2).any(|w| w[0] && w[1]),
+                "{genre} {n}"
+            );
             shapes.push(s);
         }
         let all = shapes.len();
@@ -1522,7 +1527,9 @@ fn a_walk_home_at_the_end_is_not_a_repeat() {
 /// The chord (its degree) in each of a song's eight bars.
 fn loop_of(genre: &str, n: u64) -> Vec<String> {
     let trees = read("page", &piece(genre, n).unwrap().page).unwrap();
-    let phrase = |t: &&super::read::Node| t.list().unwrap()[1].word() == Some("way");
+    let phrase = |t: &&super::read::Node| {
+        t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some("way")
+    };
     let way = trees.iter().find(phrase).unwrap().list().unwrap()[2].clone();
     let mut out = Vec::new();
     for c in &way.list().unwrap()[1..] {
@@ -1784,12 +1791,17 @@ fn a_drop_is_not_the_last_songs() {
     for (genre, name) in [
         ("dubstep", "call"),
         ("dubstep", "answer"),
-        ("breakcore", "snarl"),
+        // (What its drummers play, whatever its world calls it.)
+        ("breakcore", "(grid"),
         ("black metal", "tremolo"),
     ] {
         let mut all: Vec<String> = (0..40)
             .map(|n| {
                 let page = piece(genre, n).unwrap().page;
+                if name.starts_with('(') {
+                    let drums = page.split("(phrase ").filter(|p| p.contains(name));
+                    return drums.map(|p| p.split_once(' ').unwrap().1).collect();
+                }
                 let of = page.split(&format!("(phrase {name}")).nth(1).unwrap();
                 of.split("(phrase").next().unwrap().to_owned()
             })
@@ -1843,7 +1855,9 @@ fn a_song_goes_somewhere_else_and_mostly_comes_back() {
                 assert!(a > 0 && (!home || b - a < 3), "{genre} {n}: {away:?}");
             }
             let of = |name: &str| {
-                let phrase = |t: &&super::read::Node| t.list().unwrap()[1].word() == Some(name);
+                let phrase = |t: &&super::read::Node| {
+                    t.head() == Some("phrase") && t.list().unwrap()[1].word() == Some(name)
+                };
                 trees.iter().find(phrase).unwrap().list().unwrap()[2].to_string()
             };
             assert_ne!(of("way"), of("other-way"), "{genre} {n}");
@@ -2265,6 +2279,10 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
     ] {
         for n in 0..40 {
             let mut all = sections(genre, n);
+            // (A world of breakcore says its theme on whoever it likes, and
+            // its name is the same in every one.)
+            let page = super::page(genre, n).unwrap();
+            let world = genre == "breakcore" && page.contains("(phrase theme");
             // (Thall's stands on its own feet: that is as it is, too.)
             for l in all.iter_mut().flat_map(|s| &mut s.1) {
                 *l = l.replace("(free line)", "line");
@@ -2278,8 +2296,15 @@ fn the_tune_is_heard_as_it_is_and_a_genre_keeps_what_it_is_made_of() {
                     && (l.contains(&format!("(loop {tune})"))
                         || l.contains(&format!("(loop other-{tune})")))
             };
+            let anyone = |l: &String| {
+                let who = l.strip_prefix('(').and_then(|l| l.split_once(' '));
+                world && who.is_some_and(|(_, what)| {
+                    matches!(what, "(loop theme))" | "(loop other-theme))" | "theme)" | "tape)")
+                })
+            };
             let heard = (full.iter()).filter(|s| {
-                (s.1.iter()).any(|l| l.contains(&plain) || l.contains(&away) || turned(l))
+                (s.1.iter())
+                    .any(|l| l.contains(&plain) || l.contains(&away) || turned(l) || anyone(l))
             });
             let heard = heard.count();
             assert!(
@@ -2591,7 +2616,7 @@ fn what_is_known_and_what_does_nothing_is_told_from_what_is_not() {
   (section 2 full (lead (loop (half-time hook))))
   (section 2 full (lead (loop (transpose 0 hook))))
   (section 2 full (lead (loop (far hook)))))";
-    let all = worth(text, |_| None).unwrap();
+    let all = worth(text, books).unwrap();
     let of = |head: &str| {
         let w = all.iter().find(|w| w.head == head).unwrap();
         (w.notes > 0.0, w.touch > 0.0)
@@ -2619,7 +2644,7 @@ fn whatever_is_done_to_a_tune_is_heard_in_four_bars() {
             "(phrase hook (tune (5 2) (4 1) (3 1) (6 1.5) (5 0.5) (4 2) (8 3) (7 1) (5 4) (3 1) 4 5 6 (7 3) (6 1) (1 4) (3 4)))
 (song t (bpm 120) (key d minor) (players (lead cello)) (section 4 full (lead (loop {how}))))"
         );
-        let all = worth(&text, |_| None).unwrap();
+        let all = worth(&text, books).unwrap();
         assert!(all[0].touch > 0.0, "{how}: {all:?}");
     }
 }
@@ -2699,7 +2724,7 @@ fn what_gave_them_all_away_no_longer_does() {
                 let high = w[0].starts_with('(') && w[1] == "3" && w[2] == "hard)";
                 high && of(w[0]).zip(of(w[3])).is_some_and(|(a, b)| b == a - 1)
             }));
-            let facts = super::facts::facts("page", &page, |_| None).unwrap();
+            let facts = super::facts::facts("page", &page, books).unwrap();
             let who: BTreeSet<String> = (facts.sections.iter().flat_map(|s| &s.lines))
                 .map(|l| l.who.clone())
                 .collect();
@@ -2868,7 +2893,7 @@ fn whoever_a_section_names_is_heard_in_it() {
     for genre in GENRES {
         for n in 0..60 {
             let page = super::page(genre, n).unwrap();
-            let facts = super::facts::facts("page", &page, |_| None).unwrap();
+            let facts = super::facts::facts("page", &page, books).unwrap();
             for (s, (role, lines)) in facts.sections.iter().zip(sections(genre, n)) {
                 // (Who is sent out before a rise may have had only that.)
                 let sent = lines
