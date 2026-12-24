@@ -271,6 +271,41 @@ fn vau_survey(genre: &str, n: u64, players: bool) -> String {
     out
 }
 
+/// The leans of a song given to its sections in another order, drawn by
+/// `seed`: the same moves as often, at random places.
+fn shuffled(mut l: Vec<play::Lean>, seed: u64) -> Vec<play::Lean> {
+    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    for i in (1..l.len()).rev() {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        l.swap(i, (x % (i as u64 + 1)) as usize);
+    }
+    l
+}
+
+/// The control: a song's leans at random places; and what the song costs
+/// to render with no meeting of its kick and its sub.
+fn vau_control(genre: &str, n: u64) -> String {
+    let song = vau_song(genre, n);
+    let score = play::scored(&song, &|l| shuffled(l, n), true).unwrap().0;
+    let started = Instant::now();
+    let audio = render(&score, 0.0).unwrap();
+    let secs = started.elapsed().as_secs_f64();
+    let mut out = format!("SURVEY c {genre} {n} {}", master(&score, &audio, secs));
+    let plain = play::scored(&song, &|l| l, false).unwrap().0;
+    let started = Instant::now();
+    let audio = render(&plain, 0.0).unwrap();
+    let secs = started.elapsed().as_secs_f64();
+    out += &format!("\nSURVEY x {genre} {n} {}", master(&plain, &audio, secs));
+    let whole = play::score(&song).unwrap().0;
+    let started = Instant::now();
+    let audio = render(&whole, 0.0).unwrap();
+    let secs = started.elapsed().as_secs_f64();
+    out += &format!("\nSURVEY w {genre} {n} {}", master(&whole, &audio, secs));
+    out
+}
+
 /// A part of a score made silent (where it can be).
 fn hush(s: &mut Score, keep: impl Fn(&str) -> bool) -> Result<(), String> {
     let whole = Span::new(Q::ZERO, s.chart.end.plus(Q::bars(8)).unwrap()).unwrap();
@@ -390,6 +425,9 @@ fn survey(genre: &'static str, side: char) -> ! {
             .into_iter()
             .map(|n| Box::new(move || vau_survey(genre, n, true)) as Job)
             .collect(),
+        'c' => SURVEYED
+            .map(|n| Box::new(move || vau_control(genre, n)) as Job)
+            .collect(),
         _ => SURVEYED
             .map(|n| Box::new(move || a_survey(genre, n)) as Job)
             .collect(),
@@ -411,19 +449,107 @@ surveys! {
     survey_breakcore_v "breakcore" 'v';
     survey_breakcore_p "breakcore" 'p';
     survey_breakcore_a "breakcore" 'a';
+    survey_breakcore_c "breakcore" 'c';
     survey_trap_v "trap" 'v';
     survey_trap_p "trap" 'p';
     survey_trap_a "trap" 'a';
+    survey_trap_c "trap" 'c';
     survey_dubstep_v "dubstep" 'v';
     survey_dubstep_p "dubstep" 'p';
     survey_dubstep_a "dubstep" 'a';
+    survey_dubstep_c "dubstep" 'c';
     survey_thall_v "thall" 'v';
     survey_thall_p "thall" 'p';
     survey_thall_a "thall" 'a';
+    survey_thall_c "thall" 'c';
     survey_black_metal_v "black metal" 'v';
     survey_black_metal_p "black metal" 'p';
     survey_black_metal_a "black metal" 'a';
+    survey_black_metal_c "black metal" 'c';
     survey_dungeon_synth_v "dungeon synth" 'v';
     survey_dungeon_synth_p "dungeon synth" 'p';
     survey_dungeon_synth_a "dungeon synth" 'a';
+    survey_dungeon_synth_c "dungeon synth" 'c';
+}
+
+/// The leans a page's sections are given.
+fn leaned(sections: &[(&str, Option<f64>)]) -> Vec<play::Lean> {
+    let body: Vec<String> = (sections.iter())
+        .map(|(role, heat)| match heat {
+            Some(h) => format!("(section 2 {role} {h})"),
+            None => format!("(section 2 {role})"),
+        })
+        .collect();
+    let text = format!("(song t (bpm 120) (key d minor)\n{})", body.join("\n"));
+    let song = crate::vau::song("t", &text, |_| None).unwrap();
+    let seen = std::cell::RefCell::new(Vec::new());
+    play::scored(
+        &song,
+        &|l| {
+            seen.replace(l.clone());
+            l
+        },
+        false,
+    )
+    .unwrap();
+    seen.into_inner()
+}
+
+#[test]
+fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
+    let roles = ["open", "quiet", "rise", "still", "full", "close"];
+    let mut x = 0x2545_F491_4F6C_DD1Du64;
+    let mut draw = |n: u64| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        x % n
+    };
+    for _ in 0..200 {
+        let len = 2 + draw(9) as usize;
+        let form: Vec<(&str, Option<f64>)> = (0..len)
+            .map(|_| {
+                let role = roles[draw(6) as usize];
+                let heat = (draw(3) == 0).then(|| draw(101) as f64 / 100.0);
+                (role, heat)
+            })
+            .collect();
+        let leans = leaned(&form);
+        assert_eq!(leans.len(), form.len(), "{form:?}");
+        let heat = |i: usize| match form[i] {
+            (_, Some(h)) => h,
+            (role, None) => play::role(role).unwrap().1,
+        };
+        let hard: Vec<usize> = (0..len).filter(|i| form[*i].0 == "full").collect();
+        for (i, l) in leans.iter().enumerate() {
+            // Under the master's level, and never so far under it as to be lost.
+            assert!(l.level.0 <= 0.0 && l.level.1 <= 0.0, "{form:?} {i}: {l:?}");
+            assert!(l.level.0 >= -20.0, "{form:?} {i}: {l:?}");
+            // A rise swells, nothing else moves.
+            if form[i].0 == "rise" {
+                assert!(l.level.1 >= l.level.0, "{form:?} {i}: {l:?}");
+            } else {
+                assert_eq!(l.level.0, l.level.1, "{form:?} {i}: {l:?}");
+            }
+            for (j, m) in leans.iter().enumerate() {
+                // The cooler, the more room and echo, the longer the tail.
+                if heat(i) < heat(j) {
+                    assert!(l.room >= m.room && l.echo >= m.echo && l.tail >= m.tail);
+                }
+                // As hot, as loud (a climb aside).
+                let plain = |k: usize| form[k].0 != "full" && form[k].0 != "rise";
+                if plain(i) && plain(j) && heat(i) < heat(j) {
+                    assert!(l.level.0 <= m.level.0, "{form:?} {i} {j}");
+                }
+            }
+        }
+        // Every hard section after the first as loud as the one before it,
+        // where they are as hot.
+        for w in hard.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            if heat(a) == heat(b) {
+                assert!(leans[b].level.0 > leans[a].level.0, "{form:?} {a} {b}");
+            }
+        }
+    }
 }
