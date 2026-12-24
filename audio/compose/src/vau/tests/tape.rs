@@ -576,7 +576,11 @@ fn a_tune_is_put_on_tape_and_struck_with_the_snare() {
     )
     .unwrap();
     let (score, said) = play::score(&s).unwrap();
-    assert!(said.is_empty(), "{said:?}");
+    // (The sub has nothing to do in this one.)
+    assert!(
+        said.iter().all(|w| w.contains("sub never plays")),
+        "{said:?}"
+    );
     let tapes = decks(&score);
     assert_eq!(tapes.len(), 2);
     let tone = |t: &&Tape| {
@@ -596,8 +600,10 @@ fn a_tune_is_put_on_tape_and_struck_with_the_snare() {
 
 #[test]
 fn a_section_knows_what_it_is_and_what_comes_after() {
-    let body = "(lead (if (= (the round here) 1) (hold 1) (hold 3))) (sub (if (is (the next here) 'full) (hold 1) (hold 5)))";
-    let s = band("", body).unwrap();
+    let ops = "(op at-first ('a 'b) here (eval (if (= (the round here) 1) a b) here))
+        (op into-full ('a 'b) here (eval (if (is (the next here) 'full) a b) here))";
+    let body = "(lead (at-first (hold 1) (hold 3))) (sub (into-full (hold 1) (hold 5)))";
+    let s = band(ops, body).unwrap();
     let pitch = |who: &str, bar: i64| {
         (s.music.events.iter())
             .find_map(|e| match e.what {
