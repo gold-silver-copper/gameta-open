@@ -1701,26 +1701,14 @@ fn main() -> Result<(), String> {
         let ans = wire_editor(&raw, &hand, feel, true)?;
         let (s_raw, _, _, _) = eval_and_score(&raw)?;
         let (s_ans, _, _, _) = eval_and_score(&ans)?;
-        let raw_brk = slice_events(
-            &part_music(&s_raw, "break").events,
-            target_bar,
-            target_bar + 8.0,
-        );
-        let ans_brk = slice_events(
-            &part_music(&s_ans, "break").events,
-            target_bar,
-            target_bar + 8.0,
-        );
-        let raw_sub = slice_events(
-            &part_music(&s_raw, "sub").events,
-            target_bar,
-            target_bar + 8.0,
-        );
-        let ans_sub = slice_events(
-            &part_music(&s_ans, "sub").events,
-            target_bar,
-            target_bar + 8.0,
-        );
+        let pm_rb = part_music(&s_raw, "break");
+        let pm_ab = part_music(&s_ans, "break");
+        let pm_rs = part_music(&s_raw, "sub");
+        let pm_as = part_music(&s_ans, "sub");
+        let raw_brk = slice_events(&pm_rb.events, target_bar, target_bar + 8.0);
+        let ans_brk = slice_events(&pm_ab.events, target_bar, target_bar + 8.0);
+        let raw_sub = slice_events(&pm_rs.events, target_bar, target_bar + 8.0);
+        let ans_sub = slice_events(&pm_as.events, target_bar, target_bar + 8.0);
         let raw_spans: Vec<(f64, f64)> = raw_brk
             .iter()
             .map(|e| (e.at.to_f64(), e.len.to_f64()))
