@@ -94,7 +94,10 @@
     (if (is how 'fade) '(lines (drums (leave 4 ,d)))
     (if (is how 'tape) '(lines (drums (scene-stops ,d)))
       '(lines (drums ,d))))
-    '(lines (drums (develop ,kind ,edit ,d)))))))
+    (if (scene-cut-here kind) '(lines (drums (develop ,kind ,edit ,d))) '(lines (drums ,d)))))))
+; The kinds of scene the world's own cut is placed in.
+(op scene-cut-here (kind) here
+  (if (is kind 'build) 1 (if (is kind 'switch) 1 (if (is kind 'finale) 1 (is kind 'assault)))))
 (op scene-deck (kind how edit) here
   (if (is kind 'switch) '(lines (deck (scene-chopped tape)))
   (if (is kind 'assault) '(lines (deck (scene-stabbed tape)))
