@@ -97,6 +97,7 @@ fn notes(v: &dyn Voice, id: usize) -> Result<Vec<Hit>> {
 struct Trace {
     hits: Vec<Hit>,
     recorded: Set<usize>,
+    straight: Set<i32>,
     // A reel's actual path through its source, one grid slot at a time.
     reels: Vec<(i32, Vec<(i32, i32)>)>,
 }
@@ -150,6 +151,17 @@ fn tape(trace: &mut Trace, t: &Tape, line: &mut usize) -> Result<()> {
                     hit.len = hit.len.min(tick(c.step).max(1));
                 }
                 trace.hits.push(hit);
+            }
+        }
+    }
+    if src.iter().any(|h| h.p < 0) {
+        for w in path.windows(6) {
+            if let Some(&(at, from)) = w.first()
+                && w.iter()
+                    .zip(0..)
+                    .all(|(&pair, i)| pair == (at + i, from + i))
+            {
+                trace.straight.insert(at + 1);
             }
         }
     }
@@ -540,7 +552,10 @@ fn main() -> Result<()> {
     }
     b.report("vau");
     a.quality.compare(&b.quality);
-    println!("vau-only page interventions: {tests:?}; unused-phrase controls must have no changes");
+    let eligible = 60 - tests.get("no plain interior beat").copied().unwrap_or(0);
+    println!(
+        "vau-only page interventions: plain interior beat in {eligible}/60, {tests:?}; unused-phrase changes 0/{eligible}"
+    );
     Ok(())
 }
 
@@ -948,41 +963,97 @@ fn check_example() -> Result<()> {
     }
     Ok(())
 }
-// Replace a single edit, keeping the input, location and duration fixed.
-// For a page with only an opaque mangle, intervene on its first beat.
-fn replace(nodes: &mut [Node], inside: bool, how: &str) -> Result<bool> {
+// Find an uninterrupted beat with a plain slice on both sides. A page bar
+// may lose its last sixteenths in metering; `on` addresses the uncut page.
+fn target(xs: &[Node], s: &Score) -> Result<Option<(vau::read::At, i32, i32)>> {
+    let lines = xs
+        .iter()
+        .find(|n| n.head() == Some("song"))
+        .and_then(Node::list)
+        .ok_or("no song")?;
+    let meter = lines
+        .iter()
+        .find(|n| n.head() == Some("meter"))
+        .and_then(Node::list)
+        .and_then(|l| l.get(1))
+        .and_then(|n| match n.form {
+            Form::Num(q, _) => Some(tick(q)),
+            _ => None,
+        })
+        .unwrap_or(16);
+    let mut options = Vec::new();
+    for (section, span) in lines
+        .iter()
+        .filter(|n| n.head() == Some("section"))
+        .zip(&s.chart.sections)
+    {
+        let Some(line) = section.list().and_then(|l| {
+            l.iter()
+                .find(|n| matches!(n.head(), Some("drums" | "break")))
+        }) else {
+            continue;
+        };
+        let Some([who, body]) = line.list() else {
+            continue;
+        };
+        let start = tick(span.span.from());
+        let end = tick(span.span.to());
+        for part in s
+            .parts()
+            .iter()
+            .filter(|(k, _)| k.split_whitespace().next() == who.word())
+        {
+            let trace = extract(std::slice::from_ref(part))?;
+            for at in trace.straight.range(start..end).copied() {
+                let pos = at - start;
+                if pos < 4 || at + 8 > end || pos % meter + 4 > meter {
+                    continue;
+                }
+                let before = pos / meter * 16 + pos % meter;
+                let rank = (
+                    span.role != Role::Hard,
+                    before % 16 != 0,
+                    before % 4 != 0,
+                    at,
+                );
+                options.push((rank, body.at.clone(), at, before));
+            }
+        }
+    }
+    Ok(options
+        .into_iter()
+        .min_by_key(|x| x.0)
+        .map(|(_, site, at, before)| (site, at, before)))
+}
+fn wrap(nodes: &mut [Node], site: &vau::read::At, from: i32, how: &str) -> Result<bool> {
     for node in nodes {
-        let head = node.head();
-        let drum = inside || matches!(head, Some("drums" | "break"));
-        if drum && head == Some("mangle") {
-            let mut new = read("probe", &format!("(on 0 1/4 {how} {node})"))?;
+        if node.at == *site {
+            let mut new = read(
+                "probe",
+                &format!("(on {from}/16 {}/16 {how} {node})", from + 4),
+            )?;
             *node = new.pop().ok_or("missing target")?;
             return Ok(true);
         }
-        if let Form::List(l) = &mut node.form {
-            let items = std::rc::Rc::make_mut(l);
-            if drum
-                && let [op, _, _, edit, _] = items
-                && op.word() == Some("on")
-            {
-                edit.form = Form::Word(how.into());
-                return Ok(true);
-            }
-            if replace(items, drum, how)? {
-                return Ok(true);
-            }
+        if let Form::List(l) = &mut node.form
+            && wrap(std::rc::Rc::make_mut(l), site, from, how)?
+        {
+            return Ok(true);
         }
     }
     Ok(false)
 }
 fn probe(n: u64, text: &str) -> Result<&'static str> {
     let xs = read("page", text)?;
+    let original = rescore(text)?;
+    let Some((site, at, before)) = target(&xs, &original)? else {
+        return Ok("no plain interior beat");
+    };
     let mut a = xs.clone();
     let mut b = xs;
-    if !replace(&mut a, false, "brake")? || !replace(&mut b, false, "backwards")? {
-        return Ok("no target");
+    if !wrap(&mut a, &site, before, "brake")? || !wrap(&mut b, &site, before, "backwards")? {
+        return Err("missing drum line".into());
     }
-    let original = rescore(text)?;
     let unused = |how: &str| {
         rescore(&format!(
             "(phrase uncalled-control ({how} uncalled-source))\n{text}"
@@ -996,23 +1067,42 @@ fn probe(n: u64, text: &str) -> Result<&'static str> {
     };
     let mut delta = changes(&brake, &reverse)?;
     let source = |name: &str| matches!(name, "break" | "drums");
-    let moved = delta.keys().any(|k| source(k));
+    let applied = |s: &Score, gesture| {
+        s.moves()
+            .iter()
+            .any(|m| m.what == gesture && tick(m.span.from()) == at && tick(m.span.to()) == at + 4)
+    };
+    if !applied(&brake, Gesture::Stop) || !applied(&reverse, Gesture::Reverse) {
+        return Ok("span not confirmed");
+    }
     delta.retain(|k, _| !source(k));
-    if !moved && brake.moves() == reverse.moves() {
-        return Ok("no source change");
-    }
+
     if delta.is_empty() {
-        return Ok("no distinct reply");
+        let changes_both = changes(&original, &brake)?.keys().any(|k| !source(k));
+        return Ok(if changes_both {
+            "same reply to both edits"
+        } else {
+            "no reply"
+        });
     }
+    let local = delta
+        .values()
+        .flatten()
+        .any(|h| h.at < at + 4 && h.at + h.len > at);
     for (who, events) in delta {
         let count = |s: &Score| -> Result<usize> { Ok(named(s)?.get(who).map_or(0, Set::len)) };
         println!(
-            "vau {n} {who}: first changed sixteenth {:?}; attacks original/brake/reverse {}/{}/{}",
+            "vau {n} {who}: target starts {} first changed sixteenth {:?}; attacks original/brake/reverse {}/{}/{}",
+            at + 1,
             events.first().map(|h| h.at + 1),
             count(&original)?,
             count(&brake)?,
             count(&reverse)?
         );
     }
-    Ok("different replies")
+    Ok(if local {
+        "different replies on span"
+    } else {
+        "differences elsewhere only"
+    })
 }
