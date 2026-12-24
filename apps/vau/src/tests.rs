@@ -867,3 +867,65 @@ fn narrow_window_with_seven_plus_genres_keeps_all_controls_clickable() {
         }
     }
 }
+
+#[test]
+fn cli_parses_export_seconds_and_null_rate() {
+    let args = |line: &str| -> Vec<String> { line.split_whitespace().map(str::to_owned).collect() };
+    let exp = crate::parse(&args("--genre trap --export out.wav --seconds 6")).unwrap();
+    assert_eq!(exp.job, crate::Job::Export("out.wav".into()));
+    assert_eq!(exp.seconds, Some(6.0));
+
+    let null = crate::parse(&args("--device null --null-rate 48000 --headless 1 --soak")).unwrap();
+    assert_eq!(null.device, radio::sound::Device::Null(Some(48_000)));
+    assert_eq!(null.job, crate::Job::Headless(1.0));
+    assert!(null.soak);
+
+    assert!(crate::parse(&args("--seconds 5 --headless 1")).is_err());
+    assert!(crate::parse(&args("--null-rate 48000 --headless 1")).is_err());
+    assert!(crate::parse(&args("--device null --null-rate 0 --headless 1")).is_err());
+    assert!(crate::parse(&args("--export a.wav --headless 1")).is_err());
+}
+
+#[test]
+fn pictured_renders_real_audio_into_levels() {
+    let tune = Selection::Genre(GENRES[0]).tune(1);
+    let app = crate::live::pictured(tune, 8.0).unwrap();
+    assert!(
+        app.view.level > 0.01,
+        "screenshot master level must reflect real audio, got {}",
+        app.view.level
+    );
+    assert!(
+        app.view.player_levels.iter().any(|&l| l > 0.01),
+        "screenshot player ticks must reflect real audio, got {:?}",
+        app.view.player_levels
+    );
+}
+
+#[test]
+fn export_writes_non_silent_wav_and_refuses_overwrite() {
+    let unique = format!(
+        "vau-export-test-{}-{}.wav",
+        std::process::id(),
+        std::time::UNIX_EPOCH
+            .elapsed()
+            .unwrap_or_default()
+            .as_nanos()
+    );
+    let path = std::env::temp_dir().join(unique);
+    let tune = Selection::Genre(GENRES[0]).tune(1);
+    crate::export(tune, &path, Some(1.0)).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(bytes.len() > 44, "wav must contain audio frames");
+    assert_eq!(&bytes[..4], b"RIFF");
+    assert_eq!(&bytes[8..12], b"WAVE");
+    assert!(
+        bytes[44..].iter().any(|&b| b != 0),
+        "exported wav must not be all silence"
+    );
+    assert!(
+        crate::export(tune, &path, Some(1.0)).is_err(),
+        "export must refuse to overwrite an existing file"
+    );
+    let _ = std::fs::remove_file(&path);
+}

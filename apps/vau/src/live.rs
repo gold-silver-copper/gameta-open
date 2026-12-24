@@ -54,11 +54,45 @@ pub fn start(tune: Tune, opening: &Opening, device: &Device) -> Result<App, Stri
     })
 }
 
-/// The page of `tune` with no music behind it, `at` bars in.
+/// The page of `tune` `at` bars in, with the engine played by hand up to
+/// that moment so the master level and per-player ticks hold real audio.
 pub fn pictured(tune: Tune, at: f64) -> Result<App, String> {
-    let w = tune.write(false, &mut compose::pattern::lower::Tapes::default())?;
-    let mut view = View::new(Selection::Genre(tune.genre), Arc::new(w.sheet));
-    view.bar = at;
+    PEAK.store(0, Ordering::Relaxed);
+    crate::meter::reset();
+    let w = tune.write(true, &mut compose::pattern::lower::Tapes::default())?;
+    let page = Arc::new(w.sheet);
+    let rate = compose::pattern::lower::RATE;
+    let fpb = radio::Sheet::frames_per_bar(page.as_ref()).max(1.0);
+    let bar = at.clamp(0.0, page.bars);
+    let (mut host, engine) = synth::mixer::Host::new(&radio::sound::engine_config(rate))
+        .map_err(|e| format!("the engine: {e:?}"))?;
+    let stats = radio::sound::Stats::new(1.0);
+    let mut deck = radio::sound::Deck::new(engine, stats, rate, ear);
+    let lead = (0.5 * fpb).min(bar * fpb);
+    let from = (bar * fpb - lead).max(0.0).round() as u64;
+    let run = if lead > 0.0 {
+        lead
+    } else {
+        (0.25 * fpb).min(page.bars * fpb)
+    };
+    let land = 4 * synth::song::Q as u64;
+    host.seek_at(
+        &w.song,
+        synth::song::EngineFrame(land),
+        synth::song::SongFrame(from),
+    )
+    .map_err(|e| format!("the engine refused the song: {e:?}"))?;
+    let frames = land as usize + w.song.latency() as usize + run.round() as usize;
+    let mut block = [0.0f32; 2 * synth::song::Q];
+    for _ in 0..frames.div_ceil(synth::song::Q) {
+        deck.fill(&mut block);
+        host.drain();
+    }
+    let mut view = View::new(Selection::Genre(tune.genre), page.clone());
+    view.bar = bar;
+    view.level = f32::from_bits(PEAK.swap(0, Ordering::Relaxed));
+    let n = page.players.len().min(crate::meter::SLOTS);
+    view.player_levels = (0..n).map(crate::meter::take_peak).collect();
     view.listen(0.0);
     Ok(App { view, live: None })
 }
