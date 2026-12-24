@@ -86,7 +86,15 @@ fn notes(v: &dyn Voice, id: usize) -> Result<Vec<Hit>> {
     if any.is::<Voiced<node::Riser>>() {
         return Ok(Vec::new());
     }
-    macro_rules! tones { ($($k:ident),*)=>{$(if let Some(t)=any.downcast_ref::<Voiced<node::$k>>(){return Ok(t.notes.iter().map(|n|Hit::new(n.at,n.len,n.v.hit.pitch.round() as i32,id)).collect())})*}; }
+    macro_rules! tones {
+        ($($k:ident),*) => {$(
+            if let Some(t) = any.downcast_ref::<Voiced<node::$k>>() {
+                return Ok(t.notes.iter().map(|n| {
+                    Hit::new(n.at,n.len,n.v.hit.pitch.round() as i32,id)
+                }).collect());
+            }
+        )*};
+    }
     tones!(
         Band, Supersaws, Strings, Bars, PipePads, PipePedal, Pipes, Brass, Woodwind, FmSynth,
         WaveSynth, AcidSynth, Chip, Grand, Lutes, Hands, Tonewheels, Modelled, Choirs, Wobble, Pad
@@ -137,7 +145,15 @@ fn tape(trace: &mut Trace, t: &Tape, line: &mut usize) -> Result<()> {
             }
             if let Some(pl) = play {
                 let offset = i.saturating_sub(pl.step as usize);
-                if edits.iter().any(|e|matches!(e,Edit::Gate{cells,mask} if mask & (1u32 << ((offset*usize::from(*cells)/pl.steps.max(1) as usize).min(31)))==0)){continue}
+                if edits.iter().any(|e| match e {
+                    Edit::Gate { cells, mask } => {
+                        let cell = offset * usize::from(*cells) / pl.steps.max(1) as usize;
+                        mask & (1u32 << cell.min(31)) == 0
+                    }
+                    _ => false,
+                }) {
+                    continue;
+                }
                 if edits.contains(&Edit::Reverse) && pl.reads.is_none() {
                     let k = (pl.step + pl.steps - 1) as usize - offset;
                     from = c.ground.get(k).copied().unwrap_or(slice) as i32 * width;
@@ -521,6 +537,7 @@ fn impostors(s: &Score) -> Result<()> {
     Ok(())
 }
 fn main() -> Result<()> {
+    check_masks()?;
     let mut a = Sample::default();
     for n in 500..560 {
         let s = pattern::write(Genre::Breakcore, n)?;
@@ -542,20 +559,28 @@ fn main() -> Result<()> {
     }
     check_example()?;
     let mut b = Sample::default();
-    let mut tests = Map::new();
+    let mut tests = Trials::default();
     for n in 500..560 {
         let piece = vau::piece("breakcore", n)?;
         let world = vau::style("breakcore", n).ok_or("no style on page")?;
         b.add(&piece.score, world)?;
-        let result = probe(n, &piece.page)?;
-        *tests.entry(result).or_insert(0) += 1;
+        probe(n, &piece.page, &piece.score, &mut tests)?;
     }
     b.report("vau");
     a.quality.compare(&b.quality);
-    let eligible = 60 - tests.get("no plain interior beat").copied().unwrap_or(0);
     println!(
-        "vau-only page interventions: plain interior beat in {eligible}/60, {tests:?}; unused-phrase changes 0/{eligible}"
+        "vau only: plain interior beat in {}/60; unused-phrase changes 0/{}",
+        tests.eligible, tests.eligible
     );
+    println!(
+        "built-in bass hush (unchanged before player, changed on stop): {} songs",
+        tests.hush
+    );
+    println!(
+        "page response on the edited beat (no player-only changes): {:?}",
+        tests.pairs
+    );
+    println!("Exact-mask probe cannot certify shared development on different clocks.");
     Ok(())
 }
 
@@ -626,8 +651,7 @@ fn associated(cues: &[Cue], hits: &[Hit], plant: bool) -> bool {
 // A repeated two-bar signature in three registers, then the same nontrivial
 // operation on all three. Simultaneous arbitrary new material does not pass.
 fn developed(hits: &[Hit], end: i32, plant: bool) -> Option<i32> {
-    let mut history = Map::<[u32; 3], u32>::new();
-    for at in (0..=end - 32).step_by(32) {
+    let cells = (0..=end - 32).step_by(32).map(|at| {
         let mut masks = [0u32; 3];
         for h in window(hits, at, at + 32) {
             let [beat, bass, top] = &mut masks;
@@ -644,6 +668,25 @@ fn developed(hits: &[Hit], end: i32, plant: bool) -> Option<i32> {
             let [_, b, _] = &mut masks;
             *b = b.rotate_left(seed::mix(42, at as u64) as u32 % 32)
         }
+        masks
+    });
+    shared(cells)
+}
+fn check_masks() -> Result<()> {
+    // Arbitrary bit strings, not a score. Hold the number of set bits fixed.
+    let sample = [1, 2, 3].map(|k| seed::mix(0, k) as u32);
+    let turned = sample.map(u32::reverse_bits);
+    let mut broken = turned;
+    let [_, middle, _] = &mut broken;
+    *middle = middle.rotate_left(1);
+    if shared([sample, sample, turned]).is_none() || shared([sample, sample, broken]).is_some() {
+        return Err("mask control failed".into());
+    }
+    Ok(())
+}
+fn shared(cells: impl IntoIterator<Item = [u32; 3]>) -> Option<i32> {
+    let mut history = Map::<[u32; 3], u32>::new();
+    for (masks, at) in cells.into_iter().zip((0..).step_by(32)) {
         if masks.iter().any(|m| m.count_ones() < 3) {
             continue;
         }
@@ -1043,17 +1086,33 @@ fn wrap(nodes: &mut [Node], site: &vau::read::At, from: i32, how: &str) -> Resul
     }
     Ok(false)
 }
-fn probe(n: u64, text: &str) -> Result<&'static str> {
+#[derive(Default)]
+struct Trials {
+    eligible: usize,
+    hush: usize,
+    pairs: Map<&'static str, Map<&'static str, usize>>,
+}
+// Exclude provenance: inserting one token can move all later source sites.
+// Read replies on the page before automatic bass hush in play::score.
+fn live<'a>(song: &'a vau::play::Song, who: &str, at: i32) -> Vec<(Q, Q, &'a vau::music::What)> {
+    song.music
+        .events
+        .iter()
+        .filter(|e| {
+            e.part.as_deref() == Some(who)
+                && !matches!(e.what, vau::music::What::Read(_))
+                && tick(e.at) < at + 4
+                && tick(e.at) + tick(e.len).max(1) > at
+        })
+        .map(|e| (e.at, e.len, &e.what))
+        .collect()
+}
+fn probe(n: u64, text: &str, original: &Score, trials: &mut Trials) -> Result<()> {
     let xs = read("page", text)?;
-    let original = rescore(text)?;
-    let Some((site, at, before)) = target(&xs, &original)? else {
-        return Ok("no plain interior beat");
+    let Some((site, at, before)) = target(&xs, original)? else {
+        return Ok(());
     };
-    let mut a = xs.clone();
-    let mut b = xs;
-    if !wrap(&mut a, &site, before, "brake")? || !wrap(&mut b, &site, before, "backwards")? {
-        return Err("missing drum line".into());
-    }
+    trials.eligible += 1;
     let unused = |how: &str| {
         rescore(&format!(
             "(phrase uncalled-control ({how} uncalled-source))\n{text}"
@@ -1062,47 +1121,70 @@ fn probe(n: u64, text: &str) -> Result<&'static str> {
     if !changes(&unused("brake")?, &unused("backwards")?)?.is_empty() {
         return Err("unused phrase changed the score".into());
     }
-    let (Ok(brake), Ok(reverse)) = (rescore(&page(&a)), rescore(&page(&b))) else {
-        return Ok("edit refused");
+    let variant = |how: &str| -> Result<_> {
+        let mut nodes = xs.clone();
+        if !wrap(&mut nodes, &site, before, how)? {
+            return Err("missing drum line".into());
+        }
+        let song = vau::song("page", &page(&nodes), vau::shelf).map_err(|e| e.to_string())?;
+        let score = vau::play::score(&song)?.0;
+        Ok((song, score))
     };
-    let mut delta = changes(&brake, &reverse)?;
-    let source = |name: &str| matches!(name, "break" | "drums");
-    let applied = |s: &Score, gesture| {
-        s.moves()
-            .iter()
-            .any(|m| m.what == gesture && tick(m.span.from()) == at && tick(m.span.to()) == at + 4)
+    let applied = |s: &Score, kind_id| {
+        s.moves().iter().any(|m| {
+            kind(m.what) == kind_id && tick(m.span.from()) == at && tick(m.span.to()) == at + 4
+        })
     };
-    if !applied(&brake, Gesture::Stop) || !applied(&reverse, Gesture::Reverse) {
-        return Ok("span not confirmed");
+    let (back, reverse) = variant("backwards")?;
+    for (how, gesture) in [
+        ("brake", Gesture::Stop),
+        ("(roll 7 0.86 1.3)", Gesture::Roll { strokes: 7 }),
+    ] {
+        let counts = trials.pairs.entry(how).or_default();
+        let Ok((song, score)) = variant(how) else {
+            *counts.entry("refused").or_default() += 1;
+            continue;
+        };
+        if !applied(&score, kind(gesture)) || !applied(&reverse, kind(Gesture::Reverse)) {
+            *counts.entry("span not confirmed").or_default() += 1;
+            continue;
+        }
+        let mut hush = false;
+        let mut reply = false;
+        let delta = changes(&score, &reverse)?;
+        for p in &song.players {
+            let who = &*p.name;
+            if matches!(who, "break" | "drums") {
+                continue;
+            }
+            let on_span = delta
+                .get(who)
+                .is_some_and(|changes| changes.iter().any(|h| h.at < at + 4 && h.at + h.len > at));
+            let changed = live(&song, who, at) != live(&back, who, at);
+            if on_span
+                && !changed
+                && gesture == Gesture::Stop
+                && p.chair == synth::instruments::Kind::Bass
+            {
+                hush = true;
+            }
+            if on_span && changed {
+                reply = true;
+                let count =
+                    |s: &Score| -> Result<usize> { Ok(named(s)?.get(who).map_or(0, Set::len)) };
+                println!(
+                    "vau {n} {who}: sixteenth {}, attacks original/{how}/reverse {}/{}/{}",
+                    at + 1,
+                    count(original)?,
+                    count(&score)?,
+                    count(&reverse)?
+                );
+            }
+        }
+        trials.hush += usize::from(hush);
+        *counts
+            .entry(if reply { "reply" } else { "no confirmed reply" })
+            .or_default() += 1;
     }
-    delta.retain(|k, _| !source(k));
-
-    if delta.is_empty() {
-        let changes_both = changes(&original, &brake)?.keys().any(|k| !source(k));
-        return Ok(if changes_both {
-            "same reply to both edits"
-        } else {
-            "no reply"
-        });
-    }
-    let local = delta
-        .values()
-        .flatten()
-        .any(|h| h.at < at + 4 && h.at + h.len > at);
-    for (who, events) in delta {
-        let count = |s: &Score| -> Result<usize> { Ok(named(s)?.get(who).map_or(0, Set::len)) };
-        println!(
-            "vau {n} {who}: target starts {} first changed sixteenth {:?}; attacks original/brake/reverse {}/{}/{}",
-            at + 1,
-            events.first().map(|h| h.at + 1),
-            count(&original)?,
-            count(&brake)?,
-            count(&reverse)?
-        );
-    }
-    Ok(if local {
-        "different replies on span"
-    } else {
-        "differences elsewhere only"
-    })
+    Ok(())
 }
