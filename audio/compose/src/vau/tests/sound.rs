@@ -452,10 +452,12 @@ fn octaves(genre: &str) -> String {
     let mut out = Vec::new();
     for n in 500..=559 {
         let song = vau_song(genre, n);
+        play::MOVED.lock().unwrap().clear();
         let said = play::score(&song).unwrap().1;
-        for s in said
+        let moved = std::mem::take(&mut *play::MOVED.lock().unwrap());
+        for s in moved
             .iter()
-            .filter(|s| s.contains("octave") || s.contains("could not"))
+            .chain(said.iter().filter(|s| s.contains("could not")))
         {
             out.push(format!("OCT {genre} {n} {s}"));
         }
@@ -807,11 +809,13 @@ fn a_note_out_of_reach_moves_alone() {
 (section 2 full (sub {line})))"
         );
         let song = crate::vau::song("t", &text, |_| None).unwrap();
+        play::MOVED.lock().unwrap().clear();
         let said = play::score(&song).unwrap().1;
-        (said.into_iter())
-            // (A part played away from where it is written, or a note lost;
-            // not the notes moved alone, which this is about.)
-            .filter(|s| s.contains("is played") || s.contains("could not"))
+        let moved = std::mem::take(&mut *play::MOVED.lock().unwrap());
+        // (A part played away from where it is written, or a note lost;
+        // not the notes moved alone, which this is about.)
+        (moved.into_iter().filter(|s| s.contains("is played")))
+            .chain(said.into_iter().filter(|s| s.contains("could not")))
             .collect()
     };
     let line = "(low (low (tune (1 1) (5 1) (1 1) (5 1))))";

@@ -1351,12 +1351,13 @@ fn played(
                         n.v.pitch = to;
                     }
                     if moved > 0 {
-                        said.push(format!(
-                            "{}: {} plays {moved} of {} notes an octave or more from where they are written",
-                            p.at,
-                            p.name,
-                            notes.len()
-                        ));
+                        let all = notes.len();
+                        heard_moved(|| {
+                            format!(
+                                "{}: {} plays {moved} of {all} notes elsewhere",
+                                p.at, p.name
+                            )
+                        });
                     }
                 }
                 // (A bowed string holds one line: each voice has a player.)
@@ -1444,10 +1445,7 @@ fn played(
                     if v.octaves > 0 { "up" } else { "down" },
                 );
                 let s = if n == 1 { "" } else { "s" };
-                said.push(format!(
-                    "{}: {} is played {n} octave{s} {way}",
-                    p.at, p.name
-                ));
+                heard_moved(|| format!("{}: {} is played {n} octave{s} {way}", p.at, p.name));
             }
         }
         for (k, (n, part)) in made.parts().iter().enumerate() {
@@ -1460,6 +1458,19 @@ fn played(
         }
     }
     Ok(out)
+}
+
+/// What the players moved from where it is written, kept for the
+/// instruments that read it (a song says nothing of it: the engine plays
+/// what it can).
+#[cfg(test)]
+pub(super) static MOVED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn heard_moved(line: impl FnOnce() -> String) {
+    #[cfg(test)]
+    MOVED.lock().unwrap_or_else(|e| e.into_inner()).push(line());
+    #[cfg(not(test))]
+    let _ = line;
 }
 
 /// The lowest and the highest note a player seated in `band` reaches, asked
@@ -1495,7 +1506,7 @@ fn reach(band: Band, chair: Kind, plan: &Plan) -> Result<Option<(f32, f32)>, Ref
         .collect();
     let mut reached = (0..128usize).filter(|k| !out.contains(k));
     let lo = reached.next();
-    let hi = reached.last().or(lo);
+    let hi = reached.next_back().or(lo);
     Ok(lo.zip(hi).map(|(lo, hi)| (lo as f32, hi as f32)))
 }
 
