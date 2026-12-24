@@ -83,7 +83,7 @@ fn write_style(genre: &str, style: &str, number: u64) -> Result<(String, Song), 
 }
 
 fn duration_secs(s: &Song) -> f64 {
-    s.music.len.0.to_f64() * 4.0 * 60.0 / s.bpm
+    s.music.len.0.to_f64() * 4.0 * 60.0 / f64::from(s.bpm)
 }
 
 /// L2: verify bass players never have pitches below MIDI 24 or above MIDI 60.

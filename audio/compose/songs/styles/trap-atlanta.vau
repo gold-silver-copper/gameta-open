@@ -223,7 +223,7 @@
       '(lines
          (lead (leave 4 (far (loop hook))))
          (keys (loop (arp 1 way)))
-         (held (leave 4 (loop (low way)))))))))))))
+         (held (leave 4 (loop (low way)))))))))))))))
 
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))

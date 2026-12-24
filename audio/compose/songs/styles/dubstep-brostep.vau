@@ -185,7 +185,7 @@
       '(lines
          (held (leave 4 (loop (low way))))
          (lead (far voice))
-         (wind (fall 4))))))))))))
+         (wind (fall 4)))))))))))))
 
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
