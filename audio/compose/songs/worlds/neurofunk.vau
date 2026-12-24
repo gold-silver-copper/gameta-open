@@ -83,17 +83,13 @@
       (cut 70) (pan ,(pick -0.15 0.15 0)) (room -20))
     (pad ,(hire 'darkpad 'dark-pads 'pipe-pad 'cello) (level ,(between -3 0)) (room -8))))
 
-; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
-(op neurofunk-cut-drums (amt src) here '(mangle ,amt ,src))
-(op neurofunk-sub-dodge () here '(dodge (their drums) (loop deep)))
-(op neurofunk-sub-track () here
-  (pick '(where (edits any (their drums)) (transpose 12) (loop deep))
-        '(where (edits any (their drums)) (again 1/8) (loop deep))))
+; The bass hears what is done to the drums' tape, and answers each kind of cut.
+(op neurofunk-sub () here '(sub-under drums (loop deep)))
 
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop neurofunk-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop neurofunk-groove))
-  (if (is kind 'assault) (neurofunk-cut-drums 0.45 'neurofunk-stomp)
+  (if (is kind 'assault) '(loop neurofunk-stomp)
   (if (is kind 'relief) '(loop neurofunk-stomp)
     '(loop neurofunk-groove))))))
 
@@ -115,15 +111,15 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(neurofunk-reese)) (pad (moving 0.5 (loop (low way)))))
   (if (is kind 'switch)
-    '(lines (bass ,(neurofunk-sub-dodge)) (keys (bend -5 ,(neurofunk-reese))) (lead ,(neurofunk-sparse-call)))
+    '(lines (bass ,(neurofunk-sub)) (keys (bend -5 ,(neurofunk-reese))) (lead ,(neurofunk-sparse-call)))
   (if (is kind 'assault)
-    '(lines (bass ,(neurofunk-sub-track)) (keys (bend -12 ,(neurofunk-reese))))
+    '(lines (bass ,(neurofunk-sub)) (keys (bend -12 ,(neurofunk-reese))))
   (if (is kind 'relief)
     '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))) (lead (far (take 4 theme))))
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (keys (loop (phase 3 16 0 (roots (low (low way)))))) (pad (loop (low way))) (lead (far theme)))
   (if (is kind 'finale)
-    '(lines (bass ,(neurofunk-sub-dodge)) (keys (bend -7 ,(neurofunk-reese))) (pad (far (loop (low way)))) (lead (loop theme)))
+    '(lines (bass ,(neurofunk-sub)) (keys (bend -7 ,(neurofunk-reese))) (pad (far (loop (low way)))) (lead (loop theme)))
     (if (is how 'alone)
       '(lines (bass (loop deep)))
       '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))))))))))))))

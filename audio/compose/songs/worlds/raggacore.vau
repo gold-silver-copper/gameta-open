@@ -94,17 +94,13 @@
     (pad ,(hire 'pipe-pad 'pad 'dark-pads 'air-pads 'cello) (level ,(between -2 1))
       (pan ,(pick 0.4 -0.4)) (room -8) (echo -10))))
 
-; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
-(op raggacore-cut-drums (amt src) here '(mangle ,amt ,src))
-(op raggacore-sub-dodge () here '(dodge (their drums) (loop deep)))
-(op raggacore-sub-track () here
-  (pick '(where (edits any (their drums)) (transpose 12) (loop deep))
-        '(where (edits any (their drums)) (stutter 4) (loop deep))))
+; The bass hears what is done to the drums' tape, and answers each kind of cut.
+(op raggacore-sub () here '(sub-under drums (loop deep)))
 
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop raggacore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop raggacore-groove))
-  (if (is kind 'assault) (raggacore-cut-drums 0.55 'raggacore-groove)
+  (if (is kind 'assault) '(loop raggacore-groove)
   (if (is kind 'relief) '(loop raggacore-stomp)
   (if (is kind 'bridge) '(loop raggacore-stomp)
     '(loop raggacore-groove)))))))
@@ -127,15 +123,15 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(raggacore-skank)) (pad (moving 0.6 (loop (low way)))))
   (if (is kind 'switch)
-    '(lines (bass ,(raggacore-sub-dodge)) (keys ,(raggacore-skank)) (lead (loop theme)))
+    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)) (lead (loop theme)))
   (if (is kind 'assault)
-    '(lines (bass ,(raggacore-sub-track)) (keys ,(raggacore-skank)))
+    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)))
   (if (is kind 'relief)
     '(lines (bass (loop (roots (low (low (low way)))))) (keys ,(raggacore-skank)) (pad (far (loop (low way)))))
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (keys (loop (phase 5 16 2 way))) (lead (far theme)) (pad (loop (pulse "..x-......x-...." way))))
   (if (is kind 'finale)
-    '(lines (bass ,(raggacore-sub-dodge)) (keys ,(raggacore-skank)) (lead (loop theme)) (pad (loop (pulse "..x-..x-..x-...." way))))
+    '(lines (bass ,(raggacore-sub)) (keys ,(raggacore-skank)) (lead (loop theme)) (pad (loop (pulse "..x-..x-..x-...." way))))
     (if (is how 'alone)
       '(lines (keys ,(raggacore-skank)))
       '(lines (keys ,(raggacore-skank)) (bass (loop deep)))))))))))))

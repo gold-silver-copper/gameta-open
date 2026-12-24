@@ -92,6 +92,7 @@
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -14)))
     (bass ,(hire 'long-808 '808-bass 'reese-bass) (level ,(between 4 6)) (room ,(between -24 -18)))
+    (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level 2) (room -26))
     (deck tape-deck (level 3) (room ,(between -18 -12)) (echo -18))
     (lead ,(hire 'square-lead 'saw-lead 'lead-guitar 'picked-lead) (level 4)
       (pan ,(pick 0.2 -0.2 0.35 -0.35)) (room -16) (echo -22))
@@ -99,17 +100,13 @@
       (pan ,(pick -0.4 0.4 -0.25 0.25)) (room -14))
     (pad ,(hire 'dark-pads 'darkpad 'cello 'violin 'viola) (level ,(between -2 1)) (room -10))))
 
-; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
-(op mashcore-cut-drums (amt src) here '(mangle ,amt ,src))
-(op mashcore-sub-dodge () here '(dodge (their drums) (loop deep)))
-(op mashcore-sub-track () here
-  (pick '(where (edits any (their drums)) (transpose 12) (loop deep))
-        '(where (edits any (their drums)) (stutter 4) (loop deep))))
+; The bass hears what is done to the drums' tape, and answers each kind of cut.
+(op mashcore-sub () here '(sub-under drums (loop deep)))
 
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop mashcore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop mashcore-groove))
-  (if (is kind 'assault) (mashcore-cut-drums 0.65 'mashcore-stomp)
+  (if (is kind 'assault) '(loop mashcore-stomp)
   (if (is kind 'relief) '(loop mashcore-stomp)
     '(loop mashcore-groove))))))
 
@@ -132,15 +129,15 @@
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(mashcore-organ)) (pad (loop (pulse "X..x..X..x..X..." way))))
   (if (is kind 'switch)
-    '(lines (bass ,(mashcore-sub-dodge)) (lead (loop theme)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
+    '(lines (bass ,(mashcore-sub)) (lead (loop theme)) (keys (pulse (struck (kick snare) (their drums)) (loop (high way)))))
   (if (is kind 'assault)
-    '(lines (bass ,(mashcore-sub-track)) (keys ,(mashcore-organ)))
+    '(lines (bass ,(mashcore-sub)) (kick (kick-under drums gallop (low (low (roots way))))) (keys (band-under drums ,(mashcore-organ))))
   (if (is kind 'relief)
     '(lines (bass (loop (roots (low (low (low way)))))) (keys ,(mashcore-organ)))
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(mashcore-organ)))
   (if (is kind 'finale)
-    '(lines (bass ,(mashcore-sub-dodge)) (lead (loop theme)) (keys ,(mashcore-organ)) (pad (loop (pulse "X.x.X.x.X.x.X.x." way))))
+    '(lines (kick (kick-under drums four (low (low (roots way))))) (bass ,(mashcore-sub)) (lead (loop theme)) (keys ,(mashcore-organ)) (pad (loop (pulse "X.x.X.x.X.x.X.x." way))))
     (if (is how 'alone)
       '(lines (keys ,(mashcore-organ)))
       '(lines (bass (loop deep)) (lead ,(mashcore-angular)))))))))))))

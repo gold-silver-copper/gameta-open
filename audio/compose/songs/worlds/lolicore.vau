@@ -68,6 +68,7 @@
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) ,(some-mics) (room ,(between -22 -14)))
     (bass ,(hire '808-bass 'picked-bass 'long-808) (level ,(between 3 5)) (room ,(between -22 -16)))
+    (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level 2) (room -26))
     (deck tape-deck (level 3) (room ,(between -14 -8)) (echo -16))
     (lead ,(hire 'glockenspiel 'music-box 'square-lead 'saw-pluck) (level 4)
       (pan 0) (room ,(between -12 -8)) (echo ,(between -18 -12)))
@@ -76,15 +77,13 @@
     (pad ,(hire 'air-pads 'violin 'viola 'pad 'pipe-pad) (level 1)
       (pan ,(pick 0.35 -0.35)) (room -8) (echo -14))))
 
-; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
-(op lolicore-cut-drums (amt src) here '(mangle ,amt ,src))
-(op lolicore-sub-dodge () here '(dodge (their drums) (loop deep)))
-(op lolicore-sub-track () here '(where (edits any (their drums)) (transpose 12) (loop deep)))
+; The bass hears what is done to the drums' tape, and answers each kind of cut.
+(op lolicore-sub () here '(sub-under drums (loop deep)))
 
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop lolicore-groove))
   (if (is kind 'close) (if (is how 'alone) 0 '(loop lolicore-groove))
-  (if (is kind 'assault) (lolicore-cut-drums 0.55 'lolicore-stomp)
+  (if (is kind 'assault) '(loop lolicore-stomp)
     '(loop lolicore-groove)))))
 
 (op lolicore-arp () here
@@ -102,19 +101,19 @@
       '(lines (lead (loop (high theme))))
       '(lines (lead (loop (high theme))) (keys ,(lolicore-arp)) (pad ,(lolicore-sparkle))))
   (if (is kind 'ride)
-    '(lines (bass (loop deep)) (lead (loop theme)) (keys ,(lolicore-arp)))
+    '(lines (bass (loop deep)) (lead (loop (developing changing 1 8 theme))) (keys ,(lolicore-arp)))
   (if (is kind 'build)
     '(lines (bass (develop build ,(cut 'build) (loop deep))) (keys ,(lolicore-arp)) (pad (moving 0.6 (loop (high way)))))
   (if (is kind 'switch)
-    '(lines (bass ,(lolicore-sub-dodge)) (lead (loop theme)) (keys ,(lolicore-arp)))
+    '(lines (bass ,(lolicore-sub)) (lead (loop theme)) (keys ,(lolicore-arp)))
   (if (is kind 'assault)
-    '(lines (bass ,(lolicore-sub-track)) (lead (loop (double-time (high theme)))))
+    '(lines (bass ,(lolicore-sub)) (kick (kick-under drums four (low (low (roots way))))) (lead (band-under drums (loop (double-time (high theme))))))
   (if (is kind 'relief)
     '(lines (lead (loop (high theme))) (keys (loop (arp 1/2 (high way)))) (pad (loop (high way))))
   (if (is kind 'bridge)
     '(lines (bass (loop deep)) (lead (loop (wander 1 theme))) (keys ,(lolicore-arp)) (pad (loop (high (arp 1/2 way)))))
   (if (is kind 'finale)
-    '(lines (bass ,(lolicore-sub-dodge)) (lead (loop theme)) (keys ,(lolicore-arp)) (pad (loop (canon 1/2 12 (high theme)))))
+    '(lines (kick (kick-under drums layer (low (low (roots way))))) (bass ,(lolicore-sub)) (lead (loop theme)) (keys ,(lolicore-arp)) (pad (loop (canon 1/2 12 (high theme)))))
     (if (is how 'alone)
       '(lines (lead (loop (high theme))))
       '(lines (lead (loop (high theme))) (keys ,(lolicore-arp)))))))))))))

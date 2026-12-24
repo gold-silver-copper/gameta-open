@@ -74,7 +74,9 @@
     '(lines (wall ,wall) (sky ,sky) (bass (loop deep)))
   (if (is kind 'build)
     '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (far (loop theme))))
-    '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop theme)))))))))))
+  (if (is kind 'finale)
+    '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop theme)))
+    '(lines (wall ,wall) (sky ,sky) (bass (loop (developing changing 1 2 deep))) (held (loop way)) (lead (loop (developing changing 1 8 theme)))))))))))))
 (op cut (kind) here
   (if (is kind 'build) '(again 1/8)
   (if (is kind 'assault) (pick 'backwards '(stutter 2) '(again 1/4))
