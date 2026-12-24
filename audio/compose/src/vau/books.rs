@@ -6,13 +6,14 @@ use std::rc::Rc;
 
 /// The draw and the books it can name come from one shelf.
 pub(super) const WORLDS: &[(&str, &str)] =
-    &[("original", include_str!("../../songs/worlds/original.vau"))];
+    &[("metal", include_str!("../../songs/worlds/metal.vau"))];
 
 /// A book by its name.
 pub fn shelf(name: &str) -> Option<String> {
     let text = match name {
         "hymn" => include_str!("../../songs/hymn.vau"),
         "craft" => include_str!("../../songs/craft.vau"),
+        "scene" => include_str!("../../songs/scene.vau"),
         "breakcore" => include_str!("../../songs/breakcore.vau"),
         "dungeon-synth" => include_str!("../../songs/dungeon-synth.vau"),
         "trap" => include_str!("../../songs/trap.vau"),

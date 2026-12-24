@@ -1,5 +1,6 @@
 ; Breakcore.
 (use "craft")
+(use "scene")
 (use "worlds")
 (use (join 'world dialect))
 (op a-name () here
@@ -21,4 +22,4 @@
       (meter ,meter)
       ,(a-world)
       ,(a-band bpm)
-      ,@(scenes meter))))
+      ,@(scenes bpm meter))))
