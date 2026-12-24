@@ -1,0 +1,222 @@
+//! Songs written as text, in s-expressions whose operators are fexprs: an
+//! operator is handed the music it is given unplayed, and the place it was
+//! called from, and decides how it is performed. `songs/words.vau` is the
+//! word book; the other files there only use it.
+//!
+//! ```text
+//! (op build (n 'm) here
+//!   (for k n (eval m (under here (heat (/ k n))))))
+//!
+//! (build 4 (break (loop amen)))   ; four performances, each hotter
+//! ```
+//!
+//! Two songs are equal where their scores are. Their texts are never
+//! compared: an operator may look at how its operand was written.
+
+mod beats;
+mod books;
+mod breathe;
+mod chance;
+pub mod eval;
+pub mod facts;
+pub mod ground;
+mod metre;
+pub mod music;
+pub mod play;
+mod prims;
+pub mod read;
+pub mod recoil;
+pub mod tape;
+pub mod tether;
+mod tunes;
+mod unfold;
+mod walk;
+pub mod weigh;
+
+/// The shelf the genres' pages find their books on.
+pub use books::shelf;
+
+use crate::pattern::score::Score;
+use eval::{Eval, Here, Names, World};
+use music::Told;
+use play::Song;
+use std::rc::Rc;
+
+/// The word book every song starts with.
+pub const WORDS: &str = include_str!("../songs/words.vau");
+
+/// What is claimed of every song here (see [`facts::judge`]).
+pub const CLAIMS: &str = include_str!("../songs/claims.vau");
+
+/// The song a text writes. `books` finds what it asks to `use`.
+pub fn song(
+    file: &str,
+    text: &str,
+    books: impl Fn(&str) -> Option<String> + 'static,
+) -> Result<Song, read::Fault> {
+    told(file, text, books, false).map(|t| t.0)
+}
+
+/// The song a text writes before anyone's hands or breath are in it, and
+/// at one pace to its end: for whoever reads it.
+fn as_written(
+    file: &str,
+    text: &str,
+    books: impl Fn(&str) -> Option<String> + 'static,
+) -> Result<Song, read::Fault> {
+    told(file, text, books, true).map(|t| t.0)
+}
+
+/// The song, and what every expression of the text did.
+fn told(
+    file: &str,
+    text: &str,
+    books: impl Fn(&str) -> Option<String> + 'static,
+    as_written: bool,
+) -> Result<(Song, Vec<Told>), read::Fault> {
+    let mut ev = Eval::new(Box::new(books));
+    ev.as_written = as_written;
+    ev.page = file.into();
+    let words = Here {
+        names: Rc::new(Names::default()),
+        world: Rc::new(World::default()),
+    };
+    ev.learn(WORDS, &words)?;
+    let here = Here {
+        names: Names::under(&words.names),
+        ..words
+    };
+    ev.text(file, text, &here)?;
+    // (An evaluator lets go of its names when it is dropped.)
+    let mut song = std::mem::take(&mut ev.song);
+    let mut told = std::mem::take(&mut song.music.told);
+    told.extend(song.music.lights());
+    Ok((song, told))
+}
+
+/// The song a text writes as the engine plays it, and what its players
+/// could not do.
+pub fn score(
+    file: &str,
+    text: &str,
+    books: impl Fn(&str) -> Option<String> + 'static,
+) -> Result<(Score, Vec<String>), String> {
+    let song = song(file, text, books).map_err(|f| f.to_string())?;
+    play::score(&song).map_err(|e| e.0)
+}
+
+/// The genres there is a book for, as a listener reads them.
+pub const GENRES: [&str; 6] = [
+    "breakcore",
+    "trap",
+    "dubstep",
+    "thall",
+    "black metal",
+    "dungeon synth",
+];
+
+/// An expression of a page that sounds: from its opening character (line
+/// and column, from 1), in bars from the song's start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lit {
+    pub line: u32,
+    pub col: u32,
+    pub from: f64,
+    pub to: f64,
+    /// The player it is given to, if one is.
+    pub who: Option<String>,
+}
+
+/// An expression stepping into another while the song plays.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    /// Bars: when what it wrote begins to sound, and until when.
+    pub from: f64,
+    pub to: f64,
+    pub who: Option<String>,
+    /// The expression on the page that is stepping.
+    pub line: u32,
+    pub col: u32,
+    pub said: String,
+    pub wrote: String,
+}
+
+/// A song of the radio: what the engine plays, its page, and what happens
+/// on the page while it plays.
+#[derive(Clone, Debug)]
+pub struct Piece {
+    pub genre: &'static str,
+    pub number: u64,
+    pub name: String,
+    pub score: Score,
+    /// The song's own text, laid out.
+    pub page: String,
+    /// In the order they start, an outer expression before its inner ones.
+    pub lit: Vec<Lit>,
+    pub steps: Vec<Step>,
+}
+
+/// The page of a genre's song by its number.
+pub fn page(genre: &str, number: u64) -> Result<String, String> {
+    let known = GENRES.iter().find(|g| **g == genre);
+    books::write(known.ok_or_else(|| format!("no genre `{genre}`"))?, number)
+}
+
+/// What kind of its genre a song is, where its page says (`(style witch)`).
+pub fn style(genre: &str, number: u64) -> Option<String> {
+    let page = page(genre, number).ok()?;
+    let trees = read::read("page", &page).ok()?;
+    let song = trees.iter().find(|t| t.head() == Some("song"))?;
+    let said = song.list()?.iter().find(|l| l.head() == Some("style"))?;
+    said.list()?.get(1)?.word().map(str::to_owned)
+}
+
+/// Song `number` of a genre: the same song every time.
+pub fn piece(genre: &str, number: u64) -> Result<Piece, String> {
+    let known = GENRES.iter().find(|g| **g == genre);
+    let genre = *known.ok_or_else(|| format!("no genre `{genre}`"))?;
+    let page = books::write(genre, number)?;
+    let (song, told) =
+        told("page", &page, books::shelf, false).map_err(|f| format!("{genre} {number}: {f}"))?;
+    let (score, _) = play::score(&song).map_err(|e| format!("{genre} {number}: {}", e.0))?;
+    let mut lit = Vec::new();
+    let mut steps = Vec::new();
+    for t in told {
+        let from = t.at.to_f64();
+        let to = from + t.len.to_f64();
+        let who = t.who.map(|w| w.to_string());
+        let (line, col) = (t.site.line, t.site.col);
+        match t.wrote {
+            None => lit.push(Lit {
+                line,
+                col,
+                from,
+                to,
+                who,
+            }),
+            Some((said, wrote)) => steps.push(Step {
+                from,
+                to,
+                who,
+                line,
+                col,
+                said: said.to_string(),
+                wrote: wrote.to_string(),
+            }),
+        }
+    }
+    lit.sort_by(|a, b| a.from.total_cmp(&b.from));
+    steps.sort_by(|a, b| a.from.total_cmp(&b.from));
+    Ok(Piece {
+        genre,
+        number,
+        name: song.name.replace('-', " "),
+        score,
+        page,
+        lit,
+        steps,
+    })
+}
+
+#[cfg(test)]
+mod tests;
