@@ -43,11 +43,14 @@ const CONTROL: &str = "
 enum Book {
     Editor,
     Control,
+    /// The editor, every song with one hand.
+    OneHand,
 }
 
 fn trial(b: Book) -> String {
     let words = match b {
         Book::Editor => ["cut-up", "kick-under", "sub-under", "band-under", "stabs"],
+        Book::OneHand => ["cut-up", "kick-under", "sub-under", "band-under", "stabs"],
         Book::Control => [
             "cut-up-at-random",
             "kick-blind",
@@ -57,6 +60,12 @@ fn trial(b: Book) -> String {
         ],
     };
     let mut text = TRIAL.to_owned();
+    if b == Book::OneHand {
+        text = text.replace(
+            "',(a-hand)",
+            "'(ways stutter stutter roll roll threes loop backwards staircase pitched smear brake gate crush cut swap barrage)",
+        );
+    }
     for (from, to) in ["DRUMS", "KICK", "SUB", "BAND", "STABS"].iter().zip(words) {
         text = text.replace(&format!("({from} "), &format!("({to} "));
     }
@@ -104,6 +113,7 @@ fn page_of(book: &str, n: u64) -> Result<String, String> {
 
 /// A song of the trial: its page, what it plays, and what was told.
 struct Trial {
+    n: u64,
     page: String,
     song: Song,
     told: Vec<Told>,
@@ -146,6 +156,7 @@ fn trial_song(b: Book, n: u64) -> Result<Trial, String> {
         });
     }
     Ok(Trial {
+        n,
         page,
         song,
         told,
@@ -400,6 +411,7 @@ fn every_kind_of_cut_keeps_its_laws_whatever_the_song() {
                 .replace("(seed 7)", &format!("(seed {seed})"));
             let (s, told) = told("page", &text, shelf, false).unwrap_or_else(|e| panic!("{e}"));
             let t = Trial {
+                n: 0,
                 page: text,
                 song: s,
                 told,
@@ -476,6 +488,7 @@ fn a_return_is_the_same_cuts_with_one_thing_more() {
     );
     let (s, told) = told("page", &text, shelf, false).unwrap();
     let t = Trial {
+        n: 0,
         page: text,
         song: s,
         told,
@@ -500,10 +513,10 @@ fn a_return_is_the_same_cuts_with_one_thing_more() {
 #[test]
 fn an_idea_is_said_twice_and_then_changed_one_more_way_each_time() {
     let text = "(use \"editor\")
-(phrase changes '(ways backwards displace raise fragment))
+(phrase changing '(ways backwards displace raise fragment))
 (phrase hook (tune (1 1) (3 1) (5 1) (4 1) (2 1) (6 1) (5 2)))
 (song t (bpm 120) (key d minor) (players (lead cello))
-  (section 12 full (lead (loop (developing changes 1 2 hook)))))";
+  (section 12 full (lead (loop (developing changing 1 2 hook)))))";
     let s = song("page", text, shelf).unwrap_or_else(|e| panic!("{e}"));
     let lead = notes(&of_part(&s, "lead"));
     let pass = |k: i64| -> Vec<(f64, f32)> {
@@ -589,6 +602,9 @@ struct Marks {
     unwinds: Count,
     downbeats: Count,
     tuned: Count,
+    examples: Vec<String>,
+    kind_count: BTreeMap<&'static str, usize>,
+    diffs: [usize; 4],
     sounds: Count,
 }
 
@@ -674,6 +690,9 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     let kinds: BTreeSet<&str> = moves.iter().map(|m| m.kind).collect();
     k.kinds.push(kinds.len());
     for m in &moves {
+        *k.kind_count.entry(m.kind).or_default() += 1;
+    }
+    for m in &moves {
         k.lawful.add(broken(m).is_none());
         if m.kind == "roll" {
             k.tuned.add(m.how.starts_with("(tuned-roll"));
@@ -728,7 +747,12 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     };
     for &(a, b) in brakes.iter().chain(holes.iter().filter(|h| h.1 - h.0 < 8)) {
         if in_hard(a, b) && kick_here(a, b) {
-            k.kick_in_stops.0 += onsets(&kick, a, b);
+            let o = onsets(&kick, a, b);
+            if o > 0 {
+                k.examples
+                    .push(format!("{} kick in stop {}..{}", t.n, a, b));
+            }
+            k.kick_in_stops.0 += o;
             k.kick_in_stops.1 += (b - a) as usize;
         }
     }
@@ -744,6 +768,16 @@ fn song_marks(t: &Trial, k: &mut Marks) {
                     .any(|n| n.0 >= s as f64 && n.0 < (s + 1) as f64)
             });
             let pitches: BTreeSet<i64> = inside.iter().map(|n| n.2 as i64).collect();
+            if !(every && pitches.len() >= 3) {
+                k.examples.push(format!(
+                    "{} barrage {}..{}: {} onsets {} pitches",
+                    t.n,
+                    a,
+                    b,
+                    inside.len(),
+                    pitches.len()
+                ));
+            }
             k.barrage.add(every && pitches.len() >= 3);
         }
     }
@@ -766,7 +800,11 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     };
     for &(a, b) in holes.iter().filter(|h| h.1 - h.0 <= 16) {
         if in_hard(a, b) && sub_here(a, b) {
-            k.sub_in_holes.0 += onsets(&sub, a, b);
+            let o = onsets(&sub, a, b);
+            if o > 0 {
+                k.examples.push(format!("{} sub in hole {}..{}", t.n, a, b));
+            }
+            k.sub_in_holes.0 += o;
             k.sub_in_holes.1 += (b - a) as usize;
         }
     }
@@ -851,27 +889,41 @@ fn song_marks(t: &Trial, k: &mut Marks) {
             None => {
                 first.insert(reel, s);
             }
-            Some(f) => {
-                let bars = ((f.to - f.from).min(s.to - s.from)) / 16;
+            Some(f) if f.to - f.from == s.to - s.from => {
+                let bars = (f.to - f.from) / 16;
                 for i in 0..bars {
                     let (x, y) = (
                         bar_heads(&drums, f.from / 16 + i),
                         bar_heads(&drums, s.from / 16 + i),
                     );
+                    // (Where the tape is not there at all, there is nothing to compare.)
+                    let empty =
+                        |v: &Vec<BTreeSet<String>>| v.iter().filter(|s| s.is_empty()).count();
+                    if empty(&x) >= 8 || empty(&y) >= 8 {
+                        continue;
+                    }
                     let differ = x.iter().zip(&y).filter(|(a, b)| a != b).count();
+                    let slot = match differ {
+                        0 => 0,
+                        1..=6 => 1,
+                        7..=12 => 2,
+                        _ => 3,
+                    };
+                    k.diffs[slot] += 1;
                     k.returns_small.add(differ <= 6);
                     k.returns_some.add((1..=6).contains(&differ));
                 }
             }
+            Some(_) => {}
         }
     }
     // Decks: the second full section on another tape than the first.
     let fulls: Vec<&Sec> = t
         .secs
         .iter()
-        .filter(|s| s.role == "full" && has_tape(s.from, s.to))
+        .filter(|s| s.role == "full" && s.round <= 2 && has_tape(s.from, s.to))
         .collect();
-    if let [a, b, ..] = fulls[..] {
+    if let [a, b] = fulls[..] {
         k.decks_turn
             .add(reel_of(&drums, a.from, a.to) != reel_of(&drums, b.from, b.to));
     }
@@ -881,7 +933,7 @@ fn song_marks(t: &Trial, k: &mut Marks) {
             .filter(|i| any.get((bar * 16 + i) as usize).is_some_and(|c| *c != '.'))
             .count()
     };
-    let mut ways: BTreeMap<(String, String), BTreeSet<Vec<&str>>> = BTreeMap::new();
+    let mut ways: BTreeMap<(String, String), (BTreeSet<Vec<&str>>, usize)> = BTreeMap::new();
     for s in t
         .secs
         .iter()
@@ -899,12 +951,14 @@ fn song_marks(t: &Trial, k: &mut Marks) {
             .filter(|m| m.bar == last)
             .map(|m| m.kind)
             .collect();
-        ways.entry((s.role.clone(), s.next.clone()))
-            .or_default()
-            .insert(fill);
+        let w = ways.entry((s.role.clone(), s.next.clone())).or_default();
+        w.0.insert(fill);
+        w.1 += 1;
     }
-    for (_, w) in ways {
-        k.handover_same.add(w.len() == 1);
+    for (_, (w, n)) in ways {
+        if n >= 2 {
+            k.handover_same.add(w.len() == 1);
+        }
     }
     // Cells: the second bar of each full section, against the one before.
     let cell_of = |s: &Sec| -> Option<Vec<Move>> {
@@ -1031,7 +1085,10 @@ fn report(b: Book, k: &Marks) -> String {
   M11 songs with a nest {}
   M12 builds tightening {}; unwinding endings {}
   M13 rolls tuned into the bass {}
-  Q downbeats kept {}; tape sounding {}",
+  Q downbeats kept {}; tape sounding {}
+  kinds {:?}
+  return diffs 0 / 1-6 / 7-12 / more {:?}
+  examples {:?}",
         k.songs,
         k.failed.len(),
         k.failed.iter().take(3).collect::<Vec<_>>(),
@@ -1063,47 +1120,32 @@ fn report(b: Book, k: &Marks) -> String {
         k.tuned.said(),
         k.downbeats.said(),
         k.sounds.said(),
+        k.kind_count,
+        k.diffs,
+        k.examples.iter().take(14).collect::<Vec<_>>(),
     )
 }
 
-/// The numbers for the notes, a third of the songs a run (they are slow).
-/// Run with `--run-ignored all`; it fails to show them.
+/// The numbers for the notes. Run with `--run-ignored all`; it fails to
+/// show them.
 #[test]
 #[ignore]
-fn report_editor_a() {
-    panic!("{}", report(Book::Editor, &measure(Book::Editor, 500..520)));
+fn report_editor() {
+    panic!("{}", report(Book::Editor, &measure(Book::Editor, 500..560)));
 }
 #[test]
 #[ignore]
-fn report_editor_b() {
-    panic!("{}", report(Book::Editor, &measure(Book::Editor, 520..540)));
-}
-#[test]
-#[ignore]
-fn report_editor_c() {
-    panic!("{}", report(Book::Editor, &measure(Book::Editor, 540..560)));
-}
-#[test]
-#[ignore]
-fn report_control_a() {
+fn report_control() {
     panic!(
         "{}",
-        report(Book::Control, &measure(Book::Control, 500..520))
+        report(Book::Control, &measure(Book::Control, 500..560))
     );
 }
 #[test]
 #[ignore]
-fn report_control_b() {
+fn report_one_hand() {
     panic!(
         "{}",
-        report(Book::Control, &measure(Book::Control, 520..540))
-    );
-}
-#[test]
-#[ignore]
-fn report_control_c() {
-    panic!(
-        "{}",
-        report(Book::Control, &measure(Book::Control, 540..560))
+        report(Book::OneHand, &measure(Book::OneHand, 500..560))
     );
 }

@@ -121,7 +121,7 @@
 (op placed (kind w0 room fill key src) here
   (let u (lot key)) (let v (lot (+ key 1))) (let end (+ w0 room))
   (if (is kind 'roll) (end-at kind end (if (= room 4) (num-of '(ways 2 3 4 4) u) (num-of '(ways 4 6 8) u))
-                        (+ 4 (floor (* 8 v))) (num-of '(ways 0.8 0.86 0.9) (lot (+ key 2))) (num-of '(ways 0 1 -1 2) (lot (+ key 3))))
+                        (+ 4 (floor (* 8 v))) (num-of '(ways 4/5 5/6 7/8) (lot (+ key 2))) (num-of '(ways 0 1 -1 2) (lot (+ key 3))))
   (if (is kind 'backwards) (end-at kind end (num-of '(ways 2 3 4) u) 0 0 0)
   (if (is kind 'smear) (end-at kind end (num-of '(ways 2 3 4) u) 0 0 0)
   (if (is kind 'cut) (end-at kind end 2 0 0 0)
@@ -171,13 +171,15 @@
   (if (< c 1) '(moves)
   (if (= q 3)
     (if (< c 2) '(moves ,(placed k1 (if ext 8 12) (if ext 8 4) 1 (+ key 30) src))
-      '(moves ,(placed k2 0 4 0 (+ key 40) src) ,(placed k1 (if ext 8 12) (if ext 8 4) 1 (+ key 30) src)))
+      '(moves ,(placed k2 4 4 0 (+ key 40) src) ,(placed k1 (if ext 8 12) (if ext 8 4) 1 (+ key 30) src)))
   (if (+ (= j 0) (= j 4))
     '(moves ,(placed k1 (if (< s 2) 8 12) (if (* ext (< s 2)) 8 4) 0 (+ key 30) src))
+  ; (The first beat of a bar is the tape's own: moves begin from the second.)
   (if (< c 2)
-    '(moves ,(placed k1 (* 4 s) (if (* ext (< s 3)) 8 4) 0 (+ key 30) src))
-    '(moves ,(placed k1 (* 4 (mod s 2)) (if ext 8 4) 0 (+ key 30) src)
-            ,(placed k2 (+ 8 (* 4 (mod s 2))) (if (* ext (= (mod s 2) 0)) 8 4) 0 (+ key 40) src)))))))
+    '(moves ,(placed k1 (* 4 (+ 1 (mod s 3))) (if (* ext (< (mod s 3) 2)) 8 4) 0 (+ key 30) src))
+    (if (< s 2)
+      '(moves ,(placed k1 4 (if ext 8 4) 0 (+ key 30) src) ,(placed k2 12 4 0 (+ key 40) src))
+      '(moves ,(placed k1 4 4 0 (+ key 30) src) ,(placed k2 8 (if ext 8 4) 0 (+ key 40) src))))))))
 ; Come round again, one thing more: a short move where a beat is free,
 ; else the first move taken further; each return one more.
 (op developed-bar (moves key r call src) here
@@ -189,9 +191,9 @@
 (op source-moves (moves) here (each k (count moves) (nth moves k)))
 ; The beat nobody uses in a bar of one move (or none), else -1.
 (op free-beat (moves key) here
-  (if (< (count moves) 1) (floor (* 4 (lot (+ key 7))))
+  (if (< (count moves) 1) (+ 1 (floor (* 3 (lot (+ key 7)))))
     (if (< 1 (count moves)) -1 (opposite (floor (/ (field (nth moves 1) 2) 4))))))
-(op opposite (b) here (if (< b 2) 3 0))
+(op opposite (b) here (if (< b 2) 3 1))
 (op further (moves d) here
   (if (< d 1) moves
     (if (< (count moves) 1) moves
@@ -201,14 +203,15 @@
   (let k (nth mv 1)) (let from (field mv 2)) (let len (field mv 3))
   (let a (field mv 4)) (let b (field mv 5)) (let c (field mv 6))
   (if (is k 'stutter) '(mv stutter ,from ,len ,(num-of '(ways 8 12 16 16 16 16 16 16) (/ (+ d (if (= a 8) 0 (if (= a 12) 1 2))) 8)) ,b ,c)
-  (if (is k 'roll) '(mv roll ,from ,len ,(+ a (* 2 d)) ,b ,(+ c (* d (if (< c 0) -1 1))))
+  (if (is k 'roll) '(mv roll ,from ,len ,(if (< 12 (+ a (* 2 d))) 12 (+ a (* 2 d))) ,b ,(+ c (* d (if (< c 0) -1 1))))
   (if (is k 'loop) '(mv loop ,from ,len ,(if (< len (* a 2)) a (* a 2)) ,(+ b d) ,c)
   (if (is k 'pitched) '(mv pitched ,from ,len ,(if (< 0 a) (if (< 12 (+ a (* 2 d))) 12 (+ a (* 2 d))) (if (< (- a (* 2 d)) -12) -12 (- a (* 2 d)))) ,b ,c)
   (if (is k 'crush) '(mv crush ,from ,len ,(if (< (- a d) 3) 3 (- a d)) ,b ,c)
   (if (is k 'gate) '(mv gate ,from ,len ,(* a 2) ,b ,c)
   (if (is k 'brake) (if (* (< 3 from) (= n 1)) '(mv brake ,(- from 2) ,(+ len 2) ,a ,b ,c) mv)
-  (if (+ (is k 'backwards) (is k 'smear)) (if (< len 4) (if (< (mod from 4) 1) mv '(mv ,k ,(- from 1) ,(+ len 1) ,a ,b ,c)) mv)
-    mv)))))))))
+  (if (+ (is k 'backwards) (+ (is k 'smear) (is k 'cut))) (if (< len 4) (if (< (mod from 4) 1) mv '(mv ,k ,(- from 1) ,(+ len 1) ,a ,b ,c)) mv)
+  (if (is k 'swap) (if (< 0 a) '(mv swap ,from ,len ,(- a 1) ,b ,c) mv)
+    mv))))))))))
 
 ; ---- The cell: two moves of the song's own ----
 ; Heard as it is twice, then each time once more turned: moved two
@@ -219,8 +222,7 @@
   (let k2 (of '(ways stutter pitched smear cut) (lot 8802)))
   (let b1 (floor (* 2 (lot 8803))))
   (let b2 (+ 2 (floor (* 2 (lot 8804)))))
-  (let o1 (* 2 (floor (* 2 (lot 8805)))))
-  (let cell '(moves (mv ,k1 ,(+ (* 4 b1) o1) 2 ,(cell-a k1 8806) 0 0) (mv ,k2 ,(* 4 b2) 2 ,(cell-a k2 8807) 0 0)))
+  (let cell '(moves (mv ,k1 ,(+ (* 4 b1) 2) 2 ,(cell-a k1 8806) 0 0) (mv ,k2 ,(* 4 b2) 2 ,(cell-a k2 8807) 0 0)))
   (turned cell (if (< r 3) 0 (+ 1 (mod (- r 3) 4))) 1))
 (op cell-a (k key) here (if (is k 'stutter) (num-of '(ways 8 12) (lot key)) (num-of '(ways 5 7 -5 -7) (lot key))))
 (op cell-op (k) here
@@ -269,22 +271,22 @@
   (let n (floor (the bars here)))
   (let whole (played m here))
   (let ways (if (cool-next (the next here))
-    '(ways (moves (mv brake 8 8 0 0 0)) (moves (mv roll 8 8 12 0.86 -1)) (moves (mv cut 8 4 0 0 0) (mv backwards 12 4 0 0 0))
+    '(ways (moves (mv brake 8 8 0 0 0)) (moves (mv roll 8 8 12 5/6 -1)) (moves (mv cut 8 4 0 0 0) (mv backwards 12 4 0 0 0))
            (moves (mv stutter 10 4 8 -1 0) (mv cut 14 2 0 0 0)) (moves (mv smear 12 4 0 0 0)))
     (if (hot-role (the role here))
-      '(ways (moves (mv roll 12 4 8 0.86 1)) (moves (mv threes 2 6 0 0 0) (mv roll 8 8 12 0.86 0))
+      '(ways (moves (mv roll 12 4 8 5/6 1)) (moves (mv threes 2 6 0 0 0) (mv roll 8 8 12 5/6 0))
              (moves (mv loop 0 8 2 0 0) (mv loop 8 4 2 1 0) (mv stutter 12 3 8 -1 0) (mv cut 15 1 0 0 0))
              (moves (mv barrage 8 8 0 0 0)) (moves (mv stutter 10 4 12 -1 0) (mv cut 14 2 0 0 0)) (moves (mv threes 10 6 0 0 0))
              (moves (mv staircase 4 8 0 0 0) (mv stutter 12 4 12 -1 0)))
-      '(ways (moves (mv roll 8 8 12 0.88 1)) (moves (mv cut 10 2 0 0 0) (mv backwards 12 4 0 0 0)) (moves (mv barrage 8 8 0 0 0))
+      '(ways (moves (mv roll 8 8 12 7/8 1)) (moves (mv cut 10 2 0 0 0) (mv backwards 12 4 0 0 0)) (moves (mv barrage 8 8 0 0 0))
              (moves (mv cut 12 4 0 0 0)) (moves (mv loop 8 4 2 0 0) (mv stutter 12 4 16 1 0))))))
   (let way (of ways (lot (+ 5000 (* 10 (role-key (the role here))) (role-key (the next here))))))
   (let d (if (< (the round here) 3) (- (the round here) 1) 2))
   ; (In a hot section the bar's first beat has a move of its own too.)
   (let key (+ 5100 (* 10 (role-key (the role here)))))
-  (let roomy (* (hot-role (the role here)) (< 7 (field (nth way 1) 2))))
+  (let roomy (* (hot-role (the role here)) (< 7 (- (field (nth way 1) 2) (* 2 d)))))
   (let moves (if roomy
-    '(moves ,@(source-moves (longer way d)) ,(placed (of hand (lot key)) 0 4 0 (+ key 1) (if (< 1 n) (- n 2) -1)))
+    '(moves ,@(source-moves (longer way d)) ,(placed (of hand (lot key)) 4 4 0 (+ key 1) (if (< 1 n) (- n 2) -1)))
     (longer way d)))
   (step '(seq ,@(each i n (if (= i n)
       (over-moves moves 1 '(skip ,(- i 1) (take ,i ,whole)) whole (bar-at here i))
@@ -400,7 +402,7 @@
     (where (struck (kick snare) tape) stab (eval print here))))
 
 ; ---- One order of changes, for anything ----
-; Drawn once, written on the page: `(phrase changes ',(an-order))`.
+; Drawn once, written on the page: `(phrase changing ',(an-order))` (`changes` is a word already).
 (op an-order () here
   (let s (pick 0 1 2 3))
   (let d (pick 1 -1))
@@ -409,7 +411,7 @@
 ; two times, then with the first k - 2 of the order's changes, each at its
 ; own scale (moved on an eighth of its length, backwards, a step of the
 ; scale higher, its first half twice); after all four, from the first again.
-; In a loop it counts for itself: `(loop (developing changes 1 8 hook))` is
+; In a loop it counts for itself: `(loop (developing changing 1 8 hook))` is
 ; one more hearing each time round.
 (op developing (order k scale 'm) here
   (become '(developing ',order ,(+ k 1) ,scale ,m))
