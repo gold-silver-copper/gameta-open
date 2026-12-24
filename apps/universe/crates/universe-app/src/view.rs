@@ -177,23 +177,30 @@ pub fn compose(app: &mut App) -> Composed {
         solid: None,
         big: 1.,
     };
-    let tint = match ui.app.screen {
-        Screen::Way => {
-            crate::way::draw(&mut ui);
-            rgb(0x6a7cff)
-        }
-        Screen::Lens => {
-            lens(&mut ui);
-            let c = ui
-                .app
-                .world
-                .as_ref()
-                .map_or(ink::COOL, |w| w.lens.level.color());
-            let b = |v: f32| (v.clamp(0., 1.) * 255.) as u32;
-            rgb(b(c[0]) << 16 | b(c[1]) << 8 | b(c[2]))
+    let level_tint = |app: &App| {
+        let c = app
+            .world
+            .as_ref()
+            .map_or(ink::COOL, |w| w.lens.level.color());
+        let b = |v: f32| (v.clamp(0., 1.) * 255.) as u32;
+        rgb(b(c[0]) << 16 | b(c[1]) << 8 | b(c[2]))
+    };
+    let tint = if matches!(ui.app.mode, crate::film::Mode::Movie(_)) {
+        crate::cinema::draw(&mut ui);
+        crate::picker::draw(&mut ui);
+        level_tint(ui.app)
+    } else {
+        match ui.app.screen {
+            Screen::Way => {
+                crate::way::draw(&mut ui);
+                rgb(0x6a7cff)
+            }
+            Screen::Lens => {
+                lens(&mut ui);
+                level_tint(ui.app)
+            }
         }
     };
-    film_strip(&mut ui);
     // With UNIVERSE_HITS: every place to press, once each time they change (for scripts).
     if ui.app.log_hits {
         // Each set begins with `hits`, so a script's driver knows which places are now.
@@ -224,176 +231,6 @@ pub fn compose(app: &mut App) -> Composed {
     }
 }
 
-/// The film's timeline at the foot of the screen: the lenses around the playing one running
-/// in small, the playing one framed, what is being taken away named, and how far the film
-/// has come through the levels.
-fn film_strip(ui: &mut Ui) {
-    let [w, h] = ui.app.size;
-    let Some(t) = ui.app.tour.take() else { return };
-    let top = h - crate::STRIP;
-    ui.under
-        .rect([0., top], [w, h], 0., [0.03, 0.045, 0.085], 0.96, 0.);
-    ui.under.line([0., top], [w, top], 0.6, LINE, 1., 0.);
-    let n = t.order.len().max(1);
-    let playing = t
-        .order
-        .get(t.at)
-        .and_then(|(i, _)| ui.app.lenses.get(*i).copied());
-    let mut x = 20.;
-    x += ui.bold("the film", x, top + 6., 13., ink::INK, Align::Left) + 12.;
-    x += ui.text(
-        &format!("{} of {n}", (t.at + 1).min(n)),
-        x,
-        top + 6.,
-        13.,
-        ink::MUTED,
-        Align::Left,
-    ) + 16.;
-    if let Some(l) = playing {
-        x += ui.text(
-            l.level.name(),
-            x,
-            top + 6.,
-            13.,
-            l.level.color(),
-            Align::Left,
-        ) + 10.;
-        x += ui.bold(
-            short_title(l.title),
-            x,
-            top + 6.,
-            13.,
-            ink::INK,
-            Align::Left,
-        ) + 18.;
-    }
-    if let (crate::Phase::Away, Some(l)) = (t.phase, playing)
-        && let Some(name) = l.switches.first()
-    {
-        ui.over.ring([x + 5., top + 16.], 4.5, 1.4, BAD, 0.9, 0.4);
-        ui.text(
-            &format!("taken away: {name}"),
-            x + 16.,
-            top + 6.,
-            13.,
-            BAD,
-            Align::Left,
-        );
-    } else if let (crate::Phase::Back, Some(l)) = (t.phase, playing)
-        && let Some(name) = l.switches.first()
-    {
-        ui.over.disc([x + 5., top + 16.], 4.5, GOOD, 0.9, 0.6);
-        ui.text(
-            &format!("put back: {name}"),
-            x + 16.,
-            top + 6.,
-            13.,
-            GOOD,
-            Align::Left,
-        );
-    }
-    ui.text(
-        "any key or click takes the controls",
-        w - 20.,
-        top + 6.,
-        12.,
-        ink::DIM,
-        Align::Right,
-    );
-    // The lenses around the playing one.
-    let cell = 124.;
-    let fit = ((w - 32.) / cell).floor().max(1.) as usize;
-    let first = t.at.saturating_sub(2).min(n.saturating_sub(fit));
-    for (slot, k) in (first..(first + fit).min(n)).enumerate() {
-        let Some((index, linked)) = t.order.get(k).copied() else {
-            continue;
-        };
-        let Some(l) = ui.app.lenses.get(index).copied() else {
-            continue;
-        };
-        let here = k == t.at;
-        let r = Rect::new(18. + slot as f32 * cell, top + 28., 96., 56.);
-        if here {
-            ui.under.rect(
-                [r.x - 3., r.y - 3.],
-                [r.right() + 3., r.bottom() + 3.],
-                6.,
-                l.level.color(),
-                0.9,
-                0.9,
-            );
-        }
-        fill(&mut ui.under, r, 4., [0.02, 0.03, 0.06], 1., 0.);
-        if let Some((_, m)) = t.thumbs.iter().find(|(i, _)| *i == index) {
-            let mut st = Stage::default();
-            m.draw(&mut st);
-            st.tags.clear();
-            for sp in &mut st.sprites {
-                sp.glow *= 0.5;
-                if k < t.at {
-                    sp.alpha *= 0.55;
-                }
-            }
-            ui.stages.push((st, r, r));
-        }
-        // Built from the one before it: joined to it.
-        if linked && slot > 0 {
-            let y = r.y + r.h / 2.;
-            ui.under.line(
-                [r.x - (cell - 96.) + 2., y],
-                [r.x - 2., y],
-                1.2,
-                l.level.color(),
-                0.8,
-                0.5,
-            );
-        }
-        let name = ui.fit(short_title(l.title), 11., cell - 8.);
-        let col = if here { ink::INK } else { ink::MUTED };
-        ui.text(&name, r.x, r.bottom() + 1., 11., col, Align::Left);
-        ui.hit(Rect::new(r.x, r.y, r.w, r.h + 16.), Action::Open(index));
-    }
-    // How far through the levels: one bar a level, as long as its share of the lenses.
-    let (x0, x1) = (18., w - 18.);
-    let mut from = 0usize;
-    for level in Level::ALL {
-        let count = t
-            .order
-            .iter()
-            .filter(|(i, _)| ui.app.lenses.get(*i).is_some_and(|l| l.level == level))
-            .count();
-        if count == 0 {
-            continue;
-        }
-        let a = x0 + (x1 - x0) * from as f32 / n as f32;
-        let b = x0 + (x1 - x0) * (from + count) as f32 / n as f32;
-        ui.under.line(
-            [a + 2., h - 7.],
-            [b - 2., h - 7.],
-            1.6,
-            level.color(),
-            0.35,
-            0.,
-        );
-        let done = t.at.saturating_sub(from).min(count);
-        if done > 0 {
-            let c = a + (b - a) * done as f32 / count as f32;
-            ui.under.line(
-                [a + 2., h - 7.],
-                [c.max(a + 2.), h - 7.],
-                1.6,
-                level.color(),
-                1.,
-                0.6,
-            );
-        }
-        from += count;
-    }
-    let head = x0 + (x1 - x0) * (t.at as f32 + 0.5) / n as f32;
-    ui.over.disc([head, h - 7.], 4., ink::INK, 1., 0.8);
-    ui.app.tour = Some(t);
-}
-
 /// A lens's title before its colon: the short name the map shows.
 pub fn short_title(t: &str) -> &str {
     t.split(':').next().unwrap_or(t).trim()
@@ -421,11 +258,72 @@ fn lens(ui: &mut Ui) {
     }
     ui.button(Rect::new(x, 14., 80., 34.), "Find", Action::Find, false);
     let mut x = x + 96.;
+    // Right-side top-bar buttons: Present, Watch from here, and optional Resume film.
+    let label = if ui.app.present {
+        "Present ✓"
+    } else {
+        "Present"
+    };
+    let pw = ui.width(label, 15.) + 30.;
+    let mut rx = w - pw - 16.;
+    ui.button(
+        Rect::new(rx, 14., pw, 34.),
+        label,
+        Action::Present,
+        ui.app.present,
+    );
+    let watch_label = "Watch from here (T)";
+    let ww = ui.width(watch_label, 13.) + 22.;
+    rx -= ww + 8.;
+    ui.button_sized(
+        Rect::new(rx, 14., ww, 34.),
+        watch_label,
+        Action::Film(crate::film::FilmAction::WatchFromHere),
+        false,
+        13.,
+    );
+    if ui.app.bookmark.is_some() {
+        let resume_label = "▶ Resume film";
+        let rw = ui.width(resume_label, 13.) + 22.;
+        rx -= rw + 8.;
+        ui.button_sized(
+            Rect::new(rx, 14., rw, 34.),
+            resume_label,
+            Action::Film(crate::film::FilmAction::ResumeFilm),
+            true,
+            13.,
+        );
+    }
+    let right_limit = rx - 12.;
+    let trail_room = (right_limit - x).max(60.);
+    let natural: f32 = trail
+        .iter()
+        .enumerate()
+        .map(|(d, k)| {
+            let l = universe::lens(k).unwrap_or(world.lens);
+            let tw = ui.width(short_title(l.title), 15.);
+            tw + 22. + if d + 1 < trail.len() { 18. } else { 0. }
+        })
+        .sum();
+    let crumb_size = if natural > trail_room && natural > 0. {
+        (15. * trail_room / natural).clamp(11.5, 15.)
+    } else {
+        15.
+    };
+    let crumb_y = 20. + (15. - crumb_size) * 0.5;
     for (d, k) in trail.iter().enumerate() {
         let l = universe::lens(k).unwrap_or(world.lens);
         let last = d + 1 == trail.len();
-        let t = short_title(l.title);
-        let tw = ui.width(t, 15.);
+        let rem_items = (trail.len() - d) as f32;
+        let sep_w = if last { 0. } else { 18. };
+        let avail = ((right_limit - x) / rem_items - 22. - sep_w).max(28.);
+        let raw = short_title(l.title);
+        let t = if ui.width(raw, crumb_size) <= right_limit - x - 22. - sep_w {
+            raw.to_owned()
+        } else {
+            ui.fit(raw, crumb_size, avail)
+        };
+        let tw = ui.width(&t, crumb_size);
         let r = Rect::new(x - 6., 16., tw + 12., 30.);
         if !last {
             if ui.hovered(Action::Depth(d)) {
@@ -435,26 +333,13 @@ fn lens(ui: &mut Ui) {
         }
         ui.under.disc([x + 2., 31.], 4., l.level.color(), 1., 0.6);
         let col = if last { ink::INK } else { ink::MUTED };
-        ui.text(t, x + 12., 20., 15., col, Align::Left);
+        ui.text(&t, x + 12., crumb_y, crumb_size, col, Align::Left);
         x += tw + 22.;
-        if !last {
-            ui.text("▸", x, 20., 15., ink::DIM, Align::Left);
+        if !last && x + 14. < right_limit {
+            ui.text("▸", x, crumb_y, crumb_size, ink::DIM, Align::Left);
             x += 18.;
         }
     }
-    // The projector's view, one key (F5) or its button: the model and the law large.
-    let label = if ui.app.present {
-        "Present ✓"
-    } else {
-        "Present"
-    };
-    let pw = ui.width(label, 15.) + 30.;
-    ui.button(
-        Rect::new(w - pw - 16., 14., pw, 34.),
-        label,
-        Action::Present,
-        ui.app.present,
-    );
     if ui.app.present && ui.app.page.is_none() && world.build.is_none() {
         present(ui, &world, shown_lens);
         ui.app.world = Some(world);
@@ -514,15 +399,11 @@ fn lens(ui: &mut Ui) {
         0.025,
         0.,
     );
-    // While the film's title is over the picture, the picture's own labels wait, so nothing
-    // is written over anything. (Browsing, the title stands in the right column only.)
-    let titled = ui.app.tour.is_some();
-    picture(ui, &world, stage_r, frame, &anchors, !titled);
+    picture(ui, &world, stage_r, frame, &anchors, true);
     // The pointer turns a picture in three dimensions anywhere in its frame, and grabs a flat
     // one in its own stage.
     ui.app.stage_rect = if ui.solid.is_some() { frame } else { stage_r };
     ui.app.frame_rect = frame;
-    title_over(ui, shown_lens, frame);
     let by = frame.bottom() + 12.;
     let used = controls(ui, &world, sx, by, frame.right(), !show_left);
     // Under them: the statements, and beside them what the shown model measured against its
@@ -738,54 +619,6 @@ pub fn param_symbol(world: &World, l: &universe::Lens, i: usize) -> &'static str
     }
 }
 
-/// The lens's title over the bottom of its picture while the film plays: the chapter and the
-/// lens's name.
-fn title_over(ui: &mut Ui, shown_lens: &universe::Lens, frame: Rect) {
-    let Some(tour) = ui.app.tour.as_ref() else {
-        return;
-    };
-    let fade = if matches!(tour.phase, crate::Phase::Run) {
-        1.
-    } else {
-        0.7
-    };
-    let ch = Level::ALL
-        .iter()
-        .position(|v| *v == shown_lens.level)
-        .unwrap_or(0);
-    let numeral = ["I", "II", "III", "IV", "V", "VI"]
-        .get(ch)
-        .copied()
-        .unwrap_or("");
-    let y = frame.bottom() - 86.;
-    let bg = [0.01, 0.015, 0.03];
-    ui.over.rect(
-        [frame.x, y - 10.],
-        [frame.right(), frame.bottom()],
-        10.,
-        bg,
-        0.8 * fade,
-        0.,
-    );
-    ui.bold(
-        &format!("{numeral} · {}", shown_lens.level.name()),
-        frame.x + 24.,
-        y,
-        14.,
-        ink::mix(bg, shown_lens.level.color(), fade),
-        Align::Left,
-    );
-    let title = ui.fit(shown_lens.title, 30., frame.w - 48.);
-    ui.bold(
-        &title,
-        frame.x + 24.,
-        y + 24.,
-        30.,
-        ink::mix(bg, ink::INK, fade),
-        Align::Left,
-    );
-}
-
 /// Under the picture, from `x` at `y` to `right`: run, push, the ingredients that can be
 /// taken away, and the way to take the lens apart and put it back together.
 fn controls(ui: &mut Ui, world: &World, x: f32, by: f32, right: f32, build_here: bool) -> f32 {
@@ -930,7 +763,7 @@ fn controls(ui: &mut Ui, world: &World, x: f32, by: f32, right: f32, build_here:
 /// The law's card at the top of `r`: the pinned equation, under it each of its symbols with
 /// its name and unit (a slider's own, a formula's, or the name the source gives it), the
 /// source's glossary line and the credit. Returns where the card ends.
-fn law_card(ui: &mut Ui, world: &World, shown_lens: &universe::Lens, r: Rect) -> f32 {
+pub(crate) fn law_card(ui: &mut Ui, world: &World, shown_lens: &universe::Lens, r: Rect) -> f32 {
     let (rx, right_w, mut y) = (r.x, r.w, r.y);
     let k = ui.big;
     let Some(key) = shown_lens.formula else {
@@ -1128,7 +961,7 @@ pub(crate) fn fill(stage: &mut Stage, r: Rect, radius: f32, c: Rgb, alpha: f32, 
 /// at work: the coarser picture grows about that place while the part's own picture opens
 /// out of it (or, zooming out, closes back into it). At rest, each part's place is ringed
 /// and tied by a thread to its running window on the ladder.
-fn picture(
+pub(crate) fn picture(
     ui: &mut Ui,
     world: &World,
     stage_r: Rect,
@@ -1163,10 +996,16 @@ fn picture(
         }
         let labels = std::mem::take(&mut stage.tags);
         ui.stages.push((stage, r, frame));
+        // Suppress algebra board text when a cinema modal/overlay covers the stage so
+        // background labels cannot render on top of the modal's scrim.
+        let modal_cover = ui
+            .app
+            .movie()
+            .is_some_and(|m| m.picker.open || m.help || m.is_ended());
         // The board's marks where they fall; one that would lie over another is left out (a
         // scale's numbers crowd when the board is small).
         let mut put: Vec<Rect> = Vec::new();
-        for t in texts {
+        for t in texts.into_iter().filter(|_| !modal_cover) {
             let at = on(r, t.at);
             if !frame.contains((at[0], at[1])) {
                 continue;
@@ -1296,6 +1135,9 @@ fn picture(
         ] {
             ui.over.line(p, q, 1.2, c, a, 0.8);
         }
+    }
+    if ui.app.is_movie() {
+        return;
     }
     ui.hit(frame, Action::Stage);
     // Each formula's card, to pick by the pointer; a part's card with its switch.

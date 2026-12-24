@@ -1,0 +1,102 @@
+# No launch options: the Grand Tour is already playing.
+frames 2
+wait mode=movie
+wait playing=1
+wait tour=1
+wait reel=tour
+wait lens=counting
+wait cue=1.1
+wait beat=run
+shot m01-launch.png
+key tap Space
+wait paused=1
+wait playing=0
+wait running=0
+wait still=1
+wait mode=movie
+shot m02-paused.png
+key tap Space
+wait playing=1
+wait running=1
+
+# The displayed film number can change before the world commits. Wait for both.
+key tap ArrowRight
+wait film=2 20
+wait lens=addition 30
+wait seeking=0
+key tap ArrowRight
+wait film=3 20
+wait lens=coin 30
+wait seeking=0
+frames 30
+shot m03-3d-coin.png
+# Still within the first 1.5 seconds: go back, not restart.
+key tap ArrowLeft
+wait lens=addition 30
+wait film=2
+key tap PageDown
+wait lens=coin 30
+wait film=3
+key tap PageUp
+wait lens=counting 30
+wait film=1
+
+wait hold=0
+key tap KeyL
+wait hold=1
+key tap KeyL
+wait hold=0
+wait muted=0
+key tap KeyM
+wait muted=1
+key tap KeyM
+wait muted=0
+
+# Picker input is modal: even the E and T in the search must stay in the query.
+key tap KeyC
+wait picker=1
+wait paused=1
+type nernst
+frames 2
+wait picker=1
+shot m04-picker.png
+key tap Enter
+wait picker=0
+wait lens=nernst 30
+wait playing=1
+wait chrome=1
+key tap Escape
+wait chrome=0 10
+wait mode=movie
+
+# Nernst has one switch, no algebra board. Step faster than natural playback.
+wait beat=run
+wait switches=1
+key tap Period
+wait beat=away 30
+wait switches=0 10
+key down ShiftLeft
+key tap ArrowRight
+frames 1
+key up ShiftLeft
+wait beat=back 30
+wait switches=1 10
+wait lens=nernst
+
+# Take the live lens, turn off the field, then watch it again in canonical state.
+key tap KeyE
+wait mode=explore
+wait tour=0
+wait film=0
+wait lens=nernst
+key tap Digit1
+wait switches=0 10
+shot m05-explore.png
+key tap KeyT
+wait mode=movie
+wait tour=1
+wait playing=1
+wait lens=nernst
+wait beat=run 30
+wait switches=1 30
+shot m06-return.png

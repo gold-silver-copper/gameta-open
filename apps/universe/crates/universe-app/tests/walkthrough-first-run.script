@@ -1,5 +1,6 @@
-# The first time: nothing kept. The way in, the search focused; the film does not play.
+# First Explore launch with nothing kept: the way in, the search focused, no film.
 frames 2
+wait mode=explore
 wait screen=way
 wait tour=0
 frames 30

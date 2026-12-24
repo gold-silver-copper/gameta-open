@@ -8,9 +8,12 @@ mod atlas_text;
 mod solid;
 mod backdrop;
 mod cam;
+mod cinema;
 mod doors;
+mod film;
 #[cfg(test)]
 mod gpu_form;
+mod picker;
 mod say;
 mod sound;
 mod sprites;
@@ -67,6 +70,8 @@ pub enum Action {
     Forward,
     /// The projector's view, on or off.
     Present,
+    /// The movie's controls and its picker, and the ways between it and Explore.
+    Film(film::FilmAction),
 }
 
 impl Action {
@@ -94,15 +99,14 @@ impl Action {
             Action::Back => "back".into(),
             Action::Forward => "forward".into(),
             Action::Present => "present".into(),
+            Action::Film(f) => f.name(&app.lenses),
         }
     }
 }
 
 /// A shelf as scripts name it: its name, dashes for its spaces.
-fn shelf_key(t: usize) -> String {
-    universe::shelves()
-        .get(t)
-        .map_or(String::new(), |s| s.1.replace(' ', "-"))
+pub(crate) fn shelf_key(t: usize) -> String {
+    film::shelf_slug(t)
 }
 
 /// A quantity's concept as scripts name it, by its key in the pack (`Q11466`, or the source's
@@ -121,6 +125,8 @@ fn quantity_key(pack: &Pack, c: u32) -> String {
 #[derive(Debug, PartialEq)]
 pub enum Effect {
     Cue(sound::Cue),
+    /// A seek's sound, kept quiet when seeks come fast (`Sound::cue_seek`).
+    SeekCue(sound::Cue),
     /// The place shown, kept for the next start: the text of `last.txt`.
     KeepPlace(String),
     /// The lenses put back together, kept: the text of the save file.
@@ -331,6 +337,13 @@ impl World {
                     universe::Change::Switch { index, on },
                 )
             }
+        }
+    }
+    /// The ingredient `index` of the part at `path` there (`want_on`) or taken away: as it is
+    /// already, nothing changes (the movie seats a beat as often as it likes).
+    pub fn set_switch(&mut self, path: &[usize], index: usize, want_on: bool) {
+        if self.has(path, index) != want_on {
+            self.toggle(path, index);
         }
     }
     /// The law's rows of the lens itself: how many there are, how many hold now and how many
@@ -548,11 +561,41 @@ pub struct App {
     /// and every label left out, said for scripts.
     log_hits: bool,
     log_labels: bool,
-    sound: sound::Sound,
+    pub(crate) sound: sound::Sound,
     /// The session's runs, counted.
     runs: u64,
-    /// The tour that plays by itself: which chain, which beat, and the time to the next.
-    pub tour: Option<Tour>,
+    /// Watching the movie, or using the workbench.
+    pub mode: film::Mode,
+    /// Where the movie was left for Explore (and kept in `last.txt`).
+    pub bookmark: Option<film::MovieBookmark>,
+    /// The modifiers held, as the window last said (for what `event` does at once).
+    mods: window::winit::keyboard::ModifiersState,
+    /// Where the window last said the pointer is, physical pixels.
+    event_cursor: Option<[f32; 2]>,
+    /// A fullscreen toggle done already in `event` for the key F or a press on its button:
+    /// the frame's input passes over that key or press once.
+    fs_key_done: u8,
+    fs_click_done: bool,
+    /// A key that opens the picker (C, O, Tab, /) seen by `event` since the frame's input was
+    /// last read: an F after it goes to the picker's search, not to fullscreen.
+    picker_key_seen: bool,
+    /// Whether the window had the focus at the last frame (losing it lets go of the pointer
+    /// with no release: a scrub is cancelled).
+    was_focused: bool,
+    /// A fullscreen toggle asked with no window event to do it in (a script, a launch flag):
+    /// done at the frame's end.
+    fs_wanted: bool,
+    /// Seconds since a seek last made a new world: taps closer than that wait to be one.
+    since_seek: f32,
+    /// Where a press on the movie's stage started: let go near it, a click (play or pause);
+    /// moved, a drag (turning a picture in three dimensions).
+    stage_press: Option<[f32; 2]>,
+    /// The Explore place as last kept or read (its lines and its guesses): the movie keeps
+    /// its own lines beside it without touching it.
+    explore_text: Option<String>,
+    /// Steps the last cold seek to a beat without its ingredient ran before the law broke.
+    #[cfg(test)]
+    pub warmed: usize,
     /// The lenses the student has put back together, by key; kept in `save`.
     pub assembled: std::collections::BTreeSet<String>,
     save: Option<std::path::PathBuf>,
@@ -707,84 +750,6 @@ fn whole<'a>(text: &'a str, needs: &str) -> Option<&'a str> {
     }
 }
 
-/// The film (T plays it): every lens in turn from mathematics up, each coming out of a lens
-/// it is built from where it is, with an ingredient taken away and put back on the way.
-pub struct Tour {
-    /// The lenses in the film's order; true when a lens is built from the one before it.
-    pub order: Vec<(usize, bool)>,
-    /// Which of them is playing.
-    pub at: usize,
-    pub phase: Phase,
-    /// Seconds to the next beat.
-    pub wait: f32,
-    /// The lenses around the playing one, running in small on the timeline.
-    pub thumbs: Vec<(usize, Box<dyn Model>)>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
-    /// The lens running whole.
-    Run,
-    /// On a lens made of formulas, its formulas one by one, each card lit with its part:
-    /// the card at this place in the board's order.
-    Formula(usize),
-    /// An ingredient taken away: the law fails.
-    Away,
-    /// The ingredient back: the law holds again.
-    Back,
-}
-
-/// Seconds of each beat of the film.
-const RUNNING: f32 = 5.5;
-const AWAY: f32 = 4.5;
-const BACK: f32 = 3.;
-const FORMULA: f32 = 1.8;
-/// The height of the film's timeline at the foot of the screen.
-pub const STRIP: f32 = 112.;
-
-/// The film's order: level by level outward; within a level a lens is followed by one
-/// built from it where there is one, and none comes before what it is built from.
-pub fn film_order(lenses: &[&'static Lens]) -> Vec<(usize, bool)> {
-    let n = lenses.len();
-    let index = |k: &str| lenses.iter().position(|l| l.key == k);
-    let mut seen = vec![false; n];
-    let mut out: Vec<(usize, bool)> = Vec::with_capacity(n);
-    let ready = |l: &Lens, seen: &[bool]| {
-        l.built_from
-            .iter()
-            .all(|k| index(k).is_some_and(|j| seen.get(j).copied().unwrap_or(false)))
-    };
-    let unseen = |i: usize, seen: &[bool]| !seen.get(i).copied().unwrap_or(true);
-    for level in universe::Level::ALL {
-        loop {
-            let start = lenses
-                .iter()
-                .enumerate()
-                .position(|(i, l)| l.level == level && unseen(i, &seen) && ready(l, &seen));
-            let Some(mut cur) = start else { break };
-            if let Some(s) = seen.get_mut(cur) {
-                *s = true;
-            }
-            out.push((cur, false));
-            while let Some(next) = lenses.iter().enumerate().position(|(i, l)| {
-                l.level == level
-                    && unseen(i, &seen)
-                    && lenses
-                        .get(cur)
-                        .is_some_and(|c| l.built_from.contains(&c.key))
-                    && ready(l, &seen)
-            }) {
-                if let Some(s) = seen.get_mut(next) {
-                    *s = true;
-                }
-                out.push((next, true));
-                cur = next;
-            }
-        }
-    }
-    out
-}
-
 impl App {
     fn new() -> Result<Self, String> {
         let pack = Pack::from_bytes(include_bytes!("../../../content/atlas.pack"))
@@ -838,7 +803,20 @@ impl App {
             log_labels: false,
             sound: sound::Sound::silent(),
             runs: 0,
-            tour: None,
+            mode: film::Mode::Explore,
+            bookmark: None,
+            mods: Default::default(),
+            event_cursor: None,
+            fs_key_done: 0,
+            fs_click_done: false,
+            picker_key_seen: false,
+            was_focused: false,
+            fs_wanted: false,
+            since_seek: f32::MAX,
+            stage_press: None,
+            explore_text: None,
+            #[cfg(test)]
+            warmed: 0,
             assembled: std::collections::BTreeSet::new(),
             save: None,
             view3d: true,
@@ -889,16 +867,27 @@ impl App {
     /// Keep the place shown beside what is put back together, at most once a second, so the
     /// next start opens on it. Whether it waits for the second to pass.
     fn keep_place(&mut self) -> bool {
-        let (Some(p), Some(_)) = (self.place(), self.save.as_ref()) else {
+        if self.save.is_none() {
             return false;
-        };
-        // The place with its guesses, then every other lens's (so a statement once guessed
-        // stays shown).
-        let mut text = p.to_text(&self.lenses, &self.pack);
-        let here = self.world.as_ref().map(|w| w.lens.key);
-        for (q, choice) in self.guesses.iter().filter(|(q, _)| Some(q.0) != here) {
-            text.push_str(&say::guess_line(q, *choice));
         }
+        // In Explore: the place with its guesses, then every other lens's (so a statement once
+        // guessed stays shown). In the movie: Explore's as it was last kept or read, untouched.
+        let mut text = if self.is_movie() {
+            self.explore_text.clone().unwrap_or_default()
+        } else {
+            let Some(p) = self.place() else {
+                return false;
+            };
+            let mut text = p.to_text(&self.lenses, &self.pack);
+            let here = self.world.as_ref().map(|w| w.lens.key);
+            for (q, choice) in self.guesses.iter().filter(|(q, _)| Some(q.0) != here) {
+                text.push_str(&say::guess_line(q, *choice));
+            }
+            self.explore_text = Some(text.clone());
+            text
+        };
+        // Beside it, the movie's own lines: where it is or was left, and the sound.
+        text.push_str(&self.film_lines());
         let text = marked(&text);
         // Written already, or tried within the second: not again yet.
         if self.kept.as_ref() == Some(&text) {
@@ -950,6 +939,10 @@ impl App {
                 ""
             }
         };
+        // The movie's lines (its bookmark, the sound) read out; the rest is Explore's.
+        let text = self.read_film_lines(text);
+        let text = text.as_str();
+        self.explore_text = (!text.is_empty()).then(|| text.to_owned());
         self.guesses.extend(
             text.lines()
                 .filter_map(|l| say::read_guess(l, &self.lenses)),
@@ -973,6 +966,7 @@ impl App {
         for e in std::mem::take(&mut self.effects) {
             match e {
                 Effect::Cue(c) => self.sound.cue(c),
+                Effect::SeekCue(c) => self.sound.cue_seek(c),
                 Effect::Log(line) => eprint!("{line}"),
                 Effect::KeepPlace(text) => {
                     let file = self.save.as_ref().map(|p| p.with_file_name("last.txt"));
@@ -1043,10 +1037,10 @@ impl App {
     /// While the film plays, its camera: a slow turn round the scene and a slow push in, from
     /// when the lens shown opened (turn in radians, a factor on the distance).
     fn film_camera(&self) -> [f32; 2] {
-        if self.tour.is_none() {
+        let Some(m) = self.movie() else {
             return [0., 1.];
-        }
-        let t = (self.clock - self.opened_at).max(0.);
+        };
+        let t = m.cam_time.max(0.);
         [t * 0.12, 1. - 0.12 * (1. - (-t / 6.).exp())]
     }
 
@@ -1115,7 +1109,7 @@ impl App {
             Action::Topic(_) | Action::Card(_) => Some(sound::Cue::Hover),
             Action::Guess(..) | Action::Close | Action::Present => Some(sound::Cue::Press),
             Action::Quantity(_) | Action::Form | Action::Forward => Some(sound::Cue::In),
-            Action::Slider(_) | Action::Stage | Action::Find => None,
+            Action::Slider(_) | Action::Stage | Action::Find | Action::Film(_) => None,
         };
         if let Some(c) = cue {
             self.effects.push(Effect::Cue(c));
@@ -1252,6 +1246,7 @@ impl App {
             Action::Back => self.step_history(true),
             Action::Forward => self.step_history(false),
             Action::Present => self.present = !self.present,
+            Action::Film(f) => self.film_act(f),
         }
     }
 
@@ -1695,6 +1690,20 @@ impl App {
     /// A pointer held on a slider or on the stage moves what it holds.
     fn hold(&mut self, at: [f32; 2]) {
         match self.drag {
+            Some(Action::Film(film::FilmAction::Scrub)) => self.scrub_to(at),
+            Some(Action::Film(film::FilmAction::StageClick)) => {
+                // A press moved past a click's reach turns a picture in three dimensions.
+                let moved = self
+                    .stage_press
+                    .is_some_and(|p| (p[0] - at[0]).abs() + (p[1] - at[1]).abs() > CLICK_REACH);
+                if moved && self.solid_shown {
+                    if let Some(from) = self.turning {
+                        let k = 3. / self.stage_rect.w.max(1.);
+                        self.turn(-(at[0] - from[0]) * k, (at[1] - from[1]) * k);
+                    }
+                    self.turning = Some(at);
+                }
+            }
             Some(Action::Slider(i)) => {
                 let Some(r) = self
                     .hits
@@ -1845,6 +1854,12 @@ impl App {
 
     fn input(&mut self, input: &Input) {
         use window::winit::keyboard::{Key as K2, NamedKey as K};
+        self.picker_key_seen = false;
+        // The focus lost: the pointer was let go of with no release the app saw.
+        if self.was_focused && !input.focused {
+            self.cancel_pointer();
+        }
+        self.was_focused = input.focused;
         let k = self.scale.max(0.1);
         let cursor = input.cursor.map(|[x, y]| [x / k, y / k]);
         if cursor != self.cursor {
@@ -1857,26 +1872,22 @@ impl App {
                 self.hover = h;
                 self.dirty = true;
             }
+            if let Some(m) = self.movie_mut() {
+                m.wake_chrome();
+            }
             if let Some(c) = cursor {
                 self.hold(c);
             }
         }
-        let mut stopped = false;
-        if !input.clicks.is_empty()
-            || input
-                .strokes
-                .iter()
-                .any(|s| s.stroke == window::Stroke::Down)
-        {
-            // Any press takes the world back from the film, the camera where the film left it.
-            let [yaw, near] = self.film_camera();
-            if self.tour.take().is_some() {
-                self.orbit[0] += yaw;
-                self.orbit[2] *= near;
-                self.dirty = true;
-                stopped = true;
-            }
+        // The movie has its own keys and presses; nothing of Explore's reaches it.
+        if self.is_movie() {
+            self.movie_input(input);
+            self.fs_key_done = 0;
+            self.fs_click_done = false;
+            return;
         }
+        self.fs_key_done = 0;
+        self.fs_click_done = false;
         for click in &input.clicks {
             if click.button != MouseButton::Left {
                 continue;
@@ -1942,9 +1953,9 @@ impl App {
                 continue;
             }
             self.dirty = true;
-            // The key that stopped the film only takes the controls.
-            if stopped {
-                continue;
+            // A key that started the movie leaves the rest of the frame's keys to it.
+            if self.is_movie() {
+                break;
             }
             // Back and Forward (Alt with an arrow, or the keyboard's own keys), on a lens and
             // on the way in alike.
@@ -1993,7 +2004,10 @@ impl App {
                 K2::Character(c) if matches!(c.as_str(), "m" | "M") => {
                     self.sound.muted = !self.sound.muted;
                 }
-                K2::Character(c) if matches!(c.as_str(), "t" | "T") => self.start_tour(),
+                // The movie from the lens shown.
+                K2::Character(c) if matches!(c.as_str(), "t" | "T") => {
+                    self.act(Action::Film(film::FilmAction::WatchFromHere));
+                }
                 // A guess by keys: U, D, S the way a change goes; J, K, L how much (the
                 // sizes from the left); Y, N whether taking the first ingredient away breaks it.
                 K2::Character(c) if say::guess_key(c.as_str()).is_some() => {
@@ -2073,141 +2087,9 @@ impl App {
         }
     }
 
-    /// Start the film: from the lens shown, or from the first.
-    fn start_tour(&mut self) {
-        self.opened_at = self.clock;
-        let order = film_order(&self.lenses);
-        let here = self
-            .world
-            .as_ref()
-            .filter(|_| self.screen == Screen::Lens)
-            .map(|w| w.index);
-        let at = here
-            .and_then(|i| order.iter().position(|(j, _)| *j == i))
-            .unwrap_or(0);
-        // From the way in, the first lens opens.
-        if here.is_none()
-            && let Some((i, _)) = order.get(at)
-        {
-            self.act(Action::Open(*i));
-        }
-        self.tour = Some(Tour {
-            order,
-            at,
-            phase: Phase::Run,
-            wait: RUNNING,
-            thumbs: Vec::new(),
-        });
-    }
-
-    /// The film's next beat when its wait is over, and its timeline's small lenses run on.
-    fn play_tour(&mut self, dt: f32) {
-        let Some(mut t) = self.tour.take() else {
-            return;
-        };
-        // The lenses near the playing one, kept running.
-        let near: Vec<usize> = (t.at.saturating_sub(3)..t.at + 11)
-            .filter_map(|k| t.order.get(k).map(|(i, _)| *i))
-            .collect();
-        t.thumbs.retain(|(i, _)| near.contains(i));
-        for i in near {
-            if !t.thumbs.iter().any(|(j, _)| *j == i)
-                && let Some(l) = self.lenses.get(i)
-            {
-                t.thumbs.push((i, l.start(i as u64 + 201)));
-            }
-        }
-        for (_, m) in &mut t.thumbs {
-            m.step(universe::Dt::new(f64::from(dt.min(0.05))).unwrap_or_default());
-        }
-        t.wait -= dt;
-        if t.wait > 0. {
-            self.tour = Some(t);
-            return;
-        }
-        let Some((index, _)) = t.order.get(t.at).copied() else {
-            return;
-        };
-        let has = self
-            .lenses
-            .get(index)
-            .is_some_and(|l| !l.switches.is_empty());
-        let cards: Vec<usize> = if self.formed().is_some() {
-            self.plan
-                .as_ref()
-                .map(|p| p.1.cards.clone())
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        let mut onward = false;
-        match t.phase {
-            Phase::Run | Phase::Formula(_) if !cards.is_empty() => {
-                // The formulas one by one, the first after the lens has run whole.
-                let k = match t.phase {
-                    Phase::Formula(k) => k + 1,
-                    _ => 0,
-                };
-                self.node = cards.get(k).copied();
-                self.dirty = true;
-                match self.node {
-                    Some(_) => (t.phase, t.wait) = (Phase::Formula(k), FORMULA),
-                    None if has => {
-                        // The part taken away lit, its card grey.
-                        self.node = self
-                            .formed()
-                            .and_then(|a| a.run.form.parts().first().copied());
-                        self.act(Action::Switch(0));
-                        (t.phase, t.wait) = (Phase::Away, AWAY);
-                    }
-                    None => onward = true,
-                }
-            }
-            Phase::Run if has => {
-                self.act(Action::Switch(0));
-                (t.phase, t.wait) = (Phase::Away, AWAY);
-            }
-            Phase::Away => {
-                self.act(Action::Switch(0));
-                (t.phase, t.wait) = (Phase::Back, BACK);
-            }
-            Phase::Run | Phase::Formula(_) | Phase::Back => onward = true,
-        }
-        if onward {
-            t.at += 1;
-            match t.order.get(t.at).copied() {
-                // The end: the last lens stays.
-                None => return,
-                Some((next, true)) => {
-                    // Built from the lens that just played: straight out of it.
-                    if let Some(w) = &mut self.world {
-                        w.path.clear();
-                    }
-                    self.act(Action::Higher(next));
-                    (t.phase, t.wait) = (Phase::Run, RUNNING + 1.);
-                }
-                Some((next, false)) => {
-                    // Out of the first lens it is built from, where it has one.
-                    let from = self
-                        .lenses
-                        .get(next)
-                        .and_then(|l| l.built_from.first().copied());
-                    self.act(Action::Open(next));
-                    if let Some(from) = from {
-                        self.zoom = 1.;
-                        self.come_out_of(from);
-                    }
-                    (t.phase, t.wait) = (Phase::Run, RUNNING);
-                }
-            }
-        }
-        self.tour = Some(t);
-    }
-
-    /// The room for the map or a lens: the screen, less the film's timeline while it plays.
+    /// The room for the map or a lens: the whole screen (the movie's controls lie over it).
     pub fn room(&self) -> [f32; 2] {
-        let [w, h] = self.size;
-        [w, if self.tour.is_some() { h - STRIP } else { h }]
+        self.size
     }
 
     fn status_line(&self) -> String {
@@ -2233,7 +2115,7 @@ impl App {
             Some(doors::Page::Form(f)) => format!("form:{f}"),
             None => "none".into(),
         };
-        match &self.world {
+        let line = match &self.world {
             Some(w) => {
                 let shown = w.trail().last().copied().unwrap_or("");
                 let on: String = w
@@ -2266,11 +2148,11 @@ impl App {
                         .map_or(0, |(_, d)| universe::algebra::derived::steps(d)),
                     u8::from(w.running),
                     self.focus,
-                    u8::from(self.tour.is_some()),
+                    u8::from(self.is_movie()),
                     u8::from(self.settled()),
                     u8::from(self.still),
                     self.assembled.len(),
-                    self.tour.as_ref().map_or(0, |t| t.at + 1),
+                    self.movie().map_or(0, |m| m.displayed_cue().shot + 1),
                     w.settable().unwrap_or(w.lens).key,
                     w.values
                         .iter()
@@ -2292,11 +2174,54 @@ impl App {
             }
             None => format!(
                 "screen={screen} hover={hover} tour={} assembled={} still={} {way}",
-                u8::from(self.tour.is_some()),
+                u8::from(self.is_movie()),
                 self.assembled.len(),
                 u8::from(self.still),
             ),
-        }
+        };
+        format!("{line} {}", self.movie_status())
+    }
+
+    /// The movie's part of the status line (the same words in Explore, at rest).
+    fn movie_status(&self) -> String {
+        let muted = u8::from(self.sound.muted);
+        let Some(m) = self.movie() else {
+            return format!(
+                "mode=explore playing=0 paused=0 ended=0 reel=none cue=0.0 beat=none section=none chapter=none speed=1 hold=0 muted={muted} picker=0 chrome=0 seeking=0"
+            );
+        };
+        let cue = m.displayed_cue();
+        // A seek still waiting is on a shot whose beats are not made yet: its first, the run.
+        let beat = if cue.shot == m.cue.shot {
+            m.beats
+                .get(cue.beat)
+                .map_or("run", |b| b.kind.status_name())
+        } else {
+            "run"
+        };
+        let section = m
+            .reel
+            .section_of(cue.shot)
+            .map_or("none".into(), |s| shelf_key(s.shelf));
+        let chapter = m
+            .reel
+            .chapter_of(cue.shot)
+            .and_then(|c| universe::Level::ALL.get(c.level))
+            .map_or("none", |l| l.name());
+        format!(
+            "mode=movie playing={} paused={} ended={} reel={} cue={}.{} beat={beat} section={section} chapter={chapter} speed={} hold={} muted={muted} picker={} chrome={} seeking={}",
+            u8::from(m.is_playing()),
+            u8::from(m.is_paused()),
+            u8::from(m.is_ended()),
+            m.reel.kind.slug(),
+            cue.shot + 1,
+            cue.beat + 1,
+            speed_text(m.speed),
+            u8::from(m.hold),
+            u8::from(m.picker.open),
+            u8::from(m.chrome_visible()),
+            u8::from(m.pending.is_some() || m.scrubbing),
+        )
     }
 
     fn paint(&mut self, ctx: &mut Ctx) -> Result<(), String> {
@@ -2402,6 +2327,1569 @@ impl App {
     }
 }
 
+/// How far (logical pixels, across and down) a press may move and still be a click.
+const CLICK_REACH: f32 = 6.;
+
+/// The picker's rows in sight at once (its wheel and its keys keep the picked one among them).
+const PICKER_ROWS: usize = 10;
+
+/// A speed as the status line and the controls say it: 0.5, 1, 1.5, 2.
+fn speed_text(s: f32) -> String {
+    if (s - s.round()).abs() < 1e-3 {
+        format!("{}", s.round() as i64)
+    } else {
+        format!("{s}")
+    }
+}
+
+/// The window fullscreen, or back from it (nothing without a window: a script's run).
+fn toggle_fullscreen(ctx: &Ctx) {
+    if let Some(w) = ctx.window() {
+        let next = if w.fullscreen().is_some() {
+            None
+        } else {
+            Some(window::winit::window::Fullscreen::Borderless(None))
+        };
+        w.set_fullscreen(next);
+    }
+}
+
+/// A world just seated at a beat without its ingredient, run on until its law is seen to
+/// break (at most `COLD_AWAY_MAX_STEPS` steps over `COLD_AWAY_MAX_SECS` of its time), so a
+/// seek straight to it does not show the lens at its first instant: the steps it ran.
+fn warm_up(w: &mut World) -> usize {
+    let n = film::COLD_AWAY_MAX_STEPS.max(1);
+    let dt = universe::Dt::new(f64::from(film::COLD_AWAY_MAX_SECS) / n as f64).unwrap_or_default();
+    for k in 0..n {
+        let (rows, held, _) = w.rows();
+        if rows > 0 && held < rows {
+            return k;
+        }
+        w.model.step(dt);
+    }
+    n
+}
+
+/// The movie: its reel played beat by beat, its seeks, its keys and presses, its picker, and
+/// the ways between it and Explore.
+impl App {
+    pub fn is_movie(&self) -> bool {
+        matches!(self.mode, film::Mode::Movie(_))
+    }
+
+    pub fn movie(&self) -> Option<&film::Movie> {
+        match &self.mode {
+            film::Mode::Movie(m) => Some(m.as_ref()),
+            film::Mode::Explore => None,
+        }
+    }
+
+    pub fn movie_mut(&mut self) -> Option<&mut film::Movie> {
+        match &mut self.mode {
+            film::Mode::Movie(m) => Some(m.as_mut()),
+            film::Mode::Explore => None,
+        }
+    }
+
+    /// Reel `kind` and where lens `lens` is in it; where it is not there, the full reel (which
+    /// has every lens) and where it is in that.
+    fn reel_with_lens(
+        &self,
+        kind: film::ReelKind,
+        lens: Option<usize>,
+    ) -> (film::Reel, Option<usize>) {
+        let reel = film::Reel::build(kind, &self.lenses);
+        let Some(l) = lens else {
+            return (reel, None);
+        };
+        if let Some(at) = reel.index_of_lens(l) {
+            return (reel, Some(at));
+        }
+        if kind == film::ReelKind::Full {
+            return (reel, None);
+        }
+        let full = film::Reel::build(film::ReelKind::Full, &self.lenses);
+        let at = full.index_of_lens(l);
+        (full, at)
+    }
+
+    /// The movie of reel `kind` from `cue`, playing or paused, its world made new there.
+    pub(crate) fn start_movie(&mut self, kind: film::ReelKind, cue: film::Cue, playing: bool) {
+        let reel = film::Reel::build(kind, &self.lenses);
+        self.start_movie_reel(reel, cue, playing);
+    }
+
+    fn start_movie_reel(&mut self, reel: film::Reel, cue: film::Cue, playing: bool) {
+        if reel.is_empty() {
+            return;
+        }
+        let mut m = film::Movie::new(reel);
+        // A movie started over another keeps its speed and its hold.
+        if let Some(old) = self.movie() {
+            m.speed = old.speed;
+            m.hold = old.hold;
+        }
+        m.transport = if playing {
+            film::Transport::Playing
+        } else {
+            film::Transport::Paused
+        };
+        self.mode = film::Mode::Movie(Box::new(m));
+        self.page = None;
+        self.drag = None;
+        self.turning = None;
+        self.panning = None;
+        self.stage_press = None;
+        self.seat_with(cue, false, true);
+        self.dirty = true;
+    }
+
+    /// Put the world at `cue` of the movie, as it is there however it was reached: the one
+    /// place that does. A new shot is a new world (out of the shot before it when it plays on
+    /// to one built from it; a clean cut when sought); a beat is its ingredient taken away or
+    /// there and its formula lit, set as it should be whatever was set before. `sequential`:
+    /// the movie played on to it (else a seek).
+    pub(crate) fn seat(&mut self, cue: film::Cue, sequential: bool) {
+        self.seat_with(cue, sequential, false);
+    }
+
+    /// As `seat`; `fresh`, the world is made new even on the shot it is at (a restart).
+    fn seat_with(&mut self, cue: film::Cue, sequential: bool, fresh: bool) {
+        let Some(m) = self.movie() else { return };
+        let Some(last) = m.reel.len().checked_sub(1) else {
+            return;
+        };
+        let at = cue.shot.min(last);
+        let Some(shot) = m.reel.shot(at).copied() else {
+            return;
+        };
+        let playing = m.is_playing();
+        let on_it = self
+            .world
+            .as_ref()
+            .is_some_and(|w| w.index == shot.lens && w.build.is_none());
+        let new_shot = fresh || !on_it || m.cue.shot != at;
+        let Some(lens) = self.lenses.get(shot.lens).copied() else {
+            return;
+        };
+        if new_shot {
+            let before = self.world.as_ref().map(|w| w.lens.key);
+            let run = self.new_run();
+            let mut w = World::new(shot.lens, lens, run);
+            w.running = playing;
+            self.world = Some(w);
+            self.left = None;
+            self.screen = Screen::Lens;
+            self.page = None;
+            self.page_at = 0;
+            self.focus = 0;
+            self.links_scroll = 0.;
+            self.unfold_to = 0.;
+            self.unfold = 0.;
+            self.step_to = 0.;
+            self.step = 0.;
+            self.node = None;
+            self.orbit = [0., 0., 1.];
+            self.grow_from = None;
+            self.opened_at = self.clock;
+            // Played on to a lens built from the one before: straight out of it. Played on
+            // to another: it grows in. Sought: a clean cut.
+            let from = before.filter(|k| sequential && shot.linked && lens.built_from.contains(k));
+            match from {
+                Some(k) => {
+                    self.zoom = 1.;
+                    self.come_out_of(k);
+                }
+                None => {
+                    self.zoom = if sequential { 0. } else { 1. };
+                    self.home_cam();
+                }
+            }
+            if let Some(m) = self.movie_mut() {
+                m.shot_elapsed = 0.;
+                m.cam_time = 0.;
+            }
+        }
+        let view3d = self.view3d;
+        let beats = match (&self.world, new_shot) {
+            (Some(w), true) => film::build_beats(lens, w.model.as_ref(), view3d, shot.linked),
+            _ => self.movie().map(|m| m.beats.clone()).unwrap_or_default(),
+        };
+        let beat = cue.beat.min(beats.len().saturating_sub(1));
+        let kind = beats.get(beat).map_or(film::BeatKind::Run, |b| b.kind);
+        let has_switches = !lens.switches.is_empty();
+        // Whether the beat changed the ingredient (a sound for it, a warm-up for it).
+        let mut changed = false;
+        let mut warmed = None;
+        let mut node = None;
+        if let Some(w) = &mut self.world {
+            match kind {
+                film::BeatKind::Run => {
+                    if has_switches {
+                        w.set_switch(&[], 0, true);
+                    }
+                }
+                film::BeatKind::Formula(n) => {
+                    if has_switches {
+                        w.set_switch(&[], 0, true);
+                    }
+                    node = Some(n);
+                }
+                film::BeatKind::Away(sw) => {
+                    changed = w.has(&[], sw);
+                    w.set_switch(&[], sw, false);
+                    if !sequential && changed {
+                        warmed = Some(warm_up(w));
+                    }
+                    // On a form shown flat, the part taken away lit (its card grey).
+                    node = w
+                        .model
+                        .algebra()
+                        .filter(|_| !(view3d && w.model.solid().is_some()))
+                        .and_then(|a| a.run.form.parts().first().copied());
+                }
+                film::BeatKind::Back(sw) => {
+                    changed = !w.has(&[], sw);
+                    w.set_switch(&[], sw, true);
+                }
+            }
+        }
+        self.node = node;
+        if let Some(n) = warmed {
+            self.note_warm_up(n);
+        }
+        if sequential && playing && changed {
+            match kind {
+                film::BeatKind::Away(_) => self.effects.push(Effect::Cue(sound::Cue::Off)),
+                film::BeatKind::Back(_) => self.effects.push(Effect::Cue(sound::Cue::On)),
+                film::BeatKind::Run | film::BeatKind::Formula(_) => {}
+            }
+        }
+        if let Some(m) = self.movie_mut() {
+            m.beats = beats;
+            m.cue = film::Cue { shot: at, beat };
+            m.beat_elapsed = 0.;
+            m.pending = None;
+        }
+        self.dirty = true;
+    }
+
+    /// The steps a cold seek's warm-up ran (kept for the tests).
+    #[cfg(test)]
+    fn note_warm_up(&mut self, steps: usize) {
+        self.warmed = steps;
+    }
+    #[cfg(not(test))]
+    fn note_warm_up(&mut self, _steps: usize) {}
+
+    /// The movie a frame on: a seek waiting comes due, the beat's time runs out and the next
+    /// is seated, the chrome and the banner fade. Whether it asks for another frame.
+    fn play_movie(&mut self, dt: f32) -> bool {
+        let over_chrome = matches!(
+            self.hover,
+            Some(Action::Film(f)) if f != film::FilmAction::StageClick
+        );
+        let Some(m) = self.movie_mut() else {
+            return false;
+        };
+        m.chrome_hover = over_chrome;
+        if m.is_playing() {
+            m.chrome_idle += dt;
+        }
+        let mut asks = false;
+        if let Some((_, left)) = &mut m.banner {
+            *left -= dt;
+            asks = true;
+        }
+        if m.banner.as_ref().is_some_and(|(_, left)| *left <= 0.) {
+            m.banner = None;
+        }
+        // A seek waits for the keys or the pointer to be quiet a moment (or the pointer to let
+        // go): one world made for a run of presses, not one each.
+        let scrubbing = m.scrubbing;
+        let due = match &mut m.pending {
+            Some(p) if !scrubbing => {
+                p.remaining -= dt;
+                (p.remaining <= 0.).then_some(p.cue)
+            }
+            _ => None,
+        };
+        let pending = m.pending.is_some();
+        if let Some(cue) = due {
+            self.commit_seek(cue);
+            return true;
+        }
+        let Some(m) = self.movie_mut() else {
+            return false;
+        };
+        if !m.is_playing() || m.picker.open || pending {
+            return asks || pending;
+        }
+        m.cam_time += dt;
+        let step = dt * m.speed;
+        m.beat_elapsed += step;
+        m.shot_elapsed += step;
+        let length = m.current_beat().map_or(film::RUNNING, |b| b.duration);
+        if m.beat_elapsed < length {
+            return true;
+        }
+        let (cue, beats, shots, hold) = (m.cue, m.beats.len(), m.reel.len(), m.hold);
+        if cue.beat + 1 < beats {
+            self.seat(
+                film::Cue {
+                    shot: cue.shot,
+                    beat: cue.beat + 1,
+                },
+                true,
+            );
+        } else if hold {
+            self.seat(
+                film::Cue {
+                    shot: cue.shot,
+                    beat: 0,
+                },
+                true,
+            );
+        } else if cue.shot + 1 < shots {
+            self.seat(
+                film::Cue {
+                    shot: cue.shot + 1,
+                    beat: 0,
+                },
+                true,
+            );
+        } else if let Some(m) = self.movie_mut() {
+            // The end: the last lens stays, running.
+            m.transport = film::Transport::Ended;
+            m.wake_chrome();
+        }
+        true
+    }
+
+    /// A seek carried out now: the world seated at `cue` (a movie at its end is paused there).
+    fn commit_seek(&mut self, cue: film::Cue) {
+        if let Some(m) = self.movie_mut() {
+            m.pending = None;
+            if m.is_ended() {
+                m.transport = film::Transport::Paused;
+            }
+            m.wake_chrome();
+        }
+        self.seat(cue, false);
+        let playing = self.movie().is_some_and(film::Movie::is_playing);
+        if let Some(w) = &mut self.world {
+            w.running = playing;
+        }
+        self.since_seek = 0.;
+        self.effects.push(Effect::SeekCue(sound::Cue::Press));
+    }
+
+    /// A seek to `cue`: carried out `now` when no other is waiting and none was a moment ago
+    /// (a single tap); else it waits for the presses to be quiet (a key held, taps in a row).
+    fn seek(&mut self, cue: film::Cue, now: bool) {
+        let quiet = self.since_seek >= film::SEEK_DEBOUNCE;
+        let Some(m) = self.movie_mut() else { return };
+        let last = m.reel.len().saturating_sub(1);
+        let cue = film::Cue {
+            shot: cue.shot.min(last),
+            beat: cue.beat,
+        };
+        m.wake_chrome();
+        let idle = m.pending.is_none();
+        self.dirty = true;
+        if now && quiet && idle {
+            self.commit_seek(cue);
+        } else if let Some(m) = self.movie_mut() {
+            m.pending = Some(film::PendingSeek {
+                cue,
+                remaining: film::SEEK_DEBOUNCE,
+            });
+        }
+    }
+
+    /// The shot shown made new from its start.
+    fn restart_shot(&mut self) {
+        let Some(shot) = self.movie().map(|m| m.cue.shot) else {
+            return;
+        };
+        // At the end: paused on it again, so Space plays it rather than the reel's start.
+        if let Some(m) = self.movie_mut()
+            && m.is_ended()
+        {
+            m.transport = film::Transport::Paused;
+        }
+        self.seat_with(film::Cue { shot, beat: 0 }, false, true);
+        if let Some(m) = self.movie_mut() {
+            m.wake_chrome();
+        }
+        self.since_seek = 0.;
+        self.effects.push(Effect::SeekCue(sound::Cue::Press));
+    }
+
+    fn next_shot(&mut self, repeat: bool) {
+        let Some(m) = self.movie() else { return };
+        let c = m.displayed_cue();
+        if c.shot + 1 < m.reel.len() {
+            self.seek(
+                film::Cue {
+                    shot: c.shot + 1,
+                    beat: 0,
+                },
+                !repeat,
+            );
+        }
+    }
+
+    /// Back a shot; a moment into the shot shown, back to its start first.
+    fn prev_shot(&mut self, repeat: bool) {
+        let Some(m) = self.movie() else { return };
+        let c = m.displayed_cue();
+        let idle = m.pending.is_none();
+        if idle && !repeat && (m.shot_elapsed > film::RESTART_THRESHOLD || c.shot == 0) {
+            self.restart_shot();
+        } else if c.shot > 0 {
+            self.seek(
+                film::Cue {
+                    shot: c.shot - 1,
+                    beat: 0,
+                },
+                !repeat,
+            );
+        }
+    }
+
+    /// The next beat or the last, over into the next shot or the last one's end.
+    fn step_beat(&mut self, forward: bool, repeat: bool) {
+        // A seek waiting is seated first: its beats are the ones stepped through.
+        if let Some(p) = self.movie().and_then(|m| m.pending) {
+            self.commit_seek(p.cue);
+        }
+        let Some(m) = self.movie() else { return };
+        let (c, beats, shots) = (m.cue, m.beats.len(), m.reel.len());
+        let to = if forward {
+            if c.beat + 1 < beats {
+                Some(film::Cue {
+                    shot: c.shot,
+                    beat: c.beat + 1,
+                })
+            } else if c.shot + 1 < shots {
+                return self.seek(
+                    film::Cue {
+                        shot: c.shot + 1,
+                        beat: 0,
+                    },
+                    !repeat,
+                );
+            } else {
+                None
+            }
+        } else if c.beat > 0 {
+            Some(film::Cue {
+                shot: c.shot,
+                beat: c.beat - 1,
+            })
+        } else {
+            // The shot before's last beat (its beats are known once it is seated).
+            c.shot.checked_sub(1).map(|shot| film::Cue {
+                shot,
+                beat: usize::MAX,
+            })
+        };
+        if let Some(to) = to {
+            self.commit_seek(to);
+        }
+    }
+
+    /// A key for the next beat or the last: pressed, at once; held, as a held key seeks.
+    fn beat_key(&mut self, forward: bool, repeat: bool) {
+        match (forward, repeat) {
+            (_, true) => self.step_beat(forward, true),
+            (false, false) => self.film_act(film::FilmAction::PrevBeat),
+            (true, false) => self.film_act(film::FilmAction::NextBeat),
+        }
+    }
+
+    /// The next section's start; back, the start of this one, or of the one before.
+    fn step_section(&mut self, forward: bool, repeat: bool) {
+        let Some(m) = self.movie() else { return };
+        let c = m.displayed_cue();
+        let Some(sec) = m.reel.shot(c.shot).map(|s| s.section) else {
+            return;
+        };
+        let to = if forward {
+            Some(sec + 1)
+        } else {
+            match m.reel.section_start(sec) {
+                Some(start) if start < c.shot => Some(sec),
+                _ => sec.checked_sub(1),
+            }
+        };
+        let Some((to, shot)) = to.and_then(|t| Some((t, m.reel.section_start(t)?))) else {
+            return;
+        };
+        if repeat {
+            self.seek(film::Cue { shot, beat: 0 }, false);
+        } else {
+            self.film_act(film::FilmAction::SeekSection(to));
+        }
+    }
+
+    /// To the start of the chapter of level `level` (by its place in `Level::ALL`).
+    fn seek_chapter(&mut self, level: usize) {
+        if let Some(shot) = self.movie().and_then(|m| m.reel.chapter_start(level)) {
+            self.seek(film::Cue { shot, beat: 0 }, true);
+        }
+    }
+
+    fn set_playing(&mut self, on: bool) {
+        if let Some(m) = self.movie_mut() {
+            m.transport = if on {
+                film::Transport::Playing
+            } else {
+                film::Transport::Paused
+            };
+            m.wake_chrome();
+        }
+        if let Some(w) = &mut self.world {
+            w.running = on;
+        }
+        self.dirty = true;
+    }
+
+    /// Play or pause (never out of the movie); at its end, from its start again.
+    fn toggle_play(&mut self) {
+        let Some(m) = self.movie() else { return };
+        if m.is_ended() {
+            self.commit_seek(film::Cue { shot: 0, beat: 0 });
+            self.set_playing(true);
+            return;
+        }
+        let on = !m.is_playing();
+        self.set_playing(on);
+        self.effects.push(Effect::Cue(sound::Cue::Press));
+    }
+
+    /// Two dimensions or three: the beats made again for what is shown now, the beat seated
+    /// kept where the new ones have it.
+    fn toggle_view3d(&mut self) {
+        self.view3d = !self.view3d;
+        self.orbit = [0., 0., 1.];
+        self.dirty = true;
+        if let Some(p) = self.movie().and_then(|m| m.pending) {
+            self.commit_seek(p.cue);
+        }
+        let (Some(m), Some(w)) = (self.movie(), self.world.as_ref()) else {
+            return;
+        };
+        let cue = m.cue;
+        let linked = m.reel.shot(cue.shot).is_some_and(|s| s.linked);
+        let beats = film::build_beats(w.lens, w.model.as_ref(), self.view3d, linked);
+        let kind = m.beats.get(cue.beat).map(|b| b.kind);
+        let beat = kind
+            .and_then(|k| beats.iter().position(|b| b.kind == k))
+            .unwrap_or(0);
+        if let Some(m) = self.movie_mut() {
+            m.beats = beats;
+        }
+        self.seat(
+            film::Cue {
+                shot: cue.shot,
+                beat,
+            },
+            false,
+        );
+    }
+
+    /// Another reel, at the lens shown where it has it (else from its start).
+    fn set_reel(&mut self, kind: film::ReelKind) {
+        if self.movie().is_some_and(|m| m.reel.kind == kind) {
+            return;
+        }
+        let lens = self.world.as_ref().map(|w| w.index);
+        let reel = film::Reel::build(kind, &self.lenses);
+        let at = lens.and_then(|l| reel.index_of_lens(l));
+        let playing = self.movie().is_none_or(film::Movie::is_playing);
+        self.start_movie_reel(
+            reel,
+            film::Cue {
+                shot: at.unwrap_or(0),
+                beat: 0,
+            },
+            playing,
+        );
+    }
+
+    /// The pointer on the scrubber at `at`: the shot under it waits to be seated until the
+    /// pointer lets go.
+    fn scrub_to(&mut self, at: [f32; 2]) {
+        let Some(m) = self.movie_mut() else { return };
+        let (Some(r), Some(last)) = (m.scrub_rect, m.reel.len().checked_sub(1)) else {
+            return;
+        };
+        let f = ((at[0] - r.x) / r.w.max(1.)).clamp(0., 1.);
+        let shot = ((f * m.reel.len() as f32) as usize).min(last);
+        m.scrubbing = true;
+        m.wake_chrome();
+        if m.pending.is_none() && shot == m.cue.shot {
+            return;
+        }
+        m.pending = Some(film::PendingSeek {
+            cue: film::Cue { shot, beat: 0 },
+            remaining: film::SEEK_DEBOUNCE,
+        });
+        self.dirty = true;
+    }
+
+    /// Out of the movie into Explore on the very world it shows, the camera where the movie's
+    /// turn has it; where the movie was is kept to come back to.
+    fn enter_explore(&mut self) {
+        if !self.is_movie() {
+            return;
+        }
+        let [yaw, near] = self.film_camera();
+        let mark = self.movie().and_then(|m| {
+            let shot = m.reel.shot(m.cue.shot)?;
+            Some(film::MovieBookmark {
+                reel: m.reel.kind,
+                lens_key: self.lenses.get(shot.lens)?.key,
+                beat: m.cue.beat,
+            })
+        });
+        self.orbit[0] += yaw;
+        self.orbit[2] *= near;
+        self.bookmark = mark.or(self.bookmark);
+        self.mode = film::Mode::Explore;
+        self.screen = if self.world.is_some() {
+            Screen::Lens
+        } else {
+            Screen::Way
+        };
+        self.drag = None;
+        self.turning = None;
+        self.stage_press = None;
+        self.dirty = true;
+    }
+
+    /// The movie from the lens shown in Explore (the reel last watched, or the full one when
+    /// that has not got it); from the way in, from the reel's start.
+    fn watch_from_here(&mut self) {
+        let lens = self
+            .world
+            .as_ref()
+            .filter(|_| self.screen == Screen::Lens)
+            .map(|w| w.index);
+        let kind = self.bookmark.map_or(film::ReelKind::GrandTour, |b| b.reel);
+        let (reel, at) = self.reel_with_lens(kind, lens);
+        self.start_movie_reel(
+            reel,
+            film::Cue {
+                shot: at.unwrap_or(0),
+                beat: 0,
+            },
+            true,
+        );
+    }
+
+    /// The movie again where it was left.
+    fn resume_film(&mut self) {
+        let Some(b) = self.bookmark else {
+            self.watch_from_here();
+            return;
+        };
+        let lens = self.index_of(b.lens_key);
+        let (reel, at) = self.reel_with_lens(b.reel, lens);
+        let beat = if at.is_some() { b.beat } else { 0 };
+        self.start_movie_reel(
+            reel,
+            film::Cue {
+                shot: at.unwrap_or(0),
+                beat,
+            },
+            true,
+        );
+    }
+
+    /// The picker's rows, as lenses (indices into `lenses`): what the search finds, else the
+    /// shots of the section picked.
+    pub(crate) fn picker_rows(&self) -> Vec<usize> {
+        let Some(m) = self.movie() else {
+            return Vec::new();
+        };
+        let q = m.picker.query.trim();
+        if !q.is_empty() {
+            return picker::search_results(self, q)
+                .into_iter()
+                .map(|(i, _)| i)
+                .collect();
+        }
+        m.reel
+            .sections
+            .get(m.picker.section)
+            .and_then(|s| m.reel.shots.get(s.shots.clone()))
+            .map_or(Vec::new(), |shots| shots.iter().map(|s| s.lens).collect())
+    }
+
+    /// The picker open on the section shown (the movie paused while it is; `search`, typing
+    /// goes to its search).
+    fn open_picker(&mut self, search: bool) {
+        if let Some(p) = self.movie().and_then(|m| m.pending) {
+            self.commit_seek(p.cue);
+        }
+        let Some(m) = self.movie_mut() else { return };
+        let was = m.is_playing();
+        let shot = m.reel.shot(m.cue.shot).copied();
+        let section = shot.map_or(0, |s| s.section);
+        let level = shot.map_or(0, |s| s.chapter);
+        let chapter = m
+            .reel
+            .chapters
+            .iter()
+            .position(|c| c.level == level)
+            .unwrap_or(0);
+        m.picker = film::Picker {
+            open: true,
+            was_playing: was,
+            query: String::new(),
+            all: m.picker.all,
+            chapter,
+            section,
+            sel: 0,
+            scroll: 0,
+            focus_search: search,
+        };
+        m.wake_chrome();
+        if was {
+            self.set_playing(false);
+        }
+        let lens = self.world.as_ref().map(|w| w.index);
+        let rows = self.picker_rows();
+        let sel = lens
+            .and_then(|l| rows.iter().position(|r| *r == l))
+            .unwrap_or(0);
+        if let Some(m) = self.movie_mut() {
+            m.picker.sel = sel;
+            m.picker.scroll = sel.saturating_sub(PICKER_ROWS / 2);
+        }
+        self.dirty = true;
+    }
+
+    /// The picker closed; `restore`, the movie plays again if it was playing.
+    fn close_picker(&mut self, restore: bool) {
+        let Some(m) = self.movie_mut() else { return };
+        if !m.picker.open {
+            return;
+        }
+        m.picker.open = false;
+        m.picker.focus_search = false;
+        m.picker_rect = None;
+        m.wake_chrome();
+        let resume = restore && m.picker.was_playing;
+        if resume {
+            self.set_playing(true);
+        }
+        self.dirty = true;
+    }
+
+    /// The picked row moved by `by`, kept in sight.
+    fn picker_move(&mut self, by: isize) {
+        let n = self.picker_rows().len();
+        let Some(m) = self.movie_mut() else { return };
+        let p = &mut m.picker;
+        let last = n.saturating_sub(1);
+        p.sel = if by < 0 {
+            p.sel.saturating_sub(by.unsigned_abs())
+        } else {
+            p.sel.saturating_add(by.unsigned_abs()).min(last)
+        };
+        if p.sel < p.scroll {
+            p.scroll = p.sel;
+        } else if p.sel >= p.scroll + PICKER_ROWS {
+            p.scroll = p.sel + 1 - PICKER_ROWS;
+        }
+        self.dirty = true;
+    }
+
+    /// The picker on section `section` of the reel (its chapter with it).
+    fn picker_section(&mut self, section: usize) {
+        let Some(m) = self.movie_mut() else { return };
+        let Some(level) = m.reel.sections.get(section).map(|s| s.chapter) else {
+            return;
+        };
+        m.picker.section = section;
+        m.picker.chapter = m
+            .reel
+            .chapters
+            .iter()
+            .position(|c| c.level == level)
+            .unwrap_or(0);
+        m.picker.sel = 0;
+        m.picker.scroll = 0;
+        m.picker.query.clear();
+        self.dirty = true;
+    }
+
+    /// The picker on chapter `chapter` of the reel (by its place in `Reel::chapters`): its
+    /// first section.
+    fn picker_chapter(&mut self, chapter: usize) {
+        let Some(m) = self.movie() else { return };
+        let Some(level) = m.reel.chapters.get(chapter).map(|c| c.level) else {
+            return;
+        };
+        if let Some(s) = m.reel.sections.iter().position(|s| s.chapter == level) {
+            self.picker_section(s);
+        }
+    }
+
+    /// Lens `lens` played: in the reel playing where it has it, else in the full reel.
+    fn play_lens(&mut self, lens: usize) {
+        self.close_picker(false);
+        match self.movie().and_then(|m| m.reel.index_of_lens(lens)) {
+            Some(shot) => {
+                self.commit_seek(film::Cue { shot, beat: 0 });
+                self.set_playing(true);
+            }
+            None => {
+                let kind = self
+                    .movie()
+                    .map_or(film::ReelKind::GrandTour, |m| m.reel.kind);
+                let (reel, at) = self.reel_with_lens(kind, Some(lens));
+                self.start_movie_reel(
+                    reel,
+                    film::Cue {
+                        shot: at.unwrap_or(0),
+                        beat: 0,
+                    },
+                    true,
+                );
+            }
+        }
+    }
+
+    /// Lens `lens` opened in Explore, the movie kept where it was.
+    fn explore_lens(&mut self, lens: usize) {
+        self.close_picker(false);
+        self.enter_explore();
+        self.go(Action::Open(lens));
+    }
+
+    /// What a movie's action does (in Explore, only the ways into the movie do anything).
+    fn film_act(&mut self, f: film::FilmAction) {
+        use film::FilmAction as F;
+        self.dirty = true;
+        if !self.is_movie() {
+            match f {
+                F::WatchFromHere => self.watch_from_here(),
+                F::ResumeFilm => self.resume_film(),
+                _ => {}
+            }
+            return;
+        }
+        match f {
+            F::TogglePlay | F::StageClick => self.toggle_play(),
+            F::PrevShot => self.prev_shot(false),
+            F::NextShot => self.next_shot(false),
+            F::PrevBeat => self.step_beat(false, false),
+            F::NextBeat => self.step_beat(true, false),
+            F::PrevSection => self.step_section(false, false),
+            F::NextSection => self.step_section(true, false),
+            F::SeekShot(i) => self.seek(film::Cue { shot: i, beat: 0 }, true),
+            F::SeekBeat(b) => {
+                if let Some(p) = self.movie().and_then(|m| m.pending) {
+                    self.commit_seek(p.cue);
+                }
+                if let Some(shot) = self.movie().map(|m| m.cue.shot) {
+                    self.commit_seek(film::Cue { shot, beat: b });
+                }
+            }
+            F::SeekSection(s) => {
+                if let Some(shot) = self.movie().and_then(|m| m.reel.section_start(s)) {
+                    self.seek(film::Cue { shot, beat: 0 }, true);
+                }
+            }
+            F::SeekChapter(c) => self.seek_chapter(c),
+            // The scrubber is the pointer's: pressed, dragged and let go (`movie_press`).
+            F::Scrub => {}
+            F::SetReel(kind) => self.set_reel(kind),
+            F::CycleSpeed => {
+                if let Some(m) = self.movie_mut() {
+                    m.speed = film::Movie::next_speed(m.speed);
+                }
+            }
+            F::ToggleHold => {
+                if let Some(m) = self.movie_mut() {
+                    m.hold = !m.hold;
+                }
+            }
+            F::ToggleMute => self.sound.muted = !self.sound.muted,
+            F::ToggleView3d => self.toggle_view3d(),
+            F::ToggleFullscreen => self.fs_wanted = true,
+            F::TogglePicker => {
+                if self.movie().is_some_and(|m| m.picker.open) {
+                    self.close_picker(true);
+                } else {
+                    self.open_picker(false);
+                }
+            }
+            F::ClosePicker => self.close_picker(true),
+            F::PickerChapter(c) => self.picker_chapter(c),
+            F::PickerSection(s) => self.picker_section(s),
+            F::PickerPlayLens(i) => self.play_lens(i),
+            F::PickerExploreLens(i) => self.explore_lens(i),
+            F::PickerSearchFocus => {
+                if let Some(m) = self.movie_mut() {
+                    m.picker.focus_search = true;
+                }
+            }
+            F::Explore => self.enter_explore(),
+            F::ResumeFilm | F::WatchFromHere => {}
+            F::Replay => {
+                if let Some(kind) = self.movie().map(|m| m.reel.kind) {
+                    self.start_movie(kind, film::Cue { shot: 0, beat: 0 }, true);
+                }
+            }
+            F::ToggleHelp => {
+                if let Some(m) = self.movie_mut() {
+                    m.help = !m.help;
+                }
+            }
+        }
+    }
+
+    /// The frame's presses, wheel and keys while the movie is on.
+    fn movie_input(&mut self, input: &Input) {
+        let k = self.scale.max(0.1);
+        for click in &input.clicks {
+            if click.button != MouseButton::Left {
+                continue;
+            }
+            self.dirty = true;
+            if let Some(m) = self.movie_mut() {
+                m.wake_chrome();
+            }
+            let at = click.at.map(|[x, y]| [x / k, y / k]);
+            if click.down {
+                if let Some(at) = at {
+                    self.movie_press(at);
+                }
+            } else {
+                self.movie_release(at);
+            }
+        }
+        // A press and a move in one frame: what is held follows the pointer to where it is.
+        if self.drag.is_some()
+            && let Some(c) = self.cursor
+        {
+            self.hold(c);
+        }
+        if input.wheel[1] != 0. {
+            self.movie_wheel(input.wheel[1]);
+        }
+        for stroke in &input.strokes {
+            if !matches!(stroke.stroke, window::Stroke::Down | window::Stroke::Repeat) {
+                continue;
+            }
+            // A key that left the movie leaves the frame's other keys to Explore's next frame.
+            let Some(open) = self.movie().map(|m| m.picker.open) else {
+                break;
+            };
+            self.dirty = true;
+            if let Some(m) = self.movie_mut() {
+                m.wake_chrome();
+            }
+            if open {
+                self.picker_key(stroke);
+            } else {
+                self.movie_key(stroke);
+            }
+        }
+    }
+
+    fn movie_press(&mut self, at: [f32; 2]) {
+        let hit = self.hit(at);
+        if let Some(rect) = self
+            .movie()
+            .and_then(|m| m.picker.open.then_some(m.picker_rect))
+        {
+            // A press outside the picker closes it, and does nothing else.
+            if let Some(r) = rect
+                && !r.contains((at[0], at[1]))
+            {
+                self.close_picker(true);
+                return;
+            }
+            if let Some(Action::Film(f)) = hit {
+                self.film_act(f);
+            }
+            return;
+        }
+        match hit {
+            Some(Action::Film(film::FilmAction::Scrub)) => {
+                self.drag = hit;
+                self.scrub_to(at);
+            }
+            // Done already where the window said it (`event`); in a script, at the frame's end.
+            Some(Action::Film(film::FilmAction::ToggleFullscreen)) => {
+                if !std::mem::take(&mut self.fs_click_done) {
+                    self.fs_wanted = true;
+                }
+            }
+            // The stage (or anywhere nothing else is): let go here, play or pause.
+            Some(Action::Film(film::FilmAction::StageClick)) | None => {
+                self.stage_press = Some(at);
+                self.drag = Some(Action::Film(film::FilmAction::StageClick));
+                self.turning = None;
+            }
+            Some(Action::Film(f)) => self.film_act(f),
+            Some(_) => {}
+        }
+    }
+
+    fn movie_release(&mut self, at: Option<[f32; 2]>) {
+        match self.drag.take() {
+            Some(Action::Film(film::FilmAction::Scrub)) => {
+                // Pressed and let go in one frame: where it was let go is the shot.
+                if let Some(a) = at {
+                    self.scrub_to(a);
+                }
+                let cue = self.movie_mut().and_then(|m| {
+                    m.scrubbing = false;
+                    m.pending.map(|p| p.cue)
+                });
+                if let Some(c) = cue {
+                    self.commit_seek(c);
+                }
+            }
+            Some(Action::Film(film::FilmAction::StageClick)) => {
+                let click = self
+                    .stage_press
+                    .zip(at)
+                    .is_some_and(|(p, a)| (p[0] - a[0]).abs() + (p[1] - a[1]).abs() <= CLICK_REACH);
+                if click {
+                    self.toggle_play();
+                }
+            }
+            _ => {}
+        }
+        self.turning = None;
+        self.panning = None;
+        self.stage_press = None;
+    }
+
+    /// The pointer let go of where the app saw no release (the focus lost): a scrub is
+    /// dropped, its seek with it, and nothing stays held.
+    fn cancel_pointer(&mut self) {
+        if let Some(m) = self.movie_mut()
+            && m.scrubbing
+        {
+            m.scrubbing = false;
+            m.pending = None;
+        }
+        if matches!(self.drag, Some(Action::Film(_))) {
+            self.drag = None;
+            self.turning = None;
+            self.stage_press = None;
+        }
+    }
+
+    fn movie_wheel(&mut self, n: f32) {
+        let open = self.movie().is_some_and(|m| m.picker.open);
+        if open {
+            let rows = self.picker_rows().len();
+            if let Some(m) = self.movie_mut() {
+                let steps = n.abs().round().max(1.) as usize;
+                let p = &mut m.picker;
+                p.scroll = if n > 0. {
+                    p.scroll.saturating_sub(steps)
+                } else {
+                    (p.scroll + steps).min(rows.saturating_sub(PICKER_ROWS))
+                };
+                // The picked row stays among those in sight (else the picker scrolls back to it).
+                let last = (p.scroll + PICKER_ROWS)
+                    .saturating_sub(1)
+                    .min(rows.saturating_sub(1));
+                p.sel = p.sel.clamp(p.scroll.min(last), last);
+            }
+            self.dirty = true;
+        } else if self.solid_shown {
+            // Over a picture in three dimensions the wheel brings the camera nearer or farther.
+            self.orbit[2] = (self.orbit[2] * 0.9f32.powf(n)).clamp(0.4, 2.5);
+            self.dirty = true;
+        }
+    }
+
+    /// A key in the movie, the picker closed.
+    fn movie_key(&mut self, stroke: &window::KeyStroke) {
+        use window::winit::keyboard::{Key as K2, NamedKey as K};
+        let down = stroke.stroke == window::Stroke::Down;
+        let repeat = !down;
+        let mods = stroke.mods;
+        if mods.ctrl || mods.alt || mods.logo {
+            return;
+        }
+        let last = self.movie().map_or(0, |m| m.reel.len().saturating_sub(1));
+        match &stroke.key {
+            K2::Named(K::Space) if down => self.toggle_play(),
+            K2::Named(K::ArrowLeft) if mods.shift => self.beat_key(false, repeat),
+            K2::Named(K::ArrowRight) if mods.shift => self.beat_key(true, repeat),
+            K2::Named(K::ArrowLeft) => self.prev_shot(repeat),
+            K2::Named(K::ArrowRight) => self.next_shot(repeat),
+            K2::Named(K::PageUp | K::ArrowUp) => self.step_section(false, repeat),
+            K2::Named(K::PageDown | K::ArrowDown) => self.step_section(true, repeat),
+            K2::Named(K::Home) if down => self.film_act(film::FilmAction::SeekShot(0)),
+            K2::Named(K::End) if down => self.film_act(film::FilmAction::SeekShot(last)),
+            K2::Named(K::Tab) if down => self.open_picker(false),
+            // Escape never leaves the movie: it closes the help, else hides the controls.
+            K2::Named(K::Escape) if down => {
+                if let Some(m) = self.movie_mut() {
+                    if m.help {
+                        m.help = false;
+                    } else {
+                        m.chrome_idle = film::CHROME_HIDE;
+                    }
+                }
+            }
+            K2::Character(c) => match c.as_str() {
+                " " | "k" | "K" if down => self.toggle_play(),
+                "," | "<" => self.beat_key(false, repeat),
+                "." | ">" => self.beat_key(true, repeat),
+                "[" => self.step_section(false, repeat),
+                "]" => self.step_section(true, repeat),
+                "0" if down => self.film_act(film::FilmAction::SeekShot(0)),
+                d @ ("1" | "2" | "3" | "4" | "5" | "6") if down => {
+                    let n: usize = d.parse().unwrap_or(1);
+                    self.film_act(film::FilmAction::SeekChapter(n.saturating_sub(1)));
+                }
+                // Slower and faster, staying at the slowest and the fastest.
+                "-" | "_" => {
+                    if let Some(m) = self.movie_mut()
+                        && film::SPEEDS.first().is_some_and(|s| m.speed > s + 0.01)
+                    {
+                        m.speed = film::Movie::prev_speed(m.speed);
+                    }
+                }
+                "=" | "+" => {
+                    if let Some(m) = self.movie_mut()
+                        && film::SPEEDS.last().is_some_and(|s| m.speed < s - 0.01)
+                    {
+                        m.speed = film::Movie::next_speed(m.speed);
+                    }
+                }
+                "l" | "L" if down => self.film_act(film::FilmAction::ToggleHold),
+                "m" | "M" if down => self.sound.muted = !self.sound.muted,
+                "v" | "V" if down => self.toggle_view3d(),
+                "c" | "C" | "o" | "O" if down => self.open_picker(false),
+                "/" if down => self.open_picker(true),
+                "e" | "E" if down => self.enter_explore(),
+                "h" | "H" | "?" if down => self.film_act(film::FilmAction::ToggleHelp),
+                // Done already where the window said it (`event`); in a script, at the frame's end.
+                "f" | "F" if down => {
+                    if self.fs_key_done > 0 {
+                        self.fs_key_done -= 1;
+                    } else {
+                        self.fs_wanted = true;
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    /// A key while the picker is open: its search, its rows, its sections; never the movie's.
+    fn picker_key(&mut self, stroke: &window::KeyStroke) {
+        use window::winit::keyboard::{Key as K2, NamedKey as K};
+        let mods = stroke.mods;
+        let searching = self
+            .movie()
+            .is_some_and(|m| !m.picker.query.trim().is_empty());
+        let edit = |app: &mut App, f: &dyn Fn(&mut String)| {
+            if let Some(m) = app.movie_mut() {
+                f(&mut m.picker.query);
+                m.picker.focus_search = true;
+                m.picker.sel = 0;
+                m.picker.scroll = 0;
+            }
+            app.dirty = true;
+        };
+        match &stroke.key {
+            K2::Named(K::Escape | K::Tab) => self.close_picker(true),
+            K2::Named(K::Enter) => {
+                let rows = self.picker_rows();
+                let Some(lens) = self.movie().and_then(|m| rows.get(m.picker.sel).copied()) else {
+                    return;
+                };
+                if mods.shift {
+                    self.explore_lens(lens);
+                } else {
+                    self.play_lens(lens);
+                }
+            }
+            K2::Named(K::ArrowUp) => self.picker_move(-1),
+            K2::Named(K::ArrowDown) => self.picker_move(1),
+            K2::Named(K::PageUp) if searching => self.picker_move(-(PICKER_ROWS as isize)),
+            K2::Named(K::PageDown) if searching => self.picker_move(PICKER_ROWS as isize),
+            K2::Named(K::PageUp | K::PageDown) => {
+                let forward = matches!(&stroke.key, K2::Named(K::PageDown));
+                let Some(m) = self.movie() else { return };
+                let at = m.picker.section;
+                let to = if forward {
+                    (at + 1).min(m.reel.sections.len().saturating_sub(1))
+                } else {
+                    at.saturating_sub(1)
+                };
+                self.picker_section(to);
+            }
+            K2::Named(K::ArrowLeft | K::ArrowRight) if !searching => {
+                let forward = matches!(&stroke.key, K2::Named(K::ArrowRight));
+                let Some(m) = self.movie() else { return };
+                let at = m.picker.chapter;
+                let to = if forward {
+                    (at + 1).min(m.reel.chapters.len().saturating_sub(1))
+                } else {
+                    at.saturating_sub(1)
+                };
+                self.picker_chapter(to);
+            }
+            K2::Named(K::Backspace) => edit(self, &|q| {
+                q.pop();
+            }),
+            K2::Character(c) if (mods.ctrl || mods.logo) && c.eq_ignore_ascii_case("a") => {
+                edit(self, &|q| q.clear());
+            }
+            key if !(mods.ctrl || mods.alt || mods.logo) => {
+                // What the key typed (a key given with no text, as tests give them: its name).
+                let typed: String = if stroke.text.is_empty() {
+                    match key {
+                        K2::Character(c) => c.to_string(),
+                        K2::Named(K::Space) => " ".into(),
+                        _ => String::new(),
+                    }
+                } else {
+                    stroke.text.clone()
+                };
+                let typed: String = typed.chars().filter(|c| !c.is_control()).collect();
+                if !typed.is_empty() {
+                    edit(self, &|q| q.push_str(&typed));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The film's own lines of the place kept: where it is (or was left), and the sound.
+    fn film_lines(&self) -> String {
+        let mark = match self.movie() {
+            Some(m) => m.reel.shot(m.cue.shot).and_then(|s| {
+                Some(film::MovieBookmark {
+                    reel: m.reel.kind,
+                    lens_key: self.lenses.get(s.lens)?.key,
+                    beat: m.cue.beat,
+                })
+            }),
+            None => self.bookmark,
+        };
+        let mut text = String::new();
+        if let Some(b) = mark {
+            let _ = writeln!(text, "film {} {} {}", b.reel.slug(), b.lens_key, b.beat);
+        }
+        let _ = writeln!(text, "mute {}", u8::from(self.sound.muted));
+        text
+    }
+
+    /// The film's lines of a kept place read: its bookmark and the sound (a line that is not
+    /// one is passed over). The other lines, Explore's own.
+    fn read_film_lines(&mut self, text: &str) -> String {
+        let mut rest = String::new();
+        for line in text.lines() {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            match words.as_slice() {
+                ["film", reel, key, beat] => {
+                    let lens = self.lenses.iter().find(|l| l.key == *key).map(|l| l.key);
+                    if let (Some(reel), Some(lens_key), Ok(beat)) =
+                        (film::ReelKind::from_slug(reel), lens, beat.parse::<usize>())
+                    {
+                        self.bookmark = Some(film::MovieBookmark {
+                            reel,
+                            lens_key,
+                            beat,
+                        });
+                    }
+                }
+                ["mute", on] => self.sound.muted = *on == "1",
+                _ => {
+                    rest.push_str(line);
+                    rest.push('\n');
+                }
+            }
+        }
+        rest
+    }
+
+    /// The app as launched (`run`): the movie unless Explore or the way in is asked for, at
+    /// the place asked, else where the movie was left (on the reel asked, or the one left).
+    fn launch(&mut self, o: &LaunchOpts) -> Result<(), String> {
+        if o.mute {
+            self.sound.muted = true;
+        }
+        match o.mode {
+            LaunchMode::Way => {
+                self.open_way();
+                return Ok(());
+            }
+            LaunchMode::Explore => {
+                if let Some(i) = o.lens.as_deref().and_then(|k| self.index_of(k)) {
+                    self.act(Action::Open(i));
+                }
+                return Ok(());
+            }
+            LaunchMode::Movie => {}
+        }
+        let placed = o.lens.is_some() || o.section.is_some() || o.chapter.is_some();
+        let resume = self
+            .bookmark
+            .filter(|b| !placed && (!o.reel_given || b.reel == o.reel));
+        let kind = resume.map_or(o.reel, |b| b.reel);
+        let reel = film::Reel::build(kind, &self.lenses);
+        let shot = if let Some(key) = &o.lens {
+            let i = self
+                .index_of(key)
+                .ok_or_else(|| format!("--lens {key}: no such lens"))?;
+            reel.index_of_lens(i)
+                .ok_or_else(|| format!("--lens {key}: not in the {} reel", kind.slug()))?
+        } else if let Some(slug) = &o.section {
+            reel.section_by_slug(slug)
+                .and_then(|s| reel.section_start(s))
+                .ok_or_else(|| format!("--section {slug}: not in the {} reel", kind.slug()))?
+        } else if let Some(c) = o.chapter {
+            reel.chapter_start(c)
+                .ok_or_else(|| format!("--chapter {}: not in the {} reel", c + 1, kind.slug()))?
+        } else if let Some(b) = resume {
+            self.index_of(b.lens_key)
+                .and_then(|i| reel.index_of_lens(i))
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let beat = o.beat.or_else(|| resume.map(|b| b.beat)).unwrap_or(0);
+        self.start_movie_reel(reel, film::Cue { shot, beat }, !o.paused);
+        let resumed = resume.is_some();
+        if let Some(m) = self.movie_mut() {
+            m.speed = o.speed.unwrap_or(1.);
+            let label = m.reel.kind.label();
+            m.banner = Some((
+                if resumed {
+                    format!(
+                        "{label}: where you left it. Space pauses, C for chapters, E to explore"
+                    )
+                } else {
+                    format!("{label}. Space pauses, C for chapters, E to explore")
+                },
+                4.,
+            ));
+        }
+        self.fs_wanted = o.fullscreen;
+        Ok(())
+    }
+}
+
+/// What the app opens as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LaunchMode {
+    Movie,
+    Explore,
+    /// Explore, on the way in.
+    Way,
+}
+
+/// What the command line (or the page's address) asks of the app.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LaunchOpts {
+    pub mode: LaunchMode,
+    pub reel: film::ReelKind,
+    /// Whether the reel was named (else one the place asked is not in is the full reel).
+    pub reel_given: bool,
+    /// By its place in `Level::ALL`.
+    pub chapter: Option<usize>,
+    pub section: Option<String>,
+    pub lens: Option<String>,
+    pub beat: Option<usize>,
+    pub paused: bool,
+    pub speed: Option<f32>,
+    pub mute: bool,
+    pub fullscreen: bool,
+    pub scale: Option<f32>,
+}
+
+impl Default for LaunchOpts {
+    fn default() -> Self {
+        Self {
+            mode: LaunchMode::Movie,
+            reel: film::ReelKind::GrandTour,
+            reel_given: false,
+            chapter: None,
+            section: None,
+            lens: None,
+            beat: None,
+            paused: false,
+            speed: None,
+            mute: false,
+            fullscreen: false,
+            scale: None,
+        }
+    }
+}
+
+const LAUNCH_USAGE: &str = "Usage: universe-app [--lenses | --catalogue | --counts | --gate | --proofs | --sliders | --rows [SECONDS]] [--mode movie|explore|way | --explore] [--reel tour|full|3d] [--chapter NAME|1-6] [--section SHELF] [--lens KEY] [--beat N] [--paused] [--speed 0.5|1|1.5|2] [--mute] [--fullscreen] [--script WxH [--scale K]] (each also as key=value, as a page's address gives them)";
+
+/// The app's own arguments: `--flag value`, `--flag=value` or `key=value` (a page's address),
+/// and the switches bare (`--paused`, `paused`, `paused=1`). One that is not one, or a value
+/// that is not one of its, is an error naming it. `script`: a scripted run (`--scale` is one
+/// of its).
+pub fn parse_launch_args(args: &[String], script: bool) -> Result<LaunchOpts, String> {
+    let mut o = LaunchOpts::default();
+    let flags = [
+        "mode", "reel", "chapter", "section", "lens", "at", "beat", "speed", "scale",
+    ];
+    let switches = ["paused", "mute", "explore", "fullscreen"];
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let bare = arg.trim_start_matches('-');
+        let (name, given) = match bare.split_once('=') {
+            Some((n, v)) => (n, Some(v.to_owned())),
+            None => (bare, None),
+        };
+        let name = name.to_ascii_lowercase();
+        let dashed = arg.starts_with("--");
+        if !dashed && given.is_none() && !switches.contains(&name.as_str()) {
+            return Err(format!("unknown argument {arg:?}\n{LAUNCH_USAGE}"));
+        }
+        if switches.contains(&name.as_str()) {
+            let on = match given.as_deref() {
+                None => true,
+                Some(v) => match v.to_ascii_lowercase().as_str() {
+                    "1" | "true" | "yes" | "on" => true,
+                    "0" | "false" | "no" | "off" => false,
+                    _ => return Err(format!("{arg}: {name} is 1 or 0, not {v:?}")),
+                },
+            };
+            match name.as_str() {
+                "paused" => o.paused = on,
+                "mute" => o.mute = on,
+                "fullscreen" => o.fullscreen = on,
+                _ => {
+                    if on {
+                        o.mode = LaunchMode::Explore;
+                    }
+                }
+            }
+            continue;
+        }
+        if !flags.contains(&name.as_str()) {
+            return Err(format!("unknown argument {arg:?}\n{LAUNCH_USAGE}"));
+        }
+        let value = match given {
+            Some(v) => v,
+            None => args
+                .next()
+                .cloned()
+                .ok_or_else(|| format!("{arg} needs a value\n{LAUNCH_USAGE}"))?,
+        };
+        let bad = |why: &str| format!("{arg} {value:?}: {why}");
+        match name.as_str() {
+            "mode" => {
+                o.mode = match value.to_ascii_lowercase().as_str() {
+                    "movie" | "film" => LaunchMode::Movie,
+                    "explore" => LaunchMode::Explore,
+                    "way" => LaunchMode::Way,
+                    _ => return Err(bad("the mode is movie, explore or way")),
+                };
+            }
+            "reel" => {
+                let slugs: Vec<&str> = film::ReelKind::ALL.iter().map(|r| r.slug()).collect();
+                o.reel = film::ReelKind::from_slug(&value)
+                    .ok_or_else(|| bad(&format!("the reel is one of {}", slugs.join(", "))))?;
+                o.reel_given = true;
+            }
+            "chapter" => {
+                let by_number = value
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (1..=universe::Level::ALL.len()).contains(n))
+                    .map(|n| n - 1);
+                let by_name = universe::Level::ALL
+                    .iter()
+                    .position(|l| l.name().eq_ignore_ascii_case(&value));
+                o.chapter = Some(
+                    by_number
+                        .or(by_name)
+                        .ok_or_else(|| bad("a chapter is a science's name or 1 to 6"))?,
+                );
+            }
+            "section" => {
+                let known = (0..universe::shelves().len())
+                    .any(|t| film::shelf_slug(t).eq_ignore_ascii_case(&value));
+                if !known {
+                    return Err(bad("no shelf is named so"));
+                }
+                o.section = Some(value);
+            }
+            "lens" | "at" => {
+                if universe::lens(&value).is_none() {
+                    return Err(bad("no lens has that key"));
+                }
+                o.lens = Some(value);
+            }
+            "beat" => {
+                o.beat = Some(
+                    value
+                        .parse::<usize>()
+                        .map_err(|_| bad("a beat is a whole number from 0"))?,
+                );
+            }
+            "speed" => {
+                let s = value
+                    .parse::<f32>()
+                    .ok()
+                    .and_then(|s| film::SPEEDS.iter().copied().find(|k| (k - s).abs() < 0.01))
+                    .ok_or_else(|| bad("the speed is 0.5, 1, 1.5 or 2"))?;
+                o.speed = Some(s);
+            }
+            _ => {
+                if !script {
+                    return Err(format!("{arg} needs --script\n{LAUNCH_USAGE}"));
+                }
+                o.scale = Some(
+                    value
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|k| *k > 0. && k.is_finite())
+                        .ok_or_else(|| bad("--scale needs a positive finite number"))?,
+                );
+            }
+        }
+    }
+    // A place the Grand Tour has not got, its reel not named: the full reel, which has all.
+    if !o.reel_given && o.reel == film::ReelKind::GrandTour {
+        let in_tour = |key: &str| film::GRAND_TOUR_KEYS.contains(&key);
+        let lens_out = o.lens.as_deref().is_some_and(|k| !in_tour(k));
+        let section_out = o.section.as_deref().is_some_and(|s| {
+            !film::GRAND_TOUR_KEYS.iter().any(|k| {
+                universe::lens(k)
+                    .is_some_and(|l| film::shelf_slug(universe::shelf(l)).eq_ignore_ascii_case(s))
+            })
+        });
+        let chapter_out = o.chapter.is_some_and(|c| {
+            !film::GRAND_TOUR_KEYS.iter().any(|k| {
+                universe::lens(k).is_some_and(|l| universe::Level::ALL.get(c) == Some(&l.level))
+            })
+        });
+        if lens_out || section_out || chapter_out {
+            o.reel = film::ReelKind::Full;
+        }
+    }
+    Ok(o)
+}
+
 impl Game for App {
     fn open(&mut self, ctx: &mut Ctx) -> Result<(), String> {
         let (gpu, surface) = Surface::open(ctx, &Options::flat("Universe"))?;
@@ -2443,8 +3931,63 @@ impl Game for App {
         self.size = [size[0] as f32 / self.scale, size[1] as f32 / self.scale];
         self.dirty = true;
     }
+    fn event(&mut self, ctx: &mut Ctx, event: &window::winit::event::WindowEvent) -> bool {
+        use window::winit::event::{ElementState, WindowEvent as E};
+        use window::winit::keyboard::{Key as K2, NamedKey};
+        let live = self.movie().is_some_and(|m| !m.picker.open);
+        match event {
+            E::ModifiersChanged(m) => self.mods = m.state(),
+            E::CursorMoved { position, .. } => {
+                self.event_cursor = Some([position.x as f32, position.y as f32]);
+            }
+            // F, and a press on the fullscreen button, go fullscreen within the event: a
+            // browser lets a page do it only while the visitor's gesture is being handled.
+            E::Focused(false) => self.cancel_pointer(),
+            // A synthetic key (one held as the window got the focus) is no press of the
+            // visitor's, as the input itself takes it.
+            E::KeyboardInput {
+                event: e,
+                is_synthetic: false,
+                ..
+            } if live => {
+                let chord = self.mods.control_key() || self.mods.alt_key() || self.mods.super_key();
+                let down = e.state == ElementState::Pressed && !e.repeat && !chord;
+                let f = matches!(&e.logical_key, K2::Character(c) if c.eq_ignore_ascii_case("f"));
+                // A key that will open the picker before this frame's F is read: the F is
+                // typed into its search.
+                let opens = matches!(&e.logical_key, K2::Named(NamedKey::Tab))
+                    || matches!(&e.logical_key, K2::Character(c) if matches!(c.as_str(), "c" | "C" | "o" | "O" | "/"));
+                if down && opens {
+                    self.picker_key_seen = true;
+                } else if down && f && !self.picker_key_seen {
+                    toggle_fullscreen(ctx);
+                    self.fs_key_done = self.fs_key_done.saturating_add(1);
+                }
+            }
+            E::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } if live => {
+                let k = self.scale.max(0.1);
+                let on = self
+                    .event_cursor
+                    .and_then(|[x, y]| self.hit([x / k, y / k]))
+                    == Some(Action::Film(film::FilmAction::ToggleFullscreen));
+                if on {
+                    toggle_fullscreen(ctx);
+                    self.fs_click_done = true;
+                }
+            }
+            _ => {}
+        }
+        true
+    }
     fn frame(&mut self, ctx: &mut Ctx, input: &mut Input, dt: f32) {
         let again = self.tick(input, dt, ctx.now());
+        if std::mem::take(&mut self.fs_wanted) {
+            toggle_fullscreen(ctx);
+        }
         self.carry_out();
         if again {
             ctx.redraw();
@@ -2467,12 +4010,13 @@ impl App {
     /// A frame of `dt` seconds at `now` with its input; whether another is wanted.
     fn tick(&mut self, input: &Input, dt: f32, now: Instant) -> bool {
         self.now = now;
-        // While a picture in three dimensions moves, its march follows the frame time.
-        if self.solid_shown
-            && !self.still
-            && let Some(g) = &mut self.graphics
-        {
-            g.solid.pace(dt);
+        // While a picture in three dimensions moves, its march follows the frame time; a frame
+        // that compiled a scene's shader took that time compiling, not marching.
+        if let Some(g) = &mut self.graphics {
+            let compiled = g.solid.take_compiled();
+            if self.solid_shown && !self.still && !compiled {
+                g.solid.pace(dt);
+            }
         }
         let scale = self.script_scale.unwrap_or(input.scale as f32);
         if scale != self.scale && input.size[0] > 0 {
@@ -2481,8 +4025,8 @@ impl App {
             self.dirty = true;
         }
         self.input(input);
-        let mut moving = self.tour.is_some();
-        self.play_tour(dt);
+        self.since_seek += dt;
+        let mut moving = self.play_movie(dt);
         // A derivation's steps belong to their card, grown.
         if self.node != self.step_node || self.unfold_to < 1. {
             self.step_to = 0.;
@@ -2507,13 +4051,19 @@ impl App {
             w.model
                 .step(universe::Dt::new(f64::from(dt.min(0.1))).unwrap_or_default());
             moving = true;
-            self.said.sample(w, self.clock);
+            // The movie reads its rows as they are; only Explore keeps them for its statements.
+            if matches!(self.mode, film::Mode::Explore) {
+                self.said.sample(w, self.clock);
+            }
         }
         // A place not yet kept asks for frames until it is.
         let waiting = self.keep_place();
         if self.screen == Screen::Lens {
             self.judge_build(dt);
-            if let Some(w) = &self.world
+            // The statements are worked out in Explore only: in a browser the work runs where it
+            // is asked for, and the movie never waits on it.
+            if matches!(self.mode, film::Mode::Explore)
+                && let Some(w) = &self.world
                 && self.said.run(w, self.focus, dt)
             {
                 // Something is being worked out: keep coming back for it.
@@ -2692,22 +4242,9 @@ fn run() -> Result<(), String> {
     config.min_size = Some([1024., 680.]);
     config.pace = window::Pace::OnDemand;
     let launch = Launch::from_env(Seeded::No)?;
-    let usage = "Usage: universe-app [--lenses | --catalogue | --counts | --gate | --proofs | --sliders | --rows [SECONDS]] [--script WxH [--scale K]]";
-    let mut scale = None;
-    let mut args = launch.args.iter();
-    while let Some(flag) = args.next() {
-        match (flag.as_str(), args.next()) {
-            ("--scale", Some(k)) if launch.script.is_some() => {
-                scale = Some(
-                    k.parse::<f32>()
-                        .ok()
-                        .filter(|k| *k > 0. && k.is_finite())
-                        .ok_or("--scale needs a positive finite number")?,
-                );
-            }
-            _ => return Err(usage.into()),
-        }
-    }
+    // The movie unless Explore is asked for, where the arguments (or the page's address) say.
+    let opts = parse_launch_args(&launch.args, launch.script.is_some())?;
+    let scale = opts.scale;
     let save = save_path(launch.script.is_some());
     let hits = std::env::var_os("UNIVERSE_HITS").is_some();
     let labels = std::env::var_os("UNIVERSE_LABELS").is_some();
@@ -2718,6 +4255,7 @@ fn run() -> Result<(), String> {
         app.log_labels = labels;
         app.load(save.clone());
         app.come_back();
+        app.launch(&opts)?;
         Ok(app)
     })
 }
@@ -4938,6 +6476,594 @@ mod tests {
             app.act(Action::Open(nernst));
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        Ok(())
+    }
+
+    /// The app in the movie of reel `kind` from its start, playing or paused.
+    fn movie_app(kind: film::ReelKind, playing: bool) -> Result<App, String> {
+        let mut app = App::new()?;
+        app.start_movie(kind, film::Cue { shot: 0, beat: 0 }, playing);
+        if !app.is_movie() {
+            return Err("no movie".into());
+        }
+        Ok(app)
+    }
+
+    /// Frames of the app's own loop, a sixtieth of a second each, the first with `input`.
+    fn ticks(app: &mut App, input: &Input, n: usize) {
+        let mut now = app.now;
+        for k in 0..n {
+            now += Duration::from_millis(16);
+            let none = Input::default();
+            app.tick(if k == 0 { input } else { &none }, 1. / 60., now);
+            app.carry_out();
+        }
+    }
+
+    /// A key as the window gives it, going down or repeating, with Shift where `shift`.
+    fn stroke(key: window::winit::keyboard::Key, repeat: bool, shift: bool) -> Input {
+        let mut input = Input::default();
+        input.strokes = vec![window::KeyStroke {
+            key,
+            stroke: if repeat {
+                window::Stroke::Repeat
+            } else {
+                window::Stroke::Down
+            },
+            text: String::new(),
+            mods: window::Mods {
+                shift,
+                ..window::Mods::default()
+            },
+        }];
+        input
+    }
+
+    /// A reel's sections and chapters as its shots have them: contiguous, covering it in
+    /// order, each a whole run of one shelf (or one level), `continued` just where its shelf
+    /// came before; each shot linked just where it is built from the one before it.
+    fn check_reel(reel: &film::Reel, lenses: &[&'static Lens]) {
+        let kind = reel.kind;
+        let mut at = 0;
+        for (k, s) in reel.sections.iter().enumerate() {
+            assert_eq!(s.shots.start, at, "{kind:?} section {k}");
+            assert!(s.shots.end > s.shots.start, "{kind:?} section {k} empty");
+            at = s.shots.end;
+            let earlier = reel.sections[..k].iter().any(|e| e.shelf == s.shelf);
+            assert_eq!(s.continued, earlier, "{kind:?} section {k} continued");
+            if k > 0 {
+                let before = &reel.sections[k - 1];
+                assert!(
+                    before.shelf != s.shelf || before.chapter != s.chapter,
+                    "{kind:?} sections {k} and the one before are one run"
+                );
+            }
+            for i in s.shots.clone() {
+                let shot = reel.shots[i];
+                let l = lenses[shot.lens];
+                assert_eq!(shot.section, k, "{kind:?} {}", l.key);
+                assert_eq!(universe::shelf(l), s.shelf, "{kind:?} {}", l.key);
+                assert_eq!(shot.chapter, s.chapter, "{kind:?} {}", l.key);
+            }
+        }
+        assert_eq!(at, reel.len(), "{kind:?} sections cover the reel");
+        let mut at = 0;
+        for (k, c) in reel.chapters.iter().enumerate() {
+            assert_eq!(c.shots.start, at, "{kind:?} chapter {k}");
+            at = c.shots.end;
+            for i in c.shots.clone() {
+                let l = lenses[reel.shots[i].lens];
+                assert_eq!(universe::Level::ALL[c.level], l.level, "{kind:?} {}", l.key);
+            }
+        }
+        assert_eq!(at, reel.len(), "{kind:?} chapters cover the reel");
+        for (k, s) in reel.shots.iter().enumerate() {
+            let l = lenses[s.lens];
+            let linked = k > 0 && l.built_from.contains(&lenses[reel.shots[k - 1].lens].key);
+            assert_eq!(s.linked, linked, "{kind:?} {}", l.key);
+            assert_eq!(
+                s.has_solid,
+                universe::has_solid(l.key),
+                "{kind:?} {}",
+                l.key
+            );
+        }
+    }
+
+    /// The full reel has every lens once, none before what it is built from, level by level;
+    /// the 3D reel is the full one's lenses with a picture in depth, in its order; the Grand
+    /// Tour is its keys, every one a lens, in their order, over all six levels.
+    #[test]
+    fn reel_invariants_full_solid_and_grand_tour() -> Result<(), String> {
+        let lenses = universe::lenses();
+        let full = film::Reel::build(film::ReelKind::Full, &lenses);
+        let mut times = vec![0usize; lenses.len()];
+        for s in &full.shots {
+            times[s.lens] += 1;
+        }
+        let wrong: Vec<&str> = (0..lenses.len())
+            .filter(|&i| times[i] != 1)
+            .map(|i| lenses[i].key)
+            .collect();
+        assert!(wrong.is_empty(), "not once in the full reel: {wrong:?}");
+        let place: std::collections::HashMap<&str, usize> = full
+            .shots
+            .iter()
+            .enumerate()
+            .map(|(k, s)| (lenses[s.lens].key, k))
+            .collect();
+        let mut early = Vec::new();
+        for (k, s) in full.shots.iter().enumerate() {
+            let l = lenses[s.lens];
+            for b in l.built_from {
+                if place.get(b).is_some_and(|&j| j >= k) {
+                    early.push(format!("{} before {b}", l.key));
+                }
+            }
+        }
+        assert!(early.is_empty(), "{}", early.join("\n"));
+        let levels: Vec<usize> = full.chapters.iter().map(|c| c.level).collect();
+        assert_eq!(levels, (0..universe::Level::ALL.len()).collect::<Vec<_>>());
+        check_reel(&full, &lenses);
+        let shelves = universe::shelves().len();
+        let resumed = full.sections.iter().filter(|s| s.continued).count();
+        println!(
+            "full reel: {} shots, {} sections over {shelves} shelves ({resumed} continued)",
+            full.len(),
+            full.sections.len()
+        );
+        assert!(
+            full.sections.len() - resumed <= shelves,
+            "a shelf begun twice"
+        );
+
+        let solid = film::Reel::build(film::ReelKind::Solid3D, &lenses);
+        let want: Vec<usize> = full
+            .shots
+            .iter()
+            .map(|s| s.lens)
+            .filter(|&i| universe::has_solid(lenses[i].key))
+            .collect();
+        let got: Vec<usize> = solid.shots.iter().map(|s| s.lens).collect();
+        assert_eq!(got, want);
+        assert!(solid.shots.iter().all(|s| s.has_solid));
+        check_reel(&solid, &lenses);
+        println!("3D reel: {} shots", solid.len());
+
+        let tour = film::Reel::build(film::ReelKind::GrandTour, &lenses);
+        let keys: Vec<&str> = tour.shots.iter().map(|s| lenses[s.lens].key).collect();
+        assert_eq!(
+            keys,
+            film::GRAND_TOUR_KEYS,
+            "every Grand Tour key a lens, in order"
+        );
+        let levels: Vec<usize> = tour.chapters.iter().map(|c| c.level).collect();
+        assert_eq!(levels, (0..universe::Level::ALL.len()).collect::<Vec<_>>());
+        check_reel(&tour, &lenses);
+        assert!(
+            tour.shots.iter().any(|s| s.has_solid),
+            "the tour has a picture in depth"
+        );
+        Ok(())
+    }
+
+    /// `universe::has_solid` (a sorted list, no model started) says of every lens what its
+    /// model at its start does.
+    #[test]
+    fn has_solid_matches_every_lens() {
+        let mut wrong = Vec::new();
+        let mut with = 0;
+        for l in universe::lenses() {
+            let shows = l.start(1).solid().is_some();
+            with += usize::from(shows);
+            if universe::has_solid(l.key) != shows {
+                wrong.push(format!(
+                    "{}: listed {}, shows {shows}",
+                    l.key,
+                    universe::has_solid(l.key)
+                ));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        println!("{with} lenses with a picture in three dimensions");
+    }
+
+    /// Seating a beat sets the world as that beat has it whatever was set before: Run,
+    /// Formula, Away, Back and Run again end where Run began, and so does a shot left and
+    /// come back to.
+    #[test]
+    fn seat_is_idempotent_across_beats_and_shots() -> Result<(), String> {
+        use film::BeatKind as B;
+        let mut app = App::new()?;
+        app.view3d = false;
+        app.start_movie(film::ReelKind::Full, film::Cue { shot: 0, beat: 0 }, false);
+        let n = app.movie().map_or(0, |m| m.reel.len());
+        // A shot with every kind of beat: its formulas, its ingredient away and back.
+        let mut found = None;
+        for shot in 0..n {
+            app.seat(film::Cue { shot, beat: 0 }, false);
+            let beats: Vec<B> = app
+                .movie()
+                .map(|m| m.beats.iter().map(|b| b.kind).collect())
+                .unwrap_or_default();
+            let at = |want: fn(&B) -> bool| beats.iter().position(want);
+            if let (Some(f), Some(a), Some(b)) = (
+                at(|k| matches!(k, B::Formula(_))),
+                at(|k| matches!(k, B::Away(_))),
+                at(|k| matches!(k, B::Back(_))),
+            ) {
+                found = Some((shot, f, a, b));
+                break;
+            }
+        }
+        let (shot, f, a, b) = found.ok_or("no shot with formulas and an ingredient")?;
+        app.seat(film::Cue { shot, beat: 0 }, false);
+        let state = |app: &App| {
+            let w = app.world.as_ref().map(|w| (w.index, w.inner.clone()));
+            (w, app.node, app.movie().map(|m| m.cue), app.status_line())
+        };
+        let start = state(&app);
+        app.seat(film::Cue { shot, beat: f }, false);
+        assert!(app.node.is_some(), "a formula's beat lights its card");
+        app.seat(film::Cue { shot, beat: a }, false);
+        assert!(app.world.as_ref().is_some_and(|w| !w.has(&[], 0)));
+        let away = app.world.as_ref().map(|w| w.inner.clone());
+        app.seat(film::Cue { shot, beat: a }, false);
+        assert_eq!(
+            app.world.as_ref().map(|w| w.inner.clone()),
+            away,
+            "Away twice"
+        );
+        app.seat(film::Cue { shot, beat: b }, false);
+        assert!(app.world.as_ref().is_some_and(|w| w.has(&[], 0)));
+        assert_eq!(app.node, None);
+        app.seat(film::Cue { shot, beat: 0 }, false);
+        assert_eq!(state(&app), start, "Run after every beat");
+        // Away, then off to another shot and back: a new world there, as at the start.
+        app.seat(film::Cue { shot, beat: a }, false);
+        let other = if shot + 1 < n { shot + 1 } else { 0 };
+        app.seat(
+            film::Cue {
+                shot: other,
+                beat: 0,
+            },
+            false,
+        );
+        app.seat(film::Cue { shot, beat: 0 }, false);
+        assert_eq!(state(&app), start, "a shot come back to");
+        Ok(())
+    }
+
+    /// Wasm guard: the movie never works out statements (in a browser that work runs on the
+    /// frame), however long it plays and however it is sought.
+    #[test]
+    fn movie_mode_never_runs_said_wasm_guard() -> Result<(), String> {
+        use window::winit::keyboard::{Key as K2, NamedKey as K};
+        let mut app = movie_app(film::ReelKind::GrandTour, true)?;
+        for k in 0..6 {
+            ticks(&mut app, &Input::default(), 80);
+            let key = if k % 2 == 0 {
+                K::ArrowRight
+            } else {
+                K::ArrowLeft
+            };
+            ticks(&mut app, &stroke(K2::Named(key), false, false), 1);
+            ticks(&mut app, &stroke(K2::Named(K::ArrowRight), true, false), 1);
+            ticks(&mut app, &stroke(K2::Named(K::ArrowRight), false, true), 18);
+        }
+        assert!(app.is_movie());
+        assert!(app.said.is_idle_empty(), "the movie worked out statements");
+        assert!(
+            app.status_line().contains("mode=movie playing=1"),
+            "{}",
+            app.status_line()
+        );
+        Ok(())
+    }
+
+    /// Seeks in a row (a key held, taps close together, a drag) make one world when they
+    /// settle, not one each; a single tap makes its world at once.
+    #[test]
+    fn debounced_seek_constructs_single_world() -> Result<(), String> {
+        use window::winit::keyboard::{Key as K2, NamedKey as K};
+        let right = |repeat| stroke(K2::Named(K::ArrowRight), repeat, false);
+        let mut app = movie_app(film::ReelKind::GrandTour, false)?;
+        ticks(&mut app, &Input::default(), 30);
+        let runs = app.runs;
+        // A tap: its world at once.
+        ticks(&mut app, &right(false), 1);
+        assert_eq!(app.runs, runs + 1);
+        assert!(
+            app.status_line().contains(" film=2 "),
+            "{}",
+            app.status_line()
+        );
+        // Held: the shot shown moves on each repeat, no world made until it settles.
+        for _ in 0..5 {
+            ticks(&mut app, &right(true), 1);
+        }
+        assert_eq!(app.runs, runs + 1, "a world each repeat");
+        let line = app.status_line();
+        assert!(
+            line.contains(" film=7 ") && line.contains("seeking=1"),
+            "{line}"
+        );
+        ticks(&mut app, &Input::default(), 20);
+        assert_eq!(app.runs, runs + 2, "one world when settled");
+        let line = app.status_line();
+        let want = format!("lens={} ", film::GRAND_TOUR_KEYS[6]);
+        assert!(line.contains(&want) && line.contains("seeking=0"), "{line}");
+        // Taps in a row: the first at once, the rest one world when quiet.
+        ticks(&mut app, &Input::default(), 30);
+        for _ in 0..3 {
+            ticks(&mut app, &right(false), 1);
+        }
+        assert_eq!(app.runs, runs + 3);
+        ticks(&mut app, &Input::default(), 20);
+        assert_eq!(app.runs, runs + 4);
+        assert!(
+            app.status_line().contains(" film=10 "),
+            "{}",
+            app.status_line()
+        );
+        Ok(())
+    }
+
+    /// The launch's arguments, as a command line and as a page's address give them; one that
+    /// is not one, or a value not one of its, is refused naming it.
+    #[test]
+    fn launch_args_parser_valid_and_invalid() -> Result<(), String> {
+        let parse = |v: &[&str], script| {
+            let args: Vec<String> = v.iter().map(|s| (*s).to_owned()).collect();
+            parse_launch_args(&args, script)
+        };
+        let o = parse(&[], false)?;
+        assert_eq!(
+            (o.mode, o.reel, o.paused),
+            (LaunchMode::Movie, film::ReelKind::GrandTour, false)
+        );
+        assert_eq!(
+            parse(&["--mode", "explore"], false)?.mode,
+            LaunchMode::Explore
+        );
+        assert_eq!(parse(&["--explore"], false)?.mode, LaunchMode::Explore);
+        assert_eq!(parse(&["mode=way"], false)?.mode, LaunchMode::Way);
+        assert_eq!(
+            parse(&["--reel", "full"], false)?.reel,
+            film::ReelKind::Full
+        );
+        assert_eq!(parse(&["reel=3d"], false)?.reel, film::ReelKind::Solid3D);
+        assert!(parse(&["--paused"], false)?.paused);
+        assert!(parse(&["paused=1"], false)?.paused);
+        assert!(!parse(&["paused=0"], false)?.paused);
+        assert!(parse(&["paused"], false)?.paused);
+        assert!(parse(&["--mute"], false)?.mute && parse(&["mute=1"], false)?.mute);
+        assert!(parse(&["--fullscreen"], false)?.fullscreen);
+        assert!(parse(&["fullscreen=1"], false)?.fullscreen);
+        assert_eq!(parse(&["--speed", "1.5"], false)?.speed, Some(1.5));
+        assert_eq!(parse(&["speed=0.5"], false)?.speed, Some(0.5));
+        assert_eq!(parse(&["--beat", "3"], false)?.beat, Some(3));
+        assert_eq!(parse(&["beat=0"], false)?.beat, Some(0));
+        assert_eq!(parse(&["--chapter", "3"], false)?.chapter, Some(2));
+        assert_eq!(parse(&["chapter=biology"], false)?.chapter, Some(3));
+        assert_eq!(parse(&["--scale", "2"], true)?.scale, Some(2.));
+        // A place in the Grand Tour keeps it; one not in it, its reel not named, is the full reel.
+        let o = parse(&["--lens", "nernst"], false)?;
+        assert_eq!(
+            (o.reel, o.lens.as_deref()),
+            (film::ReelKind::GrandTour, Some("nernst"))
+        );
+        assert_eq!(parse(&["lens=pendulum"], false)?.reel, film::ReelKind::Full);
+        assert_eq!(
+            parse(&["--at", "pendulum"], false)?.reel,
+            film::ReelKind::Full
+        );
+        assert_eq!(
+            parse(&["--reel", "3d", "lens=pendulum"], false)?.reel,
+            film::ReelKind::Solid3D
+        );
+        assert_eq!(
+            parse(&["section=chemistry"], false)?.reel,
+            film::ReelKind::GrandTour
+        );
+        let tour_shelves: Vec<usize> = film::GRAND_TOUR_KEYS
+            .iter()
+            .filter_map(|k| universe::lens(k))
+            .map(universe::shelf)
+            .collect();
+        if let Some(t) = (0..universe::shelves().len()).find(|t| !tour_shelves.contains(t)) {
+            let slug = film::shelf_slug(t);
+            let o = parse(&["--section", slug.as_str()], false)?;
+            assert_eq!(
+                (o.reel, o.reel_given),
+                (film::ReelKind::Full, false),
+                "{slug}"
+            );
+            let section = format!("section={slug}");
+            let o = parse(&["reel=tour", section.as_str()], false)?;
+            assert_eq!(o.reel, film::ReelKind::GrandTour);
+        }
+        // Refused, naming what is wrong.
+        for (args, names) in [
+            (&["--speed", "3"][..], "3"),
+            (&["--reel", "bogus"][..], "bogus"),
+            (&["--wat"][..], "--wat"),
+            (&["--mode"][..], "--mode"),
+            (&["mode=cinema"][..], "cinema"),
+            (&["lens=nope-not-a-lens"][..], "nope-not-a-lens"),
+            (&["section=nowhere"][..], "nowhere"),
+            (&["paused=maybe"][..], "maybe"),
+            (&["movie"][..], "movie"),
+            (&["--beat", "-1"][..], "-1"),
+            (&["--chapter", "7"][..], "7"),
+            (&["--scale", "2"][..], "--scale"),
+        ] {
+            match parse(args, false) {
+                Ok(o) => return Err(format!("{args:?} taken: {o:?}")),
+                Err(e) => assert!(e.contains(names), "{args:?}: {e}"),
+            }
+        }
+        Ok(())
+    }
+
+    /// A seek straight to a beat without its ingredient runs the world on (boundedly) until
+    /// its law is seen to break, rather than showing it at its first instant; seated there
+    /// again, nothing more is run.
+    #[test]
+    fn cold_seek_to_away_warms_up() -> Result<(), String> {
+        let mut app = movie_app(film::ReelKind::GrandTour, false)?;
+        let n = app.movie().map_or(0, |m| m.reel.len());
+        let mut warmed = 0;
+        let mut tried = 0;
+        for shot in 0..n {
+            app.seat(film::Cue { shot, beat: 0 }, false);
+            let Some(away) = app.movie().and_then(|m| {
+                m.beats
+                    .iter()
+                    .position(|b| matches!(b.kind, film::BeatKind::Away(_)))
+            }) else {
+                continue;
+            };
+            tried += 1;
+            app.warmed = usize::MAX;
+            app.seat(film::Cue { shot, beat: away }, false);
+            let w = app.world.as_ref().ok_or("no world")?;
+            let key = w.lens.key;
+            assert!(!w.has(&[], 0), "{key}: its ingredient is there");
+            assert!(
+                app.warmed <= film::COLD_AWAY_MAX_STEPS,
+                "{key}: {}",
+                app.warmed
+            );
+            let (rows, held, _) = w.rows();
+            assert!(
+                app.warmed == film::COLD_AWAY_MAX_STEPS || (rows > 0 && held < rows),
+                "{key}: stopped after {} steps with its law holding",
+                app.warmed
+            );
+            warmed += usize::from(app.warmed > 0);
+            // Seated there again: already away, nothing run.
+            app.warmed = 0;
+            app.seat(film::Cue { shot, beat: away }, false);
+            assert_eq!(app.warmed, 0, "{key}");
+        }
+        assert!(tried > 0 && warmed > 0, "{tried} tried, {warmed} warmed");
+        Ok(())
+    }
+
+    /// The status line says the movie's state in its words, and Explore's at rest.
+    #[test]
+    fn the_status_line_says_the_movie() -> Result<(), String> {
+        let app = App::new()?;
+        let line = app.status_line();
+        assert!(
+            line.ends_with("mode=explore playing=0 paused=0 ended=0 reel=none cue=0.0 beat=none section=none chapter=none speed=1 hold=0 muted=0 picker=0 chrome=0 seeking=0"),
+            "{line}"
+        );
+        let mut app = movie_app(film::ReelKind::GrandTour, false)?;
+        let line = app.status_line();
+        let lens = format!("lens={} ", film::GRAND_TOUR_KEYS[0]);
+        for want in [
+            " tour=1 ",
+            " film=1 ",
+            "mode=movie playing=0 paused=1 ended=0 reel=tour cue=1.1 beat=run ",
+            "chapter=mathematics speed=1 hold=0 muted=0 picker=0 chrome=1 seeking=0",
+            lens.as_str(),
+        ] {
+            assert!(line.contains(want), "{want:?} in {line}");
+        }
+        if let Some(m) = app.movie_mut() {
+            m.speed = 1.5;
+        }
+        assert!(app.status_line().contains(" speed=1.5 "));
+        Ok(())
+    }
+
+    /// The movie keeps its lines (where it is, the sound) beside Explore's place without
+    /// touching it, and the next start reads both.
+    #[test]
+    fn the_movie_keeps_its_place_beside_explores() -> Result<(), String> {
+        let dir = std::env::temp_dir().join(format!("universe-film-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut app = App::new()?;
+        app.save = Some(dir.join("assembled.txt"));
+        let nernst = app.index_of("nernst").ok_or("no nernst")?;
+        app.act(Action::Open(nernst));
+        app.keep_place();
+        app.carry_out();
+        app.start_movie(
+            film::ReelKind::GrandTour,
+            film::Cue { shot: 0, beat: 0 },
+            false,
+        );
+        app.sound.muted = true;
+        app.now += Duration::from_secs(2);
+        app.keep_place();
+        app.carry_out();
+        let text = std::fs::read_to_string(dir.join("last.txt")).unwrap_or_default();
+        let first = film::GRAND_TOUR_KEYS[0];
+        assert!(text.lines().any(|l| l == "lens nernst"), "{text:?}");
+        assert!(
+            text.lines().any(|l| l == format!("film tour {first} 0")),
+            "{text:?}"
+        );
+        assert!(text.lines().any(|l| l == "mute 1"), "{text:?}");
+        let mut again = App::new()?;
+        again.save = Some(dir.join("assembled.txt"));
+        again.come_back();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(again.world.as_ref().map(|w| w.lens.key), Some("nernst"));
+        assert_eq!(
+            again.bookmark.map(|b| (b.reel, b.lens_key, b.beat)),
+            Some((film::ReelKind::GrandTour, first, 0))
+        );
+        assert!(again.sound.muted);
+        Ok(())
+    }
+
+    /// Explore and the movie hand the world to each other: E leaves on the very world shown
+    /// (the movie kept), T comes back from the lens shown, the picker never lets a key through.
+    #[test]
+    fn explore_and_the_movie_hand_over() -> Result<(), String> {
+        use window::winit::keyboard::{Key as K2, NamedKey as K};
+        let ch = |c: &str| K2::Character(c.into());
+        let mut app = movie_app(film::ReelKind::GrandTour, true)?;
+        ticks(&mut app, &Input::default(), 10);
+        let run = app.world.as_ref().map(|w| w.run);
+        ticks(&mut app, &stroke(ch("e"), false, false), 1);
+        assert!(!app.is_movie());
+        assert_eq!(app.world.as_ref().map(|w| w.run), run, "the same world");
+        assert_eq!(
+            app.bookmark.map(|b| b.lens_key),
+            Some(film::GRAND_TOUR_KEYS[0])
+        );
+        // Pendulum is not in the tour: T plays it in the full reel.
+        let pendulum = app.index_of("pendulum").ok_or("no pendulum")?;
+        app.act(Action::Open(pendulum));
+        ticks(&mut app, &stroke(ch("t"), false, false), 1);
+        let line = app.status_line();
+        assert!(
+            line.contains("lens=pendulum ") && line.contains("reel=full"),
+            "{line}"
+        );
+        // The picker open: Space is typed, not played; Escape closes it and plays again.
+        ticks(&mut app, &stroke(ch("c"), false, false), 1);
+        assert!(app.status_line().contains("picker=1 "));
+        ticks(&mut app, &stroke(ch("k"), false, false), 1);
+        assert_eq!(
+            app.movie().map(|m| m.picker.query.clone()),
+            Some("k".into())
+        );
+        assert!(app.status_line().contains("paused=1 "));
+        ticks(&mut app, &stroke(K2::Named(K::Escape), false, false), 1);
+        let line = app.status_line();
+        assert!(
+            line.contains("picker=0 ") && line.contains("playing=1 "),
+            "{line}"
+        );
+        // Escape never leaves the movie.
+        ticks(&mut app, &stroke(K2::Named(K::Escape), false, false), 1);
+        assert!(app.is_movie());
         Ok(())
     }
 }

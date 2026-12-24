@@ -7,7 +7,7 @@
   {"package": "vau", "title": "Vau", "pitch": "A radio of songs written as s-expressions. The screen is the song's own text, lit as it sounds.", "kind": "app", "keys": "N next song, Space pause, G genre."},
   {"package": "breakcore-a", "title": "Breakcore-A", "pitch": "A sampler's face on procedural genres: breaks taped, sliced and played live.", "kind": "app"},
   {"package": "wardrobe", "title": "Wardrobe", "pitch": "Dress a medieval character, craft what it wears, then try every tool in a stone yard.", "kind": "app"},
-  {"package": "universe-app", "title": "Atlas Universe", "pitch": "Connected scientific models you can open, change and follow.", "kind": "app", "bin": "universe-app"},
+  {"package": "universe-app", "title": "Atlas Universe", "pitch": "A movie of connected scientific models from counting to societies — pause any scene to explore it live.", "kind": "app", "bin": "universe-app", "keys": "Space pauses, ← → change scene, C sections, E explores."},
   {"package": "desk", "title": "Desk", "pitch": "The engine's terminal widgets, drawn in pixels over a 3D view.", "kind": "app"},
   {"package": "culture", "title": "Pysanka", "pitch": "Wax and dye: carpathian egg ornamentation.", "kind": "demo", "args": ["pysanka"], "length": "3:12", "thumb": "demos/assets/pysanka.png", "keys": "Space pauses, ← → change scene, E explores."},
   {"package": "culture", "title": "Rushnyk", "pitch": "Thread and loom: carpathian cross-stitch and weaving.", "kind": "demo", "args": ["rushnyk"], "length": "3:12", "thumb": "demos/assets/rushnyk.png", "keys": "Space pauses, ← → change scene, E explores."},

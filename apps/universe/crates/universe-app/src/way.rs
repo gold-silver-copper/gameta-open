@@ -138,7 +138,7 @@ impl App {
 }
 
 /// Why a result was found, in a few words.
-fn why_text(why: &Why) -> String {
+pub(crate) fn why_text(why: &Why) -> String {
     match why {
         Why::Title => String::new(),
         Why::Law(n) => format!("its pinned law: {n}"),

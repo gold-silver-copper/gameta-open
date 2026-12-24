@@ -168,6 +168,16 @@ pub const MEAN: f32 = 2.;
 const STAND: f32 = 0.4;
 
 impl Said {
+    /// Whether nothing was ever asked, started or kept (the movie works none of it out).
+    #[cfg(test)]
+    pub fn is_idle_empty(&self) -> bool {
+        self.change.is_none()
+            && self.changes.is_empty()
+            && self.seen.is_none()
+            && self.broken.is_empty()
+            && self.founds.is_empty()
+            && self.rows.is_none()
+    }
     /// Poll what runs, start what is wanted for `world` (its change once its settings have
     /// stood a moment); true while something runs.
     pub fn run(&mut self, world: &World, focus: usize, dt: f32) -> bool {

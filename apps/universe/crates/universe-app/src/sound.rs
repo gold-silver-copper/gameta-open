@@ -1,7 +1,9 @@
 //! Quiet synthesized cues through gameta's one sound output: a zoom in rises, a zoom out
 //! falls, an ingredient taken away drops low. No device is not an error: nothing is heard.
-use synth::play::{Knob, Out, SR, Source};
 use std::f32::consts::TAU;
+use std::time::Duration;
+use synth::play::{Knob, Out, SR, Source};
+use web_time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cue {
@@ -83,6 +85,7 @@ struct Device {
 pub struct Sound {
     out: Option<Device>,
     pub muted: bool,
+    last_seek: Option<Instant>,
 }
 
 impl Sound {
@@ -91,6 +94,7 @@ impl Sound {
         Self {
             out: None,
             muted: false,
+            last_seek: None,
         }
     }
     /// The system's output (or silence where there is none).
@@ -121,5 +125,20 @@ impl Sound {
         {
             knob.set((knob.get() + 1.) % 65_536.);
         }
+    }
+    /// Play a seek cue, throttled to at most once every 80 ms so rapid scrubbing stays quiet.
+    pub fn cue_seek(&mut self, cue: Cue) {
+        if self.muted {
+            return;
+        }
+        let now = Instant::now();
+        if self
+            .last_seek
+            .is_some_and(|prev| now.saturating_duration_since(prev) < Duration::from_millis(80))
+        {
+            return;
+        }
+        self.last_seek = Some(now);
+        self.cue(cue);
     }
 }

@@ -1,12 +1,9 @@
-# The film (T): from mathematics up, each lens runs, loses an ingredient, gets it back, and the
-# next comes out of the one it is built from; a click takes the controls.
+# Full Universe: each lens runs, loses an ingredient, gets it back, and the next comes
+# out of the one it is built from. E takes the controls; T watches from here again.
 frames 2
-wait screen=way
-type counting
-wait sel=counting
-key tap Enter
-wait lens=counting
-key tap KeyT
+wait mode=movie
+wait reel=full
+wait film=1
 wait tour=1
 wait lens=counting
 frames 200
@@ -39,17 +36,25 @@ wait lens=power
 wait settled=1
 frames 200
 shot t06-powers.png
-cursor 640 300
-mouse tap left
+key tap KeyE
+wait mode=explore
 wait tour=0
+wait lens=power
 frames 2
 shot t07-controls-taken.png
 key tap Digit1
 wait switches=0
 key tap KeyT
+wait mode=movie
 wait tour=1
+wait reel=full
 wait film=4
+wait lens=power
+wait switches=1 30
+wait playing=1
 frames 30
 shot t08-film-from-here.png
 key tap Escape
-wait tour=0
+wait chrome=0 10
+wait mode=movie
+wait tour=1
