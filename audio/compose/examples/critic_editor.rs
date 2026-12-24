@@ -6,7 +6,6 @@
 
 use compose::pattern::lower::{Tapes, lower_seen};
 use compose::pattern::score::{Edit, Part, Score};
-use compose::pattern::time::Q;
 use compose::vau;
 use compose::vau::eval::{Eval, Here, Names, Value, World};
 use compose::vau::music::{Event, Music, What};
@@ -20,14 +19,22 @@ const BAND_PLAYERS: &[&str] = &["growl", "lead", "upper", "held", "keys"];
 
 fn word_node(w: &str) -> Node {
     Node {
-        at: At::default(),
+        at: At {
+            file: "page".into(),
+            line: 1,
+            col: 1,
+        },
         form: Form::Word(w.into()),
     }
 }
 
 fn list_node(items: Vec<Node>) -> Node {
     Node {
-        at: At::default(),
+        at: At {
+            file: "page".into(),
+            line: 1,
+            col: 1,
+        },
         form: Form::List(items.into()),
     }
 }
@@ -907,7 +914,7 @@ fn main() -> Result<(), String> {
             .music
             .told
             .iter()
-            .filter_map(|t| t.wrote.as_ref().map(|(_, w)| w.as_str()))
+            .filter_map(|t| t.wrote.as_ref().map(|(_, w)| &**w))
             .collect();
         step_counts.push(wrote_steps.len());
         let sum_chars: usize = wrote_steps.iter().map(|s| s.len()).sum();
