@@ -782,9 +782,15 @@ fn contrast(s: &Score, hits: &[Hit]) -> Option<i32> {
     }
     None
 }
+#[derive(Default, Clone, Copy)]
+struct Count {
+    pass: usize,
+    planted: usize,
+    witness: Option<(usize, i32)>,
+}
 #[derive(Default)]
 struct Quality {
-    counts: Map<&'static str, (usize, usize, Option<(usize, i32)>)>,
+    counts: Map<&'static str, Count>,
     edges: Map<&'static str, Map<&'static str, usize>>,
     seconds: Vec<f64>,
 }
@@ -833,14 +839,14 @@ impl Quality {
         }
         for plant in [false, true] {
             let mut mark = |name, at: Option<i32>| {
-                let (ok, bad, witness) = self.counts.entry(name).or_default();
+                let count = self.counts.entry(name).or_default();
                 if let Some(pos) = at {
                     if plant {
-                        *bad += 1
+                        count.planted += 1
                     } else {
-                        *ok += 1;
+                        count.pass += 1;
                         if pos >= 0 {
-                            witness.get_or_insert((n, 1 + pos / 16));
+                            count.witness.get_or_insert((n, 1 + pos / 16));
                         }
                     }
                 }
@@ -869,7 +875,11 @@ impl Quality {
         );
         for key in self.counts.keys() {
             let field = |q: &Self| {
-                let (ok, bad, case) = q.counts.get(key).copied().unwrap_or_default();
+                let Count {
+                    pass: ok,
+                    planted: bad,
+                    witness: case,
+                } = q.counts.get(key).copied().unwrap_or_default();
                 let seen = case.map_or_else(String::new, |(n, b)| format!(" {n}:{b}"));
                 format!("{ok}/{bad}{seen}")
             };
@@ -899,20 +909,28 @@ impl Quality {
 fn rescore(text: &str) -> Result<Score> {
     Ok(vau::score("page", text, vau::shelf)?.0)
 }
+// Several decks or seats (e.g. `break 2`, `break 3`) can belong to one
+// player. A new order of decks alone does not count as an intervention.
+fn named(s: &Score) -> Result<Map<&'static str, Set<Hit>>> {
+    let mut players = Map::<_, Set<_>>::new();
+    for part in s.parts() {
+        let who = part.0.split_whitespace().next().unwrap_or(part.0);
+        let set = players.entry(who).or_default();
+        for hit in extract(std::slice::from_ref(part))?.hits {
+            set.insert(Hit { line: 0, ..hit });
+        }
+    }
+    Ok(players)
+}
 fn changes(a: &Score, b: &Score) -> Result<Map<&'static str, Vec<Hit>>> {
     let mut changed = Map::new();
-    let names: Set<_> = a.parts().iter().chain(b.parts()).map(|(k, _)| *k).collect();
-    for k in names {
-        let part = |s: &Score| -> Result<Set<_>> {
-            let mut all = Set::new();
-            for p in s.parts().iter().filter(|(key, _)| *key == k) {
-                all.extend(extract(std::slice::from_ref(p))?.hits)
-            }
-            Ok(all)
-        };
-        let before = part(a)?;
-        let after = part(b)?;
-        let delta: Vec<_> = before.symmetric_difference(&after).copied().collect();
+    let a = named(a)?;
+    let b = named(b)?;
+    let empty = Set::new();
+    for &k in a.keys().chain(b.keys()).collect::<Set<_>>() {
+        let before = a.get(k).unwrap_or(&empty);
+        let after = b.get(k).unwrap_or(&empty);
+        let delta: Vec<_> = before.symmetric_difference(after).copied().collect();
         if !delta.is_empty() {
             changed.insert(k, delta);
         }
@@ -977,7 +995,7 @@ fn probe(n: u64, text: &str) -> Result<&'static str> {
         return Ok("edit refused");
     };
     let mut delta = changes(&brake, &reverse)?;
-    let source = |name: &str| matches!(name.split_whitespace().next(), Some("break" | "drums"));
+    let source = |name: &str| matches!(name, "break" | "drums");
     let moved = delta.keys().any(|k| source(k));
     delta.retain(|k, _| !source(k));
     if !moved && brake.moves() == reverse.moves() {
@@ -987,13 +1005,7 @@ fn probe(n: u64, text: &str) -> Result<&'static str> {
         return Ok("no distinct reply");
     }
     for (who, events) in delta {
-        let count = |s: &Score| -> Result<usize> {
-            let mut sum = 0;
-            for p in s.parts().iter().filter(|(k, _)| *k == who) {
-                sum += extract(std::slice::from_ref(p))?.hits.len()
-            }
-            Ok(sum)
-        };
+        let count = |s: &Score| -> Result<usize> { Ok(named(s)?.get(who).map_or(0, Set::len)) };
         println!(
             "vau {n} {who}: first changed sixteenth {:?}; attacks original/brake/reverse {}/{}/{}",
             events.first().map(|h| h.at + 1),
