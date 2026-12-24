@@ -489,6 +489,30 @@ fn leaps(line: &[(Q, Q, f32)], pitches: &[f32]) -> usize {
     count
 }
 
+/// Intervals between successive onsets inside a phrase that are not as
+/// written: where a fold has bent the tune's shape (flattened or leapt).
+fn bent(line: &[(Q, Q, f32)], pitches: &[f32]) -> usize {
+    let mut notes: Vec<(Q, Q, f32, f32)> = (line.iter().zip(pitches))
+        .map(|(n, p)| (n.0, n.1, n.2, *p))
+        .collect();
+    notes.sort_by(|a, b| a.0.cmp(&b.0).then(b.2.total_cmp(&a.2)));
+    let (mut count, mut last, mut end): (usize, Option<(Q, f32, f32)>, Q) = (0, None, Q::ZERO);
+    for (at, len, w, p) in notes {
+        if let Some((was, lw, lp)) = last {
+            if at == was {
+                continue;
+            }
+            let joined = at < end.plus(Q::ratio::<1, 4>()).unwrap();
+            if joined && ((p - lp) - (w - lw)).abs() > 0.5 {
+                count += 1;
+            }
+        }
+        last = Some((at, w, p));
+        end = end.max(at.plus(len).unwrap());
+    }
+    count
+}
+
 /// The band's old way: the whole line by the octave admitting most notes
 /// (ties nearest home), what is still out folded alone.
 fn as_the_band(line: &[(Q, Q, f32)], (lo, hi): (f32, f32)) -> (i32, Vec<f32>) {
@@ -537,7 +561,7 @@ fn folds(genre: &str) -> String {
             };
             let lowest = |v: &[f32]| v.iter().copied().fold(f32::INFINITY, f32::min);
             out.push(format!(
-                "FOLD {genre} {n} {who} low {low} notes {} leaps {} {} {} {} minority {} lowest {} {} {} {}",
+                "FOLD {genre} {n} {who} low {low} notes {} leaps {} {} {} {} minority {} lowest {} {} {} {} bent {} {} {}",
                 line.len(),
                 leaps(&line, &as_written),
                 leaps(&line, &band),
@@ -548,11 +572,83 @@ fn folds(genre: &str) -> String {
                 lowest(&band),
                 lowest(&alone),
                 lowest(&gathered),
+                bent(&line, &band),
+                bent(&line, &alone),
+                bent(&line, &gathered),
             ));
         }
     }
     out.join("\n")
 }
+
+/// A page's own word on its kind (`(style x)` in its song), if it says.
+fn style(page: &str) -> Option<String> {
+    let trees = crate::vau::read::read("page", page).ok()?;
+    let song = trees.iter().find(|t| t.head() == Some("song"))?;
+    let said = song.list()?.iter().find(|l| l.head() == Some("style"))?;
+    said.list()?.get(1)?.word().map(str::to_owned)
+}
+
+/// Two breakcore songs of a world (by their style), each through the
+/// master: every section's loudness, the arc, and each bass's lowest note
+/// as written and as played.
+fn world(name: &str) -> String {
+    let mut out = Vec::new();
+    let numbers = (500..=559u64).filter(|n| {
+        crate::vau::page("breakcore", *n).is_ok_and(|p| style(&p).as_deref() == Some(name))
+    });
+    for n in numbers.take(2) {
+        let page = crate::vau::page("breakcore", n).unwrap();
+        let song = crate::vau::song("page", &page, crate::vau::books::shelf).unwrap();
+        play::REACHED.lock().unwrap().clear();
+        let score = play::score(&song).unwrap().0;
+        let written = std::mem::take(&mut *play::REACHED.lock().unwrap());
+        let started = Instant::now();
+        let audio = render(&score, 0.0).unwrap();
+        let secs = started.elapsed().as_secs_f64();
+        let bpm = score.chart.bpm.get();
+        let sections: Vec<String> = (score.chart.sections.iter())
+            .map(|s| {
+                let (a, b) = (s.span.from().to_f64(), s.span.to().to_f64());
+                format!(
+                    "{}@{a:.0}-{b:.0}={:.1}",
+                    s.name.replace(' ', "_"),
+                    lufs(&audio, bpm, (a, b))
+                )
+            })
+            .collect();
+        out.push(format!(
+            "WORLD {name} {n} {} sections {}",
+            master(&score, &audio, secs),
+            sections.join(",")
+        ));
+        for (who, reach, low, line) in written.iter().filter(|w| w.2) {
+            let played = play::gathered(line, *reach, *low);
+            let lowest = |v: &mut dyn Iterator<Item = f32>| v.fold(f32::INFINITY, f32::min);
+            out.push(format!(
+                "BASS {name} {n} {who} reach {:?} written {} played {}",
+                reach,
+                lowest(&mut line.iter().map(|n| n.2)),
+                lowest(&mut played.into_iter())
+            ));
+        }
+    }
+    out.join("\n")
+}
+
+macro_rules! worlds {
+    ($($name:ident)*) => {
+        mod survey_worlds {$(
+            #[test]
+            #[ignore = "an instrument: it fails to print what it measured"]
+            fn $name() {
+                panic!("\n{}\n", super::world(stringify!($name)));
+            }
+        )*}
+    };
+}
+
+worlds! { dark gaze lolicore mashcore melodic metal neurofunk original raggacore war witch }
 
 macro_rules! surveys {
     ($($m:ident $genre:literal;)*) => {$(
@@ -953,6 +1049,9 @@ fn what_belongs_together_moves_together() {
     line.extend(phrase(12, [17.0, 19.0, 20.0, 22.0]));
     line.extend(phrase(13, [16.0, 18.0, 21.0, 23.0]));
     let played = play::gathered(&line, reach, true);
+    // (No interval inside a phrase is other than written: nothing leapt,
+    // nothing flattened.)
+    assert_eq!(bent(&line, &played), 0, "{played:?}");
     for (n, p) in line.iter().zip(&played) {
         if n.2 >= 28.0 {
             assert_eq!(n.2, *p, "a note in reach moved for strays");
