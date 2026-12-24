@@ -71,7 +71,7 @@
   (if (is kind 'relief)
     '(lines (held (loop way)) (wall (far (loop (phase ,(pick 5 7) 16 0 (high way))))) (lead (far (half-time theme))))
   (if (is kind 'bridge)
-    '(lines (held (loop way)) (sky ,sky) (bass (loop deep)) (lead (loop (canon 2 12 theme))))
+    '(lines (held (loop way)) (sky ,sky) (bass (loop deep)) (lead ,(pick '(loop (canon 2 12 theme)) '(loop (wander 1 theme)) '(far (loop theme)))))
   (if (is kind 'close)
     (if (is how 'alone) '(lines (lead (leave 4 (far (loop theme)))))
                         '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (leave 4 theme))))

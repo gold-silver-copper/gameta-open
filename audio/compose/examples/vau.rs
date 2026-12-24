@@ -78,7 +78,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut all: Vec<(String, Vec<u64>, u64)> = Vec::new();
             for n in whole(from)?..=whole(to)? {
                 let page = vau::page(genre, n)?;
-                let facts = vau::facts::facts("page", &page, |_| None)?;
+                let facts = vau::facts::facts("page", &page, vau::shelf)?;
                 for c in vau::facts::judge(vau::CLAIMS, facts)? {
                     let at = all.iter().position(|a| a.0 == c.said);
                     let at = at.unwrap_or_else(|| {
@@ -110,7 +110,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 if before.len() >= 20 {
                     each.push(vau::weigh::known(&page, last.unwrap_or_default()));
                 }
-                let facts = vau::facts::facts("page", &page, |_| None)?;
+                let facts = vau::facts::facts("page", &page, vau::shelf)?;
                 let own: std::collections::BTreeSet<String> = (facts.sections.into_iter())
                     .flat_map(|s| s.lines)
                     .map(|l| l.said)
@@ -136,7 +136,7 @@ fn run(args: &[String]) -> Result<(), String> {
             let mut all: std::collections::BTreeMap<String, (u32, u32, u32, String)> =
                 Default::default();
             for n in whole(from)?..=whole(to)? {
-                for w in vau::weigh::worth(&vau::page(genre, n)?, |_| None)? {
+                for w in vau::weigh::worth(&vau::page(genre, n)?, vau::shelf)? {
                     let a = all.entry(w.head).or_default();
                     a.0 += 1;
                     if w.touch == 0.0 {
