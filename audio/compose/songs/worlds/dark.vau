@@ -65,7 +65,7 @@
   (if (is kind 'switch)
     '(lines ,bows (bass (pulse (struck kick (their drums)) (loop deep))))
   (if (is kind 'assault)
-    '(lines ,bows ,toll (bass (where (edits roll (their drums)) (transpose 7) (loop deep))))
+    '(lines ,bows ,toll (bass (where (edits roll (their drums)) (transpose 7) (where (edits stutter (their drums)) (transpose 12) (where (edits backwards (their drums)) backwards (loop deep))))))
   (if (is kind 'ride)
     '(lines ,bows ,toll (bass (loop deep)) (lead ,(pick '(loop theme) '(loop (tide theme)) '(loop (answered theme)))))
   (if (is kind 'build)

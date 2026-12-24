@@ -68,7 +68,7 @@
     (if (is how 'alone) '(lines (lead (leave 4 (far theme))))
                         '(lines ,call (held (leave 4 (loop way))) (bass (loop deep))))
   (if (is kind 'assault)
-    '(lines (bass (where (edits stutter (their drums)) (transpose 12) (loop deep))) ,answer)
+    '(lines (bass (where (edits stutter (their drums)) (transpose 12) (where (edits backwards (their drums)) backwards (loop deep)))) ,answer)
   (if (is kind 'ride)
     '(lines ,call (held (loop way)) (bass (loop deep)))
   (if (is kind 'build)
