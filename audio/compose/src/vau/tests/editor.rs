@@ -36,6 +36,7 @@ const CONTROL: &str = "
 (op kick-blind ('who 'feel 'notes) here
   (eval (if (is feel 'gallop) '(pulse \"X--xX--xX--xX--x\" ,notes) '(pulse \"X---X---X---X---\" ,notes)) here))
 (op deaf ('who 'm) here (eval m here))
+(op deck-at-random ('...decks) here (step '(loop ,(nth decks (+ 1 (floor (* 2 (ed-lot (floor (the now here)))))))) here))
 (op plain-drums ('hand 'm) here (eval m here))
 (op no-stabs ('who 'print) here (rest (* 4 (the bars here))))
 (op stabs-blind ('who 'print) here (where \"x--x----x-x-----\" ed-stab (eval print here)))
@@ -65,6 +66,9 @@ fn trial(b: Book) -> String {
         ],
     };
     let mut text = TRIAL.to_owned();
+    if b == Book::Control {
+        text = text.replace("(by-round ", "(deck-at-random ");
+    }
     if b == Book::OneHand {
         text = text.replace(
             "',(a-hand)",
@@ -787,7 +791,11 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     k.edits_a_hard_bar.1 += hard_bars;
     // The hand: the song's, and its two halves.
     let all: Vec<&Move> = moves.iter().collect();
-    k.hands.push(histogram(&all));
+    let owned: Vec<Move> = (steps(t, &["cuts", "cut-up-at-random"]).into_iter())
+        .flat_map(|s| s.2.into_iter().flatten())
+        .collect();
+    let between: Vec<&Move> = owned.iter().collect();
+    k.hands.push(histogram(&between));
     k.own_hands.push(hand_of(&t.page));
     let mid = t.song.music.len.0.to_f64() / 2.0;
     let (a, b): (Vec<&Move>, Vec<&Move>) = all.iter().partition(|m| (m.bar as f64) < mid);
@@ -947,8 +955,10 @@ fn song_marks(t: &Trial, k: &mut Marks) {
         .filter(|s| hard(&s.role) && has_tape(s.from, s.to))
     {
         for bar in (s.from / 16)..(s.to / 16) {
-            k.downbeats
-                .add(matches!(edited.get((bar * 16) as usize), Some('=' | 'X')));
+            if has_tape(bar * 16, bar * 16 + 16) {
+                k.downbeats
+                    .add(matches!(edited.get((bar * 16) as usize), Some('=' | 'X')));
+            }
         }
         for i in s.from..s.to {
             k.sounds
