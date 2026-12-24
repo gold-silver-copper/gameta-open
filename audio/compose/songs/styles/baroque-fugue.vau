@@ -39,50 +39,72 @@
         '(u (n 0 0.25) (n 1 0.25) (n 0 0.25) (n -1 0.25) (n 0 1)) '(u (n 0 0.5) (n -1 0.5) (n -2 0.5) (n 0 0.5))
         '(u (n 0 0.5) (n 2 0.5) (n 1 0.5) (n 0 0.5)) '(u (n 0 0.5) (n -1 0.25) (n 0 0.25) (n 1 0.5) (n -1 0.5))))
 (op fg-close () here (pick '(u (n 0 2)) '(u (n 0 1) (n -1 1)) '(u (n 1 1) (n 0 1))))
-; The chord under a bar that begins on degree `d`: one of those it is in.
-(op fg-under (d row) here
-  (eval (nth (nth '(rows (r 1 5 1 4 5 4 5) (r 4 2 6 2 1 6 5) (r 6 5 3 4 3 2 5)) row) (+ 1 (mod (- d 1) 7))) here))
 ; A degree of the mode, 1 to 7.
 (op fg-deg (d) here (+ 1 (mod (- d 1) 7)))
+; Whether degree `d` is in the triad on `root`.
+(op fg-in (root d) here
+  (let x (mod (- d root) 7))
+  (if (= x 0) 1 (if (= x 2) 1 (= x 4))))
+; The chord a figure begun on degree `d` stands on: the first of `liked`
+; that has it and is not the chord before, `was`.
+(op fg-chord (d was liked k) here
+  (if (< (count liked) k) (fg-deg (- d 4))
+    (if (fg-in (eval (nth liked k) here) d)
+      (if (= (eval (nth liked k) here) was) (fg-chord d was liked (+ k 1)) (eval (nth liked k) here))
+      (fg-chord d was liked (+ k 1)))))
 (op themes (plan) here
   (let bars (eval (nth plan 3) here))
-  (let mid '(m (key ,(mod (+ (eval (nth plan 1) here) (eval (nth plan 5) here)) 12)) (mode ,(nth plan 6))))
+  (let tonic (eval (nth plan 1) here))
+  (let mid '(m (key ,(mod (+ tonic (eval (nth plan 5) here)) 12)) (mode ,(nth plan 6))))
+  ; (The answer is real: the subject a fifth up, in the key of the fifth.)
+  (let fifth '(m (key ,(mod (+ tonic 7) 12))))
   (let s0 (pick 1 3 5 1))
   (let opening (fg-head))
   (let top (+ s0 1 (eval (nth opening 1) here)))
   (let cell (fg-cell))
   (let from (- top 3))
-  (let row (pick 1 2 3))
-  (let h1 (fg-under s0 1))
-  (let h2 (fg-under from row))
-  (let h3 (fg-under (- from 2) row))
+  ; (Its cell said again a step lower, or as it was.)
+  (let then (- from (pick 1 0)))
+  (let liked (pick '(l 5 4 6 2 1) '(l 4 5 2 6 1) '(l 6 4 5 2 3) '(l 2 5 4 6 1)))
+  (let c1 (fg-chord s0 0 '(l 1 6 4) 1))
+  (let c2 (fg-chord top c1 liked 1))
+  (let c3 (fg-chord from c2 liked 1))
+  (let c4 (fg-chord then c3 (if (= bars 2) '(l 5 4 2 1) liked) 1))
+  (let c5 (fg-chord (- then 1) c4 liked 1))
+  (let c6 (fg-chord (- then 2) c5 '(l 5 1 4 2) 1))
   (let subject (if (= bars 2)
-    '(tune ,@(fg-notes s0 (tail opening)) ,@(fg-notes top (fg-top)) ,@(fg-notes from cell) ,@(fg-notes (- from 1) cell))
-    '(tune ,@(fg-notes s0 (tail opening)) ,@(fg-notes top (fg-top)) ,@(fg-notes from cell) ,@(fg-notes (- from 1) cell)
-           ,@(fg-notes (- from 2) cell) ,@(fg-notes (- from 3) (fg-close)))))
-  (let beneath (if (= bars 2) '(chords (,h1 1) (,h2 1)) '(chords (,h1 1) (,h2 1) (,h3 1))))
-  ; The countersubject holds where the subject moves and runs where it
-  ; holds; its notes are those of the chords it sounds over.
-  (let held (pick '(u (^3 2)) '(u (^5 1) (^3 1)) '(u (^8 1.5) (^5 0.5))))
-  (let runs (pick '(u (^1 0.5) (^3 0.5) (^5 0.5) (^3 0.5)) '(u (^5 0.5) (^3 0.5) (^1 0.5) (^3 0.5)) '(u (^3 0.5) (^5 0.5) (^8 0.5) (^5 0.5))))
-  (let slow (pick '(u (^5 2)) '(u (^3 1) (^1 1)) '(u (^5 1.5) (^3 0.5))))
-  (let a1 (fg-deg (+ h1 4)))
-  (let a2 (fg-deg (+ h2 4)))
-  (let a3 (fg-deg (+ h3 4)))
+    '(tune ,@(fg-notes s0 (tail opening)) ,@(fg-notes top (fg-top)) ,@(fg-notes from cell) ,@(fg-notes then cell))
+    '(tune ,@(fg-notes s0 (tail opening)) ,@(fg-notes top (fg-top)) ,@(fg-notes from cell) ,@(fg-notes then cell)
+           ,@(fg-notes (- then 1) cell) ,@(fg-notes (- then 2) (fg-close)))))
+  (let beneath (if (= bars 2) '(chords (,c1 1/2) (,c2 1/2) (,c3 1/2) (,c4 1/2))
+                              '(chords (,c1 1/2) (,c2 1/2) (,c3 1/2) (,c4 1/2) (,c5 1/2) (,c6 1/2))))
+  ; The countersubject holds where the subject moves and climbs where it
+  ; falls; what it leans on settles on the nearest note of the chord.
+  (let held (pick '(u (5 2)) '(u (3 1) (4 1)) '(u (8 1.5) (7 0.5)) '(u (5 1.5) (6 0.5))))
+  (let runs (pick '(u (3 0.5) (4 0.5) (5 0.5) (6 0.5)) '(u (5 0.5) (6 0.5) (7 0.5) (8 0.5)) '(u (2 0.5) (3 0.5) (4 0.5) (5 0.5)) '(u (4 1) (5 0.5) (6 0.5))))
+  (let slow (pick '(u (6 2)) '(u (7 1) (8 1)) '(u (5 1) (6 1)) '(u (6 1.5) (7 0.5))))
+  (let rising (pick '(u (7 2)) '(u (8 1) (7 1)) '(u (6 1) (7 1))))
+  (let d1 (fg-deg c1))
+  (let d3 (fg-deg c3))
+  (let a1 (fg-deg (+ c1 4)))
+  (let a3 (fg-deg (+ c3 4)))
   '(phrases
     (phrase subject ,subject)
-    (phrase answer (with (shift 4) subject))
-    (phrase counter ,(if (= bars 2) '(tune ,@held ,@runs ,@slow ,@slow) '(tune ,@held ,@runs ,@slow ,@slow ,@slow ,@runs)))
-    ; (What the subject stands on, and the answer.)
+    (phrase answer (with ,@fifth subject))
+    (phrase counter ,(if (= bars 2) '(tune ,@held ,@runs ,@slow ,@rising) '(tune ,@held ,@runs ,@slow ,@rising ,@slow ,@runs)))
+    (phrase answer-counter (with ,@fifth counter))
+    ; (What the subject stands on, and the answer: a chord a half bar.)
     (phrase subject-ground ,beneath)
-    (phrase answer-ground (with (shift 4) subject-ground))
-    ; Subject, answer, subject, answer: eight bars of the exposition's chords.
-    (phrase way ,(if (= bars 2) '(chords (,h1 1) (,h2 1) (,a1 1) (,a2 1) (,h1 1) (,h2 1) (,a1 1) (,a2 1))
-                                '(chords (,h1 1) (,h2 1) (,h3 1) (,a1 1) (,a2 1) (,a3 1) (,h1 1) (,h2 1))))
+    (phrase answer-ground (with ,@fifth subject-ground))
+    ; Subject, answer, subject, answer: the exposition's chords bar by bar.
+    (phrase way ,(if (= bars 2) '(chords (,d1 1) (,d3 1) (,a1 1) (,a3 1) (,d1 1) (,d3 1) (,a1 1) (,a3 1))
+                                '(chords (,d1 1) (,d3 1) (,(fg-deg c5) 1) (,a1 1) (,a3 1) (,(fg-deg (+ c5 4)) 1) (,d1 1) (,d3 1))))
     (phrase other-way (with ,@mid subject-ground))
-    ; A voice that is free: long notes of the chords; the bass walks them.
-    (phrase fg-long ,(pick '(tune (^5 2) (^3 2)) '(tune (^3 3) (^1 1)) '(tune (^1 2) (^5 1) (^3 1)) '(tune (^8 2) (^5 2))))
-    (phrase fg-walk ,(pick '(tune (^1 1) (^5 1) (^3 1) (^5 1)) '(tune (^1 1) (^3 1) (^5 1) (^3 1)) '(tune (^1 2) (^5 1) (^3 1)) '(tune (^1 1) (^1 1) (^5 1) (^5 1))))
+    ; A voice that is free: long notes, each settling on the chord's
+    ; nearest; the bass walks the chords and comes down onto each.
+    (phrase fg-long ,(pick '(tune (5 2) (4 2)) '(tune (3 3) (2 1)) '(tune (5 1) (6 1) (5 2)) '(tune (8 2) (7 2)) '(tune (4 2) (3 2))))
+    (phrase fg-walk ,(pick '(tune (^1 1) (^3 1) (^5 1) (^8 1)) '(tune (^1 1) (^5 1) (^8 1) (^5 1)) '(tune (^1 2) (^5 1) (^8 1))
+                           '(tune (^1 1) (^8 1) (^5 1) (^3 1)) '(tune (^1 0.5) (^5 0.5) (^8 1) (^5 1) (^3 1)) '(tune (^1 1) (^3 0.5) (^5 0.5) (^8 1) (^5 1))))
     ; The fragment the episodes are made of: the subject's first bar.
     (phrase fg-figure (take 1 subject))))
 ; Whether `w` is one of the voices.
@@ -106,7 +128,7 @@
   (let who (nth order j))
   (let answers (= (mod k 2) 0))
   (if (= j k) '(,who (free ,(fg-at who (if answers 'answer 'subject))))
-  (if (= j (- k 1)) '(,who ,(fg-at who (if answers '(with (shift 4) counter) 'counter)))
+  (if (= j (- k 1)) '(,who ,(fg-at who (if answers 'answer-counter 'counter)))
     '(,who ,(fg-free who)))))
 (op fg-entry (order k bars hot role) here
   '(section ,bars ,role ,(warmth hot)
@@ -119,24 +141,27 @@
   (let first-in (nth order 1))
   '(section ,(* 2 bars) full ,(warmth hot)
      (over (seq subject-ground answer-ground))
-     (,last-in (seq (free ,(fg-at last-in 'subject)) ,(fg-at last-in '(with (shift 4) counter))))
+     (,last-in (seq (free ,(fg-at last-in 'subject)) ,(fg-at last-in 'answer-counter)))
      (,first-in (seq ,(fg-at first-in 'counter) (free ,(fg-at first-in 'answer))))
      ,@(each j (- n 2) '(,(nth order (+ j 1)) ,(fg-free (nth order (+ j 1)))))))
 ; ---- An episode: round the circle of fifths to `dom` ----
 ; Its chords fall a fifth a bar; the figure goes with them in one voice,
 ; and half a bar later a third lower in another; the bass walks.
 (op fg-shift (d) here (let s (- (fg-deg d) 1)) (if (< 3 s) (- s 7) s))
+; The figure on each of `degrees` in turn, moved `off` steps more.
+(op fg-line (degrees m off) here
+  '(seq ,@(each i m '(with (shift ,(+ off (fg-shift (nth degrees i)))) fg-figure))))
 (op fg-episode (order m dom hot role edge) here
   (let n (count order))
   (let i (between 1 n))
   (let lead (nth order i))
   (let follow (nth order (+ 1 (mod (+ (- i 1) (between 1 (- n 1))) n))))
   (let degrees (each i m (fg-deg (- dom (* 3 (- m i))))))
-  (let line '(seq ,@(each i m '(with (shift ,(fg-shift (nth degrees i))) fg-figure))))
+  (let line (fg-line degrees m 0))
   '(section ,m ,role ,(warmth hot)
      (over (chords ,@(each i m '(,(nth degrees i) 1))))
      (,lead ,(fg-at lead line))
-     ,@(if (is lead follow) '(s) '(s (,follow (after 1/2 ,(fg-at follow '(with (shift -2) ,line))))))
+     ,@(if (is lead follow) '(s) '(s (,follow (after 1/2 ,(fg-at follow (fg-line degrees m -2))))))
      ,@(if (is lead 'bass) '(s) (if (is follow 'bass) '(s) '(s (bass ,(fg-free 'bass)))))
      ,@edge))
 ; ---- In the other key ----

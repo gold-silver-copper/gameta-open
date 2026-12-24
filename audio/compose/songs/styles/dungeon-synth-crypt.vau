@@ -1,0 +1,62 @@
+; Crypt: it opens room by room. Each room is one or two voices alone over
+; a drone, each with something of its own to say (a toll, a chant, the tune
+; far off down a well, the tune slowed in a tomb), in an order of its own;
+; then the vault, where every room is heard at once; and a last room.
+; Slow, low, in a dark mode; no drums.
+(op a-tempo () here (between 50 70))
+(op a-meter () here (pick 1 1 7/8))
+(op a-key () here '(key ,(pick 'c 'd 'b 'e 'f) ,(pick 'phrygian 'harmonic 'locrian 'phrygian)))
+(op a-room () here '(s (hall ,(pick 5.5 6.5 7.5) ,(pick 1.7 2)) (press 1 0)))
+; Drones: few chords, held long.
+(op crypt-chords () here
+  (let a (pick 2 6 7 4 5))
+  (let b (pick 4 2 6 5 3))
+  (pick '(c (1 4) (,a 4)) '(c (1 6) (,a 2)) '(c (1 2) (,a 2) (1 2) (,b 2)) '(c (1 4) (,a 2) (,b 2))))
+(op crypt-rhythms () here
+  '(rhythms (r 4 2 1 1) (r 3 1 2 2) (r 2 2 3 1) (r 4 1 1 2) (r 6 1 0.5 0.5) (r 2 1 1 4)))
+(op themes () here
+  (let steps '(w -1 1 -1 0 2 -2))
+  (let way (stage-loop (crypt-chords)))
+  (let other (stage-loop (crypt-chords)))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,(if (is other way) '(chords (4 4) (5 4)) other))
+    (phrase theme ,(stage-tune (pick 1 5 3) (crypt-rhythms) steps 2))
+    (phrase other-theme ,(stage-tune (pick 3 2) (crypt-rhythms) steps 2))
+    (phrase crypt-toll (pulse ,(pick "X---------------|----------------" "X-------------x-|----------------" "X---------------") (roots (high way))))))
+(op a-band () here
+  '(players
+    (organ ,(hire 'pipe-pad 'pipes 'tonewheels 'dark-pads) (level ,(between -5 -1)) (room -4))
+    (bass ,(hire 'double-bass 'tuba 'cello) (level ,(between 3 5)) (room -10))
+    (lead ,(hire 'viola 'oboe 'violin 'horn 'ney 'bansuri 'clarinet) (level ,(between 3 5)) (pan ,(pick 0 0.2 -0.2)) (room ,(between -8 -2)))
+    (second ,(hire 'cello 'trombone 'viola 'horn) (level ,(between -2 1)) (pan ,(pick -0.3 0.3)) (room -6))
+    (harp ,(hire 'harpsichord 'oud 'kanun 'grand 'epiano) (level ,(between -4 0)) (pan ,(pick 0.3 -0.3 0.5)) (room -8))
+    (monks ,(hire 'monks 'dark-choir 'chant 'trombone) (level ,(between -7 -3)) (room -4))
+    (bell ,(hire 'temple-bell 'bell 'gong 'bowl) (level ,(between -2 2)) (room -2))))
+(op sections (bpm meter) here (stage bpm meter))
+(op walk (n) here '(places 0))
+(op kit (kind) here 0)
+(op plays (kind at) here
+  (if (is kind 'stair) '(lines (bell (loop crypt-toll)) (organ (loop (low way))))
+  (if (is kind 'ossuary) '(lines (monks (loop (low way))) (harp (loop (arp 1 way))))
+  (if (is kind 'well) '(lines (lead (loop (far theme))) (bass (loop (roots (low (low way))))))
+  (if (is kind 'tomb) '(lines (second (loop (low (half-time theme)))) (organ (loop way)))
+  ; The vault: every room at once.
+  (if (is kind 'vault)
+    '(lines (organ (loop way)) (bass (loop (roots (low (low way))))) (lead (loop theme))
+            (monks (loop (low way))) ,@(pick '(lines (bell (loop crypt-toll))) '(lines (harp (loop (arp 1/2 way)))) '(lines (second (loop (canon 2 -12 theme))))))
+    '(lines (lead (leave 4 (loop (far theme)))))))))))
+; Three or four rooms, in an order of the song's own; the vault; one more
+; room, on other chords or not; the vault again or the last room.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  (let rooms (pick '(s (scene stair open 0.22 ,(between 12 18) home) (scene ossuary quiet 0.41 ,(between 14 20) home) (scene well quiet 0.46 ,(between 14 20) home))
+                   '(s (scene well open 0.27 ,(between 12 18) home) (scene tomb still 0.33 ,(between 14 20) home) (scene stair quiet 0.43 ,(between 10 14) home) (scene ossuary quiet 0.52 ,(between 12 16) home))
+                   '(s (scene ossuary open 0.3 ,(between 12 16) home) (scene stair still 0.28 ,(between 10 14) home) (scene tomb quiet 0.47 ,(between 14 20) home))
+                   '(s (scene vault open 0.68 ,(between 12 16) home) (scene stair still 0.24 ,(between 10 14) home) (scene well quiet 0.42 ,(between 12 18) home))))
+  (let deeper (pick '(s (scene vault full 0.82 ,(between 18 26) home) (scene tomb still 0.31 ,(between 12 18) ,away))
+                    '(s (scene vault full 0.86 ,(between 22 30) home) (scene well still 0.27 ,(between 10 16) ,away) (scene ossuary quiet 0.47 ,(between 10 14) ,away))))
+  (let last-room (pick '(s (scene vault full 0.9 ,(between 18 26) home) (scene leaving close 0.2 ,(between 10 14) home))
+                       '(s (scene vault close 0.76 ,(between 16 22) home))
+                       '(s (scene stair close 0.21 ,(between 10 14) home))))
+  '(scenes ,@rooms ,@deeper ,@last-room))

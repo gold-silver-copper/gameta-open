@@ -1,0 +1,66 @@
+; Deathcore: a blasting verse picked on the chords, then the breakdown,
+; where everything stops but the riff, and the kick plays it at half the
+; pace with a china over it. Verse and breakdown take turns; the last
+; breakdown is slower again, and the song ends dead on it.
+(op a-tempo () here (between 128 152))
+(op a-meter () here (pick 1 1 1 1 7/8))
+(op a-key () here '(key ,(pick 'c 'c# 'd 'b 'bb) ,(pick 'locrian 'phrygian 'phrygian 'harmonic)))
+(op a-room () here '(s (hall ,(pick 1.2 1.6 2.0) 0.9) (press ,(pick 3.5 4) ,(pick 0.42 0.56))))
+(op themes () here
+  (let way (progress slow open))
+  (let other (progress slow open other))
+  (let chug (own-riff))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,other)
+    (phrase line ,(stage-tune (pick 3 5) '(rhythms (r 1 1 2 4) (r 2 2 2 2) (r 1.5 0.5 2 4) (r 2 1 1 4)) '(w 1 -1 0 -2 1) 2))
+    (phrase other-line ,(stage-tune (pick 2 4) '(rhythms (r 1 1 2 4) (r 2 2 2 2) (r 2 1 1 4)) '(w 1 -1 0 -2) 2))
+    (phrase riff (pulse ,chug (low (low way))))
+    (phrase other-riff (pulse ,chug (low (low other-way))))
+    (phrase deep (pulse ,chug (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,chug (roots (low (low (low other-way))))))
+    ; The breakdown's feet are the riff's.
+    (phrase stomp (grid (kick ,(kicked chug 8)) (snare "--------X-------") (china ,(pick "X-------X-------" "X---X---X---X---"))))
+    (phrase core-blast (grid (kick ,(pick "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-")) (snare ,(pick "-x-x-x-x-x-x-x-x" "x-x-x-x-x-x-x-x-")) (,(pick 'china 'ride 'hats) "x-x-x-x-x-x-x-x-")))
+    ; The verse: the chords picked as fast as a wrist goes.
+    (phrase core-picked (pulse "xxxxxxxxxxxxxxxx" (low (low way))))))
+(op a-band () here
+  '(players
+    (drums tight-kit (level ,(between 8 10)) ,(some-skins) (feet 2) (room ,(between -22 -14)))
+    (guitars ,(hire 'djent 'eight-string 'thall 'baritone) (level ,(between 4 6)) (room -26))
+    (bass bassgtr (level ,(between 10 12)))
+    (sub 808-bass (level ,(between 7 9)))
+    (lead ,(hire 'lead-guitar 'picked-lead 'violin) (level ,(between 0 2)) (room ,(between -14 -8)) (echo ,(between -26 -16)))
+    (held ,(hire 'dark-choir 'darkpad 'dark-pads 'pipe-pad) (level ,(between -6 -2)) (room -6))))
+(op sections (bpm meter) here (stage bpm meter))
+(op walk (n) here '(places 0))
+(op kit (kind) here
+  (if (is kind 'verse) '(loop core-blast)
+  (if (is kind 'breakdown) '(loop stomp)
+  (if (is kind 'slam) '(half-time (loop stomp))
+  (if (is kind 'lead-in) '(build 4 (loop core-blast))
+    0)))))
+(op plays (kind at) here
+  (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
+  (if (is kind 'verse) '(lines (guitars (loop core-picked)) ,@floor-of (lead (loop line)))
+  (if (is kind 'breakdown) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines (held (loop (low way)))) '(lines)))
+  (if (is kind 'slam) '(lines (guitars (loop (half-time riff))) (bass (loop (half-time deep))) (sub (loop (half-time deep))))
+  (if (is kind 'lead-in) '(lines (guitars (loop core-picked)) ,@floor-of)
+  (if (is kind 'hush) '(lines (held (loop way)) (lead (loop (far line))))
+    '(lines (guitars (loop riff))))))))))
+; Verse and breakdown in turn, a hush on other chords, the slam, dead stop.
+(op form () here
+  (let away (pick 'away 'away 'gone))
+  (let opening (pick '(s (scene riff open 0.7 ,(between 6 10) home))
+                     '(s (scene hush open 0.3 ,(between 8 12) home) (scene lead-in rise 0.66 ,(between 6 8) home))
+                     '(s (scene verse open 0.86 ,(between 8 12) home))))
+  (let turns-of (pick '(s (scene verse full 0.9 ,(between 14 20) home) (scene breakdown full 0.96 ,(between 12 18) home)
+                          (scene verse full 0.88 ,(between 12 16) home) (scene breakdown full 0.97 ,(between 12 16) home))
+                      '(s (scene verse full 0.91 ,(between 18 24) home) (scene breakdown full 0.95 ,(between 16 22) home))
+                      '(s (scene breakdown full 0.94 ,(between 12 16) home) (scene verse full 0.89 ,(between 14 20) home) (scene breakdown full 0.96 ,(between 12 16) home))))
+  (let middle (pick '(s (scene hush still 0.31 ,(between 10 16) ,away) (scene lead-in rise 0.64 ,(between 6 10) ,away))
+                    '(s (scene hush quiet 0.44 ,(between 12 18) ,away))))
+  (let ending (pick '(s (scene verse full 0.92 ,(between 12 16) home) (scene slam close 0.86 ,(between 10 16) home))
+                    '(s (scene slam full 0.98 ,(between 12 18) home) (scene riff close 0.8 ,(between 6 8) home))
+                    '(s (scene slam close 0.84 ,(between 14 20) home))))
+  '(scenes ,@opening ,@turns-of ,@middle ,@ending))

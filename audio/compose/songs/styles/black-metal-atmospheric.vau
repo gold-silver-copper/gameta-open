@@ -1,0 +1,65 @@
+; Atmospheric: long tremolo chords that change every two bars, a wall of
+; them held under the picking, and a tune high and far off over a blast
+; that rolls rather than hammers. Its form is the unfolded one: waves of
+; heat that never line up again, the right shape for something that
+; drifts; the band comes and goes by the heat, and the walk of keys goes
+; out by two moves and home.
+(op a-tempo () here (between 136 160))
+(op a-meter () here (pick 1 1 1 3/4))
+(op a-key () here '(key ,(pick 'e 'd 'f# 'g 'c# 'a) ,(pick 'minor 'dorian 'minor 'phrygian)))
+(op a-room () here '(s (hall ,(pick 4.5 5.5 6.5) 1.8) (press ,(pick 1.0 1.5) ,(pick 0.15 0.3))))
+(op atmo-not (d) here (+ 2 (mod (+ (- d 2) (between 1 5)) 6)))
+; Four chords of two bars, or three with one held four; home among them.
+(op atmo-chords () here
+  (let a (atmo-not 1))
+  (let b (atmo-not a))
+  (let c (atmo-not b))
+  (pick '(c (1 2) (,a 2) (,b 2) (,c 2))
+        '(c (1 4) (,a 2) (,b 2))
+        '(c (1 2) (,a 2) (1 2) (,b 2))
+        '(c (1 2) (,a 4) (,b 2))))
+(op atmo-rhythms () here
+  '(rhythms (r 2 2 2 2) (r 1 1 2 4) (r 2 2 1 3) (r 1.5 0.5 2 4) (r 4 1 1 2) (r 2 1 1 4)))
+(op themes () here
+  (let rise '(w 1 -1 2 1 0 -1))
+  '(phrases
+    (phrase way ,(stage-loop (atmo-chords)))
+    (phrase other-way ,(stage-loop (atmo-chords)))
+    (phrase theme ,(stage-tune (pick 1 3 5) (atmo-rhythms) rise 2))
+    (phrase other-theme ,(stage-tune (pick 2 4) (atmo-rhythms) rise 2))
+    (phrase sung (pulse "xxxxxxxxxxxxxxxx" theme))
+    (phrase other-sung (pulse "xxxxxxxxxxxxxxxx" other-theme))
+    (phrase tremolo (pulse ,(picked) way))
+    (phrase other-tremolo (pulse ,(picked) other-way))
+    (phrase atmo-blast
+      (grid (kick ,(pick "xxxxxxxxxxxxxxxx" "x-x-x-x-x-x-x-x-" "xxx-xxx-xxx-xxx-"))
+            (snare ,(pick "-x-x-x-x-x-x-x-x" "--x---x---x---x-" "x-x-x-x-x-x-x-x-"))
+            (,(pick 'ride 'crash 'ride) ,(pick "X---x---X---x---" "x-x-x-x-x-x-x-x-" "X-------X-------"))
+            (crash "X---------------|----------------|----------------|----------------")))
+    ; Both feet rolling under a snare on two and four.
+    (phrase atmo-roll
+      (grid (kick "xxxxxxxxxxxxxxxx") (snare ,(pick "----X-------X---" "----X-------X--x")) (ride ,(pick "x-x-x-x-x-x-x-x-" "X---X---X---X---"))))
+    (phrase atmo-sway
+      (grid (kick ,(pick "X-------x-------" "X-----x---x-----")) (snare "--------X-------") (ride "x---x---x---x---")))))
+(op a-band () here
+  (let wide (pick 0.4 0.55 0.7))
+  '(players
+    (drums ,(pick 'kit 'tight-kit) (level ,(between 4 6)) ,(some-skins) (feet 2) (room ,(between -12 -6)))
+    (guitars ,(hire 'scooped 'guitar 'baritone) (level ,(between 2 4)) (pan ,(- 0 wide)) (room ,(between -12 -8)))
+    (wall ,(hire 'thall 'sludge 'scooped) (level ,(between -2 1)) (pan ,wide) (room -14))
+    (bass bassgtr (level ,(between 3 5)))
+    (bow ,(hire 'cello 'viola 'horn 'lead-guitar) (level ,(between 1 4)) (room ,(between -12 -4)))
+    (upper ,(hire 'violin 'viola 'clarinet 'flute) (level ,(between -1 2)) (pan ,(pick 0.2 -0.2 0)) (room -6))
+    (held ,(hire 'pipe-pad 'choir-pads 'dark-pads 'air-pads 'trombone) (level ,(between -6 -2)) (room -4))))
+(op sections (bpm meter) here
+  (step '(unfold ,(floor (/ (pick 88 96 104) meter)) 8 16
+    (walk ,@(pick '(m (1 0) (2 1)) '(m (2 0) (1 1)) '(m (3 0) (1 1)) '(m (1 0) (3 0)) '(m (2 0) (3 1)) '(m (0 1) (2 1))))
+    (bridge (way other-way) (theme other-theme) (sung other-sung) (tremolo other-tremolo))
+    (0.32 drums (loop atmo-blast) (loop atmo-roll) (half-time (loop atmo-blast)) (loop atmo-sway))
+    (0.3 guitars (loop sung) (loop tremolo) (loop (seq (take 4 sung) (take 4 tremolo))) (moving 0.6 (loop tremolo)))
+    (0.5 wall (loop (low tremolo)) (loop (low way)) (loop (pulse "X-------X-------" (low way))))
+    (0.42 bass (loop (roots (low (low way)))) (loop (pulse "X-------x-------" (roots (low (low way))))) (loop (bottom (low (low way)))))
+    (0.22 bow (loop theme) (loop (tide theme)) (loop (half-time theme)))
+    ; (The tune said again, high and a bar later, from further off.)
+    (0.7 upper (loop (far (after 1 (high theme)))) (loop (far (high theme))) (loop (canon 1 12 (far theme))))
+    (0.16 held (loop way) (loop (low way)) (moving 0.6 (loop (low way))))) here))

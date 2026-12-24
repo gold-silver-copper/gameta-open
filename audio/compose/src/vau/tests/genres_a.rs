@@ -34,10 +34,24 @@ const METAL_GROUPS: &[&[&str]] = &[
     ],
 ];
 
-const GENRES: [Genre; 2] = [
+const GENRES: [Genre; 4] = [
+    Genre {
+        book: "thall",
+        kinds: &["void", "doom", "deathcore", "melodeath"],
+        tune: "line",
+        old: Some(include_str!("genres_a/old-thall.vau")),
+        groups: METAL_GROUPS,
+    },
+    Genre {
+        book: "dungeon-synth",
+        kinds: &["procession", "crypt"],
+        tune: "theme",
+        old: Some(include_str!("genres_a/old-dungeon-synth.vau")),
+        groups: METAL_GROUPS,
+    },
     Genre {
         book: "black-metal",
-        kinds: &["depressive"],
+        kinds: &["depressive", "atmospheric"],
         tune: "theme",
         old: Some(include_str!("genres_a/old-black-metal.vau")),
         groups: METAL_GROUPS,
@@ -130,7 +144,12 @@ fn written(g: &'static Genre, d: Draw, number: u64) -> Result<String, String> {
     let call = read(g.book, "(write)").map_err(told)?;
     match ev.eval(&call[0], &here).map_err(told)? {
         Value::Code(c) => {
-            let all = c.list().unwrap_or_default().iter().skip(1).cloned();
+            let all = c
+                .list()
+                .unwrap_or_default()
+                .iter()
+                .skip(1)
+                .map(books::hired);
             Ok(page(&crate::vau::metre::fitted(all.collect())))
         }
         other => Err(format!("{number}: wrote {}", other.kind())),
@@ -960,14 +979,26 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
 }
 
 #[test]
-fn black_metal_kinds_are_told_apart_and_lose_nothing() {
+fn thall_kinds_are_told_apart_and_lose_nothing() {
     let (said, failed) = marks(&GENRES[0]);
     assert!(failed.is_empty(), "{}", said.join("\n"));
 }
 
 #[test]
-fn baroque_kinds_are_told_apart_and_a_fugue_is_one() {
+fn dungeon_synth_kinds_are_told_apart_and_lose_nothing() {
     let (said, failed) = marks(&GENRES[1]);
+    assert!(failed.is_empty(), "{}", said.join("\n"));
+}
+
+#[test]
+fn black_metal_kinds_are_told_apart_and_lose_nothing() {
+    let (said, failed) = marks(&GENRES[2]);
+    assert!(failed.is_empty(), "{}", said.join("\n"));
+}
+
+#[test]
+fn baroque_kinds_are_told_apart_and_a_fugue_is_one() {
+    let (said, failed) = marks(&GENRES[3]);
     assert!(failed.is_empty(), "{}", said.join("\n"));
 }
 
@@ -978,7 +1009,7 @@ fn genres_a_report() {
     let mut out = Vec::new();
     for g in &GENRES {
         for k in g.kinds {
-            for n in [500, 501] {
+            for n in [500] {
                 match played(g, Draw::Kind(k), n) {
                     Ok(p) => out.push(format!(
                         "==== {} {k} {n} ({:.0} s) said {:?}\n{}",

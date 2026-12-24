@@ -28,6 +28,33 @@ pub(super) const STYLES: &[(&str, &str, &str)] = &[
         include_str!("../../songs/styles/black-metal-depressive.vau"),
     ),
     (
+        "black-metal",
+        "atmospheric",
+        include_str!("../../songs/styles/black-metal-atmospheric.vau"),
+    ),
+    ("thall", "void", include_str!("../../songs/styles/thall-void.vau")),
+    ("thall", "doom", include_str!("../../songs/styles/thall-doom.vau")),
+    (
+        "thall",
+        "deathcore",
+        include_str!("../../songs/styles/thall-deathcore.vau"),
+    ),
+    (
+        "thall",
+        "melodeath",
+        include_str!("../../songs/styles/thall-melodeath.vau"),
+    ),
+    (
+        "dungeon-synth",
+        "procession",
+        include_str!("../../songs/styles/dungeon-synth-procession.vau"),
+    ),
+    (
+        "dungeon-synth",
+        "crypt",
+        include_str!("../../songs/styles/dungeon-synth-crypt.vau"),
+    ),
+    (
         "baroque",
         "fugue",
         include_str!("../../songs/styles/baroque-fugue.vau"),
@@ -80,7 +107,7 @@ pub fn shelf(name: &str) -> Option<String> {
 }
 
 /// A song without the players that never play in it.
-fn hired(song: &Node) -> Node {
+pub(super) fn hired(song: &Node) -> Node {
     let Some(lines) = song.list().filter(|_| song.head() == Some("song")) else {
         return song.clone();
     };

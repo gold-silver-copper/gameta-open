@@ -1,0 +1,49 @@
+; Melodic death: quick, in minor, its riff a gallop (the kick gallops with
+; it), its chords moving, and its tune played twice at once, a third
+; apart, by two guitars. Its form is unfolded: the waves of heat suit a
+; band that is always nearly at full tilt.
+(op a-tempo () here (between 150 176))
+(op a-meter () here 1)
+(op a-key () here '(key ,(pick 'e 'd 'a 'b 'f#) ,(pick 'minor 'harmonic 'minor 'dorian)))
+(op a-room () here '(s (hall ,(pick 1.6 2.2 2.8) 1.0) (press ,(pick 2.5 3) ,(pick 0.3 0.42))))
+; A quarter of a bar of a gallop.
+(op md-piece () here (pick "x-xx" "x-xx" "x.xx" "X-xx" "xxx." "x-x-" "X-x-"))
+; Three, five or six of them: it comes round where the bar does not.
+(op md-riff () here
+  (let a (md-piece))
+  (let b (md-piece))
+  (pick (join "X-xx" a b) (join "X-xx" a "X-xx" b "x-x-") (join "X-xx" a b "X-xx" a "xxx.")))
+(op themes () here
+  (let way (progress))
+  (let other (progress other))
+  (let chug (md-riff))
+  '(phrases
+    (phrase way ,way)
+    (phrase other-way ,other)
+    (phrase line ,(stage-tune (pick 1 3 5) '(rhythms (r 1 1 2 4) (r 1.5 0.5 2 4) (r 2 1 1 4) (r 1 1 1 5) (r 0.5 0.5 1 6)) '(w 1 -1 2 -1 1) 2))
+    (phrase other-line ,(stage-tune (pick 2 4) '(rhythms (r 1 1 2 4) (r 1.5 0.5 2 4) (r 2 1 1 4)) '(w 1 -1 2 -1) 2))
+    (phrase riff (pulse ,chug (low (low way))))
+    (phrase other-riff (pulse ,chug (low (low other-way))))
+    (phrase deep (pulse ,chug (roots (low (low (low way))))))
+    (phrase other-deep (pulse ,chug (roots (low (low (low other-way))))))
+    (phrase stomp (grid (kick ,(kicked chug 8)) (snare ,(pick "----X-------X---" "----X-------X--x")) (ride "x-x-x-x-x-x-x-x-")))
+    (phrase md-blast (grid (kick "x-x-x-x-x-x-x-x-") (snare "-x-x-x-x-x-x-x-x") (crash "X-------X-------")))))
+(op a-band () here
+  '(players
+    (drums ,(pick 'tight-kit 'kit) (level ,(between 7 9)) ,(some-skins) (feet 2) (room ,(between -20 -12)))
+    (guitars ,(hire 'scooped 'guitar 'baritone 'djent) (level ,(between 4 6)) (pan -0.4) (room -22))
+    (bass bassgtr (level ,(between 9 11)))
+    (sub 808-bass (level ,(between 4 6)))
+    (lead ,(hire 'lead-guitar 'picked-lead) (level ,(between 1 3)) (pan ,(pick 0.3 0.4)) (room ,(between -14 -8)) (echo ,(between -24 -16)))
+    (twin ,(hire 'lead-guitar 'picked-lead 'violin) (level ,(between -1 1)) (pan ,(pick -0.3 -0.4)) (room ,(between -14 -8)))
+    (keys ,(hire 'grand 'clean-keys 'tonewheels 'epiano) (level ,(between -3 1)) (pan ,(pick 0.3 -0.3)) (room -7))))
+(op sections (bpm meter) here
+  (step '(unfold ,(pick 80 88 96) 8 (pick 8 12 16)
+    (bridge (way other-way) (line other-line) (riff other-riff) (deep other-deep))
+    (0.3 drums (loop stomp) (loop md-blast) (loop (seq (take 3 stomp) (take 1 md-blast))) (half-time (loop stomp)))
+    (0.32 guitars (loop riff) (loop (seq (take 3 riff) (take 1 (pulse "xxxxxxxxxxxxxxxx" (low (low way)))))))
+    (0.4 bass+sub (loop deep) (loop (roots (low (low (low way))))))
+    (0.4 lead (loop line) (loop (tide line)) (loop (canon 2 12 line)))
+    ; (The second guitar a third above the first, or answering it.)
+    (0.55 twin (loop (with (shift 2) line)) (loop (after 1 (with (shift 2) line))) (loop (mirror line)))
+    (0.6 keys (loop (arp 1/4 way)) (loop (arp 1/2 (high way))) (loop (phase 7 16 0 way)))) here))
