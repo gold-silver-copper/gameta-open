@@ -1301,8 +1301,7 @@ fn ratio(x: (usize, usize)) -> f64 {
 }
 
 /// The marks of the notes that the editor keeps on songs 500..559, its
-/// numbers said when one is missed. (Missed, and so not asserted here: the
-/// returns, 0.67 in 1..6 against 0.70.)
+/// numbers said when one is missed.
 #[test]
 fn the_editor_keeps_its_marks() {
     let k = measure(Book::Editor, 500..560);
@@ -1332,6 +1331,10 @@ fn the_editor_keeps_its_marks() {
         ("unwinds", k.unwinds.share() >= 0.6),
         ("downbeats", k.downbeats.share() >= 0.85),
         ("tape sounds", k.sounds.share() >= 0.7),
+        (
+            "returns changed a little",
+            k.returns_some.share() >= 0.7 && k.returns_small.share() >= 0.9,
+        ),
     ];
     let missed: Vec<&str> = checks.iter().filter(|c| !c.1).map(|c| c.0).collect();
     assert!(missed.is_empty(), "missed {missed:?}\n{said}");
