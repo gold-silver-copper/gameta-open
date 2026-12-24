@@ -211,13 +211,32 @@ fn a_long_row_is_cut_after_a_bar_and_goes_on_under_its_string() {
 /// string with nowhere to break it, one that opens at the edge.
 #[test]
 fn a_row_with_nowhere_to_break_is_still_broken() {
-    for (before, letters) in [(8, 300), (0, 61), (57, 90), (58, 90), (59, 90), (60, 90), (75, 90)] {
-        let text = format!("{}\"{}\" (loop deep))", "(".repeat(before), "=".repeat(letters));
+    for (before, letters) in [
+        (8, 300),
+        (0, 61),
+        (57, 90),
+        (58, 90),
+        (59, 90),
+        (60, 90),
+        (75, 90),
+    ] {
+        let text = format!(
+            "{}\"{}\" (loop deep))",
+            "(".repeat(before),
+            "=".repeat(letters)
+        );
         let row: Vec<char> = text.chars().collect();
         let rows = crate::page::wrap(&row, 60);
         let said = |r: &[Vec<char>]| r.iter().flatten().filter(|c| !c.is_whitespace()).count();
-        assert_eq!(said(&rows), said(std::slice::from_ref(&row)), "{before} {letters}");
-        assert!(rows.iter().all(|r| r.len() <= 60), "{before} {letters}: {rows:?}");
+        assert_eq!(
+            said(&rows),
+            said(std::slice::from_ref(&row)),
+            "{before} {letters}"
+        );
+        assert!(
+            rows.iter().all(|r| r.len() <= 60),
+            "{before} {letters}: {rows:?}"
+        );
     }
 }
 
@@ -249,7 +268,7 @@ fn a_string_s_letters_light_one_sixteenth_at_a_time() {
                 .max_by_key(|l| l.depth);
             let Some(lit) = around else { continue };
             let want = steps
-                .at(((view.bar - lit.from) * 16.0).floor() as i64)
+                .at(page.step_at(steps.cells.len(), view.bar - lit.from))
                 .unwrap();
             let lit: Vec<Pos> = view.lit_letters().iter().map(|(p, ..)| *p).collect();
             assert!(
@@ -514,4 +533,85 @@ fn the_screen_as_text() {
         view.listen(0.0);
     }
     println!("{}", tui::text(terminal.backend().buffer()));
+}
+
+#[test]
+fn odd_meter_songs_land_and_count_real_bars() {
+    use radio::Sheet;
+
+    let find = |genres: &[&'static str], needle: &str| {
+        for &genre in genres {
+            for number in 1..=64u64 {
+                let piece = compose::vau::piece(genre, number).unwrap();
+                if piece.page.contains(needle) {
+                    return (genre, number, piece);
+                }
+            }
+        }
+        panic!("no song found with {needle} in {genres:?}");
+    };
+
+    for (genres, needle, expected_meter) in [
+        (&["black metal", "dungeon synth"][..], "(meter 3/4)", 0.75),
+        (&["breakcore", "thall"][..], "(meter 7/8)", 0.875),
+    ] {
+        let (genre, number, piece) = find(genres, needle);
+        let page = Arc::new(Page::of(Tune { genre, number }, &piece));
+        let rate = f64::from(compose::pattern::lower::RATE);
+        let whole_bar = 4.0 * 60.0 / page.bpm * rate;
+        let real_bar = expected_meter * whole_bar;
+        assert!(
+            (page.meter - expected_meter).abs() < 1e-9,
+            "{genre} {number}: meter {}",
+            page.meter
+        );
+        assert!(
+            (page.frames_per_bar() - real_bar).abs() < 1e-6,
+            "{genre} {number}: frames_per_bar {} != {real_bar}",
+            page.frames_per_bar()
+        );
+        let expected_total = piece.score.chart.end.to_f64() * whole_bar;
+        let actual_total = page.bars() * page.frames_per_bar();
+        assert!(
+            (actual_total - expected_total).abs() < 1.0,
+            "{genre} {number}: total frames {actual_total} != {expected_total}"
+        );
+        // Next lands on real barlines (not 4/4 whole-note boundaries).
+        let soon = (0.5 * real_bar).round() as u64;
+        let landed = radio::conductor::next_bar_after(0, soon, page.frames_per_bar());
+        assert_eq!(
+            landed,
+            real_bar.round() as u64,
+            "{genre} {number}: first bar"
+        );
+        assert!(
+            (landed as f64 - whole_bar).abs() > 0.05 * rate,
+            "{genre} {number}: landed on 4/4 bar instead of {needle}"
+        );
+        let second = radio::conductor::next_bar_after(
+            0,
+            (1.5 * real_bar).round() as u64,
+            page.frames_per_bar(),
+        );
+        assert_eq!(
+            second,
+            (2.0 * real_bar).round() as u64,
+            "{genre} {number}: second bar"
+        );
+        // Header counts real musical bars, not 4/4 whole-note bars.
+        let real_total = (piece.score.chart.end.to_f64() / expected_meter).ceil() as u64;
+        let whole_total = piece.score.chart.end.to_f64().ceil() as u64;
+        assert!(real_total > whole_total, "{genre} {number}");
+        let mut view = View::new(Selection::Genre(genre), page.clone());
+        view.bar = 2.0;
+        let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+        terminal.draw(|f| view.draw(f)).unwrap();
+        let screen = tui::text(terminal.backend().buffer());
+        let want = format!("bar 3 of {real_total}");
+        assert!(
+            screen.contains(&want),
+            "{genre} {number}: header missing {want:?}:\n{}",
+            screen.lines().next().unwrap_or("")
+        );
+    }
 }

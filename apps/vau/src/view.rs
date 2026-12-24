@@ -318,7 +318,7 @@ impl View {
             let Some(lit) = around.max_by_key(|l| l.depth) else {
                 continue;
             };
-            let sixteenths = ((bar - lit.from) * 16.0).floor() as i64;
+            let sixteenths = page.step_at(steps.cells.len(), bar - lit.from);
             if let Some(at) = steps.at(sixteenths) {
                 self.lit.push((at, 0, lit.ink));
             }
@@ -327,8 +327,8 @@ impl View {
             if !(s.from <= bar && bar < s.to) {
                 continue;
             }
-            let sixteenths = ((bar - s.from) * 16.0).floor() as i64;
             for steps in &s.steps {
+                let sixteenths = page.step_at(steps.cells.len(), bar - s.from);
                 if let Some(at) = steps.at(sixteenths) {
                     let line = page.lines.len() as u32 + 1000 * k as u32 + at.line;
                     self.lit.push((Pos { line, col: at.col }, 0, s.ink));

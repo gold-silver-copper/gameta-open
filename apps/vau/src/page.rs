@@ -159,27 +159,49 @@ impl Shift {
     }
 }
 
-/// A song's page and its timings: what the screen draws.
-#[derive(Clone, Debug, Default)]
+/// A song's page and its timings: what the screen draws. All bar positions
+/// and lengths are in real musical bars (`meter` of a 4/4 whole bar).
+#[derive(Clone, Debug)]
 pub struct Page {
     pub tune: Option<Tune>,
     pub name: String,
     pub bpm: f64,
+    /// Fraction of a 4/4 bar kept per musical bar (`1.0`, `0.75` for 3/4, `0.875` for 7/8).
+    pub meter: f64,
     pub bars: f64,
     pub lines: Vec<Line>,
     /// In the order they begin.
     pub lits: Vec<Lit>,
     pub steps: Vec<Steps>,
     pub shifts: Vec<Shift>,
-    /// The song's sections: from, to (bars) and name.
+    /// The song's sections: from, to (real bars) and name.
     pub sections: Vec<(f64, f64, &'static str)>,
     /// The players, in the order they are first heard: an ink each.
     pub players: Vec<String>,
 }
 
+impl Default for Page {
+    fn default() -> Page {
+        Page {
+            tune: None,
+            name: String::new(),
+            bpm: 0.0,
+            meter: 1.0,
+            bars: 0.0,
+            lines: Vec::new(),
+            lits: Vec::new(),
+            steps: Vec::new(),
+            shifts: Vec::new(),
+            sections: Vec::new(),
+            players: Vec::new(),
+        }
+    }
+}
+
 impl radio::Sheet for Page {
     fn frames_per_bar(&self) -> f64 {
-        4.0 * 60.0 / self.bpm.max(1.0) * f64::from(compose::pattern::lower::RATE)
+        let meter = if self.meter > 0.0 { self.meter } else { 1.0 };
+        meter * 4.0 * 60.0 / self.bpm.max(1.0) * f64::from(compose::pattern::lower::RATE)
     }
 
     fn bars(&self) -> f64 {
@@ -202,6 +224,7 @@ fn ink(players: &mut Vec<String>, who: Option<&String>) -> Option<u8> {
 
 impl Page {
     pub fn of(tune: Tune, piece: &Piece) -> Page {
+        let meter = song_meter(&piece.page);
         let chars: Vec<Vec<char>> = piece.page.lines().map(|l| l.chars().collect()).collect();
         let read = Read::of(&chars);
         let mut players = Vec::new();
@@ -215,8 +238,8 @@ impl Page {
             let depth = depth_at(&read, start);
             let ink = ink(&mut players, l.who.as_ref());
             lits.push(Lit {
-                from: l.from,
-                to: l.to,
+                from: l.from / meter,
+                to: l.to / meter,
                 start,
                 end,
                 depth,
@@ -225,7 +248,7 @@ impl Page {
         }
         let known: HashSet<&str> = piece.page.lines().map(str::trim).collect();
         let mut shifts: Vec<Shift> = (piece.steps.iter())
-            .filter_map(|s| shift(&read, &mut players, &known, s))
+            .filter_map(|s| shift(&read, &mut players, &known, s, meter))
             .collect();
         nest(&mut shifts);
         let mut steps: Vec<Steps> = (read.strings().into_iter())
@@ -238,13 +261,20 @@ impl Page {
         }
         let chart = &piece.score.chart;
         let sections = (chart.sections.iter())
-            .map(|s| (s.span.from().to_f64(), s.span.to().to_f64(), s.name))
+            .map(|s| {
+                (
+                    s.span.from().to_f64() / meter,
+                    s.span.to().to_f64() / meter,
+                    s.name,
+                )
+            })
             .collect();
         let mut page = Page {
             tune: Some(tune),
             name: piece.name.clone(),
             bpm: chart.bpm.get(),
-            bars: chart.end.to_f64(),
+            meter,
+            bars: chart.end.to_f64() / meter,
             lines: Vec::new(),
             lits,
             steps,
@@ -275,6 +305,18 @@ impl Page {
         s.map(|s| s.2)
     }
 
+    /// The step index inside a string of `len` cells at `into` real bars
+    /// after its expression began.
+    pub fn step_at(&self, len: usize, into: f64) -> i64 {
+        let meter = if self.meter > 0.0 { self.meter } else { 1.0 };
+        let into = into.max(0.0);
+        if len.is_multiple_of(16) && meter < 1.0 {
+            (into.floor() as i64) * 16 + (into.fract() * 16.0 * meter).floor() as i64
+        } else {
+            (into * 16.0 * meter).floor() as i64
+        }
+    }
+
     #[cfg(test)]
     pub fn char(&self, p: Pos) -> Option<char> {
         let line = self.lines.get(p.line as usize)?;
@@ -292,11 +334,38 @@ fn depth_at(read: &Read, p: Pos) -> u16 {
 
 /// A step as the screen shows it: what it wrote broken into rows that fit
 /// beside its indent.
+/// The song's meter from its `(song ... (meter q) ...)` form: fraction of a
+/// 4/4 whole bar kept per musical bar (1.0 when unspecified).
+fn song_meter(text: &str) -> f64 {
+    let Ok(nodes) = compose::vau::read::read("page", text) else {
+        return 1.0;
+    };
+    nodes
+        .iter()
+        .find_map(|n| {
+            let song = n.list().filter(|_| n.head() == Some("song"))?;
+            let meter = song.iter().find(|l| l.head() == Some("meter"))?;
+            match meter.list()? {
+                [
+                    _,
+                    compose::vau::read::Node {
+                        form: compose::vau::read::Form::Num(q, _),
+                        ..
+                    },
+                ] => Some(q.to_f64()),
+                _ => None,
+            }
+        })
+        .filter(|m| m.is_finite() && *m > 0.0 && *m <= 1.0)
+        .unwrap_or(1.0)
+}
+
 fn shift(
     read: &Read,
     players: &mut Vec<String>,
     known: &HashSet<&str>,
     s: &compose::vau::Step,
+    meter: f64,
 ) -> Option<Shift> {
     let start = Pos {
         line: s.line.saturating_sub(1),
@@ -312,8 +381,8 @@ fn shift(
         .filter(|s| !s.cells.is_empty())
         .collect();
     Some(Shift {
-        from: s.from,
-        to: s.to,
+        from: s.from / meter,
+        to: s.to / meter,
         ink: ink(players, s.who.as_ref()),
         under: end.line,
         indent: start.col,
