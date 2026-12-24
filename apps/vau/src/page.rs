@@ -581,17 +581,18 @@ fn differs(wrote: &str, known: &HashSet<&str>) -> Vec<Vec<char>> {
     rows
 }
 
-/// Steps at one place, one inside another (the outer first): each a
-/// little further in than the one it is inside.
+/// Steps at one place, one begun while others go on (the outer first): each a
+/// little further in than any it is inside.
 fn nest(shifts: &mut [Shift]) {
     for k in 0..shifts.len() {
         let Some(s) = shifts.get(k) else { continue };
         let (start, from) = (s.start, s.from);
         let around = (shifts.iter().take(k))
             .filter(|o| o.start == start && o.from <= from && from < o.to)
-            .count() as u32;
-        if let Some(s) = shifts.get_mut(k) {
-            s.indent += 2 * around;
+            .map(|o| o.indent + 2)
+            .max();
+        if let (Some(s), Some(indent)) = (shifts.get_mut(k), around) {
+            s.indent = s.indent.max(indent);
         }
     }
 }

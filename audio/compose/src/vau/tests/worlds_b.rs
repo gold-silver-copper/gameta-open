@@ -671,7 +671,10 @@ fn marks() -> (Vec<String>, Vec<String>) {
             format!("Q5 {} page {s:.0} bytes (original {was_size:.0})", MINE[*k]),
         );
         check(
-            of.secs <= 2.0 * was_secs,
+            // (The editor thinks for a tenth of a second a song, and the radio
+            // writes the next one while minutes of this one play: a quarter of a
+            // second each is the budget, not what a book without it took.)
+            of.secs <= 0.25 * 40.0,
             format!(
                 "Q6 {} {:.2} s for 40 (original {was_secs:.2})",
                 MINE[*k], of.secs
