@@ -314,12 +314,16 @@ fn shuffled(mut l: Vec<play::Lean>, seed: u64) -> Vec<play::Lean> {
 /// to render with no meeting of its kick and its sub.
 fn vau_control(genre: &str, n: u64) -> String {
     let song = vau_song(genre, n);
-    let score = play::scored(&song, &|l: Vec<play::Lean>| shuffled(l, n), true).unwrap().0;
+    let score = play::scored(&song, &|l: Vec<play::Lean>| shuffled(l, n), true)
+        .unwrap()
+        .0;
     let started = Instant::now();
     let audio = render(&score, 0.0).unwrap();
     let secs = started.elapsed().as_secs_f64();
     let mut out = format!("SURVEY c {genre} {n} {}", master(&score, &audio, secs));
-    let plain = play::scored(&song, &|l: Vec<play::Lean>| l, false).unwrap().0;
+    let plain = play::scored(&song, &|l: Vec<play::Lean>| l, false)
+        .unwrap()
+        .0;
     let started = Instant::now();
     let audio = render(&plain, 0.0).unwrap();
     let secs = started.elapsed().as_secs_f64();
@@ -336,7 +340,7 @@ fn vau_control(genre: &str, n: u64) -> String {
 fn hush(s: &mut Score, keep: impl Fn(&str) -> bool) -> Result<(), String> {
     let whole = Span::new(Q::ZERO, s.chart.end.plus(Q::bars(8)).unwrap()).unwrap();
     for (name, p) in s.parts_mut() {
-        if keep(*name) {
+        if keep(name) {
             continue;
         }
         let out = match p {
@@ -541,4 +545,172 @@ fn a_section_leans_as_hot_as_it_is_and_a_song_climbs_to_its_last() {
             }
         }
     }
+}
+
+// ---- Laws -------------------------------------------------------------
+
+/// One bar of a band, the same in every section: whatever differs between
+/// them is the desk's.
+const BAND: &str = "(phrase beat (grid (kick \"X---X---X---X---\") (snare \"----X-------X---\") (hats \"x-x-x-x-x-x-x-x-\")))
+(phrase all (drums (loop beat)) (sub (hold 1)) (lead (hold 5)))";
+
+/// A short song of the band: a quiet section, a rise, two full ones.
+fn short(settings: &str, sub: &str) -> Song {
+    let text = format!(
+        "{BAND}\n(song t (bpm 180) (key d minor) (press 3 0.3) {settings}
+(players (drums tight-kit) (sub 808-bass {sub}) (lead cello))
+(section 3 quiet all) (section 3 rise all) (section 3 full all) (section 3 full all))"
+    );
+    crate::vau::song("t", &text, |_| None).unwrap()
+}
+
+/// What a whole song is held to: its loudness, its peak, its arc and its
+/// climb, its bottom one, and every sample a number.
+#[derive(Debug)]
+struct Heard {
+    lufs: f64,
+    peak: f64,
+    arc: f64,
+    climb: f64,
+    side: f64,
+    nan: usize,
+}
+
+fn hear(score: &Score, audio: &[f32]) -> Heard {
+    let bpm = score.chart.bpm.get();
+    let s = &score.chart.sections;
+    let at = |r: Role| -> Vec<f64> {
+        (s.iter().filter(|x| x.role == r))
+            .map(|x| lufs(audio, bpm, (x.span.from().to_f64(), x.span.to().to_f64())))
+            .collect()
+    };
+    let (hard, quiet) = (at(Role::Hard), at(Role::Quiet));
+    let spans: Vec<(f64, f64)> = (s.iter().filter(|x| x.role == Role::Hard))
+        .map(|x| (x.span.from().to_f64(), x.span.to().to_f64()))
+        .collect();
+    Heard {
+        lufs: f64::from(dsp::measure::loudness(audio, RATE_F)),
+        peak: 20.0 * f64::from(dsp::measure::true_peak(audio)).max(1e-9).log10(),
+        arc: median(hard.clone()) - median(quiet),
+        climb: hard.last().unwrap_or(&f64::NAN) - hard.first().unwrap_or(&f64::NAN),
+        side: low_side(audio, bpm, &spans),
+        nan: audio.iter().filter(|x| !x.is_finite()).count(),
+    }
+}
+
+/// Whether a song is mastered as every song is to be: none of its samples
+/// no number, no louder than -9 LUFS, its true peak under -1 dBTP, its hard
+/// sections 4 LU over its quiet ones and its last no quieter than its first,
+/// and nothing to the side under 120 Hz 20 dB under its middle.
+fn faults(h: &Heard) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    for (bad, said) in [
+        (h.nan > 0, "not a number"),
+        (!(h.lufs <= -9.0), "too loud"),
+        (!(h.peak <= -1.0), "over the ceiling"),
+        (!(h.arc >= 4.0), "flat"),
+        (!(h.climb >= 0.0), "falls back"),
+        (!(h.side <= -20.0), "wide in the bottom"),
+    ] {
+        if bad {
+            out.push(said);
+        }
+    }
+    out
+}
+
+fn mastered(song: &Song, lean: &dyn Fn(Vec<play::Lean>) -> Vec<play::Lean>) -> Heard {
+    let score = play::scored(song, lean, true).unwrap().0;
+    hear(&score, &render(&score, 0.0).unwrap())
+}
+
+#[test]
+fn a_song_is_mastered_with_its_arc_and_a_planted_fault_is_heard() {
+    let as_is = mastered(&short("", ""), &|l: Vec<play::Lean>| l);
+    assert_eq!(faults(&as_is), Vec::<&str>::new(), "{as_is:?}");
+    // Every section at one level: flat.
+    let flat = mastered(&short("", ""), &|l: Vec<play::Lean>| {
+        let level = (0.0, 0.0);
+        l.into_iter().map(|x| play::Lean { level, ..x }).collect()
+    });
+    assert!(faults(&flat).contains(&"flat"), "{flat:?}");
+    // Pressed twelve decibels harder: too loud.
+    let hot = mastered(&short("(press 15 1)", ""), &|l: Vec<play::Lean>| l);
+    assert!(faults(&hot).contains(&"too loud"), "{hot:?}");
+    // The hard sections the other way round: it falls back.
+    let back = mastered(&short("", ""), &|mut l: Vec<play::Lean>| {
+        l.swap(2, 3);
+        l
+    });
+    assert!(faults(&back).contains(&"falls back"), "{back:?}");
+    // A number that is none is found wherever it is.
+    let nan = Heard { nan: 1, ..as_is };
+    assert!(faults(&nan).contains(&"not a number"));
+}
+
+#[test]
+fn the_bottom_is_one_however_a_bass_is_panned() {
+    // A sub panned hard to one side is still one under the crossover.
+    let song = short("", "(pan -1)");
+    let to_one_side = mastered(&song, &|l: Vec<play::Lean>| l);
+    assert!(to_one_side.side <= -20.0, "{to_one_side:?}");
+    // Planted: the same with its bottom let go wide is heard.
+    let mut wide = song.clone();
+    for p in &mut wide.players {
+        p.channel.low_mono = false;
+    }
+    let wide = mastered(&wide, &|l: Vec<play::Lean>| l);
+    assert!(faults(&wide).contains(&"wide in the bottom"), "{wide:?}");
+}
+
+#[test]
+fn a_kick_and_a_sub_that_land_together_lose_nothing_to_each_other() {
+    let song = short("", "");
+    let bpm = 180.0;
+    let k = heard(&only(&song, kicks), 12);
+    let s = heard(&only(&song, subs), 12);
+    let b = heard(&only(&song, |p| kicks(p) || subs(p)), 12);
+    let [cancel, _, _, pair] = low_pair(&k, &s, &b, bpm, 12.0);
+    assert!(cancel <= 1.0, "{cancel:.2} dB lost");
+    // What the meeting leaves of the bottom: no less than the louder alone,
+    // 3 dB down.
+    let [_, _, _, kick] = low_pair(&k, &s, &k, bpm, 12.0);
+    let [_, _, _, sub] = low_pair(&k, &s, &s, bpm, 12.0);
+    assert!(
+        pair >= kick.max(sub) - 3.0,
+        "{pair:.1} of {kick:.1}, {sub:.1}"
+    );
+    // Planted: a sub turned over against the kick is heard to cancel.
+    let against: Vec<f32> = k.iter().zip(&s).map(|(k, s)| k - s).collect();
+    let [cancelled, ..] = low_pair(&k, &s, &against, bpm, 12.0);
+    assert!(
+        cancelled > cancel + 1.0,
+        "{cancelled:.2} against {cancel:.2}"
+    );
+}
+
+#[test]
+fn a_deck_stands_as_loud_as_its_players_would() {
+    let text = |stabs: &str| {
+        format!(
+            "(phrase hook (tune (1 2) (3 2) (5 2) (4 2))) (phrase print (reel 180 0.2 (lead hook)))
+(song t (bpm 180) (key d minor) (players (lead cello) (stabs tape-deck {stabs}))
+(section 4 full (lead (loop hook))) (section 4 full (stabs (loop print))))"
+        )
+    };
+    let gap = |stabs: &str| {
+        let song = crate::vau::song("t", &text(stabs), |_| None).unwrap();
+        let mut score = play::score(&song).unwrap().0;
+        transparent(&mut score);
+        let audio = render(&score, 0.0).unwrap();
+        lufs(&audio, 180.0, (4.0, 8.0)) - lufs(&audio, 180.0, (0.0, 4.0))
+    };
+    let even = gap("");
+    assert!(
+        even.abs() <= 4.0,
+        "the deck {even:+.1} dB from its player live"
+    );
+    // Planted: a deck turned down by the noise riser's catalogue level.
+    let down = gap("(level -8.5)");
+    assert!(down.abs() > 4.0, "{down:+.1}");
 }
