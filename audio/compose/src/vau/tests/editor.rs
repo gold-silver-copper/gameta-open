@@ -588,6 +588,7 @@ struct Marks {
     builds: Count,
     unwinds: Count,
     downbeats: Count,
+    tuned: Count,
     sounds: Count,
 }
 
@@ -674,6 +675,9 @@ fn song_marks(t: &Trial, k: &mut Marks) {
     k.kinds.push(kinds.len());
     for m in &moves {
         k.lawful.add(broken(m).is_none());
+        if m.kind == "roll" {
+            k.tuned.add(m.how.starts_with("(tuned-roll"));
+        }
     }
     let mut hard_bars = 0;
     for s in t
@@ -1026,6 +1030,7 @@ fn report(b: Book, k: &Marks) -> String {
   M10 songs' hands apart {:.2}
   M11 songs with a nest {}
   M12 builds tightening {}; unwinding endings {}
+  M13 rolls tuned into the bass {}
   Q downbeats kept {}; tape sounding {}",
         k.songs,
         k.failed.len(),
@@ -1055,6 +1060,7 @@ fn report(b: Book, k: &Marks) -> String {
         k.nests.said(),
         k.builds.said(),
         k.unwinds.said(),
+        k.tuned.said(),
         k.downbeats.said(),
         k.sounds.said(),
     )
