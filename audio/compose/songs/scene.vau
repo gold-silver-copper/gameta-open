@@ -112,6 +112,8 @@
 (op scene-air (kind how) here
   (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
 ; ---- A scene, and the song's scenes in turn ----
+; (Over the other chords the world's lines are reworded; a finale still
+; says the theme itself.)
 (op scene-section (kind how secs on-chords bpm meter edge) here
   (let bars (scene-bars kind secs bpm meter))
   (let edit (cut kind))
@@ -125,7 +127,8 @@
   '(section ,bars ,(scene-role kind how) ,(if (< 1 warmth) 1 warmth) (over ,on-chords)
      ,@(scene-edge edge)
      ,@(if (is on-chords 'way) all
-         (reword all (way other-way) (theme other-theme) (deep other-deep)))))
+         (if (is kind 'finale) (reword all (way other-way) (deep other-deep))
+           (reword all (way other-way) (theme other-theme) (deep other-deep))))))
 ; The scenes of `(form)`: a bridge stands on the other chords, and after a
 ; bridge that is `gone` everything does.
 (op scenes (bpm meter) here (scene-walk (form) 1 'way bpm meter))
