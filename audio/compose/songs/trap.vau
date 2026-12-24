@@ -11,10 +11,9 @@
 ; returning `(lines ...)`. Keeps open/close varied, avoids adjacent minimum
 ; bar lengths, and varies peak density and pre-climb cutouts.
 (op trap-bars (kind secs bpm) here
-  (if (is kind 'build) 4
-    (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
-    (let min-s (if (is kind 'full) 6 (if (is kind 'full-lean) 6 (if (is kind 'finale) 6 4))))
-    (* 2 (if (< steps min-s) min-s steps))))
+  (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
+  (let min-s (if (is kind 'full) 6 (if (is kind 'full-lean) 6 (if (is kind 'finale) 6 4))))
+  (if (is kind 'build) 4 (* 2 (if (< steps min-s) min-s steps))))
 
 (op trap-role (kind how) here
   (if (is kind 'open) 'open

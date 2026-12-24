@@ -12,9 +12,8 @@
 ; by a non-drop section gets a real pre-drop gap (`>= 2` beats with 0 players
 ; or 1 quiet non-drum/non-bass player), while keeping open/close varied.
 (op dub-bars (kind secs bpm) here
-  (if (is kind 'build) 4
-    (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
-    (* 2 (if (< steps 4) 4 steps))))
+  (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
+  (if (is kind 'build) 4 (* 2 (if (< steps 4) 4 steps))))
 
 (op dub-role (kind how) here
   (if (is kind 'open) 'open
