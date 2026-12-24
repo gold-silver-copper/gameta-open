@@ -3,6 +3,8 @@ use super::read::{page, read};
 use super::*;
 use crate::pattern::time::Q;
 
+mod tape;
+
 const HYMN: &str = include_str!("../../songs/hymn.vau");
 const SONGS: [(&str, &str); 2] = [
     (
