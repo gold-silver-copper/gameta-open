@@ -102,7 +102,9 @@
 ; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
 (op mashcore-cut-drums (amt src) here '(mangle ,amt ,src))
 (op mashcore-sub-dodge () here '(dodge (their drums) (loop deep)))
-(op mashcore-sub-track () here '(where (edits any (their drums)) (transpose -12) (loop deep)))
+(op mashcore-sub-track () here
+  (pick '(where (edits any (their drums)) (transpose 12) (loop deep))
+        '(where (edits any (their drums)) (stutter 4) (loop deep))))
 
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop mashcore-groove))
@@ -143,11 +145,15 @@
       '(lines (keys ,(mashcore-organ)))
       '(lines (bass (loop deep)) (lead ,(mashcore-angular)))))))))))))
 
+(op mashcore-cut-of (key opts) here
+  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
+  (nth opts (if (< (count opts) idx) (count opts) idx)))
+
 (op cut (kind) here
-  (if (is kind 'build) (pick '(stutter 8) '(roll 6 0.8 0) '(again 1/32))
-  (if (is kind 'assault) (pick '(again 1/32) '(gate 8 1/3) '(stutter 8) 'backwards)
-  (if (is kind 'switch) (pick '(stutter 8) 'threes 'backwards '(again 1/16))
-    (pick '(again 1/32) '(roll 6 0.8 0) 'backwards)))))
+  (if (is kind 'build) (mashcore-cut-of 11 '(ways (stutter 8) (roll 7 0.78 0) (again 1/32) (roll 8 0.82 0)))
+  (if (is kind 'assault) (mashcore-cut-of 23 '(ways (again 1/32) (gate 8 1/3) (stutter 8) backwards))
+  (if (is kind 'switch) (mashcore-cut-of 37 '(ways (stutter 8) threes backwards (again 1/16)))
+    (mashcore-cut-of 53 '(ways (again 1/32) (roll 6 0.82 0) backwards (stutter 8)))))))
 
 ; Compositional form: impatient, rapid-fire drawn arcs with frequent sharp scene jumps.
 (op mashcore-act1 () here

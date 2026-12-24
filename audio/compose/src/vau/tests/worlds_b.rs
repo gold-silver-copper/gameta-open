@@ -6,7 +6,7 @@
 use crate::pattern::time::Q;
 use crate::vau::eval::{Eval, Here, Names, Value, World};
 use crate::vau::music::What;
-use crate::vau::read::{Node, page, read};
+use crate::vau::read::{Form, Node, page, read};
 use crate::vau::{books, facts, play, song, tape};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -715,8 +715,160 @@ fn marks() -> (Vec<String>, Vec<String>) {
         ));
     }
 
+    // Voices hired across all 200 songs (every sung preset in synth).
+    let voice_names: BTreeSet<String> = synth::instruments::node::sung::PRESETS
+        .iter()
+        .map(|p| p.name.replace(' ', "-"))
+        .collect();
+    let mut voice_by_world = Vec::new();
+    let mut total_voices = 0usize;
+    for (k, of) in &ours {
+        let count = of
+            .played
+            .iter()
+            .filter(|p| hired_voice(&p.page, &voice_names).is_some())
+            .count();
+        total_voices += count;
+        voice_by_world.push(format!("{}={count}", MINE[*k]));
+    }
+    check(
+        total_voices <= 33,
+        format!(
+            "VOICES hired {total_voices}/200 ({})",
+            voice_by_world.join(" ")
+        ),
+    );
+
     said.extend(aside);
     (said, failed)
+}
+
+fn hired_voice(page_text: &str, voice_names: &BTreeSet<String>) -> Option<String> {
+    let trees = read("page", page_text).ok()?;
+    let song_node = trees.iter().find(|t| t.head() == Some("song"))?;
+    let players = song_node
+        .list()?
+        .iter()
+        .find(|n| n.head() == Some("players"))?;
+    for p in players.list()?.iter().skip(1) {
+        if let Some(inst) = p.list()?.get(1).and_then(|n| n.word())
+            && voice_names.contains(inst)
+        {
+            return Some(inst.to_owned());
+        }
+    }
+    None
+}
+
+fn rewrite_where_bass(node: &Node, mode: &str) -> Node {
+    if node.head() == Some("where")
+        && let Some(items) = node.list()
+        && items.len() == 4
+        && items[1].to_string() == "(edits any (their drums))"
+    {
+        return match mode {
+            "plain" => items[3].clone(),
+            "down12" => {
+                let mut next = items.to_vec();
+                next[2] = read("x", "(transpose -12)").unwrap().remove(0);
+                Node {
+                    at: node.at.clone(),
+                    form: Form::List(next.into()),
+                }
+            }
+            _ => node.clone(),
+        };
+    }
+    match &node.form {
+        Form::List(items) => Node {
+            at: node.at.clone(),
+            form: Form::List(
+                items
+                    .iter()
+                    .map(|c| rewrite_where_bass(c, mode))
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+        },
+        _ => node.clone(),
+    }
+}
+
+fn bass_notes(page_text: &str, d: Draw) -> Result<Vec<(Q, Q, i32)>, String> {
+    let s = song("page", page_text, shelf_for(d)).map_err(|e| e.to_string())?;
+    let (sc, _) = play::score(&s).map_err(|e| e.0)?;
+    for (name, p) in sc.parts() {
+        if name == "bass"
+            && let crate::pattern::score::Part::Voiced { voice, .. } = p
+        {
+            if let Some(v) = voice
+                .any()
+                .downcast_ref::<crate::pattern::score::Voiced<synth::instruments::node::Band>>()
+            {
+                return Ok(v
+                    .notes
+                    .iter()
+                    .map(|n| (n.at, n.len, n.v.hit.pitch.round() as i32))
+                    .collect());
+            }
+            return Ok(voice
+                .placed()
+                .into_iter()
+                .map(|(at, len, _)| (at, len, -1))
+                .collect());
+        }
+    }
+    Err("no bass part".into())
+}
+
+fn check_assault_bass(w: &'static str, n: u64) -> String {
+    let d = Draw::World(w);
+    let Ok(cur_page) = written(d, n) else {
+        return format!("BASS-CHECK {w} {n}: write failed");
+    };
+    let Ok(trees) = read("page", &cur_page) else {
+        return format!("BASS-CHECK {w} {n}: parse failed");
+    };
+    let plain_page = page(
+        &trees
+            .iter()
+            .map(|t| rewrite_where_bass(t, "plain"))
+            .collect::<Vec<_>>(),
+    );
+    let down12_page = page(
+        &trees
+            .iter()
+            .map(|t| rewrite_where_bass(t, "down12"))
+            .collect::<Vec<_>>(),
+    );
+    let (Ok(plain), Ok(down12), Ok(cur)) = (
+        bass_notes(&plain_page, d),
+        bass_notes(&down12_page, d),
+        bass_notes(&cur_page, d),
+    ) else {
+        return format!("BASS-CHECK {w} {n}: score failed");
+    };
+    let diff = |a: &[(Q, Q, i32)], b: &[(Q, Q, i32)]| -> (bool, usize, usize) {
+        let same = a == b;
+        let a_set: BTreeSet<_> = a.iter().copied().collect();
+        let b_set: BTreeSet<_> = b.iter().copied().collect();
+        let changed = a_set.symmetric_difference(&b_set).count();
+        let pitch_diff = a
+            .iter()
+            .zip(b.iter())
+            .filter(|(x, y)| x.0 == y.0 && x.2 != y.2)
+            .count();
+        (same, changed, pitch_diff)
+    };
+    let (d_same, d_chg, d_p) = diff(&plain, &down12);
+    let (c_same, c_chg, c_p) = diff(&plain, &cur);
+    let p_min = plain.iter().map(|x| x.2).min().unwrap_or(0);
+    let c_max = cur.iter().map(|x| x.2).max().unwrap_or(0);
+    format!(
+        "BASS-CHECK {w} {n}: plain={} (min_midi={p_min}); down12_same={d_same} (sym_diff={d_chg}, pitch_diff={d_p}); cur_same={c_same} (sym_diff={c_chg}, pitch_diff={c_p}, cur_len={}, max_midi={c_max})",
+        plain.len(),
+        cur.len()
+    )
 }
 
 #[test]
@@ -731,6 +883,11 @@ fn worlds_b_are_told_apart_by_what_is_played_and_lose_nothing() {
 fn worlds_b_report() {
     let (said, _) = marks();
     let mut out = said;
+    for w in ["neurofunk", "raggacore"] {
+        for n in [500, 501] {
+            out.push(check_assault_bass(w, n));
+        }
+    }
     for w in MINE {
         match played(Draw::World(w), 500) {
             Ok(p) => out.push(format!("==== {w} 500\n{}", p.page)),

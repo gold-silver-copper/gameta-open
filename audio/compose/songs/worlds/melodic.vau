@@ -19,7 +19,13 @@
   (pick "X-------x-------|X---------x-----"
         "X-----x---------|X-------..x-----"
         "X---------x-----|----x---X-------"
-        (euclid (pick 3 4 5) 16 (pick 0 2 3))))
+        "X-------..x-----|X-----x---------"
+        "X---x-------x---|X---------x-----"
+        "X---------x-----|X-----x---..x---"
+        "X-------x---..x-|X-------x-------"
+        "X-----x---..x---|----x---X---..x-"
+        (euclid (pick 3 4 5) 16 (pick 0 1 2 3))
+        (euclid (pick 4 5 6) 16 (pick 1 3 5))))
 
 (op melodic-break () here
   '(grid
@@ -57,7 +63,7 @@
 (op themes () here
   (let way (progress rich))
   (let way2 (progress rich other))
-  (let bstyle (pick 'walk 'pulse 'root-pulse))
+  (let bstyle (pick 'pulse 'root-pulse 'pulse 'root-pulse 'half 'sustain 'walk))
   (let bpat (melodic-bass-pat))
   '(phrases
     (phrase way ,way)
@@ -66,11 +72,15 @@
     (phrase other-theme ,(melodic-theme))
     (phrase tape (reel song-bpm 0.2 (lead theme)))
     (phrase deep ,(if (is bstyle 'walk) '(bottom (low (low (low way))))
+                    (if (is bstyle 'sustain) '(pulse "X---------------|X-------x-------" (bottom (low (low (low way)))))
+                    (if (is bstyle 'half) '(pulse "X-------X-------|X-------x---x---" (bottom (low (low (low way)))))
                     (if (is bstyle 'pulse) '(pulse ,bpat (bottom (low (low (low way)))))
-                      '(pulse ,bpat (roots (low (low (low way))))))))
+                      '(pulse ,bpat (roots (low (low (low way))))))))))
     (phrase other-deep ,(if (is bstyle 'walk) '(bottom (low (low (low other-way))))
+                          (if (is bstyle 'sustain) '(pulse "X---------------|X-------x-------" (bottom (low (low (low other-way)))))
+                          (if (is bstyle 'half) '(pulse "X-------X-------|X-------x---x---" (bottom (low (low (low other-way)))))
                           (if (is bstyle 'pulse) '(pulse ,bpat (bottom (low (low (low other-way)))))
-                            '(pulse ,bpat (roots (low (low (low other-way))))))))
+                            '(pulse ,bpat (roots (low (low (low other-way))))))))))
     (phrase melodic-groove (reel ,(pick 140 146 152) 0.2 ,(melodic-break)))
     (phrase melodic-stomp (reel ,(pick 136 142 148) 0.2 ,(melodic-half)))))
 
@@ -89,7 +99,7 @@
 ; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
 (op melodic-cut-drums (amt src) here '(mangle ,amt ,src))
 (op melodic-sub-dodge () here '(dodge (their drums) (loop deep)))
-(op melodic-sub-track () here '(where (edits any (their drums)) (transpose -12) (loop deep)))
+(op melodic-sub-track () here '(where (edits any (their drums)) (transpose 12) (loop deep)))
 
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop melodic-groove))
@@ -132,11 +142,15 @@
       '(lines (pad (loop (low way))))
       '(lines (pad (loop (low way))) (lead (far theme)))))))))))))
 
+(op melodic-cut-of (key opts) here
+  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
+  (nth opts (if (< (count opts) idx) (count opts) idx)))
+
 (op cut (kind) here
-  (if (is kind 'build) (pick 'staircase '(again 1/8) '(roll 5 0.8 0))
-  (if (is kind 'assault) (pick 'staircase 'cycle '(again 1/16) 'backwards)
-  (if (is kind 'switch) (pick 'cycle 'staircase 'backwards)
-    (pick 'cycle 'backwards '(again 1/8))))))
+  (if (is kind 'build) (melodic-cut-of 11 '(ways staircase (again 1/8) (roll 5 0.85 0) (roll 6 0.8 0)))
+  (if (is kind 'assault) (melodic-cut-of 23 '(ways staircase cycle (again 1/16) backwards))
+  (if (is kind 'switch) (melodic-cut-of 37 '(ways cycle staircase backwards (again 1/8)))
+    (melodic-cut-of 53 '(ways cycle backwards (again 1/8) staircase))))))
 
 ; Compositional form: lush opening, breathing relief, bridge, lyrical climax.
 (op melodic-act1 () here
@@ -152,6 +166,9 @@
            (scene switch plain ,(between 18 24)))
     '(part (scene build plain ,(between 7 9))
            (scene switch plain ,(between 18 22))
+           (scene ride plain ,(between 16 20)))
+    '(part (scene switch plain ,(between 18 22))
+           (scene relief plain ,(between 14 18))
            (scene ride plain ,(between 16 20)))))
 
 (op melodic-mid () here
@@ -160,6 +177,9 @@
     '(part (scene relief plain ,(between 13 17))
            (scene assault plain ,(between 14 18)))
     '(part (scene assault plain ,(between 14 18))
+           (scene relief plain ,(between 13 17)))
+    '(part (scene build plain ,(between 7 9))
+           (scene assault plain ,(between 14 18))
            (scene relief plain ,(between 13 17)))))
 
 (op melodic-act2 () here
@@ -170,6 +190,9 @@
            (scene finale plain ,(between 20 24)))
     '(part (scene switch plain ,(between 18 22))
            (scene relief plain ,(between 12 16))
+           (scene finale plain ,(between 20 24)))
+    '(part (scene ride plain ,(between 15 19))
+           (scene build plain ,(between 7 9))
            (scene finale plain ,(between 20 24)))
     '(part (scene finale plain ,(between 22 26)))))
 

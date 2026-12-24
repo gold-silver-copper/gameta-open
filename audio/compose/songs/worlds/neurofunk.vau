@@ -86,7 +86,9 @@
 ; Stand-ins for editor.vau's cut-up / sub-under (swap in one place).
 (op neurofunk-cut-drums (amt src) here '(mangle ,amt ,src))
 (op neurofunk-sub-dodge () here '(dodge (their drums) (loop deep)))
-(op neurofunk-sub-track () here '(where (edits any (their drums)) (transpose -12) (loop deep)))
+(op neurofunk-sub-track () here
+  (pick '(where (edits any (their drums)) (transpose 12) (loop deep))
+        '(where (edits any (their drums)) (again 1/8) (loop deep))))
 
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'alone) 0 '(loop neurofunk-groove))
@@ -126,11 +128,15 @@
       '(lines (bass (loop deep)))
       '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))))))))))))))
 
+(op neurofunk-cut-of (key opts) here
+  (let idx (+ 1 (floor (* (/ (+ 1 (drift key)) 2) (count opts)))))
+  (nth opts (if (< (count opts) idx) (count opts) idx)))
+
 (op cut (kind) here
-  (if (is kind 'build) (pick '(again 1/16) '(roll 5 0.8 0) '(gate 4 1/2))
-  (if (is kind 'assault) (pick '(again 1/32) '(gate 8 1/2) '(stutter 4) 'backwards)
-  (if (is kind 'switch) (pick '(again 1/16) '(gate 4 1/2) 'backwards)
-    (pick '(again 1/8) 'backwards '(stutter 4))))))
+  (if (is kind 'build) (neurofunk-cut-of 11 '(ways (again 1/16) (roll 5 0.85 0) (gate 4 1/2) (roll 6 0.78 0)))
+  (if (is kind 'assault) (neurofunk-cut-of 23 '(ways (again 1/32) (gate 8 1/2) (stutter 4) backwards))
+  (if (is kind 'switch) (neurofunk-cut-of 37 '(ways (again 1/16) (gate 4 1/2) backwards (stutter 4)))
+    (neurofunk-cut-of 53 '(ways (again 1/8) backwards (stutter 4) (again 1/16)))))))
 
 ; Compositional form: drawn opening arc, optional breather, bridge, drawn second-act escalation.
 (op neurofunk-act1 () here
