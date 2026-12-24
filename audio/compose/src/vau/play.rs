@@ -16,7 +16,7 @@ use crate::pattern::score::{
     Struck as Hit, Take, Tape, Vel, Voice, Voiced,
 };
 use crate::pattern::time::{Q, Refused, Span};
-use crate::pattern::tower::genre::Sound;
+use crate::pattern::tower::genre::{BASSES, Sound};
 use crate::pattern::tower::{
     Arrangement, Band, BarChord, ListedPlayer, Plan, PlannedSection, RoleMask, Scale, Track,
     plain_desk,
@@ -448,6 +448,7 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         "pipe-pad" => Some((Sound::PipePad, Kind::Pad)),
         "tonewheels" => Some((Sound::Wheels, Kind::Chords)),
         "wobble" => Some((Sound::Wub(&node::wobble::WOBBLE), Kind::Bass)),
+        "futuregarage-bass" => Some((Sound::Wub(&node::wobble::GROWL), Kind::Bass)),
         "long-808" => Some((Sound::Tone(band::split_808(5200, 420, 80)), Kind::Bass)),
         _ => None,
     };
@@ -455,13 +456,8 @@ fn instrument(word: &str) -> Option<(Instrument, Kind)> {
         return Some((I::Sound(s), k));
     }
     let sound = |s, k| Some((I::Sound(s), k));
-    // (The dubstep styles' own basses: `riddim-bass`, `tearout-bass`...)
-    if let Some(style) = word.strip_suffix("-bass")
-        && let Some(entry) = crate::pattern::tower::styles::genre_entry("dubstep")
-        && let Some(lens) = entry.styles.iter().find(|l| l.name == style)
-        && let Some(bass) = lens.palette.and_then(|p| p.bass.first().copied())
-    {
-        return sound(bass, Kind::Bass);
+    if let Some((_, bass)) = BASSES.iter().find(|(name, _)| *name == word) {
+        return sound(*bass, Kind::Bass);
     }
     if let Some(b) = blown::BRASS_PRESETS.iter().find(|b| is(b.name)) {
         return Some((I::Brass(*b), Kind::Lead));
@@ -560,8 +556,7 @@ pub fn instruments() -> Vec<String> {
         "wobble",
     ];
     let mut all: Vec<String> = fixed.map(str::to_owned).to_vec();
-    let styles = ["brostep", "riddim", "tearout", "deep", "colorbass"];
-    all.extend(styles.map(|s| format!("{s}-bass")));
+    all.extend(BASSES.iter().map(|(name, _)| (*name).to_owned()));
     let mut add = |names: Vec<&str>| all.extend(names.iter().map(|n| n.replace(' ', "-")));
     add(kit::PRESETS
         .iter()

@@ -3,8 +3,8 @@
 
 use crate::pattern::lower::RATE;
 use crate::pattern::measure::{frame, render};
-use crate::pattern::score::{Out, Part, Role, Score};
-use crate::pattern::time::{Q, Span};
+use crate::pattern::score::{Role, Score};
+use crate::pattern::time::Q;
 use crate::vau::play::{self, Instrument, Player, Song};
 use dsp::Part as _;
 use std::collections::BTreeSet;
@@ -339,100 +339,13 @@ fn vau_control(genre: &str, n: u64) -> String {
     out
 }
 
-/// A part of a score made silent (where it can be).
-fn hush(s: &mut Score, keep: impl Fn(&str) -> bool) -> Result<(), String> {
-    let whole = Span::new(Q::ZERO, s.chart.end.plus(Q::bars(8)).unwrap()).unwrap();
-    for (name, p) in s.parts_mut() {
-        if keep(name) {
-            continue;
-        }
-        let out = match p {
-            Part::Kit(k) => {
-                k.notes.clear();
-                None
-            }
-            Part::Guitars(g) => {
-                g.notes.clear();
-                None
-            }
-            Part::Wobble(w) => {
-                w.notes.clear();
-                None
-            }
-            Part::Pads(p) => {
-                p.notes.clear();
-                None
-            }
-            Part::Tape { tape, out } => {
-                tape.take.players.clear();
-                tape.phrases.clear();
-                Some(out)
-            }
-            Part::Voiced { out, .. } => Some(out),
-        };
-        match out {
-            Some(Out::Strip(strip)) => strip.silent = vec![whole],
-            Some(Out::Bus { .. }) => return Err(format!("{name} goes to a bus")),
-            None => {}
-        }
-    }
-    Ok(())
-}
-
-fn a_kick(name: &str) -> bool {
-    ["kick", "barrage", "kit", "drum", "break"]
-        .iter()
-        .any(|k| name.contains(k))
-}
-
-fn a_sub(name: &str) -> bool {
-    ["sub", "bass", "808", "wobble", "reese"]
-        .iter()
-        .any(|k| name.contains(k))
-}
-
-/// One of breakcore-a's songs measured the same way.
-fn a_survey(genre: &str, n: u64) -> String {
-    let g = crate::pattern::Genre::named(genre).unwrap();
-    let score = crate::pattern::write(g, n).unwrap();
-    let started = Instant::now();
-    let audio = render(&score, 0.0).unwrap();
-    let secs = started.elapsed().as_secs_f64();
-    let mut out = format!("SURVEY a {genre} {n} {}", master(&score, &audio, secs));
-    let names: Vec<&str> = score.parts().iter().map(|p| p.0).collect();
-    let bpm = score.chart.bpm.get();
-    let bars = score.chart.end.to_f64().min(LOW_BARS as f64);
-    let low = |keep: &dyn Fn(&str) -> bool| -> Result<Vec<f32>, String> {
-        let mut s = score.clone();
-        hush(&mut s, keep)?;
-        transparent(&mut s);
-        cut(&mut s, LOW_BARS);
-        render(&s, 0.0).map_err(|e| e.0)
-    };
-    let three = (low(&a_kick), low(&a_sub), low(&|n| a_kick(n) || a_sub(n)));
-    match three {
-        (Ok(k), Ok(s), Ok(b))
-            if names.iter().any(|n| a_kick(n)) && names.iter().any(|n| a_sub(n)) =>
-        {
-            let [c, p, w, e] = low_pair(&k, &s, &b, bpm, bars);
-            out += &format!(" cancel {c:.2} plain {p:.2} wander {w:.2} pair {e:.2}");
-        }
-        (k, s, _) => out += &format!(" low? {:?} {:?}", k.err(), s.err()),
-    }
-    out += &format!(" parts {}", names.join("|").replace(' ', "_"));
-    out
-}
-
-/// Each of `jobs` in its own thread, four at a time.
-/// One song of a genre measured, as `side` says: `v` vau's, `p` vau's
-/// players, `c` vau's control, `a`
-/// breakcore-a's.
+/// One song measured with its players, on its own, or as a control.
 fn one(genre: &str, side: char, n: u64) -> String {
     match side {
         'v' => vau_survey(genre, n, false),
         'p' => vau_survey(genre, n, true),
         'c' => vau_control(genre, n),
-        _ => a_survey(genre, n),
+        _ => panic!("unknown survey {side}"),
     }
 }
 
@@ -667,7 +580,6 @@ macro_rules! surveys {
 
             songs! { $genre;
                 v500 'v' 500; v501 'v' 501; v502 'v' 502; v503 'v' 503; v504 'v' 504; v505 'v' 505;
-                a500 'a' 500; a501 'a' 501; a502 'a' 502; a503 'a' 503; a504 'a' 504; a505 'a' 505;
                 c500 'c' 500; c501 'c' 501; c502 'c' 502; c503 'c' 503; c504 'c' 504; c505 'c' 505;
                 p500 'p' 500; p501 'p' 501;
             }

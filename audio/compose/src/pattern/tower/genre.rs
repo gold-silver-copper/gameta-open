@@ -323,6 +323,110 @@ pub struct Vowel {
     pub width: f32,
 }
 
+const BROSTEP_BASS: Vowel = Vowel {
+    fast: 0.5,
+    depth: 1.0,
+    fold: 0.17,
+    throat: 0.28,
+    drive_db: 6.0,
+    ceiling_hz: 6600.0,
+    width: 1.35,
+};
+
+/// Named bass sounds, shared by the page reader and its instrument list.
+pub const BASSES: &[(&str, Sound)] = &[
+    (
+        "brostep-bass",
+        Sound::Formant(&node::wobble::GROWL, &BROSTEP_BASS),
+    ),
+    (
+        "riddim-bass",
+        Sound::Formant(
+            &node::wobble::WobblePreset {
+                patch: dsp::wobble::Patch {
+                    // A tight pair keeps the fifth from beating through a rate change.
+                    ratio: 1.5,
+                    detune: 5.0,
+                    ..dsp::wobble::Patch::GROWL
+                },
+                ..node::wobble::GROWL
+            },
+            &Vowel {
+                fast: 0.325,
+                depth: 0.88,
+                fold: 0.08,
+                throat: 0.46,
+                drive_db: 4.0,
+                ceiling_hz: 4800.0,
+                ..BROSTEP_BASS
+            },
+        ),
+    ),
+    (
+        "tearout-bass",
+        Sound::Formant(
+            &node::wobble::WobblePreset {
+                patch: dsp::wobble::Patch {
+                    feedback: 1.25,
+                    ..dsp::wobble::Patch::GROWL
+                },
+                ..node::wobble::GROWL
+            },
+            &Vowel {
+                fast: 0.75,
+                depth: 1.0,
+                fold: 0.37,
+                throat: 0.12,
+                drive_db: 10.0,
+                ceiling_hz: 7100.0,
+                ..BROSTEP_BASS
+            },
+        ),
+    ),
+    (
+        "deep-bass",
+        Sound::Formant(
+            &node::wobble::WobblePreset {
+                patch: dsp::wobble::Patch {
+                    sub: 1.05,
+                    ..dsp::wobble::Patch::WOBBLE
+                },
+                ..node::wobble::WOBBLE
+            },
+            &Vowel {
+                fast: 0.25,
+                depth: 0.56,
+                fold: -0.12,
+                throat: -0.15,
+                drive_db: -2.0,
+                ceiling_hz: 2300.0,
+                width: 0.65,
+            },
+        ),
+    ),
+    (
+        "colorbass-bass",
+        Sound::Formant(
+            &node::wobble::WobblePreset {
+                patch: dsp::wobble::Patch {
+                    detune: 23.0,
+                    ..dsp::wobble::Patch::WOBBLE
+                },
+                ..node::wobble::WOBBLE
+            },
+            &Vowel {
+                fast: 0.5,
+                depth: 0.86,
+                fold: 0.04,
+                throat: 0.21,
+                drive_db: 3.0,
+                ceiling_hz: 6300.0,
+                ..BROSTEP_BASS
+            },
+        ),
+    ),
+];
+
 /// A seat recipe, not a source/target conversion. Typed references keep
 /// patches out of the copied spec and permit mixing independent catalogues.
 #[derive(Clone, Copy, Debug)]
