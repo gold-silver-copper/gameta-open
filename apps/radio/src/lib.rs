@@ -43,8 +43,7 @@ pub trait Sheet: Send + Sync + 'static {
 pub struct Written<S> {
     pub song: synth::song::Song,
     pub sheet: S,
-    /// How long writing it took (ms), in the writer's three phases (for
-    /// breakcore-a: the score, the lowering, the view).
+    /// How long writing it took (ms), in the writer's three phases (score, lowering, view).
     pub took: [u64; 3],
 }
 

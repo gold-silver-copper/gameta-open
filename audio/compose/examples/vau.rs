@@ -3,7 +3,6 @@
 //! ```text
 //! cargo run --release -p compose --example vau -- SONG.vau OUT.wav
 //! cargo run --release -p compose --example vau -- --render GENRE N.. [GENRE N..].. ; GENRE-N.wav each
-//! cargo run --release -p compose --example vau -- --render-old GENRE N.. ; the writer before vau's
 //! cargo run --release -p compose --example vau -- --page SONG.vau    ; laid out
 //! cargo run --release -p compose --example vau -- --facts SONG.vau   ; what happens in it
 //! cargo run --release -p compose --example vau -- --notes SONG.vau.. ; every note: who, bar, bars, pitch
@@ -184,11 +183,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 println!("{:<8}{}", p.name, each.join(""));
             }
         }
-        [render, genre, numbers @ ..]
-            if (render == "--render" || render == "--render-old") && !numbers.is_empty() =>
-        {
-            // (`--render-old`: the same songs by the writer before vau.)
-            let old = render == "--render-old";
+        [render, genre, numbers @ ..] if render == "--render" && !numbers.is_empty() => {
             let (mut refused, mut genre) = (0, genre);
             for number in numbers {
                 // (A word that is no number is the next genre.)
@@ -196,9 +191,8 @@ fn run(args: &[String]) -> Result<(), String> {
                     genre = number;
                     continue;
                 };
-                let made = made(old, genre, n);
-                let side = if old { "a-" } else { "" };
-                let out = format!("{side}{}-{number}.wav", genre.replace(' ', "-"));
+                let made = vau::piece(&genre.replace('-', " "), n).map(|p| p.score);
+                let out = format!("{}-{number}.wav", genre.replace(' ', "-"));
                 println!("{out}");
                 if let Err(e) = made.and_then(|score| sounded(&score, &[], &out)) {
                     refused += 1;
@@ -213,20 +207,9 @@ fn run(args: &[String]) -> Result<(), String> {
             let (score, said) = vau::score(file, &read(file)?, shelf(file))?;
             sounded(&score, &said, out)?;
         }
-        _ => return Err("vau SONG.vau OUT.wav | --render GENRE N.. [GENRE N..].. | --render-old GENRE N.. | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --facts SONG.vau | --notes SONG.vau.. | --judge GENRE FROM TO | --same GENRE FROM TO | --idle GENRE FROM TO | --who".into()),
+        _ => return Err("vau SONG.vau OUT.wav | --render GENRE N.. [GENRE N..].. | --mix SONG.vau | --write GENRE N OUT.vau | --page SONG.vau | --facts SONG.vau | --notes SONG.vau.. | --judge GENRE FROM TO | --same GENRE FROM TO | --idle GENRE FROM TO | --who".into()),
     }
     Ok(())
-}
-
-/// Song `n` of a genre (written `-` for a space), by vau or (`old`) by the
-/// writer before it.
-fn made(old: bool, genre: &str, n: u64) -> Result<compose::pattern::score::Score, String> {
-    if old {
-        let g = compose::pattern::Genre::named(genre).ok_or_else(|| format!("no genre {genre}"))?;
-        compose::pattern::write(g, n).map_err(|e| e.0)
-    } else {
-        vau::piece(&genre.replace('-', " "), n).map(|p| p.score)
-    }
 }
 
 /// A song rendered to `out`, with what it measures and what its players

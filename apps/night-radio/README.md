@@ -1,6 +1,6 @@
 # Night Radio
 
-Three terminal instruments for auditioning short, seeded tracks. They share a player, not a composer, synth bank or genre switch. No samples or downloads needed. The `breakcore-a` radio is separate.
+Three terminal instruments for auditioning short, seeded tracks. They share a player, not a composer, synth bank or genre switch. No samples or downloads needed. The `vau` radio is separate.
 
 ```sh
 cargo run --release --bin splice

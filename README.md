@@ -26,7 +26,7 @@ cargo run --release -p cathedra
 cargo run --release -p fjell
 
 # Creative & audio apps
-cargo run --release -p breakcore-a
+cargo run --release -p vau
 cargo run --release -p night-radio
 cargo run --release -p wardrobe
 cargo run --release -p desk
@@ -39,13 +39,13 @@ cargo run --release -p desk
   - `stage` — HDR compositor, WESL shader pipeline, globe-to-projection `geo` renderer, HUD, asset tile pyramids, and score playback layered on `engine/window` and `engine/gpu` (used by `demos` and `skywatch`)
   - `text` (`atlas-text`) — Rich text and mathematical typesetting on `engine/gpu` (used by `universe-app`)
 - **`audio/`** — Modular procedural & composed audio stack (see [audio guide](audio/README.md)):
-  - `dsp`, `play`, `song`, `mixer`, `fx`, `tape`, `instruments`, `pattern`, `door` (incl. `door::sfx`)
+  - `dsp`, `synth` (instruments, tape, mixer and playback), `compose` (Vau, score lowering and the game music door)
   - `score` — Composed multi-track score notation & sequencer running directly on `instruments::node`, `dsp`, and `play` (used by `demos` and `film`)
 - **`physics/`** — Opt-in physics engines: `voxphys` (voxel matter & contact solver), `xpbd`, `vehicles`, `walk`
 - **`shapes/`** — Procedural geometry & grammar libraries: `mesh`, `gothic`, `architecture`, `folk`
 - **`world/`** — Unified procedural world crate (`plane`, `terrain`, `scatter`, `roads`, `alpine`)
 - **`games/`** — `antarctica`, `cathedra`, `fjell`, `fractal-surf` (+ `crates/world_*`), `gunfight` (+ `crates/{sim,draw,sound,arena}`), `wingwild`
-- **`apps/`** — `skywatch` (+ `skyfeeds`), `universe` (`universe-app` + scientific domain crates + `xtask`), `breakcore-a`, `night-radio`, `wardrobe`, `substrate-lab`, `desk`
+- **`apps/`** — `skywatch` (+ `skyfeeds`), `universe` (`universe-app` + scientific domain crates + `xtask`), `vau`, `night-radio`, `wardrobe`, `substrate-lab`, `desk`
 - **`demos/`** — Consolidated demoscene suite (`demos` for 11 real-data worlds + `journey` + launcher; `demos/culture` for 36 raymarched/relief/path-traced cultural studies)
 - **`film/`** — Scripted real-time procedural film engine (`film` + `borrego-world` + `film/movies/*.film`)
 - **`tools/rules/`** — Workspace convention & safety checks (`cargo test -p rules`)

@@ -202,7 +202,7 @@ jobs:
           prefix-key: v3-clippy
           cache-on-failure: true
 
-      - name: Clippy across all 85 workspace crates
+      - name: Clippy across the workspace
         run: cargo clippy --workspace --no-deps --all-targets -- -D warnings
 
   test:
@@ -289,7 +289,7 @@ jobs:
               ;;
             apps)
               cargo nextest run --profile ci \
-                -p breakcore-a -p desk -p night-radio -p substrate-lab -p wardrobe
+                -p vau -p radio -p desk -p night-radio -p substrate-lab -p wardrobe
               ;;
             universe-1|universe-2|universe-3|universe-4|universe-5|universe-6)
               part="${{ matrix.shard }}"
