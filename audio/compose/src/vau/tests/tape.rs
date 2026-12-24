@@ -646,7 +646,10 @@ fn texts_are_joined_to_texts_and_words_to_words() {
         Ok(other) => other.kind().to_owned(),
         Err(f) => format!("fault {}", f.said),
     };
-    assert_eq!(text("(join \"x-xx\" \"|\" (join \"..\" \"x\"))"), "x-xx|..x");
+    assert_eq!(
+        text("(join \"x-xx\" \"|\" (join \"..\" \"x\"))"),
+        "x-xx|..x"
+    );
     assert_eq!(text("(join \"\")"), "");
     assert_eq!(text("(join 'drowned 'signal)"), "word drowned-signal");
     assert!(text("(join 'drowned \"x\")").starts_with("fault"));
@@ -668,6 +671,47 @@ fn written_code_is_said_again_in_other_words() {
         "all at once, and no text is touched"
     );
     assert_eq!(code("(reword 'way (way other-way))"), "other-way");
-    assert_eq!(code("(reword (each k 3 '(way ,k)) (way other-way))"), "3 of them");
+    assert_eq!(
+        code("(reword (each k 3 '(way ,k)) (way other-way))"),
+        "3 of them"
+    );
     assert!(code("(reword 4 (way other-way))").starts_with("fault"));
+}
+
+/// Any roll can be asked for anywhere, beside any other, and is one play.
+#[test]
+fn a_roll_of_any_ratio_fits_beside_another_and_is_one_strike() {
+    for ratio in ["0.85", "0.86", "17/23", "0.7", "19/20"] {
+        for n in 3..=9 {
+            let roll = format!("(roll {n} {ratio} 0)");
+            let cuts = format!(
+                "(on 7/8 1 {roll} (on 1/4 1/2 (roll 8 0.85 1) (on 5/8 3/4 (roll 7 0.85 0) (take 1 amen))))"
+            );
+            let all = edit(1, &cuts);
+            let strikes: Vec<u16> = (all.iter())
+                .filter_map(|p| match p.3[..] {
+                    [
+                        Edit::Strike {
+                            n, ratio: Some(_), ..
+                        },
+                    ] => Some(n),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(strikes, [8, 7, n as u16], "{roll}: {all:?}");
+        }
+        // Its strokes fill the time there is, to the last.
+        let m = music(&format!(
+            "(within 3/16 (roll 7 {ratio} 0 (take 1/16 {REEL})))"
+        ));
+        assert_eq!(m.len.0, Q::sixteenths(3));
+    }
+    // In any metre, on notes too.
+    let text = page(
+        "",
+        4,
+        "(sub (loop (within 1/8 (roll 8 0.85 0 (tune (d2 1))))))",
+    );
+    let odd = text.replace("(key d minor)", "(key d minor) (meter 7/8)");
+    assert!(song("t", &odd, books).is_ok());
 }

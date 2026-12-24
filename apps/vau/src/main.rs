@@ -2,14 +2,16 @@
 //! own text, lit as it sounds and rewriting itself as it plays. N for the
 //! next song, space to pause, G (or a click) for a genre or any.
 //!
-//! `--genre NAME --seed N` opens an exact song. `--device null --headless
-//! S [--soak]` runs the radio for S seconds with no window (pressing its
-//! keys, with `--soak`). `--screenshot PATH --bar B [--size WxH] [--scale
-//! K]` draws the page B bars into its song, with no sound.
+//! `--genre NAME --seed N` opens an exact song. `--device null [--null-rate R]
+//! --headless S [--soak]` runs the radio for S seconds with no window (pressing
+//! its keys, with `--soak`). `--export PATH [--seconds S]` renders offline to a
+//! stereo WAV file. `--screenshot PATH --bar B [--size WxH] [--scale K]` draws
+//! the page B bars into its song, with the engine played up to that moment.
 
 mod band;
 mod draw;
 mod live;
+mod meter;
 mod page;
 mod read;
 mod view;
@@ -28,6 +30,7 @@ pub const NAME: &str = "vau";
 #[derive(Clone, Debug, PartialEq)]
 enum Job {
     Window,
+    Export(PathBuf),
     Screenshot(PathBuf),
     Headless(f64),
 }
@@ -36,6 +39,7 @@ enum Job {
 struct Asked {
     job: Job,
     selection: Selection,
+    seconds: Option<f64>,
     bar: f64,
     size: [u32; 2],
     scale: f64,
@@ -56,6 +60,7 @@ fn parse(args: &[String]) -> Result<Asked, String> {
     let mut asked = Asked {
         job: Job::Window,
         selection: Selection::Any,
+        seconds: None,
         bar: 0.0,
         size: [1280, 800],
         scale: 1.0,
@@ -64,6 +69,7 @@ fn parse(args: &[String]) -> Result<Asked, String> {
         paused: false,
         soak: false,
     };
+    let mut null_rate: Option<u32> = None;
     let mut args = args.iter();
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -75,8 +81,13 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                     .ok_or_else(|| format!("--genre {}, not {v:?}", all.join(" or ")))?;
                 None
             }
+            "--export" => Some(Job::Export(value()?.into())),
             "--screenshot" => Some(Job::Screenshot(value()?.into())),
             "--headless" => Some(Job::Headless(amount(flag, value()?)?)),
+            "--seconds" => {
+                asked.seconds = Some(amount(flag, value()?)?);
+                None
+            }
             "--bar" => {
                 asked.bar = amount(flag, value()?)?;
                 None
@@ -100,6 +111,15 @@ fn parse(args: &[String]) -> Result<Asked, String> {
                     "null" => Device::Null(None),
                     name => Device::Named(name.to_owned()),
                 };
+                None
+            }
+            "--null-rate" => {
+                let v = value()?;
+                let r: u32 = v.parse().map_err(|_| format!("--null-rate R, not {v:?}"))?;
+                if r == 0 {
+                    return Err(format!("--null-rate {v}: a number above zero"));
+                }
+                null_rate = Some(r);
                 None
             }
             "--gain" => {
@@ -127,17 +147,61 @@ fn parse(args: &[String]) -> Result<Asked, String> {
             asked.job = job;
         }
     }
+    if let Some(r) = null_rate {
+        match &mut asked.device {
+            Device::Null(to) => *to = Some(r),
+            _ => return Err("--null-rate goes with --device null".into()),
+        }
+    }
+    if asked.seconds.is_some() && !matches!(asked.job, Job::Export(_)) {
+        return Err("--seconds goes with --export".into());
+    }
     Ok(asked)
+}
+
+fn fresh(path: &Path, what: &str) -> Result<(), String> {
+    match path.exists() {
+        true => Err(format!(
+            "{} is there already: {what} never writes over a file",
+            path.display()
+        )),
+        false => Ok(()),
+    }
+}
+
+/// The song rendered offline to a stereo WAV file at `path`: all of it and
+/// two seconds after it for its tails, or its first `seconds`.
+fn export(tune: Tune, path: &Path, seconds: Option<f64>) -> Result<(), String> {
+    fresh(path, "an export")?;
+    let w = tune.write(false, &mut compose::pattern::lower::Tapes::default())?;
+    let rate = f64::from(w.song.rate());
+    let late = w.song.latency() as usize;
+    let whole = w.sheet.seconds() + 2.0;
+    let frames = (seconds.map_or(whole, |s| s.min(whole)) * rate).round() as usize;
+    let all = synth::mixer::render(&w.song, frames + late, 2).map_err(|e| format!("{e:?}"))?;
+    let audio = all.get(2 * late..).unwrap_or(&[]);
+    let said = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut out = synth::play::wav::Writer::create_new(path).map_err(said)?;
+    let wrote = out.push(audio).and_then(|()| out.finish());
+    if wrote.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    wrote.map_err(said)?;
+    println!(
+        "exported {} ({:.1} s of {} {}, {:.0} bpm)",
+        path.display(),
+        frames as f64 / rate,
+        tune.genre,
+        tune.number,
+        w.sheet.bpm
+    );
+    Ok(())
 }
 
 /// The page `asked.bar` bars into `tune`, as a PNG at `path`.
 fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
-    if path.exists() {
-        return Err(format!(
-            "{} is there already: a screenshot never writes over a file",
-            path.display()
-        ));
-    }
+    fresh(path, "a screenshot")?;
+    let began = Instant::now();
     let pixels = Pixels::new(asked.size, asked.scale)?;
     let [w, h] = asked.size.map(f64::from);
     let config = Config {
@@ -154,7 +218,14 @@ fn screenshot(asked: &Asked, tune: Tune, path: &Path) -> Result<(), String> {
             return Err(answer);
         }
     }
-    println!("saved {}", path.display());
+    println!(
+        "saved {} ({} {} bar {:.1} in {:.2} s)",
+        path.display(),
+        tune.genre,
+        tune.number,
+        asked.bar,
+        began.elapsed().as_secs_f64()
+    );
     Ok(())
 }
 
@@ -213,6 +284,7 @@ fn main() -> Result<(), String> {
     let seed = launch_seed(launch.seed()?, asked.job == Job::Window);
     let tune = asked.selection.tune(seed);
     match &asked.job {
+        Job::Export(path) => export(tune, path, asked.seconds),
         Job::Screenshot(path) => screenshot(&asked, tune, path),
         Job::Headless(s) => headless(&asked, tune, *s),
         Job::Window => {
