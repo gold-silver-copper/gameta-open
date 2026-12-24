@@ -359,21 +359,22 @@ fn shrinks(lens: &[Q]) -> Option<f64> {
     if n < 3 || first <= 0.0 {
         return None;
     }
-    // (Said to a thousandth, as anyone would write it.)
-    let r = ((last / first).powf(1.0 / f64::from(n - 1)) * 1000.0).round() / 1000.0;
-    if !(0.3..1.0).contains(&r) {
-        return None;
-    }
+    let raw = (last / first).powf(1.0 / f64::from(n - 1));
     let whole: f64 = lens.iter().map(|l| l.to_f64()).sum();
-    let mut at = 0.0;
-    for (k, l) in lens.iter().enumerate() {
-        let part = (1.0 - r.powi(k as i32)) / (1.0 - r.powi(n));
-        if (at - part * whole).abs() > 3.0 / TICK as f64 {
-            return None;
-        }
-        at += l.to_f64();
-    }
-    Some(r)
+    let fits = |r: &f64| {
+        let mut at = 0.0;
+        (0.3..1.0).contains(r)
+            && lens.iter().zip(0..).all(|(l, k)| {
+                let part = (1.0 - r.powi(k)) / (1.0 - r.powi(n));
+                let near = (at - part * whole).abs() <= 6.0 / TICK as f64;
+                at += l.to_f64();
+                near
+            })
+    };
+    // (To a thousandth, as anyone would write it, if that is what it is.)
+    [(raw * 1000.0).round() / 1000.0, raw]
+        .into_iter()
+        .find(fits)
 }
 
 /// What the tape does over `m`, a letter a sixteenth: `=` it is running, `.`
