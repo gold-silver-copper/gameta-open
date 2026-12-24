@@ -216,3 +216,84 @@ fn critic_dump() {
     }
     panic!("{out}");
 }
+
+#[test]
+fn critic_cuts_across_worlds() {
+    let mut out = String::new();
+    let mut same = (0usize, 0usize);
+    let mut other = (0usize, 0usize);
+    let mut firsts: BTreeMap<(u64, &str), Vec<String>> = BTreeMap::new();
+    for n in 500..512u64 {
+        for w in ["melodic", "mashcore", "lolicore", "neurofunk", "raggacore"] {
+            let Ok(page) = written(w, n) else { continue };
+            let Ok(s) = song("page", &page, shelf_for(w)) else {
+                continue;
+            };
+            let drums = of_part(&s, "drums");
+            let any = crate::vau::tape::edits("any", &drums)
+                .unwrap_or_default()
+                .replace('|', "");
+            let mut starts: Vec<(i64, String)> = Vec::new();
+            for e in &s.music.events {
+                if let What::Section { role, .. } = &e.what {
+                    starts.push(((e.at.to_f64() * 16.0) as i64, role.to_string()));
+                }
+            }
+            let texts: Vec<&str> = page.split("(section ").skip(1).collect();
+            let end = (s.music.len.0.to_f64() * 16.0) as i64;
+            let mut seen: Vec<&str> = Vec::new();
+            for (k, (at, role)) in starts.iter().enumerate() {
+                let to = starts.get(k + 1).map_or(end, |x| x.0);
+                let text = texts.get(k).copied().unwrap_or("");
+                let kind = kind_of(text, role);
+                if seen.contains(&kind) {
+                    continue;
+                }
+                seen.push(kind);
+                let bars: Vec<String> = (0..((to - at) / 16).min(4))
+                    .map(|b| any.chars().skip((*at + 16 * b) as usize).take(16).collect())
+                    .collect();
+                let drumline = text
+                    .split("(drums")
+                    .nth(1)
+                    .map(|x| x.split_whitespace().take(6).collect::<Vec<_>>().join(" "))
+                    .unwrap_or_default();
+                firsts.entry((n, kind)).or_default().push(bars.join("|"));
+                if n < 503 && matches!(kind, "open" | "switch" | "assault") {
+                    let _ = writeln!(
+                        out,
+                        "{n} {w:<9} {kind:<7} bar {:>3} {} | drums{}",
+                        at / 16 + 1,
+                        bars.join("|"),
+                        drumline
+                    );
+                }
+            }
+        }
+    }
+    // (The same kind of scene, first heard, the same number in two worlds; and
+    // two numbers apart in one world.)
+    let keys: Vec<(u64, &str)> = firsts.keys().copied().collect();
+    for (n, kind) in &keys {
+        let a = &firsts[&(*n, *kind)];
+        for i in 0..a.len() {
+            for j in i + 1..a.len() {
+                same.1 += 1;
+                same.0 += usize::from(a[i] == a[j]);
+            }
+        }
+        if let Some(b) = firsts.get(&(n + 1, *kind)) {
+            for x in a {
+                for y in b {
+                    other.1 += 1;
+                    other.0 += usize::from(x == y);
+                }
+            }
+        }
+    }
+    let _ = writeln!(
+        out,
+        "identical edits of a kind's first scene: same number, two worlds {same:?}; next number {other:?}"
+    );
+    panic!("{out}");
+}
