@@ -280,8 +280,14 @@
              (moves (mv cut 12 4 0 0 0)) (moves (mv loop 8 4 2 0 0) (mv stutter 12 4 16 1 0))))))
   (let way (of ways (lot (+ 5000 (* 10 (role-key (the role here))) (role-key (the next here))))))
   (let d (if (< (the round here) 3) (- (the round here) 1) 2))
+  ; (In a hot section the bar's first beat has a move of its own too.)
+  (let key (+ 5100 (* 10 (role-key (the role here)))))
+  (let roomy (* (hot-role (the role here)) (< 7 (field (nth way 1) 2))))
+  (let moves (if roomy
+    '(moves ,@(source-moves (longer way d)) ,(placed (of hand (lot key)) 0 4 0 (+ key 1) (if (< 1 n) (- n 2) -1)))
+    (longer way d)))
   (step '(seq ,@(each i n (if (= i n)
-      (over-moves (longer way d) 1 '(skip ,(- i 1) (take ,i ,whole)) whole (bar-at here i))
+      (over-moves moves 1 '(skip ,(- i 1) (take ,i ,whole)) whole (bar-at here i))
       '(skip ,(- i 1) (take ,i ,whole))))) here))
 ; Its first move begun earlier, its end where it was.
 (op longer (moves d) here
