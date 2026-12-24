@@ -691,8 +691,91 @@ fn variety(w: &'static str) -> Vec<String> {
             .copied()
             .unwrap_or(0.0)
     };
+    // The three hard jobs: whether the first switch, assault and finale of a
+    // song differ in their break, their bass and what is done with the theme.
+    let jobs = |p: &Played| -> bool {
+        let t = trees(p);
+        let phrases: Vec<String> = (t.iter())
+            .filter(|n| n.head() == Some("phrase"))
+            .filter_map(|n| n.list()?.get(1)?.word().map(str::to_owned))
+            .collect();
+        let secs: Vec<Vec<String>> = (t.iter())
+            .filter(|n| n.head() == Some("song"))
+            .flat_map(|n| n.list().unwrap_or_default().to_vec())
+            .filter(|n| n.head() == Some("section"))
+            .map(|n| {
+                n.list()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect()
+            })
+            .collect();
+        let line = |s: &Vec<String>, who: &str| -> String {
+            (s.iter().find(|l| l.starts_with(&format!("({who} "))))
+                .cloned()
+                .unwrap_or_default()
+        };
+        let find = |kind: &str| -> Option<&Vec<String>> {
+            secs.iter().find(|s| {
+                let d = line(s, "drums");
+                let full = s.get(2).is_some_and(|r| r == "full");
+                match kind {
+                    "assault" => full && d.contains("(cut-up "),
+                    k => d.contains(&format!("(develop {k} ")),
+                }
+            })
+        };
+        let (Some(a), Some(b), Some(c)) = (find("switch"), find("assault"), find("finale")) else {
+            return false;
+        };
+        let brk = |s: &Vec<String>| -> Vec<String> {
+            let d = line(s, "drums");
+            phrases
+                .iter()
+                .filter(|p| d.contains(&format!(" {p})")) || d.contains(&format!(" {p} ")))
+                .cloned()
+                .collect()
+        };
+        let three =
+            |f: &dyn Fn(&Vec<String>) -> String| f(a) != f(b) && f(b) != f(c) && f(a) != f(c);
+        three(&|s| format!("{:?}", brk(s)))
+            && three(&|s| line(s, "bass"))
+            && three(&|s| line(s, "deck"))
+    };
+    let differ = all.iter().filter(|p| jobs(p)).count();
+    // Seconds into the song of the first quiet place after the first hard one.
+    let quiet: Vec<f64> = (all.iter())
+        .filter_map(|p| {
+            let m = &p.song.music;
+            let s: Vec<(&str, f64)> = (m.events.iter())
+                .filter_map(|e| match &e.what {
+                    What::Section { role, .. } => Some((&**role, e.at.to_f64())),
+                    _ => None,
+                })
+                .collect();
+            let hard = s.iter().position(|x| x.0 == "full")?;
+            let calm = s
+                .iter()
+                .skip(hard)
+                .find(|x| x.0 == "quiet" || x.0 == "still")?;
+            Some(calm.1 * 240.0 / f64::from(p.song.bpm))
+        })
+        .collect();
+    let mut q2 = quiet.clone();
+    q2.sort_by(f64::total_cmp);
+    let within = quiet.iter().filter(|x| **x <= 80.0).count();
     vec![
         format!("  {w}: {} songs", all.len()),
+        format!(
+            "    three hard jobs differ in break, bass and theme: {differ} of {}",
+            all.len()
+        ),
+        format!(
+            "    first quiet after the first hard: median {:.0} s, by 80 s in {within} of {}",
+            q2.get(q2.len() / 2).copied().unwrap_or(0.0),
+            all.len()
+        ),
         format!(
             "    seconds: least {:.0}, quarter {:.0}, median {:.0}, three quarters {:.0}, most {:.0}",
             q(0.0),

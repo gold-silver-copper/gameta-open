@@ -59,15 +59,18 @@
     (deck tape-deck (level ,(between 1 3)) (room ,(between -12 -6)))))
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'cold) '(loop metal-groove) (if (is how 'alone) 0 '(loop metal-feet)))
+  (if (is kind 'close) (if (is how 'ring) 0 (if (is how 'alone) 0 '(loop metal-groove)))
   ; (A switch's blast rung like bells: its eighths change places each four bars.)
   (if (is kind 'switch) '(loop (ring ,(between 0 9) metal-blast))
   (if (is kind 'assault) '(loop metal-gallop)
   (if (is kind 'relief) '(loop metal-half)
   (if (is kind 'bridge) '(loop metal-half)
-  (if (is kind 'finale) '(loop (seq (take 3 metal-groove) (take 1 metal-blast)))
-  (if (is kind 'close) (if (is how 'alone) 0 '(loop metal-groove))
-    '(loop metal-groove)))))))))
-; The riff is wherever the kick is.
+    '(loop metal-groove))))))))
+; The riff is wherever the kick is. Three hard jobs: a switch turns the riff
+; to tremolo on the blast over a bass that holds, and the lead says the theme
+; plainly over the chopped tape of it; an assault gallops with no bass and the
+; theme only in stabs; the finale brings the first groove home under the
+; printed theme whole, the lead answering it upside down.
 (op plays (kind how) here
   (let riff '(pulse (struck kick (their drums)) (loop (low (low way)))))
   (let under-riff '(pulse (struck kick (their drums)) (loop deep)))
@@ -79,38 +82,42 @@
   (if (is kind 'bridge)
     '(lines (guitars ,riff) (twin ,riff) (bass (pulse (struck snare (their drums)) (loop deep))) (lead (loop (canon 1 -12 (half-time theme)))))
   (if (is kind 'ride)
-    '(lines (guitars ,riff) (twin (loop (pulse "X---------------|--------X-------" (low (low way))))) (bass ,under-riff) (lead (loop (developing changing 1 8 theme))))
+    '(lines (guitars ,riff) (twin (loop (pulse "X---------------|--------X-------" (low (low way))))) (bass ,under-riff) (lead (loop (developed 8 theme))))
+  (if (is kind 'switch)
+    '(lines (guitars ,riff) (twin ,riff) (bass (loop (pulse "X---------------" deep))) (lead (loop theme)))
+  (if (is kind 'assault)
+    '(lines (guitars ,riff) (twin ,riff))
   (if (is kind 'finale)
-    '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (loop theme)) (held (loop (low way))))
+    (if (is how 'home)
+      '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (loop (high other-theme))) (held (loop (low way))))
+      '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (loop (after 2 (mirror theme)))) (held (loop (low way)))))
   (if (is kind 'open)
     (if (is how 'cold) '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff))
-    (if (is how 'alone) '(lines (guitars (loop metal-alone))) '(lines (guitars ,riff))))
+    (if (is how 'alone) '(lines (guitars (loop metal-alone)))
+    (if (is how 'feet) '(lines) '(lines (guitars ,riff)))))
   (if (is kind 'close)
-    (if (is how 'alone) '(lines (guitars (leave 4 (loop metal-alone)))) '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (far theme))))
-  (if (is kind 'assault)
-    '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff))
-  (if (is kind 'build)
-    '(lines (guitars ,riff) (bass ,under-riff))
-    '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff)))))))))))
+    (if (is how 'alone) '(lines (guitars (leave 4 (loop metal-alone))))
+    (if (is how 'ring) '(lines (guitars (low (low (hold 1)))) (twin (low (hold 5))))
+      '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (far theme)))))
+    '(lines (guitars ,riff) (bass ,under-riff)))))))))))
 (op cut (kind) here
   (if (is kind 'build) '(again 1/16)
   (if (is kind 'assault) (pick '(stutter 4) '(roll 6 0.8 0) 'backwards)
   (if (is kind 'finale) '(again 1/8)
     '(stutter 2)))))
-; The form is verses that turn into switches, a relief or none, a bridge
-; before or after the hard part, and the theme standing over the finale.
+; A verse, its first switch and the relief that answers it soon; one way or
+; another to the assault, a bridge, and the theme standing over the finale.
 (op form () here
-  (let verse (pick '(s (scene ride plain ,(between 24 32)))
-                   '(s (scene ride plain ,(between 14 18)) (scene switch plain ,(between 8 12)))
-                   '(s (scene ride plain ,(between 12 16)) (scene build plain ,(between 6 9)) (scene switch plain ,(between 10 14)))))
-  (let ease (pick '(s (scene relief plain ,(between 10 14))) '(s)))
-  (let hard (pick '(s (scene build plain ,(between 8 11)) (scene assault plain ,(between 10 14)))
-                  '(s (scene build plain ,(between 8 11)) (scene switch plain ,(between 10 14)))
-                  '(s (scene build plain ,(between 6 9)) (scene switch plain ,(between 8 12)) (scene assault plain ,(between 10 14)))))
-  (let bridge '(s (scene bridge ,(pick 'back 'back 'gone) ,(between 10 16))))
+  (let middle (pick '(s (scene ride plain ,(between 12 18)) (scene build plain ,(between 6 9)) (scene assault plain ,(between 10 14)))
+                    '(s (scene build plain ,(between 6 9)) (scene assault plain ,(between 10 14)))
+                    '(s (scene assault plain ,(between 10 14)) (scene ride plain ,(between 10 14)))))
   '(scenes
-    (scene open ,(pick 'cold 'fade 'alone) ,(between 8 14))
-    ,@verse
-    ,@(pick '(s ,@ease ,@bridge ,@hard) '(s ,@hard ,@ease ,@bridge))
+    (scene open ,(pick 'cold 'fade 'alone 'feet) ,(between 8 12))
+    (scene ride plain ,(between 14 20))
+    (scene switch plain ,(between 8 12))
+    (scene relief plain ,(between 10 14))
+    ,@middle
+    (scene bridge ,(pick 'back 'back 'gone) ,(between 10 14))
+    ,@(pick '(s (scene build plain ,(between 6 9))) '(s))
     (scene finale plain ,(between 20 28))
-    (scene close ,(pick 'cut 'tape 'alone) ,(between 6 10))))
+    (scene close ,(pick 'cut 'tape 'alone 'ring) ,(between 6 10))))
