@@ -40,6 +40,7 @@
     (bass ,(hire 'reese-bass 'deep-bass 'double-bass) (level ,(between 4 6)) (room ,(between -22 -16)))
     (toll ,(hire 'grand 'pipes 'epiano) (level ,(between -3 1)) (room -2))
     (lead ,(hire 'horn 'trombone 'cello 'oboe) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
+    (kick ,(hire 'gabber-kick 'hard-kick 'punch-kick) (level ,(between 1 3)) (room ,(between -28 -22)))
     (deck tape-deck (level ,(between 1 3)) (room ,(between -10 -4)))))
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'cold) '(loop dark-break) 0)
@@ -65,12 +66,12 @@
   (if (is kind 'switch)
     '(lines ,bows (bass (pulse (struck kick (their drums)) (loop deep))))
   (if (is kind 'assault)
-    '(lines ,bows ,toll (bass (where (edits roll (their drums)) (transpose 7) (where (edits stutter (their drums)) (transpose 12) (where (edits backwards (their drums)) backwards (loop deep))))))
+    '(lines ,bows ,toll (kick (kick-under drums gallop (low (low (roots way))))) (bass (where (edits roll (their drums)) (transpose 7) (where (edits stutter (their drums)) (transpose 12) (where (edits backwards (their drums)) backwards (loop deep))))))
   (if (is kind 'ride)
     '(lines ,bows ,toll (bass (loop (developing changing 1 2 deep))) (lead (loop (developing changing 1 8 theme))))
   (if (is kind 'build)
     '(lines ,bows (bass (develop build (roll 4 0.8 0) (loop deep))) (upper (far (loop (high dark-figure)))))
-    '(lines ,bows ,toll (upper (loop (high dark-figure))) (bass (loop deep)) (lead (loop theme))))))))))))
+    '(lines ,bows ,toll (upper (loop (high dark-figure))) (kick (kick-under drums gallop (low (low (roots way))))) (bass (loop deep)) (lead (loop theme))))))))))))
 (op cut (kind) here
   (if (is kind 'build) '(roll 4 0.8 0)
   (if (is kind 'assault) (pick '(roll 7 0.85 -1) '(stutter 4) 'backwards)
