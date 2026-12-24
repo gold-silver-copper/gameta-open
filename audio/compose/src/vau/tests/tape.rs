@@ -637,3 +637,37 @@ fn a_book_s_name_can_be_drawn_and_a_song_says_its_style() {
     // (A book that says none has none.)
     assert_eq!(super::super::style("no such genre", 1), None);
 }
+
+#[test]
+fn texts_are_joined_to_texts_and_words_to_words() {
+    let text = |t: &str| match value(t) {
+        Ok(Value::Text(t)) => t.to_string(),
+        Ok(Value::Code(c)) => format!("word {c}"),
+        Ok(other) => other.kind().to_owned(),
+        Err(f) => format!("fault {}", f.said),
+    };
+    assert_eq!(text("(join \"x-xx\" \"|\" (join \"..\" \"x\"))"), "x-xx|..x");
+    assert_eq!(text("(join \"\")"), "");
+    assert_eq!(text("(join 'drowned 'signal)"), "word drowned-signal");
+    assert!(text("(join 'drowned \"x\")").starts_with("fault"));
+    assert!(text("(join \"x\" 'drowned)").starts_with("fault"));
+}
+
+#[test]
+fn written_code_is_said_again_in_other_words() {
+    let code = |t: &str| match value(t) {
+        Ok(Value::Code(c)) => c.to_string(),
+        Ok(Value::List(l)) => format!("{} of them", l.len()),
+        Ok(other) => other.kind().to_owned(),
+        Err(f) => format!("fault {}", f.said),
+    };
+    let lines = "'(lines (lead (loop theme)) (held (low way)) (say \"way\"))";
+    assert_eq!(
+        code(&format!("(reword {lines} (way other-way) (theme way))")),
+        "(lines (lead (loop way)) (held (low other-way)) (say \"way\"))",
+        "all at once, and no text is touched"
+    );
+    assert_eq!(code("(reword 'way (way other-way))"), "other-way");
+    assert_eq!(code("(reword (each k 3 '(way ,k)) (way other-way))"), "3 of them");
+    assert!(code("(reword 4 (way other-way))").starts_with("fault"));
+}
