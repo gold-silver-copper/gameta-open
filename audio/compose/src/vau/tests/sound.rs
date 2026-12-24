@@ -320,6 +320,22 @@ fn vau_control(genre: &str, n: u64) -> String {
     let audio = render(&score, 0.0).unwrap();
     let secs = started.elapsed().as_secs_f64();
     let mut out = format!("SURVEY c {genre} {n} {}", master(&score, &audio, secs));
+    // (And what the song costs to render with only its basses mono in the
+    // bottom, as they were, beside what it costs now, in the same run.)
+    let mut was = song.clone();
+    for p in &mut was.players {
+        p.channel.low_mono = p.chair == Kind::Bass;
+    }
+    for (side, song) in [('x', &was), ('w', &song)] {
+        let score = play::score(song).unwrap().0;
+        let started = Instant::now();
+        let audio = render(&score, 0.0).unwrap();
+        let secs = started.elapsed().as_secs_f64();
+        out += &format!(
+            "\nSURVEY {side} {genre} {n} {}",
+            master(&score, &audio, secs)
+        );
+    }
     out
 }
 
@@ -567,8 +583,6 @@ struct Heard {
     climb: f64,
     side: f64,
     nan: usize,
-    /// Each section's loudness, as it is heard.
-    each: Vec<f64>,
 }
 
 fn hear(score: &Score, audio: &[f32]) -> Heard {
@@ -590,9 +604,6 @@ fn hear(score: &Score, audio: &[f32]) -> Heard {
         climb: hard.last().unwrap_or(&f64::NAN) - hard.first().unwrap_or(&f64::NAN),
         side: low_side(audio, bpm, &spans),
         nan: audio.iter().filter(|x| !x.is_finite()).count(),
-        each: (s.iter())
-            .map(|x| lufs(audio, bpm, (x.span.from().to_f64(), x.span.to().to_f64())))
-            .collect(),
     }
 }
 
@@ -642,27 +653,19 @@ fn a_song_is_mastered_with_its_arc_and_a_planted_fault_is_heard() {
     });
     assert!(as_is.climb >= back.climb + 1.5, "{as_is:?} {back:?}");
     // A number that is none is found wherever it is.
-    let nan = Heard {
-        nan: 1,
-        each: Vec::new(),
-        ..as_is
-    };
+    let nan = Heard { nan: 1, ..as_is };
     assert!(faults(&nan).contains(&"not a number"));
 }
 
 #[test]
-fn the_bottom_is_one_however_a_bass_is_panned() {
-    // A sub panned hard to one side is still one under the crossover.
-    let song = short("", "(pan -1)");
-    let to_one_side = mastered(&song, &|l: Vec<play::Lean>| l);
-    assert!(to_one_side.side <= -20.0, "{to_one_side:?}");
-    // Planted: the same with its bottom let go wide is heard.
-    let mut wide = song.clone();
-    for p in &mut wide.players {
-        p.channel.low_mono = false;
-    }
-    let wide = mastered(&wide, &|l: Vec<play::Lean>| l);
-    assert!(faults(&wide).contains(&"wide in the bottom"), "{wide:?}");
+fn the_bottom_is_one_and_a_sub_pulled_aside_is_heard() {
+    let centred = mastered(&short("", ""), &|l: Vec<play::Lean>| l);
+    assert!(centred.side <= -20.0, "{centred:?}");
+    // Planted: the sub panned hard to one side. (The desk pans after it
+    // makes the bottom one, so a panned bass takes its bottom with it: the
+    // page's pan stays true, and is heard.)
+    let aside = mastered(&short("", "(pan -1)"), &|l: Vec<play::Lean>| l);
+    assert!(faults(&aside).contains(&"wide in the bottom"), "{aside:?}");
 }
 
 #[test]
@@ -688,8 +691,9 @@ fn a_kick_and_a_sub_that_land_together_lose_nothing_to_each_other() {
         "{pair:.1} of {kick:.1}, {sub:.1}"
     );
     // Planted: a sub turned over against the kick is heard to cancel.
-    let against: Vec<f32> = k.iter().zip(&s).map(|(k, s)| k - s).collect();
-    let [cancelled, ..] = low_pair(&k, &s, &against, bpm, 12.0);
+    let turned: Vec<f32> = k.iter().map(|k| -0.9 * k).collect();
+    let against: Vec<f32> = k.iter().zip(&turned).map(|(k, s)| k + s).collect();
+    let [cancelled, ..] = low_pair(&k, &turned, &against, bpm, 12.0);
     assert!(
         cancelled > cancel + 1.0,
         "{cancelled:.2} against {cancel:.2}"

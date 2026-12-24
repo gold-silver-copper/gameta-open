@@ -795,7 +795,7 @@ const DEPTH: f32 = 1.5;
 const HEADROOM: f32 = 2.0;
 /// How far under the last hard section the first goes in (dB): a song
 /// climbs to its last.
-const CLIMB: f32 = 1.5;
+const CLIMB: f32 = 3.0;
 
 /// Each section's lean, by its heat against the song's hottest: as loud
 /// as it is hot (heat is amplitude: half as hot, `DEPTH` times 6 dB down), the hard
