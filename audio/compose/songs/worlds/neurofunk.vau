@@ -121,7 +121,7 @@
       '(lines (bass (loop (roots (low (low (low way)))))) (pad (far (loop (low way)))))))))))))))
 
 (op cut (kind) here
-  (if (is kind 'build) (pick '(again 1/16) '(roll 5 0.85 0) '(gate 4 1/2))
+  (if (is kind 'build) (pick '(again 1/16) '(roll 5 0.8 0) '(gate 4 1/2))
   (if (is kind 'assault) (pick '(again 1/32) '(gate 8 1/2) '(stutter 4) 'backwards)
   (if (is kind 'switch) (pick '(again 1/16) '(gate 4 1/2) 'backwards)
     (pick '(again 1/8) 'backwards '(stutter 4))))))

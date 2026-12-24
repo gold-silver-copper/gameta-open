@@ -130,10 +130,10 @@
       '(lines (keys ,(raggacore-skank)) (bass (loop deep)))))))))))))
 
 (op cut (kind) here
-  (if (is kind 'build) (pick '(again 3/16) '(roll 7 0.85 0) '(stutter 6))
-  (if (is kind 'assault) (pick 'threes '(roll 7 0.85 0) 'backwards '(again 1/16))
+  (if (is kind 'build) (pick '(again 3/16) '(roll 6 0.8 0) '(stutter 6))
+  (if (is kind 'assault) (pick 'threes '(roll 6 0.8 0) 'backwards '(again 1/16))
   (if (is kind 'switch) (pick 'threes '(again 3/16) 'backwards)
-    (pick 'threes '(roll 5 0.85 0) 'backwards)))))
+    (pick 'threes '(roll 5 0.8 0) 'backwards)))))
 
 (op form () here
   (let open-how (pick 'alone 'fade 'cold))
