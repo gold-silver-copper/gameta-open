@@ -8,6 +8,7 @@ mod tape;
 mod worlds;
 mod worlds_a;
 mod worlds_b;
+mod genres_b;
 
 const HYMN: &str = include_str!("../../songs/hymn.vau");
 const SONGS: [(&str, &str); 2] = [

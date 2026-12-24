@@ -18,6 +18,14 @@ pub(super) const WORLDS: &[(&str, &str)] = &[
     ("raggacore", include_str!("../../songs/worlds/raggacore.vau")),
 ];
 
+pub(super) const DUBSTEP_STYLES: &[(&str, &str)] = &[
+    ("brostep", include_str!("../../songs/styles/dubstep-brostep.vau")),
+];
+
+pub(super) const TRAP_STYLES: &[(&str, &str)] = &[
+    ("atlanta", include_str!("../../songs/styles/trap-atlanta.vau")),
+];
+
 /// A book by its name.
 pub fn shelf(name: &str) -> Option<String> {
     let text = match name {
@@ -34,9 +42,24 @@ pub fn shelf(name: &str) -> Option<String> {
             let names: Vec<_> = WORLDS.iter().map(|(name, _)| *name).collect();
             return Some(format!("(let dialect (pick '{}))", names.join(" '")));
         }
+        "dubstep-styles" => {
+            let names: Vec<_> = DUBSTEP_STYLES.iter().map(|(name, _)| *name).collect();
+            return Some(format!("(let dialect (pick '{}))", names.join(" '")));
+        }
+        "trap-styles" => {
+            let names: Vec<_> = TRAP_STYLES.iter().map(|(name, _)| *name).collect();
+            return Some(format!("(let dialect (pick '{}))", names.join(" '")));
+        }
         _ => {
-            let world = name.strip_prefix("world-")?;
-            WORLDS.iter().find(|(key, _)| *key == world)?.1
+            if let Some(world) = name.strip_prefix("world-") {
+                WORLDS.iter().find(|(key, _)| *key == world)?.1
+            } else if let Some(style) = name.strip_prefix("style-dubstep-") {
+                DUBSTEP_STYLES.iter().find(|(key, _)| *key == style)?.1
+            } else if let Some(style) = name.strip_prefix("style-trap-") {
+                TRAP_STYLES.iter().find(|(key, _)| *key == style)?.1
+            } else {
+                return None;
+            }
         }
     };
     Some(text.to_owned())
