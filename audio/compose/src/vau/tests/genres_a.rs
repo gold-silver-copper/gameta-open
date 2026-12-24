@@ -51,14 +51,14 @@ const GENRES: [Genre; 4] = [
     },
     Genre {
         book: "black-metal",
-        kinds: &["depressive", "atmospheric"],
+        kinds: &["depressive", "atmospheric", "raw"],
         tune: "theme",
         old: Some(include_str!("genres_a/old-black-metal.vau")),
         groups: METAL_GROUPS,
     },
     Genre {
         book: "baroque",
-        kinds: &["fugue"],
+        kinds: &["fugue", "concerto"],
         tune: "subject",
         old: None,
         groups: &[

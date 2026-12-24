@@ -42,7 +42,7 @@
   (if (is kind 'passing) '(loop march)
   (if (is kind 'receding) '(leave 4 (loop march))
     0)))))
-(op plays (kind at) here
+(op plays (kind pos) here
   (if (is kind 'distant) '(lines (organ (far (loop way))))
   (if (is kind 'nearer) '(lines (organ (loop way)) (bass (loop (bottom (low (low way))))) (lead (loop theme)))
   ; Passing: everyone, the tune and its answer a fifth below, the bell on

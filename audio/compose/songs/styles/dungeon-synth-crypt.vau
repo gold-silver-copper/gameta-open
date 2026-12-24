@@ -36,7 +36,7 @@
 (op sections (bpm meter) here (stage bpm meter))
 (op walk (n) here '(places 0))
 (op kit (kind) here 0)
-(op plays (kind at) here
+(op plays (kind pos) here
   (if (is kind 'stair) '(lines (bell (loop crypt-toll)) (organ (loop (low way))))
   (if (is kind 'ossuary) '(lines (monks (loop (low way))) (harp (loop (arp 1 way))))
   (if (is kind 'well) '(lines (lead (loop (far theme))) (bass (loop (roots (low (low way))))))

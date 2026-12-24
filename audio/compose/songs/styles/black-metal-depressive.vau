@@ -65,32 +65,32 @@
   (if (is kind 'lament) '(loop dsbm-drag)
   (if (is kind 'fall) '(build 4 (loop (seq (take 3 dsbm-drag) (take 1 dsbm-blast))))
     0)))))
-(op plays (kind at) here
-  (let arps (placed at '(loop (arp ,(pick 1/2 1/2 1/4 1) way))))
-  (let howl (placed at '(loop theme)))
+(op plays (kind pos) here
+  (let arps (placed pos '(loop (arp ,(pick 1/2 1/2 1/4 1) way))))
+  (let howl (placed pos '(loop theme)))
   (if (is kind 'alone) '(lines (upper ,arps))
-  (if (is kind 'mourn) '(lines (bow ,(placed at '(far theme))))
+  (if (is kind 'mourn) '(lines (bow ,(placed pos '(far theme))))
   (if (is kind 'lament)
-    '(lines (guitars ,(placed at '(loop tremolo))) (upper ,arps)
-            (bass ,(placed at '(loop deep))) (bow ,(placed at '(loop (half-time theme)))))
+    '(lines (guitars ,(placed pos '(loop tremolo))) (upper ,arps)
+            (bass ,(placed pos '(loop deep))) (bow ,(placed pos '(loop (half-time theme)))))
   (if (is kind 'fall)
-    '(lines (guitars ,(placed at '(loop tremolo))) (wall ,(placed at '(loop (low tremolo))))
-            (bass ,(placed at '(loop deep))))
+    '(lines (guitars ,(placed pos '(loop tremolo))) (wall ,(placed pos '(loop (low tremolo))))
+            (bass ,(placed pos '(loop deep))))
   ; Grief: the tune picked fast and howled long over it, the bass on the kick.
   (if (is kind 'grief)
-    '(lines (guitars ,(placed at '(loop sung))) (bow ,howl)
-            (bass ,(placed at (pick '(pulse (struck kick (their drums)) (loop deep)) '(loop (bottom (low way))) '(loop (pulse "X-------x-x-----" deep)))))
-            ,@(pick '(lines (wall ,(placed at '(loop (low tremolo)))))
-                    '(lines (held ,(placed at '(loop (low way)))))
-                    '(lines (wall ,(placed at '(loop (low tremolo)))) (held ,(placed at '(loop (low way)))))))
+    '(lines (guitars ,(placed pos '(loop sung))) (bow ,howl)
+            (bass ,(placed pos (pick '(pulse (struck kick (their drums)) (loop deep)) '(loop (bottom (low way))) '(loop (pulse "X-------x-x-----" deep)))))
+            ,@(pick '(lines (wall ,(placed pos '(loop (low tremolo)))))
+                    '(lines (held ,(placed pos '(loop (low way)))))
+                    '(lines (wall ,(placed pos '(loop (low tremolo)))) (held ,(placed pos '(loop (low way)))))))
   ; Bare: no tune at all, only the picking and the floor.
   (if (is kind 'bare)
-    '(lines (guitars ,(placed at '(loop tremolo))) (bass ,(placed at '(pulse (struck kick (their drums)) (loop deep)))))
+    '(lines (guitars ,(placed pos '(loop tremolo))) (bass ,(placed pos '(pulse (struck kick (their drums)) (loop deep)))))
   ; Hollow: the clean guitar, the air, and the howl from far off answering it.
   (if (is kind 'hollow)
-    '(lines (upper ,arps) (held ,(placed at '(loop way))) (bow ,(placed at '(far (after 1 (half-time theme))))))
+    '(lines (upper ,arps) (held ,(placed pos '(loop way))) (bow ,(placed pos '(far (after 1 (half-time theme))))))
   ; The last: the clean guitar alone, leaving.
-    '(lines (upper ,(placed at '(leave 4 (loop (arp 1/2 way))))) (held ,(placed at '(leave 4 (loop way)))))))))))))
+    '(lines (upper ,(placed pos '(leave 4 (loop (arp 1/2 way))))) (held ,(placed pos '(leave 4 (loop way)))))))))))))
 ; Seven steps down, one a scene, and the last home an octave below.
 (op walk (n) here
   '(places 0 ,@(each k (- n 2) (- 0 (if (< 6 k) 6 k))) -7))

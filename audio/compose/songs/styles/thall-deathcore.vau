@@ -40,14 +40,14 @@
   (if (is kind 'slam) '(half-time (loop stomp))
   (if (is kind 'lead-in) '(build 4 (loop core-blast))
     0)))))
-(op plays (kind at) here
+(op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
   (if (is kind 'verse) '(lines (guitars (loop core-picked)) ,@floor-of (lead (loop line)))
   (if (is kind 'breakdown) '(lines (guitars (loop riff)) ,@floor-of ,@(pick '(lines (held (loop (low way)))) '(lines)))
   (if (is kind 'slam) '(lines (guitars (loop (half-time riff))) (bass (loop (half-time deep))) (sub (loop (half-time deep))))
   (if (is kind 'lead-in) '(lines (guitars (loop core-picked)) ,@floor-of)
   (if (is kind 'hush) '(lines (held (loop way)) (lead (loop (far line))))
-    '(lines (guitars (loop riff))))))))))
+    '(lines (guitars (loop riff)))))))))
 ; Verse and breakdown in turn, a hush on other chords, the slam, dead stop.
 (op form () here
   (let away (pick 'away 'away 'gone))

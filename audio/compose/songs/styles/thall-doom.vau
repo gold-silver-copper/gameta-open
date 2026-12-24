@@ -43,7 +43,7 @@
 (op sections (bpm meter) here (stage bpm meter))
 (op walk (n) here '(places 0))
 (op kit (kind) here (if (is kind 'buried) '(loop stomp) (if (is kind 'sinking) '(half-time (loop stomp)) 0)))
-(op plays (kind at) here
+(op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
   (if (is kind 'exposed) '(lines (guitars (loop riff)))
   (if (is kind 'slower) '(lines (guitars (loop (half-time riff))))

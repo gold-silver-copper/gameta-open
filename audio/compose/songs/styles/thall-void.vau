@@ -41,7 +41,7 @@
   (if (is kind 'climb) '(build 4 (loop void-climb))
   (if (is kind 'half) '(half-time (loop stomp))
     0)))))
-(op plays (kind at) here
+(op plays (kind pos) here
   (let floor-of '(lines (bass (loop deep)) (sub (loop deep))))
   (if (is kind 'drone) '(lines (guitars (loop (pulse "X---------------|----------------" void-drone))) (held (loop (low way))))
   (if (is kind 'riff) '(lines (guitars (loop riff)) ,@floor-of)
@@ -54,7 +54,7 @@
     '(lines (sub (loop (roots (low (low (low way)))))) (bass (loop (roots (low (low (low way)))))) (held (loop way)) (lead (loop (far line))))
   (if (is kind 'climb) '(lines (guitars (loop riff)) ,@floor-of (keys (loop (phase 5 16 0 way))))
   (if (is kind 'half) '(lines (guitars (loop riff)) ,@floor-of (lead (loop (half-time line))))
-    '(lines (guitars (leave 4 (loop riff))) (held (leave 4 (loop (low way)))))))))))
+    '(lines (guitars (leave 4 (loop riff))) (held (leave 4 (loop (low way))))))))))))
 ; Into the void and out of it, twice or three times; the last climb lands
 ; on the tune.
 (op form () here

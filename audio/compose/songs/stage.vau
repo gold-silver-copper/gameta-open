@@ -7,9 +7,9 @@
 ;                other chords, and home again after) or gone (the other
 ;                chords to the end).
 ;   (kit KIND)   what the drums play in it, or 0 for none.
-;   (plays KIND AT) its other lines, '(lines (who music) ...). AT is where
+;   (plays KIND POS) its other lines, '(lines (who music) ...). POS is where
 ;                the song's walk of keys has got to: write each pitched line
-;                (who ,(placed at '(music))). Every section stands on its
+;                (who ,(placed pos '(music))). Every section stands on its
 ;                chords, (over ...), turned the same way.
 ;   (walk N)     '(places 0 ... 0): N places, one a scene, home at both ends
 ;                and nowhere between (a closed walk; see walk.rs). A style
@@ -22,15 +22,20 @@
   (let steps (floor (+ 1/2 (/ (* secs bpm) (* 240 meter unit)))))
   (* unit (if (< steps 1) 1 steps)))
 ; ---- Where the walk of keys has got to ----
-(op placed (at m) here (if (= at 0) m '(with (shift ,at) (flip 0) ,m)))
+; `n` places from a closed walk '(p 0 ... 0): home first and last, and the
+; scenes between spread over the places between, in order.
+(op stage-spread (w n) here
+  (let m (- (count w) 2))
+  '(places 0 ,@(each k (- n 2) (nth w (+ 2 (floor (/ (* (- k 1) m) (- n 2)))))) 0))
+(op placed (pos m) here (if (= pos 0) m '(with (shift ,pos) (flip 0) ,m)))
 ; ---- A tune that can be sung ----
 ; Eight bars: a cell of four notes said twice, a climb by steps to the one
-; top, `over` above the cell's highest, and down by four steps from it. `rhythms` is a written list of cells of four lengths
+; top, `above` steps over the cell's highest, and down by four steps from it. `rhythms` is a written list of cells of four lengths
 ; filling eight beats, `(rhythms (r 3 1 2 2) ...)`; `moves` the steps a
 ; cell may take, `(w 1 -1 2)`. A style is told by its rhythms and moves.
 (op stage-one-of (l) here (nth l (between 1 (count l))))
 (op stage-higher (x y) here (if (< x y) y x))
-(op stage-tune (start rhythms moves over) here
+(op stage-tune (start rhythms moves above) here
   (let a (stage-one-of rhythms))
   (let b (stage-one-of rhythms))
   (let c (stage-one-of rhythms))
@@ -38,7 +43,7 @@
   (let n2 (+ n1 (eval (stage-one-of moves) here)))
   (let n3 (+ n2 (eval (stage-one-of moves) here)))
   (let n4 (+ n3 (eval (stage-one-of moves) here)))
-  (let p (+ over (stage-higher (stage-higher n1 n2) (stage-higher n3 n4))))
+  (let p (+ above (stage-higher (stage-higher n1 n2) (stage-higher n3 n4))))
   (let cell '(notes (,n1 ,(nth a 1)) (,n2 ,(nth a 2)) (,n3 ,(nth a 3)) (,n4 ,(nth a 4))))
   '(tune ,@cell ,@cell
          (,(- p 3) ,(nth b 1)) (,(- p 2) ,(nth b 2)) (,(- p 1) ,(nth b 3)) (,p ,(nth b 4))
@@ -64,16 +69,16 @@
     (pick '(lines (out 2 drums)) '(lines (out 2 bass)) '(lines (out 4 drums bass)) '(lines (out 1 bass)) '(lines (breath 2)) '(lines) '(lines))
     '(lines)))
 ; ---- A scene, and the song's scenes in turn ----
-(op stage-section (one at bpm meter climb ground) here
+(op stage-section (one pos bpm meter climb ground) here
   (let kind (nth one 1))
   (let role (nth one 2))
   (let hot (eval (nth one 3) here))
   (let bars (stage-bars (eval (nth one 4) here) bpm meter))
   (let drums (kit kind))
-  (let lines (plays kind at))
+  (let lines (plays kind pos))
   (let all '(lines ,@(if (is drums 0) '(lines) '(lines (drums ,drums))) ,@lines ,@(stage-edge climb)))
   '(section ,bars ,role ,(warmth hot)
-     (over ,(placed at ground))
+     (over ,(placed pos ground))
      ,@(if (is ground 'way) all
          (reword all (way other-way) (theme other-theme) (deep other-deep) (sung other-sung) (tremolo other-tremolo) (line other-line) (riff other-riff)))))
 (op stage (bpm meter) here

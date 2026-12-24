@@ -32,6 +32,11 @@ pub(super) const STYLES: &[(&str, &str, &str)] = &[
         "atmospheric",
         include_str!("../../songs/styles/black-metal-atmospheric.vau"),
     ),
+    (
+        "black-metal",
+        "raw",
+        include_str!("../../songs/styles/black-metal-raw.vau"),
+    ),
     ("thall", "void", include_str!("../../songs/styles/thall-void.vau")),
     ("thall", "doom", include_str!("../../songs/styles/thall-doom.vau")),
     (
@@ -58,6 +63,11 @@ pub(super) const STYLES: &[(&str, &str, &str)] = &[
         "baroque",
         "fugue",
         include_str!("../../songs/styles/baroque-fugue.vau"),
+    ),
+    (
+        "baroque",
+        "concerto",
+        include_str!("../../songs/styles/baroque-concerto.vau"),
     ),
 ];
 
