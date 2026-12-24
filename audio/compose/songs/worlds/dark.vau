@@ -29,12 +29,12 @@
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 6) ,(some-skins) (room ,(between -20 -12)))
-    (bows ,(hire 'cello 'viola 'double-bass) (level 4) (pan -0.25) (room -8))
-    (upper ,(hire 'viola 'violin 'cello) (level 2) (pan 0.3) (room -6))
-    (bass ,(hire 'reese-bass 'deep-bass 'double-bass) (level 5) (room -20))
+    (bows ,(hire 'cello 'viola 'double-bass) (level ,(between 3 5)) (pan ,(pick -0.2 -0.3 -0.4)) (room ,(between -10 -6)))
+    (upper ,(hire 'viola 'violin 'cello) (level ,(between 1 3)) (pan ,(pick 0.2 0.3 0.4)) (room ,(between -8 -4)))
+    (bass ,(hire 'reese-bass 'deep-bass 'double-bass) (level ,(between 4 6)) (room ,(between -22 -16)))
     (toll ,(hire 'bell 'gong 'grand) (level ,(between -3 1)) (room -2))
-    (lead ,(hire 'horn 'dark-choir 'trombone 'cello) (level 3) (room -6) (echo -18))
-    (deck tape-deck (level 2))))
+    (lead ,(hire 'horn 'trombone 'cello 'oboe) (level ,(between 2 4)) (room ,(between -8 -3)) (echo ,(between -22 -14)))
+    (deck tape-deck (level ,(between 1 3)) (room ,(between -10 -4)))))
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'cold) '(loop dark-break) 0)
   (if (is kind 'relief) '(loop dark-toll)

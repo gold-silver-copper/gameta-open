@@ -102,7 +102,8 @@
 (op scene-next (all k one on-chords bpm meter) here
   (let kind (nth one 1))
   (let how (nth one 2))
+  (let secs (eval (nth one 3) here))
   (let now-on (if (is kind 'bridge) 'other-way on-chords))
   (let later-on (if (is how 'gone) 'other-way on-chords))
-  '(sections ,(scene-section kind how (nth one 3) now-on bpm meter)
+  '(sections ,(scene-section kind how secs now-on bpm meter)
      ,@(scene-walk all (+ k 1) later-on bpm meter)))

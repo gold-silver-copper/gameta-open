@@ -42,12 +42,12 @@
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -22 -14)))
-    (guitars ,(hire 'scooped 'baritone 'djent 'eight-string) (level 4) (pan -0.45) (room -22))
-    (twin ,(hire 'scooped 'baritone 'djent 'sludge) (level 4) (pan 0.45) (room -22))
-    (bass bassgtr (level 6))
+    (guitars ,(hire 'scooped 'baritone 'djent 'eight-string) (level ,(between 3 5)) (pan ,(pick -0.4 -0.5 -0.6)) (room ,(between -24 -18)))
+    (twin ,(hire 'scooped 'baritone 'djent 'sludge) (level ,(between 3 5)) (pan ,(pick 0.4 0.5 0.6)) (room ,(between -24 -18)))
+    (bass bassgtr (level ,(between 5 7)) (room ,(between -24 -16)))
     (lead ,(hire 'lead-guitar 'picked-lead) (level 3) (room ,(between -14 -8)) (echo ,(between -26 -16)))
-    (held ,(hire 'dark-choir 'pipe-pad 'choir-pads 'dark-pads) (level ,(between -6 -2)) (room -6))
-    (deck tape-deck (level 2))))
+    (held ,(hire 'pipe-pad 'dark-pads 'darkpad 'trombone) (level ,(between -6 -2)) (room -6))
+    (deck tape-deck (level ,(between 1 3)) (room ,(between -12 -6)))))
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'cold) '(loop metal-groove) '(loop metal-feet))
   (if (is kind 'switch) '(loop metal-blast)

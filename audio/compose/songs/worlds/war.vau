@@ -28,11 +28,11 @@
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -16 -9)))
-    (saw ,(hire 'sludge 'scooped 'baritone 'eight-string) (level 5) (pan -0.3) (room -14))
-    (wall ,(hire 'sludge 'scooped 'baritone 'thall) (level 4) (pan 0.3) (room -14))
-    (bass bassgtr (level 5))
-    (drone ,(hire 'dark-choir 'monks 'pipe-pad) (level ,(between -8 -4)) (room -5))
-    (deck tape-deck (level 2))))
+    (saw ,(hire 'sludge 'scooped 'baritone 'eight-string) (level ,(between 4 6)) (pan ,(pick -0.25 -0.35 -0.45)) (room ,(between -16 -10)))
+    (wall ,(hire 'sludge 'scooped 'baritone 'thall) (level ,(between 3 5)) (pan ,(pick 0.25 0.35 0.45)) (room ,(between -16 -10)))
+    (bass bassgtr (level ,(between 4 6)) (room ,(between -22 -14)))
+    (drone ,(hire 'pipe-pad 'dark-pads 'darkpad) (level ,(between -8 -4)) (room -5))
+    (deck tape-deck (level ,(between 1 3)) (room ,(between -12 -6)))))
 (op kit (kind how) here
   (if (is kind 'relief) '(loop war-march)
   (if (is kind 'bridge) '(loop war-march)

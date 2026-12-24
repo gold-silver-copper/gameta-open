@@ -41,12 +41,12 @@
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'kit 'tight-kit) (level 5) ,(some-skins) (room ,(between -12 -6)))
-    (wall ,(hire 'guitar 'scooped 'clean) (level 3) (pan -0.5) (room -6))
-    (sky ,(hire 'guitar 'clean 'scooped) (level 3) (pan 0.5) (room -6))
-    (bass bassgtr (level 4))
+    (wall ,(hire 'guitar 'scooped 'clean) (level ,(between 2 4)) (pan ,(pick -0.4 -0.55 -0.7)) (room ,(between -8 -3)))
+    (sky ,(hire 'guitar 'clean 'scooped) (level ,(between 2 4)) (pan ,(pick 0.4 0.55 0.7)) (room ,(between -8 -3)))
+    (bass bassgtr (level ,(between 3 5)) (room ,(between -20 -12)))
     (lead ,(hire 'violin 'lead-guitar 'flute 'viola) (level 4) (room ,(between -8 -2)) (echo ,(between -20 -12)))
-    (held ,(hire 'air-pads 'choir-pads 'pad) (level ,(between -4 0)) (room -3))
-    (deck tape-deck (level 1) (room -6))))
+    (held ,(hire 'air-pads 'cloud-pad 'pad) (level ,(between -4 0)) (room -3))
+    (deck tape-deck (level ,(between 0 2)) (room ,(between -8 -2)))))
 (op kit (kind how) here
   (if (is kind 'open) (if (is how 'cold) '(loop gaze-blast) 0)
   (if (is kind 'relief) '(loop gaze-float)
