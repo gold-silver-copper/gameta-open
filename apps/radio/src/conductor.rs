@@ -6,7 +6,7 @@ use crate::sound::Stats;
 use crate::{Band, Sheet, Written};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::Duration;
 use synth::mixer::Host;
 use synth::song::{EngineFrame, SongFrame};
@@ -87,6 +87,9 @@ pub struct Wired<B: Band, S> {
     pub tell: Sender<Told<B, S>>,
 }
 
+/// How long a turn of the conductor waits for an ask.
+const LOOK: Duration = Duration::from_millis(10);
+
 impl<B: Band, S: Sheet> Conductor<B, S> {
     /// A conductor of `wired`, opening on song `initial` of `selection`,
     /// its songs written by `write` on a thread of its own.
@@ -149,6 +152,8 @@ impl<B: Band, S: Sheet> Conductor<B, S> {
         })
     }
 
+    /// Conducts, on a thread of its own, for as long as asks may come.
+    /// Whether it started.
     pub fn run(mut self) -> bool {
         self.refresh();
         work::again("conductor", move || {

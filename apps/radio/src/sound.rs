@@ -218,11 +218,19 @@ fn count(hist: &[AtomicU64], ns: u64) {
 
 /// The calling thread's own processor time (ns): a clock read, no
 /// allocation.
+#[cfg(not(target_family = "wasm"))]
 fn thread_cpu() -> u64 {
     let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
     (t.tv_sec as u64)
         .wrapping_mul(1_000_000_000)
         .wrapping_add(t.tv_nsec as u64)
+}
+
+/// A page's one thread has no time of its own to tell: the time passed.
+#[cfg(target_family = "wasm")]
+fn thread_cpu() -> u64 {
+    static SINCE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    SINCE.get_or_init(Instant::now).elapsed().as_nanos() as u64
 }
 
 /// Who hears what the producer rendered, frame by frame, before the ring:
