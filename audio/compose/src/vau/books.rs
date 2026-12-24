@@ -20,10 +20,18 @@ pub(super) const WORLDS: &[(&str, &str)] = &[
 
 pub(super) const DUBSTEP_STYLES: &[(&str, &str)] = &[
     ("brostep", include_str!("../../songs/styles/dubstep-brostep.vau")),
+    ("riddim", include_str!("../../songs/styles/dubstep-riddim.vau")),
+    ("tearout", include_str!("../../songs/styles/dubstep-tearout.vau")),
+    ("deep", include_str!("../../songs/styles/dubstep-deep.vau")),
+    ("colorbass", include_str!("../../songs/styles/dubstep-colorbass.vau")),
 ];
 
 pub(super) const TRAP_STYLES: &[(&str, &str)] = &[
     ("atlanta", include_str!("../../songs/styles/trap-atlanta.vau")),
+    ("ukdrill", include_str!("../../songs/styles/trap-ukdrill.vau")),
+    ("phonk", include_str!("../../songs/styles/trap-phonk.vau")),
+    ("pluggnb", include_str!("../../songs/styles/trap-pluggnb.vau")),
+    ("rage", include_str!("../../songs/styles/trap-rage.vau")),
 ];
 
 /// A book by its name.

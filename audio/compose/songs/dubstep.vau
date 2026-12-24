@@ -8,9 +8,12 @@
 
 ; ---- Shared dubstep form walker ----
 ; Each style writes `form` as a list of `(scene KIND HOW SECS)` and `plays`
-; returning `(lines ...)`. Every drop (`drop`, `drop-lean`, `finale`) preceded
-; by a non-drop section gets a real pre-drop gap (`>= 2` beats with 0 players
-; or 1 quiet non-drum/non-bass player), while keeping open/close varied.
+; returning `(lines ...)`. Kinds: `open`, `build`, `drop-1`, `drop-2`, `finale`,
+; `bridge`, `relief`, `close`.
+; Every drop (`drop-1`, `drop-2`, `finale`) preceded by a non-drop section gets
+; a real pre-drop gap (`>= 2` beats with 0 players or 1 quiet non-drum/non-bass
+; player). Base heats are multiples of 0.10 with non-multiple-of-5 hundredths
+; jitter so heat always prints as a decimal (never `1/2` or `3/4`).
 (op dub-bars (kind secs bpm) here
   (let steps (floor (+ 1/2 (/ (* secs bpm) 480))))
   (if (is kind 'build) 4 (* 2 (if (< steps 4) 4 steps))))
@@ -24,28 +27,25 @@
     'full))))))
 
 (op dub-heat (kind how) here
-  (if (is kind 'open) (if (is how 'cold) 0.74 (if (is how 'fade) 0.42 0.36))
-  (if (is kind 'close) (if (is how 'cut) 0.78 (if (is how 'fade) 0.34 0.30))
-  (if (is kind 'build) 0.52
-  (if (is kind 'relief) 0.30
-  (if (is kind 'bridge) 0.44
-  (if (is kind 'drop-lean) 0.88
-  (if (is kind 'drop) 0.93
-    0.97))))))))
+  (if (is kind 'open) (if (is how 'cold) 0.7 0.4)
+  (if (is kind 'close) (if (is how 'cut) 0.8 0.3)
+  (if (is kind 'build) 0.5
+  (if (is kind 'relief) 0.3
+  (if (is kind 'bridge) 0.4
+    0.9))))))
 
 (op dub-section (kind how secs on-chords bpm into-drop) here
   (let bars (dub-bars kind secs bpm))
   (let raw (plays kind how into-drop))
   (let air (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
   (let all '(lines ,@raw ,@air))
-  (let jitter (/ (pick -7 -6 -5 -4 -3 -2 -1 1 2 3 4 5 6 7) 100))
+  (let jitter (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100))
   (let warmth (+ (dub-heat kind how) jitter))
-  (let clamped (if (< 1 warmth) 1 (if (< warmth 0.18) 0.18 warmth)))
-  '(section ,bars ,(dub-role kind how) ,clamped (over ,on-chords)
+  '(section ,bars ,(dub-role kind how) ,warmth (over ,on-chords)
      ,@(if (is on-chords 'way) all
          (reword all (way other-way) (voice other-voice)
                      (call other-call) (answer other-answer)
-                     (sub-line other-sub-line)))))
+                     (sub-line other-sub-line) (sub-walk other-sub-walk)))))
 
 (op dub-walk (all k on-chords bpm) here
   (if (< (count all) k) '(sections)
@@ -56,8 +56,8 @@
   (let how (nth one 2))
   (let secs (eval (nth one 3) here))
   (let next-kind (if (< k (count all)) (nth (nth all (+ k 1)) 1) 'close))
-  (let next-drop (if (is next-kind 'drop) 1 (if (is next-kind 'drop-lean) 1 (if (is next-kind 'finale) 1 0))))
-  (let cur-drop (if (is kind 'drop) 1 (if (is kind 'drop-lean) 1 (if (is kind 'finale) 1 0))))
+  (let next-drop (if (is next-kind 'drop-1) 1 (if (is next-kind 'drop-2) 1 (if (is next-kind 'finale) 1 0))))
+  (let cur-drop (if (is kind 'drop-1) 1 (if (is kind 'drop-2) 1 (if (is kind 'finale) 1 0))))
   (let into-drop (if (= cur-drop 0) next-drop 0))
   (let now-on (if (is kind 'bridge) 'other-way on-chords))
   (let later-on (if (is how 'gone) 'other-way on-chords))

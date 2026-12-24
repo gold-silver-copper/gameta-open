@@ -1,6 +1,20 @@
-; Trap — atlanta: spacious bell/keys hook leaving real room, an 808 that both
-; locks to chords/kicks and moves + slides in the hook's rests, an answering
-; counter-voice via `(pocket ... (their lead) ...)`, and living rolling hats.
+; Trap — atlanta: spacious bell/keys hook leaving real room, bouncy kick-locked
+; 808 that moves & slides in the hook's rests, answering partner via
+; `(pocket ... (their lead) ...)`, and living rolling hats.
+;
+; 808–kick law: `low808` locks onto `kick` downbeats (`feet`) and slides/moves
+; (`^5 -> ^8`) specifically inside `hook`'s rest windows.
+;
+; Hard-section jobs:
+;   drop-1: 808 & rolling hats out front — `hook` GONE! `low808` plays its moving
+;           line locked to `feet`, `hats` roll via `(pocket ... feet ...)`, and
+;           `other` answers `(their low808)`.
+;   drop-2: `hook` takes the foreground — spacious `lead (loop hook)` enters,
+;           `other` switches to ducking `(their lead)` and sparkling in `hook`'s
+;           rests, while `low808` drops to grounded kick-locked `bass-alt` and
+;           `hats` shift to an open-hat bounce.
+;   finale: payoff — the moving/sliding `drop-1` `line` 808 returns AGAINST the
+;           full `drop-2` `lead (loop hook)` + `other` + `keys` arps + `held`.
 
 (op a-tempo () here (between 132 144))
 
@@ -18,15 +32,14 @@
         (euclid 13 24 0)
         (cells 150 16 4 (between 1 900))))
 
+; Kick pattern aligned with atlanta-808 downbeats and syncopations.
 (op atlanta-falls () here
-  (pick "X---------x-----|--x-----x-------|X---------x---x-|....x-----x-x---"
-        "X-----x---------|....x-----------|X--x--x---------|X-----------x-x-"
-        "X-------------x-|X---------------|X-----x-----x---|--x-------x-x-x-"
-        "X---------x-----|------x---------|X-----x---x-----|----x-----x-x---"
-        "X-------x-------|----x-----x-----|X---------x-----|------x---x-x---"
-        "X-----x-----x---|--------x-------|X---------x-----|..x-----x---x---"
-        (euclid 5 32 0)
-        (euclid 7 64 0)))
+  (pick "X---------x-----|X-------x-------|X---------x---x-|X---------x-x---"
+        "X-----x---------|X---------------|X--x--x---------|X-----------x-x-"
+        "X-------------x-|X---------------|X-----x-----x---|X---------x-x-x-"
+        "X---------x-----|X-----x---------|X-----x---x-----|X---x-----x-x---"
+        "X-------x-------|X---x-----x-----|X---------x-----|X-----x---x-x---"
+        "X-----x-----x---|X-------x-------|X---------x-----|X-x-----x---x---"))
 
 (op atlanta-claps () here
   (pick "--------X-------"
@@ -42,9 +55,7 @@
         "x---..x---x---x-|--x---x---..x---"
         (euclid (pick 5 7 9) 16 (pick 1 2 3))))
 
-; Spacious, singable trap hook: 5 a-rhythms x 4 b-rhythms x 4 c-rhythms = 80 shapes.
-; Bars 1 & 3 state the phrase on beats 1..2.5 and leave beats 3..4 open; bars 2 & 4
-; leave beat 1..2 open and answer, giving ~40% open air for 808 movement and `other`.
+; Spacious, singable trap hook (~40% open air, 8 bars exact, single peak).
 (op atlanta-hook () here
   (let a (pick '(notes (5 1/2) (4 1/2) (3 1) (2 1/2) (- 3/2) (- 1) (1 1) (2 1) (- 1))
                '(notes (3 1/2) (4 1/2) (5 1) (4 1/2) (- 3/2) (- 1) (3 1) (2 1) (- 1))
@@ -63,9 +74,7 @@
                '(notes (- 1) (5 1/2) (6 1/2) (7 1/2) (9 3/2 hard) (- 1) (6 1) (,end 1) (- 1))))
   '(tune ,@a ,@b ,@a ,@c))
 
-; Chord-following moving 808: grounds `^1` on downbeats with the kick, then moves
-; (`^5`, `^8`, `^3` + upward slides) right inside the hook's rest windows!
-; All pitches stay >= `^1` in octave 1 (MIDI >= 26 in keys d..a).
+; Kick-locked downbeats + active moving slides (^5, ^8) inside hook's rest windows.
 (op atlanta-808 () here
   (let slide (pick 12 7 12 5))
   (let m1 (pick '(notes (^1 3/2 hard) (- 1) (^5 1/2) (^8 1/2 (bend ,slide)) (^1 1/2))
@@ -74,14 +83,14 @@
                 '(notes (^1 1 hard) (- 1) (^5 1/2) (^1 1/2) (^8 1 (bend ,slide)))))
   (let m2 (pick '(notes (^1 3/4 hard) (^5 3/4) (^3 1/2) (- 2))
                 '(notes (^1 1 hard) (^8 1/2 (bend ,slide)) (^5 1/2) (- 1) (^1 1))
-                '(notes (- 1/2) (^1 1 hard) (^5 1/2) (- 1) (^3 1/2) (^1 1/2))
+                '(notes (^1 3/2 hard) (^5 1/2) (- 1) (^3 1/2) (^1 1/2))
                 '(notes (^1 3/2 hard) (^5 1/2) (- 1) (^8 1/2 (bend ,slide)) (^5 1/2))))
   (let m3 (pick '(notes (^1 3/2 hard) (- 1) (^1 1/2) (^5 1/2) (^3 1/2))
                 '(notes (^1 2 hard) (- 1/2) (^5 1/2) (^8 1/2 (bend ,slide)) (^5 1/2))
                 '(notes (^1 3/2 hard) (- 1/2) (^3 1/2) (^5 1/2) (^1 1))))
   (let m4 (pick '(notes (^1 1 hard) (^5 1/2) (- 1) (^5 1/2) (^8 1 (bend ,slide)))
                 '(notes (^1 3/4 hard) (^3 3/4) (- 1) (^5 1/2) (^8 1/2 (bend ,slide)) (^1 1/2))
-                '(notes (- 1/2) (^1 1 hard) (^5 1/2) (^8 1/2 (bend ,slide)) (- 1/2) (^5 1/2) (^1 1/2))))
+                '(notes (^1 3/2 hard) (^5 1/2) (^8 1/2 (bend ,slide)) (- 1/2) (^5 1/2) (^1 1/2))))
   '(low (low (low (tune ,@m1 ,@m2 ,@m3 ,@m4)))))
 
 (op themes (bpm) here
@@ -96,10 +105,9 @@
     (phrase other-hook ,(atlanta-hook))
     (phrase line ,(atlanta-808))
     (phrase other-line ,(atlanta-808))
-    (phrase bass-move (on 3 4 (bend ,slide) (pulse ,falls (bottom (low (low (low way)))))))
-    (phrase other-bass-move (on 3 4 (bend ,slide) (pulse ,falls (bottom (low (low (low other-way)))))))
+    (phrase bass-alt (on 3 4 (bend ,slide) (pulse ,falls (bottom (low (low (low way)))))))
+    (phrase other-bass-alt (on 3 4 (bend ,slide) (pulse ,falls (bottom (low (low (low other-way)))))))
     (phrase feet (loop (grid (kick ,falls))))
-    (phrase groove ,(groove-of 'half))
     (phrase atlanta-claps (loop (grid (clap ,(atlanta-claps)) (snare "--------o-------"))))))
 
 (op a-band (bpm) here
@@ -110,7 +118,6 @@
     (hats ,(pick 'tr808 'tr909 'tight-kit) (level ,(between 9 11))
       (afterimage ,(/ (between 38 94) 100)) ,(some-skins)
       (pan ,(pick 0.15 -0.15 0.25)) (room ,(between -26 -20)))
-    ,(a-drummer tape bpm (between -8 -6))
     (lead ,(hire 'epiano 'clean-keys 'music-box 'vibes 'glockenspiel) (level ,(between 2 4))
       (pan ,(pick 0 0.12 -0.12)) (room ,(between -16 -6)) (echo ,(between -24 -12)))
     (other ,(hire 'clean 'picked-lead 'glockenspiel 'harpsichord 'flute) (level ,(between -1 2))
@@ -123,7 +130,8 @@
   (if climb
     (pick '(lines (out 2 keys))
           '(lines (out 3 keys))
-          '(lines (out 2 lead))
+          '(lines (out 2 keys))
+          '(lines (out 2 keys))
           '(lines (breath 2)))
     '(lines)))
 
@@ -132,6 +140,7 @@
     (pick '(lines (out 2 clap hats))
           '(lines (out 2 hats other))
           '(lines (out 3 clap hats))
+          '(lines (out 2 clap))
           '(lines (breath 2)))
     '(lines)))
 
@@ -140,79 +149,78 @@
   (let ease (pick 0.8 0.95 1.1 1.25))
   (let hpat (atlanta-hats))
   (let apat (atlanta-ans-pat))
-  (let hline
-    (pick '(pocket ,gain ,ease feet (loop (grid (hats ,hpat))))
-          '(pocket ,gain ,ease feet (loop (grid (hats ,hpat) (open ,(euclid 3 32 5)))))))
-  (let ans-line
+  (let hline '(pocket ,gain ,ease feet (loop (grid (hats ,hpat)))))
+  (let hopen '(pocket ,gain ,ease feet (loop (grid (hats ,hpat) (open ,(euclid 3 32 5))))))
+  (let ans-lead
     (pick '(pocket 1.25 0.85 (their lead) (loop (pulse ,apat (high way))))
           '(pocket 1.2 0.9 (their lead) (loop (high (arp 1/2 way))))))
-  (let bass-line (pick '(loop line) '(loop line) '(loop bass-move)))
+  (let ans-bass '(pocket 1.2 0.9 (their low808) (loop (pulse ,apat (high way)))))
   (if (is kind 'open)
     (if (is how 'alone)
-      (pick '(lines (lead (far (loop hook))))
-            '(lines (keys (loop (arp 1 way))))
-            '(lines (held (build 4 (loop (low way))))))
+      (pick '(lines (keys (loop (arp 1 way))))
+            '(lines (held (build 4 (loop (low way)))))
+            '(lines (lead (far (loop hook)))))
     (if (is how 'cold)
       '(lines
          (low808 (loop line))
          (kick feet)
          (clap atlanta-claps)
-         (hats ,hline)
-         (lead (loop hook)))
+         (hats ,hline))
       '(lines
          ,@(atlanta-open-edge climb)
-         (lead (far (loop hook)))
          (keys (loop (arp 1 way)))
-         ,@(if (= (pick 0 1) 1) '((held (build 4 (loop (low way))))) '()))))
+         (held (build 4 (loop (low way))))
+         ,@(if (= (pick 0 1) 1) '((other (loop (high (arp 1 way))))) '()))))
   (if (is kind 'build)
     '(lines
-       ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 clap hats)) '(lines (out 2 hats)) '(lines (breath 2))) '(lines))
+       ,@(if climb (pick '(lines (out 2 clap hats)) '(lines (out 3 clap hats)) '(lines (out 2 hats)) '(lines (out 2 clap)) '(lines (breath 2))) '(lines))
        (clap atlanta-claps)
        (hats ,hline)
-       (lead (far (loop hook))))
-  (if (is kind 'full-lean)
+       (keys (loop (arp 1/2 way))))
+  (if (is kind 'drop-1)
+    ; Job 1: 808 & rolling hats out front — hook GONE! other answers (their low808).
     '(lines
-       (low808 ,bass-line)
+       (low808 (loop line))
        (kick feet)
        (clap atlanta-claps)
        (hats ,hline)
-       (lead (loop hook)))
-  (if (is kind 'full)
+       (other ,ans-bass))
+  (if (is kind 'drop-2)
+    ; Job 2: hook takes foreground — other ducks (their lead), low808 locks to kick (bass-alt), open hats.
     '(lines
-       (low808 ,bass-line)
+       (low808 (loop bass-alt))
        (kick feet)
        (clap atlanta-claps)
-       (hats ,hline)
+       (hats ,hopen)
        (lead (loop hook))
-       (other ,ans-line))
+       (other ,ans-lead))
   (if (is kind 'finale)
+    ; Job 3: payoff — moving/sliding drop-1 808 returns AGAINST full hook + other + keys + held!
     '(lines
-       (low808 ,bass-line)
+       (low808 (loop line))
        (kick feet)
        (clap atlanta-claps)
-       (hats ,hline)
+       (hats ,hopen)
        (lead (loop hook))
-       (other ,ans-line)
-       ,@(if (= (pick 0 1 1) 1) '((keys (loop (arp 1/2 way)))) '())
-       ,@(if (= (pick 0 1 1) 1) '((held (moving 0.5 (loop (low way))))) '())
-       ,@(if (= (pick 0 1) 1) '((tape (loop (seq (rest 12) (mangle 0.7 groove))))) '()))
+       (other ,ans-lead)
+       (keys (loop (arp 1/2 way)))
+       ,@(if (= (pick 0 1 1) 1) '((held (moving 0.5 (loop (low way))))) '()))
   (if (is kind 'bridge)
     '(lines
        ,@(atlanta-bridge-edge climb)
        (clap atlanta-claps)
        (hats ,hline)
        (lead (loop (far hook)))
-       (other ,ans-line)
+       (other ,ans-lead)
        ,@(if (= (pick 0 1) 1) '((held (loop (low way)))) '()))
   (if (is kind 'relief)
     '(lines
        ,@(atlanta-open-edge climb)
-       (lead (far (half-time hook)))
        (keys (loop (arp 1/2 way)))
-       ,@(if (= (pick 0 1) 1) '((held (moving 0.6 (loop (low way))))) '()))
+       (held (moving 0.6 (loop (low way)))))
     (if (is how 'alone)
-      (pick '(lines (lead (leave 4 (far (loop hook)))))
-            '(lines (keys (leave 4 (loop (arp 1 way))))))
+      (pick '(lines (keys (leave 4 (loop (arp 1 way)))))
+            '(lines (lead (leave 4 (far (loop hook))))))
     (if (is how 'cut)
       '(lines
          (low808 (loop line))
@@ -221,52 +229,46 @@
          (hats ,hline)
          (lead (loop hook)))
       '(lines
-         (lead (leave 4 (far (loop hook))))
-         (keys (loop (arp 1 way)))
-         (held (leave 4 (loop (low way)))))))))))))))
+         (keys (leave 4 (loop (arp 1 way))))
+         (held (leave 4 (loop (low way))))
+         (lead (leave 4 (far (loop hook)))))))))))))))
 
 (op form () here
   (let o-how (pick 'alone 'alone 'fade 'fade 'fade 'cold))
   (let c-how (pick 'alone 'alone 'fade 'fade 'fade 'cut))
   (let b-how (pick 'back 'back 'back 'gone))
   (let o-s (pick 14 16 18 20))
-  (let v1 (pick 22 26 30))
-  (let v2 (pick 22 26 30))
+  (let d1 (pick 20 24 28))
+  (let d2 (pick 20 24 28))
+  (let d3 (pick 22 26 30))
   (let br (pick 14 18 22))
   (let c-s (pick 14 16 18))
   (pick
     '(scenes
        (scene open ,o-how ,o-s)
        (scene build plain 7)
-       (scene full-lean plain ,v1)
-       (scene full plain 20)
+       (scene drop-1 plain ,d1)
+       (scene drop-2 plain ,d2)
        (scene bridge ,b-how ,br)
        (scene build plain 7)
-       (scene finale plain ,v2)
+       (scene finale plain ,d3)
        (scene close ,c-how ,c-s))
     '(scenes
        (scene open ,o-how ,o-s)
-       (scene full plain ,v1)
+       (scene drop-1 plain ,d1)
        (scene relief plain 14)
        (scene build plain 7)
-       (scene full-lean plain 22)
+       (scene drop-2 plain ,d2)
        (scene bridge ,b-how ,br)
-       (scene finale plain ,v2)
+       (scene finale plain ,d3)
        (scene close ,c-how ,c-s))
     '(scenes
        (scene open ,o-how ,o-s)
        (scene build plain 7)
-       (scene full plain ,v1)
+       (scene drop-1 plain ,d1)
        (scene bridge ,b-how ,br)
-       (scene full-lean plain 22)
+       (scene drop-2 plain ,d2)
        (scene relief plain 14)
        (scene build plain 7)
-       (scene finale plain ,v2)
-       (scene close ,c-how ,c-s))
-    '(scenes
-       (scene open ,o-how ,o-s)
-       (scene build plain 7)
-       (scene full plain ,v1)
-       (scene bridge ,b-how ,br)
-       (scene finale plain ,v2)
+       (scene finale plain ,d3)
        (scene close ,c-how ,c-s))))
