@@ -116,7 +116,6 @@ fn stand(kind: Kind, lot: &Lot, built: Built) -> Stand {
     );
     let piece = |indices: std::ops::Range<u32>| Piece {
         indices,
-        base: 0,
         centre: (lo + hi) * 0.5,
         radius: (hi - lo).length(),
     };

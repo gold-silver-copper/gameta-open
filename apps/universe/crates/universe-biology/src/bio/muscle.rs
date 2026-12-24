@@ -74,7 +74,7 @@ impl Muscle {
         self.rate * KICK * self.decay / 1000.
     }
     pub fn mean(&self) -> Option<f64> {
-        (self.span > 400.).then(|| self.sum / self.span)
+        (self.span > 400.).then_some(self.sum / self.span)
     }
     pub fn fresh(&mut self) {
         (self.sum, self.span, self.counted) = (0., 0., 0);

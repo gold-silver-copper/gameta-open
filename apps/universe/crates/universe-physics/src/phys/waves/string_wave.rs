@@ -206,7 +206,7 @@ fn vertex([x0, y0]: [f64; 2], [x1, y1]: [f64; 2], [x2, y2]: [f64; 2]) -> Option<
 fn measured(run: &Run) -> Option<f64> {
     let (a, b) = (passed(run, 0)?, passed(run, 1)?);
     let gap = (piece(WATCH[1]) - piece(WATCH[0])) as f64 * LONG / PIECES as f64;
-    (b > a).then(|| gap / (b - a))
+    (b > a).then_some(gap / (b - a))
 }
 
 /// The near watched piece's heights over time (s, mm), joined straight between samples.

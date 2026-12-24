@@ -272,7 +272,7 @@ impl Said {
         let span = xs.last()?.0 - xs.first()?.0;
         let n = xs.len() as f64;
         let sum = xs.iter().fold((0., 0.), |a, x| (a.0 + x.1, a.1 + x.2));
-        (xs.len() >= 2).then(|| (sum.0 / n, sum.1 / n, span))
+        (xs.len() >= 2).then_some((sum.0 / n, sum.1 / n, span))
     }
     /// The change for `world` as it stands, if computed.
     pub fn change(&self, world: &World, focus: usize) -> Option<&Change> {

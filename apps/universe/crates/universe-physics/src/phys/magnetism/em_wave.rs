@@ -161,7 +161,7 @@ fn crossings(e: &[Q<VoltPerMetre>]) -> Vec<f64> {
     (MEASURED.0..MEASURED.1)
         .filter_map(|k| {
             let (a, b) = (e.get(k)?.value(), e.get(k + 1)?.value());
-            (a < 0. && b >= 0.).then(|| k as f64 + a / (a - b))
+            (a < 0. && b >= 0.).then_some(k as f64 + a / (a - b))
         })
         .collect()
 }

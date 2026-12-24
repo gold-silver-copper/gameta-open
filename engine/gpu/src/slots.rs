@@ -1,7 +1,8 @@
 //! Many meshes of one shape in one vertex buffer: ground chunks, every one
 //! the same grid with the same index list. Each mesh has a slot of its own
 //! in the buffer, and each pass draws all of its meshes in one indirect
-//! call, where a draw call a mesh was hundreds a pass.
+//! call, where a draw call a mesh was hundreds a pass (WebGL2, with no
+//! indirect draws, still makes those).
 //!
 //! A mesh is queued, ranked as [`crate::Uploads`] ranks things (a lower
 //! rank goes sooner), and sent a budget of bytes a frame; it is drawn only
@@ -100,7 +101,8 @@ pub struct Slots<T: Slotted> {
     /// The frame's draws: each mesh's first vertex, pass after pass.
     bases: Vec<i32>,
     passes: Vec<Pass>,
-    indirect: crate::Dynamic,
+    /// The draws as indirect ones; none on GL, as WebGL2 has none.
+    indirect: Option<crate::Dynamic>,
     /// Whether an indirect draw may start at an instance other than 0.
     first_instance: bool,
 }
@@ -148,7 +150,8 @@ impl<T: Slotted> Slots<T> {
             index_count: indices.len() as u32,
             bases: Vec::new(),
             passes: Vec::new(),
-            indirect: crate::Dynamic::new(label, wgpu::BufferUsages::INDIRECT),
+            indirect: (device.adapter_info().backend != wgpu::Backend::Gl)
+                .then(|| crate::Dynamic::new(label, wgpu::BufferUsages::INDIRECT)),
             first_instance: device
                 .features()
                 .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE),
@@ -372,6 +375,9 @@ impl<T: Slotted> Slots<T> {
 
     /// Sends the frame's draws (once a frame, after laying out its passes).
     pub fn finish_draws(&mut self, gpu: &crate::Gpu) {
+        let Some(indirect) = &mut self.indirect else {
+            return;
+        };
         let mut args = Vec::with_capacity(self.bases.len() * DRAW as usize);
         for pass in &self.passes {
             let bases = self.bases.iter().skip(pass.first).take(pass.count as usize);
@@ -386,7 +392,7 @@ impl<T: Slotted> Slots<T> {
                 args.extend_from_slice(draw.as_bytes());
             }
         }
-        self.indirect.write(gpu, &args);
+        indirect.write(gpu, &args);
     }
 
     /// The one index list every slot is drawn with (a `Uint32` buffer), for
@@ -402,24 +408,30 @@ impl<T: Slotted> Slots<T> {
 
     /// Draws pass `pass` into `render` (the game's pipeline and other
     /// bindings set; the slots take vertex buffer 0 and the index buffer):
-    /// one indirect call, or, for a numbered pass on a device without
-    /// indirect first instances, one draw a mesh.
+    /// one indirect call, or one draw a mesh on GL, and for a numbered pass
+    /// on a device without indirect first instances.
     pub fn draw(&self, render: &mut wgpu::RenderPass, pass: usize) {
-        let (Some(p), Some(indirect)) = (self.passes.get(pass), self.indirect.buffer()) else {
+        let Some(p) = self.passes.get(pass) else {
             return;
         };
         if p.count == 0 {
             return;
         }
-        render.set_vertex_buffer(0, self.buffer.slice(..));
         render.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-        if !p.numbered || self.first_instance {
+        let indirect = self.indirect.as_ref().and_then(crate::Dynamic::buffer);
+        if let Some(indirect) = indirect.filter(|_| !p.numbered || self.first_instance) {
+            render.set_vertex_buffer(0, self.buffer.slice(..));
             render.multi_draw_indexed_indirect(indirect, p.first as u64 * DRAW, p.count);
             return;
         }
+        // Each slot bound at its own offset: WebGL2 has no base vertex.
+        let stride = std::mem::size_of::<T::Vertex>() as u64;
         let bases = self.bases.iter().skip(p.first).take(p.count as usize);
         for (n, &base) in (0u32..).zip(bases) {
-            render.draw_indexed(0..self.index_count, base, n..n + 1);
+            let n = if p.numbered { n } else { 0 };
+            let at = u64::from(base.unsigned_abs()) * stride;
+            render.set_vertex_buffer(0, self.buffer.slice(at..at + self.slot_bytes));
+            render.draw_indexed(0..self.index_count, 0, n..n + 1);
         }
     }
 }

@@ -612,7 +612,7 @@ impl Renderer {
                     bound = n;
                 }
                 triangles += p.indices.len() as u32 / 3;
-                pass.draw_indexed(p.indices.clone(), p.base, 0..1);
+                pass.draw_indexed(p.indices.clone(), 0, 0..1);
             }
             triangles
         };

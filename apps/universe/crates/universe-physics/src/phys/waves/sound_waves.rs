@@ -185,7 +185,7 @@ fn heard(run: &Run, k: usize) -> Option<f64> {
 fn measured(run: &Run) -> Option<f64> {
     let (a, b) = (heard(run, 0)?, heard(run, 1)?);
     let gap = (slice(HEAR[1]) - slice(HEAR[0])) as f64 * LONG / SLICES as f64;
-    (b > a).then(|| gap / (b - a))
+    (b > a).then_some(gap / (b - a))
 }
 
 fn rows(run: &Run) -> Vec<Observable> {

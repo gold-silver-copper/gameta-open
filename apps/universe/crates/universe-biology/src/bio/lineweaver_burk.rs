@@ -52,7 +52,7 @@ pub fn fit(points: &[[f64; 3]]) -> Option<Line> {
         sxy += w * x * y;
     }
     let d = s0 * sxx - sx * sx;
-    (points.len() >= 3 && d > 0.).then(|| Line {
+    (points.len() >= 3 && d > 0.).then_some(Line {
         a: (sxx * sy - sx * sxy) / d,
         b: (s0 * sxy - sx * sy) / d,
         var_a: sxx / d,

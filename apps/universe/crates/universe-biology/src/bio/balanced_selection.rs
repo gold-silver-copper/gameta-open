@@ -54,7 +54,7 @@ impl Balanced {
     /// since the last start (a run ends where A is lost or takes over, or after 400).
     pub fn settled(&self) -> Option<f64> {
         let (sum, n) = self.late;
-        (n >= 10.).then(|| sum / n)
+        (n >= 10.).then_some(sum / n)
     }
     pub fn afresh(&mut self) {
         self.population.poke();

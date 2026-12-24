@@ -134,10 +134,10 @@ impl Key {
     }
 }
 
-/// A run of triangles drawn together, and the ball round them.
+/// A run of triangles drawn together, and the ball round them. (Its indices
+/// count from the part's first vertex: WebGL2 draws with no base vertex.)
 pub struct Piece {
     pub indices: std::ops::Range<u32>,
-    pub base: i32,
     pub centre: Vec3,
     pub radius: f32,
 }
@@ -235,12 +235,11 @@ fn pieces(meshes: &[&Mesh], cut: fn(Vec3) -> [i32; 3], drawn: &mut Drawn) -> Vec
             drawn.lo = drawn.lo.min(lo);
             drawn.hi = drawn.hi.max(hi);
             let first = drawn.indices.len() as u32;
-            let base = drawn.vertices.len() as i32;
-            drawn.indices.extend(&mesh.indices);
+            let base = drawn.vertices.len() as u32;
+            drawn.indices.extend(mesh.indices.iter().map(|i| i + base));
             drawn.vertices.extend(&mesh.vertices);
             Piece {
                 indices: first..drawn.indices.len() as u32,
-                base,
                 centre: (lo + hi) * 0.5,
                 radius: (hi - lo).length() * 0.5,
             }
@@ -2769,7 +2768,7 @@ pub(crate) mod tests {
                 for tri in d.indices.get(range).unwrap_or(&[]).as_chunks::<3>().0 {
                     let corner = |i: u32| {
                         d.vertices
-                            .get((p.base + i as i32) as usize)
+                            .get(i as usize)
                             .map_or(Vec3::ZERO, |v| Vec3::from(v.pos))
                     };
                     let mid = tri.iter().map(|&i| corner(i)).sum::<Vec3>() / 3.0;
