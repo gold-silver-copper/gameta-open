@@ -94,7 +94,54 @@ fn wire_editor(
     )
     .map_err(|f| f.to_string())?[0]
         .clone();
-    let cut_break = read("page", "(cut-up cutting (by-round groove stomp))")
+    let mut deck1_tape = (140i64, 0.3f64);
+    let mut deck2_tape = (125i64, 0.5f64);
+    for n in &nodes {
+        if n.head() == Some("song") {
+            for item in n.list().unwrap_or(&[]) {
+                if item.head() == Some("players") {
+                    for pl in item.list().unwrap_or(&[]) {
+                        let who = pl.head().unwrap_or("");
+                        if who == "break" || who == "other" {
+                            for opt in pl.list().unwrap_or(&[]) {
+                                if opt.head() == Some("tape") {
+                                    let parts = opt.list().unwrap_or(&[]);
+                                    if let (Some(b), Some(w)) = (parts.get(1), parts.get(2)) {
+                                        let bs = b.to_string().parse::<i64>().unwrap_or(140);
+                                        let ws = w.to_string().parse::<f64>().unwrap_or(0.3);
+                                        if who == "break" {
+                                            deck1_tape = (bs, ws);
+                                        } else {
+                                            deck2_tape = (bs, ws);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let deck1 = read(
+        "page",
+        &format!(
+            "(phrase deck1 (reel {} {:.2} groove))",
+            deck1_tape.0, deck1_tape.1
+        ),
+    )
+    .map_err(|f| f.to_string())?[0]
+        .clone();
+    let deck2 = read(
+        "page",
+        &format!(
+            "(phrase deck2 (reel {} {:.2} stomp))",
+            deck2_tape.0, deck2_tape.1
+        ),
+    )
+    .map_err(|f| f.to_string())?[0]
+        .clone();
+    let cut_break = read("page", "(cut-up cutting (by-round deck1 deck2))")
         .map_err(|f| f.to_string())?[0]
         .clone();
     let kick_player =
@@ -105,6 +152,8 @@ fn wire_editor(
             out.push(n);
             continue;
         }
+        out.push(deck1.clone());
+        out.push(deck2.clone());
         let items = n.list().unwrap_or(&[]);
         let mut new_song = Vec::with_capacity(items.len());
         for item in items {
@@ -621,21 +670,23 @@ fn run_calibration() -> Result<(), String> {
     let good_rep = r#"
 (use "editor")
 (phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
+(phrase deck (reel 140 0.3 groove))
 (song cal-good-rep (bpm 170) (key d minor) (seed 1)
   (players (break tight-kit (tape 170 0.2)))
   (section 4 full 0.8
-    (break (seq (take 1 (loop groove))
-                (on 3/4 1 backwards (take 1 (loop groove)))
-                (on 1/2 1 (transpose 5) (take 1 (loop groove)))
-                (on 3/4 1 brake (take 1 (loop groove)))))))
+    (break (seq (take 1 (loop deck))
+                (on 3/4 1 backwards (take 1 (loop deck)))
+                (on 1/2 1 (transpose 5) (take 1 (loop deck)))
+                (on 3/4 1 brake (take 1 (loop deck)))))))
 "#;
     let bad_rep = r#"
 (use "editor")
 (phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
+(phrase deck (reel 140 0.3 groove))
 (song cal-bad-rep (bpm 170) (key d minor) (seed 1)
   (players (break tight-kit (tape 170 0.2)))
   (section 4 full 0.8
-    (break (loop (on 3/4 1 (roll 4 1 0) (take 1 (loop groove)))))))
+    (break (loop (on 3/4 1 (roll 4 1 0) (take 1 (loop deck)))))))
 "#;
     let (sg, _, _, _) = eval_and_score(good_rep)?;
     let (sb, _, _, _) = eval_and_score(bad_rep)?;
@@ -658,10 +709,11 @@ fn run_calibration() -> Result<(), String> {
     let bad_db = r#"
 (use "editor")
 (phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
+(phrase deck (reel 140 0.3 groove))
 (song cal-bad-db (bpm 170) (key d minor) (seed 1) (meter 7/8)
   (players (break tight-kit (tape 170 0.2)))
   (section 4 full 0.8
-    (break (cut-up '(ways cut cut) (loop groove)))))
+    (break (cut-up '(ways cut cut) (loop deck)))))
 "#;
     let (s_db, _, _, _) = eval_and_score(bad_db)?;
     let e_db = part_music(&s_db, "break").events;
@@ -688,18 +740,20 @@ fn run_calibration() -> Result<(), String> {
     // C3: Flutter & pitch-rate buzz — 1-beat 16th fill at 160 BPM vs 16-stroke buzz at 190 BPM + 2-beat 16-cell gate.
     let good_fl = r#"
 (phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
+(phrase deck (reel 140 0.3 groove))
 (song cal-good-fl (bpm 160) (key d minor) (seed 1)
   (players (break tight-kit (tape 160 0.2)))
   (section 2 full 0.8
-    (break (on 3/4 1 (roll 4 1 0) (take 2 (loop groove))))))
+    (break (on 3/4 1 (roll 4 1 0) (take 2 (loop deck))))))
 "#;
     let bad_fl = r#"
 (phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
+(phrase deck (reel 140 0.3 groove))
 (song cal-bad-fl (bpm 190) (key d minor) (seed 1)
   (players (break tight-kit (tape 190 0.2)))
   (section 2 full 0.8
-    (break (seq (on 3/4 1 (roll 16 1 0) (take 1 (loop groove)))
-                (on 1/2 1 (gate 16 1/2) (take 1 (loop groove)))))))
+    (break (seq (on 3/4 1 (roll 16 1 0) (take 1 (loop deck)))
+                (on 1/2 1 (gate 16 1/2) (take 1 (loop deck)))))))
 "#;
     let (sfg, scfg, _, _) = eval_and_score(good_fl)?;
     let (sfb, scfb, _, _) = eval_and_score(bad_fl)?;
@@ -722,10 +776,11 @@ fn run_calibration() -> Result<(), String> {
     let with_brake = r#"
 (use "editor")
 (phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
+(phrase deck (reel 140 0.3 groove))
 (song cal-ans-hit (bpm 170) (key d minor) (seed 1)
   (players (break tight-kit (tape 170 0.2)) (held pad (level 0)))
   (section 2 full 0.8
-    (break (seq (take 1 (loop groove)) (on 1/2 1 brake (take 1 (loop groove)))))
+    (break (seq (take 1 (loop deck)) (on 1/2 1 brake (take 1 (loop deck)))))
     (held (band-under break (loop (hold 1))))))
 "#;
     let with_brake_plain =
@@ -733,10 +788,11 @@ fn run_calibration() -> Result<(), String> {
     let no_brake = r#"
 (use "editor")
 (phrase groove (grid (kick "X---x---X-------") (snare "----X-------X---")))
+(phrase deck (reel 140 0.3 groove))
 (song cal-ans-noop (bpm 170) (key d minor) (seed 1)
   (players (break tight-kit (tape 170 0.2)) (held pad (level 0)))
   (section 2 full 0.8
-    (break (seq (take 1 (loop groove)) (on 3/4 1 backwards (take 1 (loop groove)))))
+    (break (seq (take 1 (loop deck)) (on 3/4 1 backwards (take 1 (loop deck)))))
     (held (band-under break (loop (hold 1))))))
 "#;
     let no_brake_plain = no_brake.replace("(band-under break (loop (hold 1)))", "(loop (hold 1))");
