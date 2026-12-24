@@ -63,7 +63,7 @@
     (if (is how 'alone) '(lines (bows (leave 4 (loop (low dark-figure)))))
                         '(lines ,bows ,toll (bass (loop deep)) (lead (far theme))))
   (if (is kind 'switch)
-    '(lines ,bows (bass (pulse (struck kick (their drums)) (loop deep))) (upper (loop (high dark-figure))))
+    '(lines ,bows (bass (pulse (struck kick (their drums)) (loop deep))))
   (if (is kind 'assault)
     '(lines ,bows ,toll (bass (where (edits roll (their drums)) (transpose 7) (loop deep))))
   (if (is kind 'ride)

@@ -37,7 +37,7 @@
     (drums ,(pick 'tr808 'tr909 'kit) (level 6) ,(some-skins) (room ,(between -18 -10)))
     (bass ,(pick 'long-808 '808-bass 'long-808) (level ,(between 4 6)))
     (lead ,(hire 'dark-choir 'oboe 'erhu 'choir 'bansuri) (level 3) (room ,(between -4 2)) (echo ,(between -16 -8)))
-    (answer ,(hire 'cello 'bandoneon 'clarinet 'viola) (level ,(between 2 4)) (pan ,(pick -0.35 0.35)) (room -6))
+    (answer ,(hire 'cello 'accordion 'clarinet 'viola) (level ,(between 2 4)) (pan ,(pick -0.35 0.35)) (room -6))
     (held ,(hire 'dark-pads 'darkpad 'pad) (level ,(between -5 -1)) (room -4))
     (bells ,(hire 'music-box 'glockenspiel 'bell) (level ,(between -6 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
     (deck tape-deck (level ,(between 1 3)) (room ,(between -6 0)))))

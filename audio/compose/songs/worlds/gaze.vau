@@ -77,9 +77,11 @@
                         '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (leave 4 theme))))
   (if (is kind 'assault)
     '(lines (wall ,wall) (sky ,sky) (bass (loop (pulse "x-x-x-x-x-x-x-x-" deep))))
+  (if (is kind 'switch)
+    '(lines (wall ,wall) (sky ,sky) (bass (loop deep)))
   (if (is kind 'build)
     '(lines (wall ,wall) (held (loop way)) (bass (loop deep)) (lead (far (loop theme))))
-    '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop theme))))))))))
+    '(lines (wall ,wall) (sky ,sky) (bass (loop deep)) (held (loop way)) (lead (loop theme)))))))))))
 (op cut (kind) here
   (if (is kind 'build) '(again 1/8)
   (if (is kind 'assault) (pick 'backwards '(stutter 2) '(again 1/4))
