@@ -14,13 +14,13 @@ use super::{
     PipePedal, Riser, Supersaws, Tonewheels, WaveSynth, gabber, modelled, riser,
 };
 use super::{
-    Band, Bars, Brass, Cello, Chip, Choirs, Drum, Guitar, Kit, Lutes, Machine, Pad, Pick, Pipes, Strings,
-    Stroke, Swell, Wobble, Woodwind, Wub, band, blown, bowed, cello, chip, guitar, kit, machine, pad,
-    played, struck, sung, synth, wobble,
+    Band, Bars, Brass, Cello, Chip, Choirs, Drum, Guitar, Kit, Lutes, Machine, Pad, Pick, Pipes,
+    Strings, Stroke, Swell, Wobble, Woodwind, Wub, band, blown, bowed, cello, chip, guitar, kit,
+    machine, pad, played, struck, sung, synth, wobble,
 };
+use crate::fx::desk::{Desk, Track};
 use crate::instruments::Kind as Role;
 use crate::instruments::Played;
-use crate::fx::desk::{Desk, Track};
 use crate::song::{Beat, Kind, Note, Pair, PortSpec, SongBuilder};
 
 /// One row of the catalogue, erased.

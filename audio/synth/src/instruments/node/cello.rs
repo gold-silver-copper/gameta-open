@@ -36,11 +36,13 @@
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL, Tilt};
 use super::{Listed, Outs, gain};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::cello::{Ask, Bow, Cello as DspCello, Cellist as DspCellist, Hand, Lies, STOPS, STRINGS, Size, Stop};
-use dsp::{Resampler, Restore};
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
+use dsp::cello::{
+    Ask, Bow, Cellist as DspCellist, Cello as DspCello, Hand, Lies, STOPS, STRINGS, Size, Stop,
+};
+use dsp::{Resampler, Restore};
 use std::sync::Arc;
 
 /// Internal oversampling factor for sharp Helmholtz string corners.
@@ -526,63 +528,62 @@ impl CelloNode {
         let how = &size.player;
 
         // Compute target bow & finger state from current active note.
-        let (target_speed, target_force, target_place, target_angle) =
-            if let Some(mut note) = self.active {
-                note.held_secs += dt;
-                note.bite_secs = (note.bite_secs - dt).max(0.0);
-                let s = note.string;
-                let z = self.cello.z(s);
-                let open = size.midi(s);
-                // Scale velocity gently so soft notes still maintain clean Helmholtz slip.
-                let dyn_gain = 0.28 + 0.72 * note.vel.clamp(0.0, 1.2);
-                let drive = how.plain * dyn_gain * (how.even / z).sqrt();
-                let timbre_shift = 1.0 - 0.35 * self.expr_timbre;
-                let near = (how.place * dyn_gain.powf(-0.35) * timbre_shift).clamp(0.045, 0.20);
-                let v = drive * near;
-                let pitch_now = note.pitch + self.expr_pitch;
-                let sounding = if pitch_now <= open + 0.02 {
-                    1.0
-                } else {
-                    2f32.powf(-(pitch_now - open) / 12.0)
-                };
-                let base_press =
-                    how.weight * note.tone * self.expr_force * z * v * sounding / near;
-                let bite_mul = if note.bite_secs > 0.0 {
-                    let frac = (note.bite_secs / 0.06).clamp(0.0, 1.0);
-                    1.0 + frac * ((how.bite - 1.0) + 0.3 * note.accent)
-                } else {
-                    1.0
-                };
-                // Vibrato: grows smoothly once held past 45 ms.
-                self.vib_phase = (self.vib_phase + how.rock * dt).fract();
-                let vib_amt = note.vibrato * self.expr_vib;
-                let vib_cents = if vib_amt > 0.0 && note.held_secs > 0.045 {
-                    let grown = ((note.held_secs - 0.045) / 0.14).clamp(0.0, 1.0);
-                    how.wide * vib_amt * grown * (std::f32::consts::TAU * self.vib_phase).sin()
-                } else {
-                    0.0
-                };
-                let eff_pitch = pitch_now + vib_cents / 100.0;
-                if eff_pitch > open + 0.02 {
-                    let stop_len = self.cello.stop(s, dsp::hz(eff_pitch));
-                    if let Some(f) = self.fingers.get_mut(s).and_then(|sl| sl.get_mut(note.slot)) {
-                        f.target_at = stop_len;
-                        f.target_firm = 1.0;
-                    }
-                } else if let Some(f) = self.fingers.get_mut(s).and_then(|sl| sl.get_mut(note.slot))
-                {
-                    f.target_firm = 0.0;
-                }
-                self.active = Some(note);
-                (
-                    self.bow_dir * v,
-                    base_press * bite_mul,
-                    near * size.length,
-                    size.on(s as f32),
-                )
+        let (target_speed, target_force, target_place, target_angle) = if let Some(mut note) =
+            self.active
+        {
+            note.held_secs += dt;
+            note.bite_secs = (note.bite_secs - dt).max(0.0);
+            let s = note.string;
+            let z = self.cello.z(s);
+            let open = size.midi(s);
+            // Scale velocity gently so soft notes still maintain clean Helmholtz slip.
+            let dyn_gain = 0.28 + 0.72 * note.vel.clamp(0.0, 1.2);
+            let drive = how.plain * dyn_gain * (how.even / z).sqrt();
+            let timbre_shift = 1.0 - 0.35 * self.expr_timbre;
+            let near = (how.place * dyn_gain.powf(-0.35) * timbre_shift).clamp(0.045, 0.20);
+            let v = drive * near;
+            let pitch_now = note.pitch + self.expr_pitch;
+            let sounding = if pitch_now <= open + 0.02 {
+                1.0
             } else {
-                (0.0, 0.0, self.bow_place, self.bow_angle)
+                2f32.powf(-(pitch_now - open) / 12.0)
             };
+            let base_press = how.weight * note.tone * self.expr_force * z * v * sounding / near;
+            let bite_mul = if note.bite_secs > 0.0 {
+                let frac = (note.bite_secs / 0.06).clamp(0.0, 1.0);
+                1.0 + frac * ((how.bite - 1.0) + 0.3 * note.accent)
+            } else {
+                1.0
+            };
+            // Vibrato: grows smoothly once held past 45 ms.
+            self.vib_phase = (self.vib_phase + how.rock * dt).fract();
+            let vib_amt = note.vibrato * self.expr_vib;
+            let vib_cents = if vib_amt > 0.0 && note.held_secs > 0.045 {
+                let grown = ((note.held_secs - 0.045) / 0.14).clamp(0.0, 1.0);
+                how.wide * vib_amt * grown * (std::f32::consts::TAU * self.vib_phase).sin()
+            } else {
+                0.0
+            };
+            let eff_pitch = pitch_now + vib_cents / 100.0;
+            if eff_pitch > open + 0.02 {
+                let stop_len = self.cello.stop(s, dsp::hz(eff_pitch));
+                if let Some(f) = self.fingers.get_mut(s).and_then(|sl| sl.get_mut(note.slot)) {
+                    f.target_at = stop_len;
+                    f.target_firm = 1.0;
+                }
+            } else if let Some(f) = self.fingers.get_mut(s).and_then(|sl| sl.get_mut(note.slot)) {
+                f.target_firm = 0.0;
+            }
+            self.active = Some(note);
+            (
+                self.bow_dir * v,
+                base_press * bite_mul,
+                near * size.length,
+                size.on(s as f32),
+            )
+        } else {
+            (0.0, 0.0, self.bow_place, self.bow_angle)
+        };
 
         // Smooth continuous bow actuators (no step discontinuities).
         let speed_tau = if self.active.is_some() { 0.022 } else { 0.045 };
@@ -598,7 +599,8 @@ impl CelloNode {
         }
         self.bow_place += (target_place - self.bow_place) * alpha(place_tau);
         self.bow_angle += (target_angle - self.bow_angle) * alpha(angle_tau);
-        self.bow_along = (self.bow_along + self.bow_speed * dt).clamp(how.ends, how.hair - how.ends);
+        self.bow_along =
+            (self.bow_along + self.bow_speed * dt).clamp(how.ends, how.hair - how.ends);
 
         // Smooth left-hand fingers.
         let mut hand = Hand::OFF;
@@ -886,9 +888,8 @@ impl Node for CellistNode {
                 self.tilt.run(raw)
             };
             if !self.settled {
-                let quiet = l.abs() < SETTLE_LEVEL
-                    && r.abs() < SETTLE_LEVEL
-                    && self.cellist.quiet();
+                let quiet =
+                    l.abs() < SETTLE_LEVEL && r.abs() < SETTLE_LEVEL && self.cellist.quiet();
                 self.silent = if quiet {
                     self.silent.saturating_add(1)
                 } else {

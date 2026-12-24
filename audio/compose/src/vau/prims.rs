@@ -5,6 +5,7 @@ use super::chance;
 use super::eval::{Eval, Here, Names, Op, Param, R, SETTINGS, Value, changed, later, refused};
 use super::music::{Event, Length, Music, Pull, Taken, What};
 use super::read::{Form, Node};
+use super::tape::{self, Read};
 use crate::pattern::time::Q;
 use crate::pattern::tower::Scale;
 use std::rc::Rc;
@@ -15,6 +16,7 @@ pub type Prim = fn(&mut Eval, &Node, &[Node], &Here) -> R<Value>;
 const PRIMS: &[(&str, Prim)] = &[
     // The language.
     ("op", op),
+    ("vau", nameless),
     ("phrase", phrase),
     ("let", bind),
     ("eval", eval),
@@ -122,6 +124,20 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     // Expressions, taken apart unplayed.
     ("source", source),
+    ("played", |ev, c, x, h| {
+        let [what, there] = x else {
+            return c.fault("(played expression place)");
+        };
+        let there = place(ev, there, h)?;
+        let code = match ev.eval(what, h)? {
+            Value::Code(n) => n,
+            Value::Music(m) => return Ok(standing(c, m, what)),
+            other => return what.fault(format!("{what} is {}, not music", other.kind())),
+        };
+        let m = ev.music(&code, &there)?;
+        Ok(standing(c, m, &code))
+    }),
+    ("handed", handed),
     ("head", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(..1))),
     ("tail", |ev, c, x, h| part_of(ev, c, x, h, |l| l.get(1..))),
     ("but-last", |ev, c, x, h| {
@@ -187,7 +203,8 @@ const PRIMS: &[(&str, Prim)] = &[
     }),
     ("transpose", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, by| {
-            Ok(m.pitched(|p| p + by.to_f64() as f32))
+            let m = m.pitched(|p| p + by.to_f64() as f32);
+            tape::each(&m, |r, len| r.transposed(len, by))
         })
     }),
     ("backwards", |ev, c, x, h| {
@@ -205,7 +222,22 @@ const PRIMS: &[(&str, Prim)] = &[
     ("walked", walked),
     ("arp", arp),
     ("recoil", recoil),
+    ("reel", reel),
     ("chop", chop),
+    ("brake", |ev, c, x, h| {
+        let m = ev.in_turn(x, h)?;
+        music(tape::braked(&m, &c.at).map_err(|e| refused(c, e))?)
+    }),
+    ("smear", |ev, c, x, h| {
+        let m = ev.in_turn(x, h)?;
+        music(tape::smeared(&m).map_err(|e| refused(c, e))?)
+    }),
+    ("crush", crush),
+    ("edited", |ev, c, x, h| {
+        let m = ev.in_turn(x, h)?;
+        let text = tape::edited(&m).map_err(|e| refused(c, e))?;
+        Ok(Value::Text(text.into()))
+    }),
     ("mangle", mangle),
     // The song.
     ("section", section),
@@ -240,13 +272,36 @@ fn one(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Q> {
 
 /// `(op name (played 'unplayed ...rest) here body...)`
 fn op(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
-    let [name, params, place, body @ ..] = x else {
+    let [name, rest @ ..] = x else {
         return call.fault("(op name (operands) here body...)");
     };
-    let (Some(name), Some(params), Some(place)) = (name.word(), params.list(), place.word()) else {
+    let Some(name) = name.word() else {
         return call.fault("(op name (operands) here body...)");
     };
     ev.fresh(call, name)?;
+    let Some(op) = operator(rest, here)? else {
+        return call.fault("(op name (operands) here body...)");
+    };
+    ev.define(name, op, here);
+    Ok(Value::Nothing)
+}
+
+/// `(vau ('unplayed) here body...)`: an operator with no name, to hand on.
+fn nameless(_: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    match operator(x, here)? {
+        Some(op) => Ok(op),
+        None => call.fault("(vau (operands) here body...)"),
+    }
+}
+
+/// `(operands) here body...`; none if it is not that.
+fn operator(x: &[Node], here: &Here) -> R<Option<Value>> {
+    let [params, place, body @ ..] = x else {
+        return Ok(None);
+    };
+    let (Some(params), Some(place)) = (params.list(), place.word()) else {
+        return Ok(None);
+    };
     let mut rest = false;
     let mut all = Vec::new();
     for p in params {
@@ -273,15 +328,41 @@ fn op(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             played,
         });
     }
-    let op = Op {
+    Ok(Some(Value::Op(Rc::new(Op {
         params: all,
         rest,
         here: place.into(),
         body: body.to_vec(),
         names: here.names.clone(),
+    }))))
+}
+
+/// Music played already as an expression, reading as `said`.
+fn standing(call: &Node, m: Rc<Music>, said: &Node) -> Value {
+    Value::Code(Node {
+        at: call.at.clone(),
+        form: Form::Played(m, said.to_string().into()),
+    })
+}
+
+/// `(handed how what)`: `what` given as the last operand to `how`, a call
+/// that waits for one: `(again 1/32)`, `backwards`, or a `vau`.
+fn handed(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [how, what] = x else {
+        return call.fault("(handed how what)");
     };
-    ev.define(name, Value::Op(Rc::new(op)), here);
-    Ok(Value::Nothing)
+    let (Value::Code(f), Value::Code(m)) = (ev.eval(how, here)?, ev.eval(what, here)?) else {
+        return call.fault("(handed 'how 'what)");
+    };
+    let mut all = match f.list() {
+        Some(l) if f.head().is_some_and(|h| h != "vau") => l.to_vec(),
+        _ => vec![f.clone()],
+    };
+    all.push(m);
+    Ok(Value::Code(Node {
+        at: f.at.clone(),
+        form: Form::List(all.into()),
+    }))
 }
 
 /// `(phrase name music...)`: played anew wherever its name is said.
@@ -322,7 +403,11 @@ fn bind(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     };
     ev.fresh(call, name)?;
     let v = ev.eval(v, here)?;
-    here.names.set(name.into(), v);
+    // (An operator holds the names it is kept among.)
+    match v {
+        Value::Op(_) => ev.define(name, v, here),
+        v => here.names.set(name.into(), v),
+    }
     Ok(Value::Nothing)
 }
 
@@ -1619,22 +1704,20 @@ fn leave(all: &mut Music) -> Result<(), crate::pattern::time::Refused> {
     all.events.retain(|e| !matches!(e.what, What::Out(_)));
     for (who, from, to) in outs {
         let theirs = |e: &Event| e.part.as_ref().is_some_and(|p| who.contains(p));
-        let cut = |e: &Event| matches!(e.what, What::Cut { .. });
-        all.events
-            .retain(|e| !theirs(e) || cut(e) || e.at < from || e.at >= to);
-        for e in all.events.iter_mut().filter(|e| theirs(e)) {
-            let at = e.at;
-            if let What::Cut { word, .. } = &mut e.what {
-                let mut letters = Vec::new();
-                for (i, c) in word.chars().enumerate() {
-                    let t = at.plus(Q::sixteenths(i as i64))?;
-                    letters.push(if t >= from && t < to { '-' } else { c });
-                }
-                *word = letters.into_iter().collect::<String>().as_str().into();
-            } else if at < from && at.plus(e.len)? > from {
-                e.len = from.minus(at)?;
+        let mut kept = Vec::with_capacity(all.events.len());
+        for mut e in all.events.drain(..) {
+            let end = e.at.plus(e.len)?;
+            if !theirs(&e) || end <= from || e.at >= to {
+                kept.push(e);
+            } else if matches!(e.what, What::Read(_)) {
+                kept.extend(e.within(e.at, from)?);
+                kept.extend(e.within(to, end)?);
+            } else if e.at < from {
+                e.len = from.minus(e.at)?;
+                kept.push(e);
             }
         }
+        all.events = kept;
     }
     Ok(())
 }
@@ -1812,7 +1895,16 @@ fn enters(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let bar = ev.num(bar, here)?;
     let from = bar.minus(Q::BAR).map_err(|e| refused(call, e))?;
     let mut m = ev.together(x, here)?;
-    m.events.retain(|e| e.at >= from);
+    let mut kept = Vec::with_capacity(m.events.len());
+    for e in m.events.drain(..) {
+        if e.at >= from {
+            kept.push(e);
+        } else if matches!(e.what, What::Read(_)) {
+            let end = e.at.plus(e.len).map_err(|x| refused(call, x))?;
+            kept.extend(e.within(from, end).map_err(|x| refused(call, x))?);
+        }
+    }
+    m.events = kept;
     m.told
         .retain(|t| t.at.plus(t.len).is_ok_and(|end| end > from));
     music(m)
@@ -1921,7 +2013,8 @@ fn sounding(m: &Music, t: Q) -> Vec<&Event> {
 }
 
 /// `(pulse "x--x--x-" music)`: struck again on the pattern: `x` and `X`
-/// strike, `o` softly, `-` lets ring, `.` is silent.
+/// strike, `o` softly, `-` lets ring, `.` is silent, `=` is the music's own
+/// notes as they come.
 fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [pattern, x @ ..] = x else {
         return call.fault("(pulse \"x---\" music)");
@@ -1940,6 +2033,18 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let mut out = Music::rest(m.len.0);
     out.told.clone_from(&m.told);
     for i in 0..n {
+        if step(i) == Some('=') {
+            let (from, to) = (Q::sixteenths(i), Q::sixteenths(i + 1));
+            let shut = (i + 1..n).find(|k| step(*k) == Some('.')).unwrap_or(n);
+            for e in (m.events.iter()).filter(|e| e.at >= from && e.at < to) {
+                let left = (Q::sixteenths(shut).minus(e.at)).map_err(|x| refused(call, x))?;
+                out.events.push(Event {
+                    len: e.len.min(left),
+                    ..e.clone()
+                });
+            }
+            continue;
+        }
         let force = match step(i) {
             Some('X') => 1.25,
             Some('x') => 1.0,
@@ -1948,7 +2053,9 @@ fn pulse(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
             Some(c) => return pattern.fault(format!("a pulse has no `{c}`")),
             None => continue,
         };
-        let rings = (i + 1..n).take_while(|k| step(*k) == Some('-')).count();
+        let rings = (i + 1..n)
+            .take_while(|k| matches!(step(*k), Some('-' | '=')))
+            .count();
         let at = Q::sixteenths(i);
         for e in sounding(&m, at) {
             let mut e = e.clone();
@@ -2124,8 +2231,21 @@ fn recoil(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 
 // ---- Tape --------------------------------------------------------------
 
+/// What a tape is cut from: a take of drums, or tape cut already.
+enum Source {
+    Take(Rc<Taken>),
+    Cut(Music),
+}
+
 /// The take an expression names: played once, cold, and kept.
 fn taken(ev: &mut Eval, node: &Node, here: &Here) -> R<Rc<Taken>> {
+    match source_of(ev, node, here)? {
+        Source::Take(t) => Ok(t),
+        Source::Cut(_) => node.fault("this is on tape already"),
+    }
+}
+
+fn source_of(ev: &mut Eval, node: &Node, here: &Here) -> R<Source> {
     // (Played as hard as the section asks: gently, well, or flat out. Each
     // is its own take, for a drum struck softly is not a loud one turned
     // down.)
@@ -2136,7 +2256,7 @@ fn taken(ev: &mut Eval, node: &Node, here: &Here) -> R<Rc<Taken>> {
     };
     let name: Rc<str> = format!("{node} at {force}").into();
     if let Some(t) = ev.takes.get(&name) {
-        return Ok(t.clone());
+        return Ok(Source::Take(t.clone()));
     }
     let there = changed(here, |w| {
         (w.now, w.pass, w.heat, w.bars) = (Q::ZERO, 0, force, Q::bars(4));
@@ -2162,36 +2282,146 @@ fn taken(ev: &mut Eval, node: &Node, here: &Here) -> R<Rc<Taken>> {
     if m.len.0.den() != 1 || m.len.0 <= Q::ZERO {
         return node.fault("a take is a whole number of bars");
     }
+    if !m.events.is_empty() && (m.events.iter()).all(|e| matches!(e.what, What::Read(_))) {
+        return Ok(Source::Cut(m));
+    }
     if !(m.events.iter()).all(|e| matches!(e.what, What::Hit { .. })) {
         return node.fault("a take is of drums");
     }
     let t = Rc::new(Taken {
         name: name.clone(),
         music: m,
+        reel: None,
     });
     ev.takes.insert(name, t.clone());
-    Ok(t)
+    Ok(Source::Take(t))
 }
 
-fn tape_bars(call: &Node, take: &Rc<Taken>, words: &[String], here: &Here) -> R<Value> {
-    let mut out = Music::rest(Q::bars(words.len() as i64));
-    let (from, length) = (here.world.now.floor(), take.music.len.0.floor().max(1));
+/// `(reel 140 0.35 groove)`: drums played once onto a tape of their own, at
+/// 140 bpm and so worn (0..1), and that tape running, a sixteenth at a time.
+fn reel(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [bpm, worn, what] = x else {
+        return call.fault("(reel bpm worn take)");
+    };
+    let (speed, wear) = (ev.whole(bpm, here)?, ev.num(worn, here)?.to_f64());
+    let Some(speed) = u32::try_from(speed).ok().filter(|s| (20..=400).contains(s)) else {
+        return bpm.fault("a reel is recorded at 20 to 400 bpm");
+    };
+    if !(0.0..=1.0).contains(&wear) {
+        return worn.fault("a reel is worn from 0 to 1");
+    }
+    let take = taken(ev, what, here)?;
+    let name: Rc<str> = format!("{} on a reel at {speed} worn {wear}", take.name).into();
+    let own = match ev.takes.get(&name) {
+        Some(t) => t.clone(),
+        None => Rc::new(Taken {
+            name: name.clone(),
+            reel: Some((speed, wear as f32)),
+            ..(*take).clone()
+        }),
+    };
+    ev.takes.insert(name, own.clone());
+    let mut out = Music::default();
+    let n = own.music.len.0.floor() * 16;
+    ev.making(call, n.unsigned_abs())?;
+    for cue in 0..n {
+        let one = Q::sixteenths(1);
+        let read = Read::plain(&own, cue, one, here.world.air());
+        out.then(&tape::one(read, one, &call.at))
+            .map_err(|e| refused(call, e))?;
+    }
+    music(out)
+}
+
+/// `(crush 6 4 music)`: tape to six bits, each sample held for four.
+fn crush(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
+    let [bits, hold, x @ ..] = x else {
+        return call.fault("(crush bits hold music)");
+    };
+    let (b, h) = (ev.num(bits, here)?.to_f64(), ev.num(hold, here)?.to_f64());
+    if !(1.0..=16.0).contains(&b) {
+        return bits.fault("tape is crushed to 1 to 16 bits");
+    }
+    if !(1.0..=64.0).contains(&h) {
+        return hold.fault("a sample is held for 1 to 64");
+    }
+    let m = ev.in_turn(x, here)?;
+    let m = tape::each(&m, |r, _| {
+        Ok(Read {
+            crush: Some((b as f32, h as f32)),
+            ..r.clone()
+        })
+    });
+    music(m.map_err(|e| refused(call, e))?)
+}
+
+/// Where a take's bar has its first snare (its second beat if it has none).
+fn snare(take: &Taken, bar: i64) -> Result<i64, crate::pattern::time::Refused> {
+    for e in &take.music.events {
+        let snare = matches!(
+            e.what,
+            What::Hit {
+                drum: Drum::Snare | Drum::Clap,
+                vel,
+                ..
+            } if vel > 0.5
+        );
+        let step = e.at.times(16)?.floor();
+        if snare && step.div_euclid(16) == bar {
+            return Ok(step.rem_euclid(16));
+        }
+    }
+    Ok(4)
+}
+
+/// The same of a bar of tape cut already: where a snare is read.
+fn snare_cut(m: &Music, bar: i64) -> Result<i64, crate::pattern::time::Refused> {
+    for e in &m.events {
+        let step = e.at.times(16)?;
+        let What::Read(r) = &e.what else { continue };
+        let here = step.floor().div_euclid(16) == bar && step.den() == 1;
+        let own = 16 * r.cue.div_euclid(16) + snare(&r.reel, r.cue.div_euclid(16))?;
+        if here && own == r.cue && r.onward() {
+            return Ok(step.floor().rem_euclid(16));
+        }
+    }
+    Ok(4)
+}
+
+fn tape_bars(call: &Node, source: &Source, words: &[String], here: &Here) -> R<Value> {
+    let mut out = Music::default();
+    let length = match source {
+        Source::Take(t) => t.music.len.0,
+        Source::Cut(m) => m.len.0,
+    };
+    let (from, length) = (here.world.now.floor(), length.floor().max(1));
     for (i, w) in words.iter().enumerate() {
-        out.events.push(Event {
-            at: Q::bars(i as i64),
-            len: Q::BAR,
-            part: None,
-            what: What::Cut {
-                take: take.clone(),
-                bar: (from + i as i64).rem_euclid(length) as usize,
-                word: w.as_str().into(),
-                air: here.world.air(),
-            },
-            by: call.at.clone(),
-            light: None,
-            line: None,
-            pull: Pull::Settles,
-        });
+        let bar = (from + i as i64).rem_euclid(length);
+        let spelt = match source {
+            Source::Take(t) => snare(t, bar).and_then(|snare| {
+                let window = |slice: i64, len: Q| {
+                    let read = Read::plain(t, 16 * bar + slice, len, here.world.air());
+                    Ok(tape::one(read, len, &call.at))
+                };
+                tape::spelt(w, snare, &window, &call.at)
+            }),
+            Source::Cut(m) => snare_cut(m, bar).and_then(|snare| {
+                let window = |slice: i64, len: Q| {
+                    let a = Q::bars(bar).plus(Q::sixteenths(slice))?;
+                    let b = a.plus(len)?;
+                    // (Round again, past its end.)
+                    let mut all = m.slice(a, b.min(m.len.0))?;
+                    if b > m.len.0 {
+                        all.then(&m.slice(Q::ZERO, b.minus(m.len.0)?)?)?;
+                    }
+                    Ok(all)
+                };
+                tape::spelt(w, snare, &window, &call.at)
+            }),
+        };
+        spelt
+            .and_then(|m| out.then(&m))
+            .map_err(|e| refused(call, e))?;
     }
     music(out)
 }
@@ -2204,7 +2434,7 @@ fn chop(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let [what, pattern] = x else {
         return call.fault("(chop take \"abcd...\")");
     };
-    let take = taken(ev, what, here)?;
+    let take = source_of(ev, what, here)?;
     let Value::Text(t) = ev.eval(pattern, here)? else {
         return pattern.fault("a chop is a text");
     };
@@ -2231,7 +2461,12 @@ fn mangle(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault("(mangle amount take)");
     };
     let amount = ev.num(amount, here)?.to_f64().clamp(0.0, 1.0);
-    let take = taken(ev, what, here)?;
+    let take = source_of(ev, what, here)?;
+    // (Each take is cut its own way.)
+    let own = match &take {
+        Source::Take(t) => t.name.clone(),
+        Source::Cut(_) => what.to_string().into(),
+    };
     let heat = amount * (0.35 + 0.75 * here.world.heat);
     let n = here.world.bars.floor().max(1);
     ev.making(call, n.unsigned_abs())?;
@@ -2239,8 +2474,7 @@ fn mangle(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     let song = ev.song.seed;
     let dice = |bar: i64, beat: i64, what: u64| {
         let at = (bar as u64) << 20 | (beat as u64) << 8 | what;
-        (seed::mix(seed::mix(song, seed::from_text(&take.name)), at) >> 40) as f64
-            / f64::from(1u32 << 24)
+        (seed::mix(seed::mix(song, seed::from_text(&own)), at) >> 40) as f64 / f64::from(1u32 << 24)
     };
     let straight = |beat: i64| -> String {
         ('a'..='p')
@@ -2373,7 +2607,7 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
     if role.word() == Some("rise") {
         swell(&mut all);
     }
-    trade(&mut all, &ev.song.players, there.world.now);
+    trade(&mut all, &ev.song.players, there.world.now).map_err(|e| refused(call, e))?;
     // (And it is written down, for whoever reads the song.)
     if let Some(ground) = &there.world.ground {
         let mut chords = ground.chords.iter().peekable();
@@ -2413,14 +2647,18 @@ fn section(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
 /// Two drummers do not play at once: they trade half bars, by the fairest
 /// taking of turns there is (Thue and Morse's), which never goes three times
 /// round the same way. One alone plays on.
-fn trade(all: &mut Music, players: &[super::play::Player], now: Q) {
+fn trade(
+    all: &mut Music,
+    players: &[super::play::Player],
+    now: Q,
+) -> Result<(), crate::pattern::time::Refused> {
     // (Who has the whole kit to play, kick and all: a hand on the hats is
     // in nobody's way.)
     let whole = |name: &Rc<str>| {
         all.events.iter().any(|e| {
             let kick = matches!(
                 e.what,
-                What::Cut { .. }
+                What::Read(_)
                     | What::Hit {
                         drum: Drum::Kick,
                         ..
@@ -2442,10 +2680,12 @@ fn trade(all: &mut Music, players: &[super::play::Player], now: Q) {
     };
     let sounds = |e: &Event| match &e.what {
         What::Hit { .. } => vec![half(e.at)],
-        What::Cut { word, .. } => (0..2)
-            .filter(|h| word.chars().skip(8 * h).take(8).any(|c| c != '-'))
-            .map(|h| half(e.at) + h as i64)
-            .collect(),
+        What::Read(_) => {
+            let end = e.at.to_f64() + e.len.to_f64();
+            (half(e.at)..)
+                .take_while(|h| (*h as f64) / 2.0 < end - 1e-6)
+                .collect()
+        }
         _ => Vec::new(),
     };
     let mut there: std::collections::BTreeMap<i64, std::collections::BTreeSet<usize>> =
@@ -2466,27 +2706,24 @@ fn trade(all: &mut Music, players: &[super::play::Player], now: Q) {
             .flatten()
     };
     let yields = |h: i64, k: usize| turn(h).is_some_and(|t| t != k);
-    all.events.retain(|e| match (&e.what, plays(e)) {
-        (What::Hit { .. }, Some(k)) => !yields(half(e.at), k),
-        _ => true,
-    });
-    for e in &mut all.events {
-        let (Some(k), at) = (plays(e), e.at) else {
-            continue;
-        };
-        if let What::Cut { word, .. } = &mut e.what {
-            let mut out: Vec<char> = Vec::new();
-            for (i, c) in word.chars().enumerate() {
-                let rests = yields(half(at) + i as i64 / 8, k);
-                let held = i == 8 && c == '_' && out.last() == Some(&'-');
-                out.push(match c {
-                    _ if rests => '-',
-                    // (Coming in on what was being held: from its place.)
-                    _ if held => char::from(b'a' + i as u8),
-                    c => c,
-                });
+    let mut kept = Vec::with_capacity(all.events.len());
+    for e in &all.events {
+        match (&e.what, plays(e)) {
+            (What::Hit { .. }, Some(k)) if yields(half(e.at), k) => {}
+            // (A tape goes on under the other's half bar, and is heard again
+            // from where it has got to.)
+            (What::Read(_), Some(k)) => {
+                for h in sounds(e) {
+                    let from = Q::bars(h).over(Q::bars(2))?;
+                    let to = from.plus(Q::ratio::<1, 2>())?;
+                    if !yields(h, k) {
+                        kept.extend(e.within(from, to)?);
+                    }
+                }
             }
-            *word = out.into_iter().collect::<String>().as_str().into();
+            _ => kept.push(e.clone()),
         }
     }
+    all.events = kept;
+    Ok(())
 }

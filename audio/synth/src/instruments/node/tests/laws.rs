@@ -673,11 +673,12 @@ fn every_band_row_keeps_the_voices_laws() {
 
 #[test]
 fn every_bowed_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::bowed::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Strings::new(*p), p.name.to_string())),
-    );
+    rows_laws(crate::instruments::node::bowed::PRESETS.iter().map(|p| {
+        (
+            crate::instruments::node::Strings::new(*p),
+            p.name.to_string(),
+        )
+    }));
 }
 
 #[test]
@@ -703,7 +704,12 @@ fn every_woodwind_row_keeps_the_voices_laws() {
     rows_laws(
         crate::instruments::node::blown::WOOD_PRESETS
             .iter()
-            .map(|p| (crate::instruments::node::Woodwind::new(*p), p.name.to_string())),
+            .map(|p| {
+                (
+                    crate::instruments::node::Woodwind::new(*p),
+                    p.name.to_string(),
+                )
+            }),
     );
 }
 
@@ -714,8 +720,9 @@ fn every_organ_row_keeps_the_voices_laws() {
     rows_laws([(PipePads::new(), "organ pads".to_string())]);
     rows_laws([(PipePedal::new(), "organ pedal".to_string())]);
     // (A stop port a stop: as many as each registration draws.)
-    let stops =
-        |ports: &[crate::song::PortSpec]| ports.iter().filter(|p| p.name.starts_with("STOP_")).count();
+    let stops = |ports: &[crate::song::PortSpec]| {
+        ports.iter().filter(|p| p.name.starts_with("STOP_")).count()
+    };
     assert_eq!(stops(Pipes::PORTS), dsp::Registration::ORGAN.stops.len());
     assert_eq!(stops(PipePads::PORTS), dsp::Registration::PADS.stops.len());
     assert_eq!(
@@ -728,12 +735,12 @@ fn every_organ_row_keeps_the_voices_laws() {
 /// minutes).
 fn choir_rows(chunk: usize) {
     let rows = crate::instruments::node::sung::PRESETS;
-    rows_laws(
-        rows.iter()
-            .skip(chunk)
-            .step_by(6)
-            .map(|p| (crate::instruments::node::Choirs::new(*p), p.name.to_string())),
-    );
+    rows_laws(rows.iter().skip(chunk).step_by(6).map(|p| {
+        (
+            crate::instruments::node::Choirs::new(*p),
+            p.name.to_string(),
+        )
+    }));
 }
 
 #[test]
@@ -783,7 +790,10 @@ fn every_lute_row_keeps_the_voices_laws() {
             .iter()
             .map(|p| (crate::instruments::node::Lutes::new(*p), p.name.to_string())),
     );
-    rows_laws([(crate::instruments::node::Nylon::new(), "nylon guitar".to_string())]);
+    rows_laws([(
+        crate::instruments::node::Nylon::new(),
+        "nylon guitar".to_string(),
+    )]);
 }
 
 /// The struck rows `chunk` of three (each test well under the gate's two
@@ -927,11 +937,12 @@ fn the_catalogue_lists_and_plays_every_row_1() {
 
 #[test]
 fn every_drum_machine_row_keeps_the_voices_laws() {
-    rows_laws(
-        crate::instruments::node::machine::PRESETS
-            .iter()
-            .map(|p| (crate::instruments::node::Machine::new(*p), p.name.to_string())),
-    );
+    rows_laws(crate::instruments::node::machine::PRESETS.iter().map(|p| {
+        (
+            crate::instruments::node::Machine::new(*p),
+            p.name.to_string(),
+        )
+    }));
 }
 
 /// Each group's level and tuning move that group's strokes and no other's:
@@ -1038,7 +1049,12 @@ fn played_rows(part: usize) {
             .iter()
             .skip(part * 4)
             .take(4)
-            .map(|p| (crate::instruments::node::Hands::new(*p), p.name().to_string())),
+            .map(|p| {
+                (
+                    crate::instruments::node::Hands::new(*p),
+                    p.name().to_string(),
+                )
+            }),
     );
 }
 
@@ -1059,7 +1075,10 @@ fn every_played_row_keeps_the_voices_laws_2() {
 
 #[test]
 fn the_hammond_keeps_the_voices_laws() {
-    rows_laws([(crate::instruments::node::Tonewheels::new(), "hammond".to_string())]);
+    rows_laws([(
+        crate::instruments::node::Tonewheels::new(),
+        "hammond".to_string(),
+    )]);
 }
 
 /// The strongest pitch (Hz) of one side of `x` between `lo` and `hi` Hz: the
@@ -1192,15 +1211,25 @@ fn a_slurred_bow_goes_on_to_any_note() {
             });
             let x = play(&song, ms(1.4));
             let name = preset.name;
-            let hz = pitch_between(&side(&x, ms(1.0), ms(1.3)), dsp::hz(b) * 0.9, dsp::hz(b) * 1.1);
+            let hz = pitch_between(
+                &side(&x, ms(1.0), ms(1.3)),
+                dsp::hz(b) * 0.9,
+                dsp::hz(b) * 1.1,
+            );
             let cents = 1200.0 * (hz / dsp::hz(b)).log2();
-            assert!(cents.abs() < 50.0, "{name} {a} to {b}: {cents:.0} cents off");
+            assert!(
+                cents.abs() < 50.0,
+                "{name} {a} to {b}: {cents:.0} cents off"
+            );
             let level = |from: f32, to: f32| rms(&side(&x, ms(from), ms(to)));
             let steady = level(0.3, 0.58).min(level(1.0, 1.3));
             let least = (0..11)
                 .map(|k| level(0.58 + 0.02 * k as f32, 0.6 + 0.02 * k as f32))
                 .fold(f32::MAX, f32::min);
-            assert!(least > 0.25 * steady, "{name} {a} to {b}: {least} under {steady}");
+            assert!(
+                least > 0.25 * steady,
+                "{name} {a} to {b}: {least} under {steady}"
+            );
         }
         let alone = |hit: Bow| {
             let song = solo(row, |s, n| s.note(n, note(1, 0, ms(0.5) as i64, hit)));
@@ -1255,12 +1284,18 @@ fn every_modelled_kit_row_keeps_the_laws_3() {
 
 #[test]
 fn the_grand_keeps_the_laws() {
-    rows_laws([(crate::instruments::node::Grand::new(), "grand piano".to_string())]);
+    rows_laws([(
+        crate::instruments::node::Grand::new(),
+        "grand piano".to_string(),
+    )]);
 }
 
 #[test]
 fn the_chip_kit_keeps_the_laws() {
-    rows_laws([(crate::instruments::node::ChipDrums::new(), "chip kit".to_string())]);
+    rows_laws([(
+        crate::instruments::node::ChipDrums::new(),
+        "chip kit".to_string(),
+    )]);
 }
 
 /// Each source sounds on its own; trimming the snare or cowbell lowers it.
@@ -1443,7 +1478,10 @@ fn the_grands_dampers_fall_on_a_key_let_up_unless_the_pedal_holds_it() {
 #[test]
 fn a_held_modelled_note_dies_away_at_its_off() {
     use crate::instruments::node::{Modelled, Sounded};
-    for model in [crate::instruments::Model::Pad, crate::instruments::Model::Tanpura] {
+    for model in [
+        crate::instruments::Model::Pad,
+        crate::instruments::Model::Tanpura,
+    ] {
         let after = |len: i64| {
             let song = solo(Modelled::new(model), |s, n| {
                 s.note(

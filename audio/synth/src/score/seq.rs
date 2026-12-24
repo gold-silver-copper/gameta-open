@@ -94,8 +94,16 @@ impl InsertState {
             };
         }
         self.hold_step = if hold > 1.0 { hold / SR } else { 0.0 };
-        self.levels = if bits > 0.0 { 2.0f32.powf(bits - 1.0) } else { 0.0 };
-        self.inv_levels = if self.levels > 0.0 { 1.0 / self.levels } else { 0.0 };
+        self.levels = if bits > 0.0 {
+            2.0f32.powf(bits - 1.0)
+        } else {
+            0.0
+        };
+        self.inv_levels = if self.levels > 0.0 {
+            1.0 / self.levels
+        } else {
+            0.0
+        };
         self.push = 1.0 + 4.0 * drive;
         self.norm = if drive > 0.0 {
             1.0 / (0.5 * self.push).tanh().max(0.1) * 0.5
@@ -436,12 +444,18 @@ impl Seq {
 
     /// Mutable access to track `id`'s strip.
     pub fn strip(&mut self, id: u64) -> Option<&mut Strip> {
-        self.tracks.iter_mut().find(|t| t.id == id).map(|t| &mut t.strip)
+        self.tracks
+            .iter_mut()
+            .find(|t| t.id == id)
+            .map(|t| &mut t.strip)
     }
 
     /// Track `id`'s notes.
     pub fn notes(&self, id: u64) -> Option<&[Note]> {
-        self.tracks.iter().find(|t| t.id == id).map(|t| t.notes.as_ref())
+        self.tracks
+            .iter()
+            .find(|t| t.id == id)
+            .map(|t| t.notes.as_ref())
     }
 
     /// Replaces track `id`'s notes and realigns its playback cursor.
@@ -528,7 +542,8 @@ impl Seq {
         let beat = if beat.is_finite() { beat.max(0.0) } else { 0.0 };
         self.beat = beat;
         let tick = (beat * f64::from(TICKS)) as u32;
-        let frames_per_tick = f64::from(SR) * 60.0 / (f64::from(self.bpm.max(20.0)) * f64::from(TICKS));
+        let frames_per_tick =
+            f64::from(SR) * 60.0 / (f64::from(self.bpm.max(20.0)) * f64::from(TICKS));
 
         for t in &mut self.tracks {
             t.voice.hush();
@@ -680,8 +695,11 @@ impl Seq {
             if let Some(dst) = dst {
                 let mut room_chunks = room_buf.map(|b| b.as_chunks_mut::<2>().0.iter_mut());
                 let mut echo_chunks = echo_buf.map(|b| b.as_chunks_mut::<2>().0.iter_mut());
-                for ([sl, sr], [dl, dr]) in
-                    scratch.as_chunks::<2>().0.iter().zip(dst.as_chunks_mut::<2>().0)
+                for ([sl, sr], [dl, dr]) in scratch
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(dst.as_chunks_mut::<2>().0)
                 {
                     let l = *sl * lg;
                     let r = *sr * rg;
@@ -749,7 +767,10 @@ impl Seq {
 
             let [wl, wr] = self.reverb.run([rl, rr]);
             let [tl, tr] = self.echo.run([el, er]);
-            let mut sum = [(dl + wl * 0.55 + tl * 0.5) * bus_level, (dr + wr * 0.55 + tr * 0.5) * bus_level];
+            let mut sum = [
+                (dl + wl * 0.55 + tl * 0.5) * bus_level,
+                (dr + wr * 0.55 + tr * 0.5) * bus_level,
+            ];
             if lofi_on {
                 sum = self.tape.run(sum);
             }

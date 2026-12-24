@@ -36,12 +36,12 @@ use super::{Listed, Outs};
 use crate::instruments::Model;
 use crate::instruments::modelled::{self, Choke, Drums, Glued, Strike as _};
 use crate::instruments::synth::Voice as Sounding;
-use dsp::Restore as _;
-use seed::Rng;
 use crate::song::{
     Activity, Class, Db, HitRef, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape,
     What,
 };
+use dsp::Restore as _;
+use seed::Rng;
 
 /// A note of a pitched modelled instrument: a MIDI pitch, played with one
 /// of its strokes ([`Model::stroke_word`]: 0 is its plain note).

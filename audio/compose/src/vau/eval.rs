@@ -360,6 +360,7 @@ impl Eval {
             Form::Remark(_) => Ok(Value::Nothing),
             Form::Num(n, _) => Ok(Value::Num(*n)),
             Form::Text(t) => Ok(Value::Text(t.clone())),
+            Form::Played(m, _) => Ok(Value::Music(m.clone())),
             Form::Word(w) => match self.lookup(w, here) {
                 Some(Value::Phrase(p)) => self.eval(
                     &p.0,

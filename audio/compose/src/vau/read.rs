@@ -1,6 +1,7 @@
 //! Text to trees and back. A tree remembers where it was written, so a
 //! fault, and every note, can name its own expression.
 
+use super::music::Music;
 use crate::pattern::time::Q;
 use std::fmt;
 use std::rc::Rc;
@@ -43,6 +44,8 @@ pub enum Form {
     List(Rc<[Node]>),
     /// Kept for the page; the evaluator never sees it.
     Remark(Rc<str>),
+    /// Music played already, standing where it was written: its text.
+    Played(Rc<Music>, Rc<str>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -242,6 +245,7 @@ impl fmt::Display for Node {
             Form::Num(_, w) => f.write_str(w),
             Form::Text(t) => write!(f, "\"{t}\""),
             Form::Remark(_) => Ok(()),
+            Form::Played(_, said) => f.write_str(said),
             Form::List(l) => {
                 if let [q, x] = &l[..]
                     && let Some(m) = mark(q)

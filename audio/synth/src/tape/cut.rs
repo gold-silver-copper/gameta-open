@@ -16,13 +16,13 @@
 //! material's name is its deck's, a play's grain seed its deck's and its
 //! place's, so the same song built twice is the same song.
 
+use crate::song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
 use crate::tape::TapeError;
 use crate::tape::deck::{Deck, MOST_TAKE};
 use crate::tape::path::Path;
 use crate::tape::reel::{Reel, Span, TapeFrame};
 use crate::tape::take::{Bends, Brake, Choke, Cloud, Cut, Dir, Edges, Gate, Glide, Is, MOST_FALL};
 use crate::tape::take::{MOST_PITCH, MOST_SPEED, Motion, Play, Reader, Speed, Strokes, Take};
-use crate::song::{Beat, Curve, Db, Lineage, NodeId, NodeRef, Note, SongBuilder, TempoMap};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -744,6 +744,11 @@ pub enum Move {
     },
     /// Braked to a stop: silence at its end.
     Stop(Brake),
+    /// Only so much of a brake.
+    Part {
+        from: f32,
+        to: f32,
+    },
     Bend(Bends),
     Glide(Glide),
     Grains(Cloud),
@@ -1000,6 +1005,36 @@ impl<L: Copy> Phrase<L> {
     pub fn brake(self, step: u32, brake: Brake) -> Result<Phrase<L>, TapeError> {
         self.at(step, Move::Stop(brake), |it| {
             it.cut.speed = Speed::Brake(brake);
+            Ok(())
+        })
+    }
+
+    /// The play on `step`, a brake of one stroke, only this part of it (from
+    /// and to, 0..1): what a tape stop sounds cut out of it, or run up from
+    /// its stop where `to` comes before `from`.
+    pub fn part(self, step: u32, from: f32, to: f32) -> Result<Phrase<L>, TapeError> {
+        self.at(step, Move::Part { from, to }, |it| {
+            let inside = |x: f32| (0.0..=1.0).contains(&x);
+            let brakes = matches!(it.cut.speed, Speed::Brake(_)) && it.cut.strokes.count() == 1;
+            if !brakes || !inside(from) || !inside(to) || from == to {
+                return Err(TapeError::BadBend);
+            }
+            it.cut.part = (from, to);
+            Ok(())
+        })
+    }
+
+    /// The play on `step` reads `slice` of its material, not the ground's,
+    /// however many steps it lasts.
+    pub fn read(mut self, step: u32, slice: Slice<L>) -> Result<Phrase<L>, TapeError> {
+        if slice.of != self.of {
+            return Err(TapeError::OtherReel);
+        }
+        let own = self.ground.len();
+        self.ground.push(slice);
+        self.at(step, Move::Take { slice: own }, |it| {
+            it.slice = own;
+            it.reach = Reach::Slices(NonZeroU32::MIN);
             Ok(())
         })
     }

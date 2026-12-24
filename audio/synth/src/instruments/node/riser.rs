@@ -30,8 +30,8 @@
 
 use super::gabber::noise;
 use super::voices::{Family, Player};
-use dsp::{Part, Svf, SvfMode};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{Part, Svf, SvfMode};
 
 /// A riser's sound: what goes through the band, the band's Q, its stereo
 /// width (0..1) and how often it rises and falls (a second; 0: once, the

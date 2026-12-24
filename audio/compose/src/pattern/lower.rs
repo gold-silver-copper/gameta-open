@@ -6,7 +6,7 @@
 use crate::pattern::form::{Line, Placed, Points};
 use crate::pattern::score::{
     Bpm, BusDecl, Chain, Chart, Edit, Fit, Fretted, Glide, Mark, Meet, Out, Part, Play, Score,
-    Strip, Take, Voiced,
+    Stretch, Strip, Take, Voiced,
 };
 use crate::pattern::time::{Q, Refused, refuse};
 use dsp::lowend::Cure;
@@ -23,7 +23,7 @@ use synth::song::{
     Beat, Curve, Edge, Kind, Lfo, Map, NodeRef, Note, NoteId, Pair, Ratio, Song, SongBuilder,
     SongFrame, Source, Tempo, TempoMap, Unit, Wave,
 };
-use synth::tape::take::{Dir, Motion, Speed};
+use synth::tape::take::{Bends, Dir, Motion, Speed};
 use synth::tape::{
     Brake, Capture, Captured, Cloud, Material, Phrase, Reach, Reel, Strokes, Tap, TapeBeat,
     TapeError,
@@ -640,6 +640,9 @@ fn lower_parts(
                     let mut p = m.straight(&ground, Reach::Span).map_err(taped)?;
                     for play in &c.plays {
                         p = cut(p, play).map_err(taped)?;
+                        if let Some(x) = &play.reads {
+                            p = read(p, play.step, x, &m)?;
+                        }
                     }
                     // (Fitted in grains: every play but a stop, whose pitch
                     // falls with the tape, sounds the fit's semitones over
@@ -1051,6 +1054,26 @@ fn cut(p: Phrase<Mark>, play: &Play) -> Result<Phrase<Mark>, TapeError> {
     Ok(p)
 }
 
+/// The play on `step` reading a stretch of its own.
+fn read(
+    p: Phrase<Mark>,
+    step: u32,
+    x: &Stretch,
+    material: &Material<Mark>,
+) -> Result<Phrase<Mark>, Refused> {
+    let (from, to) = (TapeBeat::new(beat(x.from)?), TapeBeat::new(beat(x.to)?));
+    let slice = material.slice(from, to).map_err(taped)?;
+    let mut p = p.read(step, slice).map_err(taped)?;
+    if let Some((from, to)) = x.part {
+        p = p.part(step, from, to).map_err(taped)?;
+    }
+    if let Some(speed) = x.cross {
+        let bends = Bends::new(&[(0.0, speed)]).map_err(taped)?;
+        p = p.bend(step, bends).map_err(taped)?;
+    }
+    Ok(p)
+}
+
 /// What a play falls to where it must not sound (dB): the least a deck's
 /// gain goes.
 const SHUT: f32 = -60.0;
@@ -1088,7 +1111,7 @@ fn inside(
     let plain = |of: &crate::pattern::score::Cuts, at: u32| {
         (of.plays.iter())
             .filter(|pl| pl.step == at)
-            .all(|pl| pl.edits.iter().all(|e| matches!(e, Edit::Velocity(_))))
+            .all(|pl| pl.reads.is_none() && pl.edits.iter().all(|e| matches!(e, Edit::Velocity(_))))
     };
     // (The slice of the take's grid the play after step `to` reads, where
     // it is plain.)
@@ -1138,6 +1161,9 @@ fn inside(
             // The share of the play the head takes to cross its stretch.
             let room = cut.span().frames() as f64 / (whole * (up / 12.0).exp2());
             let leaves = match stop {
+                // (A part of a brake is given all the tape the whole would
+                // cross.)
+                Some(_) if cut.part() != (0.0, 1.0) => 2.0,
                 // (A braked head is `(1 - (1 - x)^(p + 1)) / (p + 1)` of
                 // the way by `x` of its play.)
                 Some(power) => {
@@ -1161,12 +1187,16 @@ fn inside(
                 // half sounding, then follow head speed relative to the
                 // midpoint, sampling each halving of the time left.
                 if let Some(power) = stop.filter(|_| steps < 8) {
+                    let mut line = vec![(0.0, 0.0)];
                     for half in 1..=4 {
                         let db = -20.0 * f64::from(half - 1) * power * std::f64::consts::LOG10_2;
                         let x = PARTS - (PARTS >> half);
-                        point(i64::from(x), (db as f32).max(SHUT));
+                        line.push((f64::from(x) / parts, (db as f32).max(SHUT)));
                     }
-                    point(i64::from(PARTS), SHUT);
+                    line.push((1.0, SHUT));
+                    for (x, v) in within(&line, cut.part()) {
+                        point((x * parts).round() as i64, v);
+                    }
                 }
                 // Only the last forward stroke can spill across a join.
                 if k + 1 < strokes.count()
@@ -1206,6 +1236,28 @@ fn inside(
         p = p.gain(at, gain).map_err(taped)?;
     }
     Ok(p)
+}
+
+/// What a line over a whole gesture is over the part of it `from..to`, its
+/// places in that part (from its end back, where `to` comes first).
+fn within(line: &[(f64, f32)], (from, to): (f32, f32)) -> Vec<(f64, f32)> {
+    let (from, to) = (f64::from(from), f64::from(to));
+    let value = |x: f64| {
+        let after = line.partition_point(|p| p.0 <= x);
+        match (line.get(after.saturating_sub(1)), line.get(after)) {
+            (Some(a), Some(b)) => a.1 + (b.1 - a.1) * ((x - a.0) / (b.0 - a.0)) as f32,
+            (Some(a), None) => a.1,
+            (None, _) => 0.0,
+        }
+    };
+    let inside = |x: &f64| *x > from.min(to) && *x < from.max(to);
+    let mut at: Vec<f64> = line.iter().map(|p| p.0).filter(inside).collect();
+    at.extend([from, to]);
+    let mut out: Vec<(f64, f32)> = (at.into_iter())
+        .map(|x| ((x - from) / (to - from), value(x)))
+        .collect();
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
 }
 
 /// A guitar's part in a song: each take its own rigged guitar (its seed the
@@ -1272,6 +1324,7 @@ mod tests {
         let straight = m.straight(&ground, Reach::Span).unwrap();
         let how = (m.frame(step).unwrap().0 as f64, step.beat(), 0.008);
         let play = |edits| Play {
+            reads: None,
             step: 0,
             steps: 1,
             edits,

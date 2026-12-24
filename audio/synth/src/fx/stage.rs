@@ -33,11 +33,11 @@
 //! goes to both outputs as it came. Fed from sends, which a dry song leaves
 //! silent, that is silence, as the other rooms' returns are.
 
-use dsp::space::{LEAST, MOST_SOURCES, Mic, Room, Space};
 use crate::song::{
     Activity, Class, Gain, Kind, ModSpec, NoNotes, Node, Port, PortSpec, Prepare, Q, Rate, Read,
     Role, Run, Scope, Shape, Unit,
 };
+use dsp::space::{LEAST, MOST_SOURCES, Mic, Room, Space};
 
 /// A room, a pair of microphones and where each player stands: the node
 /// has one mono input for each of `places` (at most
@@ -263,9 +263,9 @@ mod tests {
     //! things heard, a dry song leaves it out, and silence lets it sleep.
 
     use super::*;
-    use dsp::space::Heard;
     use crate::mixer::render;
     use crate::song::{Beat, Curve, NodeRef, Song, SongBuilder, SongFrame, Tempo, TempoMap};
+    use dsp::space::Heard;
 
     const RATE: u32 = 48_000;
     const PLACES: [[f32; 3]; 3] = [[2.2, 3.2, 1.0], [3.8, 3.2, 1.0], [1.0, 4.4, 1.5]];
@@ -469,7 +469,9 @@ mod tests {
         };
         let settings = dsp::MasterSettings::BAND;
         let desk = match places {
-            Some(places) => Desk::staged(&mut s, space, settings, Staged::live(), places, Some(300.0)),
+            Some(places) => {
+                Desk::staged(&mut s, space, settings, Staged::live(), places, Some(300.0))
+            }
             None => Desk::with_master(&mut s, space, settings),
         };
         let track = Track {

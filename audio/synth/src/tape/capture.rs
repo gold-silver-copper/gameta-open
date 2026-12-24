@@ -6,11 +6,11 @@
 //! A capture is of a song already built, so no song can capture itself: a
 //! capture cycle cannot be written.
 
+use crate::mixer::{Config, Host, Render};
+use crate::song::{Beat, EngineFrame, Pair, Song, SongFrame};
 use crate::tape::TapeError;
 use crate::tape::cut::Captured;
 use crate::tape::reel::Reel;
-use crate::mixer::{Config, Host, Render};
-use crate::song::{Beat, EngineFrame, Pair, Song, SongFrame};
 use std::sync::Arc;
 
 /// Where a capture listens: the song's channels 0 and 1 (after its

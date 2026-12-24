@@ -239,6 +239,7 @@ impl Player for TapePlayer {
                     let act = 0.25 * density * energy;
                     if act > 0.05 && next_unit(&mut rng) < self.spec.stop_rate * act + 0.15 {
                         plays.push(Play {
+                            reads: None,
                             step: 6,
                             steps: 2,
                             edits: vec![Edit::Brake(2.0)],
@@ -263,6 +264,7 @@ impl Player for TapePlayer {
                     if sec_progress >= 0.5 && act > 0.1 {
                         let n = if sec_progress > 0.75 { 4 } else { 3 };
                         plays.push(Play {
+                            reads: None,
                             step: 6,
                             steps: 2,
                             edits: vec![Edit::Strike {
@@ -302,6 +304,7 @@ impl Player for TapePlayer {
 
                         if step == 6 && r < p_stop {
                             plays.push(Play {
+                                reads: None,
                                 step,
                                 steps: 2,
                                 edits: vec![Edit::Brake(2.2)],
@@ -321,6 +324,7 @@ impl Player for TapePlayer {
                             let ratio = (next_unit(&mut rng) < 0.6).then_some(0.80);
                             let fall = if next_unit(&mut rng) < 0.5 { -1.5 } else { 0.0 };
                             plays.push(Play {
+                                reads: None,
                                 step,
                                 steps: len,
                                 edits: vec![Edit::Strike { n, ratio, fall }],
@@ -328,6 +332,7 @@ impl Player for TapePlayer {
                             step += len;
                         } else if step >= 1 && r < p_stop + p_stutter * 0.6 + p_rev * 0.5 {
                             plays.push(Play {
+                                reads: None,
                                 step,
                                 steps: 1,
                                 edits: vec![Edit::Reverse],
@@ -337,6 +342,7 @@ impl Player for TapePlayer {
                             && r < p_stop + p_stutter * 0.6 + p_rev * 0.5 + p_gate * 0.4
                         {
                             plays.push(Play {
+                                reads: None,
                                 step,
                                 steps: 1,
                                 edits: vec![Edit::Gate {
@@ -352,6 +358,7 @@ impl Player for TapePlayer {
                     // Guarantee at least one rhythmic chop edit per Hard bar when density > 0.
                     if plays.is_empty() && density > 0.0 {
                         plays.push(Play {
+                            reads: None,
                             step: 6,
                             steps: 2,
                             edits: vec![Edit::Strike {

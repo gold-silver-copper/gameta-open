@@ -244,7 +244,7 @@ pub fn perform(
                     map.entry(ev.at).or_default().push(idx);
                 }
             }
-            What::Cut { .. } | What::Sweep { .. } | What::Out(_) => {}
+            What::Read(_) | What::Sweep { .. } | What::Out(_) => {}
         }
     }
 

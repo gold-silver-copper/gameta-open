@@ -37,13 +37,13 @@
 //! it set to the preset's voicing, so a song can share one amp across
 //! guitars, run a clean and a dirty path in parallel, or replace the amp.
 
-use crate::instruments::{Family, Kind};
-use dsp::{GuitarPatch, Touch, Voicing};
 use crate::fx::StereoRig;
+use crate::instruments::{Family, Kind};
 use crate::song::{
     Activity, Class, Curve, Db, Node, NodeRef, Occurrence, Pair, Prepare, Ratio, Run, Semitones,
     Shape, SongBuilder, What,
 };
+use dsp::{GuitarPatch, Touch, Voicing};
 
 use super::{Outs, Step, gain, steps};
 
@@ -436,7 +436,10 @@ impl Guitar {
     /// from low to high: taking the lowest feasible course cannot strand a
     /// higher pitch that could have used it. For score writers, off thread.
     pub fn can_play_chord(&self, pitches: &[f32]) -> bool {
-        if pitches.iter().any(|p| !(0.0..=127.0).contains(p) || dsp::hz(*p) < self.lowest) {
+        if pitches
+            .iter()
+            .any(|p| !(0.0..=127.0).contains(p) || dsp::hz(*p) < self.lowest)
+        {
             return false;
         }
         let mut notes = pitches.to_vec();
@@ -451,7 +454,9 @@ impl Guitar {
         let mut courses = (0..strings).map(|i| dsp::guitar::open_hz(self.lowest, strings, i));
         notes.into_iter().all(|note| {
             let hz = dsp::hz(note);
-            courses.find(|open| hz <= 4.0001 * open).is_some_and(|open| hz >= 0.99999 * open)
+            courses
+                .find(|open| hz <= 4.0001 * open)
+                .is_some_and(|open| hz >= 0.99999 * open)
         })
     }
 
@@ -507,7 +512,11 @@ impl GuitarNode {
             None => prep.pool.max(1),
         };
         let guitar = dsp::Guitar::for_node(rate, g.patch, g.lowest, g.seed, strings);
-        let guitar = if g.strings.is_none() { guitar.as_keys() } else { guitar };
+        let guitar = if g.strings.is_none() {
+            guitar.as_keys()
+        } else {
+            guitar
+        };
         GuitarNode {
             made: guitar.clone(),
             guitar,

@@ -539,6 +539,21 @@ pub struct Play {
     pub step: u32,
     pub steps: u32,
     pub edits: Vec<Edit>,
+    /// The tape it reads, where that is not the slices it holds.
+    pub reads: Option<Stretch>,
+}
+
+/// A stretch of a take, cut anywhere.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    /// Bars of the take.
+    pub from: Q,
+    pub to: Q,
+    /// The part of a brake it is, where not the whole (0..1; run up from its
+    /// stop where the end comes first).
+    pub part: Option<(f32, f32)>,
+    /// How fast a head heard in grains crosses it (none: as recorded).
+    pub cross: Option<f32>,
 }
 
 /// A phrase of a tape, written from bar `at`: a step a slice, `ground`

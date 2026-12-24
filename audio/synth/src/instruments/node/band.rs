@@ -22,8 +22,8 @@
 use super::voices::{Family, Player, Tilt, Tone, Voices};
 use crate::instruments::storm::{self, BassKind, Eight, MonoKind, SupersawKind};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::{Biquad, Harpsichord, KsString, Osc, Part as _, Restore, Svf, Wave};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{Biquad, Harpsichord, KsString, Osc, Part as _, Restore, Svf, Wave};
 
 /// What a band row is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,26 +134,14 @@ pub const EIGHT_SPINZ: BandPreset = eight(
     "a tight driven 808 with a little grit and a click",
     Eight::Spinz,
 );
-pub const EIGHT_ZAY: BandPreset = eight(
-    "808 zay",
-    "a long, warm, distorted 808",
-    Eight::Zay,
-);
-pub const EIGHT_GLIDE: BandPreset = eight(
-    "808 glide",
-    "a smooth 808 made to slide",
-    Eight::Glide,
-);
+pub const EIGHT_ZAY: BandPreset = eight("808 zay", "a long, warm, distorted 808", Eight::Zay);
+pub const EIGHT_GLIDE: BandPreset = eight("808 glide", "a smooth 808 made to slide", Eight::Glide);
 pub const EIGHT_BLOWN: BandPreset = eight(
     "808 blown",
     "an 808 blown out nearly to a square",
     Eight::Blown,
 );
-pub const EIGHT_SCREW: BandPreset = eight(
-    "808 screw",
-    "a slow, low, very long 808",
-    Eight::Screw,
-);
+pub const EIGHT_SCREW: BandPreset = eight("808 screw", "a slow, low, very long 808", Eight::Screw);
 
 pub const REESE: BandPreset = row(
     "reese bass",

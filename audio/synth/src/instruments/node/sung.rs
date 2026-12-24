@@ -25,11 +25,11 @@
 use super::voices::{SETTLE_FRAMES, SETTLE_LEVEL};
 use super::{Listed, Outs, gain};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::sung::Part;
-use dsp::{Choir, Restore, Sing, Vowel};
 use crate::song::{
     Activity, Class, Db, Node, Occurrence, Port, Prepare, Ratio, Run, Semitones, Shape, What,
 };
+use dsp::sung::Part;
+use dsp::{Choir, Restore, Sing, Vowel};
 
 /// A choir's row: its name, description and choir.
 #[derive(Clone, Copy, Debug, PartialEq)]

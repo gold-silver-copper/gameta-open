@@ -32,8 +32,10 @@
 //!
 //! **Outputs:** one stereo pair (mono under its width corner).
 
+use crate::song::{
+    Activity, Class, Db, Node, Occurrence, Prepare, Ratio, Run, Semitones, Shape, What,
+};
 use dsp::wobble::{Mouth, Patch};
-use crate::song::{Activity, Class, Db, Node, Occurrence, Prepare, Ratio, Run, Semitones, Shape, What};
 
 use super::{Outs, Step, gain, steps};
 

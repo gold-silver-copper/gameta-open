@@ -1,0 +1,812 @@
+//! Tape as music: a head reading a reel for as long as an event lasts.
+//!
+//! A [`Read`] is a window onto a gesture. The gesture is a head put down on
+//! one slice of a reel and moved from there at a speed; the window is the
+//! part of it that is heard, forwards or back. Cropped, turned round and
+//! stretched, a read is a read again, and exactly so: a crop of a crop is
+//! one crop, and turned round twice it is itself.
+//!
+//! Why the slice, and not only a place on the tape: a head put down on a
+//! slice starts on the stroke there, late if the drummer swung it, and a
+//! head that was running already goes past at its own pace. On a swung reel
+//! `"ab"` and `"a_"` are the same tape and not the same sound. Two pieces
+//! of one gesture that meet are joined again when they are played; two
+//! heads put down one after the other are not.
+
+use super::music::{Air, Event, Music, Pull, Taken, What};
+use super::read::At;
+use crate::pattern::form::Line;
+use crate::pattern::lane::{Cue, Gesture};
+use crate::pattern::lower::RATE;
+use crate::pattern::score::{Cuts, Edit, Mark, Play, Stretch, Take};
+use crate::pattern::time::{Q, Refused, Span, refuse};
+use std::rc::Rc;
+
+type R<T> = Result<T, Refused>;
+
+/// How a gesture's head moves, and how it is heard.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum How {
+    /// At one speed, the pitch going with it.
+    Runs,
+    /// Slower and slower to a stop at the gesture's end (the curve's power).
+    Brakes(f32),
+    /// At one speed, heard in long grains that keep the tape's pitch.
+    Smears,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Read {
+    pub reel: Rc<Taken>,
+    /// The sixteenth of the reel the head is put down on.
+    pub cue: i64,
+    /// How far past that slice's stroke the gesture starts (bars of the reel).
+    pub from: Q,
+    /// Bars of the reel a bar of the song, against the reel played at the
+    /// song's own pace; below nothing, the tape runs backwards.
+    pub speed: Q,
+    /// More speed, in hundredths of a semitone.
+    pub cents: i32,
+    pub how: How,
+    /// To so many bits, each sample held for so many.
+    pub crush: Option<(f32, f32)>,
+    /// How long the whole gesture is, and where in it the window begins.
+    pub whole: Q,
+    pub into: Q,
+    /// The window heard from its end to its start.
+    pub back: bool,
+    pub air: Air,
+}
+
+/// As fine as a tape is cut where a speed is no fraction.
+const GRAIN: i64 = 1 << 20;
+
+fn grained(x: f64) -> R<Q> {
+    Q::bars((x * GRAIN as f64).round() as i64).over(Q::bars(GRAIN))
+}
+
+fn size(q: Q) -> R<Q> {
+    if q < Q::ZERO { Q::ZERO.minus(q) } else { Ok(q) }
+}
+
+impl Read {
+    /// A head put down on slice `cue` and left to run for `len`.
+    pub fn plain(reel: &Rc<Taken>, cue: i64, len: Q, air: Air) -> Read {
+        Read {
+            reel: reel.clone(),
+            cue,
+            from: Q::ZERO,
+            speed: Q::BAR,
+            cents: 0,
+            how: How::Runs,
+            crush: None,
+            whole: len,
+            into: Q::ZERO,
+            back: false,
+            air,
+        }
+    }
+
+    /// How far past its slice's stroke the gesture's head is after `t`, if
+    /// it has not braked (bars of the reel).
+    fn reach(&self, t: Q) -> R<Q> {
+        let far = self.speed.scale(t)?;
+        let far = if self.cents == 0 || self.how == How::Smears {
+            far
+        } else {
+            grained(far.to_f64() * (f64::from(self.cents) / 1200.0).exp2())?
+        };
+        self.from.plus(far)
+    }
+
+    /// Where the head is as a window of `len` begins.
+    pub fn start(&self, len: Q) -> R<Q> {
+        self.reach(if self.back {
+            self.into.plus(len)?
+        } else {
+            self.into
+        })
+    }
+
+    /// Whether the tape is heard the way it was played.
+    pub fn onward(&self) -> bool {
+        (self.speed > Q::ZERO) != self.back
+    }
+
+    /// `from..to` of its `len`.
+    pub fn window(&self, len: Q, from: Q, to: Q) -> R<Read> {
+        let more = if self.back { len.minus(to)? } else { from };
+        Ok(Read {
+            into: self.into.plus(more)?,
+            ..self.clone()
+        })
+    }
+
+    pub fn turned(&self) -> Read {
+        Read {
+            back: !self.back,
+            ..self.clone()
+        }
+    }
+
+    /// Over `by` times the time, as a record is slowed: the pitch with it.
+    pub fn stretched(&self, by: Q) -> R<Read> {
+        Ok(Read {
+            speed: self.speed.over(by)?,
+            into: self.into.scale(by)?,
+            whole: self.whole.scale(by)?,
+            ..self.clone()
+        })
+    }
+
+    /// The same sound as a gesture of its own, begun where this window
+    /// begins. (A braking head has no such place to begin at speed.)
+    fn anew(&self, len: Q) -> R<Read> {
+        if matches!(self.how, How::Brakes(_)) {
+            return refuse("this tape is stopping already");
+        }
+        Ok(Read {
+            from: self.start(len)?,
+            speed: if self.back {
+                Q::ZERO.minus(self.speed)?
+            } else {
+                self.speed
+            },
+            into: Q::ZERO,
+            whole: len,
+            back: false,
+            ..self.clone()
+        })
+    }
+
+    /// Faster by so many semitones, from the same place on the tape.
+    pub fn transposed(&self, len: Q, by: Q) -> R<Read> {
+        let more = (by.to_f64() * 100.0).round() as i32;
+        if more == 0 {
+            return Ok(self.clone());
+        }
+        let whole = self.into == Q::ZERO && self.from == Q::ZERO && !self.back;
+        let own = if whole || matches!(self.how, How::Brakes(_)) {
+            self.clone()
+        } else {
+            self.anew(len)?
+        };
+        Ok(Read {
+            cents: own.cents.saturating_add(more),
+            ..own
+        })
+    }
+
+    /// Whether `next`, of `after`, goes on where this window of `len` ends:
+    /// the same gesture, never let go of.
+    fn runs_into(&self, len: Q, next: &Read, after: Q) -> R<bool> {
+        let joins = if self.back {
+            next.into.plus(after)? == self.into
+        } else {
+            self.into.plus(len)? == next.into
+        };
+        if !joins {
+            return Ok(false);
+        }
+        let same = Read {
+            into: self.into,
+            air: self.air,
+            ..next.clone()
+        };
+        Ok(same == *self)
+    }
+
+    /// Whether the tape is only running here, `at` bars on: the slice that
+    /// belongs there, as it was recorded.
+    fn at_home(&self, at: Q, len: Q) -> R<bool> {
+        let running = self.how == How::Runs
+            && self.crush.is_none()
+            && self.speed == Q::BAR
+            && self.cents == 0
+            && !self.back;
+        let head = Q::sixteenths(self.cue).plus(self.start(len)?)?;
+        Ok(running && head.minus(at)?.den() == 1)
+    }
+
+    /// As text, for whoever compares two songs.
+    pub fn said(&self) -> String {
+        let Read {
+            reel,
+            cue,
+            from,
+            speed,
+            cents,
+            how,
+            crush,
+            whole,
+            into,
+            back,
+            air: _,
+        } = self;
+        format!(
+            "{} {cue} {from:?} {speed:?} {cents} {how:?} {crush:?} {whole:?} {into:?} {back}",
+            reel.name
+        )
+    }
+}
+
+/// One head on the tape as music.
+pub fn one(read: Read, len: Q, by: &At) -> Music {
+    let mut m = Music::rest(len);
+    m.events.push(Event {
+        at: Q::ZERO,
+        len,
+        part: None,
+        what: What::Read(Box::new(read)),
+        by: by.clone(),
+        light: None,
+        line: None,
+        pull: Pull::Settles,
+    });
+    m
+}
+
+/// How suddenly a tape stops.
+const BRAKE: f32 = 1.6;
+
+/// The tape under the start of `m`, braked to a stop over all of it.
+pub fn braked(m: &Music, by: &At) -> R<Music> {
+    let first = m.events.iter().find_map(|e| match &e.what {
+        What::Read(r) if e.at == Q::ZERO => Some((r, e.len)),
+        _ => None,
+    });
+    let Some((r, len)) = first else {
+        return refuse("a brake wants tape running where it begins");
+    };
+    let read = Read {
+        how: How::Brakes(BRAKE),
+        whole: m.len.0,
+        ..r.anew(len)?
+    };
+    Ok(one(read, m.len.0, by))
+}
+
+/// `m` with every read of it changed.
+pub fn each(m: &Music, how: impl Fn(&Read, Q) -> R<Read>) -> R<Music> {
+    let mut out = m.clone();
+    for e in &mut out.events {
+        if let What::Read(r) = &mut e.what {
+            **r = how(r, e.len)?;
+        }
+    }
+    Ok(out)
+}
+
+/// Every read of `m` heard in grains.
+pub fn smeared(m: &Music) -> R<Music> {
+    each(m, |r, len| {
+        Ok(Read {
+            how: How::Smears,
+            ..r.anew(len)?
+        })
+    })
+}
+
+// ---- Letters -----------------------------------------------------------
+
+/// A bar of sixteen letters as reads. `window(slice, len)` is the tape from
+/// one of the bar's slices on: every letter is something done to that.
+pub fn spelt(word: &str, snare: i64, window: &dyn Fn(i64, Q) -> R<Music>, by: &At) -> R<Music> {
+    let letters: Vec<char> = word.chars().collect();
+    let mut out = Music::default();
+    let mut i = 0;
+    while let Some(c) = letters.get(i).copied() {
+        let held = 1
+            + (letters.iter().skip(i + 1))
+                .take_while(|c| **c == '_')
+                .count();
+        // (Nothing to hold on to: the tape is only running.)
+        let held = if c == '_' { 1 } else { held };
+        let len = Q::sixteenths(held as i64);
+        let strokes = |n: i64, ratio: Q, climb: i64| -> R<Music> {
+            let mut all = Music::default();
+            for k in 0..n {
+                let one = window(snare, stroke(len, n, ratio, k)?)?;
+                let up = Q::bars(climb * k).over(Q::bars(100))?;
+                all.then(&each(&one, |r, l| r.transposed(l, up))?)?;
+            }
+            Ok(all)
+        };
+        let piece = match c {
+            '_' => window(i as i64, len)?,
+            'a'..='p' => window(i64::from(c as u32 - 'a' as u32), len)?,
+            'A'..='P' => window(i64::from(c as u32 - 'A' as u32), len)?.backwards()?,
+            '!' => strokes(2, Q::BAR, 0)?,
+            '#' => strokes(7, Q::ratio::<43, 50>(), 130)?,
+            '>' => braked(&window(0, len)?, by)?,
+            _ => Music::rest(len),
+        };
+        out.then(&piece)?;
+        i += held;
+    }
+    Ok(out)
+}
+
+/// How long stroke `k` of `n` is, over `len` in all, each `ratio` as long
+/// as the one before it.
+fn stroke(len: Q, n: i64, ratio: Q, k: i64) -> R<Q> {
+    if ratio == Q::BAR {
+        return len.over(Q::bars(n));
+    }
+    let power = |k: i64| (0..k).try_fold(Q::BAR, |all, _| all.scale(ratio));
+    let first = Q::BAR.minus(ratio)?.over(Q::BAR.minus(power(n)?)?)?;
+    len.scale(first.scale(power(k)?)?)
+}
+
+/// What the tape does over `m`, a letter a sixteenth: `=` it is running, `.`
+/// it is being cut (or there is none), `X` it runs again after a cut. Round
+/// and round: what ends cut starts with an `X`.
+pub fn edited(m: &Music) -> R<String> {
+    let steps = m.len.0.times(16)?.floor().max(0) as usize;
+    let mut runs = vec![false; steps];
+    let mut cut = vec![false; steps];
+    for e in &m.events {
+        let What::Read(r) = &e.what else { continue };
+        let home = r.at_home(e.at, e.len)?;
+        let to = e.at.plus(e.len)?.times(16)?;
+        let mut i = e.at.times(16)?.floor().max(0);
+        while Q::bars(i) < to {
+            let which = if home { &mut runs } else { &mut cut };
+            if let Some(x) = which.get_mut(i as usize) {
+                *x = true;
+            }
+            i += 1;
+        }
+    }
+    let open = |i: usize| {
+        let of = |v: &[bool]| v.get(i).copied().unwrap_or(false);
+        of(&runs) && !of(&cut)
+    };
+    Ok((0..steps)
+        .map(|i| match (open(i), open((i + steps - 1) % steps)) {
+            (false, _) => '.',
+            (true, false) => 'X',
+            (true, true) => '=',
+        })
+        .collect())
+}
+
+// ---- To the deck -------------------------------------------------------
+
+/// One thing the deck is asked to do.
+struct Piece {
+    at: Q,
+    len: Q,
+    read: Read,
+    /// Struck so many times, each stroke so much of the one before, and so
+    /// many semitones above it; `stroke` is how long the first is.
+    struck: Option<(u16, Option<f32>, f32)>,
+    stroke: Q,
+}
+
+/// Whether `t` is on a sixteenth of its bar.
+fn on_line(t: Q, bar: Q) -> R<bool> {
+    let from = bar.times(t.over(bar)?.floor())?;
+    Ok(t.minus(from)?.times(16)?.den() == 1)
+}
+
+/// Whether two heads are put down on the same place to run the same way.
+fn same_head(a: (&Read, Q), b: (&Read, Q)) -> R<bool> {
+    Ok(a.0.how == How::Runs
+        && b.0.how == How::Runs
+        && a.0.cue == b.0.cue
+        && a.0.crush == b.0.crush
+        && size(a.0.speed)? == size(b.0.speed)?
+        && a.0.onward() == b.0.onward()
+        && a.0.start(a.1)? == b.0.start(b.1)?)
+}
+
+/// What a deck does, in order: one head at a time, a later one taking the
+/// tape from an earlier; pieces of one gesture joined; what is struck again
+/// and again inside a sixteenth one play of so many strokes.
+fn pieces(events: &[Event], bar: Q) -> R<Vec<Piece>> {
+    let mut reads: Vec<(Q, Q, Read)> = Vec::new();
+    for e in events {
+        let What::Read(r) = &e.what else { continue };
+        while let Some((at, len, was)) = reads.last_mut() {
+            if at.plus(*len)? <= e.at {
+                break;
+            }
+            let left = e.at.minus(*at)?;
+            if left <= Q::ZERO {
+                reads.pop();
+                continue;
+            }
+            *was = was.window(*len, Q::ZERO, left)?;
+            *len = left;
+        }
+        if let Some((at, len, was)) = reads.last_mut()
+            && at.plus(*len)? == e.at
+            && was.runs_into(*len, r, e.len)?
+        {
+            if was.back {
+                was.into = r.into;
+            }
+            *len = len.plus(e.len)?;
+            continue;
+        }
+        reads.push((e.at, e.len, (**r).clone()));
+    }
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some((at, len, read)) = reads.get(i) {
+        let (mut end, mut n) = (at.plus(*len)?, 1usize);
+        let (mut ratio, mut climb) = (Q::BAR, 0);
+        // (A slice said again on the next sixteenth is another slice.)
+        let whole = on_line(*at, bar)? && len.times(16)?.den() == 1;
+        while !whole && n < 64 && !(n > 1 && on_line(end, bar)?) {
+            let (Some(was), Some(next)) = (reads.get(i + n - 1), reads.get(i + n)) else {
+                break;
+            };
+            if next.0 != end || !same_head((read, *len), (&next.2, next.1))? {
+                break;
+            }
+            let (r, c) = (next.1.over(was.1)?, next.2.cents - was.2.cents);
+            if n == 1 {
+                (ratio, climb) = (r, c);
+            }
+            let near = r <= Q::BAR && r >= Q::ratio::<3, 10>() && c.abs() <= 1_200;
+            if !near || (r, c) != (ratio, climb) {
+                break;
+            }
+            // (A deck's strokes all start on one place of the reel.)
+            if c != 0 && next.2.start(next.1)? != Q::ZERO {
+                break;
+            }
+            end = end.plus(next.1)?;
+            n += 1;
+        }
+        let struck = (n > 1).then(|| {
+            let r = (ratio != Q::BAR).then(|| ratio.to_f64() as f32);
+            (n as u16, r, climb as f32 / 100.0)
+        });
+        out.push(Piece {
+            at: *at,
+            len: end.minus(*at)?,
+            read: read.clone(),
+            struck,
+            stroke: *len,
+        });
+        i += n;
+    }
+    Ok(out)
+}
+
+/// Where the slices of a reel begin: each on the stroke struck there.
+struct Slices {
+    starts: Vec<Q>,
+    end: Q,
+}
+
+impl Slices {
+    fn of(take: &Take) -> R<Slices> {
+        let n = take.length.times(16)?.floor().max(1);
+        let mut starts = Vec::new();
+        for k in 0..n {
+            let line = Q::sixteenths(k);
+            let until = line.plus(Q::ratio::<1, 32>())?;
+            let near = |m: &&(Q, Mark)| m.0 >= line && m.0 < until;
+            starts.push(
+                (take.marks.iter().filter(near))
+                    .map(|m| m.0)
+                    .min()
+                    .unwrap_or(line),
+            );
+        }
+        Ok(Slices {
+            starts,
+            end: take.length.plus(take.tail)?,
+        })
+    }
+
+    fn start(&self, k: i64) -> Q {
+        let own = |k| self.starts.get(k).copied().unwrap_or(self.end);
+        usize::try_from(k).map_or(Q::ZERO, own)
+    }
+
+    fn slice(&self, k: i64) -> usize {
+        usize::try_from(k.max(0)).map_or(0, |k| k.min(self.starts.len().saturating_sub(1)))
+    }
+
+    /// The tape a head crosses from `a` to `b` past the stroke of slice
+    /// `cue`, up to where the next stroke would be heard; none past the
+    /// reel's end.
+    fn stretch(&self, cue: i64, a: Q, b: Q) -> R<Option<(Q, Q)>> {
+        // (To a hair: a speed that is no fraction lands beside its line.)
+        const HAIR: f64 = 1e-4;
+        let line = |x: Q| 16.0 * x.to_f64() + cue as f64;
+        let up = |x: Q| (line(x) - HAIR).ceil() as i64;
+        let down = |x: Q| (line(x) + HAIR).floor() as i64;
+        let (lo, hi) = if a < b {
+            (self.start(cue).plus(a)?, self.start(up(b)))
+        } else {
+            let exact = a.times(16)?.den() == 1;
+            let next = self.start(up(a));
+            let top = if exact {
+                next
+            } else {
+                next.min(self.start(cue).plus(a)?)
+            };
+            (self.start(down(b)), top)
+        };
+        let (lo, hi) = (fine(lo.max(Q::ZERO))?, fine(hi.min(self.end))?);
+        Ok((lo < hi).then_some((lo, hi)))
+    }
+}
+
+/// `q` where a deck's clock can hold it (a sample is longer).
+fn fine(q: Q) -> R<Q> {
+    const MOST: i64 = 11_520 * 16;
+    if MOST % q.den() == 0 {
+        return Ok(q);
+    }
+    Q::bars((q.to_f64() * MOST as f64).round() as i64).over(Q::bars(MOST))
+}
+
+impl Piece {
+    fn semis(&self) -> f32 {
+        let cents = self.read.cents as f32 / 100.0;
+        if self.read.how == How::Smears || self.read.speed == Q::BAR {
+            return cents;
+        }
+        (12.0 * self.read.speed.to_f64().abs().log2()) as f32 + cents
+    }
+
+    /// The slices it plays over `steps` sixteenths, and what is done to
+    /// them. None if there is no tape there.
+    fn play(&self, slices: &Slices, step: u32, steps: u32, on_grid: bool) -> R<Option<Play>> {
+        let r = &self.read;
+        let start = r.start(self.stroke)?;
+        let (mut part, mut cross) = (None, None);
+        let (a, b, forward) = if let How::Brakes(_) = r.how {
+            let of = |t: Q| -> R<f32> { Ok(t.over(r.whole)?.to_f64() as f32) };
+            let (x, y) = (of(r.into)?, of(r.into.plus(self.len)?)?);
+            if (x, y) != (0.0, 1.0) || r.back {
+                part = Some(if r.back { (y, x) } else { (x, y) });
+            }
+            (r.reach(Q::ZERO)?, r.reach(r.whole)?, r.speed > Q::ZERO)
+        } else {
+            let far = size(r.reach(self.stroke)?.minus(r.reach(Q::ZERO)?)?)?;
+            let end = if r.onward() {
+                start.plus(far)?
+            } else {
+                start.minus(far)?
+            };
+            (start, end, r.onward())
+        };
+        if r.how == How::Smears && size(r.speed)? != Q::BAR {
+            cross = Some(size(r.speed)?.to_f64() as f32);
+        }
+        // (Slices as they were cut, played at their own speed: the deck
+        // knows where those are.)
+        let sliced = if forward {
+            a == Q::ZERO
+        } else {
+            b == Q::ZERO && self.struck.is_none() && a.times(16)?.den() == 1
+        };
+        let own = on_grid && sliced && size(r.speed)? == Q::BAR && r.cents == 0 && part.is_none();
+        let reads = if own {
+            None
+        } else {
+            let Some((from, to)) = slices.stretch(r.cue, a, b)? else {
+                return Ok(None);
+            };
+            Some(Stretch {
+                from,
+                to,
+                part,
+                cross,
+            })
+        };
+        let mut edits = Vec::new();
+        if !forward {
+            edits.push(Edit::Reverse);
+        }
+        let semis = self.semis();
+        if semis != 0.0 {
+            edits.push(Edit::Pitch(semis));
+        }
+        if let Some((n, ratio, fall)) = self.struck {
+            edits.push(Edit::Strike { n, ratio, fall });
+        }
+        match r.how {
+            How::Brakes(power) => edits.push(Edit::Brake(power)),
+            How::Smears => edits.push(Edit::Smear),
+            How::Runs => {}
+        }
+        Ok(Some(Play {
+            step,
+            steps,
+            edits,
+            reads,
+        }))
+    }
+
+    /// What the band hears done here, if anything is.
+    fn gesture(&self) -> Option<Gesture> {
+        let r = &self.read;
+        Some(match (r.how, self.struck) {
+            (How::Brakes(_), _) if !r.back => Gesture::Stop,
+            (_, Some((strokes, Some(_), _))) => Gesture::Roll { strokes },
+            (_, Some((strokes, None, _))) => Gesture::Stutter { strokes },
+            (How::Smears, _) => Gesture::Smear,
+            _ if !r.onward() => Gesture::Reverse,
+            _ if self.semis() != 0.0 => Gesture::Repitch { by: self.semis() },
+            _ => return None,
+        })
+    }
+}
+
+/// A deck: its phrases, where its air changes, and how it is crushed.
+pub struct Deck {
+    pub phrases: Vec<Cuts>,
+    pub airs: Vec<(Q, Air)>,
+    pub crush: Option<Box<(Line, Line)>>,
+}
+
+/// What a bar's phrase is so far: its sixteenths from one of them on.
+struct Run {
+    from: u32,
+    ground: Vec<usize>,
+    plays: Vec<Play>,
+    sounds: bool,
+}
+
+impl Run {
+    fn at(from: u32) -> Run {
+        Run {
+            from,
+            ground: Vec::new(),
+            plays: Vec::new(),
+            sounds: false,
+        }
+    }
+
+    /// Nothing up to sixteenth `to` of the bar.
+    fn rests(&mut self, to: u32, slices: &Slices, base: i64) {
+        while self.from + (self.ground.len() as u32) < to {
+            let i = self.ground.len() as u32;
+            self.ground
+                .push(slices.slice(base + i64::from(self.from + i)));
+            self.plays.push(Play {
+                step: i,
+                steps: 1,
+                edits: vec![Edit::Rest],
+                reads: None,
+            });
+        }
+    }
+
+    fn close(self, bar: Q, out: &mut Vec<Cuts>) -> R<()> {
+        if self.sounds {
+            out.push(Cuts {
+                at: bar.plus(Q::sixteenths(i64::from(self.from)))?,
+                step: Q::sixteenths(1),
+                ground: self.ground,
+                plays: self.plays,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// A take's reads as its deck plays them: a phrase a bar where they fall on
+/// its sixteenths, and one of its own for each that does not.
+pub fn deck(take: &Take, events: &[Event], bar: Q, moves: &mut Vec<Cue>) -> R<Deck> {
+    let slices = Slices::of(take)?;
+    let steps = bar.times(16)?.floor().max(1) as u32;
+    let all = pieces(events, bar)?;
+    let mut out = Deck {
+        phrases: Vec::new(),
+        airs: Vec::new(),
+        crush: crushed(&all)?,
+    };
+    let which = |p: &Piece| -> R<i64> { Ok(p.at.over(bar)?.floor()) };
+    let mut left = all.as_slice();
+    // (Until when what an earlier bar began goes on.)
+    let mut busy = Q::ZERO;
+    while let Some(first) = left.first() {
+        let k = which(first)?;
+        let here = bar.times(k)?;
+        let mut n = 0;
+        while let Some(p) = left.get(n)
+            && which(p)? == k
+        {
+            n += 1;
+        }
+        let (own, rest) = left.split_at(n);
+        left = rest;
+        out.airs.push((here, first.read.air));
+        let base = 16 * first.read.cue.div_euclid(16);
+        let after = |t: Q| -> R<u32> {
+            let t = t.minus(here)?.times(16)?;
+            Ok((t.floor() + i64::from(t.den() != 1)).max(0) as u32)
+        };
+        let mut run = Run::at(after(busy)?);
+        for p in own {
+            if let Some(what) = p.gesture() {
+                let span = Span::new(p.at, p.at.plus(p.len)?)?;
+                moves.push(Cue { span, what });
+            }
+            let (from, held) = (p.at.minus(here)?.times(16)?, p.len.times(16)?);
+            let end = from.plus(held)?;
+            let on_grid = from.den() == 1 && held.den() == 1 && end <= Q::bars(i64::from(steps));
+            if on_grid {
+                let (from, held) = (from.num() as u32, held.num() as u32);
+                run.rests(from, &slices, base);
+                let step = run.ground.len() as u32;
+                let Some(play) = p.play(&slices, step, held, true)? else {
+                    continue;
+                };
+                (run.ground).extend((0..held).map(|k| slices.slice(p.read.cue + i64::from(k))));
+                if held > 1 || !play.edits.is_empty() || play.reads.is_some() {
+                    run.plays.push(play);
+                }
+                run.sounds = true;
+                continue;
+            }
+            run.rests(from.floor().max(0) as u32, &slices, base);
+            run.close(here, &mut out.phrases)?;
+            busy = p.at.plus(p.len)?;
+            run = Run::at(after(busy)?);
+            let (at, to) = (fine(p.at)?, fine(p.at.plus(p.len)?)?);
+            let (true, Some(play)) = (at < to, p.play(&slices, 0, 1, false)?) else {
+                continue;
+            };
+            out.phrases.push(Cuts {
+                at,
+                step: to.minus(at)?,
+                ground: vec![slices.slice(p.read.cue)],
+                plays: vec![play],
+            });
+        }
+        run.rests(steps, &slices, base);
+        run.close(here, &mut out.phrases)?;
+    }
+    Ok(out)
+}
+
+/// The crusher ridden: open but where the tape is crushed.
+fn crushed(all: &[Piece]) -> R<Option<Box<(Line, Line)>>> {
+    const OPEN: (f32, f32) = (16.0, 1.0);
+    const EDGE: Q = Q::ratio::<1, 1024>();
+    if all.iter().all(|p| p.read.crush.is_none()) {
+        return Ok(None);
+    }
+    let rate = |hold: f32| RATE as f32 / hold;
+    let (mut bits, mut held) = (Line::new(), Line::new());
+    let first = all.first().filter(|p| p.at == Q::ZERO);
+    let first = first.and_then(|p| p.read.crush).unwrap_or(OPEN);
+    bits.to(Q::ZERO, first.0)?;
+    held.to(Q::ZERO, rate(first.1))?;
+    let mut was = (Q::ZERO, first);
+    let mut to = |at: Q, now: (f32, f32)| -> R<()> {
+        if now == was.1 {
+            return Ok(());
+        }
+        let edge = at.minus(EDGE)?;
+        if edge > was.0 {
+            bits.to(edge, was.1.0)?;
+            held.to(edge, rate(was.1.1))?;
+        }
+        bits.to(at, now.0)?;
+        held.to(at, rate(now.1))?;
+        was = (at, now);
+        Ok(())
+    };
+    let mut end = Q::ZERO;
+    for p in all {
+        if p.at > end {
+            to(end, OPEN)?;
+        }
+        to(p.at, p.read.crush.unwrap_or(OPEN))?;
+        end = p.at.plus(p.len)?;
+    }
+    to(end, OPEN)?;
+    Ok(Some(Box::new((bits, held))))
+}

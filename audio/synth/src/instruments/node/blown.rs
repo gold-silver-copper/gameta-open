@@ -25,8 +25,8 @@
 
 use super::voices::{Family, Player, Tilt, Voices};
 use crate::instruments::{Family as Group, Kind as Role};
-use dsp::{Blowing, BrassPatch, Breath, Restore, WindPatch};
 use crate::song::{Class, Db, Ratio, Semitones, Shape};
+use dsp::{Blowing, BrassPatch, Breath, Restore, WindPatch};
 use std::fmt::Debug;
 
 /// What a note of a brass or woodwind is: a pitch (MIDI) and its breath

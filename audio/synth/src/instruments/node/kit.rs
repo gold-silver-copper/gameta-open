@@ -40,9 +40,9 @@
 //! and the snare to buses of their own, the hats wide, the cymbals into a
 //! room.
 
+use crate::fx::desk::{Desk, Pump, Strip, Track};
 use crate::instruments::storm::{self, GROUPS, Group, Hit, Trims};
 use crate::instruments::storm::{KETTLE, TOMS};
-use crate::fx::desk::{Desk, Pump, Strip, Track};
 use crate::song::{
     Activity, Class, Db, Node, NodeRef, Occurrence, Prepare, Run, Semitones, Shape, SongBuilder,
     What,

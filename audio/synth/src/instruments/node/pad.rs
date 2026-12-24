@@ -24,11 +24,11 @@
 //! **Outputs:** one stereo pair, the saws' own spread. A rack pad was heard
 //! through an ensemble: [`ensembled`] wires one after it.
 
+use crate::fx::Ensemble;
 pub use crate::instruments::rack::adsr;
 /// A pad's sound: its envelope, brightness, detune and level.
 pub use crate::instruments::rack::patch::Pad as Setting;
 use crate::instruments::{Family, Kind};
-use crate::fx::Ensemble;
 use crate::song::{
     Activity, Class, Db, Node, NodeRef, Occurrence, Pair, Prepare, Q, Ratio, Run, Semitones, Shape,
     SongBuilder, What,

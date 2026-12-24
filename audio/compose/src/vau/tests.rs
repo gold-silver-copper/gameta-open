@@ -118,10 +118,6 @@ fn a_fault_names_the_expression_and_the_word_meant() {
             "(drums (loop (chop (grid (kick \"X---x---X---x---\")) \"abc\")))",
             "3 letters, not 16",
         ),
-        (
-            "(drums (half-time (mangle 1 (grid (kick \"X---x---X---x---\")))))",
-            "stretch what is played",
-        ),
         ("(lead (tune (h4 1)))", "not a note"),
     ] {
         let f = write(4, "", body).unwrap_err();
@@ -129,7 +125,7 @@ fn a_fault_names_the_expression_and_the_word_meant() {
     }
     let f = write(1, "(phrase low (tune 1))", "(lead low)").unwrap_err();
     assert!(f.said.contains("a word already"), "{f}");
-    let f = write(1, "(op again () here (again))", "(lead (again))").unwrap_err();
+    let f = write(1, "(op round () here (round))", "(lead (round))").unwrap_err();
     assert!(f.said.contains("forever"), "{f}");
     let f = write(1, "", "(lead (tune 1)").unwrap_err();
     assert!(f.said.contains("never closed"), "{f}");
@@ -1251,7 +1247,7 @@ fn a_drummer_holds_back_where_the_song_does() {
                 _ => None,
             };
             match &e.what {
-                What::Cut { take, .. } => all.extend(take.music.events.iter().filter_map(hits)),
+                What::Read(r) => all.extend(r.reel.music.events.iter().filter_map(hits)),
                 _ => all.extend(hits(e)),
             }
         }
@@ -1290,12 +1286,9 @@ fn two_drummers_never_play_at_once() {
                 };
                 let half = |k: i64| (2.0 * e.at.to_f64() + 1e-6) as i64 + k;
                 match &e.what {
-                    What::Cut { word, .. } => {
-                        for h in 0..2 {
-                            if word.chars().skip(8 * h).take(8).any(|c| c != '-') {
-                                who.entry(half(h as i64)).or_default().insert(&p.name);
-                                kicks.entry(half(h as i64)).or_default().insert(&p.name);
-                            }
+                    What::Read(_) => {
+                        for of in [&mut who, &mut kicks] {
+                            of.entry(half(0)).or_default().insert(&p.name);
                         }
                     }
                     What::Hit { drum, .. } => {
@@ -1741,9 +1734,7 @@ fn whoever_is_out_is_out_and_the_others_go_on() {
         match (e.part.as_deref(), &e.what) {
             (Some("lead"), _) => assert_eq!(end, Q::bars(2)),
             (Some("bass"), _) => assert!(end <= edge),
-            (Some("drums"), What::Cut { word, .. }) if e.at == Q::bars(1) => {
-                assert_eq!(&**word, "abcdefgh--------");
-            }
+            (Some("drums"), What::Read(_)) => assert!(end <= edge),
             _ => {}
         }
     }

@@ -3,7 +3,7 @@
 //! sounds it, the library reads it to say what a play sounds
 //! ([`crate::tape::Heard`]).
 
-use crate::tape::take::{Cut, Dir, MOST_SPEED, MOST_STROKES, Motion, Play};
+use crate::tape::take::{Cut, Dir, MOST_SPEED, MOST_STROKES, Motion, Play, WHOLE};
 
 /// A play laid on its gesture: when each stroke starts, and the pitch a
 /// port added at its strike.
@@ -67,9 +67,25 @@ impl Path {
         f64::from(c.pitch + self.pitch + c.fall * f32::from(k))
     }
 
-    /// Where in its gesture age `g` is (0..1 over it).
+    /// Where in its gesture age `g` is (0..1 over it; the part of a brake it
+    /// is, over that).
     pub(crate) fn x(&self, g: f64) -> f64 {
-        g / self.gesture as f64
+        let x = g / self.gesture as f64;
+        if self.cut().part == WHOLE {
+            return x;
+        }
+        let (a, b) = self.part();
+        a + (b - a) * x
+    }
+
+    fn part(&self) -> (f64, f64) {
+        let (a, b) = self.cut().part;
+        (f64::from(a), f64::from(b))
+    }
+
+    /// Whether it is a tape run up from its stop.
+    pub(crate) fn starts_up(&self) -> bool {
+        self.cut().part.1 < self.cut().part.0
     }
 
     /// Song frames of travel at factor 1 from age `from` to age `to`.
@@ -77,6 +93,12 @@ impl Path {
         match self.cut().speed {
             // (Exactly the frames: a straight play lands on whole frames.)
             crate::tape::take::Speed::Steady => to - from,
+            // (A part of a brake is where the whole of it would be.)
+            s if self.cut().part != WHOLE => {
+                let (a, b) = self.part();
+                let whole = self.gesture as f64 / (b - a).abs();
+                whole * (s.integral(self.x(to)) - s.integral(0.0))
+            }
             s => {
                 let g = self.gesture as f64;
                 g * (s.integral(to / g) - s.integral(from / g))
@@ -121,7 +143,8 @@ impl Path {
     /// by its direction).
     pub(crate) fn speed(&self, g: u64) -> f64 {
         let (k, _) = self.stroke(g);
-        self.sign() * self.rate(k) * self.cut().speed.at(self.x(g as f64))
+        let on = if self.starts_up() { -1.0 } else { 1.0 };
+        on * self.sign() * self.rate(k) * self.cut().speed.at(self.x(g as f64))
     }
 
     /// Reel frames a song frame a grain of stroke `k` reads, `port` more

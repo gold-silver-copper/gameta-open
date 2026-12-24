@@ -35,9 +35,9 @@
 //! The figures are a drummer's where they are known and guesses where the
 //! comment says so. Everything is in seconds and metres.
 
-pub use synth::instruments::node::Drum;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+pub use synth::instruments::node::Drum;
 
 /// The shortest time between two wrist strokes of one hand, fresh
 /// (seconds): eight a second a hand, sixteen for the pair, the top of what
@@ -762,10 +762,8 @@ impl Drummer {
         if double {
             // A rebound: once, where the stroke fell, and never written
             // louder than the stroke it bounces off.
-            let fits = !doubled
-                && together(from, piece)
-                && n.loud <= q.loud
-                && gap >= self.bounce(limb);
+            let fits =
+                !doubled && together(from, piece) && n.loud <= q.loud && gap >= self.bounce(limb);
             // (Where the wrist had time a rebound is a waste of a stroke;
             // where it had not, a drummer who rolls in doubles minds the
             // softer second stroke less.)
@@ -813,8 +811,8 @@ impl Drummer {
                 // (A limb long at rest is over no piece in particular.)
                 let mut arms = node.arms;
                 for arm in &mut arms {
-                    let gone = (arm.last.and_then(|j| notes.get(j)))
-                        .is_none_or(|q| n.at - q.at >= far);
+                    let gone =
+                        (arm.last.and_then(|j| notes.get(j))).is_none_or(|q| n.at - q.at >= far);
                     if gone {
                         *arm = REST;
                     }
@@ -1047,8 +1045,8 @@ impl Drummer {
             if s.at <= from {
                 from - s.at >= pace.max(self.travel(limb, s.piece, piece))
             } else {
-                let room = (pace.max(self.travel(limb, piece, s.piece)))
-                    .max(self.prepare(limb, s.loud));
+                let room =
+                    (pace.max(self.travel(limb, piece, s.piece))).max(self.prepare(limb, s.loud));
                 s.at - to >= room
             }
         })
@@ -1081,16 +1079,14 @@ impl Drummer {
             let k = (step as u64).wrapping_mul(4096).wrapping_add(15);
             // (A ghost falls between the beats more than on them.)
             let liking = self.ghosts * if step.rem_euclid(2) == 1 { 1.0 } else { 0.3 };
-            let written = (strokes.iter())
-                .any(|s| s.step == step && together(s.piece, Drum::Snare));
+            let written =
+                (strokes.iter()).any(|s| s.step == step && together(s.piece, Drum::Snare));
             if written || unit(self.seed, k, 7) >= liking {
                 continue;
             }
             let due = clock.at(step, 0);
-            let at = due
-                + self.wander(due)
-                + self.drag
-                + self.steady * (unit(self.seed, k, 8) - 0.5);
+            let at =
+                due + self.wander(due) + self.drag + self.steady * (unit(self.seed, k, 8) - 0.5);
             let double = unit(self.seed, k, 10) < self.drags
                 && gap < 0.4 * six
                 && self.free(&line, weak, (at, at + gap), Drum::Ghost);
@@ -1529,17 +1525,39 @@ fn spot(piece: Drum) -> Option<usize> {
 /// (milliseconds, by [`spot`]): 20 ms and the distance at 6 m a second,
 /// worked out by hand from the kit's measurements and rounded down.
 const WAYS_MS: [[f64; 11]; 11] = [
-    [0.0, 96.0, 76.0, 89.0, 106.0, 127.0, 149.0, 182.0, 87.0, 99.0, 188.0],
-    [96.0, 0.0, 97.0, 138.0, 172.0, 178.0, 108.0, 216.0, 114.0, 128.0, 250.0],
-    [76.0, 97.0, 0.0, 69.0, 144.0, 123.0, 104.0, 166.0, 50.0, 65.0, 203.0],
-    [89.0, 138.0, 69.0, 0.0, 115.0, 76.0, 140.0, 126.0, 50.0, 47.0, 156.0],
-    [106.0, 172.0, 144.0, 115.0, 0.0, 101.0, 216.0, 156.0, 132.0, 132.0, 115.0],
-    [127.0, 178.0, 123.0, 76.0, 101.0, 0.0, 181.0, 84.0, 96.0, 85.0, 105.0],
-    [149.0, 108.0, 104.0, 140.0, 216.0, 181.0, 0.0, 196.0, 111.0, 118.0, 266.0],
-    [182.0, 216.0, 166.0, 126.0, 156.0, 84.0, 196.0, 0.0, 136.0, 120.0, 125.0],
-    [87.0, 114.0, 50.0, 50.0, 132.0, 96.0, 111.0, 136.0, 0.0, 36.0, 180.0],
-    [99.0, 128.0, 65.0, 47.0, 132.0, 85.0, 118.0, 120.0, 36.0, 0.0, 170.0],
-    [188.0, 250.0, 203.0, 156.0, 115.0, 105.0, 266.0, 125.0, 180.0, 170.0, 0.0],
+    [
+        0.0, 96.0, 76.0, 89.0, 106.0, 127.0, 149.0, 182.0, 87.0, 99.0, 188.0,
+    ],
+    [
+        96.0, 0.0, 97.0, 138.0, 172.0, 178.0, 108.0, 216.0, 114.0, 128.0, 250.0,
+    ],
+    [
+        76.0, 97.0, 0.0, 69.0, 144.0, 123.0, 104.0, 166.0, 50.0, 65.0, 203.0,
+    ],
+    [
+        89.0, 138.0, 69.0, 0.0, 115.0, 76.0, 140.0, 126.0, 50.0, 47.0, 156.0,
+    ],
+    [
+        106.0, 172.0, 144.0, 115.0, 0.0, 101.0, 216.0, 156.0, 132.0, 132.0, 115.0,
+    ],
+    [
+        127.0, 178.0, 123.0, 76.0, 101.0, 0.0, 181.0, 84.0, 96.0, 85.0, 105.0,
+    ],
+    [
+        149.0, 108.0, 104.0, 140.0, 216.0, 181.0, 0.0, 196.0, 111.0, 118.0, 266.0,
+    ],
+    [
+        182.0, 216.0, 166.0, 126.0, 156.0, 84.0, 196.0, 0.0, 136.0, 120.0, 125.0,
+    ],
+    [
+        87.0, 114.0, 50.0, 50.0, 132.0, 96.0, 111.0, 136.0, 0.0, 36.0, 180.0,
+    ],
+    [
+        99.0, 128.0, 65.0, 47.0, 132.0, 85.0, 118.0, 120.0, 36.0, 0.0, 170.0,
+    ],
+    [
+        188.0, 250.0, 203.0, 156.0, 115.0, 105.0, 266.0, 125.0, 180.0, 170.0, 0.0,
+    ],
 ];
 
 /// How far to the leading side of the seat each place is (centimetres).
@@ -1698,22 +1716,21 @@ mod tests {
             Drum::Ride,
         ];
         (0..32)
-            .map(|k| s(k, round[k as usize % round.len()], 0.5 + 0.05 * (k % 8) as f64))
+            .map(|k| {
+                s(
+                    k,
+                    round[k as usize % round.len()],
+                    0.5 + 0.05 * (k % 8) as f64,
+                )
+            })
             .collect()
     }
 
     fn passages() -> Vec<Vec<Stroke>> {
-        vec![
-            rock(2),
-            busy(2),
-            roll(2, Drum::Snare, 0.8),
-            crowd(),
-            fill(),
-        ]
+        vec![rock(2), busy(2), roll(2, Drum::Snare, 0.8), crowd(), fill()]
     }
 
     const TEMPOS: [f64; 6] = [90.0, 120.0, 150.0, 180.0, 220.0, 260.0];
-
 
     /// No limb plays two strokes closer together than it can, and none
     /// plays a piece it cannot reach: with what the drummer adds, with one
@@ -1860,8 +1877,18 @@ mod tests {
                 (loud(2), loud(3))
             };
             let (soon, rested) = (second(1), second(8));
-            assert!(soon.0 < 0.96 * rested.0, "hat: {} after {}", soon.0, rested.0);
-            assert!(soon.1 < 0.96 * rested.1, "snare: {} after {}", soon.1, rested.1);
+            assert!(
+                soon.0 < 0.96 * rested.0,
+                "hat: {} after {}",
+                soon.0,
+                rested.0
+            );
+            assert!(
+                soon.1 < 0.96 * rested.1,
+                "snare: {} after {}",
+                soon.1,
+                rested.1
+            );
         }
         // The same law at its root: the longer since the last stroke, the
         // louder the next can be, and the louder a stroke the longer it
@@ -1936,7 +1963,10 @@ mod tests {
             let same = a.differs(a);
             assert!(!same.heard() && same.feel == 0.0);
         }
-        assert!(10 * heard >= 9 * pairs, "{heard} of {pairs} pairs differ audibly");
+        assert!(
+            10 * heard >= 9 * pairs,
+            "{heard} of {pairs} pairs differ audibly"
+        );
     }
 
     /// Over many bars of a fast passage the hands tire, whoever plays: the
@@ -1956,13 +1986,26 @@ mod tests {
                     .filter(|x| (16 * from..16 * to).contains(&x.step))
                     .map(|x| x.loud)
                     .collect();
-                (mine.len(), mine.iter().sum::<f64>() / mine.len().max(1) as f64)
+                (
+                    mine.len(),
+                    mine.iter().sum::<f64>() / mine.len().max(1) as f64,
+                )
             };
             let (early, late) = (part(0, 4), part(bars - 4, bars));
             assert!(p.tired[0] > 0.0, "seed {seed} is not tired");
             let ratio = late.1 / early.1;
-            assert!((0.5..=0.97).contains(&ratio), "seed {seed}: {} then {}", early.1, late.1);
-            assert!(late.0 <= early.0, "seed {seed}: {} then {}", early.0, late.0);
+            assert!(
+                (0.5..=0.97).contains(&ratio),
+                "seed {seed}: {} then {}",
+                early.1,
+                late.1
+            );
+            assert!(
+                late.0 <= early.0,
+                "seed {seed}: {} then {}",
+                early.0,
+                late.0
+            );
             assert!(late.0 > 0);
             let quarters: Vec<f64> = (0..4).map(|q| part(6 * q, 6 * q + 6).1).collect();
             for w in quarters.windows(2) {
@@ -2082,7 +2125,9 @@ mod tests {
         ];
         for seed in 1..=6u64 {
             for bpm in [60.0, 80.0] {
-                let p = Drummer::new(seed).plain().perform(&strokes, Clock::straight(bpm));
+                let p = Drummer::new(seed)
+                    .plain()
+                    .perform(&strokes, Clock::straight(bpm));
                 assert_eq!(p.dropped.len(), 1);
                 assert_eq!(p.dropped[0].stroke.piece, Drum::Ride);
                 let main = p.played.iter().find(|x| x.from == Some(1)).unwrap();
@@ -2112,13 +2157,15 @@ mod tests {
                 ..without.clone()
             };
             let p = with.perform(&strokes, clock);
-            assert!(p.dropped.is_empty(), "seed {seed} left out {}", p.dropped.len());
+            assert!(
+                p.dropped.is_empty(),
+                "seed {seed} left out {}",
+                p.dropped.len()
+            );
             assert_eq!(p.faults(&with), 0);
             assert!(!without.perform(&strokes, clock).dropped.is_empty());
             for limb in Limb::ALL {
-                let wrist: Vec<f64> = (p.by(limb).filter(|x| !x.rebound))
-                    .map(|x| x.at)
-                    .collect();
+                let wrist: Vec<f64> = (p.by(limb).filter(|x| !x.rebound)).map(|x| x.at).collect();
                 for w in wrist.windows(2) {
                     assert!(w[1] - w[0] >= with.fastest(limb, 0.0) - 1e-9);
                 }
@@ -2142,7 +2189,11 @@ mod tests {
             }
             for bpm in (140..=200).step_by(10) {
                 let p = one.perform(&amen, Clock::straight(f64::from(bpm)));
-                assert!(p.dropped.is_empty(), "seed {seed} at {bpm}: {:?}", p.dropped);
+                assert!(
+                    p.dropped.is_empty(),
+                    "seed {seed} at {bpm}: {:?}",
+                    p.dropped
+                );
                 for x in p.played.iter().filter(|x| x.piece == Drum::Kick) {
                     assert_eq!(x.limb, one.limb(true, true));
                     assert!(x.loud >= 0.45, "seed {seed} at {bpm}: a kick of {}", x.loud);
@@ -2173,11 +2224,19 @@ mod tests {
                 let p = two.perform(&gravity, Clock::straight(bpm));
                 let kicks = p.dropped.iter().filter(|d| d.stroke.piece == Drum::Kick);
                 assert_eq!(kicks.count(), 0, "seed {seed} at {bpm}");
-                assert!(p.dropped.len() <= 14, "seed {seed} at {bpm}: {}", p.dropped.len());
+                assert!(
+                    p.dropped.len() <= 14,
+                    "seed {seed} at {bpm}: {}",
+                    p.dropped.len()
+                );
                 assert_eq!(p.faults(&two), 0);
             }
             let held = two.perform(&roll(16, Drum::Kick, 0.8), Clock::straight(240.0));
-            assert!(held.dropped.is_empty(), "seed {seed}: {}", held.dropped.len());
+            assert!(
+                held.dropped.is_empty(),
+                "seed {seed}: {}",
+                held.dropped.len()
+            );
             assert!(held.tired[1] > 0.9);
         }
     }
@@ -2284,7 +2343,13 @@ mod tests {
             hit(0.0, Drum::Kick, 0.5, lf, false),
             hit(0.1, Drum::Hat, 0.5, rh, false),
         ];
-        assert_eq!(audit(&two, &hat_foot), Faults { hat_foot: 1, ..none });
+        assert_eq!(
+            audit(&two, &hat_foot),
+            Faults {
+                hat_foot: 1,
+                ..none
+            }
+        );
         let loud = [
             hit(0.0, Drum::Snare, 0.9, rh, false),
             hit(0.13, Drum::Snare, 0.9, rh, false),

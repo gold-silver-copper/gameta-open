@@ -87,3 +87,45 @@
   (recoil gain ease
     (eval cue (under here (loose 0) (varied 0)))
     (eval m (under here (loose 0) (varied 0)))))
+; ---- Tape ----
+; A tape is music: `take`, `skip`, `seq` and `loop` cut it, `backwards` turns
+; it round, `stretch` slows it and sinks it. An edit is any call waiting for
+; its last operand: `backwards`, `(again 1/32)`, `(vau ('m) here ...)`.
+; These bars and no more: whoever fills the bars there are fills these.
+(op within (n 'm) here (take n (eval m (under here (bars n)))))
+; An edit done to one stretch of it, from and to in bars, the rest as it was.
+(op on (from to 'how 'm) here
+  (let whole (played m here))
+  (step '(seq (take ,from ,whole)
+              (within ,(- to from) ,(handed how '(skip ,from (take ,to ,whole))))
+              (skip ,to ,whole)) here))
+; Its first so many bars, over and over.
+(op again (size 'm) here (step '(loop (take ,size ,(played m here))) here))
+(op stutter (n 'm) here (step '(again ,(/ (the bars here) n) ,(played m here)) here))
+(op threes ('m) here (step '(again 3/16 ,(played m here)) here))
+(op cycle ('m) here (step '(again 1/4 ,(played m here)) here))
+; An eighth of it on every eighth, a sixteenth further in each time.
+(op staircase ('m) here
+  (step '(for k ,(floor (* 8 (the bars here))) (take 1/8 (skip (* (- k 1) 1/16) ,(played m here)))) here))
+; So many cells, so much of each open; the tape runs on behind.
+(op gate (cells open 'm) here
+  (let cell (/ (the bars here) cells))
+  (step '(for k ,cells
+           (seq (take ,(* cell open) (skip (* (- k 1) ,cell) ,(played m here)))
+                (rest ,(* 4 cell (- 1 open))))) here))
+; The same bars of another tape.
+(op swap (from to 'other 'm) here
+  (let whole (played m here))
+  (step '(seq (take ,from ,whole) (skip ,from (take ,to ,(played other here))) (skip ,to ,whole)) here))
+; Struck so many times, each stroke so much of the one before, each so many
+; semitones above it.
+(op roll (strokes ratio climb 'm) here
+  (step '(for k ,strokes
+           (take (shrinking k ,strokes ,ratio) (transpose (* ,climb (- k 1)) ,(played m here)))) here))
+(op power (x n) here (if (< n 1) 1 (* x (power x (- n 1)))))
+(op shrinking (k n ratio) here
+  (if (= ratio 1)
+    (/ (the bars here) n)
+    (/ (* (the bars here) (- 1 ratio) (power ratio (- k 1))) (- 1 (power ratio n)))))
+; Out of the way of the edits of a tape, and back in as it runs again.
+(op dodge ('tape 'm) here (step '(pulse ,(edited (eval tape here)) ,m) here))

@@ -75,7 +75,13 @@ fn d1_a_constant_node_port_survives_a_rest() {
         "supersaw spread",
         crate::instruments::node::Supersaws::new(band::SUPERSAW_LEAD),
         Tone::at(60.0),
-        |s, n| s.bind(n, crate::instruments::node::Supersaws::SPREAD, Curve::constant(4.0)),
+        |s, n| {
+            s.bind(
+                n,
+                crate::instruments::node::Supersaws::SPREAD,
+                Curve::constant(4.0),
+            )
+        },
     );
     let key = crate::instruments::node::Key {
         pitch: 60.0,
@@ -174,15 +180,25 @@ fn rises_fresh<F: Listed>(row: F, what: &str) -> Option<String> {
 /// D2, K1, K3: a sustained note entered late (a seek) sounds as held, on
 /// every shape (the parts shape's held models too); struck afresh it rises.
 fn d2_a_late_sustained_note_enters_at_its_age() {
-    use crate::instruments::node::{Brass, Choirs, Modelled, Pipes, Strings, WaveSynth, blown, bowed, sung};
-    let band = |name: &str| crate::instruments::node::Band::named(name).unwrap_or_else(|| panic!("{name}"));
+    use crate::instruments::node::{
+        Brass, Choirs, Modelled, Pipes, Strings, WaveSynth, blown, bowed, sung,
+    };
+    let band = |name: &str| {
+        crate::instruments::node::Band::named(name).unwrap_or_else(|| panic!("{name}"))
+    };
     let failed: Vec<String> = [
         enters_held(Strings::new(bowed::VIOLIN), "violin"),
         enters_held(Pipes::new(), "organ"),
         enters_held(Choirs::new(sung::CHOIR), "choir"),
-        enters_held(WaveSynth::new(crate::instruments::rack::patch::STRINGS), "synth strings"),
+        enters_held(
+            WaveSynth::new(crate::instruments::rack::patch::STRINGS),
+            "synth strings",
+        ),
         enters_held(Brass::new(blown::HORN), "horn"),
-        enters_held(crate::instruments::node::Woodwind::new(blown::CLARINET), "clarinet"),
+        enters_held(
+            crate::instruments::node::Woodwind::new(blown::CLARINET),
+            "clarinet",
+        ),
         enters_held(
             crate::instruments::node::Supersaws::new(crate::instruments::node::band::SUPERSAW_PAD),
             "supersaw pad",
@@ -191,15 +207,27 @@ fn d2_a_late_sustained_note_enters_at_its_age() {
             crate::instruments::node::Hands::new(crate::instruments::Played::Accordion),
             "accordion",
         ),
-        enters_held(crate::instruments::node::Hands::new(crate::instruments::Played::Erhu), "erhu"),
+        enters_held(
+            crate::instruments::node::Hands::new(crate::instruments::Played::Erhu),
+            "erhu",
+        ),
         enters_held(crate::instruments::node::Tonewheels::new(), "hammond"),
         enters_held(band("808 bass"), "808 bass"),
         enters_held(band("reese bass"), "reese bass"),
         enters_held(band("saw lead"), "saw lead"),
         enters_held(band("square lead"), "square lead"),
-        enters_held(Modelled::new(crate::instruments::Model::Pad), "modelled pad"),
-        enters_held(Modelled::new(crate::instruments::Model::Reese), "modelled reese"),
-        enters_held(Modelled::new(crate::instruments::Model::Lead), "modelled lead"),
+        enters_held(
+            Modelled::new(crate::instruments::Model::Pad),
+            "modelled pad",
+        ),
+        enters_held(
+            Modelled::new(crate::instruments::Model::Reese),
+            "modelled reese",
+        ),
+        enters_held(
+            Modelled::new(crate::instruments::Model::Lead),
+            "modelled lead",
+        ),
         rises_fresh(band("808 bass"), "808 bass"),
         rises_fresh(band("reese bass"), "reese bass"),
         rises_fresh(band("saw lead"), "saw lead"),
@@ -237,7 +265,10 @@ fn d3_a_moving_gain_on_a_modelled_note_is_the_same_at_every_buffer_size() {
 /// A held pad's and a roll's pitch follow their `PITCH` after the start.
 fn d3_a_bend_moves_a_held_pad_and_a_roll() {
     use crate::instruments::node::{Modelled, Sounded};
-    for (model, stroke) in [(crate::instruments::Model::Pad, 0), (crate::instruments::Model::Timpani, 1)] {
+    for (model, stroke) in [
+        (crate::instruments::Model::Pad, 0),
+        (crate::instruments::Model::Timpani, 1),
+    ] {
         let hear = |bend: bool| {
             let song = solo(Modelled::new(model), |s, n| {
                 let mut held = note(
@@ -630,8 +661,16 @@ fn b2_an_organ_reed_bends() {
     let hear = |bend: f32| {
         play(
             &solo(crate::instruments::node::PipePedal::new(), |s, n| {
-                s.bind(n, crate::instruments::node::PipePedal::STOP_1, Curve::constant(0.0));
-                s.bind(n, crate::instruments::node::PipePedal::STOP_2, Curve::constant(0.0));
+                s.bind(
+                    n,
+                    crate::instruments::node::PipePedal::STOP_1,
+                    Curve::constant(0.0),
+                );
+                s.bind(
+                    n,
+                    crate::instruments::node::PipePedal::STOP_2,
+                    Curve::constant(0.0),
+                );
                 let k = note(
                     1,
                     0,
@@ -696,8 +735,11 @@ fn c2_a_held_choir_note_morphs_its_vowel() {
                 },
             );
             if morph {
-                let v =
-                    Curve::<crate::song::Ratio>::new([(at(0), 0.0), (at(47_999), 0.0), (at(48_000), 2.0)]);
+                let v = Curve::<crate::song::Ratio>::new([
+                    (at(0), 0.0),
+                    (at(47_999), 0.0),
+                    (at(48_000), 2.0),
+                ]);
                 held = held.curve(Choirs::VOWEL, v);
             } else {
                 held = held.curve(Choirs::VOWEL, Curve::<crate::song::Ratio>::constant(0.0));
