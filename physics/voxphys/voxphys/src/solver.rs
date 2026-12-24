@@ -24,7 +24,8 @@ use std::f32::consts::TAU;
 use glam::{Mat3, Quat, Vec2, Vec3};
 use rayon::prelude::*;
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use crate::joint::Row;
 use crate::tree::{Joints, Response};

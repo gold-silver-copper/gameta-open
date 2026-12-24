@@ -733,7 +733,7 @@ impl Mountain {
                         (k > 0.0).then_some((st.y * k, k))
                     })
                     .fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
-                (weight > 0.0).then(|| sum / weight)
+                (weight > 0.0).then_some(sum / weight)
             })
             .collect();
         let first = rise.iter().flatten().next().copied().unwrap_or(0.0);

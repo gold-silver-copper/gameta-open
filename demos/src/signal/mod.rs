@@ -37,7 +37,7 @@ impl Demo for Signal {
     type Explore = timeline::Explore;
 
     fn load() -> Result<Signal, String> {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let (cables, landings, places, dcs, sats, floor) = std::thread::scope(|s| {
             let cables = s.spawn(data::cables);
             let landings = s.spawn(data::landings);

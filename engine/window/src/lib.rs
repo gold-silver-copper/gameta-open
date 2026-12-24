@@ -90,6 +90,8 @@ pub mod png;
 mod quit;
 mod run;
 mod script;
+#[cfg(target_family = "wasm")]
+pub mod web;
 
 pub use clock::Clock;
 pub use data::{cache_dir, data_dir, memory, scripted};
@@ -100,10 +102,10 @@ pub use headless::Headless;
 pub use input::{Button, Capture, Click, DEAD_ZONE, Input, KeyStroke, Mods, Stroke, deadzone};
 #[cfg(feature = "pads")]
 pub use input::{Pad, PadId};
-pub use launch::{Launch, Seeded, launch};
+pub use launch::{Launch, Seeded, args, launch};
 pub use pace::{Pace, RETRY, SIXTY_HZ};
 pub use pixels::Pixels;
-pub use run::run;
+pub use run::{NOT_YET, run};
 pub use script::{Offscreen, Script, script};
 pub use winit;
 pub use winit::event::MouseButton;

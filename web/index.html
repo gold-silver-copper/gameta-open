@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#050404" />
+<meta name="description" content="Games, music and demos in Rust, playing in the browser." />
+<title>gameta-open in the browser</title>
+<style>
+  body { margin: 0 auto; max-width: 1200px; padding: 1.5rem; box-sizing: border-box; background: #050404; color: #e9e2d2; font: 16px/1.5 "JetBrains Mono", ui-monospace, monospace; }
+  a { color: #d9b45b; }
+  a:focus-visible { outline: 2px solid #e9e2d2; outline-offset: 3px; }
+  h1 { margin: 0; font-size: 1.6rem; letter-spacing: .12em; }
+  h2 { margin: 2rem 0 .8rem; font-size: 1.1rem; }
+  header p { max-width: 70ch; }
+  .programs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .program { display: flex; flex-direction: column; gap: 4px; padding-bottom: 12px; border: 1px solid #3a352e; background: #0e0c0b; color: #a79f8f; text-decoration: none; }
+  .program:hover { border-color: #d9b45b; }
+  .program img { display: block; width: 100%; height: auto; }
+  .program strong, .program span, .program em { padding: 0 12px; }
+  .program strong { margin-top: 8px; color: #e9e2d2; }
+  .program span { font-size: 13px; }
+  .program em { font-size: 12px; font-style: normal; color: #d08a5c; }
+</style>
+</head>
+<body>
+<header>
+  <h1>gameta-open</h1>
+  <p>
+    Games, music and demos on one engine in Rust, compiled to WebAssembly.
+    They run in your browser, on your graphics card, and have sound.
+  </p>
+  <p><a href="https://github.com/gold-silver-copper/gameta-open">Source</a> · <a href="https://grift.rs/">grift.rs</a></p>
+</header>
+<p id="say" role="status">Loading the list.</p>
+<main id="list"></main>
+<script type="module">
+  // The programs are web/programs.json; each has a folder beside this page.
+  const kinds = [['game', 'Games'], ['app', 'Music and tools'], ['demo', 'Demos']];
+  const say = document.getElementById('say');
+  const make = (tag, props, ...kids) => {
+    const el = Object.assign(document.createElement(tag), props);
+    el.append(...kids);
+    return el;
+  };
+  const card = (p) => {
+    const args = (p.args ?? []).map(encodeURIComponent).join('&');
+    const el = make('a', { className: 'program', href: `./${p.package}/${args && `?${args}`}` });
+    if (p.thumb) el.append(make('img', { src: `./${p.thumb}`, alt: '', loading: 'lazy', width: 640, height: 400 }));
+    el.append(make('strong', { textContent: p.title }), make('span', { textContent: p.pitch }));
+    if (p.needs === 'webgpu' && !navigator.gpu) {
+      el.append(make('em', { textContent: 'Needs WebGPU, which this browser lacks' }));
+    }
+    return el;
+  };
+  try {
+    const answer = await fetch('./programs.json');
+    if (!answer.ok) throw new Error(answer.status);
+    const all = await answer.json();
+    for (const [kind, heading] of kinds) {
+      const cards = all.filter((p) => p.kind === kind).map(card);
+      if (cards.length) {
+        document.getElementById('list').append(
+          make('h2', { textContent: heading }), make('div', { className: 'programs' }, ...cards));
+      }
+    }
+    say.hidden = true;
+  } catch {
+    say.textContent = 'The list did not load. Reload the page to try again.';
+  }
+</script>
+</body>
+</html>

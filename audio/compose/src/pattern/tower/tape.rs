@@ -464,7 +464,7 @@ mod tests {
     use super::*;
     use crate::pattern::measure::render;
     use crate::pattern::tower::Arrangement;
-    use std::time::Instant;
+    use web_time::Instant;
 
     fn verify_breakcore_cross(label: &str, arr: &Arrangement, seed: u64) {
         let band = breakcore_chopped(seed);

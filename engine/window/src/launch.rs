@@ -19,6 +19,24 @@
 use crate::game::{Config, Game};
 use crate::pixels::Pixels;
 
+/// The program's own arguments: its command line after its name, or, in a
+/// browser, the page's address after `?`, split at each `&` (`?--seed&7`).
+pub fn args() -> Result<Vec<String>, String> {
+    #[cfg(target_family = "wasm")]
+    {
+        crate::web::watch_panics();
+        Ok(crate::web::args())
+    }
+    #[cfg(not(target_family = "wasm"))]
+    std::env::args_os()
+        .skip(1)
+        .map(|a| {
+            a.into_string()
+                .map_err(|a| format!("argument {:?} is not UTF-8", a.to_string_lossy()))
+        })
+        .collect()
+}
+
 /// Whether a game makes its world from a seed. One that does not refuses
 /// `--seed`: a seed given is never taken and then ignored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,11 +64,7 @@ impl Launch {
     /// This process's arguments (after the program's name). One that is not
     /// UTF-8 is an error naming it.
     pub fn from_env(seeded: Seeded) -> Result<Launch, String> {
-        let args = std::env::args_os().skip(1).map(|a| {
-            a.into_string()
-                .map_err(|a| format!("argument {:?} is not UTF-8", a.to_string_lossy()))
-        });
-        Launch::parse(args.collect::<Result<Vec<_>, _>>()?, seeded)
+        Launch::parse(args()?, seeded)
     }
 
     /// `args` with the engine's flags taken out. A flag with no value, or a
@@ -107,6 +121,14 @@ pub fn launch<G: Game>(
 ) -> Result<(), String> {
     match launch.script {
         Some(pixels) => crate::Script::stdio(&config, make, pixels, true),
-        None => crate::run(config, make()?).map(drop),
+        None => {
+            let ran = make().and_then(|game| crate::run(config, game).map(drop));
+            // (A browser shows nothing of what `main` answers.)
+            #[cfg(target_family = "wasm")]
+            if let Err(why) = &ran {
+                crate::web::failed(why);
+            }
+            ran
+        }
     }
 }

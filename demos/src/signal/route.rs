@@ -270,7 +270,7 @@ mod real {
     fn london_to_sydney() {
         let c = crate::signal::data::cables().unwrap();
         let l = crate::signal::data::landings().unwrap();
-        let t = std::time::Instant::now();
+        let t = web_time::Instant::now();
         let r = super::shortest(&c, &l, 2026.0, super::LONDON, super::SYDNEY).unwrap();
         println!("{:?}", t.elapsed());
         for leg in &r.legs {

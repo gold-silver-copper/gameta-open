@@ -327,7 +327,7 @@ impl Place {
             (shared.map.chosen.kit != Some(world_gen::content::BiomeKit::Planets)).then(|| {
                 let link = Arc::new(crate::life::Link::new(spawn.at));
                 let (shared, life) = (shared.clone(), link.clone());
-                std::thread::spawn(move || crate::life::run(seed, &*shared, &life));
+                work::again("life", crate::life::run(seed, shared, life));
                 link
             });
         let mut place = Place {
@@ -390,12 +390,13 @@ impl Place {
     ) -> std::sync::mpsc::Receiver<Result<world_gen::explore::view::View, String>> {
         let (tx, rx) = std::sync::mpsc::channel();
         let shared = self.shared.clone();
-        std::thread::spawn(move || {
+        work::again("view", move || {
             let _ = tx.send(world_gen::explore::view::View::new(
                 &shared.map,
                 origin,
                 world_gen::explore::gpu::Table::NEAR,
             ));
+            None
         });
         rx
     }
@@ -767,7 +768,7 @@ mod tests {
             return;
         };
         place.follow(start.pos, Vec3::ZERO);
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         let mut came = HashSet::new();
         let failed = loop {
             let (fresh, _) = place.changes(64);
@@ -786,7 +787,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         };
         place.follow(start.pos + Vec3::X * 900.0, Vec3::ZERO);
-        let began = std::time::Instant::now();
+        let began = web_time::Instant::now();
         loop {
             let (_, gone) = place.changes(64);
             if !gone.is_empty() {
@@ -863,7 +864,7 @@ mod tests {
             // (The feet, as a visit starts.)
             let mut at = spawn.at - DVec3::Y * 1.5;
             let mut life = Life::new(seed, &crate::life::KINDS);
-            let began = std::time::Instant::now();
+            let began = web_time::Instant::now();
             for step in 0..steps {
                 let going = if step > steps * 3 / 4 {
                     Vec3::new(18.0, 0.0, 6.0)

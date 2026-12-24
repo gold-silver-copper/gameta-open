@@ -762,132 +762,6 @@ pub fn normal(p: Vec3, e: f32) -> Vec3 {
     n.normalize_or(Vec3::Y)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Over the roof every spire stands whole: a point inside any of them
-    /// is inside the field, also in a neighbouring region's cell (a spire
-    /// reaches past its own), so nothing passes through one.
-    #[test]
-    fn every_spire_that_reaches_a_point_is_in_the_field() {
-        let mut draws = seed::Rng::new(0x2545_f491);
-        let mut rnd = || draws.unit();
-        let mut inside = 0;
-        for _ in 0..200_000 {
-            let p = vec3(
-                (rnd() - 0.5) * 6.0 * REGION,
-                ROOF + SWELL + 10.0 + rnd() * 9_000.0,
-                (rnd() - 0.5) * 6.0 * REGION,
-            );
-            let (cx, cz) = ((p.x / REGION).floor() as i32, (p.z / REGION).floor() as i32);
-            for dz in -1..=1 {
-                for dx in -1..=1 {
-                    if spire(&region(cx + dx, cz + dz), p, FINEST).d < 0.0 {
-                        inside += 1;
-                        let d = sample(p, FINEST).d;
-                        assert!(
-                            d < 0.0,
-                            "{p:?}: in the spire of ({}, {}) but the field says {d}",
-                            cx + dx,
-                            cz + dz
-                        );
-                    }
-                }
-            }
-        }
-        assert!(inside > 100, "only {inside} points fell in a spire");
-    }
-
-    #[test]
-    fn the_field_is_finite_everywhere_and_nothing_falls_through_the_bedrock() {
-        for i in 0..2000 {
-            let t = i as f32;
-            let p = vec3(
-                (t * 7919.0).sin() * 2e5,
-                (t * 104.7).sin() * 8000.0,
-                (t * 6007.0).cos() * 2e5,
-            );
-            let d = field(p, FINEST);
-            assert!(d.is_finite(), "{p:?}");
-            if p.y < BEDROCK - 1.0 {
-                assert!(d < 0.0, "under the bedrock at {p:?}: {d}");
-            }
-        }
-    }
-
-    /// Sample the field along random segments: it never claims more room
-    /// than the segment shows, after the safety factor.
-    #[test]
-    fn the_field_is_a_bound_after_the_safety_factor() {
-        let mut worst = 0.0f32;
-        for i in 0..20_000 {
-            let t = i as f32;
-            let a = vec3(
-                (t * 12.9898).sin() * 1e5,
-                (t * 78.233).sin() * 4500.0,
-                (t * 37.719).cos() * 1e5,
-            );
-            let dir = vec3((t * 3.1).sin(), (t * 1.7).cos(), (t * 2.3).sin()).normalize_or(Vec3::X);
-            let b = a + dir * 40.0;
-            let (fa, fb) = (sample(a, FINEST).d, sample(b, FINEST).d);
-            let l = (fa - fb).abs() / 40.0;
-            if l * SAFETY > 1.01 {
-                eprintln!(
-                    "jump {l:.2} at {a:?}: {fa} {fb} kind {}",
-                    home(vec2(a.x, a.z)).kind
-                );
-            }
-            worst = worst.max(l);
-        }
-        assert!(worst * SAFETY <= 1.01, "Lipschitz {worst}");
-    }
-
-    /// Wherever you stand, a floor to hop and a wall to surf are near: the
-    /// big galleries' floor and walls are within half a spacing of any
-    /// point, and solid.
-    #[test]
-    fn a_floor_and_a_surf_are_near_everywhere() {
-        let (spacing, floor, _, turn) = GALLERIES[0];
-        let (s, c) = turn.sin_cos();
-        for i in 0..400 {
-            let t = i as f32;
-            let p = vec2((t * 911.0).sin() * 1e5, (t * 577.0).cos() * 1e5);
-            // Walk one spacing across the big galleries, both ways and on
-            // the diagonals (at a crossing the walls are diagonal), at their
-            // floor and at mid-wall height.
-            let mut floor_hits = 0;
-            let mut wall_hits = 0;
-            let diag = std::f32::consts::FRAC_1_SQRT_2;
-            for dir in [
-                vec2(c, s),
-                vec2(-s, c),
-                vec2(c - s, s + c) * diag,
-                vec2(c + s, s - c) * diag,
-            ] {
-                for k in -40..=40 {
-                    let x = k as f32 * (spacing / 80.0);
-                    let q = p + dir * x;
-                    let f = vec3(q.x, floor + 1.0, q.y);
-                    if field(f, FINEST) < 2.0 && normal(f, 2.0).y > 0.95 {
-                        floor_hits += 1;
-                    }
-                    let w = vec3(q.x, floor + 700.0, q.y);
-                    let d = field(w, FINEST);
-                    if d.abs() < 120.0 {
-                        let n = normal(w, 2.0).y;
-                        if (0.5..0.7).contains(&n) {
-                            wall_hits += 1;
-                        }
-                    }
-                }
-            }
-            assert!(floor_hits > 0, "no floor across {p:?}");
-            assert!(wall_hits > 0, "no surf wall across {p:?}");
-        }
-    }
-}
-
 /// Where the body can be put, by click.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Spot {
@@ -1069,4 +943,130 @@ pub fn survey(samples: u32) -> String {
         pc(with_ground, 2),
         pc(with_ground, 3)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Over the roof every spire stands whole: a point inside any of them
+    /// is inside the field, also in a neighbouring region's cell (a spire
+    /// reaches past its own), so nothing passes through one.
+    #[test]
+    fn every_spire_that_reaches_a_point_is_in_the_field() {
+        let mut draws = seed::Rng::new(0x2545_f491);
+        let mut rnd = || draws.unit();
+        let mut inside = 0;
+        for _ in 0..200_000 {
+            let p = vec3(
+                (rnd() - 0.5) * 6.0 * REGION,
+                ROOF + SWELL + 10.0 + rnd() * 9_000.0,
+                (rnd() - 0.5) * 6.0 * REGION,
+            );
+            let (cx, cz) = ((p.x / REGION).floor() as i32, (p.z / REGION).floor() as i32);
+            for dz in -1..=1 {
+                for dx in -1..=1 {
+                    if spire(&region(cx + dx, cz + dz), p, FINEST).d < 0.0 {
+                        inside += 1;
+                        let d = sample(p, FINEST).d;
+                        assert!(
+                            d < 0.0,
+                            "{p:?}: in the spire of ({}, {}) but the field says {d}",
+                            cx + dx,
+                            cz + dz
+                        );
+                    }
+                }
+            }
+        }
+        assert!(inside > 100, "only {inside} points fell in a spire");
+    }
+
+    #[test]
+    fn the_field_is_finite_everywhere_and_nothing_falls_through_the_bedrock() {
+        for i in 0..2000 {
+            let t = i as f32;
+            let p = vec3(
+                (t * 7919.0).sin() * 2e5,
+                (t * 104.7).sin() * 8000.0,
+                (t * 6007.0).cos() * 2e5,
+            );
+            let d = field(p, FINEST);
+            assert!(d.is_finite(), "{p:?}");
+            if p.y < BEDROCK - 1.0 {
+                assert!(d < 0.0, "under the bedrock at {p:?}: {d}");
+            }
+        }
+    }
+
+    /// Sample the field along random segments: it never claims more room
+    /// than the segment shows, after the safety factor.
+    #[test]
+    fn the_field_is_a_bound_after_the_safety_factor() {
+        let mut worst = 0.0f32;
+        for i in 0..20_000 {
+            let t = i as f32;
+            let a = vec3(
+                (t * 12.9898).sin() * 1e5,
+                (t * 78.233).sin() * 4500.0,
+                (t * 37.719).cos() * 1e5,
+            );
+            let dir = vec3((t * 3.1).sin(), (t * 1.7).cos(), (t * 2.3).sin()).normalize_or(Vec3::X);
+            let b = a + dir * 40.0;
+            let (fa, fb) = (sample(a, FINEST).d, sample(b, FINEST).d);
+            let l = (fa - fb).abs() / 40.0;
+            if l * SAFETY > 1.01 {
+                eprintln!(
+                    "jump {l:.2} at {a:?}: {fa} {fb} kind {}",
+                    home(vec2(a.x, a.z)).kind
+                );
+            }
+            worst = worst.max(l);
+        }
+        assert!(worst * SAFETY <= 1.01, "Lipschitz {worst}");
+    }
+
+    /// Wherever you stand, a floor to hop and a wall to surf are near: the
+    /// big galleries' floor and walls are within half a spacing of any
+    /// point, and solid.
+    #[test]
+    fn a_floor_and_a_surf_are_near_everywhere() {
+        let (spacing, floor, _, turn) = GALLERIES[0];
+        let (s, c) = turn.sin_cos();
+        for i in 0..400 {
+            let t = i as f32;
+            let p = vec2((t * 911.0).sin() * 1e5, (t * 577.0).cos() * 1e5);
+            // Walk one spacing across the big galleries, both ways and on
+            // the diagonals (at a crossing the walls are diagonal), at their
+            // floor and at mid-wall height.
+            let mut floor_hits = 0;
+            let mut wall_hits = 0;
+            let diag = std::f32::consts::FRAC_1_SQRT_2;
+            for dir in [
+                vec2(c, s),
+                vec2(-s, c),
+                vec2(c - s, s + c) * diag,
+                vec2(c + s, s - c) * diag,
+            ] {
+                for k in -40..=40 {
+                    let x = k as f32 * (spacing / 80.0);
+                    let q = p + dir * x;
+                    let f = vec3(q.x, floor + 1.0, q.y);
+                    if field(f, FINEST) < 2.0 && normal(f, 2.0).y > 0.95 {
+                        floor_hits += 1;
+                    }
+                    let w = vec3(q.x, floor + 700.0, q.y);
+                    let d = field(w, FINEST);
+                    if d.abs() < 120.0 {
+                        let n = normal(w, 2.0).y;
+                        if (0.5..0.7).contains(&n) {
+                            wall_hits += 1;
+                        }
+                    }
+                }
+            }
+            assert!(floor_hits > 0, "no floor across {p:?}");
+            assert!(wall_hits > 0, "no surf wall across {p:?}");
+        }
+    }
 }

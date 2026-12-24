@@ -20,7 +20,8 @@ mod tests;
 use band::{Selection, Tune};
 use radio::sound::Device;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 use window::{Config, Launch, Pixels, Script, Seeded};
 
 pub const NAME: &str = "vau";
@@ -201,7 +202,7 @@ fn opening(asked: &Asked) -> live::Opening {
 /// window, one from the clock; else 1.
 fn launch_seed(asked: Option<u64>, windowed: bool) -> u64 {
     let clock = || {
-        let since = std::time::UNIX_EPOCH.elapsed().unwrap_or_default();
+        let since = web_time::UNIX_EPOCH.elapsed().unwrap_or_default();
         u64::from(since.subsec_nanos() % 100_000).max(1)
     };
     asked.unwrap_or_else(|| if windowed { clock() } else { 1 })

@@ -60,8 +60,8 @@ fn start() -> Result<(), String> {
         }
     }
     let seed: Option<u32> = launch.seed()?;
-    let default_seed = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let default_seed = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .map_or(1, |d| (d.as_secs() % 1_000_000) as u32);
     let config = window::Config {
         fixed: Some(window::Clock::new(game::RATE, 8)),

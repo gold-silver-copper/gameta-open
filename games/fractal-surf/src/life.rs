@@ -23,7 +23,8 @@ use seed::num::smoothstep;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// A kind of creature: its cells, its groups and how its members move.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -650,18 +651,26 @@ impl Link {
     }
 }
 
-/// The simulation, until the link is no longer alive: a step every `STEP`
-/// seconds (a slow machine falls behind rather than catching up).
-pub fn run(seed: u64, air: &dyn Air, link: &Link) {
+/// The simulation, for `work::again` to run until the link is no longer
+/// alive: a step every `STEP` seconds (a slow machine falls behind rather
+/// than catching up).
+pub fn run<A: Air + 'static>(
+    seed: u64,
+    air: Arc<A>,
+    link: Arc<Link>,
+) -> impl FnMut() -> Option<Duration> {
     let mut life = Life::new(seed, &KINDS);
     let step = Duration::from_secs_f32(STEP);
-    while link.alive.load(Ordering::Relaxed) {
+    move || {
+        if !link.alive.load(Ordering::Relaxed) {
+            return None;
+        }
         let began = Instant::now();
         let (player, going) = *link.player.lock().unwrap_or_else(PoisonError::into_inner);
-        life.step(air, player, going);
+        life.step(&*air, player, going);
         let shot = Arc::new(life.shot(player));
         *link.shot.lock().unwrap_or_else(PoisonError::into_inner) = shot;
-        std::thread::sleep(step.saturating_sub(began.elapsed()));
+        Some(step.saturating_sub(began.elapsed()))
     }
 }
 

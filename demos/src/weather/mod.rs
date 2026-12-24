@@ -128,7 +128,7 @@ impl Demo for Weather {
     type Explore = timeline::Explore;
 
     fn load() -> Result<Weather, String> {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let (sky, winds, track, lightning, city) = std::thread::scope(|s| {
             let sky = s.spawn(data::sky);
             let winds = s.spawn(data::winds);

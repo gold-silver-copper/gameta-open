@@ -57,7 +57,8 @@ mod tree;
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::hash::Hash;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 use glam::{IVec3, Quat, Vec3};
 use rayon::prelude::*;

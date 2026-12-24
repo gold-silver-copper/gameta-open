@@ -65,7 +65,7 @@ impl Demo for Watershed {
     type Explore = timeline::Explore;
 
     fn load() -> Result<Watershed, String> {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let (rivers, elevation, region) = std::thread::scope(|s| {
             let rivers = s.spawn(data::rivers);
             let elevation = s.spawn(data::elevation);

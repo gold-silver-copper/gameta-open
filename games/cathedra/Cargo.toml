@@ -6,6 +6,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+web-time.workspace = true
 architecture.workspace = true
 view.workspace = true
 walk.workspace = true

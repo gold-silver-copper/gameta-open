@@ -347,7 +347,7 @@ fn cell_mean(r: &Raster, x: f64, y: f64, half: f64) -> Option<f32> {
             }
         }
     }
-    (valid > 0 && valid * 2 >= all).then(|| (sum / valid as f64) as f32)
+    (valid > 0 && valid * 2 >= all).then_some((sum / valid as f64) as f32)
 }
 
 fn coarse_level(src: &Sources, o: &mut Out) -> Result<HashMap<(i32, i32), Tile>, String> {

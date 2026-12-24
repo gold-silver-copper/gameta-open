@@ -671,7 +671,7 @@ fn flame_fs(in: Flame) -> @location(0) vec4<f32> {
     return vec4<f32>(texel.rgb * texel.a * mix(1.5, 0.45, halo), 1.0);
 }
 
-@group(2) @binding(0) var depth_map: texture_depth_2d;
+@group(2) @binding(0) var depth_map: texture_2d<f32>;
 
 // The key light's shafts in the air under a roof: along each pixel's
 // line of sight, how much lit air there is and what colour the glass made
@@ -681,7 +681,7 @@ fn flame_fs(in: Flame) -> @location(0) vec4<f32> {
 @fragment
 fn beams_fs(in: Whole) -> @location(0) vec4<f32> {
     let at = vec2<i32>(in.clip.xy);
-    let depth = textureLoad(depth_map, clamp(at, vec2<i32>(0), vec2<i32>(frame.size.xy) - 1), 0);
+    let depth = textureLoad(depth_map, clamp(at, vec2<i32>(0), vec2<i32>(frame.size.xy) - 1), 0).r;
     let dir = ray(in.uv);
     let far = min(frame.fwd.w / max(depth, 1e-6), 120.0);
     let steps = 28.0;

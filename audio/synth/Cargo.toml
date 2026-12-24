@@ -13,6 +13,11 @@ cpal.workspace = true
 dsp.workspace = true
 rtrb.workspace = true
 seed.workspace = true
+web-time.workspace = true
+work.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+cpal = { workspace = true, features = ["wasm-bindgen"] }
 
 [dev-dependencies]
 assert_no_alloc.workspace = true

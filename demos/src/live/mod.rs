@@ -118,7 +118,7 @@ impl Demo for Live {
     type Explore = timeline::Explore;
 
     fn load() -> Result<Live, String> {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let state = feeds::start()?;
         let lights = engine::assets::night_lights().map(|img| places::Lights::new(&img));
         feeds::first_round(&state, 12.0);

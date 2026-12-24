@@ -180,7 +180,7 @@ fn triangles<'a>(
                 .get(p.indices.start as usize..p.indices.end as usize)
                 .unwrap_or(&[]);
             indices.as_chunks::<3>().0.iter().filter_map(move |t| {
-                let v = |i: u32| part.vertices.get((p.base + i as i32) as usize);
+                let v = |i: u32| part.vertices.get(i as usize);
                 let (a, b, c) = (v(t[0])?, v(t[1])?, v(t[2])?);
                 // (What glows is light, not a body: it stops no ray.)
                 if a.mat[0] == gothic::stone::mat::GLOW {
@@ -220,7 +220,7 @@ fn looks<S: Send>(count: usize, look: impl Fn(usize, &mut Vec<u32>) -> S + Sync)
 /// threads of its own; nothing here touches the GPU, so it runs on a
 /// thread of its own while the game goes on.
 pub fn bake(region: &Region) -> Probes {
-    let started = std::time::Instant::now();
+    let started = web_time::Instant::now();
     let dims = region.dims;
     let size = Vec3::new(dims[0] as f32, dims[1] as f32, dims[2] as f32) * CELL;
     let near = (
@@ -367,7 +367,6 @@ mod tests {
         let part = Drawn {
             stone: vec![Piece {
                 indices: 0..b.stone.indices.len() as u32,
-                base: 0,
                 centre: (lo + hi) * 0.5,
                 radius: (hi - lo).length() * 0.5,
             }],

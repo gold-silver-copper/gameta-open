@@ -82,7 +82,7 @@ fn cache() -> Cache {
 }
 
 pub fn load() -> Result<Data, String> {
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     let (stars, constellations, milky_way, moon, moon_dem, jupiter, cmb) =
         std::thread::scope(|s| {
             let stars = s.spawn(|| -> Result<_, String> {

@@ -349,7 +349,7 @@ fn the_dressing_grows_in_its_own_country_out_of_a_walkers_way_on_the_ground() {
         let country = Country::new(seed);
         let land = &country.land;
         for (n, (i, j)) in sample(&country).into_iter().enumerate() {
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             let d = dressed(&country, i, j);
             spent += started.elapsed();
             let count = (d.stone.indices.len() + d.trim.indices.len()) / 3;

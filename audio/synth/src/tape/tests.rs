@@ -690,7 +690,7 @@ fn an_aligned_cloud_entered_late_is_bounded() {
     let mut r = crate::mixer::Render::new(engine);
     let mut late = vec![0.0; 2 * 4_000];
     let (first, rest) = late.split_at_mut(2 * 64);
-    let t = std::time::Instant::now();
+    let t = web_time::Instant::now();
     r.pull(first, 2);
     println!(
         "aligned landing: {:.0} us for its first quantum",

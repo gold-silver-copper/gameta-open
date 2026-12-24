@@ -713,7 +713,7 @@ pub struct Renderer {
     /// The clock's readings taken.
     read: u64,
     /// When the frame being drawn began, and the time it has (`adapt`).
-    when: Option<(std::time::Instant, std::time::Duration)>,
+    when: Option<(web_time::Instant, std::time::Duration)>,
     far_share: FarShare,
     /// The march's scale while a world is seen (FAST and SHARP move it).
     pub world_scale: f32,
@@ -1568,7 +1568,7 @@ impl Renderer {
     /// timestamps, the frame time). Once for each frame drawn, before it is
     /// drawn: the frame begins at `now` and has `period`
     /// (`window::Ctx::now`, `budget`).
-    pub fn adapt(&mut self, now: std::time::Instant, period: std::time::Duration) {
+    pub fn adapt(&mut self, now: web_time::Instant, period: std::time::Duration) {
         self.when = Some((now, period));
         // A world's picture follows its far march (`draw`).
         if self.seen.is_none() {
@@ -1597,7 +1597,7 @@ pub fn gpu_bench(
     let scale = scale.unwrap_or(START_SCALE);
     use crate::bot::{Hands, Scene};
     use crate::game::Run;
-    let began = std::time::Instant::now();
+    let began = web_time::Instant::now();
     let gpu = Gpu::headless(&options())?;
     let pic = gpu::Picture::with_format(&gpu, size, wgpu::TextureFormat::Rgba8UnormSrgb);
     let mut run = Run::new();
@@ -1612,7 +1612,7 @@ pub fn gpu_bench(
     let mut times = Vec::with_capacity(frames);
     let mut cpu = Vec::with_capacity(frames);
     for f in 0..frames {
-        let t0 = std::time::Instant::now();
+        let t0 = web_time::Instant::now();
         let secs = f as f32 / 60.0;
         let target = ((f + 1) as f32 * run.cv.tickrate.per_second() / 60.0) as u64;
         let landings = run.tally.landings;
@@ -1647,7 +1647,7 @@ pub fn gpu_bench(
             startup = began.elapsed().as_secs_f64() * 1000.0;
         }
         if adapt {
-            renderer.adapt(std::time::Instant::now(), window::SIXTY_HZ);
+            renderer.adapt(web_time::Instant::now(), window::SIXTY_HZ);
         }
         times.push(ms);
         cpu.push(c.as_secs_f64() * 1000.0);
@@ -1900,7 +1900,7 @@ pub fn shots(dir: &str, scale: f32, shadows: u32) -> Result<String, String> {
         renderer.cut();
         let mut ms = 0.0;
         for k in 0..32 {
-            let t0 = std::time::Instant::now();
+            let t0 = web_time::Instant::now();
             let mut enc = gpu.device.create_command_encoder(&Default::default());
             renderer.draw(&gpu, &mut enc, &pic.view, &v);
             if k == 31 {
@@ -1969,7 +1969,7 @@ pub fn world_shots(dir: &str, seed: u64, scale: f32) -> Result<String, String> {
     renderer.scale = scale;
     let map = WorldMap::new(seed);
     let cpu = Arc::new(world_cpu::Cpu::default());
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     let lens = Lens {
         tall: 1.431_17,
         wide: 16.0 / 9.0,
@@ -1991,7 +1991,7 @@ pub fn world_shots(dir: &str, seed: u64, scale: f32) -> Result<String, String> {
     renderer.seen = Some(view);
     let keys = wanted(spawn.at);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().saturating_sub(2));
-    let t0 = std::time::Instant::now();
+    let t0 = web_time::Instant::now();
     let built = build_chunks(&cpu, &map, &keys, threads);
     let (mut with, mut triangles) = (0, 0);
     for chunk in &built {
@@ -2047,7 +2047,7 @@ pub fn world_shots(dir: &str, seed: u64, scale: f32) -> Result<String, String> {
         renderer.cut();
         let mut ms = 0.0;
         for _ in 0..160 {
-            let t0 = std::time::Instant::now();
+            let t0 = web_time::Instant::now();
             let mut enc = gpu.device.create_command_encoder(&Default::default());
             renderer.draw(&gpu, &mut enc, &pic.view, &v);
             renderer.submit(&gpu, enc);
@@ -2091,7 +2091,7 @@ mod tests {
         assert!(view.is_ok());
         r.seen = view.ok().map(std::sync::Arc::new);
         // Frames 50 ms apart: slow ones.
-        let mut now = std::time::Instant::now();
+        let mut now = web_time::Instant::now();
         let mut slow = |r: &mut super::Renderer| {
             now += std::time::Duration::from_millis(50);
             r.adapt(now, window::SIXTY_HZ);

@@ -19,7 +19,7 @@ struct Lamps {
 @group(1) @binding(2) var sun_map: texture_depth_2d;
 @group(1) @binding(3) var compare: sampler_comparison;
 @group(1) @binding(4) var glass_map: texture_2d<f32>;
-@group(1) @binding(5) var glass_depth: texture_depth_2d;
+@group(1) @binding(5) var glass_depth: texture_2d<f32>;
 @group(1) @binding(6) var probes: texture_3d<f32>;
 @group(1) @binding(7) var smooth_sampler: sampler;
 @group(1) @binding(8) var lamp_maps: texture_depth_2d;

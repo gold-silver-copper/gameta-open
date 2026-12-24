@@ -7,7 +7,7 @@ use bytemuck::{Pod, Zeroable};
 use engine::font;
 use engine::shell::{Ctx, Ended, Input, Screen, Step};
 use std::collections::VecDeque;
-use std::time::Instant;
+use web_time::Instant;
 use winit::keyboard::{Key, NamedKey};
 
 const THUMB: [u32; 2] = [640, 400];

@@ -86,7 +86,7 @@ impl Ground {
                 }
             }
         }
-        (n * 2 > SUB * SUB).then(|| (sx / n as f64, sy / n as f64))
+        (n * 2 > SUB * SUB).then_some((sx / n as f64, sy / n as f64))
     }
 
     /// Whether the ice at `x`, `y` floats (the mask's nearest pixel).

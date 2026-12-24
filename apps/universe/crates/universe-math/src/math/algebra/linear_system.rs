@@ -124,7 +124,7 @@ pub fn solve_pair(m: [[f64; 2]; 2], r: [f64; 2]) -> Option<[f64; 2]> {
     let [[a, b], [c, d]] = m;
     let [p, q] = r;
     let det = a * d - b * c;
-    let x = (det != 0.).then(|| [(p * d - q * b) / det, (q * a - p * c) / det]);
+    let x = (det != 0.).then_some([(p * d - q * b) / det, (q * a - p * c) / det]);
     LAW.gives(x)
 }
 

@@ -197,6 +197,12 @@ fn ask<R>(asked: Asked, f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// `f` run as on a thread of its own: with nothing asked wrong, and no [`tally`] hearing it.
+#[cfg(target_family = "wasm")]
+pub(crate) fn apart<R>(f: impl FnOnce() -> R) -> R {
+    tally(|| ask(None, f)).0
+}
+
 /// One law that answered: its key, which `static` it is (two for one key: one is a copy),
 /// and how many times.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

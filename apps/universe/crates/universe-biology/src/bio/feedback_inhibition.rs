@@ -91,7 +91,7 @@ impl Pathway {
         } else {
             (a - (a * a - 4. * a * b).sqrt()) / 2.
         };
-        (rate > 0.).then(|| 4. / rate)
+        (rate > 0.).then_some(4. / rate)
     }
     /// Where the levels settle, from the two hyperbolas alone: the second enzyme runs at
     /// the demand at [X] = Km D / (Vmax − D); the first, held back by P, at
@@ -101,7 +101,7 @@ impl Pathway {
         let (k2, v2) = (self.second.km(), self.second.vmax());
         let (k1, v1) = (self.first.enzyme.km(), self.first.enzyme.vmax());
         let ki = KI_OFF / KI_ON;
-        let x = (d < v2).then(|| k2 * d / (v2 - d));
+        let x = (d < v2).then_some(k2 * d / (v2 - d));
         let p = ki * ((v1 * self.s / d - self.s) / k1 - 1.);
         (x, (p > 0.).then_some(p))
     }

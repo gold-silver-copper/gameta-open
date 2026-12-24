@@ -375,7 +375,7 @@ fn whoever_asks_kept_while_a_thing_is_worked_out_waits_for_it() {
                 let _ = started.send(());
                 // Held open until the others have asked (or a second has
                 // passed: then they asked late and found it made).
-                let t = std::time::Instant::now();
+                let t = web_time::Instant::now();
                 while asking.load(Ordering::SeqCst) < 7 && t.elapsed().as_secs() < 1 {
                     std::thread::yield_now();
                 }

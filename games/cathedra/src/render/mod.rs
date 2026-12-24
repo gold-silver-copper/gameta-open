@@ -234,7 +234,7 @@ impl Renderer {
                 },
                 gpu::post::sampler(2),
             ]);
-        let depth_layout = gpu::post::layout(device, "depth", &[gpu::post::depth(0)]);
+        let depth_layout = gpu::post::layout(device, "depth", &[gpu::post::picture(0, false)]);
         let frame_buf = gpu::post::uniform_buffer(device, "frame", size_of::<FrameU>() as u64);
         // Texels are sharp squares; far away a smaller copy is used whole.
         let nearest = gpu::post::sampler_repeat_nearest(device, "nearest");
@@ -549,7 +549,7 @@ impl Renderer {
         let Some(t) = &self.targets else { return };
         let black = Some(wgpu::Color::BLACK);
         drop(gpu::post::pass(encoder, "clear", &scene, black));
-        let lighting = std::time::Instant::now();
+        let lighting = web_time::Instant::now();
         self.lighting
             .update(gpu, encoder, &self.items, &view.sky, view.eye.pos);
         self.light_ms = lighting.elapsed().as_secs_f32() * 1000.0;
@@ -612,7 +612,7 @@ impl Renderer {
                     bound = n;
                 }
                 triangles += p.indices.len() as u32 / 3;
-                pass.draw_indexed(p.indices.clone(), p.base, 0..1);
+                pass.draw_indexed(p.indices.clone(), 0, 0..1);
             }
             triangles
         };

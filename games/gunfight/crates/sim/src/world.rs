@@ -8,8 +8,9 @@
 use std::{
     collections::VecDeque,
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use web_time::Instant;
 
 use glam::{Vec2, Vec3};
 use voxphys::{Owner, Physics, Rates};

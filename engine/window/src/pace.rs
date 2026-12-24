@@ -1,7 +1,8 @@
 //! When the next frame runs. Kept apart from winit so the rules are tested
 //! on their own: the loop asks [`Pacer::next`] after every batch of events.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// How often a hidden or refused window is tried again, and how often a
 /// window that allows no frames still updates its game.

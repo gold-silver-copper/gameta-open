@@ -237,7 +237,7 @@ mod tests {
             if want {
                 enc.copy_buffer_to_buffer(c.metrics()?, 0, &back, 0, 32);
             }
-            let clock = std::time::Instant::now();
+            let clock = web_time::Instant::now();
             gpu.queue.submit([enc.finish()]);
             // each frame waited for and timed: a slow one stops the run
             // (this GPU's driver hangs the machine on long jobs)

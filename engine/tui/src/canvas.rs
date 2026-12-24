@@ -5,8 +5,8 @@
 //! same frame is laid out on ratatui's own test backend, so clicks land
 //! where they would.
 
+use crate::crossterm::event::Event;
 use crate::{Cells, Terminal, Theme};
-use crossterm::event::Event;
 use gpu::{Gpu, Options, Paint, Painter, Surface};
 use ratatui::Frame;
 use ratatui::backend::TestBackend;

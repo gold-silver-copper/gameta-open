@@ -498,7 +498,7 @@ fn tunnel(city: &City, m: &Mountain, things: &mut Things) {
                                 return None;
                             };
                             (x0 <= c && c <= x1 && x1 > x0)
-                                .then(|| y0 + (y1 - y0) * (c - x0) / (x1 - x0))
+                                .then_some(y0 + (y1 - y0) * (c - x0) / (x1 - x0))
                         })
                         .unwrap_or(ROOF)
                 };

@@ -5,9 +5,10 @@
 //! `/usr/share/zoneinfo`, a file, or a rule like `CET-1CEST,M3.5.0,M10.5.0/3`),
 //! otherwise the file `/etc/localtime`; a zone file's table of changes
 //! first, and after its last change the rule in its last line. Where
-//! there is neither (no Unix), the clock is Greenwich's.
+//! there is neither (no Unix), the clock is Greenwich's. A browser tells
+//! its own.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use web_time::{SystemTime, UNIX_EPOCH};
 
 const DAY: i64 = 86_400;
 
@@ -16,15 +17,25 @@ pub fn local_hour() -> f32 {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
+    hour_of(now, east(now))
+}
+
+#[cfg(target_family = "wasm")]
+fn east(_: i64) -> i32 {
+    window::web::east()
+}
+
+/// How far east of Greenwich the player's clock is at `now`, seconds.
+#[cfg(not(target_family = "wasm"))]
+fn east(now: i64) -> i32 {
     let zone = std::env::var("TZ").ok().filter(|tz| !tz.is_empty());
-    let east = match zone {
+    match zone {
         Some(tz) => named(&tz).map_or(0, |z| z.east(now)),
         None => std::fs::read("/etc/localtime")
             .ok()
             .and_then(|bytes| Zone::read(&bytes))
             .map_or(0, |z| z.east(now)),
-    };
-    hour_of(now, east)
+    }
 }
 
 /// The hour of the day `east` seconds east of Greenwich, `utc` seconds after 1970 began there.
@@ -33,6 +44,7 @@ fn hour_of(utc: i64, east: i32) -> f32 {
 }
 
 /// The zone `TZ` names.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
 fn named(tz: &str) -> Option<Zone> {
     let name = tz.strip_prefix(':').unwrap_or(tz);
     let file = if name.starts_with('/') {

@@ -12,6 +12,8 @@ workspace = true
 dsp.workspace = true
 seed.workspace = true
 synth.workspace = true
+web-time.workspace = true
+work.workspace = true
 
 [dev-dependencies]
 assert_no_alloc.workspace = true

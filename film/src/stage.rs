@@ -167,7 +167,7 @@ fn load(gpu: Gpu, size: [u32; 2], from: usize, scenes: Vec<Box<dyn Scene>>, send
     let mut scenes: Vec<Option<Box<dyn Scene>>> = scenes.into_iter().map(Some).collect();
     for i in (from..n).chain(0..from.min(n)) {
         let Some(mut scene) = scenes.get_mut(i).and_then(Option::take) else { continue };
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let made = (|| {
             scene.open(&gpu, FORMAT, size)?;
             while !scene.ready(&gpu, &target, size)? {

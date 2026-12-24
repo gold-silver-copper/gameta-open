@@ -19,8 +19,9 @@
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use synth::mixer::{Engine, Render};
+use web_time::Instant;
 
 /// How long pause and a swapped-in song take to fade: 10 ms.
 pub const FADE_SECS: f64 = 0.010;
@@ -217,11 +218,19 @@ fn count(hist: &[AtomicU64], ns: u64) {
 
 /// The calling thread's own processor time (ns): a clock read, no
 /// allocation.
+#[cfg(not(target_family = "wasm"))]
 fn thread_cpu() -> u64 {
     let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
     (t.tv_sec as u64)
         .wrapping_mul(1_000_000_000)
         .wrapping_add(t.tv_nsec as u64)
+}
+
+/// A page's one thread has no time of its own to tell: the time passed.
+#[cfg(target_family = "wasm")]
+fn thread_cpu() -> u64 {
+    static SINCE: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    SINCE.get_or_init(Instant::now).elapsed().as_nanos() as u64
 }
 
 /// Who hears what the producer rendered, frame by frame, before the ring:
@@ -522,14 +531,18 @@ impl Feeder {
         true
     }
 
-    /// Keeps the ring at its target until told to stop: renders while there
-    /// is room, sleeps a millisecond when there is none.
-    pub fn run(mut self) {
-        while !self.stats.stop.load(Ordering::Relaxed) {
-            if !self.feed() {
-                std::thread::sleep(Duration::from_millis(1));
+    /// Keeps the ring at its target until told to stop, on a thread of its
+    /// own: renders while there is room, sleeps a millisecond when there is
+    /// none. Whether it started.
+    pub fn run(mut self) -> bool {
+        work::again("producer", move || {
+            while !self.stats.stop.load(Ordering::Relaxed) {
+                if !self.feed() {
+                    return Some(Duration::from_millis(1));
+                }
             }
-        }
+            None
+        })
     }
 }
 
@@ -571,10 +584,9 @@ pub fn start(
     let begun = Arc::new(AtomicBool::new(false));
     let (mut feeder, mut tap) = split(deck, stats.clone(), rate, begun.clone());
     while feeder.feed() {}
-    std::thread::Builder::new()
-        .name("producer".into())
-        .spawn(move || feeder.run())
-        .map_err(|e| format!("the producer's thread: {e}"))?;
+    if !feeder.run() {
+        return Err("the producer's thread did not start".into());
+    }
     let source = move |out: &mut [f32]| tap.fill(out);
     let opened = match device {
         Device::Null(to) => synth::play::null(rate, 512, *to, begun, source)

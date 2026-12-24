@@ -100,7 +100,7 @@ impl<P: Plan> Shot<P> {
         }
         // The stage gives up on loading after so many frames, which come fast offscreen: the
         // world (a minute's bake the first time, cached after) is waited for here instead.
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         while WORLD.get().is_none() && started.elapsed() < Duration::from_secs(240) {
             std::thread::sleep(Duration::from_millis(50));
         }

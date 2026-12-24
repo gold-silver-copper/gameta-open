@@ -29,7 +29,7 @@ fn sunlight(p: vec3<f32>) -> vec3<f32> {
     let lit = step(0.5, textureSampleCompareLevel(sun_map, compare, uv, c.z - 0.0004));
     let size = vec2<f32>(textureDimensions(glass_depth));
     let at = vec2<i32>(uv * size);
-    let behind = textureLoad(glass_depth, at, 0);
+    let behind = textureLoad(glass_depth, at, 0).r;
     var tint = vec3<f32>(1.0);
     if c.z > behind + 0.0005 {
         tint = textureLoad(glass_map, at, 0).rgb;

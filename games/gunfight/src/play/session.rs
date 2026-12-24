@@ -116,8 +116,13 @@ impl Play {
                 districts,
             } => {
                 let world = map::town(self.content.clone(), seed, districts)?;
-                let id = store::create(name, &world)?;
-                (world, Some(id), Some(outbreak_hint()))
+                // (A browser has nowhere to keep it: played, and gone with the page.)
+                if cfg!(target_family = "wasm") {
+                    (world, None, Some("Not saved: a browser keeps no worlds".into()))
+                } else {
+                    let id = store::create(name, &world)?;
+                    (world, Some(id), Some(outbreak_hint()))
+                }
             }
             Choice::Load(id) => {
                 let (world, id, notice) = store::load(&id, Arc::clone(&self.content))?;

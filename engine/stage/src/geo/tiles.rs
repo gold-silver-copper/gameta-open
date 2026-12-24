@@ -200,7 +200,7 @@ impl Cascade {
         gpu: &Gpu,
         want: &[Option<Want<T>>],
         budget: &mut usize,
-        until: std::time::Instant,
+        until: web_time::Instant,
     ) -> Vec<LevelU> {
         let mut out = vec![LevelU::NONE; self.windows.len()];
         self.update_into(gpu, want, budget, until, &mut out);
@@ -213,7 +213,7 @@ impl Cascade {
         gpu: &Gpu,
         want: &[Option<Want<T>>],
         budget: &mut usize,
-        until: std::time::Instant,
+        until: web_time::Instant,
         out: &mut [LevelU],
     ) {
         let span = self.span;
@@ -249,7 +249,7 @@ impl Cascade {
             for &bit in &self.order {
                 // At least one tile a call, then until the frame's upload
                 // time is spent (each upload builds the tile's mips).
-                let late = uploaded > 0 && std::time::Instant::now() > until;
+                let late = uploaded > 0 && web_time::Instant::now() > until;
                 if win.have & (1 << bit) != 0 || ((*budget == 0 || late) && !blocking) {
                     continue;
                 }
@@ -383,15 +383,12 @@ fn fetch_all<T: TileBytes>(want: &[Option<Want<T>>], span: u32) {
         }
     }
     let chunk = jobs.len().div_ceil(8).max(1);
-    std::thread::scope(|s| {
-        for part in jobs.chunks(chunk) {
-            s.spawn(move || {
-                for &(p, z, x, y) in part {
-                    if let Err(e) = p.fetch_now(z, x, y) {
-                        eprintln!("{e}");
-                    }
-                }
-            });
+    let parts: Vec<_> = jobs.chunks(chunk).collect();
+    work::par_map(&parts, &work::Budget::of(8), |part| {
+        for &(p, z, x, y) in *part {
+            if let Err(e) = p.fetch_now(z, x, y) {
+                eprintln!("{e}");
+            }
         }
     });
 }

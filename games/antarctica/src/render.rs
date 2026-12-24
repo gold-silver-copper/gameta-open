@@ -87,7 +87,7 @@ struct Instance {
 #[derive(Clone, Copy, Debug)]
 pub struct View {
     /// Sample the eye and all fading meshes at the very same instant.
-    pub sampled: std::time::Instant,
+    pub sampled: web_time::Instant,
     /// Map metres.
     pub x: f64,
     pub y: f64,
@@ -194,7 +194,7 @@ pub const FADE: f32 = 1.0;
 
 /// How far through its fade a mesh whose fade began at `born` is, 0 to 1
 /// (0 while it waits to begin).
-pub fn fade(born: Option<std::time::Instant>, at: std::time::Instant) -> f32 {
+pub fn fade(born: Option<web_time::Instant>, at: web_time::Instant) -> f32 {
     born.map_or(0.0, |b| {
         (at.saturating_duration_since(b).as_secs_f32() / FADE).min(1.0)
     })
@@ -212,7 +212,7 @@ struct Resident {
     data: u64,
     /// When its fade began (`None`: it waits, showing what was there, until
     /// [`Renderer::start_fades`]).
-    born: Option<std::time::Instant>,
+    born: Option<web_time::Instant>,
     /// Its vertices, for a node drawn from 32 m data (whose land changes
     /// when data arrives): what the mesh replacing it fades from ([`chunks::carry`]).
     shown: Option<Vec<chunks::Vertex>>,
@@ -305,7 +305,7 @@ pub enum Output<'a> {
 pub struct Renderer {
     /// Since when meshes have waited for the land new data changed to be
     /// built ([`Renderer::start_fades`]).
-    unsettled: Option<std::time::Instant>,
+    unsettled: Option<web_time::Instant>,
     land: wgpu::RenderPipeline,
     things: wgpu::RenderPipeline,
     thing_buffer: gpu::Dynamic,
@@ -596,7 +596,7 @@ impl Renderer {
             if let Some(old) = self.resident.get(&m.node)
                 && let Some(v) = &old.shown
             {
-                chunks::carry(v, fade(old.born, std::time::Instant::now()), &mut m);
+                chunks::carry(v, fade(old.born, web_time::Instant::now()), &mut m);
             }
             let node = m.node;
             if let Err(e) = self.slots.push(gpu, rank(node), m) {
@@ -612,7 +612,7 @@ impl Renderer {
                 Resident {
                     light: mesh.light,
                     data: mesh.data,
-                    born: (!mesh.fades).then(std::time::Instant::now),
+                    born: (!mesh.fades).then(web_time::Instant::now),
                     shown: fine.then_some(mesh.vertices),
                     low: mesh.low,
                     high: mesh.high,
@@ -624,8 +624,8 @@ impl Renderer {
     /// Starts the fades of the meshes waiting to fade in, all at once, when
     /// the land new data changed is all built (`settled`) or they have
     /// waited [`FADE_WAIT`]. Give the eye the same starting instant.
-    pub fn start_fades(&mut self, settled: bool) -> Option<std::time::Instant> {
-        let now = std::time::Instant::now();
+    pub fn start_fades(&mut self, settled: bool) -> Option<web_time::Instant> {
+        let now = web_time::Instant::now();
         let since = *self.unsettled.get_or_insert(now);
         let go = settled || (now - since).as_secs_f32() > FADE_WAIT;
         if settled {
@@ -1018,7 +1018,7 @@ mod tests {
     /// A view from 3 km up at map `x`, `y`, under a high sun.
     fn noon_from(x: f64, y: f64) -> View {
         View {
-            sampled: std::time::Instant::now(),
+            sampled: web_time::Instant::now(),
             x,
             y,
             h: 3000.0,
