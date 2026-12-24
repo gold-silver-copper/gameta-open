@@ -60,7 +60,7 @@
                         '(lines (saw (loop theme)) (wall (loop theme)) (bass (loop deep))))
   (if (is kind 'build)
     '(lines (saw (loop theme)) (bass (develop build (stutter 4) (loop deep))) (drone (loop (low way))))
-    '(lines (saw (loop theme)) (wall (loop theme)) (bass (loop deep)) (drone (loop (low way))))))))))
+    '(lines (saw (loop theme)) (wall ,(pick '(loop theme) '(loop (low way)) '(loop (pulse "x-x-x-x-x-x-x-x-" (low (low way)))))) (bass (loop deep)) (drone (loop (low way))))))))))
 (op cut (kind) here
   (if (is kind 'assault) (pick '(crush 5 8) '(stutter 4) '(again 1/16))
   (if (is kind 'build) '(stutter 4)

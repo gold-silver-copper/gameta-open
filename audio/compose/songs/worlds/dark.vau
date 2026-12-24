@@ -67,7 +67,7 @@
   (if (is kind 'assault)
     '(lines ,bows ,toll (bass (where (edits roll (their drums)) (transpose 7) (loop deep))))
   (if (is kind 'ride)
-    '(lines ,bows ,toll (bass (loop deep)) (lead (loop theme)))
+    '(lines ,bows ,toll (bass (loop deep)) (lead ,(pick '(loop theme) '(loop (tide theme)) '(loop (answered theme)))))
   (if (is kind 'build)
     '(lines ,bows (bass (develop build (roll 4 0.8 0) (loop deep))) (upper (far (loop (high dark-figure)))))
     '(lines ,bows ,toll (upper (loop (high dark-figure))) (bass (loop deep)) (lead (loop theme))))))))))))
