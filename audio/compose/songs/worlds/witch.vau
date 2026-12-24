@@ -10,6 +10,8 @@
 (op witch-call (a down) here
   '(tune (,a 3) (,(- a 1) 1) (,(- a down) 2) (,(+ (- a down) 1) 1) (,(- a down) 1)
          (,(- a down 1) 6) (- 2)))
+; A quarter of a bar of the feet, between their downbeats.
+(op witch-cell () here (pick "x---" "--x-" "x-x-" "----" "-x--"))
 (op themes () here
   (let a (pick 5 5 6 4))
   (let down (pick 2 3))
@@ -23,15 +25,15 @@
     (phrase other-theme (transpose ,(pick 3 5) theme))
     (phrase deep (roots (low (low (low way)))))
     (phrase other-deep (roots (low (low (low other-way)))))
-    (phrase tape (reel ,(pick 110 120 128) 0.6 (lead theme)))
-    (phrase witch-step (reel (the bpm here) 0.35
-      (grid (kick "X-----x---X-----|X-----x-------x-") (snare "--------X-------") (hats "x-x-x-x-x-x-x3x-|x-x-x-x-x3x-x-x-"))))
-    (phrase witch-hurry (reel (the bpm here) 0.3
-      (grid (kick "X-----x-x-X---x-") (snare "----X-------X--x") (hats "xxxxxxxxxxxxxxxx"))))))
+    (phrase tape (reel song-bpm 0.6 (lead theme)))
+    (phrase witch-step (reel song-bpm 0.35
+      (grid (kick ,(join "X-----" (witch-cell) "X-----" "|" "X-----" (witch-cell) (witch-cell) "--")) (snare ,(pick "--------X-------" "--------X------x" "--------X---x---" "--------X-----x-")) (hats "x-x-x-x-x-x-x3x-|x-x-x-x-x3x-x-x-"))))
+    (phrase witch-hurry (reel song-bpm 0.3
+      (grid (kick ,(join "X-" (witch-cell) "--" (witch-cell) (witch-cell))) (snare ,(pick "----X-------X--x" "----X-------X---" "----X--x----X---")) (hats "xxxxxxxxxxxxxxxx"))))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tr808 'tr909 'kit) (level 6) ,(some-skins) (room ,(between -18 -10)))
-    (bass ,(pick 'long-808 '808-glide 'long-808) (level ,(between 4 6)))
+    (bass ,(pick 'long-808 '808-bass 'long-808) (level ,(between 4 6)))
     (lead ,(hire 'dark-choir 'oboe 'erhu 'choir 'bansuri) (level 3) (room ,(between -4 2)) (echo ,(between -16 -8)))
     (answer ,(hire 'cello 'bandoneon 'clarinet 'viola) (level ,(between 2 4)) (pan ,(pick -0.35 0.35)) (room -6))
     (held ,(hire 'dark-pads 'darkpad 'cloud-pad) (level ,(between -5 -1)) (room -4))

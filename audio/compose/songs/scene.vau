@@ -79,18 +79,28 @@
   (if (is kind 'build) '(lines (deck (develop build ,edit (far (loop tape)))))
   (if (is kind 'close) (if (is how 'tape) '(lines (deck (scene-stops (loop tape)))) '(lines))
     '(lines)))))))
+; Into a much hotter scene some of the band drop out for its last beats,
+; or now and then everyone holds their breath.
+(op scene-edge (edge) here
+  (if edge
+    (pick '(lines (out 2 bass)) '(lines (out 4 drums bass)) '(lines (out 2 drums)) '(lines (breath 2)) '(lines (out 1 bass deck)) '(lines))
+    '(lines)))
 ; Everyone stops dead on the last bar of a cut ending.
 (op scene-air (kind how) here
   (if (is kind 'close) (if (is how 'cut) '(lines (breath 4)) '(lines)) '(lines)))
 ; ---- A scene, and the song's scenes in turn ----
-(op scene-section (kind how secs on-chords bpm meter) here
+(op scene-section (kind how secs on-chords bpm meter edge) here
   (let bars (scene-bars kind secs bpm meter))
   (let edit (cut kind))
   (let drums (scene-drums kind how (kit kind how) edit))
   (let deck (scene-deck kind how edit))
   (let lines (plays kind how))
   (let all '(lines ,@drums ,@deck ,@lines ,@(scene-air kind how)))
-  '(section ,bars ,(scene-role kind how) ,(scene-heat kind how) (over ,on-chords)
+  ; (No two songs' scenes of a kind quite as hot; never a round number, so
+  ; it is written as a decimal.)
+  (let warmth (+ (scene-heat kind how) (/ (pick -7 -6 -4 -3 -2 -1 1 2 3 4 6 7) 100)))
+  '(section ,bars ,(scene-role kind how) ,(if (< 1 warmth) 1 warmth) (over ,on-chords)
+     ,@(scene-edge edge)
      ,@(if (is on-chords 'way) all
          (reword all (way other-way) (theme other-theme) (deep other-deep)))))
 ; The scenes of `(form)`: a bridge stands on the other chords, and after a
@@ -103,7 +113,9 @@
   (let kind (nth one 1))
   (let how (nth one 2))
   (let secs (eval (nth one 3) here))
+  (let next (if (< k (count all)) (nth all (+ k 1)) '(scene close plain 0)))
+  (let climb (- (scene-heat (nth next 1) (nth next 2)) (scene-heat kind how)))
   (let now-on (if (is kind 'bridge) 'other-way on-chords))
   (let later-on (if (is how 'gone) 'other-way on-chords))
-  '(sections ,(scene-section kind how secs now-on bpm meter)
+  '(sections ,(scene-section kind how secs now-on bpm meter (< 0.12 climb))
      ,@(scene-walk all (+ k 1) later-on bpm meter)))

@@ -18,13 +18,13 @@
     (phrase other-theme (pulse "xxxxxxxxxxxxxxxx" (low (low other-way))))
     (phrase deep (roots (low (low (low way)))))
     (phrase other-deep (roots (low (low (low other-way)))))
-    (phrase tape (reel (the bpm here) 0.6 (saw theme)))
-    (phrase war-blast (reel (the bpm here) 0.4
-      (grid (kick "x-x-x-x-x-x-x-x-") (snare "-x-x-x-x-x-x-x-x") (china "x---x---x---x---"))))
-    (phrase war-hammer (reel (the bpm here) 0.4
-      (grid (kick "xxxxxxxxxxxxxxxx") (snare "X---X---X---X---") (crash "X-------X-------"))))
-    (phrase war-march (reel (the bpm here) 0.5
-      (grid (kick "X---X---X---X---") (snare "--------X-------") (tom3 "--------------xx"))))))
+    (phrase tape (reel song-bpm 0.6 (saw theme)))
+    (phrase war-blast (reel song-bpm 0.4
+      (grid (kick ,(pick "x-x-x-x-x-x-x-x-" "xxxxxxxxxxxxxxxx" "x-xxx-xxx-xxx-xx")) (snare ,(pick "-x-x-x-x-x-x-x-x" "--x---x---x---x-" "-x-x-x-x-x-xx-x-")) (china "x---x---x---x---"))))
+    (phrase war-hammer (reel song-bpm 0.4
+      (grid (kick ,(join (pick "xxxx" "x-xx" "xx-x") (pick "xxxx" "x-x-") (pick "xxxx" "xx-x") (pick "xxxx" "x-xx"))) (snare ,(pick "X---X---X---X---" "----X-------X---" "X-x-X-x-X-x-X-x-")) (crash "X-------X-------"))))
+    (phrase war-march (reel song-bpm 0.5
+      (grid (kick ,(join "X---" (pick "X---" "x-x-" "----") "X---" (pick "X---" "--x-" "x---"))) (snare ,(pick "--------X-------" "--------X-----x-")) (tom3 "--------------xx"))))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -16 -9)))

@@ -27,18 +27,18 @@
     (phrase other-theme ,(invent other 'plain))
     (phrase deep (roots (low (low (low way)))))
     (phrase other-deep (roots (low (low (low other-way)))))
-    (phrase tape (reel (the bpm here) 0.3 (lead theme)))
+    (phrase tape (reel song-bpm 0.3 (lead theme)))
     ; The riff in the feet, and the hands around it.
-    (phrase metal-groove (reel (the bpm here) 0.15
-      (grid (kick ,riff) (snare "----X-------X---") (hats "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------|----------------|----------------"))))
-    (phrase metal-half (reel (the bpm here) 0.2
-      (grid (kick ,riff) (snare "--------X-------") (ride "x---x---x---x---"))))
-    (phrase metal-feet (reel (the bpm here) 0.2 (grid (kick ,riff))))
+    (phrase metal-groove (reel song-bpm 0.15
+      (grid (kick ,riff) (snare ,(pick "----X-------X---" "----X-------X--x" "----X--x----X---" "----X-------Xx--" "----X-----x-X---")) (hats "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------|----------------|----------------"))))
+    (phrase metal-half (reel song-bpm 0.2
+      (grid (kick ,riff) (snare ,(pick "--------X-------" "--------X------x" "--------X--x----")) (ride "x---x---x---x---"))))
+    (phrase metal-feet (reel song-bpm 0.2 (grid (kick ,riff))))
     ; Both feet as fast as they go: the riff becomes a tremolo.
-    (phrase metal-blast (reel (the bpm here) 0.1
+    (phrase metal-blast (reel song-bpm 0.1
       (grid (kick "xxxxxxxxxxxxxxxx") (snare "--X---X---X---X-") (china "X---X---X---X---"))))
-    (phrase metal-gallop (reel (the bpm here) 0.1
-      (grid (kick "x-xxx-xxx-xxx-xx") (snare "----X-------X---") (crash "X-------X-------"))))))
+    (phrase metal-gallop (reel song-bpm 0.1
+      (grid (kick ,(join "x-xx" (metal-cell) "x-xx" (metal-cell))) (snare ,(pick "----X-------X---" "----X---x---X---" "----X-------X-xx")) (crash "X-------X-------"))))))
 (op a-band (bpm) here
   '(players
     (drums ,(pick 'tight-kit 'kit) (level 7) ,(some-skins) (feet 2) (room ,(between -22 -14)))
@@ -60,25 +60,25 @@
 ; The riff is wherever the kick is.
 (op plays (kind how) here
   (let riff '(pulse (struck kick (their drums)) (low (low way))))
-  (let low-riff '(pulse (struck kick (their drums)) deep))
+  (let under-riff '(pulse (struck kick (their drums)) deep))
   (if (is kind 'relief)
     '(lines (guitars (loop (pulse "X---------------|----------------" (low (low way)))))
             (bass (loop (pulse "X-------X-------" deep)))
             (held (loop (low way)))
             (lead (far (half-time theme))))
   (if (is kind 'bridge)
-    '(lines (guitars ,riff) (bass ,low-riff) (held (loop way)) (lead (loop (canon 1 -12 (half-time theme)))))
+    '(lines (guitars ,riff) (bass ,under-riff) (held (loop way)) (lead (loop (canon 1 -12 (half-time theme)))))
   (if (is kind 'ride)
-    '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff) (lead (loop theme)))
+    '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (loop theme)))
   (if (is kind 'finale)
-    '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff) (lead (loop theme)) (held (loop (low way))))
+    '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (loop theme)) (held (loop (low way))))
   (if (is kind 'open)
-    (if (is how 'cold) '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff)) '(lines (guitars ,riff)))
+    (if (is how 'cold) '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff)) '(lines (guitars ,riff)))
   (if (is kind 'close)
-    (if (is how 'alone) '(lines (guitars ,riff)) '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff) (lead (far theme))))
+    (if (is how 'alone) '(lines (guitars ,riff)) '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff) (lead (far theme))))
   (if (is kind 'assault)
-    '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff))
-    '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff))))))))))
+    '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff))
+    '(lines (guitars ,riff) (twin ,riff) (bass ,under-riff))))))))))
 (op cut (kind) here
   (if (is kind 'build) '(again 1/16)
   (if (is kind 'assault) (pick '(stutter 4) '(roll 6 0.8 0) 'backwards)
