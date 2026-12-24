@@ -6,14 +6,17 @@
 (op a-key () here '(key ,(pick 'c 'c# 'd 'b 'bb) ,(pick 'locrian 'phrygian 'locrian)))
 ; Fifths only; each held for long, the next a step (or the tritone) away.
 (op war-crawl () here
-  '(chords (1 ,(pick 4 2) open) (2 ,(pick 2 4) open) (1 2 open) (,(pick 5 2 7) 2 open) (,(pick 2 1) 2 open)))
+  (let long (pick 4 2))
+  (let a '(1 ,long open))
+  (let b '(2 ,(- 6 long) open))
+  (let c '(,(pick 5 7 6) 2 open))
+  (pick '(chords ,a ,b ,c) '(chords ,b ,c ,a) '(chords ,c ,a ,b)))
 (op themes () here
   (let way (war-crawl))
   (let other '(chords (,(pick 5 7) 4 open) (,(pick 2 6) 4 open)))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
-    ; The crawl, said whole, low and picked.
     (phrase theme (pulse "xxxxxxxxxxxxxxxx" (low (low way))))
     (phrase other-theme (pulse "xxxxxxxxxxxxxxxx" (low (low other-way))))
     (phrase deep (roots (low (low (low way)))))

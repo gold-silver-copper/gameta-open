@@ -16,25 +16,34 @@
   (let d (metal-cell))
   (let e (metal-cell))
   (join a b a c "|" a b d e))
+; The lead's line: a turn said twice, a climb to the one peak, and home.
+(op metal-line (a) here
+  '(tune (,a 3/2) (,(+ a 1) 1/2) (,a 1) (,(- a 1) 1) (,a 2) (,(+ a 1) 2)
+         (,a 3/2) (,(+ a 1) 1/2) (,a 1) (,(- a 1) 1) (,a 2) (,(+ a 1) 2)
+         (,(+ a 1) 1) (,(+ a 2) 1) (,(+ a 3) 2) (,(+ a 4) 4)
+         (,(+ a 3) 1) (,(+ a 2) 1) (,(+ a 1) 2) (,a 4)))
 (op themes () here
   (let riff (metal-strokes))
-  (let way '(chords (1 2 open) (,(pick 2 6 7) 2 open) (1 2 open) (,(pick 5 6 3 7) 1 open) (,(pick 2 4 7) 1 open)))
+  (let a '(1 2 open))
+  (let b '(,(pick 2 6 7) 2 open))
+  (let c '(,(pick 5 6 3 7) 1 open))
+  (let d '(,(pick 2 4 7) 1 open))
+  ; (Home twice in the loop, and the loop begun where this song begins it.)
+  (let way (pick '(chords ,a ,b ,a ,c ,d) '(chords ,b ,a ,c ,d ,a) '(chords ,c ,d ,a ,b ,a)))
   (let other '(chords (,(pick 6 4) 2 open) (,(pick 7 5) 2 open) (,(pick 3 6) 2 open) (,(pick 2 5 7) 2 open)))
   '(phrases
     (phrase way ,way)
     (phrase other-way ,other)
-    (phrase theme ,(invent way 'broad))
-    (phrase other-theme ,(invent other 'plain))
+    (phrase theme ,(metal-line (pick 1 3 5)))
+    (phrase other-theme ,(metal-line (pick 2 4)))
     (phrase deep (roots (low (low (low way)))))
     (phrase other-deep (roots (low (low (low other-way)))))
     (phrase tape (reel song-bpm 0.3 (lead theme)))
-    ; The riff in the feet, and the hands around it.
     (phrase metal-groove (reel song-bpm 0.15
       (grid (kick ,riff) (snare ,(pick "----X-------X---" "----X-------X--x" "----X--x----X---" "----X-------Xx--" "----X-----x-X---")) (hats "x-x-x-x-x-x-x-x-") (crash "X---------------|----------------|----------------|----------------"))))
     (phrase metal-half (reel song-bpm 0.2
       (grid (kick ,riff) (snare ,(pick "--------X-------" "--------X------x" "--------X--x----")) (ride "x---x---x---x---"))))
     (phrase metal-feet (reel song-bpm 0.2 (grid (kick ,riff))))
-    ; Both feet as fast as they go: the riff becomes a tremolo.
     (phrase metal-blast (reel song-bpm 0.1
       (grid (kick "xxxxxxxxxxxxxxxx") (snare "--X---X---X---X-") (china "X---X---X---X---"))))
     (phrase metal-gallop (reel song-bpm 0.1

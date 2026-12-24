@@ -3,22 +3,26 @@
 ; sky that hardly moves; the line is said, said again, climbs once to its
 ; peak and comes home.
 (op a-tempo () here (between 160 180))
-(op a-meter () here (pick 1 1 1 1 3/4))
+(op a-meter () here (pick 1 1 1 1 7/8))
 (op a-key () here '(key ,(pick 'e 'f# 'a 'd 'b 'g) ,(pick 'major 'lydian 'major 'major)))
 ; Slow chords: four, two bars each, home first, home never last.
 (op gaze-way () here
-  '(chords (1 2 ,(pick 'seven 'major 'seven)) (,(pick 4 6 5) 2) (,(pick 6 2 4) 2) (,(pick 5 4 2) 2 ,(pick 'seven 'major))))
-; The long line: a cell of three notes, the cell again answered a step
-; down, a climb to the one peak, and down home. Steps, held notes, one leap
-; at most.
+  (let a '(1 2 ,(pick 'seven 'major 'seven)))
+  (let b '(,(pick 4 6 5) 2))
+  (let c '(,(pick 6 2 4) 2))
+  (let d '(,(pick 5 4 2) 2 ,(pick 'seven 'major)))
+  (pick '(chords ,a ,b ,c ,d) '(chords ,b ,c ,d ,a) '(chords ,c ,d ,a ,b) '(chords ,d ,a ,b ,c)))
+; The long line: a cell of four notes said twice, a climb to the one
+; peak, and down home. Steps, held notes, no leap.
 (op gaze-line () here
   (let a (pick 3 5 3))
-  (let r (pick '(r 3 1 4) '(r 2 2 4) '(r 4 2 2) '(r 3 1 4)))
+  (let r (pick '(r 3 1 2 2) '(r 2 2 3 1) '(r 4 1 1 2) '(r 3 1 3 1)))
   (let x (nth r 1))
   (let y (nth r 2))
   (let z (nth r 3))
-  '(tune (,a ,x) (,(+ a 1) ,y) (,(+ a 2) ,z)
-         (,a ,x) (,(+ a 1) ,y) (,(- a 1) ,z)
+  (let w (nth r 4))
+  '(tune (,a ,x) (,(+ a 1) ,y) (,(+ a 2) ,z) (,(+ a 1) ,w)
+         (,a ,x) (,(+ a 1) ,y) (,(+ a 2) ,z) (,(+ a 1) ,w)
          (,(+ a 2) 2) (,(+ a 3) 2) (,(+ a 4) 4)
          (,(+ a 3) 2) (,(+ a 2) 2) (,(+ a 1) 2) (,(pick 1 3 a) 2)))
 ; A quarter of a bar of the feet.

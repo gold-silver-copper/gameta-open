@@ -10,9 +10,7 @@
   (let meter (a-meter))
   (let bpm (a-tempo))
   '(page
-    ; (The scenes' words are played where the page is.)
     (use "scene")
-    ; (What a tape is recorded at, to be played at its own speed.)
     (phrase song-bpm ,bpm)
     ,@(themes)
     (song ,(a-name)

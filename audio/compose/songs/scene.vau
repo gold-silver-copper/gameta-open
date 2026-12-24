@@ -9,12 +9,14 @@
 ;   bridge  back | gone (the rest of the song stays on the other chords)
 ;   ride build switch assault relief finale   plain
 ; ---- Time measured in seconds ----
-; So many seconds at this tempo and metre, in whole pairs of bars; a build
-; has room for its edits to close in.
+; So many seconds at this tempo and metre, in whole steps of bars: pairs
+; in four, and in a shorter metre as many as make whole bars again (four of
+; 3/4, eight of 7/8). A build has room for its edits to close in.
 (op scene-bars (kind secs bpm meter) here
-  (let pairs (floor (+ 1/2 (/ (* secs bpm) (* 480 meter)))))
-  (let least (if (is kind 'build) 3 1))
-  (* 2 (if (< pairs least) least pairs)))
+  (let unit (if (= meter 1) 2 (if (= (* 4 meter) (floor (* 4 meter))) 4 8)))
+  (let steps (floor (+ 1/2 (/ (* secs bpm) (* 240 meter unit)))))
+  (let least (if (is kind 'build) (if (= unit 2) 3 1) 1))
+  (* unit (if (< steps least) least steps)))
 ; ---- What a scene is to the song ----
 (op scene-role (kind how) here
   (if (is kind 'open) 'open

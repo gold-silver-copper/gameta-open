@@ -2,7 +2,7 @@
 ; move under it, and a bell that tolls the bar. The break runs fast under
 ; them; the tune is a few long notes the figure has already hinted at.
 (op a-tempo () here (between 185 205))
-(op a-meter () here (pick 1 1 1 7/8 3/4))
+(op a-meter () here 1)
 (op a-key () here '(key ,(pick 'c 'd 'e 'f 'g 'a) ,(pick 'minor 'harmonic 'minor 'dorian)))
 ; A bar of eighths, its own shape: up from the root, back, and a turn.
 (op dark-bowing () here
@@ -13,12 +13,15 @@
 (op dark-cell () here (pick "----" "--X-" "-x--" "--x-" "---x"))
 (op themes () here
   (let figure (dark-bowing))
+  (let b '(,(pick 6 4) 2))
+  (let c '(,(pick 4 7 3) 2))
+  (let d '(5 2 ,(pick 'major 'minor)))
   '(phrases
-    (phrase way (chords (1 2) (,(pick 6 4) 2) (,(pick 4 7 3) 2) (5 2 ,(pick 'major 'minor))))
+    (phrase way ,(pick '(chords (1 2) ,b ,c ,d) '(chords ,b ,c ,d (1 2)) '(chords ,c ,d (1 2) ,b) '(chords ,d (1 2) ,b ,c)))
     (phrase other-way (chords (,(pick 6 3) 2) (,(pick 7 2) 2) (,(pick 4 6) 2) (5 2 major)))
     (phrase dark-figure ,figure)
-    ; The tune: the figure's notes held, said twice, the second time higher.
-    (phrase theme (tune (5 3) (6 1) (5 4) (3 3) (4 1) (3 2) (2 2) (5 3) (6 1) (8 4) (7 3) (6 1) (5 2) (,(pick 1 3) 2)))
+    (phrase theme (tune (5 3) (6 1) (5 2) (4 2) (5 3) (6 1) (5 2) (4 2)
+                        (6 2) (7 2) (8 4) (7 2) (6 2) (5 2) (4 1) (,(pick 3 3 2) 1)))
     (phrase other-theme (transpose ,(pick -2 3) theme))
     (phrase deep (roots (low (low (low way)))))
     (phrase other-deep (roots (low (low (low other-way)))))

@@ -3,7 +3,7 @@
 ; and the relief is half of that again; the call is put on a worn tape and
 ; comes back slowed, stammered and whole.
 (op a-tempo () here (between 148 164))
-(op a-meter () here (pick 1 1 1 3/4))
+(op a-meter () here (pick 1 1 1 7/8))
 (op a-key () here '(key ,(pick 'd 'e 'f 'g 'c#) ,(pick 'harmonic 'hijaz 'phrygian 'harmonic)))
 ; The call: four bars, held notes falling from `a`, a turn, a long last
 ; note. The answer is the call upside down, said lower by another voice.
@@ -13,15 +13,16 @@
 ; A quarter of a bar of the feet, between their downbeats.
 (op witch-cell () here (pick "x---" "--x-" "x-x-" "----" "-x--"))
 (op themes () here
-  (let a (pick 5 5 6 4))
+  (let a (pick 5 5 6 6))
   (let down (pick 2 3))
+  (let b (pick 6 2 4))
+  (let c (pick 5 7))
   '(phrases
-    (phrase way (chords (1 4) (,(pick 6 2) 2) (,(pick 5 7) 2 major)))
+    (phrase way ,(pick '(chords (1 4) (,b 2) (,c 2 major)) '(chords (,b 2) (,c 2 major) (1 4)) '(chords (,c 2 major) (1 4) (,b 2))))
     (phrase other-way (chords (,(pick 4 6) 4) (5 4 major)))
     (phrase witch-said ,(witch-call a down))
-    ; Call, answer; the call a step higher, the one peak; answer brought home.
     (phrase witch-risen ,(witch-call (+ a 1) down))
-    (phrase theme (seq witch-said (low (mirror witch-said)) witch-risen (low (mirror (tease witch-said))) (tune (1 4))))
+    (phrase theme (seq witch-said (low (mirror witch-said)) witch-risen (low (mirror witch-said)) (tune (1 4))))
     (phrase other-theme (transpose ,(pick 3 5) theme))
     (phrase deep (roots (low (low (low way)))))
     (phrase other-deep (roots (low (low (low other-way)))))
@@ -36,7 +37,7 @@
     (bass ,(pick 'long-808 '808-bass 'long-808) (level ,(between 4 6)))
     (lead ,(hire 'dark-choir 'oboe 'erhu 'choir 'bansuri) (level 3) (room ,(between -4 2)) (echo ,(between -16 -8)))
     (answer ,(hire 'cello 'bandoneon 'clarinet 'viola) (level ,(between 2 4)) (pan ,(pick -0.35 0.35)) (room -6))
-    (held ,(hire 'dark-pads 'darkpad 'cloud-pad) (level ,(between -5 -1)) (room -4))
+    (held ,(hire 'dark-pads 'darkpad 'pad) (level ,(between -5 -1)) (room -4))
     (bells ,(hire 'music-box 'glockenspiel 'bell) (level ,(between -6 -2)) (pan ,(pick 0.4 -0.4)) (room 0))
     (deck tape-deck (level ,(between 1 3)) (room ,(between -6 0)))))
 (op kit (kind how) here
