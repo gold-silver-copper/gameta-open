@@ -78,7 +78,7 @@
     (if (is how 'alone) '(lines (guitars ,riff)) '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff) (lead (far theme))))
   (if (is kind 'assault)
     '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff))
-    '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff)))))))))))
+    '(lines (guitars ,riff) (twin ,riff) (bass ,low-riff))))))))))
 (op cut (kind) here
   (if (is kind 'build) '(again 1/16)
   (if (is kind 'assault) (pick '(stutter 4) '(roll 6 0.8 0) 'backwards)
