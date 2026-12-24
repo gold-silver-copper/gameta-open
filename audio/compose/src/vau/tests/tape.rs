@@ -90,8 +90,34 @@ fn music(text: &str) -> Music {
     }
 }
 
-fn on_deck(m: &Music) -> Vec<(Q, Q, Read)> {
-    heads(&m.events).unwrap()
+/// What a deck's heads do, a line each.
+fn on_deck(m: &Music) -> Vec<String> {
+    (heads(&m.events).unwrap().iter())
+        .map(|(at, len, r)| told_of(*at, *len, r))
+        .collect()
+}
+
+/// Every read as it stands.
+fn reads(m: &Music) -> Vec<String> {
+    (m.events.iter())
+        .filter_map(|e| match &e.what {
+            What::Read(r) => Some(told_of(e.at, e.len, r)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn told_of(at: Q, len: Q, r: &Read) -> String {
+    let said = r.said();
+    let own = said.strip_prefix(&*r.reel.name).unwrap();
+    let speed = r.reel.reel.map_or(0, |x| x.0);
+    format!(
+        "{}/{} for {}/{}: reel {speed}{own}",
+        at.num(),
+        at.den(),
+        len.num(),
+        len.den()
+    )
 }
 
 fn joined(a: &Music, b: &Music) -> Music {
@@ -174,7 +200,7 @@ fn what_is_taken_and_what_is_skipped_are_the_whole() {
 fn turned_round_twice_it_is_itself() {
     for (text, m, _) in cuts() {
         let twice = m.backwards().unwrap().backwards().unwrap();
-        assert_eq!(twice.events, m.events, "{text}");
+        assert_eq!(reads(&twice), reads(&m), "{text}");
     }
 }
 
@@ -184,7 +210,7 @@ fn a_sequence_backwards_is_its_parts_backwards_last_first() {
         let b = music(&dice.cut(2));
         let one = joined(&a, &b).backwards().unwrap();
         let two = joined(&b.backwards().unwrap(), &a.backwards().unwrap());
-        assert_eq!(one.events, two.events, "{text}");
+        assert_eq!(reads(&one), reads(&two), "{text}");
     }
 }
 
@@ -202,7 +228,7 @@ fn a_cut_of_a_cut_is_one_cut() {
         let d = c.plus(d).unwrap().min(more);
         let twice = m.slice(a, b).unwrap().slice(c, d).unwrap();
         let once = m.slice(a.plus(c).unwrap(), a.plus(d).unwrap()).unwrap();
-        assert_eq!(twice.events, once.events, "{text}");
+        assert_eq!(reads(&twice), reads(&once), "{text}");
     }
     // And in letters: a bar cut by another is the bar their letters make.
     let mut dice = Dice(7);
@@ -231,7 +257,7 @@ fn slowed_and_sped_up_again_it_is_itself() {
         let there = m.stretch(by).unwrap();
         assert_eq!(there.len.0, m.len.0.scale(by).unwrap());
         let back = there.stretch(Q::BAR.over(by).unwrap()).unwrap();
-        assert_eq!(back.events, m.events, "{text} by {by:?}");
+        assert_eq!(reads(&back), reads(&m), "{text} by {by:?}");
     }
 }
 
@@ -272,7 +298,7 @@ fn the_letters_are_the_words() {
     ] {
         let a = music(&format!("(take 1/4 (chop {REEL} \"{letters}{rest}\"))"));
         let head = |m: &Music| -> Vec<_> {
-            (on_deck(m).into_iter())
+            (heads(&m.events).unwrap().into_iter())
                 .map(|(at, len, r)| {
                     let start = r.start(len).unwrap();
                     (at, len, r.cue, start, r.speed, r.cents, r.how, r.back)

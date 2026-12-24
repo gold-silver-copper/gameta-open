@@ -196,7 +196,7 @@ const PRIMS: &[(&str, Prim)] = &[
     ("after", after),
     ("take", take),
     ("skip", |ev, c, x, h| {
-        cut_at(ev, c, x, h, |m, n| m.slice(n, m.len.0))
+        cut_at(ev, c, x, h, |m, n| m.slice(n.min(m.len.0), m.len.0))
     }),
     ("stretch", |ev, c, x, h| {
         cut_at(ev, c, x, h, |m, by| m.stretch(by))
