@@ -264,8 +264,10 @@ fn slowed_and_sped_up_again_it_is_itself() {
 /// The smallest case a read of a place and a speed alone gets wrong.
 #[test]
 fn a_head_put_down_again_is_not_a_head_running_on() {
-    let two = music(&format!("(chop {REEL} \"ab{}\")", "-".repeat(14)));
-    let one = music(&format!("(chop {REEL} \"a_{}\")", "-".repeat(14)));
+    // (Drums straight from the drummer: a reel is running a slice at a time.)
+    let drums = "(grid (hats \"xxxx\"))";
+    let two = music(&format!("(chop {drums} \"ab{}\")", "-".repeat(14)));
+    let one = music(&format!("(chop {drums} \"a_{}\")", "-".repeat(14)));
     assert_eq!((on_deck(&two).len(), on_deck(&one).len()), (2, 1));
     // Cut on the same line, what was one head is one again.
     let half = Q::sixteenths(1);
