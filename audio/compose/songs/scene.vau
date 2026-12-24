@@ -143,11 +143,12 @@
 ; bridge that is `gone` everything does.
 (op scenes (bpm meter) here (scene-walk (scene-enough (form)) 1 'way bpm meter))
 ; A form that comes out short says more before its finale: a switch, or a
-; ride where a switch was just heard, until it lasts two minutes and more.
+; ride where a switch was just heard, until it lasts some two and a half
+; minutes.
 (op scene-total (all k) here
   (if (< (count all) k) 0 (+ (eval (nth (nth all k) 3) here) (scene-total all (+ k 1)))))
 (op scene-enough (all) here
-  (let short (- 130 (scene-total all 1)))
+  (let short (- 145 (scene-total all 1)))
   (if (< 0 short) (scene-enough-with all (scene-insert all 2 (if (< short 12) 12 (if (< 28 short) 28 short)))) all))
 ; (A form with no finale to say more before stays as it is.)
 (op scene-enough-with (all more) here

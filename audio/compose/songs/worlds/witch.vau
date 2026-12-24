@@ -73,7 +73,9 @@
     '(lines (lead (loop (developing changing 1 16 (far theme)))) (held (loop way)) (bass (loop deep)))
   (if (is kind 'build)
     '(lines ,call ,answer (bass (loop deep)))
-    '(lines (lead (loop theme)) ,answer (held (loop way)) (bass (loop deep)))))))))))
+  (if (is kind 'switch)
+    '(lines ,call (bass (loop deep)))
+    '(lines (lead (loop theme)) ,answer (held (loop way)) (bass (loop deep))))))))))))
 (op cut (kind) here
   (if (is kind 'build) '(again 1/32)
   (if (is kind 'assault) (pick '(stutter 8) 'backwards '(again 1/16))
