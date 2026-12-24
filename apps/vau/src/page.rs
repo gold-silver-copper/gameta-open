@@ -362,8 +362,6 @@ fn depth_at(read: &Read, p: Pos) -> u16 {
         .unwrap_or(0)
 }
 
-/// A step as the screen shows it: what it wrote broken into rows that fit
-/// beside its indent.
 /// The song's meter from its `(song ... (meter q) ...)` form: fraction of a
 /// 4/4 whole bar kept per musical bar (1.0 when unspecified).
 fn song_meter(text: &str) -> f64 {
@@ -390,6 +388,8 @@ fn song_meter(text: &str) -> f64 {
         .unwrap_or(1.0)
 }
 
+/// A step as the screen shows it: what it wrote broken into rows that fit
+/// beside its indent.
 fn shift(
     read: &Read,
     players: &mut Vec<String>,
@@ -637,8 +637,8 @@ pub fn wrap(row: &[char], width: usize) -> Vec<Vec<char>> {
 }
 
 /// Sounding chords from `vau`'s own symbolic ground, converted to real bars.
-fn song_chords(text: &str, meter: f64) -> Vec<(f64, String)> {
-    let Ok(facts) = compose::vau::facts::facts("page", text, |_| None) else {
+pub(crate) fn song_chords(text: &str, meter: f64) -> Vec<(f64, String)> {
+    let Ok(facts) = compose::vau::facts::facts("page", text, compose::vau::shelf) else {
         return Vec::new();
     };
     let mut raw: Vec<(f64, String)> = facts

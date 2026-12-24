@@ -60,9 +60,31 @@ impl Selection {
     }
 }
 
+/// Bounded cache for `(genre, number) -> style`, keeping `Station::next` from
+/// re-writing the same page repeatedly when scanning lookahead candidates.
+const STYLE_CACHE: usize = 64;
+
+static STYLES: std::sync::Mutex<Vec<((&'static str, u64), Option<String>)>> =
+    std::sync::Mutex::new(Vec::new());
+
 /// Style name of `genre` song `number`, when the book exposes one.
-fn style(_genre: &'static str, _number: u64) -> Option<String> {
-    None
+/// Only called on the conductor thread (never the audio or window threads).
+pub(crate) fn style(genre: &'static str, number: u64) -> Option<String> {
+    if let Ok(cache) = STYLES.lock()
+        && let Some((_, hit)) = cache.iter().find(|(k, _)| *k == (genre, number))
+    {
+        return hit.clone();
+    }
+    let found = compose::vau::style(genre, number);
+    if let Ok(mut cache) = STYLES.lock() {
+        if !cache.iter().any(|(k, _)| *k == (genre, number)) {
+            if cache.len() >= STYLE_CACHE {
+                cache.remove(0);
+            }
+            cache.push(((genre, number), found.clone()));
+        }
+    }
+    found
 }
 
 impl radio::Band for Selection {
