@@ -1262,8 +1262,10 @@ fn book(ev: &mut Eval, call: &Node, x: &[Node], here: &Here) -> R<Value> {
         return call.fault("(use \"name\")");
     };
     // (A name can be drawn: `(use (pick "worlds/metal" "worlds/witch"))`.)
-    let Value::Text(book) = ev.eval(name, here)? else {
-        return name.fault("a book's name is a text");
+    let book: Rc<str> = match ev.eval(name, here)? {
+        Value::Text(t) => t,
+        Value::Code(n) if n.word().is_some() => n.word().unwrap_or_default().into(),
+        _ => return name.fault("a book's name is a text or a word"),
     };
     let Some(text) = (ev.books)(&book) else {
         return call.fault(format!("no book named {book}"));

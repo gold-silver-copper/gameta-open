@@ -624,7 +624,14 @@ fn a_section_knows_what_it_is_and_what_comes_after() {
 fn a_book_s_name_can_be_drawn_and_a_song_says_its_style() {
     let text = "(use (pick \"hymn\")) (song t (bpm 100) (key d minor) (style quiet) (players (lead cello)) (section 1 full (lead (hold 1))))";
     assert!(song("t", text, books).is_ok());
-    assert!(song("t", "(use (pick \"none\"))", books).unwrap_err().said.contains("no book"));
+    assert!(
+        song("t", "(use (pick \"none\"))", books)
+            .unwrap_err()
+            .said
+            .contains("no book")
+    );
+    let joined = text.replace("(pick \"hymn\")", "(pick 'hymn)");
+    assert!(song("t", &joined, books).is_ok());
     // (A book that says none has none.)
     assert_eq!(super::super::style("no such genre", 1), None);
 }
