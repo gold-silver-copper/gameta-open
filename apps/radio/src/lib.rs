@@ -14,12 +14,15 @@ pub mod live;
 pub mod route;
 pub mod sound;
 
+#[cfg(test)]
+mod route_laws;
+
 /// What a radio's songs are called: a choice of station (a genre, or any)
 /// and the songs (tunes) it names by number.
 pub trait Band: Copy + Eq + std::fmt::Debug + Send + 'static {
     type Tune: Copy + Eq + std::fmt::Debug + Send + 'static;
     /// What two songs in a row on this station should not share.
-    type Kind: Copy + Eq;
+    type Kind: Clone + Eq;
     /// Song `seed` of this station.
     fn tune(self, seed: u64) -> Self::Tune;
     fn seed(tune: Self::Tune) -> u64;

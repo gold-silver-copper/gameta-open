@@ -38,7 +38,7 @@ impl<B: Band> Station<B> {
         for n in 1..=LOOK {
             let next = Self::at(self.selection, B::seed(self.tune).wrapping_add(n));
             let k = kind(next.tune);
-            if !banned.contains(&Some(k)) {
+            if !banned.iter().any(|b| b.as_ref() == Some(&k)) {
                 return next;
             }
             if k != audible && different.is_none() {
