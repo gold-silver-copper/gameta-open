@@ -89,5 +89,5 @@
   (let climb (- (eval (nth next 3) here) (eval (nth one 3) here)))
   (let now-on (if (is how 'home) ground 'other-way))
   (let later-on (if (is how 'gone) 'other-way ground))
-  '(sections ,(stage-section one (nth places k) bpm meter climb now-on)
+  '(sections ,(stage-section one (eval (nth places k) here) bpm meter climb now-on)
      ,@(stage-walk all places (+ k 1) n later-on bpm meter)))

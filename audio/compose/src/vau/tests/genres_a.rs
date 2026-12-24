@@ -28,8 +28,10 @@ const METAL_GROUPS: &[&[&str]] = &[
     &["a-tempo"],
     &["a-meter"],
     &["a-key"],
-    &["form", "walk", "sections"],
-    &["themes", "a-band", "a-room", "kit", "plays"],
+    &["a-room"],
+    &[
+        "themes", "a-band", "sections", "form", "walk", "kit", "plays",
+    ],
 ];
 
 const GENRES: [Genre; 2] = [
@@ -48,7 +50,8 @@ const GENRES: [Genre; 2] = [
         groups: &[
             &["a-tempo"],
             &["a-meter"],
-            &["a-plan", "themes", "a-band", "a-room", "sections"],
+            &["a-room"],
+            &["a-plan", "themes", "a-band", "sections"],
         ],
     },
 ];
@@ -827,6 +830,10 @@ fn marks(g: &'static Genre) -> (Vec<String>, Vec<String>) {
     for (k, of) in &ours {
         let kind = g.kinds[*k];
         let d = Draw::Kind(kind);
+        if of.played.is_empty() {
+            check(false, format!("{kind}: nothing played to mark"));
+            continue;
+        }
         let fails: Vec<String> = (of.played.iter())
             .filter_map(|p| match alone(p, g, d, g.tune) {
                 Some(t) => singable(&t).err(),
