@@ -390,3 +390,34 @@
   (let tape (eval '(their ,who) here))
   (if (silent tape) (rest (* 4 (the bars here)))
     (where (struck (kick snare) tape) stab (eval print here))))
+
+; ---- One order of changes, for anything ----
+; Drawn once, written on the page: `(phrase changes ',(an-order))`.
+(op an-order () here
+  (let s (pick 0 1 2 3))
+  (let d (pick 1 -1))
+  '(ways ,@(each k 4 (nth '(ways displace backwards raise fragment) (+ 1 s (* d (- k 1)))))))
+; The `k`th hearing of `m`: plainly the first two times, then with the first
+; k - 2 of the order's changes, each at its own scale (moved on an eighth of
+; its length, backwards, a step of the scale higher, its first half twice);
+; after all four, from the first again. In a loop it counts for itself:
+; `(loop (developing changes 1 hook))` is one more hearing each time round.
+(op developing (order k 'm) here
+  (become '(developing ',order ,(+ k 1) ,m))
+  (let n (if (< k 3) 0 (+ 1 (mod (- k 3) (count order)))))
+  (if (< n 1) (eval m here) (step (changed-by order n 1 m (the bars here)) here)))
+(op changed-by (order n i code len) here
+  (if (< n i) code (changed-by order n (+ i 1) (change-of (nth order i) code len) len)))
+(op change-of (c code len) here
+  (if (is c 'displace) '(rotated ,(/ len 8) ,code)
+    (if (is c 'backwards) '(backwards ,code)
+      (if (is c 'raise) '(with (shift 1) ,code) '(halved-twice ,code)))))
+; Its last `by` bars first.
+(op rotated (by 'm) here
+  (let n (the bars here))
+  (let whole (played m here))
+  (step '(seq (skip ,(- n by) ,whole) (take ,(- n by) ,whole)) here))
+(op halved-twice ('m) here
+  (let n (the bars here))
+  (let whole (played m here))
+  (step '(seq (take ,(/ n 2) ,whole) (take ,(/ n 2) ,whole)) here))

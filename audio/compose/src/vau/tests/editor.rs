@@ -207,7 +207,7 @@ fn notes(m: &Music) -> Vec<(f64, f64, f32, f32)> {
         .filter_map(|e| match e.what {
             What::Note { pitch, bend, .. } => Some((
                 e.at.to_f64() * 16.0,
-                (e.at.to_f64() + e.len.0.to_f64()) * 16.0,
+                (e.at.to_f64() + e.len.to_f64()) * 16.0,
                 pitch,
                 bend,
             )),
@@ -588,7 +588,7 @@ fn bar_heads(m: &Music, bar: i64) -> Vec<BTreeSet<String>> {
         let What::Read(r) = &e.what else { continue };
         let (a, b) = (
             e.at.to_f64() * 16.0,
-            (e.at.to_f64() + e.len.0.to_f64()) * 16.0,
+            (e.at.to_f64() + e.len.to_f64()) * 16.0,
         );
         for (i, slot) in out.iter_mut().enumerate() {
             let s = (bar * 16 + i as i64) as f64;
