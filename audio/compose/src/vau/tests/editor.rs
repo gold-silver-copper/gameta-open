@@ -548,6 +548,31 @@ fn an_idea_is_said_twice_and_then_changed_one_more_way_each_time() {
     assert_ne!(pass(4), pass(3));
 }
 
+/// Who answers the drums plays the notes they would have played, struck
+/// otherwise: none out of where the line was.
+#[test]
+fn an_answer_is_in_the_notes_of_the_line() {
+    for n in 500..506 {
+        let (a, b) = (
+            trial_song(Book::Editor, n).unwrap(),
+            trial_song(Book::Plain, n).unwrap(),
+        );
+        for who in ["sub", "growl", "lead", "upper", "held", "keys"] {
+            let plain: BTreeSet<i64> = notes(&of_part(&b.song, who))
+                .iter()
+                .map(|x| x.2 as i64)
+                .collect();
+            for x in notes(&of_part(&a.song, who)) {
+                assert!(
+                    plain.contains(&(x.2 as i64)),
+                    "{n} {who}: {x:?} is none of {plain:?}"
+                );
+                assert!(x.3 >= -2.0, "{n} {who}: {x:?} falls too far");
+            }
+        }
+    }
+}
+
 #[test]
 fn the_trial_writes_its_songs() {
     for n in 500..503 {

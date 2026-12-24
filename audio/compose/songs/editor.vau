@@ -372,20 +372,22 @@
       (where (edits brake tape) ed-cut-out
         (where (edits roll tape) rolls (eval base here))))))
 
-; The bass, by what was done: out where the tape is cut, falling an octave
-; with a brake, an octave up with a tape pitched, struck again wherever
-; the tape runs on after a cut; under a long roll now and then it dives.
+; The bass, by what was done: out where the tape is cut, slurring down with
+; a brake, struck again wherever the tape runs on after a cut or is pitched;
+; under a long roll now and then it slurs down too. Never out of its own
+; notes: a bass has no room below it, and a player who reads the whole part
+; would move all of it for a few that leave its range.
 (op sub-under ('who 'm) here
   (let tape (eval '(their ,who) here))
   (let hole (vau ('x) there (if (< 1 (the bars there)) (eval x there) (rest (* 4 (the bars there))))))
-  (let dive (vau ('x) there (bend -12 (eval x there))))
-  (let up (vau ('x) there (transpose 12 (eval x there))))
+  (let dive (vau ('x) there (bend -2 (eval x there))))
+  (let again (vau ('x) there (eval x there)))
   (let rolls (vau ('x) there
-    (if (* (< 3/16 (the bars there)) (< (ed-lot (floor (* 16 (the now there)))) 0.35)) (bend -12 (eval x there)) (eval x there))))
+    (if (* (< 3/16 (the bars there)) (< (ed-lot (floor (* 16 (the now there)))) 0.35)) (bend -2 (eval x there)) (eval x there))))
   (if (ed-silent tape) (eval m here)
     (where (edits hole tape) hole
       (where (edits brake tape) dive
-        (where (edits pitched tape) up
+        (where (edits pitched tape) again
           (where (edits roll tape) rolls (eval m here)))))))
 
 ; Anyone else: out with a brake, out of the kick's way in a barrage.
