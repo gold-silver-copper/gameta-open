@@ -403,10 +403,6 @@ pub(crate) fn gpu_options(label: &'static str) -> gpu::Options {
 
 /// Whether `device` accepts 4x MSAA on [`HDR`] colour targets.
 fn max_hdr_samples(device: &wgpu::Device) -> u32 {
-    // (WebGPU promises it, and a page could not wait for the answer.)
-    if cfg!(target_family = "wasm") {
-        return 4;
-    }
     let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let _ = texture(
         device,
@@ -416,10 +412,10 @@ fn max_hdr_samples(device: &wgpu::Device) -> u32 {
         4,
         wgpu::TextureUsages::RENDER_ATTACHMENT,
     );
-    if gpu::block_on(scope.pop()).is_ok_and(|e| e.is_none()) {
-        4
-    } else {
-        1
+    match gpu::block_on(scope.pop()) {
+        Ok(Some(_)) => 1,
+        // (A page cannot wait for WebGPU's answer; WebGPU promises 4.)
+        Ok(None) | Err(_) => 4,
     }
 }
 

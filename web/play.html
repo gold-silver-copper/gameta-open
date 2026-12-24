@@ -45,6 +45,10 @@
     document.title = by('title').textContent = p.title;
     by('pitch').textContent = p.pitch;
     by('keys').textContent = p.keys ?? '';
+    if (p.needs === 'webgpu' && !navigator.gpu) {
+      by('play').hidden = true;
+      say('This one needs WebGPU, which this browser does not offer. Chrome, Edge and Safari do.');
+    }
   }).catch(() => {});
 
   // How the run goes, as the program tells it (engine/window/src/web.rs).
@@ -79,7 +83,8 @@
   by('play').onclick = async () => {
     by('play').hidden = true;
     try {
-      if (!navigator.gpu) throw new Error('This needs WebGPU, which this browser does not offer.');
+      const draws = navigator.gpu || document.createElement('canvas').getContext('webgl2');
+      if (!draws) throw new Error('This needs WebGL2 or WebGPU, and this browser offers neither.');
       say('Loading');
       const { default: start } = await import('./game.js');
       const program = await load();

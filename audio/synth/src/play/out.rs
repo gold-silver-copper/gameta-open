@@ -1380,9 +1380,7 @@ fn run_music(
     let mut napped: Option<f64> = None;
     move || {
         let woke = now();
-        let Some(inner) = inner.upgrade() else {
-            return None;
-        };
+        let inner = inner.upgrade()?;
         let mut playing = feed.as_mut().filter(|f| f.output.state() == State::Playing);
         let due = match &playing {
             Some(feed) => {

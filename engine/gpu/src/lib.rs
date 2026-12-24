@@ -165,7 +165,10 @@ impl Gpu {
     }
 
     pub(crate) async fn open(adapter: &wgpu::Adapter, options: &Options) -> Result<Gpu, GpuError> {
+        // (WebGL2 has less than the defaults: there a game gets what there is.)
+        let webgl = cfg!(target_family = "wasm") && adapter.get_info().backend == wgpu::Backend::Gl;
         let required_limits = match &options.limits {
+            _ if webgl => adapter.limits(),
             Limits::Default => wgpu::Limits::default(),
             Limits::Adapter => adapter.limits(),
             Limits::Exact(limits) => (**limits).clone(),

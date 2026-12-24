@@ -105,9 +105,13 @@ impl Surface {
         [w, h]: [u32; 2],
         options: &Options,
     ) -> Result<(Gpu, Surface), GpuError> {
-        let instance = wgpu::Instance::new(
-            wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(display)),
-        );
+        let described =
+            wgpu::InstanceDescriptor::new_with_display_handle_from_env(Box::new(display));
+        // (A browser may offer WebGPU and have no adapter for it: it is asked.)
+        #[cfg(target_family = "wasm")]
+        let instance = wgpu::util::new_instance_with_webgpu_detection(described).await;
+        #[cfg(not(target_family = "wasm"))]
+        let instance = wgpu::Instance::new(described);
         let surface = instance.create_surface(window.clone()).map_err(error)?;
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
