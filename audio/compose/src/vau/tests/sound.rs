@@ -465,9 +465,104 @@ fn octaves(genre: &str) -> String {
     out.join("\n")
 }
 
+/// Leaps of an octave or more between successive onsets inside a phrase
+/// (less than a beat of rest), each onset by its highest note.
+fn leaps(line: &[(Q, Q, f32)], pitches: &[f32]) -> usize {
+    let mut notes: Vec<(Q, Q, f32)> = (line.iter().zip(pitches))
+        .map(|(n, p)| (n.0, n.1, *p))
+        .collect();
+    notes.sort_by(|a, b| a.0.cmp(&b.0).then(b.2.total_cmp(&a.2)));
+    let (mut count, mut last, mut end): (usize, Option<(Q, f32)>, Q) = (0, None, Q::ZERO);
+    for (at, len, p) in notes {
+        if let Some((was, q)) = last {
+            if at == was {
+                continue;
+            }
+            let joined = at < end.plus(Q::ratio::<1, 4>()).unwrap();
+            if joined && (p - q).abs() >= 12.0 {
+                count += 1;
+            }
+        }
+        last = Some((at, p));
+        end = end.max(at.plus(len).unwrap());
+    }
+    count
+}
+
+/// The band's old way: the whole line by the octave admitting most notes
+/// (ties nearest home), what is still out folded alone.
+fn as_the_band(line: &[(Q, Q, f32)], (lo, hi): (f32, f32)) -> (i32, Vec<f32>) {
+    let fit = |k: i32| {
+        line.iter()
+            .filter(|n| (lo..=hi).contains(&(n.2 + 12.0 * k as f32)))
+            .count()
+    };
+    let k = (-10..=10).max_by_key(|k| (fit(*k), -k.abs())).unwrap();
+    let out = line.iter().map(|n| {
+        let p = n.2 + 12.0 * k as f32;
+        if (lo..=hi).contains(&p) {
+            p
+        } else {
+            play::reached(p, (lo, hi))
+        }
+    });
+    (k, out.collect())
+}
+
+/// Over a genre's songs 500 to 559: leaps inside phrases as written, as the
+/// band played them, folded note by note, and gathered by phrase; and the
+/// parts the band moved whole by a minority of their phrases.
+fn folds(genre: &str) -> String {
+    let mut out = Vec::new();
+    for n in 500..=559 {
+        let song = vau_song(genre, n);
+        play::REACHED.lock().unwrap().clear();
+        play::score(&song).unwrap();
+        let written = std::mem::take(&mut *play::REACHED.lock().unwrap());
+        for (who, reach, low, line) in written {
+            let as_written: Vec<f32> = line.iter().map(|n| n.2).collect();
+            let (k, band) = as_the_band(&line, reach);
+            let alone: Vec<f32> = as_written
+                .iter()
+                .map(|p| play::reached(*p, reach))
+                .collect();
+            let gathered = play::gathered(&line, reach, low);
+            // (The band moved it whole by a minority: fewer than half its
+            // phrases need that move, by the phrase rule's own reckoning.)
+            let minority = k != 0 && {
+                let moved = (line.iter().zip(&gathered))
+                    .filter(|(n, g)| (**g - n.2 - 12.0 * k as f32).abs() < 0.5)
+                    .count();
+                2 * moved <= line.len()
+            };
+            let lowest = |v: &[f32]| v.iter().copied().fold(f32::INFINITY, f32::min);
+            out.push(format!(
+                "FOLD {genre} {n} {who} low {low} notes {} leaps {} {} {} {} minority {} lowest {} {} {} {}",
+                line.len(),
+                leaps(&line, &as_written),
+                leaps(&line, &band),
+                leaps(&line, &alone),
+                leaps(&line, &gathered),
+                u8::from(minority),
+                lowest(&as_written),
+                lowest(&band),
+                lowest(&alone),
+                lowest(&gathered),
+            ));
+        }
+    }
+    out.join("\n")
+}
+
 macro_rules! surveys {
     ($($m:ident $genre:literal;)*) => {$(
         mod $m {
+            #[test]
+            #[ignore = "an instrument: it fails to print what it measured"]
+            fn folds() {
+                panic!("\n{}\n", super::folds($genre));
+            }
+
             #[test]
             #[ignore = "an instrument: it fails to print what it measured"]
             fn octaves() {
@@ -825,4 +920,63 @@ fn a_note_out_of_reach_moves_alone() {
     // reach it, and no other note moves for it.
     let with = said(&format!("(seq {line} {far})"));
     assert_eq!(with, alone, "{with:?}");
+}
+
+#[test]
+fn what_belongs_together_moves_together() {
+    let reach = (28.0, 60.0);
+    // A line of phrases, each four eighths, a bar apart.
+    let phrase = |bar: i64, pitches: [f32; 4]| -> Vec<(Q, Q, f32)> {
+        (0..4)
+            .map(|k| {
+                (
+                    Q::bars(bar)
+                        .plus(Q::ratio::<1, 8>().times(k).unwrap())
+                        .unwrap(),
+                    Q::ratio::<1, 8>(),
+                    pitches[k as usize],
+                )
+            })
+            .collect()
+    };
+    // A phrase that lies under the reach moves up as one: its shape is kept.
+    let under = phrase(0, [22.0, 26.0, 29.0, 34.0]);
+    let moved = play::gathered(&under, reach, false);
+    let steps = |v: &[f32]| v.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>();
+    assert_eq!(steps(&moved), steps(&[22.0, 26.0, 29.0, 34.0]), "{moved:?}");
+    assert!(moved.iter().all(|p| (28.0..=60.0).contains(p)), "{moved:?}");
+    // Many phrases in reach and two strays under it: only the strays move.
+    let mut line = Vec::new();
+    for bar in 0..12 {
+        line.extend(phrase(bar, [30.0, 33.0, 35.0, 37.0]));
+    }
+    line.extend(phrase(12, [17.0, 19.0, 20.0, 22.0]));
+    line.extend(phrase(13, [16.0, 18.0, 21.0, 23.0]));
+    let played = play::gathered(&line, reach, true);
+    for (n, p) in line.iter().zip(&played) {
+        if n.2 >= 28.0 {
+            assert_eq!(n.2, *p, "a note in reach moved for strays");
+        } else {
+            assert_eq!(p - n.2, 12.0, "a stray not moved as one");
+        }
+    }
+    // Most phrases under the reach: the whole part moves, those in reach too.
+    let mut most = Vec::new();
+    for bar in 0..6 {
+        most.extend(phrase(bar, [17.0, 19.0, 20.0, 22.0]));
+    }
+    most.extend(phrase(6, [30.0, 32.0, 34.0, 36.0]));
+    let up = play::gathered(&most, reach, true);
+    assert!(
+        (most.iter().zip(&up)).all(|(n, p)| p - n.2 == 12.0),
+        "{up:?}"
+    );
+    // A phrase wider than the reach: its outliers alone are folded.
+    let wide = phrase(0, [10.0, 30.0, 40.0, 80.0]);
+    let folded = play::gathered(&wide, reach, false);
+    assert_eq!(&folded[1..3], &[30.0, 40.0], "{folded:?}");
+    assert!(
+        folded.iter().all(|p| (28.0..=60.0).contains(p)),
+        "{folded:?}"
+    );
 }

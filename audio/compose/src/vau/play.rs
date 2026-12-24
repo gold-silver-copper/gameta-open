@@ -1344,20 +1344,12 @@ fn played(
                 // move: before the band seats them, which moves whole
                 // parts.)
                 if let Some(reach) = reach(bench(p.chair, strip.clone()), p.chair, plan)? {
-                    let mut moved = 0;
-                    for n in &mut notes {
-                        let to = reached(n.v.pitch, reach);
-                        moved += usize::from(to != n.v.pitch);
+                    let line: Vec<(Q, Q, f32)> =
+                        notes.iter().map(|n| (n.at, n.len, n.v.pitch)).collect();
+                    let low = p.chair == Kind::Bass;
+                    heard_reach(|| (p.name.to_string(), reach, low, line.clone()));
+                    for (n, to) in notes.iter_mut().zip(gathered(&line, reach, low)) {
                         n.v.pitch = to;
-                    }
-                    if moved > 0 {
-                        let all = notes.len();
-                        heard_moved(|| {
-                            format!(
-                                "{}: {} plays {moved} of {all} notes elsewhere",
-                                p.at, p.name
-                            )
-                        });
                     }
                 }
                 // (A bowed string holds one line: each voice has a player.)
@@ -1466,6 +1458,115 @@ fn played(
 #[cfg(test)]
 pub(super) static MOVED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+/// A player's notes as written (when, how long, pitch), with its reach and
+/// whether it keeps low: for the instruments that compare ways of reaching.
+#[cfg(test)]
+pub(super) type Written = (String, (f32, f32), bool, Vec<(Q, Q, f32)>);
+#[cfg(test)]
+pub(super) static REACHED: Mutex<Vec<Written>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn heard_reach(written: impl FnOnce() -> Written) {
+    REACHED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(written());
+}
+
+#[cfg(not(test))]
+fn heard_reach<W>(_: impl FnOnce() -> W) {}
+
+/// Where a player plays each note of a line within its reach `lo..=hi`:
+/// what belongs together moves together. A phrase (notes with less than a
+/// beat of rest between them) moves as one by the fewest octaves that bring
+/// all of it within reach; the whole part moves only where most of its
+/// phrases need the same move, so a few strays never carry the rest; and
+/// only a phrase wider than the reach has single notes folded, its
+/// outliers alone. A part that keeps `low` (a bass), in doubt, stays low.
+pub(super) fn gathered(line: &[(Q, Q, f32)], (lo, hi): (f32, f32), low: bool) -> Vec<f32> {
+    let mut order: Vec<usize> = (0..line.len()).collect();
+    order.sort_by(|a, b| {
+        let at = |i: &usize| line.get(*i).map(|n| n.0).unwrap_or(Q::ZERO);
+        at(a).cmp(&at(b))
+    });
+    let rest = Q::ratio::<1, 4>();
+    let mut phrases: Vec<Vec<usize>> = Vec::new();
+    let mut end: Option<Q> = None;
+    for i in order {
+        let Some(&(at, len, _)) = line.get(i) else {
+            continue;
+        };
+        let joined = end.is_some_and(|e| e.plus(rest).is_ok_and(|e| at < e));
+        match phrases.last_mut() {
+            Some(p) if joined => p.push(i),
+            _ => phrases.push(vec![i]),
+        }
+        let to = at.plus(len).unwrap_or(at);
+        end = Some(end.map_or(to, |e| e.max(to)));
+    }
+    let pitch = |i: usize| line.get(i).map_or(0.0, |n| n.2);
+    let fits = |p: &[usize], k: i32| {
+        p.iter()
+            .all(|i| (lo..=hi).contains(&(pitch(*i) + 12.0 * k as f32)))
+    };
+    // (The fewest octaves; between as few up and down, the lower for a part
+    // that keeps low, else the one that sits nearer the middle of the reach.)
+    let middle = 0.5 * (lo + hi);
+    let rank = |p: &[usize], k: i32| {
+        let mean = p.iter().map(|i| pitch(*i)).sum::<f32>() / p.len().max(1) as f32;
+        let off = (mean + 12.0 * k as f32 - middle).abs();
+        (k.abs(), if low { k } else { 0 }, (off * 16.0) as i64)
+    };
+    let need = |p: &[usize]| {
+        (-10..=10)
+            .filter(|k| fits(p, *k))
+            .min_by_key(|k| rank(p, *k))
+    };
+    let needs: Vec<Option<i32>> = phrases.iter().map(|p| need(p)).collect();
+    let mut votes: BTreeMap<i32, usize> = BTreeMap::new();
+    for k in needs.iter().flatten() {
+        *votes.entry(*k).or_default() += 1;
+    }
+    let whole = (votes.iter())
+        .find(|(k, n)| **k != 0 && 2 * **n > phrases.len())
+        .map(|(k, _)| *k);
+    let mut out: Vec<f32> = line.iter().map(|n| n.2).collect();
+    for (p, own) in phrases.iter().zip(&needs) {
+        let k = match (whole, own) {
+            (Some(w), _) if fits(p, w) => Some(w),
+            (_, own) => *own,
+        };
+        match k {
+            Some(k) => {
+                for i in p {
+                    if let Some(o) = out.get_mut(*i) {
+                        *o = pitch(*i) + 12.0 * k as f32;
+                    }
+                }
+            }
+            // (Wider than the reach: where most of it is reached, and the
+            // outliers folded alone.)
+            None => {
+                let count = |k: i32| {
+                    let fit = p
+                        .iter()
+                        .filter(|i| (lo..=hi).contains(&(pitch(**i) + 12.0 * k as f32)));
+                    fit.count()
+                };
+                let best = (-10..=10)
+                    .max_by_key(|k| (count(*k), std::cmp::Reverse(rank(p, *k))))
+                    .unwrap_or(0);
+                for i in p {
+                    if let Some(o) = out.get_mut(*i) {
+                        *o = reached(pitch(*i) + 12.0 * best as f32, (lo, hi));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 fn heard_moved(line: impl FnOnce() -> String) {
     #[cfg(test)]
     MOVED.lock().unwrap_or_else(|e| e.into_inner()).push(line());
@@ -1512,7 +1613,7 @@ fn reach(band: Band, chair: Kind, plan: &Plan) -> Result<Option<(f32, f32)>, Ref
 
 /// A pitch moved by whole octaves into `lo..=hi`, where it can be (as it
 /// is where it is already, or where no octave of it is).
-fn reached(pitch: f32, (lo, hi): (f32, f32)) -> f32 {
+pub(super) fn reached(pitch: f32, (lo, hi): (f32, f32)) -> f32 {
     let mut p = pitch;
     while p < lo && p + 12.0 <= hi {
         p += 12.0;
